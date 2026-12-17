@@ -291,6 +291,19 @@ func createOwned(t *testing.T, d directoryAccounts, r recordRef) {
 	createAttrs(t, d, r.path, r.attrs)
 }
 
+func markCreating(t *testing.T, d directoryAccounts, i *installIntent, group, user bool) {
+	t.Helper()
+	if group {
+		i.GroupState = createIssued
+	}
+	if user {
+		i.UserState = createIssued
+	}
+	if err := d.saveIntent(*i); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func installFully(t *testing.T) (directoryAccounts, *fakeDirectory, *memRecordStore, installIntent) {
 	t.Helper()
 	d, f, store := fakeAccounts(t)
@@ -584,6 +597,7 @@ func TestABareUserWithTheAccountPolicyOfARealCreateIsAdoptedAndOtherPoliciesAreN
 		if c.kind == "/Users/" {
 			createOwned(t, d, i.group())
 		}
+		markCreating(t, d, &i, c.kind == "/Groups/", c.kind == "/Users/")
 		f.add(kind(c.kind, d), map[string]string{"record_daemon_version": "9054000", "accountPolicyData": c.policy})
 		_, err = d.makeGateAccount()
 		if c.want && err != nil || !c.want && !errors.Is(err, errForeignAccount) {
@@ -600,6 +614,7 @@ func TestARecordWithTheDaemonVersionOfARealBareCreateIsAdopted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	markCreating(t, d, &i, true, false)
 	f.add(i.groupPath(), map[string]string{"record_daemon_version": "9054000"})
 	got, err := d.makeGateAccount()
 	if err != nil || got.GroupGeneratedUID != f.records[i.groupPath()]["GeneratedUID"] {
@@ -669,6 +684,7 @@ func TestARecordHoldingAnythingBeyondABareCreateIsNeverAdopted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			markCreating(t, d, &i, kind == "/Groups/", kind == "/Users/")
 			f.add(kind+d.account, bare(kind))
 			for k, v := range c.extra {
 				f.records[kind+d.account][k] = v
@@ -696,6 +712,7 @@ func TestABareUserIsNotAdoptedWhileTheGroupIsNotOurs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	markCreating(t, d, &i, false, true)
 	f.add(i.userPath(), nil)
 	if _, err = d.makeGateAccount(); !errors.Is(err, errForeignAccount) {
 		t.Fatalf("install: %v", err)
@@ -805,11 +822,11 @@ func TestAnAccountOfTheNameThatIsNotThisInstallsIsRefusedAndKept(t *testing.T) {
 func TestARemovalRefusesAnAccountWhoseGeneratedUIDDiffers(t *testing.T) {
 	d, f, _, i := installFully(t)
 	made := len(f.writes)
-	if err := d.removeOwned(i, recordRef{path: "/Users/_taskto-ci-gone", attrs: i.userAttrs(), uuid: &i.UserGeneratedUID}); err != nil {
+	if err := d.removeOwned(i, recordRef{path: "/Users/_taskto-ci-gone", attrs: i.userAttrs(), uuid: &i.UserGeneratedUID, state: &i.UserState}); err != nil {
 		t.Fatalf("absent: %v", err)
 	}
 	other := otherUID
-	replaced := recordRef{path: i.userPath(), attrs: i.userAttrs(), uuid: &other}
+	replaced := recordRef{path: i.userPath(), attrs: i.userAttrs(), uuid: &other, state: &i.UserState}
 	if err := d.removeOwned(i, replaced); !errors.Is(err, errAccountReplaced) {
 		t.Fatalf("replaced: %v", err)
 	}
@@ -1234,6 +1251,201 @@ func TestAnInstallRecordIsValidOnlyInOneOfItsTwoPhases(t *testing.T) {
 	} {
 		if i.valid("_taskto-ci-unit") {
 			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+func TestABareRecordIsNotAdoptedBeforeItsCreateWasIssued(t *testing.T) {
+	for _, kind := range []string{"/Groups/", "/Users/"} {
+		d, f, _ := fakeAccounts(t)
+		i, err := d.startIntent()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind == "/Users/" {
+			createOwned(t, d, i.group())
+			i.GroupState = createIssued
+			markCreating(t, d, &i, true, false)
+		}
+		made := len(f.writes)
+		f.add(kind+d.account, nil)
+		foreign := fmt.Sprint(f.records[kind+d.account])
+		if _, err = d.makeGateAccount(); !errors.Is(err, errForeignAccount) {
+			t.Fatalf("%s install: %v", kind, err)
+		}
+		if err = d.uninstall(); !errors.Is(err, errForeignAccount) {
+			t.Fatalf("%s uninstall: %v", kind, err)
+		}
+		if len(f.writes) != made || fmt.Sprint(f.records[kind+d.account]) != foreign {
+			t.Errorf("%s: changed %v", kind, f.writes[made:])
+		}
+		if saved, _, _ := d.intent(); saved != i {
+			t.Errorf("%s: the intent changed: %+v", kind, saved)
+		}
+	}
+}
+
+func TestEachCreateIsSavedAsIssuedBeforeItIsMadeAndNotBefore(t *testing.T) {
+	d, f, _ := fakeAccounts(t)
+	i, err := d.startIntent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i.GroupState != "" || i.UserState != "" {
+		t.Fatalf("a create is marked before it was issued: %+v", i)
+	}
+	f.beforeWrite = func(args []string) error {
+		if args[3] != attrGeneratedUID {
+			return nil
+		}
+		saved, _, e := d.intent()
+		if e != nil {
+			t.Fatal(e)
+		}
+		state := saved.GroupState
+		if args[2] == saved.userPath() {
+			state = saved.UserState
+		}
+		if state != createIssued {
+			t.Errorf("%s is created with the state %q saved", args[2], state)
+		}
+		return nil
+	}
+	if _, err = d.makeGateAccount(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func makeRecordBeforeOurCreate(f *fakeDirectory, path string, attrs map[string]string) {
+	f.beforeWrite = func(args []string) error {
+		if args[2] == path && args[3] == attrGeneratedUID {
+			if _, exists := f.records[path]; !exists {
+				f.add(path, attrs)
+			}
+		}
+		return nil
+	}
+}
+
+func TestARecordAnotherToolMadeAfterTheAbsenceCheckIsNeverClaimedOrRemoved(t *testing.T) {
+	for name, attrs := range map[string]map[string]string{
+		"a group membership": {"GroupMembership": "alice"},
+		"another comment":    {"Comment": "someone else"},
+		"ids":                {"PrimaryGroupID": "350", "UniqueID": "350"},
+	} {
+		for _, kind := range []string{"/Groups/", "/Users/"} {
+			d, f, _ := fakeAccounts(t)
+			path := kind + d.account
+			makeRecordBeforeOurCreate(f, path, attrs)
+			if _, err := d.makeGateAccount(); !errors.Is(err, errForeignAccount) || !errors.Is(err, errNameClash) {
+				t.Fatalf("%s %s: install %v", name, kind, err)
+			}
+			f.beforeWrite = nil
+			made := len(f.writes)
+			saved, found, err := d.intent()
+			if err != nil || !found {
+				t.Fatalf("%s %s: intent %v %v", name, kind, found, err)
+			}
+			state := saved.GroupState
+			if kind == "/Users/" {
+				state = saved.UserState
+			}
+			if state != createForeign {
+				t.Errorf("%s %s: the record is not marked foreign: %q", name, kind, state)
+			}
+			if _, err = d.makeGateAccount(); !errors.Is(err, errForeignAccount) {
+				t.Errorf("%s %s: retry %v", name, kind, err)
+			}
+			if err = d.uninstall(); !errors.Is(err, errForeignAccount) {
+				t.Errorf("%s %s: uninstall %v", name, kind, err)
+			}
+			if len(f.writes) != made {
+				t.Errorf("%s %s: a retry or an uninstall wrote %v", name, kind, f.writes[made:])
+			}
+			held := f.records[path]
+			for k, v := range attrs {
+				if held[k] != v {
+					t.Errorf("%s %s: %s is %q", name, kind, k, held[k])
+				}
+			}
+			if f.wrote("-delete", path, "") != 0 {
+				t.Errorf("%s %s: the foreign record was deleted", name, kind)
+			}
+		}
+	}
+}
+
+func TestAnUninstallAfterTheClashIsResolvedRemovesWhatIsOurs(t *testing.T) {
+	d, f, _ := fakeAccounts(t)
+	user := "/Users/" + d.account
+	makeRecordBeforeOurCreate(f, user, map[string]string{"GroupMembership": "alice"})
+	if _, err := d.makeGateAccount(); !errors.Is(err, errNameClash) {
+		t.Fatalf("install: %v", err)
+	}
+	f.beforeWrite = nil
+	if err := d.uninstall(); !errors.Is(err, errForeignAccount) || f.records["/Groups/"+d.account] == nil {
+		t.Fatalf("uninstall with the clash: %v", err)
+	}
+	delete(f.records, user)
+	if err := d.uninstall(); err != nil {
+		t.Fatalf("uninstall after the clash was resolved: %v", err)
+	}
+	if len(f.records) != 0 {
+		t.Errorf("left: %v", f.records)
+	}
+	if _, found, e := d.intent(); found || e != nil {
+		t.Errorf("the intent is left: %v %v", found, e)
+	}
+}
+
+func TestAReinstallRefusesAMissingRecordedAccountBeforeAnyWrite(t *testing.T) {
+	for name, damage := range map[string]func(t *testing.T, f *fakeDirectory, i installIntent){
+		"a missing user and a group without its comment": func(t *testing.T, f *fakeDirectory, i installIntent) {
+			delete(f.records, i.userPath())
+			delete(f.records[i.groupPath()], "Comment")
+		},
+		"both missing and the id taken": func(t *testing.T, f *fakeDirectory, i installIntent) {
+			delete(f.records, i.userPath())
+			delete(f.records, i.groupPath())
+			f.add("/Users/other", map[string]string{"UniqueID": fmt.Sprint(i.UID)})
+		},
+		"a missing group and a user without its shell": func(t *testing.T, f *fakeDirectory, i installIntent) {
+			delete(f.records, i.groupPath())
+			delete(f.records[i.userPath()], "UserShell")
+		},
+	} {
+		d, f, store, i := installFully(t)
+		damage(t, f, i)
+		made, replaced := len(f.writes), store.replaces
+		before := fmt.Sprint(f.records)
+		if _, err := d.makeGateAccount(); !errors.Is(err, errAccountReplaced) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if len(f.writes) != made || store.replaces != replaced || fmt.Sprint(f.records) != before {
+			t.Errorf("%s: wrote %v and replaced the intent %d times", name, f.writes[made:], store.replaces-replaced)
+		}
+		if saved, _, _ := d.intent(); saved != i {
+			t.Errorf("%s: the intent changed: %+v", name, saved)
+		}
+	}
+}
+
+func TestAnIntentRecordHoldsOnlyKnownCreateStates(t *testing.T) {
+	good := unitIntent(350)
+	for _, state := range []string{"", createIssued, createForeign} {
+		i := good
+		i.UserState, i.GroupState = state, state
+		if !i.valid("_taskto-ci-unit") {
+			t.Errorf("%q refused", state)
+		}
+	}
+	for _, state := range []string{"done", "Creating", " "} {
+		for _, set := range []func(*installIntent){func(i *installIntent) { i.UserState = state }, func(i *installIntent) { i.GroupState = state }} {
+			i := good
+			set(&i)
+			if i.valid("_taskto-ci-unit") {
+				t.Errorf("%q accepted", state)
+			}
 		}
 	}
 }

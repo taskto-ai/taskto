@@ -29,6 +29,8 @@ const (
 	stateLockName      = ".lock"
 	attrUniqueID       = "UniqueID"
 	attrPrimaryGroupID = "PrimaryGroupID"
+	createIssued       = "creating"
+	createForeign      = "foreign"
 )
 
 var (
@@ -39,6 +41,7 @@ var (
 	errGateName         = errors.New("invalid gate account name")
 	errIDTaken          = errors.New("an id chosen for the gate's account or group is held by another account or group: run taskto node uninstall, then install again")
 	errInstallBusy      = errors.New("another install or uninstall of the gate account is running")
+	errNameClash        = fmt.Errorf("%w: another tool made a record of this name while the install was making its own; resolve the name clash by removing or renaming that record, then run taskto node uninstall and install again", errForeignAccount)
 )
 
 type installIntent struct {
@@ -49,6 +52,8 @@ type installIntent struct {
 	Phase             string `json:"phase"`
 	UserGeneratedUID  string `json:"user_generated_uid"`
 	GroupGeneratedUID string `json:"group_generated_uid"`
+	UserState         string `json:"user_state"`
+	GroupState        string `json:"group_state"`
 }
 
 type dsAttr struct{ key, value string }
@@ -130,7 +135,12 @@ func (i installIntent) valid(account string) bool {
 	return len(i.InstallID) == 32 && isLowerHex(i.InstallID) && i.Account == account && validDirectoryName(i.Account) &&
 		i.UID == i.GID && i.UID >= idRangeLow && i.UID <= idRangeHigh &&
 		(i.Phase == phaseAccount || i.Phase == phaseRecorded) &&
-		validGeneratedUID(i.UserGeneratedUID) && validGeneratedUID(i.GroupGeneratedUID) && i.UserGeneratedUID != i.GroupGeneratedUID
+		validGeneratedUID(i.UserGeneratedUID) && validGeneratedUID(i.GroupGeneratedUID) && i.UserGeneratedUID != i.GroupGeneratedUID &&
+		validCreateState(i.UserState) && validCreateState(i.GroupState)
+}
+
+func validCreateState(state string) bool {
+	return state == "" || state == createIssued || state == createForeign
 }
 
 func isLowerHex(s string) bool {

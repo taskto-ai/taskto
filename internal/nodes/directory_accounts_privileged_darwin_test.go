@@ -44,11 +44,22 @@ func removeCIRecords(t *testing.T, paths ...string) {
 	t.Helper()
 	t.Cleanup(func() {
 		for _, path := range paths {
-			if strings.Contains(path, "/_taskto-ci-") {
-				_ = exec.Command(dsclProgram, ".", "-delete", path).Run()
+			if !strings.Contains(path, "/_taskto-ci-") {
+				continue
+			}
+			if err := exec.Command(dsclProgram, ".", "-delete", path).Run(); err != nil && !isRecordNotFound(err) {
+				t.Errorf("cleanup: dscl -delete %s: %v", path, err)
+			}
+			if rawExists(t, path) {
+				t.Errorf("cleanup: %s is still there", path)
 			}
 		}
 	})
+}
+
+func isRecordNotFound(err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == dsclRecordNotFound
 }
 
 func rawDscl(t *testing.T, args ...string) string {
@@ -60,18 +71,32 @@ func rawDscl(t *testing.T, args ...string) string {
 	return string(out)
 }
 
-func rawAttribute(t *testing.T, path, key string) string {
+func rawRead(t *testing.T, path string, keys ...string) (string, bool) {
 	t.Helper()
-	out, err := exec.Command(dsclProgram, ".", "-read", path, key).Output()
-	if err != nil {
-		return ""
+	out, err := exec.Command(dsclProgram, append([]string{".", "-read", path}, keys...)...).Output()
+	if isRecordNotFound(err) {
+		return "", false
 	}
-	value := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(out)), key+":"))
-	return value
+	if err != nil {
+		t.Fatalf("dscl -read %s %v: %v", path, keys, err)
+	}
+	return string(out), true
 }
 
-func rawExists(path string) bool {
-	return exec.Command(dsclProgram, ".", "-read", path, "RecordName").Run() == nil
+func rawAttribute(t *testing.T, path, key string) string {
+	t.Helper()
+	out, found := rawRead(t, path, key)
+	text := strings.TrimSpace(out)
+	if !found || strings.HasPrefix(text, "No such key:") {
+		return ""
+	}
+	return strings.TrimSpace(strings.TrimPrefix(text, key+":"))
+}
+
+func rawExists(t *testing.T, path string) bool {
+	t.Helper()
+	_, found := rawRead(t, path, "RecordName")
+	return found
 }
 
 func rawID(t *testing.T, flag, name string) string {
@@ -192,14 +217,14 @@ func TestPrivilegedAForeignAccountOrGroupOfTheNameIsRefusedAndKept(t *testing.T)
 			if err := d.uninstall(); !errors.Is(err, errForeignAccount) {
 				t.Fatalf("uninstall: %v", err)
 			}
-			if rawAttribute(t, path, "Comment") == "" || !rawExists(path) {
+			if rawAttribute(t, path, "Comment") == "" || !rawExists(t, path) {
 				t.Error("the foreign record was changed")
 			}
 			other := "/Groups/" + d.account
 			if kind == "/Groups" {
 				other = "/Users/" + d.account
 			}
-			if rawExists(other) {
+			if rawExists(t, other) {
 				t.Error("the other record was made beside a foreign one")
 			}
 			if _, found, err := d.intent(); found || err != nil {
@@ -216,7 +241,7 @@ func TestPrivilegedAnInstallStoppedBetweenTheTwoCreatesGoesOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	createOwned(t, d, i.group())
-	if rawExists("/Users/" + d.account) {
+	if rawExists(t, "/Users/"+d.account) {
 		t.Fatal("the user exists before its create")
 	}
 	got, err := d.install(person)
@@ -259,6 +284,7 @@ func TestPrivilegedARecordLeftBareByABareCreateIsAdoptedByInstall(t *testing.T) 
 		if kind == "/Users/" {
 			createOwned(t, d, i.group())
 		}
+		markCreating(t, d, &i, kind == "/Groups/", kind == "/Users/")
 		rawDscl(t, ".", "-create", kind+d.account)
 		bare := rawAttribute(t, kind+d.account, "GeneratedUID")
 		if !validGeneratedUID(bare) || bare == i.GroupGeneratedUID || bare == i.UserGeneratedUID {
@@ -281,6 +307,30 @@ func TestPrivilegedARecordLeftBareByABareCreateIsAdoptedByInstall(t *testing.T) 
 		if err = d.uninstall(); err != nil {
 			t.Fatal(err)
 		}
+		if rawExists(t, "/Users/"+d.account) || rawExists(t, "/Groups/"+d.account) {
+			t.Errorf("%s: an account is left after the uninstall", kind)
+		}
+	}
+}
+func TestPrivilegedABareRecordIsNotAdoptedBeforeItsCreateWasIssued(t *testing.T) {
+	d, person := privilegedAccounts(t)
+	i, err := d.startIntent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawDscl(t, ".", "-create", i.groupPath())
+	bare := rawAttribute(t, i.groupPath(), "GeneratedUID")
+	if _, err = d.install(person); !errors.Is(err, errForeignAccount) {
+		t.Fatalf("install: %v", err)
+	}
+	if err = d.uninstall(); !errors.Is(err, errForeignAccount) {
+		t.Fatalf("uninstall: %v", err)
+	}
+	if rawAttribute(t, i.groupPath(), "GeneratedUID") != bare || rawExists(t, i.userPath()) {
+		t.Error("the foreign record was changed or a record was made beside it")
+	}
+	if saved, found, e := d.intent(); e != nil || !found || saved != i {
+		t.Errorf("the intent changed: %+v %v %v", saved, found, e)
 	}
 }
 func TestPrivilegedARecordLeftBareByABareCreateIsRemovedByUninstall(t *testing.T) {
@@ -290,13 +340,14 @@ func TestPrivilegedARecordLeftBareByABareCreateIsRemovedByUninstall(t *testing.T
 		t.Fatal(err)
 	}
 	createOwned(t, d, i.group())
+	markCreating(t, d, &i, true, true)
 	rawDscl(t, ".", "-create", i.userPath())
 	for range 2 {
 		if err = d.uninstall(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if rawExists("/Users/"+d.account) || rawExists("/Groups/"+d.account) {
+	if rawExists(t, "/Users/"+d.account) || rawExists(t, "/Groups/"+d.account) {
 		t.Error("an account is left")
 	}
 	if _, found, e := d.intent(); found || e != nil {
@@ -343,7 +394,7 @@ func TestPrivilegedAnInstallAndAnUninstallRefuseWhileTheStateLockIsHeld(t *testi
 	if err = d.uninstall(); !errors.Is(err, errInstallBusy) {
 		t.Fatalf("uninstall: %v", err)
 	}
-	if rawExists("/Users/"+d.account) || rawExists("/Groups/"+d.account) {
+	if rawExists(t, "/Users/"+d.account) || rawExists(t, "/Groups/"+d.account) {
 		t.Error("an account was made while the lock was held")
 	}
 	lock.release()
@@ -380,7 +431,7 @@ func TestPrivilegedASameNamedAccountOfOtherCommentOrIDsIsRefusedAndKept(t *testi
 			if rawAttribute(t, user, "GeneratedUID") != before {
 				t.Error("the account was replaced")
 			}
-			if rawExists("/Groups/" + d.account) {
+			if rawExists(t, "/Groups/"+d.account) {
 				t.Error("a group was made beside a foreign account")
 			}
 		})
@@ -406,7 +457,7 @@ func TestPrivilegedARemovalRefusesAnAccountWhoseGeneratedUIDDiffers(t *testing.T
 	if err = d.uninstall(); !errors.Is(err, errAccountReplaced) {
 		t.Fatalf("uninstall: %v", err)
 	}
-	if rawAttribute(t, user, "GeneratedUID") != replacement || !rawExists("/Groups/"+d.account) {
+	if rawAttribute(t, user, "GeneratedUID") != replacement || !rawExists(t, "/Groups/"+d.account) {
 		t.Error("the replacement or the group was removed")
 	}
 	if _, found, e := d.intent(); !found || e != nil {
@@ -446,7 +497,7 @@ func TestPrivilegedUninstallRemovesWhatWasMadeAndCanBeRunTwice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if rawExists("/Users/"+d.account) || rawExists("/Groups/"+d.account) {
+	if rawExists(t, "/Users/"+d.account) || rawExists(t, "/Groups/"+d.account) {
 		t.Error("an account is left")
 	}
 	for _, name := range []string{installRecordName, "accounts.json"} {
