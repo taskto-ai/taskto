@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -37,6 +38,16 @@ func openGateDescriptors(limit int) []string {
 		}
 	}
 	return open
+}
+
+func inheritedDescriptors(limit int) string {
+	var inherited []string
+	for fd := 0; fd < limit; fd++ {
+		if flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0); err == nil && flags&unix.FD_CLOEXEC == 0 {
+			inherited = append(inherited, strconv.Itoa(fd))
+		}
+	}
+	return strings.Join(inherited, " ")
 }
 
 func TestGateChildProcess(t *testing.T) {

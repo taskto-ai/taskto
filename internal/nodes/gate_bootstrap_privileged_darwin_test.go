@@ -169,7 +169,7 @@ func bootstrapChild() {
 
 func afterDropChild() {
 	gate, _ := childIDs()
-	fmt.Println("open", strings.Join(openGateDescriptors(64), " "))
+	fmt.Println("inherited", inheritedDescriptors(64))
 	ids, err := readProcessIDs(os.Getpid())
 	fmt.Println("ids", ids.ruid, ids.euid, ids.suid, ids.rgid, ids.svgid, unix.Getegid(), onlyGroup(ids.groups, gate), err)
 	fmt.Println("seteuid-root", unix.Seteuid(0))
@@ -227,7 +227,7 @@ func TestPrivilegedGateDropsToTheCreatedAccountAndLeavesOnlyItsDescriptors(t *te
 	run := runDrop(t, fix, standardFiles)
 	for _, want := range []string{
 		"exec-reached",
-		"open 0:false 1:false 2:false 3:false 4:false 5:false 6:false",
+		"inherited 0 1 2 3 4 5 6\n",
 		fmt.Sprintf("ids %[1]d %[1]d %[1]d %[1]d %[1]d %[1]d true <nil>", fix.gateID),
 		"seteuid-root operation not permitted",
 		"setuid-root operation not permitted",
@@ -255,7 +255,7 @@ func TestPrivilegedGateDropLeavesNoFourthPipeOrOtherDescriptor(t *testing.T) {
 		null := nullFile(t)
 		return []*os.File{socket, socket, requestRead, replyWrite, fourth, null, other}
 	})
-	if !strings.Contains(run.out, "open 0:false 1:false 2:false 3:false 4:false 5:false 6:false\n") {
+	if !strings.Contains(run.out, "inherited 0 1 2 3 4 5 6\n") {
 		t.Fatalf("descriptors survived the drop:\n%s", run.out)
 	}
 }
