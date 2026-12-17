@@ -36,6 +36,12 @@ func (r *windowsReports) add(line string) {
 	r.lines = append(r.lines, line)
 }
 
+func (r *windowsReports) snapshot() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.lines...)
+}
+
 func windowsUserState(t *testing.T) *NodeState {
 	t.Helper()
 	base := windowsState(t)
@@ -374,7 +380,24 @@ func startWindowsUser(t *testing.T, e *tunnelEnv, state *NodeState, opts NodeOpt
 		t.Fatalf("confirm: %d %s", w.Code, w.Body)
 	}
 	run.node = PairedNode{NodeID: id, UserID: 1, Identity: identity}
-	eventuallyWithin(t, 20*time.Second, "the computer's tunnel", func() bool { return e.s.Online(id) })
+	deadline := time.Now().Add(20 * time.Second)
+	for !e.s.Online(id) {
+		select {
+		case err := <-run.ended:
+			t.Fatalf("the node ended: %v; reports %v", err, run.seen.snapshot())
+		default:
+		}
+		if time.Now().After(deadline) {
+			status := ""
+			if f, err := state.policy().Open(state.Path, "status.json"); err == nil {
+				data, _ := io.ReadAll(f)
+				_ = f.Close()
+				status = string(data)
+			}
+			t.Fatalf("timed out waiting for the computer's tunnel: reports %v status %s", run.seen.snapshot(), status)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	return run
 }
 
