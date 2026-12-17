@@ -103,6 +103,7 @@ func NewNodeHandler(source Source, pin cliowner.Account) (http.Handler, error) {
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads", h.paired(h.in(h.uploadStart)))
 	mux.HandleFunc("PUT /folders/users/{user}/{folder}/uploads/{upload}", h.paired(h.in(h.uploadAppend)))
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads/{upload}/finish", h.paired(h.in(h.uploadFinish)))
+	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads/{upload}/commit", h.paired(h.in(h.uploadCommit)))
 	return mux, nil
 }
 
@@ -126,9 +127,20 @@ func (h *handler) list(w http.ResponseWriter, _ *http.Request) {
 	}
 	out := Folders{Folders: []Info{}}
 	for _, f := range folders {
-		out.Folders = append(out.Folders, f.Info())
+		if h.admitted(f) {
+			out.Folders = append(out.Folders, f.Info())
+		}
 	}
 	writeJSON(w, out)
+}
+
+func (h *handler) admitted(f Folder) bool {
+	root, err := os.OpenRoot(f.Path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = root.Close() }()
+	return h.source.Guard().Admit(root, f) == nil
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -161,6 +173,10 @@ func (h *handler) in(next inFolder) http.HandlerFunc {
 				return
 			}
 			defer func() { _ = root.Close() }()
+			if h.source.Guard().Admit(root, f) != nil {
+				refuse(w, ErrFolderGone)
+				return
+			}
 			next(w, r, root, f)
 			return
 		}
@@ -187,7 +203,7 @@ func (h *handler) entries(w http.ResponseWriter, r *http.Request, root *os.Root,
 	if !decode(w, r, &req) {
 		return
 	}
-	rel, err := Relative(req.Path)
+	rel, err := Resolve(root, req.Path)
 	if err != nil {
 		refuse(w, err)
 		return
@@ -205,7 +221,7 @@ func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, _ 
 	if !decode(w, r, &req) {
 		return
 	}
-	rel, err := Relative(req.Path)
+	rel, err := Resolve(root, req.Path)
 	if err != nil {
 		refuse(w, err)
 		return
@@ -258,6 +274,15 @@ func (h *handler) uploadAppend(w http.ResponseWriter, r *http.Request, root *os.
 
 func (h *handler) uploadFinish(w http.ResponseWriter, r *http.Request, root *os.Root, f Folder) {
 	state, err := h.uploads.Finish(root, f.Write, r.PathValue("upload"))
+	if err != nil {
+		refuse(w, err)
+		return
+	}
+	writeJSON(w, state)
+}
+
+func (h *handler) uploadCommit(w http.ResponseWriter, r *http.Request, root *os.Root, f Folder) {
+	state, err := h.uploads.Commit(root, f.Write, r.PathValue("upload"))
 	if err != nil {
 		refuse(w, err)
 		return

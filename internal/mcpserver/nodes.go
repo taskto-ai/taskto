@@ -39,7 +39,7 @@ func ForNodes(version string, tools *agenttools.Service) *NodeServer {
 		c.OnComputer = true
 		return c, err
 	}
-	return &NodeServer{h: serve(version, nodeInstructions, tools, false, true, nodePageSize, resolve, func(next http.Handler) http.Handler { return next })}
+	return &NodeServer{h: serve(version, nodeInstructions, tools, false, true, true, nodePageSize, resolve, func(next http.Handler) http.Handler { return next })}
 }
 
 func (n *NodeServer) Bind(admit NodeAdmit) http.Handler {

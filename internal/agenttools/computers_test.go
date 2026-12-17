@@ -26,6 +26,8 @@ type computerSource struct{ folders []nodefolders.Folder }
 
 func (s computerSource) Folders() ([]nodefolders.Folder, error) { return s.folders, nil }
 
+func (computerSource) Guard() *nodefolders.Guard { return nil }
+
 type computerRoundTrip struct{ h http.Handler }
 
 func (c computerRoundTrip) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -66,7 +68,10 @@ func (p *computerProbe) FolderAccess(_ context.Context, user, workspace, node in
 
 func newComputerTools(t *testing.T, write bool) (*Service, *computerProbe, string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	h, err := nodefolders.NewNodeHandler(computerSource{folders: []nodefolders.Folder{{ID: computerFolder, Label: "Projects", Path: dir, Write: write}}}, cliowner.Account{User: 5, Identity: computerIdentity})
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +85,7 @@ func newComputerTools(t *testing.T, write bool) (*Service, *computerProbe, strin
 
 func callComputer(s *Service, user int64, name string, args any) (map[string]any, error) {
 	body, _ := json.Marshal(args)
-	out, err := s.Call(context.Background(), Caller{Workspace: 3, User: user}, name, body)
+	out, err := s.Call(context.Background(), Caller{Workspace: 3, User: user, OnComputer: true}, name, body)
 	if err != nil {
 		return nil, err
 	}
@@ -276,5 +281,46 @@ func TestWritingToAComputerNeedsTheOwnersApprovalWhereItIsAsked(t *testing.T) {
 	}
 	if def, ok := ComputerTool("write_computer_file"); !ok || def.ReadOnly {
 		t.Fatalf("a computer's turn is offered %+v, %v", def, ok)
+	}
+}
+
+func TestTheWriteToAComputerIsOnlyOfferedWhereTheOwnerIsAsked(t *testing.T) {
+	for _, d := range Definitions() {
+		switch d.Name {
+		case "write_computer_file":
+			if !d.ComputerOnly || !d.OnComputers() {
+				t.Errorf("write_computer_file is %+v", d)
+			}
+			for _, browser := range []bool{false, true} {
+				for _, tokens := range []bool{false, true} {
+					if d.Offered(browser, tokens) {
+						t.Errorf("write_computer_file is offered with browser %v and tokens %v", browser, tokens)
+					}
+				}
+			}
+		case "list_computer_folders", "list_computer_files", "read_computer_file":
+			if d.ComputerOnly || !d.Offered(true, false) {
+				t.Errorf("%s is %+v", d.Name, d)
+			}
+		}
+	}
+}
+
+func TestAWriteToAComputerOutsideAComputersTurnIsRefusedAndRunsNothing(t *testing.T) {
+	s, probe, dir := newComputerTools(t, true)
+	body, _ := json.Marshal(map[string]any{"computer": 9, "folder": computerFolder, "path": "a.txt", "content": "x"})
+	for name, c := range map[string]Caller{
+		"the built-in agent": {Workspace: 3, User: 5, Conversation: 11},
+		"an access token":    {Workspace: 3, User: 5, Token: "tt_token"},
+	} {
+		if _, err := s.Call(context.Background(), c, "write_computer_file", body); !refusedWith(err, http.StatusForbidden) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if len(probe.asked) != 0 {
+		t.Fatalf("the computer was asked for %v", probe.asked)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a.txt")); err == nil {
+		t.Fatal("the write went through")
 	}
 }

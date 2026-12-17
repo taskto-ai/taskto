@@ -156,6 +156,9 @@ func (s *Service) readComputerFile(ctx context.Context, c *call, args json.RawMe
 }
 
 func (s *Service) writeComputerFile(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	if !c.OnComputer {
+		return nil, &Refusal{Status: http.StatusForbidden, Message: "files are written to a computer only in a conversation that runs on one of the owner's own computers, where the owner approves each write"}
+	}
 	var a struct {
 		computerTarget
 		Content   string `json:"content"`

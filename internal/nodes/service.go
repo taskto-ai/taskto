@@ -57,6 +57,7 @@ type Service struct {
 	approvals   atomic.Pointer[ApprovalAccess]
 	sender      atomic.Pointer[WakeSender]
 	toolCalls   map[int64]int
+	commits     sync.RWMutex
 	version     atomic.Pointer[string]
 
 	mu     sync.Mutex

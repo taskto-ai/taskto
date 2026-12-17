@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -25,6 +26,7 @@ const (
 	partSuffix       = ".part"
 	metaSuffix       = ".json"
 	doneSuffix       = ".done"
+	readySuffix      = ".ready"
 	uploadMaxMeta    = 4 << 10
 	uploadDirMode    = 0o700
 	uploadFileMode   = 0o600
@@ -48,8 +50,8 @@ type UploadProgress struct {
 	Offset int64 `json:"offset"`
 }
 
-func (s UploadSpec) check() (string, error) {
-	rel, err := Relative(s.Path)
+func (s UploadSpec) check(root *os.Root) (string, error) {
+	rel, err := Resolve(root, s.Path)
 	if err != nil || rel == "." {
 		return "", ErrInvalid
 	}
@@ -100,9 +102,12 @@ func (u *Uploads) lock(id string) func() {
 	}
 }
 
-func partName(id string) string { return path.Join(ReservedDir, id+partSuffix) }
-func metaName(id string) string { return path.Join(ReservedDir, id+metaSuffix) }
-func doneName(id string) string { return path.Join(ReservedDir, id+doneSuffix) }
+var stagedName = regexp.MustCompile(`^[0-9a-f]{32}\.(part|json|done|ready)$`)
+
+func partName(id string) string  { return path.Join(ReservedDir, id+partSuffix) }
+func metaName(id string) string  { return path.Join(ReservedDir, id+metaSuffix) }
+func doneName(id string) string  { return path.Join(ReservedDir, id+doneSuffix) }
+func readyName(id string) string { return path.Join(ReservedDir, id+readySuffix) }
 
 func ensureStaging(root *os.Root) error {
 	if err := root.Mkdir(ReservedDir, uploadDirMode); err != nil && !errors.Is(err, fs.ErrExist) {
@@ -115,6 +120,10 @@ func ensureStaging(root *os.Root) error {
 	return nil
 }
 
+func ownEntry(e fs.DirEntry) bool {
+	return e.Type().IsRegular() && stagedName.MatchString(e.Name())
+}
+
 func (u *Uploads) sweep(root *os.Root) {
 	dir, err := root.Open(ReservedDir)
 	if err != nil {
@@ -123,6 +132,9 @@ func (u *Uploads) sweep(root *os.Root) {
 	entries, _ := dir.ReadDir(-1)
 	_ = dir.Close()
 	for _, e := range entries {
+		if !ownEntry(e) {
+			continue
+		}
 		if info, err := e.Info(); err == nil && u.now().Sub(info.ModTime()) > UploadLifetime {
 			_ = root.Remove(path.Join(ReservedDir, e.Name()))
 		}
@@ -154,7 +166,7 @@ func staged(root *os.Root) (open int, bytes int64) {
 	entries, _ := dir.ReadDir(-1)
 	_ = dir.Close()
 	for _, e := range entries {
-		if !strings.HasSuffix(e.Name(), metaSuffix) {
+		if !ownEntry(e) || !strings.HasSuffix(e.Name(), metaSuffix) {
 			continue
 		}
 		if spec, err := readSpec(root, path.Join(ReservedDir, e.Name())); err == nil {
@@ -183,9 +195,14 @@ func (u *Uploads) Start(root *os.Root, write bool, folder string, spec UploadSpe
 	if !write {
 		return UploadState{}, ErrReadOnly
 	}
-	rel, err := spec.check()
+	rel, err := spec.check(root)
 	if err != nil {
 		return UploadState{}, err
+	}
+	id := uploadID(folder, spec)
+	defer u.lock(id)()
+	if state, ok := completed(root, id, spec, rel); ok {
+		return state, nil
 	}
 	if info, err := root.Lstat(rel); err == nil {
 		if !info.Mode().IsRegular() {
@@ -200,10 +217,9 @@ func (u *Uploads) Start(root *os.Root, write bool, folder string, spec UploadSpe
 	if err := ensureStaging(root); err != nil {
 		return UploadState{}, err
 	}
-	id := uploadID(folder, spec)
-	defer u.lock(id)()
 	u.sweep(root)
 	_ = root.Remove(doneName(id))
+	_ = root.Remove(readyName(id))
 	if _, err := root.Lstat(metaName(id)); errors.Is(err, fs.ErrNotExist) {
 		open, bytes := staged(root)
 		if open >= MaxOpenUploads || bytes+spec.Size > MaxStagingBytes {
@@ -228,6 +244,18 @@ func (u *Uploads) Start(root *os.Root, write bool, folder string, spec UploadSpe
 		held = 0
 	}
 	return UploadState{ID: id, Offset: held}, nil
+}
+
+func completed(root *os.Root, id string, spec UploadSpec, rel string) (UploadState, bool) {
+	done, err := readSpec(root, doneName(id))
+	if err != nil || done != spec {
+		return UploadState{}, false
+	}
+	sum, size, err := hashFile(root, rel)
+	if err != nil || sum != spec.SHA256 || size != spec.Size {
+		return UploadState{}, false
+	}
+	return UploadState{ID: id, Offset: spec.Size}, true
 }
 
 func writeNew(root *os.Root, name string, data []byte) error {
@@ -322,15 +350,18 @@ func (u *Uploads) Finish(root *os.Root, write bool, id string) (FileState, error
 	if err != nil {
 		return FileState{}, err
 	}
-	rel, err := spec.check()
-	if err != nil {
+	if _, err := spec.check(root); err != nil {
 		return FileState{}, err
 	}
 	held, err := partSize(root, id)
 	if err != nil {
 		return FileState{}, err
 	}
-	if held != spec.Size {
+	if held == 0 && spec.Size == 0 {
+		if err := writeNew(root, partName(id), nil); err != nil && !errors.Is(err, ErrExists) {
+			return FileState{}, err
+		}
+	} else if held != spec.Size {
 		return FileState{}, &OffsetError{Held: held}
 	}
 	sum, size, err := hashFile(root, partName(id))
@@ -340,14 +371,54 @@ func (u *Uploads) Finish(root *os.Root, write bool, id string) (FileState, error
 	if sum != spec.SHA256 || size != spec.Size {
 		_ = root.Remove(partName(id))
 		_ = root.Remove(metaName(id))
+		_ = root.Remove(readyName(id))
 		return FileState{}, ErrUploadHash
+	}
+	_ = root.Remove(readyName(id))
+	if err := writeNew(root, readyName(id), nil); err != nil {
+		return FileState{}, err
+	}
+	return FileState{Path: spec.Path, Size: spec.Size, SHA256: spec.SHA256}, nil
+}
+
+func verified(root *os.Root, id string, spec UploadSpec) bool {
+	ready, err := root.Lstat(readyName(id))
+	if err != nil || !ready.Mode().IsRegular() {
+		return false
+	}
+	part, err := root.Lstat(partName(id))
+	return err == nil && part.Mode().IsRegular() && part.Size() == spec.Size && !part.ModTime().After(ready.ModTime())
+}
+
+func (u *Uploads) Commit(root *os.Root, write bool, id string) (FileState, error) {
+	if !write {
+		return FileState{}, ErrReadOnly
+	}
+	if !cliworker.ValidUploadID(id) {
+		return FileState{}, ErrUploadMissing
+	}
+	defer u.lock(id)()
+	spec, err := loadSpec(root, id)
+	if errors.Is(err, ErrUploadMissing) {
+		return u.finished(root, id)
+	}
+	if err != nil {
+		return FileState{}, err
+	}
+	rel, err := spec.check(root)
+	if err != nil {
+		return FileState{}, err
+	}
+	if !verified(root, id, spec) {
+		return FileState{}, ErrInvalid
 	}
 	if err := place(root, id, rel, spec.Overwrite); err != nil {
 		return FileState{}, err
 	}
-	if placed, size, err := hashFile(root, rel); err != nil || placed != spec.SHA256 || size != spec.Size {
+	if info, err := root.Lstat(rel); err != nil || !info.Mode().IsRegular() || info.Size() != spec.Size {
 		return FileState{}, ErrChanged
 	}
+	_ = root.Remove(readyName(id))
 	if err := root.Rename(metaName(id), doneName(id)); err != nil {
 		_ = root.Remove(metaName(id))
 	}
@@ -359,7 +430,7 @@ func (u *Uploads) finished(root *os.Root, id string) (FileState, error) {
 	if err != nil {
 		return FileState{}, ErrUploadMissing
 	}
-	rel, err := spec.check()
+	rel, err := spec.check(root)
 	if err != nil {
 		return FileState{}, ErrUploadMissing
 	}
@@ -369,6 +440,8 @@ func (u *Uploads) finished(root *os.Root, id string) (FileState, error) {
 	}
 	return FileState{Path: spec.Path, Size: size, SHA256: sum}, nil
 }
+
+var linkFile = func(root *os.Root, from, to string) error { return root.Link(from, to) }
 
 func place(root *os.Root, id, rel string, overwrite bool) error {
 	if dir := path.Dir(rel); dir != "." {
@@ -385,7 +458,7 @@ func place(root *os.Root, id, rel string, overwrite bool) error {
 		}
 		return refusal(root.Rename(partName(id), rel))
 	}
-	err := root.Link(partName(id), rel)
+	err := linkFile(root, partName(id), rel)
 	if errors.Is(err, fs.ErrExist) {
 		return ErrExists
 	}
@@ -393,8 +466,30 @@ func place(root *os.Root, id, rel string, overwrite bool) error {
 		_ = root.Remove(partName(id))
 		return nil
 	}
-	if _, statErr := root.Lstat(rel); statErr == nil {
-		return ErrExists
+	return copyNew(root, partName(id), rel)
+}
+
+func copyNew(root *os.Root, from, to string) error {
+	src, err := root.Open(from)
+	if err != nil {
+		return refusal(err)
 	}
-	return refusal(root.Rename(partName(id), rel))
+	defer func() { _ = src.Close() }()
+	dst, err := root.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, placedFileMode)
+	if err != nil {
+		return refusal(err)
+	}
+	_, err = io.Copy(dst, src)
+	if err == nil {
+		err = dst.Sync()
+	}
+	if closeErr := dst.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = root.Remove(to)
+		return ErrFailed
+	}
+	_ = root.Remove(from)
+	return nil
 }

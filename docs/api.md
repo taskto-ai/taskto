@@ -167,6 +167,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_workspace_removed` | 409 | The caller's computer no longer serves the workspace of the conversation that used it. |
 | `node_offline` | 409 | A shared folder can't be read or changed now: its computer is not connected, or didn't answer in time. |
 | `node_folder_not_found` | 404 | The folder isn't one the caller's own confirmed computer offers or shares, or doesn't exist: the same answer for each. |
+| `node_folder_changed` | 409 | The computer offers the folder in another mode than the one the person confirmed. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
 | `two_factor_clear_elsewhere` | 403 | The member also belongs to a workspace the caller doesn't administer. |
 | `too_many_resets` | 429 | Too many reset emails asked for from this address or for this email, or the server is busy taking in requests for them; `Retry-After` says when to try again. |
@@ -8564,11 +8565,13 @@ Never another person's computer: a pending, removed or foreign one is `404 node_
 
 ### `POST /api/me/nodes/{node}/folders`
 
-`{"folder": "0123456789abcdef", "password": "…", "code": "…"}` shares one folder the computer
-offers with the person's agents, asking again as [above](#paired-computers). The folder must be
-in the computer's own list at this moment, else `404 node_folder_not_found` (a computer that isn't
-connected is `409 node_offline`). Sharing the same folder again changes nothing but the label and
-mode, which are read from the computer. The check, the use of a code and the change are one
+`{"folder": "0123456789abcdef", "write": false, "password": "…", "code": "…"}` shares one folder the
+computer offers with the person's agents, asking again as [above](#paired-computers). `write` is
+required and is the mode the person was shown and confirmed: when the computer offers the folder
+in the other mode now, nothing is shared and the answer is `409 node_folder_changed`. The folder
+must be in the computer's own list at this moment, else `404 node_folder_not_found` (a computer
+that isn't connected is `409 node_offline`). Sharing the same folder again changes nothing but the
+label and mode, which are read from the computer. The check, the use of a code and the change are one
 transaction with the audit event `node_folder_shared` (only `writable`, never the label, id or
 path); a refusal records none. `204`.
 
@@ -8576,7 +8579,9 @@ path); a refusal records none. `204`.
 
 Stops sharing a folder; it needs no password. The agent's next call is refused, also one already
 started on a connection that was open (the server checks the row before every request to the
-computer). Audited as `node_folder_unshared` in the same transaction. `204`; a folder that isn't
+computer), and a file that was being written is not published after the answer: the request
+returns once a write that was already being published has finished. A folder shared again later is
+a new share, which a transfer begun under the old one never continues under. Audited as `node_folder_unshared` in the same transaction. `204`; a folder that isn't
 shared is `404 node_folder_not_found`. Removing the computer, or its workspace grant, drops its
 shared folders too.
 

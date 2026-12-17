@@ -3360,6 +3360,7 @@
     "name": "write_computer_file",
     "description": "Write a UTF-8 text file of up to 512 KiB into a folder the user shared from their computer for writing (write is true in list_computer_folders). It makes the folders above the file. An existing file is replaced only with overwrite true; without it the write is refused. The change is the user's, made on their own computer by their agent, and waits for their approval. The file is checked by its SHA-256 and appears only when complete.",
     "read_only": false,
+    "computer_only": true,
     "input_schema": {
       "type": "object",
       "properties": {

@@ -25,6 +25,8 @@ const (
 var (
 	errFolderNotFound = apierr.New(http.StatusNotFound, apierr.CodeNodeFolderNotFound, "this computer doesn't offer that folder")
 	errFolderOffline  = apierr.New(http.StatusConflict, apierr.CodeNodeOffline, "this computer isn't connected: check that it is on and online")
+	errFolderChanged  = apierr.New(http.StatusConflict, apierr.CodeNodeFolderChanged, "this computer offers that folder differently now: look at it again before sharing")
+	errFolderMode     = apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "write says whether the folder was shown as read-write")
 )
 
 type NodeFolder struct {
@@ -40,6 +42,7 @@ type NodeFolders struct {
 }
 
 type sharedFolder struct {
+	share    int64
 	folder   string
 	label    string
 	writable bool
@@ -139,6 +142,8 @@ func (s *Service) shareIn(ctx context.Context, tx *sql.Tx, user, node int64, inf
 }
 
 func (s *Service) Unshare(ctx context.Context, user, node int64, folder string) error {
+	s.commits.Lock()
+	defer s.commits.Unlock()
 	return s.write(ctx, func(tx *sql.Tx) error {
 		if err := chooseCheck(ctx, tx, user, node); err != nil {
 			return err
@@ -160,6 +165,7 @@ func (s *Service) Unshare(ctx context.Context, user, node int64, folder string) 
 type folderShareBody struct {
 	reauthBody
 	Folder string `json:"folder"`
+	Write  *bool  `json:"write"`
 }
 
 func (s *Service) folderRoutes(mux *http.ServeMux, accounts *auth.Service, manage func(http.HandlerFunc) http.Handler) {
@@ -190,9 +196,17 @@ func (s *Service) folderRoutes(mux *http.ServeMux, accounts *auth.Service, manag
 			nodeFail(w, errFolderNotFound)
 			return
 		}
+		if req.Write == nil {
+			nodeFail(w, errFolderMode)
+			return
+		}
 		info, err := s.offered(r.Context(), u.ID, id, req.Folder)
 		if err != nil {
 			nodeFail(w, err)
+			return
+		}
+		if info.Write != *req.Write {
+			nodeFail(w, errFolderChanged)
 			return
 		}
 		ok, err := accounts.Reauthenticate(w, r, req.Password, req.Code, func(ctx context.Context, tx *sql.Tx, user int64) error {
@@ -233,14 +247,14 @@ type ComputerFolder struct {
 	Online       bool
 }
 
-const usableFolderSQL = `SELECT f.label,f.writable FROM node_folders f JOIN nodes n ON n.id=f.node_id AND n.user_id=f.user_id JOIN users u ON u.id=f.user_id
+const usableFolderSQL = `SELECT f.id,f.label,f.writable FROM node_folders f JOIN nodes n ON n.id=f.node_id AND n.user_id=f.user_id JOIN users u ON u.id=f.user_id
 	WHERE f.user_id=? AND f.node_id=? AND f.folder_id=? AND ` + computerPredicateSQL + ` AND u.disabled_at IS NULL
 	AND NOT EXISTS (SELECT 1 FROM account_deletions d WHERE d.user_id=u.id)
 	AND EXISTS (SELECT 1 FROM node_workspaces w WHERE w.node_id=n.id AND w.user_id=n.user_id AND w.workspace_id=?)`
 
 func (s *Service) usableFolder(ctx context.Context, q rowQuerier, user, workspace, node int64, folder string) (sharedFolder, error) {
 	f := sharedFolder{folder: folder}
-	err := q.QueryRowContext(ctx, usableFolderSQL, user, node, folder, workspace).Scan(&f.label, &f.writable)
+	err := q.QueryRowContext(ctx, usableFolderSQL, user, node, folder, workspace).Scan(&f.share, &f.label, &f.writable)
 	if errors.Is(err, sql.ErrNoRows) {
 		return sharedFolder{}, nodefolders.ErrWithdrawn
 	}
@@ -296,10 +310,18 @@ func (s *Service) FolderAccess(ctx context.Context, user, workspace, node int64,
 		if err != nil {
 			return err
 		}
-		if write && !now.writable {
+		if now.share != row.share || (write && !now.writable) {
 			return nodefolders.ErrWithdrawn
 		}
 		return nil
 	}
-	return nodefolders.NewClient(&http.Client{Transport: withdrawable{check: check, to: to}}, user), nil
+	gate := func(ctx context.Context, send func() error) error {
+		s.commits.RLock()
+		defer s.commits.RUnlock()
+		if err := check(ctx); err != nil {
+			return err
+		}
+		return send()
+	}
+	return nodefolders.NewClient(&http.Client{Transport: withdrawable{check: check, to: to}}, user).WithCommitGate(gate), nil
 }

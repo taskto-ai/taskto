@@ -783,7 +783,7 @@ func TestMCPClient(t *testing.T) {
 	}
 	defs := map[string]agenttools.Definition{}
 	for _, d := range agenttools.Definitions() {
-		if !d.ConversationOnly && !d.NoToken {
+		if !d.ConversationOnly && !d.NoToken && !d.ComputerOnly {
 			defs[d.Name] = d
 		}
 	}
