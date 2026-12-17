@@ -198,14 +198,34 @@ func prepare(cli CLI, slot Slot, dirs Dirs, o Overrides, sandbox string, proxy *
 		return nil
 	}
 	config := dirs.ConfigOf(cli, slot)
-	if err := writeHooks(cli, config, approve, tools); err != nil {
+	files, err := configFiles(cli, o, sandbox, proxy, tools, approve, shellJoin)
+	if err != nil {
 		return err
 	}
-	switch cli {
-	case Claude:
+	for _, f := range files {
+		if err := writeFileAtomic(filepath.Join(config, f.name), f.data); err != nil {
+			return err
+		}
+	}
+	if cli == Claude {
 		return writeClaudeTools(config, tools)
-	case Grok:
-		return nil
+	}
+	return nil
+}
+
+type configFile struct {
+	name string
+	data []byte
+}
+
+func configFiles(cli CLI, o Overrides, sandbox string, proxy *Proxy, tools *Tools, approve []string, quote func([]string) string) ([]configFile, error) {
+	hooks, err := hookFile(cli, approve, tools, quote)
+	if err != nil {
+		return nil, err
+	}
+	files := []configFile{hooks}
+	if cli != Codex {
+		return files, nil
 	}
 	if sandbox == "" {
 		sandbox = "workspace-write"
@@ -225,7 +245,7 @@ func prepare(cli CLI, slot Slot, dirs Dirs, o Overrides, sandbox string, proxy *
 	if tools != nil {
 		lines = append(lines, toolsTOML(Codex, tools))
 	}
-	return writeFileAtomic(filepath.Join(dirs.ConfigOf(Codex, slot), "config.toml"), []byte(strings.Join(lines, "\n")+"\n"))
+	return append(files, configFile{"config.toml", []byte(strings.Join(lines, "\n") + "\n")}), nil
 }
 
 func writeFileAtomic(path string, data []byte) error {
@@ -247,7 +267,7 @@ func writeFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-func writeHooks(cli CLI, config string, approve []string, tools *Tools) error {
+func hookFile(cli CLI, approve []string, tools *Tools, quote func([]string) string) (configFile, error) {
 	switch cli {
 	case Claude, Codex:
 		event, file := hookPermissionRequest, "settings.json"
@@ -258,14 +278,14 @@ func writeHooks(cli CLI, config string, approve []string, tools *Tools) error {
 		if len(approve) > 0 {
 			hooks[event] = []any{map[string]any{
 				"matcher": "*",
-				"hooks":   []any{map[string]any{"type": "command", "command": shellJoin(approve), "timeout": hookTimeout}},
+				"hooks":   []any{map[string]any{"type": "command", "command": quote(approve), "timeout": hookTimeout}},
 			}}
 		}
 		b, err := json.MarshalIndent(map[string]any{"hooks": hooks}, "", "  ")
 		if err != nil {
-			return err
+			return configFile{}, err
 		}
-		return writeFileAtomic(filepath.Join(config, file), append(b, '\n'))
+		return configFile{file, append(b, '\n')}, nil
 	default:
 		lines := []string{"# Written by taskto.ai for every run; changes here are replaced."}
 		if len(approve) > 0 {
@@ -282,7 +302,7 @@ func writeHooks(cli CLI, config string, approve []string, tools *Tools) error {
 		if tools != nil {
 			lines = append(lines, toolsTOML(Grok, tools))
 		}
-		return writeFileAtomic(filepath.Join(config, "config.toml"), []byte(strings.Join(lines, "\n")+"\n"))
+		return configFile{"config.toml", []byte(strings.Join(lines, "\n") + "\n")}, nil
 	}
 }
 

@@ -66,6 +66,10 @@ func (w *Worker) listenApprovals() error {
 	if err != nil {
 		return err
 	}
+	return w.serveApprovalsAt(path, tmpDir)
+}
+
+func (w *Worker) serveApprovalsAt(path, tmpDir string) error {
 	if info, err := os.Lstat(path); err == nil {
 		if !staleSocket(info.Mode()) {
 			return fmt.Errorf("%s exists and isn't a socket", path)
@@ -238,12 +242,31 @@ func (w *Worker) decide(t *Turn, h hookInput) (bool, string) {
 		if r, held := t.heldReach(); held && h.Event == hookPreToolUse && readOnlyIn(h.Tool, h.Input, r) {
 			return true, ""
 		}
-		return w.ask(t, h.Tool, describeInput(h.Input))
+		return w.askRecorded(t, h)
 	}
 	if h.Event == hookPreToolUse && readOnly(h.Tool, h.Input, w.cfg.Layout.Home(t.acct.home).Conversation(t.spec.Conversation)) {
 		return true, ""
 	}
 	return w.ask(t, h.Tool, describeInput(h.Input))
+}
+
+func (w *Worker) askRecorded(t *Turn, h hookInput) (bool, string) {
+	record := w.node.record
+	if record == nil {
+		return w.ask(t, h.Tool, describeInput(h.Input))
+	}
+	if record("ask-"+string(hookActionKind(h.Tool))) != nil {
+		return false, "the node could not write its log"
+	}
+	allow, reason := w.ask(t, h.Tool, describeInput(h.Input))
+	action := "permission-denied"
+	if allow {
+		action = "permission-allowed"
+	}
+	if record(action) != nil {
+		return false, "the node could not write its log"
+	}
+	return allow, reason
 }
 
 func describeInput(input json.RawMessage) string {

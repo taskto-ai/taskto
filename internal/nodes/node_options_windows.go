@@ -17,6 +17,8 @@ import (
 
 type NodeOptions struct {
 	Program string
+	Codex   string
+	Grok    string
 	Sweep   func() error
 	Idle    *IdleProbe
 
@@ -26,18 +28,20 @@ type NodeOptions struct {
 
 func NewNodeOptions(state *NodeState) NodeOptions {
 	return NodeOptions{
-		Program: findClaude(),
+		Program: findCLI("claude"),
+		Codex:   findCLI("codex"),
+		Grok:    findCLI("grok"),
 		Sweep:   func() error { return sweepTurnTemps(state) },
 		state:   state,
 	}
 }
 
-func findClaude() string {
+func findCLI(name string) string {
 	profile, err := windows.KnownFolderPath(windows.FOLDERID_Profile, 0)
 	if err != nil {
 		return ""
 	}
-	path := filepath.Join(profile, ".local", "bin", "claude.exe")
+	path := filepath.Join(profile, ".local", "bin", name+".exe")
 	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
 		return ""
 	}
@@ -74,7 +78,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.
 		return err
 	}
 	defer func() { _ = s.lock.Close() }()
-	s.operations = &cliworker.WindowsNode{Program: o.Program}
+	s.operations = &cliworker.WindowsNode{Program: o.Program, Codex: o.Codex, Grok: o.Grok}
 	s.browser = true
 	s.allowed = o.allowed
 	s.idle = o.Idle

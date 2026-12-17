@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,9 @@ import (
 type WindowsNode struct {
 	State   string
 	Program string
+	Codex   string
+	Grok    string
+	Helper  string
 	Relay   ToolRelay
 	Record  func(string) error
 	Abort   func()
@@ -36,7 +40,9 @@ type WindowsNode struct {
 
 type windowsWork struct {
 	WindowsNode
-	policy winsec.Private
+	policy  winsec.Private
+	root    string
+	approve []string
 }
 
 func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
@@ -48,7 +54,7 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 	if err != nil {
 		return nil, nil, ErrNodeState
 	}
-	d := windowsWork{c, winsec.Private{Owner: owner}}
+	d := &windowsWork{WindowsNode: c, policy: winsec.Private{Owner: owner}, root: c.State}
 	if d.policy.CheckDir(c.State) != nil {
 		return nil, nil, ErrNodeState
 	}
@@ -61,7 +67,7 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 	}
 	ns := &nodeState{
 		bound: &nodePair{User: a.User, Identity: a.Identity}, now: time.Now, timer: realTimer, grace: c.Grace,
-		relay: c.Relay, tombs: map[tombKey]time.Time{}, openWork: d.conversation, denied: c.State, jobs: c.Jobs,
+		relay: c.Relay, tombs: map[tombKey]time.Time{}, openWork: d.conversation, denied: c.State, jobs: c.Jobs, record: c.Record,
 	}
 	w := &Worker{
 		cfg: Config{Bins: map[CLI]string{Claude: c.Program}, MaxTurns: nodeMaxTurns, MaxTurnsPerUser: nodeMaxTurns, Keep: 15 * time.Minute, AskTimeout: 20 * time.Minute,
@@ -72,7 +78,7 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 				return bin
 			}}},
 		node: ns, accounts: map[string]accountRecord{a.Identity: {User: a.User, Home: firstHome}},
-		turns: map[string]*Turn{}, perUser: map[string]int{}, freed: make(chan struct{}),
+		turns: map[string]*Turn{}, perUser: map[string]int{}, freed: make(chan struct{}), named: make(chan struct{}),
 		logins: map[loginKey]*Login{}, loginRuns: map[*Login]struct{}{}, helpers: map[*helperRun]struct{}{},
 		groups: map[int]groupRec{}, groupWait: defaultGroupWait,
 	}
@@ -82,11 +88,15 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 		return d.helper(ctx, w, req, streams)
 	}
 	d.mountFiles(w)
+	d.offerLineCLIs(w)
 	h, err := NewNodeHandler(w, a)
+	if err != nil {
+		w.Close()
+	}
 	return w, h, err
 }
 
-func (d windowsWork) directory(parts ...string) (string, error) {
+func (d *windowsWork) directory(parts ...string) (string, error) {
 	dir := d.State
 	for _, part := range parts {
 		dir = filepath.Join(dir, part)
@@ -97,7 +107,7 @@ func (d windowsWork) directory(parts ...string) (string, error) {
 	return dir, nil
 }
 
-func (d windowsWork) conversation(id int64) (*os.File, string, error) {
+func (d *windowsWork) conversation(id int64) (*os.File, string, error) {
 	dir, err := d.directory("c" + strconv.FormatInt(id, 10))
 	if err != nil {
 		return nil, "", err
@@ -109,12 +119,14 @@ func (d windowsWork) conversation(id int64) (*os.File, string, error) {
 	return f, dir, nil
 }
 
-func (d windowsWork) command(t *Turn, bin string) (winproc.Command, error) {
-	spec := t.spec
-	if spec.CLI != Claude || spec.Permissions == AllowAll || strings.HasPrefix(spec.Model, "-") || strings.HasPrefix(spec.Session, "-") {
+func (d *windowsWork) command(t *Turn, spec TurnSpec, bin string) (winproc.Command, error) {
+	if !spec.CLI.OnComputer() || spec.Permissions == AllowAll || strings.HasPrefix(spec.Model, "-") || strings.HasPrefix(spec.Session, "-") {
 		return winproc.Command{}, ErrUnavailable
 	}
-	c, err := d.slotCommand(spec.Slot, bin, t.dir, append(turnCommand(spec).args, "--input-format", "stream-json", "--permission-prompt-tool", "stdio"))
+	if spec.CLI != Claude {
+		return d.lineCommand(t, spec, bin)
+	}
+	c, err := d.slotCommand(spec.CLI, spec.Slot, bin, t.dir, append(turnCommand(spec).args, "--input-format", "stream-json", "--permission-prompt-tool", "stdio"))
 	if err != nil {
 		return winproc.Command{}, err
 	}
@@ -133,8 +145,53 @@ func (d windowsWork) command(t *Turn, bin string) (winproc.Command, error) {
 	return c, nil
 }
 
-func (d windowsWork) slotCommand(slot Slot, bin, dir string, args []string) (winproc.Command, error) {
-	config, err := d.directory("cli", "claude"+string(slot))
+func (d *windowsWork) lineCommand(t *Turn, spec TurnSpec, bin string) (c winproc.Command, err error) {
+	if len(d.approve) == 0 {
+		return winproc.Command{}, ErrUnavailable
+	}
+	turn := turnCommand(spec)
+	c, err = d.slotCommand(spec.CLI, spec.Slot, bin, t.dir, slices.Clone(turn.args))
+	if err != nil {
+		return winproc.Command{}, err
+	}
+	temp := c.Temp
+	defer func() {
+		if err != nil {
+			_ = d.removeTemp(temp)
+		}
+	}()
+	approve := append(slices.Clone(d.approve), string(spec.CLI))
+	files, err := configFiles(spec.CLI, Overrides{}, "", nil, spec.Tools, approve, windowsHookLine)
+	if err != nil {
+		return winproc.Command{}, err
+	}
+	for _, f := range files {
+		if d.policy.Replace(c.Config, f.name, f.data) != nil {
+			return winproc.Command{}, errNodeDir
+		}
+	}
+	if turn.promptFile {
+		if d.policy.Replace(c.Temp, promptFileName, []byte(spec.Prompt)) != nil {
+			return winproc.Command{}, errNodeDir
+		}
+		for i, arg := range c.Args {
+			if arg == promptFilePlaceholder {
+				c.Args[i] = filepath.Join(c.Temp, promptFileName)
+			}
+		}
+	}
+	if spec.Tools != nil {
+		c.LocalRelayToken = spec.Tools.Token
+	}
+	return c, nil
+}
+
+func (d *windowsWork) slotCommand(cli CLI, slot Slot, bin, dir string, args []string) (winproc.Command, error) {
+	key := configKeys[cli]
+	if key == "" {
+		return winproc.Command{}, ErrUnavailable
+	}
+	config, err := d.directory("cli", string(cli)+string(slot))
 	if err != nil {
 		return winproc.Command{}, err
 	}
@@ -143,14 +200,21 @@ func (d windowsWork) slotCommand(slot Slot, bin, dir string, args []string) (win
 		return winproc.Command{}, err
 	}
 	return winproc.Command{
-		Environment: winproc.Environment{Program: bin, ConfigKey: "CLAUDE_CONFIG_DIR", Config: config, Temp: temp},
+		Environment: winproc.Environment{Program: bin, ConfigKey: key, Config: config, Temp: temp},
 		Dir:         dir, Limits: winproc.Limits{Processes: 64, Memory: 2 << 30}, Args: args,
 	}, nil
 }
 
-func (d windowsWork) run(ctx context.Context, w *Worker, t *Turn, bin string) Event {
+const promptFileName = "prompt.txt"
+
+var configKeys = map[CLI]string{Claude: "CLAUDE_CONFIG_DIR", Codex: "CODEX_HOME", Grok: "GROK_HOME"}
+
+func (d *windowsWork) run(ctx context.Context, w *Worker, t *Turn, bin string) Event {
+	if t.spec.CLI != Claude {
+		return d.runLines(ctx, w, t, bin)
+	}
 	failed := Event{Status: StatusFailed, Text: "the CLI exchange failed"}
-	c, err := d.command(t, bin)
+	c, err := d.command(t, t.spec, bin)
 	if err != nil {
 		return failed
 	}

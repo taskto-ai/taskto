@@ -846,8 +846,9 @@ debugging port, no live view, behind the filter. What changes is how it starts.
 
 ## The CLIs and the shell they get
 
-**Turn transport under test.** Only a test injects an executable. The Windows command
-stays disabled and the session advertises no real CLI. The test copy speaks a bounded
+**Turn transport under test.** Only a test injects an executable for the stream protocol of
+Claude Code below; Codex and Grok Build use the line protocol of [their section](#the-clis-and-the-shell-they-get).
+The Windows command stays disabled. The test copy speaks a bounded
 subset of Claude Code's stream JSON protocol. The node sends the prompt through stdin,
 asks the owner about each supported control request, and binds each answer to the original
 tool input. A request for unprompted access is downgraded. Unrecognized control messages,
@@ -906,6 +907,55 @@ Two Windows hazards need their own refusals:
 - **Long command lines and quoting.** The limit is about 32,000 characters and Windows hands the
   program one string; the helper keeps prompts in a file, as it already does (`prompt.txt`), and builds the
   string with the standard library's own quoting.
+
+**Codex and Grok Build on the node.** Both run through the same job, environment, working folder and
+file protocol as Claude Code, with these differences.
+
+- *Discovery.* The node looks for `%USERPROFILE%\.local\bin\codex.exe` and `grok.exe`, as for
+  `claude.exe`, and never for a `.cmd` or `.bat` shim. The same held-program owner-and-list check
+  decides whether the program may start, and a CLI is reported to the server as found only when that
+  check passes and its approval hook can be set up (below). Antigravity is never offered
+  (`CLI.OnComputer`), and OpenCode is not run.
+- *Environment.* Built from nothing as above, with `CODEX_HOME` or `GROK_HOME` pointing at
+  `cli\<cli><slot>` in the node's private state, and for Grok `GROK_DISABLE_AUTOUPDATER=1`. The
+  per-turn local relay token goes in `TASKTO_TOOLS_TOKEN` for either, and the server's token never
+  does. The node writes the CLI's `hooks.json` and `config.toml` (Codex) or `config.toml` (Grok) into
+  that folder before each turn, replacing what was there, through the private-directory writer.
+- *Permission prompts.* Neither CLI asks the node over its standard streams, so each one's
+  `PreToolUse` hook runs `taskto cli-approve`, which asks the node over an `AF_UNIX` socket in
+  `approve\` under the node's state (a random name per session, removed when the session ends). The
+  owner answers in the web app as for Claude, and a conversation's request to allow everything is
+  downgraded to asking, as on Unix computers. The hook is a command line that a shell may parse (Codex)
+  or a program and arguments (Grok), so the node writes the 8.3 names of the program and the socket and
+  offers the two CLIs only when those names contain nothing but letters, digits and `_.:~\-`; with 8.3
+  names switched off on a volume whose path has a space, they are not offered. The socket path is at
+  most 100 bytes.
+- *The prompt.* Codex reads it from standard input, which the node closes after writing it. Grok reads a
+  `prompt.txt` the node writes into the turn's private temporary folder, which is removed with the turn.
+- *Trust domain.* In user mode every process of the person's account is in one trust domain, as for
+  Claude on Windows and for every CLI on the Linux and macOS user modes. The CLI's configuration
+  folder, its hook file and the approval socket are writable or reachable by that account, and the socket
+  takes the CLI and session named in the request, so neither is an operating-system boundary against
+  the account itself, and neither claims to be. The executable check guards against a shim and against
+  the file changing between the check and the launch, and it accepts a program the account can replace in
+  `.local\bin` for the same reason. What still holds is on the server: its access checks, its refusal of
+  allow-all on a computer, and its own rules for each call. The protected install is the boundary for a
+  person who wants one.
+- *Private files.* The prompt file and the turn's temporary folder are emptied through held handles
+  when the turn ends, however it ends, and a cleanup that fails fails the turn with a fixed message.
+  The tools relay is started when any offered CLI needs it, so a computer with only Codex or only Grok
+  runs turns with taskto's tools.
+- *Replay.* A resumed session that the CLI no longer has is retried once as a new one under the rules of
+  the other computers: Codex only while it has not yet named a session, Grok only with the fallback
+  session the server sent, and the conversation's fresh prompt in place of the resumed one.
+- *Sign-in, status and sign-out.* `login --device-auth` runs in the node's own folder for the CLI, with
+  its output read for the link and code; Codex's status is `login status`, whose exit code 1 means not
+  signed in, and Grok's is whether `auth.json` is in the folder; sign-out runs the CLI's `logout` and
+  then empties and removes the folder through held handles, so a junction in it is never followed.
+- *Not done.* Codex's usage limits and last-call figures, which the helper reads from its rollout files on
+  other computers, are not read on Windows, and the shell each CLI needs is still the CLI's concern.
+  Codex's own Windows sandbox, its hooks' shell and Grok Build's Windows build are to be verified on a
+  real computer before the pinned versions are said to run there.
 
 **The shell.** There is no `sh`. Each CLI's tools need one, and this is the CLI's concern and not
 the node's: Claude Code runs its shell tool through Git for Windows's bash, Codex through

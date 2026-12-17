@@ -72,8 +72,11 @@ func (e Environment) build(token windows.Token) ([]uint16, error) {
 	if e.ConfigKey != "" {
 		vars[e.ConfigKey] = e.Config
 	}
+	if e.ConfigKey == "GROK_HOME" {
+		vars["GROK_DISABLE_AUTOUPDATER"] = "1"
+	}
 	if e.LocalRelayToken != "" {
-		if _, err := hex.DecodeString(e.LocalRelayToken); err != nil || len(e.LocalRelayToken) != 64 || e.ConfigKey != "CLAUDE_CONFIG_DIR" {
+		if _, err := hex.DecodeString(e.LocalRelayToken); err != nil || len(e.LocalRelayToken) != 64 || e.ConfigKey == "" {
 			return nil, ErrLaunch
 		}
 		vars["TASKTO_TOOLS_TOKEN"] = e.LocalRelayToken
