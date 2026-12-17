@@ -1,12 +1,19 @@
 import { useState } from 'react'
 import { ApiError, api, type Doc, errorText } from '../api'
 import { useT } from '../i18n'
-import { type Change, isConflict } from './docs'
+import { type Change, docText, editableText, encodeTextBase64, isConflict } from './docs'
 
-export function useDraft(url: string, doc: Doc, onSaved: () => void) {
-  const [text, setText] = useState(doc.content ?? '')
+export function useDraft(
+  url: string,
+  doc: Doc,
+  onSaved: () => void,
+  options: { binary?: boolean; initialText?: string } = {},
+) {
+  const binary = options.binary === true
+  const start = options.initialText ?? docText(doc) ?? ''
+  const [text, setText] = useState(start)
   const [base, setBase] = useState<string | null>(doc.version)
-  const [loaded, setLoaded] = useState(doc.content ?? '')
+  const [loaded, setLoaded] = useState(start)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -20,7 +27,7 @@ export function useDraft(url: string, doc: Doc, onSaved: () => void) {
       await api<Change>(url, {
         method: 'PUT',
         body: {
-          content: text,
+          ...(binary ? { content_base64: encodeTextBase64(text) } : { content: text }),
           ...(version ? { base_version: version } : {}),
           ...(message.trim() ? { message: message.trim() } : {}),
         },
@@ -32,7 +39,13 @@ export function useDraft(url: string, doc: Doc, onSaved: () => void) {
         return
       }
       try {
-        setConflict({ current: await api<Doc>(url) })
+        const current = await api<Doc>(url)
+        const currentText = binary ? editableText(current) : current.content
+        if (binary && currentText === undefined) {
+          setError(t('knowledge.editor.notText'))
+          return
+        }
+        setConflict({ current: binary && currentText !== undefined ? { ...current, content: currentText } : current })
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) setConflict({ current: null })
         else setError(t('knowledge.editor.reloadFailed', { error: errorText(e) }))
@@ -43,8 +56,9 @@ export function useDraft(url: string, doc: Doc, onSaved: () => void) {
   }
 
   const takeTheirs = (current: Doc) => {
-    setText(current.content ?? '')
-    setLoaded(current.content ?? '')
+    const next = current.content ?? ''
+    setText(next)
+    setLoaded(next)
     setBase(current.version)
     setConflict(null)
   }

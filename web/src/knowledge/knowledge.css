@@ -306,9 +306,56 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .kb-editor-source {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
+  .kb-editor-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  .kb-editor-tool {
+    min-block-size: var(--control-touch);
+    min-inline-size: var(--control-touch);
+  }
+
+  .kb-editor-glyph {
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .kb-editor-glyph-italic {
+    font-style: italic;
+  }
+
   .kb-editor-panes[data-split] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-8);
+    grid-template-rows: auto auto;
+    gap: var(--space-2) var(--space-8);
+  }
+
+  .kb-editor-panes[data-split] .kb-editor-source {
+    display: contents;
+  }
+
+  .kb-editor-panes[data-split] .kb-editor-toolbar {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .kb-editor-panes[data-split] .kb-editor-text {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .kb-editor-panes[data-split] .kb-editor-preview {
+    grid-column: 2;
+    grid-row: 2;
   }
 
   .kb-editor > .ui-segmented {

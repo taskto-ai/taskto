@@ -41,6 +41,12 @@
     text-wrap: pretty;
   }
 
+  .ui-prose img {
+    max-inline-size: 100%;
+    block-size: auto;
+    border-radius: var(--radius-sm);
+  }
+
   .ui-prose-link {
     color: var(--color-link);
     text-underline-offset: 0.2em;
