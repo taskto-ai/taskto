@@ -52,7 +52,8 @@
         "writable": "Outras pessoas podem alterar o Chrome ou Chromium nesse computador, então ele não pode ser usado com segurança. Restrinja quem pode alterá-lo, reinicie o taskto.ai nele e toque em Atualizar.",
         "foreign_owner": "O Chrome ou Chromium tem um proprietário inadequado nesse computador, então não pode ser usado com segurança. Reinstale-o, reinicie o taskto.ai nele e toque em Atualizar.",
         "in_working_directory": "O Chrome ou Chromium foi encontrado na pasta de trabalho do taskto.ai, então não pode ser usado com segurança. Instale-o em outro local, reinicie o taskto.ai nesse computador e toque em Atualizar.",
-        "unreadable": "Não foi possível ler o Chrome ou Chromium nesse computador. Verifique as permissões, reinicie o taskto.ai nele e toque em Atualizar."
+        "unreadable": "Não foi possível ler o Chrome ou Chromium nesse computador. Verifique as permissões, reinicie o taskto.ai nele e toque em Atualizar.",
+        "not_signed": "O Chrome desse computador não é o aplicativo assinado pelo Google, então não pode ser usado com segurança. Instale o Google Chrome pelo site do Google, reinicie o taskto.ai nele e toque em Atualizar."
       },
       "otherWorkspace": "Esse computador não atende o espaço de trabalho desta conversa, então o agente não pode usá-lo aqui. Adicione o espaço de trabalho ao computador em Configurações → Seus computadores, ou escolha outro.",
       "workspaceOff": "Uma pessoa administradora desativou os computadores neste espaço de trabalho, então esse computador não pode ser usado aqui. Escolha outro lugar.",

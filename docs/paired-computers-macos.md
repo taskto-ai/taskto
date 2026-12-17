@@ -668,6 +668,19 @@ nothing the node must grant. The person may be asked by macOS for permission the
 touches the screen or microphone, which a browser turn does not do. Where there is no session (a headless
 test), the testing browser runs headless as on Linux.
 
+*Built as* (slice 14): `internal/browser/chrome_signature_darwin.go`. Every Chrome the node finds or starts
+(`trustedChrome`, so the search, the `--chrome` setting and the launch itself) must be the main executable of
+an `.app` bundle that `/usr/bin/codesign --verify --deep` accepts against the requirement `anchor apple generic
+and certificate leaf[subject.OU] = "EQHXZ8M8AV"` (Google's team id), run with an empty environment, from `/`
+and within 30 seconds; anything else, a Chromium build or a script in the search path included, is refused with
+the closed detail `not_signed`, which the browser panel translates. The session check is `browser.AquaSession`
+(`launchctl managername` says `Aqua`), the orphan sweep is `DesktopHost.StopLeftovers` with the process start
+read through `kern.proc`, and the profile and the private folders live in the node's state directory, as on
+Linux. The tests that start the real Chrome (`desktop_real_darwin_test.go`, `node_kill_real_darwin_test.go`)
+run when `TASKTO_MACOS_BROWSER_IT=1`, which the macOS workflow sets after making sure the runner has Google
+Chrome: the private-address refusals through a real Chrome behind the filter and the guard, Chrome ending
+when its DevTools pipe closes, and Chrome's whole group ending when a node killed with `SIGKILL` leaves it.
+
 ## The CLIs
 
 The CLIs are the same programs. The login is in the person's Keychain on macOS (the main note's open

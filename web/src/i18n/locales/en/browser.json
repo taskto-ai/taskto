@@ -52,7 +52,8 @@
         "writable": "Chrome or Chromium can be changed by other users on that computer, so it can’t be used safely. Restrict who can change it, restart taskto.ai there, then press Refresh.",
         "foreign_owner": "Chrome or Chromium has an unsuitable owner on that computer, so it can’t be used safely. Reinstall it, restart taskto.ai there, then press Refresh.",
         "in_working_directory": "Chrome or Chromium was found in taskto.ai’s working folder, so it can’t be used safely. Install it elsewhere, restart taskto.ai on that computer, then press Refresh.",
-        "unreadable": "Chrome or Chromium couldn’t be read on that computer. Check its permissions, restart taskto.ai there, then press Refresh."
+        "unreadable": "Chrome or Chromium couldn’t be read on that computer. Check its permissions, restart taskto.ai there, then press Refresh.",
+        "not_signed": "The Chrome on that computer isn’t Google’s signed application, so it can’t be used safely. Install Google Chrome from Google, restart taskto.ai there, then press Refresh."
       },
       "otherWorkspace": "That computer doesn’t serve this conversation’s workspace, so the agent can’t use it here. Add the workspace to the computer in Settings → Your computers, or choose another.",
       "workspaceOff": "An admin turned off computers for this workspace, so that computer can’t be used here. Choose another place.",
