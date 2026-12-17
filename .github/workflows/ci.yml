@@ -531,7 +531,7 @@ jobs:
         run: |
           uid=$(id -u nodeit)
           cd /tmp/node-user-service
-          sudo -H -u nodeit env "XDG_RUNTIME_DIR=/run/user/$uid" TASKTO_USER_SERVICE_IT=1 TASKTO_NODE_BINARY=/tmp/node-user-service/taskto \
+          sudo -H -u nodeit env "XDG_RUNTIME_DIR=/run/user/$uid" TASKTO_USER_SERVICE_IT=nodeit TASKTO_NODE_BINARY=/tmp/node-user-service/taskto \
             /tmp/node-user-service/nodes.test -test.v -test.timeout 10m -test.run '^TestARealUserService' > /tmp/node-user-service/out 2>&1; status=$?
           cat /tmp/node-user-service/out
           [ $status -eq 0 ] && grep -q -- "--- PASS: TestARealUserServicePairsConnectsAndComesBackAfterItIsKilled" /tmp/node-user-service/out && ! grep -q -- "--- SKIP" /tmp/node-user-service/out

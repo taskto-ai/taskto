@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -23,8 +24,12 @@ func realServicePID(t *testing.T, tool userTool) int {
 }
 
 func TestARealUserServicePairsConnectsAndComesBackAfterItIsKilled(t *testing.T) {
-	if os.Getenv("TASKTO_USER_SERVICE_IT") == "" {
-		t.Skip("set TASKTO_USER_SERVICE_IT=1 and TASKTO_NODE_BINARY to install a real user service")
+	account := os.Getenv("TASKTO_USER_SERVICE_IT")
+	if account == "" {
+		t.Skip("set TASKTO_USER_SERVICE_IT to the name of a disposable account, and TASKTO_NODE_BINARY, to install a real user service as it")
+	}
+	if current, err := user.Current(); err != nil || current.Username != account {
+		t.Fatalf("this is not the disposable account %q", account)
 	}
 	binary := os.Getenv("TASKTO_NODE_BINARY")
 	if binary == "" || !filepath.IsAbs(binary) {
@@ -42,8 +47,8 @@ func TestARealUserServicePairsConnectsAndComesBackAfterItIsKilled(t *testing.T) 
 	host.terminal = func() bool { return true }
 	host.program = func() (*os.File, error) { return os.Open(binary) }
 	tool := runUserTool(userToolEnv(os.Getuid(), os.Getenv))
-	if host.backend.inspect().loaded || pathExists(filepath.Join(nodeStatePath(host.home), gateCredentialName)) {
-		t.Fatal("this account already has a node installed or paired: the test would replace it")
+	if entries, _ := os.ReadDir(nodeStatePath(host.home)); len(entries) != 0 || host.unitPresent() || pathExists(host.programPath()) || host.backend.inspect().loaded {
+		t.Fatal("this account already has node files: the test would replace them")
 	}
 	t.Cleanup(func() {
 		_ = uninstallUserOn(host, true)

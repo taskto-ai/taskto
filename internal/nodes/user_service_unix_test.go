@@ -50,7 +50,7 @@ func systemdKit(t *testing.T, home string, lingering bool) serviceKit {
 	return serviceKit{
 		name:    "systemd",
 		tool:    tool,
-		backend: systemdBackend{tool: tool.run, login: "person", lingerFile: linger, hasSystemd: func() bool { return true }, dropIns: []string{filepath.Join(home, "dropins")}},
+		backend: systemdBackend{tool: tool.run, login: "person", lingerFile: linger, hasSystemd: func() bool { return true }},
 		healthy: func(call string) (string, error) {
 			switch call {
 			case "systemctl --user is-enabled taskto-node":
@@ -74,7 +74,7 @@ func launchdKit(t *testing.T, home string) serviceKit {
 	return serviceKit{
 		name:    "launchd",
 		tool:    tool,
-		backend: launchdBackend{tool: tool.run, uid: 501, plist: plist, version: func() (string, error) { return "15.1", nil }, arch: "arm64"},
+		backend: launchdBackend{tool: tool.run, uid: 501, plist: plist, log: filepath.Join(home, "node.log"), version: func() (string, error) { return "15.1", nil }, arch: "arm64"},
 		healthy: func(call string) (string, error) {
 			switch call {
 			case "launchctl print gui/501/ai.taskto.node":
@@ -86,7 +86,9 @@ func launchdKit(t *testing.T, home string) serviceKit {
 		},
 		start: []string{"launchctl print gui/501/ai.taskto.node", "launchctl print-disabled gui/501", "launchctl bootstrap gui/501 " + plist, "launchctl kickstart -k gui/501/ai.taskto.node"},
 		stop:  []string{"launchctl print gui/501/ai.taskto.node", "launchctl bootout gui/501/ai.taskto.node"},
-		unit:  func(program string) string { return string(launchdBackend{}.unit(program)) },
+		unit: func(program string) string {
+			return string(launchdBackend{log: filepath.Join(home, "node.log")}.unit(program))
+		},
 	}
 }
 
@@ -190,14 +192,14 @@ func TestTheSystemdUnitIsExactlyTheDocumentedTemplate(t *testing.T) {
 }
 
 func TestTheLaunchAgentIsTheDocumentedTemplateWithNoEnvironment(t *testing.T) {
-	got := string(launchdBackend{}.unit("/Users/p/Library/Application Support/taskto/node/bin/taskto"))
+	got := string(launchdBackend{log: "/Users/p/Library/Application Support/taskto/node/logs/node.log"}.unit("/Users/p/Library/Application Support/taskto/node/bin/taskto"))
 	for _, want := range []string{
 		"<key>Label</key>\n\t<string>ai.taskto.node</string>",
 		"<string>/Users/p/Library/Application Support/taskto/node/bin/taskto</string>\n\t\t<string>node</string>\n\t\t<string>serve</string>",
 		"<key>RunAtLoad</key>\n\t<true/>", "<key>KeepAlive</key>\n\t<true/>",
 		"<key>ThrottleInterval</key>\n\t<integer>10</integer>", "<key>ProcessType</key>\n\t<string>Interactive</string>",
 		"<key>Umask</key>\n\t<integer>63</integer>",
-		"<key>StandardOutPath</key>\n\t<string>/dev/null</string>", "<key>StandardErrorPath</key>\n\t<string>/dev/null</string>",
+		"<key>StandardOutPath</key>\n\t<string>/Users/p/Library/Application Support/taskto/node/logs/node.log</string>", "<key>StandardErrorPath</key>\n\t<string>/Users/p/Library/Application Support/taskto/node/logs/node.log</string>",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the plist lacks %q:\n%s", want, got)
@@ -474,7 +476,7 @@ func TestUninstallWithForgetRemovesTheNodesFilesToo(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, entry := range entries {
-			if entry.Name() != serveLockName && entry.Name() != installLockName {
+			if !isStateLock(entry.Name()) {
 				t.Errorf("left in the state directory: %s", entry.Name())
 			}
 		}
@@ -680,4 +682,215 @@ func TestTheServiceStatesAreReadByAClosedParser(t *testing.T) {
 func pathExists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil
+}
+
+func TestAManualInstallOnAHostWithNoUserManagerIsUninstalledWithoutAnyServiceCommand(t *testing.T) {
+	eachKit(t, func(t *testing.T, f *serviceFixture, kit serviceKit) {
+		if err := installUserOn(f.host, true); err != nil {
+			t.Fatal(err)
+		}
+		writeUserRecord(t, f.state, userRecord())
+		kit.tool.reply = func(string) (string, error) { return "", errors.New("no user manager") }
+		if err := uninstallUserOn(f.host, false); err != nil {
+			t.Fatalf("the uninstall: %v", err)
+		}
+		if len(kit.tool.calls) != 0 {
+			t.Fatalf("commands ran: %v", kit.tool.calls)
+		}
+		for _, gone := range []string{f.host.programPath(), filepath.Join(f.state.Path, gateCredentialName)} {
+			if pathExists(gone) {
+				t.Errorf("%s is still there", gone)
+			}
+		}
+	})
+}
+
+func TestForgetKeepsAWorkFolderSetInsideTheStateDirectory(t *testing.T) {
+	eachKit(t, func(t *testing.T, f *serviceFixture, kit serviceKit) {
+		installedFixture(t, f, kit)
+		kit.tool.reply = kit.healthy
+		work := filepath.Join(f.state.Path, "work", "projects")
+		if err := os.MkdirAll(filepath.Join(work, "deep"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(work, "deep", "mine.txt"), []byte("mine"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(f.state.Path, "work", "default.txt"), []byte("node's"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := SaveNodeSettings(f.state.Root, NodeSettings{CLI: NodeCLISettings{WorkDir: work}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := uninstallUserOn(f.host, true); err != nil {
+			t.Fatal(err)
+		}
+		if readFile(t, filepath.Join(work, "deep", "mine.txt")) != "mine" {
+			t.Fatal("the chosen folder was changed")
+		}
+		for _, gone := range []string{filepath.Join(f.state.Path, "work", "default.txt"), filepath.Join(f.state.Path, "browser"), filepath.Join(f.state.Path, nodeConfigFile)} {
+			if pathExists(gone) {
+				t.Errorf("%s was kept", gone)
+			}
+		}
+	})
+}
+
+func TestForgetKeepsEverythingWhenTheWorkFolderIsTheStateDirectoryItself(t *testing.T) {
+	eachKit(t, func(t *testing.T, f *serviceFixture, kit serviceKit) {
+		installedFixture(t, f, kit)
+		kit.tool.reply = kit.healthy
+		if err := SaveNodeSettings(f.state.Root, NodeSettings{CLI: NodeCLISettings{WorkDir: f.state.Path}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := uninstallUserOn(f.host, true); err != nil {
+			t.Fatal(err)
+		}
+		if !pathExists(filepath.Join(f.state.Path, "browser", "profile", "cookie")) {
+			t.Fatal("files of the chosen folder were removed")
+		}
+	})
+}
+
+func TestAWorkFolderOutsideTheStateDirectoryIsNeverKept(t *testing.T) {
+	keep, all := keptWorkDir("/a/state", "/elsewhere/work")
+	if keep != nil || all {
+		t.Fatalf("%v %v", keep, all)
+	}
+	keep, all = keptWorkDir("/a/state", "/a/state/work/p")
+	if strings.Join(keep, "/") != "work/p" || all {
+		t.Fatalf("%v %v", keep, all)
+	}
+	if keep, all = keptWorkDir("/a/state", "/a/state-other/work"); keep != nil || all {
+		t.Fatalf("a sibling with the same prefix: %v %v", keep, all)
+	}
+}
+
+func TestUninstallNeverTouchesAProtectedInstallsFilesEvenWhenItsServiceIsStopped(t *testing.T) {
+	eachKit(t, func(t *testing.T, f *serviceFixture, kit serviceKit) {
+		installedFixture(t, f, kit)
+		kit.tool.reply = kit.healthy
+		if err := os.WriteFile(f.host.marker, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before := listTree(t, f.state.Path)
+		if err := uninstallUserOn(f.host, true); !errors.Is(err, errUserModeProtected) {
+			t.Fatalf("the uninstall: %v", err)
+		}
+		if after := listTree(t, f.state.Path); strings.Join(before, "\n") != strings.Join(after, "\n") {
+			t.Fatalf("the state changed:\n%v\n%v", before, after)
+		}
+		if len(kit.tool.calls) != 0 {
+			t.Fatalf("commands ran: %v", kit.tool.calls)
+		}
+	})
+}
+
+func TestForgetKeepsThePairingLockFileItself(t *testing.T) {
+	eachKit(t, func(t *testing.T, f *serviceFixture, kit serviceKit) {
+		installedFixture(t, f, kit)
+		kit.tool.reply = kit.healthy
+		first, err := (gateCredentials{mustOpen(t, f.state.Path)}).lock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		first()
+		lock := filepath.Join(f.state.Path, gatePairLockName)
+		before, err := os.Lstat(lock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := uninstallUserOn(f.host, true); err != nil {
+			t.Fatal(err)
+		}
+		after, err := os.Lstat(lock)
+		if err != nil || !os.SameFile(before, after) {
+			t.Fatalf("the pairing lock file was unlinked or replaced: %v", err)
+		}
+		dir := mustOpen(t, f.state.Path)
+		unlock, err := (gateCredentials{dir}).lock()
+		if err != nil {
+			t.Fatalf("the pairing lock was left held: %v", err)
+		}
+		unlock()
+	})
+}
+
+func TestShellQuoteSurvivesASpaceAndAQuote(t *testing.T) {
+	if got := shellQuote("/Users/p/Library/Application Support/taskto/node/bin/taskto"); got != "'/Users/p/Library/Application Support/taskto/node/bin/taskto'" {
+		t.Fatalf("%s", got)
+	}
+	if got := shellQuote("/a'b"); got != `'/a'\''b'` {
+		t.Fatalf("%s", got)
+	}
+}
+
+func TestTheNoServiceMessageQuotesAProgramPathWithASpace(t *testing.T) {
+	f, _ := newServiceFixture(t, launchdKit)
+	f.host.home = f.home
+	if err := installUserOn(f.host, true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.out.String(), "run "+shellQuote(f.host.programPath())+" node serve") {
+		t.Fatalf("%q", f.out)
+	}
+}
+
+func TestTheLaunchAgentLogsToAPrivateFileTheInstallMakes(t *testing.T) {
+	f, kit := newServiceFixture(t, launchdKit)
+	kit.tool.reply = func(call string) (string, error) {
+		if strings.HasPrefix(call, "launchctl print gui/501/") {
+			return "", errors.New("not loaded")
+		}
+		return "", nil
+	}
+	b := kit.backend.(launchdBackend)
+	b.log = filepath.Join(f.state.Path, "logs", nodeLogName)
+	f.host.backend = b
+	if err := installUserOn(f.host, false); err != nil {
+		t.Fatal(err)
+	}
+	dirInfo, err := os.Lstat(filepath.Join(f.state.Path, "logs"))
+	if err != nil || dirInfo.Mode().Perm() != 0o700 {
+		t.Fatalf("the logs directory: %v %v", dirInfo, err)
+	}
+	info, err := os.Lstat(b.log)
+	if err != nil || info.Mode().Perm() != 0o600 || !info.Mode().IsRegular() {
+		t.Fatalf("the log: %v %v", info, err)
+	}
+	if !strings.Contains(string(b.unit(f.host.programPath())), "<string>"+b.log+"</string>") {
+		t.Fatal("the plist does not write the log")
+	}
+}
+
+func TestTheNodeLogIsCutToItsTailWhenItPassesTheLimit(t *testing.T) {
+	state, _ := newUserHome(t)
+	if err := state.Root.Mkdir("logs", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(state.Path, "logs", nodeLogName)
+	data := append(bytes.Repeat([]byte("a"), nodeLogLimit), []byte("the end")...)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := capNodeLog(state.Root); err != nil {
+		t.Fatal(err)
+	}
+	got := readFile(t, path)
+	if len(got) != nodeLogKeep || !strings.HasSuffix(got, "the end") {
+		t.Fatalf("the log is %d bytes", len(got))
+	}
+	small := []byte("short")
+	if err := os.WriteFile(path, small, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := capNodeLog(state.Root); err != nil || readFile(t, path) != "short" {
+		t.Fatalf("a small log changed: %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := capNodeLog(state.Root); err != nil {
+		t.Fatalf("no log: %v", err)
+	}
 }

@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/sys/unix"
 )
@@ -60,6 +61,7 @@ type serviceBackend interface {
 	unitName() string
 	unit(program string) []byte
 	ready() error
+	prepare(state *os.Root) error
 	start(out io.Writer) error
 	stop() error
 	reload() error
@@ -243,6 +245,7 @@ func installUserOn(h userServiceHost, noService bool) error {
 	}
 	if !noService {
 		steps = append(steps,
+			userStep{"prepare the service", func() error { return h.backend.prepare(state.Root) }},
 			userStep{"write the service", h.writeUnit},
 			userStep{"start the service", func() error { return h.backend.start(h.out) }},
 		)
@@ -251,7 +254,7 @@ func installUserOn(h userServiceHost, noService bool) error {
 		return err
 	}
 	if noService {
-		_, err = fmt.Fprintf(h.out, "Installed the program. No service was made: run %s node serve in a terminal, or under your own supervisor.\n", h.programPath())
+		_, err = fmt.Fprintf(h.out, "Installed the program. No service was made: run %s node serve in a terminal, or under your own supervisor.\n", shellQuote(h.programPath()))
 		if err == nil {
 			_, err = fmt.Fprintln(h.out, "Next: taskto node pair --server <url>")
 		}
@@ -317,20 +320,26 @@ func (h userServiceHost) unitPresent() bool {
 	return err == nil
 }
 
-func removeStateEntries(dir *os.File, keep ...string) error {
+func isStateLock(name string) bool {
+	return name == installLockName || name == serveLockName || name == gatePairLockName || name == nodeConfigLockFile
+}
+
+func removeStateEntries(dir *os.File, keep []string, top bool) error {
 	names, err := dir.Readdirnames(-1)
 	if err != nil {
 		return err
 	}
 	for _, name := range names {
-		if name == installLockName || name == serveLockName {
+		if top && isStateLock(name) {
 			continue
 		}
-		skip := false
-		for _, kept := range keep {
-			skip = skip || kept == name
-		}
-		if skip {
+		if len(keep) > 0 && name == keep[0] {
+			if len(keep) == 1 {
+				continue
+			}
+			if err = removeBelow(dir, name, keep[1:]); err != nil {
+				return err
+			}
 			continue
 		}
 		var st unix.Stat_t
@@ -349,9 +358,36 @@ func removeStateEntries(dir *os.File, keep ...string) error {
 	return fullSync(int(dir.Fd()))
 }
 
+func removeBelow(parent *os.File, name string, keep []string) error {
+	fd, err := unix.Openat(int(parent.Fd()), name, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	child := os.NewFile(uintptr(fd), name)
+	defer func() { _ = child.Close() }()
+	return removeStateEntries(child, keep, false)
+}
+
+func keptWorkDir(statePath, workdir string) (keep []string, everything bool) {
+	if workdir == "" {
+		return nil, false
+	}
+	rel, err := filepath.Rel(statePath, workdir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, false
+	}
+	if rel == "." {
+		return nil, true
+	}
+	return strings.Split(rel, string(filepath.Separator)), false
+}
+
 func uninstallUserOn(h userServiceHost, forget bool) error {
 	if h.euid() == 0 {
 		return errUserRoot
+	}
+	if err := refuseProtectedInstall(h.marker); err != nil {
+		return err
 	}
 	state, err := h.openState()
 	if err != nil {
@@ -368,10 +404,22 @@ func uninstallUserOn(h userServiceHost, forget bool) error {
 		return err
 	}
 	defer unlock()
-	var releaseServe func()
+	var keep []string
+	keepAll := false
+	if forget {
+		settings, found, err := readNodeConfig(state.Root)
+		if err != nil {
+			return fmt.Errorf("read the settings file: %w", err)
+		}
+		if found {
+			keep, keepAll = keptWorkDir(state.Path, settings.CLI.WorkDir)
+		}
+	}
+	hadUnit := h.unitPresent()
+	var releases []func()
 	steps := []userStep{
 		{"stop the service", func() error {
-			if h.unitPresent() {
+			if hadUnit {
 				return h.backend.stop()
 			}
 			return nil
@@ -380,18 +428,33 @@ func uninstallUserOn(h userServiceHost, forget bool) error {
 			if err := h.removeUnit(); err != nil {
 				return err
 			}
-			return h.backend.reload()
+			if hadUnit {
+				return h.backend.reload()
+			}
+			return nil
 		}},
-		{"make sure no node runs", func() (err error) { releaseServe, err = lockServe(dir); return err }},
-		{"remove the credential", func() error { return removeCredential(dir) }},
+		{"make sure no node runs", func() error {
+			release, err := lockServe(dir)
+			if err == nil {
+				releases = append(releases, release)
+			}
+			return err
+		}},
+		{"remove the credential", func() error {
+			release, err := removeCredential(dir)
+			if err == nil {
+				releases = append(releases, release)
+			}
+			return err
+		}},
 		{"remove the copy of the program", h.removeProgram},
 	}
-	if forget {
-		steps = append(steps, userStep{"forget the node's files", func() error { return removeStateEntries(dir) }})
+	if forget && !keepAll {
+		steps = append(steps, userStep{"forget the node's files", func() error { return removeStateEntries(dir, keep, true) }})
 	}
 	err = runUserSteps(steps)
-	if releaseServe != nil {
-		releaseServe()
+	for _, release := range releases {
+		release()
 	}
 	if err != nil {
 		return err
@@ -407,19 +470,19 @@ func uninstallNote(forget bool) string {
 	return "Removed the service, the credential and the program. The CLIs' sign-ins, the browser profile and the working folders were left: run taskto node uninstall --forget to remove the node's files. Remove the computer in Settings too if it is still listed."
 }
 
-func removeCredential(dir *os.File) error {
+func removeCredential(dir *os.File) (func(), error) {
 	credentials := gateCredentials{dir}
 	unlock, err := credentials.lock()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer unlock()
 	for _, name := range []string{gateCredentialName, gateStatusName} {
 		if err := unix.Unlinkat(int(dir.Fd()), name, 0); err != nil && !errors.Is(err, unix.ENOENT) {
-			return err
+			unlock()
+			return nil, err
 		}
 	}
-	return nil
+	return unlock, nil
 }
 
 func InstallUserService(noService bool, out io.Writer) error {
@@ -444,6 +507,10 @@ func DoctorUserService(server string, asJSON bool, out io.Writer) error {
 		return err
 	}
 	return userDoctorOn(h, server, asJSON, out)
+}
+
+func shellQuote(text string) string {
+	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
 }
 
 func ensureNodeConfig(state *os.Root) error {

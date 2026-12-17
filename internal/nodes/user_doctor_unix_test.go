@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func newDoctor(t *testing.T, f *serviceFixture, kit serviceKit) userDoctorHost {
@@ -26,6 +28,7 @@ func newDoctor(t *testing.T, f *serviceFixture, kit serviceKit) userDoctorHost {
 		chrome:          func() error { return nil },
 		display:         func() error { return nil },
 		awake:           func() bool { return true },
+		acl:             func() error { return nil },
 	}
 }
 
@@ -110,7 +113,7 @@ func TestDoctorJSONHasTheChecksAndTheTunnelStatus(t *testing.T) {
 		if err := json.Unmarshal(out.Bytes(), &report); err != nil || !report.OK || len(report.Checks) != 14 {
 			t.Fatalf("%v %+v", err, report)
 		}
-		if report.Status.State != StatusCurrent || report.Status.Tunnel != TunnelConnected || report.Status.Server == nil {
+		if report.Status.State != StatusCurrent || report.Status.Tunnel != TunnelConnected || false {
 			t.Fatalf("status: %+v", report.Status)
 		}
 	})
@@ -286,17 +289,82 @@ func TestDoctorReportsLingerOffAsAWarningAndNotAFailure(t *testing.T) {
 	}
 }
 
-func TestDoctorReportsADropInAsAFailureOfTheService(t *testing.T) {
+func TestDoctorReportsAnEffectiveDropInEvenATypeWideOneAsAFailureOfTheService(t *testing.T) {
 	f, kit := newServiceFixture(t, func(t *testing.T, home string) serviceKit { return systemdKit(t, home, true) })
 	h := newDoctor(t, f, kit)
-	drop := filepath.Join(f.home, "dropins", systemdServiceName+".service.d")
-	if err := os.MkdirAll(drop, 0o755); err != nil {
-		t.Fatal(err)
+	kit.tool.reply = func(call string) (string, error) {
+		if call == "systemctl --user show -p DropInPaths --value taskto-node" {
+			return "/home/person/.config/systemd/user/service.d/override.conf\n", nil
+		}
+		return kit.healthy(call)
 	}
 	lines, err := doctorLines(t, h, "")
 	if lines["service"] != "failed" || err == nil {
 		t.Fatalf("%v %v", lines, err)
 	}
+}
+
+func TestDoctorJSONCarriesNoServerAddress(t *testing.T) {
+	eachKit(t, func(t *testing.T, f *serviceFixture, kit serviceKit) {
+		h := newDoctor(t, f, kit)
+		writeStatus(t, &h, TunnelConnected, time.Now())
+		var out bytes.Buffer
+		if err := userDoctorOn(h, "", true, &out); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), "taskto.example") || strings.Contains(out.String(), `"server":"`) {
+			t.Fatalf("the JSON holds the address: %s", out.String())
+		}
+	})
+}
+
+func TestDoctorDoesNotBlockOnAFifoOrTrustALinkAsTheServiceFile(t *testing.T) {
+	eachKit(t, func(t *testing.T, f *serviceFixture, kit serviceKit) {
+		h := newDoctor(t, f, kit)
+		dir, err := h.openSteps(h.backend.unitSteps(), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer dir.Close()
+		path := filepath.Join(dir.Name(), h.backend.unitName())
+		real := path + ".real"
+		if err := os.Rename(path, real); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, path); err != nil {
+			t.Fatal(err)
+		}
+		if lines, _ := doctorLines(t, h, ""); lines["service"] != "failed" {
+			t.Fatalf("a link was accepted: %v", lines)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if err := unix.Mkfifo(path, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan map[string]string, 1)
+		go func() { lines, _ := doctorLines(t, h, ""); done <- lines }()
+		select {
+		case lines := <-done:
+			if lines["service"] != "failed" {
+				t.Fatalf("a FIFO was accepted: %v", lines)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("doctor blocked on a FIFO")
+		}
+	})
+}
+
+func TestDoctorFailsTheStateAndCredentialWhenTheNodeWouldRefuseTheAccessList(t *testing.T) {
+	eachKit(t, func(t *testing.T, f *serviceFixture, kit serviceKit) {
+		h := newDoctor(t, f, kit)
+		h.acl = func() error { return errSharedACL }
+		lines, err := doctorLines(t, h, "")
+		if lines["state"] != "failed" || lines["credential"] != "failed" || err == nil {
+			t.Fatalf("%v %v", lines, err)
+		}
+	})
 }
 
 func TestDoctorChangesNothingOnTheComputer(t *testing.T) {
@@ -309,7 +377,7 @@ func TestDoctorChangesNothingOnTheComputer(t *testing.T) {
 			t.Fatalf("doctor changed files:\n%v\n%v", before, after)
 		}
 		for _, call := range kit.tool.calls {
-			if !strings.HasPrefix(call, "systemctl --user is-enabled ") && !strings.HasPrefix(call, "systemctl --user is-active ") && !strings.HasPrefix(call, "launchctl print") {
+			if !strings.HasPrefix(call, "systemctl --user is-enabled ") && !strings.HasPrefix(call, "systemctl --user is-active ") && !strings.HasPrefix(call, "systemctl --user show ") && !strings.HasPrefix(call, "launchctl print") {
 				t.Errorf("doctor ran %s", call)
 			}
 		}
@@ -325,7 +393,7 @@ func TestDoctorOnAnEmptyAccountFailsWithoutCreatingAnything(t *testing.T) {
 	h := userDoctorHost{
 		userServiceHost: userServiceHost{privileges: func() error { return nil }, marker: filepath.Join(other, "none"), home: other, backend: systemdBackend{tool: (&fakeTool{}).run, lingerFile: filepath.Join(other, "l"), hasSystemd: func() bool { return true }}},
 		uid:             os.Getuid(), reach: func(string) error { return nil }, now: time.Now,
-		clis: func() int { return 0 }, chrome: func() error { return errors.New("x") }, display: func() error { return errors.New("x") }, awake: func() bool { return false },
+		acl: func() error { return nil }, clis: func() int { return 0 }, chrome: func() error { return errors.New("x") }, display: func() error { return errors.New("x") }, awake: func() bool { return false },
 	}
 	lines, err := doctorLines(t, h, "")
 	if err == nil || lines["program"] != "failed" || lines["state"] != "failed" || lines["credential"] != "not-checked" {

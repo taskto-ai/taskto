@@ -258,8 +258,9 @@ ends with the terminal. Doctor says `no service` and not `failed`.
 `~/Library/LaunchAgents/ai.taskto.node.plist`, mode 0644 and owned by the person, from a fixed
 template: `Label` `ai.taskto.node`, `ProgramArguments` the program copy plus `node` and `serve`,
 `RunAtLoad` and `KeepAlive` true, `ThrottleInterval` 10, `ProcessType` `Interactive`, `Umask`
-63, and `StandardOutPath` and `StandardErrorPath` set to `/dev/null` (the node writes its own
-capped log). There are no `EnvironmentVariables`. The install loads it with `launchctl bootstrap
+63, and `StandardOutPath` and `StandardErrorPath` set to `<state>/logs/node.log` (the install makes the
+`logs` directory 0700 and the file 0600, and `serve` cuts the file to its last 256 KiB at start when it
+is over 1 MiB). There are no `EnvironmentVariables`. The install loads it with `launchctl bootstrap
 gui/<uid> <plist>` and restarts it with `launchctl kickstart -k gui/<uid>/ai.taskto.node`.
 Uninstall uses `launchctl bootout gui/<uid>/ai.taskto.node`. The agent runs in the person's Aqua
 session, so it has the person's Keychain, where the CLIs keep their sign-ins, and the window

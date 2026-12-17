@@ -3,14 +3,10 @@
 package nodes
 
 import (
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 const (
@@ -36,7 +32,6 @@ type systemdBackend struct {
 	login      string
 	lingerFile string
 	hasSystemd func() bool
-	dropIns    []string
 }
 
 func (systemdBackend) programSteps() []nodeStateStep {
@@ -59,6 +54,8 @@ func (b systemdBackend) ready() error {
 	}
 	return nil
 }
+
+func (systemdBackend) prepare(*os.Root) error { return nil }
 
 func (b systemdBackend) start(out io.Writer) error {
 	for _, args := range [][]string{{"--user", "daemon-reload"}, {"--user", "enable", systemdServiceName}, {"--user", "restart", systemdServiceName}} {
@@ -102,11 +99,8 @@ func (b systemdBackend) inspect() serviceFacts {
 	facts.loaded = firstWord(enabled) == "enabled"
 	active, _ := b.tool("systemctl", "--user", "is-active", systemdServiceName)
 	facts.active = firstWord(active) == "active"
-	for _, dir := range b.dropIns {
-		if _, err := os.Lstat(filepath.Join(dir, systemdServiceName+".service.d")); err == nil || (!errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR)) {
-			facts.dropIn = true
-		}
-	}
+	paths, _ := b.tool("systemctl", "--user", "show", "-p", "DropInPaths", "--value", systemdServiceName)
+	facts.dropIn = strings.TrimSpace(paths) != ""
 	return facts
 }
 
@@ -116,21 +110,4 @@ func firstWord(text string) string {
 		return ""
 	}
 	return fields[0]
-}
-
-func userUnitSearchDirs(home string) []string {
-	return []string{
-		filepath.Join(home, ".config", "systemd", "user.control"),
-		"/run/user/systemd/user.control",
-		"/run/systemd/transient",
-		"/run/systemd/generator.early",
-		filepath.Join(home, ".config", "systemd", "user"),
-		"/etc/systemd/user",
-		"/run/systemd/user",
-		"/run/systemd/generator",
-		filepath.Join(home, ".local", "share", "systemd", "user"),
-		"/usr/local/lib/systemd/user",
-		"/usr/lib/systemd/user",
-		"/run/systemd/generator.late",
-	}
 }

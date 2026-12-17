@@ -5,8 +5,11 @@ package nodes
 import (
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,6 +21,8 @@ type launchdBackend struct {
 	tool    userTool
 	uid     int
 	plist   string
+	label   string
+	log     string
 	version func() (string, error)
 	arch    string
 }
@@ -32,12 +37,43 @@ func (launchdBackend) unitSteps() []nodeStateStep {
 	return []nodeStateStep{{"Library", ownedNotWritable}, {"LaunchAgents", ownedNotWritable}}
 }
 
-func (launchdBackend) unitName() string { return launchdLabel + ".plist" }
+func (b launchdBackend) name() string {
+	if b.label == "" {
+		return launchdLabel
+	}
+	return b.label
+}
 
-func (launchdBackend) unit(program string) []byte {
-	var escaped bytes.Buffer
-	_ = xml.EscapeText(&escaped, []byte(program))
-	return []byte(strings.Replace(launchdPlist, "PROGRAM", escaped.String(), 1))
+func (b launchdBackend) unitName() string { return b.name() + ".plist" }
+
+func (b launchdBackend) prepare(state *os.Root) error {
+	if err := state.Mkdir("logs", 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	logs, err := state.OpenRoot("logs")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = logs.Close() }()
+	info, err := logs.Lstat(".")
+	if err != nil || !privateOfThisUser(info) {
+		return errors.New("the logs directory is not a private directory of this account")
+	}
+	file, err := logs.OpenFile(nodeLogName, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = file.Close() }()
+	return file.Chmod(0o600)
+}
+
+func (b launchdBackend) unit(program string) []byte {
+	escape := func(text string) string {
+		var escaped bytes.Buffer
+		_ = xml.EscapeText(&escaped, []byte(text))
+		return escaped.String()
+	}
+	return []byte(strings.NewReplacer("PROGRAM", escape(program), "LABEL", escape(b.name()), "LOGFILE", escape(b.log)).Replace(launchdPlist))
 }
 
 const launchdPlist = `<?xml version="1.0" encoding="UTF-8"?>
@@ -45,7 +81,7 @@ const launchdPlist = `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>ai.taskto.node</string>
+	<string>LABEL</string>
 	<key>ProgramArguments</key>
 	<array>
 		<string>PROGRAM</string>
@@ -63,16 +99,16 @@ const launchdPlist = `<?xml version="1.0" encoding="UTF-8"?>
 	<key>Umask</key>
 	<integer>63</integer>
 	<key>StandardOutPath</key>
-	<string>/dev/null</string>
+	<string>LOGFILE</string>
 	<key>StandardErrorPath</key>
-	<string>/dev/null</string>
+	<string>LOGFILE</string>
 </dict>
 </plist>
 `
 
 func (b launchdBackend) domain() string { return "gui/" + strconv.Itoa(b.uid) }
 
-func (b launchdBackend) target() string { return b.domain() + "/" + launchdLabel }
+func (b launchdBackend) target() string { return b.domain() + "/" + b.name() }
 
 func (b launchdBackend) ready() error {
 	if b.arch != "arm64" {
@@ -119,7 +155,7 @@ func (launchdBackend) reload() error { return nil }
 
 var (
 	launchdState    = regexp.MustCompile(`(?m)^\s*state = (\w+)\s*$`)
-	launchdDisabled = regexp.MustCompile(`(?m)^\s*"ai\.taskto\.node"\s*=>\s*(\w+)\s*$`)
+	launchdDisabled = regexp.MustCompile(`(?m)^\s*"([^"]+)"\s*=>\s*(\w+)\s*$`)
 )
 
 func (b launchdBackend) inspect() serviceFacts {
@@ -132,8 +168,10 @@ func (b launchdBackend) inspect() serviceFacts {
 		}
 	}
 	listed, _ := b.tool("launchctl", "print-disabled", b.domain())
-	if m := launchdDisabled.FindStringSubmatch(listed); m != nil {
-		facts.disabled = m[1] == "disabled" || m[1] == "true"
+	for _, m := range launchdDisabled.FindAllStringSubmatch(listed, -1) {
+		if m[1] == b.name() {
+			facts.disabled = m[2] == "disabled" || m[2] == "true"
+		}
 	}
 	return facts
 }

@@ -38,6 +38,7 @@ type userDoctorHost struct {
 	chrome  func() error
 	display func() error
 	awake   func() bool
+	acl     func() error
 }
 
 type userDoctorCheck struct {
@@ -53,7 +54,6 @@ type userDoctorResult struct {
 
 type userDoctorStatus struct {
 	State   StatusState `json:"state"`
-	Server  *string     `json:"server,omitempty"`
 	Tunnel  TunnelCode  `json:"tunnel,omitempty"`
 	Written string      `json:"written,omitempty"`
 }
@@ -90,7 +90,13 @@ func (h userDoctorHost) checkState() error {
 	if err != nil {
 		return err
 	}
-	return dir.Close()
+	if err := dir.Close(); err != nil {
+		return err
+	}
+	if h.acl() != nil {
+		return errUserDoctorState
+	}
+	return nil
 }
 
 func (h userDoctorHost) checkCredential() error {
@@ -105,7 +111,7 @@ func (h userDoctorHost) checkCredential() error {
 	} else if err != nil {
 		return errUserDoctorState
 	}
-	if st.Mode&unix.S_IFMT != unix.S_IFREG || int64(st.Uid) != int64(h.uid) || st.Mode&07777 != 0o600 || st.Nlink != 1 || st.Size == 0 || st.Size > gateRecordLimit {
+	if st.Mode&unix.S_IFMT != unix.S_IFREG || int64(st.Uid) != int64(h.uid) || st.Mode&07777 != 0o600 || st.Nlink != 1 || st.Size == 0 || st.Size > gateRecordLimit || h.acl() != nil {
 		return errUserDoctorState
 	}
 	return nil
@@ -132,7 +138,7 @@ func (h userDoctorHost) checkService() error {
 		return errUserDoctorNotService
 	}
 	defer func() { _ = dir.Close() }()
-	file, err := dir.Open(h.backend.unitName())
+	file, err := openUnitFile(dir, h.backend.unitName(), h.uid)
 	if errors.Is(err, fs.ErrNotExist) {
 		return errUserDoctorNotService
 	}
@@ -155,6 +161,27 @@ func (h userDoctorHost) checkService() error {
 		return errDoctorFailed
 	}
 	return nil
+}
+
+func openUnitFile(dir *os.Root, name string, uid int) (*os.File, error) {
+	held, err := dir.Open(".")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = held.Close() }()
+	fd, err := unix.Openat(int(held.Fd()), name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if errors.Is(err, unix.ENOENT) {
+		return nil, fs.ErrNotExist
+	}
+	if err != nil {
+		return nil, errUserDoctorUnit
+	}
+	var st unix.Stat_t
+	if unix.Fstat(fd, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || int64(st.Uid) != int64(uid) || st.Mode&0o022 != 0 {
+		_ = unix.Close(fd)
+		return nil, errUserDoctorUnit
+	}
+	return os.NewFile(uintptr(fd), name), nil
 }
 
 func (h userDoctorHost) checkLinger() error {
@@ -288,7 +315,7 @@ func (h userDoctorHost) status() userDoctorStatus {
 	if state != StatusCurrent && state != StatusStale {
 		return userDoctorStatus{State: state}
 	}
-	return userDoctorStatus{State: state, Server: &found.Server, Tunnel: found.Tunnel, Written: found.Written.UTC().Format(time.RFC3339)}
+	return userDoctorStatus{State: state, Tunnel: found.Tunnel, Written: found.Written.UTC().Format(time.RFC3339)}
 }
 
 func userDoctorOn(h userDoctorHost, server string, asJSON bool, out io.Writer) error {
@@ -333,6 +360,7 @@ func productionUserDoctorHost(out io.Writer) (userDoctorHost, error) {
 		userServiceHost: newProductionUserHost(uid, home, out),
 		uid:             uid,
 		reach:           probeServer,
+		acl:             func() error { return refuseSharedACL(nodeStatePath(home)) },
 		now:             time.Now,
 		clis:            func() int { return len(findNodeCLIs(dirs)) },
 		chrome: func() error {

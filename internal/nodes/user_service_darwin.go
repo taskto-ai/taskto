@@ -17,6 +17,7 @@ func newProductionUserHost(uid int, home string, out io.Writer) userServiceHost 
 		tool:    runUserTool(userToolEnv(uid, os.Getenv)),
 		uid:     uid,
 		plist:   filepath.Join(home, "Library", "LaunchAgents", launchdLabel+".plist"),
+		log:     filepath.Join(nodeStatePath(home), "logs", nodeLogName),
 		version: func() (string, error) { return unix.Sysctl("kern.osproductversion") },
 		arch:    runtime.GOARCH,
 	}

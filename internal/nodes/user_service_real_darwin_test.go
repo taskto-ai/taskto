@@ -16,8 +16,8 @@ import (
 
 var launchdPID = regexp.MustCompile(`(?m)^\s*pid = (\d+)\s*$`)
 
-func launchdProcess(tool userTool) int {
-	out, err := tool("launchctl", "print", "gui/"+strconv.Itoa(os.Getuid())+"/"+launchdLabel)
+func launchdProcess(tool userTool, target string) int {
+	out, err := tool("launchctl", "print", target)
 	if m := launchdPID.FindStringSubmatch(out); err == nil && m != nil {
 		pid, _ := strconv.Atoi(m[1])
 		return pid
@@ -41,17 +41,25 @@ func TestARealLaunchAgentIsLoadedStartedRestartedByKeepAliveAndBootedOut(t *test
 	if err := os.WriteFile(stubPath, []byte(stub), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	_, tempHome := newUserHome(t)
 	var out bytes.Buffer
 	host, err := productionUserServiceHost(&out)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if host.home != tempHome {
+		t.Fatalf("the test would use %s, not its own home", host.home)
+	}
+	backend := host.backend.(launchdBackend)
+	backend.label = "ai.taskto.nodetest" + strconv.Itoa(os.Getpid())
+	backend.plist = filepath.Join(tempHome, "Library", "LaunchAgents", backend.unitName())
+	host.backend = backend
 	host.terminal = func() bool { return true }
 	host.privileges = func() error { return nil }
 	host.program = func() (*os.File, error) { return os.Open(stubPath) }
 	tool := runUserTool(userToolEnv(os.Getuid(), os.Getenv))
-	if host.backend.inspect().loaded || host.unitPresent() || pathExists(host.programPath()) {
-		t.Fatal("this account already has a node installed: the test would replace it")
+	if backend.inspect().loaded {
+		t.Fatal("the test's own label is already loaded")
 	}
 	t.Cleanup(func() {
 		_ = uninstallUserOn(host, true)
@@ -70,7 +78,7 @@ func TestARealLaunchAgentIsLoadedStartedRestartedByKeepAliveAndBootedOut(t *test
 		}
 		return pid
 	}
-	eventuallyWithin(t, 30*time.Second, "the agent to start", func() bool { return pidOf() > 1 && launchdProcess(tool) == pidOf() })
+	eventuallyWithin(t, 30*time.Second, "the agent to start", func() bool { return pidOf() > 1 && launchdProcess(tool, backend.target()) == pidOf() })
 	if facts := host.backend.inspect(); !facts.loaded || !facts.active || facts.disabled {
 		t.Fatalf("the agent: %+v", facts)
 	}
@@ -78,7 +86,7 @@ func TestARealLaunchAgentIsLoadedStartedRestartedByKeepAliveAndBootedOut(t *test
 	if err := syscall.Kill(first, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
-	eventuallyWithin(t, 60*time.Second, "KeepAlive to start it again", func() bool { p := pidOf(); return p > 1 && p != first && launchdProcess(tool) == p })
+	eventuallyWithin(t, 60*time.Second, "KeepAlive to start it again", func() bool { p := pidOf(); return p > 1 && p != first && launchdProcess(tool, backend.target()) == p })
 	if err := installUserOn(host, false); err != nil {
 		t.Fatalf("install again: %v", err)
 	}

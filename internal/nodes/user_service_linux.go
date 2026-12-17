@@ -25,7 +25,6 @@ func newProductionUserHost(uid int, home string, out io.Writer) userServiceHost 
 			var st unix.Stat_t
 			return unix.Lstat("/run/systemd/system", &st) == nil && st.Mode&unix.S_IFMT == unix.S_IFDIR
 		},
-		dropIns: userUnitSearchDirs(home),
 	}
 	return userServiceHost{
 		euid:       os.Geteuid,
