@@ -315,18 +315,36 @@ accounts.
   record's creation state, the group's first; in the phase `recorded`, when everything was made and checked, both; written with no
   replace, then replaced atomically each time one is added) and `accounts.json` (the witness, which
   gains the person's `GeneratedUID`, uid and home and the gate's `GeneratedUID`).
-  - **Creation state.** The intent holds a state for each record: none until its create is about to
-    be issued; `creating`, saved and synced immediately before the `dscl . -create <path> GeneratedUID
-    <uuid>` is run (so a record that exists with the state `creating` may be the orphan of that very
-    create, and a record that exists with no state cannot be); and `foreign`, saved when the record
-    right after our create is not what a bare create makes (below). A `foreign` record is refused and
-    never deleted by a retry or by `uninstall`, even when it now carries our `GeneratedUID`; once the
-    person removes it, `uninstall` removes what is ours and the intent.
+  - **Creation state.** The intent holds a state for each record, and a `GeneratedUID` that matches
+    counts as ownership **only in the state `created`**:
+    - none, until its create is about to be issued; a record that exists in this state is never ours;
+    - `creating`, saved and synced immediately before the `dscl . -create <path> GeneratedUID <uuid>`
+      is run, so a record that exists in this state may be the orphan of that very create or a
+      foreign record whose `GeneratedUID` the create overwrote; a matching `GeneratedUID` proves
+      nothing yet;
+    - `created`, saved and synced right after the whole-record bare check passes (the closed set of
+      a bare create and our `GeneratedUID`), and **before any further write to the record or any
+      deletion of it**. An adopted bare orphan has its `GeneratedUID` and `created` saved together in
+      one intent write;
+    - `foreign`, saved when that check fails.
+
+    While a record's state is `creating`, **install (a retry) and uninstall each run the whole-record
+    bare check first**: a pass saves `created` and goes on; a fail saves `foreign` and refuses; a
+    read error refuses and changes nothing (the state stays `creating`, and so does the check at the
+    next try, even when saving `foreign` failed). A record in the state `foreign` is refused and never
+    deleted by a retry or by `uninstall`, even when it carries our `GeneratedUID`. An intent with any
+    record `foreign` makes **install refuse** (`errForeignAccount`, run `uninstall` first), even when
+    the clashing name is gone, because a renamed record keeps the `GeneratedUID` our create gave it.
+    `uninstall` refuses while a `foreign` record's name is still there; once it is gone (removed or
+    renamed) it never touches that record, replaces that record's `GeneratedUID` in the intent with a
+    new one and clears its state (saved before anything else is deleted), removes what is ours and
+    the intent, and a fresh install chooses new `GeneratedUID`s. A phase `recorded` intent has both
+    states `created`.
   - **Order.** The two `GeneratedUID`s are chosen and saved in `install.json` (synced) before any
     `dscl` write. For each record (the group, then the user) the first write is the create with the
     saved `GeneratedUID` (`dscl . -create <path> GeneratedUID <uuid>`), then the install id in the
     `Comment`, then the rest. A record is the install's own when its `GeneratedUID` is the one
-    saved. A record of the name with another `GeneratedUID` is foreign (another provisioner may have
+    saved and its state is `created`. A record of the name with another `GeneratedUID` is foreign (another provisioner may have
     made it, with a `GroupMembership` and no `Comment`, or with a copy of ours) and is refused and
     kept, in the phase `recorded` as `errAccountReplaced`; uninstall refuses it too. The one
     exception is the bare orphan of the step above. A reinstall of the phase `recorded` decides for
@@ -352,7 +370,9 @@ accounts.
 - **Removal** reads the `GeneratedUID` of the user and of the group and refuses, changing nothing, when
   either is not the recorded one (one not saved yet is adopted only with the marker, as above), then
   deletes the user and then the group, each after a read of its own `GeneratedUID` made right before
-  its delete, and checks that each is gone; it checks that no
+  its delete, and checks that each is gone (`dscl -delete` of a record that is already gone answers
+  status 185, not 56, so a failed delete is followed by a read: absent is fine, present returns the
+  delete's error, a failed read is an error); it checks that no
   file of the uid is left in the gate's state directory (it removes that first).
 - **The window `dscl` leaves.** `dscl` has no compare-and-set: every write and delete is by name, so
   between the read that proves a record ours and the write or delete that follows, a root process
@@ -376,8 +396,11 @@ accounts.
   the install did not write, or any other attribute) makes it save the record as `foreign` in the
   intent, change nothing more and report `errNameClash`, which tells the person to resolve the clash
   and run `taskto node uninstall` and install again. The other tool's own `GeneratedUID` is lost to
-  that overwrite and is not restored. A foreign record that holds nothing a bare create does not
-  cannot be told from ours and is claimed.
+  that overwrite and is not restored. If that read fails, or the process stops before it, or saving
+  `foreign` fails, the state stays `creating` and the next install or uninstall runs the same check
+  before it trusts the `GeneratedUID` (see the creation state), so a record our create overwrote is
+  never claimed, completed or deleted because it now carries our value. **What stays:** a foreign
+  record that holds nothing a bare create does not cannot be told from ours and is claimed.
 - **The first run of `dscl` may prompt.** macOS 14 and later can ask the person to let their terminal
   administer the computer. The install says so in one line before it runs. A hosted runner showed no
   prompt, but it has no person and no consent database, so this stays open until a real Mac runs it.

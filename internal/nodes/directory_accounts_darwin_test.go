@@ -23,6 +23,7 @@ type fakeDirectory struct {
 	afterWrite  func(args []string)
 	afterRead   func(path, key string)
 	afterBare   func(args []string) error
+	failRead    func(path string) error
 	reads       int
 }
 
@@ -59,6 +60,11 @@ func (f *fakeDirectory) run(args ...string) ([]byte, error) {
 	}
 	switch args[1] {
 	case "-read":
+		if f.failRead != nil {
+			if err := f.failRead(args[2]); err != nil {
+				return nil, err
+			}
+		}
 		record, ok := f.records[args[2]]
 		if !ok {
 			return nil, errRecordNotFound
@@ -283,12 +289,16 @@ func createAttrs(t *testing.T, d directoryAccounts, path string, attrs []dsAttr)
 	}
 }
 
-func createOwned(t *testing.T, d directoryAccounts, r recordRef) {
+func createOwned(t *testing.T, d directoryAccounts, i *installIntent, r recordRef) {
 	t.Helper()
 	if err := d.setAttr(r.path, dsAttr{attrGeneratedUID, *r.uuid}); err != nil {
 		t.Fatal(err)
 	}
 	createAttrs(t, d, r.path, r.attrs)
+	*r.state = createCreated
+	if err := d.saveIntent(*i); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func markCreating(t *testing.T, d directoryAccounts, i *installIntent, group, user bool) {
@@ -595,7 +605,7 @@ func TestABareUserWithTheAccountPolicyOfARealCreateIsAdoptedAndOtherPoliciesAreN
 			t.Fatal(err)
 		}
 		if c.kind == "/Users/" {
-			createOwned(t, d, i.group())
+			createOwned(t, d, &i, i.group())
 		}
 		markCreating(t, d, &i, c.kind == "/Groups/", c.kind == "/Users/")
 		f.add(kind(c.kind, d), map[string]string{"record_daemon_version": "9054000", "accountPolicyData": c.policy})
@@ -631,8 +641,8 @@ func TestTheAdoptedUUIDOfABareRecordIsSavedBeforeAnyWriteToIt(t *testing.T) {
 	f.afterBare = nil
 	bare := f.records["/Groups/"+d.account]["GeneratedUID"]
 	f.beforeWrite = func(args []string) error {
-		if saved, _, _ := d.intent(); saved.GroupGeneratedUID != bare {
-			t.Errorf("%s is written with %q saved", args[3], saved.GroupGeneratedUID)
+		if saved, _, _ := d.intent(); saved.GroupGeneratedUID != bare || saved.GroupState != createCreated {
+			t.Errorf("%s is written with %q and %q saved", args[3], saved.GroupGeneratedUID, saved.GroupState)
 		}
 		return nil
 	}
@@ -699,8 +709,14 @@ func TestARecordHoldingAnythingBeyondABareCreateIsNeverAdopted(t *testing.T) {
 			if len(f.writes) != 0 || fmt.Sprint(f.records[kind+d.account]) != before {
 				t.Errorf("%s %s: changed %v", name, kind, f.writes)
 			}
-			if saved, _, _ := d.intent(); saved != i {
-				t.Errorf("%s %s: the intent changed", name, kind)
+			want := i
+			if kind == "/Groups/" {
+				want.GroupState = createForeign
+			} else {
+				want.UserState = createForeign
+			}
+			if saved, _, _ := d.intent(); saved != want {
+				t.Errorf("%s %s: the intent is %+v", name, kind, saved)
 			}
 		}
 	}
@@ -767,6 +783,7 @@ func TestTheIdentityOfARecordIsReadInOneCall(t *testing.T) {
 func TestARecordStoppedPartwayIsCompletedAndNothingElseIsChanged(t *testing.T) {
 	d, f, _ := fakeAccounts(t)
 	i := unitIntent(350)
+	i.UserState, i.GroupState = createCreated, createCreated
 	seedIntent(t, d, i)
 	f.add("/Users/_taskto-ci-unit", map[string]string{"GeneratedUID": i.UserGeneratedUID, "Comment": i.InstallID, "UniqueID": "350"})
 	f.add("/Groups/_taskto-ci-unit", map[string]string{"GeneratedUID": i.GroupGeneratedUID, "Comment": i.InstallID, "PrimaryGroupID": "350"})
@@ -782,6 +799,7 @@ func TestARecordStoppedPartwayIsCompletedAndNothingElseIsChanged(t *testing.T) {
 }
 func TestAnAccountOfTheNameThatIsNotThisInstallsIsRefusedAndKept(t *testing.T) {
 	i := unitIntent(350)
+	i.UserState, i.GroupState = createCreated, createCreated
 	for name, attrs := range map[string]map[string]string{
 		"another comment":                      {"Comment": "other", "UniqueID": "350"},
 		"no comment and another id":            {"UniqueID": "101"},
@@ -1227,8 +1245,21 @@ func TestAnInstallRecordIsValidOnlyInOneOfItsTwoPhases(t *testing.T) {
 	good := unitIntent(350)
 	recorded := good
 	recorded.Phase = phaseRecorded
+	recorded.UserState, recorded.GroupState = createCreated, createCreated
 	if !good.valid("_taskto-ci-unit") || !recorded.valid("_taskto-ci-unit") {
 		t.Fatal("a good record was refused")
+	}
+	for _, state := range []string{"", createIssued, createForeign} {
+		unfinished := recorded
+		unfinished.UserState = state
+		if unfinished.valid("_taskto-ci-unit") {
+			t.Errorf("a recorded install with the user %q accepted", state)
+		}
+		unfinished = recorded
+		unfinished.GroupState = state
+		if unfinished.valid("_taskto-ci-unit") {
+			t.Errorf("a recorded install with the group %q accepted", state)
+		}
 	}
 	mutate := func(f func(*installIntent)) installIntent {
 		i := good
@@ -1263,9 +1294,7 @@ func TestABareRecordIsNotAdoptedBeforeItsCreateWasIssued(t *testing.T) {
 			t.Fatal(err)
 		}
 		if kind == "/Users/" {
-			createOwned(t, d, i.group())
-			i.GroupState = createIssued
-			markCreating(t, d, &i, true, false)
+			createOwned(t, d, &i, i.group())
 		}
 		made := len(f.writes)
 		f.add(kind+d.account, nil)
@@ -1432,7 +1461,7 @@ func TestAReinstallRefusesAMissingRecordedAccountBeforeAnyWrite(t *testing.T) {
 
 func TestAnIntentRecordHoldsOnlyKnownCreateStates(t *testing.T) {
 	good := unitIntent(350)
-	for _, state := range []string{"", createIssued, createForeign} {
+	for _, state := range []string{"", createIssued, createCreated, createForeign} {
 		i := good
 		i.UserState, i.GroupState = state, state
 		if !i.valid("_taskto-ci-unit") {

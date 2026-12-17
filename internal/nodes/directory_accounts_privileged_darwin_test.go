@@ -47,14 +47,30 @@ func removeCIRecords(t *testing.T, paths ...string) {
 			if !strings.Contains(path, "/_taskto-ci-") {
 				continue
 			}
-			if err := exec.Command(dsclProgram, ".", "-delete", path).Run(); err != nil && !isRecordNotFound(err) {
+			found, err := readRaw(path)
+			if err != nil {
+				t.Errorf("cleanup: dscl -read %s: %v", path, err)
+				continue
+			}
+			if !found {
+				continue
+			}
+			if err = exec.Command(dsclProgram, ".", "-delete", path).Run(); err != nil {
 				t.Errorf("cleanup: dscl -delete %s: %v", path, err)
 			}
-			if rawExists(t, path) {
-				t.Errorf("cleanup: %s is still there", path)
+			if left, err := readRaw(path); err != nil || left {
+				t.Errorf("cleanup: %s is still there or cannot be read: %v", path, err)
 			}
 		}
 	})
+}
+
+func readRaw(path string) (bool, error) {
+	err := exec.Command(dsclProgram, ".", "-read", path, "RecordName").Run()
+	if isRecordNotFound(err) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func isRecordNotFound(err error) bool {
@@ -240,7 +256,7 @@ func TestPrivilegedAnInstallStoppedBetweenTheTwoCreatesGoesOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	createOwned(t, d, i.group())
+	createOwned(t, d, &i, i.group())
 	if rawExists(t, "/Users/"+d.account) {
 		t.Fatal("the user exists before its create")
 	}
@@ -282,7 +298,7 @@ func TestPrivilegedARecordLeftBareByABareCreateIsAdoptedByInstall(t *testing.T) 
 			t.Fatal(err)
 		}
 		if kind == "/Users/" {
-			createOwned(t, d, i.group())
+			createOwned(t, d, &i, i.group())
 		}
 		markCreating(t, d, &i, kind == "/Groups/", kind == "/Users/")
 		rawDscl(t, ".", "-create", kind+d.account)
@@ -339,8 +355,8 @@ func TestPrivilegedARecordLeftBareByABareCreateIsRemovedByUninstall(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	createOwned(t, d, i.group())
-	markCreating(t, d, &i, true, true)
+	createOwned(t, d, &i, i.group())
+	markCreating(t, d, &i, false, true)
 	rawDscl(t, ".", "-create", i.userPath())
 	for range 2 {
 		if err = d.uninstall(); err != nil {
