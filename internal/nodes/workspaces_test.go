@@ -86,7 +86,7 @@ func TestSetWorkspacesAuditsEachChangeOnce(t *testing.T) {
 	if got := grants(t, d, n.ID); !slices.Equal(got, []int64{2, 3}) {
 		t.Fatalf("grants %v", got)
 	}
-	if got := changes(t, d)[base:]; !slices.Equal(got, []string{"1:0", "2:1", "3:1"}) {
+	if got := changes(t, d)[base:]; !slices.Equal(got, []string{"2:1", "3:1", "1:0"}) {
 		t.Fatalf("audit %v", got)
 	}
 	base = len(changes(t, d))

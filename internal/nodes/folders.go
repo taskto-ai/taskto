@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
@@ -287,8 +288,10 @@ type withdrawable struct {
 }
 
 func (t withdrawable) RoundTrip(req *http.Request) (*http.Response, error) {
-	if err := t.check(req.Context()); err != nil {
-		return nil, err
+	if !strings.HasSuffix(req.URL.Path, "/abort") {
+		if err := t.check(req.Context()); err != nil {
+			return nil, err
+		}
 	}
 	return t.to.RoundTrip(req)
 }

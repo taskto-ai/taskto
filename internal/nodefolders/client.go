@@ -3,6 +3,7 @@ package nodefolders
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -21,7 +22,7 @@ const (
 	callTimeout     = 45 * time.Second
 	transferTimeout = 2 * time.Minute
 	finishTimeout   = 15 * time.Minute
-	commitTimeout   = 30 * time.Second
+	commitTimeout   = 5 * time.Minute
 	listReplyLimit  = 1 << 20
 	errorReplyLimit = 16 << 10
 	uploadTries     = 4
@@ -81,9 +82,23 @@ func (c *Client) send(ctx context.Context, method, target string, header http.He
 	return res, cancel, nil
 }
 
+func decodeBody(body io.Reader, limit int64, out any) error {
+	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrOffline, err)
+	}
+	if err := cliworker.DecodeStrict(bytes.NewReader(data), limit, out); err != nil {
+		return fmt.Errorf("%w: %w", ErrBadNode, err)
+	}
+	return nil
+}
+
 func failure(res *http.Response) error {
 	var reply Reply
-	if err := cliworker.DecodeStrict(res.Body, errorReplyLimit, &reply); err != nil {
+	if err := decodeBody(res.Body, errorReplyLimit, &reply); err != nil {
+		if errors.Is(err, ErrOffline) {
+			return err
+		}
 		return ErrBadNode
 	}
 	for _, c := range codes {
@@ -105,9 +120,16 @@ func failure(res *http.Response) error {
 }
 
 func (c *Client) json(ctx context.Context, method, target string, in, out any, timeout time.Duration, limit int64) error {
+	return c.jsonWith(ctx, method, target, nil, in, out, timeout, limit)
+}
+
+func (c *Client) jsonWith(ctx context.Context, method, target string, extra http.Header, in, out any, timeout time.Duration, limit int64) error {
 	var body io.Reader
 	var size int64
 	header := http.Header{}
+	for k, v := range extra {
+		header[k] = v
+	}
 	if in != nil {
 		data, err := json.Marshal(in)
 		if err != nil {
@@ -125,10 +147,7 @@ func (c *Client) json(ctx context.Context, method, target string, in, out any, t
 	if res.StatusCode != http.StatusOK {
 		return failure(res)
 	}
-	if err := cliworker.DecodeStrict(res.Body, limit, out); err != nil {
-		return fmt.Errorf("%w: %w", ErrBadNode, err)
-	}
-	return nil
+	return decodeBody(res.Body, limit, out)
 }
 
 func (c *Client) Folders(ctx context.Context) ([]Info, error) {
@@ -258,19 +277,41 @@ func (c *Client) uploadAppend(ctx context.Context, folder, id string, offset, to
 		return 0, failure(res)
 	}
 	var out UploadProgress
-	if err := cliworker.DecodeStrict(res.Body, cliworker.NodeMaxSmallReply, &out); err != nil || out.Offset != rng.End+1 {
+	if err := decodeBody(res.Body, cliworker.NodeMaxSmallReply, &out); err != nil {
+		return 0, err
+	}
+	if out.Offset != rng.End+1 {
 		return 0, ErrBadNode
 	}
 	return out.Offset, nil
 }
 
-func (c *Client) uploadStep(ctx context.Context, folder, id, step string, spec UploadSpec) (FileState, error) {
+func newAttempt() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func (c *Client) uploadAbort(ctx context.Context, folder, id, attempt string) {
+	ctx = context.WithoutCancel(ctx)
+	header := http.Header{AttemptHeader: {attempt}}
+	var out struct{}
+	_ = c.jsonWith(ctx, http.MethodPost, c.base(folder)+"/uploads/"+url.PathEscape(id)+"/abort", header, nil, &out, callTimeout, cliworker.NodeMaxSmallReply)
+}
+
+func (c *Client) uploadStep(ctx context.Context, folder, id, step, attempt string, spec UploadSpec) (FileState, error) {
 	var out FileState
+	header := http.Header{}
+	if attempt != "" {
+		header.Set(AttemptHeader, attempt)
+	}
 	timeout := finishTimeout
 	if step == "commit" {
 		timeout = commitTimeout
 	}
-	if err := c.json(ctx, http.MethodPost, c.base(folder)+"/uploads/"+url.PathEscape(id)+"/"+step, nil, &out, timeout, cliworker.NodeMaxSmallReply); err != nil {
+	if err := c.jsonWith(ctx, http.MethodPost, c.base(folder)+"/uploads/"+url.PathEscape(id)+"/"+step, header, nil, &out, timeout, cliworker.NodeMaxSmallReply); err != nil {
 		return FileState{}, err
 	}
 	if out.Path != spec.Path || out.Size != spec.Size || out.SHA256 != spec.SHA256 {
@@ -327,12 +368,19 @@ func (c *Client) uploadOnce(ctx context.Context, folder string, spec UploadSpec,
 			return FileState{}, err
 		}
 	}
-	if _, err := c.uploadStep(ctx, folder, state.ID, "finish", spec); err != nil {
+	if _, err := c.uploadStep(ctx, folder, state.ID, "finish", "", spec); err != nil {
+		return FileState{}, err
+	}
+	attempt, err := newAttempt()
+	if err != nil {
 		return FileState{}, err
 	}
 	var placed FileState
 	commit := func() (err error) {
-		placed, err = c.uploadStep(ctx, folder, state.ID, "commit", spec)
+		placed, err = c.uploadStep(ctx, folder, state.ID, "commit", attempt, spec)
+		if errors.Is(err, ErrOffline) {
+			c.uploadAbort(ctx, folder, state.ID, attempt)
+		}
 		return err
 	}
 	if c.gate == nil {

@@ -314,7 +314,7 @@ for the conversation's owner only and only through a folder's `id`, which the co
 | `list_computer_folders` | | The shared folders of the owner's confirmed computers that serve the conversation's workspace: `computer`, `computer_name`, `folder`, `label`, `write` and whether the computer is `online`. |
 | `list_computer_files` | `computer`, `folder`, `path`? | The entries of a folder or a directory in it (`name`, `kind` `file`, `dir` or `link`, `size`); a link is shown and never followed. |
 | `read_computer_file` | `computer`, `folder`, `path`, `offset`? | A text file, 32 KiB at a time from `offset` (bytes), cut at a character boundary, with `next_offset` while there is more and its `size`; a file with a NUL byte or invalid UTF-8 is `400`. The bytes are fetched in chunks whose SHA-256 the server checks. |
-| `write_computer_file` | `computer`, `folder`, `path`, `content` (at most 512 KiB), `overwrite`? | Writes a file into a folder shared as read-write, by the resumable, hash-checked upload; an existing file is kept (`409`) unless `overwrite` is true. |
+| `write_computer_file` | `computer`, `folder`, `path`, `content` (at most 512 KiB), `overwrite`? | Writes a file into a folder shared as read-write, by the resumable, hash-checked upload, on the computer this conversation runs on only; an existing file is kept (`409`) unless `overwrite` is true. |
 
 `write_computer_file` is the one tool that is `computer_only` in `tools.json`: it is offered, and
 runs, only on a turn that runs on a person's own computer (`/node/mcp`), where the server makes
@@ -323,7 +323,7 @@ the owner's question and refuses the call until it is allowed, one time, for tha
 [cli-tools.md](cli-tools.md#permissions)). The built-in agent, the access tokens' `/mcp` and the
 container CLI turns don't list it, and the server refuses it for any caller that isn't such a
 turn (`Refusal` 403), because none of them has a question the server enforces: the others read the
-same folders, with the three read tools, in any conversation. Whatever the turn, the server checks
+same folders, with the three read tools, in any conversation. A write goes only to the computer the turn runs on (`Caller.Computer`, set from the turn's tools token at `/node/mcp`): a turn on one computer can read another computer's shared folder but a write to it is `403`, because the question the owner answers is shown on the computer that runs the turn (`TestAWriteGoesOnlyToTheComputerTheConversationRunsOn`). Whatever the turn, the server checks
 before every request to the computer that the folder is still shared, that it is still the same
 share, that the person's computer still serves the workspace and, for a write, that the folder is
 read-write.

@@ -417,7 +417,7 @@ func TestALargeFileUploadsInChunksAndResumesAtTheHeldOffset(t *testing.T) {
 	if starts != 2 {
 		t.Fatalf("the upload started %d times: %v", starts, requests)
 	}
-	if entries, _ := os.ReadDir(filepath.Join(r.shared, nodefolders.ReservedDir)); len(entries) != 1 || !strings.HasSuffix(entries[0].Name(), ".done") {
+	if entries := stagedEntries(r); len(entries) != 1 || !strings.HasSuffix(entries[0].Name(), ".done") {
 		t.Fatalf("the upload area holds %v", entries)
 	}
 	if again, err := client.Upload(context.Background(), readWriteID, spec.Path, true, bytes.NewReader(data), int64(len(data))); err != nil || again != got {
@@ -442,9 +442,20 @@ func TestAnUploadWithAWrongHashIsRefusedAtFinish(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(r.shared, "x.txt")); err == nil {
 		t.Fatal("bytes with a wrong hash were published")
 	}
-	if entries, _ := os.ReadDir(filepath.Join(r.shared, nodefolders.ReservedDir)); len(entries) != 0 {
+	if entries := stagedEntries(r); len(entries) != 0 {
 		t.Fatalf("the upload area holds %v", entries)
 	}
+}
+
+func stagedEntries(r *rig) []os.DirEntry {
+	entries, _ := os.ReadDir(filepath.Join(r.shared, nodefolders.ReservedDir))
+	var own []os.DirEntry
+	for _, e := range entries {
+		if e.Name() != "area" {
+			own = append(own, e)
+		}
+	}
+	return own
 }
 
 type readCloser struct{ *bytes.Reader }

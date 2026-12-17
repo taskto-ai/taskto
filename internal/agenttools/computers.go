@@ -94,6 +94,8 @@ func computerRefusal(err error) error {
 		return invalidf("the path must stay inside the shared folder, relative to it, with no .. or links out")
 	case errors.Is(err, nodefolders.ErrExists):
 		return &Refusal{Status: http.StatusConflict, Message: "the file is already there: pass overwrite to replace it"}
+	case errors.Is(err, nodefolders.ErrStagingForeign):
+		return &Refusal{Status: http.StatusConflict, Message: "this folder has a .taskto-uploads folder that is not the computer's own, so nothing can be written here until the owner renames or removes it"}
 	case errors.Is(err, nodefolders.ErrNotFile), errors.Is(err, nodefolders.ErrNotDir):
 		return invalidf("%v", err)
 	case errors.Is(err, nodefolders.ErrDenied):
@@ -169,6 +171,9 @@ func (s *Service) writeComputerFile(ctx context.Context, c *call, args json.RawM
 	}
 	if a.Path == "" || len(a.Content) > computerWriteLimit {
 		return nil, invalidf("path is the file inside the folder, and content is at most %d KiB", computerWriteLimit>>10)
+	}
+	if c.Computer <= 0 || a.Computer != c.Computer {
+		return nil, &Refusal{Status: http.StatusForbidden, Message: "files are written only to the computer this conversation runs on: another computer's folder can be read here, but written only in a conversation that runs there"}
 	}
 	client, err := s.computerClient(ctx, c, a.computerTarget, true)
 	if err != nil {
