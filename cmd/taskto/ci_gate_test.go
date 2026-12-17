@@ -79,7 +79,7 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 		"      - run: go build ./cmd/taskto",
 		"      - name: Build the keeper",
 		"        run: go build -ldflags=-H=windowsgui -o ${{ runner.temp }}/taskto-node.exe ./cmd/taskto",
-		"      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes ./internal/privcheck",
+		"      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes ./internal/nodejobs ./internal/privcheck",
 		"        if: runner.os == 'Windows'",
 	} {
 		if !has(windows, want) {
