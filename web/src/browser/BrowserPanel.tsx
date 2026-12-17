@@ -23,6 +23,7 @@ const CHROME_WHY = [
   'foreign_owner',
   'in_working_directory',
   'unreadable',
+  'not_signed',
 ] as const
 
 type ChromeWhy = (typeof CHROME_WHY)[number]
