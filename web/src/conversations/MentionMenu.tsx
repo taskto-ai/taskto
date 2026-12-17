@@ -1,4 +1,4 @@
-import { useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { type MouseEvent, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { useT } from '../i18n'
 import { GroupLabel } from '../ui/GroupLabel'
 import { place, scrolledAway } from '../ui/place'
@@ -10,12 +10,16 @@ export function optionId(id: string, n: number): string {
 
 export function MentionMenu({
   id,
+  label,
+  note,
   items,
   current,
   onChoose,
   onDismiss,
 }: {
   id: string
+  label: string
+  note?: string | null
   items: MentionItem[]
   current: number
   onChoose: (item: MentionItem) => void
@@ -77,6 +81,21 @@ export function MentionMenu({
       menu.hidePopover()
     }
   }, [])
+  const keepFocus = (e: MouseEvent) => e.preventDefault()
+  if (items.length === 0) {
+    return (
+      <div
+        ref={list}
+        popover="manual"
+        className="ui-chat-mention-menu"
+        id={`${id}-menu`}
+        role="status"
+        aria-label={label}
+      >
+        {note && <p className="ui-chat-mention-note">{note}</p>}
+      </div>
+    )
+  }
   return (
     <div
       ref={list}
@@ -84,8 +103,8 @@ export function MentionMenu({
       className="ui-chat-mention-menu"
       id={`${id}-menu`}
       role="listbox"
-      aria-label={t(items[0]?.kind === 'skill' ? 'conversations.mentionGroup.skill' : 'conversations.mentionMenu')}
-      onMouseDown={(e) => e.preventDefault()}
+      aria-label={label}
+      onMouseDown={keepFocus}
     >
       {MENTION_KINDS.map((kind) => {
         const group = items.map((item, n) => ({ item, n })).filter(({ item }) => item.kind === kind)

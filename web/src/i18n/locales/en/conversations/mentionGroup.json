@@ -5,7 +5,8 @@
       "agent": "Hand this conversation to another model",
       "document": "Documents",
       "conversation": "Conversations",
-      "skill": "Skills"
+      "skill": "Skills",
+      "card": "Cards"
     }
   }
 }

@@ -35,6 +35,7 @@ import { MentionMenu, optionId } from './MentionMenu'
 import {
   activeMention,
   currentConversation,
+  MENTION_KINDS,
   type MentionItem,
   mentionItems,
   withAt,
@@ -42,7 +43,9 @@ import {
 } from './mentionSearch'
 import { NotNotifiedNotice } from './NotNotifiedNotice'
 import { requestId, sendMessage, type WhenBusy } from './sendMessage'
+import { useCardPicker } from './useCardPicker'
 import { useMentionSearch } from './useMentionSearch'
+import { useRecentFiles } from './useRecentFiles'
 import { useSkillPicker } from './useSkillPicker'
 
 type Mode = 'message' | 'note'
@@ -173,6 +176,8 @@ export function Composer({
   const cursor = noting || off || caret === null || dismissed === text ? null : Math.min(caret, text.length)
   const mention = cursor === null ? null : activeMention(text, cursor)
   const picker = useSkillPicker(workspace, base, text, cursor)
+  const cards = useCardPicker(workspace, text, cursor)
+  const recent = useRecentFiles(workspace, mention?.query === '')
   const found = useMentionSearch(workspace, mention?.query ?? '', mention !== null)
   const invite = sharingOwner !== undefined && !!mention?.query && !text.trimStart().startsWith('//')
   const directory = useLoad(async () => {
@@ -186,27 +191,50 @@ export function Composer({
       ? directory.data.members.filter((m) => !m.disabled && m.id !== sharingOwner && !people.some((p) => p.id === m.id))
       : []
   const matches = mention
-    ? mentionItems({
-        workspace,
-        mention,
-        agents,
-        people: [...people, ...candidates],
-        documents: found.documents,
-        conversations: found.conversations,
-        exclude: currentConversation(base),
-        untitled: t('conversations.mentionUntitled'),
-      })
-    : picker.items
+    ? [
+        ...mentionItems({
+          workspace,
+          mention,
+          agents,
+          people: [...people, ...candidates],
+          documents: found.documents,
+          conversations: found.conversations,
+          exclude: currentConversation(base),
+          untitled: t('conversations.mentionUntitled'),
+        }),
+        ...recent,
+      ].sort((a, b) => MENTION_KINDS.indexOf(a.kind) - MENTION_KINDS.indexOf(b.kind))
+    : picker.active
+      ? picker.items
+      : cards.items
+  const picking = picker.active ?? cards.active
+  const note = picker.failed
+    ? t('conversations.composer.skillsFailed')
+    : picker.none
+      ? t('conversations.composer.noSkills')
+      : cards.state === 'failed'
+        ? t('conversations.composer.cardsFailed')
+        : cards.state === 'prompt'
+          ? t('conversations.composer.cardPrompt')
+          : cards.state === 'none'
+            ? t('conversations.composer.noCards')
+            : null
+  const menuLabel = picker.active
+    ? t('conversations.mentionGroup.skill')
+    : cards.active
+      ? t('conversations.mentionGroup.card')
+      : t('conversations.mentionMenu')
   for (const match of matches) {
     if (match.kind === 'person' && candidates.some((m) => match.key === `person:${m.id}`)) {
       match.detail = t('conversations.share.inviteHint')
     }
   }
-  const menuOpen = matches.length > 0
+  const listed = matches.length > 0
+  const menuOpen = listed || note !== null
   const current = Math.min(active ?? 0, Math.max(matches.length - 1, 0))
   useEffect(() => {
-    if (menuOpen) document.getElementById(optionId(id, current))?.scrollIntoView?.({ block: 'nearest' })
-  }, [menuOpen, current, id])
+    if (listed) document.getElementById(optionId(id, current))?.scrollIntoView?.({ block: 'nearest' })
+  }, [listed, current, id])
   const selection = useRef<{ at: number; next: string } | null>(null)
   const placeCaret = (at: number, next: string) => {
     selection.current = { at, next }
@@ -226,7 +254,7 @@ export function Composer({
     placeCaret(0, shown)
   }
   const chooseMention = async (item: MentionItem) => {
-    const range = mention ?? picker.active
+    const range = mention ?? picker.active ?? cards.active
     if (!range) return
     if (item.kind === 'skill') {
       const valid = await picker.verify(item)
@@ -375,13 +403,13 @@ export function Composer({
   }
   const keyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (sendFirstMessage && sending.current) return
-    if (menuOpen && !e.nativeEvent.isComposing && !(picker.active && e.shiftKey)) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    if (menuOpen && !e.nativeEvent.isComposing && !(picking && e.shiftKey)) {
+      if (listed && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         e.preventDefault()
         setActive((current + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length)
         return
       }
-      if (e.key === 'Tab' || (e.key === 'Enter' && (!picker.active || active !== null))) {
+      if (listed && (e.key === 'Tab' || (e.key === 'Enter' && (!picking || active !== null)))) {
         e.preventDefault()
         chooseMention(matches[current])
         return
@@ -560,15 +588,17 @@ export function Composer({
                 : {
                     role: 'combobox',
                     'aria-autocomplete': 'list' as const,
-                    'aria-expanded': menuOpen,
-                    'aria-controls': menuOpen ? `${id}-menu` : undefined,
-                    'aria-activedescendant': menuOpen ? optionId(id, current) : undefined,
+                    'aria-expanded': listed,
+                    'aria-controls': listed ? `${id}-menu` : undefined,
+                    'aria-activedescendant': listed ? optionId(id, current) : undefined,
                   })}
             />
           </div>
           {menuOpen && (
             <MentionMenu
               id={id}
+              label={menuLabel}
+              note={note}
               items={matches}
               current={current}
               onChoose={chooseMention}
@@ -613,7 +643,7 @@ export function Composer({
                   label={t('conversations.composer.mention')}
                   disabled={off || busy}
                   aria-haspopup="listbox"
-                  aria-expanded={menuOpen && !!mention}
+                  aria-expanded={listed && !!mention}
                   onClick={openMentions}
                 />
               )}
