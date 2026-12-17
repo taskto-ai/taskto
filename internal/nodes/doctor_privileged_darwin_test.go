@@ -17,9 +17,16 @@ const doctorDseditgroup = "/usr/sbin/dseditgroup"
 
 type ciDoctor struct {
 	*ciDaemon
-	host     macDoctorHost
-	disabled string
-	meta     supervisorMetadata
+	host           macDoctorHost
+	disabled       string
+	meta           supervisorMetadata
+	stopSupervisor func()
+}
+
+func (d *ciDoctor) startSupervisor() {
+	d.t.Helper()
+	d.stopSupervisor = d.standInSupervisor()
+	d.awaitReady()
 }
 
 func newCIDoctor(t *testing.T) *ciDoctor {
@@ -28,7 +35,7 @@ func newCIDoctor(t *testing.T) *ciDoctor {
 	if err := d.install(); err != nil {
 		t.Fatal(err)
 	}
-	d.startSessionNode()
+	d.startSupervisor()
 	meta, err := readSupervisorMetadataAt(d.paths.metadata())
 	if err != nil {
 		t.Fatal(err)
@@ -234,10 +241,9 @@ func TestPrivilegedDoctorFailsWithItsOneFixedLineWhenItsCauseIsMade(t *testing.T
 		d.requireOnly("unit", doctorFailedResult)
 	})
 	t.Run("the node stopped in the person's session", func(t *testing.T) {
-		if _, err := runLaunchctl("bootout", d.ciDaemon.host.sessionTarget(d.person.UID)); err != nil {
-			t.Fatal(err)
-		}
-		defer d.startSessionNode()
+		d.stopSupervisor()
+		d.requireNoJob(d.ciDaemon.host.sessionTarget(d.person.UID))
+		defer d.startSupervisor()
 		d.requireOnly("session", doctorFailedResult)
 	})
 	t.Run("the daemon stopped", func(t *testing.T) {
