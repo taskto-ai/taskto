@@ -256,7 +256,10 @@ prompt and returned when you check. `folder` (a clean relative path in your
 private space, or a space you can write) is an instruction in the prompt, not a
 limit on what the model's tools can do, and two folders that contain one another
 are refused. A batch with more than ten items, an unknown or repeated key, a
-self-dependency or a cycle is refused whole and nothing is started.
+self-dependency or a cycle is refused whole and nothing is started. The inbox request lists every item with its key, title, a
+shortened prompt and its prerequisites. A declined, expired or invalidated request
+keeps nothing, a started item keeps no prompt, and one token may hold at most 100
+batches.
 
 In ask mode the whole batch is one request in the inbox that the owner accepts or
 refuses, and the request ID is polled with `conversation_request`, which then also

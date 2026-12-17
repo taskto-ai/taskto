@@ -108,7 +108,7 @@ func (s *Service) declineAssistant(ctx context.Context, a auth.AssistantClient, 
 		}
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE assistant_batches SET state='closed' WHERE start_id=? AND token_id=?`, id, t.ID); err != nil {
+	if _, err = tx.ExecContext(ctx, `DELETE FROM assistant_batches WHERE start_id=? AND token_id=?`, id, t.ID); err != nil {
 		return err
 	}
 	if err = audit.Record(ctx, tx, audit.Event{Workspace: t.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: t.ID, Details: audit.Details{"accepted": false, "request_id": id}}); err != nil {

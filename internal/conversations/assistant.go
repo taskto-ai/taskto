@@ -176,6 +176,11 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 		return AssistantResult{}, err
 	}
 	defer release()
+	unlock, err := s.lockOrigin(ctx, conversationLock(id))
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	defer unlock()
 	sent := false
 	defer func() {
 		if err != nil && first && !sent {
@@ -234,6 +239,11 @@ func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, n
 			return AssistantResult{}, err
 		}
 		defer release()
+		unlock, err := s.lockOrigin(ctx, conversationLock(id))
+		if err != nil {
+			return AssistantResult{}, err
+		}
+		defer unlock()
 	}
 	p, sub, err := s.assistantPrincipal(ctx, a, id, false)
 	if err != nil {

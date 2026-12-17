@@ -19,14 +19,15 @@ import (
 )
 
 const (
-	maxBatch     = 10
-	maxWatched   = 32
-	maxKeyLen    = 64
-	maxDoneWhen  = 2048
-	maxFolderLen = 1024
-	settlePoll   = 100 * time.Millisecond
-	waitPoll     = time.Second
-	summaryLimit = 2000
+	maxBatch           = 10
+	maxWatched         = 32
+	maxKeyLen          = 64
+	maxDoneWhen        = 2048
+	maxFolderLen       = 1024
+	settlePoll         = 100 * time.Millisecond
+	waitPoll           = time.Second
+	itemSummaryRunes   = 160
+	maxBatchesPerToken = 100
 )
 
 type BatchItem struct {
@@ -161,12 +162,15 @@ func batchSummary(items []BatchItem) batchRequest {
 	var prompt strings.Builder
 	for i, it := range items {
 		titles[i] = it.Title
-		line := fmt.Sprintf("%d. %s", i+1, strings.Join(strings.Fields(it.Prompt), " "))
-		if prompt.Len()+len(line) > summaryLimit {
-			prompt.WriteString("…")
-			break
+		text := []rune(strings.Join(strings.Fields(it.Prompt), " "))
+		if len(text) > itemSummaryRunes {
+			text = append(text[:itemSummaryRunes], '…')
 		}
-		prompt.WriteString(line + "\n")
+		fmt.Fprintf(&prompt, "%d. [%s] %s", i+1, it.Key, string(text))
+		if len(it.DependsOn) > 0 {
+			fmt.Fprintf(&prompt, " (after %s)", strings.Join(it.DependsOn, ", "))
+		}
+		prompt.WriteString("\n")
 	}
 	return batchRequest{Batch: strconv.Itoa(len(items)), Title: strings.Join(titles, ", "), Prompt: strings.TrimSpace(prompt.String())}
 }
@@ -205,6 +209,13 @@ func (s *Service) AssistantOpenBatch(ctx context.Context, a auth.AssistantClient
 		}
 	}
 	t := a.Token
+	var stored int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM assistant_batches WHERE token_id=?`, t.ID).Scan(&stored); err != nil {
+		return AssistantResult{}, err
+	}
+	if stored >= maxBatchesPerToken {
+		return AssistantResult{}, ErrAssistantRequest
+	}
 	out := AssistantResult{State: "started"}
 	state := "open"
 	var start any
@@ -275,7 +286,7 @@ func (s *Service) acceptBatch(ctx context.Context, a auth.AssistantClient, reque
 		return err
 	}
 	var batch int64
-	if err := tx.QueryRowContext(ctx, `UPDATE assistant_batches SET state='open' WHERE start_id=? AND token_id=? AND revision=? AND state='pending' RETURNING id`, request, t.ID, t.ScopeRevision).Scan(&batch); err != nil {
+	if err := tx.QueryRowContext(ctx, `UPDATE assistant_batches SET state='open',request_id=start_id,start_id=NULL WHERE start_id=? AND token_id=? AND revision=? AND state='pending' RETURNING id`, request, t.ID, t.ScopeRevision).Scan(&batch); err != nil {
 		return err
 	}
 	var n int
@@ -295,7 +306,7 @@ func (s *Service) acceptBatch(ctx context.Context, a auth.AssistantClient, reque
 }
 
 func (s *Service) bindBatchItem(ctx context.Context, tx *sql.Tx, t auth.Token, item, conversation int64) error {
-	res, err := tx.ExecContext(ctx, `UPDATE assistant_batch_items SET state='started',conversation_id=? WHERE id=? AND state='queued'
+	res, err := tx.ExecContext(ctx, `UPDATE assistant_batch_items SET state='started',prompt='',conversation_id=? WHERE id=? AND state='queued'
  AND batch_id IN (SELECT id FROM assistant_batches WHERE token_id=? AND revision=? AND state='open')`, conversation, item, t.ID, t.ScopeRevision)
 	if err != nil {
 		return err
@@ -311,7 +322,7 @@ func (s *Service) bindBatchItem(ctx context.Context, tx *sql.Tx, t auth.Token, i
 }
 
 func (s *Service) failBatchItem(ctx context.Context, item int64) {
-	_, _ = s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE assistant_batch_items SET state='failed' WHERE id=?`, item)
+	_, _ = s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE assistant_batch_items SET state='failed',prompt='' WHERE id=?`, item)
 }
 
 func (s *Service) batchRows(ctx context.Context, a auth.AssistantClient, batch int64, open bool) ([]batchRow, error) {
@@ -459,7 +470,7 @@ func (s *Service) batchReport(ctx context.Context, a auth.AssistantClient, batch
 func (s *Service) batchStatus(ctx context.Context, a auth.AssistantClient, request int64) ([]AssistantChild, error) {
 	var batch int64
 	var state string
-	err := s.db.QueryRowContext(ctx, `SELECT id,state FROM assistant_batches WHERE start_id=? AND token_id=? AND revision=?`, request, a.Token.ID, a.Token.ScopeRevision).Scan(&batch, &state)
+	err := s.db.QueryRowContext(ctx, `SELECT id,state FROM assistant_batches WHERE request_id=? AND token_id=? AND revision=?`, request, a.Token.ID, a.Token.ScopeRevision).Scan(&batch, &state)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && state != "open" {
 		return nil, nil
 	}
@@ -505,7 +516,7 @@ func (s *Service) AssistantWaitMany(ctx context.Context, a auth.AssistantClient,
 
 func (s *Service) waitPass(ctx context.Context, a auth.AssistantClient, rt Runtime, ids []int64, first bool) (AssistantResult, error) {
 	for _, id := range ids {
-		if _, _, err := s.assistantScope(ctx, a, id, false, true); err != nil {
+		if _, _, err := s.assistantScope(ctx, a, id, false, false); err != nil {
 			return AssistantResult{}, err
 		}
 	}
@@ -518,49 +529,50 @@ func (s *Service) waitPass(ctx context.Context, a auth.AssistantClient, rt Runti
 			return AssistantResult{}, err
 		}
 	}
+	watched := slices.Clone(ids)
+	var rows []batchRow
+	for _, b := range batches {
+		more, err := s.batchRows(ctx, a, b, false)
+		if err != nil {
+			return AssistantResult{}, err
+		}
+		for _, r := range more {
+			if r.conversation != 0 && !slices.Contains(watched, r.conversation) {
+				watched = append(watched, r.conversation)
+			}
+		}
+		rows = append(rows, more...)
+	}
 	out := AssistantResult{State: "running"}
-	settled := 0
-	for _, id := range ids {
+	settledIDs, settledAll := 0, true
+	for _, id := range watched {
 		st, err := s.settledState(ctx, a, rt, id)
 		if err != nil {
 			return AssistantResult{}, err
 		}
-		if st != "running" {
-			settled++
-		}
 		c := AssistantChild{Conversation: id, State: st}
+		for _, r := range rows {
+			if r.conversation == id {
+				c.Key, c.DoneWhen = r.key, r.item.DoneWhen
+			}
+		}
+		if st == "running" {
+			settledAll = false
+		} else if slices.Contains(ids, id) {
+			settledIDs++
+		}
 		out.Conversations = append(out.Conversations, c)
 	}
-	unstarted := 0
-	for _, b := range batches {
-		rows, err := s.batchRows(ctx, a, b, false)
-		if err != nil {
-			return AssistantResult{}, err
-		}
-		for _, r := range rows {
-			if r.conversation == 0 {
-				unstarted += btoi(r.state == "queued")
-				out.Conversations = append(out.Conversations, AssistantChild{Key: r.key, State: r.state, DoneWhen: r.item.DoneWhen})
-				continue
-			}
-			for i := range out.Conversations {
-				if out.Conversations[i].Conversation == r.conversation {
-					out.Conversations[i].Key, out.Conversations[i].DoneWhen = r.key, r.item.DoneWhen
-				}
-			}
+	for _, r := range rows {
+		if r.conversation == 0 {
+			settledAll = settledAll && r.state != "queued"
+			out.Conversations = append(out.Conversations, AssistantChild{Key: r.key, State: r.state, DoneWhen: r.item.DoneWhen})
 		}
 	}
-	if first && settled > 0 || !first && settled == len(ids) && unstarted == 0 {
+	if first && settledIDs > 0 || !first && settledAll {
 		out.State = "done"
 	}
 	return out, nil
-}
-
-func btoi(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 func (s *Service) batchesOf(ctx context.Context, a auth.AssistantClient, ids []int64) ([]int64, error) {
@@ -599,6 +611,11 @@ func (s *Service) AssistantManage(ctx context.Context, a auth.AssistantClient, n
 		return AssistantResult{}, err
 	}
 	defer release()
+	unlock, err := s.lockOrigin(ctx, conversationLock(id))
+	if err != nil {
+		return AssistantResult{}, err
+	}
+	defer unlock()
 	if _, _, err := s.assistantPrincipal(ctx, a, id, false); err != nil {
 		return AssistantResult{}, err
 	}
@@ -653,3 +670,5 @@ func (s *Service) AssistantManage(ctx context.Context, a auth.AssistantClient, n
 	}
 	return out, tx.Commit()
 }
+
+func conversationLock(id int64) string { return "assistant-conversation:" + strconv.FormatInt(id, 10) }

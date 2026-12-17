@@ -25,6 +25,7 @@ type assistantRuntime struct {
 	down          bool
 	submitErr     error
 	hold          bool
+	holdOnly      int64
 	outcome       string
 }
 
@@ -45,8 +46,8 @@ func (rt *assistantRuntime) Submit(_ context.Context, _ int64, in agentrt.Input)
 	rt.inputs = append(rt.inputs, in)
 	return int64(len(rt.inputs)), nil
 }
-func (rt *assistantRuntime) Wait(ctx context.Context, _ int64) (agentrt.Settled, error) {
-	if rt.hold {
+func (rt *assistantRuntime) Wait(ctx context.Context, sub int64) (agentrt.Settled, error) {
+	if rt.hold || rt.holdOnly != 0 && rt.holdOnly == sub {
 		<-ctx.Done()
 		return agentrt.Settled{}, ctx.Err()
 	}

@@ -146,8 +146,8 @@ func TestAssistantBatchAskDeclinedStartsNothing(t *testing.T) {
 	if code, _ := s.browser(s.alice.cookie, "POST", path, map[string]any{"accept": true}); code != 404 || rt.made != 0 {
 		t.Fatal(code)
 	}
-	if s.scalar("SELECT count(*) FROM assistant_batches WHERE state='closed'") != 1 {
-		t.Fatal("batch left open")
+	if s.scalar("SELECT count(*) FROM assistant_batches")+s.scalar("SELECT count(*) FROM assistant_batch_items") != 0 {
+		t.Fatal("declined batch kept")
 	}
 	s.exec("UPDATE access_tokens SET scope_revision='new'")
 	if _, refused, _ := s.tool(raw, "conversation_request", map[string]any{"request_id": req}); !refused {
@@ -242,5 +242,134 @@ func TestAssistantBatchSkipsDependentsOfAFailure(t *testing.T) {
 	out := s.toolOK(raw, "open_conversations", map[string]any{"conversations": items})
 	if len(rt.inputs) != 1 || out["conversations"].([]any)[1].(map[string]any)["state"] != "failed" {
 		t.Fatal(out, len(rt.inputs))
+	}
+}
+
+func TestAssistantBatchRequestShowsEveryItem(t *testing.T) {
+	s, _ := assistantStack(t)
+	raw, _ := s.makeAssistant("ask")
+	items := batchItems("a", "b", "c", "d", "e", "f", "g", "h", "i", "j")
+	items[0].(map[string]any)["prompt"] = strings.Repeat("long ", 800)
+	items[9].(map[string]any)["depends_on"] = []any{"a"}
+	s.toolOK(raw, "open_conversations", map[string]any{"conversations": items})
+	code, inbox := s.browser(s.alice.cookie, "GET", fmt.Sprintf("/api/workspaces/%d/notifications", s.one), nil)
+	if code != 200 {
+		t.Fatal(code)
+	}
+	params := inbox["notifications"].([]any)[0].(map[string]any)["params"].(map[string]any)
+	for _, k := range []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"} {
+		if !strings.Contains(params["prompt"].(string), "["+k+"]") || !strings.Contains(params["title"].(string), "Job "+k) {
+			t.Fatal("item missing from the request", k, params)
+		}
+	}
+	if !strings.Contains(params["prompt"].(string), "(after a)") || len(params["prompt"].(string)) > 4000 {
+		t.Fatal(params["prompt"])
+	}
+}
+
+func TestAssistantBatchStorageIsBounded(t *testing.T) {
+	s, _ := assistantStack(t)
+	raw, made := s.makeAssistant("ask")
+	count := func() int64 {
+		return s.scalar("SELECT count(*) FROM assistant_batches") + s.scalar("SELECT count(*) FROM assistant_batch_items")
+	}
+	for range 5 {
+		req := id(s.toolOK(raw, "open_conversations", map[string]any{"conversations": batchItems("a", "b")})["request_id"])
+		path := fmt.Sprintf("/api/workspaces/%d/assistant-requests/%d", s.one, req)
+		if code, _ := s.browser(s.alice.cookie, "POST", path, map[string]any{"accept": false}); code != 204 {
+			t.Fatal(code)
+		}
+	}
+	if count() != 0 {
+		t.Fatal("declined requests left rows")
+	}
+	s.toolOK(raw, "open_conversations", map[string]any{"conversations": batchItems("a")})
+	s.exec("DELETE FROM assistant_starts WHERE conversation_id IS NULL")
+	if count() != 0 {
+		t.Fatal("expired request left rows")
+	}
+	s.toolOK(raw, "open_conversations", map[string]any{"conversations": batchItems("a")})
+	s.exec("UPDATE access_tokens SET scope_revision='new' WHERE id=?", id(made["id"]))
+	if count() != 0 {
+		t.Fatal("invalidated request left rows")
+	}
+}
+
+func TestAssistantBatchKeepsNoPromptOnceStarted(t *testing.T) {
+	s, _ := assistantStack(t)
+	raw, _ := s.makeAssistant("automatic")
+	s.toolOK(raw, "open_conversations", map[string]any{"conversations": batchItems("a", "b")})
+	if s.scalar("SELECT count(*) FROM assistant_batch_items WHERE prompt<>''") != 0 {
+		t.Fatal("prompts kept after start")
+	}
+}
+
+func TestAssistantBatchPollReportsDependentsItStarted(t *testing.T) {
+	s, rt := assistantStack(t)
+	raw, _ := s.makeAssistant("automatic")
+	items := batchItems("a", "b")
+	items[1].(map[string]any)["depends_on"] = []any{"a"}
+	rt.hold = true
+	out := s.toolOK(raw, "open_conversations", map[string]any{"conversations": items})
+	first := out["conversations"].([]any)[0].(map[string]any)["conversation_id"]
+	rt.hold, rt.holdOnly = false, 2
+	got := s.toolOK(raw, "wait_conversations", map[string]any{"conversation_ids": []any{first}})
+	list := got["conversations"].([]any)
+	if got["state"] != "running" || len(list) != 2 || list[1].(map[string]any)["conversation_id"] == nil || len(rt.inputs) != 2 {
+		t.Fatal(got)
+	}
+	rt.holdOnly = 0
+	if got := s.toolOK(raw, "wait_conversations", map[string]any{"conversation_ids": []any{first}}); got["state"] != "done" {
+		t.Fatal(got)
+	}
+}
+
+func TestAssistantBatchRefusesConcludedIdsAndRacingSends(t *testing.T) {
+	s, rt := assistantStack(t)
+	raw, _ := s.makeAssistant("automatic")
+	out := s.toolOK(raw, "open_conversations", map[string]any{"conversations": batchItems("a", "b")})
+	list := out["conversations"].([]any)
+	a, b := list[0].(map[string]any)["conversation_id"], list[1].(map[string]any)["conversation_id"]
+	s.toolOK(raw, "conclude_conversation", map[string]any{"conversation_id": a})
+	before := len(rt.inputs)
+	if _, refused, _ := s.tool(raw, "wait_conversations", map[string]any{"conversation_ids": []any{a}}); !refused {
+		t.Fatal("waited on a concluded conversation")
+	}
+	rt.onModel = func() { s.exec("UPDATE assistant_starts SET concluded=1 WHERE conversation_id=?", id(b)) }
+	if _, refused, _ := s.tool(raw, "send_message", map[string]any{"conversation_id": b, "prompt": "late"}); !refused || len(rt.inputs) != before {
+		t.Fatal("a send raced a conclusion")
+	}
+}
+
+func TestAssistantBatchQueuedDependentNeverStartsAfterGrantLoss(t *testing.T) {
+	for _, loss := range []string{"scope", "expired", "revoked", "disabled", "membership"} {
+		s, rt := assistantStack(t)
+		raw, made := s.makeAssistant("ask")
+		items := batchItems("a", "b")
+		items[1].(map[string]any)["depends_on"] = []any{"a"}
+		req := id(s.toolOK(raw, "open_conversations", map[string]any{"conversations": items})["request_id"])
+		rt.hold = true
+		path := fmt.Sprintf("/api/workspaces/%d/assistant-requests/%d", s.one, req)
+		if code, _ := s.browser(s.alice.cookie, "POST", path, map[string]any{"accept": true}); code != 204 || len(rt.inputs) != 1 {
+			t.Fatal(loss, code, len(rt.inputs))
+		}
+		first := id(s.toolOK(raw, "conversation_request", map[string]any{"request_id": req})["conversations"].([]any)[0].(map[string]any)["conversation_id"])
+		token := id(made["id"])
+		switch loss {
+		case "scope":
+			s.exec("UPDATE access_tokens SET scope_revision='new' WHERE id=?", token)
+		case "expired":
+			s.exec("UPDATE access_tokens SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?", token)
+		case "revoked":
+			s.exec("DELETE FROM access_tokens WHERE id=?", token)
+		case "disabled":
+			s.exec("UPDATE users SET disabled_at='2026-01-01' WHERE id=?", s.alice.id)
+		case "membership":
+			s.exec("DELETE FROM memberships WHERE user_id=? AND workspace_id=?", s.alice.id, s.one)
+		}
+		rt.hold = false
+		if _, refused, _ := s.tool(raw, "wait_conversations", map[string]any{"conversation_ids": []any{first}}); !refused && loss != "scope" || len(rt.inputs) != 1 {
+			t.Fatal(loss, "started a dependent after the grant was lost", len(rt.inputs))
+		}
 	}
 }
