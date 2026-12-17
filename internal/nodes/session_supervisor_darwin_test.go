@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"os/exec"
 	"slices"
@@ -270,11 +271,11 @@ func TestTheWatcherSeesTheNodeExitAndSeesAReplacedProcessAndAGoneOne(t *testing.
 	}
 	reaped := make(chan struct{})
 	go func() { _ = child.Wait(); close(reaped) }()
-	start, err := processStartTime(int32(child.Process.Pid))
+	start, err := processStartTime(int32(child.Process.Pid & math.MaxInt32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity := nodeIdentity{PID: int32(child.Process.Pid), Start: start, Version: 1}
+	identity := nodeIdentity{PID: int32(child.Process.Pid & math.MaxInt32), Start: start, Version: 1}
 	exited, stop, err := watchProcessExit(identity, processStartTime)
 	if err != nil {
 		t.Fatal(err)
@@ -304,7 +305,7 @@ func TestTheWatcherSeesTheNodeExitAndSeesAReplacedProcessAndAGoneOne(t *testing.
 	case <-time.After(time.Second):
 		t.Fatal("a process that is already gone was not reported")
 	}
-	replaced, stopReplaced, err := watchProcessExit(nodeIdentity{PID: int32(os.Getpid()), Start: "1.000001", Version: 1}, processStartTime)
+	replaced, stopReplaced, err := watchProcessExit(nodeIdentity{PID: int32(os.Getpid() & math.MaxInt32), Start: "1.000001", Version: 1}, processStartTime)
 	if err != nil {
 		t.Fatal(err)
 	}

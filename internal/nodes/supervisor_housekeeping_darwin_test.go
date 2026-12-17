@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -35,7 +36,7 @@ func newHousekeepingFixture(t *testing.T) *housekeepingFixture {
 	f.h = housekeeping{
 		log:     filepath.Join(dir, "node.log"),
 		pidFile: filepath.Join(dir, supervisorPIDName),
-		owner:   uint32(os.Getuid()),
+		owner:   uint32(os.Getuid() & math.MaxInt32),
 		outputs: []int{int(f.outputs[0].Fd()), int(f.outputs[1].Fd())},
 		report:  func(err error) { f.errs <- err },
 	}
