@@ -15,6 +15,10 @@ import (
 )
 
 func runNodeGate(args []string) error {
+	nodes.NodeVersion = version
+	if err := refuseRootUpdate(os.Geteuid(), args); err != nil {
+		return err
+	}
 	if handled, err := runUserNodeService(args); handled {
 		return err
 	}

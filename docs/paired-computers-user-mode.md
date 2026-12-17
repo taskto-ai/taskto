@@ -805,6 +805,15 @@ with a real Chrome.
 
 ### 6. Releases for nodes
 
+**Built.** `internal/nodes/update` (the manifest, `Source`, the staged archive, the swaps),
+`internal/nodes/user_update_unix.go` (`taskto node update [--check]`, the node's own request
+handling and daily check, the `updates` setting), `.github/scripts/node-release.sh` and
+`.github/scripts/nodepack`, the `node-assets` job of `release.yml`, `deploy/install-node.sh` and
+`.ps1`, the `behind` flag of `GET /api/me/nodes`, and the pairing dialog's installer commands.
+The Windows swap and repair steps are in `internal/nodes/update` and tested there; the
+Windows node's command, the keeper and the `taskto-node.exe` step wait for slice 4. The key's
+one-time setup is in [releasing.md](releasing.md#one-time-setup-of-the-signing-key).
+
 - `release.yml`: a job after the tag that builds five archives (Linux and Windows on x64 and
   arm64, macOS on arm64; plus `taskto-node.exe`), writes `SHA256SUMS` and the manifest, signs it in a protected
   environment, and uploads the release assets and the two install scripts.

@@ -32,6 +32,7 @@ const node = (over: Partial<ComputerNode>): ComputerNode => ({
   created_at: '2026-12-03T10:00:00.000Z',
   confirmed: false,
   workspaces: [],
+  behind: false,
   online: false,
   last_seen_at: null,
   last_address: null,
@@ -85,6 +86,39 @@ test('the list tells waiting from paired, names the workspaces served and refres
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
   await screen.findByText('No computers yet')
   expect(sent(calls, 'GET', '/api/me/nodes')).toHaveLength(2)
+})
+
+test('a computer that runs an older version than the server says it is behind, and one that does not says nothing', async () => {
+  fakeFetch({
+    'GET /api/me/nodes': {
+      body: {
+        nodes: [
+          node({ id: 8, name: 'Old laptop', confirmed: true, workspaces: [2], behind: true }),
+          node({ id: 9, name: 'New laptop', confirmed: true, workspaces: [2] }),
+        ],
+      },
+    },
+  })
+  open()
+  await screen.findByText('Old laptop')
+  expect(screen.getAllByText(/Behind this server/)).toHaveLength(1)
+})
+
+test('the pairing dialog shows the installer with its checksum check beside the pairing commands', async () => {
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': { status: 201, body: made },
+  })
+  open()
+  await screen.findByText('No computers yet')
+  await ask('right-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  await screen.findByText(CODE)
+  const text = document.body.textContent ?? ''
+  expect(text).toContain('curl -fsSLO https://github.com/taskto-ai/taskto/releases/latest/download/install-node.sh')
+  expect(text).toContain("grep ' install-node.sh$' SHA256SUMS | shasum -a 256 -c -")
+  expect(text).toContain(`sh install-node.sh --server ${window.location.origin} --code ${CODE}`)
+  expect(text).not.toMatch(/curl[^\n]*\|\s*(ba)?sh/)
 })
 
 test('pairing asks for the password and the code, clears them, shows the code and the commands once, and forgets them on close', async () => {

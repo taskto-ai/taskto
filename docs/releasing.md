@@ -66,6 +66,56 @@ moving a tag.
 The first time, set each of the four packages (`taskto`, `taskto-cli-worker`, `taskto-backup` and `taskto-oauth-broker`) to public in its settings
 ([install.md](install.md#prebuilt-images)): a server pulls them without a login.
 
+## The node's assets
+
+The Release workflow's second job, `node-assets`, runs after the release exists, in the GitHub
+environment `node-release`, and uploads to that release what a paired computer needs
+([paired-computers-user-mode.md](paired-computers-user-mode.md#updates)):
+
+- `taskto-node_<version>_<os>_<arch>.tar.gz` for `linux` and `darwin`, and `.zip` for `windows`
+  (which also holds `taskto-node.exe`), for exactly five targets: `linux/amd64`, `linux/arm64`,
+  `darwin/arm64`, `windows/amd64` and `windows/arm64`. There is no `darwin/amd64` build. Each is
+  built without cgo and with `-trimpath`, with the version in the program, by
+  `.github/scripts/node-release.sh`;
+- `SHA256SUMS`, with the archives and the two installers;
+- `manifest.json` and `manifest.json.sig`: the version, the protocol, the times it was
+  published and expires (400 days) and each file's name, size and SHA-256, and a detached Ed25519
+  signature over the manifest's raw bytes, made by `.github/scripts/nodepack` with the
+  environment's secret `NODE_RELEASE_SIGNING_KEY`;
+- `install-node.sh` and `install-node.ps1` (`deploy/`), the installers. They are release assets,
+  never served by a taskto server. Each checks the archive against `SHA256SUMS` before it runs
+  anything it downloaded, and neither is ever piped into a shell by the pairing dialog, which
+  shows the commands that download the script, check it and run it.
+
+The job never creates, moves or deletes a tag or a release and never overwrites an asset. A
+node that asks between the release and its assets only fails the check and asks again the next
+day. Nodes look at the release's `latest` assets, so a pre-release or a draft is never taken.
+
+### One-time setup of the signing key
+
+No key is in the repository, and the program pins none until the operator makes one.
+
+1. On a machine you control, run `go run ./.github/scripts/nodepack keygen`. It prints a private
+   and a public key.
+2. In GitHub, **Settings → Environments → New environment**, name it `node-release`, require
+   a maintainer's approval to run, and limit it to the `main` branch. Add the private key as the
+   environment secret `NODE_RELEASE_SIGNING_KEY`, then delete every other copy of it.
+3. In a pull request, put the public key in `pinned` in `internal/nodes/update/source.go`.
+   Pin **two** keys, the current one and the next, so a key can be replaced without a lost
+   release: make the second pair the same way and keep its private key offline. At most two keys
+   are pinned.
+4. Cut a release. Nodes built from that commit on check signatures; the workflow fails, rather
+   than publish an unsigned release, when the program pins keys and the secret is missing or is
+   not one of them.
+
+To rotate, sign with the second key (set it as the secret), release, and in a later pull request
+replace the first pinned key with a new one. A node pins the keys of the release it runs, so it
+needs a release that still trusts the old key to learn the new one.
+
+Until a key is pinned, nodes work as the plan says: `taskto node update` reads `SHA256SUMS`,
+says the release is not signed and asks for a confirmation in a terminal, nothing updates by
+itself, and Settings → Computers still shows "behind".
+
 ## The changelog
 
 Every release says what changed for the people who use taskto, in their words, not the pull

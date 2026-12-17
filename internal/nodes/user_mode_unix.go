@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -37,6 +38,7 @@ type userHost struct {
 	privileges func() error
 	endpoint   tunnelEndpoint
 	report     func(string)
+	updater    func(idle func() bool) *nodeUpdater
 }
 
 func productionUserHost(state *NodeState) userHost {
@@ -46,6 +48,9 @@ func productionUserHost(state *NodeState) userHost {
 		privileges: checkNodePrivileges,
 		endpoint:   productionTunnelEndpoint(),
 		report:     func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) },
+		updater: func(idle func() bool) *nodeUpdater {
+			return productionNodeUpdater(state, func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) }, idle)
+		},
 	}
 }
 
@@ -145,6 +150,25 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 	defer cancel()
 	gateSide, nodeSide := net.Pipe()
 	gateEnd, nodeEnd := make(chan error, 1), make(chan error, 1)
+	var replaced atomic.Bool
+	if host.updater != nil {
+		probe := &IdleProbe{}
+		opts.Idle = probe
+		if updater := host.updater(probe.Idle); updater != nil {
+			updateDone := make(chan struct{})
+			defer func() {
+				cancel()
+				<-updateDone
+			}()
+			go func() {
+				defer close(updateDone)
+				if updater.run(ctx) {
+					replaced.Store(true)
+					cancel()
+				}
+			}()
+		}
+	}
 	tunnel := host.tunnel(dir)
 	go func() { gateEnd <- tunnel.run(ctx, gateSide) }()
 	go func() { nodeEnd <- serveUserNode(ctx, opts, nodeSide) }()
@@ -159,7 +183,7 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 		_ = gateSide.Close()
 		second = <-gateEnd
 	}
-	if parent.Err() != nil {
+	if parent.Err() != nil || replaced.Load() {
 		return nil
 	}
 	return errors.Join(ignoreCanceled(first), ignoreCanceled(second))

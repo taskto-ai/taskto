@@ -47,6 +47,7 @@ type NodeOptions struct {
 	Health   func(context.Context) cliworker.NodeHealth
 	CLI      NodeCLIFactory
 	Sweep    func() error
+	Idle     *IdleProbe
 
 	HomeState *os.Root
 	StateRoot *os.Root
@@ -76,6 +77,9 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		}
 		defer cli.Close()
 		o.Turns, o.Health, o.attach = cli.Handler, cli.Health, cli.Attach
+		if o.Idle != nil && cli.Idle != nil {
+			o.Idle.Set(cli.Idle)
+		}
 	}
 	if o.Browsers == nil || !o.Account.Valid() {
 		if o.Chrome != "" || o.AllowLAN {

@@ -4,6 +4,7 @@ package nodes
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/nodes/update"
 )
 
 var (
@@ -39,6 +41,7 @@ type userDoctorHost struct {
 	display func() error
 	awake   func() bool
 	acl     func() error
+	update  func() error
 }
 
 type userDoctorCheck struct {
@@ -184,6 +187,36 @@ func openUnitFile(dir *os.Root, name string, uid int) (*os.File, error) {
 	return os.NewFile(uintptr(fd), name), nil
 }
 
+func (h userDoctorHost) checkUpdate() error {
+	if h.update == nil {
+		return errDoctorNotChecked
+	}
+	return h.update()
+}
+
+func productionUpdateCheck(running string) func() error {
+	return func() error {
+		src, err := update.NewSource()
+		if err != nil || !src.Signing() {
+			return errDoctorNotChecked
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		rel, err := src.Latest(ctx)
+		switch update.CodeOf(err) {
+		case "":
+		case update.CodeSignatureInvalid, update.CodeManifestInvalid, update.CodeProtocol, update.CodeExpired:
+			return errDoctorFailed
+		default:
+			return errDoctorNotChecked
+		}
+		if verdict, err := update.Judge(running, rel); err != nil || verdict == update.Newer {
+			return errDoctorNotChecked
+		}
+		return nil
+	}
+}
+
 func (h userDoctorHost) checkLinger() error {
 	facts := h.backend.inspect()
 	if !facts.lingerApplies || facts.lingerOn {
@@ -278,7 +311,7 @@ func (h userDoctorHost) checks(server string) []userDoctorCheck {
 			}
 			return nil
 		}},
-		{id: "update", what: "the signed manifest is reachable", hint: "this version does not check for updates", run: func() error { return errDoctorNotChecked }},
+		{id: "update", what: "the signed manifest is reachable and this is the newest release", hint: "not checked: this build pins no signing key, the release can't be reached, or a newer release exists: taskto node update --check says which", run: h.checkUpdate},
 		{id: "server", what: "the server answers through the egress rules", fix: "check the address and this computer's network", hint: "pass --server <url> to check", run: func() error {
 			if server == "" {
 				return errDoctorNotChecked
@@ -361,6 +394,7 @@ func productionUserDoctorHost(out io.Writer) (userDoctorHost, error) {
 		uid:             uid,
 		reach:           probeServer,
 		acl:             func() error { return refuseSharedACL(nodeStatePath(home)) },
+		update:          productionUpdateCheck(NodeVersion),
 		now:             time.Now,
 		clis:            func() int { return len(findNodeCLIs(dirs)) },
 		chrome: func() error {

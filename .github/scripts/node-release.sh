@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Builds the node's release assets (docs/releasing.md#the-nodes-assets): one `taskto` per target
+# built without cgo, packed into archives with SHA256SUMS, the installers and, when the signing
+# key is in NODE_RELEASE_SIGNING_KEY, the signed manifest. Writes them to the directory given and
+# lists their names on standard output. It publishes nothing.
+#
+#   node-release.sh vMAJOR.MINOR.PATCH OUTDIR
+#
+# NODE_RELEASE_TARGETS (space separated os/arch, all five by default) narrows the build, which
+# the tests use to make a dry run on one target.
+set -euo pipefail
+
+version=${1:?the version}
+out=${2:?the output directory}
+targets=${NODE_RELEASE_TARGETS:-"linux/amd64 linux/arm64 darwin/arm64 windows/amd64 windows/arm64"}
+bins=$(mktemp -d)
+trap 'rm -rf "$bins"' EXIT
+
+for target in $targets; do
+	goos=${target%/*}
+	goarch=${target#*/}
+	name=taskto
+	[ "$goos" = windows ] && name=taskto.exe
+	mkdir -p "$bins/${goos}_${goarch}"
+	CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch go build -trimpath -tags nospeechlib \
+		-ldflags "-s -w -X main.version=$version" -o "$bins/${goos}_${goarch}/$name" ./cmd/taskto
+done
+
+go run ./.github/scripts/nodepack build -version "$version" -bin "$bins" -scripts deploy -out "$out" \
+	-key-env NODE_RELEASE_SIGNING_KEY -targets "$(echo "$targets" | tr ' ' ',')"
