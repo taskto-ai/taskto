@@ -67,7 +67,7 @@ func desktopFixture(t *testing.T) (*DesktopHost, *Manager) {
 	return h, m
 }
 
-func bareProcessDescriptors(t *testing.T) int {
+func bareProcessDescriptors(t *testing.T) []int {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
@@ -87,7 +87,7 @@ func bareProcessDescriptors(t *testing.T) int {
 	if err := json.Unmarshal(b, &r); err != nil {
 		t.Fatal(err)
 	}
-	return len(r.Fds)
+	return r.Fds
 }
 
 func readLaunch(t *testing.T, h *DesktopHost, kind Kind) launchReport {
@@ -105,6 +105,17 @@ func readLaunch(t *testing.T, h *DesktopHost, kind Kind) launchReport {
 		t.Fatal(err)
 	}
 	return r
+}
+
+func withDevToolsPipes(bare []int) []int {
+	fds := slices.Clone(bare)
+	for _, fd := range []int{3, 4} {
+		if !slices.Contains(fds, fd) {
+			fds = append(fds, fd)
+		}
+	}
+	slices.Sort(fds)
+	return fds
 }
 
 func sorted(s []string) []string {
@@ -143,8 +154,8 @@ func TestDesktopLaunchModesAreClosed(t *testing.T) {
 			if !slices.Equal(sorted(r.Env), sorted(tc.env)) {
 				t.Errorf("env\n got %q\nwant %q", sorted(r.Env), sorted(tc.env))
 			}
-			if len(r.Fds) != bare+2 || !slices.Contains(r.Fds, 3) || !slices.Contains(r.Fds, 4) {
-				t.Errorf("descriptors %v: a bare process has %d, and only the two DevTools pipes may be added", r.Fds, bare)
+			if want := withDevToolsPipes(bare); !slices.Equal(r.Fds, want) {
+				t.Errorf("descriptors %v, want %v: a bare process has %v, and only the two DevTools pipes may be added", r.Fds, want, bare)
 			}
 			for _, a := range r.Argv {
 				if strings.Contains(a, "no-sandbox") || strings.Contains(a, "remote-debugging-port") {
