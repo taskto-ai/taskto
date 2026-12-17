@@ -22,7 +22,7 @@
       "codeBlock": "Code block",
       "imageFailed": "The image couldn’t be uploaded: {error}",
       "imageType": "Only PNG, JPEG, GIF, WebP and AVIF images can be inserted.",
-      "notText": "This file is not UTF-8 text and can’t be edited here.",
+      "notText": "This file is not UTF-8 text with consistent line endings and can’t be edited here.",
       "openFailed": "This file couldn’t be opened for editing: {error}",
       "message": "What changed (optional)",
       "changed": "Someone changed this document since you started editing. Your text is still here.",
@@ -41,7 +41,30 @@
       "discardDeleted": "This document was deleted. You have changes that aren’t saved. Discard them?",
       "discardMoved": "This document was moved. You have changes that aren’t saved. Discard them?",
       "discard": "Discard my changes",
-      "keepEditing": "Keep editing"
+      "keepEditing": "Keep editing",
+      "imageUnavailable": "Image unavailable",
+      "uploading": "An image is still uploading.",
+      "search": {
+        "find": "Find",
+        "replace": "Replace",
+        "next": "next",
+        "previous": "previous",
+        "all": "all",
+        "matchCase": "match case",
+        "regexp": "regexp",
+        "byWord": "by word",
+        "replaceOne": "replace",
+        "replaceAll": "replace all",
+        "close": "close",
+        "goToLine": "Go to line",
+        "go": "go",
+        "currentMatch": "current match",
+        "onLine": "on line",
+        "replacedMatches": "replaced $ matches",
+        "replacedOnLine": "replaced match on line $",
+        "selectionDeleted": "Selection deleted",
+        "controlCharacter": "Control character"
+      }
     }
   }
 }

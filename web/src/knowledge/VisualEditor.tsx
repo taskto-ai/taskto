@@ -20,7 +20,8 @@ interface LocalImageOptions {
   allowBase64: boolean
   HTMLAttributes: Record<string, unknown>
   resize: false
-  resolveImage: (src: string) => string
+  resolveImage: (src: string) => string | null
+  missingLabel: string
 }
 
 const LocalImage = Image.extend<LocalImageOptions>({
@@ -32,16 +33,16 @@ const LocalImage = Image.extend<LocalImageOptions>({
       HTMLAttributes: parent?.HTMLAttributes ?? {},
       resize: false,
       resolveImage: (src: string) => src,
+      missingLabel: '',
     }
   },
   renderHTML({ HTMLAttributes }) {
-    const src = String(HTMLAttributes.src ?? '')
-    return [
-      'img',
-      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
-        src: this.options.resolveImage(src),
-      }),
-    ]
+    const resolved = this.options.resolveImage(String(HTMLAttributes.src ?? ''))
+    if (resolved === null) {
+      const label = String(HTMLAttributes.alt ?? '') || this.options.missingLabel
+      return ['span', { class: 'kb-visual-image-missing', role: 'img', 'aria-label': label }, label]
+    }
+    return ['img', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, { src: resolved })]
   },
 })
 
@@ -51,13 +52,15 @@ export function VisualEditor({
   label,
   resolveImage,
   onUploadImage,
+  onUploadingChange,
   autoFocus = false,
 }: {
   value: string
   onChange: (value: string) => void
   label: string
-  resolveImage: (src: string) => string
+  resolveImage: (src: string) => string | null
   onUploadImage: (file: File) => Promise<string | null>
+  onUploadingChange?: (uploading: boolean) => void
   autoFocus?: boolean
 }) {
   const t = useT()
@@ -67,6 +70,9 @@ export function VisualEditor({
   resolveRef.current = resolveImage
   const uploadRef = useRef(onUploadImage)
   uploadRef.current = onUploadImage
+  const uploadingRef = useRef(onUploadingChange)
+  uploadingRef.current = onUploadingChange
+  const missingLabel = t('knowledge.editor.imageUnavailable')
   const last = useRef(value)
   const fileInput = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
@@ -80,11 +86,12 @@ export function VisualEditor({
       TableKit,
       LocalImage.configure({
         resolveImage: (src: string) => resolveRef.current(src),
+        missingLabel,
       }),
       TaskList,
       TaskItem,
     ],
-    [],
+    [missingLabel],
   )
 
   const editor = useEditor({
@@ -117,12 +124,13 @@ export function VisualEditor({
   }, [editor, value])
 
   useEffect(() => {
-    if (editor && autoFocus) editor.commands.focus()
+    if (editor && !editor.isDestroyed && autoFocus) editor.commands.focus()
   }, [editor, autoFocus])
 
   const insertImages = async (files: File[]) => {
     if (!editor || uploading || files.length === 0) return
     setUploading(true)
+    uploadingRef.current?.(true)
     try {
       for (const file of files) {
         const src = await uploadRef.current(file)
@@ -132,6 +140,7 @@ export function VisualEditor({
       }
     } finally {
       setUploading(false)
+      uploadingRef.current?.(false)
     }
   }
 

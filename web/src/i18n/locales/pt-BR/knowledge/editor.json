@@ -22,7 +22,7 @@
       "codeBlock": "Bloco de código",
       "imageFailed": "Não foi possível enviar a imagem: {error}",
       "imageType": "Só é possível inserir imagens PNG, JPEG, GIF, WebP e AVIF.",
-      "notText": "Este arquivo não é texto UTF-8 e não pode ser editado aqui.",
+      "notText": "Este arquivo não é texto UTF-8 com quebras de linha consistentes e não pode ser editado aqui.",
       "openFailed": "Não foi possível abrir este arquivo para edição: {error}",
       "message": "O que mudou (opcional)",
       "changed": "Alguém alterou este documento depois que você começou a editar. Seu texto continua aqui.",
@@ -41,7 +41,30 @@
       "discardDeleted": "Este documento foi excluído. Você tem alterações que não foram salvas. Descartá-las?",
       "discardMoved": "Este documento foi movido. Você tem alterações que não foram salvas. Descartá-las?",
       "discard": "Descartar minhas alterações",
-      "keepEditing": "Continuar editando"
+      "keepEditing": "Continuar editando",
+      "imageUnavailable": "Imagem indisponível",
+      "uploading": "Uma imagem ainda está sendo enviada.",
+      "search": {
+        "find": "Localizar",
+        "replace": "Substituir",
+        "next": "próxima",
+        "previous": "anterior",
+        "all": "todas",
+        "matchCase": "diferenciar maiúsculas",
+        "regexp": "expressão regular",
+        "byWord": "palavra inteira",
+        "replaceOne": "substituir",
+        "replaceAll": "substituir tudo",
+        "close": "fechar",
+        "goToLine": "Ir para a linha",
+        "go": "ir",
+        "currentMatch": "ocorrência atual",
+        "onLine": "na linha",
+        "replacedMatches": "$ ocorrências substituídas",
+        "replacedOnLine": "ocorrência substituída na linha $",
+        "selectionDeleted": "Seleção excluída",
+        "controlCharacter": "Caractere de controle"
+      }
     }
   }
 }

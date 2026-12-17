@@ -76,10 +76,24 @@ export function docText(doc: Pick<Doc, 'content' | 'content_base64'>): string | 
     const binary = atob(doc.content_base64)
     const bytes = new Uint8Array(binary.length)
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
   } catch {
     return undefined
   }
+}
+
+export type LineEnding = 'lf' | 'crlf' | 'mixed'
+
+export function lineEnding(text: string): LineEnding {
+  const rest = text.replace(/\r\n/g, '')
+  if (rest.includes('\r')) return 'mixed'
+  if (!text.includes('\r\n')) return 'lf'
+  return rest.includes('\n') ? 'mixed' : 'crlf'
+}
+
+export function editableText(doc: Pick<Doc, 'content' | 'content_base64'>): string | undefined {
+  const text = docText(doc)
+  return text === undefined || lineEnding(text) === 'mixed' ? undefined : text
 }
 
 export function encodeTextBase64(text: string): string {
@@ -91,13 +105,15 @@ export function encodeTextBase64(text: string): string {
   return btoa(binary)
 }
 
-function withoutCode(text: string): string {
+function withoutCode(text: string): { prose: string; nestedFence: boolean } {
   const out: string[] = []
   let fence: string | null = null
+  let nestedFence = false
   for (const line of text.split('\n')) {
     const found = /^ {0,3}(`{3,}|~{3,})/.exec(line)
     if (fence !== null) {
       if (found && found[1][0] === fence[0] && found[1].length >= fence.length) fence = null
+      else if (found) nestedFence = true
       out.push('')
       continue
     }
@@ -108,13 +124,16 @@ function withoutCode(text: string): string {
     }
     out.push(line)
   }
-  return out.join('\n').replace(/`+[^`\n]*`+/g, '')
+  return { prose: out.join('\n').replace(/`+[^`\n]*`+/g, ''), nestedFence }
 }
 
 export function canVisualEdit(text: string): boolean {
-  const body = text.replace(/^\uFEFF/, '')
-  if (/^---\r?\n/.test(body)) return false
-  const prose = withoutCode(body)
+  if (text.startsWith('\uFEFF') || text.includes('\r')) return false
+  if (/^---\n/.test(text)) return false
+  const { prose, nestedFence } = withoutCode(text)
+  if (nestedFence) return false
+  if (/\[[^\]\n]*!\[[^\]\n]*\]\([^)\n]*\)[^\]\n]*\]\(/.test(prose)) return false
+  if (/\[[^\]\n]*!\[[^\]\n]*\]\[/.test(prose)) return false
   if (prose.includes('<!--')) return false
   if (/\[\^[^\]]+\]/.test(prose)) return false
   if (/^ {0,3}\[[^\]\n]+\]:[ \t]*\S/m.test(prose)) return false

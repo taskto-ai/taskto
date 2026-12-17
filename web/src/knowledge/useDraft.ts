@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ApiError, api, type Doc, errorText } from '../api'
 import { useT } from '../i18n'
-import { type Change, docText, encodeTextBase64, isConflict } from './docs'
+import { type Change, docText, editableText, encodeTextBase64, isConflict } from './docs'
 
 export function useDraft(
   url: string,
@@ -40,7 +40,7 @@ export function useDraft(
       }
       try {
         const current = await api<Doc>(url)
-        const currentText = binary ? docText(current) : current.content
+        const currentText = binary ? editableText(current) : current.content
         if (binary && currentText === undefined) {
           setError(t('knowledge.editor.notText'))
           return

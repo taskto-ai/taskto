@@ -19,21 +19,58 @@ import {
   keymap,
   lineNumbers,
 } from '@codemirror/view'
-import { tags as t } from '@lezer/highlight'
+import { tags } from '@lezer/highlight'
 import { useEffect, useRef } from 'react'
+import { type Key, useT } from '../i18n'
+import { lineEnding } from './docs'
+import './CodeEditor.css'
+
+export const SYNTAX_COLORS = {
+  link: '--color-link',
+  keyword: '--color-info',
+  string: '--color-text-soft',
+  number: '--color-danger',
+  comment: '--color-text-muted',
+  property: '--color-text-soft',
+  meta: '--color-text-muted',
+} as const
+
+const syntax = (name: keyof typeof SYNTAX_COLORS) => `var(${SYNTAX_COLORS[name]})`
 
 const highlightStyle = HighlightStyle.define([
-  { tag: t.heading, fontWeight: '600' },
-  { tag: t.strong, fontWeight: '600' },
-  { tag: t.emphasis, fontStyle: 'italic' },
-  { tag: [t.link, t.url], color: 'var(--color-link)', textDecoration: 'underline' },
-  { tag: [t.keyword, t.operatorKeyword, t.modifier], color: 'var(--color-accent)' },
-  { tag: [t.string, t.regexp], color: 'var(--color-text-soft)' },
-  { tag: [t.number, t.bool, t.null], color: 'var(--color-danger)' },
-  { tag: [t.comment, t.quote], color: 'var(--color-text-muted)', fontStyle: 'italic' },
-  { tag: [t.propertyName, t.attributeName, t.typeName], color: 'var(--color-text-soft)' },
-  { tag: [t.meta, t.labelName], color: 'var(--color-text-muted)' },
+  { tag: tags.heading, fontWeight: '600' },
+  { tag: tags.strong, fontWeight: '600' },
+  { tag: tags.emphasis, fontStyle: 'italic' },
+  { tag: [tags.link, tags.url], color: syntax('link'), textDecoration: 'underline' },
+  { tag: [tags.keyword, tags.operatorKeyword, tags.modifier], color: syntax('keyword'), fontWeight: '600' },
+  { tag: [tags.string, tags.regexp], color: syntax('string') },
+  { tag: [tags.number, tags.bool, tags.null], color: syntax('number') },
+  { tag: [tags.comment, tags.quote], color: syntax('comment'), fontStyle: 'italic' },
+  { tag: [tags.propertyName, tags.attributeName, tags.typeName], color: syntax('property') },
+  { tag: [tags.meta, tags.labelName], color: syntax('meta') },
 ])
+
+const PHRASES = {
+  Find: 'knowledge.editor.search.find',
+  Replace: 'knowledge.editor.search.replace',
+  next: 'knowledge.editor.search.next',
+  previous: 'knowledge.editor.search.previous',
+  all: 'knowledge.editor.search.all',
+  'match case': 'knowledge.editor.search.matchCase',
+  regexp: 'knowledge.editor.search.regexp',
+  'by word': 'knowledge.editor.search.byWord',
+  replace: 'knowledge.editor.search.replaceOne',
+  'replace all': 'knowledge.editor.search.replaceAll',
+  close: 'knowledge.editor.search.close',
+  'Go to line': 'knowledge.editor.search.goToLine',
+  go: 'knowledge.editor.search.go',
+  'current match': 'knowledge.editor.search.currentMatch',
+  'on line': 'knowledge.editor.search.onLine',
+  'replaced $ matches': 'knowledge.editor.search.replacedMatches',
+  'replaced match on line $': 'knowledge.editor.search.replacedOnLine',
+  'Selection deleted': 'knowledge.editor.search.selectionDeleted',
+  'Control character': 'knowledge.editor.search.controlCharacter',
+} as const satisfies Record<string, Key>
 
 export function CodeEditor({
   value,
@@ -48,6 +85,9 @@ export function CodeEditor({
   filename: string
   autoFocus?: boolean
 }) {
+  const t = useT()
+  const phrases = useRef<Record<string, string>>({})
+  phrases.current = Object.fromEntries(Object.entries(PHRASES).map(([english, key]) => [english, t(key)]))
   const host = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const last = useRef(value)
@@ -58,9 +98,12 @@ export function CodeEditor({
     const parent = host.current
     if (!parent) return
     const language = new Compartment()
+    const separator = lineEnding(last.current) === 'crlf' ? '\r\n' : '\n'
     const state = EditorState.create({
       doc: last.current,
       extensions: [
+        EditorState.lineSeparator.of(separator),
+        EditorState.phrases.of(phrases.current),
         lineNumbers(),
         highlightActiveLineGutter(),
         highlightSpecialChars(),
@@ -86,7 +129,7 @@ export function CodeEditor({
         }),
         EditorView.updateListener.of((update) => {
           if (!update.docChanged) return
-          const next = update.state.doc.toString()
+          const next = update.state.sliceDoc(0)
           last.current = next
           onChangeRef.current(next)
         }),

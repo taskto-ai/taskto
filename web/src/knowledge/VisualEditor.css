@@ -54,8 +54,22 @@
     overflow-wrap: anywhere;
   }
 
-  .kb-visual-content .ProseMirror:focus-visible {
-    outline: none;
+  .kb-visual-content:focus-within {
+    outline: var(--line-focus) solid var(--color-focus);
+    outline-offset: var(--line-focus-offset);
+  }
+
+  .kb-visual-content .ProseMirror-selectednode {
+    outline: var(--line-focus) solid var(--color-focus);
+  }
+
+  .kb-visual-image-missing {
+    display: inline-block;
+    padding: var(--space-1) var(--space-2);
+    border: var(--line-thin) solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    font: var(--type-ui);
   }
 
   .kb-visual-content .ProseMirror > * + * {

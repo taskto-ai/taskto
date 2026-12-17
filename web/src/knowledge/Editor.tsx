@@ -1,5 +1,7 @@
 import {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useContext,
   useDeferredValue,
@@ -29,15 +31,15 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Textarea } from '../ui/Textarea'
-import { CodeEditor } from './CodeEditor'
 import type { Change } from './docs'
 import { canVisualEdit, encodePath, localImageSrc } from './docs'
 import { GuardContext } from './guard'
 import { useDraft } from './useDraft'
 import { TextDiff } from './VersionDiff'
-import { VisualEditor } from './VisualEditor'
-import './CodeEditor.css'
 import './prose.css'
+
+const CodeEditor = lazy(() => import('./CodeEditor').then((m) => ({ default: m.CodeEditor })))
+const VisualEditor = lazy(() => import('./VisualEditor').then((m) => ({ default: m.VisualEditor })))
 
 const Preview = memo(function Preview({
   text,
@@ -113,6 +115,15 @@ function safeImageName(file: File): { stem: string; ext: string } {
   return { stem, ext }
 }
 
+function EditorLoading() {
+  const t = useT()
+  return (
+    <p className="kb-note" role="status">
+      {t('app.loading')}
+    </p>
+  )
+}
+
 export function Editor({
   url,
   doc,
@@ -159,11 +170,12 @@ export function Editor({
     (href: string) => (imageBase === '' ? null : localImageSrc(imageBase, docPath, href)),
     [imageBase, docPath],
   )
-  const visualResolveImage = useCallback((href: string) => resolveImage(href) ?? href, [resolveImage])
+  const [uploading, setUploading] = useState(false)
+  const [revision, setRevision] = useState(0)
 
   useEffect(() => {
-    report(me, dirty, busy)
-  }, [me, dirty, busy, report])
+    report(me, dirty, busy || uploading)
+  }, [me, dirty, busy, uploading, report])
   useEffect(() => () => dispose(me), [me, dispose])
   const form = useRef<HTMLFormElement>(null)
   const textNow = useRef(text)
@@ -289,24 +301,34 @@ export function Editor({
         )
           return
         e.preventDefault()
-        if (!e.repeat && !asking && !busy && !conflict) e.currentTarget.requestSubmit()
+        if (!e.repeat && !asking && !busy && !uploading && !conflict) e.currentTarget.requestSubmit()
       }}
       onSubmit={(e) => {
         e.preventDefault()
-        save()
+        if (!uploading) save()
       }}
     >
       {!binary && (
         <SegmentedControl
           label={t('knowledge.editor.view')}
           size="sm"
+          disabled={uploading}
           value={view}
           onChange={setTab}
           options={options}
         />
       )}
       {binary ? (
-        <CodeEditor value={text} onChange={setText} label={t('knowledge.editor.text')} filename={docPath} autoFocus />
+        <Suspense fallback={<EditorLoading />}>
+          <CodeEditor
+            key={revision}
+            value={text}
+            onChange={setText}
+            label={t('knowledge.editor.text')}
+            filename={docPath}
+            autoFocus
+          />
+        </Suspense>
       ) : (
         <div className="kb-editor-panes" data-split={view === 'split' || undefined}>
           {(view === 'write' || view === 'split') && (
@@ -348,14 +370,17 @@ export function Editor({
             </div>
           )}
           {view === 'visual' && (
-            <VisualEditor
-              value={text}
-              onChange={setText}
-              label={t('knowledge.editor.text')}
-              resolveImage={visualResolveImage}
-              onUploadImage={uploadImage}
-              autoFocus
-            />
+            <Suspense fallback={<EditorLoading />}>
+              <VisualEditor
+                value={text}
+                onChange={setText}
+                label={t('knowledge.editor.text')}
+                resolveImage={resolveImage}
+                onUploadImage={uploadImage}
+                onUploadingChange={setUploading}
+                autoFocus
+              />
+            </Suspense>
           )}
           {(view === 'preview' || view === 'split') && (
             <section
@@ -369,6 +394,11 @@ export function Editor({
         </div>
       )}
       {imageError && <Notice tone="danger">{imageError}</Notice>}
+      {uploading && (
+        <p className="kb-note" role="status">
+          {t('knowledge.editor.uploading')}
+        </p>
+      )}
       <Field label={t('knowledge.editor.message')}>
         <Input value={message} maxLength={200} onChange={(e) => setMessage(e.target.value)} />
       </Field>
@@ -394,7 +424,11 @@ export function Editor({
                     size="sm"
                     disabled={busy}
                     onClick={() => {
-                      if (conflict.current) takeTheirs(conflict.current)
+                      if (conflict.current) {
+                        if (tab === 'visual' && !canVisualEdit(conflict.current.content ?? '')) setTab('write')
+                        setRevision((n) => n + 1)
+                        takeTheirs(conflict.current)
+                      }
                       setComparing(false)
                     }}
                   >
@@ -412,7 +446,7 @@ export function Editor({
         )}
         {error && <Notice tone="danger">{error}</Notice>}
         <div className="kb-actions">
-          <Button type="submit" variant="primary" loading={busy} disabled={busy || conflict !== null}>
+          <Button type="submit" variant="primary" loading={busy} disabled={busy || uploading || conflict !== null}>
             {t('knowledge.editor.save')}
           </Button>
           <Button onClick={() => guard.ask(onCancel)}>{t('common.cancel')}</Button>

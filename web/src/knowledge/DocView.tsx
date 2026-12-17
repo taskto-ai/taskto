@@ -23,7 +23,7 @@ import { DocumentComments } from './DocumentComments'
 import type { Change } from './docs'
 import {
   docName,
-  docText,
+  editableText,
   encodePath,
   isEditableText,
   isMarkdown,
@@ -97,7 +97,7 @@ export function DocView({
   const [commentsOpen, setCommentsOpen] = useState(false)
   const [mode, setMode] = useState<Mode>(editing ? 'edit' : 'view')
   const [asking, setAsking] = useState<'move' | 'delete' | 'share' | 'copy' | 'to-files' | null>(null)
-  const [fileEdit, setFileEdit] = useState<string | null>(null)
+  const [fileEdit, setFileEdit] = useState<{ doc: Doc; text: string } | null>(null)
   const [fileError, setFileError] = useState<string | null>(null)
   const [openingFile, setOpeningFile] = useState(false)
   const text = doc.data?.content
@@ -113,12 +113,12 @@ export function DocView({
     setFileError(null)
     try {
       const current = await api<Doc>(url)
-      const content = docText(current)
-      if (content === undefined) {
+      const content = editableText(current)
+      if (content === undefined || current.versioned === false || (current.size ?? 0) > MAX_EDIT_TEXT_BYTES) {
         setFileError(t('knowledge.editor.notText'))
         return
       }
-      setFileEdit(content)
+      setFileEdit({ doc: current, text: content })
       setMode('edit')
     } catch (err) {
       setFileError(t('knowledge.editor.openFailed', { error: errorText(err) }))
@@ -384,11 +384,11 @@ export function DocView({
       {doc.data && mode === 'edit' && (text !== undefined || fileEdit !== null) && (
         <Editor
           url={url}
-          doc={doc.data}
+          doc={fileEdit?.doc ?? doc.data}
           base={base}
           path={path}
           binary={text === undefined}
-          initialText={fileEdit ?? undefined}
+          initialText={fileEdit?.text}
           onSaved={() => {
             setFileEdit(null)
             changed('edit')
