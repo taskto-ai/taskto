@@ -3,7 +3,6 @@
 package nodes
 
 import (
-	"os"
 	"os/exec"
 	"sync"
 	"syscall"
@@ -56,7 +55,3 @@ func startAwakeProcess(c awakeCommand, exited func(ran time.Duration)) (func(), 
 		}
 	}, nil
 }
-
-var awakeProcessAttr = &syscall.SysProcAttr{Setpgid: true}
-
-func ownPID() int { return os.Getpid() }

@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-var errAwakeUnsupported = errors.New("keeping the computer awake is not supported here")
-
 const awakeRanLongEnough = time.Second
 
 type awakeStarter func(exited func(ran time.Duration)) (stop func(), err error)
