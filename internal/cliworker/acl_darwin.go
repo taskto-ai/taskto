@@ -22,6 +22,7 @@ const (
 	aceBytes            = 24
 	aceKindMask         = 0xf
 	acePermit           = 1
+	aceOnlyInherit      = 1 << 8
 	noACLEntryCount     = 0xffffffff
 	maxACLEntries       = 128
 	aclWriteRightsMask  = 1<<2 | 1<<4 | 1<<5 | 1<<6 | 1<<8 | 1<<10 | 1<<12 | 1<<13 | 1<<21 | 1<<23
@@ -76,7 +77,7 @@ func aclGrantsWrite(buf []byte) (bool, error) {
 		ace := sec[filesecHeaderBytes+aclHeaderBytes+i*aceBytes:]
 		flags := binary.LittleEndian.Uint32(ace[16:])
 		rights := binary.LittleEndian.Uint32(ace[20:])
-		if flags&aceKindMask == acePermit && rights&aclWriteRightsMask != 0 {
+		if flags&aceKindMask == acePermit && flags&aceOnlyInherit == 0 && rights&aclWriteRightsMask != 0 {
 			return true, nil
 		}
 	}
