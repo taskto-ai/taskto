@@ -80,7 +80,7 @@ func main() {
 		os.Exit(cliworker.RunApprove(os.Args[2:]))
 	}
 	if len(os.Args) == 3 && os.Args[1] == nodejobs.SuperviseArg {
-		os.Exit(nodejobs.Supervise(os.Args[2]))
+		os.Exit(nodejobs.Supervise(os.Args[2], nodes.NewAwake(true, func(string) {}).Hold))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "cli-worker" {
 		if err := runCLIWorker(os.Args[2:], os.Stderr); err != nil && !errors.Is(err, flag.ErrHelp) {
@@ -126,7 +126,7 @@ func windowsCommand(args []string) int {
 			return cliworker.RunApprove(args[1:])
 		case nodejobs.SuperviseArg:
 			if len(args) == 2 {
-				return nodejobs.Supervise(args[1])
+				return nodejobs.Supervise(args[1], nodes.NewAwake(true, func(string) {}).Hold)
 			}
 			return 2
 		case keepArg:

@@ -11,14 +11,25 @@ import (
 
 func TestMain(m *testing.M) {
 	if len(os.Args) > 2 && os.Args[1] == SuperviseArg {
-		os.Exit(Supervise(os.Args[2]))
+		os.Exit(Supervise(os.Args[2], testHold))
 	}
 	if len(os.Args) > 2 && os.Args[1] == "sleeper" {
 		_ = os.WriteFile(os.Args[2], []byte(strconv.Itoa(os.Getpid())), 0o600)
 		time.Sleep(time.Minute)
 		os.Exit(0)
 	}
+	if len(os.Args) > 2 && os.Args[1] == "escapee" {
+		os.Exit(runEscapee(os.Args[2]))
+	}
 	os.Exit(m.Run())
+}
+
+func testHold() func() {
+	if path := os.Getenv("TASKTO_TEST_HOLD"); path != "" {
+		_ = os.WriteFile(path+".held", []byte("held"), 0o600)
+		return func() { _ = os.WriteFile(path+".released", []byte("released"), 0o600) }
+	}
+	return func() {}
 }
 
 func newID() string {
@@ -27,17 +38,16 @@ func newID() string {
 	return "j" + hex.EncodeToString(b[:])
 }
 
-func newEngine(t *testing.T, root string, hold func() func()) *Engine {
+func newEngine(t *testing.T, root string) *Engine {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, err := New(Config{Root: root, Exe: exe, Env: DefaultEnv(), Hold: hold, Poll: 40 * time.Millisecond})
+	e, err := New(Config{Root: root, Exe: exe, Env: DefaultEnv()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(e.Close)
 	return e
 }
 

@@ -20,11 +20,11 @@ func (c NodeCLIConfig) newJobs(dirs []string) (*nodejobs.Engine, error) {
 		}
 	}
 	return nodejobs.New(nodejobs.Config{
-		Root:  filepath.Join(c.State, "jobs"),
-		Exe:   exe,
-		Env:   jobEnvironment(dirs),
-		Hold:  c.Awake.Hold,
-		Scope: scopeProgram(),
+		Root:      filepath.Join(c.State, "jobs"),
+		Exe:       exe,
+		Env:       jobEnvironment(dirs),
+		KeepAwake: c.Awake.Enabled(),
+		Scope:     scopeProgram(),
 	})
 }
 

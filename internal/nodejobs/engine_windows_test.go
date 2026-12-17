@@ -42,7 +42,7 @@ func sleeper(path string) string {
 }
 
 func TestAJobRunsToTheEndWithItsExitCodeAndTail(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	req := request(t, "echo building& echo finished& exit 3", time.Hour)
 	if _, err := e.Start(req); err != nil {
 		t.Fatal(err)
@@ -56,15 +56,14 @@ func TestAJobRunsToTheEndWithItsExitCodeAndTail(t *testing.T) {
 
 func TestAJobOutlivesTheEngineThatStartedIt(t *testing.T) {
 	root := t.TempDir()
-	first := newEngine(t, root, nil)
+	first := newEngine(t, root)
 	marker := filepath.Join(t.TempDir(), "pid")
 	req := request(t, sleeper(marker), time.Hour)
 	if _, err := first.Start(req); err != nil {
 		t.Fatal(err)
 	}
 	pid := readPID(t, marker)
-	first.Close()
-	second := newEngine(t, root, nil)
+	second := newEngine(t, root)
 	if got := statusOf(t, second, req.ID); got != Running || !alive(pid) {
 		t.Fatalf("after the first engine ended the job is %q and its process alive is %v", got, alive(pid))
 	}
@@ -75,7 +74,7 @@ func TestAJobOutlivesTheEngineThatStartedIt(t *testing.T) {
 }
 
 func TestStoppingAJobEndsItsWholeProcessTree(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	dir := t.TempDir()
 	child, grandchild := filepath.Join(dir, "child"), filepath.Join(dir, "grandchild")
 	req := request(t, `start /b "" `+sleeper(child)+" & "+sleeper(grandchild), time.Hour)
@@ -90,7 +89,7 @@ func TestStoppingAJobEndsItsWholeProcessTree(t *testing.T) {
 }
 
 func TestAJobEndsAtItsOwnDeadline(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	marker := filepath.Join(t.TempDir(), "pid")
 	req := request(t, sleeper(marker), 1500*time.Millisecond)
 	if _, err := e.Start(req); err != nil {
@@ -102,7 +101,7 @@ func TestAJobEndsAtItsOwnDeadline(t *testing.T) {
 }
 
 func TestOnlyAFewJobsRunAtOnce(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	var started []string
 	for range MaxRunning {
 		req := request(t, sleeper(filepath.Join(t.TempDir(), "pid")), time.Hour)
@@ -120,7 +119,7 @@ func TestOnlyAFewJobsRunAtOnce(t *testing.T) {
 }
 
 func TestInvalidRequestsStartNothing(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	for name, mutate := range map[string]func(*Request){
 		"no command":      func(r *Request) { r.Command = "" },
 		"a bad id":        func(r *Request) { r.ID = `..\escape` },

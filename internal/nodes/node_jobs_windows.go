@@ -23,6 +23,5 @@ func newWindowsJobs(state string) (*nodejobs.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	awake := NewAwake(true, func(string) {})
-	return nodejobs.New(nodejobs.Config{Root: root, Exe: exe, Env: nodejobs.DefaultEnv(), Hold: awake.Hold})
+	return nodejobs.New(nodejobs.Config{Root: root, Exe: exe, Env: nodejobs.DefaultEnv(), KeepAwake: true})
 }

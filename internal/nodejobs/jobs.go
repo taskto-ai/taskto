@@ -1,6 +1,7 @@
 package nodejobs
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -28,6 +29,7 @@ const (
 	specName   = "spec.json"
 	outName    = "out.log"
 	stopName   = "stop"
+	claimName  = "claim"
 	lockName   = "lock"
 	minOutCap  = 4 << 10
 	maxEnvSize = 32 << 10
@@ -44,6 +46,8 @@ var (
 var idPattern = regexp.MustCompile(`^j[0-9a-f]{32}$`)
 
 func ValidID(id string) bool { return idPattern.MatchString(id) }
+
+func scopeName(id string) string { return "taskto-job-" + id + ".scope" }
 
 type Status string
 
@@ -74,6 +78,7 @@ type Spec struct {
 	Env          []string `json:"env"`
 	Deadline     int64    `json:"deadline"`
 	Keep         int64    `json:"keep"`
+	KeepAwake    bool     `json:"keep_awake,omitempty"`
 }
 
 func (s Spec) Check(now time.Time) error {
@@ -112,6 +117,15 @@ type State struct {
 	Ended     int64  `json:"ended,omitempty"`
 	Exit      *int   `json:"exit,omitempty"`
 	Truncated bool   `json:"truncated,omitempty"`
+
+	Group      int    `json:"group,omitempty"`
+	GroupStart string `json:"group_start,omitempty"`
+	Cgroup     string `json:"cgroup,omitempty"`
+}
+
+type Mark struct {
+	Group int
+	Start string
 }
 
 type Info struct {
@@ -136,6 +150,28 @@ func (i Info) Check() error {
 		return fmt.Errorf("%w: a running job has an exit code", ErrInvalid)
 	}
 	return nil
+}
+
+func (i Info) Fit(budget int) Info {
+	full := i.Tail
+	i.Tail = ""
+	base, err := json.Marshal(i)
+	if err != nil {
+		return i
+	}
+	room := budget - len(base)
+	start := len(full)
+	for start > 0 {
+		r, n := utf8.DecodeLastRuneInString(full[:start])
+		raw, err := json.Marshal(string(r))
+		if err != nil || len(raw)-2 > room {
+			break
+		}
+		room -= len(raw) - 2
+		start -= n
+	}
+	i.Tail = strings.TrimLeft(full[start:], "\n")
+	return i
 }
 
 func CleanTail(raw []byte, limit int) string {

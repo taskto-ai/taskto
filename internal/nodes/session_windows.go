@@ -146,7 +146,6 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		if err != nil {
 			return err
 		}
-		defer jobs.Close()
 		cfg.Jobs = jobs
 		var handler http.Handler
 		worker, handler, err = cfg.Open(account)

@@ -519,9 +519,9 @@ build, a sync or an overnight script needs longer, so the node can run a **job**
 owner approved, running apart from the turn. This part is what the computer does; the server
 alone decides when a job starts or stops, and only for a command its owner approved.
 
-- **One engine per node** (`internal/nodejobs`, standard library only), over the folder
-  `<state>/jobs/<id>/`, which holds `spec.json`, `state.json`, `out.log`, `lock` and, when a stop
-  is asked, `stop`. The id is `j` and 32 hexadecimal digits, made by the server, checked against
+- **One engine per node** (`internal/nodejobs`), over the folder
+  `<state>/jobs/<id>/`, which holds `spec.json`, `claim`, `state.json`, `out.log`, `lock` and, when
+  a stop is asked, `stop`. The id is `j` and 32 hexadecimal digits, made by the server, checked against
   that pattern before any path is built from it, so no name from outside reaches `filepath.Join`.
   A start with an id that exists is the same job when the user, conversation and command are the
   same (a repeated start after a lost answer), and a refusal otherwise.
@@ -533,6 +533,13 @@ alone decides when a job starts or stops, and only for a command its owner appro
   so the engine tells a live job from a dead one by trying that lock, never by a process id. A job
   whose lock is free and whose state still says `running` is `lost`; the supervisor writes its
   final state before it lets go of the lock, so a lost job is never a finished one by mistake.
+- **A job starts once.** The first thing a supervisor does is create `claim` with `O_EXCL`; one
+  that doesn't win it exits without running anything, and one that finds a state already written
+  exits too, so a late supervisor can neither run the command again nor overwrite an end. When the
+  first launch is slow (the scope on Linux), the node kills it, waits for it to be gone and only
+  then starts the second, which then wins the claim; if the first cannot be stopped, or it
+  claimed the job and still wrote no state, the node starts no second one. The same claim is what
+  the node takes before it records an unstarted job as `lost`, so such a job never runs later.
 - **On Linux under `systemd --user`**, a service restart ends every process of the service's
   control group. The supervisor is therefore started through
   `/usr/bin/systemd-run --user --scope --collect --unit=taskto-job-<id>` when that program and
@@ -541,14 +548,31 @@ alone decides when a job starts or stops, and only for a command its owner appro
   service then ends the job as `lost`. On macOS, `launchd` ends the process group of the service,
   and the supervisor has its own session. The tests check the arguments and the fallback; a real
   `systemd --user` is not available in CI.
+- **Nothing outlives a job.** The command is started in a process group of its own, after the
+  supervisor wrote that group's id and start time into `state.json` (the shell waits on a pipe
+  until it has). Ending a job kills the group, every descendant found by walking parent ids
+  (`/proc` on Linux, `ps` on macOS), repeated until none is left, and remembers each by its start
+  time so a reused number is never killed, which also catches a descendant that called `setsid`
+  while its parent was alive. On Linux in a scope the supervisor's control group is read from
+  `/proc/self/cgroup` (only a leaf named `taskto-job-<id>.scope` is accepted, here and when read
+  back) and everything in its `cgroup.procs` but the supervisor is killed, so a descendant that
+  left its session and group still ends. When a supervisor dies (killed, or the machine
+  restarted), the next look at the job kills what it left before it records `lost`: the control
+  group on Linux, and on macOS the recorded group, only while the group's leader is still the
+  process that started at the recorded time. A macOS process that left its group, whose parent
+  was already gone when the supervisor died, can survive: there is no control group there.
 - **The command** runs as `/bin/sh -c <command>` (Windows: `cmd.exe /d /s /c "<command>"`) in the
   conversation's own working folder on the node, in its own process group (Windows: a job object
-  created with the process, with `KILL_ON_JOB_CLOSE`). Its environment is built from nothing: the
+  created with the process, with `KILL_ON_JOB_CLOSE`). The supervisor refuses to run as root and,
+  on Linux, sets `no_new_privs` before it starts the command, as the CLI helper does. Its
+  environment is built from nothing: the
   node's `PATH` plus the folders it finds the CLIs in, `HOME`, `USER`, `LANG`, `TMPDIR` and
   `TASKTO_JOB`. No credential of the node, the server or the CLIs is in it, and no standard input.
 - **Output** goes to `out.log` through the supervisor, bounded at 1 MiB: when the file would pass
   it, the oldest half is dropped (the file is rewritten atomically with the newest half) and
-  `truncated` is set. A reader gets at most the last 8 KiB, cleaned to valid text.
+  `truncated` is set. A reader gets at most the last 8 KiB, cleaned to valid text, and the node
+  cuts that tail again so that the whole JSON reply, with every `<` or control character
+  escaped, stays within the 32 KiB the server accepts.
 - **A deadline of its own**, at most 72 hours, given by the server as an absolute time. At the
   deadline the supervisor ends the tree and the state is `timed_out`. The turn's 30 minutes and
   the tunnel's grace play no part.
@@ -559,9 +583,10 @@ alone decides when a job starts or stops, and only for a command its owner appro
 - **The end** is one of `exited` (with the exit code), `stopped`, `timed_out` or `lost`.
 - **Limits.** At most four jobs run on a computer; a fifth is refused with `job_limit`. Folders
   of ended jobs are removed after 48 hours (the server keeps its own row and the tail).
-- **Kept awake.** The engine takes the node's keep-awake hold while at least one job runs, also
-  for a job it finds after a restart, and lets go when the last one ends. `keep_awake: off` turns
-  it off as for turns.
+- **Kept awake.** The supervisor takes its own keep-awake hold (`caffeinate` or `systemd-inhibit`
+  tied to its own process) when the job was started on a node whose `keep_awake` is on, and lets
+  go when the command and what it left are gone, so a node that restarts or closes neither drops
+  nor needs to find the hold again. `keep_awake: off` turns it off as for turns.
 - **The node's routes** are `POST /jobs` (the server sends the id, the person, the conversation,
   the command and the deadline), `GET /jobs?user=`, `GET /jobs/{job}?user=&tail=` and
   `POST /jobs/{job}/stop?user=`, behind the same identity and pin as every other route. A job of

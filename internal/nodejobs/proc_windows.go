@@ -24,7 +24,11 @@ type tree struct {
 	once    sync.Once
 }
 
-func startCommand(spec Spec, out io.Writer) (process, error) {
+func ownCgroup(string) string { return "" }
+
+func reap(string, State) {}
+
+func startCommand(spec Spec, out io.Writer, _ func(Mark) error) (process, error) {
 	system, err := windows.GetSystemDirectory()
 	if err != nil {
 		return nil, err

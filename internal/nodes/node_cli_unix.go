@@ -112,14 +112,12 @@ func buildNodeCLI(c NodeCLIConfig, account cliowner.Account) (NodeCLIWorker, err
 	cfg.Node.Jobs = jobs
 	w, err := cliworker.New(cfg)
 	if err != nil {
-		jobs.Close()
 		_ = relay.Close()
 		return NodeCLIWorker{}, err
 	}
 	handler, err := cliworker.NewNodeHandler(w, account)
 	if err != nil {
 		w.Close()
-		jobs.Close()
 		_ = relay.Close()
 		return NodeCLIWorker{}, err
 	}
@@ -140,7 +138,6 @@ func buildNodeCLI(c NodeCLIConfig, account cliowner.Account) (NodeCLIWorker, err
 		Close: func() {
 			watching.Wait()
 			w.Close()
-			jobs.Close()
 			_ = relay.Close()
 		},
 		Quiesce: w.Quiesce,

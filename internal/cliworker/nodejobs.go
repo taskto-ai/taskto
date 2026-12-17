@@ -16,6 +16,8 @@ const (
 	NodeMaxJobBody  = 8 << 10
 	NodeMaxJobReply = 32 << 10
 	NodeMaxJobList  = 512 << 10
+
+	nodeJobReplyRoom = NodeMaxJobReply - 512
 )
 
 type NodeJobStart struct {
@@ -104,7 +106,7 @@ func (s *nodeServer) jobStart(rw http.ResponseWriter, r *http.Request, _ string)
 		refuseNode(rw, jobFailure(err))
 		return
 	}
-	reply(rw, info)
+	reply(rw, info.Fit(nodeJobReplyRoom))
 }
 
 func (s *nodeServer) ownedJob(rw http.ResponseWriter, r *http.Request, id string, extra ...string) (*nodejobs.Engine, cliowner.Account, url.Values, bool) {
@@ -145,7 +147,7 @@ func (s *nodeServer) jobInfo(rw http.ResponseWriter, r *http.Request, _ string) 
 		refuseNode(rw, jobFailure(err))
 		return
 	}
-	reply(rw, info)
+	reply(rw, info.Fit(nodeJobReplyRoom))
 }
 
 func (s *nodeServer) jobStop(rw http.ResponseWriter, r *http.Request, _ string) {
@@ -159,7 +161,7 @@ func (s *nodeServer) jobStop(rw http.ResponseWriter, r *http.Request, _ string) 
 		refuseNode(rw, jobFailure(err))
 		return
 	}
-	reply(rw, info)
+	reply(rw, info.Fit(nodeJobReplyRoom))
 }
 
 func (s *nodeServer) jobList(rw http.ResponseWriter, r *http.Request, _ string) {
