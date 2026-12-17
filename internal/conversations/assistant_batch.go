@@ -209,6 +209,9 @@ func (s *Service) AssistantOpenBatch(ctx context.Context, a auth.AssistantClient
 		}
 	}
 	t := a.Token
+	if _, err := tx.ExecContext(ctx, `DELETE FROM assistant_starts WHERE token_id=? AND conversation_id IS NULL AND state='pending' AND expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now')`, t.ID); err != nil {
+		return AssistantResult{}, err
+	}
 	var stored int
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM assistant_batches WHERE token_id=?`, t.ID).Scan(&stored); err != nil {
 		return AssistantResult{}, err
@@ -546,7 +549,11 @@ func (s *Service) waitPass(ctx context.Context, a auth.AssistantClient, rt Runti
 	out := AssistantResult{State: "running"}
 	settledIDs, settledAll := 0, true
 	for _, id := range watched {
+		asked := slices.Contains(ids, id)
 		st, err := s.settledState(ctx, a, rt, id)
+		if errors.Is(err, ErrGone) && !asked {
+			st, err = "gone", nil
+		}
 		if err != nil {
 			return AssistantResult{}, err
 		}
@@ -558,7 +565,7 @@ func (s *Service) waitPass(ctx context.Context, a auth.AssistantClient, rt Runti
 		}
 		if st == "running" {
 			settledAll = false
-		} else if slices.Contains(ids, id) {
+		} else if asked {
 			settledIDs++
 		}
 		out.Conversations = append(out.Conversations, c)

@@ -215,7 +215,7 @@ func TestAssistantBatchDependentWaitsForItsPrerequisites(t *testing.T) {
 	raw, _ := s.makeAssistant("automatic")
 	items := batchItems("a", "c")
 	items[1].(map[string]any)["depends_on"] = []any{"a"}
-	rt.hold = true
+	rt.hold.Store(true)
 	out := s.toolOK(raw, "open_conversations", map[string]any{"conversations": items})
 	list := out["conversations"].([]any)
 	if len(rt.inputs) != 1 || list[1].(map[string]any)["state"] != "queued" {
@@ -226,7 +226,7 @@ func TestAssistantBatchDependentWaitsForItsPrerequisites(t *testing.T) {
 	if got["state"] != "running" || len(rt.inputs) != 1 {
 		t.Fatal(got)
 	}
-	rt.hold = false
+	rt.hold.Store(false)
 	got = s.toolOK(raw, "wait_conversations", map[string]any{"conversation_ids": []any{first}})
 	if got["state"] != "done" || len(rt.inputs) != 2 {
 		t.Fatal(got, len(rt.inputs))
@@ -309,16 +309,17 @@ func TestAssistantBatchPollReportsDependentsItStarted(t *testing.T) {
 	raw, _ := s.makeAssistant("automatic")
 	items := batchItems("a", "b")
 	items[1].(map[string]any)["depends_on"] = []any{"a"}
-	rt.hold = true
+	rt.hold.Store(true)
 	out := s.toolOK(raw, "open_conversations", map[string]any{"conversations": items})
 	first := out["conversations"].([]any)[0].(map[string]any)["conversation_id"]
-	rt.hold, rt.holdOnly = false, 2
+	rt.hold.Store(false)
+	rt.holdOnly.Store(2)
 	got := s.toolOK(raw, "wait_conversations", map[string]any{"conversation_ids": []any{first}})
 	list := got["conversations"].([]any)
 	if got["state"] != "running" || len(list) != 2 || list[1].(map[string]any)["conversation_id"] == nil || len(rt.inputs) != 2 {
 		t.Fatal(got)
 	}
-	rt.holdOnly = 0
+	rt.holdOnly.Store(0)
 	if got := s.toolOK(raw, "wait_conversations", map[string]any{"conversation_ids": []any{first}}); got["state"] != "done" {
 		t.Fatal(got)
 	}
@@ -348,7 +349,7 @@ func TestAssistantBatchQueuedDependentNeverStartsAfterGrantLoss(t *testing.T) {
 		items := batchItems("a", "b")
 		items[1].(map[string]any)["depends_on"] = []any{"a"}
 		req := id(s.toolOK(raw, "open_conversations", map[string]any{"conversations": items})["request_id"])
-		rt.hold = true
+		rt.hold.Store(true)
 		path := fmt.Sprintf("/api/workspaces/%d/assistant-requests/%d", s.one, req)
 		if code, _ := s.browser(s.alice.cookie, "POST", path, map[string]any{"accept": true}); code != 204 || len(rt.inputs) != 1 {
 			t.Fatal(loss, code, len(rt.inputs))
@@ -367,9 +368,53 @@ func TestAssistantBatchQueuedDependentNeverStartsAfterGrantLoss(t *testing.T) {
 		case "membership":
 			s.exec("DELETE FROM memberships WHERE user_id=? AND workspace_id=?", s.alice.id, s.one)
 		}
-		rt.hold = false
+		rt.hold.Store(false)
 		if _, refused, _ := s.tool(raw, "wait_conversations", map[string]any{"conversation_ids": []any{first}}); !refused && loss != "scope" || len(rt.inputs) != 1 {
 			t.Fatal(loss, "started a dependent after the grant was lost", len(rt.inputs))
 		}
+	}
+}
+
+func TestAssistantBatchSiblingGoneDoesNotFailAPoll(t *testing.T) {
+	s, _ := assistantStack(t)
+	raw, _ := s.makeAssistant("automatic")
+	out := s.toolOK(raw, "open_conversations", map[string]any{"conversations": batchItems("a", "b")})
+	list := out["conversations"].([]any)
+	a, b := list[0].(map[string]any)["conversation_id"], list[1].(map[string]any)["conversation_id"]
+	s.exec("UPDATE conversations SET archived_at='2026-01-01T00:00:00.000Z' WHERE id=?", id(b))
+	got := s.toolOK(raw, "wait_conversations", map[string]any{"conversation_ids": []any{a}})
+	states := map[float64]any{}
+	for _, c := range got["conversations"].([]any) {
+		states[c.(map[string]any)["conversation_id"].(float64)] = c.(map[string]any)["state"]
+	}
+	if got["state"] != "done" || states[id2f(b)] != "gone" {
+		t.Fatal(got)
+	}
+	if _, refused, _ := s.tool(raw, "wait_conversations", map[string]any{"conversation_ids": []any{b}}); !refused {
+		t.Fatal("an explicit gone id was accepted")
+	}
+}
+
+func id2f(v any) float64 { return v.(float64) }
+
+func TestAssistantBatchCapIgnoresExpiredRequests(t *testing.T) {
+	s, _ := assistantStack(t)
+	raw, made := s.makeAssistant("ask")
+	token := id(made["id"])
+	s.toolOK(raw, "open_conversations", map[string]any{"conversations": batchItems("a")})
+	s.exec("UPDATE assistant_starts SET expires_at='2000-01-01T00:00:00.000Z' WHERE token_id=?", token)
+	revision := s.scalar("SELECT count(*) FROM assistant_batches")
+	for range 99 {
+		s.exec("INSERT INTO assistant_batches(token_id,revision,state) SELECT id,scope_revision,'open' FROM access_tokens WHERE id=?", token)
+	}
+	if revision != 1 || s.scalar("SELECT count(*) FROM assistant_batches") != 100 {
+		t.Fatal("setup")
+	}
+	s.toolOK(raw, "open_conversations", map[string]any{"conversations": batchItems("b")})
+	if s.scalar("SELECT count(*) FROM assistant_batches WHERE token_id=?", token) != 100 {
+		t.Fatal("expired request still counted")
+	}
+	if _, refused, _ := s.tool(raw, "open_conversations", map[string]any{"conversations": batchItems("c")}); !refused {
+		t.Fatal("cap not enforced")
 	}
 }

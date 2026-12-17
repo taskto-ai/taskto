@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
@@ -24,8 +25,8 @@ type assistantRuntime struct {
 	onModel       func()
 	down          bool
 	submitErr     error
-	hold          bool
-	holdOnly      int64
+	hold          atomic.Bool
+	holdOnly      atomic.Int64
 	outcome       string
 }
 
@@ -47,7 +48,7 @@ func (rt *assistantRuntime) Submit(_ context.Context, _ int64, in agentrt.Input)
 	return int64(len(rt.inputs)), nil
 }
 func (rt *assistantRuntime) Wait(ctx context.Context, sub int64) (agentrt.Settled, error) {
-	if rt.hold || rt.holdOnly != 0 && rt.holdOnly == sub {
+	if rt.hold.Load() || rt.holdOnly.Load() != 0 && rt.holdOnly.Load() == sub {
 		<-ctx.Done()
 		return agentrt.Settled{}, ctx.Err()
 	}
