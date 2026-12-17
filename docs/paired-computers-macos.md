@@ -338,6 +338,22 @@ carry the runtime flag, doctor says so and the node does not start.
   same uid that connects first, or floods the socket, is closed in the time it takes to read two
   numbers; the node retries until its deadline. The node's own descriptor is `FD_CLOEXEC` and is never
   passed to a child.
+- **The node's side** (`node_child_darwin.go`) inherits nothing: launchd starts it with no descriptor
+  but the standard three, so it makes its own connection, after its protection (`PT_DENY_ATTACH`, the
+  privilege check) and within the handshake timeout, retrying every 50 ms while the gate is not yet
+  listening (no directory, no socket, a refused connection, a peer that closed). It does not learn the gate's
+  uid from a file it cannot read: the owner of the gate's directory is the gate, because only root can make a
+  directory in `/private/var/run`. Every attempt checks that the path has no link and no ancestor that
+  anything but root (or, for write, the `wheel` and `daemon` groups) can change, that the directory is a
+  directory of neither root nor the person, mode `0755`, and that `gate.sock` is a socket of that same
+  owner; any other result is a refusal at once, not a retry. After connecting it makes its descriptor
+  `FD_CLOEXEC` (and reads the flag back), then requires `LOCAL_PEERCRED` and `LOCAL_PEERTOKEN` to name the
+  directory's owner, a pid that is not its own and whose start time exists, and the same pid on a second
+  `LOCAL_PEERPID` read; it writes no byte before that. The handshake is the compatibility frames both
+  ways and one acknowledgement byte from the node (the Linux per-message credential bytes have no
+  counterpart), refusing a frame with a descriptor or with data after it; then the node sweeps what an
+  earlier run left, reads the pairing pin frame and serves, as on Linux (`serveHandshaken`). One entry per
+  process claims the link.
 - **The pairing control socket** (`pair_control_linux.go`) keeps its rule, a root-owned `0700`
   directory of its own, `/private/var/run/taskto-node`, **never the gate's directory** (the two rules
   conflict: the gate's must be gate-owned and the control directory root's), and a peer check, with
