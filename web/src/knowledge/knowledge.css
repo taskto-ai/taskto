@@ -335,7 +335,27 @@
 
   .kb-editor-panes[data-split] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-8);
+    grid-template-rows: auto auto;
+    gap: var(--space-2) var(--space-8);
+  }
+
+  .kb-editor-panes[data-split] .kb-editor-source {
+    display: contents;
+  }
+
+  .kb-editor-panes[data-split] .kb-editor-toolbar {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .kb-editor-panes[data-split] .kb-editor-text {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .kb-editor-panes[data-split] .kb-editor-preview {
+    grid-column: 2;
+    grid-row: 2;
   }
 
   .kb-editor > .ui-segmented {

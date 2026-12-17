@@ -384,6 +384,8 @@ const side = (left, right) => ({
 })
 const place = (page, id) => page.locator(`[data-place="${id}"]`)
 const editor = (page) => page.getByLabel('Edit the document').getByLabel('Text')
+const draftText = (page) =>
+  editor(page).evaluate((el) => (el instanceof HTMLTextAreaElement ? el.value : el.innerText.trim()))
 const asking = (page) => page.getByRole('alertdialog', { name: 'Discard your changes' })
 const nav = (page, name) => page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name, exact: true })
 const pause = () => {
@@ -452,7 +454,7 @@ scenario('a refused Back across panes leaves the address, the focus and the hist
     assert.deepEqual(await where(), before)
     await asking(page).getByRole('button', { name: 'Keep editing' }).click()
     await asking(page).waitFor({ state: 'detached' })
-    assert.equal(await editor(page).inputValue(), 'unsaved draft')
+    assert.equal(await draftText(page), 'unsaved draft')
   }
   await page.goBack()
   await asking(page)
@@ -504,7 +506,7 @@ scenario(
     await asking(page).waitFor()
     await new Promise((resolve) => setTimeout(resolve, 2000))
     assert.equal(await asking(page).count(), 1)
-    assert.equal(await editor(page).inputValue(), 'unsaved draft')
+    assert.equal(await draftText(page), 'unsaved draft')
     assert.deepEqual(await api(context, 'GET', desk), winner)
   },
 )
@@ -589,10 +591,10 @@ scenario(
     await refused.wait
     await new Promise((resolve) => setTimeout(resolve, 2000))
     assert.equal(await asking(page).count(), 0)
-    assert.equal(await editor(page).inputValue(), 'unsaved draft')
+    assert.equal(await draftText(page), 'unsaved draft')
     await savedTabs(context, 1)
     assert.equal(await asking(page).count(), 0)
-    assert.equal(await editor(page).inputValue(), 'unsaved draft')
+    assert.equal(await draftText(page), 'unsaved draft')
   },
 )
 
@@ -679,7 +681,7 @@ scenario('a conflict from the workspace that was left asks nothing in the one th
   deliver.release()
   await new Promise((resolve) => setTimeout(resolve, 1500))
   assert.equal(await asking(page).count(), 0)
-  assert.equal(await editor(page).inputValue(), 'unsaved draft')
+  assert.equal(await draftText(page), 'unsaved draft')
   assert.deepEqual(await api(context, 'GET', desk), winner)
 })
 

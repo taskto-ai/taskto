@@ -28,6 +28,11 @@ function balancedParens(href: string) {
   return depth === 0
 }
 
+const focused = (editor: Editor) => {
+  editor.view.focus()
+  return editor.chain().scrollIntoView()
+}
+
 const titled = (destination: string, title: string) =>
   title ? `${destination} "${title.replace(/["\\]/g, '\\$&')}"` : destination
 
@@ -173,7 +178,7 @@ export function VisualEditor({
   }, [editor, value])
 
   useEffect(() => {
-    if (editor && !editor.isDestroyed && autoFocus) editor.commands.focus()
+    if (editor && !editor.isDestroyed && autoFocus) focused(editor).run()
   }, [editor, autoFocus])
 
   const insertImages = async (files: File[]) => {
@@ -185,7 +190,7 @@ export function VisualEditor({
         const src = await uploadRef.current(file)
         if (!src) continue
         const alt = file.name.replace(/\.[^.]+$/, '')
-        editor.chain().focus().setImage({ src, alt }).run()
+        focused(editor).setImage({ src, alt }).run()
       }
     } finally {
       setUploading(false)
@@ -223,13 +228,11 @@ export function VisualEditor({
     const href = window.prompt(t('knowledge.editor.linkPrompt'), 'https://')?.trim()
     if (!href) return
     if (editor.state.selection.empty) {
-      editor
-        .chain()
-        .focus()
+      focused(editor)
         .insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] })
         .run()
     } else {
-      editor.chain().focus().extendMarkRange('link').setLink({ href }).run()
+      focused(editor).extendMarkRange('link').setLink({ href }).run()
     }
   }
 
@@ -240,7 +243,7 @@ export function VisualEditor({
       label: t('knowledge.editor.bold'),
       glyph: 'B',
       active: editor?.isActive('bold') ?? false,
-      run: () => editor?.chain().focus().toggleBold().run(),
+      run: () => (editor && focused(editor))?.toggleBold().run(),
       className: 'kb-visual-glyph-bold',
     },
     {
@@ -248,7 +251,7 @@ export function VisualEditor({
       label: t('knowledge.editor.italic'),
       glyph: 'I',
       active: editor?.isActive('italic') ?? false,
-      run: () => editor?.chain().focus().toggleItalic().run(),
+      run: () => (editor && focused(editor))?.toggleItalic().run(),
       className: 'kb-visual-glyph-italic',
     },
     {
@@ -256,7 +259,7 @@ export function VisualEditor({
       label: t('knowledge.editor.heading'),
       glyph: 'H',
       active: editor?.isActive('heading', { level: 2 }) ?? false,
-      run: () => editor?.chain().focus().toggleHeading({ level: 2 }).run(),
+      run: () => (editor && focused(editor))?.toggleHeading({ level: 2 }).run(),
       className: 'kb-visual-glyph-heading',
     },
     {
@@ -264,7 +267,7 @@ export function VisualEditor({
       label: t('knowledge.editor.list'),
       glyph: '•',
       active: editor?.isActive('bulletList') ?? false,
-      run: () => editor?.chain().focus().toggleBulletList().run(),
+      run: () => (editor && focused(editor))?.toggleBulletList().run(),
       className: '',
     },
     {
@@ -272,7 +275,7 @@ export function VisualEditor({
       label: t('knowledge.editor.checklist'),
       glyph: '☐',
       active: editor?.isActive('taskList') ?? false,
-      run: () => editor?.chain().focus().toggleTaskList().run(),
+      run: () => (editor && focused(editor))?.toggleTaskList().run(),
       className: '',
     },
     {
@@ -280,7 +283,7 @@ export function VisualEditor({
       label: t('knowledge.editor.quote'),
       glyph: '❝',
       active: editor?.isActive('blockquote') ?? false,
-      run: () => editor?.chain().focus().toggleBlockquote().run(),
+      run: () => (editor && focused(editor))?.toggleBlockquote().run(),
       className: '',
     },
     {
@@ -288,7 +291,7 @@ export function VisualEditor({
       label: t('knowledge.editor.codeBlock'),
       glyph: '</>',
       active: editor?.isActive('codeBlock') ?? false,
-      run: () => editor?.chain().focus().toggleCodeBlock().run(),
+      run: () => (editor && focused(editor))?.toggleCodeBlock().run(),
       className: 'kb-visual-glyph-code',
     },
     {
@@ -296,7 +299,7 @@ export function VisualEditor({
       label: t('knowledge.editor.table'),
       glyph: '▦',
       active: editor?.isActive('table') ?? false,
-      run: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+      run: () => (editor && focused(editor))?.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
       className: '',
     },
   ]
