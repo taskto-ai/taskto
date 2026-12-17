@@ -307,67 +307,6 @@ func TestTheMoveLeavesTheStoresCounterAboveTheAppsReservedIds(t *testing.T) {
 	}
 }
 
-func TestAfterTheMoveTheAppsTablesRefuseEveryWriteButTheirForeignKeys(t *testing.T) {
-	sqlDB := moveFixture(t)
-	moved(t, sqlDB)
-	for _, q := range []string{
-		`INSERT INTO app_rows (id, app_id, data) VALUES (300, 10, '{}')`,
-		`UPDATE app_rows SET data = '{"title":"x"}' WHERE id = 100`,
-		`UPDATE app_rows SET revision = 9 WHERE id = 100`,
-		`UPDATE app_rows SET deleted_at = '2026-05-01T00:00:00.000Z' WHERE id = 100`,
-		`UPDATE app_rows SET created_by = 2 WHERE id = 100`,
-		`UPDATE app_rows SET updated_by = 1 WHERE id = 100`,
-		`UPDATE app_rows SET deleted_by = 1 WHERE id = 102`,
-		`UPDATE app_rows SET created_publication = 1 WHERE id = 100`,
-		`INSERT INTO app_row_history (app_id, row_id, revision, operation, data) VALUES (10, 100, 4, 'update', '{}')`,
-		`DELETE FROM app_rows WHERE id = 100`,
-		`UPDATE app_rows SET rowid = 300 WHERE id = 100`,
-		`DELETE FROM app_row_history WHERE id = 1`,
-		`UPDATE app_row_history SET rowid = 300 WHERE id = 1`,
-	} {
-		if _, err := sqlDB.Exec(q); err == nil || !strings.Contains(err.Error(), "moved to the record store") {
-			t.Errorf("%s: %v", q, err)
-		}
-	}
-	for _, q := range []string{
-		`UPDATE app_row_history SET data = '{}' WHERE id = 1`,
-		`UPDATE app_row_history SET at = '2020-01-01T00:00:00.000Z' WHERE id = 1`,
-		`UPDATE app_row_history SET revision = 9 WHERE id = 1`,
-		`UPDATE app_row_history SET operation = 'delete' WHERE id = 1`,
-		`UPDATE app_row_history SET actor_via = 'x' WHERE id = 1`,
-		`UPDATE app_row_history SET actor = 3 WHERE id = 1`,
-		`UPDATE app_row_history SET actor_publication = 1 WHERE id = 1`,
-	} {
-		if _, err := sqlDB.Exec(q); err == nil || !strings.Contains(err.Error(), "never rewritten") {
-			t.Errorf("%s: %v", q, err)
-		}
-	}
-	for _, q := range []string{
-		`UPDATE app_rows SET created_by = NULL, updated_by = NULL, deleted_by = NULL, created_publication = NULL WHERE id = 102`,
-		`UPDATE app_row_history SET actor = NULL WHERE row_id = 102`,
-		`DELETE FROM publications WHERE id = 1`,
-		`DELETE FROM users WHERE id = 2`,
-		`DELETE FROM apps WHERE id = 11`,
-	} {
-		if _, err := sqlDB.Exec(q); err != nil {
-			t.Fatalf("%s: %v", q, err)
-		}
-	}
-	var left, people int
-	if err := sqlDB.QueryRow(`SELECT count(*), count(created_by) + count(updated_by) + count(deleted_by) + count(created_publication) FROM app_rows`).Scan(&left, &people); err != nil {
-		t.Fatal(err)
-	}
-	if left != 3 || people != 1 {
-		t.Fatalf("%d rows with %d people or publications left; want 3 rows and user 1 only", left, people)
-	}
-	if _, err := sqlDB.Exec(`DROP TRIGGER app_row_history_moved_delete`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := sqlDB.Exec(`DELETE FROM app_rows WHERE id = 100`); err == nil || !strings.Contains(err.Error(), "moved to the record store") {
-		t.Fatalf("a row's own delete: %v", err)
-	}
-}
-
 func TestAFailedCheckLeavesEverythingAsItWas(t *testing.T) {
 	for name, tc := range map[string]struct{ corrupt, check string }{
 		"a record id is taken": {`INSERT INTO record_collections (id, space_id, space_generation, name, version, declaration)

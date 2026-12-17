@@ -30,6 +30,7 @@ type userHost struct {
 	privileges func() error
 	endpoint   tunnelEndpoint
 	report     func(string)
+	updater    func(quiesce func() (func(), bool)) *nodeUpdater
 }
 
 func productionUserHost(state *NodeState) userHost {
@@ -39,6 +40,9 @@ func productionUserHost(state *NodeState) userHost {
 		privileges: checkNodePrivileges,
 		endpoint:   productionTunnelEndpoint(),
 		report:     func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) },
+		updater: func(quiesce func() (func(), bool)) *nodeUpdater {
+			return productionNodeUpdater(state, func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) }, quiesce)
+		},
 	}
 }
 
@@ -129,7 +133,26 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 	if err := capNodeLog(host.state.Root); err != nil {
 		host.report("the log could not be trimmed")
 	}
-	return runUserMode(parent, opts.Sweep, host.tunnel(dir), func(ctx context.Context, link net.Conn, account cliowner.Account) error {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	if host.updater != nil {
+		probe := &IdleProbe{}
+		opts.Idle = probe
+		if updater := host.updater(probe.Quiesce); updater != nil {
+			updateDone := make(chan struct{})
+			defer func() {
+				cancel()
+				<-updateDone
+			}()
+			go func() {
+				defer close(updateDone)
+				if updater.run(ctx) {
+					cancel()
+				}
+			}()
+		}
+	}
+	return runUserMode(ctx, opts.Sweep, host.tunnel(dir), func(ctx context.Context, link net.Conn, account cliowner.Account) error {
 		opts.Account = account
 		return opts.serve(ctx, link)
 	})

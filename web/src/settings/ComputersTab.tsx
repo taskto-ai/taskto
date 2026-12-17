@@ -221,6 +221,12 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
                       items={[
                         <Details key="machine" items={[node.os, node.version, node.address]} />,
                         node.install === 'user' && t('settings.computers.installUser'),
+                        node.behind &&
+                          t(
+                            node.install === 'user'
+                              ? 'settings.computers.behindUser'
+                              : 'settings.computers.behindProtected',
+                          ),
                         t('settings.computers.pairedAt', { time: f.dateTime(node.created_at) }),
                         node.confirmed
                           ? served.length > 0
@@ -403,6 +409,14 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
     const server = `--server ${window.location.origin} --code ${made.code}`
     const pair = `sudo taskto node pair ${server}`
     const userCommands = `taskto node pair ${server}\ntaskto node serve`
+    const download = 'https://github.com/taskto-ai/taskto/releases/latest/download'
+    const installer = [
+      `curl -fsSLO ${download}/install-node.sh &&`,
+      `curl -fsSLO ${download}/SHA256SUMS &&`,
+      '[ "$(grep -c \' install-node.sh$\' SHA256SUMS)" = 1 ] &&',
+      "grep ' install-node.sh$' SHA256SUMS | shasum -a 256 -c - &&",
+      `sh install-node.sh ${server}`,
+    ].join('\n')
     return (
       <Dialog
         open
@@ -417,6 +431,11 @@ function PairDialog({ onClose, onMade }: { onClose: () => void; onMade: (until: 
             <CopyButton text={made.code} name={t('settings.computers.codeName')} />
           </div>
           <SetupGuide />
+          <p className="settings-muted">{t('settings.computers.installerCommands')}</p>
+          <pre className="computers-commands">
+            <code>{installer}</code>
+          </pre>
+          <CopyButton text={installer} name={t('settings.computers.installerCommandName')} />
           <p className="settings-muted">{t('settings.computers.userCommands')}</p>
           <pre className="computers-commands">
             <code>{userCommands}</code>

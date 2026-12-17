@@ -175,6 +175,7 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 	if err != nil {
 		return &PermanentError{Err: err}
 	}
+	opts.allowed = host.privileges
 	return runUserMode(parent, opts.Sweep, host.tunnel(store), opts.serve)
 }
 

@@ -229,10 +229,14 @@ func launchWindowsChrome(ctx context.Context, state, explicit string, kind Kind,
 }
 
 func NewWindowsNodeHandler(pin cliowner.Account, state, explicit string) (http.Handler, func(), error) {
+	return NewWindowsNodeHandlerChecked(pin, state, explicit, func() error { return privcheck.CheckNode(windows.GetCurrentProcessToken()) })
+}
+
+func NewWindowsNodeHandlerChecked(pin cliowner.Account, state, explicit string, allowed func() error) (http.Handler, func(), error) {
 	if !pin.Valid() {
 		return nil, nil, ErrUnavailable
 	}
-	if err := privcheck.CheckNode(windows.GetCurrentProcessToken()); err != nil {
+	if err := allowed(); err != nil {
 		return nil, nil, err
 	}
 	sid, err := winsec.UserSID(windows.GetCurrentProcessToken())
@@ -250,7 +254,7 @@ func NewWindowsNodeHandler(pin cliowner.Account, state, explicit string) (http.H
 			return program != "" && (kind == Testing || kind == Personal && windowsDisplay())
 		},
 		open: func(ctx context.Context, account cliowner.Account, kind Kind) (*cdp, io.Closer, error) {
-			if err := privcheck.CheckNode(windows.GetCurrentProcessToken()); err != nil {
+			if allowed() != nil {
 				return nil, nil, ErrUnavailable
 			}
 			b, err := launchWindowsChrome(ctx, state, program, kind, account)

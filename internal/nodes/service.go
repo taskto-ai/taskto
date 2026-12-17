@@ -57,10 +57,20 @@ type Service struct {
 	approvals   atomic.Pointer[ApprovalAccess]
 	sender      atomic.Pointer[WakeSender]
 	toolCalls   map[int64]int
+	version     atomic.Pointer[string]
 
 	mu     sync.Mutex
 	closed bool
 	work   sync.WaitGroup
+}
+
+func (s *Service) SetServerVersion(version string) { s.version.Store(&version) }
+
+func (s *Service) serverVersion() string {
+	if v := s.version.Load(); v != nil {
+		return *v
+	}
+	return ""
 }
 
 func New(db *sql.DB, key *serverkey.Key) *Service {

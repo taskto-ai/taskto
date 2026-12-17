@@ -25,10 +25,33 @@ type accountWitness struct {
 	HomeIno       uint64 `json:"home_ino"`
 	BirthSec      int64  `json:"birth_sec"`
 	BirthNsec     uint32 `json:"birth_nsec"`
+
+	NodeGeneratedUID string `json:"node_generated_uid,omitempty"`
+	GateGeneratedUID string `json:"gate_generated_uid,omitempty"`
+	NodeUID          uint32 `json:"node_uid,omitempty"`
+	NodeHome         string `json:"node_home,omitempty"`
+}
+
+func validGeneratedUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, c := range s {
+		switch {
+		case i == 8 || i == 13 || i == 18 || i == 23:
+			if c != '-' {
+				return false
+			}
+		case (c < '0' || c > '9') && (c < 'A' || c > 'F'):
+			return false
+		}
+	}
+	return true
 }
 
 func (w accountWitness) valid() bool {
-	return validWitnessLogin(w.NodeLogin) && w.HomeIno != 0 && w.BirthSec > 0
+	generated := func(s string) bool { return s == "" || validGeneratedUID(s) }
+	return validWitnessLogin(w.NodeLogin) && w.HomeIno != 0 && w.BirthSec > 0 && generated(w.NodeGeneratedUID) && generated(w.GateGeneratedUID)
 }
 
 func decodeAccountWitness(data []byte) (accountWitness, error) {

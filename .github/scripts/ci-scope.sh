@@ -1,36 +1,70 @@
 #!/bin/sh
-# Which halves of CI a pull request needs, from the paths it changes (one per line on stdin).
-# Prints "go=<true|false>", "web=<true|false>" and "e2e=<true|false>", for $GITHUB_OUTPUT:
-#   go   the Go tests and the jobs that run Go code;
-#   web  the web app's and the agent's typecheck, build and tests;
-#   e2e  the end to end tests, which run the browser against the server built with the web app
-#        in it, so they need what the web app needs and also every file the server is built
-#        from (its Go code, its embedded files and its migrations).
-#
-# A path that is only Go test code, a doc or a deploy script needs only the Go half. Anything
-# this script doesn't name runs everything, and so does an empty list. The two trees read
-# each other's files, so those files run both halves:
-#   - the web tests and i18n check read these Go files (cmd/taskto/ci_scope_test.go checks
-#     that every Go file they read is listed here);
-#   - the Go tests read the web app's translations and generated types, the agent's files
-#     and the docs.
+# One changed path per line, relative to the checkout. Combine the requirements
+# of both sides of renames and of every change in a merge group.
 set -eu
 
 go=false
 web=false
 e2e=false
+golint=false
+race=false
+windows=false
+agent=false
+isolation=false
+service=false
+network=false
+install=false
+backup=false
 
+# A production change can affect every test that runs the server. The web
+# checks also read specific Go files, guarded by cmd/taskto/ci_scope_test.go.
+server() {
+  go=true
+  golint=true
+  e2e=true
+  race=true
+  windows=true
+  agent=true
+  isolation=true
+  service=true
+  network=true
+  install=true
+  backup=true
+}
+
+# Shared helpers and fixtures can affect any test of their package.
+go_test() {
+  go=true
+  golint=true
+  case "$1" in
+    internal/serversettings/defaults_test.go | internal/apps/testdata/* | internal/desk/testdata/* | internal/datasource/testdata/* | internal/conversations/testdata/* | internal/credscan/testdata/*) web=true ;;
+  esac
+  case "$1" in
+    internal/cliaccounts/*) race=true; agent=true ;;
+    internal/agentrt/*) agent=true; windows=true ;;
+    internal/providers/* | internal/conversations/* | internal/routines/*) agent=true ;;
+    cmd/taskto/*) agent=true; backup=true; windows=true ;;
+    internal/cliworker/*) isolation=true; windows=true ;;
+    internal/nodes/*) isolation=true; service=true; windows=true ;;
+    internal/win*/* | internal/privcheck/* | internal/browser/*) windows=true ;;
+  esac
+}
+
+seen=false
 while IFS= read -r path; do
+  seen=true
   case "$path" in
     .github/*)
-      go=true
+      server
       web=true
-      e2e=true
       ;;
     web/src/api.gen.ts | web/src/settings/serverSettings.gen.ts | web/src/i18n/locales/*)
       go=true
       web=true
       e2e=true
+      ;;
+    web/src/*.test.ts | web/src/*.test.tsx)
+      web=true
       ;;
     web/*)
       web=true
@@ -39,49 +73,77 @@ while IFS= read -r path; do
     agent/*)
       go=true
       web=true
-      e2e=true
+      agent=true
       ;;
     docs/install.md | docs/configuration.md)
       go=true
       web=true
       ;;
+    deploy/worker-firewall.sh | deploy/worker-network-test.sh)
+      go=true
+      network=true
+      ;;
+    deploy/install-start-test.sh)
+      go=true
+      install=true
+      ;;
+    deploy/*)
+      go=true
+      ;;
+    .golangci.yml)
+      golint=true
+      ;;
+    internal/apierr/codes.go | internal/auth/locale.go | internal/audit/schema.go | internal/serversettings/registry.go | internal/apps/data_sources.go | internal/apps/templates/* | internal/agenttools/tools.json | internal/mail/locales/*)
+      server
+      web=true
+      ;;
+    internal/webui/placeholder/* | internal/webui/dist/*)
+      server
+      ;;
+    internal/*/testdata/* | cmd/*/testdata/*)
+      go_test "$path"
+      ;;
+    internal/*_windows.go | cmd/*_windows.go | internal/*_windows_test.go | cmd/*_windows_test.go)
+      windows=true
+      ;;
+    internal/*_darwin.go | cmd/*_darwin.go | internal/*_darwin_test.go | cmd/*_darwin_test.go)
+      golint=true
+      ;;
+    internal/*_test.go | cmd/*_test.go)
+      go_test "$path"
+      ;;
     docs/* | *.md)
       go=true
       ;;
-    internal/apierr/codes.go | internal/auth/locale.go | internal/audit/schema.go | internal/serversettings/registry.go | internal/apps/data_sources.go | internal/apps/templates/* | internal/agenttools/* | internal/mail/locales/*)
-      go=true
+    internal/agenttools/*)
+      server
       web=true
-      e2e=true
-      ;;
-    internal/webui/placeholder/* | internal/webui/dist/*)
-      go=true
-      e2e=true
-      ;;
-    internal/serversettings/defaults_test.go | internal/apps/testdata/* | internal/desk/testdata/* | internal/datasource/testdata/* | internal/conversations/testdata/* | internal/credscan/testdata/*)
-      go=true
-      web=true
-      ;;
-    *_test.go | */testdata/* | deploy/*)
-      go=true
       ;;
     internal/* | cmd/*)
-      go=true
-      e2e=true
+      server
       ;;
     *)
-      go=true
+      server
       web=true
-      e2e=true
       ;;
   esac
 done
 
-if [ "$go" = false ] && [ "$web" = false ] && [ "$e2e" = false ]; then
-  go=true
+# Missing or unreadable diff, and pushes to main, take the full suite.
+if [ "$seen" = false ]; then
+  server
   web=true
-  e2e=true
 fi
 
 echo "go=$go"
 echo "web=$web"
 echo "e2e=$e2e"
+echo "golint=$golint"
+echo "race=$race"
+echo "windows=$windows"
+echo "agent=$agent"
+echo "isolation=$isolation"
+echo "service=$service"
+echo "network=$network"
+echo "install=$install"
+echo "backup=$backup"
