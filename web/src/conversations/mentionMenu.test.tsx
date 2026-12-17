@@ -550,3 +550,79 @@ test.each([true, false])('Enter sends a literal path without selecting a skill (
     expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ content: 'Check /estimate' }),
   )
 })
+
+const card = { space_id: 3, space_name: 'Team', board_id: 4, board_name: 'Launch', card_id: 9, title: 'Fix login' }
+
+test('hash searches cards and inserts a link to the card; Enter alone still sends', async () => {
+  const { box, calls } = setUp({ 'GET /api/workspaces/1/search/cards': { body: { results: [card] } } })
+  type(box, '#')
+  expect((await screen.findByRole('status')).textContent).toBe('Type to search cards')
+  type(box, 'see #fix')
+  const option = await screen.findByRole('option', { name: /Fix login/ })
+  expect(option.textContent).toContain('Team / Launch')
+  expect(screen.getByRole('listbox', { name: 'Cards' })).toBeTruthy()
+  expect(calls.some((c) => c.path === '/api/workspaces/1/search/cards?q=fix&limit=8')).toBe(true)
+  fireEvent.keyDown(box, { key: 'Tab' })
+  expect(box.value).toBe('see [Fix login](/w/1/boards/3%3A4%3A9) ')
+
+  type(box, 'issue #fix')
+  await screen.findByRole('option', { name: /Fix login/ })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() => expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ content: 'issue #fix' }))
+})
+
+test('hash says when no card matches, and notes never search cards', async () => {
+  const { box, calls } = setUp({ 'GET /api/workspaces/1/search/cards': { body: { results: [] } } })
+  type(box, '#zzz')
+  expect((await screen.findByRole('status')).textContent).toBe('No cards match')
+  fireEvent.keyDown(box, { key: 'Escape' })
+  expect(screen.queryByRole('status')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Add a note (the agent won’t see it)' }))
+  type(box, '#abc')
+  await new Promise((r) => setTimeout(r, 200))
+  expect(calls.filter((c) => c.path.includes('/search/cards')).map((c) => c.path)).toEqual([
+    '/api/workspaces/1/search/cards?q=zzz&limit=8',
+  ])
+})
+
+test('a bare @ lists recent files from my space and shared ones, newest first', async () => {
+  const space = (id: number, kind: 'private' | 'shared', name: string) => ({
+    id,
+    workspace_id: 1,
+    kind,
+    name,
+    archived_at: null,
+    access: 'write',
+  })
+  const recent = (path: string, time: string) => ({ path, version: 'v', size: 1, versioned: true, time })
+  const { box } = setUp({
+    'GET /api/workspaces/1/spaces': {
+      body: {
+        spaces: [
+          space(3, 'shared', 'Team'),
+          space(2, 'private', 'Me'),
+          { ...space(5, 'shared', 'Old'), archived_at: 'x' },
+        ],
+      },
+    },
+    'GET /api/workspaces/1/spaces/2/recent-documents': {
+      body: { docs: [recent('notes/mine.md', '2026-12-02T00:00:00Z')] },
+    },
+    'GET /api/workspaces/1/spaces/3/recent-documents': { body: { docs: [recent('plan.md', '2026-12-03T00:00:00Z')] } },
+    'GET /api/workspaces/1/spaces/5/recent-documents': { body: { docs: [recent('gone.md', '2026-12-04T00:00:00Z')] } },
+  })
+  type(box, '@')
+  await waitFor(() => expect(labels()).toHaveLength(2))
+  expect(labels()[0]).toContain('Team / plan.md')
+  expect(labels()[1]).toContain('notes/mine.md')
+  fireEvent.click(screen.getAllByRole('option')[0])
+  expect(box.value).toBe('[plan.md](/w/1/knowledge/3%3Aplan.md) ')
+})
+
+test('slash with no skills at all says where to add one', async () => {
+  const { box } = setUp({ [available]: { body: { skills: [] } } })
+  type(box, '/')
+  expect((await screen.findByRole('status')).textContent).toContain('Settings → Skills')
+  type(box, '/abc')
+  await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+})

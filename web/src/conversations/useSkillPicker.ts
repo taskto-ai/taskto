@@ -74,5 +74,6 @@ export function useSkillPicker(workspace: number, base: string, text: string, ca
     if (controller.signal.aborted || !latest.same()) return
     return !!result?.skills.some((s) => s.id === selected.id && s.name === selected.name)
   }
-  return { active, items, verify }
+  const none = active !== null && latest !== null && latest.skills.length === 0 && active.query === ''
+  return { active, items, verify, none }
 }

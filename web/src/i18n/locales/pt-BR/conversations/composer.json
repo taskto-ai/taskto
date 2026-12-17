@@ -18,7 +18,7 @@
       "steerDescription": "O agente considera no próximo passo",
       "queueDescription": "Espera o agente terminar a resposta",
       "mention": "Mencionar pessoa, agente, documento ou conversa",
-      "keyboard": "Digite / para ver as habilidades. Enter envia. Shift+Enter inicia uma nova linha.",
+      "keyboard": "Digite / para habilidades, @ para pessoas e arquivos, # para cartões. Enter envia. Shift+Enter inicia uma nova linha.",
       "skillFolder": "Pasta no espaço {id}",
       "skillSpace": "Espaço nº {id}",
       "useSkill": "Use a habilidade {name}.",
@@ -35,7 +35,10 @@
       "requestTitle": "O agente solicita a chave {name}",
       "requestHint": "Onde encontrar, segundo o agente: {where}",
       "requestValue": "Valor da chave",
-      "requestPrivacy": "Confira o pedido antes de salvar. O agente recebe apenas o nome. Salvar não concede acesso. O pedido expira após 50 segundos."
+      "requestPrivacy": "Confira o pedido antes de salvar. O agente recebe apenas o nome. Salvar não concede acesso. O pedido expira após 50 segundos.",
+      "noSkills": "Você ainda não tem habilidades. Adicione uma em Configurações → Habilidades.",
+      "cardPrompt": "Digite para buscar cartões",
+      "noCards": "Nenhum cartão encontrado"
     }
   }
 }

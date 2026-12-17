@@ -18,7 +18,7 @@
       "steerDescription": "The agent takes it in at its next step",
       "queueDescription": "Waits until the agent has finished its reply",
       "mention": "Mention a person, agent, document or conversation",
-      "keyboard": "Type / for skills. Enter sends. Shift+Enter starts a new line.",
+      "keyboard": "Type / for skills, @ for people and files, # for cards. Enter sends. Shift+Enter starts a new line.",
       "skillFolder": "Folder in space {id}",
       "skillSpace": "Space {id}",
       "useSkill": "Use the {name} skill.",
@@ -35,7 +35,10 @@
       "requestTitle": "The agent requests a key named {name}",
       "requestHint": "Where to find it (from the agent): {where}",
       "requestValue": "Key value",
-      "requestPrivacy": "Check the request before saving. Only the name goes to the agent. Saving grants no access. This request expires after 50 seconds."
+      "requestPrivacy": "Check the request before saving. Only the name goes to the agent. Saving grants no access. This request expires after 50 seconds.",
+      "noSkills": "You have no skills yet. Add one in Settings → Skills.",
+      "cardPrompt": "Type to search cards",
+      "noCards": "No cards match"
     }
   }
 }

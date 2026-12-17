@@ -10,12 +10,16 @@ export function optionId(id: string, n: number): string {
 
 export function MentionMenu({
   id,
+  label,
+  note,
   items,
   current,
   onChoose,
   onDismiss,
 }: {
   id: string
+  label: string
+  note?: string | null
   items: MentionItem[]
   current: number
   onChoose: (item: MentionItem) => void
@@ -83,10 +87,11 @@ export function MentionMenu({
       popover="manual"
       className="ui-chat-mention-menu"
       id={`${id}-menu`}
-      role="listbox"
-      aria-label={t(items[0]?.kind === 'skill' ? 'conversations.mentionGroup.skill' : 'conversations.mentionMenu')}
+      role={items.length > 0 ? 'listbox' : 'status'}
+      aria-label={label}
       onMouseDown={(e) => e.preventDefault()}
     >
+      {items.length === 0 && note && <p className="ui-chat-mention-note">{note}</p>}
       {MENTION_KINDS.map((kind) => {
         const group = items.map((item, n) => ({ item, n })).filter(({ item }) => item.kind === kind)
         if (group.length === 0) return null
