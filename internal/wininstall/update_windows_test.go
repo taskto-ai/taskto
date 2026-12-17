@@ -289,7 +289,7 @@ func TestInterruptedUpdateIsRecoveredAtEveryStep(t *testing.T) {
 		{"killed after staging both copies", "before", "after", "before", nil, []string{"start before"}, "before", nil},
 		{"killed after the swap", "after", "", "before", nil, []string{"start after"}, "after", nil},
 		{"the swapped program does not start", "after", "", "before", map[int]bool{1: true}, []string{"start after", "stop after", "start before"}, "before", nil},
-		{"the old program cannot be restored", "after", "", "before", map[int]bool{1: true, 3: true}, []string{"start after", "stop after", "start before"}, "after", ErrRestore},
+		{"the old program cannot be restored", "after", "", "before", map[int]bool{1: true, 3: true}, []string{"start after", "stop after", "start before"}, "before", ErrRestore},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, _ := programs(t)
@@ -316,7 +316,7 @@ func TestInterruptedUpdateIsRecoveredAtEveryStep(t *testing.T) {
 					t.Fatal("kept", name)
 				}
 			}
-			probe.calls = nil
+			probe.calls, probe.fail = nil, nil
 			must(t, recoverStaged(t.Context(), p, probe))
 			if len(probe.calls) != 0 {
 				t.Fatal("recovery is not idempotent", probe.calls)
