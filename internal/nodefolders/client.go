@@ -21,6 +21,7 @@ const (
 	callTimeout     = 45 * time.Second
 	transferTimeout = 2 * time.Minute
 	finishTimeout   = 15 * time.Minute
+	commitTimeout   = 30 * time.Second
 	listReplyLimit  = 1 << 20
 	errorReplyLimit = 16 << 10
 	uploadTries     = 4
@@ -265,7 +266,11 @@ func (c *Client) uploadAppend(ctx context.Context, folder, id string, offset, to
 
 func (c *Client) uploadStep(ctx context.Context, folder, id, step string, spec UploadSpec) (FileState, error) {
 	var out FileState
-	if err := c.json(ctx, http.MethodPost, c.base(folder)+"/uploads/"+url.PathEscape(id)+"/"+step, nil, &out, finishTimeout, cliworker.NodeMaxSmallReply); err != nil {
+	timeout := finishTimeout
+	if step == "commit" {
+		timeout = commitTimeout
+	}
+	if err := c.json(ctx, http.MethodPost, c.base(folder)+"/uploads/"+url.PathEscape(id)+"/"+step, nil, &out, timeout, cliworker.NodeMaxSmallReply); err != nil {
 		return FileState{}, err
 	}
 	if out.Path != spec.Path || out.Size != spec.Size || out.SHA256 != spec.SHA256 {

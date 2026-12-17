@@ -2,8 +2,9 @@
 -- and its paths live on the computer, in node.json; the server keeps only the id the computer made
 -- for it (16 hexadecimal digits), the label the person saw when they shared it, and whether they
 -- allowed writing. The server never has a path and names a folder only by this id. The row is the
--- person's consent, made with their password again; it ends when they remove it or when the computer
--- is removed.
+-- person's consent, made with their password again; it ends when they remove it, when the computer
+-- is removed or when its last workspace grant is taken away. A share's id is never given twice, so
+-- a transfer that began under a share that was removed and made again can tell the two apart.
 CREATE TABLE node_folders (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     node_id    INTEGER NOT NULL REFERENCES nodes (id) ON DELETE CASCADE,
@@ -21,4 +22,10 @@ CREATE TRIGGER node_folders_node_removed AFTER UPDATE OF removed_at ON nodes
 WHEN NEW.removed_at IS NOT NULL AND OLD.removed_at IS NULL
 BEGIN
     DELETE FROM node_folders WHERE node_id = NEW.id;
+END;
+
+CREATE TRIGGER node_folders_last_grant_removed AFTER DELETE ON node_workspaces
+WHEN NOT EXISTS (SELECT 1 FROM node_workspaces WHERE node_id = OLD.node_id)
+BEGIN
+    DELETE FROM node_folders WHERE node_id = OLD.node_id;
 END;

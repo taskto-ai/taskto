@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,13 +24,37 @@ import (
 type folderList struct {
 	mu      sync.Mutex
 	folders []nodefolders.Folder
+	calls   int
+	hook    func(call int)
 }
 
 func (l *folderList) Folders() ([]nodefolders.Folder, error) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	return append([]nodefolders.Folder(nil), l.folders...), nil
+	l.calls++
+	call, hook := l.calls, l.hook
+	out := append([]nodefolders.Folder(nil), l.folders...)
+	l.mu.Unlock()
+	if hook != nil {
+		hook(call)
+	}
+	return out, nil
 }
+
+func (l *folderList) pauseAt(call int) (reached <-chan struct{}, release func()) {
+	arrived, hold := make(chan struct{}), make(chan struct{})
+	l.mu.Lock()
+	l.calls = 0
+	l.hook = func(n int) {
+		if n == call {
+			close(arrived)
+			<-hold
+		}
+	}
+	l.mu.Unlock()
+	return arrived, func() { close(hold) }
+}
+
+func (l *folderList) Guard() *nodefolders.Guard { return nil }
 
 func (l *folderList) set(folders ...nodefolders.Folder) {
 	l.mu.Lock()
@@ -86,7 +111,10 @@ func newSharing(t *testing.T) *sharing {
 	if w := f.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", n.NodeID), `{"password":"`+testPassword+`","workspaces":[1]}`, 1, "192.0.2.1:1"); w.Code != 204 {
 		t.Fatalf("confirm: %d", w.Code)
 	}
-	base := t.TempDir()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	shared := filepath.Join(base, "shared")
 	readOnly := filepath.Join(base, "readonly")
 	for _, dir := range []string{shared, readOnly} {
@@ -112,8 +140,12 @@ func (s *sharing) path(suffix string) string {
 }
 
 func (s *sharing) share(user int, folder, password string) int {
-	body := fmt.Sprintf(`{"folder":%q,"password":%q}`, folder, password)
-	return s.request("POST", s.path(""), body, user, "192.0.2.1:1").Code
+	return s.shareAs(user, folder, folder == readWriteFolder, password).Code
+}
+
+func (s *sharing) shareAs(user int, folder string, write bool, password string) *httptest.ResponseRecorder {
+	body := fmt.Sprintf(`{"folder":%q,"write":%t,"password":%q}`, folder, write, password)
+	return s.request("POST", s.path(""), body, user, "192.0.2.1:1")
 }
 
 func (s *sharing) rows() int { return s.count(`SELECT count(*) FROM node_folders`) }
@@ -364,5 +396,154 @@ func TestFolderRoutesAreSessionOnlyAndCSRFGuarded(t *testing.T) {
 	}
 	if s.rows() != 0 {
 		t.Fatal("a bearer request shared a folder")
+	}
+}
+
+func TestAFolderIsSharedOnlyInTheModeThePersonConfirmed(t *testing.T) {
+	s := newSharing(t)
+	s.online(1)
+	if w := s.shareAs(1, readWriteFolder, false, testPassword); w.Code != 409 || !strings.Contains(w.Body.String(), "node_folder_changed") {
+		t.Fatalf("a folder shown read-only that is read-write now: %d %s", w.Code, w.Body)
+	}
+	if w := s.shareAs(1, readOnlyFolder, true, testPassword); w.Code != 409 || !strings.Contains(w.Body.String(), "node_folder_changed") {
+		t.Fatalf("a folder shown read-write that is read-only now: %d %s", w.Code, w.Body)
+	}
+	body := fmt.Sprintf(`{"folder":%q,"password":%q}`, readWriteFolder, testPassword)
+	if w := s.request("POST", s.path(""), body, 1, "192.0.2.1:1"); w.Code != 400 {
+		t.Fatalf("a share that says nothing of the mode: %d %s", w.Code, w.Body)
+	}
+	if s.rows() != 0 || s.events("node_folder_shared") != 0 {
+		t.Fatal("a refused share left a row or an audit event")
+	}
+	if w := s.shareAs(1, readWriteFolder, true, testPassword); w.Code != 204 {
+		t.Fatalf("the confirmed mode: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestTakingAwayTheLastWorkspaceGrantDropsTheSharedFolders(t *testing.T) {
+	s := newSharing(t)
+	s.online(1)
+	mustExec(t, s.raw, `INSERT INTO node_workspaces(node_id,user_id,workspace_id) VALUES(?,1,3)`, s.node)
+	if code := s.share(1, readWriteFolder, testPassword); code != 204 {
+		t.Fatalf("share: %d", code)
+	}
+	mustExec(t, s.raw, `DELETE FROM node_workspaces WHERE node_id=? AND workspace_id=3`, s.node)
+	if s.rows() != 1 {
+		t.Fatalf("a folder was dropped while a workspace was still served: %d rows", s.rows())
+	}
+	mustExec(t, s.raw, `DELETE FROM node_workspaces WHERE node_id=?`, s.node)
+	if s.rows() != 0 {
+		t.Fatalf("the last grant went and %d shared folders stayed", s.rows())
+	}
+	mustExec(t, s.raw, `INSERT INTO node_workspaces(node_id,user_id,workspace_id) VALUES(?,1,1)`, s.node)
+	if s.rows() != 0 {
+		t.Fatal("a restored grant brought the shares back")
+	}
+	if _, err := s.s.FolderAccess(t.Context(), 1, 1, s.node, readWriteFolder, false); !errors.Is(err, nodefolders.ErrWithdrawn) {
+		t.Fatalf("access after the grant came back: %v", err)
+	}
+}
+
+func (s *sharing) pausedWrite(path string) (done <-chan error, release func(), reached <-chan struct{}) {
+	s.t.Helper()
+	client, err := s.s.FolderAccess(s.t.Context(), 1, 1, s.node, readWriteFolder, true)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	reached, release = s.list.pauseAt(3)
+	out := make(chan error, 1)
+	go func() {
+		_, err := client.Upload(s.t.Context(), readWriteFolder, path, false, bytes.NewReader([]byte("held")), 4)
+		out <- err
+	}()
+	return out, release, reached
+}
+
+func TestUnsharingBetweenTheFinishAndTheCommitPublishesNothing(t *testing.T) {
+	s := newSharing(t)
+	s.online(1)
+	if code := s.share(1, readWriteFolder, testPassword); code != 204 {
+		t.Fatalf("share: %d", code)
+	}
+	done, release, reached := s.pausedWrite("held.txt")
+	<-reached
+	if w := s.request("DELETE", s.path("/"+readWriteFolder), "", 1, "192.0.2.1:1"); w.Code != 204 {
+		t.Fatalf("unshare: %d", w.Code)
+	}
+	release()
+	if err := <-done; !errors.Is(err, nodefolders.ErrWithdrawn) {
+		t.Fatalf("a write whose share was removed meanwhile: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(s.shared, "held.txt")); err == nil {
+		t.Fatal("the file was published after the share was removed")
+	}
+}
+
+func TestAFolderSharedAgainDuringAWriteDoesNotTakeTheOldWritePublished(t *testing.T) {
+	s := newSharing(t)
+	s.online(1)
+	if code := s.share(1, readWriteFolder, testPassword); code != 204 {
+		t.Fatalf("share: %d", code)
+	}
+	done, release, reached := s.pausedWrite("again.txt")
+	<-reached
+	if w := s.request("DELETE", s.path("/"+readWriteFolder), "", 1, "192.0.2.1:1"); w.Code != 204 {
+		t.Fatalf("unshare: %d", w.Code)
+	}
+	if code := s.share(1, readWriteFolder, testPassword); code != 204 {
+		t.Fatalf("share again: %d", code)
+	}
+	release()
+	if err := <-done; !errors.Is(err, nodefolders.ErrWithdrawn) {
+		t.Fatalf("a write begun under the old share: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(s.shared, "again.txt")); err == nil {
+		t.Fatal("the old write was published under the new share")
+	}
+	fresh, err := s.s.FolderAccess(t.Context(), 1, 1, s.node, readWriteFolder, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fresh.Upload(t.Context(), readWriteFolder, "again.txt", false, bytes.NewReader([]byte("held")), 4); err != nil {
+		t.Fatalf("a write under the new share: %v", err)
+	}
+}
+
+func TestUnsharingWaitsForAWriteThatIsBeingPublished(t *testing.T) {
+	s := newSharing(t)
+	s.online(1)
+	if code := s.share(1, readWriteFolder, testPassword); code != 204 {
+		t.Fatalf("share: %d", code)
+	}
+	client, err := s.s.FolderAccess(t.Context(), 1, 1, s.node, readWriteFolder, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reached, release := s.list.pauseAt(4)
+	written := make(chan error, 1)
+	go func() {
+		_, err := client.Upload(t.Context(), readWriteFolder, "landing.txt", false, bytes.NewReader([]byte("held")), 4)
+		written <- err
+	}()
+	<-reached
+	unshared := make(chan error, 1)
+	go func() { unshared <- s.s.Unshare(t.Context(), 1, s.node, readWriteFolder) }()
+	select {
+	case err := <-unshared:
+		t.Fatalf("the unshare answered while a write was being published: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	release()
+	if err := <-written; err != nil {
+		t.Fatalf("the write that was already being published: %v", err)
+	}
+	if err := <-unshared; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(s.shared, "landing.txt")); err != nil {
+		t.Fatalf("the file that was being published is not there: %v", err)
+	}
+	if _, err := client.Upload(t.Context(), readWriteFolder, "after.txt", false, bytes.NewReader([]byte("late")), 4); !errors.Is(err, nodefolders.ErrWithdrawn) {
+		t.Fatalf("a write after the unshare answered: %v", err)
 	}
 }

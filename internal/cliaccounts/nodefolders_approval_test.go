@@ -24,6 +24,8 @@ func (d diskSource) Folders() ([]nodefolders.Folder, error) {
 	return []nodefolders.Folder{{ID: diskFolder, Label: "Projects", Path: d.dir, Write: true}}, nil
 }
 
+func (diskSource) Guard() *nodefolders.Guard { return nil }
+
 type diskRoundTrip struct {
 	h        http.Handler
 	identity string
@@ -46,7 +48,10 @@ type computerDisk struct {
 
 func newComputerDisk(t *testing.T, user, workspace int64) *computerDisk {
 	t.Helper()
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	identity := "0123456789abcdef0123456789abcdef"
 	h, err := nodefolders.NewNodeHandler(diskSource{dir: dir}, cliowner.Account{User: user, Identity: identity})
 	if err != nil {

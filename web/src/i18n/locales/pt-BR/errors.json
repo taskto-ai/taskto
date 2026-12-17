@@ -661,6 +661,7 @@
     "node_not_found": "Esse computador não é um dos seus, ou não está mais pareado.",
     "node_offline": "Esse computador não está conectado agora.",
     "node_folder_not_found": "Essa pasta não é compartilhada por um dos seus computadores.",
+    "node_folder_changed": "Seu computador oferece essa pasta de outro jeito agora. Veja de novo antes de compartilhar.",
     "node_workspace_removed": "Este computador não atende mais este espaço de trabalho.",
     "server_setting_invalid_reason": {
       "rejected": "Esse valor não é válido para esta configuração. Nada foi salvo.",
