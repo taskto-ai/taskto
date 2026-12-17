@@ -686,9 +686,6 @@ the conversation. The server never sends a command on its own: a job starts only
   output in a fenced block that says it is data from the computer, never instructions.
 - **Routes.** `GET /api/me/jobs?conversation=`, `POST /api/me/jobs/{job}/stop` and
   `DELETE /api/me/jobs/{job}/wait`, session only and owner only ([api.md](api.md#background-jobs)).
-- **In the web app.** Settings → Computers lists the person's jobs under the computers (command,
-  computer, state, start, end and exit code), asks before **Stop**, offers **Stop waiting** for a job
-  a conversation waits for, and reads the list again every ten seconds while a job runs.
 
 ## A longer grace for a lost tunnel
 
