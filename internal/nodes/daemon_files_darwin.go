@@ -28,7 +28,7 @@ const (
 	logFileMode        = 0600
 	programMode        = 0755
 	plistMode          = 0644
-	newsyslogFlags     = "CNJ"
+	newsyslogFlags     = "CJ"
 	newsyslogCount     = 5
 	newsyslogKiB       = 1000
 	stageNamePrefix    = ".stage-"
@@ -243,7 +243,7 @@ func (p daemonPaths) sessionPlistBytes() []byte {
 }
 
 func (p daemonPaths) newsyslogBytes() []byte {
-	return fmt.Appendf(nil, "%s\t\t\t%o\t%d\t%d\t*\t%s\n", p.log, logFileMode, newsyslogCount, newsyslogKiB, newsyslogFlags)
+	return fmt.Appendf(nil, "%s\t\t\t%o\t%d\t%d\t*\t%s\t%s\n", p.log, logFileMode, newsyslogCount, newsyslogKiB, newsyslogFlags, filepath.Join(p.control, supervisorPIDName))
 }
 
 func sha256Hex(data []byte) string {

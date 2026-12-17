@@ -352,9 +352,12 @@ slice 15):
   saying it removed everything. Every step is safe to run twice, and an uninstall with no `daemon.json`
   removes only what the account records name.
 - **Log.** `/Library/Logs/taskto-node.log` (root, `0600`) with an `/etc/newsyslog.d/<label>.conf` entry
-  (5 files of 1000 KiB, bzip2, no signal). launchd keeps its descriptor on the file it opened, so a
-  rotated log is written to until the daemon restarts; the supervisor of slice 10 should open the log
-  itself and reopen it on `SIGHUP`, and the entry then names its pid file.
+  (5 files of 1000 KiB, bzip2). launchd keeps its descriptor on the file it opened, so a rotated log
+  would be written to until the daemon restarts. The supervisor (slice 10) therefore opens the log itself
+  (`O_NOFOLLOW`, a regular root-owned file with one link) and puts it on its standard output and error,
+  writes its pid to `supervisor.pid` in the control directory (root's, `0700`, so no one else can name a
+  pid for newsyslog to signal), and opens the log again on `SIGHUP`; the entry names that pid file and no
+  longer says "no signal", so newsyslog's default `SIGHUP` follows each rotation.
 - **Tests.** `TestPrivileged…` in `daemon_privileged_darwin_test.go` run the real thing on the hosted
   VM with labels, plists, logs, rotation entries and directories named `taskto-ci-…`, two built fake node
   programs (`internal/nodes/testdata/fakenode`, linked with different `main.build` strings so they have
@@ -842,6 +845,18 @@ has one and fails, never skips, when it is not what the test says it is.
     privileged job with a fake gate and node programs (the supervisor's `lifecycle` tests the Linux code
     has): a session appearing and ending, the node killed and restarted, a node started under another label
     refused by the gate; the same program started under the same label from a plist of the person's, with other arguments and with a copied binary, refused by the pid binding (path, inode, cdhash, arguments, plist path); an update that restarts the session node and a node of the old cdhash refused by the gate. About 750 lines. Depends on 4, 5, 7, 8, 9 and spike 1.
+    *Built as:* the poll is the wait for `gui/<uid>` before each start (the node's exit ends a run, and `kqueue`
+    `NOTE_EXIT` on the pid bound by the supervisor notices it); the job is `bootstrap`ped when not loaded and
+    always `kickstart -k`ed, so a node left by an earlier supervisor never keeps a dead link; the binding adds
+    the process's pid version (`proc_info`, the audit token's) and the process-protection check of slice 8 to the
+    facts above, and the gate is given the node's pid, start time and pid version through the environment the
+    bootstrap builds, and serves only the process that matches all three and the person's uid; no node is
+    started while the install record says an update is unfinished (the update starts the node itself); the
+    installed file's device and inode are read when the supervisor starts and again at each node start (not
+    recorded at install), and the cdhash compared is the supervisor's own, which is the installed copy's because
+    launchd started it from there. A real session cannot be made or ended on a hosted runner, so the session
+    appearing and ending is tested against a fake `launchctl`, and the rest against the real one. The
+    `launchctl asuser` fallback is not built, since the spike showed `bootstrap gui/<uid>` works.
 11. **Doctor.** The check table above, the log, `needs-admin`. Tested in the privileged job: each check
     passes on a good install and fails with its one fixed line when its cause is made (a changed plist, a
     quarantined copy, an account in a group, the Time Machine exclusion removed, Background Items disabled

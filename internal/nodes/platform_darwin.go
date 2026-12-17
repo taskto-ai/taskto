@@ -1,10 +1,8 @@
 package nodes
 
 import (
-	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -83,20 +81,8 @@ func checkGateStateEntryWith(string, supervisorMetadata, uint32, uint32, func(st
 	return ErrMacOSUnsupported
 }
 
-func prepareNodeChild(context.Context, uint32, uint32, *supervisorIPC) (*exec.Cmd, error) {
-	return nil, ErrMacOSUnsupported
-}
-
 func DiscoverDisplay() ([]string, error) {
 	return browser.AquaSession()
-}
-
-func verifyInstalledAccounts() (supervisorMetadata, error) {
-	return supervisorMetadata{}, ErrMacOSUnsupported
-}
-
-func verifiedLifecycle(func() (supervisorMetadata, error), uint32, uint32, uint32, uint32, string, func(context.Context) error) func(context.Context) error {
-	return func(context.Context) error { return ErrMacOSUnsupported }
 }
 
 var systemLinkRoots = []string{"/var", "/tmp", "/etc"}

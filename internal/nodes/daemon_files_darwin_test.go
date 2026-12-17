@@ -85,8 +85,11 @@ func TestAPathWithMarkupCannotBreakOutOfAPlistString(t *testing.T) {
 
 func TestTheLogRotationEntryNamesTheLogAndKeepsItPrivate(t *testing.T) {
 	got := string(productionDaemonPaths().newsyslogBytes())
-	if got != "/Library/Logs/taskto-node.log\t\t\t600\t5\t1000\t*\tCNJ\n" {
+	if got != "/Library/Logs/taskto-node.log\t\t\t600\t5\t1000\t*\tCJ\t/private/var/run/taskto-node/supervisor.pid\n" {
 		t.Fatalf("%q", got)
+	}
+	if strings.Contains(strings.Fields(got)[5], "N") {
+		t.Fatal("the entry tells newsyslog not to signal the supervisor")
 	}
 }
 
