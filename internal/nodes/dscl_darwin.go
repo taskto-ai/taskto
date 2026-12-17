@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,8 +18,9 @@ import (
 const (
 	dsclProgram        = "/usr/bin/dscl"
 	dsclTimeout        = 60 * time.Second
-	dsclOutputLimit    = 1 << 20
 	dsclReadLimit      = 64 << 10
+	dsclOutputLimit    = dsclReadLimit
+	dsclKillDelay      = 5 * time.Second
 	dsclRecordNotFound = 56
 	dsclNativePrefix   = "dsAttrTypeNative:"
 	dsclStandardPrefix = "dsAttrTypeStandard:"
@@ -31,25 +34,57 @@ var (
 
 type dsclFunc func(args ...string) ([]byte, error)
 
+type cappedBuffer struct {
+	buf    bytes.Buffer
+	limit  int
+	over   bool
+	cancel context.CancelFunc
+}
+
+func (c *cappedBuffer) Write(p []byte) (int, error) {
+	if c.over || c.buf.Len()+len(p) > c.limit {
+		c.over = true
+		c.cancel()
+		return 0, errDsclOutput
+	}
+	return c.buf.Write(p)
+}
+
 func runDscl(args ...string) ([]byte, error) {
+	return runDsclHolding(nil)(args...)
+}
+
+func runDsclHolding(lock *os.File) dsclFunc {
+	return func(args ...string) ([]byte, error) {
+		return runCommand(lock, func(ctx context.Context) *exec.Cmd { return exec.CommandContext(ctx, dsclProgram, args...) })
+	}
+}
+
+func runCommand(lock *os.File, build func(ctx context.Context) *exec.Cmd) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), dsclTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, dsclProgram, args...)
+	cmd := build(ctx)
 	cmd.Env = []string{"LC_ALL=C"}
 	cmd.Dir = "/"
-	out, err := cmd.Output()
+	cmd.WaitDelay = dsclKillDelay
+	if lock != nil {
+		cmd.ExtraFiles = []*os.File{lock}
+	}
+	out := &cappedBuffer{limit: dsclOutputLimit, cancel: cancel}
+	cmd.Stdout = out
+	err := cmd.Run()
 	var exit *exec.ExitError
 	switch {
+	case out.over:
+		return nil, errDsclOutput
 	case errors.As(err, &exit) && exit.ExitCode() == dsclRecordNotFound:
 		return nil, errRecordNotFound
 	case errors.As(err, &exit):
 		return nil, fmt.Errorf("directory services command failed with status %d", exit.ExitCode())
 	case err != nil:
 		return nil, fmt.Errorf("run directory services command: %w", err)
-	case len(out) > dsclOutputLimit:
-		return nil, errDsclOutput
 	}
-	return out, nil
+	return out.buf.Bytes(), nil
 }
 
 func dsclReadKey(key string) string {
@@ -174,9 +209,10 @@ func (p plistTokens) done() error {
 	return nil
 }
 
-func parseDsclValues(out []byte, key string) ([]string, error) {
+func parseDsclRecord(out []byte, requested []string) (map[string][]string, error) {
+	record := map[string][]string{}
 	if len(out) == 0 {
-		return nil, nil
+		return record, nil
 	}
 	if len(out) > dsclReadLimit || !utf8.Valid(out) || bytes.IndexByte(out, 0) >= 0 {
 		return nil, errDsclOutput
@@ -191,36 +227,48 @@ func parseDsclValues(out []byte, key string) ([]string, error) {
 	if _, err = p.start("dict"); err != nil {
 		return nil, err
 	}
-	tok, err := p.next()
-	if err != nil {
-		return nil, errDsclOutput
-	}
-	var values []string
-	if _, isKey := tok.(xml.StartElement); isKey {
-		if tok.(xml.StartElement).Name.Local != "key" {
+	for {
+		tok, err := p.next()
+		if err != nil {
 			return nil, errDsclOutput
 		}
-		name, textErr := p.text("key")
-		if textErr != nil || name != dsclPlistKey(key) {
+		if end, ok := tok.(xml.EndElement); ok {
+			if end.Name.Local != "dict" {
+				return nil, errDsclOutput
+			}
+			break
+		}
+		if start, ok := tok.(xml.StartElement); !ok || start.Name.Local != "key" || start.Name.Space != "" || len(record) >= dsclValuesLimit {
+			return nil, errDsclOutput
+		}
+		name, err := p.text("key")
+		if err != nil || (requested != nil && !slices.Contains(requested, name)) {
+			return nil, errDsclOutput
+		}
+		if _, dup := record[name]; dup {
 			return nil, errDsclOutput
 		}
 		if _, err = p.start("array"); err != nil {
 			return nil, err
 		}
-		if values, err = p.strings(); err != nil || len(values) == 0 {
+		values, err := p.strings()
+		if err != nil || len(values) == 0 {
 			return nil, errDsclOutput
 		}
-		if tok, err = p.next(); err != nil {
-			return nil, errDsclOutput
-		}
-	}
-	if end, ok := tok.(xml.EndElement); !ok || end.Name.Local != "dict" {
-		return nil, errDsclOutput
+		record[name] = values
 	}
 	if err = p.end("plist"); err != nil {
 		return nil, err
 	}
-	return values, p.done()
+	return record, p.done()
+}
+
+func parseDsclValues(out []byte, key string) ([]string, error) {
+	record, err := parseDsclRecord(out, []string{dsclPlistKey(key)})
+	if err != nil {
+		return nil, err
+	}
+	return record[dsclPlistKey(key)], nil
 }
 
 func parseDsclValue(out []byte, key string) (string, bool, error) {

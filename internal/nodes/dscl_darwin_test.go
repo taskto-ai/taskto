@@ -1,9 +1,12 @@
 package nodes
 
 import (
+	"context"
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 const adminRecordNames = `<?xml version="1.0" encoding="UTF-8"?>
@@ -163,5 +166,32 @@ func TestTheRealDirectoryAnswersAsTheParserExpects(t *testing.T) {
 	}
 	if _, err = runDscl(".", "-list", "/NoSuchRecordType"); err == nil || errors.Is(err, errRecordNotFound) {
 		t.Fatalf("another failure: %v", err)
+	}
+}
+
+func TestOutputOverTheLimitKillsTheChildAndIsRefused(t *testing.T) {
+	started := time.Now()
+	out, err := runCommand(nil, func(ctx context.Context) *exec.Cmd { return exec.CommandContext(ctx, "/usr/bin/yes") })
+	if !errors.Is(err, errDsclOutput) || out != nil {
+		t.Fatalf("endless output: %d bytes, %v", len(out), err)
+	}
+	if time.Since(started) > 20*time.Second {
+		t.Errorf("the child ran for %v", time.Since(started))
+	}
+	over := func(ctx context.Context) *exec.Cmd {
+		return exec.CommandContext(ctx, "/usr/bin/head", "-c", "65537", "/dev/zero")
+	}
+	if out, err = runCommand(nil, over); !errors.Is(err, errDsclOutput) || out != nil {
+		t.Fatalf("one byte over: %d bytes, %v", len(out), err)
+	}
+	exact := func(ctx context.Context) *exec.Cmd {
+		return exec.CommandContext(ctx, "/usr/bin/head", "-c", "65536", "/dev/zero")
+	}
+	if out, err = runCommand(nil, exact); err != nil || len(out) != dsclOutputLimit {
+		t.Fatalf("exactly the limit: %d bytes, %v", len(out), err)
+	}
+	small := func(ctx context.Context) *exec.Cmd { return exec.CommandContext(ctx, "/bin/echo", "ok") }
+	if out, err = runCommand(nil, small); err != nil || string(out) != "ok\n" {
+		t.Fatalf("a small output: %q %v", out, err)
 	}
 }

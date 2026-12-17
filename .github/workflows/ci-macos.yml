@@ -14,10 +14,10 @@ name: CI macOS
 on:
   push:
     branches: [main]
-    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml']
+    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/scripts/macos-ci-leftovers.sh']
   pull_request:
     branches: [main]
-    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml']
+    paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/scripts/macos-ci-leftovers.sh']
 
 permissions:
   contents: read
@@ -72,10 +72,10 @@ jobs:
       - name: Check that the tests removed every account they made
         run: |
           set -euo pipefail
+          source .github/scripts/macos-ci-leftovers.sh
           left=""
           for kind in Users Groups; do
-            listing=$(dscl . -list "/$kind")
-            matches=$(printf '%s\n' "$listing" | grep -E '^_taskto-ci-' || true)
+            matches=$(ci_account_names "$kind")
             left="$left$matches"$'\n'
           done
           if [ -n "${left//[[:space:]]/}" ]; then
@@ -83,22 +83,23 @@ jobs:
             echo "$left"
             exit 1
           fi
-          if ls -d /Library/taskto-ci-* >/dev/null 2>&1; then
-            echo "a record directory is left in /Library"
+          directories=$(ci_record_directories)
+          if [ -n "$directories" ]; then
+            echo "a record directory is left in /Library:"
+            echo "$directories"
             exit 1
           fi
       - name: Remove every account and directory the tests made
         if: always()
         run: |
           set -uo pipefail
+          source .github/scripts/macos-ci-leftovers.sh
           failed=0
           for kind in Users Groups; do
-            if ! listing=$(dscl . -list "/$kind"); then
-              echo "could not list /$kind"
+            if ! names=$(ci_account_names "$kind"); then
               failed=1
               continue
             fi
-            names=$(printf '%s\n' "$listing" | grep -E '^_taskto-ci-[a-z0-9-]+$' || true)
             for name in $names; do
               if ! sudo dscl . -delete "/$kind/$name"; then
                 echo "could not delete /$kind/$name"
@@ -106,18 +107,22 @@ jobs:
               fi
             done
           done
-          if ! sudo rm -rf /Library/taskto-ci-*; then
-            echo "could not remove the record directories"
+          if ! directories=$(ci_record_directories); then
             failed=1
+          else
+            for directory in $directories; do
+              if ! sudo rm -rf "/Library/$directory"; then
+                echo "could not remove /Library/$directory"
+                failed=1
+              fi
+            done
           fi
           left=""
           for kind in Users Groups; do
-            if ! listing=$(dscl . -list "/$kind"); then
-              echo "could not list /$kind to check it"
+            if ! matches=$(ci_account_names "$kind"); then
               failed=1
               continue
             fi
-            matches=$(printf '%s\n' "$listing" | grep -E '^_taskto-ci-' || true)
             left="$left$matches"$'\n'
           done
           if [ -n "${left//[[:space:]]/}" ]; then
@@ -125,8 +130,11 @@ jobs:
             echo "$left"
             failed=1
           fi
-          if ls -d /Library/taskto-ci-* >/dev/null 2>&1; then
-            echo "a record directory is still in /Library after the cleanup"
+          if ! directories=$(ci_record_directories); then
+            failed=1
+          elif [ -n "$directories" ]; then
+            echo "a record directory is still in /Library after the cleanup:"
+            echo "$directories"
             failed=1
           fi
           exit "$failed"

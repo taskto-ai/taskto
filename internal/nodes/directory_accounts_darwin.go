@@ -2,11 +2,11 @@ package nodes
 
 import (
 	"bytes"
-	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -47,8 +47,8 @@ type installIntent struct {
 	UID               uint32 `json:"uid"`
 	GID               uint32 `json:"gid"`
 	Phase             string `json:"phase"`
-	UserGeneratedUID  string `json:"user_generated_uid,omitempty"`
-	GroupGeneratedUID string `json:"group_generated_uid,omitempty"`
+	UserGeneratedUID  string `json:"user_generated_uid"`
+	GroupGeneratedUID string `json:"group_generated_uid"`
 }
 
 type dsAttr struct{ key, value string }
@@ -65,6 +65,7 @@ type installedAccounts struct {
 
 type directoryAccounts struct {
 	run     dsclFunc
+	holding func(lock *os.File) dsclFunc
 	dir     string
 	account string
 	store   recordStore
@@ -76,7 +77,7 @@ type recordStore interface {
 	create(name string, data []byte) error
 	replace(name string, data []byte) error
 	remove(name string) error
-	lock() (func(), error)
+	lock() (*stateLock, error)
 }
 
 type rootRecordStore struct{ dir string }
@@ -105,7 +106,7 @@ func (s rootRecordStore) replace(name string, data []byte) error {
 
 func (s rootRecordStore) remove(name string) error { return removeRecordFileAt(s.path(name)) }
 
-func (s rootRecordStore) lock() (func(), error) {
+func (s rootRecordStore) lock() (*stateLock, error) {
 	if err := prepareInstallerMetadataDirectoriesAt(s.dir); err != nil {
 		return nil, err
 	}
@@ -126,13 +127,10 @@ func validDirectoryName(name string) bool {
 }
 
 func (i installIntent) valid(account string) bool {
-	recorded := i.Phase == phaseRecorded
-	user, group := i.UserGeneratedUID != "", i.GroupGeneratedUID != ""
-	uids := (!user || validGeneratedUID(i.UserGeneratedUID)) && (!group || validGeneratedUID(i.GroupGeneratedUID)) &&
-		(!user || group) && (!recorded || user)
 	return len(i.InstallID) == 32 && isLowerHex(i.InstallID) && i.Account == account && validDirectoryName(i.Account) &&
 		i.UID == i.GID && i.UID >= idRangeLow && i.UID <= idRangeHigh &&
-		(i.Phase == phaseAccount || recorded) && uids
+		(i.Phase == phaseAccount || i.Phase == phaseRecorded) &&
+		validGeneratedUID(i.UserGeneratedUID) && validGeneratedUID(i.GroupGeneratedUID) && i.UserGeneratedUID != i.GroupGeneratedUID
 }
 
 func isLowerHex(s string) bool {
@@ -182,13 +180,24 @@ func (d directoryAccounts) readValues(path, key string) ([]string, error) {
 }
 
 func (d directoryAccounts) readRecord(path string, keys ...string) (map[string]string, error) {
+	args := []string{"-plist", ".", "-read", path}
+	requested := make([]string, len(keys))
+	for n, key := range keys {
+		read := dsclReadKey(key)
+		args = append(args, read)
+		requested[n] = dsclPlistKey(read)
+	}
+	out, err := d.run(args...)
+	if err != nil {
+		return nil, err
+	}
+	record, err := parseDsclRecord(out, requested)
+	if err != nil {
+		return nil, err
+	}
 	values := make(map[string]string, len(keys))
-	for _, key := range keys {
-		found, err := d.readValues(path, key)
-		if err != nil {
-			return nil, err
-		}
-		switch len(found) {
+	for n, key := range keys {
+		switch found := record[requested[n]]; len(found) {
 		case 0:
 		case 1:
 			values[key] = found[0]
@@ -216,20 +225,6 @@ func (d directoryAccounts) generatedUID(path string) (string, error) {
 		return "", errDsclOutput
 	}
 	return values["GeneratedUID"], nil
-}
-
-func (d directoryAccounts) requireUID(path, recorded string) error {
-	current, err := d.generatedUID(path)
-	if errors.Is(err, errRecordNotFound) {
-		return errAccountReplaced
-	}
-	if err != nil {
-		return err
-	}
-	if current != recorded {
-		return errAccountReplaced
-	}
-	return nil
 }
 
 func (d directoryAccounts) takenIDs(recordType, attribute, ours string) (map[uint32]bool, error) {
@@ -312,22 +307,6 @@ func (d directoryAccounts) ready() error {
 	return nil
 }
 
-func checkOwned(attrs []dsAttr, have map[string]string, uidRecorded bool) error {
-	if comment, ok := have[attrs[0].key]; ok {
-		if comment != attrs[0].value {
-			return errForeignAccount
-		}
-	} else if !uidRecorded {
-		return errForeignAccount
-	}
-	for _, attr := range attrs {
-		if value, ok := have[attr.key]; ok && value != attr.value {
-			return errForeignAccount
-		}
-	}
-	return nil
-}
-
 func attrKeys(attrs []dsAttr) []string {
 	keys := make([]string, len(attrs))
 	for i, attr := range attrs {
@@ -336,89 +315,9 @@ func attrKeys(attrs []dsAttr) []string {
 	return keys
 }
 
-func (d directoryAccounts) inspect(path string, attrs []dsAttr, uidRecorded bool) (map[string]string, bool, error) {
-	have, err := d.readRecord(path, attrKeys(attrs)...)
-	if errors.Is(err, errRecordNotFound) {
-		return nil, false, nil
-	}
-	if err != nil {
-		return nil, false, err
-	}
-	return have, true, checkOwned(attrs, have, uidRecorded)
-}
-
 func (d directoryAccounts) setAttr(path string, attr dsAttr) error {
 	_, err := d.run(".", "-create", path, attr.key, attr.value)
 	return err
-}
-
-func (d directoryAccounts) writeOwned(path string, attr dsAttr, recorded string) error {
-	if err := d.requireUID(path, recorded); err != nil {
-		return err
-	}
-	if err := d.setAttr(path, attr); err != nil {
-		return err
-	}
-	return d.requireUID(path, recorded)
-}
-
-func (d directoryAccounts) verifyRecord(path string, attrs []dsAttr, recorded string) error {
-	have, present, err := d.inspect(path, attrs, true)
-	if err != nil {
-		return err
-	}
-	if !present {
-		return errAccountReplaced
-	}
-	if len(have) != len(attrs) {
-		return errRecordIncomplete
-	}
-	return d.requireUID(path, recorded)
-}
-
-func (d directoryAccounts) ensureRecord(i *installIntent, path string, attrs []dsAttr, recorded *string) error {
-	have, present, err := d.inspect(path, attrs, *recorded != "")
-	if err != nil {
-		return err
-	}
-	if !present {
-		if *recorded != "" {
-			return errAccountReplaced
-		}
-		if err = d.setAttr(path, attrs[0]); err != nil {
-			return err
-		}
-		if have, _, err = d.inspect(path, attrs, false); err != nil {
-			return err
-		}
-	}
-	current, err := d.generatedUID(path)
-	if err != nil {
-		return err
-	}
-	switch {
-	case *recorded == "":
-		*recorded = current
-		if err = d.saveIntent(*i); err != nil {
-			return err
-		}
-	case current != *recorded:
-		return errAccountReplaced
-	}
-	for _, attr := range attrs {
-		if _, ok := have[attr.key]; ok {
-			continue
-		}
-		if attr.key == attrUniqueID || attr.key == attrPrimaryGroupID {
-			if err = d.requireIDFree(*i); err != nil {
-				return err
-			}
-		}
-		if err = d.writeOwned(path, attr, *recorded); err != nil {
-			return err
-		}
-	}
-	return d.verifyRecord(path, attrs, *recorded)
 }
 
 func (d directoryAccounts) intent() (installIntent, bool, error) {
@@ -447,115 +346,6 @@ func (d directoryAccounts) saveIntent(i installIntent) error {
 		return err
 	}
 	return d.records().replace(installRecordName, data)
-}
-
-func (d directoryAccounts) startIntent() (installIntent, error) {
-	for _, path := range []string{"/Users/" + d.account, "/Groups/" + d.account} {
-		exists, err := d.recordExists(path)
-		if err != nil {
-			return installIntent{}, err
-		}
-		if exists {
-			return installIntent{}, errForeignAccount
-		}
-	}
-	id, err := d.selectID()
-	if err != nil {
-		return installIntent{}, err
-	}
-	var random [16]byte
-	if _, err = rand.Read(random[:]); err != nil {
-		return installIntent{}, err
-	}
-	i := installIntent{InstallID: hex.EncodeToString(random[:]), Account: d.account, UID: id, GID: id, Phase: phaseAccount}
-	data, err := json.Marshal(i)
-	if err != nil {
-		return installIntent{}, err
-	}
-	return i, d.records().create(installRecordName, data)
-}
-
-func (d directoryAccounts) checkRecorded(i installIntent) error {
-	if i.GroupGeneratedUID != "" {
-		if err := d.requireUID(i.groupPath(), i.GroupGeneratedUID); err != nil {
-			return err
-		}
-	}
-	if i.UserGeneratedUID != "" {
-		return d.requireUID(i.userPath(), i.UserGeneratedUID)
-	}
-	return nil
-}
-
-func (d directoryAccounts) repickUnusedID(i installIntent) (installIntent, error) {
-	if i.GroupGeneratedUID != "" || i.UserGeneratedUID != "" {
-		return i, nil
-	}
-	for _, path := range []string{i.groupPath(), i.userPath()} {
-		exists, err := d.recordExists(path)
-		if err != nil || exists {
-			return i, err
-		}
-	}
-	if err := d.requireIDFree(i); !errors.Is(err, errIDTaken) {
-		return i, err
-	}
-	id, err := d.selectID()
-	if err != nil {
-		return i, err
-	}
-	i.UID, i.GID = id, id
-	return i, d.saveIntent(i)
-}
-
-func (d directoryAccounts) makeGateAccount() (installIntent, error) {
-	if err := d.ready(); err != nil {
-		return installIntent{}, err
-	}
-	i, found, err := d.intent()
-	switch {
-	case err != nil:
-		return installIntent{}, err
-	case !found:
-		i, err = d.startIntent()
-	default:
-		if err = d.checkRecorded(i); err == nil {
-			i, err = d.repickUnusedID(i)
-		}
-	}
-	if err != nil {
-		return installIntent{}, err
-	}
-	if _, _, err = d.inspect(i.groupPath(), i.groupAttrs(), i.GroupGeneratedUID != ""); err != nil {
-		return installIntent{}, err
-	}
-	if _, _, err = d.inspect(i.userPath(), i.userAttrs(), i.UserGeneratedUID != ""); err != nil {
-		return installIntent{}, err
-	}
-	if err = d.ensureRecord(&i, i.groupPath(), i.groupAttrs(), &i.GroupGeneratedUID); err != nil {
-		return installIntent{}, err
-	}
-	if err = d.ensureRecord(&i, i.userPath(), i.userAttrs(), &i.UserGeneratedUID); err != nil {
-		return installIntent{}, err
-	}
-	return d.finish(i)
-}
-
-func (d directoryAccounts) finish(i installIntent) (installIntent, error) {
-	if err := d.requireIDFree(i); err != nil {
-		return i, err
-	}
-	if err := d.verifyRecord(i.groupPath(), i.groupAttrs(), i.GroupGeneratedUID); err != nil {
-		return i, err
-	}
-	if err := d.verifyRecord(i.userPath(), i.userAttrs(), i.UserGeneratedUID); err != nil {
-		return i, err
-	}
-	if i.Phase == phaseRecorded {
-		return i, nil
-	}
-	i.Phase = phaseRecorded
-	return i, d.saveIntent(i)
 }
 
 func parseDirectoryID(s string) (uint32, bool) {
@@ -631,41 +421,6 @@ func (d directoryAccounts) recordAccounts(login string, i installIntent) (direct
 	return person, provisionAccountWitnessAt(d.recordPath(filepath.Base(accountWitnessPath)), witness)
 }
 
-func (d directoryAccounts) install(login string) (installedAccounts, error) {
-	if err := d.ready(); err != nil {
-		return installedAccounts{}, err
-	}
-	unlock, err := d.records().lock()
-	if err != nil {
-		return installedAccounts{}, err
-	}
-	defer unlock()
-	i, err := d.makeGateAccount()
-	if err != nil {
-		return installedAccounts{}, err
-	}
-	person, err := d.recordAccounts(login, i)
-	if err != nil {
-		return installedAccounts{}, err
-	}
-	return installedAccounts{GateUID: i.UID, GateGID: i.GID, Person: person}, nil
-}
-
-func (d directoryAccounts) removable(path string, attrs []dsAttr, recorded string) (bool, error) {
-	_, present, err := d.inspect(path, attrs, recorded != "")
-	if err != nil || !present {
-		return false, err
-	}
-	current, err := d.generatedUID(path)
-	if err != nil {
-		return false, err
-	}
-	if recorded != "" && current != recorded {
-		return false, errAccountReplaced
-	}
-	return true, nil
-}
-
 func (d directoryAccounts) remove(path string) error {
 	if _, err := d.run(".", "-delete", path); err != nil && !errors.Is(err, errRecordNotFound) {
 		return err
@@ -678,55 +433,4 @@ func (d directoryAccounts) remove(path string) error {
 		return errors.New("the directory record is still there after its removal")
 	}
 	return nil
-}
-
-func (d directoryAccounts) removeOwned(path string, attrs []dsAttr, recorded string) error {
-	here, err := d.removable(path, attrs, recorded)
-	if err != nil || !here {
-		return err
-	}
-	return d.remove(path)
-}
-
-func (d directoryAccounts) uninstall() error {
-	if err := d.ready(); err != nil {
-		return err
-	}
-	unlock, err := d.records().lock()
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	i, found, err := d.intent()
-	if err != nil {
-		return err
-	}
-	if !found {
-		for _, path := range []string{"/Users/" + d.account, "/Groups/" + d.account} {
-			exists, e := d.recordExists(path)
-			if e != nil {
-				return e
-			}
-			if exists {
-				return errForeignAccount
-			}
-		}
-		return nil
-	}
-	if _, err = d.removable(i.userPath(), i.userAttrs(), i.UserGeneratedUID); err != nil {
-		return err
-	}
-	if _, err = d.removable(i.groupPath(), i.groupAttrs(), i.GroupGeneratedUID); err != nil {
-		return err
-	}
-	if err = d.removeOwned(i.userPath(), i.userAttrs(), i.UserGeneratedUID); err != nil {
-		return err
-	}
-	if err = d.removeOwned(i.groupPath(), i.groupAttrs(), i.GroupGeneratedUID); err != nil {
-		return err
-	}
-	if err = d.records().remove(filepath.Base(accountWitnessPath)); err != nil {
-		return err
-	}
-	return d.records().remove(installRecordName)
 }

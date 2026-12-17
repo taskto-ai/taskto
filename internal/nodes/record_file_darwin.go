@@ -79,7 +79,11 @@ func replaceRecordFileAt(path string, data []byte) error {
 	return fullSync(dir)
 }
 
-func lockStateDirectory(path string) (func(), error) {
+type stateLock struct{ file *os.File }
+
+func (l *stateLock) release() { _ = l.file.Close() }
+
+func lockStateDirectory(path string) (*stateLock, error) {
 	dir, err := openRecordDirectory(path)
 	if err != nil {
 		return nil, err
@@ -88,24 +92,25 @@ func lockStateDirectory(path string) (func(), error) {
 	return lockStateFileIn(dir, 0)
 }
 
-func lockStateFileIn(dir int, owner uint32) (func(), error) {
-	fd, err := unix.Openat(dir, stateLockName, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+func lockStateFileIn(dir int, owner uint32) (*stateLock, error) {
+	fd, err := unix.Openat(dir, stateLockName, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return nil, err
 	}
+	file := os.NewFile(uintptr(fd), stateLockName)
 	var st unix.Stat_t
-	if unix.Fstat(fd, &st) != nil || st.Uid != owner || st.Mode&unix.S_IFMT != unix.S_IFREG {
-		_ = unix.Close(fd)
+	if unix.Fstat(fd, &st) != nil || st.Uid != owner || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0777 != 0600 || st.Nlink != 1 {
+		_ = file.Close()
 		return nil, errors.New("untrusted install lock")
 	}
 	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		_ = unix.Close(fd)
+		_ = file.Close()
 		if errors.Is(err, unix.EWOULDBLOCK) {
 			return nil, errInstallBusy
 		}
 		return nil, err
 	}
-	return func() { _ = unix.Close(fd) }, nil
+	return &stateLock{file: file}, nil
 }
 
 func removeRecordFileAt(path string) error {

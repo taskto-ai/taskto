@@ -1,0 +1,436 @@
+package nodes
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+const (
+	attrGeneratedUID = "GeneratedUID"
+	attrRecordName   = "RecordName"
+	attrRecordType   = "RecordType"
+	attrMetaNode     = "AppleMetaNodeLocation"
+	metaNodeLocal    = "/Local/Default"
+	recordTypeUsers  = "dsRecTypeStandard:Users"
+	recordTypeGroups = "dsRecTypeStandard:Groups"
+)
+
+var bareCreateKeys = []string{
+	dsclStandardPrefix + attrRecordName,
+	dsclStandardPrefix + attrGeneratedUID,
+	dsclStandardPrefix + attrRecordType,
+	dsclStandardPrefix + attrMetaNode,
+}
+
+type recordRef struct {
+	path  string
+	attrs []dsAttr
+	uuid  *string
+}
+
+func (i *installIntent) group() recordRef {
+	return recordRef{path: i.groupPath(), attrs: i.groupAttrs(), uuid: &i.GroupGeneratedUID}
+}
+
+func (i *installIntent) user() recordRef {
+	return recordRef{path: i.userPath(), attrs: i.userAttrs(), uuid: &i.UserGeneratedUID}
+}
+
+func (r recordRef) recordType() string {
+	if strings.HasPrefix(r.path, "/Users/") {
+		return recordTypeUsers
+	}
+	return recordTypeGroups
+}
+
+type claimState int
+
+const (
+	stateAbsent claimState = iota
+	stateOurs
+	stateOrphan
+)
+
+type claimed struct {
+	state claimState
+	uuid  string
+	have  map[string]string
+}
+
+func newGeneratedUID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	h := strings.ToUpper(hex.EncodeToString(b[:]))
+	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:], nil
+}
+
+func (d directoryAccounts) holdingLock(lock *stateLock) directoryAccounts {
+	if d.holding != nil {
+		d.run = d.holding(lock.file)
+	}
+	return d
+}
+
+func (d directoryAccounts) identity(r recordRef) (map[string]string, bool, error) {
+	have, err := d.readRecord(r.path, append([]string{attrGeneratedUID}, attrKeys(r.attrs)...)...)
+	if errors.Is(err, errRecordNotFound) {
+		return nil, false, nil
+	}
+	return have, err == nil, err
+}
+
+func (d directoryAccounts) bareRecord(r recordRef) (string, bool, error) {
+	out, err := d.run("-plist", ".", "-read", r.path)
+	if errors.Is(err, errRecordNotFound) || errors.Is(err, errDsclOutput) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	record, err := parseDsclRecord(out, nil)
+	if errors.Is(err, errDsclOutput) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	for key := range record {
+		if !slices.Contains(bareCreateKeys, key) {
+			return "", false, nil
+		}
+	}
+	single := func(key string) (string, bool) {
+		values := record[dsclStandardPrefix+key]
+		if len(values) != 1 {
+			return "", false
+		}
+		return values[0], true
+	}
+	name, named := single(attrRecordName)
+	guid, hasGUID := single(attrGeneratedUID)
+	if !named || name != filepath.Base(r.path) || !hasGUID || !validGeneratedUID(guid) {
+		return "", false, nil
+	}
+	if kind, ok := single(attrRecordType); len(record[dsclStandardPrefix+attrRecordType]) > 0 && (!ok || kind != r.recordType()) {
+		return "", false, nil
+	}
+	if node, ok := single(attrMetaNode); len(record[dsclStandardPrefix+attrMetaNode]) > 0 && (!ok || node != metaNodeLocal) {
+		return "", false, nil
+	}
+	return guid, true, nil
+}
+
+func (d directoryAccounts) claim(i installIntent, r recordRef, orphanOK bool) (claimed, error) {
+	have, present, err := d.identity(r)
+	if err != nil || !present {
+		return claimed{}, err
+	}
+	guid := have[attrGeneratedUID]
+	if !validGeneratedUID(guid) {
+		return claimed{}, errDsclOutput
+	}
+	if guid == *r.uuid {
+		for _, attr := range r.attrs {
+			if value, ok := have[attr.key]; ok && value != attr.value {
+				return claimed{}, errForeignAccount
+			}
+		}
+		return claimed{state: stateOurs, uuid: guid, have: have}, nil
+	}
+	if orphanOK && i.Phase != phaseRecorded {
+		orphan, found, err := d.bareRecord(r)
+		if err != nil {
+			return claimed{}, err
+		}
+		if found {
+			return claimed{state: stateOrphan, uuid: orphan, have: map[string]string{}}, nil
+		}
+	}
+	if i.Phase == phaseRecorded {
+		return claimed{}, errAccountReplaced
+	}
+	return claimed{}, errForeignAccount
+}
+
+func (d directoryAccounts) requireUID(path, recorded string) error {
+	current, err := d.generatedUID(path)
+	if errors.Is(err, errRecordNotFound) {
+		return errAccountReplaced
+	}
+	if err != nil {
+		return err
+	}
+	if current != recorded {
+		return errAccountReplaced
+	}
+	return nil
+}
+
+func (d directoryAccounts) writeOwned(r recordRef, attr dsAttr) error {
+	if err := d.requireUID(r.path, *r.uuid); err != nil {
+		return err
+	}
+	if err := d.setAttr(r.path, attr); err != nil {
+		return err
+	}
+	return d.requireUID(r.path, *r.uuid)
+}
+
+func (d directoryAccounts) verifyRecord(i installIntent, r recordRef) error {
+	c, err := d.claim(i, r, false)
+	if err != nil {
+		return err
+	}
+	if c.state == stateAbsent {
+		return errAccountReplaced
+	}
+	if len(c.have) != len(r.attrs)+1 {
+		return errRecordIncomplete
+	}
+	return nil
+}
+
+func (d directoryAccounts) createRecord(i installIntent, r recordRef) (claimed, error) {
+	if i.Phase == phaseRecorded {
+		return claimed{}, errAccountReplaced
+	}
+	if err := d.requireIDFree(i); err != nil {
+		return claimed{}, err
+	}
+	if _, err := d.run(".", "-create", r.path, attrGeneratedUID, *r.uuid); err != nil {
+		return claimed{}, err
+	}
+	c, err := d.claim(i, r, false)
+	if err != nil {
+		return claimed{}, err
+	}
+	if c.state == stateAbsent {
+		return claimed{}, errAccountReplaced
+	}
+	return c, nil
+}
+
+func (d directoryAccounts) ensureRecord(i *installIntent, r recordRef, orphanOK bool) error {
+	c, err := d.claim(*i, r, orphanOK)
+	if err != nil {
+		return err
+	}
+	switch c.state {
+	case stateAbsent:
+		if c, err = d.createRecord(*i, r); err != nil {
+			return err
+		}
+	case stateOrphan:
+		*r.uuid = c.uuid
+		if err = d.saveIntent(*i); err != nil {
+			return err
+		}
+	}
+	for _, attr := range r.attrs {
+		if _, ok := c.have[attr.key]; ok {
+			continue
+		}
+		if attr.key == attrUniqueID || attr.key == attrPrimaryGroupID {
+			if err = d.requireIDFree(*i); err != nil {
+				return err
+			}
+		}
+		if err = d.writeOwned(r, attr); err != nil {
+			return err
+		}
+	}
+	return d.verifyRecord(*i, r)
+}
+
+func (d directoryAccounts) repickTakenID(i installIntent) (installIntent, error) {
+	if err := d.requireIDFree(i); !errors.Is(err, errIDTaken) {
+		return i, err
+	}
+	id, err := d.selectID()
+	if err != nil {
+		return i, err
+	}
+	i.UID, i.GID = id, id
+	return i, d.saveIntent(i)
+}
+
+func (d directoryAccounts) startIntent() (installIntent, error) {
+	for _, path := range []string{"/Users/" + d.account, "/Groups/" + d.account} {
+		exists, err := d.recordExists(path)
+		if err != nil {
+			return installIntent{}, err
+		}
+		if exists {
+			return installIntent{}, errForeignAccount
+		}
+	}
+	id, err := d.selectID()
+	if err != nil {
+		return installIntent{}, err
+	}
+	var random [16]byte
+	if _, err = rand.Read(random[:]); err != nil {
+		return installIntent{}, err
+	}
+	i := installIntent{InstallID: hex.EncodeToString(random[:]), Account: d.account, UID: id, GID: id, Phase: phaseAccount}
+	if i.UserGeneratedUID, err = newGeneratedUID(); err != nil {
+		return installIntent{}, err
+	}
+	if i.GroupGeneratedUID, err = newGeneratedUID(); err != nil {
+		return installIntent{}, err
+	}
+	data, err := json.Marshal(i)
+	if err != nil {
+		return installIntent{}, err
+	}
+	return i, d.records().create(installRecordName, data)
+}
+
+func (d directoryAccounts) makeGateAccount() (installIntent, error) {
+	if err := d.ready(); err != nil {
+		return installIntent{}, err
+	}
+	i, found, err := d.intent()
+	if err == nil && !found {
+		i, err = d.startIntent()
+	}
+	if err != nil {
+		return installIntent{}, err
+	}
+	groupFirst, err := d.claim(i, i.group(), true)
+	if err != nil {
+		return installIntent{}, err
+	}
+	userFirst, err := d.claim(i, i.user(), groupFirst.state == stateOurs)
+	if err != nil {
+		return installIntent{}, err
+	}
+	if groupFirst.state == stateAbsent && userFirst.state == stateAbsent {
+		if i, err = d.repickTakenID(i); err != nil {
+			return installIntent{}, err
+		}
+	}
+	if err = d.ensureRecord(&i, i.group(), true); err != nil {
+		return installIntent{}, err
+	}
+	if err = d.ensureRecord(&i, i.user(), groupFirst.state == stateOurs); err != nil {
+		return installIntent{}, err
+	}
+	return d.finish(i)
+}
+
+func (d directoryAccounts) finish(i installIntent) (installIntent, error) {
+	if err := d.verifyRecord(i, i.group()); err != nil {
+		return i, err
+	}
+	if err := d.verifyRecord(i, i.user()); err != nil {
+		return i, err
+	}
+	if err := d.requireIDFree(i); err != nil {
+		return i, err
+	}
+	if i.Phase == phaseRecorded {
+		return i, nil
+	}
+	i.Phase = phaseRecorded
+	return i, d.saveIntent(i)
+}
+
+func (d directoryAccounts) install(login string) (installedAccounts, error) {
+	if err := d.ready(); err != nil {
+		return installedAccounts{}, err
+	}
+	lock, err := d.records().lock()
+	if err != nil {
+		return installedAccounts{}, err
+	}
+	defer lock.release()
+	d = d.holdingLock(lock)
+	i, err := d.makeGateAccount()
+	if err != nil {
+		return installedAccounts{}, err
+	}
+	person, err := d.recordAccounts(login, i)
+	if err != nil {
+		return installedAccounts{}, err
+	}
+	return installedAccounts{GateUID: i.UID, GateGID: i.GID, Person: person}, nil
+}
+
+func (d directoryAccounts) removeOwned(i installIntent, r recordRef) error {
+	c, err := d.claim(i, r, false)
+	if err != nil || c.state == stateAbsent {
+		return err
+	}
+	return d.remove(r.path)
+}
+
+func (d directoryAccounts) uninstall() error {
+	if err := d.ready(); err != nil {
+		return err
+	}
+	lock, err := d.records().lock()
+	if err != nil {
+		return err
+	}
+	defer lock.release()
+	d = d.holdingLock(lock)
+	i, found, err := d.intent()
+	if err != nil {
+		return err
+	}
+	if !found {
+		return d.refuseUnrecordedNames()
+	}
+	group, err := d.claim(i, i.group(), true)
+	if err != nil {
+		return err
+	}
+	user, err := d.claim(i, i.user(), group.state == stateOurs)
+	if err != nil {
+		return err
+	}
+	if group.state == stateOrphan || user.state == stateOrphan {
+		if group.state == stateOrphan {
+			i.GroupGeneratedUID = group.uuid
+		}
+		if user.state == stateOrphan {
+			i.UserGeneratedUID = user.uuid
+		}
+		if err = d.saveIntent(i); err != nil {
+			return err
+		}
+	}
+	if err = d.removeOwned(i, i.user()); err != nil {
+		return err
+	}
+	if err = d.removeOwned(i, i.group()); err != nil {
+		return err
+	}
+	if err = d.records().remove(filepath.Base(accountWitnessPath)); err != nil {
+		return err
+	}
+	return d.records().remove(installRecordName)
+}
+
+func (d directoryAccounts) refuseUnrecordedNames() error {
+	for _, name := range []string{"/Users/" + d.account, "/Groups/" + d.account} {
+		exists, err := d.recordExists(name)
+		if err != nil {
+			return err
+		}
+		if exists {
+			return errForeignAccount
+		}
+	}
+	return nil
+}

@@ -37,7 +37,7 @@ func privilegedAccounts(t *testing.T) (directoryAccounts, string) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	removeCIRecords(t, "/Users/"+name, "/Groups/"+name)
-	return directoryAccounts{run: runDscl, dir: dir, account: name}, person
+	return directoryAccounts{run: runDscl, holding: runDsclHolding, dir: dir, account: name}, person
 }
 
 func removeCIRecords(t *testing.T, paths ...string) {
@@ -215,7 +215,7 @@ func TestPrivilegedAnInstallStoppedBetweenTheTwoCreatesGoesOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	createAttrs(t, d, i.groupPath(), i.groupAttrs())
+	createOwned(t, d, i.group())
 	if rawExists("/Users/" + d.account) {
 		t.Fatal("the user exists before its create")
 	}
@@ -227,11 +227,13 @@ func TestPrivilegedAnInstallStoppedBetweenTheTwoCreatesGoesOn(t *testing.T) {
 		t.Error("the user does not have the recorded id")
 	}
 }
-
 func TestPrivilegedAGroupStoppedBeforeItsIDGoesOn(t *testing.T) {
 	d, person := privilegedAccounts(t)
 	i, err := d.startIntent()
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err = d.setAttr(i.groupPath(), dsAttr{attrGeneratedUID, i.GroupGeneratedUID}); err != nil {
 		t.Fatal(err)
 	}
 	if err = d.setAttr(i.groupPath(), dsAttr{"Comment", i.InstallID}); err != nil {
@@ -243,36 +245,52 @@ func TestPrivilegedAGroupStoppedBeforeItsIDGoesOn(t *testing.T) {
 	if rawID(t, "-g", d.account) != strconv.Itoa(int(i.GID)) {
 		t.Error("the group does not have the recorded id")
 	}
-}
-
-func TestPrivilegedAnAccountMadeBeforeItsGeneratedUIDWasRecordedIsAdoptedByInstall(t *testing.T) {
-	d, person := privilegedAccounts(t)
-	i, err := d.startIntent()
-	if err != nil {
-		t.Fatal(err)
-	}
-	createAttrs(t, d, i.groupPath(), i.groupAttrs())
-	createAttrs(t, d, i.userPath(), i.userAttrs())
-	if stopped, _, e := d.intent(); e != nil || stopped.Phase != phaseAccount {
-		t.Fatalf("the stop is not before the record: %+v %v", stopped, e)
-	}
-	if _, err = d.install(person); err != nil {
-		t.Fatal(err)
-	}
-	recorded, _, err := d.intent()
-	if err != nil || recorded.Phase != phaseRecorded || recorded.UserGeneratedUID != rawAttribute(t, "/Users/"+d.account, "GeneratedUID") {
-		t.Fatalf("%+v %v", recorded, err)
+	if rawAttribute(t, i.groupPath(), "GeneratedUID") != i.GroupGeneratedUID {
+		t.Error("the group does not have the saved GeneratedUID")
 	}
 }
-
-func TestPrivilegedAnAccountMadeBeforeItsGeneratedUIDWasRecordedIsRemovedByUninstall(t *testing.T) {
+func TestPrivilegedARecordLeftBareByABareCreateIsAdoptedByInstall(t *testing.T) {
+	for _, kind := range []string{"/Groups/", "/Users/"} {
+		d, person := privilegedAccounts(t)
+		i, err := d.startIntent()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind == "/Users/" {
+			createOwned(t, d, i.group())
+		}
+		rawDscl(t, ".", "-create", kind+d.account)
+		bare := rawAttribute(t, kind+d.account, "GeneratedUID")
+		if !validGeneratedUID(bare) || bare == i.GroupGeneratedUID || bare == i.UserGeneratedUID {
+			t.Fatalf("%s: the bare record has %q", kind, bare)
+		}
+		if _, err = d.install(person); err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		recorded, _, err := d.intent()
+		if err != nil || recorded.Phase != phaseRecorded {
+			t.Fatalf("%s: %+v %v", kind, recorded, err)
+		}
+		want := recorded.GroupGeneratedUID
+		if kind == "/Users/" {
+			want = recorded.UserGeneratedUID
+		}
+		if want != bare || rawAttribute(t, kind+d.account, "GeneratedUID") != bare {
+			t.Errorf("%s: the bare record was not the one adopted", kind)
+		}
+		if err = d.uninstall(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+func TestPrivilegedARecordLeftBareByABareCreateIsRemovedByUninstall(t *testing.T) {
 	d, _ := privilegedAccounts(t)
 	i, err := d.startIntent()
 	if err != nil {
 		t.Fatal(err)
 	}
-	createAttrs(t, d, i.groupPath(), i.groupAttrs())
-	createAttrs(t, d, i.userPath(), i.userAttrs())
+	createOwned(t, d, i.group())
+	rawDscl(t, ".", "-create", i.userPath())
 	for range 2 {
 		if err = d.uninstall(); err != nil {
 			t.Fatal(err)
@@ -285,7 +303,6 @@ func TestPrivilegedAnAccountMadeBeforeItsGeneratedUIDWasRecordedIsRemovedByUnins
 		t.Errorf("the install record is left: %v %v", found, e)
 	}
 }
-
 func TestPrivilegedARecordWithoutTheMarkerIsNeverAdoptedOrRemoved(t *testing.T) {
 	for _, kind := range []string{"/Groups/", "/Users/"} {
 		d, person := privilegedAccounts(t)
@@ -316,7 +333,7 @@ func TestPrivilegedAnInstallAndAnUninstallRefuseWhileTheStateLockIsHeld(t *testi
 	if err := prepareInstallerMetadataDirectoriesAt(d.dir); err != nil {
 		t.Fatal(err)
 	}
-	unlock, err := lockStateDirectory(d.dir)
+	lock, err := lockStateDirectory(d.dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,7 +346,7 @@ func TestPrivilegedAnInstallAndAnUninstallRefuseWhileTheStateLockIsHeld(t *testi
 	if rawExists("/Users/"+d.account) || rawExists("/Groups/"+d.account) {
 		t.Error("an account was made while the lock was held")
 	}
-	unlock()
+	lock.release()
 	if _, err = d.install(person); err != nil {
 		t.Fatalf("after the release: %v", err)
 	}
