@@ -54,14 +54,14 @@ func Supervise(dir string, hold func() func()) int {
 	if err := harden(); err != nil {
 		return exitRefused
 	}
-	if !claim(dir) {
-		return exitClaimed
-	}
 	release, err := holdLock(filepath.Join(dir, lockName))
 	if err != nil {
 		return exitNoLock
 	}
 	defer release()
+	if !claim(dir) {
+		return exitClaimed
+	}
 	if _, err := readState(dir); err == nil || !errors.Is(err, os.ErrNotExist) {
 		return exitClaimed
 	}
@@ -92,6 +92,9 @@ func Supervise(dir string, hold func() func()) int {
 		state.Exit = &code
 	}
 	_ = out.Close()
+	if decided, err := readState(dir); err == nil && decided.Status.Over() {
+		return 0
+	}
 	if err := writeState(dir, state); err != nil {
 		return exitNoEnd
 	}

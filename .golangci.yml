@@ -77,7 +77,7 @@ linters:
       - path: '^internal/nodejobs/entries_other\.go$'
         linters: [gosec]
         text: 'G204'
-        source: 'cmd := exec\.Command\(program, "-axo", "pid=,ppid=,stat=,lstart="\)'
+        source: 'cmd := exec\.Command\(program, "-axo", "pid=,ppid=,pgid=,stat=,lstart="\)'
       - path: '^internal/nodejobs/escapee_unix_test\.go$'
         linters: [gosec]
         text: 'G702'

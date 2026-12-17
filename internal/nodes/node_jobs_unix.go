@@ -19,12 +19,17 @@ func (c NodeCLIConfig) newJobs(dirs []string) (*nodejobs.Engine, error) {
 			return nil, err
 		}
 	}
+	scope := c.JobsScope
+	if scope == "" {
+		scope = scopeProgram()
+	}
 	return nodejobs.New(nodejobs.Config{
 		Root:      filepath.Join(c.State, "jobs"),
 		Exe:       exe,
 		Env:       jobEnvironment(dirs),
 		KeepAwake: c.Awake.Enabled(),
-		Scope:     scopeProgram(),
+		Scope:     scope,
+		NeedScope: scopeRequired,
 	})
 }
 

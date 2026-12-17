@@ -533,21 +533,29 @@ alone decides when a job starts or stops, and only for a command its owner appro
   so the engine tells a live job from a dead one by trying that lock, never by a process id. A job
   whose lock is free and whose state still says `running` is `lost`; the supervisor writes its
   final state before it lets go of the lock, so a lost job is never a finished one by mistake.
-- **A job starts once.** The first thing a supervisor does is create `claim` with `O_EXCL`; one
-  that doesn't win it exits without running anything, and one that finds a state already written
-  exits too, so a late supervisor can neither run the command again nor overwrite an end. When the
+- **A job starts once.** The first thing a supervisor does is take the job's lock, then create
+  `claim` with `O_EXCL`; one that doesn't get the lock or win the claim exits without running
+  anything, and one that finds a state already written exits too, and before it writes its own end
+  it reads the state again under the lock and leaves an end that is already there, so a late
+  supervisor can neither run the command again nor overwrite an end. When the
   first launch is slow (the scope on Linux), the node kills it, waits for it to be gone and only
   then starts the second, which then wins the claim; if the first cannot be stopped, or it
-  claimed the job and still wrote no state, the node starts no second one. The same claim is what
-  the node takes before it records an unstarted job as `lost`, so such a job never runs later.
+  claimed the job and still wrote no state, the node starts no second one. The node
+  records an unstarted job, or one whose supervisor is gone, as `lost` only while it holds the
+  same lock (and, for an unstarted one, after taking the claim), and reads the state again under
+  it, so a job that ended or began meanwhile is never overwritten and such a job never runs later.
 - **On Linux under `systemd --user`**, a service restart ends every process of the service's
   control group. The supervisor is therefore started through
   `/usr/bin/systemd-run --user --scope --collect --unit=taskto-job-<id>` when that program and
   `XDG_RUNTIME_DIR` exist, which puts it in a scope of its own that a restart of the node does not
-  touch. If that launch fails the node starts the supervisor directly, and a restart of the
-  service then ends the job as `lost`. On macOS, `launchd` ends the process group of the service,
-  and the supervisor has its own session. The tests check the arguments and the fallback; a real
-  `systemd --user` is not available in CI.
+  touch. On Linux a job needs that scope: when the node can't make one (no `systemd --user`, no
+  `systemd-run`, or the launch fails) the job is refused with `job_scope` and nothing runs; there
+  is no fallback to a direct start, which a restart of the service would end. On macOS,
+  `launchd` ends the process group of the service, and the supervisor has its own session; jobs
+  there are stopped by group and by walking their descendants, and a program that detaches itself
+  on purpose (a daemon that leaves the group and whose parent is gone) may outlive Stop, because
+  without privilege one cannot tell another session's processes there. The tests check the
+  arguments and the refusal; a real `systemd --user` is exercised by the user-service CI job.
 - **Nothing outlives a job.** The command is started in a process group of its own, after the
   supervisor wrote that group's id and start time into `state.json` (the shell waits on a pipe
   until it has). Ending a job kills the group, every descendant found by walking parent ids
@@ -558,8 +566,10 @@ alone decides when a job starts or stops, and only for a command its owner appro
   back) and everything in its `cgroup.procs` but the supervisor is killed, so a descendant that
   left its session and group still ends. When a supervisor dies (killed, or the machine
   restarted), the next look at the job kills what it left before it records `lost`: the control
-  group on Linux, and on macOS the recorded group, only while the group's leader is still the
-  process that started at the recorded time. A macOS process that left its group, whose parent
+  group on Linux, and on macOS the recorded group, whether or not its leader is still there: when
+  the leader is gone, the members left in the group are the job's (a group id is not reused while
+  it has members), and when a process with that number exists it must be the one that started at
+  the recorded time. A macOS process that left its group, whose parent
   was already gone when the supervisor died, can survive: there is no control group there.
 - **The command** runs as `/bin/sh -c <command>` (Windows: `cmd.exe /d /s /c "<command>"`) in the
   conversation's own working folder on the node, in its own process group (Windows: a job object

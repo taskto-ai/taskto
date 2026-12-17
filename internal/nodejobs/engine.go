@@ -21,6 +21,7 @@ type Config struct {
 	KeepAwake bool
 	Now       func() time.Time
 	Scope     string
+	NeedScope bool
 	StartWait time.Duration
 	Launch    Launcher
 }
@@ -38,6 +39,13 @@ type Engine struct {
 	cfg Config
 
 	startMu sync.Mutex
+	pause   func(string)
+}
+
+func (e *Engine) at(name string) {
+	if e.pause != nil {
+		e.pause(name)
+	}
 }
 
 func New(cfg Config) (*Engine, error) {
@@ -131,6 +139,9 @@ func (e *Engine) Start(req Request) (Info, error) {
 		}
 		return e.get(spec.ID, TailMax)
 	}
+	if e.cfg.NeedScope && e.cfg.Scope == "" {
+		return Info{}, ErrNoScope
+	}
 	e.prune()
 	if e.live() >= MaxRunning {
 		return Info{}, ErrLimit
@@ -145,6 +156,9 @@ func (e *Engine) Start(req Request) (Info, error) {
 	if err := e.spawn(dir, spec.ID); err != nil {
 		if !claimed(dir) {
 			_ = os.RemoveAll(dir)
+		}
+		if errors.Is(err, ErrNoScope) {
+			return Info{}, ErrNoScope
 		}
 		return Info{}, fmt.Errorf("%w: %w", ErrStart, err)
 	}
@@ -161,6 +175,9 @@ func (e *Engine) spawn(dir, id string) error {
 		}
 		if errors.Is(err, errUnsettled) {
 			return err
+		}
+		if e.cfg.NeedScope {
+			return ErrNoScope
 		}
 	}
 	return e.launchAndWait(dir, e.cfg.Exe, args, e.cfg.Env)
@@ -235,19 +252,29 @@ func (e *Engine) get(id string, tail int) (Info, error) {
 	if err != nil {
 		return Info{}, err
 	}
-	if state.Status == Running && !lockHeld(filepath.Join(dir, lockName)) {
-		if again, err := readState(dir); err == nil {
-			state = again
-		}
-		if state.Status == Running {
-			reap(spec.ID, state)
-			state.Status, state.Ended = Lost, e.cfg.Now().UnixMilli()
-			if err := writeState(dir, state); err != nil {
-				return Info{}, err
-			}
+	if state.Status == Running {
+		state, err = e.settle(dir, spec, state)
+		if err != nil {
+			return Info{}, err
 		}
 	}
 	return e.describe(dir, spec, state, tail)
+}
+
+func (e *Engine) settle(dir string, spec Spec, seen State) (State, error) {
+	e.at("settle")
+	release, err := holdLock(filepath.Join(dir, lockName))
+	if err != nil {
+		return seen, nil
+	}
+	defer release()
+	state, err := readState(dir)
+	if err != nil || state.Status != Running {
+		return state, err
+	}
+	reap(spec.ID, state)
+	state.Status, state.Ended = Lost, e.cfg.Now().UnixMilli()
+	return state, writeState(dir, state)
 }
 
 func (e *Engine) unstarted(dir string, spec Spec, tail int) (Info, error) {
@@ -256,13 +283,18 @@ func (e *Engine) unstarted(dir string, spec Spec, tail int) (Info, error) {
 		return Info{}, ErrNotFound
 	}
 	state := State{Status: Running, Started: fi.ModTime().UnixMilli()}
-	if e.cfg.Now().Sub(fi.ModTime()) > 2*e.cfg.StartWait && (claim(dir) || !lockHeld(filepath.Join(dir, lockName))) {
-		if again, err := readState(dir); err == nil {
-			return e.describe(dir, spec, again, tail)
-		}
-		state.Status, state.Ended = Lost, e.cfg.Now().UnixMilli()
-		if err := writeState(dir, state); err != nil {
-			return Info{}, err
+	if e.cfg.Now().Sub(fi.ModTime()) > 2*e.cfg.StartWait {
+		e.at("unstarted")
+		if release, err := holdLock(filepath.Join(dir, lockName)); err == nil {
+			defer release()
+			if again, err := readState(dir); err == nil {
+				return e.describe(dir, spec, again, tail)
+			}
+			claim(dir)
+			state.Status, state.Ended = Lost, e.cfg.Now().UnixMilli()
+			if err := writeState(dir, state); err != nil {
+				return Info{}, err
+			}
 		}
 	}
 	return e.describe(dir, spec, state, tail)
