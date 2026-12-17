@@ -86,6 +86,8 @@ func env(cli CLI, slot Slot, dirs Dirs, path string, o Overrides, proxy *Proxy, 
 		vars = append(vars, "CODEX_HOME="+dirs.ConfigOf(Codex, slot))
 	case Grok:
 		vars = append(vars, "GROK_HOME="+dirs.ConfigOf(Grok, slot), "GROK_DISABLE_AUTOUPDATER=1")
+	case Antigravity:
+		vars = mergeEnv(vars, []string{"HOME=" + dirs.ConfigOf(Antigravity, slot)})
 	case openCode:
 		root := dirs.ConfigOf(openCode, slot)
 		vars = append(vars, "XDG_CONFIG_HOME="+filepath.Join(root, "config"),
@@ -192,7 +194,7 @@ func mergeEnv(base, extra []string) []string {
 }
 
 func prepare(cli CLI, slot Slot, dirs Dirs, o Overrides, sandbox string, proxy *Proxy, tools *Tools, approve []string) error {
-	if cli == openCode {
+	if cli == openCode || cli == Antigravity {
 		return nil
 	}
 	config := dirs.ConfigOf(cli, slot)

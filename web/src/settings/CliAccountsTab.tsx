@@ -13,7 +13,7 @@ import {
   forAccount,
   MAX_CLI_ACCOUNTS,
   type NodeList,
-  type SharedCliName,
+  type TermsCliName,
 } from '../api'
 import { currentWindows, usedPercent, usedText, useUsageRefresh, windowLabel } from '../CliWindows'
 import { type Key, t as translate, useFormat, useT } from '../i18n'
@@ -43,10 +43,11 @@ export const LOGIN_POLL_MS = 2000
 const LOGIN_POLL_MAX_MS = 30_000
 const LOGIN_POLL_LIMIT_MS = 16 * 60_000
 
-export const CLI_TERMS: Record<SharedCliName, string> = {
+export const CLI_TERMS: Record<TermsCliName, string> = {
   claude: 'https://code.claude.com/docs/en/legal-and-compliance',
   codex: 'https://openai.com/policies/terms-of-use/',
   grok: 'https://x.ai/legal/terms-of-service',
+  antigravity: 'https://policies.google.com/terms',
 }
 
 const STATE_LABEL: Record<CliAccount['state'], Key> = {
@@ -143,13 +144,13 @@ function MyCliAccounts({
               ) : (
                 <AccountCard
                   account={list.error ? { ...a, limits: [] } : a}
-                  paired={computers}
+                  paired={computers && a.cli !== 'antigravity'}
                   computers={places}
                   operator={operator}
                   onChanged={list.reload}
                 />
               )}
-              {all[i + 1]?.cli !== a.cli && (
+              {a.cli !== 'antigravity' && all[i + 1]?.cli !== a.cli && (
                 <AddAccount
                   accounts={all.filter((b) => b.cli === a.cli)}
                   paired={computers}

@@ -117,7 +117,7 @@ func (t AntigravityTurn) Read(stdout io.Reader, exit int) ([]Event, error) {
 		case "init":
 			if n != 0 || e.Init == nil || e.Step != nil || e.Result != nil ||
 				!sessionPattern.MatchString(e.Session) || e.Session[0] == '-' || t.session != "" && t.session != e.Session ||
-				e.Init.Mode != "request-review" || e.Init.Model != t.model || e.Init.CWD != t.directory || e.Init.Tools == nil {
+				e.Init.Mode != "request-review" || e.Init.Model != "" && e.Init.Model != t.model || e.Init.CWD != t.directory || e.Init.Tools == nil {
 				return nil, errAntigravity
 			}
 			session = e.Session

@@ -171,7 +171,7 @@ func (s *nodeServer) loginFromBody(r *http.Request) (cliowner.Account, CLI, Slot
 	if err != nil {
 		return cliowner.Account{}, "", "", err
 	}
-	if !req.CLI.Valid() || !req.Slot.Valid() || req.Slot.Shared() {
+	if !req.CLI.OnComputer() || !req.Slot.Valid() || req.Slot.Shared() {
 		return cliowner.Account{}, "", "", badRequest{errors.New("invalid CLI or account")}
 	}
 	return a, *req.CLI, *req.Slot, nil

@@ -145,7 +145,7 @@ func (c *Remote) NodeTurn(ctx context.Context, a cliowner.Account, id string) (N
 	if err := c.doLimit(ctx, a, http.MethodGet, turnPath(a, id, ""), nil, &out, statusLimit(http.StatusOK), 0); err != nil {
 		return NodeTurnInfo{}, err
 	}
-	if out.ID != id || out.User != a.User || out.Conversation <= 0 || !out.CLI.Valid() {
+	if out.ID != id || out.User != a.User || out.Conversation <= 0 || !out.CLI.OnComputer() {
 		return NodeTurnInfo{}, fmt.Errorf("%w: it describes another turn", ErrBadReply)
 	}
 	return out, nil

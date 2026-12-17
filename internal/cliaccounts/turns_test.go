@@ -43,7 +43,12 @@ func newTurnEnv(t *testing.T) *turnEnv {
 
 func newTurnEnvWith(t *testing.T, tune func(*cliworker.Config)) *turnEnv {
 	t.Helper()
-	e := newEnv(t, LocalUnsafe, tune)
+	return newTurnEnvIn(t, LocalUnsafe, tune)
+}
+
+func newTurnEnvIn(t *testing.T, mode Mode, tune func(*cliworker.Config)) *turnEnv {
+	t.Helper()
+	e := newEnv(t, mode, tune)
 	owner, ws := e.setup()
 	other := e.invite(owner, ws, "other@example.com")
 	authorize := func(r *http.Request) (conversations.Principal, error) {

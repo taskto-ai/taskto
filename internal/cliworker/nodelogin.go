@@ -88,7 +88,7 @@ func (c *Remote) checkLoginTarget(cli CLI, slot Slot) error {
 	if !c.strict {
 		return ErrNotNodeStart
 	}
-	if !cli.Valid() || !slot.Valid() || slot.Shared() {
+	if !cli.OnComputer() || !slot.Valid() || slot.Shared() {
 		return errors.New("invalid CLI or account")
 	}
 	return nil

@@ -68,14 +68,15 @@ default, and it runs only from a providers file that names it (an operator file 
 the tools returned starts the sidecar with `TASKTO_AGENT_SCRIPT_TOKENS_PER_SECOND=0`, no pacing.
 
 **`cli`**: a CLI worker ([cli-workers.md](cli-workers.md)): the official Claude Code, Codex or
-Grok Build CLI on the conversation owner's own login, or OpenCode ([below](#opencode-in-the-cli-worker)).
-Only the server writes these, as `cli-claude`, `cli-codex`, `cli-grok` and `cli-opencode`, after
+Grok Build CLI on the conversation owner's own login, OpenCode ([below](#opencode-in-the-cli-worker)),
+or, in container mode only, Antigravity ([antigravity.md](antigravity.md)).
+Only the server writes these, as `cli-claude`, `cli-codex`, `cli-grok`, `cli-opencode` and `cli-antigravity`, after
 the operator's providers, while CLI workers are on and the CLI is installed there; an operator's
 file can't use the `cli-` prefix.
 
 | Field | | |
 |---|---|---|
-| `cli` | required | `claude`, `codex`, `grok` or `opencode`. |
+| `cli` | required | `claude`, `codex`, `grok`, `opencode` or `antigravity`. |
 | `models` | required | Non-empty list of `{ id, name? }`: the CLI's own model names, and `default` for the CLI's own choice. |
 
 No keys, URLs or compat settings: the CLI uses its own login. Its model makes no model call
