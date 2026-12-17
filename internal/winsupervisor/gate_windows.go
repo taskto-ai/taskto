@@ -174,6 +174,10 @@ func startGate(token windows.Token, person, gate *windows.SID, program string, e
 		_ = windows.CloseHandle(pi.Thread)
 		return fail(err)
 	}
+	if err := shareProcessToken(pi.Process, person, gate); err != nil {
+		_ = windows.CloseHandle(pi.Thread)
+		return fail(err)
+	}
 	var query windows.Token
 	if err := windows.OpenProcessToken(pi.Process, windows.TOKEN_QUERY, &query); err != nil {
 		_ = windows.CloseHandle(pi.Thread)

@@ -158,7 +158,7 @@ func TestGateStartsAsItsAccountWithTheInheritedPipes(t *testing.T) {
 	gate, person := wintest.NewAccount(t, "tg"), wintest.NewAccount(t, "tp")
 	wintest.SetRights(t, gate.SID, true, wintest.DenyLogon...)
 	program := sharedProgram(t)
-	token, err := gateToken(person.SID, gate.SID)
+	token, err := gateToken(gate.SID)
 	must(t, err)
 	defer token.Close()
 	if user, err := winsec.UserSID(token); err != nil || !user.Equals(gate.SID) {
@@ -291,14 +291,14 @@ func TestGateLogonIsRefusedWhileNetworkLogonIsDenied(t *testing.T) {
 	if wintest.RunAsSystem(t) {
 		return
 	}
-	gate, person := wintest.NewAccount(t, "tg"), wintest.NewAccount(t, "tp")
-	if token, err := gateToken(person.SID, gate.SID); err != nil {
+	gate := wintest.NewAccount(t, "tg")
+	if token, err := gateToken(gate.SID); err != nil {
 		t.Fatal(err)
 	} else {
 		_ = token.Close()
 	}
 	wintest.SetRights(t, gate.SID, true, "SeDenyNetworkLogonRight")
-	if token, err := gateToken(person.SID, gate.SID); err == nil {
+	if token, err := gateToken(gate.SID); err == nil {
 		_ = token.Close()
 		t.Fatal("the logon was granted to an account denied network logon")
 	}

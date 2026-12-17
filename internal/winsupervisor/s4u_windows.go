@@ -171,8 +171,8 @@ func s4uToken(gate *windows.SID) (windows.Token, error) {
 	return impersonation, nil
 }
 
-func primaryToken(source windows.Token, person, gate *windows.SID) (windows.Token, error) {
-	sd, err := windows.SecurityDescriptorFromString("D:P(A;;GA;;;SY)(A;;GA;;;" + gate.String() + ")(A;;0x8;;;" + person.String() + ")")
+func primaryToken(source windows.Token, gate *windows.SID) (windows.Token, error) {
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;GA;;;SY)(A;;GA;;;" + gate.String() + ")")
 	if err != nil {
 		return 0, err
 	}
@@ -184,11 +184,28 @@ func primaryToken(source windows.Token, person, gate *windows.SID) (windows.Toke
 	return primary, nil
 }
 
-func gateToken(person, gate *windows.SID) (windows.Token, error) {
+func gateToken(gate *windows.SID) (windows.Token, error) {
 	logon, err := s4uToken(gate)
 	if err != nil {
 		return 0, err
 	}
 	defer logon.Close()
-	return primaryToken(logon, person, gate)
+	return primaryToken(logon, gate)
+}
+
+func shareProcessToken(process windows.Handle, person, gate *windows.SID) error {
+	var token windows.Token
+	if err := windows.OpenProcessToken(process, windows.TOKEN_QUERY|windows.WRITE_DAC|windows.READ_CONTROL, &token); err != nil {
+		return err
+	}
+	defer token.Close()
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;0xf01ff;;;SY)(A;;0xf01ff;;;" + gate.String() + ")(A;;0x8;;;" + person.String() + ")")
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	return windows.SetSecurityInfo(windows.Handle(token), windows.SE_KERNEL_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
 }

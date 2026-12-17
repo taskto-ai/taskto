@@ -24,7 +24,7 @@ func runBoth(ctx context.Context, session Session, person, gate *windows.SID) er
 		return err
 	}
 	defer file.Close()
-	token, err := gateToken(person, gate)
+	token, err := gateToken(gate)
 	if err != nil {
 		return err
 	}
