@@ -83,6 +83,8 @@ const (
 	CodeNodesDisabled           Code = "nodes_disabled"
 	CodeNodeNoWorkspaces        Code = "node_no_workspaces"
 	CodeNodeNotFound            Code = "node_not_found"
+	CodeNodeOffline             Code = "node_offline"
+	CodeNodeFolderNotFound      Code = "node_folder_not_found"
 	CodeNodeWorkspaceRemoved    Code = "node_workspace_removed"
 	CodeNodeWaitLimit           Code = "node_wait_limit"
 	CodeNodeWaitUnavailable     Code = "node_wait_unavailable"

@@ -659,6 +659,8 @@
     "nodes_disabled": "A conta deste computador está desativada ou sendo excluída, então o servidor recusa a conexão dele por enquanto.",
     "node_no_workspaces": "Este computador ainda não atende nenhum espaço de trabalho, então o servidor recusa a conexão dele até que um seja escolhido.",
     "node_not_found": "Esse computador não é um dos seus, ou não está mais pareado.",
+    "node_offline": "Esse computador não está conectado agora.",
+    "node_folder_not_found": "Essa pasta não é compartilhada por um dos seus computadores.",
     "node_workspace_removed": "Este computador não atende mais este espaço de trabalho.",
     "server_setting_invalid_reason": {
       "rejected": "Esse valor não é válido para esta configuração. Nada foi salvo.",

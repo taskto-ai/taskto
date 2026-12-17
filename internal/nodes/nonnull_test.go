@@ -20,3 +20,13 @@ func TestNodeListsAreNeverNil(t *testing.T) {
 	}
 	nonnull.Require(t, list)
 }
+
+func TestNodeFolderListsAreNeverNil(t *testing.T) {
+	s, _ := setup(t)
+	n := confirmed(t, s, 1, 1)
+	list, err := s.Folders(t.Context(), 1, n.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonnull.Require(t, list)
+}

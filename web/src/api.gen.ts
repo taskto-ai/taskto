@@ -1707,6 +1707,11 @@ export type NewDesk = {
   layout?: unknown
 }
 
+export type NodeFolders = {
+  online: boolean
+  folders: NodesNodeFolder[]
+}
+
 export type NodeList = {
   nodes: ComputerNode[]
   workspaces_off: number[]
@@ -1736,6 +1741,13 @@ export type NodeWaitList = {
 export type NodeWaitOffer = {
   node: number
   name: string
+}
+
+export type NodesNodeFolder = {
+  id: string
+  label: string
+  write: boolean
+  state: string
 }
 
 export type NoteReply = {

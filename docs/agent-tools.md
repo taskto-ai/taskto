@@ -304,6 +304,25 @@ An app action may declare `run_agent` with a `prompt` template of up to 4000 cha
 
 The read-only file tools use the caller's own connection and current space access. `list_file_sources` lists connected sources, `search_files` searches one source (with an optional `page` from the previous result), and each search item includes a `ref` that can be passed to `read_file`. Text files up to 200 KiB are returned in pieces; pass `next_offset` as `offset` to read the next piece. PDF files and presentations need a text export before the agent can read them.
 
+## Shared computer folders
+
+Four tools reach the folders a person shared from their own paired computer ([paired-computers.md](paired-computers.md#shared-folders)),
+for the conversation's owner only and only through a folder's `id`, which the computer made (never a path):
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `list_computer_folders` | | The shared folders of the owner's confirmed computers that serve the conversation's workspace: `computer`, `computer_name`, `folder`, `label`, `write` and whether the computer is `online`. |
+| `list_computer_files` | `computer`, `folder`, `path`? | The entries of a folder or a directory in it (`name`, `kind` `file`, `dir` or `link`, `size`); a link is shown and never followed. |
+| `read_computer_file` | `computer`, `folder`, `path`, `offset`? | A text file, 32 KiB at a time from `offset` (bytes), cut at a character boundary, with `next_offset` while there is more and its `size`; a file with a NUL byte or invalid UTF-8 is `400`. The bytes are fetched in chunks whose SHA-256 the server checks. |
+| `write_computer_file` | `computer`, `folder`, `path`, `content` (at most 512 KiB), `overwrite`? | Writes a file into a folder shared as read-write, by the resumable, hash-checked upload; an existing file is kept (`409`) unless `overwrite` is true. |
+
+`write_computer_file` is not read-only in `tools.json`, so on a turn that runs on a person's computer
+(`/node/mcp`) the server makes the owner's question and refuses the call until it is allowed, one time,
+for that exact call ([cli-tools.md](cli-tools.md#permissions)); container CLI turns ask through the CLI's own prompt, and the built-in
+agent asks for none of its tools, like `write_doc`. Whatever the turn, the server checks before every
+request to the computer that the folder is still shared, that the person's computer still serves the
+workspace and, for a write, that the folder is read-write.
+
 ## Images from tools
 
 `read_doc` is the one tool whose result may be an image. The server's result is then the image and

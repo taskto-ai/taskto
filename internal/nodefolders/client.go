@@ -28,8 +28,9 @@ const (
 )
 
 var (
-	ErrOffline = errors.New("the computer did not answer")
-	ErrBadNode = errors.New("the computer's answer was not valid")
+	ErrOffline   = errors.New("the computer did not answer")
+	ErrBadNode   = errors.New("the computer's answer was not valid")
+	ErrWithdrawn = errors.New("the folder is not shared with the agent any more")
 )
 
 type Client struct {
@@ -264,7 +265,7 @@ func (c *Client) uploadFinish(ctx context.Context, folder, id string, spec Uploa
 	return out, nil
 }
 
-func retryable(err error) bool { return errors.Is(err, ErrOffline) }
+func retryable(err error) bool { return errors.Is(err, ErrOffline) && !errors.Is(err, ErrWithdrawn) }
 
 func Digest(data io.ReaderAt, size int64) (string, error) {
 	h := sha256.New()

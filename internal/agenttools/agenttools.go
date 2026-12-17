@@ -61,6 +61,7 @@ type Options struct {
 	Skills       *skills.Store
 	Routines     *routines.Service
 	Browser      BrowserTools
+	Computers    ComputerFiles
 	Gate         *conversations.Gate
 	RecordStore  *recordstore.Service
 }
@@ -194,13 +195,19 @@ func New(o Options) *Service {
 		"list_file_sources":    s.listFileSources,
 		"search_files":         s.searchFiles,
 		"read_file":            s.readFile,
-		"show_app":             s.showApp,
-		"list_app_rows":        s.listAppRows,
-		"query_app_rows":       s.queryAppRows,
-		"create_app":           s.createApp,
-		"update_app":           s.updateApp,
-		"list_app_actions":     s.listAppActions,
-		"run_app_action":       s.runAppAction,
+
+		"list_computer_folders": s.computerFolderTool,
+		"list_computer_files":   s.listComputerFiles,
+		"read_computer_file":    s.readComputerFile,
+		"write_computer_file":   s.writeComputerFile,
+
+		"show_app":         s.showApp,
+		"list_app_rows":    s.listAppRows,
+		"query_app_rows":   s.queryAppRows,
+		"create_app":       s.createApp,
+		"update_app":       s.updateApp,
+		"list_app_actions": s.listAppActions,
+		"run_app_action":   s.runAppAction,
 
 		"list_gallery_apps":    s.listGalleryApps,
 		"install_gallery_app":  s.installGalleryApp,

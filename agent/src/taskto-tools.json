@@ -3309,6 +3309,75 @@
     }
   },
   {
+    "name": "list_computer_folders",
+    "description": "List the folders of the user's own computers that they shared with their agent: each has the computer's number (computer), its name, the folder's id (folder), the label the user gave it, whether it may be written (write) and whether the computer is connected now (online). Files outside these folders can't be reached. There are none until the user shares one in Settings, Computers.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "list_computer_files",
+    "description": "List a folder the user shared from their computer, or a folder inside it: each entry has a name, a kind (file, dir or link; a link is never followed) and a size in bytes. Pass computer and folder from list_computer_folders, and path relative to the shared folder (leave it out for the folder itself, never start it with / or use ..). At most 500 entries come back; truncated says there were more.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "computer": { "type": "integer", "minimum": 1, "description": "the computer, from list_computer_folders" },
+        "folder": { "type": "string", "description": "the folder's id, from list_computer_folders" },
+        "path": {
+          "type": "string",
+          "description": "a folder inside the shared one, like src/app; leave it out for the shared folder itself"
+        }
+      },
+      "required": ["computer", "folder"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "read_computer_file",
+    "description": "Read a UTF-8 text file in a folder the user shared from their computer. Pass computer and folder from list_computer_folders and the file's path relative to the shared folder. Long files come in pieces of 32 KiB: pass next_offset as offset for the next piece. Every piece is checked against its SHA-256 on the way. A file that isn't text, a link out of the folder, or a path outside it is refused.",
+    "read_only": true,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "computer": { "type": "integer", "minimum": 1, "description": "the computer, from list_computer_folders" },
+        "folder": { "type": "string", "description": "the folder's id, from list_computer_folders" },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "the file, relative to the shared folder, like src/main.go"
+        },
+        "offset": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["computer", "folder", "path"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "write_computer_file",
+    "description": "Write a UTF-8 text file of up to 512 KiB into a folder the user shared from their computer for writing (write is true in list_computer_folders). It makes the folders above the file. An existing file is replaced only with overwrite true; without it the write is refused. The change is the user's, made on their own computer by their agent, and waits for their approval. The file is checked by its SHA-256 and appears only when complete.",
+    "read_only": false,
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "computer": { "type": "integer", "minimum": 1, "description": "the computer, from list_computer_folders" },
+        "folder": { "type": "string", "description": "the folder's id, from list_computer_folders" },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "the file, relative to the shared folder, like notes/plan.md"
+        },
+        "content": { "type": "string" },
+        "overwrite": { "type": "boolean", "description": "true to replace a file that is already there" }
+      },
+      "required": ["computer", "folder", "path", "content"],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "routine_notify",
     "read_only": false,
     "no_mcp": true,

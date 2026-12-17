@@ -420,6 +420,8 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | `node_paired` | the person confirms (`install`: `user` or `protected`) | none |
 | `node_removed` | a node is removed or rejected (`confirmed`: yes or no) | none |
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
+| `node_folder_shared` | the person shares a folder of a computer with the agent, asking for the password again (`writable`: yes or no; no label, id or path) | none |
+| `node_folder_unshared` | the person stops sharing a folder | none |
 | `node_options_changed` | an option of the node changes (`home_connection`) | none |
 | `browser_route_changed` | the person sends their server-side browser's traffic through a computer's home connection or back to the server's address (`routed`: yes or no; the target is the computer chosen, or the one left) | none |
 | `browser_location_changed` | the person moves their agent browser to a computer or back to the server (`on_computer`: yes or no; the target is the computer chosen, or the one left) | none |
@@ -1325,6 +1327,31 @@ folder by its id and opens `os.Root` on its path, so a removed folder is refused
   file but never over a folder (`TestAWriteNeverReplacesWithoutSayingSo`); a finish repeated after a lost answer
   gives the same result while the file is the one that was written. At most 8 uploads and 8 GiB are open per folder, and
   anything untouched for 24 hours is removed by the next start.
+
+**Sharing is the person's choice on the server, and it is audited.** A folder that the computer lists
+is only offered. In Settings → Computers (`GET /api/me/nodes/{node}/folders`) the person shares it with
+`POST` and the password again (and a second-step code when the account has one); the server keeps
+`node_folders` (migration 0297: the computer, the person, the folder's `id`, the label and mode read
+from the computer, the time) and records `node_folder_shared` with only `writable` in the same
+transaction (`TestAFolderTheComputerOffersIsSharedOnlyWithThePasswordAndAuditedOnce`). A folder the computer doesn't offer can't be shared
+(`TestAFolderTheComputerDoesNotOfferCannotBeShared`), and another person's computer is
+`node_not_found` for every route (`TestAnotherPersonCannotListShareOrUnshareMyFolders`). Unsharing needs no
+password, is audited as `node_folder_unshared` and takes effect at once. Removing the computer or its
+workspace grant drops the rows (`TestARemovedComputerLosesItsSharedFolders`).
+
+**The agent's tools** (`list_computer_folders`, `list_computer_files`, `read_computer_file` and
+`write_computer_file`, [agent-tools.md](agent-tools.md#shared-computer-folders)) name a folder by its
+computer and id, never a path. Before every request to the node the server's client
+(`nodes.Service.FolderAccess`) asks the database again that the row exists, the computer is confirmed
+and the same identity, the account isn't disabled, the workspace is still served and, for a write,
+that the folder is read-write, so a folder unshared during a long download stops the next chunk
+(`TestUnsharingAFolderIsAuditedAndTheAgentIsRefusedAtOnce`, `TestTheAgentReadsAndWritesOnlyWhatTheOwnerSharedAndAllowed`). They
+never reach another person's computer or a workspace the computer doesn't serve
+(`TestTheAgentNeverReachesAnotherPersonsComputerOrAnotherWorkspace`), a folder the computer removed is
+refused and shown as `missing` (`TestAFolderTheComputerRemovedIsRefusedAndShownAsMissing`), and a path outside the folder or through a link is refused as on the node
+(`TestAPathOutsideTheSharedFolderIsRefusedByEveryComputerTool`). Writes need the owner's approval: `write_computer_file` is not read-only, so
+on `/node/mcp` a call without an allowed question is `409 node_tool_approval_required` and runs nothing, and an Allow is for that one call
+(`TestAWriteToAComputersFolderWaitsForTheOwnersAllowAtTheNodeRoute`, `TestADeniedWriteToAComputersFolderRunsNothing`).
 
 ### Replies from a node are untrusted
 

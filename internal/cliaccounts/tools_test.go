@@ -42,8 +42,10 @@ func newToolsEnvWith(t *testing.T) (*turnEnv, *agenttools.Service) {
 		t.Fatal(err)
 	}
 	spaces := access.New(e.db, nil)
+	e.disk = newComputerDisk(t, e.owner.id, e.ws)
 	tools := agenttools.New(agenttools.Options{
-		DB: e.db, Key: key, Access: spaces, Boards: boards.New(e.db, spaces), Apps: apps.New(e.db, spaces),
+		Computers: e.disk,
+		DB:        e.db, Key: key, Access: spaces, Boards: boards.New(e.db, spaces), Apps: apps.New(e.db, spaces),
 		Knowledge: knowledge.New(filepath.Join(t.TempDir(), "data"), knowledge.Options{}),
 	})
 	var readOnly []string
