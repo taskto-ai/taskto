@@ -124,7 +124,7 @@ func (s *Service) PlanLimit(ctx context.Context, w *conversations.LimitWait, now
 	for _, c := range append(choices, source) {
 		model := w.Model.ModelID
 		if c.cli() != cli {
-			model = "default"
+			model = startModel(c.cli())
 		}
 		if !(decision{c: c}).allows(c.cli(), model) {
 			continue
@@ -141,7 +141,7 @@ func (s *Service) PlanLimit(ctx context.Context, w *conversations.LimitWait, now
 			plan.Account = "queue:" + plan.Account
 		}
 		if c.cli() != cli {
-			plan.Model = agentrt.ModelRef{Provider: cliProviderPrefix + string(c.cli()), ModelID: "default"}
+			plan.Model = agentrt.ModelRef{Provider: cliProviderPrefix + string(c.cli()), ModelID: startModel(c.cli())}
 		}
 		return plan, nil
 	}
@@ -195,7 +195,7 @@ func (s *Service) waitAfterLimit(ctx context.Context, p conversations.Principal,
 	}
 	w := conversations.LimitWait{Principal: p, Turn: req.Turn, Revision: rev, Source: c.waitKey(), Model: agentrt.ModelRef{Provider: cliProviderPrefix + string(c.cli()), ModelID: req.Model, Account: req.Account}}
 	if c.cli() != req.CLI {
-		w.Model.ModelID = "default"
+		w.Model.ModelID = startModel(c.cli())
 	}
 	if req.ResumeAttempt != "" {
 		_, count, err := s.resumeInfo(ctx, p, req.ResumeAttempt)

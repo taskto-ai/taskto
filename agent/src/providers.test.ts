@@ -66,6 +66,21 @@ describe('parseConfig', () => {
     expect(p).toMatchObject({ kind: 'cli', cli: 'opencode', models: [{ id: 'default', name: 'OpenCode' }] })
   })
 
+  it('reads an Antigravity provider', () => {
+    const [p] = parseConfig({
+      providers: [
+        {
+          id: 'cli-antigravity',
+          kind: 'cli',
+          name: 'Antigravity',
+          cli: 'antigravity',
+          models: [{ id: 'flash', name: 'Flash' }],
+        },
+      ],
+    })
+    expect(p).toMatchObject({ kind: 'cli', cli: 'antigravity', models: [{ id: 'flash', name: 'Flash' }] })
+  })
+
   it('reads an OpenAI-compatible provider with the defaults filled in', () => {
     const [p] = parseConfig({ providers: [compatible()] })
     expect(p).toEqual({
@@ -129,7 +144,7 @@ describe('parseConfig', () => {
     ],
     [
       { providers: [{ id: 'c', kind: 'cli', cli: 'vim', models: [{ id: 'm' }] }] },
-      'providers[0].cli must be one of claude, codex, grok, opencode',
+      'providers[0].cli must be one of claude, codex, grok, opencode, antigravity',
     ],
     [{ providers: [{ id: 'c', kind: 'cli', cli: 'claude' }] }, 'providers[0].models must be a non-empty array'],
   ])('refuses %j', (raw, message) => {

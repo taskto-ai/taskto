@@ -144,13 +144,13 @@ function MyCliAccounts({
               ) : (
                 <AccountCard
                   account={list.error ? { ...a, limits: [] } : a}
-                  paired={computers}
+                  paired={computers && a.cli !== 'antigravity'}
                   computers={places}
                   operator={operator}
                   onChanged={list.reload}
                 />
               )}
-              {all[i + 1]?.cli !== a.cli && (
+              {a.cli !== 'antigravity' && all[i + 1]?.cli !== a.cli && (
                 <AddAccount
                   accounts={all.filter((b) => b.cli === a.cli)}
                   paired={computers}

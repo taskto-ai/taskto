@@ -51,7 +51,12 @@ Each slot has its own home under the user's worker directory (`HOME` for that CL
 [keyring troubleshooting](https://antigravity.google/docs/cli/troubleshooting/) describe
 silent credential reuse through the OS keyring. A different home cannot guarantee that
 signing in or out affects only one account of one Unix user, which is why the container
-worker, with a Unix user per person, is the only place it runs. After the code is sent the
+worker, with a Unix user per person, is the only place it runs. Because the keyring may
+also share credentials across the slots of one Unix user, and separate identities per slot
+are not verified, a person has one Antigravity account: the handle `antigravity-2` and
+above is refused on every account route with `409 cli_one_account`. The same goes for
+moving the account to a paired computer: the request is refused with `409 cli_server_only`
+and the account page doesn't offer it. After the code is sent the
 worker also asks `agy login --status` every few seconds for two minutes, so a login process
 that stays up as an ACP server after signing in still ends as connected. The sign-in URL is
 shown only when its host is `accounts.google.com` or `antigravity.google`.

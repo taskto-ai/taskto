@@ -402,6 +402,8 @@
     "cli_workers_off": "CLI workers are off on this server.",
     "cli_workers_no_boundary": "CLI workers run in local mode on this server, with no boundary between users, so they work only while the server has a single user. An operator can run the CLI worker container instead.",
     "cli_container_only": "{cli} runs only in the CLI worker container, where every person is a Unix user of their own. This server runs its CLI workers in local mode.",
+    "cli_server_only": "{cli} runs only on this server, never on one of your computers.",
+    "cli_one_account": "{cli} allows one account per person.",
     "cli_not_installed": "{cli} isn’t installed on this server.",
     "cli_worker_closing": "The CLI worker is shutting down: try again in a moment.",
     "cli_worker_not_ready": "The CLI worker isn’t ready yet: try again in a moment.",

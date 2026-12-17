@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+const agyWeeklyWindow = "gemini-weekly"
+
 const (
 	AntigravityReportMaxAge = 10 * time.Minute
 	agyResetTolerance       = 2 * time.Minute
@@ -82,7 +84,7 @@ func (a AntigravityAccount) StatusQuota(quota io.Reader, observed time.Time) (An
 	}
 	report := AntigravityReport{account: a, observed: observed}
 	for id, b := range buckets {
-		if id != "gemini-weekly" || b.Disabled || b.Reset == nil || !b.Reset.After(observed) ||
+		if id != agyWeeklyWindow || b.Disabled || b.Reset == nil || !b.Reset.After(observed) ||
 			b.Reset.After(observed.Add(60*24*time.Hour)) || b.Seconds != nil && *b.Seconds < 0 ||
 			(b.Fraction == nil) == (b.Amount == nil) || b.Seconds != nil && !agyResetsAgree(observed, *b.Reset, *b.Seconds) {
 			return AntigravityReport{}, errAntigravity

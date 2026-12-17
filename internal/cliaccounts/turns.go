@@ -125,6 +125,8 @@ var Models = map[cliworker.CLI][]string{
 	cliworker.Antigravity: cliworker.AntigravityModelSlugs(),
 }
 
+func startModel(cli cliworker.CLI) string { return Models[cli][0] }
+
 var errNeedsConsent = errors.New("this CLI can't ask before it acts: allow everything for this conversation, then send the message again")
 
 var turnIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
@@ -339,7 +341,7 @@ func (s *Service) startOnServer(ctx context.Context, p conversations.Principal, 
 	if resumed && !s.ownerHolds(ctx, p) {
 		return nil, false, errTurnStopped
 	}
-	effort, err := s.conversationEffort(ctx, p.Conversation)
+	effort, err := s.conversationEffort(ctx, p.Conversation, spec.CLI)
 	if err != nil {
 		return nil, false, err
 	}
@@ -374,7 +376,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if err != nil {
 		return nil, err
 	}
-	effort, err := s.conversationEffort(ctx, p.Conversation)
+	effort, err := s.conversationEffort(ctx, p.Conversation, cli)
 	if err != nil {
 		return nil, err
 	}
@@ -876,7 +878,7 @@ func (s *Service) switchModel(ctx context.Context, p conversations.Principal, fr
 	if from == to || s.models.Set == nil {
 		return rev, false, nil
 	}
-	next, err := s.models.Set(context.WithoutCancel(ctx), p.AgentConversation, cliProviderPrefix+string(to), "default", rev)
+	next, err := s.models.Set(context.WithoutCancel(ctx), p.AgentConversation, cliProviderPrefix+string(to), startModel(to), rev)
 	if errors.Is(err, ErrModelChanged) {
 		return rev, false, err
 	}
@@ -1524,7 +1526,10 @@ func (s *Service) conversationPermissions(ctx context.Context, conversation int6
 	return cliworker.Ask, nil
 }
 
-func (s *Service) conversationEffort(ctx context.Context, conversation int64) (cliworker.Effort, error) {
+func (s *Service) conversationEffort(ctx context.Context, conversation int64, cli cliworker.CLI) (cliworker.Effort, error) {
+	if !cli.SupportsEffort() {
+		return "", nil
+	}
 	var v sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT effort FROM conversations WHERE id = ?`, conversation).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {

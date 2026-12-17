@@ -102,13 +102,14 @@ func TestAntigravityLimitIsKnownOnlyWhenReadable(t *testing.T) {
 	for name, tc := range map[string]struct {
 		usage   string
 		limited bool
+		cleared bool
 	}{
-		"exhausted":          {agyUsage("0"), true},
-		"available":          {agyUsage("0.9"), false},
-		"zero with no reset": {zeroWithoutReset, false},
-		"unreadable":         {"quota: 12%", false},
-		"empty":              {"", false},
-		"unknown bucket":     {`{"claude-weekly":{"remaining_fraction":0,"reset_time":"2999-01-01T00:00:00Z"}}`, false},
+		"exhausted":          {agyUsage("0"), true, false},
+		"available":          {agyUsage("0.9"), false, false},
+		"zero with no reset": {zeroWithoutReset, false, true},
+		"unreadable":         {"quota: 12%", false, true},
+		"empty":              {"", false, true},
+		"unknown bucket":     {`{"claude-weekly":{"remaining_fraction":0,"reset_time":"2999-01-01T00:00:00Z"}}`, false, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := agyHarness(t)
@@ -125,8 +126,22 @@ func TestAntigravityLimitIsKnownOnlyWhenReadable(t *testing.T) {
 			if strings.Contains(fmt.Sprint(events), "quota: 12%") {
 				t.Errorf("raw usage text reached the events: %+v", events)
 			}
+			if got := clearedWindows(events); got != tc.cleared {
+				t.Errorf("an unreadable reading must clear the stored window to unknown, and a readable one must not: cleared %v, want %v: %+v", got, tc.cleared, events)
+			}
 		})
 	}
+}
+
+func clearedWindows(events []cliworker.Event) bool {
+	for _, e := range events {
+		for _, l := range e.Limits {
+			if l.Window == "gemini-weekly" && l.UsedPercent == nil && l.ResetsAt == nil && l.Status == "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func TestAntigravityTurnRefusesAModelTheAccountDoesNotOffer(t *testing.T) {

@@ -755,12 +755,25 @@ func (s *Service) forget(key watchKey, info cliworker.LoginInfo, ok bool) {
 }
 
 func (s *Service) setConnected(ctx context.Context, user int64, a ref, method string) error {
-	_, err := upsertConnected(ctx, s.db, user, a, method)
-	if err == nil {
-		s.invalidateLimits(watchKey{user, a})
-		s.notifyChanged()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
 	}
-	return err
+	defer func() { _ = tx.Rollback() }()
+	if _, err := upsertConnected(ctx, tx, user, a, method); err != nil {
+		return err
+	}
+	if a.cli == cliworker.Antigravity {
+		if err := audit.Record(ctx, tx, personalEvent(audit.CLIAccountConnected, user, a)); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.invalidateLimits(watchKey{user, a})
+	s.notifyChanged()
+	return nil
 }
 
 func upsertConnected(ctx context.Context, x audit.Execer, user int64, a ref, method string) (int64, error) {

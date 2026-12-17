@@ -53,6 +53,11 @@ func (s *Service) withHandle(h accountHandler) http.HandlerFunc {
 				apierr.Params{"cli": a.cli.Name()})
 			return
 		}
+		if a.cli == cliworker.Antigravity && a.slot != "" {
+			apierr.Write(w, http.StatusConflict, apierr.CodeCLIOneAccount, a.cli.Name()+" allows one account per person",
+				apierr.Params{"cli": a.cli.Name()})
+			return
+		}
 		h(w, r, caller(r), a)
 	}
 }
@@ -351,6 +356,11 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 			dest = max(*req.NodeID.id, 1)
 		}
 	}
+	if decodeErr == nil && dest != 0 && !a.cli.OnComputer() {
+		apierr.Write(w, http.StatusConflict, apierr.CodeCLIServerOnly, a.cli.Name()+" runs only on this server, never on a paired computer",
+			apierr.Params{"cli": a.cli.Name()})
+		return
+	}
 	if !s.allowed(w, r, dest) {
 		return
 	}
@@ -505,17 +515,35 @@ func (s *Service) handleDisconnect(w http.ResponseWriter, r *http.Request, user 
 	s.mu.Lock()
 	delete(s.started, key)
 	s.mu.Unlock()
-	if placed {
-		_, err = s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ?`, known.id, known.generation)
-	} else {
-		_, err = s.db.ExecContext(ctx, `DELETE FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ? AND node_id IS NULL`, user, string(a.cli), a.number())
-	}
-	if err != nil {
+	if err = s.deleteRow(ctx, user, a, known, placed); err != nil {
 		serverError(w, r, err)
 		return
 	}
 	slog.InfoContext(r.Context(), "cli account disconnected", "user", user, "account", a.handle())
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Service) deleteRow(ctx context.Context, user int64, a ref, known row, placed bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var res sql.Result
+	if placed {
+		res, err = tx.ExecContext(ctx, `DELETE FROM cli_accounts WHERE id = ? AND generation = ?`, known.id, known.generation)
+	} else {
+		res, err = tx.ExecContext(ctx, `DELETE FROM cli_accounts WHERE user_id = ? AND cli = ? AND slot = ? AND node_id IS NULL`, user, string(a.cli), a.number())
+	}
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 && a.cli == cliworker.Antigravity {
+		if err := audit.Record(ctx, tx, personalEvent(audit.CLIAccountDisconnected, user, a)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func workerError(w http.ResponseWriter, r *http.Request, a ref, err error) {
