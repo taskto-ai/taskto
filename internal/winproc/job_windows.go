@@ -12,12 +12,21 @@ import (
 var ErrLaunch = errors.New("unsafe Windows process launch")
 
 var (
-	kernel32                    = windows.NewLazySystemDLL("kernel32.dll")
-	procSetInformationJobObject = kernel32.NewProc("SetInformationJobObject")
+	kernel32                      = windows.NewLazySystemDLL("kernel32.dll")
+	procSetInformationJobObject   = kernel32.NewProc("SetInformationJobObject")
+	procQueryInformationJobObject = kernel32.NewProc("QueryInformationJobObject")
 )
 
 func setJobInformation(job windows.Handle, class uint32, info unsafe.Pointer, size uintptr) error {
 	ok, _, err := procSetInformationJobObject.Call(uintptr(job), uintptr(class), uintptr(info), size)
+	if ok == 0 {
+		return err
+	}
+	return nil
+}
+
+func queryJobInformation(job windows.Handle, class uint32, info unsafe.Pointer, size uintptr) error {
+	ok, _, err := procQueryInformationJobObject.Call(uintptr(job), uintptr(class), uintptr(info), size, 0)
 	if ok == 0 {
 		return err
 	}
@@ -136,16 +145,26 @@ func (t *Tree) Stop(grace time.Duration) error {
 	return errors.Join(err, t.closeJob())
 }
 
-func waitEmpty(job windows.Handle, deadline time.Time) error {
-	var accounting struct {
-		TotalUserTime, TotalKernelTime, ThisPeriodTotalUserTime, ThisPeriodTotalKernelTime int64
-		TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses     uint32
+type basicAccounting struct {
+	TotalUserTime, TotalKernelTime, ThisPeriodTotalUserTime, ThisPeriodTotalKernelTime int64
+	TotalPageFaultCount, TotalProcesses, ActiveProcesses, TotalTerminatedProcesses     uint32
+}
+
+func activeProcesses(job windows.Handle) (uint32, error) {
+	var accounting basicAccounting
+	if err := queryJobInformation(job, windows.JobObjectBasicAccountingInformation, unsafe.Pointer(&accounting), unsafe.Sizeof(accounting)); err != nil {
+		return 0, err
 	}
+	return accounting.ActiveProcesses, nil
+}
+
+func waitEmpty(job windows.Handle, deadline time.Time) error {
 	for {
-		if err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&accounting)), uint32(unsafe.Sizeof(accounting)), nil); err != nil {
+		active, err := activeProcesses(job)
+		if err != nil {
 			return err
 		}
-		if accounting.ActiveProcesses == 0 {
+		if active == 0 {
 			return nil
 		}
 		if !time.Now().Before(deadline) {
