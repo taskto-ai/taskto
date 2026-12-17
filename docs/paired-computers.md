@@ -1399,6 +1399,15 @@ The person confirms the mode they were shown: `POST` carries `write`, and a comp
 folder in the other mode now is `node_folder_changed` and shares nothing
 (`TestAFolderIsSharedOnlyInTheModeThePersonConfirmed`).
 
+In the web app, a confirmed computer's **Folders** button in Settings → Computers lists what the
+computer offers (not shared, shared, or gone from the computer), says how to add one
+(`taskto node folder add`), asks for the password again before sharing (`web/src/settings/computerFolders.test.tsx`)
+and stops sharing with no password. It sends the mode it showed with the folder, and a computer
+that offers the folder in another mode now (`node_folder_changed`) shares nothing and the list
+shows the new mode. Its text says exactly what holds: the agent reads a shared folder in any
+conversation, and writes only in a conversation that runs on that computer, each write waiting
+for the person's approval unless they turned the questions off for that conversation.
+
 **The agent's tools** (`list_computer_folders`, `list_computer_files`, `read_computer_file` and
 `write_computer_file`, [agent-tools.md](agent-tools.md#shared-computer-folders)) name a folder by its
 computer and id, never a path. Before every request to the node the server's client
