@@ -330,8 +330,11 @@ accounts.
 
     While a record's state is `creating`, **install (a retry) and uninstall each run the whole-record
     bare check first**: a pass saves `created` and goes on; a fail saves `foreign` and refuses; a
-    read error refuses and changes nothing (the state stays `creating`, and so does the check at the
-    next try, even when saving `foreign` failed). A record in the state `foreign` is refused and never
+    read error, or an answer too large or not well formed, refuses and changes nothing (the state
+    stays `creating`, and so does the check at the next try, even when saving `foreign` failed); only
+    a well-formed answer that is not a bare create saves `foreign`. When the record is absent while
+    its state is `creating`, a new `GeneratedUID` is saved before the create is issued again, since a
+    foreign record that our earlier create overwrote may have been renamed and still hold the old one. A record in the state `foreign` is refused and never
     deleted by a retry or by `uninstall`, even when it carries our `GeneratedUID`. An intent with any
     record `foreign` makes **install refuse** (`errForeignAccount`, run `uninstall` first), even when
     the clashing name is gone, because a renamed record keeps the `GeneratedUID` our create gave it.
@@ -368,7 +371,8 @@ accounts.
     child that writes more is killed and its answer refused.
   - Only names that start `_taskto-` are ever touched (`_taskto-ci-` in the tests).
 - **Removal** reads the `GeneratedUID` of the user and of the group and refuses, changing nothing, when
-  either is not the recorded one (one not saved yet is adopted only with the marker, as above), then
+  either is not the recorded one (a record counts as ours only in the `created` state; one still
+  `creating` is first settled by the whole-record check, as above), then
   deletes the user and then the group, each after a read of its own `GeneratedUID` made right before
   its delete, and checks that each is gone (`dscl -delete` of a record that is already gone answers
   status 185, not 56, so a failed delete is followed by a read: absent is fine, present returns the

@@ -371,3 +371,60 @@ func TestADeleteThatFailsAndLeavesTheRecordIsAnError(t *testing.T) {
 		t.Fatal("a removal that cannot be checked reported success")
 	}
 }
+
+func TestAnUnreadableAnswerAfterOurCreateKeepsTheRecordOursToSettle(t *testing.T) {
+	for _, kind := range recordKinds {
+		d, f, _ := fakeAccounts(t)
+		path := kind + d.account
+		f.beforeWrite = func(args []string) error {
+			if args[2] == path && args[3] == attrGeneratedUID {
+				f.failRead = func(p string) error {
+					if p == path {
+						return fmt.Errorf("%w: the answer was cut off", errDsclOutput)
+					}
+					return nil
+				}
+			}
+			return nil
+		}
+		if _, err := d.makeGateAccount(); err == nil || errors.Is(err, errForeignAccount) {
+			t.Fatalf("%s: the install ended with %v", kind, err)
+		}
+		f.beforeWrite, f.failRead = nil, nil
+		if saved, _, _ := d.intent(); createStateOf(saved, kind) != createIssued {
+			t.Fatalf("%s: an unreadable answer left the state %q", kind, createStateOf(saved, kind))
+		}
+		if _, err := d.makeGateAccount(); err != nil {
+			t.Fatalf("%s: the retry after a readable answer: %v", kind, err)
+		}
+		if saved, _, _ := d.intent(); createStateOf(saved, kind) != createCreated {
+			t.Errorf("%s: the state after the retry is %q", kind, createStateOf(saved, kind))
+		}
+	}
+}
+
+func TestARetryAfterTheClashWasRenamedNeverReusesItsGeneratedUID(t *testing.T) {
+	for _, kind := range recordKinds {
+		d, f, store := fakeAccounts(t)
+		path := kind + d.account
+		overwriteOurCreate(f, store, path, true, false)
+		if _, err := d.makeGateAccount(); err == nil {
+			t.Fatalf("%s: the install did not stop", kind)
+		}
+		f.beforeWrite, store.failReplace = nil, nil
+		saved, _, err := d.intent()
+		if err != nil || createStateOf(saved, kind) != createIssued {
+			t.Fatalf("%s: the state is %q: %v", kind, createStateOf(saved, kind), err)
+		}
+		clash := f.records[path]
+		delete(f.records, path)
+		f.add(kind+"renamed-clash", clash)
+		if _, err := d.makeGateAccount(); err != nil {
+			t.Fatalf("%s: the retry: %v", kind, err)
+		}
+		ours := f.records[path]["GeneratedUID"]
+		if ours == "" || ours == clash["GeneratedUID"] {
+			t.Errorf("%s: our record has GeneratedUID %q, the renamed clash holds %q", kind, ours, clash["GeneratedUID"])
+		}
+	}
+}

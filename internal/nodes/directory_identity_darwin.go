@@ -111,16 +111,10 @@ func (d directoryAccounts) bareRecord(r recordRef) (string, bareStatus, error) {
 	if errors.Is(err, errRecordNotFound) {
 		return "", bareAbsent, nil
 	}
-	if errors.Is(err, errDsclOutput) {
-		return "", bareNot, nil
-	}
 	if err != nil {
 		return "", bareNot, err
 	}
 	record, err := parseDsclRecord(out, nil)
-	if errors.Is(err, errDsclOutput) {
-		return "", bareNot, nil
-	}
 	if err != nil {
 		return "", bareNot, err
 	}
@@ -262,7 +256,12 @@ func (d directoryAccounts) settle(i *installIntent, r recordRef) error {
 	}
 	switch {
 	case status == bareAbsent:
-		return nil
+		fresh, err := newGeneratedUID()
+		if err != nil {
+			return err
+		}
+		*r.uuid = fresh
+		return d.saveIntent(*i)
 	case status == bareNot:
 		*r.state = createForeign
 		if err = d.saveIntent(*i); err != nil {
