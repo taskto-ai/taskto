@@ -38,7 +38,7 @@ agent-it:
 
 # The web app's end to end tests (web/e2e/app/, docs/web-e2e.md): Playwright's Chromium against
 # the built server on a fresh data directory, for each scenario. No agent, no model, no network
-# beyond the browser's download. CI runs them on every pull request. A failing scenario leaves
+# beyond the browser's download. See docs/web-e2e.md for when CI runs them. A failing scenario leaves
 # its trace and a screenshot in web/e2e-results/ (`pnpm --filter @taskto/web exec playwright
 # show-trace <trace.zip>`); TASKTO_WEB_E2E_BIN runs another binary than bin/taskto.
 web-e2e: build
