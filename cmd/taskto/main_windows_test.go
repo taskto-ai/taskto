@@ -81,10 +81,11 @@ func runDispatched(t *testing.T, stdin string, args ...string) dispatched {
 
 func approvalWorker(t *testing.T, reply string) string {
 	t.Helper()
-	dir, err := filepath.EvalSymlinks(t.TempDir())
+	dir, err := os.MkdirTemp("", "ap")
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	socket := filepath.Join(dir, ".approve.sock")
 	ln, err := net.Listen("unix", socket)
 	if err != nil {

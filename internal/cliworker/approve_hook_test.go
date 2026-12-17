@@ -9,10 +9,11 @@ import (
 )
 
 func TestApprovalHookReachesTheWorkerOverAUnixSocketInTheStateDirectory(t *testing.T) {
-	dir, err := filepath.EvalSymlinks(t.TempDir())
+	dir, err := os.MkdirTemp("", "ap")
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	w := &Worker{cfg: Config{Layout: Layout{Root: dir}}, turns: map[string]*Turn{}, freed: make(chan struct{}), named: make(chan struct{})}
 	if err := w.listenApprovals(); err != nil {
 		t.Fatal(err)
