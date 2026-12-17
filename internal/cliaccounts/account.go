@@ -271,15 +271,16 @@ func (a accountWorker) Answer(ctx context.Context, user, conversation int64, id 
 }
 
 type availability struct {
-	ctx  context.Context
-	w    userWorker
-	read bool
-	set  map[cliworker.CLI]bool
-	err  error
+	ctx       context.Context
+	w         userWorker
+	container bool
+	read      bool
+	set       map[cliworker.CLI]bool
+	err       error
 }
 
 func (s *Service) availability(ctx context.Context) *availability {
-	return &availability{ctx: ctx, w: s.worker}
+	return &availability{ctx: ctx, w: s.worker, container: s.mode == Container}
 }
 
 func (a *availability) lookup() (map[cliworker.CLI]bool, error) {
@@ -295,8 +296,10 @@ func (a *availability) check(cli cliworker.CLI) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", ErrNotReady, err)
 	}
-	return set[cli], nil
+	return set[cli] && a.offers(cli), nil
 }
+
+func (a *availability) offers(cli cliworker.CLI) bool { return a.container || !cli.NeedsContainer() }
 
 func (a *availability) has(cli cliworker.CLI) bool {
 	set, err := a.lookup()
@@ -304,7 +307,7 @@ func (a *availability) has(cli cliworker.CLI) bool {
 		slog.WarnContext(a.ctx, "cli worker: unreachable", "err", err)
 		return false
 	}
-	return set[cli]
+	return set[cli] && a.offers(cli)
 }
 
 func (s *Service) cliAvailable(ctx context.Context, cli cliworker.CLI) (bool, error) {

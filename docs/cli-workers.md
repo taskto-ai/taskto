@@ -21,7 +21,7 @@ this design connects one personal login per CLI per user. Their design is
 [account-switching.md](account-switching.md). taskto's own tools in these conversations (the
 knowledge base, boards, apps and the agent browser) are [cli-tools.md](cli-tools.md).
 
-[Antigravity compatibility](antigravity.md) records the offline checks and what still prevents activation.
+**Antigravity** (`agy`) is a fifth CLI, on Google's personal sign-in, and runs only in the worker container, where each person is a Unix user of their own: [antigravity.md](antigravity.md).
 
 ## Choices
 
@@ -34,6 +34,7 @@ Each CLI is driven through its own documented headless mode, one process per tur
 | Claude Code | `claude -p` | `--output-format stream-json --verbose` | `--session-id <uuid>` | `--resume <id>` |
 | Codex | `codex exec --json` (stdin closed) | `thread.started`, `item.*`, `turn.*` | no: the thread id is the first event | `codex exec resume <id>` |
 | Grok Build | `grok -p` | `--output-format streaming-messages-json` (Claude Code's stream-json shape) | `-s <uuid>` | `-r <id>` |
+| Antigravity | `agy` with one JSON message on stdin | `--input-format stream-json --output-format stream-json` | no: the CLI names it in its first event | `--conversation <id>` |
 
 Grok Build's `streaming-messages-json` is Claude Code's stream-json shape, so one parser reads
 both. Its `streaming-json` is the xAI-native alternative if that shape drifts.
@@ -1100,6 +1101,7 @@ The UI shows what the command prints.
 | Claude Code | `claude auth login --claudeai` | the sign-in URL it prints | opens it, signs in, pastes the code back; the server writes it to the command's stdin | `CLAUDE_CONFIG_DIR/.credentials.json` (Linux); the Keychain on macOS |
 | Codex | `codex login --device-auth` | the URL and one-time code | opens the URL elsewhere, enters the code; the command polls until done | `CODEX_HOME/auth.json` |
 | Grok Build | `grok login --device-auth` | the URL and one-time code | the same | `GROK_HOME/auth.json` |
+| Antigravity | `agy acp --login` | Google's sign-in URL | opens it, signs in, pastes the code back (letters and digits only) | the CLI's own store, with `HOME` set to the account's folder under the user's worker directory |
 
 - A login is a short-lived job in the worker:
   - it is `starting`, then `waiting` (with the URL, the code, and whether a code must be
@@ -1546,6 +1548,7 @@ Shown per account in Settings and in the conversation header, "as of" the time t
   later.
 - **Grok Build** reports tokens and cost per turn but no subscription limits; the UI says
   "not reported by Grok Build".
+- **Antigravity** is read before each turn with `agy usage --json`, by [the reader in antigravity.md](antigravity.md#quota). What can't be read is unknown, never zero.
 
 A turn that ends on a limit (Claude's `rejected`, Codex's usage-limit error) fails with the
 reset time, and the account shows it.
@@ -1585,6 +1588,7 @@ reset time, and the account shows it.
     in the registry. We record the sha256 of the platform tarball we install.
   - **Grok Build:** xAI publishes no checksum, so the sha256 is ours, taken when the
     version is bumped. That is trust on first use.
+  - **Antigravity:** Google publishes a sha512 per platform in the release manifest its installer reads; `bump` downloads the archive, checks that sha512 and records the sha256 we install. The archive's one member is installed as `antigravity`.
   - **OpenCode:** GitHub's digest of the release asset, which must equal the release's
     `SHA256SUMS` entry (`bump` refuses a release where they differ). Like Claude Code's, it
     comes from the origin that serves the binary, so it catches corruption, not a

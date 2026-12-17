@@ -173,3 +173,11 @@ func (a AntigravityAccount) planTurnModels(s TurnSpec, models []string, haveCata
 		model:              s.Model, session: s.Session,
 	}, nil
 }
+
+const (
+	agyConfirmEvery     = 3 * time.Second
+	agyConfirmWindow    = 2 * time.Minute
+	agyCodeStatusExit   = "antigravity_status_exit"
+	agyCodeUsageUnknown = "antigravity_usage_unrecognized"
+	agyCodeCatalogBad   = "antigravity_models_unrecognized"
+)

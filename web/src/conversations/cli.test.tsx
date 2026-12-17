@@ -530,6 +530,48 @@ test('allowing everything in a conversation asks first, and only for that conver
   ])
 })
 
+test('Antigravity says it cannot ask, and allowing everything explains why it is needed', async () => {
+  let perms = 'ask'
+  const models = {
+    body: {
+      providers: [
+        {
+          provider: 'cli-antigravity',
+          name: 'Antigravity',
+          scope: 'cli',
+          models: [{ id: 'gemini-4-hydrogen-medium', name: 'gemini-4-hydrogen-medium' }],
+        },
+      ],
+    },
+  }
+  await open(
+    {
+      'GET /api/workspaces/1/conversations/7': () => ({ body: { ...conversation, cli_permissions: perms } }),
+      'PATCH /api/workspaces/1/conversations/7': (call) => {
+        perms = (call.body as { cli_permissions: string }).cli_permissions
+        return { body: { ...conversation, cli_permissions: perms } }
+      },
+      'GET /api/workspaces/1/models': models,
+      'GET /api/workspaces/1/conversations/7/model': {
+        body: { provider: 'cli-antigravity', model_id: 'gemini-4-hydrogen-medium' },
+      },
+      'GET /api/me/cli-accounts': { body: accounts(account('antigravity', 'Antigravity', 'connected')) },
+      'GET /api/workspaces/1/conversations/7/cli-permissions': { body: { requests: [] } },
+    },
+    running(''),
+  )
+  const chip = await screen.findByRole('button', { name: /^Permissions:/ })
+  expect(
+    await screen.findByText('Antigravity can’t ask before it acts. It runs here only after you allow everything.'),
+  ).toBeTruthy()
+  fireEvent.click(chip)
+  fireEvent.click(
+    await screen.findByRole('menuitemradio', { name: 'Let Antigravity act without asking in this conversation' }),
+  )
+  const question = await screen.findByRole('alertdialog', { name: 'Let Antigravity act without asking?' })
+  expect(question.textContent).toContain('including when it takes over from another agent or a routine runs it')
+})
+
 test('a CLI’s questions are read again once for each new question line, and not for other output', async () => {
   const { calls, es } = await open(
     {

@@ -989,7 +989,7 @@ to, never in the file itself.
 
 ## CLI workers
 
-Conversations can run on the official Claude Code, Codex and Grok Build CLIs, signed in
+Conversations can run on the official Claude Code, Codex and Grok Build CLIs (and, only with `-cli-workers container`, Antigravity), signed in
 with each user's own subscription, and on OpenCode, with its free models or a key a person
 connects ([cli-workers.md](cli-workers.md)). It is off by default.
 

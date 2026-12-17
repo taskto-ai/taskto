@@ -401,6 +401,7 @@
     "export_rate_limited": "Você exportou algumas vezes na última hora, ou o servidor está ocupado com outras exportações. Aguarde um pouco e tente de novo.",
     "cli_workers_off": "Os workers de CLI estão desativados neste servidor.",
     "cli_workers_no_boundary": "Os workers de CLI rodam em modo local neste servidor, sem isolamento entre usuários, então só funcionam enquanto o servidor tiver um único usuário. Um operador pode usar o contêiner do worker de CLI no lugar.",
+    "cli_container_only": "O {cli} só roda no contêiner do worker de CLI, onde cada pessoa é um usuário Unix próprio. Este servidor roda seus workers de CLI em modo local.",
     "cli_not_installed": "O {cli} não está instalado neste servidor.",
     "cli_worker_closing": "O worker de CLI está sendo desligado: tente de novo daqui a pouco.",
     "cli_worker_not_ready": "O worker de CLI ainda não está pronto: tente de novo daqui a pouco.",

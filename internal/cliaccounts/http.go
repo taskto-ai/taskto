@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -44,7 +45,12 @@ func (s *Service) withHandle(h accountHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a, ok := parseHandle(r.PathValue("account"))
 		if !ok {
-			apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "unknown CLI account: it is a CLI (claude, codex, grok), or one followed by -2 to -9")
+			apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "unknown CLI account: it is a CLI (claude, codex, grok, antigravity), or one followed by -2 to -9")
+			return
+		}
+		if s.containerOnly(a.cli) {
+			apierr.Write(w, http.StatusConflict, apierr.CodeCLIContainerOnly, a.cli.Name()+" runs only in the CLI worker container, where every person is a Unix user of their own",
+				apierr.Params{"cli": a.cli.Name()})
 			return
 		}
 		h(w, r, caller(r), a)
@@ -181,11 +187,13 @@ func (s *Service) listed(ctx context.Context, user int64) ([]ref, error) {
 		return nil, err
 	}
 	shown := map[ref]bool{}
-	for _, cli := range cliworker.CLIs {
+	for _, cli := range s.listedCLIs() {
 		shown[ref{cli: cli}] = true
 	}
 	for _, r := range rows {
-		shown[r.ref] = true
+		if !s.containerOnly(r.ref.cli) {
+			shown[r.ref] = true
+		}
 	}
 	s.mu.Lock()
 	for k, at := range s.started {
@@ -195,7 +203,7 @@ func (s *Service) listed(ctx context.Context, user int64) ([]ref, error) {
 	}
 	s.mu.Unlock()
 	var out []ref
-	for _, cli := range cliworker.CLIs {
+	for _, cli := range s.listedCLIs() {
 		for n := 1; n <= maxSlot; n++ {
 			if a := refOf(cli, n); shown[a] {
 				out = append(out, a)
@@ -203,6 +211,13 @@ func (s *Service) listed(ctx context.Context, user int64) ([]ref, error) {
 		}
 	}
 	return s.withOpenCodeRefs(ctx, user, out)
+}
+
+func (s *Service) listedCLIs() []cliworker.CLI {
+	if s.mode == Container {
+		return append(slices.Clone(cliworker.CLIs), cliworker.Antigravity)
+	}
+	return cliworker.CLIs
 }
 
 func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget) {

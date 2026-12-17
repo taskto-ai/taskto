@@ -372,7 +372,7 @@ func (s *Service) handleSharedCreate(w http.ResponseWriter, r *http.Request) {
 	if !apierr.ReadJSON(w, r, &d, maxBody) {
 		return
 	}
-	if d.CLI == nil || !d.CLI.Valid() || d.Label == nil || d.APIKey == nil {
+	if d.CLI == nil || !d.CLI.Valid() || d.CLI.NeedsContainer() || d.Label == nil || d.APIKey == nil {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "cli (claude, codex or grok), label and api_key are required")
 		return
 	}

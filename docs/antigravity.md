@@ -1,8 +1,41 @@
-# Antigravity CLI compatibility
+# Antigravity
 
-Antigravity is unavailable in taskto. The worker can prepare and check protocol examples
-offline. It has no Antigravity executable, process launcher, sign-in route, account type in
-storage, picker entry, paired-computer support or scheduled execution. No setting enables it.
+Antigravity (Google's `agy`) is a fifth CLI worker, on a person's own Google account. It is
+offered only where each person is a Unix user of their own: `-cli-workers container`. Its
+sign-in lives in the CLI's own store (the OS keyring on Linux), so it is only as separate
+as the Unix users are. In `local` and `local-unsafe` modes, where everyone shares one Unix
+user, no account of it can be listed, started, checked, changed or disconnected: every
+route answers `cli_container_only`, the model picker doesn't offer it, a turn that asks
+for it fails, and the accounts view doesn't show it.
+
+What it is not:
+
+- It is never a workspace's shared account (Google's terms forbid sharing an account
+  between people), and it is never on a person's paired computer. The table of accounts
+  refuses both.
+- It gets none of taskto's tools (the knowledge base, boards, apps and browser) and no proxy:
+  its turn plan refuses them.
+- It has no effort setting.
+
+The pin is in `deploy/cli-workers.json`: version 1.5.32, which is past 1.5.22, the first
+release with `agy usage --json` and the personal sign-in. A test refuses an older pin. The
+archive is installed as `antigravity` in the worker image.
+
+## What a turn does
+
+Before each turn the worker runs, as the person, `agy models` and `agy usage --json`, each
+with `HOME` set to the account's own folder, then one process with the plan below. The
+turn's events arrive when the process has ended and its whole stream is checked, not as it
+goes. A stream that doesn't match what is checked below fails the turn with a closed code
+in the log (`antigravity_stream_unrecognized`) and a fixed text, never the raw output.
+
+The turn needs the owner's per-conversation **allow everything**. Headless mode can't ask,
+runs some actions on its own and quietly denies others while still exiting 0, so the
+conversation chip says so, and a turn without the choice fails before the CLI starts. A
+switch to Antigravity, a retry and a routine are held to the same rule: an account is
+not a candidate for another conversation's turn unless that conversation allows everything,
+and a routine's conversation does not unless its owner changed that. The CLI is always kept
+in request-review mode, and no permission bypass flag is ever passed.
 
 ## Personal login
 
@@ -13,14 +46,15 @@ a single alphanumeric code, a personal slot and a valid taskto identity. The
 `agy login --status` and describes `agy logout`. A positive status alone cannot establish
 whose account is signed in.
 
-Each slot has its own proposed home under the user's worker directory.
+Each slot has its own home under the user's worker directory (`HOME` for that CLI only).
 [Installation and authentication](https://antigravity.google/docs/install/) and
 [keyring troubleshooting](https://antigravity.google/docs/cli/troubleshooting/) describe
 silent credential reuse through the OS keyring. A different home cannot guarantee that
-signing in or out affects only one account. Before enabling sign-in, verify isolated
-credential storage, expiry, disconnect and deletion across two users and two slots of
-one user. Verify a trusted sign-in URL, a terminal prompt, and cancellation against a
-pinned distribution without recording credentials or authentication output.
+signing in or out affects only one account of one Unix user, which is why the container
+worker, with a Unix user per person, is the only place it runs. After the code is sent the
+worker also asks `agy login --status` every few seconds for two minutes, so a login process
+that stays up as an ACP server after signing in still ends as connected. The sign-in URL is
+shown only when its host is `accounts.google.com` or `antigravity.google`.
 
 ## One prompt per process
 
@@ -28,7 +62,7 @@ The model list and both stream fixtures under `internal/cliworker/testdata/antig
 come from Google's [headless examples](https://antigravity.google/docs/cli/headless/).
 The model list stops before the example's ellipsis. The chunked example ends after the
 first result. A new process takes one JSON user message over stdin with slash expansion
-disabled. Only an explicit session ID can resume a conversation. The reader checks the
+disabled. A reported model that is missing is not a mismatch (Google's `init` example has none); one that differs is. Only an explicit session ID can resume a conversation. The reader checks the
 working directory, model, permission mode and session across the complete stream and
 requires a successful exit. It refuses a stream with two different user-input steps, since one process takes one prompt. It drops diagnostics and tool payloads. It reads token totals
 once on a fresh turn and withholds totals on resume because session usage can be cumulative.
@@ -40,7 +74,7 @@ uses a permission bypass flag. Before dispatch, disclose this behavior to the ow
 verify consent again for each start, switch, retry and routine, and verify cancellation,
 workspace isolation, denied tools, disabled credits, and session recovery in the worker.
 
-## Quota evidence
+## Quota
 
 Google documents [usage reports](https://antigravity.google/docs/cli/commands/usage/)
 from `agy usage --json` since 1.5.22. Its example gives no JSON envelope. The

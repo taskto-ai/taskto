@@ -121,7 +121,11 @@ var Models = map[cliworker.CLI][]string{
 	cliworker.Grok:   {"default"},
 
 	cliworker.OpenCode: {"default"},
+
+	cliworker.Antigravity: cliworker.AntigravityModelSlugs(),
 }
+
+var errNeedsConsent = errors.New("this CLI can't ask before it acts: allow everything for this conversation, then send the message again")
 
 var turnIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 
@@ -160,6 +164,10 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	out := newEventWriter(w)
 	fail := func(status cliworker.Status, msg string) {
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: status, Text: msg})
+	}
+	if s.containerOnly(req.CLI) {
+		fail(cliworker.StatusFailed, req.CLI.Name()+" runs only where every person is a Unix user of their own: the operator's CLI worker container")
+		return
 	}
 	id := fmt.Sprintf("c%d-%s", p.Conversation, req.Turn)
 	onComputer := func() bool { return s.runsOnComputer(r.Context(), p, req, id) }
@@ -257,6 +265,10 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	}
 	if errors.Is(err, errTurnStopped) {
 		fail(cliworker.StatusStopped, "")
+		return
+	}
+	if errors.Is(err, errNeedsConsent) {
+		fail(cliworker.StatusFailed, err.Error())
 		return
 	}
 	if errors.Is(err, ErrNodeOffline) || errors.Is(err, errNodeGone) || errors.Is(err, errNodeRefused) {
@@ -368,7 +380,10 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	}
 	spec := cliworker.TurnSpec{ID: id, User: p.User, CLI: cli, Slot: acct.ref.slot, Conversation: p.Conversation, Prompt: req.Prompt, Permissions: perms, Effort: effort}
 	spec.Model = c.modelFor(req.CLI, req.Model)
-	if acct.node == 0 {
+	if cli.NeedsContainer() && perms != cliworker.AllowAll {
+		return nil, errNeedsConsent
+	}
+	if acct.node == 0 && !cli.NeedsContainer() {
 		if spec.Tools, err = s.toolsFor(ctx, id, p); err != nil {
 			return nil, err
 		}
@@ -405,7 +420,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	switch {
 	case found:
 		spec.Session, spec.Resume = session, true
-	case cli != cliworker.Codex && cli != cliworker.OpenCode:
+	case cli != cliworker.Codex && cli != cliworker.OpenCode && cli != cliworker.Antigravity:
 		spec.Session = newUUID()
 	}
 	if spec.Session != "" {

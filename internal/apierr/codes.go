@@ -354,6 +354,7 @@ const (
 
 	CodeCLIWorkersOff          Code = "cli_workers_off"
 	CodeCLIWorkersNoBoundary   Code = "cli_workers_no_boundary"
+	CodeCLIContainerOnly       Code = "cli_container_only"
 	CodeCLINotInstalled        Code = "cli_not_installed"
 	CodeCLIWorkerClosing       Code = "cli_worker_closing"
 	CodeCLIWorkerNotReady      Code = "cli_worker_not_ready"

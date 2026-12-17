@@ -298,7 +298,11 @@ func (s *Service) Mode() string {
 	return string(s.mode)
 }
 
-var offerOrder = []cliworker.CLI{cliworker.OpenCode, cliworker.Claude, cliworker.Codex, cliworker.Grok}
+var offerOrder = []cliworker.CLI{cliworker.OpenCode, cliworker.Claude, cliworker.Codex, cliworker.Grok, cliworker.Antigravity}
+
+func (s *Service) containerOnly(cli cliworker.CLI) bool {
+	return cli.NeedsContainer() && s.mode != Container
+}
 
 func (s *Service) Providers() []providers.CLIProvider {
 	if s.worker == nil {
@@ -307,7 +311,7 @@ func (s *Service) Providers() []providers.CLIProvider {
 	var out []providers.CLIProvider
 	onServer := s.availability(context.Background())
 	for _, cli := range offerOrder {
-		if s.nodes == nil && !onServer.has(cli) {
+		if s.containerOnly(cli) || (cli.NeedsContainer() || s.nodes == nil) && !onServer.has(cli) {
 			continue
 		}
 		p := providers.CLIProvider{CLI: string(cli), Name: cli.Name()}
