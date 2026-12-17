@@ -71,8 +71,14 @@ jobs:
           sudo env TASKTO_MACOS_PRIVILEGED=1 "$RUNNER_TEMP/nodes.test" -test.run '^TestPrivileged' -test.v -test.timeout 40m
       - name: Check that the tests removed every account they made
         run: |
-          left=$({ dscl . -list /Users; dscl . -list /Groups; } | grep -E '^_taskto-ci-' || true)
-          if [ -n "$left" ]; then
+          set -euo pipefail
+          left=""
+          for kind in Users Groups; do
+            listing=$(dscl . -list "/$kind")
+            matches=$(printf '%s\n' "$listing" | grep -E '^_taskto-ci-' || true)
+            left="$left$matches"$'\n'
+          done
+          if [ -n "${left//[[:space:]]/}" ]; then
             echo "accounts left by the tests:"
             echo "$left"
             exit 1
@@ -84,10 +90,43 @@ jobs:
       - name: Remove every account and directory the tests made
         if: always()
         run: |
+          set -uo pipefail
+          failed=0
           for kind in Users Groups; do
-            names=$(dscl . -list "/$kind" | grep -E '^_taskto-ci-[a-z0-9-]+$' || true)
+            if ! listing=$(dscl . -list "/$kind"); then
+              echo "could not list /$kind"
+              failed=1
+              continue
+            fi
+            names=$(printf '%s\n' "$listing" | grep -E '^_taskto-ci-[a-z0-9-]+$' || true)
             for name in $names; do
-              sudo dscl . -delete "/$kind/$name" || true
+              if ! sudo dscl . -delete "/$kind/$name"; then
+                echo "could not delete /$kind/$name"
+                failed=1
+              fi
             done
           done
-          sudo rm -rf /Library/taskto-ci-*
+          if ! sudo rm -rf /Library/taskto-ci-*; then
+            echo "could not remove the record directories"
+            failed=1
+          fi
+          left=""
+          for kind in Users Groups; do
+            if ! listing=$(dscl . -list "/$kind"); then
+              echo "could not list /$kind to check it"
+              failed=1
+              continue
+            fi
+            matches=$(printf '%s\n' "$listing" | grep -E '^_taskto-ci-' || true)
+            left="$left$matches"$'\n'
+          done
+          if [ -n "${left//[[:space:]]/}" ]; then
+            echo "accounts still there after the cleanup:"
+            echo "$left"
+            failed=1
+          fi
+          if ls -d /Library/taskto-ci-* >/dev/null 2>&1; then
+            echo "a record directory is still in /Library after the cleanup"
+            failed=1
+          fi
+          exit "$failed"

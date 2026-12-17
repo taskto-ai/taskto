@@ -222,15 +222,18 @@ with `/usr/bin/caffeinate -i -w <node pid>` (never the display), and releases it
    record describes; an installed Mac is told to run `taskto node update` or to uninstall;
 2. write the intent record `/Library/Application Support/taskto/node/install.json` (root only, written
    before anything else is made): a random install id, the account's name, the **chosen ids** (user and
-   group, from the id search) and the phase `account`; then make the group and the user with the install id
-   in the user's `Comment`; then record the `GeneratedUID`s (phase `recorded`). **Recovery** of an install that
-   stopped anywhere in that step: the next `install` and `uninstall` read the intent record, and when its
-   phase is `account` they look the account up by the recorded name. An account whose `Comment` is the install id and whose ids are
-   the recorded ones is this install's own, so it is adopted (its `GeneratedUID` is read and recorded) and
-   the install goes on, or `uninstall` removes it by that adopted value. An account of that name with another
-   comment or other ids is refused and never removed. A group with no user (stopped between the two creates) is
-   adopted the same way by its recorded id and the name, and one with no match is refused. No intent record
-   with an account that has the name is a foreign account and is refused, as in preflight;
+   group, from the id search) and the phase `account`; then make the group and the user, each with the
+   install id in its `Comment` as its first write and its `GeneratedUID` saved to the record before
+   any other attribute is written; then check both and move the phase to `recorded`. **Recovery** of an
+   install that stopped anywhere in that step: the next `install` and `uninstall` read the intent
+   record and look the account up by the recorded name. A record whose `GeneratedUID` is the saved one
+   is this install's own; one not saved yet (a stop between the marker and its save) is adopted only
+   when its `Comment` is the install id and its ids are the recorded ones, and is then recorded, and
+   the install goes on, or `uninstall` removes it by that value. A record of that name with no
+   `Comment` (a record another program made), with another comment or with other ids is refused and
+   never adopted or removed. A group with no user (stopped between the two creates) is adopted the
+   same way, and one with no match is refused. No intent record with an account that has the name is a
+   foreign account and is refused, as in preflight;
 3. record the person's `GeneratedUID`, uid, home and the home's birth time and filesystem id, and the
    gate's, in `accounts.json` (written with no replace);
 4. copy the running program (the file the install itself runs) to
@@ -271,35 +274,69 @@ accounts.
   accounts already use 300 to 308 on macOS 15 and 26 and grow upward with each release), the same for the
   user and the group, and refused when none is free. `IsHidden` keeps the account off the login window and
   out of Users & Groups.
-- **Reading, not writing, after the install.** Every later check reads with `dscl . -read`, one
+- **Reading, not writing, after the install.** Every later check reads with `dscl -plist . -read`, one
   attribute per call, by absolute path, with a fixed argument vector, no shell and `LC_ALL=C`
-  (`internal/nodes/dscl_darwin.go`). `dscl` prints `Key: value`, or `Key:` and the value on one
-  following line when it holds a space, and prints nothing on standard output for an attribute the
-  record has not set (its `No such key` line goes to standard error), so a read of several keys at
-  once could not tell a forged line in one value from the answer for another key. A call for one
-  key accepts exactly one such answer, whose key is the one asked for (`dsAttrTypeNative:IsHidden`
-  for `IsHidden`, which is how `dscl` prints it), and refuses a repeated or other key, a second
-  continuation line, an empty value, a control character, bad UTF-8 and more than 64 KiB. A missing
-  record is the command's exit status 56. No property list library is added. The program never
+  (`internal/nodes/dscl_darwin.go`). The plain text form joins the values of an attribute that holds
+  several with spaces on one line (a `NFSHomeDirectory` of `/Users/alice` and `backup` reads as
+  `/Users/alice backup`), so the property list is read instead: a single `dict` with the one key
+  asked for (`dsAttrTypeStandard:` plus the name, or `dsAttrTypeNative:IsHidden` for `IsHidden`,
+  which is how `dscl` stores it) and an `array` of `string`s, parsed with the standard library's
+  `encoding/xml` and no property list library. An attribute the record has not set is an empty
+  `dict`. A read that wants one value (every attribute of the gate's records, the person's id, group,
+  home and `GeneratedUID`, the `GeneratedUID` of a record) refuses an array of more than one
+  string; only the existence check, which reads `RecordName`, accepts several (a record may have
+  aliases). Anything else is refused: a repeated or other key, a non-string value, an empty value or
+  array, a control character, a comment, text outside the elements, a second root, more than 64
+  values and more than 64 KiB. A missing record is the command's exit status 56. The program never
   runs a shell.
 - **The id** is chosen from the numbers of `dscl . -list /Users UniqueID` and `/Groups
   PrimaryGroupID` together, because the user and the group share one number and the groups already
   hold some of the top of the range (macOS 15 has groups at 395 to 399): the last number from 399
-  down to 300 that neither list holds.
+  down to 300 that neither list holds. The chosen number is written to `install.json` before anything
+  else is made, so it can go stale across a crash or while another provisioner works. It is checked
+  again against every user and group other than the gate's own (by name) before each id attribute is
+  written and before success is reported, and a holder is an error (`errIDTaken`), never a silent
+  change. Only when nothing was made yet (no record of either name, no `GeneratedUID` recorded) is a
+  stale number picked again and recorded again.
 - **The records** of an install are `install.json` (the intent: a random install id, the name, the
-  user's and group's id, the phase `account`, and in the phase `recorded` the two `GeneratedUID`s;
-  written with no replace, then replaced atomically once) and `accounts.json` (the witness, which
-  gains the person's `GeneratedUID`, uid and home and the gate's `GeneratedUID`). Every
-  attribute of the user and the group is set only when it is missing, and the install id in the
-  `Comment` is the first, so a record stopped at any point is the install's own when its
-  `Comment` is the install id (or it has none and no other attribute of ours) and every attribute it
-  has is the recorded one; anything else is a foreign account, refused and kept, and both records
-  are checked before either is written. Only names that start `_taskto-` are ever touched
-  (`_taskto-ci-` in the tests).
+  user's and group's id, the phase `account`, and the two `GeneratedUID`s as they are recorded, the
+  group's first; in the phase `recorded`, when everything was made and checked, both; written with no
+  replace, then replaced atomically each time one is added) and `accounts.json` (the witness, which
+  gains the person's `GeneratedUID`, uid and home and the gate's `GeneratedUID`).
+  - **Order.** For each record (the group, then the user) the install id in the `Comment` is the
+    first write, which makes the record with its marker in one call, and its `GeneratedUID` is read
+    and saved to `install.json` before any other attribute is written. The install never leaves a
+    record of its own without the marker, so a record of the name **without the marker is never
+    adopted**: it is foreign (another provisioner may have made it, with a `GroupMembership` and a
+    `GeneratedUID` of its own and no `Comment`), refused and kept, and uninstall refuses it too. A
+    record is the install's own when its `GeneratedUID` is the one saved, or, before it was saved
+    (a stop between the marker and the save), when its `Comment` is the install id and every
+    attribute it has is the recorded one; anything else is a foreign account, refused and kept.
+  - **Recovery.** A retry first reads the `GeneratedUID` of every record saved and refuses
+    (`errAccountReplaced`), before it writes anything, when one differs or its record is gone, in
+    the phase `recorded` as in the phase `account`; then it checks both records of the name for a
+    foreign one before it writes either; then it completes what is missing, attribute by attribute,
+    each write bracketed by a read of the record's `GeneratedUID` (before and after), and checks the
+    whole of both records at the end, before the phase becomes `recorded`.
+  - **Lock.** Install and uninstall each hold an exclusive, non-blocking `flock` on `.lock` in the
+    root-owned state directory for the whole operation, so a second one is refused
+    (`errInstallBusy`) and an uninstall can never erase the intent of an install that is running.
+  - Only names that start `_taskto-` are ever touched (`_taskto-ci-` in the tests).
 - **Removal** reads the `GeneratedUID` of the user and of the group and refuses, changing nothing, when
-  either is not the recorded one (a phase `account` install has none recorded, so the value read
-  is adopted), then deletes the user and then the group and checks that both are gone; it checks that no
+  either is not the recorded one (one not saved yet is adopted only with the marker, as above), then
+  deletes the user and then the group, each after a read of its own `GeneratedUID` made right before
+  its delete, and checks that each is gone; it checks that no
   file of the uid is left in the gate's state directory (it removes that first).
+- **The window `dscl` leaves.** `dscl` has no compare-and-set: every write and delete is by name, so
+  between the read that proves a record ours and the write or delete that follows, a root process
+  that deleted our record and made another of the name would have the write or delete land on the
+  replacement. The install narrows the window and does not close it: it reads the `GeneratedUID`
+  immediately before each delete and before and after each attribute write, deletes the user and the
+  group each right after its own check, and verifies after the fact that what it wrote is the
+  recorded record, stopping and reporting `errAccountReplaced` when it is not (the replacement is not
+  deleted, and an attribute that already landed on it is left as it is, not guessed at). Another
+  root process racing the installer is outside the threat model, which is about processes of the
+  person and the program's own mistakes; the lock, the order and these checks remove those.
 - **The first run of `dscl` may prompt.** macOS 14 and later can ask the person to let their terminal
   administer the computer. The install says so in one line before it runs. A hosted runner showed no
   prompt, but it has no person and no consent database, so this stays open until a real Mac runs it.
@@ -583,7 +620,7 @@ has one and fails, never skips, when it is not what the test says it is.
    removed by `GeneratedUID`, the id-range search, the person's lookup, the intent record and
    `accounts.json`, the witness's `GeneratedUID`. Tested in the privileged job against the real
    directory: make, a name clash with a foreign account refused, a repeat, a crash between the two
-   `dscl` creates, **a stop after the account is made and before its `GeneratedUID` is recorded, then an install that adopts it and an uninstall that removes it**, a same-named account with another comment or ids refused and kept, removal that refuses an account whose `GeneratedUID` differs, the id taken from the top of
+   `dscl` creates, **a stop after the account is made and before its `GeneratedUID` is recorded, then an install that adopts it and an uninstall that removes it**, a same-named account with another comment or ids, or with no comment at all, refused and kept, an install and an uninstall that refuse while the other holds the lock, a reinstall that compares both `GeneratedUID`s before it writes, an id that went stale, removal that refuses an account whose `GeneratedUID` differs, the id taken from the top of
    300 to 399, the output parser against fixtures with hostile values and with the `dsAttrTypeNative:` key. About 650 lines. Depends on 3 and spike 2.
 7. **Dropping to the gate.** `gate_bootstrap_darwin.go`, `gate_runtime_darwin.go`, the pipe for the
    metadata, the descriptor loop, the id check through `kern.proc`, the sandbox profile and its exec.

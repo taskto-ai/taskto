@@ -79,6 +79,35 @@ func replaceRecordFileAt(path string, data []byte) error {
 	return fullSync(dir)
 }
 
+func lockStateDirectory(path string) (func(), error) {
+	dir, err := openRecordDirectory(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = unix.Close(dir) }()
+	return lockStateFileIn(dir, 0)
+}
+
+func lockStateFileIn(dir int, owner uint32) (func(), error) {
+	fd, err := unix.Openat(dir, stateLockName, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
+	if err != nil {
+		return nil, err
+	}
+	var st unix.Stat_t
+	if unix.Fstat(fd, &st) != nil || st.Uid != owner || st.Mode&unix.S_IFMT != unix.S_IFREG {
+		_ = unix.Close(fd)
+		return nil, errors.New("untrusted install lock")
+	}
+	if err = unix.Flock(fd, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		_ = unix.Close(fd)
+		if errors.Is(err, unix.EWOULDBLOCK) {
+			return nil, errInstallBusy
+		}
+		return nil, err
+	}
+	return func() { _ = unix.Close(fd) }, nil
+}
+
 func removeRecordFileAt(path string) error {
 	dir, err := openRecordDirectory(filepath.Dir(path))
 	if errors.Is(err, unix.ENOENT) {
