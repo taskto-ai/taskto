@@ -292,7 +292,12 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64
 	switch {
 	case !placed || known.node != t.node || (t.node != 0 && (known.pin() != t.seen.row || !s.settledAt(key).Equal(before))):
 	case st.LoggedIn:
-		err = s.setConnectedIfKnown(r.Context(), known.pin(), t.node, st.Method)
+		var connected *audit.Event
+		if a.cli == cliworker.Antigravity {
+			event := personalEvent(audit.CLIAccountConnected, user, a)
+			connected = &event
+		}
+		err = s.setConnectedIfKnown(r.Context(), known.pin(), t.node, st.Method, connected)
 		if err == nil && known.state != Connected {
 			s.invalidateLimits(key)
 		}
@@ -357,8 +362,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 		}
 	}
 	if decodeErr == nil && dest != 0 && !a.cli.OnComputer() {
-		apierr.Write(w, http.StatusConflict, apierr.CodeCLIServerOnly, a.cli.Name()+" runs only on this server, never on a paired computer",
-			apierr.Params{"cli": a.cli.Name()})
+		writeServerOnly(w, a)
 		return
 	}
 	if !s.allowed(w, r, dest) {
@@ -544,6 +548,11 @@ func (s *Service) deleteRow(ctx context.Context, user int64, a ref, known row, p
 		}
 	}
 	return tx.Commit()
+}
+
+func writeServerOnly(w http.ResponseWriter, a ref) {
+	apierr.Write(w, http.StatusConflict, apierr.CodeCLIServerOnly, a.cli.Name()+" runs only on this server, never on a paired computer",
+		apierr.Params{"cli": a.cli.Name()})
 }
 
 func workerError(w http.ResponseWriter, r *http.Request, a ref, err error) {

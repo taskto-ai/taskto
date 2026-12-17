@@ -82,9 +82,6 @@ func (c choice) modelFor(cli cliworker.CLI, model string) string {
 	if c.cli() == cli && model != "default" {
 		return model
 	}
-	if c.cli() == cliworker.Antigravity {
-		return startModel(cliworker.Antigravity)
-	}
 	return ""
 }
 

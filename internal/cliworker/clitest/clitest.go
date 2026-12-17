@@ -48,6 +48,7 @@ type Scenario struct {
 	Fail             string    `json:"fail,omitempty"`
 	Garbage          bool      `json:"garbage,omitempty"`
 	Usage            string    `json:"usage,omitempty"`
+	UsageSleepMS     int       `json:"usage_sleep_ms,omitempty"`
 	Models           string    `json:"models,omitempty"`
 	Tool             *ToolUse  `json:"tool,omitempty"`
 	Probes           []string  `json:"probes,omitempty"`

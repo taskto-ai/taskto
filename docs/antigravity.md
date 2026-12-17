@@ -29,6 +29,12 @@ turn's events arrive when the process has ended and its whole stream is checked,
 goes. A stream that doesn't match what is checked below fails the turn with a closed code
 in the log (`antigravity_stream_unrecognized`) and a fixed text, never the raw output.
 
+The model `default` is the first model of that account's own list that has a quota group, so
+a switch, a retry and a saved model that name `default` always run on a model the account
+offers. A probe of `agy usage --json` that finishes but can't be read stores the weekly window
+as unknown, which ends an earlier exhausted reading; a probe that was stopped or timed out
+stores nothing.
+
 The turn needs the owner's per-conversation **allow everything**. Headless mode can't ask,
 runs some actions on its own and quietly denies others while still exiting 0, so the
 conversation chip says so, and a turn without the choice fails before the CLI starts. A

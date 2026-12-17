@@ -3,6 +3,7 @@ package cliworker
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"time"
@@ -38,15 +39,19 @@ func (w *Worker) planAntigravity(ctx context.Context, t *Turn, bin string, spec 
 		slog.Warn("cliworker: a turn could not start", "cli", Antigravity, "code", agyCodeCatalogBad)
 		return failed("Antigravity's model list could not be read")
 	}
+	spec.Model = catalog.defaultModel(spec.Model)
 	usage, usageErr := w.antigravityOutput(ctx, t, bin, spec, "usage", "--json")
 	now := time.Now()
+	probeEnded := usageErr != nil && (ctx.Err() != nil || errors.Is(usageErr, context.Canceled) || errors.Is(usageErr, context.DeadlineExceeded))
 	var report AntigravityReport
 	if usageErr == nil {
 		report, usageErr = account.StatusQuota(bytes.NewReader(usage), now)
 	}
 	if usageErr != nil {
 		slog.Warn("cliworker: Antigravity's usage could not be read: its limits are unknown", "code", agyCodeUsageUnknown)
-		t.emit(Event{Type: EventUsage, Limits: []Limit{{Window: agyWeeklyWindow}}})
+		if !probeEnded {
+			t.emit(Event{Type: EventUsage, Limits: []Limit{{Window: agyWeeklyWindow}}})
+		}
 		turn, err := account.planTurnModels(spec, catalog.models, true)
 		if err != nil {
 			return failed("Antigravity can't run this turn: the model isn't one this account offers")

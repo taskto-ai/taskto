@@ -122,10 +122,8 @@ var Models = map[cliworker.CLI][]string{
 
 	cliworker.OpenCode: {"default"},
 
-	cliworker.Antigravity: cliworker.AntigravityModelSlugs(),
+	cliworker.Antigravity: append([]string{"default"}, cliworker.AntigravityModelSlugs()...),
 }
-
-func startModel(cli cliworker.CLI) string { return Models[cli][0] }
 
 var errNeedsConsent = errors.New("this CLI can't ask before it acts: allow everything for this conversation, then send the message again")
 
@@ -878,7 +876,7 @@ func (s *Service) switchModel(ctx context.Context, p conversations.Principal, fr
 	if from == to || s.models.Set == nil {
 		return rev, false, nil
 	}
-	next, err := s.models.Set(context.WithoutCancel(ctx), p.AgentConversation, cliProviderPrefix+string(to), startModel(to), rev)
+	next, err := s.models.Set(context.WithoutCancel(ctx), p.AgentConversation, cliProviderPrefix+string(to), "default", rev)
 	if errors.Is(err, ErrModelChanged) {
 		return rev, false, err
 	}

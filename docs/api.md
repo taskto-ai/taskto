@@ -8080,8 +8080,8 @@ A user may connect up to nine accounts per CLI, each a login of their own in a c
 directory of its own ([account-switching.md](account-switching.md)). `{account}` names one: the
 CLI (`claude`, `codex`, `grok` or, in container mode, `antigravity`) for the first, and the CLI
 followed by `-2` to `-9` for the others (`claude-2`); Antigravity allows one account per person,
-so `antigravity-2` is `409 cli_one_account`, and moving it to a paired computer (`node_id`) is
-`409 cli_server_only`. Adding an account is starting a login on a handle that isn't connected
+so `antigravity-2` is `409 cli_one_account`, and moving it to a paired computer (`node_id`, or
+starting its login with one) is `409 cli_server_only`. Adding an account is starting a login on a handle that isn't connected
 yet. Another name is a `404`. A CLI that isn't installed on the server answers `503`.
 
 A conversation's turn on a CLI runs on the owner's first account for it, by number, that is

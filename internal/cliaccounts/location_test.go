@@ -590,7 +590,7 @@ func TestTheServersLoginDoesNotTouchAnAccountOnAComputer(t *testing.T) {
 	if err := e.svc.setConnected(ctx, user, a, "claude.ai"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.setConnectedIfKnown(ctx, e.rowOf(user, cliworker.Claude, 1).pin(), 0, "claude.ai"); err != nil {
+	if err := e.svc.setConnectedIfKnown(ctx, e.rowOf(user, cliworker.Claude, 1).pin(), 0, "claude.ai", nil); err != nil {
 		t.Fatal(err)
 	}
 	if now := e.rowOf(user, cliworker.Claude, 1); now.state != Reconnect || now.authMethod != "" || now.node != node {

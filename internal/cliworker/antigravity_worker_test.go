@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,6 +143,39 @@ func clearedWindows(events []cliworker.Event) bool {
 		}
 	}
 	return false
+}
+
+func TestAStoppedUsageProbeLeavesTheStoredLimitAlone(t *testing.T) {
+	h := agyHarness(t)
+	agyDirs(t, h, clitest.Scenario{Usage: "quota: 12%", UsageSleepMS: 20000})
+	turn, _, err := h.w.Start(agySpec("agy-stop", agyTestModel, cliworker.AllowAll))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1500 * time.Millisecond)
+	h.w.Stop("agy-stop")
+	events := waitDone(t, turn, 20*time.Second)
+	if clearedWindows(events) {
+		t.Fatalf("a probe that never finished cleared the stored window: %+v", events)
+	}
+	if done := last(events); done.Status != cliworker.StatusStopped {
+		t.Fatalf("done = %+v", done)
+	}
+}
+
+func TestAnEmptyModelRunsOnTheFirstModelTheAccountsCatalogOffers(t *testing.T) {
+	catalog := "gemini-pro-orchestrator  Orchestrator\ngemini-4-neon-high  Neon\ngemini-4-hydrogen-medium  Hydrogen\n"
+	for name, usage := range map[string]string{"readable": agyUsage("0.5"), "unreadable": "quota: 12%"} {
+		t.Run(name, func(t *testing.T) {
+			h := agyHarness(t)
+			dirs := agyDirs(t, h, clitest.Scenario{Usage: usage, Models: catalog})
+			done := last(run(t, h.w, agySpec("agy-default", "", cliworker.AllowAll)))
+			calls := clitest.Calls(t, dirs.Config(cliworker.Antigravity))
+			if done.Status != cliworker.StatusOK || len(calls) != 1 || !slices.Contains(calls[0].Args, "gemini-4-neon-high") {
+				t.Fatalf("done = %+v, calls %+v", done, calls)
+			}
+		})
+	}
 }
 
 func TestAntigravityTurnRefusesAModelTheAccountDoesNotOffer(t *testing.T) {

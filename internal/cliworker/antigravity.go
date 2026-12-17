@@ -117,6 +117,18 @@ func (a AntigravityAccount) Catalog(r io.Reader) (AntigravityCatalog, error) {
 	return AntigravityCatalog{account: a, models: models}, nil
 }
 
+func (c AntigravityCatalog) defaultModel(model string) string {
+	if model != "" {
+		return model
+	}
+	for _, m := range c.models {
+		if agyModelGroup(m) != agyUnknown {
+			return m
+		}
+	}
+	return ""
+}
+
 type AntigravityTurn struct {
 	AntigravityCommand
 	directory string

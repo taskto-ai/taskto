@@ -701,17 +701,35 @@ func (s *Service) settledAt(key watchKey) time.Time {
 	return s.settled[key]
 }
 
-func (s *Service) setConnectedIfKnown(ctx context.Context, p pin, node int64, method string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected',
+func (s *Service) setConnectedIfKnown(ctx context.Context, p pin, node int64, method string, connected *audit.Event) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var before string
+	if err := tx.QueryRowContext(ctx, `SELECT state FROM cli_accounts WHERE id = ? AND generation = ?`, p.account, p.generation).Scan(&before); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected',
 		limits = CASE WHEN state = 'connected' THEN limits END,
 		limits_at = CASE WHEN state = 'connected' THEN limits_at END,
 		auth_method = CASE WHEN ? = '' THEN auth_method ELSE ? END,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
 		WHERE id = ? AND generation = ? AND node_id IS ? AND `+rowOnLiveNode, method, method, p.account, p.generation, sql.NullInt64{Int64: node, Valid: node != 0})
-	if err == nil {
-		s.notifyChanged()
+	if err != nil {
+		return err
 	}
-	return err
+	if n, _ := res.RowsAffected(); n > 0 && connected != nil && before != string(Connected) {
+		if err := audit.Record(ctx, tx, *connected); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.notifyChanged()
+	return nil
 }
 
 func (s *Service) accountChanged() <-chan struct{} {

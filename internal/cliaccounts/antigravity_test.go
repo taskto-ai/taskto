@@ -102,7 +102,7 @@ func TestAntigravityIsOfferedInContainerMode(t *testing.T) {
 			}
 		}
 	}
-	if len(offered) != 11 || offered[0] != agyModel {
+	if len(offered) != 12 || offered[0] != "default" || offered[1] != agyModel {
 		t.Fatalf("models = %v", offered)
 	}
 	e.connectAntigravity(e.owner, agyUsageAt("0.5"))
@@ -201,6 +201,7 @@ func TestSwitchingIntoAntigravityNamesItsOwnDefaultModel(t *testing.T) {
 	e.owner.connect(cliworker.Claude)
 	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm"})
 	e.connectAntigravity(e.owner, agyUsageAt("0.5"))
+	clitest.WriteScenario(t, e.agyHome(e.owner).Config(cliworker.Antigravity), clitest.Scenario{Usage: agyUsageAt("0.5"), Models: "gemini-4-neon-high  Neon\ngemini-pro-orchestrator  Orchestrator\ngemini-4-hydrogen-medium  Hydrogen\n"})
 	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"account": "claude"}, {"account": "antigravity"}}})
 	conv := e.conversation(e.owner)
 	if _, err := e.db.Exec(`UPDATE conversations SET cli_permissions = 'allow_all' WHERE id = ?`, conv); err != nil {
@@ -211,26 +212,8 @@ func TestSwitchingIntoAntigravityNamesItsOwnDefaultModel(t *testing.T) {
 		t.Fatalf("done = %+v", d)
 	}
 	calls := clitest.Calls(t, e.agyHome(e.owner).Config(cliworker.Antigravity))
-	if len(calls) != 1 || !contains(calls[0].Args, "--model", agyModel) {
-		t.Fatalf("Antigravity ran without a model of its own: %+v", calls)
-	}
-}
-
-func TestAntigravityAlwaysRunsOnAModelOfItsOwn(t *testing.T) {
-	account := choice{row: row{ref: ref{cli: cliworker.Antigravity}}}
-	if got := account.modelFor(cliworker.Antigravity, agyModel); got != agyModel {
-		t.Errorf("its own model = %q", got)
-	}
-	for _, from := range []cliworker.CLI{cliworker.Claude, cliworker.Codex} {
-		for _, model := range []string{"default", "opus"} {
-			got := account.modelFor(from, model)
-			if !slices.Contains(Models[cliworker.Antigravity], got) {
-				t.Errorf("modelFor(%s, %s) = %q, which Antigravity does not offer", from, model, got)
-			}
-		}
-	}
-	if !slices.Contains(Models[cliworker.Antigravity], startModel(cliworker.Antigravity)) || startModel(cliworker.Claude) != "default" {
-		t.Errorf("start models: %q, %q", startModel(cliworker.Antigravity), startModel(cliworker.Claude))
+	if len(calls) != 1 || !contains(calls[0].Args, "--model", "gemini-4-neon-high") {
+		t.Fatalf("Antigravity did not run on the first model its own catalog offers: %+v", calls)
 	}
 }
 
@@ -244,7 +227,7 @@ func TestAModelSwitchIntoAnotherCLIWritesThatCLIsOwnDefault(t *testing.T) {
 			t.Fatalf("switch to %s: %v %v", to, switched, err)
 		}
 	}
-	if want := []string{"cli-antigravity/" + agyModel, "cli-codex/default"}; !slices.Equal(models.refs, want) {
+	if want := []string{"cli-antigravity/default", "cli-codex/default"}; !slices.Equal(models.refs, want) {
 		t.Fatalf("model writes = %v, want %v", models.refs, want)
 	}
 }
@@ -319,4 +302,46 @@ func TestAntigravityIsOneAccountOnTheServerOnly(t *testing.T) {
 		t.Fatalf("the refused move changed the account: %+v", acct)
 	}
 	expect(t, c.do(http.MethodPatch, base+"/antigravity", map[string]any{"label": "Work"}), http.StatusOK)
+}
+
+func TestACheckThatReconnectsAnAntigravityAccountIsAudited(t *testing.T) {
+	e := newAgyTurnEnv(t)
+	c := e.owner
+	e.connectAntigravity(c, agyUsageAt("0.5"))
+	if n := e.auditCount(audit.CLIAccountConnected); n != 1 {
+		t.Fatalf("connected events = %d", n)
+	}
+	expect(t, c.do(http.MethodPost, base+"/antigravity/check", map[string]any{}), http.StatusOK)
+	if n := e.auditCount(audit.CLIAccountConnected); n != 1 {
+		t.Fatalf("a check of an account that was already connected recorded %d events", n)
+	}
+	if _, err := e.db.Exec(`UPDATE cli_accounts SET state = 'reconnect' WHERE user_id = ? AND cli = 'antigravity'`, c.id); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, c.do(http.MethodPost, base+"/antigravity/check", map[string]any{}), http.StatusOK)
+	if acct := c.accountByID("antigravity"); acct.State != Connected {
+		t.Fatalf("the check left the account %s", acct.State)
+	}
+	if n := e.auditCount(audit.CLIAccountConnected); n != 2 {
+		t.Fatalf("a check that reconnected the account recorded %d connected events, want 2", n)
+	}
+	expect(t, c.do(http.MethodPost, base+"/antigravity/check", map[string]any{}), http.StatusOK)
+	if n := e.auditCount(audit.CLIAccountConnected); n != 2 {
+		t.Fatalf("a second check recorded another event: %d", n)
+	}
+}
+
+func TestStartingAnAntigravityLoginOnAComputerIsServerOnlyBeforeAnythingElse(t *testing.T) {
+	e := newAgyTurnEnv(t)
+	for _, body := range []any{map[string]any{"node_id": 7}, map[string]any{"node_id": 1}} {
+		rec := e.owner.do(http.MethodPost, base+"/antigravity/login", body)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"cli_server_only"`) {
+			t.Fatalf("%v = %d %s", body, rec.Code, rec.Body.String())
+		}
+	}
+	e.connectAntigravity(e.owner, agyUsageAt("0.5"))
+	rec := e.owner.do(http.MethodPost, base+"/antigravity/login", map[string]any{"node_id": 7})
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"code":"cli_server_only"`) {
+		t.Fatalf("with the account connected = %d %s", rec.Code, rec.Body.String())
+	}
 }

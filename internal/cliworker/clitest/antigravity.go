@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 const AntigravityModels = "gemini-4-hydrogen-medium  Gemini 4 Hydrogen (Medium)\ngemini-4-neon-high  Gemini 4 Neon (High)\ngemini-pro-orchestrator  Orchestrator\n"
@@ -54,6 +55,7 @@ func (f *fake) antigravity(args []string) int {
 		if !f.signedIn() {
 			return 1
 		}
+		time.Sleep(time.Duration(f.scenario.UsageSleepMS) * time.Millisecond)
 		fmt.Print(f.scenario.Usage)
 		return 0
 	}
