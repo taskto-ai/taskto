@@ -642,10 +642,16 @@ test('a card query in a draft that looks like a credential is never searched', a
   expect(screen.queryByRole('status')).toBeNull()
 })
 
-test('a failed skill load says so instead of no skills', async () => {
-  const { box } = setUp({ [available]: { status: 500, body: { error: 'x' } } })
+test('a failed skill load says so, and typing more tries again', async () => {
+  let fail = true
+  const { box } = setUp({
+    [available]: () => (fail ? { status: 500, body: { error: 'x' } } : { body: { skills } }),
+  })
   type(box, '/')
-  expect((await screen.findByRole('status')).textContent).toBe('Couldn’t load your skills. Type / again to retry.')
+  expect((await screen.findByRole('status')).textContent).toBe('Couldn’t load your skills. Keep typing to retry.')
+  fail = false
+  type(box, '/q')
+  expect(await screen.findByRole('option', { name: /quote/ })).toBeTruthy()
 })
 
 test('a bare @ reads my space and six shared spaces', async () => {

@@ -19,8 +19,14 @@ export function useSkillPicker(workspace: number, base: string, text: string, ca
   const active = useMemo(() => activeSkill(text, caret), [text, caret])
   const id = currentConversation(base)
   const url = `/api/me/workspaces/${workspace}/skills/available${id ? `?conversation=${id}` : ''}`
-  const key = active && `${url}\n${base}`
   const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [seen, setSeen] = useState(active?.query)
+  if (active?.query !== seen) {
+    setSeen(active?.query)
+    if (active && loaded?.failed) setAttempt((n) => n + 1)
+  }
+  const key = active && `${url}\n${base}\n${attempt}`
   useEffect(() => {
     setLoaded(null)
     if (!key) return

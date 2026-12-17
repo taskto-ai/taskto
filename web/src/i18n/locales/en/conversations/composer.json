@@ -39,7 +39,7 @@
       "noSkills": "You have no skills yet. Add one in Settings → AI and voice → Skills.",
       "cardPrompt": "Type to search cards",
       "noCards": "No cards match",
-      "skillsFailed": "Couldn’t load your skills. Type / again to retry.",
+      "skillsFailed": "Couldn’t load your skills. Keep typing to retry.",
       "cardsFailed": "Couldn’t search cards. Keep typing to retry."
     }
   }
