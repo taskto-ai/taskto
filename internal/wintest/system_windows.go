@@ -124,7 +124,7 @@ type Account struct {
 func NewAccount(t *testing.T, prefix string) Account {
 	t.Helper()
 	name := prefix + strings.ToLower(rand.Text()[:8])
-	password := "Aa1!" + rand.Text()
+	password := "Aa1!" + rand.Text()[:10]
 	if out, err := execNet("user", name, password, "/add"); err != nil {
 		t.Fatalf("making a test account: %v %s", err, out)
 	}
