@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	requestNamesKeeper      = true
 	updateLockName          = "update.lock"
 	updateKeeperStagedName  = "taskto-node.new"
 	binDirName              = "bin"
@@ -29,14 +28,6 @@ var errUpdateBusy = errors.New("another install, update or uninstall is running"
 
 func (s *NodeState) binDir() string { return filepath.Join(s.Path, binDirName) }
 
-func (s *NodeState) openBin() (*os.Root, error) {
-	dir := s.binDir()
-	if err := s.policy().CheckDir(dir); err != nil {
-		return nil, err
-	}
-	return os.OpenRoot(dir)
-}
-
 func (s *NodeState) lockUpdate() (func(), error) {
 	lock, err := s.policy().Lock(s.Path, updateLockName)
 	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
@@ -46,10 +37,6 @@ func (s *NodeState) lockUpdate() (func(), error) {
 		return nil, err
 	}
 	return func() { _ = lock.Close() }, nil
-}
-
-func newUpdateRequest(version string, staged update.Staged) updateRequest {
-	return updateRequest{Version: version, SHA256: staged.Sums[updateStagedName], Keeper: staged.Sums[updateKeeperStagedName]}
 }
 
 func writeUpdateRequest(state *NodeState, r updateRequest) error {
@@ -77,17 +64,6 @@ func readUpdateRequest(state *NodeState) (updateRequest, bool, error) {
 	return r, true, err
 }
 
-func swapWindows(bin *os.Root, hook func(string) error, r updateRequest) error {
-	return (update.Steps{Root: bin, Hook: hook}).SwapWindowsAll([]update.WindowsPair{
-		{Current: userProgramName, Staged: updateStagedName, Want: r.SHA256},
-		{Current: userKeeperName, Staged: updateKeeperStagedName, Want: r.Keeper},
-	})
-}
-
-func (u *nodeUpdater) swap(bin *os.Root, request updateRequest) error {
-	return swapWindows(bin, u.step, request)
-}
-
 func (s *NodeState) installedCopyRuns() bool {
 	exe, err := os.Executable()
 	if err != nil {
@@ -97,7 +73,11 @@ func (s *NodeState) installedCopyRuns() bool {
 	if err != nil {
 		return false
 	}
-	installed, err := filepath.EvalSymlinks(filepath.Join(s.binDir(), userProgramName))
+	active, err := s.activePath(userProgramName)
+	if err != nil {
+		return false
+	}
+	installed, err := filepath.EvalSymlinks(active)
 	return err == nil && strings.EqualFold(running, installed)
 }
 
@@ -105,7 +85,7 @@ func productionNodeUpdater(state *NodeState, report func(string), quiesce func()
 	return &nodeUpdater{
 		request: func() (updateRequest, bool, error) { return readUpdateRequest(state) },
 		clear:   func() { _ = state.policy().Remove(state.Path, updateRequestName) },
-		program: state.openBin,
+		program: state.openTarget,
 		source:  update.NewSource,
 		mode: func() string {
 			settings, err := LoadNodeSettings(state)
@@ -145,14 +125,14 @@ func updateUserOn(ctx context.Context, h userUpdateHost, checkOnly bool) error {
 	if err != nil {
 		return err
 	}
-	rel, proceed, err := offerUpdate(ctx, src, h.running, checkOnly, h.out, h.terminal, h.confirm)
+	rel, consent, proceed, err := offerUpdate(ctx, src, h.running, checkOnly, h.out, h.terminal, h.confirm)
 	if err != nil || !proceed {
 		return err
 	}
-	return h.install(ctx, src, rel)
+	return h.install(ctx, src, rel, consent)
 }
 
-func (h userUpdateHost) install(ctx context.Context, src update.Source, rel update.Release) error {
+func (h userUpdateHost) install(ctx context.Context, src update.Source, rel update.Release, consent string) error {
 	if _, err := h.checkedStore(); err != nil {
 		return err
 	}
@@ -161,15 +141,12 @@ func (h userUpdateHost) install(ctx context.Context, src update.Source, rel upda
 		return err
 	}
 	defer unlock()
-	bin, err := h.state.openBin()
-	if notThere(err) {
+	if err := h.state.policy().CheckDir(h.state.binDir()); notThere(err) {
 		return errUpdateNoProgram
-	}
-	if err != nil {
+	} else if err != nil {
 		return err
 	}
-	defer func() { _ = bin.Close() }()
-	if _, err := bin.Lstat(userProgramName); err != nil {
+	if _, err := h.state.readPointer(); err != nil {
 		return errUpdateNoProgram
 	}
 	installedVersion, err := h.installed()
@@ -182,14 +159,9 @@ func (h userUpdateHost) install(ctx context.Context, src update.Source, rel upda
 		}
 		return err
 	}
-	staged, err := src.Stage(ctx, rel, bin)
-	if err != nil {
-		return err
-	}
-	request := newUpdateRequest(rel.Version, staged)
 	releaseServe, err := h.lockServe()
 	if errors.Is(err, errServeRunning) {
-		if err := writeUpdateRequest(h.state, request); err != nil {
+		if err := writeUpdateRequest(h.state, updateRequest{Version: rel.Version, Consent: consent}); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintf(h.out, "Asked the running node to install %s when no turn is running (at most 6 hours). It restarts itself.\n", rel.Version)
@@ -199,10 +171,19 @@ func (h userUpdateHost) install(ctx context.Context, src update.Source, rel upda
 		return err
 	}
 	defer releaseServe()
-	if err := swapWindows(bin, h.step, request); err != nil {
+	target, err := h.state.openTarget()
+	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(h.out, "Updated to %s. The previous programs are kept as %s%s and %s%s until the new one has run for a minute. No node was running: it starts with the keeper, or run taskto node serve.\n", rel.Version, userProgramName, update.WindowsOldSufx, userKeeperName, update.WindowsOldSufx)
+	defer target.Close()
+	staged, err := src.Stage(ctx, rel, target.Root())
+	if err != nil {
+		return err
+	}
+	if err := target.Install(staged, h.step); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(h.out, "Updated to %s. No node was running: it starts with the keeper, or run taskto node serve. The previous programs are removed after the new ones have run for a minute.\n", rel.Version)
 	return err
 }
 
@@ -216,14 +197,22 @@ func consoleTerminal() bool {
 	return true
 }
 
+func AdmitUser() error { return productionUserHost(&NodeState{}).refuse() }
+
 func UpdateUserNode(running string, checkOnly bool, in io.Reader, out io.Writer) error {
-	state, err := OpenNodeState()
+	return updateUserEntry(AdmitUser, OpenNodeState, running, checkOnly, in, out)
+}
+
+func updateUserEntry(admit func() error, open func() (*NodeState, error), running string, checkOnly bool, in io.Reader, out io.Writer) error {
+	if err := admit(); err != nil {
+		return err
+	}
+	state, err := open()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = state.Close() }()
 	reader := bufio.NewReader(in)
-	program := filepath.Join(state.binDir(), userProgramName)
 	return updateUserOn(context.Background(), userUpdateHost{
 		userHost: productionUserHost(state),
 		running:  running,
@@ -237,8 +226,12 @@ func UpdateUserNode(running string, checkOnly bool, in io.Reader, out io.Writer)
 			return answer == "y" || answer == "yes"
 		},
 		installed: func() (string, error) {
+			program, err := state.activePath(userProgramName)
+			if err != nil {
+				return "", err
+			}
 			var version string
-			err := winsec.WithProgram(program, state.owner, func() (err error) {
+			err = winsec.WithProgram(program, state.owner, func() (err error) {
 				version, err = programVersion(program)
 				return err
 			})

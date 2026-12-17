@@ -42,18 +42,14 @@ var (
 
 type updateRequest struct {
 	Version string `json:"version"`
-	SHA256  string `json:"sha256"`
-	Keeper  string `json:"keeper,omitempty"`
+	Consent string `json:"consent,omitempty"`
 }
 
 func (r updateRequest) valid() bool {
-	if _, ok := update.ParseVersion(r.Version); !ok || !hashText.MatchString(r.SHA256) {
+	if _, ok := update.ParseVersion(r.Version); !ok {
 		return false
 	}
-	if !requestNamesKeeper {
-		return r.Keeper == ""
-	}
-	return hashText.MatchString(r.Keeper)
+	return r.Consent == "" || hashText.MatchString(r.Consent)
 }
 
 func decodeUpdateRequest(data []byte) (updateRequest, error) {
@@ -109,10 +105,16 @@ func startUpdater(ctx context.Context, cancel context.CancelFunc, build func(qui
 	}
 }
 
+type updateTarget interface {
+	Root() *os.Root
+	Install(staged update.Staged, hook func(string) error) error
+	Close()
+}
+
 type nodeUpdater struct {
 	request  func() (updateRequest, bool, error)
 	clear    func()
-	program  func() (*os.Root, error)
+	program  func() (updateTarget, error)
 	source   func() (update.Source, error)
 	mode     func() string
 	running  string
@@ -153,6 +155,14 @@ func (u *nodeUpdater) run(ctx context.Context) bool {
 }
 
 func (u *nodeUpdater) serveRequest(ctx context.Context) bool {
+	if _, found, _ := u.request(); !found {
+		return false
+	}
+	unlock, err := u.lock()
+	if err != nil {
+		return false
+	}
+	defer unlock()
 	request, found, err := u.request()
 	if !found {
 		return false
@@ -166,38 +176,60 @@ func (u *nodeUpdater) serveRequest(ctx context.Context) bool {
 }
 
 func (u *nodeUpdater) install(ctx context.Context, request updateRequest) bool {
-	if verdict, err := update.Judge(u.running, update.Release{Version: request.Version}); err != nil || verdict != update.Newer {
+	src, err := u.source()
+	if err != nil {
+		u.report("the update could not start: " + err.Error())
+		return false
+	}
+	latest, cancel := context.WithTimeout(ctx, updateCheckLimit)
+	rel, err := src.Latest(latest)
+	cancel()
+	if err != nil {
+		u.report("the update to " + request.Version + " was refused: " + err.Error())
+		return false
+	}
+	if rel.Version != request.Version {
+		u.report("an update request for " + request.Version + " was refused: the release is " + rel.Version)
+		return false
+	}
+	if !rel.Signed && request.Consent != rel.File.SHA256 {
+		u.report("an update request for " + request.Version + " was refused: the unsigned release was not confirmed")
+		return false
+	}
+	if verdict, err := update.Judge(u.running, rel); err != nil || verdict != update.Newer {
 		u.report("an update request for " + request.Version + " was refused: it is not a newer version of this release line")
 		return false
 	}
+	return u.fulfil(ctx, src, rel)
+}
+
+func (u *nodeUpdater) fulfil(ctx context.Context, src update.Source, rel update.Release) bool {
 	if !u.inCopy() {
 		u.report("an update was asked for, but this node does not run the installed program: restart it by hand after the update")
 		return false
 	}
-	bin, err := u.program()
+	target, err := u.program()
 	if err != nil {
 		u.report("the installed program could not be opened: " + err.Error())
 		return false
 	}
-	defer func() { _ = bin.Close() }()
+	defer target.Close()
+	staged, err := src.Stage(ctx, rel, target.Root())
+	if err != nil {
+		u.report("the update to " + rel.Version + " was not staged: " + err.Error())
+		return false
+	}
 	resume, ok := u.waitQuiesce(ctx)
 	if !ok {
-		u.report("the update to " + request.Version + " waits for the next request: a turn was still running")
+		u.report("the update to " + rel.Version + " waits for the next request: a turn was still running")
 		return false
 	}
-	unlock, err := u.lock()
-	if err != nil {
-		resume()
-		u.report("the update to " + request.Version + " waits for the next request: " + err.Error())
-		return false
-	}
-	defer unlock()
-	if err := u.swap(bin, request); err != nil {
+	if err := target.Install(staged, u.step); err != nil {
 		resume()
 		u.report("the program could not be replaced: " + err.Error())
 		return false
 	}
-	u.report("updated to " + request.Version + ": restarting")
+	u.report("updated to " + rel.Version + ": restarting")
 	return true
 }
 
@@ -218,27 +250,6 @@ func (u *nodeUpdater) waitQuiesce(ctx context.Context) (func(), bool) {
 		case <-tick.C:
 		}
 	}
-}
-
-func (u *nodeUpdater) stage(ctx context.Context, src update.Source, rel update.Release) (update.Staged, bool) {
-	unlock, err := u.lock()
-	if err != nil {
-		u.report("the update to " + rel.Version + " waits for the next check: " + err.Error())
-		return update.Staged{}, false
-	}
-	defer unlock()
-	bin, err := u.program()
-	if err != nil {
-		u.report("the installed program could not be opened: " + err.Error())
-		return update.Staged{}, false
-	}
-	defer func() { _ = bin.Close() }()
-	staged, err := src.Stage(ctx, rel, bin)
-	if err != nil {
-		u.report("the update to " + rel.Version + " was not staged: " + err.Error())
-		return update.Staged{}, false
-	}
-	return staged, true
 }
 
 func (u *nodeUpdater) checkAndInstall(ctx context.Context) bool {
@@ -270,44 +281,48 @@ func (u *nodeUpdater) checkAndInstall(ctx context.Context) bool {
 		u.report(rel.Version + " is available: run taskto node update")
 		return false
 	}
-	staged, ok := u.stage(ctx, src, rel)
-	if !ok {
+	unlock, err := u.lock()
+	if err != nil {
+		u.report("the update to " + rel.Version + " waits for the next check: " + err.Error())
 		return false
 	}
-	return u.install(ctx, newUpdateRequest(rel.Version, staged))
+	defer unlock()
+	return u.fulfil(ctx, src, rel)
 }
 
-func offerUpdate(ctx context.Context, src update.Source, running string, checkOnly bool, out io.Writer, terminal func() bool, confirm func(string) bool) (update.Release, bool, error) {
+func offerUpdate(ctx context.Context, src update.Source, running string, checkOnly bool, out io.Writer, terminal func() bool, confirm func(string) bool) (update.Release, string, bool, error) {
 	rel, err := src.Latest(ctx)
 	if err != nil {
-		return update.Release{}, false, err
+		return update.Release{}, "", false, err
 	}
 	verdict, err := update.Judge(running, rel)
 	if err != nil {
-		return update.Release{}, false, err
+		return update.Release{}, "", false, err
 	}
 	if verdict == update.Current {
 		_, err = fmt.Fprintf(out, "taskto %s is the newest release.\n", running)
-		return rel, false, err
+		return rel, "", false, err
 	}
 	if _, err := fmt.Fprintf(out, "taskto %s is available (this is %s).\n", rel, running); err != nil {
-		return rel, false, err
+		return rel, "", false, err
 	}
 	if checkOnly {
-		return rel, false, nil
+		return rel, "", false, nil
 	}
+	consent := ""
 	if !rel.Signed {
 		if !terminal() {
-			return rel, false, errUpdateTerminal
+			return rel, "", false, errUpdateTerminal
 		}
 		if _, err := fmt.Fprintln(out, "This release is not signed: its archive is checked only against SHA256SUMS, which comes from the same place."); err != nil {
-			return rel, false, err
+			return rel, "", false, err
 		}
 		if !confirm("Install it anyway?") {
-			return rel, false, errUpdateDeclined
+			return rel, "", false, errUpdateDeclined
 		}
+		consent = rel.File.SHA256
 	}
-	return rel, true, nil
+	return rel, consent, true, nil
 }
 
 func jitterWithin(limit time.Duration) time.Duration {

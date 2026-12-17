@@ -38,7 +38,7 @@ func runNodeGate(args []string) error {
 		}
 		return nodes.DoctorNode(os.Stdout)
 	case "settings":
-		return runNodeSettings(args[1:], nodeSettingsOut, nodes.OpenNodeState)
+		return runNodeSettings(args[1:], nodeSettingsOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
 	case "update":
 		return runUserNodeUpdate(args[1:], func(checkOnly bool) error { return nodes.UpdateUserNode(version, checkOnly, os.Stdin, os.Stdout) })
 	}

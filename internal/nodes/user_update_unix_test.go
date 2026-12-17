@@ -223,11 +223,11 @@ func TestUpdateAsksARunningNodeInsteadOfReplacingTheProgramItself(t *testing.T) 
 		t.Errorf("the updater replaced the program under a running node: %q", u.installed())
 	}
 	request, found, err := readUpdateRequest(u.state.Root)
-	if err != nil || !found || request.Version != "v1.2.4" || request.SHA256 != "" && len(request.SHA256) != 64 {
+	if err != nil || !found || request != (updateRequest{Version: "v1.2.4"}) {
 		t.Fatalf("request = %+v, %v, %v", request, found, err)
 	}
-	if _, err := os.Stat(u.host.programPath() + ".new"); err != nil {
-		t.Errorf("the staged program is missing: %v", err)
+	if _, err := os.Stat(u.host.programPath() + ".new"); err == nil {
+		t.Error("the updater staged a program for a node that will fetch its own")
 	}
 	info, err := u.state.Root.Stat(updateRequestName)
 	if err != nil || info.Mode().Perm() != 0o600 {
@@ -237,15 +237,17 @@ func TestUpdateAsksARunningNodeInsteadOfReplacingTheProgramItself(t *testing.T) 
 
 func TestTheUpdateRequestIsReadStrictly(t *testing.T) {
 	state, _ := newUserHome(t)
-	good := `{"version":"v1.2.4","sha256":"` + strings.Repeat("a", 64) + `"}`
+	good := `{"version":"v1.2.4","consent":"` + strings.Repeat("a", 64) + `"}`
 	for name, tc := range map[string]struct {
 		body  string
 		valid bool
 	}{
 		"good":          {good, true},
-		"unknown field": {`{"version":"v1.2.4","sha256":"` + strings.Repeat("a", 64) + `","command":"x"}`, false},
-		"bad version":   {`{"version":"1.2.4","sha256":"` + strings.Repeat("a", 64) + `"}`, false},
-		"short hash":    {`{"version":"v1.2.4","sha256":"abc"}`, false},
+		"no consent":    {`{"version":"v1.2.4"}`, true},
+		"unknown field": {`{"version":"v1.2.4","command":"x"}`, false},
+		"old hashes":    {`{"version":"v1.2.4","sha256":"` + strings.Repeat("a", 64) + `"}`, false},
+		"bad version":   {`{"version":"1.2.4"}`, false},
+		"short consent": {`{"version":"v1.2.4","consent":"abc"}`, false},
 		"two values":    {good + good, false},
 		"too large":     {good + strings.Repeat(" ", updateRequestMax), false},
 		"not json":      {`nope`, false},
@@ -288,7 +290,13 @@ func newUpdaterFixture(t *testing.T, running, offered string, signed bool) *upda
 	u.updater = &nodeUpdater{
 		request: func() (updateRequest, bool, error) { return readUpdateRequest(u.state.Root) },
 		clear:   func() { _ = u.state.Root.Remove(updateRequestName) },
-		program: func() (*os.Root, error) { return u.host.openSteps(u.host.backend.programSteps(), false) },
+		program: func() (updateTarget, error) {
+			root, err := u.host.openSteps(u.host.backend.programSteps(), false)
+			if err != nil {
+				return nil, err
+			}
+			return unixTarget{root}, nil
+		},
 		source:  func() (update.Source, error) { return u.kit.source, nil },
 		mode:    func() string { return u.mode },
 		running: running,
@@ -332,16 +340,7 @@ func (u *updaterFixture) stage(t *testing.T) updateRequest {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bin, err := u.updater.program()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = bin.Close() }()
-	staged, err := u.kit.source.Stage(context.Background(), rel, bin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return updateRequest{Version: rel.Version, SHA256: staged.SHA256}
+	return updateRequest{Version: rel.Version}
 }
 
 func TestTheNodeInstallsAStagedProgramOnlyWhenNoTurnRuns(t *testing.T) {
@@ -380,21 +379,34 @@ func TestTheNodeGivesUpWaitingAfterTheLimitAndChangesNothing(t *testing.T) {
 	}
 }
 
-func TestTheNodeRefusesAStagedProgramThatIsNotTheOneRequested(t *testing.T) {
+func TestTheNodeRefusesARequestForAVersionTheSignedManifestDoesNotOffer(t *testing.T) {
 	u := newUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
-	request := u.stage(t)
-	if err := os.WriteFile(u.host.programPath()+".new", []byte("tampered"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if u.updater.install(context.Background(), request) {
-		t.Fatal("installed a program that does not match its hash")
+	for _, version := range []string{"v1.2.5", "v9.9.9"} {
+		if u.updater.install(context.Background(), updateRequest{Version: version}) {
+			t.Fatalf("installed %s that the manifest does not offer", version)
+		}
 	}
 	if u.installed() != "the program" {
 		t.Errorf("the program changed to %q", u.installed())
 	}
-	request.SHA256 = strings.Repeat("0", 64)
-	if u.updater.install(context.Background(), request) {
-		t.Fatal("installed with a wrong hash")
+}
+
+func TestTheNodeInstallsAnUnsignedReleaseOnlyForTheConsentOfTheArchiveItWasAsked(t *testing.T) {
+	u := newUpdaterFixture(t, "v1.2.3", "v1.2.4", false)
+	rel, err := u.kit.source.Latest(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, consent := range map[string]string{"none": "", "another archive": strings.Repeat("0", 64)} {
+		if u.updater.install(context.Background(), updateRequest{Version: rel.Version, Consent: consent}) {
+			t.Fatalf("installed an unsigned release with %s consent", name)
+		}
+	}
+	if u.installed() != "the program" {
+		t.Fatalf("the program changed to %q", u.installed())
+	}
+	if !u.updater.install(context.Background(), updateRequest{Version: rel.Version, Consent: rel.File.SHA256}) {
+		t.Fatalf("a confirmed unsigned release was not installed: %v", u.reports)
 	}
 }
 
@@ -623,9 +635,12 @@ func TestTheNodeHoldsTurnsOffAcrossTheSwapAndLetsGoWhenItFails(t *testing.T) {
 	}
 }
 
-func TestTheNodeDoesNotSwapWhileAnotherUpdateHoldsTheInstallLock(t *testing.T) {
+func TestTheNodeLeavesARequestPendingWhileAnotherUpdateHoldsTheInstallLock(t *testing.T) {
 	u := newUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
 	request := u.stage(t)
+	if err := writeUpdateRequest(u.state.Root, request); err != nil {
+		t.Fatal(err)
+	}
 	dir, err := u.state.Root.Open(".")
 	if err != nil {
 		t.Fatal(err)
@@ -634,26 +649,29 @@ func TestTheNodeDoesNotSwapWhileAnotherUpdateHoldsTheInstallLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.updater.install(context.Background(), request) {
+	if u.updater.serveRequest(context.Background()) {
 		t.Fatal("swapped under another update's lock")
+	}
+	if _, found, _ := readUpdateRequest(u.state.Root); !found {
+		t.Fatal("the request was lost while the lock was held")
 	}
 	if u.paused.Load() || u.installed() != "the program" {
 		t.Errorf("paused %v, installed %q", u.paused.Load(), u.installed())
 	}
 	release()
 	_ = dir.Close()
-	if !u.updater.install(context.Background(), request) {
+	if !u.updater.serveRequest(context.Background()) {
 		t.Fatalf("the swap did not happen once the lock was free: %v", u.reports)
 	}
 }
 
-func TestAReplacedStagedFileIsNeverInstalledByTheNode(t *testing.T) {
+func TestAStaleStagedFileIsNeverInstalledByTheNode(t *testing.T) {
 	u := newUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
 	request := u.stage(t)
 	if err := os.WriteFile(u.host.programPath()+".new", []byte("another update's half"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if u.updater.install(context.Background(), request) || u.installed() != "the program" {
-		t.Fatal("a file that is not the checked one was installed")
+	if !u.updater.install(context.Background(), request) || u.installed() != "the new program" {
+		t.Fatalf("installed %q: %v", u.installed(), u.reports)
 	}
 }

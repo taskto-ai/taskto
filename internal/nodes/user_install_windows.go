@@ -2,6 +2,8 @@ package nodes
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -103,18 +105,32 @@ func productionInstaller(state *NodeState, out func(string)) userInstaller {
 	}
 }
 
-func (i userInstaller) binDir() string { return filepath.Join(i.state.Path, "bin") }
+func (i userInstaller) binDir() string { return i.state.binDir() }
 
-func (i userInstaller) keeperPath() string { return filepath.Join(i.binDir(), userKeeperName) }
+func (i userInstaller) keeperPath() string {
+	path, _ := i.state.activePath(userKeeperName)
+	return path
+}
 
-func (i userInstaller) programPath() string { return filepath.Join(i.binDir(), userProgramName) }
+func (i userInstaller) programPath() string {
+	path, _ := i.state.activePath(userProgramName)
+	return path
+}
 
-func (i userInstaller) value() string {
-	path := i.keeperPath()
-	if known, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0); err == nil && strings.EqualFold(known, i.state.root) {
-		path = localAppDataVar + path[len(i.state.root):]
+func (s *NodeState) runValue(id string) string {
+	path := filepath.Join(s.pairDir(id), userKeeperName)
+	if known, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0); err == nil && strings.EqualFold(known, s.root) {
+		path = localAppDataVar + path[len(s.root):]
 	}
 	return `"` + path + `" ` + keeperArgument
+}
+
+func (i userInstaller) value() string {
+	id, err := i.state.readPointer()
+	if err != nil {
+		return ""
+	}
+	return i.state.runValue(id)
 }
 
 func installSource() (string, string, error) {
@@ -180,13 +196,13 @@ func (i userInstaller) install() error {
 		release()
 		return err
 	}
-	err = i.copyPrograms(program, keeper)
+	id, err := i.copyPrograms(program, keeper)
 	unlockUpdate()
 	release()
 	if err != nil {
 		return err
 	}
-	if err := i.entry.set(i.value()); err != nil {
+	if err := i.entry.set(i.state.runValue(id)); err != nil {
 		return err
 	}
 	if err := i.launch(i.keeperPath()); err != nil {
@@ -196,15 +212,52 @@ func (i userInstaller) install() error {
 	return nil
 }
 
-func (i userInstaller) copyPrograms(program, keeper string) error {
+func hashFile(path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = file.Close() }()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, io.LimitReader(file, update.MaxProgramBytes+1)); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func (i userInstaller) copyPrograms(program, keeper string) (string, error) {
+	programSum, err := hashFile(program)
+	if err != nil {
+		return "", err
+	}
+	keeperSum, err := hashFile(keeper)
+	if err != nil {
+		return "", err
+	}
+	id := pairID(programSum, keeperSum)
 	policy := i.state.policy()
 	if err := policy.EnsureDir(i.binDir()); err != nil {
-		return err
+		return "", err
 	}
-	if err := copyProgram(policy, i.binDir(), userProgramName, program); err != nil {
-		return err
+	if i.state.verifyPair(id) != nil {
+		dir := i.state.pairDir(id)
+		if err := i.state.removePair(id); err != nil {
+			return "", err
+		}
+		if err := policy.EnsureDir(dir); err != nil {
+			return "", err
+		}
+		if err := copyProgram(policy, dir, userProgramName, program); err != nil {
+			return "", err
+		}
+		if err := copyProgram(policy, dir, userKeeperName, keeper); err != nil {
+			return "", err
+		}
+		if err := i.state.verifyPair(id); err != nil {
+			return "", err
+		}
 	}
-	return copyProgram(policy, i.binDir(), userKeeperName, keeper)
+	return id, i.state.writePointer(id)
 }
 
 func UninstallNode(forget bool, out func(string)) error {
@@ -249,18 +302,8 @@ func (i userInstaller) uninstall(forget bool) error {
 	if err := i.removeCredential(); err != nil {
 		return err
 	}
-	for _, name := range []string{userKeeperName, userProgramName} {
-		err := policy.Remove(i.binDir(), name)
-		if err != nil && !notThere(err) {
-			if i.isRunningProgram(name) {
-				i.out("Remove " + name + " by hand: this command is running from it.")
-				continue
-			}
-			return err
-		}
-	}
-	for _, name := range updateLeftovers {
-		_ = policy.Remove(i.binDir(), name)
+	if err := i.removePrograms(); err != nil {
+		return err
 	}
 	if forget {
 		if err := i.forgetFiles(); err != nil {
@@ -271,10 +314,6 @@ func (i userInstaller) uninstall(forget bool) error {
 	return nil
 }
 
-var updateLeftovers = []string{
-	userProgramName + update.WindowsOldSufx, userKeeperName + update.WindowsOldSufx, updateStagedName, updateKeeperStagedName,
-}
-
 func uninstallNote(forget bool) string {
 	if forget {
 		return "The node is uninstalled and its credential, files and CLI sign-ins are removed. Remove the computer in Settings too if it is still listed."
@@ -282,9 +321,29 @@ func uninstallNote(forget bool) string {
 	return "The node is uninstalled and its credential is removed. The CLI sign-ins and working folders were left: run taskto node uninstall --forget to remove them. Remove the computer in Settings too if it is still listed."
 }
 
-func (i userInstaller) isRunningProgram(name string) bool {
+func (i userInstaller) removePrograms() error {
+	entries, err := os.ReadDir(i.binDir())
+	if notThere(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if err := i.state.removePair(entry.Name()); err != nil {
+			if i.isRunningFromBin() {
+				i.out("Remove " + filepath.Join(i.binDir(), entry.Name()) + " by hand: this command is running from it.")
+				continue
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+func (i userInstaller) isRunningFromBin() bool {
 	exe, err := os.Executable()
-	return err == nil && strings.EqualFold(exe, filepath.Join(i.binDir(), name))
+	return err == nil && strings.HasPrefix(strings.ToLower(exe), strings.ToLower(i.binDir())+`\`)
 }
 
 func (i userInstaller) removeCredential() error {
@@ -312,29 +371,9 @@ func (i userInstaller) forgetFiles() error {
 		case serveLockName, keeperLockName, windowsPairLockName, updateLockName:
 			continue
 		}
-		if err := i.removeTree(filepath.Join(i.state.Path, entry.Name()), entry); err != nil {
+		if err := i.state.removeTree(filepath.Join(i.state.Path, entry.Name()), entry); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-func (i userInstaller) removeTree(path string, entry os.DirEntry) error {
-	policy := i.state.policy()
-	if entry.IsDir() && entry.Type()&os.ModeSymlink == 0 {
-		children, err := os.ReadDir(path)
-		if err != nil {
-			return err
-		}
-		for _, child := range children {
-			if err := i.removeTree(filepath.Join(path, child.Name()), child); err != nil {
-				return err
-			}
-		}
-	}
-	err := policy.RemoveWork(path, entry.IsDir())
-	if err != nil && !notThere(err) {
-		return err
 	}
 	return nil
 }
@@ -411,12 +450,11 @@ var (
 )
 
 func (i userInstaller) checkProgram() (bool, error) {
-	for _, path := range []string{i.programPath(), i.keeperPath()} {
-		if err := winsec.WithProgram(path, i.state.owner, func() error { return nil }); err != nil {
-			return true, err
-		}
+	id, err := i.state.readPointer()
+	if err != nil {
+		return true, err
 	}
-	return true, nil
+	return true, i.state.verifyPair(id)
 }
 
 func (i userInstaller) checkService() (bool, error) {

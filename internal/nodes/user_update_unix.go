@@ -19,18 +19,14 @@ import (
 	"taskto.ai/taskto/internal/nodes/update"
 )
 
-const requestNamesKeeper = false
+type unixTarget struct{ root *os.Root }
 
-func newUpdateRequest(version string, staged update.Staged) updateRequest {
-	return updateRequest{Version: version, SHA256: staged.SHA256}
-}
+func (t unixTarget) Root() *os.Root { return t.root }
 
-func swapUnix(bin *os.Root, hook func(string) error, want string) error {
-	return (update.Steps{Root: bin, Hook: hook}).SwapUnix(userProgramName, updateStagedName, want)
-}
+func (t unixTarget) Close() { _ = t.root.Close() }
 
-func (u *nodeUpdater) swap(bin *os.Root, request updateRequest) error {
-	return swapUnix(bin, u.step, request.SHA256)
+func (t unixTarget) Install(staged update.Staged, hook func(string) error) error {
+	return (update.Steps{Root: t.root, Hook: hook}).SwapUnix(userProgramName, updateStagedName, staged.SHA256)
 }
 
 func writeUpdateRequest(state *os.Root, r updateRequest) error {
@@ -106,8 +102,14 @@ func productionNodeUpdater(state *NodeState, report func(string), quiesce func()
 	return &nodeUpdater{
 		request: func() (updateRequest, bool, error) { return readUpdateRequest(state.Root) },
 		clear:   func() { _ = state.Root.Remove(updateRequestName) },
-		program: func() (*os.Root, error) { return h.openSteps(h.backend.programSteps(), false) },
-		source:  update.NewSource,
+		program: func() (updateTarget, error) {
+			root, err := h.openSteps(h.backend.programSteps(), false)
+			if err != nil {
+				return nil, err
+			}
+			return unixTarget{root}, nil
+		},
+		source: update.NewSource,
 		mode: func() string {
 			settings, err := LoadNodeSettings(state.Root)
 			if err != nil || settings.Updates == "" {
@@ -161,14 +163,14 @@ func updateUserOn(ctx context.Context, h userUpdateHost, checkOnly bool) error {
 	if err != nil {
 		return err
 	}
-	rel, proceed, err := offerUpdate(ctx, src, h.running, checkOnly, h.out, h.terminal, h.confirm)
+	rel, consent, proceed, err := offerUpdate(ctx, src, h.running, checkOnly, h.out, h.terminal, h.confirm)
 	if err != nil || !proceed {
 		return err
 	}
-	return h.install(ctx, src, rel)
+	return h.install(ctx, src, rel, consent)
 }
 
-func (h userUpdateHost) install(ctx context.Context, src update.Source, rel update.Release) error {
+func (h userUpdateHost) install(ctx context.Context, src update.Source, rel update.Release, consent string) error {
 	state, err := h.openState()
 	if err != nil {
 		return err
@@ -205,13 +207,9 @@ func (h userUpdateHost) install(ctx context.Context, src update.Source, rel upda
 		}
 		return err
 	}
-	staged, err := src.Stage(ctx, rel, bin)
-	if err != nil {
-		return err
-	}
 	releaseServe, err := lockServe(dir)
 	if errors.Is(err, errServeRunning) {
-		if err := writeUpdateRequest(state.Root, newUpdateRequest(rel.Version, staged)); err != nil {
+		if err := writeUpdateRequest(state.Root, updateRequest{Version: rel.Version, Consent: consent}); err != nil {
 			return err
 		}
 		_, err = fmt.Fprintf(h.out, "Asked the running node to install %s when no turn is running (at most 6 hours). It restarts itself.\n", rel.Version)
@@ -221,7 +219,11 @@ func (h userUpdateHost) install(ctx context.Context, src update.Source, rel upda
 		return err
 	}
 	defer releaseServe()
-	if err := swapUnix(bin, h.step, staged.SHA256); err != nil {
+	staged, err := src.Stage(ctx, rel, bin)
+	if err != nil {
+		return err
+	}
+	if err := (unixTarget{bin}).Install(staged, h.step); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(h.out, "Updated to %s. The previous program is kept as %s. No node was running: start it again to use the new program.\n", rel.Version, update.PreviousName)

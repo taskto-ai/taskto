@@ -174,6 +174,9 @@ func SaveNodeSettings(state *os.Root, settings NodeSettings) error {
 }
 
 func ChangeNodeSetting(state *os.Root, key, value string, unset bool) error {
+	if _, err := lookupNodeSetting(key); err != nil {
+		return err
+	}
 	unlock, err := lockNodeConfig(state)
 	if err != nil {
 		return err

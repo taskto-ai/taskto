@@ -68,6 +68,9 @@ func lockNodeConfig(state *NodeState) (func(), error) {
 }
 
 func ChangeNodeSetting(state *NodeState, key, value string, unset bool) error {
+	if _, err := lookupNodeSetting(key); err != nil {
+		return err
+	}
 	unlock, err := lockNodeConfig(state)
 	if err != nil {
 		return err

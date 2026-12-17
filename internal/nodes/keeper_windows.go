@@ -15,7 +15,6 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"taskto.ai/taskto/internal/nodes/update"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/winproc"
 	"taskto.ai/taskto/internal/winsec"
@@ -44,6 +43,9 @@ type keeperHost struct {
 	first      time.Duration
 	limit      time.Duration
 	healthy    time.Duration
+	current    func() (string, error)
+	launch     func(keeper string) error
+	entry      runEntry
 }
 
 func productionKeeperHost(state *NodeState) keeperHost {
@@ -62,6 +64,9 @@ func productionKeeperHost(state *NodeState) keeperHost {
 		first:   time.Second,
 		limit:   30 * time.Second,
 		healthy: time.Minute,
+		current: state.readPointer,
+		launch:  launchKeeper,
+		entry:   productionRunEntry(),
 	}
 }
 
@@ -120,7 +125,15 @@ func runKeeper(parent context.Context, h keeperHost) error {
 	wait := h.first
 	failures := 0
 	for ctx.Err() == nil {
-		h.maintainPrograms(false)
+		next, err := h.startTarget()
+		if err != nil {
+			h.note(logs, err)
+			return err
+		}
+		if next != "" {
+			_ = lock.Close()
+			return h.launch(filepath.Join(h.state.binDir(), next, userKeeperName))
+		}
 		ran, err := h.runNode(ctx, logs)
 		switch {
 		case errors.Is(err, errKeeperStart):
@@ -137,7 +150,7 @@ func runKeeper(parent context.Context, h keeperHost) error {
 		}
 		if ran >= h.healthy {
 			wait = h.first
-			h.maintainPrograms(true)
+			h.settle()
 		}
 		select {
 		case <-ctx.Done():
@@ -148,26 +161,46 @@ func runKeeper(parent context.Context, h keeperHost) error {
 	return nil
 }
 
-func (h keeperHost) maintainPrograms(finish bool) {
+func (h keeperHost) ownID() string {
 	program, err := h.program()
 	if err != nil {
+		return ""
+	}
+	return filepath.Base(filepath.Dir(program))
+}
+
+func (h keeperHost) startTarget() (string, error) {
+	own := h.ownID()
+	if !pairName.MatchString(own) || h.current == nil {
+		return "", nil
+	}
+	if err := h.state.verifyPair(own); err != nil {
+		return "", errKeeperUntrusted
+	}
+	id, err := h.current()
+	if err != nil || id == own || h.state.verifyPair(id) != nil {
+		return "", nil
+	}
+	return id, nil
+}
+
+func (h keeperHost) settle() {
+	own := h.ownID()
+	if !pairName.MatchString(own) || h.current == nil {
 		return
 	}
-	dir := filepath.Dir(program)
-	if h.state.policy().CheckDir(dir) != nil {
-		return
-	}
-	root, err := os.OpenRoot(dir)
+	unlock, err := h.state.lockUpdate()
 	if err != nil {
 		return
 	}
-	defer func() { _ = root.Close() }()
-	for _, name := range []string{userProgramName, userKeeperName} {
-		_ = update.RepairWindows(root, name)
-		if finish {
-			_ = update.FinishWindows(root, name)
-		}
+	defer unlock()
+	if id, err := h.current(); err != nil || id != own {
+		return
 	}
+	if h.entry.path != "" && h.entry.set(h.state.runValue(own)) != nil {
+		return
+	}
+	h.state.prune(own)
 }
 
 func (h keeperHost) stopRequested() bool {

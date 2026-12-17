@@ -547,35 +547,40 @@ only).
    manifest;
 5. write the new program as `taskto.new` beside the copy, synced, and check its hash again;
 6. **wait for idle in the running node, never in the updater.** `taskto node update` doesn't
-   replace anything itself: it asks the running `serve` over a local control socket in the state
-   directory (the person's only, 0600), and the node, which knows its turns, waits until none
-   runs (at most 6 hours) and then installs. The daily check runs inside the node, so it uses
-   the same step. Without a running node (`--no-service` and stopped), `update` installs at
-   once;
+   replace anything itself while a node runs, and it stages nothing: it writes `update.request`,
+   a small private file in the state directory (the person's only), while it holds the install
+   lock (`install.lock` on Unix, `update.lock` on Windows). The file holds a version and, only for
+   a release that is not signed, a `consent` that is the SHA-256 of the archive the person
+   confirmed in the terminal. It never holds a program, a path or a hash to install. The node
+   claims the file under the same lock (it stays pending while another command holds it),
+   fetches the release itself, checks the signed manifest, requires the manifest's version to
+   be the requested one, requires the consent to name the archive of an unsigned release, and
+   then stages, waits until no turn runs (at most 6 hours) and installs. The daily check runs
+   inside the node, so it uses the same steps. Without a running node (`--no-service` and
+   stopped), `update` installs at once;
 7. install, which can be recovered at every step:
    - **Unix:** `rename(taskto.new, taskto)` replaces atomically (a no-replace rename can't replace
      an existing file). The old program stays usable until the rename, and a crash leaves either
      the old or the new program;
-   - **Windows:** a running program can't be overwritten or deleted, but it can be renamed, so the
-     node renames it aside itself and then ends. `taskto node update` and the node stage both
-     programs, `taskto.new` and `taskto-node.new`, in the private `bin\` folder (the folder is
-     checked as the person's before it is opened, and a request file names the hash of each).
-     Each staged file is hashed again, then for each program in turn the current one is
-     renamed to `.old` (`taskto.exe.old`, `taskto-node.exe.old`), the staged one is renamed in
-     its place and the result is hashed once more; a file that is not the checked one, or a
-     failure after the first program, puts every program back by renaming, so the swap
-     either completes for both or changes nothing. The node then ends, and the keeper, which
-     starts `taskto.exe node serve` again, runs the new program. Before every start the
-     keeper repairs: if `taskto.exe` is missing and `.old` exists, it puts `.old` back (a
-     crash between the two renames), and it leaves a `.new` for the next update. Only after the
-     new program has run for a minute does the keeper remove `.old`. The keeper's own program is
-     replaced in the same swap and the running keeper goes on from its renamed copy until the next
-     sign-in. A crash in the microseconds between retiring and promoting `taskto-node.exe`
-     leaves no keeper to repair it at the next sign-in; `taskto node install` puts both programs
-     back. `taskto node update` refuses an elevated token and a protected install before it
-     reads anything, takes `update.lock` in the state folder (install and uninstall take it
-     too), and writes a request for a running node (`serve.lock` held) as `update.request`, a
-     private file the node reads strictly and removes;
+   - **Windows:** a running program can't be overwritten, so no program file is ever replaced.
+     Each release is a **pair** in its own folder, `bin\<id>\`, holding `taskto.exe` and
+     `taskto-node.exe`, where `<id>` is the first 32 hex digits of each program's SHA-256
+     joined by a hyphen. An update stages the pair in a private `bin\.new-<random>\`, checks
+     each program again (through the handle that would run it: private folder, not a link, one
+     name, an owner and list nobody else can write) and renames the folder to its `<id>`. The
+     switch is one atomic write of the pointer file `bin\current` (the id), so there is no
+     moment with a half-replaced pair and nothing to roll back: a crash before the write leaves
+     the old pair active, and one after it leaves the new, whole, pair active. The node then ends
+     and the keeper starts the new program. Every keeper runs only the program in its own folder.
+     At each start and restart it checks its own pair against its id (a mismatch is refused),
+     and when the pointer names another pair that checks out, it releases `keeper.lock`, starts
+     that pair's keeper and ends; a pointer to a pair that does not check out is ignored. The
+     Run value points at the pair the person installed or that last ran healthily. Only the
+     keeper of the active pair, after the node *it* started has run for a minute, takes
+     `update.lock` (and skips the cleanup if another command holds it), writes the Run value for
+     its own folder and removes every other folder in `bin\`. `taskto node update` refuses an
+     elevated token and a protected install before it opens the state (also with `--check`), and
+     `taskto node install` puts a fresh pair in place if the state is ever lost;
 8. restart the real service: on Unix the node exits after the rename, and `systemd`
    (`Restart=always`) or launchd (`KeepAlive`) starts the new program. On Windows the keeper
    starts it. A manual run with `--no-service` prints that the person should start it again.
@@ -819,7 +824,7 @@ mode and can start today.
   folders), `keeper_windows.go` and `user_install_windows.go` (the keeper, install, uninstall and
   doctor). The keeper starts the node with an environment of `SystemRoot`, `windir` and its own
   process id and creation time only, and writes `logs\node.log`, capped.
-  Install copies `taskto.exe` and the `taskto-node.exe` that sits beside it into `bin\`, writes the
+  Install copies `taskto.exe` and the `taskto-node.exe` that sits beside it into `bin\<id>\` (see Updates), writes the
   Run value as `REG_EXPAND_SZ` from a fixed template, and starts the keeper. Uninstall stops it
   through a marker file and the two locks, then removes the value, the credential and the
   programs (and every other file of the state with `--forget`), as the Unix uninstall does.
@@ -871,7 +876,7 @@ handling and daily check, the `updates` setting), `.github/scripts/node-release.
 `.github/scripts/nodepack`, the `node-assets` job of `release.yml`, `deploy/install-node.sh` and
 `.ps1`, the `behind` flag of `GET /api/me/nodes`, and the pairing dialog's installer commands.
 The Windows node uses the same release source and checks (`internal/nodes/user_update.go` is
-shared, `user_update_windows.go` and `keeper_windows.go` are its own): `taskto node update
+shared, `user_update_windows.go`, `versions_windows.go` and `keeper_windows.go` are its own): `taskto node update
 [--check]`, the node's request handling and daily check, the idle probe and the `updates`
 setting (`node_config_windows.go`: `node.json` as a private file under `winsec.Private`; it is
 the only setting the Windows node reads for now, so `taskto node settings` lists `updates` and

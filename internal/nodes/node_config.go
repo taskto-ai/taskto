@@ -447,17 +447,25 @@ func (s NodeSettings) Lines() []NodeSettingLine {
 	return lines
 }
 
-func applyNodeSetting(settings *NodeSettings, key, value string, unset bool) error {
+func lookupNodeSetting(key string) (nodeSettingKey, error) {
 	keys := availableNodeSettingKeys()
 	index := slices.IndexFunc(keys, func(k nodeSettingKey) bool { return k.name == key })
 	if index < 0 {
-		return fmt.Errorf("%q is not a setting; the settings are %s", key, strings.Join(NodeSettingKeys(), ", "))
+		return nodeSettingKey{}, fmt.Errorf("%q is not a setting; the settings are %s", key, strings.Join(NodeSettingKeys(), ", "))
+	}
+	return keys[index], nil
+}
+
+func applyNodeSetting(settings *NodeSettings, key, value string, unset bool) error {
+	setting, err := lookupNodeSetting(key)
+	if err != nil {
+		return err
 	}
 	if unset {
-		keys[index].unset(settings)
+		setting.unset(settings)
 		return nil
 	}
-	if err := keys[index].set(settings, value); err != nil {
+	if err := setting.set(settings, value); err != nil {
 		return fmt.Errorf("%s: %w", key, err)
 	}
 	return nil

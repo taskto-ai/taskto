@@ -6,7 +6,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,6 +22,40 @@ const (
 	newProgram = "the new program"
 )
 
+func testPair(t *testing.T, state *NodeState, program, keeper string) string {
+	t.Helper()
+	source := t.TempDir()
+	for name, body := range map[string]string{userProgramName: program, userKeeperName: keeper} {
+		if err := os.WriteFile(filepath.Join(source, name), []byte(body), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, err := userInstaller{userHost: userHost{state: state}}.copyPrograms(filepath.Join(source, userProgramName), filepath.Join(source, userKeeperName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func idOf(t *testing.T, program, keeper string) string {
+	t.Helper()
+	return pairID(sumText(program), sumText(keeper))
+}
+
+func sumText(text string) string {
+	dir, err := os.MkdirTemp("", "sum")
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	path := filepath.Join(dir, "x")
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		return ""
+	}
+	sum, _ := hashFile(path)
+	return sum
+}
+
 type windowsUpdateFixture struct {
 	t       *testing.T
 	state   *NodeState
@@ -31,22 +64,15 @@ type windowsUpdateFixture struct {
 	out     bytes.Buffer
 	asked   []string
 	sourced atomic.Int64
+	oldID   string
 }
 
 func newWindowsUpdateFixture(t *testing.T, running, offered string, signed bool) *windowsUpdateFixture {
 	t.Helper()
 	state := windowsUserState(t)
-	policy := state.policy()
-	if err := policy.EnsureDir(state.binDir()); err != nil {
-		t.Fatal(err)
-	}
-	for name, body := range map[string]string{userProgramName: oldProgram, userKeeperName: oldKeeper} {
-		if err := policy.WriteNew(state.binDir(), name, []byte(body)); err != nil {
-			t.Fatal(err)
-		}
-	}
 	host, _ := windowsUserHost(state)
 	f := &windowsUpdateFixture{t: t, state: state, kit: newReleaseKit(t, offered, newProgram, signed)}
+	f.oldID = testPair(t, state, oldProgram, oldKeeper)
 	f.host = userUpdateHost{
 		userHost: host,
 		running:  running,
@@ -65,8 +91,18 @@ func newWindowsUpdateFixture(t *testing.T, running, offered string, signed bool)
 	return f
 }
 
-func (f *windowsUpdateFixture) read(name string) string {
-	body, err := os.ReadFile(filepath.Join(f.state.binDir(), name))
+func (f *windowsUpdateFixture) newID() string { return idOf(f.t, newProgram, newProgram) }
+
+func (f *windowsUpdateFixture) active() string {
+	id, err := f.state.readPointer()
+	if err != nil {
+		return "<" + err.Error() + ">"
+	}
+	return id
+}
+
+func (f *windowsUpdateFixture) read(id, name string) string {
+	body, err := os.ReadFile(filepath.Join(f.state.pairDir(id), name))
 	if err != nil {
 		return "<" + err.Error() + ">"
 	}
@@ -75,49 +111,67 @@ func (f *windowsUpdateFixture) read(name string) string {
 
 func (f *windowsUpdateFixture) unchanged() {
 	f.t.Helper()
-	if got := f.read(userProgramName); got != oldProgram {
-		f.t.Errorf("the program changed to %q", got)
+	if got := f.active(); got != f.oldID {
+		f.t.Errorf("the active pair is %s", got)
 	}
-	if got := f.read(userKeeperName); got != oldKeeper {
-		f.t.Errorf("the keeper changed to %q", got)
+	if err := f.state.verifyPair(f.oldID); err != nil {
+		f.t.Errorf("the old pair is not intact: %v", err)
 	}
 }
 
-func (f *windowsUpdateFixture) leftovers() []string {
+func (f *windowsUpdateFixture) entries() []string {
 	entries, err := os.ReadDir(f.state.binDir())
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	var extra []string
+	var names []string
 	for _, e := range entries {
-		if e.Name() != userProgramName && e.Name() != userKeeperName {
-			extra = append(extra, e.Name())
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+func (f *windowsUpdateFixture) leftovers() []string {
+	var extra []string
+	for _, name := range f.entries() {
+		if name != f.oldID && name != pointerName {
+			extra = append(extra, name)
 		}
 	}
 	return extra
 }
 
-func (f *windowsUpdateFixture) keeperHost() keeperHost {
-	return keeperHost{state: f.state, program: func() (string, error) { return filepath.Join(f.state.binDir(), userProgramName), nil }}
+func (f *windowsUpdateFixture) keeperHost(own string) keeperHost {
+	return keeperHost{
+		state:   f.state,
+		program: func() (string, error) { return filepath.Join(f.state.pairDir(own), userProgramName), nil },
+		current: f.state.readPointer,
+		launch:  func(string) error { return nil },
+	}
 }
 
-func TestWindowsUserUpdateReplacesBothProgramsAndKeepsTheOldOnesBesideThem(t *testing.T) {
+func TestWindowsUserUpdateSwitchesToANewVerifiedPairAndKeepsTheOldOneBesideIt(t *testing.T) {
 	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
 	if err := updateUserOn(context.Background(), f.host, false); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{
-		userProgramName:                         newProgram,
-		userKeeperName:                          newProgram,
-		userProgramName + update.WindowsOldSufx: oldProgram,
-		userKeeperName + update.WindowsOldSufx:  oldKeeper,
-	} {
-		if got := f.read(name); got != want {
-			t.Errorf("%s = %q, want %q", name, got, want)
+	newID := f.newID()
+	if got := f.active(); got != newID {
+		t.Fatalf("the active pair is %s, want %s", got, newID)
+	}
+	for _, id := range []string{newID, f.oldID} {
+		if err := f.state.verifyPair(id); err != nil {
+			t.Errorf("%s: %v", id, err)
 		}
 	}
-	if extra := f.leftovers(); len(extra) != 2 {
-		t.Errorf("the folder holds %v", extra)
+	if got := f.read(newID, userKeeperName); got != newProgram {
+		t.Errorf("the new keeper is %q", got)
+	}
+	if got := f.read(f.oldID, userProgramName); got != oldProgram {
+		t.Errorf("the old program is %q", got)
+	}
+	if extra := f.leftovers(); len(extra) != 1 || extra[0] != newID {
+		t.Errorf("the program folder holds %v", f.entries())
 	}
 	if err := f.state.policy().CheckDir(f.state.binDir()); err != nil {
 		t.Errorf("the program folder is no longer private: %v", err)
@@ -155,17 +209,30 @@ func TestWindowsUserUpdateRefusesWhileElevatedOrBesideAProtectedInstallAndTouche
 	}
 }
 
-func TestWindowsUserRealUpdateRefusesTheElevatedRunner(t *testing.T) {
-	host := productionUserHost(&NodeState{})
-	if host.privileges() == nil {
+func TestWindowsUserUpdateEntryRefusesBeforeItTouchesTheState(t *testing.T) {
+	refused := errors.New("elevated")
+	opened := false
+	open := func() (*NodeState, error) {
+		opened = true
+		return nil, errors.New("opened")
+	}
+	for _, checkOnly := range []bool{false, true} {
+		err := updateUserEntry(func() error { return refused }, open, "v1.2.3", checkOnly, strings.NewReader(""), &bytes.Buffer{})
+		if !errors.Is(err, refused) || opened {
+			t.Fatalf("check only %v: err %v, state opened %v", checkOnly, err, opened)
+		}
+	}
+}
+
+func TestWindowsUserRealUpdateRefusesTheElevatedRunnerBeforeTheState(t *testing.T) {
+	if AdmitUser() == nil {
 		t.Skip("the test process is not elevated")
 	}
-	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
-	f.host.userHost.privileges = host.privileges
-	if err := updateUserOn(context.Background(), f.host, false); err == nil {
-		t.Fatal("an elevated update was allowed")
+	for _, checkOnly := range []bool{false, true} {
+		if err := UpdateUserNode("v1.2.3", checkOnly, strings.NewReader(""), &bytes.Buffer{}); err == nil {
+			t.Fatalf("an elevated update was allowed (check only %v)", checkOnly)
+		}
 	}
-	f.unchanged()
 }
 
 func TestWindowsUserUpdateRefusesAManifestWithABadSignatureOrAnUnpinnedKey(t *testing.T) {
@@ -237,7 +304,7 @@ func TestWindowsUserUpdateRefusesAnInstalledProgramThatIsAlreadyNewer(t *testing
 	}
 }
 
-func TestWindowsUserUpdateRefusesAWrongArchiveBeforeItReplacesAnything(t *testing.T) {
+func TestWindowsUserUpdateRefusesAWrongArchiveBeforeItSwitchesAnything(t *testing.T) {
 	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
 	for name, body := range f.kit.files {
 		if strings.HasSuffix(name, ".zip") {
@@ -271,8 +338,8 @@ func TestWindowsUserUnsignedReleaseNeedsAConfirmationInATerminal(t *testing.T) {
 	if err := updateUserOn(context.Background(), f.host, false); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.read(userProgramName); got != newProgram {
-		t.Errorf("the confirmed update left %q", got)
+	if got := f.active(); got != f.newID() {
+		t.Errorf("the confirmed update left %s active", got)
 	}
 }
 
@@ -292,96 +359,185 @@ func TestWindowsUserUpdateCheckOnlyChangesNothing(t *testing.T) {
 
 func TestWindowsUserUpdateNeedsAnInstalledProgram(t *testing.T) {
 	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
-	for _, name := range []string{userProgramName, userKeeperName} {
-		if err := f.state.policy().Remove(f.state.binDir(), name); err != nil {
-			t.Fatal(err)
-		}
+	if err := f.state.policy().Remove(f.state.binDir(), pointerName); err != nil {
+		t.Fatal(err)
 	}
 	if err := updateUserOn(context.Background(), f.host, false); !errors.Is(err, errUpdateNoProgram) {
 		t.Fatalf("update: %v", err)
 	}
 }
 
-func TestWindowsUserUpdateInterruptedAtEveryStepKeepsWorkingProgramsAfterTheKeeperRepairsAndRetries(t *testing.T) {
-	for _, step := range []string{"retire-current", "promote", "sync"} {
-		for _, pair := range []int{1, 2} {
-			t.Run(fmt.Sprintf("%s-%d", step, pair), func(t *testing.T) {
-				f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
-				cut := errors.New("cut here")
-				hits := 0
-				f.host.step = func(at string) error {
-					if at != step {
-						return nil
-					}
-					hits++
-					if hits == pair || step == "sync" {
-						return cut
-					}
-					return nil
+func TestWindowsUserUpdateInterruptedAtEveryStepLeavesOnlyAWholeVerifiedPairOnTheStartupPath(t *testing.T) {
+	for _, step := range []string{"name", "verify", "promote", "switch", "done"} {
+		t.Run(step, func(t *testing.T) {
+			f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
+			cut := errors.New("cut here")
+			f.host.step = func(at string) error {
+				if at == step {
+					return cut
 				}
-				if err := updateUserOn(context.Background(), f.host, false); !errors.Is(err, cut) {
-					t.Fatalf("err = %v", err)
-				}
-				f.keeperHost().maintainPrograms(false)
-				for _, name := range []string{userProgramName, userKeeperName} {
-					if got := f.read(name); got != oldProgram && got != oldKeeper && got != newProgram {
-						t.Fatalf("after the cut %s is %q", name, got)
-					}
-				}
-				f.host.step = nil
-				if err := updateUserOn(context.Background(), f.host, false); err != nil {
-					t.Fatalf("retry: %v", err)
-				}
-				for _, name := range []string{userProgramName, userKeeperName} {
-					if got := f.read(name); got != newProgram {
-						t.Errorf("after the retry %s is %q", name, got)
-					}
-				}
-			})
-		}
+				return nil
+			}
+			if err := updateUserOn(context.Background(), f.host, false); !errors.Is(err, cut) {
+				t.Fatalf("err = %v", err)
+			}
+			keeper := f.keeperHost(f.oldID)
+			next, err := keeper.startTarget()
+			if err != nil {
+				t.Fatalf("the startup path refused the old pair: %v", err)
+			}
+			run := f.oldID
+			if next != "" {
+				run = next
+			}
+			if run != f.oldID && run != f.newID() {
+				t.Fatalf("the startup path runs %s", run)
+			}
+			if err := f.state.verifyPair(run); err != nil {
+				t.Fatalf("the pair the startup path runs is not whole: %v", err)
+			}
+			if got, want := next != "", step == "done"; got != want {
+				t.Errorf("handover to %q after a cut at %s", next, step)
+			}
+			f.host.step = nil
+			if err := updateUserOn(context.Background(), f.host, false); err != nil {
+				t.Fatalf("retry: %v", err)
+			}
+			if got := f.active(); got != f.newID() {
+				t.Errorf("after the retry the active pair is %s", got)
+			}
+			if err := f.state.verifyPair(f.newID()); err != nil {
+				t.Errorf("after the retry: %v", err)
+			}
+		})
 	}
 }
 
-func TestWindowsUserUpdateRollsBackTheFirstProgramWhenTheSecondCannotBeReplaced(t *testing.T) {
-	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
-	block := filepath.Join(f.state.binDir(), userKeeperName+update.WindowsOldSufx)
-	if err := os.Mkdir(block, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(block, "keep"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := updateUserOn(context.Background(), f.host, false); err == nil {
-		t.Fatal("a swap that could not finish reported success")
-	}
-	f.unchanged()
-	if got := f.read(userProgramName + update.WindowsOldSufx); strings.HasPrefix(got, "<") == false {
-		t.Errorf("the program's .old is left as %q", got)
-	}
-}
-
-func TestWindowsUserUpdateSwapRefusesAStagedProgramThatIsNotTheCheckedOne(t *testing.T) {
+func TestWindowsUserUpdateRefusesAStagedProgramThatChangedAfterItWasChecked(t *testing.T) {
 	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
 	f.host.step = func(at string) error {
-		if at == "promote" {
-			return os.WriteFile(filepath.Join(f.state.binDir(), updateStagedName), []byte("tampered"), 0o700)
+		if at != "verify" {
+			return nil
 		}
-		return nil
+		entries, err := os.ReadDir(f.state.binDir())
+		if err != nil {
+			return err
+		}
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), stagingPrefix) {
+				return os.WriteFile(filepath.Join(f.state.binDir(), e.Name(), userKeeperName), []byte("tampered"), 0o700)
+			}
+		}
+		return errors.New("no staging folder")
 	}
 	err := updateUserOn(context.Background(), f.host, false)
-	if update.CodeOf(err) != update.CodeHashMismatch {
+	if !errors.Is(err, errPairHashes) {
 		t.Fatalf("err = %v", err)
 	}
-	if got := f.read(userProgramName); got != oldProgram && got != newProgram {
-		t.Errorf("the program is %q", got)
-	}
-	if f.read(userProgramName) == "tampered" || f.read(userKeeperName) == "tampered" {
-		t.Fatal("a tampered program was installed")
+	f.unchanged()
+	if extra := f.leftovers(); len(extra) != 0 {
+		t.Errorf("a refused update left %v", extra)
 	}
 }
 
-func TestWindowsUserUpdateAsksARunningNodeInsteadOfReplacingTheProgramsItself(t *testing.T) {
+func TestWindowsUserStartupNeverHandsOverToOrRunsAMixedOrLinkedPair(t *testing.T) {
 	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
+	otherID := testPair(t, f.state, "another program", "another keeper")
+	if err := f.state.writePointer(otherID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(f.state.pairDir(otherID), userKeeperName), []byte(oldKeeper), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := f.keeperHost(f.oldID).startTarget(); err != nil || next != "" {
+		t.Fatalf("handed over to a mixed pair: %q %v", next, err)
+	}
+	if _, err := f.keeperHost(otherID).startTarget(); !errors.Is(err, errKeeperUntrusted) {
+		t.Fatalf("a keeper ran from a mixed pair: %v", err)
+	}
+	if err := f.state.writePointer(f.oldID); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "second-name.exe")
+	if err := os.Link(filepath.Join(f.state.pairDir(f.oldID), userProgramName), link); err != nil {
+		t.Skip("hard links are not available here")
+	}
+	if _, err := f.keeperHost(f.oldID).startTarget(); !errors.Is(err, errKeeperUntrusted) {
+		t.Fatalf("a keeper ran a program with two names: %v", err)
+	}
+}
+
+func TestWindowsKeeperHandsOverToTheVerifiedPairAfterAnUpdateAndReleasesItsLock(t *testing.T) {
+	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
+	if err := updateUserOn(context.Background(), f.host, false); err != nil {
+		t.Fatal(err)
+	}
+	var launched string
+	h := f.keeperHost(f.oldID)
+	h.privileges = func() error { return nil }
+	h.launch = func(path string) error {
+		launched = path
+		lock, err := f.state.policy().Lock(f.state.Path, keeperLockName)
+		if err != nil {
+			t.Errorf("the keeper still held its lock when it started the next one: %v", err)
+			return nil
+		}
+		_ = lock.Close()
+		return nil
+	}
+	if err := runKeeper(context.Background(), h); err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(f.state.pairDir(f.newID()), userKeeperName); launched != want {
+		t.Fatalf("launched %q, want %q", launched, want)
+	}
+}
+
+func TestWindowsKeeperSettlesOnlyInTheActivePairAndRemovesTheOthers(t *testing.T) {
+	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
+	if err := updateUserOn(context.Background(), f.host, false); err != nil {
+		t.Fatal(err)
+	}
+	newID := f.newID()
+	entry := runEntry{path: `Software\TasktoTest\` + rand.Text(), name: runValueName}
+	t.Cleanup(func() { _ = entry.remove() })
+	old := f.keeperHost(f.oldID)
+	old.entry = entry
+	old.settle()
+	if _, err := os.Lstat(f.state.pairDir(f.oldID)); err != nil {
+		t.Fatalf("the outgoing keeper removed its own pair: %v", err)
+	}
+	if _, err := os.Lstat(f.state.pairDir(newID)); err != nil {
+		t.Fatalf("the outgoing keeper removed the new pair: %v", err)
+	}
+	if _, err := entry.get(); err == nil {
+		t.Fatal("the outgoing keeper wrote the startup entry")
+	}
+	fresh := f.keeperHost(newID)
+	fresh.entry = entry
+	release, err := f.state.lockUpdate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh.settle()
+	release()
+	if _, err := os.Lstat(f.state.pairDir(f.oldID)); err != nil {
+		t.Fatal("cleanup ran while an update held the lock")
+	}
+	fresh.settle()
+	if _, err := os.Lstat(f.state.pairDir(f.oldID)); err == nil {
+		t.Error("the old pair is still there after the new keeper settled")
+	}
+	if err := f.state.verifyPair(newID); err != nil {
+		t.Errorf("the new pair: %v", err)
+	}
+	if value, err := entry.get(); err != nil || value != f.state.runValue(newID) {
+		t.Errorf("the startup entry is %q (%v)", value, err)
+	}
+}
+
+func TestWindowsUserUpdateAsksARunningNodeAndStagesNothingItself(t *testing.T) {
+	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", false)
 	release, err := f.host.lockServe()
 	if err != nil {
 		t.Fatal(err)
@@ -391,15 +547,16 @@ func TestWindowsUserUpdateAsksARunningNodeInsteadOfReplacingTheProgramsItself(t 
 		t.Fatal(err)
 	}
 	f.unchanged()
+	rel, err := f.kit.source.Latest(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
 	request, found, err := readUpdateRequest(f.state)
-	if err != nil || !found || request.Version != "v1.2.4" || !request.valid() {
+	if err != nil || !found || request != (updateRequest{Version: "v1.2.4", Consent: rel.File.SHA256}) {
 		t.Fatalf("the request is %+v found %v err %v", request, found, err)
 	}
-	if got := f.read(updateStagedName); got != newProgram {
-		t.Errorf("the staged program is %q", got)
-	}
-	if got := f.read(updateKeeperStagedName); got != newProgram {
-		t.Errorf("the staged keeper is %q", got)
+	if extra := f.leftovers(); len(extra) != 0 {
+		t.Errorf("the updater staged %v for a node that fetches its own", extra)
 	}
 }
 
@@ -409,7 +566,7 @@ func TestWindowsUserUpdateRequestIsReadStrictly(t *testing.T) {
 	if _, found, err := readUpdateRequest(state); found || err != nil {
 		t.Fatalf("no request: found %v err %v", found, err)
 	}
-	good := updateRequest{Version: "v1.2.4", SHA256: strings.Repeat("a", 64), Keeper: strings.Repeat("b", 64)}
+	good := updateRequest{Version: "v1.2.4", Consent: strings.Repeat("a", 64)}
 	if err := writeUpdateRequest(state, good); err != nil {
 		t.Fatal(err)
 	}
@@ -419,11 +576,11 @@ func TestWindowsUserUpdateRequestIsReadStrictly(t *testing.T) {
 	}
 	for name, body := range map[string]string{
 		"garbage":       "garbage",
-		"an unknown":    `{"version":"v1.2.4","sha256":"` + good.SHA256 + `","keeper":"` + good.Keeper + `","extra":1}`,
-		"no keeper":     `{"version":"v1.2.4","sha256":"` + good.SHA256 + `"}`,
-		"a bad version": `{"version":"latest","sha256":"` + good.SHA256 + `","keeper":"` + good.Keeper + `"}`,
-		"a bad hash":    `{"version":"v1.2.4","sha256":"zz","keeper":"` + good.Keeper + `"}`,
-		"two objects":   `{"version":"v1.2.4","sha256":"` + good.SHA256 + `","keeper":"` + good.Keeper + `"}{}`,
+		"an unknown":    `{"version":"v1.2.4","extra":1}`,
+		"old hashes":    `{"version":"v1.2.4","sha256":"` + strings.Repeat("a", 64) + `"}`,
+		"a bad version": `{"version":"latest"}`,
+		"a bad consent": `{"version":"v1.2.4","consent":"zz"}`,
+		"two objects":   `{"version":"v1.2.4"}{}`,
 		"too large":     strings.Repeat(" ", updateRequestMax+1),
 	} {
 		if err := policy.Replace(state.Path, updateRequestName, []byte(body)); err != nil {
@@ -433,7 +590,7 @@ func TestWindowsUserUpdateRequestIsReadStrictly(t *testing.T) {
 			t.Errorf("%s: found %v err %v", name, found, err)
 		}
 	}
-	if err := policy.Replace(state.Path, updateRequestName, []byte(`{}`)); err != nil {
+	if err := policy.Replace(state.Path, updateRequestName, []byte(`{"version":"v1.2.4"}`)); err != nil {
 		t.Fatal(err)
 	}
 	widenToEveryone(t, filepath.Join(state.Path, updateRequestName))
@@ -460,7 +617,7 @@ func newWindowsUpdaterFixture(t *testing.T, running, offered string, signed bool
 	u.updater = &nodeUpdater{
 		request: func() (updateRequest, bool, error) { return readUpdateRequest(u.state) },
 		clear:   func() { _ = u.state.policy().Remove(u.state.Path, updateRequestName) },
-		program: u.state.openBin,
+		program: u.state.openTarget,
 		source:  func() (update.Source, error) { return u.kit.source, nil },
 		mode:    func() string { return u.mode },
 		running: running,
@@ -484,108 +641,122 @@ func newWindowsUpdaterFixture(t *testing.T, running, offered string, signed bool
 	return u
 }
 
-func (u *windowsUpdaterFixture) stage(t *testing.T) updateRequest {
-	t.Helper()
-	bin, err := u.state.openBin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = bin.Close() }()
-	rel, err := u.kit.source.Latest(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	staged, err := u.kit.source.Stage(context.Background(), rel, bin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return newUpdateRequest(rel.Version, staged)
-}
-
-func TestWindowsUserNodeInstallsAStagedProgramOnlyWhenNoTurnRuns(t *testing.T) {
+func TestWindowsUserNodeInstallsAReleaseOnlyWhenNoTurnRuns(t *testing.T) {
 	u := newWindowsUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
-	request := u.stage(t)
+	request := updateRequest{Version: "v1.2.4"}
 	u.idle.Store(false)
 	u.updater.idleWait = 30 * time.Millisecond
 	if u.updater.install(context.Background(), request) {
 		t.Fatal("installed while a turn ran")
 	}
 	u.unchanged()
+	if extra := u.leftovers(); len(extra) != 0 {
+		t.Errorf("a waiting update left %v", extra)
+	}
 	u.idle.Store(true)
 	if !u.updater.install(context.Background(), request) {
 		t.Fatalf("not installed: %v", u.reports)
 	}
-	for _, name := range []string{userProgramName, userKeeperName} {
-		if got := u.read(name); got != newProgram {
-			t.Errorf("%s = %q", name, got)
-		}
+	if got := u.active(); got != u.newID() {
+		t.Errorf("the active pair is %s", got)
 	}
 	if !u.paused.Load() {
 		t.Error("turns were let in again before the restart")
 	}
 }
 
-func TestWindowsUserNodeRefusesAStagedProgramThatIsNotTheOneRequested(t *testing.T) {
+func TestWindowsUserNodeHoldsTurnsOffAcrossTheSwitchAndLetsGoWhenItFails(t *testing.T) {
 	u := newWindowsUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
-	request := u.stage(t)
-	if err := os.WriteFile(filepath.Join(u.state.binDir(), updateStagedName), []byte("tampered"), 0o700); err != nil {
-		t.Fatal(err)
+	cut := errors.New("cut")
+	u.updater.step = func(at string) error {
+		if at == "switch" {
+			if !u.paused.Load() {
+				t.Error("turns were admitted during the switch")
+			}
+			return cut
+		}
+		return nil
 	}
-	if u.updater.install(context.Background(), request) {
-		t.Fatal("installed a program that was not the checked one")
+	if u.updater.install(context.Background(), updateRequest{Version: "v1.2.4"}) {
+		t.Fatal("the cut switch reported success")
+	}
+	if u.paused.Load() || u.resumed.Load() != 1 {
+		t.Errorf("paused %v, resumed %d after a failed switch", u.paused.Load(), u.resumed.Load())
 	}
 	u.unchanged()
-	if u.paused.Load() || u.resumed.Load() != 1 {
-		t.Errorf("paused %v, resumed %d after a refused swap", u.paused.Load(), u.resumed.Load())
+}
+
+func TestWindowsUserNodeRefusesARequestTheSignedManifestDoesNotBack(t *testing.T) {
+	u := newWindowsUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
+	for _, version := range []string{"v1.2.5", "v9.9.9"} {
+		if u.updater.install(context.Background(), updateRequest{Version: version}) {
+			t.Fatalf("installed %s that the manifest does not offer", version)
+		}
+	}
+	u.kit.files[update.SignatureName] = []byte("not a signature")
+	if u.updater.install(context.Background(), updateRequest{Version: "v1.2.4"}) {
+		t.Fatal("installed under a bad signature")
+	}
+	u.unchanged()
+}
+
+func TestWindowsUserNodeInstallsAnUnsignedReleaseOnlyForTheConsentOfTheArchiveItWasAsked(t *testing.T) {
+	u := newWindowsUpdaterFixture(t, "v1.2.3", "v1.2.4", false)
+	rel, err := u.kit.source.Latest(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, consent := range map[string]string{"none": "", "another archive": strings.Repeat("0", 64)} {
+		if u.updater.install(context.Background(), updateRequest{Version: rel.Version, Consent: consent}) {
+			t.Fatalf("installed an unsigned release with %s consent", name)
+		}
+	}
+	u.unchanged()
+	if !u.updater.install(context.Background(), updateRequest{Version: rel.Version, Consent: rel.File.SHA256}) {
+		t.Fatalf("a confirmed unsigned release was not installed: %v", u.reports)
 	}
 }
 
 func TestWindowsUserNodeRefusesARequestThatIsNotNewerOrNotFromTheInstalledCopy(t *testing.T) {
 	u := newWindowsUpdaterFixture(t, "v1.2.4", "v1.2.4", true)
-	request := u.stage(t)
-	if u.updater.install(context.Background(), request) {
+	if u.updater.install(context.Background(), updateRequest{Version: "v1.2.4"}) {
 		t.Fatal("installed the same version")
 	}
 	u.updater.running = "v1.2.3"
 	u.inCopy = false
-	if u.updater.install(context.Background(), request) {
+	if u.updater.install(context.Background(), updateRequest{Version: "v1.2.4"}) {
 		t.Fatal("replaced programs this node does not run from")
 	}
 	u.unchanged()
 }
 
-func TestWindowsUserNodeDoesNotSwapWhileAnotherUpdateHoldsTheUpdateLock(t *testing.T) {
+func TestWindowsUserNodeLeavesARequestPendingWhileAnUpdateHoldsTheUpdateLock(t *testing.T) {
 	u := newWindowsUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
-	request := u.stage(t)
+	if err := writeUpdateRequest(u.state, updateRequest{Version: "v1.2.4"}); err != nil {
+		t.Fatal(err)
+	}
 	release, err := u.state.lockUpdate()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.updater.install(context.Background(), request) {
+	if u.updater.serveRequest(context.Background()) {
 		t.Fatal("swapped under another update's lock")
 	}
+	if _, found, _ := readUpdateRequest(u.state); !found {
+		t.Fatal("the request was lost while the lock was held")
+	}
 	release()
-	if u.paused.Load() {
-		t.Error("turns stayed off")
-	}
 	u.unchanged()
-	if !u.updater.install(context.Background(), request) {
-		t.Fatalf("the swap failed after the lock was free: %v", u.reports)
-	}
-}
-
-func TestWindowsUserNodeRequestIsConsumedAndServed(t *testing.T) {
-	u := newWindowsUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
-	request := u.stage(t)
-	if err := writeUpdateRequest(u.state, request); err != nil {
-		t.Fatal(err)
-	}
 	if !u.updater.serveRequest(context.Background()) {
-		t.Fatalf("the request was not served: %v", u.reports)
+		t.Fatalf("the request was not served once the lock was free: %v", u.reports)
 	}
 	if _, found, _ := readUpdateRequest(u.state); found {
 		t.Error("the request was left behind")
 	}
+}
+
+func TestWindowsUserNodeRetiresAGarbageRequest(t *testing.T) {
+	u := newWindowsUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
 	if err := u.state.policy().Replace(u.state.Path, updateRequestName, []byte("garbage")); err != nil {
 		t.Fatal(err)
 	}
@@ -648,8 +819,7 @@ func TestWindowsUserNodeDailyCheckNeverInstallsAnUnsignedReleaseOrADowngradeByIt
 
 func TestWindowsUserServeEndsAfterAnUpdateSoTheKeeperStartsTheNewProgram(t *testing.T) {
 	u := newWindowsUpdaterFixture(t, "v1.2.3", "v1.2.4", true)
-	request := u.stage(t)
-	if err := writeUpdateRequest(u.state, request); err != nil {
+	if err := writeUpdateRequest(u.state, updateRequest{Version: "v1.2.4"}); err != nil {
 		t.Fatal(err)
 	}
 	host, _ := windowsUserHost(u.state)
@@ -657,9 +827,8 @@ func TestWindowsUserServeEndsAfterAnUpdateSoTheKeeperStartsTheNewProgram(t *test
 		u.updater.quiesce = quiesce
 		return u.updater
 	}
-	opts := NodeOptions{state: u.state}
 	done := make(chan error, 1)
-	go func() { done <- serveUserMode(t.Context(), opts, host) }()
+	go func() { done <- serveUserMode(t.Context(), NodeOptions{state: u.state}, host) }()
 	select {
 	case err := <-done:
 		if err != nil {
@@ -668,48 +837,8 @@ func TestWindowsUserServeEndsAfterAnUpdateSoTheKeeperStartsTheNewProgram(t *test
 	case <-time.After(20 * time.Second):
 		t.Fatalf("serve stayed up after the update: %v", u.reports)
 	}
-	if got := u.read(userProgramName); got != newProgram {
-		t.Errorf("the program is %q", got)
-	}
-}
-
-func TestWindowsKeeperPutsTheProgramBackWhenAnUpdateWasInterruptedAndRemovesOldOnlyAfterAHealthyRun(t *testing.T) {
-	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
-	dir := f.state.binDir()
-	if err := os.Rename(filepath.Join(dir, userProgramName), filepath.Join(dir, userProgramName+update.WindowsOldSufx)); err != nil {
-		t.Fatal(err)
-	}
-	h := f.keeperHost()
-	h.maintainPrograms(false)
-	if got := f.read(userProgramName); got != oldProgram {
-		t.Fatalf("the program is %q after the repair", got)
-	}
-	if err := os.WriteFile(filepath.Join(dir, userProgramName+update.WindowsOldSufx), []byte("older"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	h.maintainPrograms(false)
-	if got := f.read(userProgramName + update.WindowsOldSufx); got != "older" {
-		t.Errorf("the old program was removed before a healthy run: %q", got)
-	}
-	h.maintainPrograms(true)
-	if _, err := os.Lstat(filepath.Join(dir, userProgramName+update.WindowsOldSufx)); err == nil {
-		t.Error("the old program is still there after a healthy run")
-	}
-	if got := f.read(userProgramName); got != oldProgram {
-		t.Errorf("the program is %q", got)
-	}
-}
-
-func TestWindowsKeeperLeavesAFolderThatIsNotPrivateAlone(t *testing.T) {
-	f := newWindowsUpdateFixture(t, "v1.2.3", "v1.2.4", true)
-	dir := f.state.binDir()
-	if err := os.Rename(filepath.Join(dir, userProgramName), filepath.Join(dir, userProgramName+update.WindowsOldSufx)); err != nil {
-		t.Fatal(err)
-	}
-	widenToEveryone(t, dir)
-	f.keeperHost().maintainPrograms(true)
-	if _, err := os.Lstat(filepath.Join(dir, userProgramName)); err == nil {
-		t.Error("the keeper changed a folder that is not private")
+	if got := u.active(); got != u.newID() {
+		t.Errorf("the active pair is %s", got)
 	}
 }
 
@@ -729,7 +858,7 @@ func TestWindowsUserInstallAndUninstallWaitForAnUpdateInProgress(t *testing.T) {
 	if err := i.uninstall(false); !errors.Is(err, errUpdateBusy) {
 		t.Errorf("uninstall during an update: %v", err)
 	}
-	if err := openable(i.state.policy(), i.binDir(), userProgramName); err != nil {
-		t.Errorf("a refused uninstall removed the program: %v", err)
+	if _, err := i.state.activePath(userProgramName); err != nil {
+		t.Errorf("a refused uninstall removed the pointer: %v", err)
 	}
 }
