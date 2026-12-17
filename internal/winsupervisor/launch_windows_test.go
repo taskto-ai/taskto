@@ -285,3 +285,19 @@ func TestPersonsOwnChildCannotOpenTheNode(t *testing.T) {
 		t.Fatal("no creation time")
 	}
 }
+
+func TestS4UVariants(t *testing.T) {
+	if wintest.RunAsSystem(t) {
+		return
+	}
+	gate := wintest.NewAccount(t, "tg")
+	for _, trusted := range []bool{true, false} {
+		for _, kind := range []uintptr{2, 3, 4, 5} {
+			token, err := s4uAttempt(gate.SID, trusted, kind)
+			if err == nil {
+				_ = token.Close()
+			}
+			t.Logf("trusted %v type %d: %v", trusted, kind, err)
+		}
+	}
+}
