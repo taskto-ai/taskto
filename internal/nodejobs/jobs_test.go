@@ -2,8 +2,10 @@ package nodejobs
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAFittedTailKeepsTheEndWithinTheBudget(t *testing.T) {
@@ -21,5 +23,20 @@ func TestAFittedTailKeepsTheEndWithinTheBudget(t *testing.T) {
 	small := Info{ID: info.ID, Conversation: 1, Status: Exited, Started: 1, Ended: 2, Tail: "short\n"}
 	if got := small.Fit(32 << 10); got.Tail != "short\n" {
 		t.Fatalf("a small tail was changed: %q", got.Tail)
+	}
+}
+
+func TestAJobFolderIsNeverOutsideTheJobsFolder(t *testing.T) {
+	root := t.TempDir()
+	e := newEngine(t, root)
+	for _, id := range []string{"", ".", "..", "../x", "a/b", `a\b`, "j..", "/etc", `..\x`} {
+		dir := e.dir(id)
+		if filepath.Dir(dir) != filepath.Clean(root) || filepath.Base(dir) != refusedDir {
+			t.Errorf("the folder of %q is %q", id, dir)
+		}
+	}
+	good := request(t, "true", time.Hour).ID
+	if got := e.dir(good); got != filepath.Join(root, good) {
+		t.Errorf("the folder of a valid id is %q", got)
 	}
 }
