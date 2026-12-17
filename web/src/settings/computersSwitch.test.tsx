@@ -42,6 +42,7 @@ const node = (over: Partial<ComputerNode>): ComputerNode => ({
   created_at: '2026-12-03T10:00:00.000Z',
   confirmed: true,
   workspaces: [],
+  behind: false,
   online: false,
   last_seen_at: null,
   last_address: null,

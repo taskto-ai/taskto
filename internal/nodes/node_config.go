@@ -55,13 +55,15 @@ type NodeSettings struct {
 	CLI     NodeCLISettings
 	Files   NodeFilesSettings
 	Home    homeConnectionSettings
+	Updates string
 }
 
 var (
 	errNodeSettings    = errors.New("browser holds one object with only \"chrome\" (an absolute path) and \"allow_lan\" (true or false)")
 	errNodeCLISettings = errors.New("cli holds one object with only \"workdir\" (an absolute path), \"allow_unprompted\" (true or false), \"tunnel_grace\" (1 to 30 minutes) and \"keep_awake\" (\"on\" or \"off\")")
 	errNodeFilesShape  = errors.New("files holds one object with only \"max_upload\" and \"max_staging\" (a number of bytes, at least 1 MiB)")
-	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\", \"files\" and \"home\"")
+	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\", \"files\", \"home\" and \"updates\"")
+	errNodeUpdates     = errors.New("updates is \"auto\", \"notify\" or \"off\"")
 	errLegacyBeside    = errors.New("an old settings file is beside node.json")
 	errNodeHomeShape   = errors.New("home holds one object with only \"allow_lan\" (true or false) and \"allow_ports\" (a list of ports)")
 )
@@ -230,6 +232,8 @@ func parseNodeConfig(data []byte) (NodeSettings, error) {
 			settings.Files, err = parseFilesSection(raw)
 		case "home":
 			settings.Home, err = parseHomeSection(raw)
+		case "updates":
+			settings.Updates, err = parseUpdatesSetting(raw)
 		default:
 			err = errNodeConfigShape
 		}
@@ -238,6 +242,18 @@ func parseNodeConfig(data []byte) (NodeSettings, error) {
 		}
 	}
 	return settings, nil
+}
+
+func validUpdates(value string) bool {
+	return value == UpdateAuto || value == UpdateNotify || value == UpdateOff
+}
+
+func parseUpdatesSetting(raw []byte) (string, error) {
+	var value string
+	if json.Unmarshal(raw, &value) != nil || !validUpdates(value) {
+		return "", errNodeUpdates
+	}
+	return value, nil
 }
 
 func parseBrowserSection(data []byte) (NodeBrowserSettings, error) {
@@ -445,6 +461,9 @@ func (s NodeSettings) document() map[string]any {
 	if len(s.Home.AllowPorts) > 0 {
 		home["allow_ports"] = s.Home.AllowPorts
 	}
+	if s.Updates != "" {
+		doc["updates"] = s.Updates
+	}
 	for name, section := range map[string]map[string]any{"browser": browser, "cli": cli, "files": files, "home": home} {
 		if len(section) > 0 {
 			doc[name] = section
@@ -619,6 +638,18 @@ var nodeSettingKeys = []nodeSettingKey{
 		_, err := s.Home.portSet()
 		return err
 	}, func(s *NodeSettings) { s.Home.AllowPorts = nil }, func(s NodeSettings) string { return portsText(s.Home.AllowPorts) }},
+	{"updates", func(s *NodeSettings, v string) error {
+		if !validUpdates(v) {
+			return errNodeUpdates
+		}
+		s.Updates = v
+		return nil
+	}, func(s *NodeSettings) { s.Updates = "" }, func(s NodeSettings) string {
+		if s.Updates == "" {
+			return UpdateAuto + " (the default)"
+		}
+		return s.Updates
+	}},
 }
 
 func NodeSettingKeys() []string {

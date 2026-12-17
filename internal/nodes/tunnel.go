@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -215,6 +216,15 @@ func (s *Service) touch(ctx context.Context, node, user int64, epochs lossEpochs
 	return exactlyOne(s.db.ExecContext(ctx, query, args...))
 }
 
+var reportedVersion = regexp.MustCompile(`^[A-Za-z0-9._+-]{1,100}$`)
+
+func (s *Service) recordVersion(ctx context.Context, peer nodePeer, version string) {
+	if !reportedVersion.MatchString(version) {
+		return
+	}
+	_, _ = s.db.ExecContext(ctx, `UPDATE nodes SET version=? WHERE id=? AND user_id=? AND version<>? AND `+nodeLive+sameEpochs, version, peer.node, peer.user, version, peer.epochs.node, peer.epochs.user)
+}
+
 type roundTripper interface {
 	RoundTrip(*http.Request) (*http.Response, error)
 }
@@ -365,6 +375,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 			nodeFail(w, err)
 			return
 		}
+		s.recordVersion(r.Context(), peer, req.Version)
 		s.at("touched")
 		if !entry.Open() {
 			nodeFail(w, ErrRefused)
