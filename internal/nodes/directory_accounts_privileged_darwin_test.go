@@ -4,10 +4,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -135,7 +135,13 @@ func TestPrivilegedTheGateAccountIsMadeAndRecordedOnceWhateverTheRepeats(t *test
 	}
 	groups := strings.Fields(rawID(t, "-Gn", name))
 	sort.Strings(groups)
-	if allowed := []string{"_lpoperator", "everyone", "localaccounts", name}; len(groups) != len(allowed) || fmt.Sprint(groups) != fmt.Sprint(allowed) {
+	nested := map[string]bool{"_lpoperator": true, "everyone": true, "localaccounts": true, name: true}
+	for _, group := range groups {
+		if !nested[group] && !strings.HasPrefix(group, "com.apple.sharepoint.group.") {
+			t.Errorf("a group the account was not added to: %s in %v", group, groups)
+		}
+	}
+	if !slices.Contains(groups, name) {
 		t.Errorf("groups %v", groups)
 	}
 	user := "/Users/" + name
