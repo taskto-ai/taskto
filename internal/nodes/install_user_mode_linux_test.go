@@ -25,9 +25,9 @@ func TestTheProtectedInstallRefusesAccountWithAUserModeNodeBeforeChangingAnythin
 
 func TestTheUserModeArtifactsThatBlockAProtectedInstall(t *testing.T) {
 	for name, rel := range map[string]string{
-		"service":    ".config/systemd/user/taskto-node.service",
-		"program":    ".local/share/taskto/node/bin/taskto",
-		"paired": ".local/state/taskto/node/credential",
+		"service": ".config/systemd/user/taskto-node.service",
+		"program": ".local/share/taskto/node/bin/taskto",
+		"paired":  ".local/state/taskto/node/credential",
 	} {
 		home := t.TempDir()
 		if err := userModeArtifacts(home); err != nil {
