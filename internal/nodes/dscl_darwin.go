@@ -194,7 +194,7 @@ func (p plistTokens) strings(allowLayout bool) ([]string, error) {
 			if err != nil {
 				return nil, err
 			}
-			if value == "" || strings.ContainsFunc(value, func(r rune) bool { return isControl(r) && !(allowLayout && (r == '\n' || r == '\t')) }) {
+			if value == "" || strings.ContainsFunc(value, func(r rune) bool { return isControl(r) && (!allowLayout || (r != '\n' && r != '\t')) }) {
 				return nil, errDsclOutput
 			}
 			values = append(values, value)
