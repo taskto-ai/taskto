@@ -36,6 +36,15 @@ var (
 type Client struct {
 	http *http.Client
 	user int64
+	gate CommitGate
+}
+
+type CommitGate func(ctx context.Context, send func() error) error
+
+func (c *Client) WithCommitGate(gate CommitGate) *Client {
+	next := *c
+	next.gate = gate
+	return &next
 }
 
 func NewClient(client *http.Client, user int64) *Client {
@@ -254,9 +263,9 @@ func (c *Client) uploadAppend(ctx context.Context, folder, id string, offset, to
 	return out.Offset, nil
 }
 
-func (c *Client) uploadFinish(ctx context.Context, folder, id string, spec UploadSpec) (FileState, error) {
+func (c *Client) uploadStep(ctx context.Context, folder, id, step string, spec UploadSpec) (FileState, error) {
 	var out FileState
-	if err := c.json(ctx, http.MethodPost, c.base(folder)+"/uploads/"+url.PathEscape(id)+"/finish", nil, &out, finishTimeout, cliworker.NodeMaxSmallReply); err != nil {
+	if err := c.json(ctx, http.MethodPost, c.base(folder)+"/uploads/"+url.PathEscape(id)+"/"+step, nil, &out, finishTimeout, cliworker.NodeMaxSmallReply); err != nil {
 		return FileState{}, err
 	}
 	if out.Path != spec.Path || out.Size != spec.Size || out.SHA256 != spec.SHA256 {
@@ -313,5 +322,17 @@ func (c *Client) uploadOnce(ctx context.Context, folder string, spec UploadSpec,
 			return FileState{}, err
 		}
 	}
-	return c.uploadFinish(ctx, folder, state.ID, spec)
+	if _, err := c.uploadStep(ctx, folder, state.ID, "finish", spec); err != nil {
+		return FileState{}, err
+	}
+	var placed FileState
+	commit := func() (err error) {
+		placed, err = c.uploadStep(ctx, folder, state.ID, "commit", spec)
+		return err
+	}
+	if c.gate == nil {
+		return placed, commit()
+	}
+	err = c.gate(ctx, commit)
+	return placed, err
 }

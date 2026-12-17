@@ -26,6 +26,7 @@ const (
 	partSuffix       = ".part"
 	metaSuffix       = ".json"
 	doneSuffix       = ".done"
+	readySuffix      = ".ready"
 	uploadMaxMeta    = 4 << 10
 	uploadDirMode    = 0o700
 	uploadFileMode   = 0o600
@@ -101,11 +102,12 @@ func (u *Uploads) lock(id string) func() {
 	}
 }
 
-var stagedName = regexp.MustCompile(`^[0-9a-f]{32}\.(part|json|done)$`)
+var stagedName = regexp.MustCompile(`^[0-9a-f]{32}\.(part|json|done|ready)$`)
 
-func partName(id string) string { return path.Join(ReservedDir, id+partSuffix) }
-func metaName(id string) string { return path.Join(ReservedDir, id+metaSuffix) }
-func doneName(id string) string { return path.Join(ReservedDir, id+doneSuffix) }
+func partName(id string) string  { return path.Join(ReservedDir, id+partSuffix) }
+func metaName(id string) string  { return path.Join(ReservedDir, id+metaSuffix) }
+func doneName(id string) string  { return path.Join(ReservedDir, id+doneSuffix) }
+func readyName(id string) string { return path.Join(ReservedDir, id+readySuffix) }
 
 func ensureStaging(root *os.Root) error {
 	if err := root.Mkdir(ReservedDir, uploadDirMode); err != nil && !errors.Is(err, fs.ErrExist) {
@@ -217,6 +219,7 @@ func (u *Uploads) Start(root *os.Root, write bool, folder string, spec UploadSpe
 	}
 	u.sweep(root)
 	_ = root.Remove(doneName(id))
+	_ = root.Remove(readyName(id))
 	if _, err := root.Lstat(metaName(id)); errors.Is(err, fs.ErrNotExist) {
 		open, bytes := staged(root)
 		if open >= MaxOpenUploads || bytes+spec.Size > MaxStagingBytes {
@@ -347,8 +350,7 @@ func (u *Uploads) Finish(root *os.Root, write bool, id string) (FileState, error
 	if err != nil {
 		return FileState{}, err
 	}
-	rel, err := spec.check(root)
-	if err != nil {
+	if _, err := spec.check(root); err != nil {
 		return FileState{}, err
 	}
 	held, err := partSize(root, id)
@@ -369,14 +371,54 @@ func (u *Uploads) Finish(root *os.Root, write bool, id string) (FileState, error
 	if sum != spec.SHA256 || size != spec.Size {
 		_ = root.Remove(partName(id))
 		_ = root.Remove(metaName(id))
+		_ = root.Remove(readyName(id))
 		return FileState{}, ErrUploadHash
+	}
+	_ = root.Remove(readyName(id))
+	if err := writeNew(root, readyName(id), nil); err != nil {
+		return FileState{}, err
+	}
+	return FileState{Path: spec.Path, Size: spec.Size, SHA256: spec.SHA256}, nil
+}
+
+func verified(root *os.Root, id string, spec UploadSpec) bool {
+	ready, err := root.Lstat(readyName(id))
+	if err != nil || !ready.Mode().IsRegular() {
+		return false
+	}
+	part, err := root.Lstat(partName(id))
+	return err == nil && part.Mode().IsRegular() && part.Size() == spec.Size && !part.ModTime().After(ready.ModTime())
+}
+
+func (u *Uploads) Commit(root *os.Root, write bool, id string) (FileState, error) {
+	if !write {
+		return FileState{}, ErrReadOnly
+	}
+	if !cliworker.ValidUploadID(id) {
+		return FileState{}, ErrUploadMissing
+	}
+	defer u.lock(id)()
+	spec, err := loadSpec(root, id)
+	if errors.Is(err, ErrUploadMissing) {
+		return u.finished(root, id)
+	}
+	if err != nil {
+		return FileState{}, err
+	}
+	rel, err := spec.check(root)
+	if err != nil {
+		return FileState{}, err
+	}
+	if !verified(root, id, spec) {
+		return FileState{}, ErrInvalid
 	}
 	if err := place(root, id, rel, spec.Overwrite); err != nil {
 		return FileState{}, err
 	}
-	if placed, size, err := hashFile(root, rel); err != nil || placed != spec.SHA256 || size != spec.Size {
+	if info, err := root.Lstat(rel); err != nil || !info.Mode().IsRegular() || info.Size() != spec.Size {
 		return FileState{}, ErrChanged
 	}
+	_ = root.Remove(readyName(id))
 	if err := root.Rename(metaName(id), doneName(id)); err != nil {
 		_ = root.Remove(metaName(id))
 	}

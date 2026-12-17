@@ -3,11 +3,16 @@ package nodefolders_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -274,5 +279,80 @@ func TestAFolderReplacedByALinkToAnotherFolderIsRefused(t *testing.T) {
 	}
 	if _, err := r.client.Read(context.Background(), readWriteID, "secret.txt", 0, 10); !errors.Is(err, nodefolders.ErrFolderGone) {
 		t.Fatalf("read through a replaced folder: %v", err)
+	}
+}
+
+func TestAnUploadIsPublishedOnlyByTheCommitAndTheGateCanRefuseIt(t *testing.T) {
+	r := newRig(t)
+	data := []byte("held back")
+	refused := errors.New("not shared any more")
+	var gated int
+	client := r.client.WithCommitGate(func(_ context.Context, _ func() error) error {
+		gated++
+		return refused
+	})
+	if _, err := client.Upload(context.Background(), readWriteID, "held.txt", false, bytes.NewReader(data), int64(len(data))); !errors.Is(err, refused) {
+		t.Fatalf("upload: %v", err)
+	}
+	if gated != 1 {
+		t.Fatalf("the gate ran %d times", gated)
+	}
+	if _, err := os.Stat(filepath.Join(r.shared, "held.txt")); err == nil {
+		t.Fatal("the file was published without the commit")
+	}
+	open := r.client.WithCommitGate(func(_ context.Context, send func() error) error { return send() })
+	if got, err := open.Upload(context.Background(), readWriteID, "held.txt", false, bytes.NewReader(data), int64(len(data))); err != nil || got.Size != int64(len(data)) {
+		t.Fatalf("upload after the gate opened: %v, %v", got, err)
+	}
+	if written, _ := os.ReadFile(filepath.Join(r.shared, "held.txt")); !bytes.Equal(written, data) {
+		t.Fatalf("the file holds %q", written)
+	}
+}
+
+func TestACommitOfAnUploadNobodyVerifiedPublishesNothing(t *testing.T) {
+	r := newRig(t)
+	data := []byte("never verified")
+	sum := sha256.Sum256(data)
+	spec := nodefolders.UploadSpec{Path: "raw.txt", Size: int64(len(data)), SHA256: hex.EncodeToString(sum[:])}
+	post := func(path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set(nodefolders.IdentityHeader, identity)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		r.h.ServeHTTP(rec, req)
+		return rec
+	}
+	base := "/folders/users/7/" + readWriteID + "/uploads"
+	rec := post(base, `{"path":"raw.txt","size":`+strconv.Itoa(len(data))+`,"sha256":"`+spec.SHA256+`","overwrite":false}`)
+	var started nodefolders.UploadState
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &started) != nil {
+		t.Fatalf("start: %d %s", rec.Code, rec.Body)
+	}
+	put := httptest.NewRequestWithContext(context.Background(), http.MethodPut, base+"/"+started.ID, bytes.NewReader(data))
+	put.Header.Set(nodefolders.IdentityHeader, identity)
+	put.Header.Set("Content-Range", "bytes 0-"+strconv.Itoa(len(data)-1)+"/"+strconv.Itoa(len(data)))
+	put.ContentLength = int64(len(data))
+	appended := httptest.NewRecorder()
+	r.h.ServeHTTP(appended, put)
+	if appended.Code != http.StatusOK {
+		t.Fatalf("append: %d %s", appended.Code, appended.Body)
+	}
+	if rec := post(base+"/"+started.ID+"/commit", ""); rec.Code == http.StatusOK {
+		t.Fatalf("a commit with no finish: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(r.shared, "raw.txt")); err == nil {
+		t.Fatal("the file was published by a commit nobody verified")
+	}
+	if rec := post(base+"/"+started.ID+"/finish", ""); rec.Code != http.StatusOK {
+		t.Fatalf("finish: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(r.shared, "raw.txt")); err == nil {
+		t.Fatal("the file was published by the verification")
+	}
+	if rec := post(base+"/"+started.ID+"/commit", ""); rec.Code != http.StatusOK {
+		t.Fatalf("commit: %d %s", rec.Code, rec.Body)
+	}
+	if written, _ := os.ReadFile(filepath.Join(r.shared, "raw.txt")); !bytes.Equal(written, data) {
+		t.Fatalf("the file holds %q", written)
 	}
 }
