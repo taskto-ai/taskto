@@ -1257,17 +1257,18 @@ Linux job, so a build break is caught there.
    About 700 lines.
 6. **The node's process descriptor and the supervisor's starts.** Starting the node in a given
    session with the person's token and the process, thread and default lists, the volatile key and `--previous gone` or `unknown`, starting the gate with the S4U token (the
-   spike's outcome decides this slice; it holds the fallback if S4U fails), the session watcher,
+   spike's outcome, a network-type logon, is above; the fallback for a refusal is not built), the session watcher,
    the doubling restart. Tested: on the runner a second local account made by the test stands in
    for the person, a child in its own token cannot `OpenProcess` the node for `VM_WRITE`,
    `DUP_HANDLE`, `TERMINATE` or `QUERY_LIMITED_INFORMATION`, and a call of `NtQueryInformationProcess` for the command line on a handle it opened with the most it can get fails; session changes are driven through a fake of the session API.
    About 750 lines.
-7. **The service and the install (wired; the launch is not).** `taskto node install --protected`,
+7. **The service and the install (wired; the gate and the node launch).** `taskto node install --protected`,
    `supervise`, `update`, `uninstall` and `doctor` are wired and tested end to end on
-   `windows-latest`; what remains of this slice is the supervisor starting the gate and the node
-   (the gate's S4U token or the LSA secret, the inherited pairing pipes, the gate's and the node's
-   entry commands, `taskto node pair` through the control pipe), the event log, and making an
-   elevated `taskto node install` choose the protected install. `svc` for `taskto-node`, `CreateService`, the account made with
+   `windows-latest`; the supervisor now starts the gate (a network-type S4U token, the inherited
+   pipes, `taskto node gate`) and the node (`taskto node run`); what remains is the LSA-secret
+   fallback, `taskto node pair` through the control pipe, an end-to-end run of the node in a
+   person's session on the runner (its interactive token is a full administrator's, which the
+   node refuses), the event log, and making an elevated `taskto node install` choose the protected install. `svc` for `taskto-node`, `CreateService`, the account made with
    the deny rights, the records with SIDs and the profile's id, the copy of the program, `uninstall`,
    the update by rename. Tested end to end on `windows-latest` as an elevated user: install, the
    service starts, uninstall removes the account only when its SID is the recorded one and the
