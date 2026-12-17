@@ -278,7 +278,11 @@ with `/usr/bin/caffeinate -i -w <node pid>` (never the display), and releases it
 6. write the two plists and load the daemon; the supervisor starts the gate and, when the person's session
    exists, the node.
 
-`taskto node update` replaces the copy by rename, runs `launchctl kickstart -k` on the daemon and then, for
+`taskto node update` replaces the copy by rename and rewrites each service file whose template changed: it first
+records the new hashes with the old ones as `prior_services`, then replaces a file only when it has the recorded or the
+prior hash, so an update stopped between the two finishes on its retry, and `prior_services` is cleared only when the
+update is recorded done. It then runs `launchctl kickstart -k` on the daemon (a `bootout` and a `bootstrap` instead
+when the daemon's plist changed, since a kickstart keeps the plist launchd loaded) and then, for
 the recorded person, `bootout` of `ai.taskto.node.session` when `gui/<uid>` exists (a node
 that runs a turn is stopped as on a restart: the turn ends `revoked`, [the main note's restart
 rule](paired-computers.md)), and refuses a downgrade, as on Linux. The update never starts the node: the new

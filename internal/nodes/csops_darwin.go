@@ -26,7 +26,7 @@ func codeSigningStatus(pid int) (uint32, error) {
 }
 
 func processTraced(pid int) (bool, error) {
-	info, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	info, err := processInfo(pid)
 	if err != nil {
 		return false, err
 	}
@@ -34,7 +34,7 @@ func processTraced(pid int) (bool, error) {
 }
 
 func processStarted(pid int) (unix.Timeval, error) {
-	info, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	info, err := processInfo(pid)
 	if err != nil {
 		return unix.Timeval{}, err
 	}

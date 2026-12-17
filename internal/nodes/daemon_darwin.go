@@ -646,7 +646,8 @@ func updateDaemonOn(h daemonHost) error {
 	if err != nil {
 		return err
 	}
-	if staged.cdhash == rec.CDHash && rec.Updating == "" && h.installedIs(rec.CDHash) == nil && h.pairReady(h.launchctl, rec, rec.CDHash) == nil {
+	if staged.cdhash == rec.CDHash && rec.Updating == "" && rec.PriorServices == "" && rec.servicesAs(h.recordServices(rec)) &&
+		h.installedIs(rec.CDHash) == nil && h.pairReady(h.launchctl, rec, rec.CDHash) == nil {
 		h.discard(staged)
 		_, err = fmt.Fprintln(h.out, "The installed program is already this one.")
 		return err
@@ -663,6 +664,9 @@ func updateDaemonOn(h daemonHost) error {
 		return err
 	}
 	if err == nil {
+		err = h.refreshServices(&rec)
+	}
+	if err == nil {
 		err = h.restart(rec, staged.cdhash)
 	}
 	if err == nil {
@@ -673,7 +677,7 @@ func updateDaemonOn(h daemonHost) error {
 	}
 	pending := rec
 	rec.CDHash, rec.Updating, rec.Version = staged.cdhash, "", h.version
-	rec.Program, rec.UpdatingProgram = staged.digest, ""
+	rec.Program, rec.UpdatingProgram, rec.PriorServices = staged.digest, "", ""
 	if err = h.save(rec); err != nil {
 		return err
 	}
@@ -693,8 +697,27 @@ func (h daemonHost) failUpdate(rec daemonRecord, cause error) error {
 	return errors.Join(fmt.Errorf("the update could not be verified: %w", cause), stopErr)
 }
 
+func (h daemonHost) refreshServices(rec *daemonRecord) error {
+	fresh := h.recordServices(*rec)
+	if rec.servicesAs(fresh) && rec.PriorServices == "" {
+		return nil
+	}
+	if fresh.PriorServices == "" {
+		fresh.PriorServices = strings.Join([]string{rec.DaemonPlist, rec.SessionPlist, rec.NewsyslogFile}, ",")
+	}
+	if err := h.save(fresh); err != nil {
+		return err
+	}
+	*rec = fresh
+	return h.writeServices(fresh)
+}
+
+func (r daemonRecord) daemonPlistChanged() bool {
+	return r.PriorServices != "" && r.priorServices()[0] != r.DaemonPlist
+}
+
 func (h daemonHost) restart(rec daemonRecord, cdhash string) error {
-	if err := h.restartDaemon(); err != nil {
+	if err := h.restartDaemon(rec.daemonPlistChanged()); err != nil {
 		return fmt.Errorf("restart the daemon: %w", err)
 	}
 	if err := h.awaitProgram(h.systemTarget(), cdhash); err != nil {
@@ -706,14 +729,22 @@ func (h daemonHost) restart(rec daemonRecord, cdhash string) error {
 	return nil
 }
 
-func (h daemonHost) restartDaemon() error {
-	if _, there, err := h.launchctl.loaded(h.systemTarget()); err != nil {
+func (h daemonHost) restartDaemon(reload bool) error {
+	_, there, err := h.launchctl.loaded(h.systemTarget())
+	if err != nil {
 		return err
-	} else if !there {
+	}
+	if there && reload {
+		if err = h.bootoutIfLoaded(h.systemTarget()); err != nil {
+			return err
+		}
+		there = false
+	}
+	if !there {
 		_, err = h.launchctl("bootstrap", systemDomain, h.paths.daemonPlist)
 		return err
 	}
-	_, err := h.launchctl("kickstart", "-k", h.systemTarget())
+	_, err = h.launchctl("kickstart", "-k", h.systemTarget())
 	return err
 }
 

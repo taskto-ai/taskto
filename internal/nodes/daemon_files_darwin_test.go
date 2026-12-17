@@ -911,3 +911,27 @@ func TestTheGateRuntimeDirectoryIsRemovedBeforeTheGatesAccountIs(t *testing.T) {
 		t.Fatalf("%v %+v", f.calls, f.removed)
 	}
 }
+
+func TestAServiceFileIsReplacedOnlyWhenItIsTheRecordedOrThePriorRecordedOne(t *testing.T) {
+	p := fixturePaths(t)
+	file := p.serviceFiles()[1]
+	if err := os.MkdirAll(filepath.Dir(file.path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file.path, []byte("older"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	older := sha256Hex([]byte("older"))
+	if err := publishServiceFile(file, sha256Hex(file.data), ""); !errors.Is(err, errUnrecorded) {
+		t.Fatalf("a file of neither hash: %v", err)
+	}
+	if err := publishServiceFile(file, sha256Hex(file.data), older); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(file.path); !bytes.Equal(got, file.data) {
+		t.Fatalf("%q", got)
+	}
+	if err := publishServiceFile(file, sha256Hex(file.data), older); err != nil {
+		t.Fatalf("a retry once the file is the new one: %v", err)
+	}
+}

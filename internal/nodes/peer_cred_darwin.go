@@ -64,7 +64,7 @@ func socketPeerPID(fd int) (int32, error) {
 }
 
 func processStartTime(pid int32) (string, error) {
-	kp, err := unix.SysctlKinfoProc("kern.proc.pid", int(pid))
+	kp, err := processInfo(int(pid))
 	if err != nil {
 		return "", err
 	}

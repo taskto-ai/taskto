@@ -1336,3 +1336,77 @@ func TestAnUpdateSucceedsOnlyOnceTheBoundNodeIsRunningAndWaitsForItWithinTheBoun
 		t.Fatalf("the stack was not stopped: %v", f.jobs)
 	}
 }
+
+func olderServices(f *fakeDaemon, daemon bool) daemonRecord {
+	before := f.record
+	f.record.SessionPlist = sha256Hex([]byte("an older session plist"))
+	if daemon {
+		f.record.DaemonPlist = sha256Hex([]byte("an older daemon plist"))
+	}
+	return before
+}
+
+func TestAnUpdateRewritesServiceFilesWhoseTemplateChangedAndRecordsTheirNewHashes(t *testing.T) {
+	f, h := installedFake(t)
+	current := olderServices(f, false)
+	older := f.record
+	if err := updateDaemonOn(h); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(f.calls, "services") {
+		t.Fatalf("the service files were not written again: %v", f.calls)
+	}
+	if !f.record.servicesAs(current) || f.record.PriorServices != "" {
+		t.Fatalf("record %+v", f.record)
+	}
+	if !slices.Contains(f.calls, "kickstart -k system/ai.taskto.node") || slices.Contains(f.calls, "bootout system/ai.taskto.node") {
+		t.Fatalf("an unchanged daemon plist needs only a restart: %v", f.calls)
+	}
+	if older.SessionPlist == f.record.SessionPlist {
+		t.Fatal("the older hash was kept")
+	}
+}
+
+func TestAnUpdateWhoseDaemonPlistChangedLoadsItAgainInsteadOfRestartingTheOldOne(t *testing.T) {
+	f, h := installedFake(t)
+	olderServices(f, true)
+	if err := updateDaemonOn(h); err != nil {
+		t.Fatal(err)
+	}
+	out := slices.Index(f.calls, "bootout system/ai.taskto.node")
+	in := slices.Index(f.calls, "bootstrap system /unit/d.plist")
+	if out < 0 || in < out || slices.Contains(f.calls, "kickstart -k system/ai.taskto.node") {
+		t.Fatalf("calls %v", f.calls)
+	}
+}
+
+func TestAnUpdateOfTheSameProgramStillRewritesChangedServiceFiles(t *testing.T) {
+	f, h := installedFake(t)
+	f.stale["same"] = true
+	olderServices(f, false)
+	if err := updateDaemonOn(h); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(f.calls, "services") {
+		t.Fatalf("the same program skipped changed service files: %v", f.calls)
+	}
+}
+
+func TestAnUpdateInterruptedAfterRecordingTheNewServiceHashesWritesTheFilesOnTheRetry(t *testing.T) {
+	f, h := installedFake(t)
+	olderServices(f, true)
+	f.failAt = "services"
+	if err := updateDaemonOn(h); err == nil {
+		t.Fatal("the interrupted update succeeded")
+	}
+	if f.record.PriorServices == "" {
+		t.Fatalf("the prior hashes were not kept for the retry: %+v", f.record)
+	}
+	f.calls = nil
+	if err := updateDaemonOn(h); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(f.calls, "services") || !slices.Contains(f.calls, "bootstrap system /unit/d.plist") || slices.Contains(f.calls, "kickstart -k system/ai.taskto.node") || f.record.PriorServices != "" {
+		t.Fatalf("calls %v record %+v", f.calls, f.record)
+	}
+}
