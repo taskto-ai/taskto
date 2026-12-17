@@ -70,6 +70,17 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'QueryInformationJobObject\(job, windows\.JobObjectBasicAccountingInformation, uintptr\(unsafe\.Pointer\(&accounting\)\), uint32\(unsafe\.Sizeof\(accounting\)\), nil\)'
+      # The user-mode service runs systemctl, loginctl and launchctl by absolute path, found in a
+      # fixed list of system directories, with fixed arguments and an environment built from nothing.
+      - path: '^internal/nodes/user_tool_unix\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(ctx, path, args\.\.\.\)'
+      # The test runs the program it was given, built by the same job, to pair against its own server.
+      - path: '^internal/nodes/user_service_real_linux_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'pair := exec\.CommandContext\(t\.Context\(\), binary, '
       # The node installer runs systemctl and useradd by absolute path, found in a fixed
       # list of system directories, with fixed arguments and an empty environment.
       - path: '^internal/nodes/install_linux\.go$'

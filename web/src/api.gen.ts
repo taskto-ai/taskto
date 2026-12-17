@@ -124,6 +124,9 @@ export type AppEffectList = {
 }
 
 export type AppGalleryApp = {
+  votes: number
+  voted: boolean
+  vote_revision?: string
   id: string
   version: number
   name: string

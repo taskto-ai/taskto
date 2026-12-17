@@ -217,6 +217,10 @@ func New(cfg Config) (*Worker, error) {
 			w.closeVolume()
 			return nil, err
 		}
+		if err := ns.loadUploads(); err != nil {
+			slog.Warn("cliworker: reading the partial uploads", "err", err)
+		}
+		ns.startUploadSweeper(cfg.Node.UploadSweep)
 		w.node = ns
 	}
 	if cfg.terminalFailure != nil {
@@ -487,6 +491,10 @@ func (w *Worker) Close() {
 	if w.node != nil && w.node.stopFiles != nil {
 		w.node.stopFiles()
 	}
+	stopUploads := func() {}
+	if w.node != nil && w.node.stopUploads != nil {
+		stopUploads = w.node.stopUploads
+	}
 	for _, term := range w.terminals {
 		term.cancel()
 	}
@@ -498,6 +506,7 @@ func (w *Worker) Close() {
 		l.cancel()
 	}
 	w.mu.Unlock()
+	stopUploads()
 	for _, t := range turns {
 		t.stop()
 	}

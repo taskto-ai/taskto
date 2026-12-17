@@ -45,6 +45,11 @@ var remoteErrors = map[string]error{
 	"files_limit":           ErrFilesLimit,
 	"files_timeout":         ErrFilesTimeout,
 	"files_foreign":         ErrFilesForeign,
+	"upload_offset":         ErrUploadOffset,
+	"upload_hash":           ErrUploadHash,
+	"upload_full":           ErrUploadFull,
+	"upload_missing":        ErrUploadMissing,
+	"upload_exists":         ErrUploadExists,
 }
 
 const (
@@ -374,6 +379,9 @@ func refuse(rw http.ResponseWriter, err error) {
 }
 
 func sentinelStatus(sentinel error) int {
+	if status := uploadStatus(sentinel); status != 0 {
+		return status
+	}
 	switch {
 	case errors.Is(sentinel, ErrOpenCodeImportUnconfirmed):
 		return http.StatusBadGateway

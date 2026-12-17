@@ -182,9 +182,10 @@ browser page ── WebSocket /api/me/browser/live (session, Origin check) ─�
   nothing; the recorded group with its leader still running is stopped (`TERM`, a grace period,
   then `KILL` only after the group is shown again to be the recorded one: a leader that is gone or
   can't be read at that moment is not signalled, the record is kept and the start refused); a group whose leader is gone
-  but that still has members is not signalled, because nothing shows it is the recorded one, so the
-  record is kept and the start is refused until it is gone (Chrome's helpers exit with the browser
-  process); an unreadable state (a permission error) keeps the record and refuses too. Only the
+  but that still has members is not signalled, because nothing shows it is the recorded one: the
+  start waits for the grace period for it to end (Chrome's helpers exit with the browser process,
+  and a node killed with `SIGKILL` leaves them a moment), and if it is still there the record is
+  kept and the start is refused; an unreadable state (a permission error) keeps the record and refuses too. Only the
   recorded group number is ever signalled, never a name. When a browser stops, the Manager stops
   the whole group even after the leader has exited, and the record and the lock go only once the
   group is gone; a group that survives `KILL` keeps its record, and the lock is released all the

@@ -10,7 +10,8 @@ import {
   type Space,
   ws,
 } from '../api'
-import { has, type Key, useT } from '../i18n'
+import type { AppGalleryApp } from '../api.gen'
+import { has, type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { COARSE, useMediaQuery } from '../media'
 import { useMounted } from '../mounted'
@@ -144,6 +145,60 @@ function TemplateFacts({ template }: { template: AppTemplate }) {
   )
 }
 
+type GalleryTemplate = AppTemplate & Pick<AppGalleryApp, 'votes' | 'voted' | 'vote_revision'>
+
+function Vote({
+  workspace,
+  template,
+  reload,
+  loading,
+}: {
+  workspace: number
+  template: GalleryTemplate
+  reload: () => void
+  loading?: boolean
+}) {
+  const t = useT()
+  const f = useFormat()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  if (!template.vote_revision) return null
+  const save = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api(`${ws(workspace)}/app-gallery/${template.id}/vote`, {
+        method: 'PUT',
+        body: { voted: !template.voted, revision: template.vote_revision },
+      })
+      reload()
+    } catch (e) {
+      setError(errorText(e))
+      reload()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="apps-stack">
+      <Button
+        size="sm"
+        variant="ghost"
+        aria-pressed={template.voted}
+        aria-label={t(template.voted ? 'apps.gallery.removeNamedVote' : 'apps.gallery.voteNamed', {
+          name: template.name,
+          count: f.number(template.votes),
+        })}
+        disabled={busy || loading}
+        onClick={() => void save()}
+      >
+        {t(template.voted ? 'apps.gallery.unvote' : 'apps.gallery.vote', { count: f.number(template.votes) })}
+      </Button>
+      {error && <Notice tone="danger">{error}</Notice>}
+    </div>
+  )
+}
+
 export function TemplatesPage({ workspace, destination }: { workspace: number; destination?: number }) {
   const t = useT()
   const templates = useLoad(
@@ -151,7 +206,7 @@ export function TemplatesPage({ workspace, destination }: { workspace: number; d
     [workspace],
   )
   const gallery = useLoad(
-    () => api<{ apps: AppTemplate[]; status: string; expires_at: string | null }>(`${ws(workspace)}/app-gallery`),
+    () => api<{ apps: GalleryTemplate[]; status: string; expires_at: string | null }>(`${ws(workspace)}/app-gallery`),
     [workspace],
   )
   const spaces = useLoad(() => api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`).then((r) => r.spaces), [workspace])
@@ -246,14 +301,23 @@ export function TemplatesPage({ workspace, destination }: { workspace: number; d
                     </>
                   }
                   actions={
-                    <Button
-                      size="sm"
-                      disabled={!mayChoose}
-                      aria-label={t('apps.templates.useNamed', { name: tpl.name })}
-                      onClick={() => setChosen({ template: tpl, gallery: true })}
-                    >
-                      {t('apps.templates.use')}
-                    </Button>
+                    <div className="apps-actions">
+                      <Vote
+                        key={`${workspace}-${tpl.id}`}
+                        workspace={workspace}
+                        template={tpl}
+                        reload={gallery.reload}
+                        loading={gallery.loading}
+                      />
+                      <Button
+                        size="sm"
+                        disabled={!mayChoose}
+                        aria-label={t('apps.templates.useNamed', { name: tpl.name })}
+                        onClick={() => setChosen({ template: tpl, gallery: true })}
+                      >
+                        {t('apps.templates.use')}
+                      </Button>
+                    </div>
                   }
                 />
               ))}

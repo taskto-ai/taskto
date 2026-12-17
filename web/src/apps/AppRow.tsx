@@ -1,6 +1,7 @@
-import { type FormEvent, useEffect, useEffectEvent, useId, useState } from 'react'
+import { type FormEvent, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { type App, api, type Space } from '../api'
-import { useT } from '../i18n'
+import type { AppGalleryUpdate } from '../api.gen'
+import { useFormat, useT } from '../i18n'
 import { spaceLabel } from '../spaces'
 import { Badge } from '../ui/Badge'
 import { Button, ButtonLink } from '../ui/Button'
@@ -23,7 +24,73 @@ import { IconDialog } from './IconDialog'
 import { appPath, builderPath, openRunWindow } from './route'
 import './Apps.css'
 
+const UPDATE_RECHECK_MS = 5 * 60 * 1000
+
 type Open = 'rename' | 'icon' | 'move' | 'duplicate' | 'releases' | 'roles' | 'publish' | null
+
+function GalleryUpdateLink({
+  base,
+  edit,
+  app,
+  title,
+}: {
+  base: string
+  edit: string
+  app: App
+  title: React.RefObject<HTMLSpanElement | null>
+}) {
+  const t = useT()
+  const f = useFormat()
+  const [available, setAvailable] = useState<number>()
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setInterval> | undefined
+    const check = async () => {
+      try {
+        const result = await api<AppGalleryUpdate>(`${base}/gallery-update`, { signal: controller.signal })
+        if (controller.signal.aborted) return
+        setAvailable(
+          result.status === 'available' && result.draft_version === app.version ? result.available : undefined,
+        )
+      } catch {
+        if (!controller.signal.aborted) setAvailable(undefined)
+      }
+    }
+    const start = () => {
+      void check()
+      timer = setInterval(() => void check(), UPDATE_RECHECK_MS)
+    }
+    const target = title.current
+    if (target && typeof IntersectionObserver !== 'undefined') {
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect()
+          start()
+        }
+      })
+      observer.observe(target)
+      return () => {
+        controller.abort()
+        observer.disconnect()
+        clearInterval(timer)
+      }
+    }
+    start()
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+    }
+  }, [base, app.version, title])
+  return available ? (
+    <ButtonLink
+      size="sm"
+      href={edit}
+      aria-label={t('apps.gallery.updateNamed', { name: app.name, version: f.number(available) })}
+    >
+      {t('apps.gallery.available', { version: f.number(available) })}
+    </ButtonLink>
+  ) : null
+}
 
 export function AppRow({
   workspace,
@@ -76,6 +143,7 @@ export function AppRow({
   const launch = may.window ? appPath(workspace, space.id, app.id) : undefined
   const edit = may.edit ? builderPath(workspace, { kind: 'edit', space: space.id, app: app.id }) : undefined
   const titleId = useId()
+  const titleRef = useRef<HTMLSpanElement>(null)
 
   const run = async (body: { name?: string; icon?: string; archived?: boolean }) => {
     setBusy(true)
@@ -264,12 +332,25 @@ export function AppRow({
   return (
     <Row
       leading={<AppAvatar name={app.name} icon={app.icon} size="lg" decorative />}
-      title={<span id={titleId}>{app.name}</span>}
+      title={
+        <span ref={titleRef} id={titleId}>
+          {app.name}
+        </span>
+      }
       href={launch}
       detail={detail}
       status={status}
       actions={
         <>
+          {edit && app.origin?.startsWith('gallery:') && (
+            <GalleryUpdateLink
+              key={`${appBase}-${app.version}`}
+              base={appBase}
+              edit={edit}
+              app={app}
+              title={titleRef}
+            />
+          )}
           {launch && app.live && (
             <ButtonLink href={launch} aria-describedby={titleId}>
               {t('apps.openApp')}
