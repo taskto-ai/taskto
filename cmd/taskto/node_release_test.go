@@ -87,7 +87,7 @@ func TestNodeReleaseDryRunProducesAssetsTheUpdaterAccepts(t *testing.T) {
 	}
 	cmd := exec.Command("bash", filepath.Join(root, ".github", "scripts", "node-release.sh"), "v9.9.9", out)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "NODE_RELEASE_TARGETS="+target, "NODE_RELEASE_SIGNING_KEY=", "NODE_RELEASE_UNSIGNED=1")
+	cmd.Env = append(os.Environ(), "NODE_RELEASE_TARGETS="+target, "NODE_RELEASE_SIGNING_KEY=", "NODE_RELEASE_UNSIGNED=1", "NODE_RELEASE_PACKAGE=./cmd/taskto/testdata/nodestub")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, output)
