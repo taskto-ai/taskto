@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -44,7 +45,14 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 	for _, want := range []string{
 		"    name: Go (test, build)",
 		"    needs: [changes, go, go-rest, go-race, go-windows]",
-		"          RESULTS: ${{ needs.go.result }} ${{ needs.go-rest.result }} ${{ needs.go-race.result }} ${{ needs.go-windows.result }}",
+		"          CHANGES: ${{ needs.changes.result }}",
+		"          GO_NEEDED: ${{ needs.changes.outputs.go }}",
+		"          RACE_NEEDED: ${{ needs.changes.outputs.race }}",
+		"          WINDOWS_NEEDED: ${{ needs.changes.outputs.windows }}",
+		"          GO_RESULT: ${{ needs.go.result }}",
+		"          REST_RESULT: ${{ needs.go-rest.result }}",
+		"          RACE_RESULT: ${{ needs.go-race.result }}",
+		"          WINDOWS_RESULT: ${{ needs.go-windows.result }}",
 		"    if: ${{ always() }}",
 	} {
 		if !has(gate, want) {
@@ -106,28 +114,44 @@ func TestTheKeeperIsBuiltInTheGateAndItsNativeTestsRunOnlyInTheWindowsWorkflow(t
 	}
 }
 
-func TestGoGateFailsUnlessEveryGoJobSucceededOrNoneWasNeeded(t *testing.T) {
+func TestGoGateRequiresExactlyTheSelectedJobsToPass(t *testing.T) {
 	needTools(t, "bash")
 	script := workflowStep(t, ".github/workflows/ci.yml", "Every Go job passed")
-	results := []string{"success", "failure", "cancelled", "skipped"}
-	for _, changes := range []string{"success", "failure", "cancelled", "skipped"} {
-		for _, needed := range []string{"true", "false", ""} {
-			for _, first := range results {
-				for _, second := range results {
-					for _, third := range results {
-						for _, windows := range results {
-							joined := first + " " + second + " " + third + " " + windows
-							cmd := exec.Command("bash", "-e", "-c", script)
-							cmd.Env = append(cmd.Environ(), "CHANGES="+changes, "GO_NEEDED="+needed, "RESULTS="+joined)
-							err := cmd.Run()
-							want := changes == "success" &&
-								(needed == "true" && joined == "success success success success" ||
-									needed == "false" && joined == "skipped skipped skipped skipped")
-							if passed := err == nil; passed != want {
-								t.Errorf("the gate's step with changes %q, go needed %q and results %q passed = %v", changes, needed, joined, passed)
-							}
-						}
-					}
+	for mask := range 8 {
+		plan := map[string]string{"CHANGES": "success"}
+		for i, job := range []string{"GO", "RACE", "WINDOWS"} {
+			needed := mask&(1<<i) != 0
+			plan[job+"_NEEDED"] = strconv.FormatBool(needed)
+			plan[job+"_RESULT"] = "skipped"
+			if needed {
+				plan[job+"_RESULT"] = "success"
+			}
+		}
+		plan["REST_RESULT"] = plan["GO_RESULT"]
+		check := func(key, value string, want bool) {
+			t.Helper()
+			cmd := exec.Command("bash", "-e", "-c", script)
+			cmd.Env = os.Environ()
+			for k, v := range plan {
+				if k == key {
+					v = value
+				}
+				cmd.Env = append(cmd.Env, k+"="+v)
+			}
+			if passed := cmd.Run() == nil; passed != want {
+				t.Errorf("gate with %v and %s=%s passed = %v, want %v", plan, key, value, passed, want)
+			}
+		}
+		check("", "", true)
+		for key, valid := range plan {
+			if strings.HasSuffix(key, "_NEEDED") {
+				check(key, "", false)
+				check(key, "unknown", false)
+				continue
+			}
+			for _, result := range []string{"success", "failure", "cancelled", "skipped", ""} {
+				if result != valid {
+					check(key, result, false)
 				}
 			}
 		}
@@ -352,5 +376,62 @@ func TestMainsImagesAreNotCancelledByGroups(t *testing.T) {
 	images := readRepoFile(t, ".github/workflows/images.yml")
 	if strings.Contains(images, "concurrency:") || strings.Contains(images, "cancel-in-progress") {
 		t.Error("the Images workflow cancels runs: a main commit that passed CI could be left without images")
+	}
+}
+
+func TestCIParallelSuitesPropagateEveryFailure(t *testing.T) {
+	needTools(t, "bash", "grep", "paste", "sed")
+	const shim = `#!/bin/sh
+case "$*" in
+  "test -race -c "*) exit 0 ;;
+  *"-test.run="*) part=first; echo "${2#*=}" > "$RUNNER_TEMP/first" ;;
+  *"-test.skip="*) part=rest; echo "${2#*=}" > "$RUNNER_TEMP/rest" ;;
+  *"./internal/agentrt/"*) part=sidecar ;;
+  *"./internal/conversations/"*) part=conversations ;;
+  *"./cmd/taskto/"*) part=server ;;
+  *) exit 2 ;;
+esac
+echo "$part" >> "$RUNNER_TEMP/calls"
+[ "$FAIL" != "$part" ]
+`
+	for _, suite := range []struct {
+		step  string
+		parts []string
+	}{
+		{"go test -race (CLI accounts)", []string{"first", "rest"}},
+		{"Agent integration tests", []string{"conversations", "server", "sidecar"}},
+	} {
+		script := workflowStep(t, ".github/workflows/ci.yml", suite.step)
+		for _, fail := range append(suite.parts, "") {
+			dir := t.TempDir()
+			for _, name := range []string{"go", "accounts.test"} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(shim), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("bash", "-e", "-c", script)
+			cmd.Dir = filepath.Join("..", "..")
+			cmd.Env = append(os.Environ(), "RUNNER_TEMP="+dir, "FAIL="+fail, "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != (fail == "") {
+				t.Fatalf("%s with failure %q: %v\n%s", suite.step, fail, err, out)
+			}
+			read := func(name string) string {
+				t.Helper()
+				data, err := os.ReadFile(filepath.Join(dir, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return strings.TrimSpace(string(data))
+			}
+			calls := strings.Fields(read("calls"))
+			slices.Sort(calls)
+			if !slices.Equal(calls, suite.parts) {
+				t.Fatalf("%s ran %v, want %v", suite.step, calls, suite.parts)
+			}
+			if suite.parts[0] == "first" && (read("first") == "" || read("first") != read("rest")) {
+				t.Fatal("the two race runs need complementary filters")
+			}
+		}
 	}
 }
