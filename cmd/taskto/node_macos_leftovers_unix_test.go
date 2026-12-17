@@ -124,11 +124,14 @@ func TestClaimInstallRecordsTheJobsOwnershipOnlyWhereNoProductionNameIsInUse(t *
 	}
 
 	cases := map[string]func(r *leftoversRig){
-		"a daemon plist":      func(r *leftoversRig) { r.put("Library/LaunchDaemons/ai.taskto.node.plist") },
-		"the node's state":    func(r *leftoversRig) { r.put("Library/Application Support/taskto/node/install.json") },
-		"a run directory":     func(r *leftoversRig) { r.put("private/var/run/taskto-node/socket") },
-		"a loaded system job": func(r *leftoversRig) { r.put("Library/Logs/unrelated.log"); touch(t, filepath.Join(r.loaded, "system_ai.taskto.node")) },
-		"the role account":    func(r *leftoversRig) { touch(t, filepath.Join(r.dscl, "Users"), "_taskto-node\n") },
+		"a daemon plist":   func(r *leftoversRig) { r.put("Library/LaunchDaemons/ai.taskto.node.plist") },
+		"the node's state": func(r *leftoversRig) { r.put("Library/Application Support/taskto/node/install.json") },
+		"a run directory":  func(r *leftoversRig) { r.put("private/var/run/taskto-node/socket") },
+		"a loaded system job": func(r *leftoversRig) {
+			r.put("Library/Logs/unrelated.log")
+			touch(t, filepath.Join(r.loaded, "system_ai.taskto.node"))
+		},
+		"the role account": func(r *leftoversRig) { touch(t, filepath.Join(r.dscl, "Users"), "_taskto-node\n") },
 	}
 	for name, setup := range cases {
 		r := newLeftoversRig(t)

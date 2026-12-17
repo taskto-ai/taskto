@@ -98,8 +98,12 @@ func fullInstallNodeState(home string) string {
 
 func fullInstallClaimNodeState(home string) (func(), error) {
 	state := fullInstallNodeState(home)
-	if _, err := os.Lstat(state); !os.IsNotExist(err) {
-		return nil, fmt.Errorf("%s is already there, and this test will not use or remove a node state it did not make: %v", state, err)
+	_, err := os.Lstat(state)
+	if err == nil {
+		return nil, fmt.Errorf("%s is already there, and this test will not use or remove a node state it did not make", state)
+	}
+	if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("could not look at %s: %w", state, err)
 	}
 	return func() { _ = os.RemoveAll(state) }, nil
 }
