@@ -130,6 +130,8 @@ const (
 	NodePaired            = "node_paired"
 	NodeRemoved           = "node_removed"
 	NodeWorkspacesChanged = "node_workspaces_changed"
+	NodeWaitCreated       = "node_wait_created"
+	NodeWaitCanceled      = "node_wait_canceled"
 
 	BrowserLocationChanged = "browser_location_changed"
 	BrowserRouteChanged    = "browser_route_changed"

@@ -821,6 +821,10 @@ in the files folder.
 
 ### 8. Connection events
 
+**Built.** The settings are `cli.tunnel_grace` and `cli.keep_awake`. The offer to wait is shown
+only for a conversation whose account last ran on a computer. Windows keep-awake is written and
+tested with a fake execution-state call, and is wired when the Windows node arrives (slice 4).
+
 `node_waits`, its routes, the wake job and its checks, and the notification. The notice of a new
 address. Keeping awake on the three systems. `cli.tunnel_grace`, the node's `GET /grace` route,
 and the server's wait budget. **Tests:** a wait runs once when the computer connects, and never

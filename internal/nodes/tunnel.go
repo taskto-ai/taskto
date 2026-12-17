@@ -359,6 +359,7 @@ func (s *Service) tunnelRoutes(mux *http.ServeMux) {
 		}
 		s.at("reserved")
 		addr, _ := clientAddr(r)
+		s.noteAddress(r.Context(), peer, addr)
 		if err := s.touch(r.Context(), peer.node, peer.user, peer.epochs, addr); err != nil {
 			_ = entry.Close()
 			nodeFail(w, err)
@@ -587,13 +588,20 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 	}
 	defer cc.Close()
 	type healthResult struct {
-		home bool
-		err  error
+		home  bool
+		err   error
+		grace time.Duration
+		known bool
 	}
 	health := make(chan healthResult, 1)
 	go func() {
-		home, err := fetchNodeHealth(ctx, &NodeClient{conn: cc, identity: e.identity, res: e}, s.health)
-		health <- healthResult{home, err}
+		client := &NodeClient{conn: cc, identity: e.identity, res: e}
+		home, err := fetchNodeHealth(ctx, client, s.health)
+		result := healthResult{home: home, err: err}
+		if err == nil {
+			result.grace, result.known = fetchGrace(ctx, client, s.health)
+		}
+		health <- result
 	}()
 	tick := time.NewTicker(s.poll)
 	defer tick.Stop()
@@ -606,6 +614,8 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 				return
 			}
 			health = nil
+			s.recordGrace(ctx, e.node, e.user, result.grace, result.known)
+			s.queueWake(ctx, e.node, e.user)
 		case <-tick.C:
 			live, err := s.liveAt(ctx, e.node, e.user, e.epochs)
 			if err != nil {

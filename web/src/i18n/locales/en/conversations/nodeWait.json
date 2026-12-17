@@ -1,0 +1,10 @@
+{
+  "conversations": {
+    "nodeWait": {
+      "run": "Run when {name} connects",
+      "hint": "Your computer {name} is offline. This message runs as soon as it connects, for the next {hours} hours.",
+      "waiting": "Waiting for {name}. This message runs when it connects, or is dropped on {time}.",
+      "cancel": "Cancel the wait"
+    }
+  }
+}

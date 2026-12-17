@@ -3,6 +3,10 @@
 package main
 
 import (
+	"fmt"
+	"os"
+	"time"
+
 	"taskto.ai/taskto/internal/nodes"
 )
 
@@ -17,7 +21,9 @@ func withNodeCLI(opts nodes.NodeOptions, state *nodes.NodeState) (nodes.NodeOpti
 	if !opts.UnpromptedGiven {
 		opts.AllowUnprompted = settings.AllowUnprompted
 	}
-	config := nodes.NodeCLIConfig{State: state.Path, WorkDir: opts.WorkDir, AllowUnprompted: opts.AllowUnprompted}
+	opts.TunnelGrace = time.Duration(settings.TunnelGrace) * time.Minute
+	awake := nodes.NewAwake(!settings.KeepAwakeOff, func(message string) { fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) })
+	config := nodes.NodeCLIConfig{State: state.Path, WorkDir: opts.WorkDir, AllowUnprompted: opts.AllowUnprompted, TunnelGrace: opts.TunnelGrace, Awake: awake}
 	opts.CLI = nodes.NewNodeCLIFactory(config)
 	opts.Sweep = config.Sweep
 	return opts, nil

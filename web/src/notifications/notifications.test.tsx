@@ -187,6 +187,8 @@ test('nothing is asked or subscribed until the person turns push on, and then on
       routine_failed: 'A routine failed',
       gallery_reviewed: 'A gallery submission was reviewed',
       publication_form: 'One of your forms has a new submission',
+      node_wake: 'Your computer connected, and the waiting message is running',
+      node_new_address: 'A computer of yours connected from a new address',
       integration_event: 'A payment needs an admin',
       mailbox_login_refused: 'A mailbox needs an admin',
       limit_wait_ended: 'Automatic retries stopped for a conversation',

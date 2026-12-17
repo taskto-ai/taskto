@@ -316,6 +316,7 @@ func (s *Service) replaceLost(ctx context.Context, p conversations.Principal, re
 	}
 	req.Replay = true
 	var since time.Time
+	budget := s.nodeBudget(ctx, lost.node)
 	for {
 		t, err := s.start(ctx, p, req, id, choice{row: acct, replaces: &lost}, interruptedNote)
 		if err == nil {
@@ -326,7 +327,7 @@ func (s *Service) replaceLost(ctx context.Context, p conversations.Principal, re
 			if since.IsZero() {
 				since = now
 			}
-			if now.Sub(since) < nodeWaitBudget && now.UnixMilli() < lost.deadlineAt {
+			if now.Sub(since) < budget && now.UnixMilli() < lost.deadlineAt {
 				select {
 				case <-ctx.Done():
 					return nil, ctx.Err()

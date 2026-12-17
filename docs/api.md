@@ -510,6 +510,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_account_elsewhere` | 409 | A sign-in named a computer that is not where the account runs: move the account first. |
 | `cli_not_on_computer` | 503 | The person's computer does not have this CLI installed (`cli` is its name). |
 | `cli_node_offline` | 503 | The person's computer, where this account runs, is not connected now. |
+| `node_wait_limit` | 409 | A person already has 20 open waits for a computer to connect: cancel one first. |
+| `node_wait_unavailable` | 409 | A wait can't be made now: the computer is connected, isn't the one where this conversation's account runs, or no longer serves the workspace. |
+| `node_wait_not_found` | 404 | The wait, the computer or the conversation isn't the caller's own, or doesn't exist: the same answer for each. |
 | `node_tool_approval_required` | 409 | A tool call of a CLI turn on a person's computer would change something, and the conversation isn't set to allow everything: the call did not run, and a question for the owner was made (its id is `structuredContent.approval` of the tool result, which has the status `409` on the transport). Until the server serves approvals, no question is made and the result has no `approval`. |
 | `node_tool_approval_refused` | 200 | A call of a CLI turn on a person's computer carried an approval that is no longer valid (denied, not answered, used, expired, for another call, or its turn ended), or too many questions are waiting, or its arguments are not one object that can be shown: the call did not run. A tool result with `isError`, with the code in `structuredContent`. |
 | `space_kept_off_computers` | 403 | A tool call of a CLI turn on a person's computer named a space whose admins turned off offline downloads: the call did not run. A tool result with `isError` and the code in its text; the same call on the server or the CLI worker is allowed. |
@@ -7998,6 +8001,22 @@ enter there. With `needs_code` (Claude Code), the sign-in page shows a code the 
 back with the next route. `state` goes `starting` → `waiting` → `connected`, `failed`
 (with a `message`), `expired` (after 15 minutes) or `cancelled`. A login that connects makes
 the account `connected`.
+
+#### Waiting for a computer to connect
+
+`GET /api/me/nodes/waits` lists the caller's open waits (conversation, entry, expiry; never the
+message's text). `POST /api/me/nodes/{node}/waits` with `{"conversation", "entry", "content",
+"hours"}` (1 to 72 hours, 24 by default, session and CSRF guard, owner only) makes one for a
+message that failed with `cli_node_offline`; repeating it for the same entry returns the same wait,
+the 21st open wait is `409 node_wait_limit`, a computer that is connected or not where the
+conversation's account runs is `409 node_wait_unavailable`, and another person's computer,
+conversation or wait is `404 node_wait_not_found`. `DELETE /api/me/nodes/{node}/waits/{wait}`
+cancels one. When the computer connects, the server sends each open wait as the next message of
+its conversation, once, after checking again that the owner, the conversation, the account's
+place and the computer's workspace are as they were; a failed check ends the wait with a reason
+and sends nothing. Both writes are audited (`node_wait_created`, `node_wait_canceled`, no
+details). The computer's own `GET /grace` answers `{"grace_seconds": n}` (60 to 1800); an older
+computer answers `404`, which the server reads as 10 minutes.
 
 The body is optional: `{"node_id": 7}` signs the account in on one of the caller's own paired
 computers instead of this server (a number, or `null` for this server; exact field names, a

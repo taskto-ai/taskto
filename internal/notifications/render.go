@@ -255,6 +255,25 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			target = Target{Section: "conversations", Item: strconv.FormatInt(conversation.Int64, 10)}
 		}
 		return params, target, true, nil
+	case KindNodeNewAddress, KindNodeWake:
+		var name string
+		query, args := `SELECT n.name FROM nodes n JOIN memberships m ON m.user_id = n.user_id AND m.workspace_id = ?
+			WHERE n.id = ? AND n.user_id = ? AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL`, []any{n.workspaceID, n.ref.Node, r.userID}
+		if n.kind == KindNodeWake {
+			query = `SELECT n.name FROM nodes n JOIN conversations c ON c.id = ? AND c.owner_id = n.user_id AND c.workspace_id = ? AND c.trashed_at IS NULL
+				JOIN memberships m ON m.user_id = n.user_id AND m.workspace_id = c.workspace_id
+				WHERE n.id = ? AND n.user_id = ? AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL`
+			args = []any{n.ref.Conversation, n.workspaceID, n.ref.Node, r.userID}
+		}
+		if err := r.s.db.QueryRowContext(ctx, query, args...).Scan(&name); errors.Is(err, sql.ErrNoRows) {
+			return nil, Target{}, false, nil
+		} else if err != nil {
+			return nil, Target{}, false, err
+		}
+		if n.kind == KindNodeWake {
+			return map[string]string{"name": name}, Target{Section: "conversations", Item: strconv.FormatInt(n.ref.Conversation, 10)}, true, nil
+		}
+		return map[string]string{"name": name, "address": n.ref.Address}, Target{Section: "settings", Item: "computers"}, true, nil
 	case KindLimitWaitEnded, KindConversationShared, KindConversationNote, KindConversationMention:
 		if r.s.conversations == nil || (n.kind != KindConversationShared && n.ref.ConversationRuntime <= 0) {
 			return nil, Target{}, false, nil

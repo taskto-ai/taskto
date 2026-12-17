@@ -23,6 +23,8 @@ export function pushStrings(t: T): Record<string, string> {
     routine_failed: t('notifications.push.routine_failed'),
     gallery_reviewed: t('notifications.push.gallery_reviewed'),
     publication_form: t('notifications.push.publication_form'),
+    node_wake: t('notifications.push.node_wake'),
+    node_new_address: t('notifications.push.node_new_address'),
     changed: t('notifications.push.changed'),
   }
 }

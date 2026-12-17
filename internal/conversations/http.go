@@ -715,6 +715,12 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		putBack()
 		return
 	}
+	if probe := probeFrom(r.Context()); probe != nil && probe.guard != nil {
+		if probe.err = probe.guard(ctx); probe.err != nil {
+			apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "the message can no longer be sent")
+			return
+		}
+	}
 	maybeSent = true
 	var sub int64
 	var recipients []int64

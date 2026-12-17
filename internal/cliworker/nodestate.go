@@ -55,6 +55,7 @@ type NodeMode struct {
 	Now             func() time.Time
 	Grace           time.Duration
 	Timer           func(time.Duration) (<-chan time.Time, func())
+	Hold            func() func()
 }
 
 type nodePair struct {
@@ -112,6 +113,7 @@ type nodeState struct {
 	versions versionState
 	grace    time.Duration
 	timer    func(time.Duration) (<-chan time.Time, func())
+	hold     func() func()
 }
 
 func openNodeState(m NodeMode) (*nodeState, error) {
@@ -132,7 +134,7 @@ func openNodeState(m NodeMode) (*nodeState, error) {
 	if err != nil {
 		return nil, err
 	}
-	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, relay: m.Relay, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot()}
+	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, relay: m.Relay, now: m.Now, grace: m.Grace, timer: m.Timer, hold: m.Hold, boot: randomBoot()}
 	if ns.now == nil {
 		ns.now = time.Now
 	}

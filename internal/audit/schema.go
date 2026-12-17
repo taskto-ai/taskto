@@ -103,6 +103,8 @@ var schemas = map[string]map[string]kind{
 	NodePaired:            {"install": oneOf("user", "protected")},
 	NodeRemoved:           {"confirmed": boolean},
 	NodeWorkspacesChanged: {"allowed": boolean},
+	NodeWaitCreated:       {},
+	NodeWaitCanceled:      {},
 
 	BrowserLocationChanged: {"on_computer": boolean},
 	BrowserRouteChanged:    {"routed": boolean},

@@ -1695,6 +1695,27 @@ export type NodePairing = {
   expires_at: string
 }
 
+export type NodeWait = {
+  id: number
+  node: number
+  node_name: string
+  workspace: number
+  conversation: number
+  entry: number
+  created_at: string
+  expires_at: string
+}
+
+export type NodeWaitList = {
+  waits: NodeWait[]
+  offer: NodeWaitOffer | null
+}
+
+export type NodeWaitOffer = {
+  node: number
+  name: string
+}
+
 export type NoteReply = {
   submission_id: number
 }

@@ -165,7 +165,7 @@ func TestShowListsEveryKeyInAClosedOrderWithNotSetForEmptyOnes(t *testing.T) {
 			t.Errorf("%q", line.Value)
 		}
 	}
-	want := []string{"browser.chrome", "browser.allow_lan", "cli.workdir", "cli.allow_unprompted", "home.allow_lan", "home.allow_ports"}
+	want := []string{"browser.chrome", "browser.allow_lan", "cli.workdir", "cli.allow_unprompted", "cli.tunnel_grace", "cli.keep_awake", "home.allow_lan", "home.allow_ports"}
 	if !reflect.DeepEqual(keys, want) || !reflect.DeepEqual(NodeSettingKeys(), want) {
 		t.Fatalf("%v", keys)
 	}

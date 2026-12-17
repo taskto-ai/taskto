@@ -120,6 +120,8 @@
         "node_paired": "Computador confirmado",
         "node_removed": "Computador removido",
         "node_workspaces_changed": "Acesso do computador ao espaço de trabalho alterado",
+        "node_wait_created": "Uma mensagem foi marcada para rodar quando um computador se conectar",
+        "node_wait_canceled": "Uma mensagem que esperava um computador foi cancelada",
         "browser_location_changed": "Navegador do agente movido para outro lugar",
         "browser_route_changed": "Rota de rede do navegador do agente alterada",
         "publication_created": "Documento publicado em um link",

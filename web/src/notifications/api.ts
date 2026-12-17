@@ -23,6 +23,8 @@ export type NotificationKind =
   | 'routine_failed'
   | 'gallery_reviewed'
   | 'publication_form'
+  | 'node_wake'
+  | 'node_new_address'
   | 'changed'
 
 export type NotificationItem = {

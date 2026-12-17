@@ -35,6 +35,9 @@ type NodeCLIConfig struct {
 	Dirs            []string
 	Helper          string
 
+	TunnelGrace time.Duration
+	Awake       *Awake
+
 	grace time.Duration
 	timer func(time.Duration) (<-chan time.Time, func())
 }
@@ -58,11 +61,15 @@ func (c NodeCLIConfig) workerConfig(dirs []string, relay cliworker.ToolRelay) cl
 	if workdir == "" {
 		workdir = filepath.Join(c.State, "work")
 	}
+	grace := c.grace
+	if grace == 0 {
+		grace = c.TunnelGrace
+	}
 	return cliworker.Config{
 		Bins:   findNodeCLIs(dirs),
 		Path:   strings.Join(dirs, ":"),
 		Helper: c.Helper,
-		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Trust: func(path string) string { real, _ := resolveTrustedNodeCLI(path); return real }, Grace: c.grace, Timer: c.timer},
+		Node:   &cliworker.NodeMode{StateDir: c.State, WorkDir: workdir, AllowUnprompted: c.AllowUnprompted, Relay: relay, Trust: func(path string) string { real, _ := resolveTrustedNodeCLI(path); return real }, Grace: grace, Timer: c.timer, Hold: c.Awake.Hold},
 	}
 }
 
