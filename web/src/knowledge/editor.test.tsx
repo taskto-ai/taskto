@@ -13,6 +13,7 @@ import { CodeEditor, SYNTAX_COLORS } from './CodeEditor'
 import { Content } from './Content'
 import { canVisualEdit, docText, encodeTextBase64, lineEnding, localImageSrc } from './docs'
 import { KnowledgePage } from './KnowledgePage'
+import { sameMarkdown } from './sameMarkdown'
 import { markdownDestination, VisualEditor } from './VisualEditor'
 
 afterEach(async () => {
@@ -522,6 +523,59 @@ test('Markdown the visual editor would rewrite opens as text and stays unchanged
   expect(within(article).queryByRole('radio', { name: 'Visual' })).toBeNull()
   expect(within(article).getByText(/can’t keep exactly/)).toBeTruthy()
   expect(article.querySelector('.ProseMirror')).toBeNull()
+})
+
+const RESPELLED = [
+  '# Plan',
+  '',
+  '* one',
+  '* two',
+  '',
+  '_Quiet_ and __loud__.',
+  '',
+  '|a|b|',
+  '|-|-|',
+  '|1|2|',
+  '',
+  'Last.',
+  '',
+].join('\n')
+
+const openRespelled = (puts = false) =>
+  openEditor('plan.md', {
+    [`GET ${S}/docs/plan.md`]: {
+      body: { path: 'plan.md', version: V1, size: 20, versioned: true, content: RESPELLED },
+    },
+    ...(puts
+      ? { [`PUT ${S}/docs/plan.md`]: { body: { commit: 'c2', doc: { path: 'plan.md', version: V2, size: 20 } } } }
+      : {}),
+  })
+
+test('Markdown the visual editor would only respell opens visually and stays byte for byte until edited', async () => {
+  wideEditor()
+  const { article } = await openRespelled()
+  expect(await within(article).findByRole('heading', { name: 'Plan' })).toBeTruthy()
+  expect(proseMirror(article)).toBeTruthy()
+  expect(within(article).queryByText(/can’t keep exactly/)).toBeNull()
+  fireEvent.click(within(article).getByRole('radio', { name: 'Write' }))
+  const source = await within(article).findByLabelText('Text', { selector: 'textarea' })
+  expect((source as HTMLTextAreaElement).value).toBe(RESPELLED)
+})
+
+test('a visual edit respells the whole document and keeps what it means', async () => {
+  wideEditor()
+  const { calls, article } = await openRespelled(true)
+  expect(await within(article).findByRole('heading', { name: 'Plan' })).toBeTruthy()
+  await act(async () => {
+    proseMirror(article)?.chain().focus('end').insertContent(' Edited').run()
+  })
+  fireEvent.click(within(article).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  const saved = (calls.find((c) => c.method === 'PUT')?.body as { content: string } | undefined)?.content ?? ''
+  expect(saved).toContain('- one\n- two')
+  expect(saved).toContain('*Quiet* and **loud**.')
+  expect(saved).toContain('Last. Edited')
+  expect(sameMarkdown(saved, RESPELLED.replace('Last.', 'Last. Edited'))).toBe(true)
 })
 
 test('link and image destinations that need angle brackets keep them', () => {

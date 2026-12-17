@@ -20,16 +20,6 @@ import (
 	"taskto.ai/taskto/internal/winsec"
 )
 
-var procQueryInformationJobObject = kernel32.NewProc("QueryInformationJobObject")
-
-func queryJobInformation(job windows.Handle, class uint32, info unsafe.Pointer, size uintptr) error {
-	ok, _, err := procQueryInformationJobObject.Call(uintptr(job), uintptr(class), uintptr(info), size, 0)
-	if ok == 0 {
-		return err
-	}
-	return nil
-}
-
 func must(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
@@ -181,8 +171,8 @@ func checkJobExit(t *testing.T, stop bool) {
 		t.Fatal("missing process identity")
 	}
 	if stop {
-		if !errors.Is(waitEmpty(tree.job, time.Now()), windows.ERROR_TIMEOUT) {
-			t.Fatal("running job reported no processes")
+		if err := waitEmpty(tree.job, time.Now()); !errors.Is(err, windows.ERROR_TIMEOUT) {
+			t.Fatal("running job reported no processes:", err)
 		}
 		must(t, tree.Stop(0))
 	} else {
@@ -199,6 +189,35 @@ func checkJobExit(t *testing.T, stop bool) {
 	_, err = tree.Wait()
 	must(t, err)
 	must(t, tree.Close())
+}
+
+func descend(depth int, f func()) {
+	if depth == 0 {
+		f()
+		return
+	}
+	descend(depth-1, f)
+}
+
+func TestJobAccountingAtEveryStackDepth(t *testing.T) {
+	c, token := fixture(t)
+	in, err := os.Open(os.DevNull)
+	must(t, err)
+	defer in.Close()
+	out, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	must(t, err)
+	defer out.Close()
+	c.Stdio = [3]*os.File{in, out, out}
+	tree, err := c.start(token)
+	must(t, err)
+	defer tree.Close()
+	for depth := range 6000 {
+		got := make(chan error)
+		go descend(depth, func() { got <- waitEmpty(tree.job, time.Now()) })
+		if err := <-got; !errors.Is(err, windows.ERROR_TIMEOUT) {
+			t.Fatal("running job reported no processes at depth", depth, err)
+		}
+	}
 }
 
 func TestJobLimits(t *testing.T) {
