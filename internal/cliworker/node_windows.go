@@ -145,15 +145,21 @@ func (d *windowsWork) command(t *Turn, spec TurnSpec, bin string) (winproc.Comma
 	return c, nil
 }
 
-func (d *windowsWork) lineCommand(t *Turn, spec TurnSpec, bin string) (winproc.Command, error) {
+func (d *windowsWork) lineCommand(t *Turn, spec TurnSpec, bin string) (c winproc.Command, err error) {
 	if len(d.approve) == 0 {
 		return winproc.Command{}, ErrUnavailable
 	}
 	turn := turnCommand(spec)
-	c, err := d.slotCommand(spec.CLI, spec.Slot, bin, t.dir, slices.Clone(turn.args))
+	c, err = d.slotCommand(spec.CLI, spec.Slot, bin, t.dir, slices.Clone(turn.args))
 	if err != nil {
 		return winproc.Command{}, err
 	}
+	temp := c.Temp
+	defer func() {
+		if err != nil {
+			_ = d.removeTemp(temp)
+		}
+	}()
 	approve := append(slices.Clone(d.approve), string(spec.CLI))
 	files, err := configFiles(spec.CLI, Overrides{}, "", nil, spec.Tools, approve, windowsHookLine)
 	if err != nil {

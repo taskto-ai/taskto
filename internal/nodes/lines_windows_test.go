@@ -349,3 +349,143 @@ func TestWindowsGateCodexAndGrokSignInStatusAndSignOut(t *testing.T) {
 		t.Fatal(log)
 	}
 }
+
+func lineSessionOnly(t *testing.T, cli cliworker.CLI) *windowsSession {
+	t.Helper()
+	s := testWindowsSession(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(s.dir)
+	name := string(cli) + ".exe"
+	if err := s.policy.WriteNew(dir, name, body); err != nil {
+		t.Fatal(err)
+	}
+	s.operations = &cliworker.WindowsNode{Helper: exe}
+	if cli == cliworker.Codex {
+		s.operations.Codex = filepath.Join(dir, name)
+	} else {
+		s.operations.Grok = filepath.Join(dir, name)
+	}
+	return s
+}
+
+func lineTurnFinal(t *testing.T, ctx context.Context, client *cliworker.Remote, spec cliworker.NodeTurnSpec) cliworker.Event {
+	t.Helper()
+	guard := cliworker.NewNodeEventGuard(spec.CLI, spec.Session, "", nil)
+	for after := 0; ; {
+		events, done, next, err := client.NodeEventsUpTo(ctx, testAccount, spec.ID, after, guard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if done {
+			return events[len(events)-1]
+		}
+		after = next
+	}
+}
+
+func awaitLineQuestion(t *testing.T, ctx context.Context, client *cliworker.Remote, spec cliworker.NodeTurnSpec) string {
+	t.Helper()
+	var id string
+	awaitGate(t, string(spec.CLI)+" approval", func() bool {
+		qs, err := client.NodePermissions(ctx, testAccount, spec.Conversation)
+		if err != nil || len(qs) != 1 || qs[0].Turn != spec.ID {
+			return false
+		}
+		id = qs[0].ID
+		return true
+	})
+	return id
+}
+
+func TestWindowsGateOneLineCLIAloneRunsToolTurns(t *testing.T) {
+	if !runFilteredNode(t) {
+		return
+	}
+	for _, cli := range []cliworker.CLI{cliworker.Codex, cliworker.Grok} {
+		t.Run(string(cli), func(t *testing.T) {
+			s := lineSessionOnly(t, cli)
+			h := sessionHarness(t, s)
+			gate := serveRelayGate(t, &nodeRig{t: t, harness: h}, func(relayCall) (int, []byte) { return http.StatusOK, []byte(`{"ok":true}`) })
+			client, _ := sessionClient(t, h, 1)
+			ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+			defer cancel()
+			spec := lineSpec(cli, "alone", 40)
+			if _, err := client.StartNodeTurn(ctx, spec); err != nil {
+				t.Fatal("start", err)
+			}
+			if err := client.NodeAnswer(ctx, testAccount, spec.Conversation, awaitLineQuestion(t, ctx, client, spec), true); err != nil {
+				t.Fatal(err)
+			}
+			if last := lineTurnFinal(t, ctx, client, spec); last.Status != cliworker.StatusOK || last.Text != "allow" {
+				t.Fatal(last)
+			}
+			if calls := gate.seen(); len(calls) != 1 || calls[0].token != spec.ToolsToken {
+				t.Fatal("wrong relay calls", len(calls))
+			}
+		})
+	}
+}
+
+func TestWindowsGateLineTurnsLeaveNoPrivateFilesAfterAnyEnd(t *testing.T) {
+	if !runFilteredNode(t) {
+		return
+	}
+	s := lineSession(t)
+	h := sessionHarness(t, s)
+	serveRelayGate(t, &nodeRig{t: t, harness: h}, func(relayCall) (int, []byte) { return http.StatusOK, []byte(`{"ok":true}`) })
+	client, _ := sessionClient(t, h, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	a := testAccount
+	left := func() []string {
+		files, err := filepath.Glob(filepath.Join(filepath.Dir(s.dir), "work", "*", "tmp", "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return files
+	}
+	for n, cli := range []cliworker.CLI{cliworker.Codex, cliworker.Grok} {
+		conversation := int64(50 + n)
+		finished := lineSpec(cli, string(cli)+"-finished", conversation)
+		if _, err := client.StartNodeTurn(ctx, finished); err != nil {
+			t.Fatal(err)
+		}
+		if err := client.NodeAnswer(ctx, a, conversation, awaitLineQuestion(t, ctx, client, finished), false); err != nil {
+			t.Fatal(err)
+		}
+		if last := lineTurnFinal(t, ctx, client, finished); last.Status != cliworker.StatusOK {
+			t.Fatal(last)
+		}
+		awaitGate(t, "no private files after a finished turn", func() bool { return len(left()) == 0 })
+
+		failed := lineSpec(cli, string(cli)+"-failed", conversation)
+		failed.Prompt = "something else"
+		if _, err := client.StartNodeTurn(ctx, failed); err != nil {
+			t.Fatal(err)
+		}
+		if last := lineTurnFinal(t, ctx, client, failed); last.Status != cliworker.StatusFailed {
+			t.Fatal(last)
+		}
+		awaitGate(t, "no private files after a failed turn", func() bool { return len(left()) == 0 })
+
+		stopped := lineSpec(cli, string(cli)+"-stopped", conversation)
+		if _, err := client.StartNodeTurn(ctx, stopped); err != nil {
+			t.Fatal(err)
+		}
+		awaitLineQuestion(t, ctx, client, stopped)
+		if over, err := client.StopNodeTurn(ctx, a, stopped.ID); err != nil || !over {
+			t.Fatal(over, err)
+		}
+		if last := lineTurnFinal(t, ctx, client, stopped); last.Status != cliworker.StatusStopped {
+			t.Fatal(last)
+		}
+		awaitGate(t, "no private files after a stopped turn", func() bool { return len(left()) == 0 })
+	}
+}

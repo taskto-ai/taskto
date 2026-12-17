@@ -134,7 +134,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			return err
 		}
 		var relay *ToolRelay
-		if cfg.Program != "" {
+		if cfg.Program != "" || cfg.Codex != "" || cfg.Grok != "" {
 			relay, err = NewToolRelay()
 			if err != nil {
 				return err

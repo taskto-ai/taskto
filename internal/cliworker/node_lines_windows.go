@@ -97,13 +97,31 @@ func (d *windowsWork) runLines(ctx context.Context, w *Worker, t *Turn, bin stri
 	return done
 }
 
-func (d *windowsWork) lineTurn(ctx context.Context, w *Worker, t *Turn, spec TurnSpec, bin string) (Event, bool) {
+func (d *windowsWork) removeTemp(temp string) error {
+	root, err := os.OpenRoot(temp)
+	if err != nil {
+		return err
+	}
+	failed := emptyRoot(root, promptFileName)
+	_ = root.Close()
+	if failed != nil {
+		return failed
+	}
+	return d.policy.RemoveWork(temp, true)
+}
+
+func (d *windowsWork) lineTurn(ctx context.Context, w *Worker, t *Turn, spec TurnSpec, bin string) (done Event, missing bool) {
 	failed := Event{Status: StatusFailed, Text: "the CLI exchange failed"}
 	c, err := d.command(t, spec, bin)
 	if err != nil {
 		return failed, false
 	}
-	defer func() { _ = d.policy.RemoveWork(c.Temp, true) }()
+	defer func() {
+		if d.removeTemp(c.Temp) != nil {
+			_ = d.Record("turn-failed")
+			done, missing = Event{Status: StatusFailed, Text: "the turn's private files could not be removed"}, false
+		}
+	}()
 	if ctx.Err() != nil || t.isStopping() || d.Record("turn-start") != nil {
 		return failed, false
 	}

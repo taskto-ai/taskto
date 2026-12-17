@@ -898,6 +898,19 @@ file protocol as Claude Code, with these differences.
   most 100 bytes.
 - *The prompt.* Codex reads it from standard input, which the node closes after writing it. Grok reads a
   `prompt.txt` the node writes into the turn's private temporary folder, which is removed with the turn.
+- *Trust domain.* In user mode every process of the person's account is in one trust domain, as for
+  Claude on Windows and for every CLI on the Linux and macOS user modes. The CLI's configuration
+  folder, its hook file and the approval socket are writable or reachable by that account, and the socket
+  takes the CLI and session named in the request, so neither is an operating-system boundary against
+  the account itself, and neither claims to be. The executable check guards against a shim and against
+  the file changing between the check and the launch, and it accepts a program the account can replace in
+  `.local\bin` for the same reason. What still holds is on the server: its access checks, its refusal of
+  allow-all on a computer, and its own rules for each call. The protected install is the boundary for a
+  person who wants one.
+- *Private files.* The prompt file and the turn's temporary folder are emptied through held handles
+  when the turn ends, however it ends, and a cleanup that fails fails the turn with a fixed message.
+  The tools relay is started when any offered CLI needs it, so a computer with only Codex or only Grok
+  runs turns with taskto's tools.
 - *Replay.* A resumed session that the CLI no longer has is retried once as a new one under the rules of
   the other computers: Codex only while it has not yet named a session, Grok only with the fallback
   session the server sent, and the conversation's fresh prompt in place of the resumed one.
