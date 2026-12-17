@@ -1019,6 +1019,7 @@ export type ComputerNode = {
   created_at: string
   confirmed: boolean
   workspaces: number[]
+  behind: boolean
   online: boolean
   last_seen_at: string | null
   last_address: string | null

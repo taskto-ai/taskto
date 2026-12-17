@@ -33,3 +33,5 @@ web/screens/
 
 # The OAuth broker deployment's secret files (docs/oauth-broker.md)
 /deploy/oauth-broker/secrets/
+/taskto.exe
+*.exe

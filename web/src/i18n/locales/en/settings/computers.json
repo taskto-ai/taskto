@@ -59,10 +59,16 @@
       "lastSeen": "Last connected {time}",
       "lastSeenFrom": "Last connected {time} from {address}",
       "installUser": "Runs as your account",
+      "behindUser": "Behind this server: if this version has the command, update it with taskto node update; otherwise download the newer release and run taskto node install again",
+      "behindProtected": "Behind this server: install the newer release on this computer, then run sudo taskto node install again",
+      "installerCommands": "To download taskto from its releases and set this computer up in one go (Linux and macOS), check the installer against its checksum and run it. It installs the program, makes the service and pairs the computer with the code below.",
+      "installerCommandName": "the installer commands",
       "userModeTitle": "This computer runs as your account",
       "userMode": "This computer keeps its key in a file of your account. A program you run on it, including a command an agent runs with your permission, could read the key and connect as this computer while it is offline. Remove the computer here and the key stops working at once. Settings shows when and from where the computer last connected.",
       "userModeOffline": "If the computer is offline when you remove it, an agent task already running there may go on for up to its grace period.",
       "userModeAllowAll": "In a conversation set to allow everything, a program holding the key of that agent task could change things without asking.",
+      "windowsElevationTitle": "This computer runs Windows",
+      "windowsElevation": "On Windows, if your account is an administrator, a command an agent runs may gain administrator rights without asking you.",
       "workspaceOff": "{name} (its admins turned computers off)"
     }
   }

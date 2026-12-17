@@ -230,6 +230,17 @@ func eventually(t *testing.T, what string, ok func() bool) {
 	}
 }
 
+func eventuallyWithin(t *testing.T, limit time.Duration, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(limit)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func (e *tunnelEnv) gone(node int64) bool { return e.s.reg.Current(node) == nil }
 
 func (e *tunnelEnv) snapshot() string {

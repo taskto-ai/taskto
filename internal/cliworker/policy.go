@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -74,6 +75,9 @@ func (p reach) inside(path string) bool {
 		return false
 	}
 	if !filepath.IsAbs(path) {
+		if filepath.VolumeName(path) != "" || os.IsPathSeparator(path[0]) {
+			return false
+		}
 		path = filepath.Join(p.base, path)
 	}
 	if !within(path, p.root) {
@@ -88,7 +92,11 @@ func (p reach) inside(path string) bool {
 
 func within(path, dir string) bool {
 	rel, err := filepath.Rel(filepath.Clean(dir), filepath.Clean(path))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !filepath.IsAbs(rel)
+	if err != nil || filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" {
+		return false
+	}
+	first, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+	return first != ".."
 }
 
 func resolveExisting(path string) (string, error) {

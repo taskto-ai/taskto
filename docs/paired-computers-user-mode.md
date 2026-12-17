@@ -1,8 +1,9 @@
 # Paired computers in user mode: a node that runs as the person
 
 > **Status: design, with a slice plan and the [owner's decisions](#decided-by-the-owner) of
-> 2026-12-16. Slices 1 and 2 are built: `taskto node serve`, `pair`, `install`, `uninstall` and `doctor`
-> run as the person on Linux and macOS.** This is the first install
+> 2026-12-16. Slices 1, 2 and 4 are built: `taskto node serve`, `pair`, `install`, `uninstall` and
+> `doctor` run as the person on Linux and macOS, and `serve`, `pair`, `install`, `uninstall` and
+> `doctor` run as the person on Windows too.** This is the first install
 > of a paired computer on macOS, Linux and Windows. It needs no administrator rights. The
 > hardened install of [paired-computers.md](paired-computers.md) (a root supervisor, a gate under
 > a second account, the protected handoff) becomes the optional **protected** install. It is
@@ -181,7 +182,7 @@ today: nothing is dialled until `taskto node uninstall`.
 | `taskto cli-helper`, then a CLI | the person | started per turn as today: an environment built from nothing, `no_new_privs` on Linux, the held program, the parent watch on macOS (from the open CLI process-side work for macOS), and a job object on Windows |
 | Chrome | the person | the dedicated profile, its own sandbox on, `--remote-debugging-pipe`, behind the filter |
 | `caffeinate` or `systemd-inhibit` | the person | only while a turn runs ([Keeping awake](#keeping-the-computer-awake-during-a-turn)) |
-| `taskto-node.exe` (Windows only) | the person | the keeper: starts `taskto.exe node serve` with no window, in a kill-on-close job, and restarts it |
+| `taskto-node.exe` (Windows only) | the person | the keeper: starts `taskto.exe node serve` with no window and restarts it |
 
 ### One computer, one install
 
@@ -285,17 +286,27 @@ the same source:
 
 - `taskto.exe`, the console program, as today;
 - `taskto-node.exe`, the same code linked as a GUI program (`-H windowsgui`), which runs only as
-  the **keeper**. It holds a per-user lock (an exclusive open of `<state>\keeper.lock`), creates a
-  job with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, starts `taskto.exe node serve` in it with
-  `CREATE_NO_WINDOW`, and starts it again after it exits, with the protected supervisor's
-  doubling wait (`supervise_loop_unix.go`'s schedule, from one second to thirty). When the keeper
-  ends, the job ends the node and everything the node started.
+  the **keeper**. It holds a per-user lock (an exclusive open of `<state>\keeper.lock`), starts
+  `taskto.exe node serve` with `CREATE_NO_WINDOW`, and starts it again after it exits, with the
+  protected supervisor's doubling wait (`supervise_loop_unix.go`'s schedule, from one second to
+  thirty). The keeper puts the node in no job, because every CLI the node starts is in a job of its
+  own that carries UI limits, and a job with UI limits cannot nest inside another. Instead the
+  keeper tells the node its own process id and creation time, and the node ends, which ends its
+  CLIs' jobs, when that process is gone. A permanent failure (the program missing or not a
+  trusted `.exe` of the person's, the node refusing to run with exit code 78, a program that
+  cannot be started five times in a row) stops the keeper with the reason in `logs\node.log`,
+  and doctor then says the keeper is not running.
 
 The Run value is `"%LOCALAPPDATA%\taskto\node\bin\taskto-node.exe" keep`, written with
 `REG_EXPAND_SZ` quoting by the standard library, never built from a user string. The install
-starts the keeper at once with `CREATE_BREAKAWAY_FROM_JOB` and no window. Uninstall signals the
-keeper (a named event in the person's session namespace that only the person's SID may open),
-waits for it, and then removes the value and the files. The node runs while the person is signed
+starts the keeper at once with `CREATE_BREAKAWAY_FROM_JOB` and no window. Uninstall takes
+`keeper.lock` and `serve.lock` itself: if the keeper holds its lock, it writes a stop marker
+(`keeper.stop`, in the private state directory, so it works across the person's sessions) which
+the keeper checks every 100 milliseconds, waits for both locks, and holds them while it removes
+the value, the credential and the programs. A keeper or node that will not stop makes the
+uninstall fail before anything is removed, and a keeper that starts meanwhile finds its lock
+taken and leaves. `--forget` also removes every other file of the state directory, which holds
+the work folders and the CLIs' sign-ins. The node runs while the person is signed
 in, as the Windows note's question 2 already decided.
 
 **What the Windows note already gives.** Private files with `internal/winsec`, which is on
@@ -788,14 +799,39 @@ mode and can start today.
   socket in the private state directory, as the Windows note's IPC table says.
 - The separator-aware read-only policy ([Turns](#turns)) and the Windows elevation warning in
   consent and doctor ([Pairing](#pairing)).
+- **Built in this slice.** `internal/nodes/user_mode_windows.go` (the state under
+  `%LOCALAPPDATA%\taskto\node` and the credential on `winsec`, the instance lock, `serve`,
+  `pair` and `unpair`, which share `user_mode.go` with Unix), `node_options_windows.go` (the
+  worker: `cliworker.WindowsNode` on the held `claude.exe`, and the start sweep of leftover turn
+  folders), `keeper_windows.go` and `user_install_windows.go` (the keeper, install, uninstall and
+  doctor). The keeper starts the node with an environment of `SystemRoot`, `windir` and its own
+  process id and creation time only, and writes `logs\node.log`, capped.
+  Install copies `taskto.exe` and the `taskto-node.exe` that sits beside it into `bin\`, writes the
+  Run value as `REG_EXPAND_SZ` from a fixed template, and starts the keeper. Uninstall stops it
+  through a marker file and the two locks, then removes the value, the credential and the
+  programs (and every other file of the state with `--forget`), as the Unix uninstall does.
+- **Not in this slice.** The browser on Windows (slice 5 mounts it), `taskto node settings` and `update`
+  (slice 6), and the CLIs other than Claude Code. A Windows turn asks for permission through
+  Claude Code's own prompt on its standard input and output. `taskto.exe cli-approve` and
+  `cli-helper` are dispatched on Windows, and the approval hook's transport is an `AF_UNIX` socket
+  in the private state directory (`internal/cliworker/approve.go`), but no Windows turn installs a
+  hook yet. The node does not advertise Claude Code as found, because the sign-in, status and
+  logout routes are not mounted on Windows yet (slice 6 wires them), so a Windows computer has no
+  usable CLI account until then. The turn path refuses Claude's file tools on the node's state
+  directory (outside the conversation's own folder) without asking, and the socket of the
+  approval hook, with its folder, gets a private DACL that is set and verified
+  (`winsec.Private.Restrict`).
 - **Tests on `windows-latest`:** the in-process pair end to end as in slice 1 (pair, connect, a
-  CLI turn with the fake CLIs, the revoke). **A real child approval goes through the official
-  entry point**: a fake CLI's hook runs `taskto.exe cli-approve`, the question reaches the test
-  server, and the answer comes back. An out-of-folder path on the same volume is asked, not
-  allowed. The elevation warning shows. The keeper restarts a killed node, and its exit ends
-  the node's job. The Run value and the files are removed by uninstall. The runner's elevated token
-  is refused, and a child started with a `LUA_TOKEN`-filtered token passes (the Windows note's
-  harness).
+  CLI turn with the fake CLIs, the revoke). **The approval hook goes through the official entry
+  point**: `taskto.exe cli-approve` runs, the question reaches a worker's Unix socket, and the
+  answer comes back, and a missing worker is a denial. An out-of-folder path on the same volume
+  is asked, not allowed. The elevation warning shows in consent for Windows and only for Windows,
+  and in doctor for an account in Administrators. The keeper restarts a killed node, and its exit
+  ends the node. The Run value, the credential and the programs are removed by uninstall, the files
+  too with `--forget`. The Windows tests run in `windows-stack.yml`, which also runs for pull
+  requests to `main`, and never in `ci.yml`, whose success the release and the updater need. The runner's elevated
+  token is refused, and a child started with a `LUA_TOKEN`-filtered token passes (the Windows
+  note's harness).
 
 ### 5. The browser on Windows
 
@@ -803,7 +839,29 @@ The Windows note's slice 10 without the session-0 and supervisor parts: Chrome f
 handles, the profile under `winsec`, the job, and the filter's and guard's tests run on Windows
 with a real Chrome.
 
+- **Built in this slice.** The node's session (`windowsSession.serve`) mounts
+  `NewWindowsBrowserAPI` in front of the worker's routes when `NodeOptions.serve` asks for it
+  (the user-mode node does; the gate's session-0 path does not): `/browser/` answers only the
+  paired user and identity, as on Unix, the profile is under the node's private state directory
+  (`browser\`, held and checked with `winsec.Private`), Chrome starts in the job over inherited
+  pipe handles, and the filter and the guard stand in front of every tab. Chrome is found in
+  Program Files and `%LOCALAPPDATA%`; there is no `--chrome` flag on Windows yet.
+- **Tests on `windows-latest`** (`internal/nodes/browser_windows_test.go`, run by
+  `windows-stack.yml`): the four routes with a real Chrome end to end (status, start, a page on a
+  private address never fetched, stop, the testing profile removed), the browser's folders private
+  while Chrome runs, a start refused on a profile folder that everyone can write, and the routes
+  absent from a session without the browser and closed to a wrong identity or user.
+
 ### 6. Releases for nodes
+
+**Built.** `internal/nodes/update` (the manifest, `Source`, the staged archive, the swaps),
+`internal/nodes/user_update_unix.go` (`taskto node update [--check]`, the node's own request
+handling and daily check, the `updates` setting), `.github/scripts/node-release.sh` and
+`.github/scripts/nodepack`, the `node-assets` job of `release.yml`, `deploy/install-node.sh` and
+`.ps1`, the `behind` flag of `GET /api/me/nodes`, and the pairing dialog's installer commands.
+The Windows swap and repair steps are in `internal/nodes/update` and tested there; the
+Windows node's command, the keeper and the `taskto-node.exe` step wait for slice 4. The key's
+one-time setup is in [releasing.md](releasing.md#one-time-setup-of-the-signing-key).
 
 - `release.yml`: a job after the tag that builds five archives (Linux and Windows on x64 and
   arm64, macOS on arm64; plus `taskto-node.exe`), writes `SHA256SUMS` and the manifest, signs it in a protected

@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/nodes/update"
 	"taskto.ai/taskto/internal/ratelimit"
 )
 
@@ -35,6 +36,7 @@ func (s *Service) list(ctx context.Context, user int64) (NodeList, error) {
 	}
 	for i := range nodes {
 		nodes[i].Online = nodes[i].Confirmed && s.reg.Client(user, nodes[i].ID) != nil
+		nodes[i].Behind = update.Older(nodes[i].Version, s.serverVersion())
 	}
 	return NodeList{Nodes: nodes, WorkspacesOff: off}, nil
 }

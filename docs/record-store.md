@@ -9,7 +9,7 @@ toward the storage quota (through the routes and the agent's tools alike, which 
 export and import, a deleted account's rows kept with no creator (see "Export, backup and
 deleted accounts"), and a delete that is a tombstone, restored by whoever may change the record,
 until the retention sweep removes it (migration 0151). The HTTP routes (step 4) are built: see [the routes](#the-routes); so are the agent's tools and `taskto records` (step 5,
-[below](#the-agent-tools)). The apps' move and public links are not. The page
+[below](#the-agent-tools)). The apps' move is built too (migrations 0155 to 0157; 0294 drops the frozen copies of the old tables); public links are not. The page
 says what a saved-data store would be, who may see which record, and how the apps' records move into it. The access model it copies is the one the server has
 today; the checks it names are real code, and so are the four tables below.
 
@@ -28,7 +28,7 @@ today; the checks it names are real code, and so are the four tables below.
 
 ## Why
 
-The apps keep their own records (`app_rows`, see
+Before the move below, the apps kept their own records (`app_rows`, see
 [Records: revisions, history and deleting](api.md#records-revisions-history-and-deleting)), and
 an app is the only way to change them: a screen of the app, its record actions, or the agent's
 app tools (search and a person's export read them too, through the same scopes). A small
@@ -667,8 +667,8 @@ routes work.
   apps' reads working until they read through the store. Migration 0157 drops the views, their
   triggers and `app_row_ids` once the apps read through the store, and moves the two search
   triggers that queued an app's records on release and archive to `records`; no server code
-  reads or writes the old names (a test checks), and no schema object names them but the
-  frozen copies. The store's counter alone gives ids from then on.
+  reads or writes the old names (a test checks). The store's counter alone gives ids from then
+  on.
 - An app's records and history keep the rules the old tables had (migration 0156): a history
   entry of an app's collection is never rewritten (only a deleted account or publication clears
   its column, and the history is deleted with its record by the sweep and the cap on
@@ -681,14 +681,12 @@ routes work.
   same rule the store's own collections follow. The apps keep only what is theirs: the role
   itself, asked of `internal/access` (`recordReads`). `countRows`, `rowCounts` and `sees` are
   gone.
-- `app_rows_moved` and `app_row_history_moved` are copies of the apps' records as they were
-  before the move, kept read-only for one release and dropped in the release after. They are
-  not a way back: a server of an earlier release refuses to start on a database with a migration
-  it doesn't know, and going back is restoring the backup taken before the upgrade
-  ([install.md](install.md#upgrade-and-rollback)). When the retention sweep purges a deleted
-  record from the store, it removes the record's copies with it, so a deleted record outlives
-  the operator's window in neither place; a copy can be deleted only once the store no longer
-  holds its record, or with its app or space.
+- `app_rows` and `app_row_history` are gone (migration 0294 dropped the last of them, the frozen
+  copies `app_rows_moved` and `app_row_history_moved` that 0156 kept read-only for one release).
+  They were never a way back: a server of an earlier release refuses to start on a database with
+  a migration it doesn't know, and going back is restoring the backup taken before the upgrade
+  ([install.md](install.md#upgrade-and-rollback)). No schema object names them (a test checks),
+  and the retention sweep removes a deleted record and its history from the store alone.
 - A published release and a draft see the same records, as the store promises. Today a draft's
   preview in the builder runs on sample rows the server never stores.
 

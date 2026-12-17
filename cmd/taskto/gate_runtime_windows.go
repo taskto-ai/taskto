@@ -1,0 +1,103 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+
+	"taskto.ai/taskto/internal/nodes"
+)
+
+var errProtectedNode = errors.New("the protected install of a paired computer needs Linux for now: run taskto node install, pair and serve as yourself")
+
+var errNodeSettingsWindows = errors.New("taskto node settings and update are not available on Windows yet")
+
+func runNodeGate(args []string) error {
+	nodes.NodeVersion = version
+	nodes.GateVersion = version
+	if len(args) == 0 {
+		return errors.New("usage: taskto node install | pair | serve | unpair | uninstall | doctor")
+	}
+	switch args[0] {
+	case "serve":
+		return runNodeServe(args[1:])
+	case "pair":
+		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.PairUser)
+	case "unpair":
+		return runNodeUnpair(args[1:])
+	case "install":
+		if len(args) != 1 {
+			return errors.New("usage: taskto node install")
+		}
+		return nodes.InstallNode(printLine)
+	case "uninstall":
+		return runNodeUninstall(args[1:])
+	case "doctor":
+		if len(args) != 1 {
+			return errors.New("usage: taskto node doctor")
+		}
+		return nodes.DoctorNode(os.Stdout)
+	case "settings", "update":
+		return errNodeSettingsWindows
+	}
+	return errProtectedNode
+}
+
+func printLine(line string) { fmt.Fprintln(os.Stdout, line) }
+
+func runNodeServe(args []string) error {
+	if len(args) != 0 {
+		return errors.New("usage: taskto node serve")
+	}
+	state, err := nodes.OpenNodeState()
+	if err != nil {
+		return err
+	}
+	err = nodes.ServeUser(nodes.NewNodeOptions(state), state)
+	_ = state.Close()
+	var permanent *nodes.PermanentError
+	if errors.As(err, &permanent) {
+		fmt.Fprintln(os.Stderr, "taskto node:", err)
+		os.Exit(nodes.ExitPermanent)
+	}
+	return err
+}
+
+func runNodeUnpair(args []string) error {
+	if len(args) != 0 {
+		return errors.New("usage: taskto node unpair")
+	}
+	state, err := nodes.OpenNodeState()
+	if err != nil {
+		return err
+	}
+	defer state.Close()
+	return nodes.UnpairUser(state, printLine)
+}
+
+func runNodeUninstall(args []string) error {
+	flags := flag.NewFlagSet("node uninstall", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	forget := flags.Bool("forget", false, "also remove the pairing")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 {
+		return errors.New("usage: taskto node uninstall [--forget]")
+	}
+	return nodes.UninstallNode(*forget, printLine)
+}
+
+func runKeep(args []string) int {
+	if len(args) != 0 {
+		return 2
+	}
+	state, err := nodes.OpenNodeState()
+	if err != nil {
+		return 1
+	}
+	defer state.Close()
+	if nodes.RunKeeper(state) != nil {
+		return 1
+	}
+	return 0
+}

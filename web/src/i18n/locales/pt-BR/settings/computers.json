@@ -59,10 +59,16 @@
       "lastSeen": "Última conexão {time}",
       "lastSeenFrom": "Última conexão {time}, de {address}",
       "installUser": "Roda como a sua conta",
+      "behindUser": "Atrás deste servidor: se esta versão tiver o comando, atualize com taskto node update; senão, baixe a versão mais nova e rode taskto node install de novo",
+      "behindProtected": "Atrás deste servidor: instale a versão mais nova neste computador e rode sudo taskto node install de novo",
+      "installerCommands": "Para baixar o taskto das versões publicadas e preparar este computador de uma vez (Linux e macOS), confira o instalador contra o checksum e rode-o. Ele instala o programa, cria o serviço e pareia o computador com o código abaixo.",
+      "installerCommandName": "os comandos do instalador",
       "userModeTitle": "Este computador roda como a sua conta",
       "userMode": "Este computador guarda a chave dele em um arquivo da sua conta. Um programa que você roda nele, inclusive um comando que um agente roda com a sua permissão, poderia ler a chave e se conectar como este computador enquanto ele está desconectado. Remova o computador aqui e a chave deixa de funcionar na hora. As configurações mostram quando e de onde o computador se conectou pela última vez.",
       "userModeOffline": "Se o computador estiver desconectado quando você o remover, uma tarefa do agente que já esteja rodando nele pode continuar por até o seu período de tolerância.",
       "userModeAllowAll": "Em uma conversa configurada para permitir tudo, um programa que tenha a chave daquela tarefa do agente poderia alterar coisas sem perguntar.",
+      "windowsElevationTitle": "Este computador roda Windows",
+      "windowsElevation": "No Windows, se a sua conta for de administrador, um comando que um agente roda pode obter direitos de administrador sem perguntar a você.",
       "workspaceOff": "{name} (as pessoas administradoras desativaram os computadores)"
     }
   }

@@ -14,22 +14,15 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"taskto.ai/taskto/internal/cliowner"
 )
 
 const (
-	serveLockName = "serve.lock"
-	nodeLogName   = "node.log"
-	nodeLogLimit  = 1 << 20
-	nodeLogKeep   = 256 << 10
+	nodeLogName  = "node.log"
+	nodeLogLimit = 1 << 20
+	nodeLogKeep  = 256 << 10
 )
-
-const userRecovery = "run taskto node unpair, then pair again"
-
-var errServeRunning = errors.New("a taskto node is already running for this account (taskto node serve, or the protected install): stop it first")
-
-var errUserModeProtected = errors.New("this computer has a protected install of the node: remove it with sudo taskto node uninstall first")
-
-const userInstall = "user"
 
 type userHost struct {
 	state      *NodeState
@@ -37,6 +30,7 @@ type userHost struct {
 	privileges func() error
 	endpoint   tunnelEndpoint
 	report     func(string)
+	updater    func(quiesce func() (func(), bool)) *nodeUpdater
 }
 
 func productionUserHost(state *NodeState) userHost {
@@ -46,6 +40,9 @@ func productionUserHost(state *NodeState) userHost {
 		privileges: checkNodePrivileges,
 		endpoint:   productionTunnelEndpoint(),
 		report:     func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) },
+		updater: func(quiesce func() (func(), bool)) *nodeUpdater {
+			return productionNodeUpdater(state, func(message string) { _, _ = fmt.Fprintf(os.Stderr, "taskto node: %s\n", message) }, quiesce)
+		},
 	}
 }
 
@@ -136,50 +133,29 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 	if err := capNodeLog(host.state.Root); err != nil {
 		host.report("the log could not be trimmed")
 	}
-	if opts.Sweep != nil {
-		if err := opts.Sweep(); err != nil {
-			return fmt.Errorf("stop what an earlier run left: %w", err)
-		}
-	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	gateSide, nodeSide := net.Pipe()
-	gateEnd, nodeEnd := make(chan error, 1), make(chan error, 1)
-	tunnel := host.tunnel(dir)
-	go func() { gateEnd <- tunnel.run(ctx, gateSide) }()
-	go func() { nodeEnd <- serveUserNode(ctx, opts, nodeSide) }()
-	var first, second error
-	select {
-	case first = <-gateEnd:
-		cancel()
-		_ = nodeSide.Close()
-		second = <-nodeEnd
-	case first = <-nodeEnd:
-		cancel()
-		_ = gateSide.Close()
-		second = <-gateEnd
+	if host.updater != nil {
+		probe := &IdleProbe{}
+		opts.Idle = probe
+		if updater := host.updater(probe.Quiesce); updater != nil {
+			updateDone := make(chan struct{})
+			defer func() {
+				cancel()
+				<-updateDone
+			}()
+			go func() {
+				defer close(updateDone)
+				if updater.run(ctx) {
+					cancel()
+				}
+			}()
+		}
 	}
-	if parent.Err() != nil {
-		return nil
-	}
-	return errors.Join(ignoreCanceled(first), ignoreCanceled(second))
-}
-
-func serveUserNode(ctx context.Context, opts NodeOptions, link net.Conn) error {
-	account, err := readPinFrame(link, pinCompleteWithin)
-	if err != nil {
-		_ = link.Close()
-		return fmt.Errorf("read the paired account: %w", err)
-	}
-	opts.Account = account
-	return opts.serve(ctx, link)
-}
-
-func ignoreCanceled(err error) error {
-	if errors.Is(err, context.Canceled) {
-		return nil
-	}
-	return err
+	return runUserMode(ctx, opts.Sweep, host.tunnel(dir), func(ctx context.Context, link net.Conn, account cliowner.Account) error {
+		opts.Account = account
+		return opts.serve(ctx, link)
+	})
 }
 
 func PairUser(server, code, name string, out func(string)) error {
@@ -191,34 +167,17 @@ func PairUser(server, code, name string, out func(string)) error {
 	return pairUserOn(context.Background(), productionUserHost(state), server, code, name, out, redeemUserPairing)
 }
 
-func redeemUserPairing(ctx context.Context, req pairRequest) (pairedNode, error) {
-	return redeemPairingAs(ctx, req, pairHTTPSClient, pairLoopbackClient, userInstall)
-}
-
 func pairUserOn(ctx context.Context, host userHost, server, code, name string, out func(string), redeem func(context.Context, pairRequest) (pairedNode, error)) error {
 	req := pairRequest{Server: server, Code: code, Name: name}
 	if err := req.validate(); err != nil {
-		return errors.New("the server address, the pairing code or the name is not valid")
+		return errUserPairRequest
 	}
 	dir, err := host.admit()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = dir.Close() }()
-	status, phrase := redeemAndKeep(ctx, gateCredentials{dir}, req, redeem)
-	switch status {
-	case pairPaired:
-		out(fmt.Sprintf("Paired. Confirm the computer in Settings when it shows this phrase: %s", phrase))
-		out("Then run: taskto node serve")
-		return nil
-	case pairRefused:
-		return errors.New("the server refused the code: it may be used, expired or wrong")
-	case pairAlreadyPaired:
-		return errors.New("this computer is already paired for this account: if it was rejected, removed or expired in Settings, run taskto node unpair, then pair again")
-	case pairBusy:
-		return errors.New("another pairing is in progress")
-	}
-	return errors.New("pairing failed: the server could not be reached or its reply was not valid")
+	return pairUserStore(ctx, gateCredentials{dir}, req, out, redeem)
 }
 
 func UnpairUser(state *NodeState, out func(string)) error {
@@ -247,7 +206,7 @@ func unpairUserOn(host userHost, out func(string)) error {
 			return err
 		}
 	}
-	out("This computer is no longer paired. Remove it in Settings too if it is still listed, then pair again with a new code.")
+	out(unpairedMessage)
 	return nil
 }
 

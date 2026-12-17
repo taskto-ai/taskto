@@ -73,17 +73,36 @@ workers' isolation, the worker's network, backups, the agent browser) and a secr
    Required CI must be green and review threads resolved before entering the merge queue.
    The queue checks the combined changes against current `main` and squash-merges them.
 
-CI runs only what a pull request can reach: a change to the web app alone skips the Go
-jobs, and a change to Go test code, docs or deploy scripts alone skips the web and end to end
-jobs. The end to end tests drive the server built with the web app in it, so they also run
-for every file that server is built from (its Go code, embedded files and migrations).
-`.github/scripts/ci-scope.sh` lists the paths; the web tests and the Go tests read each
-other's files, so those files, `.github/`, the module and package files, the translations
-and any path the script doesn't know run everything. Every required check still reports:
-a skipped job counts as passed. When the job that decides what to skip didn't succeed,
-nothing is skipped and `Go (test, build)` fails. Pushes to `main` and the merge queue's
-entries always run everything. A change that touches only the web app still runs the Go
-tests that check the web sources against the Go tree, in the Lint job.
+## Which checks run
+
+A pull request checks the changes it would add to `main`. The merge queue compares its
+combined commit with the base recorded for the group, so earlier entries in the group
+also contribute checks. Each push to `main` gets the full suite unless a newer commit
+supersedes it. Releases and the host updater require successful CI on the exact commit.
+
+The secret scan and reference check always run. [The path rules](.github/scripts/ci-scope.sh)
+combine checks across files. For example, changing a web component and the worker firewall
+runs both sets of checks.
+
+| Change in a pull request or merge group | Checks added |
+| --- | --- |
+| Web component or stylesheet | Biome, web and agent build and tests, Playwright |
+| Web unit test alone | Biome, web and agent build and tests |
+| Agent source | Go tests, Biome, web and agent build and tests, agent integration |
+| Docs | Go tests that include documentation checks. The installation and configuration guides also run web checks |
+| Worker firewall or network probe | Go tests, ShellCheck and the Docker network test |
+| Go test or fixture | Go tests and lint, plus the affected package's specialist jobs, such as the race detector for CLI accounts |
+| Server code or embedded files | Go tests, lint, Windows builds and tests, race detector, integration jobs and Playwright |
+
+The Go and web tests read some of each other's files, including translations and shared
+fixtures. Those changes run both sets of tests. When the Go suite is skipped, Lint runs
+the tests that check those dependencies. Files specific to Windows or macOS skip the
+Linux server integrations. Native macOS tests run in a separate workflow.
+
+Workflow changes, unknown paths and missing or empty diffs select everything. If path
+selection fails, all checks run and the required `Go (test, build)` check fails. That
+check also rejects a skipped Go job that the path rules selected. Other jobs skipped by
+their conditions still report to GitHub and satisfy their required checks.
 
 Docs and code comments explain the reasoning in the repository itself: don't refer to
 outside notes, chats or tickets that a reader can't open. CI's reference check

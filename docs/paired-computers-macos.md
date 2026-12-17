@@ -539,6 +539,10 @@ carry the runtime flag, doctor says so and the node does not start.
   same uid that connects first, or floods the socket, is closed in the time it takes to read two
   numbers; the node retries until its deadline. The node's own descriptor is `FD_CLOEXEC` and is never
   passed to a child.
+- **Ancestors of the gate directory.** Every directory above `/private/var/run/taskto-gate` must be root's,
+  closed to others by its mode bits and by its access list: an ancestor whose ACL has an allow entry for
+  write, add_file, add_subdirectory, delete_child, writeattr, writeextattr, writesecurity or chown, or whose
+  ACL cannot be read, is refused (read with the same `getattrlist` reader the CLI worker uses).
 - **The node's side** (`node_child_darwin.go`) inherits nothing: launchd starts it with no descriptor
   but the standard three, so it makes its own connection, after its protection (`PT_DENY_ATTACH`, the
   privilege check) and within the handshake timeout, retrying every 50 ms while the gate is not yet

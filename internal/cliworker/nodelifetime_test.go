@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -844,5 +845,29 @@ func TestAMissingSessionIsRetriedByTheContainerWorkerWhateverItsGroupDoes(t *tes
 	s.Session, s.Resume, s.FreshPrompt = "00000000-0000-4000-8000-00000000dead", true, "the story so far, then: hi"
 	if done := last(run(t, h.w, s)); done.Status != cliworker.StatusOK || len(clitest.Calls(t, dirs.Config(cliworker.Claude))) != 2 {
 		t.Fatalf("done = %+v", done)
+	}
+}
+
+func TestNodeCLIInheritsNoDescriptorTheNodeItselfInherited(t *testing.T) {
+	syscall.ForkLock.Lock()
+	pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	syscall.ForkLock.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(pair[0])
+	defer syscall.Close(pair[1])
+	for _, cli := range cliworker.CLIs {
+		t.Run(string(cli), func(t *testing.T) {
+			h := relayNode(t, &fakeRelay{})
+			h.dirs(t, 1, cli, clitest.Scenario{Probes: []string{"sockfds"}})
+			done := last(waitDone(t, h.start(t, nspec("inherited", 1, cli, "go")), 30*time.Second))
+			if done.Status != cliworker.StatusOK {
+				t.Fatalf("done = %+v", done)
+			}
+			if got := strings.TrimSpace(probeResult(done.Text, "sockfds")); got != "ok" {
+				t.Fatalf("the CLI inherited sockets: %q", got)
+			}
+		})
 	}
 }

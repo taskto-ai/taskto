@@ -32,6 +32,7 @@ const node = (over: Partial<ComputerNode>): ComputerNode => ({
   created_at: '2026-12-03T10:00:00.000Z',
   confirmed: false,
   workspaces: [],
+  behind: false,
   online: false,
   last_seen_at: null,
   last_address: null,
@@ -85,6 +86,43 @@ test('the list tells waiting from paired, names the workspaces served and refres
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
   await screen.findByText('No computers yet')
   expect(sent(calls, 'GET', '/api/me/nodes')).toHaveLength(2)
+})
+
+test('a computer that runs an older version than the server says it is behind, and one that does not says nothing', async () => {
+  fakeFetch({
+    'GET /api/me/nodes': {
+      body: {
+        nodes: [
+          node({ id: 8, name: 'Old laptop', confirmed: true, workspaces: [2], behind: true, install: 'user' }),
+          node({ id: 10, name: 'Old server', confirmed: true, workspaces: [2], behind: true, install: 'protected' }),
+          node({ id: 9, name: 'New laptop', confirmed: true, workspaces: [2] }),
+        ],
+      },
+    },
+  })
+  open()
+  await screen.findByText('Old laptop')
+  expect(screen.getAllByText(/Behind this server/)).toHaveLength(2)
+  expect(screen.getAllByText(/taskto node update/)).toHaveLength(1)
+  expect(screen.getAllByText(/sudo taskto node install again/)).toHaveLength(1)
+})
+
+test('the pairing dialog shows the installer with its checksum check beside the pairing commands', async () => {
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [] } },
+    'POST /api/me/nodes/pairing': { status: 201, body: made },
+  })
+  open()
+  await screen.findByText('No computers yet')
+  await ask('right-pass')
+  fireEvent.click(screen.getByRole('button', { name: 'Make a code' }))
+  await screen.findByText(CODE)
+  const text = document.body.textContent ?? ''
+  expect(text).toContain('curl -fsSLO https://github.com/taskto-ai/taskto/releases/latest/download/install-node.sh')
+  expect(text).toContain("grep ' install-node.sh$' SHA256SUMS | shasum -a 256 -c - &&")
+  expect(text).toContain(`SHA256SUMS &&`)
+  expect(text).toContain(`sh install-node.sh --server ${window.location.origin} --code ${CODE}`)
+  expect(text).not.toMatch(/curl[^\n]*\|\s*(ba)?sh/)
 })
 
 test('pairing asks for the password and the code, clears them, shows the code and the commands once, and forgets them on close', async () => {
@@ -309,6 +347,26 @@ test('the consent for a computer that runs as the account is shown for that kind
   cleanup()
   const protectedKind = await review('protected')
   expect(within(protectedKind.dialog).queryByText(/keeps its key in a file of your account/)).toBeNull()
+})
+
+test('the elevation warning is shown for a Windows computer and only for Windows', async () => {
+  const review = async (os: string) => {
+    fakeFetch({ 'GET /api/me/nodes': () => ({ body: { nodes: [node({ os, install: 'user' })] } }) })
+    const view = open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Check and accept Studio laptop' }))
+    const dialog = await screen.findByRole('dialog')
+    return { dialog, view }
+  }
+  const windows = await review('windows')
+  expect(within(windows.dialog).getByText(/administrator rights without asking you/)).toBeTruthy()
+  windows.view.unmount()
+  cleanup()
+  for (const os of ['linux', 'darwin']) {
+    const other = await review(os)
+    expect(within(other.dialog).queryByText(/administrator rights without asking you/)).toBeNull()
+    other.view.unmount()
+    cleanup()
+  }
 })
 
 test('a refused confirmation keeps the dialog, empties the secrets and can be tried again', async () => {

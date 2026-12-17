@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -118,26 +119,25 @@ func (p *conditionParser) unary() bool {
 	return false
 }
 
+var scopeFlags = strings.Fields("go web e2e golint race windows agent isolation service network install backup")
+
 func changesRuns() []changesRun {
 	var runs []changesRun
-	for _, goFlag := range []string{"true", "false"} {
-		for _, web := range []string{"true", "false"} {
-			for _, e2e := range []string{"true", "false"} {
-				runs = append(runs, changesRun{"success", map[string]string{"go": goFlag, "web": web, "e2e": e2e}})
+	for _, result := range []string{"success", "failure", "cancelled", "skipped"} {
+		runs = append(runs, changesRun{result, nil})
+		for _, selected := range scopeFlags {
+			out := make(map[string]string)
+			for _, flag := range scopeFlags {
+				out[flag] = strconv.FormatBool(flag == selected)
 			}
+			runs = append(runs, changesRun{result, out})
 		}
-	}
-	for _, result := range []string{"failure", "cancelled", "skipped"} {
-		runs = append(runs,
-			changesRun{result, nil},
-			changesRun{result, map[string]string{"go": "false", "web": "false", "e2e": "false"}},
-		)
 	}
 	return runs
 }
 
 func (r changesRun) needs(flag string) bool {
-	return r.result != "success" || r.out[flag] == "true"
+	return r.result != "success" || r.out[flag] != "false"
 }
 
 func conditionOf(lines []string, indent string) (string, bool) {
@@ -165,29 +165,29 @@ func workflowSteps(job []string) [][]string {
 func TestCIChangedEveryRequiredCheckRunsInFullWhenThePathsJobDidNotSucceed(t *testing.T) {
 	t.Parallel()
 	const workflow = ".github/workflows/ci.yml"
-	halves := map[string]string{
+	checks := map[string]string{
 		"go":                "go",
 		"go-rest":           "go",
-		"go-race":           "go",
-		"go-windows":        "go",
+		"go-race":           "race",
+		"go-windows":        "windows",
 		"js":                "web",
 		"web-e2e":           "e2e",
-		"agent-it":          "go",
-		"cli-isolation":     "go",
-		"node-user-service": "go",
-		"worker-network":    "go",
-		"install-start":     "go",
-		"backup-it":         "go",
+		"agent-it":          "agent",
+		"cli-isolation":     "isolation",
+		"node-user-service": "service",
+		"worker-network":    "network",
+		"install-start":     "install",
+		"backup-it":         "backup",
 	}
-	for job, half := range halves {
+	for job, flag := range checks {
 		cond, ok := conditionOf(workflowJobLines(t, workflow, job), "    ")
 		if !ok {
 			t.Errorf("the %s job has no condition", job)
 			continue
 		}
 		for _, run := range changesRuns() {
-			if got := evalJobCondition(t, cond, run); got != run.needs(half) {
-				t.Errorf("the %s job with changes %q and outputs %v runs = %v, want %v", job, run.result, run.out, got, run.needs(half))
+			if got := evalJobCondition(t, cond, run); got != run.needs(flag) {
+				t.Errorf("the %s job with changes %q and outputs %v runs = %v, want %v", job, run.result, run.out, got, run.needs(flag))
 			}
 		}
 	}
@@ -209,17 +209,18 @@ func TestCIChangedLintStepsRunInFullWhenThePathsJobDidNotSucceed(t *testing.T) {
 	t.Parallel()
 	steps := workflowSteps(workflowJobLines(t, ".github/workflows/ci.yml", "lint"))
 	rules := map[string]func(changesRun) bool{
-		"- uses: actions/checkout@":       func(changesRun) bool { return true },
-		"- uses: actions/setup-go@":       func(changesRun) bool { return true },
-		"- name: golangci-lint":           func(r changesRun) bool { return r.needs("go") },
-		"- name: Build and vet for macOS": func(r changesRun) bool { return r.needs("go") },
-		"- name: References":              func(changesRun) bool { return true },
-		"- name: Cross-tree guard":        func(r changesRun) bool { return r.result != "success" || r.out["go"] != "true" },
-		"- name: shellcheck":              func(r changesRun) bool { return r.needs("go") },
-		"- uses: actions/setup-node@":     func(r changesRun) bool { return r.needs("web") },
-		"- name: Install pnpm":            func(r changesRun) bool { return r.needs("web") },
-		"- run: pnpm install":             func(r changesRun) bool { return r.needs("web") },
-		"- name: Biome":                   func(r changesRun) bool { return r.needs("web") },
+		"- uses: actions/checkout@":            func(changesRun) bool { return true },
+		"- uses: actions/setup-go@":            func(changesRun) bool { return true },
+		"- name: Cache golangci-lint analysis": func(r changesRun) bool { return r.needs("golint") },
+		"- name: golangci-lint":                func(r changesRun) bool { return r.needs("golint") },
+		"- name: Build and vet for macOS":      func(r changesRun) bool { return r.needs("golint") },
+		"- name: References":                   func(changesRun) bool { return true },
+		"- name: Cross-tree guard":             func(r changesRun) bool { return r.result != "success" || r.out["go"] != "true" },
+		"- name: shellcheck":                   func(r changesRun) bool { return r.needs("go") },
+		"- uses: actions/setup-node@":          func(r changesRun) bool { return r.needs("web") },
+		"- name: Install pnpm":                 func(r changesRun) bool { return r.needs("web") },
+		"- run: pnpm install":                  func(r changesRun) bool { return r.needs("web") },
+		"- name: Biome":                        func(r changesRun) bool { return r.needs("web") },
 	}
 	seen := map[string]bool{}
 	for _, step := range steps {
@@ -336,7 +337,7 @@ func TestCIChangedTheCrossTreeGuardRunsTheTestsThatReadBothTrees(t *testing.T) {
 			t.Errorf("the guard step's -run alternative %q matches no test of cmd/taskto", alt)
 		}
 	}
-	for _, want := range []string{"TestEveryGoFileTheWebAndAgentSourcesReadRunsTheWebJobsToo", "TestEveryWebAndAgentFileTheGoTestsReadRunsTheGoJobsToo", "TestCIScopeSkipsOnlyTheHalfAChangeCannotReach"} {
+	for _, want := range []string{"TestEveryGoFileTheWebAndAgentSourcesReadRunsTheWebJobsToo", "TestEveryWebAndAgentFileTheGoTestsReadRunsTheGoJobsToo", "TestCIScopeSelectsTheChecksAChangeCanReach"} {
 		matched := false
 		for _, alt := range strings.Split(m[1], "|") {
 			matched = matched || regexp.MustCompile(alt).MatchString(want)
@@ -363,7 +364,7 @@ func TestCIChangedEveryOutputAConditionReadsIsExportedByThePathsJob(t *testing.T
 			inOutputs = false
 		}
 	}
-	for _, flag := range []string{"go", "web", "e2e"} {
+	for _, flag := range scopeFlags {
 		if want := "${{ steps.scope." + "outputs." + flag + " }}"; exported[flag] != want {
 			t.Errorf("the changes job exports %s as %q, want %q", flag, exported[flag], want)
 		}
@@ -392,7 +393,7 @@ func TestCIChangedEveryOutputAConditionReadsIsExportedByThePathsJob(t *testing.T
 
 func runChangesStep(t *testing.T, event string, changed map[string]string, parents int) string {
 	t.Helper()
-	script := workflowStep(t, ".github/workflows/ci.yml", "Which halves of CI this change needs")
+	script := workflowStep(t, ".github/workflows/ci.yml", "Select checks for the changed paths")
 	dir := t.TempDir()
 	git := func(args ...string) {
 		t.Helper()
@@ -418,6 +419,16 @@ func runChangesStep(t *testing.T, event string, changed map[string]string, paren
 	write("README.txt", "base\n", 0o644)
 	git("add", "-A")
 	git("commit", "-q", "-m", "base")
+	base := ""
+	if event == "merge_group" && parents > 0 {
+		rev := exec.Command("git", "rev-parse", "HEAD")
+		rev.Dir = dir
+		raw, err := rev.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		base = strings.TrimSpace(string(raw))
+	}
 	switch parents {
 	case 1:
 		for name, text := range changed {
@@ -433,7 +444,7 @@ func runChangesStep(t *testing.T, event string, changed map[string]string, paren
 		git("add", "-A")
 		git("commit", "-q", "-m", "change")
 		git("switch", "-q", "main")
-		write("other.txt", "main moved\n", 0o644)
+		write("deploy/worker-firewall.sh", "earlier entry\n", 0o644)
 		git("add", "-A")
 		git("commit", "-q", "-m", "main moved")
 		git("merge", "-q", "--no-ff", "-m", "merge", "side")
@@ -441,7 +452,7 @@ func runChangesStep(t *testing.T, event string, changed map[string]string, paren
 	outFile := filepath.Join(t.TempDir(), "output")
 	cmd := exec.Command("bash", "-e", "-c", script)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "EVENT="+event, "GITHUB_OUTPUT="+outFile)
+	cmd.Env = append(os.Environ(), "EVENT="+event, "QUEUE_BASE="+base, "GITHUB_OUTPUT="+outFile)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("the step for %s failed: %v\n%s", event, err, out)
 	}
@@ -449,15 +460,29 @@ func runChangesStep(t *testing.T, event string, changed map[string]string, paren
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.Join(strings.Fields(string(raw)), " ")
+	values := strings.Fields(string(raw))
+	if len(values) != len(scopeFlags) {
+		t.Fatalf("unexpected outputs %q", raw)
+	}
+	var enabled []string
+	for i, flag := range scopeFlags {
+		switch values[i] {
+		case flag + "=true":
+			enabled = append(enabled, flag)
+		case flag + "=false":
+		default:
+			t.Fatalf("bad output for %s in %q", flag, raw)
+		}
+	}
+	return strings.Join(enabled, " ")
 }
 
-func TestCIChangedOnlyAPullRequestSkipsAnything(t *testing.T) {
+func TestCIChangedChecksTheWholeQueueEntryAndAlwaysRunsEverythingOnMain(t *testing.T) {
 	needTools(t, "bash", "git")
 	const (
-		everything = "go=true web=true e2e=true"
-		goOnly     = "go=true web=false e2e=false"
-		webOnly    = "go=false web=true e2e=true"
+		everything = "go web e2e golint race windows agent isolation service network install backup"
+		goOnly     = "go"
+		webOnly    = "web e2e"
 	)
 	goChange := map[string]string{"docs/api.md": "a doc\n"}
 	webChange := map[string]string{"web/src/x.ts": "export {}\n"}
@@ -475,8 +500,11 @@ func TestCIChangedOnlyAPullRequestSkipsAnything(t *testing.T) {
 		{"push", goChange, 1, everything},
 		{"push", goChange, 2, everything},
 		{"push", webChange, 2, everything},
-		{"merge_group", goChange, 2, everything},
-		{"merge_group", webChange, 2, everything},
+		{"merge_group", goChange, 2, "go network"},
+		{"merge_group", webChange, 2, "go web e2e network"},
+		{"merge_group", webChange, 1, webOnly},
+		{"merge_group", nil, 1, everything},
+		{"merge_group", nil, 0, everything},
 		{"workflow_dispatch", goChange, 1, everything},
 	}
 	for _, c := range cases {

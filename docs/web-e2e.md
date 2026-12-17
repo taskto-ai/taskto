@@ -4,12 +4,15 @@ The web app has unit tests (Vitest, in `web/src/`), and on top of them a handful
 **end to end tests**: a real Chromium, driven by [Playwright](https://playwright.dev), against the
 real server binary with the web app built into it. They are the only tests that cross every layer
 at once: the built bundle, the service worker, the HTTP API, SQLite and the knowledge base's git
-repository. CI runs them (`web-e2e` in `.github/workflows/ci.yml`) for a pull request that changes the web
-app or anything the server they drive is built from (its Go code, its embedded files, its
-migrations, the translations, the agent's files and the workflows), for every push to `main` and every
-merge queue entry, and whenever the job that decides what to skip didn't succeed or a path isn't known
-to `.github/scripts/ci-scope.sh`. A pull request that changes only Go test code, docs or deploy
-scripts skips them, and the skipped check counts as passed.
+repository.
+
+The `web-e2e` job in [CI](../.github/workflows/ci.yml) runs on every push to `main`.
+For a pull request or a merge group it runs when the combined changes touch the web app,
+the browser scenarios or the Linux server they drive, including embedded files and
+migrations. Web unit tests, Go tests, agent files, docs, deployment scripts and Go files
+specific to macOS or Windows can change on their own without starting Chromium. Workflow
+changes, unknown paths and missing or failed change detection run the suite in full.
+See [the path rules](../.github/scripts/ci-scope.sh).
 
 They need **no agent runtime, no model and no network** beyond downloading the browser.
 

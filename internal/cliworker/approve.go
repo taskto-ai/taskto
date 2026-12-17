@@ -67,7 +67,7 @@ func (w *Worker) listenApprovals() error {
 		return err
 	}
 	if info, err := os.Lstat(path); err == nil {
-		if info.Mode().Type() != os.ModeSocket {
+		if !staleSocket(info.Mode()) {
 			return fmt.Errorf("%s exists and isn't a socket", path)
 		}
 		if err := os.Remove(path); err != nil {
@@ -82,7 +82,7 @@ func (w *Worker) listenApprovals() error {
 	if w.cfg.Isolation != nil {
 		mode = 0o666
 	}
-	if err := os.Chmod(path, mode); err != nil {
+	if err := restrictSocket(path, mode); err != nil {
 		ln.Close()
 		return err
 	}

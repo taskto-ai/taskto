@@ -17,7 +17,7 @@ func TestTheAppsOldNamesAndTheirCounterAreGoneAndTheStoreKeepsGivingNewIds(t *te
 	if err := sqlDB.QueryRow(`SELECT seq FROM sqlite_sequence WHERE name = 'records'`).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Migrate(ctx, sqlDB); err != nil {
+	if _, err := migrate(ctx, sqlDB, upTo(t, 157)); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := sqlDB.Query(`SELECT type || ' ' || name FROM sqlite_master
