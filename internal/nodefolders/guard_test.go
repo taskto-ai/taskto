@@ -1,0 +1,278 @@
+package nodefolders_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"taskto.ai/taskto/internal/nodefolders"
+)
+
+func skipWithoutLinks(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("links need privileges on Windows")
+	}
+}
+
+func (r *rig) shareOnly(path string) {
+	r.src.set(nodefolders.Folder{ID: readWriteID, Label: "Projects", Path: path, Write: true})
+}
+
+func (r *rig) refusedAsGone(path string) {
+	r.t.Helper()
+	ctx := context.Background()
+	if listed, err := r.client.Folders(ctx); err != nil || len(listed) != 0 {
+		r.t.Fatalf("the folder is still listed: %v, %v", listed, err)
+	}
+	if _, err := r.client.List(ctx, readWriteID, path); !errors.Is(err, nodefolders.ErrFolderGone) {
+		r.t.Fatalf("list: %v", err)
+	}
+	if _, err := r.client.Read(ctx, readWriteID, "credential", 0, 10); !errors.Is(err, nodefolders.ErrFolderGone) {
+		r.t.Fatalf("read: %v", err)
+	}
+	if _, err := upload(r, readWriteID, "planted.txt", []byte("x"), true); !errors.Is(err, nodefolders.ErrFolderGone) {
+		r.t.Fatalf("write: %v", err)
+	}
+}
+
+func TestAFolderReplacedByALinkToTheStateIsRefused(t *testing.T) {
+	skipWithoutLinks(t)
+	r := newRig(t)
+	ctx := context.Background()
+	if _, err := r.client.List(ctx, readWriteID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(r.shared); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(r.state, r.shared); err != nil {
+		t.Fatal(err)
+	}
+	r.shareOnly(r.shared)
+	r.refusedAsGone("")
+	if _, err := os.Stat(filepath.Join(r.state, "planted.txt")); err == nil {
+		t.Fatal("a file was written into the state directory")
+	}
+}
+
+func TestAFolderThatHoldsTheStateIsRefused(t *testing.T) {
+	r := newRig(t)
+	r.shareOnly(r.base)
+	r.refusedAsGone("state")
+}
+
+func TestAFolderInsideTheStateIsRefused(t *testing.T) {
+	r := newRig(t)
+	inside := filepath.Join(r.state, "inner")
+	if err := os.Mkdir(inside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r.shareOnly(inside)
+	r.refusedAsGone("")
+}
+
+func TestAFolderBehindALinkedParentIsRefused(t *testing.T) {
+	skipWithoutLinks(t)
+	r := newRig(t)
+	parent := filepath.Join(r.base, "parent")
+	elsewhere := filepath.Join(r.base, "elsewhere")
+	for _, dir := range []string{filepath.Join(parent, "folder"), filepath.Join(elsewhere, "folder")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.shareOnly(filepath.Join(parent, "folder"))
+	if _, err := r.client.List(context.Background(), readWriteID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(parent); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, parent); err != nil {
+		t.Fatal(err)
+	}
+	r.refusedAsGone("")
+}
+
+func TestAnExistingUploadAreaLosesNoFileTheNodeDidNotMake(t *testing.T) {
+	skipWithoutLinks(t)
+	r := newRig(t)
+	area := filepath.Join(r.shared, nodefolders.ReservedDir)
+	r.write(r.shared, nodefolders.ReservedDir+"/notes.txt", "mine")
+	r.write(r.shared, nodefolders.ReservedDir+"/inner/deep.txt", "mine too")
+	r.write(r.outside, "precious.txt", "precious")
+	mine := strings.Repeat("a", 32) + ".part"
+	r.write(r.shared, nodefolders.ReservedDir+"/"+mine, "stale")
+	linked := strings.Repeat("b", 32) + ".json"
+	if err := os.Symlink(filepath.Join(r.outside, "precious.txt"), filepath.Join(area, linked)); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	for _, name := range []string{"notes.txt", "inner/deep.txt", mine} {
+		if err := os.Chtimes(filepath.Join(area, filepath.FromSlash(name)), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := upload(r, readWriteID, "a.txt", []byte("a"), false); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"notes.txt", "inner/deep.txt"} {
+		if _, err := os.Stat(filepath.Join(area, filepath.FromSlash(name))); err != nil {
+			t.Errorf("%s was removed: %v", name, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(r.outside, "precious.txt")); err != nil {
+		t.Errorf("a file behind a link was removed: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(area, mine)); err == nil {
+		t.Error("the node's own stale part was kept")
+	}
+}
+
+func TestALinkToTheUploadAreaIsNoWayIn(t *testing.T) {
+	skipWithoutLinks(t)
+	r := newRig(t)
+	ctx := context.Background()
+	if _, err := upload(r, readWriteID, "a.txt", []byte("a"), false); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(r.shared, nodefolders.ReservedDir))
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("the upload area holds %v, %v", entries, err)
+	}
+	if err := os.Symlink(nodefolders.ReservedDir, filepath.Join(r.shared, "alias")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(r.shared, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", nodefolders.ReservedDir), filepath.Join(r.shared, "sub", "alias")); err != nil {
+		t.Fatal(err)
+	}
+	for _, alias := range []string{"alias", "sub/alias"} {
+		if _, err := r.client.List(ctx, readWriteID, alias); !errors.Is(err, nodefolders.ErrInvalid) {
+			t.Errorf("list of %s: %v", alias, err)
+		}
+		if _, err := r.client.Read(ctx, readWriteID, alias+"/"+entries[0].Name(), 0, 10); !errors.Is(err, nodefolders.ErrInvalid) {
+			t.Errorf("read through %s: %v", alias, err)
+		}
+		if _, err := upload(r, readWriteID, alias+"/x.part", []byte("x"), true); !errors.Is(err, nodefolders.ErrInvalid) {
+			t.Errorf("write through %s: %v", alias, err)
+		}
+	}
+}
+
+func TestAnEmptyFileUploads(t *testing.T) {
+	r := newRig(t)
+	got, err := upload(r, readWriteID, "empty.txt", nil, false)
+	if err != nil || got.Size != 0 {
+		t.Fatalf("upload %v, %v", got, err)
+	}
+	info, err := os.Stat(filepath.Join(r.shared, "empty.txt"))
+	if err != nil || info.Size() != 0 {
+		t.Fatalf("the file: %v, %v", info, err)
+	}
+}
+
+type lossy struct {
+	inner http.RoundTripper
+	lost  *bool
+}
+
+func (l lossy) RoundTrip(req *http.Request) (*http.Response, error) {
+	res, err := l.inner.RoundTrip(req)
+	if err == nil && *l.lost && strings.HasSuffix(req.URL.Path, "/finish") {
+		*l.lost = false
+		_ = res.Body.Close()
+		return nil, errors.New("the answer was lost")
+	}
+	return res, err
+}
+
+func TestALostFinishAnswerDoesNotTurnASuccessIntoAnExistingFile(t *testing.T) {
+	r := newRig(t)
+	data := []byte("the bytes that arrived")
+	lost := true
+	client := nodefolders.NewClient(&http.Client{Transport: lossy{inner: direct{h: r.h, identity: identity}, lost: &lost}}, user)
+	got, err := client.Upload(context.Background(), readWriteID, "kept.txt", false, bytes.NewReader(data), int64(len(data)))
+	if err != nil || got.Path != "kept.txt" || got.Size != int64(len(data)) {
+		t.Fatalf("upload %v, %v", got, err)
+	}
+	if lost {
+		t.Fatal("the answer was never lost")
+	}
+	if written, _ := os.ReadFile(filepath.Join(r.shared, "kept.txt")); !bytes.Equal(written, data) {
+		t.Fatalf("the file holds %q", written)
+	}
+}
+
+func TestAFileCreatedWhileLinkingFailsIsNeverReplaced(t *testing.T) {
+	r := newRig(t)
+	restore := nodefolders.SetLinkFile(func(_ *os.Root, _, to string) error {
+		if err := os.WriteFile(filepath.Join(r.shared, to), []byte("theirs"), 0o644); err != nil {
+			t.Error(err)
+		}
+		return errors.New("links are not supported here")
+	})
+	defer restore()
+	if _, err := upload(r, readWriteID, "race.txt", []byte("ours"), false); !errors.Is(err, nodefolders.ErrExists) {
+		t.Fatalf("upload: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(r.shared, "race.txt")); string(got) != "theirs" {
+		t.Fatalf("the file holds %q", got)
+	}
+}
+
+func TestAWriteWithoutLinksStillPlacesTheFile(t *testing.T) {
+	r := newRig(t)
+	restore := nodefolders.SetLinkFile(func(*os.Root, string, string) error { return errors.New("links are not supported here") })
+	defer restore()
+	if _, err := upload(r, readWriteID, "plain.txt", []byte("ours"), false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(r.shared, "plain.txt")); string(got) != "ours" {
+		t.Fatalf("the file holds %q", got)
+	}
+	entries, _ := os.ReadDir(filepath.Join(r.shared, nodefolders.ReservedDir))
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".part") {
+			t.Fatalf("a part is left: %s", e.Name())
+		}
+	}
+}
+
+func TestADirectoryThatIsNotTheOneNamedIsRefused(t *testing.T) {
+	r := newRig(t)
+	root, err := os.OpenRoot(r.outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	named := nodefolders.Folder{ID: readWriteID, Label: "Projects", Path: r.shared, Write: true}
+	if err := r.src.Guard().Admit(root, named); !errors.Is(err, nodefolders.ErrFolderGone) {
+		t.Fatalf("admitted another directory than the one named: %v", err)
+	}
+}
+
+func TestAFolderReplacedByALinkToAnotherFolderIsRefused(t *testing.T) {
+	skipWithoutLinks(t)
+	r := newRig(t)
+	r.write(r.outside, "secret.txt", "secret")
+	if err := os.Remove(r.shared); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(r.outside, r.shared); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.client.Read(context.Background(), readWriteID, "secret.txt", 0, 10); !errors.Is(err, nodefolders.ErrFolderGone) {
+		t.Fatalf("read through a replaced folder: %v", err)
+	}
+}

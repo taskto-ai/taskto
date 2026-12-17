@@ -126,9 +126,20 @@ func (h *handler) list(w http.ResponseWriter, _ *http.Request) {
 	}
 	out := Folders{Folders: []Info{}}
 	for _, f := range folders {
-		out.Folders = append(out.Folders, f.Info())
+		if h.admitted(f) {
+			out.Folders = append(out.Folders, f.Info())
+		}
 	}
 	writeJSON(w, out)
+}
+
+func (h *handler) admitted(f Folder) bool {
+	root, err := os.OpenRoot(f.Path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = root.Close() }()
+	return h.source.Guard().Admit(root, f) == nil
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -161,6 +172,10 @@ func (h *handler) in(next inFolder) http.HandlerFunc {
 				return
 			}
 			defer func() { _ = root.Close() }()
+			if h.source.Guard().Admit(root, f) != nil {
+				refuse(w, ErrFolderGone)
+				return
+			}
 			next(w, r, root, f)
 			return
 		}
@@ -187,7 +202,7 @@ func (h *handler) entries(w http.ResponseWriter, r *http.Request, root *os.Root,
 	if !decode(w, r, &req) {
 		return
 	}
-	rel, err := Relative(req.Path)
+	rel, err := Resolve(root, req.Path)
 	if err != nil {
 		refuse(w, err)
 		return
@@ -205,7 +220,7 @@ func (h *handler) read(w http.ResponseWriter, r *http.Request, root *os.Root, _ 
 	if !decode(w, r, &req) {
 		return
 	}
-	rel, err := Relative(req.Path)
+	rel, err := Resolve(root, req.Path)
 	if err != nil {
 		refuse(w, err)
 		return

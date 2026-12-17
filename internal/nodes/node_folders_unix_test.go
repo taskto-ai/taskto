@@ -251,3 +251,66 @@ func TestTheFolderHandlersIdentityHeaderIsTheNodesOwn(t *testing.T) {
 		t.Fatalf("%s and %s", nodefolders.IdentityHeader, IdentityHeader)
 	}
 }
+
+func TestTheStateIsRecognisedByIdentityAndNotOnlyByName(t *testing.T) {
+	r := newFolderRig(t)
+	swapped := filepath.Join(r.home, ".LOCAL", "state", "taskto")
+	if _, err := os.Stat(swapped); err != nil {
+		t.Skip("this filesystem tells names apart by case")
+	}
+	if nodefolders.Overlaps(swapped, r.statePath) {
+		t.Fatal("the names were taken for the same")
+	}
+	if _, err := AddNodeFolder(r.state, r.statePath, swapped, "state", true); err == nil {
+		t.Fatal("the state directory was shared under another spelling of its name")
+	}
+	if listed, _ := ListNodeFolders(r.state); len(listed) != 0 {
+		t.Fatalf("folders %v", listed)
+	}
+}
+
+func TestAFolderTurnedIntoALinkToTheStateIsNotServed(t *testing.T) {
+	r := newFolderRig(t)
+	shared := r.dir(t, "shared")
+	if err := os.WriteFile(filepath.Join(r.statePath, "credential"), []byte("pairing secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	folder, err := AddNodeFolder(r.state, r.statePath, shared, "Shared", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(shared); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(r.statePath, shared); err != nil {
+		t.Fatal(err)
+	}
+	account := cliowner.Account{User: 9, Identity: "0123456789abcdef0123456789abcdef"}
+	mounts, err := NodeOptions{Account: account, Folders: NewFolderSource(r.state, r.statePath)}.workerMounts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := requireIdentity(account, nodeWorkerAPI(nil, mounts...))
+	send := func(method, path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader(body))
+		req.Header.Set(IdentityHeader, account.Identity)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		api.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := send(http.MethodGet, "/folders/users/9", ""); strings.Contains(rec.Body.String(), folder.ID) {
+		t.Fatalf("a folder over the state is listed: %s", rec.Body)
+	}
+	rec := send(http.MethodPost, "/folders/users/9/"+folder.ID+"/read", `{"path":"credential","offset":0,"length":10}`)
+	if rec.Code == http.StatusOK || strings.Contains(rec.Body.String(), "pairing") {
+		t.Fatalf("the state was read: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestTheFolderSourceCarriesTheStateGuard(t *testing.T) {
+	r := newFolderRig(t)
+	if NewFolderSource(r.state, r.statePath).Guard() == nil {
+		t.Fatal("the source guards nothing")
+	}
+}

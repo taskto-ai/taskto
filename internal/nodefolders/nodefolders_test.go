@@ -28,7 +28,10 @@ const (
 type source struct {
 	mu      sync.Mutex
 	folders []nodefolders.Folder
+	guard   *nodefolders.Guard
 }
+
+func (s *source) Guard() *nodefolders.Guard { return s.guard }
 
 func (s *source) Folders() ([]nodefolders.Folder, error) {
 	s.mu.Lock()
@@ -70,6 +73,8 @@ type rig struct {
 	client  *nodefolders.Client
 	shared  string
 	outside string
+	base    string
+	state   string
 }
 
 const (
@@ -80,12 +85,25 @@ const (
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	base := t.TempDir()
-	r := &rig{t: t, src: &source{}, shared: filepath.Join(base, "shared"), outside: filepath.Join(base, "outside")}
-	for _, dir := range []string{r.shared, r.outside, filepath.Join(base, "readonly")} {
+	base, err := filepath.EvalSymlinks(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &rig{t: t, src: &source{}, base: base, shared: filepath.Join(base, "shared"), outside: filepath.Join(base, "outside"), state: filepath.Join(base, "state")}
+	for _, dir := range []string{r.shared, r.outside, r.state, filepath.Join(base, "readonly")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(r.state, "credential"), []byte("pairing secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stateRoot, err := os.OpenRoot(r.state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stateRoot.Close() })
+	r.src.guard = nodefolders.NewGuard(stateRoot, r.state)
 	r.src.set(
 		nodefolders.Folder{ID: readWriteID, Label: "Projects", Path: r.shared, Write: true},
 		nodefolders.Folder{ID: readOnlyID, Label: "Reference", Path: filepath.Join(base, "readonly")},

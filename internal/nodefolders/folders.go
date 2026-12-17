@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -55,6 +56,7 @@ type FileState struct {
 
 type Source interface {
 	Folders() ([]Folder, error)
+	Guard() *Guard
 }
 
 const (
@@ -129,6 +131,39 @@ func Relative(path string) (string, error) {
 		}
 	}
 	return path, nil
+}
+
+func Resolve(root *os.Root, path string) (string, error) {
+	rel, err := Relative(path)
+	if err != nil {
+		return "", err
+	}
+	if err := avoidStaging(root, rel); err != nil {
+		return "", err
+	}
+	return rel, nil
+}
+
+func avoidStaging(root *os.Root, rel string) error {
+	staging, err := root.Lstat(ReservedDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return refusal(err)
+	}
+	parts := strings.Split(rel, "/")
+	for i := range parts {
+		if isFile(root, strings.Join(parts[:i+1], "/"), staging) {
+			return ErrInvalid
+		}
+	}
+	return nil
+}
+
+func isFile(root *os.Root, name string, target fs.FileInfo) bool {
+	info, err := root.Stat(name)
+	return err == nil && os.SameFile(info, target)
 }
 
 func Within(parent, child string) bool {

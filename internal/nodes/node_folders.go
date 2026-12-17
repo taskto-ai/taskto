@@ -70,7 +70,7 @@ func foldersDocument(folders []nodefolders.Folder) []map[string]any {
 	return out
 }
 
-func newNodeFolder(settings *NodeSettings, state, path, label string, write bool) (nodefolders.Folder, error) {
+func newNodeFolder(settings *NodeSettings, guard *nodefolders.Guard, state, path, label string, write bool) (nodefolders.Folder, error) {
 	if len(settings.Folders) >= nodefolders.MaxFolders {
 		return nodefolders.Folder{}, fmt.Errorf("at most %d folders are shared", nodefolders.MaxFolders)
 	}
@@ -100,7 +100,7 @@ func newNodeFolder(settings *NodeSettings, state, path, label string, write bool
 	if err := folder.Check(); err != nil {
 		return nodefolders.Folder{}, err
 	}
-	if nodefolders.Overlaps(real, state) {
+	if nodefolders.Overlaps(real, state) || !admitted(guard, folder) {
 		return nodefolders.Folder{}, errFolderOverlap
 	}
 	for _, other := range settings.Folders {
@@ -115,6 +115,15 @@ func newNodeFolder(settings *NodeSettings, state, path, label string, write bool
 	return folder, nil
 }
 
+func admitted(guard *nodefolders.Guard, folder nodefolders.Folder) bool {
+	root, err := os.OpenRoot(folder.Path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = root.Close() }()
+	return guard.Admit(root, folder) == nil
+}
+
 func dropNodeFolder(settings *NodeSettings, id string) error {
 	index := slices.IndexFunc(settings.Folders, func(f nodefolders.Folder) bool { return f.ID == id })
 	if index < 0 {
@@ -127,7 +136,10 @@ func dropNodeFolder(settings *NodeSettings, id string) error {
 type folderSource struct {
 	load  func() (NodeSettings, error)
 	state string
+	guard *nodefolders.Guard
 }
+
+func (s folderSource) Guard() *nodefolders.Guard { return s.guard }
 
 func (s folderSource) Folders() ([]nodefolders.Folder, error) {
 	settings, err := s.load()

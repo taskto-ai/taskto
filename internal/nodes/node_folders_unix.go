@@ -9,7 +9,7 @@ import (
 )
 
 func NewFolderSource(state *os.Root, statePath string) nodefolders.Source {
-	return folderSource{load: func() (NodeSettings, error) { return LoadNodeSettings(state) }, state: statePath}
+	return folderSource{load: func() (NodeSettings, error) { return LoadNodeSettings(state) }, state: statePath, guard: nodefolders.NewGuard(state, statePath)}
 }
 
 func changeNodeFolders(state *os.Root, change func(*NodeSettings) error) error {
@@ -31,7 +31,7 @@ func changeNodeFolders(state *os.Root, change func(*NodeSettings) error) error {
 func AddNodeFolder(state *os.Root, statePath, path, label string, write bool) (nodefolders.Folder, error) {
 	var added nodefolders.Folder
 	err := changeNodeFolders(state, func(settings *NodeSettings) (err error) {
-		added, err = newNodeFolder(settings, statePath, path, label, write)
+		added, err = newNodeFolder(settings, nodefolders.NewGuard(state, statePath), statePath, path, label, write)
 		return err
 	})
 	return added, err

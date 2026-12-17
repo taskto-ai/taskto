@@ -1288,7 +1288,17 @@ taskto node folder remove <id>
 given, makes the 16-digit hexadecimal `id` itself, and refuses a folder that holds the node's own state
 directory or sits inside it (so `~` is refused: the state keeps the node's credential), checked
 again every time the list is read, so a hand-edited `node.json` can't serve it
-(`TestTheNodesOwnStateCanNeverBeShared`, `TestAHandEditedFolderOverTheStateIsNotServed`). A folder
+(`TestTheNodesOwnStateCanNeverBeShared`, `TestAHandEditedFolderOverTheStateIsNotServed`).
+The check is by what is opened and not by the path's text: every request opens the folder, and
+`nodefolders.Guard.Admit` then compares the opened directory's device and inode with the state
+directory and with each directory above it, in both directions, and with the directory the saved
+path names now (`TestADirectoryThatIsNotTheOneNamedIsRefused`), and refuses a saved path that has
+a link in any step, so a folder swapped for a link to the state, or to anything else, is
+`folder_gone` before a byte is read or written (`TestAFolderReplacedByALinkToTheStateIsRefused`,
+`TestAFolderThatHoldsTheStateIsRefused`, `TestAFolderInsideTheStateIsRefused`,
+`TestAFolderBehindALinkedParentIsRefused`, `TestAFolderTurnedIntoALinkToTheStateIsNotServed`), and
+a name that differs only by case on a filesystem that ignores it is the same directory
+(`TestTheStateIsRecognisedByIdentityAndNotOnlyByName`). A folder
 added here is only offered: it does nothing for the agent until the person shares it on the server
 (see below). Windows has no shared folders yet, and `taskto node folder` says so there.
 
@@ -1305,7 +1315,8 @@ folder by its id and opens `os.Root` on its path, so a removed folder is refused
   any step that leaves the folder, a link included: a link whose target is outside is listed as a
   `link` of no size, and reading, listing or writing through it answers `outside`
   (`TestALinkOutOfAFolderIsNotFollowed`). A write never changes a file outside the folder by way of
-  a link.
+  a link, and no link inside the folder is a way into the upload area: a path that passes through a
+  directory that is the upload area, by whatever name, is `invalid` (`TestALinkToTheUploadAreaIsNoWayIn`).
 - **Read-only is enforced on the node and again by the server.** A write to a folder whose `write`
   is false is `read_only` and creates nothing, not even a staging area
   (`TestAReadOnlyFolderTakesNoWrite`).
@@ -1322,9 +1333,17 @@ folder by its id and opens `os.Root` on its path, so a removed folder is refused
   Finish hashes the part, deletes it when the hash is not the declared one
   (`TestAnUploadWithAWrongHashIsRefusedAtFinish`), makes the folders above the file, and links it
   with no replacement (`exists`) unless `overwrite` was declared, in which case it renames over a
-  file but never over a folder (`TestAWriteNeverReplacesWithoutSayingSo`); a finish repeated after a lost answer
-  gives the same result while the file is the one that was written. At most 8 uploads and 8 GiB are open per folder, and
-  anything untouched for 24 hours is removed by the next start.
+  file but never over a folder (`TestAWriteNeverReplacesWithoutSayingSo`). Where the filesystem
+  has no hard links the bytes are copied into a file created exclusively (`O_EXCL`) and a file
+  that appeared meanwhile is `exists`, never replaced (`TestAFileCreatedWhileLinkingFailsIsNeverReplaced`,
+  `TestAWriteWithoutLinksStillPlacesTheFile`). A file of no bytes is placed like any other
+  (`TestAnEmptyFileUploads`), and a start repeated after a finish whose answer was lost, while the file
+  is still the bytes that were declared, answers at once with the finished upload instead of `exists`
+  (`TestALostFinishAnswerDoesNotTurnASuccessIntoAnExistingFile`); a finish repeated gives the same result. At most 8 uploads
+  and 8 GiB are open per folder, and anything the node made there and left untouched for 24 hours is removed by the next
+  start. The area may already exist: the node only ever removes or counts the files it names itself (a 32-digit
+  hexadecimal name ending `.part`, `.json` or `.done`, regular files, never a link), and every other entry
+  of the folder is left alone (`TestAnExistingUploadAreaLosesNoFileTheNodeDidNotMake`).
 
 ### Replies from a node are untrusted
 
