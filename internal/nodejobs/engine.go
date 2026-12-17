@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -64,7 +65,14 @@ func New(cfg Config) (*Engine, error) {
 	return e, nil
 }
 
-func (e *Engine) dir(id string) string { return filepath.Join(e.cfg.Root, id) }
+const refusedDir = ".refused"
+
+func (e *Engine) dir(id string) string {
+	if id == "" || id == "." || id != filepath.Base(id) || strings.ContainsAny(id, `/\`) || strings.Contains(id, "..") {
+		return filepath.Join(e.cfg.Root, refusedDir)
+	}
+	return filepath.Join(e.cfg.Root, id)
+}
 
 func (e *Engine) ids() []string {
 	entries, err := os.ReadDir(e.cfg.Root)
