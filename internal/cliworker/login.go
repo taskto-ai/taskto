@@ -431,7 +431,7 @@ func (l *Login) output(b []byte) {
 	if len(l.out) < 16<<10 {
 		l.out = append(l.out, b...)
 	}
-	text := ansiEscape.ReplaceAllString(string(l.out), "")
+	text := settledText(ansiEscape.ReplaceAllString(string(l.out), ""))
 	if l.info.URL == "" || !l.info.URLTrusted {
 		if u, trusted := signInURL(l.cli, text); u != "" && (l.info.URL == "" || trusted) {
 			l.info.URL, l.info.URLTrusted = u, trusted
@@ -456,6 +456,10 @@ func (l *Login) output(b []byte) {
 		l.info.State = LoginWaiting
 		close(l.ready)
 	}
+}
+
+func settledText(text string) string {
+	return text[:strings.LastIndexAny(text, " \t\r\n")+1]
 }
 
 func oneTimeCode(text string) string {
@@ -526,7 +530,7 @@ func (w *Worker) loginFailure(text string, err error) string {
 func (l *Login) lastWords(private bool) string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if private && bytes.Contains(l.out, []byte("cli-helper:")) {
+	if private {
 		return "the CLI's sign-in failed"
 	}
 	text := strings.TrimSpace(ansiEscape.ReplaceAllString(string(l.out), ""))

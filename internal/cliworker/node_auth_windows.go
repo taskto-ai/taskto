@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,8 @@ import (
 
 	"taskto.ai/taskto/internal/winproc"
 )
+
+const credentialsName = ".credentials.json"
 
 type sendOnly struct{ io.Writer }
 
@@ -35,26 +38,54 @@ func (d windowsWork) removeSlot(slot Slot) (bool, error) {
 	if err != nil || !exists {
 		return false, err
 	}
-	return true, d.removeTree(d.slotPath(slot))
+	path := d.slotPath(slot)
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return false, err
+	}
+	failed := emptyRoot(root)
+	_ = root.Close()
+	if failed == nil {
+		failed = d.policy.RemoveWork(path, true)
+	}
+	return true, failed
 }
 
-func (d windowsWork) removeTree(path string) error {
-	info, err := os.Lstat(path)
+func emptyRoot(root *os.Root) error {
+	var failed error
+	if err := root.Remove(credentialsName); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		failed = err
+	}
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	for _, entry := range entries {
+		failed = errors.Join(failed, removeEntry(root, entry.Name()))
+	}
+	return failed
+}
+
+func removeEntry(root *os.Root, name string) error {
+	info, err := root.Lstat(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	if info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
-		children, err := os.ReadDir(path)
+	if info.Mode().Type() == fs.ModeDir {
+		inner, err := root.OpenRoot(name)
 		if err != nil {
 			return err
 		}
-		for _, child := range children {
-			if err := d.removeTree(filepath.Join(path, child.Name())); err != nil {
-				return err
-			}
+		failed := emptyRoot(inner)
+		_ = inner.Close()
+		if failed != nil {
+			return failed
 		}
 	}
-	return d.policy.RemoveWork(path, info.IsDir())
+	return root.Remove(name)
 }
 
 func (d windowsWork) helper(ctx context.Context, w *Worker, req helperRequest, streams helperStreams) error {
@@ -92,7 +123,7 @@ func (d windowsWork) exec(ctx context.Context, w *Worker, req helperRequest, str
 		return err
 	}
 	defer func() { _ = d.policy.RemoveWork(c.Temp, true) }()
-	err = c.ExchangeCombined(ctx, func(_ context.Context, send io.Writer, receive io.Reader) error {
+	err = c.Exchange(ctx, func(_ context.Context, send io.Writer, receive io.Reader) error {
 		if streams.stdin != nil {
 			_, _ = io.Copy(send, streams.stdin)
 		}
