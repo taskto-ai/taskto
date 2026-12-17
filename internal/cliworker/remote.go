@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/nodejobs"
 )
 
 var remoteErrors = map[string]error{
@@ -50,6 +51,11 @@ var remoteErrors = map[string]error{
 	"upload_full":           ErrUploadFull,
 	"upload_missing":        ErrUploadMissing,
 	"upload_exists":         ErrUploadExists,
+	"job_limit":             nodejobs.ErrLimit,
+	"job_exists":            nodejobs.ErrExists,
+	"job_missing":           nodejobs.ErrNotFound,
+	"job_start":             nodejobs.ErrStart,
+	"job_scope":             nodejobs.ErrNoScope,
 }
 
 const (
@@ -386,6 +392,12 @@ func sentinelStatus(sentinel error) int {
 	switch {
 	case errors.Is(sentinel, ErrOpenCodeImportUnconfirmed):
 		return http.StatusBadGateway
+	case errors.Is(sentinel, nodejobs.ErrNotFound):
+		return http.StatusNotFound
+	case errors.Is(sentinel, nodejobs.ErrStart), errors.Is(sentinel, nodejobs.ErrNoScope):
+		return http.StatusServiceUnavailable
+	case errors.Is(sentinel, nodejobs.ErrLimit), errors.Is(sentinel, nodejobs.ErrExists):
+		return http.StatusConflict
 	case errors.Is(sentinel, ErrUnavailable), errors.Is(sentinel, ErrClosed), errors.Is(sentinel, ErrRevoked), errors.Is(sentinel, ErrFull), errors.Is(sentinel, ErrNodeState):
 		return http.StatusServiceUnavailable
 	case errors.Is(sentinel, ErrNoLogin), errors.Is(sentinel, ErrNoPermission), errors.Is(sentinel, ErrFilesMissing):

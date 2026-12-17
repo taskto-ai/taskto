@@ -44,6 +44,8 @@ func (a *Awake) Hold() func() {
 	return sync.OnceFunc(a.drop)
 }
 
+func (a *Awake) Enabled() bool { return a != nil && a.on }
+
 func (a *Awake) Unavailable() bool {
 	if a == nil {
 		return false
