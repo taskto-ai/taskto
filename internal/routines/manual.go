@@ -46,6 +46,27 @@ func (s *Service) runNow(ctx context.Context, workspace, user, id int64, approve
 		if n == 0 {
 			return ErrBusy
 		}
+		var reason string
+		if err := tx.QueryRowContext(ctx, `SELECT paused_reason FROM routines WHERE id = ?`, id).Scan(&reason); err != nil {
+			return err
+		}
+		if reason == PauseAdmin {
+			return ErrAdminPaused
+		}
+		busy, err := s.activeRun(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if busy {
+			return ErrRunning
+		}
+		calls, err := s.callsInWindow(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if calls >= MaxCallsPerDay {
+			return ErrCallLimit
+		}
 		var runID int64
 		err = tx.QueryRowContext(ctx, `INSERT INTO routine_runs (routine_id, occurrence, state, started_at, approved_version)
 			VALUES (?, 'manual:' || hex(randomblob(16)), 'starting', ?, ?) RETURNING id`, id, now.Format(timeFormat), approved).Scan(&runID)

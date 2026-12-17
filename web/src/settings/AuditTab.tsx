@@ -97,6 +97,7 @@ export const AUDIT_ACTIONS = [
   'collection_link_revoked',
   'personal_key_saved',
   'personal_key_deleted',
+  'routine_admin_set',
   'data_export_started',
   'all_data_export_started',
   'workspace_export_started',
@@ -129,6 +130,7 @@ export const AUDIT_TARGETS = [
   'publication',
   'collection_link',
   'personal_key',
+  'routine',
 ] as const
 
 export const AUDIT_DETAILS = [

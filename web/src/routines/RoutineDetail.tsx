@@ -1,9 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, codeText, errorText, type Routine, type RoutineRuns, ws } from '../api'
+import {
+  api,
+  codeText,
+  errorText,
+  forAccount,
+  forLogin,
+  type Routine,
+  type RoutineCheck,
+  type RoutineFix,
+  type RoutineRuns,
+  ws,
+} from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
+import { requestId, sendMessage } from '../conversations/sendMessage'
+import { createConversation } from '../conversations/startConversation'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
+import { browserLogin } from '../offline/pendingSignOut'
 import { Link, routePath, useNavigate } from '../router'
 import { sameLogin } from '../session'
 import { Badge } from '../ui/Badge'
@@ -17,6 +31,7 @@ import { PageHeader } from '../ui/PageHeader'
 import { Row, Rows } from '../ui/Rows'
 import { Skeleton } from '../ui/Skeleton'
 import { fieldsFrom } from './fields'
+import { fixMessage } from './fixMessage'
 import { RoutineForm } from './RoutineForm'
 
 type Props = {
@@ -42,6 +57,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
     wasEditing.current = editing
   }, [editing])
   const [runQueued, setRunQueued] = useState(false)
+  const [testedCheck, setTestedCheck] = useState<RoutineCheck | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -60,7 +76,7 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
     return () => clearInterval(timer)
   }, [hasOpenRuns, runs.loading, runs.error, runs.reload])
 
-  const act = async (kind: 'pause' | 'resume' | 'run' | 'delete') => {
+  const act = async (kind: 'pause' | 'resume' | 'run' | 'delete' | 'check' | 'fix') => {
     if (pending.current || !routine.data) return
     pending.current = true
     const mine = sameLogin()
@@ -81,7 +97,34 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
     if (kind === 'run') setRunQueued(false)
     try {
       if (kind === 'delete') await api(path, { method: 'DELETE' })
-      else if (kind === 'run') await api(`${path}/run`, { method: 'POST', body: {} })
+      else if (kind === 'check') {
+        const result = await api<RoutineCheck>(`${path}/check`, { method: 'POST', body: {} })
+        if (!mine() || !mounted.current) return
+        setTestedCheck(result)
+        routine.reload()
+        return
+      } else if (kind === 'fix') {
+        const login = browserLogin()
+        if (!login) return
+        const headers = { ...forAccount(login.user), ...forLogin(login.session) }
+        const fix = await api<RoutineFix>(`${path}/fix`, { headers })
+        if (!mine() || !mounted.current) return
+        const conversation = await createConversation(workspace, undefined, headers)
+        if (!mine() || !mounted.current) return
+        await sendMessage(
+          `${ws(workspace)}/conversations/${conversation.id}`,
+          fixMessage(t, fix),
+          requestId(),
+          undefined,
+          [],
+          headers,
+          false,
+          true,
+        )
+        if (!mine() || !mounted.current) return
+        go(routePath({ workspace, section: 'conversations', item: String(conversation.id) }))
+        return
+      } else if (kind === 'run') await api(`${path}/run`, { method: 'POST', body: {} })
       else await api(path, { method: 'PATCH', body: { paused: kind === 'pause' } })
       if (!mine() || !mounted.current) return
       if (kind === 'delete') {
@@ -131,7 +174,11 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
           ]}
         />
       </p>
-      {r.paused_at !== null && <p className="ui-routine-help">{t('routines.pausedHelp')}</p>}
+      {r.paused_at !== null && (
+        <p className="ui-routine-help">
+          {r.paused_reason ? t(`routines.pausedReason.${r.paused_reason}` as Key) : t('routines.pausedHelp')}
+        </p>
+      )}
       <div className="ui-routine-form-actions">
         {!editing && (
           <Button
@@ -146,11 +193,22 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             {t('routines.settings')}
           </Button>
         )}
-        <Button disabled={busy} onClick={() => void act(r.paused_at === null ? 'pause' : 'resume')}>
+        <Button
+          disabled={busy || (r.paused_at !== null && r.paused_reason === 'admin')}
+          onClick={() => void act(r.paused_at === null ? 'pause' : 'resume')}
+        >
           {t(r.paused_at === null ? 'routines.pause' : 'routines.resume')}
         </Button>
         <Button disabled={busy} onClick={() => void act('run')}>
           {t('routines.runNow')}
+        </Button>
+        {r.precheck && (
+          <Button disabled={busy} onClick={() => void act('check')}>
+            {t('routines.check.test')}
+          </Button>
+        )}
+        <Button disabled={busy} onClick={() => void act('fix')}>
+          {t('routines.check.fix')}
         </Button>
         <MoreMenu>
           <MenuItem icon="trash" tone="danger" disabled={busy || dirty} onSelect={() => void act('delete')}>
@@ -201,6 +259,18 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
             </dd>
             <dt>{t('routines.form.notify')}</dt>
             <dd>{t(`routines.notify.${r.notify}` as Key)}</dd>
+            {r.precheck && (
+              <>
+                <dt>{t('routines.summary.precheck')}</dt>
+                <dd>
+                  <code>{r.precheck}</code>
+                </dd>
+                <dt>{t('routines.check.last')}</dt>
+                <dd>
+                  <CheckResult check={testedCheck ?? r.last_check} />
+                </dd>
+              </>
+            )}
             <dt>{t('routines.summary.lastRun')}</dt>
             <dd>
               {lastRun ? (
@@ -255,6 +325,29 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
       )}
       {routine.error && <Retry message={routine.error} onRetry={routine.reload} />}
     </section>
+  )
+}
+
+const CHECK_TONES = {
+  news: 'info',
+  nothing_new: 'success',
+  failed: 'danger',
+  timed_out: 'danger',
+  unavailable: 'warning',
+} as const
+
+function CheckResult({ check }: { check: RoutineCheck | null }) {
+  const t = useT()
+  const f = useFormat()
+  if (!check) return <>{t('routines.neverRan')}</>
+  return (
+    <>
+      {f.relative(check.at)}{' '}
+      <Badge tone={CHECK_TONES[check.state]}>{t(`routines.check.state.${check.state}` as Key)}</Badge>{' '}
+      {check.exit !== null && <>{t('routines.check.exit', { code: check.exit })} </>}
+      {check.error_code && codeText(check.error_code, undefined, '')}
+      {check.log ? <pre className="ui-routine-check-log">{check.log}</pre> : null}
+    </>
   )
 }
 

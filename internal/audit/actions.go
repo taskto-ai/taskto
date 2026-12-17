@@ -146,6 +146,8 @@ const (
 
 	PersonalKeySaved   = "personal_key_saved"
 	PersonalKeyDeleted = "personal_key_deleted"
+
+	RoutineAdminSet = "routine_admin_set"
 )
 
 const (
@@ -165,4 +167,5 @@ const (
 	TargetPublication    = "publication"
 	TargetCollectionLink = "collection_link"
 	TargetPersonalKey    = "personal_key"
+	TargetRoutine        = "routine"
 )

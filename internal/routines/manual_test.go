@@ -34,6 +34,7 @@ func TestManualRunIsPrivateRateLimitedAndStartsWhilePaused(t *testing.T) {
 		t.Fatalf("run did not start: %+v", got)
 	}
 	w.now = w.now.Add(time.Minute)
+	w.exec(`UPDATE routine_runs SET state = 'done' WHERE routine_id = ?`, r.ID)
 	if _, err := w.svc.RunNow(context.Background(), w.ws, w.ann, r.ID); err != nil {
 		t.Fatalf("after a minute: %v", err)
 	}

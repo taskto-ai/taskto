@@ -30,6 +30,7 @@ type Start struct {
 	Model     agentrt.ModelRef
 	Prompt    string
 	Tools     bool
+	Private   bool
 	effort    string
 	round     int64
 	fromOwner bool
@@ -123,6 +124,13 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 			}
 			in.Entry = &agentrt.InputEntry{Kind: "taskto.input", Data: data}
 		}
+	}
+	if st.Private {
+		data, err := json.Marshal(inputData{V: 1, Author: st.User, Private: true})
+		if err != nil {
+			return Started{}, err
+		}
+		in.Entry = &agentrt.InputEntry{Kind: "taskto.input", Data: data}
 	}
 	if s.userLanguage != nil {
 		in.Language = s.userLanguage(ctx, st.User)

@@ -875,22 +875,46 @@ export type RoutineRun = {
   started_at: string
   finished_at: string | null
 }
+export type RoutineCheckState = 'news' | 'nothing_new' | 'failed' | 'timed_out' | 'unavailable'
+export type RoutinePausedReason = '' | 'calls' | 'failures' | 'admin'
+export type RoutineCheck = {
+  state: RoutineCheckState
+  exit: number | null
+  log: string
+  error_code: string
+  at: string
+}
+export type AdminRoutineCheck = Omit<RoutineCheck, 'log'>
+export type RoutineFix = Omit<Gen.RoutineFix, 'last_check' | 'last_run' | 'paused_reason'> & {
+  paused_reason: RoutinePausedReason
+  last_run: RoutineRun | null
+  last_check: RoutineCheck | null
+}
 export type Routine = {
   id: number
   workspace_id: number
   title: string
   prompt: string
+  precheck: string
   calendar: ScheduleCalendar
   model: { provider: string; model_id: string }
   notify: RoutineNotify
   paused_at: string | null
+  paused_reason: RoutinePausedReason
   next_run_at: string | null
   last_run: RoutineRun | null
+  last_check: RoutineCheck | null
   version: number
   created_at: string
   updated_at: string
 }
 export type RoutineList = { routines: Routine[] }
+export type AdminRoutine = Omit<Gen.AdminRoutine, 'last_check' | 'last_run' | 'paused_reason'> & {
+  paused_reason: RoutinePausedReason
+  last_run: RoutineRun | null
+  last_check: AdminRoutineCheck | null
+}
+export type AdminRoutineList = { routines: AdminRoutine[] }
 export type RoutineRuns = { runs: RoutineRun[] }
 
 export type Session = {

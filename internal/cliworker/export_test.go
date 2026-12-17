@@ -18,6 +18,8 @@ var RunApproveForTest = runApprove
 
 func (w *Worker) LayoutForTest() Layout { return w.cfg.Layout }
 
+func (w *Worker) AllowLocalPrecheckForTest() { w.cfg.precheckLocal = true }
+
 var ApprovalSocketForTest = approvalSocket
 
 func LogRouteForTest(r io.Reader, user int64) { logRoute(io.NopCloser(r), user) }

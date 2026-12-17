@@ -186,9 +186,13 @@ type runRow struct {
 	Submission   sql.NullInt64
 	Approved     sql.NullInt64
 	StartedAt    time.Time
+	Context      string
 }
 
-var errCancelled = errors.New("the run was cancelled before its turn was sent")
+var (
+	errCancelled = errors.New("the run was cancelled before its turn was sent")
+	errOverlap   = errors.New("the routine's previous run is still going")
+)
 
 func lost(err error) error {
 	if errors.Is(err, schedule.ErrClaimLost) {
@@ -227,12 +231,12 @@ func (s *Service) loadForRun(ctx context.Context, q querier, workspace, owner, i
 	return r, err == nil, err
 }
 
-const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, coalesce(rr.resumed_at,rr.started_at),rr.waiting,rr.wait_count, rr.approved_version`
+const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, coalesce(rr.resumed_at,rr.started_at),rr.waiting,rr.wait_count, rr.approved_version, rr.context`
 
 func scanRun(row scanner) (runRow, error) {
 	var run runRow
 	var started string
-	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Waiting, &run.WaitCount, &run.Approved); err != nil {
+	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Waiting, &run.WaitCount, &run.Approved, &run.Context); err != nil {
 		return runRow{}, err
 	}
 	at, err := time.Parse(timeFormat, started)
@@ -240,7 +244,7 @@ func scanRun(row scanner) (runRow, error) {
 	return run, err
 }
 
-func (s *Service) open(ctx context.Context, job schedule.Job, id int64) (Routine, runRow, error) {
+func (s *Service) open(ctx context.Context, job schedule.Job, id int64, check *outcome) (Routine, runRow, error) {
 	var r Routine
 	var run runRow
 	err := s.claimed(ctx, job, func(tx *sql.Tx) error {
@@ -250,8 +254,35 @@ func (s *Service) open(ctx context.Context, job schedule.Job, id int64) (Routine
 			return err
 		}
 		occurrence := runKey(r.ID) + ":" + job.Occurrence()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO routine_runs (routine_id, occurrence, state, started_at) VALUES (?, ?, 'starting', ?)
-			ON CONFLICT (occurrence) DO NOTHING`, r.ID, occurrence, s.stamp()); err != nil {
+		known, err := s.occurrenceKnown(ctx, tx, occurrence)
+		if err != nil {
+			return err
+		}
+		if !known {
+			busy, err := s.activeRun(ctx, tx, r.ID)
+			if err != nil {
+				return err
+			}
+			if busy {
+				return errOverlap
+			}
+			calls, err := s.callsInWindow(ctx, tx, r.ID)
+			if err != nil {
+				return err
+			}
+			if calls >= MaxCallsPerDay {
+				return s.trip(ctx, tx, r.ID, PauseCalls, 0)
+			}
+		}
+		context := ""
+		if check != nil {
+			context = check.Context
+			if err := s.applyCheck(ctx, tx, r.ID, *check); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO routine_runs (routine_id, occurrence, state, started_at, context) VALUES (?, ?, 'starting', ?, ?)
+			ON CONFLICT (occurrence) DO NOTHING`, r.ID, occurrence, s.stamp(), context); err != nil {
 			return err
 		}
 		if run, err = scanRun(tx.QueryRowContext(ctx, `SELECT `+runColumns+` FROM routine_runs rr WHERE rr.occurrence = ? AND rr.routine_id = ?`, occurrence, r.ID)); err != nil {
@@ -259,6 +290,10 @@ func (s *Service) open(ctx context.Context, job schedule.Job, id int64) (Routine
 		}
 		if run.State != RunStarting {
 			return nil
+		}
+		if check != nil && check.FailCode != "" {
+			run.State = RunFailed
+			return s.close(ctx, tx, run.ID, r.ID, RunFailed, check.FailCode)
 		}
 		return s.track(ctx, tx, job.UserID, r, &run)
 	})
@@ -280,16 +315,102 @@ func (s *Service) run(ctx context.Context, job schedule.Job) error {
 	if err != nil {
 		return err
 	}
-	r, run, err := s.open(ctx, job, id)
+	r, found, err := s.loadForRun(ctx, s.db, job.WorkspaceID, job.UserID, id)
+	if err != nil || !found || r.PausedAt != nil {
+		return err
+	}
+	check, next, err := s.gate(ctx, job, r)
+	if err != nil {
+		return err
+	}
+	switch next {
+	case stepSkip:
+		return s.rearm(ctx, job, r)
+	case stepDone:
+		return nil
+	}
+	opened, run, err := s.open(ctx, job, id, check)
+	if errors.Is(err, errOverlap) {
+		return s.rearm(ctx, job, r)
+	}
 	if err != nil || run.ID == 0 {
 		return err
 	}
 	if run.State == RunStarting {
-		if err := s.drive(ctx, job, r, run); err != nil {
+		if err := s.drive(ctx, job, opened, run); err != nil {
 			return err
 		}
 	}
-	return s.rearm(ctx, job, r)
+	return s.rearm(ctx, job, opened)
+}
+
+type step int
+
+const (
+	stepOpen step = iota
+	stepSkip
+	stepDone
+)
+
+func (s *Service) gate(ctx context.Context, job schedule.Job, r Routine) (*outcome, step, error) {
+	known, err := s.occurrenceKnown(ctx, s.db, runKey(r.ID)+":"+job.Occurrence())
+	if err != nil || known {
+		return nil, stepOpen, err
+	}
+	busy, err := s.activeRun(ctx, s.db, r.ID)
+	if err != nil {
+		return nil, stepOpen, err
+	}
+	if busy {
+		return nil, stepSkip, nil
+	}
+	if r.Precheck == "" {
+		return nil, stepOpen, nil
+	}
+	if next, err := s.reserveAttempt(ctx, job, r); err != nil || next != stepOpen {
+		return nil, next, err
+	}
+	o := s.runCheck(ctx, job.WorkspaceID, job.UserID, r.Precheck)
+	if ctx.Err() != nil {
+		return nil, stepDone, ctx.Err()
+	}
+	o.Version = r.Version
+	if o.State != CheckNothingNew {
+		return &o, stepOpen, nil
+	}
+	return nil, stepDone, s.claimed(ctx, job, func(tx *sql.Tx) error {
+		if err := s.applyCheck(ctx, tx, r.ID, o); err != nil {
+			return err
+		}
+		return s.rearmIn(ctx, tx, job, r)
+	})
+}
+
+func (s *Service) reserveAttempt(ctx context.Context, job schedule.Job, r Routine) (step, error) {
+	next := stepDone
+	err := s.claimed(ctx, job, func(tx *sql.Tx) error {
+		var version int64
+		var paused *string
+		if err := tx.QueryRowContext(ctx, `SELECT version, paused_at FROM routines WHERE id = ?`, r.ID).Scan(&version, &paused); err != nil {
+			return err
+		}
+		if paused != nil {
+			return nil
+		}
+		if version != r.Version {
+			return errCheckedStale
+		}
+		busy, err := s.activeRun(ctx, tx, r.ID)
+		if err != nil {
+			return err
+		}
+		next = stepOpen
+		if busy {
+			next = stepSkip
+		}
+		return nil
+	})
+	return next, err
 }
 
 func runTitle(r Routine, now time.Time) string {
@@ -327,14 +448,23 @@ func (s *Service) guard(job schedule.Job, run runRow) func(context.Context, *sql
 				return ErrChanged
 			}
 		}
-		return nil
+		return s.admitRun(ctx, tx, run.Routine, run.ID)
 	}
+}
+
+func isRefusal(err error) bool {
+	var why refusal
+	return errors.As(err, &why)
 }
 
 func (s *Service) drive(ctx context.Context, job schedule.Job, r Routine, run runRow) error {
 	started, code, err := s.begin(ctx, job, r, run)
 	if errors.Is(err, errCancelled) || errors.Is(err, schedule.ErrClaimLost) {
 		return nil
+	}
+	var why refusal
+	if errors.As(err, &why) {
+		return s.refuse(ctx, job, r, run, why)
 	}
 	if err != nil {
 		return err
@@ -369,8 +499,9 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 		Origin:    conversations.Origin{Kind: "routine", Key: originKey(run.ID), RoutineID: r.ID},
 		Title:     runTitle(r, s.clock()),
 		Model:     model,
-		Prompt:    r.Prompt,
+		Prompt:    withContext(r.Prompt, run.ID, run.Context),
 		Tools:     true,
+		Private:   run.Context != "",
 		Guard:     s.guard(job, run),
 	})
 	switch {
@@ -382,7 +513,7 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 		return nil, "", schedule.ErrAccessLost
 	case errors.Is(err, access.ErrDisabled):
 		return nil, "", schedule.ErrOwnerDisabled
-	case errors.Is(err, schedule.ErrOwnerDisabled), errors.Is(err, schedule.ErrAccessLost), errors.Is(err, schedule.ErrClaimLost), errors.Is(err, errCancelled):
+	case errors.Is(err, schedule.ErrOwnerDisabled), errors.Is(err, schedule.ErrAccessLost), errors.Is(err, schedule.ErrClaimLost), errors.Is(err, errCancelled), isRefusal(err):
 		return nil, "", err
 	case errors.Is(err, ErrChanged):
 		return nil, string(apierr.CodeRoutineChanged), nil
@@ -433,19 +564,21 @@ func (s *Service) poll(ctx context.Context, tx *sql.Tx, job schedule.Job, run ru
 }
 
 func (s *Service) rearm(ctx context.Context, job schedule.Job, r Routine) error {
-	return s.claimed(ctx, job, func(tx *sql.Tx) error {
-		after := s.clock()
-		if job.RunAt.After(after) {
-			after = job.RunAt
-		}
-		next, ok := s.runJob(r, job.UserID, after)
-		if !ok {
-			slog.Warn("routines: a calendar has no next time", "routine", r.ID)
-			return nil
-		}
-		_, err := s.sch.Reschedule(ctx, tx, next)
-		return err
-	})
+	return s.claimed(ctx, job, func(tx *sql.Tx) error { return s.rearmIn(ctx, tx, job, r) })
+}
+
+func (s *Service) rearmIn(ctx context.Context, tx *sql.Tx, job schedule.Job, r Routine) error {
+	after := s.clock()
+	if job.RunAt.After(after) {
+		after = job.RunAt
+	}
+	next, ok := s.runJob(r, job.UserID, after)
+	if !ok {
+		slog.Warn("routines: a calendar has no next time", "routine", r.ID)
+		return nil
+	}
+	_, err := s.sch.Reschedule(ctx, tx, next)
+	return err
 }
 
 func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, state, code string) error {
@@ -456,6 +589,9 @@ func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, sta
 	}
 	n, err := res.RowsAffected()
 	if err != nil || n == 0 {
+		return err
+	}
+	if err := s.noteFinish(ctx, tx, routine, run, state); err != nil {
 		return err
 	}
 	var owner, workspace int64

@@ -484,6 +484,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}
 	routineSvc.SetConversations(convs)
 	routineSvc.SetModels(providerSvc.Choices)
+	routineSvc.SetChecker(routineChecker{host: cliAccounts})
 	if err := routineSvc.Reconcile(ctx); err != nil {
 		return fmt.Errorf("arming the routines: %w", err)
 	}
