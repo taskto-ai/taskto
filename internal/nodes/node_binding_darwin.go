@@ -10,9 +10,9 @@ import (
 var errNodeBinding = errors.New("the process in the node's job is not the installed program started from the installed plist")
 
 type nodeIdentity struct {
-	PID     int32
-	Start   string
-	Version uint32
+	PID     int32  `json:"pid"`
+	Start   string `json:"start"`
+	Version uint32 `json:"version"`
 }
 
 type binderProbe struct {

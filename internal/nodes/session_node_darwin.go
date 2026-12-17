@@ -41,6 +41,9 @@ type sessionSupervisor struct {
 	verify      func() error
 	prepareLink func() error
 	child       gatePreparer
+	ready       func(readinessRecord) error
+	unready     func() error
+	self        func() (nodeIdentity, error)
 	identity    nodeIdentity
 }
 
@@ -100,9 +103,6 @@ func (s *sessionSupervisor) currentRecord() (daemonRecord, error) {
 }
 
 func (s *sessionSupervisor) startNode(ctx context.Context, _, _ uint32, startGate func(*os.File, int) (gateIdentity, error)) (nodeChild, error) {
-	if err := s.verify(); err != nil {
-		return nil, err
-	}
 	rec, err := s.currentRecord()
 	if err != nil {
 		return nil, err
@@ -123,13 +123,29 @@ func (s *sessionSupervisor) startNode(ctx context.Context, _, _ uint32, startGat
 	return node, err
 }
 
+func (s *sessionSupervisor) recordReady(cdhash string, node nodeIdentity) error {
+	daemon, err := s.self()
+	if err != nil {
+		return fmt.Errorf("read the supervisor's own identity: %w", err)
+	}
+	return s.ready(readinessRecord{CDHash: cdhash, Node: node, Daemon: daemon})
+}
+
 func (s *sessionSupervisor) launch(ctx context.Context, recorded string, gateEnd, peer *os.File, startGate func(*os.File, int) (gateIdentity, error)) (nodeChild, error) {
 	stopWatch := func() {}
 	teardown := func(err error) error {
 		stopWatch()
-		return errors.Join(err, s.job.stop())
+		return errors.Join(err, s.unready(), s.job.stop())
 	}
-	state, err := s.job.start()
+	if err := s.unready(); err != nil {
+		return nil, teardown(err)
+	}
+	state, err := s.job.start(func() error {
+		if err := s.verify(); err != nil {
+			return err
+		}
+		return ctx.Err()
+	})
 	if err != nil {
 		return nil, teardown(err)
 	}
@@ -149,31 +165,48 @@ func (s *sessionSupervisor) launch(ctx context.Context, recorded string, gateEnd
 	if err = ctx.Err(); err == nil {
 		_, err = startGate(gateEnd, int(identity.PID))
 	}
+	if err == nil {
+		err = s.recordReady(recorded, identity)
+	}
 	if err != nil {
 		return nil, teardown(err)
 	}
-	return &sessionNode{job: s.job, exited: exited, stopWatch: stopWatch, peer: peer, unhook: context.AfterFunc(ctx, func() { _ = s.job.stop() })}, nil
+	stopCtx, cancel := context.WithCancel(context.Background())
+	return &sessionNode{job: s.job, unready: s.unready, exited: exited, stopWatch: stopWatch, peer: peer, stopCtx: stopCtx, cancel: cancel}, nil
 }
 
 type sessionNode struct {
 	job       nodeJob
+	unready   func() error
 	exited    <-chan struct{}
 	stopWatch func()
 	peer      *os.File
-	unhook    func() bool
-	once      sync.Once
+	stopCtx   context.Context
+	cancel    context.CancelFunc
+	released  sync.Once
 }
 
-func (n *sessionNode) Kill() error { return n.job.stop() }
+func (n *sessionNode) Kill() error {
+	return errors.Join(n.unready(), n.job.stopWithin(n.stopCtx))
+}
 
 func (n *sessionNode) Wait() error {
-	<-n.exited
-	n.once.Do(func() {
-		n.unhook()
+	select {
+	case <-n.exited:
+	case <-n.stopCtx.Done():
+	}
+	return errNodeEnded
+}
+
+func (n *sessionNode) Release() error {
+	var err error
+	n.released.Do(func() {
+		n.cancel()
 		n.stopWatch()
 		_ = n.peer.Close()
+		err = n.unready()
 	})
-	return errNodeEnded
+	return err
 }
 
 func (s *sessionSupervisor) prepareGate(ctx context.Context, gateUID, gateGID, nodeUID, nodeGID uint32, home string, socket *os.File, nodePID int) (*exec.Cmd, error) {

@@ -19,17 +19,21 @@ func productionSessionSupervisor(uid uint32) (*sessionSupervisor, error) {
 	return &sessionSupervisor{
 		job: nodeJob{
 			launchctl: runLaunchctl,
+			within:    launchctlWithin,
 			domain:    sessionDomain(uid),
 			target:    sessionDomain(uid) + "/" + paths.sessionLabel(),
 			plist:     paths.sessionPlist,
 			wait:      daemonWait{attempts: waitAttempts, interval: waitInterval, sleep: time.Sleep},
 		},
-		binder: binder,
-		record: paths.loadRecord,
-		watch:  watchProcessExit,
-		poll:   realSuperviseClock().sleep,
-		start:  processStartTime,
-		child:  prepareGateChild,
+		binder:  binder,
+		record:  paths.loadRecord,
+		watch:   watchProcessExit,
+		poll:    realSuperviseClock().sleep,
+		start:   processStartTime,
+		child:   prepareGateChild,
+		ready:   paths.saveReadiness,
+		unready: paths.removeReadiness,
+		self:    func() (nodeIdentity, error) { return identifyProcess(os.Getpid()) },
 	}, nil
 }
 
@@ -60,6 +64,7 @@ func (s *sessionSupervisor) runWith(ctx context.Context, nodeUID, nodeGID, gateU
 	err := runNodePairWith(pairCtx, nodeUID, nodeGID, gateUID, gateGID, home, s.startNode, prepare, relay)
 	end()
 	stopWatching()
+	err = errors.Join(err, s.unready())
 	if ended && ctx.Err() == nil {
 		return errors.Join(errSessionEnded, err)
 	}

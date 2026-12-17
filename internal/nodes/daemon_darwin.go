@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ const (
 	minMacOSMajor     = 14
 	waitAttempts      = 150
 	pairWaitAttempts  = 450
+	pairWaitBudget    = 90 * time.Second
 	pairConfirmations = 2
 	waitInterval      = 200 * time.Millisecond
 	systemDomain      = "system"
@@ -41,7 +43,23 @@ var (
 type daemonWait struct {
 	attempts int
 	interval time.Duration
+	budget   time.Duration
 	sleep    func(time.Duration)
+}
+
+func (w daemonWait) context() (context.Context, context.CancelFunc) {
+	if w.budget <= 0 {
+		return context.WithCancel(context.Background())
+	}
+	return context.WithTimeout(context.Background(), w.budget)
+}
+
+func (w daemonWait) pause(ctx context.Context) {
+	pause := w.interval
+	if deadline, ok := ctx.Deadline(); ok {
+		pause = min(pause, max(time.Until(deadline), 0))
+	}
+	w.sleep(pause)
 }
 
 type daemonHost struct {
@@ -77,7 +95,10 @@ type daemonHost struct {
 	removeProgram  func(daemonRecord) error
 	removeRecords  func(daemonRecord) error
 	launchctl      toolFunc
+	within         func(context.Context) toolFunc
 	running        func(pid int) (string, error)
+	identify       func(pid int) (nodeIdentity, error)
+	ready          func() (readinessRecord, bool, error)
 	wait           daemonWait
 	pairWait       daemonWait
 	out            io.Writer
@@ -151,20 +172,23 @@ func (h daemonHost) sessionShape() *jobShape {
 	return &jobShape{plist: h.paths.sessionPlist, arguments: []string{h.paths.program, "node", "run"}}
 }
 
-func (h daemonHost) jobRuns(target, cdhash string, shape *jobShape) (bool, error) {
-	printed, there, err := h.launchctl.loaded(target)
+func (h daemonHost) jobRuns(tool toolFunc, target, cdhash string, shape *jobShape) (int, error) {
+	printed, there, err := tool.loaded(target)
 	if err != nil || !there {
-		return false, err
+		return 0, err
 	}
 	pid, ok := systemJobProcess(printed)
 	if !ok || !shape.matches(printed) {
-		return false, nil
+		return 0, nil
 	}
 	got, err := h.running(pid)
 	if err != nil {
-		return false, fmt.Errorf("%w: %w", errDaemonNotRunning, err)
+		return 0, fmt.Errorf("%w: %w", errDaemonNotRunning, err)
 	}
-	return got == cdhash, nil
+	if got != cdhash {
+		return 0, nil
+	}
+	return pid, nil
 }
 
 func (h daemonHost) awaitProgram(target, cdhash string) error {
@@ -189,36 +213,75 @@ func (h daemonHost) awaitProgram(target, cdhash string) error {
 	return last
 }
 
-func (h daemonHost) daemonRuns(cdhash string) error {
-	if ok, err := h.jobRuns(h.systemTarget(), cdhash, nil); err != nil {
-		return fmt.Errorf("the daemon: %w", err)
-	} else if !ok {
-		return fmt.Errorf("the daemon: %w", errDaemonNotRunning)
+func (h daemonHost) daemonRuns(tool toolFunc, cdhash string) (int, error) {
+	pid, err := h.jobRuns(tool, h.systemTarget(), cdhash, nil)
+	if err != nil {
+		return 0, fmt.Errorf("the daemon: %w", err)
 	}
-	return nil
+	if pid == 0 {
+		return 0, fmt.Errorf("the daemon: %w", errDaemonNotRunning)
+	}
+	return pid, nil
 }
 
-func (h daemonHost) sessionRuns(rec daemonRecord, cdhash string) error {
-	there, err := h.launchctl.domainExists(sessionDomain(rec.PersonUID))
+func (h daemonHost) sessionRuns(tool toolFunc, rec daemonRecord, cdhash string) (int, error) {
+	there, err := tool.domainExists(sessionDomain(rec.PersonUID))
 	if err != nil || !there {
-		return err
+		return 0, err
 	}
-	if ok, err := h.jobRuns(h.sessionTarget(rec.PersonUID), cdhash, h.sessionShape()); err != nil {
-		return fmt.Errorf("the node in the session: %w", err)
-	} else if !ok {
-		return fmt.Errorf("the node in the session: %w", errDaemonNotRunning)
+	pid, err := h.jobRuns(tool, h.sessionTarget(rec.PersonUID), cdhash, h.sessionShape())
+	if err != nil {
+		return 0, fmt.Errorf("the node in the session: %w", err)
+	}
+	if pid == 0 {
+		return 0, fmt.Errorf("the node in the session: %w", errDaemonNotRunning)
+	}
+	return pid, nil
+}
+
+type stackProcesses struct{ daemon, node int }
+
+func (h daemonHost) verifyStack(tool toolFunc, rec daemonRecord, cdhash string) (stackProcesses, error) {
+	daemon, err := h.daemonRuns(tool, cdhash)
+	if err != nil {
+		return stackProcesses{}, err
+	}
+	node, err := h.sessionRuns(tool, rec, cdhash)
+	if err != nil {
+		return stackProcesses{}, err
+	}
+	again, err := h.daemonRuns(tool, cdhash)
+	if err != nil {
+		return stackProcesses{}, err
+	}
+	if again != daemon {
+		return stackProcesses{}, fmt.Errorf("the daemon: %w", errDaemonNotRunning)
+	}
+	return stackProcesses{daemon: daemon, node: node}, nil
+}
+
+func (h daemonHost) readyFor(cdhash string, pids stackProcesses) error {
+	ready, found, err := h.ready()
+	if err != nil {
+		return fmt.Errorf("%w: %w", errPairNotReady, err)
+	}
+	if !found || ready.CDHash != cdhash || int(ready.Node.PID) != pids.node || int(ready.Daemon.PID) != pids.daemon {
+		return errPairNotReady
+	}
+	for _, recorded := range []nodeIdentity{ready.Node, ready.Daemon} {
+		if now, err := h.identify(int(recorded.PID)); err != nil || now != recorded {
+			return errors.Join(errPairNotReady, err)
+		}
 	}
 	return nil
 }
 
-func (h daemonHost) verifyStack(rec daemonRecord, cdhash string) error {
-	if err := h.daemonRuns(cdhash); err != nil {
+func (h daemonHost) pairReady(tool toolFunc, rec daemonRecord, cdhash string) error {
+	pids, err := h.verifyStack(tool, rec, cdhash)
+	if err != nil || pids.node == 0 {
 		return err
 	}
-	if err := h.sessionRuns(rec, cdhash); err != nil {
-		return err
-	}
-	return h.daemonRuns(cdhash)
+	return h.readyFor(cdhash, pids)
 }
 
 func (h daemonHost) ownProgram(rec *daemonRecord) error {
@@ -253,51 +316,71 @@ func (h daemonHost) bootoutIfLoaded(target string) error {
 }
 
 func (h daemonHost) awaitPair(rec daemonRecord, cdhash string) error {
+	ctx, cancel := h.pairWait.context()
+	defer cancel()
+	tool := h.launchctl
+	if h.within != nil {
+		tool = h.within(ctx)
+	}
 	last := errDaemonNotRunning
 	steady := 0
 	for range h.pairWait.attempts {
-		if err := h.verifyStack(rec, cdhash); err == nil {
+		if ctx.Err() != nil {
+			break
+		}
+		if err := h.pairReady(tool, rec, cdhash); err == nil {
 			if steady++; steady == pairConfirmations {
 				return nil
 			}
 		} else {
 			steady, last = 0, err
 		}
-		h.pairWait.sleep(h.pairWait.interval)
+		h.pairWait.pause(ctx)
+	}
+	if !errors.Is(last, errDaemonNotRunning) {
+		last = fmt.Errorf("%w: %w", errDaemonNotRunning, last)
 	}
 	return last
 }
 
-func (h daemonHost) loadedPID(target string) int {
+func (h daemonHost) captureProcess(target string) (nodeIdentity, error) {
 	printed, there, err := h.launchctl.loaded(target)
 	if err != nil || !there {
-		return 0
+		return nodeIdentity{}, err
 	}
-	pid, _ := systemJobProcess(printed)
-	return pid
+	pid, ok := systemJobProcess(printed)
+	if !ok {
+		return nodeIdentity{}, nil
+	}
+	captured, err := h.identify(pid)
+	if processGone(err) {
+		return nodeIdentity{}, nil
+	}
+	return captured, err
 }
 
-func (h daemonHost) awaitGone(pid int) error {
-	if pid == 0 {
+func (h daemonHost) awaitGone(captured nodeIdentity) error {
+	if captured.PID == 0 {
 		return nil
 	}
-	gone := func() bool {
-		_, err := h.running(pid)
-		return err != nil
-	}
+	var last error
 	for range h.wait.attempts {
-		if gone() {
+		now, err := h.identify(int(captured.PID))
+		switch {
+		case err == nil && now != captured, processGone(err):
 			return nil
+		case err != nil:
+			last = err
 		}
 		h.wait.sleep(h.wait.interval)
 	}
-	return errDaemonStillRunning
+	return errors.Join(errDaemonStillRunning, last)
 }
 
 func (h daemonHost) stopStack(rec daemonRecord) error {
 	targets := []string{h.systemTarget(), h.sessionTarget(rec.PersonUID)}
-	daemon := h.loadedPID(h.systemTarget())
-	failures := []error{h.bootoutIfLoaded(h.systemTarget()), h.awaitGone(daemon), h.bootoutIfLoaded(h.sessionTarget(rec.PersonUID))}
+	daemon, captureErr := h.captureProcess(h.systemTarget())
+	failures := []error{captureErr, h.bootoutIfLoaded(h.systemTarget()), h.awaitGone(daemon), h.bootoutIfLoaded(h.sessionTarget(rec.PersonUID))}
 	for _, target := range targets {
 		if _, there, err := h.launchctl.loaded(target); err != nil {
 			failures = append(failures, err)
@@ -563,7 +646,7 @@ func updateDaemonOn(h daemonHost) error {
 	if err != nil {
 		return err
 	}
-	if staged.cdhash == rec.CDHash && rec.Updating == "" && h.installedIs(rec.CDHash) == nil && h.verifyStack(rec, rec.CDHash) == nil {
+	if staged.cdhash == rec.CDHash && rec.Updating == "" && h.installedIs(rec.CDHash) == nil && h.pairReady(h.launchctl, rec, rec.CDHash) == nil {
 		h.discard(staged)
 		_, err = fmt.Fprintln(h.out, "The installed program is already this one.")
 		return err
@@ -583,7 +666,7 @@ func updateDaemonOn(h daemonHost) error {
 		err = h.restart(rec, staged.cdhash)
 	}
 	if err == nil {
-		err = h.daemonRuns(staged.cdhash)
+		_, err = h.daemonRuns(h.launchctl, staged.cdhash)
 	}
 	if err != nil {
 		return h.failUpdate(rec, err)
@@ -694,12 +777,14 @@ func (p daemonPaths) removeStateAndControl(r daemonRecord) error {
 	return errors.Join(p.removeState(r), p.removeControl(r), p.removeGateRuntime(r))
 }
 
+var ownedRecordNames = []string{daemonRecordName, readinessName, stateLockName, daemonLockName}
+
 func (p daemonPaths) removeRecordFiles(r daemonRecord) error {
 	store := p.records()
 	if err := p.removeMetadata(r); err != nil {
 		return err
 	}
-	for _, name := range []string{daemonRecordName, stateLockName, daemonLockName} {
+	for _, name := range ownedRecordNames {
 		if err := store.remove(name); err != nil {
 			return err
 		}
@@ -785,9 +870,12 @@ func newDaemonHost(paths daemonPaths, version string, out io.Writer) daemonHost 
 		removeProgram:  paths.removeProgram,
 		removeRecords:  paths.removeRecordFiles,
 		launchctl:      runLaunchctl,
+		within:         launchctlWithin,
 		running:        inspectRunningProgram,
+		identify:       identifyProcess,
+		ready:          paths.loadReadiness,
 		wait:           daemonWait{attempts: waitAttempts, interval: waitInterval, sleep: time.Sleep},
-		pairWait:       daemonWait{attempts: pairWaitAttempts, interval: waitInterval, sleep: time.Sleep},
+		pairWait:       daemonWait{attempts: pairWaitAttempts, interval: waitInterval, budget: pairWaitBudget, sleep: time.Sleep},
 		out:            out,
 	}
 }

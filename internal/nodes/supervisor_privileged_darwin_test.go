@@ -9,15 +9,30 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-func (d *ciDaemon) supervisor(t *testing.T) *sessionSupervisor {
-	t.Helper()
-	rec := d.record()
+func (d *ciDaemon) daemonIdentity() (nodeIdentity, error) {
+	printed, there, err := toolFunc(runLaunchctl).loaded("system/" + d.paths.label)
+	if err != nil || !there {
+		return nodeIdentity{}, errors.Join(errDaemonNotRunning, err)
+	}
+	pid, ok := systemJobProcess(printed)
+	if !ok {
+		return nodeIdentity{}, errDaemonNotRunning
+	}
+	return identifyProcess(pid)
+}
+
+func (d *ciDaemon) buildSupervisor() (*sessionSupervisor, error) {
+	rec, found, err := d.paths.loadRecord()
+	if err != nil || !found {
+		return nil, errors.Join(errNotInstalled, err)
+	}
 	probe := systemBinderProbe
 	probe.path = func(pid int) (string, error) {
 		if pid == os.Getpid() {
@@ -33,14 +48,12 @@ func (d *ciDaemon) supervisor(t *testing.T) *sessionSupervisor {
 	}
 	binder, err := newNodeBinder(d.paths.program, d.paths.sessionPlist, probe)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	if there, err := d.host.launchctl.domainExists(sessionDomain(d.person.UID)); err != nil || !there {
-		t.Fatalf("the runner has no session for %s to start a node in: %v", d.login, err)
-	}
-	s := &sessionSupervisor{
+	return &sessionSupervisor{
 		job: nodeJob{
 			launchctl: runLaunchctl,
+			within:    launchctlWithin,
 			domain:    sessionDomain(d.person.UID),
 			target:    d.host.sessionTarget(d.person.UID),
 			plist:     d.paths.sessionPlist,
@@ -54,9 +67,83 @@ func (d *ciDaemon) supervisor(t *testing.T) *sessionSupervisor {
 		verify:      func() error { return nil },
 		prepareLink: func() error { return nil },
 		child:       prepareGateChild,
+		ready:       d.paths.saveReadiness,
+		unready:     d.paths.removeReadiness,
+		self:        d.daemonIdentity,
+	}, nil
+}
+
+func (d *ciDaemon) supervisor(t *testing.T) *sessionSupervisor {
+	t.Helper()
+	if there, err := d.host.launchctl.domainExists(sessionDomain(d.person.UID)); err != nil || !there {
+		t.Fatalf("the runner has no session for %s to start a node in: %v", d.login, err)
+	}
+	s, err := d.buildSupervisor()
+	if err != nil {
+		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.job.stop() })
 	return s
+}
+
+func (d *ciDaemon) standInGate(ctx context.Context, _, _, _, _ uint32, _ string, _ *os.File, _ int) (*exec.Cmd, error) {
+	return exec.CommandContext(ctx, "/bin/sleep", "3600"), nil
+}
+
+func (d *ciDaemon) standInSupervisor() func() {
+	d.t.Helper()
+	if there, err := d.host.launchctl.domainExists(sessionDomain(d.person.UID)); err != nil || !there {
+		d.t.Fatalf("the runner has no session for %s to start a node in: %v", d.login, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	clock := superviseClock{now: time.Now, sleep: func(ctx context.Context, _ time.Duration) {
+		select {
+		case <-ctx.Done():
+		case <-time.After(300 * time.Millisecond):
+		}
+	}}
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		_ = superviseLoop(ctx, clock, func(error) {}, func(ctx context.Context) error {
+			s, err := d.buildSupervisor()
+			if err != nil {
+				return err
+			}
+			defer func() { _ = s.job.stop() }()
+			if err = s.waitForSession(ctx); err != nil {
+				return err
+			}
+			return s.runWith(ctx, d.person.UID, d.person.GID, 300, 300, d.person.Home, &pairRelay{}, func(ctx context.Context, gateUID, gateGID, nodeUID, nodeGID uint32, home string, socket *os.File, nodePID int) (*exec.Cmd, error) {
+				if nodePID != int(s.identity.PID) {
+					return nil, errSessionRefused
+				}
+				return d.standInGate(ctx, gateUID, gateGID, nodeUID, nodeGID, home, socket, nodePID)
+			})
+		})
+	}()
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			cancel()
+			<-finished
+		})
+	}
+	d.t.Cleanup(stop)
+	return stop
+}
+
+func (d *ciDaemon) awaitReady() readinessRecord {
+	d.t.Helper()
+	deadline := time.Now().Add(90 * time.Second)
+	for time.Now().Before(deadline) {
+		if ready, found, err := d.paths.loadReadiness(); err == nil && found {
+			return ready
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	d.t.Fatal("the supervisor never recorded the node as bound")
+	return readinessRecord{}
 }
 
 func (d *ciDaemon) restartSessionJobWith(t *testing.T, s *sessionSupervisor, edit func(string) string) nodeJobState {
@@ -67,7 +154,7 @@ func (d *ciDaemon) restartSessionJobWith(t *testing.T, s *sessionSupervisor, edi
 	if err := os.WriteFile(d.paths.sessionPlist, []byte(edit(string(d.paths.sessionPlistBytes()))), 0644); err != nil {
 		t.Fatal(err)
 	}
-	state, err := s.job.start()
+	state, err := s.job.start(noGuard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +182,7 @@ func TestPrivilegedTheNodeInThePersonsSessionIsBoundToTheInstalledProgramAndNoth
 		t.Fatal(err)
 	}
 	s := d.supervisor(t)
-	state, err := s.job.start()
+	state, err := s.job.start(noGuard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +213,7 @@ func TestPrivilegedTheNodeInThePersonsSessionIsBoundToTheInstalledProgramAndNoth
 			t.Fatalf("launchctl print names %q, not the plist the job was loaded from", state.plist)
 		}
 		requireBindingRefused(t, s, state, "plist path")
-		started, err := s.job.start()
+		started, err := s.job.start(noGuard)
 		if err != nil {
 			t.Fatal(err)
 		}

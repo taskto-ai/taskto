@@ -103,7 +103,7 @@ func (r linkReader) next() (linkFrame, error) {
 	return frame, r.conn.SetReadDeadline(time.Time{})
 }
 
-var writePauseForTest func(kind byte)
+var writePauseForTest atomic.Pointer[func(kind byte)]
 
 type linkWriter struct {
 	conn   net.Conn
@@ -164,8 +164,8 @@ func (w *linkWriter) send(buf []byte, pin bool, started func() error) error {
 			return err
 		}
 	}
-	if pause := writePauseForTest; pause != nil {
-		pause(buf[0])
+	if pause := writePauseForTest.Load(); pause != nil {
+		(*pause)(buf[0])
 	}
 	err := w.conn.SetWriteDeadline(time.Now().Add(w.limit))
 	if err == nil {

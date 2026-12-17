@@ -234,7 +234,7 @@ const sessionPlistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 		<string>run</string>
 	</array>
 	<key>RunAtLoad</key>
-	<false/>
+	<true/>
 	<key>LimitLoadToSessionType</key>
 	<string>Aqua</string>
 	<key>EnvironmentVariables</key>

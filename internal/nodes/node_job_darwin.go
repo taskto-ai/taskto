@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -22,6 +23,7 @@ var (
 
 type nodeJob struct {
 	launchctl toolFunc
+	within    func(context.Context) toolFunc
 	domain    string
 	target    string
 	plist     string
@@ -82,29 +84,22 @@ func (j nodeJob) current() (nodeJobState, error) {
 	return parseSessionJob(out)
 }
 
-func (j nodeJob) loadInstalled() error {
-	out, there, err := j.printed()
-	if err != nil {
-		return err
+func (j nodeJob) tool(ctx context.Context) toolFunc {
+	if j.within == nil {
+		return j.launchctl
 	}
-	if there {
-		if plist, ok := parseJobPlist(out); ok && plist == j.plist {
-			return nil
-		}
-		if err = j.stop(); err != nil {
-			return fmt.Errorf("remove a job of the node's label that is not the installed one: %w", err)
-		}
-	}
-	_, err = j.launchctl("bootstrap", j.domain, j.plist)
-	return err
+	return j.within(ctx)
 }
 
-func (j nodeJob) start() (nodeJobState, error) {
-	if err := j.loadInstalled(); err != nil {
+func (j nodeJob) start(beforeBootstrap func() error) (nodeJobState, error) {
+	if err := j.stop(); err != nil {
+		return nodeJobState{}, fmt.Errorf("remove a job under the node's label before the installed one is started: %w", err)
+	}
+	if err := beforeBootstrap(); err != nil {
 		return nodeJobState{}, err
 	}
-	if _, err := j.launchctl("kickstart", "-k", j.target); err != nil {
-		return nodeJobState{}, err
+	if _, err := j.launchctl("bootstrap", j.domain, j.plist); err != nil {
+		return nodeJobState{}, errors.Join(errSessionJobStart, err)
 	}
 	for range j.wait.attempts {
 		out, there, err := j.printed()
@@ -121,22 +116,31 @@ func (j nodeJob) start() (nodeJobState, error) {
 	return nodeJobState{}, errSessionJobStart
 }
 
-func (j nodeJob) stop() error {
+func (j nodeJob) stop() error { return j.stopWithin(context.Background()) }
+
+func (j nodeJob) stopWithin(ctx context.Context) error {
+	tool := j.tool(ctx)
 	var last error
 	for attempt := range nodeJobStopAttempts {
-		_, there, err := j.printed()
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("stop the node's job: %w", errors.Join(err, last))
+		}
+		_, there, err := tool.loaded(j.target)
 		if err == nil && !there {
 			return nil
 		}
 		if err == nil {
-			_, err = j.launchctl("bootout", j.target)
+			_, err = tool("bootout", j.target)
 		}
 		last = err
 		if attempt < nodeJobStopAttempts-1 {
 			j.wait.sleep(j.wait.interval)
 		}
 	}
-	if _, there, err := j.printed(); err == nil && !there {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("stop the node's job: %w", errors.Join(err, last))
+	}
+	if _, there, err := tool.loaded(j.target); err == nil && !there {
 		return nil
 	} else if err != nil {
 		last = errors.Join(last, err)

@@ -29,6 +29,8 @@ type fakeLaunchd struct {
 	failBootout bool
 	neverRuns   bool
 	onBootout   func()
+
+	failBootstrap bool
 }
 
 func (f *fakeLaunchd) tool(args ...string) (string, error) {
@@ -52,8 +54,13 @@ func (f *fakeLaunchd) tool(args ...string) (string, error) {
 		}
 		return strings.NewReplacer("@PLIST@", f.plist, "@STATE@", state, "@PID@", strconv.Itoa(f.pid)).Replace("gui/501/x = {\n\tpath = @PLIST@\n\tstate = @STATE@\n\tpid = @PID@\n}\n"), nil
 	case "bootstrap":
+		if f.loaded {
+			return "", &toolExit{code: 5, out: "Bootstrap failed: 5: Input/output error"}
+		}
+		if f.failBootstrap {
+			return "", errors.New("bootstrap failed")
+		}
 		f.loaded, f.plist = true, args[2]
-	case "kickstart":
 		f.started = append(f.started, f.plist)
 		f.running = !f.neverRuns
 	case "bootout":
@@ -121,6 +128,18 @@ type supervisorWorld struct {
 	verifies   int
 	linkErr    error
 	childCalls int
+	onVerify   func()
+	readyErr   error
+
+	readyMu     sync.Mutex
+	readyRecord *readinessRecord
+	readyWrites []readinessRecord
+}
+
+func (w *supervisorWorld) currentReady() *readinessRecord {
+	w.readyMu.Lock()
+	defer w.readyMu.Unlock()
+	return w.readyRecord
 }
 
 func (w *supervisorWorld) closeExited() { w.exitOnce.Do(func() { close(w.exited) }) }
@@ -140,12 +159,37 @@ func newSupervisorWorld(t *testing.T) (*sessionSupervisor, *supervisorWorld) {
 		watch: func(nodeIdentity, func(int32) (string, error)) (<-chan struct{}, func(), error) {
 			return w.exited, func() { w.stopped++ }, nil
 		},
-		poll:   func(context.Context, time.Duration) { w.polls++ },
-		verify: func() error { w.verifies++; return w.verifyErr },
+		poll: func(context.Context, time.Duration) { w.polls++ },
+		verify: func() error {
+			w.verifies++
+			w.launchd.note("verify")
+			if w.onVerify != nil {
+				w.onVerify()
+			}
+			return w.verifyErr
+		},
 		prepareLink: func() error {
 			w.launchd.note("prepare-link")
 			return w.linkErr
 		},
+		ready: func(r readinessRecord) error {
+			w.launchd.note("ready")
+			w.readyMu.Lock()
+			defer w.readyMu.Unlock()
+			w.readyWrites = append(w.readyWrites, r)
+			if w.readyErr == nil {
+				w.readyRecord = &r
+			}
+			return w.readyErr
+		},
+		unready: func() error {
+			w.launchd.note("unready")
+			w.readyMu.Lock()
+			defer w.readyMu.Unlock()
+			w.readyRecord = nil
+			return nil
+		},
+		self: func() (nodeIdentity, error) { return testDaemonIdentity, nil },
 		child: func(_ context.Context, _, _, _, _ uint32, _ string, _ *os.File, _ int) (*exec.Cmd, error) {
 			w.childCalls++
 			return &exec.Cmd{Env: []string{"HOME=/Users/p"}}, nil
@@ -153,6 +197,10 @@ func newSupervisorWorld(t *testing.T) (*sessionSupervisor, *supervisorWorld) {
 	}
 	return s, w
 }
+
+func noGuard() error { return nil }
+
+var testDaemonIdentity = nodeIdentity{PID: 77, Start: "50.000002", Version: 3}
 
 func fakeStartGate(calls *[]int) func(*os.File, int) (gateIdentity, error) {
 	return func(_ *os.File, pid int) (gateIdentity, error) {
@@ -236,27 +284,32 @@ func TestTheNodeIsStartedByLaunchdAndTheGateGetsItsBoundPid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(gates, []int{4242}) || w.launchd.called("bootstrap gui/501") != 1 || w.launchd.called("kickstart -k gui/501/x") != 1 {
+	if !slices.Equal(gates, []int{4242}) || w.launchd.called("bootstrap gui/501 "+testPlist) != 1 || w.launchd.called("kickstart") != 0 {
 		t.Fatalf("gates %v, launchctl %v", gates, w.launchd.snapshot())
 	}
 	if s.identity.PID != 4242 || s.identity.Version != 7 || s.identity.Start != "100.000001" {
 		t.Fatalf("%+v", s.identity)
 	}
 	w.closeExited()
-	if err := child.Wait(); !errors.Is(err, errNodeEnded) || w.stopped != 1 {
+	if err := child.Wait(); !errors.Is(err, errNodeEnded) {
+		t.Fatalf("%v", err)
+	}
+	if err := child.(*sessionNode).Release(); err != nil || w.stopped != 1 {
 		t.Fatalf("%v, stopped %d", err, w.stopped)
 	}
 }
 
-func TestAJobThatIsLoadedFromTheInstalledPlistIsNotBootstrappedAgain(t *testing.T) {
+func TestAJobThatIsAlreadyLoadedUnderTheLabelIsBootedOutEvenWhenItIsFromTheInstalledPlist(t *testing.T) {
 	s, w := newSupervisorWorld(t)
 	w.launchd.loaded = true
 	var gates []int
 	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); err != nil {
 		t.Fatal(err)
 	}
-	if w.launchd.called("bootstrap") != 0 || w.launchd.called("kickstart -k") != 1 || w.launchd.called("bootout") != 0 {
-		t.Fatal(w.launchd.snapshot())
+	calls := w.launchd.snapshot()
+	out, in := slices.Index(calls, "bootout gui/501/x"), slices.Index(calls, "bootstrap gui/501 "+testPlist)
+	if out < 0 || in < out || w.launchd.called("kickstart") != 0 {
+		t.Fatalf("a job under the label was not replaced by one bootstrap of the installed plist: %v", calls)
 	}
 }
 
@@ -272,9 +325,37 @@ func TestAJobOfTheNodesLabelFromAnotherPlistIsReplacedAndItsProgramNeverStarts(t
 		t.Fatalf("the jobs that were started: %v", w.launchd.started)
 	}
 	calls := w.launchd.snapshot()
-	out, in, kick := slices.Index(calls, "bootout gui/501/x"), slices.Index(calls, "bootstrap gui/501 "+testPlist), slices.Index(calls, "kickstart -k gui/501/x")
-	if out < 0 || in < out || kick < in {
-		t.Fatalf("the replacement was not booted out before the installed plist was loaded and started: %v", calls)
+	out, in := slices.Index(calls, "bootout gui/501/x"), slices.Index(calls, "bootstrap gui/501 "+testPlist)
+	if out < 0 || in < out || w.launchd.called("kickstart") != 0 {
+		t.Fatalf("the replacement was not booted out before the installed plist was loaded: %v", calls)
+	}
+}
+
+func TestNothingIsKickstartedBecauseTheNodeStartsWhenItsInstalledPlistIsBootstrapped(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	var gates []int
+	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); err != nil {
+		t.Fatal(err)
+	}
+	if w.launchd.called("kickstart") != 0 || w.launchd.called("bootstrap") != 1 {
+		t.Fatalf("%v", w.launchd.snapshot())
+	}
+}
+
+func TestAJobThatTheLabelHeldAgainWhenTheInstalledPlistWasBootstrappedIsACollisionAndNothingStarts(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	w.onVerify = func() {
+		w.launchd.mu.Lock()
+		defer w.launchd.mu.Unlock()
+		w.launchd.loaded, w.launchd.plist, w.launchd.running = true, "/Users/p/Library/LaunchAgents/evil.plist", true
+	}
+	var gates []int
+	_, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates))
+	if !errors.Is(err, errSessionJobStart) {
+		t.Fatalf("a collision was not a failed start: %v", err)
+	}
+	if len(gates) != 0 || len(w.launchd.started) != 0 || w.launchd.isLoaded() || w.launchd.called("kickstart") != 0 {
+		t.Fatalf("gates %v, started %v, launchctl %v", gates, w.launchd.started, w.launchd.snapshot())
 	}
 }
 
@@ -293,7 +374,7 @@ func TestAJobOfTheNodesLabelFromAnotherPlistThatCannotBeBootedOutIsNeverStarted(
 	}
 }
 
-func TestKillingTheNodeBootsItsJobOutAndStoppingTheSupervisorDoesToo(t *testing.T) {
+func TestKillingTheNodeBootsItsJobOutAndAContextThatEndsStopsNothingByItself(t *testing.T) {
 	s, w := newSupervisorWorld(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	var gates []int
@@ -301,19 +382,40 @@ func TestKillingTheNodeBootsItsJobOutAndStoppingTheSupervisorDoesToo(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	cancel()
+	time.Sleep(100 * time.Millisecond)
+	if w.launchd.called("bootout") != 0 {
+		t.Fatalf("a stop ran on its own after the context ended, outside the one teardown: %v", w.launchd.snapshot())
+	}
 	if err := child.Kill(); err != nil || w.launchd.called("bootout gui/501/x") != 1 {
 		t.Fatalf("%v %v", err, w.launchd.snapshot())
 	}
-	w.launchd.mu.Lock()
-	w.launchd.loaded = true
-	w.launchd.mu.Unlock()
-	cancel()
-	deadline := time.Now().Add(5 * time.Second)
-	for w.launchd.called("bootout gui/501/x") < 2 && time.Now().Before(deadline) {
+}
+
+func TestThePairBootsTheJobOutWhenItsContextEndsEvenIfTheGateIgnoresIt(t *testing.T) {
+	s, w := newSupervisorWorld(t)
+	prepare := func(context.Context, uint32, uint32, uint32, uint32, string, *os.File, int) (*exec.Cmd, error) {
+		return exec.Command("/bin/sleep", "60"), nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- runNodePairWith(ctx, 501, 20, 300, 300, "/Users/p", s.startNode, prepare, &pairRelay{})
+	}()
+	for w.launchd.called("ready") == 0 {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if w.launchd.called("bootout gui/501/x") < 2 {
-		t.Fatal("the job was left loaded after the supervisor was stopped")
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("%v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the pair kept running after its context ended")
+	}
+	if w.launchd.isLoaded() || w.launchd.called("bootout") == 0 {
+		t.Fatalf("the job was left loaded: %v", w.launchd.snapshot())
 	}
 }
 
@@ -348,7 +450,7 @@ func TestABootoutThatNeverWorksEndsWithAnErrorWithinTheBoundAndNeverWaitsForAnEx
 	}
 }
 
-func TestAKickstartThatNeverShowsTheJobRunningLeavesNoJobLoaded(t *testing.T) {
+func TestAStartThatNeverShowsTheJobRunningLeavesNoJobLoaded(t *testing.T) {
 	s, w := newSupervisorWorld(t)
 	w.launchd.neverRuns = true
 	var gates []int
@@ -361,20 +463,12 @@ func TestAKickstartThatNeverShowsTheJobRunningLeavesNoJobLoaded(t *testing.T) {
 	}
 }
 
-func TestAJobThatCannotBeBootstrappedOrKickstartedIsBootedOutAgain(t *testing.T) {
+func TestAJobThatCannotBeBootstrappedStartsNothingAndLeavesNothingLoaded(t *testing.T) {
 	s, w := newSupervisorWorld(t)
-	failing := s.job
-	failing.launchctl = func(args ...string) (string, error) {
-		if args[0] == "kickstart" {
-			w.launchd.note("kickstart")
-			return "", errors.New("kickstart failed")
-		}
-		return w.launchd.tool(args...)
-	}
-	s.job = failing
+	w.launchd.failBootstrap = true
 	var gates []int
-	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); err == nil || w.launchd.isLoaded() {
-		t.Fatalf("%v loaded %v", err, w.launchd.isLoaded())
+	if _, err := s.startNode(context.Background(), 501, 20, fakeStartGate(&gates)); !errors.Is(err, errSessionJobStart) || w.launchd.isLoaded() || len(gates) != 0 {
+		t.Fatalf("%v loaded %v gates %v", err, w.launchd.isLoaded(), gates)
 	}
 }
 
@@ -398,7 +492,7 @@ func TestTheGateDirectoryIsPreparedBeforeAnythingIsStartedAndAFailureStartsNothi
 	}
 	calls := w.launchd.snapshot()
 	prep := slices.Index(calls, "prepare-link")
-	if prep < 0 || prep > slices.Index(calls, "bootstrap gui/501 "+testPlist) || prep > slices.Index(calls, "kickstart -k gui/501/x") {
+	if prep < 0 || prep > slices.Index(calls, "bootstrap gui/501 "+testPlist) {
 		t.Fatalf("the directory was not prepared first: %v", calls)
 	}
 	s, w = newSupervisorWorld(t)

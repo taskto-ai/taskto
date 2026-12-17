@@ -58,11 +58,11 @@ func TestTheDaemonPlistIsTheFixedTemplateWithOnlyTheLabelProgramAndLogFilled(t *
 	}
 }
 
-func TestTheSessionPlistLoadsOnlyInTheAquaSessionAndStartsNothingByItself(t *testing.T) {
+func TestTheSessionPlistLoadsOnlyInTheAquaSessionAndStartsTheNodeWhenItIsBootstrapped(t *testing.T) {
 	got := string(productionDaemonPaths().sessionPlistBytes())
 	for _, want := range []string{
 		"<string>ai.taskto.node.session</string>", "<string>node</string>\n\t\t<string>run</string>",
-		"<key>RunAtLoad</key>\n\t<false/>", "<key>LimitLoadToSessionType</key>\n\t<string>Aqua</string>",
+		"<key>RunAtLoad</key>\n\t<true/>", "<key>LimitLoadToSessionType</key>\n\t<string>Aqua</string>",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)

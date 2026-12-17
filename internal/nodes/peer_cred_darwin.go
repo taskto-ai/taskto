@@ -69,7 +69,7 @@ func processStartTime(pid int32) (string, error) {
 		return "", err
 	}
 	if pid <= 0 || kp.Proc.P_pid != pid {
-		return "", fmt.Errorf("no process %d", pid)
+		return "", fmt.Errorf("%w: %d", errNoProcess, pid)
 	}
 	t := kp.Proc.P_starttime
 	return fmt.Sprintf("%d.%06d", t.Sec, t.Usec), nil

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -55,13 +56,27 @@ type fakeDaemon struct {
 	lingering     map[string]bool
 	nodeNever     bool
 	atNodeStart   daemonRecord
+
+	ready         *readinessRecord
+	noReady       bool
+	readyErr      error
+	epoch         map[int]int
+	printFailOnce map[string]error
+}
+
+func (f *fakeDaemon) identity(pid int) nodeIdentity {
+	return nodeIdentity{PID: int32(pid & math.MaxInt32), Start: fmt.Sprintf("%d.%06d", 1000+pid, f.epoch[pid]+1), Version: 1}
+}
+
+func (f *fakeDaemon) writeReady(node int) {
+	f.ready = &readinessRecord{CDHash: f.jobHash[node], Node: f.identity(node), Daemon: f.identity(f.jobs[daemonJob])}
 }
 
 func (f *fakeDaemon) control() bool { return f.exists["/unit/control"] }
 
 func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 	t.Helper()
-	f := &fakeDaemon{t: t, jobs: map[string]int{}, jobHash: map[int]string{}, nextPID: 100, stale: map[string]bool{}, exists: map[string]bool{}, atMaking: map[string]string{}, kicked: map[string]bool{}, probes: map[string]int{}, session: true}
+	f := &fakeDaemon{t: t, jobs: map[string]int{}, jobHash: map[int]string{}, nextPID: 100, stale: map[string]bool{}, epoch: map[int]int{}, exists: map[string]bool{}, atMaking: map[string]string{}, kicked: map[string]bool{}, probes: map[string]int{}, session: true}
 	paths := daemonPaths{
 		label: "ai.taskto.node", account: "_taskto-ci-unit", nodeDir: "/unit/node", copyDir: "/unit/node/libexec", program: "/unit/node/libexec/taskto",
 		state: "/unit/node-gate.noindex", control: "/unit/control", gateRuntime: "/unit/gate", daemonPlist: "/unit/d.plist", sessionPlist: "/unit/s.plist", log: "/unit/log", newsyslog: "/unit/n.conf",
@@ -165,6 +180,18 @@ func newFakeDaemon(t *testing.T) (*fakeDaemon, daemonHost) {
 			}
 			return hash, nil
 		},
+		identify: func(pid int) (nodeIdentity, error) {
+			if _, ok := f.jobHash[pid]; !ok {
+				return nodeIdentity{}, fmt.Errorf("%w: %d", errNoProcess, pid)
+			}
+			return f.identity(pid), nil
+		},
+		ready: func() (readinessRecord, bool, error) {
+			if f.readyErr != nil || f.ready == nil {
+				return readinessRecord{}, false, f.readyErr
+			}
+			return *f.ready, true, nil
+		},
 		wait:     daemonWait{attempts: 3, sleep: func(interval time.Duration) {}},
 		pairWait: daemonWait{attempts: 3, sleep: func(interval time.Duration) {}},
 		out:      io.Discard,
@@ -191,6 +218,9 @@ func (f *fakeDaemon) start(target string) {
 	if f.stale[target] {
 		f.jobHash[f.nextPID] = "old"
 	}
+	if strings.HasSuffix(target, ".session") && !f.noReady {
+		f.writeReady(f.nextPID)
+	}
 }
 
 func (f *fakeDaemon) launchctl(args ...string) (string, error) {
@@ -204,6 +234,10 @@ func (f *fakeDaemon) launchctl(args ...string) (string, error) {
 			defer f.onProbe(args[1], f.probes[args[1]])
 		}
 		if err, ok := f.printFails[args[1]]; ok {
+			return "", err
+		}
+		if err, ok := f.printFailOnce[args[1]]; ok {
+			delete(f.printFailOnce, args[1])
 			return "", err
 		}
 		if args[1] == "gui/501" && !f.session {
@@ -273,6 +307,7 @@ func (f *fakeDaemon) launchctl(args ...string) (string, error) {
 			f.start("system/ai.taskto.node")
 		}
 	case "bootout":
+		f.ready = nil
 		if !f.keepLoaded[last] {
 			if !f.lingering[last] {
 				delete(f.jobHash, f.jobs[last])
@@ -1273,7 +1308,7 @@ func TestTheSameProgramIsNotAlreadyInstalledWhenTheNodeJobIsFromAnotherPlist(t *
 	f, h := installedFake(t)
 	f.stale["same"] = true
 	f.jobPlist[session] = "/Users/person/Library/LaunchAgents/evil.plist"
-	if err := h.verifyStack(f.record, f.record.CDHash); !errors.Is(err, errDaemonNotRunning) {
+	if _, err := h.verifyStack(h.launchctl, f.record, f.record.CDHash); !errors.Is(err, errDaemonNotRunning) {
 		t.Fatalf("got %v", err)
 	}
 }
