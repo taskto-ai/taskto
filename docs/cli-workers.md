@@ -565,8 +565,8 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   itself inherited, such as a socket a runner or a supervisor left open with no close-on-exec,
   must not reach the CLI. Right before the helper replaces itself with the CLI it marks every
   descriptor above stderr close-on-exec (`closeInheritedOnExec`, `fds_unix.go`): it lists
-  `/proc/self/fd`, or `/dev/fd` where there is no `/proc` (macOS), and when neither can be read
-  it walks the numbers up to the soft descriptor limit, and refuses to start the CLI when that limit is above 1,048,576 or can't be read, rather than leave descriptors above what it swept. The same sweep runs on Linux and macOS,
+  `/proc/self/fd`, or `/dev/fd` where there is no `/proc` (macOS), and when neither can be listed it
+  refuses to start the CLI: a sweep by number can miss a descriptor above a lowered soft limit. The same sweep runs on Linux and macOS,
   and the held program's own descriptor is already close-on-exec and is used by path before the
   exec closes it. Test: `TestNodeCLIInheritsNoDescriptorTheNodeItselfInherited` (opens a socket pair with no
   close-on-exec in the test process and expects the CLI's `sockfds` probe to be clean for every CLI).

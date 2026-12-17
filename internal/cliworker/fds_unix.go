@@ -6,36 +6,23 @@ import (
 	"errors"
 	"os"
 	"strconv"
-	"syscall"
 
 	"golang.org/x/sys/unix"
 )
 
-const fdSweepLimit = 1 << 20
-
-var errDescriptorSweep = errors.New("the inherited descriptors can't all be closed")
+var errDescriptorSweep = errors.New("the inherited descriptors can't be listed")
 
 func closeInheritedOnExec() error {
-	for _, dir := range []string{"/proc/self/fd", "/dev/fd"} {
+	return closeListedOnExec([]string{"/proc/self/fd", "/dev/fd"})
+}
+
+func closeListedOnExec(dirs []string) error {
+	for _, dir := range dirs {
 		if markListedOnExec(dir) {
 			return nil
 		}
 	}
-	var rl syscall.Rlimit
-	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &rl); err != nil {
-		return errDescriptorSweep
-	}
-	return sweepUpTo(rl.Cur)
-}
-
-func sweepUpTo(limit uint64) error {
-	if limit > fdSweepLimit {
-		return errDescriptorSweep
-	}
-	for fd := 3; uint64(fd) < limit; fd++ {
-		unix.CloseOnExec(fd)
-	}
-	return nil
+	return errDescriptorSweep
 }
 
 func markListedOnExec(dir string) bool {
