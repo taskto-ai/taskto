@@ -150,7 +150,11 @@ func withContext(typed string, attached []attachedConversation) string {
 }
 
 func (s *Service) messageWithLinks(ctx context.Context, workspace, user, current int64, typed string) (string, json.RawMessage, []LinkSkip, error) {
-	attached, skipped := s.attach(ctx, workspace, user, current, typed)
+	var attached []attachedConversation
+	var skipped []LinkSkip
+	if probe := probeFrom(ctx); probe == nil || !probe.plain {
+		attached, skipped = s.attach(ctx, workspace, user, current, typed)
+	}
 	data, err := json.Marshal(inputData{V: 1, Author: user})
 	if err != nil || len(attached) == 0 {
 		return typed, data, skipped, err

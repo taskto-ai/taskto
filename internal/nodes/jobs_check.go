@@ -38,7 +38,7 @@ func (s *Service) checkJob(ctx context.Context, j schedule.Job, id int64) error 
 	if err != nil {
 		return err
 	}
-	sync, err := s.syncJob(ctx, row)
+	sync, err := s.syncJob(ctx, row, &j)
 	if err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func (s *Service) checkJob(ctx context.Context, j schedule.Job, id int64) error 
 	}); err != nil {
 		return err
 	}
-	if !after.unfinished() && after.waiting() && s.reg.Live(after.node) {
+	if !after.unfinished() && after.waiting() {
 		return s.deliverJob(ctx, j, after)
 	}
 	return nil
@@ -118,6 +118,14 @@ func (s *Service) deliverJob(ctx context.Context, j schedule.Job, row jobRow) er
 	if sender == nil || *sender == nil {
 		return errors.New("nodes: the conversations are not ready to take a job's end")
 	}
+	away := func() error {
+		return s.write(ctx, func(tx *sql.Tx) error {
+			if err := s.sched.Claim(ctx, tx, j); err != nil {
+				return err
+			}
+			return s.armJob(ctx, tx, row, jobCheckWaiting)
+		})
+	}
 	guard := func(ctx context.Context, target WakeTarget) error {
 		s.at("job-guard")
 		var verdict error
@@ -129,8 +137,12 @@ func (s *Service) deliverJob(ctx context.Context, j schedule.Job, row jobRow) er
 			if err != nil {
 				return err
 			}
-			if now.unfinished() || !now.waiting() || !s.reg.Live(now.node) {
+			if now.unfinished() || !now.waiting() {
 				verdict = errWaitNotLive
+				return nil
+			}
+			if !s.reg.Live(now.node) {
+				verdict = errJobAway
 				return nil
 			}
 			reason, err := s.waitHolds(ctx, tx, now.holds())
@@ -138,7 +150,7 @@ func (s *Service) deliverJob(ctx context.Context, j schedule.Job, row jobRow) er
 				return err
 			}
 			if reason == "" {
-				if reason, err = s.targetHolds(ctx, tx, now.holds(), target); err != nil {
+				if reason, err = s.targetMatches(ctx, tx, now.holds(), target, true); err != nil {
 					return err
 				}
 			}
@@ -155,10 +167,12 @@ func (s *Service) deliverJob(ctx context.Context, j schedule.Job, row jobRow) er
 		}
 		return verdict
 	}
-	err := (*sender).SendForOwner(ctx, row.user, row.workspace, row.conversation, jobMessage(row), jobSendPrefix+itoa(row.id), guard)
+	err := (*sender).SendPlainForOwner(ctx, row.user, row.workspace, row.conversation, jobMessage(row), jobSendPrefix+itoa(row.id), guard)
 	switch {
 	case errors.Is(err, errWaitNotLive):
 		return nil
+	case errors.Is(err, errJobAway):
+		return away()
 	case errors.Is(err, ErrWakeRefused):
 		return s.write(ctx, func(tx *sql.Tx) error {
 			if err := s.sched.Claim(ctx, tx, j); err != nil {

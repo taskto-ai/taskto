@@ -16,12 +16,14 @@ import (
 )
 
 type fakeJobs struct {
-	mu      sync.Mutex
-	jobs    map[string]*nodejobs.Info
-	starts  map[string]cliworker.NodeJobStart
-	stops   []string
-	refuse  string
-	started int
+	mu          sync.Mutex
+	jobs        map[string]*nodejobs.Info
+	starts      map[string]cliworker.NodeJobStart
+	stops       []string
+	refuse      string
+	started     int
+	oversize    bool
+	oversizeAll bool
 }
 
 func (f *fakeJobs) finish(id string, status nodejobs.Status, exit int, tail string) {
@@ -80,6 +82,12 @@ func (f *fakeJobs) handler() http.Handler {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		j, ok := f.jobs[r.PathValue("job")]
+		if ok && (f.oversizeAll || f.oversize && r.URL.Query().Get("tail") != "0") {
+			big := *j
+			big.Tail = strings.Repeat("a", 40<<10)
+			f.reply(w, big)
+			return
+		}
 		if !ok {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusNotFound)
@@ -93,6 +101,7 @@ func (f *fakeJobs) handler() http.Handler {
 		defer f.mu.Unlock()
 		j, ok := f.jobs[r.PathValue("job")]
 		if !ok {
+			f.stops = append(f.stops, r.PathValue("job"))
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = fmt.Fprint(w, `{"error":"x","code":"job_missing"}`)

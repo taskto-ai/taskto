@@ -35,6 +35,7 @@ var (
 	ErrWaitInvalid     = errors.New("nodes: the waiting message is not valid")
 	ErrWakeRefused     = errors.New("nodes: the conversation refused the waiting message")
 	errWaitNotLive     = errors.New("nodes: the waiting message no longer holds")
+	errJobAway         = errors.New("nodes: the computer is not connected")
 )
 
 type WakeTarget struct {
@@ -44,6 +45,7 @@ type WakeTarget struct {
 
 type WakeSender interface {
 	SendForOwner(ctx context.Context, owner, workspace, conversation int64, content, requestID string, guard func(context.Context, WakeTarget) error) error
+	SendPlainForOwner(ctx context.Context, owner, workspace, conversation int64, content, requestID string, guard func(context.Context, WakeTarget) error) error
 	OfflineMessage(ctx context.Context, owner, workspace, conversation, entry int64) (string, error)
 }
 
@@ -282,17 +284,35 @@ func (s *Service) waitHolds(ctx context.Context, q rowQuerier, w waitRow) (strin
 	return "", nil
 }
 
-func (s *Service) targetHolds(ctx context.Context, q rowQuerier, w waitRow, target WakeTarget) (string, error) {
-	var cli string
+func (s *Service) selectionOf(ctx context.Context, q rowQuerier, account int64) (cli, selection string, err error) {
 	var slot sql.NullInt64
-	if err := q.QueryRowContext(ctx, `SELECT cli, slot FROM cli_accounts WHERE id=?`, w.account).Scan(&cli, &slot); err != nil {
-		return "", err
+	var generation int64
+	if err := q.QueryRowContext(ctx, `SELECT cli, slot, generation FROM cli_accounts WHERE id=?`, account).Scan(&cli, &slot, &generation); err != nil {
+		return "", "", err
+	}
+	if !slot.Valid || generation <= 0 {
+		return cli, "", nil
 	}
 	handle := cli
-	if slot.Valid && slot.Int64 > 1 {
+	if slot.Int64 > 1 {
 		handle += "-" + strconv.FormatInt(slot.Int64, 10)
 	}
-	if target.Provider != cliProviderPrefix+cli || target.Account != "" && target.Account != handle {
+	return cli, handle + "." + strconv.FormatInt(generation, 10), nil
+}
+
+func (s *Service) targetHolds(ctx context.Context, q rowQuerier, w waitRow, target WakeTarget) (string, error) {
+	return s.targetMatches(ctx, q, w, target, false)
+}
+
+func (s *Service) targetMatches(ctx context.Context, q rowQuerier, w waitRow, target WakeTarget, named bool) (string, error) {
+	cli, selection, err := s.selectionOf(ctx, q, w.account)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case target.Provider != cliProviderPrefix+cli:
+		return reasonPlacement, nil
+	case target.Account == "" && named, target.Account != "" && target.Account != selection:
 		return reasonPlacement, nil
 	}
 	return "", nil

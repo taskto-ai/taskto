@@ -9,9 +9,10 @@
 -- code and the tail as the next message of that conversation, once, and only while the computer, the
 -- conversation, the workspace and the account the job was placed on all still hold. A job whose
 -- computer is removed is lost; one whose person leaves its workspace is asked to stop, and both lose their wait.
+-- The check that sends that stop (kind node.job-check) is not dropped with the person's other scheduled work.
 CREATE TABLE node_jobs (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    token           TEXT NOT NULL UNIQUE CHECK (token GLOB 'j[0-9a-f]*' AND length(token) = 33),
+    token           TEXT NOT NULL UNIQUE CHECK (length(token) = 33 AND substr(token, 1, 1) = 'j' AND substr(token, 2) NOT GLOB '*[^0-9a-f]*'),
     user_id         INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     node_id         INTEGER NOT NULL REFERENCES nodes (id) ON DELETE CASCADE,
     workspace_id    INTEGER NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
@@ -56,4 +57,13 @@ BEGIN
     WHERE user_id = OLD.user_id AND workspace_id = OLD.workspace_id AND state IN ('starting', 'running');
     UPDATE node_jobs SET wait = 'canceled', wait_reason = 'left'
     WHERE user_id = OLD.user_id AND workspace_id = OLD.workspace_id AND wait IN ('open', 'sending');
+END;
+
+DROP TRIGGER memberships_drop_jobs;
+CREATE TRIGGER memberships_drop_jobs AFTER DELETE ON memberships
+BEGIN
+    DELETE FROM scheduled_jobs WHERE user_id = OLD.user_id AND workspace_id = OLD.workspace_id
+        AND kind NOT IN ('account.purge', 'app.reminder-resync', 'app.reminder-catch-up', 'conversation.children', 'node.job-check');
+    UPDATE conversation_children SET state = 'stopping'
+        WHERE owner_id = OLD.user_id AND workspace_id = OLD.workspace_id AND state IN ('queued','starting','running');
 END;

@@ -26,6 +26,7 @@ type fakeSender struct {
 	target     *WakeTarget
 	message    *string
 	offline    error
+	plain      map[string]bool
 }
 
 func (f *fakeSender) OfflineMessage(context.Context, int64, int64, int64, int64) (string, error) {
@@ -41,12 +42,23 @@ func (f *fakeSender) OfflineMessage(context.Context, int64, int64, int64, int64)
 }
 
 func (f *fakeSender) SendForOwner(ctx context.Context, owner, workspace, conversation int64, content, requestID string, guard func(context.Context, WakeTarget) error) error {
+	return f.send(ctx, content, requestID, guard, false)
+}
+
+func (f *fakeSender) SendPlainForOwner(ctx context.Context, owner, workspace, conversation int64, content, requestID string, guard func(context.Context, WakeTarget) error) error {
+	return f.send(ctx, content, requestID, guard, true)
+}
+
+func (f *fakeSender) send(ctx context.Context, content, requestID string, guard func(context.Context, WakeTarget) error, plain bool) error {
 	if f.before != nil {
 		f.before()
 	}
 	if guard != nil {
 		f.mu.Lock()
 		target := WakeTarget{Provider: "cli-claude"}
+		if plain {
+			target.Account = "claude.1"
+		}
 		if f.target != nil {
 			target = *f.target
 		}
@@ -68,6 +80,10 @@ func (f *fakeSender) SendForOwner(ctx context.Context, owner, workspace, convers
 	}
 	f.sent[requestID]++
 	f.contents[requestID] = content
+	if f.plain == nil {
+		f.plain = map[string]bool{}
+	}
+	f.plain[requestID] = plain
 	crash := f.crashes > 0
 	if crash {
 		f.crashes--

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -129,5 +130,28 @@ func TestOfflineMessageGivesTheTextOfTheLastMessageOnlyWhenItsReplyFailedOffline
 	}
 	if _, err := r.e.svc.OfflineMessage(context.Background(), r.owner.id, r.ws+1, r.conv.ID, 7); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another workspace = %v", err)
+	}
+}
+
+func TestAPlainSendForTheOwnerNeverExpandsALinkInTheMessage(t *testing.T) {
+	l, owner := newLinkEnv(t)
+	earlier := l.withTranscript(owner, "private plans", "the secret plan")
+	current := owner.create(l.ws, nil)
+	text := "the job printed " + l.link(earlier.ID)
+	ctx := context.Background()
+
+	if err := l.svc.SendPlainForOwner(ctx, owner.id, l.ws, current.ID, text, "node-job:1", nil); err != nil {
+		t.Fatal(err)
+	}
+	in := l.lastInput(current)
+	if in.Content != text || len(entryOf(t, in).Attached) != 0 || strings.Contains(string(in.Entry.Data), "the secret plan") {
+		t.Fatalf("a plain message got %q with %s", in.Content, in.Entry.Data)
+	}
+
+	if err := l.svc.SendForOwner(ctx, owner.id, l.ws, current.ID, text, "node-wait:2", nil); err != nil {
+		t.Fatal(err)
+	}
+	if in := l.lastInput(current); !strings.Contains(in.Content, "the secret plan") {
+		t.Fatalf("an ordinary message does not expand its link any more: %q", in.Content)
 	}
 }

@@ -123,6 +123,9 @@ func (e *Engine) Start(req Request) (Info, error) {
 		}
 		return e.get(spec.ID, TailMax)
 	}
+	if _, err := os.Lstat(filepath.Join(dir, tombName)); err == nil {
+		return Info{}, ErrStopped
+	}
 	e.prune()
 	if e.live() >= MaxRunning {
 		return Info{}, ErrLimit
@@ -269,6 +272,29 @@ func (e *Engine) describe(dir string, spec Spec, state State, tail int) (Info, e
 		ID: spec.ID, Conversation: spec.Conversation, Status: state.Status, Started: state.Started, Ended: state.Ended,
 		Exit: state.Exit, Truncated: state.Truncated, Size: min(size, OutputCap), Tail: text,
 	}, nil
+}
+
+func (e *Engine) Forbid(id string) error {
+	if !ValidID(id) {
+		return ErrNotFound
+	}
+	e.startMu.Lock()
+	defer e.startMu.Unlock()
+	dir := e.dir(id)
+	if _, err := readSpec(dir); err == nil {
+		return nil
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, tombName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 func (e *Engine) Stop(id string) (Info, error) {

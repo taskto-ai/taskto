@@ -109,7 +109,7 @@ func (s *nodeServer) jobStart(rw http.ResponseWriter, r *http.Request, _ string)
 	reply(rw, info.Fit(nodeJobReplyRoom))
 }
 
-func (s *nodeServer) ownedJob(rw http.ResponseWriter, r *http.Request, id string, extra ...string) (*nodejobs.Engine, cliowner.Account, url.Values, bool) {
+func (s *nodeServer) ownedJob(rw http.ResponseWriter, r *http.Request, id string, forbid bool, extra ...string) (*nodejobs.Engine, cliowner.Account, url.Values, bool) {
 	a, q, err := s.queryAccount(r, extra...)
 	if err != nil {
 		refuseNode(rw, err)
@@ -120,7 +120,14 @@ func (s *nodeServer) ownedJob(rw http.ResponseWriter, r *http.Request, id string
 		refuseNode(rw, err)
 		return nil, a, nil, false
 	}
-	if owner, err := engine.Owner(id); err != nil || owner != a.User {
+	owner, err := engine.Owner(id)
+	if forbid && errors.Is(err, nodejobs.ErrNotFound) {
+		if err := engine.Forbid(id); err != nil {
+			refuseNode(rw, err)
+			return nil, a, nil, false
+		}
+	}
+	if err != nil || owner != a.User {
 		refuseNode(rw, nodejobs.ErrNotFound)
 		return nil, a, nil, false
 	}
@@ -129,7 +136,7 @@ func (s *nodeServer) ownedJob(rw http.ResponseWriter, r *http.Request, id string
 
 func (s *nodeServer) jobInfo(rw http.ResponseWriter, r *http.Request, _ string) {
 	id := r.PathValue("job")
-	engine, _, q, ok := s.ownedJob(rw, r, id, "tail")
+	engine, _, q, ok := s.ownedJob(rw, r, id, false, "tail")
 	if !ok {
 		return
 	}
@@ -152,7 +159,7 @@ func (s *nodeServer) jobInfo(rw http.ResponseWriter, r *http.Request, _ string) 
 
 func (s *nodeServer) jobStop(rw http.ResponseWriter, r *http.Request, _ string) {
 	id := r.PathValue("job")
-	engine, _, _, ok := s.ownedJob(rw, r, id)
+	engine, _, _, ok := s.ownedJob(rw, r, id, true)
 	if !ok {
 		return
 	}

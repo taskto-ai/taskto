@@ -252,7 +252,7 @@ owner, and `list_jobs`, `read_job`, `stop_job` and `wait_for_job` only see that 
 | Tool | Arguments | Does |
 |---|---|---|
 | `start_job` | `command`, `hours`? (1 to 72, 12 by default), `wait`? | Starts the command detached on the computer, in the conversation's working folder. Needs the owner's allowance of the exact command, like any change on a computer: keep it under 200 characters (a longer one can't be shown in full, so no question is made), and put anything longer in a script on the computer. With `wait`, the conversation is continued with the exit code and the end of the output when the job ends. Refused with `node_job_limit` past four unfinished jobs on the computer or eight for the person, and with `node_job_unavailable` when the computer is not connected or the conversation no longer runs on it. |
-| `list_jobs` | none | The conversation's jobs, newest first: `id`, `state`, `exit`, `command`, `deadline_at`, `tail`. Read only. |
+| `list_jobs` | none | The conversation's jobs, newest first: `id`, `state`, `exit`, `command` (the first 400 bytes), `deadline_at`, and no `tail`, as many as fit 48 KiB: `read_job` gives a job's full command and tail. Read only. |
 | `read_job` | `job` | One job as the computer last reported it, refreshed when the computer is connected. Read only. |
 | `stop_job` | `job` | Asks for the job and everything it started to end. Needs the owner's allowance. |
 | `wait_for_job` | `job` | Continues the conversation when a running job ends. Needs the owner's allowance. A job that already ended is refused (`400`): read it instead. |

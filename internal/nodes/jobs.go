@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -31,6 +33,8 @@ const (
 	jobLostGrace    = 15 * time.Minute
 	jobWaitKeep     = 24 * time.Hour
 	jobRowKeep      = 30 * 24 * time.Hour
+	jobListBytes    = 48 << 10
+	jobListCommand  = 400
 	jobKeyPrefix    = "job:"
 	jobSendPrefix   = "node-job:"
 )
@@ -137,14 +141,36 @@ func (s *Service) Jobs(ctx context.Context, user, conversation int64) (NodeJobLi
 	}
 	defer rows.Close()
 	list := NodeJobList{Jobs: []NodeJob{}}
+	size := len(`{"jobs":[]}`)
 	for rows.Next() {
 		row, err := scanJob(rows)
 		if err != nil {
 			return NodeJobList{}, err
 		}
-		list.Jobs = append(list.Jobs, row.view())
+		job := row.view()
+		job.Tail = ""
+		job.Command = listedCommand(job.Command)
+		raw, err := json.Marshal(job)
+		if err != nil {
+			return NodeJobList{}, err
+		}
+		if size += len(raw) + 1; size > jobListBytes {
+			break
+		}
+		list.Jobs = append(list.Jobs, job)
 	}
 	return list, rows.Err()
+}
+
+func listedCommand(command string) string {
+	if len(command) <= jobListCommand {
+		return command
+	}
+	cut := jobListCommand
+	for cut > 0 && !utf8.RuneStart(command[cut]) {
+		cut--
+	}
+	return command[:cut] + "…"
 }
 
 func checkedCommand(command string, hours int) (int, error) {
@@ -237,14 +263,60 @@ type jobSync struct {
 	info    *nodejobs.Info
 	gone    bool
 	refused bool
+	stopped bool
 }
 
-func (s *Service) syncJob(ctx context.Context, row jobRow) (jobSync, error) {
+func (s *Service) mayStart(ctx context.Context, claim *schedule.Job, row jobRow) (string, bool, error) {
+	var identity string
+	allowed := false
+	s.at("job-start")
+	err := s.write(ctx, func(tx *sql.Tx) error {
+		if claim != nil {
+			if err := s.sched.Claim(ctx, tx, *claim); err != nil {
+				return err
+			}
+		}
+		now, err := jobByID(ctx, tx, row.id)
+		if err != nil {
+			return err
+		}
+		if now.state != "starting" || now.stopAsked {
+			return nil
+		}
+		reason := ""
+		identity, err = active(ctx, tx, now.user)
+		switch {
+		case errors.Is(err, ErrRefused):
+			reason = reasonAccount
+		case err != nil:
+			return err
+		default:
+			if reason, err = s.waitHolds(ctx, tx, now.holds()); err != nil {
+				return err
+			}
+		}
+		if reason != "" {
+			_, err = tx.ExecContext(ctx, `UPDATE node_jobs SET state = 'failed', ended_at = ?, exit_code = NULL WHERE id = ? AND state = 'starting'`, s.now().UnixMilli(), now.id)
+			return err
+		}
+		allowed = true
+		return nil
+	})
+	return identity, allowed, err
+}
+
+func (s *Service) syncJob(ctx context.Context, row jobRow, claim *schedule.Job) (jobSync, error) {
 	if !row.unfinished() || !s.reg.Live(row.node) {
 		return jobSync{}, nil
 	}
 	var identity string
-	if err := s.db.QueryRowContext(ctx, `SELECT cli_identity FROM users WHERE id = ?`, row.user).Scan(&identity); err != nil {
+	if row.state == "starting" && !row.stopAsked {
+		var allowed bool
+		var err error
+		if identity, allowed, err = s.mayStart(ctx, claim, row); err != nil || !allowed {
+			return jobSync{}, err
+		}
+	} else if err := s.db.QueryRowContext(ctx, `SELECT cli_identity FROM users WHERE id = ?`, row.user).Scan(&identity); err != nil {
 		return jobSync{}, err
 	}
 	remote, err := s.Remote(row.user, row.node)
@@ -267,11 +339,19 @@ func (s *Service) syncJob(ctx context.Context, row jobRow) (jobSync, error) {
 	default:
 		info, err = remote.NodeJob(ctx, account, row.token, nodejobs.TailMax)
 	}
+	if errors.Is(err, cliworker.ErrBadReply) {
+		info, err = remote.NodeJob(ctx, account, row.token, 0)
+		if errors.Is(err, cliworker.ErrBadReply) {
+			return jobSync{}, fmt.Errorf("nodes: the computer's reply about a job was not accepted: %w", err)
+		}
+	}
 	switch {
 	case err == nil:
 		return jobSync{info: &info}, nil
 	case errors.Is(err, nodejobs.ErrNotFound):
 		return jobSync{gone: true}, nil
+	case errors.Is(err, nodejobs.ErrStopped):
+		return jobSync{stopped: true}, nil
 	case errors.Is(err, nodejobs.ErrLimit), errors.Is(err, nodejobs.ErrStart), errors.Is(err, nodejobs.ErrInvalid):
 		return jobSync{refused: true}, nil
 	}
@@ -284,7 +364,7 @@ func (s *Service) refreshJob(ctx context.Context, id int64) (NodeJob, error) {
 		return NodeJob{}, err
 	}
 	if row.unfinished() {
-		sync, err := s.syncJob(ctx, row)
+		sync, err := s.syncJob(ctx, row, nil)
 		if err != nil {
 			return NodeJob{}, err
 		}
@@ -329,6 +409,8 @@ func (s *Service) applyJob(ctx context.Context, tx *sql.Tx, id int64, sync jobSy
 		}
 	case sync.refused:
 		err = end("failed", now, nil, false, "")
+	case sync.stopped:
+		err = end("stopped", now, nil, false, "")
 	case sync.gone && row.state == "running":
 		err = end("lost", now, nil, row.truncated, row.tail)
 	case sync.gone && row.stopAsked:

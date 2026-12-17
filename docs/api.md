@@ -8153,8 +8153,9 @@ The jobs are started only by the agent's `start_job` tool; these routes are the 
 them, session and CSRF guard only (an access token is refused), and every answer about another
 person's job, or one that doesn't exist, is `404 node_job_not_found`.
 
-`GET /api/me/jobs` lists the caller's jobs, newest first, at most 50; `?conversation=` limits it to
-one conversation's (a number, else `400`). Each job is `{id, node, node_name, workspace,
+`GET /api/me/jobs` lists the caller's jobs, newest first, at most 50 and no more than 48 KiB;
+`?conversation=` limits it to one conversation's (a number, else `400`). In the list `tail` is
+always empty and `command` is cut to 400 bytes; the agent's `read_job` has both in full. Each job is `{id, node, node_name, workspace,
 conversation, command, state, exit, created_at, deadline_at, ended_at, truncated, tail, stopping,
 waiting}`: `state` is `starting`, `running`, `exited` (with `exit`), `stopped`, `timed_out`, `lost`
 or `failed`; `tail` is the end of the output as the computer last reported it (8 KiB at most, data

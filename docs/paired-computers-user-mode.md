@@ -613,8 +613,14 @@ the conversation. The server never sends a command on its own: a job starts only
   it (the checks of a waiting message, `waitHolds`), and the limits: four unfinished jobs on a
   computer and eight for a person (`node_job_limit`). It writes the row, the audit event
   `node_job_started` and a check job, then asks the computer to start the job under the row's
-  `token`. A computer that doesn't answer leaves the row `starting` and the check job asks again
-  for ten minutes; one that refuses ends it `failed`. A repeated start with the same allowance
+  `token`. Right before every send of that start (the first and each retry by the check job) the
+  server claims the check job and, in the same transaction, reads the row again: a job whose stop
+  was asked, that already ended, or whose person, workspace or placement no longer hold is not
+  sent (the last ends it `failed`). A stop that reaches a computer which has not seen the job
+  leaves a tombstone there, and the computer refuses a start of that id (`job_stopped`), so a
+  start delayed past the stop can't run; the row ends `stopped`. A computer that doesn't answer
+  leaves the row `starting` and the check job asks again for ten minutes; one that refuses ends
+  it `failed`. A repeated start with the same allowance
   returns the same job, and a different command under it is refused.
 - **Approval.** The approval of the call is the existing per-call question of a computer's turn
   (`node_tool_approvals`): the owner sees the exact command, allows it once, and the tool refuses
@@ -624,20 +630,27 @@ the conversation. The server never sends a command on its own: a job starts only
   the id only), asks the computer for the job's state every 30 seconds while it is connected and
   every minute while it is not, and applies the answer in the transaction that claims the job. A
   computer that doesn't know the job any more makes it `lost`; one that stays away more than 15
-  minutes past the deadline does too. A computer that connects checks every one of its unfinished
+  minutes past the deadline does too. A reply too large for the server (more than 32 KiB, which
+  the computer's own cut to the escaped size should prevent) is read again without its tail, and
+  if that fails too it is an error the scheduler retries, never taken as no news. A computer that connects checks every one of its unfinished
   jobs at once, and `Reconcile` at start makes a check job for any that has none.
 - **Stopping.** The owner's `stop_job` (allowed) or `POST /api/me/jobs/{job}/stop` sets
   `stop_asked` and asks the computer at once; a computer that is away is asked when it comes back,
   and the stop is audited as `node_job_stopped`. The computer ends the job's whole process tree
-  (above). A person who leaves the workspace has their jobs asked to stop the same way.
+  (above). A person who leaves the workspace has their jobs asked to stop the same way: the check
+  job is the one kind the membership trigger leaves alone, so the stop is still sent.
 - **Waiting.** A job started with `wait`, or one `wait_for_job` was called for, has an open wait.
   When the job ends and its computer is connected, the server sends the exit code and the end of
-  the output as the next message of the conversation (`SendForOwner`, the request id
-  `node-job:<id>`, which no client may use), once: a guard in the sender's own transaction
+  the output as the next message of the conversation (`SendPlainForOwner`, the request id
+  `node-job:<id>`, which no client may use; a plain send never expands a link in the text, so a
+  conversation URL a command printed pulls in no other conversation), once: a guard in the sender's own transaction
   claims the check job, sees the wait is still open, checks the computer, owner, workspace,
-  account and the CLI that will run the message again, and marks the wait `sending`; the end
-  marks it `sent`. A job that ends while the computer is away waits for it to connect (checked
-  every ten minutes meanwhile, and at once when it connects); a wait older than a day past the
+  account and the account the message will run on, and marks the wait `sending`; the end
+  marks it `sent`. The conversation must name that account the way the account picker does
+  (`claude.<generation>`, `claude-2.<generation>`): an empty or older name, which could land on
+  another account after the accounts were reordered, refuses the wait. A job that ends while the
+  computer is away waits for it to connect (checked every ten minutes meanwhile, and at once when
+  it connects; a tunnel that drops while the message is being sent leaves a new check); a wait older than a day past the
   job's end is refused as `expired`. A failed check refuses the wait with its reason and sends
   nothing. Removing the computer ends its jobs as `lost` and cancels their waits.
 - **What the message holds.** The command (200 characters), how the job ended and the tail of the

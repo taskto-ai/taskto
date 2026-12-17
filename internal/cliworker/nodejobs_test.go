@@ -233,3 +233,29 @@ func TestAnEscapedTailStillFitsTheReply(t *testing.T) {
 		t.Fatalf("a reply of %d bytes, status %d", rec.Body.Len(), rec.Code)
 	}
 }
+
+func TestAStopThatArrivesBeforeItsStartKeepsTheJobFromStarting(t *testing.T) {
+	n, engine := newJobsNode(t)
+	ctx := context.Background()
+	req := jobStart("echo ran")
+	if _, err := n.client.NodeJobStop(ctx, nacct(1), req.Job); !errors.Is(err, nodejobs.ErrNotFound) {
+		t.Fatalf("stopping a job that is not there: %v", err)
+	}
+	if _, err := n.client.NodeJobStart(ctx, nacct(1), req); !errors.Is(err, nodejobs.ErrStopped) {
+		t.Fatalf("the start that came late: %v", err)
+	}
+	if _, err := engine.Get(req.Job, 0); !errors.Is(err, nodejobs.ErrNotFound) {
+		t.Fatalf("the job exists: %v", err)
+	}
+	theirs := nodejobs.Request{ID: jobID(), User: 2, Conversation: 9, Command: "sleep 60", Dir: t.TempDir(), Deadline: time.Now().Add(time.Hour).UnixMilli()}
+	if _, err := engine.Start(theirs); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = engine.Stop(theirs.ID) })
+	if _, err := n.client.NodeJobStop(ctx, nacct(1), theirs.ID); !errors.Is(err, nodejobs.ErrNotFound) {
+		t.Fatalf("stopping another person's job: %v", err)
+	}
+	if info, _ := engine.Get(theirs.ID, 0); info.Status != nodejobs.Running {
+		t.Fatalf("another person's job is %q", info.Status)
+	}
+}
