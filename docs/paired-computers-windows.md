@@ -710,7 +710,7 @@ The node opens a private directory under the signed-in user's local application 
 locks it for one session before connecting to the gate, and requires the gate's account
 pin before serving health.
 The session mounts the worker's turn, permission and file routes with the same user and identity
-checks as on Linux. The login routes (`/logins`, `/logout`, `/status`) are mounted. The browser API is mounted with no sites, so
+checks as on Linux. The login routes (`POST /logins`, `GET` and `DELETE /logins/{user}/{cli}`, `POST /logins/{user}/{cli}/code`, `GET /status/{user}/{cli}` and `POST /logout`) are mounted. The browser API is mounted with no sites, so
 the home-network relay is not active. Revocation ends the
 tunnel and prevents new streams. The node stays halted until the supervisor ends it.
 
