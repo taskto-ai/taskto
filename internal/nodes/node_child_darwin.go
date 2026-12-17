@@ -32,7 +32,10 @@ var claimedNodeLink atomic.Bool
 type nodeGateDial struct {
 	dir       string
 	own       uint32
-	ancestors func(dir string) error
+	gate      linkGateFunc
+	idLow     uint32
+	idHigh    uint32
+	ancestors func(dir string, gate linkGate) error
 	probe     peerProbe
 	claimed   *atomic.Bool
 }
@@ -41,19 +44,22 @@ func productionNodeGateDial() nodeGateDial {
 	return nodeGateDial{
 		dir:       gateLinkDir,
 		own:       uint32(os.Getuid() & math.MaxInt32),
+		gate:      systemLinkGate,
+		idLow:     nodeGateIDLow,
+		idHigh:    nodeGateIDHigh,
 		ancestors: checkRootAncestors,
 		probe:     systemPeerProbe,
 		claimed:   &claimedNodeLink,
 	}
 }
 
-func checkRootAncestors(dir string) error {
+func checkRootAncestors(dir string, gate linkGate) error {
 	for path := filepath.Dir(dir); ; path = filepath.Dir(path) {
 		var st unix.Stat_t
 		if err := unix.Lstat(path, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != 0 {
 			return errNodeLinkUntrusted
 		}
-		if st.Mode&unix.S_IWOTH != 0 || (st.Mode&unix.S_IWGRP != 0 && st.Gid > 1) {
+		if st.Mode&unix.S_IWOTH != 0 || (st.Mode&unix.S_IWGRP != 0 && (st.Gid > 1 || gate.writesAncestor(st.Gid))) {
 			return errNodeLinkUntrusted
 		}
 		if path == "/" {
@@ -62,11 +68,25 @@ func checkRootAncestors(dir string) error {
 	}
 }
 
-func (g nodeGateDial) trustedOwner() (uint32, error) {
+func (g nodeGateDial) resolveGate() (linkGate, error) {
+	if g.gate == nil {
+		return linkGate{}, errNodeLinkUntrusted
+	}
+	gate, err := g.gate()
+	if err != nil {
+		return linkGate{}, errors.Join(errNodeLinkUntrusted, err)
+	}
+	if err := gate.trusted(g.own, g.idLow, g.idHigh); err != nil {
+		return linkGate{}, err
+	}
+	return gate, nil
+}
+
+func (g nodeGateDial) trustedOwner(gate linkGate) (uint32, error) {
 	if !filepath.IsAbs(g.dir) || filepath.Clean(g.dir) != g.dir {
 		return 0, errNodeLinkUntrusted
 	}
-	if err := g.ancestors(g.dir); err != nil {
+	if err := g.ancestors(g.dir, gate); err != nil {
 		return 0, err
 	}
 	var st unix.Stat_t
@@ -76,7 +96,7 @@ func (g nodeGateDial) trustedOwner() (uint32, error) {
 		}
 		return 0, errNodeLinkUntrusted
 	}
-	if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid == 0 || st.Uid == g.own || st.Mode&07777 != 0755 {
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != gate.UID || st.Mode&07777 != 0755 {
 		return 0, errNodeLinkUntrusted
 	}
 	owner := st.Uid
@@ -140,8 +160,8 @@ func protectLinkDescriptor(conn *net.UnixConn, owner uint32, probe peerProbe) er
 	return verdict
 }
 
-func (g nodeGateDial) attempt(ctx context.Context, deadline time.Time) (*net.UnixConn, error) {
-	owner, err := g.trustedOwner()
+func (g nodeGateDial) attempt(ctx context.Context, gate linkGate, deadline time.Time) (*net.UnixConn, error) {
+	owner, err := g.trustedOwner(gate)
 	if err != nil {
 		return nil, err
 	}
@@ -162,8 +182,12 @@ func (g nodeGateDial) attempt(ctx context.Context, deadline time.Time) (*net.Uni
 }
 
 func (g nodeGateDial) connect(ctx context.Context, deadline time.Time) (*net.UnixConn, error) {
+	gate, err := g.resolveGate()
+	if err != nil {
+		return nil, err
+	}
 	for {
-		conn, err := g.attempt(ctx, deadline)
+		conn, err := g.attempt(ctx, gate, deadline)
 		if err == nil {
 			return conn, nil
 		}

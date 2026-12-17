@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -18,27 +19,67 @@ const frameRightsRoom = 512
 
 var errPeerRights = errors.New("peer sent a descriptor")
 
-func closeReceivedRights(oob []byte) {
+var rightsReceivedHook func(fds []int)
+
+func receivedRights(oob []byte) []int {
+	var received []int
 	messages, _ := unix.ParseSocketControlMessage(oob)
 	for _, message := range messages {
 		if message.Header.Level == unix.SOL_SOCKET && message.Header.Type == unix.SCM_RIGHTS {
 			fds, _ := unix.ParseUnixRights(&message)
+			received = append(received, fds...)
+		}
+	}
+	return received
+}
+
+func receiveRefusingRights(conn *net.UnixConn, p []byte) (n int, rights bool, truncated bool, err error) {
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		return 0, false, false, err
+	}
+	oob := make([]byte, unix.CmsgSpace(4*frameRightsRoom))
+	var recvErr error
+	readErr := raw.Read(func(fd uintptr) bool {
+		syscall.ForkLock.RLock()
+		defer syscall.ForkLock.RUnlock()
+		var oobn, flags int
+		for {
+			n, oobn, flags, _, recvErr = unix.Recvmsg(int(fd), p, oob, 0)
+			if recvErr != unix.EINTR {
+				break
+			}
+		}
+		if recvErr != nil {
+			return recvErr != unix.EAGAIN
+		}
+		if oobn > 0 {
+			rights = true
+			fds := receivedRights(oob[:oobn])
+			if rightsReceivedHook != nil {
+				rightsReceivedHook(fds)
+			}
 			for _, received := range fds {
+				unix.CloseOnExec(received)
 				_ = unix.Close(received)
 			}
 		}
+		truncated = flags&(unix.MSG_CTRUNC|unix.MSG_TRUNC) != 0
+		return true
+	})
+	if readErr != nil {
+		return 0, false, false, readErr
 	}
+	return n, rights, truncated, recvErr
 }
 
 func readNoRights(conn *net.UnixConn, p []byte) (int, error) {
-	oob := make([]byte, unix.CmsgSpace(4*frameRightsRoom))
-	n, oobn, flags, _, err := conn.ReadMsgUnix(p, oob)
-	if oobn > 0 {
-		closeReceivedRights(oob[:oobn])
+	n, rights, truncated, err := receiveRefusingRights(conn, p)
+	if rights || truncated {
 		return 0, errPeerRights
 	}
-	if flags&(unix.MSG_CTRUNC|unix.MSG_TRUNC) != 0 {
-		return 0, errPeerRights
+	if err == nil && n == 0 && len(p) > 0 {
+		return 0, io.EOF
 	}
 	return n, err
 }

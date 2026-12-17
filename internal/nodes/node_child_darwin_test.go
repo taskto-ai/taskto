@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"os"
 	"os/exec"
@@ -29,10 +30,23 @@ const (
 	pinnedIdentity = "0123456789abcdef0123456789abcdef"
 )
 
-func noAncestors(string) error { return nil }
+func noAncestors(string, linkGate) error { return nil }
+
+func pinnedGate(uid uint32) linkGateFunc {
+	return func() (linkGate, error) { return linkGate{UID: uid}, nil }
+}
 
 func testDial(dir string) nodeGateDial {
-	return nodeGateDial{dir: dir, own: testUID() + 1, ancestors: noAncestors, probe: systemPeerProbe, claimed: new(atomic.Bool)}
+	return nodeGateDial{
+		dir:       dir,
+		own:       testUID() + 1,
+		gate:      pinnedGate(testUID()),
+		idLow:     1,
+		idHigh:    math.MaxInt32,
+		ancestors: noAncestors,
+		probe:     systemPeerProbe,
+		claimed:   new(atomic.Bool),
+	}
 }
 
 func TestNodeHelperProcess(t *testing.T) {
@@ -198,7 +212,7 @@ func TestTheNodeRefusesAnUntrustedGateDirectory(t *testing.T) {
 		{"not clean", func(t *testing.T, link *nodeGateDial) { link.dir += "/../" + filepath.Base(link.dir) }},
 		{"relative", func(t *testing.T, link *nodeGateDial) { link.dir = filepath.Base(link.dir) }},
 		{"ancestors refused", func(t *testing.T, link *nodeGateDial) {
-			link.ancestors = func(string) error { return errNodeLinkUntrusted }
+			link.ancestors = func(string, linkGate) error { return errNodeLinkUntrusted }
 		}},
 		{"a socket that is a file", func(t *testing.T, link *nodeGateDial) {
 			path := filepath.Join(link.dir, gateLinkSocket)
@@ -229,13 +243,13 @@ func TestTheNodeRefusesAnUntrustedGateDirectory(t *testing.T) {
 }
 
 func TestTheRootAncestorsOfTheRealDirectoryAreTrusted(t *testing.T) {
-	if err := checkRootAncestors(gateLinkDir); err != nil {
+	if err := checkRootAncestors(gateLinkDir, linkGate{UID: nodeGateIDLow}); err != nil {
 		t.Fatalf("%s: %v", gateLinkDir, err)
 	}
-	if err := checkRootAncestors("/var/run/taskto-gate"); err == nil {
+	if err := checkRootAncestors("/var/run/taskto-gate", linkGate{UID: nodeGateIDLow}); err == nil {
 		t.Fatal("a path through the /var link was trusted")
 	}
-	if err := checkRootAncestors(filepath.Join(os.TempDir(), "x", "y")); err == nil {
+	if err := checkRootAncestors(filepath.Join(os.TempDir(), "x", "y"), linkGate{UID: nodeGateIDLow}); err == nil {
 		t.Fatal("a directory of the person was trusted as an ancestor")
 	}
 }
@@ -374,19 +388,171 @@ func TestEveryFailureOfTheGatePeerCheckRefuses(t *testing.T) {
 	}
 }
 
-func TestTheNodeRefusesASocketOfAnotherOwnerThanTheDirectory(t *testing.T) {
-	if os.Geteuid() != 0 {
-		t.Skip("needs root to give a socket another owner")
-	}
+func TestTheNodeTakesTheGateUIDFromTheResolverAndNotFromTheDirectory(t *testing.T) {
 	listener, path := openGateListener(t)
 	defer listener.Close()
-	if err := os.Lchown(path, int(testUID())+1, 0); err != nil {
+	impostor := testDial(filepath.Dir(path))
+	impostor.probe = fakeGatePeer(testUID())
+	impostor.own = testUID() + 2
+	impostor.gate = pinnedGate(testUID() + 1)
+	started := time.Now()
+	if conn, err := impostor.connect(context.Background(), time.Now().Add(10*time.Second)); err == nil {
+		conn.Close()
+		t.Fatal("the node trusted a directory, a socket and a peer that all agree on a uid other than the pinned one")
+	} else if !errors.Is(err, errNodeLinkUntrusted) || time.Since(started) > 2*time.Second {
+		t.Fatalf("not refused at once: %v after %v", err, time.Since(started))
+	}
+	genuine := testDial(filepath.Dir(path))
+	genuine.probe = fakeGatePeer(testUID())
+	conn, err := genuine.connect(context.Background(), time.Now().Add(5*time.Second))
+	if err != nil {
+		t.Fatalf("the control, with the pinned uid the directory has: %v", err)
+	}
+	conn.Close()
+}
+
+func TestTheNodeRefusesAGateIdentityItCannotTrust(t *testing.T) {
+	failed := errors.New("no such account")
+	for _, tc := range []struct {
+		name   string
+		mutate func(link *nodeGateDial)
+	}{
+		{"the lookup fails", func(link *nodeGateDial) {
+			link.gate = func() (linkGate, error) { return linkGate{}, failed }
+		}},
+		{"no resolver", func(link *nodeGateDial) { link.gate = nil }},
+		{"root", func(link *nodeGateDial) { link.gate = pinnedGate(0) }},
+		{"the person's own uid", func(link *nodeGateDial) { link.own = testUID() }},
+		{"below the gate range", func(link *nodeGateDial) {
+			link.idLow, link.idHigh = testUID()+1, testUID()+9
+		}},
+		{"above the gate range", func(link *nodeGateDial) {
+			link.idLow, link.idHigh = testUID()-9, testUID()-1
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			listener, path := openGateListener(t)
+			defer listener.Close()
+			link := testDial(filepath.Dir(path))
+			link.probe = fakeGatePeer(testUID())
+			tc.mutate(&link)
+			if conn, err := link.connect(context.Background(), time.Now().Add(10*time.Second)); err == nil {
+				conn.Close()
+				t.Fatal("the node dialled with an identity it cannot trust")
+			} else if !errors.Is(err, errNodeLinkUntrusted) {
+				t.Fatalf("%v", err)
+			}
+		})
+	}
+}
+
+func TestTheNodeAskedTheResolverOnceForManyAttempts(t *testing.T) {
+	dir := shortDir(t)
+	var calls atomic.Int32
+	link := testDial(dir)
+	link.gate = func() (linkGate, error) {
+		calls.Add(1)
+		return linkGate{UID: testUID()}, nil
+	}
+	if _, err := link.connect(context.Background(), time.Now().Add(400*time.Millisecond)); err == nil {
+		t.Fatal("connected to nothing")
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("the gate's account was looked up %d times", got)
+	}
+}
+
+func TestAnAncestorTheGateAccountCanWriteIsRefused(t *testing.T) {
+	var parent unix.Stat_t
+	if err := unix.Lstat(filepath.Dir(gateLinkDir), &parent); err != nil {
 		t.Fatal(err)
 	}
-	link := testDial(filepath.Dir(path))
-	link.own = testUID() + 2
-	if _, err := link.connect(context.Background(), time.Now().Add(2*time.Second)); !errors.Is(err, errNodeLinkUntrusted) {
-		t.Fatalf("%v", err)
+	if parent.Mode&unix.S_IWGRP == 0 || parent.Gid > 1 {
+		t.Skipf("%s is not group-writable by wheel or daemon here", filepath.Dir(gateLinkDir))
+	}
+	if err := checkRootAncestors(gateLinkDir, linkGate{UID: nodeGateIDLow}); err != nil {
+		t.Fatalf("the control, a gate account outside the group: %v", err)
+	}
+	member := linkGate{UID: nodeGateIDLow, Groups: []uint32{nodeGateIDLow, parent.Gid}}
+	if err := checkRootAncestors(gateLinkDir, member); !errors.Is(err, errNodeLinkUntrusted) {
+		t.Fatalf("a gate account in the group that writes %s: %v", filepath.Dir(gateLinkDir), err)
+	}
+}
+
+func privilegedNode(t *testing.T) {
+	t.Helper()
+	if os.Getenv("TASKTO_MACOS_PRIVILEGED") != "1" {
+		t.Skip("the privileged job sets TASKTO_MACOS_PRIVILEGED=1 and runs this as root")
+	}
+	if os.Getuid() != 0 || os.Geteuid() != 0 {
+		t.Fatal("the privileged job must run this test as root")
+	}
+}
+
+func TestPrivilegedTheNodeRefusesASocketOfAnotherOwnerThanTheDirectory(t *testing.T) {
+	privilegedNode(t)
+	const gate, other = 345, 346
+	listener, path := openGateListener(t)
+	defer listener.Close()
+	dir := filepath.Dir(path)
+	own := testUID() + 1
+	if own == gate || own == other {
+		t.Fatal("the fixture's uids collide")
+	}
+	link := testDial(dir)
+	link.own = own
+	link.gate = pinnedGate(gate)
+	link.probe = fakeGatePeer(gate)
+	chownBoth := func(dirUID, socketUID int) {
+		t.Helper()
+		if err := os.Lchown(dir, dirUID, 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Lchown(path, socketUID, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chownBoth(gate, gate)
+	conn, err := link.connect(context.Background(), time.Now().Add(5*time.Second))
+	if err != nil {
+		t.Fatalf("the control, a directory, a socket and a peer of the pinned uid: %v", err)
+	}
+	conn.Close()
+	for name, owners := range map[string][2]int{
+		"socket of another owner":    {gate, other},
+		"socket of root":             {gate, 0},
+		"directory of another owner": {other, gate},
+	} {
+		chownBoth(owners[0], owners[1])
+		started := time.Now()
+		if conn, err := link.connect(context.Background(), time.Now().Add(10*time.Second)); err == nil {
+			conn.Close()
+			t.Fatalf("%s: the node connected", name)
+		} else if !errors.Is(err, errNodeLinkUntrusted) || time.Since(started) > 2*time.Second {
+			t.Fatalf("%s: not refused at once: %v after %v", name, err, time.Since(started))
+		}
+	}
+}
+
+func TestPrivilegedAnAncestorThatTheGateAccountCanWriteIsRefusedAndOneItCannotIsTrusted(t *testing.T) {
+	privilegedNode(t)
+	root, err := os.MkdirTemp("/Library", "taskto-ci-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	if err := os.Chown(root, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0775); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, "gate")
+	if err := checkRootAncestors(dir, linkGate{UID: 345, Groups: []uint32{345, 12}}); err != nil {
+		t.Fatalf("a root directory that group wheel may write, for a gate account outside wheel: %v", err)
+	}
+	if err := checkRootAncestors(dir, linkGate{UID: 345, Groups: []uint32{345, 0}}); !errors.Is(err, errNodeLinkUntrusted) {
+		t.Fatalf("a gate account in wheel, which writes the directory: %v", err)
 	}
 }
 
@@ -497,33 +663,80 @@ func nodeAgainstScriptedGate(t *testing.T, opts NodeOptions, script func(*net.Un
 	return runNodeLink(context.Background(), opts, conn, deadline)
 }
 
+func drainedBytes(c *net.UnixConn) int {
+	_ = c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	n, _ := io.Copy(io.Discard, c)
+	return int(n)
+}
+
 func TestTheNodeRefusesAGateThatBreaksTheHandshake(t *testing.T) {
-	for name, script := range map[string]func(*net.UnixConn){
-		"wrong frame": func(c *net.UnixConn) {
-			_ = receiveFrame("node", c, nodeCompatibility, time.Now().Add(2*time.Second))
-			_, _ = c.Write([]byte("taskto-gate\x00\x00\x00\x99"))
-			time.Sleep(200 * time.Millisecond)
+	for _, tc := range []struct {
+		name   string
+		script func(c *net.UnixConn, afterFrame chan<- int)
+		check  func(err error) bool
+	}{
+		{
+			"wrong frame",
+			func(c *net.UnixConn, afterFrame chan<- int) {
+				_ = receiveFrame("node", c, nodeCompatibility, time.Now().Add(2*time.Second))
+				_, _ = c.Write([]byte("taskto-gate\x00\x00\x00\x99"))
+				afterFrame <- drainedBytes(c)
+			},
+			func(err error) bool { return strings.Contains(err.Error(), "incompatible peer frame") },
 		},
-		"closed at once": func(c *net.UnixConn) {},
-		"data after frame": func(c *net.UnixConn) {
-			_ = receiveFrame("node", c, nodeCompatibility, time.Now().Add(2*time.Second))
-			_, _ = c.Write(append(append([]byte{}, gateCompatibility...), 'x'))
-			time.Sleep(200 * time.Millisecond)
+		{
+			"closed after the node's frame",
+			func(c *net.UnixConn, afterFrame chan<- int) {
+				_ = receiveFrame("node", c, nodeCompatibility, time.Now().Add(2*time.Second))
+				afterFrame <- 0
+			},
+			func(err error) bool { return errors.Is(err, io.ErrUnexpectedEOF) },
 		},
-		"a descriptor": func(c *net.UnixConn) {
-			_ = receiveFrame("node", c, nodeCompatibility, time.Now().Add(2*time.Second))
-			spare, err := os.Open(os.DevNull)
-			if err != nil {
-				return
-			}
-			defer spare.Close()
-			_, _, _ = c.WriteMsgUnix(gateCompatibility, unix.UnixRights(int(spare.Fd())), nil)
-			time.Sleep(200 * time.Millisecond)
+		{
+			"data after frame",
+			func(c *net.UnixConn, afterFrame chan<- int) {
+				_ = receiveFrame("node", c, nodeCompatibility, time.Now().Add(2*time.Second))
+				_, _ = c.Write(append(append([]byte{}, gateCompatibility...), 'x'))
+				afterFrame <- drainedBytes(c)
+			},
+			func(err error) bool {
+				return strings.Contains(err.Error(), "unexpected data from the gate after its frame")
+			},
+		},
+		{
+			"a descriptor",
+			func(c *net.UnixConn, afterFrame chan<- int) {
+				_ = receiveFrame("node", c, nodeCompatibility, time.Now().Add(2*time.Second))
+				spare, err := os.Open(os.DevNull)
+				if err != nil {
+					afterFrame <- -1
+					return
+				}
+				defer spare.Close()
+				_, _, _ = c.WriteMsgUnix(gateCompatibility, unix.UnixRights(int(spare.Fd())), nil)
+				afterFrame <- drainedBytes(c)
+			},
+			func(err error) bool { return errors.Is(err, errPeerRights) },
 		},
 	} {
-		if err := nodeAgainstScriptedGate(t, NodeOptions{}, script); err == nil {
-			t.Errorf("%s: the node accepted the gate", name)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			afterFrame := make(chan int, 1)
+			err := nodeAgainstScriptedGate(t, NodeOptions{}, func(c *net.UnixConn) { tc.script(c, afterFrame) })
+			if err == nil {
+				t.Fatal("the node accepted the gate")
+			}
+			if !tc.check(err) {
+				t.Fatalf("not the handshake's own refusal: %v", err)
+			}
+			select {
+			case n := <-afterFrame:
+				if n != 0 {
+					t.Fatalf("the node sent %d bytes after the broken frame, an acknowledgement among them", n)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the gate saw no end of the link")
+			}
+		})
 	}
 }
 
