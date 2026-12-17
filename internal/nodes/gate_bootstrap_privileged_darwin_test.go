@@ -43,26 +43,37 @@ func dscl(t *testing.T, args ...string) {
 	}
 }
 
+func createCIRecord(t *testing.T, record string) {
+	t.Helper()
+	out, err := exec.Command("/usr/bin/dscl", ".", "-create", record).CombinedOutput()
+	if err != nil {
+		if exec.Command("/usr/bin/dscl", ".", "-read", record).Run() == nil {
+			trackCIRecord(t, record)
+		}
+		t.Fatalf("dscl -create %s: %v %s", record, err, out)
+	}
+	trackCIRecord(t, record)
+}
+
+func trackCIRecord(t *testing.T, record string) {
+	t.Helper()
+	t.Cleanup(func() {
+		if out, err := exec.Command("/usr/bin/dscl", ".", "-delete", record).CombinedOutput(); err != nil {
+			t.Errorf("dscl -delete %s: %v %s", record, err, out)
+		}
+	})
+}
+
 func createCIAccount(t *testing.T, label string, id int) string {
 	t.Helper()
 	name := ciAccountPrefix + label
 	if exec.Command("/usr/bin/dscl", ".", "-read", "/Users/"+name).Run() == nil || exec.Command("/usr/bin/dscl", ".", "-read", "/Groups/"+name).Run() == nil {
 		t.Fatalf("%s already exists", name)
 	}
-	t.Cleanup(func() {
-		for _, record := range []string{"/Users/" + name, "/Groups/" + name} {
-			if exec.Command("/usr/bin/dscl", ".", "-read", record).Run() != nil {
-				continue
-			}
-			if out, err := exec.Command("/usr/bin/dscl", ".", "-delete", record).CombinedOutput(); err != nil {
-				t.Errorf("dscl -delete %s: %v %s", record, err, out)
-			}
-		}
-	})
 	value := strconv.Itoa(id)
-	dscl(t, "-create", "/Groups/"+name)
+	createCIRecord(t, "/Groups/"+name)
 	dscl(t, "-create", "/Groups/"+name, "PrimaryGroupID", value)
-	dscl(t, "-create", "/Users/"+name)
+	createCIRecord(t, "/Users/"+name)
 	dscl(t, "-create", "/Users/"+name, "UniqueID", value)
 	dscl(t, "-create", "/Users/"+name, "PrimaryGroupID", value)
 	dscl(t, "-create", "/Users/"+name, "UserShell", "/usr/bin/false")
