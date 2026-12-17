@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"taskto.ai/taskto/internal/cliworker"
 )
 
 const (
@@ -54,12 +56,19 @@ func productionNodeGateDial() nodeGateDial {
 }
 
 func checkRootAncestors(dir string, gate linkGate) error {
+	return walkAncestors(dir, gate, func(uid uint32) bool { return uid == 0 }, cliworker.PathWritableByACL)
+}
+
+func walkAncestors(dir string, gate linkGate, owner func(uid uint32) bool, writableByACL func(path string) (bool, error)) error {
 	for path := filepath.Dir(dir); ; path = filepath.Dir(path) {
 		var st unix.Stat_t
-		if err := unix.Lstat(path, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Uid != 0 {
+		if err := unix.Lstat(path, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR || !owner(st.Uid) {
 			return errNodeLinkUntrusted
 		}
 		if st.Mode&unix.S_IWOTH != 0 || (st.Mode&unix.S_IWGRP != 0 && (st.Gid > 1 || gate.writesAncestor(st.Gid))) {
+			return errNodeLinkUntrusted
+		}
+		if writable, err := writableByACL(path); err != nil || writable {
 			return errNodeLinkUntrusted
 		}
 		if path == "/" {

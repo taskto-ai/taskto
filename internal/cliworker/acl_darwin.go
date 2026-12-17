@@ -108,3 +108,7 @@ func pathWritableByACL(path string) (bool, error) {
 	runtime.KeepAlive(name)
 	return writable, err
 }
+
+func PathWritableByACL(path string) (bool, error) {
+	return pathWritableByACL(path)
+}
