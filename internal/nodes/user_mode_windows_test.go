@@ -525,3 +525,21 @@ func TestWindowsUserTurnRunsTheCLIAsThePersonAndARevokeEndsItAtOnce(t *testing.T
 		t.Fatalf("a revoked node keeps its record until the person removes it: %v", got)
 	}
 }
+
+func TestWindowsUserPairWaitsForTheServeLoopsBriefHoldOfTheRecordLock(t *testing.T) {
+	state := windowsUserState(t)
+	store := state.store()
+	held, err := store.lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.lock(); !errors.Is(err, errGatePairBusy) {
+		t.Fatalf("the plain lock must refuse while held: %v", err)
+	}
+	time.AfterFunc(150*time.Millisecond, held)
+	unlock, err := (patientStore{credentialStore: store, ctx: t.Context()}).lock()
+	if err != nil {
+		t.Fatalf("a pairing must wait out a brief hold: %v", err)
+	}
+	unlock()
+}
