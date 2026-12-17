@@ -1,4 +1,14 @@
-import { memo, useCallback, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  memo,
+  useCallback,
+  useContext,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { ApiError, api, type Doc, errorText } from '../api'
 import {
   CHECKLIST_PREFIX,
@@ -173,10 +183,9 @@ export function Editor({
   }, [binary])
 
   const area = useRef<HTMLTextAreaElement>(null)
+  const focusTextOnMount = useRef(!binary && view === 'write')
   useLayoutEffect(() => {
-    if (!binary && view === 'write') area.current?.focus()
-    // Only on mount: later tab changes leave focus on the chosen control.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (focusTextOnMount.current) area.current?.focus()
   }, [])
 
   const cursor = useRef<[number, number]>([0, 0])
@@ -229,7 +238,8 @@ export function Editor({
     async (file: File): Promise<string | null> => {
       setImageError(null)
       if (!base) return null
-      const allowed = /^image\/(png|jpeg|gif|webp|avif)$/i.test(file.type) || /\.(png|jpe?g|gif|webp|avif)$/i.test(file.name)
+      const allowed =
+        /^image\/(png|jpeg|gif|webp|avif)$/i.test(file.type) || /\.(png|jpe?g|gif|webp|avif)$/i.test(file.name)
       if (!allowed) {
         setImageError(t('knowledge.editor.imageType'))
         return null
@@ -296,13 +306,7 @@ export function Editor({
         />
       )}
       {binary ? (
-        <CodeEditor
-          value={text}
-          onChange={setText}
-          label={t('knowledge.editor.text')}
-          filename={docPath}
-          autoFocus
-        />
+        <CodeEditor value={text} onChange={setText} label={t('knowledge.editor.text')} filename={docPath} autoFocus />
       ) : (
         <div className="kb-editor-panes" data-split={view === 'split' || undefined}>
           {(view === 'write' || view === 'split') && (

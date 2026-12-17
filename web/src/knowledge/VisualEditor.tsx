@@ -1,4 +1,3 @@
-import { type ChangeEvent, type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { mergeAttributes } from '@tiptap/core'
 import { Image } from '@tiptap/extension-image'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
@@ -6,6 +5,7 @@ import { TableKit } from '@tiptap/extension-table'
 import { Markdown } from '@tiptap/markdown'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { StarterKit } from '@tiptap/starter-kit'
+import { type ChangeEvent, type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '../i18n'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
@@ -175,6 +175,7 @@ export function VisualEditor({
     }
   }
 
+  const linkGlyph = '↗'
   const tools = [
     {
       key: 'bold',
@@ -237,12 +238,7 @@ export function VisualEditor({
       label: t('knowledge.editor.table'),
       glyph: '▦',
       active: editor?.isActive('table') ?? false,
-      run: () =>
-        editor
-          ?.chain()
-          .focus()
-          .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-          .run(),
+      run: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
       className: '',
     },
   ]
@@ -274,7 +270,7 @@ export function VisualEditor({
           onClick={link}
         >
           <span aria-hidden="true" className="kb-visual-glyph">
-            ↗
+            {linkGlyph}
           </span>
         </Button>
         <Button

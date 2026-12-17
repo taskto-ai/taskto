@@ -81,7 +81,10 @@ test('a wide editor opens in visual mode by default and keeps the source tab', a
     class {
       constructor(private readonly callback: ResizeObserverCallback) {}
       observe(target: Element) {
-        this.callback([{ target, contentRect: { width: 900 } } as ResizeObserverEntry], this as unknown as ResizeObserver)
+        this.callback(
+          [{ target, contentRect: { width: 900 } } as ResizeObserverEntry],
+          this as unknown as ResizeObserver,
+        )
       }
       disconnect() {}
       unobserve() {}
@@ -146,8 +149,12 @@ test('a UTF-8 text file opens in the code editor and saves as base64 bytes', asy
     [`GET ${S}/docs/${path}?metadata=true`]: {
       body: { path, version: V1, size: text.length, versioned: true },
     },
-    [`GET ${S}/docs/${path}`]: { body: { path, version: V1, size: text.length, versioned: true, content_base64: encoded } },
-    [`PUT ${S}/docs/${path}`]: { body: { commit: 'c2', doc: { path, version: V2, size: text.length, versioned: true } } },
+    [`GET ${S}/docs/${path}`]: {
+      body: { path, version: V1, size: text.length, versioned: true, content_base64: encoded },
+    },
+    [`PUT ${S}/docs/${path}`]: {
+      body: { commit: 'c2', doc: { path, version: V2, size: text.length, versioned: true } },
+    },
   })
   render(<KnowledgePage workspace={1} />)
   fireEvent.click(await screen.findByRole('button', { name: /^config\.json/ }))

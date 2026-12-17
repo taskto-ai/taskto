@@ -92,24 +92,24 @@
     padding-inline-start: var(--space-6);
   }
 
-  .kb-visual-content .ProseMirror ul[data-type='taskList'] {
+  .kb-visual-content .ProseMirror ul[data-type="taskList"] {
     list-style: none;
     padding-inline-start: 0;
   }
 
-  .kb-visual-content .ProseMirror li[data-type='taskItem'] {
+  .kb-visual-content .ProseMirror li[data-type="taskItem"] {
     display: flex;
     align-items: flex-start;
     gap: var(--space-2);
   }
 
-  .kb-visual-content .ProseMirror li[data-type='taskItem'] > label {
+  .kb-visual-content .ProseMirror li[data-type="taskItem"] > label {
     display: inline-flex;
     align-items: center;
     padding-block-start: var(--line-strong);
   }
 
-  .kb-visual-content .ProseMirror li[data-type='taskItem'] > div {
+  .kb-visual-content .ProseMirror li[data-type="taskItem"] > div {
     flex: 1;
     min-inline-size: 0;
   }
@@ -182,7 +182,7 @@
 
   .kb-visual-content .ProseMirror .selectedCell::after {
     pointer-events: none;
-    content: '';
+    content: "";
     position: absolute;
     inset: 0;
     background: var(--color-selected);

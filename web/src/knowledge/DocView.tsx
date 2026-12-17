@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { api, errorText, type Doc, type Space } from '../api'
+import { api, type Doc, errorText, type Space } from '../api'
 import { byPlace } from '../byPlace'
 import { OpenBesideButton } from '../desk/OpenBesideButton'
 import { isPersonalPath, personalFilePath, personalLabel, personalMoveRoot, personalRoot } from '../files/personalPaths'
@@ -22,13 +22,13 @@ import { ConfirmDelete } from './Delete'
 import { DocumentComments } from './DocumentComments'
 import type { Change } from './docs'
 import {
-  MAX_EDIT_TEXT_BYTES,
   docName,
   docText,
   encodePath,
   isEditableText,
   isMarkdown,
   isWhiteboard,
+  MAX_EDIT_TEXT_BYTES,
   resolveDocLink,
   useDoc,
   useLatest,
