@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package nodes
 
 import (
@@ -46,7 +48,7 @@ func TestATurnRunsOnAPairedComputerAndItsCLIsToolCallReachesTheServerThroughTheR
 	if calls[0].UID != os.Getuid() {
 		t.Errorf("the CLI ran as uid %d, not the node's own %d", calls[0].UID, os.Getuid())
 	}
-	if !strings.HasPrefix(calls[0].Dir, a.workdir+string(filepath.Separator)) {
+	if resolved, err := filepath.EvalSymlinks(a.workdir); err != nil || !strings.HasPrefix(calls[0].Dir, resolved+string(filepath.Separator)) {
 		t.Errorf("the CLI ran in %q, outside the configured working folder %q", calls[0].Dir, a.workdir)
 	}
 	local := ""

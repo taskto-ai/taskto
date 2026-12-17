@@ -166,6 +166,8 @@ func TestWindowsReplayNeedsChangedBootAndGone(t *testing.T) {
 		{"windows", "windows", "boot1", "gone", "revoked"},
 		{"windows", "linux", "boot2", "", "revoked"},
 		{"linux", "windows", "boot2", "gone", "revoked"},
+		{"darwin", "darwin", "boot2", "gone", "revoked"},
+		{"darwin", "darwin", "boot2", "", "revoked"},
 	} {
 		t.Run(tc.paired+"-"+tc.reported+"-"+tc.boot+"-"+tc.previous, func(t *testing.T) {
 			e, n, _, conv, id := lostSetup(t)

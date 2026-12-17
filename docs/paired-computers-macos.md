@@ -877,6 +877,13 @@ has one and fails, never skips, when it is not what the test says it is.
     for `darwin` (a restart ends `revoked`). Tested end to end through the real tunnel and a fake server, as
     `node_cli_e2e_linux_test.go` does, with the fake CLIs, plus a node restart that must not replay. About
     400 lines. Depends on 5, 10, 12.
+    *Built as:* the node's CLI factory, its search directories, its working folder (`State/work` unless the
+    settings name one) and the sweep of a group an earlier run left were already shared by `linux || darwin`
+    from slices 1 and 12, so the slice is the proof: the end-to-end tests of a turn through the tunnel (the
+    tool relay, the token kept out of the CLI's environment and files, a revoke that ends the turn) run on
+    macOS in both the gate-served and the user-mode node, the sweep test runs on both systems (a recorded
+    group is ended with no server), and the server's replay table pins that a node paired as `darwin` ends a
+    restarted turn `revoked` whatever it reports, `previous` included.
 14. **The browser on a macOS node.** Chrome's discovery and signature check, the session check in place of
     display discovery, the orphan sweep for a killed node, the profile path. The filter and the guard keep
     their tests. Tested in the macOS job with the real Chrome the runner has, headless where it has no
