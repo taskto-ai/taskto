@@ -185,3 +185,69 @@ func TestANodeHealthNeedsItsCLIList(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAStatusReplyKeepsOnlyARecognizedMethod(t *testing.T) {
+	for _, method := range recognizedMethods {
+		if got := statusReply(AuthStatus{LoggedIn: true, Method: method}); got.Method != method {
+			t.Errorf("%q became %q", method, got.Method)
+		}
+	}
+	for _, method := range []string{"sk-ant-oat01-secret", "claude.ai token=abc", "", "CLAUDE.AI"} {
+		if got := statusReply(AuthStatus{LoggedIn: true, Method: method}); got.Method != "" || got.LoggedIn == nil || !*got.LoggedIn {
+			t.Errorf("%q reached the reply as %+v", method, got)
+		}
+	}
+}
+
+func TestANodeStatusDropsAMethodThatIsNotRecognized(t *testing.T) {
+	var method string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"logged_in":true,"method":"` + method + `"}`))
+	}))
+	defer srv.Close()
+	c := NewRemoteWith(srv.Client())
+	c.host = strings.TrimPrefix(srv.URL, "http://")
+	a := cliowner.Account{User: 1, Identity: "id"}
+	method = "sk-ant-oat01-secret"
+	if st, err := c.NodeStatus(context.Background(), a, Claude, ""); err != nil || !st.LoggedIn || st.Method != "" {
+		t.Fatalf("%+v %v", st, err)
+	}
+	method = "claude.ai"
+	if st, err := c.NodeStatus(context.Background(), a, Claude, ""); err != nil || st.Method != "claude.ai" {
+		t.Fatalf("%+v %v", st, err)
+	}
+}
+
+func TestALoginLinkIsPublishedOnlyOnceItsLineIsComplete(t *testing.T) {
+	newLogin := func(cli CLI) *Login {
+		return &Login{cli: cli, cancel: func() {}, ready: make(chan struct{}), done: make(chan struct{}), info: LoginInfo{CLI: cli, State: LoginStarting}}
+	}
+	l := newLogin(Claude)
+	l.output([]byte("visit: https://claude.com/cai/oauth/auth"))
+	if got := l.Info(); got.URL != "" || got.State != LoginStarting {
+		t.Fatalf("a half-read link was published: %+v", got)
+	}
+	l.output([]byte("orize?state=fake\nPaste code here"))
+	if got := l.Info(); got.URL != "https://claude.com/cai/oauth/authorize?state=fake" || got.State != LoginWaiting {
+		t.Fatalf("the link was not published: %+v", got)
+	}
+	d := newLogin(Codex)
+	d.output([]byte("1. Open https://auth.openai.com/codex/device\n2. Enter this one-time code\n   ABCD-"))
+	if got := d.Info(); got.Code != "" || got.State != LoginStarting {
+		t.Fatalf("a half-read code was published: %+v", got)
+	}
+	d.output([]byte("EF123\n"))
+	if got := d.Info(); got.Code != "ABCD-EF123" || got.State != LoginWaiting {
+		t.Fatalf("the code was not published: %+v", got)
+	}
+}
+
+func TestALoginFailureOnTheComputerNeverQuotesTheCLI(t *testing.T) {
+	l := &Login{out: []byte("invalid code abc123 for sk-ant-oat01-secret\n")}
+	if got := l.lastWords(true); strings.Contains(got, "sk-ant") || strings.Contains(got, "abc123") {
+		t.Fatalf("%q", got)
+	}
+	if got := l.lastWords(false); !strings.Contains(got, "sk-ant-oat01-secret") {
+		t.Fatalf("the server-side worker lost its diagnostics: %q", got)
+	}
+}

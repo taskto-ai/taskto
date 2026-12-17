@@ -43,12 +43,13 @@ func copyMessage(raw json.RawMessage) (agentrt.Message, error) {
 		Attached []json.RawMessage `json:"attached"`
 		Files    []json.RawMessage `json:"files"`
 		Cited    bool              `json:"cited"`
+		Private  bool              `json:"private"`
 	}
 	if entry.Kind == "taskto.input" {
 		if err := json.Unmarshal(entry.Data, &input); err != nil {
 			return agentrt.Message{}, err
 		}
-		if len(input.Attached) != 0 || len(input.Files) != 0 || input.Cited {
+		if len(input.Attached) != 0 || len(input.Files) != 0 || input.Cited || input.Private {
 			return agentrt.Message{}, errCopyPrivate
 		}
 	}

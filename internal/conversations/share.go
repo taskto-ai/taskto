@@ -394,7 +394,7 @@ func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conve
 			if err := json.Unmarshal(e.Data, &input); err != nil {
 				return false, err
 			}
-			if len(input.Attached) > 0 || len(input.Files) > 0 {
+			if len(input.Attached) > 0 || len(input.Files) > 0 || input.Private {
 				return true, nil
 			}
 		}

@@ -4,11 +4,13 @@ export const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
 export const WORKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri']
 export const NOTIFY_MODES: readonly RoutineNotify[] = ['always', 'on_error', 'agent']
 export const PROMPT_MAX = 8000
+export const PRECHECK_MAX = 1000
 export const HOURS_MAX = 24
 
 export type RoutineFields = {
   title: string
   prompt: string
+  precheck: string
   days: string[]
   mode: 'at' | 'every'
   at: string
@@ -25,6 +27,7 @@ export function emptyFields(zone: string): RoutineFields {
   return {
     title: '',
     prompt: '',
+    precheck: '',
     days: [...WORKDAYS],
     mode: 'at',
     at: '08:00',
@@ -44,6 +47,7 @@ export function fieldsFrom(routine: Routine): RoutineFields {
   return {
     title: routine.title,
     prompt: routine.prompt,
+    precheck: routine.precheck,
     days: calendar.days && calendar.days.length > 0 ? [...calendar.days] : [...WEEK],
     mode: every > 0 ? 'every' : 'at',
     at: calendar.at ?? '08:00',
@@ -55,7 +59,9 @@ export function fieldsFrom(routine: Routine): RoutineFields {
   }
 }
 
-export function bodyFrom(fields: RoutineFields): Pick<Routine, 'title' | 'prompt' | 'calendar' | 'model' | 'notify'> {
+export function bodyFrom(
+  fields: RoutineFields,
+): Pick<Routine, 'title' | 'prompt' | 'precheck' | 'calendar' | 'model' | 'notify'> {
   const days = WEEK.filter((d) => fields.days.includes(d))
   const calendar: ScheduleCalendar =
     fields.mode === 'at'
@@ -65,6 +71,7 @@ export function bodyFrom(fields: RoutineFields): Pick<Routine, 'title' | 'prompt
   return {
     title: fields.title.trim(),
     prompt: fields.prompt,
+    precheck: fields.precheck.trim(),
     calendar,
     model: { provider, model_id },
     notify: fields.notify,

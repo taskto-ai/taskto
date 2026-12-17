@@ -477,6 +477,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		RequestID     string    `json:"request_id"`
 		BrowserLocale string    `json:"browser_locale"`
 		Attachments   []FileRef `json:"attachments"`
+		Private       bool      `json:"private"`
 	}
 	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
@@ -581,7 +582,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if cited && others {
+	if (cited || req.Private) && others {
 		apierr.Write(w, http.StatusConflict, apierr.CodeConversationFilesShared, "a personal file can't be cited in a conversation that other people can read")
 		return
 	}
@@ -600,6 +601,12 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if cited {
 		if data, err = withCited(data); err != nil {
+			apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
+			return
+		}
+	}
+	if req.Private {
+		if data, err = withPrivate(data); err != nil {
 			apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "could not prepare conversation message")
 			return
 		}

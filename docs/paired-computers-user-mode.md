@@ -815,9 +815,7 @@ mode and can start today.
   Claude Code's own prompt on its standard input and output. `taskto.exe cli-approve` and
   `cli-helper` are dispatched on Windows, and the approval hook's transport is an `AF_UNIX` socket
   in the private state directory (`internal/cliworker/approve.go`), but no Windows turn installs a
-  hook yet. The node does not advertise Claude Code as found, because the sign-in, status and
-  logout routes are not mounted on Windows yet (slice 6 wires them), so a Windows computer has no
-  usable CLI account until then. The turn path refuses Claude's file tools on the node's state
+  hook yet. The turn path refuses Claude's file tools on the node's state
   directory (outside the conversation's own folder) without asking, and the socket of the
   approval hook, with its folder, gets a private DACL that is set and verified
   (`winsec.Private.Restrict`).
@@ -949,3 +947,29 @@ which are Apple silicon only.
     in depth, said not to be a boundary.
 14. **The protected install's open macOS work** stays open and is reviewed and merged when ready,
     off the critical path. The protected install on macOS and Windows is finished after slice 8.
+
+### Windows: the CLI's sign-in, status and sign-out
+
+The Windows node mounts the sign-in routes (`/logins`, `/logins/{user}/{cli}`, its `/code`,
+`/status/{user}/{cli}` and `/logout`) next to the turns, and reports Claude Code as found when the
+held `claude.exe` passes the same trust check a turn does. It is the Unix flow through the same
+handler and `Worker` (the account's pin, the attempt number, the shown link and its checks), with
+two seams in `internal/cliworker` where Unix starts the helper process:
+
+- a login is run by `windowsWork.login` (`node_auth_windows.go`): `claude auth login --claudeai`
+  through `winproc.Command.ExchangeCombined`, so as the person, in the job with its limits, with the
+  closed environment `winproc` builds and the person's own `CLAUDE_CONFIG_DIR`, with the standard
+  error on the same pipe as the output (the link may come on either). The code the person pastes
+  goes to its standard input. The status check after a sign-in is the same one Unix makes;
+- the helper's `exec`, `slot` and `reset` requests (status, the sign-out and the removal of the
+  account's folder) are answered by `windowsWork.helper` the same way: `exec` through the job,
+  `slot` by checking the folder under `winsec.Private` without creating it, `reset` by removing the
+  folder's tree through `winsec.Private.RemoveWork`.
+
+The CLI's files for an account are `<state>\work\<account>\cli\claude[<slot>]`, where a turn
+looks for them, under the private state directory. A failed command is a `winproc.ExitError`, which
+carries the exit status as `ExitCode()` and is also `winproc.ErrLaunch`, so `claude auth status`
+exiting 1 when signed out reads as "not signed in", not as a failure. The session log records
+`login-start`, `login-finished`, `login-failed` and `login-stopped` (codes only, never the link,
+the code or a path). Codex and Grok are not signed in on Windows: a Windows turn runs Claude Code
+only, so the node has no other CLI to report.

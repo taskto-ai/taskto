@@ -338,8 +338,8 @@ func TestOpenRunsDoNotTakeSlotsInTheFinishedRetentionWindow(t *testing.T) {
 	for i := 0; i < MaxRuns; i++ {
 		w.exec(`INSERT INTO routine_runs (routine_id, occurrence, state, finished_at) VALUES (?, ?, 'done', '2026-11-01T00:00:00.000Z')`, r.ID, "old-"+itoa(int64(i)))
 	}
-	w.exec(`INSERT INTO routine_runs (routine_id, occurrence, state) VALUES (?, 'open-one', 'running')`, r.ID)
 	w.startedRun(r)
+	w.exec(`INSERT INTO routine_runs (routine_id, occurrence, state) VALUES (?, 'open-one', 'running')`, r.ID)
 	w.st.outcome = conversations.Outcome{Settled: true, Status: "done"}
 	w.at("2026-12-01T11:01:00Z")
 	w.runDue()

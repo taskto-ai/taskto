@@ -164,6 +164,13 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(context\.Background\(\), shell\[0\], shell\[1:\]\.\.\.\)'
+      # The routine pre-check runs in the CLI helper, as the person's own unprivileged user in
+      # their home, with an environment built from nothing, no stdin, no new privileges and a
+      # bounded time and output (docs/cli-workers.md#the-pre-check-op): the command is the person's own.
+      - path: '^internal/cliworker/precheck_unix\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), "/bin/sh", "-c", req\.Command\)'
       # The CLI helper starts a node's program from the descriptor it opened and checked
       # (internal/cliworker/heldprog_linux.go): the path is the program's own, absolute and clean
       # and refused unless it is a trusted file in a trusted folder, or /proc/self/fd/N of the

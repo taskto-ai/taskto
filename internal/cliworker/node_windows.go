@@ -71,8 +71,14 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 			}}},
 		node: ns, accounts: map[string]accountRecord{a.Identity: {User: a.User, Home: firstHome}},
 		turns: map[string]*Turn{}, perUser: map[string]int{}, freed: make(chan struct{}),
+		logins: map[loginKey]*Login{}, loginRuns: map[*Login]struct{}{}, helpers: map[*helperRun]struct{}{},
+		groups: map[int]groupRec{}, groupWait: defaultGroupWait,
 	}
 	ns.run = func(ctx context.Context, t *Turn, bin string) Event { return d.run(ctx, w, t, bin) }
+	ns.login = func(ctx context.Context, l *Login, bin string) { d.login(ctx, w, l, bin) }
+	ns.helper = func(ctx context.Context, req helperRequest, streams helperStreams) error {
+		return d.helper(ctx, w, req, streams)
+	}
 	d.mountFiles(w)
 	h, err := NewNodeHandler(w, a)
 	return w, h, err
@@ -106,18 +112,9 @@ func (d windowsWork) command(t *Turn, bin string) (winproc.Command, error) {
 	if spec.CLI != Claude || spec.Permissions == AllowAll || strings.HasPrefix(spec.Model, "-") || strings.HasPrefix(spec.Session, "-") {
 		return winproc.Command{}, ErrUnavailable
 	}
-	config, err := d.directory("cli", "claude"+string(spec.Slot))
+	c, err := d.slotCommand(spec.Slot, bin, t.dir, append(turnCommand(spec).args, "--input-format", "stream-json", "--permission-prompt-tool", "stdio"))
 	if err != nil {
 		return winproc.Command{}, err
-	}
-	temp, err := d.directory("tmp", rand.Text())
-	if err != nil {
-		return winproc.Command{}, err
-	}
-	c := winproc.Command{
-		Environment: winproc.Environment{Program: bin, ConfigKey: "CLAUDE_CONFIG_DIR", Config: config, Temp: temp},
-		Dir:         t.dir, Limits: winproc.Limits{Processes: 64, Memory: 2 << 30},
-		Args: append(turnCommand(spec).args, "--input-format", "stream-json", "--permission-prompt-tool", "stdio"),
 	}
 	if spec.Tools != nil {
 		b, err := json.Marshal(map[string]any{"mcpServers": map[string]any{toolsServer: map[string]any{"type": "http", "url": spec.Tools.URL, "headers": map[string]string{"Authorization": toolsHeader}}}})
@@ -132,6 +129,21 @@ func (d windowsWork) command(t *Turn, bin string) (winproc.Command, error) {
 		c.LocalRelayToken = spec.Tools.Token
 	}
 	return c, nil
+}
+
+func (d windowsWork) slotCommand(slot Slot, bin, dir string, args []string) (winproc.Command, error) {
+	config, err := d.directory("cli", "claude"+string(slot))
+	if err != nil {
+		return winproc.Command{}, err
+	}
+	temp, err := d.directory("tmp", rand.Text())
+	if err != nil {
+		return winproc.Command{}, err
+	}
+	return winproc.Command{
+		Environment: winproc.Environment{Program: bin, ConfigKey: "CLAUDE_CONFIG_DIR", Config: config, Temp: temp},
+		Dir:         dir, Limits: winproc.Limits{Processes: 64, Memory: 2 << 30}, Args: args,
+	}, nil
 }
 
 func (d windowsWork) run(ctx context.Context, w *Worker, t *Turn, bin string) Event {

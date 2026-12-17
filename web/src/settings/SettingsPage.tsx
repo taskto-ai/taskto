@@ -43,6 +43,7 @@ import { PasswordTab } from './PasswordTab'
 import { ProfileTab } from './ProfileTab'
 import { ProvidersTab } from './ProvidersTab'
 import { EgressContext } from './parts'
+import { RoutinesTab } from './RoutinesTab'
 import { SearchTab } from './SearchTab'
 import { ServerTab } from './ServerTab'
 import { SessionsTab } from './SessionsTab'
@@ -250,6 +251,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <SpacesTab workspace={workspace.id} />
     case 'audit':
       return <AuditTab workspace={workspace.id} />
+    case 'routines':
+      return <RoutinesTab workspace={workspace.id} />
     case 'storage':
       return <StorageTab workspace={workspace.id} scope={scope} admin={workspace.role === 'admin'} />
     case 'providers':

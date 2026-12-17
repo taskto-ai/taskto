@@ -847,11 +847,11 @@ func TestOnlyTheNewestFiftyFinishedRunsAreKept(t *testing.T) {
 func TestPruningNeverTakesARunThatIsStillOpen(t *testing.T) {
 	w := newRunWorld(t)
 	r := w.create(w.ann, "Open")
-	w.exec(`INSERT INTO routine_runs (routine_id, occurrence, state) VALUES (?, 'open-one', 'running')`, r.ID)
 	for i := 0; i < 55; i++ {
 		w.exec(`INSERT INTO routine_runs (routine_id, occurrence, state, finished_at) VALUES (?, ?, 'done', '2026-11-01T00:00:00.000Z')`, r.ID, "old-"+itoa(int64(i)))
 	}
 	w.startedRun(r)
+	w.exec(`INSERT INTO routine_runs (routine_id, occurrence, state) VALUES (?, 'open-one', 'running')`, r.ID)
 	w.at("2026-12-01T11:01:00Z")
 	w.st.outcome = conversations.Outcome{Settled: true, Status: "done"}
 	w.runDue()

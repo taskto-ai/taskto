@@ -120,6 +120,8 @@ type nodeState struct {
 	grace    time.Duration
 	timer    func(time.Duration) (<-chan time.Time, func())
 	hold     func() func()
+	login    func(context.Context, *Login, string)
+	helper   func(context.Context, helperRequest, helperStreams) error
 }
 
 func openNodeState(m NodeMode) (*nodeState, error) {

@@ -18,7 +18,7 @@ on:
     branches: [main]
     paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh']
   pull_request:
-    branches: [main, feat/macos-node-daemon]
+    branches: [main]
     paths: ['**.go', 'go.mod', 'go.sum', '.github/workflows/ci-macos.yml', '.github/scripts/macos-ci-leftovers.sh', '.github/scripts/macos-privileged-tests.sh']
 
 permissions:

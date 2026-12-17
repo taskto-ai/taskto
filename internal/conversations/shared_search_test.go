@@ -355,6 +355,7 @@ func TestSharedSearchSkipsExpandedAttachmentsInTypedMessages(t *testing.T) {
 	e.rt.rawEntries = map[int64][]json.RawMessage{e.agentID(shared.ID): {
 		json.RawMessage(`{"id":1,"kind":"taskto.input","data":{"v":1,"author":1,"text":"typed apricot","files":[{"space":7,"path":"attachments/d/a.md"}]},"model":[{"role":"user","content":"typed apricot\n<file>secret quince</file>"}]}`),
 		json.RawMessage(`{"id":2,"kind":"taskto.input","data":{"v":1,"author":1,"attached":[{"conversation":9,"title":"x"}]},"model":[{"role":"user","content":"<conversation>secret quince</conversation>"}]}`),
+		json.RawMessage(`{"id":3,"kind":"taskto.input","data":{"v":1,"author":1,"private":true},"model":[{"role":"user","content":"secret quince from a check"}]}`),
 	}}
 	if p := reader.sharedPage(ws, map[string]any{"q": "quince"}); len(p.Results) != 0 || p.Incomplete {
 		t.Fatalf("attachment text matched: %+v", p)

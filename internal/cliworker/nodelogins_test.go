@@ -552,7 +552,7 @@ func TestNodeLoginCodeIsCheckedOnTheNodeBeforeItIsWritten(t *testing.T) {
 	h := newNode(t, nil)
 	n := newNodeAPI(t, h)
 	id := cliworker.IdentityForTest(1)
-	h.prep(t, cliworker.Claude, "", clitest.Scenario{})
+	dir := h.prep(t, cliworker.Claude, "", clitest.Scenario{})
 	attempt := cliworker.AttemptOf(n.startLogin(t, cliworker.Claude, "").StartedAt)
 	q := "attempt=" + strconv.FormatInt(attempt, 10)
 	for name, code := range map[string]string{"empty": "", "too long": strings.Repeat("a", 513), "a newline": `a\nb`, "a space": "a b", "not ascii": "é"} {
@@ -565,8 +565,12 @@ func TestNodeLoginCodeIsCheckedOnTheNodeBeforeItIsWritten(t *testing.T) {
 	if rec := n.do("POST", "/logins/1/claude/code", q, strings.NewReader(`{"code":"`+strings.Repeat("a", 512)+`"}`), id); rec.Code != http.StatusNoContent {
 		t.Fatalf("a 512 byte code: %d %s", rec.Code, rec.Body.String())
 	}
-	if info := n.loginState(t, cliworker.Claude, "", attempt, cliworker.LoginFailed); !strings.Contains(info.Message, "Invalid code") {
-		t.Fatalf("the whole line did not reach the CLI: %+v", info)
+	info := n.loginState(t, cliworker.Claude, "", attempt, cliworker.LoginFailed)
+	if got, err := os.ReadFile(filepath.Join(dir, "login-line-length")); err != nil || string(got) != "512" {
+		t.Fatalf("the whole line did not reach the CLI: %q %v", got, err)
+	}
+	if strings.Contains(info.Message, "Invalid code") {
+		t.Fatalf("the CLI's own words reached the reply: %+v", info)
 	}
 }
 

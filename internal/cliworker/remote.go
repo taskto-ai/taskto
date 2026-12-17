@@ -337,6 +337,7 @@ func (w *Worker) Handler() http.Handler {
 		rw.WriteHeader(http.StatusNoContent)
 	})
 	w.mountFiles(mux)
+	w.mountPrecheck(mux)
 	return mux
 }
 

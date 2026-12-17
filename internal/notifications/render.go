@@ -230,6 +230,19 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			target.Item = "integrations"
 		}
 		return map[string]string{"integration": name}, target, true, nil
+	case KindRoutineDisabled:
+		var title, reason string
+		err := r.s.db.QueryRowContext(ctx, `SELECT routines.title, routines.paused_reason FROM routines
+			JOIN memberships m ON m.workspace_id = routines.workspace_id AND m.user_id = routines.owner_id
+			WHERE routines.id = ? AND routines.owner_id = ? AND routines.workspace_id = ?`,
+			n.ref.Routine, r.userID, n.workspaceID).Scan(&title, &reason)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, Target{}, false, nil
+		}
+		if err != nil {
+			return nil, Target{}, false, err
+		}
+		return map[string]string{"title": title, "reason": reason}, Target{Section: "conversations", Item: "routines:" + strconv.FormatInt(n.ref.Routine, 10)}, true, nil
 	case KindRoutineFinished, KindRoutineFailed:
 		var title string
 		var note sql.NullString

@@ -94,11 +94,12 @@ func publicMessage(raw json.RawMessage, owner int64) (agentrt.Message, error) {
 			Text     json.RawMessage   `json:"text"`
 			Attached []json.RawMessage `json:"attached"`
 			Files    []json.RawMessage `json:"files"`
+			Private  bool              `json:"private"`
 		}
 		if err := json.Unmarshal(entry.Data, &data); err != nil {
 			return agentrt.Message{}, err
 		}
-		if len(data.Attached) > 0 || len(data.Files) > 0 {
+		if len(data.Attached) > 0 || len(data.Files) > 0 || data.Private {
 			return agentrt.Message{}, errCopyPrivate
 		}
 		if data.V != 1 || data.Author != owner || len(entry.Model) != 1 || entry.Model[0].Role != "user" {

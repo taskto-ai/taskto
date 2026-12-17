@@ -206,6 +206,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Members', '/w/1/admin/members'],
     ['Shared spaces', '/w/1/admin/spaces'],
     ['Audit log', '/w/1/admin/audit'],
+    ['Routines', '/w/1/admin/routines'],
     ['Workspace export', '/w/1/admin/export'],
     ['AI and voice', '/w/1/admin/providers'],
     ['This workspace’s search', '/w/1/admin/search'],
