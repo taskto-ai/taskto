@@ -440,3 +440,11 @@ test.each([
   )
   expect(container.querySelectorAll('.tt-mention')).toHaveLength(count)
 })
+
+test('setext underlines make headings, and a lone rule stays a rule', () => {
+  const { container } = render(<Markdown text={'Plan\n====\n\nSteps\n-\n\n---\n\ntext'} />)
+  expect(container.querySelector('h1')?.textContent).toBe('Plan')
+  expect(container.querySelector('h2')?.textContent).toBe('Steps')
+  expect(container.querySelectorAll('hr')).toHaveLength(1)
+  expect(container.querySelector('p')?.textContent).toBe('text')
+})
