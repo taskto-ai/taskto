@@ -2,6 +2,7 @@ package cliaccounts
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log/slog"
 	"time"
@@ -13,6 +14,17 @@ import (
 const nodeStopWait = 10 * time.Second
 
 const nodeWaitBudget = 11 * time.Minute
+
+const nodeGraceSlack = time.Minute
+
+func (s *Service) nodeBudget(ctx context.Context, node int64) time.Duration {
+	var seconds sql.NullInt64
+	if s.db.QueryRowContext(ctx, `SELECT grace_seconds FROM nodes WHERE id = ?`, node).Scan(&seconds) != nil || !seconds.Valid {
+		return nodeWaitBudget
+	}
+	grace := time.Duration(max(60, min(seconds.Int64, 1800))) * time.Second
+	return max(nodeWaitBudget, grace+nodeGraceSlack)
+}
 
 type nodeTurn struct {
 	s     *Service
@@ -125,30 +137,30 @@ func (t *nodeTurn) outage(ctx context.Context, row nodeRow, since *time.Time) er
 	if since.IsZero() {
 		*since = now
 	}
-	if now.Sub(*since) >= nodeWaitBudget {
+	if now.Sub(*since) >= t.s.nodeBudget(ctx, row.node) {
 		t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: backText})
 		return nil
 	}
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case <-time.After(min(t.s.poll, max(t.cutoff(row, *since).Sub(t.s.clock()), time.Millisecond))):
+	case <-time.After(min(t.s.poll, max(t.cutoff(ctx, row, *since).Sub(t.s.clock()), time.Millisecond))):
 		return nil
 	}
 }
 
 func (t *nodeTurn) bounded(ctx context.Context, row nodeRow, since time.Time) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(ctx, max(t.cutoff(row, since).Sub(t.s.clock()), time.Millisecond))
+	return context.WithTimeout(ctx, max(t.cutoff(ctx, row, since).Sub(t.s.clock()), time.Millisecond))
 }
 
-func (t *nodeTurn) waitOver(since time.Time) bool {
-	return !since.IsZero() && t.s.clock().Sub(since) >= nodeWaitBudget
+func (t *nodeTurn) waitOver(ctx context.Context, row nodeRow, since time.Time) bool {
+	return !since.IsZero() && t.s.clock().Sub(since) >= t.s.nodeBudget(ctx, row.node)
 }
 
-func (t *nodeTurn) cutoff(row nodeRow, since time.Time) time.Time {
+func (t *nodeTurn) cutoff(ctx context.Context, row nodeRow, since time.Time) time.Time {
 	cutoff := time.UnixMilli(row.deadlineAt)
 	if !since.IsZero() {
-		cutoff = minTime(cutoff, since.Add(nodeWaitBudget))
+		cutoff = minTime(cutoff, since.Add(t.s.nodeBudget(ctx, row.node)))
 	}
 	return cutoff
 }
@@ -214,7 +226,7 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 			t.end(ctx, nodeEnd{kind: "expired", status: cliworker.StatusFailed, text: endText("expired")})
 			continue
 		}
-		if t.waitOver(down) {
+		if t.waitOver(ctx, row, down) {
 			t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: backText})
 			continue
 		}
@@ -250,7 +262,7 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 		release()
 		switch {
 		case err == nil:
-			if t.waitOver(down) {
+			if t.waitOver(ctx, row, down) {
 				continue
 			}
 			down = time.Time{}
@@ -301,7 +313,7 @@ func (t *nodeTurn) Wait(ctx context.Context, after int) ([]cliworker.Event, bool
 			hctx, release := t.bounded(ctx, row, down)
 			lost, herr := t.restarted(hctx, remote, row)
 			release()
-			if t.waitOver(down) {
+			if t.waitOver(ctx, row, down) {
 				t.end(ctx, nodeEnd{kind: "revoked", status: cliworker.StatusFailed, text: backText})
 				continue
 			}

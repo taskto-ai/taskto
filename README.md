@@ -1,33 +1,92 @@
-# taskto.ai
+<p align="center">
+  <img src="web/public/icons/icon.svg" width="72" height="72" alt="taskto.ai logo">
+</p>
 
-An open-source, self-hosted workspace for one person or a whole company:
+<h1 align="center">taskto.ai</h1>
 
-- **A knowledge base**: Markdown documents and files in spaces, private or shared, each
-  space a git repository with its history, and search (full text, and optional semantic
-  search).
-- **An agent that works with it**: a chat agent that reads and writes the knowledge base,
-  works the boards and builds apps, on the model providers you choose, or on the official
-  Claude Code, Codex and Grok Build CLIs signed in with each user's own account, or on
-  OpenCode, with its free models or a key.
-- **Boards** for everyone's tasks, personal and per team, that people and agents share.
-- **Personal apps** you build by asking the agent: small tools with their own data,
-  checked against a fixed component catalog.
-- **Dictation**, on a local speech model by default, and **MCP** access for your own
-  agents.
-- **An app on your phone**: installable from the browser (Add to Home Screen), with an
-  offline shell, on a server with HTTPS ([docs/pwa.md](docs/pwa.md)).
-- **Single sign-on**: Google, Authentik or any OpenID Connect provider, for the people an
-  admin invited, set up by the operator ([docs/sso.md](docs/sso.md)).
-- **Languages**: English and Brazilian Portuguese so far, built to take more
+<p align="center">
+  <strong>A self-hosted workspace where people and AI agents work together on knowledge, tasks and small apps.</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/taskto-ai/taskto/stargazers">
+    <img src="https://img.shields.io/github/stars/taskto-ai/taskto?style=flat&logo=github" alt="GitHub stars">
+  </a>
+  <a href="https://github.com/taskto-ai/taskto/releases">
+    <img src="https://img.shields.io/github/v/release/taskto-ai/taskto?style=flat&logo=github" alt="GitHub release">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/licence-MIT-555" alt="MIT licence">
+  </a>
+  <a href="https://taskto.ai/docs/">
+    <img src="https://img.shields.io/badge/docs-taskto.ai%2Fdocs-555" alt="Documentation">
+  </a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/board.png">
+    <img src="docs/images/board.png" alt="A taskto.ai board with Backlog, To do, Doing, Review and Done columns" width="100%">
+  </picture>
+  <br>
+  <sub>Boards for everyone's tasks, personal and per team, shared by people and agents.</sub>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/phone.png">
+    <img src="docs/images/phone.png" alt="A taskto.ai board on a phone" width="300">
+  </picture>
+  <br>
+  <sub>Installable from the browser, with an offline shell.</sub>
+</p>
+
+taskto.ai is an open-source, self-hosted workspace for one person or a whole company. It runs
+as one Go binary with the web app inside, a Node.js sidecar for the agent runtime, and SQLite.
+Isolation between users, workspaces and spaces is checked on every route, agents never run as
+root, and no secret reaches an agent's environment ([docs/agent-safety.md](docs/agent-safety.md)).
+
+> **Status: early development.** It runs, and the [install guide](docs/install.md) sets up a
+> server behind HTTPS with backups, but expect breaking changes before a first release.
+
+## What you get
+
+- **A knowledge base:** Markdown documents and files in spaces, private or shared. Each space is a
+  git repository with its history, and search covers full text and, optionally, semantics.
+- **An agent that works with it:** a chat agent that reads and writes the knowledge base, works
+  the boards and builds apps. Use the model providers you choose, the official Claude Code, Codex
+  and Grok Build CLIs signed in with each user's own account, or OpenCode with its free models or a
+  key.
+- **Boards for everyone:** personal and per-team task boards that people and agents share.
+- **Personal apps:** small tools with their own data, built by asking the agent and checked
+  against a fixed component catalog.
+- **Dictation and voice:** dictation on a local speech model by default, spoken replies, and MCP
+  access for your own agents.
+- **An app on your phone:** installable from the browser (Add to Home Screen), with an offline
+  shell, on a server with HTTPS ([docs/pwa.md](docs/pwa.md)).
+- **Single sign-on:** Google, Authentik or any OpenID Connect provider, for the people an admin
+  invited, set up by the operator ([docs/sso.md](docs/sso.md)).
+- **Languages:** English and Brazilian Portuguese so far, built to take more
   ([docs/i18n.md](docs/i18n.md)).
 
-It is one Go binary with the web app inside, a Node.js sidecar for the agent runtime, and
-SQLite. Isolation between users, workspaces and spaces is checked on every route, agents
-never run as root, and no secret reaches an agent's environment
-([docs/agent-safety.md](docs/agent-safety.md)).
+## A closer look
 
-**Status: early development.** It runs, and the [install guide](docs/install.md) sets up a
-server behind HTTPS with backups, but expect breaking changes before a first release.
+<table>
+  <tr valign="top">
+    <td width="50%">
+      <img src="docs/images/apps.png" alt="The Apps list with apps built by the agent">
+      <br>
+      <sub>Apps you build by asking the agent.</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/images/library.png" alt="A whiteboard in the Library next to its document list">
+      <br>
+      <sub>Documents, files and whiteboards in spaces, each with its history.</sub>
+    </td>
+  </tr>
+</table>
 
 ## Quick start
 
@@ -86,13 +145,13 @@ docker compose logs taskto | grep setup_token
 ```
 
 Set up the owner as in path 1. On a server with no operator providers file, a conversation then
-starts on OpenCode's free models, with no AI service and no key. To use Claude Code, Codex or Grok Build, each person signs in in
-Settings → Coding agents; a workspace's shared accounts for them
-([docs/account-switching.md](docs/account-switching.md)) use API keys. OpenCode is the exception
-to that list: it has no sign-in and no shared account, only its free models or a key a person
-imports ([docs/agent-providers.md](docs/agent-providers.md#opencode-in-the-cli-worker)).
+starts on OpenCode's free models, with no AI service and no key. To use Claude Code, Codex or
+Grok Build, each person signs in in Settings → Coding agents; a workspace's shared accounts for
+them ([docs/account-switching.md](docs/account-switching.md)) use API keys. OpenCode is the
+exception to that list: it has no sign-in and no shared account, only its free models or a key a
+person imports ([docs/agent-providers.md](docs/agent-providers.md#opencode-in-the-cli-worker)).
 
-To serve it over HTTPS, add local models and backups, or to run the published images
+To serve it over HTTPS, add local models and backups, or run the published images
 (`ghcr.io/taskto-ai/taskto`, no build needed), follow [docs/install.md](docs/install.md).
 [deploy/INSTALL.md](deploy/INSTALL.md) is a step-by-step install on a fresh Ubuntu VM. Every
 setting is in the [configuration reference](docs/configuration.md).

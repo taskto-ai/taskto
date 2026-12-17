@@ -73,16 +73,43 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'exec\.CommandContext\(ctx, dsclProgram, args\.\.\.\)'
+      # The gate lists its own open descriptors with proc_info (PROC_PIDLISTFDS), which has no
+      # wrapper: the call passes the address of a byte buffer and its exact length.
+      - path: '^internal/nodes/gate_descriptors_darwin\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'syscall\.Syscall6\(syscall\.SYS_PROC_INFO'
+      - path: '^internal/nodes/gate_bootstrap_darwin_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'cmd := exec\.Command\(binary, "-test\.run=\^TestGateChildProcess\$"\)'
       - path: '^internal/winproc/job_windows\.go$'
         linters: [gosec]
         text: 'G103'
         source: 'QueryInformationJobObject\(job, windows\.JobObjectBasicAccountingInformation, uintptr\(unsafe\.Pointer\(&accounting\)\), uint32\(unsafe\.Sizeof\(accounting\)\), nil\)'
+      # The user-mode service runs systemctl, loginctl and launchctl by absolute path, found in a
+      # fixed list of system directories, with fixed arguments and an environment built from nothing.
+      - path: '^internal/nodes/user_tool_unix\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(ctx, path, args\.\.\.\)'
+      # The test runs the program it was given, built by the same job, to pair against its own server.
+      - path: '^internal/nodes/user_service_real_linux_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'pair := exec\.CommandContext\(t\.Context\(\), binary, '
       # The node installer runs systemctl and useradd by absolute path, found in a fixed
       # list of system directories, with fixed arguments and an empty environment.
       - path: '^internal/nodes/install_linux\.go$'
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(ctx, path, args\.\.\.\)'
+      # The keep-awake helper (internal/nodes/awake_darwin.go, awake_linux.go) starts a fixed
+      # system program (caffeinate, systemd-inhibit) with fixed arguments and a fixed environment.
+      - path: '^internal/nodes/awake_unix\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), c\.path, c\.args\.\.\.\)'
       # The WTS array, token ACL and volatile registry APIs use native pointers.
       - path: '^internal/winsupervisor/session_windows\.go$'
         linters: [gosec]

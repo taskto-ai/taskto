@@ -1,7 +1,8 @@
 # The paired-computer port to macOS, tested natively on Apple silicon (darwin/arm64 is the
 # only build): the unprivileged tests of the packages the port touches, and the privileged
 # ones (names starting TestPrivileged, run as root through sudo against the runner's real
-# directory; they create only accounts named _taskto-ci-* and remove them).
+# directory; they create only users, groups and directories named _taskto-ci-* or taskto-ci-*,
+# remove them, and a script checks that none is left).
 #
 # It is a workflow of its own, not a job of ci.yml, on purpose: the release workflow and the
 # host updater both require a successful run of the whole ci.yml, and hosted arm64 macOS
@@ -37,6 +38,8 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go test
+        env:
+          TASKTO_USER_SERVICE_IT: "1"
         run: go test -timeout 10m -json ./internal/nodes/... ./internal/cliworker/... ./internal/browser/... ./cmd/taskto > go-test.json
       - name: Test results
         if: ${{ !cancelled() }}
@@ -69,72 +72,8 @@ jobs:
       - name: Privileged tests against the real directory
         run: |
           sudo env TASKTO_MACOS_PRIVILEGED=1 "$RUNNER_TEMP/nodes.test" -test.run '^TestPrivileged' -test.v -test.timeout 40m
-      - name: Check that the tests removed every account they made
-        run: |
-          set -euo pipefail
-          source .github/scripts/macos-ci-leftovers.sh
-          left=""
-          for kind in Users Groups; do
-            matches=$(ci_account_names "$kind")
-            left="$left$matches"$'\n'
-          done
-          if [ -n "${left//[[:space:]]/}" ]; then
-            echo "accounts left by the tests:"
-            echo "$left"
-            exit 1
-          fi
-          directories=$(ci_record_directories)
-          if [ -n "$directories" ]; then
-            echo "a record directory is left in /Library:"
-            echo "$directories"
-            exit 1
-          fi
+      - name: Check that the tests removed every account and directory they made
+        run: bash .github/scripts/macos-ci-leftovers.sh check
       - name: Remove every account and directory the tests made
         if: always()
-        run: |
-          set -uo pipefail
-          source .github/scripts/macos-ci-leftovers.sh
-          failed=0
-          for kind in Users Groups; do
-            if ! names=$(ci_account_names "$kind"); then
-              failed=1
-              continue
-            fi
-            for name in $names; do
-              if ! sudo dscl . -delete "/$kind/$name"; then
-                echo "could not delete /$kind/$name"
-                failed=1
-              fi
-            done
-          done
-          if ! directories=$(ci_record_directories); then
-            failed=1
-          else
-            for directory in $directories; do
-              if ! sudo rm -rf "/Library/$directory"; then
-                echo "could not remove /Library/$directory"
-                failed=1
-              fi
-            done
-          fi
-          left=""
-          for kind in Users Groups; do
-            if ! matches=$(ci_account_names "$kind"); then
-              failed=1
-              continue
-            fi
-            left="$left$matches"$'\n'
-          done
-          if [ -n "${left//[[:space:]]/}" ]; then
-            echo "accounts still there after the cleanup:"
-            echo "$left"
-            failed=1
-          fi
-          if ! directories=$(ci_record_directories); then
-            failed=1
-          elif [ -n "$directories" ]; then
-            echo "a record directory is still in /Library after the cleanup:"
-            echo "$directories"
-            failed=1
-          fi
-          exit "$failed"
+        run: bash .github/scripts/macos-ci-leftovers.sh clean

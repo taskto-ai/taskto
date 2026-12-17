@@ -34,6 +34,7 @@ import { ContextMeter, contextWindowOf, engineOfLastTurn } from './ContextMeter'
 import { ContinueBar } from './ContinueBar'
 import { ConversationHead, modelLabel } from './ConversationHead'
 import { ConversationStart } from './ConversationStart'
+import { NodeWaitOffer } from './NodeWaitOffer'
 import './Conversations.css'
 import { EffortChip, effortSupported } from './EffortChip'
 import { GuestNotice } from './GuestNotice'
@@ -469,18 +470,29 @@ export function ConversationView({
           }
           footer={
             !readOnly && reply?.failed && !running && !archived && !unreadable && model && lastEntry !== undefined ? (
-              <ContinueBar
-                routine={meta.data?.origin?.kind === 'routine'}
-                key={lastEntry}
-                base={base}
-                current={model}
-                accounts={accounts}
-                reload={cli.reload}
-                afterEntry={lastEntry}
-                claim={claimModel}
-                onContinued={onChanged}
-                onPending={setContinuing}
-              />
+              <>
+                <ContinueBar
+                  routine={meta.data?.origin?.kind === 'routine'}
+                  key={lastEntry}
+                  base={base}
+                  current={model}
+                  accounts={accounts}
+                  reload={cli.reload}
+                  afterEntry={lastEntry}
+                  claim={claimModel}
+                  onContinued={onChanged}
+                  onPending={setContinuing}
+                />
+                {meta.data?.role === 'owner' && cliName && (
+                  <NodeWaitOffer
+                    key={`wait-${lastEntry}`}
+                    workspace={workspace}
+                    conversation={id}
+                    entry={lastEntry}
+                    content={messages.findLast((m) => m.role === 'user')?.text ?? ''}
+                  />
+                )}
+              </>
             ) : undefined
           }
         />

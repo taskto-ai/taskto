@@ -276,6 +276,11 @@ type (
 	membershipKey struct{}
 )
 
+func WithCaller(ctx context.Context, u User, m Membership) context.Context {
+	ctx = audit.WithActor(context.WithValue(ctx, userKey{}, u), u.ID)
+	return context.WithValue(ctx, membershipKey{}, m)
+}
+
 func UserFrom(ctx context.Context) (User, bool) {
 	u, ok := ctx.Value(userKey{}).(User)
 	return u, ok

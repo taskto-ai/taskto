@@ -371,34 +371,6 @@ func (d directoryAccounts) lookupPerson(login string) (directoryPerson, error) {
 	return directoryPerson{Login: login, Home: home, GeneratedUID: values["GeneratedUID"], UID: uid, GID: gid}, nil
 }
 
-func openPersonHome(home string, owner uint32) (int, error) {
-	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return -1, err
-	}
-	parts := strings.Split(strings.TrimPrefix(home, "/"), "/")
-	for i, part := range parts {
-		var st unix.Stat_t
-		if err = unix.Fstat(fd, &st); err != nil || st.Uid != 0 || st.Mode&0022 != 0 {
-			_ = unix.Close(fd)
-			return -1, errors.New("untrusted ancestor of the person's home")
-		}
-		next, openErr := unix.Openat(fd, part, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		_ = unix.Close(fd)
-		if openErr != nil {
-			return -1, fmt.Errorf("open the person's home: %w", openErr)
-		}
-		fd = next
-		if i == len(parts)-1 {
-			if err = unix.Fstat(fd, &st); err != nil || st.Uid != owner {
-				_ = unix.Close(fd)
-				return -1, errors.New("the person's home is not theirs")
-			}
-		}
-	}
-	return fd, nil
-}
-
 func (d directoryAccounts) recordAccounts(login string, i installIntent) (directoryPerson, error) {
 	person, err := d.lookupPerson(login)
 	if err != nil {
@@ -407,7 +379,7 @@ func (d directoryAccounts) recordAccounts(login string, i installIntent) (direct
 	if person.UID == i.UID || person.GID == i.GID {
 		return directoryPerson{}, errors.New("the person's account has the gate's id")
 	}
-	fd, err := openPersonHome(person.Home, person.UID)
+	fd, err := openGateHome(person.Home, person.UID)
 	if err != nil {
 		return directoryPerson{}, err
 	}

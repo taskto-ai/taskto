@@ -84,6 +84,9 @@ const (
 	CodeNodeNoWorkspaces        Code = "node_no_workspaces"
 	CodeNodeNotFound            Code = "node_not_found"
 	CodeNodeWorkspaceRemoved    Code = "node_workspace_removed"
+	CodeNodeWaitLimit           Code = "node_wait_limit"
+	CodeNodeWaitUnavailable     Code = "node_wait_unavailable"
+	CodeNodeWaitNotFound        Code = "node_wait_not_found"
 	CodeTwoFactorClearOwn       Code = "two_factor_clear_own"
 	CodeTwoFactorClearElsewhere Code = "two_factor_clear_elsewhere"
 

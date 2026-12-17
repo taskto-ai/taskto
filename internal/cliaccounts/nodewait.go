@@ -42,8 +42,9 @@ func (s *Service) waitForComputer(ctx context.Context, out *eventWriter, p conve
 	if at.os != "windows" {
 		return nil
 	}
-	until := s.clock().Add(nodeWaitBudget)
-	ctx, end := context.WithTimeout(ctx, nodeWaitBudget)
+	budget := s.nodeBudget(ctx, c.row.node)
+	until := s.clock().Add(budget)
+	ctx, end := context.WithTimeout(ctx, budget)
 	defer end()
 	if s.isStopped(id) || !out.write(cliworker.Event{Type: cliworker.EventNotice, Code: cliworker.NoticeNodeReconnecting, Text: waitingComputer}) {
 		return errTurnStopped

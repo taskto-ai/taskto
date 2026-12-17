@@ -19,6 +19,7 @@ import linkSkippedMessages from './linkSkipped.json'
 import listMessages from './list.json'
 import mentionGroupMessages from './mentionGroup.json'
 import modelMessages from './model.json'
+import nodeWaitMessages from './nodeWait.json'
 import noteMessages from './note.json'
 import notNotifiedMessages from './notNotified.json'
 import originMessages from './origin.json'
@@ -56,6 +57,7 @@ export default merge(
   listMessages,
   mentionGroupMessages,
   modelMessages,
+  nodeWaitMessages,
   notNotifiedMessages,
   noteMessages,
   originMessages,

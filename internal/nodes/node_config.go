@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/cliworker"
@@ -40,6 +41,8 @@ type NodeBrowserSettings struct {
 type NodeCLISettings struct {
 	WorkDir         string
 	AllowUnprompted bool
+	TunnelGrace     int
+	KeepAwakeOff    bool
 }
 
 type NodeFilesSettings struct {
@@ -56,7 +59,7 @@ type NodeSettings struct {
 
 var (
 	errNodeSettings    = errors.New("browser holds one object with only \"chrome\" (an absolute path) and \"allow_lan\" (true or false)")
-	errNodeCLISettings = errors.New("cli holds one object with only \"workdir\" (an absolute path) and \"allow_unprompted\" (true or false)")
+	errNodeCLISettings = errors.New("cli holds one object with only \"workdir\" (an absolute path), \"allow_unprompted\" (true or false), \"tunnel_grace\" (1 to 30 minutes) and \"keep_awake\" (\"on\" or \"off\")")
 	errNodeFilesShape  = errors.New("files holds one object with only \"max_upload\" and \"max_staging\" (a number of bytes, at least 1 MiB)")
 	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\", \"files\" and \"home\"")
 	errLegacyBeside    = errors.New("an old settings file is beside node.json")
@@ -282,6 +285,16 @@ func parseCLISection(data []byte) (NodeCLISettings, error) {
 			if settings.AllowUnprompted, err = strictBool(raw, errNodeCLISettings); err != nil {
 				return NodeCLISettings{}, err
 			}
+		case "tunnel_grace":
+			if settings.TunnelGrace, err = strictMinutes(raw); err != nil {
+				return NodeCLISettings{}, err
+			}
+		case "keep_awake":
+			var mode string
+			if json.Unmarshal(raw, &mode) != nil || mode != "on" && mode != "off" {
+				return NodeCLISettings{}, errNodeCLISettings
+			}
+			settings.KeepAwakeOff = mode == "off"
 		default:
 			return NodeCLISettings{}, errNodeCLISettings
 		}
@@ -345,6 +358,14 @@ func parseHomeSection(data []byte) (homeConnectionSettings, error) {
 	return settings, nil
 }
 
+func strictMinutes(raw []byte) (int, error) {
+	minutes, err := strconv.Atoi(string(raw))
+	if err != nil || strconv.Itoa(minutes) != string(raw) || minutes < int(MinTunnelGrace/time.Minute) || minutes > int(MaxTunnelGrace/time.Minute) {
+		return 0, errNodeCLISettings
+	}
+	return minutes, nil
+}
+
 func strictBool(raw []byte, shape error) (bool, error) {
 	switch string(raw) {
 	case "true":
@@ -403,6 +424,12 @@ func (s NodeSettings) document() map[string]any {
 	}
 	if s.CLI.AllowUnprompted {
 		cli["allow_unprompted"] = true
+	}
+	if s.CLI.TunnelGrace != 0 {
+		cli["tunnel_grace"] = s.CLI.TunnelGrace
+	}
+	if s.CLI.KeepAwakeOff {
+		cli["keep_awake"] = "off"
 	}
 	files := map[string]any{}
 	if s.Files.MaxUpload != 0 {
@@ -543,6 +570,30 @@ var nodeSettingKeys = []nodeSettingKey{
 		s.CLI.AllowUnprompted, err = boolSetting(v)
 		return err
 	}, func(s *NodeSettings) { s.CLI.AllowUnprompted = false }, func(s NodeSettings) string { return strconv.FormatBool(s.CLI.AllowUnprompted) }},
+	{"cli.tunnel_grace", func(s *NodeSettings, v string) (err error) {
+		s.CLI.TunnelGrace, err = strictMinutes([]byte(v))
+		if err != nil {
+			return errors.New("the value is a whole number of minutes from 1 to 30")
+		}
+		return nil
+	}, func(s *NodeSettings) { s.CLI.TunnelGrace = 0 }, func(s NodeSettings) string {
+		if s.CLI.TunnelGrace == 0 {
+			return "10 (default)"
+		}
+		return strconv.Itoa(s.CLI.TunnelGrace)
+	}},
+	{"cli.keep_awake", func(s *NodeSettings, v string) error {
+		if v != "on" && v != "off" {
+			return errors.New("the value is on or off")
+		}
+		s.CLI.KeepAwakeOff = v == "off"
+		return nil
+	}, func(s *NodeSettings) { s.CLI.KeepAwakeOff = false }, func(s NodeSettings) string {
+		if s.CLI.KeepAwakeOff {
+			return "off"
+		}
+		return "on"
+	}},
 	{"files.max_upload", func(s *NodeSettings, v string) (err error) {
 		s.Files.MaxUpload, err = filesBytesSetting(v)
 		return err

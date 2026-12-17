@@ -12,9 +12,10 @@ import (
 
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/conversations"
 )
 
-var ErrNodeOffline = errors.New("your computer is offline: open it and try again")
+var ErrNodeOffline = errors.New(conversations.NodeOfflineMessage)
 
 var ErrNotReady = errors.New("the CLI worker isn't ready yet: try again in a moment")
 

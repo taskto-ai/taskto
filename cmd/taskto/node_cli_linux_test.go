@@ -171,3 +171,30 @@ func TestNodeRunSuppliesTheSweepThatStopsWhatAnEarlierRunLeft(t *testing.T) {
 		t.Fatal("the sweep the node run supplies left the earlier group running")
 	}
 }
+
+func TestNodeRunReadsTheGraceAndTheKeepAwakeSwitchFromTheCLIFile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		settings string
+		grace    time.Duration
+	}{
+		"nothing":     {},
+		"a grace":     {settings: `{"tunnel_grace":25}`, grace: 25 * time.Minute},
+		"the longest": {settings: `{"tunnel_grace":30,"keep_awake":"off"}`, grace: 30 * time.Minute},
+		"awake only":  {settings: `{"keep_awake":"on"}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := withNodeCLI(nodes.NodeOptions{}, heldState(t, cliStateFixture(t, tc.settings)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.TunnelGrace != tc.grace || got.CLI == nil {
+				t.Errorf("grace %v, want %v", got.TunnelGrace, tc.grace)
+			}
+		})
+	}
+	for _, bad := range []string{`{"tunnel_grace":0}`, `{"tunnel_grace":31}`, `{"keep_awake":"maybe"}`} {
+		if got, err := withNodeCLI(nodes.NodeOptions{}, heldState(t, cliStateFixture(t, bad))); err == nil || got.CLI != nil {
+			t.Errorf("%s: %+v %v", bad, got, err)
+		}
+	}
+}

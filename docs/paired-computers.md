@@ -98,8 +98,43 @@ A node can run with no root, as the person's own account. What is built of it:
   directory; every other program under the working directory is still refused.
 - The pairing dialog in Settings shows both ways to run the node: the commands of this mode first, and
   the protected install's.
+- `taskto node install` run as the person (not root, with a terminal) copies the running program to
+  `~/.local/share/taskto/node/bin/taskto` (Linux) or `~/Library/Application Support/taskto/node/bin/taskto`
+  (macOS) as a new file, checked against the source's SHA-256 and renamed into place (mode 0700; on a Mac
+  the copy's quarantine attribute is removed after that check), makes `node.json`, writes the service
+  file from a fixed template and starts it. On Linux that is `~/.config/systemd/user/taskto-node.service`
+  with `systemctl --user daemon-reload`, `enable` and `restart`, then `loginctl enable-linger` for the
+  person's own account; where polkit refuses it, the install prints the one optional `sudo loginctl
+  enable-linger <login>` command and carries on (the node then runs only while the person is signed in).
+  On macOS it is a LaunchAgent, `~/Library/LaunchAgents/ai.taskto.node.plist`, loaded with `launchctl
+  bootstrap gui/<uid>` and restarted with `kickstart -k`; a person who switched it off in System
+  Settings is told, and it is not loaded. Neither template sets an environment. Every command is run by
+  absolute path from `/usr/bin` or `/bin` with an environment built from nothing, and its output is read
+  with a closed parser. On macOS the agent's output goes to `<state>/logs/node.log`, a private file that
+  `serve` cuts to its tail at start when it passes 1 MiB. A protected install refuses to go ahead over an
+  account that has a user-mode service, program or credential: uninstall the user service first.
+  `--no-service` copies the program and makes the state but writes no service.
+  Run again, it replaces the copy and the service file and restarts the service, never touches the
+  credential, and finishes what an interrupted run left. It refuses root, a protected install and an
+  account with passwordless `sudo` or `doas`, which the node would refuse to start on.
+- `taskto node uninstall` stops and removes the service, waits for no node to run (the instance lock),
+  and removes the credential, `status.json` and the program copy. The CLIs' sign-ins, the browser
+  profile and the working folders stay unless `--forget` is given, which removes every file of the node's
+  state directory, except the folder the person chose with `node.json` `cli.workdir` and the folders
+  that lead to it when it is inside the state directory. The pairing lock file is kept and held while it
+  works. The uninstall refuses where a protected install exists, since both use the same state directory,
+  and calls no service command when the person has no service file (a `--no-service` install).
+- `taskto node doctor [--server <url>] [--json]` as the person is read-only and prints one fixed line
+  per check (`ok`, `failed` or `not-checked`) with no path, name or address: the install kind, the
+  privilege check, the program (the person's, nobody else can write it), the service (the file equals the
+  template and is a regular file of the person's opened without following a link, no drop-in as the user
+  manager reports it (`DropInPaths`, including type-wide ones), enabled and running; `no service` and `disabled by you` are not failures), linger
+  (`linger off` is a warning line), the state directory and the credential (on macOS also the access-list check `serve` makes; `not paired` is not a failure),
+  the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (not built yet)
+  and the server. It exits with an error when a check fails.
 - The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`)
-  stay Linux-only and answer with what to run instead on macOS.
+  stay Linux-only and answer with what to run instead on macOS. Run as the person, `install`,
+  `uninstall` and `doctor` are the user mode's.
 
 ## What a node is, and what it is not
 
@@ -1511,8 +1546,9 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   (`TestOldSettingsFilesAreMovedIntoNodeJSONAndRemoved`); a damaged old file moves nothing, and an old file beside
   `node.json` is refused, so there are never two sources. `taskto node settings show` prints each
   key and its value (a path, `true`/`false`, ports, or `not set`; the file holds no secret),
-  `taskto node settings set <key> <value>` takes one of the six keys (`browser.chrome`,
-  `browser.allow_lan`, `cli.workdir`, `cli.allow_unprompted`, `home.allow_lan`, `home.allow_ports`
+  `taskto node settings set <key> <value>` takes one of the eight keys (`browser.chrome`,
+  `browser.allow_lan`, `cli.workdir`, `cli.allow_unprompted`, `cli.tunnel_grace` as whole minutes
+  from 1 to 30, `cli.keep_awake` as `on` or `off`, `home.allow_lan`, `home.allow_ports`
   as `8080,8443`) and checks the value as the file does, and `unset <key>` clears one. It takes
   effect when the node next starts.
 - **A killed node leaves no Chrome.** The supervisor stops a node with `SIGKILL`, which runs no hook.
@@ -2424,6 +2460,41 @@ no credential. The code is `peer_cred_darwin.go`, `gate_listen_darwin.go`, `peer
   The link's stream reader refuses descriptors the same way.
 - The home connection's and the CLI worker's peer checks read `LOCAL_PEERCRED`
   (`home_peer_darwin.go`, `cliworker/peer_darwin.go`).
+
+### Dropping to the gate on macOS
+
+The supervisor starts `taskto internal-gate-bootstrap` as root with the socketpair on descriptor 3
+(twice, so descriptor 4 is a reservation), and the two pairing pipes on 5 and 6. The code is
+`gate_bootstrap_darwin.go`, `gate_metadata_darwin.go` and `gate_runtime_darwin.go`; the supervisor
+that starts it is a later slice, so nothing runs it yet.
+
+- macOS has no `memfd`, seals, mount namespace, `close_range` or `no_new_privs`, so the bootstrap does
+  what the platform has. It checks that descriptor 3 is a stream socket of the Unix domain and that 4
+  is the same socket, that 5 and 6 are exactly the request pipe and the reply pipe and nothing else,
+  and that the person's home is a directory of the person with no link on its path and with root's
+  closed ancestors.
+- The gate lists its own open descriptors with `proc_info` (`PROC_PIDLISTFDS`, which has no wrapper in
+  `golang.org/x/sys`, so the one call that passes a buffer's address is in `gate_descriptors_darwin.go` with
+  a scoped lint rule), so no table size is guessed: every one above 3 (the socket) is marked
+  close-on-exec, and then the two pairing pipes are kept for the exec. The list is read again after marking and
+  after the drop, just before the exec, and the exec is refused if any descriptor but the two pipes would stay
+  open across it. The metadata is an anonymous pipe, filled with at most 4096 bytes, closed on the
+  writing side and dup'ed onto descriptor 4; the gate reads it once, refuses anything that is not a pipe,
+  a pipe whose writer is still open and a pipe with more than 4096 bytes, and closes it.
+- The drop is `setgroups([])`, `setgid`, `setuid`, in that order (macOS keeps the effective group as the
+  first group, so the list ends as that one group and nothing else), and the ids are read back from
+  `kern.proc` (real, effective and saved user, real and saved group) and `getegid`; `seteuid(0)` must
+  fail. Anything else, or any group that is not the gate's, refuses to exec.
+- The gate runs under `/usr/bin/sandbox-exec` with a profile that denies reads **and writes** under
+  `/Users`, `/Volumes` and the person's home. The home is named by its resolved path (a profile that
+  names a link denies nothing, which a test shows), and a home with a quote, a backslash or a control
+  character is refused so it cannot end the string. The profile is the second wall: the account is
+  the boundary.
+- Tests: the metadata, descriptor, pairing-pipe, profile and id checks run without privilege in the
+  macOS job; the drop itself runs as root in the privileged macOS job, with accounts named
+  `_taskto-ci-*` that the tests remove and that `.github/scripts/macos-ci-leftovers.sh` checks for, and removes in an
+  `if: always()` step (an unreadable listing fails it, every deletion is tried, and a leftover user, group or
+  directory fails the job).
 
 ### Install and uninstall (Linux, systemd)
 

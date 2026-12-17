@@ -410,8 +410,8 @@ test('an open page marks the host report old and drops its warning once an hour 
   expect(screen.getByText('Low space for update archives')).toBeTruthy()
 
   act(() => advance(1))
-  expect(screen.queryByText('Low space for update archives')).toBeNull()
   expect(await screen.findByText('The host report is old')).toBeTruthy()
+  expect(screen.queryByText('Low space for update archives')).toBeNull()
   expect(host.queryByText(/^Host report from /)).toBeNull()
   expect(host.getByText('Update archives').nextElementSibling?.textContent).toMatch(/^3 archives, 3 kBOld, from /)
   expect(host.getByText('Images').nextElementSibling?.textContent).toMatch(/^4\.2 GBOld, from /)
