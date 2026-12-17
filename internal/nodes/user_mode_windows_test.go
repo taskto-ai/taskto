@@ -251,14 +251,20 @@ func TestWindowsUserASecondServeExitsOnTheInstanceLockAndSweepsNothing(t *testin
 			t.Error("the first serve stayed up")
 		}
 	})
-	eventually(t, "the first serve's lock", func() bool {
-		release, err := host.lockServe()
-		if err == nil {
-			release()
+	eventually(t, "the first serve's status", func() bool {
+		f, err := state.policy().Open(state.Path, "status.json")
+		if err != nil {
 			return false
 		}
-		return errors.Is(err, errServeRunning)
+		_ = f.Close()
+		return true
 	})
+	if release, err := host.lockServe(); !errors.Is(err, errServeRunning) {
+		if err == nil {
+			release()
+		}
+		t.Fatalf("the first serve does not hold the lock: %v", err)
+	}
 	swept := false
 	err := serveUserMode(t.Context(), NodeOptions{state: state, Sweep: func() error { swept = true; return nil }}, host)
 	if !errors.Is(err, errServeRunning) || swept {
