@@ -34,10 +34,14 @@ func TestAStopThatRacesAStartStopsTheJobTheStartMade(t *testing.T) {
 	req := request(t, "sleep 60", time.Hour)
 	inside := make(chan struct{})
 	release := make(chan struct{})
+	stopping := make(chan struct{})
 	e.pause = func(name string) {
-		if name == "start" {
+		switch name {
+		case "start":
 			close(inside)
 			<-release
+		case "stop":
+			close(stopping)
 		}
 	}
 	var wg sync.WaitGroup
@@ -57,7 +61,7 @@ func TestAStopThatRacesAStartStopsTheJobTheStartMade(t *testing.T) {
 		}
 		stopped <- err
 	}()
-	time.Sleep(100 * time.Millisecond)
+	<-stopping
 	close(release)
 	wg.Wait()
 	select {

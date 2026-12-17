@@ -335,6 +335,7 @@ func (e *Engine) StopFor(id string, user int64) (Info, error) {
 	if !ValidID(id) {
 		return Info{}, ErrNotFound
 	}
+	e.at("stop")
 	e.startMu.Lock()
 	dir := e.dir(id)
 	spec, err := readSpec(dir)
