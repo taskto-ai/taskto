@@ -230,6 +230,47 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		s.Recheck(u.ID)
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.Handle("GET /api/me/nodes/waits", manage(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := auth.UserFrom(r.Context())
+		workspace, conversation := queryID(r, "workspace"), queryID(r, "conversation")
+		if workspace < 0 || conversation < 0 || (conversation > 0) != (workspace > 0) {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "workspace and conversation are given together, as numbers")
+			return
+		}
+		list, err := s.Waits(r.Context(), u.ID, workspace, conversation)
+		if err != nil {
+			nodeFail(w, err)
+			return
+		}
+		nodeJSON(w, http.StatusOK, list)
+	}))
+	mux.Handle("POST /api/me/nodes/{node}/waits", manage(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := auth.UserFrom(r.Context())
+		id := s.ownNode(w, r, u.ID)
+		if id == 0 {
+			return
+		}
+		var req WaitRequest
+		if !nodeDecode(w, r, &req, 2*MaxWaitContent) {
+			return
+		}
+		wait, err := s.CreateWait(r.Context(), u.ID, id, req)
+		if err != nil {
+			nodeFail(w, err)
+			return
+		}
+		nodeJSON(w, http.StatusCreated, wait)
+	}))
+	mux.Handle("DELETE /api/me/nodes/{node}/waits/{wait}", manage(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := auth.UserFrom(r.Context())
+		node, _ := strconv.ParseInt(r.PathValue("node"), 10, 64)
+		wait, _ := strconv.ParseInt(r.PathValue("wait"), 10, 64)
+		if err := s.CancelWait(r.Context(), u.ID, node, wait); err != nil {
+			nodeFail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	mux.HandleFunc("POST /node/pair", func(w http.ResponseWriter, r *http.Request) {
 		if len(r.Header.Values("Origin")) > 0 {
 			nodeFail(w, ErrRefused)
@@ -351,6 +392,18 @@ func nodeFail(w http.ResponseWriter, err error) {
 	case errors.Is(err, errNodeNoWorkspaces):
 		apierr.Write(w, http.StatusForbidden, apierr.CodeNodeNoWorkspaces, "this computer serves no workspace")
 		return
+	case errors.Is(err, ErrWaitLimit):
+		apierr.Write(w, http.StatusConflict, apierr.CodeNodeWaitLimit, "twenty messages are already waiting for a computer")
+		return
+	case errors.Is(err, ErrWaitUnavailable):
+		apierr.Write(w, http.StatusConflict, apierr.CodeNodeWaitUnavailable, "this message can't wait for this computer")
+		return
+	case errors.Is(err, ErrWaitInvalid):
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "the message, its entry or its hours are not valid")
+		return
+	case errors.Is(err, ErrWaitNotFound):
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNodeWaitNotFound, "no such waiting message")
+		return
 	case errors.Is(err, ErrInvalidName):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeNodeNameInvalid, "invalid computer name")
 		return
@@ -366,4 +419,16 @@ func nodeFail(w http.ResponseWriter, err error) {
 		return
 	}
 	apierr.Internal(w)
+}
+
+func queryID(r *http.Request, name string) int64 {
+	raw := r.URL.Query().Get(name)
+	if raw == "" {
+		return 0
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		return -1
+	}
+	return id
 }

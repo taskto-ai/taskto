@@ -504,7 +504,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, `when_busy must be "follow_up" or "steer"`)
 		return
 	}
-	if len(req.RequestID) > maxRequestIDLen || !printableASCII(req.RequestID) || reservedRequestID(req.RequestID) {
+	if len(req.RequestID) > maxRequestIDLen || !printableASCII(req.RequestID) || reservedRequestID(req.RequestID) && probeFrom(r.Context()) == nil {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "request_id must be up to 128 printable ASCII characters")
 		return
 	}
@@ -714,6 +714,12 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		}
 		putBack()
 		return
+	}
+	if probe := probeFrom(r.Context()); probe != nil && probe.guard != nil {
+		if probe.err = probe.guard(ctx, SendTarget{Provider: model.Provider, Account: model.Account}); probe.err != nil {
+			apierr.Write(w, http.StatusConflict, apierr.CodeBadRequest, "the message can no longer be sent")
+			return
+		}
 	}
 	maybeSent = true
 	var sub int64

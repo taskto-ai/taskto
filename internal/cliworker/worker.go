@@ -447,7 +447,9 @@ func (w *Worker) startWith(spec TurnSpec, opts turnOpts) (t *Turn, attached bool
 	w.wg.Add(1)
 	go func() {
 		defer w.wg.Done()
+		release := w.holdAwake()
 		w.run(ctx, t, bin)
+		release()
 		w.forgetAfterKeep(spec.ID, t)
 	}()
 	return t, false, nil

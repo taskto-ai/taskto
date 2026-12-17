@@ -55,6 +55,7 @@ type Service struct {
 	choices     choiceEpochs
 	tools       atomic.Pointer[ToolsAccess]
 	approvals   atomic.Pointer[ApprovalAccess]
+	sender      atomic.Pointer[WakeSender]
 	toolCalls   map[int64]int
 
 	mu     sync.Mutex

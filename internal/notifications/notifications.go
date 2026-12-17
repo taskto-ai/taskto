@@ -43,6 +43,8 @@ const (
 	KindConversationShared  = "conversation_shared"
 	KindGalleryReviewed     = "gallery_reviewed"
 	KindPublicationForm     = "publication_form"
+	KindNodeWake            = "node_wake"
+	KindNodeNewAddress      = "node_new_address"
 )
 
 const (
@@ -79,6 +81,8 @@ type Ref struct {
 	Conversation        int64  `json:"conversation,omitempty"`
 	ConversationRuntime int64  `json:"conversation_runtime,omitempty"`
 	User                int64  `json:"user,omitempty"`
+	Node                int64  `json:"node,omitempty"`
+	Address             string `json:"address,omitempty"`
 }
 
 type Notice struct {
@@ -92,7 +96,7 @@ var errUnknownKind = errors.New("notifications: unknown kind")
 
 func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	switch n.Kind {
-	case KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindConversationShared, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindPublicationForm, KindGalleryReviewed:
+	case KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindConversationShared, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindPublicationForm, KindGalleryReviewed, KindNodeWake, KindNodeNewAddress:
 	default:
 		return errUnknownKind
 	}
@@ -117,10 +121,12 @@ func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `
-		INSERT INTO push_deliveries (notification_id, subscription_id, next_attempt_at, updated_at)
-		SELECT ?, id, ?, ? FROM push_subscriptions WHERE user_id = ?`, id, at, at, n.UserID); err != nil {
-		return err
+	if n.Kind != KindNodeNewAddress {
+		if _, err = tx.ExecContext(ctx, `
+			INSERT INTO push_deliveries (notification_id, subscription_id, next_attempt_at, updated_at)
+			SELECT ?, id, ?, ? FROM push_subscriptions WHERE user_id = ?`, id, at, at, n.UserID); err != nil {
+			return err
+		}
 	}
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO email_deliveries (notification_id, next_attempt_at, updated_at)

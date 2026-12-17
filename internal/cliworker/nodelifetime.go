@@ -346,3 +346,10 @@ func (w *Worker) revokedBy(stopped <-chan struct{}) bool {
 		return false
 	}
 }
+
+func (w *Worker) holdAwake() func() {
+	if w.node == nil || w.node.hold == nil {
+		return func() {}
+	}
+	return w.node.hold()
+}

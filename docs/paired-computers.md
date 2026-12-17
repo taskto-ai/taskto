@@ -1546,8 +1546,9 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   (`TestOldSettingsFilesAreMovedIntoNodeJSONAndRemoved`); a damaged old file moves nothing, and an old file beside
   `node.json` is refused, so there are never two sources. `taskto node settings show` prints each
   key and its value (a path, `true`/`false`, ports, or `not set`; the file holds no secret),
-  `taskto node settings set <key> <value>` takes one of the six keys (`browser.chrome`,
-  `browser.allow_lan`, `cli.workdir`, `cli.allow_unprompted`, `home.allow_lan`, `home.allow_ports`
+  `taskto node settings set <key> <value>` takes one of the eight keys (`browser.chrome`,
+  `browser.allow_lan`, `cli.workdir`, `cli.allow_unprompted`, `cli.tunnel_grace` as whole minutes
+  from 1 to 30, `cli.keep_awake` as `on` or `off`, `home.allow_lan`, `home.allow_ports`
   as `8080,8443`) and checks the value as the file does, and `unset <key>` clears one. It takes
   effect when the node next starts.
 - **A killed node leaves no Chrome.** The supervisor stops a node with `SIGKILL`, which runs no hook.

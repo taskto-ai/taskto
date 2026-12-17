@@ -658,6 +658,21 @@ export type DeskChanged = { error: string; code: 'desk_changed'; current: Desk }
 export type ComputerNode = Gen.ComputerNode
 export type NodeList = Gen.NodeList
 export type NodePairing = Gen.NodePairing
+export type NodeWait = Gen.NodeWait
+export type NodeWaitList = Gen.NodeWaitList
+
+export const NODE_WAIT_HOURS = 24
+
+export const nodeWaits = (workspace: number, conversation: number) =>
+  api<NodeWaitList>(`/api/me/nodes/waits?workspace=${workspace}&conversation=${conversation}`)
+
+export const waitForNode = (
+  node: number,
+  body: { workspace: number; conversation: number; entry: number; content: string; hours: number },
+) => api<NodeWait>(`/api/me/nodes/${node}/waits`, { method: 'POST', body })
+
+export const cancelNodeWait = (node: number, wait: number) =>
+  api<void>(`/api/me/nodes/${node}/waits/${wait}`, { method: 'DELETE' })
 export type NewDesk = Gen.NewDesk
 export type DeskRename = Gen.DeskRename
 export type DeskOrder = Gen.DeskOrder

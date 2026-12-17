@@ -55,6 +55,7 @@ type NodeMode struct {
 	Now             func() time.Time
 	Grace           time.Duration
 	Timer           func(time.Duration) (<-chan time.Time, func())
+	Hold            func() func()
 	MaxUpload       int64
 	MaxStaging      int64
 	UploadSweep     time.Duration
@@ -117,6 +118,7 @@ type nodeState struct {
 	versions versionState
 	grace    time.Duration
 	timer    func(time.Duration) (<-chan time.Time, func())
+	hold     func() func()
 }
 
 func openNodeState(m NodeMode) (*nodeState, error) {
@@ -137,7 +139,7 @@ func openNodeState(m NodeMode) (*nodeState, error) {
 	if err != nil {
 		return nil, err
 	}
-	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, relay: m.Relay, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot(), uploads: newUploadBook(m)}
+	ns := &nodeState{state: m.StateDir, root: root, realWork: real, tombs: map[tombKey]time.Time{}, allow: m.AllowUnprompted, relay: m.Relay, now: m.Now, grace: m.Grace, timer: m.Timer, boot: randomBoot(), uploads: newUploadBook(m), hold: m.Hold}
 	if ns.now == nil {
 		ns.now = time.Now
 	}

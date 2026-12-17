@@ -40,7 +40,9 @@
       "limit_wait_ended": "As tentativas automáticas de <object>{title}</object> foram encerradas",
       "conversation_mention": "{by} mencionou você em <object>{title}</object>",
       "approval_requested": "<object>{app}</object> precisa da sua aprovação para publicar",
-      "assistant_request": "<object>{client}</object> quer iniciar uma conversa"
+      "assistant_request": "<object>{client}</object> quer iniciar uma conversa",
+      "node_wake": "Seu computador <object>{name}</object> se conectou, e a mensagem que estava esperando está em andamento",
+      "node_new_address": "Seu computador <object>{name}</object> se conectou de um endereço novo: {address}"
     },
     "push": {
       "card_assigned": "Um cartão foi atribuído a você",
@@ -64,7 +66,9 @@
       "limit_wait_ended": "As tentativas automáticas de uma conversa foram encerradas",
       "conversation_mention": "Mencionaram você em uma conversa",
       "approval_requested": "Um app aguarda aprovação",
-      "assistant_request": "Um assistente precisa da sua aprovação"
+      "assistant_request": "Um assistente precisa da sua aprovação",
+      "node_wake": "Seu computador se conectou, e a mensagem que estava esperando está em andamento",
+      "node_new_address": "Um computador seu se conectou de um endereço novo"
     },
     "settings": {
       "inbox": "As notificações sempre aparecem na página Notificações, com ou sem push.",

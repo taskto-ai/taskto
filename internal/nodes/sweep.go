@@ -18,6 +18,12 @@ func (s *Service) Attach(sch *schedule.Service) error {
 	if err := sch.RegisterReserved(KindSweepPairings, s.sweepJob); err != nil {
 		return err
 	}
+	if err := sch.RegisterReserved(KindWake, s.wakeJob); err != nil {
+		return err
+	}
+	if err := sch.RegisterReserved(KindWaitExpire, s.waitExpireJob); err != nil {
+		return err
+	}
 	s.sched = sch
 	return nil
 }
@@ -73,6 +79,9 @@ func (s *Service) arm(ctx context.Context, tx *sql.Tx, user, workspace int64) er
 func (s *Service) Reconcile(ctx context.Context) error {
 	if s.sched == nil {
 		return nil
+	}
+	if err := s.reconcileWaits(ctx); err != nil {
+		return err
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT user_id FROM (SELECT user_id FROM node_pairings UNION ALL SELECT user_id FROM nodes WHERE confirmed_at IS NULL) r

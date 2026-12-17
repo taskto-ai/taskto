@@ -87,6 +87,8 @@ export const AUDIT_ACTIONS = [
   'skill_updated',
   'skill_removed',
   'node_workspaces_changed',
+  'node_wait_created',
+  'node_wait_canceled',
   'publication_access_changed',
   'publication_created',
   'publication_updated',

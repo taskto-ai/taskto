@@ -87,6 +87,12 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(ctx, path, args\.\.\.\)'
+      # The keep-awake helper (internal/nodes/awake_darwin.go, awake_linux.go) starts a fixed
+      # system program (caffeinate, systemd-inhibit) with fixed arguments and a fixed environment.
+      - path: '^internal/nodes/awake_unix\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), c\.path, c\.args\.\.\.\)'
       # The WTS array, token ACL and volatile registry APIs use native pointers.
       - path: '^internal/winsupervisor/session_windows\.go$'
         linters: [gosec]

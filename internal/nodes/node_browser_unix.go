@@ -38,6 +38,7 @@ type NodeOptions struct {
 	WorkDir         string
 	AllowUnprompted bool
 	UnpromptedGiven bool
+	TunnelGrace     time.Duration
 
 	Browsers NodeBrowserFactory
 	Display  func() ([]string, error)
@@ -115,9 +116,9 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 
 func (o NodeOptions) turnMounts() []nodeMount {
 	if o.Turns == nil {
-		return nil
+		return []nodeMount{graceMount(o.TunnelGrace)}
 	}
-	return []nodeMount{func(mux *http.ServeMux) {
+	return []nodeMount{graceMount(o.TunnelGrace), func(mux *http.ServeMux) {
 		for _, path := range []string{"/turns", "/turns/", "/permissions", "/permissions/", "/logins", "/logins/", "/status", "/status/", "/logout", "/files/"} {
 			mux.Handle(path, o.Turns)
 		}
