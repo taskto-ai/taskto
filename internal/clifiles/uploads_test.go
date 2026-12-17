@@ -48,19 +48,18 @@ func (u *uploadingWorker) called(op string) int {
 	return n
 }
 
-func (u *uploadingWorker) note(op string) (int, error, int) {
+func (u *uploadingWorker) note(op string) (int, error) {
 	u.calls = append(u.calls, op)
 	if u.fault == nil {
-		return 0, nil, 0
+		return 0, nil
 	}
-	keep, err := u.fault(op, len(u.calls))
-	return len(u.calls), err, keep
+	return u.fault(op, len(u.calls))
 }
 
 func (u *uploadingWorker) UploadStart(_ context.Context, _ cliowner.Account, conversation int64, spec cliworker.UploadSpec) (cliworker.UploadState, error) {
 	u.umu.Lock()
 	defer u.umu.Unlock()
-	if _, err, _ := u.note("start"); err != nil {
+	if _, err := u.note("start"); err != nil {
 		return cliworker.UploadState{}, err
 	}
 	for id, up := range u.uploads {
@@ -77,7 +76,7 @@ func (u *uploadingWorker) UploadStart(_ context.Context, _ cliowner.Account, con
 func (u *uploadingWorker) UploadAppend(_ context.Context, _ cliowner.Account, conversation int64, id string, offset, total int64, chunk []byte) (int64, error) {
 	u.umu.Lock()
 	defer u.umu.Unlock()
-	_, err, keep := u.note("append")
+	keep, err := u.note("append")
 	up, ok := u.uploads[id]
 	if !ok || up.conversation != conversation {
 		return 0, cliworker.ErrUploadMissing
@@ -103,7 +102,7 @@ func (u *uploadingWorker) UploadAppend(_ context.Context, _ cliowner.Account, co
 func (u *uploadingWorker) UploadFinish(_ context.Context, _ cliowner.Account, conversation int64, id string) (cliworker.FileState, error) {
 	u.umu.Lock()
 	defer u.umu.Unlock()
-	_, err, _ := u.note("finish")
+	_, err := u.note("finish")
 	up, ok := u.uploads[id]
 	if !ok || up.conversation != conversation {
 		return cliworker.FileState{}, cliworker.ErrUploadMissing
@@ -115,18 +114,18 @@ func (u *uploadingWorker) UploadFinish(_ context.Context, _ cliowner.Account, co
 		delete(u.uploads, id)
 		return cliworker.FileState{}, cliworker.ErrUploadHash
 	}
-	u.fakeWorker.mu.Lock()
-	defer u.fakeWorker.mu.Unlock()
-	if u.fakeWorker.disk[conversation] == nil {
-		u.fakeWorker.disk[conversation] = map[string]*diskFile{}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.disk[conversation] == nil {
+		u.disk[conversation] = map[string]*diskFile{}
 	}
-	if _, there := u.fakeWorker.disk[conversation][up.spec.Path]; there {
+	if _, there := u.disk[conversation][up.spec.Path]; there {
 		return cliworker.FileState{}, cliworker.ErrUploadExists
 	}
-	u.fakeWorker.clock++
-	u.fakeWorker.disk[conversation][up.spec.Path] = &diskFile{body: string(up.data), mtime: u.fakeWorker.clock}
+	u.clock++
+	u.disk[conversation][up.spec.Path] = &diskFile{body: string(up.data), mtime: u.clock}
 	delete(u.uploads, id)
-	done := cliworker.FileState{Path: up.spec.Path, Size: up.spec.Size, SHA256: up.spec.SHA256, MTime: u.fakeWorker.clock}
+	done := cliworker.FileState{Path: up.spec.Path, Size: up.spec.Size, SHA256: up.spec.SHA256, MTime: u.clock}
 	if err != nil {
 		return cliworker.FileState{}, err
 	}

@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,12 +31,13 @@ func shaOf(b []byte) string {
 	return hex.EncodeToString(h[:])
 }
 
-func payload(n int, seed byte) []byte {
-	b := make([]byte, n)
-	for i := range b {
-		b[i] = byte(i*31) + seed
+func payload(n int, seed int) []byte {
+	b := make([]byte, 0, n+sha256.Size)
+	for i := 0; len(b) < n; i++ {
+		h := sha256.Sum256(fmt.Appendf(nil, "%d-%d", seed, i))
+		b = append(b, h[:]...)
 	}
-	return b
+	return b[:n]
 }
 
 func (f *nodeFiles) start(t *testing.T, path string, data []byte) cliworker.UploadState {
@@ -284,8 +286,8 @@ func newLimitedNode(t *testing.T, maxUpload, maxStaging int64, now func() time.T
 	return &nodeFiles{h: h, n: n, conv: conversation, files: filepath.Join(conversation, "files")}
 }
 
-func (f *nodeFiles) startSized(path string, size int64, seed byte) (cliworker.UploadState, error) {
-	return f.n.client.UploadStart(context.Background(), nacct(1), conv, cliworker.UploadSpec{Path: path, Size: size, SHA256: shaOf([]byte{seed})})
+func (f *nodeFiles) startSized(path string, size int64, seed int) (cliworker.UploadState, error) {
+	return f.n.client.UploadStart(context.Background(), nacct(1), conv, cliworker.UploadSpec{Path: path, Size: size, SHA256: shaOf([]byte(strconv.Itoa(seed)))})
 }
 
 func TestNodeUploadCapsOneFileAndTheOpenUploads(t *testing.T) {
@@ -297,7 +299,7 @@ func TestNodeUploadCapsOneFileAndTheOpenUploads(t *testing.T) {
 		t.Fatalf("at the cap: %v", err)
 	}
 	for i := 1; i < cliworker.MaxOpenUploads; i++ {
-		if _, err := f.startSized(fmt.Sprintf("f%d.bin", i), 1, byte(i)); err != nil {
+		if _, err := f.startSized(fmt.Sprintf("f%d.bin", i), 1, i); err != nil {
 			t.Fatalf("start %d: %v", i, err)
 		}
 	}
@@ -360,7 +362,7 @@ func TestNodeUploadConcurrentStartsAndRetriesNeverPassTheBudget(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			path := fmt.Sprintf("f%d.bin", i%6)
-			st, err := f.startSized(path, 1000, byte(i%6))
+			st, err := f.startSized(path, 1000, i%6)
 			switch {
 			case err == nil:
 				granted.Add(1)
@@ -386,7 +388,7 @@ func TestNodeUploadConcurrentStartsAndRetriesNeverPassTheBudget(t *testing.T) {
 	}
 	for i := 0; i < 6; i++ {
 		before := distinct
-		st, err := f.startSized(fmt.Sprintf("f%d.bin", i), 1000, byte(i))
+		st, err := f.startSized(fmt.Sprintf("f%d.bin", i), 1000, i)
 		if err == nil {
 			if _, known := ids.Load(st.ID); !known {
 				before++
@@ -677,7 +679,7 @@ func TestNodeUploadCutAtRandomOffsetsResumesToTheRightHash(t *testing.T) {
 			f := newNodeFiles(t)
 			cut := &cutter{h: f.n.handler, rng: rand.New(rand.NewSource(seed))}
 			client := cliworker.NewRemoteWith(&http.Client{Transport: cut})
-			data := payload(30_000+int(seed)*17, byte(seed))
+			data := payload(30_000+int(seed)*17, int(seed))
 			spec := cliworker.UploadSpec{Path: "My files/big.bin", Size: int64(len(data)), SHA256: shaOf(data)}
 			ctx := context.Background()
 			var id string
