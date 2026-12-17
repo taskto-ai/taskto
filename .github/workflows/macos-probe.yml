@@ -1,0 +1,21 @@
+name: macOS runner probe
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/macos-probe.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [macos-14, macos-15, macos-26, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 5
+    steps:
+      - run: uname -m && sw_vers
