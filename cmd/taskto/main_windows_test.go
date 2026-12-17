@@ -37,7 +37,7 @@ func TestNodeCommandsUnsupported(t *testing.T) {
 		checkCommandRefusal(t, strings.Fields(args), "taskto node: "+usage+"\n")
 	}
 	for _, args := range [][]string{{"internal-node-installer"}, {"internal-node-setup"}, {"internal-gate-bootstrap"}} {
-		checkCommandRefusal(t, args, "taskto "+args[0]+": paired computers are currently supported only on Linux\n")
+		checkCommandRefusal(t, args, "taskto "+args[0]+": this command is not used on this operating system\n")
 	}
 }
 

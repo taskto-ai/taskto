@@ -3,5 +3,5 @@
 package main
 
 func runGateBootstrap([]string) error {
-	return errNodeUnsupported
+	return errNodeHelperUnsupported
 }

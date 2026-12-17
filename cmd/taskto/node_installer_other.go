@@ -3,9 +3,9 @@
 package main
 
 func runNodeInstaller([]string) error {
-	return errNodeUnsupported
+	return errNodeHelperUnsupported
 }
 
 func runNodeSetup([]string) error {
-	return errNodeUnsupported
+	return errNodeHelperUnsupported
 }
