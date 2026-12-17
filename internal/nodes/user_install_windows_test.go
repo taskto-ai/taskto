@@ -12,7 +12,17 @@ import (
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"taskto.ai/taskto/internal/winsec"
 )
+
+func openable(p winsec.Private, dir, name string) error {
+	f, err := p.Open(dir, name)
+	if err == nil {
+		_ = f.Close()
+	}
+	return err
+}
 
 type installProbe struct {
 	launched []string
@@ -153,19 +163,19 @@ func TestWindowsUserUninstallRemovesTheRunValueTheProgramsAndTheCredentialAndKee
 		t.Fatalf("the Run value is still there: %v", err)
 	}
 	for _, name := range []string{userProgramName, userKeeperName} {
-		if _, err := policy.Open(i.binDir(), name); err == nil {
+		if err := openable(policy, i.binDir(), name); err == nil {
 			t.Fatalf("%s is still installed", name)
 		}
 	}
 	for _, name := range []string{windowsCredentialName, windowsStatusName} {
-		if _, err := policy.Open(i.state.Path, name); err == nil {
+		if err := openable(policy, i.state.Path, name); err == nil {
 			t.Fatalf("a plain uninstall left %s", name)
 		}
 	}
 	if _, got := i.state.store().load(); got != recordUnpaired {
 		t.Fatalf("a plain uninstall left the pairing as %v", got)
 	}
-	if _, err := policy.Open(cli, "credentials"); err != nil {
+	if err := openable(policy, cli, "credentials"); err != nil {
 		t.Fatalf("a plain uninstall removed the CLI sign-in: %v", err)
 	}
 	if err := i.uninstall(true); err != nil {
@@ -215,7 +225,7 @@ func TestWindowsUserUninstallChangesNothingWhileAKeeperOrANodeStillRuns(t *testi
 			if _, got := i.state.store().load(); got != recordPaired {
 				t.Fatalf("a refused uninstall left the pairing as %v", got)
 			}
-			if _, err := i.state.policy().Open(i.binDir(), userProgramName); err != nil {
+			if err := openable(i.state.policy(), i.binDir(), userProgramName); err != nil {
 				t.Fatalf("a refused uninstall removed a program: %v", err)
 			}
 			if _, err := os.Lstat(filepath.Join(i.state.Path, keeperStopName)); err == nil {
