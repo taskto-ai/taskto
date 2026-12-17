@@ -79,10 +79,6 @@ func enableSocketCredentials(int) error {
 	return nil
 }
 
-func bootstrapGate(supervisorMetadata, int32) error {
-	return ErrMacOSUnsupported
-}
-
 func checkGateStateEntryWith(string, supervisorMetadata, uint32, uint32, func(string) error) error {
 	return ErrMacOSUnsupported
 }
@@ -101,10 +97,6 @@ func verifyInstalledAccounts() (supervisorMetadata, error) {
 
 func verifiedLifecycle(func() (supervisorMetadata, error), uint32, uint32, uint32, uint32, string, func(context.Context) error) func(context.Context) error {
 	return func(context.Context) error { return ErrMacOSUnsupported }
-}
-
-func openGateHome(string, uint32) (int, error) {
-	return -1, ErrMacOSUnsupported
 }
 
 var systemLinkRoots = []string{"/var", "/tmp", "/etc"}

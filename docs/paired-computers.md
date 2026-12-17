@@ -2461,6 +2461,36 @@ no credential. The code is `peer_cred_darwin.go`, `gate_listen_darwin.go`, `peer
 - The home connection's and the CLI worker's peer checks read `LOCAL_PEERCRED`
   (`home_peer_darwin.go`, `cliworker/peer_darwin.go`).
 
+### Dropping to the gate on macOS
+
+The supervisor starts `taskto internal-gate-bootstrap` as root with the socketpair on descriptor 3
+(twice, so descriptor 4 is a reservation), and the two pairing pipes on 5 and 6. The code is
+`gate_bootstrap_darwin.go`, `gate_metadata_darwin.go` and `gate_runtime_darwin.go`; the supervisor
+that starts it is a later slice, so nothing runs it yet.
+
+- macOS has no `memfd`, seals, mount namespace, `close_range` or `no_new_privs`, so the bootstrap does
+  what the platform has. It checks that descriptor 3 is a stream socket of the Unix domain and that 4
+  is the same socket, that 5 and 6 are exactly the request pipe and the reply pipe and nothing else,
+  and that the person's home is a directory of the person with no link on its path and with root's
+  closed ancestors.
+- Every descriptor from 4 up to the table's size (the smaller of `RLIMIT_NOFILE` and
+  `kern.maxfilesperproc`) is marked close-on-exec, and then the two pairing pipes are kept for the
+  exec. The metadata is an anonymous pipe, filled with at most 4096 bytes, closed on the writing side
+  and dup'ed onto descriptor 4; the gate reads it once, refuses anything that is not a pipe, a pipe
+  whose writer is still open and a pipe with more than 4096 bytes, and closes it.
+- The drop is `setgroups([])`, `setgid`, `setuid`, in that order (macOS keeps the effective group as the
+  first group, so the list ends as that one group and nothing else), and the ids are read back from
+  `kern.proc` (real, effective and saved user, real and saved group) and `getegid`; `seteuid(0)` must
+  fail. Anything else, or any group that is not the gate's, refuses to exec.
+- The gate runs under `/usr/bin/sandbox-exec` with a profile that denies reads under `/Users`,
+  `/Volumes` and the person's home. The home is named by its resolved path (a profile that names a
+  link denies nothing, which a test shows), and a home with a quote, a backslash or a control
+  character is refused so it cannot end the string. The profile is the second wall: the account is
+  the boundary.
+- Tests: the metadata, descriptor, pairing-pipe, profile and id checks run without privilege in the
+  macOS job; the drop itself runs as root in the privileged macOS job, with accounts named
+  `_taskto-ci-*` that the tests and an `if: always()` step remove.
+
 ### Install and uninstall (Linux, systemd)
 
 `sudo taskto node install [--user <login>]` needs root, a terminal on standard input and

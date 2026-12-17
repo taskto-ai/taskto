@@ -66,6 +66,16 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'syscall\.Syscall6\(syscall\.SYS_GETSOCKOPT'
+      # The gate lists its own open descriptors with proc_info (PROC_PIDLISTFDS), which has no
+      # wrapper: the call passes the address of a byte buffer and its exact length.
+      - path: '^internal/nodes/gate_descriptors_darwin\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'syscall\.Syscall6\(syscall\.SYS_PROC_INFO'
+      - path: '^internal/nodes/gate_bootstrap_darwin_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'cmd := exec\.Command\(binary, "-test\.run=\^TestGateChildProcess\$"\)'
       - path: '^internal/winproc/job_windows\.go$'
         linters: [gosec]
         text: 'G103'

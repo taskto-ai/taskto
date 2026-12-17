@@ -54,3 +54,45 @@ jobs:
           path: go-test.json
           if-no-files-found: ignore
           retention-days: 30
+
+  go-macos-privileged:
+    name: Go tests (macOS, privileged paired computers)
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build the test binary
+        run: go test -c -o "$RUNNER_TEMP/nodes.test" ./internal/nodes
+      # The tests create only accounts named _taskto-ci-* and directories under
+      # /Library/Application Support named _taskto-ci-*, and remove them themselves.
+      - name: Privileged tests
+        run: sudo env TASKTO_MACOS_PRIVILEGED=1 "$RUNNER_TEMP/nodes.test" -test.run '^TestPrivileged' -test.v -test.timeout 15m
+      - name: Remove what the tests created
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          for kind in Users Groups; do
+            listed=$(sudo dscl . -list "/$kind")
+            for name in $(printf '%s\n' "$listed" | grep '^_taskto-ci-' || true); do
+              sudo dscl . -delete "/$kind/$name"
+            done
+          done
+          for dir in /Library/Application\ Support/_taskto-ci-*; do
+            if [ -e "$dir" ]; then sudo rm -rf -- "$dir"; fi
+          done
+          leftover=0
+          for kind in Users Groups; do
+            listed=$(sudo dscl . -list "/$kind")
+            if printf '%s\n' "$listed" | grep -q '^_taskto-ci-'; then
+              echo "a _taskto-ci- record is left in /$kind" >&2
+              leftover=1
+            fi
+          done
+          if compgen -G '/Library/Application Support/_taskto-ci-*' > /dev/null; then
+            echo "a _taskto-ci- directory is left in /Library/Application Support" >&2
+            leftover=1
+          fi
+          exit "$leftover"
