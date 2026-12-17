@@ -18,6 +18,7 @@ const (
 	IdentityHeader = "X-Taskto-Identity"
 	SizeHeader     = "X-Taskto-Size"
 	SHA256Header   = "X-Taskto-Sha256"
+	AttemptHeader  = "X-Taskto-Commit-Attempt"
 	bodyLimit      = 16 << 10
 )
 
@@ -52,6 +53,7 @@ var codes = []struct {
 	{ErrOutside, "outside", http.StatusForbidden},
 	{ErrReadOnly, "read_only", http.StatusForbidden},
 	{ErrDenied, "denied", http.StatusForbidden},
+	{ErrStagingForeign, "staging_foreign", http.StatusConflict},
 	{ErrExists, "exists", http.StatusConflict},
 	{ErrNotFile, "not_file", http.StatusConflict},
 	{ErrNotDir, "not_dir", http.StatusConflict},
@@ -104,6 +106,7 @@ func NewNodeHandler(source Source, pin cliowner.Account) (http.Handler, error) {
 	mux.HandleFunc("PUT /folders/users/{user}/{folder}/uploads/{upload}", h.paired(h.in(h.uploadAppend)))
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads/{upload}/finish", h.paired(h.in(h.uploadFinish)))
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads/{upload}/commit", h.paired(h.in(h.uploadCommit)))
+	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads/{upload}/abort", h.paired(h.in(h.uploadAbort)))
 	return mux, nil
 }
 
@@ -282,10 +285,22 @@ func (h *handler) uploadFinish(w http.ResponseWriter, r *http.Request, root *os.
 }
 
 func (h *handler) uploadCommit(w http.ResponseWriter, r *http.Request, root *os.Root, f Folder) {
-	state, err := h.uploads.Commit(root, f.Write, r.PathValue("upload"))
+	state, err := h.uploads.Commit(r.Context(), root, f.Write, r.PathValue("upload"), r.Header.Get(AttemptHeader))
 	if err != nil {
 		refuse(w, err)
 		return
 	}
 	writeJSON(w, state)
+}
+
+func (h *handler) uploadAbort(w http.ResponseWriter, r *http.Request, _ *os.Root, f Folder) {
+	if !f.Write {
+		refuse(w, ErrReadOnly)
+		return
+	}
+	if err := h.uploads.Abort(r.Header.Get(AttemptHeader)); err != nil {
+		refuse(w, err)
+		return
+	}
+	writeJSON(w, struct{}{})
 }

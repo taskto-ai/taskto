@@ -107,38 +107,54 @@ func TestAFolderBehindALinkedParentIsRefused(t *testing.T) {
 	r.refusedAsGone("")
 }
 
-func TestAnExistingUploadAreaLosesNoFileTheNodeDidNotMake(t *testing.T) {
+func TestAnExistingUploadAreaIsNeverAdoptedNorSweptNorUsed(t *testing.T) {
 	skipWithoutLinks(t)
 	r := newRig(t)
 	area := filepath.Join(r.shared, nodefolders.ReservedDir)
 	r.write(r.shared, nodefolders.ReservedDir+"/notes.txt", "mine")
 	r.write(r.shared, nodefolders.ReservedDir+"/inner/deep.txt", "mine too")
 	r.write(r.outside, "precious.txt", "precious")
-	mine := strings.Repeat("a", 32) + ".part"
-	r.write(r.shared, nodefolders.ReservedDir+"/"+mine, "stale")
+	lookalike := strings.Repeat("a", 32) + ".part"
+	r.write(r.shared, nodefolders.ReservedDir+"/"+lookalike, "a user's file that looks like a part")
 	linked := strings.Repeat("b", 32) + ".json"
 	if err := os.Symlink(filepath.Join(r.outside, "precious.txt"), filepath.Join(area, linked)); err != nil {
 		t.Fatal(err)
 	}
 	old := time.Now().Add(-48 * time.Hour)
-	for _, name := range []string{"notes.txt", "inner/deep.txt", mine} {
+	for _, name := range []string{"notes.txt", "inner/deep.txt", lookalike} {
 		if err := os.Chtimes(filepath.Join(area, filepath.FromSlash(name)), old, old); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := upload(r, readWriteID, "a.txt", []byte("a"), false); err != nil {
-		t.Fatal(err)
+	if _, err := upload(r, readWriteID, "a.txt", []byte("a"), false); !errors.Is(err, nodefolders.ErrStagingForeign) {
+		t.Fatalf("an upload into a folder with a foreign upload area: %v", err)
 	}
-	for _, name := range []string{"notes.txt", "inner/deep.txt"} {
-		if _, err := os.Stat(filepath.Join(area, filepath.FromSlash(name))); err != nil {
-			t.Errorf("%s was removed: %v", name, err)
+	for name, want := range map[string]string{"notes.txt": "mine", "inner/deep.txt": "mine too", lookalike: "a user's file that looks like a part"} {
+		if got, err := os.ReadFile(filepath.Join(area, filepath.FromSlash(name))); err != nil || string(got) != want {
+			t.Errorf("%s: %q, %v", name, got, err)
 		}
 	}
 	if _, err := os.Stat(filepath.Join(r.outside, "precious.txt")); err != nil {
 		t.Errorf("a file behind a link was removed: %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(area, mine)); err == nil {
-		t.Error("the node's own stale part was kept")
+	if _, err := os.Stat(filepath.Join(r.shared, "a.txt")); err == nil {
+		t.Error("a file was written while the upload area was foreign")
+	}
+	if _, err := os.Stat(filepath.Join(area, "area")); err == nil {
+		t.Error("the node marked a folder that was not its own")
+	}
+}
+
+func TestAnEmptyUploadAreaIsTakenOverAndMarked(t *testing.T) {
+	r := newRig(t)
+	if err := os.Mkdir(filepath.Join(r.shared, nodefolders.ReservedDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := upload(r, readWriteID, "a.txt", []byte("a"), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(r.shared, nodefolders.ReservedDir, "area")); err != nil {
+		t.Fatalf("the area has no mark: %v", err)
 	}
 }
 
@@ -149,9 +165,9 @@ func TestALinkToTheUploadAreaIsNoWayIn(t *testing.T) {
 	if _, err := upload(r, readWriteID, "a.txt", []byte("a"), false); err != nil {
 		t.Fatal(err)
 	}
-	entries, err := os.ReadDir(filepath.Join(r.shared, nodefolders.ReservedDir))
-	if err != nil || len(entries) != 1 {
-		t.Fatalf("the upload area holds %v, %v", entries, err)
+	entries := stagedEntries(r)
+	if len(entries) != 1 {
+		t.Fatalf("the upload area holds %v", entries)
 	}
 	if err := os.Symlink(nodefolders.ReservedDir, filepath.Join(r.shared, "alias")); err != nil {
 		t.Fatal(err)
@@ -317,6 +333,7 @@ func TestACommitOfAnUploadNobodyVerifiedPublishesNothing(t *testing.T) {
 	post := func(path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, path, strings.NewReader(body))
 		req.Header.Set(nodefolders.IdentityHeader, identity)
+		req.Header.Set(nodefolders.AttemptHeader, strings.Repeat("c", 32))
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		r.h.ServeHTTP(rec, req)

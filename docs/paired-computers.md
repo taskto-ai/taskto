@@ -1335,19 +1335,53 @@ folder by its id and opens `os.Root` on its path, so a removed folder is refused
   server's separate `commit`, which refuses a part nobody verified
   (`TestACommitOfAnUploadNobodyVerifiedPublishesNothing`); the server's client lets its caller put a gate
   around that one request, so the share can be checked again right before the file appears
-  (`TestAnUploadIsPublishedOnlyByTheCommitAndTheGateCanRefuseIt`). Commit makes the folders above the file, and links it
-  with no replacement (`exists`) unless `overwrite` was declared, in which case it renames over a
-  file but never over a folder (`TestAWriteNeverReplacesWithoutSayingSo`). Where the filesystem
-  has no hard links the bytes are copied into a file created exclusively (`O_EXCL`) and a file
-  that appeared meanwhile is `exists`, never replaced (`TestAFileCreatedWhileLinkingFailsIsNeverReplaced`,
-  `TestAWriteWithoutLinksStillPlacesTheFile`). A file of no bytes is placed like any other
+  (`TestAnUploadIsPublishedOnlyByTheCommitAndTheGateCanRefuseIt`).
+- **The upload area is the node's own or it is refused.** The node creates the area with an exclusive
+  `mkdir` and writes a mark into it (`area`, a random token, created exclusively); every upload's record
+  carries that token. A directory of that name that exists without the mark is never adopted, swept or
+  written to: the upload is refused with `staging_foreign` and every file in it is left as it was (an
+  empty directory is taken over and marked), `TestAnExistingUploadAreaIsNeverAdoptedNorSweptNorUsed`,
+  `TestAnEmptyUploadAreaIsTakenOverAndMarked`. Each request opens the area through the folder's `os.Root`
+  without following a link, checks that the directory it opened is the one it named, that the mark is the
+  upload's token (`TestAnUploadWhoseAreaMarkChangedIsRefused`) and, while the node runs, that it is the very
+  directory (device and inode) the start created, so an area swapped for a link or a copy after the start is
+  refused (`TestAnUploadAreaSwappedForALinkAfterTheStartIsNeverFollowed`,
+  `TestAnUploadAreaReplacedByACopyAfterTheStartIsRefused`). The node removes or counts only the files it
+  names itself (a 32-digit hexadecimal name ending `.part`, `.json`, `.done` or `.ready`, regular files,
+  never a link) inside its own area, those unused for 24 hours at the next start; at most 8 uploads and 8 GiB are
+  open per folder.
+- **Commit checks the bytes it publishes.** It opens the part once, checks that the open file is the
+  regular file the area names, hashes the bytes through that descriptor and refuses
+  (`upload_hash`) a part that is not the declared one, even if its size and time are those of the verified
+  part (`TestAStagedFileReplacedAfterTheFinishIsNeverPublished`,
+  `TestAStagedFileReplacedByALinkAfterTheFinishIsNeverPublished`); a start repeated after a finish, with the
+  part still held, answers with the ready upload and keeps it ready
+  (`TestAnIdenticalStartAfterTheFinishKeepsTheUploadReady`).
+- **A file appears whole and is never replaced unless declared.** Commit makes the folders above the file and
+  links it with no replacement (`exists`) unless `overwrite` was declared, in which case it renames over a
+  file but never over a folder (`TestAWriteNeverReplacesWithoutSayingSo`). Where the filesystem has no hard
+  links the bytes are copied into a temporary file in the destination folder, synced, and published by a rename
+  that refuses to replace (`renameat2` with `RENAME_NOREPLACE` on Linux, `renamex_np` with `RENAME_EXCL` on
+  macOS), so the final name is never there half-written and a failed copy leaves nothing behind
+  (`TestWithoutLinksTheFinalNameAppearsOnlyWhole`, `TestAFailedPublishLeavesNeitherAPartialNorATemporaryFile`,
+  `TestAFileThatAppearsDuringTheCopyIsNotReplaced`). Only where the filesystem has no such rename, the
+  copy is made into the final name created exclusively (`O_EXCL`) and removed on a failure
+  (`TestWhereNoAtomicRenameExistsTheCopyStillRefusesToReplace`, `TestAFileCreatedWhileLinkingFailsIsNeverReplaced`,
+  `TestAWriteWithoutLinksStillPlacesTheFile`). Windows has no shared folders yet, so no rename
+  of its own is written for it.
+- **A commit can be called off.** Every commit carries an attempt id (`X-Taskto-Commit-Attempt`), and
+  `POST …/uploads/{id}/abort` with that id marks the attempt: the node checks the attempt and the request's
+  context right before the file is published and publishes nothing for a call that ended or was aborted, whether
+  the abort comes before the commit's request arrives or while it runs; a later attempt is not affected
+  (`TestACommitAbortedBeforeItPublishesPublishesNothingAndALaterOneDoes`,
+  `TestACommitWhoseRequestEndedBeforeItPublishesPublishesNothing`, `TestACommitWithoutAnAttemptIsRefused`,
+  `TestAnAbortIsRefusedInAReadOnlyFolder`).
+- **A reply cut after its headers is retried.** The client reads a reply whole; a connection that drops
+  in the middle of it is `offline`, not an invalid answer, and the upload steps are idempotent by the upload's
+  id, so it is retried (`TestAReplyCutAfterItsHeadersIsRetriedAndTheUploadStillSucceeds`). A file of no bytes is placed like any other
   (`TestAnEmptyFileUploads`), and a start repeated after a finish whose answer was lost, while the file
   is still the bytes that were declared, answers at once with the finished upload instead of `exists`
-  (`TestALostFinishAnswerDoesNotTurnASuccessIntoAnExistingFile`); a finish repeated gives the same result. At most 8 uploads
-  and 8 GiB are open per folder, and anything the node made there and left untouched for 24 hours is removed by the next
-  start. The area may already exist: the node only ever removes or counts the files it names itself (a 32-digit
-  hexadecimal name ending `.part`, `.json` or `.done`, regular files, never a link), and every other entry
-  of the folder is left alone (`TestAnExistingUploadAreaLosesNoFileTheNodeDidNotMake`).
+  (`TestALostFinishAnswerDoesNotTurnASuccessIntoAnExistingFile`); a finish repeated gives the same result.
 
 ### Replies from a node are untrusted
 
