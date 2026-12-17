@@ -12,7 +12,7 @@ function activeSkill(text: string, caret: number | null): ActiveMention | null {
   return match ? { start: caret - match[1].length - 1, end: caret, query: match[1] } : null
 }
 
-type Loaded = { key: string; same: () => boolean; skills: AvailableSkill[] }
+type Loaded = { key: string; same: () => boolean; skills: AvailableSkill[]; failed: boolean }
 
 export function useSkillPicker(workspace: number, base: string, text: string, caret: number | null) {
   const t = useT()
@@ -27,12 +27,12 @@ export function useSkillPicker(workspace: number, base: string, text: string, ca
     const same = sameLogin()
     const controller = new AbortController()
     const { signal } = controller
-    const publish = (skills: AvailableSkill[]) => {
-      if (!signal.aborted && same()) setLoaded({ key, same, skills })
+    const publish = (skills: AvailableSkill[], failed: boolean) => {
+      if (!signal.aborted && same()) setLoaded({ key, same, skills, failed })
     }
     api<AvailableSkills>(url, { signal }).then(
-      ({ skills }) => publish(skills),
-      () => publish([]),
+      ({ skills }) => publish(skills, false),
+      () => publish([], true),
     )
     return () => controller.abort()
   }, [key, url])
@@ -74,6 +74,8 @@ export function useSkillPicker(workspace: number, base: string, text: string, ca
     if (controller.signal.aborted || !latest.same()) return
     return !!result?.skills.some((s) => s.id === selected.id && s.name === selected.name)
   }
-  const none = active !== null && latest !== null && latest.skills.length === 0 && active.query === ''
-  return { active, items, verify, none }
+  const bare = active !== null && latest !== null && active.query === ''
+  const failed = bare && latest.failed
+  const none = bare && !latest.failed && latest.skills.length === 0
+  return { active, items, verify, none, failed }
 }

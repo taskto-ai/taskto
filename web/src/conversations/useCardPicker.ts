@@ -24,12 +24,13 @@ export function cardToken(workspace: number, card: Pick<CardResult, 'space_id' |
   return linkToken(card.title.trim() || `#${card.card_id}`, href)
 }
 
-type Found = { key: string; same: () => boolean; cards: CardResult[] }
+type Found = { key: string; same: () => boolean; cards: CardResult[]; failed: boolean }
 
 export function useCardPicker(workspace: number, text: string, caret: number | null) {
   const active = activeCard(text, caret)
   const query = active?.query ?? ''
-  const wanted = active !== null && query.trim() !== '' && !likelyCredential(query)
+  const secret = active !== null && (likelyCredential(query) || likelyCredential(text))
+  const wanted = active !== null && query.trim() !== '' && !secret
   const key = `${workspace}\n${query}`
   const [found, setFound] = useState<Found | null>(null)
   useEffect(() => {
@@ -40,9 +41,9 @@ export function useCardPicker(workspace: number, text: string, caret: number | n
       api<{ results?: CardResult[] }>(`${ws(workspace)}/search/cards?q=${encodeURIComponent(query)}&limit=${LIMIT}`, {
         signal: controller.signal,
       }).then(
-        (page) => setFound({ key, same, cards: page?.results ?? [] }),
+        (page) => setFound({ key, same, cards: page?.results ?? [], failed: false }),
         () => {
-          if (!controller.signal.aborted) setFound({ key, same, cards: [] })
+          if (!controller.signal.aborted) setFound({ key, same, cards: [], failed: true })
         },
       )
     }, DELAY)
@@ -59,6 +60,17 @@ export function useCardPicker(workspace: number, text: string, caret: number | n
     detail: `${card.space_name} / ${card.board_name}`,
     token: cardToken(workspace, card),
   }))
-  const state = !active ? null : !wanted ? 'prompt' : latest ? (items.length ? 'found' : 'none') : 'loading'
+  const state =
+    !active || secret
+      ? null
+      : !wanted
+        ? 'prompt'
+        : !latest
+          ? 'loading'
+          : latest.failed
+            ? 'failed'
+            : items.length
+              ? 'found'
+              : 'none'
   return { active, items, state }
 }

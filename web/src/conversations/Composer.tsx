@@ -208,13 +208,17 @@ export function Composer({
       ? picker.items
       : cards.items
   const picking = picker.active ?? cards.active
-  const note = picker.none
-    ? t('conversations.composer.noSkills')
-    : cards.state === 'prompt'
-      ? t('conversations.composer.cardPrompt')
-      : cards.state === 'none'
-        ? t('conversations.composer.noCards')
-        : null
+  const note = picker.failed
+    ? t('conversations.composer.skillsFailed')
+    : picker.none
+      ? t('conversations.composer.noSkills')
+      : cards.state === 'failed'
+        ? t('conversations.composer.cardsFailed')
+        : cards.state === 'prompt'
+          ? t('conversations.composer.cardPrompt')
+          : cards.state === 'none'
+            ? t('conversations.composer.noCards')
+            : null
   const menuLabel = picker.active
     ? t('conversations.mentionGroup.skill')
     : cards.active

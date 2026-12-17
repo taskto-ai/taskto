@@ -36,9 +36,11 @@
       "requestHint": "Where to find it (from the agent): {where}",
       "requestValue": "Key value",
       "requestPrivacy": "Check the request before saving. Only the name goes to the agent. Saving grants no access. This request expires after 50 seconds.",
-      "noSkills": "You have no skills yet. Add one in Settings → Skills.",
+      "noSkills": "You have no skills yet. Add one in Settings → AI and voice → Skills.",
       "cardPrompt": "Type to search cards",
-      "noCards": "No cards match"
+      "noCards": "No cards match",
+      "skillsFailed": "Couldn’t load your skills. Type / again to retry.",
+      "cardsFailed": "Couldn’t search cards. Keep typing to retry."
     }
   }
 }

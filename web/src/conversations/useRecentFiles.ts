@@ -31,10 +31,11 @@ export function useRecentFiles(workspace: number, enabled: boolean): MentionItem
     const { signal } = controller
     api<{ spaces: Space[] }>(`${ws(workspace)}/spaces`, { signal })
       .then(async ({ spaces }) => {
-        const open = spaces
-          .filter((s) => !s.archived_at && s.access !== 'none')
-          .sort((a, b) => Number(b.kind === 'private') - Number(a.kind === 'private'))
-          .slice(0, SPACES)
+        const readable = spaces.filter((s) => !s.archived_at && s.access !== 'none')
+        const open = [
+          ...readable.filter((s) => s.kind === 'private'),
+          ...readable.filter((s) => s.kind !== 'private').slice(0, SPACES),
+        ]
         const lists = await Promise.all(open.map((s) => recentIn(workspace, s, signal)))
         const files = lists
           .flat()

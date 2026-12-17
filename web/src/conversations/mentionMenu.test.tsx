@@ -623,7 +623,46 @@ test('a bare @ lists recent files from my space and shared ones, newest first', 
 test('slash with no skills at all says where to add one', async () => {
   const { box } = setUp({ [available]: { body: { skills: [] } } })
   type(box, '/')
-  expect((await screen.findByRole('status')).textContent).toContain('Settings → Skills')
+  expect((await screen.findByRole('status')).textContent).toContain('Settings → AI and voice → Skills')
   type(box, '/abc')
   await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+})
+
+test('a failed card search says so instead of no match', async () => {
+  setUp({ 'GET /api/workspaces/1/search/cards': { status: 500, body: { error: 'x' } } })
+  type(screen.getByLabelText('Message') as HTMLTextAreaElement, '#fix')
+  expect((await screen.findByRole('status')).textContent).toBe('Couldn’t search cards. Keep typing to retry.')
+})
+
+test('a card query in a draft that looks like a credential is never searched', async () => {
+  const { box, calls } = setUp({ 'GET /api/workspaces/1/search/cards': { body: { results: [card] } } })
+  type(box, 'password: #hunter22x9')
+  await new Promise((r) => setTimeout(r, 200))
+  expect(calls.some((c) => c.path.includes('/search/cards'))).toBe(false)
+  expect(screen.queryByRole('status')).toBeNull()
+})
+
+test('a failed skill load says so instead of no skills', async () => {
+  const { box } = setUp({ [available]: { status: 500, body: { error: 'x' } } })
+  type(box, '/')
+  expect((await screen.findByRole('status')).textContent).toBe('Couldn’t load your skills. Type / again to retry.')
+})
+
+test('a bare @ reads my space and six shared spaces', async () => {
+  const space = (id: number, kind: 'private' | 'shared') => ({
+    id,
+    workspace_id: 1,
+    kind,
+    name: `S${id}`,
+    archived_at: null,
+    access: 'read',
+  })
+  const shared = [11, 12, 13, 14, 15, 16, 17].map((id) => space(id, 'shared'))
+  const { box, calls } = setUp({
+    'GET /api/workspaces/1/spaces': { body: { spaces: [...shared, space(2, 'private')] } },
+  })
+  type(box, '@')
+  await waitFor(() => expect(calls.filter((c) => c.path.endsWith('/recent-documents'))).toHaveLength(7))
+  const read = calls.filter((c) => c.path.endsWith('/recent-documents')).map((c) => c.path.split('/')[5])
+  expect(read.sort()).toEqual(['11', '12', '13', '14', '15', '16', '2'])
 })

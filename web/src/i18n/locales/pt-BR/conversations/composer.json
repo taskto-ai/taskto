@@ -36,9 +36,11 @@
       "requestHint": "Onde encontrar, segundo o agente: {where}",
       "requestValue": "Valor da chave",
       "requestPrivacy": "Confira o pedido antes de salvar. O agente recebe apenas o nome. Salvar não concede acesso. O pedido expira após 50 segundos.",
-      "noSkills": "Você ainda não tem habilidades. Adicione uma em Configurações → Habilidades.",
+      "noSkills": "Você ainda não tem habilidades. Adicione uma em Configurações → IA e voz → Habilidades.",
       "cardPrompt": "Digite para buscar cartões",
-      "noCards": "Nenhum cartão encontrado"
+      "noCards": "Nenhum cartão encontrado",
+      "skillsFailed": "Não foi possível carregar suas habilidades. Digite / de novo para tentar outra vez.",
+      "cardsFailed": "Não foi possível buscar cartões. Continue digitando para tentar outra vez."
     }
   }
 }
