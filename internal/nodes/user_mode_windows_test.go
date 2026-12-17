@@ -535,7 +535,7 @@ func TestWindowsUserTurnRunsTheCLIAsThePersonAndARevokeEndsItAtOnce(t *testing.T
 	if len(got) != 1 || string(got[0]) != relayMessage {
 		t.Fatalf("the tool call did not reach the server through the in-process link: %q", got)
 	}
-	log := windowsLog(t, &windowsSession{dir: filepath.Join(state.Path, "logs"), policy: state.policy()}, "session.log")
+	log := userSessionLog(state)
 	record, _ := state.store().load()
 	for _, value := range []string{record.credential, spec.ToolsToken, spec.Prompt, "private.txt"} {
 		if strings.Contains(log, value) {
