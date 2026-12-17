@@ -631,6 +631,7 @@ test('an addition refused after the same account signed in again elsewhere shows
   let release: () => void = () => {}
   fakeFetch({
     'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1] })] } },
+    'GET /api/me/jobs': { body: { jobs: [] } },
     [`PUT ${put}`]: () =>
       new Promise((done) => {
         release = () => done({ status: 403, body: { error: 'x', code: 'wrong_password' } })
@@ -717,6 +718,7 @@ test('a challenge received after the same account signed in again elsewhere leav
   let release: () => void = () => {}
   fakeFetch({
     'GET /api/me/nodes': { body: { nodes: [node({ confirmed: true, workspaces: [1, 2] })] } },
+    'GET /api/me/jobs': { body: { jobs: [] } },
     [`PUT ${put}`]: () =>
       new Promise((done) => {
         release = () => done({ status: 400, body: { error: 'x', code: 'current_password_required' } })

@@ -89,7 +89,30 @@
       "userModeAllowAll": "Em uma conversa configurada para permitir tudo, um programa que tenha a chave daquela tarefa do agente poderia alterar coisas sem perguntar.",
       "windowsElevationTitle": "Este computador roda Windows",
       "windowsElevation": "No Windows, se a sua conta for de administrador, um comando que um agente roda pode obter direitos de administrador sem perguntar a você.",
-      "workspaceOff": "{name} (as pessoas administradoras desativaram os computadores)"
+      "workspaceOff": "{name} (as pessoas administradoras desativaram os computadores)",
+      "jobs": {
+        "title": "Tarefas em segundo plano",
+        "help": "Comandos que o seu agente iniciou em um computador para rodar à parte de uma conversa. Uma tarefa continua rodando quando o computador perde a conexão com este servidor.",
+        "none": "Nenhuma tarefa em segundo plano.",
+        "started": "Iniciada em {time}",
+        "ended": "Terminada em {time}",
+        "exit": "Código de saída {code}",
+        "waiting": "Uma conversa está esperando por ela",
+        "stop": "Parar",
+        "stopWaiting": "Parar de esperar",
+        "stopQuestion": "Parar esta tarefa?",
+        "stopHelp": "O comando e tudo o que ele iniciou em {name} serão encerrados. O que ele já fez não é desfeito.",
+        "state": {
+          "starting": "Iniciando",
+          "running": "Rodando",
+          "stopping": "Parando",
+          "exited": "Concluída",
+          "stopped": "Parada",
+          "timed_out": "Tempo esgotado",
+          "lost": "Perdida",
+          "failed": "Com falha"
+        }
+      }
     }
   }
 }

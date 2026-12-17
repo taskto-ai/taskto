@@ -89,7 +89,30 @@
       "userModeAllowAll": "In a conversation set to allow everything, a program holding the key of that agent task could change things without asking.",
       "windowsElevationTitle": "This computer runs Windows",
       "windowsElevation": "On Windows, if your account is an administrator, a command an agent runs may gain administrator rights without asking you.",
-      "workspaceOff": "{name} (its admins turned computers off)"
+      "workspaceOff": "{name} (its admins turned computers off)",
+      "jobs": {
+        "title": "Background jobs",
+        "help": "Commands your agent started on a computer to run apart from a conversation. A job keeps running when the computer loses its connection to this server.",
+        "none": "No background jobs.",
+        "started": "Started {time}",
+        "ended": "Ended {time}",
+        "exit": "Exit code {code}",
+        "waiting": "A conversation is waiting for it",
+        "stop": "Stop",
+        "stopWaiting": "Stop waiting",
+        "stopQuestion": "Stop this job?",
+        "stopHelp": "The command and everything it started on {name} is ended. What it already did is not undone.",
+        "state": {
+          "starting": "Starting",
+          "running": "Running",
+          "stopping": "Stopping",
+          "exited": "Finished",
+          "stopped": "Stopped",
+          "timed_out": "Timed out",
+          "lost": "Lost",
+          "failed": "Failed"
+        }
+      }
     }
   }
 }
