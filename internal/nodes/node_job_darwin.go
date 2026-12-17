@@ -11,12 +11,12 @@ var (
 	errSessionJob      = errors.New("the node's job in the person's session did not show one process, one state and one plist path")
 	errSessionJobStart = errors.New("the node's job in the person's session did not start")
 
-	sessionJobPIDLine   = regexp.MustCompile(`(?m)^\tpid = ([0-9]{1,10})$`)
-	sessionJobStateLine = regexp.MustCompile(`(?m)^\tstate = (.{1,32})$`)
-	sessionJobPathLine  = regexp.MustCompile(`(?m)^\tpath = (.{1,1000})$`)
+	nodeJobPIDLine   = regexp.MustCompile(`(?m)^\tpid = ([0-9]{1,10})$`)
+	nodeJobStateLine = regexp.MustCompile(`(?m)^\tstate = (.{1,32})$`)
+	nodeJobPathLine  = regexp.MustCompile(`(?m)^\tpath = (.{1,1000})$`)
 )
 
-type sessionJob struct {
+type nodeJob struct {
 	launchctl toolFunc
 	domain    string
 	target    string
@@ -24,44 +24,44 @@ type sessionJob struct {
 	wait      daemonWait
 }
 
-type sessionJobState struct {
+type nodeJobState struct {
 	pid   int32
 	plist string
 }
 
-func parseSessionJob(printed string) (sessionJobState, error) {
-	pids := sessionJobPIDLine.FindAllStringSubmatch(printed, -1)
-	states := sessionJobStateLine.FindAllStringSubmatch(printed, -1)
-	paths := sessionJobPathLine.FindAllStringSubmatch(printed, -1)
+func parseSessionJob(printed string) (nodeJobState, error) {
+	pids := nodeJobPIDLine.FindAllStringSubmatch(printed, -1)
+	states := nodeJobStateLine.FindAllStringSubmatch(printed, -1)
+	paths := nodeJobPathLine.FindAllStringSubmatch(printed, -1)
 	if len(pids) != 1 || len(states) != 1 || len(paths) != 1 || states[0][1] != "running" {
-		return sessionJobState{}, errSessionJob
+		return nodeJobState{}, errSessionJob
 	}
 	pid, err := strconv.ParseInt(pids[0][1], 10, 32)
 	if err != nil || pid <= 1 {
-		return sessionJobState{}, errSessionJob
+		return nodeJobState{}, errSessionJob
 	}
-	return sessionJobState{pid: int32(pid), plist: paths[0][1]}, nil
+	return nodeJobState{pid: int32(pid), plist: paths[0][1]}, nil
 }
 
-func (j sessionJob) exists() (bool, error) { return j.launchctl.domainExists(j.domain) }
+func (j nodeJob) exists() (bool, error) { return j.launchctl.domainExists(j.domain) }
 
-func (j sessionJob) printed() (string, bool, error) { return j.launchctl.loaded(j.target) }
+func (j nodeJob) printed() (string, bool, error) { return j.launchctl.loaded(j.target) }
 
-func (j sessionJob) start() (sessionJobState, error) {
+func (j nodeJob) start() (nodeJobState, error) {
 	if _, there, err := j.printed(); err != nil {
-		return sessionJobState{}, err
+		return nodeJobState{}, err
 	} else if !there {
 		if _, err = j.launchctl("bootstrap", j.domain, j.plist); err != nil {
-			return sessionJobState{}, err
+			return nodeJobState{}, err
 		}
 	}
 	if _, err := j.launchctl("kickstart", "-k", j.target); err != nil {
-		return sessionJobState{}, err
+		return nodeJobState{}, err
 	}
 	for range j.wait.attempts {
 		out, there, err := j.printed()
 		if err != nil {
-			return sessionJobState{}, err
+			return nodeJobState{}, err
 		}
 		if there {
 			if state, err := parseSessionJob(out); err == nil {
@@ -70,10 +70,10 @@ func (j sessionJob) start() (sessionJobState, error) {
 		}
 		j.wait.sleep(j.wait.interval)
 	}
-	return sessionJobState{}, errSessionJobStart
+	return nodeJobState{}, errSessionJobStart
 }
 
-func (j sessionJob) stop() error {
+func (j nodeJob) stop() error {
 	if _, there, err := j.printed(); err != nil || !there {
 		return err
 	}

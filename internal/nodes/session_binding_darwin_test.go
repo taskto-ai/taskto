@@ -88,7 +88,7 @@ func goodWorld() *binderWorld {
 func TestTheNodeProcessIsBoundToTheInstalledProgramAndItsPlist(t *testing.T) {
 	w := goodWorld()
 	b := w.binder(t)
-	id, err := b.bind(sessionJobState{pid: 4242, plist: testPlist})
+	id, err := b.bind(nodeJobState{pid: 4242, plist: testPlist})
 	if err != nil || id != (nodeIdentity{PID: 4242, Start: "100.000001", Version: 7}) {
 		t.Fatalf("%+v %v", id, err)
 	}
@@ -97,23 +97,23 @@ func TestTheNodeProcessIsBoundToTheInstalledProgramAndItsPlist(t *testing.T) {
 func TestAProcessThatDiffersInAnyWayFromTheInstalledProgramIsRefusedWithItsReason(t *testing.T) {
 	for _, tc := range []struct {
 		reason string
-		change func(w *binderWorld, b *nodeBinder, job *sessionJobState)
+		change func(w *binderWorld, b *nodeBinder, job *nodeJobState)
 	}{
-		{"plist path", func(_ *binderWorld, _ *nodeBinder, job *sessionJobState) { job.plist = "/Users/p/Library/x.plist" }},
-		{"executable path", func(w *binderWorld, _ *nodeBinder, _ *sessionJobState) { w.path = "/Users/p/copy/taskto" }},
-		{"installed file", func(w *binderWorld, _ *nodeBinder, _ *sessionJobState) { w.file = fileIdentity{dev: 1, ino: 3} }},
-		{"code directory hash", func(w *binderWorld, _ *nodeBinder, _ *sessionJobState) { w.cdhash = strings.Repeat("cd", 20) }},
-		{"arguments", func(w *binderWorld, _ *nodeBinder, _ *sessionJobState) {
+		{"plist path", func(_ *binderWorld, _ *nodeBinder, job *nodeJobState) { job.plist = "/Users/p/Library/x.plist" }},
+		{"executable path", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.path = "/Users/p/copy/taskto" }},
+		{"installed file", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.file = fileIdentity{dev: 1, ino: 3} }},
+		{"code directory hash", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.cdhash = strings.Repeat("cd", 20) }},
+		{"arguments", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) {
 			w.argv = []string{testProgram, "node", "supervise"}
 		}},
-		{"arguments", func(w *binderWorld, _ *nodeBinder, _ *sessionJobState) { w.argv = []string{"taskto", "node", "run"} }},
-		{"arguments", func(w *binderWorld, _ *nodeBinder, _ *sessionJobState) { w.execPath = "/Users/p/copy/taskto" }},
-		{"pid version", func(w *binderWorld, _ *nodeBinder, _ *sessionJobState) { w.version = 0 }},
-		{"process changed", func(w *binderWorld, _ *nodeBinder, _ *sessionJobState) { w.startNext = "100.000002" }},
+		{"arguments", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.argv = []string{"taskto", "node", "run"} }},
+		{"arguments", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.execPath = "/Users/p/copy/taskto" }},
+		{"pid version", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.version = 0 }},
+		{"process changed", func(w *binderWorld, _ *nodeBinder, _ *nodeJobState) { w.startNext = "100.000002" }},
 	} {
 		w := goodWorld()
 		b := w.binder(t)
-		job := sessionJobState{pid: 4242, plist: testPlist}
+		job := nodeJobState{pid: 4242, plist: testPlist}
 		if tc.reason == "pid version" {
 			b.probe.version = func(int) (uint32, error) { return 0, errors.New("no version") }
 		} else {
@@ -128,7 +128,7 @@ func TestAProcessThatDiffersInAnyWayFromTheInstalledProgramIsRefusedWithItsReaso
 func TestAProcessThatIsNotProtectedIsRefusedWhateverElseItShows(t *testing.T) {
 	w := goodWorld()
 	w.protected = ErrNodeNotProtected
-	if _, err := w.binder(t).bind(sessionJobState{pid: 4242, plist: testPlist}); !errors.Is(err, errNodeBinding) || !errors.Is(err, ErrNodeNotProtected) {
+	if _, err := w.binder(t).bind(nodeJobState{pid: 4242, plist: testPlist}); !errors.Is(err, errNodeBinding) || !errors.Is(err, ErrNodeNotProtected) {
 		t.Fatal(err)
 	}
 }
@@ -161,7 +161,7 @@ func TestTheBinderRefusesWhenTheProcessCannotBeRead(t *testing.T) {
 	w := goodWorld()
 	b := w.binder(t)
 	b.probe.start = func(int32) (string, error) { return "", errors.New("gone") }
-	if _, err := b.bind(sessionJobState{pid: 4242, plist: testPlist}); !errors.Is(err, errNodeBinding) {
+	if _, err := b.bind(nodeJobState{pid: 4242, plist: testPlist}); !errors.Is(err, errNodeBinding) {
 		t.Fatal(err)
 	}
 }

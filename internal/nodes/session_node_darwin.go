@@ -30,7 +30,7 @@ var (
 type exitWatcher func(identity nodeIdentity, start func(int32) (string, error)) (<-chan struct{}, func(), error)
 
 type sessionSupervisor struct {
-	job      sessionJob
+	job      nodeJob
 	binder   nodeBinder
 	record   func() (daemonRecord, bool, error)
 	watch    exitWatcher
@@ -112,7 +112,7 @@ func (s *sessionSupervisor) launch(ctx context.Context, gateEnd, peer *os.File, 
 }
 
 type sessionNode struct {
-	job       sessionJob
+	job       nodeJob
 	exited    <-chan struct{}
 	stopWatch func()
 	peer      *os.File

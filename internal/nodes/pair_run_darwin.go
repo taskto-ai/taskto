@@ -12,7 +12,7 @@ func productionSessionSupervisor(uid uint32) (*sessionSupervisor, error) {
 		return nil, err
 	}
 	return &sessionSupervisor{
-		job: sessionJob{
+		job: nodeJob{
 			launchctl: runLaunchctl,
 			domain:    sessionDomain(uid),
 			target:    sessionDomain(uid) + "/" + paths.sessionLabel(),

@@ -39,7 +39,7 @@ func (d *ciDaemon) supervisor(t *testing.T) *sessionSupervisor {
 		t.Fatalf("the runner has no session for %s to start a node in: %v", d.login, err)
 	}
 	s := &sessionSupervisor{
-		job: sessionJob{
+		job: nodeJob{
 			launchctl: runLaunchctl,
 			domain:    sessionDomain(d.person.UID),
 			target:    d.host.sessionTarget(d.person.UID),
@@ -57,7 +57,7 @@ func (d *ciDaemon) supervisor(t *testing.T) *sessionSupervisor {
 	return s
 }
 
-func (d *ciDaemon) restartSessionJobWith(t *testing.T, s *sessionSupervisor, edit func(string) string) sessionJobState {
+func (d *ciDaemon) restartSessionJobWith(t *testing.T, s *sessionSupervisor, edit func(string) string) nodeJobState {
 	t.Helper()
 	if err := s.job.stop(); err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func (d *ciDaemon) restartSessionJobWith(t *testing.T, s *sessionSupervisor, edi
 	return state
 }
 
-func requireBindingRefused(t *testing.T, s *sessionSupervisor, state sessionJobState, reason string) {
+func requireBindingRefused(t *testing.T, s *sessionSupervisor, state nodeJobState, reason string) {
 	t.Helper()
 	if _, err := s.binder.bind(state); !errors.Is(err, errNodeBinding) || !strings.Contains(err.Error(), reason) {
 		t.Fatalf("a node refused for %q was bound or refused for another reason: %v", reason, err)
@@ -159,7 +159,7 @@ func TestPrivilegedTheNodeInThePersonsSessionIsBoundToTheInstalledProgramAndNoth
 	})
 }
 
-func waitRunning(t *testing.T, s *sessionSupervisor) sessionJobState {
+func waitRunning(t *testing.T, s *sessionSupervisor) nodeJobState {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
@@ -176,7 +176,7 @@ func waitRunning(t *testing.T, s *sessionSupervisor) sessionJobState {
 	}
 	printed, _, _ := s.job.printed()
 	t.Fatalf("the job does not run:\n%s", printed)
-	return sessionJobState{}
+	return nodeJobState{}
 }
 
 func fakeGatePID(t *testing.T, marker string) int {

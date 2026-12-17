@@ -79,7 +79,7 @@ func newSupervisorWorld(t *testing.T) (*sessionSupervisor, *supervisorWorld) {
 	t.Helper()
 	w := &supervisorWorld{launchd: &fakeLaunchd{domainUp: true, plist: testPlist}, world: goodWorld(), exited: make(chan struct{}), found: true}
 	s := &sessionSupervisor{
-		job: sessionJob{
+		job: nodeJob{
 			launchctl: w.launchd.tool, domain: "gui/501", target: "gui/501/x", plist: testPlist,
 			wait: daemonWait{attempts: 3, interval: time.Millisecond, sleep: func(time.Duration) {}},
 		},

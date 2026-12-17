@@ -72,7 +72,7 @@ func newNodeBinder(program, plist string, probe binderProbe) (nodeBinder, error)
 
 func (b nodeBinder) refuse(reason string) error { return fmt.Errorf("%w: %s", errNodeBinding, reason) }
 
-func (b nodeBinder) bind(job sessionJobState) (nodeIdentity, error) {
+func (b nodeBinder) bind(job nodeJobState) (nodeIdentity, error) {
 	before, err := b.probe.start(job.pid)
 	if err != nil {
 		return nodeIdentity{}, b.refuse("start time")
