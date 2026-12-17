@@ -311,6 +311,26 @@ test('the consent for a computer that runs as the account is shown for that kind
   expect(within(protectedKind.dialog).queryByText(/keeps its key in a file of your account/)).toBeNull()
 })
 
+test('the elevation warning is shown for a Windows computer and only for Windows', async () => {
+  const review = async (os: string) => {
+    fakeFetch({ 'GET /api/me/nodes': () => ({ body: { nodes: [node({ os, install: 'user' })] } }) })
+    const view = open()
+    fireEvent.click(await screen.findByRole('button', { name: 'Check and accept Studio laptop' }))
+    const dialog = await screen.findByRole('dialog')
+    return { dialog, view }
+  }
+  const windows = await review('windows')
+  expect(within(windows.dialog).getByText(/administrator rights without asking you/)).toBeTruthy()
+  windows.view.unmount()
+  cleanup()
+  for (const os of ['linux', 'darwin']) {
+    const other = await review(os)
+    expect(within(other.dialog).queryByText(/administrator rights without asking you/)).toBeNull()
+    other.view.unmount()
+    cleanup()
+  }
+})
+
 test('a refused confirmation keeps the dialog, empties the secrets and can be tried again', async () => {
   let ok = false
   const calls = fakeFetch({

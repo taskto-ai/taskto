@@ -306,6 +306,8 @@ jobs:
         if: runner.os == 'Windows'
         run: go test -count=1 -v ./internal/winsec ./internal/winproc
       - run: go build ./cmd/taskto
+      - name: Build the keeper
+        run: go build -ldflags=-H=windowsgui -o ${{ runner.temp }}/taskto-node.exe ./cmd/taskto
       - run: go vet ./internal/wininstall
       - name: Windows installation records
         if: runner.os == 'Windows'
