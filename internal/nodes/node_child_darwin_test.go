@@ -354,8 +354,15 @@ func TestEveryFailureOfTheGatePeerCheckRefuses(t *testing.T) {
 		"token uid": func(p *peerProbe) {
 			p.token = func(int) (peerToken, error) { return peerToken{EUID: 0, PID: 4242}, nil }
 		},
-		"no start time":    func(p *peerProbe) { p.start = func(int32) (string, error) { return "", broken } },
-		"the pid changes":  func(p *peerProbe) { p.pid = func(int) (int32, error) { return 4242 + calls.Add(1), nil } },
+		"no start time": func(p *peerProbe) { p.start = func(int32) (string, error) { return "", broken } },
+		"the pid changes": func(p *peerProbe) {
+			p.pid = func(int) (int32, error) {
+				if calls.Add(1) == 1 {
+					return 4242, nil
+				}
+				return 4243, nil
+			}
+		},
 		"the peer is gone": func(p *peerProbe) { p.pid = func(int) (int32, error) { return 0, unix.ENOTCONN } },
 	} {
 		calls.Store(0)
@@ -364,6 +371,22 @@ func TestEveryFailureOfTheGatePeerCheckRefuses(t *testing.T) {
 		if err := probe.checkGate(0, owner); !errors.Is(err, errNodeLinkPeer) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestTheNodeRefusesASocketOfAnotherOwnerThanTheDirectory(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root to give a socket another owner")
+	}
+	listener, path := openGateListener(t)
+	defer listener.Close()
+	if err := os.Lchown(path, int(testUID())+1, 0); err != nil {
+		t.Fatal(err)
+	}
+	link := testDial(filepath.Dir(path))
+	link.own = testUID() + 2
+	if _, err := link.connect(context.Background(), time.Now().Add(2*time.Second)); !errors.Is(err, errNodeLinkUntrusted) {
+		t.Fatalf("%v", err)
 	}
 }
 
