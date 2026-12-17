@@ -25,5 +25,9 @@ func WithProgram(path string, owner *windows.SID, start func() error) error {
 	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
 		return ErrObject
 	}
+	var facts windows.ByHandleFileInformation
+	if windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &facts) != nil || facts.NumberOfLinks != 1 {
+		return ErrObject
+	}
 	return start()
 }

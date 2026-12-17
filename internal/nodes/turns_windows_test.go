@@ -31,6 +31,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "keeper-run" {
 		os.Exit(keeperChild())
 	}
+	if len(os.Args) == 2 && os.Args[1] == keeperArgument && os.Getenv("TASKTO_TEST_KEEP_RECORD") != "" {
+		os.Exit(recordKeeperStart())
+	}
 	if len(os.Args) > 1 && os.Args[1] == "keeper-stub" {
 		os.Exit(keeperStub())
 	}
