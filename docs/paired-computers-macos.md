@@ -271,13 +271,34 @@ accounts.
   accounts already use 300 to 308 on macOS 15 and 26 and grow upward with each release), the same for the
   user and the group, and refused when none is free. `IsHidden` keeps the account off the login window and
   out of Users & Groups.
-- **Reading, not writing, after the install.** Every later check reads with `dscl . -read`, `-search`
-  and `id`, by absolute path, with a fixed argument vector and `LC_ALL=C`; the output is parsed by
-  key (`UniqueID: 301`), with a closed list of keys that includes `dsAttrTypeNative:IsHidden` (that is how
-  `dscl` prints it back), and anything else fails. No property list library
-  is added: `dscl`'s plain output and `plutil -lint` for the plist are enough. The program never runs
-  a shell.
-- **Removal** deletes the user and then the group, by the recorded `GeneratedUID`, and checks that no
+- **Reading, not writing, after the install.** Every later check reads with `dscl . -read`, one
+  attribute per call, by absolute path, with a fixed argument vector, no shell and `LC_ALL=C`
+  (`internal/nodes/dscl_darwin.go`). `dscl` prints `Key: value`, or `Key:` and the value on one
+  following line when it holds a space, and prints nothing on standard output for an attribute the
+  record has not set (its `No such key` line goes to standard error), so a read of several keys at
+  once could not tell a forged line in one value from the answer for another key. A call for one
+  key accepts exactly one such answer, whose key is the one asked for (`dsAttrTypeNative:IsHidden`
+  for `IsHidden`, which is how `dscl` prints it), and refuses a repeated or other key, a second
+  continuation line, an empty value, a control character, bad UTF-8 and more than 64 KiB. A missing
+  record is the command's exit status 56. No property list library is added. The program never
+  runs a shell.
+- **The id** is chosen from the numbers of `dscl . -list /Users UniqueID` and `/Groups
+  PrimaryGroupID` together, because the user and the group share one number and the groups already
+  hold some of the top of the range (macOS 15 has groups at 395 to 399): the last number from 399
+  down to 300 that neither list holds.
+- **The records** of an install are `install.json` (the intent: a random install id, the name, the
+  user's and group's id, the phase `account`, and in the phase `recorded` the two `GeneratedUID`s;
+  written with no replace, then replaced atomically once) and `accounts.json` (the witness, which
+  gains the person's `GeneratedUID`, uid and home and the gate's `GeneratedUID`). Every
+  attribute of the user and the group is set only when it is missing, and the install id in the
+  `Comment` is the first, so a record stopped at any point is the install's own when its
+  `Comment` is the install id (or it has none and no other attribute of ours) and every attribute it
+  has is the recorded one; anything else is a foreign account, refused and kept, and both records
+  are checked before either is written. Only names that start `_taskto-` are ever touched
+  (`_taskto-ci-` in the tests).
+- **Removal** reads the `GeneratedUID` of the user and of the group and refuses, changing nothing, when
+  either is not the recorded one (a phase `account` install has none recorded, so the value read
+  is adopted), then deletes the user and then the group and checks that both are gone; it checks that no
   file of the uid is left in the gate's state directory (it removes that first).
 - **The first run of `dscl` may prompt.** macOS 14 and later can ask the person to let their terminal
   administer the computer. The install says so in one line before it runs. A hosted runner showed no

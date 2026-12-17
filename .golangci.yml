@@ -66,6 +66,13 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'syscall\.Syscall6\(syscall\.SYS_GETSOCKOPT'
+      # dscl is started by its absolute path with a fixed environment and no shell; only its
+      # arguments vary, and each is a validated account name, a number or a fixed word
+      # (internal/nodes/dscl_darwin.go).
+      - path: '^internal/nodes/dscl_darwin\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'exec\.CommandContext\(ctx, dsclProgram, args\.\.\.\)'
       - path: '^internal/winproc/job_windows\.go$'
         linters: [gosec]
         text: 'G103'

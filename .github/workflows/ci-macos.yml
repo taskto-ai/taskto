@@ -1,5 +1,7 @@
 # The paired-computer port to macOS, tested natively on Apple silicon (darwin/arm64 is the
-# only build): the unprivileged tests of the packages the port touches.
+# only build): the unprivileged tests of the packages the port touches, and the privileged
+# ones (names starting TestPrivileged, run as root through sudo against the runner's real
+# directory; they create only accounts named _taskto-ci-* and remove them).
 #
 # It is a workflow of its own, not a job of ci.yml, on purpose: the release workflow and the
 # host updater both require a successful run of the whole ci.yml, and hosted arm64 macOS
@@ -52,3 +54,40 @@ jobs:
           path: go-test.json
           if-no-files-found: ignore
           retention-days: 30
+
+  go-macos-privileged:
+    name: Go tests (macOS, paired computers, as root)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build the test binary as the runner's user
+        run: go test -c -o "$RUNNER_TEMP/nodes.test" ./internal/nodes
+      - name: Privileged tests against the real directory
+        run: |
+          sudo env TASKTO_MACOS_PRIVILEGED=1 "$RUNNER_TEMP/nodes.test" -test.run '^TestPrivileged' -test.v -test.timeout 40m
+      - name: Check that the tests removed every account they made
+        run: |
+          left=$({ dscl . -list /Users; dscl . -list /Groups; } | grep -E '^_taskto-ci-' || true)
+          if [ -n "$left" ]; then
+            echo "accounts left by the tests:"
+            echo "$left"
+            exit 1
+          fi
+          if ls -d /Library/taskto-ci-* >/dev/null 2>&1; then
+            echo "a record directory is left in /Library"
+            exit 1
+          fi
+      - name: Remove every account and directory the tests made
+        if: always()
+        run: |
+          for kind in Users Groups; do
+            names=$(dscl . -list "/$kind" | grep -E '^_taskto-ci-[a-z0-9-]+$' || true)
+            for name in $names; do
+              sudo dscl . -delete "/$kind/$name" || true
+            done
+          done
+          sudo rm -rf /Library/taskto-ci-*

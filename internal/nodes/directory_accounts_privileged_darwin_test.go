@@ -1,0 +1,414 @@
+package nodes
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func privilegedAccounts(t *testing.T) (directoryAccounts, string) {
+	t.Helper()
+	if os.Getenv("TASKTO_MACOS_PRIVILEGED") != "1" {
+		t.Skip("the privileged job sets TASKTO_MACOS_PRIVILEGED=1 and runs this as root")
+	}
+	if os.Getuid() != 0 || os.Geteuid() != 0 {
+		t.Fatal("the privileged job must run this test as root")
+	}
+	person := os.Getenv("SUDO_USER")
+	if person == "" {
+		t.Fatal("the privileged job must run this test through sudo, so the person is SUDO_USER")
+	}
+	var random [4]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		t.Fatal(err)
+	}
+	name := "_taskto-ci-" + hex.EncodeToString(random[:])
+	dir, err := os.MkdirTemp("/Library", "taskto-ci-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	removeCIRecords(t, "/Users/"+name, "/Groups/"+name)
+	return directoryAccounts{run: runDscl, dir: dir, account: name}, person
+}
+
+func removeCIRecords(t *testing.T, paths ...string) {
+	t.Helper()
+	t.Cleanup(func() {
+		for _, path := range paths {
+			if strings.Contains(path, "/_taskto-ci-") {
+				_ = exec.Command(dsclProgram, ".", "-delete", path).Run()
+			}
+		}
+	})
+}
+
+func rawDscl(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := exec.Command(dsclProgram, args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("dscl %v: %v: %s", args, err, out)
+	}
+	return string(out)
+}
+
+func rawAttribute(t *testing.T, path, key string) string {
+	t.Helper()
+	out, err := exec.Command(dsclProgram, ".", "-read", path, key).Output()
+	if err != nil {
+		return ""
+	}
+	value := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(out)), key+":"))
+	return value
+}
+
+func rawExists(path string) bool {
+	return exec.Command(dsclProgram, ".", "-read", path, "RecordName").Run() == nil
+}
+
+func rawID(t *testing.T, flag, name string) string {
+	t.Helper()
+	out, err := exec.Command("/usr/bin/id", flag, name).Output()
+	if err != nil {
+		t.Fatalf("id %s %s: %v", flag, name, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func takenByDirectory(t *testing.T) map[int]bool {
+	t.Helper()
+	taken := map[int]bool{}
+	for _, list := range [][]string{{"/Users", "UniqueID"}, {"/Groups", "PrimaryGroupID"}} {
+		for _, field := range strings.Fields(rawDscl(t, ".", "-list", list[0], list[1])) {
+			if id, err := strconv.Atoi(field); err == nil {
+				taken[id] = true
+			}
+		}
+	}
+	return taken
+}
+
+func topFreeID(t *testing.T) int {
+	t.Helper()
+	taken := takenByDirectory(t)
+	for id := idRangeHigh; id >= idRangeLow; id-- {
+		if !taken[id] {
+			return id
+		}
+	}
+	t.Fatal("no free id")
+	return 0
+}
+
+func readRecordFile(t *testing.T, path string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestPrivilegedTheGateAccountIsMadeAndRecordedOnceWhateverTheRepeats(t *testing.T) {
+	d, person := privilegedAccounts(t)
+	want := topFreeID(t)
+	got, err := d.install(person)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if int(got.GateUID) != want || got.GateGID != got.GateUID || got.Person.Login != person {
+		t.Fatalf("installed %+v, top free id %d", got, want)
+	}
+	name := d.account
+	for flag, value := range map[string]string{"-u": strconv.Itoa(want), "-g": strconv.Itoa(want)} {
+		if id := rawID(t, flag, name); id != value {
+			t.Errorf("id %s is %s", flag, id)
+		}
+	}
+	groups := strings.Fields(rawID(t, "-Gn", name))
+	sort.Strings(groups)
+	if allowed := []string{"_lpoperator", "everyone", "localaccounts", name}; len(groups) != len(allowed) || fmt.Sprint(groups) != fmt.Sprint(allowed) {
+		t.Errorf("groups %v", groups)
+	}
+	user := "/Users/" + name
+	for key, value := range map[string]string{"UserShell": "/usr/bin/false", "NFSHomeDirectory": "/var/empty", "dsAttrTypeNative:IsHidden": "1", "Password": "*"} {
+		if v := rawAttribute(t, user, key); v != value {
+			t.Errorf("%s is %q", key, v)
+		}
+	}
+	intent, found, err := d.intent()
+	if err != nil || !found || intent.Phase != phaseRecorded {
+		t.Fatalf("intent %+v %v %v", intent, found, err)
+	}
+	if intent.UserGeneratedUID != rawAttribute(t, user, "GeneratedUID") || intent.GroupGeneratedUID != rawAttribute(t, "/Groups/"+name, "GeneratedUID") {
+		t.Errorf("recorded %+v", intent)
+	}
+	if rawAttribute(t, user, "Comment") != intent.InstallID || rawAttribute(t, "/Groups/"+name, "Comment") != intent.InstallID {
+		t.Errorf("comments are not the install id")
+	}
+	witnessPath := filepath.Join(d.dir, "accounts.json")
+	witness, err := decodeAccountWitness(readRecordFile(t, witnessPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	personPath := "/Users/" + person
+	if witness.NodeGeneratedUID != rawAttribute(t, personPath, "GeneratedUID") || witness.GateGeneratedUID != intent.UserGeneratedUID ||
+		witness.NodeLogin != person || strconv.Itoa(int(witness.NodeUID)) != rawID(t, "-u", person) || witness.NodeHome != rawAttribute(t, personPath, "NFSHomeDirectory") {
+		t.Errorf("witness %+v", witness)
+	}
+	intentBytes, witnessBytes := readRecordFile(t, filepath.Join(d.dir, installRecordName)), readRecordFile(t, witnessPath)
+	again, err := d.install(person)
+	if err != nil || again != got {
+		t.Fatalf("repeat %+v %v", again, err)
+	}
+	if string(readRecordFile(t, filepath.Join(d.dir, installRecordName))) != string(intentBytes) || string(readRecordFile(t, witnessPath)) != string(witnessBytes) {
+		t.Error("a repeat changed a record")
+	}
+}
+
+func TestPrivilegedAForeignAccountOrGroupOfTheNameIsRefusedAndKept(t *testing.T) {
+	for _, kind := range []string{"/Users", "/Groups"} {
+		t.Run(kind, func(t *testing.T) {
+			d, person := privilegedAccounts(t)
+			path := kind + "/" + d.account
+			rawDscl(t, ".", "-create", path, "Comment", "someone else")
+			if _, err := d.install(person); !errors.Is(err, errForeignAccount) {
+				t.Fatalf("install: %v", err)
+			}
+			if err := d.uninstall(); !errors.Is(err, errForeignAccount) {
+				t.Fatalf("uninstall: %v", err)
+			}
+			if rawAttribute(t, path, "Comment") == "" || !rawExists(path) {
+				t.Error("the foreign record was changed")
+			}
+			other := "/Groups/" + d.account
+			if kind == "/Groups" {
+				other = "/Users/" + d.account
+			}
+			if rawExists(other) {
+				t.Error("the other record was made beside a foreign one")
+			}
+			if _, found, err := d.intent(); found || err != nil {
+				t.Errorf("an install record was written: %v %v", found, err)
+			}
+		})
+	}
+}
+
+func TestPrivilegedAnInstallStoppedBetweenTheTwoCreatesGoesOn(t *testing.T) {
+	d, person := privilegedAccounts(t)
+	i, err := d.startIntent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = d.ensureGroup(i); err != nil {
+		t.Fatal(err)
+	}
+	if rawExists("/Users/" + d.account) {
+		t.Fatal("the user exists before its create")
+	}
+	got, err := d.install(person)
+	if err != nil || got.GateUID != i.UID {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if rawID(t, "-u", d.account) != strconv.Itoa(int(i.UID)) {
+		t.Error("the user does not have the recorded id")
+	}
+}
+
+func TestPrivilegedAGroupStoppedBeforeItsIDGoesOn(t *testing.T) {
+	d, person := privilegedAccounts(t)
+	i, err := d.startIntent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = d.setAttr(i.groupPath(), dsAttr{"Comment", i.InstallID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = d.install(person); err != nil {
+		t.Fatal(err)
+	}
+	if rawID(t, "-g", d.account) != strconv.Itoa(int(i.GID)) {
+		t.Error("the group does not have the recorded id")
+	}
+}
+
+func TestPrivilegedAnAccountMadeBeforeItsGeneratedUIDWasRecordedIsAdoptedByInstall(t *testing.T) {
+	d, person := privilegedAccounts(t)
+	i, err := d.startIntent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = d.ensureGroup(i); err != nil {
+		t.Fatal(err)
+	}
+	if err = d.ensureUser(i); err != nil {
+		t.Fatal(err)
+	}
+	if stopped, _, e := d.intent(); e != nil || stopped.Phase != phaseAccount {
+		t.Fatalf("the stop is not before the record: %+v %v", stopped, e)
+	}
+	if _, err = d.install(person); err != nil {
+		t.Fatal(err)
+	}
+	recorded, _, err := d.intent()
+	if err != nil || recorded.Phase != phaseRecorded || recorded.UserGeneratedUID != rawAttribute(t, "/Users/"+d.account, "GeneratedUID") {
+		t.Fatalf("%+v %v", recorded, err)
+	}
+}
+
+func TestPrivilegedAnAccountMadeBeforeItsGeneratedUIDWasRecordedIsRemovedByUninstall(t *testing.T) {
+	d, _ := privilegedAccounts(t)
+	i, err := d.startIntent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = d.ensureGroup(i); err != nil {
+		t.Fatal(err)
+	}
+	if err = d.ensureUser(i); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err = d.uninstall(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rawExists("/Users/"+d.account) || rawExists("/Groups/"+d.account) {
+		t.Error("an account is left")
+	}
+	if _, found, e := d.intent(); found || e != nil {
+		t.Errorf("the install record is left: %v %v", found, e)
+	}
+}
+
+func TestPrivilegedASameNamedAccountOfOtherCommentOrIDsIsRefusedAndKept(t *testing.T) {
+	for name, attrs := range map[string][][2]string{
+		"another comment": {{"Comment", "someone else"}},
+		"another id":      {{"Comment", ""}, {"UniqueID", "398"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, person := privilegedAccounts(t)
+			i, err := d.startIntent()
+			if err != nil {
+				t.Fatal(err)
+			}
+			user := "/Users/" + d.account
+			for _, attr := range attrs {
+				if attr[1] == "" {
+					attr[1] = i.InstallID
+				}
+				rawDscl(t, ".", "-create", user, attr[0], attr[1])
+			}
+			before := rawAttribute(t, user, "GeneratedUID")
+			if _, err = d.install(person); !errors.Is(err, errForeignAccount) {
+				t.Fatalf("install: %v", err)
+			}
+			if err = d.uninstall(); !errors.Is(err, errForeignAccount) {
+				t.Fatalf("uninstall: %v", err)
+			}
+			if rawAttribute(t, user, "GeneratedUID") != before {
+				t.Error("the account was replaced")
+			}
+			if rawExists("/Groups/" + d.account) {
+				t.Error("a group was made beside a foreign account")
+			}
+		})
+	}
+}
+
+func TestPrivilegedARemovalRefusesAnAccountWhoseGeneratedUIDDiffers(t *testing.T) {
+	d, person := privilegedAccounts(t)
+	if _, err := d.install(person); err != nil {
+		t.Fatal(err)
+	}
+	i, _, err := d.intent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := "/Users/" + d.account
+	rawDscl(t, ".", "-delete", user)
+	if err = d.ensureUser(i); err != nil {
+		t.Fatal(err)
+	}
+	replacement := rawAttribute(t, user, "GeneratedUID")
+	if replacement == i.UserGeneratedUID {
+		t.Fatal("the replacement has the same GeneratedUID")
+	}
+	if err = d.uninstall(); !errors.Is(err, errAccountReplaced) {
+		t.Fatalf("uninstall: %v", err)
+	}
+	if rawAttribute(t, user, "GeneratedUID") != replacement || !rawExists("/Groups/"+d.account) {
+		t.Error("the replacement or the group was removed")
+	}
+	if _, found, e := d.intent(); !found || e != nil {
+		t.Errorf("the install record was removed: %v %v", found, e)
+	}
+}
+
+func TestPrivilegedTheIDIsTakenFromTheTopOfTheRangeBelowWhatIsInUse(t *testing.T) {
+	d, person := privilegedAccounts(t)
+	top := topFreeID(t)
+	blocker := "/Users/" + d.account + "-block"
+	removeCIRecords(t, blocker)
+	rawDscl(t, ".", "-create", blocker, "UniqueID", strconv.Itoa(top))
+	want := topFreeID(t)
+	if want >= top {
+		t.Fatalf("the blocker did not take %d", top)
+	}
+	got, err := d.install(person)
+	if err != nil || int(got.GateUID) != want || got.GateUID < idRangeLow || got.GateUID > idRangeHigh {
+		t.Fatalf("%+v %v, want %d", got, err, want)
+	}
+	if err = d.uninstall(); err != nil {
+		t.Fatal(err)
+	}
+	if rawAttribute(t, blocker, "UniqueID") != strconv.Itoa(top) {
+		t.Error("the other account was touched")
+	}
+}
+
+func TestPrivilegedUninstallRemovesWhatWasMadeAndCanBeRunTwice(t *testing.T) {
+	d, person := privilegedAccounts(t)
+	if _, err := d.install(person); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := d.uninstall(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rawExists("/Users/"+d.account) || rawExists("/Groups/"+d.account) {
+		t.Error("an account is left")
+	}
+	for _, name := range []string{installRecordName, "accounts.json"} {
+		if _, err := os.Stat(filepath.Join(d.dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s is left: %v", name, err)
+		}
+	}
+	if _, err := d.install(person); err != nil {
+		t.Fatalf("install after uninstall: %v", err)
+	}
+}
+
+func TestPrivilegedThePersonIsLookedUpInTheRealDirectory(t *testing.T) {
+	d, person := privilegedAccounts(t)
+	got, err := d.lookupPerson(person)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strconv.Itoa(int(got.UID)) != rawID(t, "-u", person) || strconv.Itoa(int(got.GID)) != rawID(t, "-g", person) || got.Home != rawAttribute(t, "/Users/"+person, "NFSHomeDirectory") {
+		t.Errorf("%+v", got)
+	}
+	if _, err = d.lookupPerson("_taskto-ci-nobody-here"); !errors.Is(err, errRecordNotFound) {
+		t.Errorf("a missing person: %v", err)
+	}
+}
