@@ -216,7 +216,10 @@ type e2eRun struct {
 	probe   string
 	pty     string
 	noClaim bool
+	claim   string
 }
+
+const e2eClaimOwner = "run 7 attempt 1 job go-macos-full-install\n"
 
 type e2eResult struct {
 	out     string
@@ -263,11 +266,14 @@ func runE2E(t *testing.T, run e2eRun) e2eResult {
 		t.Fatal(err)
 	}
 	claim := filepath.Join(dir, "install.claim")
+	if run.claim == "" {
+		run.claim = e2eClaimOwner
+	}
 	if !run.noClaim {
-		write("install.claim", "claimed\n", 0o600)
+		write("install.claim", run.claim, 0o600)
 	}
 	cmd := exec.Command("bash", filepath.Join(root, ".github", "scripts", "macos-e2e-tests.sh"), binary, program, program)
-	cmd.Env = append(os.Environ(), "PRIVILEGED_SUDO="+sudo, "E2E_ROOT_DIR="+library, "E2E_OWNER=", "E2E_PERSON=tester", "E2E_PTY="+pty,
+	cmd.Env = append(os.Environ(), "GITHUB_RUN_ID=7", "GITHUB_RUN_ATTEMPT=1", "GITHUB_JOB=go-macos-full-install", "PRIVILEGED_SUDO="+sudo, "E2E_ROOT_DIR="+library, "E2E_OWNER=", "E2E_PERSON=tester", "E2E_PTY="+pty,
 		"TASKTO_CI_INSTALL_CLAIM="+claim, "SUDOERS_FILE="+rules, "SUDOERS_DIR="+filepath.Join(dir, "sudoers.d"), "VISUDO="+visudo, "PERSON_SUDO_PROBE="+probe)
 	out, err := cmd.CombinedOutput()
 	after, readErr := os.ReadFile(rules)
@@ -417,16 +423,21 @@ func TestTheFullInstallScriptDoesNothingAndRemovesNothingWithoutTheJobsClaim(t *
 	needTools(t, "bash")
 	ran := "echo the test ran; exit 1\n"
 	uninstall := "echo the program ran >>\"$E2E_ROOT_DIR/program.log\"\nexit 0\n"
-	result := runE2E(t, e2eRun{body: ran + fullRunOutput, program: uninstall, noClaim: true})
-	if result.err == nil || strings.Contains(result.out, "the test ran") || !strings.Contains(result.out, "has not claimed") {
-		t.Errorf("a run with no claim was not refused before the test: %v\n%s", result.err, result.out)
-	}
-	entries, err := os.ReadDir(result.library)
-	if err != nil || len(entries) != 0 {
-		t.Errorf("a run with no claim touched the library: %v %v", entries, err)
-	}
-	if result.rules != rulesWithout {
-		t.Errorf("the rules changed:\n%s", result.rules)
+	for name, run := range map[string]e2eRun{
+		"no claim":               {body: ran + fullRunOutput, program: uninstall, noClaim: true},
+		"an earlier run's claim": {body: ran + fullRunOutput, program: uninstall, claim: "run 6 attempt 1 job go-macos-full-install\n"},
+	} {
+		result := runE2E(t, run)
+		if result.err == nil || strings.Contains(result.out, "the test ran") || !strings.Contains(result.out, "has not claimed") {
+			t.Errorf("%s: the run was not refused before the test: %v\n%s", name, result.err, result.out)
+		}
+		entries, err := os.ReadDir(result.library)
+		if err != nil || len(entries) != 0 {
+			t.Errorf("%s: the run touched the library: %v %v", name, entries, err)
+		}
+		if result.rules != rulesWithout {
+			t.Errorf("%s: the rules changed:\n%s", name, result.rules)
+		}
 	}
 }
 
@@ -593,6 +604,46 @@ func TestNodeDarwinBuildFailsUnlessTheSignatureIsValidHardenedAndNamed(t *testin
 		out, err := runNodeDarwinBuildWithFakes(t, tc.signature, tc.entitlements)
 		if err == nil || !strings.Contains(out, tc.want) {
 			t.Errorf("%s: %v\n%s", name, err, out)
+		}
+	}
+}
+
+func TestMacosWithoutSudoRestoreKeepsTheBackupWhenATargetIsNoLongerARegularFile(t *testing.T) {
+	needTools(t, "bash")
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	script := filepath.Join(root, ".github", "scripts", "macos-without-sudo.sh")
+	for name, replace := range map[string]func(string) error{
+		"a directory": func(path string) error { return os.Mkdir(path, 0o755) },
+		"a link":      func(path string) error { return os.Symlink(path+".elsewhere", path) },
+	} {
+		dir := t.TempDir()
+		rules := filepath.Join(dir, "sudoers")
+		if err := replace(rules); err != nil {
+			t.Fatal(err)
+		}
+		backup := filepath.Join(dir, "backup")
+		if err := os.Mkdir(backup, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for file, body := range map[string]string{"1.path": rules, "1.rules": rulesWithout} {
+			if err := os.WriteFile(filepath.Join(backup, file), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.Command("bash", script, "--restore")
+		cmd.Env = append(os.Environ(), "SUDOERS_FILE="+rules, "SUDOERS_DIR="+filepath.Join(dir, "none"), "SUDOERS_BACKUP_DIR="+backup)
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			t.Errorf("%s: a restore over it passed:\n%s", name, out)
+		}
+		if got, readErr := os.ReadFile(filepath.Join(backup, "1.rules")); readErr != nil || string(got) != rulesWithout {
+			t.Errorf("%s: the backup was not kept: %v", name, readErr)
+		}
+		if entries, _ := os.ReadDir(dir); len(entries) != 2 {
+			t.Errorf("%s: the restore wrote beside or inside the target: %v", name, entries)
+		}
+		if info, statErr := os.Lstat(rules); statErr == nil && info.Mode().IsRegular() {
+			t.Errorf("%s: the target was replaced by a regular file", name)
 		}
 	}
 }

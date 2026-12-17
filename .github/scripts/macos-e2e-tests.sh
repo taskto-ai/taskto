@@ -42,6 +42,7 @@ fake=$root_dir/taskto-ci-csrutil
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 read -r -a pty <<<"${E2E_PTY-script -q /dev/null}"
 claim=${TASKTO_CI_INSTALL_CLAIM-/private/var/db/taskto-ci-install.claim}
+claim_owner="run ${GITHUB_RUN_ID:-local} attempt ${GITHUB_RUN_ATTEMPT:-0} job ${GITHUB_JOB:-none}"
 installed=("$root_dir/LaunchDaemons/ai.taskto.node.plist" "$root_dir/Application Support/taskto/node/install.json")
 
 required=(
@@ -52,7 +53,11 @@ required=(
 	TestFullInstall/the_same_install_again_after_an_uninstall
 )
 
-if ! $as_root test -f "$claim"; then
+claimed() {
+	$as_root test -f "$claim" && [ "$($as_root cat "$claim")" = "$claim_owner" ]
+}
+
+if ! claimed; then
 	echo "this job has not claimed the node's production names (macos-ci-leftovers.sh claim-install), so the install is not run and nothing is removed" >&2
 	exit 1
 fi
@@ -62,7 +67,7 @@ log=$(mktemp)
 cleanup() {
 	local status=$? path left=0
 	set +e
-	if [ -x "$programs/taskto" ] && $as_root test -f "$claim"; then
+	if [ -x "$programs/taskto" ] && claimed; then
 		$as_root "${pty[@]}" "$programs/taskto" node uninstall >/dev/null 2>&1 </dev/null
 		for path in "${installed[@]}"; do
 			if [ -e "$path" ] || [ -L "$path" ]; then

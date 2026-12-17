@@ -30,7 +30,8 @@
 # Removing production names by name is only right for names the job itself made, so the job first runs
 # claim-install, which refuses (and records nothing) when a job, account or path of the node is already
 # there, and otherwise writes the claim, a file at TASKTO_CI_INSTALL_CLAIM (/private/var/db/taskto-ci-install.claim,
-# outside every directory this script lists, so it is never a leftover itself). Without the claim,
+# outside every directory this script lists, so it is never a leftover itself) holding this run's id, attempt
+# and job. A claim with any other owner, such as one an earlier run left, counts as none. Without the claim,
 # clean-install does what clean does and leaves the production names alone, and check-install still reports them.
 # The sudoers backup that macos-without-sudo.sh keeps (/Library/taskto-ci-sudoers) is never removed here,
 # since it is the only copy of the runner's rules: the job puts the rules back from it first, and a backup
@@ -45,6 +46,7 @@ as_root=${PRIVILEGED_SUDO-sudo}
 dscl_tool=${DSCL-dscl}
 fs_root=${FS_ROOT-}
 claim=${TASKTO_CI_INSTALL_CLAIM-/private/var/db/taskto-ci-install.claim}
+claim_owner="run ${GITHUB_RUN_ID:-local} attempt ${GITHUB_RUN_ATTEMPT:-0} job ${GITHUB_JOB:-none}"
 sudoers_backup_name=taskto-ci-sudoers
 directory_roots=("$fs_root/Library" "$fs_root/Library/Application Support" "$fs_root/Library/LaunchDaemons" "$fs_root/Library/LaunchAgents" "$fs_root/Library/Logs" "$fs_root/etc/newsyslog.d")
 directory_patterns=('^taskto-ci-[A-Za-z0-9-]+$' '^_taskto-ci-[A-Za-z0-9-]+$' '^taskto-ci-[A-Za-z0-9.-]+$' '^taskto-ci-[A-Za-z0-9.-]+$' '^taskto-ci-[A-Za-z0-9.-]+$' '^taskto-ci-[A-Za-z0-9.-]+$')
@@ -324,7 +326,7 @@ claim_install() {
     fail "$claim is already there: another run of this job claimed these names"
     return 0
   fi
-  if ! printf 'claimed by the full-install job\n' | "$as_root" tee "$claim" >/dev/null; then
+  if ! printf '%s\n' "$claim_owner" | "$as_root" tee "$claim" >/dev/null; then
     fail "could not write the claim at $claim"
   fi
 }
@@ -336,7 +338,7 @@ release_claim() {
 }
 
 claimed() {
-  "$as_root" test -f "$claim"
+  "$as_root" test -f "$claim" && [ "$("$as_root" cat "$claim")" = "$claim_owner" ]
 }
 
 case "${1:-}" in

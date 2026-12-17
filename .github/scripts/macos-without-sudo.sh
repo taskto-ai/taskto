@@ -19,6 +19,8 @@
 # them from there, and fails unless the person can then no longer run sudo without a password. Every
 # file is replaced by renaming a complete copy made beside it over it, so sudo never reads a half-written
 # one, and the copies are made so that a rewrite or a restore that dies leaves the original in place.
+# Only regular files are rewritten or restored: a link is left as it is, and a restore whose target is
+# no longer a regular file fails and keeps the backup.
 #
 # The command runs in the background and the script waits for it, because bash runs a trap only after
 # a foreground command ends: a TERM, INT or HUP puts the rules back at once, then stops the command.
@@ -50,6 +52,10 @@ child=
 
 replace_atomically() {
 	local source=$1 target=$2 staged
+	if [ -L "$target" ] || { [ -e "$target" ] && [ ! -f "$target" ]; }; then
+		echo "macos-without-sudo: $target is not a regular file" >&2
+		return 1
+	fi
 	staged=$(mktemp "$(dirname "$target")/.taskto-ci.XXXXXX") || return 1
 	if ! cp -p "$source" "$staged" || ! mv -f "$staged" "$target"; then
 		rm -f "$staged"
@@ -125,10 +131,10 @@ trap 'on_signal 130' INT
 trap 'on_signal 129' HUP
 
 candidates=()
-[ -f "$sudoers_file" ] && candidates+=("$sudoers_file")
+[ -f "$sudoers_file" ] && [ ! -L "$sudoers_file" ] && candidates+=("$sudoers_file")
 if [ -d "$sudoers_dir" ]; then
 	for file in "$sudoers_dir"/*; do
-		[ -f "$file" ] && candidates+=("$file")
+		[ -f "$file" ] && [ ! -L "$file" ] && candidates+=("$file")
 	done
 fi
 

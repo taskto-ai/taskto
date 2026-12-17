@@ -80,8 +80,13 @@ func newLeftoversRig(t *testing.T) *leftoversRig {
 
 func (r *leftoversRig) run(mode string) (string, error) {
 	r.t.Helper()
+	return r.runAs("7", mode)
+}
+
+func (r *leftoversRig) runAs(runID, mode string) (string, error) {
+	r.t.Helper()
 	cmd := exec.Command("bash", r.script, mode)
-	cmd.Env = append(os.Environ(), "PRIVILEGED_SUDO="+filepath.Join(r.dir, "sudo"), "DSCL="+filepath.Join(r.dir, "dscl"), "FS_ROOT="+r.fs,
+	cmd.Env = append(os.Environ(), "GITHUB_RUN_ID="+runID, "GITHUB_RUN_ATTEMPT=1", "GITHUB_JOB=go-macos-full-install", "PRIVILEGED_SUDO="+filepath.Join(r.dir, "sudo"), "DSCL="+filepath.Join(r.dir, "dscl"), "FS_ROOT="+r.fs,
 		"TASKTO_CI_INSTALL_CLAIM="+r.claim, "FAKE_LOADED="+r.loaded, "FAKE_DSCL="+r.dscl, "FAKE_LOG="+r.log)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
@@ -176,6 +181,29 @@ func TestCleanInstallLeavesTheNodesProductionNamesAloneWithoutTheJobsClaim(t *te
 	}
 	if r.exists(staged) {
 		t.Errorf("clean-install did not remove the job's own taskto-ci- names")
+	}
+}
+
+func TestCleanInstallLeavesTheProductionNamesAloneUnderAnEarlierRunsClaim(t *testing.T) {
+	r := newLeftoversRig(t)
+	if out, err := r.runAs("6", "claim-install"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	plist := r.put("Library/LaunchDaemons/ai.taskto.node.plist")
+	touch(t, filepath.Join(r.loaded, "system_ai.taskto.node"))
+	touch(t, filepath.Join(r.dscl, "Users"), "_taskto-node\n")
+	if out, err := r.runAs("7", "claim-install"); err == nil {
+		t.Errorf("a claim was made over an install that is already there:\n%s", out)
+	}
+	out, _ := r.runAs("7", "clean-install")
+	if !r.exists(plist) {
+		t.Errorf("clean-install removed an install under an earlier run's claim:\n%s", out)
+	}
+	if strings.Contains(r.logged(), "bootout system/ai.taskto.node") || strings.Contains(r.logged(), "-delete /Users/_taskto-node") {
+		t.Errorf("clean-install booted out or deleted the job or account under an earlier run's claim:\n%s", r.logged())
+	}
+	if !r.exists(r.claim) {
+		t.Errorf("the earlier run's claim was released by another run")
 	}
 }
 
