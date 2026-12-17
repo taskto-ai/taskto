@@ -1345,3 +1345,29 @@ test('only editable gallery copies with verified updates for this draft offer a 
   expect(calls.filter((c) => c.path.endsWith('/gallery-update'))).toHaveLength(3)
   expect(calls.every((c) => c.method === 'GET')).toBe(true)
 })
+
+test('an open Apps page stops advertising an update once the catalog no longer offers it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    let offered = true
+    fakeFetch({
+      'GET /api/workspaces/1/spaces': { body: spaces },
+      'GET /api/workspaces/1/spaces/2/apps?archived=true': { body: { apps: [app({ origin: 'gallery:a@1' })] } },
+      'GET /api/workspaces/1/spaces/3/apps?archived=true': { body: { apps: [] } },
+      'GET /api/workspaces/1/spaces/2/apps/1/gallery-update': () => ({
+        body: offered
+          ? { status: 'available', available: 3, draft_version: 1 }
+          : { status: 'unavailable', draft_version: 1 },
+      }),
+    })
+    render(<Routed />)
+    await screen.findByRole('link', { name: 'Review the update to Expenses, version 3' })
+    offered = false
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+    })
+    await waitFor(() => expect(screen.queryByRole('link', { name: /Review the update/ })).toBeNull())
+  } finally {
+    vi.useRealTimers()
+  }
+})

@@ -303,7 +303,7 @@ export function TemplatesPage({ workspace, destination }: { workspace: number; d
                   actions={
                     <div className="apps-actions">
                       <Vote
-                        key={`${workspace}-${tpl.vote_revision}`}
+                        key={`${workspace}-${tpl.id}`}
                         workspace={workspace}
                         template={tpl}
                         reload={gallery.reload}

@@ -44,6 +44,11 @@ func (s *Service) popularity(ctx context.Context, workspace, user int64, out *Li
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if _, member, err := auth.MemberRole(ctx, tx, workspace, user); err != nil {
+		return err
+	} else if !member {
+		return sql.ErrNoRows
+	}
 	st, ok, err := s.stateOf(ctx, tx)
 	if err != nil {
 		return err

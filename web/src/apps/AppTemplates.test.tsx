@@ -1088,3 +1088,29 @@ test('a reviewer needs the checklist and a message and can only download after a
     message: 'Looks good',
   })
 })
+
+test('a rejected vote keeps its error visible while the catalog reloads with a new revision', async () => {
+  window.history.replaceState(null, '', '/w/1/apps/templates')
+  let revision = 'old'
+  const path = '/api/workspaces/1/app-gallery'
+  fakeFetch({
+    ...base,
+    [`GET ${path}`]: () => ({
+      body: {
+        status: 'ok',
+        apps: [{ ...templates[1], id: 'tracker', name: 'Tracker', votes: 1, voted: false, vote_revision: revision }],
+      },
+    }),
+    [`PUT ${path}/tracker/vote`]: () => {
+      revision = 'new'
+      return { status: 404, body: { code: 'app_gallery_not_found', error: 'x' } }
+    },
+  })
+  render(<Routed />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Vote for Tracker (1)' }))
+  await screen.findByText('That gallery app doesn’t exist.')
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Vote for Tracker (1)' })).toHaveProperty('disabled', false),
+  )
+  expect(screen.getByText('That gallery app doesn’t exist.')).toBeTruthy()
+})

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -119,6 +120,10 @@ func (rt routes) reply(w http.ResponseWriter, r *http.Request, operator bool) {
 		m, _ := auth.MembershipFrom(r.Context())
 		u, _ := auth.UserFrom(r.Context())
 		err = rt.svc.popularity(r.Context(), m.WorkspaceID, u.ID, &out)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		apierr.Write(w, http.StatusNotFound, apierr.CodeWorkspaceNotFound, "workspace not found")
+		return
 	}
 	if CodeOf(err) == CodeListingChanging {
 		w.Header().Set("Retry-After", "1")

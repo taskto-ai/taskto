@@ -24,6 +24,8 @@ import { IconDialog } from './IconDialog'
 import { appPath, builderPath, openRunWindow } from './route'
 import './Apps.css'
 
+const UPDATE_RECHECK_MS = 5 * 60 * 1000
+
 type Open = 'rename' | 'icon' | 'move' | 'duplicate' | 'releases' | 'roles' | 'publish' | null
 
 function GalleryUpdateLink({
@@ -42,31 +44,42 @@ function GalleryUpdateLink({
   const [available, setAvailable] = useState<number>()
   useEffect(() => {
     const controller = new AbortController()
+    let timer: ReturnType<typeof setInterval> | undefined
     const check = async () => {
       try {
         const result = await api<AppGalleryUpdate>(`${base}/gallery-update`, { signal: controller.signal })
-        if (!controller.signal.aborted && result.status === 'available' && result.draft_version === app.version)
-          setAvailable(result.available)
+        if (controller.signal.aborted) return
+        setAvailable(
+          result.status === 'available' && result.draft_version === app.version ? result.available : undefined,
+        )
       } catch {
-        setAvailable(undefined)
+        if (!controller.signal.aborted) setAvailable(undefined)
       }
+    }
+    const start = () => {
+      void check()
+      timer = setInterval(() => void check(), UPDATE_RECHECK_MS)
     }
     const target = title.current
     if (target && typeof IntersectionObserver !== 'undefined') {
       const observer = new IntersectionObserver((entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           observer.disconnect()
-          void check()
+          start()
         }
       })
       observer.observe(target)
       return () => {
         controller.abort()
         observer.disconnect()
+        clearInterval(timer)
       }
     }
-    void check()
-    return () => controller.abort()
+    start()
+    return () => {
+      controller.abort()
+      clearInterval(timer)
+    }
   }, [base, app.version, title])
   return available ? (
     <ButtonLink
