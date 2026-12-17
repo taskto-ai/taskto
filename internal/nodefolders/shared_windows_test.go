@@ -50,8 +50,14 @@ func TestWindowsFolderListsReadsAndWrites(t *testing.T) {
 	if got, err := os.ReadFile(filepath.Join(r.shared, "out", "new.txt")); err != nil || string(got) != "replaced" {
 		t.Fatalf("the file holds %q, %v", got, err)
 	}
-	if entries := stagedEntries(r); len(entries) != 1 || !strings.HasSuffix(entries[0].Name(), ".done") {
+	entries := stagedEntries(r)
+	if len(entries) != 2 {
 		t.Fatalf("the upload area holds %v", entries)
+	}
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".done") {
+			t.Fatalf("the upload area holds %v", entries)
+		}
 	}
 }
 
