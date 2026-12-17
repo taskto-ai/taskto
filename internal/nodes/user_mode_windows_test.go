@@ -282,7 +282,7 @@ func TestWindowsUserSweepRemovesWhatATurnLeftInItsTempFolderAndNothingElse(t *te
 	account := filepath.Join(state.Path, "work", "abc")
 	left := filepath.Join(account, "tmp", "left")
 	keep := filepath.Join(account, "c1")
-	for _, dir := range []string{left, keep} {
+	for _, dir := range []string{filepath.Join(state.Path, "work"), account, filepath.Join(account, "tmp"), left, keep} {
 		if err := policy.EnsureDir(dir); err != nil {
 			t.Fatal(err)
 		}
