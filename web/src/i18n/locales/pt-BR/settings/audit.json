@@ -131,6 +131,7 @@
         "collection_link_revoked": "Link de coleção revogado",
         "personal_key_saved": "Chave pessoal guardada",
         "personal_key_deleted": "Chave pessoal removida",
+        "routine_admin_set": "Rotina ativada ou desativada por um administrador",
         "all_data_export_started": "Exportação dos dados de todos os espaços de trabalho iniciada",
         "data_export_started": "Exportação de dados iniciada",
         "workspace_export_started": "Exportação do espaço de trabalho iniciada",
@@ -167,7 +168,8 @@
         "node": "Computador",
         "publication": "Link publicado",
         "collection_link": "Link de coleção",
-        "personal_key": "Chave pessoal"
+        "personal_key": "Chave pessoal",
+        "routine": "Rotina"
       },
       "details": {
         "automatic": "Atualiza sozinha",

@@ -1060,6 +1060,23 @@ What keeps them inside the folder:
   login), and keeps the manifest's paths under a skipped entry out of `gone`. Past the file limit it stops
   and reports `truncated` with no `gone` at all, so no file is taken as removed because it wasn't reached.
 
+### The pre-check op
+
+A [routine's check command](api.md#routine-guardrails) is the one place a person's own shell command runs
+on the worker, so it goes through the same door as a CLI turn and never through the server's process.
+`Worker.Precheck` (and `Remote.Precheck`, over `POST /precheck/{user}` on the worker's socket) resolves
+the owner's account, is admitted like any helper run (so removing the account stops it), and starts
+`taskto cli-helper` with the `precheck` op as the owner's Unix user. The helper refuses root, sets
+`no_new_privs`, makes the owner's home, and runs `/bin/sh -c <command>` there with stdin closed, an
+environment of exactly `PATH`, `HOME`, `LANG` and `TMPDIR`, and its own process group, which is killed when
+the command ends, after 30 seconds, or when the server's side gives up (the helper watches its parent
+like any other). It keeps the first 8 KiB of the output and writes one JSON line: `exit`, `output`,
+`truncated`, `timed_out`. Exit status and output are the command's own; a helper that fails is an error,
+never an exit status, so a command's `exit 2` can't be mistaken for one. The command is 1 to 1000
+characters, valid UTF-8, with no control character but a line break or a tab. A strict `Remote` (the
+client of a paired computer's node) answers `ErrPrecheckUnsupported`: the node serves no such route, so a
+check never runs on a person's computer and the routine runs without it.
+
 ## Logins
 
 Each CLI's own login command, run by the worker as the user, in the user's config directory.

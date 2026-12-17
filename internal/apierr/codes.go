@@ -616,6 +616,14 @@ const (
 	CodeRoutineRunFailed        Code = "routine_run_failed"
 	CodeRoutineTimedOut         Code = "routine_timed_out"
 
+	CodeRoutinePrecheckInvalid     Code = "routine_precheck_invalid"
+	CodeRoutinePrecheckUnavailable Code = "routine_precheck_unavailable"
+	CodeRoutinePrecheckFailed      Code = "routine_precheck_failed"
+	CodeRoutinePrecheckTimedOut    Code = "routine_precheck_timed_out"
+	CodeRoutineNoPrecheck          Code = "routine_no_precheck"
+	CodeRoutineCheckBusy           Code = "routine_check_busy"
+	CodeRoutineAdminPaused         Code = "routine_admin_paused"
+
 	CodeRecordCollectionNotFound  Code = "record_collection_not_found"
 	CodeRecordCollectionExists    Code = "record_collection_exists"
 	CodeRecordCollectionChanged   Code = "record_collection_changed"

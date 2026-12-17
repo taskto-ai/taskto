@@ -74,9 +74,17 @@ export type Contract = [
   Is<Check<Gen.FolderSkill, Api.FolderSkill>>,
   Is<Check<Gen.FolderSkillApproval, Api.FolderSkillApproval>>,
   Is<Check<Gen.FolderSkillApprovalList, Api.FolderSkillApprovalList>>,
-  Is<Check<Gen.Routine, Api.Routine, 'notify' | 'last_run.state'>>,
+  Is<Check<Gen.Routine, Api.Routine, 'notify' | 'last_run.state' | 'paused_reason' | 'last_check.state'>>,
+  Is<Check<Gen.RoutineCheck, Api.RoutineCheck, 'state'>>,
+  Is<Check<Gen.AdminRoutine, Api.AdminRoutine, 'paused_reason' | 'last_run.state' | 'last_check.state'>>,
   Is<Check<Gen.RoutineRun, Api.RoutineRun, 'state'>>,
-  Is<Check<Gen.RoutineList, Api.RoutineList, 'routines[].notify' | 'routines[].last_run.state'>>,
+  Is<
+    Check<
+      Gen.RoutineList,
+      Api.RoutineList,
+      'routines[].notify' | 'routines[].last_run.state' | 'routines[].paused_reason' | 'routines[].last_check.state'
+    >
+  >,
   Is<Check<Gen.RoutineRuns, Api.RoutineRuns, 'runs[].state'>>,
   Is<Check<Gen.CapacityReport, Api.CapacityReport>>,
   Is<Check<Gen.ServerSettingsImpact, Api.ServerSettingsImpact, 'over[].unit' | 'removals[].unit'>>,

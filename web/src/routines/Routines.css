@@ -184,6 +184,19 @@
     color: var(--color-danger);
   }
 
+  .ui-routine-check-log {
+    margin: 0;
+    padding: var(--space-2);
+    max-block-size: 12rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    background: var(--color-surface-sunken, transparent);
+    border-radius: var(--radius-2, 4px);
+  }
+
   @container routines (max-width: 40rem) {
     .ui-routine-summary-facts {
       grid-template-columns: minmax(0, 1fr);

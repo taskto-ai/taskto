@@ -18,6 +18,7 @@ export type Tab =
   | 'members'
   | 'spaces'
   | 'audit'
+  | 'routines'
   | 'providers'
   | 'integrations'
   | 'integration-approvals'
@@ -148,6 +149,7 @@ export const TABS: readonly TabInfo[] = [
   { tab: 'members', label: 'settings.tabs.members', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'spaces', label: 'settings.tabs.spaces', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'audit', label: 'settings.tabs.audit', area: 'admin', group: 'settings.groups.workspace' },
+  { tab: 'routines', label: 'settings.tabs.routines', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'export', label: 'settings.tabs.export', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'providers', label: 'settings.scope.workspaceProviders', area: 'admin', group: 'settings.groups.features' },
   {

@@ -54,6 +54,7 @@ type helperRequest struct {
 	ExpiryDir    string            `json:"expiry_dir,omitempty"`
 	Expiry       Expiry            `json:"expiry"`
 	FileLimits   *FileLimits       `json:"file_limits,omitempty"`
+	Command      string            `json:"command,omitempty"`
 }
 
 func RunHelper() int {
@@ -96,6 +97,9 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 	layout := Layout{Root: req.LayoutRoot}
 	if strings.HasPrefix(req.Op, "browser") {
 		return runBrowserOp(req, layout, stdout)
+	}
+	if req.Op == "precheck" {
+		return runPrecheck(req, layout, stdout)
 	}
 	if strings.HasPrefix(req.Op, "files") {
 		return runFilesOp(req, layout, stdin, stdout)

@@ -11,6 +11,24 @@ export type AccessAppRoleImpact = {
   after: AppAccess
 }
 
+export type AdminRoutine = {
+  id: number
+  owner_id: number
+  owner_name: string
+  title: string
+  calendar: ScheduleCalendar
+  has_precheck: boolean
+  paused_at: string | null
+  paused_reason: string
+  next_run_at: string | null
+  last_run: RoutineRun | null
+  last_check: RoutineCheck | null
+}
+
+export type AdminRoutineList = {
+  routines: AdminRoutine[]
+}
+
 export type AgentPrivateMark = {
   path: string
   folder: boolean
@@ -2073,15 +2091,31 @@ export type Routine = {
   workspace_id: number
   title: string
   prompt: string
+  precheck: string
   calendar: ScheduleCalendar
   model: RoutinesModel
   notify: string
   paused_at: string | null
+  paused_reason: string
   next_run_at: string | null
   last_run: RoutineRun | null
+  last_check: RoutineCheck | null
   version: number
   created_at: string
   updated_at: string
+}
+
+export type RoutineCheck = {
+  state: string
+  exit: number | null
+  log: string
+  error_code: string
+  at: string
+}
+
+export type RoutineFix = {
+  title: string
+  prompt: string
 }
 
 export type RoutineList = {

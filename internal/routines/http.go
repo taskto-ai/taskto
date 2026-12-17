@@ -19,6 +19,7 @@ const maxRequestBody = 128 << 10
 type createRequest struct {
 	Title    string            `json:"title"`
 	Prompt   string            `json:"prompt"`
+	Precheck string            `json:"precheck"`
 	Calendar schedule.Calendar `json:"calendar"`
 	Model    Model             `json:"model"`
 	Notify   string            `json:"notify"`
@@ -27,6 +28,7 @@ type createRequest struct {
 type patchRequest struct {
 	Title    *string            `json:"title"`
 	Prompt   *string            `json:"prompt"`
+	Precheck *string            `json:"precheck"`
 	Calendar *schedule.Calendar `json:"calendar"`
 	Model    *Model             `json:"model"`
 	Notify   *string            `json:"notify"`
@@ -46,6 +48,47 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	mux.Handle("DELETE "+base+"/{routine}", member(s.handleDelete))
 	mux.Handle("GET "+base+"/{routine}/runs", member(s.handleRuns))
 	mux.Handle("POST "+base+"/{routine}/run", member(s.handleRunNow))
+	mux.Handle("POST "+base+"/{routine}/check", member(s.handleCheckNow))
+	mux.Handle("GET "+base+"/{routine}/fix", member(s.handleFix))
+	s.adminRoutes(mux, accounts)
+}
+
+func (s *Service) handleCheckNow(w http.ResponseWriter, r *http.Request) {
+	user, workspace := caller(r)
+	id, ok := routineID(r)
+	if !ok {
+		fail(w, r, ErrNotFound)
+		return
+	}
+	var body struct{}
+	if err := s.Owns(r.Context(), workspace, user, id); err != nil {
+		fail(w, r, err)
+		return
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	check, err := s.CheckNow(r.Context(), workspace, user, id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, check)
+}
+
+func (s *Service) handleFix(w http.ResponseWriter, r *http.Request) {
+	user, workspace := caller(r)
+	id, ok := routineID(r)
+	if !ok {
+		fail(w, r, ErrNotFound)
+		return
+	}
+	fix, err := s.Fix(r.Context(), workspace, user, id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, fix)
 }
 
 func (s *Service) handleRunNow(w http.ResponseWriter, r *http.Request) {

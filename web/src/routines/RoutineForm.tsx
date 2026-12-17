@@ -15,7 +15,17 @@ import { Notice } from '../ui/Notice'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
-import { bodyFrom, dayIndex, HOURS_MAX, modelKey, NOTIFY_MODES, PROMPT_MAX, type RoutineFields, WEEK } from './fields'
+import {
+  bodyFrom,
+  dayIndex,
+  HOURS_MAX,
+  modelKey,
+  NOTIFY_MODES,
+  PRECHECK_MAX,
+  PROMPT_MAX,
+  type RoutineFields,
+  WEEK,
+} from './fields'
 
 export type ZoneSource = 'profile' | 'browser' | 'utc'
 
@@ -148,6 +158,19 @@ export function RoutineForm({
         required
       >
         <Textarea rows={6} value={fields.prompt} onChange={(e) => set({ prompt: e.target.value })} disabled={busy} />
+      </Field>
+      <Field
+        label={t('routines.form.precheck')}
+        hint={t('routines.form.precheckHelp', { max: PRECHECK_MAX, count: [...fields.precheck].length })}
+      >
+        <Textarea
+          rows={2}
+          maxLength={PRECHECK_MAX}
+          spellCheck={false}
+          value={fields.precheck}
+          onChange={(e) => set({ precheck: e.target.value })}
+          disabled={busy}
+        />
       </Field>
       <fieldset className="ui-routine-days" disabled={busy}>
         <legend>{t('routines.form.days')}</legend>
