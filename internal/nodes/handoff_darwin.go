@@ -14,6 +14,8 @@ import (
 
 var ErrHandoffPolicy = errors.New("protected handoff policy unavailable or insufficient")
 
+var csrutilPath = "/usr/bin/csrutil"
+
 var ErrNodeNotProtected = errors.New("node process is not protected")
 
 const (
@@ -23,7 +25,6 @@ const (
 	csDebugged     uint32 = 0x10000000
 	pTraced        int32  = 0x00000800
 
-	csrutilPath     = "/usr/bin/csrutil"
 	csrutilBudget   = 5 * time.Second
 	sipEnabledReply = "System Integrity Protection status: enabled.\n"
 )

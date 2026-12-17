@@ -96,41 +96,7 @@ func newActivationWith(t *testing.T, scenario clitest.Scenario, o activationOpti
 	if !o.user {
 		a.account = cliowner.Account{User: e.node.UserID, Identity: e.node.Identity}
 	}
-	db := e.s.db
-	key, err := serverkey.Load(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	spaces := access.New(db, nil)
-	tools := agenttools.New(agenttools.Options{
-		DB: db, Key: key, Access: spaces, Boards: boards.New(db, spaces), Apps: apps.New(db, spaces),
-		Knowledge: knowledge.New(filepath.Join(t.TempDir(), "data"), knowledge.Options{}),
-	})
-	server, err := cliworker.New(cliworker.Config{Layout: cliworker.Layout{Root: filepath.Join(t.TempDir(), "cli")}, Bins: map[cliworker.CLI]string{}, Path: "/usr/bin:/bin", StopGrace: time.Second, UnsafePrivileged: os.Geteuid() == 0})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(server.Close)
-	a.cli = cliaccounts.New(db, cliaccounts.LocalUnsafe, cliaccounts.LocalWorker(server))
-	t.Cleanup(a.cli.Close)
-	a.cli.SetNodeTools(key)
-	a.cli.SetNodes(e.s)
-	mcp := mcpserver.ForNodes("test", tools)
-	e.s.SetTools(func(ctx context.Context, node int64, token string) (http.Handler, error) {
-		admit, err := a.cli.NodeTools(ctx, node, token)
-		if err != nil {
-			return nil, err
-		}
-		bound := mcp.Bind(mcpserver.NodeAdmit(admit))
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			body, _ := io.ReadAll(r.Body)
-			r.Body = io.NopCloser(bytes.NewReader(body))
-			if bytes.Contains(body, []byte(`"tools/call"`)) {
-				a.toolCalls.Add(1)
-			}
-			bound.ServeHTTP(w, r)
-		}), nil
-	})
+	a.wireServer()
 	if !o.user {
 		a.addCLIAccount()
 	}
@@ -183,6 +149,46 @@ func newActivationWith(t *testing.T, scenario clitest.Scenario, o activationOpti
 	clitest.SignIn(t, "claude", d.Config(cliworker.Claude))
 	clitest.WriteScenario(t, d.Config(cliworker.Claude), scenario)
 	return a
+}
+
+func (a *activation) wireServer() {
+	a.t.Helper()
+	t, e := a.t, a.tunnelEnv
+	db := e.s.db
+	key, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaces := access.New(db, nil)
+	tools := agenttools.New(agenttools.Options{
+		DB: db, Key: key, Access: spaces, Boards: boards.New(db, spaces), Apps: apps.New(db, spaces),
+		Knowledge: knowledge.New(filepath.Join(t.TempDir(), "data"), knowledge.Options{}),
+	})
+	server, err := cliworker.New(cliworker.Config{Layout: cliworker.Layout{Root: filepath.Join(t.TempDir(), "cli")}, Bins: map[cliworker.CLI]string{}, Path: "/usr/bin:/bin", StopGrace: time.Second, UnsafePrivileged: os.Geteuid() == 0})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.Close)
+	a.cli = cliaccounts.New(db, cliaccounts.LocalUnsafe, cliaccounts.LocalWorker(server))
+	t.Cleanup(a.cli.Close)
+	a.cli.SetNodeTools(key)
+	a.cli.SetNodes(e.s)
+	mcp := mcpserver.ForNodes("test", tools)
+	e.s.SetTools(func(ctx context.Context, node int64, token string) (http.Handler, error) {
+		admit, err := a.cli.NodeTools(ctx, node, token)
+		if err != nil {
+			return nil, err
+		}
+		bound := mcp.Bind(mcpserver.NodeAdmit(admit))
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			if bytes.Contains(body, []byte(`"tools/call"`)) {
+				a.toolCalls.Add(1)
+			}
+			bound.ServeHTTP(w, r)
+		}), nil
+	})
 }
 
 func (a *activation) addCLIAccount() {

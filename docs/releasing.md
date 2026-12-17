@@ -76,7 +76,10 @@ environment `node-release`, and uploads to that release what a paired computer n
   (which also holds `taskto-node.exe`), for exactly five targets: `linux/amd64`, `linux/arm64`,
   `darwin/arm64`, `windows/amd64` and `windows/arm64`. There is no `darwin/amd64` build. Each is
   built without cgo and with `-trimpath`, with the version in the program, by
-  `.github/scripts/node-release.sh`;
+  `.github/scripts/node-release.sh`; the `darwin/arm64` program is built and signed ad hoc with the
+  hardened runtime on a macOS runner by the workflow's `node-darwin` job
+  (`.github/scripts/node-darwin-build.sh`, also run by CI macOS as a dry run), and `node-release.sh`
+  refuses to pack that target from any other program. Developer ID signing and notarization come later;
 - `SHA256SUMS`, with the archives and the two installers;
 - `manifest.json` and `manifest.json.sig`: the version, the protocol, the times it was
   published and expires (400 days) and each file's name, size and SHA-256, and a detached Ed25519

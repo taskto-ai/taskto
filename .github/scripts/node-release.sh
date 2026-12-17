@@ -7,6 +7,9 @@
 #   node-release.sh vMAJOR.MINOR.PATCH OUTDIR
 #
 # NODE_RELEASE_UNSIGNED=1 writes SHA256SUMS only and needs no key, which the tests use for a dry run.
+# NODE_RELEASE_DARWIN_BINARY is the macOS program that .github/scripts/node-darwin-build.sh built and signed
+# on a macOS runner; a release (no NODE_RELEASE_UNSIGNED) of darwin/arm64 refuses to go on without it,
+# since codesign is the only thing that can give the program its hardened runtime.
 # NODE_RELEASE_TARGETS (space separated os/arch, all five by default) narrows the build, which
 # the tests use to make a dry run on one target.
 set -euo pipefail
@@ -23,6 +26,15 @@ for target in $targets; do
 	name=taskto
 	[ "$goos" = windows ] && name=taskto.exe
 	mkdir -p "$bins/${goos}_${goarch}"
+	if [ "$target" = darwin/arm64 ] && [ "${NODE_RELEASE_UNSIGNED:-}" != 1 ]; then
+		darwin=${NODE_RELEASE_DARWIN_BINARY:-}
+		if [ -z "$darwin" ] || [ ! -f "$darwin" ] || [ -L "$darwin" ]; then
+			echo "node-release: darwin/arm64 needs the program node-darwin-build.sh signed (NODE_RELEASE_DARWIN_BINARY)" >&2
+			exit 1
+		fi
+		install -m 755 "$darwin" "$bins/${goos}_${goarch}/$name"
+		continue
+	fi
 	CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch go build -trimpath -tags nospeechlib \
 		-ldflags "-s -w -X main.version=$version" -o "$bins/${goos}_${goarch}/$name" ./cmd/taskto
 done

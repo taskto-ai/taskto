@@ -15,8 +15,10 @@
 # characters, as the updater (deploy/taskto-update.sh) reads one. The inputs reach shell
 # commands only as environment variables, never in the command line itself.
 #
-# After the release exists, the node-assets job builds the paired computers' node for five targets,
-# signs its manifest in the protected node-release environment and uploads the assets to that
+# After the release exists, the node-darwin job builds the macOS node on a macOS runner and signs it ad hoc
+# with the hardened runtime (.github/scripts/node-darwin-build.sh, which CI macOS also runs as a dry run),
+# and the node-assets job builds the paired computers' node for the other four targets, takes that signed
+# program for darwin/arm64, signs its manifest in the protected node-release environment and uploads the assets to that
 # release (docs/releasing.md#the-nodes-assets). It never creates or moves a tag, and the
 # signing key is the environment's secret NODE_RELEASE_SIGNING_KEY, never a file of the repository.
 #
@@ -136,9 +138,36 @@ jobs:
           gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           gh workflow run images.yml --ref "$VERSION"
 
+  node-darwin:
+    name: Build and sign the macOS node's program
+    needs: release
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the program and sign it ad hoc with the hardened runtime
+        run: |
+          mkdir "$RUNNER_TEMP/node-darwin"
+          bash .github/scripts/node-darwin-build.sh "$VERSION" "$RUNNER_TEMP/node-darwin/taskto"
+      - name: Keep the signed program for the node-assets job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: node-darwin-arm64
+          path: ${{ runner.temp }}/node-darwin/taskto
+          if-no-files-found: error
+          retention-days: 1
+
   node-assets:
     name: Build, sign and upload the node's release assets
-    needs: release
+    needs: [release, node-darwin]
     runs-on: ubuntu-24.04
     concurrency:
       group: node-assets-${{ github.run_id }}
@@ -158,7 +187,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Take the macOS program the node-darwin job signed
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: node-darwin-arm64
+          path: ${{ runner.temp }}/node-darwin
       - name: Build the archives, the checksums, the installers and the signed manifest
+        env:
+          NODE_RELEASE_DARWIN_BINARY: ${{ runner.temp }}/node-darwin/taskto
         run: |
           mkdir "$RUNNER_TEMP/node-assets"
           bash .github/scripts/node-release.sh "$VERSION" "$RUNNER_TEMP/node-assets"

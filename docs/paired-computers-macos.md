@@ -1,7 +1,11 @@
 # Paired computers on macOS
 
-> **Status: design only, with the owner's answers to its [questions](#decided-by-the-owner)
-> (2026-12-15). Nothing here is built yet.**
+> **Status: built (2026-12-17), with the owner's answers to its [questions](#decided-by-the-owner)
+> (2026-12-15). Every slice is on `main`: `sudo taskto node install`, `update`, `uninstall`, `doctor`
+> and `pair`, and the supervisor, gate and node the daemon starts, work on macOS 14 or later on Apple
+> silicon. Developer ID signing and notarization are later; the text below is the design the code
+> follows, and [What was built, and how it differs](#what-was-built-and-how-it-differs) lists where it
+> does not.**
 
 The only build is `darwin/arm64`: macOS 14 or later on Apple silicon. Intel Macs and older releases are
 not supported.
@@ -108,7 +112,7 @@ The counts are 45 files in `internal/nodes`, 6 in `cmd/taskto`, 6 in `internal/c
 | File | Class | macOS mechanism |
 |---|---|---|
 | `gate_bootstrap_linux.go`, `gate_runtime_linux.go`, `node_browser_linux.go`, `node_cli_linux.go`, `node_installer_linux.go`, `node_settings_linux.go` | A | dispatch and flags only (signals, no system call of their own); they move with the `nodes` package |
-| `gate_bootstrap_other.go`, `gate_runtime_other.go`, `node_installer_other.go` (`!linux` stubs) | A | stay `!linux` until the last slice, so a macOS binary keeps saying "needs Linux" while the port is built; then `!linux && !darwin` |
+| `gate_bootstrap_other.go`, `gate_runtime_other.go`, `node_installer_other.go` (`!linux` stubs) | A | `!linux && !darwin` (slice 15). `gate_bootstrap_unix.go`, `gate_protected_unix.go` and the Linux command tests (renamed `_unix_test.go`) are shared files with a `linux \|\| darwin` tag, with a small per-OS file for what differs (`gate_protected_linux.go`, `gate_protected_darwin.go`); the Linux account commands `internal-node-installer` and `internal-node-setup` stay Linux's, and a Mac is told to run `sudo taskto node install` |
 
 ### `internal/cliworker` and `internal/browser`
 
@@ -1025,7 +1029,7 @@ has one and fails, never skips, when it is not what the test says it is.
     their tests. Tested in the macOS job with the real Chrome the runner has, headless where it has no
     session: the `--remote-debugging-pipe` descriptors, Chrome exiting when the pipe closes, the private-address
     refusals through a real Chrome. About 450 lines. Depends on 1, 10.
-15. **Wire the commands, sign and document.** `cmd/taskto` stubs become `!linux && !darwin` so `taskto node`
+15. **Wire the commands, sign and document (built).** `cmd/taskto` stubs become `!linux && !darwin` so `taskto node`
     works on macOS; the release workflow's ad-hoc macOS signing with the runtime flag, for `darwin/arm64`
     only (Developer ID and notarization come later); the `docs/install.md` section; this note and the
     main note move from design to status. Tested by one end-to-end job on `macos-latest`: install, pair
@@ -1046,3 +1050,31 @@ has one and fails, never skips, when it is not what the test says it is.
 
 Slices 13 and 14 touch different files and can be written at once. Slices 2, 3, 8 and 12 touch different files and can be written at once; slices 4, 6 and 7 touch different
 files and the same package, so they merge in any order.
+
+## What was built, and how it differs
+
+Slice 15 wired the commands and added the release signing and the full-install job. Where it is not
+what the slice's text said:
+
+- **`sudo taskto node update`.** The update is the daemon's, so it takes root: `taskto node update` run
+  as the person is the user mode's update, and run with `sudo` it is this note's. Linux's protected node
+  has no update command, so there root's `update` is still refused.
+- **The release's program is signed on a Mac.** `codesign` is the only thing that can set the runtime flag, so the
+  Release workflow's `node-darwin` job builds and signs `darwin/arm64` on a macOS runner with
+  `.github/scripts/node-darwin-build.sh` (ad hoc, `--options runtime`, the identifier `ai.taskto.node`, checked
+  for a valid signature, the flag and no `get-task-allow`) and hands it to `node-assets`, which refuses to
+  pack `darwin/arm64` from anything else. CI macOS runs the same script as a dry run. The install still re-signs
+  its copy when the flag is missing.
+- **The full-install job.** `go-macos-full-install` installs the node for real on a hosted runner
+  (`internal/nodes/full_install_darwin_test.go`, `.github/scripts/macos-e2e-tests.sh`): a program built
+  with the CI-only build tag `taskto_ci_sip` (`internal/nodes/sip_ci_darwin.go`, which only points the
+  System Integrity Protection check at a fake `csrutil` that says "enabled", since a hosted runner has it off and
+  the system's own `csrutil` cannot be replaced) installs the daemon, so the real supervisor starts the real gate as
+  `_taskto-node` and the real node in the runner's session, and the gate hands the node its tunnel to a
+  server in the test; a turn runs a fake CLI on the node; the node is killed and the supervisor starts it again;
+  `doctor` runs; uninstall removes everything; the whole run is done twice, and an install of a program built
+  without the tag is shown refused. No release is built with that tag, and a test checks that.
+- **What the job does not show.** The fake CLI is not signed in, so the turn ends with its "please log in" answer: it
+  shows the turn reached the program on the node, started in the person's folder, not an answer. A Keychain login and a
+  Chrome window need a person, and the hardened runtime's refusal of a debugger with System Integrity Protection on
+  was checked once on a real Mac ([Spike results](#spike-results)).

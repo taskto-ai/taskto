@@ -22,7 +22,7 @@ const (
 	socketCloseOnExec      = 0
 )
 
-var ErrMacOSUnsupported = errors.New("the paired-computer node needs Linux until the macOS port is finished")
+var errGateStateEntryLinuxOnly = errors.New("the gate state entry check belongs to the Linux doctor")
 
 var nodeStateSteps = []nodeStateStep{
 	{"Library", ownedNotWritable},
@@ -78,7 +78,7 @@ func enableSocketCredentials(int) error {
 }
 
 func checkGateStateEntryWith(string, supervisorMetadata, uint32, uint32, func(string) error) error {
-	return ErrMacOSUnsupported
+	return errGateStateEntryLinuxOnly
 }
 
 func DiscoverDisplay() ([]string, error) {
