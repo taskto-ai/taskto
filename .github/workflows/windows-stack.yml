@@ -11,6 +11,8 @@ on:
       - "internal/cliworker/**"
       - "internal/cliaccounts/nodewait*.go"
       - "internal/nodes/*windows*.go"
+      - "cmd/taskto/*windows*.go"
+      - "cmd/taskto/main.go"
       - ".github/workflows/windows-stack.yml"
 
 permissions:
@@ -34,13 +36,20 @@ jobs:
         env:
           TASKTO_CHROME_TEST: "1"
         run: go test -count=1 -v ./internal/browser -run '^TestWindowsChromeGuard$'
+      - name: Build the console program and the keeper
+        shell: bash
+        run: |
+          go build -o "$RUNNER_TEMP/taskto.exe" ./cmd/taskto
+          go build -ldflags=-H=windowsgui -o "$RUNNER_TEMP/taskto-node.exe" ./cmd/taskto
       - shell: bash
         run: |
           go vet ./internal/privcheck ./internal/win*/
           go test -count=1 -v ./internal/privcheck -run '^TestWindows'
           go test -count=1 -v ./internal/win*/
           go test -count=1 -v ./internal/cliworker -run '^TestWindowsStream'
-          go test -count=1 -v ./internal/nodes -run '^TestWindowsGate'
+          go test -count=1 -v ./internal/nodes -run '^TestWindows(Gate|User|Keeper)'
+          go test -count=1 -v ./internal/cliworker -run '^Test(ApprovalHook|WindowsPolicy|WindowsWithin)'
+          go test -count=1 -v ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers|WindowsDispatches)'
   server:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -1,8 +1,14 @@
 # Paired computers on Windows
 
-> **Status — build and CI only.** The Windows binary prints its version and refuses to start
-> the server, a worker or a paired computer. Pairing still needs Linux. The remaining slices
-> describe the design with the [owner's decisions](#decided-by-the-owner) of 2026-12-15.
+> **Status.** The Windows binary runs a paired computer **in user mode**, as the person and with
+> no administrator rights (`taskto node install`, `pair`, `serve`, `unpair`, `uninstall` and
+> `doctor`, and the keeper `taskto-node.exe`; see
+> [paired-computers-user-mode.md](paired-computers-user-mode.md#windows-a-per-user-startup-entry)).
+> CLI turns on Windows run Claude Code only, and the browser on Windows is the next slice. The
+> protected install described in this note (the supervisor service and the gate's account) is
+> built as libraries and tests, and `taskto node install` run on Windows doesn't use it. The
+> server and the other commands still refuse to start on Windows. The remaining slices describe
+> the design with the [owner's decisions](#decided-by-the-owner) of 2026-12-15.
 
 [paired-computers.md](paired-computers.md) describes a paired computer and builds it on Linux with
 systemd. This note is the Windows port, written the way that note was: before any code, with every

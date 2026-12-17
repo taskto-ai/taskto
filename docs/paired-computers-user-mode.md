@@ -1,7 +1,8 @@
 # Paired computers in user mode: a node that runs as the person
 
 > **Status: design, with a slice plan and the [owner's decisions](#decided-by-the-owner) of
-> 2026-12-16. Nothing here is built yet.** This is the first install
+> 2026-12-16. Slices 1 and 4 are built (Linux, macOS and Windows run `taskto node serve` and
+> `pair` as the person); the rest is not.** This is the first install
 > of a paired computer on macOS, Linux and Windows. It needs no administrator rights. The
 > hardened install of [paired-computers.md](paired-computers.md) (a root supervisor, a gate under
 > a second account, the protected handoff) becomes the optional **protected** install. It is
@@ -780,14 +781,33 @@ mode and can start today.
   socket in the private state directory, as the Windows note's IPC table says.
 - The separator-aware read-only policy ([Turns](#turns)) and the Windows elevation warning in
   consent and doctor ([Pairing](#pairing)).
+- **Built in this slice.** `internal/nodes/user_mode_windows.go` (the state under
+  `%LOCALAPPDATA%\taskto\node` and the credential on `winsec`, the instance lock, `serve`,
+  `pair` and `unpair`, which share `user_mode.go` with Unix), `node_options_windows.go` (the
+  worker: `cliworker.WindowsNode` on the held `claude.exe`, and the start sweep of leftover turn
+  folders), `keeper_windows.go` and `user_install_windows.go` (the keeper, install, uninstall and
+  doctor). The keeper ends the node with its own job (`winproc.EndChildrenWithThisProcess`), starts it
+  with an environment of `SystemRoot` and `windir` only, and writes `logs\node.log`, capped.
+  Install copies `taskto.exe` and the `taskto-node.exe` that sits beside it into `bin\`, writes the
+  Run value as `REG_EXPAND_SZ` from a fixed template, and starts the keeper. Uninstall stops it
+  through a named event only the person's SID may open, then removes the value and the programs
+  (and the pairing with `--forget`).
+- **Not in this slice.** The browser on Windows (`NewWindowsBrowserAPI` is not mounted on the
+  node's routes yet: that is slice 5, with a real Chrome), `taskto node settings` and `update`
+  (slice 6), and the CLIs other than Claude Code. A Windows turn asks for permission through
+  Claude Code's own prompt on its standard input and output. `taskto.exe cli-approve` and
+  `cli-helper` are dispatched on Windows, and the approval hook's transport is an `AF_UNIX` socket
+  in the private state directory (`internal/cliworker/approve.go`), but no Windows turn installs a
+  hook yet.
 - **Tests on `windows-latest`:** the in-process pair end to end as in slice 1 (pair, connect, a
-  CLI turn with the fake CLIs, the revoke). **A real child approval goes through the official
-  entry point**: a fake CLI's hook runs `taskto.exe cli-approve`, the question reaches the test
-  server, and the answer comes back. An out-of-folder path on the same volume is asked, not
-  allowed. The elevation warning shows. The keeper restarts a killed node, and its exit ends
-  the node's job. The Run value and the files are removed by uninstall. The runner's elevated token
-  is refused, and a child started with a `LUA_TOKEN`-filtered token passes (the Windows note's
-  harness).
+  CLI turn with the fake CLIs, the revoke). **The approval hook goes through the official entry
+  point**: `taskto.exe cli-approve` runs, the question reaches a worker's Unix socket, and the
+  answer comes back, and a missing worker is a denial. An out-of-folder path on the same volume
+  is asked, not allowed. The elevation warning shows in consent for Windows and only for Windows,
+  and in doctor for an account in Administrators. The keeper restarts a killed node, and its exit
+  ends the node's job. The Run value and the files are removed by uninstall. The runner's elevated
+  token is refused, and a child started with a `LUA_TOKEN`-filtered token passes (the Windows
+  note's harness).
 
 ### 5. The browser on Windows
 

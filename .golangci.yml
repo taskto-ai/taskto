@@ -51,7 +51,7 @@ linters:
       # in the same file is still checked, and a changed line has to be looked at again.
       # Windows job limits and process attributes use pointer and byte count pairs.
       # CreateRestrictedToken takes the disabled SID and an output token by address.
-      - path: '^internal/winproc/(job_windows|start_windows_test)\.go$'
+      - path: '^internal/winproc/(job_windows|keeper_windows|start_windows_test)\.go$'
         linters: [gosec]
         text: 'G103'
         source: '(set|query)JobInformation\(job, windows\.JobObject(ExtendedLimitInformation|BasicUIRestrictions), unsafe\.Pointer\(&(info|ui)\), unsafe\.Sizeof\((info|ui)\)\)'
@@ -59,6 +59,21 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'proc\.Call\(uintptr\(token\), disableMaxPrivilege, 1, uintptr\(unsafe\.Pointer\(&disable\)|attrs\.Update\((windows\.PROC_THREAD_ATTRIBUTE_HANDLE_LIST|jobList), unsafe\.Pointer\(&(handles\[0\]|job)\)'
+      # The keeper starts the node as taskto.exe beside itself, found by os.Executable and held
+      # open by winsec.WithProgram, with fixed arguments, and writes its log in the node's own
+      # private state directory. The installer copies the program it runs from.
+      - path: '^internal/nodes/keeper_windows\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), program, h\.args\.\.\.\)'
+      - path: '^internal/nodes/keeper_windows\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'return os\.OpenFile\(path, os\.O_WRONLY\|os\.O_APPEND\|os\.O_CREATE, 0o600\)'
+      - path: '^internal/nodes/user_install_windows\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'f, err := os\.Open\(from\)'
       # The macOS gate reads the peer's 32-byte audit token with getsockopt (LOCAL_PEERTOKEN):
       # x/sys has no wrapper that returns binary bytes, so the call passes the address of a
       # fixed array of eight words and its exact size (internal/nodes/peer_cred_darwin.go).

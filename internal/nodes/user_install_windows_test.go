@@ -1,0 +1,266 @@
+package nodes
+
+import (
+	"bytes"
+	"crypto/rand"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+)
+
+type installProbe struct {
+	launched []string
+	said     []string
+}
+
+func testInstaller(t *testing.T) (userInstaller, *installProbe) {
+	t.Helper()
+	state := windowsUserState(t)
+	host, _ := windowsUserHost(state)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := t.TempDir()
+	keeper := filepath.Join(source, userKeeperName)
+	if err := os.WriteFile(keeper, body, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := `Software\TasktoTest\` + rand.Text()
+	t.Cleanup(func() {
+		_ = registry.DeleteKey(registry.CURRENT_USER, path)
+		_ = registry.DeleteKey(registry.CURRENT_USER, `Software\TasktoTest`)
+	})
+	probe := &installProbe{}
+	return userInstaller{
+		userHost: host,
+		keeper:   keeperHost{state: state, event: keeperTestEvent()},
+		entry:    runEntry{path: path, name: runValueName},
+		source:   func() (string, string, error) { return exe, keeper, nil },
+		launch:   func(path string) error { probe.launched = append(probe.launched, path); return nil },
+		admin:    func() bool { return false },
+		out:      func(line string) { probe.said = append(probe.said, line) },
+	}, probe
+}
+
+func TestWindowsUserInstallCopiesBothProgramsPrivatelyWritesTheRunValueAndStartsTheKeeper(t *testing.T) {
+	i, probe := testInstaller(t)
+	for range 2 {
+		if err := i.install(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := i.state.policy().CheckDir(i.binDir()); err != nil {
+		t.Fatal(err)
+	}
+	if checked, err := i.checkProgram(); !checked || err != nil {
+		t.Fatalf("the installed programs are not the person's private files: %v", err)
+	}
+	value, err := i.entry.get()
+	want := `"` + i.keeperPath() + `" keep`
+	if err != nil || value != want || value != i.value() {
+		t.Fatalf("the Run value is %q (%v), want %q", value, err, want)
+	}
+	if len(probe.launched) != 2 || probe.launched[0] != i.keeperPath() {
+		t.Fatalf("the keeper was started as %v", probe.launched)
+	}
+}
+
+func TestWindowsUserRunValueNamesLocalAppDataWhenTheStateIsThere(t *testing.T) {
+	root, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := userInstaller{userHost: userHost{state: &NodeState{Path: filepath.Join(root, "taskto", "node"), root: root}}}
+	if got, want := i.value(), `"%LOCALAPPDATA%\taskto\node\bin\taskto-node.exe" keep`; got != want {
+		t.Fatalf("the Run value is %q, want %q", got, want)
+	}
+	if got := productionRunEntry(); got.path != `Software\Microsoft\Windows\CurrentVersion\Run` || got.name != "taskto-node" {
+		t.Fatalf("the production entry is %+v", got)
+	}
+}
+
+func TestWindowsUserInstallRefusesWithoutTheKeeperBesideTheProgramAndWritesNothing(t *testing.T) {
+	i, probe := testInstaller(t)
+	i.source = func() (string, string, error) {
+		exe, _ := os.Executable()
+		return exe, filepath.Join(t.TempDir(), userKeeperName), nil
+	}
+	if err := i.install(); !errors.Is(err, errInstallSource) {
+		t.Fatalf("install: %v", err)
+	}
+	if _, err := i.entry.get(); err == nil || len(probe.launched) != 0 {
+		t.Fatalf("a refused install left a Run value or a keeper: %v %v", err, probe.launched)
+	}
+}
+
+func TestWindowsUserInstallRefusesWhenElevatedOrBesideAProtectedInstall(t *testing.T) {
+	for name, refuse := range map[string]func(*userInstaller){
+		"privileges": func(i *userInstaller) { i.privileges = func() error { return errors.New("elevated") } },
+		"protected":  func(i *userInstaller) { i.protected = func() error { return errUserModeProtected } },
+	} {
+		t.Run(name, func(t *testing.T) {
+			i, probe := testInstaller(t)
+			refuse(&i)
+			if err := i.install(); err == nil {
+				t.Fatal("install was allowed")
+			}
+			if _, err := i.entry.get(); err == nil || len(probe.launched) != 0 {
+				t.Fatalf("a refused install left a Run value or a keeper: %v %v", err, probe.launched)
+			}
+			if _, err := os.Stat(i.binDir()); err == nil {
+				t.Fatal("a refused install made the program folder")
+			}
+		})
+	}
+}
+
+func TestWindowsUserUninstallRemovesTheRunValueAndTheProgramsAndKeepsThePairingUnlessForgotten(t *testing.T) {
+	i, probe := testInstaller(t)
+	if err := i.install(); err != nil {
+		t.Fatal(err)
+	}
+	writeWindowsRecord(t, i.state, windowsUserRecord())
+	for range 2 {
+		if err := i.uninstall(false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := i.entry.get(); !errors.Is(err, registry.ErrNotExist) {
+		t.Fatalf("the Run value is still there: %v", err)
+	}
+	for _, name := range []string{userProgramName, userKeeperName} {
+		if _, err := i.state.policy().Open(i.binDir(), name); err == nil {
+			t.Fatalf("%s is still installed", name)
+		}
+	}
+	if _, got := i.state.store().load(); got != recordPaired {
+		t.Fatalf("uninstall without --forget left the pairing as %v", got)
+	}
+	if err := i.uninstall(true); err != nil {
+		t.Fatal(err)
+	}
+	if _, got := i.state.store().load(); got != recordUnpaired {
+		t.Fatalf("uninstall --forget left the pairing as %v", got)
+	}
+	if len(probe.said) == 0 {
+		t.Fatal("uninstall said nothing")
+	}
+}
+
+func holdKeeper(t *testing.T, i userInstaller) {
+	t.Helper()
+	f, err := i.state.policy().Lock(i.state.Path, keeperLockName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+}
+
+func doctorOutput(t *testing.T, i userInstaller) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	err := i.doctor(&out)
+	return out.String(), err
+}
+
+func TestWindowsUserDoctorSaysOkForAHealthyInstallAndNotCheckedForWhatItCannotSee(t *testing.T) {
+	i, _ := testInstaller(t)
+	if err := i.install(); err != nil {
+		t.Fatal(err)
+	}
+	holdKeeper(t, i)
+	out, err := doctorOutput(t, i)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, line := range []string{"ok install-kind\n", "ok not-privileged\n", "ok program\n", "ok service\n", "ok state\n", "not-checked credential\n", "not-checked tunnel\n", "not-checked chrome\n", "not-checked server\n"} {
+		if !strings.Contains(out, line) {
+			t.Errorf("doctor did not say %q:\n%s", line, out)
+		}
+	}
+	if strings.Contains(out, "warning") {
+		t.Errorf("doctor warned an account that is not an administrator:\n%s", out)
+	}
+	writeWindowsRecord(t, i.state, windowsUserRecord())
+	if out, err = doctorOutput(t, i); err != nil || !strings.Contains(out, "ok credential\n") {
+		t.Fatalf("a paired computer: %v\n%s", err, out)
+	}
+	for _, path := range []string{i.state.Path} {
+		if strings.Contains(out, path) || strings.Contains(out, windowsUserRecord().credential) {
+			t.Fatalf("doctor printed a path or the credential:\n%s", out)
+		}
+	}
+}
+
+func TestWindowsUserDoctorFailsForEachCause(t *testing.T) {
+	for name, tc := range map[string]struct {
+		code   string
+		breaks func(*testing.T, *userInstaller)
+	}{
+		"not installed":  {"service", func(t *testing.T, i *userInstaller) { _ = i.entry.remove() }},
+		"another value":  {"service", func(t *testing.T, i *userInstaller) { _ = i.entry.set(`"C:\other.exe" keep`) }},
+		"no keeper":      {"service", func(*testing.T, *userInstaller) {}},
+		"elevated":       {"not-privileged", func(t *testing.T, i *userInstaller) { i.privileges = func() error { return errors.New("x") } }},
+		"protected":      {"install-kind", func(t *testing.T, i *userInstaller) { i.protected = func() error { return errUserModeProtected } }},
+		"program gone":   {"program", func(t *testing.T, i *userInstaller) { _ = i.state.policy().Remove(i.binDir(), userProgramName) }},
+		"credential bad": {"credential", func(t *testing.T, i *userInstaller) { widenCredential(t, i) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			i, _ := testInstaller(t)
+			if err := i.install(); err != nil {
+				t.Fatal(err)
+			}
+			if name != "no keeper" {
+				holdKeeper(t, i)
+			}
+			tc.breaks(t, &i)
+			out, err := doctorOutput(t, i)
+			if !errors.Is(err, errDoctorFailed) || !strings.Contains(out, "failed "+tc.code+"\n") {
+				t.Fatalf("doctor: %v\n%s", err, out)
+			}
+		})
+	}
+}
+
+func widenCredential(t *testing.T, i *userInstaller) {
+	t.Helper()
+	writeWindowsRecord(t, i.state, windowsUserRecord())
+	widenToEveryone(t, filepath.Join(i.state.Path, "credential"))
+}
+
+func TestWindowsUserDoctorWarnsAnAdministratorAccountAboutElevation(t *testing.T) {
+	for _, admin := range []bool{true, false} {
+		i, _ := testInstaller(t)
+		i.admin = func() bool { return admin }
+		out, _ := doctorOutput(t, i)
+		if got := strings.Contains(out, adminWarningLine+"\n"); got != admin {
+			t.Errorf("an administrator account = %v: the warning shows = %v\n%s", admin, got, out)
+		}
+	}
+	if !strings.Contains(adminWarningLine, "administrator rights without asking you") {
+		t.Fatal("the warning does not say what the consent text says")
+	}
+}
+
+func TestWindowsUserDoctorReadsTheTunnelFromTheStatusFile(t *testing.T) {
+	i, _ := testInstaller(t)
+	for tunnel, want := range map[TunnelCode]string{TunnelConnected: "ok tunnel\n", TunnelRevoked: "failed tunnel\n"} {
+		if err := i.state.store().writeStatus(GateStatus{Tunnel: tunnel, Written: clockBase}); err != nil {
+			t.Fatal(err)
+		}
+		out, _ := doctorOutput(t, i)
+		if !strings.Contains(out, want) {
+			t.Errorf("with the tunnel %s, doctor said:\n%s", tunnel, out)
+		}
+	}
+}

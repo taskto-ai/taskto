@@ -66,6 +66,8 @@ import (
 
 var version = "dev"
 
+const keepArg = "keep"
+
 func main() {
 	if runtime.GOOS == "windows" {
 		os.Exit(windowsCommand(os.Args[1:]))
@@ -114,6 +116,12 @@ func windowsCommand(args []string) int {
 		switch args[0] {
 		case "node", "internal-gate-bootstrap", "internal-node-installer", "internal-node-setup":
 			return subcommand(args[0], args[1:])
+		case cliworker.HelperArg:
+			return cliworker.RunHelper()
+		case cliworker.ApproveArg:
+			return cliworker.RunApprove(args[1:])
+		case keepArg:
+			return runKeep(args[1:])
 		case "-version", "--version":
 			fmt.Println(version)
 			return 0

@@ -69,11 +69,29 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 		"      GOOS: windows",
 		"      GOARCH: ${{ matrix.arch }}",
 		"      - run: go build ./cmd/taskto",
+		"      - name: Build the keeper",
+		"        run: go build -ldflags=-H=windowsgui -o ${{ runner.temp }}/taskto-node.exe ./cmd/taskto",
 		"      - run: go vet ./cmd/taskto ./internal/agentrt ./internal/cliworker/... ./internal/browser ./internal/nodes ./internal/privcheck",
 		"        if: runner.os == 'Windows'",
 	} {
 		if !has(windows, want) {
 			t.Errorf("the go-windows job doesn't have the line %q", want)
+		}
+	}
+}
+
+func TestEveryWindowsWorkflowBuildsTheKeeperAndRunsTheUserModeTests(t *testing.T) {
+	t.Parallel()
+	ci := readRepoFile(t, ".github/workflows/ci.yml")
+	stack := readRepoFile(t, ".github/workflows/windows-stack.yml")
+	for name, text := range map[string]string{"ci.yml": ci, "windows-stack.yml": stack} {
+		for _, want := range []string{"-ldflags=-H=windowsgui", "taskto-node.exe", "WindowsUser|WindowsKeeper", "ApprovalHook", "WindowsDispatches"} {
+			if name == "windows-stack.yml" && want == "WindowsUser|WindowsKeeper" {
+				want = "TestWindows(Gate|User|Keeper)"
+			}
+			if !strings.Contains(text, want) {
+				t.Errorf("%s doesn't contain %q", name, want)
+			}
 		}
 	}
 }
