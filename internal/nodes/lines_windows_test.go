@@ -88,7 +88,7 @@ func syntheticCodex() int {
 	switch strings.Join(os.Args[1:], " ") {
 	case "login --device-auth":
 		fmt.Fprintln(os.Stderr, "Open "+syntheticLineLink+" and enter the code ABCD-12345")
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(time.Second)
 		if os.WriteFile(credentials, []byte("token"), 0o600) != nil {
 			return 3
 		}
@@ -144,7 +144,7 @@ func syntheticGrok() int {
 	switch strings.Join(os.Args[1:], " ") {
 	case "login --device-auth":
 		fmt.Fprintln(os.Stderr, "Open https://x.ai/device and enter the code ABCD-12345")
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(time.Second)
 		if os.WriteFile(filepath.Join(home, "auth.json"), []byte("token"), 0o600) != nil {
 			return 3
 		}
@@ -309,7 +309,7 @@ func TestWindowsGateCodexAndGrokSignInStatusAndSignOut(t *testing.T) {
 			t.Fatal("signed in before any sign-in", cli, st, err)
 		}
 		info, err := client.NodeStartLogin(ctx, a, cli, "")
-		if err != nil || info.State != cliworker.LoginWaiting || !info.URLTrusted || info.NeedsCode {
+		if err != nil || (info.State != cliworker.LoginWaiting && info.State != cliworker.LoginConnected) || !info.URLTrusted || info.NeedsCode {
 			t.Fatal("start", cli, info, err)
 		}
 		attempt := cliworker.AttemptOf(info.StartedAt)

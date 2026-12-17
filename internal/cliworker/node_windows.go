@@ -78,7 +78,7 @@ func (c WindowsNode) Open(a cliowner.Account) (*Worker, http.Handler, error) {
 				return bin
 			}}},
 		node: ns, accounts: map[string]accountRecord{a.Identity: {User: a.User, Home: firstHome}},
-		turns: map[string]*Turn{}, perUser: map[string]int{}, freed: make(chan struct{}),
+		turns: map[string]*Turn{}, perUser: map[string]int{}, freed: make(chan struct{}), named: make(chan struct{}),
 		logins: map[loginKey]*Login{}, loginRuns: map[*Login]struct{}{}, helpers: map[*helperRun]struct{}{},
 		groups: map[int]groupRec{}, groupWait: defaultGroupWait,
 	}
