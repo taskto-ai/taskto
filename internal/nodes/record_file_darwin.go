@@ -1,8 +1,6 @@
 package nodes
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -52,11 +50,10 @@ func replaceRecordFileAt(path string, data []byte) error {
 		return err
 	}
 	defer func() { _ = unix.Close(dir) }()
-	var random [16]byte
-	if _, err = rand.Read(random[:]); err != nil {
+	temp, err := newStagingName()
+	if err != nil {
 		return err
 	}
-	temp := ".replace-" + hex.EncodeToString(random[:])
 	fd, err := unix.Openat(dir, temp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return err

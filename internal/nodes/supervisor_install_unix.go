@@ -3,8 +3,6 @@
 package nodes
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -106,11 +104,10 @@ func provisionRootFileAt(path string, data []byte, same func([]byte) error) erro
 	} else if !errors.Is(err, unix.ENOENT) {
 		return err
 	}
-	var random [16]byte
-	if _, err = rand.Read(random[:]); err != nil {
+	temp, err := newStagingName()
+	if err != nil {
 		return err
 	}
-	temp := ".supervisor-" + hex.EncodeToString(random[:])
 	f, err := unix.Openat(fd, temp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return err

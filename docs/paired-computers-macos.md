@@ -165,8 +165,10 @@ reads `launchctl print-disabled system` and says `disabled-by-person` and not `f
 **Why not a LaunchAgent for everything.** A per-user agent would have no gate: the credential would
 sit where the person's own uid can read it, which the main note forbids.
 
-**The node in the person's session.** A second plist, `/Library/LaunchAgents/ai.taskto.node.session.plist`
-(`root:wheel`, `0644`), defines the node as an agent of the Aqua session, with `RunAtLoad` false, no
+**The node in the person's session.** A second plist, `/Library/Application Support/taskto/node/ai.taskto.node.session.plist`
+(`root:wheel`, `0644`), kept in the node's root-owned directory and not in `/Library/LaunchAgents`, which launchd
+loads into every user who signs in (the node would then start for people who are not the recorded one, and an
+uninstall would have to find it in every session), defines the node as an agent of the Aqua session, with `RunAtLoad` false, no
 `KeepAlive`, `LimitLoadToSessionType` `Aqua` and `ProgramArguments` the installed program, `node`,
 `run`. The supervisor, as root, runs `launchctl bootstrap gui/<uid>` for the recorded person when
 `gui/<uid>` exists, `launchctl kickstart gui/<uid>/ai.taskto.node.session` to start it and `bootout`
@@ -192,7 +194,8 @@ when all of them match what the install recorded:
   the installed copy, which is a hash of the program's content, so a replacement cannot carry it without being the same
   program (`csops(CS_OPS_STATUS)` for the runtime flag stays, as an extra);
 - the arguments from `kern.procargs2`, exactly `node run`, and the job's own plist path from `launchctl print`,
-  exactly `/Library/LaunchAgents/ai.taskto.node.session.plist` (root's, `root:wheel`, `0644`);
+  exactly `/Library/Application Support/taskto/node/ai.taskto.node.session.plist` (root's, `root:wheel`, `0644`;
+  slice 10 reads this path, not one under `/Library/LaunchAgents`);
 - the start time read before and after those reads is the same, so the pid was not replaced while they ran.
 
 The same copy started with other arguments, or from a plist of the person's, fails the arguments and plist
@@ -274,19 +277,26 @@ slice 15):
 - **Records.** `install.json` and `accounts.json` are slice 6's. The install adds `daemon.json` (root's,
   `0600`, strict form): a random install id, the phase (`files`, then `loaded`), the label, the person's
   login and uid, the version and the cdhash of the installed copy, the cdhash an unfinished update was
-  moving to, and the SHA-256 of each file the install wrote (the two plists and the rotation entry), whether the
-  install made the log (`log_made`, set only after it was created with `O_EXCL`) and whether its daemon
-  made the control directory (`control_made`, set only when the directory was absent before the daemon was
-  loaded and is there after), and `supervisor.json` (the gate's and the person's ids and home). It is saved, in the phase `files`, before
-  anything else is made, and the hashes before the files they name. A second lock, `.daemon.lock`, is held
-  for the whole of an install, update or uninstall (the accounts keep their own `.lock`), so a second one
-  is refused (`errInstallBusy`).
+  moving to, and the SHA-256 of each file the install wrote (the two plists and the rotation entry). For
+  each of four paths the install makes, `supervisor.json`, the gate's state directory, the log and the
+  control directory, the record holds a state that is saved, and synced, **before** the path can be made:
+  `creating` (`metadata`, `state_dir`, `log`) or, for the control directory, which launchd's loading of
+  the daemon plist may create, `expected` (`control`); `made` follows when the install saw it made. A
+  path whose state is `creating` or `expected` is checked for what it must be (a regular file of root's
+  with one link, or a directory of root's, and for the gate's state also the gate's own range of
+  uids; never a link) and then claimed by the next run of the install, or removed by the uninstall; a path
+  that is there with no state, at the start or when its step comes, is somebody else's: the install
+  refuses it (`errUnrecorded`) and the uninstall never removes it. It records only type and owner, not
+  device and inode, because the point is to find what an interrupted run made, not to prove it is the same
+  object. The record is saved, in the phase `files`, before anything else is made, and the hashes before
+  the files they name. A second lock, `.daemon.lock`, is held for the whole of an install, update or
+  uninstall (the accounts keep their own `.lock`), so a second one is refused (`errInstallBusy`).
 - **What an install refuses.** Not root or not a terminal, a Mac that is not macOS 14 or later on Apple
   silicon, System Integrity Protection off (before anything is made), an account with a user-mode node, a
   Background Item that `launchctl print-disabled system` lists as disabled, a record in the phase `loaded`
   (`errAlreadyInstalled`), and, with no record, any plist, rotation entry, program copy or state directory
-  of the node's names or a loaded job of its label (`errUnrecorded`, which also covers the log and the control directory), and it makes nothing of its own
-  before it refuses. An install that stopped at any step is run again to the end.
+  of the node's names or a loaded job of its label (`errUnrecorded`, which also covers `supervisor.json`, the log and the control directory), and it makes
+  nothing of its own before it refuses. An install that stopped at any step is run again to the end.
 - **The closed runners.** `launchctl` takes only `print`, `print-disabled`, `bootstrap`, `bootout` and
   `kickstart`; `codesign` only `--verify --strict`, `-d --verbose=4`, `-d --entitlements :-` and
   `--force --options runtime --identifier ai.taskto.node -s -`, each with one absolute path last; both run
@@ -308,26 +318,39 @@ slice 15):
   the quarantine attribute, renamed over the installed name, and checked again by cdhash. The install
   loads the daemon only and waits until `launchctl print` shows it running and the running process's
   cdhash (`csops`) is the copy's; the node in the session is started by the supervisor (slice 10), and
-  the plist for it is written, not loaded.
-- **Update** (`Update`) refuses a downgrade by release number (a build that is not a release number is
-  let through), stages and checks the new copy, records its cdhash as `updating`, renames it into place,
+  the plist for it is written, in the node's directory, not loaded, and the person's session is the only
+  one it is ever bootstrapped into (`launchctl bootstrap gui/<recorded uid> <path>`).
+- **Update** (`Update`) clears the installer's staging files, refuses a downgrade by release number (a
+  build that is not a release number is let through), stages and checks the new copy. When the new copy
+  is the recorded one it says "already this one" only after it has checked the installed file's cdhash
+  and that the daemon, and the node in the session when `gui/<uid>` exists, run that cdhash; otherwise it
+  goes on as for a new program. It records the new cdhash as `updating`, renames it into place,
   restarts the daemon (`kickstart -k`, or `bootstrap` when an earlier failed update left it unloaded) and
   then, when `gui/<uid>` of the recorded person exists, boots out, bootstraps and kickstarts the session
-  node, and returns success only when both jobs' running processes have the new cdhash. A failure of
+  node, and returns success only when both jobs' running processes have the new cdhash, read once more
+  just before `updating` is cleared (a job that stopped in between is a failure). A failure of
   either restart, or of any check after the rename (the program is then under the installed name but not
-  verified), is an error that stops both jobs and says so, and running the update again finishes it. A
+  verified), is an error that stops both jobs (and says when it could not confirm both are no longer loaded), and
+  running the update again finishes it. A
   `launchctl print` answers "absent" only with status 112 (no such domain) or 113 (no such service);
   an over-long listing is "present", and any other failure, a time-out included, is an error, so an
   update cannot finish while the state of a job is not known.
   The pid is bound to the program by cdhash and code-signing flags here; the full binding of
   [above](#binding-the-pid-to-the-installed-program) (path, inode, arguments, plist path) is slice 10's.
-- **Uninstall** boots out the node in the session and the daemon, removes each file of the install only
-  when its hash is the recorded one (a changed file is `errServiceChanged` and stays), the log only when
-  the record says the install made it, then the gate's state, and the control directory only when the
-  record says the install's daemon made it (and it is a directory of root's), then the accounts, which check first, through
-  `directoryAccounts.beforeRemoval`, that no file of the gate's uid is left in the state directory, then
-  the copy and the records. Every step is safe to run twice, and an uninstall with no `daemon.json` removes
-  only what the account records name.
+- **Uninstall** boots out the node in the session and the daemon (and checks that neither is still
+  loaded), removes each file of the install only when its hash is the recorded one (a changed file is
+  `errServiceChanged` and stays), the log and its rotations (`<log>.0.bz2` and so on) only when the record
+  says the install made them, then the gate's state and the control directory only when the record says
+  the install made them (and they are directories of root's or of the gate's account, not links), then
+  the accounts, which check first, through `directoryAccounts.beforeRemoval`, that no file of the gate's
+  uid is left in the state directory, then the copy, and last `supervisor.json` when the record says the
+  install made it, the install records, every installer staging file (`.taskto-staging-…`, the one name
+  every installer temporary file in the node's directory and in the service directories has, removed
+  after a type and owner check, and cleared at the start of an install and of an update as well) and the
+  node's directory. A file in the node's directory that the install did not make keeps that directory, so
+  the uninstall ends with `errNodeDirLeft` and the marker of a protected install stays, rather than
+  saying it removed everything. Every step is safe to run twice, and an uninstall with no `daemon.json`
+  removes only what the account records name.
 - **Log.** `/Library/Logs/taskto-node.log` (root, `0600`) with an `/etc/newsyslog.d/<label>.conf` entry
   (5 files of 1000 KiB, bzip2, no signal). launchd keeps its descriptor on the file it opened, so a
   rotated log is written to until the daemon restarts; the supervisor of slice 10 should open the log
@@ -336,7 +359,10 @@ slice 15):
   VM with labels, plists, logs, rotation entries and directories named `taskto-ci-…`, two built fake node
   programs (`internal/nodes/testdata/fakenode`, linked with different `main.build` strings so they have
   different cdhashes), and the runner as the person; the leftovers script lists and boots out
-  `taskto-ci-` jobs of the system domain and of the runner's session as well.
+  `taskto-ci-` jobs of the system domain and of the runner's session as well. They also stop an install
+  right after it made each of its four paths, and run it again or uninstall it, and check that a path
+  that appeared after the first record is refused and kept, that staging files are cleared, and that the
+  session plist is not in `/Library/LaunchAgents`.
 
 ## Accounts and dropping privilege
 
@@ -811,7 +837,7 @@ has one and fails, never skips, when it is not what the test says it is.
    install is refused, update by rename that restarts the daemon and the session node and returns success only when both run the new cdhash (a failed second restart is an error), uninstall removes only what the records name, each step run twice, SIP off refused,
    the log rotation entry. About 750 lines. Depends on 3, 6.
 10. **The supervisor: start the gate and the node, in the person's session.** The session poll, the
-    agent plist and `bootstrap`/`kickstart`/`bootout`, the pid from `launchctl print`, the doubling restart,
+    agent plist (kept by slice 9 in the node's directory, not in `/Library/LaunchAgents`) and `bootstrap`/`kickstart`/`bootout`, the pid from `launchctl print`, the doubling restart,
     the `caffeinate` assertion, and the `launchctl asuser` fallback behind one interface. Tested in the
     privileged job with a fake gate and node programs (the supervisor's `lifecycle` tests the Linux code
     has): a session appearing and ending, the node killed and restarted, a node started under another label

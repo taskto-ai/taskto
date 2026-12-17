@@ -103,8 +103,8 @@ func TestTheGateStateDirectoryNameKeepsSpotlightOut(t *testing.T) {
 
 func TestServicesAreWrittenWithTheirModesAndRemovedOnlyWhenTheyAreWhatWasWritten(t *testing.T) {
 	p := fixturePaths(t)
-	rec := p.recordServices(daemonRecord{LogMade: true})
-	if err := p.createLog(); err != nil {
+	rec := p.recordServices(daemonRecord{Log: madeMade})
+	if err := p.createLog(false); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.writeServices(); err != nil {
@@ -184,8 +184,10 @@ func TestALogThatIsALinkIsNotCreatedThroughOrRemoved(t *testing.T) {
 	if err := os.Symlink(target, p.log); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.createLog(); err == nil {
-		t.Fatal("the log was opened through a link")
+	for _, claim := range []bool{false, true} {
+		if err := p.createLog(claim); err == nil {
+			t.Fatal("the log was opened through a link")
+		}
 	}
 	if err := p.removeLog(); !errors.Is(err, errServiceChanged) {
 		t.Fatalf("got %v", err)
@@ -287,7 +289,7 @@ func TestALogThatWasThereBeforeTheInstallIsNeitherTakenOverNorRemoved(t *testing
 	if err := os.Chmod(p.log, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.createLog(); !errors.Is(err, errUnrecorded) {
+	if err := p.createLog(false); !errors.Is(err, errUnrecorded) {
 		t.Fatalf("got %v", err)
 	}
 	var st unix.Stat_t
@@ -317,7 +319,7 @@ func TestTheControlDirectoryIsRemovedOnlyWhenTheRecordSaysInstallMadeIt(t *testi
 	if err := os.WriteFile(filepath.Join(p.control, "socket"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if !p.controlPresent() || !p.anythingUnrecorded() {
+	if !presentOnDisk(p.control) || !p.anythingUnrecorded() {
 		t.Fatal("a control directory that is there before the install is not counted as unrecorded")
 	}
 	if err := p.removeStateAndControl(daemonRecord{}); err != nil {
@@ -326,13 +328,13 @@ func TestTheControlDirectoryIsRemovedOnlyWhenTheRecordSaysInstallMadeIt(t *testi
 	if _, err := os.Lstat(p.control); err != nil {
 		t.Fatal("a control directory that no record says install made was removed")
 	}
-	if err := p.removeStateAndControl(daemonRecord{ControlMade: true}); err != nil {
+	if err := p.removeStateAndControl(daemonRecord{Control: madeExpected}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(p.control); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the recorded control directory is still there: %v", err)
 	}
-	if err := p.removeStateAndControl(daemonRecord{ControlMade: true}); err != nil {
+	if err := p.removeStateAndControl(daemonRecord{Control: madeExpected}); err != nil {
 		t.Fatalf("the second removal: %v", err)
 	}
 }
@@ -346,7 +348,7 @@ func TestARecordedControlPathThatIsNotADirectoryOfRootsIsLeftAlone(t *testing.T)
 	if err := os.Symlink(target, p.control); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.removeStateAndControl(daemonRecord{ControlMade: true}); !errors.Is(err, errUntrustedInstallPath) {
+	if err := p.removeStateAndControl(daemonRecord{Control: madeExpected}); !errors.Is(err, errUntrustedInstallPath) {
 		t.Fatalf("got %v", err)
 	}
 	if _, err := os.Lstat(target); err != nil {
@@ -358,7 +360,263 @@ func TestARecordedControlPathThatIsNotADirectoryOfRootsIsLeftAlone(t *testing.T)
 	if err := os.WriteFile(p.control, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.removeStateAndControl(daemonRecord{ControlMade: true}); !errors.Is(err, errUntrustedInstallPath) {
+	if err := p.removeStateAndControl(daemonRecord{Control: madeExpected}); !errors.Is(err, errUntrustedInstallPath) {
 		t.Fatalf("a file: %v", err)
+	}
+}
+
+func TestALogTheRecordSaysWasBeingCreatedIsClaimedOnlyWhenItIsARootFileAndRemovedWithItsRotations(t *testing.T) {
+	p := fixturePaths(t)
+	if err := os.WriteFile(p.log, []byte("written before the crash"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.createLog(true); err != nil {
+		t.Fatalf("a log of the install's owner: %v", err)
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(p.log, &st); err != nil || st.Mode&0777 != 0600 {
+		t.Fatalf("the claimed log's mode: %v %o", err, st.Mode)
+	}
+	if got, _ := os.ReadFile(p.log); string(got) != "written before the crash" {
+		t.Fatalf("the claimed log was truncated: %q", got)
+	}
+	for _, name := range []string{"0", "3"} {
+		if err := os.WriteFile(p.log+"."+name+".bz2", []byte("old"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.removeServices(p.recordServices(daemonRecord{Log: madeCreating})); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{p.log, p.log + ".0.bz2", p.log + ".3.bz2"} {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: %v", path, err)
+		}
+	}
+}
+
+func TestALogThatIsNotARootFileIsNotClaimedEvenWhenTheRecordExpectsOne(t *testing.T) {
+	p := fixturePaths(t)
+	if err := os.WriteFile(p.log, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	installOwnerUID++
+	t.Cleanup(func() { installOwnerUID-- })
+	if err := p.createLog(true); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("got %v", err)
+	}
+	if err := p.removeLog(); !errors.Is(err, errServiceChanged) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := os.Lstat(p.log); err != nil {
+		t.Fatal("a log of another owner was removed")
+	}
+}
+
+func TestARotatedLogThatIsALinkIsLeftAndSaid(t *testing.T) {
+	p := fixturePaths(t)
+	target := filepath.Join(filepath.Dir(p.log), "target")
+	if err := os.WriteFile(target, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, p.log+".1.bz2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.removeServices(p.recordServices(daemonRecord{Log: madeMade})); !errors.Is(err, errServiceChanged) {
+		t.Fatalf("got %v", err)
+	}
+	if got, _ := os.ReadFile(target); string(got) != "keep" {
+		t.Fatal("the link's target changed")
+	}
+}
+
+func TestTheGateStateIsRemovedOnlyWhenTheRecordSaysInstallMadeIt(t *testing.T) {
+	p := fixturePaths(t)
+	if err := os.MkdirAll(filepath.Join(p.state, "inner"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(p.state, "inner", "kept"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !p.anythingUnrecorded() {
+		t.Fatal("a state directory that is there before the install is not counted as unrecorded")
+	}
+	if err := p.removeStateAndControl(daemonRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(p.state, "inner", "kept")); err != nil {
+		t.Fatal("a state directory that no record says install made was removed")
+	}
+	for range 2 {
+		if err := p.removeStateAndControl(daemonRecord{StateDir: madeCreating}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Lstat(p.state); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the recorded state directory is still there: %v", err)
+	}
+}
+
+func TestARecordedStatePathThatIsALinkOrOfAnotherOwnerIsLeftAlone(t *testing.T) {
+	p := fixturePaths(t)
+	target := filepath.Join(filepath.Dir(p.state), "target")
+	if err := os.Mkdir(target, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, p.state); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.removeStateAndControl(daemonRecord{StateDir: madeMade}); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("a link: %v", err)
+	}
+	if _, err := os.Lstat(target); err != nil {
+		t.Fatal("the link's target was removed")
+	}
+	if err := os.Remove(p.state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(p.state, 0700); err != nil {
+		t.Fatal(err)
+	}
+	installOwnerUID += 1000
+	t.Cleanup(func() { installOwnerUID -= 1000 })
+	if err := p.removeStateAndControl(daemonRecord{StateDir: madeMade}); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("another owner: %v", err)
+	}
+	if _, err := os.Lstat(p.state); err != nil {
+		t.Fatal("a directory of another owner was removed")
+	}
+}
+
+func TestTheSupervisorMetadataIsRemovedOnlyWhenTheRecordSaysInstallMadeIt(t *testing.T) {
+	p := fixturePaths(t)
+	if err := os.WriteFile(p.metadata(), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !p.anythingUnrecorded() {
+		t.Fatal("a metadata file that is there before the install is not counted as unrecorded")
+	}
+	if err := p.removeMetadata(daemonRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(p.metadata()); err != nil {
+		t.Fatal("a file that no record says install made was removed")
+	}
+	for range 2 {
+		if err := p.removeMetadata(daemonRecord{Metadata: madeCreating}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Lstat(p.metadata()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the recorded file is still there: %v", err)
+	}
+	if err := os.Symlink("/etc/passwd", p.metadata()); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.removeMetadata(daemonRecord{Metadata: madeMade}); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("a link: %v", err)
+	}
+}
+
+func TestStagingFilesOfTheInstallerAreRemovedFromEveryDirectoryItWritesAndNothingElse(t *testing.T) {
+	p := fixturePaths(t)
+	dirs := p.stagingDirectories()
+	for _, dir := range dirs {
+		for _, name := range []string{installStagingPrefix + "one", "keep-me"} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for range 2 {
+		if err := p.removeStaging(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, dir := range dirs {
+		if _, err := os.Lstat(filepath.Join(dir, installStagingPrefix+"one")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: %v", dir, err)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, "keep-me")); err != nil {
+			t.Fatalf("a file that is not staging was removed from %s", dir)
+		}
+	}
+}
+
+func TestAStagingNameThatIsALinkOrADirectoryIsReportedAndLeftAlone(t *testing.T) {
+	p := fixturePaths(t)
+	target := filepath.Join(filepath.Dir(p.nodeDir), "target")
+	if err := os.WriteFile(target, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(p.nodeDir, installStagingPrefix+"link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(p.nodeDir, installStagingPrefix+"dir"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.removeStaging(); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("got %v", err)
+	}
+	if got, _ := os.ReadFile(target); string(got) != "keep" {
+		t.Fatal("a link's target changed")
+	}
+}
+
+func TestTheNodeDirectoryIsRemovedWhenEmptyAndAnErrorWhenSomethingKeepsIt(t *testing.T) {
+	p := fixturePaths(t)
+	foreign := filepath.Join(p.nodeDir, "someone-elses")
+	if err := os.WriteFile(foreign, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.removeInstallDirectories(); !errors.Is(err, errNodeDirLeft) {
+		t.Fatalf("a directory that still holds a file: %v", err)
+	}
+	if _, err := os.Lstat(p.nodeDir); err != nil {
+		t.Fatal("the node directory was removed with a file in it")
+	}
+	if err := os.Remove(foreign); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := p.removeInstallDirectories(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Lstat(p.nodeDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the node directory is still there: %v", err)
+	}
+}
+
+func TestTheSessionPlistIsKeptInTheNodesRootDirectoryAndNotWhereLaunchdLoadsItForEveryUser(t *testing.T) {
+	p := productionDaemonPaths()
+	if filepath.Dir(p.sessionPlist) != p.nodeDir || strings.Contains(p.sessionPlist, "LaunchAgents") {
+		t.Fatalf("the session plist is at %s", p.sessionPlist)
+	}
+	for _, scanned := range []string{"/Library/LaunchAgents", "/Library/LaunchDaemons", "/System/Library"} {
+		if strings.HasPrefix(p.sessionPlist, scanned+"/") {
+			t.Fatalf("launchd scans %s", scanned)
+		}
+	}
+}
+
+func TestEveryInstallerTemporaryFileIsNamedWithTheStagingPrefix(t *testing.T) {
+	name, err := newStagingName()
+	if err != nil || !strings.HasPrefix(name, installStagingPrefix) {
+		t.Fatalf("%q %v", name, err)
+	}
+	for _, file := range []string{"install_files_unix.go", "record_file_darwin.go", "supervisor_install_unix.go"} {
+		source, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, literal := range []string{`".supervisor-"`, `".replace-"`, `".install-"`} {
+			if strings.Contains(string(source), literal) {
+				t.Errorf("%s names a temporary file %s that the uninstall does not know", file, literal)
+			}
+		}
+		if file != "install_files_unix.go" && !strings.Contains(string(source), "newStagingName()") {
+			t.Errorf("%s does not name its temporary file with newStagingName", file)
+		}
 	}
 }

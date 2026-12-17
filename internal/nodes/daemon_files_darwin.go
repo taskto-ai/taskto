@@ -32,6 +32,9 @@ const (
 	newsyslogCount     = 5
 	newsyslogKiB       = 1000
 	stageNamePrefix    = ".stage-"
+	madeCreating       = "creating"
+	madeExpected       = "expected"
+	madeMade           = "made"
 )
 
 var ensureInstallDirectory = ensureRootDirectory
@@ -42,6 +45,7 @@ var (
 	errNotInstalled     = errors.New("the protected node is not installed")
 	errServiceChanged   = errors.New("an installed file differs from what the install wrote, and it was left as it is")
 	errStateHasUID      = errors.New("a file of the gate's account is still in its state directory")
+	errNodeDirLeft      = errors.New("the node's directory is still there, because it holds files the install did not make: remove them by hand when nothing else uses them, then run taskto node uninstall again")
 )
 
 type daemonPaths struct {
@@ -70,7 +74,7 @@ func productionDaemonPaths() daemonPaths {
 		state:        GateStatePath,
 		control:      pairControlDir,
 		daemonPlist:  "/Library/LaunchDaemons/" + daemonLabel + ".plist",
-		sessionPlist: "/Library/LaunchAgents/" + daemonLabel + sessionLabelSuffix + ".plist",
+		sessionPlist: filepath.Join(filepath.Dir(supervisorMetadataPath), daemonLabel+sessionLabelSuffix+".plist"),
 		log:          "/Library/Logs/taskto-node.log",
 		newsyslog:    "/etc/newsyslog.d/" + daemonLabel + ".conf",
 	}
@@ -94,8 +98,10 @@ type daemonRecord struct {
 	DaemonPlist   string `json:"daemon_plist"`
 	SessionPlist  string `json:"session_plist"`
 	NewsyslogFile string `json:"newsyslog"`
-	LogMade       bool   `json:"log_made"`
-	ControlMade   bool   `json:"control_made"`
+	Log           string `json:"log"`
+	Control       string `json:"control"`
+	StateDir      string `json:"state_dir"`
+	Metadata      string `json:"metadata"`
 }
 
 func isHexDigest(s string, size int) bool {
@@ -105,9 +111,11 @@ func isHexDigest(s string, size int) bool {
 
 func (r daemonRecord) valid(label string) bool {
 	optional := func(s string, size int) bool { return s == "" || isHexDigest(s, size) }
+	madeOf := func(s string, pending string) bool { return s == "" || s == pending || s == madeMade }
 	return isHexDigest(r.InstallID, 32) && (r.Phase == phaseFiles || r.Phase == phaseLoaded) && r.Label == label &&
 		validWitnessLogin(r.Person) && r.PersonUID != 0 && len(r.Version) <= 64 && optional(r.CDHash, 40) && optional(r.Updating, 40) &&
-		optional(r.DaemonPlist, 64) && optional(r.SessionPlist, 64) && optional(r.NewsyslogFile, 64)
+		optional(r.DaemonPlist, 64) && optional(r.SessionPlist, 64) && optional(r.NewsyslogFile, 64) &&
+		madeOf(r.Log, madeCreating) && madeOf(r.Control, madeExpected) && madeOf(r.StateDir, madeCreating) && madeOf(r.Metadata, madeCreating)
 }
 
 func (p daemonPaths) loadRecord() (daemonRecord, bool, error) {
@@ -276,17 +284,21 @@ func (p daemonPaths) writeServices() error {
 	return nil
 }
 
-func (p daemonPaths) createLog() error {
-	fd, err := unix.Open(p.log, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, logFileMode)
+func (p daemonPaths) createLog(claim bool) error {
+	flags := unix.O_WRONLY | unix.O_APPEND | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
+	fd, err := unix.Open(p.log, flags|unix.O_CREAT|unix.O_EXCL, logFileMode)
 	if errors.Is(err, unix.EEXIST) {
-		return errUnrecorded
+		if !claim {
+			return errUnrecorded
+		}
+		fd, err = unix.Open(p.log, flags, 0)
 	}
 	if err != nil {
 		return err
 	}
 	defer func() { _ = unix.Close(fd) }()
 	var st unix.Stat_t
-	if err = unix.Fstat(fd, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 {
+	if err = unix.Fstat(fd, &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Nlink != 1 || st.Uid != installOwnerUID {
 		return errUntrustedInstallPath
 	}
 	if err = unix.Fchown(fd, int(installOwnerUID), int(installOwnerGID)); err != nil {
@@ -295,10 +307,10 @@ func (p daemonPaths) createLog() error {
 	return unix.Fchmod(fd, logFileMode)
 }
 
-func (p daemonPaths) controlPresent() bool { return p.control != "" && pathPresent(p.control) }
+func presentOnDisk(path string) bool { return path != "" && pathPresent(path) }
 
 func (p daemonPaths) removeControl(r daemonRecord) error {
-	if !r.ControlMade || p.control == "" {
+	if r.Control == "" || p.control == "" {
 		return nil
 	}
 	var st unix.Stat_t
@@ -364,29 +376,50 @@ func (p daemonPaths) removeServices(r daemonRecord) error {
 			return err
 		}
 	}
-	if !r.LogMade {
+	if r.Log == "" {
 		return nil
 	}
 	return p.removeLog()
 }
 
+func (p daemonPaths) removeRotatedLogs() error {
+	for n := range newsyslogCount {
+		name := fmt.Sprintf("%s.%d.bz2", filepath.Base(p.log), n)
+		var st unix.Stat_t
+		if err := unix.Lstat(filepath.Join(filepath.Dir(p.log), name), &st); errors.Is(err, unix.ENOENT) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Nlink != 1 {
+			return errServiceChanged
+		}
+		if _, err := removeRootFile(filepath.Dir(p.log), name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (p daemonPaths) removeLog() error {
 	var st unix.Stat_t
-	if err := unix.Lstat(p.log, &st); errors.Is(err, unix.ENOENT) {
-		return nil
-	} else if err != nil {
+	switch err := unix.Lstat(p.log, &st); {
+	case errors.Is(err, unix.ENOENT):
+	case err != nil:
 		return err
-	}
-	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Nlink != 1 {
+	case st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Nlink != 1:
 		return errServiceChanged
+	default:
+		if _, err = removeRootFile(filepath.Dir(p.log), filepath.Base(p.log)); err != nil {
+			return err
+		}
 	}
-	_, err := removeRootFile(filepath.Dir(p.log), filepath.Base(p.log))
-	return err
+	return p.removeRotatedLogs()
 }
 
 func (p daemonPaths) anythingUnrecorded() bool {
-	for _, path := range []string{p.daemonPlist, p.sessionPlist, p.newsyslog, p.program, p.state, p.log, p.control} {
-		if path != "" && pathPresent(path) {
+	for _, path := range []string{p.daemonPlist, p.sessionPlist, p.newsyslog, p.program, p.state, p.log, p.control, p.metadata()} {
+		if presentOnDisk(path) {
 			return true
 		}
 	}
@@ -442,8 +475,101 @@ func walkNoFilesOfUID(parent int, name string, uid uint32) error {
 	return nil
 }
 
-func (p daemonPaths) removeInstallDirectories() {
-	for _, dir := range []string{p.copyDir, p.nodeDir, filepath.Dir(p.nodeDir)} {
-		_ = unix.Rmdir(canonicalInstallPath(dir))
+func stateOwner(uid uint32) bool {
+	return uid == installOwnerUID || (uid >= idRangeLow && uid <= idRangeHigh)
+}
+
+func (p daemonPaths) removeState(r daemonRecord) error {
+	if r.StateDir == "" {
+		return nil
 	}
+	var st unix.Stat_t
+	if err := unix.Lstat(canonicalInstallPath(p.state), &st); errors.Is(err, unix.ENOENT) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR || !stateOwner(st.Uid) {
+		return errUntrustedInstallPath
+	}
+	return removeTree(p.state)
+}
+
+func (p daemonPaths) removeMetadata(r daemonRecord) error {
+	if r.Metadata == "" {
+		return nil
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(canonicalInstallPath(p.metadata()), &st); errors.Is(err, unix.ENOENT) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Nlink != 1 {
+		return errUntrustedInstallPath
+	}
+	_, err := removeRootFile(p.nodeDir, filepath.Base(p.metadata()))
+	return err
+}
+
+func (p daemonPaths) stagingDirectories() []string {
+	return []string{p.nodeDir, filepath.Dir(p.daemonPlist), filepath.Dir(p.sessionPlist), filepath.Dir(p.newsyslog)}
+}
+
+func (p daemonPaths) removeStaging() error {
+	var failures []error
+	for _, dir := range p.stagingDirectories() {
+		failures = append(failures, removeStagingEntries(dir))
+	}
+	return errors.Join(failures...)
+}
+
+func removeStagingEntries(dir string) error {
+	dirFD, err := openRootDirectory(dir)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	file := os.NewFile(uintptr(dirFD), "staging directory")
+	defer func() { _ = file.Close() }()
+	entries, err := file.Readdirnames(-1)
+	if err != nil {
+		return err
+	}
+	var failures []error
+	for _, name := range entries {
+		if !strings.HasPrefix(name, installStagingPrefix) {
+			continue
+		}
+		var st unix.Stat_t
+		switch err = unix.Fstatat(dirFD, name, &st, unix.AT_SYMLINK_NOFOLLOW); {
+		case errors.Is(err, unix.ENOENT):
+		case err != nil:
+			failures = append(failures, err)
+		case st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Nlink != 1:
+			failures = append(failures, errUntrustedInstallPath)
+		default:
+			if err = unix.Unlinkat(dirFD, name, 0); err != nil && !errors.Is(err, unix.ENOENT) {
+				failures = append(failures, err)
+			}
+		}
+	}
+	if len(failures) == 0 {
+		return fullSync(dirFD)
+	}
+	return errors.Join(failures...)
+}
+
+func (p daemonPaths) removeInstallDirectories() error {
+	_ = unix.Rmdir(canonicalInstallPath(p.copyDir))
+	if err := unix.Rmdir(canonicalInstallPath(p.nodeDir)); err != nil && !errors.Is(err, unix.ENOENT) {
+		if errors.Is(err, unix.ENOTEMPTY) || errors.Is(err, unix.EEXIST) {
+			return errNodeDirLeft
+		}
+		return err
+	}
+	_ = unix.Rmdir(canonicalInstallPath(filepath.Dir(p.nodeDir)))
+	return nil
 }

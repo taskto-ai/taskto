@@ -57,7 +57,7 @@ func newCIDaemon(t *testing.T) *ciDaemon {
 	d.paths = daemonPaths{
 		label: name, account: "_" + name, nodeDir: root + "/node", copyDir: root + "/node/libexec", program: root + "/node/libexec/taskto",
 		state: root + "/node-gate.noindex", control: "/private/var/run/" + name + "-control",
-		daemonPlist: "/Library/LaunchDaemons/" + name + ".plist", sessionPlist: "/Library/LaunchAgents/" + name + ".session.plist",
+		daemonPlist: "/Library/LaunchDaemons/" + name + ".plist", sessionPlist: root + "/node/" + name + ".session.plist",
 		log: "/Library/Logs/" + name + ".log", newsyslog: "/etc/newsyslog.d/" + name + ".conf",
 	}
 	person, err := (directoryAccounts{run: runDscl}).lookupPerson(login)
@@ -158,6 +158,9 @@ func (d *ciDaemon) requireInstalled() daemonRecord {
 	}
 	requireFile(d.t, d.paths.daemonPlist, 0644, d.paths.daemonPlistBytes())
 	requireFile(d.t, d.paths.sessionPlist, 0644, d.paths.sessionPlistBytes())
+	if _, err := os.Lstat("/Library/LaunchAgents/" + d.paths.sessionLabel() + ".plist"); !errors.Is(err, os.ErrNotExist) {
+		d.t.Fatalf("the session plist is in a directory launchd loads for every user: %v", err)
+	}
 	requireFile(d.t, d.paths.newsyslog, 0644, d.paths.newsyslogBytes())
 	requireFile(d.t, d.paths.log, 0600, nil)
 	requireFile(d.t, d.paths.program, 0755, nil)
@@ -192,7 +195,7 @@ func (d *ciDaemon) requireInstalled() daemonRecord {
 
 func (d *ciDaemon) requireRemoved() {
 	d.t.Helper()
-	for _, path := range []string{d.paths.daemonPlist, d.paths.sessionPlist, d.paths.newsyslog, d.paths.log, d.paths.program, d.paths.state,
+	for _, path := range []string{d.paths.daemonPlist, d.paths.sessionPlist, d.paths.newsyslog, d.paths.log, d.paths.log + ".0.bz2", d.paths.program, d.paths.state, d.paths.nodeDir,
 		filepath.Join(d.paths.nodeDir, daemonRecordName), d.paths.metadata(), filepath.Join(d.paths.nodeDir, installRecordName), filepath.Join(d.paths.nodeDir, "accounts.json")} {
 		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 			d.t.Fatalf("%s: %v", path, err)
@@ -256,8 +259,25 @@ func TestPrivilegedTheDaemonIsInstalledRunsUpdatesByRenameAndIsUninstalled(t *te
 		t.Fatal("the same program restarted the daemon")
 	}
 
+	if err := os.WriteFile(d.paths.log+".0.bz2", []byte("rotated"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	foreign := filepath.Join(d.paths.copyDir, "keep-me")
 	if err := os.WriteFile(foreign, []byte("not ours"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := uninstallDaemonOn(d.host); !errors.Is(err, errNodeDirLeft) {
+			t.Fatalf("an uninstall that leaves the node's directory must say so: %v", err)
+		}
+		if got, err := os.ReadFile(foreign); err != nil || string(got) != "not ours" {
+			t.Fatalf("a file the records do not name: %q %v", got, err)
+		}
+		if _, err := os.Lstat(d.paths.nodeDir); err != nil {
+			t.Fatalf("the node's directory: %v", err)
+		}
+	}
+	if err := os.Remove(foreign); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -265,9 +285,6 @@ func TestPrivilegedTheDaemonIsInstalledRunsUpdatesByRenameAndIsUninstalled(t *te
 			t.Fatal(err)
 		}
 		d.requireRemoved()
-		if got, err := os.ReadFile(foreign); err != nil || string(got) != "not ours" {
-			t.Fatalf("a file the records do not name: %q %v", got, err)
-		}
 	}
 }
 
@@ -492,7 +509,7 @@ func TestPrivilegedAnInstallInterruptedAfterItsFirstRecordRemovesNeitherTheLogNo
 	if err := d.install(); !errors.Is(err, stop) {
 		t.Fatalf("got %v", err)
 	}
-	if rec := d.record(); rec.LogMade || rec.ControlMade {
+	if rec := d.record(); rec.Log != "" || rec.Control != "" {
 		t.Fatalf("an install that made neither recorded %+v", rec)
 	}
 	if err := uninstallDaemonOn(d.host); err != nil {
@@ -522,7 +539,7 @@ func TestPrivilegedAControlDirectoryTheDaemonMadeIsRecordedAndRemovedByTheUninst
 	if err := d.install(); err != nil {
 		t.Fatal(err)
 	}
-	if rec := d.requireInstalled(); !rec.LogMade || !rec.ControlMade {
+	if rec := d.requireInstalled(); rec.Log != madeMade || rec.Control != madeMade {
 		t.Fatalf("record %+v", rec)
 	}
 	if err := uninstallDaemonOn(d.host); err != nil {
@@ -532,4 +549,150 @@ func TestPrivilegedAControlDirectoryTheDaemonMadeIsRecordedAndRemovedByTheUninst
 	if _, err := os.Lstat(d.paths.control); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the control directory is still there: %v", err)
 	}
+}
+
+func TestPrivilegedAnInstallThatStoppedRightAfterMakingAPathIsRunAgainOrUninstalledWithNothingLeft(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		stopsAt func(daemonRecord) bool
+		path    func(*ciDaemon) string
+	}{
+		{"log", func(r daemonRecord) bool { return r.Log == madeMade }, func(d *ciDaemon) string { return d.paths.log }},
+		{"state", func(r daemonRecord) bool { return r.StateDir == madeMade }, func(d *ciDaemon) string { return d.paths.state }},
+		{"metadata", func(r daemonRecord) bool { return r.Metadata == madeMade }, func(d *ciDaemon) string { return d.paths.metadata() }},
+		{"control", func(r daemonRecord) bool { return r.Control == madeMade }, func(d *ciDaemon) string { return d.paths.control }},
+	} {
+		for _, again := range []bool{false, true} {
+			name := c.name + "/uninstall"
+			if again {
+				name = c.name + "/install again"
+			}
+			t.Run(name, func(t *testing.T) {
+				d := newCIDaemon(t)
+				crash := errors.New("crashed after making " + c.name)
+				armed := true
+				save := d.host.save
+				d.host.save = func(r daemonRecord) error {
+					if armed && c.stopsAt(r) {
+						armed = false
+						return crash
+					}
+					return save(r)
+				}
+				launchctl := d.host.launchctl
+				d.host.launchctl = func(args ...string) (string, error) {
+					out, err := launchctl(args...)
+					if err == nil && args[0] == "bootstrap" && args[1] == systemDomain {
+						if mkErr := os.Mkdir(d.paths.control, 0755); mkErr != nil && !errors.Is(mkErr, os.ErrExist) {
+							return out, mkErr
+						}
+					}
+					return out, err
+				}
+				t.Cleanup(func() { _ = os.RemoveAll(d.paths.control) })
+				if err := d.install(); !errors.Is(err, crash) {
+					t.Fatalf("the first run: %v", err)
+				}
+				if _, err := os.Lstat(c.path(d)); err != nil {
+					t.Fatalf("the install had made %s: %v", c.name, err)
+				}
+				if again {
+					if err := d.install(); err != nil {
+						t.Fatalf("the second run: %v", err)
+					}
+					d.requireInstalled()
+				}
+				if err := uninstallDaemonOn(d.host); err != nil {
+					t.Fatal(err)
+				}
+				d.requireRemoved()
+				for _, path := range []string{c.path(d), d.paths.control} {
+					if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+						t.Fatalf("%s is still there: %v", path, err)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestPrivilegedAPathThatAppearedAfterTheFirstRecordIsRefusedByTheNextRunAndKept(t *testing.T) {
+	d := newCIDaemon(t)
+	stop := errors.New("stopped at the account")
+	d.host.makeAccounts = func(string) (installedAccounts, error) { return installedAccounts{}, stop }
+	if err := d.install(); !errors.Is(err, stop) {
+		t.Fatalf("got %v", err)
+	}
+	if err := os.Mkdir(d.paths.state, 0700); err != nil {
+		t.Fatal(err)
+	}
+	foreignState := filepath.Join(d.paths.state, "kept")
+	if err := os.WriteFile(foreignState, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	d.host = newDaemonHost(d.paths, "v1.0.0", &d.out)
+	d.host.terminal = func() bool { return true }
+	d.host.sip = func() error { return nil }
+	d.host.stage = func() (stagedProgram, error) {
+		src, err := os.Open(d.program)
+		if err != nil {
+			return stagedProgram{}, err
+		}
+		defer func() { _ = src.Close() }()
+		return d.paths.stageProgram(runCodesign, src)
+	}
+	if err := d.install(); !errors.Is(err, errUnrecorded) {
+		t.Fatalf("a state directory no record names: %v", err)
+	}
+	if rec := d.record(); rec.StateDir != "" {
+		t.Fatalf("the record claims it: %+v", rec)
+	}
+	if err := uninstallDaemonOn(d.host); !errors.Is(err, errNodeDirLeft) && err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(foreignState); err != nil || string(got) != "x" {
+		t.Fatalf("the state directory no record names: %q %v", got, err)
+	}
+}
+
+func TestPrivilegedAnUninstallRemovesTheStagingFilesOfACrashedInstallAndAnInstallClearsThem(t *testing.T) {
+	d := newCIDaemon(t)
+	stop := errors.New("stopped at the copy")
+	run := d.host.commit
+	armed := true
+	d.host.commit = func(s stagedProgram) error {
+		if armed {
+			armed = false
+			return stop
+		}
+		return run(s)
+	}
+	if err := d.install(); !errors.Is(err, stop) {
+		t.Fatalf("got %v", err)
+	}
+	for _, dir := range []string{d.paths.nodeDir, filepath.Dir(d.paths.daemonPlist), filepath.Dir(d.paths.newsyslog)} {
+		if err := os.WriteFile(filepath.Join(dir, installStagingPrefix+"crashed"), []byte("x"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		_ = os.Remove(filepath.Join(filepath.Dir(d.paths.daemonPlist), installStagingPrefix+"crashed"))
+		_ = os.Remove(filepath.Join(filepath.Dir(d.paths.newsyslog), installStagingPrefix+"crashed"))
+	})
+	if err := d.install(); err != nil {
+		t.Fatalf("the second run: %v", err)
+	}
+	d.requireInstalled()
+	for _, dir := range []string{d.paths.nodeDir, filepath.Dir(d.paths.daemonPlist), filepath.Dir(d.paths.newsyslog)} {
+		if _, err := os.Lstat(filepath.Join(dir, installStagingPrefix+"crashed")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("a staging file survived the install in %s: %v", dir, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(d.paths.nodeDir, installStagingPrefix+"again"), []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstallDaemonOn(d.host); err != nil {
+		t.Fatal(err)
+	}
+	d.requireRemoved()
 }

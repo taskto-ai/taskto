@@ -154,6 +154,21 @@ func (p daemonPaths) verifyReplaced(codesign toolFunc, dirFD int, staged stagedP
 	return checkProgramFile(final)
 }
 
+func (p daemonPaths) installedCDHash(codesign toolFunc) (string, error) {
+	final := canonicalInstallPath(p.program)
+	sig, err := inspectProgram(codesign, final)
+	if err != nil {
+		return "", err
+	}
+	if err = sig.check(); err != nil {
+		return "", err
+	}
+	if err = checkProgramFile(final); err != nil {
+		return "", err
+	}
+	return sig.cdhash, nil
+}
+
 func (p daemonPaths) discardProgram(staged stagedProgram) {
 	dirFD, err := openRootDirectory(p.copyDir)
 	if err != nil {

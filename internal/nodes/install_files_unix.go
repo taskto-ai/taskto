@@ -20,6 +20,16 @@ var (
 	installOwnerGID uint32
 )
 
+const installStagingPrefix = ".taskto-staging-"
+
+func newStagingName() (string, error) {
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return "", err
+	}
+	return installStagingPrefix + hex.EncodeToString(random[:]), nil
+}
+
 var errUntrustedInstallPath = errors.New("an installed path is not root's, or is writable by others, or is a link")
 
 func checkRootDirectory(st *unix.Stat_t) error {
@@ -128,11 +138,10 @@ func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, unix.Close(dirFD)) }()
-	var random [8]byte
-	if _, err = rand.Read(random[:]); err != nil {
+	temp, err := newStagingName()
+	if err != nil {
 		return err
 	}
-	temp := ".install-" + hex.EncodeToString(random[:])
 	fd, err := unix.Openat(dirFD, temp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return err

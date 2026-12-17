@@ -30,6 +30,7 @@ var (
 	errDaemonDisabled      = errors.New("the node is switched off in System Settings, under Login Items and Extensions: switch it on, then run it again")
 	errDaemonDowngrade     = errors.New("this program is older than the installed one, and a downgrade is refused")
 	errDaemonNotRunning    = errors.New("the job does not run the installed program")
+	errJobStillLoaded      = errors.New("a job is still loaded after it was told to stop")
 	errUserModeInstalled   = errors.New("this account has a user-mode node (a service, a program or a credential): run taskto node uninstall as that account first, then install the protected node")
 )
 
@@ -60,14 +61,16 @@ type daemonHost struct {
 	discard        func(stagedProgram)
 	prepareState   func() error
 	recordServices func(daemonRecord) daemonRecord
-	createLog      func() error
-	controlPresent func() bool
+	createLog      func(claim bool) error
+	present        func(path string) bool
+	cleanStaging   func() error
+	installed      func() (string, error)
 	writeServices  func() error
 	removeServices func(daemonRecord) error
 	removeState    func(daemonRecord) error
 	removeAccounts func() error
 	removeProgram  func() error
-	removeRecords  func() error
+	removeRecords  func(daemonRecord) error
 	launchctl      toolFunc
 	running        func(pid int) (string, error)
 	wait           daemonWait
@@ -121,6 +124,22 @@ func (h daemonHost) loginOf(login string) (string, error) {
 	return login, nil
 }
 
+func (h daemonHost) jobRuns(target, cdhash string) (bool, error) {
+	printed, there, err := h.launchctl.loaded(target)
+	if err != nil || !there {
+		return false, err
+	}
+	pid, ok := systemJobProcess(printed)
+	if !ok {
+		return false, nil
+	}
+	got, err := h.running(pid)
+	if err != nil {
+		return false, fmt.Errorf("%w: %w", errDaemonNotRunning, err)
+	}
+	return got == cdhash, nil
+}
+
 func (h daemonHost) awaitProgram(target, cdhash string) error {
 	last := errDaemonNotRunning
 	for range h.wait.attempts {
@@ -143,6 +162,35 @@ func (h daemonHost) awaitProgram(target, cdhash string) error {
 	return last
 }
 
+func (h daemonHost) verifyStack(rec daemonRecord, cdhash string) error {
+	if ok, err := h.jobRuns(h.systemTarget(), cdhash); err != nil {
+		return fmt.Errorf("the daemon: %w", err)
+	} else if !ok {
+		return fmt.Errorf("the daemon: %w", errDaemonNotRunning)
+	}
+	there, err := h.launchctl.domainExists(sessionDomain(rec.PersonUID))
+	if err != nil || !there {
+		return err
+	}
+	if ok, err := h.jobRuns(h.sessionTarget(rec.PersonUID), cdhash); err != nil {
+		return fmt.Errorf("the node in the session: %w", err)
+	} else if !ok {
+		return fmt.Errorf("the node in the session: %w", errDaemonNotRunning)
+	}
+	return nil
+}
+
+func (h daemonHost) installedIs(cdhash string) error {
+	got, err := h.installed()
+	if err != nil {
+		return err
+	}
+	if got != cdhash {
+		return errDaemonNotRunning
+	}
+	return nil
+}
+
 func (h daemonHost) bootoutIfLoaded(target string) error {
 	if _, there, err := h.launchctl.loaded(target); err != nil || !there {
 		return err
@@ -152,7 +200,19 @@ func (h daemonHost) bootoutIfLoaded(target string) error {
 }
 
 func (h daemonHost) stopStack(rec daemonRecord) error {
-	return errors.Join(h.bootoutIfLoaded(h.sessionTarget(rec.PersonUID)), h.bootoutIfLoaded(h.systemTarget()))
+	targets := []string{h.sessionTarget(rec.PersonUID), h.systemTarget()}
+	var failures []error
+	for _, target := range targets {
+		failures = append(failures, h.bootoutIfLoaded(target))
+	}
+	for _, target := range targets {
+		if _, there, err := h.launchctl.loaded(target); err != nil {
+			failures = append(failures, err)
+		} else if there {
+			failures = append(failures, errJobStillLoaded)
+		}
+	}
+	return errors.Join(failures...)
 }
 
 func (h daemonHost) loadDaemon(rec daemonRecord) error {
@@ -209,6 +269,9 @@ func installDaemonOn(h daemonHost, login string) error {
 	if found && rec.Phase == phaseLoaded {
 		return errAlreadyInstalled
 	}
+	if err = h.cleanStaging(); err != nil {
+		return err
+	}
 	if found && rec.PersonUID != person.UID {
 		return errors.New("an earlier install for another account stopped: run taskto node uninstall first")
 	}
@@ -231,33 +294,33 @@ func installDaemonOn(h daemonHost, login string) error {
 			}
 			return err
 		}},
-		{"record the accounts for the supervisor", func() error { return h.writeMetadata(accounts) }},
+		{"record the accounts for the supervisor", func() error {
+			return h.makeOwned(&rec, &rec.Metadata, madeCreating, h.paths.metadata(), func(bool) error { return h.writeMetadata(accounts) })
+		}},
 		{"copy the program", func() error { return h.copyProgram(&rec) }},
-		{"prepare the gate's state", h.prepareState},
+		{"prepare the gate's state", func() error {
+			return h.makeOwned(&rec, &rec.StateDir, madeCreating, h.paths.state, func(bool) error { return h.prepareState() })
+		}},
 		{"write the services", func() (err error) {
 			rec = h.recordServices(rec)
 			if err = h.save(rec); err != nil {
 				return err
 			}
-			if !rec.LogMade {
-				if err = h.createLog(); err != nil {
-					return err
-				}
-				rec.LogMade = true
-				if err = h.save(rec); err != nil {
-					return err
-				}
+			if err = h.makeOwned(&rec, &rec.Log, madeCreating, h.paths.log, h.createLog); err != nil {
+				return err
+			}
+			if err = h.expectControl(&rec); err != nil {
+				return err
 			}
 			return h.writeServices()
 		}},
 		{"load the daemon", func() error {
-			controlIsOurs := !rec.ControlMade && !h.controlPresent()
 			err := h.loadDaemon(rec)
 			if err != nil {
 				err = errors.Join(err, h.bootoutIfLoaded(h.systemTarget()))
 			}
-			if controlIsOurs && h.controlPresent() {
-				rec.ControlMade = true
+			if rec.Control == madeExpected && h.present(h.paths.control) {
+				rec.Control = madeMade
 				err = errors.Join(err, h.save(rec))
 			}
 			if err != nil {
@@ -267,6 +330,42 @@ func installDaemonOn(h daemonHost, login string) error {
 			return h.save(rec)
 		}},
 	})
+}
+
+func (h daemonHost) expectControl(rec *daemonRecord) error {
+	if rec.Control != "" {
+		return nil
+	}
+	if h.present(h.paths.control) {
+		return errUnrecorded
+	}
+	rec.Control = madeExpected
+	return h.save(*rec)
+}
+
+func (h daemonHost) makeOwned(rec *daemonRecord, field *string, pending, path string, create func(claimed bool) error) error {
+	claimed := *field != ""
+	if !claimed {
+		if h.present(path) {
+			return errUnrecorded
+		}
+		*field = pending
+		if err := h.save(*rec); err != nil {
+			return err
+		}
+	}
+	if err := create(claimed); err != nil {
+		if !claimed && errors.Is(err, errUnrecorded) {
+			*field = ""
+			err = errors.Join(err, h.save(*rec))
+		}
+		return err
+	}
+	if *field == madeMade {
+		return nil
+	}
+	*field = madeMade
+	return h.save(*rec)
 }
 
 func (h daemonHost) refuseUnrecorded() error {
@@ -349,11 +448,14 @@ func updateDaemonOn(h daemonHost) error {
 	if err = refuseDowngrade(rec.Version, h.version); err != nil {
 		return err
 	}
+	if err = h.cleanStaging(); err != nil {
+		return err
+	}
 	staged, err := h.stage()
 	if err != nil {
 		return err
 	}
-	if staged.cdhash == rec.CDHash && rec.Updating == "" {
+	if staged.cdhash == rec.CDHash && rec.Updating == "" && h.installedIs(rec.CDHash) == nil && h.verifyStack(rec, rec.CDHash) == nil {
 		h.discard(staged)
 		_, err = fmt.Fprintln(h.out, "The installed program is already this one.")
 		return err
@@ -372,10 +474,17 @@ func updateDaemonOn(h daemonHost) error {
 	if err == nil {
 		err = h.restart(rec, staged.cdhash)
 	}
+	if err == nil {
+		err = h.verifyStack(rec, staged.cdhash)
+	}
 	if err != nil {
-		err = errors.Join(fmt.Errorf("the update could not be verified: %w", err), h.stopStack(rec))
-		_, _ = fmt.Fprintln(h.out, "The update failed and the node was stopped: run taskto node update again, or taskto node uninstall.")
-		return err
+		stopErr := h.stopStack(rec)
+		if stopErr == nil {
+			_, _ = fmt.Fprintln(h.out, "The update failed and the node was stopped: run taskto node update again, or taskto node uninstall.")
+		} else {
+			_, _ = fmt.Fprintln(h.out, "The update failed and the node could not be confirmed stopped: check the jobs with launchctl, then run taskto node update again, or taskto node uninstall.")
+		}
+		return errors.Join(fmt.Errorf("the update could not be verified: %w", err), stopErr)
 	}
 	rec.CDHash, rec.Updating, rec.Version = staged.cdhash, "", h.version
 	return h.save(rec)
@@ -454,7 +563,7 @@ func uninstallDaemonOn(h daemonHost) error {
 	if found {
 		steps = append(steps, daemonStep{"remove the copy of the program", h.removeProgram})
 	}
-	steps = append(steps, daemonStep{"remove the install records", h.removeRecords})
+	steps = append(steps, daemonStep{"remove the install records", func() error { return h.removeRecords(rec) }})
 	if err = runDaemonSteps(steps); err != nil {
 		return err
 	}
@@ -463,18 +572,23 @@ func uninstallDaemonOn(h daemonHost) error {
 }
 
 func (p daemonPaths) removeStateAndControl(r daemonRecord) error {
-	return errors.Join(removeTree(p.state), p.removeControl(r))
+	return errors.Join(p.removeState(r), p.removeControl(r))
 }
 
-func (p daemonPaths) removeRecordFiles() error {
+func (p daemonPaths) removeRecordFiles(r daemonRecord) error {
 	store := p.records()
-	for _, name := range []string{filepath.Base(supervisorMetadataPath), daemonRecordName, stateLockName, daemonLockName} {
+	if err := p.removeMetadata(r); err != nil {
+		return err
+	}
+	for _, name := range []string{daemonRecordName, stateLockName, daemonLockName} {
 		if err := store.remove(name); err != nil {
 			return err
 		}
 	}
-	p.removeInstallDirectories()
-	return nil
+	if err := p.removeStaging(); err != nil {
+		return err
+	}
+	return p.removeInstallDirectories()
 }
 
 func userModeInstalled(home string) error {
@@ -541,7 +655,9 @@ func newDaemonHost(paths daemonPaths, version string, out io.Writer) daemonHost 
 		prepareState:   paths.prepareState,
 		recordServices: paths.recordServices,
 		createLog:      paths.createLog,
-		controlPresent: paths.controlPresent,
+		present:        presentOnDisk,
+		cleanStaging:   paths.removeStaging,
+		installed:      func() (string, error) { return paths.installedCDHash(runCodesign) },
 		writeServices:  paths.writeServices,
 		removeServices: paths.removeServices,
 		removeState:    paths.removeStateAndControl,
