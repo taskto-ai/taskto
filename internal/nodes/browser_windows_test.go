@@ -43,11 +43,76 @@ func browserCall(t *testing.T, cc *http.ClientConn, method, path, body string, h
 
 func browserSession(t *testing.T, browserOn bool) (*windowsSession, *http.ClientConn) {
 	t.Helper()
+	s, cc, _ := browserSessionWith(t, browserOn, func() error { return privcheck.Ordinary(windows.GetCurrentProcessToken()) })
+	return s, cc
+}
+
+func browserSessionWith(t *testing.T, browserOn bool, allowed func() error) (*windowsSession, *http.ClientConn, *gateHarness) {
+	t.Helper()
 	s := testWindowsSession(t)
 	s.browser = browserOn
-	s.allowed = func() error { return privcheck.Ordinary(windows.GetCurrentProcessToken()) }
+	s.allowed = allowed
 	h := sessionHarness(t, s)
-	return s, h2Client(t, h.tunnel(1))
+	return s, h2Client(t, h.tunnel(1)), h
+}
+
+func TestWindowsNodeBrowserEndsWithARevokedComputerWhileTheLocalConnectionStaysOpen(t *testing.T) {
+	if os.Getenv("TASKTO_CHROME_TEST") == "" {
+		t.Skip("requires installed Chrome")
+	}
+	if !runFilteredNode(t) {
+		return
+	}
+	s, cc, h := browserSessionWith(t, true, func() error { return privcheck.Ordinary(windows.GetCurrentProcessToken()) })
+	paired := map[string]string{IdentityHeader: testAccount.Identity}
+	if status, body := browserCall(t, cc, http.MethodPost, "/browser/users/7/start", `{"browser":"testing"}`, paired); status != http.StatusNoContent {
+		t.Fatalf("start: %d %s", status, body)
+	}
+	root := filepath.Join(filepath.Dir(s.dir), "browser")
+	if profiles, _ := filepath.Glob(filepath.Join(root, "test-*")); len(profiles) != 1 {
+		t.Fatalf("the testing profile: %v", profiles)
+	}
+	h.send(frameStop, stopRevoked, nil)
+	awaitGate(t, "Chrome to end with the revoked computer", func() bool {
+		left, _ := filepath.Glob(filepath.Join(root, "test-*"))
+		return len(left) == 0
+	})
+}
+
+func TestWindowsNodeBrowserEndsTheSessionWhenThePrivilegeCheckFailsAfterSetup(t *testing.T) {
+	if !runFilteredNode(t) {
+		return
+	}
+	var refuse atomic.Bool
+	_, cc, _ := browserSessionWith(t, true, func() error {
+		if refuse.Load() {
+			return privcheck.ErrSilentElevation
+		}
+		return nil
+	})
+	paired := map[string]string{IdentityHeader: testAccount.Identity}
+	if status, _ := browserCall(t, cc, http.MethodGet, "/browser/users/7", "", paired); status != http.StatusOK {
+		t.Fatalf("before the policy changed: %d", status)
+	}
+	refuse.Store(true)
+	if status, _ := browserCall(t, cc, http.MethodGet, "/browser/users/7", "", paired); status != http.StatusNotFound {
+		t.Fatalf("after the policy changed: %d", status)
+	}
+	awaitGate(t, "the session to end", func() bool {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://node/health", nil)
+		if err != nil {
+			return true
+		}
+		req.Header.Set(IdentityHeader, testAccount.Identity)
+		resp, err := cc.RoundTrip(req)
+		if err != nil {
+			return true
+		}
+		_ = resp.Body.Close()
+		return false
+	})
 }
 
 func TestWindowsNodeBrowserRoutesAreMountedOnlyWhenTheSessionHasTheBrowser(t *testing.T) {

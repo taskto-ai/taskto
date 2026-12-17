@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -170,6 +171,37 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 		}
 		return cliworker.NodeHealth{Previous: previous, Boot: processBoot, CLIs: clis}
 	}, mounts...)
+	handler := requireIdentity(account, api)
+	closeBrowser := func() {}
+	if s.browser {
+		allowed := s.allowed
+		if allowed == nil {
+			allowed = func() error { return privcheck.CheckNode(windows.GetCurrentProcessToken()) }
+		}
+		var ended func()
+		checked := func() error {
+			err := allowed()
+			if err != nil && ended != nil {
+				cancel()
+				go ended()
+			}
+			return err
+		}
+		var browserHandler http.Handler
+		browserHandler, closeBrowser, err = newWindowsBrowserAPI(account, filepath.Dir(s.dir), "", nil, api, checked)
+		if err != nil {
+			return err
+		}
+		ended = closeBrowser
+		defer closeBrowser()
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/browser/") && checked() != nil {
+				writeNodeNotFound(w, r)
+				return
+			}
+			browserHandler.ServeHTTP(w, r)
+		})
+	}
 	watch := func(link *NodeLink) {
 		var seen uint64
 		for {
@@ -190,6 +222,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			case <-changed:
 			case <-link.Stopped():
 				_ = s.record("revoked")
+				closeBrowser()
 				return
 			case <-link.Done():
 				return
@@ -197,19 +230,6 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 				return
 			}
 		}
-	}
-	handler := requireIdentity(account, api)
-	if s.browser {
-		var closeBrowser func()
-		allowed := s.allowed
-		if allowed == nil {
-			allowed = func() error { return privcheck.CheckNode(windows.GetCurrentProcessToken()) }
-		}
-		handler, closeBrowser, err = newWindowsBrowserAPI(account, filepath.Dir(s.dir), "", nil, api, allowed)
-		if err != nil {
-			return err
-		}
-		defer closeBrowser()
 	}
 	return serveNodeTunnelsWith(ctx, peer, handler, attach, watch, linkLimits{})
 }
