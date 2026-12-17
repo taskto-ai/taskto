@@ -84,6 +84,8 @@ type Options struct {
 	Now           func() time.Time
 	Idle          time.Duration
 	Scheduler     *schedule.Service
+	UploadPause   time.Duration
+	UploadAbove   int64
 }
 
 type Turn struct {

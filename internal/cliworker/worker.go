@@ -217,6 +217,9 @@ func New(cfg Config) (*Worker, error) {
 			w.closeVolume()
 			return nil, err
 		}
+		if err := ns.loadUploads(); err != nil {
+			slog.Warn("cliworker: reading the partial uploads", "err", err)
+		}
 		w.node = ns
 	}
 	if cfg.terminalFailure != nil {

@@ -31,6 +31,7 @@ type spacePlan struct {
 	want     map[string]knowledge.Entry
 	manifest map[string]fileRow
 	puts     []string
+	large    []string
 	removes  []string
 }
 
@@ -108,7 +109,8 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	if err != nil {
 		return Prepared{}, err
 	}
-	plans, remove, left, err := s.plan(ctx, t, rows, spaces)
+	uploader := s.uploaderOf(worker, t)
+	plans, remove, left, err := s.plan(ctx, t, rows, spaces, uploader != nil)
 	if err != nil {
 		return Prepared{}, err
 	}
@@ -129,6 +131,16 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	if err != nil {
 		s.abandon(ctx, t, worker, acct)
 		return Prepared{}, fmt.Errorf("sending the files: %w", err)
+	}
+	for _, p := range plans {
+		for _, rel := range p.large {
+			sent, err := s.uploadFile(ctx, worker, uploader, acct, t.Conversation, p, rel)
+			if err != nil {
+				s.abandon(ctx, t, worker, acct)
+				return Prepared{}, fmt.Errorf("sending a large file: %w", err)
+			}
+			res.Written = append(res.Written, sent)
+		}
 	}
 	if err := s.record(ctx, plans, res); err != nil {
 		s.abandon(ctx, t, worker, acct)
@@ -178,7 +190,7 @@ func (s *Service) trim(ctx context.Context, t Turn) {
 	}
 }
 
-func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []access.Space) ([]*spacePlan, []string, []cliworker.FilesSkip, error) {
+func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []access.Space, uploads bool) ([]*spacePlan, []string, []cliworker.FilesSkip, error) {
 	byID := map[int64]access.Space{}
 	for _, sp := range spaces {
 		byID[sp.ID] = sp
@@ -204,7 +216,8 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 	var plans []*spacePlan
 	var left []cliworker.FilesSkip
 	var files int
-	var bytes int64
+	var bytes, largeBytes int64
+	uploadMax, above := s.uploadMax(), s.uploadAbove()
 	for _, sp := range spaces {
 		p := &spacePlan{sp: sp, want: map[string]knowledge.Entry{}, manifest: map[string]fileRow{}}
 		var err error
@@ -231,14 +244,15 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 		}
 		for _, e := range entries {
 			reason := ""
+			large := uploads && e.Size > above
 			switch {
 			case cliworker.CheckFilesPath(joinPath(folder, e.Path)) != nil:
 				reason = string(cliworker.SkipBadName)
-			case e.Size > lim.File:
+			case large && e.Size > uploadMax, !large && e.Size > lim.File:
 				reason = string(cliworker.SkipTooLarge)
 			case files+1 > lim.Files:
 				reason = string(cliworker.SkipOverCount)
-			case bytes+e.Size > lim.Bytes:
+			case large && largeBytes+e.Size > MaxUploadTotal, !large && bytes+e.Size > lim.Bytes:
 				reason = string(cliworker.SkipOverTotal)
 			}
 			if reason != "" {
@@ -248,7 +262,11 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 				continue
 			}
 			files++
-			bytes += e.Size
+			if large {
+				largeBytes += e.Size
+			} else {
+				bytes += e.Size
+			}
 			p.want[e.Path] = e
 			if m, ok := p.manifest[e.Path]; !ok || m.version != e.Version {
 				p.puts = append(p.puts, e.Path)
@@ -267,9 +285,16 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 			spent += removalCost([]string{folder})
 			p.removes = slices.Sorted(maps.Keys(p.manifest))
 			p.puts = slices.Sorted(maps.Keys(p.want))
+			p.splitLarge(uploads, above)
 		} else {
+			p.splitLarge(uploads, above)
+			for _, rel := range p.large {
+				if _, there := p.manifest[rel]; there {
+					gone = append(gone, joinPath(folder, rel))
+				}
+			}
 			remove = append(remove, gone...)
-			spent += cost
+			spent += removalCost(gone)
 			slices.Sort(p.puts)
 		}
 		if live[sp.ID] == nil {
@@ -280,6 +305,23 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 		plans = append(plans, p)
 	}
 	return plans, remove, left, nil
+}
+
+func (p *spacePlan) splitLarge(uploads bool, above int64) {
+	p.large = nil
+	if !uploads {
+		return
+	}
+	var small []string
+	for _, rel := range p.puts {
+		if p.want[rel].Size > above {
+			p.large = append(p.large, rel)
+		} else {
+			small = append(small, rel)
+		}
+	}
+	p.puts = small
+	slices.Sort(p.large)
 }
 
 func (s *Service) withStray(remove, stray []string) []string {
