@@ -132,7 +132,11 @@ var syncDirectoryPath = func(path string) error {
 	return errors.Join(err, unix.Close(fd))
 }
 
-func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
+func installRootFile(dir, name string, mode uint32, src io.Reader) error {
+	return installRootFileWith(dir, name, mode, src, true)
+}
+
+func installRootFileWith(dir, name string, mode uint32, src io.Reader, replace bool) (err error) {
 	dirFD, err := openRootDirectory(dir)
 	if err != nil {
 		return err
@@ -169,11 +173,18 @@ func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
 	if err != nil {
 		return err
 	}
-	if err = unix.Renameat(dirFD, temp, dirFD, name); err != nil {
+	if err = publishRootFile(dirFD, temp, name, replace); err != nil {
 		return fmt.Errorf("install %s: %w", name, err)
 	}
 	kept = true
 	return fsyncFile(dirFD)
+}
+
+func publishRootFile(dirFD int, from, to string, replace bool) error {
+	if replace {
+		return unix.Renameat(dirFD, from, dirFD, to)
+	}
+	return renameNoReplace(dirFD, from, to)
 }
 
 func removeRootFile(dir, name string) (bool, error) {

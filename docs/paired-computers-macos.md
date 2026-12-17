@@ -254,7 +254,8 @@ with `/usr/bin/caffeinate -i -w <node pid>` (never the display), and releases it
    root-owned and closed; check its signature; strip the quarantine attribute if present; verify
    `get-task-allow` is absent and the runtime flag is set (re-sign the copy ad hoc with
    `codesign --force --options runtime -s -` when the release was not signed, [the signing
-   decision](#decided-by-the-owner));
+   decision](#decided-by-the-owner)), and sync the signed copy to disk before its SHA-256 is recorded or it
+   is published, so a power loss never leaves a recorded hash for bytes that were not written;
 5. prepare the gate's state directory, exclude it from Time Machine and Spotlight ([Files](#files-and-paths));
 6. write the two plists and load the daemon; the supervisor starts the gate and, when the person's session
    exists, the node.
@@ -277,7 +278,14 @@ slice 15):
 - **Records.** `install.json` and `accounts.json` are slice 6's. The install adds `daemon.json` (root's,
   `0600`, strict form): a random install id, the phase (`files`, then `loaded`), the label, the person's
   login and uid, the version and the cdhash of the installed copy, the cdhash an unfinished update was
-  moving to, and the SHA-256 of each file the install wrote (the two plists and the rotation entry). For
+  moving to, the SHA-256 of each file the install wrote (the two plists and the rotation entry) and of
+  the program copy (`program`, with `updating_program` for the copy a run is about to put in place; the
+  second is saved before the copy is published, and the next run makes it the first when the file is that
+  one). A file of those names that is there and whose hash is not recorded is somebody else's: a run of
+  the install or the update refuses it (`errUnrecorded`) and never replaces it, the uninstall never
+  removes it, and a file whose hash is recorded may be replaced. A new file is published by a
+  no-replace rename (`renameatx_np` with `RENAME_EXCL`), so one that appeared after the check is
+  refused too. For
   each of four paths the install makes, `supervisor.json`, the gate's state directory, the log and the
   control directory, the record holds a state that is saved, and synced, **before** the path can be made:
   `creating` (`metadata`, `state_dir`, `log`) or, for the control directory, which launchd's loading of
@@ -315,7 +323,8 @@ slice 15):
   opened and to the program copy.
 - **The copy.** Written to a staging name in the root-owned `libexec` directory, checked and re-signed ad
   hoc with the runtime flag when it has none (or has `get-task-allow`, or no valid signature), stripped of
-  the quarantine attribute, renamed over the installed name, and checked again by cdhash. The install
+  the quarantine attribute, renamed to the installed name (with no replacement when nothing is there, over
+  a file only when its hash is recorded), and checked again by cdhash. The install
   loads the daemon only and waits until `launchctl print` shows it running and the running process's
   cdhash (`csops`) is the copy's; the node in the session is started by the supervisor (slice 10), and
   the plist for it is written, in the node's directory, not loaded, and the person's session is the only
@@ -327,8 +336,10 @@ slice 15):
   goes on as for a new program. It records the new cdhash as `updating`, renames it into place,
   restarts the daemon (`kickstart -k`, or `bootstrap` when an earlier failed update left it unloaded) and
   then, when `gui/<uid>` of the recorded person exists, boots out, bootstraps and kickstarts the session
-  node, and returns success only when both jobs' running processes have the new cdhash, read once more
-  just before `updating` is cleared (a job that stopped in between is a failure). A failure of
+  node, and returns success only when both jobs' running processes have the new cdhash. The daemon's
+  is read first, then the session domain and the node's job are probed, and the daemon's is read again
+  after both probes, as the last thing before `updating` is cleared or "already this one" is said (a job
+  that stopped in between is a failure; so is a daemon that exits while the session is probed). A failure of
   either restart, or of any check after the rename (the program is then under the installed name but not
   verified), is an error that stops both jobs (and says when it could not confirm both are no longer loaded), and
   running the update again finishes it. A
@@ -339,15 +350,21 @@ slice 15):
   [above](#binding-the-pid-to-the-installed-program) (path, inode, arguments, plist path) is slice 10's.
 - **Uninstall** boots out the node in the session and the daemon (and checks that neither is still
   loaded), removes each file of the install only when its hash is the recorded one (a changed file is
-  `errServiceChanged` and stays), the log and its rotations (`<log>.0.bz2` and so on) only when the record
-  says the install made them, then the gate's state and the control directory only when the record says
+  `errServiceChanged` and stays), the log only when the record says the install made it, and its
+  rotations (`<log>.0.bz2` and so on) only when the record says the log was `made` and the rotation
+  entry is there with the recorded hash (the entry is removed last, so a run that stopped goes on the
+  same way; an install refuses to create the log while any `<log>.N.bz2` is there, so every archive an uninstall removes came from the install's own rotation), then the gate's state and the control directory only when the record says
   the install made them (and they are directories of root's or of the gate's account, not links), then
   the accounts, which check first, through `directoryAccounts.beforeRemoval`, that no file of the gate's
-  uid is left in the state directory, then the copy, and last `supervisor.json` when the record says the
-  install made it, the install records, every installer staging file (`.taskto-staging-…`, the one name
-  every installer temporary file in the node's directory and in the service directories has, removed
-  after a type and owner check, and cleared at the start of an install and of an update as well) and the
-  node's directory. A file in the node's directory that the install did not make keeps that directory, so
+  uid is left in the state directory, then the copy of the program only when the record holds its hash
+  (otherwise `errProgramChanged`, and the file stays), and last `supervisor.json` when the record says the
+  install made it, the install records and the node's directory. Every installer staging file
+  (`.taskto-staging-…`, the one name every installer temporary file in the node's directory and in the
+  service directories has, removed after a type and owner check) is cleared first, before any record is
+  read, and at the start of an install and of an update as well. A staging name that has a second link
+  is removed only when that other link is `supervisor.json`, `daemon.json` or one of the three service
+  files (the leftover of a publish that was interrupted between its two steps; the publish itself is a
+  no-replace rename now, so it leaves one name), and the final name is kept. A file in the node's directory that the install did not make keeps that directory, so
   the uninstall ends with `errNodeDirLeft` and the marker of a protected install stays, rather than
   saying it removed everything. Every step is safe to run twice, and an uninstall with no `daemon.json`
   removes only what the account records name.
@@ -364,8 +381,11 @@ slice 15):
   different cdhashes), and the runner as the person; the leftovers script lists and boots out
   `taskto-ci-` jobs of the system domain and of the runner's session as well. They also stop an install
   right after it made each of its four paths, and run it again or uninstall it, and check that a path
-  that appeared after the first record is refused and kept, that staging files are cleared, and that the
-  session plist is not in `/Library/LaunchAgents`.
+  that appeared after the first record is refused and kept, that staging files are cleared (also the second
+  name of a published record), that a program or service file with no recorded hash is refused by a second
+  try of the install and left by the uninstall, that rotated logs of a run that never wrote the rotation
+  entry are kept, that a published root file is one name when the run stops right after the publish, and
+  that the session plist is not in `/Library/LaunchAgents`.
 
 ## Accounts and dropping privilege
 

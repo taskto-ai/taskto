@@ -332,13 +332,13 @@ func TestPrivilegedAnInstallStoppedAtAnyStepRunsAgainToTheEnd(t *testing.T) {
 				}
 			case "commit":
 				run := d.host.commit
-				d.host.commit = func(s stagedProgram) error { return errors.Join(run(s), once()) }
+				d.host.commit = func(s stagedProgram, owned []string) error { return errors.Join(run(s, owned), once()) }
 			case "state":
 				run := d.host.prepareState
 				d.host.prepareState = func() error { return errors.Join(run(), once()) }
 			case "services":
 				run := d.host.writeServices
-				d.host.writeServices = func() error { return errors.Join(run(), once()) }
+				d.host.writeServices = func(r daemonRecord) error { return errors.Join(run(r), once()) }
 			case "bootstrap":
 				run := d.host.launchctl
 				d.host.launchctl = func(args ...string) (string, error) {
@@ -660,12 +660,12 @@ func TestPrivilegedAnUninstallRemovesTheStagingFilesOfACrashedInstallAndAnInstal
 	stop := errors.New("stopped at the copy")
 	run := d.host.commit
 	armed := true
-	d.host.commit = func(s stagedProgram) error {
+	d.host.commit = func(s stagedProgram, owned []string) error {
 		if armed {
 			armed = false
 			return stop
 		}
-		return run(s)
+		return run(s, owned)
 	}
 	if err := d.install(); !errors.Is(err, stop) {
 		t.Fatalf("got %v", err)
@@ -695,4 +695,190 @@ func TestPrivilegedAnUninstallRemovesTheStagingFilesOfACrashedInstallAndAnInstal
 		t.Fatal(err)
 	}
 	d.requireRemoved()
+}
+
+func TestPrivilegedAProvisionedRootFileIsPublishedByOneNameAndACrashRightAfterLeavesOnlyThatName(t *testing.T) {
+	requirePrivileged(t)
+	dir, err := os.MkdirTemp("/Library", "taskto-ci-provision-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "record.json")
+	data := []byte(`{"kept":true}`)
+	same := func(existing []byte) error {
+		if !bytes.Equal(existing, data) {
+			return errors.New("differs")
+		}
+		return nil
+	}
+	crash := errors.New("crashed right after the publish")
+	real := publishNoReplace
+	published := 0
+	publishNoReplace = func(fd int, from, to string) error {
+		if err := real(fd, from, to); err != nil {
+			return err
+		}
+		published++
+		return crash
+	}
+	t.Cleanup(func() { publishNoReplace = real })
+	if err = provisionRootFileAt(path, data, same); !errors.Is(err, crash) || published != 1 {
+		t.Fatalf("got %v after %d publishes", err, published)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "record.json" {
+		t.Fatalf("names after the crash: %v %v", entries, err)
+	}
+	var st unix.Stat_t
+	if err = unix.Lstat(path, &st); err != nil || st.Nlink != 1 {
+		t.Fatalf("the record: %v %d", err, st.Nlink)
+	}
+	publishNoReplace = real
+	if err = provisionRootFileAt(path, data, same); err != nil {
+		t.Fatalf("the run after the crash: %v", err)
+	}
+	if err = provisionRootFileAt(path, []byte("other"), same); err != nil {
+		t.Fatalf("an existing record is checked, not replaced: %v", err)
+	}
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, data) {
+		t.Fatalf("the record holds %q", got)
+	}
+}
+
+func TestPrivilegedAnInstallAndAnUninstallClearTheTwoLinksOfAnInterruptedMetadataPublish(t *testing.T) {
+	d := newCIDaemon(t)
+	stop := errors.New("stopped at the copy")
+	run := d.host.commit
+	armed := true
+	d.host.commit = func(s stagedProgram, owned []string) error {
+		if armed {
+			armed = false
+			return stop
+		}
+		return run(s, owned)
+	}
+	if err := d.install(); !errors.Is(err, stop) {
+		t.Fatalf("got %v", err)
+	}
+	linked := filepath.Join(d.paths.nodeDir, installStagingPrefix+"linked")
+	if err := os.Link(d.paths.metadata(), linked); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.install(); err != nil {
+		t.Fatalf("the second run: %v", err)
+	}
+	d.requireInstalled()
+	if _, err := os.Lstat(linked); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the second name survived: %v", err)
+	}
+	if err := os.Link(d.paths.metadata(), linked); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstallDaemonOn(d.host); err != nil {
+		t.Fatal(err)
+	}
+	d.requireRemoved()
+}
+
+func TestPrivilegedAnUninstallLeavesAProgramTheRecordDoesNotHoldAndReportsIt(t *testing.T) {
+	d := newCIDaemon(t)
+	if err := d.install(); err != nil {
+		t.Fatal(err)
+	}
+	d.requireInstalled()
+	if err := installRootFile(d.paths.copyDir, filepath.Base(d.paths.program), programMode, strings.NewReader("somebody else's program")); err != nil {
+		t.Fatal(err)
+	}
+	if err := uninstallDaemonOn(d.host); !errors.Is(err, errProgramChanged) {
+		t.Fatalf("got %v", err)
+	}
+	requireFile(t, d.paths.program, 0755, []byte("somebody else's program"))
+	if _, found, err := d.paths.loadRecord(); err != nil || !found {
+		t.Fatal("the record of a refused uninstall is gone")
+	}
+}
+
+func TestPrivilegedAnInstallRefusesAProgramOrAServiceFileThatAppearedAfterItsFirstTryAndKeepsIt(t *testing.T) {
+	for _, step := range []string{"program", "services"} {
+		t.Run(step, func(t *testing.T) {
+			d := newCIDaemon(t)
+			stop := errors.New("stopped at " + step)
+			armed := true
+			switch step {
+			case "program":
+				run := d.host.commit
+				d.host.commit = func(s stagedProgram, owned []string) error {
+					if armed {
+						armed = false
+						return stop
+					}
+					return run(s, owned)
+				}
+			case "services":
+				run := d.host.writeServices
+				d.host.writeServices = func(r daemonRecord) error {
+					if armed {
+						armed = false
+						return stop
+					}
+					return run(r)
+				}
+			}
+			if err := d.install(); !errors.Is(err, stop) {
+				t.Fatalf("the first run: %v", err)
+			}
+			foreign := d.paths.program
+			dir, name, mode := d.paths.copyDir, filepath.Base(foreign), uint32(programMode)
+			if step == "services" {
+				foreign = d.paths.daemonPlist
+				dir, name, mode = filepath.Dir(foreign), filepath.Base(foreign), plistMode
+			}
+			if err := installRootFile(dir, name, mode, strings.NewReader("somebody else's")); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.install(); !errors.Is(err, errUnrecorded) {
+				t.Fatalf("the second run: %v", err)
+			}
+			requireFile(t, foreign, uint16(mode), []byte("somebody else's"))
+			d.requireNoJob("system/" + d.paths.label)
+		})
+	}
+}
+
+func TestPrivilegedAnUninstallKeepsRotatedLogsOfAnInstallThatNeverWroteTheRotationEntry(t *testing.T) {
+	d := newCIDaemon(t)
+	crash := errors.New("crashed after recording the log as made")
+	save := d.host.save
+	armed := true
+	d.host.save = func(r daemonRecord) error {
+		if armed && r.Log == madeMade && r.Control == madeExpected {
+			armed = false
+			return crash
+		}
+		return save(r)
+	}
+	if err := d.install(); !errors.Is(err, crash) {
+		t.Fatalf("got %v", err)
+	}
+	if rec := d.record(); rec.Log != madeMade || rec.NewsyslogFile == "" {
+		t.Fatalf("record %+v", rec)
+	}
+	if _, err := os.Lstat(d.paths.newsyslog); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the rotation entry was written: %v", err)
+	}
+	archive := d.paths.log + ".0.bz2"
+	if err := os.WriteFile(archive, []byte("older"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(archive) })
+	if err := uninstallDaemonOn(d.host); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(archive); err != nil || string(got) != "older" {
+		t.Fatalf("the rotated log: %q %v", got, err)
+	}
+	if _, err := os.Lstat(d.paths.log); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the log the install made: %v", err)
+	}
 }

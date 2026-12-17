@@ -54,6 +54,8 @@ func provisionSupervisorMetadataAt(path string, selected supervisorMetadata) err
 	})
 }
 
+var publishNoReplace = renameNoReplace
+
 func provisionRootFileAt(path string, data []byte, same func([]byte) error) error {
 	var err error
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
@@ -127,15 +129,12 @@ func provisionRootFileAt(path string, data []byte, same func([]byte) error) erro
 	if closeErr != nil {
 		return closeErr
 	}
-	if err = unix.Linkat(fd, temp, fd, name, 0); errors.Is(err, unix.EEXIST) {
+	if err = publishNoReplace(fd, temp, name); errors.Is(err, unix.EEXIST) {
 		if err = checkExisting(); err != nil {
 			return err
 		}
 	} else if err != nil {
 		return fmt.Errorf("install metadata: %w", err)
-	}
-	if err = unix.Unlinkat(fd, temp, 0); err != nil {
-		return err
 	}
 	return fullSync(fd)
 }
