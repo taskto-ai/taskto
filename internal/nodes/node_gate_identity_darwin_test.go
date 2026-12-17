@@ -3,14 +3,16 @@
 package nodes
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func scriptedLookup(answers map[string]string) gateLookupFunc {
-	return func(program string, args ...string) ([]byte, error) {
+	return func(_ context.Context, program string, args ...string) ([]byte, error) {
 		key := program + " " + strings.Join(args, " ")
 		answer, ok := answers[key]
 		if !ok {
@@ -25,7 +27,7 @@ func TestTheGateAccountIsReadFromTheLocalDirectoryByItsFixedName(t *testing.T) {
 		"/usr/bin/dscl . -read /Users/_taskto-node UniqueID": "UniqueID: 301\n",
 		"/usr/bin/id -G _taskto-node":                        "301 12 61\n",
 	})
-	got, err := lookupLinkGate(run, witnessGateAccount)
+	got, err := lookupLinkGate(context.Background(), run, witnessGateAccount)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,12 +59,12 @@ func TestAnAnswerThatIsNotExactlyTheExpectedFormIsRefused(t *testing.T) {
 			answers[k] = v
 		}
 		answers[change[0]] = change[1]
-		if _, err := lookupLinkGate(scriptedLookup(answers), witnessGateAccount); !errors.Is(err, errNodeGateAccount) {
+		if _, err := lookupLinkGate(context.Background(), scriptedLookup(answers), witnessGateAccount); !errors.Is(err, errNodeGateAccount) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	missing := func(string, ...string) ([]byte, error) { return nil, errors.New("record not found") }
-	if _, err := lookupLinkGate(missing, witnessGateAccount); !errors.Is(err, errNodeGateAccount) {
+	missing := func(context.Context, string, ...string) ([]byte, error) { return nil, errors.New("record not found") }
+	if _, err := lookupLinkGate(context.Background(), missing, witnessGateAccount); !errors.Is(err, errNodeGateAccount) {
 		t.Fatalf("%v", err)
 	}
 }
@@ -80,11 +82,40 @@ func TestOnlyAnAccountInTheGateRangeThatIsNotThePersonIsTrusted(t *testing.T) {
 }
 
 func TestTheRealGateAccountLookupAnswersOrRefusesWithoutHanging(t *testing.T) {
-	if gate, err := systemLinkGate(); err == nil {
+	if gate, err := systemLinkGate(context.Background()); err == nil {
 		if gate.trusted(testUID(), nodeGateIDLow, nodeGateIDHigh) != nil {
 			t.Fatalf("an installed gate account outside the range: %+v", gate)
 		}
 	} else if !errors.Is(err, errNodeGateAccount) {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestTheGateAccountLookupEndsWithTheLinksDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := runGateLookup(ctx, "/bin/sleep", "5")
+	if err == nil {
+		t.Fatal("a lookup past the link's deadline answered")
+	}
+	if waited := time.Since(start); waited > 2*time.Second {
+		t.Fatalf("the lookup outlived the link's deadline by %v", waited)
+	}
+}
+
+func TestTheLinkResolvesTheGateWithinItsDeadline(t *testing.T) {
+	link := nodeGateDial{own: testUID(), idLow: nodeGateIDLow, idHigh: nodeGateIDHigh}
+	var seen time.Time
+	link.gate = func(ctx context.Context) (linkGate, error) {
+		seen, _ = ctx.Deadline()
+		return linkGate{}, errors.New("no gate")
+	}
+	deadline := time.Now().Add(time.Second)
+	if _, err := link.resolveGate(context.Background(), deadline); err == nil {
+		t.Fatal("resolved a gate that failed")
+	}
+	if !seen.Equal(deadline) {
+		t.Fatalf("the lookup's deadline is %v, want the link's %v", seen, deadline)
 	}
 }

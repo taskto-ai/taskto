@@ -78,10 +78,13 @@ func readNoRights(conn *net.UnixConn, p []byte) (int, error) {
 	if rights || truncated {
 		return 0, errPeerRights
 	}
-	if err == nil && n == 0 && len(p) > 0 {
+	if err != nil {
+		return max(n, 0), err
+	}
+	if n <= 0 && len(p) > 0 {
 		return 0, io.EOF
 	}
-	return n, err
+	return n, nil
 }
 
 func receiveFrame(peerName string, conn *net.UnixConn, expected []byte, deadline time.Time) error {

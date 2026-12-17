@@ -68,11 +68,13 @@ func checkRootAncestors(dir string, gate linkGate) error {
 	}
 }
 
-func (g nodeGateDial) resolveGate() (linkGate, error) {
+func (g nodeGateDial) resolveGate(ctx context.Context, deadline time.Time) (linkGate, error) {
 	if g.gate == nil {
 		return linkGate{}, errNodeLinkUntrusted
 	}
-	gate, err := g.gate()
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	gate, err := g.gate(ctx)
 	if err != nil {
 		return linkGate{}, errors.Join(errNodeLinkUntrusted, err)
 	}
@@ -182,7 +184,7 @@ func (g nodeGateDial) attempt(ctx context.Context, gate linkGate, deadline time.
 }
 
 func (g nodeGateDial) connect(ctx context.Context, deadline time.Time) (*net.UnixConn, error) {
-	gate, err := g.resolveGate()
+	gate, err := g.resolveGate(ctx, deadline)
 	if err != nil {
 		return nil, err
 	}

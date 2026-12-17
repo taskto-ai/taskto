@@ -30,16 +30,16 @@ type linkGate struct {
 	Groups []uint32
 }
 
-type linkGateFunc func() (linkGate, error)
+type linkGateFunc func(ctx context.Context) (linkGate, error)
 
-type gateLookupFunc func(program string, args ...string) ([]byte, error)
+type gateLookupFunc func(ctx context.Context, program string, args ...string) ([]byte, error)
 
-func systemLinkGate() (linkGate, error) {
-	return lookupLinkGate(runGateLookup, witnessGateAccount)
+func systemLinkGate(ctx context.Context) (linkGate, error) {
+	return lookupLinkGate(ctx, runGateLookup, witnessGateAccount)
 }
 
-func runGateLookup(program string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), nodeGateLookupTimeout)
+func runGateLookup(ctx context.Context, program string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, nodeGateLookupTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.Env = []string{"LC_ALL=C"}
@@ -54,8 +54,8 @@ func runGateLookup(program string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
-func lookupLinkGate(run gateLookupFunc, account string) (linkGate, error) {
-	out, err := run(nodeGateDscl, ".", "-read", "/Users/"+account, "UniqueID")
+func lookupLinkGate(ctx context.Context, run gateLookupFunc, account string) (linkGate, error) {
+	out, err := run(ctx, nodeGateDscl, ".", "-read", "/Users/"+account, "UniqueID")
 	if err != nil {
 		return linkGate{}, fmt.Errorf("%w: read the account: %w", errNodeGateAccount, err)
 	}
@@ -63,7 +63,7 @@ func lookupLinkGate(run gateLookupFunc, account string) (linkGate, error) {
 	if !ok {
 		return linkGate{}, fmt.Errorf("%w: unexpected account record", errNodeGateAccount)
 	}
-	out, err = run(nodeGateIDProgram, "-G", account)
+	out, err = run(ctx, nodeGateIDProgram, "-G", account)
 	if err != nil {
 		return linkGate{}, fmt.Errorf("%w: read the account's groups: %w", errNodeGateAccount, err)
 	}

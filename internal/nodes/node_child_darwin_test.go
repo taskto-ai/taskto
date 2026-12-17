@@ -33,7 +33,7 @@ const (
 func noAncestors(string, linkGate) error { return nil }
 
 func pinnedGate(uid uint32) linkGateFunc {
-	return func() (linkGate, error) { return linkGate{UID: uid}, nil }
+	return func(context.Context) (linkGate, error) { return linkGate{UID: uid}, nil }
 }
 
 func testDial(dir string) nodeGateDial {
@@ -418,7 +418,7 @@ func TestTheNodeRefusesAGateIdentityItCannotTrust(t *testing.T) {
 		mutate func(link *nodeGateDial)
 	}{
 		{"the lookup fails", func(link *nodeGateDial) {
-			link.gate = func() (linkGate, error) { return linkGate{}, failed }
+			link.gate = func(context.Context) (linkGate, error) { return linkGate{}, failed }
 		}},
 		{"no resolver", func(link *nodeGateDial) { link.gate = nil }},
 		{"root", func(link *nodeGateDial) { link.gate = pinnedGate(0) }},
@@ -450,7 +450,7 @@ func TestTheNodeAskedTheResolverOnceForManyAttempts(t *testing.T) {
 	dir := shortDir(t)
 	var calls atomic.Int32
 	link := testDial(dir)
-	link.gate = func() (linkGate, error) {
+	link.gate = func(context.Context) (linkGate, error) {
 		calls.Add(1)
 		return linkGate{UID: testUID()}, nil
 	}
@@ -688,7 +688,8 @@ func TestTheNodeRefusesAGateThatBreaksTheHandshake(t *testing.T) {
 			"closed after the node's frame",
 			func(c *net.UnixConn, afterFrame chan<- int) {
 				_ = receiveFrame("node", c, nodeCompatibility, time.Now().Add(2*time.Second))
-				afterFrame <- 0
+				_ = c.CloseWrite()
+				afterFrame <- drainedBytes(c)
 			},
 			func(err error) bool { return errors.Is(err, io.ErrUnexpectedEOF) },
 		},
