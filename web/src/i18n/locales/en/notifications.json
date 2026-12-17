@@ -162,7 +162,7 @@
     },
     "requestFrom": "Request from {client} ({host})",
     "startBatch": "Start all",
-    "batchHint": "Review these prompts before starting. Each conversation keeps the assistant's current permissions, and some may wait for others to finish. This request expires after 24 hours.",
+    "batchHint": "Review these prompts before starting. Each conversation keeps the assistant’s current permissions, and some may wait for others to finish. This request expires after 24 hours.",
     "requestHint": "Review this prompt before starting. The assistant will keep its current permissions. This request expires after 24 hours.",
     "start": "Start conversation",
     "decline": "Decline",
