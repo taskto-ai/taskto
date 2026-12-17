@@ -12,13 +12,11 @@ import (
 
 var errProtectedNode = errors.New("the protected install of a paired computer needs Linux for now: run taskto node install, pair and serve as yourself")
 
-var errNodeSettingsWindows = errors.New("taskto node settings and update are not available on Windows yet")
-
 func runNodeGate(args []string) error {
 	nodes.NodeVersion = version
 	nodes.GateVersion = version
 	if len(args) == 0 {
-		return errors.New("usage: taskto node install | pair | serve | unpair | uninstall | doctor")
+		return errors.New("usage: taskto node install | pair | serve | unpair | uninstall | doctor | update | settings")
 	}
 	switch args[0] {
 	case "serve":
@@ -39,8 +37,10 @@ func runNodeGate(args []string) error {
 			return errors.New("usage: taskto node doctor")
 		}
 		return nodes.DoctorNode(os.Stdout)
-	case "settings", "update":
-		return errNodeSettingsWindows
+	case "settings":
+		return runNodeSettings(args[1:], nodeSettingsOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
+	case "update":
+		return runUserNodeUpdate(args[1:], func(checkOnly bool) error { return nodes.UpdateUserNode(version, checkOnly, os.Stdin, os.Stdout) })
 	}
 	return errProtectedNode
 }

@@ -16,7 +16,7 @@ type processIDs struct {
 }
 
 func readProcessIDs(pid int) (processIDs, error) {
-	info, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	info, err := processInfo(pid)
 	if err != nil {
 		return processIDs{}, err
 	}

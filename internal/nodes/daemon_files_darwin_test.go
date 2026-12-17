@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,20 +58,32 @@ func TestTheDaemonPlistIsTheFixedTemplateWithOnlyTheLabelProgramAndLogFilled(t *
 	}
 }
 
-func TestTheSessionPlistLoadsOnlyInTheAquaSessionAndStartsNothingByItself(t *testing.T) {
+func TestTheSessionPlistLoadsOnlyInTheAquaSessionAndStartsTheNodeWhenItIsBootstrapped(t *testing.T) {
 	got := string(productionDaemonPaths().sessionPlistBytes())
 	for _, want := range []string{
 		"<string>ai.taskto.node.session</string>", "<string>node</string>\n\t\t<string>run</string>",
-		"<key>RunAtLoad</key>\n\t<false/>", "<key>LimitLoadToSessionType</key>\n\t<string>Aqua</string>",
+		"<key>RunAtLoad</key>\n\t<true/>", "<key>LimitLoadToSessionType</key>\n\t<string>Aqua</string>",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}
 	}
-	for _, forbidden := range []string{"KeepAlive", "EnvironmentVariables", "UserName", "@"} {
+	for _, forbidden := range []string{"KeepAlive", "UserName", "@"} {
 		if strings.Contains(got, forbidden) {
 			t.Errorf("the session plist holds %q", forbidden)
 		}
+	}
+}
+
+func TestTheSessionPlistOverridesWhatTheGoRuntimeReadsBeforeTheNodeRunsAnyCode(t *testing.T) {
+	got := string(productionDaemonPaths().sessionPlistBytes())
+	for _, name := range []string{"GOCOVERDIR", "GODEBUG", "GOGC", "GOMAXPROCS", "GOMEMLIMIT", "GOTRACEBACK"} {
+		if !strings.Contains(got, "<key>"+name+"</key>\n\t\t<string></string>") {
+			t.Errorf("%s is not set to nothing:\n%s", name, got)
+		}
+	}
+	if !strings.Contains(got, "<key>PATH</key>\n\t\t<string>"+nodeSessionPath+"</string>") {
+		t.Errorf("no fixed PATH:\n%s", got)
 	}
 }
 
@@ -85,11 +98,11 @@ func TestAPathWithMarkupCannotBreakOutOfAPlistString(t *testing.T) {
 
 func TestTheLogRotationEntryNamesTheLogAndKeepsItPrivate(t *testing.T) {
 	got := string(productionDaemonPaths().newsyslogBytes())
-	if got != "/Library/Logs/taskto-node.log\t\t\t600\t5\t1000\t*\tCJ\t/private/var/run/taskto-node/supervisor.pid\n" {
+	if got != "/Library/Logs/taskto-node.log\t\t\t600\t5\t1000\t*\tCJN\n" {
 		t.Fatalf("%q", got)
 	}
-	if strings.Contains(strings.Fields(got)[5], "N") {
-		t.Fatal("the entry tells newsyslog not to signal the supervisor")
+	if fields := strings.Fields(got); len(fields) != 6 || !strings.Contains(fields[5], "N") {
+		t.Fatal("the entry does not tell newsyslog to signal no process")
 	}
 }
 
@@ -825,5 +838,100 @@ func TestALogIsNotCreatedWhileRotatedArchivesTheInstallCannotOwnExist(t *testing
 		if got, err := os.ReadFile(archive); err != nil || string(got) != "older" {
 			t.Fatalf("claim %v: the archive: %q %v", claim, got, err)
 		}
+	}
+}
+
+func TestTheGateRuntimeDirectoryIsRemovedWithItsLockAndSocketOnlyWhenTheRecordExpectedIt(t *testing.T) {
+	p := fixturePaths(t)
+	p.gateRuntime = filepath.Join(filepath.Dir(p.control), "taskto-gate")
+	if err := os.Mkdir(p.gateRuntime, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{gateLinkLock, gateLinkSocket} {
+		if err := os.WriteFile(filepath.Join(p.gateRuntime, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !p.anythingUnrecorded() {
+		t.Fatal("a gate runtime directory that is there before the install is not counted as unrecorded")
+	}
+	if err := p.removeStateAndControl(daemonRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(p.gateRuntime); err != nil {
+		t.Fatal("a gate runtime directory that no record says the install expected was removed")
+	}
+	if err := p.removeStateAndControl(daemonRecord{GateRuntime: madeExpected}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(p.gateRuntime); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the recorded gate runtime directory is still there: %v", err)
+	}
+	if err := p.removeStateAndControl(daemonRecord{GateRuntime: madeExpected}); err != nil {
+		t.Fatalf("the second removal: %v", err)
+	}
+}
+
+func TestARecordedGateRuntimePathThatIsALinkOrAFileOrOfAnotherOwnerIsLeftAlone(t *testing.T) {
+	p := fixturePaths(t)
+	p.gateRuntime = filepath.Join(filepath.Dir(p.control), "taskto-gate")
+	target := filepath.Join(filepath.Dir(p.control), "target")
+	if err := os.Mkdir(target, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, p.gateRuntime); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.removeGateRuntime(daemonRecord{GateRuntime: madeExpected}); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("a link: %v", err)
+	}
+	if _, err := os.Lstat(target); err != nil {
+		t.Fatal("the link's target was removed")
+	}
+	if err := os.Remove(p.gateRuntime); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(p.gateRuntime, 0755); err != nil {
+		t.Fatal(err)
+	}
+	installOwnerUID += 1000
+	t.Cleanup(func() { installOwnerUID -= 1000 })
+	if err := p.removeGateRuntime(daemonRecord{GateRuntime: madeExpected}); !errors.Is(err, errUntrustedInstallPath) {
+		t.Fatalf("a directory of another owner: %v", err)
+	}
+}
+
+func TestTheGateRuntimeDirectoryIsRemovedBeforeTheGatesAccountIs(t *testing.T) {
+	f, h := installedFake(t)
+	if err := uninstallDaemonOn(h); err != nil {
+		t.Fatal(err)
+	}
+	state, accounts := slices.Index(f.calls, "remove-state"), slices.Index(f.calls, "remove-accounts")
+	if state < 0 || accounts < state || f.removed.GateRuntime != madeExpected {
+		t.Fatalf("%v %+v", f.calls, f.removed)
+	}
+}
+
+func TestAServiceFileIsReplacedOnlyWhenItIsTheRecordedOrThePriorRecordedOne(t *testing.T) {
+	p := fixturePaths(t)
+	file := p.serviceFiles()[1]
+	if err := os.MkdirAll(filepath.Dir(file.path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file.path, []byte("older"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	older := sha256Hex([]byte("older"))
+	if err := publishServiceFile(file, sha256Hex(file.data), ""); !errors.Is(err, errUnrecorded) {
+		t.Fatalf("a file of neither hash: %v", err)
+	}
+	if err := publishServiceFile(file, sha256Hex(file.data), older); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(file.path); !bytes.Equal(got, file.data) {
+		t.Fatalf("%q", got)
+	}
+	if err := publishServiceFile(file, sha256Hex(file.data), older); err != nil {
+		t.Fatalf("a retry once the file is the new one: %v", err)
 	}
 }

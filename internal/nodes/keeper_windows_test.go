@@ -254,7 +254,11 @@ func TestWindowsKeeperStopTimesOutAndLeavesTheKeeperRunning(t *testing.T) {
 func TestWindowsKeeperAMarkerLeftBeforeItStartedEndsItAtOnce(t *testing.T) {
 	state := windowsUserState(t)
 	stub := windowsProgram(t, state, "stub.exe")
-	if err := state.policy().WriteNew(state.Path, keeperStopName, nil); err != nil {
+	marker, err := stopMarker()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.policy().WriteNew(state.Path, keeperStopName, marker); err != nil {
 		t.Fatal(err)
 	}
 	if err := runKeeper(t.Context(), fastKeeper(state, stub, "keeper-stub")); err != nil {
@@ -382,5 +386,118 @@ func TestWindowsKeeperRefusesAnElevatedAccount(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(state.Path, "node.pid")); err == nil {
 		t.Fatal("an elevated keeper started a node")
+	}
+}
+
+func startedLongLived(t *testing.T) (uint32, uint64, *exec.Cmd) {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe, "keeper-stub")
+	cmd.Dir = t.TempDir()
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	pid := uint32(cmd.Process.Pid)
+	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = windows.CloseHandle(handle) }()
+	stamp, err := processStamp(handle, pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pid, stamp, cmd
+}
+
+func writeStopMarker(t *testing.T, state *NodeState, body string) {
+	t.Helper()
+	_ = state.policy().Remove(state.Path, keeperStopName)
+	if err := state.policy().WriteNew(state.Path, keeperStopName, []byte(body)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWindowsKeeperStopMarkerCountsOnlyWhileItsWriterLives(t *testing.T) {
+	state := windowsUserState(t)
+	h := keeperHost{state: state}
+	pid, stamp, cmd := startedLongLived(t)
+	own := windows.GetCurrentProcessId()
+	ownStamp, err := processStamp(windows.CurrentProcess(), own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeStopMarker(t, state, fmt.Sprintf("%d %d\n", pid, stamp))
+	if !h.stopRequested() {
+		t.Fatal("a marker of a live installer was ignored")
+	}
+	for name, body := range map[string]string{
+		"empty":                 "",
+		"garbage":               "stop",
+		"the id of another run": fmt.Sprintf("%d %d\n", pid, stamp+1),
+		"an id nobody has":      fmt.Sprintf("%d %d\n", own, ownStamp+1),
+	} {
+		writeStopMarker(t, state, body)
+		if h.stopRequested() {
+			t.Errorf("a marker that is %s stopped the keeper", name)
+		}
+	}
+	writeStopMarker(t, state, fmt.Sprintf("%d %d\n", pid, stamp))
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = cmd.Wait()
+	if h.stopRequested() {
+		t.Fatal("a marker whose installer died stopped the keeper")
+	}
+}
+
+func TestWindowsKeeperKeepsRunningAfterAnInstallerDiedLeavingItsStopMarker(t *testing.T) {
+	state := windowsUserState(t)
+	stub := windowsProgram(t, state, "stub.exe")
+	pid, stamp, cmd := startedLongLived(t)
+	keeper := startKeeperChild(t, state, stub)
+	node := waitKeeperPID(t, state, 0)
+	writeStopMarker(t, state, fmt.Sprintf("%d %d\n", pid, stamp))
+	eventuallyWithin(t, 20*time.Second, "the keeper to see the live installer", func() bool { return processGone(node) })
+	_ = waitExit(t, keeper)
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	_ = cmd.Wait()
+	if keeperRunning(keeperHost{state: state}) {
+		t.Fatal("the keeper did not stop for a live installer")
+	}
+	startKeeperChild(t, state, stub)
+	second := waitKeeperPID(t, state, node)
+	if processGone(second) {
+		t.Fatal("the node did not start")
+	}
+	time.Sleep(500 * time.Millisecond)
+	if processGone(second) || !keeperRunning(keeperHost{state: state}) {
+		t.Fatal("a keeper that starts beside the marker of a dead installer exited")
+	}
+}
+
+func TestWindowsKeeperStopReplacesAMarkerLeftByADeadInstaller(t *testing.T) {
+	state := windowsUserState(t)
+	held, err := state.policy().Lock(state.Path, keeperLockName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Close() }()
+	writeStopMarker(t, state, "1 1\n")
+	if _, err := lockKeeper(keeperHost{state: state, wait: 200 * time.Millisecond}); !errors.Is(err, errKeeperStillRunning) {
+		t.Fatalf("stopping beside a stale marker: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(state.Path, keeperStopName)); err == nil {
+		t.Fatal("a stale marker was left behind")
 	}
 }

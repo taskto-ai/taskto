@@ -10,7 +10,12 @@ import (
 	"os"
 	"os/exec"
 	"sync/atomic"
+	"time"
 )
+
+var pairStopWait = 15 * time.Second
+
+var errPairStopTimeout = errors.New("the other child of the pair did not exit in time after it was stopped")
 
 func runNodePair(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32, home string) error {
 	if err := ctx.Err(); err != nil {
@@ -21,7 +26,7 @@ func runNodePair(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uint32,
 		return err
 	}
 	relay := &pairRelay{}
-	stopHousekeeping, err := startHousekeeping(ctx, pairControlDir)
+	stopHousekeeping, err := startHousekeeping(ctx)
 	if err != nil {
 		_ = listener.Close()
 		return err
@@ -108,30 +113,86 @@ func runNodePairWith(ctx context.Context, nodeUID, nodeGID, gateUID, gateGID uin
 		return err
 	}
 	if node == nil || gate == nil {
+		var failures []error
 		if node != nil {
-			_ = node.Kill()
-			_ = node.Wait()
+			if err := node.Kill(); err != nil {
+				failures = append(failures, err)
+			} else {
+				_ = node.Wait()
+			}
+			if r, ok := node.(releasable); ok {
+				failures = append(failures, r.Release())
+			}
 		}
 		if gate != nil {
 			_ = gate.Process.Kill()
 			_ = gate.Wait()
 		}
-		return errors.New("pair lifecycle did not start both children")
+		return errors.Join(append(failures, errors.New("pair lifecycle did not start both children"))...)
 	}
 	relay.attach(pipes)
-	type result struct {
-		gate bool
-		err  error
+	return superviseChildren(ctx, node, gate)
+}
+
+type pairExit struct {
+	gate bool
+	err  error
+}
+
+type releasable interface{ Release() error }
+
+func superviseChildren(ctx context.Context, node nodeChild, gate *exec.Cmd) error {
+	done := make(chan pairExit, 2)
+	go func() { done <- pairExit{err: node.Wait()} }()
+	go func() { done <- pairExit{gate: true, err: gate.Wait()} }()
+	var exits []pairExit
+	var stopErrs []error
+	select {
+	case first := <-done:
+		exits = append(exits, first)
+	case <-ctx.Done():
 	}
-	done := make(chan result, 2)
-	go func() { done <- result{err: node.Wait()} }()
-	go func() { done <- result{gate: true, err: gate.Wait()} }()
-	first := <-done
-	if first.gate {
-		_ = node.Kill()
-	} else {
-		_ = gate.Process.Kill()
+	stopNode := len(exits) == 0 || exits[0].gate
+	stopGate := len(exits) == 0 || !exits[0].gate
+	timer := time.NewTimer(pairStopWait)
+	defer timer.Stop()
+	stopped := make(chan error, 1)
+	if stopNode {
+		go func() { stopped <- node.Kill() }()
 	}
-	second := <-done
-	return errors.Join(errors.New("node pair stopped"), first.err, second.err, ctx.Err())
+	if stopGate {
+		if err := gate.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+			stopErrs = append(stopErrs, err)
+		}
+	}
+	stopping, timedOut := stopNode, false
+	for (len(exits) < 2 || stopping) && !timedOut {
+		select {
+		case exit := <-done:
+			exits = append(exits, exit)
+		case err := <-stopped:
+			stopping = false
+			if err != nil && !errors.Is(err, os.ErrProcessDone) {
+				stopErrs = append(stopErrs, err)
+			}
+		case <-timer.C:
+			timedOut = true
+		}
+	}
+	if r, ok := node.(releasable); ok {
+		stopErrs = append(stopErrs, r.Release())
+		if stopping {
+			if err := <-stopped; err != nil && !errors.Is(err, os.ErrProcessDone) && !errors.Is(err, context.Canceled) {
+				stopErrs = append(stopErrs, err)
+			}
+		}
+	}
+	failures := []error{errors.New("node pair stopped")}
+	for _, exit := range exits {
+		failures = append(failures, exit.err)
+	}
+	if len(exits) < 2 {
+		failures = append(failures, errPairStopTimeout)
+	}
+	return errors.Join(append(append(failures, stopErrs...), ctx.Err())...)
 }
