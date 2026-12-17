@@ -3,6 +3,7 @@
 package cliworker
 
 import (
+	"errors"
 	"os"
 	"strconv"
 	"syscall"
@@ -10,22 +11,31 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const fdSweepLimit = 1 << 16
+const fdSweepLimit = 1 << 20
 
-func closeInheritedOnExec() {
+var errDescriptorSweep = errors.New("the inherited descriptors can't all be closed")
+
+func closeInheritedOnExec() error {
 	for _, dir := range []string{"/proc/self/fd", "/dev/fd"} {
 		if markListedOnExec(dir) {
-			return
+			return nil
 		}
 	}
-	limit := uint64(fdSweepLimit)
 	var rl syscall.Rlimit
-	if syscall.Getrlimit(syscall.RLIMIT_NOFILE, &rl) == nil && rl.Cur < limit {
-		limit = rl.Cur
+	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &rl); err != nil {
+		return errDescriptorSweep
+	}
+	return sweepUpTo(rl.Cur)
+}
+
+func sweepUpTo(limit uint64) error {
+	if limit > fdSweepLimit {
+		return errDescriptorSweep
 	}
 	for fd := 3; uint64(fd) < limit; fd++ {
 		unix.CloseOnExec(fd)
 	}
+	return nil
 }
 
 func markListedOnExec(dir string) bool {

@@ -2,4 +2,4 @@
 
 package cliworker
 
-func closeInheritedOnExec() {}
+func closeInheritedOnExec() error { return nil }
