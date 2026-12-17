@@ -32,10 +32,13 @@ func (w *Worker) streamApproval(ctx context.Context, t *Turn, line []byte, out *
 		return errStream
 	}
 	kind := hookActionKind(r.Tool)
-	if record("ask-"+string(kind)) != nil {
-		return errStream
+	allow := false
+	if !w.node.refuses(r.Tool, r.Input, t.dir) {
+		if record("ask-"+string(kind)) != nil {
+			return errStream
+		}
+		allow, _ = w.askContext(ctx, t, r.Tool, string(r.Input), kind)
 	}
-	allow, _ := w.askContext(ctx, t, r.Tool, string(r.Input), kind)
 	answer := map[string]any{"behavior": "deny", "message": "Permission denied"}
 	action := "permission-denied"
 	if allow {

@@ -3,11 +3,14 @@ package cliworker
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,4 +111,66 @@ func TestWindowsStreamRefusesMalformedQuestions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestWindowsStreamRefusesFileToolsOnTheNodesStateWithoutAsking(t *testing.T) {
+	state := t.TempDir()
+	work := filepath.Join(state, "work", "key", "c5")
+	secret := filepath.Join(state, "cli", "claude", "credentials")
+	for _, dir := range []string{work, filepath.Dir(secret)} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(secret, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inside := filepath.Join(work, "notes.txt")
+	cases := []struct {
+		name, tool, input string
+		asked             bool
+	}{
+		{"read of the credential", "Read", `{"file_path":` + quote(secret) + `}`, false},
+		{"relative path out of the folder", "Read", `{"file_path":` + quote(filepath.Join("..", "..", "cli", "claude", "credentials")) + `}`, false},
+		{"glob over the state", "Glob", `{"pattern":` + quote(filepath.Join(state, "cli", "**")) + `}`, false},
+		{"grep path in the state", "Grep", `{"path":` + quote(state) + `,"pattern":"x"}`, false},
+		{"write to the state", "Write", `{"file_path":` + quote(filepath.Join(state, "bin", "taskto.exe")) + `}`, false},
+		{"a path that is not a string", "Read", `{"file_path":["x"]}`, false},
+		{"read inside the conversation folder", "Read", `{"file_path":` + quote(inside) + `}`, true},
+		{"relative path in the folder", "Read", `{"file_path":"notes.txt"}`, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := cliowner.Account{User: 1, Identity: strings.Repeat("1", 32)}
+			f, err := os.Open(work)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			turn := &Turn{work: f, dir: work, acct: account{id: a.Identity, user: a.User}, spec: TurnSpec{ID: "turn", User: 1, CLI: Claude, Session: "s1", Conversation: 5}, ended: make(chan struct{}), changed: make(chan struct{})}
+			w := &Worker{cfg: Config{AskTimeout: 50 * time.Millisecond}, node: &nodeState{denied: state, bound: &nodePair{User: 1, Identity: a.Identity}}, accounts: map[string]accountRecord{a.Identity: {User: 1}}, turns: map[string]*Turn{"turn": turn}}
+			ask := `{"type":"control_request","request_id":"r1","request":{"subtype":"can_use_tool","tool_name":"` + c.tool + `","input":` + c.input + `}}`
+			var events []string
+			var send bytes.Buffer
+			_, err = w.claudeStream(t.Context(), turn, &send, strings.NewReader(ask+"\n"+streamSuccess), func(event string) error {
+				events = append(events, event)
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			asked := slices.Contains(events, "ask-read") || slices.Contains(events, "ask-edit")
+			if asked != c.asked {
+				t.Fatalf("asked %v, want %v: %v", asked, c.asked, events)
+			}
+			if !c.asked && (!slices.Contains(events, "permission-denied") || !strings.Contains(send.String(), `"behavior":"deny"`)) {
+				t.Fatalf("not refused: %v %s", events, send.String())
+			}
+		})
+	}
+}
+
+func quote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
 }

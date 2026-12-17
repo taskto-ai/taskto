@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"modernc.org/sqlite"
@@ -164,7 +165,11 @@ func restore(ctx context.Context, sqlDB *sql.DB, image []byte) error {
 		return err
 	}
 	beforeBackup(source)
-	sourceURI := url.URL{Scheme: "file", Path: filepath.ToSlash(source), RawQuery: "mode=ro"}
+	sourcePath := filepath.ToSlash(source)
+	if !strings.HasPrefix(sourcePath, "/") {
+		sourcePath = "/" + sourcePath
+	}
+	sourceURI := url.URL{Scheme: "file", Path: sourcePath, RawQuery: "mode=ro"}
 	conn, err := sqlDB.Conn(ctx)
 	if err != nil {
 		return err

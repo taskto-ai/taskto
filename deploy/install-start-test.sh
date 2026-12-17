@@ -33,6 +33,18 @@ retry() {
 	return 1
 }
 
+# pinned <image>: pulls a pinned official image on this machine's Docker, from the mirror and
+# else from Docker Hub, and prints the reference to run it by.
+pinned() {
+	mirrored="$MIRROR/library/${1%%:*}@${1#*@}"
+	if retry "pulling $mirrored" docker pull -q "$mirrored" >/dev/null; then
+		echo "$mirrored"
+	else
+		retry "pulling $1" docker pull -q "$1" >/dev/null || die "couldn't pull $1"
+		echo "$1"
+	fi
+}
+
 outer_exit() {
 	status=$?
 	set +e
@@ -50,7 +62,8 @@ outer() {
 	here=$(cd "$(dirname "$0")/.." && pwd)
 	id="taskto-is-$$"
 	trap outer_exit EXIT
-	docker run -d --privileged --name "$id-host" -e DOCKER_TLS_CERTDIR= "$MIRROR/library/${DIND%%:*}@${DIND#*@}" --registry-mirror="https://$MIRROR" >/dev/null
+	dind=$(pinned "$DIND")
+	docker run -d --privileged --name "$id-host" -e DOCKER_TLS_CERTDIR= "$dind" --registry-mirror="https://$MIRROR" >/dev/null
 	i=0
 	until docker exec "$id-host" docker info >/dev/null 2>&1; do
 		i=$((i + 1))

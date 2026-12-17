@@ -1,36 +1,22 @@
 package nodes
 
 import (
-	"encoding/binary"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 
 	"golang.org/x/sys/unix"
 )
 
 const gateMetadataFD = gateSocketFD + 1
-const gateNodePIDBytes = 4
 const gateMetadataSeals = unix.F_SEAL_SEAL | unix.F_SEAL_SHRINK | unix.F_SEAL_GROW | unix.F_SEAL_WRITE
 
 func installGateMetadata(m gateMetadata) error {
-	data, err := json.Marshal(m.supervisorMetadata)
+	data, err := encodeGateMetadata(m)
 	if err != nil {
 		return err
 	}
-	if len(data)+gateNodePIDBytes > supervisorMetadataLimit {
-		return errors.New("gate metadata too large")
-	}
-	if _, err = decodeSupervisorMetadata(data); err != nil {
-		return err
-	}
-	if m.NodePID <= 0 {
-		return errors.New("invalid gate node process ID")
-	}
-	data = append(binary.BigEndian.AppendUint32(nil, uint32(m.NodePID)), data...)
 	fd, err := unix.MemfdCreate("taskto-gate-metadata", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
 	if err != nil {
 		return fmt.Errorf("create gate metadata: %w", err)
@@ -66,13 +52,5 @@ func readGateMetadata() (gateMetadata, error) {
 	if _, err := file.ReadAt(data, 0); err != nil {
 		return zero, fmt.Errorf("read gate metadata: %w", err)
 	}
-	nodePID := binary.BigEndian.Uint32(data)
-	if nodePID == 0 || nodePID > math.MaxInt32 {
-		return zero, errors.New("invalid gate node process ID")
-	}
-	metadata, err := decodeSupervisorMetadata(data[gateNodePIDBytes:])
-	if err != nil {
-		return zero, err
-	}
-	return gateMetadata{metadata, int32(nodePID)}, nil
+	return decodeGateMetadata(data)
 }

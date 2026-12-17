@@ -21,6 +21,7 @@ import (
 
 type windowsSession struct {
 	operations *cliworker.WindowsNode
+	noSignIn   bool
 	dir        string
 	policy     winsec.Private
 	lock       *os.File
@@ -162,7 +163,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 	}
 	api := nodeWorkerAPI(func(context.Context) cliworker.NodeHealth {
 		clis := map[cliworker.CLI]cliworker.NodeCLI{}
-		if worker != nil && worker.Available(cliworker.Claude) {
+		if worker != nil && !s.noSignIn && worker.Available(cliworker.Claude) {
 			clis[cliworker.Claude] = cliworker.NodeCLI{Found: true}
 		}
 		return cliworker.NodeHealth{Previous: previous, Boot: processBoot, CLIs: clis}

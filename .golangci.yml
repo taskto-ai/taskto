@@ -59,6 +59,31 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'proc\.Call\(uintptr\(token\), disableMaxPrivilege, 1, uintptr\(unsafe\.Pointer\(&disable\)|attrs\.Update\((windows\.PROC_THREAD_ATTRIBUTE_HANDLE_LIST|jobList), unsafe\.Pointer\(&(handles\[0\]|job)\)'
+      # The keeper starts the node as taskto.exe beside itself, found by os.Executable and held
+      # open by winsec.WithProgram, with fixed arguments, and writes its log in the node's own
+      # private state directory. The installer copies the program it runs from.
+      - path: '^internal/nodes/keeper_windows\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), program, h\.args\.\.\.\)'
+      - path: '^internal/nodes/keeper_windows\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'return os\.OpenFile\(path, os\.O_WRONLY\|os\.O_APPEND\|os\.O_CREATE, 0o600\)'
+      # The keeper test asks Windows whether the process sits in a job, which has no wrapper in
+      # x/sys, and re-runs the test binary itself to get a process that has already ended.
+      - path: '^internal/nodes/keeper_windows_test\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'NewProc\("IsProcessInJob"\)\.Call\(uintptr\(windows\.CurrentProcess\(\)\), 0, uintptr\(unsafe\.Pointer\(&in\)\)\)'
+      - path: '^internal/nodes/keeper_windows_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'gone := exec\.Command\(os\.Args\[0\], "-test\.run=\^\$"\)'
+      - path: '^internal/nodes/user_install_windows\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'f, err := os\.Open\(from\)'
       # The macOS gate reads the peer's 32-byte audit token with getsockopt (LOCAL_PEERTOKEN):
       # x/sys has no wrapper that returns binary bytes, so the call passes the address of a
       # fixed array of eight words and its exact size (internal/nodes/peer_cred_darwin.go).
@@ -66,6 +91,16 @@ linters:
         linters: [gosec]
         text: 'G103'
         source: 'syscall\.Syscall6\(syscall\.SYS_GETSOCKOPT'
+      # The gate lists its own open descriptors with proc_info (PROC_PIDLISTFDS), which has no
+      # wrapper: the call passes the address of a byte buffer and its exact length.
+      - path: '^internal/nodes/gate_descriptors_darwin\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'syscall\.Syscall6\(syscall\.SYS_PROC_INFO'
+      - path: '^internal/nodes/gate_bootstrap_darwin_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'cmd := exec\.Command\(binary, "-test\.run=\^TestGateChildProcess\$"\)'
       - path: '^internal/winproc/job_windows\.go$'
         linters: [gosec]
         text: 'G103'

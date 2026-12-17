@@ -548,6 +548,11 @@ function ReviewDialog({ node, all, off, refresh, onClose }: DialogProps) {
           <p>{t('settings.computers.userModeAllowAll')}</p>
         </Notice>
       )}
+      {node.os === 'windows' && (
+        <Notice tone="warning" title={t('settings.computers.windowsElevationTitle')}>
+          <p>{t('settings.computers.windowsElevation')}</p>
+        </Notice>
+      )}
       <Picker all={all} off={off} value={chosen} onChange={setChosen} />
       <p className="settings-muted">{t('settings.computers.noneChosen')}</p>
       {reauth.fields}
