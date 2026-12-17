@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -155,6 +156,11 @@ func TestTheGateStateCheckNeedsTheGatesPrivateDirectoryKeptOutOfBackupsAndSpotli
 				t.Fatal(err)
 			}
 		},
+		"an access list on the directory": func(f *doctorFixture, s *macDoctorState) { f.acls[canonicalInstallPath(f.paths.state)] = true },
+		"an access list on the credential": func(f *doctorFixture, s *macDoctorState) {
+			f.write(filepath.Join(f.paths.state, gateCredentialName), 0600, []byte("x"))
+			f.acls[filepath.Join(canonicalInstallPath(f.paths.state), gateCredentialName)] = true
+		},
 		"a credential with another mode": func(f *doctorFixture, s *macDoctorState) {
 			f.write(filepath.Join(f.paths.state, gateCredentialName), 0644, []byte("x"))
 		},
@@ -196,6 +202,7 @@ func TestTheGateStateCheckPassesWithTheCredentialTheGateOwns(t *testing.T) {
 
 func TestTheLogCheckNeedsARootPrivateLogAndTheRotationEntryOfThisVersion(t *testing.T) {
 	for name, change := range map[string]func(f *doctorFixture){
+		"an access list":    func(f *doctorFixture) { f.acls[canonicalInstallPath(f.paths.log)] = true },
 		"log mode":          func(f *doctorFixture) { _ = os.Chmod(f.paths.log, 0644) },
 		"log missing":       func(f *doctorFixture) { _ = os.Remove(f.paths.log) },
 		"log another owner": func(f *doctorFixture) { installOwnerUID++ },
@@ -246,6 +253,16 @@ func TestTheLogFileIsARegularRootsPrivateFileWithOneName(t *testing.T) {
 				t.Fatal("accepted")
 			}
 		})
+	}
+}
+
+func TestEveryFunctionOfTheProductionHostIsSet(t *testing.T) {
+	host := reflect.ValueOf(productionMacDoctorHost())
+	for i := range host.NumField() {
+		field := host.Type().Field(i)
+		if host.Field(i).Kind() == reflect.Func && host.Field(i).IsNil() {
+			t.Errorf("%s is not set", field.Name)
+		}
 	}
 }
 

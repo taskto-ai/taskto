@@ -48,6 +48,8 @@ type doctorFixture struct {
 	selfSame  bool
 	noRecord  bool
 	noIntent  bool
+	jobDir    string
+	acls      map[string]bool
 	host      macDoctorHost
 }
 
@@ -64,7 +66,9 @@ func newDoctorFixture(t *testing.T) *doctorFixture {
 		sudo:   "User _taskto-ci-unit is not allowed to run sudo on a-host.\n"}
 	f.intent = installIntent{InstallID: strings.Repeat("ab", 16), Account: paths.account, UID: fxGateID, GID: fxGateID, Phase: phaseRecorded,
 		UserGeneratedUID: fxUserUUID, GroupGeneratedUID: fxGroupUUID, UserState: createCreated, GroupState: createCreated}
-	f.rec = daemonRecord{InstallID: strings.Repeat("cd", 16), Phase: phaseLoaded, Label: paths.label, Person: fxLogin, PersonUID: fxPersonID, Version: "v1.0.0", CDHash: fxCDHash}
+	f.rec = daemonRecord{InstallID: strings.Repeat("cd", 16), Phase: phaseLoaded, Label: paths.label, Person: fxLogin, PersonUID: fxPersonID, Version: "v1.0.0", CDHash: fxCDHash,
+		Program: strings.Repeat("e", 64), DaemonPlist: strings.Repeat("a", 64), SessionPlist: strings.Repeat("b", 64), NewsyslogFile: strings.Repeat("c", 64),
+		Log: madeMade, StateDir: madeMade, Metadata: madeMade}
 	f.meta = supervisorMetadata{GateUID: fxGateID, GateGID: fxGateID, NodeUID: fxPersonID, NodeGID: 20, NodeHome: fxHome}
 	f.witness = accountWitness{NodeLogin: fxLogin, HomeIno: 7, BirthSec: 1, NodeGeneratedUID: fxPersonUUID, GateGeneratedUID: fxUserUUID, NodeUID: fxPersonID, NodeHome: fxHome}
 	f.directory.add(f.intent.groupPath(), nil)
@@ -96,9 +100,12 @@ func newDoctorFixture(t *testing.T) *doctorFixture {
 		metadata: func() (supervisorMetadata, error) { return f.meta, nil },
 		witness:  func() ([]byte, error) { return json.Marshal(f.witness) },
 		agents:   f.agents,
+		jobDirs:  func(string) []string { return []string{f.jobDir} },
+		acl:      func(path string) (bool, error) { return f.acls[path], nil },
 		protect:  sourceProtection{owner: func(uid uint32) bool { return uid == installOwnerUID }, pathACL: func(string) (bool, error) { return false, nil }, top: filepath.Dir(paths.nodeDir)},
 	}
 	f.selfSame = true
+	f.jobDir, f.acls = t.TempDir(), map[string]bool{}
 	program := canonicalInstallPath(paths.program)
 	f.procs = []doctorProcess{{fxDaemonPID, 1, program}, {5000, fxDaemonPID, program}, {fxSessionPID, 1, program}, {1000, 1, program}, {7000, 1, "/bin/sleep"}}
 	f.writeAll()
@@ -256,8 +263,9 @@ func TestTheServiceCheckNeedsTheDaemonRunningTheInstalledProgramWithTheRecordedH
 		"no program line": func(f *doctorFixture) {
 			f.jobs["system/"+f.paths.label] = "job = {\n\tstate = running\n\tpid = 4242\n}\n"
 		},
-		"another hash":       func(f *doctorFixture) { f.running[fxDaemonPID] = fxOtherHash },
-		"process unreadable": func(f *doctorFixture) { delete(f.running, fxDaemonPID) },
+		"another hash": func(f *doctorFixture) { f.running[fxDaemonPID] = fxOtherHash },
+		"the installed program is not the recorded one": func(f *doctorFixture) { f.signer.cdhash = fxOtherHash },
+		"process unreadable":                            func(f *doctorFixture) { delete(f.running, fxDaemonPID) },
 		"launchctl fails": func(f *doctorFixture) {
 			f.host.launchctl = func(...string) (string, error) { return "", errors.New("x") }
 		},
@@ -293,6 +301,13 @@ func TestTheUnitCheckIsTheTemplateByteForByteWithTheRightModeAndNoStrayJob(t *te
 		"session plist in the agents directory": func(f *doctorFixture) {
 			f.write(filepath.Join(f.agents, f.paths.sessionLabel()+".plist"), 0644, f.paths.sessionPlistBytes())
 		},
+		"a job that is only loaded and runs the program": func(f *doctorFixture) {
+			f.write(filepath.Join(f.jobDir, "other.plist"), 0644, []byte("<string>"+f.paths.program+"</string>"))
+		},
+		"a signed-out person leaves no way to hide a stray": func(f *doctorFixture) {
+			delete(f.jobs, f.host.sessionTargetOf(fxPersonID))
+			f.procs = append(f.procs, doctorProcess{pid: 9000, ppid: 0, path: canonicalInstallPath(f.paths.program)})
+		},
 		"another job runs the program": func(f *doctorFixture) {
 			f.procs = []doctorProcess{{pid: 9000, ppid: 1, path: canonicalInstallPath(f.paths.program)}}
 		},
@@ -311,6 +326,25 @@ func TestTheUnitCheckIsTheTemplateByteForByteWithTheRightModeAndNoStrayJob(t *te
 				t.Fatal("accepted")
 			}
 		})
+	}
+}
+
+func TestAJobFileThatDoesNotNameTheProgramOrIsNotAPlistIsLeftAlone(t *testing.T) {
+	f := newDoctorFixture(t)
+	s := f.state()
+	f.write(filepath.Join(f.jobDir, "other.plist"), 0644, []byte("<string>/usr/bin/true</string>"))
+	f.write(filepath.Join(f.jobDir, "huge.plist"), 0644, append([]byte(f.paths.program), make([]byte, doctorPlistLimit)...))
+	f.write(filepath.Join(f.jobDir, "notes.txt"), 0644, []byte(f.paths.program))
+	_ = os.Symlink(f.paths.program, filepath.Join(f.jobDir, "link.plist"))
+	f.write(filepath.Join(f.jobDir, filepath.Base(f.paths.daemonPlist)), 0644, []byte(f.paths.program))
+	f.host.jobDirs = func(string) []string { return []string{f.jobDir, filepath.Join(f.jobDir, "missing")} }
+	f.host.paths.daemonPlist = filepath.Join(f.jobDir, filepath.Base(f.paths.daemonPlist))
+	if err := f.host.noStrayJobFile(s.meta.NodeHome); err != nil {
+		t.Fatal(err)
+	}
+	f.host.jobDirs = func(string) []string { return []string{f.paths.program} }
+	if err := f.host.noStrayJobFile(s.meta.NodeHome); err == nil {
+		t.Fatal("a directory that cannot be listed was accepted")
 	}
 }
 
@@ -333,9 +367,65 @@ func TestOnlyTheStackAndTheDoctorItselfMayRunTheInstalledProgram(t *testing.T) {
 	if otherProgramRuns(all[4:], program, map[int]bool{}) {
 		t.Fatal("a program that is not ours was counted")
 	}
+	if !otherProgramRuns([]doctorProcess{{pid: 500, ppid: 0, path: program}}, program, map[int]bool{0: true}) {
+		t.Fatal("the end of an ancestry was trusted")
+	}
 	loop := []doctorProcess{{pid: 10, ppid: 11, path: program}, {pid: 11, ppid: 10, path: "/bin/sh"}}
 	if !otherProgramRuns(loop, program, map[int]bool{}) {
 		t.Fatal("a loop of parents hid a stranger")
+	}
+}
+
+func TestAListOfBackgroundItemsThatIsNotOneIsAFailureNotAnEnabledDaemon(t *testing.T) {
+	f := newDoctorFixture(t)
+	for _, text := range []string{"", "something else entirely\n", "services = {\n}\n"} {
+		f.disabled = text
+		if err := f.host.backgroundItems(); err == nil || errors.Is(err, errDoctorDisabled) {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+	f.disabled = "disabled services = {\n}\n"
+	if err := f.host.backgroundItems(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestADaemonTheyBootedOutOfTheSwitchedOffItemIsDisabledAndNotAFailureOfTheService(t *testing.T) {
+	f := newDoctorFixture(t)
+	f.state()
+	delete(f.jobs, "system/"+f.paths.label)
+	delete(f.jobs, f.host.sessionTargetOf(fxPersonID))
+	f.host.root = func() bool { return true }
+	if got := f.outcomes(true); got["service"] != doctorFailedResult || got["session"] != doctorFailedResult {
+		t.Fatalf("the baseline: %v", got)
+	}
+	f.disabled = "disabled services = {\n\t\"" + f.paths.label + "\" => disabled\n}\n"
+	if got := f.outcomes(true); got["service"] != doctorDisabledResult || got["session"] != doctorDisabledResult || got["background-items"] != doctorDisabledResult {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestAnUpdateThatIsNotFinishedOrAnInstallThatIsNotCompleteFailsTheRecords(t *testing.T) {
+	for name, change := range map[string]func(r *daemonRecord){
+		"an update under way":          func(r *daemonRecord) { r.Updating = fxOtherHash },
+		"a program being replaced":     func(r *daemonRecord) { r.UpdatingProgram = strings.Repeat("d", 64) },
+		"no hash of the program":       func(r *daemonRecord) { r.CDHash = "" },
+		"no digest of the program":     func(r *daemonRecord) { r.Program = "" },
+		"no hash of the daemon plist":  func(r *daemonRecord) { r.DaemonPlist = "" },
+		"no hash of the session plist": func(r *daemonRecord) { r.SessionPlist = "" },
+		"no hash of the rotation":      func(r *daemonRecord) { r.NewsyslogFile = "" },
+		"a log not made":               func(r *daemonRecord) { r.Log = madeCreating },
+		"a state not made":             func(r *daemonRecord) { r.StateDir = madeCreating },
+		"a record not made":            func(r *daemonRecord) { r.Metadata = madeCreating },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newDoctorFixture(t)
+			change(&f.rec)
+			var s macDoctorState
+			if err := f.host.records(&s); err == nil || s.usable {
+				t.Fatal("accepted")
+			}
+		})
 	}
 }
 

@@ -72,7 +72,7 @@ func (h macDoctorHost) logFile() error {
 	if err := unix.Lstat(canonicalInstallPath(h.paths.log), &st); err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Uid != installOwnerUID || st.Nlink != 1 || st.Mode&07777 != logFileMode {
 		return errDoctorCheck
 	}
-	return nil
+	return h.noACL(canonicalInstallPath(h.paths.log))
 }
 
 func (h macDoctorHost) rotationEntry() error {
@@ -135,14 +135,14 @@ func (h macDoctorHost) checks(server string) []macDoctorCheck {
 		{id: "platform", what: "this is macOS 14 or later on Apple silicon, with launchd as process 1", fix: "this needs macOS 14 or later on Apple silicon", run: h.platform},
 		{id: "sip", what: "System Integrity Protection is on", fix: "turn System Integrity Protection on: this node is not run without it", run: h.sip},
 		{id: "records", what: "the install records are complete and agree with each other", fix: doctorInstall, root: true, run: func() error { return h.records(&s) }},
-		{id: "service", what: "the daemon is loaded and runs the installed program", fix: doctorUpdate + ", or " + doctorOnLog, hint: fixRecords, root: true, run: afterRecords(h.serviceRuns)},
+		{id: "service", what: "the daemon is loaded and runs the installed program", fix: doctorUpdate + ", or " + doctorOnLog, hint: fixRecords, root: true, run: afterRecords(func(s *macDoctorState) error { return h.unlessDisabled(h.serviceRuns(s)) })},
 		{id: "unit", what: "the service files are the ones this version writes and no other job runs the program", fix: doctorInstall, hint: fixRecords, root: true, run: afterRecords(h.unit)},
 		{id: "background-items", what: "the daemon is not switched off in Login Items and Extensions", fix: doctorInstall, hint: "switch it on in System Settings, under Login Items and Extensions", root: true, run: func() error { return h.backgroundItems() }},
 		{id: "program", what: "the installed program is this program, signed with the hardened runtime, root's and not quarantined", fix: doctorUpdate, run: h.program},
 		{id: "accounts", what: "the gate's account and the person's match the records, with no extra group and no sudo rule", fix: doctorInstall, hint: fixRecords, root: true, run: afterRecords(h.accounts)},
 		{id: "gate-state", what: "the gate's state is its own, private, and kept out of Time Machine and Spotlight", fix: doctorInstall, hint: "pair this computer, or " + fixRecords, root: true, run: afterRecords(h.gateState)},
 		{id: "log", what: "the log is root's and private, and its rotation entry is the one this version writes", fix: doctorInstall, run: func() error { return h.logAndRotation() }},
-		{id: "session", what: "the node runs in the person's session", fix: "the supervisor starts it: " + doctorOnLog, hint: "the person is not signed in, or " + fixRecords, root: true, run: afterRecords(h.session)},
+		{id: "session", what: "the node runs in the person's session", fix: "the supervisor starts it: " + doctorOnLog, hint: "the person is not signed in, or " + fixRecords, root: true, run: afterRecords(func(s *macDoctorState) error { return h.unlessDisabled(h.session(s)) })},
 		{id: "sandbox", what: "the gate's sandbox profile was applied", fix: "the sandbox was not applied: " + doctorOnLog, hint: "the supervisor does not report it", run: h.sandboxApplied},
 		{id: "server", what: "the server answers through the egress rules", fix: "check the address and this computer's network", hint: "pass --server <url> to check", run: func() error {
 			if server == "" {
@@ -229,15 +229,18 @@ type macDoctorReport struct {
 	Checks []macDoctorCheckJSON `json:"checks"`
 }
 
-func productionMacDoctorHost() macDoctorHost {
-	paths := productionDaemonPaths()
+func newMacDoctorHost(paths daemonPaths) macDoctorHost {
 	return macDoctorHost{
 		paths:    paths,
+		load:     paths.loadRecord,
+		intent:   directoryAccounts{dir: paths.nodeDir, account: paths.account}.intent,
 		metadata: func() (supervisorMetadata, error) { return readSupervisorMetadataAt(paths.metadata()) },
 		witness: func() ([]byte, error) {
 			return readRootFileAt(filepath.Join(paths.nodeDir, filepath.Base(accountWitnessPath)), accountWitnessLimit)
 		},
 		agents:    doctorLaunchAgents,
+		jobDirs:   productionJobDirs,
+		acl:       grantsOthers,
 		root:      func() bool { return unix.Geteuid() == 0 },
 		platform:  productionDoctorPlatform,
 		sip:       readSystemIntegrityProtection,
@@ -255,6 +258,12 @@ func productionMacDoctorHost() macDoctorHost {
 		sandbox:   func() (bool, bool) { return false, false },
 	}
 }
+
+func productionJobDirs(home string) []string {
+	return []string{"/Library/LaunchDaemons", doctorLaunchAgents, filepath.Join(home, "Library", "LaunchAgents")}
+}
+
+func productionMacDoctorHost() macDoctorHost { return newMacDoctorHost(productionDaemonPaths()) }
 
 func Doctor(server string, asJSON bool, out io.Writer) error {
 	return doctorOnMac(productionMacDoctorHost(), server, asJSON, out)

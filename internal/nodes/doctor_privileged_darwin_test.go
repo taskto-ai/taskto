@@ -34,36 +34,17 @@ func newCIDoctor(t *testing.T) *ciDoctor {
 		t.Fatal(err)
 	}
 	d.meta = meta
-	d.host = macDoctorHost{
-		paths:    d.paths,
-		root:     func() bool { return os.Geteuid() == 0 },
-		platform: productionDoctorPlatform,
-		sip:      func() error { return nil },
-		launchctl: func(args ...string) (string, error) {
-			if args[0] == "print-disabled" && d.disabled != "" {
-				return d.disabled, nil
-			}
-			return runLaunchctl(args...)
-		},
-		codesign:  runCodesign,
-		idTool:    runIDTool,
-		sudoTool:  runSudoList,
-		dscl:      runDscl,
-		running:   inspectRunningProgram,
-		processes: listDoctorProcesses,
-		self:      func() (string, error) { return d.paths.program, nil },
-		own:       os.Getpid,
-		protect:   productionSourceProtection(),
-		reach:     func(string) error { return nil },
-		sandbox:   func() (bool, bool) { return true, true },
-		load:      d.paths.loadRecord,
-		intent:    directoryAccounts{dir: d.paths.nodeDir, account: d.paths.account}.intent,
-		metadata:  func() (supervisorMetadata, error) { return readSupervisorMetadataAt(d.paths.metadata()) },
-		witness: func() ([]byte, error) {
-			return readRootFileAt(filepath.Join(d.paths.nodeDir, filepath.Base(accountWitnessPath)), accountWitnessLimit)
-		},
-		agents: doctorLaunchAgents,
+	d.host = newMacDoctorHost(d.paths)
+	d.host.sip = func() error { return nil }
+	d.host.launchctl = func(args ...string) (string, error) {
+		if args[0] == "print-disabled" && d.disabled != "" {
+			return d.disabled, nil
+		}
+		return runLaunchctl(args...)
 	}
+	d.host.self = func() (string, error) { return d.paths.program, nil }
+	d.host.reach = func(string) error { return nil }
+	d.host.sandbox = func() (bool, bool) { return true, true }
 	return d
 }
 
@@ -231,6 +212,32 @@ func TestPrivilegedDoctorFailsWithItsOneFixedLineWhenItsCauseIsMade(t *testing.T
 		if got["service"] != doctorFailedResult {
 			t.Fatalf("%v", got)
 		}
+	})
+	t.Run("an access list on the log", func(t *testing.T) {
+		if out, err := exec.Command("/bin/chmod", "+a", "everyone allow read", d.paths.log).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		defer func() { _ = exec.Command("/bin/chmod", "-N", d.paths.log).Run() }()
+		d.requireOnly("log", doctorFailedResult)
+	})
+	t.Run("an access list on the credential", func(t *testing.T) {
+		credential := filepath.Join(d.paths.state, gateCredentialName)
+		if out, err := exec.Command("/bin/chmod", "+a", "everyone allow read", credential).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		defer func() { _ = exec.Command("/bin/chmod", "-N", credential).Run() }()
+		d.requireOnly("gate-state", doctorFailedResult)
+	})
+	t.Run("a job file of the person that runs the program", func(t *testing.T) {
+		stray := filepath.Join(d.person.Home, "Library", "LaunchAgents", d.paths.label+".stray.plist")
+		if err := os.MkdirAll(filepath.Dir(stray), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(stray, []byte("<string>"+d.paths.program+"</string>"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = os.Remove(stray) }()
+		d.requireOnly("unit", doctorFailedResult)
 	})
 	t.Run("a log that others can read", func(t *testing.T) {
 		if err := os.Chmod(d.paths.log, 0644); err != nil {

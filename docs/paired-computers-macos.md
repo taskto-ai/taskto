@@ -703,7 +703,7 @@ the command by slice 15):
 
 - **The checks** are the table's, in this order: `platform`, `sip` (the owner's rule, read like the
   install does), `records` (`daemon.json`, `install.json`, `supervisor.json` and `accounts.json` all
-  present, complete and agreeing), `service`, `unit`, `background-items`, `program`, `accounts`,
+  present, a finished install with no update under way, and agreeing), `service`, `unit`, `background-items`, `program`, `accounts`,
   `gate-state`, `log`, `session`, `sandbox`, `server` and `tunnel`. `records`, `service`, `unit`,
   `background-items`, `accounts`, `gate-state` and `session` are root-only; every check that needs the
   records is `not-checked` when `records` fails.
@@ -712,11 +712,19 @@ the command by slice 15):
   check; no line holds a path, a name or an error's text. `--json` gives one code and result per check.
 - **`unit`** compares both plists with the template byte for byte (owner, group, mode, no link), refuses a
   session plist in `/Library/LaunchAgents`, and fails when a process other than the daemon's, the node's
-  and their descendants (or the doctor itself) runs the installed program, found from `kern.proc.all` and
-  `kern.procargs2`, which sees a stray process whether or not its job is loaded.
+  and their descendants (or the doctor itself) runs the installed program (`kern.proc.all`,
+  `kern.procargs2`), or when a plist in `/Library/LaunchDaemons`, `/Library/LaunchAgents` or the person's
+  `~/Library/LaunchAgents` names the program, which finds a job that is loaded but not running.
 - **`accounts`** runs the install's own whole-record check on the gate's user and group, reads the groups
   with `id -Gn` (only the three nested ones, the sharepoint group macOS nests every local account in, and
   the account's own), reads `sudo -n -l -U` for a rule, and compares the person's record with the witness.
+- **`service`, `gate-state` and `log`.** `service` also needs the installed copy's cdhash to be the
+  recorded one. `gate-state` and `log` refuse any access-list entry that allows something (`ls -lde`), since
+  a `0600` file with a read entry is not private. A daemon switched off in Login Items and Extensions makes
+  `service` and `session` say `disabled-by-person`, and a `print-disabled` listing that is not one is a
+  failure, never "enabled".
+- **`sudo -n -l -U`** is the plan's read of the account's sudo rules. sudo may write its own log or audit
+  record for the query; it changes no setting, and the doctor runs it only as root.
 - **Not as the table says.** A gate with no credential yet is `not-checked` (pairing is not an install
   fault). `sandbox` is `not-checked` until the supervisor records whether the gate's profile was applied
   (slice 10 owns that fact); with a record it is `ok` or `failed`. `tunnel` is `not-checked`, as on Linux,
