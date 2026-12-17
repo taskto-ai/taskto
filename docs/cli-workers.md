@@ -21,6 +21,8 @@ this design connects one personal login per CLI per user. Their design is
 [account-switching.md](account-switching.md). taskto's own tools in these conversations (the
 knowledge base, boards, apps and the agent browser) are [cli-tools.md](cli-tools.md).
 
+[Antigravity compatibility](antigravity.md) records the offline checks and what still prevents activation.
+
 ## Choices
 
 ### Headless modes, not ACP adapters
