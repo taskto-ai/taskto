@@ -130,7 +130,7 @@ A node can run with no root, as the person's own account. What is built of it:
   template and is a regular file of the person's opened without following a link, no drop-in as the user
   manager reports it (`DropInPaths`, including type-wide ones), enabled and running; `no service` and `disabled by you` are not failures), linger
   (`linger off` is a warning line), the state directory and the credential (on macOS also the access-list check `serve` makes; `not paired` is not a failure),
-  the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (not built yet)
+  the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (the signed manifest is reachable and this is the newest release; `not checked` when the build pins no signing key, the release can't be reached or a newer one exists, and a failure only for a manifest whose signature or content is refused)
   and the server. It exits with an error when a check fails.
 - The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`, and on
   macOS `update` run with `sudo`) are the protected install's, on Linux and on macOS. Run as the person, `install`,
