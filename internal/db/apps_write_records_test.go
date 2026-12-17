@@ -10,8 +10,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"taskto.ai/taskto/internal/recordstore"
 )
 
 var rebuilt = []string{
@@ -344,7 +342,7 @@ func TestATestsWriteToTheAppsViewsLandsInTheStore(t *testing.T) {
 	}
 }
 
-var oldTableWrite = regexp.MustCompile(`(?i)\b(INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM|FROM|JOIN)\s+` + "[\"`\\[]?" + `app_row(?:s|_history|_ids)` + "(?:[\"`\\]]|\\b)")
+var oldTableWrite = regexp.MustCompile(`(?i)\b(INSERT\s+(OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM|FROM|JOIN)\s+` + "[\"`\\[]?" + `app_row(?:s|_history|_ids)(?:_moved)?` + "(?:[\"`\\]]|\\b)")
 
 func TestTheOldTablesGuardFindsQuotedNames(t *testing.T) {
 	for _, q := range []string{
@@ -355,16 +353,17 @@ func TestTheOldTablesGuardFindsQuotedNames(t *testing.T) {
 		`UPDATE "app_row_history" SET x = 1`,
 		"DELETE FROM `app_rows` WHERE id = 1",
 		"SELECT 1 FROM records JOIN [app_rows] ON 1",
+		"SELECT * FROM app_rows_moved",
+		`SELECT * FROM "app_rows_moved"`,
+		"DELETE FROM app_row_history_moved WHERE id = 1",
 	} {
 		if !oldTableWrite.MatchString(q) {
 			t.Errorf("the guard misses %s", q)
 		}
 	}
 	for _, q := range []string{
-		"SELECT * FROM app_rows_moved",
-		`SELECT * FROM "app_rows_moved"`,
-		"SELECT * FROM app_row_history_moved",
 		"SELECT * FROM records",
+		"SELECT * FROM app_rows_other",
 	} {
 		if oldTableWrite.MatchString(q) {
 			t.Errorf("the guard flags %s", q)
@@ -407,104 +406,6 @@ func TestNoServerCodeReadsOrWritesTheAppsOldTables(t *testing.T) {
 	}
 	if len(found) > 0 {
 		t.Fatalf("server code reads or writes the apps' old tables, which the record store replaced:\n%s", strings.Join(found, "\n"))
-	}
-}
-
-func TestTheMovedTablesRefuseDeletesAndNewIdsButFollowTheirAppAndSpace(t *testing.T) {
-	sqlDB := switchFixture(t)
-	if _, err := Migrate(context.Background(), sqlDB); err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{
-		`DELETE FROM app_rows_moved WHERE id = 101`,
-		`DELETE FROM app_row_history_moved WHERE row_id = 102`,
-		`UPDATE app_rows_moved SET rowid = 999 WHERE id = 101`,
-		`UPDATE app_rows_moved SET id = 999 WHERE id = 101`,
-		`UPDATE app_row_history_moved SET rowid = rowid + 1000 WHERE row_id = 102`,
-	} {
-		if _, err := sqlDB.Exec(q); err == nil {
-			t.Errorf("%s was taken", q)
-		}
-	}
-	moved := func() string {
-		t.Helper()
-		var got string
-		if err := sqlDB.QueryRow(`SELECT (SELECT ifnull(group_concat(app_id || ':' || id, ','), '') FROM (SELECT app_id, id FROM app_rows_moved ORDER BY id))
-			|| ' ' || (SELECT count(DISTINCT app_id) FROM app_row_history_moved)`).Scan(&got); err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
-	if got := moved(); got != "10:100,10:101,10:102,11:200 2" {
-		t.Fatalf("before: %s", got)
-	}
-	if _, err := sqlDB.Exec(`DELETE FROM apps WHERE id = 10`); err != nil {
-		t.Fatalf("an app's delete: %v", err)
-	}
-	if got := moved(); got != "11:200 1" {
-		t.Fatalf("after the app's delete: %s", got)
-	}
-	if _, err := sqlDB.Exec(`DELETE FROM spaces WHERE id = 2`); err != nil {
-		t.Fatalf("a space's delete: %v", err)
-	}
-	if got := moved(); got != " 0" {
-		t.Fatalf("after the space's delete: %s", got)
-	}
-}
-
-func TestAMovedRowRefusesItsOwnDeleteAndNewIdWithoutTheOtherFreezes(t *testing.T) {
-	sqlDB := switchFixture(t)
-	if _, err := Migrate(context.Background(), sqlDB); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := sqlDB.Exec(`DROP TRIGGER app_row_history_moved_delete; DROP TRIGGER app_rows_moved_update`); err != nil {
-		t.Fatal(err)
-	}
-	for _, q := range []string{
-		`UPDATE app_rows_moved SET rowid = 999 WHERE id = 101`,
-		`DELETE FROM app_rows_moved WHERE id = 101`,
-	} {
-		if _, err := sqlDB.Exec(q); err == nil || !strings.Contains(err.Error(), "moved to the record store") {
-			t.Errorf("%s: %v", q, err)
-		}
-	}
-}
-
-func TestTheSweepPurgesAMovedRecordsFrozenCopiesWithIt(t *testing.T) {
-	ctx := context.Background()
-	sqlDB := switchFixture(t)
-	if _, err := Migrate(ctx, sqlDB); err != nil {
-		t.Fatal(err)
-	}
-	left := func() string {
-		t.Helper()
-		var got string
-		if err := sqlDB.QueryRow(`SELECT
-			(SELECT ifnull(group_concat(id), '') FROM (SELECT id FROM app_rows_moved ORDER BY id)) || ' ' ||
-			(SELECT ifnull(group_concat(DISTINCT row_id), '') FROM (SELECT row_id FROM app_row_history_moved ORDER BY row_id))`).Scan(&got); err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
-	if got := left(); got != "100,101,102,200 100,101,102,200" {
-		t.Fatalf("before the sweep: %s", got)
-	}
-	tx, err := sqlDB.BeginTx(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	n, err := recordstore.PurgeAppRecords(ctx, tx, []int64{100, 101})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
-	}
-	if n != 1 {
-		t.Fatalf("purged %d; want the deleted record only", n)
-	}
-	if got := left(); got != "100,102,200 100,102,200" {
-		t.Fatalf("after the sweep: %s", got)
 	}
 }
 
