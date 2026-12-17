@@ -357,6 +357,13 @@ jobs:
       - name: Background jobs on the node
         if: runner.os == 'Windows'
         run: go test -count=1 -v ./internal/nodejobs
+      - run: go vet ./internal/nodefolders
+      - name: Shared folders on NTFS
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          go test -count=1 -v ./internal/nodefolders -run '^TestWindows'
+          go test -count=1 -v ./internal/nodes -run '^TestWindows(Folder|SessionServesSharedFolders)'
       - name: Command refusals and portable paired-computer tests
         if: runner.os == 'Windows'
         shell: bash

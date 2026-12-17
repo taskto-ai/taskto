@@ -100,7 +100,8 @@ func ValidLabel(label string) error {
 
 func ValidRoot(path string) error {
 	if path == "" || len(path) > maxRootPath || !utf8.ValidString(path) || strings.ContainsRune(path, 0) ||
-		!filepath.IsAbs(path) || filepath.Clean(path) != path || path == filepath.VolumeName(path)+string(filepath.Separator) {
+		!filepath.IsAbs(path) || filepath.Clean(path) != path || path == filepath.VolumeName(path)+string(filepath.Separator) ||
+		checkRootShape(path) != nil {
 		return errRoot
 	}
 	return nil
@@ -126,7 +127,7 @@ func Relative(path string) (string, error) {
 		return "", ErrInvalid
 	}
 	for _, part := range strings.Split(path, "/") {
-		if part == ReservedDir {
+		if part == ReservedDir || (path != "." && checkName(part) != nil) {
 			return "", ErrInvalid
 		}
 	}

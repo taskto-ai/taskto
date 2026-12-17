@@ -1300,7 +1300,8 @@ a link in any step, so a folder swapped for a link to the state, or to anything 
 a name that differs only by case on a filesystem that ignores it is the same directory
 (`TestTheStateIsRecognisedByIdentityAndNotOnlyByName`). A folder
 added here is only offered: it does nothing for the agent until the person shares it on the server
-(see below). Windows has no shared folders yet, and `taskto node folder` says so there.
+(see below). On Windows the same three commands work and the identity check is made on NTFS
+([paired-computers-windows.md](paired-computers-windows.md#shared-folders-on-ntfs)).
 
 **The node's routes** are `/folders/users/{user}…` on the worker API, behind the identity header and
 the paired user, with no query (`TestAnotherPersonsRequestIsRefused`): `GET` lists `{id, label,

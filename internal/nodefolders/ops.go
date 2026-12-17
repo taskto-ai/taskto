@@ -79,7 +79,7 @@ func List(root *os.Root, rel string) (Listing, error) {
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 	out := Listing{Entries: []Entry{}}
 	for _, e := range entries {
-		if rel == "." && e.Name() == ReservedDir {
+		if rel == "." && e.Name() == ReservedDir || checkName(e.Name()) != nil {
 			continue
 		}
 		if len(out.Entries) == MaxEntries {

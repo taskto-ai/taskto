@@ -637,6 +637,7 @@ func (u *Uploads) Commit(ctx context.Context, root *os.Root, write bool, id, att
 		return FileState{}, refusal(err)
 	}
 	if hex.EncodeToString(h.Sum(nil)) != held.SHA256 {
+		_ = staged.Close()
 		_ = root.Remove(partName(id))
 		_ = root.Remove(metaName(id))
 		_ = root.Remove(readyName(id))
@@ -700,6 +701,7 @@ func place(root *os.Root, staged *os.File, identity fs.FileInfo, part, rel strin
 		if err := still(); err != nil {
 			return err
 		}
+		_ = staged.Close()
 		if err := root.Rename(part, rel); err != nil {
 			return refusal(err)
 		}
@@ -720,12 +722,14 @@ func place(root *os.Root, staged *os.File, identity fs.FileInfo, part, rel strin
 			_ = root.Remove(rel)
 			return ErrChanged
 		}
+		_ = staged.Close()
 		_ = root.Remove(part)
 		return nil
 	}
 	if err := copyPublish(root, staged, rel, spec, still); err != nil {
 		return err
 	}
+	_ = staged.Close()
 	_ = root.Remove(part)
 	return nil
 }

@@ -3,7 +3,6 @@ package nodefolders
 import (
 	"io/fs"
 	"os"
-	"path/filepath"
 )
 
 const maxAncestors = 256
@@ -17,21 +16,20 @@ func NewGuard(state *os.Root, statePath string) *Guard {
 	return &Guard{state: state, statePath: statePath}
 }
 
-func ancestry(path string) ([]fs.FileInfo, error) {
-	var chain []fs.FileInfo
-	current := path
-	for range maxAncestors {
-		info, err := os.Stat(current)
-		if err != nil {
-			return nil, err
-		}
-		if len(chain) > 0 && os.SameFile(chain[len(chain)-1], info) {
-			return chain, nil
-		}
-		chain = append(chain, info)
-		current += string(filepath.Separator) + ".."
+func NewPathGuard(statePath string) *Guard {
+	return &Guard{statePath: statePath}
+}
+
+func (g *Guard) stateIdentity() (fs.FileInfo, error) {
+	if g.state != nil {
+		return g.state.Stat(".")
 	}
-	return nil, ErrFailed
+	root, err := os.OpenRoot(g.statePath)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	return root.Stat(".")
 }
 
 func containsFile(chain []fs.FileInfo, target fs.FileInfo) bool {
@@ -52,13 +50,13 @@ func (g *Guard) Admit(root *os.Root, f Folder) error {
 	if err != nil || !named.IsDir() || !os.SameFile(named, opened) {
 		return ErrFolderGone
 	}
-	if resolved, err := filepath.EvalSymlinks(f.Path); err != nil || resolved != f.Path {
+	if !isRealPath(f.Path) {
 		return ErrFolderGone
 	}
 	if g == nil {
 		return nil
 	}
-	state, err := g.state.Stat(".")
+	state, err := g.stateIdentity()
 	if err != nil {
 		return ErrFolderGone
 	}

@@ -12,7 +12,14 @@ var ErrObject = errors.New("unsafe Windows file or directory")
 var ErrName = errors.New("unsafe Windows file name")
 
 func CheckName(name string) error {
-	if name == "" || !utf8.ValidString(name) || strings.ContainsAny(name, "\\/:*?\"<>|~") ||
+	if strings.Contains(name, "~") {
+		return ErrName
+	}
+	return CheckComponent(name)
+}
+
+func CheckComponent(name string) error {
+	if name == "" || !utf8.ValidString(name) || strings.ContainsAny(name, "\\/:*?\"<>|") ||
 		strings.ContainsFunc(name, unicode.IsControl) || strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
 		return ErrName
 	}

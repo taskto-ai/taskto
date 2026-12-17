@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/nodefolders"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/winpipe"
 	"taskto.ai/taskto/internal/winsec"
@@ -171,6 +172,13 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			}
 			watching.Go(func() { _ = worker.WatchTunnel(watchCtx, link) })
 		}
+	}
+	if account.Valid() {
+		folders, err := nodefolders.NewNodeHandler(NewFolderSource(&NodeState{Path: filepath.Dir(s.dir), owner: s.policy.Owner}), account)
+		if err != nil {
+			return err
+		}
+		mounts = append(mounts, func(mux *http.ServeMux) { mux.Handle("/folders/", folders) })
 	}
 	api := nodeWorkerAPI(func(context.Context) cliworker.NodeHealth {
 		clis := map[cliworker.CLI]cliworker.NodeCLI{}
