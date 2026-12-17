@@ -44,6 +44,8 @@ describe.each(Object.entries(locales))('%s', (_name, locale) => {
     const programNamed = new Set([
       'errors.node_protocol',
       'settings.computers.installGuide',
+      'settings.computers.behind',
+      'settings.computers.installerCommands',
       'settings.about.cliWorker.otherInstallation',
       'settings.events.links.checkPaymentLink',
     ])
