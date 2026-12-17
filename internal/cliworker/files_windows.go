@@ -64,7 +64,7 @@ func (w *Worker) reserveFiles(ctx context.Context, id int64) (func(), error) {
 	}, nil
 }
 
-func (d windowsWork) mountFiles(w *Worker) {
+func (d *windowsWork) mountFiles(w *Worker) {
 	life, stop := context.WithCancel(context.Background())
 	w.node.stopFiles = stop
 	w.node.busy = map[int64]bool{}
@@ -164,7 +164,7 @@ func (d windowsWork) mountFiles(w *Worker) {
 	}
 }
 
-func (d windowsWork) withFiles(ctx context.Context, id int64, op string, lim FileLimits, fn func(*workExchange) error) error {
+func (d *windowsWork) withFiles(ctx context.Context, id int64, op string, lim FileLimits, fn func(*workExchange) error) error {
 	if ctx.Err() != nil {
 		return ErrFilesTimeout
 	}

@@ -237,3 +237,30 @@ func TestJobLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestLineCLIEnvironment(t *testing.T) {
+	c, token := fixture(t)
+	c.ConfigKey = "GROK_HOME"
+	c.LocalRelayToken = strings.Repeat("a", 64)
+	block, err := c.build(token)
+	must(t, err)
+	var entries []string
+	for len(block) > 1 {
+		n := slices.Index(block, 0)
+		entries = append(entries, windows.UTF16ToString(block[:n]))
+		block = block[n+1:]
+	}
+	for _, want := range []string{"GROK_HOME=" + c.Config, "GROK_DISABLE_AUTOUPDATER=1", "TASKTO_TOOLS_TOKEN=" + c.LocalRelayToken} {
+		if !slices.Contains(entries, want) {
+			t.Fatal("missing", want)
+		}
+	}
+	c.ConfigKey = "CODEX_HOME"
+	if _, err := c.build(token); err != nil {
+		t.Fatal(err)
+	}
+	c.ConfigKey, c.Config = "", ""
+	if _, err := c.build(token); err == nil {
+		t.Fatal("a relay token without a CLI")
+	}
+}

@@ -11,7 +11,6 @@ import (
 	"math"
 	"net/url"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"sync"
@@ -624,7 +623,6 @@ func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slo
 		return AuthStatus{LoggedIn: st.LoggedIn, Method: st.AuthMethod}, nil
 	case Codex:
 		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "status"}, Record: w.loginRecord("login", cli, slot), Probe: probe})
-		var ee *exec.ExitError
 		switch {
 		case err == nil:
 			method := "chatgpt"
@@ -632,9 +630,10 @@ func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slo
 				method = "api_key"
 			}
 			return AuthStatus{LoggedIn: true, Method: method}, nil
-		case errors.As(err, &ee) && ee.ExitCode() == 1:
-			return AuthStatus{}, nil
 		default:
+			if code, exited := exitCodeOf(err); exited && code == 1 {
+				return AuthStatus{}, nil
+			}
 			return AuthStatus{}, err
 		}
 	case Antigravity:

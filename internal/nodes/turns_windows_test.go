@@ -43,6 +43,15 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "keeper-stub-crash" {
 		os.Exit(keeperCrash(1))
 	}
+	if len(os.Args) > 1 && os.Args[1] == cliworker.ApproveArg {
+		os.Exit(cliworker.RunApprove(os.Args[2:]))
+	}
+	switch filepath.Base(os.Args[0]) {
+	case "codex.exe":
+		os.Exit(syntheticCodex())
+	case "grok.exe":
+		os.Exit(syntheticGrok())
+	}
 	if filepath.Base(os.Args[0]) == "synthetic.exe" && slices.Contains(os.Args, "--permission-prompt-tool") {
 		os.Exit(syntheticTurn())
 	}

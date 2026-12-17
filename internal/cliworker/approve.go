@@ -66,6 +66,10 @@ func (w *Worker) listenApprovals() error {
 	if err != nil {
 		return err
 	}
+	return w.serveApprovalsAt(path, tmpDir)
+}
+
+func (w *Worker) serveApprovalsAt(path, tmpDir string) error {
 	if info, err := os.Lstat(path); err == nil {
 		if !staleSocket(info.Mode()) {
 			return fmt.Errorf("%s exists and isn't a socket", path)

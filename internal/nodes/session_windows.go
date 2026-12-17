@@ -174,8 +174,10 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 	}
 	api := nodeWorkerAPI(func(context.Context) cliworker.NodeHealth {
 		clis := map[cliworker.CLI]cliworker.NodeCLI{}
-		if worker != nil && worker.Available(cliworker.Claude) {
-			clis[cliworker.Claude] = cliworker.NodeCLI{Found: true}
+		for _, cli := range []cliworker.CLI{cliworker.Claude, cliworker.Codex, cliworker.Grok} {
+			if worker != nil && worker.Available(cli) {
+				clis[cli] = cliworker.NodeCLI{Found: true}
+			}
 		}
 		return cliworker.NodeHealth{Previous: previous, Boot: processBoot, CLIs: clis}
 	}, mounts...)
