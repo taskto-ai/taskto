@@ -43,6 +43,7 @@ var (
 	ErrNotFound = errors.New("no such job")
 	ErrStart    = errors.New("the job did not start")
 	ErrStopped  = errors.New("the job was stopped before it started")
+	ErrNoScope  = errors.New("this computer cannot run a job in a scope of its own")
 )
 
 var idPattern = regexp.MustCompile(`^j[0-9a-f]{32}$`)

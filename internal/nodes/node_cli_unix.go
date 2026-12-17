@@ -41,6 +41,7 @@ type NodeCLIConfig struct {
 	TunnelGrace time.Duration
 	Awake       *Awake
 	JobsExe     string
+	JobsScope   string
 
 	grace time.Duration
 	timer func(time.Duration) (<-chan time.Time, func())

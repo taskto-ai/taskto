@@ -23,7 +23,7 @@ func currentEntries() []entry {
 	if program == "" {
 		return nil
 	}
-	cmd := exec.Command(program, "-axo", "pid=,ppid=,stat=,lstart=")
+	cmd := exec.Command(program, "-axo", "pid=,ppid=,pgid=,stat=,lstart=")
 	cmd.Env = []string{"LC_ALL=C"}
 	raw, err := cmd.Output()
 	if err != nil {
@@ -32,15 +32,16 @@ func currentEntries() []entry {
 	var entries []entry
 	for _, line := range strings.Split(string(raw), "\n") {
 		fields := strings.Fields(line)
-		if len(fields) < 4 {
+		if len(fields) < 5 {
 			continue
 		}
 		pid, err1 := strconv.Atoi(fields[0])
 		ppid, err2 := strconv.Atoi(fields[1])
-		if err1 != nil || err2 != nil {
+		pgid, err3 := strconv.Atoi(fields[2])
+		if err1 != nil || err2 != nil || err3 != nil {
 			continue
 		}
-		entries = append(entries, entry{pid: pid, ppid: ppid, zombie: strings.HasPrefix(fields[2], "Z"), start: strings.Join(fields[3:], " ")})
+		entries = append(entries, entry{pid: pid, ppid: ppid, pgid: pgid, zombie: strings.HasPrefix(fields[3], "Z"), start: strings.Join(fields[4:], " ")})
 	}
 	return entries
 }

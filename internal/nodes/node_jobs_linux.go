@@ -13,3 +13,5 @@ func scopeProgram() string {
 	}
 	return systemdRun
 }
+
+const scopeRequired = true
