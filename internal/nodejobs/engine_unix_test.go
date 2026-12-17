@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -31,7 +30,7 @@ func readPID(t *testing.T, path string) int {
 }
 
 func TestAJobRunsToTheEndWithItsExitCodeAndTail(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	req := request(t, "echo building; echo done >&2; exit 3", time.Hour)
 	if _, err := e.Start(req); err != nil {
 		t.Fatal(err)
@@ -48,15 +47,14 @@ func TestAJobRunsToTheEndWithItsExitCodeAndTail(t *testing.T) {
 
 func TestAJobOutlivesTheEngineThatStartedIt(t *testing.T) {
 	root := t.TempDir()
-	first := newEngine(t, root, nil)
+	first := newEngine(t, root)
 	marker := filepath.Join(t.TempDir(), "pid")
 	req := request(t, "echo $$ > "+marker+"; sleep 60", time.Hour)
 	if _, err := first.Start(req); err != nil {
 		t.Fatal(err)
 	}
 	pid := readPID(t, marker)
-	first.Close()
-	second := newEngine(t, root, nil)
+	second := newEngine(t, root)
 	if got := statusOf(t, second, req.ID); got != Running || !alive(pid) {
 		t.Fatalf("after the first engine ended the job is %q and its process alive is %v", got, alive(pid))
 	}
@@ -66,7 +64,7 @@ func TestAJobOutlivesTheEngineThatStartedIt(t *testing.T) {
 }
 
 func TestStoppingAJobEndsItsWholeProcessTree(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	dir := t.TempDir()
 	child, grandchild := filepath.Join(dir, "child"), filepath.Join(dir, "grandchild")
 	script := "sh -c 'sleep 60 & echo $! > " + grandchild + "; wait' & echo $! > " + child + "; wait"
@@ -83,7 +81,7 @@ func TestStoppingAJobEndsItsWholeProcessTree(t *testing.T) {
 }
 
 func TestAJobEndsAtItsOwnDeadline(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	marker := filepath.Join(t.TempDir(), "pid")
 	req := request(t, "echo $$ > "+marker+"; sleep 60", 1500*time.Millisecond)
 	if _, err := e.Start(req); err != nil {
@@ -95,7 +93,7 @@ func TestAJobEndsAtItsOwnDeadline(t *testing.T) {
 }
 
 func TestOutputStaysBoundedAndKeepsTheEnd(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	req := request(t, "i=0; while [ $i -lt 40000 ]; do echo line-$i-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; i=$((i+1)); done", time.Hour)
 	if _, err := e.Start(req); err != nil {
 		t.Fatal(err)
@@ -111,7 +109,7 @@ func TestOutputStaysBoundedAndKeepsTheEnd(t *testing.T) {
 }
 
 func TestOnlyAFewJobsRunAtOnce(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	var started []string
 	for range MaxRunning {
 		req := request(t, "sleep 60", time.Hour)
@@ -135,7 +133,7 @@ func TestOnlyAFewJobsRunAtOnce(t *testing.T) {
 }
 
 func TestAKilledSupervisorLeavesALostJob(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	req := request(t, "sleep 60", time.Hour)
 	if _, err := e.Start(req); err != nil {
 		t.Fatal(err)
@@ -154,49 +152,8 @@ func TestAKilledSupervisorLeavesALostJob(t *testing.T) {
 	eventually(t, "a lost job", func() bool { return statusOf(t, e, req.ID) == Lost })
 }
 
-func TestTheComputerIsKeptAwakeOnlyWhileAJobRuns(t *testing.T) {
-	var holds, releases atomic.Int32
-	e := newEngine(t, t.TempDir(), func() func() {
-		holds.Add(1)
-		return func() { releases.Add(1) }
-	})
-	req := request(t, "sleep 60", time.Hour)
-	if _, err := e.Start(req); err != nil {
-		t.Fatal(err)
-	}
-	if holds.Load() != 1 || releases.Load() != 0 {
-		t.Fatalf("holds %d releases %d while running", holds.Load(), releases.Load())
-	}
-	if _, err := e.Stop(req.ID); err != nil {
-		t.Fatal(err)
-	}
-	eventually(t, "the hold to be released", func() bool { return releases.Load() == 1 })
-	if holds.Load() != 1 {
-		t.Fatalf("holds %d", holds.Load())
-	}
-}
-
-func TestTheHoldIsTakenAgainForAJobAFreshEngineFinds(t *testing.T) {
-	root := t.TempDir()
-	first := newEngine(t, root, nil)
-	req := request(t, "sleep 60", time.Hour)
-	if _, err := first.Start(req); err != nil {
-		t.Fatal(err)
-	}
-	first.Close()
-	var holds atomic.Int32
-	second := newEngine(t, root, func() func() {
-		holds.Add(1)
-		return func() {}
-	})
-	if holds.Load() != 1 {
-		t.Fatalf("the restarted engine holds %d times", holds.Load())
-	}
-	_, _ = second.Stop(req.ID)
-}
-
 func TestARepeatedStartIsTheSameJobAndAnotherCommandIsRefused(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	req := request(t, "sleep 60", time.Hour)
 	first, err := e.Start(req)
 	if err != nil {
@@ -220,7 +177,7 @@ func TestARepeatedStartIsTheSameJobAndAnotherCommandIsRefused(t *testing.T) {
 }
 
 func TestJobsAreListedForTheirOwnerOnly(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	req := request(t, "sleep 60", time.Hour)
 	if _, err := e.Start(req); err != nil {
 		t.Fatal(err)
@@ -238,7 +195,7 @@ func TestJobsAreListedForTheirOwnerOnly(t *testing.T) {
 }
 
 func TestInvalidRequestsStartNothing(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	for name, mutate := range map[string]func(*Request){
 		"no command":       func(r *Request) { r.Command = "" },
 		"a long command":   func(r *Request) { r.Command = strings.Repeat("x", MaxCommand+1) },
@@ -262,7 +219,7 @@ func TestInvalidRequestsStartNothing(t *testing.T) {
 }
 
 func TestAnUnknownOrMalformedIDIsNotFound(t *testing.T) {
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	for _, id := range []string{newID(), "../../etc", "", "j" + strings.Repeat("g", 32)} {
 		if _, err := e.Get(id, 0); !errors.Is(err, ErrNotFound) {
 			t.Errorf("get %q: %v", id, err)
@@ -275,7 +232,7 @@ func TestAnUnknownOrMalformedIDIsNotFound(t *testing.T) {
 
 func TestTheCommandRunsInItsDirectoryWithACleanEnvironment(t *testing.T) {
 	t.Setenv("TASKTO_TEST_SECRET", "hunter2")
-	e := newEngine(t, t.TempDir(), nil)
+	e := newEngine(t, t.TempDir())
 	req := request(t, "pwd; echo secret=${TASKTO_TEST_SECRET:-none}; echo job=$TASKTO_JOB", time.Hour)
 	if _, err := e.Start(req); err != nil {
 		t.Fatal(err)
@@ -294,19 +251,17 @@ func TestTheCommandRunsInItsDirectoryWithACleanEnvironment(t *testing.T) {
 
 func TestOldEndedJobsArePruned(t *testing.T) {
 	root := t.TempDir()
-	e := newEngine(t, root, nil)
+	e := newEngine(t, root)
 	req := request(t, "true", time.Hour)
 	if _, err := e.Start(req); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the end", func() bool { return statusOf(t, e, req.ID) == Exited })
-	e.Close()
 	exe, _ := os.Executable()
 	later, err := New(Config{Root: root, Exe: exe, Env: DefaultEnv(), Now: func() time.Time { return time.Now().Add(keepEnded + time.Hour) }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer later.Close()
 	if _, err := later.Get(req.ID, 0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("an old job: %v", err)
 	}
@@ -326,7 +281,7 @@ func TestTheScopedLaunchIsUsedWhenItWorksAndSkippedWhenItDoesNot(t *testing.T) {
 	}
 	exe, _ := os.Executable()
 	for name, scope := range map[string]string{"good": good, "bad": bad} {
-		e, err := New(Config{Root: t.TempDir(), Exe: exe, Env: DefaultEnv(), Scope: scope, Poll: 40 * time.Millisecond})
+		e, err := New(Config{Root: t.TempDir(), Exe: exe, Env: DefaultEnv(), Scope: scope})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -338,7 +293,6 @@ func TestTheScopedLaunchIsUsedWhenItWorksAndSkippedWhenItDoesNot(t *testing.T) {
 		if info, _ := e.Get(req.ID, TailMax); info.Tail != "via-"+name+"\n" {
 			t.Fatalf("%s: tail %q", name, info.Tail)
 		}
-		e.Close()
 	}
 	raw, _ := os.ReadFile(log)
 	if !strings.Contains(string(raw), "--user --scope --quiet --collect --unit=taskto-job-j") || strings.Count(string(raw), "\n") != 1 {

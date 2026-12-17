@@ -9,10 +9,14 @@
 # NODE_RELEASE_UNSIGNED=1 writes SHA256SUMS only and needs no key, which the tests use for a dry run.
 # NODE_RELEASE_TARGETS (space separated os/arch, all five by default) narrows the build, which
 # the tests use to make a dry run on one target.
+#
+# NODE_RELEASE_PACKAGE (a Go package, ./cmd/taskto by default) is what each target is built from,
+# which the tests set to a stub so a dry run does not compile the whole server from cold.
 set -euo pipefail
 
 version=${1:?the version}
 out=${2:?the output directory}
+package=${NODE_RELEASE_PACKAGE:-./cmd/taskto}
 targets=${NODE_RELEASE_TARGETS:-"linux/amd64 linux/arm64 darwin/arm64 windows/amd64 windows/arm64"}
 bins=$(mktemp -d)
 trap 'rm -rf "$bins"' EXIT
@@ -24,7 +28,7 @@ for target in $targets; do
 	[ "$goos" = windows ] && name=taskto.exe
 	mkdir -p "$bins/${goos}_${goarch}"
 	CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch go build -trimpath -tags nospeechlib \
-		-ldflags "-s -w -X main.version=$version" -o "$bins/${goos}_${goarch}/$name" ./cmd/taskto
+		-ldflags "-s -w -X main.version=$version" -o "$bins/${goos}_${goarch}/$name" "$package"
 done
 
 unsigned=

@@ -8,9 +8,11 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/nodejobs"
@@ -23,7 +25,7 @@ func TestMain(m *testing.M) {
 		os.Exit(runE2EClient())
 	}
 	if len(os.Args) == 3 && os.Args[1] == nodejobs.SuperviseArg {
-		os.Exit(nodejobs.Supervise(os.Args[2]))
+		os.Exit(nodejobs.Supervise(os.Args[2], recordedAwake(os.Args[2]).Hold))
 	}
 	clitest.Main()
 	os.Exit(m.Run())
@@ -92,4 +94,11 @@ func runE2EClient() int {
 			say("data")
 		}
 	}
+}
+
+func recordedAwake(dir string) *Awake {
+	return newAwakeWith(true, func(func(time.Duration)) (func(), error) {
+		_ = os.WriteFile(filepath.Join(dir, "awake-held"), nil, 0o600)
+		return func() { _ = os.WriteFile(filepath.Join(dir, "awake-released"), nil, 0o600) }, nil
+	}, nil)
 }

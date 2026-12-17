@@ -31,11 +31,11 @@ func inProcessEngine(t *testing.T) *nodejobs.Engine {
 		t.Fatal(err)
 	}
 	e, err := nodejobs.New(nodejobs.Config{
-		Root: t.TempDir(), Exe: exe, Env: nodejobs.DefaultEnv(), Poll: 50 * time.Millisecond,
+		Root: t.TempDir(), Exe: exe, Env: nodejobs.DefaultEnv(),
 		Launch: func(_ string, args, _ []string) (*exec.Cmd, <-chan struct{}, error) {
 			exited := make(chan struct{})
 			go func() {
-				nodejobs.Supervise(args[1])
+				nodejobs.Supervise(args[1], nil)
 				close(exited)
 			}()
 			return nil, exited, nil
@@ -44,7 +44,6 @@ func inProcessEngine(t *testing.T) *nodejobs.Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(e.Close)
 	return e
 }
 
@@ -216,5 +215,21 @@ func TestJobRoutesAreClosedAndMalformedRequestsAreRefused(t *testing.T) {
 	}
 	if rec := n.do("POST", "/jobs", "", strings.NewReader(`{"user":1,"job":"`+id+`","conversation":7,"command":"true","deadline":1,"extra":1}`), identity); rec.Code != http.StatusBadRequest {
 		t.Errorf("a start with an unknown field: %d", rec.Code)
+	}
+}
+
+func TestAnEscapedTailStillFitsTheReply(t *testing.T) {
+	n, _ := newJobsNode(t)
+	req := jobStart("i=0; while [ $i -lt 600 ]; do printf '<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'; i=$((i+1)); done; echo done")
+	if _, err := n.client.NodeJobStart(context.Background(), nacct(1), req); err != nil {
+		t.Fatal(err)
+	}
+	done := waitJob(t, n, req.Job)
+	if done.Status != nodejobs.Exited || !strings.HasSuffix(done.Tail, "<<done\n") || len(done.Tail) < 4000 {
+		t.Fatalf("done: status %q, tail of %d bytes", done.Status, len(done.Tail))
+	}
+	rec := n.do("GET", "/jobs/"+req.Job, "user=1&tail=8192", nil, cliworker.IdentityForTest(1))
+	if rec.Code != http.StatusOK || rec.Body.Len() > cliworker.NodeMaxJobReply {
+		t.Fatalf("a reply of %d bytes, status %d", rec.Body.Len(), rec.Code)
 	}
 }

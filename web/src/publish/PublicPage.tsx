@@ -119,44 +119,44 @@ export function PublicPageScreen({ token }: { token: string }) {
         </div>
       )}
       {view.state === 'page' && (
-        <article className="pub-page">
-          <PageHeader
-            title={lead ? inline(lead.title) : title}
-            help={view.page.form ? undefined : t('publish.public.updated', { date: f.date(view.page.updated_at) })}
-          />
-          {chat ? (
-            <ChatSnapshot messages={view.page.messages ?? []} />
-          ) : view.page.form ? (
-            <PublicForm
-              key={view.page.form.revision}
-              token={token}
-              title={view.page.title}
-              form={view.page.form}
-              initial={draft.current}
-              changed={changed}
-              onOutcome={outcome}
+        <MarkdownImages.Provider
+          value={
+            new Map(
+              view.page.files
+                ?.filter((file) => file.type.startsWith('image/'))
+                .map((file) => [file.name, `data:${file.type};base64,${file.data}`]),
+            )
+          }
+        >
+          <article className="pub-page">
+            <PageHeader
+              title={lead ? inline(lead.title) : title}
+              help={view.page.form ? undefined : t('publish.public.updated', { date: f.date(view.page.updated_at) })}
             />
-          ) : view.page.format ? (
-            <Snapshot page={view.page} />
-          ) : (
-            <MarkdownImages.Provider
-              value={
-                new Map(
-                  view.page.files
-                    ?.filter((file) => file.type.startsWith('image/'))
-                    .map((file) => [file.name, `data:${file.type};base64,${file.data}`]),
-                )
-              }
-            >
+            {chat ? (
+              <ChatSnapshot messages={view.page.messages ?? []} />
+            ) : view.page.form ? (
+              <PublicForm
+                key={view.page.form.revision}
+                token={token}
+                title={view.page.title}
+                form={view.page.form}
+                initial={draft.current}
+                changed={changed}
+                onOutcome={outcome}
+              />
+            ) : view.page.format ? (
+              <Snapshot page={view.page} />
+            ) : (
               <Markdown
                 text={lead ? lead.rest : view.page.content}
                 look="document"
                 headingShift={lead ? 1 - lead.level : 1}
                 headingFloor={2}
               />
-            </MarkdownImages.Provider>
-          )}
-        </article>
+            )}
+          </article>
+        </MarkdownImages.Provider>
       )}
       {view.state === 'password' && (
         <EmptyState level={1} title={t('publish.public.protectedTitle')}>

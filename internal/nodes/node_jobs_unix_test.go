@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -36,14 +35,9 @@ func jobFactory(t *testing.T, state string, awake *Awake) NodeCLIWorker {
 	return built
 }
 
-func TestAJobStartedOnTheNodeKeepsRunningAfterTheNodeIsClosedAndHoldsTheComputerAwake(t *testing.T) {
+func TestAJobStartedOnTheNodeKeepsRunningAfterTheNodeIsClosedAndItsSupervisorHoldsTheComputerAwake(t *testing.T) {
 	state := t.TempDir()
-	var holds, releases atomic.Int32
-	awake := newAwakeWith(true, func(func(time.Duration)) (func(), error) {
-		holds.Add(1)
-		return func() { releases.Add(1) }, nil
-	}, nil)
-	first := jobFactory(t, state, awake)
+	first := jobFactory(t, state, NewAwake(true, nil))
 	id := "j" + strings.Repeat("ab", 16)
 	deadline := time.Now().Add(time.Hour).UnixMilli()
 	body := `{"user":7,"job":"` + id + `","conversation":3,"command":"sleep 60","deadline":` + strconv.FormatInt(deadline, 10) + `}`
@@ -51,14 +45,13 @@ func TestAJobStartedOnTheNodeKeepsRunningAfterTheNodeIsClosedAndHoldsTheComputer
 	if rec.Code != http.StatusOK {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body)
 	}
-	if holds.Load() != 1 {
-		t.Fatalf("the computer was held %d times while a job runs", holds.Load())
-	}
+	folder := filepath.Join(state, "jobs", id)
+	eventually(t, "the supervisor's hold", func() bool { _, err := os.Stat(filepath.Join(folder, "awake-held")); return err == nil })
 	first.Close()
-	if _, err := os.Stat(filepath.Join(state, "jobs", id)); err != nil {
-		t.Fatalf("the job's folder is not under the node's state: %v", err)
+	if _, err := os.Stat(filepath.Join(folder, "awake-released")); err == nil {
+		t.Fatal("closing the node released the hold of a running job")
 	}
-	second := jobFactory(t, state, awake)
+	second := jobFactory(t, state, NewAwake(true, nil))
 	defer second.Close()
 	rec = jobRequest(t, second.Handler, "GET", "/jobs/"+id+"?user=7", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"running"`) {
@@ -68,7 +61,26 @@ func TestAJobStartedOnTheNodeKeepsRunningAfterTheNodeIsClosedAndHoldsTheComputer
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"stopped"`) {
 		t.Fatalf("stop: %d %s", rec.Code, rec.Body)
 	}
-	eventually(t, "the hold to be released", func() bool { return releases.Load() >= 1 })
+	eventually(t, "the hold to be released", func() bool { _, err := os.Stat(filepath.Join(folder, "awake-released")); return err == nil })
+}
+
+func TestAJobOnAComputerThatKeepsNothingAwakeHoldsNothing(t *testing.T) {
+	state := t.TempDir()
+	built := jobFactory(t, state, NewAwake(false, nil))
+	defer built.Close()
+	id := "j" + strings.Repeat("cd", 16)
+	deadline := time.Now().Add(time.Hour).UnixMilli()
+	body := `{"user":7,"job":"` + id + `","conversation":3,"command":"true","deadline":` + strconv.FormatInt(deadline, 10) + `}`
+	if rec := jobRequest(t, built.Handler, "POST", "/jobs", body); rec.Code != http.StatusOK {
+		t.Fatalf("start: %d %s", rec.Code, rec.Body)
+	}
+	eventually(t, "the job to end", func() bool {
+		rec := jobRequest(t, built.Handler, "GET", "/jobs/"+id+"?user=7", "")
+		return strings.Contains(rec.Body.String(), `"status":"exited"`)
+	})
+	if _, err := os.Stat(filepath.Join(state, "jobs", id, "awake-held")); err == nil {
+		t.Fatal("a computer set to keep nothing awake was held")
+	}
 }
 
 func TestTheNodesJobEngineHasTheEnvironmentOfAJobAndNoSecrets(t *testing.T) {

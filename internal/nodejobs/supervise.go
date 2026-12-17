@@ -1,13 +1,26 @@
 package nodejobs
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
+	"sync"
 	"syscall"
 	"time"
+)
+
+const (
+	exitBadSpec  = 2
+	exitNoLock   = 3
+	exitNoOutput = 4
+	exitNoState  = 5
+	exitNoEnd    = 6
+	exitClaimed  = 7
+	exitRefused  = 8
 )
 
 type process interface {
@@ -17,42 +30,76 @@ type process interface {
 	Cleanup()
 }
 
-func Supervise(dir string) int {
+func claim(dir string) bool {
+	f, err := os.OpenFile(filepath.Join(dir, claimName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return false
+	}
+	_ = f.Close()
+	return true
+}
+
+func claimed(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, claimName))
+	return err == nil
+}
+
+func Supervise(dir string, hold func() func()) int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	spec, err := readSpec(dir)
 	if err != nil || spec.ID != filepath.Base(dir) || !ValidID(spec.ID) {
-		return 2
+		return exitBadSpec
+	}
+	if err := harden(); err != nil {
+		return exitRefused
+	}
+	if !claim(dir) {
+		return exitClaimed
 	}
 	release, err := holdLock(filepath.Join(dir, lockName))
 	if err != nil {
-		return 3
+		return exitNoLock
 	}
 	defer release()
+	if _, err := readState(dir); err == nil || !errors.Is(err, os.ErrNotExist) {
+		return exitClaimed
+	}
 	signal.Ignore(syscall.SIGHUP)
 	stops := make(chan os.Signal, 1)
 	signal.Notify(stops, os.Interrupt, syscall.SIGTERM)
 	out, err := openOutput(dir, spec.Keep)
 	if err != nil {
-		return 4
+		return exitNoOutput
 	}
-	state := State{Status: Running, PID: os.Getpid(), Started: time.Now().UnixMilli()}
+	awake := func() {}
+	if spec.KeepAwake && hold != nil {
+		awake = sync.OnceFunc(hold())
+	}
+	defer awake()
+	state := State{Status: Running, PID: os.Getpid(), Started: time.Now().UnixMilli(), Cgroup: ownCgroup(spec.ID)}
 	if err := writeState(dir, state); err != nil {
 		_ = out.Close()
-		return 5
+		return exitNoState
 	}
-	status, code, known := run(dir, spec, out, stops)
+	ready := func(m Mark) error {
+		state.Group, state.GroupStart = m.Group, m.Start
+		return writeState(dir, state)
+	}
+	status, code, known := run(dir, spec, out, stops, ready, awake)
 	state.Status, state.Ended, state.Truncated = status, time.Now().UnixMilli(), out.Truncated()
 	if known {
 		state.Exit = &code
 	}
 	_ = out.Close()
 	if err := writeState(dir, state); err != nil {
-		return 6
+		return exitNoEnd
 	}
 	return 0
 }
 
-func run(dir string, spec Spec, out io.Writer, stops <-chan os.Signal) (Status, int, bool) {
-	proc, err := startCommand(spec, out)
+func run(dir string, spec Spec, out io.Writer, stops <-chan os.Signal, ready func(Mark) error, awake func()) (Status, int, bool) {
+	proc, err := startCommand(spec, out, ready)
 	if err != nil {
 		_, _ = fmt.Fprintln(out, "taskto could not start the command")
 		return Exited, 127, true
@@ -88,9 +135,11 @@ func run(dir string, spec Spec, out io.Writer, stops <-chan os.Signal) (Status, 
 	}
 	if status != Exited {
 		end(proc, finished)
+		awake()
 		proc.Cleanup()
 		return status, 0, false
 	}
+	awake()
 	proc.Cleanup()
 	return Exited, code, known
 }
