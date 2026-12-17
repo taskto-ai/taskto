@@ -16,8 +16,6 @@ import (
 
 const (
 	ciAccountPrefix = "_taskto-ci-"
-	ciGateID        = 395
-	ciPersonID      = 396
 	ciWorkRoot      = "/Library/Application Support"
 )
 
@@ -61,15 +59,58 @@ func createCIAccount(t *testing.T, label string, id int) string {
 }
 
 type dropFixture struct {
-	binary string
-	home   string
-	marker string
+	binary   string
+	home     string
+	marker   string
+	gateID   int
+	personID int
+}
+
+func usedDirectoryIDs(t *testing.T, kind, attribute string) map[int]bool {
+	t.Helper()
+	out, err := exec.Command("/usr/bin/dscl", ".", "-list", kind, attribute).Output()
+	if err != nil {
+		t.Fatalf("dscl list %s: %v", kind, err)
+	}
+	used := map[int]bool{}
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 {
+			if id, err := strconv.Atoi(fields[1]); err == nil {
+				used[id] = true
+			}
+		}
+	}
+	return used
+}
+
+func freeDirectoryIDs(t *testing.T, count int) []int {
+	t.Helper()
+	users, groups := usedDirectoryIDs(t, "/Users", "UniqueID"), usedDirectoryIDs(t, "/Groups", "PrimaryGroupID")
+	var free []int
+	for id := 399; id >= 300 && len(free) < count; id-- {
+		if !users[id] && !groups[id] {
+			free = append(free, id)
+		}
+	}
+	if len(free) < count {
+		t.Fatal("no free ids from 399 down to 300")
+	}
+	return free
+}
+
+func childIDs() (uint32, uint32) {
+	var gate, person uint32
+	_, _ = fmt.Sscanf(os.Getenv("TASKTO_GATE_IDS"), "%d,%d", &gate, &person)
+	return gate, person
 }
 
 func newDropFixture(t *testing.T) dropFixture {
 	t.Helper()
-	createCIAccount(t, "gate", ciGateID)
-	createCIAccount(t, "person", ciPersonID)
+	ids := freeDirectoryIDs(t, 2)
+	gateID, personID := ids[0], ids[1]
+	createCIAccount(t, "gate", gateID)
+	createCIAccount(t, "person", personID)
 	dir, err := os.MkdirTemp(ciWorkRoot, ciAccountPrefix+"drop-")
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +123,7 @@ func newDropFixture(t *testing.T) dropFixture {
 	if err := os.Mkdir(home, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chown(home, ciPersonID, ciPersonID); err != nil {
+	if err := os.Chown(home, personID, personID); err != nil {
 		t.Fatal(err)
 	}
 	marker := filepath.Join(home, "marker")
@@ -109,26 +150,28 @@ func newDropFixture(t *testing.T) dropFixture {
 	if err := copied.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return dropFixture{binary: binary, home: home, marker: marker}
+	return dropFixture{binary: binary, home: home, marker: marker, gateID: gateID, personID: personID}
 }
 
 func bootstrapChild() {
 	home := os.Getenv("TASKTO_GATE_HOME")
-	metadata := supervisorMetadata{ciGateID, ciGateID, ciPersonID, ciPersonID, home}
+	gate, person := childIDs()
+	metadata := supervisorMetadata{gate, gate, person, person, home}
 	if os.Getenv("TASKTO_GATE_SKEW") == "1" {
 		setGateGID = func(gid int) error { return syscall.Setgid(gid + 1) }
 	}
 	err := bootstrapGateWith(metadata, testPID(os.Getppid()), os.Getenv("TASKTO_GATE_PROGRAM"), []string{"-test.run=^TestGateChildProcess$"}, func(path string, argv, env []string) error {
 		fmt.Println("exec-reached")
-		return unix.Exec(path, argv, append(env, "TASKTO_GATE_CHILD=after", "TASKTO_GATE_HOME="+home))
+		return unix.Exec(path, argv, append(env, "TASKTO_GATE_CHILD=after", "TASKTO_GATE_HOME="+home, "TASKTO_GATE_IDS="+os.Getenv("TASKTO_GATE_IDS")))
 	})
 	fmt.Println("bootstrap-error", err)
 }
 
 func afterDropChild() {
+	gate, _ := childIDs()
 	fmt.Println("open", strings.Join(openGateDescriptors(64), " "))
 	ids, err := readProcessIDs(os.Getpid())
-	fmt.Println("ids", ids.ruid, ids.euid, ids.suid, ids.rgid, ids.svgid, unix.Getegid(), onlyGroup(ids.groups, ciGateID), err)
+	fmt.Println("ids", ids.ruid, ids.euid, ids.suid, ids.rgid, ids.svgid, unix.Getegid(), onlyGroup(ids.groups, gate), err)
 	fmt.Println("seteuid-root", unix.Seteuid(0))
 	fmt.Println("setuid-root", unix.Setuid(0))
 	file, metadata, err := verifiedGateSocket()
@@ -168,7 +211,7 @@ func runDrop(t *testing.T, fix dropFixture, files func(socket, other, requestRea
 		t.Fatal(err)
 	}
 	_ = requestWrite.Close()
-	env = append(env, "TASKTO_GATE_HOME="+fix.home, "TASKTO_GATE_PROGRAM="+fix.binary)
+	env = append(env, "TASKTO_GATE_HOME="+fix.home, "TASKTO_GATE_PROGRAM="+fix.binary, fmt.Sprintf("TASKTO_GATE_IDS=%d,%d", fix.gateID, fix.personID))
 	out := runGateChildAt(t, fix.binary, "bootstrap", all, env...)
 	_ = replyWrite.Close()
 	return dropRun{out: out, replyRead: replyRead}
@@ -185,10 +228,10 @@ func TestPrivilegedGateDropsToTheCreatedAccountAndLeavesOnlyItsDescriptors(t *te
 	for _, want := range []string{
 		"exec-reached",
 		"open 0:false 1:false 2:false 3:false 4:false 5:false 6:false",
-		fmt.Sprintf("ids %d %d %d %d %d %d true <nil>", ciGateID, ciGateID, ciGateID, ciGateID, ciGateID, ciGateID),
+		fmt.Sprintf("ids %[1]d %[1]d %[1]d %[1]d %[1]d %[1]d true <nil>", fix.gateID),
 		"seteuid-root operation not permitted",
 		"setuid-root operation not permitted",
-		"verified <nil> 395",
+		fmt.Sprintf("verified <nil> %d", fix.gateID),
 		"metadata-descriptor bad file descriptor",
 		"read-home open " + fix.marker + ": operation not permitted",
 		"read-users open /Users: operation not permitted",
@@ -263,7 +306,7 @@ func TestPrivilegedGateRefusesToExecWhenTheDroppedIdentityIsNotTheGates(t *testi
 func TestPrivilegedGateRefusesAHomeThatIsNotTheirs(t *testing.T) {
 	requirePrivileged(t)
 	fix := newDropFixture(t)
-	if err := os.Chown(fix.home, ciGateID, ciGateID); err != nil {
+	if err := os.Chown(fix.home, fix.gateID, fix.gateID); err != nil {
 		t.Fatal(err)
 	}
 	run := runDrop(t, fix, standardFiles)
