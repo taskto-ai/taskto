@@ -1330,8 +1330,12 @@ folder by its id and opens `os.Root` on its path, so a removed folder is refused
   hidden area (`.taskto-uploads` at its root, never listed, never reachable by a path). A start declares `{path, size, sha256,
   overwrite}`; the upload's id is derived from them, so the same declaration after a lost
   connection or a restart resumes at the bytes already held (`TestALargeFileUploadsInChunksAndResumesAtTheHeldOffset`).
-  Finish hashes the part, deletes it when the hash is not the declared one
-  (`TestAnUploadWithAWrongHashIsRefusedAtFinish`), makes the folders above the file, and links it
+  Finish only verifies: it hashes the part and deletes it when the hash is not the declared one
+  (`TestAnUploadWithAWrongHashIsRefusedAtFinish`), and marks it verified. Nothing is published until the
+  server's separate `commit`, which refuses a part nobody verified
+  (`TestACommitOfAnUploadNobodyVerifiedPublishesNothing`); the server's client lets its caller put a gate
+  around that one request, so the share can be checked again right before the file appears
+  (`TestAnUploadIsPublishedOnlyByTheCommitAndTheGateCanRefuseIt`). Commit makes the folders above the file, and links it
   with no replacement (`exists`) unless `overwrite` was declared, in which case it renames over a
   file but never over a folder (`TestAWriteNeverReplacesWithoutSayingSo`). Where the filesystem
   has no hard links the bytes are copied into a file created exclusively (`O_EXCL`) and a file

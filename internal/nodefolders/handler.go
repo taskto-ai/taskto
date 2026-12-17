@@ -103,6 +103,7 @@ func NewNodeHandler(source Source, pin cliowner.Account) (http.Handler, error) {
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads", h.paired(h.in(h.uploadStart)))
 	mux.HandleFunc("PUT /folders/users/{user}/{folder}/uploads/{upload}", h.paired(h.in(h.uploadAppend)))
 	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads/{upload}/finish", h.paired(h.in(h.uploadFinish)))
+	mux.HandleFunc("POST /folders/users/{user}/{folder}/uploads/{upload}/commit", h.paired(h.in(h.uploadCommit)))
 	return mux, nil
 }
 
@@ -273,6 +274,15 @@ func (h *handler) uploadAppend(w http.ResponseWriter, r *http.Request, root *os.
 
 func (h *handler) uploadFinish(w http.ResponseWriter, r *http.Request, root *os.Root, f Folder) {
 	state, err := h.uploads.Finish(root, f.Write, r.PathValue("upload"))
+	if err != nil {
+		refuse(w, err)
+		return
+	}
+	writeJSON(w, state)
+}
+
+func (h *handler) uploadCommit(w http.ResponseWriter, r *http.Request, root *os.Root, f Folder) {
+	state, err := h.uploads.Commit(root, f.Write, r.PathValue("upload"))
 	if err != nil {
 		refuse(w, err)
 		return
