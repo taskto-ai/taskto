@@ -82,7 +82,6 @@ function referenceLine(line: string): boolean {
 }
 
 const blank = (line: string) => line.trim() === ''
-const lazy = (line: string) => (SETEXT.test(line) ? line.replace(/^( *)/, '$1\\') : line)
 const startsBlock = (line: string) =>
   FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line)
 
@@ -90,7 +89,7 @@ export function parseBlocks(text: string): Block[] {
   return blocks(text.replace(/\r\n?/g, '\n').split('\n'), 0)
 }
 
-function blocks(lines: string[], depth: number): Block[] {
+function blocks(lines: string[], depth: number, lazyAt: ReadonlySet<number> = new Set()): Block[] {
   if (depth > MAX_DEPTH) return [{ kind: 'code', text: lines.join('\n') }]
   const out: Block[] = []
   let i = 0
@@ -129,12 +128,16 @@ function blocks(lines: string[], depth: number): Block[] {
     }
     if (QUOTE.test(line)) {
       const body: string[] = []
+      const lazyBody = new Set<number>()
       while (i < lines.length && !blank(lines[i]) && (QUOTE.test(lines[i]) || !startsBlock(lines[i]))) {
-        const quoted = QUOTE.test(lines[i])
-        body.push(quoted ? lines[i].replace(QUOTE, '') : lazy(lines[i]))
+        if (QUOTE.test(lines[i])) body.push(lines[i].replace(QUOTE, ''))
+        else {
+          lazyBody.add(body.length)
+          body.push(lines[i])
+        }
         i++
       }
-      out.push({ kind: 'quote', blocks: blocks(body, depth + 1) })
+      out.push({ kind: 'quote', blocks: blocks(body, depth + 1, lazyBody) })
       continue
     }
     if (CODE_INDENT.test(line)) {
@@ -159,6 +162,7 @@ function blocks(lines: string[], depth: number): Block[] {
         if (!m || m[1].length !== indent || /\d/.test(m[2]) !== ordered) break
         const width = m[0].length
         const body = [lines[i].slice(width)]
+        const lazyBody = new Set<number>()
         i++
         while (i < lines.length) {
           const next = lines[i]
@@ -174,11 +178,13 @@ function blocks(lines: string[], depth: number): Block[] {
           }
           const nextIndent = next.length - next.trimStart().length
           if (nextIndent > indent) body.push(next.slice(Math.min(nextIndent, width)))
-          else if (!inner && !startsBlock(next)) body.push(lazy(next))
-          else break
+          else if (!inner && !startsBlock(next)) {
+            lazyBody.add(body.length)
+            body.push(next)
+          } else break
           i++
         }
-        items.push(blocks(body, depth + 1))
+        items.push(blocks(body, depth + 1, lazyBody))
       }
       out.push({ kind: 'list', ordered, start: ordered ? Number.parseInt(item[2], 10) : 1, items })
       continue
@@ -202,7 +208,7 @@ function blocks(lines: string[], depth: number): Block[] {
     const para: string[] = []
     let level = 0
     while (i < lines.length && !blank(lines[i])) {
-      const underline = para.length > 0 ? SETEXT.exec(lines[i]) : null
+      const underline = para.length > 0 && !lazyAt.has(i) ? SETEXT.exec(lines[i]) : null
       if (underline) {
         level = underline[1][0] === '=' ? 1 : 2
         i++

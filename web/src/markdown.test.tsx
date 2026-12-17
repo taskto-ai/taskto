@@ -460,6 +460,15 @@ test.each([
 })
 
 test.each([
+  ['> ```\n===\n> ```', 'blockquote code', '==='],
+  ['- ```\n  a\n---x\n  ```', 'li code', 'a\n---x'],
+  ['> ```\n--\n> ```', 'blockquote code', '--'],
+])('a lazy line inside a fenced code block %j keeps its literal text', (text, selector, shown) => {
+  const { container } = render(<Markdown text={text} />)
+  expect(container.querySelector(selector)?.textContent).toBe(shown)
+})
+
+test.each([
   ['> title\n> ===', 'blockquote h1'],
   ['- title\n  ===', 'li h1'],
   ['> title\n> ---', 'blockquote h2'],
