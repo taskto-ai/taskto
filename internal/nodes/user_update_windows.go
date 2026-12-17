@@ -93,6 +93,7 @@ func productionNodeUpdater(state *NodeState, report func(string), quiesce func()
 		request: func() (updateRequest, bool, error) { return readUpdateRequest(state) },
 		clear:   func() { _ = state.policy().Remove(state.Path, updateRequestName) },
 		program: state.openTarget,
+		busy:    mayBeBeingReplaced,
 		source:  update.NewSource,
 		mode: func() string {
 			settings, err := LoadNodeSettings(state)

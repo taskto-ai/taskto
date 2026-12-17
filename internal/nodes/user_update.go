@@ -133,6 +133,8 @@ type nodeUpdater struct {
 	first    time.Duration
 	idleWait time.Duration
 	step     func(string) error
+	busy     func(error) bool
+	deferred bool
 }
 
 func (u *nodeUpdater) run(ctx context.Context) bool {
@@ -173,12 +175,17 @@ func (u *nodeUpdater) serveRequest(ctx context.Context) bool {
 	if !found {
 		return false
 	}
-	u.clear()
 	if err != nil {
+		u.clear()
 		u.report("an update request was refused: " + err.Error())
 		return false
 	}
-	return u.install(ctx, request)
+	u.deferred = false
+	installed := u.install(ctx, request)
+	if !u.deferred {
+		u.clear()
+	}
+	return installed
 }
 
 func (u *nodeUpdater) install(ctx context.Context, request updateRequest) bool {
@@ -216,6 +223,10 @@ func (u *nodeUpdater) fulfil(ctx context.Context, src update.Source, rel update.
 	}
 	target, err := u.program()
 	if err != nil {
+		if u.busy != nil && u.busy(err) {
+			u.deferred = true
+			return false
+		}
 		u.report("the installed program could not be opened: " + err.Error())
 		return false
 	}

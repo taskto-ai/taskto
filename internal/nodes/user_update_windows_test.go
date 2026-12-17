@@ -621,6 +621,7 @@ func newWindowsUpdaterFixture(t *testing.T, running, offered string, signed bool
 		request: func() (updateRequest, bool, error) { return readUpdateRequest(u.state) },
 		clear:   func() { _ = u.state.policy().Remove(u.state.Path, updateRequestName) },
 		program: u.state.openTarget,
+		busy:    mayBeBeingReplaced,
 		source:  func() (update.Source, error) { return u.kit.source, nil },
 		mode:    func() string { return u.mode },
 		running: running,
