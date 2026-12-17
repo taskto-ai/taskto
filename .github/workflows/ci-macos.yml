@@ -1,9 +1,9 @@
 # The paired-computer port to macOS, tested natively on Apple silicon (darwin/arm64 is the
 # only build): the unprivileged tests of the packages the port touches, and the privileged
 # ones (names starting TestPrivileged, run as root through sudo against the runner's real
-# directory; they create only users, groups and directories named _taskto-ci-* or taskto-ci-*,
-# remove them, and a script checks that none is left; another fails the step when a
-# TestPrivileged test skipped or fewer ran than the package defines).
+# directory; they create only users, groups, directories, plists, logs and launchd jobs named
+# _taskto-ci-* or taskto-ci-*, remove them, and a script checks that none is left; another
+# fails the step when a TestPrivileged test skipped or fewer ran than the package defines).
 #
 # It is a workflow of its own, not a job of ci.yml, on purpose: the release workflow and the
 # host updater both require a successful run of the whole ci.yml, and hosted arm64 macOS
@@ -68,10 +68,13 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - name: Build the test binary as the runner's user
-        run: go test -c -o "$RUNNER_TEMP/nodes.test" ./internal/nodes
+      - name: Build the test binary and the two fake node programs as the runner's user
+        run: |
+          go test -c -o "$RUNNER_TEMP/nodes.test" ./internal/nodes
+          go build -ldflags "-X main.build=one" -o "$RUNNER_TEMP/fake-node-one" ./internal/nodes/testdata/fakenode
+          go build -ldflags "-X main.build=two" -o "$RUNNER_TEMP/fake-node-two" ./internal/nodes/testdata/fakenode
       - name: Privileged tests against the real directory
-        run: bash .github/scripts/macos-privileged-tests.sh "$RUNNER_TEMP/nodes.test"
+        run: bash .github/scripts/macos-privileged-tests.sh "$RUNNER_TEMP/nodes.test" TASKTO_FAKE_NODE_ONE="$RUNNER_TEMP/fake-node-one" TASKTO_FAKE_NODE_TWO="$RUNNER_TEMP/fake-node-two"
       - name: Check that the tests removed every account and directory they made
         run: bash .github/scripts/macos-ci-leftovers.sh check
       - name: Remove every account and directory the tests made

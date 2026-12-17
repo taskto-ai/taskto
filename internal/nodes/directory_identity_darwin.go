@@ -518,6 +518,11 @@ func (d directoryAccounts) uninstall() error {
 			return err
 		}
 	}
+	if d.beforeRemoval != nil {
+		if err = d.beforeRemoval(i.UID); err != nil {
+			return err
+		}
+	}
 	if err = d.removeOwned(i, i.user()); err != nil {
 		return err
 	}

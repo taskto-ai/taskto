@@ -98,6 +98,10 @@ func descriptorWritableByACL(fd int) (bool, error) {
 	})
 }
 
+func DescriptorWritableByACL(fd int) (bool, error) {
+	return descriptorWritableByACL(fd)
+}
+
 func pathWritableByACL(path string) (bool, error) {
 	name, err := syscall.BytePtrFromString(path)
 	if err != nil {

@@ -20,6 +20,16 @@ var (
 	installOwnerGID uint32
 )
 
+const installStagingPrefix = ".taskto-staging-"
+
+func newStagingName() (string, error) {
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return "", err
+	}
+	return installStagingPrefix + hex.EncodeToString(random[:]), nil
+}
+
 var errUntrustedInstallPath = errors.New("an installed path is not root's, or is writable by others, or is a link")
 
 func checkRootDirectory(st *unix.Stat_t) error {
@@ -35,7 +45,7 @@ func ensureRootDirectory(path string) error {
 	}
 	path = canonicalInstallPath(path)
 	var root unix.Stat_t
-	if err := unix.Lstat("/", &root); err != nil || checkRootDirectory(&root) != nil {
+	if err := unix.Lstat("/", &root); err != nil || checkRootDirectory(&root) != nil || checkPathACL("/") != nil {
 		return errUntrustedInstallPath
 	}
 	current := ""
@@ -56,6 +66,9 @@ func ensureRootDirectory(path string) error {
 			return err
 		}
 		if err := checkRootDirectory(&st); err != nil {
+			return err
+		}
+		if err := checkPathACL(current); err != nil {
 			return err
 		}
 		if err := syncDirectoryPath(filepath.Dir(current)); err != nil {
@@ -98,6 +111,9 @@ func openRootDirectory(path string) (int, error) {
 	if err = unix.Fstat(fd, &st); err == nil {
 		err = checkRootDirectory(&st)
 	}
+	if err == nil {
+		err = checkDescriptorACL(fd)
+	}
 	if err != nil {
 		_ = unix.Close(fd)
 		return -1, err
@@ -116,17 +132,20 @@ var syncDirectoryPath = func(path string) error {
 	return errors.Join(err, unix.Close(fd))
 }
 
-func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
+func installRootFile(dir, name string, mode uint32, src io.Reader) error {
+	return installRootFileWith(dir, name, mode, src, true)
+}
+
+func installRootFileWith(dir, name string, mode uint32, src io.Reader, replace bool) (err error) {
 	dirFD, err := openRootDirectory(dir)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, unix.Close(dirFD)) }()
-	var random [8]byte
-	if _, err = rand.Read(random[:]); err != nil {
+	temp, err := newStagingName()
+	if err != nil {
 		return err
 	}
-	temp := ".install-" + hex.EncodeToString(random[:])
 	fd, err := unix.Openat(dirFD, temp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if err != nil {
 		return err
@@ -154,11 +173,18 @@ func installRootFile(dir, name string, mode uint32, src io.Reader) (err error) {
 	if err != nil {
 		return err
 	}
-	if err = unix.Renameat(dirFD, temp, dirFD, name); err != nil {
+	if err = publishRootFile(dirFD, temp, name, replace); err != nil {
 		return fmt.Errorf("install %s: %w", name, err)
 	}
 	kept = true
 	return fsyncFile(dirFD)
+}
+
+func publishRootFile(dirFD int, from, to string, replace bool) error {
+	if replace {
+		return unix.Renameat(dirFD, from, dirFD, to)
+	}
+	return renameNoReplace(dirFD, from, to)
 }
 
 func removeRootFile(dir, name string) (bool, error) {

@@ -77,6 +77,8 @@ type directoryAccounts struct {
 	account string
 	store   recordStore
 	isRoot  func() bool
+
+	beforeRemoval func(uid uint32) error
 }
 
 type recordStore interface {

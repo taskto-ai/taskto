@@ -98,6 +98,16 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'exec\.CommandContext\(ctx, dsclProgram, args\.\.\.\)'
+      # launchctl and codesign are started by their absolute paths with a fixed environment, no
+      # shell and arguments that a closed list checks first (internal/nodes/system_tools_darwin.go).
+      - path: '^internal/nodes/system_tools_darwin\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'exec\.CommandContext\(ctx, program, args\.\.\.\)'
+      - path: '^internal/nodes/system_tools_darwin\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'exec\.CommandContext\(ctx, program, args\.\.\.\)'
       # The gate lists its own open descriptors with proc_info (PROC_PIDLISTFDS), which has no
       # wrapper: the call passes the address of a byte buffer and its exact length.
       - path: '^internal/nodes/gate_descriptors_darwin\.go$'
@@ -282,7 +292,7 @@ linters:
       - path: '^internal/nodes/csops_darwin\.go$'
         linters: [gosec]
         text: 'G103'
-        source: 'uintptr\(unsafe\.Pointer\(&status\)\)'
+        source: 'uintptr\(unsafe\.Pointer\(&status\)\)|uintptr\(unsafe\.Pointer\(&hash\[0\]\)\)'
       # The child runs only the runtime path this server put in its own arguments.
       - path: '^internal/speech/child_unix\.go$'
         linters: [gosec]

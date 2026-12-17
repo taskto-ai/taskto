@@ -2,7 +2,10 @@
 #
 # Runs the privileged macOS tests and fails when they did not really run.
 #
-#   macos-privileged-tests.sh <test binary>
+#   macos-privileged-tests.sh <test binary> [NAME=value ...]
+#
+# The NAME=value arguments are put in the root environment of the tests (the paths of the fake
+# programs the daemon tests install).
 #
 # A test binary exits 0 when its filter matches nothing and when every test it ran skipped,
 # so the exit status alone proves nothing. This script counts the TestPrivileged tests the
@@ -13,7 +16,9 @@
 
 set -euo pipefail
 
-binary=${1:?usage: macos-privileged-tests.sh <test binary>}
+binary=${1:?usage: macos-privileged-tests.sh <test binary> [NAME=value ...]}
+shift
+extra=("$@")
 as_root=${PRIVILEGED_SUDO-sudo}
 pattern='^TestPrivileged'
 
@@ -28,7 +33,7 @@ trap 'rm -f "$log"' EXIT
 
 status=0
 # shellcheck disable=SC2086
-$as_root env TASKTO_MACOS_PRIVILEGED=1 "$binary" -test.run "$pattern" -test.v -test.timeout 40m >"$log" 2>&1 || status=$?
+$as_root env TASKTO_MACOS_PRIVILEGED=1 ${extra[@]+"${extra[@]}"} "$binary" -test.run "$pattern" -test.v -test.timeout 40m >"$log" 2>&1 || status=$?
 cat "$log"
 
 if [ "$status" -ne 0 ]; then
