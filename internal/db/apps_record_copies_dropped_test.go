@@ -22,8 +22,10 @@ func TestTheFrozenCopiesOfTheAppsRecordsGoAndTheStoreKeepsEveryRecordAndHistoryE
 	}
 	stored := func() string {
 		t.Helper()
-		return fullRows(t, sqlDB, "records") + fullRows(t, sqlDB, "record_history") +
-			fullRows(t, sqlDB, "record_collections") + fullRows(t, sqlDB, "sqlite_sequence WHERE name = 'records'")
+		return fullRows(t, sqlDB, `SELECT * FROM records ORDER BY id`) +
+			fullRows(t, sqlDB, `SELECT * FROM record_history ORDER BY id`) +
+			fullRows(t, sqlDB, `SELECT * FROM record_collections ORDER BY id`) +
+			fullRows(t, sqlDB, `SELECT * FROM sqlite_sequence WHERE name = 'records'`)
 	}
 	before := stored()
 	if _, err := Migrate(ctx, sqlDB); err != nil {
@@ -74,9 +76,9 @@ func TestTheFrozenCopiesOfTheAppsRecordsGoAndTheStoreKeepsEveryRecordAndHistoryE
 	}
 }
 
-func fullRows(t *testing.T, sqlDB *sql.DB, from string) string {
+func fullRows(t *testing.T, sqlDB *sql.DB, query string) string {
 	t.Helper()
-	rows, err := sqlDB.Query(`SELECT * FROM ` + from + ` ORDER BY 1`)
+	rows, err := sqlDB.Query(query)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +88,7 @@ func fullRows(t *testing.T, sqlDB *sql.DB, from string) string {
 		t.Fatal(err)
 	}
 	var out strings.Builder
-	out.WriteString(from + ": " + strings.Join(columns, ",") + "\n")
+	out.WriteString(query + ": " + strings.Join(columns, ",") + "\n")
 	for rows.Next() {
 		values := make([]any, len(columns))
 		pointers := make([]any, len(columns))
