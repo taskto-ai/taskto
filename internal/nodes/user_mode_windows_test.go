@@ -42,6 +42,16 @@ func (r *windowsReports) snapshot() []string {
 	return append([]string(nil), r.lines...)
 }
 
+func userSessionLog(state *NodeState) string {
+	f, err := state.policy().Open(filepath.Join(state.Path, "logs"), "session.log")
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	data, _ := io.ReadAll(f)
+	return string(data)
+}
+
 func windowsUserState(t *testing.T) *NodeState {
 	t.Helper()
 	base := windowsState(t)
@@ -449,8 +459,11 @@ func TestWindowsUserNodePairsThroughTheServersRoutesAndConnectsAsThePerson(t *te
 	if got != recordPaired || record.server != e.srv.URL {
 		t.Fatalf("the record is %v", got)
 	}
-	log := windowsLog(t, &windowsSession{dir: filepath.Join(state.Path, "logs"), policy: state.policy()}, "session.log")
-	if !strings.Contains(log, " started\n") || !strings.Contains(log, " online\n") || strings.Contains(log, record.credential) {
+	eventuallyWithin(t, 10*time.Second, "the session log to say online", func() bool {
+		return strings.Contains(userSessionLog(state), " online\n")
+	})
+	log := userSessionLog(state)
+	if !strings.Contains(log, " started\n") || strings.Contains(log, record.credential) {
 		t.Fatalf("the session log: %q", log)
 	}
 }
@@ -542,7 +555,7 @@ func TestWindowsUserTurnRunsTheCLIAsThePersonAndARevokeEndsItAtOnce(t *testing.T
 		t.Fatal(err)
 	}
 	awaitGate(t, "the revoked computer's turn to end", func() bool {
-		return strings.Count(windowsLog(t, &windowsSession{dir: filepath.Join(state.Path, "logs"), policy: state.policy()}, "session.log"), " turn-stopped\n") >= 1
+		return strings.Count(userSessionLog(state), " turn-stopped\n") >= 1
 	})
 	if _, got := state.store().load(); got != recordPaired {
 		t.Fatalf("a revoked node keeps its record until the person removes it: %v", got)
