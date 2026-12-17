@@ -2,6 +2,7 @@ package cliworker
 
 import (
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -37,7 +38,7 @@ func TestAntigravityReportedQuota(t *testing.T) {
 			t.Fatalf("meter %+v", q.Meters[0])
 		}
 	}
-	if _, err := a.Turn(s, strings.NewReader(models), report, agyObserved); err != nil {
+	if _, err := a.Turn(s, agyCatalog(t, a, models), report, agyObserved); err != nil {
 		t.Fatal(err)
 	}
 	for _, slug := range []string{"", "default", "gemini-pro-orchestrator", "gemini-pro-orchestrator-neon", "gemini-4-hydrogen", "gemini-3.8-flash-medium"} {
@@ -47,7 +48,7 @@ func TestAntigravityReportedQuota(t *testing.T) {
 		if !q.Unknown || len(q.Meters) != 0 {
 			t.Errorf("%s: %+v", slug, q)
 		}
-		if _, err := a.Turn(bad, strings.NewReader(models), report, agyObserved); err == nil {
+		if _, err := a.Turn(bad, agyCatalog(t, a, models), report, agyObserved); err == nil {
 			t.Errorf("allowed %s", slug)
 		}
 	}
@@ -56,7 +57,7 @@ func TestAntigravityReportedQuota(t *testing.T) {
 		if !q.Unknown || len(q.Meters) != 0 || !q.LimitedUntil.IsZero() {
 			t.Fatalf("stale or future meter: %+v", q)
 		}
-		if _, err := a.Turn(s, strings.NewReader(models), report, now); err == nil {
+		if _, err := a.Turn(s, agyCatalog(t, a, models), report, now); err == nil {
 			t.Fatal("stale or future report allowed a turn")
 		}
 	}
@@ -120,6 +121,59 @@ func TestAntigravityQuotaFailsClosed(t *testing.T) {
 	}
 }
 
+func agyCatalog(t *testing.T, a AntigravityAccount, text string) AntigravityCatalog {
+	t.Helper()
+	c, err := a.Catalog(strings.NewReader(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestAntigravityResetFieldsMustAgree(t *testing.T) {
+	a, s := agyTestAccount(t)
+	s.Model = agyModel
+	models := agyFixture(t, "models.txt")
+	for _, seconds := range []string{"1", "560580000", "560000", "-5"} {
+		raw := strings.Replace(agyQuotaFixture, "560580", seconds, 1)
+		report, err := a.StatusQuota(strings.NewReader(raw), agyObserved)
+		if err == nil {
+			t.Errorf("accepted %s", seconds)
+			if _, err := a.Turn(s, agyCatalog(t, a, models), report, agyObserved.Add(time.Minute)); err == nil {
+				t.Errorf("authorized %s", seconds)
+			}
+		}
+	}
+	for _, delta := range []int{-90, 90} {
+		raw := strings.Replace(agyQuotaFixture, "560580", strconv.Itoa(560580+delta), 1)
+		if _, err := a.StatusQuota(strings.NewReader(raw), agyObserved); err != nil {
+			t.Errorf("rounding %d: %v", delta, err)
+		}
+	}
+}
+
+func TestAntigravityOldPositiveBalanceDoesNotAuthorize(t *testing.T) {
+	a, s := agyTestAccount(t)
+	s.Model = agyModel
+	models := agyFixture(t, "models.txt")
+	for _, value := range []string{`"remaining_amount": 1`, `"remaining_fraction": 0.9`} {
+		raw := strings.Replace(agyQuotaFixture, `"remaining_fraction": 0.9378`, value, 1)
+		report, err := a.StatusQuota(strings.NewReader(raw), agyObserved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := agyObserved.Add(AntigravityReportMaxAge)
+		if _, err := a.Turn(s, agyCatalog(t, a, models), report, at); err != nil {
+			t.Fatal(err)
+		}
+		for _, age := range []time.Duration{AntigravityReportMaxAge + time.Second, 6 * 24 * time.Hour} {
+			if _, err := a.Turn(s, agyCatalog(t, a, models), report, agyObserved.Add(age)); err == nil {
+				t.Errorf("%s authorized at age %v", value, age)
+			}
+		}
+	}
+}
+
 func TestAntigravityGlobalAndTwoIndependentGroups(t *testing.T) {
 	a, _ := agyTestAccount(t)
 	global := agyObserved.Add(time.Hour)
@@ -170,7 +224,7 @@ func TestAntigravityHandoffRechecksAccountModelAndConsent(t *testing.T) {
 	}
 	try := func(a AntigravityAccount, report AntigravityReport, ok bool) {
 		t.Helper()
-		_, err := a.Turn(s, strings.NewReader(models), report, agyObserved)
+		_, err := a.Turn(s, agyCatalog(t, a, models), report, agyObserved)
 		if (err == nil) != ok {
 			t.Fatalf("slot %s: %v", s.Slot, err)
 		}
@@ -183,7 +237,15 @@ func TestAntigravityHandoffRechecksAccountModelAndConsent(t *testing.T) {
 		t.Fatal("a meter changed the report")
 	}
 	try(a, fresh, false)
+	foreign := agyCatalog(t, a, "gemini-4-neon-low extra\n")
+	if _, err := next.Turn(TurnSpec{}, foreign, fresh, agyObserved); err == nil {
+		t.Fatal("foreign catalog accepted")
+	}
 	s.Slot = "2"
+	s.Model = agyModel
+	if _, err := next.Turn(s, agyCatalog(t, a, models), fresh, agyObserved); err == nil {
+		t.Fatal("another slot's catalog authorized the model")
+	}
 	try(next, limited, false)
 	try(next, fresh, true)
 	s.Permissions = Ask

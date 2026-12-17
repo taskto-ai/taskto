@@ -101,6 +101,22 @@ func AntigravityModels(r io.Reader) ([]string, error) {
 	return models, nil
 }
 
+type AntigravityCatalog struct {
+	account AntigravityAccount
+	models  []string
+}
+
+func (a AntigravityAccount) Catalog(r io.Reader) (AntigravityCatalog, error) {
+	if !a.owner.Valid() {
+		return AntigravityCatalog{}, errAntigravity
+	}
+	models, err := AntigravityModels(r)
+	if err != nil {
+		return AntigravityCatalog{}, err
+	}
+	return AntigravityCatalog{account: a, models: models}, nil
+}
+
 type AntigravityTurn struct {
 	AntigravityCommand
 	directory string
@@ -108,15 +124,29 @@ type AntigravityTurn struct {
 	session   string
 }
 
-func (a AntigravityAccount) Turn(s TurnSpec, catalog io.Reader, report AntigravityReport, now time.Time) (AntigravityTurn, error) {
+func (a AntigravityAccount) Turn(s TurnSpec, catalog AntigravityCatalog, report AntigravityReport, now time.Time) (AntigravityTurn, error) {
+	if catalog.account != a || now.Sub(report.observed) > AntigravityReportMaxAge {
+		return AntigravityTurn{}, errAntigravity
+	}
 	quota := report.ForModel(a, s.Model, now)
 	if quota.Unknown || !quota.LimitedUntil.IsZero() {
 		return AntigravityTurn{}, errAntigravity
 	}
-	return a.planTurn(s, catalog)
+	return a.planTurnModels(s, catalog.models, true)
 }
 
 func (a AntigravityAccount) planTurn(s TurnSpec, catalog io.Reader) (AntigravityTurn, error) {
+	if catalog == nil {
+		return a.planTurnModels(s, nil, false)
+	}
+	models, err := AntigravityModels(catalog)
+	if err != nil {
+		return AntigravityTurn{}, errAntigravity
+	}
+	return a.planTurnModels(s, models, true)
+}
+
+func (a AntigravityAccount) planTurnModels(s TurnSpec, models []string, haveCatalog bool) (AntigravityTurn, error) {
 	if s.CLI != Antigravity || a.owner != s.Account() || a.slot != s.Slot || s.checkFields(true) != nil ||
 		s.Permissions != AllowAll || s.Tools != nil || s.Proxy != nil || s.Effort != "" ||
 		!utf8.ValidString(s.Prompt) || strings.HasPrefix(s.Session, "-") {
@@ -125,11 +155,7 @@ func (a AntigravityAccount) planTurn(s TurnSpec, catalog io.Reader) (Antigravity
 	args := []string{"--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands",
 		"--settings", `{"agentMode":"","toolPermission":"request-review","useG1Credits":false}`}
 	if s.Model != "" {
-		if catalog == nil {
-			return AntigravityTurn{}, errAntigravity
-		}
-		models, err := AntigravityModels(catalog)
-		if err != nil || !slices.Contains(models, s.Model) {
+		if !haveCatalog || !slices.Contains(models, s.Model) {
 			return AntigravityTurn{}, errAntigravity
 		}
 		args = append(args, "--model", s.Model)

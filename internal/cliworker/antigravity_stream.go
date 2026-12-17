@@ -107,6 +107,7 @@ func (t AntigravityTurn) Read(stdout io.Reader, exit int) ([]Event, error) {
 	var events []Event
 	var result *agyResult
 	var session string
+	var prompt *int64
 	for n := 0; lines.Scan(); n++ {
 		var e agyEvent
 		if result != nil || n >= NodeMaxTurnEvents-2 || decodeStrictBytes(lines.Bytes(), &e) != nil {
@@ -128,6 +129,12 @@ func (t AntigravityTurn) Read(stdout io.Reader, exit int) ([]Event, error) {
 			step, err := e.Step.event()
 			if err != nil {
 				return nil, err
+			}
+			if e.Step.Kind == "user_input" {
+				if prompt != nil && *prompt != *e.Step.Index {
+					return nil, errAntigravity
+				}
+				prompt = e.Step.Index
 			}
 			if step.Type != "" {
 				events = append(events, step)

@@ -6,6 +6,11 @@ import (
 	"time"
 )
 
+const (
+	AntigravityReportMaxAge = 10 * time.Minute
+	agyResetTolerance       = 2 * time.Minute
+)
+
 type agyGroup string
 
 const (
@@ -74,7 +79,7 @@ func (a AntigravityAccount) StatusQuota(quota io.Reader, observed time.Time) (An
 	for id, b := range buckets {
 		if id != "gemini-weekly" || b.Disabled || b.Reset == nil || !b.Reset.After(observed) ||
 			b.Reset.After(observed.Add(60*24*time.Hour)) || b.Seconds != nil && *b.Seconds < 0 ||
-			(b.Fraction == nil) == (b.Amount == nil) {
+			(b.Fraction == nil) == (b.Amount == nil) || b.Seconds != nil && !agyResetsAgree(observed, *b.Reset, *b.Seconds) {
 			return AntigravityReport{}, errAntigravity
 		}
 		l := Limit{Window: id, ResetsAt: b.Reset, ObservedAt: observed.UTC().Format(time.RFC3339Nano)}
@@ -95,6 +100,14 @@ func (a AntigravityAccount) StatusQuota(quota io.Reader, observed time.Time) (An
 		report.windows = append(report.windows, agyWindow{group: agyGemini, meter: AntigravityMeter{Limit: l, Remaining: b.Amount}})
 	}
 	return report, nil
+}
+
+func agyResetsAgree(observed, reset time.Time, seconds int64) bool {
+	if seconds > int64(60*24*time.Hour/time.Second) {
+		return false
+	}
+	gap := reset.Sub(observed.Add(time.Duration(seconds) * time.Second))
+	return gap >= -agyResetTolerance && gap <= agyResetTolerance
 }
 
 type AntigravityQuota struct {

@@ -30,7 +30,7 @@ The model list stops before the example's ellipsis. The chunked example ends aft
 first result. A new process takes one JSON user message over stdin with slash expansion
 disabled. Only an explicit session ID can resume a conversation. The reader checks the
 working directory, model, permission mode and session across the complete stream and
-requires a successful exit. It drops diagnostics and tool payloads. It reads token totals
+requires a successful exit. It refuses a stream with two different user-input steps, since one process takes one prompt. It drops diagnostics and tool payloads. It reads token totals
 once on a fresh turn and withholds totals on resume because session usage can be cumulative.
 
 Headless mode cannot ask the owner for approval. Some actions run automatically, and
@@ -56,6 +56,14 @@ cover the listed Neon, Carbon and Hydrogen slugs in the fixture. The model must 
 appear in the account's own catalog. Orchestrator can span families. An unknown or
 default model gets no family meter and cannot authorize a turn. A count stays a count.
 The reader refuses missing balances, unknown buckets, disabled meters and invalid resets.
+When a bucket gives both a reset time and the seconds until it, they must name the same
+moment within two minutes of rounding and collection delay, or the whole report is refused.
+
+The model list is read for one account and slot, and a turn accepts only the list of
+the account it starts on, so another slot's list never authorizes a model. A report
+also authorizes a turn for only ten minutes after it was observed, whatever balance it
+shows, because remaining credit can be spent right after the snapshot. The ten minutes
+are chosen here, not documented by Google. An older report must be collected again.
 
 A report belongs to one account. Its summary shows all windows and only a global
 limit can mark the entire account limited. A selected model sees its group and global

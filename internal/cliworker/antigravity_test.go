@@ -238,6 +238,29 @@ func TestAntigravityRejectsAmbiguousOrPartialOutput(t *testing.T) {
 	}
 }
 
+func TestAntigravityRejectsSecondPromptStep(t *testing.T) {
+	a, s := agyTestAccount(t)
+	turn, err := a.planTurn(s, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn.directory = "/home/user/project"
+	lines := strings.SplitAfter(agyFixture(t, "chunked.jsonl"), "\n")
+	prompt := lines[1]
+	second := strings.Replace(prompt, `"step_index":0`, `"step_index":7`, 1)
+	if second == prompt {
+		t.Fatal("fixture changed")
+	}
+	again := strings.Join(append(append([]string{}, lines[:2]...), append([]string{second}, lines[2:]...)...), "")
+	if events, err := turn.Read(strings.NewReader(again), 0); err == nil || len(events) != 0 {
+		t.Fatalf("two prompts passed: %+v", events)
+	}
+	same := strings.Join(append(append([]string{}, lines[:2]...), append([]string{prompt}, lines[2:]...)...), "")
+	if _, err := turn.Read(strings.NewReader(same), 0); err != nil {
+		t.Fatalf("update of one prompt step: %v", err)
+	}
+}
+
 func TestAntigravityToolMetadataOnly(t *testing.T) {
 	raw := []byte(`{"event":"step_update","step_update":{"conversation_id":"edb1c8c1-50ba-4f3f-87eb-412d0e9d47c3","step_index":4,"state":"DONE","step_type":"tool","tool_name":"run_command","duration_seconds":0.07,"tool_info":{"name":"run_command","parameters":{"CommandLine":"echo hello_headless_demo"},"output":"hello_headless_demo\r\n"}}}`)
 	var e agyEvent
