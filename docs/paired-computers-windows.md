@@ -4,7 +4,7 @@
 > no administrator rights (`taskto node install`, `pair`, `serve`, `unpair`, `uninstall` and
 > `doctor`, and the keeper `taskto-node.exe`; see
 > [paired-computers-user-mode.md](paired-computers-user-mode.md#windows-a-per-user-startup-entry)).
-> CLI turns on Windows run Claude Code only, and the browser on Windows is the next slice. The
+> CLI turns, sign-in, status and sign-out on Windows are for Claude Code only, and the browser on Windows is the next slice. The
 > protected install described in this note (the supervisor service and the gate's account) is
 > built as libraries and tests, and `taskto node install` run on Windows doesn't use it. The
 > server and the other commands still refuse to start on Windows. The remaining slices describe

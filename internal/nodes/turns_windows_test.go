@@ -43,6 +43,9 @@ func TestMain(m *testing.M) {
 	if filepath.Base(os.Args[0]) == "synthetic.exe" && slices.Contains(os.Args, "--permission-prompt-tool") {
 		os.Exit(syntheticTurn())
 	}
+	if filepath.Base(os.Args[0]) == "synthetic.exe" && len(os.Args) > 2 && os.Args[1] == "auth" {
+		os.Exit(syntheticAuth())
+	}
 	os.Exit(m.Run())
 }
 

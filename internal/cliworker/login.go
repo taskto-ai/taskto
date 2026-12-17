@@ -199,6 +199,10 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 			delete(w.loginRuns, l)
 			w.mu.Unlock()
 		}()
+		if w.node != nil && w.node.login != nil {
+			w.node.login(ctx, l, bin)
+			return
+		}
 		w.runLogin(ctx, l, bin)
 	}()
 	select {
@@ -294,13 +298,7 @@ func (w *Worker) runLogin(ctx context.Context, l *Login, bin string) {
 			close(l.ready)
 		}
 	}()
-	finish := func(state LoginState, msg string) {
-		l.mu.Lock()
-		defer l.mu.Unlock()
-		if !l.info.State.Final() {
-			l.info.State, l.info.Message = state, msg
-		}
-	}
+	finish := l.finish
 	record := w.loginRecord("login", l.cli, l.slot)
 	cmd, header, err := w.helperCommand(l.acct, helperRequest{Op: "exec", CLI: l.cli, Slot: l.slot, Bin: bin, Args: loginCommand(l.cli), Record: record})
 	if err != nil {
@@ -387,6 +385,18 @@ func (w *Worker) runLogin(ctx context.Context, l *Login, bin string) {
 		finish(LoginFailed, l.lastWords(w.node != nil))
 		return
 	}
+	w.confirmLogin(ctx, l)
+}
+
+func (l *Login) finish(state LoginState, msg string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.info.State.Final() {
+		l.info.State, l.info.Message = state, msg
+	}
+}
+
+func (w *Worker) confirmLogin(ctx context.Context, l *Login) {
 	base := context.Background()
 	if w.node != nil {
 		base = ctx
@@ -396,12 +406,20 @@ func (w *Worker) runLogin(ctx context.Context, l *Login, bin string) {
 	st, err := w.status(context.WithValue(statusCtx, holdsRecord{}, true), l.acct, l.cli, l.slot)
 	switch {
 	case err != nil:
-		finish(LoginFailed, w.loginFailure("the CLI finished, but its status could not be read", err))
+		l.finish(LoginFailed, w.loginFailure("the CLI finished, but its status could not be read", err))
 	case !st.LoggedIn:
-		finish(LoginFailed, "the CLI finished, but it isn't signed in")
+		l.finish(LoginFailed, "the CLI finished, but it isn't signed in")
 	default:
-		finish(LoginConnected, "")
+		l.finish(LoginConnected, "")
 	}
+}
+
+func exitCodeOf(err error) (int, bool) {
+	var exited interface{ ExitCode() int }
+	if errors.As(err, &exited) {
+		return exited.ExitCode(), true
+	}
+	return 0, false
 }
 
 func (l *Login) output(b []byte) {
@@ -546,8 +564,7 @@ func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slo
 	switch cli {
 	case Claude:
 		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"auth", "status", "--json"}, Record: w.loginRecord("login", cli, slot), Probe: probe})
-		var ee *exec.ExitError
-		if err != nil && !errors.As(err, &ee) {
+		if _, exited := exitCodeOf(err); err != nil && !exited {
 			return AuthStatus{}, err
 		}
 		var st struct {
@@ -720,8 +737,7 @@ func (w *Worker) removeSlot(ctx context.Context, a cliowner.Account, cli CLI, sl
 	}
 	if bin := w.bin(cli); signOut && bin != "" && !slot.Shared() {
 		if _, _, err := w.runHelper(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: logoutCommand(cli), Record: w.loginRecord("login", cli, slot)}); err != nil {
-			var ee *exec.ExitError
-			if !errors.As(err, &ee) {
+			if _, exited := exitCodeOf(err); !exited {
 				slog.Warn("cliworker: logout", "cli", cli, "err", err)
 			}
 		}
@@ -831,6 +847,9 @@ type helperStreams struct {
 func (w *Worker) runHelperStream(ctx context.Context, acct account, req helperRequest, streams helperStreams) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if w.node != nil && w.node.helper != nil {
+		return w.node.helper(ctx, req, streams)
 	}
 	cmd, header, err := w.helperCommand(acct, req)
 	if err != nil {

@@ -21,7 +21,6 @@ import (
 
 type windowsSession struct {
 	operations *cliworker.WindowsNode
-	noSignIn   bool
 	dir        string
 	policy     winsec.Private
 	lock       *os.File
@@ -163,7 +162,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 	}
 	api := nodeWorkerAPI(func(context.Context) cliworker.NodeHealth {
 		clis := map[cliworker.CLI]cliworker.NodeCLI{}
-		if worker != nil && !s.noSignIn && worker.Available(cliworker.Claude) {
+		if worker != nil && worker.Available(cliworker.Claude) {
 			clis[cliworker.Claude] = cliworker.NodeCLI{Found: true}
 		}
 		return cliworker.NodeHealth{Previous: previous, Boot: processBoot, CLIs: clis}
@@ -204,6 +203,7 @@ const sessionLogLimit = 256 << 10
 func (s *windowsSession) record(event string) error {
 	switch event {
 	case "started", "online", "offline", "revoked", "ended",
+		"login-start", "login-finished", "login-failed", "login-stopped",
 		"turn-start", "turn-finished", "turn-failed", "turn-stopped", "tool-request",
 		"ask-edit", "ask-read", "ask-web", "ask-command", "ask-other",
 		"permission-allowed", "permission-denied",
