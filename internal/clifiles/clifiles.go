@@ -97,10 +97,11 @@ type Turn struct {
 }
 
 type Service struct {
-	o     Options
-	mu    sync.Mutex
-	wg    sync.WaitGroup
-	locks map[int64]*sync.Mutex
+	o         Options
+	mu        sync.Mutex
+	wg        sync.WaitGroup
+	locks     map[int64]*sync.Mutex
+	noUploads map[int64]time.Time
 }
 
 func New(o Options) *Service {

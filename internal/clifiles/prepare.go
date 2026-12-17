@@ -135,6 +135,11 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	for _, p := range plans {
 		for _, rel := range p.large {
 			sent, err := s.uploadFile(ctx, worker, uploader, acct, t.Conversation, p, rel)
+			if errors.Is(err, errUploadsUnsupported) {
+				s.abandon(ctx, t, worker, acct)
+				s.markNoUploads(t.Node)
+				return s.prepare(ctx, t)
+			}
 			if err != nil {
 				s.abandon(ctx, t, worker, acct)
 				return Prepared{}, fmt.Errorf("sending a large file: %w", err)

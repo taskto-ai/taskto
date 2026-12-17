@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"sync"
@@ -16,7 +17,7 @@ const (
 	DefaultMaxStaging = 8 << 30
 	MaxOpenUploads    = 8
 	UploadLifetime    = 24 * time.Hour
-	NodeMaxUploadBody = 4 << 10
+	NodeMaxUploadBody = 16 << 10
 	partialDir        = ".partial"
 )
 
@@ -109,18 +110,29 @@ type upload struct {
 	touched      time.Time
 	ready        bool
 	busy         bool
+	doomed       bool
+}
+
+type finishedUpload struct {
+	conversation int64
+	state        FileState
+	info         os.FileInfo
 }
 
 type uploadBook struct {
 	mu         sync.Mutex
+	stageMu    sync.Mutex
 	maxUpload  int64
 	maxStaging int64
 	reserved   int64
 	open       map[string]*upload
+	finished   map[string]finishedUpload
+	order      []string
+	fences     map[int64]*sync.RWMutex
 }
 
 func newUploadBook(m NodeMode) *uploadBook {
-	b := &uploadBook{maxUpload: m.MaxUpload, maxStaging: m.MaxStaging, open: map[string]*upload{}}
+	b := &uploadBook{maxUpload: m.MaxUpload, maxStaging: m.MaxStaging, open: map[string]*upload{}, finished: map[string]finishedUpload{}, fences: map[int64]*sync.RWMutex{}}
 	if b.maxUpload <= 0 {
 		b.maxUpload = DefaultMaxUpload
 	}
@@ -134,7 +146,7 @@ func (b *uploadBook) begin(id string, conversation int64, spec UploadSpec, now t
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, u := range b.open {
-		if u.conversation == conversation && u.spec == spec {
+		if u.conversation == conversation && u.spec == spec && !u.doomed {
 			if !u.ready || u.busy {
 				return nil, false, ErrBusy
 			}
@@ -176,15 +188,19 @@ func (b *uploadBook) drop(id string) {
 	}
 }
 
-func (b *uploadBook) claim(conversation int64, id string) (*upload, error) {
+func (b *uploadBook) claim(conversation int64, id string, now time.Time) (*upload, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	u, ok := b.open[id]
-	if !ok || !u.ready || u.conversation != conversation {
+	if !ok || !u.ready || u.doomed || u.conversation != conversation {
 		return nil, ErrUploadMissing
 	}
 	if u.busy {
 		return nil, ErrBusy
+	}
+	if now.Sub(u.touched) > UploadLifetime {
+		u.doomed = true
+		return nil, ErrUploadMissing
 	}
 	u.busy = true
 	return u, nil
@@ -199,19 +215,71 @@ func (b *uploadBook) release(u *upload, touched time.Time) {
 	}
 }
 
-func (b *uploadBook) take(match func(*upload) bool) []*upload {
+func (b *uploadBook) doom(match func(*upload) bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, u := range b.open {
+		if !u.busy && match(u) {
+			u.doomed = true
+		}
+	}
+}
+
+func (b *uploadBook) condemn(u *upload) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	u.doomed, u.busy = true, false
+}
+
+func (b *uploadBook) doomedList() []*upload {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	var out []*upload
-	for id, u := range b.open {
-		if u.busy || !match(u) {
-			continue
+	for _, u := range b.open {
+		if u.doomed && !u.busy {
+			out = append(out, u)
 		}
-		out = append(out, u)
-		b.reserved -= u.spec.Size
-		delete(b.open, id)
 	}
 	return out
+}
+
+const maxFinished = 64
+
+func (b *uploadBook) remember(id string, rec finishedUpload) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if _, ok := b.finished[id]; !ok {
+		b.order = append(b.order, id)
+	}
+	b.finished[id] = rec
+	for len(b.order) > maxFinished {
+		delete(b.finished, b.order[0])
+		b.order = b.order[1:]
+	}
+}
+
+func (b *uploadBook) finishedOf(conversation int64, id string) (finishedUpload, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	rec, ok := b.finished[id]
+	return rec, ok && rec.conversation == conversation
+}
+
+func (b *uploadBook) forget(id string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.finished, id)
+}
+
+func (b *uploadBook) fence(conversation int64) *sync.RWMutex {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	f, ok := b.fences[conversation]
+	if !ok {
+		f = &sync.RWMutex{}
+		b.fences[conversation] = f
+	}
+	return f
 }
 
 func uploadStatus(sentinel error) int {

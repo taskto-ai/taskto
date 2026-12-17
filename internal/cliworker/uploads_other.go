@@ -5,6 +5,7 @@ package cliworker
 import (
 	"context"
 	"io"
+	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
 )
@@ -24,3 +25,7 @@ func (n nodeFiles) UploadAppend(context.Context, cliowner.Account, int64, string
 func (n nodeFiles) UploadFinish(context.Context, cliowner.Account, int64, string) (FileState, error) {
 	return FileState{}, ErrUnavailable
 }
+
+func (ns *nodeState) expireUploads() {}
+
+func (ns *nodeState) startUploadSweeper(time.Duration) {}

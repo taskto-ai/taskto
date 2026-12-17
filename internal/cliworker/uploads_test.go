@@ -76,7 +76,9 @@ func (f *nodeFiles) upload(t *testing.T, path string, data []byte) cliworker.Fil
 	return res
 }
 
-func (f *nodeFiles) partial() string { return filepath.Join(f.conv, ".partial") }
+func (f *nodeFiles) partial() string {
+	return filepath.Join(filepath.Dir(f.conv), ".partial", filepath.Base(f.conv))
+}
 
 func partialNames(t *testing.T, dir string) []string {
 	t.Helper()
@@ -720,5 +722,140 @@ func TestNodeUploadCutAtRandomOffsetsResumesToTheRightHash(t *testing.T) {
 				t.Fatalf("the file differs after %d cuts: %v", cut.cuts, err)
 			}
 		})
+	}
+}
+
+func TestNodeUploadStagingIsOutsideTheCLIsWorkingDirectory(t *testing.T) {
+	f := newNodeFiles(t)
+	data := payload(900, 20)
+	st := f.start(t, "a.bin", data)
+	if _, err := f.append(t, st.ID, 0, len(data), data[:400]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.partial(), st.ID+".part")); err != nil {
+		t.Fatal(err)
+	}
+	_ = filepath.WalkDir(f.conv, func(p string, d os.DirEntry, err error) error {
+		if err == nil && (strings.Contains(p, st.ID) || strings.Contains(d.Name(), ".partial")) {
+			t.Errorf("the working directory shows %s", p)
+		}
+		return nil
+	})
+}
+
+func TestNodeUploadFinishAnswersAgainForTheFileItPublishedAndOnlyForThat(t *testing.T) {
+	f := newNodeFiles(t)
+	data := payload(700, 21)
+	st := f.start(t, "a.bin", data)
+	if _, err := f.append(t, st.ID, 0, len(data), data); err != nil {
+		t.Fatal(err)
+	}
+	first, err := f.finish(st.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.finish(st.ID)
+	if err != nil || again != first {
+		t.Fatalf("a repeated finish = %+v, %v", again, err)
+	}
+	target := filepath.Join(f.files, "a.bin")
+	replacement := filepath.Join(f.files, "new.tmp")
+	if err := os.WriteFile(replacement, []byte("someone else's"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, target); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.finish(st.ID); !errors.Is(err, cliworker.ErrUploadMissing) {
+		t.Fatalf("a finish after the file was replaced: %v", err)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "someone else's" {
+		t.Errorf("the other file was touched: %q", b)
+	}
+}
+
+func TestNodeUploadRemovalNeverLeavesAFinishedFileBehind(t *testing.T) {
+	for i := 0; i < 40; i++ {
+		f := newNodeFiles(t)
+		f.put(t, nil, map[string]string{"seed.md": "x"})
+		data := payload(300, 22)
+		st := f.start(t, "a.bin", data)
+		if _, err := f.append(t, st.ID, 0, len(data), data); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		var removeErr error
+		wg.Add(2)
+		go func() { defer wg.Done(); _, _ = f.finish(st.ID) }()
+		go func() {
+			defer wg.Done()
+			_, removeErr = f.n.client.FilesRemove(context.Background(), nacct(1), conv)
+		}()
+		wg.Wait()
+		if removeErr != nil {
+			t.Fatal(removeErr)
+		}
+		if _, err := os.Lstat(filepath.Join(f.files, "a.bin")); err == nil {
+			t.Fatalf("round %d: a removed folder still holds the file", i)
+		}
+		if names := partialNames(t, f.partial()); len(names) != 0 {
+			t.Fatalf("round %d: staging left: %v", i, names)
+		}
+	}
+}
+
+func TestNodeUploadAStaleUploadCannotBeAppendedToOrFinishedWhileTheNodeStaysUp(t *testing.T) {
+	var shift atomic.Int64
+	base := time.Now()
+	f := newLimitedNode(t, 1<<20, 1<<30, func() time.Time { return base.Add(time.Duration(shift.Load())) })
+	data := payload(500, 23)
+	st := f.start(t, "a.bin", data)
+	if _, err := f.append(t, st.ID, 0, len(data), data[:100]); err != nil {
+		t.Fatal(err)
+	}
+	shift.Store(int64(25 * time.Hour))
+	if _, err := f.append(t, st.ID, 100, len(data), data[100:]); !errors.Is(err, cliworker.ErrUploadMissing) {
+		t.Fatalf("append: %v", err)
+	}
+	if _, err := f.finish(st.ID); !errors.Is(err, cliworker.ErrUploadMissing) {
+		t.Fatalf("finish: %v", err)
+	}
+}
+
+func TestNodeUploadAnAppendThatAdvancesNothingIsNotBelieved(t *testing.T) {
+	rt := roundTripFunc(func(*http.Request) (*http.Response, error) {
+		rec := httptest.NewRecorder()
+		_, _ = rec.WriteString(`{"offset":0}`)
+		return rec.Result(), nil
+	})
+	client := cliworker.NewRemoteWith(&http.Client{Transport: rt})
+	_, err := client.UploadAppend(context.Background(), nacct(1), conv, strings.Repeat("a", 32), 0, 100, payload(100, 1))
+	if !errors.Is(err, cliworker.ErrBadReply) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestNodeUploadALongPathWhoseJSONIsMostlyEscapesStillStartsAndSurvivesARestart(t *testing.T) {
+	f := newNodeFiles(t)
+	seg := strings.Repeat("&", 100)
+	path := strings.Join([]string{seg, seg, seg, seg, seg, seg, seg, seg, seg, seg[:90]}, "/")
+	if len(path) > 1024 {
+		t.Fatalf("path is %d", len(path))
+	}
+	data := payload(50, 24)
+	st, err := f.n.client.UploadStart(context.Background(), nacct(1), conv, cliworker.UploadSpec{Path: path, Size: 50, SHA256: shaOf(data)})
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	f.h.w.Close()
+	h := newNodeAt(t, f.h.state, f.h.work, nil)
+	n := newNodeAPI(t, h)
+	again, err := n.client.UploadStart(context.Background(), nacct(1), conv, cliworker.UploadSpec{Path: path, Size: 50, SHA256: shaOf(data)})
+	if err != nil || again.ID != st.ID {
+		t.Fatalf("after a restart: %+v %v", again, err)
 	}
 }

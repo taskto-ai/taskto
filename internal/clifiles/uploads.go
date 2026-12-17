@@ -1,7 +1,6 @@
 package clifiles
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -22,7 +21,10 @@ const (
 	defaultUploadPause = time.Second
 )
 
-var ErrUploadSource = errors.New("a file changed while it was sent")
+var (
+	ErrUploadSource       = errors.New("a file changed while it was sent")
+	errUploadsUnsupported = errors.New("the computer has no resumable uploads")
+)
 
 type Uploader interface {
 	UploadStart(ctx context.Context, a cliowner.Account, conversation int64, spec cliworker.UploadSpec) (cliworker.UploadState, error)
@@ -30,12 +32,29 @@ type Uploader interface {
 	UploadFinish(ctx context.Context, a cliowner.Account, conversation int64, id string) (cliworker.FileState, error)
 }
 
+const unsupportedFor = 10 * time.Minute
+
 func (s *Service) uploaderOf(worker Worker, t Turn) Uploader {
 	if t.Node == 0 {
 		return nil
 	}
+	s.mu.Lock()
+	until, no := s.noUploads[t.Node]
+	s.mu.Unlock()
+	if no && s.o.Now().Before(until) {
+		return nil
+	}
 	up, _ := worker.(Uploader)
 	return up
+}
+
+func (s *Service) markNoUploads(node int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.noUploads == nil {
+		s.noUploads = map[int64]time.Time{}
+	}
+	s.noUploads[node] = s.o.Now().Add(unsupportedFor)
 }
 
 func (s *Service) uploadAbove() int64 {
@@ -123,7 +142,6 @@ type fileSender struct {
 	offset   int64
 	failures int
 	verified bool
-	cleared  bool
 }
 
 func (s *Service) uploadFile(ctx context.Context, worker Worker, up Uploader, acct cliowner.Account, conversation int64, p *spacePlan, rel string) (cliworker.FileState, error) {
@@ -177,6 +195,9 @@ func (f *fileSender) run(ctx context.Context) (cliworker.FileState, error) {
 
 func (f *fileSender) start(ctx context.Context) error {
 	st, err := f.up.UploadStart(ctx, f.acct, f.conv, f.spec)
+	if errors.Is(err, cliworker.ErrUnavailable) || errors.Is(err, cliworker.ErrNotFound) {
+		return fmt.Errorf("%w: %w", errUploadsUnsupported, err)
+	}
 	if err != nil {
 		return err
 	}
@@ -256,19 +277,12 @@ func (f *fileSender) recover(ctx context.Context, err error) bool {
 		} else {
 			f.offset = held.Held
 		}
-	case errors.Is(err, cliworker.ErrUploadExists):
-		if f.cleared {
-			return false
-		}
-		f.cleared = true
-		if _, rerr := f.worker.FilesPut(ctx, f.acct, f.conv, f.s.limits(), []string{f.spec.Path}, bytes.NewReader(nil)); rerr != nil {
-			return false
-		}
-		return true
 	case errors.Is(err, cliworker.ErrUploadMissing):
 		f.id, f.offset = "", 0
 	case errors.Is(err, cliworker.ErrUploadFull), errors.Is(err, cliworker.ErrBusy), errors.Is(err, cliworker.ErrUnreachable):
-		f.id = ""
+		if f.offset < f.spec.Size {
+			f.id = ""
+		}
 	default:
 		return false
 	}

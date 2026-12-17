@@ -57,6 +57,7 @@ type NodeMode struct {
 	Timer           func(time.Duration) (<-chan time.Time, func())
 	MaxUpload       int64
 	MaxStaging      int64
+	UploadSweep     time.Duration
 }
 
 type nodePair struct {
@@ -93,10 +94,11 @@ func (l *nodeLock) LockContext(ctx context.Context) error {
 }
 
 type nodeState struct {
-	transfer  func(http.ResponseWriter, *http.Request, int64, string)
-	busy      map[int64]bool
-	stopFiles context.CancelFunc
-	uploads   *uploadBook
+	transfer    func(http.ResponseWriter, *http.Request, int64, string)
+	busy        map[int64]bool
+	stopFiles   context.CancelFunc
+	uploads     *uploadBook
+	stopUploads func()
 
 	openWork func(int64) (*os.File, string, error)
 	run      func(context.Context, *Turn, string) Event

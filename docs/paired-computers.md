@@ -1205,12 +1205,20 @@ connection loses at most one chunk ([paired-computers-user-mode.md](paired-compu
   short keeps what arrived. Two appends to one upload never run together.
 - `POST …/uploads/{id}/finish` hashes the partial file, refuses a size that isn't the declared one
   (`409 upload_offset`), deletes the partial file on a hash that isn't the declared one
-  (`422 upload_hash`), and links the file into the copy folder (the put's `X-Taskto-Copy-Key`
-  claim) with no replacement (`409 upload_exists`, so the server removes the old file first).
-- Partial files are `<work>/<pairing>/c<conversation>/.partial/<id>.part` and `<id>.json`, beside
-  `files/` and never under it, so neither the CLI nor a collect sees half a file. They go after 24
-  hours without a write, with the conversation's folder (`DELETE /files/{user}/{conversation}`),
-  and at node start, which also drops strays and malformed files and takes back the valid ones.
+  (`422 upload_hash`), and links the hashed file into the copy folder (the put's
+  `X-Taskto-Copy-Key` claim) with no replacement (`409 upload_exists`, which the server treats as
+  a failure and never answers by deleting anything). After the link it checks that the file
+  at the destination is the very file it hashed and that it didn't change, and undoes the link
+  otherwise. A finish repeated for an upload that was published answers the same result while that
+  file is still the one at the destination, so a lost answer is not a conflict.
+- Partial files are `<work>/<pairing>/.partial/c<conversation>/<id>.part` and `<id>.json`,
+  outside the conversation's own directory, which is the CLI's working directory, and never under
+  `files/`, so neither the CLI nor a collect sees half a file. They go after 24 hours without a
+  write (a sweeper runs while the node is up, and a stale upload can't be appended to or finished),
+  with the conversation's folder (`DELETE /files/{user}/{conversation}`, which waits for uploads in
+  flight and fences new ones), and at node start, which also drops strays and malformed files and
+  takes back the valid ones. A reservation is released only after its bytes are unlinked, and a
+  failed unlink is retried.
 - Staging is bounded: a start reserves the declared size against `files.max_staging` (8 GiB) and
   at most 8 open uploads, under one lock, and a finish, a refused hash, an expiry or a folder's
   removal releases it; a start that doesn't fit is `507 upload_full`.
@@ -1219,7 +1227,8 @@ connection loses at most one chunk ([paired-computers-user-mode.md](paired-compu
   conversation's directory is opened as an `os.Root` and every step goes through it. The server's
   strict client checks every reply again (`UploadStart`, `UploadAppend`, `UploadFinish`), and
   `clifiles` verifies the SHA-256 of the bytes it reads against the one it declared. The
-  Windows node has no uploads yet (`ErrUnavailable`), so it keeps the tar stream for every file.
+  Windows node has no uploads yet (`ErrUnavailable`), and an older node answers `404`: the server
+  then remembers it for ten minutes and sends every file in the tar stream.
 
 ### Replies from a node are untrusted
 

@@ -114,7 +114,7 @@ func (c *Remote) UploadAppend(ctx context.Context, a cliowner.Account, conversat
 	if err := c.uploadCall(ctx, a, http.MethodPut, uploadsPath(a, conversation, "/"+url.PathEscape(id)), header, bytes.NewReader(chunk), int64(len(chunk)), UploadCallTimeout, &out); err != nil {
 		return 0, err
 	}
-	if out.Offset < offset || out.Offset > rng.End+1 {
+	if out.Offset != rng.End+1 {
 		return 0, fmt.Errorf("%w: an upload's offset", ErrBadReply)
 	}
 	return out.Offset, nil

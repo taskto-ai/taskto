@@ -38,6 +38,8 @@ func (c ctxReader) Read(p []byte) (int, error) {
 	return c.r.Read(p)
 }
 
+func convName(conversation int64) string { return "c" + strconv.FormatInt(conversation, 10) }
+
 func (w *Worker) uploadsLive() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -50,30 +52,47 @@ func (w *Worker) uploadsLive() error {
 	return nil
 }
 
-func (w *Worker) convRoot(ctx context.Context, a cliowner.Account, conversation int64, bind bool) (*os.Root, error) {
+func (ns *nodeState) openPairing() (*os.Root, error) {
+	info, err := ns.root.Lstat(ns.pairing)
+	if err != nil {
+		return nil, err
+	}
+	sub, err := ns.root.OpenRoot(ns.pairing)
+	if err != nil {
+		return nil, err
+	}
+	self, err := sub.Stat(".")
+	if err != nil || !info.IsDir() || !os.SameFile(info, self) {
+		_ = sub.Close()
+		return nil, errChanged
+	}
+	return sub, nil
+}
+
+func (w *Worker) pairingRoot(ctx context.Context, a cliowner.Account, conversation int64, bind bool) (*os.Root, error) {
 	if err := w.uploadsLive(); err != nil {
 		return nil, err
 	}
-	held, path, err := w.nodeHeldAt(ctx, a, conversation, bind)
+	held, _, err := w.nodeHeldAt(ctx, a, conversation, bind)
 	if err != nil {
 		return nil, err
 	}
 	defer held.Close()
-	return openHeldRoot(held, path)
-}
-
-func openHeldRoot(held *os.File, path string) (*os.Root, error) {
-	root, err := os.OpenRoot(path)
+	pair, err := w.node.openPairing()
 	if err != nil {
 		return nil, errNodeDir
 	}
 	want, err := held.Stat()
-	got, gerr := root.Stat(".")
+	got, gerr := pair.Lstat(convName(conversation))
 	if err != nil || gerr != nil || !os.SameFile(want, got) {
-		_ = root.Close()
+		_ = pair.Close()
 		return nil, ErrFilesMissing
 	}
-	return root, nil
+	return pair, nil
+}
+
+func stageDir(pair *os.Root, conversation int64, create bool) (*os.Root, func(), error) {
+	return descendAll(pair, []string{partialDir, convName(conversation)}, create, false)
 }
 
 func uploadNames(id string) (part, meta string) { return id + partSuffix, id + metaSuffix }
@@ -106,83 +125,76 @@ func openRegular(parent *os.Root, name string, flag int) (*os.File, error) {
 	return f, nil
 }
 
-func removeUploadFiles(partial *os.Root, id string) {
-	part, meta := uploadNames(id)
-	for _, name := range []string{part, meta} {
-		if err := partial.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			slog.Warn("cliworker: removing an upload's file", "err", err)
-		}
+func removeIfThere(parent *os.Root, name string) error {
+	if err := parent.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
+	return nil
 }
 
-func (ns *nodeState) partialOf(conversation int64) (*os.Root, func(), error) {
-	if err := ns.mu.LockContext(context.Background()); err != nil {
-		return nil, nil, err
+func (ns *nodeState) removeStaged(u *upload) error {
+	pair, err := ns.openPairing()
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
-	held, path, err := ns.open(conversation, false)
-	ns.mu.Unlock()
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	defer held.Close()
-	conv, err := openHeldRoot(held, path)
+	defer pair.Close()
+	stage, closeStage, err := stageDir(pair, u.conversation, false)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
-		return nil, nil, err
+		return err
 	}
-	partial, err := descend(conv, partialDir, false, false)
-	if err != nil {
-		_ = conv.Close()
-		return nil, nil, err
+	defer closeStage()
+	part, meta := uploadNames(u.id)
+	return errors.Join(removeIfThere(stage, part), removeIfThere(stage, meta))
+}
+
+func (ns *nodeState) reap() {
+	for _, u := range ns.uploads.doomedList() {
+		if err := ns.removeStaged(u); err != nil {
+			slog.Warn("cliworker: removing a staged upload, tried again later", "err", err)
+			continue
+		}
+		ns.uploads.drop(u.id)
 	}
-	return partial, func() { _ = partial.Close(); _ = conv.Close() }, nil
 }
 
 func (ns *nodeState) discard(u *upload) {
-	ns.uploads.drop(u.id)
-	partial, closeAll, err := ns.partialOf(u.conversation)
-	if err != nil {
-		return
-	}
-	defer closeAll()
-	removeUploadFiles(partial, u.id)
+	ns.uploads.condemn(u)
+	ns.reap()
 }
 
 func (ns *nodeState) expireUploads() {
 	now := ns.now()
-	for _, u := range ns.uploads.take(func(u *upload) bool { return now.Sub(u.touched) > UploadLifetime }) {
-		partial, closeAll, err := ns.partialOf(u.conversation)
-		if err != nil {
-			continue
-		}
-		removeUploadFiles(partial, u.id)
-		closeAll()
-	}
+	ns.uploads.doom(func(u *upload) bool { return now.Sub(u.touched) > UploadLifetime })
+	ns.reap()
 }
 
 func (ns *nodeState) dropConversationUploads(conversation int64) {
-	ns.uploads.take(func(u *upload) bool { return u.conversation == conversation })
-	if err := ns.mu.LockContext(context.Background()); err != nil {
-		return
+	ns.uploads.doom(func(u *upload) bool { return u.conversation == conversation })
+	pair, err := ns.openPairing()
+	if err == nil {
+		defer pair.Close()
+		var parent *os.Root
+		if parent, err = descend(pair, partialDir, false, false); err == nil {
+			err = removeAll(parent, convName(conversation))
+			_ = parent.Close()
+		}
 	}
-	held, path, err := ns.open(conversation, false)
-	ns.mu.Unlock()
-	if err != nil {
-		return
-	}
-	defer held.Close()
-	conv, err := openHeldRoot(held, path)
-	if err != nil {
-		return
-	}
-	defer conv.Close()
-	if err := removeAll(conv, partialDir); err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		slog.Warn("cliworker: removing a conversation's partial uploads", "err", err)
+		return
 	}
+	ns.reap()
 }
 
-func readUploadMeta(partial *os.Root, id string) (UploadSpec, bool) {
+func readUploadMeta(stage *os.Root, id string) (UploadSpec, bool) {
 	_, meta := uploadNames(id)
-	f, err := openRegular(partial, meta, os.O_RDONLY)
+	f, err := openRegular(stage, meta, os.O_RDONLY)
 	if err != nil {
 		return UploadSpec{}, false
 	}
@@ -196,43 +208,48 @@ func readUploadMeta(partial *os.Root, id string) (UploadSpec, bool) {
 }
 
 func (ns *nodeState) loadUploads() error {
-	sub, err := ns.root.OpenRoot(ns.pairing)
+	pair, err := ns.openPairing()
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	defer sub.Close()
-	entries, err := readNames(sub, 1<<16)
+	defer pair.Close()
+	parent, err := descend(pair, partialDir, false, false)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	entries, err := readNames(parent, 1<<16)
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
 		digits, ok := strings.CutPrefix(e.Name(), "c")
 		conversation, perr := strconv.ParseInt(digits, 10, 64)
-		if !ok || perr != nil || conversation <= 0 || strconv.FormatInt(conversation, 10) != digits || !e.IsDir() {
+		if !ok || perr != nil || conversation <= 0 || strconv.FormatInt(conversation, 10) != digits {
+			_ = removeAll(parent, e.Name())
 			continue
 		}
-		ns.loadConversation(sub, e.Name(), conversation)
+		ns.loadConversation(parent, e.Name(), conversation)
 	}
 	return nil
 }
 
-func (ns *nodeState) loadConversation(sub *os.Root, name string, conversation int64) {
-	conv, err := descend(sub, name, false, false)
+func (ns *nodeState) loadConversation(parent *os.Root, name string, conversation int64) {
+	stage, err := descend(parent, name, false, false)
 	if err != nil {
+		_ = removeAll(parent, name)
 		return
 	}
-	defer conv.Close()
-	partial, err := descend(conv, partialDir, false, false)
+	defer stage.Close()
+	names, err := readNames(stage, 1<<12)
 	if err != nil {
-		return
-	}
-	defer partial.Close()
-	names, err := readNames(partial, 1<<12)
-	if err != nil {
-		_ = removeAll(conv, partialDir)
+		_ = removeAll(parent, name)
 		return
 	}
 	ids := map[string]bool{}
@@ -245,26 +262,25 @@ func (ns *nodeState) loadConversation(sub *os.Root, name string, conversation in
 			ids[stem] = true
 			continue
 		}
-		_ = partial.Remove(e.Name())
+		_ = removeAll(stage, e.Name())
 	}
 	now := ns.now()
 	for id := range ids {
-		if !ns.adoptUpload(partial, conversation, id, now) {
-			removeUploadFiles(partial, id)
+		if !ns.adoptUpload(stage, conversation, id, now) {
+			part, meta := uploadNames(id)
+			_ = removeIfThere(stage, part)
+			_ = removeIfThere(stage, meta)
 		}
 	}
 }
 
-func (ns *nodeState) adoptUpload(partial *os.Root, conversation int64, id string, now time.Time) bool {
-	if !ValidUploadID(id) {
-		return false
-	}
-	spec, ok := readUploadMeta(partial, id)
+func (ns *nodeState) adoptUpload(stage *os.Root, conversation int64, id string, now time.Time) bool {
+	spec, ok := readUploadMeta(stage, id)
 	if !ok || spec.check(ns.uploads.maxUpload) != nil {
 		return false
 	}
 	part, _ := uploadNames(id)
-	f, err := openRegular(partial, part, os.O_RDONLY)
+	f, err := openRegular(stage, part, os.O_RDONLY)
 	if err != nil {
 		return false
 	}
@@ -276,10 +292,38 @@ func (ns *nodeState) adoptUpload(partial *os.Root, conversation int64, id string
 	return ns.uploads.adopt(id, conversation, spec, info.ModTime())
 }
 
+func (ns *nodeState) startUploadSweeper(every time.Duration) {
+	if every <= 0 {
+		every = time.Minute
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	ns.stopUploads = func() {
+		cancel()
+		<-done
+	}
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(every)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				ns.expireUploads()
+			}
+		}
+	}()
+}
+
 func (w *Worker) uploadGuard(conversation int64) (func(), error) {
+	fence := w.node.uploads.fence(conversation)
+	fence.RLock()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.expiring == conversation {
+		fence.RUnlock()
 		return nil, ErrBusy
 	}
 	if w.copyOps == nil {
@@ -288,11 +332,12 @@ func (w *Worker) uploadGuard(conversation int64) (func(), error) {
 	w.copyOps[conversation]++
 	return func() {
 		w.mu.Lock()
-		defer w.mu.Unlock()
 		w.copyOps[conversation]--
 		if w.copyOps[conversation] == 0 {
 			delete(w.copyOps, conversation)
 		}
+		w.mu.Unlock()
+		fence.RUnlock()
 	}, nil
 }
 
@@ -309,11 +354,11 @@ func (n nodeFiles) UploadStart(ctx context.Context, a cliowner.Account, conversa
 		return UploadState{}, err
 	}
 	defer release()
-	conv, err := n.w.convRoot(ctx, a, conversation, true)
+	pair, err := n.w.pairingRoot(ctx, a, conversation, true)
 	if err != nil {
 		return UploadState{}, err
 	}
-	defer conv.Close()
+	defer pair.Close()
 	ns.expireUploads()
 	id, err := newUploadID()
 	if err != nil {
@@ -323,19 +368,23 @@ func (n nodeFiles) UploadStart(ctx context.Context, a cliowner.Account, conversa
 	if err != nil {
 		return UploadState{}, err
 	}
-	partial, err := descend(conv, partialDir, true, false)
+	ns.uploads.stageMu.Lock()
+	stage, closeStage, err := stageDir(pair, conversation, true)
+	ns.uploads.stageMu.Unlock()
 	if err != nil {
 		if !again {
 			ns.uploads.drop(id)
 		}
 		return UploadState{}, err
 	}
-	defer partial.Close()
+	defer closeStage()
 	if again {
-		return resumeState(ns, partial, u)
+		return n.resumeState(stage, u)
 	}
-	if err := createUpload(partial, u); err != nil {
-		removeUploadFiles(partial, u.id)
+	if err := createUpload(stage, u); err != nil {
+		part, meta := uploadNames(u.id)
+		_ = removeIfThere(stage, part)
+		_ = removeIfThere(stage, meta)
 		ns.uploads.drop(u.id)
 		return UploadState{}, err
 	}
@@ -343,12 +392,11 @@ func (n nodeFiles) UploadStart(ctx context.Context, a cliowner.Account, conversa
 	return UploadState{ID: u.id}, nil
 }
 
-func resumeState(ns *nodeState, partial *os.Root, u *upload) (UploadState, error) {
+func (n nodeFiles) resumeState(stage *os.Root, u *upload) (UploadState, error) {
 	part, _ := uploadNames(u.id)
-	f, err := openRegular(partial, part, os.O_RDONLY)
+	f, err := openRegular(stage, part, os.O_RDONLY)
 	if err != nil {
-		ns.uploads.drop(u.id)
-		removeUploadFiles(partial, u.id)
+		n.w.node.discard(u)
 		return UploadState{}, ErrUploadMissing
 	}
 	defer f.Close()
@@ -359,9 +407,9 @@ func resumeState(ns *nodeState, partial *os.Root, u *upload) (UploadState, error
 	return UploadState{ID: u.id, Offset: info.Size()}, nil
 }
 
-func createUpload(partial *os.Root, u *upload) error {
+func createUpload(stage *os.Root, u *upload) error {
 	part, meta := uploadNames(u.id)
-	f, err := partial.OpenFile(part, writeNewFlags, 0o600)
+	f, err := stage.OpenFile(part, writeNewFlags, 0o600)
 	if err != nil {
 		return err
 	}
@@ -372,7 +420,7 @@ func createUpload(partial *os.Root, u *upload) error {
 	if err != nil {
 		return err
 	}
-	m, err := partial.OpenFile(meta, writeNewFlags, 0o600)
+	m, err := stage.OpenFile(meta, writeNewFlags, 0o600)
 	if err != nil {
 		return err
 	}
@@ -393,15 +441,15 @@ func (n nodeFiles) UploadAppend(ctx context.Context, a cliowner.Account, convers
 		return UploadProgress{}, err
 	}
 	defer release()
-	conv, err := n.w.convRoot(ctx, a, conversation, false)
+	pair, err := n.w.pairingRoot(ctx, a, conversation, false)
 	if errors.Is(err, ErrFilesMissing) {
 		return UploadProgress{}, ErrUploadMissing
 	}
 	if err != nil {
 		return UploadProgress{}, err
 	}
-	defer conv.Close()
-	u, err := ns.uploads.claim(conversation, id)
+	defer pair.Close()
+	u, err := ns.uploads.claim(conversation, id, ns.now())
 	if err != nil {
 		return UploadProgress{}, err
 	}
@@ -410,13 +458,13 @@ func (n nodeFiles) UploadAppend(ctx context.Context, a cliowner.Account, convers
 	if rng.Total != u.spec.Size {
 		return UploadProgress{}, badRequest{errors.New("the total is not the upload's size")}
 	}
-	partial, err := descend(conv, partialDir, false, false)
+	stage, closeStage, err := stageDir(pair, conversation, false)
 	if err != nil {
 		return UploadProgress{}, n.lost(u, err)
 	}
-	defer partial.Close()
+	defer closeStage()
 	part, _ := uploadNames(id)
-	f, err := openRegular(partial, part, os.O_WRONLY|os.O_APPEND)
+	f, err := openRegular(stage, part, os.O_WRONLY|os.O_APPEND)
 	if err != nil {
 		return UploadProgress{}, n.lost(u, err)
 	}
@@ -466,93 +514,128 @@ func (n nodeFiles) UploadFinish(ctx context.Context, a cliowner.Account, convers
 		return FileState{}, err
 	}
 	defer release()
-	conv, err := n.w.convRoot(ctx, a, conversation, false)
+	pair, err := n.w.pairingRoot(ctx, a, conversation, false)
 	if errors.Is(err, ErrFilesMissing) {
 		return FileState{}, ErrUploadMissing
 	}
 	if err != nil {
 		return FileState{}, err
 	}
-	defer conv.Close()
-	u, err := ns.uploads.claim(conversation, id)
+	defer pair.Close()
+	if done, ok := ns.uploads.finishedOf(conversation, id); ok {
+		return n.repeatFinish(pair, id, done)
+	}
+	u, err := ns.uploads.claim(conversation, id, ns.now())
 	if err != nil {
 		return FileState{}, err
 	}
 	defer ns.uploads.release(u, time.Time{})
-	partial, err := descend(conv, partialDir, false, false)
+	stage, closeStage, err := stageDir(pair, conversation, false)
 	if err != nil {
 		return FileState{}, n.lost(u, err)
 	}
-	defer partial.Close()
-	sum, size, err := hashPart(ctx, partial, id)
+	defer closeStage()
+	part, _ := uploadNames(id)
+	f, err := openRegular(stage, part, os.O_RDONLY)
 	if err != nil {
 		return FileState{}, n.lost(u, err)
 	}
-	if size != u.spec.Size {
-		return FileState{}, &UploadOffsetError{Held: size}
-	}
-	if sum != u.spec.SHA256 {
-		ns.discard(u)
-		return FileState{}, ErrUploadHash
-	}
-	state, err := placeUpload(conv, a, u)
+	defer f.Close()
+	before, err := f.Stat()
 	if err != nil {
 		return FileState{}, err
 	}
+	if before.Size() != u.spec.Size {
+		return FileState{}, &UploadOffsetError{Held: before.Size()}
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, ctxReader{ctx, f}); err != nil {
+		return FileState{}, err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != u.spec.SHA256 {
+		ns.discard(u)
+		return FileState{}, ErrUploadHash
+	}
+	raceForTest("upload-hashed")
+	state, info, err := publishUpload(pair, stage, f, before, a, u)
+	if errors.Is(err, ErrUploadHash) {
+		ns.discard(u)
+	}
+	if err != nil {
+		return FileState{}, err
+	}
+	ns.uploads.remember(id, finishedUpload{conversation: conversation, state: state, info: info})
 	ns.discard(u)
 	return state, nil
 }
 
-func hashPart(ctx context.Context, partial *os.Root, id string) (string, int64, error) {
-	part, _ := uploadNames(id)
-	f, err := openRegular(partial, part, os.O_RDONLY)
-	if err != nil {
-		return "", 0, err
+func (n nodeFiles) repeatFinish(pair *os.Root, id string, done finishedUpload) (FileState, error) {
+	current, err := pair.Lstat(convName(done.conversation) + "/files/" + done.state.Path)
+	if err != nil || !os.SameFile(current, done.info) {
+		n.w.node.uploads.forget(id)
+		return FileState{}, ErrUploadMissing
 	}
-	defer f.Close()
-	h := sha256.New()
-	n, err := io.Copy(h, ctxReader{ctx, f})
-	if err != nil {
-		return "", 0, err
-	}
-	return hex.EncodeToString(h.Sum(nil)), n, nil
+	return done.state, nil
 }
 
-func placeUpload(conv *os.Root, a cliowner.Account, u *upload) (FileState, error) {
+func publishUpload(pair, stage *os.Root, f *os.File, before os.FileInfo, a cliowner.Account, u *upload) (FileState, os.FileInfo, error) {
+	conv, err := descend(pair, convName(u.conversation), false, false)
+	if err != nil {
+		return FileState{}, nil, missing(err)
+	}
+	defer conv.Close()
 	files, closeFiles, err := openCopy(conv, a.CopyKey, a.CopyAdopt)
 	if err != nil {
-		return FileState{}, missing(err)
+		return FileState{}, nil, missing(err)
 	}
-	_, closeParent, err := descendAll(files, splitDir(u.spec.Path), true, false)
-	closeFiles()
+	defer closeFiles()
+	parent, closeParent, err := descendAll(files, splitDir(u.spec.Path), true, false)
 	if err != nil {
 		if errors.Is(err, errNotDirectory) {
-			return FileState{}, ErrFilesInvalid
+			return FileState{}, nil, ErrFilesInvalid
 		}
-		return FileState{}, err
+		return FileState{}, nil, err
 	}
-	closeParent()
+	defer closeParent()
 	part, _ := uploadNames(u.id)
-	source, target := partialDir+"/"+part, "files/"+u.spec.Path
-	if err := conv.Link(source, target); err != nil {
+	name := convName(u.conversation)
+	source := partialDir + "/" + name + "/" + part
+	target := name + "/files/" + u.spec.Path
+	if err := pair.Link(source, target); err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			return FileState{}, ErrUploadExists
+			return FileState{}, nil, ErrUploadExists
 		}
-		return FileState{}, err
+		return FileState{}, nil, err
 	}
-	if err := conv.Remove(source); err != nil {
-		_ = conv.Remove(target)
-		return FileState{}, err
+	undo := func(cause error) (FileState, os.FileInfo, error) {
+		_ = pair.Remove(target)
+		return FileState{}, nil, cause
+	}
+	landed, err := parent.Lstat(pathBase(u.spec.Path))
+	after, aerr := f.Stat()
+	if err != nil || aerr != nil || !os.SameFile(landed, before) || !os.SameFile(after, before) {
+		return undo(ErrUploadHash)
+	}
+	if after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+		return undo(ErrUploadHash)
+	}
+	if err := stage.Remove(part); err != nil {
+		return undo(err)
 	}
 	past := time.Now().Add(-racyMargin)
-	if err := conv.Chtimes(target, past, past); err != nil {
-		_ = conv.Remove(target)
-		return FileState{}, err
+	if err := pair.Chtimes(target, past, past); err != nil {
+		return undo(err)
 	}
-	info, err := conv.Lstat(target)
+	info, err := parent.Lstat(pathBase(u.spec.Path))
 	if err != nil {
-		_ = conv.Remove(target)
-		return FileState{}, err
+		return undo(err)
 	}
-	return FileState{Path: u.spec.Path, Size: u.spec.Size, SHA256: u.spec.SHA256, MTime: info.ModTime().UnixNano()}, nil
+	return FileState{Path: u.spec.Path, Size: u.spec.Size, SHA256: u.spec.SHA256, MTime: info.ModTime().UnixNano()}, info, nil
+}
+
+func pathBase(p string) string {
+	if i := strings.LastIndexByte(p, '/'); i >= 0 {
+		return p[i+1:]
+	}
+	return p
 }

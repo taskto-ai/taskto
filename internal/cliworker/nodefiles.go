@@ -74,6 +74,9 @@ func (n nodeFiles) FilesCollect(ctx context.Context, a cliowner.Account, convers
 }
 
 func (n nodeFiles) FilesRemove(ctx context.Context, a cliowner.Account, conversation int64) (bool, error) {
+	fence := n.w.node.uploads.fence(conversation)
+	fence.Lock()
+	defer fence.Unlock()
 	held, err := n.w.nodeHeld(ctx, a, conversation, false)
 	if errors.Is(err, ErrFilesMissing) {
 		n.w.node.dropConversationUploads(conversation)
