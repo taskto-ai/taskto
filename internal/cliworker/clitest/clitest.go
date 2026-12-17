@@ -47,6 +47,9 @@ type Scenario struct {
 	Warn             string    `json:"warn,omitempty"`
 	Fail             string    `json:"fail,omitempty"`
 	Garbage          bool      `json:"garbage,omitempty"`
+	Usage            string    `json:"usage,omitempty"`
+	UsageSleepMS     int       `json:"usage_sleep_ms,omitempty"`
+	Models           string    `json:"models,omitempty"`
 	Tool             *ToolUse  `json:"tool,omitempty"`
 	Probes           []string  `json:"probes,omitempty"`
 	RecordsDir       string    `json:"records_dir,omitempty"`
@@ -69,9 +72,9 @@ type Call struct {
 	Records []string `json:"records,omitempty"`
 }
 
-var names = map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME"}
+var names = map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "grok": "GROK_HOME", "antigravity": "HOME"}
 
-var credentials = map[string]string{"claude": ".credentials.json", "codex": "auth.json", "grok": "auth.json"}
+var credentials = map[string]string{"claude": ".credentials.json", "codex": "auth.json", "grok": "auth.json", "antigravity": "auth.json"}
 
 func Main() {
 	if len(os.Args) > 1 && os.Args[1] == cliworker.HelperArg {
@@ -197,6 +200,8 @@ func run(name string, args []string) int {
 		signal.Notify(f.term, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	}
 	switch {
+	case name == "antigravity":
+		return f.antigravity(args)
 	case name == "claude" && len(args) >= 2 && args[0] == "auth":
 		f.recordTo("auth.jsonl", args[1])
 		return f.claudeAuth(args[1])

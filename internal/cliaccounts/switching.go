@@ -209,7 +209,7 @@ func (s *Service) candidates(ctx context.Context, p conversations.Principal) ([]
 			if err != nil {
 				return nil, err
 			}
-			if r.state == Connected && r.ref.cli != cliworker.OpenCode && s.candidateOn(ctx, p, r, onServer) {
+			if r.state == Connected && r.ref.cli != cliworker.OpenCode && s.candidateOn(ctx, p, r, onServer) && s.consents(ctx, p, r.ref.cli) {
 				out = append(out, choice{row: r})
 			}
 		case e.shared != 0 && mode.usesShared() && unusable == "":
@@ -278,6 +278,14 @@ func (plan startPlan) forModel(model string) decision {
 		why = c.title() + " is offline"
 	}
 	return decision{c: next, notice: fmt.Sprintf("%s: this turn runs on %s", why, next.title())}
+}
+
+func (s *Service) consents(ctx context.Context, p conversations.Principal, cli cliworker.CLI) bool {
+	if !cli.NeedsContainer() {
+		return true
+	}
+	perms, err := s.conversationPermissions(ctx, p.Conversation)
+	return err == nil && perms == cliworker.AllowAll
 }
 
 func (s *Service) candidateOn(ctx context.Context, p conversations.Principal, r row, onServer *availability) bool {

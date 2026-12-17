@@ -20,7 +20,7 @@ import {
 } from '@earendil-works/pi-durable'
 import { abortSubmission } from './abort.js'
 import { AdmissionProofs } from './admission.js'
-import { cliTools } from './cli.js'
+import { cliTools, isAccountHandle } from './cli.js'
 import {
   ContinueAttempts,
   ContinuePin,
@@ -183,8 +183,7 @@ function modelRef(value: unknown): ModelRef {
 function accountOf(value: unknown): string | undefined {
   const account = (value as { account?: unknown } | undefined)?.account
   if (account === undefined) return
-  if (typeof account !== 'string' || !/^(claude|codex|grok)(-[2-9])?\.[1-9][0-9]{0,18}$/.test(account))
-    throw new HttpError(400, 'invalid account')
+  if (typeof account !== 'string' || !isAccountHandle(account)) throw new HttpError(400, 'invalid account')
   return account
 }
 

@@ -1,3 +1,5 @@
+//go:build linux || darwin
+
 package main
 
 import (
@@ -5,8 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -134,16 +134,11 @@ func TestNodeRunSuppliesTheSweepThatStopsWhatAnEarlierRunLeft(t *testing.T) {
 		_ = cmd.Process.Kill()
 		<-gone
 	})
-	stat, err := os.ReadFile("/proc/" + strconv.Itoa(cmd.Process.Pid) + "/stat")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fields := strings.Fields(string(stat)[strings.LastIndexByte(string(stat), ')')+1:])
 	records := filepath.Join(dir, "cli", ".worker")
 	if err := os.MkdirAll(records, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	record := fmt.Sprintf("- %d %s\n", cmd.Process.Pid, fields[19])
+	record := fmt.Sprintf("- %d %s\n", cmd.Process.Pid, processStartText(t, cmd.Process.Pid))
 	if err := os.WriteFile(filepath.Join(records, "turn-old-1.pid"), []byte(record), 0o600); err != nil {
 		t.Fatal(err)
 	}
