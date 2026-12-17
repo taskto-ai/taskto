@@ -136,21 +136,9 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	if host.updater != nil {
-		probe := &IdleProbe{}
+		probe, stopUpdater := startUpdater(ctx, cancel, host.updater)
 		opts.Idle = probe
-		if updater := host.updater(probe.Quiesce); updater != nil {
-			updateDone := make(chan struct{})
-			defer func() {
-				cancel()
-				<-updateDone
-			}()
-			go func() {
-				defer close(updateDone)
-				if updater.run(ctx) {
-					cancel()
-				}
-			}()
-		}
+		defer stopUpdater()
 	}
 	return runUserMode(ctx, opts.Sweep, host.tunnel(dir), func(ctx context.Context, link net.Conn, account cliowner.Account) error {
 		opts.Account = account

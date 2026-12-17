@@ -3,7 +3,7 @@
 > **Status: design, with a slice plan and the [owner's decisions](#decided-by-the-owner) of
 > 2026-12-16. Slices 1, 2 and 4 are built: `taskto node serve`, `pair`, `install`, `uninstall` and
 > `doctor` run as the person on Linux and macOS, and `serve`, `pair`, `install`, `uninstall` and
-> `doctor` run as the person on Windows too.** This is the first install
+> `doctor` run as the person on Windows too; slice 6 adds `update` and `settings` on all three.** This is the first install
 > of a paired computer on macOS, Linux and Windows. It needs no administrator rights. The
 > hardened install of [paired-computers.md](paired-computers.md) (a root supervisor, a gate under
 > a second account, the protected handoff) becomes the optional **protected** install. It is
@@ -556,13 +556,26 @@ only).
    - **Unix:** `rename(taskto.new, taskto)` replaces atomically (a no-replace rename can't replace
      an existing file). The old program stays usable until the rename, and a crash leaves either
      the old or the new program;
-   - **Windows:** the running `taskto.exe` can't be overwritten, so the keeper does it. The node
-     exits with a fixed "update ready" code. The keeper, which isn't running `taskto.exe`, renames
-     `taskto.exe` to `taskto.exe.old`, then `taskto.new` to `taskto.exe`, and starts it. At every
-     start the keeper first repairs: if `taskto.exe` is missing and `.old` exists, it puts `.old`
-     back. If both `taskto.exe` and `.new` exist, it leaves `.new` for the next update. Only after
-     the new program has run for a minute is `.old` removed. The keeper itself is updated the same
-     way by the node, at the next sign-in;
+   - **Windows:** a running program can't be overwritten or deleted, but it can be renamed, so the
+     node renames it aside itself and then ends. `taskto node update` and the node stage both
+     programs, `taskto.new` and `taskto-node.new`, in the private `bin\` folder (the folder is
+     checked as the person's before it is opened, and a request file names the hash of each).
+     Each staged file is hashed again, then for each program in turn the current one is
+     renamed to `.old` (`taskto.exe.old`, `taskto-node.exe.old`), the staged one is renamed in
+     its place and the result is hashed once more; a file that is not the checked one, or a
+     failure after the first program, puts every program back by renaming, so the swap
+     either completes for both or changes nothing. The node then ends, and the keeper, which
+     starts `taskto.exe node serve` again, runs the new program. Before every start the
+     keeper repairs: if `taskto.exe` is missing and `.old` exists, it puts `.old` back (a
+     crash between the two renames), and it leaves a `.new` for the next update. Only after the
+     new program has run for a minute does the keeper remove `.old`. The keeper's own program is
+     replaced in the same swap and the running keeper goes on from its renamed copy until the next
+     sign-in. A crash in the microseconds between retiring and promoting `taskto-node.exe`
+     leaves no keeper to repair it at the next sign-in; `taskto node install` puts both programs
+     back. `taskto node update` refuses an elevated token and a protected install before it
+     reads anything, takes `update.lock` in the state folder (install and uninstall take it
+     too), and writes a request for a running node (`serve.lock` held) as `update.request`, a
+     private file the node reads strictly and removes;
 8. restart the real service: on Unix the node exits after the rename, and `systemd`
    (`Restart=always`) or launchd (`KeepAlive`) starts the new program. On Windows the keeper
    starts it. A manual run with `--no-service` prints that the person should start it again.
@@ -810,8 +823,8 @@ mode and can start today.
   Run value as `REG_EXPAND_SZ` from a fixed template, and starts the keeper. Uninstall stops it
   through a marker file and the two locks, then removes the value, the credential and the
   programs (and every other file of the state with `--forget`), as the Unix uninstall does.
-- **Not in this slice.** The browser on Windows (slice 5 mounts it), `taskto node settings` and `update`
-  (slice 6), and the CLIs other than Claude Code. A Windows turn asks for permission through
+- **Not in this slice.** The browser on Windows (slice 5 mounts it), and the CLIs other than Claude Code.
+  `taskto node settings` and `update` came with slice 6. A Windows turn asks for permission through
   Claude Code's own prompt on its standard input and output. `taskto.exe cli-approve` and
   `cli-helper` are dispatched on Windows, and the approval hook's transport is an `AF_UNIX` socket
   in the private state directory (`internal/cliworker/approve.go`), but no Windows turn installs a
@@ -857,8 +870,12 @@ with a real Chrome.
 handling and daily check, the `updates` setting), `.github/scripts/node-release.sh` and
 `.github/scripts/nodepack`, the `node-assets` job of `release.yml`, `deploy/install-node.sh` and
 `.ps1`, the `behind` flag of `GET /api/me/nodes`, and the pairing dialog's installer commands.
-The Windows swap and repair steps are in `internal/nodes/update` and tested there; the
-Windows node's command, the keeper and the `taskto-node.exe` step wait for slice 4. The key's
+The Windows node uses the same release source and checks (`internal/nodes/user_update.go` is
+shared, `user_update_windows.go` and `keeper_windows.go` are its own): `taskto node update
+[--check]`, the node's request handling and daily check, the idle probe and the `updates`
+setting (`node_config_windows.go`: `node.json` as a private file under `winsec.Private`; it is
+the only setting the Windows node reads for now, so `taskto node settings` lists `updates` and
+refuses the keys of what the Windows node does not read yet). The key's
 one-time setup is in [releasing.md](releasing.md#one-time-setup-of-the-signing-key).
 
 - `release.yml`: a job after the tag that builds five archives (Linux and Windows on x64 and

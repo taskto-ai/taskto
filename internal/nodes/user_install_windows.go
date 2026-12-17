@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
+	"taskto.ai/taskto/internal/nodes/update"
 	"taskto.ai/taskto/internal/winsec"
 )
 
@@ -174,7 +175,13 @@ func (i userInstaller) install() error {
 	if err != nil {
 		return err
 	}
+	unlockUpdate, err := i.state.lockUpdate()
+	if err != nil {
+		release()
+		return err
+	}
 	err = i.copyPrograms(program, keeper)
+	unlockUpdate()
 	release()
 	if err != nil {
 		return err
@@ -231,6 +238,11 @@ func (i userInstaller) uninstall(forget bool) error {
 		return errNodeStillRunning
 	}
 	defer func() { _ = serve.Close() }()
+	unlockUpdate, err := i.state.lockUpdate()
+	if err != nil {
+		return err
+	}
+	defer unlockUpdate()
 	if err := i.entry.remove(); err != nil {
 		return err
 	}
@@ -247,6 +259,9 @@ func (i userInstaller) uninstall(forget bool) error {
 			return err
 		}
 	}
+	for _, name := range updateLeftovers {
+		_ = policy.Remove(i.binDir(), name)
+	}
 	if forget {
 		if err := i.forgetFiles(); err != nil {
 			return err
@@ -254,6 +269,10 @@ func (i userInstaller) uninstall(forget bool) error {
 	}
 	i.out(uninstallNote(forget))
 	return nil
+}
+
+var updateLeftovers = []string{
+	userProgramName + update.WindowsOldSufx, userKeeperName + update.WindowsOldSufx, updateStagedName, updateKeeperStagedName,
 }
 
 func uninstallNote(forget bool) string {
@@ -290,7 +309,7 @@ func (i userInstaller) forgetFiles() error {
 	}
 	for _, entry := range entries {
 		switch entry.Name() {
-		case serveLockName, keeperLockName, windowsPairLockName:
+		case serveLockName, keeperLockName, windowsPairLockName, updateLockName:
 			continue
 		}
 		if err := i.removeTree(filepath.Join(i.state.Path, entry.Name()), entry); err != nil {

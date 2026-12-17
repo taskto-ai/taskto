@@ -187,7 +187,7 @@ func TestWindowsUserUninstallRemovesTheRunValueTheProgramsAndTheCredentialAndKee
 	}
 	for _, entry := range left {
 		switch entry.Name() {
-		case serveLockName, keeperLockName, windowsPairLockName:
+		case serveLockName, keeperLockName, windowsPairLockName, updateLockName:
 		default:
 			t.Fatalf("--forget left %s", entry.Name())
 		}

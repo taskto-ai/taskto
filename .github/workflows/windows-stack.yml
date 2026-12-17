@@ -11,6 +11,11 @@ on:
       - "internal/cliworker/**"
       - "internal/cliaccounts/nodewait*.go"
       - "internal/nodes/*windows*.go"
+      - "internal/nodes/update/**"
+      - "internal/nodes/user_update*.go"
+      - "internal/nodes/node_config*.go"
+      - "internal/nodes/release_kit_test.go"
+      - "cmd/taskto/node_*.go"
       - "cmd/taskto/*windows*.go"
       - "cmd/taskto/main.go"
       - ".github/workflows/windows-stack.yml"
@@ -57,6 +62,7 @@ jobs:
           go test -count=1 -v ./internal/win*/
           go test -count=1 -v ./internal/cliworker -run '^TestWindowsStream'
           go test -count=1 -v ./internal/nodes -run '^TestWindows(Gate|User|Keeper)'
+          go test -count=1 -v ./internal/nodes/update -run '^TestWindows'
           go test -count=1 -v ./internal/cliworker -run '^Test(ApprovalHook|WindowsPolicy|WindowsWithin|WindowsSocket)'
           go test -count=1 -v ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers|WindowsDispatches)'
   server:

@@ -5,6 +5,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 )
 
 const (
@@ -22,15 +23,6 @@ func (s Steps) step(name string) error {
 		return nil
 	}
 	return s.Hook(name)
-}
-
-func syncDir(root *os.Root) error {
-	dir, err := root.Open(".")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = dir.Close() }()
-	return dir.Sync()
 }
 
 func requireRegular(root *os.Root, name string) error {
@@ -95,30 +87,108 @@ func (s Steps) SwapUnix(current, staged, want string) error {
 	return syncDir(s.Root)
 }
 
-func (s Steps) SwapWindows(current, staged string) error {
-	if err := requireRegular(s.Root, staged); err != nil {
+type WindowsPair struct {
+	Current string
+	Staged  string
+	Want    string
+}
+
+type interrupted struct{ err error }
+
+func (e interrupted) Error() string { return e.err.Error() }
+
+func (e interrupted) Unwrap() error { return e.err }
+
+func (s Steps) interruptible(name string) error {
+	if err := s.step(name); err != nil {
+		return interrupted{err}
+	}
+	return nil
+}
+
+func (s Steps) hashOf(name string) (string, error) {
+	file, err := s.Root.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = file.Close() }()
+	sum := newHash()
+	if _, err := io.Copy(sum, io.LimitReader(file, MaxProgramBytes+1)); err != nil {
+		return "", err
+	}
+	return hexOf(sum), nil
+}
+
+func (s Steps) SwapWindows(current, staged, want string) error {
+	return s.SwapWindowsAll([]WindowsPair{{Current: current, Staged: staged, Want: want}})
+}
+
+func (s Steps) SwapWindowsAll(pairs []WindowsPair) error {
+	for _, p := range pairs {
+		if err := requireRegular(s.Root, p.Staged); err != nil {
+			return err
+		}
+		if err := requireRegular(s.Root, p.Current); err != nil {
+			return err
+		}
+		sum, err := s.hashOf(p.Staged)
+		if err != nil {
+			return err
+		}
+		if sum != p.Want {
+			return fail(CodeHashMismatch, nil, "the new program is not the one that was checked")
+		}
+	}
+	for i, p := range pairs {
+		if err := s.swapOne(p); err != nil {
+			if !errors.As(err, new(interrupted)) {
+				for _, done := range slices.Backward(pairs[:i]) {
+					_ = s.undo(done)
+				}
+			}
+			return err
+		}
+	}
+	if err := s.interruptible("sync"); err != nil {
 		return err
 	}
-	old := current + WindowsOldSufx
-	if err := s.step("retire-current"); err != nil {
+	return syncDir(s.Root)
+}
+
+func (s Steps) swapOne(p WindowsPair) error {
+	old := p.Current + WindowsOldSufx
+	if err := s.interruptible("retire-current"); err != nil {
 		return err
 	}
 	if err := s.Root.Remove(old); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := s.Root.Rename(current, old); err != nil {
+	if err := s.Root.Rename(p.Current, old); err != nil {
 		return err
 	}
-	if err := s.step("promote"); err != nil {
+	if err := s.interruptible("promote"); err != nil {
 		return err
 	}
-	if err := s.Root.Rename(staged, current); err != nil {
+	if err := s.Root.Rename(p.Staged, p.Current); err != nil {
+		_ = s.Root.Rename(old, p.Current)
 		return err
 	}
-	if err := s.step("sync"); err != nil {
+	sum, err := s.hashOf(p.Current)
+	if err != nil || sum != p.Want {
+		_ = s.undo(p)
+		if err == nil {
+			err = fail(CodeHashMismatch, nil, "the new program is not the one that was checked")
+		}
 		return err
 	}
-	return syncDir(s.Root)
+	return nil
+}
+
+func (s Steps) undo(p WindowsPair) error {
+	if err := s.Root.Rename(p.Current, p.Staged); err != nil {
+		return err
+	}
+	return s.Root.Rename(p.Current+WindowsOldSufx, p.Current)
 }
 
 func RepairWindows(root *os.Root, current string) error {

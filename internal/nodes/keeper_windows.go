@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"taskto.ai/taskto/internal/nodes/update"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/winproc"
 	"taskto.ai/taskto/internal/winsec"
@@ -119,6 +120,7 @@ func runKeeper(parent context.Context, h keeperHost) error {
 	wait := h.first
 	failures := 0
 	for ctx.Err() == nil {
+		h.maintainPrograms(false)
 		ran, err := h.runNode(ctx, logs)
 		switch {
 		case errors.Is(err, errKeeperStart):
@@ -135,6 +137,7 @@ func runKeeper(parent context.Context, h keeperHost) error {
 		}
 		if ran >= h.healthy {
 			wait = h.first
+			h.maintainPrograms(true)
 		}
 		select {
 		case <-ctx.Done():
@@ -143,6 +146,28 @@ func runKeeper(parent context.Context, h keeperHost) error {
 		wait = min(wait*2, h.limit)
 	}
 	return nil
+}
+
+func (h keeperHost) maintainPrograms(finish bool) {
+	program, err := h.program()
+	if err != nil {
+		return
+	}
+	dir := filepath.Dir(program)
+	if h.state.policy().CheckDir(dir) != nil {
+		return
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return
+	}
+	defer func() { _ = root.Close() }()
+	for _, name := range []string{userProgramName, userKeeperName} {
+		_ = update.RepairWindows(root, name)
+		if finish {
+			_ = update.FinishWindows(root, name)
+		}
+	}
 }
 
 func (h keeperHost) stopRequested() bool {

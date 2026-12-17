@@ -126,7 +126,7 @@ func TestWindowsSwapInterruptedAtEveryStepIsRepairedAndRetried(t *testing.T) {
 			root := tempRoot(t)
 			put(t, root, "taskto.exe", "old")
 			put(t, root, "taskto.new", "new")
-			err := (Steps{Root: root, Hook: cutAt(step)}).SwapWindows("taskto.exe", "taskto.new")
+			err := (Steps{Root: root, Hook: cutAt(step)}).SwapWindows("taskto.exe", "taskto.new", sumOf("new"))
 			if !errors.Is(err, errCut) {
 				t.Fatalf("err = %v", err)
 			}
@@ -137,7 +137,7 @@ func TestWindowsSwapInterruptedAtEveryStepIsRepairedAndRetried(t *testing.T) {
 				t.Fatalf("after the repair the program is %q", got)
 			}
 			if read(t, root, "taskto.exe") == "old" {
-				if err := (Steps{Root: root}).SwapWindows("taskto.exe", "taskto.new"); err != nil {
+				if err := (Steps{Root: root}).SwapWindows("taskto.exe", "taskto.new", sumOf("new")); err != nil {
 					t.Fatalf("retry: %v", err)
 				}
 			}
@@ -275,3 +275,132 @@ func TestStagingNeverLeavesAPartialFileAtTheStagedName(t *testing.T) {
 type errReader struct{}
 
 func (errReader) Read([]byte) (int, error) { return 0, errors.New("cut") }
+
+func TestWindowsSwapRefusesAFileThatIsNotTheCheckedOneAndChangesNothing(t *testing.T) {
+	t.Parallel()
+	root := tempRoot(t)
+	put(t, root, "taskto.exe", "old")
+	put(t, root, "taskto.new", "tampered")
+	wantCode(t, (Steps{Root: root}).SwapWindows("taskto.exe", "taskto.new", sumOf("new")), CodeHashMismatch)
+	if read(t, root, "taskto.exe") != "old" || read(t, root, "taskto.new") != "tampered" {
+		t.Errorf("a refused swap changed %q and %q", read(t, root, "taskto.exe"), read(t, root, "taskto.new"))
+	}
+	if _, err := root.Lstat("taskto.exe.old"); err == nil {
+		t.Error("a refused swap left an .old")
+	}
+}
+
+func TestWindowsSwapRollsBackAFileReplacedAfterItWasChecked(t *testing.T) {
+	t.Parallel()
+	root := tempRoot(t)
+	put(t, root, "taskto.exe", "old")
+	put(t, root, "taskto.new", "new")
+	hook := func(step string) error {
+		if step == "promote" {
+			put(t, root, "taskto.new", "tampered")
+		}
+		return nil
+	}
+	wantCode(t, (Steps{Root: root, Hook: hook}).SwapWindows("taskto.exe", "taskto.new", sumOf("new")), CodeHashMismatch)
+	if read(t, root, "taskto.exe") != "old" {
+		t.Errorf("the program is %q after the rollback", read(t, root, "taskto.exe"))
+	}
+	if _, err := root.Lstat("taskto.exe.old"); err == nil {
+		t.Error(".old was left after the rollback")
+	}
+}
+
+func TestWindowsSwapOfTwoFilesChangesNeitherWhenTheSecondIsNotTheCheckedOne(t *testing.T) {
+	t.Parallel()
+	root := tempRoot(t)
+	put(t, root, "taskto.exe", "old")
+	put(t, root, "taskto-node.exe", "old keeper")
+	put(t, root, "taskto.new", "new")
+	put(t, root, "taskto-node.new", "tampered")
+	err := (Steps{Root: root}).SwapWindowsAll([]WindowsPair{
+		{Current: "taskto.exe", Staged: "taskto.new", Want: sumOf("new")},
+		{Current: "taskto-node.exe", Staged: "taskto-node.new", Want: sumOf("new keeper")},
+	})
+	wantCode(t, err, CodeHashMismatch)
+	if read(t, root, "taskto.exe") != "old" || read(t, root, "taskto-node.exe") != "old keeper" {
+		t.Errorf("programs are %q and %q", read(t, root, "taskto.exe"), read(t, root, "taskto-node.exe"))
+	}
+}
+
+func TestWindowsSwapOfTwoFilesRollsTheFirstBackWhenTheSecondFails(t *testing.T) {
+	t.Parallel()
+	root := tempRoot(t)
+	put(t, root, "taskto.exe", "old")
+	put(t, root, "taskto-node.exe", "old keeper")
+	put(t, root, "taskto.new", "new")
+	put(t, root, "taskto-node.new", "new keeper")
+	if err := root.Mkdir("taskto-node.exe.old", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, root, "taskto-node.exe.old/keep", "x")
+	err := (Steps{Root: root}).SwapWindowsAll([]WindowsPair{
+		{Current: "taskto.exe", Staged: "taskto.new", Want: sumOf("new")},
+		{Current: "taskto-node.exe", Staged: "taskto-node.new", Want: sumOf("new keeper")},
+	})
+	if err == nil {
+		t.Fatal("a swap that could not finish reported success")
+	}
+	if read(t, root, "taskto.exe") != "old" || read(t, root, "taskto-node.exe") != "old keeper" {
+		t.Errorf("programs are %q and %q", read(t, root, "taskto.exe"), read(t, root, "taskto-node.exe"))
+	}
+	if read(t, root, "taskto.new") != "new" {
+		t.Errorf("the staged program is %q", read(t, root, "taskto.new"))
+	}
+}
+
+func TestWindowsSwapOfTwoFilesInterruptedBetweenThemLeavesWorkingProgramsAfterRepair(t *testing.T) {
+	t.Parallel()
+	for _, step := range []string{"retire-current", "promote"} {
+		for _, pair := range []int{1, 2} {
+			t.Run(step+string(rune('0'+pair)), func(t *testing.T) {
+				t.Parallel()
+				root := tempRoot(t)
+				put(t, root, "taskto.exe", "old")
+				put(t, root, "taskto-node.exe", "old keeper")
+				put(t, root, "taskto.new", "new")
+				put(t, root, "taskto-node.new", "new keeper")
+				hits := 0
+				hook := func(at string) error {
+					if at == step {
+						hits++
+						if hits == pair {
+							return errCut
+						}
+					}
+					return nil
+				}
+				pairs := []WindowsPair{
+					{Current: "taskto.exe", Staged: "taskto.new", Want: sumOf("new")},
+					{Current: "taskto-node.exe", Staged: "taskto-node.new", Want: sumOf("new keeper")},
+				}
+				if err := (Steps{Root: root, Hook: hook}).SwapWindowsAll(pairs); !errors.Is(err, errCut) {
+					t.Fatalf("err = %v", err)
+				}
+				for _, name := range []string{"taskto.exe", "taskto-node.exe"} {
+					if err := RepairWindows(root, name); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if got := read(t, root, "taskto.exe"); got != "old" && got != "new" {
+					t.Fatalf("taskto.exe = %q", got)
+				}
+				if got := read(t, root, "taskto-node.exe"); got != "old keeper" && got != "new keeper" {
+					t.Fatalf("taskto-node.exe = %q", got)
+				}
+				put(t, root, "taskto.new", "new")
+				put(t, root, "taskto-node.new", "new keeper")
+				if err := (Steps{Root: root}).SwapWindowsAll(pairs); err != nil {
+					t.Fatalf("retry: %v", err)
+				}
+				if read(t, root, "taskto.exe") != "new" || read(t, root, "taskto-node.exe") != "new keeper" {
+					t.Errorf("after the retry: %q, %q", read(t, root, "taskto.exe"), read(t, root, "taskto-node.exe"))
+				}
+			})
+		}
+	}
+}

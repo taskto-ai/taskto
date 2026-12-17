@@ -1,23 +1,14 @@
-//go:build unix
-
 package nodes
 
 import (
-	"bytes"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
-	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/cliworker"
 )
@@ -63,7 +54,6 @@ var (
 	errNodeCLISettings = errors.New("cli holds one object with only \"workdir\" (an absolute path), \"allow_unprompted\" (true or false), \"tunnel_grace\" (1 to 30 minutes) and \"keep_awake\" (\"on\" or \"off\")")
 	errNodeFilesShape  = errors.New("files holds one object with only \"max_upload\" and \"max_staging\" (a number of bytes, at least 1 MiB)")
 	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\", \"files\", \"home\" and \"updates\"")
-	errNodeUpdates     = errors.New("updates is \"auto\", \"notify\" or \"off\"")
 	errLegacyBeside    = errors.New("an old settings file is beside node.json")
 	errNodeHomeShape   = errors.New("home holds one object with only \"allow_lan\" (true or false) and \"allow_ports\" (a list of ports)")
 )
@@ -86,134 +76,6 @@ func ValidNodeWorkDir(path string) error {
 		return errors.New("--workdir takes an absolute, clean path below the root")
 	}
 	return nil
-}
-
-func LoadNodeBrowserSettings(state *os.Root) (NodeBrowserSettings, error) {
-	settings, err := LoadNodeSettings(state)
-	return settings.Browser, err
-}
-
-func LoadNodeCLISettings(state *os.Root) (NodeCLISettings, error) {
-	settings, err := LoadNodeSettings(state)
-	return settings.CLI, err
-}
-
-func LoadNodeFilesSettings(state *os.Root) (NodeFilesSettings, error) {
-	settings, err := LoadNodeSettings(state)
-	return settings.Files, err
-}
-
-func loadHomeConnectionSettings(state *os.Root) (homeConnectionSettings, error) {
-	settings, err := LoadNodeSettings(state)
-	return settings.Home, err
-}
-
-var readNodeConfigUnlocked = readNodeConfig
-
-func LoadNodeSettings(state *os.Root) (NodeSettings, error) {
-	if settings, found, err := readNodeConfigUnlocked(state); found && err == nil {
-		return settings, nil
-	}
-	unlock, err := lockNodeConfig(state)
-	if err != nil {
-		return NodeSettings{}, err
-	}
-	defer unlock()
-	return loadNodeSettingsLocked(state)
-}
-
-func lockNodeConfig(state *os.Root) (func(), error) {
-	file, err := state.OpenFile(nodeConfigLockFile, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW, homeConnectionMode)
-	if err != nil {
-		return nil, err
-	}
-	info, err := file.Stat()
-	if err != nil || !homeConnectionFileOK(info) {
-		_ = file.Close()
-		return nil, fmt.Errorf("%s must be a regular file of this user, with mode 0600", nodeConfigLockFile)
-	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
-		_ = file.Close()
-		return nil, err
-	}
-	return func() { _ = file.Close() }, nil
-}
-
-func loadNodeSettingsLocked(state *os.Root) (NodeSettings, error) {
-	settings, found, err := readNodeConfig(state)
-	if err != nil || found {
-		return settings, err
-	}
-	return migrateNodeSettings(state)
-}
-
-func readNodeConfig(state *os.Root) (NodeSettings, bool, error) {
-	data, found, err := readStateFile(state, nodeConfigFile, nodeConfigFile, nodeConfigMaxBytes)
-	if err != nil || !found {
-		return NodeSettings{}, false, err
-	}
-	for _, old := range legacyNodeFiles {
-		if _, err := state.Lstat(old.name); err == nil {
-			return NodeSettings{}, false, fmt.Errorf("%s is still there beside %s: its settings belong in %s, so remove it: %w", old.name, nodeConfigFile, nodeConfigFile, errLegacyBeside)
-		}
-	}
-	settings, err := parseNodeConfig(data)
-	if err != nil {
-		return NodeSettings{}, false, fmt.Errorf("%s is not valid: %w", nodeConfigFile, err)
-	}
-	return settings, true, nil
-}
-
-type legacyNodeFile struct {
-	name     string
-	max      int
-	section  string
-	validate func(*NodeSettings, []byte) error
-}
-
-var legacyNodeFiles = []legacyNodeFile{
-	{nodeSettingsFile, nodeSettingsMaxBytes, "browser", func(s *NodeSettings, raw []byte) (err error) {
-		s.Browser, err = parseBrowserSection(raw)
-		return err
-	}},
-	{nodeCLISettingsFile, nodeCLISettingsMaxBytes, "cli", func(s *NodeSettings, raw []byte) (err error) {
-		s.CLI, err = parseCLISection(raw)
-		return err
-	}},
-	{homeConnectionFile, homeConnectionMaxBytes, "home", func(s *NodeSettings, raw []byte) (err error) {
-		s.Home, err = parseHomeSection(raw)
-		return err
-	}},
-}
-
-func migrateNodeSettings(state *os.Root) (NodeSettings, error) {
-	var settings NodeSettings
-	var present []string
-	for _, old := range legacyNodeFiles {
-		data, found, err := readStateFile(state, old.name, old.name, old.max)
-		if err != nil {
-			return NodeSettings{}, err
-		}
-		if !found {
-			continue
-		}
-		if err := old.validate(&settings, data); err != nil {
-			return NodeSettings{}, fmt.Errorf("%s is not valid: %w", old.name, err)
-		}
-		present = append(present, old.name)
-	}
-	if len(present) == 0 {
-		return settings, nil
-	}
-	if err := SaveNodeSettings(state, settings); err != nil {
-		return NodeSettings{}, err
-	}
-	for _, name := range present {
-		if err := state.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return NodeSettings{}, fmt.Errorf("%s was moved into %s but could not be removed: %w", name, nodeConfigFile, err)
-		}
-	}
-	return settings, nil
 }
 
 func parseNodeConfig(data []byte) (NodeSettings, error) {
@@ -242,18 +104,6 @@ func parseNodeConfig(data []byte) (NodeSettings, error) {
 		}
 	}
 	return settings, nil
-}
-
-func validUpdates(value string) bool {
-	return value == UpdateAuto || value == UpdateNotify || value == UpdateOff
-}
-
-func parseUpdatesSetting(raw []byte) (string, error) {
-	var value string
-	if json.Unmarshal(raw, &value) != nil || !validUpdates(value) {
-		return "", errNodeUpdates
-	}
-	return value, nil
 }
 
 func parseBrowserSection(data []byte) (NodeBrowserSettings, error) {
@@ -392,39 +242,6 @@ func strictBool(raw []byte, shape error) (bool, error) {
 	return false, shape
 }
 
-func strictObject(data []byte, shape error) (map[string]json.RawMessage, error) {
-	if !utf8.Valid(data) {
-		return nil, shape
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	if open, err := dec.Token(); err != nil || open != json.Delim('{') {
-		return nil, shape
-	}
-	fields := map[string]json.RawMessage{}
-	for dec.More() {
-		key, err := dec.Token()
-		name, isString := key.(string)
-		if err != nil || !isString {
-			return nil, shape
-		}
-		if _, repeated := fields[name]; repeated {
-			return nil, shape
-		}
-		var raw json.RawMessage
-		if err := dec.Decode(&raw); err != nil {
-			return nil, shape
-		}
-		fields[name] = raw
-	}
-	if end, err := dec.Token(); err != nil || end != json.Delim('}') {
-		return nil, shape
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, shape
-	}
-	return fields, nil
-}
-
 func (s NodeSettings) document() map[string]any {
 	doc := map[string]any{}
 	browser := map[string]any{}
@@ -470,50 +287,6 @@ func (s NodeSettings) document() map[string]any {
 		}
 	}
 	return doc
-}
-
-func SaveNodeSettings(state *os.Root, settings NodeSettings) error {
-	data, err := json.MarshalIndent(settings.document(), "", "  ")
-	if err != nil {
-		return err
-	}
-	data = append(data, '\n')
-	if len(data) > nodeConfigMaxBytes {
-		return fmt.Errorf("the settings would be larger than %d bytes", nodeConfigMaxBytes)
-	}
-	if _, err := parseNodeConfig(data); err != nil {
-		return err
-	}
-	tmp := ".node.json." + rand.Text() + ".tmp"
-	file, err := state.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, homeConnectionMode)
-	if err != nil {
-		return err
-	}
-	_, err = file.Write(data)
-	if err == nil {
-		err = file.Sync()
-	}
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil {
-		err = state.Rename(tmp, nodeConfigFile)
-	}
-	if err != nil {
-		_ = state.Remove(tmp)
-		return err
-	}
-	dir, err := state.Open(".")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = dir.Close() }()
-	return dir.Sync()
-}
-
-type NodeSettingLine struct {
-	Key   string
-	Value string
 }
 
 type nodeSettingKey struct {
@@ -652,40 +425,55 @@ var nodeSettingKeys = []nodeSettingKey{
 	}},
 }
 
+func availableNodeSettingKeys() []nodeSettingKey {
+	return slices.DeleteFunc(slices.Clone(nodeSettingKeys), func(k nodeSettingKey) bool { return !nodeSettingAvailable(k.name) })
+}
+
 func NodeSettingKeys() []string {
-	keys := make([]string, len(nodeSettingKeys))
-	for i, key := range nodeSettingKeys {
-		keys[i] = key.name
+	keys := availableNodeSettingKeys()
+	names := make([]string, len(keys))
+	for i, key := range keys {
+		names[i] = key.name
 	}
-	return keys
+	return names
 }
 
 func (s NodeSettings) Lines() []NodeSettingLine {
-	lines := make([]NodeSettingLine, len(nodeSettingKeys))
-	for i, key := range nodeSettingKeys {
+	keys := availableNodeSettingKeys()
+	lines := make([]NodeSettingLine, len(keys))
+	for i, key := range keys {
 		lines[i] = NodeSettingLine{Key: key.name, Value: key.show(s)}
 	}
 	return lines
 }
 
-func ChangeNodeSetting(state *os.Root, key, value string, unset bool) error {
-	index := slices.IndexFunc(nodeSettingKeys, func(k nodeSettingKey) bool { return k.name == key })
+func applyNodeSetting(settings *NodeSettings, key, value string, unset bool) error {
+	keys := availableNodeSettingKeys()
+	index := slices.IndexFunc(keys, func(k nodeSettingKey) bool { return k.name == key })
 	if index < 0 {
 		return fmt.Errorf("%q is not a setting; the settings are %s", key, strings.Join(NodeSettingKeys(), ", "))
 	}
-	unlock, err := lockNodeConfig(state)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	settings, err := loadNodeSettingsLocked(state)
-	if err != nil {
-		return err
-	}
 	if unset {
-		nodeSettingKeys[index].unset(&settings)
-	} else if err := nodeSettingKeys[index].set(&settings, value); err != nil {
+		keys[index].unset(settings)
+		return nil
+	}
+	if err := keys[index].set(settings, value); err != nil {
 		return fmt.Errorf("%s: %w", key, err)
 	}
-	return SaveNodeSettings(state, settings)
+	return nil
+}
+
+func renderNodeConfig(settings NodeSettings) ([]byte, error) {
+	data, err := json.MarshalIndent(settings.document(), "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	data = append(data, '\n')
+	if len(data) > nodeConfigMaxBytes {
+		return nil, fmt.Errorf("the settings would be larger than %d bytes", nodeConfigMaxBytes)
+	}
+	if _, err := parseNodeConfig(data); err != nil {
+		return nil, err
+	}
+	return data, nil
 }
