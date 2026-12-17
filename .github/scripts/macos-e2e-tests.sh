@@ -18,11 +18,15 @@
 #
 # A test binary exits 0 when its filter matches nothing and when its test skipped, so this script fails
 # unless every test and subtest named in `required` below printed its own PASS line and none skipped.
-# If the test dies halfway, the real install is uninstalled through a terminal (the daemon refuses to
-# without one) and the staged program is kept unless the install is gone.
-# PRIVILEGED_SUDO, E2E_ROOT_DIR, E2E_OWNER, E2E_PERSON and E2E_PTY replace "sudo", "/Library", "root:wheel", the
+# The job claims the node's production names first (macos-ci-leftovers.sh claim-install, which refuses a
+# runner where any of them is already in use and records that this job owns them in TASKTO_CI_INSTALL_CLAIM),
+# and this script does nothing at all, and removes nothing, without that record. If the test dies halfway,
+# the real install is uninstalled through a terminal (the daemon refuses to without one), only because the
+# record says the install is the job's, and the staged program is kept unless the install is gone.
+# PRIVILEGED_SUDO, E2E_ROOT_DIR, E2E_OWNER, E2E_PERSON, E2E_PTY and TASKTO_CI_INSTALL_CLAIM replace "sudo", "/Library", "root:wheel", the
 # runner's account and "script -q /dev/null", and SUDOERS_FILE, SUDOERS_DIR, SUDOERS_BACKUP_DIR, VISUDO and
-# PERSON_SUDO_PROBE are passed on to macos-without-sudo.sh, all for the script's own tests.
+# PERSON_SUDO_PROBE are passed on to macos-without-sudo.sh, all for the script's own tests (the claim's path is
+# /private/var/db/taskto-ci-install.claim, the same in macos-ci-leftovers.sh).
 
 set -euo pipefail
 
@@ -37,6 +41,7 @@ programs=$root_dir/taskto-ci-programs
 fake=$root_dir/taskto-ci-csrutil
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 read -r -a pty <<<"${E2E_PTY-script -q /dev/null}"
+claim=${TASKTO_CI_INSTALL_CLAIM-/private/var/db/taskto-ci-install.claim}
 installed=("$root_dir/LaunchDaemons/ai.taskto.node.plist" "$root_dir/Application Support/taskto/node/install.json")
 
 required=(
@@ -47,12 +52,17 @@ required=(
 	TestFullInstall/the_same_install_again_after_an_uninstall
 )
 
+if ! $as_root test -f "$claim"; then
+	echo "this job has not claimed the node's production names (macos-ci-leftovers.sh claim-install), so the install is not run and nothing is removed" >&2
+	exit 1
+fi
+
 log=$(mktemp)
 
 cleanup() {
 	local status=$? path left=0
 	set +e
-	if [ -x "$programs/taskto" ]; then
+	if [ -x "$programs/taskto" ] && $as_root test -f "$claim"; then
 		$as_root "${pty[@]}" "$programs/taskto" node uninstall >/dev/null 2>&1 </dev/null
 		for path in "${installed[@]}"; do
 			if [ -e "$path" ] || [ -L "$path" ]; then

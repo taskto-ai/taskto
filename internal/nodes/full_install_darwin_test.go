@@ -87,9 +87,21 @@ func TestFullInstall(t *testing.T) {
 			t.Fatalf("the refused install left its daemon plist: %v", err)
 		}
 	})
-	for _, round := range []string{"the first install", "the same install again after an uninstall"} {
-		t.Run(round, func(t *testing.T) { fullInstallRound(t, program, person) })
+	for i, round := range []string{"the first install", "the same install again after an uninstall"} {
+		t.Run(round, func(t *testing.T) { fullInstallRound(t, program, person, fmt.Sprintf("r%d", i+1)) })
 	}
+}
+
+func fullInstallNodeState(home string) string {
+	return filepath.Join(home, "Library", "Application Support", "taskto")
+}
+
+func fullInstallClaimNodeState(home string) (func(), error) {
+	state := fullInstallNodeState(home)
+	if _, err := os.Lstat(state); !os.IsNotExist(err) {
+		return nil, fmt.Errorf("%s is already there, and this test will not use or remove a node state it did not make: %v", state, err)
+	}
+	return func() { _ = os.RemoveAll(state) }, nil
 }
 
 func fullInstallPath(t *testing.T, name string) string {
@@ -156,7 +168,12 @@ func fullInstallFakeCLIs(t *testing.T, person *user.User, uid, gid int) {
 	}
 }
 
-func fullInstallRound(t *testing.T, program string, person *user.User) {
+func fullInstallRound(t *testing.T, program string, person *user.User, round string) {
+	removeState, err := fullInstallClaimNodeState(person.HomeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(removeState)
 	e := newTunnelEnv(t, envOptions{unpaired: true})
 	e.s.now = time.Now
 	a := &activation{tunnelEnv: e, t: t, ended: make(chan error, 1)}
@@ -220,7 +237,8 @@ func fullInstallRound(t *testing.T, program string, person *user.User) {
 	a.node = node
 	a.account = cliowner.Account{User: node.UserID, Identity: node.Identity}
 	a.addCLIAccount()
-	fullInstallTurn(t, a, node, person, int(uid), "t1")
+	conversation := a.conversation()
+	fullInstallTurn(t, a, node, person, int(uid), conversation, round+"-t1")
 
 	before := fullInstallNodePID(t, uid)
 	oldTunnel := e.s.reg.Current(node.NodeID)
@@ -234,7 +252,7 @@ func fullInstallRound(t *testing.T, program string, person *user.User) {
 		after, err := fullInstallJobPID(uid)
 		return err == nil && fullInstallRestarted(oldTunnel, e.s.reg.Current(node.NodeID), before, after) && e.s.Online(node.NodeID)
 	})
-	fullInstallTurn(t, a, node, person, int(uid), "t2")
+	fullInstallTurn(t, a, node, person, int(uid), conversation, round+"-t2")
 
 	if out, err := fullInstallRoot(program, "node", "doctor"); err != nil {
 		t.Fatalf("doctor: %v\n%s", err, out)
@@ -256,9 +274,9 @@ func fullInstallRound(t *testing.T, program string, person *user.User) {
 	}
 }
 
-func fullInstallTurn(t *testing.T, a *activation, node PairedNode, person *user.User, uid int, turn string) {
+func fullInstallTurn(t *testing.T, a *activation, node PairedNode, person *user.User, uid int, conversation int64, turn string) {
 	t.Helper()
-	conversation := a.conversation()
+	mustExec(t, a.s.db, `UPDATE cli_accounts SET state = 'connected' WHERE user_id = ? AND node_id = ?`, node.UserID, node.NodeID)
 	prompt := "hello from " + turn
 	res := awaitTurn(t, a.startTurn(t.Context(), conversation, turn, prompt))
 	if res.code != 200 {

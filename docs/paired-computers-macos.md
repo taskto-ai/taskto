@@ -1099,10 +1099,19 @@ what the slice's text said:
   Mac, an administrator who types a password for `sudo`. The test then runs as root, which is what
   `sudo taskto node install` is, and the job needs no password. The refusal in the program is not relaxed or
   bypassed, so the real supervisor, gate, node and tunnel run in the one graphical session there is. The
-  job's last steps check that nothing of the install is left and, if the test died, remove it under its
-  production names (`macos-ci-leftovers.sh clean-install`, asked for by this job alone), and the script uninstalls
-  through a terminal (`script`) before it removes the staged program, and keeps the program if the install is
-  still there.
+  script runs the command in the background and waits for it, so a cancellation's `TERM`, `INT` or `HUP` puts the
+  rules back at once (bash would run a trap only after a foreground command ended), every file is replaced by
+  renaming a complete copy made beside it, and the job's step that always runs (`macos-without-sudo.sh --restore`)
+  puts the rules back from a backup a killed run left, independent of the test's process. Before it installs,
+  the job claims the node's production names (`macos-ci-leftovers.sh claim-install`): it refuses a runner where
+  a job, account or path of the node is already there, and otherwise records the claim in
+  `/private/var/db/taskto-ci-install.claim`. Its last steps check that nothing of the install is left and, if the
+  test died, remove it under its production names (`macos-ci-leftovers.sh clean-install`, asked for by this job
+  alone, and only when the claim is there; without it the production names are left alone), and the script
+  uninstalls through a terminal (`script`) before it removes the staged program, only when the claim is there,
+  and keeps the program if the install is still there. The test claims the person's `~/Library/Application
+  Support/taskto` for each round (it fails if the folder is already there) and removes it at the round's end, so the
+  second round starts with no node state of the first one's server and no call log.
 
 ## Spike results
 

@@ -4,6 +4,7 @@
 # rules back when the command ends, however it ends.
 #
 #   sudo bash macos-without-sudo.sh <person> <command> [args...]
+#   sudo bash macos-without-sudo.sh --restore
 #
 # The node refuses to start for an account that can run a command as root without a password, and
 # a hosted macOS runner's account can (NOPASSWD in /etc/sudoers or a file of /etc/sudoers.d). The
@@ -15,15 +16,19 @@
 #
 # It rewrites every sudoers file that says NOPASSWD (and `!authenticate`) without the word, checks each
 # with visudo before it replaces the file, keeps the originals in a root-owned directory and restores
-# them from there, and fails unless the person can then no longer run sudo without a password.
+# them from there, and fails unless the person can then no longer run sudo without a password. Every
+# file is replaced by renaming a complete copy made beside it over it, so sudo never reads a half-written
+# one, and the copies are made so that a rewrite or a restore that dies leaves the original in place.
+#
+# The command runs in the background and the script waits for it, because bash runs a trap only after
+# a foreground command ends: a TERM, INT or HUP puts the rules back at once, then stops the command.
+# `--restore` puts the rules back from a backup an earlier run left (a run that was killed without a
+# chance to clean up), and does nothing when there is no backup; the job runs it as a step that always
+# runs, whatever happened to the test.
 # SUDOERS_FILE, SUDOERS_DIR, SUDOERS_BACKUP_DIR, VISUDO and PERSON_SUDO_PROBE replace what the
 # job uses, for the script's own tests.
 
 set -euo pipefail
-
-person=${1:?usage: macos-without-sudo.sh <person> <command> [args...]}
-shift
-[ "$#" -gt 0 ] || { echo "macos-without-sudo: no command to run" >&2; exit 64; }
 
 sudoers_file=${SUDOERS_FILE-/etc/sudoers}
 sudoers_dir=${SUDOERS_DIR-/etc/sudoers.d}
@@ -39,11 +44,18 @@ fail() {
 if [ "${SUDOERS_FILE+x}" != x ] && [ "$(id -u)" -ne 0 ]; then
 	fail "this runs as root"
 fi
-if [ -e "$backup" ]; then
-	fail "$backup is already there: a run did not put the sudoers rules back"
-fi
 
 restored=1
+child=
+
+replace_atomically() {
+	local source=$1 target=$2 staged
+	staged=$(mktemp "$(dirname "$target")/.taskto-ci.XXXXXX") || return 1
+	if ! cp -p "$source" "$staged" || ! mv -f "$staged" "$target"; then
+		rm -f "$staged"
+		return 1
+	fi
+}
 
 restore() {
 	set +e
@@ -52,7 +64,7 @@ restore() {
 	for saved in "$backup"/*.rules; do
 		[ -e "$saved" ] || continue
 		original=$(cat "${saved%.rules}.path")
-		if ! cp -p "$saved" "$original"; then
+		if ! replace_atomically "$saved" "$original"; then
 			echo "macos-without-sudo: could not put $original back from $saved" >&2
 			status=1
 		fi
@@ -64,15 +76,53 @@ restore() {
 	return "$status"
 }
 
+if [ "${1:-}" = --restore ]; then
+	[ "$#" -eq 1 ] || fail "--restore takes no other argument"
+	if [ -d "$backup" ]; then
+		restored=0
+		restore || fail "the sudoers rules could not be put back from $backup, which is kept"
+		echo "macos-without-sudo: put the sudoers rules back from an earlier run's backup" >&2
+	fi
+	exit 0
+fi
+
+person=${1:?usage: macos-without-sudo.sh <person> <command> [args...] | --restore}
+shift
+[ "$#" -gt 0 ] || { echo "macos-without-sudo: no command to run" >&2; exit 64; }
+
+if [ -e "$backup" ]; then
+	fail "$backup is already there: a run did not put the sudoers rules back"
+fi
+
+stop_child() {
+	local waited=0
+	[ -n "$child" ] || return 0
+	kill -TERM "$child" 2>/dev/null || return 0
+	while kill -0 "$child" 2>/dev/null && [ "$waited" -lt 20 ]; do
+		sleep 0.5
+		waited=$((waited + 1))
+	done
+	kill -KILL "$child" 2>/dev/null || true
+	wait "$child" 2>/dev/null || true
+}
+
+on_signal() {
+	local status=$1
+	trap - TERM INT HUP
+	restore || true
+	stop_child
+	exit "$status"
+}
+
 finish() {
 	local status=$?
 	restore || status=1
 	exit "$status"
 }
 trap finish EXIT
-trap 'exit 143' TERM
-trap 'exit 130' INT
-trap 'exit 129' HUP
+trap 'on_signal 143' TERM
+trap 'on_signal 130' INT
+trap 'on_signal 129' HUP
 
 candidates=()
 [ -f "$sudoers_file" ] && candidates+=("$sudoers_file")
@@ -88,14 +138,17 @@ count=0
 for file in "${candidates[@]}"; do
 	grep -q -E 'NOPASSWD|!authenticate' "$file" || continue
 	count=$((count + 1))
-	cp -p "$file" "$backup/$count.rules"
 	printf '%s' "$file" >"$backup/$count.path"
-	rewritten=$(mktemp "$backup/rewrite.XXXXXX")
+	cp -p "$file" "$backup/$count.rules.partial"
+	mv "$backup/$count.rules.partial" "$backup/$count.rules"
+	rewritten=$(mktemp "$(dirname "$file")/.taskto-ci.XXXXXX")
+	cp -p "$file" "$rewritten"
 	sed -E 's/NOPASSWD:[[:space:]]*//g; s/!authenticate/authenticate/g' "$file" >"$rewritten"
-	chmod 440 "$rewritten"
-	"$visudo" -cf "$rewritten" >/dev/null || fail "visudo refuses the rewrite of $file, which was left as it is"
-	cp "$rewritten" "$file"
-	rm -f "$rewritten"
+	if ! "$visudo" -cf "$rewritten" >/dev/null; then
+		rm -f "$rewritten"
+		fail "visudo refuses the rewrite of $file, which was left as it is"
+	fi
+	mv -f "$rewritten" "$file"
 done
 
 if [ "$count" -eq 0 ]; then
@@ -117,4 +170,9 @@ if "$probe" -n -u "$person" /usr/bin/sudo -n -l 2>/dev/null | grep -q NOPASSWD; 
 fi
 
 echo "macos-without-sudo: $person has no passwordless sudo; the rules go back when the command ends" >&2
-"$@"
+status=0
+"$@" &
+child=$!
+wait "$child" || status=$?
+child=
+exit "$status"

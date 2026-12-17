@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -103,7 +102,9 @@ func TestCIMacOSRunsTheReleasesSigningScriptAndTheFullInstall(t *testing.T) {
 	for _, want := range []string{
 		"bash .github/scripts/node-darwin-build.sh",
 		"bash .github/scripts/macos-e2e-tests.sh",
+		"macos-ci-leftovers.sh claim-install",
 		"macos-ci-leftovers.sh check-install",
+		"macos-without-sudo.sh --restore",
 		"macos-ci-leftovers.sh clean-install",
 		"nodepack verify-darwin",
 		".github/scripts/macos-without-sudo.sh'",
@@ -149,31 +150,6 @@ func TestNodeDarwinBuildSignsAdHocWithTheRuntimeAndChecksWhatItMade(t *testing.T
 	}
 	if strings.Contains(script, "-s -w -X main.version") == false {
 		t.Error("the program does not carry its version")
-	}
-}
-
-func TestNodeDarwinBuildProducesAProgramWhoseSignatureHasTheRuntimeFlag(t *testing.T) {
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		t.Skip("only macOS on Apple silicon can sign the program")
-	}
-	needTools(t, "bash", "go", "codesign")
-	root, _ := filepath.Abs(filepath.Join("..", ".."))
-	out := filepath.Join(t.TempDir(), "taskto")
-	cmd := exec.Command("bash", filepath.Join(root, ".github", "scripts", "node-darwin-build.sh"), "v9.9.9", out)
-	cmd.Dir = root
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, output)
-	}
-	details, err := exec.Command("codesign", "-d", "--verbose=4", out).CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v\n%s", err, details)
-	}
-	if !regexp.MustCompile(`flags=0x[0-9a-f]+\([^)]*runtime`).Match(details) || !strings.Contains(string(details), "Identifier=ai.taskto.node") {
-		t.Errorf("the signature has no runtime flag or the wrong identifier:\n%s", details)
-	}
-	version, err := exec.Command(out, "--version").Output()
-	if err != nil || strings.TrimSpace(string(version)) != "v9.9.9" {
-		t.Errorf("the program says %q: %v", version, err)
 	}
 }
 
@@ -239,6 +215,7 @@ type e2eRun struct {
 	rules   string
 	probe   string
 	pty     string
+	noClaim bool
 }
 
 type e2eResult struct {
@@ -285,9 +262,13 @@ func runE2E(t *testing.T, run e2eRun) e2eResult {
 	if err := os.Mkdir(library, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	claim := filepath.Join(dir, "install.claim")
+	if !run.noClaim {
+		write("install.claim", "claimed\n", 0o600)
+	}
 	cmd := exec.Command("bash", filepath.Join(root, ".github", "scripts", "macos-e2e-tests.sh"), binary, program, program)
 	cmd.Env = append(os.Environ(), "PRIVILEGED_SUDO="+sudo, "E2E_ROOT_DIR="+library, "E2E_OWNER=", "E2E_PERSON=tester", "E2E_PTY="+pty,
-		"SUDOERS_FILE="+rules, "SUDOERS_DIR="+filepath.Join(dir, "sudoers.d"), "VISUDO="+visudo, "PERSON_SUDO_PROBE="+probe)
+		"TASKTO_CI_INSTALL_CLAIM="+claim, "SUDOERS_FILE="+rules, "SUDOERS_DIR="+filepath.Join(dir, "sudoers.d"), "VISUDO="+visudo, "PERSON_SUDO_PROBE="+probe)
 	out, err := cmd.CombinedOutput()
 	after, readErr := os.ReadFile(rules)
 	if readErr != nil {
@@ -429,6 +410,74 @@ exit 0
 	passing := runE2E(t, e2eRun{body: strings.Replace(dies, "exit 1\n", "", 1) + fullRunOutput, program: "exit 0\n"})
 	if passing.err == nil {
 		t.Errorf("a passing test that left its install behind was accepted:\n%s", passing.out)
+	}
+}
+
+func TestTheFullInstallScriptDoesNothingAndRemovesNothingWithoutTheJobsClaim(t *testing.T) {
+	needTools(t, "bash")
+	ran := "echo the test ran; exit 1\n"
+	uninstall := "echo the program ran >>\"$E2E_ROOT_DIR/program.log\"\nexit 0\n"
+	result := runE2E(t, e2eRun{body: ran + fullRunOutput, program: uninstall, noClaim: true})
+	if result.err == nil || strings.Contains(result.out, "the test ran") || !strings.Contains(result.out, "has not claimed") {
+		t.Errorf("a run with no claim was not refused before the test: %v\n%s", result.err, result.out)
+	}
+	entries, err := os.ReadDir(result.library)
+	if err != nil || len(entries) != 0 {
+		t.Errorf("a run with no claim touched the library: %v %v", entries, err)
+	}
+	if result.rules != rulesWithout {
+		t.Errorf("the rules changed:\n%s", result.rules)
+	}
+}
+
+func TestMacosWithoutSudoRestoreAloneUsesWhatAKilledRunLeftAndDoesNothingElse(t *testing.T) {
+	needTools(t, "bash")
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	script := filepath.Join(root, ".github", "scripts", "macos-without-sudo.sh")
+	dir := t.TempDir()
+	rules := filepath.Join(dir, "sudoers")
+	if err := os.WriteFile(rules, []byte(rulesWithout), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	backup := filepath.Join(dir, "backup")
+	env := append(os.Environ(), "SUDOERS_FILE="+rules, "SUDOERS_DIR="+filepath.Join(dir, "none"), "SUDOERS_BACKUP_DIR="+backup)
+	run := func(args ...string) (string, error) {
+		cmd := exec.Command("bash", append([]string{script}, args...)...)
+		cmd.Env = env
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := run("--restore"); err != nil {
+		t.Fatalf("a restore with no backup failed: %v\n%s", err, out)
+	}
+	if got, _ := os.ReadFile(rules); string(got) != rulesWithout {
+		t.Errorf("a restore with no backup changed the rules:\n%s", got)
+	}
+	if err := os.WriteFile(rules, []byte(strings.ReplaceAll(rulesWithout, "NOPASSWD: ", "")), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(backup, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"1.path": rules, "1.rules": rulesWithout, "2.path": filepath.Join(dir, "other"), "2.rules.partial": "half"} {
+		if err := os.WriteFile(filepath.Join(backup, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := run("--restore"); err != nil {
+		t.Fatalf("a restore of a killed run's backup failed: %v\n%s", err, out)
+	}
+	if got, _ := os.ReadFile(rules); string(got) != rulesWithout {
+		t.Errorf("the rules were not put back:\n%s", got)
+	}
+	if _, err := os.Stat(backup); !os.IsNotExist(err) {
+		t.Errorf("the backup was left after it was used: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "other")); !os.IsNotExist(err) {
+		t.Errorf("a half-written backup entry was restored: %v", err)
+	}
+	if out, err := run("--restore", "tester"); err == nil {
+		t.Errorf("a restore with another argument passed:\n%s", out)
 	}
 }
 

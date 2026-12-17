@@ -43,6 +43,32 @@ func TestTheFullInstallCountsATurnOnlyWhenTheSignedOutCLIAskedForALoginAsThePers
 	}
 }
 
+func TestTheFullInstallStartsEachRoundWithNoNodeStateAndRemovesWhatItMade(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	removeState, err := fullInstallClaimNodeState(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := fullInstallNodeState(home)
+	if err := os.MkdirAll(filepath.Join(state, "node"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, "node", "calls.jsonl"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fullInstallClaimNodeState(home); err == nil {
+		t.Error("a node state that was already there was claimed")
+	}
+	removeState()
+	if _, err := os.Lstat(state); !os.IsNotExist(err) {
+		t.Errorf("the round's node state was left: %v", err)
+	}
+	if _, err := fullInstallClaimNodeState(home); err != nil {
+		t.Errorf("the next round could not start: %v", err)
+	}
+}
+
 func TestTheFullInstallCountsTheNodeAsRestartedOnlyOnANewReservationAndANewProcess(t *testing.T) {
 	t.Parallel()
 	reg := NewRegistry()

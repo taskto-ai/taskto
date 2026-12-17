@@ -135,10 +135,15 @@ jobs:
           go test -c -o "$RUNNER_TEMP/nodes.test" ./internal/nodes
           go build -tags nospeechlib,taskto_ci_sip -o "$RUNNER_TEMP/taskto-tagged" ./cmd/taskto
           go build -tags nospeechlib -o "$RUNNER_TEMP/taskto-plain" ./cmd/taskto
+      - name: Refuse a runner where the node is already in use, and record that this job owns its names
+        run: bash .github/scripts/macos-ci-leftovers.sh claim-install
       - name: Install, pair, run a turn, restart the node, run another and uninstall, twice
         run: bash .github/scripts/macos-e2e-tests.sh "$RUNNER_TEMP/nodes.test" "$RUNNER_TEMP/taskto-tagged" "$RUNNER_TEMP/taskto-plain"
       - name: Check that the test removed the install it made
         run: bash .github/scripts/macos-ci-leftovers.sh check-install
+      - name: Put the runner's sudoers rules back, whatever happened to the test
+        if: always()
+        run: sudo bash .github/scripts/macos-without-sudo.sh --restore
       - name: Remove what the job made, the real install included, if the test could not
         if: always()
         run: bash .github/scripts/macos-ci-leftovers.sh clean-install

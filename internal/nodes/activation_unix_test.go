@@ -210,7 +210,7 @@ func (a *activation) connect() {
 func (a *activation) conversation() int64 {
 	a.t.Helper()
 	var id int64
-	if err := a.s.db.QueryRow(`INSERT INTO conversations (workspace_id, owner_id, agent_id) VALUES (1, ?, 1) RETURNING id`, a.node.UserID).Scan(&id); err != nil {
+	if err := a.s.db.QueryRow(`INSERT INTO conversations (workspace_id, owner_id, agent_id) VALUES (1, ?, (SELECT coalesce(max(agent_id), 0) + 1 FROM conversations)) RETURNING id`, a.node.UserID).Scan(&id); err != nil {
 		a.t.Fatal(err)
 	}
 	return id
