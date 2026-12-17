@@ -23,6 +23,7 @@ type windowsSession struct {
 	operations *cliworker.WindowsNode
 	noSignIn   bool
 	browser    bool
+	allowed    func() error
 	dir        string
 	policy     winsec.Private
 	lock       *os.File
@@ -200,7 +201,11 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 	handler := requireIdentity(account, api)
 	if s.browser {
 		var closeBrowser func()
-		handler, closeBrowser, err = NewWindowsBrowserAPI(account, filepath.Dir(s.dir), "", nil, api)
+		allowed := s.allowed
+		if allowed == nil {
+			allowed = func() error { return privcheck.CheckNode(windows.GetCurrentProcessToken()) }
+		}
+		handler, closeBrowser, err = newWindowsBrowserAPI(account, filepath.Dir(s.dir), "", nil, api, allowed)
 		if err != nil {
 			return err
 		}

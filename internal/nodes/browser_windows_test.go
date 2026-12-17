@@ -3,7 +3,9 @@ package nodes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,7 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
+
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/privcheck"
 )
 
 func browserCall(t *testing.T, cc *http.ClientConn, method, path, body string, headers map[string]string) (int, string) {
@@ -40,6 +45,7 @@ func browserSession(t *testing.T, browserOn bool) (*windowsSession, *http.Client
 	t.Helper()
 	s := testWindowsSession(t)
 	s.browser = browserOn
+	s.allowed = func() error { return privcheck.Ordinary(windows.GetCurrentProcessToken()) }
 	h := sessionHarness(t, s)
 	return s, h2Client(t, h.tunnel(1))
 }
@@ -158,5 +164,26 @@ func TestWindowsNodeBrowserEndToEndWithARealChrome(t *testing.T) {
 	}
 	if hits.Load() != 0 {
 		t.Fatal("a page on a private address was fetched")
+	}
+}
+
+func TestWindowsNodeBrowserIsRefusedWhenThePrivilegeCheckFails(t *testing.T) {
+	s := testWindowsSession(t)
+	s.browser = true
+	s.allowed = func() error { return privcheck.ErrToken }
+	gate, node := net.Pipe()
+	defer gate.Close()
+	done := make(chan error, 1)
+	go func() { done <- s.serve(t.Context(), node, "unknown") }()
+	if _, err := gate.Write(encodePinFrame(testAccount)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, privcheck.ErrToken) {
+			t.Fatalf("the session ended with %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the session served a browser the privilege check refused")
 	}
 }
