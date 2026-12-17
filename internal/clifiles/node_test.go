@@ -68,10 +68,15 @@ type nodeWorld struct {
 	bob   *fakeWorker
 }
 
-func newNodeWorld(t *testing.T) *nodeWorld {
+func newNodeWorld(t *testing.T, tweaks ...func(*clifiles.Options)) *nodeWorld {
 	t.Helper()
 	nw := &nodeWorld{nodes: &fakeNodes{nodes: map[int64]*nodeEntry{}}, alice: newFakeWorker(), bob: newFakeWorker()}
-	nw.world = newWorld(t, func(o *clifiles.Options) { o.Nodes = nw.nodes })
+	nw.world = newWorld(t, func(o *clifiles.Options) {
+		o.Nodes = nw.nodes
+		for _, tweak := range tweaks {
+			tweak(o)
+		}
+	})
 	for node, owner := range map[int64]int64{aliceNode: nw.world.alice, bobNode: nw.world.bob} {
 		nw.exec(`INSERT INTO nodes (id, user_id, identity, credential_hash, name, os, version, address, phrase, expires_at, confirmed_at)
 			VALUES (?, ?, ?, ?, 'laptop', 'linux', '1', 'x', 'one two three', 0, 1)`, node, owner, strings.Repeat("cd", 16), []byte(fmt.Sprintf("hash-%d", node)))

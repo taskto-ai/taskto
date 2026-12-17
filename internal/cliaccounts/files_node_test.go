@@ -178,3 +178,49 @@ func TestAComputerTurnGetsThePersonsFilesAndWhatTheAgentChangedIsSaved(t *testin
 		t.Fatal("the folder is still on the computer")
 	}
 }
+
+func TestAComputerTurnGetsALargeFileByResumableUploadAndItsHashIsChecked(t *testing.T) {
+	e := newTurnEnv(t)
+	n := e.realNode(e.owner.id, clitest.Scenario{})
+	e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	kb := knowledge.New(t.TempDir(), knowledge.Options{})
+	checker := access.New(e.db, nil)
+	var private int64
+	if err := e.db.QueryRow(`SELECT id FROM spaces WHERE workspace_id = ? AND owner_id = ?`, e.ws, e.owner.id).Scan(&private); err != nil {
+		t.Fatal(err)
+	}
+	sp, err := checker.Check(context.Background(), e.owner.id, private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	author := knowledge.Author{Name: "Owner", Email: "owner@example.com"}
+	large := strings.Repeat("0123456789abcdef", 1000)
+	for name, body := range map[string]string{"large.md": large, "small.md": "tiny"} {
+		if _, err := kb.Put(context.Background(), sp, name, []byte(body), "", author, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := clifiles.New(clifiles.Options{
+		DB: e.db, Spaces: checker, Knowledge: kb, Conversations: notShared{}, Nodes: e.svc.NodeFiles(), Account: e.svc.Account,
+		UploadAbove: 1000, UploadPause: -1,
+	})
+	t.Cleanup(files.Close)
+	e.svc.SetFiles(files)
+	conv := e.conversation(e.owner)
+	e.turn(conv, turnBody{Turn: "u1", CLI: "claude", Model: "default", Prompt: "hello"})
+	dir := n.filesDir(t, conv)
+	if b, err := os.ReadFile(filepath.Join(dir, "My files", "large.md")); err != nil || string(b) != large {
+		t.Fatalf("the large file on the computer: %d bytes, %v", len(b), err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "My files", "small.md")); err != nil || string(b) != "tiny" {
+		t.Fatalf("the small file on the computer: %q %v", b, err)
+	}
+	partial := filepath.Join(filepath.Dir(dir), ".partial")
+	if entries, _ := os.ReadDir(partial); len(entries) != 0 {
+		t.Fatalf("partial files are left: %v", entries)
+	}
+	sum := files.Finish(context.Background(), clifiles.Turn{Conversation: conv, User: e.owner.id, Workspace: e.ws, Agent: "Claude Code"})
+	if len(sum.Changes) != 0 {
+		t.Fatalf("a turn with no edits saved %+v", sum.Changes)
+	}
+}

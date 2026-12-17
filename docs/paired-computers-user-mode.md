@@ -432,7 +432,13 @@ is a resumable upload ([Slices](#slices), 7):
   that doesn't fit is a `507`, and the server waits and retries. Tests run concurrent starts and
   retries against the budget.
 
-On the server, the conversation's file preparation sends any file over 32 MiB this way. After a
+Built in slice 7 as above, with these details: the routes run in the node's own process through
+an `os.Root` of the conversation's directory (the node is the person's user in this mode), the
+finish links the file into place and refuses an existing one (`upload_exists`), so the server
+removes a changed file before it sends the new one and, after a finish whose answer was lost,
+removes it once and finishes again. The settings are `files.max_upload` and `files.max_staging`
+in `node.json`. The Windows node answers `unavailable` until its slice. On the server, the
+conversation's file preparation sends any file over 32 MiB this way. After a
 dropped tunnel it asks for the offset and resumes. The bytes come from the server's own storage,
 and the server checks the SHA-256 it sends against what it stored. The node checks it again at
 `finish`. Downloads from the working folder (`collect`) keep the tar stream; only uploads are
