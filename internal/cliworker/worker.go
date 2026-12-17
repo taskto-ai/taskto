@@ -644,6 +644,14 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 		rolloutStart = w.rolloutSize(ctx, t.acct, spec.Slot, spec.Session)
 	}
 	c := turnCommand(spec)
+	var agy *AntigravityTurn
+	if spec.CLI == Antigravity {
+		turn, refusal, ok := w.planAntigravity(ctx, t, bin, spec)
+		if !ok {
+			return refusal, false
+		}
+		agy, c = &turn, command{args: turn.Args}
+	}
 	req := helperRequest{
 		Op: "exec", CLI: spec.CLI, Slot: spec.Slot, Proxy: spec.Proxy, Tools: spec.Tools, Bin: bin, Args: c.args, Conversation: spec.Conversation, PromptFile: c.promptFile, Permissions: spec.Permissions,
 	}
@@ -666,6 +674,8 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 			return failed("%v", err)
 		}
 		defer stdin.Close()
+	} else if agy != nil {
+		cmd.Stdin = io.MultiReader(bytes.NewReader(header), bytes.NewReader(agy.Stdin))
 	} else {
 		cmd.Stdin = io.MultiReader(bytes.NewReader(header), strings.NewReader(spec.Prompt))
 	}
@@ -742,7 +752,7 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 	}()
 
 	var session string
-	p := newParser(spec.CLI, func(e Event) {
+	sink := func(e Event) {
 		if e.Type == EventSession {
 			if session == "" {
 				session = e.Session
@@ -752,12 +762,18 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 			w.sessionNamed()
 		}
 		t.emit(e)
-	})
+	}
+	p := newParser(spec.CLI, sink)
+	var agyOut bytes.Buffer
 	var acpDone Event
 	var bypassed atomic.Bool
 	linesDone := make(chan struct{})
 	go func() {
 		defer close(linesDone)
+		if agy != nil {
+			collectAntigravity(stdout, &agyOut)
+			return
+		}
 		if stdin != nil {
 			acpDone = w.exchangeOpenCode(exchangeCtx, t, spec, stdout, stdin, header, p.emit, func() {
 				bypassed.Store(true)
@@ -817,6 +833,9 @@ func (w *Worker) runCLI(ctx context.Context, t *Turn, bin string, spec TurnSpec)
 			acpDone.Status, acpDone.Text = StatusFailed, "OpenCode exited unsuccessfully"
 		}
 		return acpDone, false
+	}
+	if agy != nil {
+		return w.antigravityDone(ctx, *agy, spec, agyOut.Bytes(), exitCode(waitErr), stderr.String(), stopped, sink), false
 	}
 	if spec.CLI == Codex {
 		thread := session

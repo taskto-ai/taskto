@@ -117,6 +117,18 @@ func (a AntigravityAccount) Catalog(r io.Reader) (AntigravityCatalog, error) {
 	return AntigravityCatalog{account: a, models: models}, nil
 }
 
+func (c AntigravityCatalog) defaultModel(model string) string {
+	if model != "" {
+		return model
+	}
+	for _, m := range c.models {
+		if agyModelGroup(m) != agyUnknown {
+			return m
+		}
+	}
+	return ""
+}
+
 type AntigravityTurn struct {
 	AntigravityCommand
 	directory string
@@ -173,3 +185,11 @@ func (a AntigravityAccount) planTurnModels(s TurnSpec, models []string, haveCata
 		model:              s.Model, session: s.Session,
 	}, nil
 }
+
+const (
+	agyConfirmEvery     = 3 * time.Second
+	agyConfirmWindow    = 2 * time.Minute
+	agyCodeStatusExit   = "antigravity_status_exit"
+	agyCodeUsageUnknown = "antigravity_usage_unrecognized"
+	agyCodeCatalogBad   = "antigravity_models_unrecognized"
+)

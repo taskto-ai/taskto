@@ -56,6 +56,8 @@ var signInHosts = map[CLI][]string{
 	Claude: {"claude.ai", "claude.com", "anthropic.com"},
 	Codex:  {"auth.openai.com", "chatgpt.com", "openai.com"},
 	Grok:   {"x.ai", "grok.com"},
+
+	Antigravity: {"accounts.google.com", "antigravity.google"},
 }
 
 func loginCommand(cli CLI) []string {
@@ -64,6 +66,8 @@ func loginCommand(cli CLI) []string {
 		return []string{"auth", "login", "--claudeai"}
 	case Codex:
 		return []string{"login", "--device-auth"}
+	case Antigravity:
+		return []string{"acp", "--login"}
 	default:
 		return []string{"login", "--device-auth"}
 	}
@@ -189,7 +193,7 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
 	l := &Login{
 		acct: acct, cli: cli, slot: slot, cancel: cancel, done: make(chan struct{}), ready: make(chan struct{}), private: w.node != nil,
-		info: LoginInfo{CLI: cli, Slot: slot, State: LoginStarting, StartedAt: started, NeedsCode: cli == Claude},
+		info: LoginInfo{CLI: cli, Slot: slot, State: LoginStarting, StartedAt: started, NeedsCode: cli.takesLoginCode()},
 	}
 	w.logins[key] = l
 	w.loginRuns[l] = struct{}{}
@@ -248,6 +252,13 @@ func (w *Worker) submitCode(l *Login, code string) error {
 	if !valid {
 		return ErrBadCode
 	}
+	if l.cli == Antigravity {
+		input, err := AntigravityLoginInput(code)
+		if err != nil {
+			return err
+		}
+		code = strings.TrimSuffix(string(input), "\n")
+	}
 	l.wmu.Lock()
 	defer l.wmu.Unlock()
 	l.mu.Lock()
@@ -262,7 +273,31 @@ func (w *Worker) submitCode(l *Login, code string) error {
 		}
 		return err
 	}
+	if l.cli == Antigravity {
+		go w.confirmAfterCode(l)
+	}
 	return nil
+}
+
+func (w *Worker) confirmAfterCode(l *Login) {
+	deadline := time.After(agyConfirmWindow)
+	for {
+		select {
+		case <-deadline:
+			return
+		case <-l.done:
+			return
+		case <-time.After(agyConfirmEvery):
+		}
+		ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), holdsRecord{}, true), 20*time.Second)
+		st, err := w.status(ctx, l.acct, l.cli, l.slot)
+		cancel()
+		if err == nil && st.LoggedIn {
+			l.finish(LoginConnected, "")
+			l.cancel()
+			return
+		}
+	}
 }
 
 func LoginCode(code string) (string, bool) {
@@ -441,10 +476,10 @@ func (l *Login) output(b []byte) {
 			l.info.URL, l.info.URLTrusted = u, trusted
 		}
 	}
-	if l.cli != Claude && l.info.Code == "" {
+	if !l.cli.takesLoginCode() && l.info.Code == "" {
 		l.info.Code = oneTimeCode(text)
 	}
-	complete := l.info.URL != "" && (l.cli == Claude || l.info.Code != "")
+	complete := l.info.URL != "" && (l.cli.takesLoginCode() || l.info.Code != "")
 	active := l.info.State == LoginStarting || l.info.State == LoginWaiting
 	if l.private && complete && active && !challengeShowable(l.info) {
 		l.info.State, l.info.URL, l.info.Code, l.info.Message = LoginFailed, "", "", ""
@@ -602,6 +637,24 @@ func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slo
 		default:
 			return AuthStatus{}, err
 		}
+	case Antigravity:
+		_, _, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "--status"}, Record: w.loginRecord("login", cli, slot), Probe: probe})
+		code, exited := exitCodeOf(err)
+		if err == nil {
+			code, exited = 0, true
+		}
+		if !exited {
+			return AuthStatus{}, err
+		}
+		st, serr := AntigravityLoginStatus(code)
+		if serr != nil {
+			slog.Warn("cliworker: unexpected status exit", "cli", cli, "code", agyCodeStatusExit)
+			return AuthStatus{}, serr
+		}
+		if st.LoggedIn {
+			st.Method = "google"
+		}
+		return st, nil
 	default:
 		out, _, err := w.runQuick(ctx, acct, helperRequest{Op: "authfile", CLI: cli, Slot: slot})
 		if err != nil {

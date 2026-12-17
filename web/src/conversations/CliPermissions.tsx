@@ -166,7 +166,9 @@ export function CliPermissionsChip({
       on &&
       !(await confirm({
         title: t('conversations.allowAll.title', { cli: CLI_PRODUCTS[cli] }),
-        body: t('conversations.allowAll.confirm', { cli: CLI_PRODUCTS[cli] }),
+        body: t(cli === 'antigravity' ? 'conversations.allowAll.confirmAlways' : 'conversations.allowAll.confirm', {
+          cli: CLI_PRODUCTS[cli],
+        }),
         confirmLabel: t('conversations.allowAll.confirmButton'),
         tone: 'danger',
       }))
@@ -207,6 +209,9 @@ export function CliPermissionsChip({
         </MenuList>
       </Menu>
       {allowAll && <span className="ui-chat-model-note">{t('conversations.allowAll.on')}</span>}
+      {!allowAll && cli === 'antigravity' && (
+        <span className="ui-chat-model-note">{t('conversations.allowAll.needed', { cli: CLI_PRODUCTS[cli] })}</span>
+      )}
       {error && (
         <span role="alert" className="ui-chat-model-note" data-tone="danger">
           {error}

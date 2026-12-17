@@ -48,6 +48,7 @@ const WINDOWS: Record<string, Key> = {
   seven_day: 'settings.cliAccounts.limits.weekly',
   seven_day_opus: 'settings.cliAccounts.limits.weeklyOpus',
   seven_day_sonnet: 'settings.cliAccounts.limits.weeklySonnet',
+  'gemini-weekly': 'settings.cliAccounts.limits.weeklyGemini',
 }
 
 function minutes(m: number): string {

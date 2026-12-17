@@ -86,7 +86,7 @@ var (
 	conversationRoles    = oneOf("viewer", "participant")
 	modes                = oneOf("own_else_shared", "own", "shared")
 	clis                 = oneOf("claude", "codex", "grok")
-	personalCLIs         = oneOf("opencode")
+	personalCLIs         = oneOf("opencode", "antigravity")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
 	integrationKinds     = oneOf("payments", "files", "messages")
 	dataSourceKinds      = oneOf("storage_usage", "conversations", "ai_usage", "host_metrics")

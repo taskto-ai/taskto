@@ -25,19 +25,25 @@ const OpenCode = openCode
 
 var CLIs = []CLI{Claude, Codex, Grok}
 
-var Binaries = []CLI{Claude, Codex, Grok, openCode}
+var Binaries = []CLI{Claude, Codex, Grok, openCode, Antigravity}
 
 func (c CLI) Valid() bool {
 	switch c {
-	case Claude, Codex, Grok:
+	case Claude, Codex, Grok, Antigravity:
 		return true
 	}
 	return false
 }
 
+func (c CLI) OnComputer() bool { return c.Valid() && c != Antigravity }
+
+func (c CLI) takesLoginCode() bool { return c == Claude || c == Antigravity }
+
+func (c CLI) NeedsContainer() bool { return c == Antigravity }
+
 func (c CLI) Runs() bool { return c.Valid() || c == openCode }
 
-func (c CLI) namesItsSession() bool { return c == Codex || c == openCode }
+func (c CLI) namesItsSession() bool { return c == Codex || c == openCode || c == Antigravity }
 
 func (c CLI) Name() string {
 	switch c {
@@ -49,6 +55,8 @@ func (c CLI) Name() string {
 		return "Grok Build"
 	case openCode:
 		return "OpenCode"
+	case Antigravity:
+		return "Antigravity"
 	}
 	return string(c)
 }
