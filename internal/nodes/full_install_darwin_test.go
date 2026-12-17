@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"os/exec"
@@ -18,10 +19,13 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/cliworker/clitest"
 )
 
 const (
 	fullInstallEnv     = "TASKTO_MACOS_E2E"
+	fullInstallPerson  = "TASKTO_E2E_PERSON"
 	fullInstallProgram = "TASKTO_E2E_PROGRAM"
 	fullInstallPlain   = "TASKTO_E2E_PLAIN_PROGRAM"
 	fullInstallWait    = 120 * time.Second
@@ -49,17 +53,27 @@ func (b *lockedBuffer) String() string {
 
 func TestFullInstall(t *testing.T) {
 	if os.Getenv(fullInstallEnv) != "1" {
-		t.Skip("the macOS full-install job sets TASKTO_MACOS_E2E=1 and runs this as the runner's own user")
+		t.Skip("the macOS full-install job sets TASKTO_MACOS_E2E=1 and runs this as root through macos-without-sudo.sh")
 	}
-	if os.Geteuid() == 0 {
-		t.Fatal("this runs as the person and asks sudo for each privileged step")
+	if os.Geteuid() != 0 {
+		t.Fatal("this runs as root, which is what sudo taskto node install is, for the account in " + fullInstallPerson)
 	}
 	program := fullInstallPath(t, fullInstallProgram)
 	plain := fullInstallPath(t, fullInstallPlain)
-	person, err := user.Current()
+	person, err := user.Lookup(os.Getenv(fullInstallPerson))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Run("the person cannot run sudo without a password", func(t *testing.T) {
+		out, err := exec.Command("sudo", "-n", "-u", person.Username, "/usr/bin/sudo", "-n", "true").CombinedOutput()
+		if err == nil {
+			t.Fatalf("%s runs sudo without a password, which the node refuses to start for:\n%s", person.Username, out)
+		}
+		listing, _ := exec.Command("sudo", "-n", "-u", person.Username, "/usr/bin/sudo", "-n", "-l").Output()
+		if strings.Contains(string(listing), "NOPASSWD") {
+			t.Fatalf("%s's sudo rules list NOPASSWD:\n%s", person.Username, listing)
+		}
+	})
 	t.Run("a Mac with System Integrity Protection off is refused", func(t *testing.T) {
 		reply, _ := exec.Command(csrutilPath, "status").Output()
 		if string(reply) == sipEnabledReply {
@@ -95,12 +109,12 @@ func fullInstallRoot(program string, args ...string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	command := append([]string{"-I", "-c", ptyRunner, "sudo", "-n", program}, args...)
+	command := append([]string{"-I", "-c", ptyRunner, program}, args...)
 	out, err := exec.Command(python, command...).CombinedOutput()
 	return string(out), err
 }
 
-func fullInstallFakeCLIs(t *testing.T, home string) {
+func fullInstallFakeCLIs(t *testing.T, person *user.User, uid, gid int) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
@@ -110,9 +124,22 @@ func fullInstallFakeCLIs(t *testing.T, home string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(home, ".local", "bin")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
+	dir := filepath.Join(person.HomeDir, ".local", "bin")
+	var missing []string
+	for d := dir; d != person.HomeDir; d = filepath.Dir(d) {
+		if _, err := os.Lstat(d); err == nil {
+			break
+		}
+		missing = append(missing, d)
+	}
+	for i := len(missing) - 1; i >= 0; i-- {
+		if err := os.Mkdir(missing[i], 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chown(missing[i], uid, gid); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Remove(missing[i]) })
 	}
 	for _, name := range []string{"claude", "codex", "grok"} {
 		path := filepath.Join(dir, name)
@@ -120,6 +147,9 @@ func fullInstallFakeCLIs(t *testing.T, home string) {
 			t.Fatalf("%s is already there, and this test will not replace a program of the person's", path)
 		}
 		if err := os.WriteFile(path, data, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chown(path, uid, gid); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Remove(path) })
@@ -131,12 +161,16 @@ func fullInstallRound(t *testing.T, program string, person *user.User) {
 	e.s.now = time.Now
 	a := &activation{tunnelEnv: e, t: t, ended: make(chan error, 1)}
 	a.wireServer()
-	fullInstallFakeCLIs(t, person.HomeDir)
 	parsed, err := strconv.ParseUint(person.Uid, 10, 32)
 	if err != nil {
 		t.Fatal(err)
 	}
 	uid := uint32(parsed & math.MaxUint32)
+	group, err := strconv.ParseUint(person.Gid, 10, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullInstallFakeCLIs(t, person, int(uid), int(group&math.MaxUint32))
 	t.Cleanup(func() { _, _ = fullInstallRoot(program, "node", "uninstall") })
 
 	if out, err := fullInstallRoot(program, "node", "install", "--user", person.Username); err != nil {
@@ -146,7 +180,7 @@ func fullInstallRound(t *testing.T, program string, person *user.User) {
 		t.Fatalf("a second install of an installed node succeeded:\n%s", out)
 	}
 
-	pair := exec.Command("sudo", "-n", program, "node", "pair", "--server", e.srv.URL, "--code", e.code(1), "--name", "ci-mac")
+	pair := exec.Command(program, "node", "pair", "--server", e.srv.URL, "--code", e.code(1), "--name", "ci-mac")
 	var paired lockedBuffer
 	pair.Stdout, pair.Stderr = &paired, &paired
 	if err := pair.Start(); err != nil {
@@ -161,7 +195,7 @@ func fullInstallRound(t *testing.T, program string, person *user.User) {
 	}()
 	t.Cleanup(func() {
 		if !pairOver.Load() {
-			_ = exec.Command("sudo", "-n", "kill", strconv.Itoa(pair.Process.Pid)).Run()
+			_ = pair.Process.Kill()
 		}
 	})
 
@@ -185,16 +219,22 @@ func fullInstallRound(t *testing.T, program string, person *user.User) {
 	eventuallyWithin(t, fullInstallWait, "the real gate to connect the real node's tunnel", func() bool { return e.s.Online(node.NodeID) })
 	a.node = node
 	a.account = cliowner.Account{User: node.UserID, Identity: node.Identity}
-	fullInstallTurn(t, a, node)
+	a.addCLIAccount()
+	fullInstallTurn(t, a, node, person, int(uid), "t1")
 
 	before := fullInstallNodePID(t, uid)
+	oldTunnel := e.s.reg.Current(node.NodeID)
+	if oldTunnel == nil {
+		t.Fatal("the gate's tunnel has no reservation to compare the restarted node's with")
+	}
 	if err := syscall.Kill(before, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
-	eventuallyWithin(t, fullInstallWait, "the supervisor to start the node again and the gate to take it", func() bool {
+	eventuallyWithin(t, fullInstallWait, "the supervisor to start the node again and a new tunnel reservation to take its place", func() bool {
 		after, err := fullInstallJobPID(uid)
-		return err == nil && after != before && e.s.Online(node.NodeID)
+		return err == nil && fullInstallRestarted(oldTunnel, e.s.reg.Current(node.NodeID), before, after) && e.s.Online(node.NodeID)
 	})
+	fullInstallTurn(t, a, node, person, int(uid), "t2")
 
 	if out, err := fullInstallRoot(program, "node", "doctor"); err != nil {
 		t.Fatalf("doctor: %v\n%s", err, out)
@@ -216,18 +256,91 @@ func fullInstallRound(t *testing.T, program string, person *user.User) {
 	}
 }
 
-func fullInstallTurn(t *testing.T, a *activation, node PairedNode) {
+func fullInstallTurn(t *testing.T, a *activation, node PairedNode, person *user.User, uid int, turn string) {
 	t.Helper()
-	a.addCLIAccount()
 	conversation := a.conversation()
-	res := awaitTurn(t, a.startTurn(t.Context(), conversation, "t1", "hello"))
-	if res.code != 200 || !strings.Contains(res.body, "Please run /login") {
-		t.Fatalf("the turn did not run the program in the person's folder: %d\n%s", res.code, res.body)
+	prompt := "hello from " + turn
+	res := awaitTurn(t, a.startTurn(t.Context(), conversation, turn, prompt))
+	if res.code != 200 {
+		t.Fatalf("the turn answered %d:\n%s", res.code, res.body)
 	}
 	var ran int
-	if err := a.s.db.QueryRow(`SELECT count(*) FROM node_turns WHERE node_id = ? AND turn_id = ?`, node.NodeID, fmt.Sprintf("c%d-t1", conversation)).Scan(&ran); err != nil || ran != 1 {
+	if err := a.s.db.QueryRow(`SELECT count(*) FROM node_turns WHERE node_id = ? AND turn_id = ?`, node.NodeID, fmt.Sprintf("c%d-%s", conversation, turn)).Scan(&ran); err != nil || ran != 1 {
 		t.Fatalf("the server's record of the turn: %d %v", ran, err)
 	}
+	var calls []clitest.Call
+	for _, dir := range fullInstallCallDirs(t, person.HomeDir) {
+		calls = append(calls, clitest.Calls(t, dir)...)
+	}
+	for _, problem := range fullInstallTurnProblems(res.events, calls, prompt, uid, person.HomeDir) {
+		t.Error(problem + "\n" + res.body)
+	}
+}
+
+func fullInstallTurnProblems(events []cliworker.Event, calls []clitest.Call, prompt string, uid int, home string) []string {
+	var problems []string
+	if loginRequiredIndex(events) < 0 {
+		problems = append(problems, "the signed-out CLI's turn did not end in a login-required event")
+	}
+	var mine []clitest.Call
+	for _, call := range calls {
+		if strings.Contains(call.Prompt, prompt) {
+			mine = append(mine, call)
+		}
+	}
+	if len(mine) != 1 {
+		return append(problems, fmt.Sprintf("the fake CLI recorded %d calls with the prompt %q, want 1", len(mine), prompt))
+	}
+	if mine[0].UID != uid {
+		problems = append(problems, fmt.Sprintf("the turn ran as uid %d, want the person's %d", mine[0].UID, uid))
+	}
+	if !withinDirectory(home, mine[0].Dir) {
+		problems = append(problems, fmt.Sprintf("the turn ran in %s, which is not in the person's home %s", mine[0].Dir, home))
+	}
+	return problems
+}
+
+func withinDirectory(root, path string) bool {
+	if real, err := filepath.EvalSymlinks(root); err == nil {
+		root = real
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func fullInstallRestarted(old, current *Reservation, before, after int) bool {
+	return current != nil && current != old && after > 0 && after != before
+}
+
+func loginRequiredIndex(events []cliworker.Event) int {
+	for i, event := range events {
+		if event.Type == cliworker.EventLoginRequired {
+			return i
+		}
+	}
+	return -1
+}
+
+func fullInstallCallDirs(t *testing.T, home string) []string {
+	t.Helper()
+	var dirs []string
+	root := filepath.Join(home, "Library", "Application Support", "taskto")
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.Type().IsRegular() && entry.Name() == "calls.jsonl" {
+			dirs = append(dirs, filepath.Dir(path))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dirs
 }
 
 func fullInstallJobPID(uid uint32) (int, error) {

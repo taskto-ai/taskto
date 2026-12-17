@@ -79,7 +79,16 @@ environment `node-release`, and uploads to that release what a paired computer n
   `.github/scripts/node-release.sh`; the `darwin/arm64` program is built and signed ad hoc with the
   hardened runtime on a macOS runner by the workflow's `node-darwin` job
   (`.github/scripts/node-darwin-build.sh`, also run by CI macOS as a dry run), and `node-release.sh`
-  refuses to pack that target from any other program. Developer ID signing and notarization come later;
+  refuses to pack that target from any other program: the signing job outputs the SHA-256 of the
+  program it verified, `node-assets` passes it as `NODE_RELEASE_DARWIN_SHA256`, and
+  `go run ./.github/scripts/nodepack verify-darwin` (`internal/darwinsign`, which reads the signature
+  itself, so the Linux runner needs no `codesign`) refuses a file whose digest differs, that is not a
+  Mach-O program for Apple silicon, whose signature is missing or whose page hashes no longer match its
+  bytes, that lacks the hardened runtime or the identifier `ai.taskto.node`, that has `get-task-allow`,
+  or that carries a mark of CI's build with the faked System Integrity Protection reply. The signing
+  job keeps the program as the artifact `node-darwin-arm64` for 30 days, not one, because the
+  `node-release` environment waits for a reviewer: an approval given late still finds the exact program
+  that was verified, and one given after the 30 days fails the job because the program is gone. Developer ID signing and notarization come later;
 - `SHA256SUMS`, with the archives and the two installers;
 - `manifest.json` and `manifest.json.sig`: the version, the protocol, the times it was
   published and expires (400 days) and each file's name, size and SHA-256, and a detached Ed25519

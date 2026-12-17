@@ -143,6 +143,8 @@ jobs:
     needs: release
     runs-on: macos-15
     timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.verified.outputs.sha256 }}
     env:
       VERSION: ${{ inputs.version }}
     steps:
@@ -157,13 +159,19 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/node-darwin"
           bash .github/scripts/node-darwin-build.sh "$VERSION" "$RUNNER_TEMP/node-darwin/taskto"
+      - name: Take the SHA-256 of the program that was verified, and check it with the packer's own reader
+        id: verified
+        run: |
+          sha256=$(shasum -a 256 "$RUNNER_TEMP/node-darwin/taskto" | cut -d' ' -f1)
+          go run ./.github/scripts/nodepack verify-darwin -file "$RUNNER_TEMP/node-darwin/taskto" -sha256 "$sha256"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
       - name: Keep the signed program for the node-assets job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: node-darwin-arm64
           path: ${{ runner.temp }}/node-darwin/taskto
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 30
 
   node-assets:
     name: Build, sign and upload the node's release assets
@@ -195,6 +203,7 @@ jobs:
       - name: Build the archives, the checksums, the installers and the signed manifest
         env:
           NODE_RELEASE_DARWIN_BINARY: ${{ runner.temp }}/node-darwin/taskto
+          NODE_RELEASE_DARWIN_SHA256: ${{ needs.node-darwin.outputs.sha256 }}
         run: |
           mkdir "$RUNNER_TEMP/node-assets"
           bash .github/scripts/node-release.sh "$VERSION" "$RUNNER_TEMP/node-assets"

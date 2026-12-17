@@ -2,8 +2,10 @@
 #
 # What the privileged macOS tests may leave behind, and how the job finds and removes it.
 #
-#   macos-ci-leftovers.sh check   fails if a test-made user, group or directory is left
-#   macos-ci-leftovers.sh clean   removes every one it can, then runs the check
+#   macos-ci-leftovers.sh check           fails if a test-made user, group or directory is left
+#   macos-ci-leftovers.sh clean           removes every one it can, then runs the check
+#   macos-ci-leftovers.sh check-install   the check, and also fails if the node's real install is left
+#   macos-ci-leftovers.sh clean-install   the clean, and also removes the node's real install
 #
 # Every name the tests make starts with _taskto-ci- (users and groups, and the directories
 # under /Library/Application Support) or taskto-ci- (the directories directly in /Library,
@@ -14,6 +16,13 @@
 # is told apart from its errors (2 and above), and every deletion is attempted before the
 # script fails. The runner's session domain may not exist, and then no job can be in it: only
 # launchctl's status 112 (no such domain) says so, and any other failure of the probe fails the script.
+#
+# The full-install job installs the node under its production names (the label ai.taskto.node and its
+# session job, the role account _taskto-node, the plist, log and newsyslog entry, the directories under
+# /Library/Application Support/taskto and the two run directories), which none of the patterns above
+# match, and which a test failing halfway can leave. Only that job asks for the -install modes, on a
+# runner that is thrown away after it: a mode without the suffix never touches them, and the two
+# privileged jobs, which run the production names against nothing, never ask for them.
 
 set -euo pipefail
 
@@ -22,6 +31,10 @@ directory_roots=("/Library" "/Library/Application Support" "/Library/LaunchDaemo
 directory_patterns=('^taskto-ci-[A-Za-z0-9-]+$' '^_taskto-ci-[A-Za-z0-9-]+$' '^taskto-ci-[A-Za-z0-9.-]+$' '^taskto-ci-[A-Za-z0-9.-]+$' '^taskto-ci-[A-Za-z0-9.-]+$' '^taskto-ci-[A-Za-z0-9.-]+$')
 job_pattern='^taskto-ci-[A-Za-z0-9.-]+$'
 session_domain="gui/$(id -u)"
+
+production_label=ai.taskto.node
+production_account=_taskto-node
+production_files=("/Library/LaunchDaemons/$production_label.plist" "/Library/Logs/taskto-node.log" "/etc/newsyslog.d/$production_label.conf" "/Library/Application Support/taskto/node" "/Library/Application Support/taskto/node-gate.noindex" "/private/var/run/taskto-node" "/private/var/run/taskto-gate")
 
 failures=0
 
@@ -103,6 +116,104 @@ remove_jobs() {
       fi
     done <<<"$names"
   done
+}
+
+loaded_job() {
+  local target=$1 status=0
+  sudo launchctl print "$target" >/dev/null 2>&1 || status=$?
+  case "$status" in
+    0) return 0 ;;
+    112 | 113) return 1 ;;
+    *)
+      echo "could not tell whether $target is loaded: launchctl exited with status $status" >&2
+      return 2
+      ;;
+  esac
+}
+
+production_jobs() {
+  local target status
+  for target in "system/$production_label" "$session_domain/$production_label.session"; do
+    status=0
+    loaded_job "$target" || status=$?
+    case "$status" in
+      0) echo "$target" ;;
+      1) ;;
+      *) return 2 ;;
+    esac
+  done
+}
+
+production_account_present() {
+  local listing status=0
+  if ! listing=$(dscl . -list /Users); then
+    echo "could not list /Users" >&2
+    return 2
+  fi
+  grep -q -x -- "$production_account" <<<"$listing" || status=$?
+  [ "$status" -le 1 ] || return 2
+  return "$status"
+}
+
+remove_production() {
+  local target path status kind
+  for target in "system/$production_label" "$session_domain/$production_label.session"; do
+    status=0
+    loaded_job "$target" || status=$?
+    case "$status" in
+      0) sudo launchctl bootout "$target" || fail "could not boot out $target" ;;
+      1) ;;
+      *) fail "could not check $target to clean it" ;;
+    esac
+  done
+  for path in "${production_files[@]}"; do
+    if [ -e "$path" ] || [ -L "$path" ]; then
+      sudo rm -rf -- "$path" || fail "could not remove $path"
+    fi
+  done
+  sudo rmdir "/Library/Application Support/taskto" 2>/dev/null || true
+  status=0
+  production_account_present || status=$?
+  case "$status" in
+    0)
+      for kind in Users Groups; do
+        sudo dscl . -delete "/$kind/$production_account" || fail "could not delete /$kind/$production_account"
+      done
+      ;;
+    1) ;;
+    *) fail "could not check /Users to clean the node's account" ;;
+  esac
+}
+
+report_production() {
+  local label=$1 found=0 path jobs status=0
+  jobs=$(production_jobs) || status=$?
+  if [ "$status" -ne 0 ]; then
+    fail "could not check the node's jobs"
+  elif [ -n "$jobs" ]; then
+    echo "$label as jobs:" >&2
+    sed 's/^/  /' <<<"$jobs" >&2
+    found=1
+  fi
+  for path in "${production_files[@]}"; do
+    if [ -e "$path" ] || [ -L "$path" ]; then
+      echo "$label: $path" >&2
+      found=1
+    fi
+  done
+  status=0
+  production_account_present || status=$?
+  case "$status" in
+    0)
+      echo "$label: the account $production_account" >&2
+      found=1
+      ;;
+    1) ;;
+    *) fail "could not check /Users for the node's account" ;;
+  esac
+  if [ "$found" -ne 0 ]; then
+    failures=1
+  fi
 }
 
 report_leftovers() {
@@ -190,8 +301,20 @@ clean)
   remove_directories
   report_leftovers "still there after the cleanup"
   ;;
+check-install)
+  report_leftovers "left by the tests"
+  report_production "left by the install"
+  ;;
+clean-install)
+  remove_production
+  remove_jobs
+  remove_records
+  remove_directories
+  report_leftovers "still there after the cleanup"
+  report_production "still there after the cleanup"
+  ;;
 *)
-  echo "usage: $0 check|clean" >&2
+  echo "usage: $0 check|clean|check-install|clean-install" >&2
   exit 64
   ;;
 esac
