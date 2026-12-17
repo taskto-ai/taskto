@@ -185,6 +185,42 @@ test('a leading heading may come after blank lines, and its styling is kept', as
   await waitFor(() => expect(document.title).toBe('Other'))
 })
 
+test('a setext opening heading is the title once, and a later heading stays in the body', async () => {
+  fakeFetch({ [`GET ${PATH}`]: page('Launch plan\n===========\n\nThe plan.\n\n# Steps\n\nGo.', 'Other') })
+  render(<PublicPageScreen token="token-one" />)
+  await screen.findByText('The plan.')
+  expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Launch plan'])
+  expect(screen.getAllByText('Launch plan')).toHaveLength(1)
+  expect(screen.getByRole('heading', { level: 2, name: 'Steps' })).toBeTruthy()
+  expect(screen.queryByText(/=====/)).toBeNull()
+})
+
+test('a setext opening heading alone is the title, with nothing of it left in the body', async () => {
+  fakeFetch({ [`GET ${PATH}`]: page('Launch plan\n-----------\n\nThe plan.', 'Other') })
+  const { container } = render(<PublicPageScreen token="token-one" />)
+  await screen.findByText('The plan.')
+  expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Launch plan'])
+  expect(screen.getAllByText('Launch plan')).toHaveLength(1)
+  expect(container.querySelector('hr')).toBeNull()
+})
+
+test('a bundled image in the opening heading is drawn in the page title', async () => {
+  fakeFetch({
+    [`GET ${PATH}`]: {
+      body: {
+        kind: 'document',
+        title: 'Plan',
+        content: '# ![logo](logo.png) Plan\n\nText.',
+        updated_at: '2026-11-29T10:00:00Z',
+        files: [{ name: 'logo.png', type: 'image/png', data: 'iVBORw0KGgo=' }],
+      },
+    },
+  })
+  const { container } = render(<PublicPageScreen token="token-one" />)
+  await screen.findByText('Text.')
+  expect(container.querySelector('h1 img')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=')
+})
+
 test('the password page names what it is without the creation rule, and says a wrong password', async () => {
   fakeFetch({
     [`GET ${PATH}`]: { status: 401, body: { code: 'publication_password_required' } },
