@@ -95,23 +95,27 @@ func TestWindowsNodeBrowserEndsTheSessionWhenThePrivilegeCheckFailsAfterSetup(t 
 		t.Fatalf("before the policy changed: %d", status)
 	}
 	refuse.Store(true)
-	if status, _ := browserCall(t, cc, http.MethodGet, "/browser/users/7", "", paired); status != http.StatusNotFound {
-		t.Fatalf("after the policy changed: %d", status)
-	}
-	awaitGate(t, "the session to end", func() bool {
+	probe := func(path string) (int, bool) {
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://node/health", nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://node"+path, nil)
 		if err != nil {
-			return true
+			t.Fatal(err)
 		}
 		req.Header.Set(IdentityHeader, testAccount.Identity)
 		resp, err := cc.RoundTrip(req)
 		if err != nil {
-			return true
+			return 0, false
 		}
 		_ = resp.Body.Close()
-		return false
+		return resp.StatusCode, true
+	}
+	if status, answered := probe("/browser/users/7"); answered && status != http.StatusNotFound {
+		t.Fatalf("after the policy changed: %d", status)
+	}
+	awaitGate(t, "the session to end", func() bool {
+		_, answered := probe("/health")
+		return !answered
 	})
 }
 
