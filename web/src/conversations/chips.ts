@@ -108,8 +108,17 @@ export function chipView(body: string, workspace: number | null): ChipView {
   }
 }
 
-export function editThroughChips(body: string, view: ChipView, next: string, caret: number): Edit {
-  const old = view.display
+type Change = { from: number; oldTo: number; newTo: number }
+
+function replacedSelection(old: string, next: string, [start, end]: [number, number]): Change | null {
+  if (end <= start || start < 0 || end > old.length) return null
+  const newTo = next.length - (old.length - end)
+  if (newTo < start) return null
+  if (next.slice(0, start) !== old.slice(0, start) || next.slice(newTo) !== old.slice(end)) return null
+  return { from: start, oldTo: end, newTo }
+}
+
+function scannedChange(old: string, next: string, caret: number): Change {
   const room = Math.min(old.length, next.length)
   let from = 0
   while (from < room && old[from] === next[from]) from++
@@ -132,6 +141,19 @@ export function editThroughChips(body: string, view: ChipView, next: string, car
       oldTo = caret + removed
     }
   }
+  return { from, oldTo, newTo }
+}
+
+export function editThroughChips(
+  body: string,
+  view: ChipView,
+  next: string,
+  caret: number,
+  selection?: [number, number] | null,
+): Edit {
+  const old = view.display
+  const { from, oldTo, newTo } =
+    (selection && replacedSelection(old, next, selection)) || scannedChange(old, next, caret)
   const inserted = next.slice(from, newTo)
   const [a, b] = view.snap(from, oldTo)
   const rawA = view.toRaw(a)

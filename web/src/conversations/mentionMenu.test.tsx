@@ -612,7 +612,7 @@ test('a bare @ lists recent files from my space and shared ones, newest first', 
     access: 'write',
   })
   const recent = (path: string, time: string) => ({ path, version: 'v', size: 1, versioned: true, time })
-  const { box } = setUp({
+  const { box, calls } = setUp({
     'GET /api/workspaces/1/spaces': {
       body: {
         spaces: [
@@ -634,6 +634,12 @@ test('a bare @ lists recent files from my space and shared ones, newest first', 
   expect(labels()[1]).toContain('notes/mine.md')
   fireEvent.click(screen.getAllByRole('option')[0])
   expect(box.value).toBe('\u2003plan.md ')
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
+      content: '[plan.md](/w/1/knowledge/3%3Aplan.md)',
+    }),
+  )
 })
 
 test('slash with no skills at all says where to add one', async () => {

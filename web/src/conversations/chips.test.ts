@@ -110,3 +110,21 @@ test('removing a chip leaves the text around it and puts the caret where it was'
   const [chip] = chipView(body, 1).chips
   expect(withoutChip(body, chip)).toEqual({ body: 'a  b', caret: 2 })
 })
+
+test('a replaced chip keeps the whole replacement, even where it ends like the chip’s title', () => {
+  const view = chipView(CARD, 1)
+  const [chip] = view.chips
+  const next = 'Skip login'
+  expect(editThroughChips(CARD, view, next, next.length, [chip.start, chip.end])).toEqual({
+    body: 'Skip login',
+    caret: next.length,
+  })
+  expect(editThroughChips(CARD, view, next, next.length).body).not.toBe('Skip login')
+})
+
+test('a selection the edit does not match is ignored and the change is found by what changed', () => {
+  const body = `a ${DOC} b`
+  const view = chipView(body, 1)
+  const next = view.display.replace('a ', 'abc ')
+  expect(editThroughChips(body, view, next, 4, [5, 9]).body).toBe(`abc ${DOC} b`)
+})

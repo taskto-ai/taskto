@@ -10,6 +10,7 @@ import { beginSession, endSession } from '../session'
 import { chooseAdd } from '../test/addMenu'
 import { clickWhenEnabled } from '../test/enabled'
 import { fakeFetch } from '../test/fakes'
+import { claimDrafts, draftKey, forgetDrafts, readDraft } from '../uiState'
 import { buildTree, type Folder } from './DocList'
 import { KnowledgePage } from './KnowledgePage'
 
@@ -1113,6 +1114,7 @@ test('a reader can toggle Markdown source without editing or fetching the docume
 })
 
 test('citing a file appends to an open owner draft without sending or leaking to another conversation', async () => {
+  claimDrafts(1)
   const row = { id: 7, workspace_id: 1, role: 'owner', title: 'Launch' }
   const calls = kb('read', {
     'GET /api/workspaces/1/conversations': {
@@ -1142,8 +1144,12 @@ test('citing a file appends to an open owner draft without sending or leaking to
   expect(dialog.queryByText('Elsewhere')).toBeNull()
   fireEvent.click(launch)
   await waitFor(() => expect(area.value).toBe('Existing \u2003ideas.md '))
+  expect(readDraft(draftKey('message', '/api/workspaces/1/conversations/7'))).toBe(
+    'Existing [ideas.md](/w/1/knowledge/3%3Aideas.md) ',
+  )
   expect(location.pathname).toBe('/w/1/conversations/7')
   expect(calls.every((c) => c.method === 'GET')).toBe(true)
+  forgetDrafts()
 })
 
 test('a folder starts an empty conversation with a draft reference, without reading file contents', async () => {

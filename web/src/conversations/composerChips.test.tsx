@@ -218,3 +218,26 @@ test('the caret goes back after a chip when the text around it changes', async (
   type(box, `${box.value}x`)
   expect(box.selectionStart).toBe(box.value.length)
 })
+
+test('pasting over a whole chip keeps all the pasted text, even where it ends like the title', async () => {
+  const { box, calls } = setUp()
+  await pickCard(box, '#fix')
+  const chipEnd = `${CHIP_GAP}Fix login`.length
+  box.setSelectionRange(0, chipEnd)
+  fireEvent(box, new InputEvent('beforeinput', { bubbles: true, inputType: 'insertFromPaste' }))
+  type(box, `Skip login${box.value.slice(chipEnd)}`)
+  expect(mirrorChips()).toEqual([])
+  fireEvent.keyDown(box, { key: 'Enter' })
+  expect(await sent(calls)).toBe('Skip login')
+})
+
+test('a backward selection that snaps to a chip keeps its direction, so Shift+Left can go on', async () => {
+  const { box } = setUp()
+  await pickCard(box)
+  const start = 4
+  const end = `see ${CHIP_GAP}Fix login`.length
+  box.setSelectionRange(end - 1, end, 'backward')
+  fireEvent.select(box)
+  expect([box.selectionStart, box.selectionEnd]).toEqual([start, end])
+  expect(box.selectionDirection).toBe('backward')
+})

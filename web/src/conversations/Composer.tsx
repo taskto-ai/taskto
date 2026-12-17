@@ -260,9 +260,19 @@ export function Composer({
   })
   const settle = (el: HTMLTextAreaElement) => {
     const [start, end] = chips.snap(el.selectionStart, el.selectionEnd)
-    if (start !== el.selectionStart || end !== el.selectionEnd) el.setSelectionRange(start, end)
+    if (start !== el.selectionStart || end !== el.selectionEnd) el.setSelectionRange(start, end, el.selectionDirection)
     return start
   }
+  const beforeEdit = useRef<[number, number] | null>(null)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const remember = () => {
+      beforeEdit.current = [el.selectionStart, el.selectionEnd]
+    }
+    el.addEventListener('beforeinput', remember)
+    return () => el.removeEventListener('beforeinput', remember)
+  }, [])
   useLayoutEffect(() => {
     if (mirror.current && box.current) mirror.current.scrollTop = box.current.scrollTop
   })
@@ -347,7 +357,13 @@ export function Composer({
     setCaret(null)
     el?.focus()
   }
-  const dictation = useDictation({ workspace, disabled: off || Boolean(sendFirstMessage && busy), onText: insert })
+  const insertNow = useRef(insert)
+  insertNow.current = insert
+  const dictation = useDictation({
+    workspace,
+    disabled: off || Boolean(sendFirstMessage && busy),
+    onText: (spoken) => insertNow.current(spoken),
+  })
 
   const sentFiles = noting ? [] : (attachments?.refs ?? [])
   const waiting = !noting && Boolean(attachments?.blocking)
@@ -613,8 +629,12 @@ export function Composer({
                 placeholder={t(noting ? 'conversations.note.placeholder' : 'conversations.composer.placeholder')}
                 onChange={(e) => {
                   const el = e.target
+                  const replaced = beforeEdit.current
+                  beforeEdit.current = null
                   const edit =
-                    chips.chips.length > 0 ? editThroughChips(shown, chips, el.value, el.selectionStart) : null
+                    chips.chips.length > 0
+                      ? editThroughChips(shown, chips, el.value, el.selectionStart, replaced)
+                      : null
                   const body = edit ? edit.body : el.value
                   const raw = (edit ? edit.caret : el.selectionStart) + shift
                   const next = text.slice(0, shift) + body

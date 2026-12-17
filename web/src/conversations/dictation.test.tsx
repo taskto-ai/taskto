@@ -75,7 +75,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function routes(transcribe: (call: Call) => { status?: number; body?: unknown }, st = status()) {
+function routes(
+  transcribe: (call: Call) => { status?: number; body?: unknown } | Promise<{ status?: number; body?: unknown }>,
+  st = status(),
+) {
   return fakeFetch({
     'GET /api/workspaces/1/conversations': { body: { conversations: [conversation] } },
     'GET /api/workspaces/1/conversations/7': { body: conversation },
@@ -355,4 +358,25 @@ test('a recording whose session ended while it was made ready to send is not sen
   await new Promise((r) => setTimeout(r, 50))
   expect(calls.some((c) => c.path.endsWith('/transcriptions'))).toBe(false)
   expect(box.value).toBe('')
+})
+
+test('dictation that arrives after a link was added lands after the link, never inside it', async () => {
+  const card = '[Fix login](/w/1/boards/3%3A4%3A9) '
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  routes(async () => {
+    await held
+    return { body: { text: 'hello', engine: 'local' } }
+  })
+  render(<Page />)
+  const box = (await screen.findByLabelText('Message')) as HTMLTextAreaElement
+  fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Stop dictation' }))
+  fireEvent.change(box, { target: { value: card } })
+  box.setSelectionRange(box.value.length, box.value.length)
+  release()
+  await waitFor(() => expect(box.value).toBe(` Fix login hello`))
+  expect(document.querySelectorAll('.ui-chat-link-chip')).toHaveLength(1)
 })
