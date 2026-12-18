@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/windows"
+
 	"taskto.ai/taskto/internal/nodes/update"
 )
 
@@ -621,7 +623,7 @@ func newWindowsUpdaterFixture(t *testing.T, running, offered string, signed bool
 		request: func() (updateRequest, bool, error) { return readUpdateRequest(u.state) },
 		clear:   func() { _ = u.state.policy().Remove(u.state.Path, updateRequestName) },
 		program: u.state.openTarget,
-		busy:    mayBeBeingReplaced,
+		busy:    programBusy,
 		source:  func() (update.Source, error) { return u.kit.source, nil },
 		mode:    func() string { return u.mode },
 		running: running,
@@ -864,5 +866,23 @@ func TestWindowsUserInstallAndUninstallWaitForAnUpdateInProgress(t *testing.T) {
 	}
 	if _, err := i.state.activePath(userProgramName); err != nil {
 		t.Errorf("a refused uninstall removed the pointer: %v", err)
+	}
+}
+
+func TestWindowsUserNodeCallsOnlySharingAndLockViolationsABusyProgram(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		busy bool
+	}{
+		"sharing violation": {windows.ERROR_SHARING_VIOLATION, true},
+		"lock violation":    {windows.ERROR_LOCK_VIOLATION, true},
+		"access denied":     {windows.ERROR_ACCESS_DENIED, false},
+		"not found":         {windows.ERROR_FILE_NOT_FOUND, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := programBusy(tc.err); got != tc.busy {
+				t.Errorf("programBusy = %v", got)
+			}
+		})
 	}
 }

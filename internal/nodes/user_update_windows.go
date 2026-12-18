@@ -47,6 +47,10 @@ func writeUpdateRequest(state *NodeState, r updateRequest) error {
 	return state.policy().Replace(state.Path, updateRequestName, data)
 }
 
+func programBusy(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_LOCK_VIOLATION)
+}
+
 func mayBeBeingReplaced(err error) bool {
 	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
 		return true
@@ -93,7 +97,7 @@ func productionNodeUpdater(state *NodeState, report func(string), quiesce func()
 		request: func() (updateRequest, bool, error) { return readUpdateRequest(state) },
 		clear:   func() { _ = state.policy().Remove(state.Path, updateRequestName) },
 		program: state.openTarget,
-		busy:    mayBeBeingReplaced,
+		busy:    programBusy,
 		source:  update.NewSource,
 		mode: func() string {
 			settings, err := LoadNodeSettings(state)
