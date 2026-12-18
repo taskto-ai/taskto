@@ -131,3 +131,14 @@ test('a copied message keeps its link text', () => {
   sent(`look ${DOC}`, { copied: true })
   expect(screen.queryByRole('link')).toBeNull()
 })
+
+test.each([
+  ['a backslash dot-dot', '[x](/w/1/knowledge/..\\..\\..\\w\\2\\knowledge\\3%3Ab.md)'],
+  ['a backslash path into another workspace', '[x](/w/1/knowledge/3%3Aa.md\\..\\..\\..\\w\\2\\knowledge\\3%3Ab.md)'],
+  ['a percent-encoded dot-dot', '[x](/w/1/knowledge/%2e%2e)'],
+  ['an encoded dot-dot segment in the item', '[x](/w/1/knowledge/3%3A%2E%2E%2F..%2Fb.md)'],
+])('a link of this workspace that resolves elsewhere stays plain text: %s', (_name, link) => {
+  sent(`see ${link}`)
+  expect(screen.queryByRole('link')).toBeNull()
+  expect(document.body.textContent).toContain(link)
+})

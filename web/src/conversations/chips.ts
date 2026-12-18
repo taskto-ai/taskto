@@ -166,3 +166,25 @@ export function editThroughChips(
 export function withoutChip(body: string, chip: Chip): Edit {
   return { body: body.slice(0, chip.rawStart) + body.slice(chip.rawEnd), caret: chip.rawStart }
 }
+
+export function sentChipPath(chip: Chip, workspace: number): string | null {
+  const item = chip.href.split('/').pop() ?? ''
+  if (item.includes('\\')) return null
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(item)
+  } catch {
+    return null
+  }
+  if (decoded.split(/[\\/]/u).some((segment) => segment === '..' || segment === '.')) return null
+  let url: URL
+  try {
+    url = new URL(chip.href, window.location.origin)
+  } catch {
+    return null
+  }
+  const section = chip.kind === 'document' ? 'knowledge' : 'boards'
+  if (url.origin !== window.location.origin) return null
+  if (!url.pathname.startsWith(`/w/${workspace}/${section}/`)) return null
+  return url.pathname
+}

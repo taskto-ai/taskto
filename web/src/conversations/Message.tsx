@@ -13,7 +13,7 @@ import { SentFiles } from './Attach'
 import { leadingAgent } from './agentMention'
 import { CHIP_ICONS } from './ChipMirror'
 import type { Changed } from './changes'
-import { chipView } from './chips'
+import { type Chip, chipView, sentChipPath } from './chips'
 import type { TurnFiles } from './cliFiles'
 import { ToolRuns } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
@@ -49,20 +49,16 @@ function renderSentText(
   formerMember: string,
   open: (path: string) => void,
 ): ReactNode {
-  const { chips } = chipView(text, workspace)
+  const chips = chipView(text, workspace)
+    .chips.map((chip) => ({ chip, path: sentChipPath(chip, workspace) }))
+    .filter((c): c is { chip: Chip; path: string } => c.path !== null)
   if (chips.length === 0) return renderHumanMentions(text, people, formerMember)
   const parts: ReactNode[] = []
   let at = 0
-  for (const chip of chips) {
+  for (const { chip, path } of chips) {
     if (chip.rawStart > at) parts.push(renderHumanMentions(text.slice(at, chip.rawStart), people, formerMember))
     parts.push(
-      <Link
-        key={chip.rawStart}
-        href={chip.href}
-        open={() => open(chip.href)}
-        className="ui-chat-sent-chip"
-        data-kind={chip.kind}
-      >
+      <Link key={chip.rawStart} href={path} open={() => open(path)} className="ui-chat-sent-chip" data-kind={chip.kind}>
         <Icon name={CHIP_ICONS[chip.kind]} size={16} className="ui-chat-sent-chip-icon" />
         {chip.label}
       </Link>,
