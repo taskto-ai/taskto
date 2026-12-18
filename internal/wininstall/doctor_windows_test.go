@@ -124,18 +124,21 @@ func TestDoctorNodeStateIsAbsentOrThePersonsAndPrivate(t *testing.T) {
 	owner, err := winsec.UserSID(windows.GetCurrentProcessToken())
 	must(t, err)
 	_, person := fixture(t)
-	root := person.Profile.Path
-	dir := filepath.Join(root, "AppData", "Local", "taskto", "node")
-	if err := nodeStateAt(root, owner); err != nil {
+	profile := person.Profile.Path
+	if err := nodeStateAt(profile, owner); err != nil {
 		t.Fatal("absent state refused", err)
 	}
-	must(t, winsec.Private{Owner: owner}.EnsureDir(dir))
-	if err := nodeStateAt(root, owner); err != nil {
+	dir := profile
+	for _, part := range []string{"AppData", "Local", "taskto", "node"} {
+		dir = filepath.Join(dir, part)
+		must(t, winsec.Private{Owner: owner}.EnsureDir(dir))
+	}
+	if err := nodeStateAt(profile, owner); err != nil {
 		t.Fatal(err)
 	}
 	other, err := windows.StringToSid("S-1-5-21-1-2-3-1001")
 	must(t, err)
-	if nodeStateAt(root, other) == nil {
+	if nodeStateAt(profile, other) == nil {
 		t.Fatal("another owner's state accepted")
 	}
 }
