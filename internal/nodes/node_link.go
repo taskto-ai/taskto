@@ -49,6 +49,7 @@ func nodeWorkerAPI(info nodeInfo, mounts ...nodeMount) http.Handler {
 	for _, mount := range mounts {
 		mount(mux)
 	}
+	doctorMount()(mux)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", http.MethodGet)

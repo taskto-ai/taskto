@@ -22,6 +22,8 @@ const (
 	userInstallFlag      = "--user"
 )
 
+func init() { nodes.WindowsProtectedDoctor = wininstall.Doctor }
+
 var protectedConsent = []string{
 	"taskto node: the protected install runs a service as the local system and a hidden account for the paired computer's credential.",
 	"taskto node: the node runs only while you are signed in, as you, with no administrator rights.",

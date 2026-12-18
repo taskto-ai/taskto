@@ -132,6 +132,18 @@ A node can run with no root, as the person's own account. What is built of it:
   (`linger off` is a warning line), the state directory and the credential (on macOS also the access-list check `serve` makes; `not paired` is not a failure),
   the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (the signed manifest is reachable and this is the newest release; `not checked` when the build pins no signing key, the release can't be reached or a newer one exists, and a failure only for a manifest whose signature or content is refused)
   and the server. It exits with an error when a check fails.
+- **Doctor in Settings.** The running node answers `GET /doctor` on its closed worker API with the same checks as
+  `taskto node doctor` (the user mode's, or the protected install's checks that need no administrator, which say
+  `needs-admin` for the rest), as closed codes only: a `check` from a fixed list of 33 names and a `state` of `ok`,
+  `failed`, `not-checked` or `needs-admin`. The tunnel, update and server checks are left out (the server knows
+  those itself), and the update check never runs in the node. The server reads it when the computer connects,
+  every 15 minutes while it is connected and when the owner presses **Check again**, refuses a reply with a name or
+  state outside the lists, a repeated check, an unknown field or more than 4 KiB, and keeps the last accepted report
+  per computer with the time it read it (`node_doctor`, migration 0301, removed with the computer). Settings →
+  Computers shows it from the computer's **Checks** button, each check and state in words of the person's language,
+  with a note when the computer is offline or the result is more than 30 minutes old. Only the computer's owner
+  reads it ([api.md](api.md#get-apimenodes)). A computer whose program is older has no `/doctor` and shows
+  "has not reported its checks yet".
 - The protected commands (`run`, `supervise`, `install`, `uninstall`, `doctor`, root `pair`, `gate`, and on
   macOS `update` run with `sudo`) are the protected install's, on Linux and on macOS. Run as the person, `install`,
   `uninstall`, `update` and `doctor` are the user mode's.

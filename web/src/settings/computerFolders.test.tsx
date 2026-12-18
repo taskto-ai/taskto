@@ -33,6 +33,7 @@ const node: ComputerNode = {
   online: true,
   last_seen_at: null,
   last_address: null,
+  doctor: null,
 }
 
 const folder = (over: Partial<NodeFolder>): NodeFolder => ({

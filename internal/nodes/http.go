@@ -34,7 +34,14 @@ func (s *Service) list(ctx context.Context, user int64) (NodeList, error) {
 	if err != nil {
 		return NodeList{}, err
 	}
+	doctors, err := s.doctorsOf(ctx, tx, user)
+	if err != nil {
+		return NodeList{}, err
+	}
 	for i := range nodes {
+		if d, ok := doctors[nodes[i].ID]; ok {
+			nodes[i].Doctor = &d
+		}
 		nodes[i].Online = nodes[i].Confirmed && s.reg.Client(user, nodes[i].ID) != nil
 		nodes[i].Behind = update.Older(nodes[i].Version, s.serverVersion())
 	}
@@ -233,6 +240,34 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	s.folderRoutes(mux, accounts, manage)
+	doctorLimit := ratelimit.New(6, time.Minute, time.Now)
+	mux.Handle("POST /api/me/nodes/{node}/doctor", manage(func(w http.ResponseWriter, r *http.Request) {
+		u, _ := auth.UserFrom(r.Context())
+		id := s.ownNode(w, r, u.ID)
+		if id == 0 {
+			return
+		}
+		if ok, _ := doctorLimit.Take(strconv.FormatInt(id, 10)); !ok {
+			apierr.Write(w, http.StatusTooManyRequests, apierr.CodeBadRequest, "too many requests")
+			return
+		}
+		if err := s.RefreshDoctor(r.Context(), u.ID, id); err != nil {
+			nodeFail(w, err)
+			return
+		}
+		list, err := s.list(r.Context(), u.ID)
+		if err != nil {
+			nodeFail(w, err)
+			return
+		}
+		for _, n := range list.Nodes {
+			if n.ID == id && n.Doctor != nil {
+				nodeJSON(w, http.StatusOK, n.Doctor)
+				return
+			}
+		}
+		nodeFail(w, errDoctorUnavailable)
+	}))
 	mux.Handle("GET /api/me/nodes/waits", manage(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())
 		workspace, conversation := queryID(r, "workspace"), queryID(r, "conversation")

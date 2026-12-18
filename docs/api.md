@@ -166,6 +166,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_not_found` | 404 | The computer chosen for the agent browser isn't the caller's own confirmed, paired computer with a workspace, or doesn't exist: the same answer for each. |
 | `node_workspace_removed` | 409 | The caller's computer no longer serves the workspace of the conversation that used it. |
 | `node_offline` | 409 | A shared folder can't be read or changed now: its computer is not connected, or didn't answer in time. |
+| `node_doctor_unavailable` | 502 | The computer connected but gave no report the server accepts: an older program, or a reply outside the closed lists. |
 | `node_folder_not_found` | 404 | The folder isn't one the caller's own confirmed computer offers or shares, or doesn't exist: the same answer for each. |
 | `node_folder_changed` | 409 | The computer offers the folder in another mode than the one the person confirmed. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
@@ -8526,7 +8527,9 @@ minutes is not listed. Never another person's, and never a credential.
 ```json
 { "nodes": [{ "id": 3, "name": "laptop", "os": "linux", "version": "1.2.0", "address": "203.0.113.7",
   "phrase": "amber river stone", "created_at": "2026-01-01T00:00:00Z", "confirmed": true,
-  "install": "protected", "workspaces": [1, 4], "behind": false, "online": true, "last_seen_at": "2026-01-01T00:05:00Z", "last_address": "203.0.113.7" }],
+  "install": "protected", "workspaces": [1, 4], "behind": false, "online": true, "last_seen_at": "2026-01-01T00:05:00Z", "last_address": "203.0.113.7",
+  "doctor": { "read_at": "2026-01-01T00:05:00Z", "stale": false,
+    "checks": [{ "check": "program", "state": "ok" }, { "check": "chrome", "state": "not-checked" }] } }],
   "workspaces_off": [2] }
 ```
 
@@ -8536,6 +8539,29 @@ connection (the server records the time at most once a minute while it is connec
 has connected. `workspaces_off` lists, apart from the computers (so a person with none still gets it),
 the workspaces the caller is a member of where the admins turned computers off; it is read in the same
 transaction as the list.
+
+`doctor` is the last result of the computer's own `taskto node doctor`, `null` until the server has read
+one. It is a closed report: each line is a `check` from a fixed list (`install-kind`, `privileges`,
+`platform`, `service-manager`, `uac`, `install`, `program`, `service`, `unit`, `linger`, `state`,
+`credential`, `clis`, `chrome`, `display`, `awake`, `git`, `handoff`, `account`, `accounts`, `records`,
+`supervisor`, `gate-state`, `gate-hidden`, `gate-rights`, `gate-process`, `session`, `log`, `sandbox`,
+`sip`, `background-items`, `node-token`, `process-protection`) with a `state` that is `ok`, `failed`,
+`not-checked` or `needs-admin`, in the order the computer ran them. A line holds no path, name, address,
+version or text, and the tunnel, update and server checks are not in it (the server knows those itself).
+The server reads it from the computer over the tunnel (`GET /doctor`, one more route of the computer's closed
+API, answering at most 4 KiB) when the computer connects, every 15 minutes while it stays connected and
+when the person asks below, and keeps the latest per computer with the time it was read (`read_at`);
+`stale` is true when that time is more than 30 minutes old. A reply with a check or state outside the lists, a
+repeated check, an unknown field or more than 4 KiB is refused whole and the last report stays. The
+report is the owner's alone, in the same list as the computer; the row ends when the computer is removed.
+
+### `POST /api/me/nodes/{node}/doctor`
+
+Reads the computer's doctor now and answers the stored report, `{"read_at", "stale", "checks"}` as above.
+The owner's own computer only: another person's, an unknown one and a removed one are the same `404
+node_not_found`. A computer that is not connected is `409 node_offline`, one that answers with
+something outside the closed lists or no report (an older program) is `502 node_doctor_unavailable`, and
+more than six calls a minute per computer are `429`. Nothing is written but the report.
 
 ### `POST /api/me/nodes/{node}/confirm`
 

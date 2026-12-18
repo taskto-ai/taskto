@@ -40,6 +40,7 @@ const node = (id: number, name: string, over: Partial<ComputerNode> = {}): Compu
   online: true,
   last_seen_at: null,
   last_address: null,
+  doctor: null,
   ...over,
 })
 

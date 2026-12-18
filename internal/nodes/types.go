@@ -19,10 +19,11 @@ type Node struct {
 	Confirmed  bool    `json:"confirmed"`
 	Workspaces []int64 `json:"workspaces" apitypes:"nonnull"`
 
-	Behind      bool    `json:"behind"`
-	Online      bool    `json:"online"`
-	LastSeenAt  *string `json:"last_seen_at"`
-	LastAddress *string `json:"last_address"`
+	Behind      bool        `json:"behind"`
+	Online      bool        `json:"online"`
+	LastSeenAt  *string     `json:"last_seen_at"`
+	LastAddress *string     `json:"last_address"`
+	Doctor      *NodeDoctor `json:"doctor"`
 }
 
 type NodeList struct {

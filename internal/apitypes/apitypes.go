@@ -230,6 +230,7 @@ func Roots() []Root {
 		root[nodes.NodeList]("NodeList"),
 		root[nodes.NodeFolders]("NodeFolders"),
 		root[nodes.Node]("ComputerNode"),
+		root[nodes.NodeDoctor]("ComputerDoctor"),
 		root[nodes.NodeWait]("NodeWait"),
 		root[nodes.NodeWaitList]("NodeWaitList"),
 		root[nodes.NodeJob]("NodeJob"),
