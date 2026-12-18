@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -19,6 +20,10 @@ import (
 type tokenTranscript struct {
 	conversations.Runtime
 	beforeReply func()
+}
+
+func (rt *tokenTranscript) Entries(context.Context, int64, int64, int) (json.RawMessage, error) {
+	return json.RawMessage(`{"entries":[]}`), nil
 }
 
 func (rt *tokenTranscript) Messages(_ context.Context, agent int64) ([]agentrt.Message, error) {

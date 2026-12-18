@@ -428,6 +428,14 @@ They are in `internal/agenttools/tools.json`, run by `internal/agentbrowser`, an
 | `browser_close` | Closes a tab the agent opened. The user's own tabs are left alone |
 | `browser_help` | Asks the user to take over (login, captcha, 2FA) and brings the tab to the front. Same refusal on a non-web tab. On a computer the note says the page was raised in the browser window there, and there is no live view |
 
+- **Pages stay with the owner.** Every tool above except `browser_close` returns a page's title,
+  URL or text (an action returns the tab it acted on), so on the personal browser each is
+  refused in a conversation that anyone else can read (`403 conversation_browser_private`),
+  before and after the call. A successful one marks the conversation, which then can't be
+  shared, copied or published, and the results of all these tools are withheld from a reader's
+  entries and live stream. The result is built and size-checked first and the mark is made
+  last, in one conditional write that also finds a reader, so a result that is refused leaves
+  no mark. The codes are in [api.md](api.md).
 - **Refs** live in a CDP isolated world, out of the page scripts' reach. They are the last
   snapshot's. A ref from before a navigation is refused with "take a new snapshot".
 - **Not done on purpose:** no flags or scripts to hide automation, no captcha solving, no

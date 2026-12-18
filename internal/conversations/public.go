@@ -43,9 +43,16 @@ func (s *Service) PublicText(ctx context.Context, p Principal) ([]agentrt.Messag
 	if err != nil {
 		return nil, unavailable
 	}
-	history, err := s.textHistory(ctx, rt, p.source(), func(raw json.RawMessage) (agentrt.Message, error) {
-		return publicMessage(raw, p.User)
-	})
+	held, err := holdsOwnerOnly(ctx, s.db, p.Conversation)
+	if err == nil && held {
+		err = errCopyPrivate
+	}
+	var history []agentrt.Message
+	if err == nil {
+		history, err = s.textHistory(ctx, rt, p.source(), func(raw json.RawMessage) (agentrt.Message, error) {
+			return publicMessage(raw, p.User)
+		})
+	}
 	switch {
 	case errors.Is(err, errNotFound):
 		return nil, errPublicSource
@@ -77,13 +84,20 @@ func publicMessage(raw json.RawMessage, owner int64) (agentrt.Message, error) {
 		Kind  string          `json:"kind"`
 		Data  json.RawMessage `json:"data"`
 		Model []struct {
-			Role    string          `json:"role"`
-			Content json.RawMessage `json:"content"`
-			Stop    string          `json:"stopReason"`
+			Role     string          `json:"role"`
+			ToolName string          `json:"toolName"`
+			IsError  bool            `json:"isError"`
+			Content  json.RawMessage `json:"content"`
+			Stop     string          `json:"stopReason"`
 		} `json:"model"`
 	}
 	if err := json.Unmarshal(raw, &entry); err != nil {
 		return agentrt.Message{}, err
+	}
+	for _, m := range entry.Model {
+		if privateToolResult(m.Role, m.ToolName, m.IsError) {
+			return agentrt.Message{}, errCopyPrivate
+		}
 	}
 	boundary := agentrt.Message{Role: "excluded"}
 	switch entry.Kind {

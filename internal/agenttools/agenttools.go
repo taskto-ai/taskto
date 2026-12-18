@@ -370,6 +370,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer release()
+		r = r.WithContext(context.WithValue(r.Context(), sharingHeld{}, id))
 	}
 	p, err := s.Authorize(r)
 	var refusal *Refusal
@@ -456,6 +457,13 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 }
 
 func (s *Service) CallContent(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
+	if policy := ownerOnlyPolicyOf(name, args); policy != nil && c.Conversation != 0 && c.Assistant == nil {
+		return s.callOwnerOnly(ctx, c, name, args, policy)
+	}
+	return s.callContent(ctx, c, name, args)
+}
+
+func (s *Service) callContent(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
 	t := s.tools[name]
 	var grant Rechecker
 	if c.Token != "" && c.Conversation == 0 && !c.OnComputer && c.ConversationRead != nil {

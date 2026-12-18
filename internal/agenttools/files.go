@@ -3,12 +3,96 @@ package agenttools
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/integrations"
 )
+
+var fileSourcesRefusal = &Refusal{Status: http.StatusForbidden, Code: apierr.CodeConversationFileSourcesPrivate,
+	Message: "file sources are off in a conversation that anyone else can read: their text is private to the person who connected them"}
+
+var browserRefusal = &Refusal{Status: http.StatusForbidden, Code: apierr.CodeConversationBrowserPrivate,
+	Message: "the personal browser can't be read in a conversation that anyone else can read: its pages are private to the person who is signed in"}
+
+type sharingHeld struct{}
+
+func (s *Service) holdSharing(ctx context.Context, conversation int64) (context.Context, func(), error) {
+	if held, _ := ctx.Value(sharingHeld{}).(int64); held == conversation {
+		return ctx, func() {}, nil
+	}
+	holdCtx, stop := context.WithTimeout(ctx, holdWait)
+	release, err := s.o.Gate.Use(holdCtx, conversation)
+	stop()
+	if err != nil {
+		return ctx, nil, &Refusal{Status: http.StatusServiceUnavailable, Message: "the conversation is changing who can use it: try again shortly"}
+	}
+	return context.WithValue(ctx, sharingHeld{}, conversation), release, nil
+}
+
+type ownerOnlyPolicy struct {
+	refusal *Refusal
+	marks   bool
+}
+
+func ownerOnlyPolicyOf(name string, args json.RawMessage) *ownerOnlyPolicy {
+	switch {
+	case name == "list_file_sources":
+		return &ownerOnlyPolicy{refusal: fileSourcesRefusal}
+	case conversations.IsFileSourceTool(name):
+		return &ownerOnlyPolicy{refusal: fileSourcesRefusal, marks: true}
+	case conversations.IsBrowserPageTool(name) && usesPersonalBrowser(args):
+		return &ownerOnlyPolicy{refusal: browserRefusal, marks: true}
+	}
+	return nil
+}
+
+func (s *Service) callOwnerOnly(ctx context.Context, c Caller, name string, args json.RawMessage, policy *ownerOnlyPolicy) (Content, error) {
+	ctx, release, err := s.holdSharing(ctx, c.Conversation)
+	if err != nil {
+		return Content{}, err
+	}
+	defer release()
+	k := &call{Caller: c}
+	if err := s.stillPrivate(ctx, k, policy.refusal); err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	content, err := s.callContent(ctx, c, name, args)
+	if err != nil {
+		return Content{}, err
+	}
+	if err := s.commitOwnerOnly(ctx, k, policy); err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	return content, nil
+}
+
+func (s *Service) commitOwnerOnly(ctx context.Context, c *call, policy *ownerOnlyPolicy) error {
+	if !policy.marks {
+		return s.stillPrivate(ctx, c, policy.refusal)
+	}
+	marked, err := conversations.MarkOwnerOnly(ctx, s.o.DB, conversations.Principal{Conversation: c.Conversation, Workspace: c.Workspace, User: c.User})
+	if err != nil {
+		return err
+	}
+	if !marked {
+		return policy.refusal
+	}
+	return nil
+}
+
+func (s *Service) stillPrivate(ctx context.Context, c *call, refused *Refusal) error {
+	p, err := conversations.PrivatePrincipalOf(ctx, s.o.DB, c.Conversation)
+	if errors.Is(err, conversations.ErrInactive) || (err == nil && (c.Workspace != p.Workspace || c.User != p.User)) {
+		return refused
+	}
+	return err
+}
 
 func (s *Service) listFileSources(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a struct{}

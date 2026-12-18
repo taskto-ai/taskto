@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+
+	"taskto.ai/taskto/internal/browser"
 )
 
 var browserTools = []string{
@@ -21,4 +23,14 @@ func (s *Service) browserTool(name string) tool {
 		}
 		return s.o.Browser.Call(ctx, c.Workspace, c.User, c.Conversation, name, args)
 	}
+}
+
+func usesPersonalBrowser(args json.RawMessage) bool {
+	var a struct {
+		Browser browser.Kind `json:"browser"`
+	}
+	if json.Unmarshal(args, &a) != nil {
+		return true
+	}
+	return a.Browser != browser.Testing
 }

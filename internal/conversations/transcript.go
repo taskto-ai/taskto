@@ -27,17 +27,26 @@ var ErrRuntimeOff = fmt.Errorf("%w: the agent runtime is off", ErrRuntimeDown)
 
 const settleWait = time.Hour
 
-func (s *Service) Transcript(ctx context.Context, agentID int64) (string, error) {
+func (s *Service) transcriptRuntime(ctx context.Context) (Runtime, error) {
 	if s.agent == nil {
-		return "", fmt.Errorf("%w: %w: the agent runtime is off", ErrNoTranscript, ErrRuntimeDown)
+		return nil, fmt.Errorf("%w: %w: the agent runtime is off", ErrNoTranscript, ErrRuntimeDown)
 	}
 	rt, err := s.exportRuntime(ctx)
+	if err != nil && errors.Is(err, ErrNoTranscript) {
+		err = fmt.Errorf("%w: %w", ErrRuntimeDown, err)
+	}
+	return rt, err
+}
+
+func (s *Service) Transcript(ctx context.Context, agentID int64) (string, error) {
+	rt, err := s.transcriptRuntime(ctx)
 	if err != nil {
-		if errors.Is(err, ErrNoTranscript) {
-			err = fmt.Errorf("%w: %w", ErrRuntimeDown, err)
-		}
 		return "", err
 	}
+	return s.runtimeTranscript(ctx, rt, agentID)
+}
+
+func (s *Service) runtimeTranscript(ctx context.Context, rt Runtime, agentID int64) (string, error) {
 	callCtx, cancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer cancel()
 	msgs, err := rt.Messages(callCtx, agentID)
@@ -54,6 +63,10 @@ func (s *Service) Transcript(ctx context.Context, agentID int64) (string, error)
 		}
 		return "", fmt.Errorf("%w: %w: %w", ErrNoTranscript, ErrRuntimeDown, err)
 	}
+	return joinTranscript(msgs), nil
+}
+
+func joinTranscript(msgs []agentrt.Message) string {
 	var b strings.Builder
 	for _, m := range msgs {
 		if (m.Role != "user" && m.Role != "assistant") || strings.TrimSpace(m.Text) == "" {
@@ -62,7 +75,29 @@ func (s *Service) Transcript(ctx context.Context, agentID int64) (string, error)
 		b.WriteString(m.Text)
 		b.WriteByte('\n')
 	}
-	return b.String(), nil
+	return b.String()
+}
+
+func (s *Service) readerTranscript(ctx context.Context, c Conversation) (string, error) {
+	rt, err := s.transcriptRuntime(ctx)
+	if err != nil {
+		return "", err
+	}
+	private, err := s.holdsOwnerOnlyResults(ctx, rt, c)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w: %w", ErrNoTranscript, ErrRuntimeDown, err)
+	}
+	if !private {
+		return s.runtimeTranscript(ctx, rt, c.agentID)
+	}
+	msgs, err := s.entryMessages(ctx, rt, c)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", fmt.Errorf("%w: %w: %w", ErrNoTranscript, ErrRuntimeDown, err)
+	}
+	return joinTranscript(msgs), nil
 }
 
 type entryPage struct {
@@ -363,7 +398,12 @@ func (s *Service) scopedTranscript(ctx context.Context, workspace, user, id int6
 	if err != nil {
 		return "", err
 	}
-	text, err := s.Transcript(ctx, c.agentID)
+	var text string
+	if shared {
+		text, err = s.readerTranscript(ctx, c)
+	} else {
+		text, err = s.Transcript(ctx, c.agentID)
+	}
 	if err != nil {
 		return "", err
 	}

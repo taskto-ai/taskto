@@ -138,9 +138,20 @@ type entryView struct {
 	Kind  string          `json:"kind"`
 	Data  json.RawMessage `json:"data"`
 	Model []struct {
-		Role    string          `json:"role"`
-		Content json.RawMessage `json:"content"`
+		Role     string          `json:"role"`
+		ToolName string          `json:"toolName"`
+		IsError  bool            `json:"isError"`
+		Content  json.RawMessage `json:"content"`
 	} `json:"model"`
+}
+
+func (e entryView) readsFileSource() bool {
+	for _, m := range e.Model {
+		if privateToolResult(m.Role, m.ToolName, m.IsError) {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *citationScan) entryCites(ctx context.Context, owner int64, e entryView) (bool, error) {

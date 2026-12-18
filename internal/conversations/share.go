@@ -227,6 +227,11 @@ func (s *Service) shareThen(ctx context.Context, c Conversation, actor, target i
 	if bound {
 		return Member{}, errNotFound
 	}
+	if held, err := holdsOwnerOnly(ctx, tx, c.ID); err != nil {
+		return Member{}, err
+	} else if held {
+		return Member{}, errOwnerOnlyContent
+	}
 	var inWorkspace bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships JOIN users ON users.id = memberships.user_id WHERE workspace_id = ? AND user_id = ? AND users.disabled_at IS NULL)`,
 		c.WorkspaceID, target).Scan(&inWorkspace); err != nil {
@@ -380,6 +385,9 @@ func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conve
 	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM skill_folders WHERE conversation_id=?)", c.ID).Scan(&bound); err != nil || bound {
 		return bound, err
 	}
+	if held, err := holdsOwnerOnly(ctx, s.db, c.ID); held || err != nil {
+		return held, err
+	}
 	scan := s.newCitationScan(c.WorkspaceID)
 	title, err := s.currentTitle(ctx, c.ID)
 	if err != nil {
@@ -389,6 +397,9 @@ func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conve
 		return cited, err
 	}
 	return s.matchEntries(ctx, rt, c, func(ctx context.Context, e entryView) (bool, error) {
+		if e.readsFileSource() {
+			return true, nil
+		}
 		if e.Kind == "taskto.input" {
 			var input inputData
 			if err := json.Unmarshal(e.Data, &input); err != nil {
@@ -576,6 +587,8 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, clearFailed)
 	case errors.Is(err, errNotFound):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
+	case errors.Is(err, errOwnerOnlyContent):
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, "conversations with folder skills or private attachments cannot be shared")
 	case errors.Is(err, errNotWorkspaceMember):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeMemberNotFound, "member not found")
 	case errors.Is(err, errAlreadyShared):
