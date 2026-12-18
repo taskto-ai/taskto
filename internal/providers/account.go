@@ -28,6 +28,8 @@ const (
 
 const CLIProviderPrefix = "cli-"
 
+const MaxModelUnits = 256
+
 const KindOpenAICompatible = "openai-compatible"
 
 const (
@@ -37,7 +39,7 @@ const (
 	minKeyLen         = 8
 	maxKeyLen         = 4096
 	maxModels         = 100
-	maxModelText      = 256
+	maxModelText      = MaxModelUnits
 	maxSafeInt        = 1<<53 - 1
 	maxAccounts       = 50
 )

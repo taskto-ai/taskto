@@ -37,7 +37,7 @@ const openCodeTurnBranch = `"acp")
     ;;
   esac
   printf '%s\n' '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_turn","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hi"}}}}'
-  printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}'
+  printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn","usage":{"inputTokens":6,"outputTokens":2}}}'
   ;;
 `
 

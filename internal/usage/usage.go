@@ -6,18 +6,50 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
+type Funding string
+
+const (
+	FundingWorkspaceKey        Funding = "workspace_key"
+	FundingWorkspaceCLIAccount Funding = "workspace_cli_account"
+	FundingPersonalProvider    Funding = "personal_provider"
+	FundingPersonalCLILogin    Funding = "personal_cli_login"
+	FundingPairedComputer      Funding = "paired_computer"
+)
+
+const (
+	SourceCLI        = "cli"
+	SourceAgent      = "agent"
+	SourceEmbeddings = "embeddings"
+	SourceDictation  = "dictation"
+	SourceSpeech     = "speech"
+)
+
+const MaxModelUnits = 256
+
+func ValidModel(model string) bool {
+	return utf8.ValidString(model) && len(utf16.Encode([]rune(model))) <= MaxModelUnits
+}
+
 type Entry struct {
-	User      int64
-	Workspace int64
-	Source    string
-	Engine    string
-	Input     int64
-	Output    int64
-	At        time.Time
-	Turn      string
-	Turns     int64
+	User             int64
+	Workspace        int64
+	Source           string
+	Engine           string
+	Model            string
+	Funding          Funding
+	Input            int64
+	Output           int64
+	InputUnreported  bool
+	OutputUnreported bool
+	CacheRead        *int64
+	CacheWrite       *int64
+	At               time.Time
+	Turn             string
+	Turns            int64
 }
 
 type Day struct {
@@ -27,6 +59,19 @@ type Day struct {
 	InputTokens  int64  `json:"input_tokens"`
 	OutputTokens int64  `json:"output_tokens"`
 	Turns        int64  `json:"turns"`
+}
+
+type Row struct {
+	Day              string   `json:"day"`
+	Source           string   `json:"source"`
+	Engine           string   `json:"engine"`
+	Model            *string  `json:"model"`
+	Funding          *Funding `json:"funding"`
+	InputTokens      *int64   `json:"input_tokens"`
+	OutputTokens     *int64   `json:"output_tokens"`
+	CacheReadTokens  *int64   `json:"cache_read_tokens"`
+	CacheWriteTokens *int64   `json:"cache_write_tokens"`
+	Turns            int64    `json:"turns"`
 }
 
 const retentionDays = 400
@@ -50,11 +95,58 @@ func recordAt(ctx context.Context, db *sql.DB, e Entry, now time.Time) error {
 	return tx.Commit()
 }
 
+func validSource(source string) bool {
+	switch source {
+	case SourceCLI, SourceAgent, SourceEmbeddings, SourceDictation, SourceSpeech:
+		return true
+	}
+	return false
+}
+
+func validFunding(f Funding) bool {
+	switch f {
+	case "", FundingWorkspaceKey, FundingWorkspaceCLIAccount, FundingPersonalProvider, FundingPersonalCLILogin, FundingPairedComputer:
+		return true
+	}
+	return false
+}
+
 func (e Entry) validate() error {
-	if e.User < 1 || e.Workspace < 1 || (e.Source != "cli" && e.Source != "agent") || len(e.Engine) < 1 || len(e.Engine) > 64 || len(e.Turn) > 128 || e.Turns < 0 || e.Input < 0 || e.Output < 0 || e.At.IsZero() {
+	if e.User < 1 || e.Workspace < 1 || !validSource(e.Source) || len(e.Engine) < 1 || len(e.Engine) > 64 || !ValidModel(e.Model) || !validFunding(e.Funding) ||
+		len(e.Turn) > 128 || e.Turns < 0 || e.Input < 0 || e.Output < 0 || e.At.IsZero() || negative(e.CacheRead) || negative(e.CacheWrite) {
+		return errors.New("invalid usage entry")
+	}
+	if (e.InputUnreported && e.Input != 0) || (e.OutputUnreported && e.Output != 0) {
 		return errors.New("invalid usage entry")
 	}
 	return nil
+}
+
+func negative(n *int64) bool { return n != nil && *n < 0 }
+
+func known(n int64, unreported bool) any {
+	if unreported {
+		return nil
+	}
+	return n
+}
+
+func optional(n *int64) any {
+	if n == nil {
+		return nil
+	}
+	return *n
+}
+
+func Sum(a, b *int64) *int64 {
+	if a == nil {
+		return b
+	}
+	if b == nil {
+		return a
+	}
+	total := *a + *b
+	return &total
 }
 
 func RecordTx(ctx context.Context, tx *sql.Tx, e Entry) error {
@@ -80,12 +172,16 @@ func recordTxAt(ctx context.Context, tx *sql.Tx, e Entry, now time.Time) error {
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO agent_usage_daily
-		(user_id, workspace_id, day, source, engine, input_tokens, output_tokens, turns)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, workspace_id, day, source, engine) DO UPDATE SET
-		input_tokens = input_tokens + excluded.input_tokens,
-		output_tokens = output_tokens + excluded.output_tokens,
-		turns = turns + excluded.turns`, e.User, e.Workspace, day, e.Source, e.Engine, e.Input, e.Output, e.Turns); err != nil {
+		(user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, workspace_id, day, source, engine, model, funding) DO UPDATE SET
+		input_tokens = CASE WHEN input_tokens IS NULL AND excluded.input_tokens IS NULL THEN NULL ELSE ifnull(input_tokens, 0) + ifnull(excluded.input_tokens, 0) END,
+		output_tokens = CASE WHEN output_tokens IS NULL AND excluded.output_tokens IS NULL THEN NULL ELSE ifnull(output_tokens, 0) + ifnull(excluded.output_tokens, 0) END,
+		cache_read_tokens = CASE WHEN cache_read_tokens IS NULL AND excluded.cache_read_tokens IS NULL THEN NULL ELSE ifnull(cache_read_tokens, 0) + ifnull(excluded.cache_read_tokens, 0) END,
+		cache_write_tokens = CASE WHEN cache_write_tokens IS NULL AND excluded.cache_write_tokens IS NULL THEN NULL ELSE ifnull(cache_write_tokens, 0) + ifnull(excluded.cache_write_tokens, 0) END,
+		turns = turns + excluded.turns`,
+		e.User, e.Workspace, day, e.Source, e.Engine, e.Model, string(e.Funding),
+		known(e.Input, e.InputUnreported), known(e.Output, e.OutputUnreported), optional(e.CacheRead), optional(e.CacheWrite), e.Turns); err != nil {
 		return fmt.Errorf("record daily agent usage: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_usage_daily WHERE user_id = ? AND day < ?`, e.User, cutoff); err != nil {
@@ -101,9 +197,9 @@ func Daily(ctx context.Context, db *sql.DB, user, workspace int64, from, to time
 	if user < 1 || workspace < 1 || from.IsZero() || to.IsZero() || from.After(to) {
 		return nil, errors.New("invalid daily usage range")
 	}
-	rows, err := db.QueryContext(ctx, `SELECT day, source, engine, input_tokens, output_tokens, turns
+	rows, err := db.QueryContext(ctx, `SELECT day, source, engine, ifnull(sum(input_tokens), 0), ifnull(sum(output_tokens), 0), sum(turns)
 		FROM agent_usage_daily WHERE user_id = ? AND workspace_id = ? AND day >= ? AND day <= ?
-		ORDER BY day, source, engine`, user, workspace, from.UTC().Format("2006-01-02"), to.UTC().Format("2006-01-02"))
+		GROUP BY day, source, engine ORDER BY day, source, engine`, user, workspace, from.UTC().Format("2006-01-02"), to.UTC().Format("2006-01-02"))
 	if err != nil {
 		return nil, err
 	}
@@ -117,4 +213,34 @@ func Daily(ctx context.Context, db *sql.DB, user, workspace int64, from, to time
 		days = append(days, d)
 	}
 	return days, rows.Err()
+}
+
+func Detail(ctx context.Context, db *sql.DB, user, workspace int64, from, to time.Time) ([]Row, error) {
+	if user < 1 || workspace < 1 || from.IsZero() || to.IsZero() || from.After(to) {
+		return nil, errors.New("invalid daily usage range")
+	}
+	rows, err := db.QueryContext(ctx, `SELECT day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns
+		FROM agent_usage_daily WHERE user_id = ? AND workspace_id = ? AND day >= ? AND day <= ?
+		ORDER BY day, source, engine, model, funding`, user, workspace, from.UTC().Format("2006-01-02"), to.UTC().Format("2006-01-02"))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Row
+	for rows.Next() {
+		var r Row
+		var model, funding string
+		if err := rows.Scan(&r.Day, &r.Source, &r.Engine, &model, &funding, &r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.Turns); err != nil {
+			return nil, err
+		}
+		if model != "" {
+			r.Model = &model
+		}
+		if funding != "" {
+			f := Funding(funding)
+			r.Funding = &f
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }

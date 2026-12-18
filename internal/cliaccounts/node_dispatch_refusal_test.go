@@ -69,7 +69,7 @@ func (c *computerTools) sibling() string {
 	conv := c.conversation(c.owner)
 	execution := fmtID(conv, "t1")
 	p := conversations.Principal{User: c.owner.id, Workspace: c.ws, Conversation: conv}
-	if _, err := c.svc.insertNodeTurn(context.Background(), p, choice{row: c.acct}, execution, "boot"); err != nil {
+	if _, err := c.svc.insertNodeTurn(context.Background(), p, choice{row: c.acct}, execution, "boot", ""); err != nil {
 		c.t.Fatal(err)
 	}
 	return execution
@@ -147,7 +147,7 @@ func TestAWriteCallFollowsThePermissionsOfItsOwnConversationOnly(t *testing.T) {
 			c := newComputerTools(t)
 			conv := c.conversation(c.owner)
 			p := conversations.Principal{User: c.owner.id, Workspace: c.ws, Conversation: conv}
-			row, err := c.svc.insertNodeTurn(context.Background(), p, choice{row: c.acct}, fmtID(conv, "t1"), "boot")
+			row, err := c.svc.insertNodeTurn(context.Background(), p, choice{row: c.acct}, fmtID(conv, "t1"), "boot", "")
 			if err != nil {
 				t.Fatal(err)
 			}

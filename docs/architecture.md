@@ -103,7 +103,30 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   counted, once, by the conversation's next recording; a conversation that is never used again
   leaves that last turn uncounted. A CLI turn's claim is kept as long as its day's rows (400
   days), so a replay of an old turn is never counted again. Rows contain no conversation text or
-  cost and are kept for 400 days.
+  cost and are kept for 400 days. Each row is also filed under the model and the funding source
+  (`workspace_key`, `workspace_cli_account`, `personal_provider`, `personal_cli_login`,
+  `paired_computer`), with cache read and write tokens. A sidecar turn's funding comes from its
+  provider's name: `u<id>-` is a personal provider, `ws<id>-` is a workspace key only when that
+  provider account holds a key (a keyless workspace provider, a server-wide provider and a CLI
+  provider have no funding). A CLI turn's funding is decided from the account selected when it
+  starts, and kept for the turn: a paired computer, a workspace shared account or the person's
+  own login; OpenCode's free models, which run on no account of the person's, have none. A
+  turn that is reattached after a restart takes it from its pinned account again. A model,
+  funding or count the runtime did not report is unknown (`NULL`, or empty for the model and
+  funding that are part of the row's key), never zero, and input, output, cache read and cache
+  write are each unknown on their own: a sidecar message whose usage leaves out a count, and a
+  send that was never answered, add nothing to it. A model is up to 256 UTF-16 code units, the
+  limit of a provider's model ID, and a longer one is unknown. A CLI's cache counts are what
+  its own output says: Claude Code's `cache_read_input_tokens` and
+  `cache_creation_input_tokens`, Codex's `cached_input_tokens` (it has no cache write count),
+  OpenCode's `cachedReadTokens` and `cachedWriteTokens`, Antigravity's `cache_read_tokens` (it
+  has no cache write count). A count the CLI prints as `0` is recorded as `0`, and one it
+  leaves out, or prints negative, is unknown. A CLI turn's model is the one it was dispatched
+  with (empty when the CLI ran its own default); for a turn on a paired computer it is kept in
+  `node_turns.model` (migration 0309), so a reattached turn records the model of the dispatch.
+  The person's daily view and the `ai_usage` data source add the rows of a day, source and
+  engine back together, so they are unchanged; `usage.Detail` reads the rows with their model
+  and funding. The sources of a row are `cli`, `agent`, `embeddings`, `dictation` and `speech`.
 - **Spaces and access:** a workspace contains spaces: a private one per member, and shared
   ones with editors and viewers. Everything people store lives in a space, and one
   package, `internal/access`, decides who may read and write each, for the API and for

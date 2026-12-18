@@ -59,10 +59,10 @@ type Update struct {
 type Result struct {
 	StopReason string `json:"stopReason"`
 	Usage      *struct {
-		Input      int64 `json:"inputTokens"`
-		Output     int64 `json:"outputTokens"`
-		CacheRead  int64 `json:"cachedReadTokens"`
-		CacheWrite int64 `json:"cachedWriteTokens"`
+		Input      int64  `json:"inputTokens"`
+		Output     int64  `json:"outputTokens"`
+		CacheRead  *int64 `json:"cachedReadTokens"`
+		CacheWrite *int64 `json:"cachedWriteTokens"`
 	} `json:"usage"`
 }
 

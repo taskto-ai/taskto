@@ -43,6 +43,7 @@ type Scenario struct {
 	RejectedWindow   string    `json:"rejected_window,omitempty"`
 	ExtraUsageEvents int       `json:"extra_usage_events,omitempty"`
 	FailWithUsage    bool      `json:"fail_with_usage,omitempty"`
+	CacheUsage       string    `json:"cache_usage,omitempty"`
 	ReportThenFail   bool      `json:"report_then_fail,omitempty"`
 	Warn             string    `json:"warn,omitempty"`
 	Fail             string    `json:"fail,omitempty"`
@@ -620,8 +621,22 @@ func (f *fake) streamTurn(prompt, session string, resume bool) int {
 			map[string]any{"type": "text", "text": answer},
 		}}})
 	f.emit(map[string]any{"type": "result", "subtype": "success", "is_error": false, "result": answer, "session_id": session,
-		"usage": map[string]any{"input_tokens": 10, "output_tokens": 5, "cache_read_input_tokens": 3, "cache_creation_input_tokens": 2}})
+		"usage": f.cacheUsage(map[string]any{"input_tokens": 10, "output_tokens": 5}, "cache_read_input_tokens", 3, "cache_creation_input_tokens", 2)})
 	return 0
+}
+
+func (f *fake) cacheUsage(usage map[string]any, readKey string, read int, writeKey string, write int) map[string]any {
+	switch f.scenario.CacheUsage {
+	case "none":
+	case "zero":
+		usage[readKey] = 0
+		if writeKey != "cache_write_input_tokens" {
+			usage[writeKey] = 0
+		}
+	default:
+		usage[readKey], usage[writeKey] = read, write
+	}
+	return usage
 }
 
 func (f *fake) codexExec(args []string) int {
@@ -706,7 +721,7 @@ func (f *fake) codexExec(args []string) int {
 	f.emit(map[string]any{"type": "item.completed", "item": map[string]any{"id": "item_2", "type": "reasoning", "text": "thinking about it"}})
 	f.emit(map[string]any{"type": "item.completed", "item": map[string]any{"id": "item_3", "type": "agent_message", "text": answer}})
 	for i := 0; i <= f.scenario.ExtraUsageEvents; i++ {
-		f.emit(map[string]any{"type": "turn.completed", "usage": map[string]any{"input_tokens": 10, "output_tokens": 5, "cached_input_tokens": 3, "cache_write_input_tokens": 2}})
+		f.emit(map[string]any{"type": "turn.completed", "usage": f.cacheUsage(map[string]any{"input_tokens": 10, "output_tokens": 5}, "cached_input_tokens", 3, "cache_write_input_tokens", 2)})
 	}
 	return 0
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -447,22 +448,49 @@ func usageEvent(t *testing.T, events []Event) Tokens {
 }
 
 func TestEachCLIsCacheCountsAreRead(t *testing.T) {
-	want := Tokens{Input: 11, Output: 22, CacheRead: 33, CacheWrite: 44}
+	want := Tokens{Input: 11, Output: 22, CacheRead: Count(33), CacheWrite: Count(44)}
 	claude := `{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"input_tokens":11,"output_tokens":22,"cache_read_input_tokens":33,"cache_creation_input_tokens":44}}`
 	codex := `{"type":"turn.completed","usage":{"input_tokens":11,"cached_input_tokens":33,"cache_write_input_tokens":44,"output_tokens":22}}`
 	for name, c := range map[string]struct {
 		cli  CLI
 		line string
 	}{"claude": {Claude, claude}, "grok": {Grok, claude}, "codex": {Codex, codex}} {
-		if got := usageEvent(t, parseLines(t, c.cli, c.line)); got != want {
+		if got := usageEvent(t, parseLines(t, c.cli, c.line)); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s tokens = %+v, want %+v", name, got, want)
 		}
 	}
 }
 
-func TestMissingCacheCountsAreZero(t *testing.T) {
-	got := usageEvent(t, parseLines(t, Claude, `{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"input_tokens":5,"output_tokens":6}}`))
-	if got != (Tokens{Input: 5, Output: 6}) {
-		t.Fatalf("tokens = %+v", got)
+func TestACacheCountTheCLILeavesOutIsUnknown(t *testing.T) {
+	for name, c := range map[string]struct {
+		cli  CLI
+		line string
+	}{
+		"claude": {Claude, `{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"input_tokens":5,"output_tokens":6}}`},
+		"codex":  {Codex, `{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":6}}`},
+	} {
+		got := usageEvent(t, parseLines(t, c.cli, c.line))
+		if got.Input != 5 || got.Output != 6 || got.CacheRead != nil || got.CacheWrite != nil {
+			t.Errorf("%s tokens = %+v, want both cache counts unknown", name, got)
+		}
+	}
+}
+
+func TestACacheCountTheCLIReportsAsZeroStaysZero(t *testing.T) {
+	for name, c := range map[string]struct {
+		cli   CLI
+		line  string
+		write bool
+	}{
+		"claude": {Claude, `{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"input_tokens":5,"output_tokens":6,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}`, true},
+		"codex":  {Codex, `{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":6,"cached_input_tokens":0}}`, false},
+	} {
+		got := usageEvent(t, parseLines(t, c.cli, c.line))
+		if got.CacheRead == nil || *got.CacheRead != 0 {
+			t.Errorf("%s cache read = %v, want a reported zero", name, got.CacheRead)
+		}
+		if reported := got.CacheWrite != nil; reported != c.write {
+			t.Errorf("%s cache write reported = %v, want %v", name, reported, c.write)
+		}
 	}
 }

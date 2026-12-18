@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/usage"
 )
 
@@ -109,7 +110,12 @@ func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub in
 	})
 }
 
-type usageTotals struct{ input, output, turns int64 }
+type usageTotals struct {
+	turns                                int64
+	input, output, cacheRead, cacheWrite *int64
+}
+
+type usageKey struct{ provider, model string }
 
 func (s *Service) ensureUsageMark(ctx context.Context, rt Runtime, conversation, agentID int64) error {
 	var mark sql.NullInt64
@@ -156,7 +162,7 @@ func (s *Service) recordAgentUsageHeld(ctx context.Context, rt Runtime, p Princi
 	return nil
 }
 
-func (s *Service) claimAgentUsage(ctx context.Context, p Principal, mark, top int64, totals map[string]usageTotals, held claim) (bool, error) {
+func (s *Service) claimAgentUsage(ctx context.Context, p Principal, mark, top int64, totals map[usageKey]usageTotals, held claim) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -172,21 +178,77 @@ func (s *Service) claimAgentUsage(ctx context.Context, p Principal, mark, top in
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return false, err
 	}
-	for name, count := range totals {
-		if err := usage.RecordTx(ctx, tx, usage.Entry{User: p.User, Workspace: p.Workspace, Source: "agent", Engine: name, Input: count.input, Output: count.output, Turns: count.turns, At: time.Now()}); err != nil {
+	for key, count := range totals {
+		funding, err := agentFunding(ctx, tx, key.provider)
+		if err != nil {
+			return false, err
+		}
+		entry := usage.Entry{
+			User: p.User, Workspace: p.Workspace, Source: usage.SourceAgent, Engine: key.provider, Model: key.model, Funding: funding,
+			CacheRead: count.cacheRead, CacheWrite: count.cacheWrite, Turns: count.turns, At: time.Now(),
+		}
+		entry.Input, entry.InputUnreported = reportedOrNot(count.input)
+		entry.Output, entry.OutputUnreported = reportedOrNot(count.output)
+		if err := usage.RecordTx(ctx, tx, entry); err != nil {
 			return false, err
 		}
 	}
 	return true, tx.Commit()
 }
 
+type messageUsage struct {
+	Input      json.RawMessage `json:"input"`
+	Output     json.RawMessage `json:"output"`
+	CacheRead  json.RawMessage `json:"cacheRead"`
+	CacheWrite json.RawMessage `json:"cacheWrite"`
+}
+
 type usageMessage struct {
-	Role     string `json:"role"`
-	Provider string `json:"provider"`
-	Usage    *struct {
-		Input  int64 `json:"input"`
-		Output int64 `json:"output"`
-	} `json:"usage"`
+	Role     string        `json:"role"`
+	Provider string        `json:"provider"`
+	Model    string        `json:"model"`
+	Usage    *messageUsage `json:"usage"`
+}
+
+func agentFunding(ctx context.Context, q providers.RowQuerier, provider string) (usage.Funding, error) {
+	scope, err := providers.FundedBy(ctx, q, provider)
+	if err != nil {
+		return "", err
+	}
+	switch scope {
+	case providers.ScopeWorkspace:
+		return usage.FundingWorkspaceKey, nil
+	case providers.ScopeUser:
+		return usage.FundingPersonalProvider, nil
+	}
+	return "", nil
+}
+
+func reportedOrNot(n *int64) (int64, bool) {
+	if n == nil {
+		return 0, true
+	}
+	return *n, false
+}
+
+func reportedCount(raw json.RawMessage) *int64 {
+	n, ok := count(raw)
+	if !ok {
+		return nil
+	}
+	return &n
+}
+
+func (m usageMessage) key(engine string) usageKey {
+	name := m.Provider
+	if name == "" {
+		name = engine
+	}
+	model := m.Model
+	if !usage.ValidModel(model) {
+		model = ""
+	}
+	return usageKey{provider: name, model: model}
 }
 
 type usageEntry struct {
@@ -206,7 +268,7 @@ func (e usageEntry) sentOn(engine string) string {
 	return engine
 }
 
-func (s *Service) collectAgentUsage(ctx context.Context, rt Runtime, agentID int64, engine string, mark int64) (map[string]usageTotals, int64, error) {
+func (s *Service) collectAgentUsage(ctx context.Context, rt Runtime, agentID int64, engine string, mark int64) (map[usageKey]usageTotals, int64, error) {
 	var fresh []usageEntry
 	top, before := int64(0), int64(0)
 	for {
@@ -246,15 +308,16 @@ func (s *Service) collectAgentUsage(ctx context.Context, rt Runtime, agentID int
 	return totalsPerProvider(fresh, engine), top, nil
 }
 
-func totalsPerProvider(entries []usageEntry, engine string) map[string]usageTotals {
+func totalsPerProvider(entries []usageEntry, engine string) map[usageKey]usageTotals {
 	sort.SliceStable(entries, func(i, j int) bool { return entries[i].ID < entries[j].ID })
-	totals := map[string]usageTotals{}
+	totals := map[usageKey]usageTotals{}
 	waiting, waitingOn := int64(0), ""
 	unanswered := func() {
 		if waiting > 0 && waitingOn != "" && len(waitingOn) <= maxProviderName {
-			current := totals[waitingOn]
+			key := usageKey{provider: waitingOn}
+			current := totals[key]
 			current.turns += waiting
-			totals[waitingOn] = current
+			totals[key] = current
 		}
 	}
 	for _, entry := range entries {
@@ -266,19 +329,18 @@ func totalsPerProvider(entries []usageEntry, engine string) map[string]usageTota
 			if message.Role != "assistant" || message.Usage == nil {
 				continue
 			}
-			name := message.Provider
-			if name == "" {
-				name = engine
-			}
-			if name == "" || len(name) > maxProviderName || message.Usage.Input < 0 || message.Usage.Output < 0 {
+			key := message.key(engine)
+			if key.provider == "" || len(key.provider) > maxProviderName || below(message.Usage.Input) || below(message.Usage.Output) {
 				continue
 			}
-			current := totals[name]
-			current.input += message.Usage.Input
-			current.output += message.Usage.Output
+			current := totals[key]
+			current.input = usage.Sum(current.input, reportedCount(message.Usage.Input))
+			current.output = usage.Sum(current.output, reportedCount(message.Usage.Output))
+			current.cacheRead = usage.Sum(current.cacheRead, reportedCount(message.Usage.CacheRead))
+			current.cacheWrite = usage.Sum(current.cacheWrite, reportedCount(message.Usage.CacheWrite))
 			current.turns += waiting
 			waiting = 0
-			totals[name] = current
+			totals[key] = current
 		}
 	}
 	unanswered()
@@ -312,4 +374,9 @@ func (s *Service) scopedTranscript(ctx context.Context, workspace, user, id int6
 		return "", err
 	}
 	return text, nil
+}
+
+func below(raw json.RawMessage) bool {
+	n, ok := number(raw)
+	return ok && n < 0
 }

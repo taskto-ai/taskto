@@ -489,6 +489,9 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	if claim.live && claim.prior != at {
 		return nil, errors.New("this turn is already running on another account")
 	}
+	if !claim.live {
+		s.noteFunding(id, fundingOfChoice(c))
+	}
 	var t Turn
 	var attached bool
 	if acct.node != 0 {
@@ -643,7 +646,7 @@ type passed struct {
 }
 
 func spent(total cliworker.Tokens) *cliworker.Tokens {
-	if total == (cliworker.Tokens{}) {
+	if total.Empty() {
 		return nil
 	}
 	return &total
@@ -668,16 +671,13 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 	spec := t.Spec()
 	at := s.turnPin(record, p.User, spec)
 	res := passed{model: spec.Model}
-	if _, onNode := t.(*nodeTurn); onNode && spec.CLI == req.CLI {
-		res.model = req.Model
-	}
 	for seen := 0; ; {
 		events, done, err := t.Wait(ctx, seen)
 		if err != nil {
 			s.wg.Add(1)
 			go func() {
 				defer s.wg.Done()
-				s.drain(record, p, t, seen, at, res.tokens, res.hasUsage)
+				s.drain(record, p, t, seen, at, res.tokens, res.hasUsage, res.model)
 			}()
 			return res, false
 		}
@@ -711,7 +711,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 					delete(s.proxyLimited, spec.ID)
 					s.mu.Unlock()
 				}
-				s.recordTokens(record, p, spec, res)
+				s.recordTokens(record, p, t, res)
 				if sum := s.finishFiles(record, p, spec); !sum.Empty() {
 					out.write(cliworker.Event{Type: cliworker.EventFiles, Files: &sum})
 				}
@@ -726,13 +726,69 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 	}
 }
 
-func (s *Service) recordTokens(ctx context.Context, p conversations.Principal, spec cliworker.TurnSpec, res passed) {
+func (s *Service) recordTokens(ctx context.Context, p conversations.Principal, t Turn, res passed) {
 	if !res.hasUsage {
 		return
 	}
-	if err := usage.Record(ctx, s.db, usage.Entry{User: p.User, Workspace: p.Workspace, Source: "cli", Engine: string(spec.CLI), Input: res.tokens.Input, Output: res.tokens.Output, Turns: 1, At: time.Now(), Turn: spec.ID}); err != nil {
+	spec := t.Spec()
+	entry := usage.Entry{
+		User: p.User, Workspace: p.Workspace, Source: usage.SourceCLI, Engine: string(spec.CLI), Model: usableModel(res.model), Funding: s.fundingOf(ctx, p, t),
+		Input: res.tokens.Input, Output: res.tokens.Output, CacheRead: res.tokens.CacheRead, CacheWrite: res.tokens.CacheWrite,
+		Turns: 1, At: time.Now(), Turn: spec.ID,
+	}
+	if err := usage.Record(ctx, s.db, entry); err != nil {
 		slog.ErrorContext(ctx, "cli turn: recording token usage", "conversation", p.Conversation, "err", err)
 	}
+}
+
+func usableModel(model string) string {
+	if !usage.ValidModel(model) {
+		return ""
+	}
+	return model
+}
+
+func fundingOfChoice(c choice) usage.Funding {
+	switch {
+	case c.row.node != 0:
+		return usage.FundingPairedComputer
+	case c.shared != nil:
+		return usage.FundingWorkspaceCLIAccount
+	case c.free || c.row.authMethod == openCodeFreeMethod:
+		return ""
+	}
+	return usage.FundingPersonalCLILogin
+}
+
+func (s *Service) noteFunding(id string, f usage.Funding) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fundings[id] = f
+}
+
+func (s *Service) fundingOf(ctx context.Context, p conversations.Principal, t Turn) usage.Funding {
+	spec := t.Spec()
+	s.mu.Lock()
+	f, noted := s.fundings[spec.ID]
+	s.mu.Unlock()
+	switch {
+	case noted:
+		return f
+	case isNodeTurn(t):
+		return usage.FundingPairedComputer
+	case sharedOfSlot(spec.Slot) != 0:
+		return usage.FundingWorkspaceCLIAccount
+	}
+	acct, found, err := s.accountOf(ctx, p.User, spec)
+	if err != nil || !found {
+		return ""
+	}
+	return fundingOfChoice(choice{row: acct})
+}
+
+func isNodeTurn(t Turn) bool {
+	_, ok := t.(*nodeTurn)
+	return ok
 }
 
 func (s *Service) choiceOf(ctx context.Context, p conversations.Principal, spec cliworker.TurnSpec) (choice, bool) {
@@ -1203,6 +1259,7 @@ func (s *Service) finishStart(id string, c pinClaim, attached bool, err error) {
 		s.pinEnds[id] = time.Now()
 	case !c.had && clash:
 		delete(s.pins, id)
+		delete(s.fundings, id)
 	case err != nil:
 		s.pinEnds[id] = time.Now()
 	}
@@ -1220,6 +1277,7 @@ func (s *Service) retirePin(id string) {
 		if now.Sub(at) > pinRetention {
 			delete(s.pinEnds, turn)
 			delete(s.pins, turn)
+			delete(s.fundings, turn)
 		}
 	}
 }
@@ -1265,7 +1323,7 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at
 	}
 }
 
-func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, tokens cliworker.Tokens, hasUsage bool) {
+func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, tokens cliworker.Tokens, hasUsage bool, model string) {
 	defer func() {
 		if t.Spec().Proxy != nil {
 			s.mu.Lock()
@@ -1309,7 +1367,7 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 				hasUsage = true
 			}
 			if e.Type == cliworker.EventDone {
-				s.recordTokens(ctx, p, t.Spec(), passed{tokens: tokens, hasUsage: hasUsage})
+				s.recordTokens(ctx, p, t, passed{tokens: tokens, hasUsage: hasUsage, model: model})
 				s.finishFiles(ctx, p, t.Spec())
 			}
 		}

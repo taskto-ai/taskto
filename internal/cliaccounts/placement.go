@@ -78,7 +78,7 @@ func (s *Service) startOnNode(ctx context.Context, p conversations.Principal, c 
 	}
 	endSending := s.beginSending(executionOf(id, nextAttempt(c)))
 	defer endSending()
-	row, err := s.insertNodeTurn(ctx, p, c, id, health.Boot)
+	row, err := s.insertNodeTurn(ctx, p, c, id, health.Boot, spec.Model)
 	if err != nil {
 		return nil, false, err
 	}
@@ -285,8 +285,8 @@ func lostRow(t Turn) (nodeRow, bool) {
 func (s *Service) claimStoppedSlot(ctx context.Context, lost nodeRow) error {
 	next := executionOf(lost.turnID, lost.attempt+1)
 	_, err := s.db.ExecContext(ctx, `INSERT INTO node_turns (execution, turn_id, attempt, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation,
-		cli, slot, started_at, deadline_at, tools_nonce)
-		SELECT ?, turn_id, attempt + 1, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot, ?, deadline_at, ?
+		cli, slot, started_at, deadline_at, tools_nonce, model)
+		SELECT ?, turn_id, attempt + 1, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot, ?, deadline_at, ?, model
 		FROM node_turns WHERE execution = ? AND end_kind = 'lost' AND node_boot <> ''`, next, s.clock().UnixMilli(), newBoot(), lost.execution)
 	if err != nil {
 		if latest, found, lerr := s.nodeRowOf(ctx, lost.user, lost.turnID); lerr == nil && found && latest.execution != lost.execution {

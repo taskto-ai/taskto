@@ -56,7 +56,7 @@ func newComputerTools(t *testing.T) *computerTools {
 func (c *computerTools) open() {
 	c.t.Helper()
 	p := conversations.Principal{User: c.owner.id, Workspace: c.ws, Conversation: c.conv}
-	row, err := c.svc.insertNodeTurn(context.Background(), p, choice{row: c.acct}, c.execution, "boot")
+	row, err := c.svc.insertNodeTurn(context.Background(), p, choice{row: c.acct}, c.execution, "boot", "")
 	if err != nil {
 		c.t.Fatal(err)
 	}

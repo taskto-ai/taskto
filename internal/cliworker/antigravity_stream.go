@@ -94,7 +94,7 @@ func (r agyResult) tokens() (*Tokens, error) {
 		*u.Total != *u.Input+*u.Output {
 		return nil, errAntigravity
 	}
-	return &Tokens{Input: *u.Input, Output: *u.Output, CacheRead: *u.CacheRead}, nil
+	return &Tokens{Input: *u.Input, Output: *u.Output, CacheRead: Count(*u.CacheRead)}, nil
 }
 
 func (t AntigravityTurn) Read(stdout io.Reader, exit int) ([]Event, error) {

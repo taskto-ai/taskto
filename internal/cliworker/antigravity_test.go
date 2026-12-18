@@ -3,6 +3,7 @@ package cliworker
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -167,12 +168,12 @@ func TestAntigravityDocumentedStreams(t *testing.T) {
 	turn.directory = "/home/user/project"
 	events, err := turn.Read(strings.NewReader(agyFixture(t, "chunked.jsonl")), 0)
 	if err != nil || len(events) != 5 || events[0].Session != agySession || events[1].Text != "apple" || events[2].Text != "\n" ||
-		events[3].Type != EventUsage || *events[3].Tokens != (Tokens{Input: 30384, Output: 4}) ||
+		events[3].Type != EventUsage || !reflect.DeepEqual(*events[3].Tokens, Tokens{Input: 30384, Output: 4, CacheRead: Count(0)}) ||
 		events[4].Status != StatusOK || events[4].Text != "apple\n" {
 		t.Fatalf("%+v %v", events, err)
 	}
 	events, err = turn.Read(strings.NewReader(agyFixture(t, "turn.jsonl")), 0)
-	if err != nil || len(events) != 4 || events[1].Text != events[3].Text || *events[2].Tokens != (Tokens{Input: 10418, Output: 589, CacheRead: 8113}) {
+	if err != nil || len(events) != 4 || events[1].Text != events[3].Text || !reflect.DeepEqual(*events[2].Tokens, Tokens{Input: 10418, Output: 589, CacheRead: Count(8113)}) {
 		t.Fatalf("%+v %v", events, err)
 	}
 	s.Resume, s.Session = true, agySession

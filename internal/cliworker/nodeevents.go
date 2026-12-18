@@ -223,7 +223,13 @@ func clampTokens(t *Tokens) *Tokens {
 		return nil
 	}
 	clamp := func(n int64) int64 { return min(max(n, 0), maxTokenCount) }
-	return &Tokens{Input: clamp(t.Input), Output: clamp(t.Output), CacheRead: clamp(t.CacheRead), CacheWrite: clamp(t.CacheWrite)}
+	clamped := func(n *int64) *int64 {
+		if n == nil {
+			return nil
+		}
+		return Count(clamp(*n))
+	}
+	return &Tokens{Input: clamp(t.Input), Output: clamp(t.Output), CacheRead: clamped(t.CacheRead), CacheWrite: clamped(t.CacheWrite)}
 }
 
 func clampLast(t *Tokens) *Tokens {
