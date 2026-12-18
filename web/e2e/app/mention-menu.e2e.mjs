@@ -132,3 +132,32 @@ for (const width of [320, 390, 1000]) {
     }
   }
 }
+
+scenario('a sent message shows a chosen document and card as chips, not as links', async (s) => {
+  const { page } = s
+  await setUp(s)
+  const doc = '[notes/plan.md](/w/1/knowledge/3%3Anotes%2Fplan.md)'
+  const card = '[Fix login](/w/1/boards/3%3A4%3A9)'
+  const entries = [{ id: 1, kind: 'pi.user', model: [{ role: 'user', content: `read ${doc} and ${card}` }] }]
+  await page.route(/\/api\/workspaces\/1\/conversations\/1$/, (route) => route.fulfill({ json: meta }))
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/members$/, (route) =>
+    route.fulfill({ json: { members: [] } }),
+  )
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/model$/, (route) =>
+    route.fulfill({ json: { provider: 'script', model_id: 'm' } }),
+  )
+  await page.route(/\/api\/workspaces\/1\/conversations\/1\/events$/, (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' },
+      body: `data: ${JSON.stringify({ type: 'value', value: { entries, docs: { 'pi.live': {} } } })}\n\n`,
+    }),
+  )
+  await page.goto('/w/1/conversations/1')
+  const bubble = page.locator('.ui-chat-msg[data-role="user"] .ui-chat-msg-text')
+  await bubble.waitFor()
+  assert.equal(await bubble.locator('.ui-chat-sent-chip').count(), 2)
+  const text = await bubble.innerText()
+  assert.ok(text.includes('notes/plan.md') && text.includes('Fix login'))
+  assert.ok(!text.includes(']('), `the raw link shows: ${text}`)
+})

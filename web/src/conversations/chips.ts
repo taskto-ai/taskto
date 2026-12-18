@@ -5,6 +5,7 @@ export type ChipKind = 'document' | 'card'
 export type Chip = {
   kind: ChipKind
   label: string
+  href: string
   rawStart: number
   rawEnd: number
   start: number
@@ -53,6 +54,7 @@ export function chipView(body: string, workspace: number | null): ChipView {
       chips.push({
         kind,
         label: m[1],
+        href: m[2],
         rawStart: index,
         rawEnd: index + m[0].length,
         start: display.length,
