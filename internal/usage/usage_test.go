@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -266,5 +267,143 @@ func TestThePruneCutoffIsAUTCDayWhateverTheZoneOfNow(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func workspaceOf(t *testing.T, d *sql.DB) int64 {
+	t.Helper()
+	res, err := d.Exec(`INSERT INTO workspaces (name) VALUES ('Home')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	return id
+}
+
+func count(n int64) *int64 { return &n }
+
+func TestModelAndFundingSplitTheRowsButNotTheDailyView(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	workspace := workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for _, e := range []Entry{
+		{Source: SourceAgent, Engine: "p", Model: "big", Funding: FundingWorkspaceKey, Input: 4, Output: 2, CacheRead: count(3), Turns: 1},
+		{Source: SourceAgent, Engine: "p", Model: "big", Funding: FundingWorkspaceKey, Input: 6, Output: 3, CacheRead: count(2), CacheWrite: count(1), Turns: 1},
+		{Source: SourceAgent, Engine: "p", Model: "small", Funding: FundingPersonalProvider, Input: 1, Output: 1, Turns: 1},
+		{Source: SourceAgent, Engine: "p", Input: 5, Output: 5, Turns: 1},
+	} {
+		e.User, e.Workspace, e.At = one, workspace, at
+		if err := Record(ctx, d, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	days, err := Daily(ctx, d, one, workspace, at, at)
+	if err != nil || len(days) != 1 || days[0] != (Day{Day: "2026-12-01", Source: "agent", Engine: "p", InputTokens: 16, OutputTokens: 11, Turns: 4}) {
+		t.Fatalf("Daily = %+v, %v", days, err)
+	}
+	rows, err := Detail(ctx, d, one, workspace, at, at)
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("Detail = %+v, %v", rows, err)
+	}
+	unknown, big, small := rows[0], rows[1], rows[2]
+	if unknown.Model != nil || unknown.Funding != nil || unknown.CacheReadTokens != nil || unknown.CacheWriteTokens != nil || *unknown.InputTokens != 5 {
+		t.Fatalf("the row with no model or funding = %+v, want those unknown, never empty or zero", unknown)
+	}
+	if *big.Model != "big" || *big.Funding != FundingWorkspaceKey || *big.InputTokens != 10 || *big.CacheReadTokens != 5 || *big.CacheWriteTokens != 1 || big.Turns != 2 {
+		t.Fatalf("the workspace key row = %+v", big)
+	}
+	if *small.Funding != FundingPersonalProvider || small.CacheReadTokens != nil || small.CacheWriteTokens != nil {
+		t.Fatalf("the personal row = %+v, want its cache counts unknown", small)
+	}
+}
+
+func TestACountTheRuntimeDidNotReportIsNullAndAddsNothing(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	workspace := workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	entry := Entry{User: one, Workspace: workspace, Source: SourceDictation, Engine: "api", Funding: FundingWorkspaceKey, Unreported: true, Turns: 1, At: at}
+	if err := Record(ctx, d, entry); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := Detail(ctx, d, one, workspace, at, at)
+	if err != nil || len(rows) != 1 || rows[0].InputTokens != nil || rows[0].OutputTokens != nil || rows[0].Turns != 1 {
+		t.Fatalf("an unreported request = %+v, %v, want null tokens and one request", rows, err)
+	}
+	if err := Record(ctx, d, entry); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ = Detail(ctx, d, one, workspace, at, at)
+	if rows[0].InputTokens != nil || rows[0].Turns != 2 {
+		t.Fatalf("two unreported requests = %+v, want tokens still null and two requests", rows[0])
+	}
+	reported := entry
+	reported.Unreported, reported.Input, reported.Output = false, 9, 4
+	if err := Record(ctx, d, reported); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ = Detail(ctx, d, one, workspace, at, at)
+	if *rows[0].InputTokens != 9 || *rows[0].OutputTokens != 4 {
+		t.Fatalf("a reported request after unreported ones = %+v, want the reported counts only", rows[0])
+	}
+	days, err := Daily(ctx, d, one, workspace, at, at)
+	if err != nil || len(days) != 1 || days[0].InputTokens != 9 || days[0].Turns != 3 {
+		t.Fatalf("Daily = %+v, %v", days, err)
+	}
+}
+
+func TestAnEntryOutsideTheClosedListsIsRefused(t *testing.T) {
+	d := open(t)
+	workspace := workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	base := Entry{User: one, Workspace: workspace, Source: SourceCLI, Engine: "claude", Input: 1, Turns: 1, At: time.Now()}
+	for name, mutate := range map[string]func(*Entry){
+		"source":        func(e *Entry) { e.Source = "billing" },
+		"funding":       func(e *Entry) { e.Funding = "gift" },
+		"model length":  func(e *Entry) { e.Model = strings.Repeat("m", maxModelLen+1) },
+		"cache":         func(e *Entry) { e.CacheRead = count(-1) },
+		"unreported":    func(e *Entry) { e.Unreported = true },
+		"cache written": func(e *Entry) { e.CacheWrite = count(-1) },
+	} {
+		e := base
+		mutate(&e)
+		if err := Record(context.Background(), d, e); err == nil {
+			t.Errorf("an entry with a bad %s was recorded", name)
+		}
+	}
+	if _, err := d.Exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, funding) VALUES (?, ?, '2026-12-01', 'cli', 'x', 'gift')`, one, workspace); err == nil {
+		t.Error("the table accepted a funding outside the closed list")
+	}
+	for _, source := range []string{SourceEmbeddings, SourceDictation, SourceSpeech} {
+		e := base
+		e.Source = source
+		if err := Record(context.Background(), d, e); err != nil {
+			t.Errorf("source %s: %v", source, err)
+		}
+	}
+}
+
+func TestDetailScopesTheOwnerAndTheWorkspace(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	workspace, other := workspaceOf(t, d), workspaceOf(t, d)
+	one, two := user(t, d, "one@example.test"), user(t, d, "two@example.test")
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for _, e := range []Entry{
+		{User: one, Workspace: workspace, Input: 1},
+		{User: two, Workspace: workspace, Input: 100},
+		{User: one, Workspace: other, Input: 1000},
+	} {
+		e.Source, e.Engine, e.Turns, e.At = SourceCLI, "claude", 1, at
+		if err := Record(ctx, d, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := Detail(ctx, d, one, workspace, at, at)
+	if err != nil || len(rows) != 1 || *rows[0].InputTokens != 1 {
+		t.Fatalf("Detail = %+v, %v, want only the caller's rows of this workspace", rows, err)
 	}
 }

@@ -343,6 +343,17 @@ func providerID(scope Scope, owner int64, name string) string {
 	return "u" + strconv.FormatInt(owner, 10) + "-" + name
 }
 
+func ScopeOf(provider string) (Scope, bool) {
+	m := providerRe.FindStringSubmatch(provider)
+	if m == nil {
+		return "", false
+	}
+	if m[1] == "ws" {
+		return ScopeWorkspace, true
+	}
+	return ScopeUser, true
+}
+
 func Usable(provider string, user, workspace int64) bool {
 	m := providerRe.FindStringSubmatch(provider)
 	if m == nil {

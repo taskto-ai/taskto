@@ -18,6 +18,7 @@ const (
 	minLinkedBytes      = 1 << 10
 	maxEntryData        = 4096
 	maxProviderName     = 64
+	maxModelName        = 128
 	providerRoom        = 512
 
 	lineCutMarker = "… [line cut]"

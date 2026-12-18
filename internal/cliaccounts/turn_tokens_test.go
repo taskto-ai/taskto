@@ -1,6 +1,7 @@
 package cliaccounts
 
 import (
+	"database/sql"
 	"testing"
 
 	"taskto.ai/taskto/internal/cliworker"
@@ -151,5 +152,81 @@ func TestATurnWithNoCallFigureHasNoLastCallOnItsDoneEvent(t *testing.T) {
 	events := e.turn(e.conversation(e.owner), turnBody{Turn: "none", CLI: "codex", Model: "default", Prompt: "hello"})
 	if got := lastOf(done(events)); got != nil {
 		t.Fatalf("done last = %+v, want none", got)
+	}
+}
+
+type usageRow struct {
+	model, funding               string
+	input, cacheRead, cacheWrite sql.NullInt64
+}
+
+func cliUsageRows(t *testing.T, e *turnEnv, user int64) []usageRow {
+	t.Helper()
+	rows, err := e.db.Query(`SELECT model, funding, input_tokens, cache_read_tokens, cache_write_tokens FROM agent_usage_daily WHERE user_id = ? AND source = 'cli' ORDER BY model, funding`, user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []usageRow
+	for rows.Next() {
+		var r usageRow
+		if err := rows.Scan(&r.model, &r.funding, &r.input, &r.cacheRead, &r.cacheWrite); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func wantUsageRow(t *testing.T, rows []usageRow, funding string) {
+	t.Helper()
+	if len(rows) != 1 {
+		t.Fatalf("usage rows = %+v, want one", rows)
+	}
+	r := rows[0]
+	if r.funding != funding || r.model != "" || !r.input.Valid || r.input.Int64 != 10 || !r.cacheRead.Valid || r.cacheRead.Int64 != 3 || !r.cacheWrite.Valid || r.cacheWrite.Int64 != 2 {
+		t.Fatalf("usage row = %+v, want an unknown model, funding %s, 10 input, 3 cache read and 2 cache write", r, funding)
+	}
+}
+
+func TestAPersonalLoginTurnRecordsItsModelCacheCountsAndFunding(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Codex)
+	e.turn(e.conversation(e.owner), turnBody{Turn: "own", CLI: "codex", Model: "default", Prompt: "hello"})
+	wantUsageRow(t, cliUsageRows(t, e, e.owner.id), "personal_cli_login")
+}
+
+func TestASharedAccountTurnRecordsItsFundingOnTheTurnsOwner(t *testing.T) {
+	e := newTurnEnv(t)
+	p := newProvider(t)
+	e.owner.addShared(e.ws, cliworker.Claude, p.URL)
+	e.turn(e.conversation(e.other), turnBody{Turn: "shared", CLI: "claude", Model: "default", Prompt: "hello"})
+	wantUsageRow(t, cliUsageRows(t, e, e.other.id), "workspace_cli_account")
+	if rows := cliUsageRows(t, e, e.owner.id); len(rows) != 0 {
+		t.Fatalf("the account's creator has usage rows %+v", rows)
+	}
+}
+
+func TestAComputerTurnRecordsItsFundingAsAPairedComputer(t *testing.T) {
+	e := newTurnEnv(t)
+	n := e.realNode(e.owner.id, clitest.Scenario{})
+	e.accountOnNode(n, "claude", cliworker.Claude, 1)
+	e.turn(e.conversation(e.owner), turnBody{Turn: "node", CLI: "claude", Model: "default", Prompt: "hello"})
+	rows := cliUsageRows(t, e, e.owner.id)
+	if len(rows) != 1 || rows[0].funding != "paired_computer" {
+		t.Fatalf("usage rows = %+v, want one funded by the paired computer", rows)
+	}
+}
+
+func TestAChosenModelIsRecordedWithTheTurnsUsage(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Claude)
+	e.turn(e.conversation(e.owner), turnBody{Turn: "named", CLI: "claude", Model: "opus", Prompt: "hello"})
+	rows := cliUsageRows(t, e, e.owner.id)
+	if len(rows) != 1 || rows[0].model != "opus" {
+		t.Fatalf("usage rows = %+v, want one for model opus", rows)
 	}
 }

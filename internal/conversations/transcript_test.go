@@ -538,3 +538,62 @@ func TestAUserEntryOnTheOlderPageIsPairedWithItsReplyOnTheNewerPage(t *testing.T
 		t.Fatalf("usage per provider = %v, want provider-a 3/2/1 only", got)
 	}
 }
+
+func TestAgentUsageKeepsTheModelCacheCountsAndFundingOfEachProvider(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	agent := c.agentIDForTest(t, e)
+	workspaceKey := fmt.Sprintf("ws%d-acme", ws)
+	personal := fmt.Sprintf("u%d-mine", owner.id)
+	e.rt.rawEntries = map[int64][]json.RawMessage{agent: {
+		json.RawMessage(`{"id":1,"kind":"pi.user","model":[{"role":"user","content":"hi"}]}`),
+		json.RawMessage(fmt.Sprintf(`{"id":2,"kind":"pi.assistant","model":[{"role":"assistant","provider":%q,"model":"big","usage":{"input":3,"output":2,"cacheRead":5,"cacheWrite":1}}]}`, workspaceKey)),
+		json.RawMessage(fmt.Sprintf(`{"id":3,"kind":"pi.assistant","model":[{"role":"assistant","provider":%q,"model":"big","usage":{"input":4,"output":3,"cacheRead":6,"cacheWrite":0}}]}`, workspaceKey)),
+		json.RawMessage(fmt.Sprintf(`{"id":4,"kind":"pi.assistant","model":[{"role":"assistant","provider":%q,"model":"small","usage":{"input":7,"output":1}}]}`, personal)),
+		json.RawMessage(`{"id":5,"kind":"pi.assistant","model":[{"role":"assistant","provider":"server-wide","usage":{"input":1,"output":1}}]}`),
+	}}
+	p := Principal{Conversation: c.ID, AgentConversation: agent, Workspace: ws, User: owner.id}
+	if err := e.svc.recordAgentUsage(context.Background(), e.rt, p, "script"); err != nil {
+		t.Fatal(err)
+	}
+	type row struct {
+		engine, model, funding string
+		input                  int64
+		read, write            sql.NullInt64
+	}
+	rows, err := e.db.Query(`SELECT engine, model, funding, input_tokens, cache_read_tokens, cache_write_tokens FROM agent_usage_daily WHERE user_id = ? AND source = 'agent' ORDER BY engine`, owner.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.engine, &r.model, &r.funding, &r.input, &r.read, &r.write); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, r)
+	}
+	want := []row{
+		{"server-wide", "", "", 1, sql.NullInt64{}, sql.NullInt64{}},
+		{personal, "small", "personal_provider", 7, sql.NullInt64{}, sql.NullInt64{}},
+		{workspaceKey, "big", "workspace_key", 7, sql.NullInt64{Int64: 11, Valid: true}, sql.NullInt64{Int64: 1, Valid: true}},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("usage rows = %+v, want %+v", got, want)
+	}
+}
+
+func TestAgentUsageNeverTurnsAnUnreportedCacheCountIntoZero(t *testing.T) {
+	entries := []usageEntry{{ID: 1, Model: []usageMessage{{Role: "assistant", Provider: "p", Usage: &struct {
+		Input      int64           `json:"input"`
+		Output     int64           `json:"output"`
+		CacheRead  json.RawMessage `json:"cacheRead"`
+		CacheWrite json.RawMessage `json:"cacheWrite"`
+	}{Input: 1, Output: 1, CacheRead: json.RawMessage(`"many"`), CacheWrite: json.RawMessage(`-3`)}}}}}
+	got := totalsPerProvider(entries, "engine")[usageKey{provider: "p"}]
+	if got.cacheRead != nil || got.cacheWrite != nil {
+		t.Fatalf("cache counts = %v and %v, want both unknown", got.cacheRead, got.cacheWrite)
+	}
+}

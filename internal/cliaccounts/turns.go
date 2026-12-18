@@ -677,7 +677,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 			s.wg.Add(1)
 			go func() {
 				defer s.wg.Done()
-				s.drain(record, p, t, seen, at, res.tokens, res.hasUsage)
+				s.drain(record, p, t, seen, at, res.tokens, res.hasUsage, res.model)
 			}()
 			return res, false
 		}
@@ -711,7 +711,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 					delete(s.proxyLimited, spec.ID)
 					s.mu.Unlock()
 				}
-				s.recordTokens(record, p, spec, res)
+				s.recordTokens(record, p, t, res)
 				if sum := s.finishFiles(record, p, spec); !sum.Empty() {
 					out.write(cliworker.Event{Type: cliworker.EventFiles, Files: &sum})
 				}
@@ -726,13 +726,36 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 	}
 }
 
-func (s *Service) recordTokens(ctx context.Context, p conversations.Principal, spec cliworker.TurnSpec, res passed) {
+func (s *Service) recordTokens(ctx context.Context, p conversations.Principal, t Turn, res passed) {
 	if !res.hasUsage {
 		return
 	}
-	if err := usage.Record(ctx, s.db, usage.Entry{User: p.User, Workspace: p.Workspace, Source: "cli", Engine: string(spec.CLI), Input: res.tokens.Input, Output: res.tokens.Output, Turns: 1, At: time.Now(), Turn: spec.ID}); err != nil {
+	spec := t.Spec()
+	entry := usage.Entry{
+		User: p.User, Workspace: p.Workspace, Source: usage.SourceCLI, Engine: string(spec.CLI), Model: res.model, Funding: fundingOf(t),
+		Input: res.tokens.Input, Output: res.tokens.Output, CacheRead: reported(res.tokens.CacheRead), CacheWrite: reported(res.tokens.CacheWrite),
+		Turns: 1, At: time.Now(), Turn: spec.ID,
+	}
+	if err := usage.Record(ctx, s.db, entry); err != nil {
 		slog.ErrorContext(ctx, "cli turn: recording token usage", "conversation", p.Conversation, "err", err)
 	}
+}
+
+func fundingOf(t Turn) usage.Funding {
+	if _, onNode := t.(*nodeTurn); onNode {
+		return usage.FundingPairedComputer
+	}
+	if sharedOfSlot(t.Spec().Slot) != 0 {
+		return usage.FundingWorkspaceCLIAccount
+	}
+	return usage.FundingPersonalCLILogin
+}
+
+func reported(n int64) *int64 {
+	if n <= 0 {
+		return nil
+	}
+	return &n
 }
 
 func (s *Service) choiceOf(ctx context.Context, p conversations.Principal, spec cliworker.TurnSpec) (choice, bool) {
@@ -1265,7 +1288,7 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at
 	}
 }
 
-func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, tokens cliworker.Tokens, hasUsage bool) {
+func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, tokens cliworker.Tokens, hasUsage bool, model string) {
 	defer func() {
 		if t.Spec().Proxy != nil {
 			s.mu.Lock()
@@ -1309,7 +1332,7 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 				hasUsage = true
 			}
 			if e.Type == cliworker.EventDone {
-				s.recordTokens(ctx, p, t.Spec(), passed{tokens: tokens, hasUsage: hasUsage})
+				s.recordTokens(ctx, p, t, passed{tokens: tokens, hasUsage: hasUsage, model: model})
 				s.finishFiles(ctx, p, t.Spec())
 			}
 		}
