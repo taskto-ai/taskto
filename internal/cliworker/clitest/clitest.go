@@ -69,6 +69,8 @@ type Call struct {
 	Prompt string   `json:"prompt"`
 	PID    int      `json:"pid"`
 
+	SessionMissing bool `json:"session_missing,omitempty"`
+
 	Records []string `json:"records,omitempty"`
 }
 
@@ -179,6 +181,8 @@ type fake struct {
 	scenario Scenario
 	out      *json.Encoder
 	term     chan os.Signal
+
+	sessionMissing bool
 }
 
 func run(name string, args []string) int {
@@ -234,7 +238,7 @@ func (f *fake) recordTo(name, prompt string) {
 			records = append(records, filepath.Base(file)+" "+strings.TrimSpace(string(content)))
 		}
 	}
-	b, _ := json.Marshal(Call{UID: os.Getuid(), Args: f.args, Env: os.Environ(), Dir: dir, Prompt: prompt, PID: os.Getpid(), Records: records})
+	b, _ := json.Marshal(Call{UID: os.Getuid(), Args: f.args, Env: os.Environ(), Dir: dir, Prompt: prompt, PID: os.Getpid(), SessionMissing: f.sessionMissing, Records: records})
 	file, err := os.OpenFile(filepath.Join(f.config, name), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err == nil {
 		_, _ = file.Write(append(b, '\n'))
@@ -556,8 +560,9 @@ func (f *fake) streamArgs() (prompt, session string, resume, ok bool) {
 }
 
 func (f *fake) streamTurn(prompt, session string, resume bool) int {
-	f.record(prompt)
 	prompts, err := f.session(session, !resume)
+	f.sessionMissing = err != nil && resume
+	f.record(prompt)
 	if err != nil {
 		f.emit(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": err.Error(), "session_id": session})
 		return 1

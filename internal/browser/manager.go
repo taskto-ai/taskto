@@ -517,7 +517,7 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 		}
 		s = &session{key: k, acct: a, ready: make(chan struct{}), ended: make(chan struct{}), gone: make(chan struct{}), lastUse: m.now(), route: want}
 		var startCtx context.Context
-		startCtx, s.cancel = context.WithTimeout(context.Background(), m.cfg.StartTimeout)
+		startCtx, s.cancel = context.WithTimeout(context.Background(), m.startBudget())
 		m.sessions[k] = s
 		prev := append([]*session(nil), m.stopping[k]...)
 		m.wg.Add(1)
@@ -923,4 +923,13 @@ func reapWholeGroup(pgid int, grace time.Duration) {
 		_ = sendSignal(pgid, sigKill)
 		waitGroupGone(pgid, killWait)
 	}
+}
+
+type verifyingHost interface{ VerifyAllowance() time.Duration }
+
+func (m *Manager) startBudget() time.Duration {
+	if h, ok := m.cfg.Host.(verifyingHost); ok {
+		return m.cfg.StartTimeout + h.VerifyAllowance()
+	}
+	return m.cfg.StartTimeout
 }

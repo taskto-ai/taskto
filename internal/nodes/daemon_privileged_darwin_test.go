@@ -72,6 +72,10 @@ func newCIDaemon(t *testing.T) *ciDaemon {
 		for _, path := range []string{d.paths.daemonPlist, d.paths.sessionPlist, d.paths.log, d.paths.newsyslog} {
 			_ = os.Remove(path)
 		}
+		rotated, _ := filepath.Glob(d.paths.log + ".*")
+		for _, path := range rotated {
+			_ = os.Remove(path)
+		}
 		_ = os.RemoveAll(root)
 	})
 	d.host = newDaemonHost(d.paths, "v1.0.0", &d.out)

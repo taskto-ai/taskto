@@ -61,6 +61,8 @@ func ChromeDetail(err error) string {
 
 var chromeSignature func(real string) error
 
+var chromeVerifyAllowance time.Duration
+
 var chromeNames = []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser"}
 
 var chromeAppPaths = []string{
