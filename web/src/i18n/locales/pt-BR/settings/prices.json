@@ -1,0 +1,53 @@
+{
+  "settings": {
+    "prices": {
+      "intro": "Seus preços por milhão de tokens. Os custos são estimativas, nunca a cobrança do provedor.",
+      "pricesTitle": "Preços",
+      "versionLine": "Versão {version}, em vigor desde {date}. Salvar cria uma nova versão; as anteriores são mantidas, então as estimativas passadas não mudam.",
+      "noVersion": "Ainda não há preços e nenhum vem embutido: adicione os modelos para os quais quer estimar custos.",
+      "currency": "Moeda",
+      "currencyHelp": "Um código de três letras, como USD ou BRL. Fica igual em todas as versões.",
+      "effectiveFrom": "Vale a partir de",
+      "effectiveHelp": "Deixe vazio para hoje. Uma alteração não pode valer antes de hoje.",
+      "perMillion": "Cada preço é por um milhão de tokens, na moeda acima. Deixe vazio quando o modelo não tiver o preço.",
+      "engine": "Motor",
+      "model": "Modelo",
+      "input": "Entrada",
+      "output": "Saída",
+      "cacheRead": "Leitura de cache",
+      "cacheWrite": "Escrita de cache",
+      "addRow": "Adicionar um modelo",
+      "removeRow": "Remover este modelo",
+      "save": "Salvar como nova versão",
+      "saved": "Preços salvos como versão {version}.",
+      "reloadLatest": "Carregar os preços mais recentes",
+      "rowsCaption": "Preços por modelo",
+      "estimate": {
+        "title": "Custo estimado",
+        "help": "Estimativas a partir das contagens de tokens registradas pelo servidor e dos preços válidos em cada dia. Não é a cobrança do provedor.",
+        "none": "Nenhum uso foi registrado nestes meses.",
+        "caption": "Custo estimado por pessoa e mês",
+        "month": "Mês",
+        "person": "Pessoa",
+        "cost": "Custo estimado",
+        "unpricedRows": "Linhas sem preço",
+        "unpricedTurns": "Interações sem preço",
+        "former": "Ex-membro",
+        "total": "Total estimado: {amount}",
+        "noPrices": "Sem preços não é possível estimar nenhum custo.",
+        "unpricedTitle": "Uso que não pôde ser precificado",
+        "unpricedHelp": "Estas linhas não contam como grátis: ficam fora dos custos acima até poderem ser precificadas.",
+        "unpricedCaption": "Uso sem preço",
+        "noModel": "Nenhum modelo registrado",
+        "rows": "Linhas",
+        "turns": "Interações",
+        "reason": "Motivo",
+        "reasons": {
+          "unknown_model": "O modelo não foi registrado",
+          "unpriced_model": "Não há preço para este modelo",
+          "unreported_count": "Uma contagem de tokens necessária para o preço não foi informada"
+        }
+      }
+    }
+  }
+}

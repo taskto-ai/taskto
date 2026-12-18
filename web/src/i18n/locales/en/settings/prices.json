@@ -1,0 +1,53 @@
+{
+  "settings": {
+    "prices": {
+      "intro": "Your own prices per million tokens. Costs shown are estimates, never provider billing.",
+      "pricesTitle": "Prices",
+      "versionLine": "Version {version}, in effect from {date}. Saving makes a new version; earlier versions are kept, so past estimates don’t change.",
+      "noVersion": "No prices yet. None are built in: add the models you want estimated costs for.",
+      "currency": "Currency",
+      "currencyHelp": "A three-letter code such as USD or EUR. It stays the same for every version.",
+      "effectiveFrom": "Takes effect on",
+      "effectiveHelp": "Leave empty for today. A change can’t take effect before today.",
+      "perMillion": "Each price is for one million tokens, in the currency above. Leave a price empty when the model has none.",
+      "engine": "Engine",
+      "model": "Model",
+      "input": "Input",
+      "output": "Output",
+      "cacheRead": "Cache read",
+      "cacheWrite": "Cache write",
+      "addRow": "Add a model",
+      "removeRow": "Remove this model",
+      "save": "Save as a new version",
+      "saved": "Prices saved as version {version}.",
+      "reloadLatest": "Load the latest prices",
+      "rowsCaption": "Prices per model",
+      "estimate": {
+        "title": "Estimated cost",
+        "help": "Estimates from the token counts the server recorded and the prices that were valid on each day. Not provider billing.",
+        "none": "No usage was recorded in these months.",
+        "caption": "Estimated cost per person and month",
+        "month": "Month",
+        "person": "Person",
+        "cost": "Estimated cost",
+        "unpricedRows": "Unpriced rows",
+        "unpricedTurns": "Unpriced turns",
+        "former": "Former member",
+        "total": "Estimated total: {amount}",
+        "noPrices": "Without prices no cost can be estimated.",
+        "unpricedTitle": "Usage that couldn’t be priced",
+        "unpricedHelp": "These rows are not counted as free: they are left out of the costs above until they can be priced.",
+        "unpricedCaption": "Usage without a price",
+        "noModel": "No model recorded",
+        "rows": "Rows",
+        "turns": "Turns",
+        "reason": "Why",
+        "reasons": {
+          "unknown_model": "The model wasn’t recorded",
+          "unpriced_model": "No price for this model",
+          "unreported_count": "A token count needed for the price wasn’t reported"
+        }
+      }
+    }
+  }
+}

@@ -20,6 +20,7 @@ import integrationsMessages from './integrations.json'
 import keysMessages from './keys.json'
 import membersMessages from './members.json'
 import passwordMessages from './password.json'
+import pricesMessages from './prices.json'
 import profileMessages from './profile.json'
 import providersMessages from './providers.json'
 import scopeMessages from './scope.json'
@@ -61,6 +62,7 @@ export default merge(
   keysMessages,
   membersMessages,
   passwordMessages,
+  pricesMessages,
   profileMessages,
   providersMessages,
   scopeMessages,

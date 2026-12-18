@@ -42,6 +42,7 @@ export type Tab =
   | 'about'
   | 'status'
   | 'capacity'
+  | 'prices'
   | 'workspaces'
   | 'export'
   | SettingGroup
@@ -176,6 +177,13 @@ export const TABS: readonly TabInfo[] = [
     parent: 'providers',
   },
   { tab: 'voice', label: 'settings.tabs.voice', area: 'admin', group: 'settings.groups.features', parent: 'providers' },
+  {
+    tab: 'prices',
+    label: 'settings.tabs.prices',
+    area: 'admin',
+    group: 'settings.groups.features',
+    parent: 'providers',
+  },
   { tab: 'storage', label: 'settings.scope.workspaceStorage', area: 'admin', group: 'settings.groups.features' },
   { tab: 'integrations', label: 'settings.tabs.integrations', area: 'admin', group: 'settings.groups.integrations' },
   {
@@ -245,6 +253,7 @@ export const SUBTAB_LABELS: Partial<Record<Tab, Key>> = {
   skills: 'settings.tabs.skills',
   dictation: 'settings.tabs.dictation',
   voice: 'settings.tabs.voice',
+  prices: 'settings.tabs.prices',
   password: 'settings.tabs.passwordSubtab',
   sessions: 'settings.tabs.sessions',
   tokens: 'settings.tabs.tokens',

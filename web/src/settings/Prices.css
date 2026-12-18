@@ -1,0 +1,22 @@
+@layer screens {
+  .prices-form {
+    max-inline-size: none;
+  }
+
+  .prices-rows {
+    display: grid;
+    gap: var(--space-4);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .prices-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-12) * 3), 1fr));
+    align-items: end;
+    gap: var(--space-3);
+    padding-block-end: var(--space-4);
+    border-block-end: var(--line-thin) solid var(--color-border);
+  }
+}

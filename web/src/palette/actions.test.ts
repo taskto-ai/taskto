@@ -48,6 +48,7 @@ const workspaceTabs = [
   'search',
   'dictation',
   'voice',
+  'prices',
   'storage',
   'integrations',
   'integration-approvals',
