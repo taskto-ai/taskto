@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from 'react'
 import { Icon } from '../ui/Icon'
 import { CHIP_GAP, type ChipKind, type ChipView } from './chips'
 
-const ICONS = { document: 'file', card: 'boards' } as const satisfies Record<ChipKind, string>
+export const CHIP_ICONS = { document: 'file', card: 'boards' } as const satisfies Record<ChipKind, string>
 
 export function ChipMirror({ view, mirror }: { view: ChipView; mirror: Ref<HTMLDivElement> }) {
   const nodes: ReactNode[] = []
@@ -13,7 +13,7 @@ export function ChipMirror({ view, mirror }: { view: ChipView; mirror: Ref<HTMLD
       <span key={chip.start} className="ui-chat-link-chip" data-kind={chip.kind}>
         {CHIP_GAP}
         {chip.label}
-        <Icon name={ICONS[chip.kind]} size={16} className="ui-chat-link-chip-icon" />
+        <Icon name={CHIP_ICONS[chip.kind]} size={16} className="ui-chat-link-chip-icon" />
       </span>,
     )
     at = chip.end

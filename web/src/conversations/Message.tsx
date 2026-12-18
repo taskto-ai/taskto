@@ -6,11 +6,14 @@ import { type MentionPerson, mentionNames } from '../mentions'
 import { inAppPath, Link, routePath, useOpenBeside } from '../router'
 import { sessionUser } from '../session'
 import { Avatar } from '../ui/Avatar'
+import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { SentFiles } from './Attach'
 import { leadingAgent } from './agentMention'
+import { CHIP_ICONS } from './ChipMirror'
 import type { Changed } from './changes'
+import { type Chip, chipView, sentChipPath } from './chips'
 import type { TurnFiles } from './cliFiles'
 import { ToolRuns } from './ToolLine'
 import { TurnChanges } from './TurnChanges'
@@ -36,6 +39,33 @@ function renderHumanMentions(text: string, people: MentionPerson[], formerMember
   }
   if (from === 0) return text
   parts.push(text.slice(from))
+  return parts
+}
+
+function renderSentText(
+  text: string,
+  workspace: number,
+  people: MentionPerson[],
+  formerMember: string,
+  open: (path: string) => void,
+): ReactNode {
+  const chips = chipView(text, workspace)
+    .chips.map((chip) => ({ chip, path: sentChipPath(chip, workspace) }))
+    .filter((c): c is { chip: Chip; path: string } => c.path !== null)
+  if (chips.length === 0) return renderHumanMentions(text, people, formerMember)
+  const parts: ReactNode[] = []
+  let at = 0
+  for (const { chip, path } of chips) {
+    if (chip.rawStart > at) parts.push(renderHumanMentions(text.slice(at, chip.rawStart), people, formerMember))
+    parts.push(
+      <Link key={chip.rawStart} href={path} open={() => open(path)} className="ui-chat-sent-chip" data-kind={chip.kind}>
+        <Icon name={CHIP_ICONS[chip.kind]} size={16} className="ui-chat-sent-chip-icon" />
+        {chip.label}
+      </Link>,
+    )
+    at = chip.rawEnd
+  }
+  if (at < text.length) parts.push(renderHumanMentions(text.slice(at), people, formerMember))
   return parts
 }
 
@@ -109,7 +139,7 @@ export function Message({
             {agent && text && ' '}
             {message.copied
               ? text.replace(humanMention, '$1@$2')
-              : renderHumanMentions(text, people, t('conversations.formerMember'))}
+              : renderSentText(text, workspace, people, t('conversations.formerMember'), beside)}
           </div>
         )}
         {message.attached && message.attached.length > 0 && (

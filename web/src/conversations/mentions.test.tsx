@@ -2,6 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { type Place, PlaceContext } from '../router'
 import { fakeFetch } from '../test/fakes'
 import { Composer } from './Composer'
 import { Message } from './Message'
@@ -75,4 +76,69 @@ test('a missing author name does not imply the person left the workspace', () =>
   view.rerender(<Message message={message} workspace={1} apps={new Set()} people={[{ id: 7, name: 'Bo' }]} />)
   expect(screen.getByText('Bo')).toBeTruthy()
   expect(screen.queryByText('Unknown author')).toBeNull()
+})
+
+const DOC = '[documents/test.md](/w/1/knowledge/1%3Adocuments%2Ftest.md)'
+const CARD = '[Fix login](/w/1/boards/3%3A4%3A9)'
+
+function sent(text: string, extra: Record<string, unknown> = {}, people = [{ id: 2, name: 'Bo' }]) {
+  const message = { key: 'a', role: 'user' as const, text, tools: [], ...extra }
+  return render(<Message message={message} workspace={1} apps={new Set()} people={people} />)
+}
+
+test('a sent document link shows as a chip and opens the document', () => {
+  const navigate = vi.fn()
+  const place: Place = { id: 'p', path: '/w/1/conversations/7', navigate, setTitle: vi.fn() }
+  render(
+    <PlaceContext.Provider value={place}>
+      <Message message={{ key: 'a', role: 'user', text: `see ${DOC} now`, tools: [] }} workspace={1} apps={new Set()} />
+    </PlaceContext.Provider>,
+  )
+  const chip = screen.getByRole('link', { name: 'documents/test.md' })
+  expect(chip.getAttribute('data-kind')).toBe('document')
+  expect(document.body.textContent).not.toContain('](')
+  fireEvent.click(chip)
+  expect(navigate).toHaveBeenCalledWith('/w/1/knowledge/1%3Adocuments%2Ftest.md')
+})
+
+test('a sent card link shows as a card chip', () => {
+  sent(`fix ${CARD}`)
+  expect(screen.getByRole('link', { name: 'Fix login' }).getAttribute('data-kind')).toBe('card')
+  expect(document.body.textContent).not.toContain('](')
+})
+
+test('a link that is not a document or card stays plain text', () => {
+  const text = 'see [site](https://example.com) and [Plan](/w/2/knowledge/3%3Aa.md)'
+  sent(text)
+  expect(screen.queryByRole('link')).toBeNull()
+  expect(screen.getByText(text)).toBeTruthy()
+})
+
+test('chips sit beside the agent chip and human mentions', () => {
+  sent(`@[Claude](agent:cli/default) hi @[Bo](user:2) ${DOC}`)
+  expect(screen.getByText('@Claude')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'documents/test.md' })).toBeTruthy()
+  expect(screen.getByText('@Bo')).toBeTruthy()
+})
+
+test("another member's message shows the chip too", () => {
+  sent(`look ${DOC}`, { author: 2 })
+  expect(screen.getByText('Bo')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'documents/test.md' })).toBeTruthy()
+})
+
+test('a copied message keeps its link text', () => {
+  sent(`look ${DOC}`, { copied: true })
+  expect(screen.queryByRole('link')).toBeNull()
+})
+
+test.each([
+  ['a backslash dot-dot', '[x](/w/1/knowledge/..\\..\\..\\w\\2\\knowledge\\3%3Ab.md)'],
+  ['a backslash path into another workspace', '[x](/w/1/knowledge/3%3Aa.md\\..\\..\\..\\w\\2\\knowledge\\3%3Ab.md)'],
+  ['a percent-encoded dot-dot', '[x](/w/1/knowledge/%2e%2e)'],
+  ['an encoded dot-dot segment in the item', '[x](/w/1/knowledge/3%3A%2E%2E%2F..%2Fb.md)'],
+])('a link of this workspace that resolves elsewhere stays plain text: %s', (_name, link) => {
+  sent(`see ${link}`)
+  expect(screen.queryByRole('link')).toBeNull()
+  expect(document.body.textContent).toContain(link)
 })
