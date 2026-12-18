@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
-
-	"golang.org/x/sys/unix"
 )
 
 const accountWitnessLimit = 1024
@@ -67,15 +65,6 @@ func decodeAccountWitness(data []byte) (accountWitness, error) {
 		return accountWitness{}, errors.New("invalid account witness form")
 	}
 	return w, nil
-}
-
-func captureAccountWitness(login, home string, uid uint32) (accountWitness, error) {
-	fd, err := openGateHome(home, uid)
-	if err != nil {
-		return accountWitness{}, err
-	}
-	defer func() { _ = unix.Close(fd) }()
-	return captureAccountWitnessFD(login, fd)
 }
 
 func provisionAccountWitnessAt(path string, w accountWitness) error {

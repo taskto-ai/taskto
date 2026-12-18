@@ -644,6 +644,82 @@ linters:
         linters: [unused]
         text: 'is unused'
         source: 'hidden             string|secret   string'
+      # The rules below are findings of the macOS build, which the lint job checks with GOOS=darwin.
+      # codesign is started by its absolute path with a fixed environment and no shell; the one
+      # varying argument is the application's path, which the browser lookup found and checks.
+      - path: '^internal/browser/chrome_signature_darwin\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(ctx, codesignProgram, "--verify", "--deep", googleRequirement, app\)'
+      # The install refuses when the user mode's own files exist: fixed names under the person's home.
+      - path: '^internal/nodes/daemon_darwin\.go$'
+        linters: [gosec]
+        text: 'G703'
+        source: 'if _, err := os\.Lstat\(path\); err == nil \{'
+      # The doctor asks the paired server's /healthz, the address pairing saved and validPairServer checks.
+      - path: '^internal/nodes/doctor_probe_unix\.go$'
+        linters: [gosec]
+        text: 'G704'
+        source: 'req, err := http\.NewRequestWithContext\(ctx, http\.MethodGet, strings\.TrimSuffix\(server, "/"\)\+"/healthz", nil\)|resp, err := client\.Do\(req\)'
+      - path: '^internal/nodes/dscl_darwin\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'exec\.CommandContext\(ctx, dsclProgram, args\.\.\.\)'
+      # The home socket's path is fixed under the node's own state directory.
+      - path: '^internal/nodes/home_listen_unix\.go$'
+        linters: [gosec]
+        text: 'G703'
+        source: 'info, err := os\.Lstat\(sock\)|return os\.Remove\(sock\)'
+      # The gate lookup starts dscl and id by their absolute paths, from a fixed list, with a fixed
+      # environment and no shell (internal/nodes/node_gate_identity_darwin.go).
+      - path: '^internal/nodes/node_gate_identity_darwin\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(ctx, program, args\.\.\.\)'
+      # ls is started by its absolute path with a fixed environment and no shell, after "--".
+      - path: '^internal/nodes/user_acl_darwin\.go$'
+        linters: [gosec]
+        text: 'G204|G702'
+        source: 'cmd := exec\.CommandContext\(ctx, "/bin/ls", "-lde", "--", path\)'
+      # The user mode's install copies the program that runs, found by os.Executable.
+      - path: '^internal/nodes/user_service_darwin\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'return os\.Open\(path\)'
+      # The user mode looks for the gate's credential and the protected install's marker, at fixed
+      # names under the state directory and the system's install directory.
+      - path: '^internal/nodes/user_acl_unix\.go$'
+        linters: [gosec]
+        text: 'G703'
+        source: 'if _, err := os\.Lstat\(credential\); err == nil \{'
+      - path: '^internal/nodes/user_mode_unix\.go$'
+        linters: [gosec]
+        text: 'G703'
+        source: '_, err := os\.Lstat\(marker\)'
+      # The counter of terminal users is read and written by the Linux terminal alone
+      # (internal/cliworker/terminal_linux.go); the other builds have no terminal.
+      - path: '^internal/cliworker/worker\.go$'
+        linters: [unused]
+        text: 'field terminalSerial is unused'
+        source: 'terminalSerial       int'
+      # The macOS tests run dscl and sudo by name or absolute path with fixed arguments, and pass
+      # their own pid and uid, which fit, to calls that take 32-bit numbers.
+      - path: '^internal/nodes/directory_accounts_privileged_darwin_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'err := exec\.Command\(dsclProgram, "\.", "-read", path, "RecordName"\)\.Run\(\)'
+      - path: '^internal/nodes/full_install_darwin_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'out, err := exec\.Command\("sudo", "-n", "-u", person\.Username, "/usr/bin/sudo", "-n", "true"\)\.CombinedOutput\(\)|listing, _ := exec\.Command\("sudo", "-n", "-u", person\.Username, "/usr/bin/sudo", "-n", "-l"\)\.Output\(\)|out, err := exec\.Command\(python, command\.\.\.\)\.CombinedOutput\(\)'
+      - path: '^internal/nodes/node_child_darwin_test\.go$'
+        linters: [gosec]
+        text: 'G115'
+        source: 'own := uint32\(os\.Getuid\(\)\)'
+      - path: '^internal/nodes/(process_info|sweep_start)_darwin_test\.go$'
+        linters: [gosec]
+        text: 'G115'
+        source: 'processStartTime\(int32\(pid\)\)'
 
 formatters:
   enable:

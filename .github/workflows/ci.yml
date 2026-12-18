@@ -126,7 +126,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -145,6 +145,14 @@ jobs:
       - name: golangci-lint
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.golint != 'false' }}
         run: go tool -modfile=tools/go.mod golangci-lint run ./...
+      # The macOS-only files (`_darwin.go`, and the `linux || darwin` ones as macOS builds them)
+      # are linted too. The linter is built for the runner first: `go tool` with GOOS=darwin
+      # would build it for macOS.
+      - name: golangci-lint for macOS
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.golint != 'false' }}
+        run: |
+          go build -modfile=tools/go.mod -o "$RUNNER_TEMP/golangci-lint" github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+          GOOS=darwin GOARCH=arm64 "$RUNNER_TEMP/golangci-lint" run ./...
       - name: Build and vet for macOS
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.golint != 'false' }}
         env:
