@@ -857,10 +857,11 @@ The owner answered the questions of the first draft on 2026-12-15.
   SIP off and say why. The tests that need a Mac with SIP off (every privileged job on a hosted runner)
   read it through an interface that a test replaces; there is no flag or setting for a person to turn the
   requirement off, and the end-to-end job of slice 15 runs the real check against a fake `csrutil` reply.
-- **CI stays on free hosted Apple silicon** (owner, 2026-12-17). Hosted `macos-15` arm64 runners are
-  sometimes given to no job for hours. The macOS jobs stay there anyway: not on a paid larger runner, not
-  on Intel, and never on a machine of our own. The release's `node-darwin` job stays on `macos-15` as
-  well, so a release made during such a gap waits for a runner. CI macOS limits the queue instead: a newer
+- **CI stays on free hosted Apple silicon** (owner, 2026-12-17). Hosted arm64 runners are sometimes given
+  to no job for hours. The macOS jobs stay there anyway: not on a paid larger runner, not on Intel, and
+  never on a machine of our own. Since 2026-12-18 (owner) they run on `macos-26`, the newer of the two
+  hosted arm64 images, after `macos-15` gave no runner to three runs of main in a row. The release's
+  `node-darwin` job runs on the same image, so a release made during such a gap waits for a runner. CI macOS limits the queue instead: a newer
   push to a pull request or to main cancels the older run, and its last job,
   `.github/scripts/macos-runner-report.sh`, names each job GitHub gave no runner in the run's summary and
   as a warning, so such a run isn't read as a failed test. A job that ran and failed still fails it.

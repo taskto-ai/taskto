@@ -521,7 +521,7 @@ func TestCIMacOSJobIsAWorkflowOfItsOwnSoItCannotBlockReleasesOrUpdates(t *testin
 		t.Error("ci.yml has a macOS job: the release and the updater need a successful run of the whole workflow, so a macOS runner that never comes would block both")
 	}
 	macos := readRepoFile(t, ".github/workflows/ci-macos.yml")
-	for _, want := range []string{"name: CI macOS", "runs-on: macos-15", "timeout-minutes:"} {
+	for _, want := range []string{"name: CI macOS", "runs-on: macos-26", "timeout-minutes:"} {
 		if !strings.Contains(macos, want) {
 			t.Errorf("ci-macos.yml lacks %q", want)
 		}
