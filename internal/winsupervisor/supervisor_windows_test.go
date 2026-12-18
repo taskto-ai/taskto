@@ -210,7 +210,7 @@ func TestProtectedBeforeResume(t *testing.T) {
 	if _, _, err := security(person, person); err == nil {
 		t.Fatal("shared account")
 	}
-	pi, err := suspended(filtered, person, gate, exe, []string{"-test.run=^TestProbe$"}, "")
+	pi, err := suspended(filtered, person, gate, exe, []string{"-test.run=^TestProbe$"}, "", 0)
 	must(t, err)
 	defer stopProcess(pi)
 	cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestProbe$")

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"time"
 
 	"golang.org/x/sys/windows"
 
@@ -21,7 +22,7 @@ var (
 )
 
 type gateArguments struct {
-	pipe, person                string
+	person                      string
 	request, reply, ready, boot uint64
 }
 
@@ -29,13 +30,12 @@ func parseGateArguments(args []string) (gateArguments, error) {
 	var a gateArguments
 	flags := flag.NewFlagSet("node gate", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	flags.StringVar(&a.pipe, "pipe", "", "")
 	flags.StringVar(&a.person, "person", "", "")
 	flags.Uint64Var(&a.request, "request", 0, "")
 	flags.Uint64Var(&a.reply, "reply", 0, "")
 	flags.Uint64Var(&a.ready, "ready", 0, "")
 	flags.Uint64Var(&a.boot, "boot", 0, "")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || a.pipe == "" || a.person == "" {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || a.person == "" {
 		return gateArguments{}, errGateUsage
 	}
 	for _, h := range []uint64{a.request, a.reply, a.ready, a.boot} {
@@ -77,6 +77,26 @@ func gateBootstrap(ready, boot *os.File) func(context.Context) (winpipe.Identity
 	}
 }
 
+func readPipeName(ctx context.Context, boot *os.File) (string, error) {
+	type result struct {
+		name string
+		err  error
+	}
+	out := make(chan result, 1)
+	go func() {
+		name, err := winpipe.ReadName(boot)
+		out <- result{name, err}
+	}()
+	select {
+	case r := <-out:
+		return r.name, r.err
+	case <-time.After(30 * time.Second):
+		return "", errGateUsage
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
 func runProtectedGate(args []string) error {
 	a, err := parseGateArguments(args)
 	if err != nil {
@@ -98,7 +118,11 @@ func runProtectedGate(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	return nodes.WindowsGate(ctx, self, person, a.pipe, gateBootstrap(files[2], files[3]), files[0], files[1])
+	name, err := readPipeName(ctx, files[3])
+	if err != nil {
+		return err
+	}
+	return nodes.WindowsGate(ctx, self, person, name, gateBootstrap(files[2], files[3]), files[0], files[1])
 }
 
 func runProtectedNode(args []string) error {

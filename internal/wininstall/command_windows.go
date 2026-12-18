@@ -58,6 +58,9 @@ func UpdateLocal(ctx context.Context, replacement string) error {
 }
 
 func installedVersion(a Accounts) (string, error) {
+	if err := localGate().migrate(a.GateSID); err != nil {
+		return "", err
+	}
 	if err := localGate().verify(a.GateSID, false); err != nil {
 		return "", err
 	}

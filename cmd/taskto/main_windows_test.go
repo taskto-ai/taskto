@@ -25,7 +25,7 @@ func TestNodeCommandsUnsupported(t *testing.T) {
 	}
 	for args, usage := range map[string]string{
 		"node gate":               "usage: taskto node gate (started by the protected install's service)",
-		"node gate --pipe x":      "usage: taskto node gate (started by the protected install's service)",
+		"node gate --person x":    "usage: taskto node gate (started by the protected install's service)",
 		"node run":                "usage: taskto node run (started by the protected install's service)",
 		"node run --pipe x":       "usage: taskto node run (started by the protected install's service)",
 		"node":                    "usage: taskto node install | pair | serve | unpair | uninstall | doctor | update | settings",

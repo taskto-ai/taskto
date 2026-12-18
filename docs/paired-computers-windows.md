@@ -15,17 +15,18 @@
 > script), and outside an elevated process it reports `needs-admin` for what it cannot read. A
 > completed uninstall removes that directory, which is what returns the commands to user mode.
 > The service now **launches** what it supervises. For the signed-in person it starts the gate
-> as `taskto-node` (an S4U logon through `LsaLogonUser`, made by the `LocalSystem` service with
+> as `taskto-node` (a batch-type S4U logon through `LsaLogonUser`, made by the `LocalSystem` service with
 > `SeTcb`, a primary token whose own list lets the person query it, a kill-on-close job, and
-> only the request, reply, ready and bootstrap pipes inherited, listed by handle), waits for the
-> gate to report that its pipe exists, then starts the node suspended in the person's session
+> only the request, reply, ready and bootstrap pipes inherited, listed by handle, and each process
+> in its job from its creation), sends the gate the pipe's name through the bootstrap pipe (so the
+> name is on no command line before the pipe exists), waits for the gate to report that its pipe
+> exists, then starts the node suspended in the person's session
 > with their token (`WTSQueryUserToken`), the process and thread lists, the token's default
 > list and a job, gives the gate the node's identity through the bootstrap pipe, and resumes
 > it. `taskto node gate` and `taskto node run --pipe --previous` are those two programs; they
 > refuse anything the service did not start. The pair ends together: a gate that exits ends the
 > node, a node that exits ends the gate, a sign-out or session change ends both, and the doubling
-> restart delay applies. What is **not** built yet: the LSA-secret fallback for a machine where
-> S4U is refused (the decision stands, and the supervisor reports the refusal), the control
+> restart delay applies. What is **not** built yet: the control
 > channel handler that carries a pairing code to the gate (the supervisor keeps the gate's
 > request and reply pipes open for it), and making an elevated `taskto node install` choose
 > the protected install. The install is therefore chosen with `--protected`. A Windows
@@ -297,22 +298,27 @@ later slice that wraps the same command.
 
 **The gate's account.** `taskto-node` is a local account made with `NetUserAdd`, with a random
 password that is thrown away rather than stored, no group, `UF_DONT_EXPIRE_PASSWD`, a hidden entry in
-the sign-in screen's `SpecialAccounts\UserList`, and the rights `SeDenyInteractiveLogonRight`,
-`SeDenyRemoteInteractiveLogonRight` and `SeDenyBatchLogonRight` set with
-the local security authority. Nobody can sign in as it, and the supervisor does not need the password
+the sign-in screen's `SpecialAccounts\UserList`, and rights set with the local security authority:
+`SeDenyInteractiveLogonRight`, `SeDenyRemoteInteractiveLogonRight` and `SeDenyNetworkLogonRight`
+denied, and `SeBatchLogonRight` granted to this account only. Nobody can sign in as it
+interactively, remotely or over the network, and the supervisor does not need the password
 because it asks the authority for the token directly: an **S4U logon** (`LsaLogonUser` with
-the MSV1_0 S4U message and no password), which `SYSTEM` may do, followed by `DuplicateTokenEx`
-to a primary token and `CreateProcessAsUser`. The spike's outcome, measured on `windows-latest`
-as `LocalSystem` against a local account made for the test: the authority refuses the S4U
-logon with the **service** type (`0xc00000a7`, as it does with the interactive type), refuses
-the batch type without the batch right (`0xc000015b`), and grants the **network** type, so the
-gate's token is a network-type S4U logon. That type is refused while the account holds
-`SeDenyNetworkLogonRight` (`0xc000015b`), which is why the install no longer sets that right: with
-no password anyone knows, a network sign-in as the account cannot happen anyway, and the other
-three deny rights stay. If a machine's policy refuses the network S4U logon, the fallback is a
-password the install generates and keeps in a secret only `SYSTEM` can read (an LSA secret), with
-`LogonUser`, which also needs the service logon right; it is not built, and the supervisor
-reports the refusal ([open question 3](#decided-by-the-owner)).
+the MSV1_0 S4U message, the **batch** logon type and no password), which `SYSTEM` may do,
+followed by `DuplicateTokenEx` to a primary token and `CreateProcessAsUser`. The spike's
+outcome, measured on `windows-latest` as `LocalSystem` against a local account made for the
+test: the authority refuses the S4U logon with the **service** type (`0xc00000a7`, as it does
+with the interactive type), which is why the first design could not be built; it refuses the
+batch type without `SeBatchLogonRight` or with `SeDenyBatchLogonRight` (`0xc000015b`); and it
+grants the batch type with the right. The owner chose the batch type on 2026-12-17. The
+password stays random and thrown away, and there is no LSA-secret fallback. What the token
+guarantees, and what it does not: the account's password is unknown to everyone, so no logon of
+any type with a password can succeed; the S4U logon loads no profile and carries no credentials
+for other computers; the deny rights above are listed and checked by `doctor`; and the token is
+an ordinary one (not elevated, a medium integrity level, none of the privileged groups, only the
+privileges of an ordinary user), which a test checks in the gate itself. Installs made with the
+first installer's rights (all four denied, batch denied instead of granted) are moved to this
+set by `taskto node update`, and `taskto node uninstall` accepts either set and checks the
+rights before it changes anything.
 
 The [account operations](../internal/wininstall/protection_windows.go) put the recovery
 comment in the creation request, leave the new account disabled, remove only the default
@@ -1167,8 +1173,12 @@ The owner answered these on 2026-12-15:
 - **4, people who are Administrators:** option **(b)**. Accept them, refuse only when UAC is off or
   elevation is silent, say in the consent text that on Windows an injected command may gain
   administrator rights without a prompt, and add a doctor line for it.
-- **3 and 5 to 10:** the defaults below hold. For 3, an S4U logon, falling back to a password in an
-  LSA secret that only `SYSTEM` can read if the spike shows S4U fails. For 7, the same acceptance as
+- **3, how the supervisor gets the gate's token (2026-12-17):** a **batch-type S4U logon**, with
+  `SeBatchLogonRight` granted to `taskto-node` only (replacing its batch deny) and the network,
+  interactive and remote-interactive denies kept. The spike showed the service-type S4U logon is
+  refused on the runner (`0xc00000a7`). The password stays random and discarded, and there is no
+  LSA-secret fallback; if a machine refuses the batch logon, the node is not supported there.
+- **5 to 10:** the defaults below hold. For 7, the same acceptance as
   on Linux, with the write-through rename standing in for a directory sync. For 10, keep.
 
 The questions as they were asked, with their defaults:
@@ -1257,16 +1267,15 @@ Linux job, so a build break is caught there.
    About 700 lines.
 6. **The node's process descriptor and the supervisor's starts.** Starting the node in a given
    session with the person's token and the process, thread and default lists, the volatile key and `--previous gone` or `unknown`, starting the gate with the S4U token (the
-   spike's outcome, a network-type logon, is above; the fallback for a refusal is not built), the session watcher,
+   spike's outcome, a batch-type logon, is above; there is no fallback, by the owner's decision), the session watcher,
    the doubling restart. Tested: on the runner a second local account made by the test stands in
    for the person, a child in its own token cannot `OpenProcess` the node for `VM_WRITE`,
    `DUP_HANDLE`, `TERMINATE` or `QUERY_LIMITED_INFORMATION`, and a call of `NtQueryInformationProcess` for the command line on a handle it opened with the most it can get fails; session changes are driven through a fake of the session API.
    About 750 lines.
 7. **The service and the install (wired; the gate and the node launch).** `taskto node install --protected`,
    `supervise`, `update`, `uninstall` and `doctor` are wired and tested end to end on
-   `windows-latest`; the supervisor now starts the gate (a network-type S4U token, the inherited
-   pipes, `taskto node gate`) and the node (`taskto node run`); what remains is the LSA-secret
-   fallback, `taskto node pair` through the control pipe, an end-to-end run of the node in a
+   `windows-latest`; the supervisor now starts the gate (a batch-type S4U token, the inherited
+   pipes, `taskto node gate`) and the node (`taskto node run`); what remains is `taskto node pair` through the control pipe, an end-to-end run of the node in a
    person's session on the runner (its interactive token is a full administrator's, which the
    node refuses), the event log, and making an elevated `taskto node install` choose the protected install. `svc` for `taskto-node`, `CreateService`, the account made with
    the deny rights, the records with SIDs and the profile's id, the copy of the program, `uninstall`,

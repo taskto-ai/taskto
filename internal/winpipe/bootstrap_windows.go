@@ -75,3 +75,30 @@ func decodeBootstrap(body []byte) (Identity, error) {
 	}
 	return id, nil
 }
+
+func WriteName(w io.Writer, name string) error {
+	if !ValidName(name) {
+		return ErrPeer
+	}
+	_, err := w.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(name))), name...))
+	return err
+}
+
+func ReadName(r io.Reader) (string, error) {
+	var size [2]byte
+	if _, err := io.ReadFull(r, size[:]); err != nil {
+		return "", err
+	}
+	n := binary.BigEndian.Uint16(size[:])
+	if n == 0 || n > bootstrapLimit {
+		return "", ErrPeer
+	}
+	name := make([]byte, n)
+	if _, err := io.ReadFull(r, name); err != nil {
+		return "", err
+	}
+	if !ValidName(string(name)) {
+		return "", ErrPeer
+	}
+	return string(name), nil
+}

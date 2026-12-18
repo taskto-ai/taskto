@@ -52,7 +52,7 @@ func protectedToken(source windows.Token, thread *windows.SecurityAttributes) (w
 	return 0, ErrSession
 }
 
-func suspended(source windows.Token, person, gate *windows.SID, program string, args []string, desktop string) (windows.ProcessInformation, error) {
+func suspended(source windows.Token, person, gate *windows.SID, program string, args []string, desktop string, job windows.Handle) (windows.ProcessInformation, error) {
 	var pi windows.ProcessInformation
 	proc, thread, err := security(person, gate)
 	if err != nil {
@@ -76,13 +76,27 @@ func suspended(source windows.Token, person, gate *windows.SID, program string, 
 	if err != nil || len(line) > 32767 {
 		return pi, ErrSession
 	}
-	var si windows.StartupInfo
+	var si windows.StartupInfoEx
 	si.Cb = uint32(unsafe.Sizeof(si))
 	if desktop != "" {
 		si.Desktop = windows.StringToUTF16Ptr(desktop)
 	}
 	flags := uint32(windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT | windows.DETACHED_PROCESS)
-	err = windows.CreateProcessAsUser(token, windows.StringToUTF16Ptr(program), &line[0], proc, thread, false, flags, &env[0], windows.StringToUTF16Ptr(filepath.Dir(program)), &si, &pi)
+	if job != 0 {
+		attrs, err := windows.NewProcThreadAttributeList(1)
+		if err != nil {
+			return pi, err
+		}
+		defer attrs.Delete()
+		const jobList = 0x0002000d
+		if err := attrs.Update(jobList, unsafe.Pointer(&job), unsafe.Sizeof(job)); err != nil {
+			return pi, err
+		}
+		si.ProcThreadAttributeList = attrs.List()
+		si.Cb = uint32(unsafe.Sizeof(si))
+		flags |= windows.EXTENDED_STARTUPINFO_PRESENT
+	}
+	err = windows.CreateProcessAsUser(token, windows.StringToUTF16Ptr(program), &line[0], proc, thread, false, flags, &env[0], windows.StringToUTF16Ptr(filepath.Dir(program)), &si.StartupInfo, &pi)
 	return pi, err
 }
 
@@ -143,19 +157,16 @@ func RunNode(ctx context.Context, session Session, person *windows.SID, gate win
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	pi, err := suspended(session.Token, person, gate.SID, program, []string{"node", "run", "--pipe", name, "--previous", previous}, `winsta0\default`)
-	if err != nil {
-		return err
-	}
-	defer stopProcess(pi)
 	job, err := newKillJob()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = windows.CloseHandle(job) }()
-	if err := windows.AssignProcessToJobObject(job, pi.Process); err != nil {
+	pi, err := suspended(session.Token, person, gate.SID, program, []string{"node", "run", "--pipe", name, "--previous", previous}, `winsta0\default`, job)
+	if err != nil {
 		return err
 	}
+	defer stopProcess(pi)
 	id, err := winpipe.Describe(pi.Process, session.Token)
 	if err != nil {
 		return err

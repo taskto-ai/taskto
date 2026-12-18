@@ -96,14 +96,32 @@ func plainEnvironment() ([]uint16, error) {
 	return append(env, 0), nil
 }
 
-func startGate(token windows.Token, person, gate *windows.SID, program string, extra func(gateHandles) []string) (*Gate, error) {
-	proc, err := gateSecurity(person, gate)
+func startGate(token windows.Token, person, gate *windows.SID, program, name string, extra func(gateHandles) []string) (*Gate, error) {
+	g, thread, err := prepareGate(token, person, gate, program, extra)
 	if err != nil {
 		return nil, err
 	}
+	count, err := windows.ResumeThread(thread)
+	_ = windows.CloseHandle(thread)
+	if err != nil || count != 1 {
+		g.Stop()
+		return nil, errors.Join(ErrSession, err)
+	}
+	if err := winpipe.WriteName(g.boot, name); err != nil {
+		g.Stop()
+		return nil, err
+	}
+	return g, nil
+}
+
+func prepareGate(token windows.Token, person, gate *windows.SID, program string, extra func(gateHandles) []string) (*Gate, windows.Handle, error) {
+	proc, err := gateSecurity(person, gate)
+	if err != nil {
+		return nil, 0, err
+	}
 	env, err := plainEnvironment()
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	g := &Gate{exited: make(chan struct{})}
 	var inherited []windows.Handle
@@ -112,14 +130,14 @@ func startGate(token windows.Token, person, gate *windows.SID, program string, e
 			_ = windows.CloseHandle(h)
 		}
 	}
-	fail := func(err error) (*Gate, error) {
+	fail := func(err error) (*Gate, windows.Handle, error) {
 		closeInherited()
 		for _, f := range []*os.File{g.Request, g.Reply, g.ready, g.boot} {
 			if f != nil {
 				_ = f.Close()
 			}
 		}
-		return nil, err
+		return nil, 0, err
 	}
 	var h gateHandles
 	for _, p := range []struct {
@@ -138,13 +156,18 @@ func startGate(token windows.Token, person, gate *windows.SID, program string, e
 	if err != nil {
 		return fail(err)
 	}
-	attrs, err := windows.NewProcThreadAttributeList(1)
+	attrs, err := windows.NewProcThreadAttributeList(2)
 	if err != nil {
 		_ = windows.CloseHandle(job)
 		return fail(err)
 	}
 	defer attrs.Delete()
 	if err := attrs.Update(windows.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe.Pointer(&inherited[0]), uintptr(len(inherited))*unsafe.Sizeof(inherited[0])); err != nil {
+		_ = windows.CloseHandle(job)
+		return fail(err)
+	}
+	const jobList = 0x0002000d
+	if err := attrs.Update(jobList, unsafe.Pointer(&job), unsafe.Sizeof(job)); err != nil {
 		_ = windows.CloseHandle(job)
 		return fail(err)
 	}
@@ -166,35 +189,24 @@ func startGate(token windows.Token, person, gate *windows.SID, program string, e
 	}
 	g.process, g.job = pi.Process, job
 	go g.watch()
-	fail = func(err error) (*Gate, error) {
-		g.Stop()
-		return nil, err
-	}
-	if err := windows.AssignProcessToJobObject(job, pi.Process); err != nil {
+	fail = func(err error) (*Gate, windows.Handle, error) {
 		_ = windows.CloseHandle(pi.Thread)
-		return fail(err)
+		g.Stop()
+		return nil, 0, err
 	}
 	if err := shareProcessToken(pi.Process, person, gate); err != nil {
-		_ = windows.CloseHandle(pi.Thread)
 		return fail(err)
 	}
 	var query windows.Token
 	if err := windows.OpenProcessToken(pi.Process, windows.TOKEN_QUERY, &query); err != nil {
-		_ = windows.CloseHandle(pi.Thread)
 		return fail(err)
 	}
 	g.ID, err = winpipe.Describe(pi.Process, query)
 	_ = query.Close()
 	if err != nil {
-		_ = windows.CloseHandle(pi.Thread)
 		return fail(err)
 	}
-	count, err := windows.ResumeThread(pi.Thread)
-	_ = windows.CloseHandle(pi.Thread)
-	if err != nil || count != 1 {
-		return fail(errors.Join(ErrSession, err))
-	}
-	return g, nil
+	return g, pi.Thread, nil
 }
 
 func (g *Gate) watch() {

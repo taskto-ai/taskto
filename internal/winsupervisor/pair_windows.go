@@ -12,9 +12,9 @@ func Pair(person, gate *windows.SID) func(context.Context, Session) {
 	return func(ctx context.Context, session Session) { _ = runBoth(ctx, session, person, gate) }
 }
 
-func gateArguments(name string, person *windows.SID) func(gateHandles) []string {
+func gateArguments(person *windows.SID) func(gateHandles) []string {
 	return func(h gateHandles) []string {
-		return append([]string{"node", "gate", "--pipe", name, "--person", person.String()}, h.args()...)
+		return append([]string{"node", "gate", "--person", person.String()}, h.args()...)
 	}
 }
 
@@ -30,7 +30,7 @@ func runBoth(ctx context.Context, session Session, person, gate *windows.SID) er
 	}
 	defer token.Close()
 	name := winpipe.NewName()
-	g, err := startGate(token, person, gate, program, gateArguments(name, person))
+	g, err := startGate(token, person, gate, program, name, gateArguments(person))
 	if err != nil {
 		return err
 	}

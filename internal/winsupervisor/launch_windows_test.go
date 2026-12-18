@@ -54,8 +54,8 @@ func TestS4USubmissionIsOneBlockWithItsOwnStrings(t *testing.T) {
 func TestGateArgumentsNameThePipeAndThePerson(t *testing.T) {
 	person, err := windows.StringToSid("S-1-5-21-1-2-3-1001")
 	must(t, err)
-	got := gateArguments("pipe", person)(gateHandles{4, 8, 12, 16})
-	want := "node gate --pipe pipe --person S-1-5-21-1-2-3-1001 --request 4 --reply 8 --ready 12 --boot 16"
+	got := gateArguments(person)(gateHandles{4, 8, 12, 16})
+	want := "node gate --person S-1-5-21-1-2-3-1001 --request 4 --reply 8 --ready 12 --boot 16"
 	if strings.Join(got, " ") != want {
 		t.Fatal(got)
 	}
@@ -114,12 +114,14 @@ func TestGateChild(t *testing.T) {
 	}
 	var request, reply, ready, boot uint64
 	var gate string
+	var sentinel uint64
 	set := flag.NewFlagSet("child", flag.ContinueOnError)
 	set.Uint64Var(&request, "request", 0, "")
 	set.Uint64Var(&reply, "reply", 0, "")
 	set.Uint64Var(&ready, "ready", 0, "")
 	set.Uint64Var(&boot, "boot", 0, "")
 	set.StringVar(&gate, "gate", "", "")
+	set.Uint64Var(&sentinel, "sentinel", 0, "")
 	must(t, set.Parse(args))
 	replies := os.NewFile(uintptr(reply), "reply")
 	fail := func(format string, a ...any) {
@@ -137,13 +139,23 @@ func TestGateChild(t *testing.T) {
 	if privcheck.Administrator(token) {
 		fail("an administrator")
 	}
+	if err := privcheck.Ordinary(token); err != nil {
+		fail("the token is not an ordinary one: %v", err)
+	}
+	if state, err := windows.WaitForSingleObject(windows.Handle(sentinel), 0); err == nil && state == windows.WAIT_OBJECT_0 {
+		fail("the handle that was not listed was inherited")
+	}
 	if _, err := os.NewFile(uintptr(request), "request").Stat(); err != nil {
 		fail("request pipe: %v", err)
 	}
 	if _, err := os.NewFile(uintptr(ready), "ready").Write([]byte{1}); err != nil {
 		fail("ready pipe: %v", err)
 	}
-	id, err := winpipe.ReadBootstrap(os.NewFile(uintptr(boot), "boot"))
+	bootFile := os.NewFile(uintptr(boot), "boot")
+	if _, err := winpipe.ReadName(bootFile); err != nil {
+		fail("name: %v", err)
+	}
+	id, err := winpipe.ReadBootstrap(bootFile)
 	if err != nil {
 		fail("bootstrap: %v", err)
 	}
@@ -156,16 +168,20 @@ func TestGateStartsAsItsAccountWithTheInheritedPipes(t *testing.T) {
 		return
 	}
 	gate, person := wintest.NewAccount(t, "tg"), wintest.NewAccount(t, "tp")
-	wintest.SetRights(t, gate.SID, true, wintest.DenyLogon...)
+	wintest.SetRights(t, gate.SID, true, append(wintest.DenyLogon, wintest.BatchLogon)...)
 	program := sharedProgram(t)
+	inheritable := windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), InheritHandle: 1}
+	sentinel, err := windows.CreateEvent(&inheritable, 1, 1, nil)
+	must(t, err)
+	defer windows.CloseHandle(sentinel)
 	token, err := gateToken(gate.SID)
 	must(t, err)
 	defer token.Close()
 	if user, err := winsec.UserSID(token); err != nil || !user.Equals(gate.SID) {
 		t.Fatalf("the token is for %v (%v)", user, err)
 	}
-	started, err := startGate(token, person.SID, gate.SID, program, func(h gateHandles) []string {
-		return append([]string{"-test.run=^TestGateChild$", "--", "--gate", gate.SID.String()}, h.args()...)
+	started, err := startGate(token, person.SID, gate.SID, program, winpipe.NewName(), func(h gateHandles) []string {
+		return append([]string{"-test.run=^TestGateChild$", "--", "--gate", gate.SID.String(), "--sentinel", strconv.FormatUint(uint64(sentinel), 10)}, h.args()...)
 	})
 	must(t, err)
 	defer started.Stop()
@@ -268,7 +284,7 @@ func TestPersonsOwnChildCannotOpenTheNode(t *testing.T) {
 	program := sharedProgram(t)
 	personToken := person.Logon(t)
 	gateTokenValue := gate.Logon(t)
-	node, err := suspended(personToken, person.SID, gate.SID, program, []string{"-test.run=^TestProbe$"}, "")
+	node, err := suspended(personToken, person.SID, gate.SID, program, []string{"-test.run=^TestProbe$"}, "", 0)
 	must(t, err)
 	defer stopProcess(node)
 	env := []string{"TASKTO_PROBE_PID=" + strconv.Itoa(int(node.ProcessId)), "TASKTO_PROBE_TID=" + strconv.Itoa(int(node.ThreadId))}
@@ -287,19 +303,83 @@ func TestPersonsOwnChildCannotOpenTheNode(t *testing.T) {
 	}
 }
 
-func TestGateLogonIsRefusedWhileNetworkLogonIsDenied(t *testing.T) {
+func TestGateLogonNeedsTheBatchRight(t *testing.T) {
 	if wintest.RunAsSystem(t) {
 		return
 	}
 	gate := wintest.NewAccount(t, "tg")
-	if token, err := gateToken(gate.SID); err != nil {
-		t.Fatal(err)
-	} else {
-		_ = token.Close()
-	}
-	wintest.SetRights(t, gate.SID, true, "SeDenyNetworkLogonRight")
+	wintest.SetRights(t, gate.SID, true, wintest.DenyLogon...)
 	if token, err := gateToken(gate.SID); err == nil {
 		_ = token.Close()
-		t.Fatal("the logon was granted to an account denied network logon")
+		t.Fatal("the logon was granted without the batch right")
 	}
+	wintest.SetRights(t, gate.SID, true, wintest.BatchLogon)
+	token, err := gateToken(gate.SID)
+	must(t, err)
+	_ = token.Close()
+	wintest.SetRights(t, gate.SID, false, wintest.BatchLogon)
+	wintest.SetRights(t, gate.SID, true, "SeDenyBatchLogonRight")
+	if token, err := gateToken(gate.SID); err == nil {
+		_ = token.Close()
+		t.Fatal("the logon was granted to an account denied batch logon")
+	}
+}
+
+func TestJobIsAttachedWhenTheProcessIsCreated(t *testing.T) {
+	if wintest.RunAsSystem(t) {
+		return
+	}
+	gate, person := wintest.NewAccount(t, "tg"), wintest.NewAccount(t, "tp")
+	program := sharedProgram(t)
+	personToken := person.Logon(t)
+	job, err := newKillJob()
+	must(t, err)
+	defer windows.CloseHandle(job)
+	node, err := suspended(personToken, person.SID, gate.SID, program, []string{"-test.run=^TestProbe$"}, "", job)
+	must(t, err)
+	defer windows.CloseHandle(node.Thread)
+	defer windows.CloseHandle(node.Process)
+	if !inJob(node.Process, job) {
+		t.Fatal("the suspended node is not in its job before any assignment")
+	}
+	must(t, windows.CloseHandle(job))
+	state, err := windows.WaitForSingleObject(node.Process, 10000)
+	must(t, err)
+	if state != windows.WAIT_OBJECT_0 {
+		t.Fatal("closing the supervisor's handle did not end the suspended node")
+	}
+}
+
+func TestGateIsInItsJobWhenItIsCreated(t *testing.T) {
+	if wintest.RunAsSystem(t) {
+		return
+	}
+	gate, person := wintest.NewAccount(t, "tg"), wintest.NewAccount(t, "tp")
+	wintest.SetRights(t, gate.SID, true, append(wintest.DenyLogon, wintest.BatchLogon)...)
+	program := sharedProgram(t)
+	token, err := gateToken(gate.SID)
+	must(t, err)
+	defer token.Close()
+	g, thread, err := prepareGate(token, person.SID, gate.SID, program, func(h gateHandles) []string {
+		return append([]string{"-test.run=^TestGateChild$"}, h.args()...)
+	})
+	must(t, err)
+	defer windows.CloseHandle(thread)
+	if !inJob(g.process, g.job) {
+		t.Fatal("the suspended gate is not in its job before any assignment")
+	}
+	must(t, windows.CloseHandle(g.job))
+	g.job = 0
+	select {
+	case <-g.Exited():
+	case <-time.After(10 * time.Second):
+		t.Fatal("closing the supervisor's handle did not end the suspended gate")
+	}
+	g.Stop()
+}
+
+func inJob(process, job windows.Handle) bool {
+	var result int32
+	ok, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("IsProcessInJob").Call(uintptr(process), uintptr(job), uintptr(unsafe.Pointer(&result)))
+	return ok != 0 && result != 0
 }

@@ -1,6 +1,7 @@
 package wininstall
 
 import (
+	"slices"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -54,10 +55,13 @@ func accountRights(value string) ([]string, error) {
 	return rights, err
 }
 
-func changeRights(value string, add bool) error {
+func lsaRights(value string, add bool, rights []string) error {
+	if len(rights) == 0 {
+		return nil
+	}
 	return policyFor(value, add, func(policy windows.Handle, sid *windows.SID) error {
-		var names [len(denyRights)]windows.NTUnicodeString
-		for i, name := range denyRights {
+		names := make([]windows.NTUnicodeString, len(rights))
+		for i, name := range rights {
 			s, err := windows.NewNTUnicodeString(name)
 			if err != nil {
 				return ErrIdentity
@@ -66,13 +70,43 @@ func changeRights(value string, add bool) error {
 		}
 		var status uintptr
 		if add {
-			status, _, _ = lsa.NewProc("LsaAddAccountRights").Call(uintptr(policy), uintptr(unsafe.Pointer(sid)), uintptr(unsafe.Pointer(&names)), uintptr(len(names)))
+			status, _, _ = lsa.NewProc("LsaAddAccountRights").Call(uintptr(policy), uintptr(unsafe.Pointer(sid)), uintptr(unsafe.Pointer(&names[0])), uintptr(len(names)))
 		} else {
-			status, _, _ = lsa.NewProc("LsaRemoveAccountRights").Call(uintptr(policy), uintptr(unsafe.Pointer(sid)), 0, uintptr(unsafe.Pointer(&names)), uintptr(len(names)))
+			status, _, _ = lsa.NewProc("LsaRemoveAccountRights").Call(uintptr(policy), uintptr(unsafe.Pointer(sid)), 0, uintptr(unsafe.Pointer(&names[0])), uintptr(len(names)))
 		}
 		if status != 0 {
 			return ErrIdentity
 		}
 		return nil
 	})
+}
+
+func changeRights(value string, add bool) error {
+	held, err := accountRights(value)
+	if err != nil {
+		return err
+	}
+	has := func(name string) bool { return slices.Contains(held, name) }
+	if !add {
+		var present []string
+		for _, name := range append(slices.Clone(gateRights[:]), legacyBatchDeny) {
+			if has(name) {
+				present = append(present, name)
+			}
+		}
+		return lsaRights(value, false, present)
+	}
+	var missing []string
+	for _, name := range gateRights {
+		if !has(name) {
+			missing = append(missing, name)
+		}
+	}
+	if err := lsaRights(value, true, missing); err != nil {
+		return err
+	}
+	if has(legacyBatchDeny) {
+		return lsaRights(value, false, []string{legacyBatchDeny})
+	}
+	return nil
 }

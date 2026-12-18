@@ -42,7 +42,7 @@ func (s *sam) ops() gateOperations {
 				s.flags |= disabled
 				return s.step("disable")
 			}
-			if !s.hidden || !slices.Equal(s.rights, denyRights[:]) || len(s.groups) != 0 {
+			if !s.hidden || !slices.Equal(s.rights, gateRights[:]) || len(s.groups) != 0 {
 				panic("enabled without protection")
 			}
 			s.flags &^= disabled
@@ -60,7 +60,7 @@ func (s *sam) ops() gateOperations {
 		rights: func(string) ([]string, error) { return s.rights, nil },
 		changeRights: func(_ string, add bool) error {
 			if add {
-				s.rights = slices.Clone(denyRights[:])
+				s.rights = slices.Clone(gateRights[:])
 				return s.step("deny")
 			}
 			if s.swapped {
@@ -137,19 +137,80 @@ func TestGateRefusesForeignState(t *testing.T) {
 	}
 	s.rights = nil
 	must(t, g.ProtectAccount(ctx, gateSID))
-	for i := range denyRights {
-		s.rights = slices.Delete(slices.Clone(denyRights[:]), i, i+1)
+	for i := range gateRights {
+		s.rights = slices.Delete(slices.Clone(gateRights[:]), i, i+1)
 		if g.verify(gateSID, false) == nil || g.ProtectAccount(ctx, gateSID) == nil {
 			t.Fatal("accepted missing right", i)
 		}
 	}
 }
 
-func TestDenyRightsAreTheOnesTheSupervisorsTestsGrant(t *testing.T) {
-	if !slices.Equal(denyRights[:], wintest.DenyLogon) {
-		t.Fatalf("%v != %v", denyRights, wintest.DenyLogon)
+func TestGateRightsAreTheOnesTheSupervisorsTestsGrant(t *testing.T) {
+	want := append(slices.Clone(wintest.DenyLogon), wintest.BatchLogon)
+	if !slices.Equal(gateRights[:], want) {
+		t.Fatalf("%v != %v", gateRights, want)
 	}
-	if slices.Contains(denyRights[:], "SeDenyNetworkLogonRight") {
-		t.Fatal("the gate's S4U logon is a network logon, which that right refuses")
+}
+
+var firstInstallerRights = []string{"SeDenyInteractiveLogonRight", "SeDenyRemoteInteractiveLogonRight", "SeDenyNetworkLogonRight", "SeDenyBatchLogonRight"}
+
+func TestProtectionKnowsEveryRightsSetAnInstallerMade(t *testing.T) {
+	for name, tt := range map[string]struct {
+		rights   []string
+		ok, fail bool
+	}{
+		"none":            {nil, false, false},
+		"current":         {gateRights[:], true, false},
+		"first installer": {firstInstallerRights, false, false},
+		"half migrated":   {append(slices.Clone(gateRights[:]), "SeDenyBatchLogonRight"), false, false},
+		"foreign":         {append(slices.Clone(gateRights[:]), "SeDebugPrivilege"), false, true},
+		"twice":           {append(slices.Clone(gateRights[:]), gateRights[0]), false, true},
+	} {
+		ok, err := protection(tt.rights)
+		if ok != tt.ok || (err != nil) != tt.fail {
+			t.Errorf("%s: %v %v", name, ok, err)
+		}
+	}
+}
+
+func installedWithFirstInstaller() *sam {
+	return &sam{a: Account{gateSID, recoveryID}, flags: gateFlags, hidden: true, rights: slices.Clone(firstInstallerRights)}
+}
+
+func TestUpdateMovesAnInstallOfTheFirstInstallerToTheCurrentRights(t *testing.T) {
+	s := installedWithFirstInstaller()
+	g := s.ops()
+	if g.verify(gateSID, false) == nil {
+		t.Fatal("the old rights were accepted as current")
+	}
+	must(t, g.migrate(gateSID))
+	must(t, g.verify(gateSID, false))
+	if !slices.Equal(s.rights, gateRights[:]) || s.flags&disabled != 0 {
+		t.Fatal(s.rights)
+	}
+	s.steps = nil
+	must(t, g.migrate(gateSID))
+	if len(s.steps) != 0 {
+		t.Fatal("a current install was changed", s.steps)
+	}
+	s.rights = append(s.rights, "SeDebugPrivilege")
+	if g.migrate(gateSID) == nil {
+		t.Fatal("foreign rights were migrated")
+	}
+}
+
+func TestUninstallOfTheFirstInstallerLeavesNothing(t *testing.T) {
+	s := installedWithFirstInstaller()
+	must(t, s.ops().RemoveAccount(t.Context(), gateSID))
+	if s.a != (Account{}) || s.hidden || len(s.rights) != 0 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestUninstallValidatesBeforeChangingAnything(t *testing.T) {
+	s := installedWithFirstInstaller()
+	s.rights = append(s.rights, "SeDebugPrivilege")
+	if s.ops().RemoveAccount(t.Context(), gateSID) == nil || len(s.steps) != 0 || s.flags&disabled != 0 || !s.hidden {
+		t.Fatalf("a refused removal changed the machine: %v", s.steps)
 	}
 }

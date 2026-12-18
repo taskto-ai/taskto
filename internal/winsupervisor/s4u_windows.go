@@ -21,11 +21,11 @@ var (
 )
 
 const (
-	msv1Package      = "MICROSOFT_AUTHENTICATION_PACKAGE_V1_0"
-	msv1S4ULogon     = 12
-	logonTypeNetwork = 3
-	logonOrigin      = "taskto-node"
-	maxLogonProcess  = 127
+	msv1Package     = "MICROSOFT_AUTHENTICATION_PACKAGE_V1_0"
+	msv1S4ULogon    = 12
+	logonTypeBatch  = 4
+	logonOrigin     = "taskto-node"
+	maxLogonProcess = 127
 )
 
 var ErrLogon = errors.New("the gate's account could not be logged on")
@@ -158,7 +158,7 @@ func s4uToken(gate *windows.SID) (windows.Token, error) {
 	var impersonation windows.Token
 	var quotas quotaLimits
 	var sub int32
-	status, _, _ := procLogonUser.Call(uintptr(handle), uintptr(unsafe.Pointer(&origin)), logonTypeNetwork, uintptr(pkg),
+	status, _, _ := procLogonUser.Call(uintptr(handle), uintptr(unsafe.Pointer(&origin)), logonTypeBatch, uintptr(pkg),
 		uintptr(unsafe.Pointer(&submit[0])), uintptr(length), 0, uintptr(unsafe.Pointer(&source)),
 		uintptr(unsafe.Pointer(&profile)), uintptr(unsafe.Pointer(&profileLength)), uintptr(unsafe.Pointer(&logonID)),
 		uintptr(unsafe.Pointer(&impersonation)), uintptr(unsafe.Pointer(&quotas)), uintptr(unsafe.Pointer(&sub)))

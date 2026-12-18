@@ -36,4 +36,6 @@ func SetRights(t *testing.T, sid *windows.SID, add bool, rights ...string) {
 	}
 }
 
-var DenyLogon = []string{"SeDenyInteractiveLogonRight", "SeDenyRemoteInteractiveLogonRight", "SeDenyBatchLogonRight"}
+const BatchLogon = "SeBatchLogonRight"
+
+var DenyLogon = []string{"SeDenyInteractiveLogonRight", "SeDenyRemoteInteractiveLogonRight", "SeDenyNetworkLogonRight"}
