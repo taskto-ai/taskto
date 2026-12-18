@@ -43,6 +43,9 @@ email at the provider still logs in as the same user. An email whose user alread
 identity from the same provider is refused (`sso_account_linked_elsewhere`), so a second or
 recreated account at the provider can't take the account over by having the same address.
 
+People who sign in this way can also be created, changed and removed by the company's identity
+provider with SCIM, which is designed in [scim.md](scim.md) and not built yet.
+
 ## Configuration
 
 Three settings, each a flag, a `TASKTO_*` environment variable and a config file key (the
