@@ -153,6 +153,10 @@ const (
 	PersonalKeyDeleted = "personal_key_deleted"
 
 	RoutineAdminSet = "routine_admin_set"
+
+	SCIMTokenCreated = "scim_token_created"
+	SCIMTokenRotated = "scim_token_rotated"
+	SCIMTokenRevoked = "scim_token_revoked"
 )
 
 const (

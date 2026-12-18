@@ -287,7 +287,11 @@ linters:
       - path: '^internal/apierr/codes\.go$'
         linters: [gosec]
         text: 'G101'
-        source: 'CodeAppTokenRateLimited +Code = "app_token_rate_limited"|CodeBaseURLCredentials +Code = "base_url_credentials"|CodeTokenExpiryInvalid +Code = "token_expiry_invalid"|CodeTwoFactorNoPassword +Code = "two_factor_no_password"|CodeWrongCredentials +Code = "wrong_credentials"|CodeCredentialInMessage +Code = "credential_in_message"|CodeCredentialInQuery +Code = "credential_in_query"'
+        source: 'CodeAppTokenRateLimited +Code = "app_token_rate_limited"|CodeBaseURLCredentials +Code = "base_url_credentials"|CodeTokenExpiryInvalid +Code = "token_expiry_invalid"|CodeTwoFactorNoPassword +Code = "two_factor_no_password"|CodeWrongCredentials +Code = "wrong_credentials"|CodeCredentialInMessage +Code = "credential_in_message"|CodeCredentialInQuery +Code = "credential_in_query"|CodeSCIMTokenRequired +Code = "scim_token_required"'
+      - path: '^internal/audit/actions\.go$'
+        linters: [gosec]
+        text: 'G101'
+        source: 'SCIMToken(Created|Rotated|Revoked) += "scim_token_(created|rotated|revoked)"'
       - path: '^internal/auth/sso_test\.go$'
         linters: [gosec]
         text: 'G101'

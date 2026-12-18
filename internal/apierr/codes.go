@@ -495,6 +495,10 @@ const (
 	CodeIntegrationMessageWindowClosed    Code = "integration_message_window_closed"
 	CodeWebhookRateLimited                Code = "webhook_rate_limited"
 	CodeWebhookTooLarge                   Code = "webhook_too_large"
+	CodeSCIMTokenRequired                 Code = "scim_token_required"
+	CodeSCIMNotEnabled                    Code = "scim_not_enabled"
+	CodeSCIMRateLimited                   Code = "scim_rate_limited"
+	CodeSCIMTooLarge                      Code = "scim_too_large"
 
 	CodeUpdateRequestUnsupported Code = "update_request_unsupported"
 	CodeUpdateChannelOff         Code = "update_channel_off"
