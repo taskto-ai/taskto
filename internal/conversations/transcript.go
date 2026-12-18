@@ -83,13 +83,6 @@ func (s *Service) readerTranscript(ctx context.Context, c Conversation) (string,
 	if err != nil {
 		return "", err
 	}
-	private, err := s.holdsOwnerOnlyResults(ctx, rt, c)
-	if err != nil {
-		return "", fmt.Errorf("%w: %w: %w", ErrNoTranscript, ErrRuntimeDown, err)
-	}
-	if !private {
-		return s.runtimeTranscript(ctx, rt, c.agentID)
-	}
 	msgs, err := s.entryMessages(ctx, rt, c)
 	if err != nil {
 		if ctx.Err() != nil {

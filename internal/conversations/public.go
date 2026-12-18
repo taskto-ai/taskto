@@ -34,6 +34,17 @@ func (p Principal) CheckSource(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
+func (p Principal) CheckPublishable(ctx context.Context, tx *sql.Tx) error {
+	held, err := holdsOwnerOnly(ctx, tx, p.Conversation)
+	if err != nil {
+		return err
+	}
+	if held {
+		return apierr.New(http.StatusConflict, apierr.CodeConversationPrivateAttachments, errCopyPrivate.Error())
+	}
+	return nil
+}
+
 func (s *Service) PublicText(ctx context.Context, p Principal) ([]agentrt.Message, error) {
 	unavailable := apierr.New(http.StatusServiceUnavailable, apierr.CodeAgentNotReady, "conversation unavailable")
 	if s.agent == nil {
@@ -43,7 +54,7 @@ func (s *Service) PublicText(ctx context.Context, p Principal) ([]agentrt.Messag
 	if err != nil {
 		return nil, unavailable
 	}
-	held, err := holdsOwnerOnly(ctx, s.db, p.Conversation)
+	held, err := s.heldForOthers(ctx, rt, p.source())
 	if err == nil && held {
 		err = errCopyPrivate
 	}

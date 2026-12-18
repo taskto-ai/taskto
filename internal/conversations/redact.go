@@ -16,12 +16,17 @@ type viewerFilter struct {
 	hidden  []bool
 	unknown bool
 	owner   bool
+	hold    int64
 }
 
 var failureMarks = [][]byte{[]byte(providerTextKey), []byte(failureReasonKey), []byte("runFailure"), []byte("compactionFailure"), []byte(`"retry"`)}
 
 func redactForViewer(raw []byte) ([]byte, error) {
-	return new(viewerFilter).redact(raw)
+	return redactForReader(raw, 0)
+}
+
+func redactForReader(raw []byte, hold int64) ([]byte, error) {
+	return (&viewerFilter{hold: hold}).redact(raw)
 }
 
 func redactForOwner(raw []byte) ([]byte, error) {
@@ -36,7 +41,7 @@ func (f *viewerFilter) walk() walker {
 	if f.owner {
 		return ownerFailures
 	}
-	return func(v any) bool { return scrub(v, nil) }
+	return func(v any) bool { return scrub(v, nil, f.hold) }
 }
 
 func (f *viewerFilter) reasonOp(op any) any {
@@ -117,6 +122,9 @@ func (f *viewerFilter) outputOp(op any) bool {
 	if slot, ok := liveSlotOutput(path); ok {
 		return f.unknown || slot >= len(f.hidden) || f.hidden[slot]
 	}
+	if f.hold > 0 && len(path) >= len(liveGenerationPath) && slices.Equal(path[:len(liveGenerationPath)], liveGenerationPath) {
+		return true
+	}
 	underTools := false
 	for _, step := range path {
 		switch step {
@@ -134,6 +142,8 @@ func (f *viewerFilter) outputOp(op any) bool {
 }
 
 var liveToolsPath = []any{"docs", "pi.live", "tools"}
+
+var liveGenerationPath = []any{"docs", "pi.live", "generation"}
 
 func liveSlotOutput(path []any) (int, bool) {
 	if len(path) != 5 || path[4] != "output" || !slices.Equal(path[:3], liveToolsPath) {
@@ -261,13 +271,19 @@ func (f *viewerFilter) splice(parts []any) {
 	f.hidden = slices.Replace(slices.Clone(f.hidden), at, at+count, added...)
 }
 
-func scrub(v any, diagnostics []any) bool {
+func scrub(v any, diagnostics []any, hold int64) bool {
 	changed := false
 	switch v := v.(type) {
 	case map[string]any:
 		changed = neutralizeProviderText(v) || changed
 		if live, ok := v[liveDocKey].(map[string]any); ok {
 			changed = scrubLiveFailures(live) || changed
+			if hold > 0 {
+				changed = withholdLiveReply(live) || changed
+			}
+		}
+		if hold > 0 {
+			changed = withholdReplies(v, hold) || changed
 		}
 		if v["role"] == "toolResult" && v["toolName"] == cliTool {
 			changed = keepHarnessDiagnostics(v, diagnostics) || changed
@@ -298,12 +314,56 @@ func scrub(v any, diagnostics []any) bool {
 			if key == "model" {
 				own = entryDiagnostics(v)
 			}
-			changed = scrub(child, own) || changed
+			changed = scrub(child, own, hold) || changed
 		}
 	case []any:
 		for _, child := range v {
-			changed = scrub(child, diagnostics) || changed
+			changed = scrub(child, diagnostics, hold) || changed
 		}
+	}
+	return changed
+}
+
+func withholdReplies(entry map[string]any, hold int64) bool {
+	id, ok := entry["id"].(json.Number)
+	if !ok {
+		return false
+	}
+	n, err := id.Int64()
+	model, hasModel := entry["model"].([]any)
+	if err == nil && n < hold || !hasModel {
+		return false
+	}
+	changed := false
+	for _, item := range model {
+		if m, ok := item.(map[string]any); ok && m["role"] == "assistant" {
+			changed = withholdMessage(m) || changed
+		}
+	}
+	return changed
+}
+
+func withholdLiveReply(live map[string]any) bool {
+	generation, ok := live["generation"].(map[string]any)
+	if !ok {
+		return false
+	}
+	message, ok := generation["message"].(map[string]any)
+	if !ok {
+		return false
+	}
+	return withholdMessage(message)
+}
+
+func withholdMessage(m map[string]any) bool {
+	changed := false
+	if content, ok := m["content"].([]any); !ok || len(content) > 0 {
+		m["content"] = []any{}
+		changed = true
+	}
+	if _, kept := m["details"]; kept {
+		delete(m, "details")
+		changed = true
 	}
 	return changed
 }

@@ -1,0 +1,57 @@
+package server
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func conversationOfPublicationURL(t *testing.T, url string) int64 {
+	t.Helper()
+	parts := strings.Split(url, "/")
+	id, err := strconv.ParseInt(parts[len(parts)-2], 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestAPreviewIsRefusedWhenTheConversationIsMarkedWhileItsHistoryIsRead(t *testing.T) {
+	s, h, url := chatStack(t)
+	id := conversationOfPublicationURL(t, url)
+	h.during = func() { s.exec("UPDATE conversations SET owner_only_content = 1 WHERE id = ?", id) }
+
+	code, body := s.browser(s.alice.cookie, "POST", url+"/preview", map[string]any{"version": 0})
+	if code != 409 || body["code"] != "conversation_private_attachments" {
+		t.Fatalf("a preview of a conversation marked while its history was read = %d %v, want 409 conversation_private_attachments", code, body)
+	}
+	if body["proof"] != nil {
+		t.Fatalf("a proof was issued for a marked conversation: %v", body)
+	}
+}
+
+func TestASnapshotIsNotSavedWhenTheConversationIsMarkedWhileItsHistoryIsRead(t *testing.T) {
+	s, h, url := chatStack(t)
+	id := conversationOfPublicationURL(t, url)
+	proof := s.chatProof(url, 0)
+	h.during = func() { s.exec("UPDATE conversations SET owner_only_content = 1 WHERE id = ?", id) }
+
+	code, body := s.browser(s.alice.cookie, "PUT", url, proof)
+	if code != 409 || body["code"] != "conversation_private_attachments" {
+		t.Fatalf("saving a snapshot of a conversation marked while its history was read = %d %v, want 409 conversation_private_attachments", code, body)
+	}
+	if n := s.scalar("SELECT count(*) FROM conversation_publications WHERE messages IS NOT NULL OR token_hash IS NOT NULL"); n != 0 {
+		t.Fatalf("%d snapshots were saved for a marked conversation", n)
+	}
+	if n := s.scalar("SELECT count(*) FROM audit_events WHERE action IN ('conversation_published','conversation_republished')"); n != 0 {
+		t.Fatalf("%d publish events were recorded for a refused snapshot", n)
+	}
+}
+
+func TestAMarkedConversationCanStillBeWithdrawn(t *testing.T) {
+	s, _, url := chatStack(t)
+	id := conversationOfPublicationURL(t, url)
+	s.chatCall("PUT", url, s.chatProof(url, 0), 204)
+	s.exec("UPDATE conversations SET owner_only_content = 1 WHERE id = ?", id)
+	s.chatCall("DELETE", url, map[string]int{"version": 1}, 204)
+}

@@ -385,7 +385,7 @@ func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conve
 	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM skill_folders WHERE conversation_id=?)", c.ID).Scan(&bound); err != nil || bound {
 		return bound, err
 	}
-	if held, err := holdsOwnerOnly(ctx, s.db, c.ID); held || err != nil {
+	if held, err := s.heldForOthers(ctx, rt, c); held || err != nil {
 		return held, err
 	}
 	scan := s.newCitationScan(c.WorkspaceID)

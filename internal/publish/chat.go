@@ -102,6 +102,11 @@ func (s *Service) chatAction(ctx context.Context, chats *conversations.Service, 
 		if err := mustAdmin(ctx, tx, p.Workspace, p.User, errAdminOnly); err != nil {
 			return err
 		}
+		if method == http.MethodPost || method == http.MethodPut {
+			if err := p.CheckPublishable(ctx, tx); err != nil {
+				return err
+			}
+		}
 		on, err := publicLinks(ctx, tx, p.Workspace)
 		if err != nil {
 			return err

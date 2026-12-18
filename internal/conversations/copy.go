@@ -161,7 +161,7 @@ func (s *Service) handleCopy(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	held, err := holdsOwnerOnly(r.Context(), s.db, c.ID)
+	held, err := s.heldForOthers(r.Context(), rt, c)
 	if err == nil && held {
 		err = errCopyPrivate
 	}

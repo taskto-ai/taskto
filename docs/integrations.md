@@ -1904,6 +1904,17 @@ tools are refused (`conversation_file_sources_private`). A conversation that hol
 file (a `read_file` or `search_files` result) can't be shared, copied or published, and its readers
 never receive those results in the entries or the live stream.
 
+Conversations that existed before that rule are classified once, from their history (a background
+pass at start, and on demand when one is shared, copied or published): a conversation is marked
+when it holds a file-source result, a personal-browser result (a browser call that doesn't name the
+testing browser, or a result whose call is gone), a CLI turn that used these tools, or an entry the
+scan can't read. Until a conversation is classified it can't gain readers, and its readers see the
+questions only. For a conversation that was already shared and is marked, its readers see everything
+before the first such entry and, from that entry on, no assistant reply, tool result or compaction
+summary, in the entries, the live stream, the messages, the shared transcript and the shared search;
+the owner sees all of it. Readers' messages and transcripts are always built from the entries,
+never from the runtime's message list, so what they see does not depend on the mark.
+
 The Files pane creates a new conversation and sends the file reference in separate
 requests. If you leave the workspace after creation, the empty conversation can
 still appear in your conversation list.
