@@ -124,12 +124,13 @@ func TestDoctorNodeStateIsAbsentOrThePersonsAndPrivate(t *testing.T) {
 	owner, err := winsec.UserSID(windows.GetCurrentProcessToken())
 	must(t, err)
 	_, person := fixture(t)
-	profile := person.Profile.Path
+	profile := filepath.Join(person.Profile.Path, "Redirected")
+	must(t, winsec.Private{Owner: owner}.EnsureDir(profile))
 	if err := nodeStateAt(profile, owner); err != nil {
 		t.Fatal("absent state refused", err)
 	}
 	dir := profile
-	for _, part := range []string{"AppData", "Local", "taskto", "node"} {
+	for _, part := range []string{"taskto", "node"} {
 		dir = filepath.Join(dir, part)
 		must(t, winsec.Private{Owner: owner}.EnsureDir(dir))
 	}

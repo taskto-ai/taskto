@@ -7,6 +7,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/wininstall"
 )
 
 type protectedCalls struct {
@@ -152,7 +154,7 @@ func TestPairGoesThroughTheProtectedInstall(t *testing.T) {
 func TestControlHandlerSeparatesAStatusQueryFromAPairingFrame(t *testing.T) {
 	handle := controlHandler(
 		func(_ context.Context, request []byte) []byte { return append([]byte("pair:"), request...) },
-		func() []byte { return []byte("status") },
+		func(request []byte) ([]byte, bool) { return []byte("status"), len(request) == 1 && request[0] == 'S' },
 	)
 	if got := handle(context.Background(), []byte{'S'}); string(got) != "status" {
 		t.Fatalf("%q", got)
@@ -160,6 +162,37 @@ func TestControlHandlerSeparatesAStatusQueryFromAPairingFrame(t *testing.T) {
 	for _, request := range [][]byte{{0, 0, 0, 1, 'S'}, {'S', 0}, {'s'}} {
 		if got := handle(context.Background(), request); string(got) != "pair:"+string(request) {
 			t.Errorf("%q: %q", request, got)
+		}
+	}
+}
+
+func TestAnUnelevatedPairRefusesBeforeAskingForTheCode(t *testing.T) {
+	var calls protectedCalls
+	node := calls.node(true, nil)
+	node.elevated = func() bool { return false }
+	handled, err := node.route([]string{"pair", "--server", "https://example.test"})
+	if !handled || !errors.Is(err, wininstall.ErrPairNeedsAdmin) || len(calls.steps) != 0 || node.out.(*bytes.Buffer).Len() != 0 {
+		t.Fatalf("handled %v, err %v, steps %v, output %q", handled, err, calls.steps, node.out)
+	}
+}
+
+func TestAnInstallRefusesWhileAUserModeInstallExistsAndChangesNothing(t *testing.T) {
+	for _, args := range [][]string{{"install"}, {"install", "--protected"}} {
+		var calls protectedCalls
+		node := calls.node(false, nil)
+		node.userMode = func() (bool, error) { return true, nil }
+		handled, err := node.route(args)
+		if !handled || !errors.Is(err, errUserModeExists) || len(calls.steps) != 0 || node.out.(*bytes.Buffer).Len() != 0 {
+			t.Errorf("%v: handled %v, err %v, steps %v", args, handled, err, calls.steps)
+		}
+		failure := errors.New("unreadable")
+		node.userMode = func() (bool, error) { return false, failure }
+		if handled, err := node.route(args); !handled || !errors.Is(err, failure) || len(calls.steps) != 0 {
+			t.Errorf("%v: an unreadable state must stop the install: %v %v", args, handled, err)
+		}
+		node.userMode = func() (bool, error) { return false, nil }
+		if handled, err := node.route(args); !handled || err != nil || len(calls.steps) != 1 {
+			t.Errorf("%v: %v %v %v", args, handled, err, calls.steps)
 		}
 	}
 }

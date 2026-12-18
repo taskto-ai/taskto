@@ -37,6 +37,7 @@ type protectedNode struct {
 	doctor    func(io.Writer) error
 	pair      func(server, code, name string, out func(string)) error
 	elevated  func() bool
+	userMode  func() (bool, error)
 	supervise func() error
 	out       io.Writer
 	version   string
@@ -51,6 +52,7 @@ func protectedWindows() protectedNode {
 		doctor:    wininstall.Doctor,
 		pair:      wininstall.Pair,
 		elevated:  func() bool { return privcheck.Administrator(windows.GetCurrentProcessToken()) },
+		userMode:  nodes.UserModeInstalled,
 		supervise: superviseNode,
 		out:       os.Stdout,
 		version:   version,
@@ -70,6 +72,9 @@ func (p protectedNode) route(args []string) (bool, error) {
 	case "install":
 		if !p.chooses(args[1:]) {
 			return false, nil
+		}
+		if err := p.refuseUserMode(); err != nil {
+			return true, err
 		}
 		for _, line := range protectedConsent {
 			fmt.Fprintln(p.out, line)
@@ -100,9 +105,30 @@ func (p protectedNode) route(args []string) (bool, error) {
 		}
 		return true, p.doctor(p.out)
 	case "pair":
-		return true, runNodePair(args[1:], os.Stdin, p.out, os.Hostname, p.pair)
+		if p.elevated == nil || !p.elevated() {
+			return true, wininstall.ErrPairNeedsAdmin
+		}
+		return true, withoutEcho(os.Stdin, consoleEcho, func(in io.Reader) error {
+			return runNodePair(args[1:], in, p.out, os.Hostname, p.pair)
+		})
 	}
 	return false, nil
+}
+
+var errUserModeExists = errors.New("a user-mode install exists for this account: run taskto node uninstall --forget from a console that is not elevated, then install again")
+
+func (p protectedNode) refuseUserMode() error {
+	if p.userMode == nil {
+		return nil
+	}
+	found, err := p.userMode()
+	if err != nil {
+		return err
+	}
+	if found {
+		return errUserModeExists
+	}
+	return nil
 }
 
 func (p protectedNode) chooses(flags []string) bool {
@@ -135,7 +161,7 @@ func superviseNode() error {
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = control.Serve(ctx, controlHandler(relay.Handle, winsupervisor.StatusReply))
+		_ = control.Serve(ctx, controlHandler(relay.Handle, winsupervisor.Answer))
 	}()
 	err = winsupervisor.Run(person, winsupervisor.Pair(person, gate, relay.Attach))
 	stop()
@@ -144,10 +170,10 @@ func superviseNode() error {
 	return err
 }
 
-func controlHandler(pair func(context.Context, []byte) []byte, status func() []byte) func(context.Context, []byte) []byte {
+func controlHandler(pair func(context.Context, []byte) []byte, query func([]byte) ([]byte, bool)) func(context.Context, []byte) []byte {
 	return func(ctx context.Context, request []byte) []byte {
-		if len(request) == 1 && request[0] == winsupervisor.StatusRequest {
-			return status()
+		if reply, ok := query(request); ok {
+			return reply
 		}
 		return pair(ctx, request)
 	}

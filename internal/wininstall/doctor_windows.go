@@ -215,11 +215,15 @@ func inspectNodeState() error {
 	if err != nil {
 		return ErrIdentity
 	}
-	return nodeStateAt(a.Person.Profile.Path, sid)
+	local, err := personLocalData()
+	if err != nil {
+		return err
+	}
+	return nodeStateAt(local, sid)
 }
 
-func nodeStateAt(profile string, person *windows.SID) error {
-	err := winsec.Private{Owner: person}.CheckDir(filepath.Join(profile, "AppData", "Local", "taskto", "node"))
+func nodeStateAt(localAppData string, person *windows.SID) error {
+	err := winsec.Private{Owner: person}.CheckDir(filepath.Join(localAppData, "taskto", "node"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}

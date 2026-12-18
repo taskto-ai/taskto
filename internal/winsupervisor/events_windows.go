@@ -42,12 +42,15 @@ func writeEvent(e Event) {
 
 type Health struct {
 	gate, node atomic.Bool
+	localData  atomic.Pointer[string]
 }
 
 var health Health
 
 const (
 	StatusRequest  = 'S'
+	LocalRequest   = 'L'
+	localReplyMax  = 4096
 	StatusGate     = 1
 	StatusNode     = 2
 	StatusReplyLen = 2
@@ -70,4 +73,32 @@ func DecodeStatus(reply []byte) (gate, node, ok bool) {
 	}
 	bits := reply[1] - '0'
 	return bits&StatusGate != 0, bits&StatusNode != 0, true
+}
+
+func Answer(request []byte) ([]byte, bool) {
+	if len(request) != 1 {
+		return nil, false
+	}
+	switch request[0] {
+	case StatusRequest:
+		return StatusReply(), true
+	case LocalRequest:
+		return localReply(), true
+	}
+	return nil, false
+}
+
+func localReply() []byte {
+	path := health.localData.Load()
+	if path == nil || len(*path) == 0 || len(*path)+1 > localReplyMax {
+		return []byte{LocalRequest}
+	}
+	return append([]byte{LocalRequest}, *path...)
+}
+
+func DecodeLocal(reply []byte) (string, bool) {
+	if len(reply) < 2 || reply[0] != LocalRequest {
+		return "", false
+	}
+	return string(reply[1:]), true
 }

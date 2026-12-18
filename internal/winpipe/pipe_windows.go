@@ -81,7 +81,7 @@ func listen(name string, sid *windows.SID, control bool) (*Listener, error) {
 	l := &Listener{name: name, client: sid, control: control}
 	mode := uint32(windows.PIPE_REJECT_REMOTE_CLIENTS)
 	if control {
-		mode |= windows.PIPE_TYPE_MESSAGE
+		mode |= windows.PIPE_TYPE_MESSAGE | windows.PIPE_READMODE_MESSAGE
 	}
 	for i := 0; i < instances; i++ {
 		flags := uint32(windows.PIPE_ACCESS_DUPLEX | windows.FILE_FLAG_OVERLAPPED)

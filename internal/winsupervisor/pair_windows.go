@@ -45,10 +45,14 @@ func runBoth(ctx context.Context, session Session, person, gate *windows.SID, at
 		}
 		return err
 	}
+	if local, err := session.Token.KnownFolderPath(windows.FOLDERID_LocalAppData, 0); err == nil {
+		health.localData.Store(&local)
+	}
 	health.gate.Store(true)
 	emit(EventGateStarted)
 	defer func() {
 		health.gate.Store(false)
+		health.localData.Store(nil)
 		emit(EventGateEnded)
 	}()
 	ctx, cancel := context.WithCancel(ctx)

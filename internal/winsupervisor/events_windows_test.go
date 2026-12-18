@@ -53,3 +53,32 @@ func TestLaunchesAndRefusalsAreReportedWithFixedEvents(t *testing.T) {
 		t.Fatal(err, got)
 	}
 }
+
+func TestAnswerServesOnlyTheTwoOneByteQueries(t *testing.T) {
+	defer health.localData.Store(nil)
+	if _, ok := Answer([]byte{'S', 'S'}); ok {
+		t.Fatal("a longer message was answered")
+	}
+	if _, ok := Answer([]byte{'X'}); ok {
+		t.Fatal("an unknown query was answered")
+	}
+	if _, ok := Answer([]byte{StatusRequest}); !ok {
+		t.Fatal("status")
+	}
+	reply, ok := Answer([]byte{LocalRequest})
+	if path, decoded := DecodeLocal(reply); !ok || decoded || path != "" {
+		t.Fatalf("no session must give no path: %q %v %v", reply, ok, decoded)
+	}
+	redirected := `D:\Redirected\Local`
+	health.localData.Store(&redirected)
+	reply, _ = Answer([]byte{LocalRequest})
+	if path, ok := DecodeLocal(reply); !ok || path != redirected {
+		t.Fatalf("%q %v", path, ok)
+	}
+	long := string(make([]byte, localReplyMax))
+	health.localData.Store(&long)
+	reply, _ = Answer([]byte{LocalRequest})
+	if _, ok := DecodeLocal(reply); ok {
+		t.Fatal("a path over the limit was sent")
+	}
+}

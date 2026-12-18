@@ -330,8 +330,8 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 		t.Fatalf("an unpaired install fails the credential check, and the exit status says so: exit %d, failed %v", code, failed)
 	}
 	for _, name := range failed[1:] {
-		if name != "gate-process" && name != "node-session" {
-			t.Fatalf("an unpaired install may fail only the credential and the two live probes of the programs the runner cannot start: %v", failed)
+		if name != "gate-process" && name != "node-session" && name != "node-state" {
+			t.Fatalf("an unpaired install may fail only the credential and the live probes of the programs the runner cannot start: %v", failed)
 		}
 	}
 	for _, name := range []string{"gate-process", "node-session", "node-state"} {

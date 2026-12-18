@@ -57,7 +57,7 @@ func acknowledge(parent context.Context, h windows.Handle, handle func(context.C
 	}
 	request := make([]byte, requestLimit)
 	n, err := overlapped(ctx, h, func(ov *windows.Overlapped) error { return windows.ReadFile(h, request, nil, ov) })
-	if err != nil || n == 0 || handle == nil {
+	if err != nil || n == 0 || n > requestLimit || handle == nil {
 		return
 	}
 	reply := handle(parent, request[:n])

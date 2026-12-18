@@ -81,3 +81,15 @@ func probeRunning(gate bool) error {
 	}
 	return nil
 }
+
+func personLocalData() (string, error) {
+	reply, err := supervisorExchange([]byte{winsupervisor.LocalRequest})
+	if err != nil {
+		return "", ErrDoctor
+	}
+	path, ok := winsupervisor.DecodeLocal(reply)
+	if !ok {
+		return "", ErrDoctor
+	}
+	return path, nil
+}

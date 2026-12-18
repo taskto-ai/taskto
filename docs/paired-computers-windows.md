@@ -31,17 +31,17 @@
 > control pipe (one request per connection, answered only to an elevated administrator's token
 > after the handshake that pins the supervisor's process) to the gate, which redeems it and keeps
 > the credential; the person's account never sees it, and the console prints the same fixed
-> status lines as on Linux and macOS. An unelevated `pair` refuses with a fixed line. An
+> status lines as on Linux and macOS. An unelevated `pair` refuses with a fixed line before it asks for anything; the code is read with console echo off (restored on every exit, Ctrl+C included), and `--code` is accepted as on Linux and macOS, with the same warning that a command line is seen by others. The control pipe reads whole messages only (message read mode, 4096 bytes at most); a handshake and a request in one message, or a longer one, are refused before the handler. An
 > **elevated** `taskto node install` now makes the protected install by default (it prints the
-> consent text first); `taskto node install --user` from any console, and `install` from a
+> consent text first, and refuses while a user-mode install exists for the account, which `taskto node uninstall --forget` from a console that is not elevated removes); `taskto node install --user` from any console, and `install` from a
 > console that is not elevated, make the user-mode install. **Logs and the doctor.** The
 > supervisor writes a closed list of events to the Windows event log (source `taskto-node`: ids 10
 > to 15, `gate_started`, `gate_refused`, `gate_ended`, `node_started`, `node_refused`,
 > `node_ended`; no name, path, address or secret), and `doctor` adds three lines for an elevated
 > run: `gate-process` and `node-session` (the supervisor says over the control pipe whether it
 > is running the gate and the node in the person's session, so both fail while nobody is signed
-> in) and `node-state` (the person's `%LOCALAPPDATA%\taskto\node` is absent or theirs and
-> private). Not built yet: the doctor's state in the web app (the server learns nothing of a
+> in) and `node-state` (the person's `taskto\node` folder under their Local AppData, as the supervisor resolves it with the person's token so a redirected folder is the one checked, is absent or theirs and
+> private; it fails while nobody is signed in). Not built yet: the doctor's state in the web app (the server learns nothing of a
 > computer's doctor yet), the live probe that the person's token cannot open the node, and the
 > checks of the window station, Chrome and Git for Windows. A Windows
 > end-to-end test (the default install, the service running and starting its programs, a pairing

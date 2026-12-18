@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/winsec"
@@ -275,4 +276,28 @@ func memberOfAdministrators(token windows.Token) bool {
 		}
 	}
 	return false
+}
+
+func UserModeInstalled() (bool, error) {
+	if _, err := productionRunEntry().get(); err == nil {
+		return true, nil
+	} else if !errors.Is(err, registry.ErrNotExist) {
+		return false, err
+	}
+	root, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		return false, err
+	}
+	return userModeStateAt(root)
+}
+
+func userModeStateAt(localAppData string) (bool, error) {
+	_, err := os.Lstat(filepath.Join(localAppData, "taskto", "node", windowsCredentialName))
+	if err == nil {
+		return true, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	return false, nil
 }
