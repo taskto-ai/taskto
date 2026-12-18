@@ -85,7 +85,9 @@ test('a conversation with attached files says it cannot be shared instead of off
   const calls = fakeFetch(routes(true))
   await send(1)
   expect(
-    await screen.findByText(/Conversations with folder skills, private attachments or text read from cloud files can’t be shared/),
+    await screen.findByText(
+      /Conversations with folder skills, private attachments or text read from cloud files can’t be shared/,
+    ),
   ).toBeTruthy()
   await waitFor(() => expect(calls.some((c) => c.path === `${base}/share-availability`)).toBe(true))
   expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull()
@@ -401,7 +403,11 @@ test('attachments the dialog finds withdraw the notice offer when it closes', as
   await within(dialog).findByText(/uses folder skills, contains private attachments/)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
   expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull()
-  expect(screen.getByText(/Conversations with folder skills, private attachments or text read from cloud files can’t be shared/)).toBeTruthy()
+  expect(
+    screen.getByText(
+      /Conversations with folder skills, private attachments or text read from cloud files can’t be shared/,
+    ),
+  ).toBeTruthy()
 })
 
 test('the notice offers nothing when the roster read after the dialog closes fails, even if the earlier one was empty', async () => {
