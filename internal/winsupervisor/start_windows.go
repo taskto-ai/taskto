@@ -186,12 +186,13 @@ func RunNode(ctx context.Context, session Session, person *windows.SID, gate win
 	if err != nil || count != 1 {
 		return errors.Join(ErrSession, err)
 	}
-	health.nodePID.Store(pi.ProcessId)
+	probe := func() byte { return ProbeNodeAccess(session.Token, pi.ProcessId) }
+	health.probe.Store(&probe)
 	health.node.Store(true)
 	emit(EventNodeStarted)
 	defer func() {
 		health.node.Store(false)
-		health.nodePID.Store(0)
+		health.probe.Store(nil)
 		emit(EventNodeEnded)
 	}()
 	for ctx.Err() == nil {

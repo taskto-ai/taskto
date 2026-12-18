@@ -1,7 +1,6 @@
 package winsupervisor
 
 import (
-	"strconv"
 	"sync/atomic"
 
 	"golang.org/x/sys/windows/svc/eventlog"
@@ -43,7 +42,7 @@ func writeEvent(e Event) {
 
 type Health struct {
 	gate, node atomic.Bool
-	nodePID    atomic.Uint32
+	probe      atomic.Pointer[func() byte]
 	localData  atomic.Pointer[string]
 }
 
@@ -52,7 +51,6 @@ var health Health
 const (
 	StatusRequest  = 'S'
 	LocalRequest   = 'L'
-	NodeRequest    = 'N'
 	localReplyMax  = 4096
 	StatusGate     = 1
 	StatusNode     = 2
@@ -87,34 +85,10 @@ func Answer(request []byte) ([]byte, bool) {
 		return StatusReply(), true
 	case LocalRequest:
 		return localReply(), true
-	case NodeRequest:
-		return nodeReply(), true
+	case ProtectionRequest:
+		return protectionReply(), true
 	}
 	return nil, false
-}
-
-func nodeReply() []byte {
-	if !health.node.Load() {
-		return []byte{NodeRequest}
-	}
-	return strconv.AppendUint([]byte{NodeRequest}, uint64(health.nodePID.Load()), 10)
-}
-
-func DecodeNode(reply []byte) (pid uint32, ok bool) {
-	if len(reply) < 1 || len(reply) > 11 || reply[0] != NodeRequest {
-		return 0, false
-	}
-	if len(reply) == 1 {
-		return 0, true
-	}
-	if reply[1] == '0' {
-		return 0, false
-	}
-	n, err := strconv.ParseUint(string(reply[1:]), 10, 32)
-	if err != nil || n == 0 {
-		return 0, false
-	}
-	return uint32(n), true
 }
 
 func localReply() []byte {

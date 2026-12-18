@@ -138,3 +138,21 @@ test('a refusal of the server is shown in words', async () => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }))
   await within(dialog).findByText(/didn’t send its checks/)
 })
+
+test('after checking again, closing and opening the dialog shows the new report even while the list is old', async () => {
+  const fresh = doctor({ read_at: '2026-12-17T11:00:00.000Z', checks: [{ check: 'git', state: 'failed' }] })
+  fakeFetch({
+    'GET /api/me/nodes': { body: { nodes: [laptop()] } },
+    'GET /api/me/jobs': { body: { jobs: [] } },
+    'POST /api/me/nodes/7/doctor': { body: fresh },
+  })
+  open()
+  let dialog = await checks()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Check again' }))
+  await within(dialog).findByText('Git for Windows is found')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Checks Studio laptop' }))
+  dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByText('Git for Windows is found')).toBeTruthy()
+  expect(within(dialog).queryByText('Chrome is found')).toBeNull()
+})

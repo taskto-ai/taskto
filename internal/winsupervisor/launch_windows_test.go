@@ -387,3 +387,31 @@ func inJob(process, job windows.Handle) bool {
 	ok, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("IsProcessInJob").Call(uintptr(process), uintptr(job), uintptr(unsafe.Pointer(&result)))
 	return ok != 0 && result != 0
 }
+
+func TestTheSupervisorsProbeHoldsForTheNodeAndBreaksForAWeakenedProcessACL(t *testing.T) {
+	if wintest.RunAsSystem(t) {
+		return
+	}
+	gate, person := wintest.NewAccount(t, "tg"), wintest.NewAccount(t, "tp")
+	program := sharedProgram(t)
+	personToken := person.Logon(t)
+	node, err := suspended(personToken, person.SID, gate.SID, program, []string{"-test.run=^TestProbe$"}, "", 0)
+	must(t, err)
+	defer stopProcess(node)
+	if got := ProbeNodeAccess(personToken, node.ProcessId); got != ProtectionHolds {
+		t.Fatalf("a healthy node was reported as %q", got)
+	}
+	system := filepath.Join(os.Getenv("SystemRoot"), "System32", "cmd.exe")
+	line, err := windows.UTF16FromString(windows.ComposeCommandLine([]string{system, "/c", "ping", "-n", "30", "127.0.0.1"}))
+	must(t, err)
+	var si windows.StartupInfo
+	si.Cb = uint32(unsafe.Sizeof(si))
+	var pi windows.ProcessInformation
+	must(t, windows.CreateProcessAsUser(personToken, windows.StringToUTF16Ptr(system), &line[0], nil, nil, false, windows.DETACHED_PROCESS, nil, nil, &si, &pi))
+	defer windows.CloseHandle(pi.Thread)
+	defer windows.CloseHandle(pi.Process)
+	defer windows.TerminateProcess(pi.Process, 0)
+	if got := ProbeNodeAccess(personToken, pi.ProcessId); got != ProtectionBroken {
+		t.Fatalf("a process with the person's default ACL was reported as %q", got)
+	}
+}

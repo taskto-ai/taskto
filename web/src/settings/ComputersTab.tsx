@@ -1,5 +1,14 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { ApiError, api, type ComputerNode, forAccount, type NodeList, type NodePairing, type Workspace } from '../api'
+import {
+  ApiError,
+  api,
+  type ComputerDoctor,
+  type ComputerNode,
+  forAccount,
+  type NodeList,
+  type NodePairing,
+  type Workspace,
+} from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { onSessionChange, sameLogin } from '../session'
@@ -25,6 +34,11 @@ import './Computers.css'
 export { useReauth }
 
 type Open = { kind: 'pair' } | { kind: 'review' | 'rename' | 'workspaces' | 'folders' | 'checks'; node: ComputerNode }
+
+function newer(a: ComputerDoctor | undefined, b: ComputerDoctor | null): ComputerDoctor | null {
+  if (!a) return b
+  return !b || Date.parse(a.read_at) >= Date.parse(b.read_at) ? a : b
+}
 
 function useConnection() {
   const t = useT()
@@ -81,6 +95,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
   const nodes = useLoad(() => api<NodeList>('/api/me/nodes', { headers: forAccount(user) }), [])
   const rows = nodes.data?.nodes
   const [open, setOpen] = useState<Open | null>(null)
+  const [checked, setChecked] = useState<Record<number, ComputerDoctor>>({})
   const [pairingUntil, setPairingUntil] = useState(0)
   const action = useAction()
   const [confirmDialog, confirm, dismissConfirm] = useConfirm()
@@ -253,7 +268,14 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
         <WorkspacesDialog node={open.node} all={workspaces} off={off} refresh={nodes.reload} onClose={close} />
       )}
       {open?.kind === 'folders' && <ComputerFolders node={open.node} user={user} onClose={close} />}
-      {open?.kind === 'checks' && <ComputerChecks node={open.node} user={user} onClose={close} />}
+      {open?.kind === 'checks' && (
+        <ComputerChecks
+          node={{ ...open.node, doctor: newer(checked[open.node.id], open.node.doctor) }}
+          user={user}
+          onChecked={(doctor) => setChecked((all) => ({ ...all, [open.node.id]: doctor }))}
+          onClose={close}
+        />
+      )}
       {confirmDialog}
     </SettingsTab>
   )

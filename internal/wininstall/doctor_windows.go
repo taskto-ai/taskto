@@ -46,7 +46,7 @@ func (c checks) report(out io.Writer) error {
 		{"gate-process", true, false, c.gateProcess},
 		{"node-session", true, false, c.nodeSession},
 		{"node-state", true, false, c.nodeState},
-		{"process-protection", false, false, c.protection},
+		{"process-protection", true, false, c.protection},
 		{"desktop", false, true, c.desktop},
 		{"chrome", false, true, c.chrome},
 		{"git", false, true, c.git},
@@ -65,9 +65,9 @@ func (c checks) report(out io.Writer) error {
 			}
 		case item.run != nil:
 			result = "ok"
-			if item.run() != nil {
+			if err := item.run(); err != nil {
 				result = "not-checked"
-				if !item.soft {
+				if !item.soft && !errors.Is(err, errNotChecked) {
 					failed = true
 					result = "failed"
 				}
@@ -253,13 +253,13 @@ func Doctor(out io.Writer) error {
 		gateProcess: func() error { return probeRunning(true) },
 		nodeSession: func() error { return probeRunning(false) },
 		nodeState:   inspectNodeState,
+		protection:  inspectNodeProtection,
 		desktop:     nodes.WindowsDisplayFound,
 		chrome:      nodes.WindowsChromeFound,
 		git:         nodes.GitForWindows,
 	}
 	if !c.admin {
 		c.token = func() error { return privcheck.CheckNode(token) }
-		c.protection = inspectNodeProtection
 	}
 	return c.report(out)
 }

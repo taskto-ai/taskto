@@ -69,7 +69,17 @@ function StateBadge({ state, stale }: { state: string; stale: boolean }) {
   )
 }
 
-export function ComputerChecks({ node, user, onClose }: { node: ComputerNode; user: number; onClose: () => void }) {
+export function ComputerChecks({
+  node,
+  user,
+  onChecked,
+  onClose,
+}: {
+  node: ComputerNode
+  user: number
+  onChecked: (doctor: ComputerDoctor) => void
+  onClose: () => void
+}) {
   const t = useT()
   const f = useFormat()
   const [doctor, setDoctor] = useState<ComputerDoctor | null>(node.doctor)
@@ -84,7 +94,9 @@ export function ComputerChecks({ node, user, onClose }: { node: ComputerNode; us
         body: {},
         headers: forAccount(user),
       })
-      if (mine()) setDoctor(next)
+      if (!mine()) return
+      setDoctor(next)
+      onChecked(next)
     })
   }
 
