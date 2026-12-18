@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/winsec"
 )
@@ -17,9 +18,9 @@ import (
 var ErrDoctor = errors.New("some Windows paired computer checks failed")
 
 type checks struct {
-	phase                                                                                                                            func() (string, error)
-	admin                                                                                                                            bool
-	system, uac, token, program, service, records, hidden, rights, gate, credential, supervisor, gateProcess, nodeSession, nodeState func() error
+	phase                                                                                                                                                              func() (string, error)
+	admin                                                                                                                                                              bool
+	system, uac, token, program, service, records, hidden, rights, gate, credential, supervisor, gateProcess, nodeSession, nodeState, protection, desktop, chrome, git func() error
 }
 
 func (c checks) report(out io.Writer) error {
@@ -27,29 +28,30 @@ func (c checks) report(out io.Writer) error {
 	for _, item := range []struct {
 		code  string
 		admin bool
+		soft  bool
 		run   func() error
 	}{
-		{"windows", false, c.system},
-		{"uac", false, c.uac},
-		{"node-token", false, c.token},
-		{"program", false, c.program},
-		{"service", true, c.service},
-		{"records", true, c.records},
-		{"installation", true, nil},
-		{"gate-hidden", true, c.hidden},
-		{"gate-rights", true, c.rights},
-		{"gate-state", true, c.gate},
-		{"credential", true, c.credential},
-		{"supervisor", true, c.supervisor},
-		{"gate-process", true, c.gateProcess},
-		{"node-session", true, c.nodeSession},
-		{"node-state", true, c.nodeState},
-		{"process-protection", false, nil},
-		{"desktop", false, nil},
-		{"chrome", false, nil},
-		{"git", false, nil},
-		{"server", false, nil},
-		{"tunnel", false, nil},
+		{"windows", false, false, c.system},
+		{"uac", false, false, c.uac},
+		{"node-token", false, false, c.token},
+		{"program", false, false, c.program},
+		{"service", true, false, c.service},
+		{"records", true, false, c.records},
+		{"installation", true, false, nil},
+		{"gate-hidden", true, false, c.hidden},
+		{"gate-rights", true, false, c.rights},
+		{"gate-state", true, false, c.gate},
+		{"credential", true, false, c.credential},
+		{"supervisor", true, false, c.supervisor},
+		{"gate-process", true, false, c.gateProcess},
+		{"node-session", true, false, c.nodeSession},
+		{"node-state", true, false, c.nodeState},
+		{"process-protection", false, false, c.protection},
+		{"desktop", false, true, c.desktop},
+		{"chrome", false, true, c.chrome},
+		{"git", false, true, c.git},
+		{"server", false, false, nil},
+		{"tunnel", false, false, nil},
 	} {
 		result := "not-checked"
 		switch {
@@ -64,8 +66,11 @@ func (c checks) report(out io.Writer) error {
 		case item.run != nil:
 			result = "ok"
 			if item.run() != nil {
-				failed = true
-				result = "failed"
+				result = "not-checked"
+				if !item.soft {
+					failed = true
+					result = "failed"
+				}
 			}
 		}
 		if _, err := fmt.Fprintln(out, result, item.code); err != nil {
@@ -248,9 +253,13 @@ func Doctor(out io.Writer) error {
 		gateProcess: func() error { return probeRunning(true) },
 		nodeSession: func() error { return probeRunning(false) },
 		nodeState:   inspectNodeState,
+		desktop:     nodes.WindowsDisplayFound,
+		chrome:      nodes.WindowsChromeFound,
+		git:         nodes.GitForWindows,
 	}
 	if !c.admin {
 		c.token = func() error { return privcheck.CheckNode(token) }
+		c.protection = inspectNodeProtection
 	}
 	return c.report(out)
 }

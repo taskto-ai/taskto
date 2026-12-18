@@ -82,3 +82,24 @@ func TestAnswerServesOnlyTheTwoOneByteQueries(t *testing.T) {
 		t.Fatal("a path over the limit was sent")
 	}
 }
+
+func TestNodeReplyCarriesTheNodesProcessIDOnlyWhileItRuns(t *testing.T) {
+	defer func() { health.node.Store(false); health.nodePID.Store(0) }()
+	health.node.Store(false)
+	health.nodePID.Store(4242)
+	if pid, ok := DecodeNode(nodeReply()); !ok || pid != 0 {
+		t.Fatal("a stopped node has a process id", pid, ok)
+	}
+	health.node.Store(true)
+	if pid, ok := DecodeNode(nodeReply()); !ok || pid != 4242 {
+		t.Fatal(pid, ok)
+	}
+	if reply, ok := Answer([]byte{NodeRequest}); !ok || string(reply) != "N4242" {
+		t.Fatalf("%q %v", reply, ok)
+	}
+	for _, bad := range [][]byte{nil, {'S'}, {'N', '0'}, {'N', '-', '1'}, {'N', '0', '7'}, []byte("N4294967296"), []byte("N1x"), []byte("N 1")} {
+		if _, ok := DecodeNode(bad); ok {
+			t.Errorf("%q decoded", bad)
+		}
+	}
+}

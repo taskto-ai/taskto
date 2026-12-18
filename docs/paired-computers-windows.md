@@ -41,8 +41,14 @@
 > run: `gate-process` and `node-session` (the supervisor says over the control pipe whether it
 > is running the gate and the node in the person's session, so both fail while nobody is signed
 > in) and `node-state` (the person's `taskto\node` folder under their Local AppData, as the supervisor resolves it with the person's token so a redirected folder is the one checked, is absent or theirs and
-> private; it fails while nobody is signed in). Settings → Computers shows the doctor's lines ([paired-computers.md](paired-computers.md)). Not built yet: the live probe that the person's token cannot open the node, and the
-> checks of the window station, Chrome and Git for Windows. A Windows
+> private; it fails while nobody is signed in). Settings → Computers shows the doctor's lines ([paired-computers.md](paired-computers.md)). Four more
+> lines are built, in the protected install's doctor and, apart from the first, in the user mode's: `process-protection`
+> (a live probe for a run that is not elevated: the supervisor's control pipe answers a one-byte `N` request with
+> the node's process id, or none while it does not run, and the doctor fails when the person's own token can open that process for
+> `PROCESS_VM_WRITE`, `PROCESS_DUP_HANDLE` or `PROCESS_QUERY_LIMITED_INFORMATION`, or any of its threads for `THREAD_SUSPEND_RESUME` or
+> `THREAD_SET_CONTEXT`), `desktop` (the session has the interactive window station and desktop the browser needs),
+> `chrome` (found and passing the trusted-program check) and `git` (Git for Windows' `cmd\git.exe` and `bin\bash.exe` found in one
+> trusted install folder); the last three are `not-checked`, never `failed`, when missing. A Windows
 > end-to-end test (the default install, the service running and starting its programs, a pairing
 > attempt through the control pipe, a second install
 > refused, update twice, uninstall that removes only the recorded account) runs on
