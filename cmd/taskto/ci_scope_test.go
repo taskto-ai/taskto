@@ -188,7 +188,7 @@ func TestCIScopeRunsTheEndToEndTestsForEveryFileTheServerIsBuiltFrom(t *testing.
 	var built []string
 	for _, root := range []string{"internal", "cmd"} {
 		walkFiles(t, root, []string{"node_modules"}, []string{""}, func(path, _ string) {
-			if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, ".md") {
+			if strings.HasSuffix(path, "_test.go") || (strings.HasSuffix(path, ".md") && !embedded.files[path]) {
 				return
 			}
 			if strings.HasSuffix(path, "_darwin.go") || strings.HasSuffix(path, "_windows.go") {

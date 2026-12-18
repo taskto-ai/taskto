@@ -108,3 +108,12 @@ func verifyAccountsOnHome(metadata supervisorMetadata, witnessPath, passwdPath s
 func verifyInstalledAccounts() (supervisorMetadata, error) {
 	return verifyInstalledAccountsAt(supervisorMetadataPath, accountWitnessPath, gatePasswdPath)
 }
+
+func captureAccountWitness(login, home string, uid uint32) (accountWitness, error) {
+	fd, err := openGateHome(home, uid)
+	if err != nil {
+		return accountWitness{}, err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return captureAccountWitnessFD(login, fd)
+}

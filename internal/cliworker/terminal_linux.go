@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -246,4 +247,28 @@ func (w *Worker) nextTerminalUID() (int, error) {
 		return 0, ErrTerminalDisabled
 	}
 	return uid, nil
+}
+
+func (w *Worker) reserveTerminalUID() (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	uid := w.cfg.Isolation.UIDBase + maxHome + w.terminalSerial
+	if uid > maxUID {
+		return 0, ErrTerminalDisabled
+	}
+	w.terminalSerial++
+	return uid, nil
+}
+
+func (w *Worker) cleanTerminal(uid int, home string) {
+	if err := killUID(uid, uidWait, w.killAllAs); err != nil {
+		slog.Error("cliworker: terminal jobs could not be stopped")
+		if w.cfg.terminalFailure != nil {
+			w.cfg.terminalFailure()
+		}
+		return
+	}
+	if err := removeTree(home, true); err != nil {
+		slog.Warn("cliworker: could not clean up a terminal directory")
+	}
 }

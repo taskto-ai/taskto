@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"sync"
@@ -147,94 +146,4 @@ func dialTerminal(lifetime context.Context, path string, owner TerminalOwner, si
 		}
 	}()
 	return &RemoteTerminal{local: t, conn: conn}, nil
-}
-
-func (w *Worker) serveTerminal(ctx context.Context, c net.Conn, serverUID int) {
-	defer c.Close()
-	uid, err := peerUID(c)
-	if err != nil || uid != serverUID {
-		return
-	}
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	context.AfterFunc(ctx, func() { c.Close() })
-	if c.SetDeadline(time.Now().Add(15*time.Second)) != nil {
-		return
-	}
-	reader := bufio.NewScanner(c)
-	var req terminalOpen
-	if !reader.Scan() || json.Unmarshal(reader.Bytes(), &req) != nil {
-		return
-	}
-	a := req.Owner.Account
-	if !a.Valid() || !req.Size.valid() {
-		return
-	}
-	if err := w.terminalBoot(a.Boot, a.Installation); err != nil {
-		return
-	}
-	term, err := w.OpenTerminal(ctx, req.Owner, req.Size)
-	enc := json.NewEncoder(c)
-	if err != nil {
-		_ = enc.Encode(terminalEvent{Limit: errors.Is(err, ErrTerminalLimit)})
-		return
-	}
-	defer term.Close()
-	if enc.Encode(terminalEvent{ID: term.ID()}) != nil || c.SetDeadline(time.Time{}) != nil {
-		return
-	}
-	go func() {
-		defer stop()
-		for reader.Scan() {
-			var cmd terminalCommand
-			if json.Unmarshal(reader.Bytes(), &cmd) != nil {
-				return
-			}
-			if cmd.Size != (TerminalSize{}) {
-				if len(cmd.Data) != 0 || term.Resize(cmd.Size) != nil {
-					return
-				}
-			} else if term.Input(cmd.Data) != nil {
-				return
-			}
-		}
-	}()
-	var pos int64
-	for {
-		start, data, err := term.Read(ctx, pos)
-		if c.SetWriteDeadline(time.Now().Add(5*time.Second)) != nil {
-			return
-		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				_ = enc.Encode(terminalEvent{EOF: true})
-			} else if errors.Is(err, ErrTerminalEnded) {
-				_ = enc.Encode(terminalEvent{Ended: true})
-			}
-			return
-		}
-		if enc.Encode(terminalEvent{Start: start, Data: data}) != nil {
-			return
-		}
-		pos = start + int64(len(data))
-	}
-}
-
-func (w *Worker) terminalBoot(boot, installation string) error {
-	w.censusMu.Lock()
-	defer w.censusMu.Unlock()
-	if boot == w.latestBoot() {
-		return nil
-	}
-	census := Census{Boot: boot, Installation: installation, Before: time.Now()}
-	if err := census.check(); err != nil {
-		return err
-	}
-	seq := w.reserveBoot(boot)
-	defer w.unreserveBoot(boot)
-	if _, err := w.registerCensus(census, seq); err != nil {
-		return err
-	}
-	w.endEarlierTerminals(boot)
-	return nil
 }
