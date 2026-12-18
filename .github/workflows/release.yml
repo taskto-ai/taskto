@@ -141,7 +141,7 @@ jobs:
   node-darwin:
     name: Build and sign the macOS node's program
     needs: release
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 30
     outputs:
       sha256: ${{ steps.verified.outputs.sha256 }}
