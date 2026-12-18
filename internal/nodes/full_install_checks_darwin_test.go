@@ -22,6 +22,10 @@ func TestTheFullInstallCountsATurnOnlyWhenTheSignedOutCLIAskedForALoginAsThePers
 	if problems := fullInstallTurnProblems(login, []clitest.Call{call}, "hello from t1", 501, home); len(problems) != 0 {
 		t.Fatalf("a turn that ran as the person in their home was refused: %v", problems)
 	}
+	resumed := clitest.Call{UID: 501, Prompt: "hello from t1", Dir: inHome, Args: []string{"--resume", "abc"}}
+	if problems := fullInstallTurnProblems(login, []clitest.Call{resumed, call}, "hello from t1", 501, home); len(problems) != 0 {
+		t.Fatalf("a refused resume followed by the turn itself was refused: %v", problems)
+	}
 	other := clitest.Call{UID: 501, Prompt: "hello from t2", Dir: t.TempDir()}
 	for name, tc := range map[string]struct {
 		events []cliworker.Event

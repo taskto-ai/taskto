@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -201,24 +202,47 @@ func fullInstallRound(t *testing.T, program string, person *user.User, round str
 		t.Fatalf("a second install of an installed node succeeded:\n%s", out)
 	}
 
-	pair := exec.Command(program, "node", "pair", "--server", e.srv.URL, "--code", e.code(1), "--name", "ci-mac")
+	fullInstallNodePID(t, uid)
 	var paired lockedBuffer
-	pair.Stdout, pair.Stderr = &paired, &paired
-	if err := pair.Start(); err != nil {
-		t.Fatal(err)
-	}
 	pairEnded := make(chan error, 1)
 	var pairOver atomic.Bool
-	go func() {
-		err := pair.Wait()
-		pairOver.Store(true)
-		pairEnded <- err
-	}()
+	var running sync.Mutex
+	var current *exec.Cmd
+	stopped := false
 	t.Cleanup(func() {
-		if !pairOver.Load() {
-			_ = pair.Process.Kill()
+		running.Lock()
+		defer running.Unlock()
+		stopped = true
+		if current != nil && !pairOver.Load() {
+			_ = current.Process.Kill()
 		}
 	})
+	go func() {
+		for {
+			pair := exec.Command(program, "node", "pair", "--server", e.srv.URL, "--code", e.code(1), "--name", "ci-mac")
+			var attempt lockedBuffer
+			pair.Stdout, pair.Stderr = &attempt, &attempt
+			running.Lock()
+			if stopped {
+				running.Unlock()
+				return
+			}
+			err := pair.Start()
+			current = pair
+			running.Unlock()
+			if err == nil {
+				err = pair.Wait()
+			}
+			_, _ = paired.Write([]byte(attempt.String()))
+			if err != nil && strings.Contains(attempt.String(), "the node is not running") {
+				time.Sleep(time.Second)
+				continue
+			}
+			pairOver.Store(true)
+			pairEnded <- err
+			return
+		}
+	}()
 
 	var node PairedNode
 	pairDeadline := time.Now().Add(fullInstallWait)
@@ -311,18 +335,20 @@ func fullInstallTurnProblems(events []cliworker.Event, calls []clitest.Call, pro
 	}
 	var mine []clitest.Call
 	for _, call := range calls {
-		if strings.Contains(call.Prompt, prompt) {
+		if strings.Contains(call.Prompt, prompt) && !slices.Contains(call.Args, "--resume") {
 			mine = append(mine, call)
 		}
 	}
 	if len(mine) != 1 {
 		return append(problems, fmt.Sprintf("the fake CLI recorded %d calls with the prompt %q, want 1", len(mine), prompt))
 	}
-	if mine[0].UID != uid {
-		problems = append(problems, fmt.Sprintf("the turn ran as uid %d, want the person's %d", mine[0].UID, uid))
-	}
-	if !withinDirectory(home, mine[0].Dir) {
-		problems = append(problems, fmt.Sprintf("the turn ran in %s, which is not in the person's home %s", mine[0].Dir, home))
+	for _, call := range mine {
+		if call.UID != uid {
+			problems = append(problems, fmt.Sprintf("the turn ran as uid %d, want the person's %d", call.UID, uid))
+		}
+		if !withinDirectory(home, call.Dir) {
+			problems = append(problems, fmt.Sprintf("the turn ran in %s, which is not in the person's home %s", call.Dir, home))
+		}
 	}
 	return problems
 }

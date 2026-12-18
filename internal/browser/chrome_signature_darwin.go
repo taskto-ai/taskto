@@ -11,7 +11,7 @@ import (
 
 const (
 	codesignProgram     = "/usr/bin/codesign"
-	codesignLimit       = 30 * time.Second
+	codesignLimit       = 3 * time.Minute
 	googleTeamID        = "EQHXZ8M8AV"
 	googleRequirement   = `-R=anchor apple generic and certificate leaf[subject.OU] = "` + googleTeamID + `"`
 	appExecutableMarker = ".app/Contents/MacOS/"
