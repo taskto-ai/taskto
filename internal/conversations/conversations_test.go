@@ -1507,3 +1507,9 @@ func TestAMentionOfTheSameCLIKeepsTheChosenAccount(t *testing.T) {
 		t.Fatalf("a mention of another CLI left %+v, want no account", got)
 	}
 }
+
+func (f *fakeRuntime) setErr(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
+}
