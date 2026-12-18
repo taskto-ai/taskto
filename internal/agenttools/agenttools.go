@@ -103,6 +103,7 @@ type Definition struct {
 	Name             string          `json:"name"`
 	Description      string          `json:"description"`
 	ReadOnly         bool            `json:"read_only"`
+	Class            Class           `json:"class"`
 	InputSchema      json.RawMessage `json:"input_schema"`
 	ConversationOnly bool            `json:"conversation_only,omitempty"`
 	NoMCP            bool            `json:"no_mcp,omitempty"`
@@ -240,6 +241,9 @@ func New(o Options) *Service {
 	for _, d := range Definitions() {
 		if s.tools[d.Name] == nil {
 			panic("agenttools: tools.json defines " + d.Name + ", which has no implementation")
+		}
+		if !d.Class.Valid() {
+			panic("agenttools: tools.json defines " + d.Name + " with no valid class")
 		}
 	}
 	return s

@@ -42,6 +42,7 @@ describe('the server tools file', () => {
       expect(typeof spec.description, spec.name).toBe('string')
       expect(spec.description.trim(), spec.name).not.toBe('')
       expect(typeof spec.read_only, spec.name).toBe('boolean')
+      expect(['read', 'write', 'destructive', 'external', 'browser', 'computer'], spec.name).toContain(spec.class)
       expect(spec.input_schema.type, spec.name).toBe('object')
     }
   })
@@ -91,10 +92,11 @@ describe('tool selection', () => {
         name: 'fixture_flagged',
         description: 'A fixture',
         read_only: true,
+        class: 'read',
         conversation_only: true,
         input_schema: schema,
       },
-      { name: 'browser_unflagged', description: 'A fixture', read_only: true, input_schema: schema },
+      { name: 'browser_unflagged', description: 'A fixture', read_only: true, class: 'read', input_schema: schema },
     ]
     const off = names({ browser: false })
     expect(off.slice(-1)).toEqual(['browser_unflagged'])

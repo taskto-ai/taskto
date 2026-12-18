@@ -132,6 +132,7 @@ export type ToolSpec = {
   name: string
   description: string
   read_only: boolean
+  class: 'read' | 'write' | 'destructive' | 'external' | 'browser' | 'computer'
   conversation_only?: boolean
   no_token?: boolean
   no_mcp?: boolean
