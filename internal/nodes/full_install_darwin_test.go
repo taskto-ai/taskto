@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -217,9 +216,10 @@ func fullInstallRound(t *testing.T, program string, person *user.User, round str
 			_ = current.Process.Kill()
 		}
 	})
+	code := e.code(1)
 	go func() {
 		for {
-			pair := exec.Command(program, "node", "pair", "--server", e.srv.URL, "--code", e.code(1), "--name", "ci-mac")
+			pair := exec.Command(program, "node", "pair", "--server", e.srv.URL, "--code", code, "--name", "ci-mac")
 			var attempt lockedBuffer
 			pair.Stdout, pair.Stderr = &attempt, &attempt
 			running.Lock()
@@ -335,12 +335,18 @@ func fullInstallTurnProblems(events []cliworker.Event, calls []clitest.Call, pro
 	}
 	var mine []clitest.Call
 	for _, call := range calls {
-		if strings.Contains(call.Prompt, prompt) && !slices.Contains(call.Args, "--resume") {
+		if strings.Contains(call.Prompt, prompt) {
 			mine = append(mine, call)
 		}
 	}
-	if len(mine) != 1 {
-		return append(problems, fmt.Sprintf("the fake CLI recorded %d calls with the prompt %q, want 1", len(mine), prompt))
+	var ran []clitest.Call
+	for _, call := range mine {
+		if !call.SessionMissing {
+			ran = append(ran, call)
+		}
+	}
+	if len(ran) != 1 {
+		return append(problems, fmt.Sprintf("the fake CLI recorded %d calls with the prompt %q that found their session, want 1", len(ran), prompt))
 	}
 	for _, call := range mine {
 		if call.UID != uid {

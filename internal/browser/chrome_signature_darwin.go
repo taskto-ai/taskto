@@ -53,4 +53,7 @@ func googleSignedChrome(executable string) error {
 	return nil
 }
 
-func init() { chromeSignature = googleSignedChrome }
+func init() {
+	chromeSignature = googleSignedChrome
+	chromeVerifyAllowance = codesignLimit
+}

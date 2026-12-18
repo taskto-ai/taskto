@@ -258,3 +258,23 @@ func TestADamagedRecordLaunchesNothingBehindAFilter(t *testing.T) {
 		t.Error("Chrome ran")
 	}
 }
+
+func TestAChromeSignatureCheckSlowerThanTheStartTimeoutStillStartsChrome(t *testing.T) {
+	savedSignature, savedAllowance := chromeSignature, chromeVerifyAllowance
+	t.Cleanup(func() { chromeSignature, chromeVerifyAllowance = savedSignature, savedAllowance })
+	chromeSignature = func(string) error {
+		time.Sleep(700 * time.Millisecond)
+		return nil
+	}
+	chromeVerifyAllowance = 10 * time.Second
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &DesktopHost{State: shortState(t), Chrome: exe, Display: fakeDisplay, Filtered: true}
+	m := NewManager(Config{Host: &listeningHost{DesktopHost: h, t: t}, Filter: &FilterConfig{}, Tick: time.Hour, StopGrace: time.Second, StartTimeout: 300 * time.Millisecond})
+	t.Cleanup(m.Close)
+	if err := m.Start(context.Background(), acct(1), Testing); err != nil {
+		t.Fatalf("Chrome did not start behind a slow signature check: %v", err)
+	}
+}

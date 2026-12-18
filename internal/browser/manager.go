@@ -517,7 +517,7 @@ func (m *Manager) session(ctx context.Context, a cliowner.Account, kind Kind, st
 		}
 		s = &session{key: k, acct: a, ready: make(chan struct{}), ended: make(chan struct{}), gone: make(chan struct{}), lastUse: m.now(), route: want}
 		var startCtx context.Context
-		startCtx, s.cancel = context.WithTimeout(context.Background(), m.cfg.StartTimeout)
+		startCtx, s.cancel = context.WithTimeout(context.Background(), m.cfg.StartTimeout+chromeVerifyAllowance)
 		m.sessions[k] = s
 		prev := append([]*session(nil), m.stopping[k]...)
 		m.wg.Add(1)
