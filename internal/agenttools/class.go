@@ -28,17 +28,32 @@ func (c Class) Valid() bool {
 	return false
 }
 
-var mcpToolClasses = map[string]Class{
-	"list_conversations":        ClassRead,
-	"read_conversation":         ClassRead,
+type Surface string
+
+const (
+	SurfaceAgent     Surface = "agent"
+	SurfaceAssistant Surface = "assistant"
+)
+
+var conversationReadClasses = map[string]Class{
+	"list_conversations": ClassRead,
+	"read_conversation":  ClassRead,
+}
+
+var assistantToolClasses = map[string]Class{
 	"list_shared_conversations": ClassRead,
 	"read_shared_conversation":  ClassRead,
-	"conversation_request":      ClassRead,
 	"wait_conversation":         ClassRead,
-	"open_conversations":        ClassWrite,
-	"send_message":              ClassWrite,
-	"activate_routine":          ClassWrite,
-	"run_routine":               ClassWrite,
+	"open_conversation":         ClassExternal,
+	"open_conversations":        ClassExternal,
+	"wait_conversations":        ClassExternal,
+	"conversation_request":      ClassExternal,
+	"send_message":              ClassExternal,
+	"activate_routine":          ClassExternal,
+	"run_routine":               ClassExternal,
+	"stop_conversation":         ClassWrite,
+	"rename_conversation":       ClassWrite,
+	"conclude_conversation":     ClassWrite,
 	"delete_routine":            ClassDestructive,
 }
 
@@ -46,7 +61,9 @@ var sidecarToolClasses = map[string]Class{
 	"cli_turn": ClassExternal,
 }
 
-func MCPToolClasses() map[string]Class { return cloneClasses(mcpToolClasses) }
+func ConversationReadClasses() map[string]Class { return cloneClasses(conversationReadClasses) }
+
+func AssistantToolClasses() map[string]Class { return cloneClasses(assistantToolClasses) }
 
 func SidecarToolClasses() map[string]Class { return cloneClasses(sidecarToolClasses) }
 
@@ -58,18 +75,26 @@ func cloneClasses(in map[string]Class) map[string]Class {
 	return out
 }
 
-func ClassOf(name string) (Class, bool) {
+func ClassOf(surface Surface, name string) (Class, bool) {
 	if strings.HasPrefix(name, ConnectorPrefix) {
 		return ClassExternal, true
+	}
+	if surface == SurfaceAssistant {
+		if class, ok := assistantToolClasses[name]; ok {
+			return class, true
+		}
 	}
 	for _, d := range Definitions() {
 		if d.Name == name {
 			return d.Class, d.Class.Valid()
 		}
 	}
-	if class, ok := mcpToolClasses[name]; ok {
+	if class, ok := conversationReadClasses[name]; ok {
 		return class, true
 	}
-	class, ok := sidecarToolClasses[name]
-	return class, ok
+	if surface == SurfaceAgent {
+		class, ok := sidecarToolClasses[name]
+		return class, ok
+	}
+	return "", false
 }

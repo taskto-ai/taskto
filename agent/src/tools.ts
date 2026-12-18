@@ -1,8 +1,9 @@
-import { defineExtension, defineTool } from '@earendil-works/pi-durable'
+import { defineExtension } from '@earendil-works/pi-durable'
 import { num, obj } from '@earendil-works/pi-schema'
+import { classedTool } from './tool-class.js'
 
 function pause(name: string, replay: 'safe' | 'unsafe') {
-  return defineTool({
+  return classedTool('read')({
     name,
     description: `Wait for ms milliseconds, reporting progress (replay: ${replay})`,
     parameters: obj({ ms: num() }),

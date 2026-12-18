@@ -1,0 +1,27 @@
+import type { createRegistry } from '@earendil-works/pi-durable'
+import { cliTools } from './cli.js'
+import { EffortExtension } from './effort.js'
+import { LanguageSection } from './language.js'
+import { SkillsSection } from './skills.js'
+import { SpeakerExtension } from './speaker.js'
+import { tasktoTools } from './taskto-tools.js'
+import { SpikeTools } from './tools.js'
+
+export type ExtensionOptions = {
+  spikeTools: boolean
+  toolsSocket: string | undefined
+  browser: boolean
+  messagesOf: Parameters<typeof cliTools>[1]
+}
+
+export function installExtensions(registry: Pick<ReturnType<typeof createRegistry>, 'install'>, o: ExtensionOptions) {
+  if (o.spikeTools) registry.install(SpikeTools)
+  registry.install(LanguageSection)
+  registry.install(SpeakerExtension)
+  registry.install(SkillsSection)
+  registry.install(EffortExtension)
+  if (o.toolsSocket) {
+    registry.install(tasktoTools(o.toolsSocket, { browser: o.browser }))
+    registry.install(cliTools(o.toolsSocket, o.messagesOf))
+  }
+}

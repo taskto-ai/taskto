@@ -83,7 +83,7 @@
     "name": "search_docs",
     "description": "Search the knowledge base: every space the user can read, or one space. Returns paths, titles and the passages that matched; read a document with read_doc.",
     "read_only": true,
-    "class": "read",
+    "class": "external",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -579,7 +579,7 @@
     "name": "create_card",
     "description": "Add a card to a board. Only the title is required; it goes last in the backlog unless told otherwise.",
     "read_only": false,
-    "class": "write",
+    "class": "external",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -700,7 +700,7 @@
     "name": "update_card",
     "description": "Change a card: only the fields given change; lists (blocked_by, docs, conversations, labels) replace the whole list, null clears a field (due too).",
     "read_only": false,
-    "class": "write",
+    "class": "external",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -862,7 +862,7 @@
     "name": "comment_card",
     "description": "Add a comment to a card's thread. To tell a person, mention them with @[Name](user:ID), the ID from list_members and Name their name without any [, ] or \\ (leave those out, or the mention doesn't count); the card's assignee is told of every comment too, unless they wrote it or can't read the space.",
     "read_only": false,
-    "class": "write",
+    "class": "external",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -3317,7 +3317,7 @@
     "name": "list_file_sources",
     "description": "List the file integrations connected by the caller.",
     "read_only": true,
-    "class": "external",
+    "class": "read",
     "input_schema": {
       "type": "object",
       "properties": {},
@@ -3447,7 +3447,7 @@
   {
     "name": "routine_notify",
     "read_only": false,
-    "class": "write",
+    "class": "external",
     "no_mcp": true,
     "description": "In a routine run, request a notification for the owner when there is something worth seeing.",
     "conversation_only": true,
@@ -3463,7 +3463,7 @@
     "name": "publish_app",
     "description": "Publish the current draft only when the user asks. The server checks publish permission, approvals, the draft version and data compatibility. Acknowledge only changes the user has explicitly accepted.",
     "read_only": false,
-    "class": "write",
+    "class": "external",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -3803,7 +3803,7 @@
     "name": "open_conversation",
     "description": "Only on an explicit delegation request. Open a private server-model child. Give it a self-contained prompt, unique retry key and optional done_when. It inherits model and effort only. Specify provider and model_id together to override. Space defaults to your private space. Only read_doc and write_doc inside the reserved folder are available, so tell the child the exact path and space ID. Children may ask_question. Dependencies use child job IDs.",
     "read_only": false,
-    "class": "write",
+    "class": "external",
     "conversation_only": true,
     "no_token": true,
     "no_mcp": true,
@@ -3877,7 +3877,7 @@
     "name": "send_conversation",
     "description": "Send a follow-up to a finished child before the group closes, if no other job depends on it. Use the job id and current round.",
     "read_only": false,
-    "class": "write",
+    "class": "external",
     "conversation_only": true,
     "no_token": true,
     "no_mcp": true,
@@ -3896,7 +3896,7 @@
     "name": "answer_question",
     "description": "Answer a child question as the parent agent. Never approves a tool. Leave questions requiring the user unanswered. Use the job id and current round.",
     "read_only": false,
-    "class": "write",
+    "class": "external",
     "conversation_only": true,
     "no_token": true,
     "no_mcp": true,

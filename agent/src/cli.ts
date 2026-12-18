@@ -8,7 +8,7 @@ import {
   fauxText,
   fauxToolCall,
 } from '@earendil-works/pi-ai/providers/faux'
-import { defineExtension, defineTool, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
+import { defineExtension, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
 import { obj, str } from '@earendil-works/pi-schema'
 import { ContinuePin, pinHolds } from './continue.js'
 import { Language } from './language.js'
@@ -16,6 +16,7 @@ import { noticeText } from './notices.js'
 import { ModelRevision } from './revision.js'
 import { speakerLabelled } from './speaker.js'
 import { ToolAccess } from './taskto-tools.js'
+import { classedTool } from './tool-class.js'
 
 export const CLI_TOOL = 'cli_turn'
 
@@ -791,7 +792,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
     return false
   }
 
-  const tool = defineTool({
+  const tool = classedTool('external')({
     name: CLI_TOOL,
     description: "Runs the user's input on their CLI worker (Claude Code, Codex, Grok Build or OpenCode)",
     parameters: obj({ cli: str(), model: str() }),

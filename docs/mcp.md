@@ -155,7 +155,9 @@ the server doesn't control here. It takes the `expected_release` that `list_app_
 is still the live release. `create_app` and
 `update_app` save the app's draft; publishing it, and rolling back, are for a person who may publish
 the app, in the web app ([drafts and releases](api.md#drafts-and-releases)): no tool does either. Read-only tools say so
-(`readOnlyHint`), so a client can call them without asking you each time. Results and
+(`readOnlyHint`), so a client can call them without asking you each time. Every tool also names its
+class (`read`, `write`, `destructive`, `external`, `browser` or `computer`) in `_meta` as `taskto.ai/class`
+([agent-policy.md](agent-policy.md)); nothing acts on it yet. Results and
 refusals are the conversation agent's: a refusal is a tool error (`isError`) saying why
 (`not found`, read-only, a stale version), for the model to act on, ending with its code when it
 has one (`(code: cli_worker_not_ready)`: try again in a moment). Their bounds are the

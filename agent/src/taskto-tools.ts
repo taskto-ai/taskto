@@ -1,8 +1,9 @@
 import { request } from 'node:http'
-import { defineDoc, defineExtension, defineTool, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
+import { defineDoc, defineExtension, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
 import type { Schema } from '@earendil-works/pi-schema'
 import definitions from './taskto-tools.json' with { type: 'json' }
 import { testHooks } from './test-hooks.js'
+import { classedTool, type ToolClass } from './tool-class.js'
 
 export const ToolAccess = defineDoc({
   kind: 'taskto.tool-access',
@@ -132,7 +133,7 @@ export type ToolSpec = {
   name: string
   description: string
   read_only: boolean
-  class: 'read' | 'write' | 'destructive' | 'external' | 'browser' | 'computer'
+  class: ToolClass
   conversation_only?: boolean
   no_token?: boolean
   no_mcp?: boolean
@@ -141,7 +142,7 @@ export type ToolSpec = {
 }
 
 function serverTool(socketPath: string, spec: ToolSpec) {
-  return defineTool({
+  return classedTool(spec.class)({
     name: spec.name,
     description: spec.description,
     parameters: spec.input_schema,

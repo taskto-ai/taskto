@@ -14,10 +14,12 @@ This note says how they are kept.
 
 An **agent environment** is any process where a model's commands can run: a CLI worker's CLI
 and everything it starts. The agent sidecar is not one. It runs no shell and no command a
-model chooses; its tools are the ones in [`tools.json`](../internal/agenttools/tools.json)
-(the knowledge-base, board, app, record, routine, file, browser and computer tools) and
-`cli_turn`, which call the server. Each tool has a class (`read`, `write`, `destructive`,
-`external`, `browser` or `computer`), listed with the tools in [agent-policy.md](agent-policy.md).
+model chooses; its tools are those of [`tools.json`](../internal/agenttools/tools.json) that
+it offers (the knowledge-base, board, app, record, routine, file and computer tools, and the
+browser tools while the agent browser is on, but not an entry marked `computer_only`, today
+`write_computer_file`, which only a paired computer is offered) and `cli_turn`, which call the
+server. Each tool has a class (`read`, `write`, `destructive`, `external`, `browser` or
+`computer`), listed with the tools in [agent-policy.md](agent-policy.md).
 
 ## 1. Never root, never sudo
 

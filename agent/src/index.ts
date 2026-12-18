@@ -20,7 +20,7 @@ import {
 } from '@earendil-works/pi-durable'
 import { abortSubmission } from './abort.js'
 import { AdmissionProofs } from './admission.js'
-import { cliTools, isAccountHandle } from './cli.js'
+import { isAccountHandle } from './cli.js'
 import {
   ContinueAttempts,
   ContinuePin,
@@ -30,21 +30,21 @@ import {
   validAttemptId,
   withAttempt,
 } from './continue.js'
-import { type Effort, EffortExtension, replyRuns, validEffort, writeEffort } from './effort.js'
+import { type Effort, replyRuns, validEffort, writeEffort } from './effort.js'
 import { excerptOf } from './excerpt.js'
+import { installExtensions } from './extensions.js'
 import { ImagesError, MAX_SUBMIT_BODY, parseImages, userContent, withoutImageData } from './images.js'
 import { InputError, type NoteInput, noteEntry, parseNote, type TasktoInputEntry, validInputEntry } from './input.js'
-import { Language, LanguageSection, validLanguage } from './language.js'
+import { Language, validLanguage } from './language.js'
 import { Lifecycle } from './lifecycle.js'
 import { ConfigError, hasModel, installProviders, loadProviders, type ModelRef, redact } from './providers.js'
 import { purgeInFlight, purgeOnce, startCheckpointer, WalBusyError } from './purge.js'
 import { ModelRevision, modelRevision, pastDeadline, writeModel } from './revision.js'
-import { Skills, SkillsSection, validSkills } from './skills.js'
-import { SpeakerExtension, speakerContent } from './speaker.js'
+import { Skills, validSkills } from './skills.js'
+import { speakerContent } from './speaker.js'
 import { compactOnce, openHarnessStorage, recordFresh } from './storage.js'
-import { ToolAccess, tasktoTools, validCapability } from './taskto-tools.js'
+import { ToolAccess, validCapability } from './taskto-tools.js'
 import { testHooks } from './test-hooks.js'
-import { SpikeTools } from './tools.js'
 
 for (const level of ['error', 'warn', 'log', 'info', 'debug'] as const) {
   const write = console[level].bind(console)
@@ -83,21 +83,15 @@ try {
   process.exit(2)
 }
 const registry = createRegistry()
-if (testHooks.spikeTools) registry.install(SpikeTools)
-registry.install(LanguageSection)
-registry.install(SpeakerExtension)
-registry.install(SkillsSection)
-registry.install(EffortExtension)
-const toolsSocket = process.env.TASKTO_AGENT_TOOLS_SOCKET
-if (toolsSocket) {
-  registry.install(tasktoTools(toolsSocket, { browser: process.env.TASKTO_AGENT_BROWSER === 'true' }))
-  registry.install(
-    cliTools(toolsSocket, async (id) => {
-      const conv = await harness.conversation(id as ConversationId, context)
-      return conv ? await conv.context(context) : { messages: [], entries: [], contributions: [] }
-    }),
-  )
-}
+installExtensions(registry, {
+  spikeTools: testHooks.spikeTools,
+  toolsSocket: process.env.TASKTO_AGENT_TOOLS_SOCKET,
+  browser: process.env.TASKTO_AGENT_BROWSER === 'true',
+  messagesOf: async (id) => {
+    const conv = await harness.conversation(id as ConversationId, context)
+    return conv ? await conv.context(context) : { messages: [], entries: [], contributions: [] }
+  },
+})
 
 const compaction = compactOnce(dbPath as string)
 if (compaction === 'compacted') console.error('agent.db compacted once, so content deleted before is gone from it')

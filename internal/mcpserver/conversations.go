@@ -28,15 +28,16 @@ func (g conversationGrant) Recheck(ctx context.Context) error {
 	return nil
 }
 
-func addConversationReads(s *mcp.Server, tools *agenttools.Service) {
-	conversationTools(s, tools, false)
+func addConversationReads(s *mcp.Server, tools *agenttools.Service, surface agenttools.Surface) {
+	conversationTools(s, tools, surface, false)
 }
 
-func conversationTools(s *mcp.Server, tools *agenttools.Service, shared bool) {
+func conversationTools(s *mcp.Server, tools *agenttools.Service, surface agenttools.Surface, shared bool) {
 	closed := false
 	add := func(name, description string, schema json.RawMessage) {
-		s.AddTool(&mcp.Tool{Name: name, Description: description, InputSchema: schema,
-			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closed}}, handler(tools, contextCaller))
+		class, _ := agenttools.ClassOf(surface, name)
+		addClassed(s, &mcp.Tool{Name: name, Description: description, InputSchema: schema,
+			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closed}}, class, handler(tools, contextCaller))
 	}
 	if !shared {
 		for _, d := range agenttools.Definitions() {
@@ -61,14 +62,15 @@ func assistantServer(version string, tools *agenttools.Service, a *agenttools.As
 	closed := false
 	for _, d := range agenttools.Definitions() {
 		if d.Offered(false, true) && a.Allows(d.Name) {
-			s.AddTool(&mcp.Tool{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: d.ReadOnly, OpenWorldHint: &closed}}, handler(tools, contextCaller))
+			class, _ := agenttools.ClassOf(agenttools.SurfaceAssistant, d.Name)
+			addClassed(s, &mcp.Tool{Name: d.Name, Description: d.Description, InputSchema: d.InputSchema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: d.ReadOnly, OpenWorldHint: &closed}}, class, handler(tools, contextCaller))
 		}
 	}
 	if a.Token.ReadConversations {
-		addConversationReads(s, tools)
+		addConversationReads(s, tools, agenttools.SurfaceAssistant)
 	}
 	if a.Token.Assistant.Shared {
-		conversationTools(s, tools, true)
+		conversationTools(s, tools, agenttools.SurfaceAssistant, true)
 	}
 	addAssistantActions(s, tools, a)
 	return s
@@ -80,7 +82,8 @@ func addAssistantActions(s *mcp.Server, tools *agenttools.Service, a *agenttools
 			return
 		}
 		schema := json.RawMessage(`{"type":"object","properties":{` + fields + `},"required":[` + required + `],"additionalProperties":false}`)
-		s.AddTool(&mcp.Tool{Name: name, Description: description, InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: read}}, handler(tools, contextCaller))
+		class, _ := agenttools.ClassOf(agenttools.SurfaceAssistant, name)
+		addClassed(s, &mcp.Tool{Name: name, Description: description, InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: read}}, class, handler(tools, contextCaller))
 	}
 	const id = `"conversation_id":{"type":"integer","minimum":1}`
 	const prompt = `"prompt":{"type":"string","minLength":1,"maxLength":16384}`

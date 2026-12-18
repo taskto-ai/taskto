@@ -25,10 +25,17 @@ const instructions = `taskto.ai: the knowledge base (Markdown documents in space
 
 type callerKey struct{}
 
+const ClassMetaKey = "taskto.ai/class"
+
+func addClassed(s *mcp.Server, tool *mcp.Tool, class agenttools.Class, h mcp.ToolHandler) {
+	tool.Meta = mcp.Meta{ClassMetaKey: string(class)}
+	s.AddTool(tool, h)
+}
+
 func New(version string, accounts *auth.Service, tools *agenttools.Service) http.Handler {
 	base := toolServer(version, instructions, tools, false, true, false, 0, contextCaller)
 	reads := toolServer(version, instructions, tools, false, true, false, 0, contextCaller)
-	addConversationReads(reads, tools)
+	addConversationReads(reads, tools, agenttools.SurfaceAgent)
 	return transport(func(r *http.Request) *mcp.Server {
 		c, _ := r.Context().Value(callerKey{}).(agenttools.Caller)
 		if c.Assistant != nil {
@@ -58,11 +65,11 @@ func ForTurns(version string, authorize Authorize, tools *agenttools.Service, br
 		}
 		server := toolServer(version, turnInstructions, tools, browser, false, false, 0, contextCaller)
 		for _, action := range actions {
-			server.AddTool(&mcp.Tool{
+			addClassed(server, &mcp.Tool{
 				Name:        action.Name,
 				Description: "Run this workspace MCP action with delegated access. Arguments go to the remote server. Never include credentials. Returns only completion status.",
 				InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true}`),
-			}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			}, agenttools.ClassExternal, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 				live := func() bool {
 					current, err := authorize(r.WithContext(ctx))
 					return err == nil && current.Workspace == c.Workspace && current.User == c.User && current.Conversation == c.Conversation && !current.OnComputer && current.Token == ""
@@ -122,12 +129,12 @@ func toolServer(version, instructions string, tools *agenttools.Service, withBro
 		if computer && !d.OnComputers() || !computer && !d.Offered(withBrowser, tokens) {
 			continue
 		}
-		s.AddTool(&mcp.Tool{
+		addClassed(s, &mcp.Tool{
 			Name:        d.Name,
 			Description: d.Description,
 			InputSchema: d.InputSchema,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: d.ReadOnly, OpenWorldHint: &closed},
-		}, handler(tools, resolve))
+		}, d.Class, handler(tools, resolve))
 	}
 	return s
 }
