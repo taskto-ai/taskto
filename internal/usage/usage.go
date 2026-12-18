@@ -228,19 +228,52 @@ func Detail(ctx context.Context, db *sql.DB, user, workspace int64, from, to tim
 	defer rows.Close()
 	var out []Row
 	for rows.Next() {
-		var r Row
-		var model, funding string
-		if err := rows.Scan(&r.Day, &r.Source, &r.Engine, &model, &funding, &r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.Turns); err != nil {
+		r, err := scanRow(rows)
+		if err != nil {
 			return nil, err
-		}
-		if model != "" {
-			r.Model = &model
-		}
-		if funding != "" {
-			f := Funding(funding)
-			r.Funding = &f
 		}
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+func EachInWorkspace(ctx context.Context, db *sql.DB, workspace int64, from, to time.Time, each func(user int64, r Row) error) error {
+	if workspace < 1 || from.IsZero() || to.IsZero() || from.After(to) {
+		return errors.New("invalid daily usage range")
+	}
+	rows, err := db.QueryContext(ctx, `SELECT user_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns
+		FROM agent_usage_daily WHERE workspace_id = ? AND day >= ? AND day <= ?
+		ORDER BY day, user_id, source, engine, model, funding`, workspace, from.UTC().Format("2006-01-02"), to.UTC().Format("2006-01-02"))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var user int64
+		r, err := scanRow(rows, &user)
+		if err != nil {
+			return err
+		}
+		if err := each(user, r); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+func scanRow(rows *sql.Rows, lead ...any) (Row, error) {
+	var r Row
+	var model, funding string
+	dest := append(lead, &r.Day, &r.Source, &r.Engine, &model, &funding, &r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.Turns)
+	if err := rows.Scan(dest...); err != nil {
+		return Row{}, err
+	}
+	if model != "" {
+		r.Model = &model
+	}
+	if funding != "" {
+		f := Funding(funding)
+		r.Funding = &f
+	}
+	return r, nil
 }

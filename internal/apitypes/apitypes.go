@@ -34,6 +34,7 @@ import (
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/updatestatus"
+	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/whiteboard"
 	"taskto.ai/taskto/internal/workspacedirectory"
@@ -304,5 +305,8 @@ func Roots() []Root {
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
 		root[ReleaseNotes]("ReleaseNotes"),
 		root[search.PaletteResults]("SearchPalette"),
+		root[usageprices.Table]("UsagePrices"),
+		root[usageprices.Change]("UsagePricesChange"),
+		root[usageprices.Estimate]("UsageEstimate"),
 	}
 }

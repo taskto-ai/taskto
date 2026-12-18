@@ -2724,6 +2724,70 @@ export type UpdatestatusStatus = {
   available: UpdatestatusAvailable | null
 }
 
+export type UsageEstimate = {
+  currency: string
+  from: string
+  to: string
+  estimated_cost: string
+  priced_turns: number
+  unpriced_rows: number
+  unpriced_turns: number
+  people: UsagepricesPerson[] | null
+  unpriced: UsagepricesUnpricedGroup[] | null
+}
+
+export type UsagePrices = {
+  version: number
+  currency: string
+  effective_from: string
+  created_at: string
+  prices: UsagepricesPrice[] | null
+  history: UsagepricesVersion[] | null
+}
+
+export type UsagePricesChange = {
+  version: number
+  currency: string
+  effective_from: string
+  prices: UsagepricesPrice[] | null
+}
+
+export type UsagepricesPerson = {
+  user_id: number
+  name: string
+  member: boolean
+  month: string
+  estimated_cost: string
+  priced_turns: number
+  unpriced_rows: number
+  unpriced_turns: number
+}
+
+export type UsagepricesPrice = {
+  engine: string
+  model: string
+  input: string | null
+  output: string | null
+  cache_read: string | null
+  cache_write: string | null
+}
+
+export type UsagepricesUnpricedGroup = {
+  engine: string
+  model: string | null
+  reason: string
+  rows: number
+  turns: number
+}
+
+export type UsagepricesVersion = {
+  version: number
+  currency: string
+  effective_from: string
+  created_at: string
+  models: number
+}
+
 export type VaultCard = {
   name: string
   purpose: string

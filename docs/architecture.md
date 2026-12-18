@@ -346,6 +346,10 @@ with fixed hosts and a fixed set of operations. A definition has no place for a 
 
 A whiteboard ([whiteboard.md](whiteboard.md)) is the first feature to use it: its stream's `recheck` is `live.RecheckSpace` plus a check that the board's row still exists and its document isn't deleted, so a board whose document was removed ends its streams.
 
+## Estimated model cost
+
+`internal/usageprices` turns the token counts of `internal/usage` into an estimated cost, from prices an admin entered; it ships none and the figure is never the provider's bill. A workspace has one price table in one currency, saved as a whole new version on every change with the UTC day it takes effect (`usage_price_versions`, `usage_prices`; an update trigger refuses an edit in place), so the estimate of a day uses the version valid on that day and a change can't rewrite the past: after the first version, a new one takes effect today or later. Prices are whole millionths of the currency's major unit per million tokens (`currency.ParsePrice`), and a cost is `tokens × price` summed as `math/big` integers and written as exact decimal text, never a float. A usage row the table can't price (no model, no entry or no price for it, or a count it needs that the engine didn't report) is counted and listed as unpriced with its reason, never as a zero cost. Enforcement of a budget is a later step: this package only reads and writes prices and reports estimates, for admins, with a browser session ([API](api.md#model-price-table-and-estimated-cost)).
+
 ## Scheduled work
 
 Timed work for people (a card's due-date reminder, an app's scheduled

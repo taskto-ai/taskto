@@ -153,6 +153,8 @@ const (
 	PersonalKeyDeleted = "personal_key_deleted"
 
 	RoutineAdminSet = "routine_admin_set"
+
+	UsagePricesChanged = "usage_prices_changed"
 )
 
 const (

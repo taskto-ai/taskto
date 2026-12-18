@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+
+	"taskto.ai/taskto/internal/currency"
 )
 
 type kind struct {
@@ -21,6 +23,7 @@ var (
 	settingNameRe  = regexp.MustCompile(`^[a-z][a-z0-9_]{1,39}$`)
 	settingValueRe = regexp.MustCompile(`^[A-Za-z0-9._-]{0,32}$`)
 
+	isoDateRe             = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 	integrationProviderRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
 	emailRe               = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]{1,64}@[A-Za-z0-9.-]{1,253}$`)
 )
@@ -93,6 +96,8 @@ var (
 	integrationModes     = oneOf("test", "live")
 	cascadeFlag          = boolean
 	skillScopes          = oneOf("space", "workspace")
+	currencyCode         = oneOf(currency.Codes()...)
+	isoDate              = matching("date", isoDateRe, 10)
 )
 
 var schemas = map[string]map[string]kind{
@@ -271,6 +276,8 @@ var schemas = map[string]map[string]kind{
 	PersonalKeyDeleted: {},
 
 	RoutineAdminSet: {"user_id": number, "enabled": boolean},
+
+	UsagePricesChanged: {"version": number, "currency": currencyCode, "models": number, "effective_from": isoDate},
 }
 
 var agentPrivateDetails = map[string]kind{

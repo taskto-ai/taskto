@@ -646,4 +646,15 @@ const (
 	CodeRecordConflict            Code = "record_conflict"
 	CodeRecordForbidden           Code = "record_forbidden"
 	CodeRecordInvalid             Code = "record_invalid"
+
+	CodeUsagePricesChanged       Code = "usage_prices_changed"
+	CodeUsagePricesCurrency      Code = "usage_prices_currency"
+	CodeUsagePricesCurrencyFixed Code = "usage_prices_currency_fixed"
+	CodeUsagePricesPrice         Code = "usage_prices_price"
+	CodeUsagePricesModel         Code = "usage_prices_model"
+	CodeUsagePricesDuplicate     Code = "usage_prices_duplicate"
+	CodeUsagePricesLimit         Code = "usage_prices_limit"
+	CodeUsagePricesEffective     Code = "usage_prices_effective"
+	CodeUsagePricesNotFound      Code = "usage_prices_not_found"
+	CodeUsageRangeInvalid        Code = "usage_range_invalid"
 )
