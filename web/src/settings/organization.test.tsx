@@ -127,5 +127,5 @@ test('the page is in Brazilian Portuguese too', async () => {
   setPreferences({ user: 'pt-BR' })
   show(made)
   expect(await screen.findByRole('table', { name: 'Espaços de trabalho e se estão na organização' })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Tornar a mim administrador da organização' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Tornar-me pessoa administradora da organização' })).toBeTruthy()
 })

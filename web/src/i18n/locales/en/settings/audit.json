@@ -136,6 +136,11 @@
         "personal_key_saved": "Personal key saved",
         "personal_key_deleted": "Personal key deleted",
         "routine_admin_set": "Routine turned on or off by an admin",
+        "organization_created": "Organization created",
+        "organization_workspace_added": "Workspace added to the organization",
+        "organization_workspace_removed": "Workspace removed from the organization",
+        "organization_admin_granted": "Org admin role granted",
+        "organization_admin_removed": "Org admin role removed",
         "all_data_export_started": "All-workspaces data export started",
         "data_export_started": "Data export started",
         "workspace_export_started": "Workspace export started",
@@ -173,7 +178,8 @@
         "publication": "Published link",
         "collection_link": "Collection link",
         "personal_key": "Personal key",
-        "routine": "Routine"
+        "routine": "Routine",
+        "organization": "Organization"
       },
       "details": {
         "automatic": "Updates itself",

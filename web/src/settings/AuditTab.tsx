@@ -103,6 +103,11 @@ export const AUDIT_ACTIONS = [
   'personal_key_saved',
   'personal_key_deleted',
   'routine_admin_set',
+  'organization_created',
+  'organization_workspace_added',
+  'organization_workspace_removed',
+  'organization_admin_granted',
+  'organization_admin_removed',
   'data_export_started',
   'all_data_export_started',
   'workspace_export_started',
@@ -136,6 +141,7 @@ export const AUDIT_TARGETS = [
   'collection_link',
   'personal_key',
   'routine',
+  'organization',
 ] as const
 
 export const AUDIT_DETAILS = [
