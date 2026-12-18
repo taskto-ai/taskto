@@ -695,3 +695,114 @@ func TestScopedTurnConnectors(t *testing.T) {
 		t.Fatal("revoked tool callable")
 	}
 }
+
+type turnSources struct{ calls int }
+
+func (p *turnSources) FileSources(context.Context, int64, int64) ([]integrations.FileSource, error) {
+	p.calls++
+	return []integrations.FileSource{{ID: 7}}, nil
+}
+
+func (p *turnSources) SearchFiles(context.Context, int64, int64, int64, string, string) (integrations.FileList, error) {
+	p.calls++
+	return integrations.FileList{Items: []integrations.FileItem{{ID: "abc", Name: "Report"}}}, nil
+}
+
+func (p *turnSources) ReadFile(context.Context, int64, int64, int64, string) (string, error) {
+	p.calls++
+	return "quarterly forecast", nil
+}
+
+type turnBrowser struct {
+	calls int
+	huge  bool
+}
+
+func (b *turnBrowser) Call(context.Context, int64, int64, int64, string, json.RawMessage) (any, error) {
+	b.calls++
+	if b.huge {
+		return map[string]any{"tabs": strings.Repeat("title ", 20<<10)}, nil
+	}
+	return map[string]any{"tab": map[string]any{"title": "Inbox", "url": "https://mail.example.com"}}, nil
+}
+
+func (f *fixture) turnConversation(t *testing.T, id int64) {
+	t.Helper()
+	if _, err := f.db.Exec(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title) VALUES (?, ?, ?, ?, '')`, id, f.wsA, f.userA, 900+id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *fixture) marked(t *testing.T, id int64) bool {
+	t.Helper()
+	var held bool
+	if err := f.db.QueryRow(`SELECT owner_only_content = 1 FROM conversations WHERE id = ?`, id).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	return held
+}
+
+func (f *fixture) readerOf(t *testing.T, id int64) {
+	t.Helper()
+	if _, err := f.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`, id, f.userB, f.userA); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOwnerOnlyReadsThroughTheTurnsRouteMarkOrRefuseLikeTheSidecarsRoute(t *testing.T) {
+	calls := map[string]map[string]any{
+		"read_file":        {"ref": "drive:7:abc"},
+		"search_files":     {"integration": 7, "query": "plan"},
+		"browser_tabs":     {},
+		"browser_open":     {"url": "https://example.com"},
+		"browser_navigate": {"tab": "T1", "url": "https://example.com"},
+		"browser_snapshot": {"tab": "T1"},
+		"browser_click":    {"tab": "T1", "ref": "e1"},
+		"browser_type":     {"tab": "T1", "ref": "e1", "text": "hi"},
+		"browser_press":    {"tab": "T1", "key": "Enter"},
+		"browser_help":     {"tab": "T1", "reason": "login", "message": "sign in"},
+	}
+	for name, args := range calls {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.turnConversation(t, 1)
+			sources, browser := &turnSources{}, &turnBrowser{}
+			tools := agenttools.New(agenttools.Options{DB: f.db, FileService: sources, Browser: browser})
+			h := ForTurns("test", f.callerA, tools, true)
+
+			if _, refused, text := callTool(t, h, "any-turn-token", name, args); refused {
+				t.Fatalf("%s by the conversation's owner = %q", name, text)
+			}
+			if !f.marked(t, 1) {
+				t.Fatal("the conversation isn't marked")
+			}
+
+			f.turnConversation(t, 2)
+			f.readerOf(t, 2)
+			shared := ForTurns("test", func(*http.Request) (agenttools.Caller, error) {
+				return agenttools.Caller{Workspace: f.wsA, User: f.userA, Conversation: 2}, nil
+			}, tools, true)
+			before := sources.calls + browser.calls
+			_, refused, text := callTool(t, shared, "any-turn-token", name, args)
+			if !refused || !strings.Contains(text, "conversation_file_sources_private") && !strings.Contains(text, "conversation_browser_private") {
+				t.Fatalf("%s in a conversation a reader has = %v %q, want a refusal with the privacy code", name, refused, text)
+			}
+			if sources.calls+browser.calls != before || f.marked(t, 2) {
+				t.Fatalf("%s reached its source or marked a conversation a reader has", name)
+			}
+		})
+	}
+}
+
+func TestAnOversizeResultThroughTheTurnsRouteLeavesNoMark(t *testing.T) {
+	f := newFixture(t)
+	f.turnConversation(t, 1)
+	tools := agenttools.New(agenttools.Options{DB: f.db, Browser: &turnBrowser{huge: true}})
+	h := ForTurns("test", f.callerA, tools, true)
+	if _, refused, text := callTool(t, h, "any-turn-token", "browser_tabs", map[string]any{}); !refused || !strings.Contains(text, "over 64 KiB") {
+		t.Fatalf("an oversize tab list = %v %.120q, want a refusal that says it is too big", refused, text)
+	}
+	if f.marked(t, 1) {
+		t.Fatal("a result that was refused marked the conversation")
+	}
+}

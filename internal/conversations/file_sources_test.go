@@ -17,6 +17,9 @@ const fileText = "quarterly forecast kept in the cloud drive"
 
 var fileTools = []string{"read_file", "search_files"}
 
+var ownerOnlyTools = []string{"read_file", "search_files", "browser_tabs", "browser_open", "browser_navigate",
+	"browser_snapshot", "browser_click", "browser_type", "browser_press", "browser_help"}
+
 func fileResult(id int, tool string) map[string]any {
 	return map[string]any{"id": id, "kind": "pi.tool-result", "model": []any{
 		map[string]any{"role": "toolResult", "toolCallId": "f1", "toolName": tool, "isError": false,
@@ -33,7 +36,7 @@ func entryLine(v map[string]any) string {
 }
 
 func TestAViewerNeverReceivesWhatAFileSourceToolReturned(t *testing.T) {
-	for _, tool := range fileTools {
+	for _, tool := range ownerOnlyTools {
 		t.Run(tool, func(t *testing.T) {
 			reads := readAsViewer(t, func(id int) map[string]any { return fileResult(id, tool) })
 			reads.each(func(where, body string) {
@@ -61,13 +64,19 @@ func TestAViewerKeepsTheResultsOfOtherTools(t *testing.T) {
 }
 
 func TestAViewerNeverReceivesTheLiveOutputOfAFileSourceTool(t *testing.T) {
+	for _, tool := range ownerOnlyTools {
+		t.Run(tool, func(t *testing.T) { viewerNeverReceivesLiveOutput(t, tool) })
+	}
+}
+
+func viewerNeverReceivesLiveOutput(t *testing.T, tool string) {
 	e, srv, owner, ws, conv := newStreamEnv(t)
 	reader := e.invite(owner, ws, "reader@example.com")
 	e.shareWith(owner, ws, conv.ID, reader)
 	e.svc.heartbeat = time.Hour
 	e.svc.heartbeatTicks = func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
 
-	live := map[string]any{"pi.live": map[string]any{"tools": []any{liveSlot("read_file", "r1"), liveSlot("pause_safe", "p1")}}}
+	live := map[string]any{"pi.live": map[string]any{"tools": []any{liveSlot(tool, "r1"), liveSlot("pause_safe", "p1")}}}
 	snapshot := line(map[string]any{"type": "value", "value": map[string]any{"entries": []any{}, "docs": live}})
 	secret := appendOutput(0, fileText)
 	progress := appendOutput(1, "waited 200ms\n")
@@ -154,7 +163,7 @@ func (c citationEnv) refusePublication(conv Conversation) {
 
 func (c citationEnv) mark(conv Conversation) {
 	c.t.Helper()
-	if marked, err := MarkOwnerOnly(c.t.Context(), c.db, conv.ID); err != nil || !marked {
+	if marked, err := MarkOwnerOnly(c.t.Context(), c.db, Principal{Conversation: conv.ID, Workspace: conv.WorkspaceID, User: c.owner.id}); err != nil || !marked {
 		c.t.Fatalf("marking the conversation = %v, %v", marked, err)
 	}
 }
@@ -285,7 +294,7 @@ func TestAMarkCannotBeSetOnAConversationOthersAlreadyRead(t *testing.T) {
 	reader := c.invite(c.owner, c.ws, "reader@example.com")
 	current := c.owner.create(c.ws, nil)
 	c.addViewer(current, reader)
-	if marked, err := MarkOwnerOnly(t.Context(), c.db, current.ID); err != nil || marked {
+	if marked, err := MarkOwnerOnly(t.Context(), c.db, Principal{Conversation: current.ID, Workspace: current.WorkspaceID, User: c.owner.id}); err != nil || marked {
 		t.Fatalf("marking a conversation with a reader = %v, %v", marked, err)
 	}
 }
@@ -333,5 +342,24 @@ func TestACompactionSummaryNeverReachesAReaderOfAConversationThatReadAFile(t *te
 	texts, err := searchableTexts(json.RawMessage(entryLine(compactionEntry(5))))
 	if err != nil || len(texts) != 0 {
 		t.Fatalf("the shared search reads a compaction summary: %v, %v", texts, err)
+	}
+}
+
+func TestTheShareTransactionRefusesAConversationMarkedAfterTheDialogLoaded(t *testing.T) {
+	c := newCitationEnv(t)
+	reader := c.invite(c.owner, c.ws, "reader@example.com")
+	current := c.owner.create(c.ws, nil)
+	c.mark(current)
+	loaded, err := c.svc.reach(t.Context(), c.ws, c.owner.id, current.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = c.svc.share(t.Context(), loaded, c.owner.id, reader.id, RoleViewer, false)
+	if !errors.Is(err, errOwnerOnlyContent) {
+		t.Fatalf("a share of a marked conversation = %v, want errOwnerOnlyContent", err)
+	}
+	if n := c.memberCount(current); n != 0 {
+		t.Fatalf("%d people were added to a marked conversation", n)
 	}
 }

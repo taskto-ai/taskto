@@ -13,10 +13,8 @@ var browserTools = []string{
 	"browser_type", "browser_press", "browser_close", "browser_help",
 }
 
-var browserReads = map[string]bool{"browser_tabs": true, "browser_snapshot": true}
-
 func (s *Service) browserTool(name string) tool {
-	run := func(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	return func(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 		if s.o.Browser == nil {
 			return nil, &Refusal{Status: http.StatusConflict, Message: "the agent browser is off on this server"}
 		}
@@ -24,16 +22,6 @@ func (s *Service) browserTool(name string) tool {
 			return nil, &Refusal{Status: http.StatusForbidden, Message: "the browser tools work only in a taskto.ai conversation"}
 		}
 		return s.o.Browser.Call(ctx, c.Workspace, c.User, c.Conversation, name, args)
-	}
-	if !browserReads[name] {
-		return run
-	}
-	private := s.ownerOnly(run, true, browserRefusal)
-	return func(ctx context.Context, c *call, args json.RawMessage) (any, error) {
-		if usesPersonalBrowser(args) {
-			return private(ctx, c, args)
-		}
-		return run(ctx, c, args)
 	}
 }
 

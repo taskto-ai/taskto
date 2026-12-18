@@ -14,14 +14,6 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 )
 
-func (s *Service) listOnlyForOwner(tool tool) tool {
-	return s.ownerOnly(tool, false, fileSourcesRefusal)
-}
-
-func (s *Service) readOnlyForOwner(tool tool) tool {
-	return s.ownerOnly(tool, true, fileSourcesRefusal)
-}
-
 var fileSourcesRefusal = &Refusal{Status: http.StatusForbidden, Code: apierr.CodeConversationFileSourcesPrivate,
 	Message: "file sources are off in a conversation that anyone else can read: their text is private to the person who connected them"}
 
@@ -43,37 +35,55 @@ func (s *Service) holdSharing(ctx context.Context, conversation int64) (context.
 	return context.WithValue(ctx, sharingHeld{}, conversation), release, nil
 }
 
-func (s *Service) ownerOnly(tool tool, marks bool, refused *Refusal) tool {
-	return func(ctx context.Context, c *call, args json.RawMessage) (any, error) {
-		if c.Conversation == 0 {
-			return tool(ctx, c, args)
-		}
-		ctx, release, err := s.holdSharing(ctx, c.Conversation)
-		if err != nil {
-			return nil, err
-		}
-		defer release()
-		if err := s.stillPrivate(ctx, c, refused); err != nil {
-			return nil, err
-		}
-		result, err := tool(ctx, c, args)
-		if err != nil {
-			return nil, err
-		}
-		if marks {
-			marked, err := conversations.MarkOwnerOnly(ctx, s.o.DB, c.Conversation)
-			if err != nil {
-				return nil, err
-			}
-			if !marked {
-				return nil, refused
-			}
-		}
-		if err := s.stillPrivate(ctx, c, refused); err != nil {
-			return nil, err
-		}
-		return result, nil
+type ownerOnlyPolicy struct {
+	refusal *Refusal
+	marks   bool
+}
+
+func ownerOnlyPolicyOf(name string, args json.RawMessage) *ownerOnlyPolicy {
+	switch {
+	case name == "list_file_sources":
+		return &ownerOnlyPolicy{refusal: fileSourcesRefusal}
+	case conversations.IsFileSourceTool(name):
+		return &ownerOnlyPolicy{refusal: fileSourcesRefusal, marks: true}
+	case conversations.IsBrowserPageTool(name) && usesPersonalBrowser(args):
+		return &ownerOnlyPolicy{refusal: browserRefusal, marks: true}
 	}
+	return nil
+}
+
+func (s *Service) callOwnerOnly(ctx context.Context, c Caller, name string, args json.RawMessage, policy *ownerOnlyPolicy) (Content, error) {
+	ctx, release, err := s.holdSharing(ctx, c.Conversation)
+	if err != nil {
+		return Content{}, err
+	}
+	defer release()
+	k := &call{Caller: c}
+	if err := s.stillPrivate(ctx, k, policy.refusal); err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	content, err := s.callContent(ctx, c, name, args)
+	if err != nil {
+		return Content{}, err
+	}
+	if err := s.commitOwnerOnly(ctx, k, policy); err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	return content, nil
+}
+
+func (s *Service) commitOwnerOnly(ctx context.Context, c *call, policy *ownerOnlyPolicy) error {
+	if !policy.marks {
+		return s.stillPrivate(ctx, c, policy.refusal)
+	}
+	marked, err := conversations.MarkOwnerOnly(ctx, s.o.DB, conversations.Principal{Conversation: c.Conversation, Workspace: c.Workspace, User: c.User})
+	if err != nil {
+		return err
+	}
+	if !marked {
+		return policy.refusal
+	}
+	return nil
 }
 
 func (s *Service) stillPrivate(ctx context.Context, c *call, refused *Refusal) error {

@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/integrations"
 )
 
 func (w *world) ownerOnlyContent(conv int64) bool {
@@ -128,16 +131,36 @@ func TestAMarkedConversationCannotGainAReader(t *testing.T) {
 	}
 }
 
-func TestPersonalBrowserReadsStayOffInAConversationAnyoneElseCanRead(t *testing.T) {
-	for _, name := range []string{"browser_tabs", "browser_snapshot"} {
+var browserPageCalls = map[string]map[string]any{
+	"browser_tabs":     {},
+	"browser_open":     {"url": "https://example.com"},
+	"browser_navigate": {"tab": "T1", "url": "https://example.com"},
+	"browser_snapshot": {"tab": "T1"},
+	"browser_click":    {"tab": "T1", "ref": "e1"},
+	"browser_type":     {"tab": "T1", "ref": "e1", "text": "hello"},
+	"browser_press":    {"tab": "T1", "key": "Enter"},
+	"browser_help":     {"tab": "T1", "reason": "login", "message": "sign in"},
+}
+
+func withBrowser(args map[string]any, kind string) map[string]any {
+	out := map[string]any{"browser": kind}
+	maps.Copy(out, args)
+	return out
+}
+
+func TestEveryPersonalBrowserToolThatReturnsAPageStaysOffInAConversationAnyoneElseCanRead(t *testing.T) {
+	for name, args := range browserPageCalls {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			rec := &browserRecorder{}
 			w.tools.o.Browser = rec
-			args := map[string]any{"tab": "T1"}
 
 			w.share(w.aliceConv, w.bob, "viewer")
-			for _, personal := range []map[string]any{args, {"tab": "T1", "browser": "personal"}} {
+			variants := []map[string]any{args}
+			if name != "browser_help" {
+				variants = append(variants, withBrowser(args, "personal"))
+			}
+			for _, personal := range variants {
 				code, out := w.call(w.aliceConv, name, personal)
 				if code != http.StatusForbidden || out["code"] != "conversation_browser_private" {
 					t.Fatalf("%s %v = %d %v, want 403 conversation_browser_private", name, personal, code, out)
@@ -149,20 +172,22 @@ func TestPersonalBrowserReadsStayOffInAConversationAnyoneElseCanRead(t *testing.
 			if w.ownerOnlyContent(w.aliceConv) {
 				t.Fatal("a refused call marked the conversation")
 			}
-			w.ok(w.aliceConv, name, map[string]any{"tab": "T1", "browser": "testing"})
-			if len(rec.calls) != 1 || w.ownerOnlyContent(w.aliceConv) {
-				t.Fatalf("the testing browser was refused or marked the conversation: %v", rec.calls)
+			if name != "browser_help" {
+				w.ok(w.aliceConv, name, withBrowser(args, "testing"))
+				if len(rec.calls) != 1 || w.ownerOnlyContent(w.aliceConv) {
+					t.Fatalf("the testing browser was refused or marked the conversation: %v", rec.calls)
+				}
 			}
 		})
 	}
 }
 
-func TestAPersonalBrowserReadMarksTheConversation(t *testing.T) {
-	for _, name := range []string{"browser_tabs", "browser_snapshot"} {
+func TestEveryPersonalBrowserToolThatReturnsAPageMarksTheConversation(t *testing.T) {
+	for name, args := range browserPageCalls {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
 			w.tools.o.Browser = &browserRecorder{}
-			w.ok(w.aliceConv, name, map[string]any{"tab": "T1"})
+			w.ok(w.aliceConv, name, args)
 			if !w.ownerOnlyContent(w.aliceConv) {
 				t.Fatal("the conversation isn't marked")
 			}
@@ -170,13 +195,155 @@ func TestAPersonalBrowserReadMarksTheConversation(t *testing.T) {
 	}
 }
 
-func TestBrowserActionsThatReadNothingNeedNoMarker(t *testing.T) {
+func TestTheTestingBrowserNeverMarksTheConversation(t *testing.T) {
+	for name, args := range browserPageCalls {
+		if name == "browser_help" {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.tools.o.Browser = &browserRecorder{}
+			w.ok(w.aliceConv, name, withBrowser(args, "testing"))
+			if w.ownerOnlyContent(w.aliceConv) {
+				t.Fatal("the testing browser marked the conversation")
+			}
+		})
+	}
+}
+
+func TestClosingATabReturnsNoPageAndNeedsNoMark(t *testing.T) {
 	w := newWorld(t)
-	w.tools.o.Browser = &browserRecorder{}
+	rec := &browserRecorder{}
+	w.tools.o.Browser = rec
 	w.share(w.aliceConv, w.bob, "viewer")
-	w.ok(w.aliceConv, "browser_open", map[string]any{"url": "https://example.com"})
-	if w.ownerOnlyContent(w.aliceConv) {
-		t.Fatal("an action that returns no page marked the conversation")
+	w.ok(w.aliceConv, "browser_close", map[string]any{"tab": "T1"})
+	if len(rec.calls) != 1 || w.ownerOnlyContent(w.aliceConv) {
+		t.Fatalf("closing a tab: calls %v, marked %v", rec.calls, w.ownerOnlyContent(w.aliceConv))
+	}
+}
+
+type bigBrowser struct{}
+
+func (bigBrowser) Call(context.Context, int64, int64, int64, string, json.RawMessage) (any, error) {
+	return map[string]any{"tabs": strings.Repeat("title ", 20<<10)}, nil
+}
+
+type bigFiles struct{ fileToolsProbe }
+
+func (*bigFiles) SearchFiles(context.Context, int64, int64, int64, string, string) (integrations.FileList, error) {
+	items := make([]integrations.FileItem, 4000)
+	for i := range items {
+		items[i] = integrations.FileItem{ID: strings.Repeat("i", 40), Name: strings.Repeat("n", 40)}
+	}
+	return integrations.FileList{Items: items}, nil
+}
+
+func TestAnOversizeResultLeavesNoMark(t *testing.T) {
+	cases := map[string]struct {
+		setup func(*world)
+		tool  string
+		args  map[string]any
+	}{
+		"a personal tab list": {func(w *world) { w.tools.o.Browser = bigBrowser{} }, "browser_tabs", map[string]any{}},
+		"a file search":       {func(w *world) { w.tools.o.FileService = &bigFiles{} }, "search_files", map[string]any{"integration": 7, "query": "plan"}},
+	}
+	for name, tc := range cases {
+		t.Run(name+" through the sidecar's route", func(t *testing.T) {
+			w := newWorld(t)
+			tc.setup(w)
+			if code, out := w.call(w.aliceConv, tc.tool, tc.args); code != http.StatusRequestEntityTooLarge {
+				t.Fatalf("an oversize result = %d %v, want 413", code, out)
+			}
+			if w.ownerOnlyContent(w.aliceConv) {
+				t.Fatal("a result that was refused marked the conversation")
+			}
+			w.share(w.aliceConv, w.bob, "viewer")
+		})
+		t.Run(name+" through MCP", func(t *testing.T) {
+			w := newWorld(t)
+			tc.setup(w)
+			raw, err := json.Marshal(tc.args)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var refused *Refusal
+			if _, err := w.tools.Call(t.Context(), Caller{Workspace: w.one, User: w.alice, Conversation: w.aliceConv}, tc.tool, raw); !errors.As(err, &refused) || refused.Status != http.StatusRequestEntityTooLarge {
+				t.Fatalf("an oversize result = %v, want 413", err)
+			}
+			if w.ownerOnlyContent(w.aliceConv) {
+				t.Fatal("a result that was refused marked the conversation")
+			}
+			w.share(w.aliceConv, w.bob, "viewer")
+		})
+	}
+}
+
+type sharingBrowser struct {
+	browserRecorder
+	share func()
+}
+
+func (b *sharingBrowser) Call(ctx context.Context, workspace, user, conversation int64, name string, args json.RawMessage) (any, error) {
+	b.share()
+	return b.browserRecorder.Call(ctx, workspace, user, conversation, name, args)
+}
+
+func TestAPersonalBrowserResultIsDroppedWhenTheConversationIsSharedWhileItRuns(t *testing.T) {
+	for name, args := range browserPageCalls {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.tools.o.Browser = &sharingBrowser{share: func() { w.share(w.aliceConv, w.bob, "viewer") }}
+			code, out := w.call(w.aliceConv, name, args)
+			if code != http.StatusForbidden || out["code"] != "conversation_browser_private" || out["ok"] != nil {
+				t.Fatalf("%s that finished after the share = %d %v, want 403 conversation_browser_private and no result", name, code, out)
+			}
+			if w.ownerOnlyContent(w.aliceConv) {
+				t.Fatal("a result that was dropped marked the conversation")
+			}
+		})
+	}
+}
+
+type sharingSourcesProbe struct {
+	fileToolsProbe
+	share func()
+}
+
+func (p *sharingSourcesProbe) FileSources(ctx context.Context, workspace, user int64) ([]integrations.FileSource, error) {
+	p.share()
+	return p.fileToolsProbe.FileSources(ctx, workspace, user)
+}
+
+func TestAListOfSourcesIsDroppedWhenTheConversationIsSharedWhileItRuns(t *testing.T) {
+	w := newWorld(t)
+	w.tools.o.FileService = &sharingSourcesProbe{share: func() { w.share(w.aliceConv, w.bob, "viewer") }}
+	code, out := w.call(w.aliceConv, "list_file_sources", map[string]any{})
+	if code != http.StatusForbidden || out["code"] != "conversation_file_sources_private" || out["sources"] != nil {
+		t.Fatalf("a list that finished after the share = %d %v, want 403 conversation_file_sources_private and no sources", code, out)
+	}
+}
+
+func TestAMarkIsRefusedForAConversationThatIsNoLongerActiveAndForAnotherUser(t *testing.T) {
+	for name, change := range map[string]string{
+		"archived": `UPDATE conversations SET archived_at = '2026-01-01T00:00:00.000Z' WHERE id = ?`,
+		"trashed":  `UPDATE conversations SET trashed_at = 1 WHERE id = ?`,
+		"held":     `UPDATE conversations SET tools_held = 1 WHERE id = ?`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			ok, err := conversations.MarkOwnerOnly(t.Context(), w.db, conversations.Principal{Conversation: w.aliceConv, Workspace: w.one, User: w.alice})
+			if err != nil || !ok {
+				t.Fatalf("marking an active conversation = %v, %v", ok, err)
+			}
+			w.exec(`UPDATE conversations SET owner_only_content = 0 WHERE id = ?`, w.aliceConv)
+			w.exec(change, w.aliceConv)
+			if ok, err := conversations.MarkOwnerOnly(t.Context(), w.db, conversations.Principal{Conversation: w.aliceConv, Workspace: w.one, User: w.alice}); err != nil || ok {
+				t.Fatalf("marking a %s conversation = %v, %v", name, ok, err)
+			}
+			if ok, err := conversations.MarkOwnerOnly(t.Context(), w.db, conversations.Principal{Conversation: w.aliceConv, Workspace: w.one, User: w.bob}); err != nil || ok {
+				t.Fatalf("marking for another user = %v, %v", ok, err)
+			}
+		})
 	}
 }
 

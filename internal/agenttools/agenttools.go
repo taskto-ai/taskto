@@ -196,9 +196,9 @@ func New(o Options) *Service {
 		"app_catalog":          s.appCatalog,
 		"list_apps":            s.listApps,
 		"list_integrations":    s.listIntegrations,
-		"list_file_sources":    s.listOnlyForOwner(s.listFileSources),
-		"search_files":         s.readOnlyForOwner(s.searchFiles),
-		"read_file":            s.readOnlyForOwner(s.readFile),
+		"list_file_sources":    s.listFileSources,
+		"search_files":         s.searchFiles,
+		"read_file":            s.readFile,
 
 		"list_computer_folders": s.computerFolderTool,
 		"list_computer_files":   s.listComputerFiles,
@@ -453,6 +453,13 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 }
 
 func (s *Service) CallContent(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
+	if policy := ownerOnlyPolicyOf(name, args); policy != nil && c.Conversation != 0 && c.Assistant == nil {
+		return s.callOwnerOnly(ctx, c, name, args, policy)
+	}
+	return s.callContent(ctx, c, name, args)
+}
+
+func (s *Service) callContent(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
 	t := s.tools[name]
 	var grant Rechecker
 	if c.Token != "" && c.Conversation == 0 && !c.OnComputer && c.ConversationRead != nil {
