@@ -71,6 +71,8 @@ func (d *DesktopHost) chrome() string {
 	return d.Chrome
 }
 
+func (d *DesktopHost) VerifyAllowance() time.Duration { return chromeVerifyAllowance }
+
 func (d *DesktopHost) Bin(prog Program) string {
 	if prog == Chromium {
 		return d.chrome()
