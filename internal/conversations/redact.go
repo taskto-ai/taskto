@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
-
-	"taskto.ai/taskto/internal/agentrt"
 )
 
-const cliTool = "cli_turn"
+const (
+	cliTool        = "cli_turn"
+	compactionKind = "pi.compaction"
+)
 
 type viewerFilter struct {
 	hidden  []bool
@@ -180,7 +181,7 @@ func (f *viewerFilter) loadTools(tools any) {
 func slotHidesOutput(slot any) bool {
 	m, ok := slot.(map[string]any)
 	name, _ := m["name"].(string)
-	return !ok || name == "" || name == cliTool || IsFileSourceTool(name)
+	return !ok || name == "" || name == cliTool || IsOwnerOnlyTool(name)
 }
 
 func (f *viewerFilter) apply(op any) {
@@ -279,9 +280,12 @@ func scrub(v any, diagnostics []any) bool {
 		}
 		if v["role"] == "toolResult" {
 			name, _ := v["toolName"].(string)
-			if IsFileSourceTool(name) {
+			if IsOwnerOnlyTool(name) {
 				changed = withholdFileSourceResult(v) || changed
 			}
+		}
+		if v["kind"] == compactionKind {
+			changed = withholdCompaction(v) || changed
 		}
 		if _, slot := v["callId"]; slot && slotHidesOutput(v) {
 			if _, kept := v["output"]; kept {
@@ -304,8 +308,17 @@ func scrub(v any, diagnostics []any) bool {
 	return changed
 }
 
-func IsFileSourceTool(name string) bool {
-	return name == "read_file" || name == "search_files"
+func withholdCompaction(entry map[string]any) bool {
+	changed := false
+	if model, ok := entry["model"].([]any); !ok || len(model) > 0 {
+		entry["model"] = []any{}
+		changed = true
+	}
+	if _, kept := entry["data"]; kept {
+		delete(entry, "data")
+		changed = true
+	}
+	return changed
 }
 
 func withholdFileSourceResult(result map[string]any) bool {
@@ -364,8 +377,4 @@ func keepHarnessDiagnostics(result map[string]any, diagnostics []any) bool {
 	}
 	result["content"] = kept
 	return true
-}
-
-func withoutToolResults(msgs []agentrt.Message) []agentrt.Message {
-	return slices.DeleteFunc(slices.Clone(msgs), func(m agentrt.Message) bool { return m.Role == "toolResult" })
 }

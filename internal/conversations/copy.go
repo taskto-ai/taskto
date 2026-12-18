@@ -30,6 +30,7 @@ func copyMessage(raw json.RawMessage) (agentrt.Message, error) {
 		Model []struct {
 			Role       string          `json:"role"`
 			ToolName   string          `json:"toolName"`
+			IsError    bool            `json:"isError"`
 			Content    json.RawMessage `json:"content"`
 			StopReason string          `json:"stopReason"`
 		} `json:"model"`
@@ -38,7 +39,7 @@ func copyMessage(raw json.RawMessage) (agentrt.Message, error) {
 		return agentrt.Message{}, err
 	}
 	for _, m := range entry.Model {
-		if m.Role == "toolResult" && IsFileSourceTool(m.ToolName) {
+		if privateToolResult(m.Role, m.ToolName, m.IsError) {
 			return agentrt.Message{}, errCopyPrivate
 		}
 	}
@@ -160,7 +161,14 @@ func (s *Service) handleCopy(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	history, err := s.textHistory(r.Context(), rt, c, copyMessage)
+	held, err := holdsOwnerOnly(r.Context(), s.db, c.ID)
+	if err == nil && held {
+		err = errCopyPrivate
+	}
+	var history []agentrt.Message
+	if err == nil {
+		history, err = s.textHistory(r.Context(), rt, c, copyMessage)
+	}
 	switch {
 	case errors.Is(err, errNotFound):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())

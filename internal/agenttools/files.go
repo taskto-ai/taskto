@@ -14,28 +14,69 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 )
 
-func (s *Service) ownFileSources(tool func(context.Context, *call, json.RawMessage) (any, error)) func(context.Context, *call, json.RawMessage) (any, error) {
+func (s *Service) listOnlyForOwner(tool tool) tool {
+	return s.ownerOnly(tool, false, fileSourcesRefusal)
+}
+
+func (s *Service) readOnlyForOwner(tool tool) tool {
+	return s.ownerOnly(tool, true, fileSourcesRefusal)
+}
+
+var fileSourcesRefusal = &Refusal{Status: http.StatusForbidden, Code: apierr.CodeConversationFileSourcesPrivate,
+	Message: "file sources are off in a conversation that anyone else can read: their text is private to the person who connected them"}
+
+var browserRefusal = &Refusal{Status: http.StatusForbidden, Code: apierr.CodeConversationBrowserPrivate,
+	Message: "the personal browser can't be read in a conversation that anyone else can read: its pages are private to the person who is signed in"}
+
+type sharingHeld struct{}
+
+func (s *Service) holdSharing(ctx context.Context, conversation int64) (context.Context, func(), error) {
+	if held, _ := ctx.Value(sharingHeld{}).(int64); held == conversation {
+		return ctx, func() {}, nil
+	}
+	holdCtx, stop := context.WithTimeout(ctx, holdWait)
+	release, err := s.o.Gate.Use(holdCtx, conversation)
+	stop()
+	if err != nil {
+		return ctx, nil, &Refusal{Status: http.StatusServiceUnavailable, Message: "the conversation is changing who can use it: try again shortly"}
+	}
+	return context.WithValue(ctx, sharingHeld{}, conversation), release, nil
+}
+
+func (s *Service) ownerOnly(tool tool, marks bool, refused *Refusal) tool {
 	return func(ctx context.Context, c *call, args json.RawMessage) (any, error) {
-		if err := s.fileSourcesPrivate(ctx, c); err != nil {
+		if c.Conversation == 0 {
+			return tool(ctx, c, args)
+		}
+		ctx, release, err := s.holdSharing(ctx, c.Conversation)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		if err := s.stillPrivate(ctx, c, refused); err != nil {
 			return nil, err
 		}
 		result, err := tool(ctx, c, args)
 		if err != nil {
 			return nil, err
 		}
-		if err := s.fileSourcesPrivate(ctx, c); err != nil {
+		if marks {
+			marked, err := conversations.MarkOwnerOnly(ctx, s.o.DB, c.Conversation)
+			if err != nil {
+				return nil, err
+			}
+			if !marked {
+				return nil, refused
+			}
+		}
+		if err := s.stillPrivate(ctx, c, refused); err != nil {
 			return nil, err
 		}
 		return result, nil
 	}
 }
 
-func (s *Service) fileSourcesPrivate(ctx context.Context, c *call) error {
-	if c.Conversation == 0 {
-		return nil
-	}
-	refused := &Refusal{Status: http.StatusForbidden, Code: apierr.CodeConversationFileSourcesPrivate,
-		Message: "file sources are off in a conversation that anyone else can read: their text is private to the person who connected them"}
+func (s *Service) stillPrivate(ctx context.Context, c *call, refused *Refusal) error {
 	p, err := conversations.PrivatePrincipalOf(ctx, s.o.DB, c.Conversation)
 	if errors.Is(err, conversations.ErrInactive) || (err == nil && (c.Workspace != p.Workspace || c.User != p.User)) {
 		return refused

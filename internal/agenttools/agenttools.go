@@ -196,9 +196,9 @@ func New(o Options) *Service {
 		"app_catalog":          s.appCatalog,
 		"list_apps":            s.listApps,
 		"list_integrations":    s.listIntegrations,
-		"list_file_sources":    s.ownFileSources(s.listFileSources),
-		"search_files":         s.ownFileSources(s.searchFiles),
-		"read_file":            s.ownFileSources(s.readFile),
+		"list_file_sources":    s.listOnlyForOwner(s.listFileSources),
+		"search_files":         s.readOnlyForOwner(s.searchFiles),
+		"read_file":            s.readOnlyForOwner(s.readFile),
 
 		"list_computer_folders": s.computerFolderTool,
 		"list_computer_files":   s.listComputerFiles,
@@ -366,6 +366,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer release()
+		r = r.WithContext(context.WithValue(r.Context(), sharingHeld{}, id))
 	}
 	p, err := s.Authorize(r)
 	var refusal *Refusal

@@ -631,6 +631,9 @@ func (notReadyBrowser) Call(context.Context, int64, int64, int64, string, json.R
 
 func TestForTurnsKeepsARefusalsCode(t *testing.T) {
 	f := newFixture(t)
+	if _, err := f.db.Exec(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title) VALUES (1, ?, ?, 901, '')`, f.wsA, f.userA); err != nil {
+		t.Fatal(err)
+	}
 	tools := agenttools.New(agenttools.Options{DB: f.db, Browser: notReadyBrowser{}})
 	h := ForTurns("test", f.callerA, tools, true)
 	_, isError, text := callTool(t, h, "any-turn-token", "browser_tabs", map[string]any{})

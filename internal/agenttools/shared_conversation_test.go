@@ -46,7 +46,7 @@ func TestToolsComeBackWhenTheLastParticipantLeavesAndStayForReaders(t *testing.T
 
 	w.share(w.aliceConv, w.bob, "viewer")
 	w.ok(w.aliceConv, "list_spaces", map[string]any{})
-	w.ok(w.aliceConv, "browser_tabs", map[string]any{})
+	w.ok(w.aliceConv, "browser_tabs", map[string]any{"browser": "testing"})
 
 	w.exec(`UPDATE conversation_members SET role = 'participant' WHERE conversation_id = ?`, w.aliceConv)
 	w.status(http.StatusForbidden, w.aliceConv, "list_spaces", map[string]any{})
@@ -56,8 +56,9 @@ func TestToolsComeBackWhenTheLastParticipantLeavesAndStayForReaders(t *testing.T
 	// Model the conversation service confirming no shared turns remain.
 	w.exec(`UPDATE conversations SET tools_held = 0 WHERE id = ?`, w.aliceConv)
 	w.ok(w.aliceConv, "list_spaces", map[string]any{})
-	if len(rec.calls) != 1 {
-		t.Fatalf("browser calls = %v, want only the one before and after", rec.calls)
+	w.ok(w.aliceConv, "browser_tabs", map[string]any{})
+	if len(rec.calls) != 2 {
+		t.Fatalf("browser calls = %v, want only the testing browser's while readers had the conversation and the personal one after they left", rec.calls)
 	}
 }
 

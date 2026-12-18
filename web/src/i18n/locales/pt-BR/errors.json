@@ -286,6 +286,7 @@
     "conversation_shared_cli": "Uma conversa do Claude Code, Codex ou Grok não pode ser compartilhada para que outros escrevam nela: suas respostas usam o login do próprio dono. Escolha outro modelo antes.",
     "conversation_shared_tools": "As ferramentas ficam desativadas numa conversa em que outras pessoas podem escrever.",
     "conversation_file_sources_private": "As fontes de arquivos ficam desativadas numa conversa que outras pessoas podem ler: o texto delas é privado de quem as conectou.",
+    "conversation_browser_private": "O navegador pessoal não pode ser lido numa conversa que outras pessoas podem ler: as páginas dele são privadas de quem está conectado.",
     "conversation_moved": "Esta conversa mudou enquanto você escolhia: confira a resposta mais recente e tente de novo.",
     "model_unavailable": "Esse modelo não pode ser usado agora: conecte a conta dele ou escolha outro.",
     "agent_off": "O agente está desativado neste servidor.",

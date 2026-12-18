@@ -971,16 +971,19 @@ func (s *Service) handleMessages(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	msgs, err := rt.Messages(r.Context(), c.agentID)
+	var msgs []agentrt.Message
+	var err error
+	if c.Role == RoleOwner {
+		msgs, err = rt.Messages(r.Context(), c.agentID)
+	} else {
+		msgs, err = s.readerMessages(r.Context(), rt, c)
+	}
 	if err != nil {
 		conversationError(w, r, c, err)
 		return
 	}
 	if !s.stillReadable(w, r, c) {
 		return
-	}
-	if c.Role != RoleOwner {
-		msgs = withoutToolResults(msgs)
 	}
 	if msgs == nil {
 		msgs = []agentrt.Message{}

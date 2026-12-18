@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 )
@@ -220,6 +221,15 @@ func sharedHistorySnippet(ctx context.Context, rt Runtime, agentID int64, match 
 }
 
 func searchableTexts(raw json.RawMessage) ([]string, error) {
+	messages, err := readableMessages(raw)
+	texts := make([]string, len(messages))
+	for i, m := range messages {
+		texts[i] = m.Text
+	}
+	return texts, err
+}
+
+func readableMessages(raw json.RawMessage) ([]agentrt.Message, error) {
 	var entry struct {
 		Kind  string          `json:"kind"`
 		Data  json.RawMessage `json:"data"`
@@ -242,18 +252,82 @@ func searchableTexts(raw json.RawMessage) ([]string, error) {
 			return nil, err
 		}
 	}
-	var out []string
+	var out []agentrt.Message
+	if entry.Kind == compactionKind {
+		return out, nil
+	}
 	for _, m := range entry.Model {
 		switch {
 		case m.Role != "user" && m.Role != "assistant":
 		case m.Role == "user" && input.Text != nil:
-			out = append(out, *input.Text)
+			out = append(out, agentrt.Message{Role: m.Role, Text: *input.Text})
 		case m.Role == "user" && (len(input.Attached) != 0 || len(input.Files) != 0 || input.Private):
 		default:
-			out = append(out, contentText(m.Content))
+			out = append(out, agentrt.Message{Role: m.Role, Text: contentText(m.Content)})
 		}
 	}
 	return out, nil
+}
+
+func (s *Service) holdsOwnerOnlyResults(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
+	if held, err := holdsOwnerOnly(ctx, s.db, c.ID); held || err != nil {
+		return held, err
+	}
+	return s.matchEntries(ctx, rt, c, func(_ context.Context, e entryView) (bool, error) {
+		return e.readsFileSource(), nil
+	})
+}
+
+func (s *Service) readerMessages(ctx context.Context, rt Runtime, c Conversation) ([]agentrt.Message, error) {
+	private, err := s.holdsOwnerOnlyResults(ctx, rt, c)
+	if err != nil {
+		return nil, err
+	}
+	if !private {
+		msgs, err := rt.Messages(ctx, c.agentID)
+		return withoutToolResults(msgs), err
+	}
+	return s.entryMessages(ctx, rt, c)
+}
+
+func withoutToolResults(msgs []agentrt.Message) []agentrt.Message {
+	return slices.DeleteFunc(slices.Clone(msgs), func(m agentrt.Message) bool { return m.Role == "toolResult" })
+}
+
+func (s *Service) entryMessages(ctx context.Context, rt Runtime, c Conversation) ([]agentrt.Message, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.exportTimeout)
+	defer cancel()
+	var newestFirst []agentrt.Message
+	var before int64
+	for {
+		entries, more, err := s.exportPageOf(ctx, rt, c, before)
+		if err != nil {
+			return nil, err
+		}
+		for _, raw := range slices.Backward(entries) {
+			messages, err := readableMessages(raw)
+			if err != nil {
+				return nil, err
+			}
+			for _, m := range slices.Backward(messages) {
+				if strings.TrimSpace(m.Text) != "" {
+					newestFirst = append(newestFirst, m)
+				}
+			}
+		}
+		if !more {
+			slices.Reverse(newestFirst)
+			return newestFirst, nil
+		}
+		if len(entries) == 0 {
+			return nil, ErrNoTranscript
+		}
+		first, err := entryID(entries[0])
+		if err != nil || first < 1 || (before != 0 && first >= before) {
+			return nil, ErrNoTranscript
+		}
+		before = first
+	}
 }
 
 func contentText(content json.RawMessage) string {
