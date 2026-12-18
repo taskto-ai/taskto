@@ -99,13 +99,14 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 	if display == nil {
 		display = DiscoverDisplay
 	}
-	chrome, chromeDetail := o.Chrome, ""
-	if chrome == "" {
-		var err error
-		chrome, err = browser.FindChrome("", os.Getenv("PATH"))
-		chromeDetail = browser.ChromeDetail(err)
-	}
-	host := &browser.DesktopHost{State: o.State, StateRoot: o.StateRoot, Chrome: chrome, Display: display, Filtered: true}
+	found := sync.OnceValues(func() (string, string) {
+		if o.Chrome != "" {
+			return o.Chrome, ""
+		}
+		chrome, err := browser.FindChrome("", os.Getenv("PATH"))
+		return chrome, browser.ChromeDetail(err)
+	})
+	host := &browser.DesktopHost{State: o.State, StateRoot: o.StateRoot, Locate: func() string { chrome, _ := found(); return chrome }, Display: display, Filtered: true}
 	b, stop, err := o.Browsers(NodeBrowserSpec{Host: host, Filter: browser.FilterConfig{AllowLAN: o.AllowLAN}})
 	if err != nil {
 		_ = link.Close()
@@ -117,7 +118,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 	}
 	cleanup := sync.OnceFunc(func() { runStopHook(stop, time.After(limit)) })
 	defer cleanup()
-	handler, err := browser.NewNodeHandler(b, o.Account, nodeReason(b, display), browser.WithChromeDetail(func(context.Context, browser.Kind) string { return chromeDetail }))
+	handler, err := browser.NewNodeHandler(b, o.Account, nodeReason(b, display), browser.WithChromeDetail(func(context.Context, browser.Kind) string { _, detail := found(); return detail }))
 	if err != nil {
 		_ = link.Close()
 		return err

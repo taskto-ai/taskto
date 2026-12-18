@@ -43,10 +43,14 @@ type DesktopHost struct {
 	State     string
 	StateRoot *os.Root
 	Chrome    string
+	Locate    func() string
 	Path      string
 	Grace     time.Duration
 	Display   func() ([]string, error)
 	Filtered  bool
+
+	located sync.Once
+	found   string
 
 	mu   sync.Mutex
 	held map[Kind]*launch
@@ -59,9 +63,17 @@ func (d *DesktopHost) path() string {
 	return defaultDesktopPath
 }
 
+func (d *DesktopHost) chrome() string {
+	if d.Chrome == "" && d.Locate != nil {
+		d.located.Do(func() { d.found = d.Locate() })
+		return d.found
+	}
+	return d.Chrome
+}
+
 func (d *DesktopHost) Bin(prog Program) string {
 	if prog == Chromium {
-		return d.Chrome
+		return d.chrome()
 	}
 	return ""
 }
@@ -163,7 +175,7 @@ func (d *DesktopHost) prepare(kind Kind) (*os.Root, Paths, error) {
 
 func (d *DesktopHost) Start(a cliowner.Account, spec ProcSpec, extra []*os.File) (*exec.Cmd, error) {
 	switch {
-	case spec.Program != Chromium || !spec.Kind.Valid() || d.Chrome == "":
+	case spec.Program != Chromium || !spec.Kind.Valid() || d.chrome() == "":
 		return nil, ErrUnavailable
 	case !a.Valid():
 		return nil, errors.New("invalid account")
@@ -196,7 +208,7 @@ func (d *DesktopHost) launch(l *launch, kind Kind, display, netFlags []string, e
 		return nil, err
 	}
 	defer br.Close()
-	chrome, err := trustedChrome(d.Chrome)
+	chrome, err := trustedChrome(d.chrome())
 	if err != nil {
 		return nil, err
 	}
