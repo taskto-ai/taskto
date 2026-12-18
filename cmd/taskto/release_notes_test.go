@@ -134,6 +134,29 @@ func TestReleaseBodyDropsAListThatWouldPassGitHubsLimit(t *testing.T) {
 	}
 }
 
+func TestReleaseBodyRefusesAChangelogThatPassesTheLimitByItself(t *testing.T) {
+	needTools(t, "bash", "tr")
+	script, _ := filepath.Abs(filepath.Join("..", "..", ".github", "scripts", "release-body.sh"))
+	file := filepath.Join(t.TempDir(), "list.md")
+	list := "## Features\n\n* feat: icons by @a in https://github.com/o/r/pull/4\n\n**Full Changelog**: https://github.com/o/r/compare/v0.1.0...v1.0.0\n"
+	if err := os.WriteFile(file, []byte(list), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	head := len("## What's new\n\n" + highlightsBegin + "\n\n" + highlightsEnd + "\n\n")
+	for name, size := range map[string]int{"the changelog alone": 200, "the changelog and the fallback line": 150 - head} {
+		cmd := exec.Command("bash", script, file)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "MANUAL_UPGRADE=false", "CHANGELOG=" + strings.Repeat("a", size), "RELEASE_BODY_LIMIT=150"}
+		var stdout strings.Builder
+		cmd.Stdout = &stdout
+		if err := cmd.Run(); err == nil {
+			t.Errorf("%s over the limit: the script succeeded", name)
+		}
+		if stdout.Len() != 0 {
+			t.Errorf("%s over the limit: the script printed %d bytes of a body", name, stdout.Len())
+		}
+	}
+}
+
 func TestReleaseBodyOfAManualUpgradeStartsWithTheMarker(t *testing.T) {
 	got := runReleaseBody(t, "", "MANUAL_UPGRADE=true", "CHANGELOG=Faster search.", "NOTES=Add TASKTO_X to .env.")
 	want := "manual-upgrade: true\n\n## What's new\n\n" + highlightsBegin + "\nFaster search.\n" + highlightsEnd + "\n\n## For server operators\n\nAdd TASKTO_X to .env.\n\n"
