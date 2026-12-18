@@ -15,7 +15,10 @@ export function WorkspaceDirectoryTab({ workspace }: { workspace: number }) {
     const answer = await api<WorkspaceDirectory>(workspaceDirectoryPath(workspace))
     return mine() ? answer : null
   }, [workspace])
-  const rows = directory.error ? undefined : directory.data?.workspaces.map((entry, index) => ({ ...entry, index }))
+  const rows =
+    directory.error || directory.loading
+      ? undefined
+      : directory.data?.workspaces.map((entry, index) => ({ ...entry, index }))
   return (
     <SettingsTab
       title={t('settings.tabs.workspaceDirectory')}
@@ -27,7 +30,7 @@ export function WorkspaceDirectoryTab({ workspace }: { workspace: number }) {
       }
     >
       <Alert error={directory.error} />
-      {directory.data === undefined && !directory.error && <Loading lines={4} />}
+      {directory.loading && <Loading lines={4} />}
       {rows && rows.length === 0 && <EmptyState title={t('settings.workspaceDirectory.empty')} />}
       {rows && rows.length > 0 && (
         <Table

@@ -53,7 +53,18 @@ const workspaceTabs = [
   'integration-approvals',
   'integration-events',
 ]
-const server = ['status', 'capacity', 'workspaces', 'email', 'signin', 'retention', 'network', 'agents', 'speech', 'setup']
+const server = [
+  'status',
+  'capacity',
+  'workspaces',
+  'email',
+  'signin',
+  'retention',
+  'network',
+  'agents',
+  'speech',
+  'setup',
+]
 const ids = (area: string, tabs: string[]) => tabs.map((tab) => `settings:${area}:${tab}`)
 
 test('settings discovery follows the member, admin and operator gates', () => {

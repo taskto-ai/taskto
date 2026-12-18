@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Me, Workspace, WorkspaceDirectory } from '../api'
 import { setPreferences } from '../i18n'
@@ -39,7 +39,7 @@ test('the operator sees each workspace with its date, members and shared spaces'
   show({
     workspaces: [
       { name: 'Home', created_at: '2026-12-01T09:00:00.000Z', members: 12, shared_spaces: 4 },
-      { name: 'Finance', created_at: '2026-12-10T14:30:00.000Z', members: 3, shared_spaces: 0 },
+      { name: 'Finance', created_at: '2026-12-10T12:00:00.000Z', members: 3, shared_spaces: 0 },
     ],
   })
   const table = await screen.findByRole('table', { name: 'Workspaces on this server' })
@@ -83,3 +83,37 @@ test('a refused request shows its error and no table', async () => {
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(screen.queryByRole('table')).toBeNull()
 })
+
+test('a refresh refused after a load, then tried again, never shows the old directory', async () => {
+  const answers = [
+    () =>
+      Promise.resolve(
+        json(200, {
+          workspaces: [{ name: 'Home', created_at: '2026-12-01T12:00:00.000Z', members: 1, shared_spaces: 0 }],
+        }),
+      ),
+    () => Promise.resolve(json(403, { error: 'operator only', code: 'operator_only' })),
+    () => new Promise<Response>(() => {}),
+  ]
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => (answers.shift() ?? answers[answers.length - 1])()),
+  )
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="workspaces" />)
+  await screen.findByRole('table', { name: 'Workspaces on this server' })
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.queryByRole('table')).toBeNull()
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement).disabled).toBe(false),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement).disabled).toBe(true),
+  )
+  expect(screen.queryByRole('table')).toBeNull()
+})
+
+function json(status: number, body: unknown) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}

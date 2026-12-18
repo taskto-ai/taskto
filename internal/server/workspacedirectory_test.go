@@ -140,3 +140,12 @@ func TestWorkspaceDirectoryAnswersWithNothingBeyondTheFourFigures(t *testing.T) 
 		}
 	}
 }
+
+func TestWorkspaceDirectoryRefusesADisabledOperatorsKeptSession(t *testing.T) {
+	s := newStack(t)
+	s.exec(`UPDATE users SET disabled_at = '2026-01-01T00:00:00.000Z' WHERE id = ?`, s.alice.id)
+	code, body := s.browser(s.alice.cookie, http.MethodGet, directoryPath(s.one), nil)
+	if code != http.StatusUnauthorized || body["code"] != "not_logged_in" || body["workspaces"] != nil {
+		t.Fatalf("a disabled operator's kept session: %d %v", code, body)
+	}
+}
