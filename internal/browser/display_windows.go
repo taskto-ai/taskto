@@ -56,3 +56,5 @@ func windowsDisplay() bool {
 	desk, _, _ := desktop.Call(uintptr(windows.GetCurrentThreadId()))
 	return interactiveDesktop(id, *state, objectName(ws), objectName(desk))
 }
+
+func WindowsDisplay() bool { return windowsDisplay() }

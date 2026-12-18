@@ -41,9 +41,14 @@
 > run: `gate-process` and `node-session` (the supervisor says over the control pipe whether it
 > is running the gate and the node in the person's session, so both fail while nobody is signed
 > in) and `node-state` (the person's `taskto\node` folder under their Local AppData, as the supervisor resolves it with the person's token so a redirected folder is the one checked, is absent or theirs and
-> private; it fails while nobody is signed in). Not built yet: the doctor's state in the web app (the server learns nothing of a
-> computer's doctor yet), the live probe that the person's token cannot open the node, and the
-> checks of the window station, Chrome and Git for Windows. A Windows
+> private; it fails while nobody is signed in). Settings → Computers shows the doctor's lines ([paired-computers.md](paired-computers.md)). Four more
+> lines are built, in the protected install's doctor and, apart from the first, in the user mode's: `process-protection`
+> (a live probe, elevated runs only, since the control pipe is the administrators': the supervisor asks, with a one-byte `P` request, and answers
+> `1`, `2`, `0` or `3` (held, broken, no node running, could not run). It runs the probe itself, impersonating the person's own session token on a thread, and
+> `2` is when that token can open the node's process for `PROCESS_VM_WRITE`, `PROCESS_DUP_HANDLE` or `PROCESS_QUERY_LIMITED_INFORMATION`, or any of its threads for `THREAD_SUSPEND_RESUME` or
+> `THREAD_SET_CONTEXT`; the doctor says `failed` for `2`, `ok` for `1` and `not-checked` for any other answer or no answer, and `needs-admin` for an ordinary run), `desktop` (the session has the interactive window station and desktop the browser needs),
+> `chrome` (found and passing the trusted-program check) and `git` (Git for Windows' `cmd\git.exe` and `bin\bash.exe` found in one
+> trusted install folder); the last three are `not-checked`, never `failed`, when missing. A Windows
 > end-to-end test (the default install, the service running and starting its programs, a pairing
 > attempt through the control pipe, a second install
 > refused, update twice, uninstall that removes only the recorded account) runs on

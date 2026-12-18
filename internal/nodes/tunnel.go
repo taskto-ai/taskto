@@ -30,6 +30,7 @@ const (
 	tunnelHealthWait  = 5 * time.Second
 	tunnelPoll        = 5 * time.Second
 	tunnelTouchEvery  = time.Minute
+	doctorEvery       = 15 * time.Minute
 	tunnelPingAfter   = 30 * time.Second
 	tunnelPingWait    = 10 * time.Second
 	tunnelUpgradeWait = 15 * time.Second
@@ -617,6 +618,7 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 	tick := time.NewTicker(s.poll)
 	defer tick.Stop()
 	lastTouch := s.now()
+	lastDoctor := lastTouch
 	for {
 		select {
 		case result := <-health:
@@ -628,12 +630,18 @@ func (s *Service) serve(base context.Context, e *Reservation) {
 			s.recordGrace(ctx, e.node, e.user, result.grace, result.known)
 			s.queueWake(ctx, e.node, e.user)
 			s.queueJobChecks(ctx, e.node, e.user)
+			s.queueDoctor(e)
+			lastDoctor = s.now()
 		case <-tick.C:
 			live, err := s.liveAt(ctx, e.node, e.user, e.epochs)
 			if err != nil {
 				s.at("poll-read-failed")
 			} else if !live {
 				return
+			}
+			if health == nil && s.now().Sub(lastDoctor) >= doctorEvery {
+				s.queueDoctor(e)
+				lastDoctor = s.now()
 			}
 			if s.now().Sub(lastTouch) >= s.touchGap {
 				s.at("keepalive")

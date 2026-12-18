@@ -1,5 +1,14 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { ApiError, api, type ComputerNode, forAccount, type NodeList, type NodePairing, type Workspace } from '../api'
+import {
+  ApiError,
+  api,
+  type ComputerDoctor,
+  type ComputerNode,
+  forAccount,
+  type NodeList,
+  type NodePairing,
+  type Workspace,
+} from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { onSessionChange, sameLogin } from '../session'
@@ -15,6 +24,7 @@ import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
+import { ComputerChecks } from './ComputerChecks'
 import { ComputerFolders } from './ComputerFolders'
 import { ComputerJobs } from './ComputerJobs'
 import { Alert, CopyButton, FormError, Loading, SettingsTab, useAction } from './parts'
@@ -23,7 +33,12 @@ import './Computers.css'
 
 export { useReauth }
 
-type Open = { kind: 'pair' } | { kind: 'review' | 'rename' | 'workspaces' | 'folders'; node: ComputerNode }
+type Open = { kind: 'pair' } | { kind: 'review' | 'rename' | 'workspaces' | 'folders' | 'checks'; node: ComputerNode }
+
+function newer(a: ComputerDoctor | undefined, b: ComputerDoctor | null): ComputerDoctor | null {
+  if (!a) return b
+  return !b || Date.parse(a.read_at) >= Date.parse(b.read_at) ? a : b
+}
 
 function useConnection() {
   const t = useT()
@@ -80,6 +95,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
   const nodes = useLoad(() => api<NodeList>('/api/me/nodes', { headers: forAccount(user) }), [])
   const rows = nodes.data?.nodes
   const [open, setOpen] = useState<Open | null>(null)
+  const [checked, setChecked] = useState<Record<number, ComputerDoctor>>({})
   const [pairingUntil, setPairingUntil] = useState(0)
   const action = useAction()
   const [confirmDialog, confirm, dismissConfirm] = useConfirm()
@@ -222,6 +238,7 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
                         <>
                           <Act node={node} word="workspaces" onClick={() => show({ kind: 'workspaces', node })} />
                           <Act node={node} word="folders" onClick={() => show({ kind: 'folders', node })} />
+                          <Act node={node} word="checks" onClick={() => show({ kind: 'checks', node })} />
                         </>
                       ) : (
                         <Act node={node} word="review" primary onClick={() => show({ kind: 'review', node })} />
@@ -251,6 +268,14 @@ export function ComputersTab({ user, workspaces }: { user: number; workspaces: W
         <WorkspacesDialog node={open.node} all={workspaces} off={off} refresh={nodes.reload} onClose={close} />
       )}
       {open?.kind === 'folders' && <ComputerFolders node={open.node} user={user} onClose={close} />}
+      {open?.kind === 'checks' && (
+        <ComputerChecks
+          node={{ ...open.node, doctor: newer(checked[open.node.id], open.node.doctor) }}
+          user={user}
+          onChecked={(doctor) => setChecked((all) => ({ ...all, [open.node.id]: doctor }))}
+          onClose={close}
+        />
+      )}
       {confirmDialog}
     </SettingsTab>
   )
@@ -264,13 +289,13 @@ function Act({
   onClick,
 }: {
   node: ComputerNode
-  word: 'workspaces' | 'folders' | 'review' | 'rename' | 'remove' | 'reject'
+  word: 'workspaces' | 'folders' | 'checks' | 'review' | 'rename' | 'remove' | 'reject'
   primary?: boolean
   disabled?: boolean
   onClick: () => void
 }) {
   const t = useT()
-  const text = t(`settings.computers.${word}`)
+  const text = word === 'checks' ? t('settings.computers.checks.action') : t(`settings.computers.${word}`)
   return (
     <Button
       size="sm"

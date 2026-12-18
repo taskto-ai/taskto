@@ -34,6 +34,7 @@ const laptop: ComputerNode = {
   online: true,
   last_seen_at: '2026-12-03T10:00:00.000Z',
   last_address: null,
+  doctor: null,
 }
 
 const job = (over: Partial<NodeJob>): NodeJob => ({

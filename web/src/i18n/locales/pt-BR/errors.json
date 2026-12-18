@@ -666,6 +666,7 @@
     "node_no_workspaces": "Este computador ainda não atende nenhum espaço de trabalho, então o servidor recusa a conexão dele até que um seja escolhido.",
     "node_not_found": "Esse computador não é um dos seus, ou não está mais pareado.",
     "node_offline": "Esse computador não está conectado agora.",
+    "node_doctor_unavailable": "Esse computador não enviou as verificações. Atualize o programa nele, ou tente de novo.",
     "node_folder_not_found": "Essa pasta não é compartilhada por um dos seus computadores.",
     "node_folder_changed": "Seu computador oferece essa pasta de outro jeito agora. Veja de novo antes de compartilhar.",
     "node_workspace_removed": "Este computador não atende mais este espaço de trabalho.",

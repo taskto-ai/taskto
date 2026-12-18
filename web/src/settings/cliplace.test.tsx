@@ -61,6 +61,7 @@ const computer = (extra: Partial<ComputerNode> = {}): ComputerNode => ({
   online: false,
   last_seen_at: null,
   last_address: null,
+  doctor: null,
   ...extra,
 })
 

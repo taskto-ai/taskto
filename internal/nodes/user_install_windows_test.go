@@ -290,9 +290,14 @@ func TestWindowsUserDoctorSaysOkForAHealthyInstallAndNotCheckedForWhatItCannotSe
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	for _, line := range []string{"ok install-kind\n", "ok not-privileged\n", "ok program\n", "ok service\n", "ok state\n", "not-checked credential\n", "not-checked tunnel\n", "not-checked chrome\n", "not-checked server\n"} {
+	for _, line := range []string{"ok install-kind\n", "ok not-privileged\n", "ok program\n", "ok service\n", "ok state\n", "not-checked credential\n", "not-checked tunnel\n", "not-checked server\n"} {
 		if !strings.Contains(out, line) {
 			t.Errorf("doctor did not say %q:\n%s", line, out)
+		}
+	}
+	for _, code := range []string{"chrome", "desktop", "git"} {
+		if !strings.Contains(out, "ok "+code+"\n") && !strings.Contains(out, "not-checked "+code+"\n") {
+			t.Errorf("doctor did not say ok or not-checked for %s:\n%s", code, out)
 		}
 	}
 	if strings.Contains(out, "warning") {

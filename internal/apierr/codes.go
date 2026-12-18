@@ -84,6 +84,7 @@ const (
 	CodeNodeNoWorkspaces        Code = "node_no_workspaces"
 	CodeNodeNotFound            Code = "node_not_found"
 	CodeNodeOffline             Code = "node_offline"
+	CodeNodeDoctorUnavailable   Code = "node_doctor_unavailable"
 	CodeNodeFolderNotFound      Code = "node_folder_not_found"
 	CodeNodeFolderChanged       Code = "node_folder_changed"
 	CodeNodeWorkspaceRemoved    Code = "node_workspace_removed"

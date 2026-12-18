@@ -42,6 +42,7 @@ func writeEvent(e Event) {
 
 type Health struct {
 	gate, node atomic.Bool
+	probe      atomic.Pointer[func() byte]
 	localData  atomic.Pointer[string]
 }
 
@@ -84,6 +85,8 @@ func Answer(request []byte) ([]byte, bool) {
 		return StatusReply(), true
 	case LocalRequest:
 		return localReply(), true
+	case ProtectionRequest:
+		return protectionReply(), true
 	}
 	return nil, false
 }

@@ -46,6 +46,7 @@ const node = (over: Partial<ComputerNode>): ComputerNode => ({
   online: false,
   last_seen_at: null,
   last_address: null,
+  doctor: null,
   ...over,
 })
 const reads = (calls: { method: string; path: string }[]) =>

@@ -405,6 +405,10 @@ type doctorLine struct {
 	run  func() (checked bool, err error)
 }
 
+func found(look func() error) func() (bool, error) {
+	return func() (bool, error) { return look() == nil, nil }
+}
+
 func DoctorNode(out io.Writer) error {
 	state, err := OpenNodeState()
 	if err != nil {
@@ -433,7 +437,9 @@ func (i userInstaller) doctor(out io.Writer) error {
 			return true, errDoctorCredential
 		}},
 		{"tunnel", func() (bool, error) { return i.checkTunnel(store) }},
-		{"chrome", nil},
+		{"chrome", found(WindowsChromeFound)},
+		{"desktop", found(WindowsDisplayFound)},
+		{"git", found(GitForWindows)},
 		{"keep-awake", nil},
 		{"update", nil},
 		{"server", nil},

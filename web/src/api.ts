@@ -656,6 +656,7 @@ export type DeskList = Gen.DeskList
 export type DeskLayoutWrite = Gen.DeskLayoutWrite
 export type DeskChanged = { error: string; code: 'desk_changed'; current: Desk }
 export type ComputerNode = Gen.ComputerNode
+export type ComputerDoctor = Gen.ComputerDoctor
 export type NodeList = Gen.NodeList
 export type NodeFolders = Gen.NodeFolders
 export type NodeFolder = Gen.NodesNodeFolder

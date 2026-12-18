@@ -82,3 +82,39 @@ func TestAnswerServesOnlyTheTwoOneByteQueries(t *testing.T) {
 		t.Fatal("a path over the limit was sent")
 	}
 }
+
+func TestProtectionReplyIsTheSupervisorsOwnAnswerAndOnlyWhileTheNodeRuns(t *testing.T) {
+	defer func() { health.node.Store(false); health.probe.Store(nil) }()
+	probe := func() byte { return ProtectionHolds }
+	health.probe.Store(&probe)
+	health.node.Store(false)
+	if v, ok := DecodeProtection(protectionReply()); !ok || v != ProtectionNone {
+		t.Fatal("a stopped node has an answer", v, ok)
+	}
+	health.node.Store(true)
+	if reply, ok := Answer([]byte{ProtectionRequest}); !ok || string(reply) != "P1" {
+		t.Fatalf("%q %v", reply, ok)
+	}
+	for _, bad := range [][]byte{nil, {'S', '1'}, {'P'}, {'P', '4'}, {'P', '/'}, {'P', '1', '1'}} {
+		if _, ok := DecodeProtection(bad); ok {
+			t.Errorf("%q decoded", bad)
+		}
+	}
+}
+
+func TestProbeAccessSaysBrokenWhenTheProcessOrAThreadOpens(t *testing.T) {
+	threads := func(uint32) ([]uint32, error) { return []uint32{1, 2}, nil }
+	no := func(uint32) bool { return false }
+	if probeAccess(9, no, threads, no) != ProtectionHolds {
+		t.Fatal("a closed node was not held")
+	}
+	if probeAccess(9, func(uint32) bool { return true }, threads, no) != ProtectionBroken {
+		t.Fatal("an openable process passed")
+	}
+	if probeAccess(9, no, threads, func(id uint32) bool { return id == 2 }) != ProtectionBroken {
+		t.Fatal("an openable thread passed")
+	}
+	if probeAccess(9, no, func(uint32) ([]uint32, error) { return nil, nil }, no) != ProtectionUnknown {
+		t.Fatal("no threads read was an answer")
+	}
+}

@@ -1026,6 +1026,12 @@ export type Comment = {
   mentions: BoardsMentionedPerson[]
 }
 
+export type ComputerDoctor = {
+  read_at: string
+  stale: boolean
+  checks: NodesDoctorLine[]
+}
+
 export type ComputerNode = {
   id: number
   name: string
@@ -1041,6 +1047,7 @@ export type ComputerNode = {
   online: boolean
   last_seen_at: string | null
   last_address: string | null
+  doctor: ComputerDoctor | null
 }
 
 export type ContinueModels = {
@@ -1763,6 +1770,11 @@ export type NodeWaitList = {
 export type NodeWaitOffer = {
   node: number
   name: string
+}
+
+export type NodesDoctorLine = {
+  check: string
+  state: string
 }
 
 export type NodesNodeFolder = {
