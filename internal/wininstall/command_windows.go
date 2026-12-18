@@ -29,20 +29,24 @@ func Present() (bool, error) {
 	return true, nil
 }
 
-func InstalledPerson() (*windows.SID, error) {
+func InstalledAccounts() (person, gate *windows.SID, err error) {
 	r, err := Machine()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	i, a, err := r.Read()
 	if err != nil || (i.Phase != "prepared" && i.Phase != "done") || !a.valid() {
-		return nil, ErrState
+		return nil, nil, ErrState
 	}
-	sid, err := windows.StringToSid(a.Person.SID)
+	person, err = windows.StringToSid(a.Person.SID)
 	if err != nil {
-		return nil, ErrState
+		return nil, nil, ErrState
 	}
-	return sid, nil
+	gate, err = windows.StringToSid(a.GateSID)
+	if err != nil {
+		return nil, nil, ErrState
+	}
+	return person, gate, nil
 }
 
 func UpdateLocal(ctx context.Context, replacement string) error {
@@ -54,6 +58,9 @@ func UpdateLocal(ctx context.Context, replacement string) error {
 }
 
 func installedVersion(a Accounts) (string, error) {
+	if err := localGate().migrate(a.GateSID); err != nil {
+		return "", err
+	}
 	if err := localGate().verify(a.GateSID, false); err != nil {
 		return "", err
 	}

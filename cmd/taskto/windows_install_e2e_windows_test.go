@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unsafe"
@@ -148,6 +149,101 @@ func failedChecks(out string) []string {
 	return failed
 }
 
+func observeChildren(t *testing.T) (observed func() []uint32, stop func()) {
+	t.Helper()
+	var mu sync.Mutex
+	seen := map[uint32]bool{}
+	done := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		for {
+			if m, err := mgr.Connect(); err == nil {
+				if s, err := m.OpenService("taskto-node"); err == nil {
+					if status, err := s.Query(); err == nil && status.ProcessId != 0 {
+						snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+						if err == nil {
+							entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+							for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+								if entry.ParentProcessID == status.ProcessId && strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), "taskto.exe") {
+									mu.Lock()
+									seen[entry.ProcessID] = true
+									mu.Unlock()
+								}
+							}
+							_ = windows.CloseHandle(snapshot)
+						}
+					}
+					_ = s.Close()
+				}
+				_ = m.Disconnect()
+			}
+			select {
+			case <-done:
+				return
+			case <-time.After(200 * time.Millisecond):
+			}
+		}
+	}()
+	observed = func() []uint32 {
+		mu.Lock()
+		defer mu.Unlock()
+		var ids []uint32
+		for id := range seen {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return observed, func() { close(done); <-finished }
+}
+
+func serviceProcess(t *testing.T) uint32 {
+	t.Helper()
+	m, err := mgr.Connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = m.Disconnect() }()
+	s, err := m.OpenService("taskto-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	status, err := s.Query()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return status.ProcessId
+}
+
+func programIDs(t *testing.T, match func(windows.ProcessEntry32) bool) []uint32 {
+	t.Helper()
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = windows.CloseHandle(snapshot) }()
+	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	var ids []uint32
+	for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+		if strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), "taskto.exe") && match(entry) {
+			ids = append(ids, entry.ProcessID)
+		}
+	}
+	return ids
+}
+
+func childPrograms(t *testing.T, parent uint32) []uint32 {
+	t.Helper()
+	return programIDs(t, func(e windows.ProcessEntry32) bool { return e.ParentProcessID == parent })
+}
+
+func logSessions(t *testing.T) {
+	t.Helper()
+	out, _ := exec.Command("query", "session").CombinedOutput()
+	t.Logf("sessions:\n%s", out)
+}
+
 func waitRunning(t *testing.T) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
@@ -212,6 +308,19 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 	if installed == "" || !recordsExist(t) {
 		t.Fatal("an install must leave the account and its records")
 	}
+	logSessions(t)
+	observed, stopObserving := observeChildren(t)
+	defer func() { defer func() { _ = recover() }(); stopObserving() }()
+	servicePID := serviceProcess(t)
+	deadline := time.Now().Add(60 * time.Second)
+	for len(childPrograms(t, servicePID)) == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Second)
+	}
+	started := childPrograms(t, servicePID)
+	t.Logf("the service started %d programs", len(started))
+	if os.Getenv("TASKTO_WINDOWS_E2E_EXPECT_PAIR") == "1" && len(started) != 2 {
+		t.Fatalf("the service must start the gate and the node, started %d programs", len(started))
+	}
 	report, code := doctorRun(t, binary)
 	t.Log(report)
 	if failed := failedChecks(report); len(failed) != 1 || failed[0] != "credential" || code == 0 {
@@ -235,6 +344,14 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 
 	if r := inConsole(t, binary, "node", "uninstall"); r.code != 0 {
 		fail("uninstall", r)
+	}
+	stopObserving()
+	children := observed()
+	t.Logf("the service started %d programs over the whole run (on the runner none can start: its interactive token is a full administrator's, which the node refuses; the LocalSystem tests cover the launch)", len(children))
+	for _, id := range children {
+		if left := programIDs(t, func(e windows.ProcessEntry32) bool { return e.ProcessID == id }); len(left) != 0 {
+			t.Fatalf("uninstall left the program %d running", id)
+		}
 	}
 	_, service := serviceState(t)
 	if service || gateAccountExists() || recordsExist(t) {

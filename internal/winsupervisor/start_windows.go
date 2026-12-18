@@ -3,6 +3,7 @@ package winsupervisor
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 	"unsafe"
@@ -51,7 +52,7 @@ func protectedToken(source windows.Token, thread *windows.SecurityAttributes) (w
 	return 0, ErrSession
 }
 
-func suspended(source windows.Token, person, gate *windows.SID, program string, args []string, desktop string) (windows.ProcessInformation, error) {
+func suspended(source windows.Token, person, gate *windows.SID, program string, args []string, desktop string, job windows.Handle) (windows.ProcessInformation, error) {
 	var pi windows.ProcessInformation
 	proc, thread, err := security(person, gate)
 	if err != nil {
@@ -75,13 +76,27 @@ func suspended(source windows.Token, person, gate *windows.SID, program string, 
 	if err != nil || len(line) > 32767 {
 		return pi, ErrSession
 	}
-	var si windows.StartupInfo
+	var si windows.StartupInfoEx
 	si.Cb = uint32(unsafe.Sizeof(si))
 	if desktop != "" {
 		si.Desktop = windows.StringToUTF16Ptr(desktop)
 	}
 	flags := uint32(windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT | windows.DETACHED_PROCESS)
-	err = windows.CreateProcessAsUser(token, windows.StringToUTF16Ptr(program), &line[0], proc, thread, false, flags, &env[0], windows.StringToUTF16Ptr(filepath.Dir(program)), &si, &pi)
+	if job != 0 {
+		attrs, err := windows.NewProcThreadAttributeList(1)
+		if err != nil {
+			return pi, err
+		}
+		defer attrs.Delete()
+		const jobList = 0x0002000d
+		if err := attrs.Update(jobList, unsafe.Pointer(&job), unsafe.Sizeof(job)); err != nil {
+			return pi, err
+		}
+		si.ProcThreadAttributeList = attrs.List()
+		si.Cb = uint32(unsafe.Sizeof(si))
+		flags |= windows.EXTENDED_STARTUPINFO_PRESENT
+	}
+	err = windows.CreateProcessAsUser(token, windows.StringToUTF16Ptr(program), &line[0], proc, thread, false, flags, &env[0], windows.StringToUTF16Ptr(filepath.Dir(program)), &si.StartupInfo, &pi)
 	return pi, err
 }
 
@@ -100,6 +115,28 @@ func stopProcess(pi windows.ProcessInformation) {
 	_ = windows.CloseHandle(pi.Process)
 }
 
+func trustedProgram() (string, *os.File, error) {
+	system, err := winsec.UserSID(windows.GetCurrentProcessToken())
+	if err != nil || !system.IsWellKnown(windows.WinLocalSystemSid) {
+		return "", nil, ErrSession
+	}
+	program, err := installedProgram()
+	if err != nil {
+		return "", nil, err
+	}
+	dir := filepath.Dir(program)
+	for p := dir; filepath.Dir(p) != p; p = filepath.Dir(p) {
+		if err := winsec.CheckOwnedDir(p, system); err != nil {
+			return "", nil, err
+		}
+	}
+	file, err := winsec.OpenOwned(dir, filepath.Base(program), system)
+	if err != nil {
+		return "", nil, err
+	}
+	return program, file, nil
+}
+
 func RunNode(ctx context.Context, session Session, person *windows.SID, gate winpipe.Identity, name string, publish func(context.Context, winpipe.Identity) error) error {
 	if !winpipe.ValidName(name) || publish == nil {
 		return ErrSession
@@ -108,21 +145,7 @@ func RunNode(ctx context.Context, session Session, person *windows.SID, gate win
 	if err != nil || !current.same(session) {
 		return ErrSession
 	}
-	system, err := winsec.UserSID(windows.GetCurrentProcessToken())
-	if err != nil || !system.IsWellKnown(windows.WinLocalSystemSid) {
-		return ErrSession
-	}
-	program, err := installedProgram()
-	if err != nil {
-		return err
-	}
-	dir := filepath.Dir(program)
-	for p := dir; filepath.Dir(p) != p; p = filepath.Dir(p) {
-		if err := winsec.CheckOwnedDir(p, system); err != nil {
-			return err
-		}
-	}
-	file, err := winsec.OpenOwned(dir, filepath.Base(program), system)
+	program, file, err := trustedProgram()
 	if err != nil {
 		return err
 	}
@@ -134,7 +157,12 @@ func RunNode(ctx context.Context, session Session, person *windows.SID, gate win
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	pi, err := suspended(session.Token, person, gate.SID, program, []string{"node", "run", "--pipe", name, "--previous", previous}, `winsta0\default`)
+	job, err := newKillJob()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = windows.CloseHandle(job) }()
+	pi, err := suspended(session.Token, person, gate.SID, program, []string{"node", "run", "--pipe", name, "--previous", previous}, `winsta0\default`, job)
 	if err != nil {
 		return err
 	}

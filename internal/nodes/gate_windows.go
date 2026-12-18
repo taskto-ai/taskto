@@ -29,8 +29,10 @@ type windowsGate struct {
 	failure func()
 }
 
-func openWindowsGate(expected *windows.SID) (*windowsGate, error) {
-	token := windows.GetCurrentProcessToken()
+func checkGateToken(token windows.Token, expected *windows.SID, ordinary func(windows.Token) error) (*windows.SID, error) {
+	if ordinary == nil || ordinary(token) != nil {
+		return nil, errGateRecord
+	}
 	sid, err := winsec.UserSID(token)
 	if err != nil || expected == nil || !sid.Equals(expected) || privcheck.Administrator(token) {
 		return nil, errGateRecord
@@ -38,6 +40,14 @@ func openWindowsGate(expected *windows.SID) (*windowsGate, error) {
 	session, err := privcheck.Session(token)
 	if err != nil || session != 0 {
 		return nil, errGateRecord
+	}
+	return sid, nil
+}
+
+func openWindowsGate(expected *windows.SID) (*windowsGate, error) {
+	sid, err := checkGateToken(windows.GetCurrentProcessToken(), expected, privcheck.Ordinary)
+	if err != nil {
+		return nil, err
 	}
 	host, err := windows.ComputerName()
 	if err != nil {

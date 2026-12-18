@@ -161,6 +161,8 @@ func TestBootEvidence(t *testing.T) {
 	}
 }
 
+const processCommandLineInformation = 60
+
 func TestProbe(t *testing.T) {
 	if os.Getenv("TASKTO_PROBE_PID") == "" {
 		return
@@ -169,7 +171,7 @@ func TestProbe(t *testing.T) {
 	must(t, err)
 	tid, err := strconv.ParseUint(os.Getenv("TASKTO_PROBE_TID"), 10, 32)
 	must(t, err)
-	for _, right := range []uint32{windows.PROCESS_VM_WRITE, windows.PROCESS_VM_READ, windows.PROCESS_DUP_HANDLE, windows.PROCESS_TERMINATE, windows.PROCESS_QUERY_LIMITED_INFORMATION, windows.WRITE_DAC} {
+	for _, right := range []uint32{windows.PROCESS_VM_WRITE, windows.PROCESS_VM_READ, windows.PROCESS_DUP_HANDLE, windows.PROCESS_TERMINATE, windows.PROCESS_QUERY_LIMITED_INFORMATION, windows.PROCESS_QUERY_INFORMATION, windows.PROCESS_ALL_ACCESS, windows.WRITE_DAC} {
 		h, err := windows.OpenProcess(right, false, uint32(pid))
 		if err == nil {
 			_ = windows.CloseHandle(h)
@@ -189,7 +191,12 @@ func TestProbe(t *testing.T) {
 	}
 	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
 	must(t, err)
-	must(t, windows.CloseHandle(h))
+	defer windows.CloseHandle(h)
+	var line [4096]byte
+	var n uint32
+	if status := windows.NtQueryInformationProcess(h, processCommandLineInformation, unsafe.Pointer(&line[0]), uint32(len(line)), &n); status == nil {
+		t.Fatal("the command line was read with the only right the person has")
+	}
 }
 
 func TestProtectedBeforeResume(t *testing.T) {
@@ -203,7 +210,7 @@ func TestProtectedBeforeResume(t *testing.T) {
 	if _, _, err := security(person, person); err == nil {
 		t.Fatal("shared account")
 	}
-	pi, err := suspended(filtered, person, gate, exe, []string{"-test.run=^TestProbe$"}, "")
+	pi, err := suspended(filtered, person, gate, exe, []string{"-test.run=^TestProbe$"}, "", 0)
 	must(t, err)
 	defer stopProcess(pi)
 	cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestProbe$")

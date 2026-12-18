@@ -54,25 +54,62 @@ func (g gateOperations) CreateAccount(ctx context.Context, id string) error {
 	return nil
 }
 
-var denyRights = [...]string{
+const legacyBatchDeny = "SeDenyBatchLogonRight"
+
+var gateRights = [...]string{
 	"SeDenyInteractiveLogonRight",
 	"SeDenyRemoteInteractiveLogonRight",
 	"SeDenyNetworkLogonRight",
-	"SeDenyBatchLogonRight",
+	"SeBatchLogonRight",
 }
 
 func protection(rights []string) (bool, error) {
-	left := make(map[string]bool)
-	for _, right := range denyRights {
-		left[right] = true
-	}
+	held := make(map[string]bool)
 	for _, right := range rights {
-		if !left[right] {
+		if held[right] {
 			return false, ErrConflict
 		}
-		delete(left, right)
+		held[right] = true
 	}
-	return len(left) == 0, nil
+	n := len(held)
+	has := func(names ...string) bool {
+		for _, name := range names {
+			if !held[name] {
+				return false
+			}
+		}
+		return true
+	}
+	denies := has("SeDenyInteractiveLogonRight", "SeDenyRemoteInteractiveLogonRight", "SeDenyNetworkLogonRight")
+	switch {
+	case n == 0:
+		return false, nil
+	case denies && n == 4 && has(legacyBatchDeny):
+		return false, nil
+	case denies && n == 4 && has("SeBatchLogonRight"):
+		return true, nil
+	case denies && n == 5 && has(legacyBatchDeny, "SeBatchLogonRight"):
+		return false, nil
+	}
+	return false, ErrConflict
+}
+
+func (g gateOperations) migrate(sid string) error {
+	if _, err := g.match(sid); err != nil {
+		return err
+	}
+	rights, err := g.rights(sid)
+	if err != nil {
+		return err
+	}
+	ok, err := protection(rights)
+	if err != nil {
+		return err
+	}
+	if ok {
+		return nil
+	}
+	return g.changeRights(sid, true)
 }
 
 func (g gateOperations) verify(sid string, wantDisabled bool) error {
@@ -158,6 +195,13 @@ func (g gateOperations) RemoveAccount(ctx context.Context, sid string) error {
 	}
 	off, err := g.match(sid)
 	if err != nil {
+		return err
+	}
+	held, err := g.rights(sid)
+	if err != nil {
+		return err
+	}
+	if _, err := protection(held); err != nil {
 		return err
 	}
 	if !off {
