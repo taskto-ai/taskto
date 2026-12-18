@@ -1137,8 +1137,8 @@ and removed by the uninstall.
 
 ## Risks
 
-- **S4U may not work as designed.** The supervisor's way to run the gate without a stored password
-  is the least certain part. The fallback (an LSA secret) is workable and changes the install only
+- **S4U depends on policy.** The batch-type S4U logon works on `windows-latest` with the batch right
+  and is refused without it; a machine whose policy refuses it is not supported
   ([open question 3](#decided-by-the-owner)).
 - **The elevation story is weaker than `sudo` with a password.** An administrator's limited token
   can reach the elevated one without a prompt by known routes ([open question 4](#decided-by-the-owner)).
