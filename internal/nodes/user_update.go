@@ -30,6 +30,7 @@ const (
 	updateEvery       = 24 * time.Hour
 	updateFirstWithin = time.Hour
 	updateCheckLimit  = 15 * time.Minute
+	updateBusyPolls   = 60
 )
 
 var (
@@ -133,6 +134,15 @@ type nodeUpdater struct {
 	first    time.Duration
 	idleWait time.Duration
 	step     func(string) error
+	busy     func(error) bool
+	held     *heldUpdate
+	busyRuns int
+}
+
+type heldUpdate struct {
+	request updateRequest
+	src     update.Source
+	rel     update.Release
 }
 
 func (u *nodeUpdater) run(ctx context.Context) bool {
@@ -162,6 +172,7 @@ func (u *nodeUpdater) run(ctx context.Context) bool {
 
 func (u *nodeUpdater) serveRequest(ctx context.Context) bool {
 	if _, found, _ := u.request(); !found {
+		u.held = nil
 		return false
 	}
 	unlock, err := u.lock()
@@ -171,72 +182,110 @@ func (u *nodeUpdater) serveRequest(ctx context.Context) bool {
 	defer unlock()
 	request, found, err := u.request()
 	if !found {
+		u.held = nil
 		return false
 	}
-	u.clear()
 	if err != nil {
+		u.held = nil
+		u.clear()
 		u.report("an update request was refused: " + err.Error())
 		return false
 	}
-	return u.install(ctx, request)
+	if u.held == nil || u.held.request != request {
+		u.busyRuns = 0
+		src, rel, ok := u.decide(ctx, request)
+		if !ok {
+			u.held = nil
+			u.clear()
+			return false
+		}
+		u.held = &heldUpdate{request: request, src: src, rel: rel}
+	}
+	installed, busy := u.fulfil(ctx, u.held.src, u.held.rel)
+	if busy != nil {
+		u.busyRuns++
+		if u.busyRuns < updateBusyPolls {
+			return false
+		}
+		u.report("the update to " + u.held.rel.Version + " was given up: the installed program stayed busy")
+	}
+	u.held = nil
+	u.busyRuns = 0
+	u.clear()
+	return installed
 }
 
 func (u *nodeUpdater) install(ctx context.Context, request updateRequest) bool {
+	src, rel, ok := u.decide(ctx, request)
+	if !ok {
+		return false
+	}
+	installed, busy := u.fulfil(ctx, src, rel)
+	if busy != nil {
+		u.report("the update to " + rel.Version + " waits: the installed program is busy: " + busy.Error())
+	}
+	return installed
+}
+
+func (u *nodeUpdater) decide(ctx context.Context, request updateRequest) (update.Source, update.Release, bool) {
 	src, err := u.source()
 	if err != nil {
 		u.report("the update could not start: " + err.Error())
-		return false
+		return update.Source{}, update.Release{}, false
 	}
 	latest, cancel := context.WithTimeout(ctx, updateCheckLimit)
 	rel, err := src.Latest(latest)
 	cancel()
 	if err != nil {
 		u.report("the update to " + request.Version + " was refused: " + err.Error())
-		return false
+		return update.Source{}, update.Release{}, false
 	}
 	if !request.legacy() && rel.Version != request.Version {
 		u.report("an update request for " + request.Version + " was refused: the release is " + rel.Version)
-		return false
+		return update.Source{}, update.Release{}, false
 	}
 	if !rel.Signed && request.Consent != rel.File.SHA256 {
 		u.report("an update request for " + request.Version + " was refused: the unsigned release was not confirmed")
-		return false
+		return update.Source{}, update.Release{}, false
 	}
 	if verdict, err := update.Judge(u.running, rel); err != nil || verdict != update.Newer {
 		u.report("an update request for " + request.Version + " was refused: it is not a newer version of this release line")
-		return false
+		return update.Source{}, update.Release{}, false
 	}
-	return u.fulfil(ctx, src, rel)
+	return src, rel, true
 }
 
-func (u *nodeUpdater) fulfil(ctx context.Context, src update.Source, rel update.Release) bool {
+func (u *nodeUpdater) fulfil(ctx context.Context, src update.Source, rel update.Release) (bool, error) {
 	if !u.inCopy() {
 		u.report("an update was asked for, but this node does not run the installed program: restart it by hand after the update")
-		return false
+		return false, nil
 	}
 	target, err := u.program()
 	if err != nil {
+		if u.busy != nil && u.busy(err) {
+			return false, err
+		}
 		u.report("the installed program could not be opened: " + err.Error())
-		return false
+		return false, nil
 	}
 	defer target.Close()
 	staged, err := src.Stage(ctx, rel, target.Root())
 	if err != nil {
 		u.report("the update to " + rel.Version + " was not staged: " + err.Error())
-		return false
+		return false, nil
 	}
 	resume, ok := u.waitQuiesce(ctx)
 	if !ok {
 		u.report("the update to " + rel.Version + " waits for the next request: a turn was still running")
-		return false
+		return false, nil
 	}
 	if err := target.Install(staged, u.step); err != nil {
 		resume()
 		u.report("the program could not be replaced: " + err.Error())
-		return false
+		return false, nil
 	}
 	u.report("updated to " + rel.Version + ": restarting")
-	return true
+	return true, nil
 }
 
 func (u *nodeUpdater) waitQuiesce(ctx context.Context) (func(), bool) {
@@ -293,7 +342,11 @@ func (u *nodeUpdater) checkAndInstall(ctx context.Context) bool {
 		return false
 	}
 	defer unlock()
-	return u.fulfil(ctx, src, rel)
+	installed, busy := u.fulfil(ctx, src, rel)
+	if busy != nil {
+		u.report("the update to " + rel.Version + " waits for the next check: the installed program is busy")
+	}
+	return installed
 }
 
 func offerUpdate(ctx context.Context, src update.Source, running string, checkOnly bool, out io.Writer, terminal func() bool, confirm func(string) bool) (update.Release, string, bool, error) {
