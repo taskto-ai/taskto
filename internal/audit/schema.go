@@ -271,6 +271,12 @@ var schemas = map[string]map[string]kind{
 	PersonalKeyDeleted: {},
 
 	RoutineAdminSet: {"user_id": number, "enabled": boolean},
+
+	OrganizationCreated:          {},
+	OrganizationWorkspaceAdded:   {},
+	OrganizationWorkspaceRemoved: {},
+	OrganizationAdminGranted:     {},
+	OrganizationAdminRemoved:     {},
 }
 
 var agentPrivateDetails = map[string]kind{

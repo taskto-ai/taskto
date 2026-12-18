@@ -153,6 +153,12 @@ const (
 	PersonalKeyDeleted = "personal_key_deleted"
 
 	RoutineAdminSet = "routine_admin_set"
+
+	OrganizationCreated          = "organization_created"
+	OrganizationWorkspaceAdded   = "organization_workspace_added"
+	OrganizationWorkspaceRemoved = "organization_workspace_removed"
+	OrganizationAdminGranted     = "organization_admin_granted"
+	OrganizationAdminRemoved     = "organization_admin_removed"
 )
 
 const (
@@ -173,4 +179,5 @@ const (
 	TargetCollectionLink = "collection_link"
 	TargetPersonalKey    = "personal_key"
 	TargetRoutine        = "routine"
+	TargetOrganization   = "organization"
 )

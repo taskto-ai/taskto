@@ -346,6 +346,10 @@ with fixed hosts and a fixed set of operations. A definition has no place for a 
 
 A whiteboard ([whiteboard.md](whiteboard.md)) is the first feature to use it: its stream's `recheck` is `live.RecheckSpace` plus a check that the board's row still exists and its document isn't deleted, so a board whose document was removed ends its streams.
 
+## Organizations
+
+A server has at most one organization (`organizations`, migration 0312, a unique index on a constant), made by the operator. It groups workspaces (`organization_workspaces`, a workspace in at most one organization) and names its org admins (`organization_admins`, a person the operator grants or removes, themselves included; the operator is not one by being the operator). The grouping and the role are not access: no query joins spaces, documents, records, conversations or cards across workspaces, a workspace joining or leaving changes no member, role, space or token, and an org admin reads a space only through a membership of the space, as a workspace admin does. There is no federation: nothing is shared or searched across the organization's workspaces. The operator's routes (`internal/auth/organization_http.go`, `RequireOperator`, session only) check the operator and the account again in the write's own transaction and record their audit event there, each in the log of the workspace it concerns ([API](api.md#organization), [audit](audit.md)). An org admin's own routes are described with the membership actions that use them.
+
 ## Scheduled work
 
 Timed work for people (a card's due-date reminder, an app's scheduled

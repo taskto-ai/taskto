@@ -717,6 +717,18 @@ export type AuthMeUser = {
   time_zone: string
 }
 
+export type AuthOrganization = {
+  id: number
+  name: string
+  created_at: string
+}
+
+export type AuthOrganizationWorkspace = {
+  id: number
+  name: string
+  in_organization: boolean
+}
+
 export type AuthUser = {
   id: number
   email: string
@@ -1825,6 +1837,19 @@ export type OfflineApp = {
   captured_at: string
   operations: Record<string, number>
   modifiable: number[]
+}
+
+export type OrganizationAdmin = {
+  user_id: number
+  name: string
+  email: string
+  granted_at: string
+}
+
+export type OrganizationState = {
+  organization: AuthOrganization | null
+  workspaces: AuthOrganizationWorkspace[]
+  admins: OrganizationAdmin[]
 }
 
 export type PaymentLinkOutcomes = {
