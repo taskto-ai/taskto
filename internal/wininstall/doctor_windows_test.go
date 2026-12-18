@@ -123,7 +123,8 @@ func TestDoctorProbesOfTheRunningProgramsAreAdminOnlyAndFailClosed(t *testing.T)
 func TestDoctorNodeStateIsAbsentOrThePersonsAndPrivate(t *testing.T) {
 	owner, err := winsec.UserSID(windows.GetCurrentProcessToken())
 	must(t, err)
-	root := t.TempDir()
+	_, person := fixture(t)
+	root := person.Profile.Path
 	dir := filepath.Join(root, "AppData", "Local", "taskto", "node")
 	if err := nodeStateAt(root, owner); err != nil {
 		t.Fatal("absent state refused", err)
