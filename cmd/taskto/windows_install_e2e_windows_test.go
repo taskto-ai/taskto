@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -296,8 +298,8 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 		t.Fatal("a refused install left records")
 	}
 
-	if r := inConsole(t, binary, "node", "install", "--protected"); r.code != 0 {
-		fail("install", r)
+	if r := inConsole(t, binary, "node", "install"); r.code != 0 {
+		fail("an elevated install must be the protected one by default", r)
 	}
 	installed := gateAccountSID()
 	t.Cleanup(func() {
@@ -323,9 +325,27 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 	}
 	report, code := doctorRun(t, binary)
 	t.Log(report)
-	if failed := failedChecks(report); len(failed) != 1 || failed[0] != "credential" || code == 0 {
-		t.Fatalf("an unpaired install fails only the credential check, and the exit status says so: exit %d, failed %v", code, failed)
+	failed := failedChecks(report)
+	if len(failed) == 0 || failed[0] != "credential" || code == 0 {
+		t.Fatalf("an unpaired install fails the credential check, and the exit status says so: exit %d, failed %v", code, failed)
 	}
+	for _, name := range failed[1:] {
+		if name != "gate-process" && name != "node-session" && name != "node-state" {
+			t.Fatalf("an unpaired install may fail only the credential and the live probes of the programs the runner cannot start: %v", failed)
+		}
+	}
+	for _, name := range []string{"gate-process", "node-session", "node-state"} {
+		if !strings.Contains(report, " "+name+"\n") {
+			t.Fatalf("the doctor did not run %s:\n%s", name, report)
+		}
+	}
+	refusals := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }))
+	defer refusals.Close()
+	pair := inConsole(t, binary, "node", "pair", "--server", refusals.URL, "--code", "ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6723", "--name", "e2e")
+	if pair.code == 0 || strings.Contains(pair.stderr, "did not answer") || strings.Contains(pair.stderr, "elevated") {
+		t.Fatalf("pairing must reach the supervisor and fail with one of its fixed answers: %+v", pair)
+	}
+	t.Logf("pairing said %q", pair.stderr)
 	if !strings.Contains(report, "gate-hidden") {
 		t.Fatal("the protected doctor did not run")
 	}

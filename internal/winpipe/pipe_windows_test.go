@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -261,7 +262,7 @@ func TestControlAnswersEveryProbeInARow(t *testing.T) {
 	defer l.Close()
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- l.Serve(ctx) }()
+	go func() { done <- l.Serve(ctx, nil) }()
 	for range 12 {
 		c, err := Dial(l.name, id)
 		must(t, err)
@@ -277,7 +278,7 @@ func TestControlAnswersEveryProbeInARow(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("the control server did not stop")
 	}
-	if err := l.Serve(t.Context()); err == nil {
+	if err := l.Serve(t.Context(), nil); err == nil {
 		t.Fatal("served twice")
 	}
 }
@@ -287,7 +288,137 @@ func TestOnlyAControlListenerServes(t *testing.T) {
 	l, err := listen(NewName(), id.SID, false)
 	must(t, err)
 	defer l.Close()
-	if err := l.Serve(t.Context()); !errors.Is(err, ErrPeer) {
+	if err := l.Serve(t.Context(), nil); !errors.Is(err, ErrPeer) {
 		t.Fatal("a node pipe served", err)
+	}
+}
+
+func TestControlHandlesOneRequestPerConnection(t *testing.T) {
+	if !privcheck.Administrator(windows.GetCurrentProcessToken()) {
+		t.Skip("needs the elevated runner")
+	}
+	id := self(t)
+	l, err := listen(NewName(), id.SID, true)
+	must(t, err)
+	defer l.Close()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	go func() {
+		_ = l.Serve(ctx, func(_ context.Context, request []byte) []byte { return append([]byte("re:"), request...) })
+	}()
+	for _, body := range []string{"one", "two", string(make([]byte, 3000))} {
+		c, err := Dial(l.name, id)
+		must(t, err)
+		_, err = c.Write([]byte(body))
+		must(t, err)
+		got := make([]byte, 4096)
+		n, err := c.Read(got)
+		must(t, err)
+		must(t, c.Close())
+		if string(got[:n]) != "re:"+body {
+			t.Fatalf("%q", got[:n])
+		}
+	}
+}
+
+func TestControlDropsARequestThatGetsNoReply(t *testing.T) {
+	if !privcheck.Administrator(windows.GetCurrentProcessToken()) {
+		t.Skip("needs the elevated runner")
+	}
+	id := self(t)
+	l, err := listen(NewName(), id.SID, true)
+	must(t, err)
+	defer l.Close()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	go func() { _ = l.Serve(ctx, func(context.Context, []byte) []byte { return nil }) }()
+	c, err := Dial(l.name, id)
+	must(t, err)
+	_, err = c.Write([]byte("x"))
+	must(t, err)
+	must(t, c.SetReadDeadline(time.Now().Add(3*time.Second)))
+	if n, err := c.Read(make([]byte, 16)); n != 0 || err == nil {
+		t.Fatal("a reply came", n, err)
+	}
+	must(t, c.Close())
+	c, err = Dial(l.name, id)
+	must(t, err)
+	must(t, c.Close())
+}
+
+func rawClient(t *testing.T, name string) *os.File {
+	t.Helper()
+	const access = windows.FILE_READ_DATA | windows.FILE_WRITE_DATA | windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE
+	h, err := windows.CreateFile(windows.StringToUTF16Ptr(name), access, 0, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OVERLAPPED|windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IDENTIFICATION, 0)
+	must(t, err)
+	return os.NewFile(uintptr(h), name)
+}
+
+func serveCounting(t *testing.T) (*Listener, Identity, *atomic.Int32) {
+	t.Helper()
+	id := self(t)
+	l, err := listen(NewName(), id.SID, true)
+	must(t, err)
+	t.Cleanup(l.Close)
+	ctx, stop := context.WithCancel(t.Context())
+	t.Cleanup(stop)
+	var handled atomic.Int32
+	go func() {
+		_ = l.Serve(ctx, func(context.Context, []byte) []byte { handled.Add(1); return []byte("ok") })
+	}()
+	return l, id, &handled
+}
+
+func TestControlRefusesAHandshakeAndRequestInOneMessage(t *testing.T) {
+	if !privcheck.Administrator(windows.GetCurrentProcessToken()) {
+		t.Skip("needs the elevated runner")
+	}
+	l, id, handled := serveCounting(t)
+	for _, message := range [][]byte{{0, 'S'}, append([]byte{0}, make([]byte, 100)...)} {
+		c := rawClient(t, l.name)
+		_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+		_, err := c.Write(message)
+		must(t, err)
+		if n, err := c.Read(make([]byte, 16)); n != 0 && err == nil {
+			t.Fatalf("answered a combined message with %d bytes", n)
+		}
+		must(t, c.Close())
+	}
+	c, err := Dial(l.name, id)
+	must(t, err)
+	must(t, c.Close())
+	if handled.Load() != 0 {
+		t.Fatal("a combined message reached the handler")
+	}
+}
+
+func TestControlRefusesAnOversizedRequestAndStaysUsable(t *testing.T) {
+	if !privcheck.Administrator(windows.GetCurrentProcessToken()) {
+		t.Skip("needs the elevated runner")
+	}
+	l, id, handled := serveCounting(t)
+	for _, size := range []int{requestLimit + 1, requestLimit * 2, 60000} {
+		c, err := Dial(l.name, id)
+		must(t, err)
+		_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+		_, _ = c.Write(make([]byte, size))
+		if n, err := c.Read(make([]byte, 16)); n != 0 && err == nil {
+			t.Fatalf("answered %d bytes", size)
+		}
+		must(t, c.Close())
+	}
+	if handled.Load() != 0 {
+		t.Fatal("an oversized message reached the handler")
+	}
+	c, err := Dial(l.name, id)
+	must(t, err)
+	_, err = c.Write([]byte("x"))
+	must(t, err)
+	got := make([]byte, 8)
+	n, err := c.Read(got)
+	must(t, err)
+	must(t, c.Close())
+	if string(got[:n]) != "ok" || handled.Load() != 1 {
+		t.Fatalf("%q %d", got[:n], handled.Load())
 	}
 }

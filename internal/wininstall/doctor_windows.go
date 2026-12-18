@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 
 	"golang.org/x/sys/windows"
@@ -16,9 +17,9 @@ import (
 var ErrDoctor = errors.New("some Windows paired computer checks failed")
 
 type checks struct {
-	phase                                                                                       func() (string, error)
-	admin                                                                                       bool
-	system, uac, token, program, service, records, hidden, rights, gate, credential, supervisor func() error
+	phase                                                                                                                            func() (string, error)
+	admin                                                                                                                            bool
+	system, uac, token, program, service, records, hidden, rights, gate, credential, supervisor, gateProcess, nodeSession, nodeState func() error
 }
 
 func (c checks) report(out io.Writer) error {
@@ -40,6 +41,9 @@ func (c checks) report(out io.Writer) error {
 		{"gate-state", true, c.gate},
 		{"credential", true, c.credential},
 		{"supervisor", true, c.supervisor},
+		{"gate-process", true, c.gateProcess},
+		{"node-session", true, c.nodeSession},
+		{"node-state", true, c.nodeState},
 		{"process-protection", false, nil},
 		{"desktop", false, nil},
 		{"chrome", false, nil},
@@ -198,21 +202,52 @@ func inspectRights() error {
 	return localGate().verify(a.GateSID, false)
 }
 
+func inspectNodeState() error {
+	r, err := Machine()
+	if err != nil {
+		return err
+	}
+	a, err := r.installed()
+	if err != nil {
+		return err
+	}
+	sid, err := windows.StringToSid(a.Person.SID)
+	if err != nil {
+		return ErrIdentity
+	}
+	local, err := personLocalData()
+	if err != nil {
+		return err
+	}
+	return nodeStateAt(local, sid)
+}
+
+func nodeStateAt(localAppData string, person *windows.SID) error {
+	err := winsec.Private{Owner: person}.CheckDir(filepath.Join(localAppData, "taskto", "node"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 func Doctor(out io.Writer) error {
 	token := windows.GetCurrentProcessToken()
 	c := checks{
-		phase:      machinePhase,
-		admin:      privcheck.Administrator(token),
-		system:     func() error { return supportedOS(windows.RtlGetVersion()) },
-		uac:        privcheck.CheckUAC,
-		program:    inspectProgram,
-		service:    func() error { return diagnoseService(false) },
-		supervisor: func() error { return diagnoseService(true) },
-		records:    inspectRecords,
-		hidden:     inspectHidden,
-		rights:     inspectRights,
-		gate:       func() error { return inspectGate(false) },
-		credential: func() error { return inspectGate(true) },
+		phase:       machinePhase,
+		admin:       privcheck.Administrator(token),
+		system:      func() error { return supportedOS(windows.RtlGetVersion()) },
+		uac:         privcheck.CheckUAC,
+		program:     inspectProgram,
+		service:     func() error { return diagnoseService(false) },
+		supervisor:  func() error { return diagnoseService(true) },
+		records:     inspectRecords,
+		hidden:      inspectHidden,
+		rights:      inspectRights,
+		gate:        func() error { return inspectGate(false) },
+		credential:  func() error { return inspectGate(true) },
+		gateProcess: func() error { return probeRunning(true) },
+		nodeSession: func() error { return probeRunning(false) },
+		nodeState:   inspectNodeState,
 	}
 	if !c.admin {
 		c.token = func() error { return privcheck.CheckNode(token) }

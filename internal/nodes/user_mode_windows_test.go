@@ -604,3 +604,23 @@ func TestWindowsUserPairWaitsForTheServeLoopsBriefHoldOfTheRecordLock(t *testing
 	}
 	unlock()
 }
+
+func TestUserModeStateIsFoundByItsCredential(t *testing.T) {
+	root := t.TempDir()
+	if found, err := userModeStateAt(root); found || err != nil {
+		t.Fatal(found, err)
+	}
+	dir := filepath.Join(root, "taskto", "node")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := userModeStateAt(root); found || err != nil {
+		t.Fatal("an empty state directory is not an install", found, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, windowsCredentialName), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := userModeStateAt(root); !found || err != nil {
+		t.Fatal(found, err)
+	}
+}
