@@ -12,7 +12,7 @@ import (
 const cliTool = "cli_turn"
 
 type viewerFilter struct {
-	cli     []bool
+	hidden  []bool
 	unknown bool
 	owner   bool
 }
@@ -114,7 +114,7 @@ func (f *viewerFilter) outputOp(op any) bool {
 		return false
 	}
 	if slot, ok := liveSlotOutput(path); ok {
-		return f.unknown || slot >= len(f.cli) || f.cli[slot]
+		return f.unknown || slot >= len(f.hidden) || f.hidden[slot]
 	}
 	underTools := false
 	for _, step := range path {
@@ -152,7 +152,7 @@ func slotIndex(step any) (int, bool) {
 
 func (f *viewerFilter) load(root any) {
 	f.unknown = false
-	f.cli = nil
+	f.hidden = nil
 	if doc, ok := root.(map[string]any); ok {
 		f.loadDocs(doc["docs"])
 	}
@@ -170,17 +170,17 @@ func (f *viewerFilter) loadLive(live any) {
 
 func (f *viewerFilter) loadTools(tools any) {
 	f.unknown = false
-	f.cli = nil
+	f.hidden = nil
 	list, _ := tools.([]any)
 	for _, slot := range list {
-		f.cli = append(f.cli, slotIsCLI(slot))
+		f.hidden = append(f.hidden, slotHidesOutput(slot))
 	}
 }
 
-func slotIsCLI(slot any) bool {
+func slotHidesOutput(slot any) bool {
 	m, ok := slot.(map[string]any)
 	name, _ := m["name"].(string)
-	return !ok || name == "" || name == cliTool
+	return !ok || name == "" || name == cliTool || IsFileSourceTool(name)
 }
 
 func (f *viewerFilter) apply(op any) {
@@ -226,38 +226,38 @@ func (f *viewerFilter) set(path []any, value any) {
 	case len(path) == 3:
 		f.loadTools(value)
 	case len(path) == 4:
-		f.setSlot(path[3], slotIsCLI(value))
+		f.setSlot(path[3], slotHidesOutput(value))
 	case path[4] == "name":
-		f.setSlot(path[3], slotIsCLI(map[string]any{"name": value}))
+		f.setSlot(path[3], slotHidesOutput(map[string]any{"name": value}))
 	}
 }
 
-func (f *viewerFilter) setSlot(step any, cli bool) {
+func (f *viewerFilter) setSlot(step any, hidden bool) {
 	i, ok := slotIndex(step)
-	if !ok || i > len(f.cli) {
+	if !ok || i > len(f.hidden) {
 		f.unknown = true
 		return
 	}
-	if i == len(f.cli) {
-		f.cli = append(f.cli, cli)
+	if i == len(f.hidden) {
+		f.hidden = append(f.hidden, hidden)
 		return
 	}
-	f.cli[i] = cli
+	f.hidden[i] = hidden
 }
 
 func (f *viewerFilter) splice(parts []any) {
 	at, ok := slotIndex(parts[2])
 	count, countOK := slotIndex(parts[3])
 	items, itemsOK := parts[4].([]any)
-	if !ok || !countOK || !itemsOK || at+count > len(f.cli) {
+	if !ok || !countOK || !itemsOK || at+count > len(f.hidden) {
 		f.unknown = true
 		return
 	}
 	added := make([]bool, len(items))
 	for i, item := range items {
-		added[i] = slotIsCLI(item)
+		added[i] = slotHidesOutput(item)
 	}
-	f.cli = slices.Replace(slices.Clone(f.cli), at, at+count, added...)
+	f.hidden = slices.Replace(slices.Clone(f.hidden), at, at+count, added...)
 }
 
 func scrub(v any, diagnostics []any) bool {
@@ -277,7 +277,13 @@ func scrub(v any, diagnostics []any) bool {
 				}
 			}
 		}
-		if _, slot := v["callId"]; slot && slotIsCLI(v) {
+		if v["role"] == "toolResult" {
+			name, _ := v["toolName"].(string)
+			if IsFileSourceTool(name) {
+				changed = withholdFileSourceResult(v) || changed
+			}
+		}
+		if _, slot := v["callId"]; slot && slotHidesOutput(v) {
 			if _, kept := v["output"]; kept {
 				delete(v, "output")
 				changed = true
@@ -294,6 +300,23 @@ func scrub(v any, diagnostics []any) bool {
 		for _, child := range v {
 			changed = scrub(child, diagnostics) || changed
 		}
+	}
+	return changed
+}
+
+func IsFileSourceTool(name string) bool {
+	return name == "read_file" || name == "search_files"
+}
+
+func withholdFileSourceResult(result map[string]any) bool {
+	changed := false
+	if content, ok := result["content"].([]any); !ok || len(content) > 0 {
+		result["content"] = []any{}
+		changed = true
+	}
+	if _, kept := result["details"]; kept {
+		delete(result, "details")
+		changed = true
 	}
 	return changed
 }

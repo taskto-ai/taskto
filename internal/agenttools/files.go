@@ -3,12 +3,45 @@ package agenttools
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/integrations"
 )
+
+func (s *Service) ownFileSources(tool func(context.Context, *call, json.RawMessage) (any, error)) func(context.Context, *call, json.RawMessage) (any, error) {
+	return func(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+		if err := s.fileSourcesPrivate(ctx, c); err != nil {
+			return nil, err
+		}
+		result, err := tool(ctx, c, args)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.fileSourcesPrivate(ctx, c); err != nil {
+			return nil, err
+		}
+		return result, nil
+	}
+}
+
+func (s *Service) fileSourcesPrivate(ctx context.Context, c *call) error {
+	if c.Conversation == 0 {
+		return nil
+	}
+	refused := &Refusal{Status: http.StatusForbidden, Code: apierr.CodeConversationFileSourcesPrivate,
+		Message: "file sources are off in a conversation that anyone else can read: their text is private to the person who connected them"}
+	p, err := conversations.PrivatePrincipalOf(ctx, s.o.DB, c.Conversation)
+	if errors.Is(err, conversations.ErrInactive) || (err == nil && (c.Workspace != p.Workspace || c.User != p.User)) {
+		return refused
+	}
+	return err
+}
 
 func (s *Service) listFileSources(ctx context.Context, c *call, args json.RawMessage) (any, error) {
 	var a struct{}

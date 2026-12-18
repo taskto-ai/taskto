@@ -1899,8 +1899,10 @@ A browser session can send a file reference to its owner's conversation with
 usual conversation submission. Reuse the optional request ID when retrying the same send.
 The server checks the caller's connection and current access again after fetching metadata.
 The message contains the file reference and the agent can read it using the owner's
-connection. In a shared conversation, other readers can see the reference and the agent's
-reply under the conversation's existing access rules.
+connection, only in a conversation nobody else can read: once anyone else can read it, the file
+tools are refused (`conversation_file_sources_private`). A conversation that holds text read from a
+file (a `read_file` or `search_files` result) can't be shared, copied or published, and its readers
+never receive those results in the entries or the live stream.
 
 The Files pane creates a new conversation and sends the file reference in separate
 requests. If you leave the workspace after creation, the empty conversation can

@@ -77,13 +77,19 @@ func publicMessage(raw json.RawMessage, owner int64) (agentrt.Message, error) {
 		Kind  string          `json:"kind"`
 		Data  json.RawMessage `json:"data"`
 		Model []struct {
-			Role    string          `json:"role"`
-			Content json.RawMessage `json:"content"`
-			Stop    string          `json:"stopReason"`
+			Role     string          `json:"role"`
+			ToolName string          `json:"toolName"`
+			Content  json.RawMessage `json:"content"`
+			Stop     string          `json:"stopReason"`
 		} `json:"model"`
 	}
 	if err := json.Unmarshal(raw, &entry); err != nil {
 		return agentrt.Message{}, err
+	}
+	for _, m := range entry.Model {
+		if m.Role == "toolResult" && IsFileSourceTool(m.ToolName) {
+			return agentrt.Message{}, errCopyPrivate
+		}
 	}
 	boundary := agentrt.Message{Role: "excluded"}
 	switch entry.Kind {

@@ -389,6 +389,9 @@ func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conve
 		return cited, err
 	}
 	return s.matchEntries(ctx, rt, c, func(ctx context.Context, e entryView) (bool, error) {
+		if e.readsFileSource() {
+			return true, nil
+		}
 		if e.Kind == "taskto.input" {
 			var input inputData
 			if err := json.Unmarshal(e.Data, &input); err != nil {

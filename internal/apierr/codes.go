@@ -300,6 +300,7 @@ const (
 	CodeConversationFilesShared        Code = "conversation_files_shared"
 	CodeConversationSharedCLI          Code = "conversation_shared_cli"
 	CodeConversationSharedTools        Code = "conversation_shared_tools"
+	CodeConversationFileSourcesPrivate Code = "conversation_file_sources_private"
 	CodeModelUnavailable               Code = "model_unavailable"
 	CodeAgentOff                       Code = "agent_off"
 	CodeAgentNotReady                  Code = "agent_not_ready"
