@@ -54,10 +54,10 @@ any lookup, as the webhook route is.
 | Route | What |
 |---|---|
 | `GET ServiceProviderConfig`, `ResourceTypes`, `Schemas` | What is supported: `patch`, `filter` with `userName eq`, no bulk, no sort, no ETag, no password change. |
-| `GET Users`, `GET Users/{id}` | Members of this workspace only. `filter=userName eq "…"` and `startIndex`/`count` paging. |
+| `GET Users`, `GET Users/{id}` | The people this workspace's directory manages: members whose workspace membership is `scim`, and those it deactivated, with `active: false`. A `manual` member isn't listed until an admin hands them to the directory ([below](#people-the-directory-manages)). `filter=userName eq "…"` and `startIndex`/`count` paging. |
 | `POST Users` | Creates the account, with no password and no invite, bound to the person's sign-in identity: the provider's issuer and the `externalId` as the subject. Role `member`. It joins the workspace and gets its private space. An email that belongs to an account linked to another identity is a conflict ([below](#conflicts)). |
-| `PUT Users/{id}`, `PATCH Users/{id}` | Display name, email and `active`. Other attributes are accepted and ignored. |
-| `DELETE Users/{id}` | Removes the person from **this** workspace, as an admin's remove does. It never deletes the account. |
+| `PUT Users/{id}`, `PATCH Users/{id}` | Display name, email and `active` of a person the directory manages. Other attributes are accepted and ignored. |
+| `DELETE Users/{id}` | Removes the person from **this** workspace, as an admin's remove does, and drops the directory's user resource; a later `POST Users` with the same identity adds them back. It never deletes the account. |
 | `GET Groups`, `GET Groups/{id}` | The groups the admin has mapped, and their members. |
 | `POST Groups`, `PUT Groups/{id}`, `PATCH Groups/{id}`, `DELETE Groups/{id}` | A group's name and member list. A group that has no mapping grants nothing. |
 
@@ -76,9 +76,11 @@ closed list the table checks:
 | `manual` | A person made it in the app: an invite accepted, a shared space's member added, a role changed. Every row is this today, and the default of every new row. |
 | `scim` | A directory sync made it. |
 
-Rules, each with a test when it is built:
+Rules, each with a test when it is built. Rules 1 to 4 are about group sync; the life of a
+person the directory manages (deactivating and removing them) is the exception, below
+[Disabling and removing](#disabling-and-removing):
 
-1. Sync only ever changes or removes rows whose `source` is `scim`. A `manual` row is never
+1. Group sync only ever changes or removes rows whose `source` is `scim`. A `manual` row is never
    changed, demoted or removed by a sync, and the sync reports it instead.
 2. A group grants nothing the mapping doesn't say, and an unmapped or deleted group removes only
    the `scim` rows it made.
@@ -101,6 +103,19 @@ Rules, each with a test when it is built:
 - **Same person again.** A person who comes back with the same issuer and subject keeps their
   account and identity.
 - **Manual and sync disagree.** The marker's rules above: the manual choice stays.
+
+## People the directory manages
+
+The `Users` routes act only on people whose membership of this workspace is `scim`. A person who
+joined by invite before provisioning was turned on is `manual`: the directory can't see, change
+or remove them, and `POST Users` for their email is refused (`scim_user_exists`). An admin hands
+such a member to the directory explicitly (`POST /api/workspaces/{workspace}/scim/members/{user}`,
+session only, audited as `scim_user_adopted`), which binds the account to the provider's identity
+and turns the membership into `scim`. The last admin can be handed over like anyone else; the
+last-admin rule still protects them.
+
+The directory's user resource for a person is kept when it deactivates them, so the provider can
+read and reactivate them by the same id; `DELETE Users/{id}` drops it.
 - **Replays.** Creating or patching to the state already there changes nothing and audits
   nothing.
 
@@ -115,10 +130,17 @@ workspace, so it must not be able to lock a person out of another company's work
   conversation shares of this workspace), and **disables the account only when this was the last
   workspace the person belongs to**. An account with another workspace stays active, signed in
   there.
-- `active: true` for a person the sync removed adds them back as `member` with `source = scim`;
-  for a disabled account, it enables it, as the admin's enable does (the sessions that ended
-  stay ended).
-- `DELETE Users/{id}` is the remove half alone; it never disables.
+- **Deactivating ends all of the person's access to this workspace, `manual` grants included.**
+  The cascade removes every shared-space membership of theirs in this workspace, whatever its
+  source: a person the directory deprovisions keeps nothing an admin added by hand. This is the
+  one exception to rule 1, and the audit event counts the `manual` rows it removed. The provider
+  is the authority on whether a person it manages still works here; group sync is not.
+- `active: true` (`PATCH Users/{id}` on the kept resource), or `POST Users` with the same issuer
+  and subject, adds the person back as `member` with `source = scim`, and for a disabled account
+  enables it, as the admin's enable does (the sessions that ended stay ended). The shared-space
+  memberships the removal ended are not restored: the groups' mappings give back theirs at the
+  next sync, and a `manual` grant needs an admin again.
+- `DELETE Users/{id}` is the remove half alone, with the same cascade; it never disables.
 - The person's data stays: their private space stays closed, their conversations unshared and
   what they own is kept. Nothing is deleted without the grace and purge of an account deletion.
 
@@ -145,7 +167,8 @@ group name in free text, as for every audit event ([audit.md](audit.md)).
 | `scim_token_revoked` | It was removed. | none |
 | `scim_user_created` | `POST Users` made an account. | none |
 | `scim_user_updated` | A user's name, email or `active` changed. | `fields` |
-| `scim_user_removed` | A user left the workspace by `active: false` or `DELETE`. | `account_disabled` (boolean), `logins_ended` |
+| `scim_user_removed` | A user left the workspace by `active: false` or `DELETE`. | `account_disabled` (boolean), `logins_ended`, `manual_spaces_removed` (number) |
+| `scim_user_adopted` | An admin handed a `manual` member to the directory. | none |
 | `scim_user_enabled` | A user was added back or an account enabled. | none |
 | `scim_group_mapped` | An admin created, changed or removed a mapping. | `kind` (`role`, `space`), `change` |
 | `scim_group_applied` | A sync changed memberships. | `added`, `removed`, `skipped_manual` (numbers) |
@@ -160,7 +183,7 @@ Each answers in the API's `{"error", "code", "params"}` shape and has a message 
 |---|---|---|
 | `scim_token_required` | 401 | A SCIM route without the workspace's token, or with a session or access token. |
 | `scim_not_enabled` | 404 | The workspace has no SCIM token. |
-| `scim_user_not_found` | 404 | No such member of this workspace (or of any other: the same answer). |
+| `scim_user_not_found` | 404 | No person this workspace's directory manages has that id (a `manual` member, or a person of another workspace: the same answer). |
 | `scim_user_exists` | 409 | The email or `userName` already belongs to an account that isn't this identity's. |
 | `scim_group_not_found` | 404 | No such group of this workspace. |
 | `scim_last_admin` | 409 | The change would leave no admin. |
