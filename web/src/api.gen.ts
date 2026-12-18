@@ -2732,8 +2732,8 @@ export type UsageEstimate = {
   priced_turns: number
   unpriced_rows: number
   unpriced_turns: number
-  people: UsagepricesPerson[] | null
-  unpriced: UsagepricesUnpricedGroup[] | null
+  people: UsagepricesPerson[]
+  unpriced: UsagepricesUnpricedGroup[]
 }
 
 export type UsagePrices = {
@@ -2741,15 +2741,15 @@ export type UsagePrices = {
   currency: string
   effective_from: string
   created_at: string
-  prices: UsagepricesPrice[] | null
-  history: UsagepricesVersion[] | null
+  prices: UsagepricesPrice[]
+  history: UsagepricesVersion[]
 }
 
 export type UsagePricesChange = {
   version: number
   currency: string
   effective_from: string
-  prices: UsagepricesPrice[] | null
+  prices: UsagepricesPrice[]
 }
 
 export type UsagepricesPerson = {

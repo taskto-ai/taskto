@@ -44,15 +44,15 @@ type Table struct {
 	Currency      string    `json:"currency"`
 	EffectiveFrom string    `json:"effective_from"`
 	CreatedAt     string    `json:"created_at"`
-	Prices        []Price   `json:"prices"`
-	History       []Version `json:"history"`
+	Prices        []Price   `json:"prices" apitypes:"nonnull"`
+	History       []Version `json:"history" apitypes:"nonnull"`
 }
 
 type Change struct {
 	Version       int64   `json:"version"`
 	Currency      string  `json:"currency"`
 	EffectiveFrom string  `json:"effective_from"`
-	Prices        []Price `json:"prices"`
+	Prices        []Price `json:"prices" apitypes:"nonnull"`
 }
 
 type Service struct {

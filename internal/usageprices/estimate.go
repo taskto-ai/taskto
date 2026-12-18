@@ -59,8 +59,8 @@ type Estimate struct {
 	PricedTurns   int64           `json:"priced_turns"`
 	UnpricedRows  int64           `json:"unpriced_rows"`
 	UnpricedTurns int64           `json:"unpriced_turns"`
-	People        []Person        `json:"people"`
-	Unpriced      []UnpricedGroup `json:"unpriced"`
+	People        []Person        `json:"people" apitypes:"nonnull"`
+	Unpriced      []UnpricedGroup `json:"unpriced" apitypes:"nonnull"`
 }
 
 type pricedVersion struct {
