@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -107,6 +108,29 @@ func TestReleaseBodyPutsTheChangelogFirst(t *testing.T) {
 	}
 	if got := runReleaseBody(t, list, "MANUAL_UPGRADE=false", "CHANGELOG=Faster search.", "NOTES= \n"); strings.Contains(got, "server operators") {
 		t.Errorf("blank notes made a section:\n%s", got)
+	}
+}
+
+func TestReleaseBodyDropsAListThatWouldPassGitHubsLimit(t *testing.T) {
+	link := "**Full Changelog**: https://github.com/o/r/compare/v0.1.0...v1.0.0"
+	list := "## Features\n\n" + strings.Repeat("* feat: a change by @a in https://github.com/o/r/pull/4\n", 3000) + "\n" + link + "\n"
+	env := []string{"MANUAL_UPGRADE=false", "CHANGELOG=Faster search.", "NOTES=Set SMTP first."}
+	head := "## What's new\n\n" + highlightsBegin + "\nFaster search.\n" + highlightsEnd + "\n\n## For server operators\n\nSet SMTP first.\n\n"
+	got := runReleaseBody(t, list, env...)
+	want := head + "Pull requests in this release: too many to list here.\n\n" + link + "\n"
+	if got != want {
+		t.Errorf("body of %d bytes:\n%.400s\nwant:\n%s", len(got), got, want)
+	}
+	if len(list) <= 125000 {
+		t.Fatalf("the sample list is %d bytes: it must pass the limit by itself", len(list))
+	}
+	small := "## Features\n\n* feat: icons by @a in https://github.com/o/r/pull/4\n\n" + link + "\n"
+	full := head + "<details>\n<summary>Pull requests in this release</summary>\n\n" + small + "\n</details>\n"
+	if got := runReleaseBody(t, small, append(env, "RELEASE_BODY_LIMIT="+strconv.Itoa(len(full)))...); got != full {
+		t.Errorf("a body exactly at the limit lost its list:\n%s", got)
+	}
+	if got := runReleaseBody(t, small, append(env, "RELEASE_BODY_LIMIT="+strconv.Itoa(len(full)-1))...); strings.Contains(got, "<details>") {
+		t.Errorf("a body one byte over the limit kept its list:\n%s", got)
 	}
 }
 
