@@ -85,7 +85,7 @@ test('a conversation with attached files says it cannot be shared instead of off
   const calls = fakeFetch(routes(true))
   await send(1)
   expect(
-    await screen.findByText(/Conversations with folder skills or private attachments can’t be shared/),
+    await screen.findByText(/Conversations with folder skills, private attachments or text read from cloud files can’t be shared/),
   ).toBeTruthy()
   await waitFor(() => expect(calls.some((c) => c.path === `${base}/share-availability`)).toBe(true))
   expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull()
@@ -137,7 +137,7 @@ test('a share that fails keeps the notice and says why', async () => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Share with them' }))
   expect(
     await within(dialog).findByText(
-      /This conversation uses folder skills or contains private attachments and cannot be shared\./,
+      /This conversation uses folder skills, contains private attachments or holds text read from a cloud file source, and cannot be shared\./,
     ),
   ).toBeTruthy()
   expect(screen.getAllByText(/Bea can’t see this conversation/).length).toBeGreaterThan(0)
@@ -398,10 +398,10 @@ test('attachments the dialog finds withdraw the notice offer when it closes', as
   attached = true
   fireEvent.click(shortcut)
   const dialog = await screen.findByRole('dialog')
-  await within(dialog).findByText(/uses folder skills or contains private attachments/)
+  await within(dialog).findByText(/uses folder skills, contains private attachments/)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
   expect(screen.queryByRole('button', { name: 'Share with them' })).toBeNull()
-  expect(screen.getByText(/Conversations with folder skills or private attachments can’t be shared/)).toBeTruthy()
+  expect(screen.getByText(/Conversations with folder skills, private attachments or text read from cloud files can’t be shared/)).toBeTruthy()
 })
 
 test('the notice offers nothing when the roster read after the dialog closes fails, even if the earlier one was empty', async () => {
