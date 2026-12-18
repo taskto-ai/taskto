@@ -7,7 +7,7 @@ import (
 	"taskto.ai/taskto/internal/apitypes/nonnull"
 )
 
-func TestNoReplyListIsNull(t *testing.T) {
+func TestUsagePriceListsAreNeverNil(t *testing.T) {
 	w := newWorld(t)
 	empty, err := w.svc.Table(context.Background(), w.ws, 0)
 	if err != nil {
