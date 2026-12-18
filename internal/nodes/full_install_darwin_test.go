@@ -224,7 +224,7 @@ func fullInstallRound(t *testing.T, program string, person *user.User, round str
 	pairDeadline := time.Now().Add(fullInstallWait)
 	for e.s.db.QueryRow(`SELECT id, user_id, identity FROM nodes ORDER BY id DESC LIMIT 1`).Scan(&node.NodeID, &node.UserID, &node.Identity) != nil {
 		if pairOver.Load() || time.Now().After(pairDeadline) {
-			logged, _ := os.ReadFile("/private/tmp/taskto-gate-debug.log")
+			logged, _ := os.ReadFile("/Library/Logs/taskto-node.log")
 			t.Fatalf("the pairing did not reach the server (pair command ended: %v)\npair output:\n%s\nnode log:\n%s", pairOver.Load(), paired.String(), logged)
 		}
 		time.Sleep(50 * time.Millisecond)

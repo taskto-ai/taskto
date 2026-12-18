@@ -20,7 +20,7 @@ func openGateStateAt(path string, uid, gid uint32) (*os.File, error) {
 		return nil, errGateState
 	}
 	groups, err := unix.Getgroups()
-	if err != nil || len(groups) != 0 {
+	if err != nil || !gateGroupsOnly(groups, gid) {
 		return nil, errGateState
 	}
 	fd, err := unix.Open("/", pathOpenFlag|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
@@ -54,7 +54,7 @@ func openGateCredential(state *os.File, uid, gid uint32) (*os.File, error) {
 		return nil, errGateState
 	}
 	groups, err := unix.Getgroups()
-	if err != nil || len(groups) != 0 {
+	if err != nil || !gateGroupsOnly(groups, gid) {
 		return nil, errGateState
 	}
 	var dir unix.Stat_t

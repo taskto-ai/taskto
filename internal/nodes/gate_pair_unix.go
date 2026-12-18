@@ -82,24 +82,9 @@ func gatePairHandler(metadata gateMetadata) pairHandler {
 	return func(ctx context.Context, req pairRequest) (pairStatus, string) {
 		state, err := openGateStateAt(GateStatePath, metadata.GateUID, metadata.GateGID)
 		if err != nil {
-			debugPair("open state: " + err.Error())
 			return pairFailed, ""
 		}
 		defer func() { _ = state.Close() }()
-		return redeemAndKeep(ctx, gateCredentials{state}, req, func(ctx context.Context, r pairRequest) (pairedNode, error) {
-			n, err := redeemPairing(ctx, r)
-			if err != nil {
-				debugPair("redeem: " + err.Error())
-			}
-			return n, err
-		})
-	}
-}
-
-func debugPair(text string) {
-	f, err := os.OpenFile("/private/tmp/taskto-gate-debug.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
-	if err == nil {
-		_, _ = f.WriteString(text + "\n")
-		_ = f.Close()
+		return redeemAndKeep(ctx, gateCredentials{state}, req, redeemPairing)
 	}
 }
