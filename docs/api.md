@@ -946,6 +946,7 @@ both the login and the account, and takes either answer as a sign-out done.
   "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": ""}],
   "can_create_workspace": true,
   "is_operator": true,
+  "is_org_admin": false,
   "computers": false,
   "has_password": true,
   "password_login": true,
@@ -962,7 +963,8 @@ Workspaces are listed oldest first. Requires a login. `can_create_workspace` is 
 [`POST /api/workspaces`](#post-apiworkspaces) would let this user in now, which the web
 app uses to offer "New workspace". `is_operator` is whether the user is an
 [operator](#operators), which the web app uses to show Settings' server-wide panels (the backups'
-status, outgoing email). `computers` is whether this server serves the
+status, outgoing email). `is_org_admin` is whether the user is an [org admin](#org-admin-routes), which the
+web app uses to show Settings → Organization. `computers` is whether this server serves the
 [paired computers](#paired-computers) routes, which the web app uses to show Settings → Computers; it is
 `false` on a server that does not, and is in every reply that carries this object (setup, login, the
 second login step, password recovery, profile changes).
@@ -7976,7 +7978,7 @@ that statement saw it. `workspaces` is `[]`, never `null`, when there are none.
 A server may have one organization, which groups some of its workspaces. It changes nobody's access: a
 workspace joining or leaving it changes no member, role, space or token, and the organization and its
 org admins read no space, document, board, app or conversation. An org admin is a person the
-[operator](#operators) names, who manages the membership of the organization's workspaces; the operator is not one unless the operator grants themselves the
+[operator](#operators) names, who manages the membership of the organization's workspaces ([org admin's routes](#org-admin-routes)); the operator is not one unless the operator grants themselves the
 role. These routes are for [operators](#operators) only (a member gets `403` `admin_only`, an admin of a
 workspace someone made later `403` `operator_only`, an outsider `404`, no login `401`), with a browser
 session: an access token is `403` `token_refused`. The workspace in the URL is only the one the operator is
@@ -8028,6 +8030,32 @@ workspace's log.
 Takes the role from `user`: `204`, or `404` `member_not_found` for someone who isn't an org admin. Audited
 as `organization_admin_removed`, in the setup workspace's log. Removing the last org admin is allowed:
 the organization and the operator's other powers stay.
+
+#### Org admin routes
+
+For a person the [operator](#organization) named an org admin, with a browser session (an access token is `403`
+`token_refused`, no login `401`). Anyone else, the operator included unless they hold the role, gets `404`
+`organization_not_found`, as does an org admin whose role was taken away, so the answer never says whether an
+organization exists. They are not under `/api/workspaces/{workspace}/…`: an org admin need not be a member of
+the workspace, and these routes are the only door the role opens.
+
+- `GET /api/organization`: `{"organization": {"id", "name", "created_at"}, "workspaces": [{"id", "name", "members"}]}`,
+  the organization's workspaces and how many members each has, nothing else.
+- `GET /api/organization/workspaces/{target}/members`: the same reply as
+  [`GET …/members`](#get-apiworkspacesworkspacemembers), without the two-factor marks.
+- `PATCH` and `DELETE /api/organization/workspaces/{target}/members/{user}`, and `GET`, `POST` and `DELETE`
+  `/api/organization/workspaces/{target}/invites[/{invite}]`: the same bodies, replies, limits, emails and errors as
+  the workspace admin's routes of the same names (role change, removal, invitations), through the same code, so
+  `409` `last_admin` stops removing or demoting a workspace's last admin.
+
+`{target}` is checked twice, before the request and again inside the write's transaction: a workspace that isn't
+in the caller's organization (or never existed) is `404` `workspace_not_found` and changes nothing, and so is one
+taken out of the organization while the request ran. Every change records the workspace admin's event
+(`member_role_changed`, `member_removed`, `invite_created`, `invite_revoked`) in the target workspace's log with
+`org_admin` set, in the same transaction; a refused request records none. These routes add no access to
+anything else: an org admin reads no space, document, board, app or conversation of a workspace without a
+membership of the space, every `/api/workspaces/{workspace}/…` route of a workspace they aren't in stays `404`, and
+being an org admin changes what they read in their own workspaces by nothing.
 
 ### `GET /healthz/backup`
 

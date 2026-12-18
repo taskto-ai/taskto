@@ -42,6 +42,7 @@ const MAP: readonly [Area, string, string][] = [
   ['settings', 'search', 'settings.groups.yourWorkspace'],
   ['settings', 'dictation', 'settings.groups.yourWorkspace'],
   ['settings', 'storage', 'settings.groups.yourWorkspace'],
+  ['settings', 'organization-members', 'settings.groups.yourWorkspace'],
   ['settings', 'install', 'settings.groups.help'],
   ['settings', 'about', 'settings.groups.help'],
   ['admin', 'general', 'settings.groups.workspace'],
@@ -86,13 +87,24 @@ test('the areas each role sees', () => {
   expect(areasFor(operator, admin)).toEqual(['settings', 'admin', 'server'])
 })
 
+test('the organization page is offered only to an org admin, in every area they can reach', () => {
+  const orgAdmin: Me = { ...person, is_org_admin: true }
+  expect(tabsOf('settings', person).map((x) => x.tab)).not.toContain('organization-members')
+  expect(tabsOf('settings', orgAdmin).map((x) => x.tab)).toContain('organization-members')
+  expect(findTab('organization-members', 'settings', ['settings'], person)).toBeUndefined()
+  expect(findTab('organization-members', 'settings', ['settings'], orgAdmin)?.tab).toBe('organization-members')
+  expect(
+    whyUnavailable(person, 'settings', 'organization-members', requestedTab('settings', 'organization-members')),
+  ).toBe('orgAdmin')
+})
+
 test('every tab of every area stays listed for a member, an admin and an operator', () => {
   const listed = (me: Me, workspace: Workspace) =>
     areasFor(me, workspace).flatMap((area) => ids(area, tabsOf(area, me)))
   const expected = (areas: readonly Area[], computers: boolean) =>
-    MAP.filter(([area, tab]) => areas.includes(area) && (tab !== 'computers' || computers)).map(
-      ([area, tab]) => `${area}:${tab}`,
-    )
+    MAP.filter(
+      ([area, tab]) => areas.includes(area) && (tab !== 'computers' || computers) && tab !== 'organization-members',
+    ).map(([area, tab]) => `${area}:${tab}`)
   expect(listed(person, member)).toEqual(expected(['settings'], false))
   expect(listed(withComputers(person), member)).toEqual(expected(['settings'], true))
   expect(listed(person, admin)).toEqual(expected(['settings', 'admin'], false))
@@ -105,7 +117,7 @@ test('every tab id resolves in its own area for the roles that may open it', () 
   for (const [area, tab] of MAP) {
     const roles: [Me, Workspace][] =
       area === 'settings'
-        ? [[withComputers(person), member]]
+        ? [[{ ...withComputers(person), is_org_admin: true }, member]]
         : area === 'admin'
           ? [[withComputers(person), admin]]
           : [[withComputers(operator), admin]]

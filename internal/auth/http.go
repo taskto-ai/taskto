@@ -53,6 +53,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	s.twoFactorRoutes(mux)
 	s.ssoRoutes(mux)
 	s.organizationRoutes(mux)
+	s.organizationAdminRoutes(mux)
 }
 
 const (
@@ -68,6 +69,7 @@ type Me struct {
 	Workspaces         []Membership `json:"workspaces" apitypes:"nonnull"`
 	CanCreateWorkspace bool         `json:"can_create_workspace"`
 	IsOperator         bool         `json:"is_operator"`
+	IsOrgAdmin         bool         `json:"is_org_admin"`
 	Computers          bool         `json:"computers"`
 	Session            string       `json:"session"`
 }
@@ -131,6 +133,10 @@ func (s *Service) meOf(r *http.Request, u User) (Me, error) {
 	if err != nil {
 		return Me{}, err
 	}
+	_, orgAdmin, err := organizationOfAdmin(r.Context(), s.db, u.ID)
+	if err != nil {
+		return Me{}, err
+	}
 	var hasPassword bool
 	var picture string
 	if err := s.db.QueryRowContext(r.Context(), `SELECT u.password_hash != '', COALESCE(p.version, '')
@@ -152,6 +158,7 @@ func (s *Service) meOf(r *http.Request, u User) (Me, error) {
 		Workspaces:         ws,
 		CanCreateWorkspace: can,
 		IsOperator:         operator,
+		IsOrgAdmin:         orgAdmin,
 		Computers:          s.opts.Computers,
 		Session:            session,
 	}, nil
@@ -632,6 +639,8 @@ func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &rate):
 		limited(w, rate.wait, apierr.CodeTooManyWorkspaces, rate.Error())
 		return
+	case errors.Is(err, errNoWorkspace):
+		status, code, msg = http.StatusNotFound, apierr.CodeWorkspaceNotFound, errNoWorkspace.Error()
 	case errors.Is(err, errNotFound):
 		status, code, msg = http.StatusNotFound, apierr.CodeNotFound, "not found"
 	case errors.Is(err, errLastAdmin):

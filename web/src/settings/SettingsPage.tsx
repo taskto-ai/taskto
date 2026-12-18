@@ -39,6 +39,7 @@ import { IntegrationsTab } from './IntegrationsTab'
 import { KeysTab } from './KeysTab'
 import { MembersTab } from './MembersTab'
 import { NotificationsTab } from './NotificationsTab'
+import { OrganizationMembersTab } from './OrganizationMembersTab'
 import { OrganizationTab } from './OrganizationTab'
 import { PasswordTab } from './PasswordTab'
 import { ProfileTab } from './ProfileTab'
@@ -338,6 +339,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <CapacityTab workspace={workspace.id} />
     case 'workspaces':
       return <WorkspaceDirectoryTab workspace={workspace.id} />
+    case 'organization-members':
+      return <OrganizationMembersTab me={me.user.id} />
     case 'organization':
       return <OrganizationTab workspace={workspace.id} email={me.user.email} />
     case 'email':

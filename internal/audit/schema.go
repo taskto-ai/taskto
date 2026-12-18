@@ -136,12 +136,12 @@ var schemas = map[string]map[string]kind{
 
 	WorkspaceCreated:  {"allowed_by": oneOf("admins", "anyone")},
 	WorkspaceUpdated:  {"fields": someOf("name", "locale", "public_links", "nodes", "public_form_daily_cap"), "locale": tag, "enabled": boolean, "allowed": boolean, "cap": number},
-	InviteCreated:     {"email": email, "role": roles},
-	InviteRevoked:     {"email": email, "role": roles},
+	InviteCreated:     {"email": email, "role": roles, "org_admin": boolean},
+	InviteRevoked:     {"email": email, "role": roles, "org_admin": boolean},
 	InviteEmailed:     {},
 	InviteAccepted:    {"role": roles, "already_member": boolean},
-	MemberRoleChanged: {"from": roles, "to": roles},
-	MemberRemoved:     {"role": roles},
+	MemberRoleChanged: {"from": roles, "to": roles, "org_admin": boolean},
+	MemberRemoved:     {"role": roles, "org_admin": boolean},
 	MemberDisabled:    {"logins_ended": number},
 	MemberEnabled:     {},
 

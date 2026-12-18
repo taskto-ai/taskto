@@ -202,6 +202,7 @@
         "base_host": "Servidor",
         "cap": "Limite diário de um formulário",
         "cascade": "Consequência de outra alteração",
+        "org_admin": "Feito por uma pessoa administradora da organização",
         "channel": "Canal",
         "cli": "Agente de programação",
         "created": "Recém-criado",

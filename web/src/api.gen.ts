@@ -729,6 +729,12 @@ export type AuthOrganizationWorkspace = {
   in_organization: boolean
 }
 
+export type AuthOrganizationWorkspaceView = {
+  id: number
+  name: string
+  members: number
+}
+
 export type AuthUser = {
   id: number
   email: string
@@ -1701,6 +1707,7 @@ export type Me = {
   workspaces: Workspace[]
   can_create_workspace: boolean
   is_operator: boolean
+  is_org_admin: boolean
   computers: boolean
   session: string
 }
@@ -1850,6 +1857,11 @@ export type OrganizationState = {
   organization: AuthOrganization | null
   workspaces: AuthOrganizationWorkspace[]
   admins: OrganizationAdmin[]
+}
+
+export type OrganizationView = {
+  organization: AuthOrganization
+  workspaces: AuthOrganizationWorkspaceView[]
 }
 
 export type PaymentLinkOutcomes = {
