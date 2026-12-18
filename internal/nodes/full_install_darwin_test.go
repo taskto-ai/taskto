@@ -221,9 +221,14 @@ func fullInstallRound(t *testing.T, program string, person *user.User, round str
 	})
 
 	var node PairedNode
-	eventuallyWithin(t, fullInstallWait, "the pairing to reach the server", func() bool {
-		return e.s.db.QueryRow(`SELECT id, user_id, identity FROM nodes ORDER BY id DESC LIMIT 1`).Scan(&node.NodeID, &node.UserID, &node.Identity) == nil
-	})
+	pairDeadline := time.Now().Add(fullInstallWait)
+	for e.s.db.QueryRow(`SELECT id, user_id, identity FROM nodes ORDER BY id DESC LIMIT 1`).Scan(&node.NodeID, &node.UserID, &node.Identity) != nil {
+		if pairOver.Load() || time.Now().After(pairDeadline) {
+			logged, _ := os.ReadFile("/Library/Logs/taskto-node.log")
+			t.Fatalf("the pairing did not reach the server (pair command ended: %v)\npair output:\n%s\nnode log:\n%s", pairOver.Load(), paired.String(), logged)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 	confirm := e.request("POST", fmt.Sprintf("/api/me/nodes/%d/confirm", node.NodeID), fmt.Sprintf(`{"password":%q,"workspaces":%s}`, testPassword, ids([]int64{1})), 1, owner)
 	if confirm.Code != 204 {
 		t.Fatalf("confirm: %d %s\n%s", confirm.Code, confirm.Body, paired.String())
