@@ -278,6 +278,7 @@ export const SETTINGS_HEADINGS = {
   'admin/integration-events': 'Service activity',
   'server/status': 'Server health',
   'server/capacity': 'Capacity',
+  'server/workspaces': 'Workspaces',
   'server/email': 'Address and email',
   'server/signin': 'Accounts and sign-in',
   'server/retention': 'Storage and retention',
