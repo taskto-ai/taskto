@@ -1,0 +1,97 @@
+package agentpolicy
+
+import (
+	"net/http"
+	"slices"
+
+	"taskto.ai/taskto/internal/apierr"
+)
+
+type Update struct {
+	Version               *int64    `json:"version"`
+	DeniedClasses         *[]string `json:"denied_classes"`
+	AllowedModels         *[]string `json:"allowed_models"`
+	DenyPersonalProviders *bool     `json:"deny_personal_providers"`
+	DenyPersonalCLILogins *bool     `json:"deny_personal_cli_logins"`
+	AllowAll              *string   `json:"allow_all"`
+	DeniedSpaces          *[]int64  `json:"denied_spaces"`
+}
+
+type InvalidReason string
+
+const (
+	InvalidMissingField  InvalidReason = "missing_field"
+	InvalidVersion       InvalidReason = "version"
+	InvalidClass         InvalidReason = "unknown_class"
+	InvalidModel         InvalidReason = "model"
+	InvalidTooManyModels InvalidReason = "too_many_models"
+	InvalidAllowAll      InvalidReason = "allow_all"
+	InvalidTooManySpaces InvalidReason = "too_many_spaces"
+	InvalidSpace         InvalidReason = "space"
+)
+
+type InvalidError struct{ Reason InvalidReason }
+
+func (e *InvalidError) Error() string { return "invalid agent policy: " + string(e.Reason) }
+
+func (e *InvalidError) API() *apierr.Error {
+	return apierr.New(http.StatusBadRequest, apierr.CodeAgentPolicyInvalid, "that agent policy can't be saved", apierr.Params{"reason": string(e.Reason)})
+}
+
+type checked struct {
+	version int64
+	rules   Policy
+}
+
+func (u Update) check() (checked, error) {
+	if u.Version == nil || u.DeniedClasses == nil || u.AllowedModels == nil || u.DenyPersonalProviders == nil ||
+		u.DenyPersonalCLILogins == nil || u.AllowAll == nil || u.DeniedSpaces == nil {
+		return checked{}, &InvalidError{InvalidMissingField}
+	}
+	if *u.Version < 0 {
+		return checked{}, &InvalidError{InvalidVersion}
+	}
+	rules := Default()
+	rules.DenyPersonalProviders = *u.DenyPersonalProviders
+	rules.DenyPersonalCLILogins = *u.DenyPersonalCLILogins
+	for _, c := range *u.DeniedClasses {
+		if !slices.Contains(classes, c) {
+			return checked{}, &InvalidError{InvalidClass}
+		}
+	}
+	rules.DeniedClasses = sortedUnique(*u.DeniedClasses)
+	if len(*u.AllowedModels) > MaxModels {
+		return checked{}, &InvalidError{InvalidTooManyModels}
+	}
+	for _, m := range *u.AllowedModels {
+		if !modelRe.MatchString(m) {
+			return checked{}, &InvalidError{InvalidModel}
+		}
+	}
+	rules.AllowedModels = sortedUnique(*u.AllowedModels)
+	switch *u.AllowAll {
+	case AllowAllOwnerMay, AllowAllNever:
+		rules.AllowAll = *u.AllowAll
+	default:
+		return checked{}, &InvalidError{InvalidAllowAll}
+	}
+	if len(*u.DeniedSpaces) > MaxSpaces {
+		return checked{}, &InvalidError{InvalidTooManySpaces}
+	}
+	for _, id := range *u.DeniedSpaces {
+		if id <= 0 {
+			return checked{}, &InvalidError{InvalidSpace}
+		}
+	}
+	rules.DeniedSpaces = sortedUnique(*u.DeniedSpaces)
+	return checked{version: *u.Version, rules: rules}, nil
+}
+
+func sortedUnique[T string | int64](in []T) []T {
+	out := slices.Clone(in)
+	if out == nil {
+		out = []T{}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}

@@ -29,6 +29,23 @@ export type AdminRoutineList = {
   routines: AdminRoutine[]
 }
 
+export type AgentPolicy = {
+  version: number
+  denied_classes: string[]
+  allowed_models: string[]
+  deny_personal_providers: boolean
+  deny_personal_cli_logins: boolean
+  allow_all: string
+  denied_spaces: number[]
+  updated_at: string | null
+}
+
+export type AgentPolicyChanged = {
+  error: string
+  code: string
+  current: AgentPolicy
+}
+
 export type AgentPrivateMark = {
   path: string
   folder: boolean

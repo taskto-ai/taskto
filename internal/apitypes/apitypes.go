@@ -7,6 +7,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentbrowser"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
@@ -210,6 +211,8 @@ func Roots() []Root {
 		root[desk.DeskSummary]("DeskSummary"),
 		root[desk.LayoutWrite]("DeskLayoutWrite"),
 		root[desk.DeskChanged]("DeskChanged"),
+		root[agentpolicy.Policy]("AgentPolicy"),
+		root[agentpolicy.Changed]("AgentPolicyChanged"),
 		root[desk.NewDesk]("NewDesk"),
 		root[desk.DeskRename]("DeskRename"),
 		root[desk.DeskOrder]("DeskOrder"),
