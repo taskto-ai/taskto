@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+
+	"taskto.ai/taskto/internal/winsec"
 )
 
 func TestDoctorWindowsBuild(t *testing.T) {
@@ -40,7 +42,7 @@ func TestDoctorLimitsAccessAndOutput(t *testing.T) {
 	if calls != 0 {
 		t.Fatal("ordinary run attempted privileged check")
 	}
-	for _, name := range []string{"service", "records", "gate-hidden", "gate-rights", "gate-state", "credential", "supervisor"} {
+	for _, name := range []string{"service", "records", "gate-hidden", "gate-rights", "gate-state", "credential", "supervisor", "gate-process", "node-session", "node-state"} {
 		if !strings.Contains(out.String(), "needs-admin "+name+"\n") {
 			t.Fatal(out.String())
 		}
@@ -97,5 +99,42 @@ func TestDoctorNoInstallDoesNotWrite(t *testing.T) {
 	}
 	if _, err := os.Stat(r.dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("created state", err)
+	}
+}
+
+func TestDoctorProbesOfTheRunningProgramsAreAdminOnlyAndFailClosed(t *testing.T) {
+	good := func() error { return nil }
+	bad := func() error { return errors.New("untrusted text from the operating system") }
+	c := checks{admin: true, gateProcess: good, nodeSession: bad, nodeState: good}
+	var out strings.Builder
+	if !errors.Is(c.report(&out), ErrDoctor) {
+		t.Fatal(out.String())
+	}
+	for _, want := range []string{"ok gate-process\n", "failed node-session\n", "ok node-state\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatal(want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "untrusted") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestDoctorNodeStateIsAbsentOrThePersonsAndPrivate(t *testing.T) {
+	owner, err := winsec.UserSID(windows.GetCurrentProcessToken())
+	must(t, err)
+	root := t.TempDir()
+	dir := filepath.Join(root, "AppData", "Local", "taskto", "node")
+	if err := nodeStateAt(root, owner); err != nil {
+		t.Fatal("absent state refused", err)
+	}
+	must(t, winsec.Private{Owner: owner}.EnsureDir(dir))
+	if err := nodeStateAt(root, owner); err != nil {
+		t.Fatal(err)
+	}
+	other, err := windows.StringToSid("S-1-5-21-1-2-3-1001")
+	must(t, err)
+	if nodeStateAt(root, other) == nil {
+		t.Fatal("another owner's state accepted")
 	}
 }

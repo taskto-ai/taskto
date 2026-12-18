@@ -26,11 +26,26 @@
 > it. `taskto node gate` and `taskto node run --pipe --previous` are those two programs; they
 > refuse anything the service did not start. The pair ends together: a gate that exits ends the
 > node, a node that exits ends the gate, a sign-out or session change ends both, and the doubling
-> restart delay applies. What is **not** built yet: the control
-> channel handler that carries a pairing code to the gate (the supervisor keeps the gate's
-> request and reply pipes open for it), and making an elevated `taskto node install` choose
-> the protected install. The install is therefore chosen with `--protected`. A Windows
-> end-to-end test (install, the service running and starting its programs, a second install
+> restart delay applies. **Pairing and the default.** From an elevated console, `taskto node
+> pair --server <url> [--code <code>] [--name <name>]` sends the code through the supervisor's
+> control pipe (one request per connection, answered only to an elevated administrator's token
+> after the handshake that pins the supervisor's process) to the gate, which redeems it and keeps
+> the credential; the person's account never sees it, and the console prints the same fixed
+> status lines as on Linux and macOS. An unelevated `pair` refuses with a fixed line. An
+> **elevated** `taskto node install` now makes the protected install by default (it prints the
+> consent text first); `taskto node install --user` from any console, and `install` from a
+> console that is not elevated, make the user-mode install. **Logs and the doctor.** The
+> supervisor writes a closed list of events to the Windows event log (source `taskto-node`: ids 10
+> to 15, `gate_started`, `gate_refused`, `gate_ended`, `node_started`, `node_refused`,
+> `node_ended`; no name, path, address or secret), and `doctor` adds three lines for an elevated
+> run: `gate-process` and `node-session` (the supervisor says over the control pipe whether it
+> is running the gate and the node in the person's session, so both fail while nobody is signed
+> in) and `node-state` (the person's `%LOCALAPPDATA%\taskto\node` is absent or theirs and
+> private). Not built yet: the doctor's state in the web app (the server learns nothing of a
+> computer's doctor yet), the live probe that the person's token cannot open the node, and the
+> checks of the window station, Chrome and Git for Windows. A Windows
+> end-to-end test (the default install, the service running and starting its programs, a pairing
+> attempt through the control pipe, a second install
 > refused, update twice, uninstall that removes only the recorded account) runs on
 > `windows-latest` in `windows-stack.yml`, and the supervisor's launch tests run as
 > `LocalSystem` there, with test-made local accounts for the person and the gate. The server
@@ -1095,7 +1110,7 @@ the last recorded phase without printing the record.
 | `uninstall-pending` | Removal has begun. Only removal can resume. |
 | `install-invalid` | The records or their permissions could not be verified. |
 
-The remaining checks below report `not-checked` until the live probes are available.
+The checks the table below names and the install does not yet make report `not-checked`.
 `taskto node doctor` prints these checks when a protected install exists.
 
 `taskto node doctor [--server <url>]` keeps its contract: read-only, one fixed line per check, no
@@ -1275,14 +1290,14 @@ Linux job, so a build break is caught there.
 7. **The service and the install (wired; the gate and the node launch).** `taskto node install --protected`,
    `supervise`, `update`, `uninstall` and `doctor` are wired and tested end to end on
    `windows-latest`; the supervisor now starts the gate (a batch-type S4U token, the inherited
-   pipes, `taskto node gate`) and the node (`taskto node run`); what remains is `taskto node pair` through the control pipe, an end-to-end run of the node in a
+   pipes, `taskto node gate`) and the node (`taskto node run`); `taskto node pair` through the control pipe, the event log and the elevated default are built (see the status above); what remains is an end-to-end run of the node in a
    person's session on the runner (its interactive token is a full administrator's, which the
-   node refuses), the event log, and making an elevated `taskto node install` choose the protected install. `svc` for `taskto-node`, `CreateService`, the account made with
+   node refuses). `svc` for `taskto-node`, `CreateService`, the account made with
    the deny rights, the records with SIDs and the profile's id, the copy of the program, `uninstall`,
    the update by rename. Tested end to end on `windows-latest` as an elevated user: install, the
    service starts, uninstall removes the account only when its SID is the recorded one and the
    state, and a second install is refused; every step run twice. About 750 lines.
-8. **Doctor, state and logs.** The check table above, the event log, the node's state under
+8. **Doctor, state and logs (partly built: the event log, the live probes of the gate and the node, the node's state check).** The check table above, the event log, the node's state under
    `%LOCALAPPDATA%` with its private checks. Tested: each check passes on a good install and fails
    with the one fixed line when its cause is made (a drop of the SID, a changed list, UAC off in a
    fake registry), and a doctor with no elevation says `needs-admin` and never `ok`. About 600 lines.

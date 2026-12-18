@@ -23,29 +23,42 @@ func noControlPipe() error {
 	return ErrConflict
 }
 
-func checkSupervisor(h *mgr.Service, path string, pid uint32, probe bool) error {
+func supervisorIdentity(path string, pid uint32) (winpipe.Identity, error) {
 	if pid == 0 {
-		return ErrConflict
+		return winpipe.Identity{}, ErrConflict
+	}
+	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, pid)
+	if err != nil {
+		return winpipe.Identity{}, ErrConflict
+	}
+	defer func() { _ = windows.CloseHandle(process) }()
+	var image [32768]uint16
+	n := uint32(len(image))
+	if windows.QueryFullProcessImageName(process, 0, &image[0], &n) != nil || !strings.EqualFold(windows.UTF16ToString(image[:n]), path) {
+		return winpipe.Identity{}, ErrConflict
+	}
+	var token windows.Token
+	if windows.OpenProcessToken(process, windows.TOKEN_QUERY, &token) != nil {
+		return winpipe.Identity{}, ErrConflict
+	}
+	defer token.Close()
+	id, err := winpipe.Describe(process, token)
+	if err != nil || id.Session != 0 || id.PID != pid || !id.SID.IsWellKnown(windows.WinLocalSystemSid) {
+		return winpipe.Identity{}, ErrConflict
+	}
+	return id, nil
+}
+
+func checkSupervisor(h *mgr.Service, path string, pid uint32, probe bool) error {
+	id, err := supervisorIdentity(path, pid)
+	if err != nil {
+		return err
 	}
 	process, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, pid)
 	if err != nil {
 		return ErrConflict
 	}
 	defer func() { _ = windows.CloseHandle(process) }()
-	var image [32768]uint16
-	n := uint32(len(image))
-	if windows.QueryFullProcessImageName(process, 0, &image[0], &n) != nil || !strings.EqualFold(windows.UTF16ToString(image[:n]), path) {
-		return ErrConflict
-	}
-	var token windows.Token
-	if windows.OpenProcessToken(process, windows.TOKEN_QUERY, &token) != nil {
-		return ErrConflict
-	}
-	defer token.Close()
-	id, err := winpipe.Describe(process, token)
-	if err != nil || id.Session != 0 || id.PID != pid || !id.SID.IsWellKnown(windows.WinLocalSystemSid) {
-		return ErrConflict
-	}
 	if probe {
 		conn, err := winpipe.Dial(controlPipe, id)
 		if err != nil {

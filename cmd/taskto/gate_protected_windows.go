@@ -8,17 +8,25 @@ import (
 	"os"
 	"os/signal"
 
+	"golang.org/x/sys/windows"
+
+	"taskto.ai/taskto/internal/nodes"
+	"taskto.ai/taskto/internal/privcheck"
 	"taskto.ai/taskto/internal/wininstall"
 	"taskto.ai/taskto/internal/winpipe"
 	"taskto.ai/taskto/internal/winsupervisor"
 )
 
-const protectedInstallFlag = "--protected"
+const (
+	protectedInstallFlag = "--protected"
+	userInstallFlag      = "--user"
+)
 
 var protectedConsent = []string{
 	"taskto node: the protected install runs a service as the local system and a hidden account for the paired computer's credential.",
 	"taskto node: the node runs only while you are signed in, as you, with no administrator rights.",
 	"taskto node: on Windows a program running as an administrator's ordinary token can gain administrator rights without a prompt, so an injected command may do the same when your account is an administrator.",
+	"taskto node: to run as yourself with no administrator rights instead, run taskto node install --user from a console that is not elevated.",
 }
 
 type protectedNode struct {
@@ -27,6 +35,8 @@ type protectedNode struct {
 	uninstall func(context.Context) error
 	update    func(context.Context, string) error
 	doctor    func(io.Writer) error
+	pair      func(server, code, name string, out func(string)) error
+	elevated  func() bool
 	supervise func() error
 	out       io.Writer
 	version   string
@@ -39,6 +49,8 @@ func protectedWindows() protectedNode {
 		uninstall: wininstall.UninstallLocal,
 		update:    wininstall.UpdateLocal,
 		doctor:    wininstall.Doctor,
+		pair:      wininstall.Pair,
+		elevated:  func() bool { return privcheck.Administrator(windows.GetCurrentProcessToken()) },
 		supervise: superviseNode,
 		out:       os.Stdout,
 		version:   version,
@@ -56,7 +68,7 @@ func (p protectedNode) route(args []string) (bool, error) {
 		}
 		return true, p.supervise()
 	case "install":
-		if len(args) != 2 || args[1] != protectedInstallFlag {
+		if !p.chooses(args[1:]) {
 			return false, nil
 		}
 		for _, line := range protectedConsent {
@@ -87,8 +99,20 @@ func (p protectedNode) route(args []string) (bool, error) {
 			return true, errors.New("usage: taskto node doctor")
 		}
 		return true, p.doctor(p.out)
+	case "pair":
+		return true, runNodePair(args[1:], os.Stdin, p.out, os.Hostname, p.pair)
 	}
 	return false, nil
+}
+
+func (p protectedNode) chooses(flags []string) bool {
+	switch {
+	case len(flags) == 1 && flags[0] == protectedInstallFlag:
+		return true
+	case len(flags) == 0:
+		return p.elevated != nil && p.elevated()
+	}
+	return false
 }
 
 func (p protectedNode) run(step func(context.Context) error) error {
@@ -106,15 +130,25 @@ func superviseNode() error {
 	if err != nil {
 		return err
 	}
+	relay := &nodes.PairRelay{}
 	ctx, stop := context.WithCancel(context.Background())
 	served := make(chan struct{})
 	go func() {
 		defer close(served)
-		_ = control.Serve(ctx)
+		_ = control.Serve(ctx, controlHandler(relay.Handle, winsupervisor.StatusReply))
 	}()
-	err = winsupervisor.Run(person, winsupervisor.Pair(person, gate))
+	err = winsupervisor.Run(person, winsupervisor.Pair(person, gate, relay.Attach))
 	stop()
 	control.Close()
 	<-served
 	return err
+}
+
+func controlHandler(pair func(context.Context, []byte) []byte, status func() []byte) func(context.Context, []byte) []byte {
+	return func(ctx context.Context, request []byte) []byte {
+		if len(request) == 1 && request[0] == winsupervisor.StatusRequest {
+			return status()
+		}
+		return pair(ctx, request)
+	}
 }

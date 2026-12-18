@@ -2348,6 +2348,8 @@ with anything after it, and when the request was sent and no valid reply came ba
 outcome is unknown and what to do (see below). It forwards the frame
 unread to the gate and never reads the credential.
 
+On Windows the same frame and the same fixed statuses travel over the supervisor's control pipe instead of a socket ([the Windows design](paired-computers-windows.md)): `taskto node pair` from an elevated console connects to the pipe, whose server it has checked, and the supervisor passes the frame to the gate.
+
 The supervisor creates two anonymous pipes with the socketpair: the gate reads requests on
 descriptor 5 and writes replies on descriptor 6. Only the supervisor holds the other ends. They
 are close-on-exec everywhere except in the gate, they are never given to the node, and the

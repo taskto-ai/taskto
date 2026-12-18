@@ -186,6 +186,12 @@ func RunNode(ctx context.Context, session Session, person *windows.SID, gate win
 	if err != nil || count != 1 {
 		return errors.Join(ErrSession, err)
 	}
+	health.node.Store(true)
+	emit(EventNodeStarted)
+	defer func() {
+		health.node.Store(false)
+		emit(EventNodeEnded)
+	}()
 	for ctx.Err() == nil {
 		state, err := windows.WaitForSingleObject(pi.Process, 250)
 		if err != nil {

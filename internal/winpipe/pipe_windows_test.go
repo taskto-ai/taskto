@@ -261,7 +261,7 @@ func TestControlAnswersEveryProbeInARow(t *testing.T) {
 	defer l.Close()
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- l.Serve(ctx) }()
+	go func() { done <- l.Serve(ctx, nil) }()
 	for range 12 {
 		c, err := Dial(l.name, id)
 		must(t, err)
@@ -277,7 +277,7 @@ func TestControlAnswersEveryProbeInARow(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("the control server did not stop")
 	}
-	if err := l.Serve(t.Context()); err == nil {
+	if err := l.Serve(t.Context(), nil); err == nil {
 		t.Fatal("served twice")
 	}
 }
@@ -287,7 +287,60 @@ func TestOnlyAControlListenerServes(t *testing.T) {
 	l, err := listen(NewName(), id.SID, false)
 	must(t, err)
 	defer l.Close()
-	if err := l.Serve(t.Context()); !errors.Is(err, ErrPeer) {
+	if err := l.Serve(t.Context(), nil); !errors.Is(err, ErrPeer) {
 		t.Fatal("a node pipe served", err)
 	}
+}
+
+func TestControlHandlesOneRequestPerConnection(t *testing.T) {
+	if !privcheck.Administrator(windows.GetCurrentProcessToken()) {
+		t.Skip("needs the elevated runner")
+	}
+	id := self(t)
+	l, err := listen(NewName(), id.SID, true)
+	must(t, err)
+	defer l.Close()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	go func() {
+		_ = l.Serve(ctx, func(_ context.Context, request []byte) []byte { return append([]byte("re:"), request...) })
+	}()
+	for _, body := range []string{"one", "two", string(make([]byte, 3000))} {
+		c, err := Dial(l.name, id)
+		must(t, err)
+		_, err = c.Write([]byte(body))
+		must(t, err)
+		got := make([]byte, 4096)
+		n, err := c.Read(got)
+		must(t, err)
+		must(t, c.Close())
+		if string(got[:n]) != "re:"+body {
+			t.Fatalf("%q", got[:n])
+		}
+	}
+}
+
+func TestControlDropsARequestThatGetsNoReply(t *testing.T) {
+	if !privcheck.Administrator(windows.GetCurrentProcessToken()) {
+		t.Skip("needs the elevated runner")
+	}
+	id := self(t)
+	l, err := listen(NewName(), id.SID, true)
+	must(t, err)
+	defer l.Close()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	go func() { _ = l.Serve(ctx, func(context.Context, []byte) []byte { return nil }) }()
+	c, err := Dial(l.name, id)
+	must(t, err)
+	_, err = c.Write([]byte("x"))
+	must(t, err)
+	must(t, c.SetReadDeadline(time.Now().Add(3*time.Second)))
+	if n, err := c.Read(make([]byte, 16)); n != 0 || err == nil {
+		t.Fatal("a reply came", n, err)
+	}
+	must(t, c.Close())
+	c, err = Dial(l.name, id)
+	must(t, err)
+	must(t, c.Close())
 }
