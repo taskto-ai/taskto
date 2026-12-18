@@ -1,0 +1,217 @@
+# Provisioning with SCIM (design)
+
+This is the design of how a company's identity provider will create, change and remove the
+people of a workspace, and map its groups to roles and shared spaces. **Nothing here is
+served yet.** The only thing in the code is the `source` column of workspace memberships and
+shared-space members ([below](#the-source-marker)), which every row has as `manual` and which
+changes no behaviour. Each section says what a later change will build; the endpoints,
+audit actions and codes are listed here so they can be reviewed before any of them is written.
+
+Today people get an account by an invite, and single sign-on only logs in people who have one
+([sso.md](sso.md)). Roles are the two workspace roles (`admin`, `member`) and, in a shared
+space, `editor` and `viewer`. Disabling, removing and the last-admin rules already exist for
+admins, behind a session ([api.md](api.md#disabling-a-member)); provisioning reuses them and adds
+no way to do more than an admin can.
+
+## What it is not
+
+- Not SAML, and not a replacement for single sign-on: SCIM creates and removes accounts, the
+  provider's OpenID Connect login signs them in.
+- Not nested groups: a group is flat. An identity provider that nests groups flattens them
+  before it sends them.
+- Not bulk, sort or ETag operations, and not writing anything back to the provider.
+- Not a way to delete an account or its data: the grace period and purge of an account
+  deletion stay with the person and the operator ([install.md](install.md#privacy-and-account-deletion)).
+- Not across workspaces: a token belongs to one workspace.
+
+## The token
+
+A workspace admin makes the workspace's SCIM token in settings; the server's operator can't
+read it and no other workspace's admin can use it.
+
+- One token per workspace, at most. Making another **rotates** it: the old one stops working at
+  once.
+- It is random, 256 bits, shown to the admin **once**, when it is made. The server keeps it
+  sealed with `serverkey` and bound to its workspace, like a provider's API key
+  ([architecture.md](architecture.md)); every reply says only `"set"` or `"not set"`, never the
+  value. It is never logged, audited or put in an error message.
+- It authenticates the SCIM routes below and nothing else. A SCIM token on any other route is
+  refused, and a session or an access token on a SCIM route is refused (`scim_token_required`).
+  A token is compared in constant time, after the request's size and rate limits.
+- A SCIM request names the workspace in the path; the token belongs to exactly one, and a
+  request for another workspace's user or group is a `404` that says nothing of whether it exists.
+- Making, rotating and revoking the token are audited, and they are admin routes (session only,
+  `RequireAdmin`, never an access token), under
+  `/api/workspaces/{workspace}/scim/token`.
+
+## Endpoints
+
+All under `/scim/v2/workspaces/{workspace}/`, JSON as `application/scim+json`, with the SCIM
+2.0 error shape (`urn:ietf:params:scim:api:messages:2.0:Error`) and the same stable `code` as
+the rest of the API in its `detail`. The surface is rate-limited and capped in body size before
+any lookup, as the webhook route is.
+
+| Route | What |
+|---|---|
+| `GET ServiceProviderConfig`, `ResourceTypes`, `Schemas` | What is supported: `patch`, `filter` with `userName eq`, no bulk, no sort, no ETag, no password change. |
+| `GET Users`, `GET Users/{id}` | The people this workspace's directory manages: members whose workspace membership is `scim`, and those it deactivated, with `active: false`. A `manual` member isn't listed until an admin hands them to the directory ([below](#people-the-directory-manages)). `filter=userName eq "…"` and `startIndex`/`count` paging. |
+| `POST Users` | Creates the account, with no password and no invite, bound to the person's sign-in identity: the provider's issuer and the `externalId` as the subject. Role `member`. It joins the workspace and gets its private space. An email that belongs to an account linked to another identity is a conflict ([below](#conflicts)). |
+| `PUT Users/{id}`, `PATCH Users/{id}` | Display name, email and `active` of a person the directory manages. Other attributes are accepted and ignored. |
+| `DELETE Users/{id}` | Removes the person from **this** workspace, as an admin's remove does, and drops the directory's user resource; a later `POST Users` with the same identity adds them back. It never deletes the account. |
+| `GET Groups`, `GET Groups/{id}` | The groups the admin has mapped, and their members. |
+| `POST Groups`, `PUT Groups/{id}`, `PATCH Groups/{id}`, `DELETE Groups/{id}` | A group's name and member list. A group that has no mapping grants nothing. |
+
+An admin's side, behind a session, is the mapping: which group means which workspace role and
+which shared spaces with which role, under `/api/workspaces/{workspace}/scim/mappings`.
+Group names and display names from the provider are data to compare with the mapping, never
+text the server logs or audits.
+
+## The source marker
+
+`memberships.source` and `space_members.source` say where the row came from. The values are a
+closed list the table checks:
+
+| `source` | Meaning |
+|---|---|
+| `manual` | A person made it in the app: an invite accepted, a shared space's member added, a role changed. Every row is this today, and the default of every new row. |
+| `scim` | A directory sync made it. |
+
+Rules, each with a test when it is built. Rules 1 to 4 are about group sync; the life of a
+person the directory manages (deactivating and removing them) is the exception, below
+[Disabling and removing](#disabling-and-removing):
+
+1. Group sync only ever changes or removes rows whose `source` is `scim`. A `manual` row is never
+   changed, demoted or removed by a sync, and the sync reports it instead.
+2. A group grants nothing the mapping doesn't say, and an unmapped or deleted group removes only
+   the `scim` rows it made.
+3. When a sync would add a row that exists as `manual`, it leaves it as it is (`manual` wins;
+   the groups are additive, not authoritative).
+4. When an admin changes a `scim` row by hand (its role, or removing it), the row becomes
+   `manual` and keeps the admin's choice, so the next sync doesn't undo it. Removing it is final
+   for that sync: the row is gone and the next sync may make it again only if the group still
+   says so.
+5. The last admin of a workspace is never removed, demoted or disabled by a sync, whatever the
+   source ([below](#the-last-admin)).
+6. Access is always the same check, `access.Checker`; a group never opens a separate path.
+
+## Conflicts
+
+- **Email already used.** `POST Users` for an email whose account is linked to another identity
+  of the same provider is refused, as `sso_account_linked_elsewhere` is at login: a recreated
+  account at the provider can't take another over. An email with an account that isn't linked
+  is also refused (`scim_user_exists`), so provisioning never links a person by email alone.
+- **Same person again.** A person who comes back with the same issuer and subject keeps their
+  account and identity.
+- **Manual and sync disagree.** The marker's rules above: the manual choice stays.
+
+## People the directory manages
+
+The `Users` routes act only on people whose membership of this workspace is `scim`. A person who
+joined by invite before provisioning was turned on is `manual`: the directory can't see, change
+or remove them, and `POST Users` for their email is refused (`scim_user_exists`). An admin hands
+such a member to the directory explicitly (`POST /api/workspaces/{workspace}/scim/members/{user}`,
+session only, audited as `scim_user_adopted`), which binds the account to the provider's identity
+and turns the membership into `scim`. The last admin can be handed over like anyone else; the
+last-admin rule still protects them.
+
+The directory's user resource for a person is kept when it deactivates them, so the provider can
+read and reactivate them by the same id; `DELETE Users/{id}` drops it.
+- **Replays.** Creating or patching to the state already there changes nothing and audits
+  nothing.
+
+## Disabling and removing
+
+Disabling an account (`active: false`) is account-wide in taskto: it ends every login of the
+person, in every workspace ([api.md](api.md#disabling-a-member)). A SCIM token belongs to one
+workspace, so it must not be able to lock a person out of another company's workspace. So:
+
+- `active: false` with a workspace token **removes the person's membership of this workspace**
+  (the same cascade as an admin's remove: their access tokens, shared-space memberships and
+  conversation shares of this workspace), and **disables the account only when this was the last
+  workspace the person belongs to**. An account with another workspace stays active, signed in
+  there.
+- **Deactivating ends all of the person's access to this workspace, `manual` grants included.**
+  The cascade removes every shared-space membership of theirs in this workspace, whatever its
+  source: a person the directory deprovisions keeps nothing an admin added by hand. This is the
+  one exception to rule 1, and the audit event counts the `manual` rows it removed. The provider
+  is the authority on whether a person it manages still works here; group sync is not.
+- `active: true` (`PATCH Users/{id}` on the kept resource), or `POST Users` with the same issuer
+  and subject, adds the person back as `member` with `source = scim`, and for a disabled account
+  enables it, as the admin's enable does (the sessions that ended stay ended). The shared-space
+  memberships the removal ended are not restored: the groups' mappings give back theirs at the
+  next sync, and a `manual` grant needs an admin again.
+- `DELETE Users/{id}` is the remove half alone, with the same cascade; it never disables.
+- The person's data stays: their private space stays closed, their conversations unshared and
+  what they own is kept. Nothing is deleted without the grace and purge of an account deletion.
+
+Queued work of a disabled account waits and isn't failed, as with a disable by an admin.
+
+### The last admin
+
+If a removal, a demotion (a group no longer saying `admin`) or a disable would leave the
+workspace with no admin who can still sign in, the request is refused (`scim_last_admin`, a
+`409`), nothing changes, and the audit log records that it was refused. The rule that wins is
+the existing last-admin rule: the identity provider doesn't outrank it.
+
+## Audit actions
+
+Every provisioning change records its event in the same transaction as the change, with an
+actor that says "the provisioning client" (never a person's name), and a refused request
+records none of the change's events. Details come from a closed schema, with no email, name or
+group name in free text, as for every audit event ([audit.md](audit.md)).
+
+| Action | When | Details |
+|---|---|---|
+| `scim_token_created` | The workspace's SCIM token was made. | none |
+| `scim_token_rotated` | It was replaced. | none |
+| `scim_token_revoked` | It was removed. | none |
+| `scim_user_created` | `POST Users` made an account. | none |
+| `scim_user_updated` | A user's name, email or `active` changed. | `fields` |
+| `scim_user_removed` | A user left the workspace by `active: false` or `DELETE`. | `account_disabled` (boolean), `logins_ended`, `manual_spaces_removed` (number) |
+| `scim_user_adopted` | An admin handed a `manual` member to the directory. | none |
+| `scim_user_enabled` | A user was added back or an account enabled. | none |
+| `scim_group_mapped` | An admin created, changed or removed a mapping. | `kind` (`role`, `space`), `change` |
+| `scim_group_applied` | A sync changed memberships. | `added`, `removed`, `skipped_manual` (numbers) |
+| `scim_sync_refused` | A change was refused to protect an admin. | `reason` (`last_admin`, `manual`) |
+
+## Codes
+
+Each answers in the API's `{"error", "code", "params"}` shape and has a message in the web app
+([api.md](api.md#error-codes)).
+
+| Code | Status | When |
+|---|---|---|
+| `scim_token_required` | 401 | A SCIM route without the workspace's token, or with a session or access token. |
+| `scim_not_enabled` | 404 | The workspace has no SCIM token. |
+| `scim_user_not_found` | 404 | No person this workspace's directory manages has that id (a `manual` member, or a person of another workspace: the same answer). |
+| `scim_user_exists` | 409 | The email or `userName` already belongs to an account that isn't this identity's. |
+| `scim_group_not_found` | 404 | No such group of this workspace. |
+| `scim_last_admin` | 409 | The change would leave no admin. |
+| `scim_invalid` | 400 | The body isn't valid SCIM, or a value is out of range. |
+| `scim_rate_limited` | 429 | Too many requests. |
+
+These actions and codes aren't declared in the code yet: an audit action also needs its label in
+the web app's languages and a code its place in [api.md](api.md#error-codes), and an action or code
+nothing uses is dead text. The slice that first uses each one adds it with its test.
+
+## Testing against a provider
+
+The conformance tests run the server against a recorded set of requests of one SCIM-capable
+provider, kept as fixtures with no real identity, and a separate run against a throwaway
+tenant or a local provider created for the test. The choice of the provider is open and is
+asked of the owner; it also decides whether SAML matters. A test never changes an operator's
+real identity provider.
+
+## Order of work
+
+1. This note and the `source` column: no behaviour change.
+2. The sealed workspace token, its admin routes and the SCIM authentication with limits.
+3. Users: create, read, list, patch `active`, delete, through one provisioning service that calls
+   the same code as an admin's invite accept, disable and remove, with the two-workspace rule.
+4. Group mappings, their admin screen and SCIM Groups, applied by `source` with the last-admin
+   guard.
+5. A login-time check that refuses a person the sync deactivated.
+6. Operator docs, `api.md` and a conformance fixture suite.
+
+Later: handing a leaving person's routines, apps and tokens to someone else, and a group claim
+at login as a way without SCIM, with the same marker.
