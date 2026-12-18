@@ -48,7 +48,7 @@ func (s *Service) attachedTurn(ctx context.Context, row nodeRow) *nodeTurn {
 }
 
 func (t *nodeTurn) Spec() cliworker.TurnSpec {
-	return cliworker.TurnSpec{ID: t.row.turnID, User: t.row.user, CLI: t.row.cli, Slot: t.row.ref().slot, Conversation: t.row.conversation}
+	return cliworker.TurnSpec{ID: t.row.turnID, User: t.row.user, CLI: t.row.cli, Slot: t.row.ref().slot, Model: t.row.model, Conversation: t.row.conversation}
 }
 
 func (t *nodeTurn) Over() bool { return t.row.ended() }

@@ -43,16 +43,17 @@ type nodeRow struct {
 	doneStatus   sql.NullString
 	doneText     sql.NullString
 	nonce        string
+	model        string
 }
 
 const nodeRowColumns = `execution, turn_id, attempt, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot,
-	started_at, deadline_at, ended_at, end_kind, done_status, done_text, tools_nonce`
+	started_at, deadline_at, ended_at, end_kind, done_status, done_text, tools_nonce, model`
 
 func scanNodeRow(sc interface{ Scan(...any) error }) (nodeRow, error) {
 	var r nodeRow
 	var cli string
 	err := sc.Scan(&r.execution, &r.turnID, &r.attempt, &r.nodeBoot, &r.node, &r.user, &r.workspace, &r.conversation, &r.account, &r.generation, &cli, &r.slot,
-		&r.startedAt, &r.deadlineAt, &r.endedAt, &r.endKind, &r.doneStatus, &r.doneText, &r.nonce)
+		&r.startedAt, &r.deadlineAt, &r.endedAt, &r.endKind, &r.doneStatus, &r.doneText, &r.nonce, &r.model)
 	r.cli = cliworker.CLI(cli)
 	return r, err
 }
@@ -134,7 +135,7 @@ func nextAttempt(c choice) int {
 	return 1
 }
 
-func (s *Service) insertNodeTurn(ctx context.Context, p conversations.Principal, c choice, id, boot string) (nodeRow, error) {
+func (s *Service) insertNodeTurn(ctx context.Context, p conversations.Principal, c choice, id, boot, model string) (nodeRow, error) {
 	now := s.clock().UnixMilli()
 	attempt, deadline := 1, now+cliworker.DefaultTurnTimeout.Milliseconds()
 	if r := c.replaces; r != nil {
@@ -148,9 +149,9 @@ func (s *Service) insertNodeTurn(ctx context.Context, p conversations.Principal,
 		return nodeRow{}, err
 	}
 	row, err := scanNodeRow(s.db.QueryRowContext(ctx, `INSERT INTO node_turns (execution, turn_id, attempt, node_boot, node_id, user_id, workspace_id, conversation_id, account_id, generation,
-		cli, slot, started_at, deadline_at, tools_nonce) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+nodeRowColumns,
+		cli, slot, started_at, deadline_at, tools_nonce, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING `+nodeRowColumns,
 		executionOf(id, attempt), id, attempt, boot, c.row.node, p.User, p.Workspace, p.Conversation, c.row.id, c.row.generation, string(c.cli()), c.row.ref.number(),
-		now, deadline, newBoot()))
+		now, deadline, newBoot(), model))
 	if err != nil {
 		slog.WarnContext(ctx, "cli turn: the computer's turn was not recorded", "turn", id, "err", err)
 		return nodeRow{}, errNodeRefused

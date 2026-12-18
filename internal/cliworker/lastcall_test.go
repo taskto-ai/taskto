@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -32,10 +33,10 @@ func TestClaudeCodeReportsTheLastModelCallOfTheTurnNotTheSum(t *testing.T) {
 		claudeCall("null", `{"input_tokens":30,"output_tokens":1,"cache_read_input_tokens":300,"cache_creation_input_tokens":7}`),
 		claudeResult,
 	)
-	if got := lastOf(t, events); got == nil || *got != (Tokens{Input: 30, CacheRead: 300, CacheWrite: 7}) {
+	if got := lastOf(t, events); got == nil || !reflect.DeepEqual(*got, Tokens{Input: 30, CacheRead: Count(300), CacheWrite: Count(7)}) {
 		t.Fatalf("last = %+v, want the third call's 30, 300, 7", got)
 	}
-	if usageEvent(t, events) != (Tokens{Input: 900, Output: 50, CacheRead: 3000, CacheWrite: 400}) {
+	if !reflect.DeepEqual(usageEvent(t, events), Tokens{Input: 900, Output: 50, CacheRead: Count(3000), CacheWrite: Count(400)}) {
 		t.Fatalf("the totals must stay the result's: %+v", usageEvent(t, events))
 	}
 }
@@ -48,7 +49,7 @@ func TestClaudeCodeLastCallIgnoresASubagentsCallsAndMessagesWithNoCounts(t *test
 		`{"type":"assistant","message":{"content":[{"type":"text","text":"x"}]}}`,
 		claudeResult,
 	)
-	if got := lastOf(t, events); got == nil || *got != (Tokens{Input: 30, CacheRead: 300}) {
+	if got := lastOf(t, events); got == nil || !reflect.DeepEqual(*got, Tokens{Input: 30, CacheRead: Count(300)}) {
 		t.Fatalf("last = %+v, want the last call of the main thread, 30 and 300", got)
 	}
 }
@@ -92,7 +93,7 @@ func TestCodexLastCallComesFromTheSessionFilesLastTokenCount(t *testing.T) {
 		`{"type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":null}}`,
 	)
 	got := codexLastCall(home, thread)
-	if got == nil || *got != (Tokens{Input: 91393, CacheRead: 80512, CacheWrite: 12}) {
+	if got == nil || !reflect.DeepEqual(*got, Tokens{Input: 91393, CacheRead: Count(80512), CacheWrite: Count(12)}) {
 		t.Fatalf("last = %+v, want the last call's 91393, 80512, 12, not the thread's total", got)
 	}
 	if codexLastCall(home, "other-thread") != nil || codexLastCall(home, "../../etc") != nil {
@@ -115,7 +116,7 @@ func TestCodexLastCallIsNotReportedWhenTheFileHasNoUsableFigure(t *testing.T) {
 func TestCodexLastCallFindsTheRolloutUnderARootWithGlobCharacters(t *testing.T) {
 	home, thread := filepath.Join(t.TempDir(), "cli[local]"), "01a1f475-29de-7321-a396-a9604888dacd"
 	writeRollout(t, home, thread, tokenCount(`{}`, `{"input_tokens":7,"cached_input_tokens":2}`))
-	if got := codexLastCall(home, thread); got == nil || *got != (Tokens{Input: 7, CacheRead: 2}) {
+	if got := codexLastCall(home, thread); got == nil || !reflect.DeepEqual(*got, Tokens{Input: 7, CacheRead: Count(2)}) {
 		t.Fatalf("last = %+v, want 7 and 2", got)
 	}
 	if got := codexLimitsAfter(home, thread, 0); got != nil {
@@ -149,13 +150,13 @@ func TestCodexLastCallIsDroppedWhenTheScanFails(t *testing.T) {
 func TestANodesLastCallFigureIsClampedAndOnlyKeptOnUsage(t *testing.T) {
 	g := newGuard(Claude)
 	got, err := g.Page(0, page(0, false,
-		Event{Type: EventUsage, Last: &Tokens{Input: -4, CacheRead: 1 << 60, CacheWrite: 7, Output: 99}},
+		Event{Type: EventUsage, Last: &Tokens{Input: -4, CacheRead: Count(1 << 60), CacheWrite: Count(7), Output: 99}},
 		Event{Type: EventText, Text: "x", Last: &Tokens{Input: 1}},
 	))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (Tokens{CacheRead: maxTokenCount, CacheWrite: 7}); got[0].Last == nil || *got[0].Last != want {
+	if want := (Tokens{CacheRead: Count(maxTokenCount), CacheWrite: Count(7)}); got[0].Last == nil || !reflect.DeepEqual(*got[0].Last, want) {
 		t.Fatalf("last = %+v, want %+v", got[0].Last, want)
 	}
 	if got[1].Last != nil {

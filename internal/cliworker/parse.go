@@ -486,10 +486,10 @@ func savedApp(name, input, answer string, ok bool) *SavedApp {
 }
 
 type claudeUsage struct {
-	Input      int64 `json:"input_tokens"`
-	Output     int64 `json:"output_tokens"`
-	CacheRead  int64 `json:"cache_read_input_tokens"`
-	CacheWrite int64 `json:"cache_creation_input_tokens"`
+	Input      int64  `json:"input_tokens"`
+	Output     int64  `json:"output_tokens"`
+	CacheRead  *int64 `json:"cache_read_input_tokens"`
+	CacheWrite *int64 `json:"cache_creation_input_tokens"`
 }
 
 func (u claudeUsage) tokens() *Tokens {
@@ -500,18 +500,34 @@ func (u claudeUsage) call() *Tokens {
 	return callTokens(u.Input, u.CacheRead, u.CacheWrite)
 }
 
-func callTokens(input, read, write int64) *Tokens {
-	if input < 0 || read < 0 || write < 0 || input+read+write == 0 {
+func callTokens(input int64, read, write *int64) *Tokens {
+	if input < 0 || negativeCount(read) || negativeCount(write) || input+countValue(read)+countValue(write) == 0 {
 		return nil
 	}
-	return &Tokens{Input: input, CacheRead: read, CacheWrite: write}
+	return &Tokens{Input: input, CacheRead: positiveCount(read), CacheWrite: positiveCount(write)}
+}
+
+func countValue(n *int64) int64 {
+	if n == nil {
+		return 0
+	}
+	return *n
+}
+
+func negativeCount(n *int64) bool { return n != nil && *n < 0 }
+
+func positiveCount(n *int64) *int64 {
+	if n == nil || *n <= 0 {
+		return nil
+	}
+	return n
 }
 
 type codexUsage struct {
-	Input      int64 `json:"input_tokens"`
-	Output     int64 `json:"output_tokens"`
-	CacheRead  int64 `json:"cached_input_tokens"`
-	CacheWrite int64 `json:"cache_write_input_tokens"`
+	Input      int64  `json:"input_tokens"`
+	Output     int64  `json:"output_tokens"`
+	CacheRead  *int64 `json:"cached_input_tokens"`
+	CacheWrite *int64 `json:"cache_write_input_tokens"`
 }
 
 func (u codexUsage) tokens() *Tokens {

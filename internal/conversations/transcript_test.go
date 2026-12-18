@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -351,9 +352,11 @@ func sendEntries(first int64, provider string, input, output int64) []json.RawMe
 	}
 }
 
+const unreported = -1
+
 func usageByProvider(t *testing.T, e *env, user int64) map[string][3]int64 {
 	t.Helper()
-	rows, err := e.db.Query(`SELECT engine, sum(input_tokens), sum(output_tokens), sum(turns) FROM agent_usage_daily WHERE user_id = ? AND source = 'agent' GROUP BY engine`, user)
+	rows, err := e.db.Query(`SELECT engine, ifnull(sum(input_tokens), -1), ifnull(sum(output_tokens), -1), sum(turns) FROM agent_usage_daily WHERE user_id = ? AND source = 'agent' GROUP BY engine`, user)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +413,7 @@ func TestASendThatWasNeverAnsweredIsCreditedToTheEngineOfTheSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := usageByProvider(t, e, owner.id)
-	if got["provider-a"] != [3]int64{3, 2, 1} || got["script"] != [3]int64{0, 0, 1} || len(got) != 2 {
+	if got["provider-a"] != [3]int64{3, 2, 1} || got["script"] != [3]int64{unreported, unreported, 1} || len(got) != 2 {
 		t.Fatalf("usage per provider = %v", got)
 	}
 }
@@ -457,7 +460,7 @@ func TestASendWithNoReplyBeforeTheNextSendIsNotCreditedToTheNextRepliesProvider(
 		t.Fatal(err)
 	}
 	got := usageByProvider(t, e, owner.id)
-	if got["provider-b"] != [3]int64{10, 5, 1} || got["script"] != [3]int64{0, 0, 1} || len(got) != 2 {
+	if got["provider-b"] != [3]int64{10, 5, 1} || got["script"] != [3]int64{unreported, unreported, 1} || len(got) != 2 {
 		t.Fatalf("usage per provider = %v, want the answered send to provider-b and the lost one to script", got)
 	}
 }
@@ -483,8 +486,8 @@ func TestARestartAfterAnUnansweredSendKeepsItsOriginalProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := usageByProvider(t, e, owner.id)
-	if got["provider-a"] != [3]int64{0, 0, 1} || got["provider-b"] != [3]int64{10, 5, 1} || len(got) != 2 {
-		t.Fatalf("usage per provider = %v, want provider-a 0/0/1 and provider-b 10/5/1", got)
+	if got["provider-a"] != [3]int64{unreported, unreported, 1} || got["provider-b"] != [3]int64{10, 5, 1} || len(got) != 2 {
+		t.Fatalf("usage per provider = %v, want provider-a unreported with one turn and provider-b 10/5/1", got)
 	}
 }
 
@@ -544,6 +547,9 @@ func TestAgentUsageKeepsTheModelCacheCountsAndFundingOfEachProvider(t *testing.T
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	agent := c.agentIDForTest(t, e)
+	if _, err := e.db.Exec(`INSERT INTO provider_accounts (workspace_id, name, display_name, kind, base_url, api_key, models) VALUES (?, 'acme', 'Acme', 'openai-compatible', 'http://127.0.0.1:1/v1', x'0102', '[]')`, ws); err != nil {
+		t.Fatal(err)
+	}
 	workspaceKey := fmt.Sprintf("ws%d-acme", ws)
 	personal := fmt.Sprintf("u%d-mine", owner.id)
 	e.rt.rawEntries = map[int64][]json.RawMessage{agent: {
@@ -585,15 +591,126 @@ func TestAgentUsageKeepsTheModelCacheCountsAndFundingOfEachProvider(t *testing.T
 	}
 }
 
+func perMessageUsage(t *testing.T, id int64, provider, model, usage string) usageEntry {
+	t.Helper()
+	var u messageUsage
+	if err := json.Unmarshal([]byte(usage), &u); err != nil {
+		t.Fatal(err)
+	}
+	return usageEntry{ID: id, Model: []usageMessage{{Role: "assistant", Provider: provider, Model: model, Usage: &u}}}
+}
+
 func TestAgentUsageNeverTurnsAnUnreportedCacheCountIntoZero(t *testing.T) {
-	entries := []usageEntry{{ID: 1, Model: []usageMessage{{Role: "assistant", Provider: "p", Usage: &struct {
-		Input      int64           `json:"input"`
-		Output     int64           `json:"output"`
-		CacheRead  json.RawMessage `json:"cacheRead"`
-		CacheWrite json.RawMessage `json:"cacheWrite"`
-	}{Input: 1, Output: 1, CacheRead: json.RawMessage(`"many"`), CacheWrite: json.RawMessage(`-3`)}}}}}
+	entries := []usageEntry{perMessageUsage(t, 1, "p", "", `{"input":1,"output":1,"cacheRead":"many","cacheWrite":-3}`)}
 	got := totalsPerProvider(entries, "engine")[usageKey{provider: "p"}]
 	if got.cacheRead != nil || got.cacheWrite != nil {
 		t.Fatalf("cache counts = %v and %v, want both unknown", got.cacheRead, got.cacheWrite)
+	}
+}
+
+func TestAgentUsageKeepsAnUnreportedInputOrOutputUnknown(t *testing.T) {
+	for name, tc := range map[string]struct {
+		usage         string
+		input, output bool
+	}{
+		"both":          {`{"input":3,"output":4}`, true, true},
+		"input only":    {`{"input":3}`, true, false},
+		"output only":   {`{"output":4}`, false, true},
+		"neither":       {`{}`, false, false},
+		"reported zero": {`{"input":0,"output":0}`, true, true},
+	} {
+		got := totalsPerProvider([]usageEntry{perMessageUsage(t, 1, "p", "", tc.usage)}, "engine")[usageKey{provider: "p"}]
+		if (got.input != nil) != tc.input || (got.output != nil) != tc.output {
+			t.Errorf("%s: input %v output %v, want reported %v and %v", name, got.input, got.output, tc.input, tc.output)
+		}
+	}
+}
+
+func TestAnUnansweredTurnCountsNoTokensAtAll(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	agent := c.agentIDForTest(t, e)
+	e.rt.rawEntries = map[int64][]json.RawMessage{agent: {
+		inputEntry(1, "unanswered", "lost"),
+		inputEntry(2, "half", "answered"),
+		json.RawMessage(`{"id":3,"kind":"pi.assistant","model":[{"role":"assistant","provider":"half","usage":{"input":3}}]}`),
+	}}
+	p := Principal{Conversation: c.ID, AgentConversation: agent, Workspace: ws, User: owner.id}
+	if err := e.svc.recordAgentUsage(context.Background(), e.rt, p, "script"); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := e.db.Query(`SELECT engine, input_tokens, output_tokens, turns FROM agent_usage_daily WHERE user_id = ? AND source = 'agent' ORDER BY engine`, owner.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	type row struct {
+		engine        string
+		input, output sql.NullInt64
+		turns         int64
+	}
+	var got []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.engine, &r.input, &r.output, &r.turns); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, r)
+	}
+	want := []row{
+		{"half", sql.NullInt64{Int64: 3, Valid: true}, sql.NullInt64{}, 1},
+		{"unanswered", sql.NullInt64{}, sql.NullInt64{}, 1},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("usage rows = %+v, want %+v", got, want)
+	}
+}
+
+func TestAKeylessWorkspaceProviderHasNoFunding(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	if _, err := e.db.Exec(`INSERT INTO provider_accounts (workspace_id, name, display_name, kind, base_url, api_key, models) VALUES (?, 'local', 'Local', 'openai-compatible', 'http://127.0.0.1:1/v1', NULL, '[]')`, ws); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`INSERT INTO provider_accounts (workspace_id, name, display_name, kind, base_url, api_key, models) VALUES (?, 'cloud', 'Cloud', 'openai-compatible', 'http://127.0.0.1:1/v1', x'0102', '[]')`, ws); err != nil {
+		t.Fatal(err)
+	}
+	c := owner.create(ws, nil)
+	agent := c.agentIDForTest(t, e)
+	keyless, keyed := fmt.Sprintf("ws%d-local", ws), fmt.Sprintf("ws%d-cloud", ws)
+	e.rt.rawEntries = map[int64][]json.RawMessage{agent: {
+		json.RawMessage(fmt.Sprintf(`{"id":1,"kind":"pi.assistant","model":[{"role":"assistant","provider":%q,"usage":{"input":1,"output":1}}]}`, keyless)),
+		json.RawMessage(fmt.Sprintf(`{"id":2,"kind":"pi.assistant","model":[{"role":"assistant","provider":%q,"usage":{"input":1,"output":1}}]}`, keyed)),
+	}}
+	p := Principal{Conversation: c.ID, AgentConversation: agent, Workspace: ws, User: owner.id}
+	if err := e.svc.recordAgentUsage(context.Background(), e.rt, p, "script"); err != nil {
+		t.Fatal(err)
+	}
+	funding := map[string]string{}
+	rows, err := e.db.Query(`SELECT engine, funding FROM agent_usage_daily WHERE user_id = ?`, owner.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var engine, f string
+		if err := rows.Scan(&engine, &f); err != nil {
+			t.Fatal(err)
+		}
+		funding[engine] = f
+	}
+	if funding[keyless] != "" || funding[keyed] != "workspace_key" {
+		t.Fatalf("funding = %v, want none for the keyless provider and workspace_key for the keyed one", funding)
+	}
+}
+
+func TestAModelUpToTheProvidersLimitKeepsItsOwnUsageRow(t *testing.T) {
+	long := strings.Repeat("m", 200)
+	tooLong := strings.Repeat("m", 257)
+	entries := []usageEntry{perMessageUsage(t, 1, "p", long, `{"input":1,"output":1}`), perMessageUsage(t, 2, "p", tooLong, `{"input":2,"output":2}`)}
+	got := totalsPerProvider(entries, "engine")
+	if got[usageKey{provider: "p", model: long}].input == nil || got[usageKey{provider: "p"}].input == nil || len(got) != 2 {
+		t.Fatalf("totals = %+v, want the 200-unit model kept and the 257-unit one unknown", got)
 	}
 }

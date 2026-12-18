@@ -134,14 +134,36 @@ type SavedApp struct {
 }
 
 type Tokens struct {
-	Input      int64 `json:"input"`
-	Output     int64 `json:"output"`
-	CacheRead  int64 `json:"cache_read,omitempty"`
-	CacheWrite int64 `json:"cache_write,omitempty"`
+	Input      int64  `json:"input"`
+	Output     int64  `json:"output"`
+	CacheRead  *int64 `json:"cache_read,omitempty"`
+	CacheWrite *int64 `json:"cache_write,omitempty"`
 }
 
+func Count(n int64) *int64 { return &n }
+
 func (t Tokens) Plus(o Tokens) Tokens {
-	return Tokens{Input: saturatingAdd(t.Input, o.Input), Output: saturatingAdd(t.Output, o.Output), CacheRead: saturatingAdd(t.CacheRead, o.CacheRead), CacheWrite: saturatingAdd(t.CacheWrite, o.CacheWrite)}
+	return Tokens{Input: saturatingAdd(t.Input, o.Input), Output: saturatingAdd(t.Output, o.Output), CacheRead: plusCount(t.CacheRead, o.CacheRead), CacheWrite: plusCount(t.CacheWrite, o.CacheWrite)}
+}
+
+func (t Tokens) Empty() bool {
+	return t.Input == 0 && t.Output == 0 && zeroCount(t.CacheRead) && zeroCount(t.CacheWrite)
+}
+
+func zeroCount(n *int64) bool { return n == nil || *n == 0 }
+
+func plusCount(a, b *int64) *int64 {
+	if a == nil && b == nil {
+		return nil
+	}
+	var x, y int64
+	if a != nil {
+		x = *a
+	}
+	if b != nil {
+		y = *b
+	}
+	return Count(saturatingAdd(x, y))
 }
 
 func saturatingAdd(a, b int64) int64 {

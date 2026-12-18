@@ -8,9 +8,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
+	"taskto.ai/taskto/internal/providers"
 )
 
 func open(t *testing.T) *sql.DB {
@@ -325,7 +327,7 @@ func TestACountTheRuntimeDidNotReportIsNullAndAddsNothing(t *testing.T) {
 	workspace := workspaceOf(t, d)
 	one := user(t, d, "one@example.test")
 	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	entry := Entry{User: one, Workspace: workspace, Source: SourceDictation, Engine: "api", Funding: FundingWorkspaceKey, Unreported: true, Turns: 1, At: at}
+	entry := Entry{User: one, Workspace: workspace, Source: SourceDictation, Engine: "api", Funding: FundingWorkspaceKey, InputUnreported: true, OutputUnreported: true, Turns: 1, At: at}
 	if err := Record(ctx, d, entry); err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +343,7 @@ func TestACountTheRuntimeDidNotReportIsNullAndAddsNothing(t *testing.T) {
 		t.Fatalf("two unreported requests = %+v, want tokens still null and two requests", rows[0])
 	}
 	reported := entry
-	reported.Unreported, reported.Input, reported.Output = false, 9, 4
+	reported.InputUnreported, reported.OutputUnreported, reported.Input, reported.Output = false, false, 9, 4
 	if err := Record(ctx, d, reported); err != nil {
 		t.Fatal(err)
 	}
@@ -355,21 +357,77 @@ func TestACountTheRuntimeDidNotReportIsNullAndAddsNothing(t *testing.T) {
 	}
 }
 
-func TestAnEntryOutsideTheClosedListsIsRefused(t *testing.T) {
+func TestInputAndOutputAreReportedOrUnknownEachOnItsOwn(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	workspace := workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	base := Entry{User: one, Workspace: workspace, Source: SourceAgent, Turns: 1, At: at}
+	for engine, e := range map[string]Entry{
+		"neither": {InputUnreported: true, OutputUnreported: true},
+		"input":   {InputUnreported: true, Output: 6},
+		"output":  {Input: 5, OutputUnreported: true},
+		"both":    {Input: 5, Output: 6},
+		"zeros":   {},
+	} {
+		e.User, e.Workspace, e.Source, e.Turns, e.At, e.Engine = base.User, base.Workspace, base.Source, base.Turns, base.At, engine
+		if err := Record(ctx, d, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := Detail(ctx, d, one, workspace, at, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type counts struct{ input, output *int64 }
+	got := map[string]counts{}
+	for _, r := range rows {
+		got[r.Engine] = counts{r.InputTokens, r.OutputTokens}
+	}
+	want := map[string][2]any{
+		"neither": {nil, nil},
+		"input":   {nil, int64(6)},
+		"output":  {int64(5), nil},
+		"both":    {int64(5), int64(6)},
+		"zeros":   {int64(0), int64(0)},
+	}
+	for engine, w := range want {
+		for i, p := range []*int64{got[engine].input, got[engine].output} {
+			switch {
+			case w[i] == nil && p != nil:
+				t.Errorf("%s count %d = %d, want unknown", engine, i, *p)
+			case w[i] != nil && (p == nil || *p != w[i].(int64)):
+				t.Errorf("%s count %d = %v, want %v", engine, i, p, w[i])
+			}
+		}
+	}
+}
+
+func TestAnEntryOutsideTheClosedListsIsRefusedByGoBeforeTheTable(t *testing.T) {
 	d := open(t)
 	workspace := workspaceOf(t, d)
 	one := user(t, d, "one@example.test")
 	base := Entry{User: one, Workspace: workspace, Source: SourceCLI, Engine: "claude", Input: 1, Turns: 1, At: time.Now()}
+	if err := base.validate(); err != nil {
+		t.Fatalf("the base entry is refused: %v", err)
+	}
 	for name, mutate := range map[string]func(*Entry){
-		"source":        func(e *Entry) { e.Source = "billing" },
-		"funding":       func(e *Entry) { e.Funding = "gift" },
-		"model length":  func(e *Entry) { e.Model = strings.Repeat("m", maxModelLen+1) },
-		"cache":         func(e *Entry) { e.CacheRead = count(-1) },
-		"unreported":    func(e *Entry) { e.Unreported = true },
-		"cache written": func(e *Entry) { e.CacheWrite = count(-1) },
+		"source":             func(e *Entry) { e.Source = "billing" },
+		"funding":            func(e *Entry) { e.Funding = "gift" },
+		"model length":       func(e *Entry) { e.Model = strings.Repeat("m", MaxModelUnits+1) },
+		"model code units":   func(e *Entry) { e.Model = strings.Repeat("\U0001F600", MaxModelUnits/2+1) },
+		"model encoding":     func(e *Entry) { e.Model = "bad\xff" },
+		"cache read":         func(e *Entry) { e.CacheRead = count(-1) },
+		"cache written":      func(e *Entry) { e.CacheWrite = count(-1) },
+		"input with a count": func(e *Entry) { e.InputUnreported = true },
+		"output with count":  func(e *Entry) { e.Input, e.Output, e.OutputUnreported = 0, 3, true },
 	} {
 		e := base
 		mutate(&e)
+		if err := e.validate(); err == nil {
+			t.Errorf("an entry with a bad %s passed Go's own validation", name)
+		}
 		if err := Record(context.Background(), d, e); err == nil {
 			t.Errorf("an entry with a bad %s was recorded", name)
 		}
@@ -383,6 +441,28 @@ func TestAnEntryOutsideTheClosedListsIsRefused(t *testing.T) {
 		if err := Record(context.Background(), d, e); err != nil {
 			t.Errorf("source %s: %v", source, err)
 		}
+	}
+}
+
+func TestAModelUpToTheProvidersLimitIsKept(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	workspace := workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	long := strings.Repeat("m", providers.MaxModelUnits)
+	emoji := strings.Repeat("\U0001F600", providers.MaxModelUnits/2)
+	if MaxModelUnits != providers.MaxModelUnits {
+		t.Fatalf("usage allows %d code units and providers %d", MaxModelUnits, providers.MaxModelUnits)
+	}
+	for _, model := range []string{long, emoji} {
+		if err := Record(ctx, d, Entry{User: one, Workspace: workspace, Source: SourceAgent, Engine: "p", Model: model, Input: 1, Turns: 1, At: at}); err != nil {
+			t.Fatalf("a model of %d code units was refused: %v", len(utf16.Encode([]rune(model))), err)
+		}
+	}
+	rows, err := Detail(ctx, d, one, workspace, at, at)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("Detail = %+v, %v", rows, err)
 	}
 }
 

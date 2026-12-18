@@ -4,7 +4,7 @@ CREATE TABLE agent_usage_daily_v2 (
     day TEXT NOT NULL CHECK (length(day) = 10),
     source TEXT NOT NULL CHECK (source IN ('cli', 'agent', 'embeddings', 'dictation', 'speech')),
     engine TEXT NOT NULL CHECK (length(engine) BETWEEN 1 AND 64),
-    model TEXT NOT NULL DEFAULT '' CHECK (length(model) <= 128),
+    model TEXT NOT NULL DEFAULT '' CHECK (length(model) <= 256),
     funding TEXT NOT NULL DEFAULT '' CHECK (funding IN ('', 'workspace_key', 'workspace_cli_account', 'personal_provider', 'personal_cli_login', 'paired_computer')),
     input_tokens INTEGER CHECK (input_tokens IS NULL OR input_tokens >= 0),
     output_tokens INTEGER CHECK (output_tokens IS NULL OR output_tokens >= 0),

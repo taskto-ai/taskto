@@ -28,6 +28,8 @@ const (
 
 const CLIProviderPrefix = "cli-"
 
+const MaxModelUnits = 256
+
 const KindOpenAICompatible = "openai-compatible"
 
 const (
@@ -37,7 +39,7 @@ const (
 	minKeyLen         = 8
 	maxKeyLen         = 4096
 	maxModels         = 100
-	maxModelText      = 256
+	maxModelText      = MaxModelUnits
 	maxSafeInt        = 1<<53 - 1
 	maxAccounts       = 50
 )
@@ -341,17 +343,6 @@ func providerID(scope Scope, owner int64, name string) string {
 		return "ws" + strconv.FormatInt(owner, 10) + "-" + name
 	}
 	return "u" + strconv.FormatInt(owner, 10) + "-" + name
-}
-
-func ScopeOf(provider string) (Scope, bool) {
-	m := providerRe.FindStringSubmatch(provider)
-	if m == nil {
-		return "", false
-	}
-	if m[1] == "ws" {
-		return ScopeWorkspace, true
-	}
-	return ScopeUser, true
 }
 
 func Usable(provider string, user, workspace int64) bool {

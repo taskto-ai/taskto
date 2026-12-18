@@ -111,8 +111,8 @@ func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub in
 }
 
 type usageTotals struct {
-	input, output, turns  int64
-	cacheRead, cacheWrite *int64
+	turns                                int64
+	input, output, cacheRead, cacheWrite *int64
 }
 
 type usageKey struct{ provider, model string }
@@ -179,10 +179,16 @@ func (s *Service) claimAgentUsage(ctx context.Context, p Principal, mark, top in
 		return false, err
 	}
 	for key, count := range totals {
-		entry := usage.Entry{
-			User: p.User, Workspace: p.Workspace, Source: usage.SourceAgent, Engine: key.provider, Model: key.model, Funding: agentFunding(key.provider),
-			Input: count.input, Output: count.output, CacheRead: count.cacheRead, CacheWrite: count.cacheWrite, Turns: count.turns, At: time.Now(),
+		funding, err := agentFunding(ctx, tx, key.provider)
+		if err != nil {
+			return false, err
 		}
+		entry := usage.Entry{
+			User: p.User, Workspace: p.Workspace, Source: usage.SourceAgent, Engine: key.provider, Model: key.model, Funding: funding,
+			CacheRead: count.cacheRead, CacheWrite: count.cacheWrite, Turns: count.turns, At: time.Now(),
+		}
+		entry.Input, entry.InputUnreported = reportedOrNot(count.input)
+		entry.Output, entry.OutputUnreported = reportedOrNot(count.output)
 		if err := usage.RecordTx(ctx, tx, entry); err != nil {
 			return false, err
 		}
@@ -190,26 +196,39 @@ func (s *Service) claimAgentUsage(ctx context.Context, p Principal, mark, top in
 	return true, tx.Commit()
 }
 
-type usageMessage struct {
-	Role     string `json:"role"`
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
-	Usage    *struct {
-		Input      int64           `json:"input"`
-		Output     int64           `json:"output"`
-		CacheRead  json.RawMessage `json:"cacheRead"`
-		CacheWrite json.RawMessage `json:"cacheWrite"`
-	} `json:"usage"`
+type messageUsage struct {
+	Input      json.RawMessage `json:"input"`
+	Output     json.RawMessage `json:"output"`
+	CacheRead  json.RawMessage `json:"cacheRead"`
+	CacheWrite json.RawMessage `json:"cacheWrite"`
 }
 
-func agentFunding(provider string) usage.Funding {
-	switch scope, _ := providers.ScopeOf(provider); scope {
-	case providers.ScopeWorkspace:
-		return usage.FundingWorkspaceKey
-	case providers.ScopeUser:
-		return usage.FundingPersonalProvider
+type usageMessage struct {
+	Role     string        `json:"role"`
+	Provider string        `json:"provider"`
+	Model    string        `json:"model"`
+	Usage    *messageUsage `json:"usage"`
+}
+
+func agentFunding(ctx context.Context, q providers.RowQuerier, provider string) (usage.Funding, error) {
+	scope, err := providers.FundedBy(ctx, q, provider)
+	if err != nil {
+		return "", err
 	}
-	return ""
+	switch scope {
+	case providers.ScopeWorkspace:
+		return usage.FundingWorkspaceKey, nil
+	case providers.ScopeUser:
+		return usage.FundingPersonalProvider, nil
+	}
+	return "", nil
+}
+
+func reportedOrNot(n *int64) (int64, bool) {
+	if n == nil {
+		return 0, true
+	}
+	return *n, false
 }
 
 func reportedCount(raw json.RawMessage) *int64 {
@@ -226,7 +245,7 @@ func (m usageMessage) key(engine string) usageKey {
 		name = engine
 	}
 	model := m.Model
-	if len(model) > maxModelName {
+	if !usage.ValidModel(model) {
 		model = ""
 	}
 	return usageKey{provider: name, model: model}
@@ -311,12 +330,12 @@ func totalsPerProvider(entries []usageEntry, engine string) map[usageKey]usageTo
 				continue
 			}
 			key := message.key(engine)
-			if key.provider == "" || len(key.provider) > maxProviderName || message.Usage.Input < 0 || message.Usage.Output < 0 {
+			if key.provider == "" || len(key.provider) > maxProviderName || below(message.Usage.Input) || below(message.Usage.Output) {
 				continue
 			}
 			current := totals[key]
-			current.input += message.Usage.Input
-			current.output += message.Usage.Output
+			current.input = usage.Sum(current.input, reportedCount(message.Usage.Input))
+			current.output = usage.Sum(current.output, reportedCount(message.Usage.Output))
 			current.cacheRead = usage.Sum(current.cacheRead, reportedCount(message.Usage.CacheRead))
 			current.cacheWrite = usage.Sum(current.cacheWrite, reportedCount(message.Usage.CacheWrite))
 			current.turns += waiting
@@ -355,4 +374,9 @@ func (s *Service) scopedTranscript(ctx context.Context, workspace, user, id int6
 		return "", err
 	}
 	return text, nil
+}
+
+func below(raw json.RawMessage) bool {
+	n, ok := number(raw)
+	return ok && n < 0
 }

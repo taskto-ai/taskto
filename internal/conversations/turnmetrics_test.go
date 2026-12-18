@@ -342,7 +342,7 @@ func TestTheOtherReadersOfEntriesAreUnchangedByTurnNumbers(t *testing.T) {
 		entries = append(entries, entry)
 	}
 	totals := totalsPerProvider(entries, "engine")
-	if got := totals[usageKey{provider: "provider-a"}]; got.input != 9 || got.output != 8 || got.turns != 1 {
+	if got := totals[usageKey{provider: "provider-a"}]; got.input == nil || *got.input != 9 || got.output == nil || *got.output != 8 || got.turns != 1 {
 		t.Fatalf("the daily totals of a CLI turn = %+v, want the assistant's 9 and 8, as before", got)
 	}
 	var seen []json.RawMessage

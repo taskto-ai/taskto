@@ -65,7 +65,7 @@ func (w *Worker) exchangeOpenCode(ctx context.Context, t *Turn, spec TurnSpec, s
 		return Event{Status: StatusFailed, Text: "OpenCode stopped before completing the turn"}
 	}
 	if u := result.Usage; u != nil && u.Input >= 0 && u.Output >= 0 {
-		emit(Event{Type: EventUsage, Tokens: &Tokens{Input: u.Input, Output: u.Output, CacheRead: max(u.CacheRead, 0), CacheWrite: max(u.CacheWrite, 0)}})
+		emit(Event{Type: EventUsage, Tokens: &Tokens{Input: u.Input, Output: u.Output, CacheRead: nonNegativeCount(u.CacheRead), CacheWrite: nonNegativeCount(u.CacheWrite)}})
 	}
 	return Event{Status: StatusOK, Text: update.answer}
 }
@@ -144,4 +144,11 @@ func (a *openCodeUpdates) tool(up opencodeacp.ToolCall) {
 	}
 	a.tools[up.ID] = tool
 	a.emit(Event{Type: EventTool, Tool: &tool})
+}
+
+func nonNegativeCount(n *int64) *int64 {
+	if n == nil || *n < 0 {
+		return nil
+	}
+	return n
 }

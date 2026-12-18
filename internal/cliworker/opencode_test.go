@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -74,7 +75,7 @@ func TestOpenCodeWorkerApprovalAndCleanup(t *testing.T) {
 	events, _, _ := first.Events(0)
 	if !slices.ContainsFunc(events, func(e Event) bool { return e.Type == EventSession && e.Session == "ses_fixture" }) ||
 		!slices.ContainsFunc(events, func(e Event) bool {
-			return e.Type == EventUsage && e.Tokens != nil && *e.Tokens == Tokens{Input: 12, Output: 3, CacheRead: 7, CacheWrite: 4}
+			return e.Type == EventUsage && e.Tokens != nil && reflect.DeepEqual(*e.Tokens, Tokens{Input: 12, Output: 3, CacheRead: Count(7), CacheWrite: Count(4)})
 		}) {
 		t.Fatalf("first turn events: %+v", events)
 	}
@@ -589,5 +590,14 @@ func TestOpenCodeSlotRemovalIgnoresAnotherCLIsBrokenDirectory(t *testing.T) {
 	}
 	if _, err := os.Stat(w.cfg.Layout.Home(acct.home).ConfigOf(openCode, "2")); !os.IsNotExist(err) {
 		t.Fatalf("the slot's directory is still there: %v", err)
+	}
+}
+
+func TestOpenCodesCacheCountIsUnknownWhenItIsAbsentOrNegative(t *testing.T) {
+	if nonNegativeCount(nil) != nil || nonNegativeCount(Count(-1)) != nil {
+		t.Fatal("an absent or negative cache count was reported")
+	}
+	if got := nonNegativeCount(Count(0)); got == nil || *got != 0 {
+		t.Fatalf("a reported zero = %v, want it kept", got)
 	}
 }

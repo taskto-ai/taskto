@@ -821,7 +821,7 @@ Compose service, not the host, its LAN or a cloud's metadata service.
    - `session`: the id;
    - `text` and `thinking`: deltas;
    - `tool`: name, short input, status;
-   - `usage`: tokens (input, output, cache read and cache write, as the CLI reports them) and rate limits;
+   - `usage`: tokens (input, output, cache read and cache write, as the CLI reports them: `cache_read` and `cache_write` are left out when the CLI did not report them, and a reported `0` is sent as `0`) and rate limits;
    - `permission`: the CLI asks to use a tool, and the answer;
    - `login_required`;
    - `error`;

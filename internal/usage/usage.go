@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 type Funding string
@@ -26,23 +28,28 @@ const (
 	SourceSpeech     = "speech"
 )
 
-const maxModelLen = 128
+const MaxModelUnits = 256
+
+func ValidModel(model string) bool {
+	return utf8.ValidString(model) && len(utf16.Encode([]rune(model))) <= MaxModelUnits
+}
 
 type Entry struct {
-	User       int64
-	Workspace  int64
-	Source     string
-	Engine     string
-	Model      string
-	Funding    Funding
-	Input      int64
-	Output     int64
-	Unreported bool
-	CacheRead  *int64
-	CacheWrite *int64
-	At         time.Time
-	Turn       string
-	Turns      int64
+	User             int64
+	Workspace        int64
+	Source           string
+	Engine           string
+	Model            string
+	Funding          Funding
+	Input            int64
+	Output           int64
+	InputUnreported  bool
+	OutputUnreported bool
+	CacheRead        *int64
+	CacheWrite       *int64
+	At               time.Time
+	Turn             string
+	Turns            int64
 }
 
 type Day struct {
@@ -105,11 +112,11 @@ func validFunding(f Funding) bool {
 }
 
 func (e Entry) validate() error {
-	if e.User < 1 || e.Workspace < 1 || !validSource(e.Source) || len(e.Engine) < 1 || len(e.Engine) > 64 || len(e.Model) > maxModelLen || !validFunding(e.Funding) ||
+	if e.User < 1 || e.Workspace < 1 || !validSource(e.Source) || len(e.Engine) < 1 || len(e.Engine) > 64 || !ValidModel(e.Model) || !validFunding(e.Funding) ||
 		len(e.Turn) > 128 || e.Turns < 0 || e.Input < 0 || e.Output < 0 || e.At.IsZero() || negative(e.CacheRead) || negative(e.CacheWrite) {
 		return errors.New("invalid usage entry")
 	}
-	if e.Unreported && (e.Input != 0 || e.Output != 0) {
+	if (e.InputUnreported && e.Input != 0) || (e.OutputUnreported && e.Output != 0) {
 		return errors.New("invalid usage entry")
 	}
 	return nil
@@ -174,7 +181,7 @@ func recordTxAt(ctx context.Context, tx *sql.Tx, e Entry, now time.Time) error {
 		cache_write_tokens = CASE WHEN cache_write_tokens IS NULL AND excluded.cache_write_tokens IS NULL THEN NULL ELSE ifnull(cache_write_tokens, 0) + ifnull(excluded.cache_write_tokens, 0) END,
 		turns = turns + excluded.turns`,
 		e.User, e.Workspace, day, e.Source, e.Engine, e.Model, string(e.Funding),
-		known(e.Input, e.Unreported), known(e.Output, e.Unreported), optional(e.CacheRead), optional(e.CacheWrite), e.Turns); err != nil {
+		known(e.Input, e.InputUnreported), known(e.Output, e.OutputUnreported), optional(e.CacheRead), optional(e.CacheWrite), e.Turns); err != nil {
 		return fmt.Errorf("record daily agent usage: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_usage_daily WHERE user_id = ? AND day < ?`, e.User, cutoff); err != nil {
