@@ -142,7 +142,8 @@ func rpc(t *testing.T, h http.Handler, token, method string, params any) *httpte
 }
 
 type listedTool struct {
-	Name        string `json:"name"`
+	Name        string         `json:"name"`
+	Meta        map[string]any `json:"_meta"`
 	Annotations struct {
 		ReadOnlyHint  bool  `json:"readOnlyHint"`
 		OpenWorldHint *bool `json:"openWorldHint"`
@@ -679,6 +680,22 @@ func TestScopedTurnConnectors(t *testing.T) {
 	}
 	if !has(h, "owner") || has(h, "other") || has(f.endpoint, tokenA) {
 		t.Fatal("wrong connector list")
+	}
+	advertised := false
+	for _, tool := range listTools(t, h, "owner") {
+		class, _ := tool.Meta[ClassMetaKey].(string)
+		if _, valid := agenttools.ClassOf(agenttools.SurfaceAgent, tool.Name); !valid || !agenttools.Class(class).Valid() {
+			t.Errorf("%s is advertised with the class %q", tool.Name, class)
+		}
+		if tool.Name == action {
+			advertised = true
+			if class != string(agenttools.ClassExternal) {
+				t.Errorf("the connector action %s is advertised as %q, want external", action, class)
+			}
+		}
+	}
+	if !advertised {
+		t.Fatal("the connector action is not advertised")
 	}
 	_, failed, msg := callTool(t, h, "owner", action, map[string]any{})
 	if !failed || msg != "action failed or access ended" {

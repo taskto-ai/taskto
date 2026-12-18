@@ -15,7 +15,8 @@ token for each turn, the browser's among them ([cli-tools.md](cli-tools.md)).
 ## The definitions
 
 Each tool's name, description and argument schema (JSON Schema) is defined once, in
-`internal/agenttools/tools.json`, with `read_only` for the tools that change nothing. The
+`internal/agenttools/tools.json`, with `read_only` for the tools that change nothing and a
+`class` ([agent-policy.md](agent-policy.md)). The
 MCP server lists them from there (`agenttools.Definitions`), read-only ones with
 `readOnlyHint`. The sidecar imports a copy, `agent/src/taskto-tools.json`, which
 `go generate ./internal/agenttools` writes and a test keeps identical; it runs read-only

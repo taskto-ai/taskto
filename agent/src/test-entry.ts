@@ -11,10 +11,17 @@ testHooks.extraToolSpecs = [
     name: 'fixture_flagged',
     description: 'A fixture',
     read_only: true,
+    class: 'read',
     conversation_only: true,
     input_schema: noArguments,
   },
-  { name: 'browser_unflagged', description: 'A fixture', read_only: true, input_schema: noArguments },
+  {
+    name: 'browser_unflagged',
+    description: 'A fixture',
+    read_only: true,
+    class: 'read',
+    input_schema: noArguments,
+  },
 ]
 
 const walBusyMs = Number(process.env.TASKTO_AGENT_TEST_WAL_BUSY_MS ?? 0)
