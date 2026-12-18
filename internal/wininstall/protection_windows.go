@@ -64,24 +64,34 @@ var gateRights = [...]string{
 }
 
 func protection(rights []string) (bool, error) {
-	allowed := make(map[string]bool)
-	for _, right := range gateRights {
-		allowed[right] = true
-	}
-	allowed[legacyBatchDeny] = true
 	held := make(map[string]bool)
 	for _, right := range rights {
-		if !allowed[right] || held[right] {
+		if held[right] {
 			return false, ErrConflict
 		}
 		held[right] = true
 	}
-	for _, right := range gateRights {
-		if !held[right] {
-			return false, nil
+	n := len(held)
+	has := func(names ...string) bool {
+		for _, name := range names {
+			if !held[name] {
+				return false
+			}
 		}
+		return true
 	}
-	return !held[legacyBatchDeny], nil
+	denies := has("SeDenyInteractiveLogonRight", "SeDenyRemoteInteractiveLogonRight", "SeDenyNetworkLogonRight")
+	switch {
+	case n == 0:
+		return false, nil
+	case denies && n == 4 && has(legacyBatchDeny):
+		return false, nil
+	case denies && n == 4 && has("SeBatchLogonRight"):
+		return true, nil
+	case denies && n == 5 && has(legacyBatchDeny, "SeBatchLogonRight"):
+		return false, nil
+	}
+	return false, ErrConflict
 }
 
 func (g gateOperations) migrate(sid string) error {

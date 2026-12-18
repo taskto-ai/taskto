@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unsafe"
@@ -148,6 +149,54 @@ func failedChecks(out string) []string {
 	return failed
 }
 
+func observeChildren(t *testing.T) (observed func() []uint32, stop func()) {
+	t.Helper()
+	var mu sync.Mutex
+	seen := map[uint32]bool{}
+	done := make(chan struct{})
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		for {
+			if m, err := mgr.Connect(); err == nil {
+				if s, err := m.OpenService("taskto-node"); err == nil {
+					if status, err := s.Query(); err == nil && status.ProcessId != 0 {
+						snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+						if err == nil {
+							entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+							for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+								if entry.ParentProcessID == status.ProcessId && strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), "taskto.exe") {
+									mu.Lock()
+									seen[entry.ProcessID] = true
+									mu.Unlock()
+								}
+							}
+							_ = windows.CloseHandle(snapshot)
+						}
+					}
+					_ = s.Close()
+				}
+				_ = m.Disconnect()
+			}
+			select {
+			case <-done:
+				return
+			case <-time.After(200 * time.Millisecond):
+			}
+		}
+	}()
+	observed = func() []uint32 {
+		mu.Lock()
+		defer mu.Unlock()
+		var ids []uint32
+		for id := range seen {
+			ids = append(ids, id)
+		}
+		return ids
+	}
+	return observed, func() { close(done); <-finished }
+}
+
 func serviceProcess(t *testing.T) uint32 {
 	t.Helper()
 	m, err := mgr.Connect()
@@ -260,6 +309,8 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 		t.Fatal("an install must leave the account and its records")
 	}
 	logSessions(t)
+	observed, stopObserving := observeChildren(t)
+	defer func() { defer func() { _ = recover() }(); stopObserving() }()
 	servicePID := serviceProcess(t)
 	deadline := time.Now().Add(60 * time.Second)
 	for len(childPrograms(t, servicePID)) == 0 && time.Now().Before(deadline) {
@@ -291,10 +342,12 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 		waitRunning(t)
 	}
 
-	children := childPrograms(t, serviceProcess(t))
 	if r := inConsole(t, binary, "node", "uninstall"); r.code != 0 {
 		fail("uninstall", r)
 	}
+	stopObserving()
+	children := observed()
+	t.Logf("the service started %d programs over the whole run (on the runner none can start: its interactive token is a full administrator's, which the node refuses; the LocalSystem tests cover the launch)", len(children))
 	for _, id := range children {
 		if left := programIDs(t, func(e windows.ProcessEntry32) bool { return e.ProcessID == id }); len(left) != 0 {
 			t.Fatalf("uninstall left the program %d running", id)

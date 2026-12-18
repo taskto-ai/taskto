@@ -3,6 +3,8 @@ package wininstall
 import (
 	"errors"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/wintest"
@@ -212,5 +214,41 @@ func TestUninstallValidatesBeforeChangingAnything(t *testing.T) {
 	s.rights = append(s.rights, "SeDebugPrivilege")
 	if s.ops().RemoveAccount(t.Context(), gateSID) == nil || len(s.steps) != 0 || s.flags&disabled != 0 || !s.hidden {
 		t.Fatalf("a refused removal changed the machine: %v", s.steps)
+	}
+}
+
+func TestOnlyTheStatesAnInstallerCanLeaveAreRepairable(t *testing.T) {
+	all := append(slices.Clone(gateRights[:]), "SeDenyBatchLogonRight")
+	exact := map[string]bool{
+		"":          false,
+		"0,1,2,4":   false,
+		"0,1,2,3":   true,
+		"0,1,2,3,4": false,
+	}
+	for mask := 0; mask < 1<<len(all); mask++ {
+		var rights []string
+		var key []string
+		for i, name := range all {
+			if mask&(1<<i) != 0 {
+				rights = append(rights, name)
+				key = append(key, strconv.Itoa(i))
+			}
+		}
+		ok, err := protection(rights)
+		want, known := exact[strings.Join(key, ",")]
+		if known && (err != nil || ok != want) || !known && (err == nil || ok) {
+			t.Errorf("%v: %v %v", rights, ok, err)
+		}
+	}
+}
+
+func TestAConflictingRightsStateChangesNothing(t *testing.T) {
+	for _, rights := range [][]string{{"SeBatchLogonRight", "SeDenyInteractiveLogonRight", "SeDenyRemoteInteractiveLogonRight"}, {"SeDenyNetworkLogonRight"}} {
+		s := installedWithFirstInstaller()
+		s.rights = rights
+		g := s.ops()
+		if g.migrate(gateSID) == nil || g.RemoveAccount(t.Context(), gateSID) == nil || len(s.steps) != 0 {
+			t.Fatalf("%v: %v", rights, s.steps)
+		}
 	}
 }

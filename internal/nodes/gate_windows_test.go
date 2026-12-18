@@ -197,3 +197,19 @@ func TestWindowsGateVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowsGateAsksForAnOrdinaryTokenBeforeAnythingElse(t *testing.T) {
+	token := windows.GetCurrentProcessToken()
+	self, err := winsec.UserSID(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := false
+	refuse := func(windows.Token) error { asked = true; return errGateRecord }
+	if _, err := checkGateToken(token, self, refuse); err == nil || !asked {
+		t.Fatalf("a token the ordinary check refuses was accepted (asked %v)", asked)
+	}
+	if _, err := checkGateToken(token, self, nil); err == nil {
+		t.Fatal("no ordinary check was accepted")
+	}
+}

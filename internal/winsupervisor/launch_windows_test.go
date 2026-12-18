@@ -317,8 +317,12 @@ func TestGateLogonNeedsTheBatchRight(t *testing.T) {
 	token, err := gateToken(gate.SID)
 	must(t, err)
 	_ = token.Close()
-	wintest.SetRights(t, gate.SID, false, wintest.BatchLogon)
 	wintest.SetRights(t, gate.SID, true, "SeDenyBatchLogonRight")
+	if token, err := gateToken(gate.SID); err == nil {
+		_ = token.Close()
+		t.Fatal("the logon was granted to an account that holds the batch right and the batch deny")
+	}
+	wintest.SetRights(t, gate.SID, false, wintest.BatchLogon)
 	if token, err := gateToken(gate.SID); err == nil {
 		_ = token.Close()
 		t.Fatal("the logon was granted to an account denied batch logon")
