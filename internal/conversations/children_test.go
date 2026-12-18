@@ -411,10 +411,10 @@ func TestChildrenStopRacingSubmissionIsRetried(t *testing.T) {
 	if agent == 0 || len(f.rt.inputs[agent]) != 1 {
 		t.Fatal("did not race submission")
 	}
-	f.rt.err = errors.New("unavailable")
+	f.rt.setErr(errors.New("unavailable"))
 	f.tick()
 	f.expect(a, "stopping")
-	f.rt.err = nil
+	f.rt.setErr(nil)
 	f.tick()
 	f.expect(a, "stopped")
 	if !f.abortedOnce(agent) {
@@ -649,9 +649,9 @@ func TestChildrenRemoveParentDuringSubmit(t *testing.T) {
 	}
 	f.exec("DELETE FROM scheduled_jobs WHERE kind=?", childrenKind)
 	f.enable()
-	f.rt.err = errors.New("offline")
+	f.rt.setErr(errors.New("offline"))
 	f.tick()
-	f.rt.err = nil
+	f.rt.setErr(nil)
 	f.tick()
 	f.tick()
 	if !f.abortedOnce(agent) || f.count("SELECT count(*) FROM conversation_child_aborts") != 0 {

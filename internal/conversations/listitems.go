@@ -90,18 +90,18 @@ func (s *Service) fillAll(ctx context.Context, user int64, items []ConversationL
 	}
 	var excerpts sync.WaitGroup
 	excerpts.Add(1)
-	go func() {
+	go func(all []ConversationListItem) {
 		defer excerpts.Done()
-		s.fillExcerpts(ctx, rt, items)
-	}()
+		s.fillExcerpts(ctx, rt, all)
+	}(items)
 	defer excerpts.Wait()
 	if archived {
 		return
 	}
-	items = items[:min(len(items), listLiveRows)]
+	live := items[:min(len(items), listLiveRows)]
 	slots := make(chan struct{}, listLiveWorkers)
 	var wg sync.WaitGroup
-	for i := range items {
+	for i := range live {
 		select {
 		case slots <- struct{}{}:
 		case <-liveCtx.Done():
@@ -112,7 +112,7 @@ func (s *Service) fillAll(ctx context.Context, user int64, items []ConversationL
 		go func() {
 			defer wg.Done()
 			defer func() { <-slots }()
-			s.fillLive(liveCtx, rt, user, &items[i])
+			s.fillLive(liveCtx, rt, user, &live[i])
 		}()
 	}
 	wg.Wait()
@@ -136,9 +136,9 @@ func (s *Service) fillExcerpts(ctx context.Context, rt Runtime, items []Conversa
 	for start := 0; start < len(items) && ctx.Err() == nil; start += listLiveRows {
 		end := min(start+listLiveRows, len(items))
 		var ids []int64
-		for _, item := range items[start:end] {
-			if untitledOwned(item.Conversation) {
-				ids = append(ids, item.agentID)
+		for i := start; i < end; i++ {
+			if untitledOwned(items[i].Conversation) {
+				ids = append(ids, items[i].agentID)
 			}
 		}
 		if len(ids) == 0 {

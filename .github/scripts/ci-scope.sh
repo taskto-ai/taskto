@@ -41,8 +41,9 @@ go_test() {
   esac
   case "$1" in
     internal/cliaccounts/*) race=true; agent=true ;;
+    internal/conversations/*) race=true; agent=true ;;
     internal/agentrt/*) agent=true; windows=true ;;
-    internal/providers/* | internal/conversations/* | internal/routines/*) agent=true ;;
+    internal/providers/* | internal/routines/*) agent=true ;;
     cmd/taskto/*) agent=true; backup=true; windows=true ;;
     internal/cliworker/*) isolation=true; windows=true ;;
     internal/nodes/*) isolation=true; service=true; windows=true ;;

@@ -59,7 +59,7 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 		{"a node fixture", []string{"internal/nodes/testdata/sample"}, "go golint windows isolation service"},
 		{"a CLI worker test", []string{"internal/cliworker/isolation_test.go"}, "go golint windows isolation"},
 		{"a sidecar test", []string{"internal/agentrt/tools_it_test.go"}, "go golint windows agent"},
-		{"a conversation test", []string{"internal/conversations/agent_it_test.go"}, "go golint agent"},
+		{"a conversation test", []string{"internal/conversations/agent_it_test.go"}, "go golint race agent"},
 		{"a browser test", []string{"internal/browser/guard_test.go"}, "go golint windows"},
 		{"two probes and a web test", []string{"deploy/worker-firewall.sh", "web/src/a.test.ts", "deploy/install-start-test.sh"}, "go web network install"},
 		{"a web component", []string{"web/src/home/Home.tsx"}, webOnly},
