@@ -106,7 +106,10 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		chrome, err := browser.FindChrome("", os.Getenv("PATH"))
 		return chrome, browser.ChromeDetail(err)
 	})
-	host := &browser.DesktopHost{State: o.State, StateRoot: o.StateRoot, Locate: func() string { chrome, _ := found(); return chrome }, Display: display, Filtered: true}
+	host := &browser.DesktopHost{State: o.State, StateRoot: o.StateRoot, Chrome: o.Chrome, Display: display, Filtered: true}
+	if o.Chrome == "" {
+		host.Locate = func() string { chrome, _ := found(); return chrome }
+	}
 	b, stop, err := o.Browsers(NodeBrowserSpec{Host: host, Filter: browser.FilterConfig{AllowLAN: o.AllowLAN}})
 	if err != nil {
 		_ = link.Close()
