@@ -2784,6 +2784,10 @@ export type Workspace = {
   locale: string
 }
 
+export type WorkspaceDirectory = {
+  workspaces: WorkspacedirectoryEntry[]
+}
+
 export type WorkspaceNameChanged = {
   error: string
   code: string
@@ -2795,4 +2799,11 @@ export type WorkspacePublications = {
   available: boolean
   public_form_daily_cap: number
   publications: PublishPublication[]
+}
+
+export type WorkspacedirectoryEntry = {
+  name: string
+  created_at: string
+  members: number
+  shared_spaces: number
 }

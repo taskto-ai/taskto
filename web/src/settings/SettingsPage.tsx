@@ -53,6 +53,7 @@ import { SpacesTab } from './SpacesTab'
 import { StorageTab } from './StorageTab'
 import { TokensTab } from './TokensTab'
 import { VoiceTab } from './VoiceTab'
+import { WorkspaceDirectoryTab } from './WorkspaceDirectoryTab'
 import './Settings.css'
 
 function revealCurrentLink(item: HTMLLIElement | null) {
@@ -334,6 +335,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <ServerStatusTab workspace={workspace.id} />
     case 'capacity':
       return <CapacityTab workspace={workspace.id} />
+    case 'workspaces':
+      return <WorkspaceDirectoryTab workspace={workspace.id} />
     case 'email':
     case 'signin':
     case 'retention':

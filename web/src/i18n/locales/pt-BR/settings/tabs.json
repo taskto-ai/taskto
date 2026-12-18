@@ -30,6 +30,7 @@
       "server": "Configurações do servidor",
       "status": "Atualizações e backups",
       "capacity": "Capacidade",
+      "workspaceDirectory": "Espaços de trabalho",
       "export": "Exportar o espaço de trabalho",
       "aiAndVoice": "IA e voz",
       "security": "Segurança",

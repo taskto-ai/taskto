@@ -1433,6 +1433,17 @@ export type CapacityReport = {
 }
 export const capacityPath = (workspace: number) => `${ws(workspace)}/capacity`
 
+export type WorkspaceDirectoryEntry = {
+  name: string
+  created_at: string
+  members: number
+  shared_spaces: number
+}
+export type WorkspaceDirectory = {
+  workspaces: WorkspaceDirectoryEntry[]
+}
+export const workspaceDirectoryPath = (workspace: number) => `${ws(workspace)}/workspace-directory`
+
 export type LocalmodelInfo = Gen.LocalmodelInfo
 
 export type ServerSetting = {

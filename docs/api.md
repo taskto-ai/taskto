@@ -7944,6 +7944,31 @@ the time it was measured, and is never to be shown as current.
     passes an hour, the page shows it as `stale` (every figure marked old, no archive-disk warning)
     without asking again, and a refresh gives the server's own answer.
 
+### `GET /api/workspaces/{workspace}/workspace-directory`
+
+[Operators](#operators) only (an admin of a workspace someone made later gets `403` `operator_only`, a
+member `403` `admin_only`, an outsider `404`, no login `401`), with a browser session: an access token, an
+operator's too, is `403` `token_refused`. The reply is never cached (`Cache-Control: no-store`). It is
+the server's read-only list of its workspaces, in Server admin → Workspaces, and it adds no access to
+anything: it is one read of the `workspaces`, `memberships` and `spaces` tables, in one statement.
+
+```json
+{
+  "workspaces": [
+    {"name": "One", "created_at": "2026-12-01T09:00:00.000Z", "members": 12, "shared_spaces": 4},
+    {"name": "Finance", "created_at": "2026-12-10T14:30:00.000Z", "members": 3, "shared_spaces": 1}
+  ]
+}
+```
+
+The workspaces come oldest first and each has exactly four fields: `name`, `created_at` (UTC), `members`
+(its memberships, admins and disabled accounts included) and `shared_spaces` (its shared spaces,
+archived ones included; private spaces are never counted). There is no member name or address, no space
+name, no content, no identifier and no way to open a workspace from the list: an operator who is not a
+member of a workspace still reads nothing of it, and every `/api/workspaces/{workspace}/…` route of
+that workspace stays `404` for them. A workspace created or emptied while a request runs shows as
+that statement saw it. `workspaces` is `[]`, never `null`, when there are none.
+
 ### `GET /healthz/backup`
 
 No login, for outside monitoring: `200` while backups are on time (`ok`, `pending`,

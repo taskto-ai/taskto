@@ -36,6 +36,7 @@ import (
 	"taskto.ai/taskto/internal/updatestatus"
 	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/whiteboard"
+	"taskto.ai/taskto/internal/workspacedirectory"
 )
 
 type Health struct {
@@ -299,6 +300,7 @@ func Roots() []Root {
 		root[updatestatus.Requested]("UpdateRequested"),
 		root[HostChecklist]("HostChecklist"),
 		root[capacity.Report]("CapacityReport"),
+		root[workspacedirectory.Directory]("WorkspaceDirectory"),
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
 		root[ReleaseNotes]("ReleaseNotes"),
 		root[search.PaletteResults]("SearchPalette"),

@@ -232,7 +232,7 @@ test('the top-level pages per role', async () => {
   const counts: [Me, Workspace, string, string, number][] = [
     [person, member, '/w/1/settings/profile', 'Settings', 11],
     [person, admin, '/w/1/admin/general', 'Workspace admin', 10],
-    [operator, admin, '/w/1/server/status', 'Server admin', 7],
+    [operator, admin, '/w/1/server/status', 'Server admin', 8],
   ]
   for (const [user, workspace, path, name, count] of counts) {
     open(path, user, workspace)

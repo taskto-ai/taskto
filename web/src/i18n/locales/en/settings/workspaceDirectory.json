@@ -1,0 +1,14 @@
+{
+  "settings": {
+    "workspaceDirectory": {
+      "intro": "Each workspace on this server, with its members and shared spaces counted. Nothing else.",
+      "refresh": "Refresh",
+      "caption": "Workspaces on this server",
+      "empty": "This server has no workspaces.",
+      "name": "Workspace",
+      "created": "Created",
+      "members": "Members",
+      "sharedSpaces": "Shared spaces"
+    }
+  }
+}
