@@ -53,6 +53,9 @@ var kept = map[string]struct {
 	"taskto.ai/taskto/internal/publish": {
 		"publish/nonnull_test.go", []string{"TestPublicationListsAreNeverNil"},
 	},
+	"taskto.ai/taskto/internal/workspacedirectory": {
+		"workspacedirectory/nonnull_test.go", []string{"TestDirectoryListsAreNeverNil"},
+	},
 	"taskto.ai/taskto/internal/apps": {
 		"apps/nonnull_test.go",
 		[]string{"TestAppListsAreNeverNil", "TestRecordDataIsNeverNil", "TestHomeListsAreNeverNil", "TestTemplateListsAreNeverNil", "TestPublicFormViewListsAreNeverNil", "TestPublicFormListIsNeverNil"},

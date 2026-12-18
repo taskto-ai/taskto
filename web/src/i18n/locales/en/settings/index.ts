@@ -37,6 +37,7 @@ import tokensMessages from './tokens.json'
 import twoFactorMessages from './twoFactor.json'
 import unavailableMessages from './unavailable.json'
 import voiceMessages from './voice.json'
+import workspaceDirectoryMessages from './workspaceDirectory.json'
 
 export default merge(
   aboutMessages,
@@ -77,4 +78,5 @@ export default merge(
   twoFactorMessages,
   unavailableMessages,
   voiceMessages,
+  workspaceDirectoryMessages,
 )

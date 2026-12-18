@@ -52,6 +52,7 @@ import (
 	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
+	"taskto.ai/taskto/internal/workspacedirectory"
 )
 
 type Options struct {
@@ -117,6 +118,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux.Handle("POST /api/workspaces/{workspace}/updates/request", accounts.RequireOperator(updateRequest(version, opts.UpdateStatusDir, opts.UpdateRequestDir, sqlDB, time.Now)))
 	hostChecklistRoutes(mux, accounts, sqlDB)
 	capacityRoutes(mux, accounts, opts)
+	workspacedirectory.New(sqlDB).Routes(mux, accounts)
 	auditRoutes(mux, accounts, sqlDB)
 	mux.Handle("GET /api/workspaces/{workspace}/diagnostics", accounts.RequireOperator(diagnostics(sqlDB, opts.BackupDataDir, opts.AgentState)))
 	if opts.ServerSettings != nil {

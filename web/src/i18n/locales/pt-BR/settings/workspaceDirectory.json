@@ -1,0 +1,14 @@
+{
+  "settings": {
+    "workspaceDirectory": {
+      "intro": "Cada espaço de trabalho do servidor, com o número de membros e de espaços compartilhados.",
+      "refresh": "Atualizar",
+      "caption": "Espaços de trabalho deste servidor",
+      "empty": "Este servidor não tem espaços de trabalho.",
+      "name": "Espaço de trabalho",
+      "created": "Criado em",
+      "members": "Membros",
+      "sharedSpaces": "Espaços compartilhados"
+    }
+  }
+}

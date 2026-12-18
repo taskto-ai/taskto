@@ -42,6 +42,7 @@ export type Tab =
   | 'about'
   | 'status'
   | 'capacity'
+  | 'workspaces'
   | 'export'
   | SettingGroup
 
@@ -199,6 +200,7 @@ export const TABS: readonly TabInfo[] = [
     group: 'settings.groups.running',
     parent: 'status',
   },
+  { tab: 'workspaces', label: 'settings.tabs.workspaceDirectory', area: 'server', group: 'settings.groups.running' },
   { tab: 'email', label: 'settings.server.groups.email', area: 'server', group: 'settings.groups.configuration' },
   { tab: 'signin', label: 'settings.server.groups.signin', area: 'server', group: 'settings.groups.configuration' },
   {

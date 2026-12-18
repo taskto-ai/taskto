@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import type { Me, Workspace, WorkspaceDirectory } from '../api'
+import { setPreferences } from '../i18n'
+import { forgetLogin } from '../offline/pendingSignOut'
+import { resetSession } from '../session'
+import { fakeFetch } from '../test/fakes'
+import { SettingsPage } from './SettingsPage'
+
+const me: Me = {
+  user: { id: 1, email: 'owner@example.com', name: 'Owner' },
+  workspaces: [],
+  can_create_workspace: false,
+  has_password: true,
+  password_login: true,
+  is_operator: true,
+}
+const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
+const path = '/api/workspaces/1/workspace-directory'
+
+afterEach(() => {
+  cleanup()
+  resetSession()
+  forgetLogin(1, 'first')
+  window.localStorage.clear()
+  setPreferences({ user: null })
+  vi.unstubAllGlobals()
+})
+
+function show(body: WorkspaceDirectory) {
+  const calls = fakeFetch({ [`GET ${path}`]: { body } })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="workspaces" />)
+  return calls
+}
+
+test('the operator sees each workspace with its date, members and shared spaces', async () => {
+  show({
+    workspaces: [
+      { name: 'Home', created_at: '2026-12-01T09:00:00.000Z', members: 12, shared_spaces: 4 },
+      { name: 'Finance', created_at: '2026-12-10T14:30:00.000Z', members: 3, shared_spaces: 0 },
+    ],
+  })
+  const table = await screen.findByRole('table', { name: 'Workspaces on this server' })
+  const headers = within(table)
+    .getAllByRole('columnheader')
+    .map((h) => h.textContent)
+  expect(headers).toEqual(['Workspace', 'Created', 'Members', 'Shared spaces'])
+  const rows = within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map((r) => within(r).getAllByRole('cell', { hidden: true }).length + within(r).getAllByRole('rowheader').length)
+  expect(rows).toEqual([4, 4])
+  const finance = within(table).getByRole('rowheader', { name: 'Finance' }).closest('tr') as HTMLElement
+  expect(
+    within(finance)
+      .getAllByRole('cell')
+      .map((c) => c.textContent),
+  ).toEqual(['Dec 10, 2026', '3', '0'])
+})
+
+test('a server with no workspaces says so', async () => {
+  show({ workspaces: [] })
+  expect(await screen.findByText('This server has no workspaces.')).toBeTruthy()
+  expect(screen.queryByRole('table')).toBeNull()
+})
+
+test('the page is in Brazilian Portuguese too', async () => {
+  setPreferences({ user: 'pt-BR' })
+  show({ workspaces: [{ name: 'Home', created_at: '2026-12-01T09:00:00.000Z', members: 1, shared_spaces: 1 }] })
+  const table = await screen.findByRole('table', { name: 'Espaços de trabalho deste servidor' })
+  expect(
+    within(table)
+      .getAllByRole('columnheader')
+      .map((h) => h.textContent),
+  ).toEqual(['Espaço de trabalho', 'Criado em', 'Membros', 'Espaços compartilhados'])
+})
+
+test('a refused request shows its error and no table', async () => {
+  fakeFetch({ [`GET ${path}`]: { status: 403, body: { error: 'operator only', code: 'operator_only' } } })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="workspaces" />)
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.queryByRole('table')).toBeNull()
+})
