@@ -21,6 +21,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/usage"
 )
 
 type Embeddings struct {
@@ -358,7 +359,7 @@ func (x *Index) embedDoc(ctx context.Context, p *pending) error {
 		for _, c := range chunks[start:min(start+inputsPerCall, len(chunks))] {
 			inputs = append(inputs, p.title+"\n\n"+c)
 		}
-		vs, err := x.embed(ctx, ep, e.Model, inputs)
+		vs, _, err := x.embed(ctx, ep, e.Model, inputs)
 		if x.afterEmbedRequest != nil {
 			x.afterEmbedRequest()
 		}
@@ -406,14 +407,49 @@ const (
 
 var errEndpoint = errors.New("the embeddings endpoint failed")
 
-func (x *Index) embed(ctx context.Context, ep providers.Endpoint, model string, inputs []string) ([][]float32, error) {
+type embedUsage struct{ input *int64 }
+
+func (x *Index) recordEmbedUsage(ctx context.Context, userID, workspaceID int64, ep providers.Endpoint, model string, used embedUsage) {
+	entry := usage.Entry{
+		User: userID, Workspace: workspaceID, Source: usage.SourceEmbeddings, Engine: ep.Provider, Model: model,
+		Turns: 1, At: x.now(),
+	}
+	if ep.APIKey != "" {
+		entry.Funding = usage.FundingWorkspaceKey
+	}
+	if used.input != nil {
+		entry.Input, entry.Output = *used.input, 0
+	} else {
+		entry.InputUnreported, entry.OutputUnreported = true, true
+	}
+	if err := usage.Record(context.WithoutCancel(ctx), x.db, entry); err != nil {
+		x.log.Warn("search: recording embeddings usage failed", "workspace", workspaceID, "err", err)
+	}
+}
+
+func reportedTokens(reply *struct {
+	PromptTokens *int64 `json:"prompt_tokens"`
+	TotalTokens  *int64 `json:"total_tokens"`
+}) *int64 {
+	if reply == nil {
+		return nil
+	}
+	for _, n := range []*int64{reply.PromptTokens, reply.TotalTokens} {
+		if n != nil && *n >= 0 {
+			return n
+		}
+	}
+	return nil
+}
+
+func (x *Index) embed(ctx context.Context, ep providers.Endpoint, model string, inputs []string) ([][]float32, embedUsage, error) {
 	body, err := json.Marshal(map[string]any{"model": model, "input": inputs})
 	if err != nil {
-		return nil, err
+		return nil, embedUsage{}, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ep.BaseURL+"/embeddings", bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return nil, embedUsage{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if ep.APIKey != "" {
@@ -421,42 +457,46 @@ func (x *Index) embed(ctx context.Context, ep providers.Endpoint, model string, 
 	}
 	resp, err := x.client.Do(req)
 	if refused := egress.Refusal(err); refused != nil {
-		return nil, fmt.Errorf("%w: %w", errEndpoint, refused)
+		return nil, embedUsage{}, fmt.Errorf("%w: %w", errEndpoint, refused)
 	}
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, embedUsage{}, ctx.Err()
 		}
-		return nil, fmt.Errorf("%w: %s: no answer", errEndpoint, ep)
+		return nil, embedUsage{}, fmt.Errorf("%w: %s: no answer", errEndpoint, ep)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%w: %s answered %d", errEndpoint, ep, resp.StatusCode)
+		return nil, embedUsage{}, fmt.Errorf("%w: %s answered %d", errEndpoint, ep, resp.StatusCode)
 	}
 	var reply struct {
 		Data []struct {
 			Index     int       `json:"index"`
 			Embedding []float64 `json:"embedding"`
 		} `json:"data"`
+		Usage *struct {
+			PromptTokens *int64 `json:"prompt_tokens"`
+			TotalTokens  *int64 `json:"total_tokens"`
+		} `json:"usage"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxEmbedReply)).Decode(&reply); err != nil {
-		return nil, fmt.Errorf("%w: %s: the reply isn't embeddings", errEndpoint, ep)
+		return nil, embedUsage{}, fmt.Errorf("%w: %s: the reply isn't embeddings", errEndpoint, ep)
 	}
 	if len(reply.Data) != len(inputs) {
-		return nil, fmt.Errorf("%w: %s returned %d embeddings for %d inputs", errEndpoint, ep, len(reply.Data), len(inputs))
+		return nil, embedUsage{}, fmt.Errorf("%w: %s returned %d embeddings for %d inputs", errEndpoint, ep, len(reply.Data), len(inputs))
 	}
 	out := make([][]float32, len(inputs))
 	for _, d := range reply.Data {
 		if d.Index < 0 || d.Index >= len(out) || out[d.Index] != nil {
-			return nil, fmt.Errorf("%w: %s: the reply's indexes are wrong", errEndpoint, ep)
+			return nil, embedUsage{}, fmt.Errorf("%w: %s: the reply's indexes are wrong", errEndpoint, ep)
 		}
 		v := normalize(d.Embedding)
 		if v == nil || len(v) > maxDims || len(v) != len(reply.Data[0].Embedding) {
-			return nil, fmt.Errorf("%w: %s: an embedding is empty, too long, not finite or of another size", errEndpoint, ep)
+			return nil, embedUsage{}, fmt.Errorf("%w: %s: an embedding is empty, too long, not finite or of another size", errEndpoint, ep)
 		}
 		out[d.Index] = v
 	}
-	return out, nil
+	return out, embedUsage{input: reportedTokens(reply.Usage)}, nil
 }
 
 func normalize(v []float64) []float32 {

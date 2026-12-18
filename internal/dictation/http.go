@@ -439,7 +439,13 @@ func (s *Service) handleTranscribe(c *access.Checker) http.HandlerFunc {
 		ctx, cancel := context.WithTimeout(r.Context(), transcribeTimeout)
 		defer cancel()
 		started := time.Now()
-		text, err := engine.Transcribe(ctx, audio, opts)
+		var used Tokens
+		var text string
+		if mt, ok := engine.(metered); ok {
+			text, used, err = mt.TranscribeMetered(ctx, audio, opts)
+		} else {
+			text, err = engine.Transcribe(ctx, audio, opts)
+		}
 		if un, ok := unavailable(err); ok {
 			writeUnavailable(w, un)
 			return
@@ -461,6 +467,9 @@ func (s *Service) handleTranscribe(c *access.Checker) http.HandlerFunc {
 			}
 			apierr.Write(w, status, code, msg)
 			return
+		}
+		if api, ok := engine.(apiEngine); ok {
+			s.recordUsage(ctx, u.ID, m.WorkspaceID, api, used)
 		}
 		slog.Debug("dictation", "workspace", m.WorkspaceID, "engine", name,
 			"audio_seconds", int(audio.Duration()/time.Second), "took", time.Since(started))

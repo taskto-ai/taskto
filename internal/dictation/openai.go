@@ -27,7 +27,25 @@ func (e apiError) Error() string {
 	return fmt.Sprintf("the speech-to-text API answered %d %s", e.status, http.StatusText(e.status))
 }
 
+type Tokens struct{ Input, Output *int64 }
+
+type metered interface {
+	TranscribeMetered(ctx context.Context, audio Audio, opts Options) (string, Tokens, error)
+}
+
 func (e apiEngine) Transcribe(ctx context.Context, audio Audio, opts Options) (string, error) {
+	text, _, err := e.TranscribeMetered(ctx, audio, opts)
+	return text, err
+}
+
+func countOf(n *int64) *int64 {
+	if n == nil || *n < 0 {
+		return nil
+	}
+	return n
+}
+
+func (e apiEngine) TranscribeMetered(ctx context.Context, audio Audio, opts Options) (string, Tokens, error) {
 	body, pw := io.Pipe()
 	mw := multipart.NewWriter(pw)
 	go func() {
@@ -36,7 +54,7 @@ func (e apiEngine) Transcribe(ctx context.Context, audio Audio, opts Options) (s
 	defer body.Close()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.baseURL+"/audio/transcriptions", body)
 	if err != nil {
-		return "", err
+		return "", Tokens{}, err
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("Accept", "application/json")
@@ -45,20 +63,29 @@ func (e apiEngine) Transcribe(ctx context.Context, audio Audio, opts Options) (s
 	}
 	resp, err := e.client.Do(req)
 	if err != nil {
-		return "", err
+		return "", Tokens{}, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxReply))
-		return "", apiError{resp.StatusCode}
+		return "", Tokens{}, apiError{resp.StatusCode}
 	}
 	var reply struct {
-		Text *string `json:"text"`
+		Text  *string `json:"text"`
+		Usage *struct {
+			Type         string `json:"type"`
+			InputTokens  *int64 `json:"input_tokens"`
+			OutputTokens *int64 `json:"output_tokens"`
+		} `json:"usage"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReply)).Decode(&reply); err != nil || reply.Text == nil {
-		return "", fmt.Errorf("the speech-to-text API's answer has no text")
+		return "", Tokens{}, fmt.Errorf("the speech-to-text API's answer has no text")
 	}
-	return strings.TrimSpace(*reply.Text), nil
+	var used Tokens
+	if u := reply.Usage; u != nil && (u.Type == "" || u.Type == "tokens") {
+		used = Tokens{Input: countOf(u.InputTokens), Output: countOf(u.OutputTokens)}
+	}
+	return strings.TrimSpace(*reply.Text), used, nil
 }
 
 func writeForm(mw *multipart.Writer, audio Audio, model, language string) error {

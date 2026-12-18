@@ -338,8 +338,11 @@ func (x *Index) handleSetSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), probeTimeout)
-		_, err = x.embed(ctx, ep, model, []string{"taskto.ai"})
+		_, used, err := x.embed(ctx, ep, model, []string{"taskto.ai"})
 		cancel()
+		if err == nil {
+			x.recordEmbedUsage(r.Context(), u.ID, m.WorkspaceID, ep, model, used)
+		}
 		if err != nil {
 			if r.Context().Err() != nil {
 				return

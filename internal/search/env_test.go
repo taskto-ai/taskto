@@ -304,6 +304,7 @@ type fakeEmbeddings struct {
 	mu     sync.Mutex
 	block  chan struct{}
 	inputs []string
+	usage  any
 }
 
 var concepts = map[string]int{
@@ -347,6 +348,7 @@ func newFakeEmbeddings(t testing.TB) *fakeEmbeddings {
 		}
 		f.mu.Lock()
 		f.inputs = append(f.inputs, req.Input...)
+		reported := f.usage
 		f.mu.Unlock()
 		type item struct {
 			Index     int       `json:"index"`
@@ -357,10 +359,20 @@ func newFakeEmbeddings(t testing.TB) *fakeEmbeddings {
 			data = append(data, item{Index: i, Embedding: fakeVector(req.Input[i])})
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"object": "list", "data": data})
+		reply := map[string]any{"object": "list", "data": data}
+		if reported != nil {
+			reply["usage"] = reported
+		}
+		_ = json.NewEncoder(w).Encode(reply)
 	}))
 	t.Cleanup(f.srv.Close)
 	return f
+}
+
+func (f *fakeEmbeddings) reports(usage any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.usage = usage
 }
 
 func (f *fakeEmbeddings) sent(s string) bool {

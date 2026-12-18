@@ -127,6 +127,26 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   The person's daily view and the `ai_usage` data source add the rows of a day, source and
   engine back together, so they are unchanged; `usage.Detail` reads the rows with their model
   and funding. The sources of a row are `cli`, `agent`, `embeddings`, `dictation` and `speech`.
+  The hosted engines record to the person the call is for, with the workspace's, through the
+  same `usage.Record`, one turn per provider call that succeeded, and nothing for a call that
+  failed, was refused by the egress policy or never left the server. Funding is `workspace_key`
+  when the workspace's sealed key was sent, and unknown for an endpoint that takes no key. The
+  engine of a row is the provider's name for embeddings and `api` for dictation and speech.
+  *Embeddings* record a search's query embedding to the person who searched (a search that
+  ends in full text only, because the model is off, the space has no consent or the endpoint
+  failed, records nothing) and an admin's check of a new embeddings model to that admin; the
+  input count is the reply's `usage.prompt_tokens` (its `total_tokens` when that is all it says,
+  both being the input of an embeddings call), the output count is `0` when the reply reports
+  usage at all, and both are unknown when it doesn't or reports a negative one. The job that
+  embeds the documents of a space after a change records nothing: it runs for a space, not
+  for a person, and the table's rows belong to a person (`user_id`), so no person would be an
+  honest owner of that spend. *Dictation* records the `usage.input_tokens` and
+  `usage.output_tokens` of the transcription reply when its `usage.type` is `tokens` (or
+  absent), each unknown on its own when missing, and both unknown for a reply billed by
+  duration, which has no token count to keep. *Speech* records one turn with unknown counts:
+  the audio endpoint answers with audio and no usage. The operator's local engines (the
+  local speech model, the local voice and the dictation add-ons) spend nothing billable and
+  record nothing.
 - **Spaces and access:** a workspace contains spaces: a private one per member, and shared
   ones with editors and viewers. Everything people store lives in a space, and one
   package, `internal/access`, decides who may read and write each, for the API and for
