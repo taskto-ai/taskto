@@ -200,16 +200,8 @@ func (d *windowsWork) login(ctx context.Context, w *Worker, l *Login, bin string
 		l.mu.Lock()
 		l.stdin = sendOnly{send}
 		l.mu.Unlock()
-		buf := make([]byte, 4096)
-		for {
-			n, err := receive.Read(buf)
-			if n > 0 {
-				l.output(buf[:n])
-			}
-			if err != nil {
-				return nil
-			}
-		}
+		drainOutput(receive, l.output)
+		return nil
 	})
 	l.mu.Lock()
 	l.stdin = nil
@@ -235,6 +227,19 @@ func (d *windowsWork) login(ctx context.Context, w *Worker, l *Login, bin string
 			_ = d.Record("login-finished")
 		} else {
 			_ = d.Record("login-failed")
+		}
+	}
+}
+
+func drainOutput(r io.Reader, out func([]byte)) {
+	buf := make([]byte, 4096)
+	for {
+		n, err := r.Read(buf)
+		if n > 0 {
+			out(buf[:n])
+		}
+		if err != nil {
+			return
 		}
 	}
 }

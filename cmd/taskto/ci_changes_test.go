@@ -214,6 +214,7 @@ func TestCIChangedLintStepsRunInFullWhenThePathsJobDidNotSucceed(t *testing.T) {
 		"- name: Cache golangci-lint analysis": func(r changesRun) bool { return r.needs("golint") },
 		"- name: golangci-lint":                func(r changesRun) bool { return r.needs("golint") },
 		"- name: Build and vet for macOS":      func(r changesRun) bool { return r.needs("golint") },
+		"- name: Build and vet for Windows":    func(r changesRun) bool { return r.needs("golint") },
 		"- name: References":                   func(changesRun) bool { return true },
 		"- name: Cross-tree guard":             func(r changesRun) bool { return r.result != "success" || r.out["go"] != "true" },
 		"- name: shellcheck":                   func(r changesRun) bool { return r.needs("go") },

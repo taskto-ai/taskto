@@ -93,19 +93,6 @@ type PutResult struct {
 	Written []FileState `json:"written"`
 }
 
-type filesError struct {
-	code string
-	err  error
-}
-
-func (e filesError) Error() string { return e.code + ": " + e.err.Error() }
-
-func (e filesError) Unwrap() error { return filesCodes[e.code] }
-
-func filesErr(code string, format string, args ...any) error {
-	return filesError{code: code, err: fmt.Errorf(format, args...)}
-}
-
 func checkFilePath(p string) error {
 	if !utf8.ValidString(p) {
 		return errors.New("not valid UTF-8")

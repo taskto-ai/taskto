@@ -56,7 +56,6 @@ var (
 	errNodeCLISettings = errors.New("cli holds one object with only \"workdir\" (an absolute path), \"allow_unprompted\" (true or false), \"tunnel_grace\" (1 to 30 minutes) and \"keep_awake\" (\"on\" or \"off\")")
 	errNodeFilesShape  = errors.New("files holds one object with only \"max_upload\" and \"max_staging\" (a number of bytes, at least 1 MiB)")
 	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\", \"files\", \"folders\", \"home\" and \"updates\"")
-	errLegacyBeside    = errors.New("an old settings file is beside node.json")
 	errNodeHomeShape   = errors.New("home holds one object with only \"allow_lan\" (true or false) and \"allow_ports\" (a list of ports)")
 )
 

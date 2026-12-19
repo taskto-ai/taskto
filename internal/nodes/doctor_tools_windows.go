@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	errNoGit     = errors.New("Git for Windows was not found")
+	errNoGit     = errors.New("no Git for Windows was found")
 	errNoDisplay = errors.New("this session has no window station")
 )
 
