@@ -325,3 +325,75 @@ func TestAPullThatRunsPastTheTimeLimitRecordsItInTheStatus(t *testing.T) {
 		t.Fatal("a timed out try wasn't set to be retried")
 	}
 }
+
+func TestPeopleSkippedAheadOfANewOneDoNotSpendTheWriteBudget(t *testing.T) {
+	s := newStack(t)
+	s.dir.SetLimits(2, 1)
+	for i := 1; i <= 5; i++ {
+		manual := s.addUser(fmt.Sprintf("p%d@example.test", i))
+		s.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, s.ws, manual)
+	}
+	s.addPeople(5)
+	s.fake.Add(person("29999", "new@example.test"))
+	s.connect()
+
+	for range 3 {
+		s.exec(`UPDATE scheduled_jobs SET retry_at = run_at WHERE kind = ?`, string(directory.Kind))
+		s.run()
+		if _, ok := s.memberOf(s.ws, "new@example.test"); ok {
+			break
+		}
+	}
+	if _, ok := s.memberOf(s.ws, "new@example.test"); !ok {
+		t.Fatalf("the person after more skipped people than one try's budget was never created: %+v", s.status(s.ws))
+	}
+	if st := s.status(s.ws); st.Created != 1 || st.Skipped != 5 {
+		t.Fatalf("%+v", st)
+	}
+}
+
+func TestADisconnectDuringTheDeletedListingRemovesNobody(t *testing.T) {
+	s := newStack(t)
+	s.addPeople(6)
+	id := s.connect()
+	s.run()
+	if s.members(s.ws) != 6 {
+		t.Fatal("the first pull")
+	}
+	s.fake.Delete("20001")
+	s.fake.Add(person("29001", "late@example.test"))
+	s.fake.OnDeletedListing(func() {
+		if err := s.dir.Disconnect(context.Background(), s.ws, s.owner, id); err != nil {
+			t.Error(err)
+		}
+	})
+	s.pull()
+	if _, ok := s.memberOf(s.ws, "p1@example.test"); !ok {
+		t.Fatal("a person was removed after the connection ended during the deleted-user listing")
+	}
+	if got := s.members(s.ws); got != 7 {
+		t.Fatalf("%d people left, want the 6 and the one created before the disconnect", got)
+	}
+}
+
+func TestTheRemovalShareCountsActivePeopleOnly(t *testing.T) {
+	s := newStack(t)
+	s.addPeople(40)
+	s.connect()
+	s.run()
+	for i := 1; i <= 30; i++ {
+		s.fake.Suspend(fmt.Sprintf("2%04d", i))
+	}
+	s.pull()
+	if st := s.status(s.ws); st.Deactivated != 30 {
+		t.Fatalf("%+v", st)
+	}
+	for i := 1; i <= 4; i++ {
+		s.fake.Delete(fmt.Sprintf("2%04d", i))
+	}
+	s.pull()
+	st := s.status(s.ws)
+	if st.LastError == nil || *st.LastError != "removals_held" || st.Removed != 0 {
+		t.Fatalf("deactivated rows diluted the removal share: %+v", st)
+	}
+}

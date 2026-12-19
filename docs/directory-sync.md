@@ -146,13 +146,20 @@ the other source is `ErrProvisionedExists`, so neither side takes the other's pe
   Google lists them as deleted (`showDeleted=true`, read only when someone known is missing); the
   others are skipped. A delegated admin who sees only some organizational units therefore
   can't remove everyone else.
-- A pull that would remove **more than 20% of the people the pull manages, and more than 3**, removes
+- Google keeps a deleted user for about 20 days and lists them as deleted only while it does. A
+  sync that was held, failing or disconnected for longer than that never sees those deletions: the
+  person is then "no longer listed and not deleted", skipped, and an admin removes them by hand
+  from the members list.
+- A pull that would remove **more than 20% of the active people the pull manages, and more than 3**
+  (people it already deactivated don't count in the 20%), removes
   nobody and records `removals_held` (the rest of the listing is still applied). The next hourly
   pull decides again from the same listing, so a bulk offboarding is held until it is within
   the share (for example once part of it is removed by hand from the members list).
 - Every write of the pull is made only while the job still holds its claim **and** the
   connection it read is still the workspace's: this is checked before the first write, every 25
-  writes and before the removals, and a pull that finds either gone stops without writing. So a
+  writes (skipped ones count) and again right after the deleted-user listing and before the first
+  removal, which may be minutes after the check that preceded it, and a pull that finds either
+  gone stops without writing. So a
   disconnect, or a replacement by another connection (another tenant), ends a running pull
   at its next check.
 
@@ -171,7 +178,10 @@ the other source is `ErrProvisionedExists`, so neither side takes the other's pe
   `empty_directory`, `removals_held`, `incomplete`, `timed_out` and `unexpected`; never text from
   Google.
 - A listing is applied one person at a time, each in its own transaction, at most 1000 writes a
-  try. A first sync that is larger records `incomplete` and the scheduler tries again with backoff
+  try. Only a write that changed something (a person created, updated, deactivated or removed)
+  uses that budget; a person that is skipped (a manual member with the same email, a SCIM-managed
+  person, the last admin) does not, so any number of them ahead of a new person can't keep it from
+  being created. The skips are bounded only by the listing and the scheduler's time limit. A first sync that is larger records `incomplete` and the scheduler tries again with backoff
   (what the try wrote is kept, so the next one continues from there), and a pull that runs past
   the scheduler's time limit records `timed_out` and is tried again. The counts in the status are
   those of the last try.
