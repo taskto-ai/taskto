@@ -14,6 +14,7 @@ var (
 	ErrProvisionedExists   = errors.New("the email or identity belongs to an account the directory doesn't manage")
 	ErrProvisionInvalid    = errors.New("the attributes aren't valid")
 	ErrNotAdmin            = errors.New("only a workspace admin can hand a member to the directory")
+	ErrAdoptElsewhere      = errors.New("the member belongs to a workspace the admin doesn't administer")
 	ErrLastAdmin           = errLastAdmin
 	ErrDeletionPending     = errDeletionPending
 )
@@ -53,7 +54,7 @@ const provisionedColumns = `u.id, u.email, u.name, su.issuer, su.external_id, su
 const provisionedFrom = `FROM scim_users su
 	JOIN users u ON u.id = su.user_id
 	LEFT JOIN memberships m ON m.workspace_id = su.workspace_id AND m.user_id = su.user_id
-	WHERE su.workspace_id = ? AND (m.user_id IS NULL OR m.source = 'scim')`
+	WHERE su.workspace_id = ? AND su.deleted_at IS NULL AND (m.user_id IS NULL OR m.source = 'scim')`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -107,6 +108,7 @@ func (s *Service) ProvisionedUsers(ctx context.Context, workspaceID int64, email
 }
 
 type directoryState struct {
+	known  bool
 	listed bool
 	member bool
 	manual bool
@@ -116,9 +118,10 @@ func directoryStateOf(ctx context.Context, tx *sql.Tx, workspaceID, userID int64
 	var st directoryState
 	err := tx.QueryRowContext(ctx, `SELECT
 		EXISTS (SELECT 1 FROM scim_users WHERE workspace_id = ? AND user_id = ?),
+		EXISTS (SELECT 1 FROM scim_users WHERE workspace_id = ? AND user_id = ? AND deleted_at IS NULL),
 		EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?),
 		EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ? AND source = 'manual')`,
-		workspaceID, userID, workspaceID, userID, workspaceID, userID).Scan(&st.listed, &st.member, &st.manual)
+		workspaceID, userID, workspaceID, userID, workspaceID, userID, workspaceID, userID).Scan(&st.known, &st.listed, &st.member, &st.manual)
 	return st, err
 }
 
@@ -181,7 +184,7 @@ func (s *Service) provision(ctx context.Context, tx *sql.Tx, workspaceID int64, 
 		return out, err
 	}
 	switch {
-	case st.manual || (st.member && !st.listed):
+	case !st.known || st.manual || (st.member && !st.listed):
 		return out, ErrProvisionedExists
 	case st.listed && (st.member || !in.Active):
 		return out, nil
@@ -191,17 +194,12 @@ func (s *Service) provision(ctx context.Context, tx *sql.Tx, workspaceID int64, 
 			return out, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO scim_users (workspace_id, user_id, issuer, external_id) VALUES (?, ?, ?, ?)
-		ON CONFLICT (workspace_id, user_id) DO UPDATE SET issuer = excluded.issuer, external_id = excluded.external_id`,
-		workspaceID, out.user, in.Issuer, in.ExternalID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE scim_users SET deleted_at = NULL WHERE workspace_id = ? AND user_id = ?`,
+		workspaceID, out.user); err != nil {
 		return out, err
 	}
-	action := audit.SCIMUserEnabled
-	if !st.listed {
-		action = audit.SCIMUserCreated
-		out.created = true
-	}
-	return out, audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: action, TargetType: audit.TargetUser, Target: out.user})
+	out.created = true
+	return out, audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.SCIMUserCreated, TargetType: audit.TargetUser, Target: out.user})
 }
 
 func (s *Service) provisionNew(ctx context.Context, tx *sql.Tx, workspaceID int64, in ProvisionInput, email, name string) (provisionOutcome, error) {
@@ -210,6 +208,11 @@ func (s *Service) provisionNew(ctx context.Context, tx *sql.Tx, workspaceID int6
 		return provisionOutcome{}, err
 	}
 	if taken {
+		return provisionOutcome{}, ErrProvisionedExists
+	}
+	if reserved, err := s.emailInvitedElsewhere(ctx, tx, workspaceID, email); err != nil {
+		return provisionOutcome{}, err
+	} else if reserved {
 		return provisionOutcome{}, ErrProvisionedExists
 	}
 	u, err := insertUser(ctx, tx, email, name, "")
@@ -233,6 +236,14 @@ func (s *Service) provisionNew(ctx context.Context, tx *sql.Tx, workspaceID int6
 	return provisionOutcome{user: u.ID, created: true}, err
 }
 
+func (s *Service) emailInvitedElsewhere(ctx context.Context, tx *sql.Tx, workspaceID int64, email string) (bool, error) {
+	var reserved bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM invites
+		WHERE email = ? AND workspace_id <> ? AND accepted_at IS NULL AND expires_at > ?)`,
+		email, workspaceID, stamp(s.now())).Scan(&reserved)
+	return reserved, err
+}
+
 func (s *Service) reactivate(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) error {
 	if pending, err := isDeleting(ctx, tx, userID); err != nil {
 		return err
@@ -242,11 +253,12 @@ func (s *Service) reactivate(ctx context.Context, tx *sql.Tx, workspaceID, userI
 	if _, err := s.addMember(ctx, tx, workspaceID, userID, RoleMember, sourceSCIM); err != nil {
 		return err
 	}
-	return s.enableProvisioned(ctx, tx, userID)
+	return s.enableProvisioned(ctx, tx, workspaceID, userID)
 }
 
-func (s *Service) enableProvisioned(ctx context.Context, tx *sql.Tx, userID int64) error {
-	res, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = NULL WHERE id = ? AND disabled_at IS NOT NULL AND disabled_by IS NULL`, userID)
+func (s *Service) enableProvisioned(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) error {
+	res, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = NULL, disabled_by_directory = NULL
+		WHERE id = ? AND disabled_at IS NOT NULL AND disabled_by_directory = ?`, userID, workspaceID)
 	if err != nil {
 		return err
 	}
@@ -322,6 +334,11 @@ func (s *Service) changeAttributes(ctx context.Context, tx *sql.Tx, workspaceID,
 			if taken {
 				return ErrProvisionedExists
 			}
+			if reserved, err := s.emailInvitedElsewhere(ctx, tx, workspaceID, normalized); err != nil {
+				return err
+			} else if reserved {
+				return ErrProvisionedExists
+			}
 			email = normalized
 			fields = append(fields, "email")
 		}
@@ -353,7 +370,7 @@ func (s *Service) activate(ctx context.Context, tx *sql.Tx, workspaceID, userID 
 		return err
 	}
 	var off bool
-	if err := tx.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL AND disabled_by IS NULL FROM users WHERE id = ?`, userID).Scan(&off); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL AND disabled_by_directory IS ? FROM users WHERE id = ?`, workspaceID, userID).Scan(&off); err != nil {
 		return err
 	}
 	if st.member && !off {
@@ -389,7 +406,7 @@ func (s *Service) deactivate(ctx context.Context, tx *sql.Tx, workspaceID, userI
 		if pending, err := isDeleting(ctx, tx, userID); err != nil {
 			return out, err
 		} else if !pending {
-			if out.disabled, logins, err = s.endAccount(ctx, tx, userID, nil); err != nil {
+			if out.disabled, logins, err = s.endAccount(ctx, tx, userID, nil, workspaceID); err != nil {
 				return out, err
 			}
 		}
@@ -413,7 +430,8 @@ func (s *Service) RemoveProvisionedUser(ctx context.Context, workspaceID, userID
 		if out, err = s.deactivate(ctx, tx, workspaceID, userID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM scim_users WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE scim_users SET deleted_at = ? WHERE workspace_id = ? AND user_id = ?`,
+			stamp(s.now()), workspaceID, userID); err != nil {
 			return err
 		}
 		if out.hasLeft {
@@ -467,6 +485,11 @@ func (s *Service) AdoptMember(ctx context.Context, workspaceID, admin, userID in
 		} else if err != nil {
 			return err
 		}
+		if all, err := administersAll(ctx, tx, admin, userID); err != nil {
+			return err
+		} else if !all {
+			return ErrAdoptElsewhere
+		}
 		st, err := directoryStateOf(ctx, tx, workspaceID, userID)
 		if err != nil {
 			return err
@@ -474,17 +497,18 @@ func (s *Service) AdoptMember(ctx context.Context, workspaceID, admin, userID in
 		if st.listed && !st.manual {
 			return nil
 		}
+		var other bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM user_identities
+			WHERE user_id = ? AND NOT (issuer = ? AND subject = ?))`, userID, issuer, externalID).Scan(&other); err != nil {
+			return err
+		}
+		if other {
+			return ErrProvisionedExists
+		}
 		var bound int64
 		err = tx.QueryRowContext(ctx, `SELECT user_id FROM user_identities WHERE issuer = ? AND subject = ?`, issuer, externalID).Scan(&bound)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			var other bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM user_identities WHERE user_id = ? AND issuer = ?)`, userID, issuer).Scan(&other); err != nil {
-				return err
-			}
-			if other {
-				return ErrProvisionedExists
-			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO user_identities (issuer, subject, user_id) VALUES (?, ?, ?)`, issuer, externalID, userID); err != nil {
 				return err
 			}
@@ -497,7 +521,7 @@ func (s *Service) AdoptMember(ctx context.Context, workspaceID, admin, userID in
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO scim_users (workspace_id, user_id, issuer, external_id) VALUES (?, ?, ?, ?)
-			ON CONFLICT (workspace_id, user_id) DO UPDATE SET issuer = excluded.issuer, external_id = excluded.external_id`,
+			ON CONFLICT (workspace_id, user_id) DO UPDATE SET issuer = excluded.issuer, external_id = excluded.external_id, deleted_at = NULL`,
 			workspaceID, userID, issuer, externalID); err != nil {
 			return err
 		}

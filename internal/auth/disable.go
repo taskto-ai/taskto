@@ -91,9 +91,9 @@ func (s *Service) isDisabled(ctx context.Context, q querier, userID int64) (bool
 	return disabled, err
 }
 
-func (s *Service) endAccount(ctx context.Context, tx *sql.Tx, userID int64, by any) (bool, int64, error) {
-	res, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = ?, disabled_by = ?
-		WHERE id = ? AND disabled_at IS NULL`, stamp(s.now()), by, userID)
+func (s *Service) endAccount(ctx context.Context, tx *sql.Tx, userID int64, by, directory any) (bool, int64, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = ?, disabled_by = ?, disabled_by_directory = ?
+		WHERE id = ? AND disabled_at IS NULL`, stamp(s.now()), by, directory, userID)
 	if err != nil {
 		return false, 0, err
 	}
@@ -139,7 +139,7 @@ func (s *Service) setDisabled(ctx context.Context, workspaceID, by, userID int64
 			return errAccountDisabled
 		}
 		if !disable {
-			res, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = NULL, disabled_by = NULL
+			res, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = NULL, disabled_by = NULL, disabled_by_directory = NULL
 				WHERE id = ? AND disabled_at IS NOT NULL`, userID)
 			if err != nil {
 				return err
@@ -155,7 +155,11 @@ func (s *Service) setDisabled(ctx context.Context, workspaceID, by, userID int64
 			return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Actor: by, Action: audit.MemberEnabled,
 				TargetType: audit.TargetUser, Target: userID})
 		}
-		ended, sessions, err := s.endAccount(ctx, tx, userID, by)
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET disabled_by_directory = NULL
+			WHERE id = ? AND disabled_at IS NOT NULL`, userID); err != nil {
+			return err
+		}
+		ended, sessions, err := s.endAccount(ctx, tx, userID, by, nil)
 		if err != nil || !ended {
 			return err
 		}
