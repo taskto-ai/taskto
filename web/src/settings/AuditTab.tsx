@@ -111,6 +111,12 @@ export const AUDIT_ACTIONS = [
   'scim_token_created',
   'scim_token_rotated',
   'scim_token_revoked',
+  'scim_user_created',
+  'scim_user_updated',
+  'scim_user_removed',
+  'scim_user_adopted',
+  'scim_user_enabled',
+  'scim_sync_refused',
   'agent_policy_changed',
   'data_export_started',
   'all_data_export_started',
@@ -149,6 +155,8 @@ export const AUDIT_TARGETS = [
 ] as const
 
 export const AUDIT_DETAILS = [
+  'account_disabled',
+  'manual_spaces_removed',
   'open',
   'files',
   'change',
@@ -485,6 +493,7 @@ type Translate = ReturnType<typeof useT>
 const OPERATOR_ACTIONS = new Set(['organization_workspace_added', 'organization_workspace_removed'])
 
 function who(e: AuditEntry, t: Translate): string {
+  if (e.actor_kind === 'provisioning') return t('settings.audit.byProvisioning')
   if (e.actor) return t('settings.audit.by', { name: e.actor.name })
   if (e.actor_deleted) return t('settings.audit.by', { name: t('common.deletedUser') })
   if (e.actor_id !== null && OPERATOR_ACTIONS.has(e.action)) return t('settings.audit.byOperator', { id: e.actor_id })

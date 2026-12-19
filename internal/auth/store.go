@@ -11,6 +11,11 @@ import (
 	"taskto.ai/taskto/internal/audit"
 )
 
+const (
+	sourceManual = "manual"
+	sourceSCIM   = "scim"
+)
+
 type Role string
 
 const (
@@ -500,72 +505,87 @@ func (s *Service) setRole(ctx context.Context, workspaceID, userID int64, role R
 }
 
 func (s *Service) removeMember(ctx context.Context, workspaceID, userID int64) error {
-	var ended []int64
+	var left leftWorkspace
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		if err := EnsureActorEnabled(ctx, tx); err != nil {
 			return err
 		}
-		current, err := roleIn(ctx, tx, workspaceID, userID)
-		if err != nil {
-			return err
-		}
-		if current == RoleAdmin {
-			if err := checkNotLastAdmin(ctx, tx, workspaceID, userID); err != nil {
-				return err
-			}
-		}
-		tokens, err := removedTokens(ctx, tx, workspaceID, userID)
-		if err != nil {
-			return err
-		}
-		spaces, err := leftSpaces(ctx, tx, workspaceID, userID)
-		if err != nil {
-			return err
-		}
-		conversations, err := leftConversations(ctx, tx, workspaceID, userID)
-		if err != nil {
-			return err
-		}
-		if ended, err = lastGrants(ctx, tx, workspaceID, userID); err != nil {
-			return err
-		}
-		if err = loseNodes(ctx, tx, ended); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`,
-			workspaceID, userID); err != nil {
+		var err error
+		if left, err = leaveWorkspace(ctx, tx, workspaceID, userID); err != nil {
 			return err
 		}
 		if err := audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.MemberRemoved,
-			TargetType: audit.TargetUser, Target: userID, Details: audit.Details{"role": string(current)}}); err != nil {
+			TargetType: audit.TargetUser, Target: userID, Details: audit.Details{"role": string(left.role)}}); err != nil {
 			return err
 		}
-		for _, t := range tokens {
-			if err := audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.AccessTokenRevoked,
-				TargetType: audit.TargetAccessToken, Target: t.id, TargetCreated: t.created, Details: audit.Details{"cascade": true}}); err != nil {
-				return err
-			}
-		}
-		for _, sp := range spaces {
-			if err := audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.SpaceMemberRemoved,
-				TargetType: audit.TargetSpace, Target: sp.id,
-				Details: audit.Details{"user_id": userID, "role": sp.role, "cascade": true}}); err != nil {
-				return err
-			}
-		}
-		for _, c := range conversations {
-			if err := audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.ConversationUnshared,
-				TargetType: audit.TargetConversation, Target: c.id, Details: audit.Details{"user_id": userID}}); err != nil {
-				return err
-			}
-		}
-		return nil
+		return left.record(ctx, tx, workspaceID, userID)
 	})
 	if err == nil {
-		s.nodesEnded(ended)
+		s.nodesEnded(left.nodes)
 		s.membershipRemoved(userID)
 	}
 	return err
+}
+
+type leftWorkspace struct {
+	role          Role
+	nodes         []int64
+	tokens        []cascaded
+	spaces        []cascaded
+	conversations []cascaded
+}
+
+func leaveWorkspace(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) (leftWorkspace, error) {
+	var left leftWorkspace
+	var err error
+	if left.role, err = roleIn(ctx, tx, workspaceID, userID); err != nil {
+		return left, err
+	}
+	if left.role == RoleAdmin {
+		if err := checkNotLastAdmin(ctx, tx, workspaceID, userID); err != nil {
+			return left, err
+		}
+	}
+	if left.tokens, err = removedTokens(ctx, tx, workspaceID, userID); err != nil {
+		return left, err
+	}
+	if left.spaces, err = leftSpaces(ctx, tx, workspaceID, userID); err != nil {
+		return left, err
+	}
+	if left.conversations, err = leftConversations(ctx, tx, workspaceID, userID); err != nil {
+		return left, err
+	}
+	if left.nodes, err = lastGrants(ctx, tx, workspaceID, userID); err != nil {
+		return left, err
+	}
+	if err = loseNodes(ctx, tx, left.nodes); err != nil {
+		return left, err
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID)
+	return left, err
+}
+
+func (l leftWorkspace) record(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) error {
+	for _, t := range l.tokens {
+		if err := audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.AccessTokenRevoked,
+			TargetType: audit.TargetAccessToken, Target: t.id, TargetCreated: t.created, Details: audit.Details{"cascade": true}}); err != nil {
+			return err
+		}
+	}
+	for _, sp := range l.spaces {
+		if err := audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.SpaceMemberRemoved,
+			TargetType: audit.TargetSpace, Target: sp.id,
+			Details: audit.Details{"user_id": userID, "role": sp.role, "cascade": true}}); err != nil {
+			return err
+		}
+	}
+	for _, c := range l.conversations {
+		if err := audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.ConversationUnshared,
+			TargetType: audit.TargetConversation, Target: c.id, Details: audit.Details{"user_id": userID}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type cascaded struct {
@@ -726,32 +746,41 @@ func (s *Service) useInvite(ctx context.Context, tx *sql.Tx, inv pendingInvite) 
 	return mustAffect(res, errInviteInvalid)
 }
 
+func (s *Service) addMember(ctx context.Context, tx *sql.Tx, workspaceID, userID int64, role Role, source string) (bool, error) {
+	res, err := tx.ExecContext(ctx, `
+		INSERT INTO memberships (workspace_id, user_id, role, source) VALUES (?, ?, ?, ?)
+		ON CONFLICT DO NOTHING`, workspaceID, userID, role, source)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return false, err
+	}
+	for _, h := range s.memberHooks {
+		if err := h(ctx, tx, workspaceID, userID); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 func (s *Service) join(ctx context.Context, tx *sql.Tx, inv pendingInvite, userID int64) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE invites SET accepted_by = ? WHERE id = ?`, userID, inv.id); err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, `
-		INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, ?)
-		ON CONFLICT DO NOTHING`, inv.workspaceID, userID, inv.role)
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
+	added, err := s.addMember(ctx, tx, inv.workspaceID, userID, inv.role, sourceManual)
 	if err != nil {
 		return err
 	}
 	if err := audit.Record(ctx, tx, audit.Event{Workspace: inv.workspaceID, Actor: userID, Action: audit.InviteAccepted,
-		TargetType: audit.TargetInvite, Target: inv.id, Details: audit.Details{"role": string(inv.role), "already_member": n == 0}}); err != nil {
+		TargetType: audit.TargetInvite, Target: inv.id, Details: audit.Details{"role": string(inv.role), "already_member": !added}}); err != nil {
 		return err
 	}
-	if n > 0 {
-		for _, h := range s.memberHooks {
-			if err := h(ctx, tx, inv.workspaceID, userID); err != nil {
-				return err
-			}
-		}
+	if !added {
+		return errAlreadyMember
 	}
-	return mustAffect(res, errAlreadyMember)
+	return nil
 }
 
 func (s *Service) acceptAsUser(ctx context.Context, inv pendingInvite, userID int64) error {

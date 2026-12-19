@@ -2495,7 +2495,7 @@ An unknown action or target type, or a malformed value, is `400 bad_request`; a 
   "events": [{
     "id": 41, "at": "2026-03-05T14:30:00.000Z", "workspace_id": 1,
     "action": "member_removed",
-    "actor_id": 1, "actor": {"name": "Owner", "email": "owner@example.com"},
+    "actor_id": 1, "actor_kind": "user", "actor": {"name": "Owner", "email": "owner@example.com"},
     "target_type": "user", "target_id": 9, "target_created_at": "2026-02-01T10:00:00.000Z",
     "target_user": null, "target_name": null,
     "details": {"role": "member"}, "client_addr": "203.0.113.9"
@@ -2503,6 +2503,9 @@ An unknown action or target type, or a malformed value, is `400 bad_request`; a 
   "next": "…"
 }
 ```
+
+`actor_kind` is `user` for an event a person (or an anonymous attempt) caused, and `provisioning` for one a directory sync
+caused ([SCIM](#scim-provisioning)): that is no person, so it has no `actor_id` and no `actor`.
 
 `next` is empty on the last page; pages follow each other without gaps or repeats while events
 are added. The names are read when the log is, not when the event was recorded, and only for

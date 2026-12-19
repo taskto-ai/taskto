@@ -91,6 +91,29 @@ func (s *Service) isDisabled(ctx context.Context, q querier, userID int64) (bool
 	return disabled, err
 }
 
+func (s *Service) endAccount(ctx context.Context, tx *sql.Tx, userID int64, by any) (bool, int64, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = ?, disabled_by = ?
+		WHERE id = ? AND disabled_at IS NULL`, stamp(s.now()), by, userID)
+	if err != nil {
+		return false, 0, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return false, 0, err
+	}
+	if err := loseUserNodes(ctx, tx, userID); err != nil {
+		return false, 0, err
+	}
+	ended, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
+	if err != nil {
+		return false, 0, err
+	}
+	sessions, err := ended.RowsAffected()
+	if err != nil {
+		return false, 0, err
+	}
+	return true, sessions, s.endSignIns(ctx, tx, userID)
+}
+
 func (s *Service) setDisabled(ctx context.Context, workspaceID, by, userID int64, disable bool) error {
 	transitioned := false
 	err := s.write(ctx, func(tx *sql.Tx) error {
@@ -132,29 +155,11 @@ func (s *Service) setDisabled(ctx context.Context, workspaceID, by, userID int64
 			return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Actor: by, Action: audit.MemberEnabled,
 				TargetType: audit.TargetUser, Target: userID})
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = ?, disabled_by = ?
-			WHERE id = ? AND disabled_at IS NULL`, stamp(s.now()), by, userID)
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
+		ended, sessions, err := s.endAccount(ctx, tx, userID, by)
+		if err != nil || !ended {
 			return err
 		}
 		transitioned = true
-		if err := loseUserNodes(ctx, tx, userID); err != nil {
-			return err
-		}
-		ended, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
-		if err != nil {
-			return err
-		}
-		sessions, err := ended.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if err := s.endSignIns(ctx, tx, userID); err != nil {
-			return err
-		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Actor: by, Action: audit.MemberDisabled,
 			TargetType: audit.TargetUser, Target: userID, Details: audit.Details{"logins_ended": sessions}})
 	})

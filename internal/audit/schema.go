@@ -197,6 +197,13 @@ var schemas = map[string]map[string]kind{
 	SCIMTokenRotated: {},
 	SCIMTokenRevoked: {},
 
+	SCIMUserCreated: {},
+	SCIMUserUpdated: {"fields": someOf("name", "email")},
+	SCIMUserRemoved: {"account_disabled": boolean, "logins_ended": number, "manual_spaces_removed": number},
+	SCIMUserAdopted: {},
+	SCIMUserEnabled: {},
+	SCIMSyncRefused: {"reason": oneOf("last_admin")},
+
 	AllDataExportStarted:   {},
 	DataExportStarted:      {},
 	WorkspaceExportStarted: {"spaces": number},
