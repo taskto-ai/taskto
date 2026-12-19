@@ -40,3 +40,15 @@ func (Failing) CapPermissions(context.Context, int64, string) (string, error) {
 }
 
 var errUnreadable = errors.New("the agent policy can't be read")
+
+type Allowing struct{}
+
+func (Allowing) Admit(context.Context, agentpolicy.Request) (agentpolicy.Decision, error) {
+	return agentpolicy.Decision{Allowed: true}, nil
+}
+
+func (Allowing) DeniedToolClasses(context.Context, int64) ([]string, error) { return nil, nil }
+
+func (Allowing) CapPermissions(_ context.Context, _ int64, chosen string) (string, error) {
+	return chosen, nil
+}

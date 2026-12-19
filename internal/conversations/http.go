@@ -282,6 +282,7 @@ func (s *Service) handleRecent(w http.ResponseWriter, r *http.Request) {
 
 type AccountSelector interface {
 	CanSelect(context.Context, Principal, string, string, string) (bool, error)
+	AdmitTurn(context.Context, Principal, string, string, string) error
 	LastAccount(context.Context, Principal, string) string
 }
 
@@ -300,8 +301,8 @@ func (s *Service) userModel(w http.ResponseWriter, r *http.Request, m modelRef) 
 		return agentrt.ModelRef{}, false
 	}
 	user, workspace := caller(r)
-	if !providers.Usable(m.Provider, user, workspace) {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeModelUnknown, "unknown model")
+	if err := s.usableModel(r.Context(), user, workspace, m.Provider, m.ModelID); err != nil {
+		writeModelRefusal(w, r, err)
 		return agentrt.ModelRef{}, false
 	}
 	if m.Account != "" {
@@ -311,7 +312,7 @@ func (s *Service) userModel(w http.ResponseWriter, r *http.Request, m modelRef) 
 			allowed, err = s.accounts.CanSelect(r.Context(), Principal{Workspace: workspace, User: user}, m.Provider, m.ModelID, m.Account)
 		}
 		if err != nil {
-			serverError(w, r, err)
+			writeModelRefusal(w, r, err)
 			return agentrt.ModelRef{}, false
 		}
 		if !allowed {
@@ -319,7 +320,12 @@ func (s *Service) userModel(w http.ResponseWriter, r *http.Request, m modelRef) 
 			return agentrt.ModelRef{}, false
 		}
 	}
-	return agentrt.ModelRef{Provider: m.Provider, ModelID: m.ModelID, Account: m.Account}, true
+	chosen := agentrt.ModelRef{Provider: m.Provider, ModelID: m.ModelID, Account: m.Account}
+	if err := s.admitTurnModel(r.Context(), Principal{Workspace: workspace, User: user}, chosen); err != nil {
+		writeModelRefusal(w, r, err)
+		return agentrt.ModelRef{}, false
+	}
+	return chosen, true
 }
 
 func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
@@ -340,9 +346,10 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
+		user, workspace := caller(r)
 		var err error
-		if model, err = s.defaultModel(r); err != nil {
-			serverError(w, r, err)
+		if model, err = s.defaultModel(r.Context(), workspace, user); err != nil {
+			writeModelRefusal(w, r, err)
 			return
 		}
 	}
@@ -448,7 +455,8 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) allowAllAdmitted(w http.ResponseWriter, r *http.Request, workspace int64) bool {
 	if s.policy == nil {
-		return true
+		serverError(w, r, agentpolicy.ErrNoPolicy)
+		return false
 	}
 	d, err := s.policy.Admit(r.Context(), agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindAllowAll})
 	if err != nil {
@@ -660,6 +668,12 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		if model.Account == "" && model.Provider == before.Provider {
 			model.Account = before.Account
 		}
+	}
+	if err := s.admitTurnModel(ctx, principalOf(r, c), model); err != nil {
+		writeModelRefusal(w, r, err)
+		return
+	}
+	if switchTo != nil {
 		if revision, err = rt.SetModel(ctx, c.agentID, revision, model); err != nil {
 			conversationError(w, r, c, err)
 			return
@@ -826,19 +840,35 @@ func (s *Service) runnableModels(ctx context.Context, p Principal) ([]providers.
 
 func offersFirst(c providers.Choice) bool { return providers.OffersFirst(c) }
 
-func (s *Service) defaultModel(r *http.Request) (agentrt.ModelRef, error) {
+func (s *Service) catalogDefaults(ctx context.Context, workspace, user int64) (offered, permitted *providers.DefaultModel, err error) {
 	if s.models == nil {
-		return agentrt.ModelRef{}, nil
+		return nil, nil, nil
 	}
-	user, workspace := caller(r)
-	choices, err := s.models(r.Context(), Principal{Workspace: workspace, User: user}, offersFirst)
+	choices, err := s.models(ctx, Principal{Workspace: workspace, User: user}, offersFirst)
 	if err != nil {
+		return nil, nil, err
+	}
+	allowed, err := s.permittedChoices(ctx, workspace, choices)
+	if err != nil {
+		return nil, nil, err
+	}
+	return providers.DefaultOf(choices), providers.DefaultOf(allowed), nil
+}
+
+func (s *Service) defaultModel(ctx context.Context, workspace, user int64) (agentrt.ModelRef, error) {
+	_, permitted, err := s.catalogDefaults(ctx, workspace, user)
+	if err != nil || permitted == nil {
 		return agentrt.ModelRef{}, err
 	}
-	if d := providers.DefaultOf(choices); d != nil {
-		return agentrt.ModelRef{Provider: d.Provider, ModelID: d.ModelID}, nil
+	return agentrt.ModelRef{Provider: permitted.Provider, ModelID: permitted.ModelID}, nil
+}
+
+func (s *Service) startModel(ctx context.Context, workspace, user int64) (agentrt.ModelRef, error) {
+	offered, permitted, err := s.catalogDefaults(ctx, workspace, user)
+	if err != nil || permitted == nil || *offered == *permitted {
+		return agentrt.ModelRef{}, err
 	}
-	return agentrt.ModelRef{}, nil
+	return agentrt.ModelRef{Provider: permitted.Provider, ModelID: permitted.ModelID}, nil
 }
 
 func principalOf(r *http.Request, c Conversation) Principal {

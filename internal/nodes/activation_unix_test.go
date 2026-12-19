@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/boards"
@@ -160,8 +161,9 @@ func (a *activation) wireServer() {
 		t.Fatal(err)
 	}
 	spaces := access.New(db, nil)
+	policy := agentpolicy.New(db)
 	tools := agenttools.New(agenttools.Options{
-		DB: db, Key: key, Access: spaces, Boards: boards.New(db, spaces), Apps: apps.New(db, spaces),
+		DB: db, Key: key, Access: spaces, Policy: policy, Boards: boards.New(db, spaces), Apps: apps.New(db, spaces),
 		Knowledge: knowledge.New(filepath.Join(t.TempDir(), "data"), knowledge.Options{}),
 	})
 	server, err := cliworker.New(cliworker.Config{Layout: cliworker.Layout{Root: filepath.Join(t.TempDir(), "cli")}, Bins: map[cliworker.CLI]string{}, Path: "/usr/bin:/bin", StopGrace: time.Second, UnsafePrivileged: os.Geteuid() == 0})
@@ -171,6 +173,7 @@ func (a *activation) wireServer() {
 	t.Cleanup(server.Close)
 	a.cli = cliaccounts.New(db, cliaccounts.LocalUnsafe, cliaccounts.LocalWorker(server))
 	t.Cleanup(a.cli.Close)
+	a.cli.SetPolicy(policy)
 	a.cli.SetNodeTools(key)
 	a.cli.SetNodes(e.s)
 	mcp := mcpserver.ForNodes("test", tools)

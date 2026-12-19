@@ -172,6 +172,11 @@ These are the same settings the CLI workers' gateway tests use, with the server 
 The user's queue (Settings → CLI accounts): an ordered list of accounts, their own and the
 shared accounts of their workspaces, with a switch that is **off by default**.
 
+- A workspace's [agent policy](agent-policy.md#where-the-model-rules-are-enforced) narrows this: a
+  queued account or model it denies (a personal login under `deny_personal_cli_logins`, a model
+  outside the allow-list) is never a candidate for a hop, a wait or a selection, and a turn
+  that would run on one is refused with `agent_policy_model_denied` instead of being moved
+  silently.
 - Table `cli_switching` (user, enabled) and `cli_switch_queue` (user, position, and exactly one
   of an own account, a shared account, or a model: a provider and a model id).
 - The queue can only hold the user's own accounts, shared accounts of workspaces they are a

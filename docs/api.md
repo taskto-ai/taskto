@@ -8367,7 +8367,15 @@ A workspace's agent policy: what its admins deny its agents ([agent-policy.md](a
 says what each field limits and how `Admit` reads it). It only narrows, and a workspace with no policy has no limit.
 Both routes are for the workspace's admins, with a browser session (not an access token): `403 admin_only` for a
 member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
-Replies are never cached. Its tool classes and its `allow_all` limit are enforced ([agent-policy.md](agent-policy.md#what-is-enforced)); the model and space limits are not yet.
+Replies are never cached. Its tool classes, its `allow_all` limit and its model rules are
+enforced ([agent-policy.md](agent-policy.md#what-is-enforced)): a tool of a denied class is
+answered `403` `agent_tool_denied`, a conversation's `allow_all` under a `never` ceiling
+`403` `agent_allow_all_denied`, and a model the policy refuses `403` `agent_policy_model_denied`
+with the `reason` (`model_not_allowed`, `personal_provider_denied` or `personal_cli_denied`) as a
+parameter, on choosing a model, on every message sent to a conversation, and wherever a routine,
+an app, a child conversation or an assistant starts a turn
+([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
+read refuses. The denied spaces are not enforced yet.
 
 ### `GET /api/workspaces/{workspace}/agent-policy`
 

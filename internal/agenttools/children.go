@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/conversations"
 )
@@ -26,6 +27,9 @@ func (s *Service) childTool(op string) tool {
 		}
 		if errors.Is(err, conversations.ErrChildRequest) || errors.Is(err, conversations.ErrChildDependency) || errors.Is(err, conversations.ErrChildFolder) || errors.Is(err, conversations.ErrChildLimit) || errors.Is(err, conversations.ErrModelUnknown) || errors.Is(err, conversations.ErrTitle) {
 			return nil, errInvalid(err.Error())
+		}
+		if denied, ok := agentpolicy.AsDenied(err); ok {
+			return nil, policyRefusal(denied)
 		}
 		return out, err
 	}

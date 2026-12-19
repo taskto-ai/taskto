@@ -136,6 +136,12 @@
       "space": "um espaço da lista não é um espaço compartilhado deste espaço de trabalho",
       "space_changed": "um espaço da lista foi substituído desde que você abriu esta página: recarregue e escolha o espaço de novo"
     },
+    "agent_policy_model_denied": "A política de agentes deste espaço de trabalho não permite esse modelo: {reason}.",
+    "agent_policy_model_denied_reason": {
+      "model_not_allowed": "ele não está na lista de modelos do espaço de trabalho",
+      "personal_provider_denied": "o espaço de trabalho não permite modelos de um serviço de IA pessoal",
+      "personal_cli_denied": "o espaço de trabalho não permite um agente de programação na conta pessoal de quem o usa"
+    },
     "agent_tool_denied": "A política de agentes deste espaço de trabalho não permite ferramentas da classe {class}.",
     "agent_allow_all_denied": "A política de agentes deste espaço de trabalho não deixa ninguém permitir tudo numa conversa: o agente pergunta antes de agir.",
     "agent_antigravity_denied": "O Antigravity não consegue perguntar antes de agir, e a política de agentes deste espaço de trabalho não deixa ninguém permitir tudo, então ele não pode rodar aqui.",

@@ -11,6 +11,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"taskto.ai/taskto/internal/agentpolicy"
+
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/schedule"
@@ -130,6 +132,7 @@ type Service struct {
 	starter    Starter
 	models     Models
 	checker    Checker
+	policy     agentpolicy.Admitter
 }
 
 func New(db *sql.DB) *Service {
@@ -369,7 +372,7 @@ type checked struct {
 	model                           Model
 }
 
-func (s *Service) check(in Input, workspace, user int64) (checked, error) {
+func (s *Service) check(ctx context.Context, in Input, workspace, user int64, askPolicy bool) (checked, error) {
 	var c checked
 	var err error
 	if c.title, err = cleanTitle(in.Title); err != nil {
@@ -387,6 +390,19 @@ func (s *Service) check(in Input, workspace, user int64) (checked, error) {
 	if c.model, err = cleanModel(in.Model, workspace, user); err != nil {
 		return c, err
 	}
+	if !askPolicy {
+		c.notify, err = cleanNotify(in.Notify)
+		return c, err
+	}
+	if err = s.admitModel(ctx, workspace, c.model.Provider, c.model.ModelID); err != nil {
+		if denied, ok := agentpolicy.AsDenied(err); ok {
+			return c, denied.API()
+		}
+		if errors.Is(err, agentpolicy.ErrInvalidRequest) {
+			return c, ErrModelUnknown
+		}
+		return c, err
+	}
 	c.notify, err = cleanNotify(in.Notify)
 	return c, err
 }
@@ -400,7 +416,7 @@ func (s *Service) CreatePaused(ctx context.Context, workspace, user int64, in In
 }
 
 func (s *Service) create(ctx context.Context, workspace, user int64, in Input, paused bool) (Routine, error) {
-	c, err := s.check(in, workspace, user)
+	c, err := s.check(ctx, in, workspace, user, true)
 	if err != nil {
 		return Routine{}, err
 	}
@@ -494,7 +510,7 @@ func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch
 	if p.Notify != nil {
 		in.Notify = *p.Notify
 	}
-	c, err := s.check(in, workspace, user)
+	c, err := s.check(ctx, in, workspace, user, p.Model != nil && *p.Model != current.Model)
 	if err != nil {
 		return Routine{}, err
 	}

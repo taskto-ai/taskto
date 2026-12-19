@@ -392,7 +392,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
 	policy := agentpolicy.New(sqlDB)
-	cliAccounts.SetAgentPolicy(policy)
+	cliAccounts.SetPolicy(policy)
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
 	var jobTools agenttools.JobTools
 	if pairedComputers != nil {
@@ -445,7 +445,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}()
 	convs.SetGate(sharingGate)
-	convs.SetAgentPolicy(policy)
+	convs.SetPolicy(policy)
+	appSvc.SetPolicy(policy)
+	routineSvc.SetPolicy(policy)
 	if pairedComputers != nil {
 		pairedComputers.SetWakeSender(wakeSender{conversations: convs})
 		cliAccounts.SetNodeOfflineHook(pairedComputers.JobTurnFailed)

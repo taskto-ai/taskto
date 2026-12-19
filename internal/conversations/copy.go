@@ -156,9 +156,10 @@ func (s *Service) handleCopy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	model, err := s.defaultModel(r)
+	user, workspace := caller(r)
+	model, err := s.defaultModel(r.Context(), workspace, user)
 	if err != nil {
-		serverError(w, r, err)
+		writeModelRefusal(w, r, err)
 		return
 	}
 	held, err := s.heldUnderGate(r.Context(), rt, c)

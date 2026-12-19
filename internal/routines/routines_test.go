@@ -11,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
+	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -42,6 +44,7 @@ func newWorld(t *testing.T) *world {
 	}
 	w := &world{t: t, db: d, now: time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)}
 	w.svc = New(d).WithClock(func() time.Time { return w.now })
+	w.svc.SetPolicy(agentpolicy.New(d))
 	w.ann = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('ann@example.com', 'N', 'x') RETURNING id`)
 	w.bob = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'N', 'x') RETURNING id`)
 	w.dave = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('dave@example.com', 'N', 'x') RETURNING id`)
@@ -563,8 +566,13 @@ func TestAProviderOrModelIDOverTheLimitIsRefusedWithTheRoutineCode(t *testing.T)
 	}
 	in := input("At the limit")
 	in.Model = Model{Provider: longProvider[:maxModelField], ModelID: longID[:maxModelField]}
+	if _, err := w.svc.Create(ctx, w.ws, w.ann, in); code(err) != apierr.CodeRoutineModelUnknown {
+		t.Fatalf("two fields too long to be named together: %v", err)
+	}
+	provider := longProvider[:100]
+	in.Model = Model{Provider: provider, ModelID: longID[:providers.MaxModelUnits-len(provider)-1]}
 	if _, err := w.svc.Create(ctx, w.ws, w.ann, in); err != nil {
-		t.Fatalf("fields at the limit: %v", err)
+		t.Fatalf("a name at the limit: %v", err)
 	}
 }
 

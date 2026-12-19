@@ -66,8 +66,6 @@ const holdWait = 20 * time.Second
 
 func (s *Service) SetGate(g *conversations.Gate) { s.gate = g }
 
-func (s *Service) SetAgentPolicy(g agentpolicy.Gate) { s.policy = g }
-
 func (s *Service) holding(h principalHandler) principalHandler {
 	return func(w http.ResponseWriter, r *http.Request, p conversations.Principal) {
 		holdCtx, stop := context.WithTimeout(r.Context(), holdWait)
@@ -172,17 +170,19 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	fail := func(status cliworker.Status, msg string) {
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: status, Text: msg})
 	}
-	if s.policy != nil {
-		d, err := s.policy.Admit(r.Context(), agentpolicy.Request{Workspace: p.Workspace, Kind: agentpolicy.KindToolCall, Class: string(agenttools.ClassExternal)})
-		if err != nil {
-			serverError(w, r, err)
-			return
-		}
-		if !d.Allowed {
-			out.write(cliworker.Event{Type: cliworker.EventNotice, Code: cliworker.NoticeAgentToolDenied, Text: errToolDenied.Error()})
-			fail(cliworker.StatusFailed, errToolDenied.Error())
-			return
-		}
+	if s.policy == nil {
+		serverError(w, r, agentpolicy.ErrNoPolicy)
+		return
+	}
+	external, err := s.policy.Admit(r.Context(), agentpolicy.Request{Workspace: p.Workspace, Kind: agentpolicy.KindToolCall, Class: string(agenttools.ClassExternal)})
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if !external.Allowed {
+		out.write(cliworker.Event{Type: cliworker.EventNotice, Code: cliworker.NoticeAgentToolDenied, Text: errToolDenied.Error()})
+		fail(cliworker.StatusFailed, errToolDenied.Error())
+		return
 	}
 	if s.containerOnly(req.CLI) {
 		fail(cliworker.StatusFailed, req.CLI.Name()+" runs only where every person is a Unix user of their own: the operator's CLI worker container")
@@ -242,6 +242,16 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	if err != nil {
 		serverError(w, r, err)
 		return
+	}
+	if d.refusal == "" && !d.login {
+		if err := s.admitChoice(r.Context(), p.Workspace, d.c, req.CLI, req.Model); err != nil {
+			if denied, ok := agentpolicy.AsDenied(err); ok {
+				apierr.WriteError(w, denied.API())
+				return
+			}
+			serverError(w, r, err)
+			return
+		}
 	}
 	switch {
 	case d.refusal != "":
@@ -1105,6 +1115,9 @@ func (s *Service) planStart(ctx context.Context, p conversations.Principal, cli 
 	if err != nil || len(plan.candidates) == 0 {
 		return plan, err
 	}
+	plan.permit = func(c choice, cli cliworker.CLI, model string) bool {
+		return s.permits(ctx, p.Workspace, c, cli, model)
+	}
 	plan.now = time.Now()
 	plan.down = c.shared == nil && c.row.node != 0 && !s.nodeOnline(c.row.node)
 	plan.last, err = s.lastSession(ctx, p.Conversation)
@@ -1634,7 +1647,7 @@ func (s *Service) conversationPermissions(ctx context.Context, conversation int6
 
 func (s *Service) capPermissions(ctx context.Context, workspace int64, chosen string) (string, error) {
 	if s.policy == nil {
-		return chosen, nil
+		return agentpolicy.PermissionsAsk, agentpolicy.ErrNoPolicy
 	}
 	return s.policy.CapPermissions(ctx, workspace, chosen)
 }

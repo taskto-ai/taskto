@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode"
 
+	"taskto.ai/taskto/internal/agentpolicy"
+
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/providers"
@@ -59,6 +61,8 @@ type AgentTurns interface {
 	OutcomeAppTurn(ctx context.Context, t AgentTurn, conversation, submission int64, wait time.Duration) (AgentOutcome, error)
 	StopAppTurn(ctx context.Context, t AgentTurn, conversation int64) error
 }
+
+func (s *Service) SetPolicy(a agentpolicy.Admitter) { s.agentPolicy = a }
 
 func (s *Service) SetAgentTurns(t AgentTurns) {
 	if t == nil {
@@ -143,7 +147,7 @@ func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, er
 		Prompt: e.payload.Prompt,
 	})
 	if err != nil {
-		if errors.Is(err, ErrAgentModelUnknown) || errors.Is(err, ErrAgentNotMember) {
+		if errors.Is(err, ErrAgentModelUnknown) || errors.Is(err, ErrAgentNotMember) || isPolicyDenied(err) {
 			if rerr := s.releaseAgentTurn(ctx, e.id); rerr != nil {
 				return nil, rerr
 			}
@@ -198,6 +202,9 @@ func agentStartError(err error) error {
 		return agentUnavailable()
 	case errors.Is(err, ErrAgentModelUnknown):
 		return refuse(apierr.CodeAppAgentNoConsent)
+	case isPolicyDenied(err):
+		denied, _ := agentpolicy.AsDenied(err)
+		return refuse(apierr.CodeAgentPolicyModelDenied, apierr.Params{"reason": string(denied.Reason)})
 	case errors.Is(err, ErrAgentNotMember):
 		return refuse(apierr.CodeAppEffectAppAccess)
 	}
@@ -249,9 +256,14 @@ func (s *Service) admitAgentTurn(ctx context.Context, e effectRow) (agentAdmissi
 			return err
 		}
 		if !consent.Granted || strings.HasPrefix(consent.Provider, providers.CLIProviderPrefix) ||
-			!providers.Usable(consent.Provider, e.userID, adm.workspace) ||
 			found && (prior.provider != consent.Provider || prior.model != consent.ModelID) {
 			return refuse(apierr.CodeAppAgentNoConsent)
+		}
+		switch err := agentpolicy.UsableModel(ctx, s.agentPolicy, e.userID, adm.workspace, consent.Provider, consent.ModelID); {
+		case errors.Is(err, agentpolicy.ErrModelUnusable):
+			return refuse(apierr.CodeAppAgentNoConsent)
+		case err != nil:
+			return agentStartError(err)
 		}
 		adm.provider, adm.model = consent.Provider, consent.ModelID
 		if err := s.checkAgentLimits(ctx, tx, e); err != nil {
@@ -379,4 +391,9 @@ func (s *Service) writeAgentReply(ctx context.Context, e effectRow, a agentAdmis
 		return nil, err
 	}
 	return result, nil
+}
+
+func isPolicyDenied(err error) bool {
+	_, denied := agentpolicy.AsDenied(err)
+	return denied
 }

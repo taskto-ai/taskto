@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/providers"
@@ -67,6 +68,7 @@ func TestRealAgentLimitedRoutine(t *testing.T) {
 			client := routineSidecar(t)
 			ctx := t.Context()
 			svc := conversations.New(w.db, func(context.Context) (conversations.Runtime, error) { return conversations.Client(client), nil })
+			svc.SetPolicy(agentpolicy.New(w.db))
 			t.Cleanup(func() { _ = svc.Close(context.Background()) })
 			var revoked atomic.Bool
 			script := choice("script", providers.ScopeWorkspace, "script-1")

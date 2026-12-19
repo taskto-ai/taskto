@@ -9,7 +9,6 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
-	"taskto.ai/taskto/internal/providers"
 )
 
 type AssistantPrompt struct {
@@ -36,8 +35,11 @@ func (s *Service) AssistantOpen(ctx context.Context, a auth.AssistantClient, p A
 	}
 	title, ok := cleanTitle(p.Title)
 	if !ok || strings.TrimSpace(p.Prompt) == "" || len(p.Prompt) > 16<<10 || (p.Model == "") != (p.Provider == "") || len(p.Model) > maxRefLen || len(p.Provider) > maxRefLen ||
-		isCLIProvider(p.Provider) || !providers.Usable(p.Provider, a.User, a.Token.WorkspaceID) || p.Effort != "" && !validEffort(p.Effort) {
+		isCLIProvider(p.Provider) || p.Effort != "" && !validEffort(p.Effort) {
 		return AssistantResult{}, ErrAssistantRequest
+	}
+	if err := s.assistantModel(ctx, a.User, a.Token.WorkspaceID, p.Provider, p.Model); err != nil {
+		return AssistantResult{}, err
 	}
 	p.Title = title
 	if p.Effort == "default" {
@@ -192,8 +194,11 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 		return AssistantResult{}, err
 	}
 	model, err := rt.Model(ctx, p.AgentConversation)
-	if err != nil || isCLIProvider(model.Provider) || !providers.Usable(model.Provider, p.User, p.Workspace) {
+	if err != nil || isCLIProvider(model.Provider) {
 		return AssistantResult{}, ErrModelUnknown
+	}
+	if err := s.usableModel(ctx, p.User, p.Workspace, model.Provider, model.ModelID); err != nil {
+		return AssistantResult{}, err
 	}
 	in := agentrt.Input{Content: prompt, ExpectRevision: &model.Revision}
 	if s.userLanguage != nil {
