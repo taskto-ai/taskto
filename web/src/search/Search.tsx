@@ -151,13 +151,13 @@ export function SearchResults({
 }) {
   const where = query.scope === 'space' && space ? `${ws(workspace)}/spaces/${space.id}` : ws(workspace)
   const q = encodeURIComponent(query.q)
-  const url = `${where}/search?q=${q}`
+  const url = `${where}/search`
   const cardsUrl = `${where}/search/cards?q=${q}`
   const recordsUrl = `${where}/search/records?q=${q}`
   const conversationsUrl = query.scope === 'workspace' || !space ? `${ws(workspace)}/search/conversations?q=${q}` : null
   return (
     <ResultPages
-      key={url}
+      key={`${url}?q=${q}`}
       workspace={workspace}
       url={url}
       cardsUrl={cardsUrl}
@@ -170,8 +170,11 @@ export function SearchResults({
   )
 }
 
-function usePages<P extends { next_offset?: number }>(url: string | null) {
-  const first = useLoad<P | undefined>(() => (url ? api<P>(url) : Promise.resolve(undefined)), [url])
+function usePages<P extends { next_offset?: number }>(url: string | null, post?: string) {
+  const first = useLoad<P | undefined>(() => {
+    if (!url) return Promise.resolve(undefined)
+    return post === undefined ? api<P>(url) : api<P>(url, { method: 'POST', body: { q: post } })
+  }, [url, post])
   const [more, setMore] = useState<P[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -186,7 +189,10 @@ function usePages<P extends { next_offset?: number }>(url: string | null) {
     setLoading(true)
     setError(null)
     try {
-      const page = await api<P>(`${url}&offset=${last.next_offset}`)
+      const page =
+        post === undefined
+          ? await api<P>(`${url}&offset=${last.next_offset}`)
+          : await api<P>(url, { method: 'POST', body: { q: post, offset: last.next_offset } })
       setMore((m) => [...m, page])
     } catch (e) {
       setError(errorText(e))
@@ -217,7 +223,7 @@ function ResultPages({
   onOpen: (result: SearchResult) => void
   onClose: () => void
 }) {
-  const docs = usePages<SearchPage>(url)
+  const docs = usePages<SearchPage>(url, query.q)
   const cards = usePages<CardPage>(cardsUrl)
   const records = usePages<RecordPage>(recordsUrl)
   const conversations = usePages<ConversationPage>(conversationsUrl)
