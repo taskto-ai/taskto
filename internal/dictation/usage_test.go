@@ -1,7 +1,12 @@
 package dictation
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -79,6 +84,94 @@ func TestAHostedTranscriptionWithNoTokenCountsRecordsNull(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMalformedUsageNeverFailsATranscriptionAndKeepsTheValidSiblingCount(t *testing.T) {
+	over := json.RawMessage(`9223372036854775808`)
+	huge := json.RawMessage(`9223372036854775807`)
+	for name, tc := range map[string]struct {
+		reported      any
+		input, output *int64
+	}{
+		"fractional input":           {map[string]any{"type": "tokens", "input_tokens": 1.5, "output_tokens": 4}, nil, count(4)},
+		"fractional output":          {map[string]any{"type": "tokens", "input_tokens": 3, "output_tokens": 0.25}, count(3), nil},
+		"input past int64":           {map[string]any{"type": "tokens", "input_tokens": over, "output_tokens": 4}, nil, count(4)},
+		"output implausibly large":   {map[string]any{"type": "tokens", "input_tokens": 3, "output_tokens": huge}, count(3), nil},
+		"negative input":             {map[string]any{"type": "tokens", "input_tokens": -2, "output_tokens": 4}, nil, count(4)},
+		"text count":                 {map[string]any{"type": "tokens", "input_tokens": "3", "output_tokens": 4}, nil, count(4)},
+		"both invalid":               {map[string]any{"type": "tokens", "input_tokens": 1.5, "output_tokens": -1}, nil, nil},
+		"usage is a string":          {"lots", nil, nil},
+		"usage is a list":            {[]int{1, 2}, nil, nil},
+		"type is not a string":       {map[string]any{"type": 7, "input_tokens": 3, "output_tokens": 4}, nil, nil},
+		"unknown type":               {map[string]any{"type": "images", "input_tokens": 3, "output_tokens": 4}, nil, nil},
+		"duration with token fields": {map[string]any{"type": "duration", "seconds": 3, "input_tokens": 3, "output_tokens": 4}, nil, nil},
+		"no type is tokens":          {map[string]any{"input_tokens": 3, "output_tokens": 4}, count(3), count(4)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, _, alice, ws := apiEnv(t, fakeKey)
+			e.api.usage = tc.reported
+			rec := alice.do(http.MethodPost, route(ws, "transcriptions"), speech())
+			expect(t, rec, http.StatusOK)
+			if got := decode[transcribeReply](t, rec); got.Text == "" || got.Engine != EngineAPI {
+				t.Fatalf("reply = %+v, want the provider's text", got)
+			}
+			rows := usageRows(t, e, alice.id, ws)
+			if len(rows) != 1 || rows[0].Turns != 1 || !equalCount(rows[0].InputTokens, tc.input) || !equalCount(rows[0].OutputTokens, tc.output) {
+				t.Fatalf("rows = %+v", rows)
+			}
+		})
+	}
+}
+
+func TestACallerWhoLeavesAfterTheProviderAnsweredStillRecordsTheTurnOnce(t *testing.T) {
+	e, _, alice, ws := apiEnv(t, fakeKey)
+	e.api.usage = map[string]any{"type": "tokens", "input_tokens": 14, "output_tokens": 45}
+	callerCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	e.svc.client.Transport = cancelAfterReply{next: e.svc.client.Transport, cancel: cancel}
+	raw, err := json.Marshal(speech())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodPost, route(ws, "transcriptions"), bytes.NewReader(raw)).WithContext(callerCtx)
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.AddCookie(alice.cookie)
+	e.h.ServeHTTP(httptest.NewRecorder(), r)
+	if callerCtx.Err() == nil {
+		t.Fatal("the caller was never cancelled, so the test proves nothing")
+	}
+	rows := usageRows(t, e, alice.id, ws)
+	if len(rows) != 1 || rows[0].Turns != 1 || !equalCount(rows[0].InputTokens, count(14)) || !equalCount(rows[0].OutputTokens, count(45)) {
+		t.Fatalf("rows = %+v", rows)
+	}
+}
+
+type cancelAfterReply struct {
+	next   http.RoundTripper
+	cancel context.CancelFunc
+}
+
+func (c cancelAfterReply) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := c.next.RoundTrip(r)
+	if err != nil {
+		return nil, err
+	}
+	resp.Body = &cancelOnRead{ReadCloser: resp.Body, cancel: c.cancel}
+	return resp, nil
+}
+
+type cancelOnRead struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c *cancelOnRead) Read(p []byte) (int, error) {
+	n, err := c.ReadCloser.Read(p)
+	if n > 0 {
+		c.cancel()
+	}
+	return n, err
 }
 
 func TestOnlyOneReportedCountIsKeptAndTheOtherIsNull(t *testing.T) {

@@ -680,7 +680,7 @@ workspace, and acts with exactly that user's access there, checked again on ever
   | `GET /api/workspaces/{workspace}/members` | who can be assigned a card |
   | `GET …/spaces`, `GET …/spaces/{space}`, `GET …/spaces/{space}/members` | reading spaces |
   | `…/spaces/{space}/docs…`, `GET …/history…`, `GET …/deleted-documents`, `…/restore/…` | the [knowledge base](#knowledge-base), all of it but removing old versions from history |
-  | `GET …/search`, `GET …/spaces/{space}/search` | [searching](#search) |
+  | `GET …/search`, `GET …/spaces/{space}/search`, `POST …/search`, `POST …/spaces/{space}/search` | [searching](#search) |
   | `…/spaces/{space}/boards…` | the [boards](#boards), all of it |
   | `GET …/apps`, `GET …/apps/{app}`, `GET …/apps/{app}/surface`, `GET …/apps/{app}/releases[/{release}]`, `GET …/apps/{app}/records…` (the list, `deleted`, `query` and a record's `history` and `effects`), `GET …/apps/{app}/effects`, `POST …/apps/{app}/actions` | [personal apps](#personal-apps): reading an app and its rows, and running its actions, as the token's user: the space's access and the app's roles are checked as for a session, and rows a token adds or changes are marked with its name |
 
@@ -3089,6 +3089,15 @@ such characters finds every document they appear in, next to each other. Korean 
 with spaces, and searched by its words. Of a long query, the first 32 words and phrases,
 and 64 words in all (each character of those scripts counting as one), are searched.
 
+**Two routes per scope.** `POST` searches by full text and, with an embeddings model, by
+meaning: it may send the query to the model's endpoint, which costs tokens that are
+[recorded as usage](architecture.md) for the person who searched, so it is a state change and
+takes the same checks as every other (a same-origin browser request, or a token, with
+`Content-Type: application/json`). `GET` searches by full text only: it never calls an
+embeddings endpoint and writes nothing, and says `"mode": "fulltext"` with no notice about
+the model. Use `GET` where a result needs no meaning, such as a list that filters as you type,
+and `POST` for a search someone asked for.
+
 **Semantic search** compares the query's embedding with those of the documents' passages
 (a document is split at its headings into passages of up to about 1500 characters; past
 128 passages, the rest of a long document is found by full text only). With an embeddings
@@ -3113,14 +3122,25 @@ are made in the background, and a change never waits for them: a new or changed 
 is found by full text at once and by meaning once its passages are embedded (failures are
 retried, waiting from 30 seconds up to an hour).
 
+### `POST /api/workspaces/{workspace}/spaces/{space}/search`
 ### `GET /api/workspaces/{workspace}/spaces/{space}/search`
 
-Searches one space: read access (`404` for a space the caller can't read). Query:
+Searches one space: read access (`404` for a space the caller can't read). `POST` takes a
+JSON body, `GET` the same fields as query parameters:
 
 - `q`: what to search for, required, at most 500 bytes; `400` without a word in it.
 - `limit`: results per page, 1–100, default 20.
 - `offset`: results to skip, 0–1000, for the next page. Pages of one search follow one
   order: as long as nothing changes in between, they neither repeat nor skip a result.
+
+```json
+{"q": "orchard plan", "limit": 20, "offset": 0}
+```
+
+A `POST` with a field not listed, a negative `limit` or `offset`, or more than one JSON value
+is `400`; one that isn't `application/json` is `415`; one from another origin is `403`
+(`cross_origin`). Only a `POST` can answer in `hybrid` mode; the same query by `GET` is
+`fulltext` and never leaves the server. The reply is the same for both.
 
 ```json
 {
@@ -3164,6 +3184,7 @@ Searches one space: read access (`404` for a space the caller can't read). Query
   in the order `notice` says them; present when `notice` is.
 - `next_offset`: present when there are more results.
 
+### `POST /api/workspaces/{workspace}/search`
 ### `GET /api/workspaces/{workspace}/search`
 
 Any member. The same, across every space of the workspace the caller can read (their

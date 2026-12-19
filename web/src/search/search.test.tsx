@@ -73,7 +73,7 @@ test('searches the space shown, and shows matches as marked text, never markup',
   const calls = fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/spaces/2/search': {
+    'POST /api/workspaces/1/spaces/2/search': {
       body: { results: [result(spaces[0], 'notes/plan.md', 'Quarterly plan')], mode: 'hybrid' },
     },
     'GET /api/workspaces/1/spaces/2/search/cards': { body: { results: [] } },
@@ -82,11 +82,12 @@ test('searches the space shown, and shows matches as marked text, never markup',
   await screen.findByText('Nothing in Library yet.')
   search('  orchard plan ')
   const results = await screen.findByRole('region', { name: 'Search results' })
-  expect(calls.filter((c) => c.path.includes('/search')).map((c) => c.path)).toEqual([
-    '/api/workspaces/1/spaces/2/search?q=orchard%20plan',
-    '/api/workspaces/1/spaces/2/search/cards?q=orchard%20plan',
-    '/api/workspaces/1/spaces/2/search/records?q=orchard%20plan',
+  expect(calls.filter((c) => c.path.includes('/search')).map((c) => `${c.method} ${c.path}`)).toEqual([
+    'POST /api/workspaces/1/spaces/2/search',
+    'GET /api/workspaces/1/spaces/2/search/cards?q=orchard%20plan',
+    'GET /api/workspaces/1/spaces/2/search/records?q=orchard%20plan',
   ])
+  expect(calls.find((c) => c.method === 'POST' && c.path.endsWith('/search'))?.body).toEqual({ q: 'orchard plan' })
   const hit = (await within(results).findByRole('button', { name: 'Quarterly plan' })).closest('li') as HTMLElement
   expect(within(hit).getByText('notes/plan.md')).toBeTruthy()
   expect(within(hit).getByText('orchard').tagName).toBe('MARK')
@@ -108,7 +109,7 @@ test.each([
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/search': { body: { results: [], mode: 'fulltext', notice } },
+    'POST /api/workspaces/1/search': { body: { results: [], mode: 'fulltext', notice } },
     'GET /api/workspaces/1/search/cards': { body: { results: [] } },
   })
   render(<KnowledgePage workspace={1} />)
@@ -126,7 +127,7 @@ test('says the notice from its codes, with the count in the plural it needs', as
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/search': {
+    'POST /api/workspaces/1/search': {
       body: {
         results: [],
         mode: 'hybrid',
@@ -156,17 +157,17 @@ test('searches every space, pages on, and opens a result in its own space', asyn
     'GET /api/workspaces/1/spaces/3/docs/team.md': {
       body: { path: 'team.md', version: 'a'.repeat(40), size: 4, content: 'Team' },
     },
-    'GET /api/workspaces/1/search?q=orchard': {
-      body: {
-        results: [result(spaces[0], 'mine.md', 'Mine')],
-        mode: 'fulltext',
-        notice: '1 documents are still being embedded; until they are, only their text is searched.',
-        next_offset: 1,
-      },
-    },
-    'GET /api/workspaces/1/search?q=orchard&offset=1': {
-      body: { results: [result(spaces[1], 'team.md', 'Team notes')], mode: 'hybrid' },
-    },
+    'POST /api/workspaces/1/search': (call) =>
+      (call.body as { offset?: number }).offset === 1
+        ? { body: { results: [result(spaces[1], 'team.md', 'Team notes')], mode: 'hybrid' } }
+        : {
+            body: {
+              results: [result(spaces[0], 'mine.md', 'Mine')],
+              mode: 'fulltext',
+              notice: '1 documents are still being embedded; until they are, only their text is searched.',
+              next_offset: 1,
+            },
+          },
     'GET /api/workspaces/1/search/cards': { body: { results: [] } },
   })
   render(<KnowledgePage workspace={1} />)
@@ -190,6 +191,15 @@ test('searches every space, pages on, and opens a result in its own space', asyn
   expect(within(doc).getByText('Team', { selector: '.kb-doc-crumb' })).toBeTruthy()
   expect((screen.getByLabelText('Space') as HTMLSelectElement).value).toBe('3')
   expect(calls.some((c) => c.path === '/api/workspaces/1/spaces/3/docs/team.md')).toBe(true)
+  expect(calls.filter((c) => c.method === 'POST' && c.path.endsWith('/search')).map((c) => c.body)).toEqual([
+    { q: 'orchard' },
+    { q: 'orchard', offset: 1 },
+  ])
+  expect(
+    calls.some(
+      (c) => c.method === 'GET' && /\/search\?/.test(c.path) && !/search\/(cards|records|conversations)/.test(c.path),
+    ),
+  ).toBe(false)
   expect(within(doc).queryByRole('button', { name: 'Edit' })).toBeNull()
 })
 
@@ -197,10 +207,10 @@ test('searching the same again asks the server again', async () => {
   const calls = fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/spaces/2/search': { body: { results: [], mode: 'fulltext' } },
+    'POST /api/workspaces/1/spaces/2/search': { body: { results: [], mode: 'fulltext' } },
     'GET /api/workspaces/1/spaces/2/search/cards': { body: { results: [] } },
   })
-  const searches = () => calls.filter((c) => c.path.includes('/search?')).length
+  const searches = () => calls.filter((c) => c.method === 'POST' && c.path.endsWith('/search')).length
   render(<KnowledgePage workspace={1} />)
   await screen.findByText('Nothing in Library yet.')
   search('orchard')
@@ -217,7 +227,7 @@ test("a result's snippet shows without the document's Markdown marks, its matche
   fakeFetch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/spaces/2/search': { body: { results: [hit], mode: 'hybrid' } },
+    'POST /api/workspaces/1/spaces/2/search': { body: { results: [hit], mode: 'hybrid' } },
   })
   render(<KnowledgePage workspace={1} />)
   await screen.findByText('Nothing in Library yet.')
@@ -244,7 +254,7 @@ test('shows cards apart from documents, each linking to its card', async () => {
   const calls = fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/search': {
+    'POST /api/workspaces/1/search': {
       body: { results: [result(spaces[1], 'team.md', 'Team notes')], mode: 'fulltext' },
     },
     'GET /api/workspaces/1/search/cards?q=orchard': {
@@ -279,7 +289,7 @@ test('a search that finds only cards is not nothing', async () => {
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/spaces/2/search': { body: { results: [], mode: 'fulltext' } },
+    'POST /api/workspaces/1/spaces/2/search': { body: { results: [], mode: 'fulltext' } },
     'GET /api/workspaces/1/spaces/2/search/cards': { body: { results: [card(11, 'Orchard rollout')] } },
   })
   render(<KnowledgePage workspace={1} />)
@@ -294,7 +304,7 @@ test('cards that cannot be searched leave the documents, and say so', async () =
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/spaces/2/search': {
+    'POST /api/workspaces/1/spaces/2/search': {
       body: { results: [result(spaces[0], 'notes/plan.md', 'Quarterly plan')], mode: 'fulltext' },
     },
     'GET /api/workspaces/1/spaces/2/search/cards': { status: 500, body: { error: 'boom', code: 'internal' } },
@@ -311,7 +321,7 @@ test('a failed card search is not "nothing found" when the documents have none',
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/spaces/2/search': { body: { results: [], mode: 'fulltext' } },
+    'POST /api/workspaces/1/spaces/2/search': { body: { results: [], mode: 'fulltext' } },
     'GET /api/workspaces/1/spaces/2/search/cards': { status: 500, body: { error: 'boom', code: 'internal' } },
   })
   render(<KnowledgePage workspace={1} />)
@@ -326,7 +336,7 @@ test('says when cards that changed just now were left out', async () => {
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/spaces/2/search': { body: { results: [], mode: 'fulltext' } },
+    'POST /api/workspaces/1/spaces/2/search': { body: { results: [], mode: 'fulltext' } },
     'GET /api/workspaces/1/spaces/2/search/cards': { body: { results: [], incomplete: true } },
   })
   render(<KnowledgePage workspace={1} />)
@@ -344,7 +354,7 @@ test('says the cards are still being searched while the documents are shown', as
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/spaces/2/search': {
+    'POST /api/workspaces/1/spaces/2/search': {
       body: { results: [result(spaces[0], 'notes/plan.md', 'Quarterly plan')], mode: 'fulltext' },
     },
     'GET /api/workspaces/1/spaces/2/search/cards': async () => {
@@ -384,7 +394,7 @@ test('shows records and conversations apart from documents, each linking to its 
   const calls = fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/search': { body: { results: [], mode: 'fulltext' } },
+    'POST /api/workspaces/1/search': { body: { results: [], mode: 'fulltext' } },
     'GET /api/workspaces/1/search/cards': none,
     'GET /api/workspaces/1/search/records?q=orchard': {
       body: { results: [record(5, 'Expenses'), record(6, 'Expenses')], next_offset: 2 },
@@ -433,7 +443,7 @@ test('a search of one space leaves conversations out: they are not in a space', 
   const calls = fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/spaces/2/search': { body: { results: [], mode: 'fulltext' } },
+    'POST /api/workspaces/1/spaces/2/search': { body: { results: [], mode: 'fulltext' } },
     'GET /api/workspaces/1/spaces/2/search/cards': none,
     'GET /api/workspaces/1/spaces/2/search/records': { body: { results: [record(5, 'Expenses')] } },
   })
@@ -450,7 +460,7 @@ test('records or conversations that cannot be searched leave the rest, and say s
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/search': {
+    'POST /api/workspaces/1/search': {
       body: { results: [result(spaces[1], 'team.md', 'Team notes')], mode: 'fulltext' },
     },
     'GET /api/workspaces/1/search/cards': none,
@@ -478,7 +488,7 @@ test('says when records or conversations that changed just now were left out', a
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/search': { body: { results: [], mode: 'fulltext' } },
+    'POST /api/workspaces/1/search': { body: { results: [], mode: 'fulltext' } },
     'GET /api/workspaces/1/search/cards': none,
     'GET /api/workspaces/1/search/records': { body: { results: [], incomplete: true } },
     'GET /api/workspaces/1/search/conversations': { body: { results: [], incomplete: true } },
@@ -495,7 +505,7 @@ test('a search that finds only records or conversations is not nothing', async (
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/search': { body: { results: [], mode: 'fulltext' } },
+    'POST /api/workspaces/1/search': { body: { results: [], mode: 'fulltext' } },
     'GET /api/workspaces/1/search/cards': none,
     'GET /api/workspaces/1/search/conversations': { body: { results: [conversation(21, 'Orchard trip')] } },
   })
@@ -511,7 +521,7 @@ test('a page of records that has none to show still leads to the next', async ()
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/search': { body: { results: [], mode: 'fulltext' } },
+    'POST /api/workspaces/1/search': { body: { results: [], mode: 'fulltext' } },
     'GET /api/workspaces/1/search/cards': none,
     'GET /api/workspaces/1/search/records?q=orchard': { body: { results: [], next_offset: 1 } },
     'GET /api/workspaces/1/search/records?q=orchard&offset=1': { body: { results: [record(7, 'Garden log')] } },
@@ -530,7 +540,7 @@ test('a whiteboard result is named without its suffix, with the whiteboard icon 
   fakeSearch({
     'GET /api/workspaces/1/spaces': { body: { spaces } },
     'GET /api/workspaces/1/spaces/2/docs': { body: { docs: [] } },
-    'GET /api/workspaces/1/spaces/2/search': {
+    'POST /api/workspaces/1/spaces/2/search': {
       body: {
         results: [
           result(spaces[0], 'planning/Launch planning.whiteboard.json', 'Launch planning.whiteboard'),

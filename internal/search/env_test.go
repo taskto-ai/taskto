@@ -244,13 +244,21 @@ func (w *world) put(u *user, sp access.Space, name, content string) {
 	expect(w.e.t, rec, http.StatusCreated)
 }
 
+func (w *world) searchTarget(sp *access.Space) string {
+	if sp != nil {
+		return fmt.Sprintf("/api/workspaces/%d/spaces/%d/search", sp.WorkspaceID, sp.ID)
+	}
+	return fmt.Sprintf("/api/workspaces/%d/search", w.ws)
+}
+
 func (w *world) search(u *user, sp *access.Space, q string) *httptest.ResponseRecorder {
 	w.e.t.Helper()
-	target := fmt.Sprintf("/api/workspaces/%d/search?q=%s", w.ws, url.QueryEscape(q))
-	if sp != nil {
-		target = fmt.Sprintf("/api/workspaces/%d/spaces/%d/search?q=%s", sp.WorkspaceID, sp.ID, url.QueryEscape(q))
-	}
-	return u.do(http.MethodGet, target, nil)
+	return u.do(http.MethodPost, w.searchTarget(sp), map[string]any{"q": q})
+}
+
+func (w *world) searchGet(u *user, sp *access.Space, q string) *httptest.ResponseRecorder {
+	w.e.t.Helper()
+	return u.do(http.MethodGet, w.searchTarget(sp)+"?q="+url.QueryEscape(q), nil)
 }
 
 func (w *world) addAccount(name string) int64 {

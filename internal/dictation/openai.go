@@ -8,6 +8,8 @@ import (
 	"mime/multipart"
 	"net/http"
 	"strings"
+
+	"taskto.ai/taskto/internal/usage"
 )
 
 type apiEngine struct {
@@ -38,11 +40,12 @@ func (e apiEngine) Transcribe(ctx context.Context, audio Audio, opts Options) (s
 	return text, err
 }
 
-func countOf(n *int64) *int64 {
-	if n == nil || *n < 0 {
-		return nil
+func tokensOf(raw json.RawMessage) Tokens {
+	reported := usage.ParseReported(raw)
+	if kind, ok := reported.Text("type"); reported.Has("type") && (!ok || kind != "tokens") {
+		return Tokens{}
 	}
-	return n
+	return Tokens{Input: reported.Count("input_tokens"), Output: reported.Count("output_tokens")}
 }
 
 func (e apiEngine) TranscribeMetered(ctx context.Context, audio Audio, opts Options) (string, Tokens, error) {
@@ -71,21 +74,13 @@ func (e apiEngine) TranscribeMetered(ctx context.Context, audio Audio, opts Opti
 		return "", Tokens{}, apiError{resp.StatusCode}
 	}
 	var reply struct {
-		Text  *string `json:"text"`
-		Usage *struct {
-			Type         string `json:"type"`
-			InputTokens  *int64 `json:"input_tokens"`
-			OutputTokens *int64 `json:"output_tokens"`
-		} `json:"usage"`
+		Text  *string         `json:"text"`
+		Usage json.RawMessage `json:"usage"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxReply)).Decode(&reply); err != nil || reply.Text == nil {
 		return "", Tokens{}, fmt.Errorf("the speech-to-text API's answer has no text")
 	}
-	var used Tokens
-	if u := reply.Usage; u != nil && (u.Type == "" || u.Type == "tokens") {
-		used = Tokens{Input: countOf(u.InputTokens), Output: countOf(u.OutputTokens)}
-	}
-	return strings.TrimSpace(*reply.Text), used, nil
+	return strings.TrimSpace(*reply.Text), tokensOf(reply.Usage), nil
 }
 
 func writeForm(mw *multipart.Writer, audio Audio, model, language string) error {

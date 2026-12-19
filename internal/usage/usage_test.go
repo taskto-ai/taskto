@@ -487,3 +487,182 @@ func TestDetailScopesTheOwnerAndTheWorkspace(t *testing.T) {
 		t.Fatalf("Detail = %+v, %v, want only the caller's rows of this workspace", rows, err)
 	}
 }
+
+func TestWorkspaceSpendWithNoPersonAddsUpAndStaysOutOfEveryPersonsView(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	workspace := workspaceOf(t, d)
+	other := workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	at := time.Now()
+	spend := Entry{NoPerson: true, Workspace: workspace, Source: SourceEmbeddings, Engine: "embedder", Model: "m", Funding: FundingWorkspaceKey, Input: 5, Output: 0, Turns: 1, At: at}
+	for range 3 {
+		if err := Record(ctx, d, spend); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unknown := spend
+	unknown.Input, unknown.InputUnreported, unknown.OutputUnreported = 0, true, true
+	if err := Record(ctx, d, unknown); err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(ctx, d, Entry{User: one, Workspace: workspace, Source: SourceEmbeddings, Engine: "embedder", Model: "m", Funding: FundingWorkspaceKey, Input: 1, Turns: 1, At: at}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(ctx, d, Entry{NoPerson: true, Workspace: other, Source: SourceEmbeddings, Engine: "embedder", Model: "m", Input: 2, Turns: 1, At: at}); err != nil {
+		t.Fatal(err)
+	}
+
+	var rows, turns, input int64
+	if err := d.QueryRow(`SELECT count(*), sum(turns), sum(input_tokens) FROM agent_usage_daily WHERE user_id IS NULL AND workspace_id = ?`, workspace).Scan(&rows, &turns, &input); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 || turns != 4 || input != 15 {
+		t.Fatalf("workspace rows = %d, turns %d, input %d, want one row adding up to 4 turns and 15 tokens", rows, turns, input)
+	}
+	from, to := at.AddDate(0, 0, -1), at.AddDate(0, 0, 1)
+	days, err := Daily(ctx, d, one, workspace, from, to)
+	if err != nil || len(days) != 1 || days[0].Turns != 1 || days[0].InputTokens != 1 {
+		t.Fatalf("the person's daily view = %+v, %v", days, err)
+	}
+	detail, err := Detail(ctx, d, one, workspace, from, to)
+	if err != nil || len(detail) != 1 || detail[0].Turns != 1 {
+		t.Fatalf("the person's detail = %+v, %v", detail, err)
+	}
+}
+
+func TestWorkspaceSpendWithNoPersonIsRefusedWhereItMakesNoSense(t *testing.T) {
+	d := open(t)
+	workspace := workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	base := Entry{NoPerson: true, Workspace: workspace, Source: SourceEmbeddings, Engine: "embedder", Input: 1, Turns: 1, At: time.Now()}
+	for name, mutate := range map[string]func(*Entry){
+		"a person as well":  func(e *Entry) { e.User = one },
+		"a person's source": func(e *Entry) { e.Source = SourceCLI },
+		"dictation":         func(e *Entry) { e.Source = SourceDictation },
+		"a turn to claim":   func(e *Entry) { e.Turn = "c1-t1" },
+		"no workspace":      func(e *Entry) { e.Workspace = 0 },
+		"no person flagged": func(e *Entry) { e.NoPerson = false },
+	} {
+		e := base
+		mutate(&e)
+		if err := Record(context.Background(), d, e); err == nil {
+			t.Errorf("an entry with %s was recorded", name)
+		}
+	}
+	if _, err := d.Exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine) VALUES (NULL, ?, '2026-12-01', 'cli', 'x')`, workspace); err == nil {
+		t.Error("the table accepted a person's source with no person")
+	}
+	if err := Record(context.Background(), d, base); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWorkspaceSpendSurvivesAPersonsDeletionAndGoesWithItsWorkspace(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	workspace, other := workspaceOf(t, d), workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	for _, ws := range []int64{workspace, other} {
+		if err := Record(ctx, d, Entry{NoPerson: true, Workspace: ws, Source: SourceEmbeddings, Engine: "e", Input: 1, Turns: 1, At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Record(ctx, d, Entry{User: one, Workspace: workspace, Source: SourceCLI, Engine: "claude", Input: 1, Turns: 1, At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`DELETE FROM users WHERE id = ?`, one); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := d.QueryRow(`SELECT count(*) FROM agent_usage_daily WHERE workspace_id = ?`, workspace).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("rows after the person's deletion = %d, %v, want the workspace's one", n, err)
+	}
+	if _, err := d.Exec(`DELETE FROM workspaces WHERE id = ?`, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.QueryRow(`SELECT count(*) FROM agent_usage_daily`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("rows after the workspace's deletion = %d, %v, want the other workspace's", n, err)
+	}
+}
+
+func TestWorkspaceSpendIsPrunedPastRetentionWithoutTouchingPeople(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	workspace := workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	old := time.Now().UTC().AddDate(0, 0, -401)
+	if err := Record(ctx, d, Entry{NoPerson: true, Workspace: workspace, Source: SourceEmbeddings, Engine: "e", Input: 1, Turns: 1, At: old}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(ctx, d, Entry{User: one, Workspace: workspace, Source: SourceCLI, Engine: "claude", Input: 1, Turns: 1, At: old.AddDate(0, 0, 3)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Record(ctx, d, Entry{NoPerson: true, Workspace: workspace, Source: SourceEmbeddings, Engine: "e", Input: 1, Turns: 1, At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	var stale, kept int
+	if err := d.QueryRow(`SELECT count(*) FROM agent_usage_daily WHERE user_id IS NULL AND day < ?`, time.Now().UTC().AddDate(0, 0, -400).Format("2006-01-02")).Scan(&stale); err != nil || stale != 0 {
+		t.Fatalf("workspace rows past retention = %d, %v", stale, err)
+	}
+	if err := d.QueryRow(`SELECT count(*) FROM agent_usage_daily`).Scan(&kept); err != nil || kept != 2 {
+		t.Fatalf("rows kept = %d, %v, want the person's recent one and the workspace's new one", kept, err)
+	}
+}
+
+func TestADailyRowAtTheTopOfTheRangeSaturatesInsteadOfLosingTheTurn(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	workspace := workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	const top = int64(9223372036854775807)
+	at := time.Now()
+	for _, e := range []Entry{
+		{User: one, Workspace: workspace, Source: SourceCLI, Engine: "claude", Input: top, Output: top - 1, CacheRead: count(top), CacheWrite: count(top), Turns: 1, At: at},
+		{User: one, Workspace: workspace, Source: SourceCLI, Engine: "claude", Input: 5, Output: 5, CacheRead: count(5), CacheWrite: count(top), Turns: 1, At: at},
+		{NoPerson: true, Workspace: workspace, Source: SourceEmbeddings, Engine: "e", Input: top, Turns: top, At: at},
+		{NoPerson: true, Workspace: workspace, Source: SourceEmbeddings, Engine: "e", Input: top, Turns: 1, At: at},
+	} {
+		if err := Record(ctx, d, e); err != nil {
+			t.Fatalf("recording %+v: %v", e, err)
+		}
+	}
+	var input, output, read, write, turns int64
+	if err := d.QueryRow(`SELECT input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns FROM agent_usage_daily WHERE user_id = ?`, one).
+		Scan(&input, &output, &read, &write, &turns); err != nil {
+		t.Fatal(err)
+	}
+	if input != top || output != top || read != top || write != top || turns != 2 {
+		t.Fatalf("row = %d %d %d %d %d, want every count saturated at the top and the turns added", input, output, read, write, turns)
+	}
+	var wsTurns int64
+	if err := d.QueryRow(`SELECT turns FROM agent_usage_daily WHERE user_id IS NULL`).Scan(&wsTurns); err != nil || wsTurns != top {
+		t.Fatalf("workspace turns = %d, %v", wsTurns, err)
+	}
+}
+
+func TestReportedCountsAreAnIntegerInTheValidRangeOrNothing(t *testing.T) {
+	reported := ParseReported([]byte(`{"a": 7, "b": 7.5, "c": -1, "d": 9223372036854775808, "e": "7", "f": null, "g": 1e3, "h": 1099511627776, "i": 1099511627777, "j": 0, "k": true, "t": "tokens", "u": 4}`))
+	for name, want := range map[string]*int64{
+		"a": count(7), "b": nil, "c": nil, "d": nil, "e": nil, "f": nil, "g": nil, "h": count(1 << 40), "i": nil, "j": count(0), "k": nil, "missing": nil,
+	} {
+		got := reported.Count(name)
+		if (got == nil) != (want == nil) || got != nil && *got != *want {
+			t.Errorf("count %s = %v, want %v", name, got, want)
+		}
+	}
+	if !reported.Has("b") || reported.Has("f") || reported.Has("missing") {
+		t.Error("Has doesn't tell an invalid count from an absent one")
+	}
+	if text, ok := reported.Text("t"); !ok || text != "tokens" {
+		t.Errorf("text = %q, %v", text, ok)
+	}
+	if _, ok := reported.Text("u"); ok {
+		t.Error("a number was read as text")
+	}
+	for _, raw := range []string{``, `"lots"`, `[1]`, `7`, `null`} {
+		if ParseReported([]byte(raw)).Present() {
+			t.Errorf("%q is not a usage object", raw)
+		}
+	}
+}

@@ -320,7 +320,7 @@ test('an empty space offers one direct creation action and keeps upload in the N
 
 test('a search result opens beside nothing: the document takes the keyboard, and back returns to the results', async () => {
   kb('read', {
-    [`GET ${S}/search`]: {
+    [`POST ${S}/search`]: {
       body: {
         results: [
           {
@@ -481,7 +481,7 @@ const ideasResult = {
   commit: 'c1',
 }
 const searchRoutes = {
-  [`GET ${S}/search`]: { body: { results: [ideasResult], mode: 'fulltext' } },
+  [`POST ${S}/search`]: { body: { results: [ideasResult], mode: 'fulltext' } },
   [`GET ${S}/search/cards`]: { body: { results: [] } },
   [`GET ${S}/search/records`]: { body: { results: [] } },
 }
@@ -595,7 +595,7 @@ test('a search, its Close and Back to the results ask nothing while editing: the
 test('another result, opened while a draft waits behind the results, asks with the draft in front', async () => {
   kb('write', {
     ...searchRoutes,
-    [`GET ${S}/search`]: {
+    [`POST ${S}/search`]: {
       body: {
         results: [ideasResult, { ...ideasResult, path: 'notes/plan.md', title: 'Plan' }],
         mode: 'fulltext',
@@ -664,10 +664,10 @@ test('closing the upload dialog leaves the upload going; only its Cancel stops i
 test('Back to the results finds every page of them that was loaded, without asking again', async () => {
   const calls = kb('read', {
     ...searchRoutes,
-    [`GET ${S}/search?q=ideas`]: { body: { results: [ideasResult], mode: 'fulltext', next_offset: 1 } },
-    [`GET ${S}/search?q=ideas&offset=1`]: {
-      body: { results: [{ ...ideasResult, path: 'notes/plan.md', title: 'Plan' }], mode: 'fulltext' },
-    },
+    [`POST ${S}/search`]: (call) =>
+      (call.body as { offset?: number }).offset === 1
+        ? { body: { results: [{ ...ideasResult, path: 'notes/plan.md', title: 'Plan' }], mode: 'fulltext' } }
+        : { body: { results: [ideasResult], mode: 'fulltext', next_offset: 1 } },
   })
   render(<KnowledgePage workspace={1} />)
   await screen.findByRole('list', { name: 'Documents' })
@@ -680,7 +680,7 @@ test('Back to the results finds every page of them that was loaded, without aski
   fireEvent.click(within(article).getByRole('button', { name: 'Back to the results' }))
   const again = await screen.findByRole('region', { name: 'Search results' })
   expect(within(again).getByRole('button', { name: 'Plan' })).toBeTruthy()
-  expect(calls.filter((c) => c.path.startsWith(`${S}/search?`))).toHaveLength(2)
+  expect(calls.filter((c) => c.method === 'POST' && c.path === `${S}/search`)).toHaveLength(2)
 })
 
 test('a restore from the notice is the same one whichever pane comes in front while it runs', async () => {
@@ -721,7 +721,7 @@ test('a restore from the notice is the same one whichever pane comes in front wh
 test('a document opened from a result is shown in the tree, even in a folder that was closed', async () => {
   kb('read', {
     ...searchRoutes,
-    [`GET ${S}/search`]: {
+    [`POST ${S}/search`]: {
       body: { results: [{ ...ideasResult, path: 'notes/plan.md', title: 'Plan' }], mode: 'fulltext' },
     },
   })
@@ -739,7 +739,7 @@ test('a document opened from a result is shown in the tree, even in a folder tha
 test('Back to the results gives the keyboard to the result that opened the document', async () => {
   kb('read', {
     ...searchRoutes,
-    [`GET ${S}/search`]: {
+    [`POST ${S}/search`]: {
       body: { results: [{ ...ideasResult, path: 'notes/plan.md', title: 'Plan' }, ideasResult], mode: 'fulltext' },
     },
   })
@@ -801,7 +801,7 @@ test('opening the open document while a save is in flight drops another opening 
   })
   kb('write', {
     ...searchRoutes,
-    [`GET ${S}/search`]: {
+    [`POST ${S}/search`]: {
       body: { results: [{ ...ideasResult, path: 'notes/plan.md', title: 'Plan' }], mode: 'fulltext' },
     },
     [`PUT ${S}/docs/ideas.md`]: () =>

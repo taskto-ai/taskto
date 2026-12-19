@@ -359,13 +359,14 @@ func (x *Index) embedDoc(ctx context.Context, p *pending) error {
 		for _, c := range chunks[start:min(start+inputsPerCall, len(chunks))] {
 			inputs = append(inputs, p.title+"\n\n"+c)
 		}
-		vs, _, err := x.embed(ctx, ep, e.Model, inputs)
+		vs, used, err := x.embed(ctx, ep, e.Model, inputs)
 		if x.afterEmbedRequest != nil {
 			x.afterEmbedRequest()
 		}
 		if err != nil {
 			return err
 		}
+		x.recordEmbedUsage(ctx, 0, p.workspace, ep, e.Model, used)
 		vectors = append(vectors, vs...)
 	}
 	defer x.vectors.changedDocs(p.space, p.id)
@@ -411,7 +412,7 @@ type embedUsage struct{ input *int64 }
 
 func (x *Index) recordEmbedUsage(ctx context.Context, userID, workspaceID int64, ep providers.Endpoint, model string, used embedUsage) {
 	entry := usage.Entry{
-		User: userID, Workspace: workspaceID, Source: usage.SourceEmbeddings, Engine: ep.Provider, Model: model,
+		User: userID, NoPerson: userID == 0, Workspace: workspaceID, Source: usage.SourceEmbeddings, Engine: ep.Provider, Model: model,
 		Turns: 1, At: x.now(),
 	}
 	if ep.APIKey != "" {
@@ -427,19 +428,12 @@ func (x *Index) recordEmbedUsage(ctx context.Context, userID, workspaceID int64,
 	}
 }
 
-func reportedTokens(reply *struct {
-	PromptTokens *int64 `json:"prompt_tokens"`
-	TotalTokens  *int64 `json:"total_tokens"`
-}) *int64 {
-	if reply == nil {
-		return nil
+func reportedTokens(raw json.RawMessage) *int64 {
+	reported := usage.ParseReported(raw)
+	if reported.Has("prompt_tokens") {
+		return reported.Count("prompt_tokens")
 	}
-	for _, n := range []*int64{reply.PromptTokens, reply.TotalTokens} {
-		if n != nil && *n >= 0 {
-			return n
-		}
-	}
-	return nil
+	return reported.Count("total_tokens")
 }
 
 func (x *Index) embed(ctx context.Context, ep providers.Endpoint, model string, inputs []string) ([][]float32, embedUsage, error) {
@@ -474,10 +468,7 @@ func (x *Index) embed(ctx context.Context, ep providers.Endpoint, model string, 
 			Index     int       `json:"index"`
 			Embedding []float64 `json:"embedding"`
 		} `json:"data"`
-		Usage *struct {
-			PromptTokens *int64 `json:"prompt_tokens"`
-			TotalTokens  *int64 `json:"total_tokens"`
-		} `json:"usage"`
+		Usage json.RawMessage `json:"usage"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxEmbedReply)).Decode(&reply); err != nil {
 		return nil, embedUsage{}, fmt.Errorf("%w: %s: the reply isn't embeddings", errEndpoint, ep)
