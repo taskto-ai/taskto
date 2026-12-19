@@ -650,4 +650,7 @@ const (
 	CodeRecordConflict            Code = "record_conflict"
 	CodeRecordForbidden           Code = "record_forbidden"
 	CodeRecordInvalid             Code = "record_invalid"
+
+	CodeAgentPolicyChanged Code = "agent_policy_changed"
+	CodeAgentPolicyInvalid Code = "agent_policy_invalid"
 )

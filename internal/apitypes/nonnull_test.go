@@ -41,6 +41,7 @@ var kept = map[string]struct {
 	"taskto.ai/taskto/internal/serversettings": {
 		"serversettings/nonnull_test.go", []string{"TestServerSettingsListsAreNeverNil"},
 	},
+	"taskto.ai/taskto/internal/agentpolicy":  {"agentpolicy/nonnull_test.go", []string{"TestAgentPolicyListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/agentprivate": {"agentprivate/nonnull_test.go", []string{"TestMarkListsAreNeverNil"}},
 	"taskto.ai/taskto/internal/vault":        {"server/vault_test.go", []string{"TestPersonalKeyIsolation", "TestSharedKeyGrants"}},
 	"taskto.ai/taskto/internal/skills":       {"skills/nonnull_test.go", []string{"TestSkillListsAreNeverNil"}},

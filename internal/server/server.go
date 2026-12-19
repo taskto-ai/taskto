@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentbrowser"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apitypes"
@@ -142,6 +143,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	desks := desk.New(sqlDB)
 	desks.Routes(mux, accounts)
 	spaces := access.New(sqlDB, accounts)
+	agentpolicy.New(sqlDB).Routes(mux, accounts, spaces)
 	spaces.Routes(mux)
 	if opts.Live != nil {
 		opts.Live.UseSessions(accounts.WatchSession)

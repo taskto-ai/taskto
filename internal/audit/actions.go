@@ -157,6 +157,8 @@ const (
 	SCIMTokenCreated = "scim_token_created"
 	SCIMTokenRotated = "scim_token_rotated"
 	SCIMTokenRevoked = "scim_token_revoked"
+
+	AgentPolicyChanged = "agent_policy_changed"
 )
 
 const (

@@ -221,7 +221,10 @@ export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>)
         if (label) params[name] = label
       }
       const reasonKey = `${key}_reason.${String(params.reason)}`
-      if ((e.code === 'desk_invalid' || e.code === 'record_invalid') && has(reasonKey))
+      if (
+        (e.code === 'desk_invalid' || e.code === 'record_invalid' || e.code === 'agent_policy_invalid') &&
+        has(reasonKey)
+      )
         params.reason = t(reasonKey as Key)
       return t(key as Key, params)
     }

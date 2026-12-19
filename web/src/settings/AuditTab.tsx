@@ -106,6 +106,7 @@ export const AUDIT_ACTIONS = [
   'scim_token_created',
   'scim_token_rotated',
   'scim_token_revoked',
+  'agent_policy_changed',
   'data_export_started',
   'all_data_export_started',
   'workspace_export_started',
@@ -244,6 +245,13 @@ export const AUDIT_DETAILS = [
   'webhook_secret_changed',
   'webhook_secret_set',
   'widened',
+  'version',
+  'denied_classes',
+  'allowed_models',
+  'deny_personal_providers',
+  'deny_personal_cli_logins',
+  'allow_all',
+  'denied_spaces',
 ] as const
 
 const PAGE = 50
@@ -437,6 +445,8 @@ const CODED = new Set([
   'mode',
   'kind',
   'decision',
+  'denied_classes',
+  'allow_all',
 ])
 
 function Event({ e }: { e: AuditEntry }) {
