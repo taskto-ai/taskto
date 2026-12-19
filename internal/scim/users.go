@@ -17,9 +17,7 @@ import (
 const (
 	userSchema         = "urn:ietf:params:scim:schemas:core:2.0:User"
 	listSchema         = "urn:ietf:params:scim:api:messages:2.0:ListResponse"
-	patchSchema        = "urn:ietf:params:scim:api:messages:2.0:PatchOp"
 	resourceTypeSchema = "urn:ietf:params:scim:schemas:core:2.0:ResourceType"
-	schemaSchema       = "urn:ietf:params:scim:schemas:core:2.0:Schema"
 
 	defaultCount = 100
 	MaxResults   = 200
