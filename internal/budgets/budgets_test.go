@@ -129,6 +129,13 @@ func exceeded(t *testing.T, err error) *ExceededError {
 	return e
 }
 
+func refused(t *testing.T, err error) {
+	t.Helper()
+	if _, ok := AsExceeded(err); !ok {
+		t.Fatalf("err = %v, want a refusal for the cap", err)
+	}
+}
+
 func TestATurnFundedByTheWorkspaceIsRefusedAtOrOverTheCap(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
@@ -261,7 +268,7 @@ func TestAWorkspaceSharedCLIAccountCountsAndIsRefused(t *testing.T) {
 	w.cap("1")
 	w.spent(w.ws, w.bob, "2026-12-10", "claude", "sonnet", usage.FundingWorkspaceCLIAccount, 1_000_000)
 	_, err := w.svc.Reserve(ctx, Turn{Workspace: w.ws, User: w.bob, Engine: "claude", Model: "sonnet", Funding: usage.FundingWorkspaceCLIAccount})
-	exceeded(t, err)
+	refused(t, err)
 }
 
 func TestAnUnpricedModelIsNeverRefusedAndIsCounted(t *testing.T) {
@@ -280,7 +287,7 @@ func TestAnUnpricedModelIsNeverRefusedAndIsCounted(t *testing.T) {
 	}
 	exceededAgain := Turn{Workspace: w.ws, User: w.bob, Engine: "ws1-openai", Model: "big", Funding: usage.FundingWorkspaceKey}
 	_, err = w.svc.Reserve(ctx, exceededAgain)
-	exceeded(t, err)
+	refused(t, err)
 }
 
 func TestTheBudgetMonthIsTheUTCCalendarMonth(t *testing.T) {
@@ -338,7 +345,7 @@ func TestTheWorkspaceDefaultAppliesUntilAPersonHasTheirOwnCap(t *testing.T) {
 	}
 	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 2_000_000)
 	_, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
-	exceeded(t, err)
+	refused(t, err)
 	w.cap("5")
 	res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
 	if err != nil || res == nil {
@@ -348,7 +355,7 @@ func TestTheWorkspaceDefaultAppliesUntilAPersonHasTheirOwnCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
-	exceeded(t, err)
+	refused(t, err)
 }
 
 func TestAWorkspaceWithNoCapNeverRefuses(t *testing.T) {
@@ -469,7 +476,7 @@ func TestADefaultModelTurnIsRefusedOverTheCapAndBoundedByTheHighestPriceOfItsEng
 	w.spent(w.ws, w.bob, "2026-12-10", "claude", "sonnet", usage.FundingWorkspaceCLIAccount, 1_000_000)
 	for _, model := range []string{"default", "", "opus", "sonnet"} {
 		_, err := w.svc.Reserve(ctx, Turn{Workspace: w.ws, User: w.bob, Engine: "claude", Model: model, Funding: usage.FundingWorkspaceCLIAccount})
-		exceeded(t, err)
+		refused(t, err)
 	}
 	if got := w.reservations(); got != 0 {
 		t.Errorf("%d reservations held by refused turns", got)
@@ -491,7 +498,7 @@ func TestACappedTurnIsRefusedWhateverModelTheSpendWasOn(t *testing.T) {
 	w.cap("1")
 	w.spent(w.ws, w.bob, "2026-12-10", "claude", "sonnet", usage.FundingWorkspaceKey, 1_000_000)
 	_, err := w.svc.Reserve(context.Background(), w.turn(usage.FundingWorkspaceKey))
-	exceeded(t, err)
+	refused(t, err)
 }
 
 func TestAPersonWithNoCapIsExemptFromTheWorkspaceDefault(t *testing.T) {
@@ -502,7 +509,7 @@ func TestAPersonWithNoCapIsExemptFromTheWorkspaceDefault(t *testing.T) {
 	}
 	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 5_000_000)
 	_, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
-	exceeded(t, err)
+	refused(t, err)
 	if err := w.svc.SetUnlimited(ctx, w.ws, w.ann, w.bob); err != nil {
 		t.Fatal(err)
 	}
@@ -527,7 +534,7 @@ func TestAPersonWithNoCapIsExemptFromTheWorkspaceDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
-	exceeded(t, err)
+	refused(t, err)
 }
 
 func TestAnExemptionNeedsAMemberAndAPriceTableAndIsAudited(t *testing.T) {
