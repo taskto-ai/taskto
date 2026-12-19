@@ -65,5 +65,5 @@ export function share(spent: string, cap: string): number {
   const b = scaled(cap)
   if (a === null || b === null) return 0
   if (b === 0n) return 1
-  return Number((a * 10000n) / b) / 10000
+  return Number((a * 100n) / b) / 100
 }
