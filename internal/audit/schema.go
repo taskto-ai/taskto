@@ -198,6 +198,10 @@ var schemas = map[string]map[string]kind{
 	ManagedBrokerAccessSet:     {},
 	ManagedBrokerAccessCleared: {},
 
+	SCIMTokenCreated: {},
+	SCIMTokenRotated: {},
+	SCIMTokenRevoked: {},
+
 	AllDataExportStarted:   {},
 	DataExportStarted:      {},
 	WorkspaceExportStarted: {"spaces": number},

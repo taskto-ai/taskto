@@ -66,7 +66,32 @@
       "resetQuestion": "Criar um link para {name} redefinir a senha?",
       "resetQuestionHelp": "O link permite definir uma nova senha. Ao usá-lo, a pessoa sai de todas as sessões. Para criá-lo, você precisa administrar todos os espaços de trabalho dela.",
       "inviteAgain": "Para obter outro link, retire o convite, o que faz o link antigo parar de funcionar, e convide a pessoa novamente.",
-      "inviteExpires": "expira em {date}"
+      "inviteExpires": "expira em {date}",
+      "scim": {
+        "title": "Provisionamento com SCIM",
+        "help": "Permite que o seu provedor de identidade crie e remova as pessoas deste espaço de trabalho. Crie um token aqui e entregue-o ao provedor com o endereço abaixo. Ele vale só para este espaço de trabalho.",
+        "statusSet": "Definido",
+        "statusNotSet": "Não definido",
+        "isSet": "Há um token definido. Ele não pode ser mostrado de novo; substitua-o para obter um novo.",
+        "notSet": "Ainda não há token, então nenhum provedor de identidade alcança este espaço de trabalho.",
+        "baseUrl": "URL base do SCIM",
+        "create": "Criar token",
+        "replace": "Substituir token",
+        "revoke": "Revogar token",
+        "replaceQuestion": "Substituir o token SCIM?",
+        "replaceHelp": "O token atual deixa de funcionar na hora. O seu provedor de identidade precisa do novo.",
+        "replaceConfirm": "Sim, substituir",
+        "revokeQuestion": "Revogar o token SCIM?",
+        "revokeHelp": "O seu provedor de identidade não alcança este espaço de trabalho até você criar um novo token.",
+        "revokeConfirm": "Sim, revogar",
+        "created": "Token criado",
+        "replaced": "Token substituído",
+        "revoked": "Token revogado",
+        "newTitle": "Novo token SCIM",
+        "newHelp": "Copie agora e entregue ao seu provedor de identidade. Ele é mostrado só uma vez e não pode ser lido de novo.",
+        "tokenField": "Token SCIM",
+        "done": "Concluir"
+      }
     }
   }
 }
