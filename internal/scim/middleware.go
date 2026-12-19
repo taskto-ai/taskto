@@ -33,11 +33,13 @@ const (
 type Options struct {
 	Now       func() time.Time
 	Directory Directory
+	Groups    Groups
 }
 
 type Service struct {
 	tokens    *Store
 	directory Directory
+	groups    Groups
 	perClient *ratelimit.Limiter
 	perSpace  *ratelimit.Limiter
 }
@@ -51,6 +53,7 @@ func New(tokens *Store, opts Options) *Service {
 	return &Service{
 		tokens:    tokens,
 		directory: opts.Directory,
+		groups:    opts.Groups,
 		perClient: ratelimit.New(clientAttempts, limitWindow, now),
 		perSpace:  ratelimit.New(workspaceHits, limitWindow, now),
 	}

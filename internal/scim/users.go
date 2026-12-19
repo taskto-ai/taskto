@@ -7,11 +7,13 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/scimgroups"
 )
 
 const (
@@ -100,18 +102,22 @@ type listResponse struct {
 	Resources    []any    `json:"Resources"`
 }
 
-var userNameFilter = regexp.MustCompile(`(?i)^\s*userName\s+eq\s+("(?:[^"\\]|\\.)*")\s*$`)
+var equalityFilter = regexp.MustCompile(`(?i)^\s*([A-Za-z]+)\s+eq\s+("(?:[^"\\]|\\.)*")\s*$`)
 
-func parseFilter(raw string) (string, bool) {
-	m := userNameFilter.FindStringSubmatch(raw)
+func parseFilter(raw string, attributes ...string) (string, string, bool) {
+	m := equalityFilter.FindStringSubmatch(raw)
 	if m == nil {
-		return "", false
+		return "", "", false
+	}
+	attribute := strings.ToLower(m[1])
+	if !slices.Contains(attributes, attribute) {
+		return "", "", false
 	}
 	var value string
-	if err := json.Unmarshal([]byte(m[1]), &value); err != nil {
-		return "", false
+	if err := json.Unmarshal([]byte(m[2]), &value); err != nil {
+		return "", "", false
 	}
-	return value, true
+	return attribute, value, true
 }
 
 func queryNumber(r *http.Request, name string, fallback int) (int, bool) {
@@ -127,7 +133,7 @@ func (s *Service) listUsers(w http.ResponseWriter, r *http.Request) {
 	workspace, _ := WorkspaceFrom(r.Context())
 	var email string
 	if filter := r.URL.Query().Get("filter"); filter != "" {
-		value, ok := parseFilter(filter)
+		_, value, ok := parseFilter(filter, "username")
 		if !ok {
 			writeTyped(w, http.StatusBadRequest, apierr.CodeSCIMInvalid, typeInvalidFilter)
 			return
@@ -433,6 +439,12 @@ func (s *Service) deleteUser(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) failed(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, scimgroups.ErrNotFound):
+		WriteError(w, http.StatusNotFound, apierr.CodeSCIMGroupNotFound)
+	case errors.Is(err, scimgroups.ErrExists):
+		writeTyped(w, http.StatusConflict, apierr.CodeSCIMGroupExists, typeUniqueness)
+	case errors.Is(err, scimgroups.ErrInvalid), errors.Is(err, scimgroups.ErrUnknownMember):
+		writeTyped(w, http.StatusBadRequest, apierr.CodeSCIMInvalid, typeInvalidValue)
 	case errors.Is(err, auth.ErrProvisionedNotFound):
 		WriteError(w, http.StatusNotFound, apierr.CodeSCIMUserNotFound)
 	case errors.Is(err, auth.ErrProvisionedExists):

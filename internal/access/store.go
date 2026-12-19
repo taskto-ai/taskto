@@ -192,7 +192,7 @@ func (c *Checker) setMemberRole(ctx context.Context, workspaceID, spaceID, userI
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE space_members SET role = ? WHERE space_id = ? AND user_id = ?`,
+		if _, err := tx.ExecContext(ctx, `UPDATE space_members SET role = ?, source = 'manual' WHERE space_id = ? AND user_id = ?`,
 			role, spaceID, userID); err != nil {
 			return err
 		}

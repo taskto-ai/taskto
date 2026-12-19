@@ -121,6 +121,11 @@ export const AUDIT_ACTIONS = [
   'scim_user_adopted',
   'scim_user_enabled',
   'scim_sync_refused',
+  'scim_group_created',
+  'scim_group_changed',
+  'scim_group_removed',
+  'scim_group_mapped',
+  'scim_group_applied',
   'directory_connected',
   'directory_disconnected',
   'agent_policy_changed',
@@ -158,9 +163,17 @@ export const AUDIT_TARGETS = [
   'personal_key',
   'routine',
   'organization',
+  'scim_group',
 ] as const
 
 export const AUDIT_DETAILS = [
+  'changed',
+  'mapping',
+  'role_granted',
+  'role_withdrawn',
+  'skipped_manual',
+  'members_added',
+  'members_removed',
   'replaced',
   'account_disabled',
   'manual_spaces_removed',
@@ -463,6 +476,7 @@ const detailKey = (d: string) => `settings.audit.details.${d}` as Key
 const valueKey = (v: string) => `settings.audit.values.${v}` as Key
 
 const CODED = new Set([
+  'mapping',
   'action',
   'open',
   'allowed_by',

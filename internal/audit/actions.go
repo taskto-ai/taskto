@@ -176,6 +176,12 @@ const (
 	SCIMUserEnabled = "scim_user_enabled"
 	SCIMSyncRefused = "scim_sync_refused"
 
+	SCIMGroupCreated = "scim_group_created"
+	SCIMGroupChanged = "scim_group_changed"
+	SCIMGroupRemoved = "scim_group_removed"
+	SCIMGroupMapped  = "scim_group_mapped"
+	SCIMGroupApplied = "scim_group_applied"
+
 	DirectoryConnected    = "directory_connected"
 	DirectoryDisconnected = "directory_disconnected"
 
@@ -201,4 +207,5 @@ const (
 	TargetPersonalKey    = "personal_key"
 	TargetRoutine        = "routine"
 	TargetOrganization   = "organization"
+	TargetSCIMGroup      = "scim_group"
 )

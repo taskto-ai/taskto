@@ -507,6 +507,15 @@ func (s *Service) setRole(ctx context.Context, workspaceID, userID int64, role R
 			role, workspaceID, userID); err != nil {
 			return err
 		}
+		if _, err = tx.ExecContext(ctx, `DELETE FROM scim_role_grants WHERE workspace_id = ? AND user_id = ?`,
+			workspaceID, userID); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO scim_role_holds (workspace_id, user_id)
+			SELECT workspace_id, user_id FROM memberships WHERE workspace_id = ? AND user_id = ? AND source = ?
+			ON CONFLICT DO NOTHING`, workspaceID, userID, sourceSCIM); err != nil {
+			return err
+		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.MemberRoleChanged,
 			TargetType: audit.TargetUser, Target: userID, Details: viaOrganization(ctx, audit.Details{"from": string(current), "to": string(role)})})
 	})
