@@ -121,6 +121,8 @@ export const AUDIT_ACTIONS = [
   'scim_user_adopted',
   'scim_user_enabled',
   'scim_sync_refused',
+  'directory_connected',
+  'directory_disconnected',
   'agent_policy_changed',
   'data_export_started',
   'all_data_export_started',
@@ -159,6 +161,7 @@ export const AUDIT_TARGETS = [
 ] as const
 
 export const AUDIT_DETAILS = [
+  'replaced',
   'account_disabled',
   'manual_spaces_removed',
   'org_admin',

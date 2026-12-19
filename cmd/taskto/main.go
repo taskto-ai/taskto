@@ -535,6 +535,15 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			return fmt.Errorf("arming the pairing sweep: %w", err)
 		}
 	}
+	directoryPull, err := directorySync(cfg, sqlDB, key, scheduler)
+	if err != nil {
+		return err
+	}
+	if err := directoryPull.Reconcile(ctx); err != nil {
+		return fmt.Errorf("arming the directory pulls: %w", err)
+	}
+	stopDirectoryReconciling := directoryPull.StartReconciling(ctx)
+	defer stopDirectoryReconciling()
 	stopSchedule := scheduler.Start(ctx)
 	defer func() {
 		if !stopSchedule() {
@@ -593,6 +602,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		AccountsReady: func(svc *auth.Service) {
 			accounts = svc
 			svc.SetDeletionScheduler(deletions)
+			directoryPull.SetProvisioner(svc.ProvisionedFeed(auth.ProvisionedByDirectory))
 			consumers := liveConsumers
 			consumers.Knowledge, consumers.Quota, consumers.Notifications, consumers.Accounts, consumers.Grace = kb, quotas, notifier, svc, svc
 			settings.BindLive(consumers)

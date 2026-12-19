@@ -13,7 +13,7 @@ The provisioning is one Go service, `auth.Service`'s `ProvisionUser`, `Provision
 `UpdateProvisionedUser`, `RemoveProvisionedUser` and `AdoptMember` (`internal/auth/provision.go`),
 which knows nothing of HTTP or SCIM and takes the identity's issuer and subject as arguments; the
 SCIM routes (`internal/scim/users.go`) are one adapter of it, so another source of people, such as
-a directory that is read rather than pushed, calls the same methods and gets the same rules,
+a directory that is read rather than pushed ([Google Workspace](directory-sync.md)), calls the same methods and gets the same rules (each feed sees only the rows of its own `source`, [the source rule](directory-sync.md#the-source-rule)),
 cascade, last-admin guard and audit events.
 
 Today people get an account by an invite, and single sign-on only logs in people who have one
