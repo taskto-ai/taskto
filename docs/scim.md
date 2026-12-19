@@ -89,7 +89,8 @@ route is.
 
 An admin's side, behind a session, is the mapping: which group means which workspace role and
 which shared spaces with which role, under `/api/workspaces/{workspace}/scim/mappings`
-([api.md](api.md#group-mappings)).
+([api.md](api.md#group-mappings)), and the Settings screen for it (Members → Directory groups, below the token): each group the provider
+has sent, its number of people, a workspace role and the shared spaces it gives, each with a role. Choosing the admin role asks first.
 Group names and display names from the provider are data to compare with the mapping, never
 text the server logs or audits.
 

@@ -29,6 +29,7 @@ import { Select } from '../ui/Select'
 import { Table } from '../ui/Table'
 import { toast } from '../ui/Toast'
 import { Alert, CopyField, day, Loading, Section, SettingsTab, useAction } from './parts'
+import { ScimGroupsPanel } from './ScimGroups'
 import { ScimTokenPanel } from './ScimToken'
 
 type Role = Member['role']
@@ -382,6 +383,8 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
       )}
 
       <ScimTokenPanel key={workspace} workspace={workspace} />
+
+      <ScimGroupsPanel key={`groups-${workspace}`} workspace={workspace} />
 
       {confirmDialog}
     </SettingsTab>

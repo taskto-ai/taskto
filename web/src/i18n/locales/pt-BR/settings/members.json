@@ -91,6 +91,32 @@
         "newHelp": "Copie agora e entregue ao seu provedor de identidade. Ele é mostrado só uma vez e não pode ser lido de novo.",
         "tokenField": "Token SCIM",
         "done": "Concluir"
+      },
+      "groups": {
+        "title": "Grupos do diretório",
+        "help": "Grupos que o seu provedor de identidade envia com SCIM. Um grupo não dá nada até você mapeá-lo aqui, para a função de pessoa administradora ou para um espaço compartilhado com uma função. O acesso que você definiu à mão nunca é alterado por um grupo, e um grupo não consegue remover a última pessoa administradora.",
+        "none": "Ainda não há grupos",
+        "noneHelp": "Quando o seu provedor de identidade enviar os grupos dele, eles aparecem aqui.",
+        "people_one": "{count} pessoa",
+        "people_other": "{count} pessoas",
+        "roleOf": "Função no espaço de trabalho para {name}",
+        "roleHelp": "Pessoa administradora faz de todos do grupo pessoas administradoras. Sair do grupo, ou escolher outra opção, devolve a função de membro, a menos que você tenha definido a função da pessoa.",
+        "noRole": "Nenhuma função vinda deste grupo",
+        "adminQuestion": "Tornar todos de {name} pessoas administradoras?",
+        "adminHelp": "Cada pessoa deste grupo, agora e depois, passa a ser administradora deste espaço de trabalho.",
+        "adminConfirm": "Tornar pessoas administradoras",
+        "spacesOf": "Espaços compartilhados de {name}",
+        "spaceRole": "Função em {space} para {name}",
+        "removeSpace": "Deixar de dar a {name} acesso a {space}",
+        "remove": "Remover",
+        "archived": "Arquivado: não se aplica",
+        "addSpaceTo": "Espaço compartilhado para {name}",
+        "chooseSpace": "Adicionar um espaço compartilhado…",
+        "newSpaceRole": "Função no novo espaço para {name}",
+        "addSpace": "Adicionar espaço",
+        "addSpaceButton": "Adicionar o espaço a {name}",
+        "saved": "Mapeamento salvo",
+        "people_many": "{count} de pessoas"
       }
     }
   }

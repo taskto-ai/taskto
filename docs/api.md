@@ -10734,7 +10734,7 @@ Admin routes in a browser session (`RequireAdmin`; an access token or the SCIM t
 `204` on success, also when nothing changes (then nothing is recorded). `404 scim_group_not_found` for a group of
 another workspace, `404 space_not_found` for a space that isn't a live shared space of this workspace, `400 bad_request`
 for another role, `403 admin_only`, and `409 scim_last_admin` when clearing or changing a mapping would leave the workspace
-with no admin. A mapping change reconciles the group's people at once and records `scim_group_mapped` (the admin is the
+with no admin. The Settings → Members screen is a client of these routes. A mapping change reconciles the group's people at once and records `scim_group_mapped` (the admin is the
 actor) with `scim_group_applied`.
 
 What a mapping grants: a role `admin` makes its people admins, and a person made admin by a group is made a member again
