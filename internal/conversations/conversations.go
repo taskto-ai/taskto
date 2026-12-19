@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/schedule"
@@ -109,6 +110,7 @@ type Service struct {
 	sched           *schedule.Service
 	childAccess     *access.Checker
 	childCapability func(int64, int64, int64) string
+	policy          agentpolicy.Gate
 
 	postLimiter *ratelimit.Limiter
 	gate        *Gate
@@ -117,6 +119,8 @@ type Service struct {
 }
 
 func (s *Service) SetGate(g *Gate) { s.gate = g }
+
+func (s *Service) SetAgentPolicy(g agentpolicy.Gate) { s.policy = g }
 
 func (s *Service) Gate() *Gate { return s.gate }
 

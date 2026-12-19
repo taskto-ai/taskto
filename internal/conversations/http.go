@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
@@ -413,6 +414,9 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		req.Title = &title
 	}
 	user, workspace := caller(r)
+	if p := req.CLIPermissions; p != nil && *p == "allow_all" && !s.allowAllAdmitted(w, r, workspace) {
+		return
+	}
 	if req.Title != nil {
 		release, ok := s.useSharing(w, r, c.ID)
 		if !ok {
@@ -440,6 +444,22 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, c)
+}
+
+func (s *Service) allowAllAdmitted(w http.ResponseWriter, r *http.Request, workspace int64) bool {
+	if s.policy == nil {
+		return true
+	}
+	d, err := s.policy.Admit(r.Context(), agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindAllowAll})
+	if err != nil {
+		serverError(w, r, err)
+		return false
+	}
+	if !d.Allowed {
+		apierr.Write(w, http.StatusForbidden, apierr.CodeAgentAllowAllDenied, "this workspace's agent policy doesn't let anyone allow everything in a conversation")
+		return false
+	}
+	return true
 }
 
 var whenBusy = map[string]string{"": "", "follow_up": "followUp", "steer": "steer"}

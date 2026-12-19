@@ -8127,7 +8127,7 @@ A workspace's agent policy: what its admins deny its agents ([agent-policy.md](a
 says what each field limits and how `Admit` reads it). It only narrows, and a workspace with no policy has no limit.
 Both routes are for the workspace's admins, with a browser session (not an access token): `403 admin_only` for a
 member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
-Replies are never cached. Nothing enforces the policy yet.
+Replies are never cached. Its tool classes and its `allow_all` limit are enforced ([agent-policy.md](agent-policy.md#what-is-enforced)); the model and space limits are not yet.
 
 ### `GET /api/workspaces/{workspace}/agent-policy`
 
@@ -8184,6 +8184,21 @@ client read: `0` when there was no policy. The lists are sorted and made unique.
 
 A `denied_spaces` entry is `{"id", "generation"}`, as the `GET` and the spaces list above give it. The generation is
 checked again in the write's transaction.
+
+### Refusals by the policy
+
+What the policy refuses when an agent acts is answered with these codes, each translated by the web app
+([agent-policy.md](agent-policy.md#what-is-enforced) says where each is checked):
+
+- `403` `agent_tool_denied`, with the `class` as a parameter: a tool call whose class the policy denies, through the agent's
+  tools, an access token's `/mcp`, a CLI turn's tools, a paired computer's tools or an assistant's token. The call runs
+  nothing. A policy that can't be read is `500` and runs nothing.
+- `403` `agent_allow_all_denied`: `PATCH …/conversations/{conversation}` with `"cli_permissions": "allow_all"` in a workspace
+  whose `allow_all` is `never`.
+- `agent_antigravity_denied` (no HTTP status): not an HTTP status but the `code` of a notice event of a CLI turn, since Antigravity can run
+  only with `allow_all`; the turn fails with it under `never`.
+
+An MCP client's `tools/list` leaves out the tools of a denied class.
 
 ## Setup checklist
 
@@ -9322,8 +9337,11 @@ back on. `{"effort": "high"}` (`"low"`, `"medium"` or `"high"`) sets the convers
 `{"effort": "default"}` clears it back to the engine's own. Only the owner may change any of
 these: a viewer or participant gets `403 conversation_read_only`. Archiving an archived
 conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
-a bad title, a bad `cli_permissions` or a bad `effort`; `409 conversation_files_shared` for a title
-that cites a document of the owner's private space while other people can read the conversation.
+a bad title, a bad `cli_permissions` or a bad `effort`; `403` `agent_allow_all_denied` for
+`"cli_permissions": "allow_all"` in a workspace whose [agent policy](#agent-policy) has `allow_all` `never` (nothing
+is stored; `"ask"` is always accepted), and `500` when the policy can't be read; `409 conversation_files_shared` for a title
+that cites a document of the owner's private space while other people can read the conversation. A conversation that
+had `allow_all` before such a policy keeps the stored value, and its CLI asks as under `ask` from its next turn.
 
 ### Conversation trash
 

@@ -70,6 +70,13 @@ func ForTurns(version string, authorize Authorize, tools *agenttools.Service, br
 				Description: "Run this workspace MCP action with delegated access. Arguments go to the remote server. Never include credentials. Returns only completion status.",
 				InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true}`),
 			}, agenttools.ClassExternal, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+				if err := tools.AdmitClass(ctx, c.Workspace, agenttools.ClassExternal); err != nil {
+					var refused *agenttools.Refusal
+					if errors.As(err, &refused) {
+						return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: refusalText(refused)}}}, nil
+					}
+					return nil, err
+				}
 				live := func() bool {
 					current, err := authorize(r.WithContext(ctx))
 					return err == nil && current.Workspace == c.Workspace && current.User == c.User && current.Conversation == c.Conversation && !current.OnComputer && current.Token == ""
@@ -124,6 +131,7 @@ func serve(version, instructions string, tools *agenttools.Service, withBrowser,
 func toolServer(version, instructions string, tools *agenttools.Service, withBrowser, tokens, computer bool, pageSize int, resolve callerFunc) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "taskto", Title: "taskto.ai", Version: version},
 		&mcp.ServerOptions{Instructions: instructions, PageSize: pageSize})
+	s.AddReceivingMiddleware(hideDenied(tools, resolve))
 	closed := false
 	for _, d := range agenttools.Definitions() {
 		if computer && !d.OnComputers() || !computer && !d.Offered(withBrowser, tokens) {
@@ -221,11 +229,7 @@ func handler(tools *agenttools.Service, resolve callerFunc) mcp.ToolHandler {
 					wait.Store(true)
 				}
 			}
-			text := "error: " + refused.Message
-			if refused.Code != "" {
-				text += " (code: " + string(refused.Code) + ")"
-			}
-			result := &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+			result := &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: refusalText(refused)}}}
 			if refused.Code == apierr.CodeNodeToolApproval || refused.Code == apierr.CodeNodeToolApprovalRefused {
 				structured := map[string]any{"code": refused.Code}
 				for k, v := range refused.Params {
@@ -244,6 +248,14 @@ func handler(tools *agenttools.Service, resolve callerFunc) mcp.ToolHandler {
 		}
 		return &mcp.CallToolResult{Content: content}, nil
 	}
+}
+
+func refusalText(refused *agenttools.Refusal) string {
+	text := "error: " + refused.Message
+	if refused.Code != "" {
+		text += " (code: " + string(refused.Code) + ")"
+	}
+	return text
 }
 
 func writeRefusal(w http.ResponseWriter, r *agenttools.Refusal) {
