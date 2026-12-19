@@ -110,6 +110,27 @@ test('an admin sees each member by name with their counts, and refusals by rule'
   expect(calls[0].path).toMatch(/^\/api\/workspaces\/1\/agent-activity\?from=\d{4}-\d{2}-\d{2}$/)
 })
 
+test('the routines of a member are counted with the reader’s number format', async () => {
+  fakeFetch(
+    route({
+      ...report,
+      members: [{ id: 1, name: 'Ana', routines: { ...none, active: 1200, paused: 3400 }, days: [] }],
+    }),
+  )
+  open()
+  const members = within(await screen.findByRole('table', { name: 'Members' }))
+  expect(members.getByText('1,200 on, 3,400 paused')).toBeTruthy()
+})
+
+test('tools used the same number of times are ordered by the reader’s language, not by code points', async () => {
+  const tools = ['zeta', 'Árvore', 'beta'].map((tool) => ({ tool, calls: 1 }))
+  fakeFetch(route({ ...report, members: [{ id: 1, name: 'Ana', routines: none, days: [day({ turns: 1, tools })] }] }))
+  open()
+  const table = within(await screen.findByRole('table', { name: 'Tools used' }))
+  const names = table.getAllByRole('rowheader').map((cell) => cell.textContent)
+  expect(names).toEqual(['Árvore', 'beta', 'zeta'])
+})
+
 test('a number the server did not measure is said so and never shown as zero', async () => {
   fakeFetch(route())
   open()

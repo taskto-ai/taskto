@@ -8464,7 +8464,8 @@ Query: `from` and `to`, days as `YYYY-MM-DD` (UTC), both inclusive. Without them
 ending today; with only `to`, the 30 days ending then; with only `from`, from then until today. The range is at most
 92 days long (both ends counted) and starts no earlier than 400 days ago, the time the counters are kept: a day that
 isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` `agent_activity_range` (parameters
-`max` and `retention`).
+`max` and `retention`). A refused call is counted in memory and saved within 5 seconds
+([agent-policy.md](agent-policy.md#activity)), so the newest refusals may not be in a reply yet.
 
 ```json
 {

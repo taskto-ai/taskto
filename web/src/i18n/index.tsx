@@ -299,6 +299,7 @@ function formats(locale: string) {
   const time = new Intl.DateTimeFormat(locale, { timeStyle: 'short' })
   const clock = new Intl.DateTimeFormat(locale, { timeStyle: 'short', timeZone: 'UTC' })
   const number = new Intl.NumberFormat(locale)
+  const collator = new Intl.Collator(locale)
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
   const lists = {
     conjunction: new Intl.ListFormat(locale),
@@ -321,6 +322,7 @@ function formats(locale: string) {
     locale,
     number: (n: number, options?: Intl.NumberFormatOptions) =>
       options ? new Intl.NumberFormat(locale, options).format(n) : number.format(n),
+    compare: (a: string, b: string) => collator.compare(a, b),
     date: (d: Date | string | number) => date.format(toDate(d)),
     calendarDate: (ymd: string) => {
       const [y, m, d] = ymd.split('-').map(Number)

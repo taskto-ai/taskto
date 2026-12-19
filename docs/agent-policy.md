@@ -363,6 +363,23 @@ refusal and counts nothing. A failure to count is logged and never changes the r
 closed list of kinds with `personal` or `workspace`, taken from the usage row's source and funding, never the name a
 member gave an account.
 
+A count is never written while a write transaction of the same database is open: recording opens a transaction of
+its own, which would wait for the open one until the database is busy and then record nothing. Code that admits a
+model inside a transaction passes `0` for the person (a routine's change of model, an app's consent and agent turn),
+keeps the reason and records it after the transaction ends. A test of each such place checks the count.
+
+A refused call doesn't cost a write transaction of its own, so a client that repeats a refused call can't turn it
+into a stream of writes. The running server's `agentactivity.Service` is made with `Coalescing`: a refusal adds one
+to an in-memory counter for its person, workspace, day, kind and rule, and `FlushEvery` writes all the counters in one
+transaction every 5 seconds, and once more when the server stops. `cmd/taskto/main.go` stops it after everything that
+can refuse and before the database closes. Memory holds one counter per person, day and rule, however many calls are
+refused. The day is fixed when the call is refused, so a flush after midnight still counts it on the day it happened,
+and a flush that fails keeps its counts for the next one. The cost of the choice is that the report can be up to 5
+seconds behind a refusal, and that a crash (not a normal stop) loses the counts of its last 5 seconds. A service made
+without `Coalescing`, which is what the tests and `server.New` without an `Activity` option use, writes each count at
+once. The per-user rate limit of `internal/ratelimit` was not chosen, since it would drop counts, and an activity
+view that undercounts exactly when a client is hammering is the one that matters.
+
 ## In the web app
 
 Workspace admin → Agent policy has two pages, both for the workspace's admins only (a member's address for either

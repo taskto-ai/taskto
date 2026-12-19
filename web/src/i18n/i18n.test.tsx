@@ -278,6 +278,19 @@ describe('sizes', () => {
   })
 })
 
+describe('sorting words', () => {
+  it('orders names the way the language does, not by their code points', () => {
+    const { result } = renderHook(() => useFormat())
+    expect(['Zeta', 'Árvore', 'beta'].sort(result.current.compare)).toEqual(['Árvore', 'beta', 'Zeta'])
+  })
+
+  it('follows the language of the reader', async () => {
+    await setPreferences({ user: 'pt-BR', workspace: null })
+    const { result } = renderHook(() => useFormat())
+    expect(['ótimo', 'zebra', 'Abelha'].sort(result.current.compare)).toEqual(['Abelha', 'ótimo', 'zebra'])
+  })
+})
+
 describe('lists', () => {
   it('joins short phrases with commas and no "and", and a list of things with "and"', () => {
     const { result } = renderHook(() => useFormat())

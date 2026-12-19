@@ -38,7 +38,8 @@ const denialsOf = (days: AgentActivityDay[]) =>
 
 const countOf = (counts: Map<string, number>) => [...counts.values()].reduce((a, b) => a + b, 0)
 
-const byCount = (a: Count, b: Count) => b.count - a.count || a.label.localeCompare(b.label)
+const byCount = (compare: (a: string, b: string) => number) => (a: Count, b: Count) =>
+  b.count - a.count || compare(a.label, b.label)
 
 export function AgentActivityTab({ workspace }: { workspace: number }) {
   const t = useT()
@@ -143,7 +144,10 @@ function MembersTable({ members }: { members: AgentActivityMember[] }) {
       key: 'routines',
       header: t('settings.agentActivity.members.routines'),
       cell: (m) =>
-        t('settings.agentActivity.members.routinesState', { active: m.routines.active, paused: m.routines.paused }),
+        t('settings.agentActivity.members.routinesState', {
+          active: f.number(m.routines.active),
+          paused: f.number(m.routines.paused),
+        }),
     },
   ]
   return (
@@ -163,7 +167,7 @@ function Refused({ members }: { members: AgentActivityMember[] }) {
     })),
   )
   if (rows.length === 0) return <EmptyState title={t('settings.agentActivity.refused.none')} />
-  rows.sort(byCount)
+  rows.sort(byCount(f.compare))
   const columns: Column<Count & { member: string }>[] = [
     { key: 'member', header: t('settings.agentActivity.members.name'), rowHeader: true, cell: (r) => r.member },
     { key: 'rule', header: t('settings.agentActivity.refused.rule'), cell: (r) => r.label },
@@ -179,7 +183,7 @@ function ToolsTable({ days }: { days: AgentActivityDay[] }) {
   const f = useFormat()
   const rows: Count[] = [...toolsOf(days)].map(([tool, count]) => ({ key: tool, label: tool, count }))
   if (rows.length === 0) return <EmptyState title={t('settings.agentActivity.tools.none')} />
-  rows.sort(byCount)
+  rows.sort(byCount(f.compare))
   const columns: Column<Count>[] = [
     { key: 'tool', header: t('settings.agentActivity.tools.tool'), rowHeader: true, cell: (r) => r.label },
     { key: 'calls', header: t('settings.agentActivity.tools.calls'), numeric: true, cell: (r) => f.number(r.count) },

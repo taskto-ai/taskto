@@ -1402,14 +1402,6 @@ export type AgentActivity = Gen.AgentActivity
 export type AgentActivityMember = Gen.AgentactivityMember
 export type AgentActivityDay = Gen.AgentactivityDay
 export const AGENT_TOOL_CLASSES = ['read', 'write', 'destructive', 'external', 'browser', 'computer'] as const
-export const AGENT_DENIAL_RULES = [
-  'tool_class_denied',
-  'model_not_allowed',
-  'personal_provider_denied',
-  'personal_cli_denied',
-  'allow_all_never',
-  'space_denied',
-] as const
 
 export const agentPolicyPath = (workspace: number) => `${ws(workspace)}/agent-policy`
 export const agentActivityPath = (workspace: number) => `${ws(workspace)}/agent-activity`

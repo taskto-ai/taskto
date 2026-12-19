@@ -45,6 +45,7 @@ test('an admin sees the saved policy: kinds blocked, models listed, own accounts
   fakeFetch({ 'GET /api/workspaces/1/agent-policy': { body: policy } })
   open()
   expect(await screen.findByRole('heading', { name: 'Agent policy', level: 1 })).toBeTruthy()
+  await screen.findByRole('button', { name: 'Save the limits' })
   expect((screen.getByRole('checkbox', { name: /^Outside:/ }) as HTMLInputElement).checked).toBe(true)
   expect((screen.getByRole('checkbox', { name: /^Write:/ }) as HTMLInputElement).checked).toBe(false)
   expect((screen.getByRole('textbox', { name: 'Models the agent may use' }) as HTMLTextAreaElement).value).toBe(
@@ -70,7 +71,7 @@ test('saving sends the version and every field, keeps the listed spaces, and sho
     }),
   })
   open()
-  await screen.findByRole('heading', { name: 'Agent policy', level: 1 })
+  await screen.findByRole('button', { name: 'Save the limits' })
   fireEvent.click(screen.getByRole('checkbox', { name: /^Write:/ }))
   fireEvent.click(screen.getByRole('checkbox', { name: /^Outside:/ }))
   fireEvent.change(screen.getByRole('textbox', { name: 'Models the agent may use' }), {
@@ -109,7 +110,7 @@ test('a policy changed by someone else is shown with a warning and its current v
     },
   })
   open()
-  await screen.findByRole('heading', { name: 'Agent policy', level: 1 })
+  await screen.findByRole('button', { name: 'Save the limits' })
   fireEvent.click(screen.getByRole('button', { name: 'Save the limits' }))
   expect(await screen.findByText(/Someone changed the agent policy since you opened it/)).toBeTruthy()
   expect((screen.getByRole('combobox', { name: 'Acting without asking' }) as HTMLSelectElement).value).toBe('never')
@@ -125,7 +126,7 @@ test('a refusal of the save is shown in words and keeps what was typed', async (
     },
   })
   open()
-  await screen.findByRole('heading', { name: 'Agent policy', level: 1 })
+  await screen.findByRole('button', { name: 'Save the limits' })
   fireEvent.change(screen.getByRole('textbox', { name: 'Models the agent may use' }), { target: { value: 'bad' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save the limits' }))
   expect(await screen.findByText(/can’t be saved: a model name is empty/)).toBeTruthy()
@@ -136,8 +137,8 @@ test('the screen is in Portuguese for a Portuguese reader', async () => {
   fakeFetch({ 'GET /api/workspaces/1/agent-policy': { body: policy } })
   await act(() => setPreferences({ user: 'pt-BR' }))
   open()
-  expect(await screen.findByRole('heading', { name: 'Política do agente', level: 1 })).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Salvar os limites' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Salvar os limites' })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Política do agente', level: 1 })).toBeTruthy()
 })
 
 test('a member is sent away from the policy and nothing about it is requested', async () => {

@@ -132,6 +132,9 @@ func TestARoutineOnAModelDeniedLaterCanStillBePausedRenamedAndEdited(t *testing.
 	if !errors.As(err, &api) || api.Code != apierr.CodeAgentPolicyModelDenied {
 		t.Fatalf("changing the model to a denied one = %v, want a denial", err)
 	}
+	if got := policytest.Denials(t, w.db, w.ann, agentpolicy.ReasonModel); got != 1 {
+		t.Fatalf("a refused model change recorded %d denials, want 1", got)
+	}
 	allowed := Model{Provider: "acme", ModelID: "other"}
 	if _, err := w.svc.Update(context.Background(), w.ws, w.ann, r.ID, Patch{Model: &allowed}); err != nil {
 		t.Fatalf("changing the model to an allowed one: %v", err)
