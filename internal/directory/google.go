@@ -199,6 +199,22 @@ type userPage struct {
 const userFields = "nextPageToken,users(id,primaryEmail,suspended,archived,name/fullName)"
 
 func (g *Google) Users(ctx context.Context, accessToken string) ([]Person, error) {
+	return g.list(ctx, accessToken, false)
+}
+
+func (g *Google) DeletedIDs(ctx context.Context, accessToken string) (map[string]bool, error) {
+	people, err := g.list(ctx, accessToken, true)
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]bool, len(people))
+	for _, p := range people {
+		ids[p.ID] = true
+	}
+	return ids, nil
+}
+
+func (g *Google) list(ctx context.Context, accessToken string, deleted bool) ([]Person, error) {
 	var people []Person
 	seen := map[string]bool{}
 	token := ""
@@ -208,7 +224,7 @@ func (g *Google) Users(ctx context.Context, accessToken string) ([]Person, error
 			"maxResults":  {strconv.Itoa(pageSize)},
 			"orderBy":     {"email"},
 			"projection":  {"basic"},
-			"showDeleted": {"false"},
+			"showDeleted": {strconv.FormatBool(deleted)},
 			"fields":      {userFields},
 		}
 		if token != "" {

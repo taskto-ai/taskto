@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const (
@@ -30,6 +31,7 @@ type User struct {
 	Suspended bool
 	Archived  bool
 	Deleted   bool
+	Hidden    bool
 }
 
 type Request struct {
@@ -47,6 +49,7 @@ type Server struct {
 	scope    string
 	revoked  bool
 	status   int
+	delay    time.Duration
 	requests []Request
 }
 
@@ -86,6 +89,7 @@ func (s *Server) Restore(id string) {
 	s.Update(id, func(u *User) { u.Suspended, u.Archived = false, false })
 }
 func (s *Server) Delete(id string) { s.Update(id, func(u *User) { u.Deleted = true }) }
+func (s *Server) Hide(id string)   { s.Update(id, func(u *User) { u.Hidden = true }) }
 
 func (s *Server) PageSize(n int) {
 	s.mu.Lock()
@@ -109,6 +113,12 @@ func (s *Server) FailDirectory(status int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.status = status
+}
+
+func (s *Server) Delay(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.delay = d
 }
 
 func (s *Server) Requests() []Request {
@@ -166,6 +176,10 @@ type user struct {
 
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
+	delay := s.delay
+	s.mu.Unlock()
+	time.Sleep(delay)
+	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.record(r)
 	w.Header().Set("Content-Type", "application/json")
@@ -178,13 +192,14 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	if q.Get("customer") != "my_customer" || q.Get("showDeleted") != "false" {
+	showDeleted := q.Get("showDeleted")
+	if q.Get("customer") != "my_customer" || (showDeleted != "false" && showDeleted != "true") {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	var live []user
 	for _, u := range s.users {
-		if !u.Deleted {
+		if !u.Hidden && u.Deleted == (showDeleted == "true") {
 			live = append(live, user{ID: u.ID, PrimaryEmail: u.Email, Suspended: u.Suspended, Archived: u.Archived, Name: name{FullName: u.Name}})
 		}
 	}

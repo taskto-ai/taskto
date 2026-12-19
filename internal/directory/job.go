@@ -10,6 +10,8 @@ import (
 	"taskto.ai/taskto/internal/schedule"
 )
 
+var errTimedOut = errors.New("directory: the pull ran past the scheduler's time limit")
+
 type connection struct {
 	id             string
 	clientID       string
@@ -44,6 +46,29 @@ func (s *Service) load(ctx context.Context, workspace int64) (connection, error)
 	return c, nil
 }
 
+func (s *Service) live(j schedule.Job, connectionID string) func(context.Context) error {
+	return func(ctx context.Context) error {
+		tx, err := s.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		holds, err := s.sched.Holds(ctx, tx, j)
+		if err != nil {
+			return err
+		}
+		var same bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM directory_connections WHERE workspace_id = ? AND connection_id = ?)`,
+			j.WorkspaceID, connectionID).Scan(&same); err != nil {
+			return err
+		}
+		if !holds || !same {
+			return errNotLive
+		}
+		return nil
+	}
+}
+
 func (s *Service) run(ctx context.Context, j schedule.Job) error {
 	c, err := s.load(ctx, j.WorkspaceID)
 	switch {
@@ -62,9 +87,15 @@ func (s *Service) run(ctx context.Context, j schedule.Job) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-	res, pullErr := s.pull(ctx, c, j.WorkspaceID)
+	res, pullErr := s.pull(ctx, c, j)
 	if ctx.Err() != nil {
-		return ctx.Err()
+		if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return ctx.Err()
+		}
+		pullErr = errTimedOut
+	}
+	if errors.Is(pullErr, errNotLive) {
+		return nil
 	}
 	code := failureCode(pullErr)
 	if err := s.record(ctx, j, c.id, res, code); err != nil {
@@ -75,14 +106,14 @@ func (s *Service) run(ctx context.Context, j schedule.Job) error {
 		return nil
 	case errors.Is(pullErr, errConsentRevoked):
 		return schedule.Permanent(pullErr)
-	case errors.Is(pullErr, errUnavailable):
+	case errors.Is(pullErr, errUnavailable), errors.Is(pullErr, errIncomplete), errors.Is(pullErr, errTimedOut):
 		return pullErr
 	}
 	slog.Warn("directory: a pull failed", "workspace", j.WorkspaceID, "code", code)
 	return nil
 }
 
-func (s *Service) pull(ctx context.Context, c connection, workspace int64) (Result, error) {
+func (s *Service) pull(ctx context.Context, c connection, j schedule.Job) (Result, error) {
 	token, err := s.google.Access(ctx, c.clientID, c.secret, c.refresh)
 	if err != nil {
 		return Result{}, err
@@ -91,7 +122,11 @@ func (s *Service) pull(ctx context.Context, c connection, workspace int64) (Resu
 	if err != nil {
 		return Result{}, err
 	}
-	return s.apply(ctx, s.prov, workspace, people)
+	listed := listing{listed: people, confirmedGone: func(ctx context.Context) (map[string]bool, error) {
+		return s.google.DeletedIDs(ctx, token)
+	}}
+	g := &gate{live: s.live(j, c.id), limits: s.limits}
+	return s.apply(ctx, s.prov, j.WorkspaceID, listed, g)
 }
 
 func failureCode(err error) string {
@@ -106,12 +141,19 @@ func failureCode(err error) string {
 		return codeUnreachable
 	case errors.Is(err, errEmptyDirectory):
 		return codeEmptyDirectory
+	case errors.Is(err, errRemovalsHeld):
+		return codeRemovalsHeld
+	case errors.Is(err, errIncomplete):
+		return codeIncomplete
+	case errors.Is(err, errTimedOut):
+		return codeTimedOut
 	}
 	return codeUnexpected
 }
 
 func (s *Service) record(ctx context.Context, j schedule.Job, connectionID string, res Result, code string) error {
-	tx, err := s.db.BeginTx(context.WithoutCancel(ctx), nil)
+	ctx = context.WithoutCancel(ctx)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}

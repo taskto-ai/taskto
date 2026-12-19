@@ -58,7 +58,8 @@ job per connection, hourly, as a server job. It is one occurrence per run:
 1. It refreshes an access token with the sealed refresh token (the token endpoint is the only
    call that carries a credential) and checks the scopes the token was granted.
 2. It reads every user (`customer=my_customer`, `showDeleted=false`, pages of 500, at most 2000
-   pages, each reply capped at 8 MiB) through an `internal/egress` client: the integration
+   pages, each reply capped at 8 MiB; when someone known is missing from the listing, once more
+   with `showDeleted=true`, see [the safeguards](#safeguards)) through an `internal/egress` client: the integration
    egress policy, no redirect followed, and a transport pinned to the two Google hosts (the
    requests that don't match are refused before they leave).
 3. It applies the listing through the provisioning service, only after the whole listing has
@@ -70,7 +71,8 @@ job per connection, hourly, as a server job. It is one occurrence per run:
 | A known user whose email or name changed | the account's email or name, under SCIM's rules (a person of another workspace keeps theirs) |
 | `suspended` or `archived` | like SCIM `active: false`: the membership of this workspace ends with its cascade, and the account is disabled only if it was their last workspace |
 | A suspended user who is active again | added back as `member` |
-| No longer listed (deleted) | like SCIM `DELETE`: the membership ends and the directory resource with it; the account is never deleted |
+| No longer listed **and listed as deleted** | like SCIM `DELETE`: the membership ends and the directory resource with it; the account is never deleted |
+| No longer listed and not listed as deleted | left as it is and counted as skipped: the admin who connected may simply not see them (a delegated admin sees only some organizational units) |
 
 A suspended person the directory never provisioned is not created.
 
@@ -80,8 +82,35 @@ directory holds, or an email that belongs to an account the directory doesn't ma
 and never attached; the last admin is never deactivated or removed (the refusal is audited as
 `scim_sync_refused`). A person whose membership was deactivated stays provisioned by the directory.
 
-Safeguards: a listing that comes back **empty** while people are synced from it changes nobody
-(`empty_directory`), so an outage that answers `200` with nothing can't remove everyone.
+### The source rule
+
+A directory row (`scim_users`) has a `source`: `scim` for a person a SCIM token manages and
+`directory` for one this pull manages (migration 0325). Both bind the account to the same issuer
+when Google is also the sign-in provider (`https://accounts.google.com`), so the issuer can't tell
+them apart, and sign-in links by the identity, not by the source, so nothing about signing in
+changes. The pull lists, updates and removes only the rows of its own source
+(`auth.Service.ProvisionedFeed`), and the SCIM routes only theirs: a person SCIM provisioned is
+never seen, changed or removed by the pull even when Google lists them (they are skipped and
+counted), and a SCIM token can't change a person the pull manages. An identity held by a row of
+the other source is `ErrProvisionedExists`, so neither side takes the other's people over.
+
+### Safeguards
+
+- A listing that comes back **empty** while people are synced from it changes nobody
+  (`empty_directory`), so an outage that answers `200` with nothing can't remove everyone.
+- Someone who is **merely missing** from the listing is not removed. A person is removed only when
+  Google lists them as deleted (`showDeleted=true`, read only when someone known is missing); the
+  others are skipped. A delegated admin who sees only some organizational units therefore
+  can't remove everyone else.
+- A pull that would remove **more than 20% of the people the pull manages, and more than 3**, removes
+  nobody and records `removals_held` (the rest of the listing is still applied). The next hourly
+  pull decides again from the same listing, so a bulk offboarding is held until it is within
+  the share (for example once part of it is removed by hand from the members list).
+- Every write of the pull is made only while the job still holds its claim **and** the
+  connection it read is still the workspace's: this is checked before the first write, every 25
+  writes and before the removals, and a pull that finds either gone stops without writing. So a
+  disconnect, or a replacement by another connection (another tenant), ends a running pull
+  at its next check.
 
 ### Tries, failures and idempotency
 
@@ -95,11 +124,29 @@ Safeguards: a listing that comes back **empty** while people are synced from it 
   removed and the admin connects again, which schedules a new job.
 - The failure codes the status can show: `consent_revoked`, `directory_refused` (the API isn't
   enabled for the project, the user isn't an admin, a scope is wrong), `unreachable`,
-  `empty_directory` and `unexpected`; never text from Google.
-- The job belongs to the admin who connected. When that admin leaves the workspace the schema drops
-  their jobs, and the next start gives the pull to a remaining admin (`Reconcile`).
-- A listing is applied one person at a time, each in its own transaction, so a pull that runs past
-  the scheduler's time limit resumes from where it left on the next try.
+  `empty_directory`, `removals_held`, `incomplete`, `timed_out` and `unexpected`; never text from
+  Google.
+- A listing is applied one person at a time, each in its own transaction, at most 1000 writes a
+  try. A first sync that is larger records `incomplete` and the scheduler tries again with backoff
+  (what the try wrote is kept, so the next one continues from there), and a pull that runs past
+  the scheduler's time limit records `timed_out` and is tried again. The counts in the status are
+  those of the last try.
+
+### Who the job belongs to, and who may run it
+
+A connection belongs to the **workspace**, not to the admin who made it, and the pull does not
+check that admin's access when it runs: it is a server job (`schedule.RegisterServer`), so the
+scheduler never asks its owner's access, and an admin who left, was demoted or was disabled
+does not stop it. Only an admin of the workspace can connect, replace or disconnect, and that is
+checked in the transaction of each change. To keep the schedule alive:
+
+- The job is named for the admin it was armed for (the scheduler needs an owner) but the
+  trigger that drops a person's jobs when they leave a workspace keeps it (`directory.sync`
+  is exempt, migration 0325), so the pull continues when that admin leaves.
+- A reconciliation (`Reconcile`) runs at start and every 10 minutes and arms a pull for every
+  connection that has no pending or running job (the owner's account is gone, or the job failed
+  for good), for an enabled admin of the workspace, preferring the one who connected. A pull
+  ended by a revoked consent is not armed again: only the admin's new connection does that.
 
 ## Tests
 

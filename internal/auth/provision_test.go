@@ -433,3 +433,45 @@ func TestAPersonTheDirectoryDeactivatedComesBackAsEnabledNotCreated(t *testing.T
 		t.Fatal("the return of a deactivated person was audited as a creation")
 	}
 }
+
+func TestEachFeedSeesAndChangesOnlyTheRowsOfItsOwnSource(t *testing.T) {
+	tm := newTeam(t, Options{})
+	ctx := context.Background()
+	scim, _ := tm.provision("sub-scim", "scim-feed@example.test", true)
+	pulled := tm.e.svc.ProvisionedFeed(ProvisionedByDirectory)
+	other, created, err := pulled.ProvisionUser(ctx, tm.ws, ProvisionInput{Issuer: testIssuer, ExternalID: "sub-pull", Email: "pulled-feed@example.test", Name: "Pulled", Active: true})
+	if err != nil || !created {
+		t.Fatalf("%v %v", created, err)
+	}
+
+	page, err := pulled.ProvisionedUsers(ctx, tm.ws, "", 0, 50)
+	if err != nil || page.Total != 1 || page.Users[0].ID != other.ID {
+		t.Fatalf("the pull's listing: %+v %v", page, err)
+	}
+	page, err = tm.e.svc.ProvisionedUsers(ctx, tm.ws, "", 0, 50)
+	if err != nil || page.Total != 1 || page.Users[0].ID != scim.ID {
+		t.Fatalf("SCIM's listing: %+v %v", page, err)
+	}
+	inactive := false
+	if _, err := pulled.UpdateProvisionedUser(ctx, tm.ws, scim.ID, ProvisionChange{Active: &inactive}); !errors.Is(err, ErrProvisionedNotFound) {
+		t.Fatalf("the pull changed a SCIM person: %v", err)
+	}
+	if err := pulled.RemoveProvisionedUser(ctx, tm.ws, scim.ID); !errors.Is(err, ErrProvisionedNotFound) {
+		t.Fatalf("the pull removed a SCIM person: %v", err)
+	}
+	if _, err := tm.e.svc.UpdateProvisionedUser(ctx, tm.ws, other.ID, ProvisionChange{Active: &inactive}); !errors.Is(err, ErrProvisionedNotFound) {
+		t.Fatalf("SCIM changed a pulled person: %v", err)
+	}
+	if err := tm.e.svc.RemoveProvisionedUser(ctx, tm.ws, other.ID); !errors.Is(err, ErrProvisionedNotFound) {
+		t.Fatalf("SCIM removed a pulled person: %v", err)
+	}
+	if _, _, err := pulled.ProvisionUser(ctx, tm.ws, ProvisionInput{Issuer: testIssuer, ExternalID: "sub-scim", Email: "scim-feed@example.test", Active: true}); !errors.Is(err, ErrProvisionedExists) {
+		t.Fatalf("the pull took over a SCIM identity: %v", err)
+	}
+	if _, _, err := tm.e.svc.ProvisionUser(ctx, tm.ws, ProvisionInput{Issuer: testIssuer, ExternalID: "sub-pull", Email: "pulled-feed@example.test", Active: true}); !errors.Is(err, ErrProvisionedExists) {
+		t.Fatalf("SCIM took over a pulled identity: %v", err)
+	}
+	if tm.e.count(`SELECT count(*) FROM user_identities WHERE issuer = ? AND subject IN ('sub-scim', 'sub-pull')`, testIssuer) != 2 {
+		t.Fatal("the identities the sign-in links by changed")
+	}
+}
