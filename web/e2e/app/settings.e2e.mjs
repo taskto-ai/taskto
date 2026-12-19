@@ -107,7 +107,7 @@ scenario(
 )
 
 for (const [path, group, pages] of [
-  ['/w/1/admin/voice', 'AI and voice', 5],
+  ['/w/1/admin/voice', 'AI and voice', 6],
   ['/w/1/settings/tokens', 'Security', 3],
   ['/w/1/server/capacity', 'Server health', 2],
 ]) {

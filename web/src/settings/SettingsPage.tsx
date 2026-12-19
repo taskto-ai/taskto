@@ -42,6 +42,7 @@ import { NotificationsTab } from './NotificationsTab'
 import { OrganizationMembersTab } from './OrganizationMembersTab'
 import { OrganizationTab } from './OrganizationTab'
 import { PasswordTab } from './PasswordTab'
+import { PricesTab } from './PricesTab'
 import { ProfileTab } from './ProfileTab'
 import { ProvidersTab } from './ProvidersTab'
 import { EgressContext } from './parts'
@@ -300,6 +301,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <SearchTab workspace={workspace.id} scope={scope} />
     case 'voice':
       return <VoiceTab workspace={workspace.id} />
+    case 'prices':
+      return <PricesTab workspace={workspace.id} />
     case 'dictation':
       return <DictationTab workspace={workspace.id} scope={scope} />
     case 'notifications':

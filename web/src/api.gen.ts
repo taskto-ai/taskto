@@ -804,6 +804,12 @@ export type AuthOrganization = {
   created_at: string
 }
 
+export type AuthOrganizationDefaults = {
+  storage_quota_workspace: number
+  storage_quota_user: number
+  workspace_creation: string
+}
+
 export type AuthOrganizationWorkspace = {
   id: number
   name: string
@@ -1943,6 +1949,7 @@ export type OrganizationMembers = {
 
 export type OrganizationState = {
   organization: AuthOrganization | null
+  defaults: AuthOrganizationDefaults | null
   workspaces: AuthOrganizationWorkspace[]
   admins: OrganizationAdmin[]
 }

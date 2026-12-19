@@ -259,3 +259,27 @@ func TestADocumentEffectOverTheQuotaFailsAsTheQuota(t *testing.T) {
 		t.Fatalf("an unmeasurable space left the effect %+v, want it waiting to be tried again", v)
 	}
 }
+
+func TestAnOrganizationDefaultStricterThanTheServersRefusesUploadsOfItsWorkspaces(t *testing.T) {
+	w := newWorld(t)
+	w.e.s.WithQuota(quota.New(w.e.db, quota.Limits{}, nil))
+	s := w.alicePrivate
+	for _, q := range []string{
+		`INSERT INTO organizations (id, name, created_at) VALUES (1, 'O', '2026-01-01T00:00:00.000Z')`,
+		`INSERT INTO organization_defaults (organization_id, storage_quota_user, updated_at) VALUES (1, 1000, '2026-01-01T00:00:00.000Z')`,
+	} {
+		if _, err := w.e.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := w.createPhotos(w.alice, s, "Photos")
+	start := func() *httptest.ResponseRecorder {
+		return w.alice.do(http.MethodPost, appPath(s, a.ID, "/uploads"), map[string]any{"field": "photos", "size": 600})
+	}
+	expect(t, start(), http.StatusCreated)
+	expect(t, start(), http.StatusCreated)
+	if _, err := w.e.db.Exec(`INSERT INTO organization_workspaces (workspace_id, organization_id, added_at) VALUES (?, 1, '2026-01-01T00:00:00.000Z')`, s.WorkspaceID); err != nil {
+		t.Fatal(err)
+	}
+	expectCode(t, start(), http.StatusInsufficientStorage, "quota_user")
+}

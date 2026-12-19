@@ -30,6 +30,7 @@
       "server": "Server settings",
       "status": "Updates and backups",
       "capacity": "Capacity",
+      "prices": "Model prices",
       "workspaceDirectory": "Workspaces",
       "organization": "Organization",
       "export": "Workspace export",
