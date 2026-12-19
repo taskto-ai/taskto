@@ -19,6 +19,7 @@ import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Table } from '../ui/Table'
+import { OrganizationDefaults } from './OrganizationDefaults'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 
 export function OrganizationTab({ workspace, email }: { workspace: number; email: string }) {
@@ -146,6 +147,14 @@ export function OrganizationTab({ workspace, email }: { workspace: number; email
               />
             </Panel>
           </Section>
+          {data.defaults && (
+            <OrganizationDefaults
+              key={`${data.defaults.storage_quota_workspace}/${data.defaults.storage_quota_user}/${data.defaults.workspace_creation}`}
+              workspace={workspace}
+              defaults={data.defaults}
+              onSaved={state.reload}
+            />
+          )}
           <Section title={t('settings.organization.adminsTitle')} help={t('settings.organization.adminsHelp')}>
             <div className="settings-panel-body">
               <form
