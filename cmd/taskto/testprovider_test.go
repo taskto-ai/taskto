@@ -12,7 +12,16 @@ func TestTheServerDoesNotLinkTheTestProvider(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go tool isn't installed")
 	}
-	const fake = "taskto.ai/taskto/internal/integrations/testprovider"
+	for _, fake := range []string{
+		"taskto.ai/taskto/internal/integrations/testprovider",
+		"taskto.ai/taskto/internal/directory/testgoogle",
+	} {
+		t.Run(fake[strings.LastIndex(fake, "/")+1:], func(t *testing.T) { checkNotLinked(t, fake) })
+	}
+}
+
+func checkNotLinked(t *testing.T, fake string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
@@ -29,8 +38,8 @@ func TestTheServerDoesNotLinkTheTestProvider(t *testing.T) {
 
 	for _, goos := range []string{"linux", "darwin", "windows"} {
 		deps := goList(goos, "-deps", "-f", "{{.ImportPath}}", ".")
-		if !strings.Contains(deps, "taskto.ai/taskto/internal/integrations\n") {
-			t.Fatalf("GOOS=%s: the list of the server's packages is missing the integrations package: the check proves nothing", goos)
+		if !strings.Contains(deps, "taskto.ai/taskto/internal/integrations\n") || !strings.Contains(deps, "taskto.ai/taskto/internal/directory\n") {
+			t.Fatalf("GOOS=%s: the list of the server's packages is missing the integrations or directory package: the check proves nothing", goos)
 		}
 		if strings.Contains(deps, fake+"\n") {
 			importers := goList(goos, "-f", `{{.ImportPath}}: {{join .Imports " "}}`, "../../...")

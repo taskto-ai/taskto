@@ -105,7 +105,17 @@ func (s *Service) ReconcileActivated(ctx context.Context, tx *sql.Tx, workspaceI
 	return s.reconcileUser(ctx, tx, workspaceID, userID, &run)
 }
 
+func otherFeed(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) (bool, error) {
+	var other bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scim_users
+		WHERE workspace_id = ? AND user_id = ? AND source <> 'scim')`, workspaceID, userID).Scan(&other)
+	return other, err
+}
+
 func (s *Service) reconcileUser(ctx context.Context, tx *sql.Tx, workspaceID, userID int64, run *applied) error {
+	if other, err := otherFeed(ctx, tx, workspaceID, userID); err != nil || other {
+		return err
+	}
 	admin, err := s.wantsAdmin(ctx, tx, workspaceID, userID)
 	if err != nil {
 		return err

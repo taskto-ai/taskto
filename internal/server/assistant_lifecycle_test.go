@@ -13,9 +13,11 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/usageprices"
 )
 
 type assistantRuntime struct {
@@ -25,6 +27,7 @@ type assistantRuntime struct {
 	inputs        []agentrt.Input
 	onModel       func()
 	down          bool
+	model         *agentrt.ModelRef
 	submitErr     error
 	hold          atomic.Bool
 	holdOnly      atomic.Int64
@@ -38,6 +41,9 @@ func (rt *assistantRuntime) CreateConversationOn(context.Context, agentrt.ModelR
 func (rt *assistantRuntime) Model(context.Context, int64) (agentrt.ModelState, error) {
 	if rt.onModel != nil {
 		rt.onModel()
+	}
+	if rt.model != nil {
+		return agentrt.ModelState{ModelRef: *rt.model, Revision: 1}, nil
 	}
 	return agentrt.ModelState{ModelRef: agentrt.ModelRef{Provider: "test", ModelID: "small"}, Revision: 1}, nil
 }
@@ -74,6 +80,7 @@ func assistantStack(t *testing.T) (*stack, *assistantRuntime) {
 		})
 		svc.SetCapabilities(func(int64, int64) string { return "must-not-pass" })
 		svc.SetPolicy(agentpolicy.New(db))
+		svc.SetBudgets(budgets.New(db, usageprices.New(db)))
 		o.Conversations = svc
 		o.Tools.SetConversations(svc)
 		o.Search.SetConversations(svc)

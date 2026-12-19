@@ -564,3 +564,81 @@ func TestAPersonWhoLeftIsIgnoredInAGroupReplaceAndANeverKnownIdIsRefused(t *test
 		t.Fatalf("patch with an id nobody had: %d", res.code)
 	}
 }
+
+func (g *groupStack) pulledByDirectory(p person) {
+	g.t.Helper()
+	g.exec(`UPDATE scim_users SET source = 'directory' WHERE workspace_id = ? AND user_id = ?`, g.one, p.id)
+}
+
+func TestAPersonTheDirectoryPullManagesCannotBeAddedToAGroup(t *testing.T) {
+	g := newGroupStack(t)
+	g.adoptMember(g.bob, "sub-bob")
+	g.pulledByDirectory(g.bob)
+	kept := idOf(g.create(g.one, g.token, "kept@example.test", "sub-kept"))
+	group := g.newGroup("Crew", kept)
+
+	if res := g.patchMembers(group, "add", "members", g.bob.id); res.code != http.StatusBadRequest {
+		t.Fatalf("patch add: %d %s", res.code, res.body)
+	}
+	replace := g.call(g.one, g.token, http.MethodPut, fmt.Sprintf("Groups/%d", group), map[string]any{
+		"schemas": []string{groupSchema}, "displayName": "Crew", "members": []map[string]string{{"value": fmt.Sprint(g.bob.id)}}})
+	if replace.Code != http.StatusBadRequest {
+		t.Fatalf("replace: %d %s", replace.Code, replace.Body)
+	}
+	created := g.call(g.one, g.token, http.MethodPost, "Groups", map[string]any{
+		"schemas": []string{groupSchema}, "displayName": "Other", "members": []map[string]string{{"value": fmt.Sprint(g.bob.id)}}})
+	if created.Code != http.StatusBadRequest {
+		t.Fatalf("create: %d %s", created.Code, created.Body)
+	}
+	if g.count(`SELECT count(*) FROM scim_group_members WHERE user_id = ?`, g.bob.id) != 0 {
+		t.Fatal("a person the pull manages is in a group")
+	}
+	if res := g.patchMembers(group, "remove", "members", g.bob.id); res.code != http.StatusOK {
+		t.Fatalf("removing a person who is not a member: %d %s", res.code, res.body)
+	}
+	fresh := idOf(g.create(g.one, g.token, "fresh@example.test", "sub-fresh"))
+	if res := g.patchMembers(group, "add", "members", fresh); res.code != http.StatusOK {
+		t.Fatalf("a person SCIM manages: %d %s", res.code, res.body)
+	}
+}
+
+func TestADeletedPersonOfTheDirectoryPullIsRefusedLikeAnUnknownId(t *testing.T) {
+	g := newGroupStack(t)
+	g.adoptMember(g.bob, "sub-bob")
+	g.pulledByDirectory(g.bob)
+	g.exec(`UPDATE scim_users SET deleted_at = '2026-01-01T00:00:00.000Z' WHERE workspace_id = ? AND user_id = ?`, g.one, g.bob.id)
+	group := g.newGroup("Crew")
+	if res := g.patchMembers(group, "add", "members", g.bob.id); res.code != http.StatusBadRequest {
+		t.Fatalf("add a deleted person of the pull: %d %s", res.code, res.body)
+	}
+}
+
+func TestAMappingNeverChangesAPersonTheDirectoryPullManages(t *testing.T) {
+	g := newGroupStack(t)
+	g.adoptMember(g.bob, "sub-bob")
+	group := g.newGroup("Engineering", g.bob.id)
+	g.pulledByDirectory(g.bob)
+
+	g.mapSpace(group, g.secret, "viewer")
+	if _, _, ok := g.spaceRow(g.secret, g.bob.id); ok || g.reads(g.bob, g.secret) {
+		t.Fatal("a space mapping reached a person the pull manages")
+	}
+	g.mapRole(group, "admin")
+	if g.role(g.bob.id) != "member" {
+		t.Fatal("a role mapping reached a person the pull manages")
+	}
+	if g.count(`SELECT count(*) FROM scim_role_grants WHERE user_id = ?`, g.bob.id) != 0 {
+		t.Fatal("a role grant was recorded for a person the pull manages")
+	}
+}
+
+func TestAMappingStillChangesAPersonSCIMManages(t *testing.T) {
+	g := newGroupStack(t)
+	g.adoptMember(g.bob, "sub-bob")
+	group := g.newGroup("Engineering", g.bob.id)
+	g.mapSpace(group, g.secret, "viewer")
+	g.mapRole(group, "admin")
+	if _, source, ok := g.spaceRow(g.secret, g.bob.id); !ok || source != "scim" || g.role(g.bob.id) != "admin" {
+		t.Fatal("a mapping did not reach a person SCIM manages")
+	}
+}

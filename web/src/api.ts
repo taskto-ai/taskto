@@ -1532,10 +1532,12 @@ export type WorkspaceDirectory = {
 }
 export const workspaceDirectoryPath = (workspace: number) => `${ws(workspace)}/workspace-directory`
 
+export type OrganizationDefaultValues = Gen.AuthOrganizationDefaults
 export type OrganizationWorkspace = { id: number; name: string; in_organization: boolean }
 export type OrganizationAdmin = { user_id: number; name: string; email: string; granted_at: string }
 export type OrganizationState = {
   organization: { id: number; name: string; created_at: string } | null
+  defaults: OrganizationDefaultValues | null
   workspaces: OrganizationWorkspace[]
   admins: OrganizationAdmin[]
 }

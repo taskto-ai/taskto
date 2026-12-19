@@ -1466,5 +1466,3 @@ func TestSafetyChecksAreOneScript(t *testing.T) {
 		}
 	}
 }
-
-func jsonUnmarshal(s string, v any) error { return json.Unmarshal([]byte(s), v) }

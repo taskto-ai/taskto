@@ -197,10 +197,10 @@ func (h keeperHost) startTarget() (string, error) {
 		return "", errKeeperUntrusted
 	}
 	id, err := h.current()
-	if err != nil || id == own || h.state.verifyPair(id) != nil {
-		return "", nil
+	if err == nil && id != own && h.state.verifyPair(id) == nil {
+		return id, nil
 	}
-	return id, nil
+	return "", nil
 }
 
 func (h keeperHost) settle() bool {

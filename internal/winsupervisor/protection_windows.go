@@ -1,6 +1,7 @@
 package winsupervisor
 
 import (
+	"errors"
 	"runtime"
 	"unsafe"
 
@@ -96,7 +97,7 @@ func processThreads(pid uint32) ([]uint32, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer windows.CloseHandle(snapshot)
+	defer func() { _ = windows.CloseHandle(snapshot) }()
 	entry := windows.ThreadEntry32{Size: uint32(unsafe.Sizeof(windows.ThreadEntry32{}))}
 	var ids []uint32
 	for err = windows.Thread32First(snapshot, &entry); err == nil; err = windows.Thread32Next(snapshot, &entry) {
@@ -104,7 +105,7 @@ func processThreads(pid uint32) ([]uint32, error) {
 			ids = append(ids, entry.ThreadID)
 		}
 	}
-	if err != windows.ERROR_NO_MORE_FILES {
+	if !errors.Is(err, windows.ERROR_NO_MORE_FILES) {
 		return nil, err
 	}
 	return ids, nil

@@ -221,7 +221,7 @@ func listedUser(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) (boo
 	var ok bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scim_users su
 		LEFT JOIN memberships m ON m.workspace_id = su.workspace_id AND m.user_id = su.user_id
-		WHERE su.workspace_id = ? AND su.user_id = ? AND su.deleted_at IS NULL AND (m.user_id IS NULL OR m.source = 'scim'))`,
+		WHERE su.workspace_id = ? AND su.user_id = ? AND su.source = 'scim' AND su.deleted_at IS NULL AND (m.user_id IS NULL OR m.source = 'scim'))`,
 		workspaceID, userID).Scan(&ok)
 	return ok, err
 }
@@ -229,7 +229,7 @@ func listedUser(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) (boo
 func departed(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) (bool, error) {
 	var gone bool
 	err := tx.QueryRowContext(ctx, `SELECT
-		EXISTS (SELECT 1 FROM scim_users WHERE workspace_id = ? AND user_id = ? AND deleted_at IS NOT NULL)
+		EXISTS (SELECT 1 FROM scim_users WHERE workspace_id = ? AND user_id = ? AND source = 'scim' AND deleted_at IS NOT NULL)
 		OR (NOT EXISTS (SELECT 1 FROM users WHERE id = ?) AND ? <= (SELECT high FROM user_ids WHERE id = 1))`,
 		workspaceID, userID, userID, userID).Scan(&gone)
 	return gone, err

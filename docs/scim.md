@@ -11,7 +11,7 @@ The provisioning is one Go service, `auth.Service`'s `ProvisionUser`, `Provision
 `UpdateProvisionedUser`, `RemoveProvisionedUser` and `AdoptMember` (`internal/auth/provision.go`),
 which knows nothing of HTTP or SCIM and takes the identity's issuer and subject as arguments; the
 SCIM routes (`internal/scim/users.go`) are one adapter of it, so another source of people, such as
-a directory that is read rather than pushed, calls the same methods and gets the same rules,
+a directory that is read rather than pushed ([Google Workspace](directory-sync.md)), calls the same methods and gets the same rules (each feed sees only the rows of its own `source`, [the source rule](directory-sync.md#the-source-rule)),
 cascade, last-admin guard and audit events.
 
 Today people get an account by an invite, and single sign-on only logs in people who have one
@@ -106,6 +106,11 @@ group takes its mapping with it.
 - **Shared space.** A group mapped to a shared space with `editor` or `viewer` puts its people in
   it with `source = scim`. A person in several groups that map the same space has the widest role
   of them; leaving one keeps the rest, and leaving the last removes the row.
+- **Only people SCIM manages.** A group sees and changes only the people a SCIM token provisioned
+  (`scim_users.source = 'scim'`). A person the Google directory pull manages (`source =
+  'directory'`, [the source rule](directory-sync.md#the-source-rule)) is treated like an id nobody
+  had: adding them to a group, in a `POST`, `PUT` or `PATCH`, is `400`, removing them is ignored
+  since they are in no group, and no mapping gives them a role or a shared space.
 - A group's people are reconciled in the same transaction as the change that moved them: a member
   added to or removed from a group, a group deleted, a mapping set or cleared. Nothing runs on a
   timer.

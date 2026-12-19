@@ -7,6 +7,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/budgets"
 )
 
 func surfaceOf(c Caller) Surface {
@@ -64,6 +65,10 @@ func (s *Service) DeniedClasses(ctx context.Context, workspace int64) ([]Class, 
 		classes = append(classes, Class(class))
 	}
 	return classes, nil
+}
+
+func budgetRefusal(exceeded *budgets.ExceededError) error {
+	return errInvalid(string(apierr.CodeBudgetExceeded) + ": the monthly AI spending limit of " + exceeded.Cap + " " + exceeded.Currency + " is reached; it resets on " + exceeded.Resets)
 }
 
 func policyRefusal(denied *agentpolicy.DeniedError) error {

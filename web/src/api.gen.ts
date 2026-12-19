@@ -927,6 +927,37 @@ export type BrowserTab = {
   agent: boolean
 }
 
+export type BudgetMine = {
+  currency: string
+  month: string
+  resets: string
+  cap: string | null
+  spent: string
+  remaining: string | null
+  priced_turns: number
+  unpriced_turns: number
+}
+
+export type BudgetOverview = {
+  currency: string
+  month: string
+  resets: string
+  default: string | null
+  people: BudgetsPerson[]
+  truncated: boolean
+}
+
+export type BudgetsPerson = {
+  user_id: number
+  name: string
+  cap: string | null
+  unlimited: boolean
+  effective_cap: string | null
+  spent: string
+  priced_turns: number
+  unpriced_turns: number
+}
+
 export type CLIAccount = {
   selection?: string
   id: string

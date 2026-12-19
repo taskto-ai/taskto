@@ -23,6 +23,8 @@ export type NotificationKind =
   | 'routine_finished'
   | 'routine_failed'
   | 'routine_disabled'
+  | 'budget_reached'
+  | 'budget_member_reached'
   | 'gallery_reviewed'
   | 'publication_form'
   | 'node_wake'

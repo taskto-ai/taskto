@@ -1,4 +1,4 @@
-//go:build race
+//go:build unix && race
 
 package clitest
 

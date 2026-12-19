@@ -763,6 +763,21 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	reserved, err := s.reserveTurn(ctx, Principal{Workspace: c.WorkspaceID, User: c.Owner.ID}, model)
+	if err != nil {
+		if req.Delegate && fresh {
+			s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
+		}
+		putBack()
+		writeModelRefusal(w, r, err)
+		return
+	}
+	mayRun := false
+	defer func() {
+		if !mayRun {
+			reserved.Release(ctx)
+		}
+	}()
 	maybeSent = true
 	var sub int64
 	var recipients []int64
@@ -774,6 +789,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		sent, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
 		sub, created = sent.SubmissionID, sent.Created
 	}
+	mayRun = err == nil || !definitelyRefused(err)
 	if err != nil {
 		maybeSent = !definitelyRefused(err)
 		if req.Delegate && fresh && definitelyRefused(err) {
@@ -809,7 +825,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
 		}
 	}
-	s.markWhenSettled(rt, Principal{Conversation: c.ID, AgentConversation: c.agentID, Workspace: c.WorkspaceID, User: c.Owner.ID}, model.Provider, sub)
+	s.markWhenSettled(rt, Principal{Conversation: c.ID, AgentConversation: c.agentID, Workspace: c.WorkspaceID, User: c.Owner.ID}, model.Provider, sub, reserved)
 	reply.SubmissionID = sub
 	writeJSON(w, http.StatusAccepted, reply)
 }
@@ -982,6 +998,17 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
+	held, err := s.reserveTurn(ctx, Principal{Workspace: c.WorkspaceID, User: c.Owner.ID}, model)
+	if err != nil {
+		writeModelRefusal(w, r, err)
+		return
+	}
+	mayRun := false
+	defer func() {
+		if !mayRun {
+			held.Release(ctx)
+		}
+	}()
 	if !c.fromRoutine() && !s.cancelLimitWait(w, r, c) {
 		return
 	}
@@ -990,6 +1017,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	a.reservation = held
 	effort, err := s.effortNow(ctx, c.ID)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -1001,11 +1029,18 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	sub, admitted, err := rt.Continue(ctx, c.agentID, a.id, current.Revision, model, req.AfterEntry, agentrt.WithEffort(effort))
 	if err != nil {
-		if sub, err = s.continueOutcome(r.Context(), rt, a, err); err != nil {
+		cause := err
+		if sub, err = s.continueOutcome(r.Context(), rt, a, cause); err != nil {
+			mayRun = !definitelyRefused(cause)
 			conversationError(w, r, c, err)
 			return
 		}
 		admitted = model
+	}
+	mayRun = true
+	if admitted != model {
+		held.Release(ctx)
+		a.reservation = s.reserveAdmitted(ctx, Principal{Workspace: c.WorkspaceID, User: c.Owner.ID}, admitted)
 	}
 	s.afterManualAction(r.Context(), c)
 	s.admitAttempt(context.WithoutCancel(r.Context()), rt, a, sub)

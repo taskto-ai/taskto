@@ -153,11 +153,24 @@ jobs:
         run: |
           go build -modfile=tools/go.mod -o "$RUNNER_TEMP/golangci-lint" github.com/golangci/golangci-lint/v2/cmd/golangci-lint
           GOOS=darwin GOARCH=arm64 "$RUNNER_TEMP/golangci-lint" run ./...
+      # The Windows-only files (`_windows.go`) and the tests that run only there are linted too,
+      # with the linter the macOS step built for the runner.
+      - name: golangci-lint for Windows
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.golint != 'false' }}
+        run: GOOS=windows GOARCH=amd64 "$RUNNER_TEMP/golangci-lint" run ./...
       - name: Build and vet for macOS
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.golint != 'false' }}
         env:
           GOOS: darwin
           GOARCH: arm64
+        run: |
+          go build ./...
+          go vet -structtag=false ./...
+      - name: Build and vet for Windows
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.golint != 'false' }}
+        env:
+          GOOS: windows
+          GOARCH: amd64
         run: |
           go build ./...
           go vet -structtag=false ./...

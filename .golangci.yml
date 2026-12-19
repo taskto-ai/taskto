@@ -362,6 +362,20 @@ linters:
         linters: [gosec]
         text: 'G101'
         source: '"credentials":                           \{with\(map\[string\]string\{"TASKTO_PUBLIC_URL": "https://user:fake@taskto\.example\.com"\}\), "without a path"\},|cfg, err := Load\(nil, env\(map\[string\]string\{'
+      # Google's public token endpoint, a test's made-up endpoint and the fake
+      # Directory API's made-up client credentials, not secrets.
+      - path: '^internal/directory/google\.go$'
+        linters: [gosec]
+        text: 'G101'
+        source: 'var DefaultEndpoints = Endpoints\{|Token: "https://oauth2\.googleapis\.com/token",'
+      - path: '^internal/directory/google_test\.go$'
+        linters: [gosec]
+        text: 'G101'
+        source: 'Endpoints\{Token: "https?://'
+      - path: '^internal/directory/testgoogle/testgoogle\.go$'
+        linters: [gosec]
+        text: 'G101'
+        source: 'ClientSecret = "fake-client-secret-0001"|RefreshToken = "fake-refresh-token-0001"'
       - path: '^internal/integrations/client_test\.go$'
         linters: [gosec]
         text: 'G101'
@@ -724,6 +738,123 @@ linters:
         linters: [gosec]
         text: 'G115'
         source: 'processStartTime\(int32\(pid\)\)'
+      # The end to end test runs the program the job built, given by the test, with fixed arguments.
+      - path: '^cmd/taskto/windows_install_e2e_windows_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'out, err := exec\.Command\(binary, "node", "doctor"\)\.CombinedOutput\(\)'
+      # The buffer was sized by the first GetShortPathName call, which answers in 32 bits.
+      - path: '^internal/cliworker/node_lines_windows\.go$'
+        linters: [gosec]
+        text: 'G115'
+        source: 'n, err = windows\.GetShortPathName\(in, &buf\[0\], uint32\(len\(buf\)\)\)'
+      # The rename information is a native structure written in place in a buffer sized for it: a handle, a byte count and UTF-16 units, with a name no longer than a path.
+      - path: '^internal/nodefolders/rename_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: '\*\(\*windows\.Handle\)\(unsafe\.Pointer\(&buffer\[8\]\)\) = windows\.Handle\(dir\.Fd\(\)\)|\*\(\*uint32\)\(unsafe\.Pointer\(&buffer\[16\]\)\) = uint32\(2 \* len\(target\)\)|\*\(\*uint16\)\(unsafe\.Pointer\(&buffer\[20\+2\*i\]\)\) = c'
+      - path: '^internal/nodefolders/rename_windows\.go$'
+        linters: [gosec]
+        text: 'G115'
+        source: 'err = windows\.NtSetInformationFile\(source, &status, &buffer\[0\], uint32\(len\(buffer\)\), windows\.FileRenameInformation\)|\*\(\*uint32\)\(unsafe\.Pointer\(&buffer\[16\]\)\) = uint32\(2 \* len\(target\)\)'
+      # The test passes the pid of its own child to a call that takes 32 bits.
+      - path: '^internal/nodes/keeper_windows_test\.go$'
+        linters: [gosec]
+        text: 'G115'
+        source: 'pid := uint32\(cmd\.Process\.Pid\)'
+      # The test posts to the address of its own local server.
+      - path: '^internal/nodes/lines_windows_test\.go$'
+        linters: [gosec]
+        text: 'G704'
+        source: 'req, err := http\.NewRequestWithContext\(ctx, http\.MethodPost, url, strings\.NewReader\(relayMessage\)\)'
+      # PeekNamedPipe writes the byte count into a local variable.
+      - path: '^internal/nodes/pair_relay_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'ok, _, _ := peekNamedPipe\.Call\(f\.Fd\(\), 0, 0, 0, uintptr\(unsafe\.Pointer\(&available\)\), 0\)'
+      # The value is a made up token the test looks for in output, never a real one.
+      - path: '^internal/nodes/signin_windows_test\.go$'
+        linters: [gosec]
+        text: 'G101'
+        source: 'syntheticSecret     = "sk-ant-oat01-secret"'
+      # The installer hashes a program of the node's own state directory, named by the installer.
+      - path: '^internal/nodes/user_install_windows\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'file, err := os\.Open\(path\)'
+      # The versions code hashes a program of the node's own state directory, named by an identity checked against a fixed pattern.
+      - path: '^internal/nodes/versions_windows\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'file, err := os\.Open\(path\)'
+      # The installer asks a program of the node's own state directory, found by its absolute path and checked first, for its version.
+      - path: '^internal/wininstall/command_windows\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'command := exec\.CommandContext\(ctx, path, "-version"\)'
+      # A pipe name is at most 64 characters and the bootstrap body is under bootstrapLimit, both checked before they are framed in 16 bits.
+      - path: '^internal/winpipe/bootstrap_windows\.go$'
+        linters: [gosec]
+        text: 'G115'
+        source: '_, err = w\.Write\(append\(binary\.BigEndian\.AppendUint16\(nil, uint16\(len\(body\)\)\), body\.\.\.\)\)|_, err := w\.Write\(append\(binary\.BigEndian\.AppendUint16\(nil, uint16\(len\(name\)\)\), name\.\.\.\)\)'
+      # The test frames a short name by hand.
+      - path: '^internal/winpipe/bootstrap_windows_test\.go$'
+        linters: [gosec]
+        text: 'G115'
+        source: 'if _, err := ReadBootstrap\(bytes\.NewReader\(append\(binary\.BigEndian\.AppendUint16\(nil, uint16\(len\(spaced\)\)\), spaced\.\.\.\)\)\); err == nil \{'
+      # QueryInformationJobObject fills a structure by address.
+      - path: '^internal/winproc/job_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'if err := queryJobInformation\(job, windows\.JobObjectBasicAccountingInformation, unsafe\.Pointer\(&accounting\), unsafe\.Sizeof\(accounting\)\); err != nil \{'
+      # Job limits and the attribute list use pointer and byte count pairs.
+      - path: '^internal/winsupervisor/gate_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'if _, err := windows\.SetInformationJobObject\(job, windows\.JobObjectExtendedLimitInformation, uintptr\(unsafe\.Pointer\(&info\)\), uint32\(unsafe\.Sizeof\(info\)\)\); err != nil \{|if err := attrs\.Update\(windows\.PROC_THREAD_ATTRIBUTE_HANDLE_LIST, unsafe\.Pointer\(&inherited\[0\]\), uintptr\(len\(inherited\)\)\*unsafe\.Sizeof\(inherited\[0\]\)\); err != nil \{|if err := attrs\.Update\(jobList, unsafe\.Pointer\(&job\), unsafe\.Sizeof\(job\)\); err != nil \{'
+      # The tests read the LSA logon structure they built, by address, and ask Windows whether a process sits in a job, which x/sys has no wrapper for.
+      - path: '^internal/winsupervisor/launch_windows_test\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'base := uintptr\(unsafe\.Pointer\(&buf\[0\]\)\)|logon := \(\*s4uLogon\)\(unsafe\.Pointer\(&buf\[0\]\)\)|at := uintptr\(unsafe\.Pointer\(s\.field\.Buffer\)\)|if got := windows\.UTF16ToString\(unsafe\.Slice\(s\.field\.Buffer, s\.field\.Length/2\)\); got != s\.want \{|ok, _, _ := windows\.NewLazySystemDLL\("kernel32\.dll"\)\.NewProc\("IsProcessInJob"\)\.Call\(uintptr\(process\), uintptr\(job\), uintptr\(unsafe\.Pointer\(&result\)\)\)'
+      # The S4U logon request is a native packed structure of counted UTF-16 strings, built in one buffer, whose names are checked to be at most 256 UTF-16 units, the LSA names are short fixed words, and the LSA calls take native pointers.
+      - path: '^internal/winsupervisor/s4u_windows\.go$'
+        linters: [gosec]
+        text: 'G115'
+        source: 'return lsaString\{Length: uint16\(len\(s\)\), MaximumLength: uint16\(len\(b\)\), Buffer: &b\[0\]\}, b|logon\.Principal = unicodeString\{uint16\(2 \* len\(u\)\), uint16\(2 \* len\(u\)\), userText\}|logon\.Domain = unicodeString\{uint16\(2 \* len\(d\)\), uint16\(2 \* len\(d\)\), domainText\}|return buf, uint32\(size\), nil|return 0, stage\("logon", status\|uintptr\(uint32\(sub\)\)<<32\)'
+      - path: '^internal/winsupervisor/s4u_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'base := unsafe\.Pointer\(&buf\[0\]\)|copy\(unsafe\.Slice\(userText, len\(u\)\), u\)|copy\(unsafe\.Slice\(domainText, len\(d\)\), d\)|if status, _, _ := procRegisterLogon\.Call\(uintptr\(unsafe\.Pointer\(&process\)\), uintptr\(unsafe\.Pointer\(&handle\)\), uintptr\(unsafe\.Pointer\(&mode\)\)\); status != 0 \{|if status, _, _ := procLookupPackage\.Call\(uintptr\(handle\), uintptr\(unsafe\.Pointer\(&pkgName\)\), uintptr\(unsafe\.Pointer\(&pkg\)\)\); status != 0 \{|if ok, _, _ := advapi\.NewProc\("AllocateLocallyUniqueId"\)\.Call\(uintptr\(unsafe\.Pointer\(&source\.ID\)\)\); ok == 0 \{|status, _, _ := procLogonUser\.Call\(uintptr\(handle\), uintptr\(unsafe\.Pointer\(&origin\)\), logonTypeBatch, uintptr\(pkg\),|uintptr\(unsafe\.Pointer\(&submit\[0\]\)\), uintptr\(length\), 0, uintptr\(unsafe\.Pointer\(&source\)\),|uintptr\(unsafe\.Pointer\(&profile\)\), uintptr\(unsafe\.Pointer\(&profileLength\)\), uintptr\(unsafe\.Pointer\(&logonID\)\),|uintptr\(unsafe\.Pointer\(&impersonation\)\), uintptr\(unsafe\.Pointer\(&quotas\)\), uintptr\(unsafe\.Pointer\(&sub\)\)\)'
+      # The job list attribute takes the address of the job handle.
+      - path: '^internal/winsupervisor/start_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'if err := attrs\.Update\(jobList, unsafe\.Pointer\(&job\), unsafe\.Sizeof\(job\)\); err != nil \{'
+      # The test reads a process's command line through NtQueryInformationProcess into its own buffer.
+      - path: '^internal/winsupervisor/supervisor_windows_test\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'if status := windows\.NtQueryInformationProcess\(h, processCommandLineInformation, unsafe\.Pointer\(&line\[0\]\), uint32\(len\(line\)\), &n\); status == nil \{'
+      # The test helper runs net.exe with arguments the tests give.
+      - path: '^internal/wintest/exec_windows\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'return exec\.CommandContext\(context\.Background\(\), "net", args\.\.\.\)\.CombinedOutput\(\)'
+      # The LSA policy calls take native pointers to the tests' own structures.
+      - path: '^internal/wintest/rights_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'if status, _, _ := advapi\.NewProc\("LsaOpenPolicy"\)\.Call\(0, uintptr\(unsafe\.Pointer\(&attrs\)\), lookupNames\|createAccount, uintptr\(unsafe\.Pointer\(&policy\)\)\); status != 0 \{|status, _, _ = advapi\.NewProc\("LsaAddAccountRights"\)\.Call\(uintptr\(policy\), uintptr\(unsafe\.Pointer\(sid\)\), uintptr\(unsafe\.Pointer\(&names\[0\]\)\), uintptr\(len\(names\)\)\)|status, _, _ = advapi\.NewProc\("LsaRemoveAccountRights"\)\.Call\(uintptr\(policy\), uintptr\(unsafe\.Pointer\(sid\)\), 0, uintptr\(unsafe\.Pointer\(&names\[0\]\)\), uintptr\(len\(names\)\)\)'
+      # The test reads the log of the task it started, and LogonUser takes UTF-16 pointers.
+      - path: '^internal/wintest/system_windows\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'text, _ := os\.ReadFile\(log\)'
+      - path: '^internal/wintest/system_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'uintptr\(unsafe\.Pointer\(windows\.StringToUTF16Ptr\(a\.Name\)\)\), uintptr\(unsafe\.Pointer\(windows\.StringToUTF16Ptr\(host\)\)\),|uintptr\(unsafe\.Pointer\(windows\.StringToUTF16Ptr\(a\.Password\)\)\), interactive, defaultProvider, uintptr\(unsafe\.Pointer\(&token\)\)\)'
 
 formatters:
   enable:

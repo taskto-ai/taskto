@@ -156,6 +156,7 @@ const (
 	RoutineAdminSet = "routine_admin_set"
 
 	UsagePricesChanged = "usage_prices_changed"
+	UsageBudgetChanged = "usage_budget_changed"
 
 	OrganizationCreated          = "organization_created"
 	OrganizationWorkspaceAdded   = "organization_workspace_added"
@@ -180,6 +181,9 @@ const (
 	SCIMGroupRemoved = "scim_group_removed"
 	SCIMGroupMapped  = "scim_group_mapped"
 	SCIMGroupApplied = "scim_group_applied"
+
+	DirectoryConnected    = "directory_connected"
+	DirectoryDisconnected = "directory_disconnected"
 
 	AgentPolicyChanged = "agent_policy_changed"
 )

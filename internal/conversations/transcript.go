@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/usage"
 )
@@ -122,7 +123,7 @@ func (s *Service) entryCursor(ctx context.Context, rt Runtime, agentID int64) (i
 	return cursor, nil
 }
 
-func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub int64) {
+func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub int64, held *budgets.Reservation) {
 	s.goBackground(func() {
 		ctx, cancel := context.WithTimeout(s.closing, settleWait)
 		defer cancel()
@@ -131,6 +132,8 @@ func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub in
 		}
 		if err := s.recordAgentUsage(ctx, rt, p, engine); err != nil {
 			slog.Warn("conversations: recording agent token usage", "conversation", p.Conversation, "err", err)
+		} else {
+			held.Release(context.Background())
 		}
 		if err := s.touch(s.closing, p.Conversation, p.AgentConversation, false); err != nil && s.closing.Err() == nil {
 			slog.Warn("conversations: marking a conversation updated after a reply", "conversation", p.Conversation, "err", err)
