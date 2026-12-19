@@ -590,3 +590,53 @@ func TestATurnBoundBeyondAWholeNumberIsRefusedNotWrapped(t *testing.T) {
 		t.Errorf("amountOf(7) = %d, %v", n, err)
 	}
 }
+
+func TestAnOverviewOfMoreThanTheMemberListLimitSaysItWasCut(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if out, err := w.svc.Overview(ctx, w.ws); err != nil || out.Truncated || len(out.People) != 2 {
+		t.Fatalf("a small workspace: %+v, %v", out, err)
+	}
+	w.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO users (email, name, password_hash) SELECT 'm' || i || '@example.com', 'M' || i, 'x' FROM n`, maxMembers)
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) SELECT ?, id, 'member' FROM users WHERE email LIKE 'm%@example.com'`, w.ws)
+	out, err := w.svc.Overview(ctx, w.ws)
+	if err != nil || !out.Truncated || len(out.People) != maxMembers {
+		t.Fatalf("overview truncated = %v with %d people, %v, want a cut list that says so", out.Truncated, len(out.People), err)
+	}
+	w.exec(`DELETE FROM memberships WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'm%@example.com' ORDER BY id LIMIT 2)`)
+	if out, err = w.svc.Overview(ctx, w.ws); err != nil || out.Truncated || len(out.People) != maxMembers {
+		t.Fatalf("overview of exactly the limit: truncated = %v with %d people, %v", out.Truncated, len(out.People), err)
+	}
+}
+
+func TestAnOverviewShowsAnExemptedPersonAsUnlimitedWithNoEffectiveCap(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if err := w.svc.SetCap(ctx, w.ws, w.ann, nil, "5"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.svc.SetUnlimited(ctx, w.ws, w.ann, w.bob); err != nil {
+		t.Fatal(err)
+	}
+	out, err := w.svc.Overview(ctx, w.ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range out.People {
+		switch p.User {
+		case w.bob:
+			if !p.Unlimited || p.Cap != nil || p.EffectiveCap != nil {
+				t.Errorf("bob = %+v, want unlimited with no cap", p)
+			}
+		case w.ann:
+			if p.Unlimited || p.Cap != nil || p.EffectiveCap == nil || *p.EffectiveCap != "5" {
+				t.Errorf("ann = %+v, want the default", p)
+			}
+		}
+	}
+	mine, err := w.svc.Mine(ctx, w.ws, w.bob)
+	if err != nil || mine.Cap != nil || mine.Remaining != nil {
+		t.Errorf("bob's own view = %+v, %v, want no cap", mine, err)
+	}
+}
