@@ -1,9 +1,11 @@
 package scim
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -113,6 +115,29 @@ func bearer(r *http.Request) (string, bool) {
 	return value, strings.HasPrefix(value, TokenPrefix)
 }
 
+func boundBody(w http.ResponseWriter, r *http.Request) bool {
+	if r.ContentLength > MaxBody {
+		WriteError(w, http.StatusRequestEntityTooLarge, apierr.CodeSCIMTooLarge)
+		return false
+	}
+	if r.ContentLength >= 0 || r.Body == nil || r.Body == http.NoBody {
+		r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+		return true
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, MaxBody+1))
+	switch {
+	case err != nil:
+		WriteError(w, http.StatusBadRequest, apierr.CodeBadRequest)
+		return false
+	case len(raw) > MaxBody:
+		WriteError(w, http.StatusRequestEntityTooLarge, apierr.CodeSCIMTooLarge)
+		return false
+	}
+	r.Body = http.MaxBytesReader(w, io.NopCloser(bytes.NewReader(raw)), MaxBody)
+	r.ContentLength = int64(len(raw))
+	return true
+}
+
 func (s *Service) Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -121,11 +146,9 @@ func (s *Service) Authenticate(next http.Handler) http.Handler {
 			tooMany(w, wait)
 			return
 		}
-		if r.ContentLength > MaxBody {
-			WriteError(w, http.StatusRequestEntityTooLarge, apierr.CodeSCIMTooLarge)
+		if !boundBody(w, r) {
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
 		presented, ok := bearer(r)
 		if !ok {
 			tokenRequired(w)
@@ -133,14 +156,11 @@ func (s *Service) Authenticate(next http.Handler) http.Handler {
 		}
 		workspace, err := strconv.ParseInt(r.PathValue("workspace"), 10, 64)
 		if err != nil || workspace <= 0 {
-			WriteError(w, http.StatusNotFound, apierr.CodeSCIMNotEnabled)
+			tokenRequired(w)
 			return
 		}
 		switch err := s.tokens.Verify(r.Context(), workspace, presented); {
-		case errors.Is(err, ErrNotEnabled):
-			WriteError(w, http.StatusNotFound, apierr.CodeSCIMNotEnabled)
-			return
-		case errors.Is(err, ErrTokenMismatch):
+		case errors.Is(err, ErrNotEnabled), errors.Is(err, ErrTokenMismatch):
 			tokenRequired(w)
 			return
 		case err != nil:

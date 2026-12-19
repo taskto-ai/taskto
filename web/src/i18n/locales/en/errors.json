@@ -369,7 +369,7 @@
     "webhook_rate_limited": "Too many requests: try again later.",
     "webhook_too_large": "The request is too large.",
     "scim_token_required": "The SCIM token is missing or isn’t this workspace’s.",
-    "scim_not_enabled": "This workspace has no SCIM token.",
+    "scim_token_changed": "The SCIM token changed since this page was loaded. The page now shows the current state: check it, then try again.",
     "scim_rate_limited": "Too many requests: try again later.",
     "scim_too_large": "The request is too large.",
     "app_integration_unapproved": "An admin hasn’t approved what this app asks of the integration the app names “{slot}” in its current form, or the integration it was connected to is switched off or no longer allowed in this space. Ask an admin to approve it.",

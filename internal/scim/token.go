@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"strconv"
 	"time"
@@ -19,6 +20,7 @@ var (
 	ErrNotEnabled    = errors.New("the workspace has no SCIM token")
 	ErrTokenMismatch = errors.New("the SCIM token is not the workspace's")
 	ErrNotAdmin      = errors.New("only a workspace admin may change the SCIM token")
+	ErrTokenChanged  = errors.New("the SCIM token is not the one the change was made against")
 )
 
 const (
@@ -28,11 +30,13 @@ const (
 	TokenPrefix = "scim_"
 
 	tokenBytes = 32
+	idBytes    = 8
 	macPurpose = "scim-token-compare"
 )
 
 type TokenStatus struct {
 	Token string `json:"token"`
+	ID    string `json:"id"`
 }
 
 type TokenIssued struct {
@@ -62,19 +66,28 @@ func newToken() (string, error) {
 	return TokenPrefix + base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
-func (s *Store) State(ctx context.Context, workspace int64) (string, error) {
-	var present bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scim_tokens WHERE workspace_id = ?)`, workspace).Scan(&present)
-	if err != nil {
+func newTokenID() (string, error) {
+	raw := make([]byte, idBytes)
+	if _, err := rand.Read(raw); err != nil {
 		return "", err
 	}
-	if present {
-		return StateSet, nil
+	return hex.EncodeToString(raw), nil
+}
+
+func (s *Store) State(ctx context.Context, workspace int64) (TokenStatus, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT token_id FROM scim_tokens WHERE workspace_id = ?`, workspace).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return TokenStatus{Token: StateNotSet}, nil
 	}
-	return StateNotSet, nil
+	if err != nil {
+		return TokenStatus{}, err
+	}
+	return TokenStatus{Token: StateSet, ID: id}, nil
 }
 
 func (s *Store) Verify(ctx context.Context, workspace int64, presented string) error {
+	got := s.key.MAC(macPurpose, []byte(presented))
 	var sealed []byte
 	err := s.db.QueryRowContext(ctx, `SELECT sealed FROM scim_tokens WHERE workspace_id = ?`, workspace).Scan(&sealed)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -88,15 +101,18 @@ func (s *Store) Verify(ctx context.Context, workspace int64, presented string) e
 		return ErrNotEnabled
 	}
 	want := s.key.MAC(macPurpose, plain)
-	got := s.key.MAC(macPurpose, []byte(presented))
 	if subtle.ConstantTimeCompare(want, got) != 1 {
 		return ErrTokenMismatch
 	}
 	return nil
 }
 
-func (s *Store) Issue(ctx context.Context, workspace, actor int64) (string, error) {
+func (s *Store) Issue(ctx context.Context, workspace, actor int64, current string) (string, error) {
 	token, err := newToken()
+	if err != nil {
+		return "", err
+	}
+	id, err := newTokenID()
 	if err != nil {
 		return "", err
 	}
@@ -105,16 +121,19 @@ func (s *Store) Issue(ctx context.Context, workspace, actor int64) (string, erro
 		return "", err
 	}
 	err = s.change(ctx, workspace, actor, func(tx *sql.Tx) (string, error) {
-		var existing bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scim_tokens WHERE workspace_id = ?)`, workspace).Scan(&existing); err != nil {
+		stamp := s.now().UTC().Format(time.RFC3339)
+		held, err := heldID(ctx, tx, workspace)
+		if err != nil {
 			return "", err
 		}
-		stamp := s.now().UTC().Format(time.RFC3339)
-		if existing {
-			_, err := tx.ExecContext(ctx, `UPDATE scim_tokens SET sealed = ?, rotated_at = ? WHERE workspace_id = ?`, sealed, stamp, workspace)
+		if held != current {
+			return "", ErrTokenChanged
+		}
+		if held != "" {
+			_, err := tx.ExecContext(ctx, `UPDATE scim_tokens SET token_id = ?, sealed = ?, rotated_at = ? WHERE workspace_id = ? AND token_id = ?`, id, sealed, stamp, workspace, held)
 			return audit.SCIMTokenRotated, err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO scim_tokens (workspace_id, sealed, created_at) VALUES (?, ?, ?)`, workspace, sealed, stamp)
+		_, err = tx.ExecContext(ctx, `INSERT INTO scim_tokens (workspace_id, token_id, sealed, created_at) VALUES (?, ?, ?, ?)`, workspace, id, sealed, stamp)
 		return audit.SCIMTokenCreated, err
 	})
 	if err != nil {
@@ -123,18 +142,32 @@ func (s *Store) Issue(ctx context.Context, workspace, actor int64) (string, erro
 	return token, nil
 }
 
-func (s *Store) Revoke(ctx context.Context, workspace, actor int64) error {
+func (s *Store) Revoke(ctx context.Context, workspace, actor int64, current string) error {
 	return s.change(ctx, workspace, actor, func(tx *sql.Tx) (string, error) {
-		res, err := tx.ExecContext(ctx, `DELETE FROM scim_tokens WHERE workspace_id = ?`, workspace)
+		held, err := heldID(ctx, tx, workspace)
 		if err != nil {
 			return "", err
 		}
-		n, err := res.RowsAffected()
-		if err != nil || n == 0 {
+		if held == "" {
+			return "", nil
+		}
+		if held != current {
+			return "", ErrTokenChanged
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM scim_tokens WHERE workspace_id = ? AND token_id = ?`, workspace, held); err != nil {
 			return "", err
 		}
 		return audit.SCIMTokenRevoked, nil
 	})
+}
+
+func heldID(ctx context.Context, tx *sql.Tx, workspace int64) (string, error) {
+	var id string
+	err := tx.QueryRowContext(ctx, `SELECT token_id FROM scim_tokens WHERE workspace_id = ?`, workspace).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
 }
 
 func (s *Store) change(ctx context.Context, workspace, actor int64, write func(*sql.Tx) (string, error)) error {

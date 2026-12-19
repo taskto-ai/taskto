@@ -496,7 +496,7 @@ const (
 	CodeWebhookRateLimited                Code = "webhook_rate_limited"
 	CodeWebhookTooLarge                   Code = "webhook_too_large"
 	CodeSCIMTokenRequired                 Code = "scim_token_required"
-	CodeSCIMNotEnabled                    Code = "scim_not_enabled"
+	CodeSCIMTokenChanged                  Code = "scim_token_changed"
 	CodeSCIMRateLimited                   Code = "scim_rate_limited"
 	CodeSCIMTooLarge                      Code = "scim_too_large"
 

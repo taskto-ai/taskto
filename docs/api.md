@@ -479,8 +479,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_message_window_closed` | — | A failed `send_message` entry: WhatsApp answered 4xx with error 131047, more than 24 hours have passed since the customer's last message, and a free-form reply is not allowed then. Taskto does not send approved templates. Nothing was sent, and the entry is not offered a retry. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
 | `webhook_too_large` | 413 | `POST /hooks/{public_id}`: the body is over 256 KiB. |
-| `scim_token_required` | 401 | A SCIM route without the workspace's token, or with a session, an access token or another workspace's token ([SCIM](#scim-provisioning)). |
-| `scim_not_enabled` | 404 | A SCIM route of a workspace that has no SCIM token. |
+| `scim_token_required` | 401 | A SCIM route without the workspace's token, or with a session, an access token or another workspace's token, and also for a workspace that has no token or doesn't exist: the answer is the same for all ([SCIM](#scim-provisioning)). |
+| `scim_token_changed` | 409 | `POST` or `DELETE …/scim/token` named a token that is no longer the current one ([the SCIM token](#the-scim-token)). |
 | `scim_rate_limited` | 429 | A SCIM route: too many requests from this client address, or for this workspace. `Retry-After` says when to try again. |
 | `scim_too_large` | 413 | A SCIM route: the body is over 1 MiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
@@ -10006,10 +10006,15 @@ At most one per workspace, 256 random bits, `scim_` and 43 characters of base64u
 the server key and bound to its workspace. It is shown **once**, in the reply that makes it, and never again: every
 other reply says only `{"token": "set"|"not set"}`. Not cached.
 
-- `GET /api/workspaces/{workspace}/scim/token`: `{"token": "set"|"not set"}`.
-- `POST /api/workspaces/{workspace}/scim/token` (no body): makes the token, or replaces it, which ends the old one at
-  once. `201` with `{"token": "set", "value": "scim_…"}`.
-- `DELETE /api/workspaces/{workspace}/scim/token`: removes it. `200` with `{"token": "not set"}`, also when there was none.
+- `GET /api/workspaces/{workspace}/scim/token`: `{"token": "set"|"not set", "id": "…"}`. The `id` is 16 hex characters, made
+  at random with each token, not secret and not derived from it; it is `""` when there is no token.
+- `POST /api/workspaces/{workspace}/scim/token` with `{"current": "<id>"}`: makes the token, or replaces it, which ends the
+  old one at once. `current` is the `id` the caller last read, `""` for a workspace with no token; the body is required.
+  `201` with `{"token": "set", "value": "scim_…"}`. When the stored `id` is another one (the token was made, replaced or
+  revoked since, even if it was made again), nothing changes and the answer is `409 scim_token_changed`; the check is in
+  the transaction of the change.
+- `DELETE /api/workspaces/{workspace}/scim/token` with `{"current": "<id>"}`: removes it. `200` with
+  `{"token": "not set", "id": ""}`, also when there was none; `409 scim_token_changed` when another token is there.
 
 Workspace admins only, in a browser session: a member gets `403 admin_only`, someone who isn't a member
 `404 workspace_not_found`, an access token `403 token_refused` (even beside a session cookie), and the SCIM token itself
@@ -10025,19 +10030,22 @@ checks run in this order, and each stops the request:
 
 1. At most 600 requests a minute per client address (an IPv6 client counts as its /64): `429 scim_rate_limited` with
    `Retry-After`.
-2. A body over 1 MiB: `413 scim_too_large`.
-3. No token, or one that isn't the workspace's, or a header that isn't a single `Bearer scim_…`: `401 scim_token_required`
-   with `WWW-Authenticate: Bearer`. The token is compared in constant time, as a keyed hash.
-4. A workspace with no token, or a path that doesn't name a workspace: `404 scim_not_enabled`.
-5. At most 1200 requests a minute per workspace, counting only requests that carried its token:
+2. A body over 1 MiB: `413 scim_too_large`. A body of unknown length (chunked) is read up to the cap, and refused at once
+   when it goes over, before the token is looked up.
+3. No token, or one that isn't the workspace's, or a header that isn't a single `Bearer scim_…`, or a workspace that has no
+   token, had one revoked, was deleted, never existed or isn't a number: the same `401 scim_token_required` with
+   `WWW-Authenticate: Bearer`, so the answer doesn't say which workspaces use SCIM. The token is compared in constant
+   time, as a keyed hash.
+4. At most 1200 requests a minute per workspace, counting only requests that carried its token:
    `429 scim_rate_limited`.
 
 Replies are `application/scim+json`, not cached, and errors have the SCIM 2.0 error shape,
 `{"schemas": ["urn:ietf:params:scim:api:messages:2.0:Error"], "status": "401", "detail": "scim_token_required"}`: the
-`detail` is the API's stable code. A path the SCIM surface doesn't serve answers `404 not_found` in the same shape.
+`detail` is the API's stable code. A path the SCIM surface doesn't serve answers `404 not_found` in the same shape, after the checks above. The base path with
+no trailing slash (`/scim/v2/workspaces/{workspace}`, `/scim/v2`) goes through the same checks and is never redirected.
 
-- `GET /scim/v2/workspaces/{workspace}/ServiceProviderConfig`: what is supported (`patch` and `filter`; no bulk, sort, ETag
-  or password change).
+- `GET /scim/v2/workspaces/{workspace}/ServiceProviderConfig`: what is supported: nothing yet (no patch, filter, bulk,
+  sort, ETag or password change), each reported as supported when the route that serves it is.
 
 ## Workspace keys
 

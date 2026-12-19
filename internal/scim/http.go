@@ -50,9 +50,9 @@ type providerConfig struct {
 func configuration() providerConfig {
 	return providerConfig{
 		Schemas: []string{schemaServiceProviderConfig},
-		Patch:   supported{Supported: true},
+		Patch:   supported{},
 		Bulk:    bulkSupport{},
-		Filter:  filterSupport{Supported: true, MaxResults: 200},
+		Filter:  filterSupport{},
 		AuthenticationSchemes: []authenticationScheme{{
 			Type:        "oauthbearertoken",
 			Name:        "Workspace SCIM token",
@@ -64,10 +64,13 @@ func configuration() providerConfig {
 }
 
 func (s *Service) Routes(mux *http.ServeMux) {
-	const base = "/scim/v2/workspaces/{workspace}/"
-	mux.Handle("GET "+base+"ServiceProviderConfig", s.Authenticate(http.HandlerFunc(serviceProviderConfig)))
-	mux.Handle(base, s.Authenticate(http.HandlerFunc(notFound)))
-	mux.Handle("/scim/v2/", s.Authenticate(http.HandlerFunc(notFound)))
+	const base = "/scim/v2/workspaces/{workspace}"
+	mux.Handle("GET "+base+"/ServiceProviderConfig", s.Authenticate(http.HandlerFunc(serviceProviderConfig)))
+	missing := s.Authenticate(http.HandlerFunc(notFound))
+	mux.Handle(base, missing)
+	mux.Handle(base+"/", missing)
+	mux.Handle("/scim/v2", missing)
+	mux.Handle("/scim/v2/", missing)
 }
 
 func serviceProviderConfig(w http.ResponseWriter, _ *http.Request) {
@@ -106,17 +109,37 @@ func reply(w http.ResponseWriter, status int, body any) {
 }
 
 func (s *Service) status(w http.ResponseWriter, r *http.Request) {
-	state, err := s.tokens.State(r.Context(), workspaceOf(r))
+	status, err := s.tokens.State(r.Context(), workspaceOf(r))
 	if err != nil {
 		failed(w, r, err)
 		return
 	}
-	reply(w, http.StatusOK, TokenStatus{Token: state})
+	reply(w, http.StatusOK, status)
+}
+
+type change struct {
+	Current *string `json:"current"`
+}
+
+func readChange(w http.ResponseWriter, r *http.Request) (string, bool) {
+	var body change
+	if !apierr.ReadJSON(w, r, &body, 1<<10) {
+		return "", false
+	}
+	if body.Current == nil || len(*body.Current) > 64 {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "the current token's id is required")
+		return "", false
+	}
+	return *body.Current, true
 }
 
 func (s *Service) issue(w http.ResponseWriter, r *http.Request) {
+	current, ok := readChange(w, r)
+	if !ok {
+		return
+	}
 	u, _ := auth.UserFrom(r.Context())
-	value, err := s.tokens.Issue(r.Context(), workspaceOf(r), u.ID)
+	value, err := s.tokens.Issue(r.Context(), workspaceOf(r), u.ID, current)
 	if err != nil {
 		failed(w, r, err)
 		return
@@ -125,8 +148,12 @@ func (s *Service) issue(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) revoke(w http.ResponseWriter, r *http.Request) {
+	current, ok := readChange(w, r)
+	if !ok {
+		return
+	}
 	u, _ := auth.UserFrom(r.Context())
-	if err := s.tokens.Revoke(r.Context(), workspaceOf(r), u.ID); err != nil {
+	if err := s.tokens.Revoke(r.Context(), workspaceOf(r), u.ID, current); err != nil {
 		failed(w, r, err)
 		return
 	}
@@ -134,6 +161,10 @@ func (s *Service) revoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func failed(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, ErrTokenChanged) {
+		apierr.Write(w, http.StatusConflict, apierr.CodeSCIMTokenChanged, "the SCIM token changed since it was read")
+		return
+	}
 	if errors.Is(err, ErrNotAdmin) {
 		apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 		return

@@ -2223,6 +2223,7 @@ export type ScimTokenIssued = {
 
 export type ScimTokenStatus = {
   token: string
+  id: string
 }
 
 export type SearchCardResult = {

@@ -22,6 +22,7 @@ export function ScimTokenPanel({ workspace }: { workspace: number }) {
   const [confirmDialog, confirm] = useConfirm()
   const [made, setMade] = useState<string | null>(null)
   const isSet = state.data?.token === 'set'
+  const current = state.data?.id ?? ''
 
   const issue = async () => {
     if (isSet) {
@@ -35,7 +36,7 @@ export function ScimTokenPanel({ workspace }: { workspace: number }) {
     }
     let issued: ScimTokenIssued | undefined
     const ok = await action.run(async () => {
-      issued = await api<ScimTokenIssued>(path, { method: 'POST' })
+      issued = await api<ScimTokenIssued>(path, { method: 'POST', body: { current } })
     })
     if (ok && issued) {
       setMade(issued.value)
@@ -52,7 +53,7 @@ export function ScimTokenPanel({ workspace }: { workspace: number }) {
       tone: 'danger',
     })
     if (!yes) return
-    const ok = await action.run(() => api(path, { method: 'DELETE' }))
+    const ok = await action.run(() => api(path, { method: 'DELETE', body: { current } }))
     if (ok) {
       setMade(null)
       toast({ message: t('settings.members.scim.revoked'), tone: 'success' })
