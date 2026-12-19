@@ -42,7 +42,22 @@ type ctxKey int
 const (
 	actorKey ctxKey = iota
 	clientKey
+	provisioningKey
 )
+
+const (
+	ActorUser         = "user"
+	ActorProvisioning = "provisioning"
+)
+
+func AsProvisioningClient(ctx context.Context) context.Context {
+	return context.WithValue(ctx, provisioningKey, true)
+}
+
+func provisioning(ctx context.Context) bool {
+	on, _ := ctx.Value(provisioningKey).(bool)
+	return on
+}
 
 func WithActor(ctx context.Context, user int64) context.Context {
 	return context.WithValue(ctx, actorKey, user)
@@ -98,10 +113,13 @@ func Record(ctx context.Context, x Execer, e Event) error {
 	if err != nil {
 		return fmt.Errorf("audit: %s: %w", e.Action, err)
 	}
-	if e.Actor == 0 {
+	kind := ActorUser
+	if provisioning(ctx) {
+		kind, e.Actor = ActorProvisioning, 0
+	} else if e.Actor == 0 {
 		e.Actor = ActorFrom(ctx)
 	}
-	args := []any{nullID(e.Workspace), nullID(e.Actor), e.Action, e.TargetType, nullID(e.Target), details, nullString(clientFrom(ctx))}
+	args := []any{nullID(e.Workspace), nullID(e.Actor), kind, e.Action, e.TargetType, nullID(e.Target), details, nullString(clientFrom(ctx))}
 	lookup := `NULL`
 	table, known := targetTables[e.TargetType]
 	switch {
@@ -113,8 +131,8 @@ func Record(ctx context.Context, x Execer, e Event) error {
 		args = append(args, e.Target)
 	}
 	_, err = x.ExecContext(ctx, `
-		INSERT INTO audit_events (workspace_id, actor_id, action, target_type, target_id, details, client_addr, target_created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, `+lookup+`)`, args...)
+		INSERT INTO audit_events (workspace_id, actor_id, actor_kind, action, target_type, target_id, details, client_addr, target_created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, `+lookup+`)`, args...)
 	return err
 }
 
@@ -189,6 +207,7 @@ type Row struct {
 	WorkspaceID     *int64         `json:"workspace_id"`
 	ActorID         *int64         `json:"actor_id"`
 	ActorDeleted    bool           `json:"actor_deleted"`
+	ActorKind       string         `json:"actor_kind"`
 	Action          string         `json:"action"`
 	TargetType      string         `json:"target_type"`
 	TargetID        *int64         `json:"target_id"`
@@ -208,7 +227,7 @@ func List(ctx context.Context, db *sql.DB, f Filter) ([]Row, error) {
 	if f.Limit <= 0 {
 		f.Limit = 100
 	}
-	q := `SELECT id, at, workspace_id, actor_id, actor_deleted, action, target_type, target_id, target_deleted, target_created_at, details, client_addr FROM audit_events WHERE 1 = 1`
+	q := `SELECT id, at, workspace_id, actor_id, actor_deleted, actor_kind, action, target_type, target_id, target_deleted, target_created_at, details, client_addr FROM audit_events WHERE 1 = 1`
 	var args []any
 	if f.Workspace != 0 {
 		q += ` AND workspace_id = ?`
@@ -238,7 +257,7 @@ func List(ctx context.Context, db *sql.DB, f Filter) ([]Row, error) {
 func scan(rows *sql.Rows) (Row, error) {
 	var r Row
 	var details string
-	if err := rows.Scan(&r.ID, &r.At, &r.WorkspaceID, &r.ActorID, &r.ActorDeleted, &r.Action, &r.TargetType, &r.TargetID, &r.TargetDeleted, &r.TargetCreatedAt, &details, &r.ClientAddr); err != nil {
+	if err := rows.Scan(&r.ID, &r.At, &r.WorkspaceID, &r.ActorID, &r.ActorDeleted, &r.ActorKind, &r.Action, &r.TargetType, &r.TargetID, &r.TargetDeleted, &r.TargetCreatedAt, &details, &r.ClientAddr); err != nil {
 		return Row{}, err
 	}
 	if err := json.Unmarshal([]byte(details), &r.Details); err != nil {

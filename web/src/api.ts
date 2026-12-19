@@ -810,6 +810,7 @@ export type AuditEntry = {
   action: string
   actor_id: number | null
   actor_deleted: boolean
+  actor_kind: 'user' | 'provisioning'
   target_deleted: boolean
   actor: { name: string; email: string } | null
   target_type: string

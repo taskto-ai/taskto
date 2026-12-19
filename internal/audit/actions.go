@@ -168,6 +168,13 @@ const (
 	SCIMTokenRotated = "scim_token_rotated"
 	SCIMTokenRevoked = "scim_token_revoked"
 
+	SCIMUserCreated = "scim_user_created"
+	SCIMUserUpdated = "scim_user_updated"
+	SCIMUserRemoved = "scim_user_removed"
+	SCIMUserAdopted = "scim_user_adopted"
+	SCIMUserEnabled = "scim_user_enabled"
+	SCIMSyncRefused = "scim_sync_refused"
+
 	AgentPolicyChanged = "agent_policy_changed"
 )
 
