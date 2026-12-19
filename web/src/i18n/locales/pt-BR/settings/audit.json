@@ -269,6 +269,7 @@
         "effective_from": "Vale a partir de",
         "workspace_default": "Limite padrão do espaço de trabalho",
         "cleared": "Limite removido",
+        "unlimited": "Isento do limite padrão",
         "freed_bytes": "Bytes liberados",
         "purge_days": "Dias até a limpeza",
         "sequence": "Sequência do catálogo",

@@ -266,6 +266,7 @@ export const AUDIT_DETAILS = [
   'effective_from',
   'workspace_default',
   'cleared',
+  'unlimited',
   'models',
   'webhook_secret_changed',
   'webhook_secret_set',
