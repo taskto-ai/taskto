@@ -307,8 +307,7 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request, accounts *aut
 		s.callbackFailure(w, r, accounts, userID, ErrConsentState)
 		return
 	}
-	workspace, ok := s.Pending(state, userID, session)
-	if !ok {
+	if _, ok = s.Pending(state, userID, session); !ok {
 		s.callbackFailure(w, r, accounts, userID, ErrConsentState)
 		return
 	}
@@ -322,7 +321,8 @@ func (s *Service) callback(w http.ResponseWriter, r *http.Request, accounts *aut
 		view.Lang = "pt-BR"
 	}
 	if finish {
-		if workspace, err = s.Finish(r.Context(), state, userID, session, code); err != nil {
+		workspace, err := s.Finish(r.Context(), state, userID, session, code)
+		if err != nil {
 			s.callbackFailure(w, r, accounts, userID, err)
 			return
 		}

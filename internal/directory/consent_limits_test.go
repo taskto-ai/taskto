@@ -14,10 +14,9 @@ import (
 	"taskto.ai/taskto/internal/directory/testgoogle"
 )
 
-const (
-	otherRefreshToken = "fake-refresh-token-0009"
-	otherClientID     = "987654321098-otherclientotherclient.apps.googleusercontent.com"
-)
+const otherRefreshToken = "fake-refresh-token-0009"
+
+const otherClientID = "987654321098-otherclientotherclient.apps.googleusercontent.com"
 
 func otherCredentials() directory.Credentials {
 	c := credentials()
