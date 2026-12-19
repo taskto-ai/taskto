@@ -8006,6 +8006,64 @@ member of a workspace still reads nothing of it, and every `/api/workspaces/{wor
 that workspace stays `404` for them. A workspace created or emptied while a request runs shows as
 that statement saw it. `workspaces` is `[]`, never `null`, when there are none.
 
+### Organization
+
+A server may have one organization, which groups some of its workspaces. It changes nobody's access: a
+workspace joining or leaving it changes no member, role, space or token, and the organization and its
+org admins read no space, document, board, app or conversation. An org admin is a person the
+[operator](#operators) names, who manages the membership of the organization's workspaces; the operator is not one unless the operator grants themselves the
+role. These routes are for [operators](#operators) only (a member gets `403` `admin_only`, an admin of a
+workspace someone made later `403` `operator_only`, an outsider `404`, no login `401`), with a browser
+session: an access token is `403` `token_refused`. The workspace in the URL is only the one the operator is
+an admin of. Every reply is `no-store`.
+
+#### `GET /api/workspaces/{workspace}/organization`
+
+```json
+{
+  "organization": {"id": 1, "name": "Acme", "created_at": "2026-12-18T09:00:00.000Z"},
+  "workspaces": [
+    {"id": 1, "name": "One", "in_organization": true},
+    {"id": 2, "name": "Finance", "in_organization": false}
+  ],
+  "admins": [{"user_id": 3, "name": "Dana", "email": "dana@example.com", "granted_at": "2026-12-18T09:05:00.000Z"}]
+}
+```
+
+`organization` is `null` (with `workspaces` and `admins` `[]`) while the server has none. `workspaces` lists
+every workspace of the server with its id, name and whether it is in the organization, the same names the
+[workspace directory](#get-apiworkspacesworkspaceworkspace-directory) shows, so the operator can choose
+which to add.
+
+#### `POST /api/workspaces/{workspace}/organization`
+
+Body `{"name": "Acme"}` (1 to 100 characters, trimmed). `201` with the reply of the `GET`. A server has one
+organization: a second is `409` `organization_exists`. A bad name is `400` `organization_name_length`.
+Audited as `organization_created`, in the setup workspace's log.
+
+#### `PUT` and `DELETE /api/workspaces/{workspace}/organization/workspaces/{target}`
+
+Adds the workspace `target` to the organization, or takes it out. `204`. Doing it again is `204` and
+records nothing. `404` `organization_not_found` when the server has no organization yet, `404`
+`workspace_not_found` for a workspace that doesn't exist. A workspace is in at most one organization.
+Audited as `organization_workspace_added` and `organization_workspace_removed`, in the target
+workspace's own log.
+
+#### `POST /api/workspaces/{workspace}/organization/admins`
+
+Body `{"email": "dana@example.com"}`. Grants the org admin role to the account with that address, which
+must be enabled and a member of at least one of the organization's workspaces: any other address, and an
+address of no account, is `404` `member_not_found`, so the answer says nothing more than that. `201` with
+the admin (`user_id`, `name`, `email`, `granted_at`), or `200` when the person already was one (nothing is
+recorded). The operator may name their own address. Audited as `organization_admin_granted`, in the setup
+workspace's log.
+
+#### `DELETE /api/workspaces/{workspace}/organization/admins/{user}`
+
+Takes the role from `user`: `204`, or `404` `member_not_found` for someone who isn't an org admin. Audited
+as `organization_admin_removed`, in the setup workspace's log. Removing the last org admin is allowed:
+the organization and the operator's other powers stay.
+
 ### `GET /healthz/backup`
 
 No login, for outside monitoring: `200` while backups are on time (`ok`, `pending`,

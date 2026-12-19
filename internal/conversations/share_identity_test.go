@@ -53,7 +53,7 @@ func TestAReadInProgressWritesNothingOfAConversationThatLostItsID(t *testing.T) 
 			e.shareWith(admin, ws, conv.ID, reader)
 			var once sync.Once
 			e.rt.onRead = func(got string) {
-				if got == op {
+				if got == readOf(op) {
 					once.Do(func() { e.replaceConversation(conv.ID, ws, other, reader) })
 				}
 			}
@@ -81,4 +81,11 @@ func TestAnAdmittedRosterReadRefusesAViewerWhoWasUnshared(t *testing.T) {
 	if got, err := e.svc.members(t.Context(), admitted); err == nil {
 		t.Fatalf("the roster of a viewer who was unshared = %+v, want a refusal", got)
 	}
+}
+
+func readOf(op string) string {
+	if op == "messages" {
+		return "entries"
+	}
+	return op
 }

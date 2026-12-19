@@ -156,6 +156,12 @@ const (
 
 	UsagePricesChanged = "usage_prices_changed"
 
+	OrganizationCreated          = "organization_created"
+	OrganizationWorkspaceAdded   = "organization_workspace_added"
+	OrganizationWorkspaceRemoved = "organization_workspace_removed"
+	OrganizationAdminGranted     = "organization_admin_granted"
+	OrganizationAdminRemoved     = "organization_admin_removed"
+
 	SCIMTokenCreated = "scim_token_created"
 	SCIMTokenRotated = "scim_token_rotated"
 	SCIMTokenRevoked = "scim_token_revoked"
@@ -181,4 +187,5 @@ const (
 	TargetCollectionLink = "collection_link"
 	TargetPersonalKey    = "personal_key"
 	TargetRoutine        = "routine"
+	TargetOrganization   = "organization"
 )

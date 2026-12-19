@@ -283,6 +283,12 @@ var schemas = map[string]map[string]kind{
 
 	UsagePricesChanged: {"version": number, "currency": currencyCode, "models": number, "effective_from": isoDate},
 
+	OrganizationCreated:          {},
+	OrganizationWorkspaceAdded:   {},
+	OrganizationWorkspaceRemoved: {},
+	OrganizationAdminGranted:     {},
+	OrganizationAdminRemoved:     {},
+
 	AgentPolicyChanged: {
 		"version": number, "fields": someOf("denied_classes", "allowed_models", "deny_personal_providers", "deny_personal_cli_logins", "allow_all", "denied_spaces"),
 		"denied_classes": someOf("read", "write", "destructive", "external", "browser", "computer"), "allowed_models": number, "denied_spaces": number,

@@ -87,6 +87,7 @@ var targetTables = map[string]string{
 	TargetCollectionLink: "collection_links",
 	TargetPersonalKey:    "personal_keys",
 	TargetRoutine:        "routines",
+	TargetOrganization:   "organizations",
 }
 
 func Record(ctx context.Context, x Execer, e Event) error {

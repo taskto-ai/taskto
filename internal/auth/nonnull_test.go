@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -28,4 +29,22 @@ func TestMeWorkspacesAreNeverNil(t *testing.T) {
 	rec := e.client().do(http.MethodPost, "/api/login", map[string]string{"email": "owner@example.com", "password": ownerPassword})
 	expect(t, rec, http.StatusOK)
 	nonnull.Require(t, decode[Me](t, rec))
+}
+
+func TestOrganizationListsAreNeverNil(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, ws := e.setup()
+	path := fmt.Sprintf("/api/workspaces/%d/organization", ws)
+	empty := decode[OrganizationState](t, owner.do(http.MethodGet, path, nil))
+	if empty.Organization != nil {
+		t.Fatalf("organization = %+v", empty.Organization)
+	}
+	nonnull.Require(t, empty)
+
+	expect(t, owner.do(http.MethodPost, path, map[string]string{"name": "Acme"}), http.StatusCreated)
+	made := decode[OrganizationState](t, owner.do(http.MethodGet, path, nil))
+	if made.Organization == nil || len(made.Workspaces) != 1 || len(made.Admins) != 0 {
+		t.Fatalf("state = %+v", made)
+	}
+	nonnull.Require(t, made)
 }

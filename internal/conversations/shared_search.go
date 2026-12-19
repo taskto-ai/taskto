@@ -48,6 +48,7 @@ type SharedSearchPiece struct {
 
 type sharedCandidate struct {
 	id, owner, agent, revision  int64
+	hold                        int64
 	role, added, title, updated string
 	archived                    bool
 }
@@ -56,6 +57,7 @@ func sharedCandidates(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, user, workspace, before int64) ([]sharedCandidate, error) {
 	rows, err := q.QueryContext(ctx, `SELECT c.id, c.owner_id, c.agent_id, rv.revision,
+		CASE WHEN c.owner_only_scan = 1 THEN 1 ELSE coalesce(c.reader_hold_from, 0) END,
 		m.role, m.added_at, c.title, c.updated_at, c.archived_at IS NOT NULL `+reachFrom+`
 		JOIN search_conversation_revisions rv ON rv.conversation_id = c.id
 		WHERE `+reachWhere+` AND m.user_id = ?1 AND c.owner_id <> ?1 AND (?3 = 0 OR c.id < ?3)
@@ -67,7 +69,7 @@ func sharedCandidates(ctx context.Context, q interface {
 	var out []sharedCandidate
 	for rows.Next() {
 		var c sharedCandidate
-		if err := rows.Scan(&c.id, &c.owner, &c.agent, &c.revision, &c.role, &c.added, &c.title, &c.updated, &c.archived); err != nil {
+		if err := rows.Scan(&c.id, &c.owner, &c.agent, &c.revision, &c.hold, &c.role, &c.added, &c.title, &c.updated, &c.archived); err != nil {
 			return nil, err
 		}
 		out = append(out, c)
@@ -78,7 +80,7 @@ func sharedCandidates(ctx context.Context, q interface {
 func sharedVersion(rows []sharedCandidate) string {
 	h := sha256.New()
 	for _, c := range rows {
-		fmt.Fprintf(h, "%d:%d:%d:%d:%s:%s\n", c.id, c.owner, c.agent, c.revision, c.role, c.added)
+		fmt.Fprintf(h, "%d:%d:%d:%d:%d:%s:%s\n", c.id, c.owner, c.agent, c.revision, c.hold, c.role, c.added)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -166,7 +168,7 @@ func (s *Service) searchSharedMessages(ctx context.Context, user, workspace int6
 				page.Incomplete = true
 				continue
 			}
-			found, err := sharedHistorySnippet(wait, rt, c.agent, match)
+			found, err := sharedHistorySnippet(wait, rt, c.agent, c.hold, match)
 			if err != nil || wait.Err() != nil {
 				page.Incomplete = true
 			} else {
@@ -184,7 +186,7 @@ func (s *Service) searchSharedMessages(ctx context.Context, user, workspace int6
 	return nil
 }
 
-func sharedHistorySnippet(ctx context.Context, rt Runtime, agentID int64, match *regexp.Regexp) ([]SharedSearchPiece, error) {
+func sharedHistorySnippet(ctx context.Context, rt Runtime, agentID, hold int64, match *regexp.Regexp) ([]SharedSearchPiece, error) {
 	var before int64
 	for {
 		raw, err := rt.Entries(ctx, agentID, before, maxPageEntries)
@@ -203,7 +205,7 @@ func sharedHistorySnippet(ctx context.Context, rt Runtime, agentID int64, match 
 			return nil, ErrNoTranscript
 		}
 		for _, entry := range slices.Backward(page.Entries) {
-			texts, err := searchableTexts(entry)
+			texts, err := searchableTexts(entry, hold)
 			if err != nil {
 				return nil, err
 			}
@@ -220,8 +222,8 @@ func sharedHistorySnippet(ctx context.Context, rt Runtime, agentID int64, match 
 	}
 }
 
-func searchableTexts(raw json.RawMessage) ([]string, error) {
-	messages, err := readableMessages(raw)
+func searchableTexts(raw json.RawMessage, hold int64) ([]string, error) {
+	messages, err := readableMessages(raw, hold)
 	texts := make([]string, len(messages))
 	for i, m := range messages {
 		texts[i] = m.Text
@@ -229,8 +231,9 @@ func searchableTexts(raw json.RawMessage) ([]string, error) {
 	return texts, err
 }
 
-func readableMessages(raw json.RawMessage) ([]agentrt.Message, error) {
+func readableMessages(raw json.RawMessage, hold int64) ([]agentrt.Message, error) {
 	var entry struct {
+		ID    int64           `json:"id"`
 		Kind  string          `json:"kind"`
 		Data  json.RawMessage `json:"data"`
 		Model []struct {
@@ -256,9 +259,11 @@ func readableMessages(raw json.RawMessage) ([]agentrt.Message, error) {
 	if entry.Kind == compactionKind {
 		return out, nil
 	}
+	replyHeld := hold > 0 && entry.ID >= hold
 	for _, m := range entry.Model {
 		switch {
 		case m.Role != "user" && m.Role != "assistant":
+		case m.Role == "assistant" && replyHeld:
 		case m.Role == "user" && input.Text != nil:
 			out = append(out, agentrt.Message{Role: m.Role, Text: *input.Text})
 		case m.Role == "user" && (len(input.Attached) != 0 || len(input.Files) != 0 || input.Private):
@@ -269,32 +274,15 @@ func readableMessages(raw json.RawMessage) ([]agentrt.Message, error) {
 	return out, nil
 }
 
-func (s *Service) holdsOwnerOnlyResults(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
-	if held, err := holdsOwnerOnly(ctx, s.db, c.ID); held || err != nil {
-		return held, err
-	}
-	return s.matchEntries(ctx, rt, c, func(_ context.Context, e entryView) (bool, error) {
-		return e.readsFileSource(), nil
-	})
-}
-
 func (s *Service) readerMessages(ctx context.Context, rt Runtime, c Conversation) ([]agentrt.Message, error) {
-	private, err := s.holdsOwnerOnlyResults(ctx, rt, c)
-	if err != nil {
-		return nil, err
-	}
-	if !private {
-		msgs, err := rt.Messages(ctx, c.agentID)
-		return withoutToolResults(msgs), err
-	}
 	return s.entryMessages(ctx, rt, c)
 }
 
-func withoutToolResults(msgs []agentrt.Message) []agentrt.Message {
-	return slices.DeleteFunc(slices.Clone(msgs), func(m agentrt.Message) bool { return m.Role == "toolResult" })
-}
-
 func (s *Service) entryMessages(ctx context.Context, rt Runtime, c Conversation) ([]agentrt.Message, error) {
+	hold, err := readerHold(ctx, s.db, c.ID)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, s.exportTimeout)
 	defer cancel()
 	var newestFirst []agentrt.Message
@@ -305,7 +293,7 @@ func (s *Service) entryMessages(ctx context.Context, rt Runtime, c Conversation)
 			return nil, err
 		}
 		for _, raw := range slices.Backward(entries) {
-			messages, err := readableMessages(raw)
+			messages, err := readableMessages(raw, hold)
 			if err != nil {
 				return nil, err
 			}

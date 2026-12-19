@@ -68,7 +68,7 @@ func TestAReadInProgressWritesNothingAfterAccessEnds(t *testing.T) {
 			e.shareWith(owner, ws, conv.ID, reader)
 			var once sync.Once
 			e.rt.onRead = func(got string) {
-				if got == op {
+				if got == readOf(op) {
 					once.Do(func() {
 						admin.expect(http.StatusNoContent, http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/members/%d", ws, reader.id), nil)
 					})

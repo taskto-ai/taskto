@@ -46,7 +46,7 @@ func ownerOnlyPolicyOf(name string, args json.RawMessage) *ownerOnlyPolicy {
 		return &ownerOnlyPolicy{refusal: fileSourcesRefusal}
 	case conversations.IsFileSourceTool(name):
 		return &ownerOnlyPolicy{refusal: fileSourcesRefusal, marks: true}
-	case conversations.IsBrowserPageTool(name) && usesPersonalBrowser(args):
+	case conversations.IsBrowserPageTool(name) && conversations.UsesPersonalBrowser(args):
 		return &ownerOnlyPolicy{refusal: browserRefusal, marks: true}
 	}
 	return nil
