@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/audit/audittest"
+	"taskto.ai/taskto/internal/providers"
 )
 
 func (s *stack) agentPolicyPath(ws int64) string {
@@ -18,12 +20,16 @@ func (s *stack) agentPolicyPath(ws int64) string {
 func agentPolicyBody(version int, mod func(map[string]any)) map[string]any {
 	body := map[string]any{
 		"version": version, "denied_classes": []string{}, "allowed_models": []string{}, "deny_personal_providers": false,
-		"deny_personal_cli_logins": false, "allow_all": "owner_may", "denied_spaces": []int64{},
+		"deny_personal_cli_logins": false, "allow_all": "owner_may", "denied_spaces": []map[string]int64{},
 	}
 	if mod != nil {
 		mod(body)
 	}
 	return body
+}
+
+func (s *stack) spaceRef(space int64) map[string]int64 {
+	return map[string]int64{"id": space, "generation": s.scalar(`SELECT generation FROM spaces WHERE id = ?`, space)}
 }
 
 func (s *stack) agentPolicyEvents() int64 {
@@ -89,12 +95,12 @@ func TestAnAdminReadsAndWritesTheAgentPolicyAndItIsAudited(t *testing.T) {
 		b["allowed_models"] = []string{"team/fast"}
 		b["deny_personal_cli_logins"] = true
 		b["allow_all"] = "never"
-		b["denied_spaces"] = []int64{s.secret}
+		b["denied_spaces"] = []map[string]int64{s.spaceRef(s.secret)}
 	}))
 	if code != http.StatusOK || saved["version"] != float64(1) || saved["updated_at"] == nil || saved["allow_all"] != "never" || saved["deny_personal_cli_logins"] != true {
 		t.Fatalf("saved = %d %v", code, saved)
 	}
-	if got := fmt.Sprint(saved["denied_classes"], saved["allowed_models"], saved["denied_spaces"]); got != fmt.Sprint([]any{"computer", "destructive"}, []any{"team/fast"}, []any{float64(s.secret)}) {
+	if got := fmt.Sprint(saved["denied_classes"], saved["allowed_models"], saved["denied_spaces"]); got != fmt.Sprint([]any{"computer", "destructive"}, []any{"team/fast"}, []any{map[string]any{"id": float64(s.secret), "generation": float64(s.spaceRef(s.secret)["generation"])}}) {
 		t.Fatalf("lists = %s", got)
 	}
 	code, again := s.browser(s.alice.cookie, http.MethodGet, path, nil)
@@ -122,7 +128,7 @@ func TestAnAdminReadsAndWritesTheAgentPolicyAndItIsAudited(t *testing.T) {
 		b["allowed_models"] = []string{"team/fast"}
 		b["deny_personal_cli_logins"] = true
 		b["allow_all"] = "never"
-		b["denied_spaces"] = []int64{s.secret}
+		b["denied_spaces"] = []map[string]int64{s.spaceRef(s.secret)}
 	})); code != http.StatusOK || same["version"] != float64(1) || s.agentPolicyEvents() != 1 {
 		t.Fatalf("saving it again = %d %v, %d events", code, same, s.agentPolicyEvents())
 	}
@@ -151,7 +157,12 @@ func TestAnInvalidAgentPolicyIs400WithAReasonAndRecordsNothing(t *testing.T) {
 		"unknown_class": func(b map[string]any) { b["denied_classes"] = []string{"magic"} },
 		"model":         func(b map[string]any) { b["allowed_models"] = []string{""} },
 		"allow_all":     func(b map[string]any) { b["allow_all"] = "maybe" },
-		"space":         func(b map[string]any) { b["denied_spaces"] = []int64{s.alicePrivate2} },
+		"space_changed": func(b map[string]any) {
+			ref := s.spaceRef(s.secret)
+			ref["generation"]++
+			b["denied_spaces"] = []map[string]int64{ref}
+		},
+		"space":         func(b map[string]any) { b["denied_spaces"] = []map[string]int64{s.spaceRef(s.alicePrivate2)} },
 		"missing_field": func(b map[string]any) { delete(b, "denied_spaces") },
 	} {
 		code, got := s.browser(s.alice.cookie, http.MethodPut, path, agentPolicyBody(0, mod))
@@ -196,7 +207,7 @@ func TestASavedAgentPolicyGrantsNoAccessToAnything(t *testing.T) {
 	}
 
 	if code, got := s.browser(s.alice.cookie, http.MethodPut, path, agentPolicyBody(1, func(b map[string]any) {
-		b["denied_spaces"] = []int64{s.secret}
+		b["denied_spaces"] = []map[string]int64{s.spaceRef(s.secret)}
 		b["denied_classes"] = []string{"read", "write", "destructive", "external", "browser", "computer"}
 	})); code != http.StatusOK {
 		t.Fatalf("%d %v", code, got)
@@ -206,5 +217,58 @@ func TestASavedAgentPolicyGrantsNoAccessToAnything(t *testing.T) {
 	}
 	if code, _ := s.browser(s.carol.cookie, http.MethodGet, secret, nil); code != http.StatusOK {
 		t.Fatalf("the policy took a member's own access to a space away: %d", code)
+	}
+}
+
+func TestTheSpacesAnAdminMayDenyAreTheSharedSpacesWithTheirGeneration(t *testing.T) {
+	s := newStack(t)
+	path := s.agentPolicyPath(s.one) + "/spaces"
+	code, got := s.browser(s.alice.cookie, http.MethodGet, path, nil)
+	spaces, _ := got["spaces"].([]any)
+	if code != http.StatusOK || len(spaces) == 0 {
+		t.Fatalf("%d %v", code, got)
+	}
+	want := s.spaceRef(s.secret)
+	var found bool
+	for _, raw := range spaces {
+		space, _ := raw.(map[string]any)
+		if space["id"] == float64(s.alice.private) || space["id"] == float64(s.alicePrivate2) {
+			t.Fatalf("a private space is offered: %v", space)
+		}
+		if space["id"] == float64(want["id"]) {
+			found = space["generation"] == float64(want["generation"])
+		}
+	}
+	if !found {
+		t.Fatalf("the shared space is not offered with its generation: %v", spaces)
+	}
+	s.refused(s.bob.cookie, http.MethodGet, path, nil, http.StatusForbidden, "admin_only")
+	s.refused("", http.MethodGet, path, nil, http.StatusUnauthorized, "not_logged_in")
+	token, _ := s.newToken(s.alice.cookie, s.one, "agent")
+	if code, reply := s.api(token, http.MethodGet, path, nil); code != http.StatusForbidden || reply["code"] != "token_refused" {
+		t.Fatalf("a token reads the spaces: %d %v", code, reply)
+	}
+}
+
+func TestTheLongestValidAgentPolicyIsSavedByTheRouteAndNeverFails(t *testing.T) {
+	s := newStack(t)
+	path := s.agentPolicyPath(s.one)
+	models := make([]string, agentpolicy.MaxModels)
+	for i := range models {
+		number := fmt.Sprint(i)
+		models[i] = strings.Repeat("<", providers.MaxModelUnits-len(number)) + number
+	}
+	code, got := s.browser(s.alice.cookie, http.MethodPut, path, agentPolicyBody(0, func(b map[string]any) { b["allowed_models"] = models }))
+	if code != http.StatusOK {
+		t.Fatalf("a valid policy = %d %v", code, got)
+	}
+	separators := make([]string, agentpolicy.MaxModels)
+	for i := range separators {
+		number := fmt.Sprint(i)
+		separators[i] = strings.Repeat("\u2028", providers.MaxModelUnits-len(number)) + number
+	}
+	code, got = s.browser(s.alice.cookie, http.MethodPut, path, agentPolicyBody(1, func(b map[string]any) { b["allowed_models"] = separators }))
+	if code != http.StatusOK || got["version"] != float64(2) {
+		t.Fatalf("line separators = %d %v", code, got)
 	}
 }

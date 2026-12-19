@@ -7,14 +7,26 @@ import (
 	"log/slog"
 	"net/http"
 
+	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 )
 
-const maxBody = 64 << 10
+const maxBody = 512 << 10
 
-func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
+type SpaceChoice struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	Generation int64  `json:"generation"`
+}
+
+type SpaceChoices struct {
+	Spaces []SpaceChoice `json:"spaces" apitypes:"nonnull"`
+}
+
+func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *access.Checker) {
 	const path = "/api/workspaces/{workspace}/agent-policy"
+	mux.Handle("GET "+path+"/spaces", accounts.RequireAdmin(s.handleSpaces(spaces)))
 	mux.Handle("GET "+path, accounts.RequireAdmin(http.HandlerFunc(s.handleGet)))
 	mux.Handle("PUT "+path, accounts.RequireAdmin(http.HandlerFunc(s.handlePut)))
 }
@@ -40,6 +52,24 @@ func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *Service) handleSpaces(spaces *access.Checker) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		workspace, admin := caller(r)
+		all, err := spaces.Manageable(r.Context(), admin, workspace)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		out := SpaceChoices{Spaces: []SpaceChoice{}}
+		for _, sp := range all {
+			if sp.Kind == access.Shared {
+				out.Spaces = append(out.Spaces, SpaceChoice{ID: sp.ID, Name: sp.Name, Generation: sp.Generation})
+			}
+		}
+		writeJSON(w, http.StatusOK, out)
+	})
 }
 
 func (s *Service) handlePut(w http.ResponseWriter, r *http.Request) {

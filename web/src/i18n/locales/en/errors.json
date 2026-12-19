@@ -123,11 +123,12 @@
       "missing_field": "a setting is missing",
       "version": "the version isn’t valid",
       "unknown_class": "a tool class isn’t one the agent has",
-      "model": "a model name is empty, too long or has spaces",
+      "model": "a model name is empty, too long or has control characters",
       "too_many_models": "the model list is too long",
       "allow_all": "the allow-everything limit isn’t one of the choices",
       "too_many_spaces": "too many spaces are listed",
-      "space": "a listed space isn’t a shared space of this workspace"
+      "space": "a listed space isn’t a shared space of this workspace",
+      "space_changed": "a listed space was replaced since you opened this page: reload it and choose the space again"
     },
     "record_collection_not_found": "That collection isn’t there any more, or you can’t see it.",
     "record_collection_exists": "There is already a collection with that name here.",

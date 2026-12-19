@@ -24,4 +24,5 @@ func TestAgentPolicyListsAreNeverNil(t *testing.T) {
 	}
 	nonnull.Require(t, saved)
 	nonnull.Require(t, Changed{Current: saved})
+	nonnull.Require(t, SpaceChoices{Spaces: []SpaceChoice{}})
 }

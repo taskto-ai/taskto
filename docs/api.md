@@ -8050,13 +8050,24 @@ Replies are never cached. Nothing enforces the policy yet.
   "deny_personal_providers": true,
   "deny_personal_cli_logins": false,
   "allow_all": "never",
-  "denied_spaces": [12],
+  "denied_spaces": [{"id": 12, "generation": 40}],
   "updated_at": "2026-12-18T10:00:00.000Z"
 }
 ```
 
 A workspace with no policy answers `version` 0, empty lists, both switches off, `allow_all` `owner_may` and a null
 `updated_at`. `denied_spaces` lists the spaces that still exist with the generation they had when they were denied.
+The whole policy is read in one statement, so the `version` and every list are always of the same saved policy,
+never a mix of two.
+
+### `GET /api/workspaces/{workspace}/agent-policy/spaces`
+
+```json
+{"spaces": [{"id": 12, "name": "Team", "generation": 40}]}
+```
+
+The shared spaces of the workspace an admin may deny, each with the `generation` that a `denied_spaces` entry of the
+`PUT` carries. Private spaces are never listed.
 
 ### `PUT /api/workspaces/{workspace}/agent-policy`
 
@@ -8072,10 +8083,18 @@ client read: `0` when there was no policy. The lists are sorted and made unique.
   transaction, which reads the caller's admin role again, so an admin demoted after the request began changes
   nothing: `403 admin_only`.
 - `400` `agent_policy_invalid` has the `reason` as a parameter: `missing_field`, `version`, `unknown_class`, `model`
-  (empty, over 256 characters, or with spaces or control characters), `too_many_models` (over 200),
-  `allow_all` (not `owner_may` or `never`), `too_many_spaces` (over 200) or `space` (not a shared space of this
-  workspace, which also covers private spaces and spaces of other workspaces). Unknown fields are
-  `400 invalid_json`.
+  (empty, not UTF-8, over 256 UTF-16 code units or with control characters: the rule of a provider account's model
+  ids, `providers.ValidModelID`, which `Admit` applies too), `too_many_models` (over 200), `allow_all` (not
+  `owner_may` or `never`), `too_many_spaces` (over 200), `space` (not a shared space of this workspace, which also
+  covers private spaces, spaces of other workspaces, a generation that isn't positive and one ID listed with two
+  generations) or `space_changed` (the space has that ID but not that generation: it was removed and another got the
+  ID, so a page opened before can't deny the new space). Unknown fields are `400 invalid_json`. A body may be up to
+  512 KiB, which holds the longest valid policy even when every character of every model is written as a `\uXXXX`
+  escape; the longest valid list of models is stored as 307801 characters, which migration 0311's check allows, so a
+  valid request never fails with a server error.
+
+A `denied_spaces` entry is `{"id", "generation"}`, as the `GET` and the spaces list above give it. The generation is
+checked again in the write's transaction.
 
 ## Setup checklist
 

@@ -36,7 +36,7 @@ export type AgentPolicy = {
   deny_personal_providers: boolean
   deny_personal_cli_logins: boolean
   allow_all: string
-  denied_spaces: number[]
+  denied_spaces: AgentpolicySpaceRef[]
   updated_at: string | null
 }
 
@@ -44,6 +44,10 @@ export type AgentPolicyChanged = {
   error: string
   code: string
   current: AgentPolicy
+}
+
+export type AgentPolicySpaces = {
+  spaces: AgentpolicySpaceChoice[]
 }
 
 export type AgentPrivateMark = {
@@ -54,6 +58,17 @@ export type AgentPrivateMark = {
 
 export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
+}
+
+export type AgentpolicySpaceChoice = {
+  id: number
+  name: string
+  generation: number
+}
+
+export type AgentpolicySpaceRef = {
+  id: number
+  generation: number
 }
 
 export type ApitypesReleaseNote = {

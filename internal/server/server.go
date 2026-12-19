@@ -138,10 +138,10 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			return ok, err
 		},
 	}).Routes(mux, accounts)
-	agentpolicy.New(sqlDB).Routes(mux, accounts)
 	desks := desk.New(sqlDB)
 	desks.Routes(mux, accounts)
 	spaces := access.New(sqlDB, accounts)
+	agentpolicy.New(sqlDB).Routes(mux, accounts, spaces)
 	spaces.Routes(mux)
 	if opts.Live != nil {
 		opts.Live.UseSessions(accounts.WatchSession)

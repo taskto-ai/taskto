@@ -123,11 +123,12 @@
       "missing_field": "falta uma configuração",
       "version": "a versão não é válida",
       "unknown_class": "uma classe de ferramenta não existe no agente",
-      "model": "o nome de um modelo está vazio, é longo demais ou tem espaços",
+      "model": "o nome de um modelo está vazio, é longo demais ou tem caracteres de controle",
       "too_many_models": "a lista de modelos é longa demais",
       "allow_all": "o limite de permitir tudo não é uma das opções",
       "too_many_spaces": "há espaços demais na lista",
-      "space": "um espaço da lista não é um espaço compartilhado deste espaço de trabalho"
+      "space": "um espaço da lista não é um espaço compartilhado deste espaço de trabalho",
+      "space_changed": "um espaço da lista foi substituído desde que você abriu esta página: recarregue e escolha o espaço de novo"
     },
     "record_collection_not_found": "Essa coleção não existe mais, ou você não tem acesso a ela.",
     "record_collection_exists": "Já existe uma coleção com esse nome aqui.",

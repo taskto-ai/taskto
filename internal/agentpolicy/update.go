@@ -1,20 +1,22 @@
 package agentpolicy
 
 import (
+	"cmp"
 	"net/http"
 	"slices"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/providers"
 )
 
 type Update struct {
-	Version               *int64    `json:"version"`
-	DeniedClasses         *[]string `json:"denied_classes"`
-	AllowedModels         *[]string `json:"allowed_models"`
-	DenyPersonalProviders *bool     `json:"deny_personal_providers"`
-	DenyPersonalCLILogins *bool     `json:"deny_personal_cli_logins"`
-	AllowAll              *string   `json:"allow_all"`
-	DeniedSpaces          *[]int64  `json:"denied_spaces"`
+	Version               *int64      `json:"version"`
+	DeniedClasses         *[]string   `json:"denied_classes"`
+	AllowedModels         *[]string   `json:"allowed_models"`
+	DenyPersonalProviders *bool       `json:"deny_personal_providers"`
+	DenyPersonalCLILogins *bool       `json:"deny_personal_cli_logins"`
+	AllowAll              *string     `json:"allow_all"`
+	DeniedSpaces          *[]SpaceRef `json:"denied_spaces"`
 }
 
 type InvalidReason string
@@ -28,6 +30,7 @@ const (
 	InvalidAllowAll      InvalidReason = "allow_all"
 	InvalidTooManySpaces InvalidReason = "too_many_spaces"
 	InvalidSpace         InvalidReason = "space"
+	InvalidSpaceChanged  InvalidReason = "space_changed"
 )
 
 type InvalidError struct{ Reason InvalidReason }
@@ -64,7 +67,7 @@ func (u Update) check() (checked, error) {
 		return checked{}, &InvalidError{InvalidTooManyModels}
 	}
 	for _, m := range *u.AllowedModels {
-		if !modelRe.MatchString(m) {
+		if !providers.ValidModelID(m) {
 			return checked{}, &InvalidError{InvalidModel}
 		}
 	}
@@ -78,19 +81,29 @@ func (u Update) check() (checked, error) {
 	if len(*u.DeniedSpaces) > MaxSpaces {
 		return checked{}, &InvalidError{InvalidTooManySpaces}
 	}
-	for _, id := range *u.DeniedSpaces {
-		if id <= 0 {
+	for _, ref := range *u.DeniedSpaces {
+		if ref.ID <= 0 || ref.Generation <= 0 {
 			return checked{}, &InvalidError{InvalidSpace}
 		}
 	}
-	rules.DeniedSpaces = sortedUnique(*u.DeniedSpaces)
+	spaces := slices.Clone(*u.DeniedSpaces)
+	slices.SortFunc(spaces, func(a, b SpaceRef) int {
+		return cmp.Or(cmp.Compare(a.ID, b.ID), cmp.Compare(a.Generation, b.Generation))
+	})
+	spaces = slices.Compact(spaces)
+	for i := 1; i < len(spaces); i++ {
+		if spaces[i].ID == spaces[i-1].ID {
+			return checked{}, &InvalidError{InvalidSpace}
+		}
+	}
+	rules.DeniedSpaces = spaces
 	return checked{version: *u.Version, rules: rules}, nil
 }
 
-func sortedUnique[T string | int64](in []T) []T {
+func sortedUnique(in []string) []string {
 	out := slices.Clone(in)
 	if out == nil {
-		out = []T{}
+		out = []string{}
 	}
 	slices.Sort(out)
 	return slices.Compact(out)

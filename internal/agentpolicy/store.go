@@ -1,6 +1,7 @@
 package agentpolicy
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -39,11 +40,6 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 	return s
 }
 
-type spaceRef struct {
-	ID         int64 `json:"id"`
-	Generation int64 `json:"generation"`
-}
-
 func (s *Service) Get(ctx context.Context, workspace int64) (Policy, error) {
 	return load(ctx, s.db, workspace, true)
 }
@@ -59,14 +55,26 @@ func (s *Service) Admit(ctx context.Context, req Request) (Decision, error) {
 	return p.Admit(req)
 }
 
+const (
+	liveSpaces = `(SELECT json_group_array(json_object('id', s.id, 'generation', s.generation))
+		FROM json_each(p.denied_spaces) j
+		JOIN spaces s ON s.id = json_extract(j.value, '$.id') AND s.generation = json_extract(j.value, '$.generation')
+			AND s.workspace_id = p.workspace_id AND s.kind = 'shared')`
+	noSpaces = `'[]'`
+)
+
 func load(ctx context.Context, q querier, workspace int64, withSpaces bool) (Policy, error) {
 	p := Default()
-	var classesJSON, modelsJSON string
+	spacesExpr := noSpaces
+	if withSpaces {
+		spacesExpr = liveSpaces
+	}
+	var classesJSON, modelsJSON, spacesJSON string
 	var providers, logins int
 	var updated string
-	err := q.QueryRowContext(ctx, `SELECT version, denied_classes, allowed_models, deny_personal_providers, deny_personal_cli_logins, allow_all, updated_at
-		FROM agent_policies WHERE workspace_id = ?`, workspace).
-		Scan(&p.Version, &classesJSON, &modelsJSON, &providers, &logins, &p.AllowAll, &updated)
+	err := q.QueryRowContext(ctx, `SELECT p.version, p.denied_classes, p.allowed_models, p.deny_personal_providers, p.deny_personal_cli_logins, p.allow_all, p.updated_at, `+spacesExpr+`
+		FROM agent_policies p WHERE p.workspace_id = ?`, workspace).
+		Scan(&p.Version, &classesJSON, &modelsJSON, &providers, &logins, &p.AllowAll, &updated, &spacesJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
 	}
@@ -79,34 +87,13 @@ func load(ctx context.Context, q querier, workspace int64, withSpaces bool) (Pol
 	if err := json.Unmarshal([]byte(modelsJSON), &p.AllowedModels); err != nil {
 		return Policy{}, err
 	}
+	if err := json.Unmarshal([]byte(spacesJSON), &p.DeniedSpaces); err != nil {
+		return Policy{}, err
+	}
+	slices.SortFunc(p.DeniedSpaces, func(a, b SpaceRef) int { return cmp.Compare(a.ID, b.ID) })
 	p.DenyPersonalProviders, p.DenyPersonalCLILogins = providers == 1, logins == 1
 	p.UpdatedAt = &updated
-	if withSpaces {
-		if p.DeniedSpaces, err = liveDeniedSpaces(ctx, q, workspace); err != nil {
-			return Policy{}, err
-		}
-	}
 	return p, nil
-}
-
-func liveDeniedSpaces(ctx context.Context, q querier, workspace int64) ([]int64, error) {
-	rows, err := q.QueryContext(ctx, `SELECT s.id FROM agent_policies p, json_each(p.denied_spaces) j
-		JOIN spaces s ON s.id = json_extract(j.value, '$.id') AND s.generation = json_extract(j.value, '$.generation')
-			AND s.workspace_id = p.workspace_id AND s.kind = 'shared'
-		WHERE p.workspace_id = ? ORDER BY s.id`, workspace)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []int64{}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
 }
 
 func mustAdmin(ctx context.Context, q querier, workspace, user int64) error {
@@ -120,20 +107,21 @@ func mustAdmin(ctx context.Context, q querier, workspace, user int64) error {
 	return nil
 }
 
-func spaceRefs(ctx context.Context, q querier, workspace int64, ids []int64) ([]spaceRef, error) {
-	refs := make([]spaceRef, 0, len(ids))
-	for _, id := range ids {
-		ref := spaceRef{ID: id}
-		err := q.QueryRowContext(ctx, `SELECT generation FROM spaces WHERE id = ? AND workspace_id = ? AND kind = 'shared'`, id, workspace).Scan(&ref.Generation)
+func checkSpaces(ctx context.Context, q querier, workspace int64, refs []SpaceRef) error {
+	for _, ref := range refs {
+		var generation int64
+		err := q.QueryRowContext(ctx, `SELECT generation FROM spaces WHERE id = ? AND workspace_id = ? AND kind = 'shared'`, ref.ID, workspace).Scan(&generation)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, &InvalidError{InvalidSpace}
+			return &InvalidError{InvalidSpace}
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
-		refs = append(refs, ref)
+		if generation != ref.Generation {
+			return &InvalidError{InvalidSpaceChanged}
+		}
 	}
-	return refs, nil
+	return nil
 }
 
 func (s *Service) Save(ctx context.Context, workspace, admin int64, in Update) (Policy, bool, error) {
@@ -156,14 +144,13 @@ func (s *Service) Save(ctx context.Context, workspace, admin int64, in Update) (
 	if want.version != current.Version {
 		return Policy{}, false, &ChangedError{Current: current}
 	}
-	refs, err := spaceRefs(ctx, tx, workspace, want.rules.DeniedSpaces)
-	if err != nil {
+	if err := checkSpaces(ctx, tx, workspace, want.rules.DeniedSpaces); err != nil {
 		return Policy{}, false, err
 	}
 	if current.sameRules(want.rules) {
 		return current, false, nil
 	}
-	spacesJSON, err := json.Marshal(refs)
+	spacesJSON, err := json.Marshal(want.rules.DeniedSpaces)
 	if err != nil {
 		return Policy{}, false, err
 	}

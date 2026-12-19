@@ -222,11 +222,11 @@ limits nothing either.
 | Field | Default | What it limits |
 |---|---|---|
 | `denied_classes` | none | Tool classes (`read`, `write`, `destructive`, `external`, `browser`, `computer`) no agent of the workspace may call. |
-| `allowed_models` | empty: every model | The models agents may use. A model that is not listed is refused, and so is a use with no model name while the list is not empty. Names are opaque (1 to 256 characters, no spaces or control characters, at most 200). |
+| `allowed_models` | empty: every model | The models agents may use. A model that is not listed is refused, and so is a use with no model name while the list is not empty. Names are opaque and follow a provider account's model ids (1 to 256 UTF-16 code units, valid UTF-8, no control characters; at most 200 names). `Admit` and the save use the same check, `providers.ValidModelID`. |
 | `deny_personal_providers` | off | Models served by a provider account that a member saved for themselves. |
 | `deny_personal_cli_logins` | off | A coding agent CLI that runs on a member's own login. |
 | `allow_all` | `owner_may` | `never` refuses a conversation's "allow everything" permission, which only its owner may turn on and which `owner_may` leaves as it is. |
-| `denied_spaces` | none | Shared spaces that agents may not use. Each is kept with the space's generation, so a space that later has a removed space's ID is not denied by mistake. Private spaces can't be listed: they belong to one person. |
+| `denied_spaces` | none | Shared spaces that agents may not use. Each is kept with the space's generation, so a space that later has a removed space's ID is not denied by mistake, and a save that names a space with an old generation is refused (`space_changed`) instead of denying the space that has the ID now. Private spaces can't be listed: they belong to one person. |
 
 The policy is kept per workspace in `agent_policies` with a `version`, which starts at 1 and
 goes up by one with every change. It is read and written through

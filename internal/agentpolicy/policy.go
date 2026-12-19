@@ -2,8 +2,9 @@ package agentpolicy
 
 import (
 	"errors"
-	"regexp"
 	"slices"
+
+	"taskto.ai/taskto/internal/providers"
 )
 
 const (
@@ -12,24 +13,26 @@ const (
 
 	MaxModels = 200
 	MaxSpaces = 200
-	MaxModel  = 256
 )
 
 var classes = []string{"read", "write", "destructive", "external", "browser", "computer"}
 
 func Classes() []string { return slices.Clone(classes) }
 
-var modelRe = regexp.MustCompile(`^[^\s\x00-\x1f\x7f]{1,256}$`)
+type SpaceRef struct {
+	ID         int64 `json:"id"`
+	Generation int64 `json:"generation"`
+}
 
 type Policy struct {
-	Version               int64    `json:"version"`
-	DeniedClasses         []string `json:"denied_classes" apitypes:"nonnull"`
-	AllowedModels         []string `json:"allowed_models" apitypes:"nonnull"`
-	DenyPersonalProviders bool     `json:"deny_personal_providers"`
-	DenyPersonalCLILogins bool     `json:"deny_personal_cli_logins"`
-	AllowAll              string   `json:"allow_all"`
-	DeniedSpaces          []int64  `json:"denied_spaces" apitypes:"nonnull"`
-	UpdatedAt             *string  `json:"updated_at"`
+	Version               int64      `json:"version"`
+	DeniedClasses         []string   `json:"denied_classes" apitypes:"nonnull"`
+	AllowedModels         []string   `json:"allowed_models" apitypes:"nonnull"`
+	DenyPersonalProviders bool       `json:"deny_personal_providers"`
+	DenyPersonalCLILogins bool       `json:"deny_personal_cli_logins"`
+	AllowAll              string     `json:"allow_all"`
+	DeniedSpaces          []SpaceRef `json:"denied_spaces" apitypes:"nonnull"`
+	UpdatedAt             *string    `json:"updated_at"`
 }
 
 type Changed struct {
@@ -39,7 +42,7 @@ type Changed struct {
 }
 
 func Default() Policy {
-	return Policy{DeniedClasses: []string{}, AllowedModels: []string{}, AllowAll: AllowAllOwnerMay, DeniedSpaces: []int64{}}
+	return Policy{DeniedClasses: []string{}, AllowedModels: []string{}, AllowAll: AllowAllOwnerMay, DeniedSpaces: []SpaceRef{}}
 }
 
 type Kind string
@@ -116,7 +119,7 @@ func (p Policy) Admit(req Request) (Decision, error) {
 		if req.Space <= 0 {
 			return Decision{}, ErrInvalidRequest
 		}
-		if slices.Contains(p.DeniedSpaces, req.Space) {
+		if slices.ContainsFunc(p.DeniedSpaces, func(r SpaceRef) bool { return r.ID == req.Space }) {
 			return deny(ReasonSpace), nil
 		}
 	default:
@@ -131,7 +134,7 @@ func (p Policy) admitModel(req Request) (Decision, error) {
 	default:
 		return Decision{}, ErrInvalidRequest
 	}
-	if len(req.Model) > MaxModel {
+	if req.Model != "" && !providers.ValidModelID(req.Model) {
 		return Decision{}, ErrInvalidRequest
 	}
 	if req.Source == SourcePersonalProvider && p.DenyPersonalProviders {

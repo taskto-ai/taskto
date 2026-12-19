@@ -5,14 +5,18 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
+	"taskto.ai/taskto/internal/providers"
 )
 
 type world struct {
@@ -68,6 +72,11 @@ func (w *world) exec(q string, args ...any) {
 
 func (w *world) space(workspace int64, name string) int64 {
 	return w.scalar(`INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', ?) RETURNING id`, workspace, name)
+}
+
+func (w *world) ref(space int64) SpaceRef {
+	w.t.Helper()
+	return SpaceRef{ID: space, Generation: w.scalar(`SELECT generation FROM spaces WHERE id = ?`, space)}
 }
 
 func (w *world) events() []map[string]any {
@@ -129,7 +138,7 @@ func TestSavingAPolicyBumpsTheVersionAndAdmitFollowsIt(t *testing.T) {
 		p.AllowedModels = []string{"b/two", "a/one"}
 		p.DenyPersonalProviders = true
 		p.AllowAll = AllowAllNever
-		p.DeniedSpaces = []int64{w.shared}
+		p.DeniedSpaces = []SpaceRef{w.ref(w.shared)}
 	}))
 	if err != nil || !changed || saved.Version != 1 || saved.UpdatedAt == nil || *saved.UpdatedAt != "2026-12-18T10:00:00.000Z" {
 		t.Fatalf("%+v %v %v", saved, changed, err)
@@ -138,7 +147,7 @@ func TestSavingAPolicyBumpsTheVersionAndAdmitFollowsIt(t *testing.T) {
 		t.Fatalf("lists are not sorted and unique: %+v", saved)
 	}
 	got, err := w.svc.Get(ctx, w.ws)
-	if err != nil || got.Version != 1 || !got.sameRules(saved) || !slices.Equal(got.DeniedSpaces, []int64{w.shared}) {
+	if err != nil || got.Version != 1 || !got.sameRules(saved) || !slices.Equal(got.DeniedSpaces, []SpaceRef{w.ref(w.shared)}) {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	for req, want := range map[Request]Reason{
@@ -249,10 +258,10 @@ func TestAnInvalidPolicyIsRefusedWithAReasonAndRecordsNothing(t *testing.T) {
 	}
 	cases := map[InvalidReason]func(*Policy){
 		InvalidClass:         func(p *Policy) { p.DeniedClasses = []string{"magic"} },
-		InvalidModel:         func(p *Policy) { p.AllowedModels = []string{"has space"} },
+		InvalidModel:         func(p *Policy) { p.AllowedModels = []string{"bad\x00name"} },
 		InvalidTooManyModels: func(p *Policy) { p.AllowedModels = tooMany },
 		InvalidAllowAll:      func(p *Policy) { p.AllowAll = "sometimes" },
-		InvalidSpace:         func(p *Policy) { p.DeniedSpaces = []int64{foreign} },
+		InvalidSpace:         func(p *Policy) { p.DeniedSpaces = []SpaceRef{w.ref(foreign)} },
 	}
 	for reason, mod := range cases {
 		_, _, err := w.svc.Save(ctx, w.ws, w.ann, update(0, mod))
@@ -264,7 +273,7 @@ func TestAnInvalidPolicyIsRefusedWithAReasonAndRecordsNothing(t *testing.T) {
 		}
 	}
 	for name, id := range map[string]int64{"a private space": private, "a space that does not exist": 99999, "zero": 0, "negative": -1} {
-		_, _, err := w.svc.Save(ctx, w.ws, w.ann, update(0, func(p *Policy) { p.DeniedSpaces = []int64{id} }))
+		_, _, err := w.svc.Save(ctx, w.ws, w.ann, update(0, func(p *Policy) { p.DeniedSpaces = []SpaceRef{{ID: id, Generation: 1}} }))
 		var invalid *InvalidError
 		if !errors.As(err, &invalid) || invalid.Reason != InvalidSpace {
 			t.Errorf("%s: %v", name, err)
@@ -286,7 +295,7 @@ func TestEveryChangeIsAuditedInTheSameTransactionWithClosedDetails(t *testing.T)
 		p.DeniedClasses = []string{"destructive", "browser"}
 		p.AllowedModels = []string{"secret-looking/model-name"}
 		p.AllowAll = AllowAllNever
-		p.DeniedSpaces = []int64{w.shared}
+		p.DeniedSpaces = []SpaceRef{w.ref(w.shared)}
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +304,7 @@ func TestEveryChangeIsAuditedInTheSameTransactionWithClosedDetails(t *testing.T)
 		p.AllowedModels = []string{"secret-looking/model-name"}
 		p.DenyPersonalCLILogins = true
 		p.AllowAll = AllowAllNever
-		p.DeniedSpaces = []int64{w.shared}
+		p.DeniedSpaces = []SpaceRef{w.ref(w.shared)}
 	})); err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +334,7 @@ func TestADeniedSpaceIsNotTakenForAnotherSpaceThatHasItsID(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	gone := w.space(w.ws, "Gone")
-	if _, _, err := w.svc.Save(ctx, w.ws, w.ann, update(0, func(p *Policy) { p.DeniedSpaces = []int64{gone} })); err != nil {
+	if _, _, err := w.svc.Save(ctx, w.ws, w.ann, update(0, func(p *Policy) { p.DeniedSpaces = []SpaceRef{w.ref(gone)} })); err != nil {
 		t.Fatal(err)
 	}
 	w.exec(`DELETE FROM spaces WHERE id = ?`, gone)
@@ -350,5 +359,229 @@ func TestAdmitRefusesARequestOutsideTheClosedKinds(t *testing.T) {
 	}
 	if d, err := w.svc.Admit(context.Background(), Request{Workspace: w.ws, Kind: KindSpaceAccess}); !errors.Is(err, ErrInvalidRequest) || d.Allowed {
 		t.Fatalf("%+v, %v", d, err)
+	}
+}
+
+func (w *world) invalid(in Update, reason InvalidReason) {
+	w.t.Helper()
+	_, _, err := w.svc.Save(context.Background(), w.ws, w.ann, in)
+	var invalid *InvalidError
+	if !errors.As(err, &invalid) || invalid.Reason != reason {
+		w.t.Fatalf("want %s, got %v", reason, err)
+	}
+}
+
+func escapedModels(n int) []string {
+	alphabet := []rune{'<', '>', '&', '\u2028', '\u2029'}
+	out := make([]string, n)
+	for i := range out {
+		runes := slices.Repeat([]rune{'<'}, providers.MaxModelUnits)
+		for d, k := 0, i; k > 0; d, k = d+1, k/len(alphabet) {
+			runes[d] = alphabet[k%len(alphabet)]
+		}
+		out[i] = string(runes)
+	}
+	return out
+}
+
+func TestEveryLimitOfAPolicyIsInclusiveAndTheNextValueIsRefused(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	models := func(n int, name func(int) string) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = name(i)
+		}
+		return out
+	}
+	numbered := func(i int) string { return fmt.Sprintf("m%03d", i) }
+	w.invalid(update(0, func(p *Policy) { p.AllowedModels = models(MaxModels+1, numbered) }), InvalidTooManyModels)
+	w.invalid(update(0, func(p *Policy) { p.AllowedModels = []string{strings.Repeat("m", providers.MaxModelUnits+1)} }), InvalidModel)
+	w.invalid(update(0, func(p *Policy) { p.AllowedModels = []string{strings.Repeat("\U0001F600", providers.MaxModelUnits/2+1)} }), InvalidModel)
+	w.invalid(update(0, func(p *Policy) { p.AllowedModels = []string{""} }), InvalidModel)
+	w.invalid(update(0, func(p *Policy) { p.AllowedModels = []string{"a\xffb"} }), InvalidModel)
+	w.invalid(update(0, func(p *Policy) { p.AllowedModels = []string{"a\x7fb"} }), InvalidModel)
+	w.invalid(update(0, func(p *Policy) {
+		p.DeniedSpaces = fakeRefs(MaxSpaces + 1)
+	}), InvalidTooManySpaces)
+	w.invalid(update(0, func(p *Policy) { p.DeniedSpaces = []SpaceRef{{ID: w.shared, Generation: 0}} }), InvalidSpace)
+	ref := w.ref(w.shared)
+	w.invalid(update(0, func(p *Policy) { p.DeniedSpaces = []SpaceRef{ref, {ID: ref.ID, Generation: ref.Generation + 1}} }), InvalidSpace)
+	negative := int64(-1)
+	in := update(0, nil)
+	in.Version = &negative
+	w.invalid(in, InvalidVersion)
+	if got := w.scalar(`SELECT count(*) FROM agent_policies`) + int64(len(w.events())); got != 0 {
+		t.Fatalf("%d rows or events after refusals", got)
+	}
+
+	spaces := []SpaceRef{ref}
+	for i := 1; i < MaxSpaces; i++ {
+		spaces = append(spaces, w.ref(w.space(w.ws, fmt.Sprintf("Team %d", i))))
+	}
+	atTheLimit := append(
+		models(MaxModels-3, numbered),
+		strings.Repeat("m", providers.MaxModelUnits),
+		strings.Repeat("\U0001F600", providers.MaxModelUnits/2),
+		"a model with spaces",
+	)
+	saved, _, err := w.svc.Save(ctx, w.ws, w.ann, update(0, func(p *Policy) { p.AllowedModels = atTheLimit; p.DeniedSpaces = spaces }))
+	if err != nil || len(saved.AllowedModels) != MaxModels || len(saved.DeniedSpaces) != MaxSpaces {
+		t.Fatalf("%d models, %d spaces: %v", len(saved.AllowedModels), len(saved.DeniedSpaces), err)
+	}
+}
+
+func fakeRefs(n int) []SpaceRef {
+	out := make([]SpaceRef, n)
+	for i := range out {
+		out[i] = SpaceRef{ID: int64(i + 1), Generation: int64(i + 1)}
+	}
+	return out
+}
+
+func TestTheLongestValidModelListIsStoredAndNeverFailsTheColumnCheck(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	longest := escapedModels(MaxModels)
+	for _, name := range longest {
+		if !providers.ValidModelID(name) {
+			t.Fatal("the worst case is not a valid model name")
+		}
+	}
+	saved, changed, err := w.svc.Save(ctx, w.ws, w.ann, update(0, func(p *Policy) { p.AllowedModels = longest }))
+	if err != nil || !changed || len(saved.AllowedModels) != MaxModels {
+		t.Fatalf("%v %v", changed, err)
+	}
+	if got := w.scalar(`SELECT length(allowed_models) FROM agent_policies`); got != 307801 {
+		t.Fatalf("the longest stored list is %d characters, not what migration 0311 allows", got)
+	}
+	got, err := w.svc.Get(ctx, w.ws)
+	if err != nil || !slices.Equal(got.AllowedModels, saved.AllowedModels) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := w.db.Exec(`UPDATE agent_policies SET allowed_models = ?`, "["+strings.Repeat("0,", 153900)+"0]"); err == nil {
+		t.Fatal("the column check allows more than the longest valid list")
+	}
+}
+
+func TestAnAdmitThatCannotReadThePolicyRefusesAndNeverAllows(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if _, _, err := w.svc.Save(ctx, w.ws, w.ann, update(0, func(p *Policy) { p.AllowAll = AllowAllNever })); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`DROP TABLE agent_policies`)
+	for _, req := range []Request{
+		{Kind: KindToolCall, Class: "read"},
+		{Kind: KindModelUse, Model: "a", Source: SourceServer},
+		{Kind: KindAllowAll},
+		{Kind: KindSpaceAccess, Space: w.shared},
+	} {
+		req.Workspace = w.ws
+		d, err := w.svc.Admit(ctx, req)
+		if err == nil || d.Allowed || d.Reason != "" {
+			t.Errorf("%+v = %+v, %v", req, d, err)
+		}
+	}
+	if _, err := w.svc.Get(ctx, w.ws); err == nil {
+		t.Fatal("Get answered with no table")
+	}
+}
+
+func TestAnAuditInsertThatFailsRollsTheWholeChangeBack(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if _, _, err := w.svc.Save(ctx, w.ws, w.ann, update(0, func(p *Policy) { p.DeniedClasses = []string{"read"} })); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`CREATE TRIGGER refuse_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'audit is down'); END`)
+	if _, _, err := w.svc.Save(ctx, w.ws, w.ann, update(1, func(p *Policy) { p.DeniedClasses = []string{"write"} })); err == nil {
+		t.Fatal("a change with no audit row was saved")
+	}
+	got, err := w.svc.Get(ctx, w.ws)
+	if err != nil || got.Version != 1 || !slices.Equal(got.DeniedClasses, []string{"read"}) {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	w.exec(`DROP TRIGGER refuse_audit`)
+	if _, _, err := w.svc.Save(ctx, w.ws, w.ann, update(1, func(p *Policy) { p.DeniedClasses = []string{"write"} })); err != nil {
+		t.Fatalf("the same change after the audit is back: %v", err)
+	}
+}
+
+func TestAReplacementSpaceIsNotDeniedByAnEditorThatOpenedBeforeItsIDWasReused(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	gone := w.space(w.ws, "Gone")
+	old := w.ref(gone)
+	if _, _, err := w.svc.Save(ctx, w.ws, w.ann, update(0, func(p *Policy) { p.AllowAll = AllowAllNever })); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`DELETE FROM spaces WHERE id = ?`, gone)
+	reborn := w.space(w.ws, "Reborn")
+	if reborn != gone {
+		t.Skipf("SQLite gave the new space id %d, not %d: nothing to tell apart", reborn, gone)
+	}
+	w.invalid(update(1, func(p *Policy) { p.AllowAll = AllowAllNever; p.DeniedSpaces = []SpaceRef{old} }), InvalidSpaceChanged)
+	if d, err := w.svc.Admit(ctx, Request{Workspace: w.ws, Kind: KindSpaceAccess, Space: reborn}); err != nil || !d.Allowed {
+		t.Fatalf("the replacement space is denied: %+v, %v", d, err)
+	}
+	if got := w.scalar(`SELECT version FROM agent_policies`) + int64(len(w.events())); got != 2 {
+		t.Fatalf("a refused save changed the policy: %d", got)
+	}
+	saved, _, err := w.svc.Save(ctx, w.ws, w.ann, update(1, func(p *Policy) { p.AllowAll = AllowAllNever; p.DeniedSpaces = []SpaceRef{w.ref(reborn)} }))
+	if err != nil || len(saved.DeniedSpaces) != 1 || saved.DeniedSpaces[0] != w.ref(reborn) {
+		t.Fatalf("%+v, %v", saved, err)
+	}
+}
+
+func TestAPolicyIsReadAsOneSnapshotWhileItIsBeingWritten(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	second := w.space(w.ws, "Second")
+	states := [2]struct {
+		class string
+		space SpaceRef
+	}{{"read", w.ref(w.shared)}, {"write", w.ref(second)}}
+	const rounds = 150
+	var wg sync.WaitGroup
+	done := make(chan struct{})
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		defer close(done)
+		for v := int64(0); v < rounds; v++ {
+			st := states[v%2]
+			if _, _, err := w.svc.Save(ctx, w.ws, w.ann, update(v, func(p *Policy) {
+				p.DeniedClasses = []string{st.class}
+				p.DeniedSpaces = []SpaceRef{st.space}
+			})); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	}()
+	reads := 0
+	for stop := false; !stop; {
+		select {
+		case <-done:
+			stop = true
+		default:
+		}
+		got, err := w.svc.Get(ctx, w.ws)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reads++
+		if got.Version == 0 {
+			continue
+		}
+		want := states[(got.Version-1)%2]
+		if !slices.Equal(got.DeniedClasses, []string{want.class}) || !slices.Equal(got.DeniedSpaces, []SpaceRef{want.space}) {
+			t.Fatalf("version %d with %v and %v: a policy that never existed", got.Version, got.DeniedClasses, got.DeniedSpaces)
+		}
+	}
+	wg.Wait()
+	if reads < 5 {
+		t.Fatalf("only %d reads overlapped the writes", reads)
 	}
 }

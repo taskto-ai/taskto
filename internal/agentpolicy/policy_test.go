@@ -4,10 +4,12 @@ import (
 	"errors"
 	"math/rand"
 	"slices"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
+	"taskto.ai/taskto/internal/providers"
 )
 
 func TestTheClassesAreTheToolClasses(t *testing.T) {
@@ -53,7 +55,7 @@ func TestEachKindDeniesWithItsOwnReason(t *testing.T) {
 	policy.DenyPersonalProviders = true
 	policy.DenyPersonalCLILogins = true
 	policy.AllowAll = agentpolicy.AllowAllNever
-	policy.DeniedSpaces = []int64{2}
+	policy.DeniedSpaces = []agentpolicy.SpaceRef{{ID: 2, Generation: 2}}
 	cases := []struct {
 		name string
 		req  agentpolicy.Request
@@ -104,14 +106,17 @@ func TestSwitchesDenyOnlyTheirOwnSource(t *testing.T) {
 
 func TestARequestOutsideTheClosedKindsIsRefusedWithAnError(t *testing.T) {
 	for name, req := range map[string]agentpolicy.Request{
-		"no kind":              {},
-		"an unknown kind":      {Kind: "chat"},
-		"an unknown class":     {Kind: agentpolicy.KindToolCall, Class: "magic"},
-		"no class":             {Kind: agentpolicy.KindToolCall},
-		"no source":            {Kind: agentpolicy.KindModelUse, Model: "m"},
-		"an unknown source":    {Kind: agentpolicy.KindModelUse, Model: "m", Source: "elsewhere"},
-		"a model name too big": {Kind: agentpolicy.KindModelUse, Model: string(make([]byte, agentpolicy.MaxModel+1)), Source: agentpolicy.SourceServer},
-		"no space":             {Kind: agentpolicy.KindSpaceAccess},
+		"no kind":                               {},
+		"an unknown kind":                       {Kind: "chat"},
+		"an unknown class":                      {Kind: agentpolicy.KindToolCall, Class: "magic"},
+		"no class":                              {Kind: agentpolicy.KindToolCall},
+		"no source":                             {Kind: agentpolicy.KindModelUse, Model: "m"},
+		"an unknown source":                     {Kind: agentpolicy.KindModelUse, Model: "m", Source: "elsewhere"},
+		"a model name too big":                  {Kind: agentpolicy.KindModelUse, Model: strings.Repeat("m", providers.MaxModelUnits+1), Source: agentpolicy.SourceServer},
+		"a model name of too many code units":   {Kind: agentpolicy.KindModelUse, Model: strings.Repeat("\U0001F600", providers.MaxModelUnits/2+1), Source: agentpolicy.SourceServer},
+		"a model name with a control character": {Kind: agentpolicy.KindModelUse, Model: "a\x00b", Source: agentpolicy.SourceServer},
+		"a model name that is not UTF-8":        {Kind: agentpolicy.KindModelUse, Model: "a\xffb", Source: agentpolicy.SourceServer},
+		"no space":                              {Kind: agentpolicy.KindSpaceAccess},
 	} {
 		d, err := agentpolicy.Default().Admit(req)
 		if !errors.Is(err, agentpolicy.ErrInvalidRequest) || d.Allowed {
@@ -139,7 +144,7 @@ func randomPolicy(r *rand.Rand) agentpolicy.Policy {
 	}
 	for space := int64(1); space <= 4; space++ {
 		if r.Intn(3) == 0 {
-			p.DeniedSpaces = append(p.DeniedSpaces, space)
+			p.DeniedSpaces = append(p.DeniedSpaces, agentpolicy.SpaceRef{ID: space, Generation: space})
 		}
 	}
 	return p
@@ -179,7 +184,7 @@ func TestDenyingMoreNeverAllowsMore(t *testing.T) {
 		tighter.DenyPersonalProviders = tighter.DenyPersonalProviders || r.Intn(2) == 0
 		tighter.DenyPersonalCLILogins = tighter.DenyPersonalCLILogins || r.Intn(2) == 0
 		tighter.AllowAll = agentpolicy.AllowAllNever
-		tighter.DeniedSpaces = append(slices.Clone(p.DeniedSpaces), int64(1+r.Intn(4)))
+		tighter.DeniedSpaces = append(slices.Clone(p.DeniedSpaces), agentpolicy.SpaceRef{ID: int64(1 + r.Intn(4)), Generation: 9})
 		if len(p.AllowedModels) > 0 {
 			tighter.AllowedModels = p.AllowedModels[:len(p.AllowedModels)-1]
 			if len(tighter.AllowedModels) == 0 {
@@ -209,7 +214,7 @@ func TestEveryReasonIsListedOnce(t *testing.T) {
 	policy.AllowedModels = []string{"x"}
 	policy.DenyPersonalProviders, policy.DenyPersonalCLILogins = true, true
 	policy.AllowAll = agentpolicy.AllowAllNever
-	policy.DeniedSpaces = []int64{1}
+	policy.DeniedSpaces = []agentpolicy.SpaceRef{{ID: 1, Generation: 1}}
 	reached := map[agentpolicy.Reason]bool{}
 	for _, req := range []agentpolicy.Request{
 		{Kind: agentpolicy.KindToolCall, Class: "read"},
@@ -228,6 +233,24 @@ func TestEveryReasonIsListedOnce(t *testing.T) {
 	for reason := range seen {
 		if !reached[reason] {
 			t.Errorf("no request reaches %q", reason)
+		}
+	}
+}
+
+func TestAdmitAcceptsAModelNameAsLongAsTheProvidersDo(t *testing.T) {
+	for name, model := range map[string]string{
+		"256 code units":        strings.Repeat("m", providers.MaxModelUnits),
+		"128 astral characters": strings.Repeat("\U0001F600", providers.MaxModelUnits/2),
+		"a space inside":        "gpt 5",
+	} {
+		if !providers.ValidModelID(model) {
+			t.Fatalf("%s is not a model name for providers", name)
+		}
+		p := agentpolicy.Default()
+		p.AllowedModels = []string{model}
+		d, err := p.Admit(agentpolicy.Request{Kind: agentpolicy.KindModelUse, Model: model, Source: agentpolicy.SourceServer})
+		if err != nil || !d.Allowed {
+			t.Errorf("%s = %+v, %v", name, d, err)
 		}
 	}
 }
