@@ -487,6 +487,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `scim_last_admin` | 409 | A SCIM change would leave the workspace with no admin: nothing changed. |
 | `scim_invalid` | 400 | The body of a SCIM request isn't valid SCIM, or a value is out of range, or its filter isn't served. |
 | `scim_provider_required` | 409 | Creating or handing over a person needs exactly one single sign-on provider on the server, and it has none or several. |
+| `scim_group_not_found` | 404 | A SCIM group route or a mapping route: no such group in this workspace (a group of another workspace gets the same answer) ([SCIM Groups](#the-scim-groups)). |
+| `scim_group_exists` | 409 | `POST` or `PUT` of a SCIM group named like another group of the workspace. |
 | `scim_adopt_elsewhere` | 403 | The hand-over of a member who also belongs to a workspace the admin doesn't administer ([handing a member to the directory](#handing-a-member-to-the-directory)). |
 | `scim_rate_limited` | 429 | A SCIM route: too many requests from this client address, or for this workspace. `Retry-After` says when to try again. |
 | `scim_too_large` | 413 | A SCIM route: the body is over 1 MiB. |
@@ -10506,8 +10508,8 @@ chat, drafts and pending sends. Neither the field nor its submission is a messag
 ## SCIM provisioning
 
 A workspace admin makes the workspace's SCIM token, which an identity provider then uses on the
-SCIM routes ([design](scim.md)). The token, the check of it and the Users resource are served; the Groups
-resource comes later.
+SCIM routes ([design](scim.md)). The token, the check of it, the Users resource and the flat Groups resource
+with its admin mapping are served.
 
 ### The SCIM token
 
@@ -10625,6 +10627,56 @@ lets whoever controls it sign in as that person, so the admin must administer ev
 link or a disable), `409 scim_provider_required` as above, `409 scim_user_exists` when the identity is another account's or the
 account already has any other identity. The admin role is checked again in the transaction, and `scim_user_adopted`
 is recorded in it (the admin is the actor).
+
+### The SCIM Groups
+
+A group is flat (no nesting) and belongs to one workspace; `id` is the group's id as text. Every route answers
+`404 scim_group_not_found` for a group of another workspace, the same as for one that doesn't exist. A group grants
+nothing until an admin [maps it](#group-mappings).
+
+A group resource: `id`, `externalId` (when the client sent one), `displayName`, `members` (each `value`, the user's
+`id`, with `display`, `type` `User` and `$ref`; omitted when the request has `excludedAttributes=members`) and `meta`
+(`resourceType`, `created`, `location`).
+
+- `POST Groups` with `displayName` (required, at most 255 characters, unique in the workspace: `409 scim_group_exists`,
+  `scimType` `uniqueness`) and optionally `externalId` and `members`. `201` with `Location`. At most 2000 groups of
+  5000 members each.
+- `GET Groups/{id}`; `GET Groups` with `startIndex`, `count` (0 to 200, 100 if omitted) and one filter, `displayName eq "…"`
+  or `externalId eq "…"`; any other is `400 scim_invalid` (`invalidFilter`).
+- `PUT Groups/{id}` replaces the name and the members (the client's list is the whole list). `PATCH Groups/{id}` has
+  `Operations`, applied in order, with `op` in any case: `add` or `replace` with `path` `members` and a list of
+  `{"value": "<user id>"}`, `remove` with `path` `members` and a list (or none, which empties the group) or with
+  `path` `members[value eq "<user id>"]`, and `add` or `replace` of `displayName` and `externalId` by `path` or by a map
+  with no `path`. Anything else is ignored; another `op` is `400`. `DELETE Groups/{id}` is `204`.
+- A member is the `id` of a person this workspace's directory manages. Anyone else (a `manual` member, a person of
+  another workspace, an id that doesn't exist) is `400 scim_invalid` (`invalidValue`) and nothing changes. Removing a
+  person who isn't in the group is not an error.
+- The change and what it grants or withdraws are one transaction. A change that would leave the workspace with no admin
+  is `409 scim_last_admin`, nothing changes (the group keeps its members) and `scim_sync_refused` is recorded. Repeating a
+  request that changes nothing changes nothing and records nothing.
+
+Every change records its events in the same transaction as the provisioning client ([audit.md](audit.md)); a refused
+request records none of them.
+
+#### Group mappings
+
+Admin routes in a browser session (`RequireAdmin`; an access token or the SCIM token is refused), not cached:
+
+- `GET /api/workspaces/{workspace}/scim/mappings`: `{"groups": [{"id", "name", "members", "role", "spaces": [{"space_id",
+  "name", "role", "archived"}]}]}`, `role` being `"admin"`, `"member"` or `null`.
+- `PUT …/scim/mappings/{group}/role` with `{"role": "admin"|"member"}` and `DELETE …/scim/mappings/{group}/role`.
+- `PUT …/scim/mappings/{group}/spaces/{space}` with `{"role": "editor"|"viewer"}` and `DELETE …/spaces/{space}`.
+
+`204` on success, also when nothing changes (then nothing is recorded). `404 scim_group_not_found` for a group of
+another workspace, `404 space_not_found` for a space that isn't a live shared space of this workspace, `400 bad_request`
+for another role, `403 admin_only`, and `409 scim_last_admin` when clearing or changing a mapping would leave the workspace
+with no admin. A mapping change reconciles the group's people at once and records `scim_group_mapped` (the admin is the
+actor) with `scim_group_applied`.
+
+What a mapping grants: a role `admin` makes its people admins, and a person made admin by a group is made a member again
+when no group says `admin` any more (a role an admin set by hand stays); a shared-space mapping puts its people in the
+space with `source = scim`, the widest role of the groups that map it, and removes only those rows when the groups let go.
+A row an admin made or changed by hand is `manual` and a group never changes or removes it ([the marker](scim.md#the-source-marker)).
 
 ## Workspace keys
 

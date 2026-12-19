@@ -58,6 +58,61 @@
       "expect": {"displayName": "Jordan Rivera-Stone", "active": true}
     },
     {
+      "name": "looks for the group by name before creating it",
+      "method": "GET",
+      "path": "Groups?filter=displayName%20eq%20%22Engineering%22&startIndex=1&count=100",
+      "status": 200,
+      "expect": {"totalResults": 0, "startIndex": 1}
+    },
+    {
+      "name": "creates the group with no members",
+      "method": "POST",
+      "path": "Groups",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+        "displayName": "Engineering",
+        "members": []
+      },
+      "status": 201,
+      "expect": {"displayName": "Engineering", "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"], "members": []},
+      "save": {"group": "id"}
+    },
+    {
+      "name": "pushes the group's members with a path and a list of references",
+      "method": "PATCH",
+      "path": "Groups/{group}",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "add", "path": "members", "value": [{"value": "{id}", "display": "jordan.rivera@okta.example"}]}]
+      },
+      "status": 200,
+      "expect": {"members": [{"value": "{id}", "type": "User"}]}
+    },
+    {
+      "name": "renames the group with a path-less value map",
+      "method": "PATCH",
+      "path": "Groups/{group}",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "replace", "value": {"displayName": "Platform Engineering"}}]
+      },
+      "status": 200,
+      "expect": {"displayName": "Platform Engineering", "members": [{"value": "{id}"}]}
+    },
+    {
+      "name": "replaces the whole group",
+      "method": "PUT",
+      "path": "Groups/{group}",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"],
+        "id": "{group}",
+        "displayName": "Platform Engineering",
+        "members": []
+      },
+      "status": 200,
+      "expect": {"displayName": "Platform Engineering", "members": []}
+    },
+    {
       "name": "deactivates with a lower-case op and a path-less value map",
       "method": "PATCH",
       "path": "Users/{id}",
@@ -92,6 +147,19 @@
       "path": "Users?filter=externalId%20eq%20%2200u1abcdEXAMPLE%22",
       "status": 400,
       "expect": {"scimType": "invalidFilter", "detail": "scim_invalid"}
+    },
+    {
+      "name": "deletes the group",
+      "method": "DELETE",
+      "path": "Groups/{group}",
+      "status": 204
+    },
+    {
+      "name": "no longer finds the deleted group",
+      "method": "GET",
+      "path": "Groups/{group}",
+      "status": 404,
+      "expect": {"detail": "scim_group_not_found"}
     }
   ]
 }

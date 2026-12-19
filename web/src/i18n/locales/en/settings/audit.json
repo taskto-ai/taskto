@@ -174,7 +174,12 @@
         "two_factor_cleared": "Two-factor sign-in cleared by an admin",
         "account_deletion_requested": "Account deletion asked for",
         "account_deletion_cancelled": "Account deletion cancelled",
-        "account_purged": "Account purged"
+        "account_purged": "Account purged",
+        "scim_group_created": "Group made by the directory",
+        "scim_group_changed": "Group changed by the directory",
+        "scim_group_removed": "Group removed by the directory",
+        "scim_group_mapped": "Group mapping changed",
+        "scim_group_applied": "Group memberships applied"
       },
       "targets": {
         "user": "Member",
@@ -194,7 +199,8 @@
         "collection_link": "Collection link",
         "personal_key": "Personal key",
         "routine": "Routine",
-        "organization": "Organization"
+        "organization": "Organization",
+        "scim_group": "Directory group"
       },
       "details": {
         "automatic": "Updates itself",
@@ -314,7 +320,14 @@
         "denied_spaces": "Spaces denied",
         "storage_quota_workspace": "Workspace storage limit (bytes)",
         "storage_quota_user": "Personal space storage limit (bytes)",
-        "workspace_creation": "Who may create workspaces"
+        "workspace_creation": "Who may create workspaces",
+        "changed": "Spaces changed",
+        "mapping": "Mapping",
+        "role_granted": "Admin roles granted",
+        "role_withdrawn": "Admin roles withdrawn",
+        "skipped_manual": "Manual memberships left alone",
+        "members_added": "Members added",
+        "members_removed": "Members removed"
       },
       "values": {
         "read": "Read",
@@ -392,7 +405,10 @@
         "automatic": "Automatic",
         "activate_routine": "Enable routine",
         "run_routine": "Run routine",
-        "delete_routine": "Delete routine"
+        "delete_routine": "Delete routine",
+        "role": "Workspace role",
+        "set": "Set",
+        "removed": "Removed"
       },
       "event": "Event",
       "when": "When",

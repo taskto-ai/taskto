@@ -751,6 +751,8 @@
       "changed": "The settings changed while the catalog was checked. Try again. Nothing was saved."
     },
     "publication_changed": "The publication changed while the domain was being checked. Review the current settings and try again.",
-    "publication_domain": "Check the subdomain and its TXT record. The name must be available and DNS changes may take time."
+    "publication_domain": "Check the subdomain and its TXT record. The name must be available and DNS changes may take time.",
+    "scim_group_not_found": "This group doesn’t exist in this workspace.",
+    "scim_group_exists": "A group with that name already exists in this workspace."
   }
 }

@@ -2332,6 +2332,10 @@ export type RoutinesModel = {
   model_id: string
 }
 
+export type SCIMMappings = {
+  groups: ScimgroupsGroupMapping[]
+}
+
 export type SSOProviderList = {
   providers: ServersettingsProviderInfo[]
   pinned_by: string
@@ -2356,6 +2360,21 @@ export type ScimTokenIssued = {
 export type ScimTokenStatus = {
   token: string
   id: string
+}
+
+export type ScimgroupsGroupMapping = {
+  id: number
+  name: string
+  members: number
+  role: string | null
+  spaces: ScimgroupsSpaceMapping[]
+}
+
+export type ScimgroupsSpaceMapping = {
+  space_id: number
+  name: string
+  role: string
+  archived: boolean
 }
 
 export type SearchCardResult = {

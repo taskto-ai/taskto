@@ -48,6 +48,7 @@ import (
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/scim"
+	"taskto.ai/taskto/internal/scimgroups"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
@@ -221,7 +222,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		managedcred.Routes(mux, accounts, opts.ManagedCredential)
 	}
 	if opts.Auth.Key != nil {
-		provisioning := scim.New(scim.NewStore(sqlDB, opts.Auth.Key), scim.Options{Now: opts.SCIMClock, Directory: accounts})
+		groups := scimgroups.New(sqlDB, accounts, spaces)
+		provisioning := scim.New(scim.NewStore(sqlDB, opts.Auth.Key), scim.Options{Now: opts.SCIMClock, Directory: accounts, Groups: groups})
+		groups.Routes(mux, accounts)
 		provisioning.AdminRoutes(mux, accounts)
 		provisioning.Routes(mux)
 	}

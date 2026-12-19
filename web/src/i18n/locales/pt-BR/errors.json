@@ -751,6 +751,8 @@
       "changed": "As configurações mudaram durante a verificação. Tente de novo. Nada foi salvo."
     },
     "publication_changed": "A publicação mudou durante a verificação do domínio. Confira as configurações atuais e tente de novo.",
-    "publication_domain": "Confira o subdomínio e o registro TXT. O nome deve estar disponível e as alterações de DNS podem demorar."
+    "publication_domain": "Confira o subdomínio e o registro TXT. O nome deve estar disponível e as alterações de DNS podem demorar.",
+    "scim_group_not_found": "Este grupo não existe neste espaço de trabalho.",
+    "scim_group_exists": "Já existe um grupo com esse nome neste espaço de trabalho."
   }
 }

@@ -103,6 +103,7 @@ var targetTables = map[string]string{
 	TargetPersonalKey:    "personal_keys",
 	TargetRoutine:        "routines",
 	TargetOrganization:   "organizations",
+	TargetSCIMGroup:      "scim_groups",
 }
 
 func Record(ctx context.Context, x Execer, e Event) error {

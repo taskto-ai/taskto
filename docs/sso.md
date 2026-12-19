@@ -44,7 +44,9 @@ identity from the same provider is refused (`sso_account_linked_elsewhere`), so 
 recreated account at the provider can't take the account over by having the same address.
 
 People who sign in this way can also be created, changed and removed by the company's identity
-provider with SCIM, which is designed in [scim.md](scim.md) and not built yet.
+provider with SCIM, and its flat groups can be mapped to the workspace admin role and to shared
+spaces ([scim.md](scim.md)). Single sign-on itself still reads no group claim: a person's access
+comes from the directory's groups through SCIM, or from an admin.
 
 ## Configuration
 

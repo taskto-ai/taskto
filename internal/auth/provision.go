@@ -454,6 +454,10 @@ func (s *Service) RemoveProvisionedUser(ctx context.Context, workspaceID, userID
 			stamp(s.now()), workspaceID, userID); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM scim_group_members WHERE user_id = ?
+			AND group_id IN (SELECT id FROM scim_groups WHERE workspace_id = ?)`, userID, workspaceID); err != nil {
+			return err
+		}
 		if out.hasLeft {
 			return nil
 		}

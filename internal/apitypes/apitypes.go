@@ -32,6 +32,7 @@ import (
 	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/scim"
+	"taskto.ai/taskto/internal/scimgroups"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
@@ -101,6 +102,7 @@ func Roots() []Root {
 		root[serversettings.Impact]("ServerSettingsImpact"),
 		root[serversettings.Preview]("ServerSettingsProxyPreview"),
 		root[serversettings.ProviderList]("SSOProviderList"),
+		root[scimgroups.Mappings]("SCIMMappings"),
 		root[auth.Me]("Me"),
 		root[auth.Membership]("Workspace"),
 		root[auth.WorkspaceNameChanged]("WorkspaceNameChanged"),
