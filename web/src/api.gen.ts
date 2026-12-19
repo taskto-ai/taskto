@@ -1100,6 +1100,7 @@ export type Conversation = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
 }
 
 export type ConversationDetail = {
@@ -1116,6 +1117,7 @@ export type ConversationDetail = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
   excerpt?: string
 }
 
@@ -1145,6 +1147,7 @@ export type ConversationListItem = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
   running: boolean
   pending_questions: number
   model: ConversationsModelRef | null

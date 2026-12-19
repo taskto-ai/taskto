@@ -296,6 +296,7 @@
     "conversation_private_attachments": "Esta conversa usa habilidades de pasta, contém anexos privados ou texto lido de uma fonte de arquivos na nuvem e não pode ser compartilhada.",
     "conversation_file_invalid": "Um anexo mudou ou está indisponível, ou a mensagem tem mais de {max} arquivos. Remova os indisponíveis e selecione os atualizados de novo.",
     "conversation_files_shared": "Arquivos e documentos pessoais não podem ser anexados nem citados em uma conversa que outras pessoas podem ler.",
+    "conversation_no_held_parts": "Nada nesta conversa aguarda mais a sua escolha.",
     "conversation_shared_cli": "Uma conversa do Claude Code, Codex ou Grok não pode ser compartilhada para que outros escrevam nela: suas respostas usam o login do próprio dono. Escolha outro modelo antes.",
     "conversation_shared_tools": "As ferramentas ficam desativadas numa conversa em que outras pessoas podem escrever.",
     "conversation_file_sources_private": "As fontes de arquivos ficam desativadas numa conversa que outras pessoas podem ler: o texto delas é privado de quem as conectou.",
