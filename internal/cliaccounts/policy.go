@@ -7,7 +7,7 @@ import (
 	"taskto.ai/taskto/internal/cliworker"
 )
 
-func (s *Service) SetPolicy(a agentpolicy.Admitter) { s.policy = a }
+func (s *Service) SetPolicy(g agentpolicy.Gate) { s.policy = g }
 
 func (c choice) source() agentpolicy.Source {
 	switch {

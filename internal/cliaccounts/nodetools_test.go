@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"testing"
 	"time"
 
@@ -318,7 +319,7 @@ func TestATokenOfOneKindIsWorthNothingAsTheOther(t *testing.T) {
 func TestAFreshServiceAcceptsTheTokenUntilItsDeadlineToTheMillisecond(t *testing.T) {
 	c := newComputerTools(t)
 	clock := &testClock{}
-	fresh := &Service{db: c.db, nodeKey: c.key, clock: clock.now}
+	fresh := &Service{db: c.db, nodeKey: c.key, clock: clock.now, policy: agentpolicy.New(c.db)}
 	for _, tc := range []struct {
 		at   int64
 		want bool

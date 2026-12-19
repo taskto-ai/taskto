@@ -21,31 +21,32 @@ import (
 )
 
 const (
-	KindAssistantRequest    = "assistant_request"
-	KindCardAssigned        = "card_assigned"
-	KindCardComment         = "card_comment"
-	KindCardMention         = "card_mention"
-	KindDocumentMention     = "document_mention"
-	KindAppEffectFailed     = "app_effect_failed"
-	KindAppReminder         = "app_reminder"
-	KindAppScheduleFailed   = "app_schedule_failed"
-	KindCardDue             = "card_due"
-	KindCardOverdue         = "card_overdue"
-	KindMailboxLoginRefused = "mailbox_login_refused"
-	KindApprovalRequested   = "approval_requested"
-	KindIntegrationEvent    = "integration_event"
-	KindLimitWaitEnded      = "limit_wait_ended"
-	KindRoutineFinished     = "routine_finished"
-	KindRoutineFailed       = "routine_failed"
-	KindRoutineDisabled     = "routine_disabled"
-	KindChanged             = "changed"
-	KindConversationMention = "conversation_mention"
-	KindConversationNote    = "conversation_note"
-	KindConversationShared  = "conversation_shared"
-	KindGalleryReviewed     = "gallery_reviewed"
-	KindPublicationForm     = "publication_form"
-	KindNodeWake            = "node_wake"
-	KindNodeNewAddress      = "node_new_address"
+	KindAssistantRequest      = "assistant_request"
+	KindCardAssigned          = "card_assigned"
+	KindCardComment           = "card_comment"
+	KindCardMention           = "card_mention"
+	KindDocumentMention       = "document_mention"
+	KindAppEffectFailed       = "app_effect_failed"
+	KindAppReminder           = "app_reminder"
+	KindAppScheduleFailed     = "app_schedule_failed"
+	KindCardDue               = "card_due"
+	KindCardOverdue           = "card_overdue"
+	KindMailboxLoginRefused   = "mailbox_login_refused"
+	KindApprovalRequested     = "approval_requested"
+	KindIntegrationEvent      = "integration_event"
+	KindLimitWaitEnded        = "limit_wait_ended"
+	KindRoutineFinished       = "routine_finished"
+	KindRoutineFailed         = "routine_failed"
+	KindRoutineDisabled       = "routine_disabled"
+	KindChanged               = "changed"
+	KindConversationMention   = "conversation_mention"
+	KindConversationNote      = "conversation_note"
+	KindConversationShared    = "conversation_shared"
+	KindConversationHeldParts = "conversation_held_parts"
+	KindGalleryReviewed       = "gallery_reviewed"
+	KindPublicationForm       = "publication_form"
+	KindNodeWake              = "node_wake"
+	KindNodeNewAddress        = "node_new_address"
 )
 
 const (
@@ -97,7 +98,7 @@ var errUnknownKind = errors.New("notifications: unknown kind")
 
 func Add(ctx context.Context, tx *sql.Tx, n Notice) error {
 	switch n.Kind {
-	case KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindConversationShared, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindRoutineDisabled, KindPublicationForm, KindGalleryReviewed, KindNodeWake, KindNodeNewAddress:
+	case KindLimitWaitEnded, KindAssistantRequest, KindApprovalRequested, KindCardAssigned, KindCardComment, KindCardMention, KindDocumentMention, KindAppEffectFailed, KindAppReminder, KindAppScheduleFailed, KindCardDue, KindCardOverdue, KindIntegrationEvent, KindMailboxLoginRefused, KindConversationShared, KindConversationHeldParts, KindConversationNote, KindConversationMention, KindRoutineFinished, KindRoutineFailed, KindRoutineDisabled, KindPublicationForm, KindGalleryReviewed, KindNodeWake, KindNodeNewAddress:
 	default:
 		return errUnknownKind
 	}

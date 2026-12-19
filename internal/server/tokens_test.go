@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"testing"
 	"time"
 
@@ -99,7 +100,7 @@ func newStackDB(t *testing.T, mod func(*Options, *sql.DB), wrap ...func(http.Han
 	clock := func() time.Time { return s.clockNow() }
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: apps.New(sqlDB, spaces).WithClock(clock),
-		Knowledge: kb, Search: index,
+		Knowledge: kb, Search: index, Policy: agentpolicy.New(sqlDB),
 	})
 	s = &stack{t: t, db: sqlDB, dir: dir, sched: sched, setupToken: auth.NewSetupToken(), hooks: hooks}
 	opts := Options{

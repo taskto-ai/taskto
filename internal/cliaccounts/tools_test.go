@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"testing"
 	"time"
 
@@ -44,8 +45,8 @@ func newToolsEnvWith(t *testing.T) (*turnEnv, *agenttools.Service) {
 	spaces := access.New(e.db, nil)
 	e.disk = newComputerDisk(t, e.owner.id, e.ws)
 	tools := agenttools.New(agenttools.Options{
-		Computers: e.disk,
-		DB:        e.db, Key: key, Access: spaces, Boards: boards.New(e.db, spaces), Apps: apps.New(e.db, spaces),
+		Computers: e.disk, Policy: agentpolicy.New(e.db),
+		DB: e.db, Key: key, Access: spaces, Boards: boards.New(e.db, spaces), Apps: apps.New(e.db, spaces),
 		Knowledge: knowledge.New(filepath.Join(t.TempDir(), "data"), knowledge.Options{}),
 	})
 	var readOnly []string

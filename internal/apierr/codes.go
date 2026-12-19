@@ -300,6 +300,7 @@ const (
 	CodeConversationCopyLarge          Code = "conversation_copy_large"
 	CodeConversationPrivateAttachments Code = "conversation_private_attachments"
 	CodeConversationFileInvalid        Code = "conversation_file_invalid"
+	CodeConversationNoHeldParts        Code = "conversation_no_held_parts"
 	CodeConversationFilesShared        Code = "conversation_files_shared"
 	CodeConversationSharedCLI          Code = "conversation_shared_cli"
 	CodeConversationSharedTools        Code = "conversation_shared_tools"
@@ -658,4 +659,8 @@ const (
 	CodeAgentPolicyInvalid Code = "agent_policy_invalid"
 
 	CodeAgentPolicyModelDenied Code = "agent_policy_model_denied"
+
+	CodeAgentToolDenied        Code = "agent_tool_denied"
+	CodeAgentAllowAllDenied    Code = "agent_allow_all_denied"
+	CodeAgentAntigravityDenied Code = "agent_antigravity_denied"
 )

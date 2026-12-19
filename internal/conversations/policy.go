@@ -11,7 +11,7 @@ import (
 	"taskto.ai/taskto/internal/providers"
 )
 
-func (s *Service) SetPolicy(a agentpolicy.Admitter) { s.policy = a }
+func (s *Service) SetPolicy(g agentpolicy.Gate) { s.policy = g }
 
 func (s *Service) usableModel(ctx context.Context, user, workspace int64, provider, modelID string) error {
 	err := agentpolicy.UsableModel(ctx, s.policy, user, workspace, provider, modelID)

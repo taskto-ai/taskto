@@ -3,6 +3,7 @@ package server
 import (
 	"database/sql"
 	"fmt"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
@@ -26,7 +27,7 @@ func TestAssistantRoutineDecisions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		o.Tools = agenttools.New(agenttools.Options{DB: db, Routines: o.Routines})
+		o.Tools = agenttools.New(agenttools.Options{DB: db, Routines: o.Routines, Policy: agentpolicy.New(db)})
 		o.Tools.SetConversations(o.Conversations)
 	})
 	base := fmt.Sprintf("/api/workspaces/%d", s.one)

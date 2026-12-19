@@ -294,6 +294,7 @@ export type Conversation = {
   origin: { kind: 'app' | 'routine' | 'child'; space_id?: number; app_id?: number; routine_id?: number } | null
   role: 'owner' | 'viewer' | 'participant'
   owner: { id: number; name: string }
+  held_parts_pending?: boolean
 }
 
 export type ConversationDetail = Conversation & { excerpt?: string }

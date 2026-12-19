@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
@@ -60,7 +61,7 @@ func newRecordsServer(t *testing.T) recordsServer {
 			users[i], ws, hex.EncodeToString(sum[:]))
 	}
 	spaces := access.New(sqlDB, nil)
-	tools := agenttools.New(agenttools.Options{DB: sqlDB, Access: spaces, RecordStore: recordstore.New(sqlDB, spaces)})
+	tools := agenttools.New(agenttools.Options{DB: sqlDB, Access: spaces, RecordStore: recordstore.New(sqlDB, spaces), Policy: agentpolicy.New(sqlDB)})
 	accounts := auth.New(sqlDB, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}})
 	srv := httptest.NewServer(mcpserver.New("test", accounts, tools))
 	t.Cleanup(srv.Close)

@@ -44,11 +44,6 @@ func listedTools(t *testing.T, s *mcp.Server) []*mcp.Tool {
 	}
 }
 
-func advertisedClass(tool *mcp.Tool) agenttools.Class {
-	class, _ := tool.Meta[ClassMetaKey].(string)
-	return agenttools.Class(class)
-}
-
 func TestEveryToolAnyServerOffersHasAClass(t *testing.T) {
 	grant := &auth.AssistantGrant{Open: "ask", Change: true, Files: true, Routines: true, Shared: true}
 	assistant := &agenttools.Assistant{AssistantClient: auth.AssistantClient{Token: auth.Token{Assistant: grant, ReadConversations: true}}}

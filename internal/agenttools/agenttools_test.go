@@ -82,7 +82,7 @@ func newWorldWith(t *testing.T, searchOpts search.Options, storeOpts ...func(*sq
 	w := &world{t: t, db: sqlDB, kb: kb, apps: appSvc, skills: skillStore, routines: routineSvc, tools: New(Options{
 		DB: sqlDB, Key: key, Access: checker, Boards: boards.New(sqlDB, checker), Apps: appSvc,
 		Knowledge: kb, Search: index, Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore, Routines: routineSvc,
-		RecordStore: recordStore,
+		RecordStore: recordStore, Policy: agentpolicy.New(sqlDB),
 	})}
 	w.alice = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('alice@example.com', 'Alice', 'x') RETURNING id`)
 	w.bob = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)
@@ -543,10 +543,10 @@ func TestResultsAreBounded(t *testing.T) {
 
 func TestOversizedResultsAreRefused(t *testing.T) {
 	w := newWorld(t)
-	w.tools.tools["big"] = func(context.Context, *call, json.RawMessage) (any, error) {
+	w.tools.tools["list_spaces"] = func(context.Context, *call, json.RawMessage) (any, error) {
 		return map[string]string{"text": strings.Repeat("x", MaxResult)}, nil
 	}
-	out := w.status(http.StatusRequestEntityTooLarge, w.aliceConv, "big", map[string]any{})
+	out := w.status(http.StatusRequestEntityTooLarge, w.aliceConv, "list_spaces", map[string]any{})
 	if !strings.Contains(out["error"].(string), "ask for less") {
 		t.Fatalf("error = %v", out)
 	}

@@ -2,12 +2,12 @@ package conversations
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"testing"
 
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/providers"
@@ -143,17 +143,11 @@ func TestPolicyOfOneWorkspaceNeverBindsAnother(t *testing.T) {
 	}
 }
 
-type failingPolicy struct{}
-
-func (failingPolicy) Admit(context.Context, agentpolicy.Request) (agentpolicy.Decision, error) {
-	return agentpolicy.Decision{}, errors.New("the policy can't be read")
-}
-
 func TestAPolicyThatCannotBeReadRefusesEveryEntryPoint(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
-	e.svc.SetPolicy(failingPolicy{})
+	e.svc.SetPolicy(policytest.Failing{})
 	before := len(e.rt.inputs[c.agentID])
 
 	owner.expect(http.StatusInternalServerError, http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", c.ID)), map[string]any{"content": "hi"})

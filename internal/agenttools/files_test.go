@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
+	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"testing"
 
 	"taskto.ai/taskto/internal/integrations"
@@ -32,7 +33,7 @@ func (p *scopedFileToolsProbe) SearchFilesScope(_ context.Context, workspace, in
 
 func TestSearchFilesScope(t *testing.T) {
 	p := &scopedFileToolsProbe{}
-	s := New(Options{FileService: p})
+	s := New(Options{FileService: p, Policy: policytest.Allowing{}})
 	page := strings.Repeat("x", 2092)
 	args, err := json.Marshal(map[string]any{"integration": 8, "query": "words", "scope": "drive:ZDE", "page": page})
 	if err != nil {
@@ -65,7 +66,7 @@ func TestSearchFilesScope(t *testing.T) {
 	if p.readID != "item:ZDE:aXRlbQ" || p.workspace != 12 || p.integration != 8 || p.user != 34 {
 		t.Fatalf("scoped search reference was not passed intact: %+v", p)
 	}
-	legacy := New(Options{FileService: &fileToolsProbe{}})
+	legacy := New(Options{FileService: &fileToolsProbe{}, Policy: policytest.Allowing{}})
 	if _, err := legacy.Call(context.Background(), Caller{Workspace: 12, User: 34}, "search_files", args); err == nil {
 		t.Fatal("scope accepted by a service without scoped search")
 	}
@@ -81,7 +82,7 @@ func (p *fileToolsProbe) ReadFile(_ context.Context, workspace, integration, use
 }
 func TestFileToolsUseCaller(t *testing.T) {
 	p := &fileToolsProbe{}
-	s := New(Options{FileService: p})
+	s := New(Options{FileService: p, Policy: policytest.Allowing{}})
 	c := Caller{Workspace: 12, User: 34}
 	for _, tc := range []struct{ name, args string }{{"list_file_sources", `{}`}, {"search_files", `{"query":"hello"}`}, {"read_file", `{"ref":"drive:7:abc"}`}} {
 		if _, err := s.Call(context.Background(), c, tc.name, json.RawMessage(tc.args)); err != nil {
@@ -97,7 +98,7 @@ func TestFileToolsUseCaller(t *testing.T) {
 }
 
 func TestSearchFilesReturnsReferences(t *testing.T) {
-	s := New(Options{FileService: &fileToolsProbe{}})
+	s := New(Options{FileService: &fileToolsProbe{}, Policy: policytest.Allowing{}})
 	c := Caller{Workspace: 12, User: 34}
 	for _, tc := range []struct {
 		args string

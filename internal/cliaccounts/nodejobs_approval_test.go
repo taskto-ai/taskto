@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
@@ -46,7 +47,7 @@ func (c *computerTools) withJobs(t *testing.T) *startRecorder {
 	spaces := access.New(c.db, nil)
 	rec := &startRecorder{}
 	tools := agenttools.New(agenttools.Options{
-		DB: c.db, Key: key, Access: spaces, Boards: boards.New(c.db, spaces), Apps: apps.New(c.db, spaces), Jobs: rec,
+		DB: c.db, Key: key, Access: spaces, Boards: boards.New(c.db, spaces), Apps: apps.New(c.db, spaces), Jobs: rec, Policy: agentpolicy.New(c.db),
 		Knowledge: knowledge.New(filepath.Join(t.TempDir(), "data"), knowledge.Options{}),
 	})
 	c.mcp = mcpserver.ForNodes("test", tools)

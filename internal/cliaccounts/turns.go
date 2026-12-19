@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentpolicy"
-
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliowner"
@@ -129,6 +128,10 @@ var Models = map[cliworker.CLI][]string{
 
 var errNeedsConsent = errors.New("this CLI can't ask before it acts: allow everything for this conversation, then send the message again")
 
+var errToolDenied = errors.New("this workspace's agent policy doesn't allow external tools, which a coding agent is")
+
+var errAntigravityDenied = errors.New("this CLI can't ask before it acts, and this workspace's agent policy doesn't let anyone allow everything")
+
 var turnIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 
 type turnRequest struct {
@@ -166,6 +169,20 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	out := newEventWriter(w)
 	fail := func(status cliworker.Status, msg string) {
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: status, Text: msg})
+	}
+	if s.policy == nil {
+		serverError(w, r, agentpolicy.ErrNoPolicy)
+		return
+	}
+	external, err := s.policy.Admit(r.Context(), agentpolicy.Request{Workspace: p.Workspace, Kind: agentpolicy.KindToolCall, Class: string(agenttools.ClassExternal)})
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if !external.Allowed {
+		out.write(cliworker.Event{Type: cliworker.EventNotice, Code: cliworker.NoticeAgentToolDenied, Text: errToolDenied.Error()})
+		fail(cliworker.StatusFailed, errToolDenied.Error())
+		return
 	}
 	if s.containerOnly(req.CLI) {
 		fail(cliworker.StatusFailed, req.CLI.Name()+" runs only where every person is a Unix user of their own: the operator's CLI worker container")
@@ -283,6 +300,11 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		fail(cliworker.StatusFailed, err.Error())
 		return
 	}
+	if errors.Is(err, errAntigravityDenied) {
+		out.write(cliworker.Event{Type: cliworker.EventNotice, Code: cliworker.NoticeAgentAntigravityDenied, Text: err.Error()})
+		fail(cliworker.StatusFailed, err.Error())
+		return
+	}
 	if errors.Is(err, ErrNodeOffline) || errors.Is(err, errNodeGone) || errors.Is(err, errNodeRefused) {
 		fail(cliworker.StatusFailed, err.Error())
 		if errors.Is(err, ErrNodeOffline) {
@@ -396,6 +418,9 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	spec := cliworker.TurnSpec{ID: id, User: p.User, CLI: cli, Slot: acct.ref.slot, Conversation: p.Conversation, Prompt: req.Prompt, Permissions: perms, Effort: effort}
 	spec.Model = c.modelFor(req.CLI, req.Model)
 	if cli.NeedsContainer() && perms != cliworker.AllowAll {
+		if s.allowAllCapped(ctx, p.Workspace) {
+			return nil, errAntigravityDenied
+		}
 		return nil, errNeedsConsent
 	}
 	if acct.node == 0 && !cli.NeedsContainer() {
@@ -1587,17 +1612,33 @@ func (o *eventWriter) write(e any) bool {
 
 func (s *Service) conversationPermissions(ctx context.Context, conversation int64) (cliworker.Permissions, error) {
 	var v string
-	err := s.db.QueryRowContext(ctx, `SELECT cli_permissions FROM conversations WHERE id = ?`, conversation).Scan(&v)
+	var workspace int64
+	err := s.db.QueryRowContext(ctx, `SELECT cli_permissions, workspace_id FROM conversations WHERE id = ?`, conversation).Scan(&v, &workspace)
 	if errors.Is(err, sql.ErrNoRows) {
 		return cliworker.Ask, nil
 	}
 	if err != nil {
 		return "", err
 	}
-	if v == string(cliworker.AllowAll) {
-		return cliworker.AllowAll, nil
+	if v != string(cliworker.AllowAll) {
+		return cliworker.Ask, nil
 	}
-	return cliworker.Ask, nil
+	if s.allowAllCapped(ctx, workspace) {
+		return cliworker.Ask, nil
+	}
+	return cliworker.AllowAll, nil
+}
+
+func (s *Service) capPermissions(ctx context.Context, workspace int64, chosen string) (string, error) {
+	if s.policy == nil {
+		return agentpolicy.PermissionsAsk, agentpolicy.ErrNoPolicy
+	}
+	return s.policy.CapPermissions(ctx, workspace, chosen)
+}
+
+func (s *Service) allowAllCapped(ctx context.Context, workspace int64) bool {
+	effective, err := s.capPermissions(ctx, workspace, agentpolicy.PermissionsAllowAll)
+	return err != nil || effective != agentpolicy.PermissionsAllowAll
 }
 
 func (s *Service) conversationEffort(ctx context.Context, conversation int64, cli cliworker.CLI) (cliworker.Effort, error) {
