@@ -51,6 +51,7 @@ type Server struct {
 	status   int
 	delay    time.Duration
 	requests []Request
+	onGone   func()
 }
 
 func New(t testing.TB) *Server {
@@ -121,6 +122,12 @@ func (s *Server) Delay(d time.Duration) {
 	s.delay = d
 }
 
+func (s *Server) OnDeletedListing(f func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onGone = f
+}
+
 func (s *Server) Requests() []Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -176,9 +183,12 @@ type user struct {
 
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	delay := s.delay
+	delay, onGone := s.delay, s.onGone
 	s.mu.Unlock()
 	time.Sleep(delay)
+	if onGone != nil && r.URL.Query().Get("showDeleted") == "true" {
+		onGone()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.record(r)

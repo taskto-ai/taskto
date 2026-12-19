@@ -48,26 +48,38 @@ type limits struct {
 var defaultLimits = limits{writesPerTry: writesPerTry, liveEvery: liveCheckEvery}
 
 type gate struct {
-	live   func(context.Context) error
-	limits limits
-	writes int
+	live      func(context.Context) error
+	limits    limits
+	changed   int
+	sinceLive int
+	started   bool
 }
 
 func (g *gate) check(ctx context.Context) error {
+	g.sinceLive = 0
 	return g.live(ctx)
 }
 
+func (g *gate) phase() {
+	g.started = false
+}
+
 func (g *gate) next(ctx context.Context) error {
-	if g.writes >= g.limits.writesPerTry {
+	if g.changed >= g.limits.writesPerTry {
 		return errIncomplete
 	}
-	if g.writes%g.limits.liveEvery == 0 {
-		if err := g.live(ctx); err != nil {
+	if !g.started || g.sinceLive >= g.limits.liveEvery {
+		if err := g.check(ctx); err != nil {
 			return err
 		}
+		g.started = true
 	}
-	g.writes++
+	g.sinceLive++
 	return nil
+}
+
+func (g *gate) spend() {
+	g.changed++
 }
 
 type listing struct {
@@ -98,6 +110,16 @@ func (s *Service) known(ctx context.Context, prov Provisioner, workspaceID int64
 	}
 }
 
+func activeCount(known map[string]auth.ProvisionedUser) int {
+	n := 0
+	for _, k := range known {
+		if k.Active {
+			n++
+		}
+	}
+	return n
+}
+
 func change(known auth.ProvisionedUser, p Person) (auth.ProvisionChange, bool) {
 	var c auth.ProvisionChange
 	changed := false
@@ -125,6 +147,7 @@ func (s *Service) apply(ctx context.Context, prov Provisioner, workspaceID int64
 		return res, errEmptyDirectory
 	}
 	seen := make(map[string]bool, len(pull.listed))
+	g.phase()
 	for _, p := range pull.listed {
 		seen[p.ID] = true
 		if err := s.applyOne(ctx, prov, workspaceID, p, known, g, &res); err != nil {
@@ -152,6 +175,7 @@ func (s *Service) remove(ctx context.Context, prov Provisioner, workspaceID int6
 	if err != nil {
 		return err
 	}
+	g.phase()
 	var doomed []auth.ProvisionedUser
 	for _, k := range missing {
 		if gone[k.ExternalID] {
@@ -159,7 +183,7 @@ func (s *Service) remove(ctx context.Context, prov Provisioner, workspaceID int6
 		}
 	}
 	res.Skipped += len(missing) - len(doomed)
-	if len(doomed) > removalFloor && len(doomed)*100 > len(known)*removalSharePct {
+	if len(doomed) > removalFloor && len(doomed)*100 > activeCount(known)*removalSharePct {
 		res.Skipped += len(doomed)
 		return errRemovalsHeld
 	}
@@ -170,6 +194,7 @@ func (s *Service) remove(ctx context.Context, prov Provisioner, workspaceID int6
 		switch err := prov.RemoveProvisionedUser(ctx, workspaceID, k.ID); {
 		case err == nil:
 			res.Removed++
+			g.spend()
 		case skippable(err):
 			res.Skipped++
 		default:
@@ -193,6 +218,7 @@ func (s *Service) applyOne(ctx context.Context, prov Provisioner, workspaceID in
 		switch {
 		case err == nil && created:
 			res.Created++
+			g.spend()
 		case err == nil:
 		case skippable(err):
 			res.Skipped++
@@ -214,8 +240,10 @@ func (s *Service) applyOne(ctx context.Context, prov Provisioner, workspaceID in
 		switch {
 		case c.Active != nil && !*c.Active:
 			res.Deactivated++
+			g.spend()
 		case after.Active != k.Active || after.Email != k.Email || after.Name != k.Name:
 			res.Updated++
+			g.spend()
 		}
 	case skippable(err):
 		res.Skipped++
