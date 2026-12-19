@@ -23,6 +23,7 @@
       },
       "by": "Por {name}",
       "byFormer": "Por um ex-membro (número {id})",
+      "byOperator": "Por um operador do servidor (número {id})",
       "byNobody": "Não foi um membro que entrou",
       "target": "{type}: {name}",
       "targetGone": "{type} número {id}",

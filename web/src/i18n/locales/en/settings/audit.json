@@ -22,6 +22,7 @@
       },
       "by": "By {name}",
       "byFormer": "By a former member (number {id})",
+      "byOperator": "By a server operator (number {id})",
       "byNobody": "Not by a signed-in member",
       "target": "{type}: {name}",
       "targetGone": "{type} number {id}",
