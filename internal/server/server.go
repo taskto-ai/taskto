@@ -146,7 +146,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	desks := desk.New(sqlDB)
 	desks.Routes(mux, accounts)
 	spaces := access.New(sqlDB, accounts)
-	policy := agentpolicy.New(sqlDB)
+	policy := agentpolicy.New(sqlDB).WithRecorder(agentactivity.New(sqlDB))
 	policy.Routes(mux, accounts, spaces)
 	agentactivity.New(sqlDB).Routes(mux, accounts)
 	spaces.Routes(mux)

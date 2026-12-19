@@ -180,6 +180,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 	if !external.Allowed {
+		agentpolicy.Refused(r.Context(), s.policy, p.Workspace, p.User, external.Reason)
 		out.write(cliworker.Event{Type: cliworker.EventNotice, Code: cliworker.NoticeAgentToolDenied, Text: errToolDenied.Error()})
 		fail(cliworker.StatusFailed, errToolDenied.Error())
 		return
@@ -244,7 +245,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 	if d.refusal == "" && !d.login {
-		if err := s.admitChoice(r.Context(), p.Workspace, d.c, req.CLI, req.Model); err != nil {
+		if err := s.admitChoice(r.Context(), p.User, p.Workspace, d.c, req.CLI, req.Model); err != nil {
 			if denied, ok := agentpolicy.AsDenied(err); ok {
 				apierr.WriteError(w, denied.API())
 				return
@@ -419,6 +420,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	spec.Model = c.modelFor(req.CLI, req.Model)
 	if cli.NeedsContainer() && perms != cliworker.AllowAll {
 		if s.allowAllCapped(ctx, p.Workspace) {
+			agentpolicy.Refused(ctx, s.policy, p.Workspace, p.User, agentpolicy.ReasonAllowAll)
 			return nil, errAntigravityDenied
 		}
 		return nil, errNeedsConsent

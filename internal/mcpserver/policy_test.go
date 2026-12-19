@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
@@ -47,9 +48,15 @@ func TestADeniedClassIsNotListedToATokenAndIsRefusedIfCalledAnyway(t *testing.T)
 	if slices.Contains(names(got), "write_doc") || !slices.Contains(names(got), "read_doc") {
 		t.Fatalf("listed: %v", names(got))
 	}
+	if got := policytest.AllDenials(t, f.db); got != 0 {
+		t.Fatalf("listing and an allowed read recorded %d denials", got)
+	}
 	_, refused, text := callTool(t, f.endpoint, tokenA, "write_doc", map[string]any{"space_id": f.spaceA, "path": "a.md", "content": "x"})
 	if !refused || !strings.Contains(text, string(apierr.CodeAgentToolDenied)) {
 		t.Fatalf("write_doc under a denied write class: refused %v, %q", refused, text)
+	}
+	if got := policytest.Denials(t, f.db, admin, agentpolicy.ReasonToolClass); got != 1 {
+		t.Fatalf("a refused call recorded %d denials, want 1", got)
 	}
 	if got := names(listTools(t, f.endpoint, tokenB)); !slices.Equal(got, names(all)) {
 		t.Fatalf("another workspace's token lists %v, want everything %v", got, names(all))
@@ -127,6 +134,9 @@ func TestADeniedExternalClassHidesAndRefusesWorkspaceConnectors(t *testing.T) {
 	_, refused, text := callTool(t, h, "owner", action, map[string]any{})
 	if !refused || !strings.Contains(text, string(apierr.CodeAgentToolDenied)) {
 		t.Fatalf("the connector called anyway: refused %v, %q", refused, text)
+	}
+	if got := policytest.Denials(t, f.db, f.userA, agentpolicy.ReasonToolClass); got != 1 {
+		t.Fatalf("a refused connector call recorded %d denials, want 1", got)
 	}
 }
 

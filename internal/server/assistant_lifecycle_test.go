@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
-	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/notifications"
@@ -73,7 +73,7 @@ func assistantStack(t *testing.T) (*stack, *assistantRuntime) {
 			return rt, nil
 		})
 		svc.SetCapabilities(func(int64, int64) string { return "must-not-pass" })
-		svc.SetPolicy(agentpolicy.New(db))
+		svc.SetPolicy(policytest.Recording(db))
 		o.Conversations = svc
 		o.Tools.SetConversations(svc)
 		o.Search.SetConversations(svc)

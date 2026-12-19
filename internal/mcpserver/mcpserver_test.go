@@ -17,6 +17,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/apps"
@@ -66,7 +67,7 @@ func newFixtureWith(t *testing.T, gate agentpolicy.Gate) *fixture {
 	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{db: sqlDB, definitions: map[string]agenttools.Definition{}, policy: agentpolicy.New(sqlDB)}
+	f := &fixture{db: sqlDB, definitions: map[string]agenttools.Definition{}, policy: policytest.Recording(sqlDB)}
 	if gate == nil {
 		gate = f.policy
 	}

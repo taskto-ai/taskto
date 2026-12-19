@@ -21,12 +21,20 @@ func (s *Service) usableModel(ctx context.Context, user, workspace int64, provid
 	return err
 }
 
-func (s *Service) admitModel(ctx context.Context, workspace int64, model agentrt.ModelRef) error {
-	return agentpolicy.AdmitModel(ctx, s.policy, workspace, agentpolicy.ProviderSource(model.Provider), model.Provider, model.ModelID)
+func (s *Service) probeModel(ctx context.Context, user, workspace int64, provider, modelID string) error {
+	err := agentpolicy.ProbeUsableModel(ctx, s.policy, user, workspace, provider, modelID)
+	if errors.Is(err, agentpolicy.ErrModelUnusable) {
+		return ErrModelUnknown
+	}
+	return err
+}
+
+func (s *Service) admitModel(ctx context.Context, user, workspace int64, model agentrt.ModelRef) error {
+	return agentpolicy.AdmitModel(ctx, s.policy, user, workspace, agentpolicy.ProviderSource(model.Provider), model.Provider, model.ModelID)
 }
 
 func (s *Service) admitTurnModel(ctx context.Context, p Principal, model agentrt.ModelRef) error {
-	if err := s.admitModel(ctx, p.Workspace, model); err != nil {
+	if err := s.admitModel(ctx, p.User, p.Workspace, model); err != nil {
 		return err
 	}
 	if s.accounts == nil {
@@ -43,7 +51,7 @@ func (s *Service) permittedChoices(ctx context.Context, workspace int64, choices
 		kept := make([]providers.ModelChoice, 0, len(c.Models))
 		for _, m := range c.Models {
 			offered = true
-			err := s.admitModel(ctx, workspace, agentrt.ModelRef{Provider: c.Provider, ModelID: m.ID})
+			err := s.admitModel(ctx, 0, workspace, agentrt.ModelRef{Provider: c.Provider, ModelID: m.ID})
 			switch {
 			case err == nil:
 				kept = append(kept, m)

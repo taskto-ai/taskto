@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict'
+import { api, owner, scenario, setUp } from '../support.mjs'
+
+async function callTool(context, token, name, args) {
+  const res = await context.request.fetch('/mcp', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      Authorization: `Bearer ${token}`,
+    },
+    data: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  })
+  assert.equal(res.status(), 200, await res.text())
+  return res.text()
+}
+
+scenario(
+  'agent policy: an admin blocks write tools, an agent is refused, and the activity shows the refusal',
+  async (s) => {
+    const { page, context } = s
+    await setUp(s)
+    const { token } = await api(context, 'POST', '/api/workspaces/1/tokens', { name: 'policy check' })
+    const { spaces } = await api(context, 'GET', '/api/workspaces/1/spaces')
+    const space = spaces.find((x) => x.kind === 'private')
+    const write = { space_id: space.id, path: 'note.md', content: 'hello' }
+
+    assert.doesNotMatch(await callTool(context, token, 'write_doc', write), /agent_tool_denied/)
+
+    await page.goto('/w/1/admin/agent-policy')
+    await page.getByRole('heading', { name: 'Agent policy', level: 1 }).waitFor()
+    const writeBox = page.getByRole('checkbox', { name: /^Write:/ })
+    assert.equal(await writeBox.isChecked(), false)
+    await writeBox.check()
+    await page.getByRole('combobox', { name: 'Acting without asking' }).selectOption('never')
+    await page.getByRole('button', { name: 'Save the limits' }).click()
+    await page.getByText('The limits were saved.').waitFor()
+
+    await page.reload()
+    await page.getByRole('heading', { name: 'Agent policy', level: 1 }).waitFor()
+    assert.equal(await page.getByRole('checkbox', { name: /^Write:/ }).isChecked(), true)
+    assert.equal(await page.getByRole('combobox', { name: 'Acting without asking' }).inputValue(), 'never')
+
+    assert.match(await callTool(context, token, 'write_doc', write), /agent_tool_denied/)
+
+    await page.getByRole('navigation', { name: 'Agent policy' }).getByRole('link', { name: 'Activity' }).click()
+    await page.getByRole('heading', { name: 'Agent activity', level: 1 }).waitFor()
+    const refused = page.getByRole('table', { name: 'Refused calls' })
+    await refused.waitFor()
+    const row = refused.getByRole('row').filter({ hasText: 'A kind of tool was blocked' })
+    assert.equal(await row.count(), 1)
+    assert.match(await row.innerText(), new RegExp(owner.name))
+    assert.match(await row.innerText(), /\b1\b/)
+  },
+)
+
+scenario('agent policy: a member has neither screen and the API refuses them', async (s) => {
+  const { context, browser } = s
+  await setUp(s)
+  const invite = await api(context, 'POST', '/api/workspaces/1/invites', { email: 'bob@example.com', role: 'member' })
+  const bob = await browser.newContext({ baseURL: s.base, viewport: { width: 1280, height: 900 } })
+  try {
+    await api(bob, 'POST', '/api/invites/accept', { token: invite.token, name: 'Bob', password: owner.password })
+    const theirs = await bob.newPage()
+    await theirs.goto('/w/1/settings/profile')
+    await theirs.getByRole('navigation', { name: 'Settings' }).waitFor()
+    assert.equal(await theirs.getByRole('navigation', { name: 'Workspace admin' }).count(), 0)
+    assert.equal(await theirs.getByRole('link', { name: 'Agent policy' }).count(), 0)
+
+    for (const path of ['/w/1/admin/agent-policy', '/w/1/admin/agent-activity']) {
+      await theirs.goto(path)
+      await theirs.waitForURL('**/w/1/settings/profile')
+      assert.equal(await theirs.getByRole('heading', { name: /^Agent (policy|activity)$/ }).count(), 0)
+    }
+
+    for (const path of ['/api/workspaces/1/agent-policy', '/api/workspaces/1/agent-activity']) {
+      const res = await bob.request.fetch(path)
+      assert.equal(res.status(), 403, path)
+      assert.equal((await res.json()).code, 'admin_only')
+    }
+  } finally {
+    await bob.close()
+  }
+})

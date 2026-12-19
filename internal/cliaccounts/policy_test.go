@@ -19,7 +19,7 @@ import (
 
 func (e *turnEnv) policy(workspace int64, change func(u *agentpolicy.Update)) {
 	e.t.Helper()
-	service := agentpolicy.New(e.db)
+	service := policytest.Recording(e.db)
 	current, err := service.Get(context.Background(), workspace)
 	if err != nil {
 		e.t.Fatal(err)
@@ -68,6 +68,9 @@ func TestATurnOnAPersonalLoginIsRefusedWhenThePolicyDeniesPersonalLogins(t *test
 	if calls := clitest.Calls(t, e.dirs(e.owner.id).Config(cliworker.Claude)); len(calls) != 0 {
 		t.Fatalf("the CLI ran %d times", len(calls))
 	}
+	if got := policytest.Denials(t, e.db, e.owner.id, agentpolicy.ReasonPersonalCLI); got != 1 {
+		t.Fatalf("a refused turn recorded %d denials, want 1", got)
+	}
 }
 
 func TestATurnOnAModelOutsideTheAllowListIsRefused(t *testing.T) {
@@ -79,9 +82,16 @@ func TestATurnOnAModelOutsideTheAllowListIsRefused(t *testing.T) {
 	code, _, body := e.post(conv, "/cli/turn", turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})
 	wantTurnDenied(t, code, body, "model_not_allowed")
 
+	if got := policytest.Denials(t, e.db, e.owner.id, agentpolicy.ReasonModel); got != 1 {
+		t.Fatalf("a refused turn recorded %d denials, want 1", got)
+	}
+
 	e.policy(e.ws, allowModels("cli-claude/default"))
 	if d := done(e.turn(conv, turnBody{Turn: "t2", CLI: "claude", Model: "default", Prompt: "hello"})); d.Status != cliworker.StatusOK {
 		t.Fatalf("done = %+v", d)
+	}
+	if got := policytest.AllDenials(t, e.db); got != 1 {
+		t.Fatalf("an allowed turn recorded a denial: %d in all", got)
 	}
 }
 
@@ -205,7 +215,7 @@ func TestAPersonalAccountTheWorkspaceDeniesCannotBeSelected(t *testing.T) {
 
 func TestAnAllowEverythingConversationAsksAgainAtItsNextTurnUnderANeverPolicy(t *testing.T) {
 	e := newAgyTurnEnv(t)
-	policy := agentpolicy.New(e.db)
+	policy := policytest.Recording(e.db)
 	e.svc.SetPolicy(policy)
 	conv := e.conversation(e.owner)
 	if _, err := e.db.Exec(`UPDATE conversations SET cli_permissions = 'allow_all' WHERE id = ?`, conv); err != nil {
@@ -236,7 +246,7 @@ func TestAnAllowEverythingConversationAsksAgainAtItsNextTurnUnderANeverPolicy(t 
 func TestAntigravityIsRefusedWithItsOwnCodeUnderANeverPolicy(t *testing.T) {
 	e := newAgyTurnEnv(t)
 	e.connectAntigravity(e.owner, agyUsageAt("0.5"))
-	policy := agentpolicy.New(e.db)
+	policy := policytest.Recording(e.db)
 	e.svc.SetPolicy(policy)
 	conv := e.conversation(e.owner)
 	if _, err := e.db.Exec(`UPDATE conversations SET cli_permissions = 'allow_all' WHERE id = ?`, conv); err != nil {
@@ -254,6 +264,9 @@ func TestAntigravityIsRefusedWithItsOwnCodeUnderANeverPolicy(t *testing.T) {
 	if calls := clitest.Calls(t, e.agyHome(e.owner).Config(cliworker.Antigravity)); len(calls) != 0 {
 		t.Fatalf("the CLI ran under a never policy: %+v", calls)
 	}
+	if got := policytest.Denials(t, e.db, e.owner.id, agentpolicy.ReasonAllowAll); got != 1 {
+		t.Fatalf("a refused Antigravity turn recorded %d denials, want 1", got)
+	}
 	policytest.Put(t, policy, e.ws, e.owner.id, nil, "owner_may")
 	events = e.turn(conv, turnBody{Turn: "t2", CLI: "antigravity", Model: agyModel, Prompt: "hello"})
 	if d := done(events); d.Status != cliworker.StatusOK {
@@ -264,7 +277,7 @@ func TestAntigravityIsRefusedWithItsOwnCodeUnderANeverPolicy(t *testing.T) {
 func TestADeniedExternalClassRefusesACodingAgentTurn(t *testing.T) {
 	e := newAgyTurnEnv(t)
 	e.connectAntigravity(e.owner, agyUsageAt("0.5"))
-	policy := agentpolicy.New(e.db)
+	policy := policytest.Recording(e.db)
 	e.svc.SetPolicy(policy)
 	conv := e.conversation(e.owner)
 	if _, err := e.db.Exec(`UPDATE conversations SET cli_permissions = 'allow_all' WHERE id = ?`, conv); err != nil {
@@ -274,6 +287,9 @@ func TestADeniedExternalClassRefusesACodingAgentTurn(t *testing.T) {
 	events := e.turn(conv, turnBody{Turn: "t1", CLI: "antigravity", Model: agyModel, Prompt: "hello"})
 	if d := done(events); d.Status != cliworker.StatusFailed || !strings.Contains(d.Text, "external tools") {
 		t.Fatalf("done = %+v", d)
+	}
+	if got := policytest.Denials(t, e.db, e.owner.id, agentpolicy.ReasonToolClass); got != 1 {
+		t.Fatalf("a refused turn recorded %d denials, want 1", got)
 	}
 	if calls := clitest.Calls(t, e.agyHome(e.owner).Config(cliworker.Antigravity)); len(calls) != 0 {
 		t.Fatalf("the CLI ran with external denied: %+v", calls)
@@ -307,7 +323,7 @@ func TestAComputersAdmissionCapsAllowEverythingByThePolicy(t *testing.T) {
 
 func TestADeniedClassAsksNoApprovalOnAComputer(t *testing.T) {
 	c := newComputerTools(t)
-	policy := agentpolicy.New(c.db)
+	policy := policytest.Recording(c.db)
 	c.svc.SetPolicy(policy)
 	admit := c.admit(c.token, c.n.id)
 	call := diskWrite(c.n.id, "plan.md")
@@ -321,6 +337,9 @@ func TestADeniedClassAsksNoApprovalOnAComputer(t *testing.T) {
 	}
 	if n := c.count(`SELECT count(*) FROM node_tool_approvals`); n != 0 {
 		t.Fatalf("a denied call left %d approval rows", n)
+	}
+	if got := policytest.Denials(t, c.db, c.owner.id, agentpolicy.ReasonToolClass); got != 1 {
+		t.Fatalf("a refused computer call recorded %d denials, want 1", got)
 	}
 	c.svc.SetPolicy(policytest.Failing{})
 	w = c.post(admit, call)

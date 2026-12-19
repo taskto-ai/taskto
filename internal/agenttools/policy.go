@@ -25,11 +25,11 @@ func toolDenied(class Class) *Refusal {
 	}
 }
 
-func (s *Service) AdmitClass(ctx context.Context, workspace int64, class Class) error {
-	return AdmitToolClass(ctx, s.o.Policy, workspace, class)
+func (s *Service) AdmitClass(ctx context.Context, workspace, user int64, class Class) error {
+	return AdmitToolClass(ctx, s.o.Policy, workspace, user, class)
 }
 
-func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace int64, class Class) error {
+func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace, user int64, class Class) error {
 	if gate == nil {
 		return fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
 	}
@@ -38,6 +38,7 @@ func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace int64,
 		return fmt.Errorf("reading the agent policy: %w", err)
 	}
 	if !d.Allowed {
+		agentpolicy.Refused(ctx, gate, workspace, user, d.Reason)
 		return toolDenied(class)
 	}
 	return nil
@@ -48,7 +49,7 @@ func (s *Service) admitTool(ctx context.Context, c Caller, name string) error {
 	if !ok {
 		return &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
 	}
-	return s.AdmitClass(ctx, c.Workspace, class)
+	return s.AdmitClass(ctx, c.Workspace, c.User, class)
 }
 
 func (s *Service) DeniedClasses(ctx context.Context, workspace int64) ([]Class, error) {

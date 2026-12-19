@@ -391,7 +391,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	routineSvc := routines.New(sqlDB)
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
-	policy := agentpolicy.New(sqlDB)
+	policy := agentpolicy.New(sqlDB).WithRecorder(agentactivity.New(sqlDB))
 	cliAccounts.SetPolicy(policy)
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
 	var jobTools agenttools.JobTools

@@ -1,0 +1,188 @@
+import { useState } from 'react'
+import { type AgentActivity, type AgentActivityDay, type AgentActivityMember, agentActivityPath, api } from '../api'
+import { useClock } from '../clock'
+import { type Key, useFormat, useT } from '../i18n'
+import { useLoad } from '../load'
+import { Button } from '../ui/Button'
+import { EmptyState } from '../ui/EmptyState'
+import { Field } from '../ui/Field'
+import { Notice } from '../ui/Notice'
+import { Select } from '../ui/Select'
+import { type Column, Table } from '../ui/Table'
+import './AgentActivity.css'
+import { Alert, Loading, Section, SettingsTab } from './parts'
+
+const RANGES = [7, 30, 90] as const
+const DAY = 86_400_000
+
+type Count = { key: string; label: string; count: number }
+
+const sum = (values: (number | null)[]): number | null => {
+  const known = values.filter((v): v is number => v !== null)
+  return known.length === 0 ? null : known.reduce((a, b) => a + b, 0)
+}
+
+const total = (days: AgentActivityDay[], pick: (d: AgentActivityDay) => number): number =>
+  days.reduce((n, d) => n + pick(d), 0)
+
+const tally = (days: AgentActivityDay[], pick: (d: AgentActivityDay) => { name: string; count: number }[]) => {
+  const counts = new Map<string, number>()
+  for (const d of days) for (const c of pick(d)) counts.set(c.name, (counts.get(c.name) ?? 0) + c.count)
+  return counts
+}
+
+const toolsOf = (days: AgentActivityDay[]) => tally(days, (d) => d.tools.map((c) => ({ name: c.tool, count: c.calls })))
+
+const denialsOf = (days: AgentActivityDay[]) =>
+  tally(days, (d) => d.denials.map((c) => ({ name: c.rule, count: c.count })))
+
+const countOf = (counts: Map<string, number>) => [...counts.values()].reduce((a, b) => a + b, 0)
+
+const byCount = (a: Count, b: Count) => b.count - a.count || a.label.localeCompare(b.label)
+
+export function AgentActivityTab({ workspace }: { workspace: number }) {
+  const t = useT()
+  const clock = useClock()
+  const [range, setRange] = useState<(typeof RANGES)[number]>(30)
+  const report = useLoad(() => {
+    const from = new Date(clock.now() - (range - 1) * DAY).toISOString().slice(0, 10)
+    return api<AgentActivity>(`${agentActivityPath(workspace)}?from=${from}`)
+  }, [workspace, range])
+  const data = report.error ? undefined : report.data
+  return (
+    <SettingsTab
+      title={t('settings.tabs.agentActivity')}
+      help={t('settings.agentActivity.help')}
+      actions={
+        <Button disabled={report.loading} onClick={report.reload}>
+          {t('settings.agentActivity.refresh')}
+        </Button>
+      }
+    >
+      <Alert error={report.error} />
+      <Field label={t('settings.agentActivity.range.label')} className="agent-activity-range">
+        <Select value={String(range)} onChange={(e) => setRange(Number(e.target.value) as (typeof RANGES)[number])}>
+          {RANGES.map((days) => (
+            <option key={days} value={String(days)}>
+              {t('settings.agentActivity.range.days', { count: days })}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {data === undefined && !report.error && <Loading lines={4} />}
+      {data && <Report report={data} />}
+    </SettingsTab>
+  )
+}
+
+function Report({ report }: { report: AgentActivity }) {
+  const t = useT()
+  const everyone = report.members.flatMap((m) => m.days)
+  const active = report.members.filter((m) => m.days.length > 0 || m.routines.active + m.routines.paused > 0)
+  return (
+    <div className="agent-activity">
+      <p className="settings-muted">{t('settings.agentActivity.privacy')}</p>
+      <Section title={t('settings.agentActivity.members.title')}>
+        {active.length === 0 ? (
+          <EmptyState title={t('settings.agentActivity.members.empty')} />
+        ) : (
+          <MembersTable members={active} />
+        )}
+      </Section>
+      <Section title={t('settings.agentActivity.refused.title')} help={t('settings.agentActivity.refused.help')}>
+        {report.denials_recorded ? (
+          <Refused members={active} />
+        ) : (
+          <Notice tone="neutral">{t('settings.agentActivity.refused.notRecorded')}</Notice>
+        )}
+      </Section>
+      <Section title={t('settings.agentActivity.tools.title')} help={t('settings.agentActivity.tools.help')}>
+        <ToolsTable days={everyone} />
+      </Section>
+    </div>
+  )
+}
+
+function MembersTable({ members }: { members: AgentActivityMember[] }) {
+  const t = useT()
+  const f = useFormat()
+  const tokens = (value: number | null) => (value === null ? t('settings.agentActivity.unknown') : f.number(value))
+  const columns: Column<AgentActivityMember>[] = [
+    { key: 'name', header: t('settings.agentActivity.members.name'), rowHeader: true, cell: (m) => m.name },
+    {
+      key: 'turns',
+      header: t('settings.agentActivity.members.turns'),
+      numeric: true,
+      cell: (m) => f.number(total(m.days, (d) => d.turns)),
+    },
+    {
+      key: 'input',
+      header: t('settings.agentActivity.members.input'),
+      numeric: true,
+      cell: (m) => tokens(sum(m.days.map((d) => d.input_tokens))),
+    },
+    {
+      key: 'output',
+      header: t('settings.agentActivity.members.output'),
+      numeric: true,
+      cell: (m) => tokens(sum(m.days.map((d) => d.output_tokens))),
+    },
+    {
+      key: 'tools',
+      header: t('settings.agentActivity.members.tools'),
+      numeric: true,
+      cell: (m) => f.number(countOf(toolsOf(m.days))),
+    },
+    {
+      key: 'refused',
+      header: t('settings.agentActivity.members.refused'),
+      numeric: true,
+      cell: (m) => f.number(countOf(denialsOf(m.days))),
+    },
+    {
+      key: 'routines',
+      header: t('settings.agentActivity.members.routines'),
+      cell: (m) =>
+        t('settings.agentActivity.members.routinesState', { active: m.routines.active, paused: m.routines.paused }),
+    },
+  ]
+  return (
+    <Table caption={t('settings.agentActivity.members.title')} columns={columns} rows={members} rowKey={(m) => m.id} />
+  )
+}
+
+function Refused({ members }: { members: AgentActivityMember[] }) {
+  const t = useT()
+  const f = useFormat()
+  const rows: (Count & { member: string })[] = members.flatMap((m) =>
+    [...denialsOf(m.days)].map(([rule, count]) => ({
+      key: `${m.id}:${rule}`,
+      member: m.name,
+      label: t(`settings.agentActivity.rules.${rule}` as Key),
+      count,
+    })),
+  )
+  if (rows.length === 0) return <EmptyState title={t('settings.agentActivity.refused.none')} />
+  rows.sort(byCount)
+  const columns: Column<Count & { member: string }>[] = [
+    { key: 'member', header: t('settings.agentActivity.members.name'), rowHeader: true, cell: (r) => r.member },
+    { key: 'rule', header: t('settings.agentActivity.refused.rule'), cell: (r) => r.label },
+    { key: 'count', header: t('settings.agentActivity.refused.count'), numeric: true, cell: (r) => f.number(r.count) },
+  ]
+  return (
+    <Table caption={t('settings.agentActivity.refused.title')} columns={columns} rows={rows} rowKey={(r) => r.key} />
+  )
+}
+
+function ToolsTable({ days }: { days: AgentActivityDay[] }) {
+  const t = useT()
+  const f = useFormat()
+  const rows: Count[] = [...toolsOf(days)].map(([tool, count]) => ({ key: tool, label: tool, count }))
+  if (rows.length === 0) return <EmptyState title={t('settings.agentActivity.tools.none')} />
+  rows.sort(byCount)
+  const columns: Column<Count>[] = [
+    { key: 'tool', header: t('settings.agentActivity.tools.tool'), rowHeader: true, cell: (r) => r.label },
+    { key: 'calls', header: t('settings.agentActivity.tools.calls'), numeric: true, cell: (r) => f.number(r.count) },
+  ]
+  return <Table caption={t('settings.agentActivity.tools.title')} columns={columns} rows={rows} rowKey={(r) => r.key} />
+}

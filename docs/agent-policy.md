@@ -352,11 +352,29 @@ from three things the server keeps and nothing else:
   command or log.
 
 A test lists every field of the reply and fails when one is added, so a new field is a decision about whether it
-holds content. A refusal is counted by `agentactivity.Service.Denial`, which the places that enforce a policy rule call
-with the rule's reason; no place calls it before the policy is enforced, so `denials` stays empty until then, and
-the reply says so with `denials_recorded: false`, so a screen shows "not measured" and not "none". The engines are a
+holds content. A refusal is counted by `agentactivity.Service.Denial`, which `agentpolicy.Service` calls through
+`agentpolicy.Refused` at the place that returns the refusal: `agentpolicy.AdmitModel` and `UsableModel` for a model
+(with the person who was refused; `0` is a check that only decides what to offer, and `ProbeUsableModel` is the same
+inside a transaction, where the app's code records after it ends), `agenttools.AdmitToolClass` for a tool class,
+the connector handler, a CLI turn's external tools and a computer's tool call, and the refusal of `allow_all` in a
+conversation's change and of Antigravity's turn. Putting `allow_all` back to `ask` when a policy caps it is not a
+refusal and counts nothing. A failure to count is logged and never changes the refusal. The reply says
+`denials_recorded: true`; an older server said `false`, so a screen shows "not measured" and not "none" for that. The engines are a
 closed list of kinds with `personal` or `workspace`, taken from the usage row's source and funding, never the name a
 member gave an account.
+
+## In the web app
+
+Workspace admin → Agent policy has two pages, both for the workspace's admins only (a member's address for either
+goes to their first settings page, and the routes above refuse them).
+
+- **Policy** edits the tool classes to block, the list of models (one `service/model` per line, empty for every
+  model), the two switches for people's own AI services and Coding agents sign-ins, and the `allow_all` choice. A save
+  sends the version it was opened at; if someone saved first, the page says so and shows their policy instead of
+  overwriting it. The space list is not edited here, because nothing enforces it yet: a save sends back the one stored.
+- **Activity** shows the report above for the last 7, 30 or 90 days: each member's replies, tokens, tool calls,
+  refusals and routines, the refusals by rule and the tools by number of calls. A number the server did not measure
+  reads "Not measured", never zero.
 
 ## Not covered yet
 

@@ -394,7 +394,7 @@ func (s *Service) check(ctx context.Context, in Input, workspace, user int64, as
 		c.notify, err = cleanNotify(in.Notify)
 		return c, err
 	}
-	if err = s.admitModel(ctx, workspace, c.model.Provider, c.model.ModelID); err != nil {
+	if err = s.admitModel(ctx, user, workspace, c.model.Provider, c.model.ModelID); err != nil {
 		if denied, ok := agentpolicy.AsDenied(err); ok {
 			return c, denied.API()
 		}
