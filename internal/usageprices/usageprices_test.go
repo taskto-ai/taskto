@@ -6,6 +6,8 @@ import (
 	"errors"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -63,6 +65,7 @@ func (w *world) exec(q string, args ...any) {
 
 type use struct {
 	user    int64
+	source  string
 	day     string
 	engine  string
 	model   string
@@ -72,6 +75,8 @@ type use struct {
 	cacheW  *int64
 	turns   int64
 	funding string
+	partial [4]bool
+	noUser  bool
 }
 
 func n(v int64) *int64 { return &v }
@@ -83,20 +88,29 @@ func (w *world) usage(u use) {
 	if u.engine == "" {
 		u.engine = "openai"
 	}
+	if u.source == "" {
+		u.source = "agent"
+	}
 	if u.turns == 0 {
 		u.turns = 1
 	}
 	if u.user == 0 {
 		u.user = w.bob
 	}
+	var user any = u.user
+	if u.noUser {
+		user = nil
+	}
 	w.exec(`INSERT INTO agent_usage_daily
-		(user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns)
-		VALUES (?, ?, ?, 'agent', ?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.user, w.ws, u.day, u.engine, u.model, u.funding, u.input, u.output, u.cacheR, u.cacheW, u.turns)
+		(user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+		 input_partial, output_partial, cache_read_partial, cache_write_partial, turns)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		user, w.ws, u.day, u.source, u.engine, u.model, u.funding, u.input, u.output, u.cacheR, u.cacheW,
+		u.partial[0], u.partial[1], u.partial[2], u.partial[3], u.turns)
 }
 
 func (w *world) put(version int64, effective string, prices ...Price) (Table, error) {
-	return w.svc.Replace(context.Background(), w.ws, w.ann, Change{Version: version, Currency: "USD", EffectiveFrom: effective, Prices: prices})
+	return w.svc.Replace(context.Background(), w.ws, w.ann, Change{Version: version, Currency: "USD", EffectiveFrom: effective, Prices: append([]Price{}, prices...)})
 }
 
 func (w *world) estimate() Estimate {
@@ -127,7 +141,7 @@ func gpt(input, output string) Price {
 func personCost(t *testing.T, e Estimate, user int64, month string) Person {
 	t.Helper()
 	for _, p := range e.People {
-		if p.User == user && p.Month == month {
+		if p.User != nil && *p.User == user && p.Month == month {
 			return p
 		}
 	}
@@ -284,8 +298,8 @@ func TestInvalidChangesAreRefusedAndRecordNothing(t *testing.T) {
 		change Change
 		want   apierr.Code
 	}{
-		"unknown currency": {Change{Version: 1, Currency: "XXX"}, apierr.CodeUsagePricesCurrency},
-		"currency change":  {Change{Version: 1, Currency: "EUR"}, apierr.CodeUsagePricesCurrencyFixed},
+		"unknown currency": {Change{Version: 1, Currency: "XXX", Prices: []Price{}}, apierr.CodeUsagePricesCurrency},
+		"currency change":  {Change{Version: 1, Currency: "EUR", Prices: []Price{}}, apierr.CodeUsagePricesCurrencyFixed},
 		"seven decimals":   {Change{Version: 1, Currency: "USD", Prices: []Price{gpt("0.1234567", "1")}}, apierr.CodeUsagePricesPrice},
 		"negative":         {Change{Version: 1, Currency: "USD", Prices: []Price{gpt("-1", "1")}}, apierr.CodeUsagePricesPrice},
 		"exponent":         {Change{Version: 1, Currency: "USD", Prices: []Price{gpt("1e3", "1")}}, apierr.CodeUsagePricesPrice},
@@ -293,9 +307,9 @@ func TestInvalidChangesAreRefusedAndRecordNothing(t *testing.T) {
 		"no model":         {Change{Version: 1, Currency: "USD", Prices: []Price{{Engine: "openai"}}}, apierr.CodeUsagePricesModel},
 		"padded model":     {Change{Version: 1, Currency: "USD", Prices: []Price{{Engine: "openai", Model: " gpt"}}}, apierr.CodeUsagePricesModel},
 		"duplicate":        {Change{Version: 1, Currency: "USD", Prices: []Price{gpt("1", "1"), gpt("2", "2")}}, apierr.CodeUsagePricesDuplicate},
-		"in the past":      {Change{Version: 1, Currency: "USD", EffectiveFrom: "2026-12-17"}, apierr.CodeUsagePricesEffective},
-		"not a date":       {Change{Version: 1, Currency: "USD", EffectiveFrom: "tomorrow"}, apierr.CodeUsagePricesEffective},
-		"too far ahead":    {Change{Version: 1, Currency: "USD", EffectiveFrom: "2028-01-01"}, apierr.CodeUsagePricesEffective},
+		"in the past":      {Change{Version: 1, Currency: "USD", EffectiveFrom: "2026-12-17", Prices: []Price{}}, apierr.CodeUsagePricesEffective},
+		"not a date":       {Change{Version: 1, Currency: "USD", EffectiveFrom: "tomorrow", Prices: []Price{}}, apierr.CodeUsagePricesEffective},
+		"too far ahead":    {Change{Version: 1, Currency: "USD", EffectiveFrom: "2028-01-01", Prices: []Price{}}, apierr.CodeUsagePricesEffective},
 	}
 	for name, c := range cases {
 		if _, err := w.svc.Replace(context.Background(), w.ws, w.ann, c.change); code(err) != c.want {
@@ -352,5 +366,254 @@ func TestTheEstimateRangeIsChecked(t *testing.T) {
 	e, err := w.svc.Estimate(context.Background(), w.ws, "", "")
 	if err != nil || e.From != "2026-10" || e.To != "2026-12" {
 		t.Fatalf("default range = %+v, %v", e, err)
+	}
+}
+
+func TestCacheReadsAreChargedOnceWhereTheEngineCountsThemInItsInput(t *testing.T) {
+	cached := Price{Engine: "", Model: "m", Input: s("1"), Output: s("0"), CacheRead: s("0.1"), CacheWrite: s("0")}
+	cases := []struct {
+		name   string
+		source string
+		engine string
+		cacheR int64
+		want   string
+	}{
+		{"antigravity counts cache reads in its input", "cli", "antigravity", 8_000_000, "2.8"},
+		{"codex counts cached input in its input", "cli", "codex", 8_000_000, "2.8"},
+		{"claude code counts them apart", "cli", "claude", 8_000_000, "10.8"},
+		{"opencode counts them apart", "cli", "opencode", 8_000_000, "10.8"},
+		{"the sidecar counts them apart even under a codex provider name", "agent", "codex", 8_000_000, "10.8"},
+		{"no cache reads", "cli", "codex", 0, "10"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w := newWorld(t)
+			price := cached
+			price.Engine = c.engine
+			if _, err := w.put(0, "2026-12-01", price); err != nil {
+				t.Fatal(err)
+			}
+			w.usage(use{source: c.source, engine: c.engine, day: "2026-12-05", model: "m", input: n(10_000_000), output: n(0), cacheR: n(c.cacheR), cacheW: n(0)})
+			e := w.estimate()
+			if got := personCost(t, e, w.bob, "2026-12").EstimatedCost; got != c.want || e.UnpricedRows != 0 {
+				t.Fatalf("cost = %s with %d unpriced, want %s", got, e.UnpricedRows, c.want)
+			}
+		})
+	}
+}
+
+func TestCountsThatCannotBeSplitAreUnpricedNeverGuessed(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.put(0, "2026-12-01", Price{Engine: "codex", Model: "m", Input: s("1"), Output: s("0"), CacheRead: s("0.1")}); err != nil {
+		t.Fatal(err)
+	}
+	w.usage(use{source: "cli", engine: "codex", day: "2026-12-02", model: "m", input: n(100), output: n(0), cacheR: n(200), turns: 2})
+	w.usage(use{source: "cli", engine: "codex", day: "2026-12-03", model: "m", input: n(100), output: n(0), cacheR: n(50), turns: 3, partial: [4]bool{false, false, true, false}})
+	w.usage(use{source: "cli", engine: "codex", day: "2026-12-04", model: "m", input: n(100), output: n(0), cacheR: n(50), turns: 4, partial: [4]bool{true, false, false, false}})
+	e := w.estimate()
+	if e.PricedRows != 0 || e.UnpricedRows != 3 || e.UnpricedTurns != 9 {
+		t.Fatalf("estimate = %+v", e)
+	}
+	for _, g := range e.Unpriced {
+		if g.Reason != UnreportedCount {
+			t.Fatalf("group = %+v", g)
+		}
+	}
+}
+
+func TestADayWhereOnlySomeTurnsReportedACountIsPartlyUnpriced(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.put(0, "2026-12-01",
+		Price{Engine: "openai", Model: "gpt-x", Input: s("1"), Output: s("1"), CacheWrite: s("1")},
+		Price{Engine: "openai", Model: "no-write-price", Input: s("1"), Output: s("1")},
+	); err != nil {
+		t.Fatal(err)
+	}
+	w.usage(use{day: "2026-12-05", model: "gpt-x", input: n(1_000_000), output: n(0), cacheW: n(1_000_000), turns: 2, partial: [4]bool{false, false, false, true}})
+	w.usage(use{day: "2026-12-06", model: "gpt-x", input: n(1_000_000), output: n(0), cacheW: n(1_000_000), turns: 2})
+	w.usage(use{day: "2026-12-07", model: "no-write-price", input: n(1_000_000), output: n(0), turns: 2, partial: [4]bool{false, false, true, true}})
+	e := w.estimate()
+	if e.UnpricedRows != 1 || e.UnpricedTurns != 2 || e.PricedRows != 2 || e.EstimatedCost != "3" {
+		t.Fatalf("estimate = %+v", e)
+	}
+	if len(e.Unpriced) != 1 || e.Unpriced[0].Reason != UnreportedCount {
+		t.Fatalf("unpriced = %+v", e.Unpriced)
+	}
+}
+
+func TestUsageWithNoUserIsItsOwnWorkspaceBucket(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`DROP TABLE agent_usage_daily`)
+	w.exec(`CREATE TABLE agent_usage_daily (
+		user_id INTEGER, workspace_id INTEGER NOT NULL, day TEXT NOT NULL, source TEXT NOT NULL, engine TEXT NOT NULL,
+		model TEXT NOT NULL DEFAULT '', funding TEXT NOT NULL DEFAULT '', input_tokens INTEGER, output_tokens INTEGER,
+		cache_read_tokens INTEGER, cache_write_tokens INTEGER, input_partial INTEGER NOT NULL DEFAULT 0,
+		output_partial INTEGER NOT NULL DEFAULT 0, cache_read_partial INTEGER NOT NULL DEFAULT 0,
+		cache_write_partial INTEGER NOT NULL DEFAULT 0, turns INTEGER NOT NULL DEFAULT 0) STRICT`)
+	if _, err := w.put(0, "2026-12-01", gpt("1", "2")); err != nil {
+		t.Fatal(err)
+	}
+	w.usage(use{day: "2026-12-05", model: "gpt-x", input: n(1_000_000), output: n(0), turns: 2, noUser: true})
+	w.usage(use{day: "2026-12-06", model: "gpt-x", input: n(2_000_000), output: n(0), turns: 1, noUser: true})
+	w.usage(use{day: "2026-12-06", model: "mystery", input: n(1), output: n(0), turns: 5, noUser: true})
+	w.usage(use{day: "2026-12-07", model: "gpt-x", input: n(1_000_000), output: n(0), turns: 1})
+	e := w.estimate()
+	if e.EstimatedCost != "4" || len(e.People) != 2 {
+		t.Fatalf("estimate = %+v", e)
+	}
+	shared, named := e.People[1], e.People[0]
+	if named.User == nil || *named.User != w.bob || named.EstimatedCost != "1" {
+		t.Fatalf("the named person = %+v", named)
+	}
+	if shared.User != nil || shared.Name != "" || shared.Member || shared.EstimatedCost != "3" || shared.PricedRows != 2 || shared.PricedTurns != 3 || shared.UnpricedRows != 1 || shared.UnpricedTurns != 5 {
+		t.Fatalf("the workspace bucket = %+v", shared)
+	}
+}
+
+func TestAnEstimateOnlyCountsRowsPricedAndSaysWhenNothingWas(t *testing.T) {
+	w := newWorld(t)
+	w.usage(use{day: "2026-12-05", model: "gpt-x", input: n(10), output: n(0), turns: 2})
+	e := w.estimate()
+	if e.PricedRows != 0 || e.UnpricedRows != 1 || e.Currency != "" || personCost(t, e, w.bob, "2026-12").PricedRows != 0 {
+		t.Fatalf("usage with no prices = %+v", e)
+	}
+}
+
+type writesBeforeUsage struct {
+	querier
+	once  bool
+	write func()
+}
+
+func (h *writesBeforeUsage) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	if !h.once && strings.Contains(query, "FROM agent_usage_daily") {
+		h.once = true
+		h.write()
+	}
+	return h.querier.QueryContext(ctx, query, args...)
+}
+
+func TestTheEstimateSeesOneSnapshotOfPricesAndUsage(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.put(0, "2026-12-01", gpt("1", "2")); err != nil {
+		t.Fatal(err)
+	}
+	w.usage(use{day: "2026-12-05", model: "gpt-x", input: n(1_000_000), output: n(0)})
+	tx, err := w.db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	hook := &writesBeforeUsage{querier: tx, write: func() {
+		if _, err := w.put(1, "", Price{Engine: "openai", Model: "gpt-x", Input: s("100")}); err != nil {
+			t.Error(err)
+		}
+		w.usage(use{day: "2026-12-20", model: "gpt-x", input: n(1_000_000), output: n(0)})
+	}}
+	from := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	e, err := estimateFrom(context.Background(), hook, w.ws, from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hook.once || e.EstimatedCost != "1" || e.PricedRows != 1 || e.Currency != "USD" {
+		t.Fatalf("a write between the reads showed in the estimate: %+v", e)
+	}
+	if after := w.estimate(); after.EstimatedCost != "101" {
+		t.Fatalf("the committed write is missing from a new estimate: %+v", after)
+	}
+}
+
+func TestASaveThatWaitedForTheLockUsesTheClockAfterIt(t *testing.T) {
+	w := newWorld(t)
+	var clock atomic.Int64
+	at := func(v string) {
+		tm, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock.Store(tm.UnixNano())
+	}
+	at("2026-12-18T23:59:59Z")
+	svc := New(w.db).WithClock(func() time.Time { return time.Unix(0, clock.Load()).UTC() })
+	if _, err := svc.Replace(context.Background(), w.ws, w.ann, Change{Currency: "USD", Prices: []Price{gpt("1", "2")}}); err != nil {
+		t.Fatal(err)
+	}
+	blocker, err := w.db.BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		table Table
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		table, err := svc.Replace(context.Background(), w.ws, w.ann, Change{Version: 1, Currency: "USD", Prices: []Price{gpt("5", "6")}})
+		done <- result{table, err}
+	}()
+	time.Sleep(200 * time.Millisecond)
+	at("2026-12-19T00:00:01Z")
+	if err := blocker.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	got := <-done
+	if got.err != nil || got.table.Version != 2 || got.table.EffectiveFrom != "2026-12-19" || got.table.CreatedAt != "2026-12-19T00:00:01.000Z" {
+		t.Fatalf("a save that waited past midnight = %+v, %v", got.table, got.err)
+	}
+}
+
+func TestAnIncompleteSaveIsRefusedAndAnEmptyListClearsTheTable(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.put(0, "", gpt("1", "2")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.svc.Replace(context.Background(), w.ws, w.ann, Change{Version: 1, Currency: "USD"}); code(err) != apierr.CodeBadRequest {
+		t.Fatalf("a save with no list = %v", err)
+	}
+	if w.audits() != 1 || w.scalar(`SELECT count(*) FROM usage_price_versions`) != 1 {
+		t.Fatal("a refused save left rows")
+	}
+	cleared, err := w.put(1, "")
+	if err != nil || cleared.Version != 2 || len(cleared.Prices) != 0 {
+		t.Fatalf("an empty list = %+v, %v", cleared, err)
+	}
+}
+
+func TestAFailedAuditRecordRollsTheSaveBack(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`CREATE TRIGGER audit_refuses BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'no audit'); END`)
+	if _, err := w.put(0, "", gpt("1", "2")); err == nil {
+		t.Fatal("a save went through without its audit record")
+	}
+	if got := w.scalar(`SELECT count(*) FROM usage_price_versions`) + w.scalar(`SELECT count(*) FROM usage_prices`); got != 0 {
+		t.Fatalf("%d rows left by a save whose audit failed", got)
+	}
+}
+
+func TestAnEarlierDayAfterAScheduledVersionIsRefusedAndTheSameDayIsNot(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.put(0, "2026-12-18", gpt("1", "2")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.put(1, "2026-12-25", gpt("5", "5")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.put(2, "2026-12-20", gpt("9", "9")); code(err) != apierr.CodeUsagePricesEffective {
+		t.Fatalf("a day after today and before the scheduled version = %v", err)
+	}
+	if _, err := w.put(2, "", gpt("9", "9")); code(err) != apierr.CodeUsagePricesEffective {
+		t.Fatalf("today, before the scheduled version = %v", err)
+	}
+	if w.scalar(`SELECT count(*) FROM usage_price_versions`) != 2 {
+		t.Fatal("a refused save left a version")
+	}
+	same, err := w.put(2, "2026-12-25", gpt("7", "7"))
+	if err != nil || same.Version != 3 {
+		t.Fatalf("the same day as the scheduled version = %+v, %v", same, err)
+	}
+	w.usage(use{day: "2026-12-26", model: "gpt-x", input: n(1_000_000), output: n(0)})
+	if got := personCost(t, w.estimate(), w.bob, "2026-12").EstimatedCost; got != "7" {
+		t.Fatalf("the latest version for the same day prices it at %s", got)
 	}
 }

@@ -8080,11 +8080,16 @@ A workspace with no prices yet answers `version` `0` and an empty table.
 
 Saves a new version. The body is `{"version", "currency", "effective_from", "prices"}`: `version` is the
 latest version the caller read (`0` for the first), `effective_from` a `YYYY-MM-DD` day in UTC (empty
-means today) and `prices` the whole table, at most 500 models. A `version` that isn't the latest is
+means today) and `prices` the whole table, at most 500 models. `prices` is always an explicit list:
+leaving it out or sending `null` is `400 bad_request` and saves nothing, and `[]` is the deliberate way
+to clear the table. A `version` that isn't the latest is
 `409 usage_prices_changed`. The first version may take effect on any day from 2000, which prices usage
 already recorded; a later one takes effect today or later, and not before the previous version
-(`usage_prices_effective`), so saving a change never alters the estimate of a day that has passed.
-Answers `200` with the new version in the shape of the `GET`. Audited as `usage_prices_changed` in
+(`usage_prices_effective`), so saving a change never alters the estimate of a day that has passed:
+the server reads the UTC clock only after it holds the write lock, so a save that waited past midnight
+takes effect on the new day and never on the one that just ended. A version that takes effect today
+prices the **whole** current day, usage already recorded earlier that day included, and when several
+versions take effect on the same day the latest one prices it. Answers `200` with the new version in the shape of the `GET`. Audited as `usage_prices_changed` in
 the same transaction ([audit log](audit.md)); a refused request records nothing.
 
 ### `GET /api/workspaces/{workspace}/usage-prices/estimate`
@@ -8097,10 +8102,10 @@ otherwise).
 ```json
 {
   "currency": "USD", "from": "2026-10", "to": "2026-12",
-  "estimated_cost": "75.000000525", "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5,
+  "estimated_cost": "75.000000525", "priced_rows": 4, "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5,
   "people": [
     {"user_id": 7, "name": "Bob", "member": true, "month": "2026-12", "estimated_cost": "75.000000525",
-     "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5}
+     "priced_rows": 4, "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5}
   ],
   "unpriced": [
     {"engine": "openai", "model": "gpt-y", "reason": "unpriced_model", "rows": 2, "turns": 5}
@@ -8117,11 +8122,30 @@ price is **never counted as free**: it is counted in `unpriced_rows` and `unpric
 |---|---|
 | `unknown_model` | has no model recorded (`model` is `null`) |
 | `unpriced_model` | has no entry for its engine and model in the version valid that day (or no version was valid yet), the entry has no price at all, or it holds tokens of a kind the entry has no price for |
-| `unreported_count` | doesn't report the count of a kind the entry has a price for (such as cache reads), so its cost can't be computed |
+| `unreported_count` | doesn't report the count of a kind the entry has a price for (such as cache reads), or only some of the turns added into the row reported it, or its input can't be told apart from its cache reads, so its cost can't be computed |
 
-A kind with no price and no reported count is left out of the cost. `name` is the member's name, or
-empty with `member` `false` for a person who has left the workspace but whose usage is still kept. The
-reply holds counts and money only: no conversation, title, prompt or document.
+A kind with no price and no reported count is left out of the cost. `priced_rows` is how many usage
+rows the table could price, in all and for each person and month; a cost of `"0"` with `priced_rows`
+`0` means nothing could be priced, not that the usage was free, and a client shows it as not available.
+`name` is the member's name, or empty with `member` `false` for a person who has left the workspace but
+whose usage is still kept. A row of usage that belongs to no person (a workspace's own spend) comes as
+its own entry with `user_id` `null`, an empty `name` and `member` `false`, after the people of its month.
+The reply holds counts and money only: no conversation, title, prompt or document.
+
+**Input and cache reads are counted apart.** The cost charges input, output, cache reads and cache
+writes each once, so the counts must not overlap. Codex and Antigravity report an input count that
+already includes the cache reads (Codex's `cached_input_tokens`, Antigravity's `cache_read_tokens`, which
+its output never lets exceed the input); the estimate prices their input as the input less the cache
+reads. Claude Code, OpenCode, Grok and the agent runtime's providers report them apart and are priced as
+they are. An engine is told apart by the row's source and engine (`usage.CacheReadInInput`), so a
+sidecar provider that happens to be called `codex` is not treated as the Codex CLI, and a test fails for
+a CLI nobody classified. Cache reads above the input, or an input that some turns reported without their
+cache reads, can't be split and make the row `unreported_count`.
+
+The daily rows keep which counts only some of their turns reported (`input_partial`, `output_partial`,
+`cache_read_partial`, `cache_write_partial`, migration 0317), so a day where one turn reported a count and
+another left it out is a partly reported day and, when its price needs that count, `unreported_count`,
+never a lower figure shown as the whole.
 
 ## Setup checklist
 

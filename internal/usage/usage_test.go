@@ -487,3 +487,72 @@ func TestDetailScopesTheOwnerAndTheWorkspace(t *testing.T) {
 		t.Fatalf("Detail = %+v, %v, want only the caller's rows of this workspace", rows, err)
 	}
 }
+
+func TestACountSomeTurnsLeftOutIsKeptAsPartialWhateverTheOrder(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	workspace := workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	whole := Entry{User: one, Workspace: workspace, Source: SourceAgent, Engine: "p", Model: "m", Input: 5, Output: 1, CacheRead: count(2), CacheWrite: count(3), Turns: 1, At: at}
+	missing := whole
+	missing.CacheWrite = nil
+	for name, order := range map[string][]Entry{"known first": {whole, missing}, "unknown first": {missing, whole}} {
+		if _, err := d.Exec(`DELETE FROM agent_usage_daily`); err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range order {
+			if err := Record(ctx, d, e); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rows, err := Detail(ctx, d, one, workspace, at, at)
+		if err != nil || len(rows) != 1 {
+			t.Fatalf("%s: %+v, %v", name, rows, err)
+		}
+		r := rows[0]
+		if *r.CacheWriteTokens != 3 || !r.CacheWritePartial || r.InputPartial || r.OutputPartial || r.CacheReadPartial || *r.CacheReadTokens != 4 || r.Turns != 2 {
+			t.Fatalf("%s: row = %+v, want cache write 3 and partial, every other count whole", name, r)
+		}
+	}
+	if err := Record(ctx, d, whole); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := Detail(ctx, d, one, workspace, at, at)
+	if !rows[0].CacheWritePartial {
+		t.Fatal("a later whole turn cleared the gap")
+	}
+}
+
+func TestAnUnreportedInputOrOutputIsPartialToo(t *testing.T) {
+	d := open(t)
+	ctx := context.Background()
+	workspace := workspaceOf(t, d)
+	one := user(t, d, "one@example.test")
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	base := Entry{User: one, Workspace: workspace, Source: SourceAgent, Engine: "p", Model: "m", Input: 5, Output: 1, CacheRead: count(1), CacheWrite: count(1), Turns: 1, At: at}
+	gap := base
+	gap.Input, gap.InputUnreported, gap.OutputPartial = 0, true, true
+	for _, e := range []Entry{base, gap} {
+		if err := Record(ctx, d, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, _ := Detail(ctx, d, one, workspace, at, at)
+	if r := rows[0]; !r.InputPartial || !r.OutputPartial || r.CacheReadPartial || r.CacheWritePartial || *r.InputTokens != 5 {
+		t.Fatalf("row = %+v", r)
+	}
+}
+
+func TestOnlyTheEnginesThatCountCacheReadsInInputSaySo(t *testing.T) {
+	for source, engines := range map[string]map[string]bool{
+		SourceCLI:   {"codex": true, "antigravity": true, "claude": false, "grok": false, "opencode": false},
+		SourceAgent: {"codex": false, "antigravity": false, "ws1-anthropic": false},
+	} {
+		for engine, want := range engines {
+			if got := CacheReadInInput(source, engine); got != want {
+				t.Errorf("%s %s = %v, want %v", source, engine, got, want)
+			}
+		}
+	}
+}

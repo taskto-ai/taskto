@@ -215,12 +215,10 @@ func (s *Service) Replace(ctx context.Context, workspace, actor int64, c Change)
 	if !currency.Known(c.Currency) {
 		return Table{}, invalid(apierr.CodeUsagePricesCurrency, "the currency isn't on the list")
 	}
-	entries, err := checkPrices(c.Prices)
-	if err != nil {
-		return Table{}, err
+	if c.Prices == nil {
+		return Table{}, apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "prices is a list; send an empty list to clear the table")
 	}
-	today := s.now().UTC().Truncate(24 * time.Hour)
-	effective, err := s.effective(c.EffectiveFrom, today)
+	entries, err := checkPrices(c.Prices)
 	if err != nil {
 		return Table{}, err
 	}
@@ -229,6 +227,12 @@ func (s *Service) Replace(ctx context.Context, workspace, actor int64, c Change)
 		return Table{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	now := s.now().UTC()
+	today := now.Truncate(24 * time.Hour)
+	effective, err := s.effective(c.EffectiveFrom, today)
+	if err != nil {
+		return Table{}, err
+	}
 	var latest int64
 	var latestCurrency, latestFrom string
 	err = tx.QueryRowContext(ctx, `SELECT version, currency, effective_from FROM usage_price_versions
@@ -249,8 +253,8 @@ func (s *Service) Replace(ctx context.Context, workspace, actor int64, c Change)
 	}
 	next := latest + 1
 	day := effective.Format(dayFormat)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO usage_price_versions (workspace_id, version, currency, effective_from, created_by, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`, workspace, next, c.Currency, day, actor, s.now().UTC().Format(timeFormat)); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO usage_price_versions (workspace_id, version, currency, effective_from, created_at)
+		VALUES (?, ?, ?, ?, ?)`, workspace, next, c.Currency, day, now.Format(timeFormat)); err != nil {
 		return Table{}, err
 	}
 	for _, e := range entries {

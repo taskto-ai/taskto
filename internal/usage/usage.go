@@ -35,21 +35,25 @@ func ValidModel(model string) bool {
 }
 
 type Entry struct {
-	User             int64
-	Workspace        int64
-	Source           string
-	Engine           string
-	Model            string
-	Funding          Funding
-	Input            int64
-	Output           int64
-	InputUnreported  bool
-	OutputUnreported bool
-	CacheRead        *int64
-	CacheWrite       *int64
-	At               time.Time
-	Turn             string
-	Turns            int64
+	User              int64
+	Workspace         int64
+	Source            string
+	Engine            string
+	Model             string
+	Funding           Funding
+	Input             int64
+	Output            int64
+	InputUnreported   bool
+	OutputUnreported  bool
+	CacheRead         *int64
+	CacheWrite        *int64
+	InputPartial      bool
+	OutputPartial     bool
+	CacheReadPartial  bool
+	CacheWritePartial bool
+	At                time.Time
+	Turn              string
+	Turns             int64
 }
 
 type Day struct {
@@ -62,16 +66,24 @@ type Day struct {
 }
 
 type Row struct {
-	Day              string   `json:"day"`
-	Source           string   `json:"source"`
-	Engine           string   `json:"engine"`
-	Model            *string  `json:"model"`
-	Funding          *Funding `json:"funding"`
-	InputTokens      *int64   `json:"input_tokens"`
-	OutputTokens     *int64   `json:"output_tokens"`
-	CacheReadTokens  *int64   `json:"cache_read_tokens"`
-	CacheWriteTokens *int64   `json:"cache_write_tokens"`
-	Turns            int64    `json:"turns"`
+	Day               string   `json:"day"`
+	Source            string   `json:"source"`
+	Engine            string   `json:"engine"`
+	Model             *string  `json:"model"`
+	Funding           *Funding `json:"funding"`
+	InputTokens       *int64   `json:"input_tokens"`
+	OutputTokens      *int64   `json:"output_tokens"`
+	CacheReadTokens   *int64   `json:"cache_read_tokens"`
+	CacheWriteTokens  *int64   `json:"cache_write_tokens"`
+	InputPartial      bool     `json:"input_partial"`
+	OutputPartial     bool     `json:"output_partial"`
+	CacheReadPartial  bool     `json:"cache_read_partial"`
+	CacheWritePartial bool     `json:"cache_write_partial"`
+	Turns             int64    `json:"turns"`
+}
+
+func CacheReadInInput(source, engine string) bool {
+	return source == SourceCLI && (engine == "codex" || engine == "antigravity")
 }
 
 const retentionDays = 400
@@ -131,6 +143,13 @@ func known(n int64, unreported bool) any {
 	return n
 }
 
+func flag(partial bool) int {
+	if partial {
+		return 1
+	}
+	return 0
+}
+
 func optional(n *int64) any {
 	if n == nil {
 		return nil
@@ -172,16 +191,23 @@ func recordTxAt(ctx context.Context, tx *sql.Tx, e Entry, now time.Time) error {
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO agent_usage_daily
-		(user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		(user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+		 input_partial, output_partial, cache_read_partial, cache_write_partial, turns)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, workspace_id, day, source, engine, model, funding) DO UPDATE SET
 		input_tokens = CASE WHEN input_tokens IS NULL AND excluded.input_tokens IS NULL THEN NULL ELSE ifnull(input_tokens, 0) + ifnull(excluded.input_tokens, 0) END,
 		output_tokens = CASE WHEN output_tokens IS NULL AND excluded.output_tokens IS NULL THEN NULL ELSE ifnull(output_tokens, 0) + ifnull(excluded.output_tokens, 0) END,
 		cache_read_tokens = CASE WHEN cache_read_tokens IS NULL AND excluded.cache_read_tokens IS NULL THEN NULL ELSE ifnull(cache_read_tokens, 0) + ifnull(excluded.cache_read_tokens, 0) END,
 		cache_write_tokens = CASE WHEN cache_write_tokens IS NULL AND excluded.cache_write_tokens IS NULL THEN NULL ELSE ifnull(cache_write_tokens, 0) + ifnull(excluded.cache_write_tokens, 0) END,
+		input_partial = max(input_partial, excluded.input_partial),
+		output_partial = max(output_partial, excluded.output_partial),
+		cache_read_partial = max(cache_read_partial, excluded.cache_read_partial),
+		cache_write_partial = max(cache_write_partial, excluded.cache_write_partial),
 		turns = turns + excluded.turns`,
 		e.User, e.Workspace, day, e.Source, e.Engine, e.Model, string(e.Funding),
-		known(e.Input, e.InputUnreported), known(e.Output, e.OutputUnreported), optional(e.CacheRead), optional(e.CacheWrite), e.Turns); err != nil {
+		known(e.Input, e.InputUnreported), known(e.Output, e.OutputUnreported), optional(e.CacheRead), optional(e.CacheWrite),
+		flag(e.InputUnreported || e.InputPartial), flag(e.OutputUnreported || e.OutputPartial),
+		flag(e.CacheRead == nil || e.CacheReadPartial), flag(e.CacheWrite == nil || e.CacheWritePartial), e.Turns); err != nil {
 		return fmt.Errorf("record daily agent usage: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_usage_daily WHERE user_id = ? AND day < ?`, e.User, cutoff); err != nil {
@@ -219,7 +245,7 @@ func Detail(ctx context.Context, db *sql.DB, user, workspace int64, from, to tim
 	if user < 1 || workspace < 1 || from.IsZero() || to.IsZero() || from.After(to) {
 		return nil, errors.New("invalid daily usage range")
 	}
-	rows, err := db.QueryContext(ctx, `SELECT day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns
+	rows, err := db.QueryContext(ctx, `SELECT `+rowColumns+`
 		FROM agent_usage_daily WHERE user_id = ? AND workspace_id = ? AND day >= ? AND day <= ?
 		ORDER BY day, source, engine, model, funding`, user, workspace, from.UTC().Format("2006-01-02"), to.UTC().Format("2006-01-02"))
 	if err != nil {
@@ -237,11 +263,18 @@ func Detail(ctx context.Context, db *sql.DB, user, workspace int64, from, to tim
 	return out, rows.Err()
 }
 
-func EachInWorkspace(ctx context.Context, db *sql.DB, workspace int64, from, to time.Time, each func(user int64, r Row) error) error {
+const rowColumns = `day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+	input_partial, output_partial, cache_read_partial, cache_write_partial, turns`
+
+type Queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func EachInWorkspace(ctx context.Context, q Queryer, workspace int64, from, to time.Time, each func(user *int64, r Row) error) error {
 	if workspace < 1 || from.IsZero() || to.IsZero() || from.After(to) {
 		return errors.New("invalid daily usage range")
 	}
-	rows, err := db.QueryContext(ctx, `SELECT user_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns
+	rows, err := q.QueryContext(ctx, `SELECT user_id, `+rowColumns+`
 		FROM agent_usage_daily WHERE workspace_id = ? AND day >= ? AND day <= ?
 		ORDER BY day, user_id, source, engine, model, funding`, workspace, from.UTC().Format("2006-01-02"), to.UTC().Format("2006-01-02"))
 	if err != nil {
@@ -249,12 +282,16 @@ func EachInWorkspace(ctx context.Context, db *sql.DB, workspace int64, from, to 
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var user int64
+		var user sql.NullInt64
 		r, err := scanRow(rows, &user)
 		if err != nil {
 			return err
 		}
-		if err := each(user, r); err != nil {
+		var who *int64
+		if user.Valid {
+			who = &user.Int64
+		}
+		if err := each(who, r); err != nil {
 			return err
 		}
 	}
@@ -264,7 +301,8 @@ func EachInWorkspace(ctx context.Context, db *sql.DB, workspace int64, from, to 
 func scanRow(rows *sql.Rows, lead ...any) (Row, error) {
 	var r Row
 	var model, funding string
-	dest := append(lead, &r.Day, &r.Source, &r.Engine, &model, &funding, &r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens, &r.Turns)
+	dest := append(lead, &r.Day, &r.Source, &r.Engine, &model, &funding, &r.InputTokens, &r.OutputTokens, &r.CacheReadTokens, &r.CacheWriteTokens,
+		&r.InputPartial, &r.OutputPartial, &r.CacheReadPartial, &r.CacheWritePartial, &r.Turns)
 	if err := rows.Scan(dest...); err != nil {
 		return Row{}, err
 	}

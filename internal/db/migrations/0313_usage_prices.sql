@@ -1,13 +1,13 @@
 -- A workspace's price table for model usage, an admin's own figures. Every change is a new
 -- version holding the whole table; an old version is never edited, so an estimate for a past
--- day keeps the prices that were valid then. A price is in millionths of the currency's major
+-- day keeps the prices that were valid then. Who saved a version is in the audit log, not here,
+-- so deleting an account never touches a version. A price is in millionths of the currency's major
 -- unit per million tokens, NULL where the admin set none.
 CREATE TABLE usage_price_versions (
     workspace_id INTEGER NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
     version INTEGER NOT NULL CHECK (version >= 1),
     currency TEXT NOT NULL CHECK (length(currency) = 3),
     effective_from TEXT NOT NULL CHECK (length(effective_from) = 10),
-    created_by INTEGER REFERENCES users (id) ON DELETE SET NULL,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
     PRIMARY KEY (workspace_id, version)
 ) STRICT, WITHOUT ROWID;
