@@ -469,9 +469,12 @@ function When({ e }: { e: AuditEntry }) {
 
 type Translate = ReturnType<typeof useT>
 
+const OPERATOR_ACTIONS = new Set(['organization_workspace_added', 'organization_workspace_removed'])
+
 function who(e: AuditEntry, t: Translate): string {
   if (e.actor) return t('settings.audit.by', { name: e.actor.name })
   if (e.actor_deleted) return t('settings.audit.by', { name: t('common.deletedUser') })
+  if (e.actor_id !== null && OPERATOR_ACTIONS.has(e.action)) return t('settings.audit.byOperator', { id: e.actor_id })
   if (e.actor_id !== null) return t('settings.audit.byFormer', { id: e.actor_id })
   return t('settings.audit.byNobody')
 }
