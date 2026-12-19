@@ -46,6 +46,11 @@ scenario(
     await page.getByRole('navigation', { name: 'Agent policy' }).getByRole('link', { name: 'Activity' }).click()
     await page.getByRole('heading', { name: 'Agent activity', level: 1 }).waitFor()
     const refused = page.getByRole('table', { name: 'Refused calls' })
+    for (let tries = 0; (await refused.count()) === 0 && tries < 20; tries++) {
+      await page.waitForTimeout(1000)
+      await page.reload()
+      await page.getByRole('heading', { name: 'Agent activity', level: 1 }).waitFor()
+    }
     await refused.waitFor()
     const row = refused.getByRole('row').filter({ hasText: 'A kind of tool was blocked' })
     assert.equal(await row.count(), 1)
