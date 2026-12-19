@@ -210,6 +210,9 @@ var schemas = map[string]map[string]kind{
 	SCIMUserEnabled: {},
 	SCIMSyncRefused: {"reason": oneOf("last_admin")},
 
+	DirectoryConnected:    {"provider": oneOf("google"), "replaced": boolean},
+	DirectoryDisconnected: {"provider": oneOf("google")},
+
 	AllDataExportStarted:   {},
 	DataExportStarted:      {},
 	WorkspaceExportStarted: {"spaces": number},

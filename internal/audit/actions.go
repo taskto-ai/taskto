@@ -175,6 +175,9 @@ const (
 	SCIMUserEnabled = "scim_user_enabled"
 	SCIMSyncRefused = "scim_sync_refused"
 
+	DirectoryConnected    = "directory_connected"
+	DirectoryDisconnected = "directory_disconnected"
+
 	AgentPolicyChanged = "agent_policy_changed"
 )
 

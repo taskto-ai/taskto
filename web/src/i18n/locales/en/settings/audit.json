@@ -155,6 +155,8 @@
         "scim_user_adopted": "Member handed to the directory",
         "scim_user_enabled": "Person added back by the directory",
         "scim_sync_refused": "Directory change refused to protect an admin",
+        "directory_connected": "Directory sync connected",
+        "directory_disconnected": "Directory sync disconnected",
         "agent_policy_changed": "Agent policy changed",
         "all_data_export_started": "All-workspaces data export started",
         "data_export_started": "Data export started",
