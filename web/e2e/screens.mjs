@@ -272,6 +272,7 @@ export const SETTINGS_HEADINGS = {
   'admin/search': 'This workspace’s search',
   'admin/dictation': 'This workspace’s dictation',
   'admin/voice': 'Spoken replies',
+  'admin/prices': 'Model prices',
   'admin/storage': 'This workspace’s storage',
   'admin/integrations': 'Outside services',
   'admin/integration-approvals': 'App requests',

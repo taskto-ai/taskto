@@ -653,7 +653,9 @@ because of it. `anyone` suits a server that is a small community of people each 
 workspaces of their own; on a company's server, leave `admins` or turn it `off`, so no
 one outside the admins adds workspaces to your storage. A person who is a member of
 workspaces only, or of none (they were removed from theirs), can't create one under `admins`.
-Changing the setting needs a restart (`docker compose up -d taskto` after editing `.env`),
+If the server has an [organization](api.md#organization), its default creation mode is also applied to the
+members of its workspaces, and the stricter of the two modes wins: a default of `off` or `admins` narrows `anyone`
+for them, and never widens the server's setting. Changing the setting needs a restart (`docker compose up -d taskto` after editing `.env`),
 and workspaces already made stay as they are. Each creation is in the audit log
 (`workspace_created`), on the new workspace's own log, not the first's. Whatever the setting, one
 account can create at most 10 workspaces and 5 an hour, so a single session can't fill the server.
@@ -1268,6 +1270,15 @@ A person can delete their own account, and only they can ([api.md](api.md#deleti
 that is the one way personal data leaves the server. An admin who removes a member from a workspace
 leaves the account, and what it owns, as it is. This is what happens, and what doesn't.
 
+**What admins see of agent use.** A workspace's admins can read, by name, each member's daily agent
+activity in that workspace ([api.md](api.md#agent-activity)): the turns and tokens, the engine, how many times
+each tool was called, how many calls a policy rule refused, and whether the member's routines are on or paused.
+It is counts and names of tools and rules only, never a conversation's title, prompt or reply, a tool's
+arguments, a document, or a conversation's id, and a member's own conversations stay readable by that
+member alone. The view reads figures the server already keeps for accounting, kept 400 days and removed with the
+account. Tell your members this in your own privacy notice: it is monitoring of a person's work, which some
+countries and works councils regulate.
+
 **Grace period.** The account is switched off at once and kept for `-account-deletion-days`
 (`TASKTO_ACCOUNT_DELETION_DAYS`, `account_deletion_days`; default 14, at most 365). During it an
 operator can cancel the deletion in Workspace admin → Members ("Accounts waiting to be deleted"); the
@@ -1286,7 +1297,7 @@ mappings and everything the CLI worker kept for them (including the agent browse
 agent runtime's providers file and key files (which hold their provider accounts), their unfinished
 photo uploads in shared apps, their access tokens, sessions, push subscriptions, notification
 settings, email ledger, two-factor data, single sign-on identities, their connections to OAuth integrations with the tokens sealed in them, the invitations to their
-address, the search index's rows for all of it, their daily agent usage rows, and the account.
+address, the search index's rows for all of it, their daily agent usage rows and agent activity counters, and the account.
 
 A private space's files go under the knowledge base's own lock for that space, with the apps'
 photo writes in it held too: a write already under way finishes first, and one that comes after

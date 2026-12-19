@@ -204,3 +204,25 @@ func TestAManagerMayReferToADeletedAccountsRow(t *testing.T) {
 	_, err = records.Create(ctx, Actor{ID: w.alice, Via: ViaAPI}, shared, "links", map[string]any{"to": orphan.ID}, "")
 	wantReason(t, err, "to", BadRef)
 }
+
+func TestAnOrganizationDefaultStricterThanTheServersLimitsRecordWrites(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	at := w.at(w.shared, 0)
+	q := quota.New(w.db, quota.Limits{}, nil)
+	w.svc.WithQuota(q)
+	w.collection(w.alice, at, "invoices", bills(access.ScopeAll))
+	w.add(w.alice, at, "invoices", map[string]any{"number": "A", "total": 5})
+	stored := w.scalar(`SELECT sum(stored_bytes) FROM record_collections WHERE space_id = ?`, w.shared)
+	w.exec(`INSERT INTO organizations (id, name, created_at) VALUES (1, 'O', '2026-01-01T00:00:00.000Z')`)
+	w.exec(`INSERT INTO organization_defaults (organization_id, storage_quota_workspace, updated_at) VALUES (1, ?, '2026-01-01T00:00:00.000Z')`, stored+10)
+	if _, err := w.svc.Records().Create(ctx, Actor{ID: w.alice, Via: ViaAPI}, at, "invoices", map[string]any{"number": "B"}, ""); err != nil {
+		t.Fatalf("a workspace outside the organization was limited: %v", err)
+	}
+	w.exec(`INSERT INTO organization_workspaces (workspace_id, organization_id, added_at) VALUES (?, 1, '2026-01-01T00:00:00.000Z')`, w.ws)
+	_, err := w.svc.Records().Create(ctx, Actor{ID: w.alice, Via: ViaAPI}, at, "invoices", map[string]any{"number": "C"}, "")
+	var over *quota.Error
+	if !errors.As(err, &over) || over.Scope != quota.ScopeWorkspace || over.Limit != stored+10 {
+		t.Fatalf("a write past the organization's default: %v", err)
+	}
+}

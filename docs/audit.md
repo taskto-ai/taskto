@@ -135,8 +135,10 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `scim_user_removed` | the directory ended a person's membership of the workspace (`active: false` or a delete); the cascade (`access_token_revoked`, `space_member_removed`, `conversation_unshared`) is recorded beside it with the same actor | the workspace | user | `account_disabled` (it was their last workspace), `logins_ended`, `manual_spaces_removed` (shared-space memberships added by hand that were removed with it) |
 | `scim_user_adopted` | a workspace admin handed a member to the directory ([design](scim.md#people-the-directory-manages)) | the workspace | user | none; the actor is the admin |
 | `routine_admin_set` | a workspace admin turns a member's routine on or off ([API](api.md#routines)); nothing is recorded when it was already in that state, and nothing for the owner's own pausing | the workspace | routine | `user_id` (the routine's owner), `enabled` (whether it is now on) |
+| `usage_prices_changed` | a workspace admin saves a new version of the model price table ([API](api.md#model-price-table-and-estimated-cost)): it changes the estimated cost shown for the usage from that day on, never what is recorded | the workspace | workspace | `version`, `currency`, `models` (how many), `effective_from` (a day); never an engine, a model or a price |
 | `organization_created` | the server's operator makes the server's organization ([API](api.md#organization)); a second one is refused and records nothing | the setup workspace | organization | nothing |
 | `organization_workspace_added`, `organization_workspace_removed` | the operator puts a workspace into the organization or takes it out; doing it when it already is (or isn't) records nothing, and it changes no member's access | the workspace added or removed | organization | nothing |
+| `organization_defaults_changed` | the operator changes the organization's defaults for the storage quotas or the workspace creation mode ([API](api.md#organization)); saving what is already there records nothing | the setup workspace | organization | `fields` (which of `storage_quota_workspace`, `storage_quota_user`, `workspace_creation` changed) and the new value of each, quotas as whole bytes and the mode as `anyone`, `admins` or `off` |
 | `organization_admin_granted`, `organization_admin_removed` | the operator gives a person the org admin role or takes it away, themselves included; nothing is recorded when the person already had (or hadn't) it | the setup workspace | the person | nothing |
 | `personal_key_saved`, `personal_key_deleted` | a member saves a personal key in a workspace or removes one ([API](api.md#personal-keys)): it changes what is held for them, never what anyone else reaches. Deleting a key that doesn't exist records nothing | the workspace | personal_key | nothing: never the key's name or value, only its id and when it was made |
 | `agent_policy_changed` | a workspace admin changes the workspace's agent policy ([policy](agent-policy.md#the-workspace-policy), [API](api.md#agent-policy)); saving what is already there records nothing | the workspace | workspace | `version` (the new one), `fields` (which of `denied_classes`, `allowed_models`, `deny_personal_providers`, `deny_personal_cli_logins`, `allow_all`, `denied_spaces` changed), and the new value of each: the denied classes, the allow-everything limit and the two switches as they are, and for the models and the spaces only how many there are, never their names or ids |
@@ -250,6 +252,10 @@ The code makes the details narrow, so a future change can't leak by accident:
 - Tests run each family's flow with known secret values and check that none of them is in any
   column of any row, as stored and as decoded from the details' JSON (`audittest.NoSecrets`).
   Add the new action's secrets to such a test when you add an action.
+
+Reading data about members is not an event. An admin's read of the members' daily agent activity
+([api.md](api.md#agent-activity)) records nothing: it is counts of turns, tokens, tool calls and
+refusals by name, with no content, and a read writes no row.
 
 ## Retention
 

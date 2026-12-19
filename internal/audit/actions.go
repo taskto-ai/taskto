@@ -155,11 +155,14 @@ const (
 
 	RoutineAdminSet = "routine_admin_set"
 
+	UsagePricesChanged = "usage_prices_changed"
+
 	OrganizationCreated          = "organization_created"
 	OrganizationWorkspaceAdded   = "organization_workspace_added"
 	OrganizationWorkspaceRemoved = "organization_workspace_removed"
 	OrganizationAdminGranted     = "organization_admin_granted"
 	OrganizationAdminRemoved     = "organization_admin_removed"
+	OrganizationDefaultsChanged  = "organization_defaults_changed"
 
 	SCIMTokenCreated = "scim_token_created"
 	SCIMTokenRotated = "scim_token_rotated"

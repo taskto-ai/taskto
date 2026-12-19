@@ -41,6 +41,7 @@ function space(over: Partial<SpaceUsage>): SpaceUsage {
 
 const report: StorageReport = {
   quota: { workspace: 100 * MB, user: 10 * MB },
+  quota_sources: { workspace: 'server', user: 'server' },
   total: 14 * MB,
   spaces: [
     space({ id: 1, name: 'Team', knowledge_versioned: MB, knowledge_unversioned: 2 * MB, total: 3 * MB }),
@@ -98,6 +99,7 @@ test.each([
 ])('%s sees their own space only, and never asks for the workspace’s report', async (_who, workspace) => {
   const mine: MyStorage = {
     quota: { workspace: 0, user: 10 * MB },
+    quota_sources: { workspace: 'server', user: 'server' },
     space: space({
       id: 5,
       kind: 'private',
@@ -124,6 +126,7 @@ test.each([
 ])('a full personal space: %s', async (_who, workspace, advice) => {
   const mine: MyStorage = {
     quota: { workspace: 0, user: 10 * MB },
+    quota_sources: { workspace: 'server', user: 'server' },
     space: space({
       id: 5,
       kind: 'private',
@@ -154,4 +157,21 @@ test('a space without a limit labels its figure as the total, after the breakdow
   expect(within(rows[1]).getByText('Files without history 2 MB')).toBeTruthy()
   expect(within(rows[1]).getByText('App photos 0 B')).toBeTruthy()
   expect(within(rows[1]).getByText('Total 3 MB')).toBeTruthy()
+})
+
+test('a limit that comes from the organization is said so', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/usage': {
+      body: { ...report, quota_sources: { workspace: 'server', user: 'organization' } },
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="storage" />)
+  expect(await screen.findByText(/comes from your organization’s defaults/)).toBeTruthy()
+})
+
+test('server limits do not mention the organization', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/usage': { body: report } })
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="storage" />)
+  expect(await screen.findByText('14 MB of 100 MB')).toBeTruthy()
+  expect(screen.queryByText(/organization’s defaults/)).toBeNull()
 })

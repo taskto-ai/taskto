@@ -104,11 +104,13 @@ export const AUDIT_ACTIONS = [
   'personal_key_saved',
   'personal_key_deleted',
   'routine_admin_set',
+  'usage_prices_changed',
   'organization_created',
   'organization_workspace_added',
   'organization_workspace_removed',
   'organization_admin_granted',
   'organization_admin_removed',
+  'organization_defaults_changed',
   'scim_token_created',
   'scim_token_rotated',
   'scim_token_revoked',
@@ -258,6 +260,10 @@ export const AUDIT_DETAILS = [
   'uploads_removed',
   'user_id',
   'versions',
+  'version',
+  'currency',
+  'effective_from',
+  'models',
   'webhook_secret_changed',
   'webhook_secret_set',
   'widened',
@@ -268,6 +274,9 @@ export const AUDIT_DETAILS = [
   'deny_personal_cli_logins',
   'allow_all',
   'denied_spaces',
+  'storage_quota_workspace',
+  'storage_quota_user',
+  'workspace_creation',
 ] as const
 
 const PAGE = 50
@@ -463,6 +472,7 @@ const CODED = new Set([
   'decision',
   'denied_classes',
   'allow_all',
+  'workspace_creation',
 ])
 
 function Event({ e }: { e: AuditEntry }) {

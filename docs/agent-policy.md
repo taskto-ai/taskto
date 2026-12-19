@@ -291,6 +291,32 @@ be read, the call is refused (nothing is allowed on a guess).
   run with `allow_all`, is refused under `never` with its own notice code,
   `agent_antigravity_denied`, which the sidecar translates.
 
+## Activity
+
+Admins can read what the agents of each member did, per day, through `GET
+/api/workspaces/{workspace}/agent-activity` ([api.md](api.md#agent-activity)), by the member's name. It is built
+from three things the server keeps and nothing else:
+
+- `agent_usage_daily` (`internal/usage`): turns, tokens and engine per person and day.
+  Rows with no person (the embeddings job's spend) are the workspace's own bucket, never a person's.
+- `agent_activity_daily` (migration 0318, `internal/agentactivity`): one row per person, workspace, day, kind and
+  name, with a count. `tool` rows are counted where a registered tool runs (`agenttools.Service`), by the tool's name,
+  and `denial` rows by a policy rule's reason (`agentpolicy.Reasons`); the name is checked (a tool's name is at most
+  128 characters, a rule is one of the closed list), and no argument, result, conversation or text is a column. The
+  rows are kept 400 days, like the usage rows: a sweep (`Service.Retain`, hourly, in batches) removes older ones for
+  everyone, whether or not they still make calls, a call writes its one count and prunes nothing, and the report refuses a
+  range that starts before the last 400 days. The rows go with the person's account or the workspace. They are not
+  part of a person's export, like the usage rows.
+- `routines`: only the number of a member's routines that are on and paused, and why, never a title, prompt, check
+  command or log.
+
+A test lists every field of the reply and fails when one is added, so a new field is a decision about whether it
+holds content. A refusal is counted by `agentactivity.Service.Denial`, which the places that enforce a policy rule call
+with the rule's reason; no place calls it before the policy is enforced, so `denials` stays empty until then, and
+the reply says so with `denials_recorded: false`, so a screen shows "not measured" and not "none". The engines are a
+closed list of kinds with `personal` or `workspace`, taken from the usage row's source and funding, never the name a
+member gave an account.
+
 ## Not covered yet
 
 - The sidecar's own tool list is not filtered per workspace: a denied tool is refused at the

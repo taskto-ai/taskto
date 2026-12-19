@@ -29,6 +29,7 @@ const HELP: Partial<Record<Tab, Key>> = {
   audit: 'settings.help.audit',
   export: 'settings.data.workspace.intro',
   voice: 'settings.voice.intro',
+  prices: 'settings.prices.intro',
   integrations: 'settings.help.integrations',
   'integration-approvals': 'settings.approvals.intro',
   'integration-events': 'settings.events.intro',

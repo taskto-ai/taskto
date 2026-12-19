@@ -714,3 +714,42 @@ func TestAModelUpToTheProvidersLimitKeepsItsOwnUsageRow(t *testing.T) {
 		t.Fatalf("totals = %+v, want the 200-unit model kept and the 257-unit one unknown", got)
 	}
 }
+
+func TestAgentUsageRemembersWhichCountsSomeMessagesLeftOut(t *testing.T) {
+	entries := []usageEntry{
+		perMessageUsage(t, 1, "p", "m", `{"input":10,"output":1,"cacheRead":2,"cacheWrite":3}`),
+		perMessageUsage(t, 2, "p", "m", `{"input":20,"output":2,"cacheRead":4}`),
+		perMessageUsage(t, 3, "q", "m", `{"input":1,"output":1,"cacheRead":1,"cacheWrite":1}`),
+	}
+	got := totalsPerProvider(entries, "engine")
+	mixed, whole := got[usageKey{provider: "p", model: "m"}], got[usageKey{provider: "q", model: "m"}]
+	if *mixed.cacheWrite != 3 || mixed.partial != [4]bool{false, false, false, true} {
+		t.Fatalf("a count one message left out = %v with gaps %v, want the known 3 and a gap on cache write only", *mixed.cacheWrite, mixed.partial)
+	}
+	if whole.partial != [4]bool{} {
+		t.Fatalf("messages that reported everything = %v", whole.partial)
+	}
+}
+
+func TestADayWithOneUnreportedTurnKeepsItsGapInTheDailyRow(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	agent := c.agentIDForTest(t, e)
+	e.rt.rawEntries = map[int64][]json.RawMessage{agent: {
+		json.RawMessage(`{"id":1,"kind":"pi.assistant","model":[{"role":"assistant","provider":"p","model":"m","usage":{"input":10,"output":1,"cacheRead":2,"cacheWrite":3}}]}`),
+		json.RawMessage(`{"id":2,"kind":"pi.assistant","model":[{"role":"assistant","provider":"p","model":"m","usage":{"input":20,"output":2,"cacheRead":4}}]}`),
+	}}
+	p := Principal{Conversation: c.ID, AgentConversation: agent, Workspace: ws, User: owner.id}
+	if err := e.svc.recordAgentUsage(context.Background(), e.rt, p, "script"); err != nil {
+		t.Fatal(err)
+	}
+	var write, readPartial, writePartial, inputPartial sql.NullInt64
+	if err := e.db.QueryRow(`SELECT cache_write_tokens, cache_read_partial, cache_write_partial, input_partial FROM agent_usage_daily WHERE user_id = ? AND engine = 'p'`, owner.id).
+		Scan(&write, &readPartial, &writePartial, &inputPartial); err != nil {
+		t.Fatal(err)
+	}
+	if write.Int64 != 3 || readPartial.Int64 != 0 || writePartial.Int64 != 1 || inputPartial.Int64 != 0 {
+		t.Fatalf("daily row: cache write %v, partial read %v write %v input %v, want 3 with only cache write partial", write, readPartial, writePartial, inputPartial)
+	}
+}

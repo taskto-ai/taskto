@@ -109,6 +109,56 @@ func (s *Service) SetLimits(l Limits) {
 	s.limits = l
 }
 
+type Source string
+
+const (
+	SourceServer       Source = "server"
+	SourceOrganization Source = "organization"
+)
+
+type Sources struct {
+	Workspace Source `json:"workspace"`
+	User      Source `json:"user"`
+}
+
+type Effective struct {
+	Limits  Limits
+	Sources Sources
+}
+
+func stricter(server, organization int64) (int64, Source) {
+	if organization > 0 && (server == 0 || organization < server) {
+		return organization, SourceOrganization
+	}
+	return server, SourceServer
+}
+
+func (s *Service) Effective(ctx context.Context, q Queryer, workspaceID int64) (Effective, error) {
+	server := s.Limits()
+	rows, err := q.QueryContext(ctx, `
+		SELECT d.storage_quota_workspace, d.storage_quota_user
+		FROM organization_workspaces ow
+		JOIN organization_defaults d ON d.organization_id = ow.organization_id
+		WHERE ow.workspace_id = ?`, workspaceID)
+	if err != nil {
+		return Effective{}, err
+	}
+	defer rows.Close()
+	var orgWorkspace, orgUser int64
+	if rows.Next() {
+		if err := rows.Scan(&orgWorkspace, &orgUser); err != nil {
+			return Effective{}, err
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return Effective{}, err
+	}
+	var out Effective
+	out.Limits.Workspace, out.Sources.Workspace = stricter(server.Workspace, orgWorkspace)
+	out.Limits.User, out.Sources.User = stricter(server.User, orgUser)
+	return out, nil
+}
+
 func over(limit, used, adding int64) bool { return limit > 0 && (used > limit || adding > limit-used) }
 
 type spaceRow struct {
@@ -252,7 +302,11 @@ func (s *Service) Reserve(ctx context.Context, q Queryer, sp access.Space, addin
 	if adding <= 0 {
 		return nil, nil
 	}
-	if r := s.holdWhileUnlimited(sp, adding); r != nil {
+	first, err := s.Effective(ctx, q, sp.WorkspaceID)
+	if err != nil {
+		return nil, unmeasured(ctx, err)
+	}
+	if r := s.holdWhileUnlimited(sp, adding, first.Limits); r != nil {
 		return r, nil
 	}
 	for range maxAttempts {
@@ -266,6 +320,11 @@ func (s *Service) Reserve(ctx context.Context, q Queryer, sp access.Space, addin
 		if err != nil {
 			return nil, err
 		}
+		eff, err := s.Effective(ctx, q, sp.WorkspaceID)
+		if err != nil {
+			return nil, unmeasured(ctx, err)
+		}
+		limits := eff.Limits
 		s.mu.Lock()
 		st := s.state(sp.WorkspaceID)
 		if st.epoch != epoch {
@@ -275,10 +334,10 @@ func (s *Service) Reserve(ctx context.Context, q Queryer, sp access.Space, addin
 		ownHeld := st.spaces[sp.ID]
 		var refused error
 		switch {
-		case private && over(s.limits.User, own+ownHeld, adding):
-			refused = &Error{Scope: ScopeUser, Limit: s.limits.User, Used: own + ownHeld}
-		case over(s.limits.Workspace, total+st.total, adding):
-			refused = &Error{Scope: ScopeWorkspace, Limit: s.limits.Workspace, Used: total + st.total}
+		case private && over(limits.User, own+ownHeld, adding):
+			refused = &Error{Scope: ScopeUser, Limit: limits.User, Used: own + ownHeld}
+		case over(limits.Workspace, total+st.total, adding):
+			refused = &Error{Scope: ScopeWorkspace, Limit: limits.Workspace, Used: total + st.total}
 		}
 		if refused == nil {
 			st.total += adding
@@ -293,10 +352,10 @@ func (s *Service) Reserve(ctx context.Context, q Queryer, sp access.Space, addin
 	return nil, &UnavailableError{Err: errors.New("writes kept finishing while the usage was measured")}
 }
 
-func (s *Service) holdWhileUnlimited(sp access.Space, adding int64) *Reservation {
+func (s *Service) holdWhileUnlimited(sp access.Space, adding int64, limits Limits) *Reservation {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.limits.Workspace > 0 || s.limits.User > 0 {
+	if limits.Workspace > 0 || limits.User > 0 {
 		return nil
 	}
 	st := s.state(sp.WorkspaceID)
@@ -393,13 +452,18 @@ type SpaceUsage struct {
 }
 
 type Report struct {
-	Quota  Limits       `json:"quota"`
-	Total  int64        `json:"total"`
-	Spaces []SpaceUsage `json:"spaces"`
+	Quota   Limits       `json:"quota"`
+	Sources Sources      `json:"quota_sources"`
+	Total   int64        `json:"total"`
+	Spaces  []SpaceUsage `json:"spaces"`
 }
 
 func (s *Service) Usage(ctx context.Context, workspaceID int64) (Report, error) {
-	lim := s.Limits()
+	eff, err := s.Effective(ctx, s.db, workspaceID)
+	if err != nil {
+		return Report{}, err
+	}
+	lim := eff.Limits
 	spaces, err := s.spaces(ctx, s.db, workspaceID)
 	if err != nil {
 		return Report{}, err
@@ -412,7 +476,7 @@ func (s *Service) Usage(ctx context.Context, workspaceID int64) (Report, error) 
 	if err != nil {
 		return Report{}, err
 	}
-	rep := Report{Quota: lim, Spaces: []SpaceUsage{}}
+	rep := Report{Quota: lim, Sources: eff.Sources, Spaces: []SpaceUsage{}}
 	for _, r := range spaces {
 		u, err := s.spaceUsage(lim, workspaceID, r, photos[r.id], records[r.id])
 		if err != nil {
@@ -440,7 +504,11 @@ func (s *Service) spaceUsage(lim Limits, workspaceID int64, r spaceRow, photos, 
 }
 
 func (s *Service) Mine(ctx context.Context, workspaceID, userID int64) (SpaceUsage, bool, error) {
-	return s.mine(ctx, workspaceID, userID, s.Limits())
+	eff, err := s.Effective(ctx, s.db, workspaceID)
+	if err != nil {
+		return SpaceUsage{}, false, err
+	}
+	return s.mine(ctx, workspaceID, userID, eff.Limits)
 }
 
 func (s *Service) mine(ctx context.Context, workspaceID, userID int64, lim Limits) (SpaceUsage, bool, error) {

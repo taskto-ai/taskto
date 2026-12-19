@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/schedule"
+	"taskto.ai/taskto/internal/usageprices"
 )
 
 const (
@@ -200,6 +201,7 @@ func newWorld(t *testing.T) *world {
 	exec(t, sqlDB, `INSERT INTO cli_accounts (user_id, cli, slot, state) VALUES (?, 'claude', 1, 'connected')`, w.leaver)
 	exec(t, sqlDB, `INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, input_tokens, output_tokens, turns) VALUES (?, ?, '2026-11-27', 'cli', 'claude', 12, 4, 1)`, w.leaver, w.ws)
 	exec(t, sqlDB, `INSERT INTO agent_usage_turns (user_id, turn, day) VALUES (?, 'c1-t1', '2026-11-27')`, w.leaver)
+	exec(t, sqlDB, `INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES (?, ?, '2026-11-27', 'tool', 'read_doc', 3)`, w.leaver, w.ws)
 	exec(t, sqlDB, `INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, turns) VALUES (NULL, ?, '2026-11-27', 'embeddings', 'embedder', 'm', 'workspace_key', 9, 0, 2)`, w.ws)
 	exec(t, sqlDB, `INSERT INTO user_totp (user_id, secret, enabled_at) VALUES (?, x'01', '2026-01-01T00:00:00.000Z')`, w.leaver)
 	exec(t, sqlDB, `INSERT INTO user_identities (issuer, subject, user_id) VALUES ('https://idp.example.test', 'sub-1', ?)`, w.leaver)
@@ -329,6 +331,7 @@ func TestPurgeDeletesWhatWasTheirsAndKeepsWhatWasShared(t *testing.T) {
 		`SELECT count(*) FROM agent_usage_daily WHERE user_id IS NOT NULL`,
 		`SELECT count(*) FROM agent_usage_daily WHERE user_id = ` + fmt.Sprint(w.leaver),
 		`SELECT count(*) FROM agent_usage_turns`,
+		`SELECT count(*) FROM agent_activity_daily`,
 		`SELECT count(*) FROM user_totp`,
 		`SELECT count(*) FROM profile_pictures`,
 		`SELECT count(*) FROM user_identities`,
@@ -545,5 +548,26 @@ func TestReconcileSchedulesAPurgeThatHasNoJob(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM scheduled_jobs`); n != 1 {
 		t.Errorf("%d jobs after a second reconcile", n)
+	}
+}
+
+func TestPurgeOfAnAdminWhoSavedModelPricesKeepsTheWorkspacesPrices(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	exec(t, w.db, `UPDATE memberships SET role = 'admin' WHERE user_id = ?`, w.leaver)
+	prices := usageprices.New(w.db)
+	if _, err := prices.Replace(ctx, w.ws, w.leaver, usageprices.Change{Currency: "USD", Prices: []usageprices.Price{{Engine: "openai", Model: "gpt-x"}}}); err != nil {
+		t.Fatal(err)
+	}
+	w.deleteAccount()
+	if err := w.svc.Purge(ctx, w.leaver); err != nil {
+		t.Fatalf("purging an account that saved a price version: %v", err)
+	}
+	if n := w.count(`SELECT count(*) FROM users WHERE id = ?`, w.leaver); n != 0 {
+		t.Fatal("the account remains")
+	}
+	table, err := prices.Table(ctx, w.ws, 0)
+	if err != nil || table.Version != 1 || len(table.Prices) != 1 {
+		t.Fatalf("the workspace's prices after the purge = %+v, %v", table, err)
 	}
 }

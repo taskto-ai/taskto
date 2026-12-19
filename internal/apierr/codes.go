@@ -33,6 +33,7 @@ const (
 	CodeOrganizationNotFound Code = "organization_not_found"
 	CodeOrganizationExists   Code = "organization_exists"
 	CodeOrganizationName     Code = "organization_name_length"
+	CodeOrganizationDefaults Code = "organization_defaults_invalid"
 	CodeOrgAdminSelfGrant    Code = "org_admin_self_grant"
 	CodeAlreadyMember        Code = "already_member"
 	CodeMemberNotFound       Code = "member_not_found"
@@ -662,8 +663,21 @@ const (
 	CodeRecordForbidden           Code = "record_forbidden"
 	CodeRecordInvalid             Code = "record_invalid"
 
+	CodeUsagePricesChanged       Code = "usage_prices_changed"
+	CodeUsagePricesCurrency      Code = "usage_prices_currency"
+	CodeUsagePricesCurrencyFixed Code = "usage_prices_currency_fixed"
+	CodeUsagePricesPrice         Code = "usage_prices_price"
+	CodeUsagePricesModel         Code = "usage_prices_model"
+	CodeUsagePricesDuplicate     Code = "usage_prices_duplicate"
+	CodeUsagePricesLimit         Code = "usage_prices_limit"
+	CodeUsagePricesEffective     Code = "usage_prices_effective"
+	CodeUsagePricesNotFound      Code = "usage_prices_not_found"
+	CodeUsageRangeInvalid        Code = "usage_range_invalid"
+
 	CodeAgentPolicyChanged Code = "agent_policy_changed"
 	CodeAgentPolicyInvalid Code = "agent_policy_invalid"
+
+	CodeAgentActivityRange Code = "agent_activity_range"
 
 	CodeAgentToolDenied        Code = "agent_tool_denied"
 	CodeAgentAllowAllDenied    Code = "agent_allow_all_denied"

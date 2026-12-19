@@ -151,10 +151,12 @@ func (s *Service) creationMode() string {
 	return CreateByAdmins
 }
 
-func (s *Service) mayCreateWorkspace(ctx context.Context, q interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, userID int64) (bool, error) {
-	return s.mayCreateIn(ctx, q, s.creationMode(), userID)
+func (s *Service) mayCreateWorkspace(ctx context.Context, q queryer, userID int64) (bool, error) {
+	mode, err := s.effectiveCreationMode(ctx, q, userID)
+	if err != nil {
+		return false, err
+	}
+	return s.mayCreateIn(ctx, q, mode, userID)
 }
 
 func (s *Service) mayCreateIn(ctx context.Context, q interface {
@@ -175,7 +177,10 @@ func (s *Service) mayCreateIn(ctx context.Context, q interface {
 func (s *Service) createWorkspace(ctx context.Context, userID int64, name string) (Membership, error) {
 	m := Membership{WorkspaceName: name, Role: RoleAdmin}
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		mode := s.creationMode()
+		mode, err := s.effectiveCreationMode(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
 		ok, err := s.mayCreateIn(ctx, tx, mode, userID)
 		if err != nil {
 			return err
