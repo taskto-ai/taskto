@@ -178,7 +178,12 @@
         "two_factor_cleared": "Autenticação em dois fatores removida por uma pessoa administradora",
         "account_deletion_requested": "Exclusão de conta solicitada",
         "account_deletion_cancelled": "Exclusão de conta cancelada",
-        "account_purged": "Conta apagada de vez"
+        "account_purged": "Conta apagada de vez",
+        "scim_group_created": "Grupo criado pelo diretório",
+        "scim_group_changed": "Grupo alterado pelo diretório",
+        "scim_group_removed": "Grupo removido pelo diretório",
+        "scim_group_mapped": "Mapeamento de grupo alterado",
+        "scim_group_applied": "Participações de grupo aplicadas"
       },
       "targets": {
         "user": "Membro",
@@ -198,7 +203,8 @@
         "collection_link": "Link de coleção",
         "personal_key": "Chave pessoal",
         "routine": "Rotina",
-        "organization": "Organização"
+        "organization": "Organização",
+        "scim_group": "Grupo do diretório"
       },
       "details": {
         "automatic": "Atualiza sozinha",
@@ -322,7 +328,14 @@
         "denied_spaces": "Espaços negados",
         "storage_quota_workspace": "Limite de armazenamento do espaço de trabalho (bytes)",
         "storage_quota_user": "Limite de armazenamento do espaço pessoal (bytes)",
-        "workspace_creation": "Quem pode criar espaços de trabalho"
+        "workspace_creation": "Quem pode criar espaços de trabalho",
+        "changed": "Espaços alterados",
+        "mapping": "Mapeamento",
+        "role_granted": "Funções de administrador concedidas",
+        "role_withdrawn": "Funções de administrador retiradas",
+        "skipped_manual": "Participações manuais deixadas como estão",
+        "members_added": "Membros adicionados",
+        "members_removed": "Membros removidos"
       },
       "values": {
         "read": "Leitura",
@@ -400,7 +413,10 @@
         "automatic": "Automático",
         "activate_routine": "Ativar rotina",
         "run_routine": "Executar rotina",
-        "delete_routine": "Excluir rotina"
+        "delete_routine": "Excluir rotina",
+        "role": "Função no espaço de trabalho",
+        "set": "Definido",
+        "removed": "Removido"
       },
       "event": "Evento",
       "when": "Quando",

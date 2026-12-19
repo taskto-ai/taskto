@@ -301,7 +301,15 @@ func (s *Service) reactivate(ctx context.Context, tx *sql.Tx, workspaceID, userI
 	if _, err := s.addMember(ctx, tx, workspaceID, userID, RoleMember, sourceSCIM); err != nil {
 		return err
 	}
-	return s.enableProvisioned(ctx, tx, workspaceID, userID)
+	if err := s.enableProvisioned(ctx, tx, workspaceID, userID); err != nil {
+		return err
+	}
+	for _, h := range s.activatedHooks {
+		if err := h(ctx, tx, workspaceID, userID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) enableProvisioned(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) error {
@@ -490,6 +498,10 @@ func (f ProvisionedFeed) RemoveProvisionedUser(ctx context.Context, workspaceID,
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE scim_users SET deleted_at = ? WHERE workspace_id = ? AND user_id = ?`,
 			stamp(s.now()), workspaceID, userID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM scim_group_members WHERE user_id = ?
+			AND group_id IN (SELECT id FROM scim_groups WHERE workspace_id = ?)`, userID, workspaceID); err != nil {
 			return err
 		}
 		if out.hasLeft {

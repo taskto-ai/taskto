@@ -238,7 +238,7 @@ func TestServiceProviderConfigAdvertisesExactlyWhatIsServed(t *testing.T) {
 		"changePassword": map[string]any{"supported": false},
 	}, cfg)
 	for _, tail := range []string{"ResourceTypes", "Schemas"} {
-		if rec := s.call(s.one, token, http.MethodGet, tail, nil); rec.Code != http.StatusOK || decode(rec)["totalResults"] != float64(1) {
+		if rec := s.call(s.one, token, http.MethodGet, tail, nil); rec.Code != http.StatusOK || decode(rec)["totalResults"] != float64(2) {
 			t.Errorf("%s: %d %s", tail, rec.Code, rec.Body)
 		}
 	}

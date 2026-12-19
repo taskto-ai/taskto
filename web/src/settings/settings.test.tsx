@@ -395,6 +395,8 @@ test('an admin’s refused reset link says why', async () => {
     'GET /api/workspaces/1/members': { body: { members: people } },
     'GET /api/workspaces/1/invites': { body: { invites: [] } },
     'GET /api/workspaces/1/scim/token': { body: { token: 'not set' } },
+    'GET /api/workspaces/1/scim/mappings': { body: { groups: [] } },
+    'GET /api/workspaces/1/spaces?all=true': { body: { spaces: [] } },
     'GET /api/workspaces/1/directory': { body: { connection: 'not set', id: '', redirect_uri: '' } },
     'POST /api/workspaces/1/members/3/password-reset': {
       status: 403,

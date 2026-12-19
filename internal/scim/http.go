@@ -69,6 +69,9 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	if s.directory != nil {
 		s.userRoutes(mux, base)
 	}
+	if s.groups != nil {
+		s.groupRoutes(mux, base)
+	}
 	missing := s.Authenticate(http.HandlerFunc(notFound))
 	mux.Handle(base, missing)
 	mux.Handle(base+"/", missing)
@@ -181,6 +184,19 @@ func failed(w http.ResponseWriter, r *http.Request, err error) {
 	apierr.Internal(w)
 }
 
+func (s *Service) groupRoutes(mux *http.ServeMux, base string) {
+	for pattern, handler := range map[string]http.HandlerFunc{
+		"GET " + base + "/Groups":         s.listGroups,
+		"POST " + base + "/Groups":        s.createGroup,
+		"GET " + base + "/Groups/{id}":    s.getGroup,
+		"PUT " + base + "/Groups/{id}":    s.replaceGroup,
+		"PATCH " + base + "/Groups/{id}":  s.patchGroup,
+		"DELETE " + base + "/Groups/{id}": s.deleteGroup,
+	} {
+		mux.Handle(pattern, s.Authenticate(handler))
+	}
+}
+
 func (s *Service) userRoutes(mux *http.ServeMux, base string) {
 	for pattern, handler := range map[string]http.HandlerFunc{
 		"GET " + base + "/Users":         s.listUsers,
@@ -189,8 +205,8 @@ func (s *Service) userRoutes(mux *http.ServeMux, base string) {
 		"PUT " + base + "/Users/{id}":    s.replaceUser,
 		"PATCH " + base + "/Users/{id}":  s.patchUser,
 		"DELETE " + base + "/Users/{id}": s.deleteUser,
-		"GET " + base + "/ResourceTypes": resourceTypes,
-		"GET " + base + "/Schemas":       schemas,
+		"GET " + base + "/ResourceTypes": s.resourceTypes,
+		"GET " + base + "/Schemas":       s.schemas,
 	} {
 		mux.Handle(pattern, s.Authenticate(handler))
 	}
@@ -210,8 +226,8 @@ func listOf(resources ...any) listResponse {
 	return listResponse{Schemas: []string{listSchema}, TotalResults: len(resources), StartIndex: 1, ItemsPerPage: len(resources), Resources: resources}
 }
 
-func resourceTypes(w http.ResponseWriter, _ *http.Request) {
-	writeResource(w, http.StatusOK, listOf(resourceType{
+func (s *Service) resourceTypes(w http.ResponseWriter, _ *http.Request) {
+	types := []any{resourceType{
 		Schemas:     []string{resourceTypeSchema},
 		ID:          "User",
 		Name:        "User",
@@ -219,7 +235,19 @@ func resourceTypes(w http.ResponseWriter, _ *http.Request) {
 		Description: "A person of the workspace.",
 		Schema:      userSchema,
 		Meta:        metaResource{ResourceType: "ResourceType"},
-	}))
+	}}
+	if s.groups != nil {
+		types = append(types, resourceType{
+			Schemas:     []string{resourceTypeSchema},
+			ID:          "Group",
+			Name:        "Group",
+			Endpoint:    "/Groups",
+			Description: "A flat group of the workspace's people. It grants nothing until an admin maps it.",
+			Schema:      groupSchema,
+			Meta:        metaResource{ResourceType: "ResourceType"},
+		})
+	}
+	writeResource(w, http.StatusOK, listOf(types...))
 }
 
 type attribute struct {
@@ -240,11 +268,11 @@ type schemaResource struct {
 	Meta        metaResource `json:"meta"`
 }
 
-func schemas(w http.ResponseWriter, _ *http.Request) {
+func (s *Service) schemas(w http.ResponseWriter, _ *http.Request) {
 	attr := func(name, kind string, required bool, mutability, uniqueness string) attribute {
 		return attribute{Name: name, Type: kind, Required: required, Mutability: mutability, Returned: "default", Uniqueness: uniqueness}
 	}
-	writeResource(w, http.StatusOK, listOf(schemaResource{
+	all := []any{schemaResource{
 		ID:          userSchema,
 		Name:        "User",
 		Description: "The attributes of a person that the workspace uses; others are accepted and ignored.",
@@ -255,5 +283,19 @@ func schemas(w http.ResponseWriter, _ *http.Request) {
 			attr("active", "boolean", false, "readWrite", "none"),
 		},
 		Meta: metaResource{ResourceType: "Schema"},
-	}))
+	}}
+	if s.groups != nil {
+		all = append(all, schemaResource{
+			ID:          groupSchema,
+			Name:        "Group",
+			Description: "A flat group: a name and the people in it.",
+			Attributes: []attribute{
+				attr("displayName", "string", true, "readWrite", "server"),
+				attr("externalId", "string", false, "readWrite", "none"),
+				{Name: "members", Type: "complex", MultiValued: true, Mutability: "readWrite", Returned: "default", Uniqueness: "none"},
+			},
+			Meta: metaResource{ResourceType: "Schema"},
+		})
+	}
+	writeResource(w, http.StatusOK, listOf(all...))
 }

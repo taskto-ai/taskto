@@ -511,6 +511,8 @@ const (
 	CodeSCIMInvalid                       Code = "scim_invalid"
 	CodeSCIMProviderRequired              Code = "scim_provider_required"
 	CodeSCIMAdoptElsewhere                Code = "scim_adopt_elsewhere"
+	CodeSCIMGroupNotFound                 Code = "scim_group_not_found"
+	CodeSCIMGroupExists                   Code = "scim_group_exists"
 	CodeDirectoryInvalid                  Code = "directory_invalid"
 	CodeDirectoryChanged                  Code = "directory_changed"
 	CodeDirectoryNeedsPublicURL           Code = "directory_needs_public_url"

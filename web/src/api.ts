@@ -1772,6 +1772,7 @@ export type {
   DirectoryStatus,
   RemovalPreview,
   RemovedVersions,
+  SCIMMappings as ScimMappings,
   ScimTokenIssued,
   ScimTokenStatus,
   SpeechStatus,
