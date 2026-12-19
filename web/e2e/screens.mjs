@@ -276,6 +276,8 @@ export const SETTINGS_HEADINGS = {
   'admin/prices': 'Model prices',
   'admin/budgets': 'This workspace’s spending limits',
   'admin/storage': 'This workspace’s storage',
+  'admin/agent-policy': 'Agent policy',
+  'admin/agent-activity': 'Agent activity',
   'admin/integrations': 'Outside services',
   'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Service activity',

@@ -5,7 +5,9 @@ package cliaccounts
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -192,5 +194,148 @@ func TestADefaultModelTurnOnASharedAccountIsRefusedOverTheCapWhateverModelTheUsa
 	wantTurnOverCap(t, code, body)
 	if calls := clitest.Calls(t, e.dirs(e.owner.id).Config(cliworker.Claude)); len(calls) != 0 {
 		t.Fatalf("the CLI ran %d times", len(calls))
+	}
+}
+
+func TestAHopNearTheCapIsAdmittedOnceTheFailedPassReleasedItsBound(t *testing.T) {
+	e := newTurnEnv(t)
+	models := &modelCalls{revision: startRevision}
+	e.svc.SetModelWriter(models.writer())
+	first := e.owner.addShared(e.ws, cliworker.Claude, newProvider(t).URL)
+	second := e.owner.addShared(e.ws, cliworker.Codex, newProvider(t).URL)
+	limited := e.dirs(e.owner.id).ConfigOf(cliworker.Claude, cliworker.Slot(fmt.Sprintf("s%d", first.ID)))
+	if err := os.MkdirAll(limited, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	clitest.WriteScenario(t, limited, clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm", FailWithUsage: true})
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"shared": first.ID}, {"shared": second.ID}}})
+	conv := e.conversation(e.owner)
+	e.capFor("codex", pricedCodex, "1", 800_000, usage.FundingWorkspaceCLIAccount)
+
+	events := e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"})
+	if d := done(events); d.Status != cliworker.StatusOK {
+		t.Fatalf("done = %+v\n%+v", d, events)
+	}
+	for _, ev := range events {
+		if ev.Type == cliworker.EventNotice && ev.Code == cliworker.NoticeBudgetExceeded {
+			t.Fatalf("the hop was refused with only the failed pass's bound held: %+v", events)
+		}
+	}
+	if n := e.reservations(); n != 0 {
+		t.Errorf("%d reservations held after the request", n)
+	}
+}
+
+func TestAHopAfterAPassThatRecordedNoUsageIsRefusedAgainstItsStillHeldBound(t *testing.T) {
+	e := newTurnEnv(t)
+	models := &modelCalls{revision: startRevision}
+	e.svc.SetModelWriter(models.writer())
+	first := e.owner.addShared(e.ws, cliworker.Claude, newProvider(t).URL)
+	second := e.owner.addShared(e.ws, cliworker.Codex, newProvider(t).URL)
+	limited := e.dirs(e.owner.id).ConfigOf(cliworker.Claude, cliworker.Slot(fmt.Sprintf("s%d", first.ID)))
+	if err := os.MkdirAll(limited, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	clitest.WriteScenario(t, limited, clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm"})
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"shared": first.ID}, {"shared": second.ID}}})
+	conv := e.conversation(e.owner)
+	e.capFor("codex", pricedCodex, "1", 800_000, usage.FundingWorkspaceCLIAccount)
+
+	events := e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"})
+	noticed := false
+	for _, ev := range events {
+		if ev.Type == cliworker.EventNotice && ev.Code == cliworker.NoticeBudgetExceeded {
+			noticed = true
+		}
+	}
+	if !noticed {
+		t.Fatalf("the hop was admitted although the failed pass recorded nothing and its bound may still be spent: %+v", events)
+	}
+	if calls := turnCalls(t, e.dirs(e.owner.id).Config(cliworker.Codex)); len(calls) != 0 {
+		t.Errorf("Codex ran %d times on a refused hop", len(calls))
+	}
+	if n := e.reservations(); n != 0 {
+		t.Errorf("%d reservations held after the request", n)
+	}
+}
+
+type reattachedChain struct {
+	env  *turnEnv
+	conv int64
+	body turnBody
+	id   string
+}
+
+func newReattachedChain(t *testing.T, cap string) *reattachedChain {
+	t.Helper()
+	e := newTurnEnv(t)
+	models := &modelCalls{revision: startRevision}
+	e.svc.SetModelWriter(models.writer())
+	first := e.owner.addShared(e.ws, cliworker.Claude, newProvider(t).URL)
+	second := e.owner.addShared(e.ws, cliworker.Codex, newProvider(t).URL)
+	for _, shared := range []struct {
+		cli      cliworker.CLI
+		id       int64
+		scenario clitest.Scenario
+	}{
+		{cliworker.Claude, first.ID, clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm", FailWithUsage: true}},
+		{cliworker.Codex, second.ID, clitest.Scenario{SleepMS: 1500}},
+	} {
+		dir := e.dirs(e.owner.id).ConfigOf(shared.cli, cliworker.Slot(fmt.Sprintf("s%d", shared.id)))
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		clitest.WriteScenario(t, dir, shared.scenario)
+	}
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"shared": first.ID}, {"shared": second.ID}}})
+	conv := e.conversation(e.owner)
+	e.capFor("codex", pricedCodex, cap, 100_000, usage.FundingWorkspaceCLIAccount)
+	c := &reattachedChain{env: e, conv: conv, body: turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"}, id: fmt.Sprintf("c%d-t1", conv)}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	first1 := make(chan struct{})
+	go func() {
+		defer close(first1)
+		e.postWith(ctx, conv, "/cli/turn", c.body)
+	}()
+	eventually(t, "the switch to Codex", func() bool { _, ok := e.worker.Turn(c.id + "-s1"); return ok })
+	cancel()
+	<-first1
+	eventually(t, "the first request's reservation released", func() bool { return e.reservations() == 0 })
+	return c
+}
+
+func TestAReattachedChainReservesForTheAccountItsTurnMovedToAndReleasesIt(t *testing.T) {
+	c := newReattachedChain(t, "100")
+	finished := make(chan []cliworker.Event, 1)
+	go func() { finished <- c.env.turn(c.conv, c.body) }()
+	eventually(t, "a reservation held for the turn that moved to Codex", func() bool { return c.env.reservations() == 1 })
+	if d := done(<-finished); d.Status != cliworker.StatusOK {
+		t.Fatalf("done = %+v", d)
+	}
+	if n := c.env.reservations(); n != 0 {
+		t.Errorf("%d reservations held after the request", n)
+	}
+}
+
+func TestAReattachedChainWhoseNextAccountIsOverTheCapStopsItsTurnAndHoldsNothing(t *testing.T) {
+	c := newReattachedChain(t, "1")
+	if err := usage.Record(context.Background(), c.env.db, usage.Entry{
+		User: c.env.owner.id, Workspace: c.env.ws, Source: usage.SourceCLI, Engine: "codex", Model: pricedCodex, Funding: usage.FundingWorkspaceCLIAccount, Input: 5_000_000, Turns: 1, At: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	events := c.env.turn(c.conv, c.body)
+	noticed := false
+	for _, ev := range events {
+		if ev.Type == cliworker.EventNotice && ev.Code == cliworker.NoticeBudgetExceeded {
+			noticed = true
+		}
+	}
+	if !noticed {
+		t.Fatalf("the chain went on to a workspace account with no budget notice: %+v", events)
+	}
+	if n := c.env.reservations(); n != 0 {
+		t.Errorf("%d reservations held after a refused reattach", n)
 	}
 }

@@ -370,6 +370,7 @@ type checked struct {
 	title, prompt, precheck, notify string
 	calendar                        schedule.Calendar
 	model                           Model
+	refused                         agentpolicy.Reason
 }
 
 func (s *Service) check(ctx context.Context, in Input, workspace, user int64, askPolicy bool) (checked, error) {
@@ -394,8 +395,9 @@ func (s *Service) check(ctx context.Context, in Input, workspace, user int64, as
 		c.notify, err = cleanNotify(in.Notify)
 		return c, err
 	}
-	if err = s.admitModel(ctx, workspace, c.model.Provider, c.model.ModelID); err != nil {
+	if err = s.admitModel(ctx, 0, workspace, c.model.Provider, c.model.ModelID); err != nil {
 		if denied, ok := agentpolicy.AsDenied(err); ok {
+			c.refused = denied.Reason
 			return c, denied.API()
 		}
 		if errors.Is(err, agentpolicy.ErrInvalidRequest) {
@@ -418,6 +420,9 @@ func (s *Service) CreatePaused(ctx context.Context, workspace, user int64, in In
 func (s *Service) create(ctx context.Context, workspace, user int64, in Input, paused bool) (Routine, error) {
 	c, err := s.check(ctx, in, workspace, user, true)
 	if err != nil {
+		if c.refused != "" {
+			agentpolicy.Refused(ctx, s.policy, workspace, user, c.refused)
+		}
 		return Routine{}, err
 	}
 	calendar, err := json.Marshal(c.calendar)
@@ -469,6 +474,15 @@ func (s *Service) create(ctx context.Context, workspace, user int64, in Input, p
 }
 
 func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch) (Routine, error) {
+	var refused agentpolicy.Reason
+	r, err := s.update(ctx, workspace, user, id, p, &refused)
+	if refused != "" {
+		agentpolicy.Refused(ctx, s.policy, workspace, user, refused)
+	}
+	return r, err
+}
+
+func (s *Service) update(ctx context.Context, workspace, user, id int64, p Patch, refused *agentpolicy.Reason) (Routine, error) {
 	tx, err := s.beginWrite(ctx)
 	if err != nil {
 		return Routine{}, err
@@ -512,6 +526,7 @@ func (s *Service) Update(ctx context.Context, workspace, user, id int64, p Patch
 	}
 	c, err := s.check(ctx, in, workspace, user, p.Model != nil && *p.Model != current.Model)
 	if err != nil {
+		*refused = c.refused
 		return Routine{}, err
 	}
 	calendar, err := json.Marshal(c.calendar)

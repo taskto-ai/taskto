@@ -374,6 +374,9 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 		cause := err
 		if sub, err = s.continueOutcome(ctx, rt, sent, cause); err != nil {
 			mayRun = !definitelyRefused(cause)
+			if mayRun {
+				held.Unknown(ctx)
+			}
 			return s.afterRefusedWait(ctx, j, w, a.id, cause, err)
 		}
 	}

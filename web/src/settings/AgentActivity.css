@@ -1,0 +1,16 @@
+@layer screens {
+  .agent-activity {
+    display: grid;
+    gap: var(--space-6);
+  }
+
+  .agent-activity > .settings-section {
+    align-content: start;
+    border-block-start: var(--line-thin) solid var(--color-border);
+    padding-block-start: var(--space-4);
+  }
+
+  .agent-activity-range {
+    max-inline-size: 16rem;
+  }
+}

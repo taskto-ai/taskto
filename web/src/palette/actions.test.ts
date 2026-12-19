@@ -52,6 +52,8 @@ const workspaceTabs = [
   'prices',
   'budgets',
   'storage',
+  'agent-policy',
+  'agent-activity',
   'integrations',
   'integration-approvals',
   'integration-events',

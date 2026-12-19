@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/budgets"
@@ -15,7 +16,7 @@ import (
 
 func (w *runWorld) allowOnly(workspace, admin int64, models ...string) {
 	w.t.Helper()
-	service := agentpolicy.New(w.db)
+	service := policytest.Recording(w.db)
 	none, off, never := []string{}, false, agentpolicy.AllowAllOwnerMay
 	spaces := []agentpolicy.SpaceRef{}
 	version := int64(0)
@@ -38,11 +39,17 @@ func TestARoutineWithADeniedModelCannotBeSavedAndFailsWithTheCodeWhenItRuns(t *t
 	if !errors.As(err, &api) || api.Code != apierr.CodeAgentPolicyModelDenied || api.Status != http.StatusForbidden || api.Params["reason"] != "model_not_allowed" {
 		t.Fatalf("create = %v, want a denial", err)
 	}
+	if got := policytest.Denials(t, w.db, w.ann, agentpolicy.ReasonModel); got != 1 {
+		t.Fatalf("a refused save recorded %d denials, want 1", got)
+	}
 
 	in.Model = Model{Provider: "acme", ModelID: "inst"}
 	r, err := w.svc.Create(context.Background(), w.ws, w.ann, in)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := policytest.AllDenials(t, w.db); got != 1 {
+		t.Fatalf("an allowed save recorded a denial: %d in all", got)
 	}
 	w.st.startErr = &agentpolicy.DeniedError{Reason: agentpolicy.ReasonModel}
 	w.at(firstDue)
@@ -63,6 +70,9 @@ func TestARoutineWithoutAModelSkipsModelsThePolicyDenies(t *testing.T) {
 	w.at(firstDue)
 	w.runDue()
 	w.wantModel(agentrt.ModelRef{Provider: "backup", ModelID: "fine"})
+	if got := policytest.AllDenials(t, w.db); got != 0 {
+		t.Fatalf("skipping a denied default model recorded %d denials", got)
+	}
 }
 
 func TestAWorkspacesPolicyNeverBindsARoutineOfAnotherWorkspace(t *testing.T) {
@@ -122,6 +132,9 @@ func TestARoutineOnAModelDeniedLaterCanStillBePausedRenamedAndEdited(t *testing.
 	var api *apierr.Error
 	if !errors.As(err, &api) || api.Code != apierr.CodeAgentPolicyModelDenied {
 		t.Fatalf("changing the model to a denied one = %v, want a denial", err)
+	}
+	if got := policytest.Denials(t, w.db, w.ann, agentpolicy.ReasonModel); got != 1 {
+		t.Fatalf("a refused model change recorded %d denials, want 1", got)
 	}
 	allowed := Model{Provider: "acme", ModelID: "other"}
 	if _, err := w.svc.Update(context.Background(), w.ws, w.ann, r.ID, Patch{Model: &allowed}); err != nil {

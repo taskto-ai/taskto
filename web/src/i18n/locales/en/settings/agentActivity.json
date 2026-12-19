@@ -1,0 +1,50 @@
+{
+  "settings": {
+    "agentActivity": {
+      "help": "Counts of what each member’s agents did. Never titles, prompts, replies or tool arguments.",
+      "refresh": "Refresh",
+      "unknown": "Not measured",
+      "range": {
+        "label": "Period",
+        "days_one": "Last {count} day",
+        "days_other": "Last {count} days"
+      },
+      "members": {
+        "title": "Members",
+        "empty": "No agent activity in this period.",
+        "name": "Member",
+        "turns": "Turns",
+        "input": "Input tokens",
+        "output": "Output tokens",
+        "tools": "Tool calls",
+        "refused": "Refused",
+        "routines": "Routines",
+        "routinesState": "{active} on, {paused} paused"
+      },
+      "refused": {
+        "title": "Refused calls",
+        "help": "Calls and models this workspace’s agent limits refused, by rule.",
+        "none": "Nothing was refused in this period.",
+        "notRecorded": "This server doesn’t record refused calls, so none are shown.",
+        "rule": "Rule",
+        "count": "Times"
+      },
+      "rules": {
+        "tool_class_denied": "A kind of tool was blocked",
+        "model_not_allowed": "The model wasn’t on the list",
+        "personal_provider_denied": "A personal AI service was blocked",
+        "personal_cli_denied": "A personal Coding agents sign-in was blocked",
+        "allow_all_never": "Acting without asking was refused",
+        "space_denied": "A space was blocked"
+      },
+      "tools": {
+        "title": "Tools used",
+        "help": "How often each tool ran in this period, for everyone together.",
+        "none": "No tool ran in this period.",
+        "tool": "Tool",
+        "calls": "Calls"
+      },
+      "privacy": "Members are told that admins can see these counts."
+    }
+  }
+}

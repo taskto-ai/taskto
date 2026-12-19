@@ -29,8 +29,9 @@ type querier interface {
 }
 
 type Service struct {
-	db  *sql.DB
-	now func() time.Time
+	db       *sql.DB
+	now      func() time.Time
+	recorder Recorder
 }
 
 func New(db *sql.DB) *Service { return &Service{db: db, now: time.Now} }

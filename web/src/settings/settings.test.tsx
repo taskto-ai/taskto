@@ -211,6 +211,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['AI and voice', '/w/1/admin/providers'],
     ['This workspace’s search', '/w/1/admin/search'],
     ['This workspace’s storage', '/w/1/admin/storage'],
+    ['Agent policy', '/w/1/admin/agent-policy'],
     ['Outside services', '/w/1/admin/integrations'],
   ])
   await screen.findByText('alice@example.com')

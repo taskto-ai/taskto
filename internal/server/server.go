@@ -84,6 +84,7 @@ type Options struct {
 	Nodes             *nodes.Service
 	Notifications     *notifications.Service
 	Routines          *routines.Service
+	Activity          *agentactivity.Service
 	Records           *recordstore.Service
 	Quota             *quota.Service
 	HostMetrics       *hostmetrics.Sampler
@@ -149,9 +150,13 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	desks := desk.New(sqlDB)
 	desks.Routes(mux, accounts)
 	spaces := access.New(sqlDB, accounts)
-	policy := agentpolicy.New(sqlDB)
+	activity := opts.Activity
+	if activity == nil {
+		activity = agentactivity.New(sqlDB)
+	}
+	policy := agentpolicy.New(sqlDB).WithRecorder(activity)
 	policy.Routes(mux, accounts, spaces)
-	agentactivity.New(sqlDB).Routes(mux, accounts)
+	activity.Routes(mux, accounts)
 	spaces.Routes(mux)
 	if opts.Live != nil {
 		opts.Live.UseSessions(accounts.WatchSession)

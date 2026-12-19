@@ -13,8 +13,6 @@ import (
 	"taskto.ai/taskto/internal/usage"
 )
 
-const denialsRecorded = false
-
 var ErrNotAdmin = apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 
 type ToolCount struct {
@@ -221,7 +219,7 @@ func readRoutines(ctx context.Context, tx *sql.Tx, members map[int64]*Member, wo
 }
 
 func assemble(b *builder, members map[int64]*Member, from, to string) Report {
-	report := Report{From: from, To: to, DenialsRecorded: denialsRecorded, Members: []Member{}, Workspace: WorkspaceBucket{Days: []Day{}}}
+	report := Report{From: from, To: to, DenialsRecorded: true, Members: []Member{}, Workspace: WorkspaceBucket{Days: []Day{}}}
 	keys := make([]dayKey, 0, len(b.days))
 	for k := range b.days {
 		keys = append(keys, k)
