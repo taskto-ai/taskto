@@ -19,6 +19,7 @@ import helpMessages from './help.json'
 import integrationsMessages from './integrations.json'
 import keysMessages from './keys.json'
 import membersMessages from './members.json'
+import organizationMessages from './organization.json'
 import passwordMessages from './password.json'
 import profileMessages from './profile.json'
 import providersMessages from './providers.json'
@@ -60,6 +61,7 @@ export default merge(
   integrationsMessages,
   keysMessages,
   membersMessages,
+  organizationMessages,
   passwordMessages,
   profileMessages,
   providersMessages,

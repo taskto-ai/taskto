@@ -57,7 +57,7 @@ func sharedCandidates(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, user, workspace, before int64) ([]sharedCandidate, error) {
 	rows, err := q.QueryContext(ctx, `SELECT c.id, c.owner_id, c.agent_id, rv.revision,
-		CASE WHEN c.owner_only_scan = 1 THEN 1 ELSE coalesce(c.reader_hold_from, 0) END,
+		CASE WHEN c.owner_only_scan = 1 THEN 1 WHEN c.reader_parts_shown_at IS NOT NULL THEN 0 ELSE coalesce(c.reader_hold_from, 0) END,
 		m.role, m.added_at, c.title, c.updated_at, c.archived_at IS NOT NULL `+reachFrom+`
 		JOIN search_conversation_revisions rv ON rv.conversation_id = c.id
 		WHERE `+reachWhere+` AND m.user_id = ?1 AND c.owner_id <> ?1 AND (?3 = 0 OR c.id < ?3)

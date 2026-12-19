@@ -798,6 +798,18 @@ export type AuthMeUser = {
   time_zone: string
 }
 
+export type AuthOrganization = {
+  id: number
+  name: string
+  created_at: string
+}
+
+export type AuthOrganizationWorkspace = {
+  id: number
+  name: string
+  in_organization: boolean
+}
+
 export type AuthUser = {
   id: number
   email: string
@@ -1149,6 +1161,7 @@ export type Conversation = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
 }
 
 export type ConversationDetail = {
@@ -1165,6 +1178,7 @@ export type ConversationDetail = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
   excerpt?: string
 }
 
@@ -1194,6 +1208,7 @@ export type ConversationListItem = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
   running: boolean
   pending_questions: number
   model: ConversationsModelRef | null
@@ -1906,6 +1921,19 @@ export type OfflineApp = {
   captured_at: string
   operations: Record<string, number>
   modifiable: number[]
+}
+
+export type OrganizationAdmin = {
+  user_id: number
+  name: string
+  email: string
+  granted_at: string
+}
+
+export type OrganizationState = {
+  organization: AuthOrganization | null
+  workspaces: AuthOrganizationWorkspace[]
+  admins: OrganizationAdmin[]
 }
 
 export type PaymentLinkOutcomes = {

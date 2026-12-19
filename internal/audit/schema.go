@@ -172,14 +172,15 @@ var schemas = map[string]map[string]kind{
 	AgentPrivateSet:     agentPrivateDetails,
 	AgentPrivateCleared: agentPrivateDetails,
 
-	ConversationPublished:    {},
-	ConversationRepublished:  {},
-	ConversationWithdrawn:    {},
-	ConversationShared:       {"user_id": number, "role": conversationRoles},
-	ConversationShareChanged: {"user_id": number, "role": conversationRoles},
-	ConversationUnshared:     {"user_id": number},
-	ConversationTrashed:      {},
-	ConversationRestored:     {},
+	ConversationPublished:      {},
+	ConversationRepublished:    {},
+	ConversationWithdrawn:      {},
+	ConversationShared:         {"user_id": number, "role": conversationRoles},
+	ConversationShareChanged:   {"user_id": number, "role": conversationRoles},
+	ConversationUnshared:       {"user_id": number},
+	ConversationTrashed:        {},
+	ConversationRestored:       {},
+	ConversationHeldPartsShown: {},
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 	GalleryReviewed:       {"submission": number, "decision": oneOf("approved", "refused")},
@@ -275,6 +276,12 @@ var schemas = map[string]map[string]kind{
 	PersonalKeyDeleted: {},
 
 	RoutineAdminSet: {"user_id": number, "enabled": boolean},
+
+	OrganizationCreated:          {},
+	OrganizationWorkspaceAdded:   {},
+	OrganizationWorkspaceRemoved: {},
+	OrganizationAdminGranted:     {},
+	OrganizationAdminRemoved:     {},
 
 	AgentPolicyChanged: {
 		"version": number, "fields": someOf("denied_classes", "allowed_models", "deny_personal_providers", "deny_personal_cli_logins", "allow_all", "denied_spaces"),

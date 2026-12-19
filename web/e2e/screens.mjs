@@ -279,6 +279,7 @@ export const SETTINGS_HEADINGS = {
   'server/status': 'Server health',
   'server/capacity': 'Capacity',
   'server/workspaces': 'Workspaces',
+  'server/organization': 'Organization',
   'server/email': 'Address and email',
   'server/signin': 'Accounts and sign-in',
   'server/retention': 'Storage and retention',

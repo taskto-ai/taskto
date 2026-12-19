@@ -23,6 +23,7 @@
       },
       "by": "Por {name}",
       "byFormer": "Por um ex-membro (número {id})",
+      "byOperator": "Por um operador do servidor (número {id})",
       "byNobody": "Não foi um membro que entrou",
       "target": "{type}: {name}",
       "targetGone": "{type} número {id}",
@@ -74,6 +75,7 @@
         "conversation_shared": "Conversa compartilhada para leitura",
         "conversation_share_changed": "Função de compartilhamento da conversa alterada",
         "conversation_unshared": "Conversa deixou de ser compartilhada",
+        "conversation_held_parts_shown": "Respostas ocultas mostradas a quem lê uma conversa",
         "conversation_trashed": "Conversa movida para a lixeira",
         "conversation_restored": "Conversa restaurada da lixeira",
         "provider_account_created": "Serviço de IA adicionado",
@@ -137,6 +139,11 @@
         "personal_key_saved": "Chave pessoal guardada",
         "personal_key_deleted": "Chave pessoal removida",
         "routine_admin_set": "Rotina ativada ou desativada por um administrador",
+        "organization_created": "Organização criada",
+        "organization_workspace_added": "Espaço de trabalho adicionado à organização",
+        "organization_workspace_removed": "Espaço de trabalho removido da organização",
+        "organization_admin_granted": "Função de pessoa administradora da organização concedida",
+        "organization_admin_removed": "Função de pessoa administradora da organização removida",
         "scim_token_created": "Token de provisionamento (SCIM) criado",
         "scim_token_rotated": "Token de provisionamento (SCIM) substituído",
         "scim_token_revoked": "Token de provisionamento (SCIM) revogado",
@@ -178,7 +185,8 @@
         "publication": "Link publicado",
         "collection_link": "Link de coleção",
         "personal_key": "Chave pessoal",
-        "routine": "Rotina"
+        "routine": "Rotina",
+        "organization": "Organização"
       },
       "details": {
         "automatic": "Atualiza sozinha",

@@ -54,14 +54,15 @@ const (
 	SpaceMemberRoleChanged = "space_member_role_changed"
 	SpaceMemberRemoved     = "space_member_removed"
 
-	ConversationPublished    = "conversation_published"
-	ConversationRepublished  = "conversation_republished"
-	ConversationWithdrawn    = "conversation_withdrawn"
-	ConversationShared       = "conversation_shared"
-	ConversationShareChanged = "conversation_share_changed"
-	ConversationUnshared     = "conversation_unshared"
-	ConversationTrashed      = "conversation_trashed"
-	ConversationRestored     = "conversation_restored"
+	ConversationPublished      = "conversation_published"
+	ConversationRepublished    = "conversation_republished"
+	ConversationWithdrawn      = "conversation_withdrawn"
+	ConversationShared         = "conversation_shared"
+	ConversationShareChanged   = "conversation_share_changed"
+	ConversationUnshared       = "conversation_unshared"
+	ConversationTrashed        = "conversation_trashed"
+	ConversationRestored       = "conversation_restored"
+	ConversationHeldPartsShown = "conversation_held_parts_shown"
 
 	DocumentVersionsRemoved = "document_versions_removed"
 	RecordFieldErased       = "record_field_erased"
@@ -154,6 +155,12 @@ const (
 
 	RoutineAdminSet = "routine_admin_set"
 
+	OrganizationCreated          = "organization_created"
+	OrganizationWorkspaceAdded   = "organization_workspace_added"
+	OrganizationWorkspaceRemoved = "organization_workspace_removed"
+	OrganizationAdminGranted     = "organization_admin_granted"
+	OrganizationAdminRemoved     = "organization_admin_removed"
+
 	SCIMTokenCreated = "scim_token_created"
 	SCIMTokenRotated = "scim_token_rotated"
 	SCIMTokenRevoked = "scim_token_revoked"
@@ -179,4 +186,5 @@ const (
 	TargetCollectionLink = "collection_link"
 	TargetPersonalKey    = "personal_key"
 	TargetRoutine        = "routine"
+	TargetOrganization   = "organization"
 )

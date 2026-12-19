@@ -424,3 +424,31 @@ test('an event of a deleted account says so, and its target is not a stray numbe
   expect(screen.queryByText(/number 9/)).toBeNull()
   expect(screen.getByText('Personal spaces deleted')).toBeTruthy()
 })
+
+test('an operator who was never a member of the workspace is labeled a server operator in both languages', async () => {
+  const body: AuditPage = {
+    next: '',
+    events: [
+      entry({
+        id: 1,
+        action: 'organization_workspace_added',
+        actor_id: 77,
+        actor: null,
+        target_type: 'organization',
+        target_id: 1,
+        target_name: 'Acme',
+      }),
+      entry({ id: 2, action: 'space_created', actor_id: 78, actor: null }),
+    ],
+  }
+  fakeFetch({
+    'GET /api/workspaces/1/members': { body: members },
+    'GET /api/workspaces/1/audit?limit=50': { body },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="audit" />)
+  await screen.findByRole('table', { name: 'Audit log' })
+  expect(screen.getByText('By a server operator (number 77)')).toBeTruthy()
+  expect(screen.getByText('By a former member (number 78)')).toBeTruthy()
+  expect(ptBR.settings.audit.byOperator).toBe('Por um operador do servidor (número {id})')
+  expect(en.settings.audit.byOperator).toBe('By a server operator (number {id})')
+})

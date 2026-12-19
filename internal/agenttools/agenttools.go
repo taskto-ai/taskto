@@ -21,6 +21,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentactivity"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/boards"
@@ -48,6 +49,7 @@ const (
 type Options struct {
 	CLIWorkerMode     string
 	IntegrationEgress egress.Policy
+	Policy            agentpolicy.Gate
 
 	Gallery      *gallery.Service
 	DB           *sql.DB
@@ -462,6 +464,9 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 }
 
 func (s *Service) CallContent(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
+	if err := s.admitTool(ctx, c, name); err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
 	if policy := ownerOnlyPolicyOf(name, args); policy != nil && c.Conversation != 0 && c.Assistant == nil {
 		return s.callOwnerOnly(ctx, c, name, args, policy)
 	}

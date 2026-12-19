@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/accountdeletion"
 	"taskto.ai/taskto/internal/agentactivity"
 	"taskto.ai/taskto/internal/agentbrowser"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/agenttools"
@@ -390,6 +391,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	routineSvc := routines.New(sqlDB)
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
+	policy := agentpolicy.New(sqlDB)
+	cliAccounts.SetAgentPolicy(policy)
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
 	var jobTools agenttools.JobTools
 	if pairedComputers != nil {
@@ -402,7 +405,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		DB:                sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: appSvc,
 		Knowledge: kb, Search: index, Browser: browsers, Computers: computerFilesOf(pairedComputers),
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
-		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore,
+		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore, Policy: policy,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 	activateNodeTools(cliAccounts, pairedComputers, tools, key)
@@ -442,6 +445,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}()
 	convs.SetGate(sharingGate)
+	convs.SetAgentPolicy(policy)
 	if pairedComputers != nil {
 		pairedComputers.SetWakeSender(wakeSender{conversations: convs})
 		cliAccounts.SetNodeOfflineHook(pairedComputers.JobTurnFailed)

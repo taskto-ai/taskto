@@ -211,4 +211,6 @@ Defaults taken, still open to change:
    `grok -p`, and which tool names Grok uses.
 3. **A question waits 20 minutes**, then it is denied and the CLI goes on with the denial.
 4. **`allow_all` is per conversation, not per workspace.** An admin can't turn the prompts
-   off for everyone.
+   off for everyone, but can forbid `allow_all` for the workspace (the agent policy's `allow_all`
+   limit `never`, [agent-policy.md](agent-policy.md#what-is-enforced)), which also keeps Antigravity
+   from running there.
