@@ -159,6 +159,8 @@ const (
 	OrganizationWorkspaceRemoved = "organization_workspace_removed"
 	OrganizationAdminGranted     = "organization_admin_granted"
 	OrganizationAdminRemoved     = "organization_admin_removed"
+
+	AgentPolicyChanged = "agent_policy_changed"
 )
 
 const (
