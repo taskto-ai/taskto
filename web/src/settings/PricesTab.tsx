@@ -10,7 +10,7 @@ import {
   type UsageUnpricedReason,
   usagePricesPath,
 } from '../api'
-import { type Format, type Key, useFormat, useT } from '../i18n'
+import { type Format, type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -80,6 +80,8 @@ function PriceForm({
   const t = useT()
   const f = useFormat()
   const next = useRef(table.prices.length)
+  const today = new Date().toISOString().slice(0, 10)
+  const earliest = [today, table.effective_from].sort().at(-1) ?? today
   const [currency, setCurrency] = useState(table.currency)
   const [effective, setEffective] = useState('')
   const [rows, setRows] = useState<Row[]>(() =>
@@ -127,7 +129,7 @@ function PriceForm({
         <p className="settings-muted">
           {table.version === 0
             ? t('settings.prices.noVersion')
-            : t('settings.prices.versionLine', { version: table.version, date: f.date(table.effective_from) })}
+            : t('settings.prices.versionLine', { version: table.version, date: f.calendarDate(table.effective_from) })}
         </p>
         <div className="settings-form-row">
           <Field label={t('settings.prices.currency')} hint={t('settings.prices.currencyHelp')} required>
@@ -141,8 +143,21 @@ function PriceForm({
               disabled={busy}
             />
           </Field>
-          <Field label={t('settings.prices.effectiveFrom')} hint={t('settings.prices.effectiveHelp')}>
-            <Input type="date" value={effective} onChange={(e) => setEffective(e.target.value)} disabled={busy} />
+          <Field
+            label={t('settings.prices.effectiveFrom')}
+            hint={
+              table.version === 0
+                ? t('settings.prices.effectiveHelpFirst')
+                : t('settings.prices.effectiveHelp', { date: f.calendarDate(earliest) })
+            }
+          >
+            <Input
+              type="date"
+              value={effective}
+              min={table.version === 0 ? undefined : earliest}
+              onChange={(e) => setEffective(e.target.value)}
+              disabled={busy}
+            />
           </Field>
         </div>
         <p className="settings-muted">{t('settings.prices.perMillion')}</p>
@@ -248,11 +263,13 @@ function PriceInput({
 
 const reasonKey = (r: UsageUnpricedReason) => `settings.prices.estimate.reasons.${r}` as Key
 
-const amount = (f: Format, cost: string, currency: string) => (currency ? decimalMoney(f, cost, currency) : cost)
+const amount = (f: Format, cost: string, currency: string, priced: number, missing: string) =>
+  priced > 0 && currency ? decimalMoney(f, cost, currency) : missing
 
 function Estimate({ report }: { report: UsageEstimate }) {
   const t = useT()
   const f = useFormat()
+  const missing = t('settings.prices.estimate.notAvailable')
   if (report.people.length === 0) return <p className="settings-muted">{t('settings.prices.estimate.none')}</p>
   return (
     <>
@@ -260,20 +277,20 @@ function Estimate({ report }: { report: UsageEstimate }) {
       <Table<UsageEstimatePerson>
         caption={t('settings.prices.estimate.caption')}
         rows={report.people}
-        rowKey={(p) => `${p.month}:${p.user_id}`}
+        rowKey={(p) => `${p.month}:${p.user_id ?? 'workspace'}`}
         columns={[
-          { key: 'month', header: t('settings.prices.estimate.month'), cell: (p) => p.month },
+          { key: 'month', header: t('settings.prices.estimate.month'), cell: (p) => f.calendarMonth(p.month) },
           {
             key: 'person',
             header: t('settings.prices.estimate.person'),
             rowHeader: true,
-            cell: (p) => (p.member ? p.name : t('settings.prices.estimate.former')),
+            cell: (p) => person(t, p),
           },
           {
             key: 'cost',
             header: t('settings.prices.estimate.cost'),
             numeric: true,
-            cell: (p) => amount(f, p.estimated_cost, report.currency),
+            cell: (p) => amount(f, p.estimated_cost, report.currency, p.priced_rows, missing),
           },
           {
             key: 'rows',
@@ -289,10 +306,19 @@ function Estimate({ report }: { report: UsageEstimate }) {
           },
         ]}
       />
-      <p>{t('settings.prices.estimate.total', { amount: amount(f, report.estimated_cost, report.currency) })}</p>
+      <p>
+        {t('settings.prices.estimate.total', {
+          amount: amount(f, report.estimated_cost, report.currency, report.priced_rows, missing),
+        })}
+      </p>
       {report.unpriced.length > 0 && <Unpriced groups={report.unpriced} />}
     </>
   )
+}
+
+function person(t: T, p: UsageEstimatePerson): string {
+  if (p.user_id === null) return t('settings.prices.estimate.workspace')
+  return p.member ? p.name : t('settings.prices.estimate.former')
 }
 
 function Unpriced({ groups }: { groups: UsageUnpricedGroup[] }) {

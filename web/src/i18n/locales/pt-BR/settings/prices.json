@@ -8,7 +8,8 @@
       "currency": "Moeda",
       "currencyHelp": "Um código de três letras, como USD ou BRL. Fica igual em todas as versões.",
       "effectiveFrom": "Vale a partir de",
-      "effectiveHelp": "Deixe vazio para hoje. Uma alteração não pode valer antes de hoje.",
+      "effectiveHelp": "Deixe vazio para hoje. Os dias são em UTC. Uma nova versão não pode valer antes de {date}: hoje, ou o dia da versão atual quando for posterior.",
+      "effectiveHelpFirst": "Deixe vazio para hoje. Os dias são em UTC. A primeira versão pode começar em um dia anterior, para precificar o uso já registrado.",
       "perMillion": "Cada preço é por um milhão de tokens, na moeda acima. Deixe vazio quando o modelo não tiver o preço.",
       "engine": "Motor",
       "model": "Modelo",
@@ -46,7 +47,9 @@
           "unknown_model": "O modelo não foi registrado",
           "unpriced_model": "Não há preço para este modelo",
           "unreported_count": "Uma contagem de tokens necessária para o preço não foi informada"
-        }
+        },
+        "notAvailable": "Indisponível",
+        "workspace": "Espaço de trabalho"
       }
     }
   }

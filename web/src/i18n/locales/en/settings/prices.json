@@ -8,7 +8,8 @@
       "currency": "Currency",
       "currencyHelp": "A three-letter code such as USD or EUR. It stays the same for every version.",
       "effectiveFrom": "Takes effect on",
-      "effectiveHelp": "Leave empty for today. A change can’t take effect before today.",
+      "effectiveHelp": "Leave empty for today. Days are in UTC. A new version can’t take effect before {date}: today, or the current version’s day when that is later.",
+      "effectiveHelpFirst": "Leave empty for today. Days are in UTC. The first version may start on an earlier day, to price usage already recorded.",
       "perMillion": "Each price is for one million tokens, in the currency above. Leave a price empty when the model has none.",
       "engine": "Engine",
       "model": "Model",
@@ -46,7 +47,9 @@
           "unknown_model": "The model wasn’t recorded",
           "unpriced_model": "No price for this model",
           "unreported_count": "A token count needed for the price wasn’t reported"
-        }
+        },
+        "notAvailable": "Not available",
+        "workspace": "Workspace"
       }
     }
   }

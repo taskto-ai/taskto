@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me, UsageEstimate, UsagePrices, Workspace } from '../api'
 import { setPreferences } from '../i18n'
 import { resetSession } from '../session'
@@ -19,7 +19,15 @@ const me: Me = {
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
 const path = '/api/workspaces/1/usage-prices'
 
+const zone = process.env.TZ
+
+beforeEach(() => {
+  process.env.TZ = 'America/Los_Angeles'
+})
+
 afterEach(() => {
+  if (zone === undefined) delete process.env.TZ
+  else process.env.TZ = zone
   cleanup()
   resetSession()
   window.localStorage.clear()
@@ -41,6 +49,7 @@ const estimate: UsageEstimate = {
   from: '2026-10',
   to: '2026-12',
   estimated_cost: '75.000000525',
+  priced_rows: 1,
   priced_turns: 3,
   unpriced_rows: 2,
   unpriced_turns: 5,
@@ -51,6 +60,7 @@ const estimate: UsageEstimate = {
       member: true,
       month: '2026-12',
       estimated_cost: '75.000000525',
+      priced_rows: 1,
       priced_turns: 3,
       unpriced_rows: 2,
       unpriced_turns: 5,
@@ -116,6 +126,7 @@ test('a workspace without prices says so and shows no cost', async () => {
         estimated_cost: '0',
         people: [],
         unpriced: [],
+        priced_rows: 0,
         unpriced_rows: 0,
         unpriced_turns: 0,
       },
@@ -125,4 +136,62 @@ test('a workspace without prices says so and shows no cost', async () => {
     await screen.findByText('No prices yet. None are built in: add the models you want estimated costs for.'),
   ).toBeTruthy()
   expect(await screen.findByText('No usage was recorded in these months.')).toBeTruthy()
+})
+
+test('the effective day and the report month show as written, west of UTC', async () => {
+  show()
+  expect(await screen.findByText(/Version 2, in effect from Dec 1, 2026\./)).toBeTruthy()
+  const people = within(await screen.findByRole('table', { name: 'Estimated cost per person and month' }))
+  expect(people.getByText('Dec 2026')).toBeTruthy()
+  expect(people.queryByText('2026-12')).toBeNull()
+})
+
+test('the day field says days are UTC and holds the earliest day a new version may take effect', async () => {
+  const today = new Date().toISOString().slice(0, 10)
+  show()
+  const date = (await screen.findByLabelText('Takes effect on')) as HTMLInputElement
+  expect(date.min).toBe(today)
+  expect(
+    screen.getByText(/Days are in UTC\. A new version can’t take effect before .+: today, or the current/),
+  ).toBeTruthy()
+  cleanup()
+  show({ [`GET ${path}`]: { body: { ...table, effective_from: '2999-01-02' } } })
+  const later = (await screen.findByLabelText('Takes effect on')) as HTMLInputElement
+  expect(later.min).toBe('2999-01-02')
+  expect(screen.getByText(/can’t take effect before Jan 2, 2999:/)).toBeTruthy()
+  cleanup()
+  show({ [`GET ${path}`]: { body: { ...table, version: 0, currency: '', effective_from: '', prices: [] } } })
+  const first = (await screen.findByLabelText('Takes effect on')) as HTMLInputElement
+  expect(first.min).toBe('')
+  expect(screen.getByText(/The first version may start on an earlier day/)).toBeTruthy()
+})
+
+test('usage that nothing could be priced for is not available, never a zero cost', async () => {
+  show({
+    [`GET ${path}/estimate`]: {
+      body: {
+        ...estimate,
+        currency: 'USD',
+        estimated_cost: '0',
+        priced_rows: 0,
+        priced_turns: 0,
+        people: [{ ...estimate.people[0], estimated_cost: '0', priced_rows: 0, priced_turns: 0 }],
+      },
+    },
+  })
+  const people = within(await screen.findByRole('table', { name: 'Estimated cost per person and month' }))
+  expect(people.getAllByText('Not available').length).toBe(1)
+  expect(screen.getByText('Estimated total: Not available')).toBeTruthy()
+  expect(screen.queryByText(/\$0/)).toBeNull()
+})
+
+test('usage with no person is its own Workspace row', async () => {
+  show({
+    [`GET ${path}/estimate`]: {
+      body: { ...estimate, people: [{ ...estimate.people[0], user_id: null, name: '', member: false }] },
+    },
+  })
+  const people = within(await screen.findByRole('table', { name: 'Estimated cost per person and month' }))
+  expect(people.getByText('Workspace')).toBeTruthy()
+  expect(people.queryByText('Former member')).toBeNull()
 })
