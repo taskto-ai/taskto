@@ -4,6 +4,8 @@ import {
   type UsageEstimate,
   type UsageEstimatePerson,
   type UsagePrice,
+  type UsagePricedGroup,
+  type UsagePriceSource,
   type UsagePrices,
   type UsagePricesChange,
   type UsageUnpricedGroup,
@@ -60,7 +62,7 @@ export function PricesTab({ workspace }: { workspace: number }) {
       <Section title={t('settings.prices.estimate.title')} help={t('settings.prices.estimate.help')}>
         <Alert error={estimate.error} />
         {estimate.data === undefined && !estimate.error && <Loading lines={3} />}
-        {estimate.data && <Estimate report={estimate.data} />}
+        {estimate.data && <Estimate report={estimate.data} checked={prices.data?.defaults.checked ?? ''} />}
       </Section>
     </SettingsTab>
   )
@@ -79,13 +81,15 @@ function PriceForm({
 }) {
   const t = useT()
   const f = useFormat()
-  const next = useRef(table.prices.length)
+  const seed = table.version === 0 && table.defaults.prices.length > 0 ? table.defaults : null
+  const start = seed ? seed.prices : table.prices
+  const next = useRef(start.length)
   const today = new Date().toISOString().slice(0, 10)
   const earliest = [today, table.effective_from].sort().at(-1) ?? today
-  const [currency, setCurrency] = useState(table.currency)
+  const [currency, setCurrency] = useState(seed ? seed.currency : table.currency)
   const [effective, setEffective] = useState('')
   const [rows, setRows] = useState<Row[]>(() =>
-    table.prices.map((p, key) => ({
+    start.map((p, key) => ({
       key,
       engine: p.engine,
       model: p.model,
@@ -126,9 +130,16 @@ function PriceForm({
   return (
     <Panel plain>
       <form className="settings-form prices-form" onSubmit={submit}>
+        {seed && (
+          <Notice tone="warning" title={t('settings.prices.defaultsTitle', { date: f.calendarDate(seed.checked) })}>
+            {t('settings.prices.defaultsBody', { date: f.calendarDate(seed.checked) })}
+          </Notice>
+        )}
         <p className="settings-muted">
           {table.version === 0
-            ? t('settings.prices.noVersion')
+            ? seed
+              ? null
+              : t('settings.prices.noVersion')
             : t('settings.prices.versionLine', { version: table.version, date: f.calendarDate(table.effective_from) })}
         </p>
         <div className="settings-form-row">
@@ -228,7 +239,7 @@ function PriceForm({
             {t('settings.prices.addRow')}
           </Button>
           <Button type="submit" variant="primary" loading={busy}>
-            {t('settings.prices.save')}
+            {seed ? t('settings.prices.saveDefaults') : t('settings.prices.save')}
           </Button>
           {code === 'usage_prices_changed' && <Button onClick={reload}>{t('settings.prices.reloadLatest')}</Button>}
         </FormActions>
@@ -263,10 +274,12 @@ function PriceInput({
 
 const reasonKey = (r: UsageUnpricedReason) => `settings.prices.estimate.reasons.${r}` as Key
 
+const sourceKey = (s: UsagePriceSource) => `settings.prices.estimate.sources.${s}` as Key
+
 const amount = (f: Format, cost: string, currency: string, priced: number, missing: string) =>
   priced > 0 && currency ? decimalMoney(f, cost, currency) : missing
 
-function Estimate({ report }: { report: UsageEstimate }) {
+function Estimate({ report, checked }: { report: UsageEstimate; checked: string }) {
   const t = useT()
   const f = useFormat()
   const missing = t('settings.prices.estimate.notAvailable')
@@ -274,6 +287,11 @@ function Estimate({ report }: { report: UsageEstimate }) {
   return (
     <>
       {!report.currency && <Notice tone="info">{t('settings.prices.estimate.noPrices')}</Notice>}
+      {report.default_rows > 0 && (
+        <Notice tone="warning">
+          {t('settings.prices.estimate.defaultsUsed', { count: report.default_rows, date: f.calendarDate(checked) })}
+        </Notice>
+      )}
       <Table<UsageEstimatePerson>
         caption={t('settings.prices.estimate.caption')}
         rows={report.people}
@@ -311,6 +329,7 @@ function Estimate({ report }: { report: UsageEstimate }) {
           amount: amount(f, report.estimated_cost, report.currency, report.priced_rows, missing),
         })}
       </p>
+      {report.priced.length > 0 && <Priced groups={report.priced} currency={report.currency} />}
       {report.unpriced.length > 0 && <Unpriced groups={report.unpriced} />}
     </>
   )
@@ -319,6 +338,40 @@ function Estimate({ report }: { report: UsageEstimate }) {
 function person(t: T, p: UsageEstimatePerson): string {
   if (p.user_id === null) return t('settings.prices.estimate.workspace')
   return p.member ? p.name : t('settings.prices.estimate.former')
+}
+
+function Priced({ groups, currency }: { groups: UsagePricedGroup[]; currency: string }) {
+  const t = useT()
+  const f = useFormat()
+  return (
+    <Section
+      title={t('settings.prices.estimate.pricedTitle')}
+      help={t('settings.prices.estimate.pricedHelp')}
+      level={3}
+    >
+      <Table<UsagePricedGroup>
+        caption={t('settings.prices.estimate.pricedCaption')}
+        rows={groups}
+        rowKey={(g) => `${g.engine}:${g.model}:${g.price_source}`}
+        columns={[
+          { key: 'engine', header: t('settings.prices.engine'), cell: (g) => g.engine },
+          { key: 'model', header: t('settings.prices.model'), cell: (g) => g.model },
+          {
+            key: 'source',
+            header: t('settings.prices.estimate.priceSource'),
+            cell: (g) => t(sourceKey(g.price_source)),
+          },
+          { key: 'rows', header: t('settings.prices.estimate.rows'), numeric: true, cell: (g) => f.number(g.rows) },
+          {
+            key: 'cost',
+            header: t('settings.prices.estimate.cost'),
+            numeric: true,
+            cell: (g) => decimalMoney(f, g.estimated_cost, currency),
+          },
+        ]}
+      />
+    </Section>
+  )
 }
 
 function Unpriced({ groups }: { groups: UsageUnpricedGroup[] }) {

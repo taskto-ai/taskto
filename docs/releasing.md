@@ -66,6 +66,24 @@ moving a tag.
 The first time, set each of the four packages (`taskto`, `taskto-cli-worker`, `taskto-backup` and `taskto-oauth-broker`) to public in its settings
 ([install.md](install.md#prebuilt-images)): a server pulls them without a login.
 
+## Review the default prices
+
+The price screen and the cost estimate ship default prices of common models
+(`internal/usageprices/defaults.json`, [architecture](architecture.md#estimated-model-cost)). The server
+never fetches a price, so they are only as current as the day the file records in `checked`. Before
+each release, a person:
+
+1. opens the price page of each provider named under `sources` in the file (the pages of Anthropic,
+   OpenAI and xAI today) and compares every model's input, output, cache read and cache write price;
+2. corrects what changed, adds the models the CLIs now use by default, and removes the ones the provider
+   retired, listing only a price the provider's own page shows (never a guess); `cache_write` is the
+   5-minute cache-write price (not the 1-hour one), and every price is the standard tier, not the
+   long-context one;
+3. sets `checked` to that day, and runs `go test ./internal/usageprices`, which validates the file.
+
+A model a CLI reports under another name than the file lists is simply unpriced until it is added; the
+estimate says so and never counts it as free.
+
 ## The node's assets
 
 The Release workflow's second job, `node-assets`, runs after the release exists, in the GitHub

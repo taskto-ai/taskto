@@ -4,7 +4,7 @@
       "intro": "Seus preços por milhão de tokens. Os custos são estimativas, nunca a cobrança do provedor.",
       "pricesTitle": "Preços",
       "versionLine": "Versão {version}, em vigor desde {date}. Salvar cria uma nova versão; as anteriores são mantidas, então as estimativas passadas não mudam.",
-      "noVersion": "Ainda não há preços e nenhum vem embutido: adicione os modelos para os quais quer estimar custos.",
+      "noVersion": "Ainda não há preços: adicione os modelos para os quais quer estimar custos.",
       "currency": "Moeda",
       "currencyHelp": "Um código de três letras, como USD ou BRL. Fica igual em todas as versões.",
       "effectiveFrom": "Vale a partir de",
@@ -49,8 +49,22 @@
           "unreported_count": "Uma contagem de tokens necessária para o preço não foi informada"
         },
         "notAvailable": "Indisponível",
-        "workspace": "Espaço de trabalho"
-      }
+        "workspace": "Espaço de trabalho",
+        "pricedTitle": "Uso que foi precificado",
+        "pricedHelp": "De onde veio o preço do custo de cada modelo: um padrão ou um preço que você salvou.",
+        "pricedCaption": "Uso precificado por modelo",
+        "priceSource": "Preço",
+        "sources": {
+          "default": "Padrão",
+          "workspace": "Seu preço"
+        },
+        "defaultsUsed_one": "{count} linha está com preço padrão, verificado em {date}. Os padrões cobrem só os dias anteriores à sua primeira versão salva em Preços acima.",
+        "defaultsUsed_many": "{count} linhas estão com preços padrão, verificados em {date}. Os padrões cobrem só os dias anteriores à sua primeira versão salva em Preços acima.",
+        "defaultsUsed_other": "{count} linhas estão com preços padrão, verificados em {date}. Os padrões cobrem só os dias anteriores à sua primeira versão salva em Preços acima."
+      },
+      "defaultsTitle": "Padrão, verificado em {date}, revise antes de confiar",
+      "defaultsBody": "Estes são preços padrão das listas públicas dos provedores, verificados em {date}. Podem ter mudado ou diferir do seu plano. Até você salvar uma versão própria, as estimativas usam estes. Edite-os, remova os modelos que não quer ou salve-os como sua primeira versão. São o nível básico: um prompt longo pode custar de duas a cinco vezes mais acima do limite de contexto longo de um provedor.",
+      "saveDefaults": "Salvar estes padrões como a primeira versão"
     }
   }
 }

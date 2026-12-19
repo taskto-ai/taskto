@@ -24,6 +24,7 @@ type parser struct {
 	activity bool
 	counted  bool
 	last     *Tokens
+	model    string
 	tools    map[string]string
 	inputs   map[string]string
 }
@@ -61,6 +62,21 @@ func (p *parser) line(b []byte) {
 	}
 }
 
+func (p *parser) noteModel(model string) {
+	if m := reportedModel(model); m != "" {
+		p.model = m
+	}
+}
+
+var reportedModelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$`)
+
+func reportedModel(model string) string {
+	if model == "unknown" || !reportedModelPattern.MatchString(model) {
+		return ""
+	}
+	return model
+}
+
 func (p *parser) loginRequired(detail string) {
 	if p.login {
 		return
@@ -75,6 +91,7 @@ func (p *parser) streamJSON(typ string, b []byte) {
 		var e struct {
 			Subtype     string `json:"subtype"`
 			SessionID   string `json:"session_id"`
+			Model       string `json:"model"`
 			Error       string `json:"error"`
 			ErrorStatus int    `json:"error_status"`
 		}
@@ -83,6 +100,7 @@ func (p *parser) streamJSON(typ string, b []byte) {
 		}
 		switch e.Subtype {
 		case "init":
+			p.noteModel(e.Model)
 			if e.SessionID != "" {
 				p.emit(Event{Type: EventSession, Session: e.SessionID})
 			}
@@ -98,12 +116,16 @@ func (p *parser) streamJSON(typ string, b []byte) {
 			Error           string          `json:"error"`
 			ParentToolUseID json.RawMessage `json:"parent_tool_use_id"`
 			Message         struct {
+				Model   string            `json:"model"`
 				Content []json.RawMessage `json:"content"`
 				Usage   *claudeUsage      `json:"usage"`
 			} `json:"message"`
 		}
 		if json.Unmarshal(b, &e) != nil {
 			return
+		}
+		if len(e.ParentToolUseID) == 0 || string(e.ParentToolUseID) == "null" {
+			p.noteModel(e.Message.Model)
 		}
 		if p.cli == Claude && e.Message.Usage != nil && (len(e.ParentToolUseID) == 0 || string(e.ParentToolUseID) == "null") {
 			if last := e.Message.Usage.call(); last != nil {
@@ -189,7 +211,7 @@ func (p *parser) streamJSON(typ string, b []byte) {
 		}
 		p.result = true
 		if e.Usage != nil {
-			p.emit(Event{Type: EventUsage, Tokens: e.Usage.tokens(), Last: p.last})
+			p.emit(Event{Type: EventUsage, Tokens: e.Usage.tokens(), Last: p.last, Model: p.model})
 		}
 		if !e.IsError {
 			p.answer = e.Result

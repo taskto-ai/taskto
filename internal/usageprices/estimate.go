@@ -53,6 +53,15 @@ type UnpricedGroup struct {
 	Turns  int64   `json:"turns"`
 }
 
+type PricedGroup struct {
+	Engine        string      `json:"engine"`
+	Model         string      `json:"model"`
+	PriceSource   PriceSource `json:"price_source"`
+	Rows          int64       `json:"rows"`
+	Turns         int64       `json:"turns"`
+	EstimatedCost string      `json:"estimated_cost"`
+}
+
 type Estimate struct {
 	Currency      string          `json:"currency"`
 	From          string          `json:"from"`
@@ -60,9 +69,11 @@ type Estimate struct {
 	EstimatedCost string          `json:"estimated_cost"`
 	PricedRows    int64           `json:"priced_rows"`
 	PricedTurns   int64           `json:"priced_turns"`
+	DefaultRows   int64           `json:"default_rows"`
 	UnpricedRows  int64           `json:"unpriced_rows"`
 	UnpricedTurns int64           `json:"unpriced_turns"`
 	People        []Person        `json:"people" apitypes:"nonnull"`
+	Priced        []PricedGroup   `json:"priced" apitypes:"nonnull"`
 	Unpriced      []UnpricedGroup `json:"unpriced" apitypes:"nonnull"`
 }
 
@@ -91,6 +102,17 @@ type groupKey struct {
 	reason        Reason
 }
 
+type pricedKey struct {
+	engine, model string
+	source        PriceSource
+}
+
+type pricedTally struct {
+	cost  big.Int
+	rows  int64
+	turns int64
+}
+
 type category struct {
 	count   *int64
 	partial bool
@@ -115,37 +137,42 @@ func categories(r usage.Row, entry micro) ([4]category, bool) {
 	return cats, true
 }
 
-func priceRow(r usage.Row, versions []pricedVersion) (*big.Int, Reason) {
-	if r.Model == nil {
-		return nil, UnknownModel
-	}
-	var entry micro
-	found := false
+func entryFor(r usage.Row, versions []pricedVersion, defaults map[[2]string]micro) (micro, bool, PriceSource) {
+	key := [2]string{r.Engine, *r.Model}
 	for i := len(versions) - 1; i >= 0; i-- {
 		if versions[i].effective <= r.Day {
-			entry, found = versions[i].entries[[2]string{r.Engine, *r.Model}]
-			break
+			entry, found := versions[i].entries[key]
+			return entry, found, SourceWorkspace
 		}
 	}
+	entry, found := defaults[key]
+	return entry, found, SourceDefault
+}
+
+func priceRow(r usage.Row, versions []pricedVersion, defaults map[[2]string]micro) (*big.Int, PriceSource, Reason) {
+	if r.Model == nil {
+		return nil, "", UnknownModel
+	}
+	entry, found, source := entryFor(r, versions, defaults)
 	if !found || !entry.priced() {
-		return nil, UnpricedModel
+		return nil, "", UnpricedModel
 	}
 	cats, consistent := categories(r, entry)
 	if !consistent {
-		return nil, UnreportedCount
+		return nil, "", UnreportedCount
 	}
 	total := new(big.Int)
 	for _, k := range cats {
 		switch {
 		case k.price != nil && (k.count == nil || k.partial):
-			return nil, UnreportedCount
+			return nil, "", UnreportedCount
 		case k.price == nil && k.count != nil && *k.count > 0:
-			return nil, UnpricedModel
+			return nil, "", UnpricedModel
 		case k.price != nil:
 			total.Add(total, new(big.Int).Mul(big.NewInt(*k.count), big.NewInt(*k.price)))
 		}
 	}
-	return total, ""
+	return total, source, ""
 }
 
 func (s *Service) Estimate(ctx context.Context, workspace int64, fromMonth, toMonth string) (Estimate, error) {
@@ -158,22 +185,27 @@ func (s *Service) Estimate(ctx context.Context, workspace int64, fromMonth, toMo
 		return Estimate{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	out, err := estimateFrom(ctx, tx, workspace, from, to)
+	out, err := estimateFrom(ctx, tx, workspace, from, to, s.defaults)
 	if err != nil {
 		return Estimate{}, err
 	}
 	return out, tx.Commit()
 }
 
-func estimateFrom(ctx context.Context, q querier, workspace int64, from, to time.Time) (Estimate, error) {
+func estimateFrom(ctx context.Context, q querier, workspace int64, from, to time.Time, fallback *defaultSet) (Estimate, error) {
 	firstDay, lastDay := from, to.AddDate(0, 1, -1)
-	out := Estimate{From: from.Format(monthFormat), To: to.Format(monthFormat), People: []Person{}, Unpriced: []UnpricedGroup{}}
+	out := Estimate{From: from.Format(monthFormat), To: to.Format(monthFormat), People: []Person{}, Priced: []PricedGroup{}, Unpriced: []UnpricedGroup{}}
 	versions, code, err := schedule(ctx, q, workspace, firstDay.Format(dayFormat), lastDay.Format(dayFormat))
 	if err != nil {
 		return Estimate{}, err
 	}
+	defaults := fallback.appliesTo(code)
 	out.Currency = code
+	if code == "" && defaults != nil {
+		out.Currency = fallback.public.Currency
+	}
 	people := map[personMonth]*tally{}
+	pricedGroups := map[pricedKey]*pricedTally{}
 	groups := map[groupKey]*UnpricedGroup{}
 	var total big.Int
 	err = usage.EachInWorkspace(ctx, q, workspace, firstDay, lastDay, func(user *int64, r usage.Row) error {
@@ -186,7 +218,7 @@ func estimateFrom(ctx context.Context, q querier, workspace int64, from, to time
 			t = &tally{}
 			people[who] = t
 		}
-		cost, reason := priceRow(r, versions)
+		cost, source, reason := priceRow(r, versions, defaults)
 		if cost != nil {
 			t.cost.Add(&t.cost, cost)
 			total.Add(&total, cost)
@@ -194,6 +226,18 @@ func estimateFrom(ctx context.Context, q querier, workspace int64, from, to time
 			t.pricedTurns += r.Turns
 			out.PricedRows++
 			out.PricedTurns += r.Turns
+			if source == SourceDefault {
+				out.DefaultRows++
+			}
+			pk := pricedKey{engine: r.Engine, model: *r.Model, source: source}
+			g := pricedGroups[pk]
+			if g == nil {
+				g = &pricedTally{}
+				pricedGroups[pk] = g
+			}
+			g.cost.Add(&g.cost, cost)
+			g.rows++
+			g.turns += r.Turns
 			return nil
 		}
 		t.unpricedRows++
@@ -234,6 +278,23 @@ func estimateFrom(ctx context.Context, q querier, workspace int64, from, to time
 		out.People = append(out.People, p)
 	}
 	slices.SortFunc(out.People, comparePeople)
+	for k, g := range pricedGroups {
+		out.Priced = append(out.Priced, PricedGroup{
+			Engine: k.engine, Model: k.model, PriceSource: k.source, Rows: g.rows, Turns: g.turns,
+			EstimatedCost: currency.FormatScaled(&g.cost, costScale),
+		})
+	}
+	slices.SortFunc(out.Priced, func(a, b PricedGroup) int {
+		return cmp.Or(
+			cmp.Compare(b.Turns, a.Turns),
+			strings.Compare(a.Engine, b.Engine),
+			strings.Compare(a.Model, b.Model),
+			strings.Compare(string(a.PriceSource), string(b.PriceSource)),
+		)
+	})
+	if len(out.Priced) > maxGroupsShown {
+		out.Priced = out.Priced[:maxGroupsShown]
+	}
 	for _, g := range groups {
 		out.Unpriced = append(out.Unpriced, *g)
 	}
