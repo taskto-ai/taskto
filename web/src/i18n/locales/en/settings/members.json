@@ -66,7 +66,32 @@
       "resetQuestion": "Create a password reset link for {name}?",
       "resetQuestionHelp": "The link lets them set a new password. Using it signs them out everywhere. You must administer all of their workspaces to create it.",
       "inviteAgain": "To get a new link, withdraw the invite, which stops its old link working, and invite the person again.",
-      "inviteExpires": "expires {date}"
+      "inviteExpires": "expires {date}",
+      "scim": {
+        "title": "Provisioning with SCIM",
+        "help": "Lets your identity provider create and remove the people of this workspace. Create a token here and give it to the provider with the address below. It works for this workspace only.",
+        "statusSet": "Set",
+        "statusNotSet": "Not set",
+        "isSet": "A token is set. It can’t be shown again; replace it to get a new one.",
+        "notSet": "No token yet, so no identity provider can reach this workspace.",
+        "baseUrl": "SCIM base URL",
+        "create": "Create token",
+        "replace": "Replace token",
+        "revoke": "Revoke token",
+        "replaceQuestion": "Replace the SCIM token?",
+        "replaceHelp": "The current token stops working at once. Your identity provider needs the new one.",
+        "replaceConfirm": "Yes, replace it",
+        "revokeQuestion": "Revoke the SCIM token?",
+        "revokeHelp": "Your identity provider can’t reach this workspace until you create a new token.",
+        "revokeConfirm": "Yes, revoke it",
+        "created": "Token created",
+        "replaced": "Token replaced",
+        "revoked": "Token revoked",
+        "newTitle": "New SCIM token",
+        "newHelp": "Copy it now and give it to your identity provider. It is shown only once and can’t be read again.",
+        "tokenField": "SCIM token",
+        "done": "Done"
+      }
     }
   }
 }

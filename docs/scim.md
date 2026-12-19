@@ -1,11 +1,12 @@
 # Provisioning with SCIM (design)
 
 This is the design of how a company's identity provider will create, change and remove the
-people of a workspace, and map its groups to roles and shared spaces. **Nothing here is
-served yet.** The only thing in the code is the `source` column of workspace memberships and
-shared-space members ([below](#the-source-marker)), which every row has as `manual` and which
-changes no behaviour. Each section says what a later change will build; the endpoints,
-audit actions and codes are listed here so they can be reviewed before any of them is written.
+people of a workspace, and map its groups to roles and shared spaces. **Only [the token](#the-token),
+its authentication and `ServiceProviderConfig` are served yet**; the rest is design. The other
+thing in the code is the `source` column of workspace memberships and shared-space members
+([below](#the-source-marker)), which every row has as `manual` and which changes no behaviour.
+Each section says what a later change will build; the endpoints, audit actions and codes are
+listed here so they can be reviewed before any of them is written.
 
 Today people get an account by an invite, and single sign-on only logs in people who have one
 ([sso.md](sso.md)). Roles are the two workspace roles (`admin`, `member`) and, in a shared
@@ -37,23 +38,42 @@ read it and no other workspace's admin can use it.
   value. It is never logged, audited or put in an error message.
 - It authenticates the SCIM routes below and nothing else. A SCIM token on any other route is
   refused, and a session or an access token on a SCIM route is refused (`scim_token_required`).
-  A token is compared in constant time, after the request's size and rate limits.
+  A token is compared in constant time, as a keyed hash (the `serverkey` MAC of the stored and of the
+  presented token), after the request's rate limit per client address and its size limit; a token
+  that matches counts against a second limit, per workspace, so a wrong one can't use up a
+  workspace's allowance. No lookup of the token happens before the first two limits, and the size
+  limit holds for a body of unknown length too, which is read up to the cap before anything else
+  ([api.md](api.md#the-scim-routes)).
+- Every refusal to authenticate is the same `401 scim_token_required`, whether the workspace has a
+  token, had one, has none, was deleted or never existed, so the surface doesn't say which
+  workspaces use SCIM. The base path (`/scim/v2/workspaces/{workspace}` with no trailing slash) is
+  served by the same check and never redirected, so a query string is never echoed in a
+  `Location`.
 - A SCIM request names the workspace in the path; the token belongs to exactly one, and a
   request for another workspace's user or group is a `404` that says nothing of whether it exists.
 - Making, rotating and revoking the token are audited, and they are admin routes (session only,
   `RequireAdmin`, never an access token), under
-  `/api/workspaces/{workspace}/scim/token`.
+  `/api/workspaces/{workspace}/scim/token` ([api.md](api.md#the-scim-token)). The admin role is
+  checked again in the transaction of the change.
+- A change names the token the admin saw, so two admins can't undo each other unseen. Each token has
+  a random `id` that is not secret and is not derived from it; the status shows it, and a create,
+  replace or revoke sends it as `current` (`""` when there was no token). The transaction compares
+  it with the stored one and refuses a difference with `409 scim_token_changed`, which also covers a
+  token revoked and made again since. A revoke of a token that is already gone succeeds.
+- It is `scim_` and 43 base64url characters. A row copied to another workspace doesn't open, and
+  a row that doesn't open (a changed server key) is the same as no token.
 
 ## Endpoints
 
 All under `/scim/v2/workspaces/{workspace}/`, JSON as `application/scim+json`, with the SCIM
 2.0 error shape (`urn:ietf:params:scim:api:messages:2.0:Error`) and the same stable `code` as
-the rest of the API in its `detail`. The surface is rate-limited and capped in body size before
-any lookup, as the webhook route is.
+the rest of the API in its `detail` (`"detail": "scim_token_required"`, and no other free text).
+The surface is rate-limited and capped in body size (1 MiB) before any lookup, as the webhook
+route is.
 
 | Route | What |
 |---|---|
-| `GET ServiceProviderConfig`, `ResourceTypes`, `Schemas` | What is supported: `patch`, `filter` with `userName eq`, no bulk, no sort, no ETag, no password change. |
+| `GET ServiceProviderConfig`, `ResourceTypes`, `Schemas` | What is supported: `patch`, `filter` with `userName eq`, no bulk, no sort, no ETag, no password change. Until the resource handlers ship, `ServiceProviderConfig` reports nothing as supported, and each feature is reported when the route that serves it is. |
 | `GET Users`, `GET Users/{id}` | The people this workspace's directory manages: members whose workspace membership is `scim`, and those it deactivated, with `active: false`. A `manual` member isn't listed until an admin hands them to the directory ([below](#people-the-directory-manages)). `filter=userName eq "…"` and `startIndex`/`count` paging. |
 | `POST Users` | Creates the account, with no password and no invite, bound to the person's sign-in identity: the provider's issuer and the `externalId` as the subject. Role `member`. It joins the workspace and gets its private space. An email that belongs to an account linked to another identity is a conflict ([below](#conflicts)). |
 | `PUT Users/{id}`, `PATCH Users/{id}` | Display name, email and `active` of a person the directory manages. Other attributes are accepted and ignored. |
@@ -181,18 +201,21 @@ Each answers in the API's `{"error", "code", "params"}` shape and has a message 
 
 | Code | Status | When |
 |---|---|---|
-| `scim_token_required` | 401 | A SCIM route without the workspace's token, or with a session or access token. |
-| `scim_not_enabled` | 404 | The workspace has no SCIM token. |
+| `scim_token_required` | 401 | A SCIM route without the workspace's token, or with a session or access token, and also for a workspace with no token or that doesn't exist: one answer for all of them. |
+| `scim_token_changed` | 409 | An admin's create, replace or revoke of the SCIM token named a token that is no longer the current one. |
 | `scim_user_not_found` | 404 | No person this workspace's directory manages has that id (a `manual` member, or a person of another workspace: the same answer). |
 | `scim_user_exists` | 409 | The email or `userName` already belongs to an account that isn't this identity's. |
 | `scim_group_not_found` | 404 | No such group of this workspace. |
 | `scim_last_admin` | 409 | The change would leave no admin. |
 | `scim_invalid` | 400 | The body isn't valid SCIM, or a value is out of range. |
-| `scim_rate_limited` | 429 | Too many requests. |
+| `scim_rate_limited` | 429 | Too many requests, from one client address or for one workspace. |
+| `scim_too_large` | 413 | The body is over 1 MiB. |
 
-These actions and codes aren't declared in the code yet: an audit action also needs its label in
-the web app's languages and a code its place in [api.md](api.md#error-codes), and an action or code
-nothing uses is dead text. The slice that first uses each one adds it with its test.
+Declared so far: `scim_token_created`, `scim_token_rotated` and `scim_token_revoked`, and the codes
+`scim_token_required`, `scim_token_changed`, `scim_rate_limited` and `scim_too_large`. The others
+aren't declared in the code yet: an audit action also needs its label in the web app's languages
+and a code its place in [api.md](api.md#error-codes), and an action or code nothing uses is dead
+text. The slice that first uses each one adds it with its test.
 
 ## Testing against a provider
 
@@ -205,7 +228,7 @@ real identity provider.
 ## Order of work
 
 1. This note and the `source` column: no behaviour change.
-2. The sealed workspace token, its admin routes and the SCIM authentication with limits.
+2. The sealed workspace token, its admin routes and the SCIM authentication with limits (done).
 3. Users: create, read, list, patch `active`, delete, through one provisioning service that calls
    the same code as an admin's invite accept, disable and remove, with the two-workspace rule.
 4. Group mappings, their admin screen and SCIM Groups, applied by `source` with the last-admin
