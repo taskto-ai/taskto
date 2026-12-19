@@ -14,3 +14,4 @@ CREATE TABLE agent_activity_daily (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX agent_activity_daily_workspace ON agent_activity_daily (workspace_id, day);
+CREATE INDEX agent_activity_daily_day ON agent_activity_daily (day);

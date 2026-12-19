@@ -3,12 +3,14 @@ package agentactivity
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +81,12 @@ func (w *world) usage(user any, workspace int64, day, source, engine string, in,
 		VALUES (?, ?, ?, ?, ?, '', '', ?, ?, ?, ?, ?)`, user, workspace, day, source, engine, in, out, read, write, turns)
 }
 
+func (w *world) funded(user any, workspace int64, day, source, engine, funding string) {
+	w.t.Helper()
+	w.exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, turns)
+		VALUES (?, ?, ?, ?, ?, '', ?, 1, 1, 1)`, user, workspace, day, source, engine, funding)
+}
+
 func (w *world) report(from, to string) Report {
 	w.t.Helper()
 	r, err := w.svc.Report(context.Background(), w.ws, w.ann, from, to)
@@ -120,7 +128,7 @@ func TestAReportHoldsEachMembersDaysByNameWithUnknownCountsAsNull(t *testing.T) 
 	if first.Day != "2026-12-17" || first.Turns != 3 || *first.InputTokens != 107 || *first.OutputTokens != 53 || *first.CacheReadTokens != 10 || first.CacheWriteTokens != nil {
 		t.Fatalf("first day = %+v", first)
 	}
-	if !slices.Equal(first.Engines, []string{"claude", "pi"}) {
+	if !slices.Equal(first.Engines, []string{"claude", "openai-compatible"}) {
 		t.Fatalf("engines = %v", first.Engines)
 	}
 	second := bob.Days[1]
@@ -141,7 +149,7 @@ func TestUsageWithNoPersonIsTheWorkspacesOwnBucketNeverAPerson(t *testing.T) {
 	w.usage(nil, w.other, "2026-12-17", "embeddings", "openai", 999, 0, nil, nil, 0)
 	w.usage(w.bob, w.ws, "2026-12-17", "agent", "pi", 1, 1, nil, nil, 1)
 	r := w.report("2026-12-17", "2026-12-17")
-	if len(r.Workspace.Days) != 1 || *r.Workspace.Days[0].InputTokens != 500 || !slices.Equal(r.Workspace.Days[0].Engines, []string{"openai"}) {
+	if len(r.Workspace.Days) != 1 || *r.Workspace.Days[0].InputTokens != 500 || !slices.Equal(r.Workspace.Days[0].Engines, []string{"openai-compatible"}) {
 		t.Fatalf("workspace bucket = %+v", r.Workspace)
 	}
 	for _, m := range r.Members {
@@ -215,7 +223,7 @@ func TestOnlyRegisteredShapesAreCounted(t *testing.T) {
 	}
 }
 
-func TestCountersAreKeptFor400DaysAndGoWithThePerson(t *testing.T) {
+func TestACallNeverPrunesAndTheSweepKeepsExactly400DaysForEveryone(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	old := today.AddDate(0, 0, -401).Format(dayFormat)
@@ -226,15 +234,68 @@ func TestCountersAreKeptFor400DaysAndGoWithThePerson(t *testing.T) {
 	if err := w.svc.ToolCall(ctx, w.ws, w.bob, "read_doc"); err != nil {
 		t.Fatal(err)
 	}
-	if n := w.scalar(`SELECT count(*) FROM agent_activity_daily WHERE user_id = ? AND day = ?`, w.bob, old); n != 0 {
-		t.Fatal("a row older than 400 days was kept")
+	if n := w.scalar(`SELECT count(*) FROM agent_activity_daily WHERE day = ?`, old); n != 2 {
+		t.Fatalf("a call pruned: %d old rows left, want 2", n)
 	}
-	if n := w.scalar(`SELECT count(*) FROM agent_activity_daily WHERE user_id = ? AND day = ?`, w.bob, kept); n != 1 {
+	removed, err := w.svc.Sweep(ctx)
+	if err != nil || removed != 2 {
+		t.Fatalf("sweep = %d, %v", removed, err)
+	}
+	if n := w.scalar(`SELECT count(*) FROM agent_activity_daily WHERE day = ?`, old); n != 0 {
+		t.Fatal("the sweep left a row older than 400 days, of a member who made no call")
+	}
+	if n := w.scalar(`SELECT count(*) FROM agent_activity_daily WHERE day = ?`, kept); n != 1 {
 		t.Fatal("a row of exactly 400 days was removed")
 	}
-	if n := w.scalar(`SELECT count(*) FROM agent_activity_daily WHERE user_id = ?`, w.cy); n != 1 {
-		t.Fatal("another person's old row was pruned by this person's call")
+	if n := w.scalar(`SELECT count(*) FROM agent_activity_daily WHERE day = ?`, today.Format(dayFormat)); n != 1 {
+		t.Fatal("today's counter was removed")
 	}
+}
+
+func TestTheSweepRemovesInBatchesUntilNothingIsOld(t *testing.T) {
+	w := newWorld(t)
+	old := today.AddDate(0, 0, -500)
+	for i := range pruneBatch*2 + 5 {
+		w.exec(`INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES (?, ?, ?, 'tool', ?, 1)`,
+			w.bob, w.ws, old.Format(dayFormat), "tool_"+strconv.Itoa(i))
+	}
+	removed, err := w.svc.Sweep(context.Background())
+	if err != nil || removed != pruneBatch*2+5 {
+		t.Fatalf("sweep = %d, %v", removed, err)
+	}
+	if n := w.scalar(`SELECT count(*) FROM agent_activity_daily`); n != 0 {
+		t.Fatalf("%d rows left", n)
+	}
+}
+
+func TestRetainSweepsOnStartAndStopsWithItsContext(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES (?, ?, ?, 'tool', 'read_doc', 1)`,
+		w.cy, w.ws, today.AddDate(0, 0, -450).Format(dayFormat))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.svc.Retain(ctx, time.Hour)
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for w.scalar(`SELECT count(*) FROM agent_activity_daily`) != 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the retention loop did not sweep")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the retention loop did not stop")
+	}
+}
+
+func TestCountersGoWithThePersonAndTheWorkspace(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
 	dan := w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('dan@example.com', 'Dan', 'x') RETURNING id`)
 	if err := w.svc.ToolCall(ctx, w.ws, dan, "read_doc"); err != nil {
 		t.Fatal(err)
@@ -243,9 +304,56 @@ func TestCountersAreKeptFor400DaysAndGoWithThePerson(t *testing.T) {
 	if n := w.scalar(`SELECT count(*) FROM agent_activity_daily WHERE user_id = ?`, dan); n != 0 {
 		t.Fatalf("%d counters outlived the account", n)
 	}
+	if err := w.svc.ToolCall(ctx, w.ws, w.bob, "read_doc"); err != nil {
+		t.Fatal(err)
+	}
 	w.exec(`DELETE FROM workspaces WHERE id = ?`, w.ws)
 	if n := w.scalar(`SELECT count(*) FROM agent_activity_daily`); n != 0 {
 		t.Fatalf("%d counters outlived the workspace", n)
+	}
+}
+
+func TestEnginesAreAClosedSetNeverAMembersChosenName(t *testing.T) {
+	w := newWorld(t)
+	day := "2026-12-17"
+	w.funded(w.bob, w.ws, day, "agent", "u"+strconv.FormatInt(w.bob, 10)+"-Bobs-SECRET-endpoint", "personal_provider")
+	w.funded(w.bob, w.ws, day, "agent", "ws"+strconv.FormatInt(w.ws, 10)+"-Company-SECRET-key", "workspace_key")
+	w.funded(w.bob, w.ws, day, "agent", "my-custom-SECRET", "")
+	w.funded(w.bob, w.ws, day, "cli", "claude", "personal_cli_login")
+	w.funded(w.bob, w.ws, day, "cli", "codex", "workspace_cli_account")
+	w.funded(w.bob, w.ws, day, "cli", "not-a-cli-SECRET", "paired_computer")
+	w.funded(w.bob, w.ws, day, "dictation", "api", "workspace_key")
+	w.funded(w.bob, w.ws, day, "speech", "SECRET-engine", "")
+	w.funded(nil, w.ws, day, "embeddings", "ws"+strconv.FormatInt(w.ws, 10)+"-Embedder-SECRET", "workspace_key")
+	r := w.report(day, day)
+	want := []string{
+		"api:workspace", "claude:personal", "cli:personal", "codex:workspace",
+		"openai-compatible", "openai-compatible:personal", "openai-compatible:workspace", "other",
+	}
+	got := member(r, "bob").Days[0].Engines
+	if !slices.Equal(got, want) {
+		t.Fatalf("engines = %v, want %v", got, want)
+	}
+	if !slices.Equal(r.Workspace.Days[0].Engines, []string{"openai-compatible:workspace"}) {
+		t.Fatalf("workspace engines = %v", r.Workspace.Days[0].Engines)
+	}
+	body, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "SECRET") || strings.Contains(string(body), "Bobs") || strings.Contains(string(body), "Company") {
+		t.Fatalf("a chosen name reached the reply: %s", body)
+	}
+}
+
+func TestTheReplySaysRefusalsAreNotRecordedYet(t *testing.T) {
+	w := newWorld(t)
+	if r := w.report("2026-12-17", "2026-12-17"); r.DenialsRecorded {
+		t.Fatal("the reply says refusals are recorded before any place records them")
+	}
+	body, err := json.Marshal(w.report("2026-12-17", "2026-12-17"))
+	if err != nil || !strings.Contains(string(body), `"denials_recorded":false`) {
+		t.Fatalf("body = %s, %v", body, err)
 	}
 }
 
@@ -309,6 +417,8 @@ func TestTheDateRangeIsBounded(t *testing.T) {
 		{"from=2026-12-01", "2026-12-01", "2026-12-18", false},
 		{"from=2026-09-18&to=2026-12-18", "2026-09-18", "2026-12-18", false},
 		{"from=2026-09-17&to=2026-12-18", "", "", true},
+		{"from=2025-11-13&to=2025-11-13", "2025-11-13", "2025-11-13", false},
+		{"from=2025-11-12&to=2025-11-12", "", "", true},
 		{"from=2026-12-18&to=2026-12-17", "", "", true},
 		{"from=2026-12-18&to=2026-12-18", "2026-12-18", "2026-12-18", false},
 		{"from=yesterday", "", "", true},
@@ -334,7 +444,7 @@ func TestTheDateRangeIsBounded(t *testing.T) {
 
 func TestTheReplyHoldsOnlyMetadataFields(t *testing.T) {
 	allowed := []string{
-		"Report.From", "Report.To", "Report.Members", "Report.Workspace",
+		"Report.From", "Report.To", "Report.DenialsRecorded", "Report.Members", "Report.Workspace",
 		"WorkspaceBucket.Days",
 		"Member.ID", "Member.Name", "Member.Routines", "Member.Days",
 		"RoutineState.Active", "RoutineState.Paused", "RoutineState.PausedByCalls", "RoutineState.PausedByFailures", "RoutineState.PausedByAdmin",

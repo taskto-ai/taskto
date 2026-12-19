@@ -21,7 +21,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 }
 
 func rangeError() *apierr.Error {
-	return apierr.New(http.StatusBadRequest, apierr.CodeAgentActivityRange, "the dates must be days, the start not after the end, at most 92 days apart", apierr.Params{"max": MaxRangeDays})
+	return apierr.New(http.StatusBadRequest, apierr.CodeAgentActivityRange, "the dates must be days, the start not after the end, covering at most 92 days and none before the last 400", apierr.Params{"max": MaxRangeDays, "retention": retentionDays})
 }
 
 func (s *Service) dayRange(r *http.Request) (from, to string, err error) {
@@ -39,7 +39,8 @@ func (s *Service) dayRange(r *http.Request) (from, to string, err error) {
 			return "", "", rangeError()
 		}
 	}
-	if start.After(end) || end.Sub(start) >= MaxRangeDays*24*time.Hour {
+	oldest := today.AddDate(0, 0, -retentionDays)
+	if start.After(end) || start.Before(oldest) || end.Sub(start) >= MaxRangeDays*24*time.Hour {
 		return "", "", rangeError()
 	}
 	return start.Format(dayFormat), end.Format(dayFormat), nil

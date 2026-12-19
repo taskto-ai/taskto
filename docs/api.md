@@ -8134,13 +8134,15 @@ Replies are never cached, and a read records no [audit](audit.md) event.
 
 Query: `from` and `to`, days as `YYYY-MM-DD` (UTC), both inclusive. Without them the range is the last 30 days
 ending today; with only `to`, the 30 days ending then; with only `from`, from then until today. The range is at most
-92 days: a day that isn't a date, a `from` after `to` or a longer range is `400` `agent_activity_range` (parameter
-`max`).
+92 days long (both ends counted) and starts no earlier than 400 days ago, the time the counters are kept: a day that
+isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` `agent_activity_range` (parameters
+`max` and `retention`).
 
 ```json
 {
   "from": "2026-12-01",
   "to": "2026-12-18",
+  "denials_recorded": false,
   "members": [
     {
       "id": 7,
@@ -8154,14 +8156,14 @@ ending today; with only `to`, the 30 days ending then; with only `from`, from th
           "output_tokens": 340,
           "cache_read_tokens": null,
           "cache_write_tokens": null,
-          "engines": ["claude", "pi"],
+          "engines": ["claude:personal", "openai-compatible:workspace"],
           "tools": [{"tool": "read_doc", "calls": 12}, {"tool": "write_doc", "calls": 2}],
           "denials": [{"rule": "tool_class_denied", "count": 1}]
         }
       ]
     }
   ],
-  "workspace": {"days": [{"day": "2026-12-17", "turns": 0, "input_tokens": 500, "output_tokens": 0, "cache_read_tokens": null, "cache_write_tokens": null, "engines": ["openai"], "tools": [], "denials": []}]}
+  "workspace": {"days": [{"day": "2026-12-17", "turns": 0, "input_tokens": 500, "output_tokens": 0, "cache_read_tokens": null, "cache_write_tokens": null, "engines": ["openai-compatible:workspace"], "tools": [], "denials": []}]}
 }
 ```
 
@@ -8170,12 +8172,19 @@ ending today; with only `to`, the 30 days ending then; with only `from`, from th
 - **Tokens are `null` when no figure was reported**, never `0`; a day sums the figures that were reported (a `null`
   one adds nothing), so `null` means none of that day's rows had it. `turns` counts the turns of every kind of
   use the server accounts for that person (agent and coding-agent turns, and dictation and spoken replies).
-- **`engines`** are the names of the engines that day's usage came from. **`tools`** counts each call that reached a
+- **`engines`** are the kinds of engine that day's usage came from, from a closed list: a coding agent's own name
+  (`claude`, `codex`, `grok`, `opencode`, `antigravity`), `openai-compatible` for a model provider (the agent's turns
+  and the search index's embeddings), `api` for hosted dictation and spoken replies, `cli` or `other` for anything
+  else; each with `:personal` or `:workspace` after it when the usage was on the member's own account or login or on
+  a workspace's account or key (`claude:personal`). A name a member gave their own account or provider is never in
+  the reply. **`tools`** counts each call that reached a
   registered tool, by the tool's name, for the conversation's owner or the access token's user; a call refused
   before it ran, or for a tool that doesn't exist, is not counted. **`denials`** counts the calls a rule of the
   workspace's [agent policy](agent-policy.md#the-workspace-policy) refused, by the rule's closed reason
   (`tool_class_denied`, `model_not_allowed`, `personal_provider_denied`, `personal_cli_denied`, `allow_all_never`,
-  `space_denied`).
+  `space_denied`). **`denials_recorded`** is `false` while nothing records a refusal yet (the policy's enforcement is not
+  in place), and then `denials` is empty because it is not measured, not because nothing was refused; a client shows
+  "not measured", not "none". It becomes `true` when the places that enforce a rule record their refusals.
 - **`routines`** is the member's routines as they are now, not by day: `paused` is every paused one and the
   `paused_by_…` counts say why (a routine the owner paused is in `paused` only).
 - **`workspace`** holds usage that belongs to no person, such as the search index's embeddings job: the workspace's

@@ -32,6 +32,7 @@ export type AdminRoutineList = {
 export type AgentActivity = {
   from: string
   to: string
+  denials_recorded: boolean
   members: AgentactivityMember[]
   workspace: AgentactivityWorkspaceBucket
 }

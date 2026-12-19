@@ -275,14 +275,19 @@ from three things the server keeps and nothing else:
   name, with a count. `tool` rows are counted where a registered tool runs (`agenttools.Service`), by the tool's name,
   and `denial` rows by a policy rule's reason (`agentpolicy.Reasons`); the name is checked (a tool's name is at most
   128 characters, a rule is one of the closed list), and no argument, result, conversation or text is a column. The
-  rows are kept 400 days, like the usage rows, and go with the person's account or the workspace. They are not
+  rows are kept 400 days, like the usage rows: a sweep (`Service.Retain`, hourly, in batches) removes older ones for
+  everyone, whether or not they still make calls, a call writes its one count and prunes nothing, and the report refuses a
+  range that starts before the last 400 days. The rows go with the person's account or the workspace. They are not
   part of a person's export, like the usage rows.
 - `routines`: only the number of a member's routines that are on and paused, and why, never a title, prompt, check
   command or log.
 
 A test lists every field of the reply and fails when one is added, so a new field is a decision about whether it
 holds content. A refusal is counted by `agentactivity.Service.Denial`, which the places that enforce a policy rule call
-with the rule's reason; no place calls it before the policy is enforced, so `denials` stays empty until then.
+with the rule's reason; no place calls it before the policy is enforced, so `denials` stays empty until then, and
+the reply says so with `denials_recorded: false`, so a screen shows "not measured" and not "none". The engines are a
+closed list of kinds with `personal` or `workspace`, taken from the usage row's source and funding, never the name a
+member gave an account.
 
 ## Not covered yet
 

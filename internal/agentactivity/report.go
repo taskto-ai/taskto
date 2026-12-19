@@ -10,7 +10,10 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/usage"
 )
+
+const denialsRecorded = false
 
 var ErrNotAdmin = apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 
@@ -56,10 +59,11 @@ type WorkspaceBucket struct {
 }
 
 type Report struct {
-	From      string          `json:"from"`
-	To        string          `json:"to"`
-	Members   []Member        `json:"members" apitypes:"nonnull"`
-	Workspace WorkspaceBucket `json:"workspace"`
+	From            string          `json:"from"`
+	To              string          `json:"to"`
+	DenialsRecorded bool            `json:"denials_recorded"`
+	Members         []Member        `json:"members" apitypes:"nonnull"`
+	Workspace       WorkspaceBucket `json:"workspace"`
 }
 
 type dayBuild struct {
@@ -117,7 +121,7 @@ func (s *Service) Report(ctx context.Context, workspace, admin int64, from, to s
 }
 
 func readUsage(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, from, to string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT ifnull(user_id, 0), day, engine, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns
+	rows, err := tx.QueryContext(ctx, `SELECT ifnull(user_id, 0), day, source, engine, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns
 		FROM agent_usage_daily WHERE workspace_id = ? AND day >= ? AND day <= ?`, workspace, from, to)
 	if err != nil {
 		return err
@@ -125,13 +129,13 @@ func readUsage(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, fro
 	defer rows.Close()
 	for rows.Next() {
 		var user, turns int64
-		var day, engine string
+		var day, source, engine, funding string
 		var in, out, read, write sql.NullInt64
-		if err := rows.Scan(&user, &day, &engine, &in, &out, &read, &write, &turns); err != nil {
+		if err := rows.Scan(&user, &day, &source, &engine, &funding, &in, &out, &read, &write, &turns); err != nil {
 			return err
 		}
 		d := b.day(user, day)
-		d.engines[engine] = true
+		d.engines[engineLabel(source, engine, usage.Funding(funding))] = true
 		d.Turns = saturate(d.Turns, turns)
 		d.InputTokens = addTokens(d.InputTokens, in)
 		d.OutputTokens = addTokens(d.OutputTokens, out)
@@ -217,7 +221,7 @@ func readRoutines(ctx context.Context, tx *sql.Tx, members map[int64]*Member, wo
 }
 
 func assemble(b *builder, members map[int64]*Member, from, to string) Report {
-	report := Report{From: from, To: to, Members: []Member{}, Workspace: WorkspaceBucket{Days: []Day{}}}
+	report := Report{From: from, To: to, DenialsRecorded: denialsRecorded, Members: []Member{}, Workspace: WorkspaceBucket{Days: []Day{}}}
 	keys := make([]dayKey, 0, len(b.days))
 	for k := range b.days {
 		keys = append(keys, k)
