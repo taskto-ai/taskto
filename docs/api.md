@@ -640,6 +640,16 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `record_conflict` | 409 | The record's `version` is not the stored one; `current` holds the record as the caller may see it. |
 | `record_forbidden` | 403 | The caller's space grant or app role doesn't allow this operation on the collection's records. |
 | `record_invalid` | 400 | The store refused a declaration, a record, a filter, a sort or a cursor; `reason` is a closed word (such as `unknown_field`, `bad_value`, `write_only` or `retyped`) and `field` the field it is about, or empty. |
+| `usage_prices_changed` | 409 | The price table's `version` isn't the latest one: someone saved a newer version. Read it again and repeat the change. |
+| `usage_prices_currency` | 400 | The currency isn't on the closed list ([payments](integrations.md)). |
+| `usage_prices_currency_fixed` | 400 | A workspace keeps the currency of its first price version; a later version in another one is refused. |
+| `usage_prices_price` | 400 | A price isn't plain decimal text from `0` to `1000000` with at most 6 decimals. |
+| `usage_prices_model` | 400 | An engine or a model is empty, longer than the usage records allow, has a line break or has spaces around it. |
+| `usage_prices_duplicate` | 400 | An engine and model pair is listed twice in one version. |
+| `usage_prices_limit` | 400 | A version lists more than 500 models. |
+| `usage_prices_effective` | 400 | `effective_from` isn't a date from 2000 to a year ahead, or a later version would take effect before today or before the previous version. |
+| `usage_prices_not_found` | 404 | The workspace has no such price version. |
+| `usage_range_invalid` | 400 | `from` and `to` of an estimate aren't months (`YYYY-MM`), `from` is after `to`, or they are more than 13 months apart. |
 
 A run's `error_code` is one of these codes, shown to the owner like an error: `routine_model_cli`,
 `routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
@@ -951,6 +961,7 @@ both the login and the account, and takes either answer as a sign-out done.
   "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": ""}],
   "can_create_workspace": true,
   "is_operator": true,
+  "is_org_admin": false,
   "computers": false,
   "has_password": true,
   "password_login": true,
@@ -967,7 +978,8 @@ Workspaces are listed oldest first. Requires a login. `can_create_workspace` is 
 [`POST /api/workspaces`](#post-apiworkspaces) would let this user in now, which the web
 app uses to offer "New workspace". `is_operator` is whether the user is an
 [operator](#operators), which the web app uses to show Settings' server-wide panels (the backups'
-status, outgoing email). `computers` is whether this server serves the
+status, outgoing email). `is_org_admin` is whether the user is an [org admin](#org-admin-routes), which the
+web app uses to show Settings → Organization. `computers` is whether this server serves the
 [paired computers](#paired-computers) routes, which the web app uses to show Settings → Computers; it is
 `false` on a server that does not, and is in every reply that carries this object (setup, login, the
 second login step, password recovery, profile changes).
@@ -8007,7 +8019,7 @@ that statement saw it. `workspaces` is `[]`, never `null`, when there are none.
 A server may have one organization, which groups some of its workspaces. It changes nobody's access: a
 workspace joining or leaving it changes no member, role, space or token, and the organization and its
 org admins read no space, document, board, app or conversation. An org admin is a person the
-[operator](#operators) names, who manages the membership of the organization's workspaces; the operator is not one unless the operator grants themselves the
+[operator](#operators) names, who manages the membership of the organization's workspaces ([org admin's routes](#org-admin-routes)); the operator is not one unless the operator grants themselves the
 role. These routes are for [operators](#operators) only (a member gets `403` `admin_only`, an admin of a
 workspace someone made later `403` `operator_only`, an outsider `404`, no login `401`), with a browser
 session: an access token is `403` `token_refused`. The workspace in the URL is only the one the operator is
@@ -8059,6 +8071,46 @@ workspace's log.
 Takes the role from `user`: `204`, or `404` `member_not_found` for someone who isn't an org admin. Audited
 as `organization_admin_removed`, in the setup workspace's log. Removing the last org admin is allowed:
 the organization and the operator's other powers stay.
+
+#### Org admin routes
+
+For a person the [operator](#organization) named an org admin, with a browser session (an access token is `403`
+`token_refused`, no login `401`). Anyone else, the operator included unless they hold the role, gets `404`
+`organization_not_found`, as does an org admin whose role was taken away, so the answer never says whether an
+organization exists. They are not under `/api/workspaces/{workspace}/…`: an org admin need not be a member of
+the workspace, and these routes are the only door the role opens.
+
+- `GET /api/organization`: `{"organization": {"id", "name", "created_at"}, "workspaces": [{"id", "name", "members"}]}`,
+  the organization's workspaces and how many members each has, nothing else. The setup workspace is never listed.
+- `GET /api/organization/workspaces/{target}/members`: the same reply as
+  [`GET …/members`](#get-apiworkspacesworkspacemembers), without the two-factor marks.
+
+Each read checks the caller's role and the workspace's place in the organization and reads in one database
+snapshot, so a role taken away while the request runs never leaves a half-answered read: the request either began
+with the role and answers from that snapshot, or is `404` (`organization_not_found`, `workspace_not_found`).
+- `PATCH` and `DELETE /api/organization/workspaces/{target}/members/{user}`, and `GET`, `POST` and `DELETE`
+  `/api/organization/workspaces/{target}/invites[/{invite}]`: the same bodies, replies, limits, emails and errors as
+  the workspace admin's routes of the same names (role change, removal, invitations), through the same code, so
+  `409` `last_admin` stops removing or demoting a workspace's last admin.
+
+`{target}` is checked twice, before the request and again inside the write's transaction: a workspace that isn't
+in the caller's organization (or never existed) is `404` `workspace_not_found` and changes nothing, and so is one
+taken out of the organization while the request ran. The **setup workspace** can't be managed through these routes
+at all: it is `404` `workspace_not_found` for every one of them, even when the operator put it in the organization,
+because an admin seat there is the operator role, which an org admin must never be able to give, change or take. An
+org admin also grants themselves nothing: an invitation addressed to their own email and a role change of their own
+membership are `403` `org_admin_self_grant`, and the invitations they make carry a mark so that nobody can accept
+one as its creator (`404` `invite_invalid`). Those invitations end with the role or the workspace's place: when the
+operator removes the org admin role or takes the workspace out of the organization, the pending invitations an
+org admin made (of that person, or of that workspace) are deleted in the same transaction, each recorded as
+`invite_revoked` with `org_admin` and `cascade`, and an invitation whose creator no longer holds the role (or is
+disabled, or whose workspace is no longer in the organization) is refused at acceptance with `404`
+`invite_invalid` all the same. Every change records the workspace admin's event
+(`member_role_changed`, `member_removed`, `invite_created`, `invite_revoked`) in the target workspace's log with
+`org_admin` set, in the same transaction; a refused request records none. These routes add no access to
+anything else: an org admin reads no space, document, board, app or conversation of a workspace without a
+membership of the space, every `/api/workspaces/{workspace}/…` route of a workspace they aren't in stays `404`, and
+being an org admin changes what they read in their own workspaces by nothing.
 
 ### `GET /healthz/backup`
 
@@ -8120,6 +8172,112 @@ if they have none), and the quotas. It says nothing of any other member's.
 ```json
 {"quota": {"workspace": 0, "user": 10737418240}, "space": {"id": 4, "kind": "private", "…": "…"}}
 ```
+
+## Model price table and estimated cost
+
+An admin's own prices for the models the workspace uses, and what the recorded usage would cost at
+those prices (`internal/usageprices`). Nothing here is the provider's bill: the server ships no
+prices, fetches none, and every cost is an **estimate** worked out from the token counts it recorded
+and the table the admins entered. Every route is for the workspace's admins, with a browser session
+(not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
+workspace_not_found` for someone outside the workspace.
+
+A price table is versioned. A change saves the whole table as a new version with the day it takes
+effect, and an old version is never edited (the database refuses an `UPDATE` of one), so the estimate
+of a past day always uses the version that was valid on that day. The workspace has one currency, the
+one of its first version. A price is a decimal text in the currency's major unit **per million
+tokens**, with up to 6 decimals (`"0.075"`, `"15"`), or `null` for a kind of token the model has no
+price for. A model is told apart by the `engine` and `model` the usage rows carry, matched exactly.
+
+### `GET /api/workspaces/{workspace}/usage-prices`
+
+The latest version, or `?version=N` for an older one (`404 usage_prices_not_found` when there is none).
+A workspace with no prices yet answers `version` `0` and an empty table.
+
+```json
+{
+  "version": 2, "currency": "USD", "effective_from": "2026-12-18", "created_at": "2026-12-18T09:00:00.000Z",
+  "prices": [
+    {"engine": "openai", "model": "gpt-x", "input": "0.075", "output": "0.3", "cache_read": null, "cache_write": null}
+  ],
+  "history": [
+    {"version": 2, "currency": "USD", "effective_from": "2026-12-18", "created_at": "2026-12-18T09:00:00.000Z", "models": 1},
+    {"version": 1, "currency": "USD", "effective_from": "2026-11-01", "created_at": "2026-11-01T08:00:00.000Z", "models": 1}
+  ]
+}
+```
+
+### `PUT /api/workspaces/{workspace}/usage-prices`
+
+Saves a new version. The body is `{"version", "currency", "effective_from", "prices"}`: `version` is the
+latest version the caller read (`0` for the first), `effective_from` a `YYYY-MM-DD` day in UTC (empty
+means today) and `prices` the whole table, at most 500 models. `prices` is always an explicit list:
+leaving it out or sending `null` is `400 bad_request` and saves nothing, and `[]` is the deliberate way
+to clear the table. A `version` that isn't the latest is
+`409 usage_prices_changed`. The first version may take effect on any day from 2000, which prices usage
+already recorded; a later one takes effect today or later, and not before the previous version
+(`usage_prices_effective`), so saving a change never alters the estimate of a day that has passed:
+the server reads the UTC clock only after it holds the write lock, so a save that waited past midnight
+takes effect on the new day and never on the one that just ended. A version that takes effect today
+prices the **whole** current day, usage already recorded earlier that day included, and when several
+versions take effect on the same day the latest one prices it. Answers `200` with the new version in the shape of the `GET`. Audited as `usage_prices_changed` in
+the same transaction ([audit log](audit.md)); a refused request records nothing.
+
+### `GET /api/workspaces/{workspace}/usage-prices/estimate`
+
+The estimated cost of the workspace's recorded usage per person and month, from the usage rows
+(`agent_usage_daily`) and the version valid on each row's UTC day. `?from=YYYY-MM&to=YYYY-MM` choose the
+months, at most 13; the default is the current month and the two before it (`usage_range_invalid`
+otherwise).
+
+```json
+{
+  "currency": "USD", "from": "2026-10", "to": "2026-12",
+  "estimated_cost": "75.000000525", "priced_rows": 4, "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5,
+  "people": [
+    {"user_id": 7, "name": "Bob", "member": true, "month": "2026-12", "estimated_cost": "75.000000525",
+     "priced_rows": 4, "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5}
+  ],
+  "unpriced": [
+    {"engine": "openai", "model": "gpt-y", "reason": "unpriced_model", "rows": 2, "turns": 5}
+  ]
+}
+```
+
+A cost is exact decimal text (a count times a price in whole millionths, summed as integers, never a
+float) of up to 12 decimals, in `currency`; it counts only the rows the table can price. A row it can't
+price is **never counted as free**: it is counted in `unpriced_rows` and `unpriced_turns`, and listed in
+`unpriced` by engine, model and `reason`, so the admin sees which price to add:
+
+| `reason` | The row |
+|---|---|
+| `unknown_model` | has no model recorded (`model` is `null`) |
+| `unpriced_model` | has no entry for its engine and model in the version valid that day (or no version was valid yet), the entry has no price at all, or it holds tokens of a kind the entry has no price for |
+| `unreported_count` | doesn't report the count of a kind the entry has a price for (such as cache reads), or only some of the turns added into the row reported it, or its input can't be told apart from its cache reads, so its cost can't be computed |
+
+A kind with no price and no reported count is left out of the cost. `priced_rows` is how many usage
+rows the table could price, in all and for each person and month; a cost of `"0"` with `priced_rows`
+`0` means nothing could be priced, not that the usage was free, and a client shows it as not available.
+`name` is the member's name, or empty with `member` `false` for a person who has left the workspace but
+whose usage is still kept. A row of usage that belongs to no person (a workspace's own spend) comes as
+its own entry with `user_id` `null`, an empty `name` and `member` `false`, after the people of its month.
+The reply holds counts and money only: no conversation, title, prompt or document.
+
+**Input and cache reads are counted apart.** The cost charges input, output, cache reads and cache
+writes each once, so the counts must not overlap. Codex and Antigravity report an input count that
+already includes the cache reads (Codex's `cached_input_tokens`, Antigravity's `cache_read_tokens`, which
+its output never lets exceed the input); the estimate prices their input as the input less the cache
+reads. Claude Code, OpenCode, Grok and the agent runtime's providers report them apart and are priced as
+they are. An engine is told apart by the row's source and engine (`usage.CacheReadInInput`), so a
+sidecar provider that happens to be called `codex` is not treated as the Codex CLI, and a test fails for
+a CLI nobody classified. Cache reads above the input, or an input that some turns reported without their
+cache reads, can't be split and make the row `unreported_count`.
+
+The daily rows keep which counts only some of their turns reported (`input_partial`, `output_partial`,
+`cache_read_partial`, `cache_write_partial`, migration 0317), so a day where one turn reported a count and
+another left it out is a partly reported day and, when its price needs that count, `unreported_count`,
+never a lower figure shown as the whole.
+
 
 ## Agent policy
 
@@ -8207,6 +8365,77 @@ What the policy refuses when an agent acts is answered with these codes, each tr
   only with `allow_all`; the turn fails with it under `never`.
 
 An MCP client's `tools/list` leaves out the tools of a denied class.
+
+
+## Agent activity
+
+What each member's agents did in a workspace, per day, for its admins: counts and names only, never a conversation's
+title, prompt or reply, a tool's arguments, a conversation's id or a secret. Members are listed by id and display
+name: this is a decision of the product, which tells members that their admins see it (the install guide's privacy
+section). The route is for the workspace's admins with a browser session (not an access token): `403 admin_only`
+for a member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
+Replies are never cached, and a read records no [audit](audit.md) event.
+
+### `GET /api/workspaces/{workspace}/agent-activity`
+
+Query: `from` and `to`, days as `YYYY-MM-DD` (UTC), both inclusive. Without them the range is the last 30 days
+ending today; with only `to`, the 30 days ending then; with only `from`, from then until today. The range is at most
+92 days long (both ends counted) and starts no earlier than 400 days ago, the time the counters are kept: a day that
+isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` `agent_activity_range` (parameters
+`max` and `retention`).
+
+```json
+{
+  "from": "2026-12-01",
+  "to": "2026-12-18",
+  "denials_recorded": false,
+  "members": [
+    {
+      "id": 7,
+      "name": "Ana",
+      "routines": {"active": 2, "paused": 1, "paused_by_calls": 0, "paused_by_failures": 1, "paused_by_admin": 0},
+      "days": [
+        {
+          "day": "2026-12-17",
+          "turns": 3,
+          "input_tokens": 1200,
+          "output_tokens": 340,
+          "cache_read_tokens": null,
+          "cache_write_tokens": null,
+          "engines": ["claude:personal", "openai-compatible:workspace"],
+          "tools": [{"tool": "read_doc", "calls": 12}, {"tool": "write_doc", "calls": 2}],
+          "denials": [{"rule": "tool_class_denied", "count": 1}]
+        }
+      ]
+    }
+  ],
+  "workspace": {"days": [{"day": "2026-12-17", "turns": 0, "input_tokens": 500, "output_tokens": 0, "cache_read_tokens": null, "cache_write_tokens": null, "engines": ["openai-compatible:workspace"], "tools": [], "denials": []}]}
+}
+```
+
+- **Every current member is listed**, ordered by name, with `days` empty when nothing was recorded in the range. A
+  member who left the workspace is not listed. A day appears only when something was recorded on it, oldest first.
+- **Tokens are `null` when no figure was reported**, never `0`; a day sums the figures that were reported (a `null`
+  one adds nothing), so `null` means none of that day's rows had it. `turns` counts the turns of every kind of
+  use the server accounts for that person (agent and coding-agent turns, and dictation and spoken replies).
+- **`engines`** are the kinds of engine that day's usage came from, from a closed list: a coding agent's own name
+  (`claude`, `codex`, `grok`, `opencode`, `antigravity`), `openai-compatible` for a model provider (the agent's turns
+  and the search index's embeddings), `api` for hosted dictation and spoken replies, `cli` or `other` for anything
+  else; each with `:personal` or `:workspace` after it when the usage was on the member's own account or login or on
+  a workspace's account or key (`claude:personal`). A name a member gave their own account or provider is never in
+  the reply. **`tools`** counts each call that reached a
+  registered tool, by the tool's name, for the conversation's owner or the access token's user; a call refused
+  before it ran, or for a tool that doesn't exist, is not counted. **`denials`** counts the calls a rule of the
+  workspace's [agent policy](agent-policy.md#the-workspace-policy) refused, by the rule's closed reason
+  (`tool_class_denied`, `model_not_allowed`, `personal_provider_denied`, `personal_cli_denied`, `allow_all_never`,
+  `space_denied`). **`denials_recorded`** is `false` while nothing records a refusal yet (the policy's enforcement is not
+  in place), and then `denials` is empty because it is not measured, not because nothing was refused; a client shows
+  "not measured", not "none". It becomes `true` when the places that enforce a rule record their refusals.
+- **`routines`** is the member's routines as they are now, not by day: `paused` is every paused one and the
+  `paused_by_…` counts say why (a routine the owner paused is in `paused` only).
+- **`workspace`** holds usage that belongs to no person, such as the search index's embeddings job: the workspace's
+  own spend, never added to a member.
+- Only this workspace's rows are read. A member's usage in another workspace is not in it.
 
 ## Setup checklist
 

@@ -141,6 +141,16 @@ func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub in
 type usageTotals struct {
 	turns                                int64
 	input, output, cacheRead, cacheWrite *int64
+	partial                              [4]bool
+}
+
+func (t *usageTotals) add(u *messageUsage) {
+	counts := [4]*int64{reportedCount(u.Input), reportedCount(u.Output), reportedCount(u.CacheRead), reportedCount(u.CacheWrite)}
+	t.input, t.output = usage.Sum(t.input, counts[0]), usage.Sum(t.output, counts[1])
+	t.cacheRead, t.cacheWrite = usage.Sum(t.cacheRead, counts[2]), usage.Sum(t.cacheWrite, counts[3])
+	for i, c := range counts {
+		t.partial[i] = t.partial[i] || c == nil
+	}
 }
 
 type usageKey struct{ provider, model string }
@@ -214,6 +224,7 @@ func (s *Service) claimAgentUsage(ctx context.Context, p Principal, mark, top in
 		entry := usage.Entry{
 			User: p.User, Workspace: p.Workspace, Source: usage.SourceAgent, Engine: key.provider, Model: key.model, Funding: funding,
 			CacheRead: count.cacheRead, CacheWrite: count.cacheWrite, Turns: count.turns, At: time.Now(),
+			InputPartial: count.partial[0], OutputPartial: count.partial[1], CacheReadPartial: count.partial[2], CacheWritePartial: count.partial[3],
 		}
 		entry.Input, entry.InputUnreported = reportedOrNot(count.input)
 		entry.Output, entry.OutputUnreported = reportedOrNot(count.output)
@@ -345,6 +356,7 @@ func totalsPerProvider(entries []usageEntry, engine string) map[usageKey]usageTo
 			key := usageKey{provider: waitingOn}
 			current := totals[key]
 			current.turns += waiting
+			current.partial = [4]bool{true, true, true, true}
 			totals[key] = current
 		}
 	}
@@ -362,10 +374,7 @@ func totalsPerProvider(entries []usageEntry, engine string) map[usageKey]usageTo
 				continue
 			}
 			current := totals[key]
-			current.input = usage.Sum(current.input, reportedCount(message.Usage.Input))
-			current.output = usage.Sum(current.output, reportedCount(message.Usage.Output))
-			current.cacheRead = usage.Sum(current.cacheRead, reportedCount(message.Usage.CacheRead))
-			current.cacheWrite = usage.Sum(current.cacheWrite, reportedCount(message.Usage.CacheWrite))
+			current.add(message.Usage)
 			current.turns += waiting
 			waiting = 0
 			totals[key] = current

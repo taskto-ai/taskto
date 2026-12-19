@@ -29,6 +29,14 @@ export type AdminRoutineList = {
   routines: AdminRoutine[]
 }
 
+export type AgentActivity = {
+  from: string
+  to: string
+  denials_recorded: boolean
+  members: AgentactivityMember[]
+  workspace: AgentactivityWorkspaceBucket
+}
+
 export type AgentPolicy = {
   version: number
   denied_classes: string[]
@@ -58,6 +66,47 @@ export type AgentPrivateMark = {
 
 export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
+}
+
+export type AgentactivityDay = {
+  day: string
+  turns: number
+  input_tokens: number | null
+  output_tokens: number | null
+  cache_read_tokens: number | null
+  cache_write_tokens: number | null
+  engines: string[]
+  tools: AgentactivityToolCount[]
+  denials: AgentactivityDenialCount[]
+}
+
+export type AgentactivityDenialCount = {
+  rule: string
+  count: number
+}
+
+export type AgentactivityMember = {
+  id: number
+  name: string
+  routines: AgentactivityRoutineState
+  days: AgentactivityDay[]
+}
+
+export type AgentactivityRoutineState = {
+  active: number
+  paused: number
+  paused_by_calls: number
+  paused_by_failures: number
+  paused_by_admin: number
+}
+
+export type AgentactivityToolCount = {
+  tool: string
+  calls: number
+}
+
+export type AgentactivityWorkspaceBucket = {
+  days: AgentactivityDay[]
 }
 
 export type AgentpolicySpaceChoice = {
@@ -759,6 +808,12 @@ export type AuthOrganizationWorkspace = {
   id: number
   name: string
   in_organization: boolean
+}
+
+export type AuthOrganizationWorkspaceView = {
+  id: number
+  name: string
+  members: number
 }
 
 export type AuthUser = {
@@ -1736,6 +1791,7 @@ export type Me = {
   workspaces: Workspace[]
   can_create_workspace: boolean
   is_operator: boolean
+  is_org_admin: boolean
   computers: boolean
   session: string
 }
@@ -1881,10 +1937,19 @@ export type OrganizationAdmin = {
   granted_at: string
 }
 
+export type OrganizationMembers = {
+  members: Member[]
+}
+
 export type OrganizationState = {
   organization: AuthOrganization | null
   workspaces: AuthOrganizationWorkspace[]
   admins: OrganizationAdmin[]
+}
+
+export type OrganizationView = {
+  organization: AuthOrganization
+  workspaces: AuthOrganizationWorkspaceView[]
 }
 
 export type PaymentLinkOutcomes = {
@@ -2792,6 +2857,72 @@ export type UpdatestatusStatus = {
   requests: UpdatestatusRequests | null
   looked?: string
   available: UpdatestatusAvailable | null
+}
+
+export type UsageEstimate = {
+  currency: string
+  from: string
+  to: string
+  estimated_cost: string
+  priced_rows: number
+  priced_turns: number
+  unpriced_rows: number
+  unpriced_turns: number
+  people: UsagepricesPerson[]
+  unpriced: UsagepricesUnpricedGroup[]
+}
+
+export type UsagePrices = {
+  version: number
+  currency: string
+  effective_from: string
+  created_at: string
+  prices: UsagepricesPrice[]
+  history: UsagepricesVersion[]
+}
+
+export type UsagePricesChange = {
+  version: number
+  currency: string
+  effective_from: string
+  prices: UsagepricesPrice[]
+}
+
+export type UsagepricesPerson = {
+  user_id: number | null
+  name: string
+  member: boolean
+  month: string
+  estimated_cost: string
+  priced_rows: number
+  priced_turns: number
+  unpriced_rows: number
+  unpriced_turns: number
+}
+
+export type UsagepricesPrice = {
+  engine: string
+  model: string
+  input: string | null
+  output: string | null
+  cache_read: string | null
+  cache_write: string | null
+}
+
+export type UsagepricesUnpricedGroup = {
+  engine: string
+  model: string | null
+  reason: string
+  rows: number
+  turns: number
+}
+
+export type UsagepricesVersion = {
+  version: number
+  currency: string
+  effective_from: string
+  created_at: string
+  models: number
 }
 
 export type VaultCard = {

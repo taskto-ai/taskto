@@ -31,7 +31,11 @@
       "removeAdminQuestion": "Remover {name} como pessoa administradora da organização?",
       "removeAdminHelp": "A pessoa continua membro de todos os espaços de trabalho de que faz parte. Só a função sai.",
       "removeAdminConfirm": "Remover função",
-      "refresh": "Atualizar"
+      "refresh": "Atualizar",
+      "membersIntro": "Escolha um espaço de trabalho da organização para ver quem faz parte dele, convidar pessoas e mudar funções.",
+      "pickWorkspace": "Espaço de trabalho",
+      "noWorkspaces": "A organização ainda não tem espaços de trabalho.",
+      "membersCaption": "Membros de {name}"
     }
   }
 }

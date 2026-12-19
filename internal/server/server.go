@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentactivity"
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprivate"
@@ -51,6 +52,7 @@ import (
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
@@ -140,11 +142,13 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			return ok, err
 		},
 	}).Routes(mux, accounts)
+	usageprices.New(sqlDB).Routes(mux, accounts)
 	desks := desk.New(sqlDB)
 	desks.Routes(mux, accounts)
 	spaces := access.New(sqlDB, accounts)
 	policy := agentpolicy.New(sqlDB)
 	policy.Routes(mux, accounts, spaces)
+	agentactivity.New(sqlDB).Routes(mux, accounts)
 	spaces.Routes(mux)
 	if opts.Live != nil {
 		opts.Live.UseSessions(accounts.WatchSession)

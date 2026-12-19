@@ -31,7 +31,11 @@
       "removeAdminQuestion": "Remove {name} as an org admin?",
       "removeAdminHelp": "They stay a member of every workspace they belong to. Only the role goes.",
       "removeAdminConfirm": "Remove role",
-      "refresh": "Refresh"
+      "refresh": "Refresh",
+      "membersIntro": "Choose one of the organization’s workspaces to see who belongs to it, invite people and change roles.",
+      "pickWorkspace": "Workspace",
+      "noWorkspaces": "The organization has no workspaces yet.",
+      "membersCaption": "Members of {name}"
     }
   }
 }

@@ -104,6 +104,7 @@ export const AUDIT_ACTIONS = [
   'personal_key_saved',
   'personal_key_deleted',
   'routine_admin_set',
+  'usage_prices_changed',
   'organization_created',
   'organization_workspace_added',
   'organization_workspace_removed',
@@ -150,6 +151,7 @@ export const AUDIT_TARGETS = [
 ] as const
 
 export const AUDIT_DETAILS = [
+  'org_admin',
   'open',
   'files',
   'change',
@@ -249,6 +251,10 @@ export const AUDIT_DETAILS = [
   'uploads_removed',
   'user_id',
   'versions',
+  'version',
+  'currency',
+  'effective_from',
+  'models',
   'webhook_secret_changed',
   'webhook_secret_set',
   'widened',

@@ -171,6 +171,11 @@ func (s *Service) setWorkspaceInOrganization(ctx context.Context, workspaceID in
 		if err != nil || n == 0 {
 			return err
 		}
+		if !in {
+			if err := revokeOrgAdminInvites(ctx, tx, 0, workspaceID); err != nil {
+				return err
+			}
+		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: action,
 			TargetType: audit.TargetOrganization, Target: o.ID})
 	})
@@ -228,6 +233,9 @@ func (s *Service) removeOrganizationAdmin(ctx context.Context, userID int64) err
 			return errNoCandidate
 		}
 		if err != nil {
+			return err
+		}
+		if err := revokeOrgAdminInvites(ctx, tx, userID, 0); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: setup, Action: audit.OrganizationAdminRemoved,

@@ -66,15 +66,15 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `sso_provider_removed` | the operator removes one (`DELETE …/sso-providers/{id}`) | the setup workspace | workspace | `provider` |
 | `workspace_created` | a person creates a workspace (`POST /api/workspaces`) | the new one (in its own log, not the first workspace's) | workspace | `allowed_by` (`admins` or `anyone`: the setting that let them) |
 | `workspace_updated` | an admin changes the workspace | the workspace | workspace | `fields` (`locale`, `public_links`, `nodes`, `public_form_daily_cap`), `locale`; `enabled` (public links on or off); `allowed` (paired computers allowed or off); `cap` (the forms' daily limit) |
-| `invite_created`, `invite_revoked` | an admin invites someone, or withdraws it | the invite's | invite | `email` (the full address), `role` |
+| `invite_created`, `invite_revoked` | an admin invites someone, or withdraws it | the invite's | invite | `email` (the full address), `role`; `org_admin` (true when an [org admin](api.md#org-admin-routes) did it); `cascade` on a pending invitation of an org admin that went with their role or their workspace's place in the organization |
 | `invite_emailed` | an admin had an invite's link emailed to its address, and the SMTP server took the message (the invite itself is `invite_created`) | the invite's | invite | |
 | `invite_accepted` | an invite is used, by a new account or an existing one | the invite's | invite | `role`, `already_member` |
-| `member_role_changed` | an admin changes a member's role | the workspace | user | `from`, `to` |
+| `member_role_changed` | an admin changes a member's role | the workspace | user | `from`, `to`; `org_admin` (true when an org admin did it) |
 | `account_deletion_requested` | a person deletes their own account ([Deleting an account](api.md#deleting-an-account)); one event in each workspace the account belongs to | each of them | user | `purge_days` (the grace period), `logins_ended` |
 | `account_deletion_cancelled` | an operator cancels it before the purge | each of the account's workspaces | user | |
 | `account_purged` | the grace period ended and the account was deleted for good | each of the account's workspaces | user (the account, deleted) | how many of each the purge deleted: `private_spaces`, `conversations`, `access_grants` (access tokens), `cli_accounts`, `push_subscriptions`, `documents_anonymized` (commits whose author was replaced), `mentions_anonymized` (comments changed), `uploads_removed` (unfinished uploads); a purge that took several tries counts what each did, once: the rewriting and the uploads are done before the account's transaction, and their counts are kept with the work (an upload's in the transaction that deletes it, a space's before its rewrite is journaled), and `cleanups_pending` (steps still to do when the account went: the providers file's rewriting, and those that wait for the agent runtime or the CLI workers to be on). No name and no address |
 | `member_disabled`, `member_enabled` | an admin switches a member's account off or on (one already in that state records nothing) | the workspace the admin asked in | user | `logins_ended` on a disable: the sessions it signed out |
-| `member_removed` | an admin removes a member | the workspace | user | `role`; the tokens and shared-space seats that go with it are events of their own (see below) |
+| `member_removed` | an admin removes a member | the workspace | user | `role`; `org_admin` (true when an org admin did it); the tokens and shared-space seats that go with it are events of their own (see below) |
 | `access_token_created`, `access_token_revoked` | a member makes or revokes their own token | the token's | access token | `expires` and `read_conversations` on creation, `cascade` on one revoked by a member's removal |
 | `access_token_scope_changed` | the owner changes conversation access over MCP | the token's | access token | `read_conversations` |
 | `access_token_used` | a token authenticates a request, at most once a minute (the cadence of the token's `last_used_at`), through the REST API or MCP | the token's | access token | |
@@ -130,6 +130,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `collection_link_created`, `collection_link_revoked` | a writer of the space makes a public link to a record collection, or its maker or an admin revokes it ([record store](record-store.md#public-links)): it makes records readable outside the workspace, or stops that | the space's | collection_link | `space_id`, `app` (whether the collection is an app's); never the collection's name, the filter, the fields, the title or the link |
 | `scim_token_created`, `scim_token_rotated`, `scim_token_revoked` | a workspace admin makes, replaces or removes the workspace's SCIM token ([SCIM](scim.md#the-token)); one event per request that changed it, none for one refused (not an admin, an access token, a stale token id) or for a revoke when there was no token | the workspace | workspace | none: the token is never recorded |
 | `routine_admin_set` | a workspace admin turns a member's routine on or off ([API](api.md#routines)); nothing is recorded when it was already in that state, and nothing for the owner's own pausing | the workspace | routine | `user_id` (the routine's owner), `enabled` (whether it is now on) |
+| `usage_prices_changed` | a workspace admin saves a new version of the model price table ([API](api.md#model-price-table-and-estimated-cost)): it changes the estimated cost shown for the usage from that day on, never what is recorded | the workspace | workspace | `version`, `currency`, `models` (how many), `effective_from` (a day); never an engine, a model or a price |
 | `organization_created` | the server's operator makes the server's organization ([API](api.md#organization)); a second one is refused and records nothing | the setup workspace | organization | nothing |
 | `organization_workspace_added`, `organization_workspace_removed` | the operator puts a workspace into the organization or takes it out; doing it when it already is (or isn't) records nothing, and it changes no member's access | the workspace added or removed | organization | nothing |
 | `organization_admin_granted`, `organization_admin_removed` | the operator gives a person the org admin role or takes it away, themselves included; nothing is recorded when the person already had (or hadn't) it | the setup workspace | the person | nothing |
@@ -245,6 +246,10 @@ The code makes the details narrow, so a future change can't leak by accident:
 - Tests run each family's flow with known secret values and check that none of them is in any
   column of any row, as stored and as decoded from the details' JSON (`audittest.NoSecrets`).
   Add the new action's secrets to such a test when you add an action.
+
+Reading data about members is not an event. An admin's read of the members' daily agent activity
+([api.md](api.md#agent-activity)) records nothing: it is counts of turns, tokens, tool calls and
+refusals by name, with no content, and a read writes no row.
 
 ## Retention
 
