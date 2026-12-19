@@ -1065,11 +1065,19 @@ func (s *Service) handleEntries(w http.ResponseWriter, r *http.Request) {
 	if !s.stillReadable(w, r, c) {
 		return
 	}
-	redact := redactForViewer
-	if c.Role == RoleOwner {
-		redact = redactForOwner
+	var hold int64
+	if c.Role != RoleOwner {
+		if hold, err = readerHold(r.Context(), s.db, c.ID); err != nil {
+			serverError(w, r, err)
+			return
+		}
 	}
-	if page, err = redact(page); err != nil {
+	if c.Role == RoleOwner {
+		page, err = redactForOwner(page)
+	} else {
+		page, err = redactForReader(page, hold)
+	}
+	if err != nil {
 		serverError(w, r, err)
 		return
 	}

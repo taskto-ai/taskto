@@ -181,7 +181,10 @@ func TestAViewerNeverReceivesTheOwnersCLIPromptAfterATurnStops(t *testing.T) {
 	e.svc.heartbeat = time.Hour
 	e.svc.heartbeatTicks = func() (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
 	agent := conv.agentIDForTest(t, e)
-	e.rt.rawEntries = map[int64][]json.RawMessage{agent: {json.RawMessage(line(stoppedCLIEntry(1)))}}
+	answer := map[string]any{"id": 2, "kind": "pi.assistant", "model": []any{
+		map[string]any{"role": "assistant", "stopReason": "stop", "content": []any{map[string]any{"type": "text", "text": cliAnswer}}},
+	}}
+	e.rt.rawEntries = map[int64][]json.RawMessage{agent: {json.RawMessage(line(stoppedCLIEntry(1))), json.RawMessage(line(answer))}}
 	e.rt.replies = map[int64][]agentrt.Message{agent: {
 		{Role: "toolResult", Text: cliTranscript() + "<harness>\n" + stoppedNote + "\n</harness>"},
 		{Role: "assistant", Text: cliAnswer},

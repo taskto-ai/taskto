@@ -300,7 +300,15 @@ export class Helps {
   private help?: Help
   private apps = new Map<string, SavedApp>()
   private mutations: CliChange[] = []
+  private used = new Set<string>()
+  private usedPartial = false
   see(tool: NonNullable<CliEvent['tool']>): void {
+    this.seeName(tool.name)
+    if (tool.name === 'use_tool') {
+      const inner = innerToolName(tool.input)
+      if (inner) this.seeName(inner)
+      else this.usedPartial = true
+    }
     const { saved } = tool
     if (
       saved &&
@@ -323,6 +331,23 @@ export class Helps {
     if (tool.status !== 'in_progress') return
     this.help = helpOf(tool) ?? this.help
   }
+  private seeName(name: unknown): void {
+    if (typeof name !== 'string' || !name) {
+      this.usedPartial = true
+      return
+    }
+    if (this.used.size >= MAX_USED_TOOLS && !this.used.has(name.slice(0, MAX_USED_NAME))) {
+      this.usedPartial = true
+      return
+    }
+    this.used.add(name.slice(0, MAX_USED_NAME))
+  }
+  incomplete(): void {
+    this.usedPartial = true
+  }
+  toolsUsed(): { tools: string[]; toolsPartial?: true } {
+    return { tools: [...this.used].sort(), ...(this.usedPartial ? { toolsPartial: true as const } : {}) }
+  }
   latest(): Help | undefined {
     return this.help
   }
@@ -340,6 +365,18 @@ export class Helps {
   }
   files(): CliFiles[] {
     return [...this.summaries]
+  }
+}
+
+const MAX_USED_TOOLS = 256
+const MAX_USED_NAME = 128
+
+function innerToolName(input: string | undefined): string | undefined {
+  try {
+    const call = JSON.parse(input ?? '') as { tool_name?: unknown } | null
+    return typeof call?.tool_name === 'string' && call.tool_name ? call.tool_name : undefined
+  } catch {
+    return undefined
   }
 }
 
@@ -398,6 +435,10 @@ export function result(
     ...(Object.keys(details).length > 0 ? { details } : {}),
     ...(isError ? { isError: true } : {}),
   }
+}
+
+function withTools<T extends { details?: object }>(r: T, helps: Helps) {
+  return { ...r, details: { ...r.details, ...helps.toolsUsed() } }
 }
 
 function recorder(api: ToolExecutionApi): { api: ToolExecutionApi; text: () => string } {
@@ -719,11 +760,13 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
             try {
               e = JSON.parse(line) as CliEvent
             } catch {
+              helps.incomplete()
               return
             }
             if (e.type === 'interrupted') seen = 0
             if (typeof e.seq === 'number' && e.seq > 0) {
               if (e.seq <= seen) return
+              if (e.seq > seen + 1) helps.incomplete()
               seen = e.seq
             }
             if (e.type === 'done') {
@@ -799,14 +842,16 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
     replay: 'safe',
     execute: async (args, toolApi, context) => {
       const rec = recorder(toolApi)
+      const helps = new Helps()
+      const finish = (...a: Parameters<typeof result>) => withTools(result(...a), helps)
       const api = rec.api
       const revisionNow = async () => (await api.snapshot(ModelRevision, api.conversationId, context)) ?? { n: 0 }
       const firstRevision = await revisionNow()
-      if (!(CLI_NAMES as readonly string[]).includes(args.cli)) return result(`unknown CLI ${args.cli}`, '', true)
+      if (!(CLI_NAMES as readonly string[]).includes(args.cli)) return finish(`unknown CLI ${args.cli}`, '', true)
       const cli = args.cli as CliName
       const access = await api.snapshot(ToolAccess, api.conversationId, context)
       if (!access?.capability) {
-        return result(
+        return finish(
           'the CLI worker is not available in this conversation yet: it will be from the next message',
           '',
           true,
@@ -817,6 +862,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       while ((await api.memo(`attempt-${attempt}`, context)) !== undefined) attempt++
       await api.memo(`attempt-${attempt}`, Date.now(), context)
       let replay = attempt > 1
+      if (replay) helps.incomplete()
       let round = 1
       while ((await api.memo(`turn-${round + 1}`, context)) !== undefined) round++
 
@@ -825,8 +871,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
       const pinned = pinHolds(pin, live)
       const view = await messagesOf(api.conversationId)
       const { prompt, history } = splitTurn(view.messages, runStartOf(view, live?.run?.first))
-      if (!prompt) return result('there is no new message for the CLI', '', true)
-      const helps = new Helps()
+      if (!prompt) return finish('there is no new message for the CLI', '', true)
       const language = (await api.snapshot(Language, api.conversationId, context))?.tag ?? ''
       let used: CliUsage | undefined
       for (;;) {
@@ -870,7 +915,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
         replay = false
         used = addUsage(used, done.usage)
         if (done.continueWith) {
-          return result(
+          return finish(
             done.continueWith,
             rec.text(),
             false,
@@ -890,7 +935,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
             connected = await waitForLogin(access.capability, cli, account || undefined, signal)
           } catch (error) {
             if (error instanceof HttpRefusal)
-              return result(
+              return finish(
                 error.message,
                 rec.text(),
                 true,
@@ -904,7 +949,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
             throw error
           }
           if (!connected) {
-            return result(
+            return finish(
               `${PRODUCT[cli]} wasn't signed in again within a day: sign in, then send your message again`,
               rec.text(),
               true,
@@ -921,7 +966,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
           continue
         }
         if (done.status === 'ok')
-          return result(
+          return finish(
             done.text,
             rec.text(),
             false,
@@ -931,7 +976,7 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
             used,
             helps.files(),
           )
-        return result(
+        return finish(
           done.text || `the ${PRODUCT[cli]} turn failed`,
           rec.text(),
           true,

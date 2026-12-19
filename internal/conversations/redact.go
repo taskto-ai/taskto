@@ -16,12 +16,17 @@ type viewerFilter struct {
 	hidden  []bool
 	unknown bool
 	owner   bool
+	hold    int64
 }
 
 var failureMarks = [][]byte{[]byte(providerTextKey), []byte(failureReasonKey), []byte("runFailure"), []byte("compactionFailure"), []byte(`"retry"`)}
 
 func redactForViewer(raw []byte) ([]byte, error) {
-	return new(viewerFilter).redact(raw)
+	return redactForReader(raw, 0)
+}
+
+func redactForReader(raw []byte, hold int64) ([]byte, error) {
+	return (&viewerFilter{hold: hold}).redact(raw)
 }
 
 func redactForOwner(raw []byte) ([]byte, error) {
@@ -36,7 +41,7 @@ func (f *viewerFilter) walk() walker {
 	if f.owner {
 		return ownerFailures
 	}
-	return func(v any) bool { return scrub(v, nil) }
+	return func(v any) bool { return scrub(v, nil, f.hold) }
 }
 
 func (f *viewerFilter) reasonOp(op any) any {
@@ -115,7 +120,10 @@ func (f *viewerFilter) outputOp(op any) bool {
 		return false
 	}
 	if slot, ok := liveSlotOutput(path); ok {
-		return f.unknown || slot >= len(f.hidden) || f.hidden[slot]
+		return f.hold > 0 || f.unknown || slot >= len(f.hidden) || f.hidden[slot]
+	}
+	if f.hold > 0 && (underEntries(path) || len(path) >= len(liveGenerationPath) && slices.Equal(path[:len(liveGenerationPath)], liveGenerationPath)) {
+		return true
 	}
 	underTools := false
 	for _, step := range path {
@@ -133,7 +141,13 @@ func (f *viewerFilter) outputOp(op any) bool {
 	return false
 }
 
+func underEntries(path []any) bool {
+	return len(path) > 2 && path[0] == "entries"
+}
+
 var liveToolsPath = []any{"docs", "pi.live", "tools"}
+
+var liveGenerationPath = []any{"docs", "pi.live", "generation"}
 
 func liveSlotOutput(path []any) (int, bool) {
 	if len(path) != 5 || path[4] != "output" || !slices.Equal(path[:3], liveToolsPath) {
@@ -261,14 +275,21 @@ func (f *viewerFilter) splice(parts []any) {
 	f.hidden = slices.Replace(slices.Clone(f.hidden), at, at+count, added...)
 }
 
-func scrub(v any, diagnostics []any) bool {
+func scrub(v any, diagnostics []any, hold int64) bool {
 	changed := false
 	switch v := v.(type) {
 	case map[string]any:
 		changed = neutralizeProviderText(v) || changed
 		if live, ok := v[liveDocKey].(map[string]any); ok {
 			changed = scrubLiveFailures(live) || changed
+			if hold > 0 {
+				changed = withholdLiveReply(live) || changed
+			}
 		}
+		if hold > 0 {
+			changed = withholdFromHold(v, hold) || changed
+		}
+		changed = readerInput(v) || changed
 		if v["role"] == "toolResult" && v["toolName"] == cliTool {
 			changed = keepHarnessDiagnostics(v, diagnostics) || changed
 			if details, ok := v["details"].(map[string]any); ok {
@@ -287,7 +308,7 @@ func scrub(v any, diagnostics []any) bool {
 		if v["kind"] == compactionKind {
 			changed = withholdCompaction(v) || changed
 		}
-		if _, slot := v["callId"]; slot && slotHidesOutput(v) {
+		if _, slot := v["callId"]; slot && (hold > 0 || slotHidesOutput(v)) {
 			if _, kept := v["output"]; kept {
 				delete(v, "output")
 				changed = true
@@ -298,12 +319,96 @@ func scrub(v any, diagnostics []any) bool {
 			if key == "model" {
 				own = entryDiagnostics(v)
 			}
-			changed = scrub(child, own) || changed
+			changed = scrub(child, own, hold) || changed
 		}
 	case []any:
 		for _, child := range v {
-			changed = scrub(child, diagnostics) || changed
+			changed = scrub(child, diagnostics, hold) || changed
 		}
+	}
+	return changed
+}
+
+func withholdFromHold(entry map[string]any, hold int64) bool {
+	model, hasModel := entry["model"].([]any)
+	if !hasModel {
+		return false
+	}
+	if id, ok := entry["id"].(json.Number); ok {
+		if n, err := id.Int64(); err == nil && n < hold {
+			return false
+		}
+	}
+	changed := false
+	for _, item := range model {
+		if m, ok := item.(map[string]any); ok && (m["role"] == "assistant" || m["role"] == "toolResult") {
+			changed = withholdMessage(m) || changed
+		}
+	}
+	return changed
+}
+
+func readerInput(entry map[string]any) bool {
+	if entry["kind"] != inputKind {
+		return false
+	}
+	data, ok := entry["data"].(map[string]any)
+	if !ok {
+		return false
+	}
+	changed := false
+	_, attached := data["attached"]
+	_, files := data["files"]
+	if attached || files {
+		delete(data, "attached")
+		delete(data, "files")
+		changed = true
+	}
+	model, _ := entry["model"].([]any)
+	private, _ := data["private"].(bool)
+	text, typed := data["text"].(string)
+	for _, item := range model {
+		m, ok := item.(map[string]any)
+		if !ok || m["role"] != "user" {
+			continue
+		}
+		switch {
+		case typed:
+			if m["content"] != text {
+				m["content"] = text
+				changed = true
+			}
+		case attached || files || private:
+			if content, ok := m["content"].([]any); !ok || len(content) > 0 {
+				m["content"] = []any{}
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
+func withholdLiveReply(live map[string]any) bool {
+	generation, ok := live["generation"].(map[string]any)
+	if !ok {
+		return false
+	}
+	message, ok := generation["message"].(map[string]any)
+	if !ok {
+		return false
+	}
+	return withholdMessage(message)
+}
+
+func withholdMessage(m map[string]any) bool {
+	changed := false
+	if content, ok := m["content"].([]any); !ok || len(content) > 0 {
+		m["content"] = []any{}
+		changed = true
+	}
+	if _, kept := m["details"]; kept {
+		delete(m, "details")
+		changed = true
 	}
 	return changed
 }
