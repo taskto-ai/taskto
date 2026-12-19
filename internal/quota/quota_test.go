@@ -28,17 +28,13 @@ func TestErrorIsAnAPIAnswer(t *testing.T) {
 	}
 }
 
-func TestCheckNeedsNoDatabaseWhenThereIsNothingToCheck(t *testing.T) {
+func TestCheckNeedsNoDatabaseWhenThereIsNothingToAdd(t *testing.T) {
 	sp := access.Space{ID: 1, WorkspaceID: 1}
 	for name, s := range map[string]*Service{
-		"no quotas":     New(nil, Limits{}, nil),
 		"adds nothing":  New(nil, Limits{User: 1, Workspace: 1}, nil),
 		"frees a space": New(nil, Limits{User: 1, Workspace: 1}, nil),
 	} {
-		adding := int64(10)
-		if name != "no quotas" {
-			adding = -5
-		}
+		adding := int64(-5)
 		if err := s.CheckDB(context.Background(), sp, adding); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}

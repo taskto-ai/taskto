@@ -28,6 +28,29 @@ at most 1 PiB, and clearing it goes back to unlimited.
 A private space is bounded by both: the private quota for itself, and the workspace's for
 everything in the workspace, theirs included. A shared space is bounded by the workspace's.
 
+## Organization defaults
+
+The server's [organization](api.md#organization) can carry a default for each of the two quotas, set by the
+operator (`PATCH /api/workspaces/{workspace}/organization/defaults`, audited as `organization_defaults_changed`);
+org admins can't, since the quotas are the server's resources. A default applies only to the workspaces in
+the organization, and the **stricter** of it and the server's own quota is the one in force for each
+limit separately:
+
+| Server | Organization | In force |
+|---|---|---|
+| 1 GiB | 500 MiB | 500 MiB, from the organization |
+| 300 MiB | 500 MiB | 300 MiB, from the server |
+| none | 500 MiB | 500 MiB, from the organization |
+| 500 MiB | none | 500 MiB, from the server |
+| equal | equal | the server's |
+
+A default never loosens a limit: with no server quota and no default there is none, and a workspace that
+leaves the organization goes back to the server's values. Every check above reads the value in force when
+it runs, in the same transaction or snapshot as the rest of the check (the knowledge base, the record store, the
+apps' uploads and the usage views all ask `quota.Service.Effective`), so a changed default applies to the next
+write with no restart, and, as with a lowered quota, nothing already stored is removed. The usage views show the
+value in force and where it comes from (`quota_sources`).
+
 ## What counts
 
 Per space:
@@ -99,7 +122,8 @@ after Lower and save; Cancel sends nothing, and a higher value is saved with no 
 
 ## Seeing usage
 
-Workspace admin → Storage: the workspace's total against its quota and every space,
+Workspace admin → Storage: the workspace's total against its quota in force (and a note when the
+organization's default is stricter than the server's) and every space,
 the biggest first: the shared ones, and each member's private space under its owner's name,
 split into documents, files, photos and saved records, with a bar against the private quota. Settings → Storage
 shows everyone, admins too, their own private space only. The routes are in [api.md](api.md#storage-usage); a member

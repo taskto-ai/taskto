@@ -27,16 +27,21 @@ func (s *Service) handleUsage(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handleMine(w http.ResponseWriter, r *http.Request) {
 	m, _ := auth.MembershipFrom(r.Context())
 	u, _ := auth.UserFrom(r.Context())
-	lim := s.Limits()
-	space, ok, err := s.mine(r.Context(), m.WorkspaceID, u.ID, lim)
+	eff, err := s.Effective(r.Context(), s.db, m.WorkspaceID)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	space, ok, err := s.mine(r.Context(), m.WorkspaceID, u.ID, eff.Limits)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	reply := struct {
-		Quota Limits      `json:"quota"`
-		Space *SpaceUsage `json:"space"`
-	}{Quota: lim}
+		Quota   Limits      `json:"quota"`
+		Sources Sources     `json:"quota_sources"`
+		Space   *SpaceUsage `json:"space"`
+	}{Quota: eff.Limits, Sources: eff.Sources}
 	if ok {
 		reply.Space = &space
 	}

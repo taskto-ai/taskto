@@ -145,6 +145,7 @@
         "organization_workspace_removed": "Espaço de trabalho removido da organização",
         "organization_admin_granted": "Função de pessoa administradora da organização concedida",
         "organization_admin_removed": "Função de pessoa administradora da organização removida",
+        "organization_defaults_changed": "Padrões da organização alterados",
         "scim_token_created": "Token de provisionamento (SCIM) criado",
         "scim_token_rotated": "Token de provisionamento (SCIM) substituído",
         "scim_token_revoked": "Token de provisionamento (SCIM) revogado",
@@ -302,7 +303,10 @@
         "deny_personal_providers": "Serviços de IA pessoais negados",
         "deny_personal_cli_logins": "Acessos pessoais a agentes de programação negados",
         "allow_all": "Permitir tudo",
-        "denied_spaces": "Espaços negados"
+        "denied_spaces": "Espaços negados",
+        "storage_quota_workspace": "Limite de armazenamento do espaço de trabalho (bytes)",
+        "storage_quota_user": "Limite de armazenamento do espaço pessoal (bytes)",
+        "workspace_creation": "Quem pode criar espaços de trabalho"
       },
       "values": {
         "read": "Leitura",
@@ -319,6 +323,10 @@
         "deny_personal_cli_logins": "Acessos pessoais a agentes de programação negados",
         "allow_all": "Permitir tudo",
         "denied_spaces": "Espaços negados",
+        "storage_quota_workspace": "Limite de armazenamento do espaço de trabalho",
+        "storage_quota_user": "Limite de armazenamento do espaço pessoal",
+        "workspace_creation": "Quem pode criar espaços de trabalho",
+        "off": "Ninguém",
         "approved": "Aprovado",
         "refused": "Recusado",
         "protected": "Serviço em segundo plano",

@@ -653,7 +653,9 @@ because of it. `anyone` suits a server that is a small community of people each 
 workspaces of their own; on a company's server, leave `admins` or turn it `off`, so no
 one outside the admins adds workspaces to your storage. A person who is a member of
 workspaces only, or of none (they were removed from theirs), can't create one under `admins`.
-Changing the setting needs a restart (`docker compose up -d taskto` after editing `.env`),
+If the server has an [organization](api.md#organization), its default creation mode is also applied to the
+members of its workspaces, and the stricter of the two modes wins: a default of `off` or `admins` narrows `anyone`
+for them, and never widens the server's setting. Changing the setting needs a restart (`docker compose up -d taskto` after editing `.env`),
 and workspaces already made stay as they are. Each creation is in the audit log
 (`workspace_created`), on the new workspace's own log, not the first's. Whatever the setting, one
 account can create at most 10 workspaces and 5 an hour, so a single session can't fill the server.
