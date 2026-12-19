@@ -29,6 +29,11 @@ type ProvisionedUser struct {
 	Active     bool
 }
 
+const (
+	ProvisionedBySCIM      = "scim"
+	ProvisionedByDirectory = "directory"
+)
+
 type ProvisionInput struct {
 	Issuer     string
 	ExternalID string
@@ -54,7 +59,7 @@ const provisionedColumns = `u.id, u.email, u.name, su.issuer, su.external_id, su
 const provisionedFrom = `FROM scim_users su
 	JOIN users u ON u.id = su.user_id
 	LEFT JOIN memberships m ON m.workspace_id = su.workspace_id AND m.user_id = su.user_id
-	WHERE su.workspace_id = ? AND su.deleted_at IS NULL AND (m.user_id IS NULL OR m.source = 'scim')`
+	WHERE su.workspace_id = ? AND su.source = ? AND su.deleted_at IS NULL AND (m.user_id IS NULL OR m.source = 'scim')`
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -64,13 +69,26 @@ func scanProvisioned(row rowScanner) (ProvisionedUser, error) {
 	return p, err
 }
 
-func (s *Service) ProvisionedUser(ctx context.Context, workspaceID, userID int64) (ProvisionedUser, error) {
-	return provisionedUser(ctx, s.db, workspaceID, userID)
+type ProvisionedFeed struct {
+	svc    *Service
+	source string
 }
 
-func provisionedUser(ctx context.Context, q querier, workspaceID, userID int64) (ProvisionedUser, error) {
+func (s *Service) ProvisionedFeed(source string) ProvisionedFeed {
+	return ProvisionedFeed{svc: s, source: source}
+}
+
+func (s *Service) ProvisionedUser(ctx context.Context, workspaceID, userID int64) (ProvisionedUser, error) {
+	return s.ProvisionedFeed(ProvisionedBySCIM).ProvisionedUser(ctx, workspaceID, userID)
+}
+
+func (f ProvisionedFeed) ProvisionedUser(ctx context.Context, workspaceID, userID int64) (ProvisionedUser, error) {
+	return provisionedUser(ctx, f.svc.db, workspaceID, f.source, userID)
+}
+
+func provisionedUser(ctx context.Context, q querier, workspaceID int64, source string, userID int64) (ProvisionedUser, error) {
 	p, err := scanProvisioned(q.QueryRowContext(ctx,
-		`SELECT `+provisionedColumns+` `+provisionedFrom+` AND su.user_id = ?`, workspaceID, userID))
+		`SELECT `+provisionedColumns+` `+provisionedFrom+` AND su.user_id = ?`, workspaceID, source, userID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return ProvisionedUser{}, ErrProvisionedNotFound
 	}
@@ -85,7 +103,12 @@ const (
 )
 
 func (s *Service) ProvisionedUsers(ctx context.Context, workspaceID int64, email string, offset, limit int) (ProvisionedPage, error) {
-	count, list, args := countProvisioned, listProvisioned, []any{workspaceID}
+	return s.ProvisionedFeed(ProvisionedBySCIM).ProvisionedUsers(ctx, workspaceID, email, offset, limit)
+}
+
+func (f ProvisionedFeed) ProvisionedUsers(ctx context.Context, workspaceID int64, email string, offset, limit int) (ProvisionedPage, error) {
+	s := f.svc
+	count, list, args := countProvisioned, listProvisioned, []any{workspaceID, f.source}
 	if email != "" {
 		normalized, _ := normalizeEmail(email)
 		count, list = countProvisionedByEmail, listProvisionedByEmail
@@ -131,11 +154,11 @@ func directoryStateOf(ctx context.Context, tx *sql.Tx, workspaceID, userID int64
 	return st, err
 }
 
-func directoryRowIs(ctx context.Context, tx *sql.Tx, workspaceID, userID int64, issuer, externalID string) (bool, error) {
+func directoryRowIs(ctx context.Context, tx *sql.Tx, workspaceID, userID int64, source, issuer, externalID string) (bool, error) {
 	var same bool
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scim_users
-		WHERE workspace_id = ? AND user_id = ? AND issuer = ? AND external_id = ?)`,
-		workspaceID, userID, issuer, externalID).Scan(&same)
+		WHERE workspace_id = ? AND user_id = ? AND source = ? AND issuer = ? AND external_id = ?)`,
+		workspaceID, userID, source, issuer, externalID).Scan(&same)
 	return same, err
 }
 
@@ -160,6 +183,11 @@ type provisionOutcome struct {
 }
 
 func (s *Service) ProvisionUser(ctx context.Context, workspaceID int64, in ProvisionInput) (ProvisionedUser, bool, error) {
+	return s.ProvisionedFeed(ProvisionedBySCIM).ProvisionUser(ctx, workspaceID, in)
+}
+
+func (f ProvisionedFeed) ProvisionUser(ctx context.Context, workspaceID int64, in ProvisionInput) (ProvisionedUser, bool, error) {
+	s := f.svc
 	ctx = audit.AsProvisioningClient(ctx)
 	email, name, err := cleanAttributes(in.Email, in.Name)
 	if err != nil {
@@ -171,23 +199,23 @@ func (s *Service) ProvisionUser(ctx context.Context, workspaceID int64, in Provi
 	var out provisionOutcome
 	err = s.write(ctx, func(tx *sql.Tx) error {
 		var err error
-		out, err = s.provision(ctx, tx, workspaceID, in, email, name)
+		out, err = s.provision(ctx, tx, workspaceID, f.source, in, email, name)
 		return err
 	})
 	if err != nil {
 		return ProvisionedUser{}, false, err
 	}
-	p, err := s.ProvisionedUser(ctx, workspaceID, out.user)
+	p, err := f.ProvisionedUser(ctx, workspaceID, out.user)
 	return p, out.created, err
 }
 
-func (s *Service) provision(ctx context.Context, tx *sql.Tx, workspaceID int64, in ProvisionInput, email, name string) (provisionOutcome, error) {
+func (s *Service) provision(ctx context.Context, tx *sql.Tx, workspaceID int64, source string, in ProvisionInput, email, name string) (provisionOutcome, error) {
 	var out provisionOutcome
 	err := tx.QueryRowContext(ctx, `SELECT user_id FROM user_identities WHERE issuer = ? AND subject = ?`,
 		in.Issuer, in.ExternalID).Scan(&out.user)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		return s.provisionNew(ctx, tx, workspaceID, in, email, name)
+		return s.provisionNew(ctx, tx, workspaceID, source, in, email, name)
 	case err != nil:
 		return out, err
 	}
@@ -195,7 +223,7 @@ func (s *Service) provision(ctx context.Context, tx *sql.Tx, workspaceID int64, 
 	if err != nil {
 		return out, err
 	}
-	same, err := directoryRowIs(ctx, tx, workspaceID, out.user, in.Issuer, in.ExternalID)
+	same, err := directoryRowIs(ctx, tx, workspaceID, out.user, source, in.Issuer, in.ExternalID)
 	if err != nil {
 		return out, err
 	}
@@ -222,7 +250,7 @@ func (s *Service) provision(ctx context.Context, tx *sql.Tx, workspaceID int64, 
 	return out, audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: action, TargetType: audit.TargetUser, Target: out.user})
 }
 
-func (s *Service) provisionNew(ctx context.Context, tx *sql.Tx, workspaceID int64, in ProvisionInput, email, name string) (provisionOutcome, error) {
+func (s *Service) provisionNew(ctx context.Context, tx *sql.Tx, workspaceID int64, source string, in ProvisionInput, email, name string) (provisionOutcome, error) {
 	var taken bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE email = ?)`, email).Scan(&taken); err != nil {
 		return provisionOutcome{}, err
@@ -248,8 +276,8 @@ func (s *Service) provisionNew(ctx context.Context, tx *sql.Tx, workspaceID int6
 			return provisionOutcome{}, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO scim_users (workspace_id, user_id, issuer, external_id) VALUES (?, ?, ?, ?)`,
-		workspaceID, u.ID, in.Issuer, in.ExternalID); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO scim_users (workspace_id, user_id, issuer, external_id, source) VALUES (?, ?, ?, ?, ?)`,
+		workspaceID, u.ID, in.Issuer, in.ExternalID, source); err != nil {
 		return provisionOutcome{}, err
 	}
 	err = audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.SCIMUserCreated, TargetType: audit.TargetUser, Target: u.ID})
@@ -294,10 +322,15 @@ func (s *Service) enableProvisioned(ctx context.Context, tx *sql.Tx, workspaceID
 }
 
 func (s *Service) UpdateProvisionedUser(ctx context.Context, workspaceID, userID int64, change ProvisionChange) (ProvisionedUser, error) {
+	return s.ProvisionedFeed(ProvisionedBySCIM).UpdateProvisionedUser(ctx, workspaceID, userID, change)
+}
+
+func (f ProvisionedFeed) UpdateProvisionedUser(ctx context.Context, workspaceID, userID int64, change ProvisionChange) (ProvisionedUser, error) {
+	s := f.svc
 	ctx = audit.AsProvisioningClient(ctx)
 	var out provisionOutcome
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if _, err := provisionedUser(ctx, tx, workspaceID, userID); err != nil {
+		if _, err := provisionedUser(ctx, tx, workspaceID, f.source, userID); err != nil {
 			return err
 		}
 		if err := s.changeAttributes(ctx, tx, workspaceID, userID, change); err != nil {
@@ -321,7 +354,7 @@ func (s *Service) UpdateProvisionedUser(ctx context.Context, workspaceID, userID
 		return ProvisionedUser{}, err
 	}
 	s.afterLeaving(out, userID)
-	return s.ProvisionedUser(ctx, workspaceID, userID)
+	return f.ProvisionedUser(ctx, workspaceID, userID)
 }
 
 func (s *Service) changeAttributes(ctx context.Context, tx *sql.Tx, workspaceID, userID int64, change ProvisionChange) error {
@@ -440,10 +473,15 @@ func (s *Service) deactivate(ctx context.Context, tx *sql.Tx, workspaceID, userI
 }
 
 func (s *Service) RemoveProvisionedUser(ctx context.Context, workspaceID, userID int64) error {
+	return s.ProvisionedFeed(ProvisionedBySCIM).RemoveProvisionedUser(ctx, workspaceID, userID)
+}
+
+func (f ProvisionedFeed) RemoveProvisionedUser(ctx context.Context, workspaceID, userID int64) error {
+	s := f.svc
 	ctx = audit.AsProvisioningClient(ctx)
 	var out provisionOutcome
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if _, err := provisionedUser(ctx, tx, workspaceID, userID); err != nil {
+		if _, err := provisionedUser(ctx, tx, workspaceID, f.source, userID); err != nil {
 			return err
 		}
 		var err error
@@ -515,7 +553,7 @@ func (s *Service) AdoptMember(ctx context.Context, workspaceID, admin, userID in
 			return err
 		}
 		if st.listed && !st.manual {
-			same, err := directoryRowIs(ctx, tx, workspaceID, userID, issuer, externalID)
+			same, err := directoryRowIs(ctx, tx, workspaceID, userID, ProvisionedBySCIM, issuer, externalID)
 			if err != nil {
 				return err
 			}
@@ -547,9 +585,10 @@ func (s *Service) AdoptMember(ctx context.Context, workspaceID, admin, userID in
 		if _, err := tx.ExecContext(ctx, `UPDATE memberships SET source = 'scim' WHERE workspace_id = ? AND user_id = ?`, workspaceID, userID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO scim_users (workspace_id, user_id, issuer, external_id) VALUES (?, ?, ?, ?)
-			ON CONFLICT (workspace_id, user_id) DO UPDATE SET issuer = excluded.issuer, external_id = excluded.external_id, deleted_at = NULL`,
-			workspaceID, userID, issuer, externalID); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO scim_users (workspace_id, user_id, issuer, external_id, source) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (workspace_id, user_id) DO UPDATE SET issuer = excluded.issuer, external_id = excluded.external_id,
+				source = excluded.source, deleted_at = NULL`,
+			workspaceID, userID, issuer, externalID, ProvisionedBySCIM); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.SCIMUserAdopted, TargetType: audit.TargetUser, Target: userID})

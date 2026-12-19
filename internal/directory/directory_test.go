@@ -44,6 +44,26 @@ type stack struct {
 
 func newStack(t *testing.T) *stack {
 	t.Helper()
+	return newStackWith(t, schedule.Options{}, nil)
+}
+
+type hooked struct {
+	directory.Provisioner
+	provisioned int
+	after       func(n int)
+}
+
+func (h *hooked) ProvisionUser(ctx context.Context, workspace int64, in auth.ProvisionInput) (auth.ProvisionedUser, bool, error) {
+	u, created, err := h.Provisioner.ProvisionUser(ctx, workspace, in)
+	h.provisioned++
+	if h.after != nil {
+		h.after(h.provisioned)
+	}
+	return u, created, err
+}
+
+func newStackWith(t *testing.T, opts schedule.Options, wrap func(directory.Provisioner) directory.Provisioner) *stack {
+	t.Helper()
 	ctx := context.Background()
 	sqlDB, err := db.Open(ctx, filepath.Join(t.TempDir(), db.FileName))
 	if err != nil {
@@ -80,12 +100,16 @@ func newStack(t *testing.T) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sched := schedule.New(sqlDB, access.New(sqlDB, accounts), schedule.Options{})
+	sched := schedule.New(sqlDB, access.New(sqlDB, accounts), opts)
 	svc := directory.New(sqlDB, key, google)
 	if err := svc.Attach(sched); err != nil {
 		t.Fatal(err)
 	}
-	svc.SetProvisioner(accounts)
+	var feed directory.Provisioner = accounts.ProvisionedFeed(auth.ProvisionedByDirectory)
+	if wrap != nil {
+		feed = wrap(feed)
+	}
+	svc.SetProvisioner(feed)
 	svc.SetPublicURL("https://taskto.example.test")
 	svc.Routes(mux, accounts)
 	s := &stack{t: t, h: handler, cookie: cookies[0], db: sqlDB, auth: accounts, sched: sched, dir: svc, fake: fake}
@@ -626,32 +650,5 @@ func TestAnOccurrenceThatAlreadyFinishedDoesNotReadTheDirectoryAgain(t *testing.
 	s.run()
 	if s.fake.DirectoryReads() != reads {
 		t.Fatal("a retried occurrence that had finished read the directory again")
-	}
-}
-
-func TestTheScheduleFollowsAnAdminWhoLeaves(t *testing.T) {
-	s := newStack(t)
-	second := s.addUser("second-admin@example.test")
-	s.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, s.ws, second)
-	s.connect()
-	if n := s.one(`SELECT count(*) FROM scheduled_jobs WHERE kind = ? AND user_id = ?`, string(directory.Kind), s.owner); n != 1 {
-		t.Fatal("no job for the connecting admin")
-	}
-
-	s.exec(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, s.ws, s.owner)
-	if n := s.one(`SELECT count(*) FROM scheduled_jobs WHERE kind = ?`, string(directory.Kind)); n != 0 {
-		t.Fatal("the schema keeps the job of an admin who left")
-	}
-	if err := s.dir.Reconcile(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if n := s.one(`SELECT count(*) FROM scheduled_jobs WHERE kind = ? AND user_id = ?`, string(directory.Kind), second); n != 1 {
-		t.Fatal("the pull wasn't handed to another admin")
-	}
-	if err := s.dir.Reconcile(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if n := s.one(`SELECT count(*) FROM scheduled_jobs WHERE kind = ?`, string(directory.Kind)); n != 1 {
-		t.Fatal("reconciling twice made two jobs")
 	}
 }

@@ -19,7 +19,7 @@ CREATE TABLE directory_connections (
     last_run_at          TEXT,
     last_outcome         TEXT CHECK (last_outcome IS NULL OR last_outcome IN ('ok', 'failed')),
     last_error           TEXT CHECK (last_error IS NULL OR last_error IN
-        ('consent_revoked', 'directory_refused', 'unreachable', 'empty_directory', 'unexpected')),
+        ('consent_revoked', 'directory_refused', 'unreachable', 'empty_directory', 'removals_held', 'incomplete', 'timed_out', 'unexpected')),
     users_created        INTEGER NOT NULL DEFAULT 0 CHECK (users_created >= 0),
     users_updated        INTEGER NOT NULL DEFAULT 0 CHECK (users_updated >= 0),
     users_deactivated    INTEGER NOT NULL DEFAULT 0 CHECK (users_deactivated >= 0),

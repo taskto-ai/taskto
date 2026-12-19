@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"strconv"
 	"sync"
 	"time"
@@ -24,9 +25,10 @@ var (
 )
 
 const (
-	Kind         schedule.Kind = "directory.sync"
-	ProviderName               = "google"
-	Interval                   = time.Hour
+	Kind           schedule.Kind = "directory.sync"
+	ProviderName                 = "google"
+	Interval                     = time.Hour
+	ReconcileEvery               = 10 * time.Minute
 
 	StateSet    = "set"
 	StateNotSet = "not set"
@@ -38,6 +40,9 @@ const (
 	codeRefused         = "directory_refused"
 	codeUnreachable     = "unreachable"
 	codeEmptyDirectory  = "empty_directory"
+	codeRemovalsHeld    = "removals_held"
+	codeIncomplete      = "incomplete"
+	codeTimedOut        = "timed_out"
 	codeUnexpected      = "unexpected"
 	connectionIDBytes   = 8
 	connectionDedupeFmt = "google-"
@@ -68,6 +73,7 @@ type Service struct {
 
 	publicURL string
 	consents  pendings
+	limits    limits
 
 	ready sync.Once
 	wait  chan struct{}
@@ -75,7 +81,7 @@ type Service struct {
 }
 
 func New(sqlDB *sql.DB, key *serverkey.Key, google *Google) *Service {
-	return &Service{db: sqlDB, key: key, google: google, now: time.Now, wait: make(chan struct{})}
+	return &Service{db: sqlDB, key: key, google: google, now: time.Now, wait: make(chan struct{}), limits: defaultLimits}
 }
 
 func (s *Service) Attach(sch *schedule.Service) error {
@@ -253,7 +259,10 @@ func (s *Service) Reconcile(ctx context.Context) error {
 				WHERE m.workspace_id = c.workspace_id AND m.role = 'admin'
 				ORDER BY m.user_id = c.connected_by DESC, m.user_id LIMIT 1), 0)
 		FROM directory_connections c
-		WHERE NOT EXISTS (SELECT 1 FROM scheduled_jobs j WHERE j.kind = ? AND j.dedupe_key = ? || c.workspace_id)`, string(Kind), connectionDedupeFmt)
+		WHERE coalesce(c.last_error, '') <> ?
+			AND NOT EXISTS (SELECT 1 FROM scheduled_jobs j
+				WHERE j.kind = ? AND j.dedupe_key = ? || c.workspace_id AND j.state IN ('pending', 'running'))`,
+		codeConsentRevoked, string(Kind), connectionDedupeFmt)
 	if err != nil {
 		return err
 	}
@@ -288,4 +297,28 @@ func (s *Service) Reconcile(ctx context.Context) error {
 	}
 	s.sched.Wake()
 	return nil
+}
+
+func (s *Service) StartReconciling(ctx context.Context) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(ReconcileEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if err := s.Reconcile(ctx); err != nil && ctx.Err() == nil {
+					slog.Warn("directory: arming the pulls failed", "err", err)
+				}
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }
