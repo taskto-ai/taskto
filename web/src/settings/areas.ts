@@ -43,6 +43,7 @@ export type Tab =
   | 'status'
   | 'capacity'
   | 'prices'
+  | 'budgets'
   | 'workspaces'
   | 'organization'
   | 'organization-members'
@@ -79,6 +80,12 @@ export const twins: Partial<Record<Tab, { mine: Key; workspace: Key; mineHelp: K
     workspace: 'settings.scope.workspaceDictation',
     mineHelp: 'settings.scope.dictationMine',
     workspaceHelp: 'settings.scope.dictationWorkspace',
+  },
+  budgets: {
+    mine: 'settings.scope.yourBudgets',
+    workspace: 'settings.scope.workspaceBudgets',
+    mineHelp: 'settings.scope.budgetsMine',
+    workspaceHelp: 'settings.scope.budgetsWorkspace',
   },
   storage: {
     mine: 'settings.scope.yourStorage',
@@ -154,6 +161,13 @@ export const TABS: readonly TabInfo[] = [
     group: 'settings.groups.yourWorkspace',
     parent: 'providers',
   },
+  {
+    tab: 'budgets',
+    label: 'settings.scope.yourBudgets',
+    area: 'settings',
+    group: 'settings.groups.yourWorkspace',
+    parent: 'providers',
+  },
   { tab: 'storage', label: 'settings.scope.yourStorage', area: 'settings', group: 'settings.groups.yourWorkspace' },
   {
     tab: 'organization-members',
@@ -197,6 +211,13 @@ export const TABS: readonly TabInfo[] = [
   {
     tab: 'prices',
     label: 'settings.tabs.prices',
+    area: 'admin',
+    group: 'settings.groups.features',
+    parent: 'providers',
+  },
+  {
+    tab: 'budgets',
+    label: 'settings.scope.workspaceBudgets',
     area: 'admin',
     group: 'settings.groups.features',
     parent: 'providers',
@@ -275,6 +296,7 @@ export const SUBTAB_LABELS: Partial<Record<Tab, Key>> = {
   dictation: 'settings.tabs.dictation',
   voice: 'settings.tabs.voice',
   prices: 'settings.tabs.prices',
+  budgets: 'settings.tabs.budgets',
   password: 'settings.tabs.passwordSubtab',
   sessions: 'settings.tabs.sessions',
   tokens: 'settings.tabs.tokens',

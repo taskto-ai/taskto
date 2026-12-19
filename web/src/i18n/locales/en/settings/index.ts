@@ -3,6 +3,7 @@ import aboutMessages from './about.json'
 import actionsMessages from './actions.json'
 import approvalsMessages from './approvals.json'
 import auditMessages from './audit.json'
+import budgetsMessages from './budgets.json'
 import capacityMessages from './capacity.json'
 import cliAccountsMessages from './cliAccounts.json'
 import commonMessages from './common.json'
@@ -46,6 +47,7 @@ export default merge(
   actionsMessages,
   approvalsMessages,
   auditMessages,
+  budgetsMessages,
   capacityMessages,
   cliAccountsMessages,
   commonMessages,

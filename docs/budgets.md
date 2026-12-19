@@ -85,3 +85,13 @@ puts the default back. A cap row goes with its person or workspace. A member rea
 The first time a month a person's estimated spend reaches 80% and 100% of their cap, the person and the
 workspace's admins get an inbox notification (`budget_reached`, `budget_member_reached`); `usage_budget_alerts`
 keeps each one sent, for as long as usage is kept. A cap of `0` sends none.
+
+## In the web app
+
+Workspace admin → AI and voice → Spending limits (`web/src/settings/BudgetsTab.tsx`) lists every member with their limit,
+what they have spent this UTC month, how much of the limit that is, and their unpriced turns, which are allowed and only
+flagged. An admin sets the workspace default, gives a person their own limit, exempts them with **No limit**, or puts the
+default back. Amounts are shown exactly as the API gives them, in the currency of the reply; without a price table the screen
+says so and links to Model prices, and a save the server refuses with `budget_no_prices` shows the same way. A list the API
+cut at 5000 members says so. Every member sees only their own limit, spend and remaining amount, and the day the month
+resets, in Settings → AI and voice → Spending limits (`GET .../budgets/me`).

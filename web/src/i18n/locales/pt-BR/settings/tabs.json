@@ -37,7 +37,8 @@
       "aiAndVoice": "IA e voz",
       "security": "Segurança",
       "serverHealth": "Saúde do servidor",
-      "passwordSubtab": "Senha e dois fatores"
+      "passwordSubtab": "Senha e dois fatores",
+      "budgets": "Limites de gastos"
     }
   }
 }
