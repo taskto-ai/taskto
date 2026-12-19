@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
-	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"testing"
 
+	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/integrations"
 )
 
