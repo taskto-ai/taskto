@@ -26,6 +26,8 @@ func (n nodeFiles) UploadFinish(context.Context, cliowner.Account, int64, string
 	return FileState{}, ErrUnavailable
 }
 
-func (ns *nodeState) expireUploads() {}
-
 func (ns *nodeState) startUploadSweeper(time.Duration) {}
+
+type uploadBook struct{ uploadFences }
+
+func newUploadBook(NodeMode) *uploadBook { return &uploadBook{} }

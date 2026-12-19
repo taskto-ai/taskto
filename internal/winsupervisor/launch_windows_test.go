@@ -173,7 +173,7 @@ func TestGateStartsAsItsAccountWithTheInheritedPipes(t *testing.T) {
 	inheritable := windows.SecurityAttributes{Length: uint32(unsafe.Sizeof(windows.SecurityAttributes{})), InheritHandle: 1}
 	sentinel, err := windows.CreateEvent(&inheritable, 1, 1, nil)
 	must(t, err)
-	defer windows.CloseHandle(sentinel)
+	defer func() { _ = windows.CloseHandle(sentinel) }()
 	token, err := gateToken(gate.SID)
 	must(t, err)
 	defer token.Close()
@@ -211,7 +211,7 @@ func TestGateStartsAsItsAccountWithTheInheritedPipes(t *testing.T) {
 		if err != nil {
 			return
 		}
-		defer windows.CloseHandle(h)
+		defer func() { _ = windows.CloseHandle(h) }()
 		var query windows.Token
 		if err := windows.OpenProcessToken(h, windows.TOKEN_QUERY, &query); err != nil {
 			t.Errorf("the node cannot read the gate's token: %v", err)
@@ -263,8 +263,8 @@ func runAs(t *testing.T, token windows.Token, program string, args []string, env
 	si.Cb = uint32(unsafe.Sizeof(si))
 	var pi windows.ProcessInformation
 	must(t, windows.CreateProcessAsUser(token, windows.StringToUTF16Ptr(program), &line[0], nil, nil, false, windows.CREATE_UNICODE_ENVIRONMENT|windows.DETACHED_PROCESS, &block[0], windows.StringToUTF16Ptr(filepath.Dir(program)), &si, &pi))
-	defer windows.CloseHandle(pi.Thread)
-	defer windows.CloseHandle(pi.Process)
+	defer func() { _ = windows.CloseHandle(pi.Thread) }()
+	defer func() { _ = windows.CloseHandle(pi.Process) }()
 	state, err := windows.WaitForSingleObject(pi.Process, 30000)
 	must(t, err)
 	if state != windows.WAIT_OBJECT_0 {
@@ -338,11 +338,11 @@ func TestJobIsAttachedWhenTheProcessIsCreated(t *testing.T) {
 	personToken := person.Logon(t)
 	job, err := newKillJob()
 	must(t, err)
-	defer windows.CloseHandle(job)
+	defer func() { _ = windows.CloseHandle(job) }()
 	node, err := suspended(personToken, person.SID, gate.SID, program, []string{"-test.run=^TestProbe$"}, "", job)
 	must(t, err)
-	defer windows.CloseHandle(node.Thread)
-	defer windows.CloseHandle(node.Process)
+	defer func() { _ = windows.CloseHandle(node.Thread) }()
+	defer func() { _ = windows.CloseHandle(node.Process) }()
 	if !inJob(node.Process, job) {
 		t.Fatal("the suspended node is not in its job before any assignment")
 	}
@@ -368,7 +368,7 @@ func TestGateIsInItsJobWhenItIsCreated(t *testing.T) {
 		return append([]string{"-test.run=^TestGateChild$"}, h.args()...)
 	})
 	must(t, err)
-	defer windows.CloseHandle(thread)
+	defer func() { _ = windows.CloseHandle(thread) }()
 	if !inJob(g.process, g.job) {
 		t.Fatal("the suspended gate is not in its job before any assignment")
 	}
@@ -408,9 +408,9 @@ func TestTheSupervisorsProbeHoldsForTheNodeAndBreaksForAWeakenedProcessACL(t *te
 	si.Cb = uint32(unsafe.Sizeof(si))
 	var pi windows.ProcessInformation
 	must(t, windows.CreateProcessAsUser(personToken, windows.StringToUTF16Ptr(system), &line[0], nil, nil, false, windows.DETACHED_PROCESS, nil, nil, &si, &pi))
-	defer windows.CloseHandle(pi.Thread)
-	defer windows.CloseHandle(pi.Process)
-	defer windows.TerminateProcess(pi.Process, 0)
+	defer func() { _ = windows.CloseHandle(pi.Thread) }()
+	defer func() { _ = windows.CloseHandle(pi.Process) }()
+	defer func() { _ = windows.TerminateProcess(pi.Process, 0) }()
 	if got := ProbeNodeAccess(personToken, pi.ProcessId); got != ProtectionBroken {
 		t.Fatalf("a process with the person's default ACL was reported as %q", got)
 	}

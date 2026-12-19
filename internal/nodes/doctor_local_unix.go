@@ -5,6 +5,7 @@ package nodes
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 )
 
@@ -32,4 +33,21 @@ func readLocalDoctor() []DoctorLine {
 		return nil
 	}
 	return lines
+}
+
+func parseDoctorJSON(data []byte) ([]DoctorLine, error) {
+	var report struct {
+		Checks []struct {
+			Code   string `json:"code"`
+			Result string `json:"result"`
+		} `json:"checks"`
+	}
+	if err := json.Unmarshal(data, &report); err != nil {
+		return nil, err
+	}
+	pairs := make([][2]string, len(report.Checks))
+	for i, c := range report.Checks {
+		pairs[i] = [2]string{c.Code, c.Result}
+	}
+	return doctorLinesOf(pairs), nil
 }

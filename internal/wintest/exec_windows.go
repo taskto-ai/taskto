@@ -1,7 +1,10 @@
 package wintest
 
-import "os/exec"
+import (
+	"context"
+	"os/exec"
+)
 
 func execNet(args ...string) ([]byte, error) {
-	return exec.Command("net", args...).CombinedOutput()
+	return exec.CommandContext(context.Background(), "net", args...).CombinedOutput()
 }

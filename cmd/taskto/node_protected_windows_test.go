@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -33,7 +34,7 @@ func TestGateRefusesHandlesThatAreNotPipes(t *testing.T) {
 
 func TestProtectedNodeNeedsABootEvidenceWord(t *testing.T) {
 	for _, bad := range [][]string{nil, {"--pipe", "x"}, {"--pipe", "x", "--previous", "maybe"}, {"--previous", "gone"}, {"--pipe", "x", "--previous", "gone", "extra"}} {
-		if err := runProtectedNode(bad); err != errRunUsage {
+		if err := runProtectedNode(bad); !errors.Is(err, errRunUsage) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}

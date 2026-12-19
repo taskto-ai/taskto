@@ -33,7 +33,6 @@ func bootID() string { return "" }
 
 func execve(string, []string, []string) error { return errUnsupported }
 func closeStdin() error                       { return errUnsupported }
-func closeFd(int) error                       { return errUnsupported }
 
 func socketPair() (*os.File, *os.File, error) { return nil, nil, errUnsupported }
 
