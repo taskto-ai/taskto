@@ -51,12 +51,19 @@ went and how many people it created, updated, deactivated, removed and skipped.
   directory (their memberships are `scim`), until an admin removes them or a SCIM token takes
   them over.
 - The refresh token is **revoked at Google** (`https://oauth2.googleapis.com/revoke`, the third host
-  the client is pinned to, the token sent in the form body) when the connection is disconnected,
-  when a new connection replaces it, and when connecting fails after Google already gave a token
-  (the token is never revoked when it is the one the workspace still holds). It is best effort,
-  after the change is committed: a failed revoke is logged as a closed code and never fails the
-  operation, so the admin should also remove the client's access in their Google account if
-  Google was unreachable.
+  the client is pinned to, the token sent in the form body) when the connection is disconnected.
+  Google's revoke ends the whole grant of that Google user to that OAuth client, not one token, so
+  a token is revoked anywhere else only when no other token of the same client lives on that grant:
+  - **Replacing** a connection revokes the old token only when the old connection's client ID
+    differs from the new one's. With the same client ID the new token is on the grant that a revoke
+    would end, so nothing is revoked and the old token simply stops being used.
+  - A **connect that fails** after Google already gave a token (a stale `current`, an admin who left)
+    revokes that fresh token only when the workspace has no stored connection with the same client
+    ID; otherwise the grant is the stored connection's and is left alone.
+
+  It is best effort, after the change is committed: a failed revoke is logged as a closed code
+  and never fails the operation, so the admin should also remove the client's access in their
+  Google account if Google was unreachable.
 
 ## Connecting from Settings
 

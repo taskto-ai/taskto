@@ -255,7 +255,9 @@ func (s *Service) callbackFailure(w http.ResponseWriter, r *http.Request, accoun
 	if pt {
 		view.Lang = "pt-BR"
 	}
-	setStateCookie(w, "", -1)
+	if !errors.Is(err, errCrossOrigin) {
+		setStateCookie(w, "", -1)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	_ = callbackPage.Execute(w, view)

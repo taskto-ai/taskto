@@ -10605,12 +10605,14 @@ returns them.
   and code (`data-code` on the page's `main`): `400 directory_consent_state` for an attempt that expired, isn't this login's
   or was used, `502 directory_consent_refused` when Google doesn't connect, `403 admin_only`, `409 directory_changed`,
   `409 directory_needs_public_url`, `429 directory_busy`. The `taskto_directory` cookie is cleared when the attempt
-  finishes and when it fails.
+  finishes and when it fails, except for a cross-origin refusal (`403 cross_origin`), which leaves it, so another site can't
+  end an admin's attempt.
 - `DELETE /api/workspaces/{workspace}/directory` with `{"current": "<id>"}`: disconnects. `200` with the status, also when
   there was no connection; `409 directory_changed` when another connection is there. The people already provisioned stay.
   The refresh token is revoked at Google (`oauth2.googleapis.com/revoke`) after the change, best-effort: a failed revoke
-  doesn't fail the request. The same happens to the replaced connection's token on a new connection, and to the new
-  token when the change fails after Google gave it.
+  doesn't fail the request. Google's revoke ends the whole grant of the user to the OAuth client, so on a new connection
+  the replaced token is revoked only when the new connection has another client ID, and the new token of a change that
+  fails after Google gave it only when the workspace holds no connection with the same client ID.
 
 Workspace admins only, in a browser session: a member gets `403 admin_only`, someone who isn't a member
 `404 workspace_not_found`, an access token `403 token_refused`. The admin role is checked again in the transaction of the

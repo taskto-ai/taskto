@@ -175,17 +175,17 @@ type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-func (s *Service) refreshOf(ctx context.Context, q queryer, workspace int64) Secret {
+func (s *Service) storedOf(ctx context.Context, q queryer, workspace int64) (clientID string, refresh Secret) {
 	var id string
 	var sealed []byte
-	if err := q.QueryRowContext(ctx, `SELECT connection_id, sealed_refresh_token FROM directory_connections WHERE workspace_id = ?`, workspace).Scan(&id, &sealed); err != nil {
-		return ""
+	if err := q.QueryRowContext(ctx, `SELECT connection_id, client_id, sealed_refresh_token FROM directory_connections WHERE workspace_id = ?`, workspace).Scan(&id, &clientID, &sealed); err != nil {
+		return "", ""
 	}
 	plain, err := s.key.Open(sealed, sealAD(workspace, id, "refresh_token"))
 	if err != nil {
-		return ""
+		return clientID, ""
 	}
-	return Secret(plain)
+	return clientID, Secret(plain)
 }
 
 func (s *Service) revoke(ctx context.Context, token, keep Secret) {
@@ -216,6 +216,7 @@ func (s *Service) Connect(ctx context.Context, workspace, actor int64, c Credent
 		return "", err
 	}
 	var replaced Secret
+	var replacedClient string
 	err = s.change(ctx, workspace, actor, func(tx *sql.Tx) (string, audit.Details, error) {
 		held, err := heldID(ctx, tx, workspace)
 		if err != nil {
@@ -224,7 +225,7 @@ func (s *Service) Connect(ctx context.Context, workspace, actor int64, c Credent
 		if held != current {
 			return "", nil, ErrChanged
 		}
-		replaced = s.refreshOf(ctx, tx, workspace)
+		replacedClient, replaced = s.storedOf(ctx, tx, workspace)
 		stamp := s.now().UTC().Format(time.RFC3339Nano)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO directory_connections
 			(workspace_id, provider, connection_id, client_id, sealed_client_secret, sealed_refresh_token, connected_by, created_at, updated_at)
@@ -245,7 +246,9 @@ func (s *Service) Connect(ctx context.Context, workspace, actor int64, c Credent
 	if err != nil {
 		return "", err
 	}
-	s.revoke(ctx, replaced, c.RefreshToken)
+	if replacedClient != c.ClientID {
+		s.revoke(ctx, replaced, c.RefreshToken)
+	}
 	return id, nil
 }
 
@@ -262,7 +265,7 @@ func (s *Service) Disconnect(ctx context.Context, workspace, actor int64, curren
 		if held != current {
 			return "", nil, ErrChanged
 		}
-		gone = s.refreshOf(ctx, tx, workspace)
+		_, gone = s.storedOf(ctx, tx, workspace)
 		if _, err := tx.ExecContext(ctx, `DELETE FROM directory_connections WHERE workspace_id = ? AND connection_id = ?`, workspace, held); err != nil {
 			return "", nil, err
 		}

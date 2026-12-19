@@ -14,11 +14,21 @@ import (
 	"taskto.ai/taskto/internal/directory/testgoogle"
 )
 
-const otherRefreshToken = "fake-refresh-token-0009"
+const (
+	otherRefreshToken = "fake-refresh-token-0009"
+	otherClientID     = "987654321098-otherclientotherclient.apps.googleusercontent.com"
+)
 
 func otherCredentials() directory.Credentials {
 	c := credentials()
 	c.RefreshToken = otherRefreshToken
+	return c
+}
+
+func otherClientCredentials() directory.Credentials {
+	c := credentials()
+	c.RefreshToken = "fake-refresh-token-0010"
+	c.ClientID = otherClientID
 	return c
 }
 
@@ -68,7 +78,7 @@ func TestDisconnectingRevokesTheRefreshTokenAtGoogleButAFailedRevokeFailsNothing
 	}
 }
 
-func TestReplacingAConnectionRevokesTheOldTokenAndNeverTheOneItKeeps(t *testing.T) {
+func TestReplacingAConnectionRevokesTheOldTokenOnlyWhenTheClientChanges(t *testing.T) {
 	s := newStack(t)
 	ctx := context.Background()
 	id := s.connect()
@@ -83,16 +93,24 @@ func TestReplacingAConnectionRevokesTheOldTokenAndNeverTheOneItKeeps(t *testing.
 	if _, err := s.dir.Connect(ctx, s.ws, s.owner, otherCredentials(), id); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.fake.RevokedTokens(); !slices.Equal(got, []string{testgoogle.RefreshToken}) {
-		t.Fatalf("revoked: %v", got)
+	if got := s.fake.RevokedTokens(); len(got) != 0 {
+		t.Fatalf("a new token of the same client ended the grant the new one lives on: %v", got)
+	}
+
+	id = s.status(s.ws).ID
+	if _, err := s.dir.Connect(ctx, s.ws, s.owner, otherClientCredentials(), id); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.fake.RevokedTokens(); !slices.Equal(got, []string{otherRefreshToken}) {
+		t.Fatalf("the token of the client that was replaced: %v", got)
 	}
 }
 
-func TestAConnectThatFailsAfterGoogleGaveATokenRevokesItUnlessTheWorkspaceHoldsIt(t *testing.T) {
+func TestAConnectThatFailsAfterGoogleGaveATokenRevokesItUnlessTheWorkspaceHoldsTheSameClient(t *testing.T) {
 	s := newStack(t)
 	ctx := context.Background()
 	c := s.begin(s.cookie, s.ws, "")
-	if _, err := s.dir.Connect(ctx, s.ws, s.owner, otherCredentials(), ""); err != nil {
+	if _, err := s.dir.Connect(ctx, s.ws, s.owner, otherClientCredentials(), ""); err != nil {
 		t.Fatal(err)
 	}
 	rec := s.returnFromGoogle(http.MethodPost, s.cookie, c, testgoogle.AuthCode)
@@ -106,18 +124,20 @@ func TestAConnectThatFailsAfterGoogleGaveATokenRevokesItUnlessTheWorkspaceHoldsI
 		t.Fatal("the failed connect changed the connection")
 	}
 
-	other := newStack(t)
-	held := other.connect()
-	c = other.begin(other.cookie, other.ws, held)
-	if _, err := other.dir.Connect(ctx, other.ws, other.owner, credentials(), held); err != nil {
-		t.Fatal(err)
-	}
-	rec = other.returnFromGoogle(http.MethodPost, other.cookie, c, testgoogle.AuthCode)
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("%d %s", rec.Code, rec.Body)
-	}
-	if got := other.fake.RevokedTokens(); len(got) != 0 {
-		t.Fatalf("a token the workspace still holds was revoked: %v", got)
+	for name, held := range map[string]directory.Credentials{"the same token": credentials(), "another token": otherCredentials()} {
+		other := newStack(t)
+		id := other.connectWith(held)
+		c = other.begin(other.cookie, other.ws, id)
+		if _, err := other.dir.Connect(ctx, other.ws, other.owner, held, id); err != nil {
+			t.Fatal(err)
+		}
+		rec = other.returnFromGoogle(http.MethodPost, other.cookie, c, testgoogle.AuthCode)
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+		if got := other.fake.RevokedTokens(); len(got) != 0 {
+			t.Fatalf("%s: a token on a grant the workspace still holds was revoked: %v", name, got)
+		}
 	}
 }
 
@@ -213,5 +233,24 @@ func TestACompletedConsentClearsTheStateCookieAndAnExpiredOneIsAPage(t *testing.
 	again := s.returnFromGoogle(http.MethodPost, s.cookie, c, testgoogle.AuthCode)
 	if again.Code != http.StatusBadRequest || code(t, again) != string(apierr.CodeDirectoryConsentState) || !strings.Contains(again.Body.String(), "<html") {
 		t.Fatalf("a replay: %d %s", again.Code, again.Body)
+	}
+}
+
+func TestACrossSiteRefusalLeavesTheStateCookieAlone(t *testing.T) {
+	s := newStack(t)
+	c := s.begin(s.cookie, s.ws, "")
+	rec := s.returnFromGoogle(http.MethodPost, s.cookie, c, testgoogle.AuthCode, func(r *http.Request) {
+		r.Header.Set("Sec-Fetch-Site", "cross-site")
+	})
+	if rec.Code != http.StatusForbidden || code(t, rec) != string(apierr.CodeCrossOrigin) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	for _, ck := range rec.Result().Cookies() {
+		if ck.Name == "taskto_directory" {
+			t.Fatalf("a cross-site request touched the state cookie: %+v", ck)
+		}
+	}
+	if done := s.returnFromGoogle(http.MethodPost, s.cookie, c, testgoogle.AuthCode); done.Code != http.StatusOK {
+		t.Fatalf("the admin's own attempt was lost: %d %s", done.Code, done.Body)
 	}
 }

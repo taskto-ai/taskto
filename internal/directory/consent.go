@@ -199,7 +199,9 @@ func (s *Service) Finish(ctx context.Context, state string, user, session int64,
 	}
 	creds := Credentials{ClientID: entry.clientID, ClientSecret: entry.secret, RefreshToken: refresh}
 	if _, err := s.Connect(audit.WithActor(ctx, user), entry.actor.Workspace, user, creds, entry.current); err != nil {
-		s.revoke(ctx, refresh, s.refreshOf(ctx, s.db, entry.actor.Workspace))
+		if held, _ := s.storedOf(ctx, s.db, entry.actor.Workspace); held != entry.clientID {
+			s.revoke(ctx, refresh, "")
+		}
 		return 0, err
 	}
 	return entry.actor.Workspace, nil

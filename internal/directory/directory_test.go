@@ -165,6 +165,15 @@ func (s *stack) connect() string {
 	return s.connectTo(s.ws, s.owner)
 }
 
+func (s *stack) connectWith(c directory.Credentials) string {
+	s.t.Helper()
+	id, err := s.dir.Connect(context.Background(), s.ws, s.owner, c, "")
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return id
+}
+
 func (s *stack) connectTo(workspace, actor int64) string {
 	s.t.Helper()
 	current := ""
