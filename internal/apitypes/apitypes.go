@@ -104,6 +104,8 @@ func Roots() []Root {
 		root[auth.WorkspaceNameChanged]("WorkspaceNameChanged"),
 		root[auth.Member]("Member"),
 		root[auth.Invite]("Invite"),
+		root[auth.OrganizationState]("OrganizationState"),
+		root[auth.OrganizationAdmin]("OrganizationAdmin"),
 		root[auth.Token]("Token"),
 		root[auth.AssistantConsent]("AssistantConsent"),
 		root[auth.InviteCreated]("InviteCreated"),

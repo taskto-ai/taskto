@@ -22,6 +22,7 @@
       },
       "by": "By {name}",
       "byFormer": "By a former member (number {id})",
+      "byOperator": "By a server operator (number {id})",
       "byNobody": "Not by a signed-in member",
       "target": "{type}: {name}",
       "targetGone": "{type} number {id}",
@@ -136,6 +137,11 @@
         "personal_key_saved": "Personal key saved",
         "personal_key_deleted": "Personal key deleted",
         "routine_admin_set": "Routine turned on or off by an admin",
+        "organization_created": "Organization created",
+        "organization_workspace_added": "Workspace added to the organization",
+        "organization_workspace_removed": "Workspace removed from the organization",
+        "organization_admin_granted": "Org admin role granted",
+        "organization_admin_removed": "Org admin role removed",
         "scim_token_created": "Provisioning (SCIM) token created",
         "scim_token_rotated": "Provisioning (SCIM) token replaced",
         "scim_token_revoked": "Provisioning (SCIM) token revoked",
@@ -177,7 +183,8 @@
         "publication": "Published link",
         "collection_link": "Collection link",
         "personal_key": "Personal key",
-        "routine": "Routine"
+        "routine": "Routine",
+        "organization": "Organization"
       },
       "details": {
         "automatic": "Updates itself",

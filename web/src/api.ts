@@ -1447,6 +1447,15 @@ export type WorkspaceDirectory = {
 }
 export const workspaceDirectoryPath = (workspace: number) => `${ws(workspace)}/workspace-directory`
 
+export type OrganizationWorkspace = { id: number; name: string; in_organization: boolean }
+export type OrganizationAdmin = { user_id: number; name: string; email: string; granted_at: string }
+export type OrganizationState = {
+  organization: { id: number; name: string; created_at: string } | null
+  workspaces: OrganizationWorkspace[]
+  admins: OrganizationAdmin[]
+}
+export const organizationPath = (workspace: number) => `${ws(workspace)}/organization`
+
 export type LocalmodelInfo = Gen.LocalmodelInfo
 
 export type ServerSetting = {
