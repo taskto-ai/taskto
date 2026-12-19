@@ -133,7 +133,7 @@ func TestAnAdminAtTheirOwnCapIsToldOnceAsThePerson(t *testing.T) {
 	}
 	w.spent(w.ws, w.ann, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 1_000_000)
 	_, err := w.svc.Reserve(ctx, Turn{Workspace: w.ws, User: w.ann, Engine: "ws1-openai", Model: "big", Funding: usage.FundingWorkspaceKey})
-	exceeded(t, err)
+	refused(t, err)
 	if w.notices(w.ann, "budget_reached") != 2 || w.notices(w.ann, "budget_member_reached") != 0 {
 		t.Fatalf("person %d, as an admin %d", w.notices(w.ann, "budget_reached"), w.notices(w.ann, "budget_member_reached"))
 	}
