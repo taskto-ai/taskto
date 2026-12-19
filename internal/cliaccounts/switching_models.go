@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+
+	"taskto.ai/taskto/internal/agentpolicy"
 )
 
 const maxModelRef = 256
@@ -24,6 +26,13 @@ func (s *Service) SetModelCatalog(c ModelCatalog) { s.catalog = c }
 func (s *Service) offers(ctx context.Context, provider, model string, user, workspace int64) (bool, error) {
 	if s.catalog == nil || !queueableRef(provider, model) {
 		return false, nil
+	}
+	err := agentpolicy.AdmitModel(ctx, s.policy, workspace, agentpolicy.ProviderSource(provider), provider, model)
+	if _, denied := agentpolicy.AsDenied(err); denied {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
 	}
 	return s.catalog.Offers(ctx, provider, model, user, workspace)
 }

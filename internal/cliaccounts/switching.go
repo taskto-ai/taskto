@@ -236,6 +236,11 @@ type startPlan struct {
 	last       pin
 	now        time.Time
 	down       bool
+	permit     func(c choice, cli cliworker.CLI, model string) bool
+}
+
+func (plan startPlan) permits(c choice, cli cliworker.CLI, model string) bool {
+	return plan.permit == nil || plan.permit(c, cli, model)
 }
 
 func (plan startPlan) forModel(model string) decision {
@@ -245,7 +250,7 @@ func (plan startPlan) forModel(model string) decision {
 	c := plan.first.c
 	cli := c.cli()
 	for _, k := range plan.candidates {
-		if plan.last.account != 0 && k.row.id == plan.last.account && k.cli() == cli && k.key() != c.key() {
+		if plan.last.account != 0 && k.row.id == plan.last.account && k.cli() == cli && k.key() != c.key() && plan.permits(k, cli, model) {
 			if limited, _ := k.limitedFor(cli, model, plan.now); !limited {
 				return decision{c: k}
 			}
@@ -257,7 +262,7 @@ func (plan startPlan) forModel(model string) decision {
 	}
 	pickFrom := func(sameCLI bool) (choice, bool) {
 		for _, k := range plan.candidates {
-			if k.key() == c.key() || (sameCLI && k.cli() != cli) {
+			if k.key() == c.key() || (sameCLI && k.cli() != cli) || !plan.permits(k, cli, model) {
 				continue
 			}
 			if l, _ := k.limitedFor(cli, model, plan.now); !l {
@@ -302,7 +307,7 @@ func (s *Service) nextChoice(ctx context.Context, p conversations.Principal, req
 	}
 	now := time.Now()
 	for _, k := range cands {
-		if tried[k.key()] {
+		if tried[k.key()] || !s.permits(ctx, p.Workspace, k, req.CLI, req.Model) {
 			continue
 		}
 		if l, _ := k.limitedFor(req.CLI, req.Model, now); !l {

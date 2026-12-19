@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"taskto.ai/taskto/internal/agentpolicy"
@@ -13,6 +14,19 @@ import (
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/schedule"
 )
+
+func TestAModelDenialReachesAToolCallerWithItsCodeAndReason(t *testing.T) {
+	var invalid errInvalid
+	err := policyRefusal(&agentpolicy.DeniedError{Reason: agentpolicy.ReasonPersonalProvider})
+	if !errors.As(err, &invalid) {
+		t.Fatalf("%T is not a refusal the caller is told", err)
+	}
+	for _, want := range []string{string(apierr.CodeAgentPolicyModelDenied), string(agentpolicy.ReasonPersonalProvider)} {
+		if !strings.Contains(string(invalid), want) {
+			t.Fatalf("%q lacks %q", invalid, want)
+		}
+	}
+}
 
 func (w *world) policy() *agentpolicy.Service {
 	w.t.Helper()
@@ -148,5 +162,19 @@ func TestADelegatedChildIsHeldToTheWorkspacesPolicyToo(t *testing.T) {
 		if code, out := w.callWith(token, name, args); code != http.StatusForbidden || out["code"] != string(apierr.CodeAgentToolDenied) {
 			t.Fatalf("%s under a denied write class: %d %v", name, code, out)
 		}
+	}
+}
+
+func TestAServiceWithNoPolicyRefusesEveryToolAndAdvertisesNone(t *testing.T) {
+	w := newWorld(t)
+	w.tools.o.Policy = nil
+	if code, out := w.call(w.aliceConv, "list_spaces", map[string]any{}); code != http.StatusInternalServerError {
+		t.Fatalf("a call with no policy = %d %v, want a refusal", code, out)
+	}
+	if err := w.tools.AdmitClass(context.Background(), w.one, ClassExternal); !errors.Is(err, agentpolicy.ErrNoPolicy) {
+		t.Fatalf("AdmitClass with no policy = %v", err)
+	}
+	if _, err := w.tools.DeniedClasses(context.Background(), w.one); !errors.Is(err, agentpolicy.ErrNoPolicy) {
+		t.Fatalf("DeniedClasses with no policy = %v", err)
 	}
 }

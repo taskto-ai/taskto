@@ -9,6 +9,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"taskto.ai/taskto/internal/agentpolicy"
+
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
@@ -37,7 +39,7 @@ func plainName(s string, max int) bool {
 		!strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) })
 }
 
-func checkConsentModel(sp access.Space, user int64, b agentConsentBody) error {
+func (s *Service) checkConsentModel(ctx context.Context, sp access.Space, user int64, b agentConsentBody) error {
 	if !plainName(b.Provider, maxConsentProvider) || !plainName(b.ModelID, maxConsentModel) {
 		return invalidf("provider and model_id are each up to %d and %d characters, with no spaces", maxConsentProvider, maxConsentModel)
 	}
@@ -45,10 +47,14 @@ func checkConsentModel(sp access.Space, user int64, b agentConsentBody) error {
 		return invalidAs(apierr.CodeAppAgentModelCLI, nil,
 			"an app's agent turns run with nobody to answer a prompt, and a subscription login is for one person's own use: choose a model of a provider account")
 	}
-	if !providers.Usable(b.Provider, user, sp.WorkspaceID) {
+	err := agentpolicy.UsableModel(ctx, s.agentPolicy, user, sp.WorkspaceID, b.Provider, b.ModelID)
+	if errors.Is(err, agentpolicy.ErrModelUnusable) {
 		return invalidAs(apierr.CodeModelUnknown, nil, "that model isn't available to you")
 	}
-	return nil
+	if denied, ok := agentpolicy.AsDenied(err); ok {
+		return denied.API()
+	}
+	return err
 }
 
 func (s *Service) agentConsent(ctx context.Context, sp access.Space, a Actor, appID int64) (AppAgentConsent, error) {
@@ -85,7 +91,7 @@ func (s *Service) grantAgentConsent(ctx context.Context, sp access.Space, a Acto
 		if err := s.recheck(ctx, a, sp.ID); err != nil {
 			return err
 		}
-		if err := checkConsentModel(sp, a.UserID, b); err != nil {
+		if err := s.checkConsentModel(ctx, sp, a.UserID, b); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `

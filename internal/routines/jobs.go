@@ -519,6 +519,10 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 		return nil, string(apierr.CodeRoutineChanged), nil
 	case errors.Is(err, conversations.ErrModelUnknown):
 		return nil, string(apierr.CodeRoutineModelUnknown), nil
+	case isDenied(err):
+		return nil, string(apierr.CodeAgentPolicyModelDenied), nil
+	case isBudgetExceeded(err):
+		return nil, string(apierr.CodeRoutineBudgetHit), nil
 	case errors.Is(err, conversations.ErrRuntimeOff):
 		return nil, string(apierr.CodeRoutineAgentUnavailable), nil
 	case errors.Is(err, conversations.ErrRuntimeDown):
@@ -843,7 +847,11 @@ func (s *Service) followWait(ctx context.Context, j schedule.Job, run runRow) er
 				return err
 			}
 			if !active {
-				return s.close(ctx, tx, run.ID, run.Routine, RunFailed, string(apierr.CodeRoutineRunFailed))
+				code := string(apierr.CodeRoutineRunFailed)
+				if run.Code == string(apierr.CodeRoutineBudgetHit) {
+					code = run.Code
+				}
+				return s.close(ctx, tx, run.ID, run.Routine, RunFailed, code)
 			}
 		}
 		return s.poll(ctx, tx, j, run)

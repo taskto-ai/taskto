@@ -661,6 +661,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `usage_prices_limit` | 400 | A version lists more than 500 models. |
 | `usage_prices_effective` | 400 | `effective_from` isn't a date from 2000 to a year ahead, or a later version would take effect before today or before the previous version. |
 | `usage_prices_not_found` | 404 | The workspace has no such price version. |
+| `budget_exceeded` | 403 | A turn funded by the workspace is refused because its person's estimated spend this UTC month, plus what turns in flight hold, is at or over their monthly cap; the parameters are `cap` and `currency` (the price table's) and `resets`, the first day of the next UTC month. Never for a model with no price, a personal login or provider, or a paired computer ([budgets](budgets.md)). |
+| `routine_budget_exceeded` | none | A routine's run `error_code` when its owner's monthly cap refused the run; no parameters. |
+| `budget_no_prices` | 409 | A cap is set before the workspace has a price table: a cap is in the table's currency. |
+| `budget_cap_invalid` | 400 | A cap isn't plain decimal text from `0` to `1000000` with at most 6 decimals. |
+| `budget_member_unknown` | 404 | A cap names a person who isn't a member of the workspace. |
 | `usage_range_invalid` | 400 | `from` and `to` of an estimate aren't months (`YYYY-MM`), `from` is after `to`, or they are more than 13 months apart. |
 
 A run's `error_code` is one of these codes, shown to the owner like an error: `routine_model_cli`,
@@ -8217,9 +8222,11 @@ if they have none), and the quotas. It says nothing of any other member's.
 ## Model price table and estimated cost
 
 An admin's own prices for the models the workspace uses, and what the recorded usage would cost at
-those prices (`internal/usageprices`). Nothing here is the provider's bill: the server ships no
-prices, fetches none, and every cost is an **estimate** worked out from the token counts it recorded
-and the table the admins entered. Every route is for the workspace's admins, with a browser session
+those prices (`internal/usageprices`). Nothing here is the provider's bill: the server fetches no
+price at run time, and every cost is an **estimate** worked out from the token counts it recorded and
+either the table the admins entered or, where they entered none for that day, the **default prices**
+bundled with the server (list prices of common models, with the day they were checked: see
+[Default prices](#default-prices)). Every route is for the workspace's admins, with a browser session
 (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
 workspace_not_found` for someone outside the workspace.
 
@@ -8233,7 +8240,9 @@ price for. A model is told apart by the `engine` and `model` the usage rows carr
 ### `GET /api/workspaces/{workspace}/usage-prices`
 
 The latest version, or `?version=N` for an older one (`404 usage_prices_not_found` when there is none).
-A workspace with no prices yet answers `version` `0` and an empty table.
+A workspace with no prices yet answers `version` `0` and an empty table. Every answer carries
+`defaults`, the bundled default prices (`currency`, `checked`, the day they were last compared with the
+providers' price pages, and `prices` in the shape of the table's; an empty list when the server has none).
 
 ```json
 {
@@ -8244,7 +8253,13 @@ A workspace with no prices yet answers `version` `0` and an empty table.
   "history": [
     {"version": 2, "currency": "USD", "effective_from": "2026-12-18", "created_at": "2026-12-18T09:00:00.000Z", "models": 1},
     {"version": 1, "currency": "USD", "effective_from": "2026-11-01", "created_at": "2026-11-01T08:00:00.000Z", "models": 1}
-  ]
+  ],
+  "defaults": {
+    "currency": "USD", "checked": "2026-12-18",
+    "prices": [
+      {"engine": "claude", "model": "claude-opus-5-5", "input": "4", "output": "20", "cache_read": "0.2", "cache_write": "5"}
+    ]
+  }
 }
 ```
 
@@ -8274,16 +8289,24 @@ otherwise).
 ```json
 {
   "currency": "USD", "from": "2026-10", "to": "2026-12",
-  "estimated_cost": "75.000000525", "priced_rows": 4, "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5,
+  "estimated_cost": "75.000000525", "priced_rows": 4, "priced_turns": 12, "default_rows": 0, "unpriced_rows": 2, "unpriced_turns": 5,
   "people": [
     {"user_id": 7, "name": "Bob", "member": true, "month": "2026-12", "estimated_cost": "75.000000525",
      "priced_rows": 4, "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5}
+  ],
+  "priced": [
+    {"engine": "openai", "model": "gpt-x", "price_source": "workspace", "rows": 4, "turns": 12, "estimated_cost": "75.000000525"}
   ],
   "unpriced": [
     {"engine": "openai", "model": "gpt-y", "reason": "unpriced_model", "rows": 2, "turns": 5}
   ]
 }
 ```
+
+`priced` lists what the cost came from, by engine, model and `price_source`: `workspace` for a price an
+admin saved, `default` for a bundled default (largest first, at most 200); `default_rows` counts the usage
+rows priced with a default, so a client can say that part of the figure rests on prices nobody here has
+reviewed.
 
 A cost is exact decimal text (a count times a price in whole millionths, summed as integers, never a
 float) of up to 12 decimals, in `currency`; it counts only the rows the table can price. A row it can't
@@ -8295,6 +8318,13 @@ price is **never counted as free**: it is counted in `unpriced_rows` and `unpric
 | `unknown_model` | has no model recorded (`model` is `null`) |
 | `unpriced_model` | has no entry for its engine and model in the version valid that day (or no version was valid yet), the entry has no price at all, or it holds tokens of a kind the entry has no price for |
 | `unreported_count` | doesn't report the count of a kind the entry has a price for (such as cache reads), or only some of the turns added into the row reported it, or its input can't be told apart from its cache reads, so its cost can't be computed |
+
+A CLI turn's usage row carries the model the CLI itself reported for the turn (Claude Code's and Grok
+Build's stream name it, in the start event and on each assistant message, the main thread's last one
+winning), as a model id only: a name that isn't one, such as `unknown`, counts as none. When the CLI
+reports none, the row carries the model the turn asked for, which is only a model's own id when the
+person chose one: `default`, `opus` and the other aliases price nothing. Codex's stream names no model, so
+its rows carry the requested model, or none for `default`, and are unpriced (`unknown_model`).
 
 A kind with no price and no reported count is left out of the cost. `priced_rows` is how many usage
 rows the table could price, in all and for each person and month; a cost of `"0"` with `priced_rows`
@@ -8320,13 +8350,102 @@ another left it out is a partly reported day and, when its price needs that coun
 never a lower figure shown as the whole.
 
 
+### Default prices
+
+The server ships a file of default prices (`internal/usageprices/defaults.json`, embedded in the binary):
+for each model its `engine` and `model` as the usage rows carry them (the CLIs' names, `claude`, `codex`
+and `grok`), input, output, cache read and cache write per million tokens (`null` where the provider lists
+none), one currency (`USD`), the day the prices were last checked against the providers' own price pages
+and the page of each engine. The file is checked by a test (decimals within the table's limits, an engine
+with defaults, no model twice, a checked day, a source page per engine) and reviewed before each release
+([releasing](releasing.md#review-the-default-prices)). A price is the provider's list price of the
+standard tier below its long-context threshold, so a request above it costs more than the estimate says
+(the providers charge two to five times more above it). `cache_write` is the 5-minute cache-write price.
+Defaults are never fetched, never stored in a workspace until an admin saves them, and are not an
+agreement with any plan the workspace has.
+
+The estimate uses them only for a day with **no admin version in force**, and only in a workspace that has
+no version or whose currency is the file's. An admin's version wins for every day it is in force,
+including an empty one: saving `[]` is the way to clear the defaults, and a model the version leaves out
+is unpriced, never taken from the defaults. So the defaults price the days before an admin's first version
+takes effect, and the estimate's notice about rows priced with them says only that. The price screen
+shows the defaults, marked with the day they
+were checked, for a workspace with no version, and saving them is an ordinary `PUT` (audited as any other).
+
+## Monthly spending caps
+
+An admin's monthly cap per person, in the currency of the workspace's price table, and a default for
+members with none of their own ([how it is enforced](budgets.md)). An amount is plain decimal text from `0` to
+`1000000` with at most 6 decimals. Spend is the estimated cost of the UTC month of the turns the workspace
+pays for (a workspace key or a shared CLI account), never a personal login or provider or a paired
+computer, and never the provider's bill; turns on a model with no price are counted as `unpriced_turns` and
+never refused. A turn on `default` or no model, which a CLI turn often is, is priced at its engine's
+highest-priced model (or the shared account's pinned one) for the check. All of these answer for the workspace in the path only, with a browser session (an access
+token is `token_refused`).
+
+### `GET /api/workspaces/{workspace}/budgets`
+
+Admins. The month, the day it resets and every member (at most 5000: `truncated` is `true` when the list was
+cut, so a workspace with more members is never shown as complete) with their own cap (`cap`, null when none),
+`unlimited` (`true` for a person an admin exempted from the workspace default), the cap that applies
+(`effective_cap`: their own, else the workspace default, null for an exempted person) and their spend so far.
+
+```json
+{
+  "currency": "USD", "month": "2026-12", "resets": "2027-01-01", "default": "50",
+  "people": [
+    {"user_id": 7, "name": "Bob", "cap": "20", "unlimited": false, "effective_cap": "20", "spent": "12.3456", "priced_turns": 41, "unpriced_turns": 2}
+  ],
+  "truncated": false
+}
+```
+
+Until the workspace has a price table, `currency` is the [default prices'](#default-prices) and `spent` is priced
+with them; a cap can be set only once the workspace has a table of its own.
+
+### `PUT /api/workspaces/{workspace}/budgets/default` and `PUT /api/workspaces/{workspace}/budgets/people/{user}`
+
+Admins. Body `{"amount": "50"}`: sets the workspace default or a member's own cap (`0` refuses every
+workspace-funded turn) and answers `200` with the new overview. `409 budget_no_prices` when the workspace has
+no price table, `400 budget_cap_invalid` for another amount, `404 budget_member_unknown` when the person
+isn't a member of this workspace. A member's body may instead be `{"unlimited": true}` (with no amount): **no
+cap** for that person, who is then never refused whatever the workspace default says; `400 budget_cap_invalid`
+for it on the default or with an amount, and removing the person's cap (below) puts the default back. Audited as `usage_budget_changed` in the same transaction, without the
+amount ([audit log](audit.md)); a refused request records nothing.
+
+### `DELETE /api/workspaces/{workspace}/budgets/default` and `DELETE /api/workspaces/{workspace}/budgets/people/{user}`
+
+Admins. Removes a cap (a person with none falls back to the default) and answers `200` with the new overview,
+audited the same way. Removing a cap that isn't there changes and records nothing.
+
+### `GET /api/workspaces/{workspace}/budgets/me`
+
+Any member, only their own numbers: the cap that applies (`cap`, null when none), `spent`, `remaining`
+(never below `0`, null with no cap), the month, the day it resets and their priced and unpriced turns.
+
+### Alerts
+
+When a person's spend reaches 80% and then 100% of their cap, they and the workspace's admins get an inbox
+notification (`budget_reached`, and `budget_member_reached` for the admins), once per person, month and
+threshold (`usage_budget_alerts`); it carries the percentage and, for an admin, the person's name, never an
+amount or any content. It is worked out when a turn's reservation is released and when a turn is refused, and
+writes only when a threshold not yet sent has been reached.
+
 ## Agent policy
 
 A workspace's agent policy: what its admins deny its agents ([agent-policy.md](agent-policy.md#the-workspace-policy)
 says what each field limits and how `Admit` reads it). It only narrows, and a workspace with no policy has no limit.
 Both routes are for the workspace's admins, with a browser session (not an access token): `403 admin_only` for a
 member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
-Replies are never cached. Its tool classes and its `allow_all` limit are enforced ([agent-policy.md](agent-policy.md#what-is-enforced)); the model and space limits are not yet.
+Replies are never cached. Its tool classes, its `allow_all` limit and its model rules are
+enforced ([agent-policy.md](agent-policy.md#what-is-enforced)): a tool of a denied class is
+answered `403` `agent_tool_denied`, a conversation's `allow_all` under a `never` ceiling
+`403` `agent_allow_all_denied`, and a model the policy refuses `403` `agent_policy_model_denied`
+with the `reason` (`model_not_allowed`, `personal_provider_denied` or `personal_cli_denied`) as a
+parameter, on choosing a model, on every message sent to a conversation, and wherever a routine,
+an app, a child conversation or an assistant starts a turn
+([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
+read refuses. The denied spaces are not enforced yet.
 
 ### `GET /api/workspaces/{workspace}/agent-policy`
 

@@ -312,7 +312,7 @@ func (s *Service) startChild(ctx context.Context, j schedule.Job, r childRun) (s
 		switch {
 		case err == nil:
 			return "running", nil
-		case errors.Is(err, ErrModelUnknown), errors.Is(err, ErrRuntimeOff):
+		case errors.Is(err, ErrModelUnknown), errors.Is(err, ErrRuntimeOff), isPolicyDenied(err), isBudgetExceeded(err):
 			return "failed", nil
 		case errors.Is(err, ErrRuntimeDown), errors.Is(err, schedule.ErrClaimLost), ctx.Err() != nil:
 			return "", err

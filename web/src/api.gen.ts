@@ -927,6 +927,37 @@ export type BrowserTab = {
   agent: boolean
 }
 
+export type BudgetMine = {
+  currency: string
+  month: string
+  resets: string
+  cap: string | null
+  spent: string
+  remaining: string | null
+  priced_turns: number
+  unpriced_turns: number
+}
+
+export type BudgetOverview = {
+  currency: string
+  month: string
+  resets: string
+  default: string | null
+  people: BudgetsPerson[]
+  truncated: boolean
+}
+
+export type BudgetsPerson = {
+  user_id: number
+  name: string
+  cap: string | null
+  unlimited: boolean
+  effective_cap: string | null
+  spent: string
+  priced_turns: number
+  unpriced_turns: number
+}
+
 export type CLIAccount = {
   selection?: string
   id: string
@@ -2893,9 +2924,11 @@ export type UsageEstimate = {
   estimated_cost: string
   priced_rows: number
   priced_turns: number
+  default_rows: number
   unpriced_rows: number
   unpriced_turns: number
   people: UsagepricesPerson[]
+  priced: UsagepricesPricedGroup[]
   unpriced: UsagepricesUnpricedGroup[]
 }
 
@@ -2906,12 +2939,19 @@ export type UsagePrices = {
   created_at: string
   prices: UsagepricesPrice[]
   history: UsagepricesVersion[]
+  defaults: UsagepricesDefaultPrices
 }
 
 export type UsagePricesChange = {
   version: number
   currency: string
   effective_from: string
+  prices: UsagepricesPrice[]
+}
+
+export type UsagepricesDefaultPrices = {
+  currency: string
+  checked: string
   prices: UsagepricesPrice[]
 }
 
@@ -2934,6 +2974,15 @@ export type UsagepricesPrice = {
   output: string | null
   cache_read: string | null
   cache_write: string | null
+}
+
+export type UsagepricesPricedGroup = {
+  engine: string
+  model: string
+  price_source: string
+  rows: number
+  turns: number
+  estimated_cost: string
 }
 
 export type UsagepricesUnpricedGroup = {

@@ -136,6 +136,12 @@
       "space": "a listed space isn’t a shared space of this workspace",
       "space_changed": "a listed space was replaced since you opened this page: reload it and choose the space again"
     },
+    "agent_policy_model_denied": "This workspace’s agent policy doesn’t allow that model: {reason}.",
+    "agent_policy_model_denied_reason": {
+      "model_not_allowed": "it isn’t on the workspace’s list of models",
+      "personal_provider_denied": "the workspace doesn’t allow models from a personal AI service",
+      "personal_cli_denied": "the workspace doesn’t allow a coding agent on a personal sign-in"
+    },
     "agent_tool_denied": "This workspace’s agent policy doesn’t allow {class} tools.",
     "agent_allow_all_denied": "This workspace’s agent policy doesn’t let anyone allow everything in a conversation: the agent asks before it acts.",
     "agent_antigravity_denied": "Antigravity can’t ask before it acts, and this workspace’s agent policy doesn’t let anyone allow everything, so it can’t run here.",
@@ -156,6 +162,11 @@
     "usage_prices_effective": "A new version must take effect today or later, and not before the version it follows.",
     "usage_prices_not_found": "That version of the prices doesn’t exist.",
     "usage_range_invalid": "Choose months, with the first not after the last and at most 13 months apart.",
+    "budget_exceeded": "You’ve reached your monthly AI spending limit of {cap} {currency}. It resets on {resets}.",
+    "routine_budget_exceeded": "This routine didn’t run: its owner reached their monthly AI spending limit.",
+    "budget_no_prices": "Add the model prices first: a spending limit is in the currency of the price table.",
+    "budget_cap_invalid": "A limit is an amount from 0 to 1000000 with at most 6 decimals.",
+    "budget_member_unknown": "That person isn’t a member of this workspace.",
     "record_invalid": "That can’t be saved: {reason}.",
     "record_invalid_reason": {
       "bad_declaration": "the declaration isn’t in the expected shape",

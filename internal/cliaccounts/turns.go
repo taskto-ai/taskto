@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
@@ -65,8 +66,6 @@ func (s *Service) TurnRoutes(authorize Authorizer) http.Handler {
 const holdWait = 20 * time.Second
 
 func (s *Service) SetGate(g *conversations.Gate) { s.gate = g }
-
-func (s *Service) SetAgentPolicy(g agentpolicy.Gate) { s.policy = g }
 
 func (s *Service) holding(h principalHandler) principalHandler {
 	return func(w http.ResponseWriter, r *http.Request, p conversations.Principal) {
@@ -172,17 +171,19 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	fail := func(status cliworker.Status, msg string) {
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: status, Text: msg})
 	}
-	if s.policy != nil {
-		d, err := s.policy.Admit(r.Context(), agentpolicy.Request{Workspace: p.Workspace, Kind: agentpolicy.KindToolCall, Class: string(agenttools.ClassExternal)})
-		if err != nil {
-			serverError(w, r, err)
-			return
-		}
-		if !d.Allowed {
-			out.write(cliworker.Event{Type: cliworker.EventNotice, Code: cliworker.NoticeAgentToolDenied, Text: errToolDenied.Error()})
-			fail(cliworker.StatusFailed, errToolDenied.Error())
-			return
-		}
+	if s.policy == nil {
+		serverError(w, r, agentpolicy.ErrNoPolicy)
+		return
+	}
+	external, err := s.policy.Admit(r.Context(), agentpolicy.Request{Workspace: p.Workspace, Kind: agentpolicy.KindToolCall, Class: string(agenttools.ClassExternal)})
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if !external.Allowed {
+		out.write(cliworker.Event{Type: cliworker.EventNotice, Code: cliworker.NoticeAgentToolDenied, Text: errToolDenied.Error()})
+		fail(cliworker.StatusFailed, errToolDenied.Error())
+		return
 	}
 	if s.containerOnly(req.CLI) {
 		fail(cliworker.StatusFailed, req.CLI.Name()+" runs only where every person is a Unix user of their own: the operator's CLI worker container")
@@ -243,6 +244,16 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		serverError(w, r, err)
 		return
 	}
+	if d.refusal == "" && !d.login {
+		if err := s.admitChoice(r.Context(), p.Workspace, d.c, req.CLI, req.Model); err != nil {
+			if denied, ok := agentpolicy.AsDenied(err); ok {
+				apierr.WriteError(w, denied.API())
+				return
+			}
+			serverError(w, r, err)
+			return
+		}
+	}
 	switch {
 	case d.refusal != "":
 		fail(cliworker.StatusFailed, d.refusal)
@@ -274,6 +285,16 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Limited: true, Text: "the account has reached its usage limit"})
 		return
 	}
+	reserved, err := s.reserveTurn(r.Context(), p, c, req.CLI, req.Model)
+	if err != nil {
+		if exceeded, ok := budgets.AsExceeded(err); ok {
+			apierr.WriteError(w, exceeded.API())
+			return
+		}
+		serverError(w, r, err)
+		return
+	}
+	defer reserved.Release(r.Context())
 	note := ""
 	if req.Replay {
 		note = "Your previous turn was interrupted by a restart, so some of its steps may already have run: " +
@@ -595,6 +616,12 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 	var total cliworker.Tokens
 	var last *cliworker.Tokens
 	engine := t.Spec().CLI
+	var held []*budgets.Reservation
+	defer func() {
+		for _, h := range held {
+			h.Release(ctx)
+		}
+	}()
 	for n := 0; ; n++ {
 		before, known := s.choiceOf(ctx, p, t.Spec())
 		if known {
@@ -640,6 +667,10 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		}
 		if !found && !req.Pinned && req.Account == "" && !syntheticEnd(t) {
 			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
+			if res.reserved != nil {
+				held = append(held, res.reserved)
+				res.reserved = nil
+			}
 			if res.hop != nil && s.isStopped(id) {
 				res.hop = nil
 			}
@@ -650,6 +681,9 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 				if c, ok := s.choiceOf(ctx, p, t.Spec()); ok && known && c.waitKey() == before.waitKey() && c.row.pin() == s.turnPin(ctx, p.User, t.Spec()) {
 					s.waitAfterLimit(ctx, p, req, c, rev)
 				}
+			}
+			if res.refused {
+				out.write(budgetNotice())
 			}
 			s.finish(out, res, total, last, offset)
 			return
@@ -665,11 +699,14 @@ type passed struct {
 	last     int
 	limited  bool
 	model    string
+	reported string
 	text     string
 	tokens   cliworker.Tokens
 	call     *cliworker.Tokens
 	hasUsage bool
 	hop      *modelHop
+	reserved *budgets.Reservation
+	refused  bool
 }
 
 func spent(total cliworker.Tokens) *cliworker.Tokens {
@@ -704,7 +741,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 			s.wg.Add(1)
 			go func() {
 				defer s.wg.Done()
-				s.drain(record, p, t, seen, at, res.tokens, res.hasUsage, res.model)
+				s.drain(record, p, t, seen, at, res)
 			}()
 			return res, false
 		}
@@ -720,6 +757,9 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 				}
 				if e.Last != nil {
 					res.call = e.Last
+				}
+				if e.Model != "" {
+					res.reported = e.Model
 				}
 				for _, l := range e.Limits {
 					if l.ReachedFor(spec.CLI, res.model) {
@@ -759,13 +799,20 @@ func (s *Service) recordTokens(ctx context.Context, p conversations.Principal, t
 	}
 	spec := t.Spec()
 	entry := usage.Entry{
-		User: p.User, Workspace: p.Workspace, Source: usage.SourceCLI, Engine: string(spec.CLI), Model: usableModel(res.model), Funding: s.fundingOf(ctx, p, t),
+		User: p.User, Workspace: p.Workspace, Source: usage.SourceCLI, Engine: string(spec.CLI), Model: res.recordedModel(), Funding: s.fundingOf(ctx, p, t),
 		Input: res.tokens.Input, Output: res.tokens.Output, CacheRead: res.tokens.CacheRead, CacheWrite: res.tokens.CacheWrite,
 		Turns: 1, At: time.Now(), Turn: spec.ID,
 	}
 	if err := usage.Record(ctx, s.db, entry); err != nil {
 		slog.ErrorContext(ctx, "cli turn: recording token usage", "conversation", p.Conversation, "err", err)
 	}
+}
+
+func (r passed) recordedModel() string {
+	if r.reported != "" && usage.ValidModel(r.reported) {
+		return r.reported
+	}
+	return usableModel(r.model)
 }
 
 func usableModel(model string) string {
@@ -898,6 +945,22 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		slog.WarnContext(ctx, "cli turn: not switching, the model was not left as this turn found it", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
+	reserved, err := s.reserveTurn(ctx, p, next, req.CLI, req.Model)
+	if err != nil {
+		if _, exceeded := budgets.AsExceeded(err); exceeded {
+			slog.InfoContext(ctx, "cli turn: not switching, the monthly spending cap is reached", "conversation", p.Conversation)
+			res.refused = true
+		} else {
+			slog.ErrorContext(ctx, "cli turn: reserving for the next account", "conversation", p.Conversation, "err", err)
+		}
+		return nil, ""
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			reserved.Release(ctx)
+		}
+	}()
 	tn, err := s.start(ctx, p, req, nextID, next, note)
 	if err != nil {
 		slog.ErrorContext(ctx, "cli turn: switching", "conversation", p.Conversation, "err", err)
@@ -922,6 +985,8 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	s.mu.Lock()
 	s.switches[nextID] = notice
 	s.mu.Unlock()
+	kept = true
+	res.reserved = reserved
 	return tn, notice
 }
 
@@ -1093,6 +1158,9 @@ func (s *Service) planStart(ctx context.Context, p conversations.Principal, cli 
 	plan.candidates, err = s.candidates(ctx, p)
 	if err != nil || len(plan.candidates) == 0 {
 		return plan, err
+	}
+	plan.permit = func(c choice, cli cliworker.CLI, model string) bool {
+		return s.permits(ctx, p.Workspace, c, cli, model)
 	}
 	plan.now = time.Now()
 	plan.down = c.shared == nil && c.row.node != 0 && !s.nodeOnline(c.row.node)
@@ -1350,7 +1418,7 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at
 	}
 }
 
-func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, tokens cliworker.Tokens, hasUsage bool, model string) {
+func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, res passed) {
 	defer func() {
 		if t.Spec().Proxy != nil {
 			s.mu.Lock()
@@ -1389,12 +1457,17 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 			seen = e.Seq
 			e = s.seen(t.Spec(), e)
 			s.recordEvent(ctx, p, at, t.Spec().ID, e)
-			if e.Type == cliworker.EventUsage && e.Tokens != nil {
-				tokens = tokens.Plus(*e.Tokens)
-				hasUsage = true
+			if e.Type == cliworker.EventUsage {
+				if e.Tokens != nil {
+					res.tokens = res.tokens.Plus(*e.Tokens)
+					res.hasUsage = true
+				}
+				if e.Model != "" {
+					res.reported = e.Model
+				}
 			}
 			if e.Type == cliworker.EventDone {
-				s.recordTokens(ctx, p, t, passed{tokens: tokens, hasUsage: hasUsage, model: model})
+				s.recordTokens(ctx, p, t, res)
 				s.finishFiles(ctx, p, t.Spec())
 			}
 		}
@@ -1618,7 +1691,7 @@ func (s *Service) conversationPermissions(ctx context.Context, conversation int6
 
 func (s *Service) capPermissions(ctx context.Context, workspace int64, chosen string) (string, error) {
 	if s.policy == nil {
-		return chosen, nil
+		return agentpolicy.PermissionsAsk, agentpolicy.ErrNoPolicy
 	}
 	return s.policy.CapPermissions(ctx, workspace, chosen)
 }

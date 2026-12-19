@@ -1,0 +1,105 @@
+package conversations
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/budgets"
+	"taskto.ai/taskto/internal/providers"
+)
+
+func (s *Service) SetPolicy(g agentpolicy.Gate) { s.policy = g }
+
+func (s *Service) usableModel(ctx context.Context, user, workspace int64, provider, modelID string) error {
+	err := agentpolicy.UsableModel(ctx, s.policy, user, workspace, provider, modelID)
+	if errors.Is(err, agentpolicy.ErrModelUnusable) {
+		return ErrModelUnknown
+	}
+	return err
+}
+
+func (s *Service) admitModel(ctx context.Context, workspace int64, model agentrt.ModelRef) error {
+	return agentpolicy.AdmitModel(ctx, s.policy, workspace, agentpolicy.ProviderSource(model.Provider), model.Provider, model.ModelID)
+}
+
+func (s *Service) admitTurnModel(ctx context.Context, p Principal, model agentrt.ModelRef) error {
+	if err := s.admitModel(ctx, p.Workspace, model); err != nil {
+		return err
+	}
+	if s.accounts == nil {
+		return nil
+	}
+	return s.accounts.AdmitTurn(ctx, p, model.Provider, model.ModelID, model.Account)
+}
+
+func (s *Service) permittedChoices(ctx context.Context, workspace int64, choices []providers.Choice) ([]providers.Choice, error) {
+	out := make([]providers.Choice, 0, len(choices))
+	var denial error
+	offered := false
+	for _, c := range choices {
+		kept := make([]providers.ModelChoice, 0, len(c.Models))
+		for _, m := range c.Models {
+			offered = true
+			err := s.admitModel(ctx, workspace, agentrt.ModelRef{Provider: c.Provider, ModelID: m.ID})
+			switch {
+			case err == nil:
+				kept = append(kept, m)
+			case isPolicyDenied(err):
+				denial = err
+			default:
+				return nil, err
+			}
+		}
+		c.Models = kept
+		out = append(out, c)
+	}
+	if offered && denial != nil && !anyModel(out) {
+		return nil, denial
+	}
+	return out, nil
+}
+
+func anyModel(choices []providers.Choice) bool {
+	for _, c := range choices {
+		if len(c.Models) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func writeModelRefusal(w http.ResponseWriter, r *http.Request, err error) {
+	if denied, ok := agentpolicy.AsDenied(err); ok {
+		apierr.WriteError(w, denied.API())
+		return
+	}
+	if exceeded, ok := budgets.AsExceeded(err); ok {
+		apierr.WriteError(w, exceeded.API())
+		return
+	}
+	if errors.Is(err, ErrModelUnknown) {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeModelUnknown, "unknown model")
+		return
+	}
+	serverError(w, r, err)
+}
+
+func (s *Service) assistantModel(ctx context.Context, user, workspace int64, provider, modelID string) error {
+	if provider == "" {
+		return nil
+	}
+	err := s.usableModel(ctx, user, workspace, provider, modelID)
+	if errors.Is(err, ErrModelUnknown) {
+		return ErrAssistantRequest
+	}
+	return err
+}
+
+func isPolicyDenied(err error) bool {
+	_, denied := agentpolicy.AsDenied(err)
+	return denied
+}

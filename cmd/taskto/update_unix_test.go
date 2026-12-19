@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,3 +176,5 @@ func TestUpdateKilledAfterTheRevertIsBlockedAndNotRetried(t *testing.T) {
 		t.Error("the release that failed was tried again")
 	}
 }
+
+func jsonUnmarshal(s string, v any) error { return json.Unmarshal([]byte(s), v) }

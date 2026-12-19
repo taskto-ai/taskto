@@ -1,12 +1,17 @@
+//go:build unix
+
 package cliaccounts
 
 import (
+	"context"
 	"database/sql"
 	"reflect"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
+	"taskto.ai/taskto/internal/usageprices"
 )
 
 func tokensOf(t *testing.T, ev cliworker.Event) cliworker.Tokens {
@@ -233,5 +238,68 @@ func TestAChosenModelIsRecordedWithTheTurnsUsage(t *testing.T) {
 	rows := cliUsageRows(t, e, e.owner.id)
 	if len(rows) != 1 || rows[0].model != "opus" {
 		t.Fatalf("usage rows = %+v, want one for model opus", rows)
+	}
+}
+
+func storedModels(t *testing.T, e *turnEnv, engine string) []sql.NullString {
+	t.Helper()
+	rows, err := e.db.Query(`SELECT model FROM agent_usage_daily WHERE user_id = ? AND source = 'cli' AND engine = ?`, e.owner.id, engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []sql.NullString
+	for rows.Next() {
+		var m sql.NullString
+		if err := rows.Scan(&m); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func TestATurnIsRecordedUnderTheModelTheCLIReportedAndPricedByTheDefaults(t *testing.T) {
+	for _, requested := range []string{"default", "opus"} {
+		t.Run(requested, func(t *testing.T) {
+			e := newTurnEnv(t)
+			e.owner.connect(cliworker.Claude)
+			clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Reports: "claude-opus-5-5"})
+			events := e.turn(e.conversation(e.owner), turnBody{Turn: "priced", CLI: "claude", Model: requested, Prompt: "hello"})
+			if got := done(events).Status; got != cliworker.StatusOK {
+				t.Fatalf("done = %+v", done(events))
+			}
+			if got := storedModels(t, e, "claude"); len(got) != 1 || got[0].String != "claude-opus-5-5" {
+				t.Fatalf("stored models = %+v, want the model the CLI reported, not %q", got, requested)
+			}
+			month := time.Now().UTC().Format("2006-01")
+			est, err := usageprices.New(e.db).Estimate(context.Background(), e.ws, month, month)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if est.DefaultRows != 1 || est.UnpricedRows != 0 || est.EstimatedCost == "0" {
+				t.Fatalf("estimate = %+v, want the row priced by the defaults", est)
+			}
+		})
+	}
+}
+
+func TestATurnWhoseCLIReportsNoUsableModelIsRecordedUnderTheRequestedOne(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Claude)
+	clitest.WriteScenario(t, e.dirs(e.owner.id).Config(cliworker.Claude), clitest.Scenario{Reports: "unknown"})
+	e.turn(e.conversation(e.owner), turnBody{Turn: "fallback", CLI: "claude", Model: "opus", Prompt: "hello"})
+	if got := storedModels(t, e, "claude"); len(got) != 1 || got[0].String != "opus" {
+		t.Fatalf("stored models = %+v, want the requested model", got)
+	}
+}
+
+func TestACodexTurnIsRecordedUnderTheRequestedModelBecauseItsStreamNamesNone(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Codex)
+	e.turn(e.conversation(e.owner), turnBody{Turn: "codex", CLI: "codex", Model: "default", Prompt: "hello"})
+	got := storedModels(t, e, "codex")
+	if len(got) != 1 || got[0].String != "" {
+		t.Fatalf("stored models = %+v, want one row with no model name", got)
 	}
 }

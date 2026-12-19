@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/conversations"
 )
 
@@ -116,6 +118,12 @@ func (s *Service) assistantAction(name string) tool {
 				return nil, err
 			}
 			out, err = svc.AssistantAction(ctx, a, name, req.ID, req.Prompt, req.Seconds)
+		}
+		if denied, ok := agentpolicy.AsDenied(err); ok {
+			return nil, policyRefusal(denied)
+		}
+		if exceeded, ok := budgets.AsExceeded(err); ok {
+			return nil, budgetRefusal(exceeded)
 		}
 		if err != nil {
 			return nil, errInvalid("conversation request unavailable or refused")

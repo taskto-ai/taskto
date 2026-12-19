@@ -683,7 +683,15 @@ const (
 	CodeAgentPolicyChanged Code = "agent_policy_changed"
 	CodeAgentPolicyInvalid Code = "agent_policy_invalid"
 
+	CodeAgentPolicyModelDenied Code = "agent_policy_model_denied"
+
 	CodeAgentActivityRange Code = "agent_activity_range"
+
+	CodeBudgetExceeded      Code = "budget_exceeded"
+	CodeRoutineBudgetHit    Code = "routine_budget_exceeded"
+	CodeBudgetNoPrices      Code = "budget_no_prices"
+	CodeBudgetCapInvalid    Code = "budget_cap_invalid"
+	CodeBudgetMemberUnknown Code = "budget_member_unknown"
 
 	CodeAgentToolDenied        Code = "agent_tool_denied"
 	CodeAgentAllowAllDenied    Code = "agent_allow_all_denied"

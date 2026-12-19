@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -45,6 +46,8 @@ type attempt struct {
 	state      string
 	submission int64
 	held       claim
+
+	reservation *budgets.Reservation
 }
 
 type claim func(ctx context.Context, tx *sql.Tx) error
@@ -232,6 +235,8 @@ func (s *Service) settle(ctx context.Context, rt Runtime, a attempt) error {
 			return err
 		}
 		slog.Warn("conversations: recording the usage of a continued reply", "conversation", a.principal.Conversation, "err", err)
+	} else {
+		a.reservation.Release(context.Background())
 	}
 	_, err := s.transition(ctx, a, attemptAdmitted, attemptSettled, 0, true)
 	return err

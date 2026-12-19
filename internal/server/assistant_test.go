@@ -12,6 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/routines"
@@ -162,7 +163,7 @@ func TestAssistantRoutineWriteIsRefusedWhenRevokedBeforeItsTransaction(t *testin
 		}
 		svc := routines.New(d).WithClock(clock)
 		o.Routines = svc
-		o.Tools = agenttools.New(agenttools.Options{DB: d, Access: access.New(d, nil), Routines: svc})
+		o.Tools = agenttools.New(agenttools.Options{DB: d, Access: access.New(d, nil), Routines: svc, Policy: agentpolicy.New(d)})
 	})
 	code, made := s.browser(s.alice.cookie, "POST", fmt.Sprintf("/api/workspaces/%d/tokens", s.one), map[string]any{"name": "planner", "assistant": map[string]any{"open": "blocked", "routines": true}})
 	if code != 201 {

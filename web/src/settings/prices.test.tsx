@@ -42,6 +42,7 @@ const table: UsagePrices = {
   created_at: '2026-12-01T08:00:00.000Z',
   prices: [{ engine: 'openai', model: 'gpt-x', input: '0.075', output: '0.3', cache_read: null, cache_write: null }],
   history: [],
+  defaults: { currency: 'USD', checked: '2026-12-18', prices: [] },
 }
 
 const estimate: UsageEstimate = {
@@ -51,8 +52,12 @@ const estimate: UsageEstimate = {
   estimated_cost: '75.000000525',
   priced_rows: 1,
   priced_turns: 3,
+  default_rows: 0,
   unpriced_rows: 2,
   unpriced_turns: 5,
+  priced: [
+    { engine: 'openai', model: 'gpt-x', price_source: 'workspace', rows: 1, turns: 3, estimated_cost: '75.000000525' },
+  ],
   people: [
     {
       user_id: 7,
@@ -132,9 +137,7 @@ test('a workspace without prices says so and shows no cost', async () => {
       },
     },
   })
-  expect(
-    await screen.findByText('No prices yet. None are built in: add the models you want estimated costs for.'),
-  ).toBeTruthy()
+  expect(await screen.findByText('No prices yet. Add the models you want estimated costs for.')).toBeTruthy()
   expect(await screen.findByText('No usage was recorded in these months.')).toBeTruthy()
 })
 
@@ -194,4 +197,83 @@ test('usage with no person is its own Workspace row', async () => {
   const people = within(await screen.findByRole('table', { name: 'Estimated cost per person and month' }))
   expect(people.getByText('Workspace')).toBeTruthy()
   expect(people.queryByText('Former member')).toBeNull()
+})
+
+const defaults = {
+  currency: 'USD',
+  checked: '2026-12-18',
+  prices: [
+    { engine: 'claude', model: 'claude-opus-5-5', input: '4', output: '20', cache_read: '0.2', cache_write: '5' },
+  ],
+}
+
+const noVersion = { ...table, version: 0, currency: '', effective_from: '', created_at: '', prices: [], defaults }
+
+test('defaults are shown marked with the day they were checked, and saving them is an ordinary first version', async () => {
+  const calls = show({
+    [`GET ${path}`]: { body: noVersion },
+    [`PUT ${path}`]: { body: { ...table, version: 1, defaults } },
+  })
+  expect(await screen.findByText('Default, checked Dec 18, 2026, review before relying on it')).toBeTruthy()
+  expect(screen.getByDisplayValue('claude-opus-5-5')).toBeTruthy()
+  expect(screen.queryByText('No prices yet. Add the models you want estimated costs for.')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Save these defaults as the first version' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
+    version: 0,
+    currency: 'USD',
+    effective_from: '',
+    prices: defaults.prices,
+  })
+})
+
+test('the defaults can be edited or cleared before saving', async () => {
+  const calls = show({
+    [`GET ${path}`]: { body: noVersion },
+    [`PUT ${path}`]: { body: { ...table, version: 1, defaults } },
+  })
+  await screen.findByDisplayValue('claude-opus-5-5')
+  fireEvent.change(screen.getByDisplayValue('20'), { target: { value: '21' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Remove this model' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save these defaults as the first version' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ prices: [] })
+})
+
+test('once a version is saved the defaults are not offered again', async () => {
+  show({ [`GET ${path}`]: { body: { ...table, defaults } } })
+  await screen.findByDisplayValue('gpt-x')
+  expect(screen.queryByText(/Default, checked/)).toBeNull()
+  expect(screen.queryByDisplayValue('claude-opus-5-5')).toBeNull()
+})
+
+test('an estimate that used default prices says so and names the source of each priced model', async () => {
+  show({
+    [`GET ${path}`]: { body: noVersion },
+    [`GET ${path}/estimate`]: {
+      body: {
+        ...estimate,
+        default_rows: 2,
+        priced: [
+          {
+            engine: 'claude',
+            model: 'claude-opus-5-5',
+            price_source: 'default',
+            rows: 2,
+            turns: 3,
+            estimated_cost: '24',
+          },
+          { engine: 'openai', model: 'gpt-x', price_source: 'workspace', rows: 1, turns: 1, estimated_cost: '1' },
+        ],
+      },
+    },
+  })
+  expect(
+    await screen.findByText(
+      '2 rows are priced with default prices, checked Dec 18, 2026. Defaults cover only the days before your first saved version in Prices above.',
+    ),
+  ).toBeTruthy()
+  const priced = within(await screen.findByRole('table', { name: 'Priced usage by model' }))
+  expect(priced.getByText('Default')).toBeTruthy()
+  expect(priced.getByText('Your price')).toBeTruthy()
 })
