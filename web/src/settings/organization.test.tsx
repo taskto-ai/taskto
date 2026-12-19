@@ -29,9 +29,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const none: OrganizationState = { organization: null, workspaces: [], admins: [] }
+const none: OrganizationState = { organization: null, defaults: null, workspaces: [], admins: [] }
 const made: OrganizationState = {
   organization: { id: 1, name: 'Acme', created_at: '2026-12-18T09:00:00.000Z' },
+  defaults: { storage_quota_workspace: 0, storage_quota_user: 0, workspace_creation: 'anyone' },
   workspaces: [
     { id: 1, name: 'Home', in_organization: true },
     { id: 2, name: 'Finance', in_organization: false },
@@ -40,7 +41,11 @@ const made: OrganizationState = {
 }
 
 function show(state: OrganizationState, routes: Parameters<typeof fakeFetch>[0] = {}) {
-  const calls = fakeFetch({ [`GET ${path}`]: () => ({ body: state }), ...routes })
+  const calls = fakeFetch({
+    [`GET ${path}`]: () => ({ body: state }),
+    'GET /api/workspaces/1/server-settings': { body: { settings: [] } },
+    ...routes,
+  })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="organization" />)
   return calls
 }

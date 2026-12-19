@@ -216,6 +216,9 @@ var schemas = map[string]map[string]kind{
 	SCIMGroupMapped:  {"kind": oneOf("role", "space"), "mapping": oneOf("set", "removed")},
 	SCIMGroupApplied: {"added": number, "changed": number, "removed": number, "role_granted": number, "role_withdrawn": number, "skipped_manual": number},
 
+	DirectoryConnected:    {"provider": oneOf("google"), "replaced": boolean},
+	DirectoryDisconnected: {"provider": oneOf("google")},
+
 	AllDataExportStarted:   {},
 	DataExportStarted:      {},
 	WorkspaceExportStarted: {"spaces": number},
@@ -296,6 +299,7 @@ var schemas = map[string]map[string]kind{
 	RoutineAdminSet: {"user_id": number, "enabled": boolean},
 
 	UsagePricesChanged: {"version": number, "currency": currencyCode, "models": number, "effective_from": isoDate},
+	UsageBudgetChanged: {"workspace_default": boolean, "currency": currencyCode, "cleared": boolean, "unlimited": boolean},
 
 	OrganizationCreated:          {},
 	OrganizationWorkspaceAdded:   {},

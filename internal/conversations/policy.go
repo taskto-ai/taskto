@@ -8,6 +8,7 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/providers"
 )
 
@@ -74,6 +75,10 @@ func anyModel(choices []providers.Choice) bool {
 func writeModelRefusal(w http.ResponseWriter, r *http.Request, err error) {
 	if denied, ok := agentpolicy.AsDenied(err); ok {
 		apierr.WriteError(w, denied.API())
+		return
+	}
+	if exceeded, ok := budgets.AsExceeded(err); ok {
+		apierr.WriteError(w, exceeded.API())
 		return
 	}
 	if errors.Is(err, ErrModelUnknown) {

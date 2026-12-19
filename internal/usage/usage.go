@@ -329,6 +329,34 @@ func EachInWorkspace(ctx context.Context, q Queryer, workspace int64, from, to t
 	return rows.Err()
 }
 
+func (f Funding) WorkspacePaid() bool {
+	return f == FundingWorkspaceKey || f == FundingWorkspaceCLIAccount
+}
+
+func EachWorkspacePaid(ctx context.Context, q Queryer, workspace, user int64, from, to time.Time, each func(r Row) error) error {
+	if workspace < 1 || user < 1 || from.IsZero() || to.IsZero() || from.After(to) {
+		return errors.New("invalid daily usage range")
+	}
+	rows, err := q.QueryContext(ctx, `SELECT `+rowColumns+`
+		FROM agent_usage_daily WHERE workspace_id = ? AND user_id = ? AND day >= ? AND day <= ? AND funding IN (?, ?)
+		ORDER BY day, source, engine, model, funding`, workspace, user, from.UTC().Format("2006-01-02"), to.UTC().Format("2006-01-02"),
+		string(FundingWorkspaceKey), string(FundingWorkspaceCLIAccount))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		r, err := scanRow(rows)
+		if err != nil {
+			return err
+		}
+		if err := each(r); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
 func scanRow(rows *sql.Rows, lead ...any) (Row, error) {
 	var r Row
 	var model, funding string

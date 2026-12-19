@@ -22,6 +22,7 @@ import (
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/checklist"
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
@@ -143,7 +144,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 			return ok, err
 		},
 	}).Routes(mux, accounts)
-	usageprices.New(sqlDB).Routes(mux, accounts)
+	prices := usageprices.New(sqlDB)
+	prices.Routes(mux, accounts)
+	budgets.New(sqlDB, prices).Routes(mux, accounts)
 	desks := desk.New(sqlDB)
 	desks.Routes(mux, accounts)
 	spaces := access.New(sqlDB, accounts)
