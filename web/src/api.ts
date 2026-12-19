@@ -810,6 +810,7 @@ export type AuditEntry = {
   action: string
   actor_id: number | null
   actor_deleted: boolean
+  actor_kind: 'user' | 'provisioning'
   target_deleted: boolean
   actor: { name: string; email: string } | null
   target_type: string
@@ -1634,8 +1635,15 @@ export type SpaceUsage = {
   total: number
   limit: number
 }
-export type StorageReport = { quota: StorageLimits; total: number; spaces: SpaceUsage[] }
-export type MyStorage = { quota: StorageLimits; space: SpaceUsage | null }
+export type StorageSource = 'server' | 'organization'
+export type StorageSources = { workspace: StorageSource; user: StorageSource }
+export type StorageReport = {
+  quota: StorageLimits
+  quota_sources: StorageSources
+  total: number
+  spaces: SpaceUsage[]
+}
+export type MyStorage = { quota: StorageLimits; quota_sources: StorageSources; space: SpaceUsage | null }
 export const usagePath = (workspace: number) => `${ws(workspace)}/usage`
 
 export const exportPath = (workspace: number) => `${ws(workspace)}/export`

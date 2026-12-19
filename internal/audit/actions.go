@@ -162,10 +162,18 @@ const (
 	OrganizationWorkspaceRemoved = "organization_workspace_removed"
 	OrganizationAdminGranted     = "organization_admin_granted"
 	OrganizationAdminRemoved     = "organization_admin_removed"
+	OrganizationDefaultsChanged  = "organization_defaults_changed"
 
 	SCIMTokenCreated = "scim_token_created"
 	SCIMTokenRotated = "scim_token_rotated"
 	SCIMTokenRevoked = "scim_token_revoked"
+
+	SCIMUserCreated = "scim_user_created"
+	SCIMUserUpdated = "scim_user_updated"
+	SCIMUserRemoved = "scim_user_removed"
+	SCIMUserAdopted = "scim_user_adopted"
+	SCIMUserEnabled = "scim_user_enabled"
+	SCIMSyncRefused = "scim_sync_refused"
 
 	AgentPolicyChanged = "agent_policy_changed"
 )
