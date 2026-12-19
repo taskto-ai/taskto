@@ -181,8 +181,8 @@ describe('screens', () => {
       (m) => `${m[2]}/${m[1]}`,
     )
     expect(tabs.length).toBeGreaterThan(0)
-    const notServedByTheBinary = ['settings/computers']
-    expect(SETTINGS_TABS).toEqual(tabs.filter((tab) => !notServedByTheBinary.includes(tab)))
+    const notCapturedForEveryMember = ['settings/computers', 'settings/organization-members']
+    expect(SETTINGS_TABS).toEqual(tabs.filter((tab) => !notCapturedForEveryMember.includes(tab)))
   })
 
   it('lists, for each screen, exactly the sizes and themes it is captured at', () => {

@@ -4,8 +4,8 @@ Every tool an agent can call has one **class**. A class says what kind of thing 
 so that a workspace's agent policy can allow or deny a whole kind of tool at once instead of
 tool by tool. This note lists the classes, says where each tool's class is kept, gives the
 tables, and then describes [the policy](#the-workspace-policy) and its one check, `Admit`.
-Nothing calls `Admit` yet, so neither the classes nor the policy change what an agent does
-today: [agent-safety.md](agent-safety.md) says what already limits agents today.
+The tool classes and the `allow_all` limit are enforced ([below](#what-is-enforced)); the model
+and space limits are not yet. [agent-safety.md](agent-safety.md) says what else limits agents.
 
 ## The classes
 
@@ -260,12 +260,42 @@ never allows more, and a saved policy leaves a member's refusal of a space they 
 it was. A refusal for a space the person cannot read stays `not found`, not `space_denied`:
 the caller checks access first and asks the policy only for what the person may reach.
 
-No call site asks `Admit` yet. Wiring it in comes in later changes, in this order: the model
-sites and the turn-time check, the tool calls and the `allow_all` ceiling, then the spaces.
+### What is enforced
+
+The policy is read from the database at each call, never kept across one, so a change applies
+from the next call. A call that already passed its check is not recalled. When the policy can't
+be read, the call is refused (nothing is allowed on a guess).
+
+- **Denied tool classes.** `agenttools.Service.CallContent` asks `Admit` with the tool's class
+  before anything runs (`internal/agenttools/policy.go`), for every surface that reaches it: the
+  sidecar's tools socket, `/mcp`, `/cli-mcp`, a paired computer's tools and an assistant's token.
+  A refusal is `403 agent_tool_denied` with the class, runs nothing and writes nothing. A
+  delegated child's `ask_question`, which does not go through `CallContent`, is checked the same
+  way, and so is a workspace connector's action (class `external`) and the `cli_turn` call, which
+  starts a coding agent (class `external`). A paired computer's tools are checked first, in
+  the admission itself (`agenttools.AdmitToolClass` in `cliaccounts.NodeTools`), before the owner
+  is asked to approve a change, so a denied call writes no approval. A tool with no class is refused while a policy is on,
+  and a test calls every registered tool under a policy that denies every class.
+- **Offered lists.** `tools/list` of every MCP server (`/mcp`, `/cli-mcp`, a computer's, an
+  assistant's) leaves out the tools of a denied class, so a client does not see what it can't
+  call, and a workspace whose policy can't be read lists nothing. The built-in agent (the sidecar)
+  still has every tool registered in its prompt: a denied call is refused with the code above and
+  the model sees the refusal.
+- **`allow_all`.** The effective permission of a conversation is the stricter of the owner's
+  choice and the policy. Under `never` the owner's `PATCH` to `allow_all` is refused with
+  `403 agent_allow_all_denied` and nothing is stored; a conversation that already had
+  `allow_all` keeps the stored value and is asked as `ask` at its next CLI turn
+  (`cliaccounts.conversationPermissions`, which every turn and every account switch reads), at a
+  paired computer's tool admission (`admitNodeCall`) and so in the worker, which takes its
+  permission from the turn. A turn already running is not recalled. Antigravity, which can only
+  run with `allow_all`, is refused under `never` with its own notice code,
+  `agent_antigravity_denied`, which the sidecar translates.
 
 ## Not covered yet
 
-- Nothing calls `Admit` yet, so a class changes nothing a tool does today.
+- The sidecar's own tool list is not filtered per workspace: a denied tool is refused at the
+  call, not hidden from the model.
+- The model limits and the space limits are not asked by any call site yet.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They
   ask the owner by `cli_permissions` ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)),
   and a turn on a CLI is the one `cli_turn` call.

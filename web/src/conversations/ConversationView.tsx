@@ -38,6 +38,7 @@ import { NodeWaitOffer } from './NodeWaitOffer'
 import './Conversations.css'
 import { EffortChip, effortSupported } from './EffortChip'
 import { GuestNotice } from './GuestNotice'
+import { HeldPartsNotice } from './HeldPartsNotice'
 import { type History, useHistory } from './history'
 import { KeyRequest } from './KeyRequest'
 import { hasModelChoices, ModelPicker, type ModelProvider, type ModelRef } from './ModelPicker'
@@ -371,6 +372,16 @@ export function ConversationView({
           )}
           {meta.data?.id === id && readOnly && !unreadable && !refused && (
             <GuestNotice key={base} conversation={meta.data} base={base} backHref={backHref} onChanged={onChanged} />
+          )}
+          {meta.data?.id === id && !readOnly && meta.data.held_parts_pending && !unreadable && !refused && (
+            <HeldPartsNotice
+              key={base}
+              base={base}
+              onChanged={() => {
+                meta.reload()
+                onChanged()
+              }}
+            />
           )}
           {modelFailed && (
             <Notice

@@ -761,6 +761,12 @@ export type AuthOrganizationWorkspace = {
   in_organization: boolean
 }
 
+export type AuthOrganizationWorkspaceView = {
+  id: number
+  name: string
+  members: number
+}
+
 export type AuthUser = {
   id: number
   email: string
@@ -1112,6 +1118,7 @@ export type Conversation = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
 }
 
 export type ConversationDetail = {
@@ -1128,6 +1135,7 @@ export type ConversationDetail = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
   excerpt?: string
 }
 
@@ -1157,6 +1165,7 @@ export type ConversationListItem = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
   running: boolean
   pending_questions: number
   model: ConversationsModelRef | null
@@ -1733,6 +1742,7 @@ export type Me = {
   workspaces: Workspace[]
   can_create_workspace: boolean
   is_operator: boolean
+  is_org_admin: boolean
   computers: boolean
   session: string
 }
@@ -1878,10 +1888,19 @@ export type OrganizationAdmin = {
   granted_at: string
 }
 
+export type OrganizationMembers = {
+  members: Member[]
+}
+
 export type OrganizationState = {
   organization: AuthOrganization | null
   workspaces: AuthOrganizationWorkspace[]
   admins: OrganizationAdmin[]
+}
+
+export type OrganizationView = {
+  organization: AuthOrganization
+  workspaces: AuthOrganizationWorkspaceView[]
 }
 
 export type PaymentLinkOutcomes = {

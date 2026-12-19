@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/apps"
@@ -43,12 +44,18 @@ type fixture struct {
 	userA, userB   int64
 	spaceA, spaceB int64
 	endpoint       http.Handler
+	policy         *agentpolicy.Service
 	browserTools   []string
 	noTokenTools   []string
 	definitions    map[string]agenttools.Definition
 }
 
 func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	return newFixtureWith(t, nil)
+}
+
+func newFixtureWith(t *testing.T, gate agentpolicy.Gate) *fixture {
 	t.Helper()
 	ctx := context.Background()
 	sqlDB, err := db.Open(ctx, filepath.Join(t.TempDir(), db.FileName))
@@ -59,7 +66,10 @@ func newFixture(t *testing.T) *fixture {
 	if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{db: sqlDB, definitions: map[string]agenttools.Definition{}}
+	f := &fixture{db: sqlDB, definitions: map[string]agenttools.Definition{}, policy: agentpolicy.New(sqlDB)}
+	if gate == nil {
+		gate = f.policy
+	}
 	scalar := func(q string, args ...any) int64 {
 		t.Helper()
 		var v int64
@@ -104,7 +114,7 @@ func newFixture(t *testing.T) *fixture {
 	f.kb = knowledge.New(t.TempDir(), knowledge.Options{})
 	f.tools = agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Knowledge: f.kb, Boards: boards.New(sqlDB, spaces), Apps: apps.New(sqlDB, spaces),
-		Integrations: integrations.NewStore(sqlDB, key), Skills: skills.New(sqlDB, spaces),
+		Integrations: integrations.NewStore(sqlDB, key), Skills: skills.New(sqlDB, spaces), Policy: gate,
 	})
 	accounts := auth.New(sqlDB, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}})
 	f.endpoint = New("test", accounts, f.tools)

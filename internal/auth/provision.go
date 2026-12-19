@@ -77,22 +77,28 @@ func provisionedUser(ctx context.Context, q querier, workspaceID, userID int64) 
 	return p, err
 }
 
+const (
+	countProvisioned        = `SELECT count(*) ` + provisionedFrom
+	countProvisionedByEmail = countProvisioned + ` AND u.email = ?`
+	listProvisioned         = `SELECT ` + provisionedColumns + ` ` + provisionedFrom + ` ORDER BY u.id LIMIT ? OFFSET ?`
+	listProvisionedByEmail  = `SELECT ` + provisionedColumns + ` ` + provisionedFrom + ` AND u.email = ? ORDER BY u.id LIMIT ? OFFSET ?`
+)
+
 func (s *Service) ProvisionedUsers(ctx context.Context, workspaceID int64, email string, offset, limit int) (ProvisionedPage, error) {
-	where, args := provisionedFrom, []any{workspaceID}
+	count, list, args := countProvisioned, listProvisioned, []any{workspaceID}
 	if email != "" {
 		normalized, _ := normalizeEmail(email)
-		where += ` AND u.email = ?`
+		count, list = countProvisionedByEmail, listProvisionedByEmail
 		args = append(args, normalized)
 	}
 	var page ProvisionedPage
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) `+where, args...).Scan(&page.Total); err != nil {
+	if err := s.db.QueryRowContext(ctx, count, args...).Scan(&page.Total); err != nil {
 		return page, err
 	}
 	if limit <= 0 {
 		return page, nil
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+provisionedColumns+` `+where+` ORDER BY u.id LIMIT ? OFFSET ?`,
-		append(args, limit, offset)...)
+	rows, err := s.db.QueryContext(ctx, list, append(args, limit, offset)...)
 	if err != nil {
 		return page, err
 	}
@@ -124,8 +130,6 @@ func directoryStateOf(ctx context.Context, tx *sql.Tx, workspaceID, userID int64
 		workspaceID, userID, workspaceID, userID, workspaceID, userID, workspaceID, userID).Scan(&st.known, &st.listed, &st.member, &st.manual)
 	return st, err
 }
-
-func (st directoryState) managed() bool { return st.listed && !st.manual }
 
 func cleanAttributes(email, name string) (string, string, error) {
 	normalized, ok := normalizeEmail(email)

@@ -81,6 +81,9 @@ test('settings discovery follows the member, admin and operator gates', () => {
     ...ids('server', server),
   ])
   expect(settings({ ...me, is_operator: true }, member)).toEqual(ids('settings', personal))
+  expect(settings({ ...me, is_org_admin: true }, member)).toEqual(
+    ids('settings', [...personal.slice(0, -2), 'organization-members', ...personal.slice(-2)]),
+  )
 })
 
 test('settings and sidebar names and former names are searchable in both locales', async () => {

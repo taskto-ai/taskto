@@ -46,6 +46,7 @@ const HELP: Partial<Record<Tab, Key>> = {
   capacity: 'settings.capacity.intro',
   workspaces: 'settings.workspaceDirectory.intro',
   organization: 'settings.organization.intro',
+  'organization-members': 'settings.organization.membersIntro',
   email: 'settings.server.intros.email',
   signin: 'settings.server.intros.signin',
   retention: 'settings.server.intros.retention',
