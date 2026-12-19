@@ -191,7 +191,7 @@ func TestProbe(t *testing.T) {
 	}
 	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
 	must(t, err)
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	var line [4096]byte
 	var n uint32
 	if status := windows.NtQueryInformationProcess(h, processCommandLineInformation, unsafe.Pointer(&line[0]), uint32(len(line)), &n); status == nil {

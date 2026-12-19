@@ -74,6 +74,7 @@ func (r *Reservation) Release(ctx context.Context) {
 		r.id, r.workspace, r.user, r.token); err != nil {
 		slog.Warn("budgets: releasing a reservation", "err", err)
 	}
+	r.s.alert(ctx, r.workspace, r.user)
 }
 
 func (r *Reservation) Unknown(ctx context.Context) {
@@ -202,6 +203,8 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 		return nil, err
 	}
 	if new(big.Int).Add(spend.Cost, reserved).Cmp(capScaled(micro)) >= 0 {
+		_ = tx.Rollback()
+		s.alert(ctx, t.Workspace, t.User)
 		return nil, &ExceededError{Cap: currency.FormatPrice(micro), Currency: spend.Currency, Resets: usageprices.MonthStart(now).AddDate(0, 1, 0).Format(dayFormat)}
 	}
 	token, err := newToken()

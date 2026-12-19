@@ -243,6 +243,31 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			return nil, Target{}, false, err
 		}
 		return map[string]string{"title": title, "reason": reason}, Target{Section: "conversations", Item: "routines:" + strconv.FormatInt(n.ref.Routine, 10)}, true, nil
+	case KindBudgetReached, KindBudgetMemberReached:
+		if n.ref.Percent != 80 && n.ref.Percent != 100 {
+			return nil, Target{}, false, nil
+		}
+		params := map[string]string{"percent": strconv.FormatInt(n.ref.Percent, 10)}
+		if n.kind == KindBudgetMemberReached {
+			var name string
+			err := r.s.db.QueryRowContext(ctx, `SELECT u.name FROM memberships admin
+				JOIN memberships m ON m.workspace_id = admin.workspace_id JOIN users u ON u.id = m.user_id
+				WHERE admin.workspace_id = ? AND admin.user_id = ? AND admin.role = 'admin' AND m.user_id = ?`,
+				n.workspaceID, r.userID, n.ref.User).Scan(&name)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, Target{}, false, nil
+			}
+			if err != nil {
+				return nil, Target{}, false, err
+			}
+			params["name"] = name
+		} else {
+			var member bool
+			if err := r.s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?)`, n.workspaceID, r.userID).Scan(&member); err != nil || !member {
+				return nil, Target{}, false, err
+			}
+		}
+		return params, Target{Section: "home"}, true, nil
 	case KindRoutineFinished, KindRoutineFailed:
 		var title string
 		var note sql.NullString

@@ -1,6 +1,7 @@
 package nodefolders
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"unsafe"
@@ -19,8 +20,8 @@ const (
 )
 
 func ntFailure(err error) error {
-	status, ok := err.(windows.NTStatus)
-	if !ok {
+	var status windows.NTStatus
+	if !errors.As(err, &status) {
 		return err
 	}
 	if uint32(status) == ntStatusNameCollision {

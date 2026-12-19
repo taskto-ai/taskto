@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/browser"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/capacity"
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
@@ -319,6 +320,8 @@ func Roots() []Root {
 		root[ReleaseNotes]("ReleaseNotes"),
 		root[search.PaletteResults]("SearchPalette"),
 		root[usageprices.Table]("UsagePrices"),
+		root[budgets.Overview]("BudgetOverview"),
+		root[budgets.Mine]("BudgetMine"),
 		root[usageprices.Change]("UsagePricesChange"),
 		root[usageprices.Estimate]("UsageEstimate"),
 	}

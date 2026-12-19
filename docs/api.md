@@ -8366,6 +8366,65 @@ takes effect, and the estimate's notice about rows priced with them says only th
 shows the defaults, marked with the day they
 were checked, for a workspace with no version, and saving them is an ordinary `PUT` (audited as any other).
 
+## Monthly spending caps
+
+An admin's monthly cap per person, in the currency of the workspace's price table, and a default for
+members with none of their own ([how it is enforced](budgets.md)). An amount is plain decimal text from `0` to
+`1000000` with at most 6 decimals. Spend is the estimated cost of the UTC month of the turns the workspace
+pays for (a workspace key or a shared CLI account), never a personal login or provider or a paired
+computer, and never the provider's bill; turns on a model with no price are counted as `unpriced_turns` and
+never refused. A turn on `default` or no model, which a CLI turn often is, is priced at its engine's
+highest-priced model (or the shared account's pinned one) for the check. All of these answer for the workspace in the path only, with a browser session (an access
+token is `token_refused`).
+
+### `GET /api/workspaces/{workspace}/budgets`
+
+Admins. The month, the day it resets and every member (at most 5000: `truncated` is `true` when the list was
+cut, so a workspace with more members is never shown as complete) with their own cap (`cap`, null when none),
+`unlimited` (`true` for a person an admin exempted from the workspace default), the cap that applies
+(`effective_cap`: their own, else the workspace default, null for an exempted person) and their spend so far.
+
+```json
+{
+  "currency": "USD", "month": "2026-12", "resets": "2027-01-01", "default": "50",
+  "people": [
+    {"user_id": 7, "name": "Bob", "cap": "20", "unlimited": false, "effective_cap": "20", "spent": "12.3456", "priced_turns": 41, "unpriced_turns": 2}
+  ],
+  "truncated": false
+}
+```
+
+Until the workspace has a price table, `currency` is the [default prices'](#default-prices) and `spent` is priced
+with them; a cap can be set only once the workspace has a table of its own.
+
+### `PUT /api/workspaces/{workspace}/budgets/default` and `PUT /api/workspaces/{workspace}/budgets/people/{user}`
+
+Admins. Body `{"amount": "50"}`: sets the workspace default or a member's own cap (`0` refuses every
+workspace-funded turn) and answers `200` with the new overview. `409 budget_no_prices` when the workspace has
+no price table, `400 budget_cap_invalid` for another amount, `404 budget_member_unknown` when the person
+isn't a member of this workspace. A member's body may instead be `{"unlimited": true}` (with no amount): **no
+cap** for that person, who is then never refused whatever the workspace default says; `400 budget_cap_invalid`
+for it on the default or with an amount, and removing the person's cap (below) puts the default back. Audited as `usage_budget_changed` in the same transaction, without the
+amount ([audit log](audit.md)); a refused request records nothing.
+
+### `DELETE /api/workspaces/{workspace}/budgets/default` and `DELETE /api/workspaces/{workspace}/budgets/people/{user}`
+
+Admins. Removes a cap (a person with none falls back to the default) and answers `200` with the new overview,
+audited the same way. Removing a cap that isn't there changes and records nothing.
+
+### `GET /api/workspaces/{workspace}/budgets/me`
+
+Any member, only their own numbers: the cap that applies (`cap`, null when none), `spent`, `remaining`
+(never below `0`, null with no cap), the month, the day it resets and their priced and unpriced turns.
+
+### Alerts
+
+When a person's spend reaches 80% and then 100% of their cap, they and the workspace's admins get an inbox
+notification (`budget_reached`, and `budget_member_reached` for the admins), once per person, month and
+threshold (`usage_budget_alerts`); it carries the percentage and, for an admin, the person's name, never an
+amount or any content. It is worked out when a turn's reservation is released and when a turn is refused, and
+writes only when a threshold not yet sent has been reached.
+
 ## Agent policy
 
 A workspace's agent policy: what its admins deny its agents ([agent-policy.md](agent-policy.md#the-workspace-policy)

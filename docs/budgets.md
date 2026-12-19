@@ -110,10 +110,16 @@ guarantee against the bill.
 
 ## Who can change a cap
 
-Setting and removing caps is `budgets.Service.SetCap` and `ClearCap`: an amount from `0` to
+Admins, with a browser session, through [the routes](api.md#monthly-spending-caps): an amount from `0` to
 `1000000` with at most 6 decimals (`0` refuses every workspace-funded turn), refused with
 `409 budget_no_prices` until the workspace has a price table, and audited as
-`usage_budget_changed` in the same transaction. `SetUnlimited` gives one person **no cap**: a row
-with no amount that overrides the workspace default for them (it can't be given to the default
-itself, which is removed instead), audited with `unlimited` set; clearing the person's row puts
-the default back. A cap row goes with its person or workspace.
+`usage_budget_changed` in the same transaction, without the amount. `SetUnlimited` gives one person
+**no cap**: a row with no amount that overrides the workspace default for them (it can't be given to
+the default itself, which is removed instead), audited with `unlimited` set; clearing the person's row
+puts the default back. A cap row goes with its person or workspace. A member reads only their own cap and spend (`GET .../budgets/me`).
+
+## Alerts
+
+The first time a month a person's estimated spend reaches 80% and 100% of their cap, the person and the
+workspace's admins get an inbox notification (`budget_reached`, `budget_member_reached`); `usage_budget_alerts`
+keeps each one sent, for as long as usage is kept. A cap of `0` sends none.
