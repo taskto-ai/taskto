@@ -344,13 +344,13 @@ func TestEnginesAreAClosedSetNeverAMembersChosenName(t *testing.T) {
 	}
 }
 
-func TestTheReplySaysRefusalsAreNotRecordedYet(t *testing.T) {
+func TestTheReplySaysRefusalsAreRecorded(t *testing.T) {
 	w := newWorld(t)
-	if r := w.report("2026-12-17", "2026-12-17"); r.DenialsRecorded {
-		t.Fatal("the reply says refusals are recorded before any place records them")
+	if r := w.report("2026-12-17", "2026-12-17"); !r.DenialsRecorded {
+		t.Fatal("the reply says refusals are not recorded")
 	}
 	body, err := json.Marshal(w.report("2026-12-17", "2026-12-17"))
-	if err != nil || !strings.Contains(string(body), `"denials_recorded":false`) {
+	if err != nil || !strings.Contains(string(body), `"denials_recorded":true`) {
 		t.Fatalf("body = %s, %v", body, err)
 	}
 }

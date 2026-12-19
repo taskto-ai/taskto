@@ -2,11 +2,35 @@ package policytest
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 
+	"taskto.ai/taskto/internal/agentactivity"
 	"taskto.ai/taskto/internal/agentpolicy"
 )
+
+func Recording(db *sql.DB) *agentpolicy.Service {
+	return agentpolicy.New(db).WithRecorder(agentactivity.New(db))
+}
+
+func Denials(t testing.TB, db *sql.DB, user int64, rule agentpolicy.Reason) int64 {
+	t.Helper()
+	var n int64
+	if err := db.QueryRowContext(context.Background(), `SELECT COALESCE(SUM(count), 0) FROM agent_activity_daily WHERE kind = 'denial' AND user_id = ? AND name = ?`, user, string(rule)).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func AllDenials(t testing.TB, db *sql.DB) int64 {
+	t.Helper()
+	var n int64
+	if err := db.QueryRowContext(context.Background(), `SELECT COALESCE(SUM(count), 0) FROM agent_activity_daily WHERE kind = 'denial'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
 
 func Put(t testing.TB, svc *agentpolicy.Service, workspace, admin int64, deniedClasses []string, allowAll string) {
 	t.Helper()

@@ -1,0 +1,51 @@
+{
+  "settings": {
+    "agentActivity": {
+      "help": "Contagens do que os agentes de cada membro fizeram. Nunca títulos, instruções, respostas ou argumentos.",
+      "refresh": "Atualizar",
+      "unknown": "Não medido",
+      "range": {
+        "label": "Período",
+        "days_one": "Último {count} dia",
+        "days_other": "Últimos {count} dias",
+        "days_many": "Últimos {count} dias"
+      },
+      "members": {
+        "title": "Membros",
+        "empty": "Nenhuma atividade de agentes neste período.",
+        "name": "Membro",
+        "turns": "Respostas",
+        "input": "Tokens de entrada",
+        "output": "Tokens de saída",
+        "tools": "Chamadas de ferramentas",
+        "refused": "Recusadas",
+        "routines": "Rotinas",
+        "routinesState": "{active} ativas, {paused} pausadas"
+      },
+      "refused": {
+        "title": "Chamadas recusadas",
+        "help": "Chamadas e modelos que os limites de agentes deste espaço de trabalho recusaram, por regra.",
+        "none": "Nada foi recusado neste período.",
+        "notRecorded": "Este servidor não registra chamadas recusadas, então nenhuma é mostrada.",
+        "rule": "Regra",
+        "count": "Vezes"
+      },
+      "rules": {
+        "tool_class_denied": "Um tipo de ferramenta estava bloqueado",
+        "model_not_allowed": "O modelo não estava na lista",
+        "personal_provider_denied": "Um serviço de IA pessoal estava bloqueado",
+        "personal_cli_denied": "Uma entrada pessoal nos agentes de programação estava bloqueada",
+        "allow_all_never": "Agir sem perguntar foi recusado",
+        "space_denied": "Um espaço estava bloqueado"
+      },
+      "tools": {
+        "title": "Ferramentas usadas",
+        "help": "Quantas vezes cada ferramenta rodou neste período, para todos juntos.",
+        "none": "Nenhuma ferramenta rodou neste período.",
+        "tool": "Ferramenta",
+        "calls": "Chamadas"
+      },
+      "privacy": "Os membros são avisados de que quem administra vê essas contagens."
+    }
+  }
+}

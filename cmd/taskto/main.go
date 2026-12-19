@@ -73,6 +73,8 @@ var version = "dev"
 
 const keepArg = "keep"
 
+const activityFlushEvery = 5 * time.Second
+
 func main() {
 	if runtime.GOOS == "windows" {
 		os.Exit(windowsCommand(os.Args[1:]))
@@ -284,15 +286,21 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		<-auditDone
 	}()
 
+	activity := agentactivity.New(sqlDB).Coalescing()
 	activityCtx, stopActivity := context.WithCancel(ctx)
-	activityDone := make(chan struct{})
+	var activityRuns sync.WaitGroup
+	activityRuns.Add(2)
 	go func() {
-		defer close(activityDone)
-		agentactivity.New(sqlDB).Retain(activityCtx, time.Hour)
+		defer activityRuns.Done()
+		activity.Retain(activityCtx, time.Hour)
+	}()
+	go func() {
+		defer activityRuns.Done()
+		activity.FlushEvery(activityCtx, activityFlushEvery)
 	}()
 	defer func() {
 		stopActivity()
-		<-activityDone
+		activityRuns.Wait()
 	}()
 
 	kb := knowledge.New(cfg.DataDir, knowledge.Options{
@@ -393,7 +401,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	routineSvc := routines.New(sqlDB)
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
-	policy := agentpolicy.New(sqlDB)
+	policy := agentpolicy.New(sqlDB).WithRecorder(activity)
 	cliAccounts.SetPolicy(policy)
 	spendCaps := budgets.New(sqlDB, usageprices.New(sqlDB))
 	cliAccounts.SetBudgets(spendCaps)
@@ -608,6 +616,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			settings.BindLive(consumers)
 		},
 		Notifications:     notifier,
+		Activity:          activity,
 		Routines:          routineSvc,
 		Records:           recordStore,
 		Scheduler:         scheduler,

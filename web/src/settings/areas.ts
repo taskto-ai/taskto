@@ -43,6 +43,8 @@ export type Tab =
   | 'status'
   | 'capacity'
   | 'prices'
+  | 'agent-policy'
+  | 'agent-activity'
   | 'workspaces'
   | 'organization'
   | 'organization-members'
@@ -202,6 +204,14 @@ export const TABS: readonly TabInfo[] = [
     parent: 'providers',
   },
   { tab: 'storage', label: 'settings.scope.workspaceStorage', area: 'admin', group: 'settings.groups.features' },
+  { tab: 'agent-policy', label: 'settings.tabs.agentPolicy', area: 'admin', group: 'settings.groups.features' },
+  {
+    tab: 'agent-activity',
+    label: 'settings.tabs.agentActivity',
+    area: 'admin',
+    group: 'settings.groups.features',
+    parent: 'agent-policy',
+  },
   { tab: 'integrations', label: 'settings.tabs.integrations', area: 'admin', group: 'settings.groups.integrations' },
   {
     tab: 'integration-approvals',
@@ -275,6 +285,8 @@ export const SUBTAB_LABELS: Partial<Record<Tab, Key>> = {
   dictation: 'settings.tabs.dictation',
   voice: 'settings.tabs.voice',
   prices: 'settings.tabs.prices',
+  'agent-policy': 'settings.tabs.agentPolicySubtab',
+  'agent-activity': 'settings.tabs.agentActivitySubtab',
   password: 'settings.tabs.passwordSubtab',
   sessions: 'settings.tabs.sessions',
   tokens: 'settings.tabs.tokens',

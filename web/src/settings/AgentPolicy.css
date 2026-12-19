@@ -1,0 +1,12 @@
+@layer screens {
+  .agent-policy-form {
+    display: grid;
+    gap: var(--space-5);
+    max-inline-size: 44rem;
+  }
+
+  .agent-policy-group {
+    display: grid;
+    gap: var(--space-3);
+  }
+}

@@ -50,6 +50,8 @@ const workspaceTabs = [
   'voice',
   'prices',
   'storage',
+  'agent-policy',
+  'agent-activity',
   'integrations',
   'integration-approvals',
   'integration-events',

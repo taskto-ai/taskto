@@ -464,6 +464,8 @@ func (s *Service) allowAllAdmitted(w http.ResponseWriter, r *http.Request, works
 		return false
 	}
 	if !d.Allowed {
+		user, _ := caller(r)
+		agentpolicy.Refused(r.Context(), s.policy, workspace, user, d.Reason)
 		apierr.Write(w, http.StatusForbidden, apierr.CodeAgentAllowAllDenied, "this workspace's agent policy doesn't let anyone allow everything in a conversation")
 		return false
 	}
@@ -865,6 +867,9 @@ func (s *Service) catalogDefaults(ctx context.Context, workspace, user int64) (o
 		return nil, nil, err
 	}
 	allowed, err := s.permittedChoices(ctx, workspace, choices)
+	if denied, ok := agentpolicy.AsDenied(err); ok {
+		agentpolicy.Refused(ctx, s.policy, workspace, user, denied.Reason)
+	}
 	if err != nil {
 		return nil, nil, err
 	}

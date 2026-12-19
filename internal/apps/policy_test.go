@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/apierr"
 	spendcap "taskto.ai/taskto/internal/budgets"
 )
 
 func (w *world) allowOnly(workspace int64, models ...string) {
 	w.e.t.Helper()
-	service := agentpolicy.New(w.e.db)
+	service := policytest.Recording(w.e.db)
 	none, off := []string{}, false
 	keep := agentpolicy.AllowAllOwnerMay
 	spaces := []agentpolicy.SpaceRef{}
@@ -40,7 +41,13 @@ func TestAConsentToADeniedModelIsRefusedWithTheCode(t *testing.T) {
 	if c.rows() != 0 || c.audited() != 0 {
 		t.Fatalf("%d consents and %d audit rows after a refusal", c.rows(), c.audited())
 	}
+	if got := policytest.Denials(t, c.e.db, c.alice.id, agentpolicy.ReasonModel); got != 1 {
+		t.Fatalf("a refused consent recorded %d denials, want 1", got)
+	}
 	expect(t, c.grant(c.alice, mine(c.alice, "own"), "large"), http.StatusOK)
+	if got := policytest.AllDenials(t, c.e.db); got != 1 {
+		t.Fatalf("an allowed consent recorded a denial: %d in all", got)
+	}
 }
 
 func TestAConsentOfAnotherWorkspaceIsNotBoundByThisWorkspacesPolicy(t *testing.T) {
@@ -63,6 +70,9 @@ func TestAnAppTurnOnAModelDeniedAfterConsentFailsWithTheCodeAndSendsNothing(t *t
 	}
 	if a.turns.called() != 0 || a.turnRows() != 0 {
 		t.Fatalf("%d calls and %d rows for a denied model", a.turns.called(), a.turnRows())
+	}
+	if got := policytest.Denials(t, a.e.db, a.alice.id, agentpolicy.ReasonModel); got != 1 {
+		t.Fatalf("a refused app turn recorded %d denials, want 1", got)
 	}
 }
 

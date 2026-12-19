@@ -32,7 +32,7 @@ func TestProviderSourceFollowsTheProviderIDsNamespace(t *testing.T) {
 
 func TestAdmitModelAsksForTheModelsNameAndSourceInTheWorkspace(t *testing.T) {
 	a := &fixed{decision: Decision{Allowed: true}}
-	if err := AdmitModel(t.Context(), a, 4, SourcePersonalCLI, "cli-claude", "opus"); err != nil {
+	if err := AdmitModel(t.Context(), a, 0, 4, SourcePersonalCLI, "cli-claude", "opus"); err != nil {
 		t.Fatal(err)
 	}
 	want := Request{Workspace: 4, Kind: KindModelUse, Model: "cli-claude/opus", Source: SourcePersonalCLI}
@@ -43,7 +43,7 @@ func TestAdmitModelAsksForTheModelsNameAndSourceInTheWorkspace(t *testing.T) {
 
 func TestADenialIsADeniedErrorWithItsReasonAndAForbiddenAPIError(t *testing.T) {
 	a := &fixed{decision: Decision{Reason: ReasonModel}}
-	err := AdmitModel(t.Context(), a, 1, SourceServer, "acme", "x")
+	err := AdmitModel(t.Context(), a, 0, 1, SourceServer, "acme", "x")
 	denied, ok := AsDenied(err)
 	if !ok || denied.Reason != ReasonModel {
 		t.Fatalf("err = %v", err)
@@ -56,7 +56,7 @@ func TestADenialIsADeniedErrorWithItsReasonAndAForbiddenAPIError(t *testing.T) {
 
 func TestAPolicyThatCannotBeReadRefusesAndIsNotADenial(t *testing.T) {
 	boom := errors.New("read failed")
-	err := AdmitModel(t.Context(), &fixed{err: boom}, 1, SourceServer, "acme", "x")
+	err := AdmitModel(t.Context(), &fixed{err: boom}, 0, 1, SourceServer, "acme", "x")
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v", err)
 	}
@@ -90,7 +90,7 @@ func TestAMissingPolicyRefusesInsteadOfAllowing(t *testing.T) {
 	if err := UsableModel(t.Context(), nil, 1, 1, "acme", "x"); !errors.Is(err, ErrNoPolicy) {
 		t.Fatalf("UsableModel with no policy = %v, want ErrNoPolicy", err)
 	}
-	if err := AdmitModel(t.Context(), nil, 1, SourceServer, "acme", "x"); !errors.Is(err, ErrNoPolicy) {
+	if err := AdmitModel(t.Context(), nil, 0, 1, SourceServer, "acme", "x"); !errors.Is(err, ErrNoPolicy) {
 		t.Fatalf("AdmitModel with no policy = %v, want ErrNoPolicy", err)
 	}
 }

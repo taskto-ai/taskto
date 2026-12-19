@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"testing"
 
-	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentpolicy/policytest"
 )
 
@@ -18,7 +17,7 @@ func codeOf(t *testing.T, status int, c *client, path string, body any) string {
 func TestTheOwnerCannotAllowEverythingUnderANeverPolicy(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
-	policy := agentpolicy.New(e.db)
+	policy := policytest.Recording(e.db)
 	e.svc.SetPolicy(policy)
 	other := e.workspace(owner)
 	conv := owner.create(ws, nil)
@@ -37,12 +36,18 @@ func TestTheOwnerCannotAllowEverythingUnderANeverPolicy(t *testing.T) {
 	if got.CLIPermissions != "ask" {
 		t.Fatalf("a refused change was stored: %+v", got)
 	}
+	if n := policytest.Denials(t, e.db, owner.id, "allow_all_never"); n != 1 {
+		t.Fatalf("a refused change recorded %d denials, want 1", n)
+	}
 	owner.expect(http.StatusOK, http.MethodPatch, one, map[string]any{"cli_permissions": "ask"})
 	owner.expect(http.StatusOK, http.MethodPatch, one, map[string]any{"title": "renamed"})
 	owner.expect(http.StatusOK, http.MethodPatch, two, map[string]any{"cli_permissions": "allow_all"})
 
 	policytest.Put(t, policy, ws, owner.id, nil, "owner_may")
 	owner.expect(http.StatusOK, http.MethodPatch, one, map[string]any{"cli_permissions": "allow_all"})
+	if n := policytest.AllDenials(t, e.db); n != 1 {
+		t.Fatalf("allowed changes recorded denials: %d in all", n)
+	}
 }
 
 func TestAnUnreadablePolicyRefusesAllowEverything(t *testing.T) {

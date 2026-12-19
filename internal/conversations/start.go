@@ -147,7 +147,7 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 		in.Capability = s.capability(conversation.ID, conversation.agentID)
 	}
 	model, _ := rt.Model(ctx, conversation.agentID)
-	if err := s.admitModel(ctx, conversation.WorkspaceID, model.ModelRef); err != nil {
+	if err := s.admitModel(ctx, st.User, conversation.WorkspaceID, model.ModelRef); err != nil {
 		return Started{}, err
 	}
 	if err := s.startUsageMarkFor(ctx, rt, st, conversation); err != nil {

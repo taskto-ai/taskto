@@ -70,7 +70,7 @@ func ForTurns(version string, authorize Authorize, tools *agenttools.Service, br
 				Description: "Run this workspace MCP action with delegated access. Arguments go to the remote server. Never include credentials. Returns only completion status.",
 				InputSchema: json.RawMessage(`{"type":"object","additionalProperties":true}`),
 			}, agenttools.ClassExternal, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-				if err := tools.AdmitClass(ctx, c.Workspace, agenttools.ClassExternal); err != nil {
+				if err := tools.AdmitClass(ctx, c.Workspace, c.User, agenttools.ClassExternal); err != nil {
 					var refused *agenttools.Refusal
 					if errors.As(err, &refused) {
 						return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: refusalText(refused)}}}, nil

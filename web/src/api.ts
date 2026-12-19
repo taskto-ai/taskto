@@ -1395,6 +1395,17 @@ export type UpdateRequested = Gen.UpdateRequested
 
 export const updatesPath = (workspace: number) => `${ws(workspace)}/updates`
 
+export type AgentPolicy = Gen.AgentPolicy
+export type AgentPolicyChanged = Gen.AgentPolicyChanged
+export type AgentPolicySpaces = Gen.AgentPolicySpaces
+export type AgentActivity = Gen.AgentActivity
+export type AgentActivityMember = Gen.AgentactivityMember
+export type AgentActivityDay = Gen.AgentactivityDay
+export const AGENT_TOOL_CLASSES = ['read', 'write', 'destructive', 'external', 'browser', 'computer'] as const
+
+export const agentPolicyPath = (workspace: number) => `${ws(workspace)}/agent-policy`
+export const agentActivityPath = (workspace: number) => `${ws(workspace)}/agent-activity`
+
 export type CapacityState = 'measured' | 'stale' | 'unavailable' | 'not_measured'
 export type CapacityFigure = {
   state: CapacityState

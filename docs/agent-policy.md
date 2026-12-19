@@ -352,11 +352,46 @@ from three things the server keeps and nothing else:
   command or log.
 
 A test lists every field of the reply and fails when one is added, so a new field is a decision about whether it
-holds content. A refusal is counted by `agentactivity.Service.Denial`, which the places that enforce a policy rule call
-with the rule's reason; no place calls it before the policy is enforced, so `denials` stays empty until then, and
-the reply says so with `denials_recorded: false`, so a screen shows "not measured" and not "none". The engines are a
+holds content. A refusal is counted by `agentactivity.Service.Denial`, which `agentpolicy.Service` calls through
+`agentpolicy.Refused` at the place that returns the refusal: `agentpolicy.AdmitModel` and `UsableModel` for a model
+(with the person who was refused; `0` is a check that only decides what to offer, and `ProbeUsableModel` is the same
+inside a transaction, where the app's code records after it ends), `agenttools.AdmitToolClass` for a tool class,
+the connector handler, a CLI turn's external tools and a computer's tool call, and the refusal of `allow_all` in a
+conversation's change and of Antigravity's turn. Putting `allow_all` back to `ask` when a policy caps it is not a
+refusal and counts nothing. A failure to count is logged and never changes the refusal. The reply says
+`denials_recorded: true`; an older server said `false`, so a screen shows "not measured" and not "none" for that. The engines are a
 closed list of kinds with `personal` or `workspace`, taken from the usage row's source and funding, never the name a
 member gave an account.
+
+A count is never written while a write transaction of the same database is open: recording opens a transaction of
+its own, which would wait for the open one until the database is busy and then record nothing. Code that admits a
+model inside a transaction passes `0` for the person (a routine's change of model, an app's consent and agent turn),
+keeps the reason and records it after the transaction ends. A test of each such place checks the count.
+
+A refused call doesn't cost a write transaction of its own, so a client that repeats a refused call can't turn it
+into a stream of writes. The running server's `agentactivity.Service` is made with `Coalescing`: a refusal adds one
+to an in-memory counter for its person, workspace, day, kind and rule, and `FlushEvery` writes all the counters in one
+transaction every 5 seconds, and once more when the server stops. `cmd/taskto/main.go` stops it after everything that
+can refuse and before the database closes. Memory holds one counter per person, day and rule, however many calls are
+refused. The day is fixed when the call is refused, so a flush after midnight still counts it on the day it happened,
+and a flush that fails keeps its counts for the next one. The cost of the choice is that the report can be up to 5
+seconds behind a refusal, and that a crash (not a normal stop) loses the counts of its last 5 seconds. A service made
+without `Coalescing`, which is what the tests and `server.New` without an `Activity` option use, writes each count at
+once. The per-user rate limit of `internal/ratelimit` was not chosen, since it would drop counts, and an activity
+view that undercounts exactly when a client is hammering is the one that matters.
+
+## In the web app
+
+Workspace admin → Agent policy has two pages, both for the workspace's admins only (a member's address for either
+goes to their first settings page, and the routes above refuse them).
+
+- **Policy** edits the tool classes to block, the list of models (one `service/model` per line, empty for every
+  model), the two switches for people's own AI services and Coding agents sign-ins, and the `allow_all` choice. A save
+  sends the version it was opened at; if someone saved first, the page says so and shows their policy instead of
+  overwriting it. The space list is not edited here, because nothing enforces it yet: a save sends back the one stored.
+- **Activity** shows the report above for the last 7, 30 or 90 days: each member's replies, tokens, tool calls,
+  refusals and routines, the refusals by rule and the tools by number of calls. A number the server did not measure
+  reads "Not measured", never zero.
 
 ## Not covered yet
 

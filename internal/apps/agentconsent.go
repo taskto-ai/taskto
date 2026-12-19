@@ -39,7 +39,7 @@ func plainName(s string, max int) bool {
 		!strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) })
 }
 
-func (s *Service) checkConsentModel(ctx context.Context, sp access.Space, user int64, b agentConsentBody) error {
+func (s *Service) checkConsentModel(ctx context.Context, sp access.Space, user int64, b agentConsentBody, refused *agentpolicy.Reason) error {
 	if !plainName(b.Provider, maxConsentProvider) || !plainName(b.ModelID, maxConsentModel) {
 		return invalidf("provider and model_id are each up to %d and %d characters, with no spaces", maxConsentProvider, maxConsentModel)
 	}
@@ -47,11 +47,12 @@ func (s *Service) checkConsentModel(ctx context.Context, sp access.Space, user i
 		return invalidAs(apierr.CodeAppAgentModelCLI, nil,
 			"an app's agent turns run with nobody to answer a prompt, and a subscription login is for one person's own use: choose a model of a provider account")
 	}
-	err := agentpolicy.UsableModel(ctx, s.agentPolicy, user, sp.WorkspaceID, b.Provider, b.ModelID)
+	err := agentpolicy.ProbeUsableModel(ctx, s.agentPolicy, user, sp.WorkspaceID, b.Provider, b.ModelID)
 	if errors.Is(err, agentpolicy.ErrModelUnusable) {
 		return invalidAs(apierr.CodeModelUnknown, nil, "that model isn't available to you")
 	}
 	if denied, ok := agentpolicy.AsDenied(err); ok {
+		*refused = denied.Reason
 		return denied.API()
 	}
 	return err
@@ -84,6 +85,7 @@ func readAgentConsent(ctx context.Context, q queryer, appID, userID int64) (AppA
 
 func (s *Service) grantAgentConsent(ctx context.Context, sp access.Space, a Actor, appID int64, b agentConsentBody) (AppAgentConsent, error) {
 	var out AppAgentConsent
+	var refused agentpolicy.Reason
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		if _, err := s.appAccess(ctx, a, sp.ID, appID); err != nil {
 			return err
@@ -91,7 +93,7 @@ func (s *Service) grantAgentConsent(ctx context.Context, sp access.Space, a Acto
 		if err := s.recheck(ctx, a, sp.ID); err != nil {
 			return err
 		}
-		if err := s.checkConsentModel(ctx, sp, a.UserID, b); err != nil {
+		if err := s.checkConsentModel(ctx, sp, a.UserID, b, &refused); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `
@@ -108,6 +110,9 @@ func (s *Service) grantAgentConsent(ctx context.Context, sp access.Space, a Acto
 		out, err = readAgentConsent(ctx, tx, appID, a.UserID)
 		return err
 	})
+	if refused != "" {
+		agentpolicy.Refused(ctx, s.agentPolicy, sp.WorkspaceID, a.UserID, refused)
+	}
 	return out, err
 }
 

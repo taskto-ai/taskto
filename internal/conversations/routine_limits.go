@@ -80,7 +80,7 @@ func (s *Service) routineModel(ctx context.Context, w LimitWait) error {
 	if isCLIProvider(w.Model.Provider) || w.Model.Account != "" {
 		return ErrInactive
 	}
-	if err := s.usableModel(ctx, w.User, w.Workspace, w.Model.Provider, w.Model.ModelID); err != nil {
+	if err := s.probeModel(ctx, w.User, w.Workspace, w.Model.Provider, w.Model.ModelID); err != nil {
 		if _, denied := agentpolicy.AsDenied(err); denied || errors.Is(err, ErrModelUnknown) {
 			return ErrInactive
 		}

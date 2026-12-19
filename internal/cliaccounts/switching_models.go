@@ -27,7 +27,7 @@ func (s *Service) offers(ctx context.Context, provider, model string, user, work
 	if s.catalog == nil || !queueableRef(provider, model) {
 		return false, nil
 	}
-	err := agentpolicy.AdmitModel(ctx, s.policy, workspace, agentpolicy.ProviderSource(provider), provider, model)
+	err := agentpolicy.AdmitModel(ctx, s.policy, 0, workspace, agentpolicy.ProviderSource(provider), provider, model)
 	if _, denied := agentpolicy.AsDenied(err); denied {
 		return false, nil
 	}

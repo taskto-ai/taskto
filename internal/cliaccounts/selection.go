@@ -47,7 +47,7 @@ func (s *Service) CanSelect(ctx context.Context, p conversations.Principal, prov
 	if err != nil || !allowed {
 		return false, err
 	}
-	if err := s.admitChoice(ctx, p.Workspace, choice{row: r}, cliworker.CLI(cli), model); err != nil {
+	if err := s.admitChoice(ctx, p.User, p.Workspace, choice{row: r}, cliworker.CLI(cli), model); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -62,7 +62,7 @@ func (s *Service) AdmitTurn(ctx context.Context, p conversations.Principal, prov
 	if err != nil || d.refusal != "" || d.login {
 		return err
 	}
-	return s.admitChoice(ctx, p.Workspace, d.c, cliworker.CLI(cli), model)
+	return s.admitChoice(ctx, p.User, p.Workspace, d.c, cliworker.CLI(cli), model)
 }
 
 func (s *Service) LastAccount(ctx context.Context, p conversations.Principal, provider string) string {
