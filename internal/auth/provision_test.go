@@ -269,6 +269,29 @@ func TestHandingOverRefusesAnAccountWithAnotherIdentity(t *testing.T) {
 	}
 }
 
+func TestHandingOverAgainWithAnotherSubjectIsRefusedNotIgnored(t *testing.T) {
+	tm := newTeam(t, Options{})
+	tm.handOver(tm.memberID, "sub-member")
+	ctx := audit.WithActor(context.Background(), tm.ownerID)
+	if err := tm.e.svc.AdoptMember(ctx, tm.ws, tm.ownerID, tm.memberID, testIssuer, "another-sub"); !errors.Is(err, ErrProvisionedExists) {
+		t.Fatalf("a second hand-over with another subject: %v", err)
+	}
+	if tm.e.count(`SELECT count(*) FROM scim_users WHERE external_id = 'sub-member'`) != 1 || tm.e.count(`SELECT count(*) FROM audit_events WHERE action = 'scim_user_adopted'`) != 1 {
+		t.Fatal("a refused second hand-over changed something")
+	}
+}
+
+func TestAnIdentityIsProvisionedAgainOnlyThroughItsOwnDirectoryRow(t *testing.T) {
+	tm := newTeam(t, Options{})
+	u, _ := tm.provision("sub-a", "a@example.test", true)
+	tm.e.exec(t, `INSERT INTO user_identities (issuer, subject, user_id) VALUES (?, 'sub-b', ?)`, testIssuer, u.ID)
+	_, _, err := tm.e.svc.ProvisionUser(context.Background(), tm.ws, ProvisionInput{
+		Issuer: testIssuer, ExternalID: "sub-b", Email: "a@example.test", Name: "Person sub-b", Active: true})
+	if !errors.Is(err, ErrProvisionedExists) {
+		t.Fatalf("an identity this directory didn't record: %v", err)
+	}
+}
+
 func TestADirectoryNeverTakesOverAPersonAnotherWorkspaceHolds(t *testing.T) {
 	tm := newTeam(t, Options{})
 	ctx := context.Background()

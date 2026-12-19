@@ -131,6 +131,14 @@ func directoryStateOf(ctx context.Context, tx *sql.Tx, workspaceID, userID int64
 	return st, err
 }
 
+func directoryRowIs(ctx context.Context, tx *sql.Tx, workspaceID, userID int64, issuer, externalID string) (bool, error) {
+	var same bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scim_users
+		WHERE workspace_id = ? AND user_id = ? AND issuer = ? AND external_id = ?)`,
+		workspaceID, userID, issuer, externalID).Scan(&same)
+	return same, err
+}
+
 func cleanAttributes(email, name string) (string, string, error) {
 	normalized, ok := normalizeEmail(email)
 	if !ok {
@@ -187,8 +195,12 @@ func (s *Service) provision(ctx context.Context, tx *sql.Tx, workspaceID int64, 
 	if err != nil {
 		return out, err
 	}
+	same, err := directoryRowIs(ctx, tx, workspaceID, out.user, in.Issuer, in.ExternalID)
+	if err != nil {
+		return out, err
+	}
 	switch {
-	case !st.known || st.manual || (st.member && !st.listed):
+	case !st.known || !same || st.manual || (st.member && !st.listed):
 		return out, ErrProvisionedExists
 	case st.listed && (st.member || !in.Active):
 		return out, nil
@@ -503,6 +515,13 @@ func (s *Service) AdoptMember(ctx context.Context, workspaceID, admin, userID in
 			return err
 		}
 		if st.listed && !st.manual {
+			same, err := directoryRowIs(ctx, tx, workspaceID, userID, issuer, externalID)
+			if err != nil {
+				return err
+			}
+			if !same {
+				return ErrProvisionedExists
+			}
 			return nil
 		}
 		var other bool
