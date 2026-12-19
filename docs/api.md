@@ -389,6 +389,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
 | `conversation_private_attachments` | 409 | The conversation is bound to a skill folder, or contains an attached private transcript, attached files, or a link to a personal file (in a message, a note, the title or the prompt of a routine, app or child start), or a successful result of the agent's `read_file` or `search_files` (text from a cloud file source) or of any of its personal-browser tools that returns a page's title, URL or text (`browser_tabs`, `browser_open`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_help`; a refused call is not one), and cannot be shared, copied or published. The server records the read in the conversation itself (`owner_only_content`), in one conditional write made after the reply is built and size-checked and right before it is released (a reply refused for its size, or one that finds a reader, leaves no mark), over the agent runtime's tools and over MCP alike, so a CLI turn's read is covered too. |
+| `conversation_no_held_parts` | 409 | A [choice about hidden parts](#post-apiworkspacesworkspaceconversationsconversationheld-parts) of a conversation that has none waiting: it was chosen already, nobody reads it, it is trashed, or it is still being classified. Nothing changed. |
 | `conversation_files_shared` | 409 | A message with `attachments`, or a message, note or title that links to a personal file, was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
 | `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
@@ -3761,6 +3762,11 @@ workspace's home as its target, and a push for it says the same. Notifications a
 - `conversation_shared`: someone shared a conversation with you to read ([sharing](#sharing-a-conversation);
   `params.title`, `params.owner`; target: the conversation). Shown as `changed` once you can't
   read it any more. It can't be mailed;
+- `conversation_held_parts`: a conversation you shared holds parts its readers can't see until you choose
+  ([hidden parts](#post-apiworkspacesworkspaceconversationsconversationheld-parts); `params.title`; target: the
+  conversation). One per conversation, made when its classification holds it (or at the first start
+  after an upgrade, for one held already), and shown only to its owner while the choice waits: once
+  chosen, unshared, trashed or no longer held it shows as `changed`. It carries no content and can't be mailed;
 - `conversation_note` tells existing viewers and participants that the owner added a note.
   Only references are stored. The inbox resolves `params.title` and `params.owner` and links
   to the conversation while the recipient can still read that same conversation. After
@@ -9505,6 +9511,29 @@ folder or has a private transcript or file attachment. Otherwise the value is `f
 The binding keeps the conversation private even if the skill is disabled later.
 The server checks again when the owner tries to share the conversation.
 Other conversation members cannot use this route.
+
+#### `POST /api/workspaces/{workspace}/conversations/{conversation}/held-parts`
+
+Owner only (a reader or a participant is `403 conversation_read_only`, someone it isn't shared with
+`404 conversation_not_found`). A conversation from before the cloud-file rule that was already shared and
+holds file-source or personal-browser content, or replies written from it, is held for its readers (see
+[integrations.md](integrations.md#reading-google-drive-files)): its owner's `GET` of the conversation
+says `"held_parts_pending": true` while the choice waits (a field that is absent otherwise and for anyone but the owner). The body is
+`{"choice": "show"}` or `{"choice": "stop_sharing"}` (anything else is `400`), and the reply is the conversation.
+
+- `show`: the readers it has now see the replies the hold withheld, in entries, the live stream, messages, search,
+  the transcript and spoken replies. Their open streams end, so they reconnect with the new view. The
+  results of file sources and personal-browser pages, and the compaction summaries, stay withheld from readers as they
+  are in every conversation. The choice is stored, recorded as `conversation_held_parts_shown`
+  in the [audit log](audit.md) in the same transaction, and ends when the last reader is removed, so
+  it holds for the readers present when it was made and nobody else. It does not restore a public link,
+  which stays stopped (publishing again is a separate act), and does not allow new readers: a held
+  conversation can't be shared again. A conversation copied before the upgrade has no source to compare
+  with and is held from its first entry; its owner has this same choice.
+- `stop_sharing`: removes every reader, each through the same removal as `DELETE …/members/{user}` and its
+  `conversation_unshared` event.
+
+`409 conversation_no_held_parts` when nothing waits for a choice.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/members`
 

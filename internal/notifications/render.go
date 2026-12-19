@@ -287,6 +287,8 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			return map[string]string{"name": name}, Target{Section: "conversations", Item: strconv.FormatInt(n.ref.Conversation, 10)}, true, nil
 		}
 		return map[string]string{"name": name, "address": n.ref.Address}, Target{Section: "settings", Item: "computers"}, true, nil
+	case KindConversationHeldParts:
+		return r.heldParts(ctx, n)
 	case KindLimitWaitEnded, KindConversationShared, KindConversationNote, KindConversationMention:
 		if r.s.conversations == nil || (n.kind != KindConversationShared && n.ref.ConversationRuntime <= 0) {
 			return nil, Target{}, false, nil
@@ -384,4 +386,24 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		return params, Target{Section: "apps", Item: strconv.FormatInt(n.ref.Space, 10) + "-" + strconv.FormatInt(n.ref.App, 10)}, true, nil
 	}
 	return nil, Target{}, false, nil
+}
+
+func (r *reader) heldParts(ctx context.Context, n stored) (map[string]string, Target, bool, error) {
+	if r.s.conversations == nil {
+		return nil, Target{}, false, nil
+	}
+	title, _, readable, err := r.s.conversations.Readable(ctx, n.workspaceID, r.userID, n.ref.Conversation, 0)
+	if err != nil || !readable {
+		return nil, Target{}, false, err
+	}
+	var pending bool
+	err = r.s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations c
+		WHERE c.id = ?1 AND c.workspace_id = ?2 AND c.owner_id = ?3 AND c.trashed_at IS NULL
+		AND c.owner_only_scan = 0 AND c.reader_hold_from IS NOT NULL AND c.reader_parts_shown_at IS NULL
+		AND EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = c.id))`,
+		n.ref.Conversation, n.workspaceID, r.userID).Scan(&pending)
+	if err != nil || !pending {
+		return nil, Target{}, false, err
+	}
+	return map[string]string{"title": title}, Target{Section: "conversations", Item: strconv.FormatInt(n.ref.Conversation, 10)}, true, nil
 }

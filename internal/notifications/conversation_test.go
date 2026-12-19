@@ -251,3 +251,68 @@ func TestNoteInboxAndPushRecheckAccessAndRuntime(t *testing.T) {
 		})
 	}
 }
+
+func TestAHeldPartsNoticeNamesTheConversationOnlyToItsOwnerWhileAChoiceWaits(t *testing.T) {
+	w := newWorld(t, true)
+	w.svc.SetConversations(conversations.New(w.db, nil))
+	var conv int64
+	if err := w.db.QueryRow(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title, reader_hold_from) VALUES (?, ?, 41, 'Quarterly plan', 4) RETURNING id`,
+		w.ws, w.owner.id).Scan(&conv); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`,
+		conv, w.bob.id, w.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := w.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, who := range []*user{w.owner, w.bob} {
+		if err := notifications.Add(context.Background(), tx, notifications.Notice{UserID: who.id, WorkspaceID: w.ws,
+			Kind: notifications.KindConversationHeldParts, Ref: notifications.Ref{Conversation: conv}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	got := w.inbox(w.owner, "").Notifications
+	if len(got) != 1 || got[0].Kind != notifications.KindConversationHeldParts || got[0].Params["title"] != "Quarterly plan" ||
+		len(got[0].Params) != 1 || got[0].Target.Section != "conversations" || got[0].Target.Item != fmt.Sprint(conv) {
+		t.Fatalf("the owner's inbox = %+v", got)
+	}
+	got = w.inbox(w.bob, "").Notifications
+	if len(got) != 1 || got[0].Kind != notifications.KindChanged || len(got[0].Params) != 0 || got[0].Target.Item != "" {
+		t.Fatalf("a reader's notice of the owner's choice = %+v", got)
+	}
+
+	for name, undo := range map[string]string{
+		"shown":     `UPDATE conversations SET reader_parts_shown_at = '2026-12-18T00:00:00.000Z' WHERE id = ?`,
+		"unshared":  `DELETE FROM conversation_members WHERE conversation_id = ?`,
+		"trashed":   `UPDATE conversations SET trashed_at = 1000 WHERE id = ?`,
+		"cleared":   `UPDATE conversations SET reader_hold_from = NULL WHERE id = ?`,
+		"unscanned": `UPDATE conversations SET owner_only_scan = 1 WHERE id = ?`,
+	} {
+		w.restoreHeld(conv)
+		if _, err := w.db.Exec(undo, conv); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got = w.inbox(w.owner, "").Notifications
+		if len(got) != 1 || got[0].Kind != notifications.KindChanged || len(got[0].Params) != 0 {
+			t.Fatalf("the owner's notice once the conversation is %s = %+v", name, got)
+		}
+	}
+}
+
+func (w *world) restoreHeld(conv int64) {
+	w.t.Helper()
+	if _, err := w.db.Exec(`UPDATE conversations SET reader_parts_shown_at = NULL, trashed_at = NULL, reader_hold_from = 4, owner_only_scan = 0 WHERE id = ?`, conv); err != nil {
+		w.t.Fatal(err)
+	}
+	if _, err := w.db.Exec(`INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'viewer', ?)`,
+		conv, w.bob.id, w.owner.id); err != nil {
+		w.t.Fatal(err)
+	}
+}

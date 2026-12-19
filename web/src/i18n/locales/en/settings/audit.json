@@ -74,6 +74,7 @@
         "conversation_shared": "Conversation shared to read",
         "conversation_share_changed": "Conversation sharing role changed",
         "conversation_unshared": "Conversation no longer shared",
+        "conversation_held_parts_shown": "Hidden replies shown to a conversation’s readers",
         "conversation_trashed": "Conversation moved to Trash",
         "conversation_restored": "Conversation restored from Trash",
         "provider_account_created": "AI service added",

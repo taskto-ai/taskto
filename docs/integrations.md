@@ -1932,6 +1932,22 @@ message list, so what they see does not depend on the mark. A public link to a c
 served only while the conversation is classified and unmarked, so a link made before the upgrade
 stops until the pass has cleared it.
 
+What a held conversation's readers see is its owner's choice, and until it is made the hold stays
+(nothing is shown by default). When classification holds a conversation that is shared, its owner
+is told once by a `conversation_held_parts` notification (a reference, with no content: only that
+a shared conversation has hidden parts and needs a choice; a conversation held before this
+notification existed is told about at the first start after the upgrade, through the same path, and
+only once either way; the inbox and push only, never mail), and the conversation says a choice is
+waiting (`held_parts_pending`). The owner either stops sharing it, which removes every reader through
+the usual removal and its audit event, or confirms in a dialog that says what readers will then see
+and keeps sharing: the replies the hold withheld are shown to the readers it has (never the file
+sources' results, the browser's pages or compaction summaries, which no reader ever sees). Showing is
+recorded as `conversation_held_parts_shown`, is stored with the conversation and ends when the last
+reader is removed. It does not restore a public link, which stays stopped until the owner publishes
+again, a separate act; it does not let anyone else read the conversation, which can't be shared again
+while it holds this content; and a copy made before the upgrade, held from its first entry for want of
+a source to compare with, has the same choice, since its owner can read all of it.
+
 The Files pane creates a new conversation and sends the file reference in separate
 requests. If you leave the workspace after creation, the empty conversation can
 still appear in your conversation list.
