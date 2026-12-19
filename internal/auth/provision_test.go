@@ -392,3 +392,21 @@ func TestProvisioningRefusesAnEmailWithAPendingInviteElsewhere(t *testing.T) {
 		t.Fatalf("a change to an email invited elsewhere: %v", err)
 	}
 }
+
+func TestAPersonTheDirectoryDeactivatedComesBackAsEnabledNotCreated(t *testing.T) {
+	tm := newTeam(t, Options{})
+	ctx := context.Background()
+	tm.handOver(tm.memberID, "sub-member")
+	active := false
+	if _, err := tm.e.svc.UpdateProvisionedUser(ctx, tm.ws, tm.memberID, ProvisionChange{Active: &active}); err != nil {
+		t.Fatal(err)
+	}
+	in := ProvisionInput{Issuer: testIssuer, ExternalID: "sub-member", Email: "member@example.com", Active: true}
+	back, created, err := tm.e.svc.ProvisionUser(ctx, tm.ws, in)
+	if err != nil || created || !back.Active || back.ID != tm.memberID {
+		t.Fatalf("%+v %v %v", back, created, err)
+	}
+	if tm.provisioningEvents(audit.SCIMUserEnabled) != 1 || tm.provisioningEvents(audit.SCIMUserCreated) != 0 {
+		t.Fatal("the return of a deactivated person was audited as a creation")
+	}
+}
