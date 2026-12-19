@@ -106,8 +106,6 @@ func member(r Report, name string) Member {
 	return Member{}
 }
 
-func ptr(n int64) *int64 { return &n }
-
 func TestAReportHoldsEachMembersDaysByNameWithUnknownCountsAsNull(t *testing.T) {
 	w := newWorld(t)
 	w.usage(w.bob, w.ws, "2026-12-17", "cli", "claude", 100, 50, 10, nil, 2)
