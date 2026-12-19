@@ -486,6 +486,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `scim_last_admin` | 409 | A SCIM change would leave the workspace with no admin: nothing changed. |
 | `scim_invalid` | 400 | The body of a SCIM request isn't valid SCIM, or a value is out of range, or its filter isn't served. |
 | `scim_provider_required` | 409 | Creating or handing over a person needs exactly one single sign-on provider on the server, and it has none or several. |
+| `scim_adopt_elsewhere` | 403 | The hand-over of a member who also belongs to a workspace the admin doesn't administer ([handing a member to the directory](#handing-a-member-to-the-directory)). |
 | `scim_rate_limited` | 429 | A SCIM route: too many requests from this client address, or for this workspace. `Retry-After` says when to try again. |
 | `scim_too_large` | 413 | A SCIM route: the body is over 1 MiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
@@ -10218,11 +10219,14 @@ person is a member of this workspace and their account is not disabled.
   provider's issuer, which is the server's one single sign-on provider, and `externalId`. It makes the account with no
   password, binds the identity, adds the person as `member` with `source = scim` (with their private space) and answers
   `201` with `Location`. `409 scim_provider_required` when the server has no single sign-on provider or more than one;
-  `409 scim_user_exists` (`scimType` `uniqueness`) when the email belongs to another account, linked or not, or the identity
-  to a person who is a `manual` member. A person with this identity who is already a user of the directory is
+  `409 scim_user_exists` (`scimType` `uniqueness`) when the email belongs to another account, linked or not, or has a
+  pending invite to another workspace, or the identity belongs to a person who is a `manual` member or whom this workspace's
+  directory doesn't hold (an account another workspace's directory made, or one no directory made): nothing is written and
+  the reply says nothing of the person. The error also tells the token that an address has an account on the server; that is
+  accepted. A person with this identity who is already a user of the directory is
   answered with their resource and `200`, and nothing changes. One whose membership the directory ended is added back as
-  `member`, with their account enabled when the directory had disabled it, and `200`; `409 deletion_pending` when their
-  account is being deleted.
+  `member`, with their account enabled when this workspace's directory had disabled it, and `200`; `409 deletion_pending`
+  when their account is being deleted.
 - `GET Users/{id}`.
 - `GET Users`, with `startIndex` (from 1) and `count` (0 to 200, 100 if omitted) and the one filter `userName eq "…"`
   (the attribute and `eq` in any case, the value an email address in any case). Any other filter is
@@ -10236,15 +10240,16 @@ person is a member of this workspace and their account is not disabled.
   `path` and a value that is a map of those attributes; `active` as a boolean or the string `"True"`/`"False"`. The reply is the
   resource, `200`. The email address and the name belong to the account, so they are changed only when the person belongs to
   no other workspace; for someone who does, the request is accepted and they are left as they are. An email that another
-  account has is `409 scim_user_exists`.
+  account has, or that has a pending invite to another workspace, is `409 scim_user_exists`.
 - `active: false` ends the person's membership of this workspace as an admin's remove does (their access tokens, their
   shared-space memberships **whatever their source**, and their conversation shares in this workspace), and disables the
   account, ending its sign-ins, only when it was their last workspace. `active: true` adds them back as `member` with
-  `source = scim`, and enables an account the directory disabled (an account an admin disabled by hand stays
-  disabled). Neither deletes the account.
+  `source = scim`, and enables an account this workspace's directory disabled (an account an admin disabled by hand stays
+  disabled, even when that admin has been deleted, and so does one another workspace's directory disabled). Neither
+  deletes the account.
 - `DELETE Users/{id}` ends the membership the same way, never disables the account, and drops the directory's resource:
-  `204`, and a later `POST` with the same identity adds the person back, with the same account. It never deletes the
-  account.
+  `204`, and a later `POST` with the same identity adds the person back, with the same account (the server keeps only that
+  this workspace's directory held the person). It never deletes the account.
 - When the removal would leave the workspace with no admin who can sign in: `409 scim_last_admin`, nothing changes, and
   `scim_sync_refused` is recorded.
 
@@ -10258,8 +10263,10 @@ that is already there, records nothing.
 session (an access token is `403 token_refused`), binds the member's account to the server's single sign-on provider and
 this `external_id`, and turns their membership into `source = scim`, so the directory sees them. `204`; repeating it for
 a person already handed over changes nothing. `404 member_not_found` for someone who isn't a member,
-`409 scim_provider_required` as above, `409 scim_user_exists` when the identity is another account's or the account already
-has another identity from this provider. The admin role is checked again in the transaction, and `scim_user_adopted`
+`403 scim_adopt_elsewhere` when the member also belongs to a workspace the admin doesn't administer (an identity bound
+lets whoever controls it sign in as that person, so the admin must administer every workspace of theirs, as for a reset
+link or a disable), `409 scim_provider_required` as above, `409 scim_user_exists` when the identity is another account's or the
+account already has any other identity. The admin role is checked again in the transaction, and `scim_user_adopted`
 is recorded in it (the admin is the actor).
 
 ## Workspace keys

@@ -540,8 +540,11 @@ func TestDeleteDropsTheResourceAndAPostWithTheSameIdentityAddsThePersonBack(t *t
 	if rec := s.call(s.one, token, http.MethodDelete, fmt.Sprintf("Users/%d", gina), nil); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
 	}
-	if _, ok := s.member(s.one, gina); ok || s.count(`SELECT count(*) FROM users WHERE id = ?`, gina) != 1 || s.count(`SELECT count(*) FROM scim_users WHERE user_id = ?`, gina) != 0 {
+	if _, ok := s.member(s.one, gina); ok || s.count(`SELECT count(*) FROM users WHERE id = ?`, gina) != 1 || s.count(`SELECT count(*) FROM scim_users WHERE user_id = ? AND deleted_at IS NULL`, gina) != 0 {
 		t.Fatal("a delete removed the account or kept the resource")
+	}
+	if rec := s.call(s.one, token, http.MethodGet, fmt.Sprintf("Users/%d", gina), nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("a deleted resource is read: %d", rec.Code)
 	}
 	if rec := s.call(s.one, token, http.MethodDelete, fmt.Sprintf("Users/%d", gina), nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("delete again: %d", rec.Code)
@@ -780,5 +783,43 @@ func TestAPersonWhoComesBackAsAManualMemberStopsBeingTheDirectorys(t *testing.T)
 	}
 	if source, ok := s.member(s.one, back); !ok || source != "manual" || len(s.events()) != eventsBefore {
 		t.Fatalf("the manual membership changed: %q %v", source, ok)
+	}
+}
+
+func TestAnAdminHandsOverOnlyAMemberWhoseEveryWorkspaceTheyAdminister(t *testing.T) {
+	s := newSCIMStack(t)
+	s.exec(`INSERT INTO workspaces (name) VALUES ('Three')`)
+	three := s.scalar(`SELECT id FROM workspaces WHERE name = 'Three'`)
+	s.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, three, s.carol.id)
+	code, body := s.adopt(s.alice.cookie, s.one, s.carol.id, "attacker-sub")
+	if code != http.StatusForbidden || body["code"] != "scim_adopt_elsewhere" {
+		t.Fatalf("a member of a workspace the admin doesn't administer: %d %v", code, body)
+	}
+	if s.count(`SELECT count(*) FROM user_identities WHERE user_id = ?`, s.carol.id) != 0 || s.count(`SELECT count(*) FROM scim_users`) != 0 {
+		t.Fatal("a refused hand-over bound an identity")
+	}
+	if source, _ := s.member(s.one, s.carol.id); source != "manual" {
+		t.Fatal("a refused hand-over changed the membership")
+	}
+	s.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, three, s.alice.id)
+	if code, body := s.adopt(s.alice.cookie, s.one, s.carol.id, "sub-carol"); code != http.StatusNoContent {
+		t.Fatalf("an admin of both: %d %v", code, body)
+	}
+}
+
+func TestAnotherWorkspacesTokenNeverTakesOverAPersonItsDirectoryDoesNotHold(t *testing.T) {
+	s := newSCIMStack(t)
+	one := s.issue(s.alice.cookie, s.one)
+	two := s.issue(s.alice.cookie, s.two)
+	victim := idOf(s.create(s.two, two, "victim@example.test", "sub-victim"))
+	rec := s.call(s.one, one, http.MethodPost, "Users", map[string]any{"userName": "other@example.test", "externalId": "sub-victim"})
+	if rec.Code != http.StatusConflict || s.detail(rec) != "scim_user_exists" || strings.Contains(rec.Body.String(), "victim") {
+		t.Fatalf("the identity of another workspace's person: %d %s", rec.Code, rec.Body)
+	}
+	if _, ok := s.member(s.one, victim); ok || s.count(`SELECT count(*) FROM scim_users WHERE workspace_id = ?`, s.one) != 0 {
+		t.Fatal("a refused create joined the person or gave this workspace the resource")
+	}
+	if rec := s.call(s.one, one, http.MethodGet, fmt.Sprintf("Users/%d", victim), nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("the person is readable: %d %s", rec.Code, rec.Body)
 	}
 }

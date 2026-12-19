@@ -483,6 +483,8 @@ func (s *Service) adopt(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	case errors.Is(err, auth.ErrNotAdmin):
 		apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+	case errors.Is(err, auth.ErrAdoptElsewhere):
+		apierr.Write(w, http.StatusForbidden, apierr.CodeSCIMAdoptElsewhere, "the member belongs to a workspace you don't administer")
 	case errors.Is(err, auth.ErrProvisionedExists):
 		apierr.Write(w, http.StatusConflict, apierr.CodeSCIMUserExists, "the identity belongs to another account")
 	case errors.Is(err, auth.ErrProvisionInvalid):

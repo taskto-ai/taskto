@@ -393,6 +393,7 @@
     "scim_last_admin": "That would leave the workspace with no admin, so nothing was changed.",
     "scim_invalid": "The provisioning request isn’t valid.",
     "scim_provider_required": "Provisioning needs exactly one single sign-on provider on this server.",
+    "scim_adopt_elsewhere": "This member also belongs to a workspace you don’t administer, so only someone who administers all of their workspaces can hand them to the directory.",
     "app_integration_unapproved": "An admin hasn’t approved what this app asks of the integration the app names “{slot}” in its current form, or the integration it was connected to is switched off or no longer allowed in this space. Ask an admin to approve it.",
     "app_integration_slot_unknown": "This draft doesn’t list an integration named “{slot}” among those it needs.",
     "app_integration_contract_changed": "The app changed since you read what it asks of the integration. Read it again and ask for that.",

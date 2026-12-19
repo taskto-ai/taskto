@@ -507,6 +507,7 @@ const (
 	CodeSCIMLastAdmin                     Code = "scim_last_admin"
 	CodeSCIMInvalid                       Code = "scim_invalid"
 	CodeSCIMProviderRequired              Code = "scim_provider_required"
+	CodeSCIMAdoptElsewhere                Code = "scim_adopt_elsewhere"
 
 	CodeUpdateRequestUnsupported Code = "update_request_unsupported"
 	CodeUpdateChannelOff         Code = "update_channel_off"

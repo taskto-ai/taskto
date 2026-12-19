@@ -198,8 +198,12 @@ func (s *Service) provision(ctx context.Context, tx *sql.Tx, workspaceID int64, 
 		workspaceID, out.user); err != nil {
 		return out, err
 	}
-	out.created = true
-	return out, audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.SCIMUserCreated, TargetType: audit.TargetUser, Target: out.user})
+	action := audit.SCIMUserEnabled
+	if !st.listed {
+		action = audit.SCIMUserCreated
+		out.created = true
+	}
+	return out, audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: action, TargetType: audit.TargetUser, Target: out.user})
 }
 
 func (s *Service) provisionNew(ctx context.Context, tx *sql.Tx, workspaceID int64, in ProvisionInput, email, name string) (provisionOutcome, error) {

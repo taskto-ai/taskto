@@ -160,27 +160,18 @@ session only, audited as `scim_user_adopted`), which binds the account to the pr
 and turns the membership into `scim`. The last admin can be handed over like anyone else; the
 last-admin rule still protects them.
 
-<<<<<<< HEAD
-The directory's user resource for a person (`scim_users`, one row per workspace and person, with the
-issuer and the `externalId`) is kept when it deactivates them, so the provider can
-read and reactivate them by the same id; `DELETE Users/{id}` drops it. If an admin makes the person a
-`manual` member again while the resource is kept, the directory stops seeing them until they are
-handed over again.
-||||||| e4b62fc54
-The directory's user resource for a person is kept when it deactivates them, so the provider can
-read and reactivate them by the same id; `DELETE Users/{id}` drops it.
-=======
 Binding an identity lets whoever controls it sign in as that person through single sign-on, with
 no second step. So the hand-over follows the rule of reset links and of disabling a member: the
 admin must be an admin of **every** workspace the person belongs to (`403 scim_adopt_elsewhere`
 otherwise), and an account that already has an identity, of any issuer, can only be handed over
 with that same identity (`409 scim_user_exists` for another).
 
-The directory's user resource for a person is kept when it deactivates them, so the provider can
-read and reactivate them by the same id; `DELETE Users/{id}` ends it for the provider (it is a
-`404` from then on) and keeps only the proof that this workspace's directory held the person, which
-a later `POST Users` with the same identity needs.
->>>>>>> scim-users-service
+The directory's user resource for a person (`scim_users`, one row per workspace and person, with the
+issuer and the `externalId`) is kept when it deactivates them, so the provider can read and
+reactivate them by the same id; `DELETE Users/{id}` ends it for the provider (it is a `404` from
+then on) and keeps only the proof that this workspace's directory held the person, which a later
+`POST Users` with the same identity needs. If an admin makes the person a `manual` member again
+while the resource is kept, the directory stops seeing them until they are handed over again.
 - **Replays.** Creating or patching to the state already there changes nothing and audits
   nothing.
 
@@ -201,24 +192,13 @@ workspace, so it must not be able to lock a person out of another company's work
   one exception to rule 1, and the audit event counts the `manual` rows it removed. The provider
   is the authority on whether a person it manages still works here; group sync is not.
 - `active: true` (`PATCH Users/{id}` on the kept resource), or `POST Users` with the same issuer
-<<<<<<< HEAD
-  and subject, adds the person back as `member` with `source = scim`, and for a disabled account
-  enables it, as the admin's enable does (the sessions that ended stay ended). An account that an
-  admin disabled by hand is not enabled by the directory: that decision is the admin's. The shared-space
-  memberships the removal ended are not restored: the groups' mappings give back theirs at the
-||||||| e4b62fc54
-  and subject, adds the person back as `member` with `source = scim`, and for a disabled account
-  enables it, as the admin's enable does (the sessions that ended stay ended). The shared-space
-  memberships the removal ended are not restored: the groups' mappings give back theirs at the
-=======
   and subject, adds the person back as `member` with `source = scim`, and enables the account
   when this workspace's directory disabled it (the sessions that ended stay ended). The directory
   records that it disabled an account (`users.disabled_by_directory`, the workspace) and enables
   only such an account, and only for the same workspace: an account an admin disabled stays
   disabled, even when that admin has since been deleted, and so does one another workspace's
-  directory disabled. The shared-space memberships the removal ended are not restored: the groups' mappings give back theirs at the
->>>>>>> scim-users-service
-  next sync, and a `manual` grant needs an admin again.
+  directory disabled. The shared-space memberships the removal ended are not restored: the
+  groups' mappings give back theirs at the next sync, and a `manual` grant needs an admin again.
 - `DELETE Users/{id}` is the remove half alone, with the same cascade; it never disables.
 - The person's data stays: their private space stays closed, their conversations unshared and
   what they own is kept. Nothing is deleted without the grace and purge of an account deletion.
@@ -268,6 +248,7 @@ Each answers in the API's `{"error", "code", "params"}` shape and has a message 
 | `scim_token_changed` | 409 | An admin's create, replace or revoke of the SCIM token named a token that is no longer the current one. |
 | `scim_user_not_found` | 404 | No person this workspace's directory manages has that id (a `manual` member, or a person of another workspace: the same answer). |
 | `scim_user_exists` | 409 | The email or `userName` already belongs to an account that isn't this identity's. |
+| `scim_adopt_elsewhere` | 403 | The hand-over of a member who also belongs to a workspace the admin doesn't administer. |
 | `scim_group_not_found` | 404 | No such group of this workspace. |
 | `scim_last_admin` | 409 | The change would leave no admin. |
 | `scim_invalid` | 400 | The body isn't valid SCIM, or a value is out of range. |
@@ -277,7 +258,7 @@ Each answers in the API's `{"error", "code", "params"}` shape and has a message 
 Declared so far: the three token actions, and `scim_user_created`, `scim_user_updated`,
 `scim_user_removed`, `scim_user_adopted`, `scim_user_enabled` and `scim_sync_refused`; and the codes
 `scim_token_required`, `scim_token_changed`, `scim_rate_limited`, `scim_too_large`, `scim_user_not_found`,
-`scim_user_exists`, `scim_last_admin` and `scim_invalid`, with `scim_provider_required` (a `409` when the
+`scim_user_exists`, `scim_adopt_elsewhere`, `scim_last_admin` and `scim_invalid`, with `scim_provider_required` (a `409` when the
 server has no single sign-on provider or several, so there is no one issuer to bind an identity to). The
 group actions and `scim_group_not_found` aren't declared in the code yet: an audit action also needs its label in the web
 app's languages and a code its place in [api.md](api.md#error-codes), and an action or code nothing uses is dead
