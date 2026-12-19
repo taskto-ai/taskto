@@ -29,6 +29,7 @@ import (
 	"taskto.ai/taskto/internal/datasource"
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/dictation"
+	"taskto.ai/taskto/internal/directory"
 	"taskto.ai/taskto/internal/doccomments"
 	"taskto.ai/taskto/internal/docpins"
 	"taskto.ai/taskto/internal/export"
@@ -93,6 +94,7 @@ type Options struct {
 	PublishReady      func(*publish.Service)
 	PublishClock      func() time.Time
 	SCIMClock         func() time.Time
+	Directory         *directory.Service
 	MailTestCooldown  time.Duration
 	MailTestClock     func() time.Time
 	AccountsReady     func(*auth.Service)
@@ -232,6 +234,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		provisioning := scim.New(scim.NewStore(sqlDB, opts.Auth.Key), scim.Options{Now: opts.SCIMClock, Directory: accounts})
 		provisioning.AdminRoutes(mux, accounts)
 		provisioning.Routes(mux)
+	}
+	if opts.Directory != nil {
+		opts.Directory.Routes(mux, accounts)
 	}
 	if opts.AppsReady != nil {
 		opts.AppsReady(appsService)

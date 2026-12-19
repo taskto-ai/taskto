@@ -11,17 +11,17 @@ import (
 )
 
 func TestTheClientRefusesEndpointsItIsNotPinnedTo(t *testing.T) {
-	if _, err := NewGoogle(egress.Any, Endpoints{Token: "http://a.example.test/token", API: "https://b.example.test"}); err == nil {
+	if _, err := NewGoogle(egress.Any, Endpoints{Token: "http://a.example.test/token", Revoke: "http://a.example.test/revoke", API: "https://b.example.test"}); err == nil {
 		t.Fatal("endpoints with two schemes were accepted")
 	}
-	if _, err := NewGoogle(egress.Any, Endpoints{Token: "https://user:pw@a.example.test/token", API: "https://a.example.test"}); err == nil {
+	if _, err := NewGoogle(egress.Any, Endpoints{Token: "https://user:pw@a.example.test/token", Revoke: "https://a.example.test/revoke", API: "https://a.example.test"}); err == nil {
 		t.Fatal("an endpoint with credentials was accepted")
 	}
 	g, err := NewGoogle(egress.Any, DefaultEndpoints)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, target := range []string{"https://evil.example.test/token", "http://oauth2.googleapis.com/token", "https://user@oauth2.googleapis.com/token"} {
+	for _, target := range []string{"https://evil.example.test/token", "https://evil.example.test/revoke", "http://oauth2.googleapis.com/token", "http://oauth2.googleapis.com/revoke", "https://user@oauth2.googleapis.com/token"} {
 		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, target, nil)
 		if _, _, err := g.do(req); err == nil {
 			t.Errorf("a request to %s went out", target)
@@ -37,7 +37,7 @@ func TestTheClientDoesNotFollowARedirect(t *testing.T) {
 		http.Redirect(w, r, other.URL, http.StatusFound)
 	}))
 	t.Cleanup(api.Close)
-	g, err := NewGoogle(egress.Any, Endpoints{Token: api.URL + "/token", API: api.URL})
+	g, err := NewGoogle(egress.Any, Endpoints{Token: api.URL + "/token", Revoke: api.URL + "/revoke", API: api.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestAReplyOverTheBodyCapIsRefused(t *testing.T) {
 		_, _ = w.Write([]byte(`]}`))
 	}))
 	t.Cleanup(api.Close)
-	g, err := NewGoogle(egress.Any, Endpoints{Token: api.URL + "/token", API: api.URL})
+	g, err := NewGoogle(egress.Any, Endpoints{Token: api.URL + "/token", Revoke: api.URL + "/revoke", API: api.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestAPageTokenThatRepeatsEndsThePull(t *testing.T) {
 		_, _ = w.Write([]byte(`{"users":[{"id":"1","primaryEmail":"a@example.test"}],"nextPageToken":"same"}`))
 	}))
 	t.Cleanup(api.Close)
-	g, err := NewGoogle(egress.Any, Endpoints{Token: api.URL + "/token", API: api.URL})
+	g, err := NewGoogle(egress.Any, Endpoints{Token: api.URL + "/token", Revoke: api.URL + "/revoke", API: api.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

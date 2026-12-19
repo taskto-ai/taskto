@@ -1767,5 +1767,13 @@ export type BrowserStatus = {
 }
 export const BROWSER = '/api/me/browser'
 
-export type { RemovalPreview, RemovedVersions, ScimTokenIssued, ScimTokenStatus, SpeechStatus } from './api.gen'
+export type {
+  DirectoryStarted,
+  DirectoryStatus,
+  RemovalPreview,
+  RemovedVersions,
+  ScimTokenIssued,
+  ScimTokenStatus,
+  SpeechStatus,
+} from './api.gen'
 export const speechPath = (workspace: number) => `${ws(workspace)}/speech`

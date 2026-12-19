@@ -28,6 +28,7 @@ import { Row, Rows } from '../ui/Rows'
 import { Select } from '../ui/Select'
 import { Table } from '../ui/Table'
 import { toast } from '../ui/Toast'
+import { DirectoryPanel } from './DirectoryPanel'
 import { Alert, CopyField, day, Loading, Section, SettingsTab, useAction } from './parts'
 import { ScimTokenPanel } from './ScimToken'
 
@@ -382,6 +383,8 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
       )}
 
       <ScimTokenPanel key={workspace} workspace={workspace} />
+
+      <DirectoryPanel key={workspace} workspace={workspace} />
 
       {confirmDialog}
     </SettingsTab>

@@ -91,6 +91,42 @@
         "newHelp": "Copy it now and give it to your identity provider. It is shown only once and can’t be read again.",
         "tokenField": "SCIM token",
         "done": "Done"
+      },
+      "directory": {
+        "title": "Google Workspace directory",
+        "help": "Pulls the people of your Google Workspace into this workspace every hour: new people join, suspended or deleted people are removed. It reads the directory only and never changes it, and people you added yourself are never touched.",
+        "statusSet": "Connected",
+        "statusNotSet": "Not connected",
+        "isSet": "This workspace pulls its people from Google.",
+        "notSet": "Not connected, so nobody is pulled from Google.",
+        "needsPublicUrl": "Set this server’s public https address first. Google needs it to send you back here.",
+        "setupHelp": "In your own Google Cloud project, make an OAuth client of type Web application with the consent screen set to Internal and the Admin SDK API turned on, add the address below as its redirect URI, then paste the client here.",
+        "redirectUri": "Redirect URI to register at Google",
+        "clientId": "Client ID",
+        "clientSecret": "Client secret",
+        "secretNote": "The secret is sealed on this server and can’t be read again.",
+        "connect": "Connect with Google",
+        "reconnect": "Connect again",
+        "disconnect": "Disconnect",
+        "disconnectQuestion": "Disconnect Google Workspace?",
+        "disconnectHelp": "People already added stay as they are and are no longer updated from Google. Remove them yourself or manage them with SCIM.",
+        "disconnectConfirm": "Yes, disconnect",
+        "disconnected": "Disconnected",
+        "lastRun": "Last pull: {when}, {outcome}. {counts}",
+        "never": "Last pull: not yet.",
+        "outcomeOk": "Succeeded",
+        "outcomeFailed": "Failed",
+        "counts": "{created} added, {updated} updated, {deactivated} deactivated, {removed} removed, {skipped} skipped",
+        "errors": {
+          "consent_revoked": "Google no longer accepts the connection. Connect again.",
+          "directory_refused": "Google refused to share the directory. Check that the Admin SDK API is on and that the connecting person is a Google admin.",
+          "unreachable": "Google couldn’t be reached. It will try again.",
+          "empty_directory": "Google listed nobody, so nothing was changed.",
+          "removals_held": "Too many people would have been removed in one pull, so nobody was removed. Check the Google directory, then remove people here by hand if that is right.",
+          "incomplete": "A first sync is still being applied in steps; the rest follows shortly.",
+          "timed_out": "The last pull took too long and will be tried again; what it already did is kept.",
+          "unexpected": "The last pull couldn’t be finished."
+        }
       }
     }
   }
