@@ -479,6 +479,10 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_message_window_closed` | — | A failed `send_message` entry: WhatsApp answered 4xx with error 131047, more than 24 hours have passed since the customer's last message, and a free-form reply is not allowed then. Taskto does not send approved templates. Nothing was sent, and the entry is not offered a retry. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
 | `webhook_too_large` | 413 | `POST /hooks/{public_id}`: the body is over 256 KiB. |
+| `scim_token_required` | 401 | A SCIM route without the workspace's token, or with a session, an access token or another workspace's token, and also for a workspace that has no token or doesn't exist: the answer is the same for all ([SCIM](#scim-provisioning)). |
+| `scim_token_changed` | 409 | `POST` or `DELETE …/scim/token` named a token that is no longer the current one ([the SCIM token](#the-scim-token)). |
+| `scim_rate_limited` | 429 | A SCIM route: too many requests from this client address, or for this workspace. `Retry-After` says when to try again. |
+| `scim_too_large` | 413 | A SCIM route: the body is over 1 MiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
 | `base_url_credentials` | 400 | The base URL has credentials in it: the key goes in `api_key`. |
 | `base_url_insecure` | 400 | A key would be sent over plain http to another machine: use https. |
@@ -680,7 +684,7 @@ workspace, and acts with exactly that user's access there, checked again on ever
   | `GET /api/workspaces/{workspace}/members` | who can be assigned a card |
   | `GET …/spaces`, `GET …/spaces/{space}`, `GET …/spaces/{space}/members` | reading spaces |
   | `…/spaces/{space}/docs…`, `GET …/history…`, `GET …/deleted-documents`, `…/restore/…` | the [knowledge base](#knowledge-base), all of it but removing old versions from history |
-  | `GET …/search`, `GET …/spaces/{space}/search` | [searching](#search) |
+  | `GET …/search`, `GET …/spaces/{space}/search`, `POST …/search`, `POST …/spaces/{space}/search` | [searching](#search) |
   | `…/spaces/{space}/boards…` | the [boards](#boards), all of it |
   | `GET …/apps`, `GET …/apps/{app}`, `GET …/apps/{app}/surface`, `GET …/apps/{app}/releases[/{release}]`, `GET …/apps/{app}/records…` (the list, `deleted`, `query` and a record's `history` and `effects`), `GET …/apps/{app}/effects`, `POST …/apps/{app}/actions` | [personal apps](#personal-apps): reading an app and its rows, and running its actions, as the token's user: the space's access and the app's roles are checked as for a session, and rows a token adds or changes are marked with its name |
 
@@ -3091,6 +3095,15 @@ such characters finds every document they appear in, next to each other. Korean 
 with spaces, and searched by its words. Of a long query, the first 32 words and phrases,
 and 64 words in all (each character of those scripts counting as one), are searched.
 
+**Two routes per scope.** `POST` searches by full text and, with an embeddings model, by
+meaning: it may send the query to the model's endpoint, which costs tokens that are
+[recorded as usage](architecture.md) for the person who searched, so it is a state change and
+takes the same checks as every other (a same-origin browser request, or a token, with
+`Content-Type: application/json`). `GET` searches by full text only: it never calls an
+embeddings endpoint and writes nothing, and says `"mode": "fulltext"` with no notice about
+the model. Use `GET` where a result needs no meaning, such as a list that filters as you type,
+and `POST` for a search someone asked for.
+
 **Semantic search** compares the query's embedding with those of the documents' passages
 (a document is split at its headings into passages of up to about 1500 characters; past
 128 passages, the rest of a long document is found by full text only). With an embeddings
@@ -3115,14 +3128,25 @@ are made in the background, and a change never waits for them: a new or changed 
 is found by full text at once and by meaning once its passages are embedded (failures are
 retried, waiting from 30 seconds up to an hour).
 
+### `POST /api/workspaces/{workspace}/spaces/{space}/search`
 ### `GET /api/workspaces/{workspace}/spaces/{space}/search`
 
-Searches one space: read access (`404` for a space the caller can't read). Query:
+Searches one space: read access (`404` for a space the caller can't read). `POST` takes a
+JSON body, `GET` the same fields as query parameters:
 
 - `q`: what to search for, required, at most 500 bytes; `400` without a word in it.
 - `limit`: results per page, 1–100, default 20.
 - `offset`: results to skip, 0–1000, for the next page. Pages of one search follow one
   order: as long as nothing changes in between, they neither repeat nor skip a result.
+
+```json
+{"q": "orchard plan", "limit": 20, "offset": 0}
+```
+
+A `POST` with a field not listed, a negative `limit` or `offset`, or more than one JSON value
+is `400`; one that isn't `application/json` is `415`; one from another origin is `403`
+(`cross_origin`). Only a `POST` can answer in `hybrid` mode; the same query by `GET` is
+`fulltext` and never leaves the server. The reply is the same for both.
 
 ```json
 {
@@ -3166,6 +3190,7 @@ Searches one space: read access (`404` for a space the caller can't read). Query
   in the order `notice` says them; present when `notice` is.
 - `next_offset`: present when there are more results.
 
+### `POST /api/workspaces/{workspace}/search`
 ### `GET /api/workspaces/{workspace}/search`
 
 Any member. The same, across every space of the workspace the caller can read (their
@@ -8132,6 +8157,70 @@ if they have none), and the quotas. It says nothing of any other member's.
 {"quota": {"workspace": 0, "user": 10737418240}, "space": {"id": 4, "kind": "private", "…": "…"}}
 ```
 
+## Agent policy
+
+A workspace's agent policy: what its admins deny its agents ([agent-policy.md](agent-policy.md#the-workspace-policy)
+says what each field limits and how `Admit` reads it). It only narrows, and a workspace with no policy has no limit.
+Both routes are for the workspace's admins, with a browser session (not an access token): `403 admin_only` for a
+member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
+Replies are never cached. Nothing enforces the policy yet.
+
+### `GET /api/workspaces/{workspace}/agent-policy`
+
+```json
+{
+  "version": 3,
+  "denied_classes": ["destructive", "computer"],
+  "allowed_models": ["team/fast"],
+  "deny_personal_providers": true,
+  "deny_personal_cli_logins": false,
+  "allow_all": "never",
+  "denied_spaces": [{"id": 12, "generation": 40}],
+  "updated_at": "2026-12-18T10:00:00.000Z"
+}
+```
+
+A workspace with no policy answers `version` 0, empty lists, both switches off, `allow_all` `owner_may` and a null
+`updated_at`. `denied_spaces` lists the spaces that still exist with the generation they had when they were denied.
+The whole policy is read in one statement, so the `version` and every list are always of the same saved policy,
+never a mix of two.
+
+### `GET /api/workspaces/{workspace}/agent-policy/spaces`
+
+```json
+{"spaces": [{"id": 12, "name": "Team", "generation": 40}]}
+```
+
+The shared spaces of the workspace an admin may deny, each with the `generation` that a `denied_spaces` entry of the
+`PUT` carries. Private spaces are never listed.
+
+### `PUT /api/workspaces/{workspace}/agent-policy`
+
+Replaces the whole policy. Every field of the reply above except `updated_at` is required (a missing one is
+`400 agent_policy_invalid`, so a client that forgot a field never widens the policy), and so is the `version` the
+client read: `0` when there was no policy. The lists are sorted and made unique. The answer is the saved policy.
+
+- A `version` that is not the current one is `409` `agent_policy_changed` with the current policy as `current`, and
+  nothing is changed.
+- A body that is the policy already there changes nothing: no new version, no event, and the same policy comes back
+  (also for the default policy of a workspace that has none, which creates no row).
+- Otherwise the version goes up by one and the change is [audited](audit.md) (`agent_policy_changed`) in the same
+  transaction, which reads the caller's admin role again, so an admin demoted after the request began changes
+  nothing: `403 admin_only`.
+- `400` `agent_policy_invalid` has the `reason` as a parameter: `missing_field`, `version`, `unknown_class`, `model`
+  (empty, not UTF-8, over 256 UTF-16 code units or with control characters: the rule of a provider account's model
+  ids, `providers.ValidModelID`, which `Admit` applies too), `too_many_models` (over 200), `allow_all` (not
+  `owner_may` or `never`), `too_many_spaces` (over 200), `space` (not a shared space of this workspace, which also
+  covers private spaces, spaces of other workspaces, a generation that isn't positive and one ID listed with two
+  generations) or `space_changed` (the space has that ID but not that generation: it was removed and another got the
+  ID, so a page opened before can't deny the new space). Unknown fields are `400 invalid_json`. A body may be up to
+  512 KiB, which holds the longest valid policy even when every character of every model is written as a `\uXXXX`
+  escape; the longest valid list of models is stored as 307801 characters, which migration 0311's check allows, so a
+  valid request never fails with a server error.
+
+A `denied_spaces` entry is `{"id", "generation"}`, as the `GET` and the spaces list above give it. The generation is
+checked again in the write's transaction.
+
 ## Setup checklist
 
 The first-run checklist on an admin's Home (`internal/checklist`): the steps that make a new
@@ -10089,6 +10178,59 @@ Success is 204. The server rechecks the session and private ownership in the sav
 transaction. Sharing even with a viewer prevents a save. A stale reply returns
 404. Saving never replaces an existing key. The password field is separate from
 chat, drafts and pending sends. Neither the field nor its submission is a message.
+
+## SCIM provisioning
+
+A workspace admin makes the workspace's SCIM token, which an identity provider then uses on the
+SCIM routes ([design](scim.md)). Only the token and the check of it are served so far; the users
+and groups resources come later.
+
+### The SCIM token
+
+At most one per workspace, 256 random bits, `scim_` and 43 characters of base64url. The server keeps it sealed with
+the server key and bound to its workspace. It is shown **once**, in the reply that makes it, and never again: every
+other reply says only `{"token": "set"|"not set"}`. Not cached.
+
+- `GET /api/workspaces/{workspace}/scim/token`: `{"token": "set"|"not set", "id": "…"}`. The `id` is 16 hex characters, made
+  at random with each token, not secret and not derived from it; it is `""` when there is no token.
+- `POST /api/workspaces/{workspace}/scim/token` with `{"current": "<id>"}`: makes the token, or replaces it, which ends the
+  old one at once. `current` is the `id` the caller last read, `""` for a workspace with no token; the body is required.
+  `201` with `{"token": "set", "value": "scim_…"}`. When the stored `id` is another one (the token was made, replaced or
+  revoked since, even if it was made again), nothing changes and the answer is `409 scim_token_changed`; the check is in
+  the transaction of the change.
+- `DELETE /api/workspaces/{workspace}/scim/token` with `{"current": "<id>"}`: removes it. `200` with
+  `{"token": "not set", "id": ""}`, also when there was none; `409 scim_token_changed` when another token is there.
+
+Workspace admins only, in a browser session: a member gets `403 admin_only`, someone who isn't a member
+`404 workspace_not_found`, an access token `403 token_refused` (even beside a session cookie), and the SCIM token itself
+opens none of these. The admin role is checked again in the transaction of the change. Each change records
+`scim_token_created`, `scim_token_rotated` or `scim_token_revoked` in the workspace's audit log in the same transaction,
+with no details; a refused request, and a revoke of a token that wasn't there, record nothing.
+
+### The SCIM routes
+
+Under `/scim/v2/workspaces/{workspace}/`, outside `/api`. Every route is authenticated by the workspace's token as
+`Authorization: Bearer scim_…` and by nothing else: no session, no access token, and no other workspace's token. The
+checks run in this order, and each stops the request:
+
+1. At most 600 requests a minute per client address (an IPv6 client counts as its /64): `429 scim_rate_limited` with
+   `Retry-After`.
+2. A body over 1 MiB: `413 scim_too_large`. A body of unknown length (chunked) is read up to the cap, and refused at once
+   when it goes over, before the token is looked up.
+3. No token, or one that isn't the workspace's, or a header that isn't a single `Bearer scim_…`, or a workspace that has no
+   token, had one revoked, was deleted, never existed or isn't a number: the same `401 scim_token_required` with
+   `WWW-Authenticate: Bearer`, so the answer doesn't say which workspaces use SCIM. The token is compared in constant
+   time, as a keyed hash.
+4. At most 1200 requests a minute per workspace, counting only requests that carried its token:
+   `429 scim_rate_limited`.
+
+Replies are `application/scim+json`, not cached, and errors have the SCIM 2.0 error shape,
+`{"schemas": ["urn:ietf:params:scim:api:messages:2.0:Error"], "status": "401", "detail": "scim_token_required"}`: the
+`detail` is the API's stable code. A path the SCIM surface doesn't serve answers `404 not_found` in the same shape, after the checks above. The base path with
+no trailing slash (`/scim/v2/workspaces/{workspace}`, `/scim/v2`) goes through the same checks and is never redirected.
+
+- `GET /scim/v2/workspaces/{workspace}/ServiceProviderConfig`: what is supported: nothing yet (no patch, filter, bulk,
+  sort, ETag or password change), each reported as supported when the route that serves it is.
 
 ## Workspace keys
 

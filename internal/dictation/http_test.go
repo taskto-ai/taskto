@@ -77,6 +77,7 @@ type fakeAPI struct {
 	text     string
 	code     int
 	redirect string
+	usage    any
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -110,7 +111,11 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 			http.Error(w, `{"error":"echo `+r.Header.Get("Authorization")+`"}`, f.code)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"text": f.text})
+		reply := map[string]any{"text": f.text}
+		if f.usage != nil {
+			reply["usage"] = f.usage
+		}
+		_ = json.NewEncoder(w).Encode(reply)
 	}))
 	t.Cleanup(f.Close)
 	return f

@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentbrowser"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apitypes"
@@ -45,6 +46,7 @@ import (
 	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
+	"taskto.ai/taskto/internal/scim"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
@@ -86,6 +88,7 @@ type Options struct {
 	Mail              *mail.Service
 	PublishReady      func(*publish.Service)
 	PublishClock      func() time.Time
+	SCIMClock         func() time.Time
 	MailTestCooldown  time.Duration
 	MailTestClock     func() time.Time
 	AccountsReady     func(*auth.Service)
@@ -140,6 +143,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	desks := desk.New(sqlDB)
 	desks.Routes(mux, accounts)
 	spaces := access.New(sqlDB, accounts)
+	agentpolicy.New(sqlDB).Routes(mux, accounts, spaces)
 	spaces.Routes(mux)
 	if opts.Live != nil {
 		opts.Live.UseSessions(accounts.WatchSession)
@@ -209,6 +213,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	gallery.Routes(mux, accounts, opts.Gallery)
 	if opts.ManagedCredential != nil {
 		managedcred.Routes(mux, accounts, opts.ManagedCredential)
+	}
+	if opts.Auth.Key != nil {
+		provisioning := scim.New(scim.NewStore(sqlDB, opts.Auth.Key), scim.Options{Now: opts.SCIMClock})
+		provisioning.AdminRoutes(mux, accounts)
+		provisioning.Routes(mux)
 	}
 	if opts.AppsReady != nil {
 		opts.AppsReady(appsService)

@@ -493,6 +493,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	convs.StartTrashCleanup()
+	convs.StartLegacyClassification()
 	convs.StartExpirySweep(cliAccounts.SweepExpired)
 	if err := routineSvc.Enable(scheduler); err != nil {
 		return err

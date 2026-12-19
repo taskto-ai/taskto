@@ -499,6 +499,10 @@ const (
 	CodeIntegrationMessageWindowClosed    Code = "integration_message_window_closed"
 	CodeWebhookRateLimited                Code = "webhook_rate_limited"
 	CodeWebhookTooLarge                   Code = "webhook_too_large"
+	CodeSCIMTokenRequired                 Code = "scim_token_required"
+	CodeSCIMTokenChanged                  Code = "scim_token_changed"
+	CodeSCIMRateLimited                   Code = "scim_rate_limited"
+	CodeSCIMTooLarge                      Code = "scim_too_large"
 
 	CodeUpdateRequestUnsupported Code = "update_request_unsupported"
 	CodeUpdateChannelOff         Code = "update_channel_off"
@@ -650,4 +654,7 @@ const (
 	CodeRecordConflict            Code = "record_conflict"
 	CodeRecordForbidden           Code = "record_forbidden"
 	CodeRecordInvalid             Code = "record_invalid"
+
+	CodeAgentPolicyChanged Code = "agent_policy_changed"
+	CodeAgentPolicyInvalid Code = "agent_policy_invalid"
 )

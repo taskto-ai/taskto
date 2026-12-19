@@ -204,6 +204,16 @@ func TestSearchServesItsKnowledgeBase(t *testing.T) {
 			t.Errorf("GET %s = %d, want 401", p, rec.Code)
 		}
 	}
+	for _, p := range []string{"/api/workspaces/1/spaces/1/search", "/api/workspaces/1/search"} {
+		r := httptest.NewRequest(http.MethodPost, p, strings.NewReader(`{"q":"x"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Sec-Fetch-Site", "same-origin")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("POST %s = %d, want 401", p, rec.Code)
+		}
+	}
 }
 
 func TestAuditEventsCarryTheClientAddress(t *testing.T) {

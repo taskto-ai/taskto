@@ -215,6 +215,10 @@ func printable(s string) bool {
 	return true
 }
 
+func ValidModelID(id string) bool {
+	return id != "" && utf8.ValidString(id) && jsLen(id) <= MaxModelUnits && printable(id)
+}
+
 func jsLen(s string) int {
 	n := 0
 	for _, r := range s {
@@ -231,7 +235,7 @@ func checkModels(models []Model) error {
 	for i := range models {
 		m := &models[i]
 		at := "models[" + strconv.Itoa(i) + "]"
-		if m.ID == "" || jsLen(m.ID) > maxModelText || !printable(m.ID) {
+		if !ValidModelID(m.ID) {
 			return invalid(apierr.CodeProviderModelInvalid, apierr.Params{"max": maxModelText},
 				"%s.id must be 1 to %d printable characters", at, maxModelText)
 		}

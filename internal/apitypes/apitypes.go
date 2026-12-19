@@ -7,6 +7,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentbrowser"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
@@ -29,6 +30,7 @@ import (
 	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/routines"
+	"taskto.ai/taskto/internal/scim"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
@@ -195,6 +197,8 @@ func Roots() []Root {
 		root[apps.GalleryReviews]("AppGalleryReviews"),
 		root[apps.GallerySubmission]("AppGallerySubmission"),
 		root[gallery.Listing]("AppGalleryList"),
+		root[scim.TokenStatus]("ScimTokenStatus"),
+		root[scim.TokenIssued]("ScimTokenIssued"),
 		root[gallery.SkillGalleryList]("SkillGalleryList"),
 		root[gallery.GallerySkill]("GallerySkill"),
 		root[gallery.SkillInstall]("SkillInstall"),
@@ -214,6 +218,9 @@ func Roots() []Root {
 		root[desk.DeskSummary]("DeskSummary"),
 		root[desk.LayoutWrite]("DeskLayoutWrite"),
 		root[desk.DeskChanged]("DeskChanged"),
+		root[agentpolicy.Policy]("AgentPolicy"),
+		root[agentpolicy.Changed]("AgentPolicyChanged"),
+		root[agentpolicy.SpaceChoices]("AgentPolicySpaces"),
 		root[desk.NewDesk]("NewDesk"),
 		root[desk.DeskRename]("DeskRename"),
 		root[desk.DeskOrder]("DeskOrder"),

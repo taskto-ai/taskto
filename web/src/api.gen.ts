@@ -29,6 +29,27 @@ export type AdminRoutineList = {
   routines: AdminRoutine[]
 }
 
+export type AgentPolicy = {
+  version: number
+  denied_classes: string[]
+  allowed_models: string[]
+  deny_personal_providers: boolean
+  deny_personal_cli_logins: boolean
+  allow_all: string
+  denied_spaces: AgentpolicySpaceRef[]
+  updated_at: string | null
+}
+
+export type AgentPolicyChanged = {
+  error: string
+  code: string
+  current: AgentPolicy
+}
+
+export type AgentPolicySpaces = {
+  spaces: AgentpolicySpaceChoice[]
+}
+
 export type AgentPrivateMark = {
   path: string
   folder: boolean
@@ -37,6 +58,17 @@ export type AgentPrivateMark = {
 
 export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
+}
+
+export type AgentpolicySpaceChoice = {
+  id: number
+  name: string
+  generation: number
+}
+
+export type AgentpolicySpaceRef = {
+  id: number
+  generation: number
 }
 
 export type ApitypesReleaseNote = {
@@ -2255,6 +2287,16 @@ export type ScheduleCalendar = {
   at?: string
   every_minutes?: number
   time_zone: string
+}
+
+export type ScimTokenIssued = {
+  token: string
+  value: string
+}
+
+export type ScimTokenStatus = {
+  token: string
+  id: string
 }
 
 export type SearchCardResult = {

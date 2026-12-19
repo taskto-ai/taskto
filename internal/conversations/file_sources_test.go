@@ -339,7 +339,7 @@ func TestACompactionSummaryNeverReachesAReaderOfAConversationThatReadAFile(t *te
 	if strings.Contains(text, fileText) || !strings.Contains(text, "the forecast is up") {
 		t.Fatalf("the shared transcript = %q", text)
 	}
-	texts, err := searchableTexts(json.RawMessage(entryLine(compactionEntry(5))))
+	texts, err := searchableTexts(json.RawMessage(entryLine(compactionEntry(5))), 0)
 	if err != nil || len(texts) != 0 {
 		t.Fatalf("the shared search reads a compaction summary: %v, %v", texts, err)
 	}
