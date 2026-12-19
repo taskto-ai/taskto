@@ -21,6 +21,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/accountdeletion"
+	"taskto.ai/taskto/internal/agentactivity"
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprivate"
@@ -279,6 +280,17 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer func() {
 		stopAudit()
 		<-auditDone
+	}()
+
+	activityCtx, stopActivity := context.WithCancel(ctx)
+	activityDone := make(chan struct{})
+	go func() {
+		defer close(activityDone)
+		agentactivity.New(sqlDB).Retain(activityCtx, time.Hour)
+	}()
+	defer func() {
+		stopActivity()
+		<-activityDone
 	}()
 
 	kb := knowledge.New(cfg.DataDir, knowledge.Options{

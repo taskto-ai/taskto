@@ -201,6 +201,7 @@ func newWorld(t *testing.T) *world {
 	exec(t, sqlDB, `INSERT INTO cli_accounts (user_id, cli, slot, state) VALUES (?, 'claude', 1, 'connected')`, w.leaver)
 	exec(t, sqlDB, `INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, input_tokens, output_tokens, turns) VALUES (?, ?, '2026-11-27', 'cli', 'claude', 12, 4, 1)`, w.leaver, w.ws)
 	exec(t, sqlDB, `INSERT INTO agent_usage_turns (user_id, turn, day) VALUES (?, 'c1-t1', '2026-11-27')`, w.leaver)
+	exec(t, sqlDB, `INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES (?, ?, '2026-11-27', 'tool', 'read_doc', 3)`, w.leaver, w.ws)
 	exec(t, sqlDB, `INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, turns) VALUES (NULL, ?, '2026-11-27', 'embeddings', 'embedder', 'm', 'workspace_key', 9, 0, 2)`, w.ws)
 	exec(t, sqlDB, `INSERT INTO user_totp (user_id, secret, enabled_at) VALUES (?, x'01', '2026-01-01T00:00:00.000Z')`, w.leaver)
 	exec(t, sqlDB, `INSERT INTO user_identities (issuer, subject, user_id) VALUES ('https://idp.example.test', 'sub-1', ?)`, w.leaver)
@@ -330,6 +331,7 @@ func TestPurgeDeletesWhatWasTheirsAndKeepsWhatWasShared(t *testing.T) {
 		`SELECT count(*) FROM agent_usage_daily WHERE user_id IS NOT NULL`,
 		`SELECT count(*) FROM agent_usage_daily WHERE user_id = ` + fmt.Sprint(w.leaver),
 		`SELECT count(*) FROM agent_usage_turns`,
+		`SELECT count(*) FROM agent_activity_daily`,
 		`SELECT count(*) FROM user_totp`,
 		`SELECT count(*) FROM profile_pictures`,
 		`SELECT count(*) FROM user_identities`,

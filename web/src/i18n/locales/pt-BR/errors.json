@@ -121,6 +121,7 @@
     "routine_admin_paused": "Um administrador desativou esta rotina. Peça a um administrador para ativá-la.",
     "routine_running": "Esta rotina ainda está em execução. Espere ela terminar.",
     "routine_call_limit": "Esta rotina usou todas as chamadas ao agente das últimas 24 horas. Tente de novo mais tarde.",
+    "agent_activity_range": "Escolha um dia inicial que não seja depois do dia final, abrangendo no máximo {max} dias e nenhum anterior aos últimos {retention} dias.",
     "agent_policy_changed": "Alguém alterou a política de agentes desde que você a abriu: revise a política atual e tente de novo.",
     "agent_policy_invalid": "Não foi possível salvar esta política de agentes: {reason}.",
     "agent_policy_invalid_reason": {

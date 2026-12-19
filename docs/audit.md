@@ -247,6 +247,10 @@ The code makes the details narrow, so a future change can't leak by accident:
   column of any row, as stored and as decoded from the details' JSON (`audittest.NoSecrets`).
   Add the new action's secrets to such a test when you add an action.
 
+Reading data about members is not an event. An admin's read of the members' daily agent activity
+([api.md](api.md#agent-activity)) records nothing: it is counts of turns, tokens, tool calls and
+refusals by name, with no content, and a read writes no row.
+
 ## Retention
 
 Events older than the retention are deleted by a sweep that runs when the server starts and

@@ -29,6 +29,14 @@ export type AdminRoutineList = {
   routines: AdminRoutine[]
 }
 
+export type AgentActivity = {
+  from: string
+  to: string
+  denials_recorded: boolean
+  members: AgentactivityMember[]
+  workspace: AgentactivityWorkspaceBucket
+}
+
 export type AgentPolicy = {
   version: number
   denied_classes: string[]
@@ -58,6 +66,47 @@ export type AgentPrivateMark = {
 
 export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
+}
+
+export type AgentactivityDay = {
+  day: string
+  turns: number
+  input_tokens: number | null
+  output_tokens: number | null
+  cache_read_tokens: number | null
+  cache_write_tokens: number | null
+  engines: string[]
+  tools: AgentactivityToolCount[]
+  denials: AgentactivityDenialCount[]
+}
+
+export type AgentactivityDenialCount = {
+  rule: string
+  count: number
+}
+
+export type AgentactivityMember = {
+  id: number
+  name: string
+  routines: AgentactivityRoutineState
+  days: AgentactivityDay[]
+}
+
+export type AgentactivityRoutineState = {
+  active: number
+  paused: number
+  paused_by_calls: number
+  paused_by_failures: number
+  paused_by_admin: number
+}
+
+export type AgentactivityToolCount = {
+  tool: string
+  calls: number
+}
+
+export type AgentactivityWorkspaceBucket = {
+  days: AgentactivityDay[]
 }
 
 export type AgentpolicySpaceChoice = {
