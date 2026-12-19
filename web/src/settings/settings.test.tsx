@@ -384,6 +384,7 @@ test('an admin’s refused reset link says why', async () => {
   fakeFetch({
     'GET /api/workspaces/1/members': { body: { members: people } },
     'GET /api/workspaces/1/invites': { body: { invites: [] } },
+    'GET /api/workspaces/1/scim/token': { body: { token: 'not set' } },
     'POST /api/workspaces/1/members/3/password-reset': {
       status: 403,
       body: { error: 'this member also belongs to a workspace you aren’t an admin of', code: 'reset_elsewhere' },

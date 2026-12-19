@@ -645,6 +645,8 @@ func TestTokensCannotCreateTokensOrChangeTheAccount(t *testing.T) {
 		{http.MethodGet, fmt.Sprintf("%s/spaces/%d/history", ws, s.alice.private), nil, http.StatusOK},
 		{http.MethodGet, ws + "/search?q=plan", nil, http.StatusOK},
 		{http.MethodGet, fmt.Sprintf("%s/spaces/%d/search?q=plan", ws, s.alice.private), nil, http.StatusOK},
+		{http.MethodPost, ws + "/search", map[string]any{"q": "plan"}, http.StatusOK},
+		{http.MethodPost, fmt.Sprintf("%s/spaces/%d/search", ws, s.alice.private), map[string]any{"q": "plan"}, http.StatusOK},
 		{http.MethodPost, board + "/cards", map[string]any{"title": "Ship"}, http.StatusCreated},
 		{http.MethodGet, board + "/cards", nil, http.StatusOK},
 	} {

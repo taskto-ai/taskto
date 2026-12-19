@@ -72,3 +72,41 @@ func TestComputerTurnsBeforeTheirModelWasKeptGainTheDefaultModel(t *testing.T) {
 		t.Fatal("a model longer than the providers' limit was stored")
 	}
 }
+
+func TestUsageRowsBeforeWorkspaceSpendKeepEverythingAndStillAddUp(t *testing.T) {
+	sqlDB := olderDatabase(t, 309,
+		`INSERT INTO users (id, email, name, password_hash) VALUES (1, 'a@example.com', 'A', 'x')`,
+		`INSERT INTO workspaces (id, name) VALUES (1, 'One')`,
+		`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns)
+			VALUES (1, 1, '2026-12-01', 'agent', 'provider-a', 'm', 'workspace_key', 12, 7, 3, NULL, 3)`,
+		`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, turns) VALUES (1, 1, '2026-12-01', 'cli', 'claude', 1)`,
+	)
+	if _, err := dbtest.Migrate(t.Context(), sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	var input, output, read, turns int64
+	var write sql.NullInt64
+	err := sqlDB.QueryRowContext(t.Context(), `SELECT input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns FROM agent_usage_daily WHERE user_id = 1 AND source = 'agent'`).
+		Scan(&input, &output, &read, &write, &turns)
+	if err != nil || input != 12 || output != 7 || read != 3 || write.Valid || turns != 3 {
+		t.Fatalf("migrated row = %d %d %d %v %d, %v", input, output, read, write, turns, err)
+	}
+	var unknown sql.NullInt64
+	if err := sqlDB.QueryRowContext(t.Context(), `SELECT input_tokens FROM agent_usage_daily WHERE source = 'cli'`).Scan(&unknown); err != nil || unknown.Valid {
+		t.Fatalf("an unknown count became %v, %v", unknown, err)
+	}
+	insert := `INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, turns) VALUES (?, 1, '2026-12-01', 'agent', 'provider-a', 'm', 'workspace_key', 1)`
+	if _, err := sqlDB.ExecContext(t.Context(), insert, 1); err == nil {
+		t.Fatal("a second row with a person's key was accepted")
+	}
+	workspace := `INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, turns) VALUES (NULL, 1, '2026-12-01', 'embeddings', 'e', 'm', 'workspace_key', 1)`
+	if _, err := sqlDB.ExecContext(t.Context(), workspace); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.ExecContext(t.Context(), workspace); err == nil {
+		t.Fatal("a second workspace row with the same key was accepted: NULL users must not be distinct")
+	}
+	if _, err := sqlDB.ExecContext(t.Context(), `INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine) VALUES (NULL, 1, '2026-12-02', 'dictation', 'api')`); err == nil {
+		t.Fatal("a person's source with no person was accepted")
+	}
+}

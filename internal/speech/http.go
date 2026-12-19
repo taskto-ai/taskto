@@ -439,6 +439,9 @@ func (s *Service) handleSynthesis(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadGateway, apierr.CodeSpeechFailed, "the text-to-speech engine failed; the server log has the details")
 		return
 	}
+	if api, ok := engine.(apiEngine); ok {
+		s.recordUsage(r.Context(), u.ID, m.WorkspaceID, api)
+	}
 	again, againIdentity, ok := s.replyText(r.Context(), w, r, m.WorkspaceID, u.ID, req, language, st.engine)
 	if !ok {
 		return

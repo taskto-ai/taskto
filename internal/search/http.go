@@ -25,6 +25,8 @@ import (
 func (x *Index) Routes(mux *http.ServeMux, a *auth.Service, c *access.Checker) {
 	mux.Handle("GET /api/workspaces/{workspace}/spaces/{space}/search", auth.AcceptTokens(c.RequireSpace(access.Read, x.handleSpace(c))))
 	mux.Handle("GET /api/workspaces/{workspace}/search", auth.AcceptTokens(a.RequireMember(x.handleWorkspace(c))))
+	mux.Handle("POST /api/workspaces/{workspace}/spaces/{space}/search", auth.AcceptTokens(c.RequireSpace(access.Read, x.handleSpace(c))))
+	mux.Handle("POST /api/workspaces/{workspace}/search", auth.AcceptTokens(a.RequireMember(x.handleWorkspace(c))))
 	mux.Handle("GET /api/workspaces/{workspace}/spaces/{space}/search/cards", auth.AcceptTokens(c.RequireSpace(access.Read, x.handleSpaceCards(c))))
 	mux.Handle("GET /api/workspaces/{workspace}/search/cards", auth.AcceptTokens(a.RequireMember(x.handleWorkspaceCards(c))))
 	mux.Handle("GET /api/workspaces/{workspace}/spaces/{space}/search/records", auth.AcceptTokens(c.RequireSpace(access.Read, x.handleSpaceRecords(c))))
@@ -189,14 +191,33 @@ func (x *Index) handlePalette(c *access.Checker) http.HandlerFunc {
 	}
 }
 
+type searchRequest struct {
+	Q      string `json:"q"`
+	Limit  int    `json:"limit"`
+	Offset int    `json:"offset"`
+}
+
 func (x *Index) search(w http.ResponseWriter, r *http.Request, c *access.Checker, userID, workspaceID int64, spaces []access.Space) {
-	q := Query{Text: r.URL.Query().Get("q")}
-	var ok bool
-	if q.Limit, ok = queryInt(w, r, "limit"); !ok {
-		return
-	}
-	if q.Offset, ok = queryInt(w, r, "offset"); !ok {
-		return
+	var q Query
+	if r.Method == http.MethodPost {
+		var req searchRequest
+		if !readJSON(w, r, &req) {
+			return
+		}
+		if req.Limit < 0 || req.Offset < 0 {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "limit and offset must be numbers, 0 or more")
+			return
+		}
+		q = Query{Text: req.Q, Limit: req.Limit, Offset: req.Offset}
+	} else {
+		var ok bool
+		q = Query{Text: r.URL.Query().Get("q"), FullTextOnly: true}
+		if q.Limit, ok = queryInt(w, r, "limit"); !ok {
+			return
+		}
+		if q.Offset, ok = queryInt(w, r, "offset"); !ok {
+			return
+		}
 	}
 	res, err := x.Search(r.Context(), c, userID, workspaceID, spaces, q)
 	if searchFailed(w, r, err) {
@@ -338,8 +359,11 @@ func (x *Index) handleSetSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), probeTimeout)
-		_, err = x.embed(ctx, ep, model, []string{"taskto.ai"})
+		_, used, err := x.embed(ctx, ep, model, []string{"taskto.ai"})
 		cancel()
+		if err == nil {
+			x.recordEmbedUsage(r.Context(), u.ID, m.WorkspaceID, ep, model, used)
+		}
 		if err != nil {
 			if r.Context().Err() != nil {
 				return

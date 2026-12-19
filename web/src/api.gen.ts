@@ -2273,6 +2273,16 @@ export type ScheduleCalendar = {
   time_zone: string
 }
 
+export type ScimTokenIssued = {
+  token: string
+  value: string
+}
+
+export type ScimTokenStatus = {
+  token: string
+  id: string
+}
+
 export type SearchCardResult = {
   space_id: number
   space_name: string

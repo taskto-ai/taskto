@@ -160,6 +160,10 @@ const (
 	OrganizationAdminGranted     = "organization_admin_granted"
 	OrganizationAdminRemoved     = "organization_admin_removed"
 
+	SCIMTokenCreated = "scim_token_created"
+	SCIMTokenRotated = "scim_token_rotated"
+	SCIMTokenRevoked = "scim_token_revoked"
+
 	AgentPolicyChanged = "agent_policy_changed"
 )
 

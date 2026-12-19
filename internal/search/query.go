@@ -36,6 +36,8 @@ type Query struct {
 	FullTextOnly bool
 
 	ExcludeAgentPrivate bool
+
+	user int64
 }
 
 type Segment struct {
@@ -112,6 +114,7 @@ const (
 const queryTimeout = 15 * time.Second
 
 func (x *Index) Search(ctx context.Context, c *access.Checker, userID, workspaceID int64, spaces []access.Space, q Query) (Results, error) {
+	q.user = userID
 	res, err := x.searchIndex(ctx, workspaceID, spaces, q)
 	if err != nil {
 		return Results{}, err
@@ -225,8 +228,11 @@ func (x *Index) searchIndex(ctx context.Context, workspaceID int64, spaces []acc
 			res.note(Notice{Code: NoticeNoConsent}, noticeNoConsent)
 		default:
 			ectx, cancel := context.WithTimeout(ctx, queryTimeout)
-			vs, err := x.embed(ectx, ep, e.Model, []string{q.Text})
+			vs, used, err := x.embed(ectx, ep, e.Model, []string{q.Text})
 			cancel()
+			if err == nil && q.user > 0 {
+				x.recordEmbedUsage(ctx, q.user, workspaceID, ep, e.Model, used)
+			}
 			if err != nil {
 				if ctx.Err() != nil {
 					return Results{}, ctx.Err()

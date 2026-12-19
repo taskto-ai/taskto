@@ -244,13 +244,21 @@ func (w *world) put(u *user, sp access.Space, name, content string) {
 	expect(w.e.t, rec, http.StatusCreated)
 }
 
+func (w *world) searchTarget(sp *access.Space) string {
+	if sp != nil {
+		return fmt.Sprintf("/api/workspaces/%d/spaces/%d/search", sp.WorkspaceID, sp.ID)
+	}
+	return fmt.Sprintf("/api/workspaces/%d/search", w.ws)
+}
+
 func (w *world) search(u *user, sp *access.Space, q string) *httptest.ResponseRecorder {
 	w.e.t.Helper()
-	target := fmt.Sprintf("/api/workspaces/%d/search?q=%s", w.ws, url.QueryEscape(q))
-	if sp != nil {
-		target = fmt.Sprintf("/api/workspaces/%d/spaces/%d/search?q=%s", sp.WorkspaceID, sp.ID, url.QueryEscape(q))
-	}
-	return u.do(http.MethodGet, target, nil)
+	return u.do(http.MethodPost, w.searchTarget(sp), map[string]any{"q": q})
+}
+
+func (w *world) searchGet(u *user, sp *access.Space, q string) *httptest.ResponseRecorder {
+	w.e.t.Helper()
+	return u.do(http.MethodGet, w.searchTarget(sp)+"?q="+url.QueryEscape(q), nil)
 }
 
 func (w *world) addAccount(name string) int64 {
@@ -304,6 +312,7 @@ type fakeEmbeddings struct {
 	mu     sync.Mutex
 	block  chan struct{}
 	inputs []string
+	usage  any
 }
 
 var concepts = map[string]int{
@@ -347,6 +356,7 @@ func newFakeEmbeddings(t testing.TB) *fakeEmbeddings {
 		}
 		f.mu.Lock()
 		f.inputs = append(f.inputs, req.Input...)
+		reported := f.usage
 		f.mu.Unlock()
 		type item struct {
 			Index     int       `json:"index"`
@@ -357,10 +367,20 @@ func newFakeEmbeddings(t testing.TB) *fakeEmbeddings {
 			data = append(data, item{Index: i, Embedding: fakeVector(req.Input[i])})
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"object": "list", "data": data})
+		reply := map[string]any{"object": "list", "data": data}
+		if reported != nil {
+			reply["usage"] = reported
+		}
+		_ = json.NewEncoder(w).Encode(reply)
 	}))
 	t.Cleanup(f.srv.Close)
 	return f
+}
+
+func (f *fakeEmbeddings) reports(usage any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.usage = usage
 }
 
 func (f *fakeEmbeddings) sent(s string) bool {
