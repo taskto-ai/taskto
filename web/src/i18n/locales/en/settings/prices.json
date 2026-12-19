@@ -58,11 +58,11 @@
           "default": "Default",
           "workspace": "Your price"
         },
-        "defaultsUsed_one": "{count} row is priced with default prices, checked {date}. Review them in Prices above.",
-        "defaultsUsed_other": "{count} rows are priced with default prices, checked {date}. Review them in Prices above."
+        "defaultsUsed_one": "{count} row is priced with default prices, checked {date}. Defaults cover only the days before your first saved version in Prices above.",
+        "defaultsUsed_other": "{count} rows are priced with default prices, checked {date}. Defaults cover only the days before your first saved version in Prices above."
       },
       "defaultsTitle": "Default, checked {date}, review before relying on it",
-      "defaultsBody": "These are default prices from the providers’ public price lists, checked on {date}. They may have changed or differ from your plan. Until you save your own version, estimates use them. Edit them, remove the models you don’t want, or save them as your first version.",
+      "defaultsBody": "These are default prices from the providers’ public price lists, checked on {date}. They may have changed or differ from your plan. Until you save your own version, estimates use them. Edit them, remove the models you don’t want, or save them as your first version. They are the base tier: a long prompt can cost two to five times more above a provider’s long-context threshold.",
       "saveDefaults": "Save these defaults as the first version"
     }
   }

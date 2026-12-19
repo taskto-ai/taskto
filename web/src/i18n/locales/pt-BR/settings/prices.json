@@ -58,12 +58,12 @@
           "default": "Padrão",
           "workspace": "Seu preço"
         },
-        "defaultsUsed_one": "{count} linha está com preço padrão, verificado em {date}. Revise em Preços acima.",
-        "defaultsUsed_many": "{count} linhas estão com preços padrão, verificados em {date}. Revise em Preços acima.",
-        "defaultsUsed_other": "{count} linhas estão com preços padrão, verificados em {date}. Revise em Preços acima."
+        "defaultsUsed_one": "{count} linha está com preço padrão, verificado em {date}. Os padrões cobrem só os dias anteriores à sua primeira versão salva em Preços acima.",
+        "defaultsUsed_many": "{count} linhas estão com preços padrão, verificados em {date}. Os padrões cobrem só os dias anteriores à sua primeira versão salva em Preços acima.",
+        "defaultsUsed_other": "{count} linhas estão com preços padrão, verificados em {date}. Os padrões cobrem só os dias anteriores à sua primeira versão salva em Preços acima."
       },
       "defaultsTitle": "Padrão, verificado em {date}, revise antes de confiar",
-      "defaultsBody": "Estes são preços padrão das listas públicas dos provedores, verificados em {date}. Podem ter mudado ou diferir do seu plano. Até você salvar uma versão própria, as estimativas usam estes. Edite-os, remova os modelos que não quer ou salve-os como sua primeira versão.",
+      "defaultsBody": "Estes são preços padrão das listas públicas dos provedores, verificados em {date}. Podem ter mudado ou diferir do seu plano. Até você salvar uma versão própria, as estimativas usam estes. Edite-os, remova os modelos que não quer ou salve-os como sua primeira versão. São o nível básico: um prompt longo pode custar de duas a cinco vezes mais acima do limite de contexto longo de um provedor.",
       "saveDefaults": "Salvar estes padrões como a primeira versão"
     }
   }

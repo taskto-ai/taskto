@@ -270,7 +270,7 @@ test('an estimate that used default prices says so and names the source of each 
   })
   expect(
     await screen.findByText(
-      '2 rows are priced with default prices, checked Dec 18, 2026. Review them in Prices above.',
+      '2 rows are priced with default prices, checked Dec 18, 2026. Defaults cover only the days before your first saved version in Prices above.',
     ),
   ).toBeTruthy()
   const priced = within(await screen.findByRole('table', { name: 'Priced usage by model' }))

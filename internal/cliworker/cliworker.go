@@ -112,6 +112,7 @@ type Event struct {
 	Permission *Permission   `json:"permission,omitempty"`
 	Tokens     *Tokens       `json:"tokens,omitempty"`
 	Last       *Tokens       `json:"last,omitempty"`
+	Model      string        `json:"model,omitempty"`
 	Limits     []Limit       `json:"limits,omitempty"`
 	Status     Status        `json:"status,omitempty"`
 	Exit       *int          `json:"exit,omitempty"`

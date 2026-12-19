@@ -8302,6 +8302,13 @@ price is **never counted as free**: it is counted in `unpriced_rows` and `unpric
 | `unpriced_model` | has no entry for its engine and model in the version valid that day (or no version was valid yet), the entry has no price at all, or it holds tokens of a kind the entry has no price for |
 | `unreported_count` | doesn't report the count of a kind the entry has a price for (such as cache reads), or only some of the turns added into the row reported it, or its input can't be told apart from its cache reads, so its cost can't be computed |
 
+A CLI turn's usage row carries the model the CLI itself reported for the turn (Claude Code's and Grok
+Build's stream name it, in the start event and on each assistant message, the main thread's last one
+winning), as a model id only: a name that isn't one, such as `unknown`, counts as none. When the CLI
+reports none, the row carries the model the turn asked for, which is only a model's own id when the
+person chose one: `default`, `opus` and the other aliases price nothing. Codex's stream names no model, so
+its rows carry the requested model, or none for `default`, and are unpriced (`unknown_model`).
+
 A kind with no price and no reported count is left out of the cost. `priced_rows` is how many usage
 rows the table could price, in all and for each person and month; a cost of `"0"` with `priced_rows`
 `0` means nothing could be priced, not that the usage was free, and a client shows it as not available.
@@ -8335,14 +8342,17 @@ none), one currency (`USD`), the day the prices were last checked against the pr
 and the page of each engine. The file is checked by a test (decimals within the table's limits, an engine
 with defaults, no model twice, a checked day, a source page per engine) and reviewed before each release
 ([releasing](releasing.md#review-the-default-prices)). A price is the provider's list price of the
-standard tier below its long-context threshold, so a request above it costs more than the estimate says.
+standard tier below its long-context threshold, so a request above it costs more than the estimate says
+(the providers charge two to five times more above it). `cache_write` is the 5-minute cache-write price.
 Defaults are never fetched, never stored in a workspace until an admin saves them, and are not an
 agreement with any plan the workspace has.
 
 The estimate uses them only for a day with **no admin version in force**, and only in a workspace that has
 no version or whose currency is the file's. An admin's version wins for every day it is in force,
 including an empty one: saving `[]` is the way to clear the defaults, and a model the version leaves out
-is unpriced, never taken from the defaults. The price screen shows the defaults, marked with the day they
+is unpriced, never taken from the defaults. So the defaults price the days before an admin's first version
+takes effect, and the estimate's notice about rows priced with them says only that. The price screen
+shows the defaults, marked with the day they
 were checked, for a workspace with no version, and saving them is an ordinary `PUT` (audited as any other).
 
 ## Agent policy
