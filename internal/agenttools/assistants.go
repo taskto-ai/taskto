@@ -8,6 +8,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/conversations"
 )
 
@@ -120,6 +121,9 @@ func (s *Service) assistantAction(name string) tool {
 		}
 		if denied, ok := agentpolicy.AsDenied(err); ok {
 			return nil, policyRefusal(denied)
+		}
+		if exceeded, ok := budgets.AsExceeded(err); ok {
+			return nil, budgetRefusal(exceeded)
 		}
 		if err != nil {
 			return nil, errInvalid("conversation request unavailable or refused")

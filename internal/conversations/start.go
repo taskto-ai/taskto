@@ -168,11 +168,19 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err := s.markHasMessages(ctx, conversation.ID, conversation.agentID); err != nil {
 		return Started{}, err
 	}
+	principal := Principal{Conversation: conversation.ID, AgentConversation: conversation.agentID, Workspace: conversation.WorkspaceID, User: st.User}
+	held, err := s.reserveTurn(ctx, principal, model.ModelRef)
+	if err != nil {
+		return Started{}, err
+	}
 	admitBy := time.Now().Add(s.admitLimit)
 	submitCtx, cancel := context.WithDeadline(ctx, admitBy)
 	defer cancel()
 	sent, err := submitInput(submitCtx, rt, conversation.agentID, in)
 	if err != nil {
+		if definitelyRefused(err) {
+			held.Release(ctx)
+		}
 		s.settleAdmission(err, admitBy)
 		return Started{}, runtimeError(ctx, err)
 	}
@@ -180,7 +188,7 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err := s.recordSubmission(context.WithoutCancel(ctx), conversation.ID, conversation.agentID, submission, sent.Created); err != nil {
 		return Started{}, err
 	}
-	s.markWhenSettled(rt, Principal{Conversation: conversation.ID, AgentConversation: conversation.agentID, Workspace: conversation.WorkspaceID, User: st.User}, model.Provider, submission)
+	s.markWhenSettled(rt, principal, model.Provider, submission, held)
 	return Started{Conversation: conversation, Submission: submission}, nil
 }
 

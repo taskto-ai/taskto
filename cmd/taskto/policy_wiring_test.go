@@ -8,11 +8,21 @@ import (
 )
 
 func TestEveryServiceThatPicksAModelIsGivenTheAgentPolicyAtStart(t *testing.T) {
+	picks := map[string]bool{"conversations": true, "cliaccounts": true, "routines": true, "apps": true}
+	wantGiven(t, picks, "SetPolicy", "the agent policy: it would refuse every model it is asked about")
+}
+
+func TestEveryServiceThatSpendsTokensIsGivenTheMonthlyCapsAtStart(t *testing.T) {
+	spends := map[string]bool{"conversations": true, "cliaccounts": true}
+	wantGiven(t, spends, "SetBudgets", "the monthly spending caps: its turns would never be refused over a cap")
+}
+
+func wantGiven(t *testing.T, picks map[string]bool, method, what string) {
+	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), "main.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	picks := map[string]bool{"conversations": true, "cliaccounts": true, "routines": true, "apps": true}
 	built := map[string]string{}
 	given := map[string]bool{}
 	ast.Inspect(file, func(n ast.Node) bool {
@@ -34,7 +44,7 @@ func TestEveryServiceThatPicksAModelIsGivenTheAgentPolicyAtStart(t *testing.T) {
 			}
 		case *ast.CallExpr:
 			sel, ok := n.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "SetPolicy" {
+			if !ok || sel.Sel.Name != method {
 				return true
 			}
 			if recv, ok := sel.X.(*ast.Ident); ok {
@@ -48,7 +58,7 @@ func TestEveryServiceThatPicksAModelIsGivenTheAgentPolicyAtStart(t *testing.T) {
 	}
 	for name, pkg := range built {
 		if !given[name] {
-			t.Errorf("%s (%s.New) is never given the agent policy: it would refuse every model it is asked about", name, pkg)
+			t.Errorf("%s (%s.New) is never given %s", name, pkg, what)
 		}
 	}
 }

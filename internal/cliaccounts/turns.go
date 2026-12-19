@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
@@ -285,6 +286,16 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Limited: true, Text: "the account has reached its usage limit"})
 		return
 	}
+	reserved, err := s.reserveTurn(r.Context(), p, c, req.CLI, req.Model)
+	if err != nil {
+		if exceeded, ok := budgets.AsExceeded(err); ok {
+			apierr.WriteError(w, exceeded.API())
+			return
+		}
+		serverError(w, r, err)
+		return
+	}
+	defer reserved.Release(r.Context())
 	note := ""
 	if req.Replay {
 		note = "Your previous turn was interrupted by a restart, so some of its steps may already have run: " +
@@ -607,6 +618,12 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 	var total cliworker.Tokens
 	var last *cliworker.Tokens
 	engine := t.Spec().CLI
+	var held []*budgets.Reservation
+	defer func() {
+		for _, h := range held {
+			h.Release(ctx)
+		}
+	}()
 	for n := 0; ; n++ {
 		before, known := s.choiceOf(ctx, p, t.Spec())
 		if known {
@@ -652,6 +669,10 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		}
 		if !found && !req.Pinned && req.Account == "" && !syntheticEnd(t) {
 			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
+			if res.reserved != nil {
+				held = append(held, res.reserved)
+				res.reserved = nil
+			}
 			if res.hop != nil && s.isStopped(id) {
 				res.hop = nil
 			}
@@ -662,6 +683,9 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 				if c, ok := s.choiceOf(ctx, p, t.Spec()); ok && known && c.waitKey() == before.waitKey() && c.row.pin() == s.turnPin(ctx, p.User, t.Spec()) {
 					s.waitAfterLimit(ctx, p, req, c, rev)
 				}
+			}
+			if res.refused {
+				out.write(budgetNotice())
 			}
 			s.finish(out, res, total, last, offset)
 			return
@@ -683,6 +707,8 @@ type passed struct {
 	call     *cliworker.Tokens
 	hasUsage bool
 	hop      *modelHop
+	reserved *budgets.Reservation
+	refused  bool
 }
 
 func spent(total cliworker.Tokens) *cliworker.Tokens {
@@ -921,6 +947,22 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		slog.WarnContext(ctx, "cli turn: not switching, the model was not left as this turn found it", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
+	reserved, err := s.reserveTurn(ctx, p, next, req.CLI, req.Model)
+	if err != nil {
+		if _, exceeded := budgets.AsExceeded(err); exceeded {
+			slog.InfoContext(ctx, "cli turn: not switching, the monthly spending cap is reached", "conversation", p.Conversation)
+			res.refused = true
+		} else {
+			slog.ErrorContext(ctx, "cli turn: reserving for the next account", "conversation", p.Conversation, "err", err)
+		}
+		return nil, ""
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			reserved.Release(ctx)
+		}
+	}()
 	tn, err := s.start(ctx, p, req, nextID, next, note)
 	if err != nil {
 		slog.ErrorContext(ctx, "cli turn: switching", "conversation", p.Conversation, "err", err)
@@ -945,6 +987,8 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	s.mu.Lock()
 	s.switches[nextID] = notice
 	s.mu.Unlock()
+	kept = true
+	res.reserved = reserved
 	return tn, notice
 }
 

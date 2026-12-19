@@ -8,6 +8,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/conversations"
 )
 
@@ -30,6 +31,9 @@ func (s *Service) childTool(op string) tool {
 		}
 		if denied, ok := agentpolicy.AsDenied(err); ok {
 			return nil, policyRefusal(denied)
+		}
+		if exceeded, ok := budgets.AsExceeded(err); ok {
+			return nil, budgetRefusal(exceeded)
 		}
 		return out, err
 	}

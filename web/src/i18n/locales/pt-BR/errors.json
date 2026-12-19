@@ -162,6 +162,11 @@
     "usage_prices_effective": "Uma nova versão deve valer a partir de hoje ou depois, e não antes da versão anterior.",
     "usage_prices_not_found": "Essa versão dos preços não existe.",
     "usage_range_invalid": "Escolha meses, com o primeiro não depois do último e no máximo 13 meses de diferença.",
+    "budget_exceeded": "Você atingiu seu limite mensal de gastos com IA de {cap} {currency}. Ele é renovado em {resets}.",
+    "routine_budget_exceeded": "Esta rotina não foi executada: o dono atingiu o limite mensal de gastos com IA.",
+    "budget_no_prices": "Cadastre primeiro os preços dos modelos: o limite de gastos usa a moeda da tabela de preços.",
+    "budget_cap_invalid": "Um limite é um valor de 0 a 1000000 com no máximo 6 casas decimais.",
+    "budget_member_unknown": "Essa pessoa não é membro deste espaço de trabalho.",
     "record_invalid": "Não foi possível salvar: {reason}.",
     "record_invalid_reason": {
       "bad_declaration": "a declaração não está no formato esperado",
