@@ -267,9 +267,13 @@ func TestTheLastAdminIsNeverDemotedByAGroup(t *testing.T) {
 	if rec := g.call(g.one, g.token, http.MethodDelete, fmt.Sprintf("Groups/%d", group), nil); rec.Code != http.StatusConflict || g.role(g.bob.id) != "admin" {
 		t.Fatalf("deleting the last admin's group: %d", rec.Code)
 	}
+	refused, mapped := g.audited("scim_sync_refused"), g.audited("scim_group_mapped")
 	path := fmt.Sprintf("/api/workspaces/%d/scim/mappings/%d/role", g.one, group)
 	if code, _ := g.browser(g.bob.cookie, http.MethodDelete, path, nil); code != http.StatusConflict || g.role(g.bob.id) != "admin" {
 		t.Fatalf("unmapping the last admin's role: %d", code)
+	}
+	if g.audited("scim_sync_refused") != refused || g.audited("scim_group_mapped") != mapped {
+		t.Fatal("an admin's refused mapping change was recorded")
 	}
 }
 
@@ -429,5 +433,134 @@ func TestADeletedPersonLeavesTheirGroupsAndTheMappingsStayAdminOnly(t *testing.T
 	code, body := g.browser(g.alice.cookie, http.MethodGet, path, nil)
 	if code != http.StatusOK || len(body["groups"].([]any)) != 1 {
 		t.Fatalf("mappings: %d %v", code, body)
+	}
+}
+
+func TestADeactivatedGroupMemberStaysInTheirGroupsAndGetsTheGrantsBackWhenActivated(t *testing.T) {
+	g := newGroupStack(t)
+	g.adoptMember(g.bob, "sub-bob")
+	group := g.newGroup("Crew", g.bob.id)
+	if rec := g.patchActive(g.one, g.token, g.bob.id, false); rec.Code != http.StatusOK {
+		t.Fatalf("deactivate: %d %s", rec.Code, rec.Body)
+	}
+	if g.count(`SELECT count(*) FROM scim_group_members WHERE group_id = ?`, group) != 1 {
+		t.Fatal("deactivating took the person out of their group")
+	}
+
+	g.mapSpace(group, g.secret, "viewer")
+	g.mapRole(group, "admin")
+	if res := g.patchMembers(group, "remove", "members", g.bob.id); res.code != http.StatusOK {
+		t.Fatalf("removing a deactivated member: %d %s", res.code, res.body)
+	}
+	if res := g.patchMembers(group, "add", "members", g.bob.id); res.code != http.StatusOK {
+		t.Fatalf("adding a deactivated member: %d %s", res.code, res.body)
+	}
+	if g.count(`SELECT count(*) FROM memberships WHERE workspace_id = ? AND user_id = ?`, g.one, g.bob.id) != 0 {
+		t.Fatal("a group change gave a deactivated person a membership")
+	}
+
+	if rec := g.patchActive(g.one, g.token, g.bob.id, true); rec.Code != http.StatusOK {
+		t.Fatalf("activate: %d %s", rec.Code, rec.Body)
+	}
+	if g.role(g.bob.id) != "admin" {
+		t.Fatalf("the group's role did not come back: %s", g.role(g.bob.id))
+	}
+	if _, source, ok := g.spaceRow(g.secret, g.bob.id); !ok || source != "scim" {
+		t.Fatal("the group's space did not come back")
+	}
+}
+
+func TestAHandDemotionOfAGroupAdminIsNotUndoneByTheGroup(t *testing.T) {
+	g := newGroupStack(t)
+	g.adoptMember(g.bob, "sub-bob")
+	group := g.newGroup("Admins", g.bob.id)
+	g.mapRole(group, "admin")
+	if g.role(g.bob.id) != "admin" {
+		t.Fatal("not promoted")
+	}
+	path := fmt.Sprintf("/api/workspaces/%d/members/%d", g.one, g.bob.id)
+	if code, body := g.browser(g.alice.cookie, http.MethodPatch, path, map[string]any{"role": "member"}); code != http.StatusNoContent {
+		t.Fatalf("hand demotion: %d %v", code, body)
+	}
+
+	g.mapRole(group, "member")
+	g.mapRole(group, "admin")
+	g.patchMembers(group, "remove", "members", g.bob.id)
+	g.patchMembers(group, "add", "members", g.bob.id)
+	if g.role(g.bob.id) != "member" {
+		t.Fatalf("the group overwrote the hand demotion: %s", g.role(g.bob.id))
+	}
+	if source, ok := g.member(g.one, g.bob.id); !ok || source != "scim" {
+		t.Fatalf("the membership left the directory: %s %v", source, ok)
+	}
+	if rec := g.call(g.one, g.token, http.MethodGet, fmt.Sprintf("Users/%d", g.bob.id), nil); rec.Code != http.StatusOK {
+		t.Fatalf("the directory no longer sees the person: %d", rec.Code)
+	}
+}
+
+func TestAGroupsExternalIDChangeIsAuditedAndAnUnchangedOneIsNot(t *testing.T) {
+	g := newGroupStack(t)
+	group := g.newGroup("Crew")
+	put := func(external string) int {
+		return g.call(g.one, g.token, http.MethodPut, fmt.Sprintf("Groups/%d", group), map[string]any{
+			"schemas": []string{groupSchema}, "displayName": "Crew", "externalId": external}).Code
+	}
+	if put("ext-1") != http.StatusOK {
+		t.Fatal("first externalId")
+	}
+	changed := g.audited("scim_group_changed")
+	if changed != 1 {
+		t.Fatalf("an externalId change recorded %d events", changed)
+	}
+	var details string
+	if err := g.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'scim_group_changed'`).Scan(&details); err != nil || details != `{"fields":["externalId"],"members_added":0,"members_removed":0}` {
+		t.Fatalf("details: %v %s", err, details)
+	}
+	if put("ext-1") != http.StatusOK || g.audited("scim_group_changed") != changed {
+		t.Fatal("an unchanged externalId was recorded")
+	}
+}
+
+func TestAPersonWhoLeftIsIgnoredInAGroupReplaceAndANeverKnownIdIsRefused(t *testing.T) {
+	g := newGroupStack(t)
+	gone := idOf(g.create(g.one, g.token, "gone@example.test", "sub-gone"))
+	kept := idOf(g.create(g.one, g.token, "kept@example.test", "sub-kept"))
+	group := g.newGroup("Crew", kept)
+	if rec := g.call(g.one, g.token, http.MethodDelete, fmt.Sprintf("Users/%d", gone), nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete user: %d", rec.Code)
+	}
+
+	members := func(ids ...int64) int {
+		values := []map[string]string{}
+		for _, id := range ids {
+			values = append(values, map[string]string{"value": fmt.Sprint(id)})
+		}
+		return g.call(g.one, g.token, http.MethodPut, fmt.Sprintf("Groups/%d", group), map[string]any{
+			"schemas": []string{groupSchema}, "displayName": "Crew", "members": values}).Code
+	}
+	if code := members(kept, gone); code != http.StatusOK {
+		t.Fatalf("replace with a deleted person: %d", code)
+	}
+	if res := g.patchMembers(group, "add", "members", gone); res.code != http.StatusOK {
+		t.Fatalf("patch with a deleted person: %d %s", res.code, res.body)
+	}
+	if g.count(`SELECT count(*) FROM scim_group_members WHERE group_id = ?`, group) != 1 {
+		t.Fatal("a deleted person was added to the group")
+	}
+
+	var high int64
+	if err := g.db.QueryRow(`SELECT high FROM user_ids WHERE id = 1`).Scan(&high); err != nil {
+		t.Fatal(err)
+	}
+	purged := high + 7
+	g.exec(`UPDATE user_ids SET high = ? WHERE id = 1`, purged+1)
+	if code := members(kept, purged); code != http.StatusOK {
+		t.Fatalf("replace with a purged account: %d", code)
+	}
+	if code := members(kept, 999999); code != http.StatusBadRequest {
+		t.Fatalf("replace with an id nobody had: %d", code)
+	}
+	if res := g.patchMembers(group, "add", "members", 999999); res.code != http.StatusBadRequest {
+		t.Fatalf("patch with an id nobody had: %d", res.code)
 	}
 }

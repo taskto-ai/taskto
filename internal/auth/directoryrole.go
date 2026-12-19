@@ -15,6 +15,8 @@ const (
 	DirectoryRoleGranted   DirectoryRoleOutcome = "granted"
 	DirectoryRoleWithdrawn DirectoryRoleOutcome = "withdrawn"
 	DirectoryRoleSkipped   DirectoryRoleOutcome = "skipped"
+	DirectoryRoleHeld      DirectoryRoleOutcome = "held"
+	DirectoryRoleAbsent    DirectoryRoleOutcome = "absent"
 )
 
 func ApplyDirectoryRole(ctx context.Context, tx *sql.Tx, workspaceID, userID int64, wantAdmin bool) (DirectoryRoleOutcome, error) {
@@ -23,13 +25,21 @@ func ApplyDirectoryRole(ctx context.Context, tx *sql.Tx, workspaceID, userID int
 	err := tx.QueryRowContext(ctx, `SELECT role, source FROM memberships WHERE workspace_id = ? AND user_id = ?`,
 		workspaceID, userID).Scan(&role, &source)
 	if errors.Is(err, sql.ErrNoRows) {
-		return DirectoryRoleKept, nil
+		return DirectoryRoleAbsent, nil
 	}
 	if err != nil {
 		return "", err
 	}
 	if source != sourceSCIM {
 		return DirectoryRoleSkipped, nil
+	}
+	var held bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scim_role_holds WHERE workspace_id = ? AND user_id = ?)`,
+		workspaceID, userID).Scan(&held); err != nil {
+		return "", err
+	}
+	if held {
+		return DirectoryRoleHeld, nil
 	}
 	var granted bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM scim_role_grants WHERE workspace_id = ? AND user_id = ?)`,
@@ -74,4 +84,8 @@ func (s *Service) RefuseDirectoryLastAdmin(ctx context.Context, workspaceID int6
 		audit.Log(ctx, s.db, audit.Event{Workspace: workspaceID, Action: audit.SCIMSyncRefused,
 			Details: audit.Details{"reason": "last_admin"}})
 	}
+}
+
+func (s *Service) OnDirectoryActivated(h MemberHook) {
+	s.activatedHooks = append(s.activatedHooks, h)
 }

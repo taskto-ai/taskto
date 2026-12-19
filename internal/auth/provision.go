@@ -273,7 +273,15 @@ func (s *Service) reactivate(ctx context.Context, tx *sql.Tx, workspaceID, userI
 	if _, err := s.addMember(ctx, tx, workspaceID, userID, RoleMember, sourceSCIM); err != nil {
 		return err
 	}
-	return s.enableProvisioned(ctx, tx, workspaceID, userID)
+	if err := s.enableProvisioned(ctx, tx, workspaceID, userID); err != nil {
+		return err
+	}
+	for _, h := range s.activatedHooks {
+		if err := h(ctx, tx, workspaceID, userID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) enableProvisioned(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) error {

@@ -106,7 +106,6 @@ func (s *Service) mapping(ctx context.Context, workspaceID, admin, group int64, 
 			TargetType: audit.TargetSCIMGroup, Target: group, Details: audit.Details{"kind": kind, "mapping": did}})
 	})
 	if err != nil {
-		s.refused(ctx, workspaceID, err)
 		return err
 	}
 	run.notify(s.spaces)

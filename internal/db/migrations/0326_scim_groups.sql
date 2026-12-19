@@ -49,3 +49,13 @@ CREATE TABLE scim_role_grants (
     PRIMARY KEY (workspace_id, user_id),
     FOREIGN KEY (workspace_id, user_id) REFERENCES memberships (workspace_id, user_id) ON DELETE CASCADE
 ) STRICT;
+
+-- A person whose workspace role an admin set by hand. The groups never change that role again, in
+-- either direction. It is a mark of its own and the membership stays `scim`, so the directory still
+-- sees the person and can deactivate them: only a `manual` membership leaves the directory.
+CREATE TABLE scim_role_holds (
+    workspace_id INTEGER NOT NULL,
+    user_id      INTEGER NOT NULL,
+    PRIMARY KEY (workspace_id, user_id),
+    FOREIGN KEY (workspace_id, user_id) REFERENCES memberships (workspace_id, user_id) ON DELETE CASCADE
+) STRICT;

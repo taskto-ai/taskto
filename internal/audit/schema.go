@@ -211,7 +211,7 @@ var schemas = map[string]map[string]kind{
 	SCIMSyncRefused: {"reason": oneOf("last_admin")},
 
 	SCIMGroupCreated: {"members": number},
-	SCIMGroupChanged: {"fields": someOf("name", "members"), "members_added": number, "members_removed": number},
+	SCIMGroupChanged: {"fields": someOf("name", "externalId", "members"), "members_added": number, "members_removed": number},
 	SCIMGroupRemoved: {"members": number},
 	SCIMGroupMapped:  {"kind": oneOf("role", "space"), "mapping": oneOf("set", "removed")},
 	SCIMGroupApplied: {"added": number, "changed": number, "removed": number, "role_granted": number, "role_withdrawn": number, "skipped_manual": number},

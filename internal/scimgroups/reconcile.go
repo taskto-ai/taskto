@@ -100,6 +100,11 @@ func (s *Service) heldSpaces(ctx context.Context, tx *sql.Tx, workspaceID, userI
 	return held, rows.Err()
 }
 
+func (s *Service) ReconcileActivated(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) error {
+	var run applied
+	return s.reconcileUser(ctx, tx, workspaceID, userID, &run)
+}
+
 func (s *Service) reconcileUser(ctx context.Context, tx *sql.Tx, workspaceID, userID int64, run *applied) error {
 	admin, err := s.wantsAdmin(ctx, tx, workspaceID, userID)
 	if err != nil {
@@ -114,6 +119,12 @@ func (s *Service) reconcileUser(ctx context.Context, tx *sql.Tx, workspaceID, us
 		return err
 	}
 	switch outcome {
+	case auth.DirectoryRoleAbsent:
+		return nil
+	case auth.DirectoryRoleHeld:
+		if admin {
+			run.skippedManual++
+		}
 	case auth.DirectoryRoleGranted:
 		run.roleGranted++
 	case auth.DirectoryRoleWithdrawn:

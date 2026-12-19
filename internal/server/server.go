@@ -223,6 +223,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	}
 	if opts.Auth.Key != nil {
 		groups := scimgroups.New(sqlDB, accounts, spaces)
+		accounts.OnDirectoryActivated(groups.ReconcileActivated)
 		provisioning := scim.New(scim.NewStore(sqlDB, opts.Auth.Key), scim.Options{Now: opts.SCIMClock, Directory: accounts, Groups: groups})
 		groups.Routes(mux, accounts)
 		provisioning.AdminRoutes(mux, accounts)

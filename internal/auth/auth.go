@@ -97,6 +97,7 @@ type Service struct {
 	deletions DeletionScheduler
 
 	memberHooks       []MemberHook
+	activatedHooks    []MemberHook
 	zoneHooks         []TimeZoneHook
 	explicitZoneHooks []TimeZoneHook
 	enabledHooks      []TimeZoneHook

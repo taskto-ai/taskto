@@ -108,8 +108,17 @@ group takes its mapping with it.
   of them; leaving one keeps the rest, and leaving the last removes the row.
 - A group's people are reconciled in the same transaction as the change that moved them: a member
   added to or removed from a group, a group deleted, a mapping set or cleared. Nothing runs on a
-  timer, and a person the directory deactivates and adds back gets their grants again at the next
-  change to one of their groups, which identity providers send when they re-push a group.
+  timer.
+- A person the directory deactivates leaves the workspace, so a group's grants end with their
+  membership, but they stay in their groups: the groups are the directory's own list. While
+  deactivated they have no membership, so a mapping or a group change reconciles nothing for them.
+  When the directory activates them again, their groups' roles and spaces are granted in the same
+  transaction, with the membership events as the record (`scim_group_applied` is one event per
+  group request and isn't written for it). A deleted person leaves their groups.
+- Only the directory's own requests record `scim_sync_refused`: an admin's mapping change that the
+  last-admin rule refuses is answered `409 scim_last_admin` and records nothing.
+- In a group's `PUT` or `PATCH`, the id of a person who has since left the server for good, or
+  whom the directory deleted, is ignored; an id nobody ever had is a `400`.
 - Only people the directory manages are reconciled, and a mapping grants nothing in a space of
   another workspace, a private space, an archived one, or one removed since (the mapping keeps the
   space's generation, so another space that gets its id isn't granted).
@@ -138,8 +147,10 @@ person the directory manages (deactivating and removing them) is the exception, 
    keeps the admin's choice, so the next sync doesn't undo it. Removing it is final for that
    sync: the row is gone and the next sync may make it again only if a group still says so. A
    workspace role the sync granted is a separate mark (`scim_role_grants`); a hand change of the
-   person's role deletes it, so what the admin set stays when the group lets go, and the person
-   stays visible to the directory.
+   person's role deletes it and records a hold (`scim_role_holds`), so what the admin set stays
+   when the group lets go and is never promoted or demoted by a group again, whichever way the
+   admin changed it. The membership stays `scim` (a `manual` one would leave the directory, which
+   could then no longer deactivate the person), and the hold ends with the membership.
 5. The last admin of a workspace is never removed, demoted or disabled by a sync, whatever the
    source ([below](#the-last-admin)).
 6. Access is always the same check, `access.Checker`; a group never opens a separate path.
@@ -256,7 +267,7 @@ group name in free text, as for every audit event ([audit.md](audit.md)).
 | `scim_user_adopted` | An admin handed a `manual` member to the directory. | none |
 | `scim_user_enabled` | A user was added back or an account enabled. | none |
 | `scim_group_created`, `scim_group_removed` | `POST Groups` or `DELETE Groups/{id}`. | `members` (number) |
-| `scim_group_changed` | A group's name or members changed. | `fields` (`name`, `members`), `members_added`, `members_removed` |
+| `scim_group_changed` | A group's name or members changed. | `fields` (`name`, `externalId`, `members`), `members_added`, `members_removed` |
 | `scim_group_mapped` | An admin set or cleared a group's role or a space. | `kind` (`role`, `space`), `mapping` (`set`, `removed`) |
 | `scim_group_applied` | A change moved memberships or roles (one event per request, none when nothing moved). The memberships themselves are `space_member_added`, `space_member_role_changed`, `space_member_removed` and `member_role_changed`, with the same actor. | `added`, `changed`, `removed`, `role_granted`, `role_withdrawn`, `skipped_manual` (numbers) |
 | `scim_sync_refused` | A change was refused to protect an admin. | `reason` (`last_admin`) |

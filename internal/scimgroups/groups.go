@@ -226,6 +226,15 @@ func listedUser(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) (boo
 	return ok, err
 }
 
+func departed(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) (bool, error) {
+	var gone bool
+	err := tx.QueryRowContext(ctx, `SELECT
+		EXISTS (SELECT 1 FROM scim_users WHERE workspace_id = ? AND user_id = ? AND deleted_at IS NOT NULL)
+		OR (NOT EXISTS (SELECT 1 FROM users WHERE id = ?) AND ? <= (SELECT high FROM user_ids WHERE id = 1))`,
+		workspaceID, userID, userID, userID).Scan(&gone)
+	return gone, err
+}
+
 func (s *Service) Create(ctx context.Context, workspaceID int64, in Input) (Group, error) {
 	ctx = audit.AsProvisioningClient(ctx)
 	name, err := cleanName(in.Name)
@@ -333,6 +342,19 @@ func (s *Service) Change(ctx context.Context, workspaceID, id int64, ch Change) 
 			return ErrInvalid
 		}
 		added := slices.DeleteFunc(slices.Clone(want), func(u int64) bool { return slices.Contains(have, u) })
+		for _, u := range slices.Clone(added) {
+			if listed, err := listedUser(ctx, tx, workspaceID, u); err != nil {
+				return err
+			} else if listed {
+				continue
+			}
+			if gone, err := departed(ctx, tx, workspaceID, u); err != nil {
+				return err
+			} else if gone {
+				added = slices.DeleteFunc(added, func(x int64) bool { return x == u })
+				want = slices.DeleteFunc(want, func(x int64) bool { return x == u })
+			}
+		}
 		removed := slices.DeleteFunc(slices.Clone(have), func(u int64) bool { return slices.Contains(want, u) })
 		if err := s.addMembers(ctx, tx, workspaceID, id, added); err != nil {
 			return err
@@ -391,8 +413,11 @@ func (s *Service) rename(ctx context.Context, tx *sql.Tx, g Group, ch Change) ([
 		if err != nil {
 			return nil, err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE scim_groups SET external_id = ? WHERE id = ?`, external, g.ID); err != nil {
-			return nil, err
+		if next, _ := external.(string); next != g.ExternalID {
+			if _, err := tx.ExecContext(ctx, `UPDATE scim_groups SET external_id = ? WHERE id = ?`, external, g.ID); err != nil {
+				return nil, err
+			}
+			fields = append(fields, "externalId")
 		}
 	}
 	return fields, nil
