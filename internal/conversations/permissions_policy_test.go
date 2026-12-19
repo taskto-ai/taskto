@@ -19,7 +19,7 @@ func TestTheOwnerCannotAllowEverythingUnderANeverPolicy(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
 	policy := agentpolicy.New(e.db)
-	e.svc.SetAgentPolicy(policy)
+	e.svc.SetPolicy(policy)
 	other := e.workspace(owner)
 	conv := owner.create(ws, nil)
 	elsewhere := owner.create(other, nil)
@@ -48,8 +48,8 @@ func TestTheOwnerCannotAllowEverythingUnderANeverPolicy(t *testing.T) {
 func TestAnUnreadablePolicyRefusesAllowEverything(t *testing.T) {
 	e := newEnv(t, false)
 	owner, ws := e.setup()
-	e.svc.SetAgentPolicy(policytest.Failing{})
 	conv := owner.create(ws, nil)
+	e.svc.SetPolicy(policytest.Failing{})
 	one := path(ws, fmt.Sprintf("/%d", conv.ID))
 	owner.expect(http.StatusInternalServerError, http.MethodPatch, one, map[string]any{"cli_permissions": "allow_all"})
 	owner.expect(http.StatusOK, http.MethodPatch, one, map[string]any{"cli_permissions": "ask"})

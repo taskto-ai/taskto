@@ -164,6 +164,7 @@ func (g *NodeEventGuard) event(e Event, pin *codexPin) (Event, bool, error) {
 	case EventUsage:
 		out.Tokens = clampTokens(e.Tokens)
 		out.Last = clampLast(e.Last)
+		out.Model = reportedModel(e.Model)
 		out.Limits = g.checkLimits(e.Limits)
 	case EventDone:
 		if !doneStatuses[e.Status] {

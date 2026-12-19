@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
@@ -55,6 +56,7 @@ func newEnv(t *testing.T) *env {
 	spaces := access.New(sqlDB, accounts)
 	dataDir := t.TempDir()
 	s := New(sqlDB, spaces).WithFiles(dataDir)
+	s.SetPolicy(agentpolicy.New(sqlDB))
 	mux := http.NewServeMux()
 	accounts.Routes(mux)
 	spaces.Routes(mux)

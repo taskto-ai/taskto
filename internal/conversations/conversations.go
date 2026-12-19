@@ -120,8 +120,6 @@ type Service struct {
 
 func (s *Service) SetGate(g *Gate) { s.gate = g }
 
-func (s *Service) SetAgentPolicy(g agentpolicy.Gate) { s.policy = g }
-
 func (s *Service) Gate() *Gate { return s.gate }
 
 func New(sqlDB *sql.DB, agent Agent) *Service {

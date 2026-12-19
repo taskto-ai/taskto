@@ -645,7 +645,7 @@ func TestForTurnsKeepsARefusalsCode(t *testing.T) {
 	if _, err := f.db.Exec(`INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title) VALUES (1, ?, ?, 901, '')`, f.wsA, f.userA); err != nil {
 		t.Fatal(err)
 	}
-	tools := agenttools.New(agenttools.Options{DB: f.db, Browser: notReadyBrowser{}})
+	tools := agenttools.New(agenttools.Options{DB: f.db, Browser: notReadyBrowser{}, Policy: agentpolicy.New(f.db)})
 	h := ForTurns("test", f.callerA, tools, true)
 	_, isError, text := callTool(t, h, "any-turn-token", "browser_tabs", map[string]any{})
 	if !isError || !strings.Contains(text, string(apierr.CodeCLIWorkerNotReady)) {
@@ -794,7 +794,7 @@ func TestOwnerOnlyReadsThroughTheTurnsRouteMarkOrRefuseLikeTheSidecarsRoute(t *t
 			f := newFixture(t)
 			f.turnConversation(t, 1)
 			sources, browser := &turnSources{}, &turnBrowser{}
-			tools := agenttools.New(agenttools.Options{DB: f.db, FileService: sources, Browser: browser})
+			tools := agenttools.New(agenttools.Options{DB: f.db, FileService: sources, Browser: browser, Policy: agentpolicy.New(f.db)})
 			h := ForTurns("test", f.callerA, tools, true)
 
 			if _, refused, text := callTool(t, h, "any-turn-token", name, args); refused {
@@ -824,7 +824,7 @@ func TestOwnerOnlyReadsThroughTheTurnsRouteMarkOrRefuseLikeTheSidecarsRoute(t *t
 func TestAnOversizeResultThroughTheTurnsRouteLeavesNoMark(t *testing.T) {
 	f := newFixture(t)
 	f.turnConversation(t, 1)
-	tools := agenttools.New(agenttools.Options{DB: f.db, Browser: &turnBrowser{huge: true}})
+	tools := agenttools.New(agenttools.Options{DB: f.db, Browser: &turnBrowser{huge: true}, Policy: agentpolicy.New(f.db)})
 	h := ForTurns("test", f.callerA, tools, true)
 	if _, refused, text := callTool(t, h, "any-turn-token", "browser_tabs", map[string]any{}); !refused || !strings.Contains(text, "over 64 KiB") {
 		t.Fatalf("an oversize tab list = %v %.120q, want a refusal that says it is too big", refused, text)

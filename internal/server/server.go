@@ -146,7 +146,8 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	desks := desk.New(sqlDB)
 	desks.Routes(mux, accounts)
 	spaces := access.New(sqlDB, accounts)
-	agentpolicy.New(sqlDB).Routes(mux, accounts, spaces)
+	policy := agentpolicy.New(sqlDB)
+	policy.Routes(mux, accounts, spaces)
 	agentactivity.New(sqlDB).Routes(mux, accounts)
 	spaces.Routes(mux)
 	if opts.Live != nil {
@@ -187,6 +188,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		platform = platform.WithIntegrations(opts.Integrations)
 	}
 	appsService := apps.New(sqlDB, spaces).WithFiles(opts.DataDir).WithPlatform(platform).WithGallery(opts.Gallery)
+	appsService.SetPolicy(policy)
 	if opts.Scheduler != nil {
 		appsService.WithScheduler(opts.Scheduler)
 	}

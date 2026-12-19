@@ -292,7 +292,7 @@ test('a directory sync shows as the identity provider, not as a person', async (
   })
   render(<SettingsPage me={me} workspace={admin} tab="audit" />)
   expect(await screen.findByText('Person removed from the workspace by the directory')).toBeTruthy()
-  expect(screen.getByText('By the identity provider’s provisioning')).toBeTruthy()
+  expect(await screen.findByText('By the identity provider’s provisioning')).toBeTruthy()
   expect(screen.queryByText('Not by a signed-in member')).toBeNull()
 })
 

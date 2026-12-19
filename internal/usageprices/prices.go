@@ -40,12 +40,13 @@ type Version struct {
 }
 
 type Table struct {
-	Version       int64     `json:"version"`
-	Currency      string    `json:"currency"`
-	EffectiveFrom string    `json:"effective_from"`
-	CreatedAt     string    `json:"created_at"`
-	Prices        []Price   `json:"prices" apitypes:"nonnull"`
-	History       []Version `json:"history" apitypes:"nonnull"`
+	Version       int64         `json:"version"`
+	Currency      string        `json:"currency"`
+	EffectiveFrom string        `json:"effective_from"`
+	CreatedAt     string        `json:"created_at"`
+	Prices        []Price       `json:"prices" apitypes:"nonnull"`
+	History       []Version     `json:"history" apitypes:"nonnull"`
+	Defaults      DefaultPrices `json:"defaults"`
 }
 
 type Change struct {
@@ -56,11 +57,12 @@ type Change struct {
 }
 
 type Service struct {
-	db  *sql.DB
-	now func() time.Time
+	db       *sql.DB
+	now      func() time.Time
+	defaults *defaultSet
 }
 
-func New(db *sql.DB) *Service { return &Service{db: db, now: time.Now} }
+func New(db *sql.DB) *Service { return &Service{db: db, now: time.Now, defaults: loadBundled()} }
 
 func (s *Service) WithClock(now func() time.Time) *Service {
 	s.now = now
@@ -80,7 +82,12 @@ func (s *Service) Table(ctx context.Context, workspace, version int64) (Table, e
 		return Table{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	return readTable(ctx, tx, workspace, version)
+	t, err := readTable(ctx, tx, workspace, version)
+	if err != nil {
+		return Table{}, err
+	}
+	t.Defaults = s.defaultPrices()
+	return t, nil
 }
 
 func readTable(ctx context.Context, q querier, workspace, version int64) (Table, error) {
@@ -275,6 +282,7 @@ func (s *Service) Replace(ctx context.Context, workspace, actor int64, c Change)
 	if err != nil {
 		return Table{}, err
 	}
+	table.Defaults = s.defaultPrices()
 	return table, tx.Commit()
 }
 

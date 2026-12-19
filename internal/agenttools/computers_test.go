@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/nodefolders"
 )
@@ -80,7 +81,7 @@ func newComputerTools(t *testing.T, write bool) (*Service, *computerProbe, strin
 		client:  nodefolders.NewClient(&http.Client{Transport: computerRoundTrip{h}}, 5),
 		folders: []ComputerFolder{{Computer: 9, ComputerName: "laptop", Folder: computerFolder, Label: "Projects", Write: write, Online: true}},
 	}
-	return New(Options{Computers: probe}), probe, dir
+	return New(Options{Computers: probe, Policy: policytest.Allowing{}}), probe, dir
 }
 
 func callComputer(s *Service, user int64, name string, args any) (map[string]any, error) {
@@ -249,7 +250,7 @@ func TestAWriteToAFolderSharedReadOnlyIsRefusedBeforeTheComputerIsAsked(t *testi
 }
 
 func TestTheComputerToolsNeedPairedComputers(t *testing.T) {
-	off := New(Options{})
+	off := New(Options{Policy: policytest.Allowing{}})
 	target := map[string]any{"computer": 9, "folder": computerFolder}
 	for tool, args := range map[string]map[string]any{
 		"list_computer_folders": {},

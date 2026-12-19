@@ -31,7 +31,7 @@ func (s *Service) AdmitClass(ctx context.Context, workspace int64, class Class) 
 
 func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace int64, class Class) error {
 	if gate == nil {
-		return nil
+		return fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
 	}
 	d, err := gate.Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindToolCall, Class: string(class)})
 	if err != nil {
@@ -44,9 +44,6 @@ func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace int64,
 }
 
 func (s *Service) admitTool(ctx context.Context, c Caller, name string) error {
-	if s.o.Policy == nil {
-		return nil
-	}
 	class, ok := ClassOf(surfaceOf(c), name)
 	if !ok {
 		return &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
@@ -56,7 +53,7 @@ func (s *Service) admitTool(ctx context.Context, c Caller, name string) error {
 
 func (s *Service) DeniedClasses(ctx context.Context, workspace int64) ([]Class, error) {
 	if s.o.Policy == nil {
-		return nil, nil
+		return nil, fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
 	}
 	denied, err := s.o.Policy.DeniedToolClasses(ctx, workspace)
 	if err != nil {
@@ -67,4 +64,8 @@ func (s *Service) DeniedClasses(ctx context.Context, workspace int64) ([]Class, 
 		classes = append(classes, Class(class))
 	}
 	return classes, nil
+}
+
+func policyRefusal(denied *agentpolicy.DeniedError) error {
+	return errInvalid(string(apierr.CodeAgentPolicyModelDenied) + ": the workspace's agent policy doesn't allow that model (" + string(denied.Reason) + ")")
 }

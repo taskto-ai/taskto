@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"time"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/schedule"
 )
@@ -76,8 +77,14 @@ func (w LimitWait) routineActive(ctx context.Context, tx *sql.Tx, waiting string
 }
 
 func (s *Service) routineModel(ctx context.Context, w LimitWait) error {
-	if isCLIProvider(w.Model.Provider) || w.Model.Account != "" || !providers.Usable(w.Model.Provider, w.User, w.Workspace) {
+	if isCLIProvider(w.Model.Provider) || w.Model.Account != "" {
 		return ErrInactive
+	}
+	if err := s.usableModel(ctx, w.User, w.Workspace, w.Model.Provider, w.Model.ModelID); err != nil {
+		if _, denied := agentpolicy.AsDenied(err); denied || errors.Is(err, ErrModelUnknown) {
+			return ErrInactive
+		}
+		return err
 	}
 	choices, err := s.runnableModels(ctx, w.Principal)
 	if err != nil {

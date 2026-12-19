@@ -16,7 +16,6 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentrt"
-	"taskto.ai/taskto/internal/providers"
 )
 
 const (
@@ -152,9 +151,11 @@ func priorChild(ctx context.Context, tx *sql.Tx, parent int64, key string, hash 
 }
 
 func (s *Service) insertChild(ctx context.Context, p Principal, r ChildRequest, hash [32]byte, expected int64) (int64, error) {
-	if r.Model.Provider == "" || r.Model.ModelID == "" || isCLIProvider(r.Model.Provider) ||
-		!providers.Usable(r.Model.Provider, p.User, p.Workspace) {
+	if r.Model.Provider == "" || r.Model.ModelID == "" || isCLIProvider(r.Model.Provider) {
 		return 0, ErrModelUnknown
+	}
+	if err := s.usableModel(ctx, p.User, p.Workspace, r.Model.Provider, r.Model.ModelID); err != nil {
+		return 0, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

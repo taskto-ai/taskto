@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/db"
@@ -70,8 +71,10 @@ func newWorldWith(t *testing.T, searchOpts search.Options, storeOpts ...func(*sq
 	index := search.New(sqlDB, kb, providers.NewStore(sqlDB, key), searchOpts)
 	checker := access.New(sqlDB, nil)
 	appSvc := apps.New(sqlDB, checker)
+	appSvc.SetPolicy(agentpolicy.New(sqlDB))
 	skillStore := skills.New(sqlDB, checker)
 	routineSvc := routines.New(sqlDB)
+	routineSvc.SetPolicy(agentpolicy.New(sqlDB))
 	recordStore := recordstore.New(sqlDB, checker)
 	for _, o := range storeOpts {
 		o(sqlDB, recordStore)
@@ -79,7 +82,7 @@ func newWorldWith(t *testing.T, searchOpts search.Options, storeOpts ...func(*sq
 	w := &world{t: t, db: sqlDB, kb: kb, apps: appSvc, skills: skillStore, routines: routineSvc, tools: New(Options{
 		DB: sqlDB, Key: key, Access: checker, Boards: boards.New(sqlDB, checker), Apps: appSvc,
 		Knowledge: kb, Search: index, Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore, Routines: routineSvc,
-		RecordStore: recordStore,
+		RecordStore: recordStore, Policy: agentpolicy.New(sqlDB),
 	})}
 	w.alice = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('alice@example.com', 'Alice', 'x') RETURNING id`)
 	w.bob = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)
@@ -540,10 +543,10 @@ func TestResultsAreBounded(t *testing.T) {
 
 func TestOversizedResultsAreRefused(t *testing.T) {
 	w := newWorld(t)
-	w.tools.tools["big"] = func(context.Context, *call, json.RawMessage) (any, error) {
+	w.tools.tools["list_spaces"] = func(context.Context, *call, json.RawMessage) (any, error) {
 		return map[string]string{"text": strings.Repeat("x", MaxResult)}, nil
 	}
-	out := w.status(http.StatusRequestEntityTooLarge, w.aliceConv, "big", map[string]any{})
+	out := w.status(http.StatusRequestEntityTooLarge, w.aliceConv, "list_spaces", map[string]any{})
 	if !strings.Contains(out["error"].(string), "ask for less") {
 		t.Fatalf("error = %v", out)
 	}

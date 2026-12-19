@@ -4,6 +4,7 @@ import (
 	"sync"
 	"testing"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/nodes"
@@ -13,7 +14,7 @@ import (
 func TestTheComputersToolsAreServedOnlyWithTheComputersOnTheCLIOnAndAKey(t *testing.T) {
 	sqlDB := cliWorkersDB(t)
 	key := testKey(t)
-	tools := agenttools.New(agenttools.Options{DB: sqlDB, Key: key})
+	tools := agenttools.New(agenttools.Options{DB: sqlDB, Key: key, Policy: agentpolicy.New(sqlDB)})
 	computers := nodes.New(sqlDB, key)
 	t.Cleanup(func() { _ = computers.Close() })
 	for name, c := range map[string]struct {
