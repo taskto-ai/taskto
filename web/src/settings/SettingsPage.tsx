@@ -28,6 +28,7 @@ import {
   tabsOf,
   whyUnavailable,
 } from './areas'
+import { BudgetsTab } from './BudgetsTab'
 import { CapacityTab } from './CapacityTab'
 import { CliAccountsTab } from './CliAccountsTab'
 import { ComputersTab } from './ComputersTab'
@@ -307,6 +308,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <SearchTab workspace={workspace.id} scope={scope} />
     case 'voice':
       return <VoiceTab workspace={workspace.id} />
+    case 'budgets':
+      return <BudgetsTab workspace={workspace.id} admin={workspace.role === 'admin'} scope={scope} />
     case 'prices':
       return <PricesTab workspace={workspace.id} />
     case 'dictation':

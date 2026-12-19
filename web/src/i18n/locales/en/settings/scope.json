@@ -29,7 +29,11 @@
       "manageSearch": "Change the search model in Workspace admin → This workspace’s search",
       "managed": "Workspace-wide settings are managed by your workspace’s admins.",
       "viewStorage": "View workspace storage",
-      "personal": "Open your settings"
+      "personal": "Open your settings",
+      "yourBudgets": "Your spending limit",
+      "workspaceBudgets": "This workspace’s spending limits",
+      "budgetsMine": "See your monthly limit on AI spending the workspace pays for, and how much you have used.",
+      "budgetsWorkspace": "Set monthly limits on AI spending per person and see what each person has used."
     }
   }
 }

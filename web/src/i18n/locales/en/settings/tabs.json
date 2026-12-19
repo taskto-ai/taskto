@@ -41,7 +41,8 @@
       "agentPolicy": "Agent policy",
       "agentActivity": "Agent activity",
       "agentPolicySubtab": "Policy",
-      "agentActivitySubtab": "Activity"
+      "agentActivitySubtab": "Activity",
+      "budgets": "Spending limits"
     }
   }
 }

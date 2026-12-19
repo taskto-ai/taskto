@@ -1532,6 +1532,37 @@ export type UsageEstimate = {
 }
 export const usagePricesPath = (workspace: number) => `${ws(workspace)}/usage-prices`
 
+export type BudgetPerson = {
+  user_id: number
+  name: string
+  cap: string | null
+  unlimited: boolean
+  effective_cap: string | null
+  spent: string
+  priced_turns: number
+  unpriced_turns: number
+}
+export type BudgetOverview = {
+  currency: string
+  month: string
+  resets: string
+  default: string | null
+  people: BudgetPerson[]
+  truncated: boolean
+}
+export type BudgetMine = {
+  currency: string
+  month: string
+  resets: string
+  cap: string | null
+  spent: string
+  remaining: string | null
+  priced_turns: number
+  unpriced_turns: number
+}
+export type BudgetChange = { amount: string } | { unlimited: true }
+export const budgetsPath = (workspace: number) => `${ws(workspace)}/budgets`
+
 export type WorkspaceDirectoryEntry = {
   name: string
   created_at: string

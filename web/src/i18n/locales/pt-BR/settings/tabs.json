@@ -41,7 +41,8 @@
       "agentPolicy": "Política do agente",
       "agentActivity": "Atividade do agente",
       "agentPolicySubtab": "Política",
-      "agentActivitySubtab": "Atividade"
+      "agentActivitySubtab": "Atividade",
+      "budgets": "Limites de gastos"
     }
   }
 }

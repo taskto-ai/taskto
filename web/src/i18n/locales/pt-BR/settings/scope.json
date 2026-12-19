@@ -29,7 +29,11 @@
       "manageSearch": "Alterar o modelo de busca em Admin do espaço de trabalho → Busca deste espaço de trabalho",
       "managed": "As configurações gerais são gerenciadas pelas pessoas administradoras do espaço de trabalho.",
       "viewStorage": "Ver armazenamento do espaço de trabalho",
-      "personal": "Abrir suas configurações"
+      "personal": "Abrir suas configurações",
+      "yourBudgets": "Seu limite de gastos",
+      "workspaceBudgets": "Limites de gastos deste espaço de trabalho",
+      "budgetsMine": "Veja seu limite mensal de gastos com IA pagos pelo espaço de trabalho e quanto você já usou.",
+      "budgetsWorkspace": "Defina limites mensais de gastos com IA por pessoa e veja quanto cada pessoa usou."
     }
   }
 }

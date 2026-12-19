@@ -47,3 +47,23 @@ export function decimalMoney(f: Format, amount: string, currency: string): strin
 export function amounts(f: Format, exponents: Exponents, minor: number, currencies: string[]): string {
   return f.list(currencies.map((c) => money(f, exponents, minor, c)))
 }
+
+function scaled(amount: string): bigint | null {
+  const match = decimalText.exec(amount)
+  if (!match || match[1] || (match[3]?.length ?? 0) > maxFractionDigits) return null
+  return BigInt(match[2] + (match[3] ?? '').padEnd(maxFractionDigits, '0'))
+}
+
+export function reaches(spent: string, cap: string): boolean {
+  const a = scaled(spent)
+  const b = scaled(cap)
+  return a !== null && b !== null && a >= b
+}
+
+export function share(spent: string, cap: string): number {
+  const a = scaled(spent)
+  const b = scaled(cap)
+  if (a === null || b === null) return 0
+  if (b === 0n) return 1
+  return Number((a * 100n) / b) / 100
+}

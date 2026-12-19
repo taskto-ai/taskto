@@ -48,6 +48,7 @@ const PAGES: readonly Page[] = [
   { area: 'settings', tab: 'cli-accounts', title: 'Your coding agents' },
   { area: 'settings', tab: 'skills', title: 'Your skills' },
   { area: 'settings', tab: 'dictation', title: 'Your dictation' },
+  { area: 'settings', tab: 'budgets', title: 'Your spending limit' },
   { area: 'settings', tab: 'password', title: 'Security' },
   { area: 'settings', tab: 'sessions', title: 'Sessions' },
   { area: 'settings', tab: 'tokens', title: 'Access tokens' },
@@ -56,6 +57,7 @@ const PAGES: readonly Page[] = [
   { area: 'admin', tab: 'skills', title: 'This workspace’s skills' },
   { area: 'admin', tab: 'dictation', title: 'This workspace’s dictation' },
   { area: 'admin', tab: 'voice', title: 'Spoken replies' },
+  { area: 'admin', tab: 'budgets', title: 'This workspace’s spending limits' },
   { area: 'server', tab: 'status', title: 'Server health' },
   { area: 'server', tab: 'capacity', title: 'Capacity' },
   { area: 'server', tab: 'agents', title: 'AI and voice' },
@@ -105,7 +107,7 @@ test('an admin who asks for the personal pages by their address gets the persona
 })
 
 test('the personal and the workspace pages stay separate and each links to the other', async () => {
-  for (const tab of ['providers', 'cli-accounts', 'skills', 'dictation']) {
+  for (const tab of ['providers', 'cli-accounts', 'skills', 'dictation', 'budgets']) {
     open(`/w/1/settings/${tab}`, person, admin)
     await screen.findByRole('link', { name: 'Change these in Workspace admin' })
     expect(document.querySelector(`a[href="/w/1/admin/${tab}"]`)).toBeTruthy()
@@ -185,6 +187,7 @@ const GROUPS: readonly Group[] = [
       ['Coding agents', 'cli-accounts'],
       ['Skills', 'skills'],
       ['Dictation', 'dictation'],
+      ['Spending limits', 'budgets'],
     ],
   },
   {
@@ -210,6 +213,7 @@ const GROUPS: readonly Group[] = [
       ['Dictation', 'dictation'],
       ['Spoken replies', 'voice'],
       ['Model prices', 'prices'],
+      ['Spending limits', 'budgets'],
     ],
   },
   {
@@ -303,12 +307,12 @@ test('the row of a group is reached by keyboard with the arrow keys, Home and En
   const links = row.getAllByRole('link')
   links[0].focus()
   fireEvent.keyDown(links[0], { key: 'End' })
-  expect(document.activeElement).toBe(links[5])
-  fireEvent.keyDown(links[5], { key: 'ArrowRight' })
+  expect(document.activeElement).toBe(links[6])
+  fireEvent.keyDown(links[6], { key: 'ArrowRight' })
   expect(document.activeElement).toBe(links[0])
   fireEvent.keyDown(links[0], { key: 'ArrowLeft' })
-  expect(document.activeElement).toBe(links[5])
-  fireEvent.keyDown(links[5], { key: 'Home' })
+  expect(document.activeElement).toBe(links[6])
+  fireEvent.keyDown(links[6], { key: 'Home' })
   expect(document.activeElement).toBe(links[0])
 })
 
@@ -361,6 +365,7 @@ test('the rows and links of the groups are translated', async () => {
     'Ditado',
     'Respostas faladas',
     'Preços dos modelos',
+    'Limites de gastos',
   ])
   cleanup()
   open('/w/1/settings/tokens', person, member)
