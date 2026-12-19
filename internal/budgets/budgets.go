@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math/big"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
@@ -20,6 +21,7 @@ const (
 	ReservedInputTokens  = 200_000
 	ReservedOutputTokens = 32_000
 	ReservationTTL       = 2 * time.Hour
+	MaxUnknownOutcomes   = 3
 
 	timeFormat = "2006-01-02T15:04:05.000Z"
 	dayFormat  = "2006-01-02"
@@ -53,16 +55,45 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 }
 
 type Reservation struct {
-	s  *Service
-	id int64
+	s         *Service
+	id        int64
+	workspace int64
+	user      int64
+	released  atomic.Bool
 }
 
 func (r *Reservation) Release(ctx context.Context) {
-	if r == nil {
+	if r == nil || !r.released.CompareAndSwap(false, true) {
 		return
 	}
 	if _, err := r.s.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM usage_budget_reservations WHERE id = ?`, r.id); err != nil {
 		slog.Warn("budgets: releasing a reservation", "err", err)
+	}
+}
+
+func (r *Reservation) Unknown(ctx context.Context) {
+	if r == nil || r.released.Load() {
+		return
+	}
+	ctx = context.WithoutCancel(ctx)
+	tx, err := r.s.db.BeginTx(ctx, nil)
+	if err != nil {
+		slog.Warn("budgets: marking a reservation as an unknown outcome", "err", err)
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `UPDATE usage_budget_reservations SET unknown = 1 WHERE id = ?`, r.id); err != nil {
+		slog.Warn("budgets: marking a reservation as an unknown outcome", "err", err)
+		return
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_budget_reservations WHERE workspace_id = ? AND user_id = ? AND unknown = 1
+		AND id NOT IN (SELECT id FROM usage_budget_reservations WHERE workspace_id = ? AND user_id = ? AND unknown = 1 ORDER BY id DESC LIMIT ?)`,
+		r.workspace, r.user, r.workspace, r.user, MaxUnknownOutcomes); err != nil {
+		slog.Warn("budgets: trimming the unknown outcomes", "err", err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		slog.Warn("budgets: marking a reservation as an unknown outcome", "err", err)
 	}
 }
 
@@ -178,7 +209,7 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return &Reservation{s: s, id: id}, nil
+	return &Reservation{s: s, id: id, workspace: t.Workspace, user: t.User}, nil
 }
 
 func amountOf(bound *big.Int) (int64, error) {

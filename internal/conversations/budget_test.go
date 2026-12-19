@@ -387,3 +387,58 @@ func TestAContinueAdmittedOnAnotherModelReservesForTheModelItRuns(t *testing.T) 
 		t.Fatalf("held %d in %d reservations, want one of %d for the admitted model, not %d for the requested one", got, a.reservations(), wantAdmitted, wantRequested)
 	}
 }
+
+func TestAContinueAdmittedOnAnotherModelKeepsTheRunningTurnsBoundWhenTheAdmittedModelIsRefused(t *testing.T) {
+	a := newAttemptEnv(t)
+	requested := a.fundedProvider(a.ws)
+	a.exec(`INSERT INTO provider_accounts(workspace_id,name,display_name,kind,base_url,api_key,models) VALUES(?,'alt','Alt','openai-compatible','https://models.example.com/v1',x'0102030405060708','[]')`, a.ws)
+	admitted := fmt.Sprintf("ws%d-alt", a.ws)
+	one, five := "1", "5"
+	prices := usageprices.New(a.db)
+	if _, err := prices.Replace(context.Background(), a.ws, a.owner.id, usageprices.Change{Currency: "USD", Prices: []usageprices.Price{
+		{Engine: requested, Model: "m1", Input: &one, Output: &one},
+		{Engine: admitted, Model: "m1", Input: &five, Output: &five},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := usage.Record(context.Background(), a.db, usage.Entry{
+		User: a.owner.id, Workspace: a.ws, Source: usage.SourceAgent, Engine: requested, Model: "m1", Funding: usage.FundingWorkspaceKey, Input: 900_000, Turns: 1, At: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	gate := budgets.New(a.db, prices)
+	if err := gate.SetCap(context.Background(), a.ws, a.owner.id, &a.owner.id, "1"); err != nil {
+		t.Fatal(err)
+	}
+	a.svc.SetBudgets(gate)
+	a.runnable = append(a.runnable, providersChoice(requested))
+	a.rt.mu.Lock()
+	a.rt.waitErr = errors.New("connection reset")
+	a.rt.admitsOn = &agentrt.ModelRef{Provider: admitted, ModelID: "m1"}
+	a.rt.mu.Unlock()
+	rec := a.owner.do(http.MethodPost, path(a.ws, fmt.Sprintf("/%d/continue", a.c.ID)), a.continueBody(requested, "m1", 1))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	a.svc.background.Wait()
+	const requestedBound = 232_000 * 1_000_000
+	if n, got := a.reservations(), int64(a.countRows(`SELECT amount FROM usage_budget_reservations`)); n != 1 || got != requestedBound {
+		t.Fatalf("held %d in %d reservations, want the running turn's one of %d, kept when the admitted model's was refused", got, n, int64(requestedBound))
+	}
+}
+
+func TestRepeatedSendsWithUnknownOutcomesHoldOnlyTheNewestFewBounds(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	id := e.fundedSend(owner, ws)
+	send := path(ws, fmt.Sprintf("/%d/messages", id))
+	e.rt.mu.Lock()
+	e.rt.submitErr = errors.New("connection reset")
+	e.rt.mu.Unlock()
+	for i := 0; i < budgets.MaxUnknownOutcomes+3; i++ {
+		owner.do(http.MethodPost, send, map[string]any{"content": fmt.Sprintf("hello %d", i)})
+	}
+	if got := e.reservations(); got != budgets.MaxUnknownOutcomes {
+		t.Fatalf("%d reservations after %d sends with unknown outcomes, want %d", got, budgets.MaxUnknownOutcomes+3, budgets.MaxUnknownOutcomes)
+	}
+}

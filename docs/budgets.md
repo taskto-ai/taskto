@@ -55,6 +55,26 @@ is unknown or when the usage can't be recorded, the row is left to expire two ho
 admission. Every admission of a workspace-funded turn first removes the expired rows of everyone,
 capped or not.
 
+Three rules keep a reservation from holding more than its turn needs:
+
+- **A CLI turn's hop.** A pass of a CLI turn releases its reservation as soon as its usage has been
+  recorded, before the hop to the next account reserves for itself, so near the cap the hop is
+  admitted against the real spend and not against a bound the finished pass no longer needs. The
+  reservation the hop made is the one that is handed on and released at the end of the chain.
+- **A continue admitted on another model.** The model the runtime admitted is reserved for first and
+  the reservation of the requested model is released after, so the two are briefly both counted,
+  never neither. If the admitted model's reservation is refused (the cap was reached meanwhile) or
+  fails, the running turn keeps the reservation it had; it is never left with none.
+- **Unknown outcomes.** A submission whose outcome is unknown (a timeout or a reset, where the turn
+  may have started) keeps its reservation, and each repeated send would otherwise hold another bound
+  for two hours and lock a person near their cap out. A person's reservations of unknown outcomes
+  are therefore capped at `MaxUnknownOutcomes` (3): marking one more removes the oldest, so repeated
+  failing sends hold at most three bounds. The reservation of a turn that is known to be running is
+  never marked and never trimmed. The choice is a cap rather than a shorter expiry because a turn
+  that did start keeps its full two-hour bound, while a stream of failures can no longer pile up;
+  the turns the trimmed reservations stood for, if they ran, are seen by the next admission as soon
+  as their usage is recorded.
+
 A spend is attributed to the user whose usage is recorded: a conversation's owner, a routine's
 owner, an app turn's caller, a child's parent owner, an assistant token's user.
 

@@ -218,6 +218,8 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	if err != nil {
 		if definitelyRefused(err) {
 			held.Release(ctx)
+		} else {
+			held.Unknown(ctx)
 		}
 		return AssistantResult{}, runtimeError(ctx, err)
 	}

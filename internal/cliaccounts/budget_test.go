@@ -5,7 +5,9 @@ package cliaccounts
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -192,5 +194,34 @@ func TestADefaultModelTurnOnASharedAccountIsRefusedOverTheCapWhateverModelTheUsa
 	wantTurnOverCap(t, code, body)
 	if calls := clitest.Calls(t, e.dirs(e.owner.id).Config(cliworker.Claude)); len(calls) != 0 {
 		t.Fatalf("the CLI ran %d times", len(calls))
+	}
+}
+
+func TestAHopNearTheCapIsAdmittedOnceTheFailedPassReleasedItsBound(t *testing.T) {
+	e := newTurnEnv(t)
+	models := &modelCalls{revision: startRevision}
+	e.svc.SetModelWriter(models.writer())
+	first := e.owner.addShared(e.ws, cliworker.Claude, newProvider(t).URL)
+	second := e.owner.addShared(e.ws, cliworker.Codex, newProvider(t).URL)
+	limited := e.dirs(e.owner.id).ConfigOf(cliworker.Claude, cliworker.Slot(fmt.Sprintf("s%d", first.ID)))
+	if err := os.MkdirAll(limited, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	clitest.WriteScenario(t, limited, clitest.Scenario{Fail: "You've hit your usage limit · resets 3pm"})
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"shared": first.ID}, {"shared": second.ID}}})
+	conv := e.conversation(e.owner)
+	e.capFor("codex", pricedCodex, "1", 800_000, usage.FundingWorkspaceCLIAccount)
+
+	events := e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"})
+	if d := done(events); d.Status != cliworker.StatusOK {
+		t.Fatalf("done = %+v\n%+v", d, events)
+	}
+	for _, ev := range events {
+		if ev.Type == cliworker.EventNotice && ev.Code == cliworker.NoticeBudgetExceeded {
+			t.Fatalf("the hop was refused with only the failed pass's bound held: %+v", events)
+		}
+	}
+	if n := e.reservations(); n != 0 {
+		t.Errorf("%d reservations held after the request", n)
 	}
 }

@@ -230,7 +230,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			return
 		}
 		rev, owned := s.revisionAfter(r.Context(), p, id, *req.ModelRevision)
-		s.chain(r.Context(), out, p, req, id, t, rev, true, owned)
+		s.chain(r.Context(), out, p, req, id, t, rev, true, owned, nil)
 		return
 	}
 
@@ -348,7 +348,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		}
 		out.write(cliworker.Event{Type: cliworker.EventNotice, Text: notice})
 	}
-	s.chain(r.Context(), out, p, req, id, t, rev, false, true)
+	s.chain(r.Context(), out, p, req, id, t, rev, false, true, reserved)
 }
 
 func (s *Service) mendLost(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, t Turn) (Turn, bool) {
@@ -610,18 +610,13 @@ func chainID(id string, n int) string {
 	return id + "-s" + strconv.Itoa(n)
 }
 
-func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn, rev int64, reattach, ownsModel bool) {
+func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn, rev int64, reattach, ownsModel bool, held *budgets.Reservation) {
 	tried := map[string]bool{}
 	offset := 0
 	var total cliworker.Tokens
 	var last *cliworker.Tokens
 	engine := t.Spec().CLI
-	var held []*budgets.Reservation
-	defer func() {
-		for _, h := range held {
-			h.Release(ctx)
-		}
-	}()
+	defer func() { held.Release(ctx) }()
 	for n := 0; ; n++ {
 		before, known := s.choiceOf(ctx, p, t.Spec())
 		if known {
@@ -632,6 +627,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		if !ok {
 			return
 		}
+		held.Release(ctx)
 		total = total.Plus(res.tokens)
 		if t.Spec().CLI != engine {
 			last = nil
@@ -667,10 +663,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		}
 		if !found && !req.Pinned && req.Account == "" && !syntheticEnd(t) {
 			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
-			if res.reserved != nil {
-				held = append(held, res.reserved)
-				res.reserved = nil
-			}
+			held, res.reserved = res.reserved, nil
 			if res.hop != nil && s.isStopped(id) {
 				res.hop = nil
 			}

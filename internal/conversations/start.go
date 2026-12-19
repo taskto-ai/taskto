@@ -180,6 +180,8 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err != nil {
 		if definitelyRefused(err) {
 			held.Release(ctx)
+		} else {
+			held.Unknown(ctx)
 		}
 		s.settleAdmission(err, admitBy)
 		return Started{}, runtimeError(ctx, err)
