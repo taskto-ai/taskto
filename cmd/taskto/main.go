@@ -532,6 +532,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err != nil {
 		return err
 	}
+	directoryPull.SetPublicURL(cfg.PublicURL)
 	if err := directoryPull.Reconcile(ctx); err != nil {
 		return fmt.Errorf("arming the directory pulls: %w", err)
 	}
@@ -617,6 +618,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Speech:            speechSvc,
 		Integrations:      integrationSvc,
 		ManagedCredential: managedCredential,
+		Directory:         directoryPull,
 		ServerSettings:    settings,
 		Gallery:           gallerySvc,
 		BackupDataDir:     cfg.DataDir,

@@ -1451,6 +1451,26 @@ export type DictationStatus = {
   max_seconds: number
 }
 
+export type DirectoryStarted = {
+  url: string
+}
+
+export type DirectoryStatus = {
+  connection: string
+  id: string
+  provider: string
+  client_id: string
+  redirect_uri: string
+  last_run_at: string | null
+  last_outcome: string | null
+  last_error: string | null
+  created: number
+  updated: number
+  deactivated: number
+  removed: number
+  skipped: number
+}
+
 export type Doc = {
   path: string
   version: string

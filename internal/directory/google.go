@@ -17,6 +17,7 @@ import (
 
 const (
 	GoogleIssuer = "https://accounts.google.com"
+	consentURL   = "https://accounts.google.com/o/oauth2/v2/auth"
 
 	ScopeUsersReadonly = "https://www.googleapis.com/auth/admin.directory.user.readonly"
 
@@ -98,9 +99,45 @@ func NewGoogle(policy egress.Policy, endpoints Endpoints) (*Google, error) {
 }
 
 type tokenReply struct {
-	AccessToken string `json:"access_token"`
-	Scope       string `json:"scope"`
-	Error       string `json:"error"`
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	Scope        string `json:"scope"`
+	Error        string `json:"error"`
+}
+
+func ConsentURL(clientID, redirect, state, challenge string) string {
+	query := url.Values{
+		"client_id":              {clientID},
+		"redirect_uri":           {redirect},
+		"response_type":          {"code"},
+		"scope":                  {ScopeUsersReadonly},
+		"access_type":            {"offline"},
+		"prompt":                 {"consent"},
+		"include_granted_scopes": {"false"},
+		"state":                  {state},
+		"code_challenge":         {challenge},
+		"code_challenge_method":  {"S256"},
+	}
+	return consentURL + "?" + query.Encode()
+}
+
+func (g *Google) Exchange(ctx context.Context, clientID string, clientSecret Secret, redirect, code, verifier string) (Secret, error) {
+	form := url.Values{
+		"client_id":     {clientID},
+		"client_secret": {clientSecret.Reveal()},
+		"redirect_uri":  {redirect},
+		"code":          {code},
+		"code_verifier": {verifier},
+		"grant_type":    {"authorization_code"},
+	}
+	reply, err := g.token(ctx, form)
+	if err != nil {
+		return "", err
+	}
+	if reply.RefreshToken == "" || len(reply.RefreshToken) > maxToken {
+		return "", errRefused
+	}
+	return Secret(reply.RefreshToken), nil
 }
 
 func (g *Google) Access(ctx context.Context, clientID string, clientSecret, refreshToken Secret) (string, error) {
@@ -110,32 +147,40 @@ func (g *Google) Access(ctx context.Context, clientID string, clientSecret, refr
 		"refresh_token": {refreshToken.Reveal()},
 		"grant_type":    {"refresh_token"},
 	}
+	reply, err := g.token(ctx, form)
+	if err != nil {
+		return "", err
+	}
+	return reply.AccessToken, nil
+}
+
+func (g *Google) token(ctx context.Context, form url.Values) (tokenReply, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.endpoints.Token, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", errUnexpected
+		return tokenReply{}, errUnexpected
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	status, body, err := g.do(req)
 	if err != nil {
-		return "", err
+		return tokenReply{}, err
 	}
 	var reply tokenReply
 	_ = json.Unmarshal(body, &reply)
 	switch {
 	case status == http.StatusBadRequest && reply.Error == "invalid_grant":
-		return "", errConsentRevoked
+		return tokenReply{}, errConsentRevoked
 	case status == http.StatusBadRequest || status == http.StatusUnauthorized:
-		return "", errRefused
+		return tokenReply{}, errRefused
 	case status != http.StatusOK:
-		return "", unavailable(status)
+		return tokenReply{}, unavailable(status)
 	}
 	if reply.AccessToken == "" || len(reply.AccessToken) > maxToken {
-		return "", errUnexpected
+		return tokenReply{}, errUnexpected
 	}
 	if err := checkScopes(reply.Scope); err != nil {
-		return "", err
+		return tokenReply{}, err
 	}
-	return reply.AccessToken, nil
+	return reply, nil
 }
 
 func checkScopes(granted string) error {

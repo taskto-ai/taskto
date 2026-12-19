@@ -30,14 +30,16 @@ import (
 const setupToken = "fake-setup-token-for-the-directory-tests"
 
 type stack struct {
-	t     *testing.T
-	db    *sql.DB
-	auth  *auth.Service
-	sched *schedule.Service
-	dir   *directory.Service
-	fake  *testgoogle.Server
-	ws    int64
-	owner int64
+	t      *testing.T
+	h      http.Handler
+	cookie *http.Cookie
+	db     *sql.DB
+	auth   *auth.Service
+	sched  *schedule.Service
+	dir    *directory.Service
+	fake   *testgoogle.Server
+	ws     int64
+	owner  int64
 }
 
 func newStack(t *testing.T) *stack {
@@ -64,9 +66,14 @@ func newStack(t *testing.T) *stack {
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
 	req.RemoteAddr = "192.0.2.1:1234"
 	rec := httptest.NewRecorder()
-	accounts.ClientAddr(mux).ServeHTTP(rec, req)
+	handler := accounts.ClientAddr(mux)
+	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("setup: %d %s", rec.Code, rec.Body)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatal("setup made no session")
 	}
 	fake := testgoogle.New(t)
 	google, err := directory.NewGoogle(egress.Any, directory.Endpoints{Token: fake.TokenURL(), API: fake.APIBase()})
@@ -79,7 +86,9 @@ func newStack(t *testing.T) *stack {
 		t.Fatal(err)
 	}
 	svc.SetProvisioner(accounts)
-	s := &stack{t: t, db: sqlDB, auth: accounts, sched: sched, dir: svc, fake: fake}
+	svc.SetPublicURL("https://taskto.example.test")
+	svc.Routes(mux, accounts)
+	s := &stack{t: t, h: handler, cookie: cookies[0], db: sqlDB, auth: accounts, sched: sched, dir: svc, fake: fake}
 	s.owner = s.one(`SELECT id FROM users WHERE email = 'owner@example.test'`)
 	s.ws = s.one(`SELECT id FROM workspaces`)
 	return s

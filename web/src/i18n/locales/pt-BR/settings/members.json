@@ -91,6 +91,39 @@
         "newHelp": "Copie agora e entregue ao seu provedor de identidade. Ele é mostrado só uma vez e não pode ser lido de novo.",
         "tokenField": "Token SCIM",
         "done": "Concluir"
+      },
+      "directory": {
+        "title": "Diretório do Google Workspace",
+        "help": "Traz a cada hora as pessoas do seu Google Workspace para este espaço de trabalho: quem chega entra, quem é suspenso ou apagado sai. Só lê o diretório e nunca o altera, e as pessoas adicionadas à mão nunca são tocadas.",
+        "statusSet": "Conectado",
+        "statusNotSet": "Não conectado",
+        "isSet": "Este espaço de trabalho traz as pessoas do Google.",
+        "notSet": "Não conectado, então ninguém é trazido do Google.",
+        "needsPublicUrl": "Defina primeiro o endereço público https deste servidor. O Google precisa dele para trazer você de volta.",
+        "setupHelp": "No projeto do Google Cloud da sua empresa, crie um cliente OAuth do tipo app da Web, com a tela de consentimento Interna e a API Admin SDK ativada, registre o endereço abaixo como URI de redirecionamento e cole o cliente aqui.",
+        "redirectUri": "URI de redirecionamento para registrar no Google",
+        "clientId": "ID do cliente",
+        "clientSecret": "Segredo do cliente",
+        "secretNote": "O segredo é guardado cifrado neste servidor e não pode ser lido de novo.",
+        "connect": "Conectar com o Google",
+        "reconnect": "Conectar de novo",
+        "disconnect": "Desconectar",
+        "disconnectQuestion": "Desconectar o Google Workspace?",
+        "disconnectHelp": "As pessoas já adicionadas continuam como estão e deixam de ser atualizadas pelo Google. Remova-as manualmente ou gerencie-as com SCIM.",
+        "disconnectConfirm": "Sim, desconectar",
+        "disconnected": "Desconectado",
+        "lastRun": "Última busca: {when}, {outcome}. {counts}",
+        "never": "Última busca: ainda não.",
+        "outcomeOk": "Concluída",
+        "outcomeFailed": "Falhou",
+        "counts": "{created} adicionadas, {updated} atualizadas, {deactivated} desativadas, {removed} removidas, {skipped} ignoradas",
+        "errors": {
+          "consent_revoked": "O Google não aceita mais a conexão. Conecte de novo.",
+          "directory_refused": "O Google recusou compartilhar o diretório. Confira se a API Admin SDK está ativada e se quem conectou administra o Google Workspace.",
+          "unreachable": "Não foi possível alcançar o Google. Vai tentar de novo.",
+          "empty_directory": "O Google não listou ninguém, então nada foi alterado.",
+          "unexpected": "A última busca não pôde ser concluída."
+        }
       }
     }
   }

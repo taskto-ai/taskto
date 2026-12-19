@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/dictation"
+	"taskto.ai/taskto/internal/directory"
 	"taskto.ai/taskto/internal/doccomments"
 	"taskto.ai/taskto/internal/docpins"
 	"taskto.ai/taskto/internal/gallery"
@@ -200,6 +201,8 @@ func Roots() []Root {
 		root[apps.GallerySubmission]("AppGallerySubmission"),
 		root[gallery.Listing]("AppGalleryList"),
 		root[scim.TokenStatus]("ScimTokenStatus"),
+		root[directory.Status]("DirectoryStatus"),
+		root[directory.Started]("DirectoryStarted"),
 		root[scim.TokenIssued]("ScimTokenIssued"),
 		root[gallery.SkillGalleryList]("SkillGalleryList"),
 		root[gallery.GallerySkill]("GallerySkill"),

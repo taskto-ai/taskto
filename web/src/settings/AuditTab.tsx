@@ -160,6 +160,7 @@ export const AUDIT_TARGETS = [
 ] as const
 
 export const AUDIT_DETAILS = [
+  'replaced',
   'account_disabled',
   'manual_spaces_removed',
   'org_admin',

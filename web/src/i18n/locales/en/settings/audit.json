@@ -235,6 +235,7 @@
         "fields": "Changed",
         "sealed": "Secret value",
         "widened": "Widened access",
+        "replaced": "A connection was replaced",
         "secret_replaced": "Secret replaced",
         "setting": "Setting",
         "from": "From",

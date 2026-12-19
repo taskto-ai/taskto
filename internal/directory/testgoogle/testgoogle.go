@@ -16,6 +16,7 @@ const (
 	ClientID     = "123456789012-fakefakefakefake.apps.googleusercontent.com"
 	ClientSecret = "fake-client-secret-0001"
 	RefreshToken = "fake-refresh-token-0001"
+	AuthCode     = "fake-authorization-code-0001"
 
 	ScopeUsersReadonly = "https://www.googleapis.com/auth/admin.directory.user.readonly"
 	ScopeUsersWrite    = "https://www.googleapis.com/auth/admin.directory.user"
@@ -48,6 +49,7 @@ type Server struct {
 	revoked  bool
 	status   int
 	requests []Request
+	exchange []url.Values
 }
 
 func New(t testing.TB) *Server {
@@ -117,6 +119,12 @@ func (s *Server) Requests() []Request {
 	return slices.Clone(s.requests)
 }
 
+func (s *Server) Exchanges() []url.Values {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.exchange)
+}
+
 func (s *Server) DirectoryReads() int {
 	n := 0
 	for _, r := range s.Requests() {
@@ -140,10 +148,19 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	grant := r.PostForm.Get("grant_type")
 	switch {
-	case r.PostForm.Get("client_id") != ClientID || r.PostForm.Get("client_secret") != ClientSecret || r.PostForm.Get("grant_type") != "refresh_token":
+	case r.PostForm.Get("client_id") != ClientID || r.PostForm.Get("client_secret") != ClientSecret || (grant != "refresh_token" && grant != "authorization_code"):
 		w.WriteHeader(http.StatusUnauthorized)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_client"})
+	case grant == "authorization_code":
+		s.exchange = append(s.exchange, r.PostForm)
+		if r.PostForm.Get("code") != AuthCode || r.PostForm.Get("code_verifier") == "" || r.PostForm.Get("redirect_uri") == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_grant"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": accessToken, "refresh_token": RefreshToken, "expires_in": 3599, "token_type": "Bearer", "scope": s.scope})
 	case s.revoked || r.PostForm.Get("refresh_token") != RefreshToken:
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_grant"})

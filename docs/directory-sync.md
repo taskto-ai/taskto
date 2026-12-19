@@ -7,7 +7,8 @@ the same provisioning service the [SCIM Users routes](scim.md) use. The people, 
 the last-admin guard and the audit events are therefore the ones SCIM has; only the source
 differs.
 
-What is built: the pull, the schedule, the sealed connection and its audit
+What is built: the consent flow and the Settings → Members panel that start it
+([below](#connecting-from-settings)), the pull, the schedule, the sealed connection and its audit
 ([below](#the-connection)). Groups are not synced: SCIM Groups and the group mappings are not
 built yet ([scim.md](scim.md#order-of-work)), so a follow-up adds them on the same pull with the
 group scope.
@@ -49,6 +50,30 @@ went and how many people it created, updated, deactivated, removed and skipped.
 - Disconnecting stops the pulls. The people already provisioned stay as they are, managed by the
   directory (their memberships are `scim`), until an admin removes them or a SCIM token takes
   them over.
+
+## Connecting from Settings
+
+Settings → Members has a **Directory sync** panel for admins (`web/src/settings/DirectoryPanel.tsx`).
+The admin creates an OAuth client of type *Web application* in their own Google Cloud project, with the
+Admin SDK API enabled and the redirect address the panel shows, `<public URL>/directory/google/callback`,
+and pastes the client ID and secret into the panel. The routes, all in `internal/directory/http.go`
+([api.md](api.md#directory-sync)):
+
+- `GET /api/workspaces/{workspace}/directory` is the status; `POST …/directory/google/start` takes
+  the credentials and answers the Google address to send the admin to; `DELETE …/directory`
+  disconnects. All three are `RequireAdmin` and a browser session only: an access token is
+  `token_refused`.
+- The consent is the authorization-code flow with PKCE and a `state`. The attempt is kept in memory
+  only (ten minutes, one per workspace, at most 256, bound to the workspace, the admin and the
+  session that began it), so a restart ends it; the client secret is not stored until Google has
+  answered with a refresh token, and then `Connect` seals it in the transaction that audits it.
+- The callback is `GET /directory/google/callback`, outside `/api`: it only shows a page, whose
+  button `POST`s to the same path to finish (a cross-origin `POST` is refused), so a link followed by
+  chance changes nothing. It works only for the same login that began the attempt, once.
+- It needs an `https` public address (`-public-url`): without one the start answers
+  `directory_needs_public_url`, since Google accepts no other redirect address.
+- The scopes asked for are the read-only directory scope and identity scopes, and a grant that carries
+  any other is refused before anything is stored (`directory_consent_refused`).
 
 ## The pull
 

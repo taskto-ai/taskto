@@ -48,6 +48,7 @@ type Status struct {
 	ID          string  `json:"id"`
 	Provider    string  `json:"provider"`
 	ClientID    string  `json:"client_id"`
+	RedirectURI string  `json:"redirect_uri"`
 	LastRunAt   *string `json:"last_run_at"`
 	LastOutcome *string `json:"last_outcome"`
 	LastError   *string `json:"last_error"`
@@ -64,6 +65,9 @@ type Service struct {
 	google *Google
 	sched  *schedule.Service
 	now    func() time.Time
+
+	publicURL string
+	consents  pendings
 
 	ready sync.Once
 	wait  chan struct{}
@@ -103,13 +107,14 @@ func newConnectionID() (string, error) {
 }
 
 func (s *Service) Status(ctx context.Context, workspace int64) (Status, error) {
-	st := Status{Connection: StateSet, Provider: ProviderName}
+	redirect, _ := s.redirectURI()
+	st := Status{Connection: StateSet, Provider: ProviderName, RedirectURI: redirect}
 	err := s.db.QueryRowContext(ctx, `SELECT connection_id, client_id, last_run_at, last_outcome, last_error,
 		users_created, users_updated, users_deactivated, users_removed, users_skipped
 		FROM directory_connections WHERE workspace_id = ?`, workspace).Scan(&st.ID, &st.ClientID, &st.LastRunAt, &st.LastOutcome, &st.LastError,
 		&st.Created, &st.Updated, &st.Deactivated, &st.Removed, &st.Skipped)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Status{Connection: StateNotSet}, nil
+		return Status{Connection: StateNotSet, Provider: ProviderName, RedirectURI: redirect}, nil
 	}
 	return st, err
 }

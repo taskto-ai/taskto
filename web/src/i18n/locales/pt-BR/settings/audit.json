@@ -236,6 +236,7 @@
         "fields": "Alterado",
         "sealed": "Valor secreto",
         "widened": "Acesso ampliado",
+        "replaced": "Uma conexão foi substituída",
         "secret_replaced": "Segredo substituído",
         "setting": "Configuração",
         "from": "De",
