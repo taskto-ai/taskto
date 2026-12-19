@@ -362,6 +362,20 @@ linters:
         linters: [gosec]
         text: 'G101'
         source: '"credentials":                           \{with\(map\[string\]string\{"TASKTO_PUBLIC_URL": "https://user:fake@taskto\.example\.com"\}\), "without a path"\},|cfg, err := Load\(nil, env\(map\[string\]string\{'
+      # Google's public token endpoint, a test's made-up endpoint and the fake
+      # Directory API's made-up client credentials, not secrets.
+      - path: '^internal/directory/google\.go$'
+        linters: [gosec]
+        text: 'G101'
+        source: 'Token: "https://oauth2\.googleapis\.com/token",'
+      - path: '^internal/directory/google_test\.go$'
+        linters: [gosec]
+        text: 'G101'
+        source: 'Endpoints\{Token: "http://a\.example\.test/token", API: "https://b\.example\.test"\}'
+      - path: '^internal/directory/testgoogle/testgoogle\.go$'
+        linters: [gosec]
+        text: 'G101'
+        source: 'ClientSecret = "fake-client-secret-0001"|RefreshToken = "fake-refresh-token-0001"'
       - path: '^internal/integrations/client_test\.go$'
         linters: [gosec]
         text: 'G101'
