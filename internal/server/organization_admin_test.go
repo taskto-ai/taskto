@@ -79,8 +79,9 @@ func TestOrgAdminRoutesAreForOrgAdminsInABrowserSessionOnly(t *testing.T) {
 	}
 
 	code, body := s.browser(s.bob.cookie, http.MethodGet, orgPath(""), nil)
-	if code != http.StatusOK || body["organization"].(map[string]any)["name"] != "Acme" || len(body["workspaces"].([]any)) != 2 {
-		t.Errorf("the org admin: %d %v", code, body)
+	if code != http.StatusOK || body["organization"].(map[string]any)["name"] != "Acme" || len(body["workspaces"].([]any)) != 1 ||
+		id(body["workspaces"].([]any)[0].(map[string]any)["id"]) != s.two {
+		t.Errorf("the org admin sees %d %v, want the organization and Two only, never the setup workspace", code, body)
 	}
 	for _, w := range body["workspaces"].([]any) {
 		if len(w.(map[string]any)) != 3 {
@@ -166,7 +167,7 @@ func TestAnOrgAdminManagesMembershipWithTheWorkspaceAdminsRulesAndEveryActionIsA
 	if code, body := role(s.carol.id, "owner"); code != http.StatusBadRequest {
 		t.Errorf("a bad role = %d %v", code, body)
 	}
-	if code, body := role(s.bob.id, "admin"); code != http.StatusNotFound {
+	if code, body := role(99999, "admin"); code != http.StatusNotFound {
 		t.Errorf("changing someone who isn't a member = %d %v", code, body)
 	}
 	if got := s.scalar(`SELECT count(*) FROM memberships WHERE workspace_id = ? AND role = 'admin'`, two); got != 1 {
@@ -302,5 +303,124 @@ func TestAnOrgAdminReadsNoSpaceWithoutAMembership(t *testing.T) {
 				t.Errorf("the space list shows a space the org admin isn't in: %v", sp)
 			}
 		}
+	}
+}
+
+func TestAnOrgAdminCannotManageTheSetupWorkspaceAtAll(t *testing.T) {
+	s := orgStack(t)
+	if n := s.scalar(`SELECT count(*) FROM organization_workspaces WHERE workspace_id = ?`, s.one); n != 1 {
+		t.Fatal("the setup workspace is meant to be in the organization")
+	}
+	snapshot := s.accessSnapshot()
+	before := s.scalar(`SELECT count(*) FROM audit_events`)
+	operators := s.scalar(`SELECT count(*) FROM memberships WHERE workspace_id = ? AND role = 'admin'`, s.one)
+	for name, c := range map[string]struct {
+		method, tail string
+		body         any
+	}{
+		"members":            {http.MethodGet, "/members", nil},
+		"invites":            {http.MethodGet, "/invites", nil},
+		"invite as admin":    {http.MethodPost, "/invites", map[string]any{"email": "x@example.com", "role": "admin"}},
+		"invite as member":   {http.MethodPost, "/invites", map[string]any{"email": "y@example.com"}},
+		"promote to admin":   {http.MethodPatch, fmt.Sprintf("/members/%d", s.carol.id), map[string]any{"role": "admin"}},
+		"demote an operator": {http.MethodPatch, fmt.Sprintf("/members/%d", s.alice.id), map[string]any{"role": "member"}},
+		"remove an operator": {http.MethodDelete, fmt.Sprintf("/members/%d", s.alice.id), nil},
+		"remove a member":    {http.MethodDelete, fmt.Sprintf("/members/%d", s.carol.id), nil},
+		"withdraw an invite": {http.MethodDelete, "/invites/1", nil},
+	} {
+		code, body := s.browser(s.bob.cookie, c.method, orgWorkspacePath(s.one, c.tail), c.body)
+		if code != http.StatusNotFound || body["code"] != "workspace_not_found" {
+			t.Errorf("%s in the setup workspace: %d %v", name, code, body)
+		}
+	}
+	if n := s.scalar(`SELECT count(*) FROM audit_events`); n != before {
+		t.Errorf("refused requests recorded %d events", n-before)
+	}
+	if after := s.accessSnapshot(); !reflect.DeepEqual(after, snapshot) {
+		t.Errorf("refused requests changed access: %v, was %v", after, snapshot)
+	}
+	if n := s.scalar(`SELECT count(*) FROM memberships WHERE workspace_id = ? AND role = 'admin'`, s.one); n != operators {
+		t.Errorf("the setup workspace's admins went from %d to %d", operators, n)
+	}
+}
+
+func TestAnOrgAdminGrantsThemselvesNothingThroughTheRoutes(t *testing.T) {
+	s := orgStack(t)
+	two := s.two
+	before := s.scalar(`SELECT count(*) FROM audit_events`)
+	for _, email := range []string{"bob@example.com", "BOB@example.com"} {
+		code, body := s.browser(s.bob.cookie, http.MethodPost, orgWorkspacePath(two, "/invites"), map[string]any{"email": email, "role": "admin"})
+		if code != http.StatusForbidden || body["code"] != "org_admin_self_grant" {
+			t.Errorf("an invitation to their own address %s: %d %v", email, code, body)
+		}
+	}
+	s.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, two, s.bob.id)
+	code, body := s.browser(s.bob.cookie, http.MethodPatch, orgWorkspacePath(two, fmt.Sprintf("/members/%d", s.bob.id)), map[string]any{"role": "admin"})
+	if code != http.StatusForbidden || body["code"] != "org_admin_self_grant" {
+		t.Errorf("promoting themselves: %d %v", code, body)
+	}
+	if n := s.scalar(`SELECT count(*) FROM memberships WHERE workspace_id = ? AND user_id = ? AND role = 'admin'`, two, s.bob.id); n != 0 {
+		t.Errorf("the org admin became an admin of Two")
+	}
+	if n := s.scalar(`SELECT count(*) FROM invites WHERE workspace_id = ?`, two); n != 0 {
+		t.Errorf("invites = %d", n)
+	}
+	if n := s.scalar(`SELECT count(*) FROM audit_events`); n != before {
+		t.Errorf("refused requests recorded %d events", n-before)
+	}
+}
+
+func TestAnOrgAdminsPendingInvitationsEndWithTheRoleOrTheWorkspace(t *testing.T) {
+	s := orgStack(t)
+	two := s.two
+	invite := func(email string) string {
+		code, inv := s.browser(s.bob.cookie, http.MethodPost, orgWorkspacePath(two, "/invites"), map[string]any{"email": email})
+		if code != http.StatusCreated {
+			t.Fatalf("invite = %d %v", code, inv)
+		}
+		return fmt.Sprint(inv["token"])
+	}
+	accept := func(token string) (int, map[string]any) {
+		return s.browser("", http.MethodPost, "/api/invites/accept", map[string]any{"token": token, "name": "Dana", "password": fakePassword})
+	}
+
+	tokenA := invite("dana@example.com")
+	if code, body := s.browser(s.alice.cookie, http.MethodDelete, organizationPath(s.one, fmt.Sprintf("/admins/%d", s.bob.id)), nil); code != http.StatusNoContent {
+		t.Fatalf("remove the role = %d %v", code, body)
+	}
+	if n := s.scalar(`SELECT count(*) FROM invites WHERE workspace_id = ?`, two); n != 0 {
+		t.Errorf("invitations left after the role was removed: %d", n)
+	}
+	if code, body := accept(tokenA); code != http.StatusNotFound || body["code"] != "invite_invalid" {
+		t.Errorf("accepting after the role was removed: %d %v", code, body)
+	}
+	if n := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'invite_revoked' AND workspace_id = ? AND details LIKE '%"cascade":true%'`, two); n != 1 {
+		t.Errorf("invite_revoked events for the removal = %d, want 1", n)
+	}
+
+	if code, body := s.browser(s.alice.cookie, http.MethodPost, organizationPath(s.one, "/admins"), map[string]any{"email": "bob@example.com"}); code != http.StatusCreated {
+		t.Fatalf("grant again = %d %v", code, body)
+	}
+	tokenB := invite("erin@example.com")
+	if code, _ := s.browser(s.alice.cookie, http.MethodDelete, organizationPath(s.one, fmt.Sprintf("/workspaces/%d", two)), nil); code != http.StatusNoContent {
+		t.Fatal("remove Two")
+	}
+	if n := s.scalar(`SELECT count(*) FROM invites WHERE workspace_id = ?`, two); n != 0 {
+		t.Errorf("invitations left after the workspace left: %d", n)
+	}
+	if code, body := accept(tokenB); code != http.StatusNotFound || body["code"] != "invite_invalid" {
+		t.Errorf("accepting after the workspace left: %d %v", code, body)
+	}
+
+	if code, _ := s.browser(s.alice.cookie, http.MethodPut, organizationPath(s.one, fmt.Sprintf("/workspaces/%d", two)), nil); code != http.StatusNoContent {
+		t.Fatal("add Two")
+	}
+	tokenC := invite("fay@example.com")
+	s.exec(`DELETE FROM organization_admins`)
+	if code, body := accept(tokenC); code != http.StatusNotFound || body["code"] != "invite_invalid" {
+		t.Errorf("accepting an invitation whose creator lost the role without a revocation: %d %v", code, body)
+	}
+	if n := s.scalar(`SELECT count(*) FROM users WHERE email = 'fay@example.com'`); n != 0 {
+		t.Errorf("the refused acceptance made an account")
 	}
 }

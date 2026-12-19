@@ -1853,6 +1853,10 @@ export type OrganizationAdmin = {
   granted_at: string
 }
 
+export type OrganizationMembers = {
+  members: Member[]
+}
+
 export type OrganizationState = {
   organization: AuthOrganization | null
   workspaces: AuthOrganizationWorkspace[]

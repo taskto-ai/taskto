@@ -1456,6 +1456,7 @@ export type OrganizationView = {
   organization: { id: number; name: string; created_at: string }
   workspaces: { id: number; name: string; members: number }[]
 }
+export type OrganizationMembers = { members: Member[] }
 export const organizationPath = (workspace: number) => `${ws(workspace)}/organization`
 
 export type LocalmodelInfo = Gen.LocalmodelInfo

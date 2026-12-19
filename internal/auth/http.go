@@ -472,7 +472,7 @@ func (s *Service) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleInvites(w http.ResponseWriter, r *http.Request) {
 	m, _ := MembershipFrom(r.Context())
-	invites, err := s.pendingInvites(r.Context(), m.WorkspaceID)
+	invites, err := s.pendingInvites(r.Context(), s.db, m.WorkspaceID)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -641,6 +641,10 @@ func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	case errors.Is(err, errNoWorkspace):
 		status, code, msg = http.StatusNotFound, apierr.CodeWorkspaceNotFound, errNoWorkspace.Error()
+	case errors.Is(err, errOrgSelfGrant):
+		status, code, msg = http.StatusForbidden, apierr.CodeOrgAdminSelfGrant, errOrgSelfGrant.Error()
+	case errors.Is(err, errNoOrganization):
+		status, code, msg = http.StatusNotFound, apierr.CodeOrganizationNotFound, errNoOrganization.Error()
 	case errors.Is(err, errNotFound):
 		status, code, msg = http.StatusNotFound, apierr.CodeNotFound, "not found"
 	case errors.Is(err, errLastAdmin):

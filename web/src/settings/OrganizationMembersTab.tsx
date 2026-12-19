@@ -1,5 +1,12 @@
 import { type FormEvent, useState } from 'react'
-import { api, type Invite, type InviteCreated, type Member, type OrganizationView } from '../api'
+import {
+  api,
+  type Invite,
+  type InviteCreated,
+  type Member,
+  type OrganizationMembers,
+  type OrganizationView,
+} from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameSession } from '../session'
@@ -56,7 +63,7 @@ function WorkspaceMembers({ workspace, name, me }: { workspace: number; name: st
   const t = useT()
   const f = useFormat()
   const base = `/api/organization/workspaces/${workspace}`
-  const members = useLoad(() => api<{ members: Member[] }>(`${base}/members`).then((r) => r.members), [base])
+  const members = useLoad(() => api<OrganizationMembers>(`${base}/members`).then((r) => r.members), [base])
   const invites = useLoad(() => api<{ invites: Invite[] }>(`${base}/invites`).then((r) => r.invites), [base])
   const action = useAction()
   const [confirmDialog, confirm] = useConfirm()
@@ -236,6 +243,7 @@ function WorkspaceMembers({ workspace, name, me }: { workspace: number; name: st
                       className="settings-role"
                       aria-label={t('settings.members.roleOf', { name: m.name })}
                       value={m.role}
+                      disabled={m.id === me}
                       aria-busy={action.busy || undefined}
                       onChange={(e) => askRole(m, e.target.value as Role)}
                     >

@@ -66,7 +66,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `sso_provider_removed` | the operator removes one (`DELETE …/sso-providers/{id}`) | the setup workspace | workspace | `provider` |
 | `workspace_created` | a person creates a workspace (`POST /api/workspaces`) | the new one (in its own log, not the first workspace's) | workspace | `allowed_by` (`admins` or `anyone`: the setting that let them) |
 | `workspace_updated` | an admin changes the workspace | the workspace | workspace | `fields` (`locale`, `public_links`, `nodes`, `public_form_daily_cap`), `locale`; `enabled` (public links on or off); `allowed` (paired computers allowed or off); `cap` (the forms' daily limit) |
-| `invite_created`, `invite_revoked` | an admin invites someone, or withdraws it | the invite's | invite | `email` (the full address), `role`; `org_admin` (true when an [org admin](api.md#org-admin-routes) did it) |
+| `invite_created`, `invite_revoked` | an admin invites someone, or withdraws it | the invite's | invite | `email` (the full address), `role`; `org_admin` (true when an [org admin](api.md#org-admin-routes) did it); `cascade` on a pending invitation of an org admin that went with their role or their workspace's place in the organization |
 | `invite_emailed` | an admin had an invite's link emailed to its address, and the SMTP server took the message (the invite itself is `invite_created`) | the invite's | invite | |
 | `invite_accepted` | an invite is used, by a new account or an existing one | the invite's | invite | `role`, `already_member` |
 | `member_role_changed` | an admin changes a member's role | the workspace | user | `from`, `to`; `org_admin` (true when an org admin did it) |

@@ -134,3 +134,20 @@ test('the page is in Brazilian Portuguese too', async () => {
   show()
   expect(await screen.findByRole('table', { name: 'Membros de Home' })).toBeTruthy()
 })
+
+test('an org admin who is also a member cannot change their own role, and the refusal is translated', async () => {
+  const self: Member = { ...lee, id: 5, name: 'Ola', email: 'ola@example.com' }
+  show({
+    'GET /api/organization/workspaces/1/members': { body: { members: [dana, self] } },
+    'POST /api/organization/workspaces/1/invites': {
+      status: 403,
+      body: { error: 'an org admin cannot grant themselves access', code: 'org_admin_self_grant' },
+    },
+  })
+  const table = await screen.findByRole('table', { name: 'Members of Home' })
+  expect((within(table).getByLabelText('Role of Ola') as HTMLSelectElement).disabled).toBe(true)
+  expect((within(table).getByLabelText('Role of Dana') as HTMLSelectElement).disabled).toBe(false)
+  fireEvent.change(await screen.findByLabelText(/Email/), { target: { value: 'ola@example.com' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Invite' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/can’t invite themselves/)
+})

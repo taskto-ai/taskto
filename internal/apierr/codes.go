@@ -33,6 +33,7 @@ const (
 	CodeOrganizationNotFound Code = "organization_not_found"
 	CodeOrganizationExists   Code = "organization_exists"
 	CodeOrganizationName     Code = "organization_name_length"
+	CodeOrgAdminSelfGrant    Code = "org_admin_self_grant"
 	CodeAlreadyMember        Code = "already_member"
 	CodeMemberNotFound       Code = "member_not_found"
 	CodeInviteNotFound       Code = "invite_not_found"

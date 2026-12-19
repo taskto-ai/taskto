@@ -8040,9 +8040,13 @@ organization exists. They are not under `/api/workspaces/{workspace}/…`: an or
 the workspace, and these routes are the only door the role opens.
 
 - `GET /api/organization`: `{"organization": {"id", "name", "created_at"}, "workspaces": [{"id", "name", "members"}]}`,
-  the organization's workspaces and how many members each has, nothing else.
+  the organization's workspaces and how many members each has, nothing else. The setup workspace is never listed.
 - `GET /api/organization/workspaces/{target}/members`: the same reply as
   [`GET …/members`](#get-apiworkspacesworkspacemembers), without the two-factor marks.
+
+Each read checks the caller's role and the workspace's place in the organization and reads in one database
+snapshot, so a role taken away while the request runs never leaves a half-answered read: the request either began
+with the role and answers from that snapshot, or is `404` (`organization_not_found`, `workspace_not_found`).
 - `PATCH` and `DELETE /api/organization/workspaces/{target}/members/{user}`, and `GET`, `POST` and `DELETE`
   `/api/organization/workspaces/{target}/invites[/{invite}]`: the same bodies, replies, limits, emails and errors as
   the workspace admin's routes of the same names (role change, removal, invitations), through the same code, so
@@ -8050,7 +8054,17 @@ the workspace, and these routes are the only door the role opens.
 
 `{target}` is checked twice, before the request and again inside the write's transaction: a workspace that isn't
 in the caller's organization (or never existed) is `404` `workspace_not_found` and changes nothing, and so is one
-taken out of the organization while the request ran. Every change records the workspace admin's event
+taken out of the organization while the request ran. The **setup workspace** can't be managed through these routes
+at all: it is `404` `workspace_not_found` for every one of them, even when the operator put it in the organization,
+because an admin seat there is the operator role, which an org admin must never be able to give, change or take. An
+org admin also grants themselves nothing: an invitation addressed to their own email and a role change of their own
+membership are `403` `org_admin_self_grant`, and the invitations they make carry a mark so that nobody can accept
+one as its creator (`404` `invite_invalid`). Those invitations end with the role or the workspace's place: when the
+operator removes the org admin role or takes the workspace out of the organization, the pending invitations an
+org admin made (of that person, or of that workspace) are deleted in the same transaction, each recorded as
+`invite_revoked` with `org_admin` and `cascade`, and an invitation whose creator no longer holds the role (or is
+disabled, or whose workspace is no longer in the organization) is refused at acceptance with `404`
+`invite_invalid` all the same. Every change records the workspace admin's event
 (`member_role_changed`, `member_removed`, `invite_created`, `invite_revoked`) in the target workspace's log with
 `org_admin` set, in the same transaction; a refused request records none. These routes add no access to
 anything else: an org admin reads no space, document, board, app or conversation of a workspace without a

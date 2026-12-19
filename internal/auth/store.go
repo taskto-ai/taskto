@@ -481,6 +481,9 @@ func (s *Service) setRole(ctx context.Context, workspaceID, userID int64, role R
 		if err := ensureActorMayManage(ctx, tx, workspaceID); err != nil {
 			return err
 		}
+		if err := refuseSelfRoleChange(ctx, userID); err != nil {
+			return err
+		}
 		current, err := roleIn(ctx, tx, workspaceID, userID)
 		if err != nil || current == role {
 			return err
@@ -616,6 +619,9 @@ func (s *Service) createInvite(ctx context.Context, workspaceID, by int64, email
 		if err := ensureActorMayManage(ctx, tx, workspaceID); err != nil {
 			return err
 		}
+		if err := refuseOwnInvitation(ctx, tx, email); err != nil {
+			return err
+		}
 		var member bool
 		if err := tx.QueryRowContext(ctx, `
 			SELECT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
@@ -626,8 +632,8 @@ func (s *Service) createInvite(ctx context.Context, workspaceID, by int64, email
 			return errAlreadyMember
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO invites (workspace_id, token_hash, email, role, created_by, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, workspaceID, hash, email, role, by, inv.CreatedAt, inv.ExpiresAt)
+			INSERT INTO invites (workspace_id, token_hash, email, role, created_by, created_at, expires_at, by_org_admin)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, workspaceID, hash, email, role, by, inv.CreatedAt, inv.ExpiresAt, orgActing(ctx))
 		if err != nil {
 			return err
 		}
@@ -643,8 +649,8 @@ func (s *Service) createInvite(ctx context.Context, workspaceID, by int64, email
 	return inv, token, nil
 }
 
-func (s *Service) pendingInvites(ctx context.Context, workspaceID int64) ([]Invite, error) {
-	rows, err := s.db.QueryContext(ctx, `
+func (s *Service) pendingInvites(ctx context.Context, q Queryer, workspaceID int64) ([]Invite, error) {
+	rows, err := q.QueryContext(ctx, `
 		SELECT id, email, role, created_at, expires_at
 		FROM invites
 		WHERE workspace_id = ? AND accepted_at IS NULL AND expires_at > ?
@@ -727,6 +733,9 @@ func (s *Service) useInvite(ctx context.Context, tx *sql.Tx, inv pendingInvite) 
 }
 
 func (s *Service) join(ctx context.Context, tx *sql.Tx, inv pendingInvite, userID int64) error {
+	if err := s.checkOrgInvite(ctx, tx, inv, userID); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE invites SET accepted_by = ? WHERE id = ?`, userID, inv.id); err != nil {
 		return err
 	}
