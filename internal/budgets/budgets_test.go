@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math/big"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -56,10 +57,10 @@ func newWorld(t *testing.T) *world {
 
 func (w *world) price(ws int64) {
 	w.t.Helper()
-	one, two := "1", "2"
+	one, two, three, four := "1", "2", "3", "4"
 	_, err := usageprices.New(w.db).WithClock(func() time.Time { return w.now }).Replace(context.Background(), ws, w.ann, usageprices.Change{
 		Currency: "USD", EffectiveFrom: "2026-12-01",
-		Prices: []usageprices.Price{{Engine: "ws1-openai", Model: "big", Input: &one, Output: &two}, {Engine: "claude", Model: "sonnet", Input: &one, Output: &two}},
+		Prices: []usageprices.Price{{Engine: "ws1-openai", Model: "big", Input: &one, Output: &two}, {Engine: "claude", Model: "sonnet", Input: &one, Output: &two}, {Engine: "claude", Model: "opus", Input: &three, Output: &four}},
 	})
 	if err != nil {
 		w.t.Fatal(err)
@@ -377,7 +378,7 @@ func TestChangingACapIsAuditedAndARefusedChangeIsNot(t *testing.T) {
 	if err := w.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'usage_budget_changed' ORDER BY id LIMIT 1`).Scan(&details); err != nil {
 		t.Fatal(err)
 	}
-	if details != `{"cleared":false,"currency":"USD","workspace_default":false}` {
+	if details != `{"cleared":false,"currency":"USD","unlimited":false,"workspace_default":false}` {
 		t.Errorf("details = %s, want no amount", details)
 	}
 	stranger := w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('eve@example.com', 'Eve', 'x') RETURNING id`)
@@ -421,5 +422,164 @@ func TestDeletingAWorkspaceRemovesItsCapsAndReservations(t *testing.T) {
 	w.exec(`DELETE FROM workspaces WHERE id = ?`, w.ws)
 	if got := w.scalar(`SELECT (SELECT count(*) FROM usage_budgets) + (SELECT count(*) FROM usage_budget_reservations)`); got != 0 {
 		t.Errorf("%d rows left after the workspace was deleted", got)
+	}
+}
+
+func (w *world) heldAmounts() []int64 {
+	w.t.Helper()
+	rows, err := w.db.Query(`SELECT amount FROM usage_budget_reservations ORDER BY id`)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var n int64
+		if err := rows.Scan(&n); err != nil {
+			w.t.Fatal(err)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+func TestADefaultModelTurnIsRefusedOverTheCapAndBoundedByTheHighestPriceOfItsEngine(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("10")
+	for _, model := range []string{"default", "", "opus"} {
+		res, err := w.svc.Reserve(ctx, Turn{Workspace: w.ws, User: w.bob, Engine: "claude", Model: model, Funding: usage.FundingWorkspaceCLIAccount})
+		if err != nil || res == nil {
+			t.Fatalf("model %q under the cap: %v, %v", model, res, err)
+		}
+	}
+	held := w.heldAmounts()
+	if len(held) != 3 || held[0] != held[2] || held[1] != held[2] {
+		t.Fatalf("held %v, want the default and the empty model bound as opus, the engine's highest price", held)
+	}
+	sonnet, err := w.svc.Reserve(ctx, Turn{Workspace: w.ws, User: w.bob, Engine: "claude", Model: "sonnet", Funding: usage.FundingWorkspaceCLIAccount})
+	if err != nil || sonnet == nil {
+		t.Fatal(err)
+	}
+	if held = w.heldAmounts(); held[3] >= held[2] {
+		t.Errorf("held %v, want sonnet below opus", held)
+	}
+	w.exec(`DELETE FROM usage_budget_reservations`)
+	w.cap("1")
+	w.spent(w.ws, w.bob, "2026-12-10", "claude", "sonnet", usage.FundingWorkspaceCLIAccount, 1_000_000)
+	for _, model := range []string{"default", "", "opus", "sonnet"} {
+		_, err := w.svc.Reserve(ctx, Turn{Workspace: w.ws, User: w.bob, Engine: "claude", Model: model, Funding: usage.FundingWorkspaceCLIAccount})
+		exceeded(t, err)
+	}
+	if got := w.reservations(); got != 0 {
+		t.Errorf("%d reservations held by refused turns", got)
+	}
+}
+
+func TestADefaultModelOfAnEngineWithNoPriceIsLetThroughUnchecked(t *testing.T) {
+	w := newWorld(t)
+	w.cap("1")
+	w.spent(w.ws, w.bob, "2026-12-10", "claude", "sonnet", usage.FundingWorkspaceCLIAccount, 5_000_000)
+	res, err := w.svc.Reserve(context.Background(), Turn{Workspace: w.ws, User: w.bob, Engine: "grok", Model: "default", Funding: usage.FundingWorkspaceCLIAccount})
+	if err != nil || res != nil {
+		t.Errorf("an engine with no price: %v, %v, want it let through with no reservation", res, err)
+	}
+}
+
+func TestACappedTurnIsRefusedWhateverModelTheSpendWasOn(t *testing.T) {
+	w := newWorld(t)
+	w.cap("1")
+	w.spent(w.ws, w.bob, "2026-12-10", "claude", "sonnet", usage.FundingWorkspaceKey, 1_000_000)
+	_, err := w.svc.Reserve(context.Background(), w.turn(usage.FundingWorkspaceKey))
+	exceeded(t, err)
+}
+
+func TestAPersonWithNoCapIsExemptFromTheWorkspaceDefault(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if err := w.svc.SetCap(ctx, w.ws, w.ann, nil, "1"); err != nil {
+		t.Fatal(err)
+	}
+	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 5_000_000)
+	_, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	exceeded(t, err)
+	if err := w.svc.SetUnlimited(ctx, w.ws, w.ann, w.bob); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey)); err != nil || res != nil {
+		t.Fatalf("exempt: %v, %v, want no refusal and no reservation", res, err)
+	}
+	var details string
+	if err := w.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'usage_budget_changed' ORDER BY id DESC LIMIT 1`).Scan(&details); err != nil {
+		t.Fatal(err)
+	}
+	if details != `{"cleared":false,"currency":"USD","unlimited":true,"workspace_default":false}` {
+		t.Errorf("details = %s", details)
+	}
+	w.cap("100")
+	if res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey)); err != nil || res == nil {
+		t.Errorf("with a cap of his own again: %v, %v", res, err)
+	}
+	if err := w.svc.SetUnlimited(ctx, w.ws, w.ann, w.bob); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.svc.ClearCap(ctx, w.ws, w.ann, &w.bob); err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	exceeded(t, err)
+}
+
+func TestAnExemptionNeedsAMemberAndAPriceTableAndIsAudited(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	stranger := w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('eve@example.com', 'Eve', 'x') RETURNING id`)
+	if err := w.svc.SetUnlimited(ctx, w.ws, w.ann, stranger); err == nil {
+		t.Error("an exemption for a non-member was accepted")
+	}
+	fresh := w.scalar(`INSERT INTO workspaces (name) VALUES ('Three') RETURNING id`)
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, fresh, w.bob)
+	if err := w.svc.SetUnlimited(ctx, fresh, w.ann, w.bob); err == nil {
+		t.Error("an exemption with no price table was accepted")
+	}
+	if got := auditRows(w); got != 0 {
+		t.Errorf("%d audit rows after refused exemptions, want 0", got)
+	}
+	if err := w.svc.SetUnlimited(ctx, w.ws, w.ann, w.bob); err != nil {
+		t.Fatal(err)
+	}
+	if got := auditRows(w); got != 1 {
+		t.Errorf("%d audit rows after an exemption, want 1", got)
+	}
+}
+
+func TestTheWorkspaceDefaultCannotBeStoredWithNoCap(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.db.Exec(`INSERT INTO usage_budgets (workspace_id, user_id, cap_micro) VALUES (?, NULL, NULL)`, w.ws); err == nil {
+		t.Error("a default with no cap was stored")
+	}
+}
+
+func TestEveryAdmissionRemovesExpiredReservationsEvenOfPeopleWithNoCap(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.exec(`INSERT INTO usage_budget_reservations (workspace_id, user_id, amount, expires_at) VALUES (?, ?, 5, ?)`,
+		w.ws, w.ann, w.now.Add(-time.Minute).Format(timeFormat))
+	w.exec(`INSERT INTO usage_budget_reservations (workspace_id, user_id, amount, expires_at) VALUES (?, ?, 5, ?)`,
+		w.other, w.ann, w.now.Add(time.Hour).Format(timeFormat))
+	if res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey)); err != nil || res != nil {
+		t.Fatal(res, err)
+	}
+	if got := w.reservations(); got != 1 {
+		t.Errorf("%d reservations left, want only the live one", got)
+	}
+}
+
+func TestATurnBoundBeyondAWholeNumberIsRefusedNotWrapped(t *testing.T) {
+	if _, err := amountOf(new(big.Int).Lsh(big.NewInt(1), 70)); err == nil {
+		t.Error("a bound beyond int64 was accepted")
+	}
+	if n, err := amountOf(big.NewInt(7)); err != nil || n != 7 {
+		t.Errorf("amountOf(7) = %d, %v", n, err)
 	}
 }

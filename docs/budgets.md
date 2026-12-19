@@ -14,9 +14,17 @@ never the provider's bill.
   refused.
 - The month is the UTC calendar month. The spend is the estimated cost of the person's usage
   rows of the month with that funding, priced with the price version valid on each row's day.
-- A model with no price (no entry, no input or output price, or counts the engine didn't
-  report) is never refused and never costed at zero: its turns are counted as unpriced in the
-  estimate, which admins read.
+- A model whose own price is missing (no entry, no input or output price, or counts the engine
+  didn't report) is never refused and never costed at zero: the turn passes unchecked and its usage
+  is counted as unpriced in the estimate, which admins read. That holds only for a *concrete* model.
+  A turn on `default` (or no model at all), which a CLI turn on a workspace shared account often is,
+  is not unpriced: it takes the shared account's pinned model when it has one, and otherwise the
+  highest-priced entry of its engine in the effective table (the admin's version in force, or the
+  [default prices](api.md#model-price-table-and-estimated-cost) before the first one). Only an
+  engine with no priced entry at all passes unchecked.
+- The check against the cap is of the person's whole month of workspace-funded spend, whatever
+  models it was on, so it never depends on the model a turn was asked for matching the model the
+  provider or the CLI reported in the usage rows.
 
 ## Admission and reservations
 
@@ -30,6 +38,10 @@ Every entry point that spends tokens asks `budgets.Gate.Reserve` right before it
 | Continue and switch model | `conversations` `handleContinue` |
 | A routine's or a conversation's limit wait | `conversations` `admitLimitWait` |
 | CLI turns, on a workspace shared account | `cliaccounts` `handleTurn` |
+| A CLI turn's hop to the next account | `cliaccounts` `switchAfter` |
+
+A limit wait that is refused for the cap ends where it stands: the person is notified that the wait
+ended, and a routine's run ends failed with `routine_budget_exceeded`; nothing resumes.
 
 `Reserve` runs in one write transaction (SQLite takes the write lock when it begins, and there
 is one server per data directory), so concurrent admissions are serialized. It refuses with
@@ -37,8 +49,11 @@ is one server per data directory), so concurrent admissions are serialized. It r
 inserts a reservation of the **turn bound**: `ReservedInputTokens` (200,000) at the model's input
 price plus `ReservedOutputTokens` (32,000) at its output price. The reservation is released when
 the turn's usage has been recorded (after it, so the two are briefly both counted, never
-neither) or when the turn fails to start. A reservation that nobody released expires after two
-hours.
+neither) or when the turn was refused for certain. A reservation whose turn may still be running is
+never released early: when the wait for the turn fails, on shutdown, when the outcome of a submission
+is unknown or when the usage can't be recorded, the row is left to expire two hours after its
+admission. Every admission of a workspace-funded turn first removes the expired rows of everyone,
+capped or not.
 
 A spend is attributed to the user whose usage is recorded: a conversation's owner, a routine's
 owner, an app turn's caller, a child's parent owner, an assistant token's user.
@@ -47,15 +62,20 @@ owner, an app turn's caller, a child's parent owner, an assistant token's user.
 
 A turn is admitted only while `spend + reserved < cap`, and each admitted turn adds its bound to
 `reserved` in the same transaction. So however many requests arrive at once, the sum of the
-admitted turns' bounds stays below `cap + bound`. A turn that uses no more than its bound
-therefore keeps the person's spend under `cap + bound` (at most one turn's bound over). A turn
-that uses more than its bound (a long agent run with many tool calls) overruns by its excess,
-which the next admission sees as soon as its usage is recorded; running turns are never
-interrupted. A CLI turn that hops to another account inside one request is one reservation.
+admitted turns' bounds stays below `cap + bound`. The bound is a bound **per admission, not per
+turn**: it is what one admission reserves (200,000 input and 32,000 output tokens at the model's
+prices), and an agentic turn, with many tool calls and a long context read again at each step, can
+use more input than that, and so cost more. Its excess is seen by the next admission as soon as the
+usage is recorded; running turns are never interrupted. So a person can end a month over their cap by
+the excess of the turns admitted before it was reached, and the cap is an estimate's limit, not a
+guarantee against the bill.
 
 ## Who can change a cap
 
 Setting and removing caps is `budgets.Service.SetCap` and `ClearCap`: an amount from `0` to
 `1000000` with at most 6 decimals (`0` refuses every workspace-funded turn), refused with
 `409 budget_no_prices` until the workspace has a price table, and audited as
-`usage_budget_changed` in the same transaction. A cap row goes with its person or workspace.
+`usage_budget_changed` in the same transaction. `SetUnlimited` gives one person **no cap**: a row
+with no amount that overrides the workspace default for them (it can't be given to the default
+itself, which is removed instead), audited with `unlimited` set; clearing the person's row puts
+the default back. A cap row goes with its person or workspace.

@@ -29,9 +29,13 @@ func (s *Service) WorkspacePaidMonth(ctx context.Context, q querier, workspace, 
 	if err != nil {
 		return Spend{}, err
 	}
+	defaults := s.defaults.appliesTo(code)
 	out := Spend{Currency: code, Cost: new(big.Int)}
+	if code == "" && defaults != nil {
+		out.Currency = s.defaults.public.Currency
+	}
 	err = usage.EachWorkspacePaid(ctx, q, workspace, user, first, last, func(r usage.Row) error {
-		cost, _ := priceRow(r, versions)
+		cost, _, _ := priceRow(r, versions, defaults)
 		if cost == nil {
 			out.UnpricedTurns += r.Turns
 			return nil
@@ -44,22 +48,40 @@ func (s *Service) WorkspacePaidMonth(ctx context.Context, q querier, workspace, 
 }
 
 func (s *Service) TurnBound(ctx context.Context, q querier, workspace int64, day time.Time, engine, model string, input, output int64) (*big.Int, bool, error) {
-	day = day.UTC()
-	versions, _, err := schedule(ctx, q, workspace, day.Format(dayFormat), day.Format(dayFormat))
+	text := day.UTC().Format(dayFormat)
+	versions, code, err := schedule(ctx, q, workspace, text, text)
 	if err != nil {
 		return nil, false, err
 	}
+	entries := s.defaults.appliesTo(code)
 	for i := len(versions) - 1; i >= 0; i-- {
-		if versions[i].effective > day.Format(dayFormat) {
+		if versions[i].effective <= text {
+			entries = versions[i].entries
+			break
+		}
+	}
+	if IsConcreteModel(model) {
+		bound, priced := boundOf(entries[[2]string{engine, model}], input, output)
+		return bound, priced, nil
+	}
+	var highest *big.Int
+	for key, entry := range entries {
+		if key[0] != engine {
 			continue
 		}
-		entry, found := versions[i].entries[[2]string{engine, model}]
-		if !found || entry.input == nil || entry.output == nil {
-			return nil, false, nil
+		if bound, priced := boundOf(entry, input, output); priced && (highest == nil || bound.Cmp(highest) > 0) {
+			highest = bound
 		}
-		bound := new(big.Int).Mul(big.NewInt(input), big.NewInt(*entry.input))
-		bound.Add(bound, new(big.Int).Mul(big.NewInt(output), big.NewInt(*entry.output)))
-		return bound, true, nil
 	}
-	return nil, false, nil
+	return highest, highest != nil, nil
+}
+
+func IsConcreteModel(model string) bool { return model != "" && model != "default" }
+
+func boundOf(entry micro, input, output int64) (*big.Int, bool) {
+	if entry.input == nil || entry.output == nil {
+		return nil, false
+	}
+	bound := new(big.Int).Mul(big.NewInt(input), big.NewInt(*entry.input))
+	return bound.Add(bound, new(big.Int).Mul(big.NewInt(output), big.NewInt(*entry.output))), true
 }

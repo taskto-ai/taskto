@@ -125,7 +125,6 @@ func (s *Service) entryCursor(ctx context.Context, rt Runtime, agentID int64) (i
 
 func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub int64, held *budgets.Reservation) {
 	s.goBackground(func() {
-		defer held.Release(context.Background())
 		ctx, cancel := context.WithTimeout(s.closing, settleWait)
 		defer cancel()
 		if _, err := rt.Wait(ctx, sub); err != nil {
@@ -133,6 +132,8 @@ func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub in
 		}
 		if err := s.recordAgentUsage(ctx, rt, p, engine); err != nil {
 			slog.Warn("conversations: recording agent token usage", "conversation", p.Conversation, "err", err)
+		} else {
+			held.Release(context.Background())
 		}
 		if err := s.touch(s.closing, p.Conversation, p.AgentConversation, false); err != nil && s.closing.Err() == nil {
 			slog.Warn("conversations: marking a conversation updated after a reply", "conversation", p.Conversation, "err", err)

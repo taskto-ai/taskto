@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"log/slog"
 
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/budgets"
@@ -18,6 +19,14 @@ func (s *Service) reserveTurn(ctx context.Context, p Principal, model agentrt.Mo
 		return nil, err
 	}
 	return s.budget.Reserve(ctx, budgets.Turn{Workspace: p.Workspace, User: p.User, Engine: model.Provider, Model: model.ModelID, Funding: funding})
+}
+
+func (s *Service) reserveAdmitted(ctx context.Context, p Principal, model agentrt.ModelRef) *budgets.Reservation {
+	held, err := s.reserveTurn(ctx, p, model)
+	if err != nil && !isBudgetExceeded(err) {
+		slog.WarnContext(ctx, "conversations: reserving for the model a continue was admitted on", "conversation", p.Conversation, "err", err)
+	}
+	return held
 }
 
 func isBudgetExceeded(err error) bool {

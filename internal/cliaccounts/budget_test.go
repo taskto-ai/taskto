@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,17 +18,30 @@ import (
 	"taskto.ai/taskto/internal/usageprices"
 )
 
+const (
+	pricedClaude = "claude-sonnet-5-5"
+	pricedCodex  = "gpt-5.5"
+)
+
 func (e *turnEnv) capAt(amount string, spent int64, funding usage.Funding) {
+	e.t.Helper()
+	e.capFor("claude", pricedClaude, amount, spent, funding)
+}
+
+func (e *turnEnv) capFor(engine, model, amount string, spent int64, funding usage.Funding) {
 	e.t.Helper()
 	one := "1"
 	prices := usageprices.New(e.db)
 	if _, err := prices.Replace(context.Background(), e.ws, e.owner.id, usageprices.Change{
-		Currency: "USD", Prices: []usageprices.Price{{Engine: "claude", Model: "default", Input: &one, Output: &one}},
+		Currency: "USD", Prices: []usageprices.Price{
+			{Engine: "claude", Model: pricedClaude, Input: &one, Output: &one},
+			{Engine: "codex", Model: pricedCodex, Input: &one, Output: &one},
+		},
 	}); err != nil {
 		e.t.Fatal(err)
 	}
 	if err := usage.Record(context.Background(), e.db, usage.Entry{
-		User: e.owner.id, Workspace: e.ws, Source: usage.SourceCLI, Engine: "claude", Model: "default", Funding: funding, Input: spent, Turns: 1, At: time.Now(),
+		User: e.owner.id, Workspace: e.ws, Source: usage.SourceCLI, Engine: engine, Model: model, Funding: funding, Input: spent, Turns: 1, At: time.Now(),
 	}); err != nil {
 		e.t.Fatal(err)
 	}
@@ -106,12 +120,12 @@ func TestAnotherWorkspacesCapNeverRefusesATurn(t *testing.T) {
 	one := "1"
 	prices := usageprices.New(e.db)
 	if _, err := prices.Replace(context.Background(), other, e.owner.id, usageprices.Change{
-		Currency: "USD", Prices: []usageprices.Price{{Engine: "claude", Model: "default", Input: &one, Output: &one}},
+		Currency: "USD", Prices: []usageprices.Price{{Engine: "claude", Model: pricedClaude, Input: &one, Output: &one}},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := usage.Record(context.Background(), e.db, usage.Entry{
-		User: e.owner.id, Workspace: other, Source: usage.SourceCLI, Engine: "claude", Model: "default", Funding: usage.FundingWorkspaceCLIAccount, Input: 9_000_000, Turns: 1, At: time.Now(),
+		User: e.owner.id, Workspace: other, Source: usage.SourceCLI, Engine: "claude", Model: pricedClaude, Funding: usage.FundingWorkspaceCLIAccount, Input: 9_000_000, Turns: 1, At: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -122,5 +136,61 @@ func TestAnotherWorkspacesCapNeverRefusesATurn(t *testing.T) {
 	e.svc.SetBudgets(b)
 	if d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})); d.Status != cliworker.StatusOK {
 		t.Fatalf("done = %+v", d)
+	}
+}
+
+func TestAHopFromALimitedPersonalLoginToASharedAccountIsRefusedOverTheCap(t *testing.T) {
+	e, conv, _ := switchEnv(t, true)
+	shared := e.owner.addShared(e.ws, cliworker.Codex, newProvider(t).URL)
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"account": "claude"}, {"shared": shared.ID}}})
+	e.capFor("codex", pricedCodex, "1", 1_000_000, usage.FundingWorkspaceCLIAccount)
+
+	events := e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"})
+	if d := done(events); d.Status != cliworker.StatusFailed || !d.Limited {
+		t.Fatalf("done = %+v\n%+v", d, events)
+	}
+	noticed := false
+	for _, ev := range events {
+		if ev.Type == cliworker.EventNotice && ev.Code == cliworker.NoticeBudgetExceeded {
+			noticed = true
+		}
+		if ev.Type == cliworker.EventNotice && strings.Contains(ev.Text, "continuing on") {
+			t.Fatalf("continued on the shared account: %+v", ev)
+		}
+	}
+	if !noticed {
+		t.Errorf("no %s notice: %+v", cliworker.NoticeBudgetExceeded, events)
+	}
+	if calls := turnCalls(t, e.dirs(e.owner.id).Config(cliworker.Codex)); len(calls) != 0 {
+		t.Errorf("Codex ran %d times on a refused hop", len(calls))
+	}
+	if n := e.reservations(); n != 0 {
+		t.Errorf("%d reservations held after a refused hop", n)
+	}
+}
+
+func TestAHopToASharedAccountUnderTheCapReservesForTheRequestAndReleasesIt(t *testing.T) {
+	e, conv, _ := switchEnv(t, true)
+	shared := e.owner.addShared(e.ws, cliworker.Codex, newProvider(t).URL)
+	e.owner.setSwitching(map[string]any{"enabled": true, "queue": []map[string]any{{"account": "claude"}, {"shared": shared.ID}}})
+	e.capFor("codex", pricedCodex, "100", 1_000_000, usage.FundingWorkspaceCLIAccount)
+
+	if d := done(e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "do it"})); d.Status != cliworker.StatusOK {
+		t.Fatalf("done = %+v", d)
+	}
+	if n := e.reservations(); n != 0 {
+		t.Errorf("%d reservations held after the request", n)
+	}
+}
+
+func TestADefaultModelTurnOnASharedAccountIsRefusedOverTheCapWhateverModelTheUsageNamed(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.addShared(e.ws, cliworker.Claude, newProvider(t).URL)
+	conv := e.conversation(e.owner)
+	e.capAt("1", 1_000_000, usage.FundingWorkspaceCLIAccount)
+	code, _, body := e.post(conv, "/cli/turn", turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "hello"})
+	wantTurnOverCap(t, code, body)
+	if calls := clitest.Calls(t, e.dirs(e.owner.id).Config(cliworker.Claude)); len(calls) != 0 {
+		t.Fatalf("the CLI ran %d times", len(calls))
 	}
 }

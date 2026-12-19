@@ -178,13 +178,14 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	defer cancel()
 	sent, err := submitInput(submitCtx, rt, conversation.agentID, in)
 	if err != nil {
-		held.Release(ctx)
+		if definitelyRefused(err) {
+			held.Release(ctx)
+		}
 		s.settleAdmission(err, admitBy)
 		return Started{}, runtimeError(ctx, err)
 	}
 	submission := sent.SubmissionID
 	if err := s.recordSubmission(context.WithoutCancel(ctx), conversation.ID, conversation.agentID, submission, sent.Created); err != nil {
-		held.Release(ctx)
 		return Started{}, err
 	}
 	s.markWhenSettled(rt, principal, model.Provider, submission, held)

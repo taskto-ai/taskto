@@ -847,7 +847,11 @@ func (s *Service) followWait(ctx context.Context, j schedule.Job, run runRow) er
 				return err
 			}
 			if !active {
-				return s.close(ctx, tx, run.ID, run.Routine, RunFailed, string(apierr.CodeRoutineRunFailed))
+				code := string(apierr.CodeRoutineRunFailed)
+				if run.Code == string(apierr.CodeRoutineBudgetHit) {
+					code = run.Code
+				}
+				return s.close(ctx, tx, run.ID, run.Routine, RunFailed, code)
 			}
 		}
 		return s.poll(ctx, tx, j, run)

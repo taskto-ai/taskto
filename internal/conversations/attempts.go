@@ -235,6 +235,8 @@ func (s *Service) settle(ctx context.Context, rt Runtime, a attempt) error {
 			return err
 		}
 		slog.Warn("conversations: recording the usage of a continued reply", "conversation", a.principal.Conversation, "err", err)
+	} else {
+		a.reservation.Release(context.Background())
 	}
 	_, err := s.transition(ctx, a, attemptAdmitted, attemptSettled, 0, true)
 	return err
@@ -242,7 +244,6 @@ func (s *Service) settle(ctx context.Context, rt Runtime, a attempt) error {
 
 func (s *Service) settleInBackground(rt Runtime, a attempt) {
 	s.goBackground(func() {
-		defer a.reservation.Release(context.Background())
 		ctx, cancel := context.WithTimeout(s.closing, settleWait)
 		defer cancel()
 		if err := s.settle(ctx, rt, a); err != nil && s.closing.Err() == nil {

@@ -23,6 +23,13 @@ const NOTICES = new Map<string, Map<string, string>>([
     ]),
   ],
   [
+    'budget_exceeded',
+    new Map([
+      ['en', 'it did not continue on this workspace’s account: your monthly spending limit is reached'],
+      ['pt', 'não continuou na conta deste espaço de trabalho: o seu limite mensal de gastos foi atingido'],
+    ]),
+  ],
+  [
     'node_reconnecting',
     new Map([
       ['en', 'waiting for your Windows computer to reconnect'],
