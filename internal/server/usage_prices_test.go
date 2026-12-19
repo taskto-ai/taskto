@@ -112,7 +112,7 @@ func TestTheEstimateCarriesNoConversationContent(t *testing.T) {
 	}
 	for key := range row {
 		switch key {
-		case "user_id", "name", "member", "month", "estimated_cost", "priced_turns", "unpriced_rows", "unpriced_turns":
+		case "user_id", "name", "member", "month", "estimated_cost", "priced_rows", "priced_turns", "unpriced_rows", "unpriced_turns":
 		default:
 			t.Fatalf("the person's row carries %q", key)
 		}
@@ -120,5 +120,24 @@ func TestTheEstimateCarriesNoConversationContent(t *testing.T) {
 	s.refused(s.alice.cookie, http.MethodGet, s.pricesPath(s.one, "/estimate?from=2026-12&to=2026-01"), nil, http.StatusBadRequest, "usage_range_invalid")
 	if code, other := s.browser(s.alice.cookie, http.MethodGet, s.pricesPath(s.two, "/estimate"), nil); code != http.StatusOK || len(other["people"].([]any)) != 0 {
 		t.Fatalf("workspace two's estimate shows another workspace's people: %d %v", code, other)
+	}
+}
+
+func TestASaveWithoutAListOfPricesIsRefusedAndAnEmptyListClearsTheTable(t *testing.T) {
+	s := newStack(t)
+	if code, _ := s.browser(s.alice.cookie, http.MethodPut, s.pricesPath(s.one, ""), priceBody(0, "1")); code != http.StatusOK {
+		t.Fatal("the first save failed")
+	}
+	omitted := map[string]any{"version": 1, "currency": "USD", "effective_from": ""}
+	null := map[string]any{"version": 1, "currency": "USD", "effective_from": "", "prices": nil}
+	s.refused(s.alice.cookie, http.MethodPut, s.pricesPath(s.one, ""), omitted, http.StatusBadRequest, "bad_request")
+	s.refused(s.alice.cookie, http.MethodPut, s.pricesPath(s.one, ""), null, http.StatusBadRequest, "bad_request")
+	if got := s.scalar(`SELECT count(*) FROM usage_price_versions`); got != 1 || s.priceAudits() != 1 {
+		t.Fatalf("a refused save left %d versions and %d audit rows", got, s.priceAudits())
+	}
+	empty := map[string]any{"version": 1, "currency": "USD", "effective_from": "", "prices": []any{}}
+	code, cleared := s.browser(s.alice.cookie, http.MethodPut, s.pricesPath(s.one, ""), empty)
+	if code != http.StatusOK || id(cleared["version"]) != 2 || len(cleared["prices"].([]any)) != 0 {
+		t.Fatalf("an empty list = %d %v", code, cleared)
 	}
 }

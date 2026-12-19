@@ -1,6 +1,7 @@
 package usageprices
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -33,11 +34,12 @@ const (
 )
 
 type Person struct {
-	User          int64  `json:"user_id"`
+	User          *int64 `json:"user_id"`
 	Name          string `json:"name"`
 	Member        bool   `json:"member"`
 	Month         string `json:"month"`
 	EstimatedCost string `json:"estimated_cost"`
+	PricedRows    int64  `json:"priced_rows"`
 	PricedTurns   int64  `json:"priced_turns"`
 	UnpricedRows  int64  `json:"unpriced_rows"`
 	UnpricedTurns int64  `json:"unpriced_turns"`
@@ -56,6 +58,7 @@ type Estimate struct {
 	From          string          `json:"from"`
 	To            string          `json:"to"`
 	EstimatedCost string          `json:"estimated_cost"`
+	PricedRows    int64           `json:"priced_rows"`
 	PricedTurns   int64           `json:"priced_turns"`
 	UnpricedRows  int64           `json:"unpriced_rows"`
 	UnpricedTurns int64           `json:"unpriced_turns"`
@@ -70,20 +73,46 @@ type pricedVersion struct {
 
 type tally struct {
 	cost          big.Int
+	pricedRows    int64
 	pricedTurns   int64
 	unpricedRows  int64
 	unpricedTurns int64
 }
 
 type personMonth struct {
-	user  int64
-	month string
+	user      int64
+	workspace bool
+	month     string
 }
 
 type groupKey struct {
 	engine, model string
 	known         bool
 	reason        Reason
+}
+
+type category struct {
+	count   *int64
+	partial bool
+	price   *int64
+}
+
+func categories(r usage.Row, entry micro) ([4]category, bool) {
+	cats := [4]category{
+		{r.InputTokens, r.InputPartial, entry.input},
+		{r.OutputTokens, r.OutputPartial, entry.output},
+		{r.CacheReadTokens, r.CacheReadPartial, entry.cacheRead},
+		{r.CacheWriteTokens, r.CacheWritePartial, entry.cacheWrite},
+	}
+	if usage.CacheReadInInput(r.Source, r.Engine) && r.InputTokens != nil && r.CacheReadTokens != nil {
+		if *r.CacheReadTokens > *r.InputTokens {
+			return cats, false
+		}
+		rest := *r.InputTokens - *r.CacheReadTokens
+		cats[0].count = &rest
+		cats[0].partial = r.InputPartial || r.CacheReadPartial
+	}
+	return cats, true
 }
 
 func priceRow(r usage.Row, versions []pricedVersion) (*big.Int, Reason) {
@@ -101,13 +130,14 @@ func priceRow(r usage.Row, versions []pricedVersion) (*big.Int, Reason) {
 	if !found || !entry.priced() {
 		return nil, UnpricedModel
 	}
+	cats, consistent := categories(r, entry)
+	if !consistent {
+		return nil, UnreportedCount
+	}
 	total := new(big.Int)
-	for _, k := range []struct {
-		count *int64
-		price *int64
-	}{{r.InputTokens, entry.input}, {r.OutputTokens, entry.output}, {r.CacheReadTokens, entry.cacheRead}, {r.CacheWriteTokens, entry.cacheWrite}} {
+	for _, k := range cats {
 		switch {
-		case k.price != nil && k.count == nil:
+		case k.price != nil && (k.count == nil || k.partial):
 			return nil, UnreportedCount
 		case k.price == nil && k.count != nil && *k.count > 0:
 			return nil, UnpricedModel
@@ -123,9 +153,22 @@ func (s *Service) Estimate(ctx context.Context, workspace int64, fromMonth, toMo
 	if err != nil {
 		return Estimate{}, err
 	}
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return Estimate{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	out, err := estimateFrom(ctx, tx, workspace, from, to)
+	if err != nil {
+		return Estimate{}, err
+	}
+	return out, tx.Commit()
+}
+
+func estimateFrom(ctx context.Context, q querier, workspace int64, from, to time.Time) (Estimate, error) {
 	firstDay, lastDay := from, to.AddDate(0, 1, -1)
 	out := Estimate{From: from.Format(monthFormat), To: to.Format(monthFormat), People: []Person{}, Unpriced: []UnpricedGroup{}}
-	versions, code, err := s.schedule(ctx, workspace, firstDay.Format(dayFormat), lastDay.Format(dayFormat))
+	versions, code, err := schedule(ctx, q, workspace, firstDay.Format(dayFormat), lastDay.Format(dayFormat))
 	if err != nil {
 		return Estimate{}, err
 	}
@@ -133,17 +176,23 @@ func (s *Service) Estimate(ctx context.Context, workspace int64, fromMonth, toMo
 	people := map[personMonth]*tally{}
 	groups := map[groupKey]*UnpricedGroup{}
 	var total big.Int
-	err = usage.EachInWorkspace(ctx, s.db, workspace, firstDay, lastDay, func(user int64, r usage.Row) error {
-		t := people[personMonth{user, r.Day[:7]}]
+	err = usage.EachInWorkspace(ctx, q, workspace, firstDay, lastDay, func(user *int64, r usage.Row) error {
+		who := personMonth{month: r.Day[:7], workspace: user == nil}
+		if user != nil {
+			who.user = *user
+		}
+		t := people[who]
 		if t == nil {
 			t = &tally{}
-			people[personMonth{user, r.Day[:7]}] = t
+			people[who] = t
 		}
 		cost, reason := priceRow(r, versions)
 		if cost != nil {
 			t.cost.Add(&t.cost, cost)
 			total.Add(&total, cost)
+			t.pricedRows++
 			t.pricedTurns += r.Turns
+			out.PricedRows++
 			out.PricedTurns += r.Turns
 			return nil
 		}
@@ -168,27 +217,23 @@ func (s *Service) Estimate(ctx context.Context, workspace int64, fromMonth, toMo
 		return Estimate{}, err
 	}
 	out.EstimatedCost = currency.FormatScaled(&total, costScale)
-	names, err := s.names(ctx, workspace, people)
+	names, err := readNames(ctx, q, workspace, people)
 	if err != nil {
 		return Estimate{}, err
 	}
 	for k, t := range people {
-		who := names[k.user]
-		out.People = append(out.People, Person{
-			User: k.user, Name: who.name, Member: who.member, Month: k.month,
-			EstimatedCost: currency.FormatScaled(&t.cost, costScale),
-			PricedTurns:   t.pricedTurns, UnpricedRows: t.unpricedRows, UnpricedTurns: t.unpricedTurns,
-		})
+		p := Person{
+			Month: k.month, EstimatedCost: currency.FormatScaled(&t.cost, costScale),
+			PricedRows: t.pricedRows, PricedTurns: t.pricedTurns, UnpricedRows: t.unpricedRows, UnpricedTurns: t.unpricedTurns,
+		}
+		if !k.workspace {
+			id := k.user
+			who := names[id]
+			p.User, p.Name, p.Member = &id, who.name, who.member
+		}
+		out.People = append(out.People, p)
 	}
-	slices.SortFunc(out.People, func(a, b Person) int {
-		if c := strings.Compare(b.Month, a.Month); c != 0 {
-			return c
-		}
-		if c := strings.Compare(a.Name, b.Name); c != 0 {
-			return c
-		}
-		return int(a.User - b.User)
-	})
+	slices.SortFunc(out.People, comparePeople)
 	for _, g := range groups {
 		out.Unpriced = append(out.Unpriced, *g)
 	}
@@ -205,6 +250,25 @@ func (s *Service) Estimate(ctx context.Context, workspace int64, fromMonth, toMo
 		out.Unpriced = out.Unpriced[:maxGroupsShown]
 	}
 	return out, nil
+}
+
+func comparePeople(a, b Person) int {
+	if c := strings.Compare(b.Month, a.Month); c != 0 {
+		return c
+	}
+	if (a.User == nil) != (b.User == nil) {
+		if a.User == nil {
+			return 1
+		}
+		return -1
+	}
+	if c := strings.Compare(a.Name, b.Name); c != 0 {
+		return c
+	}
+	if a.User == nil {
+		return 0
+	}
+	return cmp.Compare(*a.User, *b.User)
 }
 
 func modelName(m *string) string {
@@ -235,13 +299,13 @@ func (s *Service) months(fromMonth, toMonth string) (time.Time, time.Time, error
 	return from, to, nil
 }
 
-func (s *Service) schedule(ctx context.Context, workspace int64, firstDay, lastDay string) ([]pricedVersion, string, error) {
+func schedule(ctx context.Context, q querier, workspace int64, firstDay, lastDay string) ([]pricedVersion, string, error) {
 	var code string
-	err := s.db.QueryRowContext(ctx, `SELECT currency FROM usage_price_versions WHERE workspace_id = ? ORDER BY version DESC LIMIT 1`, workspace).Scan(&code)
+	err := q.QueryRowContext(ctx, `SELECT currency FROM usage_price_versions WHERE workspace_id = ? ORDER BY version DESC LIMIT 1`, workspace).Scan(&code)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, "", err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT version, effective_from FROM usage_price_versions
+	rows, err := q.QueryContext(ctx, `SELECT version, effective_from FROM usage_price_versions
 		WHERE workspace_id = ?1 AND effective_from <= ?3
 		  AND version >= ifnull((SELECT max(version) FROM usage_price_versions WHERE workspace_id = ?1 AND effective_from <= ?2), 0)
 		ORDER BY version`, workspace, firstDay, lastDay)
@@ -266,7 +330,7 @@ func (s *Service) schedule(ctx context.Context, workspace int64, firstDay, lastD
 	if len(versions) == 0 {
 		return nil, code, nil
 	}
-	entries, err := s.db.QueryContext(ctx, `SELECT version, engine, model, input_micro, output_micro, cache_read_micro, cache_write_micro
+	entries, err := q.QueryContext(ctx, `SELECT version, engine, model, input_micro, output_micro, cache_read_micro, cache_write_micro
 		FROM usage_prices WHERE workspace_id = ? AND version BETWEEN ? AND ?`, workspace, numbers[0], numbers[len(numbers)-1])
 	if err != nil {
 		return nil, "", err
@@ -298,11 +362,11 @@ type who struct {
 	member bool
 }
 
-func (s *Service) names(ctx context.Context, workspace int64, people map[personMonth]*tally) (map[int64]who, error) {
+func readNames(ctx context.Context, q querier, workspace int64, people map[personMonth]*tally) (map[int64]who, error) {
 	seen := map[int64]bool{}
 	ids := []int64{}
 	for k := range people {
-		if !seen[k.user] {
+		if !k.workspace && !seen[k.user] {
 			seen[k.user] = true
 			ids = append(ids, k.user)
 		}
@@ -311,7 +375,7 @@ func (s *Service) names(ctx context.Context, workspace int64, people map[personM
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT u.id, u.name, EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.workspace_id = ?)
+	rows, err := q.QueryContext(ctx, `SELECT u.id, u.name, EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.workspace_id = ?)
 		FROM users u WHERE u.id IN (SELECT value FROM json_each(?))`, workspace, string(list))
 	if err != nil {
 		return nil, err

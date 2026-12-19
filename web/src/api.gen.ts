@@ -2729,6 +2729,7 @@ export type UsageEstimate = {
   from: string
   to: string
   estimated_cost: string
+  priced_rows: number
   priced_turns: number
   unpriced_rows: number
   unpriced_turns: number
@@ -2753,11 +2754,12 @@ export type UsagePricesChange = {
 }
 
 export type UsagepricesPerson = {
-  user_id: number
+  user_id: number | null
   name: string
   member: boolean
   month: string
   estimated_cost: string
+  priced_rows: number
   priced_turns: number
   unpriced_rows: number
   unpriced_turns: number
