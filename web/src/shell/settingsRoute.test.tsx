@@ -20,7 +20,7 @@ const base: Me = {
   password_login: true,
   is_operator: false,
 }
-const operator: Me = { ...base, is_operator: true, computers: true }
+const operator: Me = { ...base, is_operator: true, is_org_admin: true, computers: true }
 
 const pages = {
   'GET /api/workspaces/1/conversations': { body: { conversations: [] } },

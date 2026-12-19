@@ -288,6 +288,9 @@ func (s *Service) classifyLegacy(ctx context.Context, rt Runtime, c Conversation
 			reader_hold_from = CASE WHEN ?2 = 1 AND EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?1)
 				THEN ?3 ELSE reader_hold_from END
 		WHERE id = ?1 AND owner_only_scan = 1`, c.ID, v.affected, hold)
+	if err == nil && v.affected {
+		s.noticeAfterClassifying(ctx, c.ID)
+	}
 	return err
 }
 
@@ -359,7 +362,7 @@ func (s *Service) heldWithoutWriting(ctx context.Context, rt Runtime, c Conversa
 
 func readerHold(ctx context.Context, q Querier, id int64) (int64, error) {
 	var from sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT CASE WHEN owner_only_scan = 1 THEN 1 ELSE reader_hold_from END FROM conversations WHERE id = ?`, id).Scan(&from)
+	err := q.QueryRowContext(ctx, `SELECT CASE WHEN owner_only_scan = 1 THEN 1 WHEN reader_parts_shown_at IS NOT NULL THEN 0 ELSE reader_hold_from END FROM conversations WHERE id = ?`, id).Scan(&from)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 1, nil
 	}
@@ -367,15 +370,17 @@ func readerHold(ctx context.Context, q Querier, id int64) (int64, error) {
 }
 
 func (s *Service) StartLegacyClassification() {
-	if s.agent == nil {
-		return
-	}
 	s.goBackground(func() {
 		tick := time.NewTicker(legacySweepEvery)
 		defer tick.Stop()
 		for {
-			if err := s.classifyPending(s.closing); err != nil && s.closing.Err() == nil {
-				slog.Warn("conversations: classifying older conversations is incomplete, will retry", "err", err)
+			if s.agent != nil {
+				if err := s.classifyPending(s.closing); err != nil && s.closing.Err() == nil {
+					slog.Warn("conversations: classifying older conversations is incomplete, will retry", "err", err)
+				}
+			}
+			if err := s.noticePendingHeldParts(s.closing); err != nil && s.closing.Err() == nil {
+				slog.Warn("conversations: telling owners about hidden parts is incomplete, will retry", "err", err)
 			}
 			select {
 			case <-s.closing.Done():

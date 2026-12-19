@@ -87,7 +87,11 @@ const (
 
 type NoticeCode string
 
-const NoticeNodeReconnecting NoticeCode = "node_reconnecting"
+const (
+	NoticeNodeReconnecting       NoticeCode = "node_reconnecting"
+	NoticeAgentAntigravityDenied NoticeCode = "agent_antigravity_denied"
+	NoticeAgentToolDenied        NoticeCode = "agent_tool_denied"
+)
 
 type Status string
 

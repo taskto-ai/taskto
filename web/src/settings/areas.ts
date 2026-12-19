@@ -44,6 +44,7 @@ export type Tab =
   | 'capacity'
   | 'workspaces'
   | 'organization'
+  | 'organization-members'
   | 'export'
   | SettingGroup
 
@@ -86,7 +87,15 @@ export const twins: Partial<Record<Tab, { mine: Key; workspace: Key; mineHelp: K
   },
 }
 
-export type TabInfo = { tab: Tab; label: Key; area: Area; group: Key; computers?: boolean; parent?: Tab }
+export type TabInfo = {
+  tab: Tab
+  label: Key
+  area: Area
+  group: Key
+  computers?: boolean
+  orgAdmin?: boolean
+  parent?: Tab
+}
 
 export const TABS: readonly TabInfo[] = [
   { tab: 'profile', label: 'settings.tabs.profile', area: 'settings', group: 'settings.groups.account' },
@@ -145,6 +154,13 @@ export const TABS: readonly TabInfo[] = [
     parent: 'providers',
   },
   { tab: 'storage', label: 'settings.scope.yourStorage', area: 'settings', group: 'settings.groups.yourWorkspace' },
+  {
+    tab: 'organization-members',
+    label: 'settings.tabs.organization',
+    area: 'settings',
+    group: 'settings.groups.yourWorkspace',
+    orgAdmin: true,
+  },
   { tab: 'install', label: 'settings.tabs.install', area: 'settings', group: 'settings.groups.help' },
   { tab: 'about', label: 'settings.tabs.about', area: 'settings', group: 'settings.groups.help' },
   { tab: 'general', label: 'settings.tabs.general', area: 'admin', group: 'settings.groups.workspace' },
@@ -230,8 +246,11 @@ export function areasFor(me: Me, workspace: Workspace): Area[] {
   return AREAS.filter((a) => a === 'settings' || (admin && (a === 'admin' || me.is_operator === true)))
 }
 
+const offered = (x: TabInfo, me: Me) =>
+  (!x.computers || me.computers === true) && (!x.orgAdmin || me.is_org_admin === true)
+
 export function tabsOf(area: Area, me: Me): TabInfo[] {
-  return TABS.filter((x) => x.area === area && (!x.computers || me.computers === true))
+  return TABS.filter((x) => x.area === area && offered(x, me))
 }
 
 export function navTabsOf(area: Area, me: Me): TabInfo[] {
@@ -277,13 +296,11 @@ export function subTabsOf(area: Area, tab: Tab): TabInfo[] {
 export function findTab(name: string | undefined, area: Area, areas: readonly Area[], me: Me): TabInfo | undefined {
   if (name === undefined) return undefined
   const wanted = MOVED[name] ?? name
-  const found = TABS.filter(
-    (x) => x.tab === wanted && areas.includes(x.area) && (!x.computers || me.computers === true),
-  )
+  const found = TABS.filter((x) => x.tab === wanted && areas.includes(x.area) && offered(x, me))
   return found.find((x) => x.area === area) ?? found[0]
 }
 
-export type Unavailable = 'admin' | 'operator' | 'operatorMember' | 'computers' | 'unknown'
+export type Unavailable = 'admin' | 'operator' | 'operatorMember' | 'computers' | 'orgAdmin' | 'unknown'
 
 export function requestedTab(area: Area, tab: string | undefined): TabInfo | undefined {
   if (tab === undefined) return undefined
@@ -300,6 +317,7 @@ export function whyUnavailable(
 ): Unavailable {
   if (tab !== undefined && !requested) return 'unknown'
   if (requested?.computers && !me.computers) return 'computers'
+  if (requested?.orgAdmin && !me.is_org_admin) return 'orgAdmin'
   const gate = requested?.area ?? area
   if (gate === 'server') return me.is_operator === true ? 'operatorMember' : 'operator'
   return gate === 'admin' ? 'admin' : 'unknown'

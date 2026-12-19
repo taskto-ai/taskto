@@ -389,6 +389,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
 | `conversation_private_attachments` | 409 | The conversation is bound to a skill folder, or contains an attached private transcript, attached files, or a link to a personal file (in a message, a note, the title or the prompt of a routine, app or child start), or a successful result of the agent's `read_file` or `search_files` (text from a cloud file source) or of any of its personal-browser tools that returns a page's title, URL or text (`browser_tabs`, `browser_open`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_help`; a refused call is not one), and cannot be shared, copied or published. The server records the read in the conversation itself (`owner_only_content`), in one conditional write made after the reply is built and size-checked and right before it is released (a reply refused for its size, or one that finds a reader, leaves no mark), over the agent runtime's tools and over MCP alike, so a CLI turn's read is covered too. |
+| `conversation_no_held_parts` | 409 | A [choice about hidden parts](#post-apiworkspacesworkspaceconversationsconversationheld-parts) of a conversation that has none waiting: it was chosen already, nobody reads it, it is trashed, or it is still being classified. Nothing changed. |
 | `conversation_files_shared` | 409 | A message with `attachments`, or a message, note or title that links to a personal file, was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
 | `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
@@ -956,6 +957,7 @@ both the login and the account, and takes either answer as a sign-out done.
   "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": ""}],
   "can_create_workspace": true,
   "is_operator": true,
+  "is_org_admin": false,
   "computers": false,
   "has_password": true,
   "password_login": true,
@@ -972,7 +974,8 @@ Workspaces are listed oldest first. Requires a login. `can_create_workspace` is 
 [`POST /api/workspaces`](#post-apiworkspaces) would let this user in now, which the web
 app uses to offer "New workspace". `is_operator` is whether the user is an
 [operator](#operators), which the web app uses to show Settings' server-wide panels (the backups'
-status, outgoing email). `computers` is whether this server serves the
+status, outgoing email). `is_org_admin` is whether the user is an [org admin](#org-admin-routes), which the
+web app uses to show Settings → Organization. `computers` is whether this server serves the
 [paired computers](#paired-computers) routes, which the web app uses to show Settings → Computers; it is
 `false` on a server that does not, and is in every reply that carries this object (setup, login, the
 second login step, password recovery, profile changes).
@@ -3770,6 +3773,11 @@ workspace's home as its target, and a push for it says the same. Notifications a
 - `conversation_shared`: someone shared a conversation with you to read ([sharing](#sharing-a-conversation);
   `params.title`, `params.owner`; target: the conversation). Shown as `changed` once you can't
   read it any more. It can't be mailed;
+- `conversation_held_parts`: a conversation you shared holds parts its readers can't see until you choose
+  ([hidden parts](#post-apiworkspacesworkspaceconversationsconversationheld-parts); `params.title`; target: the
+  conversation). One per conversation, made when its classification holds it (or at the first start
+  after an upgrade, for one held already), and shown only to its owner while the choice waits: once
+  chosen, unshared, trashed or no longer held it shows as `changed`. It carries no content and can't be mailed;
 - `conversation_note` tells existing viewers and participants that the owner added a note.
   Only references are stored. The inbox resolves `params.title` and `params.owner` and links
   to the conversation while the recipient can still read that same conversation. After
@@ -8010,7 +8018,7 @@ that statement saw it. `workspaces` is `[]`, never `null`, when there are none.
 A server may have one organization, which groups some of its workspaces. It changes nobody's access: a
 workspace joining or leaving it changes no member, role, space or token, and the organization and its
 org admins read no space, document, board, app or conversation. An org admin is a person the
-[operator](#operators) names, who manages the membership of the organization's workspaces; the operator is not one unless the operator grants themselves the
+[operator](#operators) names, who manages the membership of the organization's workspaces ([org admin's routes](#org-admin-routes)); the operator is not one unless the operator grants themselves the
 role. These routes are for [operators](#operators) only (a member gets `403` `admin_only`, an admin of a
 workspace someone made later `403` `operator_only`, an outsider `404`, no login `401`), with a browser
 session: an access token is `403` `token_refused`. The workspace in the URL is only the one the operator is
@@ -8062,6 +8070,46 @@ workspace's log.
 Takes the role from `user`: `204`, or `404` `member_not_found` for someone who isn't an org admin. Audited
 as `organization_admin_removed`, in the setup workspace's log. Removing the last org admin is allowed:
 the organization and the operator's other powers stay.
+
+#### Org admin routes
+
+For a person the [operator](#organization) named an org admin, with a browser session (an access token is `403`
+`token_refused`, no login `401`). Anyone else, the operator included unless they hold the role, gets `404`
+`organization_not_found`, as does an org admin whose role was taken away, so the answer never says whether an
+organization exists. They are not under `/api/workspaces/{workspace}/…`: an org admin need not be a member of
+the workspace, and these routes are the only door the role opens.
+
+- `GET /api/organization`: `{"organization": {"id", "name", "created_at"}, "workspaces": [{"id", "name", "members"}]}`,
+  the organization's workspaces and how many members each has, nothing else. The setup workspace is never listed.
+- `GET /api/organization/workspaces/{target}/members`: the same reply as
+  [`GET …/members`](#get-apiworkspacesworkspacemembers), without the two-factor marks.
+
+Each read checks the caller's role and the workspace's place in the organization and reads in one database
+snapshot, so a role taken away while the request runs never leaves a half-answered read: the request either began
+with the role and answers from that snapshot, or is `404` (`organization_not_found`, `workspace_not_found`).
+- `PATCH` and `DELETE /api/organization/workspaces/{target}/members/{user}`, and `GET`, `POST` and `DELETE`
+  `/api/organization/workspaces/{target}/invites[/{invite}]`: the same bodies, replies, limits, emails and errors as
+  the workspace admin's routes of the same names (role change, removal, invitations), through the same code, so
+  `409` `last_admin` stops removing or demoting a workspace's last admin.
+
+`{target}` is checked twice, before the request and again inside the write's transaction: a workspace that isn't
+in the caller's organization (or never existed) is `404` `workspace_not_found` and changes nothing, and so is one
+taken out of the organization while the request ran. The **setup workspace** can't be managed through these routes
+at all: it is `404` `workspace_not_found` for every one of them, even when the operator put it in the organization,
+because an admin seat there is the operator role, which an org admin must never be able to give, change or take. An
+org admin also grants themselves nothing: an invitation addressed to their own email and a role change of their own
+membership are `403` `org_admin_self_grant`, and the invitations they make carry a mark so that nobody can accept
+one as its creator (`404` `invite_invalid`). Those invitations end with the role or the workspace's place: when the
+operator removes the org admin role or takes the workspace out of the organization, the pending invitations an
+org admin made (of that person, or of that workspace) are deleted in the same transaction, each recorded as
+`invite_revoked` with `org_admin` and `cascade`, and an invitation whose creator no longer holds the role (or is
+disabled, or whose workspace is no longer in the organization) is refused at acceptance with `404`
+`invite_invalid` all the same. Every change records the workspace admin's event
+(`member_role_changed`, `member_removed`, `invite_created`, `invite_revoked`) in the target workspace's log with
+`org_admin` set, in the same transaction; a refused request records none. These routes add no access to
+anything else: an org admin reads no space, document, board, app or conversation of a workspace without a
+membership of the space, every `/api/workspaces/{workspace}/…` route of a workspace they aren't in stays `404`, and
+being an org admin changes what they read in their own workspaces by nothing.
 
 ### `GET /healthz/backup`
 
@@ -8130,7 +8178,7 @@ A workspace's agent policy: what its admins deny its agents ([agent-policy.md](a
 says what each field limits and how `Admit` reads it). It only narrows, and a workspace with no policy has no limit.
 Both routes are for the workspace's admins, with a browser session (not an access token): `403 admin_only` for a
 member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
-Replies are never cached. Nothing enforces the policy yet.
+Replies are never cached. Its tool classes and its `allow_all` limit are enforced ([agent-policy.md](agent-policy.md#what-is-enforced)); the model and space limits are not yet.
 
 ### `GET /api/workspaces/{workspace}/agent-policy`
 
@@ -8187,6 +8235,21 @@ client read: `0` when there was no policy. The lists are sorted and made unique.
 
 A `denied_spaces` entry is `{"id", "generation"}`, as the `GET` and the spaces list above give it. The generation is
 checked again in the write's transaction.
+
+### Refusals by the policy
+
+What the policy refuses when an agent acts is answered with these codes, each translated by the web app
+([agent-policy.md](agent-policy.md#what-is-enforced) says where each is checked):
+
+- `403` `agent_tool_denied`, with the `class` as a parameter: a tool call whose class the policy denies, through the agent's
+  tools, an access token's `/mcp`, a CLI turn's tools, a paired computer's tools or an assistant's token. The call runs
+  nothing. A policy that can't be read is `500` and runs nothing.
+- `403` `agent_allow_all_denied`: `PATCH …/conversations/{conversation}` with `"cli_permissions": "allow_all"` in a workspace
+  whose `allow_all` is `never`.
+- `agent_antigravity_denied` (no HTTP status): not an HTTP status but the `code` of a notice event of a CLI turn, since Antigravity can run
+  only with `allow_all`; the turn fails with it under `never`.
+
+An MCP client's `tools/list` leaves out the tools of a denied class.
 
 ## Setup checklist
 
@@ -9325,8 +9388,11 @@ back on. `{"effort": "high"}` (`"low"`, `"medium"` or `"high"`) sets the convers
 `{"effort": "default"}` clears it back to the engine's own. Only the owner may change any of
 these: a viewer or participant gets `403 conversation_read_only`. Archiving an archived
 conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
-a bad title, a bad `cli_permissions` or a bad `effort`; `409 conversation_files_shared` for a title
-that cites a document of the owner's private space while other people can read the conversation.
+a bad title, a bad `cli_permissions` or a bad `effort`; `403` `agent_allow_all_denied` for
+`"cli_permissions": "allow_all"` in a workspace whose [agent policy](#agent-policy) has `allow_all` `never` (nothing
+is stored; `"ask"` is always accepted), and `500` when the policy can't be read; `409 conversation_files_shared` for a title
+that cites a document of the owner's private space while other people can read the conversation. A conversation that
+had `allow_all` before such a policy keeps the stored value, and its CLI asks as under `ask` from its next turn.
 
 ### Conversation trash
 
@@ -9514,6 +9580,29 @@ folder or has a private transcript or file attachment. Otherwise the value is `f
 The binding keeps the conversation private even if the skill is disabled later.
 The server checks again when the owner tries to share the conversation.
 Other conversation members cannot use this route.
+
+#### `POST /api/workspaces/{workspace}/conversations/{conversation}/held-parts`
+
+Owner only (a reader or a participant is `403 conversation_read_only`, someone it isn't shared with
+`404 conversation_not_found`). A conversation from before the cloud-file rule that was already shared and
+holds file-source or personal-browser content, or replies written from it, is held for its readers (see
+[integrations.md](integrations.md#reading-google-drive-files)): its owner's `GET` of the conversation
+says `"held_parts_pending": true` while the choice waits (a field that is absent otherwise and for anyone but the owner). The body is
+`{"choice": "show"}` or `{"choice": "stop_sharing"}` (anything else is `400`), and the reply is the conversation.
+
+- `show`: the readers it has now see the replies the hold withheld, in entries, the live stream, messages, search,
+  the transcript and spoken replies. Their open streams end, so they reconnect with the new view. The
+  results of file sources and personal-browser pages, and the compaction summaries, stay withheld from readers as they
+  are in every conversation. The choice is stored, recorded as `conversation_held_parts_shown`
+  in the [audit log](audit.md) in the same transaction, and ends when the last reader is removed, so
+  it holds for the readers present when it was made and nobody else. It does not restore a public link,
+  which stays stopped (publishing again is a separate act), and does not allow new readers: a held
+  conversation can't be shared again. A conversation copied before the upgrade has no source to compare
+  with and is held from its first entry; its owner has this same choice.
+- `stop_sharing`: removes every reader, each through the same removal as `DELETE …/members/{user}` and its
+  `conversation_unshared` event.
+
+`409 conversation_no_held_parts` when nothing waits for a choice.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/members`
 

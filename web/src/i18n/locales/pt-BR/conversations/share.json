@@ -39,7 +39,19 @@
       "leaveBody": "Você precisará de um novo convite para abrir a conversa. As cópias que você fez continuam na sua conta.",
       "inviteHint": "Convidar para ler após o envio",
       "owner": "Conversa de {name}",
-      "viewing": "Vendo agora ({names})"
+      "viewing": "Vendo agora ({names})",
+      "held": {
+        "title": "Parte desta conversa está oculta para quem recebeu o compartilhamento",
+        "body": "O agente leu um arquivo na nuvem ou uma página do seu navegador antes de o conteúdo da nuvem passar a ser mantido privado, então quem lê a conversa não vê as respostas seguintes até você escolher.",
+        "stop": "Parar de compartilhar",
+        "show": "Mostrar a elas…",
+        "stopTitle": "Parar de compartilhar esta conversa?",
+        "stopBody": "Todas as pessoas com quem você a compartilhou perdem o acesso agora. Ela tem conteúdo que não pode ser compartilhado de novo.",
+        "stopConfirm": "Parar de compartilhar",
+        "showTitle": "Mostrar as respostas ocultas a quem lê a conversa?",
+        "showBody": "As pessoas com quem você a compartilhou verão as respostas do agente que hoje estão ocultas para elas. Essas respostas foram escritas depois de o agente ler um arquivo na nuvem ou uma página do seu navegador e podem citá-lo. Elas continuam sem ver os próprios arquivos ou páginas, e o link público continua desativado. Isso fica registrado no registro de auditoria e termina quando você parar de compartilhar com todas as pessoas.",
+        "showConfirm": "Mostrar as respostas"
+      }
     }
   }
 }
