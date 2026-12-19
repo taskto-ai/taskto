@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/apps"
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/scim"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -28,6 +30,11 @@ type scimStack struct {
 
 func newSCIMStack(t *testing.T) *scimStack {
 	t.Helper()
+	return newSCIMStackWith(t, []auth.SSOProvider{{ID: "idp", Name: "IdP", Issuer: scimIdP, ClientID: "client", ClientSecret: "secret"}})
+}
+
+func newSCIMStackWith(t *testing.T, providers []auth.SSOProvider) *scimStack {
+	t.Helper()
 	ss := &scimStack{now: time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)}
 	ss.stack = newStackDB(t, func(o *Options, sqlDB *sql.DB) {
 		key, err := serverkey.Load(o.BackupDataDir)
@@ -35,6 +42,14 @@ func newSCIMStack(t *testing.T) *scimStack {
 			t.Fatal(err)
 		}
 		o.Auth.Key = key
+		o.Auth.SSO = providers
+		ready := o.AppsReady
+		o.AppsReady = func(a *apps.Service) {
+			ready(a)
+			if err := a.EnableReminders(o.Scheduler); err != nil {
+				t.Fatal(err)
+			}
+		}
 		o.SCIMClock = func() time.Time { return ss.now }
 		ss.store = scim.NewStore(sqlDB, key)
 	})
@@ -414,9 +429,9 @@ func TestOnlyTheWorkspacesTokenOpensTheSCIMRoutes(t *testing.T) {
 		}
 	}
 	cfg := decode(s.config(s.one, token))
-	for _, feature := range []string{"patch", "bulk", "filter", "sort", "etag", "changePassword"} {
-		if cfg[feature].(map[string]any)["supported"] != false {
-			t.Errorf("%s is advertised before anything serves it: %v", feature, cfg)
+	for feature, supported := range map[string]bool{"patch": true, "filter": true, "bulk": false, "sort": false, "etag": false, "changePassword": false} {
+		if cfg[feature].(map[string]any)["supported"] != supported {
+			t.Errorf("%s is advertised wrongly: %v", feature, cfg)
 		}
 	}
 	for _, path := range []string{"/scim/v2/workspaces/x/ServiceProviderConfig", "/scim/v2/", "/scim/v2/workspaces/0/ServiceProviderConfig", "/scim/v2/workspaces/999999/ServiceProviderConfig"} {
@@ -510,7 +525,7 @@ func TestTheSCIMSurfaceRefusesALargeBodyBeforeAnyLookup(t *testing.T) {
 	small.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
 	s.h.ServeHTTP(rec, small)
-	if rec.Code != http.StatusNotFound {
+	if rec.Code != http.StatusBadRequest || s.detail(rec) != "scim_invalid" {
 		t.Errorf("a small body: %d %s", rec.Code, rec.Body)
 	}
 }
@@ -729,7 +744,7 @@ func TestARequestOfUnknownLengthIsBoundedBeforeAnyLookup(t *testing.T) {
 		t.Errorf("%d lookups of the token before the size was refused", lookups())
 	}
 	rec := send(io.NopCloser(strings.NewReader(strings.Repeat("a", scim.MaxBody))), token)
-	if rec.Code != http.StatusNotFound {
+	if rec.Code != http.StatusBadRequest || s.detail(rec) != "scim_invalid" {
 		t.Errorf("a chunked body at the cap: %d %s", rec.Code, rec.Body)
 	}
 	if rec := send(io.NopCloser(strings.NewReader(`{}`)), scim.TokenPrefix+"y"); rec.Code != http.StatusUnauthorized {
