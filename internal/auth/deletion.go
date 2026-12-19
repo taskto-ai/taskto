@@ -467,7 +467,7 @@ func (s *Service) cancelDeletion(ctx context.Context, tx *sql.Tx, userID, by int
 		return err
 	}
 	if !wasDisabled {
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = NULL, disabled_by = NULL WHERE id = ?`, userID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = NULL, disabled_by = NULL, disabled_by_directory = NULL WHERE id = ?`, userID); err != nil {
 			return err
 		}
 	}

@@ -482,6 +482,12 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `webhook_too_large` | 413 | `POST /hooks/{public_id}`: the body is over 256 KiB. |
 | `scim_token_required` | 401 | A SCIM route without the workspace's token, or with a session, an access token or another workspace's token, and also for a workspace that has no token or doesn't exist: the answer is the same for all ([SCIM](#scim-provisioning)). |
 | `scim_token_changed` | 409 | `POST` or `DELETE …/scim/token` named a token that is no longer the current one ([the SCIM token](#the-scim-token)). |
+| `scim_user_not_found` | 404 | A SCIM user route: no person this workspace's directory manages has that id (a `manual` member and a person of another workspace get the same answer) ([SCIM Users](#the-scim-users)). |
+| `scim_user_exists` | 409 | The email, or the identity, already belongs to an account the directory doesn't manage; also for the hand-over of a member whose identity is another account's. |
+| `scim_last_admin` | 409 | A SCIM change would leave the workspace with no admin: nothing changed. |
+| `scim_invalid` | 400 | The body of a SCIM request isn't valid SCIM, or a value is out of range, or its filter isn't served. |
+| `scim_provider_required` | 409 | Creating or handing over a person needs exactly one single sign-on provider on the server, and it has none or several. |
+| `scim_adopt_elsewhere` | 403 | The hand-over of a member who also belongs to a workspace the admin doesn't administer ([handing a member to the directory](#handing-a-member-to-the-directory)). |
 | `scim_rate_limited` | 429 | A SCIM route: too many requests from this client address, or for this workspace. `Retry-After` says when to try again. |
 | `scim_too_large` | 413 | A SCIM route: the body is over 1 MiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
@@ -2513,7 +2519,7 @@ An unknown action or target type, or a malformed value, is `400 bad_request`; a 
   "events": [{
     "id": 41, "at": "2026-03-05T14:30:00.000Z", "workspace_id": 1,
     "action": "member_removed",
-    "actor_id": 1, "actor": {"name": "Owner", "email": "owner@example.com"},
+    "actor_id": 1, "actor_kind": "user", "actor": {"name": "Owner", "email": "owner@example.com"},
     "target_type": "user", "target_id": 9, "target_created_at": "2026-02-01T10:00:00.000Z",
     "target_user": null, "target_name": null,
     "details": {"role": "member"}, "client_addr": "203.0.113.9"
@@ -2521,6 +2527,9 @@ An unknown action or target type, or a malformed value, is `400 bad_request`; a 
   "next": "…"
 }
 ```
+
+`actor_kind` is `user` for an event a person (or an anonymous attempt) caused, and `provisioning` for one a directory sync
+caused ([SCIM](#scim-provisioning)): that is no person, so it has no `actor_id` and no `actor`.
 
 `next` is empty on the last page; pages follow each other without gaps or repeats while events
 are added. The names are read when the log is, not when the event was recorded, and only for
@@ -8039,11 +8048,12 @@ an admin of. Every reply is `no-store`.
     {"id": 1, "name": "One", "in_organization": true},
     {"id": 2, "name": "Finance", "in_organization": false}
   ],
+  "defaults": {"storage_quota_workspace": 0, "storage_quota_user": 0, "workspace_creation": "anyone"},
   "admins": [{"user_id": 3, "name": "Dana", "email": "dana@example.com", "granted_at": "2026-12-18T09:05:00.000Z"}]
 }
 ```
 
-`organization` is `null` (with `workspaces` and `admins` `[]`) while the server has none. `workspaces` lists
+`organization` and `defaults` are `null` (with `workspaces` and `admins` `[]`) while the server has no organization. `defaults` are the organization's [defaults](#patch-apiworkspacesworkspaceorganizationdefaults). `workspaces` lists
 every workspace of the server with its id, name and whether it is in the organization, the same names the
 [workspace directory](#get-apiworkspacesworkspaceworkspace-directory) shows, so the operator can choose
 which to add.
@@ -8053,6 +8063,28 @@ which to add.
 Body `{"name": "Acme"}` (1 to 100 characters, trimmed). `201` with the reply of the `GET`. A server has one
 organization: a second is `409` `organization_exists`. A bad name is `400` `organization_name_length`.
 Audited as `organization_created`, in the setup workspace's log.
+
+#### `PATCH /api/workspaces/{workspace}/organization/defaults`
+
+The organization's defaults for the workspaces in it, set by the operator only (an org admin is `403`
+`operator_only` like any other non-operator, an access token `403` `token_refused`): they are the server's own
+resources, so the role that manages membership has no say in them. Body, every field optional and at least one
+required: `storage_quota_workspace` and `storage_quota_user` (whole bytes, `0` to `9007199254740991`, `0` for
+no default) and `workspace_creation` (`anyone`, `admins` or `off`; `anyone` adds no restriction). Fields left
+out keep their value. `200` with the reply of the `GET`; an empty body, an unknown field, a negative or
+fractional quota or an unknown mode is `400` (`organization_defaults_invalid` with the `field` in its params, or
+`invalid_json`); `404` `organization_not_found` while the server has no organization.
+
+A default never widens anything: the value in force for a workspace of the organization is the **stricter** of
+the default and the server's own setting, and a workspace outside the organization keeps the server's.
+For a quota, the smaller non-zero value wins and `0` (none) is the least strict; equal values are the server's.
+For the creation mode, `off` is stricter than `admins`, which is stricter than `anyone`: the mode applies to a
+person who is a member of at least one workspace of the organization, whichever workspace they create from, and a
+person with no membership in one is held to the server's mode alone. Both are read at the moment of the write,
+so a save applies to the next write or creation with no restart. See [quotas.md](quotas.md#organization-defaults).
+
+Audited as `organization_defaults_changed` in the setup workspace's log, in the transaction of the change, with
+the `fields` that changed and the new value of each; saving what is already there records nothing.
 
 #### `PUT` and `DELETE /api/workspaces/{workspace}/organization/workspaces/{target}`
 
@@ -8144,6 +8176,7 @@ member's private space, with its owner.
 ```json
 {
   "quota": {"workspace": 107374182400, "user": 10737418240},
+  "quota_sources": {"workspace": "server", "user": "organization"},
   "total": 123456789,
   "spaces": [
     {
@@ -8164,7 +8197,9 @@ member's private space, with its owner.
 `knowledge_versioned` is what git keeps of the space's knowledge base, every version
 included; `knowledge_unversioned` the bytes of its [unversioned files](#unversioned-files);
 `attachments` the apps' photos, thumbnails included, with the uploads on their way at the
-size they declared. `limit` is the quota of the space itself: the private space's, and `0`
+size they declared. `quota` is the limit in force for the workspace, the stricter of the server's and, for a
+workspace of the [organization](#organization), the organization's default, and `quota_sources` says where each
+one comes from, `server` or `organization`. `limit` is the quota of the space itself: the private space's, and `0`
 for a shared one, which only the workspace's quota bounds. `total` is the sum over all the
 spaces, the figure the workspace's quota is checked against. A member gets `403 admin_only`;
 someone who isn't in the workspace, `404 workspace_not_found`.
@@ -8175,15 +8210,17 @@ Any member. Their own private space in the workspace, in the same shape (`space`
 if they have none), and the quotas. It says nothing of any other member's.
 
 ```json
-{"quota": {"workspace": 0, "user": 10737418240}, "space": {"id": 4, "kind": "private", "…": "…"}}
+{"quota": {"workspace": 0, "user": 10737418240}, "quota_sources": {"workspace": "server", "user": "server"}, "space": {"id": 4, "kind": "private", "…": "…"}}
 ```
 
 ## Model price table and estimated cost
 
 An admin's own prices for the models the workspace uses, and what the recorded usage would cost at
-those prices (`internal/usageprices`). Nothing here is the provider's bill: the server ships no
-prices, fetches none, and every cost is an **estimate** worked out from the token counts it recorded
-and the table the admins entered. Every route is for the workspace's admins, with a browser session
+those prices (`internal/usageprices`). Nothing here is the provider's bill: the server fetches no
+price at run time, and every cost is an **estimate** worked out from the token counts it recorded and
+either the table the admins entered or, where they entered none for that day, the **default prices**
+bundled with the server (list prices of common models, with the day they were checked: see
+[Default prices](#default-prices)). Every route is for the workspace's admins, with a browser session
 (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
 workspace_not_found` for someone outside the workspace.
 
@@ -8197,7 +8234,9 @@ price for. A model is told apart by the `engine` and `model` the usage rows carr
 ### `GET /api/workspaces/{workspace}/usage-prices`
 
 The latest version, or `?version=N` for an older one (`404 usage_prices_not_found` when there is none).
-A workspace with no prices yet answers `version` `0` and an empty table.
+A workspace with no prices yet answers `version` `0` and an empty table. Every answer carries
+`defaults`, the bundled default prices (`currency`, `checked`, the day they were last compared with the
+providers' price pages, and `prices` in the shape of the table's; an empty list when the server has none).
 
 ```json
 {
@@ -8208,7 +8247,13 @@ A workspace with no prices yet answers `version` `0` and an empty table.
   "history": [
     {"version": 2, "currency": "USD", "effective_from": "2026-12-18", "created_at": "2026-12-18T09:00:00.000Z", "models": 1},
     {"version": 1, "currency": "USD", "effective_from": "2026-11-01", "created_at": "2026-11-01T08:00:00.000Z", "models": 1}
-  ]
+  ],
+  "defaults": {
+    "currency": "USD", "checked": "2026-12-18",
+    "prices": [
+      {"engine": "claude", "model": "claude-opus-5-5", "input": "4", "output": "20", "cache_read": "0.2", "cache_write": "5"}
+    ]
+  }
 }
 ```
 
@@ -8238,16 +8283,24 @@ otherwise).
 ```json
 {
   "currency": "USD", "from": "2026-10", "to": "2026-12",
-  "estimated_cost": "75.000000525", "priced_rows": 4, "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5,
+  "estimated_cost": "75.000000525", "priced_rows": 4, "priced_turns": 12, "default_rows": 0, "unpriced_rows": 2, "unpriced_turns": 5,
   "people": [
     {"user_id": 7, "name": "Bob", "member": true, "month": "2026-12", "estimated_cost": "75.000000525",
      "priced_rows": 4, "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5}
+  ],
+  "priced": [
+    {"engine": "openai", "model": "gpt-x", "price_source": "workspace", "rows": 4, "turns": 12, "estimated_cost": "75.000000525"}
   ],
   "unpriced": [
     {"engine": "openai", "model": "gpt-y", "reason": "unpriced_model", "rows": 2, "turns": 5}
   ]
 }
 ```
+
+`priced` lists what the cost came from, by engine, model and `price_source`: `workspace` for a price an
+admin saved, `default` for a bundled default (largest first, at most 200); `default_rows` counts the usage
+rows priced with a default, so a client can say that part of the figure rests on prices nobody here has
+reviewed.
 
 A cost is exact decimal text (a count times a price in whole millionths, summed as integers, never a
 float) of up to 12 decimals, in `currency`; it counts only the rows the table can price. A row it can't
@@ -8259,6 +8312,13 @@ price is **never counted as free**: it is counted in `unpriced_rows` and `unpric
 | `unknown_model` | has no model recorded (`model` is `null`) |
 | `unpriced_model` | has no entry for its engine and model in the version valid that day (or no version was valid yet), the entry has no price at all, or it holds tokens of a kind the entry has no price for |
 | `unreported_count` | doesn't report the count of a kind the entry has a price for (such as cache reads), or only some of the turns added into the row reported it, or its input can't be told apart from its cache reads, so its cost can't be computed |
+
+A CLI turn's usage row carries the model the CLI itself reported for the turn (Claude Code's and Grok
+Build's stream name it, in the start event and on each assistant message, the main thread's last one
+winning), as a model id only: a name that isn't one, such as `unknown`, counts as none. When the CLI
+reports none, the row carries the model the turn asked for, which is only a model's own id when the
+person chose one: `default`, `opus` and the other aliases price nothing. Codex's stream names no model, so
+its rows carry the requested model, or none for `default`, and are unpriced (`unknown_model`).
 
 A kind with no price and no reported count is left out of the cost. `priced_rows` is how many usage
 rows the table could price, in all and for each person and month; a cost of `"0"` with `priced_rows`
@@ -8284,6 +8344,28 @@ another left it out is a partly reported day and, when its price needs that coun
 never a lower figure shown as the whole.
 
 
+### Default prices
+
+The server ships a file of default prices (`internal/usageprices/defaults.json`, embedded in the binary):
+for each model its `engine` and `model` as the usage rows carry them (the CLIs' names, `claude`, `codex`
+and `grok`), input, output, cache read and cache write per million tokens (`null` where the provider lists
+none), one currency (`USD`), the day the prices were last checked against the providers' own price pages
+and the page of each engine. The file is checked by a test (decimals within the table's limits, an engine
+with defaults, no model twice, a checked day, a source page per engine) and reviewed before each release
+([releasing](releasing.md#review-the-default-prices)). A price is the provider's list price of the
+standard tier below its long-context threshold, so a request above it costs more than the estimate says
+(the providers charge two to five times more above it). `cache_write` is the 5-minute cache-write price.
+Defaults are never fetched, never stored in a workspace until an admin saves them, and are not an
+agreement with any plan the workspace has.
+
+The estimate uses them only for a day with **no admin version in force**, and only in a workspace that has
+no version or whose currency is the file's. An admin's version wins for every day it is in force,
+including an empty one: saving `[]` is the way to clear the defaults, and a model the version leaves out
+is unpriced, never taken from the defaults. So the defaults price the days before an admin's first version
+takes effect, and the estimate's notice about rows priced with them says only that. The price screen
+shows the defaults, marked with the day they
+were checked, for a workspace with no version, and saving them is an ordinary `PUT` (audited as any other).
+
 ## Monthly spending caps
 
 An admin's monthly cap per person, in the currency of the workspace's price table, and a default for
@@ -8291,31 +8373,38 @@ members with none of their own ([how it is enforced](budgets.md)). An amount is 
 `1000000` with at most 6 decimals. Spend is the estimated cost of the UTC month of the turns the workspace
 pays for (a workspace key or a shared CLI account), never a personal login or provider or a paired
 computer, and never the provider's bill; turns on a model with no price are counted as `unpriced_turns` and
-never refused. All of these answer for the workspace in the path only, with a browser session (an access
+never refused. A turn on `default` or no model, which a CLI turn often is, is priced at its engine's
+highest-priced model (or the shared account's pinned one) for the check. All of these answer for the workspace in the path only, with a browser session (an access
 token is `token_refused`).
 
 ### `GET /api/workspaces/{workspace}/budgets`
 
-Admins. The month, the day it resets and every member with their own cap (`cap`, null when none), the cap that
-applies (`effective_cap`: their own, else the workspace default) and their spend so far.
+Admins. The month, the day it resets and every member (at most 5000: `truncated` is `true` when the list was
+cut, so a workspace with more members is never shown as complete) with their own cap (`cap`, null when none),
+`unlimited` (`true` for a person an admin exempted from the workspace default), the cap that applies
+(`effective_cap`: their own, else the workspace default, null for an exempted person) and their spend so far.
 
 ```json
 {
   "currency": "USD", "month": "2026-12", "resets": "2027-01-01", "default": "50",
   "people": [
-    {"user_id": 7, "name": "Bob", "cap": "20", "effective_cap": "20", "spent": "12.3456", "priced_turns": 41, "unpriced_turns": 2}
-  ]
+    {"user_id": 7, "name": "Bob", "cap": "20", "unlimited": false, "effective_cap": "20", "spent": "12.3456", "priced_turns": 41, "unpriced_turns": 2}
+  ],
+  "truncated": false
 }
 ```
 
-`currency` is empty and every `spent` is `0` until the workspace has a price table.
+Until the workspace has a price table, `currency` is the [default prices'](#default-prices) and `spent` is priced
+with them; a cap can be set only once the workspace has a table of its own.
 
 ### `PUT /api/workspaces/{workspace}/budgets/default` and `PUT /api/workspaces/{workspace}/budgets/people/{user}`
 
 Admins. Body `{"amount": "50"}`: sets the workspace default or a member's own cap (`0` refuses every
 workspace-funded turn) and answers `200` with the new overview. `409 budget_no_prices` when the workspace has
 no price table, `400 budget_cap_invalid` for another amount, `404 budget_member_unknown` when the person
-isn't a member of this workspace. Audited as `usage_budget_changed` in the same transaction, without the
+isn't a member of this workspace. A member's body may instead be `{"unlimited": true}` (with no amount): **no
+cap** for that person, who is then never refused whatever the workspace default says; `400 budget_cap_invalid`
+for it on the default or with an amount, and removing the person's cap (below) puts the default back. Audited as `usage_budget_changed` in the same transaction, without the
 amount ([audit log](audit.md)); a refused request records nothing.
 
 ### `DELETE /api/workspaces/{workspace}/budgets/default` and `DELETE /api/workspaces/{workspace}/budgets/people/{user}`
@@ -8333,7 +8422,8 @@ Any member, only their own numbers: the cap that applies (`cap`, null when none)
 When a person's spend reaches 80% and then 100% of their cap, they and the workspace's admins get an inbox
 notification (`budget_reached`, and `budget_member_reached` for the admins), once per person, month and
 threshold (`usage_budget_alerts`); it carries the percentage and, for an admin, the person's name, never an
-amount or any content. It is worked out when a turn's reservation is released and when a turn is refused.
+amount or any content. It is worked out when a turn's reservation is released and when a turn is refused, and
+writes only when a threshold not yet sent has been reached.
 
 ## Agent policy
 
@@ -10480,8 +10570,8 @@ chat, drafts and pending sends. Neither the field nor its submission is a messag
 ## SCIM provisioning
 
 A workspace admin makes the workspace's SCIM token, which an identity provider then uses on the
-SCIM routes ([design](scim.md)). Only the token and the check of it are served so far; the users
-and groups resources come later.
+SCIM routes ([design](scim.md)). The token, the check of it and the Users resource are served; the Groups
+resource comes later.
 
 ### The SCIM token
 
@@ -10527,8 +10617,78 @@ Replies are `application/scim+json`, not cached, and errors have the SCIM 2.0 er
 `detail` is the API's stable code. A path the SCIM surface doesn't serve answers `404 not_found` in the same shape, after the checks above. The base path with
 no trailing slash (`/scim/v2/workspaces/{workspace}`, `/scim/v2`) goes through the same checks and is never redirected.
 
-- `GET /scim/v2/workspaces/{workspace}/ServiceProviderConfig`: what is supported: nothing yet (no patch, filter, bulk,
-  sort, ETag or password change), each reported as supported when the route that serves it is.
+- `GET /scim/v2/workspaces/{workspace}/ServiceProviderConfig`: what is supported: `patch` and `filter` (with
+  `maxResults` 200); no bulk, sort, ETag or password change. `GET …/ResourceTypes` and `GET …/Schemas` describe the one
+  resource, `User`.
+
+### The SCIM Users
+
+A person is a `User` of this workspace's directory when their workspace membership has `source = scim`, or when the
+directory deactivated them (their resource is kept, with `active: false`). The `id` is the account's id, as text. A member
+who joined by invite is `manual` and is not a `User` until an admin [hands them over](#handing-a-member-to-the-directory):
+every route below answers `404 scim_user_not_found` for them and for a person of another workspace, the same answer for both.
+All of them are after the checks of [the routes](#the-scim-routes) and have the SCIM error shape, with a `scimType` where
+the standard names one.
+
+A user resource: `id`, `externalId`, `userName` (the email address, in lower case), `displayName` and `name.formatted` (the
+same), `emails` (one, `work`, primary), `active`, `meta` (`resourceType`, `created`, `location`). `active` is true while the
+person is a member of this workspace and their account is not disabled.
+
+- `POST Users` with `userName` (an email address) and `externalId` (required; the identity provider's identifier of the
+  person, which must be the `sub` of their OpenID Connect ID token), and optionally `displayName` or `name`, and `active`
+  (a boolean, or `"True"`/`"False"` as a string as Microsoft Entra ID sends it; default true). The identity is the
+  provider's issuer, which is the server's one single sign-on provider, and `externalId`. It makes the account with no
+  password, binds the identity, adds the person as `member` with `source = scim` (with their private space) and answers
+  `201` with `Location`. `409 scim_provider_required` when the server has no single sign-on provider or more than one;
+  `409 scim_user_exists` (`scimType` `uniqueness`) when the email belongs to another account, linked or not, or has a
+  pending invite to another workspace, or the identity belongs to a person who is a `manual` member or whom this workspace's
+  directory doesn't hold (an account another workspace's directory made, or one no directory made): nothing is written and
+  the reply says nothing of the person. The error also tells the token that an address has an account on the server; that is
+  accepted. A person with this identity who is already a user of the directory is
+  answered with their resource and `200`, and nothing changes. One whose membership the directory ended is added back as
+  `member`, with their account enabled when this workspace's directory had disabled it, and `200`; `409 deletion_pending`
+  when their account is being deleted.
+- `GET Users/{id}`.
+- `GET Users`, with `startIndex` (from 1) and `count` (0 to 200, 100 if omitted) and the one filter `userName eq "…"`
+  (the attribute and `eq` in any case, the value an email address in any case). Any other filter is
+  `400 scim_invalid` with `scimType` `invalidFilter`. The reply is a `ListResponse`: `totalResults` counts every match, a
+  `count` of 0 returns none.
+- `PUT Users/{id}` and `PATCH Users/{id}` change `userName` (the email address), `displayName` or `name`, and `active`;
+  anything else is accepted and ignored. A `PUT` is applied as the same change, so an attribute it doesn't send is left as
+  it is; an `externalId` that differs from the stored one is `400 scim_invalid` (`mutability`). A `PATCH` has `Operations`:
+  `op` in any case, `add` or `replace` (a `remove` is ignored; another `op` is `400`, `invalidSyntax`); with a `path`
+  (`active`, `userName`, `displayName`, `name.formatted`, `name`, also with the User schema's URN in front) or with no
+  `path` and a value that is a map of those attributes; `active` as a boolean or the string `"True"`/`"False"`. The reply is the
+  resource, `200`. The email address and the name belong to the account, so they are changed only when the person belongs to
+  no other workspace; for someone who does, the request is accepted and they are left as they are. An email that another
+  account has, or that has a pending invite to another workspace, is `409 scim_user_exists`.
+- `active: false` ends the person's membership of this workspace as an admin's remove does (their access tokens, their
+  shared-space memberships **whatever their source**, and their conversation shares in this workspace), and disables the
+  account, ending its sign-ins, only when it was their last workspace. `active: true` adds them back as `member` with
+  `source = scim`, and enables an account this workspace's directory disabled (an account an admin disabled by hand stays
+  disabled, even when that admin has been deleted, and so does one another workspace's directory disabled). Neither
+  deletes the account.
+- `DELETE Users/{id}` ends the membership the same way, never disables the account, and drops the directory's resource:
+  `204`, and a later `POST` with the same identity adds the person back, with the same account (the server keeps only that
+  this workspace's directory held the person). It never deletes the account.
+- When the removal would leave the workspace with no admin who can sign in: `409 scim_last_admin`, nothing changes, and
+  `scim_sync_refused` is recorded.
+
+Every change records its audit event in the same transaction, as the provisioning client (`actor_kind` `provisioning`,
+no `actor_id`) ([audit.md](audit.md)); a request that changes nothing, such as a repeated `POST` or a `PATCH` to the state
+that is already there, records nothing.
+
+#### Handing a member to the directory
+
+`POST /api/workspaces/{workspace}/scim/members/{user}` with `{"external_id": "…"}`: a workspace admin, in a browser
+session (an access token is `403 token_refused`), binds the member's account to the server's single sign-on provider and
+this `external_id`, and turns their membership into `source = scim`, so the directory sees them. `204`; repeating it for
+a person already handed over changes nothing. `404 member_not_found` for someone who isn't a member,
+`403 scim_adopt_elsewhere` when the member also belongs to a workspace the admin doesn't administer (an identity bound
+lets whoever controls it sign in as that person, so the admin must administer every workspace of theirs, as for a reset
+link or a disable), `409 scim_provider_required` as above, `409 scim_user_exists` when the identity is another account's or the
+account already has any other identity. The admin role is checked again in the transaction, and `scim_user_adopted`
+is recorded in it (the admin is the actor).
 
 ## Workspace keys
 

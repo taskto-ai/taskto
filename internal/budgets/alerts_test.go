@@ -138,3 +138,38 @@ func TestAnAdminAtTheirOwnCapIsToldOnceAsThePerson(t *testing.T) {
 		t.Fatalf("person %d, as an admin %d", w.notices(w.ann, "budget_reached"), w.notices(w.ann, "budget_member_reached"))
 	}
 }
+
+func TestOnceBothAlertsOfAMonthAreSentAReleaseOrARefusalNeverWritesAgain(t *testing.T) {
+	w := newWorld(t)
+	w.cap("1")
+	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 1_000_000)
+	exceeded(t, w.admit())
+	if got := w.scalar(`SELECT count(*) FROM usage_budget_alerts WHERE workspace_id = ? AND user_id = ?`, w.ws, w.bob); got != 2 {
+		t.Fatalf("%d alert marks, want both thresholds", got)
+	}
+	w.exec(`CREATE TABLE alert_writes (n INTEGER)`)
+	w.exec(`CREATE TRIGGER count_alert_writes BEFORE INSERT ON usage_budget_alerts BEGIN INSERT INTO alert_writes VALUES (1); END`)
+	for i := 0; i < 3; i++ {
+		exceeded(t, w.admit())
+	}
+	if got := w.scalar(`SELECT count(*) FROM alert_writes`); got != 0 {
+		t.Fatalf("%d attempts to write an alert after both were sent", got)
+	}
+	if w.notices(w.bob, "budget_reached") != 2 {
+		t.Fatalf("%d notices, want 2", w.notices(w.bob, "budget_reached"))
+	}
+}
+
+func TestAReleaseUnderEightyPercentWritesNoAlert(t *testing.T) {
+	w := newWorld(t)
+	w.cap("1")
+	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 100_000)
+	w.exec(`CREATE TABLE alert_writes (n INTEGER)`)
+	w.exec(`CREATE TRIGGER count_alert_writes BEFORE INSERT ON usage_budget_alerts BEGIN INSERT INTO alert_writes VALUES (1); END`)
+	if err := w.admit(); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.scalar(`SELECT count(*) FROM alert_writes`); got != 0 {
+		t.Fatalf("%d attempts to write an alert under 80%%", got)
+	}
+}

@@ -256,3 +256,24 @@ func TestAComputersInterruptedEventIsDropped(t *testing.T) {
 		}
 	}
 }
+
+func TestAPairedComputersReportedModelIsKeptOnlyWhenItLooksLikeAModelID(t *testing.T) {
+	for model, want := range map[string]string{
+		"claude-opus-5-5":          "claude-opus-5-5",
+		"gpt-5.4":                  "gpt-5.4",
+		"":                         "",
+		"unknown":                  "",
+		"has space":                "",
+		strings.Repeat("m", 129):   "",
+		"<synthetic>":              "",
+		"model\nwith a line break": "",
+	} {
+		got, err := newGuard(Claude).Page(0, page(0, false, Event{Type: EventUsage, Tokens: &Tokens{Input: 1}, Model: model}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got[0].Model != want {
+			t.Errorf("model %q passed as %q, want %q", model, got[0].Model, want)
+		}
+	}
+}

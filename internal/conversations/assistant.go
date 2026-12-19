@@ -216,7 +216,9 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	}
 	sub, err := rt.Submit(ctx, p.AgentConversation, in)
 	if err != nil {
-		held.Release(ctx)
+		if definitelyRefused(err) {
+			held.Release(ctx)
+		}
 		return AssistantResult{}, runtimeError(ctx, err)
 	}
 	sent = true

@@ -9,6 +9,7 @@
       "usedNoLimit": "{used}, no limit",
       "userQuota": "Each member’s personal space may store up to {limit}.",
       "userNoQuota": "A member’s personal space has no limit.",
+      "organizationLimit": "Part of these limits comes from your organization’s defaults, which are stricter than the server’s own.",
       "spaces": "Spaces",
       "privateOf": "{name}’s personal space",
       "privateYours": "Your personal space",

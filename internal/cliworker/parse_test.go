@@ -494,3 +494,49 @@ func TestACacheCountTheCLIReportsAsZeroStaysZero(t *testing.T) {
 		}
 	}
 }
+
+func TestTheUsageEventCarriesTheModelTheCLIReports(t *testing.T) {
+	events, _ := parseFile(t, Claude, "claude-2.1.311-turn.jsonl")
+	usage := events[len(events)-1]
+	if usage.Type != EventUsage || usage.Model != "gpt-oss-120b" {
+		t.Fatalf("usage event = %+v, want the model the stream reported", usage)
+	}
+}
+
+func TestTheModelAnAssistantMessageNamesBeatsTheInitOneAndASubagentsDoesNotCount(t *testing.T) {
+	var events []Event
+	p := newParser(Claude, func(e Event) { events = append(events, e) })
+	for _, line := range []string{
+		`{"type":"system","subtype":"init","session_id":"s","model":"claude-opus-5-5"}`,
+		`{"type":"assistant","parent_tool_use_id":"toolu_1","message":{"model":"claude-haiku-5-5","content":[]}}`,
+		`{"type":"assistant","parent_tool_use_id":null,"message":{"model":"claude-sonnet-5-5","content":[]}}`,
+		`{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"input_tokens":1,"output_tokens":1}}`,
+	} {
+		p.line([]byte(line))
+	}
+	if got := events[len(events)-1].Model; got != "claude-sonnet-5-5" {
+		t.Fatalf("model = %q", got)
+	}
+}
+
+func TestAModelThatIsNotARealIDIsNotReported(t *testing.T) {
+	for _, model := range []string{"", "unknown", "<synthetic>", "has space", strings.Repeat("m", 129), "a\u0000b"} {
+		var events []Event
+		p := newParser(Grok, func(e Event) { events = append(events, e) })
+		raw, _ := json.Marshal(map[string]any{"type": "system", "subtype": "init", "session_id": "s", "model": model})
+		p.line(raw)
+		p.line([]byte(`{"type":"result","subtype":"success","is_error":false,"result":"ok","usage":{"input_tokens":1,"output_tokens":1}}`))
+		if got := events[len(events)-1].Model; got != "" {
+			t.Errorf("model %q was reported as %q", model, got)
+		}
+	}
+}
+
+func TestCodexReportsNoModelInItsStream(t *testing.T) {
+	events, _ := parseFile(t, Codex, "codex-0.169.0-turn.jsonl")
+	for _, e := range events {
+		if e.Model != "" {
+			t.Fatalf("event %+v carries a model", e)
+		}
+	}
+}

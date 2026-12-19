@@ -772,9 +772,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		writeModelRefusal(w, r, err)
 		return
 	}
-	handedOff := false
+	mayRun := false
 	defer func() {
-		if !handedOff {
+		if !mayRun {
 			reserved.Release(ctx)
 		}
 	}()
@@ -789,6 +789,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		sent, recipients, err = s.submitMentions(ctx, rt, c.ID, c.agentID, user, req.Content, in)
 		sub, created = sent.SubmissionID, sent.Created
 	}
+	mayRun = err == nil || !definitelyRefused(err)
 	if err != nil {
 		maybeSent = !definitelyRefused(err)
 		if req.Delegate && fresh && definitelyRefused(err) {
@@ -824,7 +825,6 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			slog.WarnContext(r.Context(), "conversations: marking a conversation updated", "conversation", c.ID, "err", err)
 		}
 	}
-	handedOff = true
 	s.markWhenSettled(rt, Principal{Conversation: c.ID, AgentConversation: c.agentID, Workspace: c.WorkspaceID, User: c.Owner.ID}, model.Provider, sub, reserved)
 	reply.SubmissionID = sub
 	writeJSON(w, http.StatusAccepted, reply)
@@ -1003,9 +1003,9 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		writeModelRefusal(w, r, err)
 		return
 	}
-	handedOff := false
+	mayRun := false
 	defer func() {
-		if !handedOff {
+		if !mayRun {
 			held.Release(ctx)
 		}
 	}()
@@ -1029,14 +1029,20 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	sub, admitted, err := rt.Continue(ctx, c.agentID, a.id, current.Revision, model, req.AfterEntry, agentrt.WithEffort(effort))
 	if err != nil {
-		if sub, err = s.continueOutcome(r.Context(), rt, a, err); err != nil {
+		cause := err
+		if sub, err = s.continueOutcome(r.Context(), rt, a, cause); err != nil {
+			mayRun = !definitelyRefused(cause)
 			conversationError(w, r, c, err)
 			return
 		}
 		admitted = model
 	}
+	mayRun = true
+	if admitted != model {
+		held.Release(ctx)
+		a.reservation = s.reserveAdmitted(ctx, Principal{Workspace: c.WorkspaceID, User: c.Owner.ID}, admitted)
+	}
 	s.afterManualAction(r.Context(), c)
-	handedOff = true
 	s.admitAttempt(context.WithoutCancel(r.Context()), rt, a, sub)
 	slog.InfoContext(r.Context(), "conversation continued", "conversation", c.ID, "provider", admitted.Provider, "by", p.User)
 	writeJSON(w, http.StatusAccepted, SubmissionReply{SubmissionID: sub, Model: modelRef{Provider: admitted.Provider, ModelID: admitted.ModelID, Account: admitted.Account}})

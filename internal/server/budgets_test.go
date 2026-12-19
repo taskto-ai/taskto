@@ -109,7 +109,7 @@ func TestAnAdminSetsAndClearsCapsAuditedAndSeesOnlyTheirWorkspace(t *testing.T) 
 	}
 
 	code, other := s.browser(s.alice.cookie, http.MethodGet, s.budgetsPath(s.two, ""), nil)
-	if code != http.StatusOK || other["default"] != nil || other["currency"] != "" {
+	if code != http.StatusOK || other["default"] != nil || other["currency"] != "USD" {
 		t.Fatalf("workspace two shows workspace one's caps: %d %v", code, other)
 	}
 	for _, p := range other["people"].([]any) {
@@ -171,5 +171,56 @@ func TestAMemberReadsOnlyTheirOwnCapAndSpend(t *testing.T) {
 	code, theirs := s.browser(s.carol.cookie, http.MethodGet, s.budgetsPath(s.one, "/me"), nil)
 	if code != http.StatusOK || theirs["cap"] != nil || theirs["remaining"] != nil || theirs["spent"] != "0.9" {
 		t.Fatalf("carol = %d %v", code, theirs)
+	}
+}
+
+func TestAnAdminExemptsAPersonFromTheDefaultCapAndItIsAudited(t *testing.T) {
+	s := newStack(t)
+	person := s.budgetsPath(s.one, fmt.Sprintf("/people/%d", s.bob.id))
+	s.refused(s.alice.cookie, http.MethodPut, person, map[string]any{"unlimited": true}, http.StatusConflict, "budget_no_prices")
+	s.priced(s.one)
+	if code, reply := s.browser(s.alice.cookie, http.MethodPut, s.budgetsPath(s.one, "/default"), map[string]any{"amount": "5"}); code != http.StatusOK {
+		t.Fatalf("default = %d %v", code, reply)
+	}
+	s.refused(s.bob.cookie, http.MethodPut, person, map[string]any{"unlimited": true}, http.StatusForbidden, "admin_only")
+	s.refused(s.alice.cookie, http.MethodPut, s.budgetsPath(s.one, "/default"), map[string]any{"unlimited": true}, http.StatusBadRequest, "budget_cap_invalid")
+	s.refused(s.alice.cookie, http.MethodPut, person, map[string]any{"unlimited": true, "amount": "1"}, http.StatusBadRequest, "budget_cap_invalid")
+	s.priced(s.two)
+	s.refused(s.alice.cookie, http.MethodPut, s.budgetsPath(s.two, fmt.Sprintf("/people/%d", s.bob.id)), map[string]any{"unlimited": true}, http.StatusNotFound, "budget_member_unknown")
+	if got := s.budgetAudits(); got != 1 {
+		t.Fatalf("%d audit rows after the refusals, want only the default's", got)
+	}
+
+	code, view := s.browser(s.alice.cookie, http.MethodPut, person, map[string]any{"unlimited": true})
+	if code != http.StatusOK {
+		t.Fatalf("exempt = %d %v", code, view)
+	}
+	find := func(view map[string]any) map[string]any {
+		for _, p := range view["people"].([]any) {
+			if row := p.(map[string]any); id(row["user_id"]) == s.bob.id {
+				return row
+			}
+		}
+		t.Fatal("bob isn't listed")
+		return nil
+	}
+	if bob := find(view); bob["unlimited"] != true || bob["cap"] != nil || bob["effective_cap"] != nil {
+		t.Fatalf("bob = %v", bob)
+	}
+	var details string
+	if err := s.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'usage_budget_changed' ORDER BY id DESC LIMIT 1`).Scan(&details); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(details, `"unlimited":true`) || strings.Contains(details, "5") {
+		t.Fatalf("details = %s", details)
+	}
+	code, mine := s.browser(s.bob.cookie, http.MethodGet, s.budgetsPath(s.one, "/me"), nil)
+	if code != http.StatusOK || mine["cap"] != nil || mine["remaining"] != nil {
+		t.Fatalf("bob's own view = %d %v", code, mine)
+	}
+
+	code, view = s.browser(s.alice.cookie, http.MethodDelete, person, nil)
+	if bob := find(view); code != http.StatusOK || bob["unlimited"] != false || bob["effective_cap"] != "5" {
+		t.Fatalf("after clearing = %d %v", code, bob)
 	}
 }

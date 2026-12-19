@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { api, type MyStorage, type SpaceUsage, type StorageReport, usagePath } from '../api'
+import { api, type MyStorage, type SpaceUsage, type StorageReport, type StorageSources, usagePath } from '../api'
 import { type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
@@ -17,6 +17,10 @@ export function StorageTab({ workspace, scope, admin }: { workspace: number; sco
   ) : (
     <MemberStorage workspace={workspace} admin={admin} />
   )
+}
+
+function usesOrganization(sources: StorageSources): boolean {
+  return sources.workspace === 'organization' || sources.user === 'organization'
 }
 
 function AdminStorage({ workspace }: { workspace: number }) {
@@ -52,6 +56,9 @@ function AdminStorage({ workspace }: { workspace: number }) {
               ? t('settings.storage.userQuota', { limit: f.bytes(r.quota.user) })
               : t('settings.storage.userNoQuota')}
           </p>
+          {usesOrganization(r.quota_sources) && (
+            <p className="settings-muted">{t('settings.storage.organizationLimit')}</p>
+          )}
         </Panel>
       )}
       {r &&
@@ -98,6 +105,9 @@ function MemberStorage({ workspace, admin }: { workspace: number; admin: boolean
       )}
       {m?.space && m.space.limit > 0 && m.space.total >= m.space.limit && (
         <p className="settings-muted">{t(admin ? 'settings.storage.fullHelp' : 'settings.storage.fullHelpMember')}</p>
+      )}
+      {m && usesOrganization(m.quota_sources) && (
+        <p className="settings-muted">{t('settings.storage.organizationLimit')}</p>
       )}
       {m && m.quota.workspace > 0 && (
         <p className="settings-muted">{t('settings.storage.workspaceQuota', { limit: f.bytes(m.quota.workspace) })}</p>

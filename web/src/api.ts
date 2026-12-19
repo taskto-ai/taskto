@@ -813,6 +813,7 @@ export type AuditEntry = {
   action: string
   actor_id: number | null
   actor_deleted: boolean
+  actor_kind: 'user' | 'provisioning'
   target_deleted: boolean
   actor: { name: string; email: string } | null
   target_type: string
@@ -1441,6 +1442,85 @@ export type CapacityReport = {
 }
 export const capacityPath = (workspace: number) => `${ws(workspace)}/capacity`
 
+export type UsagePrice = {
+  engine: string
+  model: string
+  input: string | null
+  output: string | null
+  cache_read: string | null
+  cache_write: string | null
+}
+export type UsagePriceVersion = {
+  version: number
+  currency: string
+  effective_from: string
+  created_at: string
+  models: number
+}
+export type UsagePrices = {
+  version: number
+  currency: string
+  effective_from: string
+  created_at: string
+  prices: UsagePrice[]
+  history: UsagePriceVersion[]
+  defaults: UsageDefaultPrices
+}
+export type UsageDefaultPrices = {
+  currency: string
+  checked: string
+  prices: UsagePrice[]
+}
+export type UsagePricesChange = {
+  version: number
+  currency: string
+  effective_from: string
+  prices: UsagePrice[]
+}
+export type UsagePriceSource = 'workspace' | 'default'
+export type UsageUnpricedReason = 'unknown_model' | 'unpriced_model' | 'unreported_count'
+export type UsageEstimatePerson = {
+  user_id: number | null
+  name: string
+  member: boolean
+  month: string
+  estimated_cost: string
+  priced_rows: number
+  priced_turns: number
+  unpriced_rows: number
+  unpriced_turns: number
+}
+export type UsageUnpricedGroup = {
+  engine: string
+  model: string | null
+  reason: UsageUnpricedReason
+  rows: number
+  turns: number
+}
+export type UsagePricedGroup = {
+  engine: string
+  model: string
+  price_source: UsagePriceSource
+  rows: number
+  turns: number
+  estimated_cost: string
+}
+export type UsageEstimate = {
+  currency: string
+  from: string
+  to: string
+  estimated_cost: string
+  priced_rows: number
+  priced_turns: number
+  default_rows: number
+  unpriced_rows: number
+  unpriced_turns: number
+  people: UsageEstimatePerson[]
+  priced: UsagePricedGroup[]
+  unpriced: UsageUnpricedGroup[]
+}
+export const usagePricesPath = (workspace: number) => `${ws(workspace)}/usage-prices`
+
 export type WorkspaceDirectoryEntry = {
   name: string
   created_at: string
@@ -1558,8 +1638,15 @@ export type SpaceUsage = {
   total: number
   limit: number
 }
-export type StorageReport = { quota: StorageLimits; total: number; spaces: SpaceUsage[] }
-export type MyStorage = { quota: StorageLimits; space: SpaceUsage | null }
+export type StorageSource = 'server' | 'organization'
+export type StorageSources = { workspace: StorageSource; user: StorageSource }
+export type StorageReport = {
+  quota: StorageLimits
+  quota_sources: StorageSources
+  total: number
+  spaces: SpaceUsage[]
+}
+export type MyStorage = { quota: StorageLimits; quota_sources: StorageSources; space: SpaceUsage | null }
 export const usagePath = (workspace: number) => `${ws(workspace)}/usage`
 
 export const exportPath = (workspace: number) => `${ws(workspace)}/export`

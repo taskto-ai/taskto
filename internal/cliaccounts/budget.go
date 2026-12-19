@@ -14,8 +14,9 @@ func (s *Service) reserveTurn(ctx context.Context, p conversations.Principal, c 
 	if s.budget == nil {
 		return nil, nil
 	}
-	if c.cli() != cli {
-		model = "default"
-	}
-	return s.budget.Reserve(ctx, budgets.Turn{Workspace: p.Workspace, User: p.User, Engine: string(c.cli()), Model: model, Funding: fundingOfChoice(c)})
+	return s.budget.Reserve(ctx, budgets.Turn{Workspace: p.Workspace, User: p.User, Engine: string(c.cli()), Model: c.modelFor(cli, model), Funding: fundingOfChoice(c)})
+}
+
+func budgetNotice() cliworker.Event {
+	return cliworker.Event{Type: cliworker.EventNotice, Code: cliworker.NoticeBudgetExceeded, Text: "it did not continue on this workspace's account: your monthly spending limit is reached"}
 }

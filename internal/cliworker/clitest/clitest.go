@@ -51,6 +51,7 @@ type Scenario struct {
 	Usage            string    `json:"usage,omitempty"`
 	UsageSleepMS     int       `json:"usage_sleep_ms,omitempty"`
 	Models           string    `json:"models,omitempty"`
+	Reports          string    `json:"reports,omitempty"`
 	Tool             *ToolUse  `json:"tool,omitempty"`
 	Probes           []string  `json:"probes,omitempty"`
 	RecordsDir       string    `json:"records_dir,omitempty"`
@@ -568,7 +569,7 @@ func (f *fake) streamTurn(prompt, session string, resume bool) int {
 		f.emit(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": err.Error(), "session_id": session})
 		return 1
 	}
-	f.emit(map[string]any{"type": "system", "subtype": "init", "session_id": session, "cwd": mustWD(), "model": "fake"})
+	f.emit(map[string]any{"type": "system", "subtype": "init", "session_id": session, "cwd": mustWD(), "model": f.scenario.Reports})
 	f.garbage()
 	if !f.signedIn() {
 		for attempt := 1; attempt <= 10; attempt++ {
@@ -614,7 +615,7 @@ func (f *fake) streamTurn(prompt, session string, resume bool) int {
 	if len(prompts) > 1 {
 		answer += fmt.Sprintf(" (turn %d of this session)", len(prompts))
 	}
-	f.emit(map[string]any{"type": "assistant", "session_id": session, "parent_tool_use_id": nil, "message": map[string]any{"role": "assistant",
+	f.emit(map[string]any{"type": "assistant", "session_id": session, "parent_tool_use_id": nil, "message": map[string]any{"role": "assistant", "model": f.scenario.Reports,
 		"usage": map[string]any{"input_tokens": 7, "output_tokens": 5, "cache_read_input_tokens": 2, "cache_creation_input_tokens": 1},
 		"content": []any{
 			map[string]any{"type": "thinking", "thinking": "thinking about it"},

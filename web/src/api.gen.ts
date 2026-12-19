@@ -804,6 +804,12 @@ export type AuthOrganization = {
   created_at: string
 }
 
+export type AuthOrganizationDefaults = {
+  storage_quota_workspace: number
+  storage_quota_user: number
+  workspace_creation: string
+}
+
 export type AuthOrganizationWorkspace = {
   id: number
   name: string
@@ -938,12 +944,14 @@ export type BudgetOverview = {
   resets: string
   default: string | null
   people: BudgetsPerson[]
+  truncated: boolean
 }
 
 export type BudgetsPerson = {
   user_id: number
   name: string
   cap: string | null
+  unlimited: boolean
   effective_cap: string | null
   spent: string
   priced_turns: number
@@ -1972,6 +1980,7 @@ export type OrganizationMembers = {
 
 export type OrganizationState = {
   organization: AuthOrganization | null
+  defaults: AuthOrganizationDefaults | null
   workspaces: AuthOrganizationWorkspace[]
   admins: OrganizationAdmin[]
 }
@@ -2895,9 +2904,11 @@ export type UsageEstimate = {
   estimated_cost: string
   priced_rows: number
   priced_turns: number
+  default_rows: number
   unpriced_rows: number
   unpriced_turns: number
   people: UsagepricesPerson[]
+  priced: UsagepricesPricedGroup[]
   unpriced: UsagepricesUnpricedGroup[]
 }
 
@@ -2908,12 +2919,19 @@ export type UsagePrices = {
   created_at: string
   prices: UsagepricesPrice[]
   history: UsagepricesVersion[]
+  defaults: UsagepricesDefaultPrices
 }
 
 export type UsagePricesChange = {
   version: number
   currency: string
   effective_from: string
+  prices: UsagepricesPrice[]
+}
+
+export type UsagepricesDefaultPrices = {
+  currency: string
+  checked: string
   prices: UsagepricesPrice[]
 }
 
@@ -2936,6 +2954,15 @@ export type UsagepricesPrice = {
   output: string | null
   cache_read: string | null
   cache_write: string | null
+}
+
+export type UsagepricesPricedGroup = {
+  engine: string
+  model: string
+  price_source: string
+  rows: number
+  turns: number
+  estimated_cost: string
 }
 
 export type UsagepricesUnpricedGroup = {

@@ -13,6 +13,7 @@ func (s *Service) organizationRoutes(mux *http.ServeMux) {
 	const base = "/api/workspaces/{workspace}/organization"
 	mux.Handle("GET "+base, s.RequireOperator(http.HandlerFunc(s.handleOrganization)))
 	mux.Handle("POST "+base, s.RequireOperator(http.HandlerFunc(s.handleCreateOrganization)))
+	mux.Handle("PATCH "+base+"/defaults", s.RequireOperator(http.HandlerFunc(s.handleChangeOrganizationDefaults)))
 	mux.Handle("PUT "+base+"/workspaces/{target}", s.RequireOperator(http.HandlerFunc(s.handleAddOrganizationWorkspace)))
 	mux.Handle("DELETE "+base+"/workspaces/{target}", s.RequireOperator(http.HandlerFunc(s.handleRemoveOrganizationWorkspace)))
 	mux.Handle("POST "+base+"/admins", s.RequireOperator(http.HandlerFunc(s.handleGrantOrganizationAdmin)))
@@ -124,4 +125,27 @@ func (s *Service) handleRemoveOrganizationAdmin(w http.ResponseWriter, r *http.R
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Service) handleChangeOrganizationDefaults(w http.ResponseWriter, r *http.Request) {
+	var req OrganizationDefaultsChange
+	if !readJSON(w, r, &req) {
+		return
+	}
+	if field := req.invalidField(); field != "" || req.empty() {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeOrganizationDefaults,
+			"the organization's defaults are a storage quota in bytes, 0 for none, and a workspace creation mode of anyone, admins or off",
+			apierr.Params{"field": field})
+		return
+	}
+	if err := s.changeOrganizationDefaults(r.Context(), req); err != nil {
+		s.failOrganization(w, r, err)
+		return
+	}
+	state, err := s.organizationState(r.Context())
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, state)
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/schedule"
 )
@@ -324,14 +325,14 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 	defer cancel()
 	held, err := s.reserveTurn(ctx, w.Principal, plan.Model)
 	if isBudgetExceeded(err) {
-		return ErrInactive
+		return s.endWaitOverBudget(ctx, j, w)
 	}
 	if err != nil {
 		return err
 	}
-	handedOff := false
+	mayRun := false
 	defer func() {
-		if !handedOff {
+		if !mayRun {
 			held.Release(ctx)
 		}
 	}()
@@ -372,15 +373,28 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 	if err != nil {
 		cause := err
 		if sub, err = s.continueOutcome(ctx, rt, sent, cause); err != nil {
+			mayRun = !definitelyRefused(cause)
 			return s.afterRefusedWait(ctx, j, w, a.id, cause, err)
 		}
 	}
+	mayRun = true
 	if err := s.underClaim(ctx, j, func(tx *sql.Tx) error { return s.cancelJob(ctx, tx, j) }); err != nil {
 		return err
 	}
-	handedOff = true
 	s.admitAttempt(context.WithoutCancel(ctx), rt, a, sub)
 	return nil
+}
+
+func (s *Service) endWaitOverBudget(ctx context.Context, j schedule.Job, w LimitWait) error {
+	return s.underClaim(ctx, j, func(tx *sql.Tx) error {
+		if w.Run == 0 {
+			return w.notify(ctx, tx)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE routine_runs SET error_code = ? WHERE id = ? AND state = 'running' AND error_code = ''`, string(apierr.CodeRoutineBudgetHit), w.Run); err != nil {
+			return err
+		}
+		return s.cancelJob(ctx, tx, j)
+	})
 }
 
 func (s *Service) afterRefusedWait(ctx context.Context, j schedule.Job, w LimitWait, attempt string, cause, err error) error {

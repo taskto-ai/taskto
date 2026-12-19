@@ -141,3 +141,25 @@ func TestASaveWithoutAListOfPricesIsRefusedAndAnEmptyListClearsTheTable(t *testi
 		t.Fatalf("an empty list = %d %v", code, cleared)
 	}
 }
+
+func TestTheShippedDefaultsPriceUsageAndTheReplySaysWhichRowsUsedThem(t *testing.T) {
+	s := newStack(t)
+	s.exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns)
+		VALUES (?, ?, strftime('%Y-%m-%d', 'now'), 'cli', 'claude', 'claude-opus-5-5', '', 1000000, 1000000, 0, 0, 2)`, s.bob.id, s.one)
+	code, table := s.browser(s.alice.cookie, http.MethodGet, s.pricesPath(s.one, ""), nil)
+	defaults, _ := table["defaults"].(map[string]any)
+	if code != http.StatusOK || id(table["version"]) != 0 || defaults["currency"] != "USD" || defaults["checked"] == "" || len(defaults["prices"].([]any)) == 0 || len(table["prices"].([]any)) != 0 {
+		t.Fatalf("defaults are offered beside an empty table: %d %v", code, table)
+	}
+	code, got := s.browser(s.alice.cookie, http.MethodGet, s.pricesPath(s.one, "/estimate"), nil)
+	priced, _ := got["priced"].([]any)
+	if code != http.StatusOK || got["estimated_cost"] != "24" || id(got["default_rows"]) != 1 || len(priced) != 1 {
+		t.Fatalf("estimate = %d %v", code, got)
+	}
+	if row := priced[0].(map[string]any); row["price_source"] != "default" || row["engine"] != "claude" || row["model"] != "claude-opus-5-5" {
+		t.Fatalf("priced row = %v", row)
+	}
+	if code, other := s.browser(s.alice.cookie, http.MethodGet, s.pricesPath(s.two, "/estimate"), nil); code != http.StatusOK || len(other["priced"].([]any)) != 0 {
+		t.Fatalf("workspace two's estimate shows another workspace's usage: %d %v", code, other)
+	}
+}

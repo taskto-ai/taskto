@@ -616,6 +616,12 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 	var total cliworker.Tokens
 	var last *cliworker.Tokens
 	engine := t.Spec().CLI
+	var held []*budgets.Reservation
+	defer func() {
+		for _, h := range held {
+			h.Release(ctx)
+		}
+	}()
 	for n := 0; ; n++ {
 		before, known := s.choiceOf(ctx, p, t.Spec())
 		if known {
@@ -661,6 +667,10 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		}
 		if !found && !req.Pinned && req.Account == "" && !syntheticEnd(t) {
 			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
+			if res.reserved != nil {
+				held = append(held, res.reserved)
+				res.reserved = nil
+			}
 			if res.hop != nil && s.isStopped(id) {
 				res.hop = nil
 			}
@@ -671,6 +681,9 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 				if c, ok := s.choiceOf(ctx, p, t.Spec()); ok && known && c.waitKey() == before.waitKey() && c.row.pin() == s.turnPin(ctx, p.User, t.Spec()) {
 					s.waitAfterLimit(ctx, p, req, c, rev)
 				}
+			}
+			if res.refused {
+				out.write(budgetNotice())
 			}
 			s.finish(out, res, total, last, offset)
 			return
@@ -686,11 +699,14 @@ type passed struct {
 	last     int
 	limited  bool
 	model    string
+	reported string
 	text     string
 	tokens   cliworker.Tokens
 	call     *cliworker.Tokens
 	hasUsage bool
 	hop      *modelHop
+	reserved *budgets.Reservation
+	refused  bool
 }
 
 func spent(total cliworker.Tokens) *cliworker.Tokens {
@@ -725,7 +741,7 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 			s.wg.Add(1)
 			go func() {
 				defer s.wg.Done()
-				s.drain(record, p, t, seen, at, res.tokens, res.hasUsage, res.model)
+				s.drain(record, p, t, seen, at, res)
 			}()
 			return res, false
 		}
@@ -741,6 +757,9 @@ func (s *Service) pass(ctx context.Context, out *eventWriter, p conversations.Pr
 				}
 				if e.Last != nil {
 					res.call = e.Last
+				}
+				if e.Model != "" {
+					res.reported = e.Model
 				}
 				for _, l := range e.Limits {
 					if l.ReachedFor(spec.CLI, res.model) {
@@ -780,13 +799,20 @@ func (s *Service) recordTokens(ctx context.Context, p conversations.Principal, t
 	}
 	spec := t.Spec()
 	entry := usage.Entry{
-		User: p.User, Workspace: p.Workspace, Source: usage.SourceCLI, Engine: string(spec.CLI), Model: usableModel(res.model), Funding: s.fundingOf(ctx, p, t),
+		User: p.User, Workspace: p.Workspace, Source: usage.SourceCLI, Engine: string(spec.CLI), Model: res.recordedModel(), Funding: s.fundingOf(ctx, p, t),
 		Input: res.tokens.Input, Output: res.tokens.Output, CacheRead: res.tokens.CacheRead, CacheWrite: res.tokens.CacheWrite,
 		Turns: 1, At: time.Now(), Turn: spec.ID,
 	}
 	if err := usage.Record(ctx, s.db, entry); err != nil {
 		slog.ErrorContext(ctx, "cli turn: recording token usage", "conversation", p.Conversation, "err", err)
 	}
+}
+
+func (r passed) recordedModel() string {
+	if r.reported != "" && usage.ValidModel(r.reported) {
+		return r.reported
+	}
+	return usableModel(r.model)
 }
 
 func usableModel(model string) string {
@@ -919,6 +945,22 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		slog.WarnContext(ctx, "cli turn: not switching, the model was not left as this turn found it", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
+	reserved, err := s.reserveTurn(ctx, p, next, req.CLI, req.Model)
+	if err != nil {
+		if _, exceeded := budgets.AsExceeded(err); exceeded {
+			slog.InfoContext(ctx, "cli turn: not switching, the monthly spending cap is reached", "conversation", p.Conversation)
+			res.refused = true
+		} else {
+			slog.ErrorContext(ctx, "cli turn: reserving for the next account", "conversation", p.Conversation, "err", err)
+		}
+		return nil, ""
+	}
+	kept := false
+	defer func() {
+		if !kept {
+			reserved.Release(ctx)
+		}
+	}()
 	tn, err := s.start(ctx, p, req, nextID, next, note)
 	if err != nil {
 		slog.ErrorContext(ctx, "cli turn: switching", "conversation", p.Conversation, "err", err)
@@ -943,6 +985,8 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	s.mu.Lock()
 	s.switches[nextID] = notice
 	s.mu.Unlock()
+	kept = true
+	res.reserved = reserved
 	return tn, notice
 }
 
@@ -1374,7 +1418,7 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at
 	}
 }
 
-func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, tokens cliworker.Tokens, hasUsage bool, model string) {
+func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, seen int, at pin, res passed) {
 	defer func() {
 		if t.Spec().Proxy != nil {
 			s.mu.Lock()
@@ -1413,12 +1457,17 @@ func (s *Service) drain(ctx context.Context, p conversations.Principal, t Turn, 
 			seen = e.Seq
 			e = s.seen(t.Spec(), e)
 			s.recordEvent(ctx, p, at, t.Spec().ID, e)
-			if e.Type == cliworker.EventUsage && e.Tokens != nil {
-				tokens = tokens.Plus(*e.Tokens)
-				hasUsage = true
+			if e.Type == cliworker.EventUsage {
+				if e.Tokens != nil {
+					res.tokens = res.tokens.Plus(*e.Tokens)
+					res.hasUsage = true
+				}
+				if e.Model != "" {
+					res.reported = e.Model
+				}
 			}
 			if e.Type == cliworker.EventDone {
-				s.recordTokens(ctx, p, t, passed{tokens: tokens, hasUsage: hasUsage, model: model})
+				s.recordTokens(ctx, p, t, res)
 				s.finishFiles(ctx, p, t.Spec())
 			}
 		}

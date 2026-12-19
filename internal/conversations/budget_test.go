@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -185,7 +186,7 @@ func TestAContinueOverTheCapIsRefusedAndMakesNoAttempt(t *testing.T) {
 	}
 }
 
-func TestALimitWaitOverTheCapIsDroppedAndNeverResumes(t *testing.T) {
+func TestARoutineLimitWaitOverTheCapEndsVisiblyWithTheBudgetCodeAndNeverResumes(t *testing.T) {
 	r := newRoutineWait(t)
 	r.spendCap(r.ws, r.owner.id, r.owner.id, r.provider, "1", 1_000_000, usage.FundingWorkspaceKey)
 	r.arm()
@@ -195,6 +196,133 @@ func TestALimitWaitOverTheCapIsDroppedAndNeverResumes(t *testing.T) {
 	}
 	if n := r.countRows(`SELECT count(*) FROM usage_budget_reservations`); n != 0 {
 		t.Fatalf("%d reservations held", n)
+	}
+	if n := r.jobsOf(KindLimitWait); n != 0 {
+		t.Fatalf("%d limit waits still scheduled", n)
+	}
+	var code string
+	if err := r.db.QueryRow(`SELECT error_code FROM routine_runs WHERE id = ?`, r.run).Scan(&code); err != nil || code != string(apierr.CodeRoutineBudgetHit) {
+		t.Fatalf("the run's code = %q, %v, want %s for the routines' watch to end it with", code, err, apierr.CodeRoutineBudgetHit)
+	}
+}
+
+func TestAConversationLimitWaitOverTheCapNotifiesTheOwnerAndNeverResumes(t *testing.T) {
+	a, w, _ := limitEnv(t)
+	provider := a.fundedProvider(a.ws)
+	model := agentrt.ModelRef{Provider: provider, ModelID: "m1"}
+	a.useModel(a.agent, model)
+	w.Model = model
+	a.spendCap(a.ws, a.owner.id, a.owner.id, provider, "1", 1_000_000, usage.FundingWorkspaceKey)
+	if err := a.svc.WaitForLimit(t.Context(), w); err != nil {
+		t.Fatal(err)
+	}
+	a.clock.advance(2 * time.Hour)
+	a.sch.RunDue(t.Context())
+	if got := a.rt.continueCalls; got != 0 {
+		t.Fatalf("a wait resumed %d times over the cap", got)
+	}
+	if n := a.countRows(`SELECT count(*) FROM notifications WHERE kind = 'limit_wait_ended' AND user_id = ?`, w.User); n != 1 {
+		t.Fatalf("%d notifications for the ended wait, want 1", n)
+	}
+	if n := a.countRows(`SELECT count(*) FROM scheduled_jobs WHERE state = 'pending'`); n != 0 {
+		t.Fatalf("%d jobs still pending", n)
+	}
+	if n := a.countRows(`SELECT count(*) FROM usage_budget_reservations`); n != 0 {
+		t.Fatalf("%d reservations held", n)
+	}
+}
+
+func (e *env) fundedSend(owner *client, ws int64) (conversation int64) {
+	e.t.Helper()
+	c := owner.create(ws, nil)
+	provider := e.fundedProvider(ws)
+	e.spendCap(ws, owner.id, owner.id, provider, "100", 1_000_000, usage.FundingWorkspaceKey)
+	e.useModel(c.agentIDForTest(e.t, e), agentrt.ModelRef{Provider: provider, ModelID: "m1"})
+	return c.ID
+}
+
+func (e *env) reservations() int {
+	e.t.Helper()
+	return e.countRows(`SELECT count(*) FROM usage_budget_reservations`)
+}
+
+func TestASendWhoseTurnCannotBeAwaitedKeepsItsReservationToExpire(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	id := e.fundedSend(owner, ws)
+	e.rt.mu.Lock()
+	e.rt.waitErr = errors.New("connection reset")
+	e.rt.mu.Unlock()
+	owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", id)), map[string]any{"content": "hello"})
+	e.svc.background.Wait()
+	if got := e.reservations(); got != 1 {
+		t.Fatalf("%d reservations after a wait that failed, want the turn's still held", got)
+	}
+}
+
+func TestASendWhoseOutcomeIsUnknownKeepsItsReservationAndADefiniteRefusalReleasesIt(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	id := e.fundedSend(owner, ws)
+	send := path(ws, fmt.Sprintf("/%d/messages", id))
+	e.rt.mu.Lock()
+	e.rt.submitErr = &agentrt.StatusError{Code: http.StatusConflict, Message: "refused", Reason: "busy"}
+	e.rt.mu.Unlock()
+	owner.do(http.MethodPost, send, map[string]any{"content": "hello"})
+	if got := e.reservations(); got != 0 {
+		t.Fatalf("%d reservations after a refused send, want none", got)
+	}
+	e.rt.mu.Lock()
+	e.rt.submitErr = errors.New("connection reset")
+	e.rt.mu.Unlock()
+	owner.do(http.MethodPost, send, map[string]any{"content": "hello"})
+	if got := e.reservations(); got != 1 {
+		t.Fatalf("%d reservations after a send whose outcome is unknown, want the turn's still held", got)
+	}
+}
+
+func TestAContinueWhoseTurnCannotBeAwaitedKeepsItsReservationAndASettledOneReleasesIt(t *testing.T) {
+	a := newAttemptEnv(t)
+	provider := a.fundedProvider(a.ws)
+	a.spendCap(a.ws, a.owner.id, a.owner.id, provider, "100", 1_000_000, usage.FundingWorkspaceKey)
+	a.runnable = append(a.runnable, providersChoice(provider))
+	proceed := func() {
+		t.Helper()
+		rec := a.owner.do(http.MethodPost, path(a.ws, fmt.Sprintf("/%d/continue", a.c.ID)), a.continueBody(provider, "m1", 1))
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body)
+		}
+		a.svc.background.Wait()
+	}
+	proceed()
+	if got := a.reservations(); got != 0 {
+		t.Fatalf("%d reservations after a settled continue, want none", got)
+	}
+	a.rt.mu.Lock()
+	a.rt.waitErr = errors.New("connection reset")
+	a.rt.mu.Unlock()
+	a.exec(`DELETE FROM continue_attempts`)
+	proceed()
+	if got := a.reservations(); got != 1 {
+		t.Fatalf("%d reservations after a wait that failed, want the turn's still held", got)
+	}
+}
+
+func TestAStartWhoseSubmissionCannotBeRecordedKeepsTheReservationOfTheTurnThatRuns(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	provider := e.fundedProvider(ws)
+	e.spendCap(ws, owner.id, owner.id, provider, "100", 1_000_000, usage.FundingWorkspaceKey)
+	e.exec(`CREATE TRIGGER refuse_submission BEFORE UPDATE OF origin_submission ON conversations BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	_, err := e.svc.Start(context.Background(), Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "app", Key: "app:1"}, Title: "T", Prompt: "go", Model: agentrt.ModelRef{Provider: provider, ModelID: "m1"}})
+	if err == nil {
+		t.Fatal("the start succeeded, want the failing record to surface")
+	}
+	if e.submitted() != 1 {
+		t.Fatalf("%d prompts submitted, want the turn to have run", e.submitted())
+	}
+	if got := e.reservations(); got != 1 {
+		t.Fatalf("%d reservations, want the running turn's still held", got)
 	}
 }
 
@@ -212,4 +340,50 @@ func TestAChildOverTheCapFailsAndNothingIsSubmitted(t *testing.T) {
 	}
 	f.tick()
 	f.expect(id, "failed")
+}
+
+func TestAContinueAdmittedOnAnotherModelReservesForTheModelItRuns(t *testing.T) {
+	a := newAttemptEnv(t)
+	requested := a.fundedProvider(a.ws)
+	a.exec(`INSERT INTO provider_accounts(workspace_id,name,display_name,kind,base_url,api_key,models) VALUES(?,'alt','Alt','openai-compatible','https://models.example.com/v1',x'0102030405060708','[]')`, a.ws)
+	admitted := fmt.Sprintf("ws%d-alt", a.ws)
+	one, five := "1", "5"
+	prices := usageprices.New(a.db)
+	if _, err := prices.Replace(context.Background(), a.ws, a.owner.id, usageprices.Change{Currency: "USD", Prices: []usageprices.Price{
+		{Engine: requested, Model: "m1", Input: &one, Output: &one},
+		{Engine: admitted, Model: "m1", Input: &five, Output: &five},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	gate := budgets.New(a.db, prices)
+	if err := gate.SetCap(context.Background(), a.ws, a.owner.id, &a.owner.id, "100"); err != nil {
+		t.Fatal(err)
+	}
+	a.svc.SetBudgets(gate)
+	boundOf := func(provider string) int64 {
+		t.Helper()
+		held, err := gate.Reserve(context.Background(), budgets.Turn{Workspace: a.ws, User: a.owner.id, Engine: provider, Model: "m1", Funding: usage.FundingWorkspaceKey})
+		if err != nil || held == nil {
+			t.Fatal(held, err)
+		}
+		defer held.Release(context.Background())
+		return int64(a.countRows(`SELECT amount FROM usage_budget_reservations`))
+	}
+	wantRequested, wantAdmitted := boundOf(requested), boundOf(admitted)
+	if wantRequested == wantAdmitted {
+		t.Fatal("the two models have the same bound")
+	}
+	a.runnable = append(a.runnable, providersChoice(requested))
+	a.rt.mu.Lock()
+	a.rt.waitErr = errors.New("connection reset")
+	a.rt.admitsOn = &agentrt.ModelRef{Provider: admitted, ModelID: "m1"}
+	a.rt.mu.Unlock()
+	rec := a.owner.do(http.MethodPost, path(a.ws, fmt.Sprintf("/%d/continue", a.c.ID)), a.continueBody(requested, "m1", 1))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	a.svc.background.Wait()
+	if got := int64(a.countRows(`SELECT amount FROM usage_budget_reservations`)); a.reservations() != 1 || got != wantAdmitted {
+		t.Fatalf("held %d in %d reservations, want one of %d for the admitted model, not %d for the requested one", got, a.reservations(), wantAdmitted, wantRequested)
+	}
 }

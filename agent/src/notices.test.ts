@@ -11,7 +11,7 @@ describe('noticeText', () => {
   })
 
   it('translates the policy refusals of a CLI turn', () => {
-    for (const code of ['agent_tool_denied', 'agent_antigravity_denied']) {
+    for (const code of ['agent_tool_denied', 'agent_antigravity_denied', 'budget_exceeded']) {
       const portuguese = noticeText(code, 'pt-BR', 'plain')
       expect(portuguese).not.toBe('plain')
       expect(noticeText(code, 'en', 'plain')).not.toBe(portuguese)

@@ -94,7 +94,7 @@ type querier interface {
 }
 
 func capOf(ctx context.Context, q querier, workspace, user int64) (int64, bool, error) {
-	var micro int64
+	var micro sql.NullInt64
 	err := q.QueryRowContext(ctx, `SELECT cap_micro FROM usage_budgets WHERE workspace_id = ? AND user_id = ?`, workspace, user).Scan(&micro)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = q.QueryRowContext(ctx, `SELECT cap_micro FROM usage_budgets WHERE workspace_id = ? AND user_id IS NULL`, workspace).Scan(&micro)
@@ -102,14 +102,17 @@ func capOf(ctx context.Context, q querier, workspace, user int64) (int64, bool, 
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}
-	return micro, err == nil, err
+	return micro.Int64, err == nil && micro.Valid, err
+}
+
+func sweepExpired(ctx context.Context, q querier, now time.Time) error {
+	_, err := q.ExecContext(ctx, `DELETE FROM usage_budget_reservations WHERE expires_at <= ?`, now.Format(timeFormat))
+	return err
 }
 
 func reservedFor(ctx context.Context, q querier, workspace, user int64, now time.Time) (*big.Int, error) {
-	if _, err := q.ExecContext(ctx, `DELETE FROM usage_budget_reservations WHERE expires_at <= ?`, now.Format(timeFormat)); err != nil {
-		return nil, err
-	}
-	rows, err := q.QueryContext(ctx, `SELECT amount FROM usage_budget_reservations WHERE workspace_id = ? AND user_id = ?`, workspace, user)
+	rows, err := q.QueryContext(ctx, `SELECT amount FROM usage_budget_reservations WHERE workspace_id = ? AND user_id = ? AND expires_at > ?`,
+		workspace, user, now.Format(timeFormat))
 	if err != nil {
 		return nil, err
 	}
@@ -140,12 +143,19 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := sweepExpired(ctx, tx, now); err != nil {
+		return nil, err
+	}
 	micro, capped, err := capOf(ctx, tx, t.Workspace, t.User)
 	if err != nil || !capped {
-		return nil, err
+		return s.commitWithout(tx, err)
 	}
 	bound, priced, err := s.prices.TurnBound(ctx, tx, t.Workspace, now, t.Engine, t.Model, ReservedInputTokens, ReservedOutputTokens)
 	if err != nil || !priced {
+		return s.commitWithout(tx, err)
+	}
+	held, err := amountOf(bound)
+	if err != nil {
 		return nil, err
 	}
 	spend, err := s.prices.WorkspacePaidMonth(ctx, tx, t.Workspace, t.User, now)
@@ -162,7 +172,7 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 		return nil, &ExceededError{Cap: currency.FormatPrice(micro), Currency: spend.Currency, Resets: usageprices.MonthStart(now).AddDate(0, 1, 0).Format(dayFormat)}
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO usage_budget_reservations (workspace_id, user_id, amount, expires_at) VALUES (?, ?, ?, ?)`,
-		t.Workspace, t.User, bound.Int64(), now.Add(ReservationTTL).Format(timeFormat))
+		t.Workspace, t.User, held, now.Add(ReservationTTL).Format(timeFormat))
 	if err != nil {
 		return nil, err
 	}
@@ -174,6 +184,20 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 		return nil, err
 	}
 	return &Reservation{s: s, id: id, workspace: t.Workspace, user: t.User}, nil
+}
+
+func amountOf(bound *big.Int) (int64, error) {
+	if !bound.IsInt64() {
+		return 0, errors.New("budgets: the turn bound is out of range")
+	}
+	return bound.Int64(), nil
+}
+
+func (s *Service) commitWithout(tx *sql.Tx, err error) (*Reservation, error) {
+	if err != nil {
+		return nil, err
+	}
+	return nil, tx.Commit()
 }
 
 func (s *Service) SetCap(ctx context.Context, workspace, actor int64, user *int64, amount string) error {
@@ -201,7 +225,35 @@ func (s *Service) SetCap(ctx context.Context, workspace, actor int64, user *int6
 	}
 	if err := audit.Record(ctx, tx, audit.Event{
 		Workspace: workspace, Actor: actor, Action: audit.UsageBudgetChanged, TargetType: target.kind, Target: target.id,
-		Details: audit.Details{"workspace_default": user == nil, "currency": code, "cleared": false},
+		Details: audit.Details{"workspace_default": user == nil, "currency": code, "cleared": false, "unlimited": false},
+	}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) SetUnlimited(ctx context.Context, workspace, actor, user int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	code, err := s.priceCurrency(ctx, tx, workspace)
+	if err != nil {
+		return err
+	}
+	target, err := s.target(ctx, tx, workspace, &user)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO usage_budgets (workspace_id, user_id, cap_micro, updated_at) VALUES (?, ?, NULL, ?)
+		ON CONFLICT (workspace_id, ifnull(user_id, 0)) DO UPDATE SET cap_micro = NULL, updated_at = excluded.updated_at`,
+		workspace, user, s.now().UTC().Format(timeFormat)); err != nil {
+		return err
+	}
+	if err := audit.Record(ctx, tx, audit.Event{
+		Workspace: workspace, Actor: actor, Action: audit.UsageBudgetChanged, TargetType: target.kind, Target: target.id,
+		Details: audit.Details{"workspace_default": false, "currency": code, "cleared": false, "unlimited": true},
 	}); err != nil {
 		return err
 	}
@@ -231,7 +283,7 @@ func (s *Service) ClearCap(ctx context.Context, workspace, actor int64, user *in
 	}
 	if err := audit.Record(ctx, tx, audit.Event{
 		Workspace: workspace, Actor: actor, Action: audit.UsageBudgetChanged, TargetType: target.kind, Target: target.id,
-		Details: audit.Details{"workspace_default": user == nil, "currency": code, "cleared": true},
+		Details: audit.Details{"workspace_default": user == nil, "currency": code, "cleared": true, "unlimited": false},
 	}); err != nil {
 		return err
 	}
