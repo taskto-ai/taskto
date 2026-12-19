@@ -36,6 +36,7 @@ type OrganizationAdmin struct {
 
 type OrganizationState struct {
 	Organization *Organization           `json:"organization"`
+	Defaults     *OrganizationDefaults   `json:"defaults"`
 	Workspaces   []OrganizationWorkspace `json:"workspaces" apitypes:"nonnull"`
 	Admins       []OrganizationAdmin     `json:"admins" apitypes:"nonnull"`
 }
@@ -64,6 +65,11 @@ func (s *Service) organizationState(ctx context.Context) (OrganizationState, err
 		return OrganizationState{}, err
 	}
 	state.Organization = &o
+	defaults, err := organizationDefaultsOf(ctx, s.db, o.ID)
+	if err != nil {
+		return OrganizationState{}, err
+	}
+	state.Defaults = &defaults
 	rows, err := s.db.QueryContext(ctx, `SELECT w.id, w.name, ow.workspace_id IS NOT NULL
 		FROM workspaces w LEFT JOIN organization_workspaces ow ON ow.workspace_id = w.id AND ow.organization_id = ?
 		ORDER BY w.id`, o.ID)

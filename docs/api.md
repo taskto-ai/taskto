@@ -8034,11 +8034,12 @@ an admin of. Every reply is `no-store`.
     {"id": 1, "name": "One", "in_organization": true},
     {"id": 2, "name": "Finance", "in_organization": false}
   ],
+  "defaults": {"storage_quota_workspace": 0, "storage_quota_user": 0, "workspace_creation": "anyone"},
   "admins": [{"user_id": 3, "name": "Dana", "email": "dana@example.com", "granted_at": "2026-12-18T09:05:00.000Z"}]
 }
 ```
 
-`organization` is `null` (with `workspaces` and `admins` `[]`) while the server has none. `workspaces` lists
+`organization` and `defaults` are `null` (with `workspaces` and `admins` `[]`) while the server has no organization. `defaults` are the organization's [defaults](#patch-apiworkspacesworkspaceorganizationdefaults). `workspaces` lists
 every workspace of the server with its id, name and whether it is in the organization, the same names the
 [workspace directory](#get-apiworkspacesworkspaceworkspace-directory) shows, so the operator can choose
 which to add.
@@ -8048,6 +8049,28 @@ which to add.
 Body `{"name": "Acme"}` (1 to 100 characters, trimmed). `201` with the reply of the `GET`. A server has one
 organization: a second is `409` `organization_exists`. A bad name is `400` `organization_name_length`.
 Audited as `organization_created`, in the setup workspace's log.
+
+#### `PATCH /api/workspaces/{workspace}/organization/defaults`
+
+The organization's defaults for the workspaces in it, set by the operator only (an org admin is `403`
+`operator_only` like any other non-operator, an access token `403` `token_refused`): they are the server's own
+resources, so the role that manages membership has no say in them. Body, every field optional and at least one
+required: `storage_quota_workspace` and `storage_quota_user` (whole bytes, `0` to `9007199254740991`, `0` for
+no default) and `workspace_creation` (`anyone`, `admins` or `off`; `anyone` adds no restriction). Fields left
+out keep their value. `200` with the reply of the `GET`; an empty body, an unknown field, a negative or
+fractional quota or an unknown mode is `400` (`organization_defaults_invalid` with the `field` in its params, or
+`invalid_json`); `404` `organization_not_found` while the server has no organization.
+
+A default never widens anything: the value in force for a workspace of the organization is the **stricter** of
+the default and the server's own setting, and a workspace outside the organization keeps the server's.
+For a quota, the smaller non-zero value wins and `0` (none) is the least strict; equal values are the server's.
+For the creation mode, `off` is stricter than `admins`, which is stricter than `anyone`: the mode applies to a
+person who is a member of at least one workspace of the organization, whichever workspace they create from, and a
+person with no membership in one is held to the server's mode alone. Both are read at the moment of the write,
+so a save applies to the next write or creation with no restart. See [quotas.md](quotas.md#organization-defaults).
+
+Audited as `organization_defaults_changed` in the setup workspace's log, in the transaction of the change, with
+the `fields` that changed and the new value of each; saving what is already there records nothing.
 
 #### `PUT` and `DELETE /api/workspaces/{workspace}/organization/workspaces/{target}`
 
@@ -8139,6 +8162,7 @@ member's private space, with its owner.
 ```json
 {
   "quota": {"workspace": 107374182400, "user": 10737418240},
+  "quota_sources": {"workspace": "server", "user": "organization"},
   "total": 123456789,
   "spaces": [
     {
@@ -8159,7 +8183,9 @@ member's private space, with its owner.
 `knowledge_versioned` is what git keeps of the space's knowledge base, every version
 included; `knowledge_unversioned` the bytes of its [unversioned files](#unversioned-files);
 `attachments` the apps' photos, thumbnails included, with the uploads on their way at the
-size they declared. `limit` is the quota of the space itself: the private space's, and `0`
+size they declared. `quota` is the limit in force for the workspace, the stricter of the server's and, for a
+workspace of the [organization](#organization), the organization's default, and `quota_sources` says where each
+one comes from, `server` or `organization`. `limit` is the quota of the space itself: the private space's, and `0`
 for a shared one, which only the workspace's quota bounds. `total` is the sum over all the
 spaces, the figure the workspace's quota is checked against. A member gets `403 admin_only`;
 someone who isn't in the workspace, `404 workspace_not_found`.
@@ -8170,7 +8196,7 @@ Any member. Their own private space in the workspace, in the same shape (`space`
 if they have none), and the quotas. It says nothing of any other member's.
 
 ```json
-{"quota": {"workspace": 0, "user": 10737418240}, "space": {"id": 4, "kind": "private", "…": "…"}}
+{"quota": {"workspace": 0, "user": 10737418240}, "quota_sources": {"workspace": "server", "user": "server"}, "space": {"id": 4, "kind": "private", "…": "…"}}
 ```
 
 ## Model price table and estimated cost

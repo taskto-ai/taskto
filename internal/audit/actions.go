@@ -162,6 +162,7 @@ const (
 	OrganizationWorkspaceRemoved = "organization_workspace_removed"
 	OrganizationAdminGranted     = "organization_admin_granted"
 	OrganizationAdminRemoved     = "organization_admin_removed"
+	OrganizationDefaultsChanged  = "organization_defaults_changed"
 
 	SCIMTokenCreated = "scim_token_created"
 	SCIMTokenRotated = "scim_token_rotated"

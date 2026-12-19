@@ -47,6 +47,7 @@
     "workspace_name_changed": "The workspace name changed. Review it and try again.",
     "organization_not_found": "This server has no organization yet.",
     "organization_exists": "This server already has an organization.",
+    "organization_defaults_invalid": "The organization’s defaults are a storage limit in bytes (0 for none) and a workspace creation mode of anyone, admins or off.",
     "organization_name_length": "An organization name needs 1 to {max} characters.",
     "org_admin_self_grant": "An org admin can’t invite themselves or change their own role. Ask the server operator or another workspace admin.",
     "workspace_name_length": "A workspace name needs 1 to {max} characters.",
