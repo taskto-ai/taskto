@@ -502,6 +502,11 @@ const (
 	CodeSCIMTokenChanged                  Code = "scim_token_changed"
 	CodeSCIMRateLimited                   Code = "scim_rate_limited"
 	CodeSCIMTooLarge                      Code = "scim_too_large"
+	CodeSCIMUserNotFound                  Code = "scim_user_not_found"
+	CodeSCIMUserExists                    Code = "scim_user_exists"
+	CodeSCIMLastAdmin                     Code = "scim_last_admin"
+	CodeSCIMInvalid                       Code = "scim_invalid"
+	CodeSCIMProviderRequired              Code = "scim_provider_required"
 
 	CodeUpdateRequestUnsupported Code = "update_request_unsupported"
 	CodeUpdateChannelOff         Code = "update_channel_off"

@@ -215,7 +215,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		managedcred.Routes(mux, accounts, opts.ManagedCredential)
 	}
 	if opts.Auth.Key != nil {
-		provisioning := scim.New(scim.NewStore(sqlDB, opts.Auth.Key), scim.Options{Now: opts.SCIMClock})
+		provisioning := scim.New(scim.NewStore(sqlDB, opts.Auth.Key), scim.Options{Now: opts.SCIMClock, Directory: accounts})
 		provisioning.AdminRoutes(mux, accounts)
 		provisioning.Routes(mux)
 	}

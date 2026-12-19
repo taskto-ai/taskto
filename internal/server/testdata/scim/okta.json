@@ -1,0 +1,97 @@
+{
+  "client": "Okta SCIM 2.0 provisioning",
+  "contentType": "application/json",
+  "steps": [
+    {
+      "name": "checks that the person does not exist",
+      "method": "GET",
+      "path": "Users?filter=userName%20eq%20%22jordan.rivera%40okta.example%22&startIndex=1&count=100",
+      "status": 200,
+      "expect": {"totalResults": 0, "startIndex": 1}
+    },
+    {
+      "name": "creates the person",
+      "method": "POST",
+      "path": "Users",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+        "userName": "jordan.rivera@okta.example",
+        "externalId": "00u1abcdEXAMPLE",
+        "name": {"givenName": "Jordan", "familyName": "Rivera"},
+        "emails": [{"primary": true, "value": "jordan.rivera@okta.example", "type": "work"}],
+        "displayName": "Jordan Rivera",
+        "active": true
+      },
+      "status": 201,
+      "expect": {"userName": "jordan.rivera@okta.example", "displayName": "Jordan Rivera", "active": true},
+      "save": {"id": "id"}
+    },
+    {
+      "name": "creating the same person again changes nothing",
+      "method": "POST",
+      "path": "Users",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+        "userName": "jordan.rivera@okta.example",
+        "externalId": "00u1abcdEXAMPLE",
+        "displayName": "Jordan Rivera",
+        "active": true
+      },
+      "status": 200,
+      "expect": {"id": "{id}", "active": true}
+    },
+    {
+      "name": "replaces the profile",
+      "method": "PUT",
+      "path": "Users/{id}",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User"],
+        "id": "{id}",
+        "userName": "jordan.rivera@okta.example",
+        "externalId": "00u1abcdEXAMPLE",
+        "name": {"givenName": "Jordan", "familyName": "Rivera-Stone"},
+        "displayName": "Jordan Rivera-Stone",
+        "emails": [{"primary": true, "value": "jordan.rivera@okta.example", "type": "work"}],
+        "active": true
+      },
+      "status": 200,
+      "expect": {"displayName": "Jordan Rivera-Stone", "active": true}
+    },
+    {
+      "name": "deactivates with a lower-case op and a path-less value map",
+      "method": "PATCH",
+      "path": "Users/{id}",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "replace", "value": {"active": false}}]
+      },
+      "status": 200,
+      "expect": {"active": false}
+    },
+    {
+      "name": "lists the deactivated person",
+      "method": "GET",
+      "path": "Users?startIndex=1&count=100",
+      "status": 200,
+      "expect": {"totalResults": 1, "Resources": [{"id": "{id}", "active": false}]}
+    },
+    {
+      "name": "reactivates them",
+      "method": "PATCH",
+      "path": "Users/{id}",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "replace", "value": {"active": true}}]
+      },
+      "status": 200,
+      "expect": {"active": true}
+    },
+    {
+      "name": "refuses a filter it does not serve",
+      "method": "GET",
+      "path": "Users?filter=externalId%20eq%20%2200u1abcdEXAMPLE%22",
+      "status": 400,
+      "expect": {"scimType": "invalidFilter", "detail": "scim_invalid"}
+    }
+  ]
+}
