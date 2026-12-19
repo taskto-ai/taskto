@@ -34,7 +34,7 @@ scenario(
     await writeBox.check()
     await page.getByRole('combobox', { name: 'Acting without asking' }).selectOption('never')
     await page.getByRole('button', { name: 'Save the limits' }).click()
-    await page.getByText('The limits were saved.').waitFor()
+    await page.getByRole('region', { name: 'Notifications' }).getByText('The limits were saved.').waitFor()
 
     await page.reload()
     await page.getByRole('heading', { name: 'Agent policy', level: 1 }).waitFor()
