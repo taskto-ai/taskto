@@ -1,0 +1,102 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+func (s *stack) agentActivityPath(ws int64, query string) string {
+	return fmt.Sprintf("/api/workspaces/%d/agent-activity%s", ws, query)
+}
+
+func TestOnlyAWorkspaceAdminSessionReadsAgentActivity(t *testing.T) {
+	s := newStack(t)
+	path := s.agentActivityPath(s.one, "")
+	for _, cookie := range []string{s.bob.cookie, s.carol.cookie} {
+		s.refused(cookie, http.MethodGet, path, nil, http.StatusForbidden, "admin_only")
+	}
+	s.refused("", http.MethodGet, path, nil, http.StatusUnauthorized, "not_logged_in")
+	s.refused(s.bob.cookie, http.MethodGet, s.agentActivityPath(s.two, ""), nil, http.StatusNotFound, "workspace_not_found")
+	s.refused(s.alice.cookie, http.MethodGet, s.agentActivityPath(99999, ""), nil, http.StatusNotFound, "workspace_not_found")
+
+	token, _ := s.newToken(s.alice.cookie, s.one, "agent")
+	if code, reply := s.api(token, http.MethodGet, path, nil); code != http.StatusForbidden || reply["code"] != "token_refused" {
+		t.Fatalf("a token read the activity: %d %v", code, reply)
+	}
+}
+
+func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testing.T) {
+	s := newStack(t)
+	day := "2026-12-17"
+	s.exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, turns)
+		VALUES (?, ?, ?, 'agent', 'pi', '', '', 12, 34, 2)`, s.carol.id, s.one, day)
+	s.exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, turns)
+		VALUES (?, ?, ?, 'agent', 'pi', '', '', 777, 888, 5)`, s.bob.id, s.two, day)
+	s.exec(`INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES
+		(?, ?, ?, 'tool', 'read_doc', 5), (?, ?, ?, 'denial', 'tool_class_denied', 1), (?, ?, ?, 'tool', 'read_doc', 99)`,
+		s.carol.id, s.one, day, s.carol.id, s.one, day, s.bob.id, s.two, day)
+	const marker = "MARKER-7f3a-never-in-a-reply"
+	s.exec(`INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, notify, paused_at, paused_reason)
+		VALUES (?, ?, ?, ?, '{}', 'always', '2026-12-01T00:00:00.000Z', 'admin')`, s.one, s.carol.id, marker+" title", marker+" prompt")
+	s.exec(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 9100, ?)`, s.one, s.carol.id, marker+" conversation")
+
+	code, reply := s.browser(s.alice.cookie, http.MethodGet, s.agentActivityPath(s.one, "?from=2026-12-01&to=2026-12-18"), nil)
+	if code != http.StatusOK {
+		t.Fatalf("status %d %v", code, reply)
+	}
+	raw, err := json.Marshal(reply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{marker, "777", "888", "99,"} {
+		if strings.Contains(string(raw), leak) {
+			t.Fatalf("the reply holds %q: %s", leak, raw)
+		}
+	}
+	var carol map[string]any
+	for _, m := range reply["members"].([]any) {
+		if m.(map[string]any)["id"] == float64(s.carol.id) {
+			carol = m.(map[string]any)
+		}
+	}
+	if carol == nil {
+		t.Fatalf("carol is not listed: %s", raw)
+	}
+	days := carol["days"].([]any)
+	if len(days) != 1 {
+		t.Fatalf("carol's days = %v", days)
+	}
+	d := days[0].(map[string]any)
+	if d["turns"] != float64(2) || d["input_tokens"] != float64(12) || d["cache_read_tokens"] != nil {
+		t.Fatalf("carol's day = %v", d)
+	}
+	if tools := d["tools"].([]any); len(tools) != 1 || tools[0].(map[string]any)["calls"] != float64(5) {
+		t.Fatalf("tools = %v", tools)
+	}
+	if denials := d["denials"].([]any); len(denials) != 1 || denials[0].(map[string]any)["rule"] != "tool_class_denied" {
+		t.Fatalf("denials = %v", denials)
+	}
+	if routines := carol["routines"].(map[string]any); routines["paused_by_admin"] != float64(1) {
+		t.Fatalf("routines = %v", routines)
+	}
+
+	code, other := s.browser(s.alice.cookie, http.MethodGet, s.agentActivityPath(s.two, "?from=2026-12-01&to=2026-12-18"), nil)
+	if code != http.StatusOK {
+		t.Fatalf("an admin of the other workspace = %d %v", code, other)
+	}
+	otherRaw, _ := json.Marshal(other)
+	for _, leak := range []string{marker, "read_doc", "tool_class_denied", `"input_tokens":12`} {
+		if strings.Contains(string(otherRaw), leak) {
+			t.Fatalf("the other workspace's report holds %q: %s", leak, otherRaw)
+		}
+	}
+	for _, query := range []string{"?from=2026-01-01&to=2026-12-18", "?from=2026-12-18&to=2026-12-01", "?from=today"} {
+		s.refused(s.alice.cookie, http.MethodGet, s.agentActivityPath(s.one, query), nil, http.StatusBadRequest, "agent_activity_range")
+	}
+	if got := s.scalar(`SELECT count(*) FROM audit_events WHERE action LIKE 'agent_activity%'`); got != 0 {
+		t.Fatalf("%d audit events for a read", got)
+	}
+}

@@ -8121,6 +8121,67 @@ client read: `0` when there was no policy. The lists are sorted and made unique.
 A `denied_spaces` entry is `{"id", "generation"}`, as the `GET` and the spaces list above give it. The generation is
 checked again in the write's transaction.
 
+## Agent activity
+
+What each member's agents did in a workspace, per day, for its admins: counts and names only, never a conversation's
+title, prompt or reply, a tool's arguments, a conversation's id or a secret. Members are listed by id and display
+name: this is a decision of the product, which tells members that their admins see it (the install guide's privacy
+section). The route is for the workspace's admins with a browser session (not an access token): `403 admin_only`
+for a member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
+Replies are never cached, and a read records no [audit](audit.md) event.
+
+### `GET /api/workspaces/{workspace}/agent-activity`
+
+Query: `from` and `to`, days as `YYYY-MM-DD` (UTC), both inclusive. Without them the range is the last 30 days
+ending today; with only `to`, the 30 days ending then; with only `from`, from then until today. The range is at most
+92 days: a day that isn't a date, a `from` after `to` or a longer range is `400` `agent_activity_range` (parameter
+`max`).
+
+```json
+{
+  "from": "2026-12-01",
+  "to": "2026-12-18",
+  "members": [
+    {
+      "id": 7,
+      "name": "Ana",
+      "routines": {"active": 2, "paused": 1, "paused_by_calls": 0, "paused_by_failures": 1, "paused_by_admin": 0},
+      "days": [
+        {
+          "day": "2026-12-17",
+          "turns": 3,
+          "input_tokens": 1200,
+          "output_tokens": 340,
+          "cache_read_tokens": null,
+          "cache_write_tokens": null,
+          "engines": ["claude", "pi"],
+          "tools": [{"tool": "read_doc", "calls": 12}, {"tool": "write_doc", "calls": 2}],
+          "denials": [{"rule": "tool_class_denied", "count": 1}]
+        }
+      ]
+    }
+  ],
+  "workspace": {"days": [{"day": "2026-12-17", "turns": 0, "input_tokens": 500, "output_tokens": 0, "cache_read_tokens": null, "cache_write_tokens": null, "engines": ["openai"], "tools": [], "denials": []}]}
+}
+```
+
+- **Every current member is listed**, ordered by name, with `days` empty when nothing was recorded in the range. A
+  member who left the workspace is not listed. A day appears only when something was recorded on it, oldest first.
+- **Tokens are `null` when no figure was reported**, never `0`; a day sums the figures that were reported (a `null`
+  one adds nothing), so `null` means none of that day's rows had it. `turns` counts the turns of every kind of
+  use the server accounts for that person (agent and coding-agent turns, and dictation and spoken replies).
+- **`engines`** are the names of the engines that day's usage came from. **`tools`** counts each call that reached a
+  registered tool, by the tool's name, for the conversation's owner or the access token's user; a call refused
+  before it ran, or for a tool that doesn't exist, is not counted. **`denials`** counts the calls a rule of the
+  workspace's [agent policy](agent-policy.md#the-workspace-policy) refused, by the rule's closed reason
+  (`tool_class_denied`, `model_not_allowed`, `personal_provider_denied`, `personal_cli_denied`, `allow_all_never`,
+  `space_denied`).
+- **`routines`** is the member's routines as they are now, not by day: `paused` is every paused one and the
+  `paused_by_…` counts say why (a routine the owner paused is in `paused` only).
+- **`workspace`** holds usage that belongs to no person, such as the search index's embeddings job: the workspace's
+  own spend, never added to a member.
+- Only this workspace's rows are read. A member's usage in another workspace is not in it.
+
 ## Setup checklist
 
 The first-run checklist on an admin's Home (`internal/checklist`): the steps that make a new

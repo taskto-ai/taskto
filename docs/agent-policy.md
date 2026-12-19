@@ -263,6 +263,27 @@ the caller checks access first and asks the policy only for what the person may 
 No call site asks `Admit` yet. Wiring it in comes in later changes, in this order: the model
 sites and the turn-time check, the tool calls and the `allow_all` ceiling, then the spaces.
 
+## Activity
+
+Admins can read what the agents of each member did, per day, through `GET
+/api/workspaces/{workspace}/agent-activity` ([api.md](api.md#agent-activity)), by the member's name. It is built
+from three things the server keeps and nothing else:
+
+- `agent_usage_daily` (`internal/usage`): turns, tokens and engine per person and day.
+  Rows with no person (the embeddings job's spend) are the workspace's own bucket, never a person's.
+- `agent_activity_daily` (migration 0318, `internal/agentactivity`): one row per person, workspace, day, kind and
+  name, with a count. `tool` rows are counted where a registered tool runs (`agenttools.Service`), by the tool's name,
+  and `denial` rows by a policy rule's reason (`agentpolicy.Reasons`); the name is checked (a tool's name is at most
+  128 characters, a rule is one of the closed list), and no argument, result, conversation or text is a column. The
+  rows are kept 400 days, like the usage rows, and go with the person's account or the workspace. They are not
+  part of a person's export, like the usage rows.
+- `routines`: only the number of a member's routines that are on and paused, and why, never a title, prompt, check
+  command or log.
+
+A test lists every field of the reply and fails when one is added, so a new field is a decision about whether it
+holds content. A refusal is counted by `agentactivity.Service.Denial`, which the places that enforce a policy rule call
+with the rule's reason; no place calls it before the policy is enforced, so `denials` stays empty until then.
+
 ## Not covered yet
 
 - Nothing calls `Admit` yet, so a class changes nothing a tool does today.

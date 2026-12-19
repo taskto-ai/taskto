@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentactivity"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/boards"
@@ -88,6 +89,7 @@ type Service struct {
 	tools         map[string]tool
 	models        atomic.Pointer[ModelReader]
 	conversations atomic.Pointer[conversations.Service]
+	activity      *agentactivity.Service
 }
 
 func (s *Service) SetConversations(service *conversations.Service) { s.conversations.Store(service) }
@@ -149,6 +151,9 @@ func Definitions() []Definition {
 
 func New(o Options) *Service {
 	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode)}
+	if o.DB != nil {
+		s.activity = agentactivity.New(o.DB)
+	}
 	s.tools = map[string]tool{
 		"ask_question":            s.childTool("ask"),
 		"conclude_conversation":   s.childTool("conclude"),
@@ -511,6 +516,7 @@ func (s *Service) callContent(ctx context.Context, c Caller, name string, args j
 			return Content{}, s.refusal(ctx, name, err)
 		}
 	}
+	s.countCall(ctx, c, name)
 	res, err := t(ctx, k, args)
 	if err == nil && grant != nil {
 		err = grant.Recheck(ctx)

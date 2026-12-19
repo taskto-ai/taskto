@@ -1,0 +1,283 @@
+package agentactivity
+
+import (
+	"context"
+	"database/sql"
+	"math"
+	"net/http"
+	"slices"
+	"strings"
+
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/auth"
+)
+
+var ErrNotAdmin = apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+
+type ToolCount struct {
+	Tool  string `json:"tool"`
+	Calls int64  `json:"calls"`
+}
+
+type DenialCount struct {
+	Rule  string `json:"rule"`
+	Count int64  `json:"count"`
+}
+
+type Day struct {
+	Day              string        `json:"day"`
+	Turns            int64         `json:"turns"`
+	InputTokens      *int64        `json:"input_tokens"`
+	OutputTokens     *int64        `json:"output_tokens"`
+	CacheReadTokens  *int64        `json:"cache_read_tokens"`
+	CacheWriteTokens *int64        `json:"cache_write_tokens"`
+	Engines          []string      `json:"engines" apitypes:"nonnull"`
+	Tools            []ToolCount   `json:"tools" apitypes:"nonnull"`
+	Denials          []DenialCount `json:"denials" apitypes:"nonnull"`
+}
+
+type RoutineState struct {
+	Active           int64 `json:"active"`
+	Paused           int64 `json:"paused"`
+	PausedByCalls    int64 `json:"paused_by_calls"`
+	PausedByFailures int64 `json:"paused_by_failures"`
+	PausedByAdmin    int64 `json:"paused_by_admin"`
+}
+
+type Member struct {
+	ID       int64        `json:"id"`
+	Name     string       `json:"name"`
+	Routines RoutineState `json:"routines"`
+	Days     []Day        `json:"days" apitypes:"nonnull"`
+}
+
+type WorkspaceBucket struct {
+	Days []Day `json:"days" apitypes:"nonnull"`
+}
+
+type Report struct {
+	From      string          `json:"from"`
+	To        string          `json:"to"`
+	Members   []Member        `json:"members" apitypes:"nonnull"`
+	Workspace WorkspaceBucket `json:"workspace"`
+}
+
+type dayBuild struct {
+	Day
+	engines map[string]bool
+}
+
+type dayKey struct {
+	user int64
+	day  string
+}
+
+type builder struct {
+	days map[dayKey]*dayBuild
+}
+
+func (b *builder) day(user int64, day string) *dayBuild {
+	k := dayKey{user, day}
+	d := b.days[k]
+	if d == nil {
+		d = &dayBuild{Day: Day{Day: day}, engines: map[string]bool{}}
+		b.days[k] = d
+	}
+	return d
+}
+
+func (s *Service) Report(ctx context.Context, workspace, admin int64, from, to string) (Report, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return Report{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	role, member, err := auth.MemberRole(ctx, tx, workspace, admin)
+	if err != nil {
+		return Report{}, err
+	}
+	if !member || role != auth.RoleAdmin {
+		return Report{}, ErrNotAdmin
+	}
+	b := &builder{days: map[dayKey]*dayBuild{}}
+	if err := readUsage(ctx, tx, b, workspace, from, to); err != nil {
+		return Report{}, err
+	}
+	if err := readCounters(ctx, tx, b, workspace, from, to); err != nil {
+		return Report{}, err
+	}
+	members, err := readMembers(ctx, tx, workspace)
+	if err != nil {
+		return Report{}, err
+	}
+	if err := readRoutines(ctx, tx, members, workspace); err != nil {
+		return Report{}, err
+	}
+	return assemble(b, members, from, to), nil
+}
+
+func readUsage(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, from, to string) error {
+	rows, err := tx.QueryContext(ctx, `SELECT ifnull(user_id, 0), day, engine, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns
+		FROM agent_usage_daily WHERE workspace_id = ? AND day >= ? AND day <= ?`, workspace, from, to)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var user, turns int64
+		var day, engine string
+		var in, out, read, write sql.NullInt64
+		if err := rows.Scan(&user, &day, &engine, &in, &out, &read, &write, &turns); err != nil {
+			return err
+		}
+		d := b.day(user, day)
+		d.engines[engine] = true
+		d.Turns = saturate(d.Turns, turns)
+		d.InputTokens = addTokens(d.InputTokens, in)
+		d.OutputTokens = addTokens(d.OutputTokens, out)
+		d.CacheReadTokens = addTokens(d.CacheReadTokens, read)
+		d.CacheWriteTokens = addTokens(d.CacheWriteTokens, write)
+	}
+	return rows.Err()
+}
+
+func readCounters(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, from, to string) error {
+	rows, err := tx.QueryContext(ctx, `SELECT user_id, day, kind, name, count FROM agent_activity_daily
+		WHERE workspace_id = ? AND day >= ? AND day <= ?`, workspace, from, to)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var user, count int64
+		var day, kind, name string
+		if err := rows.Scan(&user, &day, &kind, &name, &count); err != nil {
+			return err
+		}
+		d := b.day(user, day)
+		if kind == kindTool {
+			d.Tools = append(d.Tools, ToolCount{Tool: name, Calls: count})
+		} else {
+			d.Denials = append(d.Denials, DenialCount{Rule: name, Count: count})
+		}
+	}
+	return rows.Err()
+}
+
+func readMembers(ctx context.Context, tx *sql.Tx, workspace int64) (map[int64]*Member, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ?`, workspace)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	members := map[int64]*Member{}
+	for rows.Next() {
+		m := &Member{Days: []Day{}}
+		if err := rows.Scan(&m.ID, &m.Name); err != nil {
+			return nil, err
+		}
+		members[m.ID] = m
+	}
+	return members, rows.Err()
+}
+
+func readRoutines(ctx context.Context, tx *sql.Tx, members map[int64]*Member, workspace int64) error {
+	rows, err := tx.QueryContext(ctx, `SELECT owner_id, paused_at IS NOT NULL, paused_reason, count(*) FROM routines
+		WHERE workspace_id = ? GROUP BY owner_id, paused_at IS NOT NULL, paused_reason`, workspace)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var owner, n int64
+		var paused bool
+		var reason string
+		if err := rows.Scan(&owner, &paused, &reason, &n); err != nil {
+			return err
+		}
+		m := members[owner]
+		if m == nil {
+			continue
+		}
+		if !paused {
+			m.Routines.Active += n
+			continue
+		}
+		m.Routines.Paused += n
+		switch reason {
+		case "calls":
+			m.Routines.PausedByCalls += n
+		case "failures":
+			m.Routines.PausedByFailures += n
+		case "admin":
+			m.Routines.PausedByAdmin += n
+		}
+	}
+	return rows.Err()
+}
+
+func assemble(b *builder, members map[int64]*Member, from, to string) Report {
+	report := Report{From: from, To: to, Members: []Member{}, Workspace: WorkspaceBucket{Days: []Day{}}}
+	keys := make([]dayKey, 0, len(b.days))
+	for k := range b.days {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(x, y dayKey) int { return strings.Compare(x.day, y.day) })
+	for _, k := range keys {
+		d := b.days[k].finish()
+		if k.user == 0 {
+			report.Workspace.Days = append(report.Workspace.Days, d)
+			continue
+		}
+		if m := members[k.user]; m != nil {
+			m.Days = append(m.Days, d)
+		}
+	}
+	for _, m := range members {
+		report.Members = append(report.Members, *m)
+	}
+	slices.SortFunc(report.Members, func(x, y Member) int {
+		if c := strings.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)); c != 0 {
+			return c
+		}
+		return int(x.ID - y.ID)
+	})
+	return report
+}
+
+func (d *dayBuild) finish() Day {
+	out := d.Day
+	out.Engines = make([]string, 0, len(d.engines))
+	for e := range d.engines {
+		out.Engines = append(out.Engines, e)
+	}
+	slices.Sort(out.Engines)
+	if out.Tools == nil {
+		out.Tools = []ToolCount{}
+	}
+	slices.SortFunc(out.Tools, func(x, y ToolCount) int { return strings.Compare(x.Tool, y.Tool) })
+	if out.Denials == nil {
+		out.Denials = []DenialCount{}
+	}
+	slices.SortFunc(out.Denials, func(x, y DenialCount) int { return strings.Compare(x.Rule, y.Rule) })
+	return out
+}
+
+func saturate(a, b int64) int64 {
+	if a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	return a + b
+}
+
+func addTokens(total *int64, n sql.NullInt64) *int64 {
+	if !n.Valid {
+		return total
+	}
+	if total == nil {
+		v := n.Int64
+		return &v
+	}
+	v := saturate(*total, n.Int64)
+	return &v
+}
