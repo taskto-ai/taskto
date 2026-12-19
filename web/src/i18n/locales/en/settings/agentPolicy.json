@@ -1,0 +1,39 @@
+{
+  "settings": {
+    "agentPolicy": {
+      "help": "Limit which tools and models the agent may use here. A limit only narrows access; it never adds any.",
+      "updated": "Last saved {when}.",
+      "neverSaved": "No limits have been saved yet, so nothing is restricted.",
+      "tools": {
+        "legend": "Tools the agent may not use",
+        "hint": "Tick a kind of tool to stop every agent in this workspace from calling it, in chats, routines, apps and the agents people connect themselves."
+      },
+      "classes": {
+        "read": "Read: look things up and read documents, cards and records",
+        "write": "Write: create and change documents, cards, records and files",
+        "destructive": "Delete: remove or overwrite things",
+        "external": "Outside: reach services outside this server",
+        "browser": "Browser: drive the agent browser",
+        "computer": "Computer: act on a person’s own paired computer"
+      },
+      "models": {
+        "label": "Models the agent may use",
+        "hint": "One per line, written as service/model, for example acme/small. Leave it empty to allow every model."
+      },
+      "own": {
+        "legend": "People’s own accounts",
+        "services": "Don’t allow models from a person’s own AI services",
+        "logins": "Don’t allow a person’s own Coding agents sign-in"
+      },
+      "allowAll": {
+        "label": "Acting without asking",
+        "hint": "With the second choice, nobody can let the agent act without asking, and Antigravity can’t run here because it needs that.",
+        "owner_may": "Whoever owns a conversation may let the agent act without asking",
+        "never": "The agent always asks before it acts"
+      },
+      "save": "Save the limits",
+      "saved": "The limits were saved.",
+      "applies": "A limit applies from the next call: work that has already started is not stopped."
+    }
+  }
+}

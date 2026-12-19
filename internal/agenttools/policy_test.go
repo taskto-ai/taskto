@@ -30,7 +30,7 @@ func TestAModelDenialReachesAToolCallerWithItsCodeAndReason(t *testing.T) {
 
 func (w *world) policy() *agentpolicy.Service {
 	w.t.Helper()
-	svc := agentpolicy.New(w.db)
+	svc := policytest.Recording(w.db)
 	w.tools.o.Policy = svc
 	return svc
 }
@@ -57,6 +57,9 @@ func TestADeniedClassIsRefusedAndRunsNothing(t *testing.T) {
 	}
 	if code, out := w.call(w.aliceConv, "list_spaces", map[string]any{}); code != http.StatusOK {
 		t.Fatalf("a read tool with only write denied = %d %v", code, out)
+	}
+	if got := policytest.Denials(t, w.db, w.alice, agentpolicy.ReasonToolClass); got != 1 {
+		t.Fatalf("one refusal and one allowed call recorded %d denials, want 1", got)
 	}
 }
 
@@ -127,11 +130,11 @@ func TestAdmitClassAsksThePolicyOfThatWorkspaceOnly(t *testing.T) {
 	w := newWorld(t)
 	svc := w.policy()
 	policytest.Put(t, svc, w.one, w.alice, []string{"external"}, "owner_may")
-	refusedCoded(t, w.tools.AdmitClass(context.Background(), w.one, ClassExternal), http.StatusForbidden, apierr.CodeAgentToolDenied)
-	if err := w.tools.AdmitClass(context.Background(), w.one, ClassRead); err != nil {
+	refusedCoded(t, w.tools.AdmitClass(context.Background(), w.one, w.alice, ClassExternal), http.StatusForbidden, apierr.CodeAgentToolDenied)
+	if err := w.tools.AdmitClass(context.Background(), w.one, w.alice, ClassRead); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.tools.AdmitClass(context.Background(), w.two, ClassExternal); err != nil {
+	if err := w.tools.AdmitClass(context.Background(), w.two, w.alice, ClassExternal); err != nil {
 		t.Fatal(err)
 	}
 	denied, err := w.tools.DeniedClasses(context.Background(), w.one)
@@ -171,7 +174,7 @@ func TestAServiceWithNoPolicyRefusesEveryToolAndAdvertisesNone(t *testing.T) {
 	if code, out := w.call(w.aliceConv, "list_spaces", map[string]any{}); code != http.StatusInternalServerError {
 		t.Fatalf("a call with no policy = %d %v, want a refusal", code, out)
 	}
-	if err := w.tools.AdmitClass(context.Background(), w.one, ClassExternal); !errors.Is(err, agentpolicy.ErrNoPolicy) {
+	if err := w.tools.AdmitClass(context.Background(), w.one, w.alice, ClassExternal); !errors.Is(err, agentpolicy.ErrNoPolicy) {
 		t.Fatalf("AdmitClass with no policy = %v", err)
 	}
 	if _, err := w.tools.DeniedClasses(context.Background(), w.one); !errors.Is(err, agentpolicy.ErrNoPolicy) {

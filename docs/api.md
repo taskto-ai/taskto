@@ -490,6 +490,12 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `scim_group_not_found` | 404 | A SCIM group route or a mapping route: no such group in this workspace (a group of another workspace gets the same answer) ([SCIM Groups](#the-scim-groups)). |
 | `scim_group_exists` | 409 | `POST` or `PUT` of a SCIM group named like another group of the workspace. |
 | `scim_adopt_elsewhere` | 403 | The hand-over of a member who also belongs to a workspace the admin doesn't administer ([handing a member to the directory](#handing-a-member-to-the-directory)). |
+| `directory_invalid` | 400 | The Google client ID or secret of a directory connection isn't valid ([directory sync](#directory-sync)). |
+| `directory_changed` | 409 | A directory connection or disconnection named a connection that is no longer the current one. |
+| `directory_needs_public_url` | 409 | Connecting a directory needs the server's public `https` address, and it has none. |
+| `directory_consent_state` | 400 | The consent attempt expired, isn't this login's, or was already used. |
+| `directory_busy` | 429 | Too many consent attempts: the person has 3 in progress or has started 10 in the last 10 minutes, or the server has 256 in progress. |
+| `directory_consent_refused` | 502 | Google didn't connect the workspace: the code, the client or the scopes were refused. |
 | `scim_rate_limited` | 429 | A SCIM route: too many requests from this client address, or for this workspace. `Retry-After` says when to try again. |
 | `scim_too_large` | 413 | A SCIM route: the body is over 1 MiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
@@ -8530,13 +8536,14 @@ Query: `from` and `to`, days as `YYYY-MM-DD` (UTC), both inclusive. Without them
 ending today; with only `to`, the 30 days ending then; with only `from`, from then until today. The range is at most
 92 days long (both ends counted) and starts no earlier than 400 days ago, the time the counters are kept: a day that
 isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` `agent_activity_range` (parameters
-`max` and `retention`).
+`max` and `retention`). A refused call is counted in memory and saved within 5 seconds
+([agent-policy.md](agent-policy.md#activity)), so the newest refusals may not be in a reply yet.
 
 ```json
 {
   "from": "2026-12-01",
   "to": "2026-12-18",
-  "denials_recorded": false,
+  "denials_recorded": true,
   "members": [
     {
       "id": 7,
@@ -8576,9 +8583,11 @@ isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` 
   before it ran, or for a tool that doesn't exist, is not counted. **`denials`** counts the calls a rule of the
   workspace's [agent policy](agent-policy.md#the-workspace-policy) refused, by the rule's closed reason
   (`tool_class_denied`, `model_not_allowed`, `personal_provider_denied`, `personal_cli_denied`, `allow_all_never`,
-  `space_denied`). **`denials_recorded`** is `false` while nothing records a refusal yet (the policy's enforcement is not
-  in place), and then `denials` is empty because it is not measured, not because nothing was refused; a client shows
-  "not measured", not "none". It becomes `true` when the places that enforce a rule record their refusals.
+  `space_denied`). **`denials_recorded`** is `true`: every place that returns a refusal of a policy rule records it for the
+  person who was refused, in the same call, and a check that only decides what to offer (a list of models, a
+  routine's wait, an account the switch skips) records none. An older server said `false`, and
+  then `denials` was empty because it was not measured, not because nothing was refused; a client shows "not
+  measured", not "none", when it reads `false`. A refusal of the space rule is not counted yet, because nothing enforces it.
 - **`routines`** is the member's routines as they are now, not by day: `paused` is every paused one and the
   `paused_by_…` counts say why (a routine the owner paused is in `paused` only).
 - **`workspace`** holds usage that belongs to no person, such as the search index's embeddings job: the workspace's
@@ -10741,6 +10750,49 @@ What a mapping grants: a role `admin` makes its people admins, and a person made
 when no group says `admin` any more (a role an admin set by hand stays); a shared-space mapping puts its people in the
 space with `source = scim`, the widest role of the groups that map it, and removes only those rows when the groups let go.
 A row an admin made or changed by hand is `manual` and a group never changes or removes it ([the marker](scim.md#the-source-marker)).
+
+## Directory sync
+
+A workspace admin connects the workspace to the Google Workspace directory it pulls people from
+([design](directory-sync.md)). The credentials are the admin's own Google Cloud OAuth client (its ID and secret) and the
+refresh token its consent gave; they are sealed with the server key and bound to the workspace, and no reply ever
+returns them.
+
+- `GET /api/workspaces/{workspace}/directory`: `{"connection": "set"|"not set", "id": "…", "provider": "google",
+  "client_id": "…", "redirect_uri": "…", "last_run_at", "last_outcome" (`ok` or `failed`), "last_error", "created",
+  "updated", "deactivated", "removed", "skipped"}`. `id` is a random 16 hex characters, not secret, `""` with no
+  connection. `redirect_uri` is the address to register at Google as the client's authorized redirect URI
+  (`<public URL>/directory/google/callback`), `""` while the server has no public `https` address. `last_error` is one of
+  `consent_revoked`, `directory_refused`, `unreachable`, `empty_directory`, `removals_held`, `incomplete`, `timed_out`, `unexpected`, never text from Google.
+- `POST /api/workspaces/{workspace}/directory/google/start` with `{"client_id", "client_secret", "current": "<id>"}`:
+  begins the consent. `current` is the `id` the caller last read, `""` for no connection. `200` with `{"url": "…"}`, the
+  Google consent address (read-only directory scope, offline access, PKCE) for the browser to go to; it also sets the
+  `taskto_directory` cookie that binds the attempt to this browser. The attempt lives in memory for 10 minutes, one per
+  workspace and session, at most 3 for a person and 10 starts per person in 10 minutes, and is used once. `400 directory_invalid` for a client ID or secret that isn't valid,
+  `409 directory_needs_public_url` when the server has no public `https` address, `409 directory_changed` for a stale `current`,
+  `429 directory_busy` over the person's or the server's limit.
+- `GET` and `POST /directory/google/callback`, outside `/api`: Google sends the browser back here. The `GET` shows a page with
+  one button (the request is only read), and the `POST` of that button finishes: it checks the cookie against the `state`,
+  that the same login in the same browser began it, exchanges the code with the client's secret and the PKCE verifier,
+  refuses a token with a scope that isn't read-only or without the directory scope, seals the refresh token and connects.
+  A failure is a page, not JSON, in English or Brazilian Portuguese by the person's language, with the same status
+  and code (`data-code` on the page's `main`): `400 directory_consent_state` for an attempt that expired, isn't this login's
+  or was used, `502 directory_consent_refused` when Google doesn't connect, `403 admin_only`, `409 directory_changed`,
+  `409 directory_needs_public_url`, `429 directory_busy`. The `taskto_directory` cookie is cleared when the attempt
+  finishes and when it fails, except for a cross-origin refusal (`403 cross_origin`), which leaves it, so another site can't
+  end an admin's attempt.
+- `DELETE /api/workspaces/{workspace}/directory` with `{"current": "<id>"}`: disconnects. `200` with the status, also when
+  there was no connection; `409 directory_changed` when another connection is there. The people already provisioned stay.
+  The refresh token is revoked at Google (`oauth2.googleapis.com/revoke`) after the change, best-effort: a failed revoke
+  doesn't fail the request. Google's revoke ends the whole grant of the user to the OAuth client, so on a new connection
+  the replaced token is revoked only when the new connection has another client ID, and the new token of a change that
+  fails after Google gave it only when the workspace holds no connection with the same client ID.
+
+Workspace admins only, in a browser session: a member gets `403 admin_only`, someone who isn't a member
+`404 workspace_not_found`, an access token `403 token_refused`. The admin role is checked again in the transaction of the
+change. A connection or a disconnection records `directory_connected` (`provider`, `replaced`) or `directory_disconnected`
+(`provider`) in the workspace's audit log in the same transaction; a refused request, and a disconnect when there was no
+connection, record nothing.
 
 ## Workspace keys
 

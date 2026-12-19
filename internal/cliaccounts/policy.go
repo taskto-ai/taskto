@@ -19,13 +19,13 @@ func (c choice) source() agentpolicy.Source {
 	return agentpolicy.SourcePersonalCLI
 }
 
-func (s *Service) admitChoice(ctx context.Context, workspace int64, c choice, cli cliworker.CLI, model string) error {
+func (s *Service) admitChoice(ctx context.Context, user, workspace int64, c choice, cli cliworker.CLI, model string) error {
 	if c.cli() != cli {
 		model = "default"
 	}
-	return agentpolicy.AdmitModel(ctx, s.policy, workspace, c.source(), cliProviderPrefix+string(c.cli()), model)
+	return agentpolicy.AdmitModel(ctx, s.policy, user, workspace, c.source(), cliProviderPrefix+string(c.cli()), model)
 }
 
 func (s *Service) permits(ctx context.Context, workspace int64, c choice, cli cliworker.CLI, model string) bool {
-	return s.admitChoice(ctx, workspace, c, cli, model) == nil
+	return s.admitChoice(ctx, 0, workspace, c, cli, model) == nil
 }

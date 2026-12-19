@@ -1,0 +1,39 @@
+{
+  "settings": {
+    "agentPolicy": {
+      "help": "Limite as ferramentas e os modelos que o agente pode usar aqui. Um limite só restringe; nunca amplia.",
+      "updated": "Salvo pela última vez em {when}.",
+      "neverSaved": "Nenhum limite foi salvo ainda, então nada é restrito.",
+      "tools": {
+        "legend": "Ferramentas que o agente não pode usar",
+        "hint": "Marque um tipo de ferramenta para impedir que qualquer agente deste espaço de trabalho a chame, em conversas, rotinas, apps e nos agentes que as pessoas conectam por conta própria."
+      },
+      "classes": {
+        "read": "Leitura: consultar e ler documentos, cartões e registros",
+        "write": "Escrita: criar e alterar documentos, cartões, registros e arquivos",
+        "destructive": "Exclusão: remover ou sobrescrever coisas",
+        "external": "Externas: acessar serviços fora deste servidor",
+        "browser": "Navegador: controlar o navegador do agente",
+        "computer": "Computador: agir no computador pareado de uma pessoa"
+      },
+      "models": {
+        "label": "Modelos que o agente pode usar",
+        "hint": "Um por linha, no formato serviço/modelo, por exemplo acme/small. Deixe vazio para permitir todos os modelos."
+      },
+      "own": {
+        "legend": "Contas próprias das pessoas",
+        "services": "Não permitir modelos dos serviços de IA próprios de uma pessoa",
+        "logins": "Não permitir a entrada própria de uma pessoa nos agentes de programação"
+      },
+      "allowAll": {
+        "label": "Agir sem perguntar",
+        "hint": "Com a segunda opção, ninguém pode deixar o agente agir sem perguntar, e o Antigravity não roda aqui porque precisa disso.",
+        "owner_may": "Quem é dono da conversa pode deixar o agente agir sem perguntar",
+        "never": "O agente sempre pergunta antes de agir"
+      },
+      "save": "Salvar os limites",
+      "saved": "Os limites foram salvos.",
+      "applies": "Um limite vale a partir da próxima chamada: o que já começou não é interrompido."
+    }
+  }
+}

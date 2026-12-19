@@ -29,6 +29,7 @@ import (
 	"taskto.ai/taskto/internal/datasource"
 	"taskto.ai/taskto/internal/desk"
 	"taskto.ai/taskto/internal/dictation"
+	"taskto.ai/taskto/internal/directory"
 	"taskto.ai/taskto/internal/doccomments"
 	"taskto.ai/taskto/internal/docpins"
 	"taskto.ai/taskto/internal/export"
@@ -85,6 +86,7 @@ type Options struct {
 	Nodes             *nodes.Service
 	Notifications     *notifications.Service
 	Routines          *routines.Service
+	Activity          *agentactivity.Service
 	Records           *recordstore.Service
 	Quota             *quota.Service
 	HostMetrics       *hostmetrics.Sampler
@@ -93,6 +95,7 @@ type Options struct {
 	PublishReady      func(*publish.Service)
 	PublishClock      func() time.Time
 	SCIMClock         func() time.Time
+	Directory         *directory.Service
 	MailTestCooldown  time.Duration
 	MailTestClock     func() time.Time
 	AccountsReady     func(*auth.Service)
@@ -150,9 +153,13 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	desks := desk.New(sqlDB)
 	desks.Routes(mux, accounts)
 	spaces := access.New(sqlDB, accounts)
-	policy := agentpolicy.New(sqlDB)
+	activity := opts.Activity
+	if activity == nil {
+		activity = agentactivity.New(sqlDB)
+	}
+	policy := agentpolicy.New(sqlDB).WithRecorder(activity)
 	policy.Routes(mux, accounts, spaces)
-	agentactivity.New(sqlDB).Routes(mux, accounts)
+	activity.Routes(mux, accounts)
 	spaces.Routes(mux)
 	if opts.Live != nil {
 		opts.Live.UseSessions(accounts.WatchSession)
@@ -231,6 +238,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		groups.Routes(mux, accounts)
 		provisioning.AdminRoutes(mux, accounts)
 		provisioning.Routes(mux)
+	}
+	if opts.Directory != nil {
+		opts.Directory.Routes(mux, accounts)
 	}
 	if opts.AppsReady != nil {
 		opts.AppsReady(appsService)

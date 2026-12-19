@@ -30,14 +30,16 @@ import (
 const setupToken = "fake-setup-token-for-the-directory-tests"
 
 type stack struct {
-	t     *testing.T
-	db    *sql.DB
-	auth  *auth.Service
-	sched *schedule.Service
-	dir   *directory.Service
-	fake  *testgoogle.Server
-	ws    int64
-	owner int64
+	t      *testing.T
+	h      http.Handler
+	cookie *http.Cookie
+	db     *sql.DB
+	auth   *auth.Service
+	sched  *schedule.Service
+	dir    *directory.Service
+	fake   *testgoogle.Server
+	ws     int64
+	owner  int64
 }
 
 func newStack(t *testing.T) *stack {
@@ -84,12 +86,17 @@ func newStackWith(t *testing.T, opts schedule.Options, wrap func(directory.Provi
 	req.Header.Set("Sec-Fetch-Site", "same-origin")
 	req.RemoteAddr = "192.0.2.1:1234"
 	rec := httptest.NewRecorder()
-	accounts.ClientAddr(mux).ServeHTTP(rec, req)
+	handler := accounts.ClientAddr(mux)
+	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("setup: %d %s", rec.Code, rec.Body)
 	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatal("setup made no session")
+	}
 	fake := testgoogle.New(t)
-	google, err := directory.NewGoogle(egress.Any, directory.Endpoints{Token: fake.TokenURL(), API: fake.APIBase()})
+	google, err := directory.NewGoogle(egress.Any, directory.Endpoints{Token: fake.TokenURL(), Revoke: fake.RevokeURL(), API: fake.APIBase()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +110,9 @@ func newStackWith(t *testing.T, opts schedule.Options, wrap func(directory.Provi
 		feed = wrap(feed)
 	}
 	svc.SetProvisioner(feed)
-	s := &stack{t: t, db: sqlDB, auth: accounts, sched: sched, dir: svc, fake: fake}
+	svc.SetPublicURL("https://taskto.example.test")
+	svc.Routes(mux, accounts)
+	s := &stack{t: t, h: handler, cookie: cookies[0], db: sqlDB, auth: accounts, sched: sched, dir: svc, fake: fake}
 	s.owner = s.one(`SELECT id FROM users WHERE email = 'owner@example.test'`)
 	s.ws = s.one(`SELECT id FROM workspaces`)
 	return s
@@ -154,6 +163,15 @@ func credentials() directory.Credentials {
 func (s *stack) connect() string {
 	s.t.Helper()
 	return s.connectTo(s.ws, s.owner)
+}
+
+func (s *stack) connectWith(c directory.Credentials) string {
+	s.t.Helper()
+	id, err := s.dir.Connect(context.Background(), s.ws, s.owner, c, "")
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return id
 }
 
 func (s *stack) connectTo(workspace, actor int64) string {

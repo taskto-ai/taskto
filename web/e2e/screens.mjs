@@ -274,6 +274,8 @@ export const SETTINGS_HEADINGS = {
   'admin/voice': 'Spoken replies',
   'admin/prices': 'Model prices',
   'admin/storage': 'This workspace’s storage',
+  'admin/agent-policy': 'Agent policy',
+  'admin/agent-activity': 'Agent activity',
   'admin/integrations': 'Outside services',
   'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Service activity',

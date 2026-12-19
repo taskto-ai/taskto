@@ -213,6 +213,16 @@ const GROUPS: readonly Group[] = [
     ],
   },
   {
+    area: 'admin',
+    start: 'agent-policy',
+    nav: 'Workspace admin',
+    label: 'Agent policy',
+    pages: [
+      ['Policy', 'agent-policy'],
+      ['Activity', 'agent-activity'],
+    ],
+  },
+  {
     area: 'server',
     start: 'status',
     nav: 'Server admin',

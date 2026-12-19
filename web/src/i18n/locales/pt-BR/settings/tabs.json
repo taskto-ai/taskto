@@ -37,7 +37,11 @@
       "aiAndVoice": "IA e voz",
       "security": "Segurança",
       "serverHealth": "Saúde do servidor",
-      "passwordSubtab": "Senha e dois fatores"
+      "passwordSubtab": "Senha e dois fatores",
+      "agentPolicy": "Política do agente",
+      "agentActivity": "Atividade do agente",
+      "agentPolicySubtab": "Política",
+      "agentActivitySubtab": "Atividade"
     }
   }
 }

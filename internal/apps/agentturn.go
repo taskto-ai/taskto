@@ -83,6 +83,7 @@ type agentAdmission struct {
 	submission       int64
 	started          bool
 	state, createdAt string
+	refused          agentpolicy.Reason
 }
 
 func (a agentAdmission) result() map[string]any {
@@ -106,6 +107,9 @@ func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, er
 		return nil, agentUnavailable()
 	}
 	adm, err := s.admitAgentTurn(ctx, e)
+	if adm.refused != "" {
+		agentpolicy.Refused(ctx, s.agentPolicy, adm.workspace, e.userID, adm.refused)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -263,10 +267,13 @@ func (s *Service) admitAgentTurn(ctx context.Context, e effectRow) (agentAdmissi
 			found && (prior.provider != consent.Provider || prior.model != consent.ModelID) {
 			return refuse(apierr.CodeAppAgentNoConsent)
 		}
-		switch err := agentpolicy.UsableModel(ctx, s.agentPolicy, e.userID, adm.workspace, consent.Provider, consent.ModelID); {
+		switch err := agentpolicy.ProbeUsableModel(ctx, s.agentPolicy, e.userID, adm.workspace, consent.Provider, consent.ModelID); {
 		case errors.Is(err, agentpolicy.ErrModelUnusable):
 			return refuse(apierr.CodeAppAgentNoConsent)
 		case err != nil:
+			if denied, ok := agentpolicy.AsDenied(err); ok {
+				adm.refused = denied.Reason
+			}
 			return agentStartError(err)
 		}
 		adm.provider, adm.model = consent.Provider, consent.ModelID

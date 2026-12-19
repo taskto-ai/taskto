@@ -40,9 +40,16 @@ func TestAnAssistantCannotOpenOrContinueAConversationOnADeniedModel(t *testing.T
 	if rt.made != made || len(rt.inputs) != sent {
 		t.Fatalf("the runtime made %d conversations and got %d inputs after a refusal", rt.made-made, len(rt.inputs)-sent)
 	}
+	const denials = `SELECT COALESCE(SUM(count), 0) FROM agent_activity_daily WHERE kind = 'denial' AND name = 'model_not_allowed' AND user_id = %d`
+	if got := s.scalar(fmt.Sprintf(denials, s.alice.id)); got != 3 {
+		t.Fatalf("three refusals recorded %d denials", got)
+	}
 
 	s.allowOnlyModels(s.alice.cookie, s.one, 1, "test/small")
 	s.toolOK(raw, "send_message", map[string]any{"conversation_id": conversation, "prompt": "follow up"})
+	if got := s.scalar(fmt.Sprintf(denials, s.alice.id)); got != 3 {
+		t.Fatalf("an allowed call recorded a denial: %d in all", got)
+	}
 }
 
 func TestAnAssistantIsNotBoundByAnotherWorkspacesPolicy(t *testing.T) {

@@ -181,6 +181,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 	if !external.Allowed {
+		agentpolicy.Refused(r.Context(), s.policy, p.Workspace, p.User, external.Reason)
 		out.write(cliworker.Event{Type: cliworker.EventNotice, Code: cliworker.NoticeAgentToolDenied, Text: errToolDenied.Error()})
 		fail(cliworker.StatusFailed, errToolDenied.Error())
 		return
@@ -230,7 +231,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			return
 		}
 		rev, owned := s.revisionAfter(r.Context(), p, id, *req.ModelRevision)
-		s.chain(r.Context(), out, p, req, id, t, rev, true, owned)
+		s.chain(r.Context(), out, p, req, id, t, rev, true, owned, nil)
 		return
 	}
 
@@ -245,7 +246,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		return
 	}
 	if d.refusal == "" && !d.login {
-		if err := s.admitChoice(r.Context(), p.Workspace, d.c, req.CLI, req.Model); err != nil {
+		if err := s.admitChoice(r.Context(), p.User, p.Workspace, d.c, req.CLI, req.Model); err != nil {
 			if denied, ok := agentpolicy.AsDenied(err); ok {
 				apierr.WriteError(w, denied.API())
 				return
@@ -348,7 +349,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		}
 		out.write(cliworker.Event{Type: cliworker.EventNotice, Text: notice})
 	}
-	s.chain(r.Context(), out, p, req, id, t, rev, false, true)
+	s.chain(r.Context(), out, p, req, id, t, rev, false, true, reserved)
 }
 
 func (s *Service) mendLost(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, t Turn) (Turn, bool) {
@@ -430,6 +431,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	spec.Model = c.modelFor(req.CLI, req.Model)
 	if cli.NeedsContainer() && perms != cliworker.AllowAll {
 		if s.allowAllCapped(ctx, p.Workspace) {
+			agentpolicy.Refused(ctx, s.policy, p.Workspace, p.User, agentpolicy.ReasonAllowAll)
 			return nil, errAntigravityDenied
 		}
 		return nil, errNeedsConsent
@@ -610,18 +612,13 @@ func chainID(id string, n int) string {
 	return id + "-s" + strconv.Itoa(n)
 }
 
-func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn, rev int64, reattach, ownsModel bool) {
+func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, id string, t Turn, rev int64, reattach, ownsModel bool, held *budgets.Reservation) {
 	tried := map[string]bool{}
 	offset := 0
 	var total cliworker.Tokens
 	var last *cliworker.Tokens
 	engine := t.Spec().CLI
-	var held []*budgets.Reservation
-	defer func() {
-		for _, h := range held {
-			h.Release(ctx)
-		}
-	}()
+	defer func() { held.Release(ctx) }()
 	for n := 0; ; n++ {
 		before, known := s.choiceOf(ctx, p, t.Spec())
 		if known {
@@ -631,6 +628,9 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		res, ok := s.pass(ctx, out, p, t, req, offset)
 		if !ok {
 			return
+		}
+		if res.hasUsage {
+			held.Release(ctx)
 		}
 		total = total.Plus(res.tokens)
 		if t.Spec().CLI != engine {
@@ -664,11 +664,20 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			}
 			rev = recorded
 			ownsModel = ownsModel || written
+			if reserved, kept := s.reserveFound(ctx, p, req, nextID, next, &res); kept {
+				if reserved != nil {
+					held.Release(ctx)
+					held = reserved
+				}
+			} else {
+				next = nil
+			}
 		}
 		if !found && !req.Pinned && req.Account == "" && !syntheticEnd(t) {
 			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
 			if res.reserved != nil {
-				held = append(held, res.reserved)
+				held.Release(ctx)
+				held = res.reserved
 				res.reserved = nil
 			}
 			if res.hop != nil && s.isStopped(id) {
@@ -988,6 +997,25 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	kept = true
 	res.reserved = reserved
 	return tn, notice
+}
+
+func (s *Service) reserveFound(ctx context.Context, p conversations.Principal, req turnRequest, nextID string, next Turn, res *passed) (*budgets.Reservation, bool) {
+	c, ok := s.choiceOf(ctx, p, next.Spec())
+	if !ok {
+		return nil, true
+	}
+	reserved, err := s.reserveTurn(ctx, p, c, req.CLI, req.Model)
+	if err == nil {
+		return reserved, true
+	}
+	if _, exceeded := budgets.AsExceeded(err); exceeded {
+		slog.InfoContext(ctx, "cli turn: not continuing, the monthly spending cap is reached", "conversation", p.Conversation)
+		res.refused = true
+	} else {
+		slog.ErrorContext(ctx, "cli turn: reserving for the account the turn moved to", "conversation", p.Conversation, "err", err)
+	}
+	_ = s.placed().StopTurn(ctx, p.User, nextID)
+	return nil, false
 }
 
 func (s *Service) stillActive(ctx context.Context, p conversations.Principal) bool {

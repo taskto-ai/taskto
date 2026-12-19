@@ -23,11 +23,11 @@ func isDenied(err error) bool {
 	return denied
 }
 
-func (s *Service) admitModel(ctx context.Context, workspace int64, provider, modelID string) error {
+func (s *Service) admitModel(ctx context.Context, user, workspace int64, provider, modelID string) error {
 	if provider == "" {
 		return nil
 	}
-	return agentpolicy.AdmitModel(ctx, s.policy, workspace, agentpolicy.ProviderSource(provider), provider, modelID)
+	return agentpolicy.AdmitModel(ctx, s.policy, user, workspace, agentpolicy.ProviderSource(provider), provider, modelID)
 }
 
 type Models func(ctx context.Context, workspace, user int64) ([]providers.Choice, error)
@@ -70,7 +70,7 @@ func (s *Service) defaultModel(ctx context.Context, workspace, owner int64) (age
 			if m.ID == "" {
 				continue
 			}
-			switch err := s.admitModel(ctx, workspace, c.Provider, m.ID); {
+			switch err := s.admitModel(ctx, 0, workspace, c.Provider, m.ID); {
 			case err == nil:
 				return agentrt.ModelRef{Provider: c.Provider, ModelID: m.ID}, nil
 			case !isDenied(err):

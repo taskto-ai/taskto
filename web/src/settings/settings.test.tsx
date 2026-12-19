@@ -211,6 +211,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['AI and voice', '/w/1/admin/providers'],
     ['This workspace’s search', '/w/1/admin/search'],
     ['This workspace’s storage', '/w/1/admin/storage'],
+    ['Agent policy', '/w/1/admin/agent-policy'],
     ['Outside services', '/w/1/admin/integrations'],
   ])
   await screen.findByText('alice@example.com')
@@ -329,6 +330,8 @@ test('admins make a password reset link for a member, shown once, never for them
   const calls = fakeFetch({
     'GET /api/workspaces/1/members': { body: { members: people } },
     'GET /api/workspaces/1/invites': { body: { invites: [] } },
+    'GET /api/workspaces/1/scim/token': { body: { token: 'not set' } },
+    'GET /api/workspaces/1/directory': { body: { connection: 'not set', id: '', redirect_uri: '' } },
     'POST /api/workspaces/1/members/2/password-reset': {
       status: 201,
       body: { token: 'fake-reset-token', expires_at: '2026-11-20T00:00:00.000Z' },
@@ -342,7 +345,14 @@ test('admins make a password reset link for a member, shown once, never for them
   const link = (await screen.findByLabelText('Password reset link')) as HTMLInputElement
   expect(link.value).toBe(`${window.location.origin}/reset-password#fake-reset-token`)
   expect(sent(calls, 'POST', '/api/workspaces/1/members/2/password-reset')).toEqual([null])
-  expect(screen.getByRole('status').textContent).toContain('alice@example.com')
+  await waitFor(() =>
+    expect(
+      screen
+        .queryAllByRole('status')
+        .map((node) => node.textContent)
+        .join(' '),
+    ).toContain('alice@example.com'),
+  )
 })
 
 test('with password login off, a member has no reset link action', async () => {
@@ -387,6 +397,7 @@ test('an admin’s refused reset link says why', async () => {
     'GET /api/workspaces/1/scim/token': { body: { token: 'not set' } },
     'GET /api/workspaces/1/scim/mappings': { body: { groups: [] } },
     'GET /api/workspaces/1/spaces?all=true': { body: { spaces: [] } },
+    'GET /api/workspaces/1/directory': { body: { connection: 'not set', id: '', redirect_uri: '' } },
     'POST /api/workspaces/1/members/3/password-reset': {
       status: 403,
       body: { error: 'this member also belongs to a workspace you aren’t an admin of', code: 'reset_elsewhere' },

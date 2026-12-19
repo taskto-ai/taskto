@@ -17,6 +17,7 @@ const (
 	ClientID     = "123456789012-fakefakefakefake.apps.googleusercontent.com"
 	ClientSecret = "fake-client-secret-0001"
 	RefreshToken = "fake-refresh-token-0001"
+	AuthCode     = "fake-authorization-code-0001"
 
 	ScopeUsersReadonly = "https://www.googleapis.com/auth/admin.directory.user.readonly"
 	ScopeUsersWrite    = "https://www.googleapis.com/auth/admin.directory.user"
@@ -51,6 +52,9 @@ type Server struct {
 	status   int
 	delay    time.Duration
 	requests []Request
+	exchange []url.Values
+	gone     []string
+	revoke   int
 	onGone   func()
 }
 
@@ -59,6 +63,7 @@ func New(t testing.TB) *Server {
 	s := &Server{page: 500, scope: ScopeUsersReadonly + " openid email"}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /token", s.token)
+	mux.HandleFunc("POST /revoke", s.revokeToken)
 	mux.HandleFunc("GET /admin/directory/v1/users", s.list)
 	s.srv = httptest.NewServer(mux)
 	t.Cleanup(s.srv.Close)
@@ -66,6 +71,8 @@ func New(t testing.TB) *Server {
 }
 
 func (s *Server) TokenURL() string { return s.srv.URL + "/token" }
+
+func (s *Server) RevokeURL() string { return s.srv.URL + "/revoke" }
 
 func (s *Server) APIBase() string { return s.srv.URL }
 
@@ -116,6 +123,18 @@ func (s *Server) FailDirectory(status int) {
 	s.status = status
 }
 
+func (s *Server) FailRevoke(status int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.revoke = status
+}
+
+func (s *Server) RevokedTokens() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.gone)
+}
+
 func (s *Server) Delay(d time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -132,6 +151,12 @@ func (s *Server) Requests() []Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.Clone(s.requests)
+}
+
+func (s *Server) Exchanges() []url.Values {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.exchange)
 }
 
 func (s *Server) DirectoryReads() int {
@@ -157,16 +182,40 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	grant := r.PostForm.Get("grant_type")
 	switch {
-	case r.PostForm.Get("client_id") != ClientID || r.PostForm.Get("client_secret") != ClientSecret || r.PostForm.Get("grant_type") != "refresh_token":
+	case r.PostForm.Get("client_id") != ClientID || r.PostForm.Get("client_secret") != ClientSecret || (grant != "refresh_token" && grant != "authorization_code"):
 		w.WriteHeader(http.StatusUnauthorized)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_client"})
+	case grant == "authorization_code":
+		s.exchange = append(s.exchange, r.PostForm)
+		if r.PostForm.Get("code") != AuthCode || r.PostForm.Get("code_verifier") == "" || r.PostForm.Get("redirect_uri") == "" {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_grant"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": accessToken, "refresh_token": RefreshToken, "expires_in": 3599, "token_type": "Bearer", "scope": s.scope})
 	case s.revoked || r.PostForm.Get("refresh_token") != RefreshToken:
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_grant"})
 	default:
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": accessToken, "expires_in": 3599, "token_type": "Bearer", "scope": s.scope})
 	}
+}
+
+func (s *Server) revokeToken(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.record(r)
+	if err := r.ParseForm(); err != nil || r.PostForm.Get("token") == "" || r.URL.RawQuery != "" {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	if s.revoke != 0 {
+		w.WriteHeader(s.revoke)
+		return
+	}
+	s.gone = append(s.gone, r.PostForm.Get("token"))
 }
 
 type name struct {
