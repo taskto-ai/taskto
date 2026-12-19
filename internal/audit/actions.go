@@ -153,6 +153,8 @@ const (
 	PersonalKeyDeleted = "personal_key_deleted"
 
 	RoutineAdminSet = "routine_admin_set"
+
+	AgentPolicyChanged = "agent_policy_changed"
 )
 
 const (

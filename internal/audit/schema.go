@@ -271,6 +271,12 @@ var schemas = map[string]map[string]kind{
 	PersonalKeyDeleted: {},
 
 	RoutineAdminSet: {"user_id": number, "enabled": boolean},
+
+	AgentPolicyChanged: {
+		"version": number, "fields": someOf("denied_classes", "allowed_models", "deny_personal_providers", "deny_personal_cli_logins", "allow_all", "denied_spaces"),
+		"denied_classes": someOf("read", "write", "destructive", "external", "browser", "computer"), "allowed_models": number, "denied_spaces": number,
+		"deny_personal_providers": boolean, "deny_personal_cli_logins": boolean, "allow_all": oneOf("owner_may", "never"),
+	},
 }
 
 var agentPrivateDetails = map[string]kind{
