@@ -794,6 +794,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	mayRun = err == nil || !definitelyRefused(err)
 	if err != nil {
 		maybeSent = !definitelyRefused(err)
+		if maybeSent {
+			reserved.Unknown(ctx)
+		}
 		if req.Delegate && fresh && definitelyRefused(err) {
 			s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
 		}
@@ -1037,6 +1040,9 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 		cause := err
 		if sub, err = s.continueOutcome(r.Context(), rt, a, cause); err != nil {
 			mayRun = !definitelyRefused(cause)
+			if mayRun {
+				held.Unknown(ctx)
+			}
 			conversationError(w, r, c, err)
 			return
 		}
@@ -1044,8 +1050,10 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	mayRun = true
 	if admitted != model {
-		held.Release(ctx)
-		a.reservation = s.reserveAdmitted(ctx, Principal{Workspace: c.WorkspaceID, User: c.Owner.ID}, admitted)
+		if moved, keepRunning := s.reserveAdmitted(ctx, Principal{Workspace: c.WorkspaceID, User: c.Owner.ID}, admitted); !keepRunning {
+			a.reservation = moved
+			held.Release(ctx)
+		}
 	}
 	s.afterManualAction(r.Context(), c)
 	s.admitAttempt(context.WithoutCancel(r.Context()), rt, a, sub)
