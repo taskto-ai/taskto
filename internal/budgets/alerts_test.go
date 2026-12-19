@@ -55,8 +55,8 @@ func TestEachThresholdAlertsThePersonAndTheAdminsOncePerMonth(t *testing.T) {
 	}
 
 	w.spent(w.ws, w.bob, "2026-12-12", "ws1-openai", "big", usage.FundingWorkspaceKey, 200_000)
-	exceeded(t, w.admit())
-	exceeded(t, w.admit())
+	refused(t, w.admit())
+	refused(t, w.admit())
 	if w.notices(w.bob, "budget_reached") != 2 || w.notices(w.ann, "budget_member_reached") != 2 {
 		t.Fatalf("at 100%%: person %d, admin %d", w.notices(w.bob, "budget_reached"), w.notices(w.ann, "budget_member_reached"))
 	}
@@ -84,7 +84,7 @@ func TestAlertsCarryNoAmountAndNeverGoToAnotherWorkspace(t *testing.T) {
 	w := newWorld(t)
 	w.cap("1")
 	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 1_000_000)
-	exceeded(t, w.admit())
+	refused(t, w.admit())
 	var ref string
 	if err := w.db.QueryRow(`SELECT ref FROM notifications WHERE user_id = ? AND kind = 'budget_member_reached' AND dedupe_key LIKE 'budget:2026-12:100:%'`, w.ann).Scan(&ref); err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestPersonalAndUnpricedSpendAlertsNobodyAndACapOfZeroSendsNone(t *testing.T
 		t.Fatalf("%d notices for spend that doesn't count", got)
 	}
 	w.cap("0")
-	exceeded(t, w.admit())
+	refused(t, w.admit())
 	if got := w.scalar(`SELECT count(*) FROM notifications`); got != 0 {
 		t.Fatalf("%d notices for a cap of zero", got)
 	}
@@ -143,14 +143,14 @@ func TestOnceBothAlertsOfAMonthAreSentAReleaseOrARefusalNeverWritesAgain(t *test
 	w := newWorld(t)
 	w.cap("1")
 	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 1_000_000)
-	exceeded(t, w.admit())
+	refused(t, w.admit())
 	if got := w.scalar(`SELECT count(*) FROM usage_budget_alerts WHERE workspace_id = ? AND user_id = ?`, w.ws, w.bob); got != 2 {
 		t.Fatalf("%d alert marks, want both thresholds", got)
 	}
 	w.exec(`CREATE TABLE alert_writes (n INTEGER)`)
 	w.exec(`CREATE TRIGGER count_alert_writes BEFORE INSERT ON usage_budget_alerts BEGIN INSERT INTO alert_writes VALUES (1); END`)
 	for i := 0; i < 3; i++ {
-		exceeded(t, w.admit())
+		refused(t, w.admit())
 	}
 	if got := w.scalar(`SELECT count(*) FROM alert_writes`); got != 0 {
 		t.Fatalf("%d attempts to write an alert after both were sent", got)
