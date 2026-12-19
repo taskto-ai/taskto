@@ -1,0 +1,66 @@
+package agenttools
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+
+	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/apierr"
+)
+
+func surfaceOf(c Caller) Surface {
+	if c.Assistant != nil {
+		return SurfaceAssistant
+	}
+	return SurfaceAgent
+}
+
+func toolDenied(class Class) *Refusal {
+	return &Refusal{
+		Status:  http.StatusForbidden,
+		Code:    apierr.CodeAgentToolDenied,
+		Message: "this workspace's agent policy doesn't allow " + string(class) + " tools",
+		Params:  apierr.Params{"class": string(class)},
+	}
+}
+
+func (s *Service) AdmitClass(ctx context.Context, workspace int64, class Class) error {
+	if s.o.Policy == nil {
+		return nil
+	}
+	d, err := s.o.Policy.Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindToolCall, Class: string(class)})
+	if err != nil {
+		return fmt.Errorf("reading the agent policy: %w", err)
+	}
+	if !d.Allowed {
+		return toolDenied(class)
+	}
+	return nil
+}
+
+func (s *Service) admitTool(ctx context.Context, c Caller, name string) error {
+	if s.o.Policy == nil {
+		return nil
+	}
+	class, ok := ClassOf(surfaceOf(c), name)
+	if !ok {
+		return &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
+	}
+	return s.AdmitClass(ctx, c.Workspace, class)
+}
+
+func (s *Service) DeniedClasses(ctx context.Context, workspace int64) ([]Class, error) {
+	if s.o.Policy == nil {
+		return nil, nil
+	}
+	denied, err := s.o.Policy.DeniedToolClasses(ctx, workspace)
+	if err != nil {
+		return nil, fmt.Errorf("reading the agent policy: %w", err)
+	}
+	classes := make([]Class, 0, len(denied))
+	for _, class := range denied {
+		classes = append(classes, Class(class))
+	}
+	return classes, nil
+}

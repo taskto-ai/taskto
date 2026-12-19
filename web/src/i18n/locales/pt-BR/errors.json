@@ -130,6 +130,9 @@
       "space": "um espaço da lista não é um espaço compartilhado deste espaço de trabalho",
       "space_changed": "um espaço da lista foi substituído desde que você abriu esta página: recarregue e escolha o espaço de novo"
     },
+    "agent_tool_denied": "A política de agentes deste espaço de trabalho não permite ferramentas da classe {class}.",
+    "agent_allow_all_denied": "A política de agentes deste espaço de trabalho não deixa ninguém permitir tudo numa conversa: o agente pergunta antes de agir.",
+    "agent_antigravity_denied": "O Antigravity não consegue perguntar antes de agir, e a política de agentes deste espaço de trabalho não deixa ninguém permitir tudo, então ele não pode rodar aqui.",
     "record_collection_not_found": "Essa coleção não existe mais, ou você não tem acesso a ela.",
     "record_collection_exists": "Já existe uma coleção com esse nome aqui.",
     "record_collection_changed": "Alguém alterou esta coleção desde que você a abriu: recarregue e tente de novo.",

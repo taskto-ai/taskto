@@ -59,6 +59,7 @@ func conversationTools(s *mcp.Server, tools *agenttools.Service, surface agentto
 func assistantServer(version string, tools *agenttools.Service, a *agenttools.Assistant) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "taskto", Title: "taskto.ai", Version: version},
 		&mcp.ServerOptions{Instructions: "Use only the tools granted to this assistant in this workspace."})
+	s.AddReceivingMiddleware(hideDenied(tools, contextCaller))
 	closed := false
 	for _, d := range agenttools.Definitions() {
 		if d.Offered(false, true) && a.Allows(d.Name) {

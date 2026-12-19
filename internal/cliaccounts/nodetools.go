@@ -87,6 +87,9 @@ func (s *Service) admitNodeCall(ctx context.Context, q conversations.Querier, c 
 	if err != nil {
 		return a, fmt.Errorf("admitting a computer's tool call: %w", err)
 	}
+	if a.permissions == "allow_all" && s.allowAllCapped(ctx, c.Workspace) {
+		a.permissions = "ask"
+	}
 	p, err := conversations.PrincipalOf(ctx, q, c.Conversation)
 	if errors.Is(err, conversations.ErrShared) {
 		return a, errToolsConversation

@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
@@ -201,6 +202,7 @@ type Service struct {
 	sending       map[string]int
 	skillIndex    SkillIndex
 	gate          *conversations.Gate
+	policy        agentpolicy.Gate
 	files         Files
 	preparedFiles map[string]cliworker.FilesSummary
 	filesLive     map[int64]bool
