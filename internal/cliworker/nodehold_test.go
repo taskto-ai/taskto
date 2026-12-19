@@ -18,8 +18,8 @@ func TestANodeHoldsTheComputerOnlyWhileATurnRuns(t *testing.T) {
 			held.Add(1)
 			taken.Add(1)
 			return func() {
-				held.Add(-1)
 				released.Add(1)
+				held.Add(-1)
 			}
 		}
 	})

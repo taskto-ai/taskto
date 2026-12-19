@@ -52,6 +52,10 @@ others just before their write, as they already measure), so a changed default a
 write with no restart, and, as with a lowered quota, nothing already stored is removed. The usage views show the
 value in force and where it comes from (`quota_sources`).
 
+The operator sets the defaults in Server admin → Organization, in a form that shows the server's own value of each
+limit and of the creation mode beside the default and which of the two is in force, worked out as the table above
+does, as the draft is edited. Only what changed is sent, and a cleared size is `0`, no default.
+
 ## What counts
 
 Per space:
