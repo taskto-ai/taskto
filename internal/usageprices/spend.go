@@ -60,7 +60,7 @@ func (s *Service) TurnBound(ctx context.Context, q querier, workspace int64, day
 			break
 		}
 	}
-	if IsConcreteModel(model) {
+	if isConcreteModel(model) {
 		bound, priced := boundOf(entries[[2]string{engine, model}], input, output)
 		return bound, priced, nil
 	}
@@ -76,7 +76,7 @@ func (s *Service) TurnBound(ctx context.Context, q querier, workspace int64, day
 	return highest, highest != nil, nil
 }
 
-func IsConcreteModel(model string) bool { return model != "" && model != "default" }
+func isConcreteModel(model string) bool { return model != "" && model != "default" }
 
 func boundOf(entry micro, input, output int64) (*big.Int, bool) {
 	if entry.input == nil || entry.output == nil {
