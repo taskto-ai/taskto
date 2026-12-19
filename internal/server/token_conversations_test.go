@@ -22,8 +22,16 @@ type tokenTranscript struct {
 	beforeReply func()
 }
 
-func (rt *tokenTranscript) Entries(context.Context, int64, int64, int) (json.RawMessage, error) {
-	return json.RawMessage(`{"entries":[]}`), nil
+func (rt *tokenTranscript) Entries(ctx context.Context, agent, _ int64, _ int) (json.RawMessage, error) {
+	messages, err := rt.Messages(ctx, agent)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]map[string]any, len(messages))
+	for i, m := range messages {
+		entries[i] = map[string]any{"id": i + 1, "kind": "pi.message", "model": []any{map[string]any{"role": m.Role, "content": m.Text}}}
+	}
+	return json.Marshal(map[string]any{"entries": entries})
 }
 
 func (rt *tokenTranscript) Messages(_ context.Context, agent int64) ([]agentrt.Message, error) {

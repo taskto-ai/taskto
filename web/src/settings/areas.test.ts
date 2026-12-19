@@ -63,6 +63,7 @@ const MAP: readonly [Area, string, string][] = [
   ['server', 'status', 'settings.groups.running'],
   ['server', 'capacity', 'settings.groups.running'],
   ['server', 'workspaces', 'settings.groups.running'],
+  ['server', 'organization', 'settings.groups.running'],
   ['server', 'email', 'settings.groups.configuration'],
   ['server', 'signin', 'settings.groups.configuration'],
   ['server', 'retention', 'settings.groups.configuration'],

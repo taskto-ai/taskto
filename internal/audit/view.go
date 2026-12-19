@@ -238,6 +238,8 @@ const (
 	providerName    = `SELECT display_name FROM provider_accounts WHERE id = ? AND workspace_id = ? AND created_at = ?`
 	sharedName      = `SELECT label FROM cli_shared_accounts WHERE id = ? AND workspace_id = ? AND created_at = ?`
 	integrationName = `SELECT display_name FROM integrations WHERE id = ? AND workspace_id = ? AND created_at = ?`
+
+	organizationName = `SELECT name FROM organizations WHERE id = ? AND ? > 0 AND created_at = ?`
 )
 
 func (r *resolver) target(row Row) (*Person, *string, error) {
@@ -264,6 +266,12 @@ func (r *resolver) target(row Row) (*Person, *string, error) {
 		}
 		p, err := r.member(id, created)
 		return p, nil, err
+	case TargetOrganization:
+		if created == "" {
+			return nil, nil, nil
+		}
+		n, err := r.thing(organizationName, id, created)
+		return nil, n, err
 	case TargetSpace, TargetProvider, TargetSharedAccount, TargetIntegration:
 		if created == "" {
 			return nil, nil, nil

@@ -89,6 +89,8 @@ export type Contract = [
   Is<Check<Gen.RoutineRuns, Api.RoutineRuns, 'runs[].state'>>,
   Is<Check<Gen.CapacityReport, Api.CapacityReport>>,
   Is<Check<Gen.WorkspaceDirectory, Api.WorkspaceDirectory>>,
+  Is<Check<Gen.OrganizationState, Api.OrganizationState>>,
+  Is<Check<Gen.OrganizationAdmin, Api.OrganizationAdmin>>,
   Is<Check<Gen.ServerSettingsImpact, Api.ServerSettingsImpact, 'over[].unit' | 'removals[].unit'>>,
   Is<Check<Gen.CLIAccount, Api.CliAccount>>,
   Is<Check<Gen.DictationStatus, Api.DictationStatus, 'local.state'>>,

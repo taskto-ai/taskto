@@ -57,6 +57,7 @@ const server = [
   'status',
   'capacity',
   'workspaces',
+  'organization',
   'email',
   'signin',
   'retention',

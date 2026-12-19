@@ -31,6 +31,7 @@
       "status": "Updates and backups",
       "capacity": "Capacity",
       "workspaceDirectory": "Workspaces",
+      "organization": "Organization",
       "export": "Workspace export",
       "aiAndVoice": "AI and voice",
       "security": "Security",
