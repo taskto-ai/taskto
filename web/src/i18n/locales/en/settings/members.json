@@ -91,6 +91,31 @@
         "newHelp": "Copy it now and give it to your identity provider. It is shown only once and can’t be read again.",
         "tokenField": "SCIM token",
         "done": "Done"
+      },
+      "groups": {
+        "title": "Directory groups",
+        "help": "Groups your identity provider sends with SCIM. A group grants nothing until you map it here, to the admin role or to a shared space with a role. Access you set by hand is never changed by a group, and a group can’t remove the last admin.",
+        "none": "No groups yet",
+        "noneHelp": "When your identity provider sends its groups, they appear here.",
+        "people_one": "{count} person",
+        "people_other": "{count} people",
+        "roleOf": "Workspace role for {name}",
+        "roleHelp": "Admin makes everyone in the group an admin. Leaving the group, or choosing another option, makes them members again, unless you set their role yourself.",
+        "noRole": "No role from this group",
+        "adminQuestion": "Make everyone in {name} an admin?",
+        "adminHelp": "Every person in this group, now and later, becomes an admin of this workspace.",
+        "adminConfirm": "Make them admins",
+        "spacesOf": "Shared spaces of {name}",
+        "spaceRole": "Role in {space} for {name}",
+        "removeSpace": "Stop giving {name} access to {space}",
+        "remove": "Remove",
+        "archived": "Archived: not applied",
+        "addSpaceTo": "Shared space for {name}",
+        "chooseSpace": "Add a shared space…",
+        "newSpaceRole": "Role in the new space for {name}",
+        "addSpace": "Add space",
+        "addSpaceButton": "Add the space to {name}",
+        "saved": "Mapping saved"
       }
     }
   }

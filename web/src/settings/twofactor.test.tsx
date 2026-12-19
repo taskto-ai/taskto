@@ -253,6 +253,8 @@ test('a refused clear says why', async () => {
     'GET /api/workspaces/1/members': { body: { members: people } },
     'GET /api/workspaces/1/invites': { body: { invites: [] } },
     'GET /api/workspaces/1/scim/token': { body: { token: 'not set' } },
+    'GET /api/workspaces/1/scim/mappings': { body: { groups: [] } },
+    'GET /api/workspaces/1/spaces?all=true': { body: { spaces: [] } },
     'DELETE /api/workspaces/1/members/2/two-factor': {
       status: 403,
       body: { error: 'elsewhere', code: 'two_factor_clear_elsewhere' },
