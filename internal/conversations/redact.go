@@ -330,14 +330,14 @@ func scrub(v any, diagnostics []any, hold int64) bool {
 }
 
 func withholdFromHold(entry map[string]any, hold int64) bool {
-	id, ok := entry["id"].(json.Number)
-	if !ok {
+	model, hasModel := entry["model"].([]any)
+	if !hasModel {
 		return false
 	}
-	n, err := id.Int64()
-	model, hasModel := entry["model"].([]any)
-	if err == nil && n < hold || !hasModel {
-		return false
+	if id, ok := entry["id"].(json.Number); ok {
+		if n, err := id.Int64(); err == nil && n < hold {
+			return false
+		}
 	}
 	changed := false
 	for _, item := range model {

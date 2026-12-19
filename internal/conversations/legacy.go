@@ -311,6 +311,13 @@ func (s *Service) heldForOthers(ctx context.Context, rt Runtime, c Conversation)
 	if err := s.settleLegacy(ctx, rt, c); err != nil {
 		return false, err
 	}
+	pending, marked, err := s.legacyState(ctx, c.ID)
+	if err != nil {
+		return false, err
+	}
+	if pending && !marked {
+		return false, errClassifyBusy
+	}
 	return holdsOwnerOnly(ctx, s.db, c.ID)
 }
 
@@ -337,8 +344,17 @@ func (s *Service) heldWithoutWriting(ctx context.Context, rt Runtime, c Conversa
 	if err != nil || !pending {
 		return marked, err
 	}
+	if marked {
+		return true, nil
+	}
 	v, err := s.legacyVerdictOf(ctx, rt, c)
-	return marked || v.affected || !v.settled, err
+	if err != nil {
+		return false, err
+	}
+	if !v.affected && !v.settled {
+		return false, errClassifyBusy
+	}
+	return v.affected, nil
 }
 
 func readerHold(ctx context.Context, q Querier, id int64) (int64, error) {

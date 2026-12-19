@@ -760,11 +760,13 @@ export function cliTools(socketPath: string, messagesOf: MessagesOf) {
             try {
               e = JSON.parse(line) as CliEvent
             } catch {
+              helps.incomplete()
               return
             }
             if (e.type === 'interrupted') seen = 0
             if (typeof e.seq === 'number' && e.seq > 0) {
               if (e.seq <= seen) return
+              if (e.seq > seen + 1) helps.incomplete()
               seen = e.seq
             }
             if (e.type === 'done') {

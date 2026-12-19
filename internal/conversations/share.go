@@ -360,6 +360,9 @@ func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request
 		return
 	}
 	attached, err := s.hasPrivateAttachments(r.Context(), rt, c, s.heldWithoutWriting)
+	if errors.Is(err, errClassifyBusy) {
+		attached, err = true, nil
+	}
 	if err != nil {
 		conversationError(w, r, c, err)
 		return
@@ -564,6 +567,10 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	attached, err := s.hasPrivateAttachments(r.Context(), rt, c, s.heldForOthers)
+	if errors.Is(err, errClassifyBusy) {
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation is in use: try again in a moment")
+		return
+	}
 	if err != nil {
 		conversationError(w, r, c, err)
 		return

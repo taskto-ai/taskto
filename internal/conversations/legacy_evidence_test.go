@@ -407,7 +407,7 @@ func TestPublishingALegacyConversationClassifiesItUnderTheGate(t *testing.T) {
 	}
 	_, err = c.svc.PublicText(t.Context(), p)
 	var refused *apierr.Error
-	if err == nil || !errors.As(err, &refused) || refused.Code != apierr.CodeConversationPrivateAttachments {
-		t.Fatalf("publishing a conversation whose runtime is busy and unclassified = %v, want 409 conversation_private_attachments", err)
+	if err == nil || !errors.As(err, &refused) || refused.Status != http.StatusConflict || refused.Code != apierr.CodeConversationBusy {
+		t.Fatalf("publishing a conversation whose runtime is busy and unclassified = %v, want 409 conversation_busy", err)
 	}
 }
