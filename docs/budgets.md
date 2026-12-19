@@ -55,25 +55,43 @@ is unknown or when the usage can't be recorded, the row is left to expire two ho
 admission. Every admission of a workspace-funded turn first removes the expired rows of everyone,
 capped or not.
 
-Three rules keep a reservation from holding more than its turn needs:
+Three rules keep a reservation from holding more than its turn needs, and a fourth keeps a stale
+handle from touching another admission's row:
 
 - **A CLI turn's hop.** A pass of a CLI turn releases its reservation as soon as its usage has been
   recorded, before the hop to the next account reserves for itself, so near the cap the hop is
-  admitted against the real spend and not against a bound the finished pass no longer needs. The
-  reservation the hop made is the one that is handed on and released at the end of the chain.
+  admitted against the real spend and not against a bound the finished pass no longer needs. A pass
+  that recorded no usage releases nothing: it may have spent without reporting, so its bound is kept
+  until the next account's reservation is made, and then released. The next pass is reserved for
+  whether the chain starts it (`switchAfter`) or finds it already started, as a reattached request
+  does; a refusal of the cap in either case ends the chain with the budget notice (and stops a turn
+  that was already started), and the reservation made is the one handed on and released at the end
+  of the chain. The chain's last reservation is released when the chain ends, even if the turn
+  waited on in the background is still recording its usage (`drain`), unlike the conversation paths,
+  which release only after the usage is recorded or leave the row to expire.
 - **A continue admitted on another model.** The model the runtime admitted is reserved for first and
   the reservation of the requested model is released after, so the two are briefly both counted,
-  never neither. If the admitted model's reservation is refused (the cap was reached meanwhile) or
-  fails, the running turn keeps the reservation it had; it is never left with none.
+  never neither. If the admitted model needs no reservation (a coding agent's provider, a person's
+  own provider, no cap, or a concrete model with no price) the requested model's bound is released
+  and the turn holds nothing. Only if the admitted model's reservation is refused (the cap was
+  reached meanwhile) or fails does the running turn keep the reservation it had; it is never left
+  with none then.
 - **Unknown outcomes.** A submission whose outcome is unknown (a timeout or a reset, where the turn
   may have started) keeps its reservation, and each repeated send would otherwise hold another bound
   for two hours and lock a person near their cap out. A person's reservations of unknown outcomes
-  are therefore capped at `MaxUnknownOutcomes` (3): marking one more removes the oldest, so repeated
-  failing sends hold at most three bounds. The reservation of a turn that is known to be running is
-  never marked and never trimmed. The choice is a cap rather than a shorter expiry because a turn
-  that did start keeps its full two-hour bound, while a stream of failures can no longer pile up;
-  the turns the trimmed reservations stood for, if they ran, are seen by the next admission as soon
-  as their usage is recorded.
+  beyond the newest `MaxUnknownOutcomes` (3) are therefore evicted, but only those admitted more
+  than `UnknownGrace` (10 minutes) ago, when another is marked: a turn whose submission timed out
+  may well be running, and evicting its bound would let concurrent turns overrun the cap. Inside
+  the grace period every unknown outcome is kept, however many there are, so a burst of failing
+  sends can hold more than three bounds for ten minutes; after it the oldest are evicted, so
+  repeated failing sends settle at three bounds. Ten minutes is long enough for a turn that did
+  start to report its first usage and short enough that a stream of failures doesn't lock someone
+  out for two hours. The reservation of a turn that is known to be running is never marked and
+  never trimmed. The turns the evicted reservations stood for, if they ran, are seen by the next
+  admission as soon as their usage is recorded.
+- **Handles.** A reservation's id can be reused by SQLite once its row is gone, so each row carries
+  a random token that the handle holds, and releasing or marking compares the id, the workspace, the
+  person and the token: a stale handle never touches a newer row.
 
 A spend is attributed to the user whose usage is recorded: a conversation's owner, a routine's
 owner, an app turn's caller, a child's parent owner, an assistant token's user.

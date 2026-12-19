@@ -21,12 +21,15 @@ func (s *Service) reserveTurn(ctx context.Context, p Principal, model agentrt.Mo
 	return s.budget.Reserve(ctx, budgets.Turn{Workspace: p.Workspace, User: p.User, Engine: model.Provider, Model: model.ModelID, Funding: funding})
 }
 
-func (s *Service) reserveAdmitted(ctx context.Context, p Principal, model agentrt.ModelRef) *budgets.Reservation {
+func (s *Service) reserveAdmitted(ctx context.Context, p Principal, model agentrt.ModelRef) (held *budgets.Reservation, keepRunning bool) {
 	held, err := s.reserveTurn(ctx, p, model)
-	if err != nil && !isBudgetExceeded(err) {
-		slog.WarnContext(ctx, "conversations: reserving for the model a continue was admitted on", "conversation", p.Conversation, "err", err)
+	if err != nil {
+		if !isBudgetExceeded(err) {
+			slog.WarnContext(ctx, "conversations: reserving for the model a continue was admitted on", "conversation", p.Conversation, "err", err)
+		}
+		return nil, true
 	}
-	return held
+	return held, false
 }
 
 func isBudgetExceeded(err error) bool {

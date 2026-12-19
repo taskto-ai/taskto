@@ -591,28 +591,57 @@ func TestATurnBoundBeyondAWholeNumberIsRefusedNotWrapped(t *testing.T) {
 	}
 }
 
-func TestUnknownOutcomesHoldAtMostTheNewestFewBounds(t *testing.T) {
+func (w *world) unknownHold() *Reservation {
+	w.t.Helper()
+	res, err := w.svc.Reserve(context.Background(), w.turn(usage.FundingWorkspaceKey))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	res.Unknown(context.Background())
+	return res
+}
+
+func (w *world) held(r *Reservation) bool {
+	return w.scalar(`SELECT count(*) FROM usage_budget_reservations WHERE id = ?`, r.id) == 1
+}
+
+func TestRecentUnknownOutcomesAreAllKeptWhateverTheirNumber(t *testing.T) {
 	w := newWorld(t)
-	ctx := context.Background()
 	w.cap("100")
 	var held []*Reservation
-	for i := 0; i < MaxUnknownOutcomes+2; i++ {
-		res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
-		if err != nil {
-			t.Fatal(err)
+	for i := 0; i < MaxUnknownOutcomes+1; i++ {
+		held = append(held, w.unknownHold())
+		w.now = w.now.Add(time.Minute)
+	}
+	if got := w.reservations(); got != MaxUnknownOutcomes+1 {
+		t.Fatalf("%d reservations held, want all %d: each turn may still be running", got, MaxUnknownOutcomes+1)
+	}
+	for i, r := range held {
+		if !w.held(r) {
+			t.Errorf("unknown outcome %d admitted a minute apart was evicted inside the grace period", i)
 		}
-		res.Unknown(ctx)
-		held = append(held, res)
 	}
+}
+
+func TestUnknownOutcomesPastTheGraceHoldAtMostTheNewestFewBounds(t *testing.T) {
+	w := newWorld(t)
+	w.cap("100")
+	var held []*Reservation
+	for i := 0; i < MaxUnknownOutcomes+1; i++ {
+		held = append(held, w.unknownHold())
+	}
+	w.now = w.now.Add(UnknownGrace + time.Minute)
+	held[len(held)-1].Unknown(context.Background())
 	if got := w.reservations(); got != MaxUnknownOutcomes {
-		t.Fatalf("%d reservations held after %d unknown outcomes, want %d", got, MaxUnknownOutcomes+2, MaxUnknownOutcomes)
+		t.Fatalf("%d reservations held after the grace period, want %d", got, MaxUnknownOutcomes)
 	}
-	var oldest int64
-	if err := w.db.QueryRow(`SELECT min(id) FROM usage_budget_reservations`).Scan(&oldest); err != nil {
-		t.Fatal(err)
+	if w.held(held[0]) {
+		t.Error("the oldest unknown outcome was kept after the grace period")
 	}
-	if oldest != held[2].id {
-		t.Errorf("oldest kept id = %d, want %d: the newest are kept", oldest, held[2].id)
+	for _, r := range held[1:] {
+		if !w.held(r) {
+			t.Error("a newer unknown outcome was evicted instead of the oldest")
+		}
 	}
 }
 
@@ -634,18 +663,54 @@ func TestUnknownOutcomesNeverTouchAnotherPersonsOrAKnownReservation(t *testing.T
 		t.Fatal(err)
 	}
 	annUnknown.Unknown(ctx)
+	var last *Reservation
 	for i := 0; i < MaxUnknownOutcomes+1; i++ {
-		res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
-		if err != nil {
-			t.Fatal(err)
-		}
-		res.Unknown(ctx)
+		last = w.unknownHold()
 	}
-	if got := w.scalar(`SELECT count(*) FROM usage_budget_reservations WHERE id = ?`, running.id); got != 1 {
+	w.now = w.now.Add(UnknownGrace + time.Minute)
+	last.Unknown(ctx)
+	if got := w.scalar(`SELECT count(*) FROM usage_budget_reservations WHERE user_id = ? AND unknown = 1`, w.bob); got != MaxUnknownOutcomes {
+		t.Fatalf("%d unknown outcomes of the person held, want %d", got, MaxUnknownOutcomes)
+	}
+	if !w.held(running) {
 		t.Error("a reservation of a turn that was admitted for certain was trimmed")
 	}
-	if got := w.scalar(`SELECT count(*) FROM usage_budget_reservations WHERE id = ?`, annUnknown.id); got != 1 {
+	if !w.held(annUnknown) {
 		t.Error("another person's unknown outcome was trimmed")
+	}
+}
+
+func TestAStaleHandleNeverTouchesANewerRowThatReusedItsID(t *testing.T) {
+	ctx := context.Background()
+	cases := map[string]func(w *world, stale *Reservation) (ws, user int64, token string){
+		"another token":     func(w *world, stale *Reservation) (int64, int64, string) { return stale.workspace, stale.user, "newer" },
+		"another person":    func(w *world, stale *Reservation) (int64, int64, string) { return stale.workspace, w.ann, stale.token },
+		"another workspace": func(w *world, stale *Reservation) (int64, int64, string) { return w.other, stale.user, stale.token },
+	}
+	for name, newer := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.cap("100")
+			first, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+			if err != nil {
+				t.Fatal(err)
+			}
+			first.Release(ctx)
+			ws, user, token := newer(w, first)
+			w.exec(`INSERT INTO usage_budget_reservations (id, workspace_id, user_id, amount, expires_at, token) VALUES (?, ?, ?, 1, '2999-01-01T00:00:00.000Z', ?)`,
+				first.id, ws, user, token)
+			handle := func() *Reservation {
+				return &Reservation{s: w.svc, id: first.id, workspace: first.workspace, user: first.user, token: first.token}
+			}
+			handle().Unknown(ctx)
+			if got := w.scalar(`SELECT count(*) FROM usage_budget_reservations WHERE id = ? AND unknown = 0`, first.id); got != 1 {
+				t.Error("a stale handle marked a newer row as an unknown outcome")
+			}
+			handle().Release(ctx)
+			if got := w.scalar(`SELECT count(*) FROM usage_budget_reservations WHERE id = ?`, first.id); got != 1 {
+				t.Error("a stale handle released a newer row")
+			}
+		})
 	}
 }
 

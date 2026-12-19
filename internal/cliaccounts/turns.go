@@ -627,7 +627,9 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		if !ok {
 			return
 		}
-		held.Release(ctx)
+		if res.hasUsage {
+			held.Release(ctx)
+		}
 		total = total.Plus(res.tokens)
 		if t.Spec().CLI != engine {
 			last = nil
@@ -660,10 +662,22 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 			}
 			rev = recorded
 			ownsModel = ownsModel || written
+			if reserved, kept := s.reserveFound(ctx, p, req, nextID, next, &res); kept {
+				if reserved != nil {
+					held.Release(ctx)
+					held = reserved
+				}
+			} else {
+				next = nil
+			}
 		}
 		if !found && !req.Pinned && req.Account == "" && !syntheticEnd(t) {
 			next, notice = s.switchAfter(ctx, out, p, req, t, &res, id, nextID, tried, &rev, n < maxSwitches, !reattach, ownsModel)
-			held, res.reserved = res.reserved, nil
+			if res.reserved != nil {
+				held.Release(ctx)
+				held = res.reserved
+				res.reserved = nil
+			}
 			if res.hop != nil && s.isStopped(id) {
 				res.hop = nil
 			}
@@ -981,6 +995,25 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 	kept = true
 	res.reserved = reserved
 	return tn, notice
+}
+
+func (s *Service) reserveFound(ctx context.Context, p conversations.Principal, req turnRequest, nextID string, next Turn, res *passed) (*budgets.Reservation, bool) {
+	c, ok := s.choiceOf(ctx, p, next.Spec())
+	if !ok {
+		return nil, true
+	}
+	reserved, err := s.reserveTurn(ctx, p, c, req.CLI, req.Model)
+	if err == nil {
+		return reserved, true
+	}
+	if _, exceeded := budgets.AsExceeded(err); exceeded {
+		slog.InfoContext(ctx, "cli turn: not continuing, the monthly spending cap is reached", "conversation", p.Conversation)
+		res.refused = true
+	} else {
+		slog.ErrorContext(ctx, "cli turn: reserving for the account the turn moved to", "conversation", p.Conversation, "err", err)
+	}
+	_ = s.placed().StopTurn(ctx, p.User, nextID)
+	return nil, false
 }
 
 func (s *Service) stillActive(ctx context.Context, p conversations.Principal) bool {

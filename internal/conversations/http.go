@@ -1045,7 +1045,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	mayRun = true
 	if admitted != model {
-		if moved := s.reserveAdmitted(ctx, Principal{Workspace: c.WorkspaceID, User: c.Owner.ID}, admitted); moved != nil {
+		if moved, keepRunning := s.reserveAdmitted(ctx, Principal{Workspace: c.WorkspaceID, User: c.Owner.ID}, admitted); !keepRunning {
 			a.reservation = moved
 			held.Release(ctx)
 		}

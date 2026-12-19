@@ -2,7 +2,9 @@ package budgets
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"math/big"
@@ -22,6 +24,7 @@ const (
 	ReservedOutputTokens = 32_000
 	ReservationTTL       = 2 * time.Hour
 	MaxUnknownOutcomes   = 3
+	UnknownGrace         = 10 * time.Minute
 
 	timeFormat = "2006-01-02T15:04:05.000Z"
 	dayFormat  = "2006-01-02"
@@ -59,6 +62,7 @@ type Reservation struct {
 	id        int64
 	workspace int64
 	user      int64
+	token     string
 	released  atomic.Bool
 }
 
@@ -66,7 +70,8 @@ func (r *Reservation) Release(ctx context.Context) {
 	if r == nil || !r.released.CompareAndSwap(false, true) {
 		return
 	}
-	if _, err := r.s.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM usage_budget_reservations WHERE id = ?`, r.id); err != nil {
+	if _, err := r.s.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM usage_budget_reservations WHERE id = ? AND workspace_id = ? AND user_id = ? AND token = ?`,
+		r.id, r.workspace, r.user, r.token); err != nil {
 		slog.Warn("budgets: releasing a reservation", "err", err)
 	}
 }
@@ -82,13 +87,15 @@ func (r *Reservation) Unknown(ctx context.Context) {
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `UPDATE usage_budget_reservations SET unknown = 1 WHERE id = ?`, r.id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE usage_budget_reservations SET unknown = 1 WHERE id = ? AND workspace_id = ? AND user_id = ? AND token = ?`,
+		r.id, r.workspace, r.user, r.token); err != nil {
 		slog.Warn("budgets: marking a reservation as an unknown outcome", "err", err)
 		return
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM usage_budget_reservations WHERE workspace_id = ? AND user_id = ? AND unknown = 1
+		AND expires_at <= ?
 		AND id NOT IN (SELECT id FROM usage_budget_reservations WHERE workspace_id = ? AND user_id = ? AND unknown = 1 ORDER BY id DESC LIMIT ?)`,
-		r.workspace, r.user, r.workspace, r.user, MaxUnknownOutcomes); err != nil {
+		r.workspace, r.user, r.s.now().UTC().Add(ReservationTTL-UnknownGrace).Format(timeFormat), r.workspace, r.user, MaxUnknownOutcomes); err != nil {
 		slog.Warn("budgets: trimming the unknown outcomes", "err", err)
 		return
 	}
@@ -197,8 +204,12 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 	if new(big.Int).Add(spend.Cost, reserved).Cmp(capScaled(micro)) >= 0 {
 		return nil, &ExceededError{Cap: currency.FormatPrice(micro), Currency: spend.Currency, Resets: usageprices.MonthStart(now).AddDate(0, 1, 0).Format(dayFormat)}
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO usage_budget_reservations (workspace_id, user_id, amount, expires_at) VALUES (?, ?, ?, ?)`,
-		t.Workspace, t.User, held, now.Add(ReservationTTL).Format(timeFormat))
+	token, err := newToken()
+	if err != nil {
+		return nil, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO usage_budget_reservations (workspace_id, user_id, amount, expires_at, token) VALUES (?, ?, ?, ?, ?)`,
+		t.Workspace, t.User, held, now.Add(ReservationTTL).Format(timeFormat), token)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +220,15 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return &Reservation{s: s, id: id, workspace: t.Workspace, user: t.User}, nil
+	return &Reservation{s: s, id: id, workspace: t.Workspace, user: t.User, token: token}, nil
+}
+
+func newToken() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
 }
 
 func amountOf(bound *big.Int) (int64, error) {
