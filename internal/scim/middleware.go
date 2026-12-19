@@ -31,11 +31,13 @@ const (
 )
 
 type Options struct {
-	Now func() time.Time
+	Now       func() time.Time
+	Directory Directory
 }
 
 type Service struct {
 	tokens    *Store
+	directory Directory
 	perClient *ratelimit.Limiter
 	perSpace  *ratelimit.Limiter
 }
@@ -48,6 +50,7 @@ func New(tokens *Store, opts Options) *Service {
 	tokens.now = now
 	return &Service{
 		tokens:    tokens,
+		directory: opts.Directory,
 		perClient: ratelimit.New(clientAttempts, limitWindow, now),
 		perSpace:  ratelimit.New(workspaceHits, limitWindow, now),
 	}
@@ -63,14 +66,19 @@ func WorkspaceFrom(ctx context.Context) (int64, bool) {
 type errorBody struct {
 	Schemas []string `json:"schemas"`
 	Status  string   `json:"status"`
+	Type    string   `json:"scimType,omitempty"`
 	Detail  string   `json:"detail"`
 }
 
 func WriteError(w http.ResponseWriter, status int, code apierr.Code) {
+	writeTyped(w, status, code, "")
+}
+
+func writeTyped(w http.ResponseWriter, status int, code apierr.Code, scimType string) {
 	w.Header().Set("Content-Type", ContentType)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(errorBody{Schemas: []string{ErrorSchema}, Status: strconv.Itoa(status), Detail: string(code)})
+	_ = json.NewEncoder(w).Encode(errorBody{Schemas: []string{ErrorSchema}, Status: strconv.Itoa(status), Type: scimType, Detail: string(code)})
 }
 
 func tooMany(w http.ResponseWriter, wait time.Duration) {

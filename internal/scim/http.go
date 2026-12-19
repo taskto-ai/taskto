@@ -50,9 +50,9 @@ type providerConfig struct {
 func configuration() providerConfig {
 	return providerConfig{
 		Schemas: []string{schemaServiceProviderConfig},
-		Patch:   supported{},
+		Patch:   supported{Supported: true},
 		Bulk:    bulkSupport{},
-		Filter:  filterSupport{},
+		Filter:  filterSupport{Supported: true, MaxResults: MaxResults},
 		AuthenticationSchemes: []authenticationScheme{{
 			Type:        "oauthbearertoken",
 			Name:        "Workspace SCIM token",
@@ -66,6 +66,9 @@ func configuration() providerConfig {
 func (s *Service) Routes(mux *http.ServeMux) {
 	const base = "/scim/v2/workspaces/{workspace}"
 	mux.Handle("GET "+base+"/ServiceProviderConfig", s.Authenticate(http.HandlerFunc(serviceProviderConfig)))
+	if s.directory != nil {
+		s.userRoutes(mux, base)
+	}
 	missing := s.Authenticate(http.HandlerFunc(notFound))
 	mux.Handle(base, missing)
 	mux.Handle(base+"/", missing)
@@ -87,6 +90,9 @@ func (s *Service) AdminRoutes(mux *http.ServeMux, accounts *auth.Service) {
 	mux.Handle("GET "+path, guarded(accounts, s.status))
 	mux.Handle("POST "+path, guarded(accounts, s.issue))
 	mux.Handle("DELETE "+path, guarded(accounts, s.revoke))
+	if s.directory != nil {
+		mux.Handle("POST /api/workspaces/{workspace}/scim/members/{user}", guarded(accounts, s.adopt))
+	}
 }
 
 func guarded(accounts *auth.Service, next http.HandlerFunc) http.Handler {
@@ -173,4 +179,81 @@ func failed(w http.ResponseWriter, r *http.Request, err error) {
 		slog.ErrorContext(r.Context(), "scim: changing the token", "err", err)
 	}
 	apierr.Internal(w)
+}
+
+func (s *Service) userRoutes(mux *http.ServeMux, base string) {
+	for pattern, handler := range map[string]http.HandlerFunc{
+		"GET " + base + "/Users":         s.listUsers,
+		"POST " + base + "/Users":        s.createUser,
+		"GET " + base + "/Users/{id}":    s.getUser,
+		"PUT " + base + "/Users/{id}":    s.replaceUser,
+		"PATCH " + base + "/Users/{id}":  s.patchUser,
+		"DELETE " + base + "/Users/{id}": s.deleteUser,
+		"GET " + base + "/ResourceTypes": resourceTypes,
+		"GET " + base + "/Schemas":       schemas,
+	} {
+		mux.Handle(pattern, s.Authenticate(handler))
+	}
+}
+
+type resourceType struct {
+	Schemas     []string     `json:"schemas"`
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Endpoint    string       `json:"endpoint"`
+	Description string       `json:"description"`
+	Schema      string       `json:"schema"`
+	Meta        metaResource `json:"meta"`
+}
+
+func listOf(resources ...any) listResponse {
+	return listResponse{Schemas: []string{listSchema}, TotalResults: len(resources), StartIndex: 1, ItemsPerPage: len(resources), Resources: resources}
+}
+
+func resourceTypes(w http.ResponseWriter, _ *http.Request) {
+	writeResource(w, http.StatusOK, listOf(resourceType{
+		Schemas:     []string{resourceTypeSchema},
+		ID:          "User",
+		Name:        "User",
+		Endpoint:    "/Users",
+		Description: "A person of the workspace.",
+		Schema:      userSchema,
+		Meta:        metaResource{ResourceType: "ResourceType"},
+	}))
+}
+
+type attribute struct {
+	Name        string `json:"name"`
+	Type        string `json:"type"`
+	MultiValued bool   `json:"multiValued"`
+	Required    bool   `json:"required"`
+	Mutability  string `json:"mutability"`
+	Returned    string `json:"returned"`
+	Uniqueness  string `json:"uniqueness"`
+}
+
+type schemaResource struct {
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Description string       `json:"description"`
+	Attributes  []attribute  `json:"attributes"`
+	Meta        metaResource `json:"meta"`
+}
+
+func schemas(w http.ResponseWriter, _ *http.Request) {
+	attr := func(name, kind string, required bool, mutability, uniqueness string) attribute {
+		return attribute{Name: name, Type: kind, Required: required, Mutability: mutability, Returned: "default", Uniqueness: uniqueness}
+	}
+	writeResource(w, http.StatusOK, listOf(schemaResource{
+		ID:          userSchema,
+		Name:        "User",
+		Description: "The attributes of a person that the workspace uses; others are accepted and ignored.",
+		Attributes: []attribute{
+			attr("userName", "string", true, "readWrite", "server"),
+			attr("externalId", "string", true, "immutable", "server"),
+			attr("displayName", "string", false, "readWrite", "none"),
+			attr("active", "boolean", false, "readWrite", "none"),
+		},
+		Meta: metaResource{ResourceType: "Schema"},
+	}))
 }

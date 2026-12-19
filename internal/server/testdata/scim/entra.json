@@ -1,0 +1,103 @@
+{
+  "client": "Microsoft Entra ID provisioning",
+  "contentType": "application/scim+json",
+  "steps": [
+    {
+      "name": "looks the person up by userName before creating",
+      "method": "GET",
+      "path": "Users?filter=userName%20eq%20%22Casey.Lee%40contoso.example%22&excludedAttributes=members",
+      "status": 200,
+      "expect": {"schemas": ["urn:ietf:params:scim:api:messages:2.0:ListResponse"], "totalResults": 0, "Resources": []}
+    },
+    {
+      "name": "creates the person with the attributes Entra maps by default",
+      "method": "POST",
+      "path": "Users",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User", "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"],
+        "externalId": "4a1b7c1e-0d3c-4f43-9a55-0f4a3a8d1c01",
+        "userName": "Casey.Lee@contoso.example",
+        "active": true,
+        "displayName": "Casey Lee",
+        "meta": {"resourceType": "User"},
+        "name": {"formatted": "Casey Lee", "familyName": "Lee", "givenName": "Casey"},
+        "emails": [{"primary": true, "type": "work", "value": "Casey.Lee@contoso.example"}],
+        "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User": {"department": "Sales"}
+      },
+      "status": 201,
+      "expect": {"userName": "casey.lee@contoso.example", "displayName": "Casey Lee", "externalId": "4a1b7c1e-0d3c-4f43-9a55-0f4a3a8d1c01", "active": true},
+      "save": {"id": "id"}
+    },
+    {
+      "name": "finds them again by the same filter",
+      "method": "GET",
+      "path": "Users?filter=userName%20eq%20%22casey.lee%40contoso.example%22",
+      "status": 200,
+      "expect": {"totalResults": 1, "Resources": [{"id": "{id}", "active": true}]}
+    },
+    {
+      "name": "reads them by id",
+      "method": "GET",
+      "path": "Users/{id}",
+      "status": 200,
+      "expect": {"id": "{id}", "userName": "casey.lee@contoso.example", "active": true}
+    },
+    {
+      "name": "changes the display name with a path and ignores an attribute the workspace has no use for",
+      "method": "PATCH",
+      "path": "Users/{id}",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [
+          {"op": "Replace", "path": "displayName", "value": "Casey A. Lee"},
+          {"op": "Add", "path": "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User:department", "value": "Support"},
+          {"op": "Replace", "path": "name.givenName", "value": "Casey A."}
+        ]
+      },
+      "status": 200,
+      "expect": {"displayName": "Casey A. Lee", "active": true}
+    },
+    {
+      "name": "deactivates with the string Entra sends for a boolean",
+      "method": "PATCH",
+      "path": "Users/{id}",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "Replace", "path": "active", "value": "False"}]
+      },
+      "status": 200,
+      "expect": {"active": false}
+    },
+    {
+      "name": "still reads the deactivated person by id",
+      "method": "GET",
+      "path": "Users/{id}",
+      "status": 200,
+      "expect": {"id": "{id}", "active": false}
+    },
+    {
+      "name": "reactivates with a path-less value map and the string True",
+      "method": "PATCH",
+      "path": "Users/{id}",
+      "body": {
+        "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        "Operations": [{"op": "Replace", "value": {"active": "True", "displayName": "Casey Lee"}}]
+      },
+      "status": 200,
+      "expect": {"active": true, "displayName": "Casey Lee"}
+    },
+    {
+      "name": "deletes them",
+      "method": "DELETE",
+      "path": "Users/{id}",
+      "status": 204
+    },
+    {
+      "name": "no longer finds them",
+      "method": "GET",
+      "path": "Users/{id}",
+      "status": 404,
+      "expect": {"schemas": ["urn:ietf:params:scim:api:messages:2.0:Error"], "status": "404", "detail": "scim_user_not_found"}
+    }
+  ]
+}
