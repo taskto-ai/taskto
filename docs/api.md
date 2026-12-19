@@ -655,6 +655,11 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `usage_prices_limit` | 400 | A version lists more than 500 models. |
 | `usage_prices_effective` | 400 | `effective_from` isn't a date from 2000 to a year ahead, or a later version would take effect before today or before the previous version. |
 | `usage_prices_not_found` | 404 | The workspace has no such price version. |
+| `budget_exceeded` | 403 | A turn funded by the workspace is refused because its person's estimated spend this UTC month, plus what turns in flight hold, is at or over their monthly cap; the parameters are `cap` and `currency` (the price table's) and `resets`, the first day of the next UTC month. Never for a model with no price, a personal login or provider, or a paired computer ([budgets](budgets.md)). |
+| `routine_budget_exceeded` | none | A routine's run `error_code` when its owner's monthly cap refused the run; no parameters. |
+| `budget_no_prices` | 409 | A cap is set before the workspace has a price table: a cap is in the table's currency. |
+| `budget_cap_invalid` | 400 | A cap isn't plain decimal text from `0` to `1000000` with at most 6 decimals. |
+| `budget_member_unknown` | 404 | A cap names a person who isn't a member of the workspace. |
 | `usage_range_invalid` | 400 | `from` and `to` of an estimate aren't months (`YYYY-MM`), `from` is after `to`, or they are more than 13 months apart. |
 
 A run's `error_code` is one of these codes, shown to the owner like an error: `routine_model_cli`,

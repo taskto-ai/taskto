@@ -7,10 +7,16 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/providers"
 )
 
 func (s *Service) SetPolicy(a agentpolicy.Admitter) { s.policy = a }
+
+func isBudgetExceeded(err error) bool {
+	_, exceeded := budgets.AsExceeded(err)
+	return exceeded
+}
 
 func isDenied(err error) bool {
 	_, denied := agentpolicy.AsDenied(err)

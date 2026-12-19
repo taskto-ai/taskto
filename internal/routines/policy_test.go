@@ -9,6 +9,7 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/providers"
 )
 
@@ -125,5 +126,19 @@ func TestARoutineOnAModelDeniedLaterCanStillBePausedRenamedAndEdited(t *testing.
 	allowed := Model{Provider: "acme", ModelID: "other"}
 	if _, err := w.svc.Update(context.Background(), w.ws, w.ann, r.ID, Patch{Model: &allowed}); err != nil {
 		t.Fatalf("changing the model to an allowed one: %v", err)
+	}
+}
+
+func TestARoutineRunRefusedByTheOwnersMonthlyCapFailsWithTheCodeAndSendsNothing(t *testing.T) {
+	w := newRunWorld(t)
+	r := w.create(w.ann, "Capped")
+	w.st.startErr = &budgets.ExceededError{Cap: "1", Currency: "USD", Resets: "2027-01-01"}
+	w.at(firstDue)
+	w.runDue()
+	if run := w.onlyRun(r.ID); run.state != RunFailed || apierr.Code(run.code) != apierr.CodeRoutineBudgetHit || run.conversation != nil {
+		t.Fatalf("run = %+v, want failed with %s", run, apierr.CodeRoutineBudgetHit)
+	}
+	if w.st.submitted != 0 {
+		t.Fatal("a prompt was sent")
 	}
 }

@@ -8,6 +8,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/apierr"
+	spendcap "taskto.ai/taskto/internal/budgets"
 )
 
 func (w *world) allowOnly(workspace int64, models ...string) {
@@ -96,5 +97,19 @@ func TestAnAppTurnIsNotStartedWhenThePolicyCannotBeRead(t *testing.T) {
 	}
 	if e := a.entry(); e.State == StateDone {
 		t.Fatalf("entry = %+v", e)
+	}
+}
+
+func TestAnAppTurnRefusedByTheMonthlyCapIsFailedWithTheCodeAndReleasesItsPlace(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "x")
+	a.turns.failNext(&spendcap.ExceededError{Cap: "1", Currency: "USD", Resets: "2027-01-01"})
+	a.work()
+	if e := a.entry(); e.State != StateFailed || e.Code != string(apierr.CodeBudgetExceeded) {
+		t.Fatalf("entry = %+v", e)
+	}
+	if a.turnRows() != 0 {
+		t.Fatalf("%d rows left by a refusal that sent nothing", a.turnRows())
 	}
 }
