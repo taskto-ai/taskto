@@ -649,4 +649,6 @@ const (
 
 	CodeAgentPolicyChanged Code = "agent_policy_changed"
 	CodeAgentPolicyInvalid Code = "agent_policy_invalid"
+
+	CodeAgentPolicyModelDenied Code = "agent_policy_model_denied"
 )

@@ -43,8 +43,11 @@ func (s *Service) CanSelect(ctx context.Context, p conversations.Principal, prov
 	if !ok || !knownModel(cliworker.CLI(cli), model) {
 		return false, nil
 	}
-	_, allowed, err := s.selectedRow(ctx, p, cliworker.CLI(cli), selection)
-	return allowed, err
+	r, allowed, err := s.selectedRow(ctx, p, cliworker.CLI(cli), selection)
+	if err != nil || !allowed {
+		return false, err
+	}
+	return s.permits(ctx, p.Workspace, choice{row: r}, cliworker.CLI(cli), model), nil
 }
 
 func (s *Service) LastAccount(ctx context.Context, p conversations.Principal, provider string) string {

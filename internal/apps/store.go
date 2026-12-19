@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"taskto.ai/taskto/internal/agentpolicy"
+
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/paylink"
@@ -159,6 +161,7 @@ type Service struct {
 	budget           *tokenBudget
 	sched            *schedule.Service
 	agentTurns       atomic.Pointer[AgentTurns]
+	agentPolicy      agentpolicy.Admitter
 	afterFileOpened  func()
 	afterRowDecided  func()
 	holds            sync.Map

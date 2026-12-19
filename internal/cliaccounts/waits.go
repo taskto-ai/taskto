@@ -115,6 +115,9 @@ func (s *Service) PlanLimit(ctx context.Context, w *conversations.LimitWait, now
 				w.Queue = append(w.Queue, c.waitKey())
 			}
 		}
+		queue = slices.DeleteFunc(queue, func(c choice) bool {
+			return !s.permits(ctx, w.Workspace, c, cli, w.Model.ModelID)
+		})
 		for _, c := range queue {
 			if slices.Contains(w.Queue, c.waitKey()) {
 				choices = append(choices, c)

@@ -519,6 +519,8 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 		return nil, string(apierr.CodeRoutineChanged), nil
 	case errors.Is(err, conversations.ErrModelUnknown):
 		return nil, string(apierr.CodeRoutineModelUnknown), nil
+	case isDenied(err):
+		return nil, string(apierr.CodeAgentPolicyModelDenied), nil
 	case errors.Is(err, conversations.ErrRuntimeOff):
 		return nil, string(apierr.CodeRoutineAgentUnavailable), nil
 	case errors.Is(err, conversations.ErrRuntimeDown):

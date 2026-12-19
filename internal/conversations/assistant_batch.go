@@ -15,7 +15,6 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
-	"taskto.ai/taskto/internal/providers"
 )
 
 const (
@@ -62,7 +61,7 @@ type batchRow struct {
 	item                    BatchItem
 }
 
-func cleanBatch(a auth.AssistantClient, items []BatchItem) ([]BatchItem, error) {
+func (s *Service) cleanBatch(ctx context.Context, a auth.AssistantClient, items []BatchItem) ([]BatchItem, error) {
 	if len(items) == 0 || len(items) > maxBatch {
 		return nil, ErrAssistantRequest
 	}
@@ -78,11 +77,14 @@ func cleanBatch(a auth.AssistantClient, items []BatchItem) ([]BatchItem, error) 
 		keys[it.Key] = true
 		if strings.TrimSpace(it.Prompt) == "" || len(it.Prompt) > 16<<10 || (it.Model == "") != (it.Provider == "") ||
 			len(it.Model) > maxRefLen || len(it.Provider) > maxRefLen || isCLIProvider(it.Provider) ||
-			!providers.Usable(it.Provider, a.User, a.Token.WorkspaceID) || it.Effort != "" && !validEffort(it.Effort) ||
+			it.Effort != "" && !validEffort(it.Effort) ||
 			len(it.DoneWhen) > maxDoneWhen || !utf8.ValidString(it.DoneWhen) || it.Space < 0 ||
 			len(it.Folder) > maxFolderLen || !utf8.ValidString(it.Folder) || it.Folder != "" && access.CheckName(it.Folder) != nil ||
 			len(it.DependsOn) > maxBatch {
 			return nil, ErrAssistantRequest
+		}
+		if err := s.assistantModel(ctx, a.User, a.Token.WorkspaceID, it.Provider, it.Model); err != nil {
+			return nil, err
 		}
 		it.Title = title
 		if it.Effort == "default" {
@@ -180,7 +182,7 @@ func (s *Service) AssistantOpenBatch(ctx context.Context, a auth.AssistantClient
 	if g == nil || (g.Open != "ask" && g.Open != "automatic") {
 		return AssistantResult{}, auth.ErrTokenInvalid
 	}
-	items, err := cleanBatch(a, items)
+	items, err := s.cleanBatch(ctx, a, items)
 	if err != nil {
 		return AssistantResult{}, err
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/schedule"
@@ -68,6 +69,7 @@ type Service struct {
 	questions    CLIQuestions
 	models       Models
 	accounts     AccountSelector
+	policy       agentpolicy.Admitter
 	language     func(r *http.Request, browser string) string
 	userLanguage func(ctx context.Context, user int64) string
 	skillIndex   func(ctx context.Context, workspace, user, conversation int64) string

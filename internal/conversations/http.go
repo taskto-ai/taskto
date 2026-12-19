@@ -298,8 +298,8 @@ func (s *Service) userModel(w http.ResponseWriter, r *http.Request, m modelRef) 
 		return agentrt.ModelRef{}, false
 	}
 	user, workspace := caller(r)
-	if !providers.Usable(m.Provider, user, workspace) {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeModelUnknown, "unknown model")
+	if err := s.usableModel(r.Context(), user, workspace, m.Provider, m.ModelID); err != nil {
+		writeModelRefusal(w, r, err)
 		return agentrt.ModelRef{}, false
 	}
 	if m.Account != "" {
@@ -631,6 +631,14 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.stillPostable(w, r) {
+		return
+	}
+	turnModel := state.ModelRef
+	if switchTo != nil {
+		turnModel = *switchTo
+	}
+	if err := s.admitModel(ctx, c.WorkspaceID, turnModel); err != nil {
+		writeModelRefusal(w, r, err)
 		return
 	}
 	before, model, revision := state.ModelRef, state.ModelRef, state.Revision

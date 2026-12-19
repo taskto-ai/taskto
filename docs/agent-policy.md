@@ -4,8 +4,9 @@ Every tool an agent can call has one **class**. A class says what kind of thing 
 so that a workspace's agent policy can allow or deny a whole kind of tool at once instead of
 tool by tool. This note lists the classes, says where each tool's class is kept, gives the
 tables, and then describes [the policy](#the-workspace-policy) and its one check, `Admit`.
-Nothing calls `Admit` yet, so neither the classes nor the policy change what an agent does
-today: [agent-safety.md](agent-safety.md) says what already limits agents today.
+The classes change nothing an agent does yet, and the model rules of the policy are enforced
+([below](#where-the-model-rules-are-enforced)): [agent-safety.md](agent-safety.md) says what
+already limits agents today.
 
 ## The classes
 
@@ -260,12 +261,41 @@ never allows more, and a saved policy leaves a member's refusal of a space they 
 it was. A refusal for a space the person cannot read stays `not found`, not `space_denied`:
 the caller checks access first and asks the policy only for what the person may reach.
 
-No call site asks `Admit` yet. Wiring it in comes in later changes, in this order: the model
-sites and the turn-time check, the tool calls and the `allow_all` ceiling, then the spaces.
+Wiring it in comes in this order: the model sites and the turn-time check (done, below), the
+tool calls and the `allow_all` ceiling, then the spaces.
+
+### Where the model rules are enforced
+
+Every place that picks or uses a model for an agent turn asks `agentpolicy.UsableModel` (the
+old `providers.Usable` test of whose account it is, then `Admit` with `model_use`) or, where
+the model is already the conversation's own, `agentpolicy.AdmitModel` (the policy alone). A
+model is named `<provider>/<model id>`, as in a mention (`agent:provider/model`), so the
+allow-list holds `team/fast` for the provider `team`; a CLI model is `cli-claude/opus`. The
+source is worked out from the provider: `u<id>-…` is a personal provider account, `ws<id>-…`
+the workspace's, anything else the server's. A denial is `403 agent_policy_model_denied` with
+the `reason` (`model_not_allowed`, `personal_provider_denied` or `personal_cli_denied`) as a
+parameter, translated by the web app (`errors.agent_policy_model_denied`). A policy that
+can't be read refuses (`500`), never allows.
+
+| Where | What is refused |
+|---|---|
+| Choosing a model: create, `PUT …/model`, a leading `@[…](agent:provider/model)` mention | The denied model, before anything is changed. |
+| Every message sent to a conversation (`POST …/messages`) | The conversation's current model, so a conversation made before the policy, or on a model removed from the list, is refused at its next message with the same code and its model left as it was. |
+| Routines | Saving one with a denied model; a run whose model is denied, which fails with the code and schedules the next time; a model chosen for a routine with none skips the denied ones; a limit wait on a denied model is dropped. |
+| Apps | An app's consent to a denied model; an agent turn whose model is denied after the consent, which fails the entry with the code and sends nothing. |
+| Child conversations, assistants (`open_conversation`, `open_conversations`, `send_message`) | A denied model, named or inherited; an MCP caller is told `agent_policy_model_denied` and the reason in the refusal. |
+| CLI turns | A turn on an account the policy denies: a person's own login while `deny_personal_cli_logins` is on, or a model outside the allow-list, answered `403` before the CLI starts. A workspace's shared account is not a personal login, so `shared` as the member's account mode ([account-switching.md](account-switching.md)) keeps CLIs usable under that switch. |
+| Account switching | A queued account or model the policy denies is not a candidate: not for a hop on a usage limit, not for a wait, not for an explicit account selection, and not saved or listed as a queueable model. |
+
+The model rules read the policy of the workspace of the conversation, routine, app or token,
+never another workspace's. A turn already past the check is not recalled when the policy
+changes. The model lists the web app shows are not filtered by the policy yet, so a person may
+still see a model that is refused when chosen.
 
 ## Not covered yet
 
-- Nothing calls `Admit` yet, so a class changes nothing a tool does today.
+- Only the model rules are enforced: a class changes nothing a tool does today, and
+  `allow_all` and the denied spaces are not asked yet.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They
   ask the owner by `cli_permissions` ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)),
   and a turn on a CLI is the one `cli_turn` call.

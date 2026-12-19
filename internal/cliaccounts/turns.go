@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"taskto.ai/taskto/internal/agentpolicy"
+
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliowner"
@@ -223,6 +225,16 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	if err != nil {
 		serverError(w, r, err)
 		return
+	}
+	if d.refusal == "" && !d.login {
+		if err := s.admitChoice(r.Context(), p.Workspace, d.c, req.CLI, req.Model); err != nil {
+			if denied, ok := agentpolicy.AsDenied(err); ok {
+				apierr.WriteError(w, denied.API())
+				return
+			}
+			serverError(w, r, err)
+			return
+		}
 	}
 	switch {
 	case d.refusal != "":
@@ -1066,6 +1078,9 @@ func (s *Service) planStart(ctx context.Context, p conversations.Principal, cli 
 	plan.candidates, err = s.candidates(ctx, p)
 	if err != nil || len(plan.candidates) == 0 {
 		return plan, err
+	}
+	plan.permit = func(c choice, cli cliworker.CLI, model string) bool {
+		return s.permits(ctx, p.Workspace, c, cli, model)
 	}
 	plan.now = time.Now()
 	plan.down = c.shared == nil && c.row.node != 0 && !s.nodeOnline(c.row.node)

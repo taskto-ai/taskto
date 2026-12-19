@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"taskto.ai/taskto/internal/agentpolicy"
+
 	_ "time/tzdata"
 
 	"taskto.ai/taskto/internal/access"
@@ -430,6 +432,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		}
 	}()
 	convs.SetGate(sharingGate)
+	policy := agentpolicy.New(sqlDB)
+	convs.SetPolicy(policy)
+	cliAccounts.SetPolicy(policy)
+	appSvc.SetPolicy(policy)
+	routineSvc.SetPolicy(policy)
 	if pairedComputers != nil {
 		pairedComputers.SetWakeSender(wakeSender{conversations: convs})
 		cliAccounts.SetNodeOfflineHook(pairedComputers.JobTurnFailed)

@@ -13,7 +13,6 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentrt"
-	"taskto.ai/taskto/internal/providers"
 )
 
 type Origin struct {
@@ -90,8 +89,10 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if (st.Model.Provider == "") != (st.Model.ModelID == "") {
 		return Started{}, errors.New("the model must include both provider and model id")
 	}
-	if st.Model.Provider != "" && !providers.Usable(st.Model.Provider, st.User, st.Workspace) {
-		return Started{}, ErrModelUnknown
+	if st.Model.Provider != "" {
+		if err := s.usableModel(ctx, st.User, st.Workspace, st.Model.Provider, st.Model.ModelID); err != nil {
+			return Started{}, err
+		}
 	}
 	if err := s.activeMember(ctx, s.db, st.Workspace, st.User); err != nil {
 		return Started{}, err
@@ -139,6 +140,9 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 		in.Capability = s.capability(conversation.ID, conversation.agentID)
 	}
 	model, _ := rt.Model(ctx, conversation.agentID)
+	if err := s.admitModel(ctx, conversation.WorkspaceID, model.ModelRef); err != nil {
+		return Started{}, err
+	}
 	if err := s.startUsageMarkFor(ctx, rt, st, conversation); err != nil {
 		if errors.Is(err, errNotFound) {
 			return Started{}, err
