@@ -122,6 +122,9 @@
           "directory_refused": "Google refused to share the directory. Check that the Admin SDK API is on and that the connecting person is a Google admin.",
           "unreachable": "Google couldn’t be reached. It will try again.",
           "empty_directory": "Google listed nobody, so nothing was changed.",
+          "removals_held": "Too many people would have been removed in one pull, so nobody was removed. Check the Google directory, then remove people here by hand if that is right.",
+          "incomplete": "A first sync is still being applied in steps; the rest follows shortly.",
+          "timed_out": "The last pull took too long and will be tried again; what it already did is kept.",
           "unexpected": "The last pull couldn’t be finished."
         }
       }

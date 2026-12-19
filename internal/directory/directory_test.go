@@ -96,7 +96,7 @@ func newStackWith(t *testing.T, opts schedule.Options, wrap func(directory.Provi
 		t.Fatal("setup made no session")
 	}
 	fake := testgoogle.New(t)
-	google, err := directory.NewGoogle(egress.Any, directory.Endpoints{Token: fake.TokenURL(), API: fake.APIBase()})
+	google, err := directory.NewGoogle(egress.Any, directory.Endpoints{Token: fake.TokenURL(), Revoke: fake.RevokeURL(), API: fake.APIBase()})
 	if err != nil {
 		t.Fatal(err)
 	}

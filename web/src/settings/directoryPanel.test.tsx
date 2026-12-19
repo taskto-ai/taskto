@@ -112,3 +112,23 @@ test('a failed pull shows what to do, never text from Google', async () => {
   render(<DirectoryPanel workspace={1} />)
   expect(await screen.findByText('Google no longer accepts the connection. Connect again.')).toBeTruthy()
 })
+
+test.each([
+  ['removals_held', /Too many people would have been removed in one pull/],
+  ['incomplete', /A first sync is still being applied in steps/],
+  ['timed_out', /The last pull took too long/],
+])('the pull code %s is explained', async (code, text) => {
+  fakeFetch({
+    [`GET ${PATH}`]: () => ({
+      body: status({
+        connection: 'set',
+        id: 'aaaaaaaaaaaaaaaa',
+        last_run_at: '2026-12-19T10:00:00Z',
+        last_outcome: 'failed',
+        last_error: code,
+      }),
+    }),
+  })
+  render(<DirectoryPanel workspace={1} />)
+  expect(await screen.findByText(text)).toBeTruthy()
+})

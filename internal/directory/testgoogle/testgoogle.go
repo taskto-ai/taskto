@@ -53,6 +53,8 @@ type Server struct {
 	delay    time.Duration
 	requests []Request
 	exchange []url.Values
+	gone     []string
+	revoke   int
 }
 
 func New(t testing.TB) *Server {
@@ -60,6 +62,7 @@ func New(t testing.TB) *Server {
 	s := &Server{page: 500, scope: ScopeUsersReadonly + " openid email"}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /token", s.token)
+	mux.HandleFunc("POST /revoke", s.revokeToken)
 	mux.HandleFunc("GET /admin/directory/v1/users", s.list)
 	s.srv = httptest.NewServer(mux)
 	t.Cleanup(s.srv.Close)
@@ -67,6 +70,8 @@ func New(t testing.TB) *Server {
 }
 
 func (s *Server) TokenURL() string { return s.srv.URL + "/token" }
+
+func (s *Server) RevokeURL() string { return s.srv.URL + "/revoke" }
 
 func (s *Server) APIBase() string { return s.srv.URL }
 
@@ -115,6 +120,18 @@ func (s *Server) FailDirectory(status int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.status = status
+}
+
+func (s *Server) FailRevoke(status int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.revoke = status
+}
+
+func (s *Server) RevokedTokens() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.gone)
 }
 
 func (s *Server) Delay(d time.Duration) {
@@ -177,6 +194,21 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 	default:
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": accessToken, "expires_in": 3599, "token_type": "Bearer", "scope": s.scope})
 	}
+}
+
+func (s *Server) revokeToken(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.record(r)
+	if err := r.ParseForm(); err != nil || r.PostForm.Get("token") == "" || r.URL.RawQuery != "" {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	if s.revoke != 0 {
+		w.WriteHeader(s.revoke)
+		return
+	}
+	s.gone = append(s.gone, r.PostForm.Get("token"))
 }
 
 type name struct {

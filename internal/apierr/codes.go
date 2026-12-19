@@ -516,6 +516,7 @@ const (
 	CodeDirectoryNeedsPublicURL           Code = "directory_needs_public_url"
 	CodeDirectoryConsentState             Code = "directory_consent_state"
 	CodeDirectoryConsentRefused           Code = "directory_consent_refused"
+	CodeDirectoryBusy                     Code = "directory_busy"
 
 	CodeUpdateRequestUnsupported Code = "update_request_unsupported"
 	CodeUpdateChannelOff         Code = "update_channel_off"

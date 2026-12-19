@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -21,6 +22,8 @@ import (
 )
 
 const callback = directory.CallbackPath
+
+var dataCode = regexp.MustCompile(`data-code="([a-z_]+)"`)
 
 func (s *stack) do(cookie *http.Cookie, method, target string, body any, with ...func(*http.Request)) *httptest.ResponseRecorder {
 	s.t.Helper()
@@ -60,8 +63,13 @@ func code(t *testing.T, rec *httptest.ResponseRecorder) string {
 	var body struct {
 		Code string `json:"code"`
 	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &body)
-	return body.Code
+	if json.Unmarshal(rec.Body.Bytes(), &body) == nil && body.Code != "" {
+		return body.Code
+	}
+	if m := dataCode.FindStringSubmatch(rec.Body.String()); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 func (s *stack) start(cookie *http.Cookie, workspace int64, current string) *httptest.ResponseRecorder {

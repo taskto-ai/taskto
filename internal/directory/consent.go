@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,9 @@ const (
 	CallbackPath       = "/directory/google/callback"
 	consentTTL         = 10 * time.Minute
 	maxPendingConsents = 256
+	maxPendingPerUser  = 3
+	startsPerUser      = 10
+	startWindow        = 10 * time.Minute
 )
 
 type Actor struct {
@@ -63,6 +67,15 @@ func (p *pendings) put(now time.Time, state string, entry pending) bool {
 		}
 	}
 	if len(p.states) >= maxPendingConsents {
+		return false
+	}
+	own := 0
+	for _, old := range p.states {
+		if old.actor.User == entry.actor.User {
+			own++
+		}
+	}
+	if own >= maxPendingPerUser {
 		return false
 	}
 	if p.states == nil {
@@ -146,9 +159,14 @@ func (s *Service) Start(ctx context.Context, actor Actor, c Credentials, current
 	if err := s.manages(ctx, actor.Workspace, actor.User, current); err != nil {
 		return "", "", err
 	}
+	slot, ok, _ := s.starts.Reserve(strconv.FormatInt(actor.User, 10))
+	if !ok {
+		return "", "", ErrBusy
+	}
 	state, verifier := oauth2.GenerateVerifier(), oauth2.GenerateVerifier()
 	now := s.now()
 	if !s.consents.put(now, state, pending{actor: actor, verifier: verifier, clientID: c.ClientID, secret: c.ClientSecret, current: current, expires: now.Add(consentTTL)}) {
+		slot.Give()
 		return "", "", ErrBusy
 	}
 	return ConsentURL(c.ClientID, redirect, state, oauth2.S256ChallengeFromVerifier(verifier)), state, nil
@@ -181,6 +199,7 @@ func (s *Service) Finish(ctx context.Context, state string, user, session int64,
 	}
 	creds := Credentials{ClientID: entry.clientID, ClientSecret: entry.secret, RefreshToken: refresh}
 	if _, err := s.Connect(audit.WithActor(ctx, user), entry.actor.Workspace, user, creds, entry.current); err != nil {
+		s.revoke(ctx, refresh, s.refreshOf(ctx, s.db, entry.actor.Workspace))
 		return 0, err
 	}
 	return entry.actor.Workspace, nil

@@ -367,11 +367,15 @@ linters:
       - path: '^internal/directory/google\.go$'
         linters: [gosec]
         text: 'G101'
-        source: 'Token: "https://oauth2\.googleapis\.com/token",'
+        source: 'Token: +"https://oauth2\.googleapis\.com/token",'
       - path: '^internal/directory/google_test\.go$'
         linters: [gosec]
         text: 'G101'
-        source: 'Endpoints\{Token: "http://a\.example\.test/token", API: "https://b\.example\.test"\}'
+        source: 'Endpoints\{Token: "http://a\.example\.test/token", Revoke: "http://a\.example\.test/revoke", API: "https://b\.example\.test"\}'
+      - path: '^internal/directory/consent_limits_test\.go$'
+        linters: [gosec]
+        text: 'G101'
+        source: 'const otherRefreshToken = "fake-refresh-token-0009"'
       - path: '^internal/directory/testgoogle/testgoogle\.go$'
         linters: [gosec]
         text: 'G101'

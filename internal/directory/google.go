@@ -45,13 +45,15 @@ var grantable = map[string]bool{
 }
 
 type Endpoints struct {
-	Token string
-	API   string
+	Token  string
+	Revoke string
+	API    string
 }
 
 var DefaultEndpoints = Endpoints{
-	Token: "https://oauth2.googleapis.com/token",
-	API:   "https://admin.googleapis.com",
+	Token:  "https://oauth2.googleapis.com/token",
+	Revoke: "https://oauth2.googleapis.com/revoke",
+	API:    "https://admin.googleapis.com",
 }
 
 type Person struct {
@@ -85,7 +87,7 @@ func (p pinned) RoundTrip(r *http.Request) (*http.Response, error) {
 func NewGoogle(policy egress.Policy, endpoints Endpoints) (*Google, error) {
 	hosts := map[string]bool{}
 	scheme := ""
-	for _, raw := range []string{endpoints.Token, endpoints.API} {
+	for _, raw := range []string{endpoints.Token, endpoints.Revoke, endpoints.API} {
 		u, err := url.Parse(raw)
 		if err != nil || u.Host == "" || u.User != nil || (scheme != "" && scheme != u.Scheme) {
 			return nil, errors.New("directory: the endpoints are not valid")
@@ -138,6 +140,23 @@ func (g *Google) Exchange(ctx context.Context, clientID string, clientSecret Sec
 		return "", errRefused
 	}
 	return Secret(reply.RefreshToken), nil
+}
+
+func (g *Google) Revoke(ctx context.Context, refreshToken Secret) error {
+	form := url.Values{"token": {refreshToken.Reveal()}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.endpoints.Revoke, strings.NewReader(form.Encode()))
+	if err != nil {
+		return errUnexpected
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	status, _, err := g.do(req)
+	switch {
+	case err != nil:
+		return err
+	case status == http.StatusOK:
+		return nil
+	}
+	return unavailable(status)
 }
 
 func (g *Google) Access(ctx context.Context, clientID string, clientSecret, refreshToken Secret) (string, error) {

@@ -50,6 +50,13 @@ went and how many people it created, updated, deactivated, removed and skipped.
 - Disconnecting stops the pulls. The people already provisioned stay as they are, managed by the
   directory (their memberships are `scim`), until an admin removes them or a SCIM token takes
   them over.
+- The refresh token is **revoked at Google** (`https://oauth2.googleapis.com/revoke`, the third host
+  the client is pinned to, the token sent in the form body) when the connection is disconnected,
+  when a new connection replaces it, and when connecting fails after Google already gave a token
+  (the token is never revoked when it is the one the workspace still holds). It is best effort,
+  after the change is committed: a failed revoke is logged as a closed code and never fails the
+  operation, so the admin should also remove the client's access in their Google account if
+  Google was unreachable.
 
 ## Connecting from Settings
 
@@ -64,12 +71,17 @@ and pastes the client ID and secret into the panel. The routes, all in `internal
   disconnects. All three are `RequireAdmin` and a browser session only: an access token is
   `token_refused`.
 - The consent is the authorization-code flow with PKCE and a `state`. The attempt is kept in memory
-  only (ten minutes, one per workspace, at most 256, bound to the workspace, the admin and the
-  session that began it), so a restart ends it; the client secret is not stored until Google has
+  only (ten minutes, one per workspace and per session, at most 3 per person and 256 in all, bound to
+  the workspace, the admin and the session that began it), so a restart ends it; a person may also
+  start at most 10 attempts in 10 minutes (`internal/ratelimit`), and a start over any of these
+  limits is `429 directory_busy`; the client secret is not stored until Google has
   answered with a refresh token, and then `Connect` seals it in the transaction that audits it.
 - The callback is `GET /directory/google/callback`, outside `/api`: it only shows a page, whose
   button `POST`s to the same path to finish (a cross-origin `POST` is refused), so a link followed by
-  chance changes nothing. It works only for the same login that began the attempt, once.
+  chance changes nothing. It works only for the same login that began the attempt, once. A failure
+  is a page too, never JSON, in English or Brazilian Portuguese by the person's language, with the
+  status and the API code of the failure; the `taskto_directory` cookie is cleared when the attempt
+  finishes and when it fails.
 - It needs an `https` public address (`-public-url`): without one the start answers
   `directory_needs_public_url`, since Google accepts no other redirect address.
 - The scopes asked for are the read-only directory scope and identity scopes, and a grant that carries

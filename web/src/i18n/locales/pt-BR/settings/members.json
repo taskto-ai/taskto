@@ -122,6 +122,9 @@
           "directory_refused": "O Google recusou compartilhar o diretório. Confira se a API Admin SDK está ativada e se quem conectou administra o Google Workspace.",
           "unreachable": "Não foi possível alcançar o Google. Vai tentar de novo.",
           "empty_directory": "O Google não listou ninguém, então nada foi alterado.",
+          "removals_held": "Pessoas demais seriam removidas em uma só leitura, então ninguém foi removido. Confira o diretório do Google e, se estiver certo, remova as pessoas aqui manualmente.",
+          "incomplete": "A primeira sincronização ainda está sendo aplicada em etapas; o restante vem em seguida.",
+          "timed_out": "A última leitura demorou demais e será tentada de novo; o que ela já fez foi mantido.",
           "unexpected": "A última busca não pôde ser concluída."
         }
       }

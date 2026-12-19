@@ -13,6 +13,7 @@ import (
 
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -45,6 +46,7 @@ const (
 	codeTimedOut        = "timed_out"
 	codeUnexpected      = "unexpected"
 	connectionIDBytes   = 8
+	revokeTimeout       = 10 * time.Second
 	connectionDedupeFmt = "google-"
 )
 
@@ -73,6 +75,7 @@ type Service struct {
 
 	publicURL string
 	consents  pendings
+	starts    *ratelimit.Limiter
 	limits    limits
 
 	ready sync.Once
@@ -81,7 +84,9 @@ type Service struct {
 }
 
 func New(sqlDB *sql.DB, key *serverkey.Key, google *Google) *Service {
-	return &Service{db: sqlDB, key: key, google: google, now: time.Now, wait: make(chan struct{}), limits: defaultLimits}
+	s := &Service{db: sqlDB, key: key, google: google, now: time.Now, wait: make(chan struct{}), limits: defaultLimits}
+	s.starts = ratelimit.New(startsPerUser, startWindow, func() time.Time { return s.now() })
+	return s
 }
 
 func (s *Service) Attach(sch *schedule.Service) error {
@@ -166,6 +171,34 @@ func (s *Service) change(ctx context.Context, workspace, actor int64, write func
 	return nil
 }
 
+type queryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (s *Service) refreshOf(ctx context.Context, q queryer, workspace int64) Secret {
+	var id string
+	var sealed []byte
+	if err := q.QueryRowContext(ctx, `SELECT connection_id, sealed_refresh_token FROM directory_connections WHERE workspace_id = ?`, workspace).Scan(&id, &sealed); err != nil {
+		return ""
+	}
+	plain, err := s.key.Open(sealed, sealAD(workspace, id, "refresh_token"))
+	if err != nil {
+		return ""
+	}
+	return Secret(plain)
+}
+
+func (s *Service) revoke(ctx context.Context, token, keep Secret) {
+	if token == "" || token == keep {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revokeTimeout)
+	defer cancel()
+	if err := s.google.Revoke(ctx, token); err != nil {
+		slog.Warn("directory: a refresh token was not revoked at the provider", "code", failureCode(err))
+	}
+}
+
 func (s *Service) Connect(ctx context.Context, workspace, actor int64, c Credentials, current string) (string, error) {
 	if !c.valid() {
 		return "", ErrInvalid
@@ -182,6 +215,7 @@ func (s *Service) Connect(ctx context.Context, workspace, actor int64, c Credent
 	if err != nil {
 		return "", err
 	}
+	var replaced Secret
 	err = s.change(ctx, workspace, actor, func(tx *sql.Tx) (string, audit.Details, error) {
 		held, err := heldID(ctx, tx, workspace)
 		if err != nil {
@@ -190,6 +224,7 @@ func (s *Service) Connect(ctx context.Context, workspace, actor int64, c Credent
 		if held != current {
 			return "", nil, ErrChanged
 		}
+		replaced = s.refreshOf(ctx, tx, workspace)
 		stamp := s.now().UTC().Format(time.RFC3339Nano)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO directory_connections
 			(workspace_id, provider, connection_id, client_id, sealed_client_secret, sealed_refresh_token, connected_by, created_at, updated_at)
@@ -210,11 +245,13 @@ func (s *Service) Connect(ctx context.Context, workspace, actor int64, c Credent
 	if err != nil {
 		return "", err
 	}
+	s.revoke(ctx, replaced, c.RefreshToken)
 	return id, nil
 }
 
 func (s *Service) Disconnect(ctx context.Context, workspace, actor int64, current string) error {
-	return s.change(ctx, workspace, actor, func(tx *sql.Tx) (string, audit.Details, error) {
+	var gone Secret
+	err := s.change(ctx, workspace, actor, func(tx *sql.Tx) (string, audit.Details, error) {
 		held, err := heldID(ctx, tx, workspace)
 		if err != nil {
 			return "", nil, err
@@ -225,6 +262,7 @@ func (s *Service) Disconnect(ctx context.Context, workspace, actor int64, curren
 		if held != current {
 			return "", nil, ErrChanged
 		}
+		gone = s.refreshOf(ctx, tx, workspace)
 		if _, err := tx.ExecContext(ctx, `DELETE FROM directory_connections WHERE workspace_id = ? AND connection_id = ?`, workspace, held); err != nil {
 			return "", nil, err
 		}
@@ -235,6 +273,11 @@ func (s *Service) Disconnect(ctx context.Context, workspace, actor int64, curren
 		}
 		return audit.DirectoryDisconnected, audit.Details{"provider": ProviderName}, nil
 	})
+	if err != nil {
+		return err
+	}
+	s.revoke(ctx, gone, "")
+	return nil
 }
 
 func (s *Service) arm(ctx context.Context, tx *sql.Tx, workspace, owner int64) error {

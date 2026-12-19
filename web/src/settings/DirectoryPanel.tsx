@@ -17,6 +17,9 @@ const FAILURES: Record<string, Key> = {
   directory_refused: 'settings.members.directory.errors.directory_refused',
   unreachable: 'settings.members.directory.errors.unreachable',
   empty_directory: 'settings.members.directory.errors.empty_directory',
+  removals_held: 'settings.members.directory.errors.removals_held',
+  incomplete: 'settings.members.directory.errors.incomplete',
+  timed_out: 'settings.members.directory.errors.timed_out',
   unexpected: 'settings.members.directory.errors.unexpected',
 }
 
