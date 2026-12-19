@@ -674,6 +674,12 @@ const (
 
 	CodeAgentActivityRange Code = "agent_activity_range"
 
+	CodeBudgetExceeded      Code = "budget_exceeded"
+	CodeRoutineBudgetHit    Code = "routine_budget_exceeded"
+	CodeBudgetNoPrices      Code = "budget_no_prices"
+	CodeBudgetCapInvalid    Code = "budget_cap_invalid"
+	CodeBudgetMemberUnknown Code = "budget_member_unknown"
+
 	CodeAgentToolDenied        Code = "agent_tool_denied"
 	CodeAgentAllowAllDenied    Code = "agent_allow_all_denied"
 	CodeAgentAntigravityDenied Code = "agent_antigravity_denied"

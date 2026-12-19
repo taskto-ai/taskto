@@ -322,6 +322,19 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 	by := time.Now().Add(s.admitLimit)
 	ctx, cancel := context.WithDeadline(ctx, by)
 	defer cancel()
+	held, err := s.reserveTurn(ctx, w.Principal, plan.Model)
+	if isBudgetExceeded(err) {
+		return ErrInactive
+	}
+	if err != nil {
+		return err
+	}
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			held.Release(ctx)
+		}
+	}()
 	a, err := s.beginAttempt(ctx, w.Principal, plan.Model, entry, w.Revision, by, func(tx *sql.Tx, id string) error {
 		if err := s.sched.Claim(ctx, tx, j); err != nil {
 			return err
@@ -341,6 +354,7 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 	if err != nil {
 		return err
 	}
+	a.reservation = held
 	sent := a
 	if w.Run != 0 {
 		if err := s.underClaim(ctx, j, func(tx *sql.Tx) error { return w.checkWaiting(ctx, tx, a.id) }); err != nil {
@@ -364,6 +378,7 @@ func (s *Service) admitLimitWait(ctx context.Context, rt Runtime, j schedule.Job
 	if err := s.underClaim(ctx, j, func(tx *sql.Tx) error { return s.cancelJob(ctx, tx, j) }); err != nil {
 		return err
 	}
+	handedOff = true
 	s.admitAttempt(context.WithoutCancel(ctx), rt, a, sub)
 	return nil
 }

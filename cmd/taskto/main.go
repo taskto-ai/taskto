@@ -31,6 +31,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliworker"
@@ -63,6 +64,7 @@ import (
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
 )
@@ -393,6 +395,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	cliAccounts.SetGate(sharingGate)
 	policy := agentpolicy.New(sqlDB)
 	cliAccounts.SetPolicy(policy)
+	spendCaps := budgets.New(sqlDB, usageprices.New(sqlDB))
+	cliAccounts.SetBudgets(spendCaps)
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
 	var jobTools agenttools.JobTools
 	if pairedComputers != nil {
@@ -446,6 +450,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}()
 	convs.SetGate(sharingGate)
 	convs.SetPolicy(policy)
+	convs.SetBudgets(spendCaps)
 	appSvc.SetPolicy(policy)
 	routineSvc.SetPolicy(policy)
 	if pairedComputers != nil {

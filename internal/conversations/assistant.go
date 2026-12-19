@@ -210,12 +210,17 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	if _, _, err = s.assistantPrincipal(ctx, a, id, first); err != nil {
 		return AssistantResult{}, err
 	}
+	held, err := s.reserveTurn(ctx, p, model.ModelRef)
+	if err != nil {
+		return AssistantResult{}, err
+	}
 	sub, err := rt.Submit(ctx, p.AgentConversation, in)
 	if err != nil {
+		held.Release(ctx)
 		return AssistantResult{}, runtimeError(ctx, err)
 	}
 	sent = true
-	s.markWhenSettled(rt, p, model.Provider, sub)
+	s.markWhenSettled(rt, p, model.Provider, sub, held)
 	save := context.WithoutCancel(ctx)
 	if err = s.markStarted(save, a, id, sub); err != nil {
 		return AssistantResult{}, err

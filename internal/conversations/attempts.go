@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -45,6 +46,8 @@ type attempt struct {
 	state      string
 	submission int64
 	held       claim
+
+	reservation *budgets.Reservation
 }
 
 type claim func(ctx context.Context, tx *sql.Tx) error
@@ -239,6 +242,7 @@ func (s *Service) settle(ctx context.Context, rt Runtime, a attempt) error {
 
 func (s *Service) settleInBackground(rt Runtime, a attempt) {
 	s.goBackground(func() {
+		defer a.reservation.Release(context.Background())
 		ctx, cancel := context.WithTimeout(s.closing, settleWait)
 		defer cancel()
 		if err := s.settle(ctx, rt, a); err != nil && s.closing.Err() == nil {

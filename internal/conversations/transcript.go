@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/usage"
 )
@@ -122,8 +123,9 @@ func (s *Service) entryCursor(ctx context.Context, rt Runtime, agentID int64) (i
 	return cursor, nil
 }
 
-func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub int64) {
+func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub int64, held *budgets.Reservation) {
 	s.goBackground(func() {
+		defer held.Release(context.Background())
 		ctx, cancel := context.WithTimeout(s.closing, settleWait)
 		defer cancel()
 		if _, err := rt.Wait(ctx, sub); err != nil {

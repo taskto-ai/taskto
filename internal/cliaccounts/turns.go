@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
@@ -284,6 +285,16 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		out.write(cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed, Limited: true, Text: "the account has reached its usage limit"})
 		return
 	}
+	reserved, err := s.reserveTurn(r.Context(), p, c, req.CLI, req.Model)
+	if err != nil {
+		if exceeded, ok := budgets.AsExceeded(err); ok {
+			apierr.WriteError(w, exceeded.API())
+			return
+		}
+		serverError(w, r, err)
+		return
+	}
+	defer reserved.Release(r.Context())
 	note := ""
 	if req.Replay {
 		note = "Your previous turn was interrupted by a restart, so some of its steps may already have run: " +

@@ -1,0 +1,425 @@
+package budgets
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
+	"taskto.ai/taskto/internal/usage"
+	"taskto.ai/taskto/internal/usageprices"
+)
+
+type world struct {
+	t     *testing.T
+	db    *sql.DB
+	svc   *Service
+	now   time.Time
+	ws    int64
+	other int64
+	ann   int64
+	bob   int64
+}
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	ctx := context.Background()
+	d, err := db.Open(ctx, filepath.Join(t.TempDir(), db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := dbtest.Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	w := &world{t: t, db: d, now: time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)}
+	clock := func() time.Time { return w.now }
+	prices := usageprices.New(d).WithClock(clock)
+	w.svc = New(d, prices).WithClock(clock)
+	w.ann = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('ann@example.com', 'Ann', 'x') RETURNING id`)
+	w.bob = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)
+	w.ws = w.scalar(`INSERT INTO workspaces (name) VALUES ('One') RETURNING id`)
+	w.other = w.scalar(`INSERT INTO workspaces (name) VALUES ('Two') RETURNING id`)
+	for _, ws := range []int64{w.ws, w.other} {
+		w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, ws, w.ann)
+		w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, ws, w.bob)
+		w.price(ws)
+	}
+	return w
+}
+
+func (w *world) price(ws int64) {
+	w.t.Helper()
+	one, two := "1", "2"
+	_, err := usageprices.New(w.db).WithClock(func() time.Time { return w.now }).Replace(context.Background(), ws, w.ann, usageprices.Change{
+		Currency: "USD", EffectiveFrom: "2026-12-01",
+		Prices: []usageprices.Price{{Engine: "ws1-openai", Model: "big", Input: &one, Output: &two}, {Engine: "claude", Model: "sonnet", Input: &one, Output: &two}},
+	})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) scalar(q string, args ...any) int64 {
+	w.t.Helper()
+	var v int64
+	if err := w.db.QueryRow(q, args...).Scan(&v); err != nil {
+		w.t.Fatal(err)
+	}
+	return v
+}
+
+func (w *world) exec(q string, args ...any) {
+	w.t.Helper()
+	if _, err := w.db.Exec(q, args...); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) spent(ws, user int64, day, engine, model string, funding usage.Funding, input int64) {
+	w.t.Helper()
+	w.exec(`INSERT INTO agent_usage_daily
+		(user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+		 input_partial, output_partial, cache_read_partial, cache_write_partial, turns)
+		VALUES (?, ?, ?, 'agent', ?, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 1)`, user, ws, day, engine, model, string(funding), input)
+}
+
+func (w *world) spend() usageprices.Spend {
+	w.t.Helper()
+	tx, err := w.db.Begin()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	spend, err := usageprices.New(w.db).WorkspacePaidMonth(context.Background(), tx, w.ws, w.bob, w.now)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return spend
+}
+
+func (w *world) turn(funding usage.Funding) Turn {
+	return Turn{Workspace: w.ws, User: w.bob, Engine: "ws1-openai", Model: "big", Funding: funding}
+}
+
+func (w *world) cap(amount string) {
+	w.t.Helper()
+	if err := w.svc.SetCap(context.Background(), w.ws, w.ann, &w.bob, amount); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) reservations() int64 {
+	return w.scalar(`SELECT count(*) FROM usage_budget_reservations`)
+}
+
+func exceeded(t *testing.T, err error) *ExceededError {
+	t.Helper()
+	e, ok := AsExceeded(err)
+	if !ok {
+		t.Fatalf("err = %v, want a refusal for the cap", err)
+	}
+	return e
+}
+
+func TestATurnFundedByTheWorkspaceIsRefusedAtOrOverTheCap(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("1")
+	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 999_999)
+	res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	if err != nil {
+		t.Fatalf("under the cap: %v", err)
+	}
+	res.Release(ctx)
+	w.spent(w.ws, w.bob, "2026-12-11", "ws1-openai", "big", usage.FundingWorkspaceKey, 1)
+	_, err = w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	e := exceeded(t, err)
+	if e.Cap != "1" || e.Currency != "USD" || e.Resets != "2027-01-01" {
+		t.Errorf("refusal = %+v, want cap 1 USD resetting 2027-01-01", e)
+	}
+	if api := e.API(); api.Status != 403 || api.Code != apierr.CodeBudgetExceeded || api.Params["resets"] != "2027-01-01" {
+		t.Errorf("api = %+v", api)
+	}
+}
+
+func TestConcurrentAdmissionsCannotOverrunByMoreThanOneTurnBound(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("1")
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	admitted := 0
+	for i := 0; i < 24; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+			if err == nil && res != nil {
+				mu.Lock()
+				admitted++
+				mu.Unlock()
+				return
+			}
+			if _, ok := AsExceeded(err); !ok {
+				t.Errorf("err = %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+	if admitted != 4 {
+		t.Errorf("%d turns admitted at a cap of 1 and a bound of 0.264, want exactly 4 (3 bounds fit, the 4th starts below the cap)", admitted)
+	}
+	if got := w.reservations(); got != 4 {
+		t.Errorf("%d reservations held, want 4", got)
+	}
+	var held int64
+	if err := w.db.QueryRow(`SELECT sum(amount) FROM usage_budget_reservations`).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	const capScaled, bound = 1_000_000_000_000, 264_000_000_000
+	if held >= capScaled+bound {
+		t.Errorf("reserved %d, want less than the cap plus one turn's bound (%d)", held, capScaled+bound)
+	}
+}
+
+func TestReleasingAReservationMakesRoomForTheNextTurn(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("0.3")
+	first, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey)); err == nil {
+		t.Fatal("a third turn fit under 0.3 with two held")
+	}
+	first.Release(ctx)
+	second.Release(ctx)
+	third, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	if err != nil {
+		t.Fatalf("after both were released: %v", err)
+	}
+	third.Release(ctx)
+	if w.reservations() != 0 {
+		t.Error("a released reservation is still held")
+	}
+}
+
+func TestAnExpiredReservationIsNotCounted(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("0.3")
+	for i := 0; i < 2; i++ {
+		if _, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.now = w.now.Add(ReservationTTL + time.Minute)
+	if _, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey)); err != nil {
+		t.Fatalf("after the reservations expired: %v", err)
+	}
+	if got := w.reservations(); got != 1 {
+		t.Errorf("%d reservations after the sweep, want only the new one", got)
+	}
+}
+
+func TestPersonalAndPairedSpendIsNeverRefusedNorCounted(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("1")
+	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingPersonalProvider, 50_000_000)
+	w.spent(w.ws, w.bob, "2026-12-10", "claude", "sonnet", usage.FundingPersonalCLILogin, 50_000_000)
+	w.spent(w.ws, w.bob, "2026-12-10", "claude", "sonnet", usage.FundingPairedComputer, 50_000_000)
+	w.spent(w.ws, w.bob, "2026-12-10", "claude", "sonnet", "", 50_000_000)
+	for _, funding := range []usage.Funding{usage.FundingPersonalProvider, usage.FundingPersonalCLILogin, usage.FundingPairedComputer, ""} {
+		res, err := w.svc.Reserve(ctx, w.turn(funding))
+		if err != nil || res != nil {
+			t.Errorf("funding %q: reservation %v, err %v, want neither", funding, res, err)
+		}
+	}
+	res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	if err != nil || res == nil {
+		t.Errorf("a workspace-funded turn after only personal spend: %v, %v", res, err)
+	}
+}
+
+func TestAWorkspaceSharedCLIAccountCountsAndIsRefused(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("1")
+	w.spent(w.ws, w.bob, "2026-12-10", "claude", "sonnet", usage.FundingWorkspaceCLIAccount, 1_000_000)
+	_, err := w.svc.Reserve(ctx, Turn{Workspace: w.ws, User: w.bob, Engine: "claude", Model: "sonnet", Funding: usage.FundingWorkspaceCLIAccount})
+	exceeded(t, err)
+}
+
+func TestAnUnpricedModelIsNeverRefusedAndIsCounted(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("1")
+	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 5_000_000)
+	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "mystery", usage.FundingWorkspaceKey, 5_000_000)
+	res, err := w.svc.Reserve(ctx, Turn{Workspace: w.ws, User: w.bob, Engine: "ws1-openai", Model: "mystery", Funding: usage.FundingWorkspaceKey})
+	if err != nil || res != nil {
+		t.Fatalf("an unpriced model over the cap: %v, %v, want it let through with no reservation", res, err)
+	}
+	spend := w.spend()
+	if spend.UnpricedTurns != 1 || spend.PricedTurns != 1 {
+		t.Errorf("priced %d and unpriced %d turns, want 1 and 1", spend.PricedTurns, spend.UnpricedTurns)
+	}
+	exceededAgain := Turn{Workspace: w.ws, User: w.bob, Engine: "ws1-openai", Model: "big", Funding: usage.FundingWorkspaceKey}
+	_, err = w.svc.Reserve(ctx, exceededAgain)
+	exceeded(t, err)
+}
+
+func TestTheBudgetMonthIsTheUTCCalendarMonth(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("1")
+	w.spent(w.ws, w.bob, "2026-12-31", "ws1-openai", "big", usage.FundingWorkspaceKey, 1_000_000)
+	w.now = time.Date(2026, 12, 31, 23, 59, 59, 0, time.UTC)
+	_, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	if e := exceeded(t, err); e.Resets != "2027-01-01" {
+		t.Errorf("resets = %q, want 2027-01-01", e.Resets)
+	}
+	w.now = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	if err != nil || res == nil {
+		t.Fatalf("at 00:00 UTC of the next month: %v, %v, want a fresh month", res, err)
+	}
+	w.spent(w.ws, w.bob, "2027-01-01", "ws1-openai", "big", usage.FundingWorkspaceKey, 1_000_000)
+	_, err = w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	if e := exceeded(t, err); e.Resets != "2027-02-01" {
+		t.Errorf("resets = %q, want 2027-02-01", e.Resets)
+	}
+}
+
+func TestACapOfOnePersonOrWorkspaceNeverBindsAnother(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("1")
+	if err := w.svc.SetCap(ctx, w.ws, w.ann, &w.ann, "1"); err != nil {
+		t.Fatal(err)
+	}
+	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 5_000_000)
+	res, err := w.svc.Reserve(ctx, Turn{Workspace: w.ws, User: w.ann, Engine: "ws1-openai", Model: "big", Funding: usage.FundingWorkspaceKey})
+	if err != nil || res == nil {
+		t.Errorf("Ann under a cap of her own while Bob spent: %v, %v, want a reservation", res, err)
+	}
+	res, err = w.svc.Reserve(ctx, Turn{Workspace: w.other, User: w.bob, Engine: "ws1-openai", Model: "big", Funding: usage.FundingWorkspaceKey})
+	if err != nil || res != nil {
+		t.Errorf("another workspace with no cap: %v, %v, want neither", res, err)
+	}
+	if err := w.svc.SetCap(ctx, w.other, w.ann, &w.bob, "1"); err != nil {
+		t.Fatal(err)
+	}
+	res, err = w.svc.Reserve(ctx, Turn{Workspace: w.other, User: w.bob, Engine: "ws1-openai", Model: "big", Funding: usage.FundingWorkspaceKey})
+	if err != nil || res == nil {
+		t.Errorf("another workspace's own cap and no spend of Bob there: %v, %v", res, err)
+	}
+}
+
+func TestTheWorkspaceDefaultAppliesUntilAPersonHasTheirOwnCap(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if err := w.svc.SetCap(ctx, w.ws, w.ann, nil, "1"); err != nil {
+		t.Fatal(err)
+	}
+	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 2_000_000)
+	_, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	exceeded(t, err)
+	w.cap("5")
+	res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	if err != nil || res == nil {
+		t.Errorf("with a cap of his own of 5: %v, %v", res, err)
+	}
+	if err := w.svc.ClearCap(ctx, w.ws, w.ann, &w.bob); err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
+	exceeded(t, err)
+}
+
+func TestAWorkspaceWithNoCapNeverRefuses(t *testing.T) {
+	w := newWorld(t)
+	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 900_000_000)
+	res, err := w.svc.Reserve(context.Background(), w.turn(usage.FundingWorkspaceKey))
+	if err != nil || res != nil {
+		t.Errorf("no cap: %v, %v", res, err)
+	}
+}
+
+func auditRows(w *world) int64 {
+	return w.scalar(`SELECT count(*) FROM audit_events WHERE action = 'usage_budget_changed'`)
+}
+
+func TestChangingACapIsAuditedAndARefusedChangeIsNot(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("10")
+	if err := w.svc.ClearCap(ctx, w.ws, w.ann, &w.bob); err != nil {
+		t.Fatal(err)
+	}
+	if got := auditRows(w); got != 2 {
+		t.Fatalf("%d audit rows after a set and a clear, want 2", got)
+	}
+	var details string
+	if err := w.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'usage_budget_changed' ORDER BY id LIMIT 1`).Scan(&details); err != nil {
+		t.Fatal(err)
+	}
+	if details != `{"cleared":false,"currency":"USD","workspace_default":false}` {
+		t.Errorf("details = %s, want no amount", details)
+	}
+	stranger := w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('eve@example.com', 'Eve', 'x') RETURNING id`)
+	for name, run := range map[string]func() error{
+		"a bad amount":        func() error { return w.svc.SetCap(ctx, w.ws, w.ann, &w.bob, "ten") },
+		"too large":           func() error { return w.svc.SetCap(ctx, w.ws, w.ann, &w.bob, "1000001") },
+		"a non-member":        func() error { return w.svc.SetCap(ctx, w.ws, w.ann, &stranger, "5") },
+		"a member of another": func() error { return w.svc.SetCap(ctx, w.ws, w.ann, &stranger, "5") },
+	} {
+		if err := run(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if got := auditRows(w); got != 2 {
+		t.Errorf("%d audit rows after refused changes, want still 2", got)
+	}
+}
+
+func TestACapNeedsAPriceTable(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`INSERT INTO workspaces (name) VALUES ('Three')`)
+	third := w.scalar(`SELECT max(id) FROM workspaces`)
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, third, w.bob)
+	err := w.svc.SetCap(context.Background(), third, w.ann, &w.bob, "5")
+	var api *apierr.Error
+	if !errors.As(err, &api) || api.Code != apierr.CodeBudgetNoPrices {
+		t.Errorf("err = %v, want budget_no_prices", err)
+	}
+	if got := auditRows(w); got != 0 {
+		t.Errorf("%d audit rows for a refused cap", got)
+	}
+}
+
+func TestDeletingAWorkspaceRemovesItsCapsAndReservations(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.cap("5")
+	if _, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey)); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`DELETE FROM workspaces WHERE id = ?`, w.ws)
+	if got := w.scalar(`SELECT (SELECT count(*) FROM usage_budgets) + (SELECT count(*) FROM usage_budget_reservations)`); got != 0 {
+		t.Errorf("%d rows left after the workspace was deleted", got)
+	}
+}
