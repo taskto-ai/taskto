@@ -690,7 +690,7 @@ workspace, and acts with exactly that user's access there, checked again on ever
   | `GET /api/workspaces/{workspace}/members` | who can be assigned a card |
   | `GET …/spaces`, `GET …/spaces/{space}`, `GET …/spaces/{space}/members` | reading spaces |
   | `…/spaces/{space}/docs…`, `GET …/history…`, `GET …/deleted-documents`, `…/restore/…` | the [knowledge base](#knowledge-base), all of it but removing old versions from history |
-  | `GET …/search`, `GET …/spaces/{space}/search` | [searching](#search) |
+  | `GET …/search`, `GET …/spaces/{space}/search`, `POST …/search`, `POST …/spaces/{space}/search` | [searching](#search) |
   | `…/spaces/{space}/boards…` | the [boards](#boards), all of it |
   | `GET …/apps`, `GET …/apps/{app}`, `GET …/apps/{app}/surface`, `GET …/apps/{app}/releases[/{release}]`, `GET …/apps/{app}/records…` (the list, `deleted`, `query` and a record's `history` and `effects`), `GET …/apps/{app}/effects`, `POST …/apps/{app}/actions` | [personal apps](#personal-apps): reading an app and its rows, and running its actions, as the token's user: the space's access and the app's roles are checked as for a session, and rows a token adds or changes are marked with its name |
 
@@ -3099,6 +3099,15 @@ such characters finds every document they appear in, next to each other. Korean 
 with spaces, and searched by its words. Of a long query, the first 32 words and phrases,
 and 64 words in all (each character of those scripts counting as one), are searched.
 
+**Two routes per scope.** `POST` searches by full text and, with an embeddings model, by
+meaning: it may send the query to the model's endpoint, which costs tokens that are
+[recorded as usage](architecture.md) for the person who searched, so it is a state change and
+takes the same checks as every other (a same-origin browser request, or a token, with
+`Content-Type: application/json`). `GET` searches by full text only: it never calls an
+embeddings endpoint and writes nothing, and says `"mode": "fulltext"` with no notice about
+the model. Use `GET` where a result needs no meaning, such as a list that filters as you type,
+and `POST` for a search someone asked for.
+
 **Semantic search** compares the query's embedding with those of the documents' passages
 (a document is split at its headings into passages of up to about 1500 characters; past
 128 passages, the rest of a long document is found by full text only). With an embeddings
@@ -3123,14 +3132,25 @@ are made in the background, and a change never waits for them: a new or changed 
 is found by full text at once and by meaning once its passages are embedded (failures are
 retried, waiting from 30 seconds up to an hour).
 
+### `POST /api/workspaces/{workspace}/spaces/{space}/search`
 ### `GET /api/workspaces/{workspace}/spaces/{space}/search`
 
-Searches one space: read access (`404` for a space the caller can't read). Query:
+Searches one space: read access (`404` for a space the caller can't read). `POST` takes a
+JSON body, `GET` the same fields as query parameters:
 
 - `q`: what to search for, required, at most 500 bytes; `400` without a word in it.
 - `limit`: results per page, 1–100, default 20.
 - `offset`: results to skip, 0–1000, for the next page. Pages of one search follow one
   order: as long as nothing changes in between, they neither repeat nor skip a result.
+
+```json
+{"q": "orchard plan", "limit": 20, "offset": 0}
+```
+
+A `POST` with a field not listed, a negative `limit` or `offset`, or more than one JSON value
+is `400`; one that isn't `application/json` is `415`; one from another origin is `403`
+(`cross_origin`). Only a `POST` can answer in `hybrid` mode; the same query by `GET` is
+`fulltext` and never leaves the server. The reply is the same for both.
 
 ```json
 {
@@ -3174,6 +3194,7 @@ Searches one space: read access (`404` for a space the caller can't read). Query
   in the order `notice` says them; present when `notice` is.
 - `next_offset`: present when there are more results.
 
+### `POST /api/workspaces/{workspace}/search`
 ### `GET /api/workspaces/{workspace}/search`
 
 Any member. The same, across every space of the workspace the caller can read (their
@@ -8146,6 +8167,71 @@ The daily rows keep which counts only some of their turns reported (`input_parti
 `cache_read_partial`, `cache_write_partial`, migration 0317), so a day where one turn reported a count and
 another left it out is a partly reported day and, when its price needs that count, `unreported_count`,
 never a lower figure shown as the whole.
+
+
+## Agent policy
+
+A workspace's agent policy: what its admins deny its agents ([agent-policy.md](agent-policy.md#the-workspace-policy)
+says what each field limits and how `Admit` reads it). It only narrows, and a workspace with no policy has no limit.
+Both routes are for the workspace's admins, with a browser session (not an access token): `403 admin_only` for a
+member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
+Replies are never cached. Nothing enforces the policy yet.
+
+### `GET /api/workspaces/{workspace}/agent-policy`
+
+```json
+{
+  "version": 3,
+  "denied_classes": ["destructive", "computer"],
+  "allowed_models": ["team/fast"],
+  "deny_personal_providers": true,
+  "deny_personal_cli_logins": false,
+  "allow_all": "never",
+  "denied_spaces": [{"id": 12, "generation": 40}],
+  "updated_at": "2026-12-18T10:00:00.000Z"
+}
+```
+
+A workspace with no policy answers `version` 0, empty lists, both switches off, `allow_all` `owner_may` and a null
+`updated_at`. `denied_spaces` lists the spaces that still exist with the generation they had when they were denied.
+The whole policy is read in one statement, so the `version` and every list are always of the same saved policy,
+never a mix of two.
+
+### `GET /api/workspaces/{workspace}/agent-policy/spaces`
+
+```json
+{"spaces": [{"id": 12, "name": "Team", "generation": 40}]}
+```
+
+The shared spaces of the workspace an admin may deny, each with the `generation` that a `denied_spaces` entry of the
+`PUT` carries. Private spaces are never listed.
+
+### `PUT /api/workspaces/{workspace}/agent-policy`
+
+Replaces the whole policy. Every field of the reply above except `updated_at` is required (a missing one is
+`400 agent_policy_invalid`, so a client that forgot a field never widens the policy), and so is the `version` the
+client read: `0` when there was no policy. The lists are sorted and made unique. The answer is the saved policy.
+
+- A `version` that is not the current one is `409` `agent_policy_changed` with the current policy as `current`, and
+  nothing is changed.
+- A body that is the policy already there changes nothing: no new version, no event, and the same policy comes back
+  (also for the default policy of a workspace that has none, which creates no row).
+- Otherwise the version goes up by one and the change is [audited](audit.md) (`agent_policy_changed`) in the same
+  transaction, which reads the caller's admin role again, so an admin demoted after the request began changes
+  nothing: `403 admin_only`.
+- `400` `agent_policy_invalid` has the `reason` as a parameter: `missing_field`, `version`, `unknown_class`, `model`
+  (empty, not UTF-8, over 256 UTF-16 code units or with control characters: the rule of a provider account's model
+  ids, `providers.ValidModelID`, which `Admit` applies too), `too_many_models` (over 200), `allow_all` (not
+  `owner_may` or `never`), `too_many_spaces` (over 200), `space` (not a shared space of this workspace, which also
+  covers private spaces, spaces of other workspaces, a generation that isn't positive and one ID listed with two
+  generations) or `space_changed` (the space has that ID but not that generation: it was removed and another got the
+  ID, so a page opened before can't deny the new space). Unknown fields are `400 invalid_json`. A body may be up to
+  512 KiB, which holds the longest valid policy even when every character of every model is written as a `\uXXXX`
+  escape; the longest valid list of models is stored as 307801 characters, which migration 0311's check allows, so a
+  valid request never fails with a server error.
+
+A `denied_spaces` entry is `{"id", "generation"}`, as the `GET` and the spaces list above give it. The generation is
+checked again in the write's transaction.
 
 ## Setup checklist
 

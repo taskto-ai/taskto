@@ -155,6 +155,8 @@ const (
 	RoutineAdminSet = "routine_admin_set"
 
 	UsagePricesChanged = "usage_prices_changed"
+
+	AgentPolicyChanged = "agent_policy_changed"
 )
 
 const (

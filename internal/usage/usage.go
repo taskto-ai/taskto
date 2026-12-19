@@ -36,6 +36,7 @@ func ValidModel(model string) bool {
 
 type Entry struct {
 	User              int64
+	NoPerson          bool
 	Workspace         int64
 	Source            string
 	Engine            string
@@ -124,7 +125,7 @@ func validFunding(f Funding) bool {
 }
 
 func (e Entry) validate() error {
-	if e.User < 1 || e.Workspace < 1 || !validSource(e.Source) || len(e.Engine) < 1 || len(e.Engine) > 64 || !ValidModel(e.Model) || !validFunding(e.Funding) ||
+	if !e.personValid() || e.Workspace < 1 || !validSource(e.Source) || len(e.Engine) < 1 || len(e.Engine) > 64 || !ValidModel(e.Model) || !validFunding(e.Funding) ||
 		len(e.Turn) > 128 || e.Turns < 0 || e.Input < 0 || e.Output < 0 || e.At.IsZero() || negative(e.CacheRead) || negative(e.CacheWrite) {
 		return errors.New("invalid usage entry")
 	}
@@ -132,6 +133,20 @@ func (e Entry) validate() error {
 		return errors.New("invalid usage entry")
 	}
 	return nil
+}
+
+func (e Entry) personValid() bool {
+	if e.NoPerson {
+		return e.User == 0 && e.Source == SourceEmbeddings && e.Turn == ""
+	}
+	return e.User >= 1
+}
+
+func (e Entry) person() any {
+	if e.NoPerson {
+		return nil
+	}
+	return e.User
 }
 
 func negative(n *int64) bool { return n != nil && *n < 0 }
@@ -168,6 +183,29 @@ func Sum(a, b *int64) *int64 {
 	return &total
 }
 
+const upsertDaily = `INSERT INTO agent_usage_daily
+	(user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+	 input_partial, output_partial, cache_read_partial, cache_write_partial, turns)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	ON CONFLICT (ifnull(user_id, 0), workspace_id, day, source, engine, model, funding) DO UPDATE SET
+		input_tokens = CASE WHEN input_tokens IS NULL AND excluded.input_tokens IS NULL THEN NULL
+			WHEN ifnull(input_tokens, 0) > 9223372036854775807 - ifnull(excluded.input_tokens, 0) THEN 9223372036854775807
+			ELSE ifnull(input_tokens, 0) + ifnull(excluded.input_tokens, 0) END,
+		output_tokens = CASE WHEN output_tokens IS NULL AND excluded.output_tokens IS NULL THEN NULL
+			WHEN ifnull(output_tokens, 0) > 9223372036854775807 - ifnull(excluded.output_tokens, 0) THEN 9223372036854775807
+			ELSE ifnull(output_tokens, 0) + ifnull(excluded.output_tokens, 0) END,
+		cache_read_tokens = CASE WHEN cache_read_tokens IS NULL AND excluded.cache_read_tokens IS NULL THEN NULL
+			WHEN ifnull(cache_read_tokens, 0) > 9223372036854775807 - ifnull(excluded.cache_read_tokens, 0) THEN 9223372036854775807
+			ELSE ifnull(cache_read_tokens, 0) + ifnull(excluded.cache_read_tokens, 0) END,
+		cache_write_tokens = CASE WHEN cache_write_tokens IS NULL AND excluded.cache_write_tokens IS NULL THEN NULL
+			WHEN ifnull(cache_write_tokens, 0) > 9223372036854775807 - ifnull(excluded.cache_write_tokens, 0) THEN 9223372036854775807
+			ELSE ifnull(cache_write_tokens, 0) + ifnull(excluded.cache_write_tokens, 0) END,
+		input_partial = max(input_partial, excluded.input_partial),
+		output_partial = max(output_partial, excluded.output_partial),
+		cache_read_partial = max(cache_read_partial, excluded.cache_read_partial),
+		cache_write_partial = max(cache_write_partial, excluded.cache_write_partial),
+		turns = CASE WHEN turns > 9223372036854775807 - excluded.turns THEN 9223372036854775807 ELSE turns + excluded.turns END`
+
 func RecordTx(ctx context.Context, tx *sql.Tx, e Entry) error {
 	return recordTxAt(ctx, tx, e, time.Now())
 }
@@ -190,25 +228,18 @@ func recordTxAt(ctx context.Context, tx *sql.Tx, e Entry, now time.Time) error {
 			return nil
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO agent_usage_daily
-		(user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-		 input_partial, output_partial, cache_read_partial, cache_write_partial, turns)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, workspace_id, day, source, engine, model, funding) DO UPDATE SET
-		input_tokens = CASE WHEN input_tokens IS NULL AND excluded.input_tokens IS NULL THEN NULL ELSE ifnull(input_tokens, 0) + ifnull(excluded.input_tokens, 0) END,
-		output_tokens = CASE WHEN output_tokens IS NULL AND excluded.output_tokens IS NULL THEN NULL ELSE ifnull(output_tokens, 0) + ifnull(excluded.output_tokens, 0) END,
-		cache_read_tokens = CASE WHEN cache_read_tokens IS NULL AND excluded.cache_read_tokens IS NULL THEN NULL ELSE ifnull(cache_read_tokens, 0) + ifnull(excluded.cache_read_tokens, 0) END,
-		cache_write_tokens = CASE WHEN cache_write_tokens IS NULL AND excluded.cache_write_tokens IS NULL THEN NULL ELSE ifnull(cache_write_tokens, 0) + ifnull(excluded.cache_write_tokens, 0) END,
-		input_partial = max(input_partial, excluded.input_partial),
-		output_partial = max(output_partial, excluded.output_partial),
-		cache_read_partial = max(cache_read_partial, excluded.cache_read_partial),
-		cache_write_partial = max(cache_write_partial, excluded.cache_write_partial),
-		turns = turns + excluded.turns`,
-		e.User, e.Workspace, day, e.Source, e.Engine, e.Model, string(e.Funding),
+	if _, err := tx.ExecContext(ctx, upsertDaily,
+		e.person(), e.Workspace, day, e.Source, e.Engine, e.Model, string(e.Funding),
 		known(e.Input, e.InputUnreported), known(e.Output, e.OutputUnreported), optional(e.CacheRead), optional(e.CacheWrite),
 		flag(e.InputUnreported || e.InputPartial), flag(e.OutputUnreported || e.OutputPartial),
 		flag(e.CacheRead == nil || e.CacheReadPartial), flag(e.CacheWrite == nil || e.CacheWritePartial), e.Turns); err != nil {
 		return fmt.Errorf("record daily agent usage: %w", err)
+	}
+	if e.NoPerson {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM agent_usage_daily WHERE user_id IS NULL AND workspace_id = ? AND day < ?`, e.Workspace, cutoff); err != nil {
+			return fmt.Errorf("prune daily workspace usage: %w", err)
+		}
+		return nil
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM agent_usage_daily WHERE user_id = ? AND day < ?`, e.User, cutoff); err != nil {
 		return fmt.Errorf("prune daily agent usage: %w", err)

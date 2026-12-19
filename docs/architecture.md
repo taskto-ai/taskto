@@ -127,6 +127,40 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   The person's daily view and the `ai_usage` data source add the rows of a day, source and
   engine back together, so they are unchanged; `usage.Detail` reads the rows with their model
   and funding. The sources of a row are `cli`, `agent`, `embeddings`, `dictation` and `speech`.
+  The hosted engines record to the person the call is for, with the workspace's, through the
+  same `usage.Record`, one turn per provider call that succeeded, and nothing for a call that
+  failed, was refused by the egress policy or never left the server. A call that succeeded is
+  recorded even when the caller has left by then (the write doesn't take the caller's
+  cancellation). Funding is `workspace_key` when the workspace's sealed key was sent, and
+  unknown for an endpoint that takes no key. The engine of a row is the provider's name for
+  embeddings and `api` for dictation and speech.
+  A provider's usage block is read apart from its result, so a malformed one never fails the
+  call. Each count is an integer from 0 to `usage.MaxReportedCount` (2^40) or it is unknown,
+  stored as `NULL`, on its own: a valid sibling count is kept. A count that is present but
+  invalid (fractional, negative, past the range, not a number) is unknown and is never
+  replaced by another field, which only an absent count is. The daily row adds up with
+  saturation at the top of SQLite's integer range, so no sum can make the write fail.
+  *Embeddings* record a search's query embedding to the person who searched (a search that
+  ends in full text only, because the model is off, the space has no consent or the endpoint
+  failed, records nothing) and an admin's check of a new embeddings model to that admin. Only
+  `POST …/search` may call the embeddings endpoint; `GET …/search` is full text only, so a
+  `GET` neither spends nor writes. The input count is the reply's `usage.prompt_tokens`, or
+  its `usage.total_tokens` when `prompt_tokens` is absent (both being the input of an
+  embeddings call, and `prompt_tokens` winning when they differ); the output count is `0`
+  when the input is known, and both are unknown otherwise. The job that embeds the documents
+  of a space after a change records each successful provider call as the workspace's own
+  spend: a row with no person (`user_id` is `NULL`, allowed only for source `embeddings`,
+  `Entry.NoPerson`; migration 0316 keeps the row's key unique with `ifnull(user_id, 0)`), in
+  the space's workspace, with the engine, model and funding of the endpoint. The person's
+  daily view, `usage.Detail` and the `ai_usage` data source read by `user_id` and never show
+  such a row, a person's deletion leaves it and the workspace's deletion removes it, and it
+  is pruned after the same 400 days. *Dictation* records the `usage.input_tokens` and
+  `usage.output_tokens` of the transcription reply when its `usage.type` is `tokens` (or
+  absent), each unknown on its own when missing or invalid, and both unknown for a reply
+  billed by duration, or of any other type, even when it also carries token fields. *Speech*
+  records one turn with unknown counts: the audio endpoint answers with audio and no usage.
+  The operator's local engines (the local speech model, the local voice and the dictation
+  add-ons) spend nothing billable and record nothing.
 - **Spaces and access:** a workspace contains spaces: a private one per member, and shared
   ones with editors and viewers. Everything people store lives in a space, and one
   package, `internal/access`, decides who may read and write each, for the API and for

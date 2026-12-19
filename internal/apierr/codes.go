@@ -657,4 +657,7 @@ const (
 	CodeUsagePricesEffective     Code = "usage_prices_effective"
 	CodeUsagePricesNotFound      Code = "usage_prices_not_found"
 	CodeUsageRangeInvalid        Code = "usage_range_invalid"
+
+	CodeAgentPolicyChanged Code = "agent_policy_changed"
+	CodeAgentPolicyInvalid Code = "agent_policy_invalid"
 )
