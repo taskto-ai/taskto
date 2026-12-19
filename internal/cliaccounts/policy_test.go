@@ -9,6 +9,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentpolicy/policytest"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
 )
@@ -113,4 +114,31 @@ func TestAComputersAdmissionCapsAllowEverythingByThePolicy(t *testing.T) {
 	if got := admission(); got != "ask" {
 		t.Fatalf("under a never policy: %q", got)
 	}
+}
+
+func TestADeniedClassAsksNoApprovalOnAComputer(t *testing.T) {
+	c := newComputerTools(t)
+	policy := agentpolicy.New(c.db)
+	c.svc.SetAgentPolicy(policy)
+	admit := c.admit(c.token, c.n.id)
+	call := diskWrite(c.n.id, "plan.md")
+	policytest.Put(t, policy, c.ws, c.owner.id, []string{"computer"}, "owner_may")
+	w := c.post(admit, call)
+	if ran(w) || !strings.Contains(w.Body.String(), string(apierr.CodeAgentToolDenied)) {
+		t.Fatalf("a denied class on a computer: %d %s", w.Code, w.Body)
+	}
+	if code, id := structured(w); code == string(apierr.CodeNodeToolApproval) || id != "" {
+		t.Fatalf("the owner was asked to approve a call that can never run: %d %s", w.Code, w.Body)
+	}
+	if n := c.count(`SELECT count(*) FROM node_tool_approvals`); n != 0 {
+		t.Fatalf("a denied call left %d approval rows", n)
+	}
+	c.svc.SetAgentPolicy(policytest.Failing{})
+	w = c.post(admit, call)
+	if ran(w) || c.count(`SELECT count(*) FROM node_tool_approvals`) != 0 {
+		t.Fatalf("an unreadable policy: %d %s", w.Code, w.Body)
+	}
+	c.svc.SetAgentPolicy(policy)
+	policytest.Put(t, policy, c.ws, c.owner.id, nil, "owner_may")
+	c.ask(admit, call)
 }

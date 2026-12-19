@@ -126,6 +126,9 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 		if !ok {
 			return agenttools.Caller{}, errNodeUnknownTool
 		}
+		if err := agenttools.AdmitToolClass(ctx, s.policy, c.Workspace, def.Class); err != nil {
+			return agenttools.Caller{}, err
+		}
 		approval := agenttools.ApprovalOf(ctx)
 		if def.ReadOnly || approval == "" {
 			tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})

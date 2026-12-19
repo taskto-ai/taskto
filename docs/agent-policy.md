@@ -272,7 +272,9 @@ be read, the call is refused (nothing is allowed on a guess).
   A refusal is `403 agent_tool_denied` with the class, runs nothing and writes nothing. A
   delegated child's `ask_question`, which does not go through `CallContent`, is checked the same
   way, and so is a workspace connector's action (class `external`) and the `cli_turn` call, which
-  starts a coding agent (class `external`). A tool with no class is refused while a policy is on,
+  starts a coding agent (class `external`). A paired computer's tools are checked first, in
+  the admission itself (`agenttools.AdmitToolClass` in `cliaccounts.NodeTools`), before the owner
+  is asked to approve a change, so a denied call writes no approval. A tool with no class is refused while a policy is on,
   and a test calls every registered tool under a policy that denies every class.
 - **Offered lists.** `tools/list` of every MCP server (`/mcp`, `/cli-mcp`, a computer's, an
   assistant's) leaves out the tools of a denied class, so a client does not see what it can't

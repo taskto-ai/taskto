@@ -26,10 +26,14 @@ func toolDenied(class Class) *Refusal {
 }
 
 func (s *Service) AdmitClass(ctx context.Context, workspace int64, class Class) error {
-	if s.o.Policy == nil {
+	return AdmitToolClass(ctx, s.o.Policy, workspace, class)
+}
+
+func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace int64, class Class) error {
+	if gate == nil {
 		return nil
 	}
-	d, err := s.o.Policy.Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindToolCall, Class: string(class)})
+	d, err := gate.Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindToolCall, Class: string(class)})
 	if err != nil {
 		return fmt.Errorf("reading the agent policy: %w", err)
 	}
