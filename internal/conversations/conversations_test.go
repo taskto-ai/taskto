@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
@@ -732,6 +733,7 @@ func newEnv(t *testing.T, off bool) *env {
 		agent = func(context.Context) (Runtime, error) { return e.rt, nil }
 	}
 	e.svc = New(sqlDB, agent)
+	e.svc.SetPolicy(agentpolicy.New(sqlDB))
 	e.svc.admitLimit, e.svc.admitMargin = 300*time.Millisecond, 20*time.Millisecond
 	e.runnable = []providers.Choice{
 		{Provider: "script", Name: "Scripted", Scope: providers.ScopeInstance, Models: []providers.ModelChoice{{ID: "script-1", Name: "Scripted"}}},
@@ -1448,6 +1450,9 @@ type testSelection struct{ owner int64 }
 
 func (a testSelection) CanSelect(_ context.Context, p Principal, provider, model, selection string) (bool, error) {
 	return p.User == a.owner && model == "default" && provider == "cli-claude" && (selection == "claude.1" || selection == "claude-2.2"), nil
+}
+func (a testSelection) AdmitTurn(context.Context, Principal, string, string, string) error {
+	return nil
 }
 func (a testSelection) LastAccount(context.Context, Principal, string) string { return "claude.1" }
 

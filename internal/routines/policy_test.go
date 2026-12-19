@@ -90,3 +90,40 @@ func TestARoutineIsRefusedWhenThePolicyCannotBeRead(t *testing.T) {
 		t.Fatal("a routine was saved while the policy could not be read")
 	}
 }
+
+func TestARoutineOnAModelDeniedLaterCanStillBePausedRenamedAndEdited(t *testing.T) {
+	w := newRunWorld(t)
+	in := input("Kept")
+	in.Model = Model{Provider: "acme", ModelID: "inst"}
+	r, err := w.svc.Create(context.Background(), w.ws, w.ann, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.allowOnly(w.ws, w.ann, "acme/other")
+
+	title, paused, notify := "Renamed", true, "on_error"
+	for _, p := range []Patch{{Title: &title}, {Notify: &notify}, {Paused: &paused}} {
+		if _, err := w.svc.Update(context.Background(), w.ws, w.ann, r.ID, p); err != nil {
+			t.Fatalf("patch %+v of a routine whose model is denied: %v", p, err)
+		}
+	}
+	got, err := w.svc.Get(context.Background(), w.ws, w.ann, r.ID)
+	if err != nil || got.Title != title || got.PausedAt == nil || got.Model != in.Model {
+		t.Fatalf("routine = %+v, %v", got, err)
+	}
+
+	same := in.Model
+	if _, err := w.svc.Update(context.Background(), w.ws, w.ann, r.ID, Patch{Model: &same}); err != nil {
+		t.Fatalf("setting the model it already has: %v", err)
+	}
+	denied := Model{Provider: "acme", ModelID: "elsewhere"}
+	_, err = w.svc.Update(context.Background(), w.ws, w.ann, r.ID, Patch{Model: &denied})
+	var api *apierr.Error
+	if !errors.As(err, &api) || api.Code != apierr.CodeAgentPolicyModelDenied {
+		t.Fatalf("changing the model to a denied one = %v, want a denial", err)
+	}
+	allowed := Model{Provider: "acme", ModelID: "other"}
+	if _, err := w.svc.Update(context.Background(), w.ws, w.ann, r.ID, Patch{Model: &allowed}); err != nil {
+		t.Fatalf("changing the model to an allowed one: %v", err)
+	}
+}

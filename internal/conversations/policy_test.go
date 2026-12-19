@@ -10,6 +10,7 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/providers"
 )
 
 func (e *env) allowOnly(workspace, admin int64, models ...string) {
@@ -180,17 +181,103 @@ func TestStartRefusesADeniedModelForRoutinesAndApps(t *testing.T) {
 			t.Fatalf("%s: %v, want a denial", kind, err)
 		}
 	}
-	_, err := e.svc.Start(context.Background(), Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "routine", Key: "routine:2"}, Title: "T", Prompt: "go"})
-	if _, ok := agentpolicy.AsDenied(err); !ok {
-		t.Fatalf("a start with no model, which gets the runtime's default: %v", err)
-	}
-	if len(e.rt.created) != created+1 {
+	if len(e.rt.created) != created {
 		t.Fatalf("%d conversations were created for refused starts", len(e.rt.created)-created)
 	}
 	if _, err := e.svc.Start(context.Background(), Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "app", Key: "app:3"}, Title: "T", Prompt: "go",
 		Model: agentrt.ModelRef{Provider: "backup", ModelID: "b-1"}}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestAStartWithNoModelIsRefusedBeforeAnythingIsCreatedOrUsesAnAllowedDefault(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	e.allowOnly(ws, owner.id, "other/none")
+	created := len(e.rt.created)
+
+	_, err := e.svc.Start(context.Background(), Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "routine", Key: "routine:2"}, Title: "T", Prompt: "go"})
+	if _, ok := agentpolicy.AsDenied(err); !ok {
+		t.Fatalf("a start with no model, whose default the policy denies: %v", err)
+	}
+	if len(e.rt.created) != created {
+		t.Fatalf("%d conversations were created for a refused start", len(e.rt.created)-created)
+	}
+	var rows int
+	if err := e.db.QueryRow(`SELECT count(*) FROM conversations WHERE origin = 'routine:2'`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("%d conversation rows for a refused start, %v", rows, err)
+	}
+
+	e.allowOnly(ws, owner.id, "backup/b-1")
+	started, err := e.svc.Start(context.Background(), Start{Workspace: ws, User: owner.id, Origin: Origin{Kind: "routine", Key: "routine:3"}, Title: "T", Prompt: "go"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.rt.models[started.Conversation.agentID]; got != (agentrt.ModelRef{Provider: "backup", ModelID: "b-1"}) {
+		t.Fatalf("the start used %+v, want the one model the policy allows", got)
+	}
+}
+
+func TestAChatWithNoModelIsMadeOnAModelThePolicyAllows(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	e.allowOnly(ws, owner.id, "backup/b-1")
+	c := owner.create(ws, nil)
+	if got := e.modelOf(c); got != (agentrt.ModelRef{Provider: "backup", ModelID: "b-1"}) {
+		t.Fatalf("the chat's model is %+v, want the one model the policy allows", got)
+	}
+
+	e.allowOnly(ws, owner.id, "other/none")
+	created := len(e.rt.created)
+	wantDenied(t, decode[map[string]any](t, owner.expect(http.StatusForbidden, http.MethodPost, path(ws, ""), map[string]any{})), "model_not_allowed")
+	if len(e.rt.created) != created {
+		t.Fatal("a conversation was made on a model the policy denies")
+	}
+}
+
+type deniedSelection struct {
+	testSelection
+	reason agentpolicy.Reason
+	on     *bool
+}
+
+func (d deniedSelection) CanSelect(ctx context.Context, p Principal, provider, model, selection string) (bool, error) {
+	if *d.on {
+		return false, &agentpolicy.DeniedError{Reason: d.reason}
+	}
+	return d.testSelection.CanSelect(ctx, p, provider, model, selection)
+}
+
+func (d deniedSelection) AdmitTurn(context.Context, Principal, string, string, string) error {
+	if *d.on {
+		return &agentpolicy.DeniedError{Reason: d.reason}
+	}
+	return nil
+}
+
+func TestAPersonalCLILoginThePolicyDeniesIsRefusedWhenChosenAndWhenSentNotAtTheTurn(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	on := false
+	e.svc.SetAccountSelector(deniedSelection{testSelection{owner.id}, agentpolicy.ReasonPersonalCLI, &on})
+	e.runnable = []providers.Choice{}
+	cli := map[string]any{"provider": "cli-claude", "model_id": "default"}
+	withAccount := map[string]any{"provider": "cli-claude", "model_id": "default", "account": "claude.1"}
+	c := owner.create(ws, map[string]any{"model": cli})
+	one := path(ws, fmt.Sprintf("/%d", c.ID))
+	sent := len(e.rt.inputs[c.agentID])
+
+	on = true
+	wantDenied(t, decode[map[string]any](t, owner.expect(http.StatusForbidden, http.MethodPut, one+"/model", withAccount)), "personal_cli_denied")
+	wantDenied(t, decode[map[string]any](t, owner.expect(http.StatusForbidden, http.MethodPut, one+"/model", cli)), "personal_cli_denied")
+	wantDenied(t, decode[map[string]any](t, owner.expect(http.StatusForbidden, http.MethodPost, path(ws, ""), map[string]any{"model": withAccount})), "personal_cli_denied")
+	wantDenied(t, decode[map[string]any](t, owner.expect(http.StatusForbidden, http.MethodPost, one+"/messages", map[string]any{"content": "hi"})), "personal_cli_denied")
+	if len(e.rt.inputs[c.agentID]) != sent {
+		t.Fatal("a message reached the agent")
+	}
+
+	on = false
+	owner.expect(http.StatusAccepted, http.MethodPost, one+"/messages", map[string]any{"content": "hi"})
 }
 
 func TestAChildOnADeniedModelIsRefused(t *testing.T) {

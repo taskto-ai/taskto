@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/db"
@@ -70,8 +71,10 @@ func newWorldWith(t *testing.T, searchOpts search.Options, storeOpts ...func(*sq
 	index := search.New(sqlDB, kb, providers.NewStore(sqlDB, key), searchOpts)
 	checker := access.New(sqlDB, nil)
 	appSvc := apps.New(sqlDB, checker)
+	appSvc.SetPolicy(agentpolicy.New(sqlDB))
 	skillStore := skills.New(sqlDB, checker)
 	routineSvc := routines.New(sqlDB)
+	routineSvc.SetPolicy(agentpolicy.New(sqlDB))
 	recordStore := recordstore.New(sqlDB, checker)
 	for _, o := range storeOpts {
 		o(sqlDB, recordStore)

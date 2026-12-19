@@ -97,6 +97,13 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err := s.activeMember(ctx, s.db, st.Workspace, st.User); err != nil {
 		return Started{}, err
 	}
+	if st.Model.Provider == "" {
+		model, err := s.startModel(ctx, st.Workspace, st.User)
+		if err != nil {
+			return Started{}, err
+		}
+		st.Model = model
+	}
 	conversation, rt, err := s.claimOrigin(ctx, st)
 	if err != nil {
 		return Started{}, err

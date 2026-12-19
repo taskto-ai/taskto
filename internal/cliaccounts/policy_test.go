@@ -189,9 +189,21 @@ func TestAPersonalAccountTheWorkspaceDeniesCannotBeSelected(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("selectable before the policy = %v, %v", ok, err)
 	}
+	if err := e.svc.AdmitTurn(context.Background(), p, "cli-claude", "default", selection); err != nil {
+		t.Fatalf("admitted before the policy: %v", err)
+	}
 	e.policy(e.ws, denyPersonalLogins)
 	ok, err = e.svc.CanSelect(context.Background(), p, "cli-claude", "default", selection)
-	if err != nil || ok {
-		t.Fatalf("selectable under the policy = %v, %v", ok, err)
+	if denied, isDenied := agentpolicy.AsDenied(err); ok || !isDenied || denied.Reason != agentpolicy.ReasonPersonalCLI {
+		t.Fatalf("selectable under the policy = %v, %v, want the denial", ok, err)
+	}
+	for _, account := range []string{selection, ""} {
+		err = e.svc.AdmitTurn(context.Background(), p, "cli-claude", "default", account)
+		if denied, isDenied := agentpolicy.AsDenied(err); !isDenied || denied.Reason != agentpolicy.ReasonPersonalCLI {
+			t.Fatalf("a turn on account %q under the policy = %v, want the denial", account, err)
+		}
+	}
+	if err := e.svc.AdmitTurn(context.Background(), p, "script", "x", ""); err != nil {
+		t.Fatalf("a provider that is not a CLI: %v", err)
 	}
 }

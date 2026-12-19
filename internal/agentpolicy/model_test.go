@@ -86,8 +86,11 @@ func TestUsableModelRefusesAnotherPersonsProviderWithoutAskingThePolicy(t *testi
 	}
 }
 
-func TestNoPolicyServiceMeansNoLimit(t *testing.T) {
-	if err := UsableModel(t.Context(), nil, 1, 1, "acme", "x"); err != nil {
-		t.Fatal(err)
+func TestAMissingPolicyRefusesInsteadOfAllowing(t *testing.T) {
+	if err := UsableModel(t.Context(), nil, 1, 1, "acme", "x"); !errors.Is(err, ErrNoPolicy) {
+		t.Fatalf("UsableModel with no policy = %v, want ErrNoPolicy", err)
+	}
+	if err := AdmitModel(t.Context(), nil, 1, SourceServer, "acme", "x"); !errors.Is(err, ErrNoPolicy) {
+		t.Fatalf("AdmitModel with no policy = %v, want ErrNoPolicy", err)
 	}
 }

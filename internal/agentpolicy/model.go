@@ -14,6 +14,8 @@ type Admitter interface {
 	Admit(ctx context.Context, req Request) (Decision, error)
 }
 
+var ErrNoPolicy = errors.New("agentpolicy: no policy is set")
+
 var ErrModelUnusable = errors.New("agentpolicy: the model's provider is not the caller's to use")
 
 type DeniedError struct{ Reason Reason }
@@ -48,7 +50,7 @@ func ProviderSource(provider string) Source {
 
 func AdmitModel(ctx context.Context, a Admitter, workspace int64, source Source, provider, modelID string) error {
 	if a == nil {
-		return nil
+		return ErrNoPolicy
 	}
 	d, err := a.Admit(ctx, Request{Workspace: workspace, Kind: KindModelUse, Model: ModelName(provider, modelID), Source: source})
 	if err != nil {

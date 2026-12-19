@@ -275,21 +275,27 @@ source is worked out from the provider: `u<id>-…` is a personal provider accou
 the workspace's, anything else the server's. A denial is `403 agent_policy_model_denied` with
 the `reason` (`model_not_allowed`, `personal_provider_denied` or `personal_cli_denied`) as a
 parameter, translated by the web app (`errors.agent_policy_model_denied`). A policy that
-can't be read refuses (`500`), never allows.
+can't be read refuses (`500`), never allows, and so does a service that was never given a
+policy (`agentpolicy.ErrNoPolicy`): there is no unrestricted default, so a service built
+without one fails on its first model rather than allowing every model. `cmd/taskto` gives the
+one policy to the conversations, CLI accounts, routines and apps services, and the server
+gives it to the apps service it builds for the HTTP routes.
 
 | Where | What is refused |
 |---|---|
-| Choosing a model: create, `PUT …/model`, a leading `@[…](agent:provider/model)` mention | The denied model, before anything is changed. |
-| Every message sent to a conversation (`POST …/messages`) | The conversation's current model, so a conversation made before the policy, or on a model removed from the list, is refused at its next message with the same code and its model left as it was. |
-| Routines | Saving one with a denied model; a run whose model is denied, which fails with the code and schedules the next time; a model chosen for a routine with none skips the denied ones; a limit wait on a denied model is dropped. |
+| Choosing a model: create, `PUT …/model`, a leading `@[…](agent:provider/model)` mention | The denied model, before anything is changed. A chat made with no model gets the first model of the catalogue the policy allows, and is refused (`403`) when it allows none. Choosing a CLI model is also refused at once when the account the turn would run on is a personal login the policy denies, and choosing a denied account answers the denial, not `model_unavailable`. |
+| Every message sent to a conversation (`POST …/messages`) | The conversation's current model, and for a CLI model the account the turn would run on, so a conversation made before the policy, or on a model removed from the list, is refused at its next message with the same code and its model left as it was. |
+| Routines | Saving one with a denied model, or changing its model to one (pausing, renaming or editing anything else of a routine whose model is denied still works, and its runs fail with the code until the model changes); a run whose model is denied, which fails with the code and schedules the next time; a model chosen for a routine with none skips the denied ones; a limit wait on a denied model is dropped. |
 | Apps | An app's consent to a denied model; an agent turn whose model is denied after the consent, which fails the entry with the code and sends nothing. |
+| Conversation starts of routines, apps and children with no model | The runtime's default is replaced by the first catalogue model the policy allows, and a policy that allows none refuses before the conversation is made. |
 | Child conversations, assistants (`open_conversation`, `open_conversations`, `send_message`) | A denied model, named or inherited; an MCP caller is told `agent_policy_model_denied` and the reason in the refusal. |
 | CLI turns | A turn on an account the policy denies: a person's own login while `deny_personal_cli_logins` is on, or a model outside the allow-list, answered `403` before the CLI starts. A workspace's shared account is not a personal login, so `shared` as the member's account mode ([account-switching.md](account-switching.md)) keeps CLIs usable under that switch. |
 | Account switching | A queued account or model the policy denies is not a candidate: not for a hop on a usage limit, not for a wait, not for an explicit account selection, and not saved or listed as a queueable model. |
 
 The model rules read the policy of the workspace of the conversation, routine, app or token,
 never another workspace's. A turn already past the check is not recalled when the policy
-changes. The model lists the web app shows are not filtered by the policy yet, so a person may
+changes, and a policy tightened between a check and the submit that follows it (a window of a
+few milliseconds) lets that one turn through: the next message, start or run is refused. The model lists the web app shows are not filtered by the policy yet, so a person may
 still see a model that is refused when chosen.
 
 ## Not covered yet

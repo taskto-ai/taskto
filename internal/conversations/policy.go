@@ -8,6 +8,7 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/providers"
 )
 
 func (s *Service) SetPolicy(a agentpolicy.Admitter) { s.policy = a }
@@ -22,6 +23,52 @@ func (s *Service) usableModel(ctx context.Context, user, workspace int64, provid
 
 func (s *Service) admitModel(ctx context.Context, workspace int64, model agentrt.ModelRef) error {
 	return agentpolicy.AdmitModel(ctx, s.policy, workspace, agentpolicy.ProviderSource(model.Provider), model.Provider, model.ModelID)
+}
+
+func (s *Service) admitTurnModel(ctx context.Context, p Principal, model agentrt.ModelRef) error {
+	if err := s.admitModel(ctx, p.Workspace, model); err != nil {
+		return err
+	}
+	if s.accounts == nil {
+		return nil
+	}
+	return s.accounts.AdmitTurn(ctx, p, model.Provider, model.ModelID, model.Account)
+}
+
+func (s *Service) permittedChoices(ctx context.Context, workspace int64, choices []providers.Choice) ([]providers.Choice, error) {
+	out := make([]providers.Choice, 0, len(choices))
+	var denial error
+	offered := false
+	for _, c := range choices {
+		kept := make([]providers.ModelChoice, 0, len(c.Models))
+		for _, m := range c.Models {
+			offered = true
+			err := s.admitModel(ctx, workspace, agentrt.ModelRef{Provider: c.Provider, ModelID: m.ID})
+			switch {
+			case err == nil:
+				kept = append(kept, m)
+			case isPolicyDenied(err):
+				denial = err
+			default:
+				return nil, err
+			}
+		}
+		c.Models = kept
+		out = append(out, c)
+	}
+	if offered && denial != nil && !anyModel(out) {
+		return nil, denial
+	}
+	return out, nil
+}
+
+func anyModel(choices []providers.Choice) bool {
+	for _, c := range choices {
+		if len(c.Models) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func writeModelRefusal(w http.ResponseWriter, r *http.Request, err error) {

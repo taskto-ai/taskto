@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
@@ -71,6 +72,7 @@ func newEnv(t *testing.T, mode Mode, tune func(*cliworker.Config)) *env {
 		worker = LocalWorker(e.worker)
 	}
 	e.svc = New(sqlDB, mode, worker)
+	e.svc.SetPolicy(agentpolicy.New(sqlDB))
 	e.svc.poll = 20 * time.Millisecond
 	t.Cleanup(e.svc.Close)
 	key, err := serverkey.Load(t.TempDir())
