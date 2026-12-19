@@ -29,3 +29,8 @@ CREATE TABLE organization_admins (
 ) STRICT;
 
 CREATE INDEX organization_admins_by_user ON organization_admins (user_id);
+
+-- An invitation made through the org admin's routes carries the mark, so that it can be
+-- refused or revoked when its creator loses the role or its workspace leaves the
+-- organization, and is never accepted by the person who made it.
+ALTER TABLE invites ADD COLUMN by_org_admin INTEGER NOT NULL DEFAULT 0 CHECK (by_org_admin IN (0, 1));
