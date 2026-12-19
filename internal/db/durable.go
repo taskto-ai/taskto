@@ -17,21 +17,27 @@ func Durable(ctx context.Context, sqlDB *sql.DB, write func(context.Context, *sq
 	if err != nil {
 		return err
 	}
+	restored := false
+	defer func() {
+		if !restored {
+			_ = discard(conn)
+		}
+	}()
 	if _, err := conn.ExecContext(ctx, pragmaFull); err != nil {
-		return discard(conn, err)
+		return err
 	}
 	werr := write(ctx, conn)
 	if _, err := conn.ExecContext(context.WithoutCancel(ctx), pragmaNormal); err != nil {
-		return discard(conn, fmt.Errorf("restore the connection's durability setting: %w", err))
+		return fmt.Errorf("restore the connection's durability setting: %w", err)
 	}
+	restored = true
 	if err := conn.Close(); err != nil {
 		return err
 	}
 	return werr
 }
 
-func discard(conn *sql.Conn, cause error) error {
+func discard(conn *sql.Conn) error {
 	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
-	_ = conn.Close()
-	return cause
+	return conn.Close()
 }

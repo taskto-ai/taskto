@@ -1905,15 +1905,32 @@ file (a `read_file` or `search_files` result) can't be shared, copied or publish
 never receive those results in the entries or the live stream.
 
 Conversations that existed before that rule are classified once, from their history (a background
-pass at start, and on demand when one is shared, copied or published): a conversation is marked
-when it holds a file-source result, a personal-browser result (a browser call that doesn't name the
-testing browser, or a result whose call is gone), a CLI turn that used these tools, or an entry the
-scan can't read. Until a conversation is classified it can't gain readers, and its readers see the
-questions only. For a conversation that was already shared and is marked, its readers see everything
-before the first such entry and, from that entry on, no assistant reply, tool result or compaction
-summary, in the entries, the live stream, the messages, the shared transcript and the shared search;
-the owner sees all of it. Readers' messages and transcripts are always built from the entries,
-never from the runtime's message list, so what they see does not depend on the mark.
+pass at start, and on demand, under the conversation's gate, when one is shared, copied or
+published; the "can it be shared" read only reports and writes nothing): a conversation is marked
+when it holds a file-source result, a personal-browser result, a CLI turn that may have used these
+tools, an input that recorded a linked conversation, a file or a private citation, a copy made
+before the upgrade, or an entry the scan can't read. A browser result counts as the testing
+browser's only when the call that precedes it in the same turn names that browser and no other call
+of the turn has its id; any other result, including one whose call is missing, is personal. A CLI
+turn is clean only on evidence: the list of tools the turn ran (`details.tools`, written by the
+sidecar, with `toolsPartial` when it can't be complete, for example after a replay), or, for a turn
+written before that list existed, a successful turn whose whole transcript (under its 64 KiB cap)
+names none of them; a failed, truncated or unreadable legacy turn is held. A copy made before the
+upgrade is flattened with no reference to its source, so its provenance is unknown and it is held
+for readers like any other marked conversation until its owner reviews it.
+
+A conversation is classified clean only when its runtime is idle and the end of its history is the
+one the scan started at; otherwise it stays pending (held) and the next pass tries again. Until a
+conversation is classified it can't gain readers, and its readers see the questions only. For a
+conversation that was already shared and is marked, its readers see everything before the first
+such entry and, from that entry on, no assistant reply, tool result (of any tool, in the entries
+and in the live stream), or compaction summary, in the entries, the live stream, the messages, the
+shared transcript and the shared search; the owner sees all of it. A reader's view of an input is
+its typed text, never the expanded model content or the linked conversations and files it carries.
+Readers' messages and transcripts are always built from the entries, never from the runtime's
+message list, so what they see does not depend on the mark. A public link to a conversation is
+served only while the conversation is classified and unmarked, so a link made before the upgrade
+stops until the pass has cleared it.
 
 The Files pane creates a new conversation and sends the file reference in separate
 requests. If you leave the workspace after creation, the empty conversation can

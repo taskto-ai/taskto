@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/db"
 )
@@ -112,4 +113,32 @@ func TestADurableWriteSurvivesTheCallersContextEndingAfterTheWrite(t *testing.T)
 	if got := synchronousOf(t, sqlDB); got != 1 {
 		t.Fatalf("the setting after a cancelled context = %d, want NORMAL (1)", got)
 	}
+}
+
+func poolIsUsableWithOneConnection(t *testing.T, sqlDB *sql.DB) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	conn, err := sqlDB.Conn(ctx)
+	if err != nil {
+		t.Fatalf("the pool's only connection was not given back: %v", err)
+	}
+	defer conn.Close()
+	if got := synchronousOf(t, conn); got != 1 {
+		t.Fatalf("the next user of the connection sees synchronous = %d, want NORMAL (1)", got)
+	}
+}
+
+func TestADurableWriteThatPanicsGivesTheConnectionBackWithTheNormalSetting(t *testing.T) {
+	sqlDB, _ := hookedDatabase(t)
+	sqlDB.SetMaxOpenConns(1)
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("the panic did not reach the caller")
+			}
+		}()
+		_ = db.Durable(t.Context(), sqlDB, func(context.Context, *sql.Conn) error { panic("the write panicked") })
+	}()
+	poolIsUsableWithOneConnection(t, sqlDB)
 }

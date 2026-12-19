@@ -161,7 +161,7 @@ func (s *Service) handleCopy(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	held, err := s.heldForOthers(r.Context(), rt, c)
+	held, err := s.heldUnderGate(r.Context(), rt, c)
 	if err == nil && held {
 		err = errCopyPrivate
 	}
@@ -175,6 +175,9 @@ func (s *Service) handleCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, errCopyPrivate):
 		apierr.Write(w, http.StatusConflict, apierr.CodeConversationPrivateAttachments, err.Error())
+		return
+	case errors.Is(err, errClassifyBusy):
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation is in use: try again in a moment")
 		return
 	case errors.Is(err, errCopyLarge):
 		apierr.Write(w, http.StatusRequestEntityTooLarge, apierr.CodeConversationCopyLarge, err.Error())

@@ -54,7 +54,7 @@ func (s *Service) PublicText(ctx context.Context, p Principal) ([]agentrt.Messag
 	if err != nil {
 		return nil, unavailable
 	}
-	held, err := s.heldForOthers(ctx, rt, p.source())
+	held, err := s.heldUnderGate(ctx, rt, p.source())
 	if err == nil && held {
 		err = errCopyPrivate
 	}
@@ -69,6 +69,8 @@ func (s *Service) PublicText(ctx context.Context, p Principal) ([]agentrt.Messag
 		return nil, errPublicSource
 	case errors.Is(err, errCopyPrivate):
 		return nil, apierr.New(http.StatusConflict, apierr.CodeConversationPrivateAttachments, err.Error())
+	case errors.Is(err, errClassifyBusy):
+		return nil, apierr.New(http.StatusConflict, apierr.CodeConversationBusy, "the conversation is in use: try again in a moment")
 	case errors.Is(err, errCopyLarge):
 		return nil, apierr.New(http.StatusRequestEntityTooLarge, apierr.CodeConversationPreviewLarge, err.Error())
 	case err != nil:

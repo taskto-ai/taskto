@@ -120,9 +120,9 @@ func (f *viewerFilter) outputOp(op any) bool {
 		return false
 	}
 	if slot, ok := liveSlotOutput(path); ok {
-		return f.unknown || slot >= len(f.hidden) || f.hidden[slot]
+		return f.hold > 0 || f.unknown || slot >= len(f.hidden) || f.hidden[slot]
 	}
-	if f.hold > 0 && len(path) >= len(liveGenerationPath) && slices.Equal(path[:len(liveGenerationPath)], liveGenerationPath) {
+	if f.hold > 0 && (underEntries(path) || len(path) >= len(liveGenerationPath) && slices.Equal(path[:len(liveGenerationPath)], liveGenerationPath)) {
 		return true
 	}
 	underTools := false
@@ -139,6 +139,10 @@ func (f *viewerFilter) outputOp(op any) bool {
 		}
 	}
 	return false
+}
+
+func underEntries(path []any) bool {
+	return len(path) > 2 && path[0] == "entries"
 }
 
 var liveToolsPath = []any{"docs", "pi.live", "tools"}
@@ -283,8 +287,9 @@ func scrub(v any, diagnostics []any, hold int64) bool {
 			}
 		}
 		if hold > 0 {
-			changed = withholdReplies(v, hold) || changed
+			changed = withholdFromHold(v, hold) || changed
 		}
+		changed = readerInput(v) || changed
 		if v["role"] == "toolResult" && v["toolName"] == cliTool {
 			changed = keepHarnessDiagnostics(v, diagnostics) || changed
 			if details, ok := v["details"].(map[string]any); ok {
@@ -303,7 +308,7 @@ func scrub(v any, diagnostics []any, hold int64) bool {
 		if v["kind"] == compactionKind {
 			changed = withholdCompaction(v) || changed
 		}
-		if _, slot := v["callId"]; slot && slotHidesOutput(v) {
+		if _, slot := v["callId"]; slot && (hold > 0 || slotHidesOutput(v)) {
 			if _, kept := v["output"]; kept {
 				delete(v, "output")
 				changed = true
@@ -324,7 +329,7 @@ func scrub(v any, diagnostics []any, hold int64) bool {
 	return changed
 }
 
-func withholdReplies(entry map[string]any, hold int64) bool {
+func withholdFromHold(entry map[string]any, hold int64) bool {
 	id, ok := entry["id"].(json.Number)
 	if !ok {
 		return false
@@ -336,8 +341,48 @@ func withholdReplies(entry map[string]any, hold int64) bool {
 	}
 	changed := false
 	for _, item := range model {
-		if m, ok := item.(map[string]any); ok && m["role"] == "assistant" {
+		if m, ok := item.(map[string]any); ok && (m["role"] == "assistant" || m["role"] == "toolResult") {
 			changed = withholdMessage(m) || changed
+		}
+	}
+	return changed
+}
+
+func readerInput(entry map[string]any) bool {
+	if entry["kind"] != inputKind {
+		return false
+	}
+	data, ok := entry["data"].(map[string]any)
+	if !ok {
+		return false
+	}
+	changed := false
+	_, attached := data["attached"]
+	_, files := data["files"]
+	if attached || files {
+		delete(data, "attached")
+		delete(data, "files")
+		changed = true
+	}
+	model, _ := entry["model"].([]any)
+	private, _ := data["private"].(bool)
+	text, typed := data["text"].(string)
+	for _, item := range model {
+		m, ok := item.(map[string]any)
+		if !ok || m["role"] != "user" {
+			continue
+		}
+		switch {
+		case typed:
+			if m["content"] != text {
+				m["content"] = text
+				changed = true
+			}
+		case attached || files || private:
+			if content, ok := m["content"].([]any); !ok || len(content) > 0 {
+				m["content"] = []any{}
+				changed = true
+			}
 		}
 	}
 	return changed

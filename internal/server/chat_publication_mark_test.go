@@ -55,3 +55,25 @@ func TestAMarkedConversationCanStillBeWithdrawn(t *testing.T) {
 	s.exec("UPDATE conversations SET owner_only_content = 1 WHERE id = ?", id)
 	s.chatCall("DELETE", url, map[string]int{"version": 1}, 204)
 }
+
+func TestAnExistingLinkIsServedOnlyWhileItsConversationIsClassifiedAndUnmarked(t *testing.T) {
+	s, _, url := chatStack(t)
+	id := conversationOfPublicationURL(t, url)
+	s.chatCall("PUT", url, s.chatProof(url, 0), 204)
+	link := s.chatCall("GET", url, nil, 200)
+	token := strings.TrimPrefix(link["url"].(string), publicOrigin+"/p/")
+	if rec := s.read(token); rec.Code != 200 {
+		t.Fatalf("a link to a classified, unmarked conversation = %d, want 200", rec.Code)
+	}
+
+	s.exec("UPDATE conversations SET owner_only_scan = 1 WHERE id = ?", id)
+	s.gone(token)
+
+	s.exec("UPDATE conversations SET owner_only_scan = 0, owner_only_content = 1 WHERE id = ?", id)
+	s.gone(token)
+
+	s.exec("UPDATE conversations SET owner_only_content = 0 WHERE id = ?", id)
+	if rec := s.read(token); rec.Code != 200 || !strings.Contains(rec.Body.String(), "question") {
+		t.Fatalf("a link after a clean classification = %d %s, want it served again", rec.Code, rec.Body.String())
+	}
+}

@@ -336,7 +336,7 @@ func TestTheShareScanLooksEachSpaceUpOnceHoweverLongTheTranscript(t *testing.T) 
 	c.transcript(conv, entries...)
 	c.lookups.Store(0)
 
-	cited, err := c.svc.hasPrivateAttachments(context.Background(), c.rt, c.loaded(conv))
+	cited, err := c.svc.hasPrivateAttachments(context.Background(), c.rt, c.loaded(conv), c.svc.heldForOthers)
 	if err != nil || cited {
 		t.Fatalf("the scan = %v, %v, want no private citation", cited, err)
 	}
@@ -363,7 +363,7 @@ func TestTheShareScanStopsWhenItsContextEnds(t *testing.T) {
 		return false, nil
 	})
 
-	if _, err := c.svc.hasPrivateAttachments(ctx, c.rt, c.loaded(conv)); !errors.Is(err, context.Canceled) {
+	if _, err := c.svc.hasPrivateAttachments(ctx, c.rt, c.loaded(conv), c.svc.heldForOthers); !errors.Is(err, context.Canceled) {
 		t.Fatalf("the scan = %v, want the cancellation", err)
 	}
 	if n := lookups.Load(); n != 5 {

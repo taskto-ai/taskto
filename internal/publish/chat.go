@@ -185,6 +185,7 @@ func (s *Service) readChat(w http.ResponseWriter, r *http.Request, token string)
 	var content string
 	err := s.db.QueryRowContext(r.Context(), `SELECT p.messages,p.updated_at FROM conversation_publications p
  JOIN conversations c ON c.id=p.conversation_id AND c.agent_id=p.agent_id AND c.workspace_id=p.workspace_id AND c.owner_id=p.owner_id AND c.trashed_at IS NULL
+ AND c.owner_only_scan=0 AND c.owner_only_content=0
  JOIN workspaces w ON w.id=p.workspace_id AND w.public_links='on'
  JOIN memberships m ON m.workspace_id=w.id AND m.user_id=p.owner_id AND m.role=?
  JOIN users u ON u.id=m.user_id AND u.disabled_at IS NULL
