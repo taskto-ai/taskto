@@ -53,8 +53,10 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 }
 
 type Reservation struct {
-	s  *Service
-	id int64
+	s         *Service
+	id        int64
+	workspace int64
+	user      int64
 }
 
 func (r *Reservation) Release(ctx context.Context) {
@@ -64,6 +66,7 @@ func (r *Reservation) Release(ctx context.Context) {
 	if _, err := r.s.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM usage_budget_reservations WHERE id = ?`, r.id); err != nil {
 		slog.Warn("budgets: releasing a reservation", "err", err)
 	}
+	r.s.alert(ctx, r.workspace, r.user)
 }
 
 type ExceededError struct {
@@ -154,6 +157,8 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 		return nil, err
 	}
 	if new(big.Int).Add(spend.Cost, reserved).Cmp(capScaled(micro)) >= 0 {
+		_ = tx.Rollback()
+		s.alert(ctx, t.Workspace, t.User)
 		return nil, &ExceededError{Cap: currency.FormatPrice(micro), Currency: spend.Currency, Resets: usageprices.MonthStart(now).AddDate(0, 1, 0).Format(dayFormat)}
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO usage_budget_reservations (workspace_id, user_id, amount, expires_at) VALUES (?, ?, ?, ?)`,
@@ -168,7 +173,7 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
-	return &Reservation{s: s, id: id}, nil
+	return &Reservation{s: s, id: id, workspace: t.Workspace, user: t.User}, nil
 }
 
 func (s *Service) SetCap(ctx context.Context, workspace, actor int64, user *int64, amount string) error {

@@ -63,3 +63,32 @@ func (s *Service) TurnBound(ctx context.Context, q querier, workspace int64, day
 	}
 	return nil, false, nil
 }
+
+func (s *Service) WorkspacePaidAll(ctx context.Context, q querier, workspace int64, month time.Time) (map[int64]*Spend, string, error) {
+	first := MonthStart(month)
+	last := first.AddDate(0, 1, -1)
+	versions, code, err := schedule(ctx, q, workspace, first.Format(dayFormat), last.Format(dayFormat))
+	if err != nil {
+		return nil, "", err
+	}
+	out := map[int64]*Spend{}
+	err = usage.EachInWorkspace(ctx, q, workspace, first, last, func(user *int64, r usage.Row) error {
+		if user == nil || r.Funding == nil || !r.Funding.WorkspacePaid() {
+			return nil
+		}
+		spend := out[*user]
+		if spend == nil {
+			spend = &Spend{Currency: code, Cost: new(big.Int)}
+			out[*user] = spend
+		}
+		cost, _ := priceRow(r, versions)
+		if cost == nil {
+			spend.UnpricedTurns += r.Turns
+			return nil
+		}
+		spend.Cost.Add(spend.Cost, cost)
+		spend.PricedTurns += r.Turns
+		return nil
+	})
+	return out, code, err
+}
