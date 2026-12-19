@@ -478,7 +478,10 @@ func checkNotLastAdmin(ctx context.Context, tx *sql.Tx, workspaceID, userID int6
 
 func (s *Service) setRole(ctx context.Context, workspaceID, userID int64, role Role) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
-		if err := EnsureActorEnabled(ctx, tx); err != nil {
+		if err := ensureActorMayManage(ctx, tx, workspaceID); err != nil {
+			return err
+		}
+		if err := refuseSelfRoleChange(ctx, userID); err != nil {
 			return err
 		}
 		current, err := roleIn(ctx, tx, workspaceID, userID)
@@ -495,14 +498,14 @@ func (s *Service) setRole(ctx context.Context, workspaceID, userID int64, role R
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.MemberRoleChanged,
-			TargetType: audit.TargetUser, Target: userID, Details: audit.Details{"from": string(current), "to": string(role)}})
+			TargetType: audit.TargetUser, Target: userID, Details: viaOrganization(ctx, audit.Details{"from": string(current), "to": string(role)})})
 	})
 }
 
 func (s *Service) removeMember(ctx context.Context, workspaceID, userID int64) error {
 	var ended []int64
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if err := EnsureActorEnabled(ctx, tx); err != nil {
+		if err := ensureActorMayManage(ctx, tx, workspaceID); err != nil {
 			return err
 		}
 		current, err := roleIn(ctx, tx, workspaceID, userID)
@@ -537,7 +540,7 @@ func (s *Service) removeMember(ctx context.Context, workspaceID, userID int64) e
 			return err
 		}
 		if err := audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.MemberRemoved,
-			TargetType: audit.TargetUser, Target: userID, Details: audit.Details{"role": string(current)}}); err != nil {
+			TargetType: audit.TargetUser, Target: userID, Details: viaOrganization(ctx, audit.Details{"role": string(current)})}); err != nil {
 			return err
 		}
 		for _, t := range tokens {
@@ -613,7 +616,10 @@ func (s *Service) createInvite(ctx context.Context, workspaceID, by int64, email
 	inv := Invite{Email: email, Role: role, CreatedAt: stamp(now), ExpiresAt: stamp(now.Add(s.opts.InviteTTL))}
 	token, hash := newToken()
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if err := EnsureActorEnabled(ctx, tx); err != nil {
+		if err := ensureActorMayManage(ctx, tx, workspaceID); err != nil {
+			return err
+		}
+		if err := refuseOwnInvitation(ctx, tx, email); err != nil {
 			return err
 		}
 		var member bool
@@ -626,8 +632,8 @@ func (s *Service) createInvite(ctx context.Context, workspaceID, by int64, email
 			return errAlreadyMember
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO invites (workspace_id, token_hash, email, role, created_by, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, workspaceID, hash, email, role, by, inv.CreatedAt, inv.ExpiresAt)
+			INSERT INTO invites (workspace_id, token_hash, email, role, created_by, created_at, expires_at, by_org_admin)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, workspaceID, hash, email, role, by, inv.CreatedAt, inv.ExpiresAt, orgActing(ctx))
 		if err != nil {
 			return err
 		}
@@ -635,7 +641,7 @@ func (s *Service) createInvite(ctx context.Context, workspaceID, by int64, email
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Actor: by, Action: audit.InviteCreated,
-			TargetType: audit.TargetInvite, Target: inv.ID, Details: audit.Details{"email": email, "role": string(role)}})
+			TargetType: audit.TargetInvite, Target: inv.ID, Details: viaOrganization(ctx, audit.Details{"email": email, "role": string(role)})})
 	})
 	if err != nil {
 		return Invite{}, "", err
@@ -643,8 +649,8 @@ func (s *Service) createInvite(ctx context.Context, workspaceID, by int64, email
 	return inv, token, nil
 }
 
-func (s *Service) pendingInvites(ctx context.Context, workspaceID int64) ([]Invite, error) {
-	rows, err := s.db.QueryContext(ctx, `
+func (s *Service) pendingInvites(ctx context.Context, q Queryer, workspaceID int64) ([]Invite, error) {
+	rows, err := q.QueryContext(ctx, `
 		SELECT id, email, role, created_at, expires_at
 		FROM invites
 		WHERE workspace_id = ? AND accepted_at IS NULL AND expires_at > ?
@@ -666,7 +672,7 @@ func (s *Service) pendingInvites(ctx context.Context, workspaceID int64) ([]Invi
 
 func (s *Service) deleteInvite(ctx context.Context, workspaceID, inviteID int64) error {
 	return s.write(ctx, func(tx *sql.Tx) error {
-		if err := EnsureActorEnabled(ctx, tx); err != nil {
+		if err := ensureActorMayManage(ctx, tx, workspaceID); err != nil {
 			return err
 		}
 		var email, created string
@@ -681,7 +687,7 @@ func (s *Service) deleteInvite(ctx context.Context, workspaceID, inviteID int64)
 		}
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.InviteRevoked,
 			TargetType: audit.TargetInvite, Target: inviteID, TargetCreated: created,
-			Details: audit.Details{"email": email, "role": string(role)}})
+			Details: viaOrganization(ctx, audit.Details{"email": email, "role": string(role)})})
 	})
 }
 
@@ -727,6 +733,9 @@ func (s *Service) useInvite(ctx context.Context, tx *sql.Tx, inv pendingInvite) 
 }
 
 func (s *Service) join(ctx context.Context, tx *sql.Tx, inv pendingInvite, userID int64) error {
+	if err := s.checkOrgInvite(ctx, tx, inv, userID); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE invites SET accepted_by = ? WHERE id = ?`, userID, inv.id); err != nil {
 		return err
 	}

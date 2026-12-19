@@ -207,6 +207,7 @@
         "base_host": "Server",
         "cap": "Daily limit of a form",
         "cascade": "Followed from another change",
+        "org_admin": "Done by an org admin",
         "channel": "Channel",
         "cli": "Coding agent",
         "created": "Newly created",

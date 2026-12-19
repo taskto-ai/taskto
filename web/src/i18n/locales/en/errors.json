@@ -48,6 +48,7 @@
     "organization_not_found": "This server has no organization yet.",
     "organization_exists": "This server already has an organization.",
     "organization_name_length": "An organization name needs 1 to {max} characters.",
+    "org_admin_self_grant": "An org admin can’t invite themselves or change their own role. Ask the server operator or another workspace admin.",
     "workspace_name_length": "A workspace name needs 1 to {max} characters.",
     "password_too_short": "The password needs at least {min} characters.",
     "password_too_long": "The password can have at most {max} bytes.",

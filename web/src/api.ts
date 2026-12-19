@@ -250,6 +250,7 @@ export type Me = {
   workspaces: Workspace[]
   can_create_workspace: boolean
   is_operator: boolean
+  is_org_admin?: boolean
   computers?: boolean
   session?: string
 }
@@ -1455,6 +1456,11 @@ export type OrganizationState = {
   workspaces: OrganizationWorkspace[]
   admins: OrganizationAdmin[]
 }
+export type OrganizationView = {
+  organization: { id: number; name: string; created_at: string }
+  workspaces: { id: number; name: string; members: number }[]
+}
+export type OrganizationMembers = { members: Member[] }
 export const organizationPath = (workspace: number) => `${ws(workspace)}/organization`
 
 export type LocalmodelInfo = Gen.LocalmodelInfo

@@ -48,6 +48,7 @@
     "organization_not_found": "Este servidor ainda não tem uma organização.",
     "organization_exists": "Este servidor já tem uma organização.",
     "organization_name_length": "O nome de uma organização precisa ter de 1 a {max} caracteres.",
+    "org_admin_self_grant": "Quem administra a organização não pode convidar a si mesma nem alterar a própria função. Peça à pessoa operadora do servidor ou a outra pessoa administradora do espaço de trabalho.",
     "workspace_name_length": "O nome de um espaço de trabalho precisa ter de 1 a {max} caracteres.",
     "password_too_short": "A senha precisa ter pelo menos {min} caracteres.",
     "password_too_long": "A senha pode ter no máximo {max} bytes.",

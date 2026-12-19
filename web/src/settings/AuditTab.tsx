@@ -150,6 +150,7 @@ export const AUDIT_TARGETS = [
 ] as const
 
 export const AUDIT_DETAILS = [
+  'org_admin',
   'open',
   'files',
   'change',
