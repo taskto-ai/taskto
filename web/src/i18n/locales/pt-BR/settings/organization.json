@@ -45,7 +45,6 @@
         "userQuotaHelp": "O máximo que o espaço pessoal de cada pessoa pode armazenar.",
         "creation": "Quem pode criar espaços de trabalho",
         "creationHelp": "Vale para quem faz parte de um espaço de trabalho da organização, em qualquer espaço de trabalho de onde criar.",
-        "noDefault": "Sem padrão.",
         "sizeInvalid": "Use um tamanho como 512 MiB ou 2 GiB, ou um número de bytes. Deixe vazio para não ter padrão.",
         "server": "Valor do servidor",
         "inForce": "Em vigor",

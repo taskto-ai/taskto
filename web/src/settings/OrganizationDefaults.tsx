@@ -47,6 +47,7 @@ export function OrganizationDefaults({
     mode: defaults.workspace_creation,
   })
 
+  const pending = server.loading && !server.data && !server.error
   const settings = server.error ? undefined : (server.data ?? undefined)
   const serverValue = (name: string) => settings?.settings.find((s) => s.name === name)?.value
   const serverWorkspace = serverQuota(serverValue('storage_quota_workspace'))
@@ -63,12 +64,6 @@ export function OrganizationDefaults({
     draft.mode !== defaults.workspace_creation
 
   const quotaWords = (bytes: number) => (bytes === 0 ? t('settings.server.words.unlimited') : sizeText(bytes))
-  const quotaHint = (bytes: number | null) =>
-    bytes === null
-      ? t('settings.server.sizeHint')
-      : bytes === 0
-        ? t('settings.organization.defaults.noDefault')
-        : sizeText(bytes)
   const modeWords = (mode: string) => t(`settings.server.choice.${mode}` as Key)
   const sourceBadge = (force: InForce<unknown>) => (
     <Badge tone={force.source === 'organization' ? 'info' : 'neutral'} dot>
@@ -106,7 +101,7 @@ export function OrganizationDefaults({
       <li className="organization-defaults-row" key={key}>
         <Field
           label={label}
-          hint={[help, quotaHint(draftBytes)].join(' ')}
+          hint={help}
           error={draftBytes === null ? t('settings.organization.defaults.sizeInvalid') : undefined}
         >
           <Input
@@ -125,7 +120,7 @@ export function OrganizationDefaults({
           </div>
           <div>
             <dt>{t('settings.organization.defaults.inForce')}</dt>
-            <dd>
+            <dd role="status">
               {force ? (
                 <>
                   {quotaWords(force.value)} {sourceBadge(force)}
@@ -146,8 +141,8 @@ export function OrganizationDefaults({
     <Section title={t('settings.organization.defaults.title')} help={t('settings.organization.defaults.help')}>
       <Alert error={server.error} />
       <Alert error={action.error} code={action.code} />
-      {server.loading && !settings && !server.error && <Loading lines={3} />}
-      {settings && (
+      {pending && <Loading lines={3} />}
+      {!pending && (
         <Panel>
           <form className="organization-defaults" onSubmit={save}>
             <ul className="organization-defaults-rows">
@@ -185,7 +180,7 @@ export function OrganizationDefaults({
                   </div>
                   <div>
                     <dt>{t('settings.organization.defaults.inForce')}</dt>
-                    <dd>
+                    <dd role="status">
                       {modeForce ? (
                         <>
                           {modeWords(modeForce.value)} {sourceBadge(modeForce)}

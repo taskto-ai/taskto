@@ -154,6 +154,123 @@ test('clearing a quota sends 0, which is no default', async () => {
   expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ storage_quota_workspace: 0 })
 })
 
+test('a failed read of the server’s settings still shows the form, saves, and says the server’s value is not available', async () => {
+  const state = stateOf({ storage_quota_workspace: 500 * MiB, storage_quota_user: 0, workspace_creation: 'anyone' })
+  const calls = show(state, serverSettings('', '', 'anyone'), {
+    [`GET ${settingsPath}`]: { status: 500, body: { error: 'broken' } },
+    [`PATCH ${organizationPath}/defaults`]: (call) => {
+      Object.assign(state.defaults as OrganizationDefaultValues, call.body)
+      return { body: state }
+    },
+  })
+  const workspaces = within(await row('Storage for each workspace'))
+  expect(workspaces.getByText('Server’s value').nextElementSibling?.textContent).toBe('Not available')
+  expect(workspaces.getByText('In force').nextElementSibling?.textContent).toBe('Not available')
+  const creation = within(await row('Who may create workspaces'))
+  expect(creation.getByText('Server’s value').nextElementSibling?.textContent).toBe('Not available')
+  expect(creation.getByText('In force').nextElementSibling?.textContent).toBe('Not available')
+  expect(screen.getAllByRole('alert').length).toBeGreaterThan(0)
+  expect((screen.getByLabelText('Storage for each workspace') as HTMLInputElement).value).toBe('500 MiB')
+  fireEvent.change(screen.getByLabelText('Storage for each workspace'), { target: { value: '1 GiB' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ storage_quota_workspace: GiB })
+})
+
+test('an unknown creation mode on the server is shown as not available', async () => {
+  show(
+    stateOf({ storage_quota_workspace: 0, storage_quota_user: 0, workspace_creation: 'anyone' }),
+    serverSettings('', '', 'everyone'),
+  )
+  const creation = within(await row('Who may create workspaces'))
+  expect(creation.getByText('Server’s value').nextElementSibling?.textContent).toBe('Not available')
+  expect(creation.getByText('In force').nextElementSibling?.textContent).toBe('Not available')
+})
+
+test('what is in force is announced when it changes', async () => {
+  show(stateOf({ storage_quota_workspace: 0, storage_quota_user: 0, workspace_creation: 'anyone' }))
+  const rows = [
+    await row('Storage for each workspace'),
+    await row('Storage for each personal space'),
+    await row('Who may create workspaces'),
+  ]
+  for (const item of rows) {
+    expect(within(item).getByText('In force').nextElementSibling?.getAttribute('role')).toBe('status')
+  }
+})
+
+test('the hint under a size is its help text alone', async () => {
+  show(stateOf({ storage_quota_workspace: 500 * MiB, storage_quota_user: 0, workspace_creation: 'anyone' }))
+  const input = await screen.findByLabelText('Storage for each workspace')
+  const hint = document.getElementById(input.getAttribute('aria-describedby')?.split(' ')[0] ?? '')
+  expect(hint?.textContent).toBe('The most a workspace in the organization may store.')
+})
+
+test('the largest whole number of bytes is accepted and one more is refused', async () => {
+  const state = stateOf({ storage_quota_workspace: 0, storage_quota_user: 0, workspace_creation: 'anyone' })
+  const calls = show(state, serverSettings('', '', 'anyone'), {
+    [`PATCH ${organizationPath}/defaults`]: () => ({ body: state }),
+  })
+  const input = await screen.findByLabelText('Storage for each workspace')
+  fireEvent.change(input, { target: { value: '9007199254740992' } })
+  expect(await screen.findByText(/Use a size such as 512 MiB/)).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Save defaults' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(input, { target: { value: '9007199254740991' } })
+  await waitFor(() => expect(screen.queryByText(/Use a size such as 512 MiB/)).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ storage_quota_workspace: 9007199254740991 })
+})
+
+test('0 GiB clears the default like an empty field', async () => {
+  const state = stateOf({ storage_quota_workspace: 0, storage_quota_user: 2 * GiB, workspace_creation: 'anyone' })
+  const calls = show(state, serverSettings('', '', 'anyone'), {
+    [`PATCH ${organizationPath}/defaults`]: () => ({ body: state }),
+  })
+  fireEvent.change(await screen.findByLabelText('Storage for each personal space'), { target: { value: '0 GiB' } })
+  expect(screen.queryByText(/Use a size such as 512 MiB/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+  expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ storage_quota_user: 0 })
+})
+
+test('a save refused because the caller doesn’t run the server shows its error and keeps the draft', async () => {
+  const calls = show(
+    stateOf({ storage_quota_workspace: 0, storage_quota_user: 0, workspace_creation: 'anyone' }),
+    serverSettings('', '', 'anyone'),
+    {
+      [`PATCH ${organizationPath}/defaults`]: {
+        status: 403,
+        body: { error: 'operators only', code: 'operator_only' },
+      },
+    },
+  )
+  fireEvent.change(await screen.findByLabelText('Storage for each workspace'), { target: { value: '1 GiB' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }))
+  expect(await screen.findByText('Only the people who run this server can do this.')).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1)
+  expect((screen.getByLabelText('Storage for each workspace') as HTMLInputElement).value).toBe('1 GiB')
+})
+
+test('after a save the form takes the defaults the server answers with', async () => {
+  const state = stateOf({ storage_quota_workspace: 0, storage_quota_user: 0, workspace_creation: 'anyone' })
+  show(state, serverSettings('', '', 'anyone'), {
+    [`PATCH ${organizationPath}/defaults`]: (call) => {
+      Object.assign(state.defaults as OrganizationDefaultValues, call.body, { workspace_creation: 'off' })
+      return { body: state }
+    },
+  })
+  fireEvent.change(await screen.findByLabelText('Storage for each workspace'), { target: { value: '1 GiB' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }))
+  await waitFor(() =>
+    expect((screen.getByLabelText('Who may create workspaces') as HTMLSelectElement).value).toBe('off'),
+  )
+  expect((screen.getByLabelText('Storage for each workspace') as HTMLInputElement).value).toBe('1 GiB')
+  const creation = within(await row('Who may create workspaces'))
+  expect(creation.getByText('In force').nextElementSibling?.textContent).toContain('Nobody')
+  expect((screen.getByRole('button', { name: 'Save defaults' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
 test('a size that isn’t one blocks the save and says why', async () => {
   const calls = show(stateOf({ storage_quota_workspace: 0, storage_quota_user: 0, workspace_creation: 'anyone' }))
   fireEvent.change(await screen.findByLabelText('Storage for each workspace'), { target: { value: 'lots' } })
