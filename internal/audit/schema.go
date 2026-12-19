@@ -203,6 +203,13 @@ var schemas = map[string]map[string]kind{
 	SCIMTokenRotated: {},
 	SCIMTokenRevoked: {},
 
+	SCIMUserCreated: {},
+	SCIMUserUpdated: {"fields": someOf("name", "email")},
+	SCIMUserRemoved: {"account_disabled": boolean, "logins_ended": number, "manual_spaces_removed": number},
+	SCIMUserAdopted: {},
+	SCIMUserEnabled: {},
+	SCIMSyncRefused: {"reason": oneOf("last_admin")},
+
 	AllDataExportStarted:   {},
 	DataExportStarted:      {},
 	WorkspaceExportStarted: {"spaces": number},
@@ -289,6 +296,11 @@ var schemas = map[string]map[string]kind{
 	OrganizationWorkspaceRemoved: {},
 	OrganizationAdminGranted:     {},
 	OrganizationAdminRemoved:     {},
+	OrganizationDefaultsChanged: {
+		"fields":                  someOf("storage_quota_workspace", "storage_quota_user", "workspace_creation"),
+		"storage_quota_workspace": number, "storage_quota_user": number,
+		"workspace_creation": oneOf("anyone", "admins", "off"),
+	},
 
 	AgentPolicyChanged: {
 		"version": number, "fields": someOf("denied_classes", "allowed_models", "deny_personal_providers", "deny_personal_cli_logins", "allow_all", "denied_spaces"),

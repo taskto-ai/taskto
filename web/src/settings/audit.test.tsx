@@ -43,6 +43,7 @@ function entry(over: Partial<AuditEntry>): AuditEntry {
     action: 'space_created',
     actor_id: 1,
     actor_deleted: false,
+    actor_kind: 'user',
     target_deleted: false,
     actor: { name: 'Owner', email: 'owner@example.com' },
     target_type: 'space',
@@ -265,6 +266,34 @@ test('a day in the years 0 to 99 stays in that year, not in the 1900s', async ()
   const last = new URL(calls.at(-1)?.path ?? '', 'http://localhost').searchParams
   const from = new Date(last.get('from') ?? '')
   expect([from.getFullYear(), from.getMonth(), from.getDate()]).toEqual([50, 2, 1])
+})
+
+test('a directory sync shows as the identity provider, not as a person', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/members': { body: members },
+    'GET /api/workspaces/1/audit?limit=50': {
+      body: {
+        next: '',
+        events: [
+          entry({
+            action: 'scim_user_removed',
+            actor_id: null,
+            actor: null,
+            actor_kind: 'provisioning',
+            target_type: 'user',
+            target_id: 2,
+            target_user: { name: 'Bea', email: 'bea@example.com' },
+            target_name: null,
+            details: { account_disabled: true, logins_ended: 1, manual_spaces_removed: 2 },
+          }),
+        ],
+      },
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="audit" />)
+  expect(await screen.findByText('Person removed from the workspace by the directory')).toBeTruthy()
+  expect(screen.getByText('By the identity provider’s provisioning')).toBeTruthy()
+  expect(screen.queryByText('Not by a signed-in member')).toBeNull()
 })
 
 test("members don't see the audit log, and don't ask for it", async () => {

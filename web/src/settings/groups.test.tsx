@@ -209,6 +209,7 @@ const GROUPS: readonly Group[] = [
       ['Skills', 'skills'],
       ['Dictation', 'dictation'],
       ['Spoken replies', 'voice'],
+      ['Model prices', 'prices'],
     ],
   },
   {
@@ -292,12 +293,12 @@ test('the row of a group is reached by keyboard with the arrow keys, Home and En
   const links = row.getAllByRole('link')
   links[0].focus()
   fireEvent.keyDown(links[0], { key: 'End' })
-  expect(document.activeElement).toBe(links[4])
-  fireEvent.keyDown(links[4], { key: 'ArrowRight' })
+  expect(document.activeElement).toBe(links[5])
+  fireEvent.keyDown(links[5], { key: 'ArrowRight' })
   expect(document.activeElement).toBe(links[0])
   fireEvent.keyDown(links[0], { key: 'ArrowLeft' })
-  expect(document.activeElement).toBe(links[4])
-  fireEvent.keyDown(links[4], { key: 'Home' })
+  expect(document.activeElement).toBe(links[5])
+  fireEvent.keyDown(links[5], { key: 'Home' })
   expect(document.activeElement).toBe(links[0])
 })
 
@@ -349,6 +350,7 @@ test('the rows and links of the groups are translated', async () => {
     'Habilidades',
     'Ditado',
     'Respostas faladas',
+    'Preços dos modelos',
   ])
   cleanup()
   open('/w/1/settings/tokens', person, member)
