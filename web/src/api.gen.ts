@@ -2866,9 +2866,11 @@ export type UsageEstimate = {
   estimated_cost: string
   priced_rows: number
   priced_turns: number
+  default_rows: number
   unpriced_rows: number
   unpriced_turns: number
   people: UsagepricesPerson[]
+  priced: UsagepricesPricedGroup[]
   unpriced: UsagepricesUnpricedGroup[]
 }
 
@@ -2879,12 +2881,19 @@ export type UsagePrices = {
   created_at: string
   prices: UsagepricesPrice[]
   history: UsagepricesVersion[]
+  defaults: UsagepricesDefaultPrices
 }
 
 export type UsagePricesChange = {
   version: number
   currency: string
   effective_from: string
+  prices: UsagepricesPrice[]
+}
+
+export type UsagepricesDefaultPrices = {
+  currency: string
+  checked: string
   prices: UsagepricesPrice[]
 }
 
@@ -2907,6 +2916,15 @@ export type UsagepricesPrice = {
   output: string | null
   cache_read: string | null
   cache_write: string | null
+}
+
+export type UsagepricesPricedGroup = {
+  engine: string
+  model: string
+  price_source: string
+  rows: number
+  turns: number
+  estimated_cost: string
 }
 
 export type UsagepricesUnpricedGroup = {

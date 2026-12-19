@@ -4,7 +4,7 @@
       "intro": "Your own prices per million tokens. Costs shown are estimates, never provider billing.",
       "pricesTitle": "Prices",
       "versionLine": "Version {version}, in effect from {date}. Saving makes a new version; earlier versions are kept, so past estimates don’t change.",
-      "noVersion": "No prices yet. None are built in: add the models you want estimated costs for.",
+      "noVersion": "No prices yet. Add the models you want estimated costs for.",
       "currency": "Currency",
       "currencyHelp": "A three-letter code such as USD or EUR. It stays the same for every version.",
       "effectiveFrom": "Takes effect on",
@@ -49,8 +49,21 @@
           "unreported_count": "A token count needed for the price wasn’t reported"
         },
         "notAvailable": "Not available",
-        "workspace": "Workspace"
-      }
+        "workspace": "Workspace",
+        "pricedTitle": "Usage that was priced",
+        "pricedHelp": "Which price each model’s cost came from: a default, or a price you saved.",
+        "pricedCaption": "Priced usage by model",
+        "priceSource": "Price",
+        "sources": {
+          "default": "Default",
+          "workspace": "Your price"
+        },
+        "defaultsUsed_one": "{count} row is priced with default prices, checked {date}. Review them in Prices above.",
+        "defaultsUsed_other": "{count} rows are priced with default prices, checked {date}. Review them in Prices above."
+      },
+      "defaultsTitle": "Default, checked {date}, review before relying on it",
+      "defaultsBody": "These are default prices from the providers’ public price lists, checked on {date}. They may have changed or differ from your plan. Until you save your own version, estimates use them. Edit them, remove the models you don’t want, or save them as your first version.",
+      "saveDefaults": "Save these defaults as the first version"
     }
   }
 }

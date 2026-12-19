@@ -39,6 +39,9 @@ func newWorld(t *testing.T) *world {
 	}
 	w := &world{t: t, db: d, now: time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)}
 	w.svc = New(d).WithClock(func() time.Time { return w.now })
+	if _, err := w.svc.WithDefaults(nil); err != nil {
+		t.Fatal(err)
+	}
 	w.ann = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('ann@example.com', 'Ann', 'x') RETURNING id`)
 	w.bob = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)
 	w.ws = w.scalar(`INSERT INTO workspaces (name) VALUES ('One') RETURNING id`)
@@ -512,7 +515,7 @@ func TestTheEstimateSeesOneSnapshotOfPricesAndUsage(t *testing.T) {
 	}}
 	from := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	to := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	e, err := estimateFrom(context.Background(), hook, w.ws, from, to)
+	e, err := estimateFrom(context.Background(), hook, w.ws, from, to, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

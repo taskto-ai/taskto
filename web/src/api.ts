@@ -1460,6 +1460,12 @@ export type UsagePrices = {
   created_at: string
   prices: UsagePrice[]
   history: UsagePriceVersion[]
+  defaults: UsageDefaultPrices
+}
+export type UsageDefaultPrices = {
+  currency: string
+  checked: string
+  prices: UsagePrice[]
 }
 export type UsagePricesChange = {
   version: number
@@ -1467,6 +1473,7 @@ export type UsagePricesChange = {
   effective_from: string
   prices: UsagePrice[]
 }
+export type UsagePriceSource = 'workspace' | 'default'
 export type UsageUnpricedReason = 'unknown_model' | 'unpriced_model' | 'unreported_count'
 export type UsageEstimatePerson = {
   user_id: number | null
@@ -1486,6 +1493,14 @@ export type UsageUnpricedGroup = {
   rows: number
   turns: number
 }
+export type UsagePricedGroup = {
+  engine: string
+  model: string
+  price_source: UsagePriceSource
+  rows: number
+  turns: number
+  estimated_cost: string
+}
 export type UsageEstimate = {
   currency: string
   from: string
@@ -1493,9 +1508,11 @@ export type UsageEstimate = {
   estimated_cost: string
   priced_rows: number
   priced_turns: number
+  default_rows: number
   unpriced_rows: number
   unpriced_turns: number
   people: UsageEstimatePerson[]
+  priced: UsagePricedGroup[]
   unpriced: UsageUnpricedGroup[]
 }
 export const usagePricesPath = (workspace: number) => `${ws(workspace)}/usage-prices`

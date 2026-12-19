@@ -8176,9 +8176,11 @@ if they have none), and the quotas. It says nothing of any other member's.
 ## Model price table and estimated cost
 
 An admin's own prices for the models the workspace uses, and what the recorded usage would cost at
-those prices (`internal/usageprices`). Nothing here is the provider's bill: the server ships no
-prices, fetches none, and every cost is an **estimate** worked out from the token counts it recorded
-and the table the admins entered. Every route is for the workspace's admins, with a browser session
+those prices (`internal/usageprices`). Nothing here is the provider's bill: the server fetches no
+price at run time, and every cost is an **estimate** worked out from the token counts it recorded and
+either the table the admins entered or, where they entered none for that day, the **default prices**
+bundled with the server (list prices of common models, with the day they were checked: see
+[Default prices](#default-prices)). Every route is for the workspace's admins, with a browser session
 (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
 workspace_not_found` for someone outside the workspace.
 
@@ -8192,7 +8194,9 @@ price for. A model is told apart by the `engine` and `model` the usage rows carr
 ### `GET /api/workspaces/{workspace}/usage-prices`
 
 The latest version, or `?version=N` for an older one (`404 usage_prices_not_found` when there is none).
-A workspace with no prices yet answers `version` `0` and an empty table.
+A workspace with no prices yet answers `version` `0` and an empty table. Every answer carries
+`defaults`, the bundled default prices (`currency`, `checked`, the day they were last compared with the
+providers' price pages, and `prices` in the shape of the table's; an empty list when the server has none).
 
 ```json
 {
@@ -8203,7 +8207,13 @@ A workspace with no prices yet answers `version` `0` and an empty table.
   "history": [
     {"version": 2, "currency": "USD", "effective_from": "2026-12-18", "created_at": "2026-12-18T09:00:00.000Z", "models": 1},
     {"version": 1, "currency": "USD", "effective_from": "2026-11-01", "created_at": "2026-11-01T08:00:00.000Z", "models": 1}
-  ]
+  ],
+  "defaults": {
+    "currency": "USD", "checked": "2026-12-18",
+    "prices": [
+      {"engine": "claude", "model": "claude-opus-5-5", "input": "4", "output": "20", "cache_read": "0.2", "cache_write": "5"}
+    ]
+  }
 }
 ```
 
@@ -8233,16 +8243,24 @@ otherwise).
 ```json
 {
   "currency": "USD", "from": "2026-10", "to": "2026-12",
-  "estimated_cost": "75.000000525", "priced_rows": 4, "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5,
+  "estimated_cost": "75.000000525", "priced_rows": 4, "priced_turns": 12, "default_rows": 0, "unpriced_rows": 2, "unpriced_turns": 5,
   "people": [
     {"user_id": 7, "name": "Bob", "member": true, "month": "2026-12", "estimated_cost": "75.000000525",
      "priced_rows": 4, "priced_turns": 12, "unpriced_rows": 2, "unpriced_turns": 5}
+  ],
+  "priced": [
+    {"engine": "openai", "model": "gpt-x", "price_source": "workspace", "rows": 4, "turns": 12, "estimated_cost": "75.000000525"}
   ],
   "unpriced": [
     {"engine": "openai", "model": "gpt-y", "reason": "unpriced_model", "rows": 2, "turns": 5}
   ]
 }
 ```
+
+`priced` lists what the cost came from, by engine, model and `price_source`: `workspace` for a price an
+admin saved, `default` for a bundled default (largest first, at most 200); `default_rows` counts the usage
+rows priced with a default, so a client can say that part of the figure rests on prices nobody here has
+reviewed.
 
 A cost is exact decimal text (a count times a price in whole millionths, summed as integers, never a
 float) of up to 12 decimals, in `currency`; it counts only the rows the table can price. A row it can't
@@ -8278,6 +8296,25 @@ The daily rows keep which counts only some of their turns reported (`input_parti
 another left it out is a partly reported day and, when its price needs that count, `unreported_count`,
 never a lower figure shown as the whole.
 
+
+### Default prices
+
+The server ships a file of default prices (`internal/usageprices/defaults.json`, embedded in the binary):
+for each model its `engine` and `model` as the usage rows carry them (the CLIs' names, `claude`, `codex`
+and `grok`), input, output, cache read and cache write per million tokens (`null` where the provider lists
+none), one currency (`USD`), the day the prices were last checked against the providers' own price pages
+and the page of each engine. The file is checked by a test (decimals within the table's limits, an engine
+with defaults, no model twice, a checked day, a source page per engine) and reviewed before each release
+([releasing](releasing.md#review-the-default-prices)). A price is the provider's list price of the
+standard tier below its long-context threshold, so a request above it costs more than the estimate says.
+Defaults are never fetched, never stored in a workspace until an admin saves them, and are not an
+agreement with any plan the workspace has.
+
+The estimate uses them only for a day with **no admin version in force**, and only in a workspace that has
+no version or whose currency is the file's. An admin's version wins for every day it is in force,
+including an empty one: saving `[]` is the way to clear the defaults, and a model the version leaves out
+is unpriced, never taken from the defaults. The price screen shows the defaults, marked with the day they
+were checked, for a workspace with no version, and saving them is an ordinary `PUT` (audited as any other).
 
 ## Agent policy
 
