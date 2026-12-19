@@ -129,7 +129,25 @@ person the directory manages (deactivating and removing them) is the exception, 
   account at the provider can't take another over. An email with an account that isn't linked
   is also refused (`scim_user_exists`), so provisioning never links a person by email alone.
 - **Same person again.** A person who comes back with the same issuer and subject keeps their
-  account and identity.
+  account and identity, but only for the directory that already holds them: `POST Users` for an
+  identity that has an account is accepted only when this workspace has the directory's user
+  resource for it (made by its own `POST Users`, or by a hand-over, and kept when it deactivates
+  the person or `DELETE`s the resource). An identity whose account belongs to another workspace's
+  directory, or to no directory, is `409 scim_user_exists`, and nothing is written: no membership,
+  no resource, and nothing of the person (email, name) in the reply. A token never takes over,
+  joins to its workspace or re-enables a person another workspace holds.
+- **Pending invites.** `POST Users` (and a change of email) for an address with a pending, unexpired
+  invite to another workspace is `409 scim_user_exists`, so a directory can't make the account an
+  invited person needs. An invite to this same workspace doesn't block it.
+- **Trust in the directory's emails.** The email in a `POST Users` is the identity provider's word:
+  the server doesn't verify it, and the account has no password. A workspace's directory can
+  therefore make an account for any address nobody has an account for yet, and the person who owns
+  that address will find it taken (and can't sign up or accept an invite for it). The operator
+  should give a SCIM token only to a workspace whose identity provider they trust to say who owns
+  an address.
+- **What a `409` tells.** `scim_user_exists` tells a workspace's token whether an address has an
+  account on the server. This is accepted: the directory is the workspace company's own, and the
+  alternative (silently linking by email) is the vulnerability the refusal exists to prevent.
 - **Manual and sync disagree.** The marker's rules above: the manual choice stays.
 
 ## People the directory manages
@@ -142,11 +160,27 @@ session only, audited as `scim_user_adopted`), which binds the account to the pr
 and turns the membership into `scim`. The last admin can be handed over like anyone else; the
 last-admin rule still protects them.
 
+<<<<<<< HEAD
 The directory's user resource for a person (`scim_users`, one row per workspace and person, with the
 issuer and the `externalId`) is kept when it deactivates them, so the provider can
 read and reactivate them by the same id; `DELETE Users/{id}` drops it. If an admin makes the person a
 `manual` member again while the resource is kept, the directory stops seeing them until they are
 handed over again.
+||||||| e4b62fc54
+The directory's user resource for a person is kept when it deactivates them, so the provider can
+read and reactivate them by the same id; `DELETE Users/{id}` drops it.
+=======
+Binding an identity lets whoever controls it sign in as that person through single sign-on, with
+no second step. So the hand-over follows the rule of reset links and of disabling a member: the
+admin must be an admin of **every** workspace the person belongs to (`403 scim_adopt_elsewhere`
+otherwise), and an account that already has an identity, of any issuer, can only be handed over
+with that same identity (`409 scim_user_exists` for another).
+
+The directory's user resource for a person is kept when it deactivates them, so the provider can
+read and reactivate them by the same id; `DELETE Users/{id}` ends it for the provider (it is a
+`404` from then on) and keeps only the proof that this workspace's directory held the person, which
+a later `POST Users` with the same identity needs.
+>>>>>>> scim-users-service
 - **Replays.** Creating or patching to the state already there changes nothing and audits
   nothing.
 
@@ -167,10 +201,23 @@ workspace, so it must not be able to lock a person out of another company's work
   one exception to rule 1, and the audit event counts the `manual` rows it removed. The provider
   is the authority on whether a person it manages still works here; group sync is not.
 - `active: true` (`PATCH Users/{id}` on the kept resource), or `POST Users` with the same issuer
+<<<<<<< HEAD
   and subject, adds the person back as `member` with `source = scim`, and for a disabled account
   enables it, as the admin's enable does (the sessions that ended stay ended). An account that an
   admin disabled by hand is not enabled by the directory: that decision is the admin's. The shared-space
   memberships the removal ended are not restored: the groups' mappings give back theirs at the
+||||||| e4b62fc54
+  and subject, adds the person back as `member` with `source = scim`, and for a disabled account
+  enables it, as the admin's enable does (the sessions that ended stay ended). The shared-space
+  memberships the removal ended are not restored: the groups' mappings give back theirs at the
+=======
+  and subject, adds the person back as `member` with `source = scim`, and enables the account
+  when this workspace's directory disabled it (the sessions that ended stay ended). The directory
+  records that it disabled an account (`users.disabled_by_directory`, the workspace) and enables
+  only such an account, and only for the same workspace: an account an admin disabled stays
+  disabled, even when that admin has since been deleted, and so does one another workspace's
+  directory disabled. The shared-space memberships the removal ended are not restored: the groups' mappings give back theirs at the
+>>>>>>> scim-users-service
   next sync, and a `manual` grant needs an admin again.
 - `DELETE Users/{id}` is the remove half alone, with the same cascade; it never disables.
 - The person's data stays: their private space stays closed, their conversations unshared and
