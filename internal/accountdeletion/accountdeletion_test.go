@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/schedule"
+	"taskto.ai/taskto/internal/usageprices"
 )
 
 const (
@@ -545,5 +546,26 @@ func TestReconcileSchedulesAPurgeThatHasNoJob(t *testing.T) {
 	}
 	if n := w.count(`SELECT count(*) FROM scheduled_jobs`); n != 1 {
 		t.Errorf("%d jobs after a second reconcile", n)
+	}
+}
+
+func TestPurgeOfAnAdminWhoSavedModelPricesKeepsTheWorkspacesPrices(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	exec(t, w.db, `UPDATE memberships SET role = 'admin' WHERE user_id = ?`, w.leaver)
+	prices := usageprices.New(w.db)
+	if _, err := prices.Replace(ctx, w.ws, w.leaver, usageprices.Change{Currency: "USD", Prices: []usageprices.Price{{Engine: "openai", Model: "gpt-x"}}}); err != nil {
+		t.Fatal(err)
+	}
+	w.deleteAccount()
+	if err := w.svc.Purge(ctx, w.leaver); err != nil {
+		t.Fatalf("purging an account that saved a price version: %v", err)
+	}
+	if n := w.count(`SELECT count(*) FROM users WHERE id = ?`, w.leaver); n != 0 {
+		t.Fatal("the account remains")
+	}
+	table, err := prices.Table(ctx, w.ws, 0)
+	if err != nil || table.Version != 1 || len(table.Prices) != 1 {
+		t.Fatalf("the workspace's prices after the purge = %+v, %v", table, err)
 	}
 }
