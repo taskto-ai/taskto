@@ -48,6 +48,7 @@ export const AUDIT_ACTIONS = [
   'conversation_shared',
   'conversation_share_changed',
   'conversation_unshared',
+  'conversation_held_parts_shown',
   'conversation_trashed',
   'conversation_restored',
   'provider_account_created',
@@ -104,6 +105,15 @@ export const AUDIT_ACTIONS = [
   'personal_key_deleted',
   'routine_admin_set',
   'usage_prices_changed',
+  'organization_created',
+  'organization_workspace_added',
+  'organization_workspace_removed',
+  'organization_admin_granted',
+  'organization_admin_removed',
+  'scim_token_created',
+  'scim_token_rotated',
+  'scim_token_revoked',
+  'agent_policy_changed',
   'data_export_started',
   'all_data_export_started',
   'workspace_export_started',
@@ -137,9 +147,11 @@ export const AUDIT_TARGETS = [
   'collection_link',
   'personal_key',
   'routine',
+  'organization',
 ] as const
 
 export const AUDIT_DETAILS = [
+  'org_admin',
   'open',
   'files',
   'change',
@@ -246,6 +258,13 @@ export const AUDIT_DETAILS = [
   'webhook_secret_changed',
   'webhook_secret_set',
   'widened',
+  'version',
+  'denied_classes',
+  'allowed_models',
+  'deny_personal_providers',
+  'deny_personal_cli_logins',
+  'allow_all',
+  'denied_spaces',
 ] as const
 
 const PAGE = 50
@@ -439,6 +458,8 @@ const CODED = new Set([
   'mode',
   'kind',
   'decision',
+  'denied_classes',
+  'allow_all',
 ])
 
 function Event({ e }: { e: AuditEntry }) {
@@ -468,9 +489,12 @@ function When({ e }: { e: AuditEntry }) {
 
 type Translate = ReturnType<typeof useT>
 
+const OPERATOR_ACTIONS = new Set(['organization_workspace_added', 'organization_workspace_removed'])
+
 function who(e: AuditEntry, t: Translate): string {
   if (e.actor) return t('settings.audit.by', { name: e.actor.name })
   if (e.actor_deleted) return t('settings.audit.by', { name: t('common.deletedUser') })
+  if (e.actor_id !== null && OPERATOR_ACTIONS.has(e.action)) return t('settings.audit.byOperator', { id: e.actor_id })
   if (e.actor_id !== null) return t('settings.audit.byFormer', { id: e.actor_id })
   return t('settings.audit.byNobody')
 }

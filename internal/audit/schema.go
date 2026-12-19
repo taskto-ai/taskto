@@ -141,12 +141,12 @@ var schemas = map[string]map[string]kind{
 
 	WorkspaceCreated:  {"allowed_by": oneOf("admins", "anyone")},
 	WorkspaceUpdated:  {"fields": someOf("name", "locale", "public_links", "nodes", "public_form_daily_cap"), "locale": tag, "enabled": boolean, "allowed": boolean, "cap": number},
-	InviteCreated:     {"email": email, "role": roles},
-	InviteRevoked:     {"email": email, "role": roles},
+	InviteCreated:     {"email": email, "role": roles, "org_admin": boolean},
+	InviteRevoked:     {"email": email, "role": roles, "org_admin": boolean, "cascade": cascadeFlag},
 	InviteEmailed:     {},
 	InviteAccepted:    {"role": roles, "already_member": boolean},
-	MemberRoleChanged: {"from": roles, "to": roles},
-	MemberRemoved:     {"role": roles},
+	MemberRoleChanged: {"from": roles, "to": roles, "org_admin": boolean},
+	MemberRemoved:     {"role": roles, "org_admin": boolean},
 	MemberDisabled:    {"logins_ended": number},
 	MemberEnabled:     {},
 
@@ -177,14 +177,15 @@ var schemas = map[string]map[string]kind{
 	AgentPrivateSet:     agentPrivateDetails,
 	AgentPrivateCleared: agentPrivateDetails,
 
-	ConversationPublished:    {},
-	ConversationRepublished:  {},
-	ConversationWithdrawn:    {},
-	ConversationShared:       {"user_id": number, "role": conversationRoles},
-	ConversationShareChanged: {"user_id": number, "role": conversationRoles},
-	ConversationUnshared:     {"user_id": number},
-	ConversationTrashed:      {},
-	ConversationRestored:     {},
+	ConversationPublished:      {},
+	ConversationRepublished:    {},
+	ConversationWithdrawn:      {},
+	ConversationShared:         {"user_id": number, "role": conversationRoles},
+	ConversationShareChanged:   {"user_id": number, "role": conversationRoles},
+	ConversationUnshared:       {"user_id": number},
+	ConversationTrashed:        {},
+	ConversationRestored:       {},
+	ConversationHeldPartsShown: {},
 
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 	GalleryReviewed:       {"submission": number, "decision": oneOf("approved", "refused")},
@@ -197,6 +198,10 @@ var schemas = map[string]map[string]kind{
 
 	ManagedBrokerAccessSet:     {},
 	ManagedBrokerAccessCleared: {},
+
+	SCIMTokenCreated: {},
+	SCIMTokenRotated: {},
+	SCIMTokenRevoked: {},
 
 	AllDataExportStarted:   {},
 	DataExportStarted:      {},
@@ -278,6 +283,18 @@ var schemas = map[string]map[string]kind{
 	RoutineAdminSet: {"user_id": number, "enabled": boolean},
 
 	UsagePricesChanged: {"version": number, "currency": currencyCode, "models": number, "effective_from": isoDate},
+
+	OrganizationCreated:          {},
+	OrganizationWorkspaceAdded:   {},
+	OrganizationWorkspaceRemoved: {},
+	OrganizationAdminGranted:     {},
+	OrganizationAdminRemoved:     {},
+
+	AgentPolicyChanged: {
+		"version": number, "fields": someOf("denied_classes", "allowed_models", "deny_personal_providers", "deny_personal_cli_logins", "allow_all", "denied_spaces"),
+		"denied_classes": someOf("read", "write", "destructive", "external", "browser", "computer"), "allowed_models": number, "denied_spaces": number,
+		"deny_personal_providers": boolean, "deny_personal_cli_logins": boolean, "allow_all": oneOf("owner_may", "never"),
+	},
 }
 
 var agentPrivateDetails = map[string]kind{

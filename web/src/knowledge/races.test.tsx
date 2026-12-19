@@ -288,7 +288,7 @@ test('the space picker, a search result and a form that opens its document each 
       body: { commit: 'c1', doc: { path: 'fresh.md', version: V2, size: 9 } },
     },
     [`GET ${S4}/docs`]: { body: { docs: [] } },
-    [`GET ${S}/search`]: { body: { results: [hit], mode: 'hybrid' } },
+    [`POST ${S}/search`]: { body: { results: [hit], mode: 'hybrid' } },
     [`GET ${S}/search/cards`]: none,
     [`GET ${S}/search/records`]: none,
     'GET /api/workspaces/1/search/conversations': none,

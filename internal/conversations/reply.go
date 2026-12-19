@@ -36,6 +36,15 @@ func (s *Service) ReplyText(ctx context.Context, workspace, user, conversation, 
 	if err := s.stillSame(ctx, c); err != nil {
 		return "", err
 	}
+	var hold int64
+	if c.Role != RoleOwner {
+		if hold, err = readerHold(ctx, s.db, c.ID); err != nil {
+			return "", err
+		}
+	}
+	if hold > 0 && entry >= hold {
+		return "", ErrNotFound
+	}
 	var page replyPage
 	if err := json.Unmarshal(raw, &page); err != nil {
 		return "", fmt.Errorf("%w: %w", ErrNoTranscript, err)

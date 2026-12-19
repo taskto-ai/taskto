@@ -389,6 +389,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_read_only` | 403 | The conversation is shared with the caller to read: only its owner and the people it lets post (participants) can send to it or stop it. Only the owner can add a note, continue it or list its continue models, rename or archive it, change its model (a message that names a model included), answer its permission questions or share it, and a reader or participant can only remove themself. |
 | `conversation_rate_limited` | 429 | A participant sent more than 30 messages to the conversation in 10 minutes; `Retry-After` says how many seconds to wait. The owner is not limited. |
 | `conversation_private_attachments` | 409 | The conversation is bound to a skill folder, or contains an attached private transcript, attached files, or a link to a personal file (in a message, a note, the title or the prompt of a routine, app or child start), or a successful result of the agent's `read_file` or `search_files` (text from a cloud file source) or of any of its personal-browser tools that returns a page's title, URL or text (`browser_tabs`, `browser_open`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_help`; a refused call is not one), and cannot be shared, copied or published. The server records the read in the conversation itself (`owner_only_content`), in one conditional write made after the reply is built and size-checked and right before it is released (a reply refused for its size, or one that finds a reader, leaves no mark), over the agent runtime's tools and over MCP alike, so a CLI turn's read is covered too. |
+| `conversation_no_held_parts` | 409 | A [choice about hidden parts](#post-apiworkspacesworkspaceconversationsconversationheld-parts) of a conversation that has none waiting: it was chosen already, nobody reads it, it is trashed, or it is still being classified. Nothing changed. |
 | `conversation_files_shared` | 409 | A message with `attachments`, or a message, note or title that links to a personal file, was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
 | `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
@@ -479,6 +480,10 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `integration_message_window_closed` | — | A failed `send_message` entry: WhatsApp answered 4xx with error 131047, more than 24 hours have passed since the customer's last message, and a free-form reply is not allowed then. Taskto does not send approved templates. Nothing was sent, and the entry is not offered a retry. |
 | `webhook_rate_limited` | 429 | `POST /hooks/{public_id}`: too many requests from this client address lately, or for this id (counting verified deliveries only). `Retry-After` says when to try again. |
 | `webhook_too_large` | 413 | `POST /hooks/{public_id}`: the body is over 256 KiB. |
+| `scim_token_required` | 401 | A SCIM route without the workspace's token, or with a session, an access token or another workspace's token, and also for a workspace that has no token or doesn't exist: the answer is the same for all ([SCIM](#scim-provisioning)). |
+| `scim_token_changed` | 409 | `POST` or `DELETE …/scim/token` named a token that is no longer the current one ([the SCIM token](#the-scim-token)). |
+| `scim_rate_limited` | 429 | A SCIM route: too many requests from this client address, or for this workspace. `Retry-After` says when to try again. |
+| `scim_too_large` | 413 | A SCIM route: the body is over 1 MiB. |
 | `base_url_invalid` | 400 | Not an http or https URL of up to `max` characters, without a query or fragment (provider accounts, shared CLI accounts, dictation). |
 | `base_url_credentials` | 400 | The base URL has credentials in it: the key goes in `api_key`. |
 | `base_url_insecure` | 400 | A key would be sent over plain http to another machine: use https. |
@@ -690,7 +695,7 @@ workspace, and acts with exactly that user's access there, checked again on ever
   | `GET /api/workspaces/{workspace}/members` | who can be assigned a card |
   | `GET …/spaces`, `GET …/spaces/{space}`, `GET …/spaces/{space}/members` | reading spaces |
   | `…/spaces/{space}/docs…`, `GET …/history…`, `GET …/deleted-documents`, `…/restore/…` | the [knowledge base](#knowledge-base), all of it but removing old versions from history |
-  | `GET …/search`, `GET …/spaces/{space}/search` | [searching](#search) |
+  | `GET …/search`, `GET …/spaces/{space}/search`, `POST …/search`, `POST …/spaces/{space}/search` | [searching](#search) |
   | `…/spaces/{space}/boards…` | the [boards](#boards), all of it |
   | `GET …/apps`, `GET …/apps/{app}`, `GET …/apps/{app}/surface`, `GET …/apps/{app}/releases[/{release}]`, `GET …/apps/{app}/records…` (the list, `deleted`, `query` and a record's `history` and `effects`), `GET …/apps/{app}/effects`, `POST …/apps/{app}/actions` | [personal apps](#personal-apps): reading an app and its rows, and running its actions, as the token's user: the space's access and the app's roles are checked as for a session, and rows a token adds or changes are marked with its name |
 
@@ -956,6 +961,7 @@ both the login and the account, and takes either answer as a sign-out done.
   "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": ""}],
   "can_create_workspace": true,
   "is_operator": true,
+  "is_org_admin": false,
   "computers": false,
   "has_password": true,
   "password_login": true,
@@ -972,7 +978,8 @@ Workspaces are listed oldest first. Requires a login. `can_create_workspace` is 
 [`POST /api/workspaces`](#post-apiworkspaces) would let this user in now, which the web
 app uses to offer "New workspace". `is_operator` is whether the user is an
 [operator](#operators), which the web app uses to show Settings' server-wide panels (the backups'
-status, outgoing email). `computers` is whether this server serves the
+status, outgoing email). `is_org_admin` is whether the user is an [org admin](#org-admin-routes), which the
+web app uses to show Settings → Organization. `computers` is whether this server serves the
 [paired computers](#paired-computers) routes, which the web app uses to show Settings → Computers; it is
 `false` on a server that does not, and is in every reply that carries this object (setup, login, the
 second login step, password recovery, profile changes).
@@ -3099,6 +3106,15 @@ such characters finds every document they appear in, next to each other. Korean 
 with spaces, and searched by its words. Of a long query, the first 32 words and phrases,
 and 64 words in all (each character of those scripts counting as one), are searched.
 
+**Two routes per scope.** `POST` searches by full text and, with an embeddings model, by
+meaning: it may send the query to the model's endpoint, which costs tokens that are
+[recorded as usage](architecture.md) for the person who searched, so it is a state change and
+takes the same checks as every other (a same-origin browser request, or a token, with
+`Content-Type: application/json`). `GET` searches by full text only: it never calls an
+embeddings endpoint and writes nothing, and says `"mode": "fulltext"` with no notice about
+the model. Use `GET` where a result needs no meaning, such as a list that filters as you type,
+and `POST` for a search someone asked for.
+
 **Semantic search** compares the query's embedding with those of the documents' passages
 (a document is split at its headings into passages of up to about 1500 characters; past
 128 passages, the rest of a long document is found by full text only). With an embeddings
@@ -3123,14 +3139,25 @@ are made in the background, and a change never waits for them: a new or changed 
 is found by full text at once and by meaning once its passages are embedded (failures are
 retried, waiting from 30 seconds up to an hour).
 
+### `POST /api/workspaces/{workspace}/spaces/{space}/search`
 ### `GET /api/workspaces/{workspace}/spaces/{space}/search`
 
-Searches one space: read access (`404` for a space the caller can't read). Query:
+Searches one space: read access (`404` for a space the caller can't read). `POST` takes a
+JSON body, `GET` the same fields as query parameters:
 
 - `q`: what to search for, required, at most 500 bytes; `400` without a word in it.
 - `limit`: results per page, 1–100, default 20.
 - `offset`: results to skip, 0–1000, for the next page. Pages of one search follow one
   order: as long as nothing changes in between, they neither repeat nor skip a result.
+
+```json
+{"q": "orchard plan", "limit": 20, "offset": 0}
+```
+
+A `POST` with a field not listed, a negative `limit` or `offset`, or more than one JSON value
+is `400`; one that isn't `application/json` is `415`; one from another origin is `403`
+(`cross_origin`). Only a `POST` can answer in `hybrid` mode; the same query by `GET` is
+`fulltext` and never leaves the server. The reply is the same for both.
 
 ```json
 {
@@ -3174,6 +3201,7 @@ Searches one space: read access (`404` for a space the caller can't read). Query
   in the order `notice` says them; present when `notice` is.
 - `next_offset`: present when there are more results.
 
+### `POST /api/workspaces/{workspace}/search`
 ### `GET /api/workspaces/{workspace}/search`
 
 Any member. The same, across every space of the workspace the caller can read (their
@@ -3746,6 +3774,11 @@ workspace's home as its target, and a push for it says the same. Notifications a
 - `conversation_shared`: someone shared a conversation with you to read ([sharing](#sharing-a-conversation);
   `params.title`, `params.owner`; target: the conversation). Shown as `changed` once you can't
   read it any more. It can't be mailed;
+- `conversation_held_parts`: a conversation you shared holds parts its readers can't see until you choose
+  ([hidden parts](#post-apiworkspacesworkspaceconversationsconversationheld-parts); `params.title`; target: the
+  conversation). One per conversation, made when its classification holds it (or at the first start
+  after an upgrade, for one held already), and shown only to its owner while the choice waits: once
+  chosen, unshared, trashed or no longer held it shows as `changed`. It carries no content and can't be mailed;
 - `conversation_note` tells existing viewers and participants that the owner added a note.
   Only references are stored. The inbox resolves `params.title` and `params.owner` and links
   to the conversation while the recipient can still read that same conversation. After
@@ -7981,6 +8014,104 @@ member of a workspace still reads nothing of it, and every `/api/workspaces/{wor
 that workspace stays `404` for them. A workspace created or emptied while a request runs shows as
 that statement saw it. `workspaces` is `[]`, never `null`, when there are none.
 
+### Organization
+
+A server may have one organization, which groups some of its workspaces. It changes nobody's access: a
+workspace joining or leaving it changes no member, role, space or token, and the organization and its
+org admins read no space, document, board, app or conversation. An org admin is a person the
+[operator](#operators) names, who manages the membership of the organization's workspaces ([org admin's routes](#org-admin-routes)); the operator is not one unless the operator grants themselves the
+role. These routes are for [operators](#operators) only (a member gets `403` `admin_only`, an admin of a
+workspace someone made later `403` `operator_only`, an outsider `404`, no login `401`), with a browser
+session: an access token is `403` `token_refused`. The workspace in the URL is only the one the operator is
+an admin of. Every reply is `no-store`.
+
+#### `GET /api/workspaces/{workspace}/organization`
+
+```json
+{
+  "organization": {"id": 1, "name": "Acme", "created_at": "2026-12-18T09:00:00.000Z"},
+  "workspaces": [
+    {"id": 1, "name": "One", "in_organization": true},
+    {"id": 2, "name": "Finance", "in_organization": false}
+  ],
+  "admins": [{"user_id": 3, "name": "Dana", "email": "dana@example.com", "granted_at": "2026-12-18T09:05:00.000Z"}]
+}
+```
+
+`organization` is `null` (with `workspaces` and `admins` `[]`) while the server has none. `workspaces` lists
+every workspace of the server with its id, name and whether it is in the organization, the same names the
+[workspace directory](#get-apiworkspacesworkspaceworkspace-directory) shows, so the operator can choose
+which to add.
+
+#### `POST /api/workspaces/{workspace}/organization`
+
+Body `{"name": "Acme"}` (1 to 100 characters, trimmed). `201` with the reply of the `GET`. A server has one
+organization: a second is `409` `organization_exists`. A bad name is `400` `organization_name_length`.
+Audited as `organization_created`, in the setup workspace's log.
+
+#### `PUT` and `DELETE /api/workspaces/{workspace}/organization/workspaces/{target}`
+
+Adds the workspace `target` to the organization, or takes it out. `204`. Doing it again is `204` and
+records nothing. `404` `organization_not_found` when the server has no organization yet, `404`
+`workspace_not_found` for a workspace that doesn't exist. A workspace is in at most one organization.
+Audited as `organization_workspace_added` and `organization_workspace_removed`, in the target
+workspace's own log.
+
+#### `POST /api/workspaces/{workspace}/organization/admins`
+
+Body `{"email": "dana@example.com"}`. Grants the org admin role to the account with that address, which
+must be enabled and a member of at least one of the organization's workspaces: any other address, and an
+address of no account, is `404` `member_not_found`, so the answer says nothing more than that. `201` with
+the admin (`user_id`, `name`, `email`, `granted_at`), or `200` when the person already was one (nothing is
+recorded). The operator may name their own address. Audited as `organization_admin_granted`, in the setup
+workspace's log.
+
+#### `DELETE /api/workspaces/{workspace}/organization/admins/{user}`
+
+Takes the role from `user`: `204`, or `404` `member_not_found` for someone who isn't an org admin. Audited
+as `organization_admin_removed`, in the setup workspace's log. Removing the last org admin is allowed:
+the organization and the operator's other powers stay.
+
+#### Org admin routes
+
+For a person the [operator](#organization) named an org admin, with a browser session (an access token is `403`
+`token_refused`, no login `401`). Anyone else, the operator included unless they hold the role, gets `404`
+`organization_not_found`, as does an org admin whose role was taken away, so the answer never says whether an
+organization exists. They are not under `/api/workspaces/{workspace}/…`: an org admin need not be a member of
+the workspace, and these routes are the only door the role opens.
+
+- `GET /api/organization`: `{"organization": {"id", "name", "created_at"}, "workspaces": [{"id", "name", "members"}]}`,
+  the organization's workspaces and how many members each has, nothing else. The setup workspace is never listed.
+- `GET /api/organization/workspaces/{target}/members`: the same reply as
+  [`GET …/members`](#get-apiworkspacesworkspacemembers), without the two-factor marks.
+
+Each read checks the caller's role and the workspace's place in the organization and reads in one database
+snapshot, so a role taken away while the request runs never leaves a half-answered read: the request either began
+with the role and answers from that snapshot, or is `404` (`organization_not_found`, `workspace_not_found`).
+- `PATCH` and `DELETE /api/organization/workspaces/{target}/members/{user}`, and `GET`, `POST` and `DELETE`
+  `/api/organization/workspaces/{target}/invites[/{invite}]`: the same bodies, replies, limits, emails and errors as
+  the workspace admin's routes of the same names (role change, removal, invitations), through the same code, so
+  `409` `last_admin` stops removing or demoting a workspace's last admin.
+
+`{target}` is checked twice, before the request and again inside the write's transaction: a workspace that isn't
+in the caller's organization (or never existed) is `404` `workspace_not_found` and changes nothing, and so is one
+taken out of the organization while the request ran. The **setup workspace** can't be managed through these routes
+at all: it is `404` `workspace_not_found` for every one of them, even when the operator put it in the organization,
+because an admin seat there is the operator role, which an org admin must never be able to give, change or take. An
+org admin also grants themselves nothing: an invitation addressed to their own email and a role change of their own
+membership are `403` `org_admin_self_grant`, and the invitations they make carry a mark so that nobody can accept
+one as its creator (`404` `invite_invalid`). Those invitations end with the role or the workspace's place: when the
+operator removes the org admin role or takes the workspace out of the organization, the pending invitations an
+org admin made (of that person, or of that workspace) are deleted in the same transaction, each recorded as
+`invite_revoked` with `org_admin` and `cascade`, and an invitation whose creator no longer holds the role (or is
+disabled, or whose workspace is no longer in the organization) is refused at acceptance with `404`
+`invite_invalid` all the same. Every change records the workspace admin's event
+(`member_role_changed`, `member_removed`, `invite_created`, `invite_revoked`) in the target workspace's log with
+`org_admin` set, in the same transaction; a refused request records none. These routes add no access to
+anything else: an org admin reads no space, document, board, app or conversation of a workspace without a
+membership of the space, every `/api/workspaces/{workspace}/…` route of a workspace they aren't in stays `404`, and
+being an org admin changes what they read in their own workspaces by nothing.
+
 ### `GET /healthz/backup`
 
 No login, for outside monitoring: `200` while backups are on time (`ok`, `pending`,
@@ -8146,6 +8277,86 @@ The daily rows keep which counts only some of their turns reported (`input_parti
 `cache_read_partial`, `cache_write_partial`, migration 0317), so a day where one turn reported a count and
 another left it out is a partly reported day and, when its price needs that count, `unreported_count`,
 never a lower figure shown as the whole.
+
+
+## Agent policy
+
+A workspace's agent policy: what its admins deny its agents ([agent-policy.md](agent-policy.md#the-workspace-policy)
+says what each field limits and how `Admit` reads it). It only narrows, and a workspace with no policy has no limit.
+Both routes are for the workspace's admins, with a browser session (not an access token): `403 admin_only` for a
+member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
+Replies are never cached. Its tool classes and its `allow_all` limit are enforced ([agent-policy.md](agent-policy.md#what-is-enforced)); the model and space limits are not yet.
+
+### `GET /api/workspaces/{workspace}/agent-policy`
+
+```json
+{
+  "version": 3,
+  "denied_classes": ["destructive", "computer"],
+  "allowed_models": ["team/fast"],
+  "deny_personal_providers": true,
+  "deny_personal_cli_logins": false,
+  "allow_all": "never",
+  "denied_spaces": [{"id": 12, "generation": 40}],
+  "updated_at": "2026-12-18T10:00:00.000Z"
+}
+```
+
+A workspace with no policy answers `version` 0, empty lists, both switches off, `allow_all` `owner_may` and a null
+`updated_at`. `denied_spaces` lists the spaces that still exist with the generation they had when they were denied.
+The whole policy is read in one statement, so the `version` and every list are always of the same saved policy,
+never a mix of two.
+
+### `GET /api/workspaces/{workspace}/agent-policy/spaces`
+
+```json
+{"spaces": [{"id": 12, "name": "Team", "generation": 40}]}
+```
+
+The shared spaces of the workspace an admin may deny, each with the `generation` that a `denied_spaces` entry of the
+`PUT` carries. Private spaces are never listed.
+
+### `PUT /api/workspaces/{workspace}/agent-policy`
+
+Replaces the whole policy. Every field of the reply above except `updated_at` is required (a missing one is
+`400 agent_policy_invalid`, so a client that forgot a field never widens the policy), and so is the `version` the
+client read: `0` when there was no policy. The lists are sorted and made unique. The answer is the saved policy.
+
+- A `version` that is not the current one is `409` `agent_policy_changed` with the current policy as `current`, and
+  nothing is changed.
+- A body that is the policy already there changes nothing: no new version, no event, and the same policy comes back
+  (also for the default policy of a workspace that has none, which creates no row).
+- Otherwise the version goes up by one and the change is [audited](audit.md) (`agent_policy_changed`) in the same
+  transaction, which reads the caller's admin role again, so an admin demoted after the request began changes
+  nothing: `403 admin_only`.
+- `400` `agent_policy_invalid` has the `reason` as a parameter: `missing_field`, `version`, `unknown_class`, `model`
+  (empty, not UTF-8, over 256 UTF-16 code units or with control characters: the rule of a provider account's model
+  ids, `providers.ValidModelID`, which `Admit` applies too), `too_many_models` (over 200), `allow_all` (not
+  `owner_may` or `never`), `too_many_spaces` (over 200), `space` (not a shared space of this workspace, which also
+  covers private spaces, spaces of other workspaces, a generation that isn't positive and one ID listed with two
+  generations) or `space_changed` (the space has that ID but not that generation: it was removed and another got the
+  ID, so a page opened before can't deny the new space). Unknown fields are `400 invalid_json`. A body may be up to
+  512 KiB, which holds the longest valid policy even when every character of every model is written as a `\uXXXX`
+  escape; the longest valid list of models is stored as 307801 characters, which migration 0311's check allows, so a
+  valid request never fails with a server error.
+
+A `denied_spaces` entry is `{"id", "generation"}`, as the `GET` and the spaces list above give it. The generation is
+checked again in the write's transaction.
+
+### Refusals by the policy
+
+What the policy refuses when an agent acts is answered with these codes, each translated by the web app
+([agent-policy.md](agent-policy.md#what-is-enforced) says where each is checked):
+
+- `403` `agent_tool_denied`, with the `class` as a parameter: a tool call whose class the policy denies, through the agent's
+  tools, an access token's `/mcp`, a CLI turn's tools, a paired computer's tools or an assistant's token. The call runs
+  nothing. A policy that can't be read is `500` and runs nothing.
+- `403` `agent_allow_all_denied`: `PATCH …/conversations/{conversation}` with `"cli_permissions": "allow_all"` in a workspace
+  whose `allow_all` is `never`.
+- `agent_antigravity_denied` (no HTTP status): not an HTTP status but the `code` of a notice event of a CLI turn, since Antigravity can run
+  only with `allow_all`; the turn fails with it under `never`.
+
+An MCP client's `tools/list` leaves out the tools of a denied class.
 
 ## Setup checklist
 
@@ -9284,8 +9495,11 @@ back on. `{"effort": "high"}` (`"low"`, `"medium"` or `"high"`) sets the convers
 `{"effort": "default"}` clears it back to the engine's own. Only the owner may change any of
 these: a viewer or participant gets `403 conversation_read_only`. Archiving an archived
 conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
-a bad title, a bad `cli_permissions` or a bad `effort`; `409 conversation_files_shared` for a title
-that cites a document of the owner's private space while other people can read the conversation.
+a bad title, a bad `cli_permissions` or a bad `effort`; `403` `agent_allow_all_denied` for
+`"cli_permissions": "allow_all"` in a workspace whose [agent policy](#agent-policy) has `allow_all` `never` (nothing
+is stored; `"ask"` is always accepted), and `500` when the policy can't be read; `409 conversation_files_shared` for a title
+that cites a document of the owner's private space while other people can read the conversation. A conversation that
+had `allow_all` before such a policy keeps the stored value, and its CLI asks as under `ask` from its next turn.
 
 ### Conversation trash
 
@@ -9473,6 +9687,29 @@ folder or has a private transcript or file attachment. Otherwise the value is `f
 The binding keeps the conversation private even if the skill is disabled later.
 The server checks again when the owner tries to share the conversation.
 Other conversation members cannot use this route.
+
+#### `POST /api/workspaces/{workspace}/conversations/{conversation}/held-parts`
+
+Owner only (a reader or a participant is `403 conversation_read_only`, someone it isn't shared with
+`404 conversation_not_found`). A conversation from before the cloud-file rule that was already shared and
+holds file-source or personal-browser content, or replies written from it, is held for its readers (see
+[integrations.md](integrations.md#reading-google-drive-files)): its owner's `GET` of the conversation
+says `"held_parts_pending": true` while the choice waits (a field that is absent otherwise and for anyone but the owner). The body is
+`{"choice": "show"}` or `{"choice": "stop_sharing"}` (anything else is `400`), and the reply is the conversation.
+
+- `show`: the readers it has now see the replies the hold withheld, in entries, the live stream, messages, search,
+  the transcript and spoken replies. Their open streams end, so they reconnect with the new view. The
+  results of file sources and personal-browser pages, and the compaction summaries, stay withheld from readers as they
+  are in every conversation. The choice is stored, recorded as `conversation_held_parts_shown`
+  in the [audit log](audit.md) in the same transaction, and ends when the last reader is removed, so
+  it holds for the readers present when it was made and nobody else. It does not restore a public link,
+  which stays stopped (publishing again is a separate act), and does not allow new readers: a held
+  conversation can't be shared again. A conversation copied before the upgrade has no source to compare
+  with and is held from its first entry; its owner has this same choice.
+- `stop_sharing`: removes every reader, each through the same removal as `DELETE …/members/{user}` and its
+  `conversation_unshared` event.
+
+`409 conversation_no_held_parts` when nothing waits for a choice.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/members`
 
@@ -10104,6 +10341,59 @@ Success is 204. The server rechecks the session and private ownership in the sav
 transaction. Sharing even with a viewer prevents a save. A stale reply returns
 404. Saving never replaces an existing key. The password field is separate from
 chat, drafts and pending sends. Neither the field nor its submission is a message.
+
+## SCIM provisioning
+
+A workspace admin makes the workspace's SCIM token, which an identity provider then uses on the
+SCIM routes ([design](scim.md)). Only the token and the check of it are served so far; the users
+and groups resources come later.
+
+### The SCIM token
+
+At most one per workspace, 256 random bits, `scim_` and 43 characters of base64url. The server keeps it sealed with
+the server key and bound to its workspace. It is shown **once**, in the reply that makes it, and never again: every
+other reply says only `{"token": "set"|"not set"}`. Not cached.
+
+- `GET /api/workspaces/{workspace}/scim/token`: `{"token": "set"|"not set", "id": "…"}`. The `id` is 16 hex characters, made
+  at random with each token, not secret and not derived from it; it is `""` when there is no token.
+- `POST /api/workspaces/{workspace}/scim/token` with `{"current": "<id>"}`: makes the token, or replaces it, which ends the
+  old one at once. `current` is the `id` the caller last read, `""` for a workspace with no token; the body is required.
+  `201` with `{"token": "set", "value": "scim_…"}`. When the stored `id` is another one (the token was made, replaced or
+  revoked since, even if it was made again), nothing changes and the answer is `409 scim_token_changed`; the check is in
+  the transaction of the change.
+- `DELETE /api/workspaces/{workspace}/scim/token` with `{"current": "<id>"}`: removes it. `200` with
+  `{"token": "not set", "id": ""}`, also when there was none; `409 scim_token_changed` when another token is there.
+
+Workspace admins only, in a browser session: a member gets `403 admin_only`, someone who isn't a member
+`404 workspace_not_found`, an access token `403 token_refused` (even beside a session cookie), and the SCIM token itself
+opens none of these. The admin role is checked again in the transaction of the change. Each change records
+`scim_token_created`, `scim_token_rotated` or `scim_token_revoked` in the workspace's audit log in the same transaction,
+with no details; a refused request, and a revoke of a token that wasn't there, record nothing.
+
+### The SCIM routes
+
+Under `/scim/v2/workspaces/{workspace}/`, outside `/api`. Every route is authenticated by the workspace's token as
+`Authorization: Bearer scim_…` and by nothing else: no session, no access token, and no other workspace's token. The
+checks run in this order, and each stops the request:
+
+1. At most 600 requests a minute per client address (an IPv6 client counts as its /64): `429 scim_rate_limited` with
+   `Retry-After`.
+2. A body over 1 MiB: `413 scim_too_large`. A body of unknown length (chunked) is read up to the cap, and refused at once
+   when it goes over, before the token is looked up.
+3. No token, or one that isn't the workspace's, or a header that isn't a single `Bearer scim_…`, or a workspace that has no
+   token, had one revoked, was deleted, never existed or isn't a number: the same `401 scim_token_required` with
+   `WWW-Authenticate: Bearer`, so the answer doesn't say which workspaces use SCIM. The token is compared in constant
+   time, as a keyed hash.
+4. At most 1200 requests a minute per workspace, counting only requests that carried its token:
+   `429 scim_rate_limited`.
+
+Replies are `application/scim+json`, not cached, and errors have the SCIM 2.0 error shape,
+`{"schemas": ["urn:ietf:params:scim:api:messages:2.0:Error"], "status": "401", "detail": "scim_token_required"}`: the
+`detail` is the API's stable code. A path the SCIM surface doesn't serve answers `404 not_found` in the same shape, after the checks above. The base path with
+no trailing slash (`/scim/v2/workspaces/{workspace}`, `/scim/v2`) goes through the same checks and is never redirected.
+
+- `GET /scim/v2/workspaces/{workspace}/ServiceProviderConfig`: what is supported: nothing yet (no patch, filter, bulk,
+  sort, ETag or password change), each reported as supported when the route that serves it is.
 
 ## Workspace keys
 

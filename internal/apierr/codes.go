@@ -30,6 +30,10 @@ const (
 	CodeWrongCredentials     Code = "wrong_credentials"
 	CodeTooManyLogins        Code = "too_many_logins"
 	CodeLastAdmin            Code = "last_admin"
+	CodeOrganizationNotFound Code = "organization_not_found"
+	CodeOrganizationExists   Code = "organization_exists"
+	CodeOrganizationName     Code = "organization_name_length"
+	CodeOrgAdminSelfGrant    Code = "org_admin_self_grant"
 	CodeAlreadyMember        Code = "already_member"
 	CodeMemberNotFound       Code = "member_not_found"
 	CodeInviteNotFound       Code = "invite_not_found"
@@ -297,6 +301,7 @@ const (
 	CodeConversationCopyLarge          Code = "conversation_copy_large"
 	CodeConversationPrivateAttachments Code = "conversation_private_attachments"
 	CodeConversationFileInvalid        Code = "conversation_file_invalid"
+	CodeConversationNoHeldParts        Code = "conversation_no_held_parts"
 	CodeConversationFilesShared        Code = "conversation_files_shared"
 	CodeConversationSharedCLI          Code = "conversation_shared_cli"
 	CodeConversationSharedTools        Code = "conversation_shared_tools"
@@ -495,6 +500,10 @@ const (
 	CodeIntegrationMessageWindowClosed    Code = "integration_message_window_closed"
 	CodeWebhookRateLimited                Code = "webhook_rate_limited"
 	CodeWebhookTooLarge                   Code = "webhook_too_large"
+	CodeSCIMTokenRequired                 Code = "scim_token_required"
+	CodeSCIMTokenChanged                  Code = "scim_token_changed"
+	CodeSCIMRateLimited                   Code = "scim_rate_limited"
+	CodeSCIMTooLarge                      Code = "scim_too_large"
 
 	CodeUpdateRequestUnsupported Code = "update_request_unsupported"
 	CodeUpdateChannelOff         Code = "update_channel_off"
@@ -657,4 +666,11 @@ const (
 	CodeUsagePricesEffective     Code = "usage_prices_effective"
 	CodeUsagePricesNotFound      Code = "usage_prices_not_found"
 	CodeUsageRangeInvalid        Code = "usage_range_invalid"
+
+	CodeAgentPolicyChanged Code = "agent_policy_changed"
+	CodeAgentPolicyInvalid Code = "agent_policy_invalid"
+
+	CodeAgentToolDenied        Code = "agent_tool_denied"
+	CodeAgentAllowAllDenied    Code = "agent_allow_all_denied"
+	CodeAgentAntigravityDenied Code = "agent_antigravity_denied"
 )

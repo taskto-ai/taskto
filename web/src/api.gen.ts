@@ -29,6 +29,27 @@ export type AdminRoutineList = {
   routines: AdminRoutine[]
 }
 
+export type AgentPolicy = {
+  version: number
+  denied_classes: string[]
+  allowed_models: string[]
+  deny_personal_providers: boolean
+  deny_personal_cli_logins: boolean
+  allow_all: string
+  denied_spaces: AgentpolicySpaceRef[]
+  updated_at: string | null
+}
+
+export type AgentPolicyChanged = {
+  error: string
+  code: string
+  current: AgentPolicy
+}
+
+export type AgentPolicySpaces = {
+  spaces: AgentpolicySpaceChoice[]
+}
+
 export type AgentPrivateMark = {
   path: string
   folder: boolean
@@ -37,6 +58,17 @@ export type AgentPrivateMark = {
 
 export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
+}
+
+export type AgentpolicySpaceChoice = {
+  id: number
+  name: string
+  generation: number
+}
+
+export type AgentpolicySpaceRef = {
+  id: number
+  generation: number
 }
 
 export type ApitypesReleaseNote = {
@@ -717,6 +749,24 @@ export type AuthMeUser = {
   time_zone: string
 }
 
+export type AuthOrganization = {
+  id: number
+  name: string
+  created_at: string
+}
+
+export type AuthOrganizationWorkspace = {
+  id: number
+  name: string
+  in_organization: boolean
+}
+
+export type AuthOrganizationWorkspaceView = {
+  id: number
+  name: string
+  members: number
+}
+
 export type AuthUser = {
   id: number
   email: string
@@ -1068,6 +1118,7 @@ export type Conversation = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
 }
 
 export type ConversationDetail = {
@@ -1084,6 +1135,7 @@ export type ConversationDetail = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
   excerpt?: string
 }
 
@@ -1113,6 +1165,7 @@ export type ConversationListItem = {
   origin: ConversationOrigin | null
   role: string
   owner: ConversationsPerson
+  held_parts_pending?: boolean
   running: boolean
   pending_questions: number
   model: ConversationsModelRef | null
@@ -1689,6 +1742,7 @@ export type Me = {
   workspaces: Workspace[]
   can_create_workspace: boolean
   is_operator: boolean
+  is_org_admin: boolean
   computers: boolean
   session: string
 }
@@ -1825,6 +1879,28 @@ export type OfflineApp = {
   captured_at: string
   operations: Record<string, number>
   modifiable: number[]
+}
+
+export type OrganizationAdmin = {
+  user_id: number
+  name: string
+  email: string
+  granted_at: string
+}
+
+export type OrganizationMembers = {
+  members: Member[]
+}
+
+export type OrganizationState = {
+  organization: AuthOrganization | null
+  workspaces: AuthOrganizationWorkspace[]
+  admins: OrganizationAdmin[]
+}
+
+export type OrganizationView = {
+  organization: AuthOrganization
+  workspaces: AuthOrganizationWorkspaceView[]
 }
 
 export type PaymentLinkOutcomes = {
@@ -2214,6 +2290,16 @@ export type ScheduleCalendar = {
   at?: string
   every_minutes?: number
   time_zone: string
+}
+
+export type ScimTokenIssued = {
+  token: string
+  value: string
+}
+
+export type ScimTokenStatus = {
+  token: string
+  id: string
 }
 
 export type SearchCardResult = {

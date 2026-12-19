@@ -324,7 +324,17 @@ test('the phone picker offers each group once and keeps it chosen on its pages',
   const picker = screen.getByRole('combobox', { name: 'Server admin page' }) as HTMLSelectElement
   expect(picker.value).toBe('status')
   const options = [...picker.options].map((o) => o.value)
-  expect(options).toEqual(['status', 'workspaces', 'email', 'signin', 'retention', 'network', 'agents', 'setup'])
+  expect(options).toEqual([
+    'status',
+    'workspaces',
+    'organization',
+    'email',
+    'signin',
+    'retention',
+    'network',
+    'agents',
+    'setup',
+  ])
   fireEvent.change(picker, { target: { value: 'agents' } })
   await heading('AI and voice')
   expect(window.location.pathname).toBe('/w/1/server/agents')

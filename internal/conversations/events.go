@@ -164,6 +164,15 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 	const maxFailedChecks = 3
 	failedChecks := 0
 	filter := &viewerFilter{owner: c.Role == RoleOwner}
+	if c.Role != RoleOwner {
+		hold, err := readerHold(ctx, s.db, c.ID)
+		if err != nil {
+			slog.WarnContext(ctx, "conversations: reading a stream's hold", "conversation", c.ID, "err", err)
+			_ = out.event(interrupted)
+			return
+		}
+		filter.hold = hold
+	}
 	for {
 		select {
 		case ev := <-events:

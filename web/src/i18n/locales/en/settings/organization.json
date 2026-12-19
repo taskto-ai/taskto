@@ -1,0 +1,41 @@
+{
+  "settings": {
+    "organization": {
+      "intro": "Group workspaces into one organization and name the org admins who manage who belongs to them.",
+      "createTitle": "Create the organization",
+      "createHelp": "A server has one organization. You can add workspaces and org admins once it exists.",
+      "name": "Organization name",
+      "create": "Create organization",
+      "workspacesTitle": "Workspaces",
+      "workspacesHelp": "Adding or removing a workspace changes nobody’s access to anything in it.",
+      "workspacesCaption": "Workspaces and whether they are in the organization",
+      "workspace": "Workspace",
+      "state": "In the organization",
+      "member": "In the organization",
+      "notMember": "Not in the organization",
+      "add": "Add",
+      "remove": "Remove",
+      "removeWorkspaceQuestion": "Remove {name} from the organization?",
+      "removeWorkspaceHelp": "Its org admins stop managing its members. Nobody’s access inside it changes.",
+      "removeWorkspaceConfirm": "Remove workspace",
+      "adminsTitle": "Org admins",
+      "adminsHelp": "An org admin manages who belongs to the organization’s workspaces. They read no space, document, board or conversation they aren’t a member of. The person must already be a member of one of the organization’s workspaces.",
+      "adminEmail": "Email address",
+      "adminEmailPlaceholder": "name@example.com",
+      "grant": "Make org admin",
+      "grantMe": "Make me an org admin",
+      "noAdmins": "Nobody is an org admin yet.",
+      "adminsList": "Org admins",
+      "granted": "Since {date}",
+      "removeAdmin": "Remove role",
+      "removeAdminQuestion": "Remove {name} as an org admin?",
+      "removeAdminHelp": "They stay a member of every workspace they belong to. Only the role goes.",
+      "removeAdminConfirm": "Remove role",
+      "refresh": "Refresh",
+      "membersIntro": "Choose one of the organization’s workspaces to see who belongs to it, invite people and change roles.",
+      "pickWorkspace": "Workspace",
+      "noWorkspaces": "The organization has no workspaces yet.",
+      "membersCaption": "Members of {name}"
+    }
+  }
+}

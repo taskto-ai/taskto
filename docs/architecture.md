@@ -127,6 +127,40 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   The person's daily view and the `ai_usage` data source add the rows of a day, source and
   engine back together, so they are unchanged; `usage.Detail` reads the rows with their model
   and funding. The sources of a row are `cli`, `agent`, `embeddings`, `dictation` and `speech`.
+  The hosted engines record to the person the call is for, with the workspace's, through the
+  same `usage.Record`, one turn per provider call that succeeded, and nothing for a call that
+  failed, was refused by the egress policy or never left the server. A call that succeeded is
+  recorded even when the caller has left by then (the write doesn't take the caller's
+  cancellation). Funding is `workspace_key` when the workspace's sealed key was sent, and
+  unknown for an endpoint that takes no key. The engine of a row is the provider's name for
+  embeddings and `api` for dictation and speech.
+  A provider's usage block is read apart from its result, so a malformed one never fails the
+  call. Each count is an integer from 0 to `usage.MaxReportedCount` (2^40) or it is unknown,
+  stored as `NULL`, on its own: a valid sibling count is kept. A count that is present but
+  invalid (fractional, negative, past the range, not a number) is unknown and is never
+  replaced by another field, which only an absent count is. The daily row adds up with
+  saturation at the top of SQLite's integer range, so no sum can make the write fail.
+  *Embeddings* record a search's query embedding to the person who searched (a search that
+  ends in full text only, because the model is off, the space has no consent or the endpoint
+  failed, records nothing) and an admin's check of a new embeddings model to that admin. Only
+  `POST …/search` may call the embeddings endpoint; `GET …/search` is full text only, so a
+  `GET` neither spends nor writes. The input count is the reply's `usage.prompt_tokens`, or
+  its `usage.total_tokens` when `prompt_tokens` is absent (both being the input of an
+  embeddings call, and `prompt_tokens` winning when they differ); the output count is `0`
+  when the input is known, and both are unknown otherwise. The job that embeds the documents
+  of a space after a change records each successful provider call as the workspace's own
+  spend: a row with no person (`user_id` is `NULL`, allowed only for source `embeddings`,
+  `Entry.NoPerson`; migration 0316 keeps the row's key unique with `ifnull(user_id, 0)`), in
+  the space's workspace, with the engine, model and funding of the endpoint. The person's
+  daily view, `usage.Detail` and the `ai_usage` data source read by `user_id` and never show
+  such a row, a person's deletion leaves it and the workspace's deletion removes it, and it
+  is pruned after the same 400 days. *Dictation* records the `usage.input_tokens` and
+  `usage.output_tokens` of the transcription reply when its `usage.type` is `tokens` (or
+  absent), each unknown on its own when missing or invalid, and both unknown for a reply
+  billed by duration, or of any other type, even when it also carries token fields. *Speech*
+  records one turn with unknown counts: the audio endpoint answers with audio and no usage.
+  The operator's local engines (the local speech model, the local voice and the dictation
+  add-ons) spend nothing billable and record nothing.
 - **Spaces and access:** a workspace contains spaces: a private one per member, and shared
   ones with editors and viewers. Everything people store lives in a space, and one
   package, `internal/access`, decides who may read and write each, for the API and for
@@ -349,6 +383,10 @@ A whiteboard ([whiteboard.md](whiteboard.md)) is the first feature to use it: it
 ## Estimated model cost
 
 `internal/usageprices` turns the token counts of `internal/usage` into an estimated cost, from prices an admin entered; it ships none and the figure is never the provider's bill. A workspace has one price table in one currency, saved as a whole new version on every change with the UTC day it takes effect (`usage_price_versions`, `usage_prices`; an update trigger refuses an edit in place), so the estimate of a day uses the version valid on that day and a change can't rewrite the past: after the first version, a new one takes effect today or later (the UTC day is read after the write lock is held, so a save that waited past midnight can't reprice the day that ended; the latest version of a day prices the whole day, usage recorded earlier that day included), and nothing in the table points at the account that saved it, which the audit log records, so deleting an account never touches a version. Prices are whole millionths of the currency's major unit per million tokens (`currency.ParsePrice`), and a cost is `tokens × price` summed as `math/big` integers and written as exact decimal text, never a float. A usage row the table can't price (no model, no entry or no price for it, or a count it needs that the engine didn't report, or that only some of the turns in the row reported: `agent_usage_daily` keeps a `*_partial` flag per count) is counted and listed as unpriced with its reason, never as a zero cost. The four counts are priced as disjoint kinds: Codex and Antigravity count their cache reads inside their input, so the estimate subtracts them first (`usage.CacheReadInInput`). A row with no user (a workspace's own spend) is its own entry, never an error. The estimate reads currency, schedule, usage and names in one read transaction. Enforcement of a budget is a later step: this package only reads and writes prices and reports estimates, for admins, with a browser session ([API](api.md#model-price-table-and-estimated-cost)).
+
+## Organizations
+
+A server has at most one organization (`organizations`, migration 0312, a unique index on a constant), made by the operator. It groups workspaces (`organization_workspaces`, a workspace in at most one organization) and names its org admins (`organization_admins`, a person the operator grants or removes, themselves included; the operator is not one by being the operator). The grouping and the role are not access: no query joins spaces, documents, records, conversations or cards across workspaces, a workspace joining or leaving changes no member, role, space or token, and an org admin reads a space only through a membership of the space, as a workspace admin does. There is no federation: nothing is shared or searched across the organization's workspaces. The operator's routes (`internal/auth/organization_http.go`, `RequireOperator`, session only) check the operator and the account again in the write's own transaction and record their audit event there, each in the log of the workspace it concerns ([API](api.md#organization), [audit](audit.md)). An org admin's routes (`/api/organization/…`, `internal/auth/organization_admin.go`) are the only door the role opens: they act on a workspace of the organization through the workspace admin's own membership code (role change, removal, invitations, the last-admin guard included), with the actor's role and the workspace's place in the organization checked again in each write's transaction (the setup workspace never qualifies, because an admin seat there is the operator role), and mark the audit event `org_admin`. An org admin grants themselves nothing (no invitation to their own email, no change of their own role, no acceptance of an invitation they made), their invitations are marked `by_org_admin` and end with the role or the workspace's place in the organization, and their reads authorize and read in one snapshot.
 
 ## Scheduled work
 

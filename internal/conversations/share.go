@@ -359,7 +359,10 @@ func (s *Service) handleShareAvailability(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	attached, err := s.hasPrivateAttachments(r.Context(), rt, c)
+	attached, err := s.hasPrivateAttachments(r.Context(), rt, c, s.heldWithoutWriting)
+	if errors.Is(err, errClassifyBusy) {
+		attached, err = true, nil
+	}
 	if err != nil {
 		conversationError(w, r, c, err)
 		return
@@ -380,12 +383,12 @@ func (s *Service) currentTitle(ctx context.Context, id int64) (title string, err
 	return title, err
 }
 
-func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conversation) (bool, error) {
+func (s *Service) hasPrivateAttachments(ctx context.Context, rt Runtime, c Conversation, legacyHeld func(context.Context, Runtime, Conversation) (bool, error)) (bool, error) {
 	var bound bool
 	if err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM skill_folders WHERE conversation_id=?)", c.ID).Scan(&bound); err != nil || bound {
 		return bound, err
 	}
-	if held, err := holdsOwnerOnly(ctx, s.db, c.ID); held || err != nil {
+	if held, err := legacyHeld(ctx, rt, c); held || err != nil {
 		return held, err
 	}
 	scan := s.newCitationScan(c.WorkspaceID)
@@ -563,7 +566,11 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	attached, err := s.hasPrivateAttachments(r.Context(), rt, c)
+	attached, err := s.hasPrivateAttachments(r.Context(), rt, c, s.heldForOthers)
+	if errors.Is(err, errClassifyBusy) {
+		apierr.Write(w, http.StatusConflict, apierr.CodeConversationBusy, "the conversation is in use: try again in a moment")
+		return
+	}
 	if err != nil {
 		conversationError(w, r, c, err)
 		return

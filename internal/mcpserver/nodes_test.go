@@ -174,8 +174,10 @@ func TestANodeListsExactlyWhatItMayCall(t *testing.T) {
 			t.Errorf("%s: %d %s", name, w.Code, w.Body)
 		}
 	}
-	if len(r.calls()) != 0 {
-		t.Fatalf("a tool outside the catalog reached admission: %v", r.calls())
+	for _, admitted := range r.calls() {
+		if admitted.name != listProbe {
+			t.Fatalf("a tool outside the catalog reached admission: %v", r.calls())
+		}
 	}
 }
 

@@ -221,7 +221,10 @@ export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>)
         if (label) params[name] = label
       }
       const reasonKey = `${key}_reason.${String(params.reason)}`
-      if ((e.code === 'desk_invalid' || e.code === 'record_invalid') && has(reasonKey))
+      if (
+        (e.code === 'desk_invalid' || e.code === 'record_invalid' || e.code === 'agent_policy_invalid') &&
+        has(reasonKey)
+      )
         params.reason = t(reasonKey as Key)
       return t(key as Key, params)
     }
@@ -247,6 +250,7 @@ export type Me = {
   workspaces: Workspace[]
   can_create_workspace: boolean
   is_operator: boolean
+  is_org_admin?: boolean
   computers?: boolean
   session?: string
 }
@@ -288,6 +292,7 @@ export type Conversation = {
   origin: { kind: 'app' | 'routine' | 'child'; space_id?: number; app_id?: number; routine_id?: number } | null
   role: 'owner' | 'viewer' | 'participant'
   owner: { id: number; name: string }
+  held_parts_pending?: boolean
 }
 
 export type ConversationDetail = Conversation & { excerpt?: string }
@@ -1506,6 +1511,20 @@ export type WorkspaceDirectory = {
 }
 export const workspaceDirectoryPath = (workspace: number) => `${ws(workspace)}/workspace-directory`
 
+export type OrganizationWorkspace = { id: number; name: string; in_organization: boolean }
+export type OrganizationAdmin = { user_id: number; name: string; email: string; granted_at: string }
+export type OrganizationState = {
+  organization: { id: number; name: string; created_at: string } | null
+  workspaces: OrganizationWorkspace[]
+  admins: OrganizationAdmin[]
+}
+export type OrganizationView = {
+  organization: { id: number; name: string; created_at: string }
+  workspaces: { id: number; name: string; members: number }[]
+}
+export type OrganizationMembers = { members: Member[] }
+export const organizationPath = (workspace: number) => `${ws(workspace)}/organization`
+
 export type LocalmodelInfo = Gen.LocalmodelInfo
 
 export type ServerSetting = {
@@ -1707,5 +1726,5 @@ export type BrowserStatus = {
 }
 export const BROWSER = '/api/me/browser'
 
-export type { RemovalPreview, RemovedVersions, SpeechStatus } from './api.gen'
+export type { RemovalPreview, RemovedVersions, ScimTokenIssued, ScimTokenStatus, SpeechStatus } from './api.gen'
 export const speechPath = (workspace: number) => `${ws(workspace)}/speech`

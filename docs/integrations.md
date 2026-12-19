@@ -1904,6 +1904,50 @@ tools are refused (`conversation_file_sources_private`). A conversation that hol
 file (a `read_file` or `search_files` result) can't be shared, copied or published, and its readers
 never receive those results in the entries or the live stream.
 
+Conversations that existed before that rule are classified once, from their history (a background
+pass at start, and on demand, under the conversation's gate, when one is shared, copied or
+published; the "can it be shared" read only reports and writes nothing): a conversation is marked
+when it holds a file-source result, a personal-browser result, a CLI turn that may have used these
+tools, an input that recorded a linked conversation, a file or a private citation, a copy made
+before the upgrade, or an entry the scan can't read. A browser result counts as the testing
+browser's only when the call that precedes it in the same turn names that browser and no other call
+of the turn has its id; any other result, including one whose call is missing, is personal. A CLI
+turn is clean only on evidence: the list of tools the turn ran (`details.tools`, written by the
+sidecar, with `toolsPartial` when it can't be complete, for example after a replay), or, for a turn
+written before that list existed, a successful turn whose whole transcript (under its 64 KiB cap)
+names none of them; a failed, truncated or unreadable legacy turn is held. A copy made before the
+upgrade is flattened with no reference to its source, so its provenance is unknown and it is held
+for readers like any other marked conversation until its owner reviews it.
+
+A conversation is classified clean only when its runtime is idle and the end of its history is the
+one the scan started at; otherwise it stays pending (held) and the next pass tries again. Until a
+conversation is classified it can't gain readers, and its readers see the questions only. For a
+conversation that was already shared and is marked, its readers see everything before the first
+such entry and, from that entry on, no assistant reply, tool result (of any tool, in the entries
+and in the live stream), or compaction summary, in the entries, the live stream, the messages, the
+shared transcript and the shared search; the owner sees all of it. A reader's view of an input is
+its typed text, never the expanded model content or the linked conversations and files it carries.
+Readers' messages and transcripts are always built from the entries, never from the runtime's
+message list, so what they see does not depend on the mark. A public link to a conversation is
+served only while the conversation is classified and unmarked, so a link made before the upgrade
+stops until the pass has cleared it.
+
+What a held conversation's readers see is its owner's choice, and until it is made the hold stays
+(nothing is shown by default). When classification holds a conversation that is shared, its owner
+is told once by a `conversation_held_parts` notification (a reference, with no content: only that
+a shared conversation has hidden parts and needs a choice; a conversation held before this
+notification existed is told about at the first start after the upgrade, through the same path, and
+only once either way; the inbox and push only, never mail), and the conversation says a choice is
+waiting (`held_parts_pending`). The owner either stops sharing it, which removes every reader through
+the usual removal and its audit event, or confirms in a dialog that says what readers will then see
+and keeps sharing: the replies the hold withheld are shown to the readers it has (never the file
+sources' results, the browser's pages or compaction summaries, which no reader ever sees). Showing is
+recorded as `conversation_held_parts_shown`, is stored with the conversation and ends when the last
+reader is removed. It does not restore a public link, which stays stopped until the owner publishes
+again, a separate act; it does not let anyone else read the conversation, which can't be shared again
+while it holds this content; and a copy made before the upgrade, held from its first entry for want of
+a source to compare with, has the same choice, since its owner can read all of it.
+
 The Files pane creates a new conversation and sends the file reference in separate
 requests. If you leave the workspace after creation, the empty conversation can
 still appear in your conversation list.

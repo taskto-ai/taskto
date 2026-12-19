@@ -39,7 +39,19 @@
       "leaveBody": "You’ll need a new invitation to open it again. Any copy you made stays in your account.",
       "inviteHint": "Invite to read after sending",
       "owner": "Owned by {name}",
-      "viewing": "Viewing now ({names})"
+      "viewing": "Viewing now ({names})",
+      "held": {
+        "title": "Some of this conversation is hidden from the people you shared it with",
+        "body": "The agent read a cloud file or a page in your browser before cloud content was kept private, so its readers don’t see the replies that follow until you choose.",
+        "stop": "Stop sharing",
+        "show": "Show them…",
+        "stopTitle": "Stop sharing this conversation?",
+        "stopBody": "Everyone you shared it with loses access now. It holds content that can’t be shared again.",
+        "stopConfirm": "Stop sharing",
+        "showTitle": "Show the hidden replies to its readers?",
+        "showBody": "The people you shared it with will see the agent’s replies that are hidden from them now. Those replies were written after the agent read a cloud file or a page in your browser, and may quote it. They still won’t see the files or pages themselves, and the public link stays off. This is recorded in the audit log and ends when you stop sharing with everyone.",
+        "showConfirm": "Show the replies"
+      }
     }
   }
 }

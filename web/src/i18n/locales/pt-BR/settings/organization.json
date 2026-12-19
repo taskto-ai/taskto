@@ -1,0 +1,41 @@
+{
+  "settings": {
+    "organization": {
+      "intro": "Reúna espaços de trabalho em uma organização e indique quem cuida de quem faz parte deles.",
+      "createTitle": "Criar a organização",
+      "createHelp": "Um servidor tem uma organização. Depois de criada, você pode adicionar espaços de trabalho e pessoas administradoras da organização.",
+      "name": "Nome da organização",
+      "create": "Criar organização",
+      "workspacesTitle": "Espaços de trabalho",
+      "workspacesHelp": "Adicionar ou remover um espaço de trabalho não muda o acesso de ninguém ao que há nele.",
+      "workspacesCaption": "Espaços de trabalho e se estão na organização",
+      "workspace": "Espaço de trabalho",
+      "state": "Na organização",
+      "member": "Na organização",
+      "notMember": "Fora da organização",
+      "add": "Adicionar",
+      "remove": "Remover",
+      "removeWorkspaceQuestion": "Remover {name} da organização?",
+      "removeWorkspaceHelp": "As pessoas administradoras da organização deixam de cuidar dos membros dele. O acesso de ninguém lá dentro muda.",
+      "removeWorkspaceConfirm": "Remover espaço de trabalho",
+      "adminsTitle": "Pessoas administradoras da organização",
+      "adminsHelp": "Uma pessoa administradora da organização cuida de quem faz parte dos espaços de trabalho da organização. Ela não lê espaços, documentos, quadros ou conversas de que não seja membro. A pessoa já precisa ser membro de um dos espaços de trabalho da organização.",
+      "adminEmail": "Endereço de e-mail",
+      "adminEmailPlaceholder": "nome@exemplo.com",
+      "grant": "Tornar pessoa administradora da organização",
+      "grantMe": "Tornar-me pessoa administradora da organização",
+      "noAdmins": "Ninguém é pessoa administradora da organização ainda.",
+      "adminsList": "Pessoas administradoras da organização",
+      "granted": "Desde {date}",
+      "removeAdmin": "Remover função",
+      "removeAdminQuestion": "Remover {name} como pessoa administradora da organização?",
+      "removeAdminHelp": "A pessoa continua membro de todos os espaços de trabalho de que faz parte. Só a função sai.",
+      "removeAdminConfirm": "Remover função",
+      "refresh": "Atualizar",
+      "membersIntro": "Escolha um espaço de trabalho da organização para ver quem faz parte dele, convidar pessoas e mudar funções.",
+      "pickWorkspace": "Espaço de trabalho",
+      "noWorkspaces": "A organização ainda não tem espaços de trabalho.",
+      "membersCaption": "Membros de {name}"
+    }
+  }
+}

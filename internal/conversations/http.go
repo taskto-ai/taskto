@@ -16,6 +16,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
@@ -70,6 +71,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+base+"/{conversation}/cli-permissions/{id}", member(s.handleAnswer))
 	mux.Handle("GET "+base+"/{conversation}/members", member(s.handleMembers))
 	mux.Handle("GET "+base+"/{conversation}/share-availability", member(s.handleShareAvailability))
+	mux.Handle("POST "+base+"/{conversation}/held-parts", member(s.handleHeldParts))
 	mux.Handle("PUT "+base+"/{conversation}/members/{user}", member(s.handleShare))
 	mux.Handle("DELETE "+base+"/{conversation}/members/{user}", member(s.handleUnshare))
 }
@@ -412,6 +414,9 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		req.Title = &title
 	}
 	user, workspace := caller(r)
+	if p := req.CLIPermissions; p != nil && *p == "allow_all" && !s.allowAllAdmitted(w, r, workspace) {
+		return
+	}
 	if req.Title != nil {
 		release, ok := s.useSharing(w, r, c.ID)
 		if !ok {
@@ -439,6 +444,22 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, c)
+}
+
+func (s *Service) allowAllAdmitted(w http.ResponseWriter, r *http.Request, workspace int64) bool {
+	if s.policy == nil {
+		return true
+	}
+	d, err := s.policy.Admit(r.Context(), agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindAllowAll})
+	if err != nil {
+		serverError(w, r, err)
+		return false
+	}
+	if !d.Allowed {
+		apierr.Write(w, http.StatusForbidden, apierr.CodeAgentAllowAllDenied, "this workspace's agent policy doesn't let anyone allow everything in a conversation")
+		return false
+	}
+	return true
 }
 
 var whenBusy = map[string]string{"": "", "follow_up": "followUp", "steer": "steer"}
@@ -1065,11 +1086,19 @@ func (s *Service) handleEntries(w http.ResponseWriter, r *http.Request) {
 	if !s.stillReadable(w, r, c) {
 		return
 	}
-	redact := redactForViewer
-	if c.Role == RoleOwner {
-		redact = redactForOwner
+	var hold int64
+	if c.Role != RoleOwner {
+		if hold, err = readerHold(r.Context(), s.db, c.ID); err != nil {
+			serverError(w, r, err)
+			return
+		}
 	}
-	if page, err = redact(page); err != nil {
+	if c.Role == RoleOwner {
+		page, err = redactForOwner(page)
+	} else {
+		page, err = redactForReader(page, hold)
+	}
+	if err != nil {
 		serverError(w, r, err)
 		return
 	}

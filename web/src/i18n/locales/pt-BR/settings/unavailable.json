@@ -5,7 +5,8 @@
       "operator": "Você tentou abrir {page}. Apenas operadores do servidor podem acessar esta página. Peça ajuda a um operador.",
       "operatorMember": "Você tentou abrir {page}. As configurações do servidor estão disponíveis para operadores em espaços de trabalho que administram. Troque para um espaço que você administra ou peça ajuda a uma pessoa administradora.",
       "computers": "Você tentou abrir {page}. O pareamento de computadores está desativado neste servidor. Peça ajuda a um operador do servidor.",
-      "unknown": "A página solicitada em {page} não foi encontrada."
+      "unknown": "A página solicitada em {page} não foi encontrada.",
+      "orgAdmin": "Você pediu {page}. Só pessoas administradoras da organização podem abrir esta página. Peça ajuda a quem administra o servidor."
     }
   }
 }
