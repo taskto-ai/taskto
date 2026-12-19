@@ -35,7 +35,25 @@
       "membersIntro": "Escolha um espaço de trabalho da organização para ver quem faz parte dele, convidar pessoas e mudar funções.",
       "pickWorkspace": "Espaço de trabalho",
       "noWorkspaces": "A organização ainda não tem espaços de trabalho.",
-      "membersCaption": "Membros de {name}"
+      "membersCaption": "Membros de {name}",
+      "defaults": {
+        "title": "Padrões para os espaços de trabalho da organização",
+        "help": "O mais restritivo entre o padrão e o valor do próprio servidor vale em todo espaço de trabalho da organização. Um padrão nunca amplia um limite, e um espaço de trabalho fora da organização mantém o valor do servidor.",
+        "workspaceQuota": "Armazenamento de cada espaço de trabalho",
+        "workspaceQuotaHelp": "O máximo que um espaço de trabalho da organização pode armazenar.",
+        "userQuota": "Armazenamento de cada espaço pessoal",
+        "userQuotaHelp": "O máximo que o espaço pessoal de cada pessoa pode armazenar.",
+        "creation": "Quem pode criar espaços de trabalho",
+        "creationHelp": "Vale para quem faz parte de um espaço de trabalho da organização, em qualquer espaço de trabalho de onde criar.",
+        "noDefault": "Sem padrão.",
+        "sizeInvalid": "Use um tamanho como 512 MiB ou 2 GiB, ou um número de bytes. Deixe vazio para não ter padrão.",
+        "server": "Valor do servidor",
+        "inForce": "Em vigor",
+        "fromServer": "Do servidor",
+        "fromOrganization": "Da organização",
+        "unknown": "Indisponível",
+        "save": "Salvar padrões"
+      }
     }
   }
 }

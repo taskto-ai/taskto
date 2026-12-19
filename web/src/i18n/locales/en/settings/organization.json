@@ -35,7 +35,25 @@
       "membersIntro": "Choose one of the organization’s workspaces to see who belongs to it, invite people and change roles.",
       "pickWorkspace": "Workspace",
       "noWorkspaces": "The organization has no workspaces yet.",
-      "membersCaption": "Members of {name}"
+      "membersCaption": "Members of {name}",
+      "defaults": {
+        "title": "Defaults for the organization’s workspaces",
+        "help": "The stricter of a default and the server’s own value applies in every workspace of the organization. A default never widens a limit, and a workspace outside the organization keeps the server’s value.",
+        "workspaceQuota": "Storage for each workspace",
+        "workspaceQuotaHelp": "The most a workspace in the organization may store.",
+        "userQuota": "Storage for each personal space",
+        "userQuotaHelp": "The most each person’s personal space may store.",
+        "creation": "Who may create workspaces",
+        "creationHelp": "Applies to anyone who belongs to a workspace of the organization, whichever workspace they create from.",
+        "noDefault": "No default.",
+        "sizeInvalid": "Use a size such as 512 MiB or 2 GiB, or a number of bytes. Leave it empty for no default.",
+        "server": "Server’s value",
+        "inForce": "In force",
+        "fromServer": "From the server",
+        "fromOrganization": "From the organization",
+        "unknown": "Not available",
+        "save": "Save defaults"
+      }
     }
   }
 }
