@@ -46,8 +46,9 @@ limit separately:
 
 A default never loosens a limit: with no server quota and no default there is none, and a workspace that
 leaves the organization goes back to the server's values. Every check above reads the value in force when
-it runs, in the same transaction or snapshot as the rest of the check (the knowledge base, the record store, the
-apps' uploads and the usage views all ask `quota.Service.Effective`), so a changed default applies to the next
+it runs, after it measures what is stored (the knowledge base, the record store, the apps' uploads and the
+usage views all ask `quota.Service.Effective`; the record store reads it in the write's own transaction, the
+others just before their write, as they already measure), so a changed default applies to the next
 write with no restart, and, as with a lowered quota, nothing already stored is removed. The usage views show the
 value in force and where it comes from (`quota_sources`).
 
