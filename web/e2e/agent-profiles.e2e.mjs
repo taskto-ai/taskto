@@ -203,6 +203,32 @@ const button = (page, name) => page.getByRole('button', { name, exact: true })
 const field = (page, name) => page.getByRole('textbox', { name, exact: true })
 const settings = '/w/1/settings/agent-profiles'
 
+scenario(
+  'the Agents link opens the right editor in Settings and Workspace admin',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    for (const [area, audience] of [
+      ['settings', 'Personal'],
+      ['admin', 'Company'],
+    ]) {
+      await page.goto(`/w/1/${area}/providers`)
+      const tabs = page.getByRole('navigation', { name: 'AI and voice' })
+      const agents = tabs.getByRole('link', { name: 'Agents', exact: true })
+      const path = `/w/1/${area}/agent-profiles`
+      assert.equal(await agents.getAttribute('href'), path)
+      await agents.tap()
+      await page.waitForURL(path)
+      await page
+        .getByRole('region', { name: audience, exact: true })
+        .getByRole('button', { name: 'New agent' })
+        .waitFor()
+      assert.equal(await agents.getAttribute('aria-current'), 'page')
+    }
+  },
+  { touch: true, viewport: { width: 320, height: 844 } },
+)
+
 async function checkArchive(context, path, expected, excluded = []) {
   const { download } = await api(context, 'POST', path, {})
   const response = await context.request.get(download)

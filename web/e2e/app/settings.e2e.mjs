@@ -107,7 +107,7 @@ scenario(
 )
 
 for (const [path, group, pages] of [
-  ['/w/1/admin/voice', 'AI and voice', 8],
+  ['/w/1/admin/voice', 'AI and voice', 6],
   ['/w/1/settings/tokens', 'Security', 3],
   ['/w/1/server/capacity', 'Server health', 2],
 ]) {
@@ -121,12 +121,6 @@ for (const [path, group, pages] of [
       const row = page.getByRole('navigation', { name: group })
       await row.waitFor()
       assert.equal(await row.getByRole('link').count(), pages)
-      if (group === 'AI and voice') {
-        assert.equal(
-          await row.getByRole('link', { name: 'Agents', exact: true }).getAttribute('href'),
-          '/w/1/admin/agent-profiles',
-        )
-      }
       const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       assert.ok(sideways <= 0, `${path}: the page is ${sideways}px wider than the screen`)
       const box = await row.boundingBox()
