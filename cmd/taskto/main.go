@@ -64,6 +64,7 @@ import (
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/usageinvoices"
 	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
@@ -284,6 +285,17 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer func() {
 		stopAudit()
 		<-auditDone
+	}()
+
+	invoicesCtx, stopInvoices := context.WithCancel(ctx)
+	invoicesDone := make(chan struct{})
+	go func() {
+		defer close(invoicesDone)
+		usageinvoices.New(sqlDB, usageprices.New(sqlDB)).Retain(invoicesCtx, time.Hour)
+	}()
+	defer func() {
+		stopInvoices()
+		<-invoicesDone
 	}()
 
 	activity := agentactivity.New(sqlDB).Coalescing()

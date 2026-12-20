@@ -70,6 +70,7 @@ type Request struct {
 	Model     string
 	Source    Source
 	Space     int64
+	User      int64
 }
 
 type Reason string
@@ -101,6 +102,10 @@ var (
 func deny(r Reason) Decision { return Decision{Reason: r} }
 
 func (p Policy) Admit(req Request) (Decision, error) {
+	return p.admit(req, nil)
+}
+
+func (p Policy) admit(req Request, narrowing []string) (Decision, error) {
 	switch req.Kind {
 	case KindToolCall:
 		if !slices.Contains(classes, req.Class) {
@@ -110,7 +115,7 @@ func (p Policy) Admit(req Request) (Decision, error) {
 			return deny(ReasonToolClass), nil
 		}
 	case KindModelUse:
-		return p.admitModel(req)
+		return p.admitModel(req, narrowing)
 	case KindAllowAll:
 		if p.AllowAll == AllowAllNever {
 			return deny(ReasonAllowAll), nil
@@ -128,7 +133,7 @@ func (p Policy) Admit(req Request) (Decision, error) {
 	return allow, nil
 }
 
-func (p Policy) admitModel(req Request) (Decision, error) {
+func (p Policy) admitModel(req Request, narrowing []string) (Decision, error) {
 	switch req.Source {
 	case SourceServer, SourceWorkspace, SourcePersonalProvider, SourcePersonalCLI:
 	default:
@@ -144,6 +149,9 @@ func (p Policy) admitModel(req Request) (Decision, error) {
 		return deny(ReasonPersonalCLI), nil
 	}
 	if len(p.AllowedModels) > 0 && !slices.Contains(p.AllowedModels, req.Model) {
+		return deny(ReasonModel), nil
+	}
+	if narrowing != nil && !slices.Contains(narrowing, req.Model) {
 		return deny(ReasonModel), nil
 	}
 	return allow, nil

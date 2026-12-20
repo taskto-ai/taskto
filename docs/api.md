@@ -8540,7 +8540,9 @@ parameter, on choosing a model, on every message sent to a conversation, and whe
 an app, a child conversation or an assistant starts a turn
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
 read refuses. The denied spaces are enforced in the tools that take one space
-(`403` `agent_space_denied`, see below) and not yet elsewhere.
+(`403` `agent_space_denied`, see below) and not yet elsewhere. A
+[directory group](#agent-policy-groups) can hold a model list of its own, which only narrows the
+workspace's.
 
 ### `GET /api/workspaces/{workspace}/agent-policy`
 
@@ -8597,6 +8599,25 @@ client read: `0` when there was no policy. The lists are sorted and made unique.
 
 A `denied_spaces` entry is `{"id", "generation"}`, as the `GET` and the spaces list above give it. The generation is
 checked again in the write's transaction.
+
+### Agent policy groups
+
+A directory group's own model list ([agent-policy.md](agent-policy.md#group-model-lists)). It can only narrow the
+workspace's `allowed_models`: a group with no list says nothing. The routes are for the workspace's admins in a browser
+session (`403 admin_only`, `403 token_refused`, `404 workspace_not_found`), and replies are never cached.
+
+- `GET /api/workspaces/{workspace}/agent-policy/groups`:
+  `{"groups": [{"id", "name", "members", "models", "updated_at"}]}`, the workspace's groups by name, each with its
+  number of people, its list (`[]` when it has none) and when the list was saved (`null` when it has none).
+- `PUT …/agent-policy/groups/{group}` with `{"models": ["provider/model", …]}` (required): saves the list, sorted and
+  made unique, and answers the group as above. An empty list is the same as `DELETE`. A name that the workspace list
+  doesn't allow is accepted, and has no effect while it isn't allowed.
+- `DELETE …/agent-policy/groups/{group}` removes the list and answers the group.
+
+A group of another workspace, or none, is `404 scim_group_not_found`. `400 agent_policy_invalid` has the `reason`
+`missing_field`, `model` or `too_many_models`, the rules of the workspace list. A change that leaves the list as it was
+records nothing; any other is audited as `agent_policy_group_changed` in the same transaction, which reads the caller's
+admin role again, with the group as the target and only the number of names and whether the list was cleared.
 
 ### Refusals by the policy
 
