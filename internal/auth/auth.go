@@ -25,6 +25,7 @@ import (
 type Options struct {
 	InsecureCookies      bool
 	SessionTTL           time.Duration
+	SessionIdleTimeout   time.Duration
 	InviteTTL            time.Duration
 	ResetTTL             time.Duration
 	AccountDeletionGrace time.Duration
@@ -64,6 +65,8 @@ type Service struct {
 	setupDone atomic.Bool
 	creation  atomic.Pointer[string]
 	grace     atomic.Int64
+	lifetime  atomic.Int64
+	idle      atomic.Int64
 	graceRead atomic.Pointer[retention.GraceReader]
 
 	afterCreationCheck func()
@@ -161,6 +164,7 @@ func New(sqlDB *sql.DB, opts Options) *Service {
 	}
 	s.SetWorkspaceCreation(opts.WorkspaceCreation)
 	s.SetAccountDeletionGrace(opts.AccountDeletionGrace)
+	s.SetSessionPolicy(SessionPolicy{Lifetime: opts.SessionTTL, Idle: opts.SessionIdleTimeout})
 	if opts.SetupToken != "" {
 		sum := sha256.Sum256([]byte(opts.SetupToken))
 		s.setupHash = sum[:]
@@ -192,7 +196,7 @@ func (s *Service) cookieName() string {
 }
 
 func (s *Service) setSessionCookie(w http.ResponseWriter, token string) {
-	http.SetCookie(w, s.sessionCookie(token, int(s.opts.SessionTTL/time.Second)))
+	http.SetCookie(w, s.sessionCookie(token, int(s.sessionLifetime()/time.Second)))
 }
 
 func (s *Service) sessionCookie(value string, maxAge int) *http.Cookie {
@@ -252,7 +256,8 @@ func (s *Service) PublicationUserTx(ctx context.Context, tx *sql.Tx, r *http.Req
 	var id int64
 	err := tx.QueryRowContext(ctx, `
 		SELECT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled_at IS NULL`, hashToken(token), stamp(s.now())).Scan(&id)
+		WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled_at IS NULL`+sessionInPolicy,
+		append([]any{hashToken(token), stamp(s.now())}, s.policyArgs(s.now())...)...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
@@ -264,8 +269,8 @@ func (s *Service) SessionID(r *http.Request) (id int64, ok bool, err error) {
 	if token == "" {
 		return 0, false, nil
 	}
-	err = s.db.QueryRowContext(r.Context(), `SELECT id FROM sessions WHERE token_hash = ? AND expires_at > ?`,
-		hashToken(token), stamp(s.now())).Scan(&id)
+	err = s.db.QueryRowContext(r.Context(), `SELECT s.id FROM sessions s WHERE s.token_hash = ? AND s.expires_at > ?`+sessionInPolicy,
+		append([]any{hashToken(token), stamp(s.now())}, s.policyArgs(s.now())...)...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, false, nil
 	}

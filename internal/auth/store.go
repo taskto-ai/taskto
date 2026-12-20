@@ -281,6 +281,9 @@ func (s *Service) insertSessionVia(ctx context.Context, tx *sql.Tx, userID int64
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, stamp(now)); err != nil {
 		return "", err
 	}
+	if err := EndSessionsOutside(ctx, tx, SessionPolicy{Lifetime: s.sessionLifetime(), Idle: s.sessionIdle()}, now); err != nil {
+		return "", err
+	}
 	var disabled bool
 	if err := tx.QueryRowContext(ctx, `SELECT disabled_at IS NOT NULL FROM users WHERE id = ?`, userID).Scan(&disabled); err != nil {
 		return "", err
@@ -293,7 +296,7 @@ func (s *Service) insertSessionVia(ctx context.Context, tx *sql.Tx, userID int64
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO sessions (public_id, token_hash, user_id, created_at, expires_at, browser, os, login_method, sso_binding)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		newPublicID(), hash, userID, stamp(now), stamp(now.Add(s.opts.SessionTTL)), browser, os, method, binding)
+		newPublicID(), hash, userID, stamp(now), stamp(now.Add(s.sessionLifetime())), browser, os, method, binding)
 	return token, err
 }
 
@@ -311,7 +314,8 @@ func (s *Service) lookupSessionUser(ctx context.Context, token string, touch boo
 	err := s.db.QueryRowContext(ctx, `
 		SELECT u.id, u.email, u.name, s.id, COALESCE(s.last_seen_at, s.created_at)
 		FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled_at IS NULL`, hashToken(token), stamp(now)).
+		WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled_at IS NULL`+sessionInPolicy,
+		append([]any{hashToken(token), stamp(now)}, s.policyArgs(now)...)...).
 		Scan(&u.ID, &u.Email, &u.Name, &id, &seen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, errNotFound

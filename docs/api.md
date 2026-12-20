@@ -1216,6 +1216,11 @@ ended since it was authenticated is `401` `not_logged_in` and ends nothing. Conn
 stay open with a session (an event stream of a conversation, the agent browser's live view) end
 with it, at once or at the latest within seconds.
 
+A session also ends when the server's session policy says so ([install.md](install.md#session-lifetime-and-idle-timeout)):
+once it is older than `session_lifetime` from its creation, or has not been used for `session_idle_timeout`
+(its last use is recorded at most once a minute). It is then `401` like any other unknown session, it is not
+listed, and the connections that stay open with it end. Access tokens are not sessions and ignore the policy.
+
 ### `GET /api/me/sessions`
 
 `200` `{"sessions": [...]}` of the sessions that haven't expired, the current one first, then the
@@ -7603,6 +7608,18 @@ one of them left behind is `server_setting_invalid` `combination`, and one the h
 Nothing of this applies before the next start: the server builds its client addresses, provider
 connections, integration traffic and gallery once.
 
+<a id="shorter-retentions-and-sessions"></a>
+**Sessions.** `session_lifetime` (minutes, 60 to 43200, default 43200) and `session_idle_timeout` (minutes, 15 to
+43200, or `off`, the default) are live settings of the sign-in group, changed by the operator only, as the
+retentions are. A batch that makes either shorter (a lifetime lower, an idle timeout lower or turned on from
+`off`; a clear counts by its default) needs the `receipts` of the preview like a shorter retention, with
+`removals` of unit `sessions`: the sessions the change would end (not yet expired, older than the new lifetime
+from their creation, or unused for longer than the new idle timeout; a session may be counted under both).
+Saving ends those sessions in the same transaction, records one `session_policy_changed` audit event per
+setting that changed (`setting`, `from`, `to`; none for a refused request) in place of `server_setting_changed`,
+and applies the new values to the running server at once. A value outside its range is `400`
+`server_setting_invalid` `rejected`.
+
 **Shorter retentions.** A batch whose effective `audit_retention`, `app_deleted_retention` or
 `account_deletion_days` becomes shorter than it is now (`off` counts as the longest, a clear counts by
 its default, and every one of the three is compared, not only the ones named: a saved value that a
@@ -7725,7 +7742,7 @@ adds to it is refused as before and a deletion is still admitted, though it does
 `receipts` have one entry for every retention (`audit_retention`, `app_deleted_retention`,
 `account_deletion_days`) whose effective value the change makes shorter, named in the body or not (`off`
 is the longest; a clear counts by its default; a retention a host pins is refused, as for a save): a
-`removal` is `{"setting", "unit", "count"}`, what the next cleanup would remove, by counts only and never
+`removal` is `{"setting", "unit", "count"}` (`unit` is also `sessions` for the session policy above), what the next cleanup would remove, by counts only and never
 a name: `audit_events` older than the new value, `app_records` deleted for longer than it (a record whose
 effect is still waiting is counted, since it may be done by then) and `accounts`, which is always `0`:
 an account already waiting for its deletion keeps its date, and only a deletion asked for after the save

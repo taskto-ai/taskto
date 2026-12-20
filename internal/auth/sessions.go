@@ -87,10 +87,10 @@ func (s *Service) sessionsOf(ctx context.Context, userID int64, currentHash stri
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT public_id, browser, os, created_at, COALESCE(last_seen_at, created_at), expires_at,
 			token_hash = ?
-		FROM sessions
-		WHERE user_id = ? AND expires_at > ?
+		FROM sessions s
+		WHERE user_id = ? AND expires_at > ?`+sessionInPolicy+`
 		ORDER BY token_hash = ? DESC, COALESCE(last_seen_at, created_at) DESC, id DESC`,
-		currentHash, userID, stamp(s.now()), currentHash)
+		append(append([]any{currentHash, userID, stamp(s.now())}, s.policyArgs(s.now())...), currentHash)...)
 	if err != nil {
 		return nil, err
 	}
