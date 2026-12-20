@@ -135,6 +135,8 @@
         "record_max_kib": "Maior registro salvo (KiB)",
         "record_page_size": "Registros salvos por página",
         "account_deletion_days": "Dias em que uma conta excluída é mantida",
+        "session_lifetime": "Duração da sessão (minutos)",
+        "session_idle_timeout": "Tempo de inatividade da sessão (minutos)",
         "search_vector_cache": "Cache de vetores da busca",
         "dictation_local": "Modelo local de ditado",
         "dictation_cache": "Cache do modelo de ditado",
@@ -161,6 +163,8 @@
       "secretHint": "O valor salvo nunca é mostrado. Salvar o substitui.",
       "sizeHint": "Um tamanho como 512MiB ou 2GiB, ou um número de bytes.",
       "daysHint": "Um número de dias, ou off para guardar para sempre.",
+      "lifetimeHint": "Um número de minutos, de 60 a 43200 (30 dias). Reduzir encerra as sessões mais antigas que o novo valor.",
+      "idleHint": "Um número de minutos, de 15 a 43200, ou off para não ter limite. Reduzir encerra as sessões sem uso há mais tempo que o novo valor. O uso é registrado cerca de uma vez por minuto.",
       "graceHint": "Um número de dias, de 1 a 365. Vale para exclusões pedidas depois de salvar: contas que já esperam mantêm a data.",
       "raiseOnly": "Aqui só pode ser aumentado: um valor menor tiraria arquivos versionados do git. Só o host pode diminuí-lo.",
       "proveHint": "Esta configuração protege o servidor: confirme que é você.",
@@ -196,11 +200,14 @@
         },
         "removeTitle": "Guardar os registros por menos tempo?",
         "accountsTitle": "Apagar contas excluídas mais cedo?",
+        "sessionsTitle": "Desconectar as pessoas mais cedo?",
+        "sessionsNote": "Essas sessões terminam quando você salva, e quem as usava entra de novo. Tokens de acesso não são afetados.",
         "removeConfirm": "Encurtar e salvar",
         "removalNote": "Não é possível recuperar esses itens. Esta limpeza abrange os itens que já ultrapassaram o novo prazo quando você salva.",
         "cleanup": {
           "audit_events": "A limpeza do histórico de auditoria ocorre a cada hora.",
-          "app_records": "A limpeza dos registros excluídos de apps ocorre a cada 10 minutos."
+          "app_records": "A limpeza dos registros excluídos de apps ocorre a cada 10 minutos.",
+          "sessions": "As pessoas que as usam precisarão entrar de novo."
         },
         "accounts": "O novo prazo vale para contas excluídas a partir de agora. Contas que já aguardam exclusão mantêm sua data.",
         "removed": {
@@ -209,7 +216,10 @@
           "audit_events_many": "{count} de eventos de auditoria seriam removidos.",
           "app_records_one": "Até {count} registro de app excluído seria removido.",
           "app_records_other": "Até {count} registros de app excluídos seriam removidos.",
-          "app_records_many": "Até {count} de registros de app excluídos seriam removidos."
+          "app_records_many": "Até {count} de registros de app excluídos seriam removidos.",
+          "sessions_one": "{count} sessão seria encerrada.",
+          "sessions_other": "{count} sessões seriam encerradas.",
+          "sessions_many": "{count} de sessões seriam encerradas."
         }
       },
       "mailPassword": {
@@ -366,6 +376,8 @@
         "record_max_kib": "O maior registro que uma coleção pode salvar, em KiB, de {min} a {max} (padrão: {kib}). Um registro maior é recusado.",
         "record_page_size": "O máximo de registros salvos que uma lista devolve de cada vez, de {min} a {max} (padrão: {records}).",
         "search_vector_cache": "Memória reservada para o cache da busca por significado (padrão: {size}). Com Desativado, o cache não é usado e as buscas leem do disco.",
+        "session_lifetime": "Por quanto tempo um acesso dura desde o momento em que foi feito, qualquer que seja o uso (padrão: {minutes} minutos, 30 dias). Reduzir encerra as sessões mais antigas na hora; nunca prolonga uma. Tokens de acesso não são sessões.",
+        "session_idle_timeout": "Por quanto tempo um acesso pode ficar sem uso antes de terminar (padrão: desativado). Reduzir encerra na hora as sessões ociosas há mais tempo. Tokens de acesso não são sessões.",
         "audit_retention": "Por quanto tempo os eventos de auditoria são mantidos (padrão: {days} dias); desativado os mantém por tempo indeterminado. Reduzir o prazo apaga eventos antigos definitivamente na limpeza.",
         "app_deleted_retention": "Por quanto tempo registros excluídos de apps podem ser restaurados (padrão: {days} dias); desativado os mantém por tempo indeterminado. A limpeza apaga definitivamente os registros vencidos e seu histórico.",
         "trusted_proxies": "Endereços dos proxies reversos cujos endereços de visitantes o servidor considera confiáveis. Uma lista ampla pode permitir falsificação; uma lista vazia atrás de um proxy faz visitantes parecerem compartilhar seu endereço.",

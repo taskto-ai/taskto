@@ -46,6 +46,19 @@ export function useValueWords(): (s: ServerSetting) => string | null {
       if (s.value === 'off') return t('settings.server.value.forever')
       if (/^\d+$/.test(s.value)) return f.number(Number(s.value), { style: 'unit', unit: 'day', unitDisplay: 'long' })
     }
+    if (kind === 'minutes') {
+      if (s.value === 'off') return t('settings.server.value.off')
+      if (/^\d+$/.test(s.value)) {
+        const minutes = Number(s.value)
+        const [value, unit] =
+          minutes % 1440 === 0
+            ? [minutes / 1440, 'day']
+            : minutes % 60 === 0
+              ? [minutes / 60, 'hour']
+              : [minutes, 'minute']
+        return f.number(value, { style: 'unit', unit, unitDisplay: 'long' })
+      }
+    }
     if (kind === 'choice' && CHOICES[s.name]?.includes(s.value)) return t(`settings.server.choice.${s.value}` as Key)
     if (kind === 'switch' && (s.value === 'true' || s.value === 'false')) {
       const on = s.name === PASSWORD_SWITCH ? s.value === 'false' : s.value === 'true'

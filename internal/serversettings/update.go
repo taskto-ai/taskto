@@ -247,6 +247,9 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 	if err := s.recordTransitions(ctx, tx, p.cuts); err != nil {
 		return List{}, nil, err
 	}
+	if err := endSessionsOver(ctx, tx, p, s.now()); err != nil {
+		return List{}, nil, err
+	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
 	for _, w := range p.writes {
 		if w.change.Value == nil {
@@ -271,8 +274,13 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 			details["from"], _ = p.before.cfg.Value(w.d.Flag)
 			details["to"], _ = p.after.cfg.Value(w.d.Flag)
 		}
+		action := audit.ServerSettingChanged
+		if slices.Contains(sessionSettings, w.d.Name) {
+			action = audit.SessionPolicyChanged
+			delete(details, "sealed")
+		}
 		err = audit.Record(ctx, tx, audit.Event{
-			Workspace: p.setup, Actor: actor, Action: audit.ServerSettingChanged,
+			Workspace: p.setup, Actor: actor, Action: action,
 			TargetType: audit.TargetWorkspace, Target: p.setup, Details: details,
 		})
 		if err != nil {
