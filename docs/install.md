@@ -1600,11 +1600,12 @@ in the backup taken before the purge, so a restore of that backup brings it back
 ## Deleting a workspace
 
 The server's operator can ask to delete a whole workspace ([API](api.md#deleting-a-workspace)), after typing its name and
-proving their password again (and a two-factor code when it is on). The operator must be an admin of that workspace, and the
-workspace the server was set up with can never be deleted. The request **suspends the workspace at once**: its members are
+proving their password again (and a two-factor code when it is on). The operator needs no membership in that workspace (Server
+admin lists every workspace), and the workspace the server was set up with can never be deleted. The request **suspends the workspace at once**: its members are
 refused in it (their accounts and their other workspaces are untouched), its access tokens stop working, its live streams
-end, its agents, routines and scheduled jobs are held (they wait, and run again if the request is cancelled, as a
-disabled account's do), and nothing but the operator's cancel and a workspace admin's [legal hold](api.md#legal-holds)
+and conversation streams end, nobody can join it by an invite, its agents (a running turn's tools too), routines, scheduled
+jobs and the apps' effects are held (they wait, and run again if the request is cancelled, as a disabled account's do),
+and its notifications are no longer rendered, pushed or mailed, and nothing but the operator's cancel and a workspace admin's [legal hold](api.md#legal-holds)
 works in it. The grace period is the same as for a shared space: 30 days unless you set `-space-deletion-days`
 (`TASKTO_SPACE_DELETION_DAYS`, `space_deletion_days`, 1 to 365; read at start, so a change needs a restart, and one pending
 request keeps the date it was given). The operator can cancel until the purge starts, which restores the workspace as it

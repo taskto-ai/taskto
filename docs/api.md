@@ -8988,23 +8988,31 @@ resumes where it stopped. The request itself stays as a ledger row.
 ## Deleting a workspace
 
 The server's operator can ask to delete a whole workspace. A request **suspends** the workspace and records the date from
-which a purge may start; the purge itself is a later change. All routes are for the server's operator with a browser
-session (not an access token), and the operator must be an admin of the workspace named in the path: `403 admin_only` for a
-member, `403 operator_only` for a workspace admin who isn't the operator (including an organization admin: the role grants
-nothing here), `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace. The
-workspace the server was set up with is refused with `409 workspace_deletion_setup`. Replies are never cached. These
-routes keep working while the workspace is suspended, since cancelling is how it comes back.
+which a purge may start; the purge itself is a later change. All routes are for the server's operator (an admin of the
+setup workspace, as for the other server admin routes) with a browser session, not an access token, and the operator needs
+no membership in the workspace named in the path: they may request, read and cancel the deletion of any workspace on the
+server except the setup workspace. `403 operator_only` for anyone else, including an admin of that workspace and an
+organization admin (the role grants nothing here), `403 token_refused` for an access token, `404 workspace_not_found` for a
+workspace that doesn't exist. The workspace the server was set up with is refused with `409 workspace_deletion_setup`.
+Replies are never cached. These routes keep working while the workspace is suspended, since cancelling is how it comes back.
 
 While a request is `requested` or `purging` the workspace is suspended, whatever the route or the credential:
 
-- every route of the workspace answers `403 workspace_suspended` to its members, admins and the operator alike (except the
-  routes of this section and of [legal holds](#legal-holds), so an admin can still place a hold, which stops the purge);
+- every route of the workspace answers `403 workspace_suspended` to its members and admins (except the routes of this
+  section, which the operator uses, and of [legal holds](#legal-holds), so an admin can still place a hold, which stops
+  the purge), and a notification of the workspace, read by its link (`GET /api/me/notifications/{notification}`), answers
+  the same;
+- nobody joins it: accepting an invite answers `403 workspace_suspended` (the invite stays pending) and a person signing in
+  with single sign-on is not added to it by an invite;
 - the workspace's access tokens, including assistant and audit tokens and the MCP endpoint, are invalid (`401
   token_invalid`) and work again after a cancel;
 - its spaces are unreadable (`404 space_not_found`) and its live streams end at once;
-- its agents are refused (conversations can't start and tools find no space), and its routines, reminders and other
-  scheduled jobs of people are held: they wait, with no failure and no lost run, and run again when the request is
-  cancelled;
+- its agents are refused (conversations can't start, a turn already running finds its tools refused, its conversations
+  can't be read and an open conversation stream ends at once, and tools find no space), and its routines, reminders,
+  scheduled app actions, the apps' effects and other scheduled jobs of people are held: they wait, with no failure and no
+  lost run, and run again when the request is cancelled;
+- its notifications are not rendered, pushed or mailed: a push or an instant mail of the workspace is dropped (both are
+  only a nudge that expires after an hour or a day, and the inbox keeps the notification), and a summary mail waits;
 - members' accounts, their sessions and their other workspaces are untouched, and `GET /api/me` still lists the workspace.
 
 A reply is the request:
@@ -9040,8 +9048,8 @@ transaction; a refused request changes nothing and records nothing.
 
 Body: `{"password": "…", "code": "…"}`, as above. Cancels the pending request, ends the suspension and answers `200` with it,
 `state` `cancelled`. `404 workspace_deletion_not_found` when no request is pending and `409 workspace_deletion_purging` once the
-purge has started. Any operator may cancel, not only the one who asked, and the cancel records who did. A legal hold doesn't
-stop a cancel.
+purge has started. Any operator may cancel, not only the one who asked and even after they have left the workspace, and
+the cancel records who did. A legal hold doesn't stop a cancel.
 
 The errors of these routes: `workspace_suspended` (`403`), `workspace_deletion_not_found` (`404`), `workspace_deletion_pending`
 (`409`), `workspace_deletion_name` (`400`), `workspace_deletion_identity` (`409`), `workspace_deletion_held` (`409`),
