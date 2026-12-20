@@ -2457,6 +2457,7 @@ export type RoutineRun = {
   conversation_id: number | null
   error_code: string
   note: string
+  refused_class: string
   started_at: string
   finished_at: string | null
 }

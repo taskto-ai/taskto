@@ -8,13 +8,14 @@ import {
   type Routine,
   type RoutineCheck,
   type RoutineFix,
+  type RoutineRun,
   type RoutineRuns,
   ws,
 } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
 import { requestId, sendMessage } from '../conversations/sendMessage'
 import { createConversation } from '../conversations/startConversation'
-import { type Key, useFormat, useT } from '../i18n'
+import { type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { browserLogin } from '../offline/pendingSignOut'
@@ -299,7 +300,10 @@ export function RoutineDetail({ workspace, id, backHref, onChanged }: Props) {
                   title={f.dateTime(run.started_at)}
                   detail={
                     <>
-                      {(run.state === 'failed' && codeText(run.error_code, undefined, '')) || run.note}
+                      {(run.state === 'failed' && codeText(run.error_code, refusedParams(run, t), '')) || run.note}
+                      {run.refused_class && run.error_code !== 'agent_approval_unavailable' && (
+                        <> {codeText('agent_approval_unavailable', refusedParams(run, t), '')}</>
+                      )}
                       {run.conversation_id && (
                         <>
                           {' '}
@@ -374,4 +378,10 @@ export function Retry({ message, onRetry }: { message: string; onRetry: () => vo
       {message}
     </Notice>
   )
+}
+
+function refusedParams(run: RoutineRun, t: T) {
+  return run.refused_class
+    ? { class: t(`settings.agentActivity.approvals.classes.${run.refused_class}` as Key) }
+    : undefined
 }
