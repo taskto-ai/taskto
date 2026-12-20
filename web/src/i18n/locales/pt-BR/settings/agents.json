@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "agents": {
+      "title": "Agentes",
+      "help": "Salve instruções para novas conversas. As orientações não alteram o acesso nem as permissões de ninguém.",
+      "personal": "Pessoal",
+      "team": "Equipe",
+      "teamName": "Equipe — {name}",
+      "company": "Empresa",
+      "userAudience": "Só você pode ver e usar estes agentes.",
+      "spaceAudience": "Quem pode ler este espaço pode ver e usar estes agentes.",
+      "workspaceAudience": "Todas as pessoas neste espaço de trabalho podem ver e usar estes agentes.",
+      "search": "Buscar agentes",
+      "empty": "Nenhum agente ainda.",
+      "noMatches": "Nenhum agente encontrado.",
+      "add": "Novo agente",
+      "edit": "Editar agente",
+      "save": "Salvar agente",
+      "remove": "Excluir agente",
+      "confirm": "Excluir {name}?",
+      "consequence": "As conversas existentes mantêm as instruções salvas. Você não pode desfazer a exclusão.",
+      "blank": "Começar em branco",
+      "pick": "Escolha um modelo e edite sua cópia antes de salvar ou escreva suas próprias instruções.",
+      "name": "Nome curto",
+      "description": "Descrição",
+      "icon": "Ícone",
+      "icons": {
+        "file": "Documento",
+        "conversations": "Conversa",
+        "shield": "Escudo",
+        "boards": "Quadro",
+        "clock": "Relógio"
+      },
+      "instructionsHint": "Use Markdown para definir o tom, as etapas e os limites. Até 16 KiB.",
+      "invalid": "Use texto válido sem caracteres de controle, com até 16 KiB.",
+      "all": "Todas as habilidades disponíveis",
+      "selected": "Somente as habilidades selecionadas",
+      "noSkills": "Nenhuma habilidade disponível selecionada.",
+      "missing": "Algumas habilidades salvas estão indisponíveis.",
+      "clear": "Remover habilidades indisponíveis",
+      "enabled": "Ativo",
+      "disabled": "Desativado",
+      "sales": {
+        "title": "Assistente de vendas",
+        "description": "Prepare uma proposta com base nas necessidades do cliente e nos preços que você informar.",
+        "instructions": "**Antes de fazer o orçamento**\n\nPergunte do que o cliente precisa. Use apenas preços e condições informados pela pessoa ou que você possa verificar em documentos acessíveis. Peça os dados que faltarem sobre quantidades, preços ou condições antes de calcular o orçamento.\n\n**Proposta**\n\nResuma a necessidade, o escopo e o que fica de fora. Mostre quantidades, preços unitários e total com a moeda. Termine com um próximo passo concreto."
+      },
+      "support": {
+        "title": "Atendimento ao cliente",
+        "description": "Resuma o problema e prepare uma resposta breve para o cliente.",
+        "instructions": "**Triagem**\n\nResuma o problema e seu impacto com base na mensagem do cliente. Siga o procedimento de atendimento disponível. Identifique o que falta e peça só os dados necessários.\n\n**Resposta**\n\nReconheça o problema e explique o próximo passo em linguagem simples. Encaminhe casos sem solução à equipe de atendimento com um resumo breve. Nunca prometa reembolso ou prazo."
+      },
+      "hr": {
+        "title": "Assistente de RH",
+        "description": "Explique uma política e indique quais dúvidas levar ao RH.",
+        "instructions": "**Dúvidas sobre políticas**\n\nResponda em linguagem simples. Cite a seção relevante de uma política que você possa ler ou que a pessoa tenha fornecido. Se a política faltar ou não for clara, indique o que é incerto e peça o trecho relevante.\n\nEncaminhe exceções individuais ao RH. Evite pedir dados pessoais desnecessários."
+      },
+      "project": {
+        "title": "Gerente de projetos",
+        "description": "Transforme anotações ou atualizações do quadro em um relatório do projeto.",
+        "instructions": "**Relatório do projeto**\n\nUse as anotações fornecidas ou um quadro acessível. Peça anotações se não tiver nenhuma dessas fontes. Resuma o progresso, os impedimentos e as próximas ações.\n\nSepare as tarefas atribuídas das sugestões. Inclua responsáveis e datas apenas quando houver confirmação. Pergunte antes de alterar um quadro, atribuir tarefas ou enviar uma atualização."
+      },
+      "personalPlan": {
+        "title": "Assistente pessoal",
+        "description": "Monte um plano curto com suas prioridades e seus prazos.",
+        "instructions": "**Planejamento**\n\nPergunte sobre prioridades, tempo disponível e restrições. Se houver conflito entre prazos, pergunte qual tem prioridade. Transforme as respostas em um plano curto e realista com uma primeira ação clara.\n\nAdapte o estilo e o nível de detalhe às preferências da pessoa. Peça confirmação antes de enviar qualquer coisa."
+      },
+      "length": "Use de 1 a {max} caracteres."
+    }
+  }
+}
