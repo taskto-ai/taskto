@@ -66,6 +66,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	mux.Handle("PUT "+base+"/people/{user}", admin(s.handleSet(true)))
 	mux.Handle("DELETE "+base+"/people/{user}", admin(s.handleClear(true)))
 	mux.Handle("GET "+base+"/me", accounts.RequireMember(http.HandlerFunc(s.handleMine)))
+	s.groupRoutes(mux, accounts, base+"/groups")
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
