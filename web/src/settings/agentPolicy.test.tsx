@@ -21,6 +21,7 @@ const member: Workspace = { id: 1, name: 'Home', role: 'member' }
 const policy: AgentPolicy = {
   version: 3,
   denied_classes: ['external'],
+  approval_classes: ['browser'],
   allowed_models: ['acme/small', 'cli-claude/default'],
   deny_personal_providers: true,
   deny_personal_cli_logins: false,
@@ -83,6 +84,7 @@ test('saving sends the version and every field, keeps the listed spaces, and sho
   expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
     version: 3,
     denied_classes: ['write'],
+    approval_classes: ['browser'],
     allowed_models: ['acme/large'],
     deny_personal_providers: true,
     deny_personal_cli_logins: false,

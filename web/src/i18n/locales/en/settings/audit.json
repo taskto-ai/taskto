@@ -352,6 +352,7 @@
         "owner_may": "The owner may",
         "never": "Never",
         "denied_classes": "Tool classes denied",
+        "approval_classes": "Tool classes that need approval",
         "allowed_models": "Models allowed",
         "deny_personal_providers": "Personal AI service accounts denied",
         "deny_personal_cli_logins": "Personal coding agent sign-ins denied",

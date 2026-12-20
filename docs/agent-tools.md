@@ -23,6 +23,13 @@ MCP server lists them from there (`agenttools.Definitions`), read-only ones with
 tools again after a crash (`replay: 'safe'`), and never a write. Change a tool in
 `tools.json`, then run `go generate`.
 
+`no_approval` marks a tool that a workspace's [approval classes](agent-policy.md#approval-classes)
+never apply to: `ask_question` and `request_secret`, which only put a question to the
+conversation's owner, so requiring the owner's approval of them would wait for an answer to
+the question that asks for it. A test lists the flagged tools, so a new one can't be added by
+accident. Every other tool of an approvable class is refused with `agent_approval_unavailable`
+while its class needs approval, until the surface it is called through handles approvals.
+
 What the framework does with a server tool that a crash interrupted is tested against the
 real sidecar (`TestAnInterruptedServerToolIsRunAgainOnlyWhenItIsReadOnly`, `make agent-it`):
 the sidecar is killed while the call is in flight on the tools socket and started again.
@@ -35,7 +42,6 @@ the framework; whether it ran is decided by the server's own state. The store th
 agent's mandatory approvals will use (`internal/toolapproval`) relies on this: an approval is
 marked used before the tool runs, so the model's retry after an interruption is asked again
 instead of running twice.
-
 ## The channel
 
 - **An owner-only socket, for the sidecar only.** The supervisor (`agentrt`,

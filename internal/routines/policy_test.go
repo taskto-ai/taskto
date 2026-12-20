@@ -21,7 +21,7 @@ func (w *runWorld) allowOnly(workspace, admin int64, models ...string) {
 	spaces := []agentpolicy.SpaceRef{}
 	version := int64(0)
 	if _, _, err := service.Save(context.Background(), workspace, admin, agentpolicy.Update{
-		Version: &version, DeniedClasses: &none, AllowedModels: &models, DenyPersonalProviders: &off, DenyPersonalCLILogins: &off, AllowAll: &never, DeniedSpaces: &spaces,
+		Version: &version, DeniedClasses: &none, ApprovalClasses: &none, AllowedModels: &models, DenyPersonalProviders: &off, DenyPersonalCLILogins: &off, AllowAll: &never, DeniedSpaces: &spaces,
 	}); err != nil {
 		w.t.Fatal(err)
 	}

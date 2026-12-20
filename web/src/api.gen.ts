@@ -40,6 +40,7 @@ export type AgentActivity = {
 export type AgentPolicy = {
   version: number
   denied_classes: string[]
+  approval_classes: string[]
   allowed_models: string[]
   deny_personal_providers: boolean
   deny_personal_cli_logins: boolean

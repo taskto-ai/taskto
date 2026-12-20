@@ -28,6 +28,15 @@ func toolDenied(class Class) *Refusal {
 	}
 }
 
+func approvalUnavailable(class Class) *Refusal {
+	return &Refusal{
+		Status:  http.StatusForbidden,
+		Code:    apierr.CodeAgentApprovalUnavailable,
+		Message: "this workspace's agent policy requires approval for " + string(class) + " tools, which this way of calling them can't ask for",
+		Params:  apierr.Params{"class": string(class)},
+	}
+}
+
 func spaceDenied() *Refusal {
 	return &Refusal{
 		Status:  http.StatusForbidden,
@@ -82,10 +91,10 @@ func (s *Service) readableSpaces(ctx context.Context, c Caller) ([]access.Space,
 }
 
 func (s *Service) AdmitClass(ctx context.Context, workspace, user int64, class Class) error {
-	return AdmitToolClass(ctx, s.o.Policy, workspace, user, class)
+	return AdmitToolClass(ctx, s.o.Policy, workspace, user, class, false)
 }
 
-func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace, user int64, class Class) error {
+func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace, user int64, class Class, noApproval bool) error {
 	if gate == nil {
 		return fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
 	}
@@ -97,7 +106,19 @@ func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace, user 
 		agentpolicy.Refused(ctx, gate, workspace, user, d.Reason)
 		return toolDenied(class)
 	}
+	if d.NeedsApproval && !noApproval {
+		return approvalUnavailable(class)
+	}
 	return nil
+}
+
+func noApproval(name string) bool {
+	for _, d := range Definitions() {
+		if d.Name == name {
+			return d.NoApproval
+		}
+	}
+	return false
 }
 
 func (s *Service) admitTool(ctx context.Context, c Caller, name string) error {
@@ -105,7 +126,7 @@ func (s *Service) admitTool(ctx context.Context, c Caller, name string) error {
 	if !ok {
 		return &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
 	}
-	return s.AdmitClass(ctx, c.Workspace, c.User, class)
+	return AdmitToolClass(ctx, s.o.Policy, c.Workspace, c.User, class, noApproval(name))
 }
 
 func (s *Service) DeniedClasses(ctx context.Context, workspace int64) ([]Class, error) {

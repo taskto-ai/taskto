@@ -34,6 +34,11 @@ func AllDenials(t testing.TB, db *sql.DB) int64 {
 
 func Put(t testing.TB, svc *agentpolicy.Service, workspace, admin int64, deniedClasses []string, allowAll string) {
 	t.Helper()
+	PutApprovals(t, svc, workspace, admin, deniedClasses, nil, allowAll)
+}
+
+func PutApprovals(t testing.TB, svc *agentpolicy.Service, workspace, admin int64, deniedClasses, approvalClasses []string, allowAll string) {
+	t.Helper()
 	ctx := context.Background()
 	current, err := svc.Get(ctx, workspace)
 	if err != nil {
@@ -43,8 +48,11 @@ func Put(t testing.TB, svc *agentpolicy.Service, workspace, admin int64, deniedC
 	if deniedClasses == nil {
 		deniedClasses = []string{}
 	}
+	if approvalClasses == nil {
+		approvalClasses = []string{}
+	}
 	if _, _, err := svc.Save(ctx, workspace, admin, agentpolicy.Update{
-		Version: &current.Version, DeniedClasses: &deniedClasses, AllowedModels: &models, DenyPersonalProviders: &providers,
+		Version: &current.Version, DeniedClasses: &deniedClasses, ApprovalClasses: &approvalClasses, AllowedModels: &models, DenyPersonalProviders: &providers,
 		DenyPersonalCLILogins: &logins, AllowAll: &allowAll, DeniedSpaces: &spaces,
 	}); err != nil {
 		t.Fatal(err)
@@ -67,7 +75,7 @@ func PutDeniedSpaces(t testing.TB, db *sql.DB, svc *agentpolicy.Service, workspa
 		refs = append(refs, agentpolicy.SpaceRef{ID: id, Generation: generation})
 	}
 	if _, _, err := svc.Save(ctx, workspace, admin, agentpolicy.Update{
-		Version: &current.Version, DeniedClasses: &current.DeniedClasses, AllowedModels: &current.AllowedModels,
+		Version: &current.Version, DeniedClasses: &current.DeniedClasses, ApprovalClasses: &current.ApprovalClasses, AllowedModels: &current.AllowedModels,
 		DenyPersonalProviders: &current.DenyPersonalProviders, DenyPersonalCLILogins: &current.DenyPersonalCLILogins,
 		AllowAll: &current.AllowAll, DeniedSpaces: &refs,
 	}); err != nil {

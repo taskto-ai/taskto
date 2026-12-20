@@ -19,7 +19,7 @@ func (s *stack) agentPolicyPath(ws int64) string {
 
 func agentPolicyBody(version int, mod func(map[string]any)) map[string]any {
 	body := map[string]any{
-		"version": version, "denied_classes": []string{}, "allowed_models": []string{}, "deny_personal_providers": false,
+		"version": version, "denied_classes": []string{}, "approval_classes": []string{}, "allowed_models": []string{}, "deny_personal_providers": false,
 		"deny_personal_cli_logins": false, "allow_all": "owner_may", "denied_spaces": []map[string]int64{},
 	}
 	if mod != nil {
@@ -84,7 +84,7 @@ func TestAnAdminReadsAndWritesTheAgentPolicyAndItIsAudited(t *testing.T) {
 	if code != http.StatusOK || empty["version"] != float64(0) || empty["allow_all"] != "owner_may" || empty["updated_at"] != nil {
 		t.Fatalf("no policy = %d %v", code, empty)
 	}
-	for _, list := range []string{"denied_classes", "allowed_models", "denied_spaces"} {
+	for _, list := range []string{"denied_classes", "approval_classes", "allowed_models", "denied_spaces"} {
 		if got, ok := empty[list].([]any); !ok || len(got) != 0 {
 			t.Fatalf("%s = %v", list, empty[list])
 		}
@@ -92,6 +92,7 @@ func TestAnAdminReadsAndWritesTheAgentPolicyAndItIsAudited(t *testing.T) {
 
 	code, saved := s.browser(s.alice.cookie, http.MethodPut, path, agentPolicyBody(0, func(b map[string]any) {
 		b["denied_classes"] = []string{"destructive", "computer"}
+		b["approval_classes"] = []string{"write", "browser", "write"}
 		b["allowed_models"] = []string{"team/fast"}
 		b["deny_personal_cli_logins"] = true
 		b["allow_all"] = "never"
@@ -100,7 +101,7 @@ func TestAnAdminReadsAndWritesTheAgentPolicyAndItIsAudited(t *testing.T) {
 	if code != http.StatusOK || saved["version"] != float64(1) || saved["updated_at"] == nil || saved["allow_all"] != "never" || saved["deny_personal_cli_logins"] != true {
 		t.Fatalf("saved = %d %v", code, saved)
 	}
-	if got := fmt.Sprint(saved["denied_classes"], saved["allowed_models"], saved["denied_spaces"]); got != fmt.Sprint([]any{"computer", "destructive"}, []any{"team/fast"}, []any{map[string]any{"id": float64(s.secret), "generation": float64(s.spaceRef(s.secret)["generation"])}}) {
+	if got := fmt.Sprint(saved["denied_classes"], saved["approval_classes"], saved["allowed_models"], saved["denied_spaces"]); got != fmt.Sprint([]any{"computer", "destructive"}, []any{"browser", "write"}, []any{"team/fast"}, []any{map[string]any{"id": float64(s.secret), "generation": float64(s.spaceRef(s.secret)["generation"])}}) {
 		t.Fatalf("lists = %s", got)
 	}
 	code, again := s.browser(s.alice.cookie, http.MethodGet, path, nil)
@@ -115,8 +116,11 @@ func TestAnAdminReadsAndWritesTheAgentPolicyAndItIsAudited(t *testing.T) {
 	}
 	var details map[string]any
 	_ = json.Unmarshal([]byte(raw), &details)
-	if actor != s.alice.id || target != s.one || details["version"] != float64(1) || fmt.Sprint(details["fields"]) != "[denied_classes allowed_models deny_personal_cli_logins allow_all denied_spaces]" {
+	if actor != s.alice.id || target != s.one || details["version"] != float64(1) || fmt.Sprint(details["fields"]) != "[denied_classes approval_classes allowed_models deny_personal_cli_logins allow_all denied_spaces]" {
 		t.Fatalf("event = %d %d %s", actor, target, raw)
+	}
+	if _, there := details["approval_classes"]; there {
+		t.Fatalf("the audit event carries the approval classes' values: %s", raw)
 	}
 	if _, there := details["allowed_models"].(string); there || details["allowed_models"] != float64(1) {
 		t.Fatalf("the audit event carries the models' names: %s", raw)
@@ -125,6 +129,7 @@ func TestAnAdminReadsAndWritesTheAgentPolicyAndItIsAudited(t *testing.T) {
 
 	if code, same := s.browser(s.alice.cookie, http.MethodPut, path, agentPolicyBody(1, func(b map[string]any) {
 		b["denied_classes"] = []string{"computer", "destructive"}
+		b["approval_classes"] = []string{"browser", "write"}
 		b["allowed_models"] = []string{"team/fast"}
 		b["deny_personal_cli_logins"] = true
 		b["allow_all"] = "never"
@@ -154,9 +159,10 @@ func TestAnInvalidAgentPolicyIs400WithAReasonAndRecordsNothing(t *testing.T) {
 	s := newStack(t)
 	path := s.agentPolicyPath(s.one)
 	for reason, mod := range map[string]func(map[string]any){
-		"unknown_class": func(b map[string]any) { b["denied_classes"] = []string{"magic"} },
-		"model":         func(b map[string]any) { b["allowed_models"] = []string{""} },
-		"allow_all":     func(b map[string]any) { b["allow_all"] = "maybe" },
+		"unknown_class":  func(b map[string]any) { b["denied_classes"] = []string{"magic"} },
+		"approval_class": func(b map[string]any) { b["approval_classes"] = []string{"read"} },
+		"model":          func(b map[string]any) { b["allowed_models"] = []string{""} },
+		"allow_all":      func(b map[string]any) { b["allow_all"] = "maybe" },
 		"space_changed": func(b map[string]any) {
 			ref := s.spaceRef(s.secret)
 			ref["generation"]++
@@ -170,6 +176,9 @@ func TestAnInvalidAgentPolicyIs400WithAReasonAndRecordsNothing(t *testing.T) {
 		if code != http.StatusBadRequest || got["code"] != "agent_policy_invalid" || params["reason"] != reason {
 			t.Errorf("%s = %d %v", reason, code, got)
 		}
+	}
+	if code, got := s.browser(s.alice.cookie, http.MethodPut, path, agentPolicyBody(0, func(b map[string]any) { delete(b, "approval_classes") })); code != http.StatusBadRequest || fmt.Sprint(got["params"]) != "map[reason:missing_field]" {
+		t.Errorf("a body without approval_classes = %d %v", code, got)
 	}
 	s.refused(s.alice.cookie, http.MethodPut, path, agentPolicyBody(0, func(b map[string]any) { b["surprise"] = true }), http.StatusBadRequest, "invalid_json")
 	if got := s.scalar(`SELECT count(*) FROM agent_policies`) + s.agentPolicyEvents(); got != 0 {
