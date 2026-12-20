@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
@@ -189,16 +190,80 @@ func TestCountingAndEndingTheTokensACapCutsOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := EndAccessTokensOutside(ctx, tx, 0, e.now); err != nil {
+	if err := EndAccessTokensOutside(ctx, tx, []time.Duration{0}, e.now); err != nil {
 		t.Fatal(err)
 	}
-	if err := EndAccessTokensOutside(ctx, tx, 4*day, e.now); err != nil {
+	if err := EndAccessTokensOutside(ctx, tx, []time.Duration{0, 4 * day, 9 * day}, e.now); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
+	if e.tokenCount() != 2 {
+		t.Fatalf("%d tokens left, want the expired one and the one made three days after the first", e.tokenCount())
+	}
+}
+
+func (e *env) scopedToken(c *client, ws int64) (string, Token) {
+	e.t.Helper()
+	rec := c.do(http.MethodPost, e.tokensPath(ws), map[string]any{"name": "reader", "read_conversations": true})
+	expect(e.t, rec, http.StatusCreated)
+	raw := decode[struct {
+		Token string `json:"token"`
+	}](e.t, rec).Token
+	_, token, err := e.svc.LookupToken(context.Background(), raw)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return raw, token
+}
+
+func TestATokenOlderThanTheCapCannotReadConversationsOrActAsAnAssistant(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, ws := e.setup()
+	user := e.userID(owner)
+	_, token := e.scopedToken(owner, ws)
+	ctx := context.Background()
+	client := AssistantClient{Accounts: e.svc, User: user, Token: token}
+	if allowed, err := e.svc.CanReadConversations(ctx, user, token); err != nil || !allowed {
+		t.Fatalf("with no cap: %v, %v", allowed, err)
+	}
+	if err := client.Check(ctx, nil); err != nil {
+		t.Fatalf("with no cap: %v", err)
+	}
+
+	e.advance(40 * day)
+	e.svc.SetAccessTokenMaxAge(30 * day)
+	if allowed, err := e.svc.CanReadConversations(ctx, user, token); err != nil || allowed {
+		t.Fatalf("an over-cap token may read conversations: %v, %v", allowed, err)
+	}
+	if err := client.Check(ctx, nil); !errors.Is(err, ErrTokenInvalid) {
+		t.Fatalf("an over-cap token passed the assistant check: %v", err)
+	}
+
+	e.svc.SetAccessTokenMaxAge(60 * day)
+	if allowed, err := e.svc.CanReadConversations(ctx, user, token); err != nil || !allowed {
+		t.Fatalf("within a longer cap: %v, %v", allowed, err)
+	}
+	if err := client.Check(ctx, nil); err != nil {
+		t.Fatalf("within a longer cap: %v", err)
+	}
+}
+
+func TestAnOverCapTokenIsNotListedAndMakingANewOneFreesItsRow(t *testing.T) {
+	e := newEnv(t, Options{})
+	owner, ws := e.setup()
+	e.tokenWithExpiry(owner, ws, nil)
+	e.advance(40 * day)
+	e.svc.SetAccessTokenMaxAge(30 * day)
+	owner = e.loginAs("owner@example.com", ownerPassword, firefoxMac)
+	list := decode[TokenList](t, owner.do(http.MethodGet, e.tokensPath(ws), nil))
+	if len(list.Tokens) != 0 || e.tokenCount() != 1 {
+		t.Fatalf("listed %d, stored %d", len(list.Tokens), e.tokenCount())
+	}
+	soon := e.now.Add(day)
+	e.tokenWithExpiry(owner, ws, &soon)
 	if e.tokenCount() != 1 {
-		t.Fatalf("%d tokens left, want only the one made three days after the first", e.tokenCount())
+		t.Fatalf("%d tokens stored, want only the new one", e.tokenCount())
 	}
 }

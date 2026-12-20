@@ -30,5 +30,5 @@ func endAccessTokensOver(ctx context.Context, tx *sql.Tx, p plan, now time.Time)
 	if !slices.ContainsFunc(p.writes, func(w write) bool { return w.d.Name == tokenSetting }) {
 		return nil
 	}
-	return auth.EndAccessTokensOutside(ctx, tx, p.after.cfg.AccessTokenMaxAge(), now)
+	return auth.EndAccessTokensOutside(ctx, tx, []time.Duration{p.before.cfg.AccessTokenMaxAge(), p.after.cfg.AccessTokenMaxAge()}, now)
 }

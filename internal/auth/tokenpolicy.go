@@ -46,17 +46,26 @@ func (s *Service) checkTokenExpiry(expires *string, now time.Time) error {
 	return nil
 }
 
+const tokensPastCap = `FROM access_tokens WHERE (expires_at IS NULL OR expires_at > ?) AND created_at <= ?`
+
 func CountAccessTokensBefore(ctx context.Context, q retention.Counter, cutoff time.Time, now time.Time) (int64, error) {
 	var n int64
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM access_tokens WHERE (expires_at IS NULL OR expires_at > ?) AND created_at <= ?`,
-		stamp(now), stamp(cutoff)).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT count(*) `+tokensPastCap, stamp(now), stamp(cutoff)).Scan(&n)
 	return n, err
 }
 
-func EndAccessTokensOutside(ctx context.Context, tx *sql.Tx, maxAge time.Duration, now time.Time) error {
-	if maxAge <= 0 {
+func EndAccessTokensOutside(ctx context.Context, tx *sql.Tx, caps []time.Duration, now time.Time) error {
+	shortest := time.Duration(0)
+	for _, c := range caps {
+		if c > 0 && (shortest == 0 || c < shortest) {
+			shortest = c
+		}
+	}
+	if shortest == 0 {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM access_tokens WHERE created_at <= ?`, stamp(now.Add(-maxAge)))
+	_, err := tx.ExecContext(ctx, `DELETE `+tokensPastCap, stamp(now), stamp(now.Add(-shortest)))
 	return err
 }
+
+func (s *Service) AccessTokenMaxAge() time.Duration { return s.accessTokenMaxAge() }

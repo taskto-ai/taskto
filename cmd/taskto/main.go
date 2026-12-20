@@ -634,6 +634,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			consumers := liveConsumers
 			consumers.Knowledge, consumers.Quota, consumers.Notifications, consumers.Accounts, consumers.Grace = kb, quotas, notifier, svc, svc
 			consumers.Sessions, consumers.Tokens = svc, svc
+			notifier.SetTokenCap(svc.AccessTokenMaxAge)
 			settings.BindLive(consumers)
 		},
 		Notifications:     notifier,

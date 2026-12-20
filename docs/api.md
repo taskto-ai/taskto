@@ -1712,7 +1712,7 @@ tokens themselves:
 
 `last_used_at` is updated at most once a minute; `null` if never used. The reply also has
 `max_days`: the operator's [access token cap](install.md#access-token-lifetime) in days, or `null`
-while there is none, which the web app's form shows.
+while there is none, which the web app's form shows; with a cap set, tokens older than it are not listed.
 
 ### `POST /api/workspaces/{workspace}/tokens`
 
@@ -7769,7 +7769,7 @@ connections, integration traffic and gallery once.
 **Access token cap.** `access_token_max_days` (1 to 365, or `off`, the default) is a live setting of the sign-in group,
 changed by the operator only. Making it shorter (a lower number, or a number from `off`; a clear counts by its
 default) needs the `receipts` of the preview, with `removals` of unit `access_tokens`: the tokens it would end (not yet
-expired and created longer ago than the new cap). Saving deletes those tokens in the same transaction, records one
+expired and created longer ago than the new cap). Every save of this setting deletes, in the same transaction, the tokens not yet expired and created longer ago than the shortest of the old and the new cap, so tokens an earlier cap refused never come back when it is raised or turned off (that needs no receipt: they were already refused), records one
 `server_setting_changed` event (`setting`, `from`, `to`; none for a refused request), and applies the cap to the
 running server at once. A value outside the range is `400` `server_setting_invalid` `rejected`. What the cap does to a
 token's creation and use is under [Tokens](#tokens).

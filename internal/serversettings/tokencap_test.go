@@ -102,8 +102,8 @@ func TestAConfirmedTokenCapEndsTheOlderTokensAndIsAudited(t *testing.T) {
 	if _, err := s.ApplyReceipts(ctx, w.op, cap90, []Receipt{good}); err != nil {
 		t.Fatal(err)
 	}
-	if w.tokens() != 1 {
-		t.Fatalf("%d tokens are left, want the 1 younger than 90 days", w.tokens())
+	if w.tokens() != 2 {
+		t.Fatalf("%d tokens are left, want the 1 younger than 90 days and the 1 that had already expired", w.tokens())
 	}
 	if w.tokenEvents() != 1 || w.events() != 1 {
 		t.Fatalf("%d token events, %d generic ones", w.tokenEvents(), w.events())
@@ -124,10 +124,36 @@ func TestAConfirmedTokenCapEndsTheOlderTokensAndIsAudited(t *testing.T) {
 	if err := s.Update(ctx, w.op, []Change{Set("access_token_max_days", "off")}); err != nil {
 		t.Fatalf("off needs no receipt: %v", err)
 	}
-	if w.tokens() != 1 || w.tokenEvents() != 3 {
+	if w.tokens() != 2 || w.tokenEvents() != 3 {
 		t.Fatalf("raising changed %d tokens, %d events", w.tokens(), w.tokenEvents())
 	}
 	wantReceiptRefusal(t, s.Update(ctx, w.op, []Change{Set("access_token_max_days", "365")}), "access_token_max_days", 0)
+}
+
+func TestATokenTheCapAlreadyRefusedIsDeletedWhenTheCapIsRaisedOrTurnedOff(t *testing.T) {
+	for name, next := range map[string]string{"raised": "365", "off": "off"} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			s := w.production(host(t, nil, nil))
+			ctx := context.Background()
+			cap30 := []Change{Set("access_token_max_days", "30")}
+			good := receiptOf(t, w.preview(s, cap30...), "access_token_max_days")
+			if _, err := s.ApplyReceipts(ctx, w.op, cap30, []Receipt{good}); err != nil {
+				t.Fatal(err)
+			}
+			w.tokenAt(w.member, savedAt.Add(-10*day), nil)
+			w.tokenAt(w.member, savedAt.Add(-31*day), nil)
+			if err := s.Update(ctx, w.op, []Change{Set("access_token_max_days", next)}); err != nil {
+				t.Fatalf("needs no receipt: %v", err)
+			}
+			if got := w.tokens(); got != 1 {
+				t.Fatalf("%d tokens are left, want only the one younger than the old cap", got)
+			}
+			if got := w.count(`SELECT count(*) FROM access_tokens WHERE created_at <= ?`, savedAt.Add(-30*day).UTC().Format(sessionStamp)); got != 0 {
+				t.Fatalf("%d tokens the old cap had ended are back", got)
+			}
+		})
+	}
 }
 
 func TestOnlyTheOperatorMayChangeTheTokenCap(t *testing.T) {

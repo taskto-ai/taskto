@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentpolicy/policytest"
@@ -104,6 +105,58 @@ func (s *stack) makeAssistant(mode string) (string, map[string]any) {
 		s.t.Fatalf("%d %v", code, made)
 	}
 	return made["token"].(string), made
+}
+
+func TestAnAssistantRequestOfATokenPastTheCapIsNotShownInTheInbox(t *testing.T) {
+	var notifier *notifications.Service
+	rt := &assistantRuntime{}
+	s := newStackDB(t, func(o *Options, db *sql.DB) {
+		svc := conversations.New(db, func(context.Context) (conversations.Runtime, error) { return rt, nil })
+		svc.SetCapabilities(func(int64, int64) string { return "" })
+		svc.SetPolicy(policytest.Recording(db))
+		svc.SetBudgets(budgets.New(db, usageprices.New(db)))
+		o.Conversations = svc
+		o.Tools.SetConversations(svc)
+		o.Search.SetConversations(svc)
+		key, err := serverkey.Load(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.Notifications, err = notifications.New(t.Context(), db, access.New(db, nil), notifications.Options{Key: key})
+		if err != nil {
+			t.Fatal(err)
+		}
+		notifier = o.Notifications
+		t.Cleanup(func() { _ = svc.Close(context.Background()) })
+	})
+	raw, made := s.makeAssistant("ask")
+	s.toolOK(raw, "open_conversation", map[string]any{"prompt": "review me", "title": "A task"})
+	inbox := func() int {
+		t.Helper()
+		code, items := s.browser(s.alice.cookie, "GET", fmt.Sprintf("/api/workspaces/%d/notifications", s.one), nil)
+		if code != 200 {
+			t.Fatalf("%d %v", code, items)
+		}
+		n := 0
+		for _, item := range items["notifications"].([]any) {
+			if item.(map[string]any)["kind"] == "assistant_request" {
+				n++
+			}
+		}
+		return n
+	}
+	notifier.SetTokenCap(func() time.Duration { return 30 * 24 * time.Hour })
+	if inbox() != 1 {
+		t.Fatal("a token within the cap hid its request")
+	}
+	s.ageToken(made, 40)
+	if inbox() != 0 {
+		t.Fatal("a token past the cap still shows its request")
+	}
+	notifier.SetTokenCap(func() time.Duration { return 0 })
+	if inbox() != 1 {
+		t.Fatal("with no cap the request is hidden")
+	}
 }
 
 func TestAssistantAskAcceptAndFollowUp(t *testing.T) {

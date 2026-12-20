@@ -281,7 +281,7 @@ function CreateToken({
     e.preventDefault()
     if (action.busy) return
     const expires_at = days
-      ? new Date(Date.now() + Number(days) * 86_400_000 - (Number(days) === maxDays ? 60_000 : 0)).toISOString()
+      ? new Date(Date.now() + Number(days) * 86_400_000 - (Number(days) === maxDays ? 300_000 : 0)).toISOString()
       : undefined
     let made: Made | undefined
     const ok = await action.run(async () => {

@@ -342,6 +342,9 @@ func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, nam
 				return errAuditReadAdmin
 			}
 		}
+		if err := EndAccessTokensOutside(ctx, tx, []time.Duration{s.accessTokenMaxAge()}, now); err != nil {
+			return err
+		}
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM access_tokens WHERE workspace_id = ? AND user_id = ?`,
 			workspaceID, userID).Scan(&n); err != nil {
@@ -376,7 +379,7 @@ func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, nam
 func (s *Service) tokensOf(ctx context.Context, workspaceID, userID int64) ([]Token, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, workspace_id, name, created_at, expires_at, last_used_at, read_conversations, audit_read, scope_revision, assistant
-		FROM access_tokens WHERE workspace_id = ? AND user_id = ? ORDER BY id`, workspaceID, userID)
+		FROM access_tokens WHERE workspace_id = ? AND user_id = ? AND created_at > ? ORDER BY id`, workspaceID, userID, s.liveTokenArgs(s.now())[1])
 	if err != nil {
 		return nil, err
 	}
