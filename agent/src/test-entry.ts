@@ -24,6 +24,9 @@ testHooks.extraToolSpecs = [
   },
 ]
 
+const approvalPollMs = Number(process.env.TASKTO_AGENT_TEST_APPROVAL_POLL_MS ?? 0)
+if (approvalPollMs > 0) testHooks.approvalPollMs = approvalPollMs
+
 const walBusyMs = Number(process.env.TASKTO_AGENT_TEST_WAL_BUSY_MS ?? 0)
 const walBusyWhileFile = process.env.TASKTO_AGENT_TEST_WAL_BUSY_WHILE_FILE
 if (walBusyMs > 0) {

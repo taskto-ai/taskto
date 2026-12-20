@@ -606,7 +606,8 @@ read again around the call), `Retire` and `Expire`, and an `Ask` of a call the o
 (`answered_at`, migration 0340, which the database insists on for every answer and keeps within the question's life; `held_at`
 marks the first refusal, so the decision is counted once) is refused instead of being a new question, and a trigger deletes a conversation's rows when it is archived, trashed, held, shared
 with a participant or deleted, or its owner is disabled or leaves the workspace. The built-in
-agent's chat (`internal/agenttools/approval.go`) asks, claims and rechecks through it; nothing lists or answers the
+agent's chat (`internal/agenttools/approval.go`) asks, claims and rechecks through it; the sidecar waits for the answer
+(`internal/agenttools/approval_state.go`, [agent-tools.md](agent-tools.md#a-call-that-needs-the-owner)); nothing lists or answers the
 questions yet.
 
 ### Cleanup of child conversations

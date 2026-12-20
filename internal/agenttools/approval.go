@@ -20,6 +20,7 @@ type approvalStore interface {
 	Use(ctx context.Context, c toolapproval.Call) (string, error)
 	Ask(ctx context.Context, c toolapproval.Call) (toolapproval.Question, error)
 	Holds(ctx context.Context, id string, c toolapproval.Call, sameTargets bool) error
+	State(ctx context.Context, workspace, user, conversation int64, id string) (toolapproval.State, error)
 }
 
 type approvalEvent func(*agentactivity.Service, context.Context, int64, int64, string) error

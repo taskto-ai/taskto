@@ -45,6 +45,48 @@ the framework; whether it ran is decided by the server's own state. The store th
 agent's mandatory approvals will use (`internal/toolapproval`) relies on this: an approval is
 marked used before the tool runs, so the model's retry after an interruption is asked again
 instead of running twice.
+
+### A call that needs the owner
+
+When the server refuses a call with `409 agent_tool_approval` ([agent-policy.md](agent-policy.md#the-built-in-agents-chat)),
+the sidecar's tool wrapper (`serverTool`, `agent/src/taskto-tools.ts`) does not hand that refusal to the model at once: it waits
+for the owner, so the turn goes on instead of ending with "waiting for your approval" and needing a second message. The wrapper
+is a waiting mechanism and never an authority. It keeps no approval, decides nothing, and sends no id on the repeated call: the
+server finds and claims the `allowed` row by what the call is, so a wrapper that repeats a call can't make the server run
+anything it would not run for the model's own repeat.
+
+- **The poll.** `GET /approvals/{id}` on the tools socket (the id is the refusal's `params.id`), with the conversation's
+  capability like a tool call, answers `{"state": …}` and nothing else, never the tool, its arguments, the summary or the
+  class: `pending`, `allowed`, `denied`, `expired` or `gone` (the call was claimed already). It reads and writes nothing
+  and counts nothing. A capability of another conversation, another person's or another workspace's, an id nobody made and a
+  row that no longer exists all get the same `404`, so a poll learns nothing of an approval that is not its own; a
+  conversation that is archived, shared or whose owner left is refused as a tool call is. Each poll takes the conversation's
+  `Gate` (weight 1) for its own duration only, so a sharing change or a shutdown never waits for a wait, and a poll that
+  meets a change in progress answers after it.
+- **The wait.** The wrapper polls every 3 seconds, each poll a short request of its own (the 60 second limit of a call is not
+  touched), with the turn's abort signal: a Stop ends the wait at once, the next poll is never sent and the turn ends as it
+  does for any stopped tool. The conversation is "running" meanwhile, and the owner sees the question. At most 20 minutes, the
+  life of an approval; after that the first refusal goes to the model as it would have without a wait, and the model may
+  call again (a new question).
+- **`allowed`** repeats the identical call once, with the same arguments and run inputs. The server's answer is the result
+  as it is: the tool's, or a refusal (a class denied since is `agent_tool_denied`, an approval claimed by another call or ended
+  by a sharing change is a new question that the wrapper does not wait for again).
+- **`denied`** repeats the call once too, so what ends the wait is the server's own `agent_tool_approval_refused` with its
+  `until`, which runs nothing (the refused call is held for 5 minutes).
+- **`expired`, `gone`, an id the server does not know (`404`), a state the wrapper does not know, the life ending, or a server
+  that can't be reached** (after the connection's 5 second retry) end the wait with the first refusal, and the call is not
+  repeated: no new question is made by waiting. A poll the server refuses itself (`401`, `403`) ends it with that refusal.
+- **A sidecar that crashes while waiting loses the wait, never the approval.** The wrapper is gone, but the row is in the
+  database; the call is `replay: 'unsafe'`, so the framework hands the model the interruption instead of running it again
+  (the test above), and the model's next identical call claims the `allowed` row, or finds the question still live.
+  The server that restarts is polled like any other: state is the table's, not memory's.
+- **Two wrappers or a wrapper and a model's retry** of one call race for one `allowed` row: the server's claim lets one run
+  and asks again for the other, which is not waited for again (`TestAnAllowRunsExactlyOneCallEvenWhenRaced`).
+
+Every other refusal, `409` with another code included, reaches the model untouched. A test against the real sidecar
+(`TestTheSidecarWrapperNeverRunsACallTheServerRefused`, `make agent-it`) checks that allowed runs the call exactly once and
+that denied, expired, a stop and a server that goes away each end the wait with the server's refusal and run nothing.
+
 ## The channel
 
 - **An owner-only socket, for the sidecar only.** The supervisor (`agentrt`,
@@ -77,6 +119,7 @@ instead of running twice.
   archived, the conversation being archived or the owner leaving the workspace takes
   effect from the next call. The capability only says which conversation a call is for;
   the sidecar never says whom it is for.
+- **A call that needs the owner waits in the sidecar** ([below](#a-call-that-needs-the-owner)).
 - **Changes are the owner's, made by the agent.** A document written is committed with
   the owner as author and the agent (`taskto.ai agent`) as committer
   (`knowledge.Author.Agent`), so the history shows both. Board changes are

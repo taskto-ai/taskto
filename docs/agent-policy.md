@@ -326,6 +326,14 @@ escaped text of at most 2 KiB as a computer's question) and the time left; a row
 conversation was shared, archived or trashed, or whose owner was disabled or left, is no longer listed and answers `404`.
 Allow lets the one identical call run once, when the model or the sidecar makes it again; Deny refuses it for 5 minutes.
 
+The turn does not end on the question: the sidecar's tool wrapper waits for the owner's answer and repeats the identical call
+([agent-tools.md](agent-tools.md#a-call-that-needs-the-owner)). It polls `GET /approvals/{id}` on the tools socket, which
+answers one state word (`pending`, `allowed`, `denied`, `expired`, `gone`) for the conversation's own capability and `404` for
+anyone else's, and repeats the call after `allowed` or `denied` so the server claims or refuses it. The server stays the
+only authority: the wrapper sends no id, decides nothing and gives up with the first refusal after the approval's life of 20
+minutes, on a stop, an expired approval or a server that is gone. A call of a class the policy denies since is still
+`agent_tool_denied` when the wrapper repeats it.
+
 #### CLI turns and paired computers
 
 Both ask the same way and, as in the chat, the conversation's `allow_all` never skips a mandatory class.
@@ -692,8 +700,8 @@ only: it reads nothing from the server. The Activity page's own note says where 
 
 - Approval classes are asked for in the built-in agent's chat, in a CLI turn on the server's own worker and on a paired
   computer; every other surface refuses the call with `agent_approval_unavailable`. A computer's questions are the node
-  approvals and a CLI turn's are the chat's table. The sidecar doesn't wait for an answer, and
-  the admin page has no control for the field.
+  approvals and a CLI turn's are the chat's table. The admin page has no control for the field. The built-in agent's
+  sidecar waits for the owner's answer for up to 20 minutes and then returns the first refusal.
 - The files of a denied space already in a running turn's working folder are not recalled; the next turn removes them.
 - The sidecar's tool list is filtered for the conversation's messages, not for an assistant's
   token: a denied assistant tool is refused at the call, not hidden from the model.

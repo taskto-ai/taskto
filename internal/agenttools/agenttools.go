@@ -366,6 +366,10 @@ func (s *Service) KeptOffComputers(ctx context.Context, c Caller, spaceID int64)
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, approvalsPrefix) {
+		s.serveApproval(w, r)
+		return
+	}
 	name, ok := strings.CutPrefix(r.URL.Path, "/tools/")
 	t := s.tools[name]
 	if !ok || t == nil {
