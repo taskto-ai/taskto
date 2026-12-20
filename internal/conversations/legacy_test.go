@@ -245,11 +245,11 @@ func TestAConversationThatLeftTheSweepNoLongerNeedsAScan(t *testing.T) {
 	l := newLegacyEnv(t, legacyQuestion(1))
 	l.classify()
 	var reads atomic.Int64
-	l.rt.onRead = func(op string) {
+	l.rt.setOnRead(func(op string) {
 		if op == "entries" {
 			reads.Add(1)
 		}
-	}
+	})
 	l.classify()
 	if n := reads.Load(); n != 0 {
 		t.Fatalf("a classified conversation was read again: %d reads", n)
