@@ -817,7 +817,7 @@ func (s *Service) ssoNewIdentity(ctx context.Context, tx *sql.Tx, c *ssoClient, 
 func (s *Service) ssoInvitedUser(ctx context.Context, tx *sql.Tx, email, name string) (User, ssoJoined, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT id, workspace_id, email, role FROM invites
-		WHERE email = ? AND accepted_at IS NULL AND expires_at > ? ORDER BY id`, email, stamp(s.now()))
+		WHERE email = ? AND accepted_at IS NULL AND expires_at > ? AND invites.workspace_id NOT IN (SELECT id FROM suspended_workspaces) ORDER BY id`, email, stamp(s.now()))
 	if err != nil {
 		return User{}, ssoJoined{}, err
 	}

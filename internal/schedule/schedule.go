@@ -815,6 +815,11 @@ func (s *Service) authorizeIn(ctx context.Context, checker *access.Checker, j Jo
 		} else if off {
 			return ErrOwnerDisabled
 		}
+		if suspended, err := checker.Suspended(ctx, j.WorkspaceID); err != nil {
+			return err
+		} else if suspended {
+			return ErrOwnerDisabled
+		}
 		return ErrAccessLost
 	}
 	return nil

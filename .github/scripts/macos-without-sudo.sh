@@ -101,22 +101,22 @@ if [ -e "$backup" ]; then
 fi
 
 stop_child() {
-	local waited=0
-	[ -n "$child" ] || return 0
-	kill -TERM "$child" 2>/dev/null || return 0
-	while kill -0 "$child" 2>/dev/null && [ "$waited" -lt 20 ]; do
+	local target=$1 waited=0
+	[ -n "$target" ] || return 0
+	kill -TERM "$target" 2>/dev/null || return 0
+	while kill -0 "$target" 2>/dev/null && [ "$waited" -lt 20 ]; do
 		sleep 0.5
 		waited=$((waited + 1))
 	done
-	kill -KILL "$child" 2>/dev/null || true
-	wait "$child" 2>/dev/null || true
+	kill -KILL "$target" 2>/dev/null || true
+	wait "$target" 2>/dev/null || true
 }
 
 on_signal() {
-	local status=$1
+	local status=$1 started=$!
 	trap - TERM INT HUP
 	restore || true
-	stop_child
+	stop_child "${child:-$started}"
 	exit "$status"
 }
 

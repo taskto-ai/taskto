@@ -10,6 +10,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 type Item struct {
@@ -66,6 +67,14 @@ func (s *Service) readerOn(snap *access.Checker, userID int64) *reader {
 
 func (r *reader) item(ctx context.Context, n stored) (Item, error) {
 	it := Item{ID: n.id, WorkspaceID: n.workspaceID, Read: n.read, CreatedAt: n.createdAt}
+	suspended, err := suspension.Is(ctx, r.s.db, n.workspaceID)
+	if err != nil {
+		return Item{}, err
+	}
+	if suspended {
+		it.Kind, it.Target = KindChanged, Target{Section: "home"}
+		return it, nil
+	}
 	params, target, ok, err := r.describe(ctx, n)
 	if err != nil {
 		return Item{}, err

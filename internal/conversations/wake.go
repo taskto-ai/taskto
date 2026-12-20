@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 type sendProbeKey struct{}
@@ -69,7 +70,7 @@ func (s *Service) callerOf(ctx context.Context, owner, workspace int64) (auth.Us
 	var m auth.Membership
 	err := s.db.QueryRowContext(ctx, `SELECT u.id, u.email, u.name, m.workspace_id, w.name, m.role, w.locale
 		FROM users u JOIN memberships m ON m.user_id = u.id JOIN workspaces w ON w.id = m.workspace_id
-		WHERE u.id = ? AND m.workspace_id = ? AND u.disabled_at IS NULL`, owner, workspace).
+		WHERE u.id = ? AND m.workspace_id = ? AND u.disabled_at IS NULL AND `+suspension.NotSuspendedSQL(`m.workspace_id`), owner, workspace).
 		Scan(&u.ID, &u.Email, &u.Name, &m.WorkspaceID, &m.WorkspaceName, &m.Role, &m.Locale)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, m, errNotFound

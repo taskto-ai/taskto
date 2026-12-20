@@ -169,6 +169,7 @@ func TestCompletionSurvivesRetriedSendsStartsAndNotes(t *testing.T) {
 	c := owner.create(ws, nil)
 	base := path(ws, fmt.Sprintf("/%d", c.ID))
 	owner.expect(http.StatusAccepted, http.MethodPost, base+"/messages", map[string]any{"content": "once", "request_id": "same"})
+	e.svc.background.Wait()
 	owner.expect(http.StatusAccepted, http.MethodPost, base+"/notes", map[string]any{"content": "note", "request_id": "same-note"})
 	owner.expect(http.StatusNoContent, http.MethodPut, base+"/completion", completion(seenNow(t, owner, ws, c.ID), true))
 	done := seenNow(t, owner, ws, c.ID)

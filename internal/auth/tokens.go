@@ -12,6 +12,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 const AccessTokenPrefix = "ttp_"
@@ -86,9 +87,10 @@ func refuseTokens(next http.HandlerFunc) http.Handler {
 	})
 }
 
-const liveToken = `FROM access_tokens t JOIN users u ON u.id = t.user_id
+var liveToken = `FROM access_tokens t JOIN users u ON u.id = t.user_id
 		WHERE (t.expires_at IS NULL OR t.expires_at > ?) AND t.created_at > ?
 		  AND u.disabled_at IS NULL
+		  AND ` + suspension.NotSuspendedSQL(`t.workspace_id`) + `
 		  AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = t.workspace_id AND m.user_id = t.user_id)`
 
 func (s *Service) CanReadConversations(ctx context.Context, user int64, t Token) (bool, error) {

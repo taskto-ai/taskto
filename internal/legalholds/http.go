@@ -29,7 +29,7 @@ type releaseRequest struct {
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	const base = "/api/workspaces/{workspace}/legal-holds"
-	admin := func(h http.HandlerFunc) http.Handler { return accounts.RequireAdmin(h) }
+	admin := func(h http.HandlerFunc) http.Handler { return accounts.RequireAdminWhileSuspended(h) }
 	mux.Handle("GET "+base, admin(s.handleList))
 	mux.Handle("POST "+base, admin(s.handlePlace(accounts)))
 	mux.Handle("POST "+base+"/{hold}/release-preview", admin(s.handlePreview))

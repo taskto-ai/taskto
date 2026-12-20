@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
@@ -206,6 +207,13 @@ func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.serverError(w, r, err)
+		return
+	}
+	if suspended, err := suspension.Is(r.Context(), s.db, n.workspaceID); err != nil {
+		s.serverError(w, r, err)
+		return
+	} else if suspended {
+		apierr.Write(w, http.StatusForbidden, apierr.CodeWorkspaceSuspended, "this workspace is suspended: its deletion is requested")
 		return
 	}
 	rd := s.readerFor(u.ID)
