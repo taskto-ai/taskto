@@ -607,7 +607,15 @@ const (
 	CodeCredentialInMessage Code = "credential_in_message"
 	CodeCredentialInQuery   Code = "credential_in_query"
 
-	CodeAgentProfileNotFound Code = "agent_profile_not_found"
+	CodeAgentProfileNameInvalid         Code = "agent_profile_name_invalid"
+	CodeAgentProfileNameTaken           Code = "agent_profile_name_taken"
+	CodeAgentProfileTitleLength         Code = "agent_profile_title_length"
+	CodeAgentProfileDescriptionLength   Code = "agent_profile_description_length"
+	CodeAgentProfileIconInvalid         Code = "agent_profile_icon_invalid"
+	CodeAgentProfileInstructionsInvalid Code = "agent_profile_instructions_invalid"
+	CodeAgentProfileSkillsInvalid       Code = "agent_profile_skills_invalid"
+	CodeTooManyAgentProfiles            Code = "too_many_agent_profiles"
+	CodeAgentProfileNotFound            Code = "agent_profile_not_found"
 
 	CodeSkillNotFound          Code = "skill_not_found"
 	CodeSkillNameInvalid       Code = "skill_name_invalid"

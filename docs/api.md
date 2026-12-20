@@ -602,6 +602,14 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `vault_name_taken` | 409 | You already have a personal key with this name in this workspace. |
 | `credential_in_message` | 400 | A message or note holds what looks certainly like a credential (a provider's key, a private key's header, a signed token, a bearer or basic header, or a long labeled secret). Nothing was sent: save the value as a personal key and refer to its name. |
 | `credential_in_query` | 400 | A search query holds what looks certainly like a credential: it is neither run nor sent to an embeddings model. |
+| `agent_profile_name_invalid` | 400 | Start with a lowercase letter. Use 2 to 40 lowercase letters, digits or hyphens. |
+| `agent_profile_name_taken` | 409 | An agent here already uses this short name. |
+| `agent_profile_title_length` | 400 | Enter an agent title of 1 to 100 characters on one line. |
+| `agent_profile_description_length` | 400 | Describe the agent in 1 to 300 characters on one line. |
+| `agent_profile_icon_invalid` | 400 | Choose an icon from the list. |
+| `agent_profile_instructions_invalid` | 400 | Use up to 16 KiB of text without control characters other than tabs and line breaks. |
+| `agent_profile_skills_invalid` | 400 | Choose available skills that this agent can use. Select each skill only once. |
+| `too_many_agent_profiles` | 409 | You can save up to 100 agents here. Remove one first. |
 | `agent_profile_not_found` | 404 | The agent is missing, hidden or unavailable for selection. |
 | `skill_not_found` | 404 | No such skill of this owner (a person's own, a space's or the workspace's): another owner's skill, or one of another workspace, is the same `404`. |
 | `skill_name_invalid` | 400 | A skill's `name` isn't a lowercase letter followed by 1 to 39 lowercase letters, digits or hyphens. |
@@ -2002,6 +2010,48 @@ not scan typed text, drag-and-drop, previously saved drafts or file contents.
 directly to the personal store, leaving the draft unchanged. **Paste as text**
 inserts it into the ordinary draft, which can persist on this device and be sent
 like any other message.
+
+## Agent profiles
+
+An agent profile stores guidance and a skill selection. It grants no permissions, tools,
+accounts or models. These routes require a browser session. The destination in the URL
+determines who owns the profile.
+
+| Owner | Base | Access |
+| --- | --- | --- |
+| Personal | `/api/me/workspaces/{workspace}/agents` | The member's own profiles only. |
+| Team | `/api/workspaces/{workspace}/spaces/{space}/agents` | Shared space readers can inspect instructions. Writers can manage profiles while the space is active. |
+| Company | `/api/workspaces/{workspace}/agents` | Workspace members can inspect instructions. Admins can manage profiles. |
+
+- `GET` on a base returns `{"agents": [...]}` in short name order. Managers also see disabled profiles.
+- `POST` on a base creates a profile and returns it with status 201. Blank drafts and edited
+  starters use the same fields. No starter definition is stored.
+- `PATCH` on `/{agent}` below a base changes one or more fields and returns the saved profile.
+- `DELETE` on `/{agent}` returns 204. Saved chat snapshots retain their instructions and selected
+  skill IDs after edits, disabling or deletion. Deletion clears the link to the source profile.
+
+A saved profile includes `id`, `scope` (`user`, `space` or `workspace`), `space_id` for a team,
+`updated_at` and these editable fields. Unknown fields are refused.
+
+| Field | Rule |
+| --- | --- |
+| `name` | Matches `^[a-z][a-z0-9-]{1,39}$` and is unique per owner within the workspace. Each owner can save 100 profiles. |
+| `title`, `description` | Single lines of 1–100 and 1–300 characters respectively. |
+| `icon` | A built-in icon name. Defaults to `conversations`. |
+| `instructions` | Up to 16 KiB of UTF-8 Markdown. Tabs and line breaks are the only allowed control characters. Defaults to empty. |
+| `enabled` | Boolean, true by default. |
+| `skills_mode`, `skill_ids` | `all` by default with an empty array. In `selected` mode supply an ordered array of distinct skill IDs, possibly empty. Switching to `all` clears the selection. |
+
+A save checks that every selected skill is enabled and readable by the caller. Personal
+profiles can use personal, team and company skills. Team profiles can use skills from
+that team and the workspace. Company profiles can use workspace skills only. Deleting a
+skill removes the live link. A chat stores the selected IDs and grants no access to the skills.
+
+`GET /api/workspaces/{workspace}/agents/available` lists enabled choices in
+`{"agents": [...]}`, personal first, then readable teams and then company. Each entry has
+`id`, `name`, `title`, `icon`, `description`, `scope` and, for teams, `space_id` and `space_name`.
+Instructions and skill selections stay out of the picker. The [audit log](audit.md) records
+only shared profile changes.
 
 ## Skills
 

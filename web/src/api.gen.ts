@@ -68,6 +68,25 @@ export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
 }
 
+export type AgentProfile = {
+  id: number
+  scope: string
+  space_id?: number
+  name: string
+  title: string
+  icon: string
+  description: string
+  instructions: string
+  skills_mode: string
+  skill_ids: number[]
+  enabled: boolean
+  updated_at: string
+}
+
+export type AgentProfileList = {
+  agents: AgentProfile[]
+}
+
 export type AgentactivityDay = {
   day: string
   turns: number
@@ -826,6 +845,21 @@ export type AuthUser = {
   id: number
   email: string
   name: string
+}
+
+export type AvailableAgent = {
+  id: number
+  name: string
+  title: string
+  icon: string
+  description: string
+  scope: string
+  space_id?: number
+  space_name?: string
+}
+
+export type AvailableAgents = {
+  agents: AvailableAgent[]
 }
 
 export type AvailableApp = {

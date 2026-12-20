@@ -17,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprivate"
+	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apitypes"
 	"taskto.ai/taskto/internal/apps"
@@ -248,6 +249,8 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Notifications != nil {
 		opts.Notifications.Routes(mux, accounts)
 	}
+	profiles := agentprofiles.New(sqlDB, spaces)
+	profiles.Routes(mux, accounts)
 	skillStore := skills.New(sqlDB, spaces).WithKnowledge(kb)
 	var connectors *vault.Connectors
 	if opts.Tools != nil {
