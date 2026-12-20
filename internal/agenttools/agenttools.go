@@ -325,6 +325,17 @@ func (e errInvalid) Error() string { return string(e) }
 func invalidf(format string, args ...any) error { return errInvalid(fmt.Sprintf(format, args...)) }
 
 func (s *Service) space(ctx context.Context, c *call, spaceID int64) (access.Space, error) {
+	sp, err := s.reach(ctx, c, spaceID)
+	if err != nil {
+		return access.Space{}, err
+	}
+	if err := s.admitSpace(ctx, c.Caller, sp.ID); err != nil {
+		return access.Space{}, err
+	}
+	return sp, nil
+}
+
+func (s *Service) reach(ctx context.Context, c *call, spaceID int64) (access.Space, error) {
 	sp, err := s.o.Access.Check(ctx, c.User, spaceID)
 	if errors.Is(err, access.ErrNotFound) || (err == nil && sp.WorkspaceID != c.Workspace) {
 		return access.Space{}, errNotFound
@@ -336,7 +347,7 @@ func (s *Service) space(ctx context.Context, c *call, spaceID int64) (access.Spa
 }
 
 func (s *Service) KeptOffComputers(ctx context.Context, c Caller, spaceID int64) error {
-	_, err := s.space(access.ForComputerTurn(ctx), &call{Caller: c}, spaceID)
+	_, err := s.reach(access.ForComputerTurn(ctx), &call{Caller: c}, spaceID)
 	if errors.Is(err, access.ErrKeptOffComputers) {
 		return s.refusal(ctx, "", err)
 	}

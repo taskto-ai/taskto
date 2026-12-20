@@ -143,19 +143,24 @@ func TestAdmitClassAsksThePolicyOfThatWorkspaceOnly(t *testing.T) {
 	}
 }
 
-func TestADelegatedChildIsHeldToTheWorkspacesPolicyToo(t *testing.T) {
-	w := newWorld(t)
+func (w *world) childToken() string {
+	w.t.Helper()
 	svc := conversations.New(w.db, nil)
 	w.tools.SetConversations(svc)
-	if err := svc.EnableChildren(t.Context(), schedule.New(w.db, w.tools.o.Access, schedule.Options{}), w.tools.o.Access); err != nil {
-		t.Fatal(err)
+	if err := svc.EnableChildren(w.t.Context(), schedule.New(w.db, w.tools.o.Access, schedule.Options{}), w.tools.o.Access); err != nil {
+		w.t.Fatal(err)
 	}
 	group := w.insert("INSERT INTO conversation_delegations(parent_id,submission) VALUES (?,123) RETURNING id", w.aliceConv)
 	child := w.insert(`INSERT INTO conversation_children(parent_id,owner_id,workspace_id,parent_agent,request_key,fingerprint,space_id,generation,folder,target,title,prompt,provider,model,effort,state,delegation)
  SELECT c.id,c.owner_id,c.workspace_id,c.agent_id,'one',x'00',s.id,s.generation,'drafts','Drafts','Test','','script','script-1','','running',?
  FROM conversations c JOIN spaces s ON s.id=? WHERE c.id=? RETURNING id`, group, w.shared, w.aliceConv)
 	conversation := w.insert(`INSERT INTO conversations(workspace_id,owner_id,agent_id,origin_kind,origin,origin_space_id) VALUES (?,?,90001,'child','child:'||?,?) RETURNING id`, w.one, w.alice, child, w.shared)
-	token := "Bearer " + w.tools.ChildCapability(conversation, 90001, 1)
+	return "Bearer " + w.tools.ChildCapability(conversation, 90001, 1)
+}
+
+func TestADelegatedChildIsHeldToTheWorkspacesPolicyToo(t *testing.T) {
+	w := newWorld(t)
+	token := w.childToken()
 	write := map[string]any{"space_id": w.shared, "path": "Drafts/a.md", "content": "Draft"}
 	if code, out := w.callWith(token, "write_doc", write); code != http.StatusOK {
 		t.Fatalf("before the policy: %d %v", code, out)

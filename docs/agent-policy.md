@@ -288,7 +288,8 @@ it was. A refusal for a space the person cannot read stays `not found`, not `spa
 the caller checks access first and asks the policy only for what the person may reach.
 
 Wiring it in came in this order: the model sites and the turn-time check, the tool calls and
-the `allow_all` ceiling (both done, below), then the spaces.
+the `allow_all` ceiling (both done, below), then the spaces, starting with the tools that take
+one space.
 
 ### Where the model rules are enforced
 
@@ -343,6 +344,22 @@ be read, the call is refused (nothing is allowed on a guess).
   never given a policy refuses (`agentpolicy.ErrNoPolicy`, `500`) every tool call, every `tools/list`
   (which then lists nothing) and every permission check, as the model rules do: there is no
   unrestricted default.
+- **Denied spaces.** `agenttools.Service.space`, the one place the tools that take one space
+  resolve it, asks `Admit` for the space (`space_access`, `admitSpace` in
+  `internal/agenttools/policy.go`) after `access.Checker` has said the person may reach it and
+  the conversation's workspace and a child's generation have matched, so a space the person
+  cannot read is `404 not found` as before and never `agent_space_denied`. It covers every
+  surface that reaches `CallContent`, the tools of docs, boards, apps, records, integrations
+  and `list_members` and `search_*` with a `space_id`, and `open_conversation` with a
+  `space_id` the person may reach. A refusal is `403 agent_space_denied` with no space id or
+  name, runs nothing, writes nothing and is counted as `space_denied` in the activity view. A
+  person's private space is never listed in a policy, so it can't be denied, and the web app's
+  own routes are not asked: the policy limits agents only. A denied space's generation is
+  compared in the same read, so a space that later has a removed space's id is not denied, and
+  one workspace's policy never reaches another's. The pre-check of a computer's turn
+  (`KeptOffComputers`) asks access only, so it neither refuses nor counts a policy denial. The
+  searches and lists across every space (`list_spaces`, `search_*` without `space_id`) are not
+  filtered yet.
 - **Offered lists.** `tools/list` of every MCP server (`/mcp`, `/cli-mcp`, a computer's, an
   assistant's) leaves out the tools of a denied class, so a client does not see what it can't
   call, and a workspace whose policy can't be read lists nothing. The built-in agent (the sidecar)
@@ -357,6 +374,9 @@ be read, the call is refused (nothing is allowed on a guess).
   permission from the turn. A turn already running is not recalled. Antigravity, which can only
   run with `allow_all`, is refused under `never` with its own notice code,
   `agent_antigravity_denied`, which the sidecar translates.
+  Each real change of the switch, on or off, is [audited](audit.md) as
+  `conversation_permissions_changed` in the transaction of the update, with the owner as target and
+  `allow_all` or `ask` as its only detail, never the conversation.
 
 ## Activity
 
@@ -428,7 +448,9 @@ only: it reads nothing from the server. The Activity page's own note says where 
 
 - Approval classes are saved but nothing asks for an approval yet: a surface refuses the call with
   `agent_approval_unavailable`. The admin page has no control for the field yet.
-- The space limits (the denied shared spaces) are not asked by any call site yet.
+- The cross-space lists and searches (`list_spaces`, `search_docs`, `search_cards`,
+  `search_records` without a `space_id`), the CLI's working folder, skills and an app's agent
+  turns, and the web app's editor don't ask the denied spaces yet.
 - The sidecar's own tool list is not filtered per workspace: a denied tool is refused at the
   call, not hidden from the model.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They

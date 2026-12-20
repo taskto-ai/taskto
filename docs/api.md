@@ -8517,7 +8517,8 @@ with the `reason` (`model_not_allowed`, `personal_provider_denied` or `personal_
 parameter, on choosing a model, on every message sent to a conversation, and wherever a routine,
 an app, a child conversation or an assistant starts a turn
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
-read refuses. The denied spaces are not enforced yet.
+read refuses. The denied spaces are enforced in the tools that take one space
+(`403` `agent_space_denied`, see below) and not yet elsewhere.
 
 ### `GET /api/workspaces/{workspace}/agent-policy`
 
@@ -8594,6 +8595,10 @@ What the policy refuses when an agent acts is answered with these codes, each tr
   agent's tools, `/mcp` with an access token or an assistant's, a CLI turn's tools, a paired computer's tools and a
   delegated child's `write_doc`). The call runs nothing and writes nothing. `ask_question`, `request_secret` and the
   `read` class are never refused with it.
+- `403` `agent_space_denied`: a tool call that names a shared space the policy denies, after the caller's access to it has been
+  checked (a space the caller can't read is `404`), through the same surfaces. The reply carries no space id or name. The call runs
+  and writes nothing, and the refusal is counted as `space_denied` in [agent activity](#agent-activity). A person's own space and
+  the web app's own routes are never refused by it.
 - `403` `agent_allow_all_denied`: `PATCH …/conversations/{conversation}` with `"cli_permissions": "allow_all"` in a workspace
   whose `allow_all` is `never`.
 - `agent_antigravity_denied` (no HTTP status): not an HTTP status but the `code` of a notice event of a CLI turn, since Antigravity can run

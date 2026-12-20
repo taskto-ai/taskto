@@ -145,6 +145,7 @@
     },
     "agent_tool_denied": "A política de agentes deste espaço de trabalho não permite ferramentas da classe {class}.",
     "agent_approval_unavailable": "A política de agentes deste espaço de trabalho exige aprovação para ferramentas da classe {class}, e esta forma de chamá-las não consegue pedir essa aprovação, então nada foi feito.",
+    "agent_space_denied": "A política de agentes deste espaço de trabalho não permite que agentes usem este espaço compartilhado.",
     "agent_allow_all_denied": "A política de agentes deste espaço de trabalho não deixa ninguém permitir tudo numa conversa: o agente pergunta antes de agir.",
     "agent_antigravity_denied": "O Antigravity não consegue perguntar antes de agir, e a política de agentes deste espaço de trabalho não deixa ninguém permitir tudo, então ele não pode rodar aqui.",
     "record_collection_not_found": "Essa coleção não existe mais, ou você não tem acesso a ela.",
