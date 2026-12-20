@@ -95,21 +95,29 @@ func (s *Service) AdmitClass(ctx context.Context, workspace, user int64, class C
 }
 
 func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace, user int64, class Class, noApproval bool) error {
-	if gate == nil {
-		return fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
-	}
-	d, err := gate.Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindToolCall, Class: string(class)})
+	needs, err := admitClass(ctx, gate, workspace, user, class, noApproval)
 	if err != nil {
-		return fmt.Errorf("reading the agent policy: %w", err)
+		return err
 	}
-	if !d.Allowed {
-		agentpolicy.Refused(ctx, gate, workspace, user, d.Reason)
-		return toolDenied(class)
-	}
-	if d.NeedsApproval && !noApproval {
+	if needs {
 		return approvalUnavailable(class)
 	}
 	return nil
+}
+
+func admitClass(ctx context.Context, gate agentpolicy.Gate, workspace, user int64, class Class, noApproval bool) (bool, error) {
+	if gate == nil {
+		return false, fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
+	}
+	d, err := gate.Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindToolCall, Class: string(class)})
+	if err != nil {
+		return false, fmt.Errorf("reading the agent policy: %w", err)
+	}
+	if !d.Allowed {
+		agentpolicy.Refused(ctx, gate, workspace, user, d.Reason)
+		return false, toolDenied(class)
+	}
+	return d.NeedsApproval && !noApproval, nil
 }
 
 func noApproval(name string) bool {
@@ -121,12 +129,13 @@ func noApproval(name string) bool {
 	return false
 }
 
-func (s *Service) admitTool(ctx context.Context, c Caller, name string) error {
+func (s *Service) admitTool(ctx context.Context, c Caller, name string) (Class, bool, error) {
 	class, ok := ClassOf(surfaceOf(c), name)
 	if !ok {
-		return &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
+		return "", false, &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
 	}
-	return AdmitToolClass(ctx, s.o.Policy, c.Workspace, c.User, class, noApproval(name))
+	needs, err := admitClass(ctx, s.o.Policy, c.Workspace, c.User, class, noApproval(name))
+	return class, needs, err
 }
 
 func (s *Service) DeniedClasses(ctx context.Context, workspace int64) ([]Class, error) {

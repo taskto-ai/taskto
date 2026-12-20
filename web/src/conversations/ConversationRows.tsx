@@ -12,6 +12,7 @@ import { Notice } from '../ui/Notice'
 import { Row, Rows } from '../ui/Rows'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { listGroups, usePins } from './listGroups'
+import { AgentBadge } from './SavedAgent'
 import { isUnread, type useSeen } from './seen'
 import { conversationListTitle } from './title'
 
@@ -266,6 +267,7 @@ export function ConversationRows({
                     }
                     detail={
                       <>
+                        <AgentBadge conversation={c} />
                         {pinned && <Badge icon="pin">{t('conversations.list.groups.pinned')}</Badge>}
                         {c.state_unchecked && <Badge>{t('conversations.list.unchecked')}</Badge>}
                         {c.state_unknown && <Badge>{t('conversations.list.unknown')}</Badge>}

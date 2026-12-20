@@ -9,9 +9,8 @@ import {
   type UsagePrices,
   usagePricesPath,
 } from '../api'
-import { type Format, type T, useFormat, useT } from '../i18n'
+import { type Format, type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
-import { Link, routePath } from '../router'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -23,6 +22,8 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { Table } from '../ui/Table'
 import { toast } from '../ui/Toast'
 import './Budgets.css'
+import { BudgetGroups } from './BudgetGroups'
+import { NoPrices, NoPricesAfterRefusal } from './BudgetNoPrices'
 import { decimalMoney, reaches, share } from './money'
 import { Alert, Facts, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 
@@ -81,6 +82,10 @@ function unpricedLine(t: T, count: number) {
   return t('settings.budgets.unpricedTurns', { count })
 }
 
+function mineSource(source: string): string {
+  return source === 'person' || source === 'group' || source === 'default' ? source : 'default'
+}
+
 function MyBudget({ workspace }: { workspace: number }) {
   const t = useT()
   const f = useFormat()
@@ -101,6 +106,15 @@ function MyBudget({ workspace }: { workspace: number }) {
                   value: m.cap === null ? t('settings.budgets.none') : decimalMoney(f, m.cap, m.currency),
                 },
                 { key: 'spent', term: t('settings.budgets.spent'), value: decimalMoney(f, m.spent, m.currency) },
+                ...(m.cap === null
+                  ? []
+                  : [
+                      {
+                        key: 'source',
+                        term: t('settings.budgets.source'),
+                        value: t(`settings.budgets.sourcesMine.${mineSource(m.cap_source)}` as Key),
+                      },
+                    ]),
                 ...(m.remaining === null
                   ? []
                   : [
@@ -127,16 +141,6 @@ function MyBudget({ workspace }: { workspace: number }) {
   )
 }
 
-function NoPrices({ workspace }: { workspace: number }) {
-  const t = useT()
-  return (
-    <Notice tone="warning" title={t('settings.budgets.noPricesTitle')}>
-      {t('settings.budgets.noPricesBody')}{' '}
-      <Link href={routePath({ workspace, section: 'admin', item: 'prices' })}>{t('settings.budgets.goToPrices')}</Link>
-    </Notice>
-  )
-}
-
 function AdminBudgets({ workspace }: { workspace: number }) {
   const t = useT()
   const overview = useLoad(() => api<BudgetOverview>(budgetsPath(workspace)), [workspace])
@@ -155,6 +159,7 @@ function AdminBudgets({ workspace }: { workspace: number }) {
           <Resets month={o.month} resets={o.resets} />
           <p className="settings-muted">{t('settings.budgets.scopeAdmin')}</p>
           <DefaultForm workspace={workspace} overview={o} noTable={noTable} onSaved={overview.reload} />
+          <BudgetGroups workspace={workspace} noTable={noTable} onChanged={overview.reload} />
           <Section title={t('settings.budgets.people')} help={t('settings.budgets.peopleHelp')}>
             {o.truncated && <Notice tone="warning">{t('settings.budgets.truncated')}</Notice>}
             <People overview={o} editing={editing} onEdit={setEditing} />
@@ -182,9 +187,18 @@ function AdminBudgets({ workspace }: { workspace: number }) {
 function limitText(t: T, f: Format, o: BudgetOverview, p: BudgetPerson): string {
   if (p.unlimited) return t('settings.budgets.noLimit')
   if (p.cap !== null) return decimalMoney(f, p.cap, o.currency)
+  if (p.effective_cap !== null && p.cap_source === 'group') return decimalMoney(f, p.effective_cap, o.currency)
   if (p.effective_cap !== null)
     return t('settings.budgets.fromDefault', { amount: decimalMoney(f, p.effective_cap, o.currency) })
   return t('settings.budgets.none')
+}
+
+const SOURCES = ['person', 'group', 'default', 'none', 'unlimited']
+
+function sourceText(t: T, p: BudgetPerson): string {
+  if (p.cap_source === 'group' && p.cap_group) return t('settings.budgets.sourceGroup', { name: p.cap_group.name })
+  const known = SOURCES.includes(p.cap_source) ? p.cap_source : 'none'
+  return t(`settings.budgets.sources.${known}` as Key)
 }
 
 function People({
@@ -207,6 +221,7 @@ function People({
       columns={[
         { key: 'person', header: t('settings.budgets.person'), rowHeader: true, cell: (p) => p.name },
         { key: 'limit', header: t('settings.budgets.limit'), numeric: true, cell: (p) => limitText(t, f, overview, p) },
+        { key: 'source', header: t('settings.budgets.source'), cell: (p) => sourceText(t, p) },
         {
           key: 'spent',
           header: t('settings.budgets.spent'),
@@ -246,19 +261,6 @@ function People({
       ]}
     />
   )
-}
-
-function NoPricesAfterRefusal({
-  code,
-  noTable,
-  workspace,
-}: {
-  code: string | undefined
-  noTable: boolean
-  workspace: number
-}) {
-  if (code !== 'budget_no_prices' || noTable) return null
-  return <NoPrices workspace={workspace} />
 }
 
 function DefaultForm({

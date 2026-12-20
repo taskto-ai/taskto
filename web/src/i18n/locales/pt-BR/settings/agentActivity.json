@@ -49,6 +49,8 @@
         "denied": "Negadas",
         "expired": "Sem resposta a tempo",
         "unavailable": "Recusadas: ninguém para perguntar",
+        "busy": "Recusadas: perguntas demais à espera",
+        "busyHelp": "Recusadas: perguntas demais à espera conta as chamadas que precisavam de aprovação quando o dono já tinha o máximo de perguntas permitido à espera de resposta. A chamada não rodou e nenhuma pergunta nova foi criada.",
         "unavailableHelp": "Recusadas: ninguém para perguntar conta as chamadas que precisavam de aprovação quando ninguém estava presente para responder, como uma rotina, um agente auxiliar ou um agente que uma pessoa conectou por conta própria. A chamada não rodou e nada fica esperando uma resposta depois.",
         "classes": {
           "write": "Escrita",

@@ -20,6 +20,7 @@ import {
 } from '@earendil-works/pi-durable'
 import { abortSubmission } from './abort.js'
 import { AdmissionProofs } from './admission.js'
+import { Agent, MAX_AGENT_BYTES, validAgent } from './agent.js'
 import { isAccountHandle } from './cli.js'
 import {
   ContinueAttempts,
@@ -45,6 +46,8 @@ import { speakerContent } from './speaker.js'
 import { compactOnce, openHarnessStorage, recordFresh } from './storage.js'
 import { ToolAccess, validCapability } from './taskto-tools.js'
 import { testHooks } from './test-hooks.js'
+import type { ToolClass } from './tool-class.js'
+import { validDeniedClasses, writeToolPolicy } from './tool-policy.js'
 
 for (const level of ['error', 'warn', 'log', 'info', 'debug'] as const) {
   const write = console[level].bind(console)
@@ -145,11 +148,10 @@ async function readJson(req: IncomingMessage, limit = MAX_BODY): Promise<Record<
     if (size > limit) throw new HttpError(413, 'body too large')
     chunks.push(chunk as Buffer)
   }
-  const body = Buffer.concat(chunks).toString('utf8')
-  if (!body) return {}
+  if (!size) return {}
   let parsed: unknown
   try {
-    parsed = JSON.parse(body)
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
   } catch {
     throw new HttpError(400, 'invalid JSON body')
   }
@@ -462,11 +464,17 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       if (body.language !== undefined && !validLanguage(body.language)) {
         throw new HttpError(400, 'language must be a BCP 47 tag such as "pt-BR", or ""')
       }
+      if (body.agent !== undefined && !validAgent(body.agent)) {
+        throw new HttpError(400, `agent must be printable text of at most ${MAX_AGENT_BYTES} bytes`)
+      }
       if (body.skills !== undefined && !validSkills(body.skills)) {
         throw new HttpError(400, 'skills must be printable text of at most 8192 bytes')
       }
       if (body.effort !== undefined && !validEffort(body.effort)) {
         throw new HttpError(400, 'effort must be low, medium, high or ""')
+      }
+      if (body.deniedClasses != null && !validDeniedClasses(body.deniedClasses)) {
+        throw new HttpError(400, 'deniedClasses must be a list of distinct tool class names')
       }
       if (body.entry !== undefined) {
         if (!validInputEntry(body.entry)) throw new HttpError(400, 'entry must be a bounded taskto.input entry')
@@ -484,11 +492,13 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const expected = body.expectRevision === undefined ? undefined : expectedRevision(body.expectRevision)
       const by = admitBy(body.admitBy)
       const conv = await conversation(id)
-      const { capability, language, skills, effort } = body as {
+      const { capability, language, agent, skills, effort, deniedClasses } = body as {
         capability?: string
         language?: string
+        agent?: string
         skills?: string
         effort?: Effort | ''
+        deniedClasses?: ToolClass[] | null
       }
       let submissionId: SubmissionId | undefined
       let admissionProof: string | undefined
@@ -523,11 +533,16 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
             const lang = await tx.doc(Language, conv.id)
             if (lang.tag !== language) lang.tag = language
           }
+          if (agent !== undefined) {
+            const doc = await tx.doc(Agent, conv.id)
+            if (doc.guidance !== agent) doc.guidance = agent
+          }
           if (skills !== undefined) {
             const doc = await tx.doc(Skills, conv.id)
             if (doc.index !== skills) doc.index = skills
           }
           if (effort !== undefined) await writeEffort(tx, conv.id, effort, replyRunning)
+          if (deniedClasses != null) await writeToolPolicy(tx, conv.id, deniedClasses, replyRunning)
           requireInTime(by)
         }, context)
       } catch (error) {
@@ -697,11 +712,13 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       )
       return send(res, 200, { busy })
     }
-    if (req.method === 'POST' && action === 'clear-skills') {
+    if (req.method === 'POST' && action === 'clear-guidance') {
       const conv = await conversation(id)
       await conv.commit(async (tx) => {
         const doc = await tx.doc(Skills, conv.id)
         if (doc.index !== '') doc.index = ''
+        const agent = await tx.doc(Agent, conv.id)
+        if (agent.guidance !== '') agent.guidance = ''
       }, context)
       res.writeHead(204).end()
       return

@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 )
@@ -78,13 +79,27 @@ func availableSkills(all []Skill) AvailableSkills {
 
 func (s *Store) available(w http.ResponseWriter, r *http.Request) {
 	member, _ := auth.MembershipFrom(r.Context())
-	conversation, _ := strconv.ParseInt(r.URL.Query().Get("conversation"), 10, 64)
+	query := r.URL.Query()
+	conversation, _ := strconv.ParseInt(query.Get("conversation"), 10, 64)
+	var ids []int64
+	if query.Has("agent") {
+		profile, err := strconv.ParseInt(query.Get("agent"), 10, 64)
+		if err != nil || profile <= 0 || query.Has("conversation") {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid draft agent")
+			return
+		}
+		ids, err = agentprofiles.DraftSkillIDs(r.Context(), s.db, member.WorkspaceID, caller(r), profile)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+	}
 	all, err := s.ForConversation(r.Context(), member.WorkspaceID, caller(r), conversation)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, availableSkills(all))
+	writeJSON(w, http.StatusOK, availableSkills(selectedSkills(all, ids)))
 }
 
 func (s *Store) group(mux *http.ServeMux, base string, reads, writes func(http.Handler) http.Handler, owner ownerFunc) {

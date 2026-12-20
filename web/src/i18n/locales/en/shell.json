@@ -2,6 +2,11 @@
   "shell": {
     "noWorkspaceCanCreate": "You are signed in as {email}, which isn’t in a workspace yet. Create a workspace, ask an admin to invite this address, or sign out and use another account.",
     "signOut": "Sign out",
+    "twoFactorGate": {
+      "title": "Turn on two-factor sign-in",
+      "help": "{workspace} requires two-factor sign-in for members who sign in with a password. Set it up now to continue; until then this workspace stays closed to you.",
+      "otherWorkspaces": "Or open another workspace"
+    },
     "areaDescriptions": {
       "settings": "Your account and preferences in this workspace.",
       "admin": "Members, shared spaces and features for this workspace.",

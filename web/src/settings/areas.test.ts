@@ -39,6 +39,7 @@ const MAP: readonly [Area, string, string][] = [
   ['settings', 'keys', 'settings.groups.yourWorkspace'],
   ['settings', 'connections', 'settings.groups.yourWorkspace'],
   ['settings', 'skills', 'settings.groups.yourWorkspace'],
+  ['settings', 'agent-profiles', 'settings.groups.yourWorkspace'],
   ['settings', 'search', 'settings.groups.yourWorkspace'],
   ['settings', 'dictation', 'settings.groups.yourWorkspace'],
   ['settings', 'budgets', 'settings.groups.yourWorkspace'],
@@ -55,6 +56,7 @@ const MAP: readonly [Area, string, string][] = [
   ['admin', 'providers', 'settings.groups.features'],
   ['admin', 'cli-accounts', 'settings.groups.features'],
   ['admin', 'skills', 'settings.groups.features'],
+  ['admin', 'agent-profiles', 'settings.groups.features'],
   ['admin', 'search', 'settings.groups.features'],
   ['admin', 'dictation', 'settings.groups.features'],
   ['admin', 'voice', 'settings.groups.features'],
@@ -137,7 +139,16 @@ test('every tab id resolves in its own area for the roles that may open it', () 
 
 test('a name shared by the personal and workspace areas opens the area that was asked for', () => {
   const areas = areasFor(person, admin)
-  for (const tab of ['providers', 'cli-accounts', 'skills', 'search', 'dictation', 'budgets', 'storage']) {
+  for (const tab of [
+    'providers',
+    'cli-accounts',
+    'skills',
+    'agent-profiles',
+    'search',
+    'dictation',
+    'budgets',
+    'storage',
+  ]) {
     expect(findTab(tab, 'settings', areas, person)?.area).toBe('settings')
     expect(findTab(tab, 'admin', areas, person)?.area).toBe('admin')
     expect(findTab(tab, 'server', areas, person)?.area).toBe('settings')

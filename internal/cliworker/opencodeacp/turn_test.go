@@ -15,6 +15,28 @@ const initialized = `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}`
 const created = `{"jsonrpc":"2.0","id":2,"result":{"sessionId":"ses_test"}}`
 const prompted = `{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}`
 
+type refusePrompt struct{}
+
+func (refusePrompt) Write(p []byte) (int, error) {
+	if bytes.Contains(p, []byte(`"method":"session/prompt"`)) {
+		return 0, io.ErrClosedPipe
+	}
+	return len(p), nil
+}
+
+func TestSessionIsNotReportedUntilThePromptIsWritten(t *testing.T) {
+	for _, session := range []string{"", "ses_test"} {
+		in := strings.NewReader(initialized + "\n" + created + "\n")
+		var reported string
+		_, err := Run(t.Context(), in, refusePrompt{}, Turn{Session: session, Prompt: "profile guidance"}, Handler{
+			Session: func(id string) { reported = id },
+		})
+		if !errors.Is(err, io.ErrClosedPipe) || reported != "" {
+			t.Fatalf("session %q: reported %q after a failed prompt write: %v", session, reported, err)
+		}
+	}
+}
+
 func TestRunStreamsAndUsesOncePermissions(t *testing.T) {
 	w := &scriptedWriter{msgs: make(chan message, 64)}
 	pr, pw := io.Pipe()

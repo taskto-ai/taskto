@@ -53,7 +53,7 @@ const report: AgentActivity = {
           output_tokens: 3400,
           tools: [{ tool: 'read_doc', calls: 7 }],
           denials: [{ rule: 'tool_class_denied', count: 2 }],
-          approvals: [{ class: 'write', asked: 3, allowed: 2, denied: 1, expired: 0, unavailable: 4 }],
+          approvals: [{ class: 'write', asked: 3, allowed: 2, denied: 1, expired: 0, unavailable: 4, busy: 6 }],
         }),
         day({
           day: '2026-12-18',
@@ -62,7 +62,7 @@ const report: AgentActivity = {
           output_tokens: null,
           tools: [{ tool: 'read_doc', calls: 1 }],
           denials: [{ rule: 'model_not_allowed', count: 1 }],
-          approvals: [{ class: 'write', asked: 1, allowed: 0, denied: 0, expired: 1, unavailable: 0 }],
+          approvals: [{ class: 'write', asked: 1, allowed: 0, denied: 0, expired: 1, unavailable: 0, busy: 1 }],
         }),
       ],
     },
@@ -121,13 +121,14 @@ test('approvals are counted by member and kind of tool, and the unavailable ones
   open()
   const table = within(await screen.findByRole('table', { name: 'Approvals' }))
   expect(table.getByRole('columnheader', { name: 'Refused: nobody to ask' })).toBeTruthy()
+  expect(table.getByRole('columnheader', { name: 'Refused: too many waiting' })).toBeTruthy()
   const rows = table.getAllByRole('row').slice(1)
   expect(rows.length).toBe(1)
   expect(
     within(rows[0])
       .getAllByRole('cell')
       .map((c) => c.textContent),
-  ).toEqual(['Write', '4', '2', '1', '1', '4'])
+  ).toEqual(['Write', '4', '2', '1', '1', '4', '7'])
   expect(within(rows[0]).getByRole('rowheader').textContent).toBe('Ana')
   expect(screen.getByText(/while nobody was there to answer/)).toBeTruthy()
 })

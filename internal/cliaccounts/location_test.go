@@ -708,7 +708,7 @@ func TestASessionBelongsToOnePlacementOfItsAccount(t *testing.T) {
 	if err := e.svc.useSession(ctx, conv, first.pin(), "old-session"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.recordSkills(ctx, conv, first.pin(), "told"); err != nil {
+	if err := e.svc.recordSkills(ctx, conv, first.pin(), "old-session", "told"); err != nil {
 		t.Fatal(err)
 	}
 	if id, ok, _ := e.svc.session(ctx, conv, first.pin()); !ok || id != "old-session" {
@@ -734,7 +734,7 @@ func TestASessionBelongsToOnePlacementOfItsAccount(t *testing.T) {
 	if _, _, ok := e.sessionRow(other, first.id); ok {
 		t.Fatal("a late event of the old placement created a session")
 	}
-	if err := e.svc.recordSkills(ctx, conv, first.pin(), "late-hash"); err != nil {
+	if err := e.svc.recordSkills(ctx, conv, first.pin(), "old-session", "late-hash"); err != nil {
 		t.Fatal(err)
 	}
 	var kept string
@@ -770,13 +770,13 @@ func TestASessionBelongsToOnePlacementOfItsAccount(t *testing.T) {
 	if hash != "" {
 		t.Fatalf("the new placement kept the old session's skills hash %q", hash)
 	}
-	if err := e.svc.recordSkills(ctx, conv, moved.pin(), "told-now"); err != nil {
+	if err := e.svc.recordSkills(ctx, conv, moved.pin(), "new-session", "told-now"); err != nil {
 		t.Fatal(err)
 	}
-	if told, _ := e.svc.skillsTold(ctx, conv, moved.pin()); told != "told-now" {
+	if told, _ := e.svc.skillsTold(ctx, conv, moved.pin(), "new-session"); told != "told-now" {
 		t.Fatalf("skills told = %q", told)
 	}
-	if told, _ := e.svc.skillsTold(ctx, conv, first.pin()); told != "" && told != sql.ErrNoRows.Error() {
+	if told, _ := e.svc.skillsTold(ctx, conv, first.pin(), "old-session"); told != "" && told != sql.ErrNoRows.Error() {
 		t.Fatalf("the old placement reads %q", told)
 	}
 }
@@ -1010,10 +1010,16 @@ func TestAConversationDoesNotResumeAnOlderAccountAfterTheLatestOneMoved(t *testi
 	if err := e.svc.useSession(ctx, conv, a.pin(), "on-a"); err != nil {
 		t.Fatal(err)
 	}
+	if err := e.svc.recordSkills(ctx, conv, a.pin(), "on-a", ""); err != nil {
+		t.Fatal(err)
+	}
 	if spec := run(); !spec.Resume || spec.Session != "on-a" {
 		t.Fatalf("with only A's session the turn did not resume it: %+v", spec)
 	}
 	if err := e.svc.useSession(ctx, conv, b.pin(), "on-b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.recordSkills(ctx, conv, b.pin(), "on-b", ""); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, e.owner.patch("claude-2", map[string]any{"node_id": node}), http.StatusOK)

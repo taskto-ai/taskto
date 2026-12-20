@@ -17,7 +17,7 @@ import { qrSvg, svgSource } from './qr'
 type Status = { enabled: boolean; recovery_codes_left: number }
 type Setup = { enrolment: string; secret: string; otpauth_uri: string }
 
-export function TwoFactorPanel({ allowStart = true }: { allowStart?: boolean }) {
+export function TwoFactorPanel({ allowStart = true, onEnabled }: { allowStart?: boolean; onEnabled?: () => void }) {
   const t = useT()
   const status = useLoad(() => api<Status>('/api/me/two-factor'), [])
   const [setup, setSetup] = useState<Setup | null>(null)
@@ -50,6 +50,7 @@ export function TwoFactorPanel({ allowStart = true }: { allowStart?: boolean }) 
           onDone={() => {
             setCodes(null)
             status.reload()
+            onEnabled?.()
           }}
         />
       ) : !status.data ? (

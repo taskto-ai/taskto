@@ -338,7 +338,7 @@ func (s *Store) pins(ctx context.Context, workspace, user, conversation int64) (
 	return sp, pins, err
 }
 
-func (s *Store) ForConversation(ctx context.Context, workspace, user, conversation int64) ([]Skill, error) {
+func (s *Store) withFolderSkills(ctx context.Context, workspace, user, conversation int64) ([]Skill, error) {
 	if s.kb == nil || conversation == 0 {
 		return s.ForUser(ctx, workspace, user)
 	}
