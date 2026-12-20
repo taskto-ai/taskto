@@ -1,6 +1,6 @@
 import { type FormEvent, useId, useState } from 'react'
 import { agentScope, availableSkills } from '../agentProfiles'
-import { api, type SkillScope } from '../api'
+import { api, type SkillList, type SkillScope, ws } from '../api'
 import type { AgentProfile } from '../api.gen'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
@@ -253,6 +253,14 @@ function Editor(props: Props & { initial: Copy }) {
   )
 }
 
+async function profileSkills(workspace: number, scope: Props['scope'], spaceId?: number) {
+  if (scope === 'user') return availableSkills(workspace)
+  const paths = [`${ws(workspace)}/skills`]
+  if (scope === 'space' && spaceId) paths.unshift(`${ws(workspace)}/spaces/${spaceId}/skills`)
+  const lists = await Promise.all(paths.map((path) => api<SkillList>(path)))
+  return lists.flatMap(({ skills }) => skills.filter((skill) => skill.enabled))
+}
+
 function Skills({
   workspace,
   scope,
@@ -261,7 +269,7 @@ function Skills({
   change,
 }: Pick<Props, 'workspace' | 'scope' | 'spaceId'> & { ids: number[]; change?: (ids: number[]) => void }) {
   const t = useT()
-  const list = useLoad(() => availableSkills(workspace), [workspace])
+  const list = useLoad(() => profileSkills(workspace, scope, spaceId), [workspace, scope, spaceId])
   if (list.error)
     return (
       <>
@@ -270,12 +278,7 @@ function Skills({
       </>
     )
   if (!list.data) return <Loading />
-  const choices = list.data.filter(
-    (skill) =>
-      scope === 'user' ||
-      skill.scope === 'workspace' ||
-      (scope === 'space' && skill.scope === 'space' && skill.space_id === spaceId),
-  )
+  const choices = list.data
   const saved = ids.filter((id) => choices.some((skill) => skill.id === id))
   return (
     <div className="skills-group">
