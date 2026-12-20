@@ -3,6 +3,7 @@ package conversations
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"taskto.ai/taskto/internal/agentpolicy"
@@ -13,6 +14,20 @@ import (
 )
 
 func (s *Service) SetPolicy(g agentpolicy.Gate) { s.policy = g }
+
+func (s *Service) deniedToolClasses(ctx context.Context, workspace int64) ([]string, error) {
+	if s.policy == nil {
+		return nil, fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
+	}
+	denied, err := s.policy.DeniedToolClasses(ctx, workspace)
+	if err != nil {
+		return nil, fmt.Errorf("reading the agent policy: %w", err)
+	}
+	if denied == nil {
+		denied = []string{}
+	}
+	return denied, nil
+}
 
 func (s *Service) usableModel(ctx context.Context, user, workspace int64, provider, modelID string) error {
 	err := agentpolicy.UsableModel(ctx, s.policy, user, workspace, provider, modelID)

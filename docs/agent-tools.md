@@ -42,7 +42,9 @@ tools again after a crash (`replay: 'safe'`), and never a write. Change a tool i
   not part of the conversation's view, so it never reaches a browser; durable, so a run
   resumed after a restart still has it; and empty in a fork, a conversation the server
   never issued one for. A conversation from before this, or after the server key changed,
-  gets it with its next message.
+  gets it with its next message. The message that carries the capability also carries
+  `deniedClasses`, the workspace's denied tool classes, from which the sidecar stops offering
+  those tools to the model ([agent-policy.md](agent-policy.md#what-is-enforced)).
 - **Every call is checked again.** A call is `POST /tools/<name>` with the tool's
   arguments as a JSON object and `Authorization: Bearer <capability>`. The server looks
   the conversation up: it must exist, not be archived, and its owner must still be a

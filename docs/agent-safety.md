@@ -19,7 +19,11 @@ it offers (the knowledge-base, board, app, record, routine, file and computer to
 browser tools while the agent browser is on, but not an entry marked `computer_only`, today
 `write_computer_file`, which only a paired computer is offered) and `cli_turn`, which call the
 server. Each tool has a class (`read`, `write`, `destructive`, `external`, `browser` or
-`computer`), listed with the tools in [agent-policy.md](agent-policy.md).
+`computer`), listed with the tools in [agent-policy.md](agent-policy.md). The workspace's agent
+policy can deny classes: the server refuses a call of a denied class, and each message it sends
+the sidecar carries the denied class names, so the sidecar does not offer those tools to the model
+for that conversation ([agent-policy.md](agent-policy.md#what-is-enforced)); the refusal stays
+the enforcement, and the list is only what the model is told.
 
 ## 1. Never root, never sudo
 
