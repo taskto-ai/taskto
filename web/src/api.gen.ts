@@ -3319,6 +3319,7 @@ export type Workspace = {
   name: string
   role: string
   locale: string
+  suspended: boolean
   require_two_factor: boolean
   two_factor_enrolment_required: boolean
 }
@@ -3358,8 +3359,16 @@ export type WorkspacedeletionPerson = {
 }
 
 export type WorkspacedirectoryEntry = {
+  id: number
   name: string
   created_at: string
+  is_setup: boolean
   members: number
   shared_spaces: number
+  deletion: WorkspacedirectoryPendingDeletion | null
+}
+
+export type WorkspacedirectoryPendingDeletion = {
+  state: string
+  purge_after: string
 }

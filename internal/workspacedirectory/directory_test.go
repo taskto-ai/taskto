@@ -13,9 +13,12 @@ func fieldNames(t reflect.Type) []string {
 	return out
 }
 
-func TestTheReplyHasNoFieldBeyondTheFourFigures(t *testing.T) {
-	if got, want := fieldNames(reflect.TypeFor[Entry]()), []string{"name", "created_at", "members", "shared_spaces"}; !reflect.DeepEqual(got, want) {
+func TestTheReplyHasNoFieldBeyondTheListedOnes(t *testing.T) {
+	if got, want := fieldNames(reflect.TypeFor[Entry]()), []string{"id", "name", "created_at", "is_setup", "members", "shared_spaces", "deletion"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("an entry has fields %v, want %v", got, want)
+	}
+	if got, want := fieldNames(reflect.TypeFor[PendingDeletion]()), []string{"state", "purge_after"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("a pending deletion has fields %v, want %v", got, want)
 	}
 	if got, want := fieldNames(reflect.TypeFor[Directory]()), []string{"workspaces"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("the directory has fields %v, want %v", got, want)

@@ -35,6 +35,7 @@ export function WorkspaceSwitcher({ me, workspace, section, onMe, t }: Workspace
               <MenuItem
                 key={w.id}
                 checked={w.id === workspace.id}
+                description={w.suspended ? t('shell.suspended') : undefined}
                 onSelect={() => {
                   if (w.id !== workspace.id) navigateWholeApp(routePath({ workspace: w.id, section }))
                 }}

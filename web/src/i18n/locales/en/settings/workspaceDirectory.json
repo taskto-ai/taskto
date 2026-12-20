@@ -1,14 +1,40 @@
 {
   "settings": {
     "workspaceDirectory": {
-      "intro": "Each workspace on this server, with its members and shared spaces counted. Nothing else.",
+      "intro": "Each workspace on this server, with its counts and any deletion requested.",
       "refresh": "Refresh",
       "caption": "Workspaces on this server",
       "empty": "This server has no workspaces.",
       "name": "Workspace",
       "created": "Created",
       "members": "Members",
-      "sharedSpaces": "Shared spaces"
+      "sharedSpaces": "Shared spaces",
+      "status": "Status",
+      "active": "Active",
+      "actions": "Actions",
+      "delete": "Delete…",
+      "deleteFor": "Delete {name}",
+      "cancelFor": "Cancel the deletion of {name}",
+      "deletion": {
+        "suspended": "Suspended: deletion requested",
+        "purging": "Being deleted",
+        "purgeAfter": "Can be deleted from {date}.",
+        "requestedBy": "Requested by {name} on {date}.",
+        "title": "Delete {name}?",
+        "warning": "Deleting a workspace removes everything in it for good once the grace period has passed: its spaces, documents, boards, apps, conversations and members’ access. This can’t be undone after that.",
+        "suspendedAtOnce": "The workspace is suspended at once: its members are refused, its access tokens stop working, and its agents, routines and schedules are held.",
+        "afterGrace": "It is deleted only after the grace period this server sets. Until then you can cancel and restore it.",
+        "legalHold": "A legal hold in force in the workspace refuses the deletion.",
+        "typeName": "Type the workspace’s name, {name}, to confirm",
+        "confirm": "Delete workspace",
+        "requested": "Deletion of {name} requested. The workspace is suspended.",
+        "cancel": "Cancel deletion",
+        "cancelTitle": "Cancel the deletion of {name}?",
+        "cancelBody": "The workspace is restored as it was before the request: its members get back in and what was held runs again.",
+        "cancelConfirm": "Cancel deletion",
+        "keepRequest": "Keep the request",
+        "cancelled": "Deletion of {name} cancelled. The workspace is restored."
+      }
     }
   }
 }

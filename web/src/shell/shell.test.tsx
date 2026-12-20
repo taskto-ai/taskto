@@ -2280,3 +2280,31 @@ test('in the rail range the menu button at the top of the rail opens the sidebar
   expect(shell().dataset.drawer).toBe('closed')
   expect(railButton('Open the menu')).toBeNull()
 })
+
+test('a suspended workspace is marked in the switcher and shown as suspended, with no call to it', async () => {
+  window.history.replaceState(null, '', '/w/4/conversations')
+  const calls = fakeFetch({
+    'GET /api/setup': { body: { needed: false } },
+    'GET /api/me': {
+      body: {
+        ...me,
+        workspaces: [
+          { id: 1, name: 'Home', role: 'admin' },
+          { id: 4, name: 'Team', role: 'member', suspended: true },
+        ],
+      },
+    },
+    ...pages,
+  })
+  render(<App />)
+  expect(await screen.findByRole('heading', { name: 'Team is suspended' })).toBeTruthy()
+  expect(screen.getByText(/Its deletion was requested/)).toBeTruthy()
+  expect(calls.filter((c) => c.path.startsWith('/api/workspaces/4'))).toEqual([])
+  const menu = await openSwitcher('Team')
+  expect(within(within(menu).getByRole('menuitemradio', { name: /^Team/ })).getByText('Suspended')).toBeTruthy()
+  expect(within(within(menu).getByRole('menuitemradio', { name: /^Home/ })).queryByText('Suspended')).toBeNull()
+  fireEvent.click(within(menu).getByRole('menuitemradio', { name: /^Home/ }))
+  expect(window.location.pathname).toBe('/w/1/conversations')
+  await waitForFirstConversation()
+  expect(screen.queryByRole('heading', { name: /is suspended/ })).toBeNull()
+})

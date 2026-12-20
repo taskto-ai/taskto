@@ -28,6 +28,7 @@ import { OfflineLine } from './OfflineLine'
 import { PhoneBar } from './PhoneBar'
 import { Loading, SectionPage } from './SectionPage'
 import { Sidebar } from './Sidebar'
+import { SuspendedWorkspace } from './SuspendedWorkspace'
 import { TwoFactorGate } from './TwoFactorGate'
 import { UpdateAvailable, useUpdateAvailable } from './updateAvailable'
 import { useRoleRefresh } from './useRoleRefresh'
@@ -181,8 +182,9 @@ function Frame({
     if (target && target !== path) navigate(target, { replace: true })
   }, [target, path])
   const shown = route?.workspace
-  const unread = useUnread(shown, me.session)
-  const updates = useUpdateAvailable(me, shown)
+  const closed = me.workspaces.some((w) => w.id === shown && w.suspended)
+  const unread = useUnread(closed ? undefined : shown, me.session)
+  const updates = useUpdateAvailable(me, closed ? undefined : shown)
   useEffect(() => {
     if (shown) rememberWorkspace(shown)
   }, [shown])
@@ -322,7 +324,9 @@ function Frame({
         >
           <UpdateAvailable.Provider value={updates}>
             <ErrorBoundary fallback={<PageFailed />} resetKey={path}>
-              {special ? (
+              {workspace.suspended ? (
+                <SuspendedWorkspace name={workspace.name} />
+              ) : special ? (
                 special.page
               ) : desk && target ? (
                 <Desk

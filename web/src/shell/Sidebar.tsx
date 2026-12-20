@@ -61,7 +61,7 @@ export function Sidebar({
   theme,
   setTheme,
 }: SidebarProps) {
-  const showAdmin = areasFor(me, workspace).includes('admin')
+  const showAdmin = !workspace.suspended && areasFor(me, workspace).includes('admin')
   const [pending, setPending] = useState(0)
   useEffect(() => {
     let live = true
@@ -128,7 +128,7 @@ export function Sidebar({
         <ShellOutbox user={me.user.id} workspaces={me.workspaces} phone={railMenu?.open === false} />
         <InboxLink workspace={workspace.id} unread={unread} current={route.section === 'notifications'} t={t} />
         <ErrorBoundary fallback={null} resetKey={workspace.id}>
-          <PinnedNav workspace={workspace.id} path={path} />
+          {!workspace.suspended && <PinnedNav workspace={workspace.id} path={path} />}
         </ErrorBoundary>
         <span className="ui-shell-nav-end">
           {areasFor(me, workspace).map((area) => (
