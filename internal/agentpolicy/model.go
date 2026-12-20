@@ -49,15 +49,25 @@ func ProviderSource(provider string) Source {
 }
 
 func AdmitModel(ctx context.Context, a Admitter, user, workspace int64, source Source, provider, modelID string) error {
+	return admitModel(ctx, a, user, true, workspace, source, provider, modelID)
+}
+
+func CheckModel(ctx context.Context, a Admitter, user, workspace int64, source Source, provider, modelID string) error {
+	return admitModel(ctx, a, user, false, workspace, source, provider, modelID)
+}
+
+func admitModel(ctx context.Context, a Admitter, user int64, record bool, workspace int64, source Source, provider, modelID string) error {
 	if a == nil {
 		return ErrNoPolicy
 	}
-	d, err := a.Admit(ctx, Request{Workspace: workspace, Kind: KindModelUse, Model: ModelName(provider, modelID), Source: source})
+	d, err := a.Admit(ctx, Request{Workspace: workspace, Kind: KindModelUse, Model: ModelName(provider, modelID), Source: source, User: user})
 	if err != nil {
 		return err
 	}
 	if !d.Allowed {
-		Refused(ctx, a, workspace, user, d.Reason)
+		if record {
+			Refused(ctx, a, workspace, user, d.Reason)
+		}
 		return &DeniedError{Reason: d.Reason}
 	}
 	return nil
@@ -74,5 +84,5 @@ func ProbeUsableModel(ctx context.Context, a Admitter, user, workspace int64, pr
 	if !providers.Usable(provider, user, workspace) {
 		return ErrModelUnusable
 	}
-	return AdmitModel(ctx, a, 0, workspace, ProviderSource(provider), provider, modelID)
+	return CheckModel(ctx, a, user, workspace, ProviderSource(provider), provider, modelID)
 }

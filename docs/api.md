@@ -8407,13 +8407,15 @@ token is `token_refused`).
 Admins. The month, the day it resets and every member (at most 5000: `truncated` is `true` when the list was
 cut, so a workspace with more members is never shown as complete) with their own cap (`cap`, null when none),
 `unlimited` (`true` for a person an admin exempted from the workspace default), the cap that applies
-(`effective_cap`: their own, else the workspace default, null for an exempted person) and their spend so far.
+(`effective_cap`: [the rule of the effective cap](budgets.md#the-effective-cap), null for an exempted person or with none),
+`cap_source` (`person`, `group`, `default`, `none` or `unlimited`), `cap_group` (`{id, name}` of the SCIM group whose cap binds, null
+unless `cap_source` is `group`) and their spend so far.
 
 ```json
 {
   "currency": "USD", "month": "2026-12", "resets": "2027-01-01", "default": "50",
   "people": [
-    {"user_id": 7, "name": "Bob", "cap": "20", "unlimited": false, "effective_cap": "20", "spent": "12.3456", "priced_turns": 41, "unpriced_turns": 2}
+    {"user_id": 7, "name": "Bob", "cap": "20", "unlimited": false, "effective_cap": "20", "spent": "12.3456", "priced_turns": 41, "unpriced_turns": 2, "cap_source": "person", "cap_group": null}
   ],
   "truncated": false
 }
@@ -8441,8 +8443,8 @@ audited the same way. Removing a cap that isn't there changes and records nothin
 
 Admins. The workspace's SCIM directory groups ([scim.md](scim.md)), at most `scimgroups.MaxGroups` of them,
 by name: `id`, `name`, `members` (the count) and `cap` (the group's monthly cap, null when it has none), and the
-`currency` of the workspace's price table (empty until it has one). `no-store`. Stored only: admission, alerts
-and every person's `effective_cap` still read only the person's and the workspace's caps ([budgets.md](budgets.md#group-caps)).
+`currency` of the workspace's price table (empty until it has one). `no-store`. A group's cap binds its people at admission, in the alerts and in every person's `effective_cap`
+([budgets.md](budgets.md#the-effective-cap)).
 
 ```json
 {"currency": "USD", "groups": [{"id": 3, "name": "Sales", "members": 12, "cap": "20"}]}
@@ -8461,14 +8463,15 @@ removing a cap that isn't there, record nothing. Deleting the group through SCIM
 
 ### `GET /api/workspaces/{workspace}/budgets/me`
 
-Any member, only their own numbers: the cap that applies (`cap`, null when none), `spent`, `remaining`
+Any member, only their own numbers: the cap that applies (`cap`, null when none), where it comes from (`cap_source`: `person`,
+`group`, `default` or `none`, which is also what an exempted person reads; never a group's id or name), `spent`, `remaining`
 (never below `0`, null with no cap), the month, the day it resets and their priced and unpriced turns.
 
 ### Alerts
 
 When a person's spend reaches 80% and then 100% of their cap, they and the workspace's admins get an inbox
 notification (`budget_reached`, and `budget_member_reached` for the admins), once per person, month and
-threshold (`usage_budget_alerts`); it carries the percentage and, for an admin, the person's name, never an
+threshold, of their [effective cap](budgets.md#the-effective-cap) whether it is theirs, a group's or the default's (`usage_budget_alerts`); it carries the percentage and, for an admin, the person's name, never an
 amount or any content. It is worked out when a turn's reservation is released and when a turn is refused, and
 writes only when a threshold not yet sent has been reached.
 
@@ -8540,8 +8543,7 @@ parameter, on choosing a model, on every message sent to a conversation, and whe
 an app, a child conversation or an assistant starts a turn
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
 read refuses. The denied spaces are enforced in the tools that take one space
-(`403` `agent_space_denied`, see below) and in the lists and searches across spaces, which leave a
-denied space out with no error.
+(`403` `agent_space_denied`, see below), in a CLI turn's working folder and in the lists and searches across spaces, which leave a denied space out with no error, and not yet elsewhere.
 A [directory group](#agent-policy-groups) can hold a model list of its own, which only narrows the
 workspace's.
 

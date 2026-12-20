@@ -125,8 +125,11 @@ written, the path, version and SHA-256. Nothing the worker says about it is trus
 1. **Save first.** If the folder exists, its changes are saved (below) before anything else,
    so a turn whose save never happened (a crash, a stop) loses nothing.
 2. **Check again.** For each space, the owner can still read it (`access.Checker`), it has the
-   generation the row has, the account isn't disabled, and the conversation isn't readable by
-   anyone else. Any refusal: the turn runs without files, and says so.
+   generation the row has, the workspace's agent policy doesn't deny the space
+   ([agent-policy.md](agent-policy.md#what-is-enforced)), the account
+   isn't disabled, and the conversation isn't readable by anyone else. Any refusal: the turn runs
+   without files, and says so. A denied space is not a refusal of the turn: it is left out like a space the owner
+   doesn't read, and its folder is removed, as is one denied after it was copied.
 3. **Send the difference.** The server lists each space at its head (`Store.ListAt`), leaves
    out what is private, compares with the manifest, and sends one tar stream of files to write
    and a list of paths to remove; a file that became private is removed. Contents are read
@@ -233,7 +236,14 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   never saved against a manifest that isn't its own. The paths to remove travel in the first line of the
   send, which the worker reads up to 8 MiB; when a space's removals would pass 4 MiB with the rest, that
   space's whole folder is removed and the space is sent in full, with its manifest rebuilt.
-- **Finish** collects with the manifest of the spaces still readable in their generation, checks the
+- **Policy.** `Options.Policy` (`agentpolicy.Admitter`) is asked by `permitted` for each shared space
+  of the turn's workspace right after the readable spaces are listed, before the leftover changes are
+  saved, and by `states` for each folder a save or a release would collect; a person's private space
+  is never asked. A denied space has no plan, so its rows, manifest and folder are removed by the same
+  call that removes a lost space's, and its collected changes are ignored (never saved). A policy that
+  can't be read, or no policy, fails the preparation closed: the folder is removed without saving and the turn
+  runs without files, and `Finish` and `Release` fail until it can be read, keeping the rows.
+- **Finish** collects with the manifest of the spaces still readable in their generation and not denied, checks the
   stream (`cliworker.ReadCollected`), refuses a path outside every folder or under a private mark,
   spools each file to a temporary file named by the server, and saves each space with `Store.Apply`,
   as the owner naming the CLI, only where the owner can still write; a space they only read reports
@@ -303,6 +313,7 @@ their CLI sessions); what is saved back is.
 | A huge stream, or a pipe that blocks the collect | Counted bytes, count and time limits on both sides; non-regular files are skipped by `fstat`. |
 | A change saved over the person's newer edit | The three-version table, decided in `Store.Apply` under the write lock. |
 | Access lost meanwhile | Checked again before every write and every save; a space of another generation is never written. |
+| A denied space reaches a coding agent's shell | The workspace's agent policy is asked for every shared space before the plan and before every save; a denied space is never sent, is removed from the folder at the next turn (server worker, local worker or computer) and is never saved back; a policy that can't be read sends nothing. A turn already running keeps what it was given until it ends. |
 | Secrets in the worker | None added: the person's own files, in their own home; no key or server file. |
 
 ## Slices

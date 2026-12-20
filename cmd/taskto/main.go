@@ -504,7 +504,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	cliAccounts.SetSkillIndex(skillStore.Index)
 	if worker := cliAccounts.FilesWorker(); worker != nil || cliAccounts.Placing() {
 		cliFiles := clifiles.New(clifiles.Options{
-			DB: sqlDB, Spaces: spaces, Knowledge: kb, Conversations: convs, Worker: worker, Nodes: cliAccounts.NodeFiles(),
+			DB: sqlDB, Spaces: spaces, Knowledge: kb, Conversations: convs, Worker: worker, Nodes: cliAccounts.NodeFiles(), Policy: policy,
 			Account: cliAccounts.Account, Limits: cliFileLimits(cfg), MaxFolders: cfg.CLIFilesPerPerson,
 		})
 		if err := cliFiles.Attach(scheduler); err != nil {
