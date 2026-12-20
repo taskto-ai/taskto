@@ -276,17 +276,17 @@ func TestThePreviewCountsOnlyThisWorkspacesEventsOlderThanTheWindowThatNoHoldCov
 
 func TestTheTableKeepsItsRowAndVersionAgainstReplacementAndDeletion(t *testing.T) {
 	w := newWorld(t)
-	w.shorten(30)
-	w.shorten(20)
+	w.shorten(60)
+	w.shorten(40)
 	stamp := retention.Stamp(w.now)
-	if _, err := w.db.Exec(`INSERT OR REPLACE INTO workspace_audit_retention (workspace_id, keep_days, version, updated_at) VALUES (?, 10, 1, ?)`, w.ws, stamp); err == nil {
+	if _, err := w.db.Exec(`INSERT OR REPLACE INTO workspace_audit_retention (workspace_id, keep_days, version, updated_at) VALUES (?, 45, 1, ?)`, w.ws, stamp); err == nil {
 		t.Error("INSERT OR REPLACE was accepted")
 	}
-	if _, err := w.db.Exec(`INSERT INTO workspace_audit_retention (workspace_id, keep_days, version, updated_at) VALUES (?, 10, 3, ?)
-		ON CONFLICT (workspace_id) DO UPDATE SET keep_days = 10`, w.ws, stamp); err == nil {
+	if _, err := w.db.Exec(`INSERT INTO workspace_audit_retention (workspace_id, keep_days, version, updated_at) VALUES (?, 45, 3, ?)
+		ON CONFLICT (workspace_id) DO UPDATE SET keep_days = 45`, w.ws, stamp); err == nil {
 		t.Error("an upsert was accepted")
 	}
-	if _, err := w.db.Exec(`REPLACE INTO workspace_audit_retention (workspace_id, keep_days, version, updated_at) VALUES (?, 10, 1, ?)`, w.ws, stamp); err == nil {
+	if _, err := w.db.Exec(`REPLACE INTO workspace_audit_retention (workspace_id, keep_days, version, updated_at) VALUES (?, 45, 1, ?)`, w.ws, stamp); err == nil {
 		t.Error("REPLACE was accepted")
 	}
 	if _, err := w.db.Exec(`DELETE FROM workspace_audit_retention WHERE workspace_id = ?`, w.ws); err == nil {
@@ -308,8 +308,8 @@ func TestTheTableKeepsItsRowAndVersionAgainstReplacementAndDeletion(t *testing.T
 	if err := w.db.QueryRow(`SELECT keep_days, version FROM workspace_audit_retention WHERE workspace_id = ?`, w.ws).Scan(&days, &version); err != nil {
 		t.Fatal(err)
 	}
-	if days != 20 || version != 2 {
-		t.Fatalf("the row = %d days, version %d, want 20 days, version 2", days, version)
+	if days != 40 || version != 2 {
+		t.Fatalf("the row = %d days, version %d, want 40 days, version 2", days, version)
 	}
 	if _, err := w.db.Exec(`UPDATE workspace_audit_retention SET keep_days = NULL, version = 3, updated_by = NULL`); err != nil {
 		t.Fatalf("a clear with no person was refused: %v", err)
@@ -318,8 +318,8 @@ func TestTheTableKeepsItsRowAndVersionAgainstReplacementAndDeletion(t *testing.T
 
 func TestThePassesRowOnlyMovesForwardAndNeverToAVersionTheWindowLacks(t *testing.T) {
 	w := newWorld(t)
-	w.shorten(30)
-	w.shorten(20)
+	w.shorten(60)
+	w.shorten(40)
 	if _, err := w.db.Exec(`INSERT INTO workspace_audit_retention_passes (workspace_id, finished_version) VALUES (?, 3)`, w.ws); err == nil {
 		t.Error("a pass of a version the window doesn't have was accepted")
 	}
@@ -383,6 +383,41 @@ func TestOnlyAShorterWindowThanTheServersIsAccepted(t *testing.T) {
 	}
 }
 
+func TestAWindowBelowThe30DayFloorIsRefusedWithItsOwnCodeAndLeavesNothing(t *testing.T) {
+	w := newWorld(t)
+	for _, days := range []int64{1, 7, 29} {
+		_, err := w.svc.Preview(context.Background(), w.ws, w.ann, days)
+		wantCode(t, err, apierr.CodeAuditRetentionFloor)
+		_, err = w.set(w.ann, Change{KeepDays: ptr(days)})
+		wantCode(t, err, apierr.CodeAuditRetentionFloor)
+	}
+	if w.rows() != 0 || w.audited() != 0 {
+		t.Fatalf("refused changes left %d rows and %d audit rows", w.rows(), w.audited())
+	}
+	if _, err := w.db.Exec(`INSERT INTO workspace_audit_retention (workspace_id, keep_days, version, updated_at) VALUES (?, 29, 1, ?)`, w.ws, retention.Stamp(w.now)); err == nil {
+		t.Fatal("the table accepted a window below the floor")
+	}
+	if got := w.shorten(MinDays); *got.KeepDays != MinDays {
+		t.Fatalf("the floor itself was refused: %+v", got)
+	}
+}
+
+func TestTheReceiptIsBoundToTheEffectiveValueBeforeTheChange(t *testing.T) {
+	w := newWorld(t)
+	w.event(w.ws, 40*day)
+	old := w.preview(w.ann, 30)
+	w.server = 200 * day
+	_, err := w.set(w.ann, Change{KeepDays: ptr[int64](30), Receipt: &old.Receipt})
+	wantCode(t, err, apierr.CodeAuditRetentionConfirmationRequired)
+	if w.rows() != 0 || w.audited() != 0 {
+		t.Fatalf("a receipt of another value before was accepted: %d rows, %d audit rows", w.rows(), w.audited())
+	}
+	fresh := w.preview(w.ann, 30)
+	if _, err := w.set(w.ann, Change{KeepDays: ptr[int64](30), Receipt: &fresh.Receipt}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestWithTheServerKeepingForeverAnyFiniteWindowIsShorterAndNeedsAReceipt(t *testing.T) {
 	w := newWorld(t)
 	w.server = 0
@@ -433,10 +468,10 @@ func TestSettingTheValueItAlreadyHasChangesAndRecordsNothing(t *testing.T) {
 
 func TestAStaleVersionIsRefusedWithTheCurrentOne(t *testing.T) {
 	w := newWorld(t)
-	w.shorten(30)
-	p := w.preview(w.ann, 20)
+	w.shorten(60)
+	p := w.preview(w.ann, 40)
 	for _, version := range []int64{0, 2} {
-		_, err := w.set(w.ann, Change{KeepDays: ptr[int64](20), Version: version, Receipt: &p.Receipt})
+		_, err := w.set(w.ann, Change{KeepDays: ptr[int64](40), Version: version, Receipt: &p.Receipt})
 		wantCode(t, err, apierr.CodeAuditRetentionChanged)
 		var api *apierr.Error
 		errors.As(err, &api)
@@ -444,7 +479,7 @@ func TestAStaleVersionIsRefusedWithTheCurrentOne(t *testing.T) {
 			t.Fatalf("params = %v", api.Params)
 		}
 	}
-	if w.scalar(`SELECT keep_days FROM workspace_audit_retention`) != 30 || w.audited() != 1 {
+	if w.scalar(`SELECT keep_days FROM workspace_audit_retention`) != 60 || w.audited() != 1 {
 		t.Fatal("a stale change was applied")
 	}
 }
@@ -529,7 +564,7 @@ func TestAServerShorteningClearsAWindowWithNoPersonAndThePersonsOwnClearKeepsThe
 	if actor != w.bob || details != `{"cleared":true,"server_shortened":true}` {
 		t.Fatalf("the audit event of the system clear: actor %d, %s", actor, details)
 	}
-	w.shorten(20)
+	w.shorten(40)
 	cleared, err := w.set(w.ann, Change{Version: 3})
 	if err != nil || cleared.UpdatedBy == nil || cleared.UpdatedBy.Name != "Ann" {
 		t.Fatalf("a person's clear: %+v %v", cleared, err)
@@ -538,20 +573,20 @@ func TestAServerShorteningClearsAWindowWithNoPersonAndThePersonsOwnClearKeepsThe
 
 func TestAServerShorteningLeavesAWindowThatIsStillShorterAndClearsNoneOfAnotherWorkspaceUnlessItAlsoExceeds(t *testing.T) {
 	w := newWorld(t)
-	w.shorten(20)
-	w.exec(`INSERT INTO workspace_audit_retention (workspace_id, keep_days, version, updated_at, updated_by) VALUES (?, 60, 1, ?, ?)`, w.other, retention.Stamp(w.now), w.ann)
+	w.shorten(40)
+	w.exec(`INSERT INTO workspace_audit_retention (workspace_id, keep_days, version, updated_at, updated_by) VALUES (?, 90, 1, ?, ?)`, w.other, retention.Stamp(w.now), w.ann)
 	tx, err := w.db.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := ClearNotShorter(context.Background(), tx, w.bob, 30*day, w.now)
+	n, err := ClearNotShorter(context.Background(), tx, w.bob, 60*day, w.now)
 	if err != nil || n != 1 {
 		t.Fatalf("cleared %d, %v", n, err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.scalar(`SELECT keep_days FROM workspace_audit_retention WHERE workspace_id = ?`, w.ws); got != 20 {
+	if got := w.scalar(`SELECT keep_days FROM workspace_audit_retention WHERE workspace_id = ?`, w.ws); got != 40 {
 		t.Fatalf("a window still shorter than the server was changed to %d", got)
 	}
 	var days sql.NullInt64

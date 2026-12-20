@@ -738,6 +738,7 @@ const (
 	CodeSpaceRetentionConfirmationRequired Code = "space_retention_confirmation_required"
 
 	CodeAuditRetentionKeep                 Code = "audit_retention_keep"
+	CodeAuditRetentionFloor                Code = "audit_retention_floor"
 	CodeAuditRetentionNotShorter           Code = "audit_retention_not_shorter"
 	CodeAuditRetentionChanged              Code = "audit_retention_changed"
 	CodeAuditRetentionConfirmationRequired Code = "audit_retention_confirmation_required"

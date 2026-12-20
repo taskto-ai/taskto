@@ -45,16 +45,16 @@ func TestTheReceiptOfAShorterServerAuditRetentionCountsEachWorkspacesEffectiveWi
 	w := newWorld(t)
 	s := w.production(host(t, nil, nil))
 	short, plain := w.workspace("Short"), w.workspace("Plain")
-	w.auditWindowOf(short, 10)
-	w.eventsIn(short, savedAt.Add(-20*day), 2)
-	w.eventsIn(plain, savedAt.Add(-20*day), 1)
+	w.auditWindowOf(short, 30)
+	w.eventsIn(short, savedAt.Add(-40*day), 2)
 	w.eventsIn(plain, savedAt.Add(-40*day), 1)
-	w.auditEventsAt(savedAt.Add(-40*day), 1)
-	lower := []Change{Set("audit_retention", "30")}
+	w.eventsIn(plain, savedAt.Add(-100*day), 1)
+	w.auditEventsAt(savedAt.Add(-100*day), 1)
+	lower := []Change{Set("audit_retention", "90")}
 
 	good := receiptOf(t, w.preview(s, lower...), "audit_retention")
 	if good.Count != 4 {
-		t.Fatalf("the preview counted %d, want the 2 the short workspace's own window removes and the 2 the server's 30 days removes", good.Count)
+		t.Fatalf("the preview counted %d, want the 2 the short workspace's own window removes and the 2 the server's 90 days removes", good.Count)
 	}
 	smaller := good
 	smaller.Count = 2
@@ -71,17 +71,17 @@ func TestAnAuditWindowThatTheShorterServerValueLeavesUnusedIsClearedAndAuditedAn
 	w := newWorld(t)
 	s := w.production(host(t, nil, nil))
 	longer, equal, shorter := w.workspace("Longer"), w.workspace("Equal"), w.workspace("Shorter")
-	w.auditWindowOf(longer, 60)
-	w.auditWindowOf(equal, 30)
-	w.auditWindowOf(shorter, 20)
-	w.lowered(s, Set("audit_retention", "30"))
+	w.auditWindowOf(longer, 120)
+	w.auditWindowOf(equal, 90)
+	w.auditWindowOf(shorter, 60)
+	w.lowered(s, Set("audit_retention", "90"))
 
 	for _, workspace := range []int64{longer, equal} {
 		if days, version := w.auditWindowDays(workspace); days != nil || version != 2 {
 			t.Fatalf("a window the server no longer exceeds is %v at version %d", days, version)
 		}
 	}
-	if days, version := w.auditWindowDays(shorter); days == nil || *days != 20 || version != 1 {
+	if days, version := w.auditWindowDays(shorter); days == nil || *days != 60 || version != 1 {
 		t.Fatalf("a window still shorter than the server is %v at version %d", days, version)
 	}
 	if w.workspaceAudit() != 2 {
@@ -107,10 +107,10 @@ func TestARaisedServerAuditRetentionDoesNotReviveAWindowTheLoweringCleared(t *te
 	w := newWorld(t)
 	s := w.production(host(t, nil, nil))
 	cleared, kept := w.workspace("Cleared"), w.workspace("Kept")
-	w.auditWindowOf(cleared, 60)
-	w.auditWindowOf(kept, 20)
-	w.lowered(s, Set("audit_retention", "30"))
-	if err := s.Update(context.Background(), w.op, []Change{Set("audit_retention", "90")}); err != nil {
+	w.auditWindowOf(cleared, 120)
+	w.auditWindowOf(kept, 60)
+	w.lowered(s, Set("audit_retention", "90"))
+	if err := s.Update(context.Background(), w.op, []Change{Set("audit_retention", "200")}); err != nil {
 		t.Fatal(err)
 	}
 	windows, err := retention.WorkspaceWindows(context.Background(), w.db)
@@ -126,19 +126,19 @@ func TestARefusedLoweringAndAnyRaiseLeaveEveryWorkspacesAuditWindowAlone(t *test
 	w := newWorld(t)
 	s := w.production(host(t, nil, nil))
 	workspace := w.workspace("Long")
-	w.auditWindowOf(workspace, 60)
-	w.eventsIn(workspace, savedAt.Add(-70*day), 1)
+	w.auditWindowOf(workspace, 120)
+	w.eventsIn(workspace, savedAt.Add(-130*day), 1)
 	was := w.snapshot()
-	wantReceiptRefusal(t, s.Update(context.Background(), w.op, []Change{Set("audit_retention", "30")}), "audit_retention", 1)
+	wantReceiptRefusal(t, s.Update(context.Background(), w.op, []Change{Set("audit_retention", "90")}), "audit_retention", 1)
 	w.wantUnchanged(was)
-	if days, version := w.auditWindowDays(workspace); days == nil || *days != 60 || version != 1 || w.workspaceAudit() != 0 {
+	if days, version := w.auditWindowDays(workspace); days == nil || *days != 120 || version != 1 || w.workspaceAudit() != 0 {
 		t.Fatalf("a refused lowering left the window at %v, version %d, %d events", days, version, w.workspaceAudit())
 	}
 	for _, value := range []string{"500", "off"} {
 		if err := s.Update(context.Background(), w.op, []Change{Set("audit_retention", value)}); err != nil {
 			t.Fatal(err)
 		}
-		if days, version := w.auditWindowDays(workspace); days == nil || *days != 60 || version != 1 || w.workspaceAudit() != 0 {
+		if days, version := w.auditWindowDays(workspace); days == nil || *days != 120 || version != 1 || w.workspaceAudit() != 0 {
 			t.Fatalf("raising to %s left the window at %v, version %d, %d events", value, days, version, w.workspaceAudit())
 		}
 	}
@@ -159,16 +159,16 @@ func TestTheSweepAfterAServerLoweringKeepsAShorterWorkspaceWindowAndCutsTheOther
 	w := newWorld(t)
 	s := w.production(host(t, nil, nil))
 	short, plain := w.workspace("Short"), w.workspace("Plain")
-	w.auditWindowOf(short, 10)
-	w.eventsIn(short, savedAt.Add(-20*day), 1)
-	w.eventsIn(plain, savedAt.Add(-40*day), 2)
-	w.lowered(s, Set("audit_retention", "30"))
+	w.auditWindowOf(short, 30)
+	w.eventsIn(short, savedAt.Add(-40*day), 1)
+	w.eventsIn(plain, savedAt.Add(-100*day), 2)
+	w.lowered(s, Set("audit_retention", "90"))
 	later := savedAt.Add(3 * day)
-	w.eventsIn(plain, later.Add(-30*day-time.Hour), 4)
+	w.eventsIn(plain, later.Add(-90*day-time.Hour), 4)
 
 	n, err := audit.Sweep(context.Background(), w.db, s.Policy("audit_retention"), later)
 	if err != nil || n != 3 {
-		t.Fatalf("the first sweep removed %d, %v: want the short workspace's 20 day old event and the 2 the confirmed 30 days counted, not the 4 that aged in after", n, err)
+		t.Fatalf("the first sweep removed %d, %v: want the short workspace's 40 day old event and the 2 the confirmed 90 days counted, not the 4 that aged in after", n, err)
 	}
 	n, err = audit.Sweep(context.Background(), w.db, s.Policy("audit_retention"), later)
 	if err != nil || n != 4 {

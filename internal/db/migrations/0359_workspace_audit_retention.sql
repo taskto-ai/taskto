@@ -1,11 +1,11 @@
--- A workspace may keep its audit events for less time than the server does, and never for longer:
--- the server's value is the ceiling, and keeping longer is what a legal hold on an audit range is
--- for. A row goes with its workspace. keep_days is NULL once an admin clears the window, so the
+-- A workspace may keep its audit events for less time than the server does, never for fewer than
+-- 30 days and never for longer: the server's value is the ceiling, and keeping longer is what a
+-- legal hold on an audit range is for. A row goes with its workspace. keep_days is NULL once an admin clears the window, so the
 -- version keeps counting across a clear and a stale page can't match a later row. updated_by
 -- becomes NULL when the account is purged, and nothing else changes then.
 CREATE TABLE workspace_audit_retention (
     workspace_id INTEGER PRIMARY KEY REFERENCES workspaces (id) ON DELETE CASCADE,
-    keep_days INTEGER CHECK (keep_days IS NULL OR keep_days BETWEEN 1 AND 36500),
+    keep_days INTEGER CHECK (keep_days IS NULL OR keep_days BETWEEN 30 AND 36500),
     version INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
     updated_at TEXT NOT NULL CHECK (updated_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z'),
     updated_by INTEGER REFERENCES users (id) ON DELETE SET NULL

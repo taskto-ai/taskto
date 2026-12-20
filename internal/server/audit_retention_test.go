@@ -88,6 +88,8 @@ func TestAnAuditRetentionLongerThanTheServersIsRefusedAndOneThatIsNotAWholeNumbe
 	s.refused(s.alice.cookie, http.MethodPost, s.auditRetentionPath(s.one, "/preview"), map[string]any{"keep_days": 365}, http.StatusBadRequest, "audit_retention_not_shorter")
 	s.refused(s.alice.cookie, http.MethodPut, s.auditRetentionPath(s.one, ""), s.auditRetentionBody(map[string]any{"keep_days": 400}), http.StatusBadRequest, "audit_retention_not_shorter")
 	s.refused(s.alice.cookie, http.MethodPut, s.auditRetentionPath(s.one, ""), s.auditRetentionBody(map[string]any{"keep_days": 0}), http.StatusBadRequest, "audit_retention_keep")
+	s.refused(s.alice.cookie, http.MethodPut, s.auditRetentionPath(s.one, ""), s.auditRetentionBody(map[string]any{"keep_days": 29}), http.StatusBadRequest, "audit_retention_floor")
+	s.refused(s.alice.cookie, http.MethodPost, s.auditRetentionPath(s.one, "/preview"), map[string]any{"keep_days": 7}, http.StatusBadRequest, "audit_retention_floor")
 	s.refused(s.alice.cookie, http.MethodPut, s.auditRetentionPath(s.one, ""), s.auditRetentionBody(map[string]any{"keep_days": 1.5}), http.StatusBadRequest, "invalid_json")
 	s.refused(s.alice.cookie, http.MethodPut, s.auditRetentionPath(s.one, ""), s.auditRetentionBody(map[string]any{"nope": 1}), http.StatusBadRequest, "invalid_json")
 	body := s.auditRetentionBody(nil)

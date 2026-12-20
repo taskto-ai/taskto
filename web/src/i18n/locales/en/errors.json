@@ -838,7 +838,8 @@
     "space_retention_changed": "This setting was changed somewhere else since you opened it. Nothing was saved. Open it again and make your change on what it is now.",
     "space_retention_space_changed": "This isn’t the shared space you meant: it was removed and its number was used again. Reload and try again.",
     "space_retention_confirmation_required": "This change makes the space delete records sooner, so it needs the preview first. What would be removed has changed or the preview is out of date: look at it again. Nothing was saved.",
-    "audit_retention_keep": "Give the days as a whole number from 1 to 36500.",
+    "audit_retention_keep": "Give the days as a whole number from 30 to 36500.",
+    "audit_retention_floor": "A workspace keeps its audit events for at least 30 days, so that a change of its retention and every legal hold stay on record long enough to be noticed. Choose 30 days or more.",
     "audit_retention_not_shorter": "A workspace can only keep its audit events for less time than the server does. Choose fewer days than the server’s value, or clear the setting to follow the server.",
     "audit_retention_changed": "This setting was changed somewhere else since you opened it. Nothing was saved. Open it again and make your change on what it is now.",
     "audit_retention_confirmation_required": "This change makes the workspace delete audit events sooner, so it needs the preview first. What would be removed has changed or the preview is out of date: look at it again. Nothing was saved."

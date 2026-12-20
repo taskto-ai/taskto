@@ -2,8 +2,6 @@ package retention
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"time"
 )
 
@@ -96,45 +94,48 @@ func (c WorkspaceCutoffs) ForWorkspace(workspace int64) (time.Time, bool) {
 	return *c.server, true
 }
 
+func (c WorkspaceCutoffs) ServerCutoff() (time.Time, bool) {
+	if c.server == nil {
+		return time.Time{}, false
+	}
+	return *c.server, true
+}
+
 func (c WorkspaceCutoffs) None() bool { return c.server == nil && len(c.workspaces) == 0 }
 
-const workspaceCutoffSQL = `COALESCE((SELECT json_extract(w.value, '$.cutoff') FROM json_each(?) w
-	WHERE json_extract(w.value, '$.workspace') = e.workspace_id), ?)`
-
-const AuditExpiredSQL = `e.at < ? AND e.at < ` + workspaceCutoffSQL
-
-func (c WorkspaceCutoffs) Args() []any {
-	var list strings.Builder
-	list.WriteByte('[')
-	for i, w := range c.workspaces {
-		if i > 0 {
-			list.WriteByte(',')
-		}
-		fmt.Fprintf(&list, `{"workspace":%d,"cutoff":%q}`, w.Workspace, w.Cutoff)
-	}
-	list.WriteByte(']')
-	if c.server == nil {
-		return []any{list.String(), nil}
-	}
-	return []any{list.String(), Stamp(*c.server)}
+type AuditPart struct {
+	Workspace int64
+	From      string
+	Cutoff    string
 }
 
-func (c WorkspaceCutoffs) Latest() string {
-	var latest string
+func (c WorkspaceCutoffs) Parts() []AuditPart {
+	var parts []AuditPart
+	var from string
 	if c.server != nil {
-		latest = Stamp(*c.server)
+		from = Stamp(*c.server)
+		parts = append(parts, AuditPart{Cutoff: from})
 	}
 	for _, w := range c.workspaces {
-		if w.Cutoff > latest {
-			latest = w.Cutoff
+		if w.Cutoff <= from {
+			continue
 		}
+		parts = append(parts, AuditPart{Workspace: w.Workspace, From: from, Cutoff: w.Cutoff})
 	}
-	return latest
+	return parts
 }
 
-func (c WorkspaceCutoffs) QueryArgs(extra ...any) []any {
-	args := append([]any{c.Latest()}, c.Args()...)
-	return append(args, extra...)
+func (p AuditPart) Where() (string, []any) {
+	if p.Workspace == 0 {
+		return `e.at < ?`, []any{p.Cutoff}
+	}
+	where := `e.workspace_id = ? AND e.at < ?`
+	args := []any{p.Workspace, p.Cutoff}
+	if p.From != "" {
+		where += ` AND e.at >= ?`
+		args = append(args, p.From)
+	}
+	return where + ` AND NOT ` + AuditEventExempt, args
 }
 
 func (c WorkspaceCutoffs) End(ctx context.Context, q Querier, now time.Time) error {

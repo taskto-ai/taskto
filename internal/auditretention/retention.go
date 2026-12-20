@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	MinDays = 1
+	MinDays = 30
 	MaxDays = 36500
 
 	day            = 24 * time.Hour
@@ -293,8 +293,11 @@ func shorterThanServer(server retention.Decision, days int64) error {
 }
 
 func checkDays(days int64) error {
-	if days < MinDays || days > MaxDays {
-		return apierr.New(http.StatusBadRequest, apierr.CodeAuditRetentionKeep, "the days are a whole number from 1 to 36500")
+	if days < 1 || days > MaxDays {
+		return apierr.New(http.StatusBadRequest, apierr.CodeAuditRetentionKeep, "the days are a whole number from 30 to 36500")
+	}
+	if days < MinDays {
+		return apierr.New(http.StatusBadRequest, apierr.CodeAuditRetentionFloor, "a workspace keeps its audit events for at least 30 days", apierr.Params{"minimum": MinDays})
 	}
 	return nil
 }

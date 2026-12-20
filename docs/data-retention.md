@@ -123,8 +123,9 @@ of apps and of the record store (`app_deleted_retention`, 90 days by default), a
   deleted records the change would remove, and saves with the receipt and the admin's password.
 - **Per-workspace audit windows.** An admin can give the workspace a window for its audit events that is shorter than
   the server's, never longer ([API](api.md#audit-retention)). The audit sweep applies the shorter of the two for each
-  workspace, a legal hold on an audit range still wins, and the first sweep after a shorter window is saved removes at
-  most what its receipt counted.
+  workspace (never fewer than 30 days; the events of a window's change and of legal holds follow the server's value
+  only), a legal hold on an audit range still wins, and the first sweep after a shorter window is saved removes at most
+  what its receipt counted.
 - **Documents have no window.** Nothing removes a document, a folder or a file's versions on a schedule. History
   leaves only by an admin's removal of old versions, and an unversioned file's bytes leave with its deletion.
 - **Backups are not reached.** No window shortens a backup.

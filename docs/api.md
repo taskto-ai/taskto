@@ -8907,7 +8907,8 @@ A workspace may keep its audit events for fewer days than the server does, and n
 [legal hold](#legal-holds) on an audit range is for. The audit sweep applies the shorter of the two for each workspace.
 Every route is for the workspace's admins, with a browser session (not an access token): `403 admin_only` for a member,
 `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace. Replies are never
-cached. Events with no workspace follow the server's value.
+cached. Events with no workspace follow the server's value. The setup workspace's log, where the operator's events live,
+has its window like any other workspace: its admins are the operators, who can already lower the server's value.
 
 ### `GET /api/workspaces/{workspace}/audit-retention`
 
@@ -8925,8 +8926,10 @@ deleted account and for a window the server's shortening cleared (a change of th
 ### `POST /api/workspaces/{workspace}/audit-retention/preview`
 
 Body `{"keep_days": 30}`. Writes nothing. Answers `{"keep_days": 30, "receipt": {"count": 1200, "receipt": "…"}}`:
-`count` is how many of the workspace's audit events are older than that window now and not covered by an in-force
-[legal hold](#legal-holds), which the next sweep would remove. It is a number only, never an event. The `receipt` is
+`count` is how many of the workspace's audit events (leaving out the events that follow the server's value only, below)
+are older than that window now and not covered by an in-force [legal hold](#legal-holds), which the next sweep would
+remove. A hold released in a pass that hasn't ended counts as no longer in force, since the end of that pass frees what
+it still bounds. It is a number only, never an event. The `receipt` is
 bound to the admin, the workspace, the window's version, the workspace's effective value before, the days and the
 count, with a purpose of its own, so no server setting's receipt and no space window's receipt is accepted here, and a
 receipt can't be used again after the window was changed, cleared and set again.
@@ -8938,7 +8941,7 @@ Body `{"keep_days": 30, "version": 0, "receipt": {"count": 1200, "receipt": "…
 body without the key is `400 invalid_json`. The admin proves their password again (and the two-factor code when it is
 on): `400 current_password_required`, `403 wrong_password`; an account with no password gets `403 reauth_unavailable`.
 `version` is the one read last (`0` for a workspace with no window): another one is `409` `audit_retention_changed` with
-`params.version`. `keep_days` is a whole number from 1 to 36500 (`400` `audit_retention_keep`) and shorter than the
+`params.version`. `keep_days` is a whole number from 30 to 36500 (`400` `audit_retention_keep`; fewer than 30 days is `400` `audit_retention_floor`, so the change of a window and the legal holds stay on record long enough to be noticed) and shorter than the
 server's value, unless the server keeps for ever (`400` `audit_retention_not_shorter`; equal is refused too).
 
 A change that makes the workspace's effective value shorter needs the `receipt` of a preview for exactly these days:
@@ -8950,7 +8953,8 @@ workspace already has, or clearing a clear, changes nothing and records nothing.
 ([audit log](audit.md)); a refused request records nothing.
 
 What the window does: the audit sweep removes an event of the workspace once it is older than the shorter of the
-workspace's window and the server's, unless an in-force audit-range hold covers it or a released hold still bounds it.
+workspace's window and the server's, except `audit_retention_changed` and every `legal_hold_*` event, which follow the
+server's value only (and are never removed by age while it is `off`), unless an in-force audit-range hold covers it or a released hold still bounds it.
 The operator's receipt for a shorter server value counts each workspace's own effective value. The first sweep after a
 window is set or changed cuts off at the moment the change was saved, minus the days, so events that age past the cutoff
 afterwards are not part of what the admin confirmed; that sweep is over when a pass ran to its end
