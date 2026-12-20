@@ -110,6 +110,36 @@ func TestCLIStarterWithNoSkillsPreservesModelAndPermissions(t *testing.T) {
 	}
 }
 
+func TestCLIStartsFreshWhenSessionGuidanceIsUnconfirmed(t *testing.T) {
+	e := newToolsEnv(t)
+	_, spy := e.withSkills(map[int64]string{})
+	e.owner.connect(cliworker.Claude)
+	conv := e.salesChat()
+	run := func(id string) cliworker.TurnSpec {
+		t.Helper()
+		d := done(e.turn(conv, turnBody{Turn: id, CLI: "claude", Model: "default", Prompt: id, History: history}))
+		if d.Status != cliworker.StatusOK {
+			t.Fatalf("%s: %+v", id, d)
+		}
+		return spy.last(t)
+	}
+	if _, err := e.db.Exec("INSERT INTO conversation_members (conversation_id,user_id,role,added_by) VALUES (?,?,'viewer',?)", conv, e.other.id, e.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	shared := run("shared")
+	if _, err := e.db.Exec("UPDATE cli_sessions SET guidance_confirmed=0, skills_hash='' WHERE conversation_id=?", conv); err != nil {
+		t.Fatal(err)
+	}
+	e.removeParticipants(conv)
+	first := run("private")
+	if first.Resume || first.Session == shared.Session || strings.Count(first.Prompt, guidancetest.Sales) != 1 {
+		t.Fatal("a session without a confirmed privacy state was reused")
+	}
+	if next := run("again"); !next.Resume || next.Session != first.Session || next.Prompt != "again" {
+		t.Fatal("a confirmed private session was not resumed")
+	}
+}
+
 func TestCLIGuidanceRefreshWithdrawalAndSharing(t *testing.T) {
 	e := newToolsEnv(t)
 	source, spy := e.withSkills(map[int64]string{e.owner.id: indexOne})

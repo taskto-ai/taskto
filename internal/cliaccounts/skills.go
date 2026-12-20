@@ -30,13 +30,13 @@ func skillsHash(block string) string {
 
 func (s *Service) skillsTold(ctx context.Context, conversation int64, at pin, session string) (string, error) {
 	var hash string
-	err := s.db.QueryRowContext(ctx, `SELECT skills_hash FROM cli_sessions WHERE conversation_id = ? AND account_id = ? AND generation = ? AND session_id = ?`,
+	err := s.db.QueryRowContext(ctx, `SELECT skills_hash FROM cli_sessions WHERE guidance_confirmed = 1 AND conversation_id = ? AND account_id = ? AND generation = ? AND session_id = ?`,
 		conversation, at.account, at.generation, session).Scan(&hash)
 	return hash, err
 }
 
 func (s *Service) recordSkills(ctx context.Context, conversation int64, at pin, session, hash string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE cli_sessions SET skills_hash = ? WHERE conversation_id = ? AND account_id = ? AND generation = ? AND session_id = ?
+	_, err := s.db.ExecContext(ctx, `UPDATE cli_sessions SET skills_hash = ?, guidance_confirmed = 1 WHERE conversation_id = ? AND account_id = ? AND generation = ? AND session_id = ?
 		AND EXISTS (SELECT 1 FROM cli_accounts WHERE id = ? AND generation = ?)`,
 		hash, conversation, at.account, at.generation, session, at.account, at.generation)
 	return err
