@@ -61,6 +61,9 @@
     "openWorkspace": "Open it",
     "accountLabel": "Account",
     "approvalCount_one": "Workspace admin, {count} request waiting",
-    "approvalCount_other": "Workspace admin, {count} requests waiting"
+    "approvalCount_other": "Workspace admin, {count} requests waiting",
+    "suspended": "Suspended",
+    "suspendedTitle": "{name} is suspended",
+    "suspendedBody": "Its deletion was requested, so its pages, spaces and agents are closed to everyone in it. Your account and your other workspaces are untouched. The server’s operator can cancel the deletion to bring it back."
   }
 }

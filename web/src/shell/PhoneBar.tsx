@@ -13,7 +13,7 @@ export interface PhoneBarProps {
   menuButton: Ref<HTMLButtonElement>
   t: T
   shortcut: string
-  onSearch: () => void
+  onSearch?: () => void
   trailing?: ReactNode
 }
 
@@ -40,17 +40,19 @@ export function PhoneBar({ unread, drawer, onToggle, menuButton, t, shortcut, on
       <span className="ui-shell-bar-mark">
         <BrandLogo name={BRAND} />
       </span>
-      <Button
-        variant="ghost"
-        size="sm"
-        icon="search"
-        className="ui-shell-bar-search"
-        onClick={onSearch}
-        inert={drawer || undefined}
-      >
-        <span className="ui-shell-search-label">{t('palette.open')}</span>
-        <kbd className={keyboardHint('ui-shell-search-keys')}>{t('palette.shortcut', { keys: shortcut })}</kbd>
-      </Button>
+      {onSearch && (
+        <Button
+          variant="ghost"
+          size="sm"
+          icon="search"
+          className="ui-shell-bar-search"
+          onClick={onSearch}
+          inert={drawer || undefined}
+        >
+          <span className="ui-shell-search-label">{t('palette.open')}</span>
+          <kbd className={keyboardHint('ui-shell-search-keys')}>{t('palette.shortcut', { keys: shortcut })}</kbd>
+        </Button>
+      )}
       {trailing}
     </header>
   )

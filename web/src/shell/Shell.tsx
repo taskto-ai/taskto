@@ -21,6 +21,7 @@ import { Notice } from '../ui/Notice'
 import { Page as PageFrame } from '../ui/Page'
 import { Toaster } from '../ui/Toast'
 import { ErrorBoundary } from './ErrorBoundary'
+import { liveWorkspaces } from './liveWorkspace'
 import type { StartWorkspace } from './NewWorkspace'
 import { NoWorkspace } from './NoWorkspace'
 import { MAIN_ID } from './nav'
@@ -28,6 +29,7 @@ import { OfflineLine } from './OfflineLine'
 import { PhoneBar } from './PhoneBar'
 import { Loading, SectionPage } from './SectionPage'
 import { Sidebar } from './Sidebar'
+import { SuspendedWorkspace } from './SuspendedWorkspace'
 import { TwoFactorGate } from './TwoFactorGate'
 import { UpdateAvailable, useUpdateAvailable } from './updateAvailable'
 import { useRoleRefresh } from './useRoleRefresh'
@@ -46,7 +48,9 @@ function lastWorkspace(): number | null {
 }
 
 function homeWorkspace(me: Me): Workspace | undefined {
-  return me.workspaces.find((w) => w.id === lastWorkspace()) ?? me.workspaces[0]
+  const live = liveWorkspaces(me)
+  const pool = live.length > 0 ? live : me.workspaces
+  return pool.find((w) => w.id === lastWorkspace()) ?? pool[0]
 }
 
 function rememberWorkspace(id: number) {
@@ -147,6 +151,7 @@ function Frame({
   const [palette, setPalette] = useState(false)
   const [theme, setTheme] = useTheme()
   const keys = shortcutKeys()
+  const closedNow = useRef(false)
   const drawerOpen = useRef(false)
   drawerOpen.current = drawer
   const menuButton = useRef<HTMLButtonElement>(null)
@@ -181,11 +186,13 @@ function Frame({
     if (target && target !== path) navigate(target, { replace: true })
   }, [target, path])
   const shown = route?.workspace
-  const unread = useUnread(shown, me.session)
-  const updates = useUpdateAvailable(me, shown)
+  const closed = me.workspaces.some((w) => w.id === shown && w.suspended)
+  closedNow.current = closed
+  const unread = useUnread(closed ? undefined : shown, me.session)
+  const updates = useUpdateAvailable(me, closed ? undefined : shown)
   useEffect(() => {
-    if (shown) rememberWorkspace(shown)
-  }, [shown])
+    if (shown && !closed) rememberWorkspace(shown)
+  }, [shown, closed])
   const workspaceLocale = me.workspaces.find((w) => w.id === shown)?.locale ?? null
   useEffect(() => {
     void setPreferences({ workspace: workspaceLocale })
@@ -212,7 +219,7 @@ function Frame({
       if (e.defaultPrevented || e.repeat || modalOpen()) return
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        setPalette(true)
+        if (!closedNow.current) setPalette(true)
       }
     }
     document.addEventListener('keydown', onKey)
@@ -265,7 +272,7 @@ function Frame({
         menuButton={menuButton}
         t={t}
         shortcut={keys}
-        onSearch={() => setPalette(true)}
+        onSearch={workspace.suspended ? undefined : () => setPalette(true)}
         trailing={
           <>
             <ShellOutbox user={me.user.id} workspaces={me.workspaces} phone />
@@ -300,7 +307,7 @@ function Frame({
         onSearch={() => setPalette(true)}
       />
       {drawer && <div className="ui-shell-scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
-      {palette && (
+      {palette && !workspace.suspended && (
         <Palette
           key={workspace.id}
           me={me}
@@ -322,7 +329,9 @@ function Frame({
         >
           <UpdateAvailable.Provider value={updates}>
             <ErrorBoundary fallback={<PageFailed />} resetKey={path}>
-              {special ? (
+              {workspace.suspended ? (
+                <SuspendedWorkspace name={workspace.name} />
+              ) : special ? (
                 special.page
               ) : desk && target ? (
                 <Desk

@@ -116,7 +116,7 @@ func TestWorkspaceDirectoryCountsEveryWorkspacesMembersAndSharedSpaces(t *testin
 	}
 }
 
-func TestWorkspaceDirectoryAnswersWithNothingBeyondTheFourFigures(t *testing.T) {
+func TestWorkspaceDirectoryAnswersWithNothingBeyondTheListedFields(t *testing.T) {
 	s := newStack(t)
 	code, body := s.browser(s.alice.cookie, http.MethodGet, directoryPath(s.one), nil)
 	if code != http.StatusOK {
@@ -135,7 +135,7 @@ func TestWorkspaceDirectoryAnswersWithNothingBeyondTheFourFigures(t *testing.T) 
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		if want := []string{"created_at", "members", "name", "shared_spaces"}; !reflect.DeepEqual(keys, want) {
+		if want := []string{"created_at", "deletion", "id", "is_setup", "members", "name", "shared_spaces"}; !reflect.DeepEqual(keys, want) {
 			t.Errorf("fields %v, want %v", keys, want)
 		}
 	}
@@ -147,5 +147,82 @@ func TestWorkspaceDirectoryRefusesADisabledOperatorsKeptSession(t *testing.T) {
 	code, body := s.browser(s.alice.cookie, http.MethodGet, directoryPath(s.one), nil)
 	if code != http.StatusUnauthorized || body["code"] != "not_logged_in" || body["workspaces"] != nil {
 		t.Fatalf("a disabled operator's kept session: %d %v", code, body)
+	}
+}
+
+func TestWorkspaceDirectoryShowsAPendingDeletionAndNothingOfACancelledOne(t *testing.T) {
+	s := holdsStack(t)
+	byName := func() map[string]map[string]any {
+		code, body := s.browser(s.alice.cookie, http.MethodGet, directoryPath(s.one), nil)
+		if code != http.StatusOK {
+			t.Fatalf("%d %v", code, body)
+		}
+		out := map[string]map[string]any{}
+		for _, e := range directoryEntries(t, body) {
+			out[e["name"].(string)] = e
+		}
+		return out
+	}
+	before := byName()
+	if before["One"]["is_setup"] != true || before["Two"]["is_setup"] != false || id(before["Two"]["id"]) != s.two {
+		t.Fatalf("identities %v", before)
+	}
+	if before["Two"]["deletion"] != nil {
+		t.Fatalf("a workspace with no request has %v", before["Two"]["deletion"])
+	}
+	requested := s.requestWorkspaceDeletion()
+	got := byName()["Two"]["deletion"].(map[string]any)
+	if len(got) != 2 || got["state"] != "requested" || got["purge_after"] != requested["purge_after"] {
+		t.Fatalf("pending deletion %v, want state requested and purge_after %v", got, requested["purge_after"])
+	}
+	if byName()["One"]["deletion"] != nil {
+		t.Fatal("the setup workspace shows a deletion")
+	}
+	if code, body := s.browser(s.alice.cookie, http.MethodDelete, s.wsDeletionPath(s.two), map[string]any{"password": fakePassword}); code != http.StatusOK {
+		t.Fatalf("cancel = %d %v", code, body)
+	}
+	if byName()["Two"]["deletion"] != nil {
+		t.Fatalf("a cancelled request still shows %v", byName()["Two"]["deletion"])
+	}
+}
+
+func TestMeFlagsASuspendedWorkspaceAndOnlyThat(t *testing.T) {
+	s := holdsStack(t)
+	s.workspaceTwoTeam(s.bob, s.carol)
+	suspended := func(cookie string) map[int64]bool {
+		code, body := s.browser(cookie, http.MethodGet, "/api/me", nil)
+		if code != http.StatusOK {
+			t.Fatalf("/api/me = %d %v", code, body)
+		}
+		out := map[int64]bool{}
+		for _, w := range body["workspaces"].([]any) {
+			entry := w.(map[string]any)
+			flag, ok := entry["suspended"].(bool)
+			if !ok {
+				t.Fatalf("workspace %v has no suspended flag", entry)
+			}
+			out[id(entry["id"])] = flag
+		}
+		return out
+	}
+	for _, cookie := range []string{s.bob.cookie, s.alice.cookie} {
+		for ws, flag := range suspended(cookie) {
+			if flag {
+				t.Fatalf("workspace %d is suspended before any request", ws)
+			}
+		}
+	}
+	s.requestWorkspaceDeletion()
+	for _, cookie := range []string{s.bob.cookie, s.alice.cookie} {
+		got := suspended(cookie)
+		if !got[s.two] || got[s.one] {
+			t.Fatalf("suspension %v, want only workspace %d", got, s.two)
+		}
+	}
+	if code, body := s.browser(s.alice.cookie, http.MethodDelete, s.wsDeletionPath(s.two), map[string]any{"password": fakePassword}); code != http.StatusOK {
+		t.Fatalf("cancel = %d %v", code, body)
+	}
+	if suspended(s.bob.cookie)[s.two] {
+		t.Fatal("a cancelled request still suspends the workspace")
 	}
 }

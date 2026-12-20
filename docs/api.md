@@ -1006,7 +1006,7 @@ both the login and the account, and takes either answer as a sign-out done.
 ```json
 {
   "user": {"id": 1, "email": "owner@example.com", "name": "Owner", "locale": "pt-BR", "time_zone": "Europe/Lisbon"},
-  "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": ""}],
+  "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": "", "suspended": false}],
   "can_create_workspace": true,
   "is_operator": true,
   "is_org_admin": false,
@@ -1022,7 +1022,9 @@ one a login just made (in the replies of the calls that sign in), or the one the
 with; empty for an access token. The web app compares it to know a login is still the same one,
 not only the same account.
 
-Workspaces are listed oldest first. Requires a login. `can_create_workspace` is whether
+Workspaces are listed oldest first. `suspended` is whether the workspace is [suspended](#deleting-a-workspace)
+because its deletion is requested, which the web app uses to show it as suspended in the workspace switcher
+and in place of its pages instead of failing on every call. Requires a login. `can_create_workspace` is whether
 [`POST /api/workspaces`](#post-apiworkspaces) would let this user in now, which the web
 app uses to offer "New workspace". `is_operator` is whether the user is an
 [operator](#operators), which the web app uses to show Settings' server-wide panels (the backups'
@@ -8225,19 +8227,25 @@ anything: it is one read of the `workspaces`, `memberships` and `spaces` tables,
 ```json
 {
   "workspaces": [
-    {"name": "One", "created_at": "2026-12-01T09:00:00.000Z", "members": 12, "shared_spaces": 4},
-    {"name": "Finance", "created_at": "2026-12-10T14:30:00.000Z", "members": 3, "shared_spaces": 1}
+    {"id": 1, "name": "One", "created_at": "2026-12-01T09:00:00.000Z", "is_setup": true, "members": 12,
+     "shared_spaces": 4, "deletion": null},
+    {"id": 2, "name": "Finance", "created_at": "2026-12-10T14:30:00.000Z", "is_setup": false, "members": 3,
+     "shared_spaces": 1, "deletion": {"state": "requested", "purge_after": "2027-01-19T09:00:00.000Z"}}
   ]
 }
 ```
 
-The workspaces come oldest first and each has exactly four fields: `name`, `created_at` (UTC), `members`
-(its memberships, admins and disabled accounts included) and `shared_spaces` (its shared spaces,
-archived ones included; private spaces are never counted). There is no member name or address, no space
-name, no content, no identifier and no way to open a workspace from the list: an operator who is not a
-member of a workspace still reads nothing of it, and every `/api/workspaces/{workspace}/…` route of
-that workspace stays `404` for them. A workspace created or emptied while a request runs shows as
-that statement saw it. `workspaces` is `[]`, never `null`, when there are none.
+The workspaces come oldest first and each has exactly seven fields: `id` (the number the operator names it by in
+[the deletion routes](#deleting-a-workspace), the only thing here that names a workspace beyond its name), `name`,
+`created_at` (UTC; the deletion routes ask for it back, so a workspace that later gets the number is never the one
+meant), `is_setup` (the workspace the server was set up with, which can't be deleted), `members` (its memberships,
+admins and disabled accounts included), `shared_spaces` (its shared spaces, archived ones included; private spaces
+are never counted) and `deletion`, which is `null` unless a deletion of this very workspace is `requested` or
+`purging` (the same definition of suspended as everywhere), and then holds only its `state` and `purge_after`. Who
+asked and when is `GET …/deletion`. There is no member name or address, no space name, no content and no way to open a
+workspace from the list: an operator who is not a member of a workspace still reads nothing of it, and every
+`/api/workspaces/{workspace}/…` route of that workspace stays `404` for them. A workspace created or emptied while a
+request runs shows as that statement saw it. `workspaces` is `[]`, never `null`, when there are none.
 
 ### Organization
 

@@ -1,4 +1,5 @@
-import { api, type WorkspaceDirectory, type WorkspaceDirectoryEntry, workspaceDirectoryPath } from '../api'
+import { useState } from 'react'
+import { api, ME_STALE, type WorkspaceDirectory, type WorkspaceDirectoryEntry, workspaceDirectoryPath } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
@@ -6,15 +7,22 @@ import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Table } from '../ui/Table'
 import { Alert, Loading, SettingsTab } from './parts'
+import { CancelWorkspaceDeletionDialog, DeleteWorkspaceDialog, PendingDeletion } from './WorkspaceDeletion'
 
 export function WorkspaceDirectoryTab({ workspace }: { workspace: number }) {
   const t = useT()
   const f = useFormat()
+  const [asking, setAsking] = useState<{ kind: 'delete' | 'cancel'; entry: WorkspaceDirectoryEntry } | null>(null)
   const directory = useLoad(async () => {
     const mine = sameLogin()
     const answer = await api<WorkspaceDirectory>(workspaceDirectoryPath(workspace))
     return mine() ? answer : null
   }, [workspace])
+  const done = () => {
+    setAsking(null)
+    directory.reload()
+    window.dispatchEvent(new Event(ME_STALE))
+  }
   const rows =
     directory.error || directory.loading
       ? undefined
@@ -56,8 +64,50 @@ export function WorkspaceDirectoryTab({ workspace }: { workspace: number }) {
               numeric: true,
               cell: (row) => f.number(row.shared_spaces),
             },
+            {
+              key: 'status',
+              header: t('settings.workspaceDirectory.status'),
+              cell: (row) =>
+                row.deletion ? (
+                  <PendingDeletion workspace={row.id} pending={row.deletion} />
+                ) : (
+                  t('settings.workspaceDirectory.active')
+                ),
+            },
+            {
+              key: 'actions',
+              header: t('settings.workspaceDirectory.actions'),
+              hiddenHeader: true,
+              cell: (row) => {
+                if (row.is_setup || row.deletion?.state === 'purging') return null
+                return row.deletion ? (
+                  <Button
+                    size="sm"
+                    aria-label={t('settings.workspaceDirectory.cancelFor', { name: row.name })}
+                    onClick={() => setAsking({ kind: 'cancel', entry: row })}
+                  >
+                    {t('settings.workspaceDirectory.deletion.cancel')}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    aria-label={t('settings.workspaceDirectory.deleteFor', { name: row.name })}
+                    onClick={() => setAsking({ kind: 'delete', entry: row })}
+                  >
+                    {t('settings.workspaceDirectory.delete')}
+                  </Button>
+                )
+              },
+            },
           ]}
         />
+      )}
+      {asking?.kind === 'delete' && (
+        <DeleteWorkspaceDialog entry={asking.entry} onClose={() => setAsking(null)} onDone={done} />
+      )}
+      {asking?.kind === 'cancel' && (
+        <CancelWorkspaceDeletionDialog entry={asking.entry} onClose={() => setAsking(null)} onDone={done} />
       )}
     </SettingsTab>
   )
