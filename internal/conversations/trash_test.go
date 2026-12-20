@@ -177,6 +177,13 @@ func (rt *trashRuntime) Conversations(context.Context) ([]agentrt.ConversationIn
 
 func (rt *trashRuntime) RetireConversation(_ context.Context, id int64) error {
 	rt.retired = append(rt.retired, id)
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	for key, conversation := range rt.keyed {
+		if conversation == id {
+			delete(rt.keyed, key)
+		}
+	}
 	return nil
 }
 

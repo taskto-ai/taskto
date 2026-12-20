@@ -64,6 +64,12 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   `access.ErrDisabled` and runs when it is retried after the account is enabled, and an
   archived conversation never receives the turn. The runtime answers a repeated request ID
   with the first submission (checked against the real sidecar by `make agent-it`).
+  If a profile becomes unavailable during runtime creation, the server rolls back the
+  claim and attempts to retire and purge the unclaimed runtime before releasing the
+  origin lock. A retry rechecks availability. Before the claim commits, the runtime
+  creation key for a profiled start includes the owner, workspace, profile and model
+  choice so failed cleanup cannot bind a changed request to the earlier model. After
+  commit, the original origin key always recovers the saved conversation and snapshot.
 - **Child conversations.** The internal Go entry point `conversations.Service.QueueChild`
   takes the private parent's principal and a request key. Repeating the same request returns
   the job ID. A changed request needs a new key. Each dependency must be an earlier job of

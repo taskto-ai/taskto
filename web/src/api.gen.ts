@@ -1269,6 +1269,7 @@ export type ContinueModels = {
 }
 
 export type Conversation = {
+  agent?: ConversationsConversationAgent
   id: number
   workspace_id: number
   title: string
@@ -1286,6 +1287,7 @@ export type Conversation = {
 }
 
 export type ConversationDetail = {
+  agent?: ConversationsConversationAgent
   id: number
   workspace_id: number
   title: string
@@ -1316,6 +1318,7 @@ export type ConversationFamily = {
 
 export type ConversationListItem = {
   parent_id?: number
+  agent?: ConversationsConversationAgent
   id: number
   workspace_id: number
   title: string
@@ -1397,6 +1400,18 @@ export type ConversationsChildStatus = {
   question?: ConversationsChildQuestion
   files?: string[]
   disposition?: string
+}
+
+export type ConversationsConversationAgent = {
+  id?: number
+  name: string
+  title: string
+  icon: string
+  scope: string
+  space_id?: number
+  instructions?: string
+  skills_mode?: string
+  skill_ids?: number[]
 }
 
 export type ConversationsLinkSkip = {
