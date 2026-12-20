@@ -149,6 +149,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `usage_group_budget_changed` | a workspace admin sets or removes the monthly spending cap of a SCIM directory group ([budgets](budgets.md#group-caps)) | the workspace | the SCIM group | `currency`, `cleared` (a flag); never an amount or the group's name |
 | `usage_invoice_changed` | a workspace admin records, changes or removes what a provider invoiced for a month and engine ([API](api.md#provider-invoices)): a figure to compare with the estimate, never read by a spending cap | the workspace | workspace | `month`, `currency`, `cleared` (a flag); never an amount or an engine |
 | `legal_hold_placed`, `legal_hold_released` | a workspace admin places a legal hold on a shared space or on a range of the workspace's audit log, or releases one, each after proving their password again ([API](api.md#legal-holds)); a refused request (not an admin, an access token, a wrong password, a space that isn't a shared space of the workspace or whose generation changed, a hold already released, a release without the receipt of its preview when it would let something be removed) records nothing | the workspace | legal hold | `kind` (`space` or `audit_range`), and for a release the counts of what it let the next sweeps remove: `audit_events`, `deleted_records`, `history_rows` ([API](api.md#post-apiworkspacesworkspacelegal-holdsholdrelease)); never the label, the space, its name or the range |
+| `audit_retention_changed` | a workspace admin sets, changes or clears how many days the workspace keeps its audit events, after proving their password again and, for a shorter window, confirming the preview ([API](api.md#audit-retention)); a refused request (not an admin, an access token, a wrong password, a stale version, a window not shorter than the server's, a missing or outdated receipt) and a change to the value the workspace already has record nothing | the workspace | workspace | `keep_days` (the new window) or `cleared` (a flag), and `server_shortened` (a flag) when the operator's shorter server value made the window unused and cleared it, the operator being the actor ([API](api.md#audit-retention)); never a count or a receipt |
 | `space_retention_changed` | a workspace admin sets, changes or clears how many days a shared space keeps its deleted records, after proving their password again and, for a shorter window, confirming the preview ([API](api.md#space-retention)); a refused request (not an admin, an access token, a wrong password, a private space or one of another workspace, a changed generation, a stale version, a window not shorter than the server's, a missing or outdated receipt) and a change to the value the space already has record nothing | the workspace | space | `keep_days` (the new window) or `cleared` (a flag), and `server_shortened` (a flag) when the operator's shorter server value made the window unused and cleared it, the operator being the actor ([API](api.md#space-retention)); never a count, a receipt or the space's name |
 | `space_deletion_requested` | a workspace admin asks to delete a shared space, after proving their password again ([API](api.md#deleting-a-shared-space)); the space is archived in the same transaction. A refused request (not an admin, an access token, a wrong password, a wrong typed name or generation, a private space, a request already pending, a legal hold in force) records nothing | the workspace | space | `purge_days` (the grace period); never the space's name |
 | `space_deleted` | the purge of a shared space finished ([API](api.md#the-purge-of-a-deleted-shared-space)): written by the server in the transaction that removes the space, after the grace period, a newer successful backup and with no legal hold in force. Nothing is recorded for a pass that waits | the workspace | space (its name is not kept) | `boards`, `apps`, `collections`, `skills`, `pins`, `publications`, `whiteboards`, `members` (counts of what the space still had at the end; the batched rows are not counted); never a name, a path or content |
@@ -432,6 +433,13 @@ and later sweeps use the time they run. Every batch of a sweep reads the retenti
 transaction, so turning it off while a sweep runs stops the next batch, and raising it to another finite value moves the next batch's cutoff back (events older than the new value are still removed). The change itself
 is an event, `server_setting_changed`, with the old and the new number.
 
+**A workspace's own window.** A workspace admin can give the workspace a window for its audit events that is shorter
+than the server's, never longer ([API](api.md#audit-retention)), after proving their password again and confirming a
+preview that counts what it would remove. The sweep applies, for each workspace, the shorter of the server's retention
+and the workspace's, and events with no workspace follow the server's. The first sweep after a shorter window is saved
+removes only the events older than it at the moment it was confirmed, a restart resumes with the same bound, and a
+legal hold wins over a window as over the server's value. The change is an event, `audit_retention_changed`.
+
 The sweep skips the events a legal hold covers: an in-force hold on a range of a workspace's log keeps that
 workspace's events from its start up to, but not including, its end (an open end keeps everything after the start),
 and events with no workspace are never held. The sweep reads the holds in each batch's own transaction, so a hold
@@ -443,8 +451,8 @@ What a hold on the log does and doesn't do:
 
 - It keeps events from being removed by age, nothing else. Reading the log is as before: an admin sees the workspace's
   events whether or not they are held.
-- It covers one workspace's events by their time, and no event with no workspace. A workspace's log has no
-  per-space retention, so a hold on a shared space keeps none of the log.
+- It covers one workspace's events by their time, and no event with no workspace. A hold on a shared space keeps
+  none of the log.
 - The events of placing and releasing a hold are ordinary events: they age out with the retention unless a held range
   covers them. The record of a hold is its `legal_holds` row, which no sweep deletes, with who placed and released it
   (cleared when that account is purged).

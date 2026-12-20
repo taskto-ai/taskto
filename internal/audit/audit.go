@@ -275,9 +275,26 @@ const pruneBatch = 5000
 
 const heldEvent = retention.AuditEventHeld
 
+const expiredEvent = retention.AuditExpiredSQL
+
 func CountBefore(ctx context.Context, q retention.Counter, cutoff time.Time) (int64, error) {
 	var n int64
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events e WHERE e.at < ? AND NOT `+heldEvent, retention.Stamp(cutoff)).Scan(&n)
+	return n, err
+}
+
+func CountExpired(ctx context.Context, q retention.Counter, cutoffs retention.WorkspaceCutoffs) (int64, error) {
+	if cutoffs.None() {
+		return 0, nil
+	}
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events e WHERE `+expiredEvent+` AND NOT `+heldEvent, cutoffs.QueryArgs()...).Scan(&n)
+	return n, err
+}
+
+func CountWorkspaceBefore(ctx context.Context, q retention.Counter, workspace int64, cutoff time.Time) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events e WHERE e.workspace_id = ? AND e.at < ? AND NOT `+heldEvent, workspace, retention.Stamp(cutoff)).Scan(&n)
 	return n, err
 }
 
@@ -299,11 +316,19 @@ func sweepBatch(ctx context.Context, db *sql.DB, policy retention.Policy, now ti
 	}
 	defer func() { _ = tx.Rollback() }()
 	decision, err := policy(ctx, tx)
-	if err != nil || decision.Off() {
+	if err != nil {
 		return 0, true, err
 	}
+	windows, err := retention.WorkspaceWindows(ctx, tx)
+	if err != nil {
+		return 0, false, err
+	}
+	cutoffs := retention.ResolveWorkspaces(decision, windows, now)
+	if cutoffs.None() {
+		return 0, true, nil
+	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM audit_events WHERE id IN
-		(SELECT e.id FROM audit_events e WHERE e.at < ? AND NOT `+heldEvent+` LIMIT ?)`, retention.Stamp(decision.Cutoff(now)), pruneBatch)
+		(SELECT e.id FROM audit_events e WHERE `+expiredEvent+` AND NOT `+heldEvent+` LIMIT ?)`, cutoffs.QueryArgs(pruneBatch)...)
 	if err != nil {
 		return 0, false, err
 	}
@@ -314,6 +339,9 @@ func sweepBatch(ctx context.Context, db *sql.DB, policy retention.Policy, now ti
 	done := n < pruneBatch
 	if done {
 		if err := decision.End(ctx, tx, now); err != nil {
+			return 0, false, err
+		}
+		if err := cutoffs.End(ctx, tx, now); err != nil {
 			return 0, false, err
 		}
 		if err := retention.EndReleases(ctx, tx, retention.KindAuditHold, now); err != nil {

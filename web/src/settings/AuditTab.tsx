@@ -137,6 +137,7 @@ export const AUDIT_ACTIONS = [
   'legal_hold_placed',
   'legal_hold_released',
   'space_retention_changed',
+  'audit_retention_changed',
   'space_deletion_requested',
   'space_deletion_cancelled',
   'space_deleted',

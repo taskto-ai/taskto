@@ -118,6 +118,10 @@ of apps and of the record store (`app_deleted_retention`, 90 days by default), a
   server's, never longer ([API](api.md#space-retention)). The deleted-record cleanup
   applies the shorter of the server's window and the space's, and the first cleanup after a shorter window is saved
   removes at most what its receipt counted.
+- **Per-workspace audit windows.** An admin can give the workspace a window for its audit events that is shorter than
+  the server's, never longer ([API](api.md#audit-retention)). The audit sweep applies the shorter of the two for each
+  workspace, a legal hold on an audit range still wins, and the first sweep after a shorter window is saved removes at
+  most what its receipt counted.
 - **Documents have no window.** Nothing removes a document, a folder or a file's versions on a schedule. History
   leaves only by an admin's removal of old versions, and an unversioned file's bytes leave with its deletion.
 - **Backups are not reached.** No window shortens a backup.
@@ -378,6 +382,8 @@ Settings and records of a workspace. No code deletes a workspace, so these go on
 | `usage_group_budgets` | a directory group's spending cap | `internal/budgets/groups.go`; cascade from the group and the workspace. Schema: `internal/db/migrations/0331_usage_group_budgets.sql`. |
 | `usage_price_versions` | a workspace's price table versions (never edited) | cascade from the workspace; a trigger only forbids editing a version, and no code deletes one by itself. Schema: `internal/db/migrations/0313_usage_prices.sql`. |
 | `usage_prices` | the prices of one version | cascade from the version and the workspace; a trigger only forbids editing a price, and no code deletes one by itself. Schema: `internal/db/migrations/0313_usage_prices.sql`. |
+| `workspace_audit_retention` | a workspace's own window for its audit events, shorter than the server's (days, version, who and when) | `internal/auditretention/retention.go` sets and clears it, never deletes it (triggers refuse a replace and a delete); cascade from the workspace; the admin who changed it is cleared by the account purge. Schema: `internal/db/migrations/0359_workspace_audit_retention.sql`. |
+| `workspace_audit_retention_passes` | up to which version of a workspace's audit window a sweep ran to its end, to bound the first sweep under a new window; no personal data | `internal/retention/workspaces.go` raises it once an audit sweep ran to its end, never deletes it (triggers refuse a replace, a delete and a step back); cascade from the workspace. Schema: `internal/db/migrations/0359_workspace_audit_retention.sql`. |
 | `workspace_keys` | a workspace's shared tool keys, sealed | `internal/vault/shared.go` on an admin's delete; cascade from the workspace. Schema: `internal/db/migrations/0210_workspace_keys.sql`. |
 | `workspaces` | the workspace itself | no code deletes a workspace (searched for `DELETE FROM workspaces`); only the schema's cascades describe what would go. Schema: `internal/db/migrations/0002_accounts.sql`. |
 
@@ -393,7 +399,7 @@ Rows with a window. The window and the file that applies it are in each row.
 | `agent_usage_turns` | ids of turns already counted, so a turn counts once | `internal/usage/retain.go` `Sweep`, same schedule and window as `agent_usage_daily`; cascades with the account. |
 | `app_effects` | the outbox of an app's effects (payload, result) | `internal/apps/outbox.go` `purge`: done effects after 30 days, any after 90; a purged person's pending and running effects in `internal/accountdeletion/accountdeletion.go`. |
 | `app_operations` | the receipts of record operations, which make a retried write safe | `internal/apps/outbox.go` `purge`, 30 days and no effect still hangs on it. |
-| `audit_events` | the audit log: who did what to what, with the client address | `internal/audit/audit.go` `Sweep` by the retention (365 days by default, `off` allowed; events inside an in-force audit-range [legal hold](#legal-holds) of their workspace are skipped); `internal/audit/erase.go` clears the actor and the address of a purged account; cascade from the workspace. |
+| `audit_events` | the audit log: who did what to what, with the client address | `internal/audit/audit.go` `Sweep` by the retention (365 days by default, `off` allowed, or the shorter window of its workspace, `workspace_audit_retention`; events inside an in-force audit-range [legal hold](#legal-holds) of their workspace are skipped); `internal/audit/erase.go` clears the actor and the address of a purged account; cascade from the workspace. |
 | `email_deliveries` | the send state of each notification email | `internal/notifications/push.go` `purge`, 7 days; cascade from the notification. |
 | `integration_event_notices` | a notice owed to admins about a failed event | `internal/integrations/events.go` `sendEventNotices` removes a notice once it is sent; cascade from the event. |
 | `integration_events` | webhook events from payment providers (no raw body kept) | `internal/integrations/events.go` `purgeEvents`: applied or ignored after 30 days, failed after 90; cascade from the integration. |

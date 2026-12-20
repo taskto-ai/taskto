@@ -201,7 +201,8 @@
         "space_deletion_requested": "Exclusão de espaço compartilhado solicitada",
         "space_deletion_cancelled": "Exclusão de espaço compartilhado cancelada",
         "space_deleted": "Espaço compartilhado excluído",
-        "space_retention_changed": "Retenção do espaço alterada"
+        "space_retention_changed": "Retenção do espaço alterada",
+        "audit_retention_changed": "Retenção da auditoria alterada"
       },
       "targets": {
         "user": "Membro",

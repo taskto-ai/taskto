@@ -737,6 +737,11 @@ const (
 	CodeSpaceRetentionSpaceChanged         Code = "space_retention_space_changed"
 	CodeSpaceRetentionConfirmationRequired Code = "space_retention_confirmation_required"
 
+	CodeAuditRetentionKeep                 Code = "audit_retention_keep"
+	CodeAuditRetentionNotShorter           Code = "audit_retention_not_shorter"
+	CodeAuditRetentionChanged              Code = "audit_retention_changed"
+	CodeAuditRetentionConfirmationRequired Code = "audit_retention_confirmation_required"
+
 	CodeSpaceDeletionNotFound   Code = "space_deletion_not_found"
 	CodeSpaceDeletionPending    Code = "space_deletion_pending"
 	CodeSpaceDeletionName       Code = "space_deletion_name"

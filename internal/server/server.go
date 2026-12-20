@@ -22,6 +22,7 @@ import (
 	"taskto.ai/taskto/internal/apitypes"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/auditretention"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/budgets"
@@ -171,6 +172,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	holds.Routes(mux, accounts)
 	if opts.Auth.Key != nil {
 		spaceretention.New(sqlDB, opts.Auth.Key, serverKeep).Routes(mux, accounts)
+		auditretention.New(sqlDB, opts.Auth.Key, auditKeep).Routes(mux, accounts)
 	}
 	desks := desk.New(sqlDB)
 	desks.Routes(mux, accounts)

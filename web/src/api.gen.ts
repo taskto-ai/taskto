@@ -818,6 +818,30 @@ export type AssistantConsent = {
   redirect?: string
 }
 
+export type AuditRetention = {
+  keep_days: number | null
+  server_keep_days: number | null
+  effective_keep_days: number | null
+  version: number
+  updated_at: string | null
+  updated_by: AuditretentionPerson | null
+}
+
+export type AuditRetentionPreview = {
+  keep_days: number
+  receipt: AuditretentionReceipt
+}
+
+export type AuditretentionPerson = {
+  id: number
+  name: string
+}
+
+export type AuditretentionReceipt = {
+  count: number
+  receipt: string
+}
+
 export type AuthAssistantGrant = {
   host: string
   open: string

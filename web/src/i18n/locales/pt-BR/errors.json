@@ -829,6 +829,10 @@
     "space_retention_not_shorter": "Um espaço compartilhado só pode manter registros excluídos por menos tempo que o servidor, nunca por mais. Escolha menos dias que o valor do servidor ou limpe a configuração para seguir o servidor.",
     "space_retention_changed": "Esta configuração foi alterada em outro lugar depois que você a abriu. Nada foi salvo. Abra de novo e faça a sua alteração sobre o que é agora.",
     "space_retention_space_changed": "Este não é o espaço compartilhado que você quis indicar: ele foi removido e o número foi usado de novo. Recarregue e tente de novo.",
-    "space_retention_confirmation_required": "Esta alteração faz o espaço excluir registros mais cedo, então precisa da prévia antes. O que seria removido mudou ou a prévia está desatualizada: veja de novo. Nada foi salvo."
+    "space_retention_confirmation_required": "Esta alteração faz o espaço excluir registros mais cedo, então precisa da prévia antes. O que seria removido mudou ou a prévia está desatualizada: veja de novo. Nada foi salvo.",
+    "audit_retention_keep": "Informe os dias como um número inteiro de 1 a 36500.",
+    "audit_retention_not_shorter": "Um espaço de trabalho só pode manter seus eventos de auditoria por menos tempo que o servidor, nunca por mais. Escolha menos dias que o valor do servidor ou limpe a configuração para seguir o servidor.",
+    "audit_retention_changed": "Esta configuração foi alterada em outro lugar depois que você a abriu. Nada foi salvo. Abra de novo e faça a sua alteração sobre o que é agora.",
+    "audit_retention_confirmation_required": "Esta alteração faz o espaço de trabalho excluir eventos de auditoria mais cedo, então precisa da prévia antes. O que seria removido mudou ou a prévia está desatualizada: veja de novo. Nada foi salvo."
   }
 }

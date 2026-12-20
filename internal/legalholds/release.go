@@ -83,7 +83,7 @@ func (s *Service) Preview(ctx context.Context, workspace, actor, id int64) (Rele
 func (s *Service) counts(ctx context.Context, q retention.Querier, workspace int64, h Hold, now time.Time) (Counts, time.Time, error) {
 	switch h.Kind {
 	case KindAuditRange:
-		cutoff, ok, err := s.cutoff(ctx, q, h, now)
+		cutoff, ok, err := s.cutoff(ctx, q, workspace, h, now)
 		if err != nil || !ok {
 			return Counts{}, time.Time{}, err
 		}
@@ -102,7 +102,7 @@ func (s *Service) counts(ctx context.Context, q retention.Querier, workspace int
 		if err != nil {
 			return Counts{}, time.Time{}, err
 		}
-		cutoff, ok, err := s.cutoff(ctx, q, h, now)
+		cutoff, ok, err := s.cutoff(ctx, q, workspace, h, now)
 		if err != nil || !ok {
 			return out, time.Time{}, err
 		}
@@ -115,7 +115,7 @@ func (s *Service) counts(ctx context.Context, q retention.Querier, workspace int
 	return Counts{}, time.Time{}, nil
 }
 
-func (s *Service) cutoff(ctx context.Context, q retention.Querier, h Hold, now time.Time) (time.Time, bool, error) {
+func (s *Service) cutoff(ctx context.Context, q retention.Querier, workspace int64, h Hold, now time.Time) (time.Time, bool, error) {
 	policy := s.sweeps.Audit
 	if h.Kind == KindSpace {
 		policy = s.sweeps.Apps
@@ -128,10 +128,12 @@ func (s *Service) cutoff(ctx context.Context, q retention.Querier, h Hold, now t
 		return time.Time{}, false, err
 	}
 	if h.Kind != KindSpace {
-		if decision.Off() {
-			return time.Time{}, false, nil
+		windows, err := retention.WorkspaceWindows(ctx, q)
+		if err != nil {
+			return time.Time{}, false, err
 		}
-		return decision.Cutoff(now), true, nil
+		at, ok := retention.ResolveWorkspaces(decision, windows, now).ForWorkspace(workspace)
+		return at, ok, nil
 	}
 	windows, err := retention.SpaceWindows(ctx, q)
 	if err != nil {
