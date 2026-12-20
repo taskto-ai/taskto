@@ -8721,7 +8721,7 @@ sweeps skip what an in-force hold covers ([data retention](data-retention.md#leg
 deleted-record sweeps of apps and the record store with their counts, the record history cap and the orphan sweep of
 apps' photo files. Erasing a record collection's field in a held space is refused with `409 legal_hold_in_force`, and
 the knowledge base refuses what would destroy a held space's history or an unversioned file's bytes (see [Legal holds
-and the knowledge base](#legal-holds-and-the-knowledge-base)). Every route is for the workspace's admins, with a
+and the knowledge base](#legal-holds-and-the-knowledge-base)), and so does [a request to delete a shared space](#deleting-a-shared-space). Every route is for the workspace's admins, with a
 browser session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
 workspace_not_found` for someone outside the workspace. Replies are never cached. Any admin of the workspace may place and
 release, and an admin who loses the role can't. Private spaces and conversations can't be held.
@@ -8788,6 +8788,69 @@ Body: `{"password": "…", "code": "…"}`, as above. Marks the hold released by
 `404` `legal_hold_not_found` for a hold that isn't this workspace's, `409` `legal_hold_released` for one released already.
 Audited as `legal_hold_released`, with the kind only. A release preview and a bounded first sweep come with the sweeps'
 use of holds.
+
+## Deleting a shared space
+
+A workspace admin can ask to delete a shared space. This page is the request and its cancel; the purge that removes the
+space's data is a later change, so for now a request archives the space and records the date from which a purge may
+start, and nothing is removed. The space is archived the moment the request is accepted, with the effect of an admin's
+archive (`PATCH …/spaces/{space}` with `archived: true`) but not its `space_updated` audit event, which the request's and
+the cancel's own events replace: the space turns read-only for everyone, including agents, its members
+and files stay readable, and its reminders and schedules stop. Who may ask is who may archive a shared space: a
+workspace admin, not a space's own manager. All routes are for the workspace's admins with a browser session (not an
+access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404 workspace_not_found` for
+someone outside the workspace, and `404 space_not_found` for a space that isn't a shared space of the workspace (a private
+space can never be deleted this way). Replies are never cached.
+
+While a deletion is requested or its purge is running, `PATCH …/spaces/{space}` with `archived: false` is refused with
+`409 space_deletion_locked`: the space is restored only by cancelling the request.
+
+A reply is the request:
+
+```json
+{"id": 4, "space_id": 12, "space_generation": 31, "state": "requested", "was_archived": false,
+ "requested_at": "2026-12-20T09:00:00.000Z", "requested_by": {"id": 1, "name": "Ann"},
+ "purge_after": "2027-01-19T09:00:00.000Z", "cancelled_at": null, "cancelled_by": null}
+```
+
+`state` is `requested`, `cancelled`, `purging` (the purge has claimed the request, which can no longer be cancelled) or,
+after the purge, `purged`. A request goes from `requested` to `cancelled`, or from `requested` to `purging` and then
+`purged`, and the schema refuses the move to `purging` before `purge_after`. `was_archived` says whether the space was already
+archived when the request came. `purge_after` is the request time plus the grace period, 30 days unless the operator sets
+`-space-deletion-days` (`TASKTO_SPACE_DELETION_DAYS`, `space_deletion_days`, 1 to 365; [install.md](install.md#deleting-a-shared-space));
+the date is kept in the row, so changing the setting later moves no pending request. `requested_by` and `cancelled_by` are
+`null` for a deleted account.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/deletion`
+
+The latest request for this space at its current generation, whatever its state; `404 space_deletion_not_found` when there
+is none.
+
+### `POST /api/workspaces/{workspace}/spaces/{space}/deletion`
+
+Body: `{"name": "Team", "generation": 31, "password": "…", "code": "…"}`. The admin proves their password again (and the
+two-factor code when it is on), as for a legal hold: `400 current_password_required`, `403 wrong_password`, `403
+reauth_unavailable` for an account with no password. `name` is the space's current name, typed exactly (`400
+space_deletion_name`), and `generation` is the space's generation, the number no space has twice, so that a later space that
+gets the id back is never the one that was meant (`409 space_deletion_generation`). A request is refused with `409
+space_deletion_pending` while one is pending for the space, and with `409 space_deletion_held` while a [legal
+hold](#legal-holds) in force covers the space. Answers `201` with the request. The space is archived and the request,
+the archive and the audit event `space_deletion_requested` are one transaction; a refused request changes nothing and
+records nothing.
+
+### `DELETE /api/workspaces/{workspace}/spaces/{space}/deletion`
+
+Body: `{"password": "…", "code": "…"}`, as above. Cancels the pending request and answers `200` with it, `state`
+`cancelled`. A space that was not archived before the request is unarchived (its reminders and schedules resume); one
+that was archived stays archived. `404 space_deletion_not_found` when no request is pending, and `409
+space_deletion_purging` once the purge has started. Any admin of the workspace may cancel, not only the one who asked,
+and the cancel records who did (`cancelled_by`, and the actor of the audit event `space_deletion_cancelled`). A legal hold
+placed during the grace period doesn't cancel the request, and a legal hold doesn't stop a cancel.
+
+The errors of these routes: `space_deletion_not_found` (`404`, no request is pending, or none exists for a read),
+`space_deletion_pending` (`409`), `space_deletion_name` (`400`), `space_deletion_generation` (`409`),
+`space_deletion_held` (`409`), `space_deletion_locked` (`409`, an unarchive of a space with a pending request) and
+`space_deletion_purging` (`409`, a cancel after the purge started).
 
 ## Upload secret scanning
 
@@ -10444,7 +10507,7 @@ the turn ends.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/cli-permissions`
 
-The questions waiting, oldest first within each source (the CLI's own questions, then the server's `na_` ones of a turn on a computer):
+The questions waiting, oldest first within each source (the CLI's own questions, then the server's `na_` ones of a turn on a computer, then the `ta_` ones of the built-in agent's chat):
 
 ```json
 {"requests": [{"id": "9f2c…", "turn": "c7-…", "cli": "claude", "tool": "Bash", "input": "npm test", "asked_at": "…"}]}
@@ -10453,11 +10516,21 @@ The questions waiting, oldest first within each source (the CLI's own questions,
 `input` is what the tool would do, cut to 2 KB: a command, or the tool's input as JSON. Show
 it as text.
 
+A `ta_` question is a call of the built-in agent's tool whose class the workspace's [agent policy](agent-policy.md#approval-classes) makes
+mandatory to approve. It has `class` (`write`, `destructive`, `external`, `browser` or `computer`) and
+`expires_at` (20 minutes after `asked_at`), `tool` is the tool's name, `input` is the call's summary (escaped,
+at most 2 KiB, every space or board it names shown whole or no question is made), and `turn` and `cli` are empty.
+At most 8 are listed, and only while the conversation is its owner's, active and not shared. The list is never
+`null`.
+
 #### `POST /api/workspaces/{workspace}/conversations/{conversation}/cli-permissions/{id}`
 
 Answers one: `{"allow": true}` or `{"allow": false}`. `204`; `404` for a question that isn't
 waiting (answered already, timed out, its turn over) or isn't this conversation's; `400`
-without `allow`.
+without `allow`. A `ta_` question is answered only by the conversation's owner in their own browser session:
+another member, an admin of the workspace, an access token and the sidecar's capability get a refusal and the
+question is left as it was. An answer is one decision, made once: Allow lets the next identical call run once,
+Deny refuses it for 5 minutes ([agent-policy.md](agent-policy.md#the-built-in-agents-chat)).
 
 ### Files saved by a CLI turn
 

@@ -54,6 +54,7 @@ const BEFORE_THE_INDEX_WAS_GENERATED: Readonly<Record<string, string>> = {
   storage_quota_user: 'retention',
   record_max_kib: 'retention',
   record_page_size: 'retention',
+  space_deletion_days: 'retention',
   account_deletion_days: 'signin',
   cli_files_max_files: 'agents',
   cli_files_max_bytes: 'agents',

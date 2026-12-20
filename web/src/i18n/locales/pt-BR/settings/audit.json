@@ -168,6 +168,7 @@
         "directory_connected": "Sincronização do diretório conectada",
         "directory_disconnected": "Sincronização do diretório desconectada",
         "agent_policy_changed": "Política de agentes alterada",
+        "agent_tool_approval_answered": "Chamada de ferramenta do agente respondida",
         "agent_policy_group_changed": "Lista de modelos do grupo alterada",
         "all_data_export_started": "Exportação dos dados de todos os espaços de trabalho iniciada",
         "data_export_started": "Exportação de dados iniciada",
@@ -196,7 +197,9 @@
         "scim_group_mapped": "Mapeamento de grupo alterado",
         "scim_group_applied": "Participações de grupo aplicadas",
         "legal_hold_placed": "Retenção legal aplicada",
-        "legal_hold_released": "Retenção legal liberada"
+        "legal_hold_released": "Retenção legal liberada",
+        "space_deletion_requested": "Exclusão de espaço compartilhado solicitada",
+        "space_deletion_cancelled": "Exclusão de espaço compartilhado cancelada"
       },
       "targets": {
         "user": "Membro",
@@ -306,6 +309,8 @@
         "purge_days": "Dias até a limpeza",
         "sequence": "Sequência do catálogo",
         "submission": "Número do envio",
+        "class": "Classe da ferramenta",
+        "tool": "Ferramenta",
         "decision": "Decisão",
         "private_spaces": "Espaços pessoais apagados",
         "conversations": "Conversas apagadas",
@@ -362,6 +367,8 @@
         "members_removed": "Membros removidos"
       },
       "values": {
+        "allow": "Permitida",
+        "deny": "Negada",
         "read": "Leitura",
         "write": "Escrita",
         "destructive": "Destrutiva",

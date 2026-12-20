@@ -171,6 +171,9 @@ const (
 	LegalHoldPlaced   = "legal_hold_placed"
 	LegalHoldReleased = "legal_hold_released"
 
+	SpaceDeletionRequested = "space_deletion_requested"
+	SpaceDeletionCancelled = "space_deletion_cancelled"
+
 	UploadScanChanged = "upload_scan_changed"
 
 	UsageGroupBudgetChanged = "usage_group_budget_changed"
@@ -204,6 +207,8 @@ const (
 
 	AgentPolicyChanged      = "agent_policy_changed"
 	AgentPolicyGroupChanged = "agent_policy_group_changed"
+
+	AgentToolApprovalAnswered = "agent_tool_approval_answered"
 )
 
 const (

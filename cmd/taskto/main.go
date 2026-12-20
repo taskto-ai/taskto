@@ -446,6 +446,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if pairedComputers != nil {
 		jobTools = pairedComputers.JobTools()
 	}
+	toolApprovals := toolapproval.NewStore(sqlDB, nil)
+	cliAccounts.SetToolApprovals(toolApprovals)
 	tools := agenttools.New(agenttools.Options{
 		Jobs:              jobTools,
 		CLIWorkerMode:     cliAccounts.Mode(),
@@ -454,7 +456,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Knowledge: kb, Search: index, Browser: browsers, Computers: computerFilesOf(pairedComputers),
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
 		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore, Policy: policy,
-		Approvals: toolapproval.NewStore(sqlDB, nil), Activity: activity,
+		Approvals: toolApprovals, Activity: activity,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 	activateNodeTools(cliAccounts, pairedComputers, tools, key)
@@ -658,7 +660,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	liveConsumers := serversettings.Consumers{Dictation: dictationSvc, Speech: speechSvc}
 	settings.ResumeSaved(ctx, liveConsumers)
 	handler, err := server.New(version, sqlDB, server.Options{
-		PublishReady: func(svc *publish.Service) { maintenance.run(svc.Maintain); maintenance.run(svc.MaintainDomains) },
+		SpaceDeleteGrace: cfg.SpaceDeletionGrace(),
+		PublishReady:     func(svc *publish.Service) { maintenance.run(svc.Maintain); maintenance.run(svc.MaintainDomains) },
 		AccountsReady: func(svc *auth.Service) {
 			accounts = svc
 			svc.SetDeletionScheduler(deletions)
