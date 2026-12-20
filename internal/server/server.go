@@ -264,7 +264,8 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if records == nil {
 		records = recordstore.New(sqlDB, spaces).WithQuota(opts.Quota)
 	}
-	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).WithRecords(records).Routes(mux, accounts)
+	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).
+		WithSkills(skillStore).WithAgentProfiles(profiles).WithRecords(records).Routes(mux, accounts)
 	records.Routes(mux)
 	if opts.Routines != nil {
 		opts.Routines.Routes(mux, accounts)

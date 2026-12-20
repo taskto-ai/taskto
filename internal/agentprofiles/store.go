@@ -97,27 +97,34 @@ func scan(row interface{ Scan(...any) error }) (Profile, error) {
 }
 
 func (s *Store) List(ctx context.Context, o Owner, actor int64) ([]Profile, error) {
-	list := []Profile{}
+	var list []Profile
 	err := s.spaces.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
-		manages, err := s.authorize(ctx, tx, o, actor)
-		if err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, profileQuery+` AND (enabled=1 OR ?) ORDER BY name,id`, append(o.args(), manages)...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			p, err := scan(rows)
-			if err != nil {
-				return err
-			}
-			list = append(list, p)
-		}
-		return rows.Err()
+		var err error
+		list, err = s.ListTx(ctx, tx, o, actor)
+		return err
 	})
 	return list, err
+}
+
+func (s *Store) ListTx(ctx context.Context, tx *sql.Tx, o Owner, actor int64) ([]Profile, error) {
+	list := []Profile{}
+	manages, err := s.authorize(ctx, tx, o, actor)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, profileQuery+` AND (enabled=1 OR ?) ORDER BY name,id`, append(o.args(), manages)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		p, err := scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, p)
+	}
+	return list, rows.Err()
 }
 
 func readableSpaces(ctx context.Context, snap *access.Checker, workspace, user int64) (string, error) {
