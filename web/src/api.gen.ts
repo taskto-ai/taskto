@@ -68,6 +68,15 @@ export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
 }
 
+export type AgentactivityApprovalCount = {
+  class: string
+  asked: number
+  allowed: number
+  denied: number
+  expired: number
+  unavailable: number
+}
+
 export type AgentactivityDay = {
   day: string
   turns: number
@@ -78,6 +87,7 @@ export type AgentactivityDay = {
   engines: string[]
   tools: AgentactivityToolCount[]
   denials: AgentactivityDenialCount[]
+  approvals: AgentactivityApprovalCount[]
 }
 
 export type AgentactivityDenialCount = {
@@ -89,6 +99,7 @@ export type AgentactivityMember = {
   id: number
   name: string
   routines: AgentactivityRoutineState
+  pending_approvals: number
   days: AgentactivityDay[]
 }
 

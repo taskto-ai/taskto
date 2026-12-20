@@ -1,5 +1,12 @@
 import { useState } from 'react'
-import { type AgentActivity, type AgentActivityDay, type AgentActivityMember, agentActivityPath, api } from '../api'
+import {
+  type AgentActivity,
+  type AgentActivityApprovalCount,
+  type AgentActivityDay,
+  type AgentActivityMember,
+  agentActivityPath,
+  api,
+} from '../api'
 import { useClock } from '../clock'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -35,6 +42,32 @@ const toolsOf = (days: AgentActivityDay[]) => tally(days, (d) => d.tools.map((c)
 
 const denialsOf = (days: AgentActivityDay[]) =>
   tally(days, (d) => d.denials.map((c) => ({ name: c.rule, count: c.count })))
+
+const APPROVAL_CLASSES = ['write', 'destructive', 'external', 'browser', 'computer'] as const
+
+const approvalsOf = (days: AgentActivityDay[]) => {
+  const byClass = new Map<string, AgentActivityApprovalCount>()
+  for (const d of days)
+    for (const a of d.approvals) {
+      const sum = byClass.get(a.class) ?? {
+        class: a.class,
+        asked: 0,
+        allowed: 0,
+        denied: 0,
+        expired: 0,
+        unavailable: 0,
+      }
+      byClass.set(a.class, {
+        ...sum,
+        asked: sum.asked + a.asked,
+        allowed: sum.allowed + a.allowed,
+        denied: sum.denied + a.denied,
+        expired: sum.expired + a.expired,
+        unavailable: sum.unavailable + a.unavailable,
+      })
+    }
+  return byClass
+}
 
 const countOf = (counts: Map<string, number>) => [...counts.values()].reduce((a, b) => a + b, 0)
 
@@ -97,6 +130,9 @@ function Report({ report }: { report: AgentActivity }) {
           <Notice tone="neutral">{t('settings.agentActivity.refused.notRecorded')}</Notice>
         )}
       </Section>
+      <Section title={t('settings.agentActivity.approvals.title')} help={t('settings.agentActivity.approvals.help')}>
+        <Approvals members={active} />
+      </Section>
       <Section title={t('settings.agentActivity.tools.title')} help={t('settings.agentActivity.tools.help')}>
         <ToolsTable days={everyone} />
       </Section>
@@ -141,6 +177,12 @@ function MembersTable({ members }: { members: AgentActivityMember[] }) {
       cell: (m) => f.number(countOf(denialsOf(m.days))),
     },
     {
+      key: 'waiting',
+      header: t('settings.agentActivity.members.waiting'),
+      numeric: true,
+      cell: (m) => f.number(m.pending_approvals),
+    },
+    {
       key: 'routines',
       header: t('settings.agentActivity.members.routines'),
       cell: (m) =>
@@ -175,6 +217,65 @@ function Refused({ members }: { members: AgentActivityMember[] }) {
   ]
   return (
     <Table caption={t('settings.agentActivity.refused.title')} columns={columns} rows={rows} rowKey={(r) => r.key} />
+  )
+}
+
+type ApprovalRow = AgentActivityApprovalCount & { key: string; member: string }
+
+function Approvals({ members }: { members: AgentActivityMember[] }) {
+  const t = useT()
+  const f = useFormat()
+  const rows: ApprovalRow[] = members.flatMap((m) =>
+    APPROVAL_CLASSES.flatMap((c) => {
+      const a = approvalsOf(m.days).get(c)
+      return a ? [{ ...a, key: `${m.id}:${c}`, member: m.name }] : []
+    }),
+  )
+  if (rows.length === 0) return <EmptyState title={t('settings.agentActivity.approvals.none')} />
+  const number = (pick: (r: ApprovalRow) => number) => (r: ApprovalRow) => f.number(pick(r))
+  const columns: Column<ApprovalRow>[] = [
+    { key: 'member', header: t('settings.agentActivity.members.name'), rowHeader: true, cell: (r) => r.member },
+    {
+      key: 'class',
+      header: t('settings.agentActivity.approvals.class'),
+      cell: (r) => t(`settings.agentActivity.approvals.classes.${r.class}` as Key),
+    },
+    { key: 'asked', header: t('settings.agentActivity.approvals.asked'), numeric: true, cell: number((r) => r.asked) },
+    {
+      key: 'allowed',
+      header: t('settings.agentActivity.approvals.allowed'),
+      numeric: true,
+      cell: number((r) => r.allowed),
+    },
+    {
+      key: 'denied',
+      header: t('settings.agentActivity.approvals.denied'),
+      numeric: true,
+      cell: number((r) => r.denied),
+    },
+    {
+      key: 'expired',
+      header: t('settings.agentActivity.approvals.expired'),
+      numeric: true,
+      cell: number((r) => r.expired),
+    },
+    {
+      key: 'unavailable',
+      header: t('settings.agentActivity.approvals.unavailable'),
+      numeric: true,
+      cell: number((r) => r.unavailable),
+    },
+  ]
+  return (
+    <>
+      <p className="settings-muted">{t('settings.agentActivity.approvals.unavailableHelp')}</p>
+      <Table
+        caption={t('settings.agentActivity.approvals.title')}
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.key}
+      />
+    </>
   )
 }
 

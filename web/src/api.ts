@@ -1401,6 +1401,7 @@ export type AgentPolicySpaces = Gen.AgentPolicySpaces
 export type AgentActivity = Gen.AgentActivity
 export type AgentActivityMember = Gen.AgentactivityMember
 export type AgentActivityDay = Gen.AgentactivityDay
+export type AgentActivityApprovalCount = Gen.AgentactivityApprovalCount
 export const AGENT_TOOL_CLASSES = ['read', 'write', 'destructive', 'external', 'browser', 'computer'] as const
 
 export const agentPolicyPath = (workspace: number) => `${ws(workspace)}/agent-policy`

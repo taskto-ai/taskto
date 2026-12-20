@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/toolapproval"
 )
 
 const (
@@ -22,6 +23,12 @@ const (
 
 	kindTool   = "tool"
 	kindDenial = "denial"
+
+	kindApprovalAsked       = "approval_asked"
+	kindApprovalAllowed     = "approval_allowed"
+	kindApprovalDenied      = "approval_denied"
+	kindApprovalExpired     = "approval_expired"
+	kindApprovalUnavailable = "approval_unavailable"
 )
 
 var errInvalid = errors.New("agentactivity: invalid counter")
@@ -64,6 +71,33 @@ func (s *Service) Denial(ctx context.Context, workspace, user int64, rule agentp
 		return errInvalid
 	}
 	return s.count(ctx, workspace, user, kindDenial, string(rule))
+}
+
+func (s *Service) ApprovalAsked(ctx context.Context, workspace, user int64, class string) error {
+	return s.approval(ctx, workspace, user, kindApprovalAsked, class)
+}
+
+func (s *Service) ApprovalAllowed(ctx context.Context, workspace, user int64, class string) error {
+	return s.approval(ctx, workspace, user, kindApprovalAllowed, class)
+}
+
+func (s *Service) ApprovalDenied(ctx context.Context, workspace, user int64, class string) error {
+	return s.approval(ctx, workspace, user, kindApprovalDenied, class)
+}
+
+func (s *Service) ApprovalExpired(ctx context.Context, workspace, user int64, class string) error {
+	return s.approval(ctx, workspace, user, kindApprovalExpired, class)
+}
+
+func (s *Service) ApprovalUnavailable(ctx context.Context, workspace, user int64, class string) error {
+	return s.approval(ctx, workspace, user, kindApprovalUnavailable, class)
+}
+
+func (s *Service) approval(ctx context.Context, workspace, user int64, kind, class string) error {
+	if !slices.Contains(toolapproval.Classes(), class) {
+		return errInvalid
+	}
+	return s.count(ctx, workspace, user, kind, class)
 }
 
 func (s *Service) count(ctx context.Context, workspace, user int64, kind, name string) error {
