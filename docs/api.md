@@ -127,6 +127,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `time_zone_invalid` | 400 | Not an IANA time zone name such as `Europe/Lisbon`, or `""`. |
 | `token_not_found` | 404 | No such access token of the caller's. |
 | `token_expiry_invalid` | 400 | `expires_at` isn't a future time in RFC 3339. |
+| `token_expiry_over_limit` | 400 | The server's access token cap is set (`access_token_max_days`) and `expires_at` is missing or later than that many days from now; `params.max_days` is the cap. Nothing is created ([below](#post-apiworkspacesworkspacetokens)). |
 | `too_many_tokens` | 409 | The caller has `max` access tokens in the workspace: revoke one first. |
 | `current_password_required` | 400 | Changing a password needs the current one. |
 | `wrong_password` | 403 | The current password is wrong. |
@@ -728,7 +729,9 @@ Agents and scripts authenticate with a personal access token instead of a sessio
 workspace, and acts with exactly that user's access there, checked again on every request:
 
 - it must exist, not have expired, and its user must still be a member of its workspace;
-  otherwise `401`. Revoking it, its expiry and its user leaving take effect at once;
+  otherwise `401`. Revoking it, its expiry and its user leaving take effect at once. While the
+  operator's [access token cap](install.md#access-token-lifetime) is set it must also be younger than the cap,
+  counted from its creation: an older one is `401 token_invalid` on every route and on `/mcp`, whatever its own expiry;
 - it reaches its own workspace only: any other is `404`, as for an outsider;
 - only these routes take one, and all of them do the same checks as with a session:
 
@@ -1707,7 +1710,9 @@ tokens themselves:
 {"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…", "read_conversations": false, "audit_read": false, "scope_revision": "…"}]}
 ```
 
-`last_used_at` is updated at most once a minute; `null` if never used.
+`last_used_at` is updated at most once a minute; `null` if never used. The reply also has
+`max_days`: the operator's [access token cap](install.md#access-token-lifetime) in days, or `null`
+while there is none, which the web app's form shows; with a cap set, tokens older than it are not listed.
 
 ### `POST /api/workspaces/{workspace}/tokens`
 
@@ -1716,6 +1721,13 @@ characters, `expires_at` (RFC 3339, in the future) is optional; without it the t
 doesn't expire. `201` with the token as above plus `"token": "ttp_…"`, shown this once:
 the database keeps only its SHA-256. `400` for a missing name or a bad `expires_at`; `409`
 past 50 tokens per member of a workspace.
+
+While the operator has set an [access token cap](install.md#access-token-lifetime)
+(`access_token_max_days`), a token with no `expires_at`, or one later than that many days from
+now, is refused with `400` `token_expiry_over_limit` and `params.max_days`; it is never shortened
+to fit, and nothing is created or audited. This covers every way a token is made, an assistant's
+OAuth approval (which asks for 30 days) included, so a cap under 30 days refuses that approval
+too. With no cap, nothing changes.
 
 The optional boolean `audit_read` defaults to false. A token made with it has the `audit:read`
 scope: it may call [the audit export](#get-apiworkspacesworkspaceauditexport) of its workspace and nothing else (every other route,
@@ -7754,6 +7766,14 @@ one of them left behind is `server_setting_invalid` `combination`, and one the h
 Nothing of this applies before the next start: the server builds its client addresses, provider
 connections, integration traffic and gallery once.
 
+**Access token cap.** `access_token_max_days` (1 to 365, or `off`, the default) is a live setting of the sign-in group,
+changed by the operator only. Making it shorter (a lower number, or a number from `off`; a clear counts by its
+default) needs the `receipts` of the preview, with `removals` of unit `access_tokens`: the tokens it would end (not yet
+expired and created longer ago than the new cap). Every save of this setting deletes, in the same transaction, the tokens not yet expired and created longer ago than the shortest of the old and the new cap, so tokens an earlier cap refused never come back when it is raised or turned off (that needs no receipt: they were already refused), records one
+`server_setting_changed` event (`setting`, `from`, `to`; none for a refused request), and applies the cap to the
+running server at once. A value outside the range is `400` `server_setting_invalid` `rejected`. What the cap does to a
+token's creation and use is under [Tokens](#tokens).
+
 <a id="shorter-retentions-and-sessions"></a>
 **Sessions.** `session_lifetime` (minutes, 60 to 43200, default 43200) and `session_idle_timeout` (minutes, 15 to
 43200, or `off`, the default) are live settings of the sign-in group, changed by the operator only, as the
@@ -7888,7 +7908,7 @@ adds to it is refused as before and a deletion is still admitted, though it does
 `receipts` have one entry for every retention (`audit_retention`, `app_deleted_retention`,
 `account_deletion_days`) whose effective value the change makes shorter, named in the body or not (`off`
 is the longest; a clear counts by its default; a retention a host pins is refused, as for a save): a
-`removal` is `{"setting", "unit", "count"}` (`unit` is also `sessions` for the session policy above), what the next cleanup would remove, by counts only and never
+`removal` is `{"setting", "unit", "count"}` (`unit` is also `sessions` for the session policy above and `access_tokens` for the access token cap), what the next cleanup would remove, by counts only and never
 a name: `audit_events` older than the new value, `app_records` deleted for longer than it (a record whose
 effect is still waiting is counted, since it may be done by then) and `accounts`, which is always `0`:
 an account already waiting for its deletion keeps its date, and only a deletion asked for after the save
@@ -8690,6 +8710,61 @@ without the amount or the engine ([audit log](audit.md)); a refused request reco
 
 Removes the invoice and answers `204`; `404 usage_invoice_not_found` when there is none (nothing is
 recorded then). Audited the same way, with `cleared` set.
+
+## Legal holds
+
+A legal hold is a deny-only record that the server's own deletion must skip what it covers: a shared space, named by its
+id and its generation (the number no space has twice, so a later space that gets the id back inherits nothing), or a range
+of the workspace's audit log. It grants no access and shows nothing to anyone who couldn't see it before. This page is the
+record only: the sweeps and the irreversible actions don't read it yet. Every route is for the workspace's admins, with a
+browser session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
+workspace_not_found` for someone outside the workspace. Replies are never cached. Any admin of the workspace may place and
+release, and an admin who loses the role can't. Private spaces and conversations can't be held.
+
+A hold is a row, and a target is held while any row that covers it is in force: a second hold on the same space is a second
+row, and releasing one leaves the other. A workspace keeps at most 200 in force (`409` `legal_hold_limit`). A released hold
+stays as a ledger row with who released it and when, and nothing deletes it. When an account is purged, the admin of
+the rows it placed or released becomes `null` (shown as a deleted user) and the rows stay.
+
+### `GET /api/workspaces/{workspace}/legal-holds`
+
+The workspace's holds, newest first (by id), at most 1000 (the oldest are left out of a longer list). `?state=in_force` leaves out the released ones (any other value is
+`400 bad_request`):
+
+```json
+{
+  "holds": [
+    {"id": 7, "kind": "space", "space_id": 12, "space_generation": 31, "from": null, "to": null,
+     "label": "Case 12", "placed_at": "2026-12-20T09:00:00.000Z", "placed_by": {"id": 1, "name": "Ann"},
+     "released_at": null, "released_by": null}
+  ]
+}
+```
+
+`kind` is `space` (`space_id` and `space_generation` set) or `audit_range` (`from`, and `to` when it has an end, set).
+`placed_by` and `released_by` are `null` for a deleted account. The label is shown here only.
+
+### `POST /api/workspaces/{workspace}/legal-holds`
+
+Body: `{"kind": "space", "space_id": 12, "space_generation": 31, "label": "Case 12", "password": "…", "code": "…"}` or
+`{"kind": "audit_range", "from": "2026-01-01T00:00:00.000Z", "to": "2026-07-01T00:00:00.000Z", "label": "…", "password": "…"}`.
+The admin proves their password again (and the two-factor code when it is on), as for the other sensitive actions:
+`400 current_password_required`, `403 wrong_password`; an account with no password gets `403 reauth_unavailable`.
+`label` is optional, at most 80 characters on one line, with no control, line-separator or invisible formatting characters
+(`400` `legal_hold_label`), and is kept in the row only. A range
+starts, and optionally ends, at times in exactly this form, the end after the start (`400` `legal_hold_range`). The range is
+half open: it covers events from `from` (included) up to `to` (excluded), and from `from` on when there is no `to`; an
+event with no workspace is never held. `kind` or its fields wrong is `400` `legal_hold_kind`. A space that isn't a shared space of this
+workspace is `404` `legal_hold_space_not_found`; one whose generation isn't the space's is `409` `legal_hold_space_changed`.
+Answers `201` with the hold. Audited as `legal_hold_placed` in the same transaction, with the kind only
+([audit log](audit.md)); a refused request records nothing.
+
+### `POST /api/workspaces/{workspace}/legal-holds/{hold}/release`
+
+Body: `{"password": "…", "code": "…"}`, as above. Marks the hold released by the caller and answers `200` with the hold;
+`404` `legal_hold_not_found` for a hold that isn't this workspace's, `409` `legal_hold_released` for one released already.
+Audited as `legal_hold_released`, with the kind only. A release preview and a bounded first sweep come with the sweeps'
+use of holds.
 
 ## Upload secret scanning
 

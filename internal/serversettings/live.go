@@ -18,6 +18,7 @@ type Consumers struct {
 	Notifications interface{ SetContact(string) }
 	Accounts      interface{ SetWorkspaceCreation(string) }
 	Sessions      interface{ SetSessionPolicy(auth.SessionPolicy) }
+	Tokens        interface{ SetAccessTokenMaxAge(time.Duration) }
 	Dictation     localmodel.Selector
 	Speech        localmodel.Selector
 	Grace         interface {
@@ -57,6 +58,9 @@ func (s *Service) BindLive(c Consumers) {
 		}
 		if c.Sessions != nil {
 			c.Sessions.SetSessionPolicy(sessionPolicyOf(cfg))
+		}
+		if c.Tokens != nil {
+			c.Tokens.SetAccessTokenMaxAge(cfg.AccessTokenMaxAge())
 		}
 		if c.Dictation != nil {
 			c.Dictation.SetLocal(cfg.LocalDictation())

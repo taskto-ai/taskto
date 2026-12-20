@@ -45,6 +45,7 @@ const (
 	CodeTimeZoneInvalid      Code = "time_zone_invalid"
 	CodeTokenNotFound        Code = "token_not_found"
 	CodeTokenExpiryInvalid   Code = "token_expiry_invalid"
+	CodeTokenExpiryOverLimit Code = "token_expiry_over_limit"
 	CodeTooManyTokens        Code = "too_many_tokens"
 
 	CodeCurrentPasswordRequired Code = "current_password_required"
@@ -717,6 +718,15 @@ const (
 	CodeBudgetNoPrices      Code = "budget_no_prices"
 	CodeBudgetCapInvalid    Code = "budget_cap_invalid"
 	CodeBudgetMemberUnknown Code = "budget_member_unknown"
+
+	CodeLegalHoldNotFound      Code = "legal_hold_not_found"
+	CodeLegalHoldKind          Code = "legal_hold_kind"
+	CodeLegalHoldLabel         Code = "legal_hold_label"
+	CodeLegalHoldRange         Code = "legal_hold_range"
+	CodeLegalHoldSpaceNotFound Code = "legal_hold_space_not_found"
+	CodeLegalHoldSpaceChanged  Code = "legal_hold_space_changed"
+	CodeLegalHoldReleased      Code = "legal_hold_released"
+	CodeLegalHoldLimit         Code = "legal_hold_limit"
 
 	CodeUploadSecretFound Code = "upload_secret_found"
 	CodeUploadScanInvalid Code = "upload_scan_invalid"

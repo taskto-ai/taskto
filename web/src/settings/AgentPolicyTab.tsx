@@ -3,6 +3,7 @@ import {
   AGENT_TOOL_CLASSES,
   type AgentPolicy,
   type AgentPolicyChanged,
+  type AgentPolicySpaces,
   ApiError,
   agentPolicyPath,
   api,
@@ -71,6 +72,16 @@ function PolicyForm({
   const [personalServices, setPersonalServices] = useState(policy.deny_personal_providers)
   const [personalLogins, setPersonalLogins] = useState(policy.deny_personal_cli_logins)
   const [allowAll, setAllowAll] = useState(policy.allow_all)
+  const [deniedSpaces, setDeniedSpaces] = useState(() => new Set(policy.denied_spaces.map((space) => space.id)))
+  const spaces = useLoad(() => api<AgentPolicySpaces>(`${agentPolicyPath(workspace)}/spaces`), [workspace])
+
+  const toggleSpace = (id: number, on: boolean) =>
+    setDeniedSpaces((current) => {
+      const next = new Set(current)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
 
   const toggle = (name: string, on: boolean) =>
     setClasses((current) => {
@@ -93,7 +104,7 @@ function PolicyForm({
       deny_personal_providers: personalServices,
       deny_personal_cli_logins: personalLogins,
       allow_all: allowAll,
-      denied_spaces: policy.denied_spaces,
+      denied_spaces: deniedSpacesFor(policy, spaces.data, deniedSpaces),
     }
     const result: { saved: AgentPolicy | null } = { saved: null }
     const ok = await run(async () => {
@@ -167,6 +178,24 @@ function PolicyForm({
             <option value="never">{t('settings.agentPolicy.allowAll.never')}</option>
           </Select>
         </Field>
+        <fieldset className="settings-fieldset agent-policy-group">
+          <legend>{t('settings.agentPolicy.spaces.legend')}</legend>
+          <p className="settings-muted">{t('settings.agentPolicy.spaces.hint')}</p>
+          <Alert error={spaces.error} />
+          {spaces.data === undefined && !spaces.error && <Loading lines={2} />}
+          {spaces.data?.spaces.length === 0 && (
+            <p className="settings-muted">{t('settings.agentPolicy.spaces.none')}</p>
+          )}
+          {spaces.data?.spaces.map((space) => (
+            <Checkbox
+              key={space.id}
+              disabled={busy}
+              checked={deniedSpaces.has(space.id)}
+              onChange={(e) => toggleSpace(space.id, e.target.checked)}
+              label={space.name}
+            />
+          ))}
+        </fieldset>
         <Alert error={error} code={code} />
         <FormActions>
           <Button type="submit" variant="primary" loading={busy}>
@@ -176,4 +205,16 @@ function PolicyForm({
       </form>
     </Panel>
   )
+}
+
+function deniedSpacesFor(
+  policy: AgentPolicy,
+  choices: AgentPolicySpaces | undefined,
+  chosen: Set<number>,
+): AgentPolicy['denied_spaces'] {
+  const kept = policy.denied_spaces.filter((space) => chosen.has(space.id))
+  const added = (choices?.spaces ?? [])
+    .filter((space) => chosen.has(space.id) && !kept.some((k) => k.id === space.id))
+    .map((space) => ({ id: space.id, generation: space.generation }))
+  return [...kept, ...added]
 }

@@ -71,6 +71,7 @@
     "session_not_found": "Sessão não encontrada: ela pode já ter sido encerrada.",
     "session_current": "Esta é a sessão que você está usando: saia da conta.",
     "token_expiry_invalid": "A expiração precisa ser um momento no futuro.",
+    "token_expiry_over_limit": "Este servidor limita por quanto tempo um token de acesso pode durar: escolha uma expiração dentro do limite de {max_days} dias.",
     "too_many_tokens": "Você pode ter no máximo {max} tokens de acesso em um espaço de trabalho: revogue um primeiro.",
     "agent_profile_name_invalid": "Comece com uma letra minúscula. Use de 2 a 40 letras minúsculas, números ou hífens.",
     "agent_profile_name_taken": "Já existe um agente aqui com esse nome curto.",
@@ -805,6 +806,14 @@
     "publication_changed": "A publicação mudou durante a verificação do domínio. Confira as configurações atuais e tente de novo.",
     "publication_domain": "Confira o subdomínio e o registro TXT. O nome deve estar disponível e as alterações de DNS podem demorar.",
     "scim_group_not_found": "Este grupo não existe neste espaço de trabalho.",
-    "scim_group_exists": "Já existe um grupo com esse nome neste espaço de trabalho."
+    "scim_group_exists": "Já existe um grupo com esse nome neste espaço de trabalho.",
+    "legal_hold_not_found": "Esta retenção legal não existe neste espaço de trabalho.",
+    "legal_hold_kind": "Uma retenção legal recai sobre um espaço compartilhado, indicado pelo número e pela geração, ou sobre um intervalo do registro de auditoria, indicado pelo início.",
+    "legal_hold_label": "O rótulo tem no máximo 80 caracteres, em uma linha.",
+    "legal_hold_range": "Informe o início do intervalo e, se houver, o fim, em horários como 2026-01-31T00:00:00.000Z, com o fim depois do início.",
+    "legal_hold_space_not_found": "Este espaço compartilhado não existe neste espaço de trabalho. Somente espaços compartilhados podem receber retenção legal.",
+    "legal_hold_space_changed": "Este não é o espaço compartilhado que você quis indicar: ele foi removido e o número foi usado de novo. Recarregue a lista e tente de novo.",
+    "legal_hold_released": "Esta retenção legal já foi liberada.",
+    "legal_hold_limit": "Um espaço de trabalho mantém no máximo 200 retenções legais em vigor. Libere uma primeiro."
   }
 }

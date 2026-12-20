@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { AgentPolicy, AgentPolicyGroups, Me, Workspace } from '../api'
+import type { AgentPolicy, AgentPolicyGroups, AgentPolicySpaces, Me, Space, Workspace } from '../api'
 import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
 import { SettingsPage } from './SettingsPage'
@@ -265,4 +265,185 @@ test('the groups section is translated into Brazilian Portuguese', async () => {
   openWithGroups()
   expect(await screen.findByRole('form', { name: 'Modelos de Sales' })).toBeTruthy()
   expect(screen.getByText('12 pessoas')).toBeTruthy()
+})
+
+const savedSpaces = (calls: { method: string; body?: unknown }[]) =>
+  ((calls.find((c) => c.method === 'PUT')?.body ?? {}) as Partial<AgentPolicy>).denied_spaces
+
+const spacesPath = '/api/workspaces/1/agent-policy/spaces'
+const choices: AgentPolicySpaces = {
+  spaces: [
+    { id: 9, name: 'Finance', generation: 2 },
+    { id: 12, name: 'Team', generation: 40 },
+  ],
+}
+
+test('the shared spaces are listed with the denied ones ticked, and a save sends the ticked ones with their generations', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/agent-policy': { body: policy },
+    [`GET ${spacesPath}`]: { body: choices },
+    'PUT /api/workspaces/1/agent-policy': (call) => ({
+      body: { ...policy, ...(call.body as object), version: 4 },
+    }),
+  })
+  open()
+  const group = await screen.findByRole('group', { name: 'Shared spaces the agent may not use' })
+  const finance = await within(group).findByRole('checkbox', { name: 'Finance' })
+  const team = within(group).getByRole('checkbox', { name: 'Team' })
+  expect((finance as HTMLInputElement).checked).toBe(true)
+  expect((team as HTMLInputElement).checked).toBe(false)
+  fireEvent.click(team)
+  fireEvent.click(finance)
+  fireEvent.click(screen.getByRole('button', { name: 'Save the limits' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(savedSpaces(calls)).toEqual([{ id: 12, generation: 40 }])
+  await waitFor(() =>
+    expect(
+      (
+        within(screen.getByRole('group', { name: 'Shared spaces the agent may not use' })).getByRole('checkbox', {
+          name: 'Team',
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true),
+  )
+})
+
+test('a denied space is sent back with the generation it was saved with, so a replaced space is refused and not dropped', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/agent-policy': { body: policy },
+    [`GET ${spacesPath}`]: { body: choices },
+    'PUT /api/workspaces/1/agent-policy': {
+      status: 400,
+      body: { error: 'x', code: 'agent_policy_invalid', params: { reason: 'space_changed' } },
+    },
+  })
+  open()
+  const group = await screen.findByRole('group', { name: 'Shared spaces the agent may not use' })
+  await within(group).findByRole('checkbox', { name: 'Finance' })
+  fireEvent.click(screen.getByRole('button', { name: 'Save the limits' }))
+  expect(await screen.findByText(/a listed space was replaced since you opened this page/)).toBeTruthy()
+  expect(savedSpaces(calls)).toEqual([{ id: 9, generation: 2 }])
+  expect(
+    (
+      within(screen.getByRole('group', { name: 'Shared spaces the agent may not use' })).getByRole('checkbox', {
+        name: 'Finance',
+      }) as HTMLInputElement
+    ).checked,
+  ).toBe(true)
+})
+
+test('a space ticked from a list that is out of date is sent with its listed generation, which the server refuses', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/agent-policy': { body: { ...policy, denied_spaces: [] } },
+    [`GET ${spacesPath}`]: { body: choices },
+    'PUT /api/workspaces/1/agent-policy': {
+      status: 400,
+      body: { error: 'x', code: 'agent_policy_invalid', params: { reason: 'space_changed' } },
+    },
+  })
+  open()
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Team' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save the limits' }))
+  expect(await screen.findByText(/a listed space was replaced/)).toBeTruthy()
+  expect(savedSpaces(calls)).toEqual([{ id: 12, generation: 40 }])
+  expect((screen.getByRole('checkbox', { name: 'Team' }) as HTMLInputElement).checked).toBe(true)
+})
+
+test('when someone else saved first, the second admin sees their denied spaces and nothing is overwritten', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/agent-policy': { body: { ...policy, denied_spaces: [] } },
+    [`GET ${spacesPath}`]: { body: choices },
+    'PUT /api/workspaces/1/agent-policy': {
+      status: 409,
+      body: {
+        error: 'x',
+        code: 'agent_policy_changed',
+        current: { ...policy, version: 5, denied_spaces: [{ id: 12, generation: 40 }] },
+      },
+    },
+  })
+  open()
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Finance' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save the limits' }))
+  expect(await screen.findByText(/Someone changed the agent policy since you opened it/)).toBeTruthy()
+  await waitFor(() => expect((screen.getByRole('checkbox', { name: 'Team' }) as HTMLInputElement).checked).toBe(true))
+  expect((screen.getByRole('checkbox', { name: 'Finance' }) as HTMLInputElement).checked).toBe(false)
+})
+
+test('with no shared space the list says so, and the stored ones are kept by a save', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/agent-policy': { body: policy },
+    [`GET ${spacesPath}`]: { body: { spaces: [] } },
+    'PUT /api/workspaces/1/agent-policy': { body: policy },
+  })
+  open()
+  expect(await screen.findByText('There are no shared spaces yet.')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Save the limits' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  expect(savedSpaces(calls)).toEqual([{ id: 9, generation: 2 }])
+})
+
+test('the space names and the legend are in Portuguese for a Portuguese reader', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/agent-policy': { body: policy },
+    [`GET ${spacesPath}`]: { body: choices },
+  })
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  open()
+  expect(await screen.findByRole('group', { name: 'Espaços compartilhados que o agente não pode usar' })).toBeTruthy()
+})
+
+const sharedSpace = (id: number, name: string): Space => ({
+  id,
+  workspace_id: 1,
+  kind: 'shared',
+  name,
+  archived_at: null,
+  role: 'owner',
+  access: 'write',
+})
+
+function openSpaces(policyReply: Parameters<typeof fakeFetch>[0][string]) {
+  fakeFetch({
+    'GET /api/workspaces/1/spaces?all=true': { body: { spaces: [sharedSpace(9, 'Finance'), sharedSpace(12, 'Team')] } },
+    'GET /api/workspaces/1/space-access-requests': { body: { requests: [] } },
+    'GET /api/workspaces/1/members': { body: { members: [] } },
+    'GET /api/workspaces/1/spaces/9/members': { body: { members: [] } },
+    'GET /api/workspaces/1/spaces/12/members': { body: { members: [] } },
+    'GET /api/workspaces/1/publications': { body: { public_links: 'off', publications: [] } },
+    'GET /api/workspaces/1/agent-policy': policyReply,
+  })
+  render(<SettingsPage me={me} workspace={admin} tab="spaces" />)
+}
+
+test('an admin sees, in a denied space’s own settings, that agents may not use it, with a link to the policy', async () => {
+  openSpaces({ body: policy })
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage Finance' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Finance' })
+  expect(within(dialog).getByText(/Agents may not use this space\./)).toBeTruthy()
+  expect(within(dialog).getByRole('link', { name: 'See the agent policy' }).getAttribute('href')).toBe(
+    '/w/1/admin/agent-policy',
+  )
+})
+
+test('a space that is not denied has no such line', async () => {
+  openSpaces({ body: policy })
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage Team' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Team' })
+  expect(within(dialog).queryByText(/Agents may not use this space/)).toBeNull()
+})
+
+test('a policy that can’t be read shows no line and no error in the space’s settings', async () => {
+  openSpaces({ status: 500, body: { error: 'x' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage Finance' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Finance' })
+  expect(within(dialog).queryByText(/Agents may not use this space/)).toBeNull()
+})
+
+test('a member is sent away from the spaces page and nothing about the policy is requested', async () => {
+  const calls = fakeFetch({ 'GET /api/workspaces/1/agent-policy': { body: policy } })
+  window.history.replaceState(null, '', '/w/1/admin/spaces')
+  render(<SettingsPage me={me} workspace={member} tab="spaces" />)
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
+  expect(calls.filter((c) => c.path.includes('agent-policy'))).toEqual([])
 })
