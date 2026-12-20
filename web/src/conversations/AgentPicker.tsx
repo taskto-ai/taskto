@@ -21,9 +21,9 @@ async function choices(workspace: number) {
   return (await api<AvailableAgents>(`${ws(workspace)}/agents/available`)).agents
 }
 
-export function useDraftAgent(workspace: number, base: string) {
+export function useDraftAgent(workspace: number, base: string | null) {
   const t = useT()
-  const [saved] = useState(() => readDraftAgent(base))
+  const [saved] = useState(() => (base === null ? null : readDraftAgent(base)))
   const [selection, setSelection] = useState<AvailableAgent | null>()
   const [refused, setRefused] = useState(false)
   const restored = useLoad(
@@ -36,7 +36,7 @@ export function useDraftAgent(workspace: number, base: string) {
   const choose = (next?: AvailableAgent) => {
     setSelection(next ?? null)
     setRefused(false)
-    saveDraftAgent(base, next?.id)
+    if (base !== null) saveDraftAgent(base, next?.id)
   }
   return {
     agent,
@@ -52,7 +52,9 @@ export function useDraftAgent(workspace: number, base: string) {
       setRefused(true)
       return new DisplayError(t('conversations.profile.stale'))
     },
-    clear: () => saveDraftAgent(base),
+    clear: () => {
+      if (base !== null) saveDraftAgent(base)
+    },
   }
 }
 

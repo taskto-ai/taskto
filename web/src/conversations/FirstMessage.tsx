@@ -60,7 +60,7 @@ export function FirstMessage({
   const headingId = useId()
   const pendingKey = local ? null : draftKey('message', base, 'pending')
   const pending = useRef<Pending | null>(null)
-  const agent = useDraftAgent(workspace, base)
+  const agent = useDraftAgent(workspace, local ? null : base)
   const retry = pending.current ?? readDraftJson<Pending>(pendingKey)
   const sent = useRef<number | null>(null)
   const [needsModel, setNeedsModel] = useState<NeedsModel | null>(null)
