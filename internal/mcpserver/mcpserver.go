@@ -186,6 +186,10 @@ func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
 			}
 			return
 		}
+		if t.AuditRead {
+			writeError(w, http.StatusForbidden, "an access token with only the audit:read scope can't use the agent's tools")
+			return
+		}
 		c := agenttools.Caller{Workspace: t.WorkspaceID, User: u.ID, Token: t.Name, CLI: r.Header.Get(ViaHeader) == ViaCLI}
 		if t.Assistant == nil {
 			accounts.RecordTokenUse(r.Context(), u, &t, raw)

@@ -47,6 +47,7 @@ const (
 	AccessTokenScopeChanged      = "access_token_scope_changed"
 	AccessTokenRevoked           = "access_token_revoked"
 	AccessTokenUsed              = "access_token_used"
+	AuditExported                = "audit_exported"
 
 	SpaceCreated           = "space_created"
 	SpaceUpdated           = "space_updated"

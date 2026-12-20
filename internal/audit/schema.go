@@ -24,6 +24,7 @@ var (
 	settingValueRe = regexp.MustCompile(`^[A-Za-z0-9._-]{0,32}$`)
 
 	isoDateRe             = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+	instantRe             = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
 	invoiceMonthRe        = regexp.MustCompile(`^[0-9]{4}-(0[1-9]|1[0-2])$`)
 	integrationProviderRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
 	emailRe               = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_{|}~-]{1,64}@[A-Za-z0-9.-]{1,253}$`)
@@ -100,6 +101,7 @@ var (
 	currencyCode         = oneOf(currency.Codes()...)
 	isoDate              = matching("date", isoDateRe, 10)
 	invoiceMonth         = matching("month", invoiceMonthRe, 7)
+	instant              = matching("time", instantRe, 24)
 )
 
 var schemas = map[string]map[string]kind{
@@ -162,10 +164,11 @@ var schemas = map[string]map[string]kind{
 
 	AssistantRequestDecided:      {"accepted": boolean, "request_id": number, "action": oneOf("activate_routine", "run_routine", "delete_routine"), "routine_id": number, "conversations": number},
 	AssistantConversationManaged: {"action": oneOf("open_conversations", "rename_conversation", "conclude_conversation"), "conversations": number},
-	AccessTokenCreated:           {"expires": boolean, "read_conversations": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean},
+	AccessTokenCreated:           {"expires": boolean, "read_conversations": boolean, "audit_read": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean},
 	AccessTokenScopeChanged:      {"read_conversations": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean},
 	AccessTokenRevoked:           {"cascade": cascadeFlag},
 	AccessTokenUsed:              {},
+	AuditExported:                {"events": number, "first_at": instant, "last_at": instant, "more": boolean, "via": oneOf("session", "token")},
 
 	SpaceCreated:           {},
 	SpaceUpdated:           {"fields": someOf("name", "archived", "offline_downloads"), "archived": boolean, "offline_downloads": boolean},
