@@ -1449,7 +1449,8 @@ is a decision about the workspace's records, not an account's.
   [retention](#backups) (restic's `forget`/`prune`, or deleting old archives): say in your privacy
   notice how long that is. And a **restore** brings back the accounts the backup had: re-run the
   deletions of the accounts that were deleted after it (the log, if kept, says which), or a
-  restored account that was purged is a live one again.
+  restored account that was purged is a live one again. A restore also brings back the
+  [legal holds](#legal-holds-and-retention-windows) as the backup had them.
 - **Steps that wait for the agent runtime or the CLI workers.** Pi Durable, the runtime, has no way
   to delete a conversation, so the purge **retires** each one (its work stops and the runtime refuses
   it from then on) and has the runtime **purge** its records, in `<data>/agent/agent.db`. What is
@@ -1509,6 +1510,44 @@ is a decision about the workspace's records, not an account's.
   deleted files are only unlinked; use disk encryption if remnants matter to you.
 - **Authorship you didn't give to the server.** Text a person typed into another person's
   document or comment (a quotation of their name) is content, not authorship.
+
+## Legal holds and retention windows
+
+What a legal hold and a retention window reach, for the admin who places one and the operator who writes the privacy
+notice. [Data retention and deletion](data-retention.md#what-a-legal-hold-and-a-retention-window-reach) has the full
+statement and [the API](api.md#legal-holds) the routes; this is the short form.
+
+- **A retention window deletes; it never keeps.** The server's windows are the audit log's (365 days by default), the
+  deleted records of apps and the record store's (90 days by default, [above](#deleted-records-of-apps)) and the
+  account's grace period. A shared space can be given a shorter window for its deleted records
+  ([API](api.md#space-retention)); the window is stored and shown, and the cleanups don't apply it yet.
+- **Documents have no retention window.** Nothing removes a document or its history on a schedule. An admin's removal
+  of old versions does, and a legal hold refuses it.
+- **A legal hold stops the server's own deletion of what it covers.** A workspace admin places it on a shared space or
+  on a range of the workspace's audit log, after proving their password again, and releases it the same way. A held
+  space keeps its deleted records, their history, its records' photo files, the old versions of its files and the
+  bytes of its unversioned files, and can't be deleted; a held audit range keeps its events. A release that would let
+  anything be removed asks first for the receipt of a preview, and the first sweep after it removes at most what the
+  preview counted.
+- **A hold doesn't stop change.** Edits, soft deletes, moves, restores and archiving still work, and the earlier text
+  of an edited card isn't kept.
+- **Private spaces and conversations can't be held.** They are a person's own.
+- **A hold doesn't stop an account's deletion.** The purge still removes the person's private data and replaces their
+  name and address in the commits of a held space and in the audit log.
+- **Backups are not reached.** A hold doesn't keep a backup longer, and no window shortens one. Align your
+  [backup retention](#backups) with what you promise, since a backup keeps what a purge, a sweep or a deletion removed
+  until it is pruned.
+- **A hold is not protection from the operator.** Whoever controls the host, the database or the data directory can
+  change them.
+
+**A restore loses the holds placed after the backup.** `taskto restore` brings back the database as the backup had it,
+and it clears only logins, access tokens, reset links, provisioning credentials and the like
+([restore](#restore)), not holds. So a hold placed after the backup is gone, and a hold released after it is in force
+again. The server doesn't pause its sweeps after a restore: the audit log's sweep runs when it starts, and the
+deleted-record sweep does too and then every ten minutes. Before you restore, list the holds in force from the running
+server ([the list of holds](api.md#get-apiworkspacesworkspacelegal-holds), which has no screen yet), and as soon as the restored
+server is up, place again the ones that are missing and release the ones that came back. What a missing hold covered
+and is already past its window can be removed before then, and a removal is not undone by placing the hold again.
 
 ## Session lifetime and idle timeout
 
@@ -2004,6 +2043,10 @@ detached, if you may want its files: they go only with the database they came fr
 container mode everyone signs in to their CLIs once more and loses the CLIs' working files and the
 agent browser's personal profile (their conversations stay, from the backup). Nothing reaches
 anyone else's: it is the safe outcome of a backup that can't say who had which home.
+
+**Legal holds are as the backup had them.** A restore doesn't touch them: a hold placed after the backup is gone, a hold
+released after it is in force again, and the sweeps run when the server starts. Place the missing holds again and
+release the ones that came back as soon as the server is up ([what a hold reaches](#legal-holds-and-retention-windows)).
 
 From an archive file:
 

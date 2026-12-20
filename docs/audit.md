@@ -441,6 +441,21 @@ placed while it runs stops its next batch, and a released hold lets the next swe
 retention. The count in a retention receipt leaves held events out. See
 [data-retention.md](data-retention.md#legal-holds).
 
+What a hold on the log does and doesn't do:
+
+- It keeps events from being removed by age, nothing else. Reading the log is as before: an admin sees the workspace's
+  events whether or not they are held.
+- It covers one workspace's events by their time, and no event with no workspace. A workspace's log has no
+  per-space retention, so a hold on a shared space keeps none of the log.
+- The events of placing and releasing a hold are ordinary events: they age out with the retention unless a held range
+  covers them. The record of a hold is its `legal_holds` row, which no sweep deletes, with who placed and released it
+  (cleared when that account is purged).
+- A person's account purge still clears the actor and address on their events, held or not, and the purge deletes no
+  event.
+- Backups hold the log as it was when they were made. A restore brings back the holds as that backup had them: a hold
+  placed after it is gone, and the sweep at the server's start removes the events past the retention that it covered
+  ([install.md](install.md#legal-holds-and-retention-windows)).
+
 ## For code that adds an action
 
 - Record the event inside the change's transaction with `audit.Record(ctx, tx, audit.Event{…})`.
