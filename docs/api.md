@@ -8437,6 +8437,28 @@ amount ([audit log](audit.md)); a refused request records nothing.
 Admins. Removes a cap (a person with none falls back to the default) and answers `200` with the new overview,
 audited the same way. Removing a cap that isn't there changes and records nothing.
 
+### `GET /api/workspaces/{workspace}/budgets/groups`
+
+Admins. The workspace's SCIM directory groups ([scim.md](scim.md)), at most `scimgroups.MaxGroups` of them,
+by name: `id`, `name`, `members` (the count) and `cap` (the group's monthly cap, null when it has none), and the
+`currency` of the workspace's price table (empty until it has one). `no-store`. Stored only: admission, alerts
+and every person's `effective_cap` still read only the person's and the workspace's caps ([budgets.md](budgets.md#group-caps)).
+
+```json
+{"currency": "USD", "groups": [{"id": 3, "name": "Sales", "members": 12, "cap": "20"}]}
+```
+
+### `PUT /api/workspaces/{workspace}/budgets/groups/{group}` and `DELETE /api/workspaces/{workspace}/budgets/groups/{group}`
+
+Admins. `PUT` body `{"amount": "20"}` sets the group's cap, which is meant to apply to each of its people (`0` to
+`1000000`, at most 6 decimals, the same parser and `400 budget_cap_invalid` as a person's cap; there is no `unlimited` for a
+group, and the exemption stays per person); `DELETE` removes it. Both answer `200` with the list above.
+`404 scim_group_not_found` for a group that doesn't exist or belongs to another workspace (the same answer for both),
+`409 budget_no_prices` until the workspace has a price table, `403 admin_only` for a member (the role is read again in the
+write's transaction), `token_refused` for an access token. Audited as `usage_group_budget_changed` in the same transaction
+(target: the SCIM group; details `currency` and `cleared` only, never the amount or the group's name); a refused request, and
+removing a cap that isn't there, record nothing. Deleting the group through SCIM, or the workspace, removes its cap.
+
 ### `GET /api/workspaces/{workspace}/budgets/me`
 
 Any member, only their own numbers: the cap that applies (`cap`, null when none), `spent`, `remaining`
@@ -8519,6 +8541,8 @@ an app, a child conversation or an assistant starts a turn
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
 read refuses. The denied spaces are enforced in the tools that take one space
 (`403` `agent_space_denied`, see below) and in a CLI turn's working folder, which leaves them out, and not yet elsewhere.
+A [directory group](#agent-policy-groups) can hold a model list of its own, which only narrows the
+workspace's.
 
 ### `GET /api/workspaces/{workspace}/agent-policy`
 
@@ -8575,6 +8599,25 @@ client read: `0` when there was no policy. The lists are sorted and made unique.
 
 A `denied_spaces` entry is `{"id", "generation"}`, as the `GET` and the spaces list above give it. The generation is
 checked again in the write's transaction.
+
+### Agent policy groups
+
+A directory group's own model list ([agent-policy.md](agent-policy.md#group-model-lists)). It can only narrow the
+workspace's `allowed_models`: a group with no list says nothing. The routes are for the workspace's admins in a browser
+session (`403 admin_only`, `403 token_refused`, `404 workspace_not_found`), and replies are never cached.
+
+- `GET /api/workspaces/{workspace}/agent-policy/groups`:
+  `{"groups": [{"id", "name", "members", "models", "updated_at"}]}`, the workspace's groups by name, each with its
+  number of people, its list (`[]` when it has none) and when the list was saved (`null` when it has none).
+- `PUT …/agent-policy/groups/{group}` with `{"models": ["provider/model", …]}` (required): saves the list, sorted and
+  made unique, and answers the group as above. An empty list is the same as `DELETE`. A name that the workspace list
+  doesn't allow is accepted, and has no effect while it isn't allowed.
+- `DELETE …/agent-policy/groups/{group}` removes the list and answers the group.
+
+A group of another workspace, or none, is `404 scim_group_not_found`. `400 agent_policy_invalid` has the `reason`
+`missing_field`, `model` or `too_many_models`, the rules of the workspace list. A change that leaves the list as it was
+records nothing; any other is audited as `agent_policy_group_changed` in the same transaction, which reads the caller's
+admin role again, with the group as the target and only the number of names and whether the list was cleared.
 
 ### Refusals by the policy
 

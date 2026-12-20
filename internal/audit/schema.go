@@ -306,6 +306,8 @@ var schemas = map[string]map[string]kind{
 	UsageBudgetChanged:  {"workspace_default": boolean, "currency": currencyCode, "cleared": boolean, "unlimited": boolean},
 	UsageInvoiceChanged: {"month": invoiceMonth, "currency": currencyCode, "cleared": boolean},
 
+	UsageGroupBudgetChanged: {"currency": currencyCode, "cleared": boolean},
+
 	OrganizationCreated:          {},
 	OrganizationWorkspaceAdded:   {},
 	OrganizationWorkspaceRemoved: {},
@@ -322,6 +324,7 @@ var schemas = map[string]map[string]kind{
 		"denied_classes": someOf("read", "write", "destructive", "external", "browser", "computer"), "allowed_models": number, "denied_spaces": number,
 		"deny_personal_providers": boolean, "deny_personal_cli_logins": boolean, "allow_all": oneOf("owner_may", "never"),
 	},
+	AgentPolicyGroupChanged: {"models": number, "cleared": boolean},
 }
 
 var agentPrivateDetails = map[string]kind{

@@ -20,6 +20,7 @@ import generalMessages from './general.json'
 import groupsMessages from './groups.json'
 import helpMessages from './help.json'
 import integrationsMessages from './integrations.json'
+import invoicesMessages from './invoices.json'
 import keysMessages from './keys.json'
 import membersMessages from './members.json'
 import organizationMessages from './organization.json'
@@ -66,6 +67,7 @@ export default merge(
   groupsMessages,
   helpMessages,
   integrationsMessages,
+  invoicesMessages,
   keysMessages,
   membersMessages,
   organizationMessages,

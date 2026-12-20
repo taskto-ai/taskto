@@ -118,6 +118,19 @@ Admins, with a browser session, through [the routes](api.md#monthly-spending-cap
 the default itself, which is removed instead), audited with `unlimited` set; clearing the person's row
 puts the default back. A cap row goes with its person or workspace. A member reads only their own cap and spend (`GET .../budgets/me`).
 
+## Group caps
+
+An admin can also give a SCIM directory group ([scim.md](scim.md)) a monthly cap meant to apply to each of its
+people (`usage_group_budgets`, one row per group, in the price table's currency, the same amounts as a person's cap).
+Admins change it with a browser session through [the group routes](api.md#get-apiworkspacesworkspacebudgetsgroups)
+(`409 budget_no_prices` until the workspace has a price table; no "unlimited": the exemption stays per person), audited as
+`usage_group_budget_changed` with the currency and whether it was cleared, never the amount or the group's name. The row
+can't name a group of another workspace, and goes with the group (also when the directory deletes it) and with the workspace.
+
+**Nothing enforces a group cap yet.** `Reserve`, the alerts, `GET .../budgets`' `effective_cap` and `GET .../budgets/me` read only the
+person's own row and the workspace default, so saving, changing or clearing a group's cap changes no admission and no
+person's cap until the enforcement lands.
+
 ## Alerts
 
 The first time a month a person's estimated spend reaches 80% and 100% of their cap, the person and the
@@ -142,6 +155,10 @@ same usage ([API](api.md#provider-invoices)). It is manual: nothing is imported 
 - **Usage leaves the estimate with its account.** Deleting an account removes its usage rows, so the estimate of a
   past month can shrink afterwards while the invoice stays; usage is kept for 400 days and only months still inside
   that can be compared or entered.
+- **An invoice leaves with its month's usage.** An invoice is kept only while its month can still be compared or
+  entered, which is the same cutoff as the usage's 400 days (the first month that starts on or after it). The server
+  removes older ones in batches when it starts and every hour, so they stop counting toward the 1000 a workspace
+  keeps. It is retention, not an admin's action, and records no audit event.
 - **An invoice is in the price table's currency**, and is refused until the workspace has a table. If its currency
   ever differs from the table's, the row says `currency_mismatch` and shows no difference.
 - **Nothing here is enforced.** An invoice never changes a cap, a reservation or an alert. Entering, changing or
@@ -156,3 +173,12 @@ default back. Amounts are shown exactly as the API gives them, in the currency o
 says so and links to Model prices, and a save the server refuses with `budget_no_prices` shows the same way. A list the API
 cut at 5000 members says so. Every member sees only their own limit, spend and remaining amount, and the day the month
 resets, in Settings → AI and voice → Spending limits (`GET .../budgets/me`).
+
+Workspace admin → AI and voice → Model prices ends with **Provider invoices** (`web/src/settings/ProviderInvoices.tsx`), the
+screen of [Reconciliation](#reconciliation). It lists the last six UTC months, ending at the month an admin picks (the
+last twelve can be picked), one row per month and engine with the invoice, the estimate and the difference, exactly as the
+API gives them and in the price table's currency. A row without an invoice offers **Add**, a recorded one **Edit** and
+**Remove**, and **Add an invoice** takes any month and engine. An estimate with unpriced turns is shown as "at least" with
+how many turns, turns of unknown funding are shown as not counted, an invoice in another currency shows no difference, and
+without a price table the section says so and links to the table. The columns say which figure is the admin's own entry
+and which is the estimate from token counts and prices.
