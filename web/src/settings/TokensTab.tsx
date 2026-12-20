@@ -156,7 +156,13 @@ export function TokensTab({
                       ]}
                     />
                   }
-                  status={expired && <Badge tone="neutral">{t('settings.tokens.expiredBadge')}</Badge>}
+                  status={
+                    expired ? (
+                      <Badge tone="neutral">{t('settings.tokens.expiredBadge')}</Badge>
+                    ) : token.audit_read ? (
+                      <Badge tone="neutral">{t('settings.tokens.auditOnly')}</Badge>
+                    ) : undefined
+                  }
                   actions={
                     <Button
                       variant="ghost"
@@ -172,25 +178,27 @@ export function TokensTab({
                     </Button>
                   }
                 >
-                  <div className="settings-form">
-                    <Switch
-                      label={t('settings.tokens.readConversations')}
-                      aria-label={t('common.labelFor', {
-                        label: t('settings.tokens.readConversations'),
-                        name: token.name,
-                      })}
-                      checked={token.read_conversations}
-                      disabled={expired || action.busy || tokens.loading}
-                      onChange={(event) => changeReads(token, event.target.checked)}
-                    />
-                    <Button
-                      size="sm"
-                      disabled={expired || action.busy || tokens.loading}
-                      onClick={() => setEditing(token)}
-                    >
-                      {t(token.assistant ? 'settings.tokens.editAssistant' : 'settings.tokens.restrict')}
-                    </Button>
-                  </div>
+                  {!token.audit_read && (
+                    <div className="settings-form">
+                      <Switch
+                        label={t('settings.tokens.readConversations')}
+                        aria-label={t('common.labelFor', {
+                          label: t('settings.tokens.readConversations'),
+                          name: token.name,
+                        })}
+                        checked={token.read_conversations}
+                        disabled={expired || action.busy || tokens.loading}
+                        onChange={(event) => changeReads(token, event.target.checked)}
+                      />
+                      <Button
+                        size="sm"
+                        disabled={expired || action.busy || tokens.loading}
+                        onClick={() => setEditing(token)}
+                      >
+                        {t(token.assistant ? 'settings.tokens.editAssistant' : 'settings.tokens.restrict')}
+                      </Button>
+                    </div>
+                  )}
                 </Row>
               )
             })}
@@ -247,6 +255,7 @@ function CreateToken({
   const [name, setName] = useState('')
   const [days, setDays] = useState('90')
   const [readConversations, setReadConversations] = useState(false)
+  const [auditRead, setAuditRead] = useState(false)
   const action = useAction()
   const t = useT()
   const formId = useId()
@@ -266,6 +275,7 @@ function CreateToken({
           expires_at,
           assistant: scoped ? grant : undefined,
           read_conversations: readConversations || undefined,
+          audit_read: auditRead || undefined,
         },
       })
     })
@@ -314,9 +324,23 @@ function CreateToken({
         <Switch
           label={t('settings.tokens.readConversations')}
           checked={readConversations}
+          disabled={auditRead}
           onChange={(event) => setReadConversations(event.target.checked)}
         />
         <p className="settings-muted">{t('settings.tokens.readConversationsHint')}</p>
+        {admin && !scoped && (
+          <>
+            <Switch
+              label={t('settings.tokens.auditRead')}
+              checked={auditRead}
+              onChange={(event) => {
+                setAuditRead(event.target.checked)
+                if (event.target.checked) setReadConversations(false)
+              }}
+            />
+            <p className="settings-muted">{t('settings.tokens.auditReadHint')}</p>
+          </>
+        )}
         {scoped && <AssistantGrant admin={admin} value={grant} onChange={setGrant} disabled={action.busy} />}
         <Alert error={action.error} />
       </form>

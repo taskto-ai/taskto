@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/db"
@@ -45,7 +46,7 @@ func newWorld(t *testing.T) *world {
 	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, db: d, hooks: hooks, store: New(d, access.New(d, nil))}
+	w := &world{t: t, db: d, hooks: hooks, store: New(d, access.New(d, nil)).WithPolicy(agentpolicy.New(d))}
 	w.ann = w.user("ann@example.com")
 	w.bob = w.user("bob@example.com")
 	w.carol = w.user("carol@example.com")

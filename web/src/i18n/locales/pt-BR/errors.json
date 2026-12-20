@@ -12,6 +12,8 @@
     "unexpected": "Algo inesperado aconteceu. Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
     "bad_request": "O servidor recusou a solicitação. Recarregue a página e tente de novo. Se continuar acontecendo, avise quem cuida deste servidor.",
     "audit_time_invalid": "Uma data nos filtros está fora dos anos 1000 a 9999.",
+    "audit_scope_required": "Este token de acesso não pode exportar o registro de auditoria. Crie um token com a permissão de auditoria.",
+    "audit_export_rate_limited": "O registro de auditoria foi exportado vezes demais. Aguarde um pouco e tente de novo.",
     "invalid_json": "O servidor não conseguiu ler a solicitação. Recarregue a página e tente de novo. Se continuar acontecendo, avise quem cuida deste servidor.",
     "not_found": "Isso não existe mais: pode ter sido removido, ou você pode não ter acesso. Volte e escolha de novo.",
     "cross_origin": "A solicitação foi recusada: ela não veio deste site.",

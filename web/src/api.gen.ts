@@ -2936,6 +2936,7 @@ export type Token = {
   expires_at: string | null
   last_used_at: string | null
   read_conversations: boolean
+  audit_read: boolean
   scope_revision: string
 }
 
@@ -2948,6 +2949,7 @@ export type TokenCreated = {
   expires_at: string | null
   last_used_at: string | null
   read_conversations: boolean
+  audit_read: boolean
   scope_revision: string
   token: string
 }
