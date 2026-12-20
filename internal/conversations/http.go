@@ -704,6 +704,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if !held && s.capability != nil {
 		in.Capability = s.capability(c.ID, c.agentID)
+		if in.DeniedClasses, err = s.deniedToolClasses(ctx, c.WorkspaceID); err != nil {
+			serverError(w, r, err)
+			return
+		}
 	}
 	in.Images = s.attachedImages(ctx, principalOf(r, c), model, req.Attachments)
 	in.ExpectRevision = &revision

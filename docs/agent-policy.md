@@ -420,9 +420,27 @@ be read, the call is refused (nothing is allowed on a guess).
   still read what was copied before the denial until its turn ends and the next turn removes them.
 - **Offered lists.** `tools/list` of every MCP server (`/mcp`, `/cli-mcp`, a computer's, an
   assistant's) leaves out the tools of a denied class, so a client does not see what it can't
-  call, and a workspace whose policy can't be read lists nothing. The built-in agent (the sidecar)
-  still has every tool registered in its prompt: a denied call is refused with the code above and
-  the model sees the refusal.
+  call, and a workspace whose policy can't be read lists nothing.
+- **The built-in agent's tool list.** Each message the server sends to the sidecar carries,
+  beside the conversation's capability, `deniedClasses`: the workspace's denied class names and
+  nothing else (a closed list of the six class names, never the policy record, a model name or a
+  space; the sidecar answers `400` to anything else). It is read from the database for that
+  message (`conversations.Service.deniedToolClasses`), so a workspace whose policy can't be read
+  has the message refused, and it is sent only with the capability (a conversation whose tools
+  are held, or that has none, sends neither). The sidecar stores the tools of those classes in the
+  conversation's `modelTools` filter (`agent/src/tool-policy.ts`, pi-durable's `pi.agent`), so the
+  model is not offered them and cannot plan around them; the filter is a document of the
+  conversation, read again at every request, so a restart replays it, and the next message
+  replaces it, which is how a policy that changed, in either direction, reaches a conversation. A
+  message that arrives while a reply is running leaves the running reply's tools as they were and
+  is applied when that reply ends, before the next one starts. Only the server tools of
+  `tools.json` are filtered: the `cli_turn` call that starts a coding agent is never hidden,
+  because the sidecar's own provider makes that call, and it is refused at the call when the
+  class `external` is denied. The call-time refusal above stays the enforcement: a model that
+  calls a hidden tool by name anyway gets `tool_unavailable` from the runtime, and a tool it
+  could still reach is refused by `CallContent` with `agent_tool_denied`. One workspace's classes
+  are never sent for another's conversation (the workspace is the conversation's own), and the
+  assistants' tokens, which don't go through a message, are not filtered, only refused.
 - **`allow_all`.** The effective permission of a conversation is the stricter of the owner's
   choice and the policy. Under `never` the owner's `PATCH` to `allow_all` is refused with
   `403 agent_allow_all_denied` and nothing is stored; a conversation that already had
@@ -525,8 +543,8 @@ only: it reads nothing from the server. The Activity page's own note says where 
   `search_records` without a `space_id`), skills and an app's agent turns, and the web app's editor
   don't ask the denied spaces yet. The files of a denied space already in a running turn's working
   folder are not recalled; the next turn removes them.
-- The sidecar's own tool list is not filtered per workspace: a denied tool is refused at the
-  call, not hidden from the model.
+- The sidecar's tool list is filtered for the conversation's messages, not for an assistant's
+  token: a denied assistant tool is refused at the call, not hidden from the model.
 - The web app has no screen for the group model lists yet: they are set through the API.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They
   ask the owner by `cli_permissions` ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)),
