@@ -190,3 +190,42 @@ func TestAHoldRefusesASpaceThatIsNotThisWorkspacesSharedSpaceAtThisGeneration(t 
 		t.Fatalf("audit range = %d %v", code, held)
 	}
 }
+
+func TestAPlacedHoldRefusesRemovingHistoryAndAReleaseAllowsItAgain(t *testing.T) {
+	s := holdsStack(t)
+	docs := fmt.Sprintf("/api/workspaces/%d/spaces/%d", s.one, s.team)
+	code, first := s.browser(s.alice.cookie, http.MethodPut, docs+"/docs/notes.md", map[string]any{"content": "private"})
+	if code != http.StatusCreated {
+		t.Fatalf("first write = %d %v", code, first)
+	}
+	version := first["doc"].(map[string]any)["version"].(string)
+	code, second := s.browser(s.alice.cookie, http.MethodPut, docs+"/docs/notes.md", map[string]any{"content": "public", "base_version": version})
+	if code != http.StatusOK {
+		t.Fatalf("second write = %d %v", code, second)
+	}
+	current := second["doc"].(map[string]any)["version"].(string)
+
+	code, held := s.browser(s.alice.cookie, http.MethodPost, s.holdsPath(s.one, ""), s.spaceHold(nil))
+	if code != http.StatusCreated {
+		t.Fatalf("place = %d %v", code, held)
+	}
+	removal := map[string]any{"base_version": current}
+	s.refused(s.alice.cookie, http.MethodDelete, docs+"/history/notes.md", removal, http.StatusConflict, "legal_hold_in_force")
+	if s.holdAudits() != 1 {
+		t.Fatalf("a refused removal recorded an event: %d legal hold rows", s.holdAudits())
+	}
+	_, history := s.browser(s.alice.cookie, http.MethodGet, docs+"/history/notes.md", nil)
+	for _, c := range history["commits"].([]any) {
+		if c.(map[string]any)["versioned"] == false {
+			t.Fatalf("a version left history: %v", history)
+		}
+	}
+
+	path := s.holdsPath(s.one, fmt.Sprintf("/%d/release", id(held["id"])))
+	if code, released := s.browser(s.alice.cookie, http.MethodPost, path, map[string]any{"password": fakePassword}); code != http.StatusOK {
+		t.Fatalf("release = %d %v", code, released)
+	}
+	if code, reply := s.browser(s.alice.cookie, http.MethodDelete, docs+"/history/notes.md", removal); code != http.StatusOK {
+		t.Fatalf("removal after the release = %d %v", code, reply)
+	}
+}

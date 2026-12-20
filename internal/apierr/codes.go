@@ -727,6 +727,7 @@ const (
 	CodeLegalHoldSpaceChanged  Code = "legal_hold_space_changed"
 	CodeLegalHoldReleased      Code = "legal_hold_released"
 	CodeLegalHoldLimit         Code = "legal_hold_limit"
+	CodeLegalHoldInForce       Code = "legal_hold_in_force"
 
 	CodeSpaceDeletionNotFound   Code = "space_deletion_not_found"
 	CodeSpaceDeletionPending    Code = "space_deletion_pending"

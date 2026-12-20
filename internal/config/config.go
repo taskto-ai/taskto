@@ -36,6 +36,7 @@ type Config struct {
 	UpdateRequestDir        string
 	CapacityReportDir       string
 	InsecureCookies         bool
+	AuditLogStdout          bool
 	TrustedProxies          string
 	SSOProviders            string
 	SSORows                 bool
@@ -237,6 +238,12 @@ var settings = []setting{
 		usage: "send the session cookie over plain http (local development only)",
 		get:   func(c Config) string { return strconv.FormatBool(c.InsecureCookies) },
 		set:   setBool(func(c *Config) *bool { return &c.InsecureCookies }),
+	},
+	{
+		flag: "audit-log-stdout", env: "TASKTO_AUDIT_LOG_STDOUT", key: "audit_log_stdout", isBool: true,
+		usage: "also write every audit event to standard output as one JSON line with the fields of the audit export (docs/audit.md)",
+		get:   func(c Config) string { return strconv.FormatBool(c.AuditLogStdout) },
+		set:   setBool(func(c *Config) *bool { return &c.AuditLogStdout }),
 	},
 	{
 		flag: "trusted-proxies", env: "TASKTO_TRUSTED_PROXIES", key: "trusted_proxies",
