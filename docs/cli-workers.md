@@ -942,7 +942,17 @@ run also wrote to. The rules:
 
 ### Sessions
 
-Table `cli_sessions`: conversation, CLI account, CLI session id, created.
+The server records a session in `cli_sessions` with its conversation, account and
+account generation. A session can resume only after the worker reports it and the
+server saves its guidance receipt, including whether the turn was shared. OpenCode
+reports the session only after writing the prompt. An interrupted write leaves a new
+session unconfirmed. A change between private and shared chat, or an unconfirmed
+session from an upgrade or interrupted turn, starts a fresh session with the visible
+conversation history. This does not erase earlier sessions at the provider.
+
+Migration 0335 prevents an older server from opening a database with these session
+rules. To roll back, restore the matching pre-upgrade backup as described in the
+[upgrade guide](install.md#upgrade-and-rollback).
 
 - Claude Code and Grok take our id (`--session-id` / `-s`). The server generates a UUID and
   commits the row **before** it asks the worker to start the CLI.
