@@ -186,6 +186,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Live != nil {
 		workspaceDeletion.OnSuspended(opts.Live.EndSpace)
 	}
+	if opts.Conversations != nil {
+		workspaceDeletion.OnSuspendedWorkspace(opts.Conversations.EndWorkspaceStreams)
+	}
 	workspaceDeletion.Routes(mux, accounts)
 	if opts.Live != nil {
 		opts.Live.UseSessions(accounts.WatchSession)

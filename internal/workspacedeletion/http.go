@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
@@ -27,7 +28,7 @@ type cancelBody struct {
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	const path = "/api/workspaces/{workspace}/deletion"
-	operator := func(h http.HandlerFunc) http.Handler { return accounts.RequireOperatorWhileSuspended(h) }
+	operator := func(h http.HandlerFunc) http.Handler { return accounts.RequireOperatorOverWorkspace(h) }
 	mux.Handle("GET "+path, operator(s.handleGet))
 	mux.Handle("POST "+path, operator(s.handleRequest(accounts)))
 	mux.Handle("DELETE "+path, operator(s.handleCancel(accounts)))
@@ -53,8 +54,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func workspaceOf(r *http.Request) int64 {
-	m, _ := auth.MembershipFrom(r.Context())
-	return m.WorkspaceID
+	id, _ := strconv.ParseInt(r.PathValue("workspace"), 10, 64)
+	return id
 }
 
 func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {

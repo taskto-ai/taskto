@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 const (
@@ -59,16 +60,17 @@ type Invite struct {
 }
 
 var (
-	errSetupDone       = errors.New("the server is already set up")
-	errNotFound        = errors.New("not found")
-	errCreationRefused = errors.New("this server doesn't let you create a workspace")
-	errWorkspaceLimit  = fmt.Errorf("an account can create at most %d workspaces", maxWorkspacesPerUser)
-	errLastAdmin       = errors.New("a workspace needs at least one admin")
-	errAlreadyMember   = errors.New("already a member of this workspace")
-	errEmailTaken      = errors.New("an account with this email exists")
-	errInviteInvalid   = errors.New("the invite is unknown, used or expired")
-	errNotOperator     = errors.New("only the server's operator can do this")
-	errAccountDisabled = errors.New("this account is disabled: ask a workspace admin to enable it")
+	errSetupDone          = errors.New("the server is already set up")
+	errNotFound           = errors.New("not found")
+	errCreationRefused    = errors.New("this server doesn't let you create a workspace")
+	errWorkspaceLimit     = fmt.Errorf("an account can create at most %d workspaces", maxWorkspacesPerUser)
+	errLastAdmin          = errors.New("a workspace needs at least one admin")
+	errAlreadyMember      = errors.New("already a member of this workspace")
+	errEmailTaken         = errors.New("an account with this email exists")
+	errInviteInvalid      = errors.New("the invite is unknown, used or expired")
+	errWorkspaceSuspended = errors.New("the workspace is suspended: its deletion is requested")
+	errNotOperator        = errors.New("only the server's operator can do this")
+	errAccountDisabled    = errors.New("this account is disabled: ask a workspace admin to enable it")
 )
 
 const (
@@ -763,6 +765,11 @@ func (s *Service) inviteByToken(ctx context.Context, token string) (pendingInvit
 }
 
 func (s *Service) useInvite(ctx context.Context, tx *sql.Tx, inv pendingInvite) error {
+	if suspended, err := suspension.Is(ctx, tx, inv.workspaceID); err != nil {
+		return err
+	} else if suspended {
+		return errWorkspaceSuspended
+	}
 	now := stamp(s.now())
 	res, err := tx.ExecContext(ctx, `
 		UPDATE invites SET accepted_at = ?

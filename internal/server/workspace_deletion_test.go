@@ -89,15 +89,57 @@ func TestOnlyTheOperatorsSessionReadsAsksOrCancelsAWorkspaceDeletion(t *testing.
 	for _, c := range calls {
 		path := s.wsDeletionPath(s.two)
 		s.refused(s.bob.cookie, c.method, path, c.body, http.StatusForbidden, "operator_only")
-		s.refused(s.carol.cookie, c.method, path, c.body, http.StatusForbidden, "admin_only")
+		s.refused(s.carol.cookie, c.method, path, c.body, http.StatusForbidden, "operator_only")
 		s.refused("", c.method, path, c.body, http.StatusUnauthorized, "not_logged_in")
-		s.refused(s.bob.cookie, c.method, s.wsDeletionPath(third), c.body, http.StatusNotFound, "workspace_not_found")
+		s.refused(s.bob.cookie, c.method, s.wsDeletionPath(third), c.body, http.StatusForbidden, "operator_only")
+		s.refused(s.alice.cookie, c.method, s.wsDeletionPath(999999), c.body, http.StatusNotFound, "workspace_not_found")
 		if code, reply := s.api(token, c.method, path, c.body); code != http.StatusForbidden || reply["code"] != "token_refused" {
 			t.Fatalf("a token reached %s: %d %v", c.method, code, reply)
 		}
 	}
-	s.refused(s.bob.cookie, http.MethodPost, s.wsDeletionPath(s.one), s.wsDeletionBody(map[string]any{"name": "One"}), http.StatusForbidden, "admin_only")
+	s.refused(s.bob.cookie, http.MethodPost, s.wsDeletionPath(s.one), s.wsDeletionBody(map[string]any{"name": "One"}), http.StatusForbidden, "operator_only")
 	s.assertNoWorkspaceDeletion("a refused caller")
+}
+
+func TestTheOperatorAsksAndCancelsWithoutBeingAMemberOfTheWorkspace(t *testing.T) {
+	s := holdsStack(t)
+	s.workspaceTwoTeam(s.bob, s.carol)
+	s.exec(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, s.two, s.alice.id)
+	path := s.wsDeletionPath(s.two)
+	if code, _ := s.browser(s.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/spaces", s.two), nil); code != http.StatusNotFound {
+		t.Fatalf("the operator is still a member: %d", code)
+	}
+	s.refused(s.bob.cookie, http.MethodPost, path, s.wsDeletionBody(nil), http.StatusForbidden, "operator_only")
+	s.assertNoWorkspaceDeletion("an admin of the workspace who is not the operator")
+
+	asked := s.requestWorkspaceDeletion()
+	if by, _ := asked["requested_by"].(map[string]any); id(by["id"]) != s.alice.id {
+		t.Fatalf("requested_by = %v", asked["requested_by"])
+	}
+	if code, again := s.browser(s.alice.cookie, http.MethodGet, path, nil); code != http.StatusOK || id(again["id"]) != id(asked["id"]) {
+		t.Fatalf("read = %d %v", code, again)
+	}
+	s.refused(s.bob.cookie, http.MethodDelete, path, map[string]any{"password": fakePassword}, http.StatusForbidden, "operator_only")
+	code, cancelled := s.browser(s.alice.cookie, http.MethodDelete, path, map[string]any{"password": fakePassword})
+	if code != http.StatusOK || cancelled["state"] != "cancelled" {
+		t.Fatalf("cancel = %d %v", code, cancelled)
+	}
+}
+
+func TestAnyOperatorCancelsAfterTheRequesterIsGone(t *testing.T) {
+	s := holdsStack(t)
+	s.workspaceTwoTeam(s.bob)
+	s.exec(`INSERT OR REPLACE INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, s.one, s.carol.id)
+	asked := s.requestWorkspaceDeletion()
+	s.exec(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, s.two, s.alice.id)
+	s.exec(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, s.one, s.alice.id)
+	code, cancelled := s.browser(s.carol.cookie, http.MethodDelete, s.wsDeletionPath(s.two), map[string]any{"password": fakePassword})
+	if code != http.StatusOK || cancelled["state"] != "cancelled" || id(cancelled["id"]) != id(asked["id"]) {
+		t.Fatalf("cancel by another operator = %d %v", code, cancelled)
+	}
+	if by, _ := cancelled["cancelled_by"].(map[string]any); id(by["id"]) != s.carol.id {
+		t.Fatalf("cancelled_by = %v", cancelled["cancelled_by"])
+	}
 }
 
 func TestAskingNeedsThePasswordTheNameAndTheCreationTimeAndNeverForTheSetupWorkspace(t *testing.T) {
@@ -200,7 +242,7 @@ func TestACancelRestoresTheWorkspaceAndIsAuditedAndARefusedCancelRecordsNothing(
 	path := s.wsDeletionPath(s.two)
 
 	s.refused(s.bob.cookie, http.MethodDelete, path, map[string]any{"password": fakePassword}, http.StatusForbidden, "operator_only")
-	s.refused(s.carol.cookie, http.MethodDelete, path, map[string]any{"password": fakePassword}, http.StatusForbidden, "admin_only")
+	s.refused(s.carol.cookie, http.MethodDelete, path, map[string]any{"password": fakePassword}, http.StatusForbidden, "operator_only")
 	if code, reply := s.api(token, http.MethodDelete, path, map[string]any{"password": fakePassword}); code != http.StatusForbidden || reply["code"] != "token_refused" {
 		t.Fatalf("a token cancelled: %d %v", code, reply)
 	}
@@ -238,6 +280,16 @@ func TestACancelRestoresTheWorkspaceAndIsAuditedAndARefusedCancelRecordsNothing(
 	}
 	if again := s.requestWorkspaceDeletion(); id(again["id"]) == id(asked["id"]) {
 		t.Fatal("a second request reused the cancelled row")
+	}
+}
+
+func TestACancelThatChangesNoRowIsRefusedAndRecordsNothing(t *testing.T) {
+	s := holdsStack(t)
+	s.requestWorkspaceDeletion()
+	s.exec(`CREATE TRIGGER test_ignore_cancel BEFORE UPDATE ON workspace_deletions BEGIN SELECT RAISE(IGNORE); END`)
+	s.refused(s.alice.cookie, http.MethodDelete, s.wsDeletionPath(s.two), map[string]any{"password": fakePassword}, http.StatusNotFound, "workspace_deletion_not_found")
+	if s.wsDeletionAudits() != 1 || s.text(`SELECT state FROM workspace_deletions`) != "requested" {
+		t.Fatal("a cancel that changed no row was recorded")
 	}
 }
 
@@ -332,14 +384,14 @@ func TestTheServiceChecksTheOperatorAndTheWorkspaceInItsOwnTransaction(t *testin
 	}
 	in := workspacedeletion.Request{Name: "Two", CreatedAt: created}
 	wantCode("an admin who is not the operator", request(s.bob.id, s.two, in), apierr.CodeOperatorOnly)
-	wantCode("a member", request(s.carol.id, s.two, in), apierr.CodeAdminOnly)
-	wantCode("someone outside", request(s.bob.id, s.one, workspacedeletion.Request{Name: "One"}), apierr.CodeAdminOnly)
+	wantCode("a member", request(s.carol.id, s.two, in), apierr.CodeOperatorOnly)
+	wantCode("someone outside", request(s.bob.id, s.one, workspacedeletion.Request{Name: "One"}), apierr.CodeOperatorOnly)
 	wantCode("a workspace that isn't there", request(s.alice.id, 999999, in), apierr.CodeWorkspaceNotFound)
-	wantCode("a changed creation time", request(s.alice.id, s.two, workspacedeletion.Request{Name: "Two", CreatedAt: created[:len(created)-2] + "1Z"}), apierr.CodeWorkspaceDeletionIdentity)
+	wantCode("a changed creation time", request(s.alice.id, s.two, workspacedeletion.Request{Name: "Two", CreatedAt: "2020-01-01T00:00:00.000Z"}), apierr.CodeWorkspaceDeletionIdentity)
 	wantCode("a changed name", request(s.alice.id, s.two, workspacedeletion.Request{Name: "Three", CreatedAt: created}), apierr.CodeWorkspaceDeletionName)
 	wantCode("the setup workspace", request(s.alice.id, s.one, workspacedeletion.Request{Name: "One", CreatedAt: s.text(`SELECT created_at FROM workspaces WHERE id = ?`, s.one)}), apierr.CodeWorkspaceDeletionSetup)
 	s.exec(`UPDATE users SET disabled_at = '2026-12-01T00:00:00.000Z' WHERE id = ?`, s.alice.id)
-	wantCode("a disabled operator", request(s.alice.id, s.two, in), apierr.CodeWorkspaceNotFound)
+	wantCode("a disabled operator", request(s.alice.id, s.two, in), apierr.CodeOperatorOnly)
 	s.exec(`UPDATE users SET disabled_at = NULL WHERE id = ?`, s.alice.id)
 	s.assertNoWorkspaceDeletion("a refused service call")
 	if err := request(s.alice.id, s.two, in); err != nil {
@@ -352,7 +404,7 @@ func TestTheServiceChecksTheOperatorAndTheWorkspaceInItsOwnTransaction(t *testin
 		})
 	}
 	wantCode("a cancel by an admin who is not the operator", cancel(s.bob.id), apierr.CodeOperatorOnly)
-	wantCode("a cancel by a member", cancel(s.carol.id), apierr.CodeAdminOnly)
+	wantCode("a cancel by a member", cancel(s.carol.id), apierr.CodeOperatorOnly)
 	if s.wsDeletionAudits() != 1 {
 		t.Fatalf("%d audit rows after refused cancels", s.wsDeletionAudits())
 	}
@@ -413,6 +465,12 @@ func TestTheWorkspaceLedgerIsEnforcedByTheSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustFail("a change of a purged request", update(`UPDATE workspace_deletions SET purged_at = '2030-02-03T00:00:00.000Z'`))
+	_, err = s.db.Exec(`INSERT OR REPLACE INTO workspace_deletions (id, workspace_id, workspace_created_at, requested_at, purge_after)
+		VALUES (1, ?, ?, '2030-03-01T00:00:00.000Z', '2030-03-31T00:00:00.000Z')`, s.two, created)
+	mustFail("a replace of a purged row by its id", err)
+	if s.text(`SELECT state FROM workspace_deletions WHERE id = 1`) != "purged" {
+		t.Fatal("the purged row was replaced")
+	}
 	if err := insert(s.two, created); err != nil {
 		t.Fatalf("a request after a purged one: %v", err)
 	}
@@ -423,6 +481,28 @@ func TestTheWorkspaceLedgerIsEnforcedByTheSchema(t *testing.T) {
 	s.exec(`DELETE FROM workspace_deletions`)
 	if s.wsDeletionRows() != 0 {
 		t.Fatal("the ledger can't be deleted after its workspace is gone")
+	}
+}
+
+func TestARequestForAWorkspaceThatIsGoneDoesNotSuspendAnotherThatGotItsID(t *testing.T) {
+	s := holdsStack(t)
+	s.workspaceTwoTeam(s.bob)
+	s.requestWorkspaceDeletion()
+	checker := access.New(s.db, nil)
+	if suspended, err := checker.Suspended(context.Background(), s.two); err != nil || !suspended {
+		t.Fatalf("Suspended before = %v, %v", suspended, err)
+	}
+	s.exec(`DELETE FROM workspaces WHERE id = ?`, s.two)
+	s.exec(`INSERT INTO workspaces (id, name, created_at) VALUES (?, 'Reborn', '2031-01-01T00:00:00.000Z')`, s.two)
+	s.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, s.two, s.bob.id)
+	if s.wsDeletionRows() != 1 || s.text(`SELECT state FROM workspace_deletions`) != "requested" {
+		t.Fatal("the stale request is not in the ledger")
+	}
+	if suspended, err := checker.Suspended(context.Background(), s.two); err != nil || suspended {
+		t.Fatalf("Suspended after the id was reused = %v, %v", suspended, err)
+	}
+	if code, _ := s.browser(s.bob.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/spaces", s.two), nil); code != http.StatusOK {
+		t.Fatalf("a member of the workspace that got the id = %d", code)
 	}
 }
 

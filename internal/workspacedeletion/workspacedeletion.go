@@ -49,6 +49,7 @@ type Service struct {
 	grace    time.Duration
 	now      func() time.Time
 	endSpace func(space int64)
+	endWork  func(workspace int64)
 }
 
 func New(db *sql.DB, grace time.Duration) *Service {
@@ -65,6 +66,11 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 
 func (s *Service) OnSuspended(endSpace func(space int64)) *Service {
 	s.endSpace = endSpace
+	return s
+}
+
+func (s *Service) OnSuspendedWorkspace(end func(workspace int64)) *Service {
+	s.endWork = end
 	return s
 }
 
@@ -117,7 +123,7 @@ type target struct {
 }
 
 func (s *Service) RequestTx(ctx context.Context, tx *sql.Tx, actor, workspace int64, in Request) (Deletion, error) {
-	if err := mustBeOperator(ctx, tx, workspace, actor); err != nil {
+	if err := mustBeOperator(ctx, tx, actor); err != nil {
 		return Deletion{}, err
 	}
 	t, err := lookup(ctx, tx, workspace)
@@ -163,7 +169,7 @@ func (s *Service) RequestTx(ctx context.Context, tx *sql.Tx, actor, workspace in
 }
 
 func (s *Service) CancelTx(ctx context.Context, tx *sql.Tx, actor, workspace int64) (Deletion, error) {
-	if err := mustBeOperator(ctx, tx, workspace, actor); err != nil {
+	if err := mustBeOperator(ctx, tx, actor); err != nil {
 		return Deletion{}, err
 	}
 	var id int64
@@ -180,9 +186,15 @@ func (s *Service) CancelTx(ctx context.Context, tx *sql.Tx, actor, workspace int
 	if state == StatePurging {
 		return Deletion{}, apierr.New(http.StatusConflict, apierr.CodeWorkspaceDeletionPurging, "the purge of this workspace has started: it can't be cancelled")
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE workspace_deletions SET state = ?, cancelled_at = ?, cancelled_by = ? WHERE id = ? AND state = ?`,
-		StateCancelled, retention.Stamp(s.now()), actor, id, StateRequested); err != nil {
+	res, err := tx.ExecContext(ctx, `UPDATE workspace_deletions SET state = ?, cancelled_at = ?, cancelled_by = ? WHERE id = ? AND state = ?`,
+		StateCancelled, retention.Stamp(s.now()), actor, id, StateRequested)
+	if err != nil {
 		return Deletion{}, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return Deletion{}, err
+	} else if n != 1 {
+		return Deletion{}, notFound()
 	}
 	if err := recordIn(ctx, tx, audit.WorkspaceDeletionCancelled, actor, workspace, createdAt); err != nil {
 		return Deletion{}, err
@@ -191,6 +203,9 @@ func (s *Service) CancelTx(ctx context.Context, tx *sql.Tx, actor, workspace int
 }
 
 func (s *Service) endStreams(ctx context.Context, workspace int64) {
+	if s.endWork != nil {
+		s.endWork(workspace)
+	}
 	if s.endSpace == nil {
 		return
 	}
@@ -239,18 +254,12 @@ func notFound() error {
 	return apierr.New(http.StatusNotFound, apierr.CodeWorkspaceDeletionNotFound, "no deletion of this workspace is requested")
 }
 
-func mustBeOperator(ctx context.Context, q querier, workspace, actor int64) error {
-	role, member, err := auth.MemberRole(ctx, q, workspace, actor)
-	if err != nil {
-		return err
-	}
-	if !member {
-		return apierr.New(http.StatusNotFound, apierr.CodeWorkspaceNotFound, "workspace not found")
-	}
-	if role != auth.RoleAdmin {
-		return apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
-	}
-	operator, err := auth.IsOperatorIn(ctx, q, actor)
+func mustBeOperator(ctx context.Context, q querier, actor int64) error {
+	var operator bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships m
+		JOIN workspaces w ON w.id = m.workspace_id AND w.is_setup = 1
+		JOIN users u ON u.id = m.user_id AND u.disabled_at IS NULL
+		WHERE m.user_id = ? AND m.role = ?)`, actor, auth.RoleAdmin).Scan(&operator)
 	if err != nil {
 		return err
 	}

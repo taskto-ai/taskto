@@ -38,7 +38,11 @@ export const SESSION_LOST = 'taskto:session-lost'
 
 export const ACCESS_LOST = 'taskto:access-lost'
 
-const ACCESS_LOST_CODES = new Set<unknown>(['space_not_found', 'workspace_not_found'])
+const ACCESS_LOST_CODES = new Map<unknown, number>([
+  ['space_not_found', 404],
+  ['workspace_not_found', 404],
+  ['workspace_suspended', 403],
+])
 
 export type AccessLostScope = { workspace?: number; space?: number }
 
@@ -46,7 +50,7 @@ const accessLostScope = (path: string, code: string): AccessLostScope => {
   const found = /^\/api\/workspaces\/(\d+)(?:\/spaces\/(\d+))?/.exec(path)
   if (!found) return {}
   const workspace = Number(found[1])
-  if (code === 'workspace_not_found') return { workspace }
+  if (code === 'workspace_not_found' || code === 'workspace_suspended') return { workspace }
   return found[2] === undefined ? {} : { workspace, space: Number(found[2]) }
 }
 
@@ -171,7 +175,7 @@ function refuse(
       window.dispatchEvent(new CustomEvent<WorkspaceRefusal>(WORKSPACE_REFUSED, { detail: { workspace } }))
     }
   }
-  if (res.status === 404 && data?.code !== undefined && ACCESS_LOST_CODES.has(data.code)) {
+  if (data?.code !== undefined && ACCESS_LOST_CODES.get(data.code) === res.status) {
     window.dispatchEvent(new CustomEvent(ACCESS_LOST, { detail: accessLostScope(path, data.code) }))
   }
   const message = data && typeof data.error === 'string' ? data.error : `${res.status} ${res.statusText}`

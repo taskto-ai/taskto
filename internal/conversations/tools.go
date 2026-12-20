@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
+	"taskto.ai/taskto/internal/suspension"
 )
 
 func (s *Service) SetCapabilities(issue func(conversation, agentConversation int64) string) {
@@ -48,6 +50,7 @@ func toolPrincipal(ctx context.Context, q Querier, id int64, private bool) (Prin
 			c.tools_held = 1 OR EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.conversation_id = c.id AND (? OR cm.role = 'participant'))
 		FROM conversations c
 		WHERE c.trashed_at IS NULL AND c.id = ? AND c.archived_at IS NULL
+		AND `+suspension.NotSuspendedSQL(`c.workspace_id`)+`
 		AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
 		            WHERE m.workspace_id = c.workspace_id AND m.user_id = c.owner_id AND u.disabled_at IS NULL)`,
 		private, id).Scan(&p.AgentConversation, &p.Workspace, &p.User, &shared)
@@ -70,6 +73,7 @@ func Owns(ctx context.Context, q Querier, workspace, user, id int64) (bool, erro
 	var ok bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations c
 		WHERE c.trashed_at IS NULL AND c.id = ? AND c.workspace_id = ? AND c.owner_id = ?
+		AND `+suspension.NotSuspendedSQL(`c.workspace_id`)+`
 		AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = c.workspace_id AND m.user_id = c.owner_id))`,
 		id, workspace, user).Scan(&ok)
 	return ok, err

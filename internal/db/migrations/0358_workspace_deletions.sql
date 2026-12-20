@@ -9,7 +9,10 @@
 -- change afterwards, to NULL when the account is purged. Ids are never given twice (AUTOINCREMENT), and
 -- an INSERT that names the id of a row, or that repeats a pending request, is refused, since INSERT OR
 -- REPLACE would otherwise delete that row without firing the delete trigger. The setup workspace is never
--- named by a row, and a row is only written for a workspace that exists with that creation time.
+-- named by a row, and a row is only written for a workspace that exists with that creation time. The view
+-- suspended_workspaces is the one definition of "suspended": a pending row whose creation time is the
+-- creation time of the workspace that has the id now, so a row left behind for a workspace that is gone
+-- suspends none that later gets its id.
 CREATE TABLE workspace_deletions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     workspace_id INTEGER NOT NULL,
@@ -29,6 +32,12 @@ CREATE TABLE workspace_deletions (
     CHECK ((state = 'purged') = (purged_at IS NOT NULL)),
     CHECK (purged_at IS NULL OR purged_at >= purge_started_at)
 ) STRICT;
+
+CREATE VIEW suspended_workspaces AS
+SELECT wd.workspace_id AS id
+FROM workspace_deletions wd
+JOIN workspaces w ON w.id = wd.workspace_id AND w.created_at = wd.workspace_created_at
+WHERE wd.state IN ('requested', 'purging');
 
 CREATE INDEX workspace_deletions_workspace ON workspace_deletions (workspace_id, id);
 CREATE UNIQUE INDEX workspace_deletions_one_pending ON workspace_deletions (workspace_id) WHERE state IN ('requested', 'purging');

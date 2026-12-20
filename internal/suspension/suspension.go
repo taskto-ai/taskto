@@ -10,7 +10,7 @@ type Querier interface {
 }
 
 func PendingSQL(workspaceColumn string) string {
-	return `EXISTS (SELECT 1 FROM workspace_deletions wd WHERE wd.workspace_id = ` + workspaceColumn + ` AND wd.state IN ('requested', 'purging'))`
+	return `EXISTS (SELECT 1 FROM suspended_workspaces sw WHERE sw.id = ` + workspaceColumn + `)`
 }
 
 func NotSuspendedSQL(workspaceColumn string) string {

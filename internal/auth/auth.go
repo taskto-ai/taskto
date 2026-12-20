@@ -342,15 +342,7 @@ func (s *Service) RequireAdminWhileSuspended(next http.Handler) http.Handler {
 }
 
 func (s *Service) RequireOperator(next http.Handler) http.Handler {
-	return s.requireOperator(next, false)
-}
-
-func (s *Service) RequireOperatorWhileSuspended(next http.Handler) http.Handler {
-	return s.requireOperator(next, true)
-}
-
-func (s *Service) requireOperator(next http.Handler, whileSuspended bool) http.Handler {
-	return s.requireRole(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return s.RequireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := UserFrom(r.Context())
 		ok, err := s.IsOperator(r.Context(), u.ID)
 		if err != nil {
@@ -362,7 +354,61 @@ func (s *Service) requireOperator(next http.Handler, whileSuspended bool) http.H
 			return
 		}
 		next.ServeHTTP(w, r)
-	}), true, whileSuspended)
+	}))
+}
+
+func (s *Service) RequireOperatorOverWorkspace(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u, _, ok := s.authenticate(w, r)
+		if !ok {
+			return
+		}
+		setup, err := s.operatorMembership(r.Context(), u.ID)
+		if errors.Is(err, errNotFound) {
+			apierr.Write(w, http.StatusForbidden, apierr.CodeOperatorOnly, "only the server's operator can do this")
+			return
+		}
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		id, err := strconv.ParseInt(r.PathValue("workspace"), 10, 64)
+		if err != nil {
+			apierr.Write(w, http.StatusNotFound, apierr.CodeWorkspaceNotFound, "workspace not found")
+			return
+		}
+		var exists bool
+		if err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM workspaces WHERE id = ?)`, id).Scan(&exists); err != nil {
+			serverError(w, r, err)
+			return
+		}
+		if !exists {
+			apierr.Write(w, http.StatusNotFound, apierr.CodeWorkspaceNotFound, "workspace not found")
+			return
+		}
+		if gated, err := s.gatedRequest(r, setup, u.ID, false); err != nil {
+			serverError(w, r, err)
+			return
+		} else if gated {
+			writeEnrolmentRequired(w)
+			return
+		}
+		ctx := audit.WithActor(context.WithValue(r.Context(), userKey{}, u), u.ID)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Service) operatorMembership(ctx context.Context, userID int64) (Membership, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx, `SELECT m.workspace_id FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.user_id = ? AND m.role = ? AND w.is_setup = 1`, userID, RoleAdmin).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Membership{}, errNotFound
+	}
+	if err != nil {
+		return Membership{}, err
+	}
+	return s.membership(ctx, id, userID)
 }
 
 func (s *Service) IsOperator(ctx context.Context, userID int64) (bool, error) {

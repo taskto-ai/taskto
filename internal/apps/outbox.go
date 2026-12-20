@@ -636,6 +636,9 @@ func (s *Service) authorizeAppOn(ctx context.Context, q queryer, ac *access.Chec
 		return err
 	}
 	sp, err := ac.Check(ctx, e.userID, spaceID)
+	if errors.Is(err, access.ErrDisabled) {
+		return err
+	}
 	if errors.Is(err, access.ErrNotFound) {
 		return refuse(apierr.CodeAppEffectAppAccess)
 	}
@@ -649,6 +652,9 @@ func (s *Service) authorizeAppOn(ctx context.Context, q queryer, ac *access.Chec
 		return refuse(apierr.CodeAppEffectAppAccess)
 	}
 	acc, err := ac.App(ctx, e.userID, spaceID, e.appID)
+	if errors.Is(err, access.ErrDisabled) {
+		return err
+	}
 	if errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrAppNotFound) {
 		return refuse(apierr.CodeAppEffectAppAccess)
 	}
@@ -690,6 +696,9 @@ func (s *Service) authorizeAppOn(ctx context.Context, q queryer, ac *access.Chec
 
 func (s *Service) target(ctx context.Context, userID, spaceID int64, write bool) (access.Space, error) {
 	sp, err := s.access.Check(ctx, userID, spaceID)
+	if errors.Is(err, access.ErrDisabled) {
+		return access.Space{}, err
+	}
 	if errors.Is(err, access.ErrNotFound) {
 		return access.Space{}, refuse(apierr.CodeAppEffectTargetAccess)
 	}
