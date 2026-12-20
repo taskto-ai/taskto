@@ -244,6 +244,9 @@ func (s *Service) planSchedule(ctx context.Context, tx *sql.Tx, p scheduleSlot, 
 		return err
 	}
 	if _, err := s.access.CheckMemberTx(ctx, tx, p.runner, p.space); err != nil {
+		if errors.Is(err, access.ErrSuspended) {
+			return nil
+		}
 		if !errors.Is(err, access.ErrNotFound) {
 			return err
 		}

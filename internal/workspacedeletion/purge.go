@@ -57,11 +57,17 @@ var (
 	errSetup      = errors.New("the setup workspace is never purged")
 )
 
+type Cleanups interface {
+	RunCleanups(ctx context.Context) error
+	RecordWorkspaceProviders(ctx context.Context, tx *sql.Tx, workspace int64) error
+}
+
 type PurgeOptions struct {
 	DB        *sql.DB
 	DataDir   string
 	Scheduler *schedule.Service
 	Spaces    *spacedeletion.Purger
+	Cleanups  Cleanups
 	Clock     func() time.Time
 	Batch     int
 	Slice     time.Duration
@@ -281,12 +287,26 @@ func (p *Purger) run(ctx context.Context, t purgeRow) (Outcome, error) {
 			return OutcomeMore, nil
 		}
 	}
+	more, err := p.batches(ctx, t, guard, deadline)
+	if err != nil {
+		return p.stopped(ctx, t, err)
+	}
+	if more {
+		return OutcomeMore, nil
+	}
+	p.runCleanups(ctx, t)
+	if open, err := p.turnsOpen(ctx, t, guard); err != nil {
+		return p.stopped(ctx, t, err)
+	} else if open {
+		return OutcomeBlocked, p.block(ctx, t.id, BlockedCleanupsPending)
+	}
 	if err := p.removeFiles(ctx, t, guard); err != nil {
 		return p.stopped(ctx, t, err)
 	}
 	if err := p.finish(ctx, t); err != nil {
 		return p.stopped(ctx, t, err)
 	}
+	p.runCleanups(ctx, t)
 	slog.Info("workspace deletion: purged a workspace", "deletion", t.id, "workspace", t.workspace)
 	return OutcomePurged, nil
 }
@@ -354,6 +374,100 @@ func (p *Purger) check(ctx context.Context, tx *sql.Tx, t purgeRow) error {
 		return errHeld
 	}
 	return nil
+}
+
+type batchStep struct {
+	name       string
+	statements []string
+}
+
+func deleteWhere(table, where string) string {
+	return `DELETE FROM ` + table + ` WHERE rowid IN (SELECT rowid FROM ` + table + ` WHERE ` + where + ` LIMIT @limit)`
+}
+
+var batches = []batchStep{
+	{"conversations", []string{
+		`INSERT INTO purge_cleanups (user_id, kind, target, created_at)
+			SELECT owner_id, 'agent_conversation', CAST(agent_id AS TEXT), @now FROM conversations
+			WHERE id IN (SELECT id FROM conversations WHERE workspace_id = @workspace ORDER BY id LIMIT @limit)
+			ON CONFLICT (kind, target) DO NOTHING`,
+		`DELETE FROM conversations WHERE id IN (SELECT id FROM conversations WHERE workspace_id = @workspace ORDER BY id LIMIT @limit)`,
+	}},
+	{"notifications", []string{deleteWhere("notifications", "workspace_id = @workspace")}},
+	{"agent_usage_daily", []string{deleteWhere("agent_usage_daily", "workspace_id = @workspace")}},
+	{"integration_events", []string{deleteWhere("integration_events", "integration_id IN (SELECT id FROM integrations WHERE workspace_id = @workspace)")}},
+	{"integration_messages", []string{deleteWhere("integration_messages", "integration_id IN (SELECT id FROM integrations WHERE workspace_id = @workspace)")}},
+	{"audit_events", []string{deleteWhere("audit_events", "workspace_id = @workspace")}},
+}
+
+func (p *Purger) batches(ctx context.Context, t purgeRow, guard spacedeletion.Guard, deadline time.Time) (bool, error) {
+	for _, b := range batches {
+		for {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
+			var n int64
+			err := p.write(ctx, func(tx *sql.Tx) error {
+				if err := guard(ctx, tx); err != nil {
+					return err
+				}
+				args := []any{sql.Named("workspace", t.workspace), sql.Named("limit", p.o.Batch), sql.Named("now", stamp(p.o.Clock()))}
+				for _, q := range b.statements {
+					res, err := tx.ExecContext(ctx, q, args...)
+					if err != nil {
+						return err
+					}
+					if n, err = res.RowsAffected(); err != nil {
+						return err
+					}
+				}
+				if n == 0 {
+					return nil
+				}
+				_, err := tx.ExecContext(ctx, `UPDATE workspace_deletions
+					SET purge_removed = json_set(purge_removed, '$.' || ?, coalesce(json_extract(purge_removed, '$.' || ?), 0) + ?) WHERE id = ?`,
+					b.name, b.name, n, t.id)
+				return err
+			})
+			if err != nil {
+				if errors.Is(err, errNotPurging) || errors.Is(err, errHeld) || errors.Is(err, errSetup) {
+					return false, err
+				}
+				return false, fmt.Errorf("removing %s of workspace %d: %w", b.name, t.workspace, err)
+			}
+			if n < int64(p.o.Batch) {
+				break
+			}
+			if time.Now().After(deadline) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func (p *Purger) runCleanups(ctx context.Context, t purgeRow) {
+	if p.o.Cleanups == nil {
+		return
+	}
+	if err := p.o.Cleanups.RunCleanups(ctx); err != nil && ctx.Err() == nil {
+		slog.Warn("workspace deletion: steps outside the database are not done yet; they are tried again", "deletion", t.id, "err", err)
+	}
+}
+
+func (p *Purger) turnsOpen(ctx context.Context, t purgeRow, guard spacedeletion.Guard) (bool, error) {
+	var open bool
+	err := p.write(ctx, func(tx *sql.Tx) error {
+		if err := guard(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM node_turns WHERE workspace_id = ? AND ended_at IS NOT NULL
+			AND (stop_confirmed_at IS NOT NULL OR (end_kind = 'done' AND start_unknown = 0))`, t.workspace); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM node_turns WHERE workspace_id = ?)`, t.workspace).Scan(&open)
+	})
+	return open, err
 }
 
 func (p *Purger) removeFiles(ctx context.Context, t purgeRow, guard spacedeletion.Guard) error {
@@ -475,13 +589,21 @@ func (p *Purger) finish(ctx context.Context, t purgeRow) error {
 		if err := p.check(ctx, tx, t); err != nil {
 			return err
 		}
+		var removedJSON string
+		if err := tx.QueryRowContext(ctx, `SELECT purge_removed FROM workspace_deletions WHERE id = ?`, t.id).Scan(&removedJSON); err != nil {
+			return err
+		}
+		var removed map[string]int64
+		if err := json.Unmarshal([]byte(removedJSON), &removed); err != nil {
+			return err
+		}
 		details := audit.Details{}
 		for _, c := range counted {
 			var n int64
 			if err := tx.QueryRowContext(ctx, c.query, t.workspace).Scan(&n); err != nil {
 				return err
 			}
-			details[c.name] = n
+			details[c.name] = n + removed[c.name]
 		}
 		var setup int64
 		if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces WHERE is_setup = 1`).Scan(&setup); err != nil {
@@ -492,6 +614,11 @@ func (p *Purger) finish(ctx context.Context, t purgeRow) error {
 			TargetCreated: t.createdAt, Details: details,
 		}); err != nil {
 			return err
+		}
+		if p.o.Cleanups != nil {
+			if err := p.o.Cleanups.RecordWorkspaceProviders(ctx, tx, t.workspace); err != nil {
+				return err
+			}
 		}
 		now := stamp(p.o.Clock())
 		res, err := tx.ExecContext(ctx, `UPDATE workspace_deletions SET state = ?, purged_at = ?, purge_blocked = NULL, purge_checked_at = ?

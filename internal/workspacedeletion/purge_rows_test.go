@@ -1,0 +1,304 @@
+package workspacedeletion_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"taskto.ai/taskto/internal/workspacedeletion"
+)
+
+func (w *world) names(q string, args ...any) []string {
+	w.t.Helper()
+	rows, err := w.db.Query(q, args...)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			w.t.Fatal(err)
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+func (w *world) tables() []string {
+	return w.names(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+}
+
+func (w *world) columns(table string) []string {
+	return w.names(fmt.Sprintf(`SELECT name FROM pragma_table_info('%s')`, table))
+}
+
+type foreignKey struct{ child, parent, action string }
+
+func (w *world) foreignKeys() []foreignKey {
+	w.t.Helper()
+	var out []foreignKey
+	for _, table := range w.tables() {
+		rows, err := w.db.Query(fmt.Sprintf(`SELECT "table", on_delete FROM pragma_foreign_key_list('%s')`, table))
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		for rows.Next() {
+			fk := foreignKey{child: table}
+			if err := rows.Scan(&fk.parent, &fk.action); err != nil {
+				w.t.Fatal(err)
+			}
+			out = append(out, fk)
+		}
+		if err := rows.Err(); err != nil {
+			w.t.Fatal(err)
+		}
+		_ = rows.Close()
+	}
+	return out
+}
+
+func cascadeFrom(roots []string, keys []foreignKey) map[string]bool {
+	reached := map[string]bool{}
+	for _, r := range roots {
+		reached[r] = true
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, fk := range keys {
+			if fk.action == "CASCADE" && reached[fk.parent] && !reached[fk.child] {
+				reached[fk.child] = true
+				changed = true
+			}
+		}
+	}
+	return reached
+}
+
+var removedByCode = map[string]string{
+	"node_turns":       "the purge deletes a workspace's turns that have ended and been confirmed stopped, and waits for the rest",
+	"purge_anonymized": "the space purge deletes it with the space",
+}
+
+var keptOnPurpose = map[string]string{
+	"workspace_deletions": "the ledger of the deletion itself",
+}
+
+func TestEveryTableKeyedByTheWorkspaceIsRemovedByTheCascadeOrByTheCodeOrKeptOnPurpose(t *testing.T) {
+	w := newWorld(t, options{})
+	keys := w.foreignKeys()
+	fromWorkspace := cascadeFrom([]string{"workspaces"}, keys)
+	for _, table := range w.tables() {
+		columns := w.columns(table)
+		keyed := slices.Contains(columns, "workspace_id") || slices.Contains(columns, "space_id")
+		if !keyed || fromWorkspace[table] {
+			continue
+		}
+		if removedByCode[table] == "" && keptOnPurpose[table] == "" {
+			t.Errorf("%s is keyed by a workspace or a space, no cascade from the workspace reaches it, and the purge neither removes it nor lists why it keeps it", table)
+		}
+	}
+	for table := range removedByCode {
+		if !slices.Contains(w.tables(), table) {
+			t.Errorf("listed table %s is not in the schema", table)
+		}
+		if fromWorkspace[table] {
+			t.Errorf("%s is listed as removed by code but the cascade reaches it", table)
+		}
+	}
+	for table := range keptOnPurpose {
+		if !slices.Contains(w.tables(), table) {
+			t.Errorf("kept table %s is not in the schema", table)
+		}
+	}
+}
+
+func TestNoRowThatBlocksTheWorkspaceRowCanSurviveTheCascade(t *testing.T) {
+	w := newWorld(t, options{})
+	keys := w.foreignKeys()
+	fromWorkspace := cascadeFrom([]string{"workspaces"}, keys)
+	for _, fk := range keys {
+		if fk.action == "CASCADE" || fk.action == "SET NULL" || !fromWorkspace[fk.parent] {
+			continue
+		}
+		if !fromWorkspace[fk.child] {
+			t.Errorf("%s refers to %s (%s), which goes with the workspace, and nothing of the workspace removes %s", fk.child, fk.parent, fk.action, fk.child)
+		}
+	}
+}
+
+func (w *world) countKeyedBy(table, column string, id int64) int64 {
+	w.t.Helper()
+	return w.scalar(fmt.Sprintf(`SELECT count(*) FROM %s WHERE %s = ?`, table, column), id)
+}
+
+func (w *world) leftovers(workspace int64, spaces []int64) []string {
+	w.t.Helper()
+	var left []string
+	for _, table := range w.tables() {
+		columns := w.columns(table)
+		if table == "workspace_deletions" {
+			continue
+		}
+		if slices.Contains(columns, "workspace_id") {
+			if n := w.countKeyedBy(table, "workspace_id", workspace); n != 0 {
+				left = append(left, fmt.Sprintf("%s: %d rows with workspace_id", table, n))
+			}
+		}
+		if slices.Contains(columns, "space_id") {
+			for _, sp := range spaces {
+				if n := w.countKeyedBy(table, "space_id", sp); n != 0 {
+					left = append(left, fmt.Sprintf("%s: %d rows of space %d", table, n, sp))
+				}
+			}
+		}
+	}
+	return left
+}
+
+func TestAfterAPurgeNoTableHoldsARowOfTheWorkspaceOrItsSpacesAndNoFileIsLeft(t *testing.T) {
+	w := newWorld(t, options{})
+	spaces := w.allSpaces(w.target)
+	seeded := 0
+	for _, table := range w.tables() {
+		if slices.Contains(w.columns(table), "workspace_id") && w.countKeyedBy(table, "workspace_id", w.target) > 0 {
+			seeded++
+		}
+	}
+	if seeded < 19 {
+		t.Fatalf("only %d tables with a workspace_id are seeded: the walk would prove little", seeded)
+	}
+	w.requestTarget()
+	w.backupAt(w.now)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if left := w.leftovers(w.target, spaces); len(left) != 0 {
+		t.Fatalf("rows of the purged workspace are left:\n%s", strings.Join(left, "\n"))
+	}
+	marker := string(filepath.Separator) + "workspaces" + string(filepath.Separator) + fmt.Sprint(w.target)
+	err := filepath.WalkDir(w.dir, func(path string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if strings.Contains(path+string(filepath.Separator), marker+string(filepath.Separator)) {
+			t.Errorf("a file of the purged workspace is left: %s", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.others()
+	if w.countKeyedBy("conversations", "workspace_id", w.other) != 2 || w.countKeyedBy("notifications", "workspace_id", w.other) != 2 ||
+		w.countKeyedBy("agent_usage_daily", "workspace_id", w.other) != 1 || w.countKeyedBy("provider_accounts", "workspace_id", w.other) != 1 ||
+		w.countKeyedBy("usage_prices", "workspace_id", w.other) != 1 || w.countKeyedBy("scim_groups", "workspace_id", w.other) != 1 {
+		t.Fatal("the other workspace lost rows")
+	}
+}
+
+func TestTheRuntimesConversationsOfTheWorkspaceAreCleanedAndOnlyThose(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if got := w.agent.purgedIDs(); !slices.Equal(got, []int64{101, 102}) {
+		t.Fatalf("the runtime purged conversations %v, want 101 and 102 and none of the other workspace's", got)
+	}
+	if n := w.scalar(`SELECT count(*) FROM purge_cleanups WHERE kind = 'agent_conversation'`); n != 0 {
+		t.Fatalf("%d cleanups are left", n)
+	}
+}
+
+func TestAnAgentRuntimeThatIsDownDelaysItsCleanupAndNotThePurge(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.agent.down = errors.New("the sidecar is off")
+	providers := filepath.Join(w.dir, "agent", "providers.json")
+	if err := os.MkdirAll(filepath.Dir(providers), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(providers, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if n := w.scalar(`SELECT count(*) FROM purge_cleanups WHERE kind = 'agent_conversation'`); n != 2 {
+		t.Fatalf("%d agent cleanups are waiting, want 2", n)
+	}
+	if _, err := os.Stat(providers); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the runtime's providers file was not rebuilt after the workspace's accounts went: %v", err)
+	}
+	w.agent.down = nil
+	if err := w.cleanups.RunCleanups(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.agent.purgedIDs(); !slices.Equal(got, []int64{101, 102}) {
+		t.Fatalf("purged %v after the runtime came back", got)
+	}
+	if n := w.scalar(`SELECT count(*) FROM purge_cleanups`); n != 0 {
+		t.Fatalf("%d cleanups are left", n)
+	}
+}
+
+func TestWhatWritersAddWhileTheWorkspaceIsSuspendedGoesWithItAndNoAccountDoes(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	dave := w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('dave@example.com', 'Dave', 'x') RETURNING id`)
+	released := 0
+	w.folders.onRelease = func(int64) {
+		released++
+		if released != 1 {
+			return
+		}
+		w.exec(`INSERT INTO memberships (workspace_id, user_id, role, source) VALUES (?, ?, 'member', 'scim')`, w.target, dave)
+		w.exec(`INSERT INTO invites (workspace_id, token_hash, email, role, created_by, expires_at) VALUES (?, 'late', 'late@example.com', 'member', ?, '2027-01-01T00:00:00.000Z')`, w.target, w.bob)
+		w.exec(`INSERT INTO scim_groups (workspace_id, display_name) VALUES (?, 'Late group')`, w.target)
+		w.exec(`INSERT INTO audit_events (workspace_id, actor_id, action) VALUES (?, ?, 'invite_created')`, w.target, w.bob)
+		w.exec(`INSERT INTO notifications (user_id, workspace_id, kind) VALUES (?, ?, 'card_assigned')`, dave, w.target)
+		w.exec(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 777, 'late')`, w.target, dave)
+	}
+	spaces := w.allSpaces(w.target)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if left := w.leftovers(w.target, spaces); len(left) != 0 {
+		t.Fatalf("what the writers added is left:\n%s", strings.Join(left, "\n"))
+	}
+	if w.scalar(`SELECT count(*) FROM users WHERE id = ?`, dave) != 1 {
+		t.Fatal("the account of a member added by a writer was removed")
+	}
+	if got := w.agent.purgedIDs(); !slices.Contains(got, 777) {
+		t.Fatalf("the late conversation was not cleaned in the runtime: %v", got)
+	}
+}
+
+func TestACountOfWhatEveryPassRemovedIsInTheAuditEvent(t *testing.T) {
+	w := newWorld(t, options{batch: 1, slice: time.Nanosecond})
+	w.requestTarget()
+	w.backupAt(w.now)
+	for range 200 {
+		if w.purge() == workspacedeletion.OutcomePurged {
+			break
+		}
+	}
+	if w.state() != workspacedeletion.StatePurged {
+		t.Fatalf("state = %s", w.state())
+	}
+	if details := w.text(`SELECT details FROM audit_events WHERE action = 'workspace_purged'`); !strings.Contains(details, `"conversations":2`) || !strings.Contains(details, `"audit_events":2`) {
+		t.Fatalf("details = %s", details)
+	}
+}

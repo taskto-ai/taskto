@@ -781,6 +781,11 @@ func (s *Service) useInvite(ctx context.Context, tx *sql.Tx, inv pendingInvite) 
 }
 
 func (s *Service) addMember(ctx context.Context, tx *sql.Tx, workspaceID, userID int64, role Role, source string) (bool, error) {
+	if suspended, err := suspension.Is(ctx, tx, workspaceID); err != nil {
+		return false, err
+	} else if suspended {
+		return false, errWorkspaceSuspended
+	}
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO memberships (workspace_id, user_id, role, source) VALUES (?, ?, ?, ?)
 		ON CONFLICT DO NOTHING`, workspaceID, userID, role, source)

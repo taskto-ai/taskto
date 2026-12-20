@@ -250,6 +250,11 @@ func (c *Checker) CheckMemberTx(ctx context.Context, tx *sql.Tx, userID, spaceID
 	if !s.Access.Allows(Read) {
 		return Space{}, ErrNotFound
 	}
+	if suspended, err := suspendedFor(ctx, tx, userID, spaceID); err != nil {
+		return Space{}, err
+	} else if suspended {
+		return Space{}, ErrSuspended
+	}
 	if keptOffComputer(ctx, s) {
 		return Space{}, ErrKeptOffComputers
 	}

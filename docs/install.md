@@ -1665,7 +1665,10 @@ and its audit events). It starts only once a backup that **started and finished 
 the [backup schedule](#backups)'s status, and never while any legal hold is in force in the workspace: set up the backup
 schedule before the operator needs this, because with none the purge waits (the request's `purge_blocked` says why). From
 the moment it starts, the cancel is refused. A hold placed while it runs stops it before its next batch, and it resumes by
-itself when the hold is released. Members' accounts are never deleted by it (a person with no workspace left is left to the
+itself when the hold is released. Its steps outside the database (the agent runtime's copies of the conversations and the
+providers file the agent reads) are retried until they succeed, and a runtime that is down delays them and not the purge.
+While the request is pending, SCIM, the directory pull, the organization's admins' membership writes and an app's scheduled
+actions stop for that workspace, so nothing new accumulates in it. Members' accounts are never deleted by it (a person with no workspace left is left to the
 account rules), and the workspace the server was set up with can't be purged. The request, the cancel and the end are audited
 in the setup workspace's log, since the deleted workspace's own log goes with it; the workspace is in the backup taken before
 the purge, so a restore of that backup brings it back.

@@ -17,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/ratelimit"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 const (
@@ -179,6 +180,16 @@ func (s *Service) Authenticate(next http.Handler) http.Handler {
 				slog.ErrorContext(r.Context(), "scim: checking the token", "err", err)
 			}
 			WriteError(w, http.StatusInternalServerError, apierr.CodeInternal)
+			return
+		}
+		if suspended, err := suspension.Is(r.Context(), s.tokens.db, workspace); err != nil {
+			if r.Context().Err() == nil {
+				slog.ErrorContext(r.Context(), "scim: checking the workspace", "err", err)
+			}
+			WriteError(w, http.StatusInternalServerError, apierr.CodeInternal)
+			return
+		} else if suspended {
+			WriteError(w, http.StatusForbidden, apierr.CodeWorkspaceSuspended)
 			return
 		}
 		if ok, wait := s.perSpace.Take(strconv.FormatInt(workspace, 10)); !ok {
