@@ -22,6 +22,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/secretscan"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
@@ -62,6 +63,7 @@ type FileResult struct {
 	Version string
 	Code    apierr.Code
 	Params  apierr.Params
+	Secrets []secretscan.Finding
 	skip    bool
 }
 
@@ -80,7 +82,7 @@ func (s *Store) Apply(ctx context.Context, sp access.Space, ops []Op, by Author,
 		return ApplyResult{}, err
 	}
 	b := &batch{
-		s: s, sp: sp, by: by, message: message, ops: ops,
+		ctx: ctx, s: s, sp: sp, by: by, message: message, ops: ops,
 		results: make([]FileResult, len(ops)),
 		staged:  make([]*staged, len(ops)),
 		lfs:     make([]bool, len(ops)),
@@ -110,6 +112,7 @@ func (s *Store) Apply(ctx context.Context, sp access.Space, ops []Op, by Author,
 }
 
 type batch struct {
+	ctx     context.Context
 	s       *Store
 	sp      access.Space
 	by      Author
@@ -271,6 +274,11 @@ func (b *batch) checkContent(i int, sg *staged) error {
 	if err := b.checkBytes(name, content); err != nil {
 		return err
 	}
+	found, err := b.s.scanUpload(b.ctx, b.sp, name, content)
+	if err != nil {
+		return err
+	}
+	b.results[i].Secrets = found
 	_, isPtr := parsePointer(content)
 	b.lfs[i] = b.s.unversioned(name, sg.ptr.size) || (isPtr && !IsMarkdown(name))
 	return nil
