@@ -342,7 +342,10 @@ export type CliQuestion = {
   kind?: CliActionKind
   input?: string
   asked_at: string
+  class?: string
+  expires_at?: string
 }
+export type CliQuestions = { requests: CliQuestion[] }
 
 export type Space = {
   id: number

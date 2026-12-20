@@ -301,3 +301,32 @@ func (s *Service) answerApproval(ctx context.Context, user, conversation int64, 
 	}
 	return tx.Commit()
 }
+
+func (s *Service) SetToolApprovals(store *toolapproval.Store) { s.toolApprovals = store }
+
+func (s *Service) toolQuestions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error) {
+	if s.toolApprovals == nil {
+		return nil, nil
+	}
+	pending, err := s.toolApprovals.Waiting(ctx, user, conversation)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]cliworker.PermissionRequest, 0, len(pending))
+	for _, p := range pending {
+		expires := p.ExpiresAt
+		out = append(out, cliworker.PermissionRequest{ID: p.ID, Tool: p.Tool, Class: p.Class, Input: p.Summary, AskedAt: p.AskedAt, ExpiresAt: &expires})
+	}
+	return out, nil
+}
+
+func (s *Service) answerToolApproval(ctx context.Context, user, conversation int64, id string, allow bool) error {
+	if s.toolApprovals == nil {
+		return cliworker.ErrNoPermission
+	}
+	err := s.toolApprovals.Reply(ctx, user, conversation, id, allow)
+	if errors.Is(err, toolapproval.ErrNotFound) {
+		return cliworker.ErrNoPermission
+	}
+	return err
+}

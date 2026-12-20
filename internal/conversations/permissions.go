@@ -16,6 +16,10 @@ type CLIQuestions interface {
 	Answer(ctx context.Context, user, conversation int64, id string, allow bool) error
 }
 
+type QuestionList struct {
+	Requests []cliworker.PermissionRequest `json:"requests" apitypes:"nonnull"`
+}
+
 func (s *Service) SetCLIQuestions(q CLIQuestions) { s.questions = q }
 
 func (s *Service) PermissionText(ctx context.Context, workspace, user, conversation int64, id string) (string, string, error) {
@@ -66,7 +70,7 @@ func (s *Service) handleQuestions(w http.ResponseWriter, r *http.Request) {
 		requests = append(requests, qs...)
 	}
 	if s.stillReadable(w, r, c) {
-		writeJSON(w, http.StatusOK, map[string]any{"requests": requests})
+		writeJSON(w, http.StatusOK, QuestionList{Requests: requests})
 	}
 }
 
