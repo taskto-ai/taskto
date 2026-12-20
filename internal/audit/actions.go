@@ -21,6 +21,7 @@ const (
 	TwoFactorDisabled              = "two_factor_disabled"
 	TwoFactorRecoveryCodesReplaced = "two_factor_recovery_codes_replaced"
 	TwoFactorCleared               = "two_factor_cleared"
+	TwoFactorRequirementChanged    = "two_factor_requirement_changed"
 
 	SSOLoginSucceeded = "sso_login_succeeded"
 	SSOLoginFailed    = "sso_login_failed"
@@ -63,6 +64,8 @@ const (
 	ConversationTrashed        = "conversation_trashed"
 	ConversationRestored       = "conversation_restored"
 	ConversationHeldPartsShown = "conversation_held_parts_shown"
+
+	ConversationPermissionsChanged = "conversation_permissions_changed"
 
 	DocumentVersionsRemoved = "document_versions_removed"
 	RecordFieldErased       = "record_field_erased"
@@ -124,6 +127,10 @@ const (
 	AppAgentConsentGranted = "app_agent_consent_granted"
 	AppAgentConsentRevoked = "app_agent_consent_revoked"
 
+	AgentProfileCreated = "agent_profile_created"
+	AgentProfileUpdated = "agent_profile_updated"
+	AgentProfileRemoved = "agent_profile_removed"
+
 	SkillCreated = "skill_created"
 	SkillUpdated = "skill_updated"
 	SkillRemoved = "skill_removed"
@@ -162,6 +169,8 @@ const (
 	LegalHoldPlaced   = "legal_hold_placed"
 	LegalHoldReleased = "legal_hold_released"
 
+	UsageGroupBudgetChanged = "usage_group_budget_changed"
+
 	OrganizationCreated          = "organization_created"
 	OrganizationWorkspaceAdded   = "organization_workspace_added"
 	OrganizationWorkspaceRemoved = "organization_workspace_removed"
@@ -189,7 +198,8 @@ const (
 	DirectoryConnected    = "directory_connected"
 	DirectoryDisconnected = "directory_disconnected"
 
-	AgentPolicyChanged = "agent_policy_changed"
+	AgentPolicyChanged      = "agent_policy_changed"
+	AgentPolicyGroupChanged = "agent_policy_group_changed"
 )
 
 const (
@@ -205,6 +215,7 @@ const (
 	TargetAppIntegration = "app_integration_approval"
 	TargetAppDataSource  = "app_data_source_approval"
 	TargetConversation   = "conversation"
+	TargetAgentProfile   = "agent_profile"
 	TargetSkill          = "skill"
 	TargetPublication    = "publication"
 	TargetCollectionLink = "collection_link"

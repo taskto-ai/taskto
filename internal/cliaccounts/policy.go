@@ -26,6 +26,13 @@ func (s *Service) admitChoice(ctx context.Context, user, workspace int64, c choi
 	return agentpolicy.AdmitModel(ctx, s.policy, user, workspace, c.source(), cliProviderPrefix+string(c.cli()), model)
 }
 
-func (s *Service) permits(ctx context.Context, workspace int64, c choice, cli cliworker.CLI, model string) bool {
-	return s.admitChoice(ctx, 0, workspace, c, cli, model) == nil
+func (s *Service) checkChoice(ctx context.Context, user, workspace int64, c choice, cli cliworker.CLI, model string) error {
+	if c.cli() != cli {
+		model = "default"
+	}
+	return agentpolicy.CheckModel(ctx, s.policy, user, workspace, c.source(), cliProviderPrefix+string(c.cli()), model)
+}
+
+func (s *Service) permits(ctx context.Context, user, workspace int64, c choice, cli cliworker.CLI, model string) bool {
+	return s.checkChoice(ctx, user, workspace, c, cli, model) == nil
 }

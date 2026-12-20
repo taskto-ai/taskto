@@ -102,6 +102,9 @@ const (
 	CodeTwoFactorClearOwn       Code = "two_factor_clear_own"
 	CodeTwoFactorClearElsewhere Code = "two_factor_clear_elsewhere"
 
+	CodeTwoFactorEnrolmentRequired Code = "two_factor_enrolment_required"
+	CodeTwoFactorRequirementSelf   Code = "two_factor_requirement_self"
+
 	CodePasswordLoginDisabled     Code = "password_login_disabled"
 	CodeSSOUnknownProvider        Code = "sso_unknown_provider"
 	CodeSSOFailed                 Code = "sso_failed"
@@ -607,6 +610,16 @@ const (
 	CodeCredentialInMessage Code = "credential_in_message"
 	CodeCredentialInQuery   Code = "credential_in_query"
 
+	CodeAgentProfileNameInvalid         Code = "agent_profile_name_invalid"
+	CodeAgentProfileNameTaken           Code = "agent_profile_name_taken"
+	CodeAgentProfileTitleLength         Code = "agent_profile_title_length"
+	CodeAgentProfileDescriptionLength   Code = "agent_profile_description_length"
+	CodeAgentProfileIconInvalid         Code = "agent_profile_icon_invalid"
+	CodeAgentProfileInstructionsInvalid Code = "agent_profile_instructions_invalid"
+	CodeAgentProfileSkillsInvalid       Code = "agent_profile_skills_invalid"
+	CodeTooManyAgentProfiles            Code = "too_many_agent_profiles"
+	CodeAgentProfileNotFound            Code = "agent_profile_not_found"
+
 	CodeSkillNotFound          Code = "skill_not_found"
 	CodeSkillNameInvalid       Code = "skill_name_invalid"
 	CodeSkillNameTaken         Code = "skill_name_taken"
@@ -712,7 +725,12 @@ const (
 	CodeLegalHoldReleased      Code = "legal_hold_released"
 	CodeLegalHoldLimit         Code = "legal_hold_limit"
 
-	CodeAgentToolDenied        Code = "agent_tool_denied"
-	CodeAgentAllowAllDenied    Code = "agent_allow_all_denied"
-	CodeAgentAntigravityDenied Code = "agent_antigravity_denied"
+	CodeAgentToolDenied          Code = "agent_tool_denied"
+	CodeAgentApprovalUnavailable Code = "agent_approval_unavailable"
+	CodeAgentToolApproval        Code = "agent_tool_approval"
+	CodeAgentToolApprovalRefused Code = "agent_tool_approval_refused"
+	CodeAgentApprovalBusy        Code = "agent_approval_busy"
+	CodeAgentSpaceDenied         Code = "agent_space_denied"
+	CodeAgentAllowAllDenied      Code = "agent_allow_all_denied"
+	CodeAgentAntigravityDenied   Code = "agent_antigravity_denied"
 )

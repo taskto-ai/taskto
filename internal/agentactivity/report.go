@@ -25,16 +25,27 @@ type DenialCount struct {
 	Count int64  `json:"count"`
 }
 
+type ApprovalCount struct {
+	Class       string `json:"class"`
+	Asked       int64  `json:"asked"`
+	Allowed     int64  `json:"allowed"`
+	Denied      int64  `json:"denied"`
+	Expired     int64  `json:"expired"`
+	Unavailable int64  `json:"unavailable"`
+	Busy        int64  `json:"busy"`
+}
+
 type Day struct {
-	Day              string        `json:"day"`
-	Turns            int64         `json:"turns"`
-	InputTokens      *int64        `json:"input_tokens"`
-	OutputTokens     *int64        `json:"output_tokens"`
-	CacheReadTokens  *int64        `json:"cache_read_tokens"`
-	CacheWriteTokens *int64        `json:"cache_write_tokens"`
-	Engines          []string      `json:"engines" apitypes:"nonnull"`
-	Tools            []ToolCount   `json:"tools" apitypes:"nonnull"`
-	Denials          []DenialCount `json:"denials" apitypes:"nonnull"`
+	Day              string          `json:"day"`
+	Turns            int64           `json:"turns"`
+	InputTokens      *int64          `json:"input_tokens"`
+	OutputTokens     *int64          `json:"output_tokens"`
+	CacheReadTokens  *int64          `json:"cache_read_tokens"`
+	CacheWriteTokens *int64          `json:"cache_write_tokens"`
+	Engines          []string        `json:"engines" apitypes:"nonnull"`
+	Tools            []ToolCount     `json:"tools" apitypes:"nonnull"`
+	Denials          []DenialCount   `json:"denials" apitypes:"nonnull"`
+	Approvals        []ApprovalCount `json:"approvals" apitypes:"nonnull"`
 }
 
 type RoutineState struct {
@@ -46,10 +57,11 @@ type RoutineState struct {
 }
 
 type Member struct {
-	ID       int64        `json:"id"`
-	Name     string       `json:"name"`
-	Routines RoutineState `json:"routines"`
-	Days     []Day        `json:"days" apitypes:"nonnull"`
+	ID               int64        `json:"id"`
+	Name             string       `json:"name"`
+	Routines         RoutineState `json:"routines"`
+	PendingApprovals int64        `json:"pending_approvals"`
+	Days             []Day        `json:"days" apitypes:"nonnull"`
 }
 
 type WorkspaceBucket struct {
@@ -66,7 +78,17 @@ type Report struct {
 
 type dayBuild struct {
 	Day
-	engines map[string]bool
+	engines   map[string]bool
+	approvals map[string]*ApprovalCount
+}
+
+func (d *dayBuild) approval(class string) *ApprovalCount {
+	a := d.approvals[class]
+	if a == nil {
+		a = &ApprovalCount{Class: class}
+		d.approvals[class] = a
+	}
+	return a
 }
 
 type dayKey struct {
@@ -82,7 +104,7 @@ func (b *builder) day(user int64, day string) *dayBuild {
 	k := dayKey{user, day}
 	d := b.days[k]
 	if d == nil {
-		d = &dayBuild{Day: Day{Day: day}, engines: map[string]bool{}}
+		d = &dayBuild{Day: Day{Day: day}, engines: map[string]bool{}, approvals: map[string]*ApprovalCount{}}
 		b.days[k] = d
 	}
 	return d
@@ -113,6 +135,9 @@ func (s *Service) Report(ctx context.Context, workspace, admin int64, from, to s
 		return Report{}, err
 	}
 	if err := readRoutines(ctx, tx, members, workspace); err != nil {
+		return Report{}, err
+	}
+	if err := readPending(ctx, tx, members, workspace, s.now().UnixMilli()); err != nil {
 		return Report{}, err
 	}
 	return assemble(b, members, from, to), nil
@@ -157,10 +182,23 @@ func readCounters(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, 
 			return err
 		}
 		d := b.day(user, day)
-		if kind == kindTool {
+		switch kind {
+		case kindTool:
 			d.Tools = append(d.Tools, ToolCount{Tool: name, Calls: count})
-		} else {
+		case kindDenial:
 			d.Denials = append(d.Denials, DenialCount{Rule: name, Count: count})
+		case kindApprovalAsked:
+			d.approval(name).Asked = count
+		case kindApprovalAllowed:
+			d.approval(name).Allowed = count
+		case kindApprovalDenied:
+			d.approval(name).Denied = count
+		case kindApprovalExpired:
+			d.approval(name).Expired = count
+		case kindApprovalUnavailable:
+			d.approval(name).Unavailable = count
+		case kindApprovalBusy:
+			d.approval(name).Busy = count
 		}
 	}
 	return rows.Err()
@@ -218,6 +256,25 @@ func readRoutines(ctx context.Context, tx *sql.Tx, members map[int64]*Member, wo
 	return rows.Err()
 }
 
+func readPending(ctx context.Context, tx *sql.Tx, members map[int64]*Member, workspace, now int64) error {
+	rows, err := tx.QueryContext(ctx, `SELECT user_id, count(*) FROM agent_tool_approvals
+		WHERE workspace_id = ? AND state = 'pending' AND expires_at > ? GROUP BY user_id`, workspace, now)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var user, n int64
+		if err := rows.Scan(&user, &n); err != nil {
+			return err
+		}
+		if m := members[user]; m != nil {
+			m.PendingApprovals = n
+		}
+	}
+	return rows.Err()
+}
+
 func assemble(b *builder, members map[int64]*Member, from, to string) Report {
 	report := Report{From: from, To: to, DenialsRecorded: true, Members: []Member{}, Workspace: WorkspaceBucket{Days: []Day{}}}
 	keys := make([]dayKey, 0, len(b.days))
@@ -262,6 +319,11 @@ func (d *dayBuild) finish() Day {
 		out.Denials = []DenialCount{}
 	}
 	slices.SortFunc(out.Denials, func(x, y DenialCount) int { return strings.Compare(x.Rule, y.Rule) })
+	out.Approvals = make([]ApprovalCount, 0, len(d.approvals))
+	for _, a := range d.approvals {
+		out.Approvals = append(out.Approvals, *a)
+	}
+	slices.SortFunc(out.Approvals, func(x, y ApprovalCount) int { return strings.Compare(x.Class, y.Class) })
 	return out
 }
 

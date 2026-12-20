@@ -10,6 +10,7 @@ import (
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprivate"
+	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/backup"
@@ -231,6 +232,8 @@ func Roots() []Root {
 		root[agentpolicy.Policy]("AgentPolicy"),
 		root[agentpolicy.Changed]("AgentPolicyChanged"),
 		root[agentpolicy.SpaceChoices]("AgentPolicySpaces"),
+		root[agentpolicy.GroupList]("AgentPolicyGroups"),
+		root[agentpolicy.GroupModels]("AgentPolicyGroup"),
 		root[agentactivity.Report]("AgentActivity"),
 		root[desk.NewDesk]("NewDesk"),
 		root[desk.DeskRename]("DeskRename"),
@@ -273,6 +276,10 @@ func Roots() []Root {
 		root[vault.List]("VaultList"),
 		root[vault.Entry]("VaultEntry"),
 
+		root[agentprofiles.Profile]("AgentProfile"),
+		root[agentprofiles.ProfileList]("AgentProfileList"),
+		root[agentprofiles.AvailableAgent]("AvailableAgent"),
+		root[agentprofiles.AvailableAgents]("AvailableAgents"),
 		root[skills.AvailableSkills]("AvailableSkills"),
 		root[skills.AvailableSkill]("AvailableSkill"),
 		root[skills.Skill]("Skill"),
@@ -329,6 +336,7 @@ func Roots() []Root {
 		root[usageprices.Table]("UsagePrices"),
 		root[budgets.Overview]("BudgetOverview"),
 		root[budgets.Mine]("BudgetMine"),
+		root[budgets.GroupCaps]("BudgetGroupCaps"),
 		root[usageprices.Change]("UsagePricesChange"),
 		root[usageprices.Estimate]("UsageEstimate"),
 		root[usageinvoices.Report]("UsageInvoiceReport"),

@@ -46,6 +46,7 @@ export const AUDIT_ACTIONS = [
   'conversation_republished',
   'conversation_withdrawn',
   'conversation_shared',
+  'conversation_permissions_changed',
   'conversation_share_changed',
   'conversation_unshared',
   'conversation_held_parts_shown',
@@ -85,6 +86,9 @@ export const AUDIT_ACTIONS = [
   'app_data_source_revoked',
   'app_agent_consent_granted',
   'app_agent_consent_revoked',
+  'agent_profile_created',
+  'agent_profile_updated',
+  'agent_profile_removed',
   'skill_created',
   'skill_updated',
   'skill_removed',
@@ -106,6 +110,7 @@ export const AUDIT_ACTIONS = [
   'routine_admin_set',
   'usage_prices_changed',
   'usage_budget_changed',
+  'usage_group_budget_changed',
   'usage_invoice_changed',
   'organization_created',
   'organization_workspace_added',
@@ -132,6 +137,7 @@ export const AUDIT_ACTIONS = [
   'directory_connected',
   'directory_disconnected',
   'agent_policy_changed',
+  'agent_policy_group_changed',
   'data_export_started',
   'all_data_export_started',
   'workspace_export_started',
@@ -145,6 +151,7 @@ export const AUDIT_ACTIONS = [
   'managed_oauth_credential_set',
   'managed_oauth_credential_cleared',
   'two_factor_cleared',
+  'two_factor_requirement_changed',
 ] as const
 
 export const AUDIT_TARGETS = [
@@ -160,6 +167,7 @@ export const AUDIT_TARGETS = [
   'integration',
   'app_integration_approval',
   'app_data_source_approval',
+  'agent_profile',
   'skill',
   'publication',
   'collection_link',
@@ -235,6 +243,7 @@ export const AUDIT_DETAILS = [
   'enabled',
   'engine',
   'expires',
+  'required',
   'read_conversations',
   'fields',
   'folder',
@@ -298,6 +307,7 @@ export const AUDIT_DETAILS = [
   'deny_personal_providers',
   'deny_personal_cli_logins',
   'allow_all',
+  'permissions',
   'denied_spaces',
   'storage_quota_workspace',
   'storage_quota_user',
@@ -498,6 +508,7 @@ const CODED = new Set([
   'decision',
   'denied_classes',
   'allow_all',
+  'permissions',
   'workspace_creation',
 ])
 

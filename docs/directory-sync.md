@@ -47,6 +47,13 @@ went and how many people it created, updated, deactivated, removed and skipped.
   and `directory_disconnected`, with no client, secret or token in the event; a refused one
   (not an admin of that workspace, a stale id, credentials that aren't valid) records nothing and
   changes nothing.
+- A **restore never brings a connection back**. Disconnecting deletes the row, so a backup made
+  before it still holds the credentials; `taskto restore` therefore deletes every workspace's
+  connection from the restored database and records `directory_disconnected` in each workspace that
+  had one, with no actor. The restored server doesn't pull (a pull whose connection is gone ends
+  for good), the status says `"not set"`, and an admin connects again. The restore calls no
+  provider, so the grant at Google stays until the admin removes the client's access in their Google
+  account. The people already provisioned stay as the backup had them ([install.md](install.md#restore)).
 - Disconnecting stops the pulls. The people already provisioned stay as they are, managed by the
   directory (their memberships are `scim`), until an admin removes them or a SCIM token takes
   them over.

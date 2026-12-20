@@ -19,6 +19,7 @@ import { Select } from '../ui/Select'
 import { Textarea } from '../ui/Textarea'
 import { toast } from '../ui/Toast'
 import './AgentPolicy.css'
+import { AgentPolicyGroupsPanel } from './AgentPolicyGroups'
 import { Alert, FormActions, Loading, SettingsTab, useAction } from './parts'
 
 type Replacement = { workspace: number; policy: AgentPolicy; notice: string | null }
@@ -35,12 +36,19 @@ export function AgentPolicyTab({ workspace }: { workspace: number }) {
       {newer?.notice && <Notice tone="warning">{newer.notice}</Notice>}
       {policy === undefined && !loaded.error && <Loading lines={4} />}
       {policy && (
-        <PolicyForm
-          key={policy.version}
-          workspace={workspace}
-          policy={policy}
-          onReplaced={(next, notice) => setReplaced({ workspace, policy: next, notice })}
-        />
+        <>
+          <PolicyForm
+            key={policy.version}
+            workspace={workspace}
+            policy={policy}
+            onReplaced={(next, notice) => setReplaced({ workspace, policy: next, notice })}
+          />
+          <AgentPolicyGroupsPanel
+            key={`groups-${workspace}`}
+            workspace={workspace}
+            workspaceModels={policy.allowed_models}
+          />
+        </>
       )}
     </SettingsTab>
   )
@@ -77,6 +85,7 @@ function PolicyForm({
     const body = {
       version: policy.version,
       denied_classes: AGENT_TOOL_CLASSES.filter((name) => classes.has(name)),
+      approval_classes: policy.approval_classes,
       allowed_models: models
         .split('\n')
         .map((line) => line.trim())

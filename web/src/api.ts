@@ -245,7 +245,14 @@ export function codeText(code: string | undefined, params: Params | undefined, s
   return key && hasLocal(key) ? t(key as Key, params) : code ? t('errors.unknown_code', { code }) : said
 }
 
-export type Workspace = { id: number; name: string; role: 'admin' | 'member'; locale?: string }
+export type Workspace = {
+  id: number
+  name: string
+  role: 'admin' | 'member'
+  locale?: string
+  require_two_factor?: boolean
+  two_factor_enrolment_required?: boolean
+}
 export type Me = {
   has_password: boolean
   password_login: boolean
@@ -282,6 +289,7 @@ export const continueModels = (base: string) => api<ContinueModels>(`${base}/con
 export type Effort = 'low' | 'medium' | 'high'
 
 export type Conversation = {
+  agent?: Gen.ConversationsConversationAgent
   completed?: boolean
   completion_version?: number
   id: number
@@ -1398,9 +1406,12 @@ export const updatesPath = (workspace: number) => `${ws(workspace)}/updates`
 export type AgentPolicy = Gen.AgentPolicy
 export type AgentPolicyChanged = Gen.AgentPolicyChanged
 export type AgentPolicySpaces = Gen.AgentPolicySpaces
+export type AgentPolicyGroup = Gen.AgentPolicyGroup
+export type AgentPolicyGroups = Gen.AgentPolicyGroups
 export type AgentActivity = Gen.AgentActivity
 export type AgentActivityMember = Gen.AgentactivityMember
 export type AgentActivityDay = Gen.AgentactivityDay
+export type AgentActivityApprovalCount = Gen.AgentactivityApprovalCount
 export const AGENT_TOOL_CLASSES = ['read', 'write', 'destructive', 'external', 'browser', 'computer'] as const
 
 export const agentPolicyPath = (workspace: number) => `${ws(workspace)}/agent-policy`
@@ -1532,6 +1543,24 @@ export type UsageEstimate = {
 }
 export const usagePricesPath = (workspace: number) => `${ws(workspace)}/usage-prices`
 
+export type UsageInvoiceFigure = { amount: string; currency: string; updated_at: string }
+export type UsageInvoiceRow = {
+  month: string
+  engine: string
+  invoice: UsageInvoiceFigure | null
+  estimated_cost: string
+  lower_bound: boolean
+  difference: string | null
+  currency_mismatch: boolean
+  priced_turns: number
+  unpriced_turns: number
+  default_priced_turns: number
+  unknown_funding_turns: number
+}
+export type UsageInvoiceReport = { currency: string; from: string; to: string; rows: UsageInvoiceRow[] }
+export type UsageInvoiceChange = { amount: string }
+export const usageInvoicesPath = (workspace: number) => `${ws(workspace)}/usage-invoices`
+
 export type BudgetPerson = {
   user_id: number
   name: string
@@ -1541,6 +1570,8 @@ export type BudgetPerson = {
   spent: string
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
+  cap_group: { id: number; name: string } | null
 }
 export type BudgetOverview = {
   currency: string
@@ -1559,6 +1590,17 @@ export type BudgetMine = {
   remaining: string | null
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
+}
+export type BudgetGroupCap = {
+  id: number
+  name: string
+  members: number
+  cap: string | null
+}
+export type BudgetGroupCaps = {
+  currency: string
+  groups: BudgetGroupCap[]
 }
 export type BudgetChange = { amount: string } | { unlimited: true }
 export const budgetsPath = (workspace: number) => `${ws(workspace)}/budgets`

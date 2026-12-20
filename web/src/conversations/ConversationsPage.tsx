@@ -20,6 +20,7 @@ import { SegmentedControl } from '../ui/SegmentedControl'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { draftKey, readDraft, writeDraft } from '../uiState'
+import { isAgentDraft } from './agentDraft'
 import { ConversationSearch, listShortcut } from './ConversationSearch'
 import { type TrashAction, TrashDialog } from './ConversationTrash'
 import { ConversationView } from './ConversationView'
@@ -177,12 +178,14 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
   }, [openId, paneKey, scratchKey, workspace])
   const layout = useRef<HTMLDivElement>(null)
   const pane = useListPane(layout)
+  const fresh = isAgentDraft(open) ? open : undefined
   const showFirst =
-    rows !== undefined &&
-    !shared &&
-    !archived &&
-    openId === null &&
-    (!pane.compact || rows.length === 0 || hasUnsentFirstMessage(workspace))
+    !!fresh ||
+    (rows !== undefined &&
+      !shared &&
+      !archived &&
+      openId === null &&
+      (!pane.compact || rows.length === 0 || hasUnsentFirstMessage(workspace)))
   const seen = useSeen(workspace, rows, deskNavigation?.openIds ?? openIds, !archived && !shared)
   const title =
     shared && archived
@@ -318,7 +321,7 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
     <div
       ref={layout}
       className="ui-chat-layout"
-      data-open={openId ? 'conversation' : 'list'}
+      data-open={openId || fresh ? 'conversation' : 'list'}
       data-compact={pane.compact || undefined}
       data-first={showFirst || undefined}
       data-collapsed={(showList && pane.collapsed) || undefined}
@@ -549,9 +552,16 @@ function Conversations({ workspace, open, streams, deskNavigation }: Props) {
         </div>
       ) : showFirst ? (
         <section className="ui-chat ui-chat-none">
+          {fresh && (
+            <ButtonLink size="sm" icon="back" href={link()}>
+              {t('conversations.allConversations')}
+            </ButtonLink>
+          )}
           <FirstConversation
+            key={fresh ?? 'first'}
+            draft={fresh}
             workspace={workspace}
-            autoFocus={!pane.compact && rows.length === 0}
+            autoFocus={!pane.compact && (Boolean(fresh) || rows?.length === 0)}
             onStarted={onChanged}
           />
         </section>

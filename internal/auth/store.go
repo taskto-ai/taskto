@@ -36,6 +36,9 @@ type Membership struct {
 	WorkspaceName string `json:"name"`
 	Role          Role   `json:"role"`
 	Locale        string `json:"locale"`
+
+	RequireTwoFactor  bool `json:"require_two_factor"`
+	EnrolmentRequired bool `json:"two_factor_enrolment_required"`
 }
 
 type Member struct {
@@ -360,7 +363,7 @@ func (s *Service) endSession(ctx context.Context, token string) error {
 
 func (s *Service) workspacesOf(ctx context.Context, userID int64) ([]Membership, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT w.id, w.name, m.role, w.locale
+		SELECT w.id, w.name, m.role, w.locale, w.require_two_factor
 		FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
 		WHERE m.user_id = ?
 		ORDER BY w.id`, userID)
@@ -371,7 +374,7 @@ func (s *Service) workspacesOf(ctx context.Context, userID int64) ([]Membership,
 	all := []Membership{}
 	for rows.Next() {
 		var m Membership
-		if err := rows.Scan(&m.WorkspaceID, &m.WorkspaceName, &m.Role, &m.Locale); err != nil {
+		if err := rows.Scan(&m.WorkspaceID, &m.WorkspaceName, &m.Role, &m.Locale, &m.RequireTwoFactor); err != nil {
 			return nil, err
 		}
 		all = append(all, m)
@@ -382,10 +385,10 @@ func (s *Service) workspacesOf(ctx context.Context, userID int64) ([]Membership,
 func (s *Service) membership(ctx context.Context, workspaceID, userID int64) (Membership, error) {
 	m := Membership{WorkspaceID: workspaceID}
 	err := s.db.QueryRowContext(ctx, `
-		SELECT w.name, m.role, w.locale
+		SELECT w.name, m.role, w.locale, w.require_two_factor
 		FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
 		WHERE m.workspace_id = ? AND m.user_id = ?`, workspaceID, userID).
-		Scan(&m.WorkspaceName, &m.Role, &m.Locale)
+		Scan(&m.WorkspaceName, &m.Role, &m.Locale, &m.RequireTwoFactor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Membership{}, errNotFound
 	}

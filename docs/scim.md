@@ -68,6 +68,12 @@ read it and no other workspace's admin can use it.
   token revoked and made again since. A revoke of a token that is already gone succeeds.
 - It is `scim_` and 43 base64url characters. A row copied to another workspace doesn't open, and
   a row that doesn't open (a changed server key) is the same as no token.
+- A **restore never brings a token back**. Revoking deletes the row, so a backup made before it
+  still holds the token; `taskto restore` therefore deletes every workspace's token from the
+  restored database and records `scim_token_revoked` in each workspace that had one, with no actor.
+  The old token is refused (`401 scim_token_required`), the status says `"not set"`, and an admin
+  makes a new token. Nothing else the provisioning keeps (the people it made, their markers, the
+  groups and their mappings) changes ([install.md](install.md#restore)).
 
 ## Endpoints
 
@@ -97,6 +103,14 @@ text the server logs or audits.
 A group is named by its id, so renaming it at the provider changes nothing it grants; a deleted
 group takes its mapping with it.
 
+### What a group can mean for models
+
+Besides its mapping, an admin can give a group a model list in the workspace's agent policy
+([agent-policy.md](agent-policy.md#group-model-lists), [api.md](api.md#agent-policy-groups)). It only narrows:
+a person's models are the workspace's allow-list clipped by the union of the lists of the groups they are in that
+have one, and a group with no list says nothing. Only people this workspace's SCIM token manages are in groups, so
+a person the Google directory pull manages gets the workspace list alone. A group still grants nothing by itself.
+
 ### What a mapping grants
 
 - **Workspace role.** A group mapped to `admin` makes its people admins; `member` is the role
@@ -111,6 +125,10 @@ group takes its mapping with it.
   'directory'`, [the source rule](directory-sync.md#the-source-rule)) is treated like an id nobody
   had: adding them to a group, in a `POST`, `PUT` or `PATCH`, is `400`, removing them is ignored
   since they are in no group, and no mapping gives them a role or a shared space.
+- **A monthly spending cap.** An admin can give a group a cap that applies to each of its people
+  ([budgets.md](budgets.md#the-effective-cap)): the narrowest of a person's groups' caps and the workspace default binds them, unless
+  they have a cap of their own or **No limit**, which a group never overrides. It is read at each admission, so leaving a group, a
+  deleted group or a deactivated person changes the next turn and nothing else. It grants no access, role or model.
 - A group's people are reconciled in the same transaction as the change that moved them: a member
   added to or removed from a group, a group deleted, a mapping set or cleared. Nothing runs on a
   timer.

@@ -224,6 +224,7 @@ limits nothing either.
 | Field | Default | What it limits |
 |---|---|---|
 | `denied_classes` | none | Tool classes (`read`, `write`, `destructive`, `external`, `browser`, `computer`) no agent of the workspace may call. |
+| `approval_classes` | none | Tool classes (`write`, `destructive`, `external`, `browser`, `computer`; never `read`, which changes and sends nothing: deny it with `denied_classes` instead) whose calls need the conversation owner's approval. Until a surface handles approvals, it refuses these calls ([approval classes](#approval-classes)). |
 | `allowed_models` | empty: every model | The models agents may use. A model that is not listed is refused, and so is a use with no model name while the list is not empty. Names are opaque and follow a provider account's model ids (1 to 256 UTF-16 code units, valid UTF-8, no control characters; at most 200 names). `Admit` and the save use the same check, `providers.ValidModelID`. |
 | `deny_personal_providers` | off | Models served by a provider account that a member saved for themselves. |
 | `deny_personal_cli_logins` | off | A coding agent CLI that runs on a member's own login. |
@@ -236,6 +237,74 @@ goes up by one with every change. It is read and written through
 browser session alone (an access token is refused), and a change is [audited](audit.md) as
 `agent_policy_changed` in its own transaction.
 
+### Approval classes
+
+`approval_classes` is saved like `denied_classes`: validated against the closed list of approvable classes (a
+`read` or unknown class is `400 agent_policy_invalid` with the reason `approval_class`), sorted, made unique, kept
+with the policy's `version` and audited in the same transaction as `agent_policy_changed`. The audit event's
+`fields` list names `approval_classes` and the event carries no value of it. The field never adds a power: it
+only decides which calls an agent may make after approval, and every other check, `access.Checker` first, still
+applies.
+
+`Admit` for a `tool_call` answers one of three things: a denial (`agent_tool_denied`), allow, or allow after
+approval (`Decision.NeedsApproval`). A class that is both denied and in `approval_classes` is denied: the denial is
+decided first, and an approval never grants what the policy denies.
+
+Only the built-in agent's chat asks for approval (below). Every other surface refuses a call whose class needs it
+(`agenttools.AdmitToolClass`, reached by `CallContent` and by a paired computer's admission): `/mcp` with an access
+token or an assistant's, `/cli-mcp`, a paired computer's tools, a delegated child's `write_doc`, and the conversation of a
+routine or an app. The refusal is `403 agent_approval_unavailable` with the `class` as its only parameter, never a tool's
+arguments. It runs nothing and writes nothing, and no approval row exists. Tools flagged `no_approval` in
+`tools.json` ([agent-tools.md](agent-tools.md#the-definitions)) and tools of the `read` class are never refused by
+this rule. The `cli_turn` call, which starts a coding agent, is not asked for approval either: its own prompts
+([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)) stay as they are. Where
+nobody is present to answer (a routine, a child's `write_doc`, an `/mcp` caller), the call stays refused with the
+same code: nothing is parked for later. That refusal is not yet counted in the activity view.
+
+#### The built-in agent's chat
+
+`agenttools.Service.CallContent` asks the conversation's owner, after the class rule and the checks below and before the
+tool, when the call comes from the sidecar's tools socket of a conversation the server positively knows to be its
+owner's interactive chat: the capability checked, the caller the owner, no routine, app or child origin, not a CLI
+turn, not on a computer, not an assistant. Anything else that needs approval is refused as above ("unknown means
+refuse"), and so is every call when the server has no approvals store. A child conversation a person adopted keeps its
+child origin, so it stays `agent_approval_unavailable` too. The model rules are not part of a tool call's admission: they
+apply when a message is sent and a turn starts ([what is enforced](#what-is-enforced)), so a model the policy denies
+since the question never gets as far as a tool.
+
+Before the question is made or found, the server runs the checks the tool itself would run later, for every space the
+call names (`space_id`, `destination_space_id` and `board.space_id`): the caller can reach the space
+(`access.Checker`), the policy doesn't deny it to agents, and an owner-only tool (the personal browser, a file source)
+is called in a conversation that is still private. A call that fails one of them is refused with its own code
+(`404`, `agent_space_denied`, `conversation_browser_private`) and writes no row, so an Allow never has to be burned on
+a call that could not have run. A tool that names a board, a card or an app by id has its space resolved by the tool,
+after the question.
+
+The policy is read at every call, so a class denied since the question is `403 agent_tool_denied` and a class lifted since
+runs without a row. In order: the policy admits the call; questions that ran out are retired; the one `allowed` row for
+exactly this conversation, tool, canonical arguments and target generations is claimed in one statement that also checks
+the conversation is still the owner's, active and unshared (a claim that finds none asks); a denied row of the last 5
+minutes refuses with `403 agent_tool_approval_refused`, whose `until` parameter is the end of that hold (a Deny that
+was a mistake lasts until then; the owner's answer is one decision, so it is counted as `denied` once, the first time
+the hold refuses the call, however often the call is repeated); a live question is returned as it is; otherwise a new row is
+made and the call is refused with `409 agent_tool_approval` and its id. The tool runs after the claim's commit, with a
+`Rechecker` (`Caller.Last`, as a computer's `changeCheck`) that reads the claimed row again before the tool (the target
+generations included) and after it (the row still `used`, the conversation still usable), so a conversation that ended
+while the tool ran is not reported as done. A crash between the claim and the tool costs a new question, never a repeat.
+The conversation's `allow_all` never skips it, and the answer is only the owner's, in `internal/toolapproval`'s `Answer`.
+
+The run's input ids (`X-Taskto-Run-Inputs`) are not used: they are the sidecar's own record of the run, kept in a durable
+document the server can't read or check, so a row is bound to the conversation and its 20-minute life only.
+
+The refusal's `params.id` is the question's id, for the owner's side and the log: the sidecar never sends it back and
+never claims anything, because the retry of the identical call is claimed by the server by what the call is.
+
+A call that ran but whose after-run `Recheck` failed (the conversation ended while the tool ran) is reported as a
+refusal although the tool ran, as a paired computer's call is.
+
+The questions are asked and refused as described, but nothing lists them to the owner or takes their answer yet, so until
+the owner's side exists a call of an approval class in a chat ends in `agent_tool_approval` and nothing runs.
+
 ### `Admit`
 
 `Admit` is the one function that answers whether the policy lets something happen. It takes a
@@ -244,7 +313,7 @@ browser session alone (an access token is refused), and a change is [audited](au
 | Kind | What it asks | Reasons |
 |---|---|---|
 | `tool_call` | may a call to a tool of this `Class` run (the class is what `agenttools.ClassOf(surface, name)` gives) | `tool_class_denied` |
-| `model_use` | may this `Model` be used, from a `Source`: `server`, `workspace`, `personal_provider` or `personal_cli` | `personal_provider_denied`, `personal_cli_denied`, `model_not_allowed` (in that order) |
+| `model_use` | may this `Model` be used, from a `Source`: `server`, `workspace`, `personal_provider` or `personal_cli`, by this `User` (or by nobody, `0`) | `personal_provider_denied`, `personal_cli_denied`, `model_not_allowed` (in that order) |
 | `allow_all` | may a conversation run with "allow everything" | `allow_all_never` |
 | `space_access` | may agents use this `Space` | `space_denied` |
 
@@ -252,8 +321,9 @@ A request outside these kinds (an unknown kind, class or source, a model name ov
 characters, no space) is not guessed at: `Admit` answers an error, `ErrInvalidRequest`, and
 `Allowed` is false, so a caller that only looks at the error still refuses.
 
-**`Admit` is an extra check after `access.Checker`, never instead of it.** A request carries no
-user, so an `Allowed` says only that the workspace's policy does not stand in the way. It does
+**`Admit` is an extra check after `access.Checker`, never instead of it.** Apart from a
+`model_use` request's `User` ([below](#group-model-lists)), a request carries no user, so an
+`Allowed` says only that the workspace's policy does not stand in the way. It does
 not say that the person may read the space, use the tool or run the model, and a caller that
 needs to know asks `access.Checker`, the provider and account rules and the agent's own checks
 first, as it does today. The tests hold the contract in three ways: for every policy and
@@ -263,7 +333,48 @@ it was. A refusal for a space the person cannot read stays `not found`, not `spa
 the caller checks access first and asks the policy only for what the person may reach.
 
 Wiring it in came in this order: the model sites and the turn-time check, the tool calls and
-the `allow_all` ceiling (both done, below), then the spaces.
+the `allow_all` ceiling (both done, below), then the spaces, starting with the tools that take
+one space.
+
+### Group model lists
+
+An admin can give a directory group (`internal/scimgroups`, [scim.md](scim.md)) a model list of its
+own. A group's list can only narrow the workspace's `allowed_models`; it never adds a model, and
+the switches, the denied tool classes and `allow_all` stay workspace-wide.
+
+- A group with **no list, or an empty one, says nothing**: saving an empty list removes it (the
+  same as clearing), so only groups with a list count.
+- A person's **effective list** in a workspace: with none of their groups holding a list, the
+  workspace's list alone. Otherwise the workspace's list (every model when it is empty)
+  intersected with the **union** of the lists of their groups that hold one. A name in a group's
+  list that the workspace list doesn't allow has no effect, and is accepted when saved, since the
+  workspace list can change later.
+- **A group grants nothing.** A refusal of the provider rules (`providers.Usable`, a model's
+  account mode) or of the other policy fields stays whatever the group's list says.
+- **Only people a SCIM token manages are in groups.** A person the Google directory pull manages
+  is in none, and gets the workspace list alone. A group of another workspace never applies, and
+  neither does one to a person who is no longer a member of the workspace.
+- A model outside the effective list is refused with the same reason, `model_not_allowed`, so the
+  closed list of reasons (and the activity report's rules) doesn't grow.
+
+`Request.User` is the person the model is for. `Service.Admit` reads the policy and the person's
+group lists in one read transaction at each call, never cached, so a person who leaves a group
+(a SCIM `PATCH` that removes them), a deleted group or a cleared list is limited no longer at the
+very next call, with no restart. A policy or group list that can't be read refuses, as a policy
+that can't be read does. With no user (`0`) only the workspace list counts: that is a view for
+lists, never a decision for a turn.
+
+The user who is asking and the user a refusal is recorded against are separate:
+`agentpolicy.AdmitModel` decides for the person and records the denial against them,
+`agentpolicy.CheckModel` (and `ProbeUsableModel`) decides for the person and records nothing, for
+the sites that only decide what to offer or that record after a transaction ends. The sites that
+passed `0` to avoid a record (a catalogue filter, the queueable models, a routine's default model,
+a candidate account) pass the real person to `CheckModel`.
+
+An admin sets the lists with [`/api/workspaces/{workspace}/agent-policy/groups`](api.md#agent-policy-groups)
+(`RequireAdmin`, a browser session only), and each change is audited as `agent_policy_group_changed`
+in the same transaction ([audit.md](audit.md)). The lists are kept in `agent_policy_group_models`
+(migration 0332), one row per group, removed with the group.
 
 ### Where the model rules are enforced
 
@@ -284,17 +395,20 @@ gives it to the apps service it builds for the HTTP routes.
 
 | Where | What is refused |
 |---|---|
-| Choosing a model: create, `PUT …/model`, a leading `@[…](agent:provider/model)` mention | The denied model, before anything is changed. A chat made with no model gets the first model of the catalogue the policy allows, and is refused (`403`) when it allows none. Choosing a CLI model is also refused at once when the account the turn would run on is a personal login the policy denies, and choosing a denied account answers the denial, not `model_unavailable`. |
+| Choosing a model: create, `PUT …/model`, a leading `@[…](agent:provider/model)` mention | The denied model (by the workspace list or the person's group lists), before anything is changed. A chat made with no model gets the first model of the catalogue the policy allows, and is refused (`403`) when it allows none. Choosing a CLI model is also refused at once when the account the turn would run on is a personal login the policy denies, and choosing a denied account answers the denial, not `model_unavailable`. |
 | Every message sent to a conversation (`POST …/messages`) | The conversation's current model, and for a CLI model the account the turn would run on, so a conversation made before the policy, or on a model removed from the list, is refused at its next message with the same code and its model left as it was. |
 | Routines | Saving one with a denied model, or changing its model to one (pausing, renaming or editing anything else of a routine whose model is denied still works, and its runs fail with the code until the model changes); a run whose model is denied, which fails with the code and schedules the next time; a model chosen for a routine with none skips the denied ones; a limit wait on a denied model is dropped. |
 | Apps | An app's consent to a denied model; an agent turn whose model is denied after the consent, which fails the entry with the code and sends nothing. |
 | Conversation starts of routines, apps and children with no model | The runtime's default is replaced by the first catalogue model the policy allows, and a policy that allows none refuses before the conversation is made. |
 | Child conversations, assistants (`open_conversation`, `open_conversations`, `send_message`) | A denied model, named or inherited; an MCP caller is told `agent_policy_model_denied` and the reason in the refusal. |
 | CLI turns | A turn on an account the policy denies: a person's own login while `deny_personal_cli_logins` is on, or a model outside the allow-list, answered `403` before the CLI starts. A workspace's shared account is not a personal login, so `shared` as the member's account mode ([account-switching.md](account-switching.md)) keeps CLIs usable under that switch. |
+| Model lists (`GET …/models` and a conversation's `continue-models`) | The models the policy refuses are not listed: the allow-list, the switch for personal provider accounts and the switch for personal CLI logins are asked for each model, for the workspace of the request, as the person's accounts would run it (a CLI model on the account its turn would use, which account switching may change), the `listed` models of an account included, and a choice left with no model is left out. The `default` is worked out from what is left. This is only what is offered: it records no refusal (the check is asked for no person), a policy that can't be read answers `500` and never the full list, and every refusal above stays in force, so a conversation already on a hidden model keeps it, the web app's model menu shows it as not available, and its next message is refused with `agent_policy_model_denied`. The routines' form, the app consent, the first message and the switching panel read the same `GET …/models`; the lists of a model that is not a choice (the routine and app defaults) are not lists a person picks from. |
 | Account switching | A queued account or model the policy denies is not a candidate: not for a hop on a usage limit, not for a wait, not for an explicit account selection, and not saved or listed as a queueable model. |
 
-The model rules read the policy of the workspace of the conversation, routine, app or token,
-never another workspace's. A turn already past the check is not recalled when the policy
+Every row decides for the person the model is for: the conversation's owner, the routine's owner,
+the member who consented to an app, the access token's user. The model rules read the policy of the
+workspace of the conversation, routine, app or token, and that workspace's groups, never another
+workspace's. A turn already past the check is not recalled when the policy
 changes, and a policy tightened between a check and the submit that follows it (a window of a
 few milliseconds) lets that one turn through: the next message, start or run is refused.
 
@@ -317,11 +431,60 @@ be read, the call is refused (nothing is allowed on a guess).
   never given a policy refuses (`agentpolicy.ErrNoPolicy`, `500`) every tool call, every `tools/list`
   (which then lists nothing) and every permission check, as the model rules do: there is no
   unrestricted default.
+- **Denied spaces.** `agenttools.Service.space`, the one place the tools that take one space
+  resolve it, asks `Admit` for the space (`space_access`, `admitSpace` in
+  `internal/agenttools/policy.go`) after `access.Checker` has said the person may reach it and
+  the conversation's workspace and a child's generation have matched, so a space the person
+  cannot read is `404 not found` as before and never `agent_space_denied`. It covers every
+  surface that reaches `CallContent`, the tools of docs, boards, apps, records, integrations
+  and `list_members` and `search_*` with a `space_id`, and `open_conversation` with a
+  `space_id` the person may reach. A refusal is `403 agent_space_denied` with no space id or
+  name, runs nothing, writes nothing and is counted as `space_denied` in the activity view. A
+  person's private space is never listed in a policy, so it can't be denied, and the web app's
+  own routes are not asked: the policy limits agents only. A denied space's generation is
+  compared in the same read, so a space that later has a removed space's id is not denied, and
+  one workspace's policy never reaches another's. The pre-check of a computer's turn
+  (`KeptOffComputers`) asks access only, so it neither refuses nor counts a policy denial. The
+  searches and lists across every space (`list_spaces`, `search_*` without `space_id`) are not
+  filtered yet.
+- **The CLI's working folder.** `clifiles.Service.Prepare` (`internal/clifiles`) asks `Admit` for
+  each shared space the owner reads before it builds the plan (`permitted`, `policy.go`), with the
+  turn's workspace, and leaves a denied one out: its files are not sent, and the summary the model is
+  told neither names nor counts it (nothing of it is in `left_out`). A space denied after its files
+  were copied is dropped as a space the person lost is: its folder, large files and manifest rows are
+  removed in the same `FilesPut`, on the container worker, the local worker and a paired computer
+  alike, and nothing the agent changed there is saved (`Finish` and `Release` skip it too, so an edit
+  made in the turn that ended after the denial is not written to the space); allowing the space again
+  copies it back at the next turn. A person's private space is never asked and still arrives, with
+  its `attachments/`. A policy that can't be read (or a service built with none, `ErrNoPolicy`)
+  prepares no space files at all, private ones included: the folder that was there is removed
+  without saving and the turn runs without files (`unavailable: failed`), and `Finish` saves
+  nothing until the policy can be read. The check is a filter, not a refusal: it records nothing in
+  the activity view. Files a running turn already holds are not recalled: the CLI's process can
+  still read what was copied before the denial until its turn ends and the next turn removes them.
 - **Offered lists.** `tools/list` of every MCP server (`/mcp`, `/cli-mcp`, a computer's, an
   assistant's) leaves out the tools of a denied class, so a client does not see what it can't
-  call, and a workspace whose policy can't be read lists nothing. The built-in agent (the sidecar)
-  still has every tool registered in its prompt: a denied call is refused with the code above and
-  the model sees the refusal.
+  call, and a workspace whose policy can't be read lists nothing.
+- **The built-in agent's tool list.** Each message the server sends to the sidecar carries,
+  beside the conversation's capability, `deniedClasses`: the workspace's denied class names and
+  nothing else (a closed list of the six class names, never the policy record, a model name or a
+  space; the sidecar answers `400` to anything else). It is read from the database for that
+  message (`conversations.Service.deniedToolClasses`), so a workspace whose policy can't be read
+  has the message refused, and it is sent only with the capability (a conversation whose tools
+  are held, or that has none, sends neither). The sidecar stores the tools of those classes in the
+  conversation's `modelTools` filter (`agent/src/tool-policy.ts`, pi-durable's `pi.agent`), so the
+  model is not offered them and cannot plan around them; the filter is a document of the
+  conversation, read again at every request, so a restart replays it, and the next message
+  replaces it, which is how a policy that changed, in either direction, reaches a conversation. A
+  message that arrives while a reply is running leaves the running reply's tools as they were and
+  is applied when that reply ends, before the next one starts. Only the server tools of
+  `tools.json` are filtered: the `cli_turn` call that starts a coding agent is never hidden,
+  because the sidecar's own provider makes that call, and it is refused at the call when the
+  class `external` is denied. The call-time refusal above stays the enforcement: a model that
+  calls a hidden tool by name anyway gets `tool_unavailable` from the runtime, and a tool it
+  could still reach is refused by `CallContent` with `agent_tool_denied`. One workspace's classes
+  are never sent for another's conversation (the workspace is the conversation's own), and the
+  assistants' tokens, which don't go through a message, are not filtered, only refused.
 - **`allow_all`.** The effective permission of a conversation is the stricter of the owner's
   choice and the policy. Under `never` the owner's `PATCH` to `allow_all` is refused with
   `403 agent_allow_all_denied` and nothing is stored; a conversation that already had
@@ -331,12 +494,15 @@ be read, the call is refused (nothing is allowed on a guess).
   permission from the turn. A turn already running is not recalled. Antigravity, which can only
   run with `allow_all`, is refused under `never` with its own notice code,
   `agent_antigravity_denied`, which the sidecar translates.
+  Each real change of the switch, on or off, is [audited](audit.md) as
+  `conversation_permissions_changed` in the transaction of the update, with the owner as target and
+  `allow_all` or `ask` as its only detail, never the conversation.
 
 ## Activity
 
 Admins can read what the agents of each member did, per day, through `GET
 /api/workspaces/{workspace}/agent-activity` ([api.md](api.md#agent-activity)), by the member's name. It is built
-from three things the server keeps and nothing else:
+from four things the server keeps and nothing else:
 
 - `agent_usage_daily` (`internal/usage`): turns, tokens and engine per person and day.
   Rows with no person (the embeddings job's spend) are the workspace's own bucket, never a person's.
@@ -351,11 +517,26 @@ from three things the server keeps and nothing else:
 - `routines`: only the number of a member's routines that are on and paused, and why, never a title, prompt, check
   command or log.
 
+- the approvals of the built-in agent's tools ([agent-tools.md](agent-tools.md)), as six more kinds of
+  `agent_activity_daily` row (migrations 0339 and 0340, which rebuild the table's `kind` check and keep every row):
+  `approval_asked`, `approval_allowed`, `approval_denied`, `approval_expired`, `approval_unavailable` (the call
+  needed an approval and nobody was there to answer: a routine, a helper agent or an agent a person connected, so it was
+  refused with `agent_approval_unavailable` and nothing waits) and `approval_busy` (the ask was refused with
+  `agent_approval_busy` because a cap was hit). The name of such a row is one of the five classes
+  an admin can make mandatory (`write`, `destructive`, `external`, `browser`, `computer`; the table checks it),
+  never a tool's name, an argument, a summary, a conversation or an approval's id. `agentactivity.Service` has one
+  method for each (`ApprovalAsked`, `ApprovalAllowed`, `ApprovalDenied`, `ApprovalExpired`, `ApprovalUnavailable`, `ApprovalBusy`, each
+  with the workspace, the person and the class), coalesced and swept like the others, and counted, never audited: an
+  approval's counters write no [audit](audit.md) event, so a refused ask that is repeated is one more count in memory
+  and no write of its own. The built-in agent's chat calls them (`approval_unavailable` also counts a call whose arguments can't be shown whole). The report also says, per member, how many of
+  their questions are waiting for an answer now (`pending_approvals`): a count of the person's own `pending` rows in
+  `agent_tool_approvals` in this workspace that haven't expired, never a list.
+
 A test lists every field of the reply and fails when one is added, so a new field is a decision about whether it
 holds content. A refusal is counted by `agentactivity.Service.Denial`, which `agentpolicy.Service` calls through
 `agentpolicy.Refused` at the place that returns the refusal: `agentpolicy.AdmitModel` and `UsableModel` for a model
-(with the person who was refused; `0` is a check that only decides what to offer, and `ProbeUsableModel` is the same
-inside a transaction, where the app's code records after it ends), `agenttools.AdmitToolClass` for a tool class,
+(with the person who was refused; `CheckModel` decides for the person too but records nothing, as does
+`ProbeUsableModel` inside a transaction, where the app's code records after it ends), `agenttools.AdmitToolClass` for a tool class,
 the connector handler, a CLI turn's external tools and a computer's tool call, and the refusal of `allow_all` in a
 conversation's change and of Antigravity's turn. Putting `allow_all` back to `ask` when a policy caps it is not a
 refusal and counts nothing. A failure to count is logged and never changes the refusal. The reply says
@@ -365,8 +546,8 @@ member gave an account.
 
 A count is never written while a write transaction of the same database is open: recording opens a transaction of
 its own, which would wait for the open one until the database is busy and then record nothing. Code that admits a
-model inside a transaction passes `0` for the person (a routine's change of model, an app's consent and agent turn),
-keeps the reason and records it after the transaction ends. A test of each such place checks the count.
+model inside a transaction uses `CheckModel` or `ProbeUsableModel`, which decide for the person and record nothing (a
+routine's change of model, an app's consent and agent turn), keeps the reason and records it after the transaction ends. A test of each such place checks the count.
 
 A refused call doesn't cost a write transaction of its own, so a client that repeats a refused call can't turn it
 into a stream of writes. The running server's `agentactivity.Service` is made with `Coalescing`: a refusal adds one
@@ -389,17 +570,34 @@ goes to their first settings page, and the routes above refuse them).
   model), the two switches for people's own AI services and Coding agents sign-ins, and the `allow_all` choice. A save
   sends the version it was opened at; if someone saved first, the page says so and shows their policy instead of
   overwriting it. The space list is not edited here, because nothing enforces it yet: a save sends back the one stored.
+- **Groups**, under the policy on the same page (`web/src/settings/AgentPolicyGroups.tsx`), gives each directory group its
+  own model list, one `service/model` per line, saved or removed on its own through the
+  [group routes](api.md#agent-policy-groups) with no use of the policy's version. A name the workspace list does not allow
+  is saved and marked **No effect** (with no workspace list, every name counts); the page says that a group can only narrow
+  the workspace list, that the lists of several groups add up, and that an empty list says nothing. It works out no person's
+  list. A workspace with no groups says they come from the directory and links to the Members page. A group deleted while its
+  list is open reloads the list.
 - **Activity** shows the report above for the last 7, 30 or 90 days: each member's replies, tokens, tool calls,
-  refusals and routines, the refusals by rule and the tools by number of calls. A number the server did not measure
+  refusals and routines, the refusals by rule, the approvals by member and kind of tool (asked, allowed, denied,
+  not answered in time and "Refused: nobody to ask", with a line that says what the last one means) and the tools by number of calls. A number the server did not measure
   reads "Not measured", never zero.
+
+Every member is told of the report: their own Settings → AI and voice (the AI services page) opens with a notice that the
+workspace's admins see, per day, the counts of their agents' replies, tokens, tool calls and refused calls, and never
+their conversations, prompts or replies. It is shown to everyone there, in every workspace, admins too, and it is text
+only: it reads nothing from the server. The Activity page's own note says where members are told.
 
 ## Not covered yet
 
-- The space limits (the denied shared spaces) are not asked by any call site yet.
-- The sidecar's own tool list is not filtered per workspace: a denied tool is refused at the
-  call, not hidden from the model.
-- The model lists the web app shows are not filtered by the policy yet, so a person may still
-  see a model that is refused when chosen.
+- Approval classes are asked for in the built-in agent's chat only; every other surface refuses the call with
+  `agent_approval_unavailable`. The owner has no screen for the questions yet, the sidecar doesn't wait for an answer, and
+  the admin page has no control for the field.
+- The cross-space lists and searches (`list_spaces`, `search_docs`, `search_cards`,
+  `search_records` without a `space_id`), skills and an app's agent turns, and the web app's editor
+  don't ask the denied spaces yet. The files of a denied space already in a running turn's working
+  folder are not recalled; the next turn removes them.
+- The sidecar's tool list is filtered for the conversation's messages, not for an assistant's
+  token: a denied assistant tool is refused at the call, not hidden from the model.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They
   ask the owner by `cli_permissions` ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)),
   and a turn on a CLI is the one `cli_turn` call.

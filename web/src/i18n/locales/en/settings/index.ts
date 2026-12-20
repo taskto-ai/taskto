@@ -3,6 +3,7 @@ import aboutMessages from './about.json'
 import actionsMessages from './actions.json'
 import agentActivityMessages from './agentActivity.json'
 import agentPolicyMessages from './agentPolicy.json'
+import agentsMessages from './agents.json'
 import approvalsMessages from './approvals.json'
 import auditMessages from './audit.json'
 import budgetsMessages from './budgets.json'
@@ -20,6 +21,7 @@ import generalMessages from './general.json'
 import groupsMessages from './groups.json'
 import helpMessages from './help.json'
 import integrationsMessages from './integrations.json'
+import invoicesMessages from './invoices.json'
 import keysMessages from './keys.json'
 import membersMessages from './members.json'
 import organizationMessages from './organization.json'
@@ -49,6 +51,7 @@ export default merge(
   actionsMessages,
   agentActivityMessages,
   agentPolicyMessages,
+  agentsMessages,
   approvalsMessages,
   auditMessages,
   budgetsMessages,
@@ -66,6 +69,7 @@ export default merge(
   groupsMessages,
   helpMessages,
   integrationsMessages,
+  invoicesMessages,
   keysMessages,
   membersMessages,
   organizationMessages,

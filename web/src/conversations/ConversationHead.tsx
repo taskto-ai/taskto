@@ -13,6 +13,7 @@ import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import type { ModelProvider } from './ModelPicker'
+import { ownerAgent, SavedAgent } from './SavedAgent'
 import { ShareDialog } from './ShareDialog'
 import { conversationListTitle } from './title'
 import type { StreamStatus } from './useConversationStream'
@@ -52,6 +53,7 @@ export function ConversationHead({
   voiceOpen,
   onToggleVoice,
   modelName,
+  hideAgent,
 }: {
   workspace: number
   backHref: string
@@ -67,8 +69,10 @@ export function ConversationHead({
   voiceOpen: boolean
   onToggleVoice: () => void
   modelName?: string
+  hideAgent?: boolean
 }) {
   const t = useT()
+  const agent = hideAgent ? undefined : ownerAgent(conversation)
   const archived = Boolean(conversation?.archived_at)
   const reader = Boolean(conversation) && conversation?.role !== 'owner'
   const [sharing, setSharing] = useState(false)
@@ -182,6 +186,7 @@ export function ConversationHead({
             )}
           </Heading>
         )}
+        {!editing && agent && <SavedAgent agent={agent} workspace={workspace} />}
         {!editing && (modelName || conversation?.origin) && (
           <span className="ui-chat-chips">
             {modelName && <Badge className="ui-chat-chip">{modelName}</Badge>}

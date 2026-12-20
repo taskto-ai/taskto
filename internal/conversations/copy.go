@@ -198,13 +198,7 @@ func (s *Service) handleCopy(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithoutCancel(r.Context())
 	id, err := s.recordCopy(ctx, c, agentID)
 	if err != nil {
-		if p, ok := rt.(Purger); ok {
-			cleanup, cancel := context.WithTimeout(ctx, s.exportTimeout)
-			defer cancel()
-			if purgeErr := PurgeConversation(cleanup, p, agentID); purgeErr != nil {
-				slog.WarnContext(ctx, "conversations: removing an unowned copy", "agent_conversation", agentID, "err", purgeErr)
-			}
-		}
+		s.purgeUnowned(ctx, rt, agentID)
 		if errors.Is(err, errNotFound) {
 			apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
 		} else {
@@ -218,4 +212,14 @@ func (s *Service) handleCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, copy)
+}
+
+func (s *Service) purgeUnowned(ctx context.Context, rt Runtime, agentID int64) {
+	if p, ok := rt.(Purger); ok {
+		cleanup, cancel := context.WithTimeout(ctx, s.exportTimeout)
+		defer cancel()
+		if purgeErr := PurgeConversation(cleanup, p, agentID); purgeErr != nil {
+			slog.WarnContext(ctx, "conversations: removing an unowned conversation", "agent_conversation", agentID, "err", purgeErr)
+		}
+	}
 }

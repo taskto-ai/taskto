@@ -27,14 +27,21 @@ type Amount struct {
 }
 
 type Person struct {
-	User          int64   `json:"user_id"`
-	Name          string  `json:"name"`
-	Cap           *string `json:"cap"`
-	Unlimited     bool    `json:"unlimited"`
-	EffectiveCap  *string `json:"effective_cap"`
-	Spent         string  `json:"spent"`
-	PricedTurns   int64   `json:"priced_turns"`
-	UnpricedTurns int64   `json:"unpriced_turns"`
+	User          int64     `json:"user_id"`
+	Name          string    `json:"name"`
+	Cap           *string   `json:"cap"`
+	Unlimited     bool      `json:"unlimited"`
+	EffectiveCap  *string   `json:"effective_cap"`
+	Spent         string    `json:"spent"`
+	PricedTurns   int64     `json:"priced_turns"`
+	UnpricedTurns int64     `json:"unpriced_turns"`
+	CapSource     string    `json:"cap_source"`
+	CapGroup      *CapGroup `json:"cap_group"`
+}
+
+type CapGroup struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 type Overview struct {
@@ -55,6 +62,7 @@ type Mine struct {
 	Remaining     *string `json:"remaining"`
 	PricedTurns   int64   `json:"priced_turns"`
 	UnpricedTurns int64   `json:"unpriced_turns"`
+	CapSource     string  `json:"cap_source"`
 }
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
@@ -66,6 +74,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	mux.Handle("PUT "+base+"/people/{user}", admin(s.handleSet(true)))
 	mux.Handle("DELETE "+base+"/people/{user}", admin(s.handleClear(true)))
 	mux.Handle("GET "+base+"/me", accounts.RequireMember(http.HandlerFunc(s.handleMine)))
+	s.groupRoutes(mux, accounts, base+"/groups")
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -186,52 +195,37 @@ func (s *Service) Overview(ctx context.Context, workspace int64) (Overview, erro
 		return Overview{}, err
 	}
 	out := Overview{Currency: code, Month: now.Format("2006-01"), Resets: usageprices.MonthStart(now).AddDate(0, 1, 0).Format(dayFormat), People: []Person{}}
-	caps := map[int64]sql.NullInt64{}
-	rows, err := tx.QueryContext(ctx, `SELECT user_id, cap_micro FROM usage_budgets WHERE workspace_id = ?`, workspace)
-	if err != nil {
+	var fallback sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT cap_micro FROM usage_budgets WHERE workspace_id = ? AND user_id IS NULL`, workspace).Scan(&fallback); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Overview{}, err
 	}
-	var defaultCap *int64
-	for rows.Next() {
-		var user, micro sql.NullInt64
-		if err := rows.Scan(&user, &micro); err != nil {
-			_ = rows.Close()
-			return Overview{}, err
-		}
-		if user.Valid {
-			caps[user.Int64] = micro
-		} else {
-			defaultCap = &micro.Int64
-		}
-	}
-	if err := rows.Close(); err != nil {
-		return Overview{}, err
-	}
-	if defaultCap != nil {
-		d := text(*defaultCap)
+	if fallback.Valid {
+		d := text(fallback.Int64)
 		out.Default = &d
 	}
-	members, err := tx.QueryContext(ctx, `SELECT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? ORDER BY u.name, u.id LIMIT ?`, workspace, maxMembers+1)
+	people, err := capRows(ctx, tx, workspace, 0, maxMembers+1)
 	if err != nil {
 		return Overview{}, err
 	}
-	defer members.Close()
-	for members.Next() {
+	for _, row := range people {
 		if len(out.People) == maxMembers {
 			out.Truncated = true
 			break
 		}
-		p := Person{Spent: "0"}
-		if err := members.Scan(&p.User, &p.Name); err != nil {
-			return Overview{}, err
+		p := Person{User: row.user, Name: row.name, Spent: "0"}
+		if row.hasOwn && row.own.Valid {
+			c := text(row.own.Int64)
+			p.Cap = &c
 		}
-		if micro, ok := caps[p.User]; ok && micro.Valid {
-			c := text(micro.Int64)
-			p.Cap, p.EffectiveCap = &c, &c
-		} else if ok {
-			p.Unlimited = true
-		} else {
-			p.EffectiveCap = out.Default
+		eff := row.decide()
+		p.Unlimited = eff.source == SourceUnlimited
+		p.CapSource = eff.source
+		if eff.capped {
+			c := text(eff.micro)
+			p.EffectiveCap = &c
+		}
+		if eff.source == SourceGroup {
+			p.CapGroup = &CapGroup{ID: eff.groupID, Name: eff.groupName}
 		}
 		if sp := spends[p.User]; sp != nil {
 			p.Spent = currency.FormatScaled(sp.Cost, usageprices.CostScale())
@@ -239,7 +233,7 @@ func (s *Service) Overview(ctx context.Context, workspace int64) (Overview, erro
 		}
 		out.People = append(out.People, p)
 	}
-	return out, members.Err()
+	return out, nil
 }
 
 func (s *Service) Mine(ctx context.Context, workspace, user int64) (Mine, error) {
@@ -257,13 +251,17 @@ func (s *Service) Mine(ctx context.Context, workspace, user int64) (Mine, error)
 		Currency: spend.Currency, Month: now.Format("2006-01"), Resets: usageprices.MonthStart(now).AddDate(0, 1, 0).Format(dayFormat),
 		Spent: currency.FormatScaled(spend.Cost, usageprices.CostScale()), PricedTurns: spend.PricedTurns, UnpricedTurns: spend.UnpricedTurns,
 	}
-	micro, capped, err := capOf(ctx, tx, workspace, user)
+	eff, err := effectiveCapOf(ctx, tx, workspace, user)
 	if err != nil {
 		return Mine{}, err
 	}
-	if capped {
-		c := text(micro)
-		left := new(big.Int).Sub(capScaled(micro), spend.Cost)
+	out.CapSource = eff.source
+	if eff.source == SourceUnlimited {
+		out.CapSource = SourceNone
+	}
+	if eff.capped {
+		c := text(eff.micro)
+		left := new(big.Int).Sub(capScaled(eff.micro), spend.Cost)
 		if left.Sign() < 0 {
 			left.SetInt64(0)
 		}

@@ -49,11 +49,31 @@ func (s *Service) Admit(ctx context.Context, req Request) (Decision, error) {
 	if req.Kind == KindSpaceAccess && req.Space <= 0 {
 		return Decision{}, ErrInvalidRequest
 	}
+	if req.Kind == KindModelUse && req.User > 0 {
+		return s.admitModelFor(ctx, req)
+	}
 	p, err := load(ctx, s.db, req.Workspace, req.Kind == KindSpaceAccess)
 	if err != nil {
 		return Decision{}, err
 	}
 	return p.Admit(req)
+}
+
+func (s *Service) admitModelFor(ctx context.Context, req Request) (Decision, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return Decision{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	p, err := load(ctx, tx, req.Workspace, false)
+	if err != nil {
+		return Decision{}, err
+	}
+	narrowing, err := groupModels(ctx, tx, req.Workspace, req.User)
+	if err != nil {
+		return Decision{}, err
+	}
+	return p.admit(req, narrowing)
 }
 
 const (
@@ -70,12 +90,12 @@ func load(ctx context.Context, q querier, workspace int64, withSpaces bool) (Pol
 	if withSpaces {
 		spacesExpr = liveSpaces
 	}
-	var classesJSON, modelsJSON, spacesJSON string
+	var classesJSON, approvalsJSON, modelsJSON, spacesJSON string
 	var providers, logins int
 	var updated string
-	err := q.QueryRowContext(ctx, `SELECT p.version, p.denied_classes, p.allowed_models, p.deny_personal_providers, p.deny_personal_cli_logins, p.allow_all, p.updated_at, `+spacesExpr+`
+	err := q.QueryRowContext(ctx, `SELECT p.version, p.denied_classes, p.approval_classes, p.allowed_models, p.deny_personal_providers, p.deny_personal_cli_logins, p.allow_all, p.updated_at, `+spacesExpr+`
 		FROM agent_policies p WHERE p.workspace_id = ?`, workspace).
-		Scan(&p.Version, &classesJSON, &modelsJSON, &providers, &logins, &p.AllowAll, &updated, &spacesJSON)
+		Scan(&p.Version, &classesJSON, &approvalsJSON, &modelsJSON, &providers, &logins, &p.AllowAll, &updated, &spacesJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
 	}
@@ -83,6 +103,9 @@ func load(ctx context.Context, q querier, workspace int64, withSpaces bool) (Pol
 		return Policy{}, err
 	}
 	if err := json.Unmarshal([]byte(classesJSON), &p.DeniedClasses); err != nil {
+		return Policy{}, err
+	}
+	if err := json.Unmarshal([]byte(approvalsJSON), &p.ApprovalClasses); err != nil {
 		return Policy{}, err
 	}
 	if err := json.Unmarshal([]byte(modelsJSON), &p.AllowedModels); err != nil {
@@ -159,17 +182,21 @@ func (s *Service) Save(ctx context.Context, workspace, admin int64, in Update) (
 	if err != nil {
 		return Policy{}, false, err
 	}
+	approvalsJSON, err := json.Marshal(want.rules.ApprovalClasses)
+	if err != nil {
+		return Policy{}, false, err
+	}
 	modelsJSON, err := json.Marshal(want.rules.AllowedModels)
 	if err != nil {
 		return Policy{}, false, err
 	}
 	at := s.now().UTC().Format(timeFormat)
-	_, err = tx.ExecContext(ctx, `INSERT INTO agent_policies (workspace_id, version, denied_classes, allowed_models, deny_personal_providers, deny_personal_cli_logins, allow_all, denied_spaces, updated_by, updated_at)
-		VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (workspace_id) DO UPDATE SET version = version + 1, denied_classes = excluded.denied_classes, allowed_models = excluded.allowed_models,
+	_, err = tx.ExecContext(ctx, `INSERT INTO agent_policies (workspace_id, version, denied_classes, approval_classes, allowed_models, deny_personal_providers, deny_personal_cli_logins, allow_all, denied_spaces, updated_by, updated_at)
+		VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (workspace_id) DO UPDATE SET version = version + 1, denied_classes = excluded.denied_classes, approval_classes = excluded.approval_classes, allowed_models = excluded.allowed_models,
 			deny_personal_providers = excluded.deny_personal_providers, deny_personal_cli_logins = excluded.deny_personal_cli_logins,
 			allow_all = excluded.allow_all, denied_spaces = excluded.denied_spaces, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-		workspace, string(classesJSON), string(modelsJSON), boolInt(want.rules.DenyPersonalProviders), boolInt(want.rules.DenyPersonalCLILogins),
+		workspace, string(classesJSON), string(approvalsJSON), string(modelsJSON), boolInt(want.rules.DenyPersonalProviders), boolInt(want.rules.DenyPersonalCLILogins),
 		want.rules.AllowAll, string(spacesJSON), admin, at)
 	if err != nil {
 		return Policy{}, false, err
@@ -193,6 +220,9 @@ func changeDetails(before, after Policy) audit.Details {
 	if !slices.Equal(before.DeniedClasses, after.DeniedClasses) {
 		fields = append(fields, "denied_classes")
 		details["denied_classes"] = append([]string{}, after.DeniedClasses...)
+	}
+	if !slices.Equal(before.ApprovalClasses, after.ApprovalClasses) {
+		fields = append(fields, "approval_classes")
 	}
 	if !slices.Equal(before.AllowedModels, after.AllowedModels) {
 		fields = append(fields, "allowed_models")

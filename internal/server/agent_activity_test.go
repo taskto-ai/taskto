@@ -38,6 +38,10 @@ func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testin
 	s.exec(`INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES
 		(?, ?, ?, 'tool', 'read_doc', 5), (?, ?, ?, 'denial', 'tool_class_denied', 1), (?, ?, ?, 'tool', 'read_doc', 99)`,
 		s.carol.id, s.one, day, s.carol.id, s.one, day, s.bob.id, s.two, day)
+	s.exec(`INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES
+		(?, ?, ?, 'approval_unavailable', 'write', 3), (?, ?, ?, 'approval_asked', 'write', 7), (?, ?, ?, 'approval_asked', 'write', 4242),
+		(?, ?, ?, 'approval_busy', 'write', 5)`,
+		s.carol.id, s.one, day, s.carol.id, s.one, day, s.bob.id, s.two, day, s.carol.id, s.one, day)
 	const marker = "MARKER-7f3a-never-in-a-reply"
 	s.exec(`INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, notify, paused_at, paused_reason)
 		VALUES (?, ?, ?, ?, '{}', 'always', '2026-12-01T00:00:00.000Z', 'admin')`, s.one, s.carol.id, marker+" title", marker+" prompt")
@@ -51,7 +55,7 @@ func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, leak := range []string{marker, "777", "888", "99,"} {
+	for _, leak := range []string{marker, "777", "888", "99,", "4242"} {
 		if strings.Contains(string(raw), leak) {
 			t.Fatalf("the reply holds %q: %s", leak, raw)
 		}
@@ -79,6 +83,16 @@ func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testin
 	if denials := d["denials"].([]any); len(denials) != 1 || denials[0].(map[string]any)["rule"] != "tool_class_denied" {
 		t.Fatalf("denials = %v", denials)
 	}
+	approvals := d["approvals"].([]any)
+	if len(approvals) != 1 {
+		t.Fatalf("approvals = %v", approvals)
+	}
+	if a := approvals[0].(map[string]any); a["class"] != "write" || a["asked"] != float64(7) || a["unavailable"] != float64(3) || a["busy"] != float64(5) || a["allowed"] != float64(0) {
+		t.Fatalf("approvals = %v", a)
+	}
+	if carol["pending_approvals"] != float64(0) {
+		t.Fatalf("pending = %v", carol["pending_approvals"])
+	}
 	if routines := carol["routines"].(map[string]any); routines["paused_by_admin"] != float64(1) {
 		t.Fatalf("routines = %v", routines)
 	}
@@ -88,7 +102,7 @@ func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testin
 		t.Fatalf("an admin of the other workspace = %d %v", code, other)
 	}
 	otherRaw, _ := json.Marshal(other)
-	for _, leak := range []string{marker, "read_doc", "tool_class_denied", `"input_tokens":12`} {
+	for _, leak := range []string{marker, "read_doc", "tool_class_denied", `"input_tokens":12`, `"unavailable":3`, `"asked":7`} {
 		if strings.Contains(string(otherRaw), leak) {
 			t.Fatalf("the other workspace's report holds %q: %s", leak, otherRaw)
 		}

@@ -19,6 +19,7 @@
         "output": "Tokens de saída",
         "tools": "Chamadas de ferramentas",
         "refused": "Recusadas",
+        "waiting": "Aguardando resposta",
         "routines": "Rotinas",
         "routinesState": "{active} ativas, {paused} pausadas"
       },
@@ -38,6 +39,27 @@
         "allow_all_never": "Agir sem perguntar foi recusado",
         "space_denied": "Um espaço estava bloqueado"
       },
+      "approvals": {
+        "title": "Aprovações",
+        "help": "Quantas vezes um agente perguntou ao dono antes de usar um tipo de ferramenta, por membro e tipo. Nunca qual ferramenta, o que ela recebeu nem de qual conversa.",
+        "none": "Nenhum agente pediu aprovação neste período.",
+        "class": "Tipo de ferramenta",
+        "asked": "Perguntadas",
+        "allowed": "Permitidas",
+        "denied": "Negadas",
+        "expired": "Sem resposta a tempo",
+        "unavailable": "Recusadas: ninguém para perguntar",
+        "busy": "Recusadas: perguntas demais à espera",
+        "busyHelp": "Recusadas: perguntas demais à espera conta as chamadas que precisavam de aprovação quando o dono já tinha o máximo de perguntas permitido à espera de resposta. A chamada não rodou e nenhuma pergunta nova foi criada.",
+        "unavailableHelp": "Recusadas: ninguém para perguntar conta as chamadas que precisavam de aprovação quando ninguém estava presente para responder, como uma rotina, um agente auxiliar ou um agente que uma pessoa conectou por conta própria. A chamada não rodou e nada fica esperando uma resposta depois.",
+        "classes": {
+          "write": "Escrita",
+          "destructive": "Exclusão",
+          "external": "Externo",
+          "browser": "Navegador",
+          "computer": "Computador"
+        }
+      },
       "tools": {
         "title": "Ferramentas usadas",
         "help": "Quantas vezes cada ferramenta rodou neste período, para todos juntos.",
@@ -45,7 +67,11 @@
         "tool": "Ferramenta",
         "calls": "Chamadas"
       },
-      "privacy": "Os membros são avisados de que quem administra vê essas contagens."
+      "privacy": "Os membros são avisados, nas próprias configurações de IA e voz, de que quem administra vê essas contagens e nunca as conversas, os pedidos nem as respostas.",
+      "notice": {
+        "title": "O que as pessoas administradoras do seu espaço de trabalho veem",
+        "body": "Quem administra este espaço de trabalho vê, por dia, quantas respostas os seus agentes deram, quantos tokens usaram, quantas vezes chamaram ferramentas e quantas chamadas os limites de agentes do espaço de trabalho recusaram e quantas vezes um agente pediu a sua aprovação para um tipo de ferramenta. Nunca vê as suas conversas, os seus pedidos nem as respostas."
+      }
     }
   }
 }

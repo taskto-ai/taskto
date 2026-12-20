@@ -64,6 +64,8 @@ import (
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/toolapproval"
+	"taskto.ai/taskto/internal/usageinvoices"
 	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
@@ -286,6 +288,17 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		<-auditDone
 	}()
 
+	invoicesCtx, stopInvoices := context.WithCancel(ctx)
+	invoicesDone := make(chan struct{})
+	go func() {
+		defer close(invoicesDone)
+		usageinvoices.New(sqlDB, usageprices.New(sqlDB)).Retain(invoicesCtx, time.Hour)
+	}()
+	defer func() {
+		stopInvoices()
+		<-invoicesDone
+	}()
+
 	activity := agentactivity.New(sqlDB).Coalescing()
 	activityCtx, stopActivity := context.WithCancel(ctx)
 	var activityRuns sync.WaitGroup
@@ -418,6 +431,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Knowledge: kb, Search: index, Browser: browsers, Computers: computerFilesOf(pairedComputers),
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
 		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore, Policy: policy,
+		Approvals: toolapproval.NewStore(sqlDB, nil), Activity: activity,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 	activateNodeTools(cliAccounts, pairedComputers, tools, key)
@@ -472,6 +486,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	convs.SetCapabilities(tools.Capability)
 	convs.SetChildCapabilities(tools.ChildCapability)
 	tools.SetConversations(convs)
+	skillStore.SetConversationSelection(convs.SelectedSkills)
 	convs.SetSkillIndex(skillStore.Index)
 	convs.SetFileCheck(func(ctx context.Context, workspace, user int64, file conversations.FileRef) string {
 		sp, err := spaces.Check(ctx, user, file.Space)
@@ -489,10 +504,10 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		img, ok := kb.OwnPrivateImage(ctx, spaces, workspace, user, file.Space, file.Path)
 		return conversations.ImageBytes{MIME: img.MIME, Data: img.Data}, ok && img.Version == file.Version
 	})
-	cliAccounts.SetSkillIndex(skillStore.Index)
+	cliAccounts.SetGuidance(convs)
 	if worker := cliAccounts.FilesWorker(); worker != nil || cliAccounts.Placing() {
 		cliFiles := clifiles.New(clifiles.Options{
-			DB: sqlDB, Spaces: spaces, Knowledge: kb, Conversations: convs, Worker: worker, Nodes: cliAccounts.NodeFiles(),
+			DB: sqlDB, Spaces: spaces, Knowledge: kb, Conversations: convs, Worker: worker, Nodes: cliAccounts.NodeFiles(), Policy: policy,
 			Account: cliAccounts.Account, Limits: cliFileLimits(cfg), MaxFolders: cfg.CLIFilesPerPerson,
 		})
 		if err := cliFiles.Attach(scheduler); err != nil {
@@ -517,6 +532,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	cliAccounts.SetModelCatalog(providerSvc)
 	convs.SetContinueModels(runnableModels(providerSvc, cliAccounts))
 	providerSvc.SetReadiness(cliAccounts.Readiness)
+	offered := offeredModels(policy, cliAccounts)
+	providerSvc.SetFilter(offered)
+	convs.SetModelFilter(offered)
 	if err := convs.EnableSettling(scheduler); err != nil {
 		return err
 	}
@@ -749,6 +767,16 @@ func runnableModels(p *providers.Service, cli *cliaccounts.Service) conversation
 			return nil, err
 		}
 		return cli.RunnableChoices(ctx, pr, all, stop)
+	}
+}
+
+func offeredModels(policy agentpolicy.Admitter, cli *cliaccounts.Service) providers.Filter {
+	return func(ctx context.Context, workspace, user int64, choices []providers.Choice) ([]providers.Choice, error) {
+		allowed, err := agentpolicy.PermitChoices(ctx, policy, workspace, choices)
+		if err != nil {
+			return nil, err
+		}
+		return cli.PermitChoices(ctx, workspace, user, allowed)
 	}
 }
 

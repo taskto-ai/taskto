@@ -17,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprivate"
+	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apitypes"
 	"taskto.ai/taskto/internal/apps"
@@ -252,7 +253,12 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Notifications != nil {
 		opts.Notifications.Routes(mux, accounts)
 	}
+	profiles := agentprofiles.New(sqlDB, spaces)
+	profiles.Routes(mux, accounts)
 	skillStore := skills.New(sqlDB, spaces).WithKnowledge(kb)
+	if opts.Conversations != nil {
+		skillStore.SetConversationSelection(opts.Conversations.SelectedSkills)
+	}
 	var connectors *vault.Connectors
 	if opts.Tools != nil {
 		connectors = opts.Tools.Connectors
@@ -265,7 +271,8 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if records == nil {
 		records = recordstore.New(sqlDB, spaces).WithQuota(opts.Quota)
 	}
-	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).WithSkills(skillStore).WithRecords(records).Routes(mux, accounts)
+	export.New(sqlDB, spaces, kb, boardSvc, appsService, opts.Conversations, desks, opts.Export).
+		WithSkills(skillStore).WithAgentProfiles(profiles).WithRecords(records).Routes(mux, accounts)
 	records.Routes(mux)
 	if opts.Routines != nil {
 		opts.Routines.Routes(mux, accounts)

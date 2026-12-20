@@ -40,6 +40,7 @@ export type AgentActivity = {
 export type AgentPolicy = {
   version: number
   denied_classes: string[]
+  approval_classes: string[]
   allowed_models: string[]
   deny_personal_providers: boolean
   deny_personal_cli_logins: boolean
@@ -52,6 +53,18 @@ export type AgentPolicyChanged = {
   error: string
   code: string
   current: AgentPolicy
+}
+
+export type AgentPolicyGroup = {
+  id: number
+  name: string
+  members: number
+  models: string[]
+  updated_at: string | null
+}
+
+export type AgentPolicyGroups = {
+  groups: AgentPolicyGroup[]
 }
 
 export type AgentPolicySpaces = {
@@ -68,6 +81,35 @@ export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
 }
 
+export type AgentProfile = {
+  id: number
+  scope: string
+  space_id?: number
+  name: string
+  title: string
+  icon: string
+  description: string
+  instructions: string
+  skills_mode: string
+  skill_ids: number[]
+  enabled: boolean
+  updated_at: string
+}
+
+export type AgentProfileList = {
+  agents: AgentProfile[]
+}
+
+export type AgentactivityApprovalCount = {
+  class: string
+  asked: number
+  allowed: number
+  denied: number
+  expired: number
+  unavailable: number
+  busy: number
+}
+
 export type AgentactivityDay = {
   day: string
   turns: number
@@ -78,6 +120,7 @@ export type AgentactivityDay = {
   engines: string[]
   tools: AgentactivityToolCount[]
   denials: AgentactivityDenialCount[]
+  approvals: AgentactivityApprovalCount[]
 }
 
 export type AgentactivityDenialCount = {
@@ -89,6 +132,7 @@ export type AgentactivityMember = {
   id: number
   name: string
   routines: AgentactivityRoutineState
+  pending_approvals: number
   days: AgentactivityDay[]
 }
 
@@ -828,6 +872,21 @@ export type AuthUser = {
   name: string
 }
 
+export type AvailableAgent = {
+  id: number
+  name: string
+  title: string
+  icon: string
+  description: string
+  scope: string
+  space_id?: number
+  space_name?: string
+}
+
+export type AvailableAgents = {
+  agents: AvailableAgent[]
+}
+
 export type AvailableApp = {
   space_id: number
   space_name: string
@@ -927,6 +986,11 @@ export type BrowserTab = {
   agent: boolean
 }
 
+export type BudgetGroupCaps = {
+  currency: string
+  groups: BudgetsGroupCap[]
+}
+
 export type BudgetMine = {
   currency: string
   month: string
@@ -936,6 +1000,7 @@ export type BudgetMine = {
   remaining: string | null
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
 }
 
 export type BudgetOverview = {
@@ -947,6 +1012,18 @@ export type BudgetOverview = {
   truncated: boolean
 }
 
+export type BudgetsCapGroup = {
+  id: number
+  name: string
+}
+
+export type BudgetsGroupCap = {
+  id: number
+  name: string
+  members: number
+  cap: string | null
+}
+
 export type BudgetsPerson = {
   user_id: number
   name: string
@@ -956,6 +1033,8 @@ export type BudgetsPerson = {
   spent: string
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
+  cap_group: BudgetsCapGroup | null
 }
 
 export type CLIAccount = {
@@ -1191,6 +1270,7 @@ export type ContinueModels = {
 }
 
 export type Conversation = {
+  agent?: ConversationsConversationAgent
   id: number
   workspace_id: number
   title: string
@@ -1208,6 +1288,7 @@ export type Conversation = {
 }
 
 export type ConversationDetail = {
+  agent?: ConversationsConversationAgent
   id: number
   workspace_id: number
   title: string
@@ -1238,6 +1319,7 @@ export type ConversationFamily = {
 
 export type ConversationListItem = {
   parent_id?: number
+  agent?: ConversationsConversationAgent
   id: number
   workspace_id: number
   title: string
@@ -1319,6 +1401,18 @@ export type ConversationsChildStatus = {
   question?: ConversationsChildQuestion
   files?: string[]
   disposition?: string
+}
+
+export type ConversationsConversationAgent = {
+  id?: number
+  name: string
+  title: string
+  icon: string
+  scope: string
+  space_id?: number
+  instructions?: string
+  skills_mode?: string
+  skill_ids?: number[]
 }
 
 export type ConversationsLinkSkip = {
@@ -3128,6 +3222,8 @@ export type Workspace = {
   name: string
   role: string
   locale: string
+  require_two_factor: boolean
+  two_factor_enrolment_required: boolean
 }
 
 export type WorkspaceDirectory = {

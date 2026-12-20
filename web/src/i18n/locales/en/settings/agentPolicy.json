@@ -33,7 +33,25 @@
       },
       "save": "Save the limits",
       "saved": "The limits were saved.",
-      "applies": "A limit applies from the next call: work that has already started is not stopped."
+      "applies": "A limit applies from the next call: work that has already started is not stopped.",
+      "groups": {
+        "title": "Groups",
+        "help": "Give a group its own list of models. A group can only narrow the workspace list above, never add to it. A person in several groups with lists can use any model on any of them, and a group with no list says nothing.",
+        "none": "No groups yet",
+        "noneHelp": "Groups come from your directory and are managed there, not here.",
+        "goToMembers": "See the groups on the Members page",
+        "people_one": "{count} person",
+        "people_other": "{count} people",
+        "formFor": "Models for {name}",
+        "label": "Models for {name}",
+        "hint": "One per line, written as service/model. Leave it empty for no list. A name the workspace list doesn’t allow is saved, and marked as having no effect until the workspace list allows it.",
+        "listLabel": "Saved models",
+        "noEffect": "No effect",
+        "save": "Save the list",
+        "clear": "Remove the list",
+        "saved": "The list for {name} was saved.",
+        "cleared": "The list for {name} was removed."
+      }
     }
   }
 }
