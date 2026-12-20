@@ -9,6 +9,7 @@ import { Select } from '../ui/Select'
 import { AboutTab, ServerStatusTab } from './AboutTab'
 import { AgentActivityTab } from './AgentActivityTab'
 import { AgentPolicyTab } from './AgentPolicyTab'
+import { AgentsTab } from './AgentsTab'
 import { ApprovalsTab } from './ApprovalsTab'
 import { AuditTab } from './AuditTab'
 import {
@@ -295,6 +296,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
           operator={me.is_operator === true}
         />
       )
+    case 'agent-profiles':
+      return <AgentsTab key={workspace.id + scope} workspace={workspace.id} scope={scope} />
     case 'skills':
       return (
         <SkillsTab

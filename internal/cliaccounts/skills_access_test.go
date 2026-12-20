@@ -123,7 +123,7 @@ func TestACLITurnCarriesNoSkillTheOwnerLostBetweenTheReadAndTheStart(t *testing.
 			store := e.realSkills()
 			team := e.ownersSkills(store)
 			win := &skillWindow{store: store, open: func() { tc.lose(e, team) }}
-			e.svc.SetSkillIndex(win.index)
+			e.svc.guidance.SetSkillIndex(win.index)
 			conv := e.conversation(e.owner)
 
 			e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "write the quote"})
@@ -133,12 +133,12 @@ func TestACLITurnCarriesNoSkillTheOwnerLostBetweenTheReadAndTheStart(t *testing.
 				t.Fatalf("prompts = %q", prompts)
 			}
 			tc.want(t, prompts[0])
-			final := ""
-			if i := strings.Index(prompts[0], skills.IndexPreamble); i >= 0 {
-				final = strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(prompts[0], skills.IndexPreamble), "write the quote"), "\n")
+			want := sharedSession
+			if strings.Contains(prompts[0], skills.IndexPreamble) {
+				want = skillsHash(strings.TrimSuffix(prompts[0], "write the quote"))
 			}
-			if got := e.toldHash(conv); got != skillsHash(final) {
-				t.Errorf("the session is recorded as told %q, but the turn carried %q", got, final)
+			if got := e.toldHash(conv); got != want {
+				t.Errorf("session guidance = %q, want %q", got, want)
 			}
 		})
 	}
@@ -149,7 +149,7 @@ func TestAnIndexThatChangesOnEveryReadEndsWithNoIndexAfterAFewReads(t *testing.T
 	e.owner.connect(cliworker.Claude)
 	var mu sync.Mutex
 	reads := 0
-	e.svc.SetSkillIndex(func(context.Context, int64, int64, int64) string {
+	e.svc.guidance.SetSkillIndex(func(context.Context, int64, int64, int64) string {
 		mu.Lock()
 		defer mu.Unlock()
 		reads++

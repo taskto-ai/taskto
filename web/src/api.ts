@@ -249,7 +249,14 @@ export function codeText(code: string | undefined, params: Params | undefined, s
   return key && hasLocal(key) ? t(key as Key, params) : code ? t('errors.unknown_code', { code }) : said
 }
 
-export type Workspace = { id: number; name: string; role: 'admin' | 'member'; locale?: string }
+export type Workspace = {
+  id: number
+  name: string
+  role: 'admin' | 'member'
+  locale?: string
+  require_two_factor?: boolean
+  two_factor_enrolment_required?: boolean
+}
 export type Me = {
   has_password: boolean
   password_login: boolean
@@ -286,6 +293,7 @@ export const continueModels = (base: string) => api<ContinueModels>(`${base}/con
 export type Effort = 'low' | 'medium' | 'high'
 
 export type Conversation = {
+  agent?: Gen.ConversationsConversationAgent
   completed?: boolean
   completion_version?: number
   id: number

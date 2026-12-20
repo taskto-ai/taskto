@@ -584,7 +584,7 @@ func (s *Service) handleShare(w http.ResponseWriter, r *http.Request) {
 	var beforeCommit func(context.Context) error
 	if !others {
 		beforeCommit = func(ctx context.Context) error {
-			clearFailed = rt.ClearSkills(ctx, c.agentID)
+			clearFailed = rt.ClearGuidance(ctx, c.agentID)
 			return clearFailed
 		}
 	}

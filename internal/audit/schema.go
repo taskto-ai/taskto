@@ -135,6 +135,7 @@ var schemas = map[string]map[string]kind{
 	TwoFactorDisabled:              {},
 	TwoFactorRecoveryCodesReplaced: {},
 	TwoFactorCleared:               {},
+	TwoFactorRequirementChanged:    {"required": boolean},
 
 	PasswordResetRequested: {"emailed": boolean},
 

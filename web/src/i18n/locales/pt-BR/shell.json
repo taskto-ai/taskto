@@ -2,6 +2,11 @@
   "shell": {
     "noWorkspaceCanCreate": "Você entrou como {email}, mas essa conta ainda não pertence a um espaço de trabalho. Crie um espaço, peça um convite a uma pessoa administradora ou saia para usar outra conta.",
     "signOut": "Sair",
+    "twoFactorGate": {
+      "title": "Ative a autenticação em dois fatores",
+      "help": "{workspace} exige autenticação em dois fatores de quem entra com senha. Configure agora para continuar; até lá este espaço de trabalho fica fechado para você.",
+      "otherWorkspaces": "Ou abra outro espaço de trabalho"
+    },
     "areaDescriptions": {
       "settings": "Sua conta e suas preferências neste espaço de trabalho.",
       "admin": "Pessoas, espaços compartilhados e recursos deste espaço de trabalho.",

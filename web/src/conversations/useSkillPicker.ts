@@ -14,11 +14,20 @@ function activeSkill(text: string, caret: number | null): ActiveMention | null {
 
 type Loaded = { key: string; same: () => boolean; skills: AvailableSkill[]; failed: boolean }
 
-export function useSkillPicker(workspace: number, base: string, text: string, caret: number | null) {
+export type SkillContext = { agent?: number; conversation?: number } | null
+
+export function useSkillPicker(
+  workspace: number,
+  base: string,
+  text: string,
+  caret: number | null,
+  context?: SkillContext,
+) {
   const t = useT()
   const active = useMemo(() => activeSkill(text, caret), [text, caret])
-  const id = currentConversation(base)
-  const url = `/api/me/workspaces/${workspace}/skills/available${id ? `?conversation=${id}` : ''}`
+  const id = context?.conversation ?? currentConversation(base)
+  const query = id ? `?conversation=${id}` : context?.agent ? `?agent=${context.agent}` : ''
+  const url = `/api/me/workspaces/${workspace}/skills/available${query}`
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [seen, setSeen] = useState(active?.query)
@@ -26,7 +35,7 @@ export function useSkillPicker(workspace: number, base: string, text: string, ca
     setSeen(active?.query)
     if (active && loaded?.failed) setAttempt((n) => n + 1)
   }
-  const key = active && `${url}\n${base}\n${attempt}`
+  const key = context !== null && active && `${url}\n${base}\n${attempt}`
   useEffect(() => {
     setLoaded(null)
     if (!key) return

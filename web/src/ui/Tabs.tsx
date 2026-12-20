@@ -54,7 +54,8 @@ export function Tabs({ label, items, value, onChange, id }: TabsProps) {
     const to = moveTo(e.key, from, tabs.length, isRtl(el))
     if (to === null) return
     e.preventDefault()
-    tabs[to].focus()
+    tabs[to].focus({ preventScroll: true })
+    tabs[to].scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
     if (!links) onChange?.(items[to].id)
   }
 

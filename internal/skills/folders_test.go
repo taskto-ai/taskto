@@ -1,6 +1,7 @@
 package skills
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -240,5 +241,58 @@ func TestStaleFolderApprovalsStopCountingOnceRevoked(t *testing.T) {
 	}
 	if err := s.choose(ctx, sp, w.bob, choice); err != nil {
 		t.Fatalf("a revoked approval still counts: %v", err)
+	}
+}
+
+func TestSelectedSkillsKeepOnlyCurrentFolderPinsAheadOfOrdinarySkills(t *testing.T) {
+	w := newWorld(t)
+	ctx := t.Context()
+	s := w.store.WithKnowledge(knowledge.New(t.TempDir(), knowledge.Options{}))
+	sp, err := s.spaces.Check(ctx, w.bob, w.team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ordinary := w.create(w.owner(ScopeUser, w.bob, 0), w.bob, "quote")
+	w.create(w.owner(ScopeWorkspace, 0, 0), w.ann, "omitted")
+	chat := w.scalar("INSERT INTO conversations(workspace_id,owner_id,agent_id) VALUES(?,?,8) RETURNING id", w.ws, w.bob)
+	ids := []int64{}
+	s.SetConversationSelection(func(context.Context, int64, int64, int64) ([]int64, bool, error) { return ids, true, nil })
+	check := func(want Scope) {
+		t.Helper()
+		got, err := s.ForConversation(ctx, w.ws, w.bob, chat)
+		if err != nil || want == "" && len(got) != 0 || want != "" && (len(got) != 1 || got[0].Name != "quote" || got[0].Scope != want) {
+			t.Fatalf("want %q, got %+v, %v", want, got, err)
+		}
+	}
+	check("")
+	const path = "folder/.agents/skills/quote/SKILL.md"
+	if _, err := s.kb.Put(ctx, sp, path, []byte("Pinned."), "", knowledge.Author{Name: "A", Email: "a@example.com"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	source, err := s.source(ctx, sp, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	trust := folderChoice{Path: path, Digest: source.Digest, Enabled: &on}
+	if err := s.choose(ctx, sp, w.bob, trust); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.choose(ctx, sp, w.bob, folderChoice{Path: path, Digest: source.Digest, Conversation: chat}); err != nil {
+		t.Fatal(err)
+	}
+	check(ScopeFolder)
+	ids = []int64{ordinary.ID}
+	check(ScopeFolder)
+	on = false
+	if err := s.choose(ctx, sp, w.bob, trust); err != nil {
+		t.Fatal(err)
+	}
+	check(ScopeUser)
+	s.SetConversationSelection(func(context.Context, int64, int64, int64) ([]int64, bool, error) {
+		return nil, false, errors.New("lookup failed")
+	})
+	if got, err := s.ForConversation(ctx, w.ws, w.bob, chat); err == nil || len(got) != 0 {
+		t.Fatalf("lookup failure leaked %v: %v", got, err)
 	}
 }

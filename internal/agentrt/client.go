@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+	"unicode/utf8"
 )
 
 type Client struct {
@@ -39,6 +40,7 @@ type Input struct {
 	DeniedClasses  []string     `json:"deniedClasses"`
 	Language       string       `json:"language"`
 	Effort         string       `json:"effort"`
+	Agent          string       `json:"agent"`
 	Skills         string       `json:"skills"`
 	Entry          *InputEntry  `json:"entry,omitempty"`
 	Images         []InputImage `json:"images,omitempty"`
@@ -262,6 +264,9 @@ func (c *Client) Submit(ctx context.Context, conversation int64, in Input) (int6
 
 func (c *Client) SubmitWithProof(ctx context.Context, conversation int64, in Input) (SubmitResult, error) {
 	var out SubmitResult
+	if !utf8.ValidString(in.Agent) {
+		return out, errors.New("invalid UTF-8 in agent guidance")
+	}
 	in.AdmitBy = admitBy(ctx)
 	err := c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/submit", in, &out)
 	return out, err
@@ -369,8 +374,8 @@ func (c *Client) Busy(ctx context.Context, conversation int64) (bool, error) {
 	return *out.Busy, nil
 }
 
-func (c *Client) ClearSkills(ctx context.Context, conversation int64) error {
-	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/clear-skills", nil, nil)
+func (c *Client) ClearGuidance(ctx context.Context, conversation int64) error {
+	return c.do(ctx, http.MethodPost, "/conversations/"+itoa(conversation)+"/clear-guidance", nil, nil)
 }
 
 func (c *Client) Entries(ctx context.Context, conversation, before int64, limit int) (json.RawMessage, error) {

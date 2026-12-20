@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
@@ -330,8 +331,9 @@ func (s *Service) userModel(w http.ResponseWriter, r *http.Request, m modelRef) 
 
 func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Title string    `json:"title"`
-		Model *modelRef `json:"model"`
+		AgentID *int64    `json:"agent_id"`
+		Title   string    `json:"title"`
+		Model   *modelRef `json:"model"`
 	}
 	if !apierr.ReadJSON(w, r, &req, maxBody) {
 		return
@@ -340,13 +342,25 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	user, workspace := caller(r)
+	var profile int64
+	if req.AgentID != nil {
+		profile = *req.AgentID
+		if err := agentprofiles.CheckSelection(r.Context(), s.db, workspace, user, profile); err != nil {
+			if errors.Is(err, agentprofiles.ErrNotFound) {
+				apierr.WriteError(w, agentprofiles.ErrNotFound)
+			} else {
+				serverError(w, r, err)
+			}
+			return
+		}
+	}
 	var model agentrt.ModelRef
 	if req.Model != nil {
 		if model, ok = s.userModel(w, r, *req.Model); !ok {
 			return
 		}
 	} else {
-		user, workspace := caller(r)
 		var err error
 		if model, err = s.defaultModel(r.Context(), workspace, user); err != nil {
 			writeModelRefusal(w, r, err)
@@ -362,8 +376,13 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 		agentError(w, r, err)
 		return
 	}
-	user, workspace := caller(r)
-	c, err := s.insert(context.WithoutCancel(r.Context()), workspace, user, agentID, title)
+	ctx := context.WithoutCancel(r.Context())
+	c, err := s.insert(ctx, workspace, user, agentID, profile, title)
+	if errors.Is(err, agentprofiles.ErrNotFound) {
+		s.purgeUnowned(ctx, rt, agentID)
+		apierr.WriteError(w, agentprofiles.ErrNotFound)
+		return
+	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "conversations: recording a new conversation failed; the agent runtime's conversation is left unowned",
 			"agent_conversation", agentID, "workspace", workspace, "by", user, "err", err)
@@ -376,6 +395,12 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 	if c, ok := s.conversationInPath(w, r); ok {
+		var err error
+		c.Agent, err = s.AgentForOwner(r.Context(), c.viewer, c)
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
 		detail := s.detail(r.Context(), c)
 		if s.stillReadable(w, r, c) {
 			writeJSON(w, http.StatusOK, detail)
@@ -715,11 +740,6 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
-	if !held && s.capability != nil && s.skillIndex != nil {
-		if !others {
-			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user, c.ID)
-		}
-	}
 	putBack := func() {
 		if switchTo == nil {
 			return
@@ -728,6 +748,13 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		defer stop()
 		if _, back := rt.SetModel(backCtx, c.agentID, revision, before); back != nil {
 			slog.WarnContext(r.Context(), "conversations: putting back the model after a mention's send failed", "conversation", c.ID, "err", back)
+		}
+	}
+	if !others {
+		if err := s.guideInput(ctx, principalOf(r, c), !held && s.capability != nil, &in); err != nil {
+			putBack()
+			serverError(w, r, err)
+			return
 		}
 	}
 	if in.Effort, err = s.effortNow(ctx, c.ID); err != nil {
