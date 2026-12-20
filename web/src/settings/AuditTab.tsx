@@ -197,6 +197,8 @@ export const AUDIT_DETAILS = [
   'skipped_manual',
   'members_added',
   'members_removed',
+  'invites',
+  'integrations',
   'replaced',
   'account_disabled',
   'manual_spaces_removed',

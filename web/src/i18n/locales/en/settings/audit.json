@@ -380,7 +380,9 @@
         "role_withdrawn": "Admin roles withdrawn",
         "skipped_manual": "Manual memberships left alone",
         "members_added": "Members added",
-        "members_removed": "Members removed"
+        "members_removed": "Members removed",
+        "invites": "Invites deleted",
+        "integrations": "Integrations deleted"
       },
       "values": {
         "allow": "Allowed",
