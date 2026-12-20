@@ -4,9 +4,9 @@ Every tool an agent can call has one **class**. A class says what kind of thing 
 so that a workspace's agent policy can allow or deny a whole kind of tool at once instead of
 tool by tool. This note lists the classes, says where each tool's class is kept, gives the
 tables, and then describes [the policy](#the-workspace-policy) and its one check, `Admit`.
-The tool classes, the `allow_all` limit and the model rules (allowed models, personal provider
-accounts and personal CLI logins) are enforced ([below](#what-is-enforced) and
-[here](#where-the-model-rules-are-enforced)); the space limits are not yet.
+The tool classes, the `allow_all` limit, the model rules (allowed models, personal provider
+accounts and personal CLI logins) and the denied spaces are enforced ([below](#what-is-enforced) and
+[here](#where-the-model-rules-are-enforced)).
 [agent-safety.md](agent-safety.md) says what else limits agents.
 
 ## The classes
@@ -651,9 +651,19 @@ Workspace admin → Agent policy has two pages, both for the workspace's admins 
 goes to their first settings page, and the routes above refuse them).
 
 - **Policy** edits the tool classes to block, the list of models (one `service/model` per line, empty for every
-  model), the two switches for people's own AI services and Coding agents sign-ins, and the `allow_all` choice. A save
-  sends the version it was opened at; if someone saved first, the page says so and shows their policy instead of
-  overwriting it. The space list is not edited here, because nothing enforces it yet: a save sends back the one stored.
+  model), the two switches for people's own AI services and Coding agents sign-ins, the `allow_all` choice and the
+  shared spaces agents may not use. The spaces are a list of checkboxes, one per shared space of the workspace, read
+  from [`GET …/agent-policy/spaces`](api.md#get-apiworkspacesworkspaceagent-policyspaces) when the form opens and again
+  after each save; a ticked space is saved in `denied_spaces` with the generation it has in that list, and a space that is
+  already denied keeps the generation it was saved with. A space that was removed or recreated since the page was opened
+  therefore has an old generation, and the save is refused with `space_changed`, which the page shows in words with
+  everything still ticked: reload the page and choose again. A denied space the list no longer shows is sent back as it
+  was, never dropped. A save sends the version it was opened at; if someone saved first, the page says so and shows
+  their policy, spaces included, instead of overwriting it.
+- **A shared space's own settings** (Workspace admin → Shared spaces → Manage) say "Agents may not use this space",
+  with a link to the policy, when the space is denied. The line is read from the policy, which only an admin may read,
+  so a member never sees it (and has no such page: their address for it goes to their first settings page); a policy
+  that can't be read shows no line and no error there.
 - **Groups**, under the policy on the same page (`web/src/settings/AgentPolicyGroups.tsx`), gives each directory group its
   own model list, one `service/model` per line, saved or removed on its own through the
   [group routes](api.md#agent-policy-groups) with no use of the policy's version. A name the workspace list does not allow
@@ -677,8 +687,7 @@ only: it reads nothing from the server. The Activity page's own note says where 
   computer; every other surface refuses the call with `agent_approval_unavailable`. A computer's questions are the node
   approvals and a CLI turn's are the chat's table. The owner has no screen for the questions yet, the sidecar doesn't wait for an answer, and
   the admin page has no control for the field.
-- The web app's editor doesn't ask the denied spaces yet. The files of a denied space already in a
-  running turn's working folder are not recalled; the next turn removes them.
+- The files of a denied space already in a running turn's working folder are not recalled; the next turn removes them.
 - The sidecar's tool list is filtered for the conversation's messages, not for an assistant's
   token: a denied assistant tool is refused at the call, not hidden from the model.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They
