@@ -38,7 +38,11 @@ export const SESSION_LOST = 'taskto:session-lost'
 
 export const ACCESS_LOST = 'taskto:access-lost'
 
-const ACCESS_LOST_CODES = new Set<unknown>(['space_not_found', 'workspace_not_found'])
+const ACCESS_LOST_CODES = new Map<unknown, number>([
+  ['space_not_found', 404],
+  ['workspace_not_found', 404],
+  ['workspace_suspended', 403],
+])
 
 export type AccessLostScope = { workspace?: number; space?: number }
 
@@ -46,7 +50,7 @@ const accessLostScope = (path: string, code: string): AccessLostScope => {
   const found = /^\/api\/workspaces\/(\d+)(?:\/spaces\/(\d+))?/.exec(path)
   if (!found) return {}
   const workspace = Number(found[1])
-  if (code === 'workspace_not_found') return { workspace }
+  if (code === 'workspace_not_found' || code === 'workspace_suspended') return { workspace }
   return found[2] === undefined ? {} : { workspace, space: Number(found[2]) }
 }
 
@@ -171,7 +175,7 @@ function refuse(
       window.dispatchEvent(new CustomEvent<WorkspaceRefusal>(WORKSPACE_REFUSED, { detail: { workspace } }))
     }
   }
-  if (res.status === 404 && data?.code !== undefined && ACCESS_LOST_CODES.has(data.code)) {
+  if (data?.code !== undefined && ACCESS_LOST_CODES.get(data.code) === res.status) {
     window.dispatchEvent(new CustomEvent(ACCESS_LOST, { detail: accessLostScope(path, data.code) }))
   }
   const message = data && typeof data.error === 'string' ? data.error : `${res.status} ${res.statusText}`
@@ -378,6 +382,20 @@ export type SpaceDeletion = {
 }
 
 export const spaceDeletionPath = (workspace: number, space: number) => `${ws(workspace)}/spaces/${space}/deletion`
+
+export type WorkspaceDeletion = {
+  id: number
+  workspace_id: number
+  workspace_created_at: string
+  state: SpaceDeletionState
+  requested_at: string
+  requested_by: SpaceDeletionPerson | null
+  purge_after: string
+  cancelled_at: string | null
+  cancelled_by: SpaceDeletionPerson | null
+}
+
+export const workspaceDeletionPath = (workspace: number) => `${ws(workspace)}/deletion`
 
 export type Doc = Gen.Doc
 
@@ -1450,6 +1468,10 @@ export type LegalHoldReleasePreview = Gen.LegalHoldReleasePreview
 export type LegalHoldReceipt = Gen.LegalholdsReceipt
 
 export const legalHoldsPath = (workspace: number) => `${ws(workspace)}/legal-holds`
+export type SpaceRetention = Gen.SpaceRetention
+export type SpaceRetentionPreview = Gen.SpaceRetentionPreview
+export type SpaceRetentionReceipt = Gen.SpaceretentionReceipt
+export const spaceRetentionPath = (workspace: number, space: number) => `${ws(workspace)}/spaces/${space}/retention`
 
 export type CapacityState = 'measured' | 'stale' | 'unavailable' | 'not_measured'
 export type CapacityFigure = {

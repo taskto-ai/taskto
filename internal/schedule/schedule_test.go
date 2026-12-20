@@ -1071,6 +1071,55 @@ func TestAJobOfADisabledOwnerWaitsForTheAccount(t *testing.T) {
 	}
 }
 
+func TestAJobOfASuspendedWorkspaceWaitsForTheCancel(t *testing.T) {
+	w := newWorld(t)
+	h := w.register(remind)
+	inSpace := w.job("in-space", time.Minute)
+	noSpace := w.job("no-space", time.Minute)
+	noSpace.SpaceID = 0
+	recurring := w.job("recurring", time.Minute)
+	recurring.Every = time.Hour
+	for _, j := range []Job{inSpace, noSpace, recurring} {
+		w.schedule(j)
+	}
+	elsewhere := w.job("elsewhere", time.Minute)
+	elsewhere.UserID, elsewhere.WorkspaceID, elsewhere.SpaceID = w.eve, w.other, w.evePrv
+	w.schedule(elsewhere)
+	exec(t, w.db, `INSERT INTO workspace_deletions (workspace_id, workspace_created_at, requested_at, purge_after)
+		SELECT id, created_at, '2030-01-01T00:00:00.000Z', '2030-01-31T00:00:00.000Z' FROM workspaces WHERE id = ?`, w.ws)
+
+	for range 3 * defaultMaxAttempts {
+		w.clock.advance(holdDelay + time.Second)
+		w.run()
+	}
+	for _, key := range []string{"in-space", "no-space", "recurring"} {
+		j := w.find(w.alice, key)
+		if j.State != StatePending || j.Attempts != 0 || j.LastError != "" {
+			t.Fatalf("%s while suspended = %+v, want pending, no try used, no error", key, j)
+		}
+	}
+	for _, c := range h.calls {
+		if c.WorkspaceID == w.ws {
+			t.Fatalf("a handler ran in a suspended workspace: %+v", c)
+		}
+	}
+	if j := w.find(w.eve, "elsewhere"); j.State != StateDone {
+		t.Fatalf("another workspace's job = %+v, want done", j)
+	}
+
+	exec(t, w.db, `UPDATE workspace_deletions SET state = 'cancelled', cancelled_at = '2030-01-02T00:00:00.000Z'`)
+	w.clock.advance(holdDelay + time.Second)
+	w.run()
+	for _, key := range []string{"in-space", "no-space"} {
+		if j := w.find(w.alice, key); j.State != StateDone {
+			t.Fatalf("%s after the cancel = %+v, want done", key, j)
+		}
+	}
+	if j := w.find(w.alice, "recurring"); j.State != StatePending || !j.RunAt.After(w.clock.now()) {
+		t.Fatalf("recurring after the cancel = %+v, want it to have run and moved on", j)
+	}
+}
+
 func TestAHandlerRefusedForADisabledAccountHoldsTheJob(t *testing.T) {
 	w := newWorld(t)
 	h := w.register(remind)

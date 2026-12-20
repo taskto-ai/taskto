@@ -200,6 +200,8 @@
         "space_deletion_requested": "Shared space deletion requested",
         "space_deletion_cancelled": "Shared space deletion cancelled",
         "space_deleted": "Shared space deleted",
+        "workspace_deletion_requested": "Workspace deletion requested",
+        "workspace_deletion_cancelled": "Workspace deletion cancelled",
         "space_retention_changed": "Space retention changed",
         "audit_retention_changed": "Audit retention changed"
       },

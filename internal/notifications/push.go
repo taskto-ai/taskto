@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/egress"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 const (
@@ -187,7 +188,7 @@ func (s *Service) send(ctx context.Context, d delivery) (out outcome, status int
 	err := s.db.QueryRowContext(ctx, `
 		SELECT n.id, n.user_id, n.workspace_id, n.kind, n.ref, n.created_at, n.read_at IS NOT NULL,
 			sub.user_id, sub.endpoint, sub.p256dh, sub.auth_sealed,
-			EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = n.workspace_id AND m.user_id = n.user_id),
+			EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = n.workspace_id AND m.user_id = n.user_id) AND `+suspension.NotSuspendedSQL(`n.workspace_id`)+`,
 			EXISTS (SELECT 1 FROM sessions s WHERE s.id = sub.session_id AND s.user_id = sub.user_id AND s.expires_at > ?)
 		FROM push_deliveries d
 		JOIN notifications n ON n.id = d.notification_id

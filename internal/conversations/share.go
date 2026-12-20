@@ -184,7 +184,7 @@ func (s *Service) members(ctx context.Context, c Conversation) (Members, error) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, id := range eligible {
-		if len(s.viewing[streamViewer{c.ID, c.agentID, id}]) > 0 {
+		if len(s.viewing[streamViewer{c.WorkspaceID, c.ID, c.agentID, id}]) > 0 {
 			out.Viewing = append(out.Viewing, id)
 		}
 	}

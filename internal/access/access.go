@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 type Kind string
@@ -84,6 +85,19 @@ var ErrNotFound = errors.New("space not found")
 
 var ErrDisabled = fmt.Errorf("%w: the account is disabled", ErrNotFound)
 
+var ErrSuspended = fmt.Errorf("%w: the workspace is suspended", ErrDisabled)
+
+func (c *Checker) Suspended(ctx context.Context, workspaceID int64) (bool, error) {
+	return suspension.Is(ctx, c.reads, workspaceID)
+}
+
+func suspendedFor(ctx context.Context, q Querier, userID, spaceID int64) (bool, error) {
+	var suspended bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM spaces s JOIN memberships m ON m.workspace_id = s.workspace_id AND m.user_id = ?
+		WHERE s.id = ? AND `+suspension.PendingSQL(`s.workspace_id`)+`)`, userID, spaceID).Scan(&suspended)
+	return suspended, err
+}
+
 func (c *Checker) Disabled(ctx context.Context, userID int64) (bool, error) {
 	return disabledIn(ctx, c.reads, userID)
 }
@@ -143,7 +157,7 @@ const fromSpaceHead = `
 const fromSpaceTail = `
 	LEFT JOIN space_members sm ON sm.space_id = s.id AND sm.user_id = m.user_id`
 
-const fromSpaceFor = fromSpaceHead + ` AND du.disabled_at IS NULL` + fromSpaceTail
+var fromSpaceFor = fromSpaceHead + ` AND du.disabled_at IS NULL AND ` + suspension.NotSuspendedSQL(`s.workspace_id`) + fromSpaceTail
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -179,6 +193,13 @@ func lookupIn(ctx context.Context, q Querier, userID, spaceID int64) (Space, err
 		}
 		if off {
 			return Space{}, ErrDisabled
+		}
+		suspended, serr := suspendedFor(ctx, q, userID, spaceID)
+		if serr != nil {
+			return Space{}, serr
+		}
+		if suspended {
+			return Space{}, ErrSuspended
 		}
 		s, err = scanSpace(q.QueryRowContext(ctx,
 			`SELECT `+spaceColumns+fromSpaceFor+` WHERE s.id = ?`, userID, spaceID))

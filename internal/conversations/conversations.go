@@ -287,6 +287,7 @@ const reachFrom = `FROM conversations c
 const reachWhere = `c.trashed_at IS NULL AND ` + memberWhere
 
 const memberWhere = `c.workspace_id = ?2
+	AND c.workspace_id NOT IN (SELECT id FROM suspended_workspaces)
 	AND EXISTS (SELECT 1 FROM memberships om WHERE om.workspace_id = c.workspace_id AND om.user_id = c.owner_id)
 	AND (c.owner_id = ?1 OR (m.user_id IS NOT NULL
 		AND EXISTS (SELECT 1 FROM memberships um WHERE um.workspace_id = c.workspace_id AND um.user_id = ?1)

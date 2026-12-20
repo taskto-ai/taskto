@@ -16,12 +16,12 @@ import (
 
 var interrupted = []byte(`{"type":"end","kind":"interrupted"}`)
 
-type streamViewer struct{ conversation, agent, user int64 }
+type streamViewer struct{ workspace, conversation, agent, user int64 }
 
 type viewerStream struct{ cancel context.CancelFunc }
 
 func (s *Service) watchViewer(c Conversation, cancel context.CancelFunc) func() {
-	key := streamViewer{c.ID, c.agentID, c.viewer}
+	key := streamViewer{c.WorkspaceID, c.ID, c.agentID, c.viewer}
 	stream := &viewerStream{cancel: cancel}
 	s.mu.Lock()
 	if s.viewing[key] == nil {
@@ -44,6 +44,24 @@ func (s *Service) endViewerStreams(conversation, user int64) {
 	var ended []context.CancelFunc
 	for key, streams := range s.viewing {
 		if key.conversation != conversation || key.user != user {
+			continue
+		}
+		for stream := range streams {
+			ended = append(ended, stream.cancel)
+		}
+		delete(s.viewing, key)
+	}
+	s.mu.Unlock()
+	for _, cancel := range ended {
+		cancel()
+	}
+}
+
+func (s *Service) EndWorkspaceStreams(workspace int64) {
+	s.mu.Lock()
+	var ended []context.CancelFunc
+	for key, streams := range s.viewing {
+		if key.workspace != workspace {
 			continue
 		}
 		for stream := range streams {
