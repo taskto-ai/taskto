@@ -219,6 +219,10 @@ func newWorld(t *testing.T, o options) *world {
 	w.integration(w.other, w.keep, "bb")
 	w.workspaceRows(w.target, 100)
 	w.workspaceRows(w.other, 200)
+	for _, ws := range []int64{w.target, w.other} {
+		w.exec(`INSERT INTO workspace_audit_retention (workspace_id, keep_days, version, updated_at, updated_by) VALUES (?, 60, 1, ?, ?)`, ws, stamp(w.now), w.alice)
+		w.exec(`INSERT INTO workspace_audit_retention_passes (workspace_id, finished_version) VALUES (?, 1)`, ws)
+	}
 	w.exec(`INSERT INTO audit_events (workspace_id, actor_id, action) VALUES (?, ?, 'invite_created'), (?, ?, 'invite_created'), (?, ?, 'invite_created'), (?, ?, 'invite_created')`,
 		w.target, w.bob, w.target, w.bob, w.other, w.bob, w.setup, w.alice)
 	return w
@@ -442,6 +446,10 @@ func (w *world) others() {
 		w.scalar(`SELECT count(*) FROM app_integration_approvals WHERE integration_id IN (SELECT id FROM integrations WHERE workspace_id = ?)`, w.other) != 1 {
 		w.t.Fatal("the other workspace's integration lost rows")
 	}
+	if w.scalar(`SELECT count(*) FROM workspace_audit_retention WHERE workspace_id = ?`, w.other) != 1 ||
+		w.scalar(`SELECT count(*) FROM workspace_audit_retention_passes WHERE workspace_id = ?`, w.other) != 1 {
+		w.t.Fatal("the other workspace's audit retention was removed")
+	}
 	if w.scalar(`SELECT count(*) FROM users WHERE id IN (?, ?, ?)`, w.alice, w.bob, w.carol) != 3 {
 		w.t.Fatal("an account was removed")
 	}
@@ -462,6 +470,8 @@ func (w *world) assertGone() {
 		`SELECT count(*) FROM legal_holds WHERE workspace_id = ?`,
 		`SELECT count(*) FROM integrations WHERE workspace_id = ?`,
 		`SELECT count(*) FROM scheduled_jobs WHERE workspace_id = ?`,
+		`SELECT count(*) FROM workspace_audit_retention WHERE workspace_id = ?`,
+		`SELECT count(*) FROM workspace_audit_retention_passes WHERE workspace_id = ?`,
 	} {
 		if n := w.scalar(q, w.target); n != 0 {
 			w.t.Fatalf("%d rows left: %s", n, q)
