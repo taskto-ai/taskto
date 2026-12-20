@@ -56,7 +56,38 @@
       "cancel": "Cancelar",
       "savedPerson": "Limite de {name} salvo.",
       "reachedMine": "Você atingiu seu limite. As interações que o espaço de trabalho paga são recusadas até o mês recomeçar.",
-      "noLimitMine": "Você não tem limite mensal."
+      "noLimitMine": "Você não tem limite mensal.",
+      "source": "De onde vem",
+      "sourceGroup": "Grupo {name}",
+      "sources": {
+        "person": "Limite próprio",
+        "group": "Um grupo",
+        "default": "Padrão do espaço de trabalho",
+        "none": "Nenhum",
+        "unlimited": "Sem limite"
+      },
+      "sourcesMine": {
+        "person": "Seu limite próprio",
+        "group": "Um grupo do qual você faz parte",
+        "default": "O padrão do espaço de trabalho"
+      },
+      "groups": {
+        "title": "Grupos",
+        "help": "O limite de um grupo vale para cada pessoa dele, não para o grupo todo. O limite próprio da pessoa, ou Sem limite, vem primeiro; senão vale o menor limite entre os grupos dela e o padrão.",
+        "none": "Nenhum grupo ainda",
+        "noneHelp": "Os grupos vêm do seu diretório e são gerenciados lá, não aqui.",
+        "goToMembers": "Ver os grupos na página Membros",
+        "caption": "Limite mensal por grupo",
+        "group": "Grupo",
+        "members": "Pessoas",
+        "cap": "Limite de cada pessoa",
+        "change": "Alterar o limite de {name}",
+        "formFor": "Limite de {name}",
+        "formHelp": "Todas as pessoas de {name} têm este limite mensal, a menos que tenham um próprio.",
+        "clear": "Remover o limite do grupo",
+        "saved": "Limite de {name} salvo.",
+        "cleared": "Limite de {name} removido."
+      }
     }
   }
 }

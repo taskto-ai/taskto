@@ -21,7 +21,7 @@ func TestGuestCopyOnlyKeepsHumanAndAgentText(t *testing.T) {
 			owner, ws := e.setup()
 			guest := e.invite(owner, ws, "guest@example.com")
 			other := e.invite(owner, ws, "other@example.com")
-			source := owner.create(ws, map[string]any{"title": privateTitle})
+			source := owner.create(ws, map[string]any{"title": privateTitle, "agent_id": e.agentProfile(ws, owner.id, "workspace")})
 			agent := source.agentIDForTest(t, e)
 			base := path(ws, fmt.Sprintf("/%d", source.ID))
 			url := base + "/copy"
@@ -63,6 +63,9 @@ func TestGuestCopyOnlyKeepsHumanAndAgentText(t *testing.T) {
 				t.Fatal(err)
 			}
 			made := decode[Conversation](t, guest.expect(201, "POST", url, struct{}{}))
+			if made.Agent != nil || e.count("SELECT count(*) FROM conversation_agents WHERE conversation_id=?", made.ID) != 0 {
+				t.Fatal("a guest inherited private guidance")
+			}
 			if made.ID <= 900 {
 				t.Fatal("guest copy reused a retired conversation id")
 			}

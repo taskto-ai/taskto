@@ -1,8 +1,11 @@
 import { useState } from 'react'
-import { type AgentProfile, agentIcon, agentScope } from '../agentProfiles'
-import { api, type Space, ws } from '../api'
+import { agentIcon, agentScope } from '../agentProfiles'
+import { api, type SkillScope, type Space, ws } from '../api'
+import type { AgentProfile, AgentProfileList } from '../api.gen'
+import { startAgentDraft } from '../conversations/agentDraft'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
+import { useNavigate } from '../router'
 import { matchesSkill } from '../skillSearch'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -66,11 +69,12 @@ function Group({
 }: {
   workspace: number
   query: string
-  scope: AgentProfile['scope']
+  scope: SkillScope
   space?: Space
   manage: boolean
 }) {
   const t = useT()
+  const go = useNavigate()
   const base =
     scope === 'user'
       ? `/api/me/workspaces/${workspace}/agents`
@@ -79,7 +83,7 @@ function Group({
         : `${ws(workspace)}/agents`
   const name = agentScope(t, scope, space?.name)
   const audience = t(`settings.agents.${scope}Audience`)
-  const list = useLoad(async () => (await api<{ agents: AgentProfile[] }>(base)).agents, [base])
+  const list = useLoad(async () => (await api<AgentProfileList>(base)).agents, [base])
   const [open, setOpen] = useState<AgentProfile | 'new' | null>(null)
   const action = useAction()
   const [dialog, confirm] = useConfirm()
@@ -137,6 +141,16 @@ function Group({
                   status={!agent.enabled && <Badge tone="neutral">{t('settings.agents.disabled')}</Badge>}
                   actions={
                     <>
+                      {agent.enabled && (
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          aria-label={label(t('conversations.profile.new'))}
+                          onClick={() => go(startAgentDraft(workspace, agent.id))}
+                        >
+                          {t('conversations.profile.new')}
+                        </Button>
+                      )}
                       {manage && (
                         <Switch
                           label={t('settings.agents.enabled')}

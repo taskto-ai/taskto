@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/schedule"
+	"taskto.ai/taskto/internal/toolapproval"
 )
 
 func approvalSurfaces(w *world) map[string]Caller {
@@ -25,11 +26,11 @@ func approvalSurfaces(w *world) map[string]Caller {
 	computer.OnComputer, computer.Computer = true, 1
 	assistant.Assistant = &Assistant{AssistantClient: auth.AssistantClient{User: w.alice}}
 	return map[string]Caller{
-		"the sidecar's tools socket": sidecar,
-		"/mcp with an access token":  mcpToken,
-		"/mcp with an assistant":     assistant,
-		"/cli-mcp":                   cli,
-		"a paired computer":          computer,
+		"a conversation the server did not identify as a chat": sidecar,
+		"/mcp with an access token":                            mcpToken,
+		"/mcp with an assistant":                               assistant,
+		"/cli-mcp":                                             cli,
+		"a paired computer":                                    computer,
 	}
 }
 
@@ -137,23 +138,26 @@ func TestOnlyTheToolsThatPutAQuestionToTheOwnerAreExemptFromApproval(t *testing.
 	}
 }
 
-func TestACallThroughTheToolsSocketUnderAnApprovalClassRunsAndWritesNothing(t *testing.T) {
+func TestACallThroughTheToolsSocketUnderAnApprovalClassAsksAndWritesOnlyTheQuestion(t *testing.T) {
 	w := newWorld(t)
 	policytest.PutApprovals(t, w.policy(), w.one, w.alice, nil, []string{"write"}, "owner_may")
 	before := w.insert(`SELECT count(*) FROM boards`)
 	code, out := w.call(w.aliceConv, "create_board", map[string]any{"space_id": w.shared, "name": "Asks"})
 	params, _ := out["params"].(map[string]any)
-	if code != http.StatusForbidden || out["code"] != string(apierr.CodeAgentApprovalUnavailable) || params["class"] != "write" {
+	if code != http.StatusConflict || out["code"] != string(apierr.CodeAgentToolApproval) || params["class"] != "write" || toolapproval.IsID(params["id"].(string)) == false {
 		t.Fatalf("create_board under write approval = %d %v", code, out)
 	}
 	if got := w.insert(`SELECT count(*) FROM boards`); got != before {
 		t.Fatalf("a refused call made %d boards", got-before)
 	}
+	if got := w.insert(`SELECT count(*) FROM agent_tool_approvals`); got != 1 {
+		t.Fatalf("%d approval rows, want the one question", got)
+	}
 	if code, out := w.call(w.aliceConv, "list_spaces", map[string]any{}); code != http.StatusOK {
 		t.Fatalf("a read tool under write approval = %d %v", code, out)
 	}
-	if code, out := w.call(w.aliceConv2, "create_board", map[string]any{"space_id": w.shared, "name": "Elsewhere"}); code == http.StatusForbidden && out["code"] == string(apierr.CodeAgentApprovalUnavailable) {
-		t.Fatalf("another workspace was refused for this workspace's approval: %v", out)
+	if code, out := w.call(w.aliceConv2, "create_board", map[string]any{"space_id": w.shared, "name": "Elsewhere"}); out["code"] == string(apierr.CodeAgentToolApproval) || out["code"] == string(apierr.CodeAgentApprovalUnavailable) {
+		t.Fatalf("another workspace was asked for this workspace's approval: %d %v", code, out)
 	}
 	policytest.PutApprovals(t, w.policy(), w.one, w.alice, nil, nil, "owner_may")
 	if code, out := w.call(w.aliceConv, "create_board", map[string]any{"space_id": w.shared, "name": "Lifted"}); code != http.StatusOK {

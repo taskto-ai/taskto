@@ -48,7 +48,7 @@ import { requestId, sendMessage, type WhenBusy } from './sendMessage'
 import { useCardPicker } from './useCardPicker'
 import { useMentionSearch } from './useMentionSearch'
 import { useRecentFiles } from './useRecentFiles'
-import { useSkillPicker } from './useSkillPicker'
+import { type SkillContext, useSkillPicker } from './useSkillPicker'
 
 type Mode = 'message' | 'note'
 
@@ -73,6 +73,7 @@ export function Composer({
   sendFirstMessage,
   local,
   agents = [],
+  skillContext,
   people = [],
   sharingOwner,
   canNote = true,
@@ -98,6 +99,7 @@ export function Composer({
   local?: { count: number; chips?: (busy: boolean) => ReactNode }
   sendFirstMessage?: (content: string, id: string, delegate?: boolean) => ReturnType<typeof sendMessage>
   agents?: AgentChoice[]
+  skillContext?: SkillContext
   people?: MentionPerson[]
   sharingOwner?: number
   canNote?: boolean
@@ -185,7 +187,7 @@ export function Composer({
   const [caret, setCaret] = useState<number | null>(null)
   const cursor = noting || off || caret === null || dismissed === text ? null : Math.min(caret, text.length)
   const mention = cursor === null ? null : activeMention(text, cursor)
-  const picker = useSkillPicker(workspace, base, text, cursor)
+  const picker = useSkillPicker(workspace, base, text, cursor, skillContext)
   const cards = useCardPicker(workspace, text, cursor)
   const recent = useRecentFiles(workspace, mention?.query === '')
   const found = useMentionSearch(workspace, mention?.query ?? '', mention !== null)

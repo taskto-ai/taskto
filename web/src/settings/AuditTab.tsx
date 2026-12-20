@@ -87,6 +87,9 @@ export const AUDIT_ACTIONS = [
   'app_data_source_revoked',
   'app_agent_consent_granted',
   'app_agent_consent_revoked',
+  'agent_profile_created',
+  'agent_profile_updated',
+  'agent_profile_removed',
   'skill_created',
   'skill_updated',
   'skill_removed',
@@ -147,6 +150,7 @@ export const AUDIT_ACTIONS = [
   'managed_oauth_credential_set',
   'managed_oauth_credential_cleared',
   'two_factor_cleared',
+  'two_factor_requirement_changed',
 ] as const
 
 export const AUDIT_TARGETS = [
@@ -162,6 +166,7 @@ export const AUDIT_TARGETS = [
   'integration',
   'app_integration_approval',
   'app_data_source_approval',
+  'agent_profile',
   'skill',
   'publication',
   'collection_link',
@@ -236,6 +241,7 @@ export const AUDIT_DETAILS = [
   'enabled',
   'engine',
   'expires',
+  'required',
   'read_conversations',
   'audit_read',
   'events',

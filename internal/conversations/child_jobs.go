@@ -307,6 +307,7 @@ func (s *Service) startChild(ctx context.Context, j schedule.Job, r childRun) (s
 		if choice.Provider != st.Model.Provider || !choice.Has(st.Model.ModelID) {
 			continue
 		}
+		st.parentID = r.parent.Conversation
 		st.Guard = s.childGuard(j, r.id)
 		_, err = s.start(ctx, st)
 		switch {
