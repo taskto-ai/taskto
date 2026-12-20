@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/knowledge"
@@ -76,6 +77,7 @@ type Options struct {
 	Conversations Conversations
 	Worker        Worker
 	Nodes         Nodes
+	Policy        agentpolicy.Admitter
 	Account       func(ctx context.Context, user int64) (cliowner.Account, error)
 	Author        func(ctx context.Context, user int64) (knowledge.Author, error)
 	Limits        cliworker.FileLimits

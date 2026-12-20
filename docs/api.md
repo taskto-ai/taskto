@@ -8543,8 +8543,8 @@ parameter, on choosing a model, on every message sent to a conversation, and whe
 an app, a child conversation or an assistant starts a turn
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
 read refuses. The denied spaces are enforced in the tools that take one space
-(`403` `agent_space_denied`, see below) and not yet elsewhere. A
-[directory group](#agent-policy-groups) can hold a model list of its own, which only narrows the
+(`403` `agent_space_denied`, see below) and in a CLI turn's working folder, which leaves them out, and not yet elsewhere.
+A [directory group](#agent-policy-groups) can hold a model list of its own, which only narrows the
 workspace's.
 
 ### `GET /api/workspaces/{workspace}/agent-policy`
