@@ -255,6 +255,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	for _, name := range applied {
 		slog.Info("applied migration", "name", name)
 	}
+	stopMirror, err := startAuditMirror(ctx, cfg, sqlDB, os.Stdout)
+	if err != nil {
+		return err
+	}
+	defer stopMirror()
 
 	key, err := serverkey.Load(cfg.DataDir)
 	if err != nil {
@@ -441,6 +446,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if pairedComputers != nil {
 		jobTools = pairedComputers.JobTools()
 	}
+	toolApprovals := toolapproval.NewStore(sqlDB, nil)
+	cliAccounts.SetToolApprovals(toolApprovals)
 	tools := agenttools.New(agenttools.Options{
 		Jobs:              jobTools,
 		CLIWorkerMode:     cliAccounts.Mode(),
@@ -449,7 +456,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Knowledge: kb, Search: index, Browser: browsers, Computers: computerFilesOf(pairedComputers),
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
 		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore, Policy: policy,
-		Approvals: toolapproval.NewStore(sqlDB, nil), Activity: activity,
+		Approvals: toolApprovals, Activity: activity,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 	activateNodeTools(cliAccounts, pairedComputers, tools, key)

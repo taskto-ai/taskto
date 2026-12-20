@@ -815,6 +815,7 @@
     "legal_hold_space_changed": "Este não é o espaço compartilhado que você quis indicar: ele foi removido e o número foi usado de novo. Recarregue a lista e tente de novo.",
     "legal_hold_released": "Esta retenção legal já foi liberada.",
     "legal_hold_limit": "Um espaço de trabalho mantém no máximo 200 retenções legais em vigor. Libere uma primeiro.",
+    "legal_hold_in_force": "Há uma retenção legal em vigor neste espaço compartilhado, então as versões antigas e os arquivos fora do controle de versões não podem ser removidos. Peça a um administrador do espaço de trabalho para liberar a retenção primeiro.",
     "space_retention_keep": "Informe os dias como um número inteiro de 1 a 36500.",
     "space_retention_not_shorter": "Um espaço compartilhado só pode manter registros excluídos por menos tempo que o servidor, nunca por mais. Escolha menos dias que o valor do servidor ou limpe a configuração para seguir o servidor.",
     "space_retention_changed": "Esta configuração foi alterada em outro lugar depois que você a abriu. Nada foi salvo. Abra de novo e faça a sua alteração sobre o que é agora.",

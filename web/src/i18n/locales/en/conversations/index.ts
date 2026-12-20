@@ -2,6 +2,7 @@ import { merge } from '../../../merge'
 import accountMessages from './account.json'
 import agentSetupMessages from './agentSetup.json'
 import allowAllMessages from './allowAll.json'
+import approvalMessages from './approval.json'
 import attachMessages from './attach.json'
 import changesMessages from './changes.json'
 import childrenMessages from './children.json'
@@ -65,6 +66,7 @@ export default merge(
   paneMessages,
   permissionsMessages,
   profileMessages,
+  approvalMessages,
   questionMessages,
   reconnectMessages,
   reconnectingMessages,

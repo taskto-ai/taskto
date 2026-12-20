@@ -42,6 +42,9 @@ type PermissionRequest struct {
 	Kind    ActionKind `json:"kind,omitempty"`
 	Input   string     `json:"input,omitempty"`
 	AskedAt time.Time  `json:"asked_at"`
+
+	Class     string     `json:"class,omitempty"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
 var ErrNoPermission = errors.New("no such permission question is waiting")

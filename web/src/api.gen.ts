@@ -1173,6 +1173,10 @@ export type ChatPreview = {
   proof: string
 }
 
+export type CliQuestions = {
+  requests: CliworkerPermissionRequest[]
+}
+
 export type CliaccountsQueueAccount = {
   limits?: CliworkerLimit[]
   connected?: boolean
@@ -1210,6 +1214,18 @@ export type CliworkerLoginInfo = {
   needs_code: boolean
   message?: string
   started_at: string
+}
+
+export type CliworkerPermissionRequest = {
+  id: string
+  turn: string
+  cli: string
+  tool: string
+  kind?: string
+  input?: string
+  asked_at: string
+  class?: string
+  expires_at?: string
 }
 
 export type CollectionLinkCreated = {

@@ -1,5 +1,13 @@
-import { useEffect, useState } from 'react'
-import { api, CLI_PRODUCTS, type CliName, type CliQuestion, type Conversation, errorText } from '../api'
+import { useEffect, useRef, useState } from 'react'
+import {
+  api,
+  CLI_PRODUCTS,
+  type CliName,
+  type CliQuestion,
+  type Conversation,
+  errorText,
+  type CliQuestions as Questions,
+} from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useChanged } from '../memo'
@@ -7,6 +15,7 @@ import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
+import { ToolApprovalCard } from './ToolApprovalCard'
 
 export const QUESTIONS_POLL_MS = 10_000
 
@@ -40,17 +49,18 @@ function questionKind(q: CliQuestion) {
 
 export function useCliQuestions(url: string, trigger: string, running: boolean, enabled: boolean) {
   const questions = useLoad(
-    () => (enabled ? api<{ requests: CliQuestion[] }>(`${url}/cli-permissions`) : Promise.resolve({ requests: [] })),
+    () => (enabled ? api<Questions>(`${url}/cli-permissions`) : Promise.resolve({ requests: [] })),
     [url, enabled],
   )
   const reload = questions.reload
   const triggered = useChanged(trigger)
   if (triggered) reload()
+  const waiting = (questions.data?.requests.length ?? 0) > 0
   useEffect(() => {
-    if (!running || !enabled) return
+    if (!(running || waiting) || !enabled) return
     const timer = window.setInterval(reload, QUESTIONS_POLL_MS)
     return () => window.clearInterval(timer)
-  }, [running, enabled, reload])
+  }, [running, waiting, enabled, reload])
   return questions
 }
 
@@ -83,14 +93,17 @@ export function CliQuestions({
   questions,
 }: {
   url: string
-  cli: CliName
+  cli?: CliName
   questions: ReturnType<typeof useCliQuestions>
 }) {
   const t = useT()
   const reload = questions.reload
   const [busy, setBusy] = useState<{ id: string; allow: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const sending = useRef(false)
   const answer = async (q: CliQuestion, allow: boolean) => {
+    if (sending.current) return
+    sending.current = true
     setBusy({ id: q.id, allow })
     setError(null)
     try {
@@ -98,6 +111,7 @@ export function CliQuestions({
     } catch (e) {
       setError(errorText(e))
     } finally {
+      sending.current = false
       setBusy(null)
       reload()
     }
@@ -107,37 +121,42 @@ export function CliQuestions({
   return (
     <>
       {error && <Notice tone="danger">{error}</Notice>}
-      {list.map((q) => (
-        <section
-          key={q.id}
-          className="ui-chat-question"
-          aria-label={t('conversations.question.label', { cli: CLI_PRODUCTS[cli], tool: q.tool })}
-        >
-          <Notice tone="warning" title={t(`conversations.question.${questionKind(q)}`, { cli: CLI_PRODUCTS[cli] })}>
-            <p>{t('conversations.question.explanation')}</p>
-            <QuestionBody question={q} />
-            <span className="ui-chat-question-actions">
-              <Button
-                size="sm"
-                variant="primary"
-                loading={busy?.id === q.id && busy.allow}
-                disabled={busy?.id === q.id && !busy.allow}
-                onClick={() => answer(q, true)}
-              >
-                {t('conversations.question.allow')}
-              </Button>
-              <Button
-                size="sm"
-                loading={busy?.id === q.id && !busy.allow}
-                disabled={busy?.id === q.id && busy.allow}
-                onClick={() => answer(q, false)}
-              >
-                {t('conversations.question.deny')}
-              </Button>
-            </span>
-          </Notice>
-        </section>
-      ))}
+      {list.map((q) => {
+        if (q.class && q.id.startsWith('ta_'))
+          return <ToolApprovalCard key={q.id} question={q} busy={busy} onAnswer={answer} />
+        if (!cli) return null
+        return (
+          <section
+            key={q.id}
+            className="ui-chat-question"
+            aria-label={t('conversations.question.label', { cli: CLI_PRODUCTS[cli], tool: q.tool })}
+          >
+            <Notice tone="warning" title={t(`conversations.question.${questionKind(q)}`, { cli: CLI_PRODUCTS[cli] })}>
+              <p>{t('conversations.question.explanation')}</p>
+              <QuestionBody question={q} />
+              <span className="ui-chat-question-actions">
+                <Button
+                  size="sm"
+                  variant="primary"
+                  loading={busy?.id === q.id && busy.allow}
+                  disabled={busy?.id === q.id && !busy.allow}
+                  onClick={() => answer(q, true)}
+                >
+                  {t('conversations.question.allow')}
+                </Button>
+                <Button
+                  size="sm"
+                  loading={busy?.id === q.id && !busy.allow}
+                  disabled={busy?.id === q.id && busy.allow}
+                  onClick={() => answer(q, false)}
+                >
+                  {t('conversations.question.deny')}
+                </Button>
+              </span>
+            </Notice>
+          </section>
+        )
+      })}
     </>
   )
 }

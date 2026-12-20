@@ -158,7 +158,8 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	prices.Routes(mux, accounts)
 	budgets.New(sqlDB, prices).Routes(mux, accounts)
 	usageinvoices.New(sqlDB, prices).Routes(mux, accounts)
-	legalholds.New(sqlDB).Routes(mux, accounts)
+	holds := legalholds.New(sqlDB)
+	holds.Routes(mux, accounts)
 	if opts.Auth.Key != nil {
 		serverKeep := retention.Fixed(apps.DefaultDeletedRetention)
 		if opts.ServerSettings != nil {
@@ -347,6 +348,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux.Handle("/", web)
 	if kb != nil {
 		kb.SetAudit(sqlDB)
+		kb.SetLegalHold(func(sp access.Space) (bool, error) {
+			return holds.SpaceInForce(context.Background(), sp.ID, sp.Generation)
+		})
 		uploadScan := uploadscan.New(sqlDB)
 		kb.SetUploadScan(func(ctx context.Context, sp access.Space) (secretscan.Mode, error) {
 			return uploadScan.Mode(ctx, sp.WorkspaceID)
