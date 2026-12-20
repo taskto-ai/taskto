@@ -316,7 +316,9 @@ test('the tab and the events are in the admin language', async () => {
     within(screen.getByRole('table', { name: 'Registro de auditoria' })).getByText('Espaço compartilhado criado'),
   ).toBeTruthy()
   expect(screen.getByText('Espaço compartilhado: Team')).toBeTruthy()
-  expect(within(screen.getByRole('navigation')).getByText('Auditoria')).toBeTruthy()
+  expect(
+    within(screen.getByRole('navigation', { name: 'Admin do espaço de trabalho' })).getByText('Auditoria'),
+  ).toBeTruthy()
   await act(() => setPreferences({ user: null }))
 })
 

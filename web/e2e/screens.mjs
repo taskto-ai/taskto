@@ -266,6 +266,7 @@ export const SETTINGS_HEADINGS = {
   'admin/members': 'Members',
   'admin/spaces': 'Shared spaces',
   'admin/audit': 'Audit log',
+  'admin/legal-holds': 'Legal holds',
   'admin/routines': 'Routines',
   'admin/export': 'Workspace export',
   'admin/providers': 'This workspace’s AI services',

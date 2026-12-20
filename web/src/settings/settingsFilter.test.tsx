@@ -58,7 +58,8 @@ test('a member is offered only the pages they can open, so "email" finds no serv
 test('an admin who is not an operator finds the workspace pages and no server page or setting', () => {
   render(<SettingsPage me={me} workspace={admin} tab="profile" />)
   type('audit')
-  expect(results().map((x) => x.startsWith('Audit log'))).toEqual([true])
+  expect(results().map((x) => x.startsWith('Audit log'))).toEqual([true, false])
+  expect(results()[1]).toMatch(/^Legal holds/)
   type('smtp')
   expect(screen.getByRole('status').textContent).toContain('No settings page matches')
   type('quota')

@@ -18,6 +18,7 @@ export type Tab =
   | 'members'
   | 'spaces'
   | 'audit'
+  | 'legal-holds'
   | 'routines'
   | 'providers'
   | 'integrations'
@@ -198,6 +199,13 @@ export const TABS: readonly TabInfo[] = [
   { tab: 'members', label: 'settings.tabs.members', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'spaces', label: 'settings.tabs.spaces', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'audit', label: 'settings.tabs.audit', area: 'admin', group: 'settings.groups.workspace' },
+  {
+    tab: 'legal-holds',
+    label: 'settings.tabs.legalHolds',
+    area: 'admin',
+    group: 'settings.groups.workspace',
+    parent: 'audit',
+  },
   { tab: 'routines', label: 'settings.tabs.routines', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'export', label: 'settings.tabs.export', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'providers', label: 'settings.scope.workspaceProviders', area: 'admin', group: 'settings.groups.features' },
@@ -329,6 +337,8 @@ export const SUBTAB_LABELS: Partial<Record<Tab, Key>> = {
   voice: 'settings.tabs.voice',
   prices: 'settings.tabs.prices',
   budgets: 'settings.tabs.budgets',
+  audit: 'settings.tabs.auditSubtab',
+  'legal-holds': 'settings.tabs.legalHolds',
   'agent-policy': 'settings.tabs.agentPolicySubtab',
   'agent-activity': 'settings.tabs.agentActivitySubtab',
   password: 'settings.tabs.passwordSubtab',

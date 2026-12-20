@@ -1444,6 +1444,13 @@ export const AGENT_APPROVAL_CLASSES = ['write', 'destructive', 'external', 'brow
 export const agentPolicyPath = (workspace: number) => `${ws(workspace)}/agent-policy`
 export const agentActivityPath = (workspace: number) => `${ws(workspace)}/agent-activity`
 
+export type LegalHold = Gen.LegalHold
+export type LegalHoldList = Gen.LegalHoldList
+export type LegalHoldReleasePreview = Gen.LegalHoldReleasePreview
+export type LegalHoldReceipt = Gen.LegalholdsReceipt
+
+export const legalHoldsPath = (workspace: number) => `${ws(workspace)}/legal-holds`
+
 export type CapacityState = 'measured' | 'stale' | 'unavailable' | 'not_measured'
 export type CapacityFigure = {
   state: CapacityState

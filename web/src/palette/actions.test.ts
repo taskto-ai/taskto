@@ -42,6 +42,7 @@ const workspaceTabs = [
   'members',
   'spaces',
   'audit',
+  'legal-holds',
   'routines',
   'export',
   'providers',
