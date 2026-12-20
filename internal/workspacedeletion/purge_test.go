@@ -31,6 +31,10 @@ type files struct {
 	failures int
 }
 
+type hooks struct {
+	afterFiles func()
+}
+
 func (f *files) StashSpace(sp access.Space) error {
 	if f.failures > 0 {
 		f.failures--
@@ -57,6 +61,7 @@ type world struct {
 	now      time.Time
 	kb       *files
 	folders  *folders
+	hooks    *hooks
 	purger   *workspacedeletion.Purger
 	svc      *workspacedeletion.Service
 	sched    *schedule.Service
@@ -124,12 +129,20 @@ func newWorld(t *testing.T, o options) *world {
 	clock := func() time.Time { return w.now }
 	w.kb = &files{Store: knowledge.New(dir, knowledge.Options{})}
 	w.folders = &folders{}
+	w.hooks = &hooks{}
 	w.sched = schedule.New(d, access.New(d, nil), schedule.Options{Clock: clock})
 	spaces := spacedeletion.NewPurger(spacedeletion.PurgeOptions{
 		DB: d, DataDir: dir, Scheduler: w.sched, Knowledge: w.kb, WorkingFolders: w.folders, Clock: clock, Batch: o.batch, Slice: o.slice,
 	})
 	w.purger = workspacedeletion.NewPurger(workspacedeletion.PurgeOptions{
 		DB: d, DataDir: dir, Scheduler: w.sched, Spaces: spaces, Clock: clock, Batch: o.batch, Slice: o.slice,
+		RemoveAll: func(path string) error {
+			err := os.RemoveAll(path)
+			if w.hooks.afterFiles != nil {
+				w.hooks.afterFiles()
+			}
+			return err
+		},
 	})
 	if err := w.purger.Attach(); err != nil {
 		t.Fatal(err)
@@ -418,6 +431,10 @@ func TestNothingIsPurgedWithoutANewerSuccessfulBackup(t *testing.T) {
 	w.backupAt(requested)
 	if out := w.purge(); out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedBackupPending {
 		t.Fatalf("with a backup at the very request time: %v, %q", out, w.blocked())
+	}
+	w.writeStatus(backup.Status{LastAttempt: requested.Add(-time.Hour), LastSuccess: requested.Add(time.Hour), At: "02:00"})
+	if out := w.purge(); out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedBackupPending {
+		t.Fatalf("with a backup that started before the request and ended after it: %v, %q", out, w.blocked())
 	}
 	w.writeStatus(backup.Status{LastAttempt: w.now, LastSuccess: w.now.Add(-72 * time.Hour), At: "02:00"})
 	if out := w.purge(); out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedBackupPending {
@@ -818,4 +835,100 @@ func TestACancelledOrPurgedRequestGetsNoJob(t *testing.T) {
 	if w.scalar(`SELECT count(*) FROM scheduled_jobs WHERE kind = 'workspace.purge'`) != 0 {
 		t.Fatal("a job was armed")
 	}
+}
+
+func TestAWorkspaceIdUsedAgainUnderAnotherCreationTimeIsNeverPurged(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	released := 0
+	w.folders.onRelease = func(int64) {
+		released++
+		if released == 1 {
+			w.exec(`UPDATE workspaces SET created_at = ? WHERE id = ?`, stamp(w.now.Add(-time.Hour)), w.target)
+		}
+	}
+	if out := w.purge(); out != workspacedeletion.OutcomeEnded {
+		t.Fatalf("outcome = %v", out)
+	}
+	if released != 1 || w.scalar(`SELECT count(*) FROM workspaces WHERE id = ?`, w.target) != 1 {
+		t.Fatalf("%d spaces released, or the workspace is gone", released)
+	}
+	if w.scalar(`SELECT count(*) FROM search_docs WHERE space_id = ?`, w.teamTwo) != 3 {
+		t.Fatal("the second space was touched")
+	}
+	if w.scalar(`SELECT count(*) FROM audit_events WHERE action = 'workspace_purged'`) != 0 {
+		t.Fatal("a purge was recorded")
+	}
+}
+
+func TestAHoldPlacedAfterTheFilesWentKeepsTheWorkspaceRow(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	var hold int64
+	w.hooks.afterFiles = func() {
+		w.hooks.afterFiles = nil
+		hold = w.hold(w.target)
+	}
+	if out := w.purge(); out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedLegalHold {
+		t.Fatalf("outcome %v, blocked %q", out, w.blocked())
+	}
+	if w.scalar(`SELECT count(*) FROM workspaces WHERE id = ?`, w.target) != 1 || w.state() != workspacedeletion.StatePurging {
+		t.Fatalf("the workspace row went under a hold, state %s", w.state())
+	}
+	if w.scalar(`SELECT count(*) FROM audit_events WHERE action = 'workspace_purged'`) != 0 {
+		t.Fatal("a purge was recorded")
+	}
+	w.release(hold)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("after the release: %v", out)
+	}
+	w.assertGone()
+}
+
+func TestASpaceMadeAfterTheSpacesWentIsPurgedBeforeTheWorkspaceRowGoes(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	var late int64
+	w.hooks.afterFiles = func() {
+		w.hooks.afterFiles = nil
+		late = w.shared(w.target, "Late")
+		w.seed(late)
+	}
+	if out := w.purge(); out != workspacedeletion.OutcomeMore {
+		t.Fatalf("outcome = %v", out)
+	}
+	if w.scalar(`SELECT count(*) FROM workspaces WHERE id = ?`, w.target) != 1 || w.scalar(`SELECT count(*) FROM search_docs WHERE space_id = ?`, late) != 3 {
+		t.Fatal("the workspace went with a space that had not been purged")
+	}
+	released := map[int64]bool{}
+	w.folders.onRelease = func(space int64) { released[space] = true }
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if !released[late] {
+		t.Fatal("the late space did not go through the space purge")
+	}
+	w.assertGone()
+}
+
+func TestAPassThatFailsForNoNamedReasonSaysSoAndIsRetried(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.exec(`CREATE TRIGGER refuse_workspace_delete BEFORE DELETE ON workspaces BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	out, err := w.purger.Purge(context.Background(), w.deletion)
+	if err == nil || out != workspacedeletion.OutcomeMore {
+		t.Fatalf("outcome %v, err %v", out, err)
+	}
+	if w.blocked() != workspacedeletion.BlockedPurgeFailed || w.state() != workspacedeletion.StatePurging {
+		t.Fatalf("state %s, blocked %q", w.state(), w.blocked())
+	}
+	w.exec(`DROP TRIGGER refuse_workspace_delete`)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged || w.blocked() != "" {
+		t.Fatalf("outcome %v, blocked %q", out, w.blocked())
+	}
+	w.assertGone()
 }

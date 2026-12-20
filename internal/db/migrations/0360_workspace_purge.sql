@@ -3,7 +3,7 @@
 -- on, and the time of that pass. purge_blocked is NULL while nothing holds the purge back. Only a pending
 -- request has either (a cancelled or purged one keeps the last value it had, and nothing writes it again).
 ALTER TABLE workspace_deletions ADD COLUMN purge_blocked TEXT CHECK (purge_blocked IS NULL OR purge_blocked IN
-    ('legal_hold', 'no_backup_schedule', 'backup_pending', 'backup_unreadable', 'files_not_removed', 'cleanups_pending', 'setup_workspace'));
+    ('legal_hold', 'no_backup_schedule', 'backup_pending', 'backup_unreadable', 'files_not_removed', 'cleanups_pending', 'setup_workspace', 'purge_failed'));
 ALTER TABLE workspace_deletions ADD COLUMN purge_checked_at TEXT CHECK (purge_checked_at IS NULL OR purge_checked_at GLOB
     '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z');
 

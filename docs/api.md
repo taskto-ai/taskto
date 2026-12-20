@@ -9093,13 +9093,16 @@ checks the same gates as [a shared space's purge](#the-purge-of-a-deleted-shared
   (`purge_blocked`: `setup_workspace`) and removes nothing.
 
 `purge_blocked` is one of `legal_hold`, `no_backup_schedule`, `backup_pending`, `backup_unreadable`, `files_not_removed`,
-`cleanups_pending`, `setup_workspace`, or `null` while nothing holds the purge back, and `purge_checked_at` is the time of the
-last pass. Both are only read: they are set by the job, never by a route.
+`cleanups_pending`, `setup_workspace`, `purge_failed`, or `null` while nothing holds the purge back, and `purge_checked_at` is
+the time of the last pass. Both are only read: they are set by the job, never by a route. `purge_failed` means a pass failed
+for a reason none of the others names (the server's log has it); the job keeps trying, and the value goes when a pass goes on.
+The web app shows none of these reasons yet.
 
 The purge removes every shared and private space of the workspace through the shared-space purge (batches of rows, the
 conversations' working folders on a CLI worker, the space's git, LFS and upload files, set aside before the rows go and
 dropped after), then the workspace's directory, and then, in one transaction, records the audit event `workspace_purged`,
-moves the request to `purged` (with `purged_at`) and deletes the workspace row, whose cascade removes the rest of what the
+moves the request to `purged` (with `purged_at`) and deletes the workspace row (only if no space of the workspace is left: one
+made by a request that was in flight when the deletion was requested is purged by the next pass first), whose cascade removes the rest of what the
 workspace owned: members' memberships (not their accounts), invitations, policies, integrations and their sealed secrets,
 budgets, prices, usage, SCIM and directory settings, the legal holds' ledger and the workspace's own audit events. The ledger
 row stays, `purged`. A crash or a failure in any step resumes: each batch is idempotent and the job tries again. Members'

@@ -30,6 +30,7 @@ const (
 	BlockedFilesNotRemoved  = spacedeletion.BlockedFilesNotRemoved
 	BlockedCleanupsPending  = "cleanups_pending"
 	BlockedSetupWorkspace   = "setup_workspace"
+	BlockedPurgeFailed      = "purge_failed"
 )
 
 const (
@@ -55,6 +56,7 @@ var (
 	errHeld       = errors.New("a legal hold is in force in the workspace")
 	errNotPurging = errors.New("the deletion is no longer purging")
 	errSetup      = errors.New("the setup workspace is never purged")
+	errSpaces     = errors.New("a space of the workspace is still there")
 )
 
 type PurgeOptions struct {
@@ -62,6 +64,7 @@ type PurgeOptions struct {
 	DataDir   string
 	Scheduler *schedule.Service
 	Spaces    *spacedeletion.Purger
+	RemoveAll func(string) error
 	Clock     func() time.Time
 	Batch     int
 	Slice     time.Duration
@@ -75,6 +78,9 @@ type Purger struct {
 func NewPurger(o PurgeOptions) *Purger {
 	if o.Clock == nil {
 		o.Clock = time.Now
+	}
+	if o.RemoveAll == nil {
+		o.RemoveAll = os.RemoveAll
 	}
 	if o.Batch <= 0 {
 		o.Batch = defaultBatch
@@ -270,7 +276,7 @@ func (p *Purger) run(ctx context.Context, t purgeRow) (Outcome, error) {
 	guard := p.guard(t)
 	spaces, err := p.spaces(ctx, t.workspace)
 	if err != nil {
-		return OutcomeMore, err
+		return p.stopped(ctx, t, err)
 	}
 	for _, sp := range spaces {
 		done, err := p.o.Spaces.Remove(ctx, sp, guard, deadline)
@@ -297,6 +303,8 @@ func (p *Purger) stopped(ctx context.Context, t purgeRow, err error) (Outcome, e
 		return OutcomeEnded, nil
 	case errors.Is(err, errHeld):
 		return OutcomeBlocked, p.block(ctx, t.id, BlockedLegalHold)
+	case errors.Is(err, errSpaces):
+		return OutcomeMore, nil
 	case errors.Is(err, errSetup):
 		return OutcomeBlocked, p.block(ctx, t.id, BlockedSetupWorkspace)
 	case errors.Is(err, spacedeletion.ErrFilesNotRemoved):
@@ -305,6 +313,13 @@ func (p *Purger) stopped(ctx context.Context, t purgeRow, err error) (Outcome, e
 			return OutcomeMore, errors.Join(err, berr)
 		}
 		return OutcomeBlocked, err
+	}
+	if ctx.Err() != nil {
+		return OutcomeMore, err
+	}
+	slog.Warn("workspace deletion: a pass failed; it is tried again", "deletion", t.id, "err", err)
+	if berr := p.block(ctx, t.id, BlockedPurgeFailed); berr != nil {
+		return OutcomeMore, errors.Join(err, berr)
 	}
 	return OutcomeMore, err
 }
@@ -361,7 +376,7 @@ func (p *Purger) removeFiles(ctx context.Context, t purgeRow, guard spacedeletio
 		return err
 	}
 	dir := filepath.Join(p.o.DataDir, "workspaces", strconv.FormatInt(t.workspace, 10))
-	if err := os.RemoveAll(dir); err != nil {
+	if err := p.o.RemoveAll(dir); err != nil {
 		return errors.Join(spacedeletion.ErrFilesNotRemoved, err)
 	}
 	return nil
@@ -474,6 +489,13 @@ func (p *Purger) finish(ctx context.Context, t purgeRow) error {
 	return p.write(ctx, func(tx *sql.Tx) error {
 		if err := p.check(ctx, tx, t); err != nil {
 			return err
+		}
+		var remain bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM spaces WHERE workspace_id = ?)`, t.workspace).Scan(&remain); err != nil {
+			return err
+		}
+		if remain {
+			return errSpaces
 		}
 		details := audit.Details{}
 		for _, c := range counted {
