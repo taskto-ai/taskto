@@ -361,6 +361,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `doc_name_too_long` | 400 | A file or folder name has at most `max` bytes. |
 | `doc_message_invalid` | 400 | A change's message is one line of at most `max` characters. |
 | `doc_not_utf8` | 400 | The Markdown document `path` isn't UTF-8 text. |
+| `upload_secret_found` | 422 | The workspace blocks uploads that hold a secret, and line `line` of `path` looks like one of kind `kind`. Nothing was written. |
+| `upload_scan_invalid` | 400 | The mode of the upload scan isn't `off`, `warn` or `block`. |
 | `doc_conflict` | 409 | The change conflicts with the space's documents as they are now. |
 | `doc_changed` | 409 | `path` has changed since the version the change was based on. |
 | `doc_deleted` | 409 | `path` was deleted since the version the change was based on. |
@@ -2966,6 +2968,13 @@ memory: how the web app uploads every file other than Markdown, and the way to s
 large one. `base_version`
 and `message` go in the query (`?base_version=…&message=…`), and any other parameter is
 `400`. Markdown sent this way must be UTF-8, as in JSON. The answers are the same.
+
+**Secrets.** When the workspace's [upload scan](#upload-secret-scanning) is `warn`, the
+reply of a document write that found something carries `secret_findings`, a list of
+`{"kind", "line"}` and nothing else: the file is saved, and the web app tells the person. With
+`block`, the write is `422 upload_secret_found` (`params`: `path`, `kind`, `line` of the first
+finding) and nothing is written. The same applies to the copy route, to the agent's document
+writes and to a CLI working folder's save (which reports the refusal's code for that path).
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/copy`
 
@@ -8682,6 +8691,24 @@ without the amount or the engine ([audit log](audit.md)); a refused request reco
 Removes the invoice and answers `204`; `404 usage_invoice_not_found` when there is none (nothing is
 recorded then). Audited the same way, with `cleared` set.
 
+## Upload secret scanning
+
+What a workspace does with a secret found in what is saved to its spaces ([secret-scanning.md](secret-scanning.md)
+lists the kinds and what is not scanned). Both routes are for the workspace's admins, with a browser session (not
+an access token): `403 admin_only` for a member, `403 token_refused` for an access token,
+`404 workspace_not_found` for someone outside the workspace. Replies are never cached.
+
+### `GET /api/workspaces/{workspace}/upload-scan`
+
+`{"mode": "off", "kinds": ["private_key", "aws_access_key", …]}`: `mode` is `off` (the default), `warn` or
+`block`; `kinds` is the closed list of kinds the scan looks for.
+
+### `PUT /api/workspaces/{workspace}/upload-scan`
+
+Body `{"mode": "warn"}`; `400 upload_scan_invalid` for anything but `off`, `warn` or `block`. Answers `200` with the
+reply of the `GET`. A change is audited as `upload_scan_changed` in the same transaction, with the old and the new
+mode ([audit log](audit.md)); saving the mode already set, or a refused request, records nothing.
+
 ## Agent policy
 
 A workspace's agent policy: what its admins deny its agents ([agent-policy.md](agent-policy.md#the-workspace-policy)
@@ -8719,8 +8746,9 @@ workspace's.
 
 `approval_classes` are the tool classes whose calls need the conversation owner's approval (`write`, `destructive`,
 `external`, `browser` or `computer`, never `read`); a class that is also in `denied_classes` is denied. The built-in
-agent's chat asks the conversation's owner (`agent_tool_approval`, below); every other surface refuses such a call with
-`agent_approval_unavailable`.
+agent's chat and a CLI turn on the server's own worker ask the conversation's owner (`agent_tool_approval`, below), and a
+paired computer's tools ask through the node approvals (`node_tool_approval_required`), neither skipped by the
+conversation's `allow_all`; every other surface refuses such a call with `agent_approval_unavailable`.
 
 A workspace with no policy answers `version` 0, empty lists, both switches off, `allow_all` `owner_may` and a null
 `updated_at`. `denied_spaces` lists the spaces that still exist with the generation they had when they were denied.
@@ -8793,13 +8821,13 @@ What the policy refuses when an agent acts is answered with these codes, each tr
   nothing. A policy that can't be read is `500` and runs nothing.
 - `403` `agent_approval_unavailable`, with the `class` as a parameter: a tool call whose class is in the policy's
   `approval_classes`, made through a surface that can't ask the owner for approval: `/mcp` with an access token or an
-  assistant's, a CLI turn's tools, a paired computer's tools, a delegated child's `write_doc`, a routine's or an app's
-  conversation, a child conversation a person adopted, and any call the server can't tell is its owner's own interactive chat. The call runs nothing and writes
+  assistant's, a delegated child's `write_doc`, a routine's or an app's conversation (a CLI turn in one included), a child conversation a person adopted, and any call the server can't tell is its owner's own interactive chat. The call runs nothing and writes
   nothing, and nothing waits. `ask_question`, `request_secret` and the `read` class are never refused with it. The built-in
   agent's chat refuses with it too a call whose arguments can't be shown whole to the owner (more than 16 keys, or a
   path or id cut), since such a call can't be asked about.
 - `409` `agent_tool_approval`, with the `class` and the question's `id` as parameters: the call is of a class in the
-  policy's `approval_classes`, made by the built-in agent in its owner's own chat, and the owner has not approved it. The
+  policy's `approval_classes`, made by the built-in agent in its owner's own chat or by a CLI turn on the server's own worker
+  (`/cli-mcp`, the call's result is an error naming this code), and the owner has not approved it. The
   server made (or found) the one question for exactly this call (the arguments are compared as JSON, so key order and
   spacing don't matter, with the generation of every space they name) and ran nothing. The owner's Allow lets the next
   identical call run exactly once: the retry carries no id, and the server finds and claims the row. An answer lives 20

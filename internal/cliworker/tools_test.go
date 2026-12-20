@@ -254,6 +254,8 @@ func TestTaskToToolsChecked(t *testing.T) {
 		"a short token":          {URL: "http://127.0.0.1:8081/cli-mcp", Token: "short"},
 		"a token with a space":   {URL: "http://127.0.0.1:8081/cli-mcp", Token: "ttm1.has a space.signature"},
 		"a bad tool name":        {URL: "http://127.0.0.1:8081/cli-mcp", Token: tokenA, ReadOnly: []string{"Bash"}},
+		"a bad asked name":       {URL: "http://127.0.0.1:8081/cli-mcp", Token: tokenA, ServerAsks: []string{"Bash"}},
+		"too many asked names":   {URL: "http://127.0.0.1:8081/cli-mcp", Token: tokenA, ServerAsks: make([]string, 201)},
 	} {
 		s := spec("tools-bad", 1, cliworker.Claude, "hello")
 		s.Tools = tools
@@ -321,4 +323,32 @@ func TestTaskToToolsReadOnlyNames(t *testing.T) {
 		t.Error("a turn without tools let one through")
 	}
 
+}
+
+func TestTheHookLeavesAMandatoryToolToTheServerOnly(t *testing.T) {
+	tools := &cliworker.Tools{URL: "http://127.0.0.1:8081/cli-mcp", Token: tokenA, ReadOnly: []string{"read_doc"}, ServerAsks: []string{"write_doc"}}
+	cases := []struct {
+		cli         cliworker.CLI
+		tool, input string
+		want        bool
+	}{
+		{cliworker.Claude, "mcp__taskto__write_doc", `{"space_id":1,"path":"a.md","content":"x"}`, true},
+		{cliworker.Codex, "mcp__taskto__write_doc", `{}`, true},
+		{cliworker.Grok, "taskto__write_doc", `{}`, true},
+		{cliworker.Grok, "use_tool", `{"tool_name":"taskto__write_doc","tool_input":{}}`, true},
+		{cliworker.Claude, "mcp__taskto__delete_doc", `{}`, false},
+		{cliworker.Claude, "mcp__other__write_doc", `{}`, false},
+		{cliworker.Claude, "write_doc", `{}`, false},
+		{cliworker.Claude, "Write", `{"file_path":"a.md"}`, false},
+		{cliworker.Grok, "use_tool", `{"tool_name":"taskto__delete_doc","tool_input":{}}`, false},
+	}
+	for _, c := range cases {
+		if got := cliworker.ToolsReadOnlyForTest(tools, c.cli, c.tool, []byte(c.input)); got != c.want {
+			t.Errorf("%s %s %s: %v, want %v", c.cli, c.tool, c.input, got, c.want)
+		}
+	}
+	plain := &cliworker.Tools{URL: tools.URL, Token: tokenA, ReadOnly: []string{"read_doc"}}
+	if cliworker.ToolsReadOnlyForTest(plain, cliworker.Claude, "mcp__taskto__write_doc", []byte(`{}`)) {
+		t.Error("a turn the server told nothing let write_doc through")
+	}
 }

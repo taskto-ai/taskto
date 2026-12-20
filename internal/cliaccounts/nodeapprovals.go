@@ -66,7 +66,7 @@ func (s *Service) refuseKeptOff(ctx context.Context, caller agenttools.Caller, a
 	return nil
 }
 
-func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name string, args json.RawMessage, approval string) (agenttools.Caller, error) {
+func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name string, args json.RawMessage, approval string, mandatory bool) (agenttools.Caller, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return agenttools.Caller{}, err
@@ -80,7 +80,7 @@ func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name strin
 		return agenttools.Caller{}, err
 	}
 	object, shaped := argumentObject(args)
-	if approval == "" && a.permissions == "allow_all" {
+	if approval == "" && a.permissions == "allow_all" && !mandatory {
 		a.caller.Last = &changeCheck{s: s, c: c}
 		return a.caller, nil
 	}
@@ -106,6 +106,7 @@ func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name strin
 			return agenttools.Caller{}, err
 		}
 		a.caller.Last = &changeCheck{s: s, c: c, approval: approval, hash: hash, targets: targets, args: args}
+		a.caller.Approved = true
 		return a.caller, nil
 	}
 	if name == "delete_doc" && toolapproval.StringMember(args, "base_version") == "" {

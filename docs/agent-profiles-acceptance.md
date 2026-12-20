@@ -106,8 +106,9 @@ as well.
 ## Checks requiring separate evidence
 
 - With an authorized model, ask Sales assistant to quote ten seats without
-  giving a price. It should request the unit price. Supply 12 per seat and check
-  for a subtotal of 120 and no invented terms. Scripted replies cannot establish
+  giving a price. It should request the unit price and currency before quoting.
+  Reply “USD 12 per seat” in the same chat. Check for a subtotal of USD 120
+  and no invented terms. Scripted replies cannot establish
   whether a model follows the instructions.
 - Check legibility and keyboard navigation. Verify that model changes and
   mentions remain independent of the picker.
