@@ -2084,6 +2084,14 @@ for space skills, `space_id`. The server checks current membership and space acc
 each enabled name once in the same order as `read_skill` (personal, then spaces by ID, then
 workspace). The response is uncached. Selecting a skill grants no rights to read it later.
 
+Pass `?conversation={id}` to use the same list as the prompt, `list_skills` and
+`read_skill` for that chat. Only the active owner of a private chat gets choices.
+The standard assistant and profiles with `skills_mode: "all"` use every visible skill.
+With `"selected"`, the server resolves name conflicts first, then keeps only the
+captured IDs and any valid folder pins. An empty selection still allows folder pins.
+A different skill with the same name cannot stand in for a saved one. Changes to
+skill text and access apply on the next read.
+
 The same four routes exist for each owner:
 
 | Owner | Routes | Who |

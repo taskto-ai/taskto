@@ -58,6 +58,27 @@ func Visible(all []Skill) []Skill {
 	return visible
 }
 
+func (s *Store) ForConversation(ctx context.Context, workspace, user, conversation int64) ([]Skill, error) {
+	all, err := s.withFolderSkills(ctx, workspace, user, conversation)
+	if err != nil || conversation == 0 || s.selection == nil {
+		return all, err
+	}
+	ids, private, err := s.selection(ctx, workspace, user, conversation)
+	if err != nil || !private {
+		return nil, err
+	}
+	if ids == nil {
+		return all, nil
+	}
+	selected := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		selected[id] = true
+	}
+	return slices.DeleteFunc(Visible(all), func(sk Skill) bool {
+		return sk.Scope != ScopeFolder && !selected[sk.ID]
+	}), nil
+}
+
 func Find(all []Skill, name string) (Skill, bool) {
 	for _, s := range Visible(all) {
 		if s.Name == name {

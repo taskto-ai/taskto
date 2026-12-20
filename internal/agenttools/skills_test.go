@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/skills"
 )
 
@@ -208,4 +210,79 @@ func (w *world) raw(conv int64, tool string, args any) (int, []byte) {
 	rec := httptest.NewRecorder()
 	w.tools.ServeHTTP(rec, r)
 	return rec.Code, rec.Body.Bytes()
+}
+
+func TestConversationSelectionMatchesPromptListAndDirectSkillReads(t *testing.T) {
+	w := newWorld(t)
+	w.skills.SetConversationSelection(conversations.New(w.db, nil).SelectedSkills)
+	w.skill(skills.ScopeWorkspace, w.alice, w.one, 0, "quote")
+	w.skill(skills.ScopeSpace, w.alice, w.one, w.shared, "team")
+	w.skill(skills.ScopeUser, w.bob, w.one, 0, "personal")
+	w.skill(skills.ScopeUser, w.alice, w.one, 0, "other")
+	quote := w.insert("SELECT id FROM skills WHERE name='quote'")
+	team := w.insert("SELECT id FROM skills WHERE name='team'")
+	other := w.insert("SELECT id FROM skills WHERE name='other'")
+	w.exec(`INSERT INTO conversation_agents(conversation_id,scope,name,title,instructions,skills_mode,skill_ids)
+		VALUES (?,'user','writer','Writer','Voice','selected',json_array(?,?,?))`, w.bobConv, quote, team, other)
+	check := func(want ...string) {
+		t.Helper()
+		index := w.skills.Index(t.Context(), w.one, w.bob, w.bobConv)
+		got := skillNames(w.ok(w.bobConv, "list_skills", map[string]any{}))
+		if !slices.Equal(got, want) {
+			t.Fatalf("listed %v, want %v", got, want)
+		}
+		for _, name := range []string{"quote", "team", "personal", "other"} {
+			has := slices.Contains(want, name)
+			if strings.Contains(index, "- "+name+" (") != has {
+				t.Fatalf("prompt %q, want %v", index, want)
+			}
+			status := http.StatusNotFound
+			if has {
+				status = http.StatusOK
+			}
+			w.status(status, w.bobConv, "read_skill", map[string]string{"name": name})
+		}
+	}
+	check("team", "quote")
+	w.exec("UPDATE skills SET body='Edited guidance' WHERE id=?", team)
+	if got := w.ok(w.bobConv, "read_skill", map[string]string{"name": "team"}); got["body"] != "Edited guidance" {
+		t.Fatal(got)
+	}
+	w.skill(skills.ScopeUser, w.bob, w.one, 0, "quote")
+	check("team")
+	w.exec("DELETE FROM skills WHERE name='quote' AND scope='user'")
+	check("team", "quote")
+	w.exec("UPDATE skills SET enabled=0 WHERE id=?", quote)
+	check("team")
+	w.exec("DELETE FROM skills WHERE id=?", quote)
+	w.skill(skills.ScopeWorkspace, w.alice, w.one, 0, "quote")
+	check("team")
+	w.exec("DELETE FROM space_members WHERE user_id=? AND space_id=?", w.bob, w.shared)
+	check()
+	if got := skillNames(w.ok(w.aliceConv, "list_skills", map[string]any{})); !slices.Equal(got, []string{"other", "team", "quote"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestEmptyAndAllSkillSelectionsWithoutKnowledge(t *testing.T) {
+	w := newWorld(t)
+	w.skills.SetConversationSelection(conversations.New(w.db, nil).SelectedSkills)
+	w.skill(skills.ScopeWorkspace, w.alice, w.one, 0, "house-style")
+	w.exec(`INSERT INTO conversation_agents(conversation_id,scope,name,title,instructions,skills_mode)
+        VALUES (?,'user','sales-assistant','Sales assistant','Voice','selected'),(?,'workspace','sales-assistant','Sales assistant','Voice','all')`, w.aliceConv, w.bobConv)
+	if got := skillNames(w.ok(w.aliceConv, "list_skills", map[string]any{})); len(got) != 0 || w.skills.Index(t.Context(), w.one, w.alice, w.aliceConv) != "" {
+		t.Fatal(got)
+	}
+	w.status(404, w.aliceConv, "read_skill", map[string]string{"name": "house-style"})
+	if got := skillNames(w.ok(w.bobConv, "list_skills", map[string]any{})); !slices.Equal(got, []string{"house-style"}) {
+		t.Fatal(got)
+	}
+	w.ok(w.bobConv, "read_skill", map[string]string{"name": "house-style"})
+	w.exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES (?,?,'viewer')", w.bobConv, w.alice)
+	if got := skillNames(w.ok(w.bobConv, "list_skills", map[string]any{})); len(got) != 0 || w.skills.Index(t.Context(), w.one, w.bob, w.bobConv) != "" {
+		t.Fatal(got)
+	}
+	w.status(404, w.bobConv, "read_skill", map[string]string{"name": "house-style"})
+	w.exec("DELETE FROM conversation_members WHERE conversation_id=?", w.bobConv)
+	w.ok(w.bobConv, "read_skill", map[string]string{"name": "house-style"})
 }

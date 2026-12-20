@@ -91,13 +91,18 @@ var (
 )
 
 type Store struct {
-	kb     *knowledge.Store
-	db     *sql.DB
-	spaces *access.Checker
+	selection func(ctx context.Context, workspace, user, conversation int64) (ids []int64, private bool, err error)
+	kb        *knowledge.Store
+	db        *sql.DB
+	spaces    *access.Checker
 }
 
 func New(db *sql.DB, spaces *access.Checker) *Store {
 	return &Store{db: db, spaces: spaces}
+}
+
+func (s *Store) SetConversationSelection(lookup func(ctx context.Context, workspace, user, conversation int64) ([]int64, bool, error)) {
+	s.selection = lookup
 }
 
 const columns = `id, scope, space_id, name, title, description, body, enabled, origin, updated_at`

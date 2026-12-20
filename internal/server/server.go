@@ -252,6 +252,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	profiles := agentprofiles.New(sqlDB, spaces)
 	profiles.Routes(mux, accounts)
 	skillStore := skills.New(sqlDB, spaces).WithKnowledge(kb)
+	if opts.Conversations != nil {
+		skillStore.SetConversationSelection(opts.Conversations.SelectedSkills)
+	}
 	var connectors *vault.Connectors
 	if opts.Tools != nil {
 		connectors = opts.Tools.Connectors

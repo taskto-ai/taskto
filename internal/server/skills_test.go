@@ -436,3 +436,51 @@ func TestFolderSkillApprovalsAreListedAndRevokedByTheirOwnerAlone(t *testing.T) 
 	}
 	s.refused(s.bob.cookie, http.MethodDelete, one, nil, http.StatusNotFound, "skill_not_found")
 }
+
+func TestAvailableSkillsUseThePrivateChatsSelection(t *testing.T) {
+	s, _ := assistantStack(t)
+	team := s.makeSkill(s.bob.cookie, s.spaceSkills(s.one, s.team, ""), "team-way")
+	s.makeSkill(s.alice.cookie, s.workspaceSkills(s.one, ""), "house-style")
+	draft := agentDraft("writer")
+	draft["skills_mode"], draft["skill_ids"] = "selected", []int64{team}
+	code, profile := s.browser(s.bob.cookie, "POST", personalAgents(s.one), draft)
+	if code != 201 {
+		t.Fatalf("profile: %d %v", code, profile)
+	}
+	chats := fmt.Sprintf("/api/workspaces/%d/conversations", s.one)
+	code, created := s.browser(s.bob.cookie, "POST", chats, map[string]any{"agent_id": profile["id"], "title": "Quotes"})
+	if code != 201 {
+		t.Fatalf("chat: %d %v", code, created)
+	}
+	chat := id(created["id"])
+	if code, _ := s.browser(s.bob.cookie, "DELETE", fmt.Sprintf("%s/%d", personalAgents(s.one), id(profile["id"])), nil); code != 204 {
+		t.Fatalf("delete profile: %d", code)
+	}
+	available := s.mySkills(s.one, "/available")
+	path := fmt.Sprintf("%s?conversation=%d", available, chat)
+	if got := s.skillNames(s.bob.cookie, available); !sameNames(got, "team-way", "house-style") {
+		t.Fatalf("draft: %v", got)
+	}
+	if got := s.skillNames(s.bob.cookie, path); !sameNames(got, "team-way") {
+		t.Fatalf("selection: %v", got)
+	}
+	if got := s.skillNames(s.alice.cookie, path); len(got) != 0 {
+		t.Fatalf("other member: %v", got)
+	}
+	s.exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES (?,?,'viewer')", chat, s.alice.id)
+	for _, cookie := range []string{s.bob.cookie, s.alice.cookie} {
+		if got := s.skillNames(cookie, path); len(got) != 0 {
+			t.Fatalf("shared chat: %v", got)
+		}
+	}
+	s.exec("DELETE FROM conversation_members WHERE conversation_id=?", chat)
+	s.makeSkill(s.bob.cookie, s.mySkills(s.one, ""), "team-way")
+	if got := s.skillNames(s.bob.cookie, path); len(got) != 0 {
+		t.Fatalf("shadowed selection: %v", got)
+	}
+	s.exec("DELETE FROM skills WHERE scope='user' AND user_id=?", s.bob.id)
+	s.exec("DELETE FROM space_members WHERE user_id=? AND space_id=?", s.bob.id, s.team)
+	if got := s.skillNames(s.bob.cookie, path); len(got) != 0 {
+		t.Fatalf("access revoked: %v", got)
+	}
+}

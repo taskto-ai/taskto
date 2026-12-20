@@ -65,6 +65,14 @@ func (s *Service) AgentForTurn(ctx context.Context, workspace, user, conversatio
 	return a, err == nil, err
 }
 
+func (s *Service) SelectedSkills(ctx context.Context, workspace, user, conversation int64) ([]int64, bool, error) {
+	agent, private, err := s.AgentForTurn(ctx, workspace, user, conversation)
+	if err != nil || !private || agent == nil || agent.SkillsMode == "all" {
+		return nil, private, err
+	}
+	return agent.SkillIDs, true, nil
+}
+
 func inheritAgent(ctx context.Context, tx *sql.Tx, parent, child int64) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO conversation_agents
 		(conversation_id, profile_id, scope, space_id, name, title, icon, instructions, skills_mode, skill_ids)
