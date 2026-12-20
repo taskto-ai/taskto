@@ -8898,6 +8898,8 @@ exceeds, that window is cleared in the same transaction (version up by one, an a
 in the space's workspace with `cleared` and `server_shortened`, the operator as actor, and `updated_by` empty), so a later raise of the server's
 value does not bring it back without a new preview. Raising the server's value, or a refused change, clears nothing.
 
+The web app's screen for these routes is Settings → Shared spaces → Manage → Deleted records (`web/src/settings/SpaceRetention.tsx`): it reads the window, previews a shorter one and sends the receipt with the version and the admin's password, and after a `409` it reads the window or the count again before anything is saved.
+
 ## Deleting a shared space
 
 A workspace admin can ask to delete a shared space. A request archives the space and records the date from which a purge
@@ -9091,8 +9093,10 @@ checks the same gates as [a shared space's purge](#the-purge-of-a-deleted-shared
   (`purge_blocked`: `setup_workspace`) and removes nothing.
 
 `purge_blocked` is one of `legal_hold`, `no_backup_schedule`, `backup_pending`, `backup_unreadable`, `files_not_removed`,
-`cleanups_pending`, `setup_workspace`, or `null` while nothing holds the purge back, and `purge_checked_at` is the time of the
-last pass. Both are only read: they are set by the job, never by a route.
+`cleanups_pending`, `setup_workspace`, `purge_failed`, or `null` while nothing holds the purge back, and `purge_checked_at` is
+the time of the last pass. Both are only read: they are set by the job, never by a route. `purge_failed` means a pass failed
+for a reason none of the others names (the server's log has it); the job keeps trying, and the value goes when a pass goes on.
+The web app shows none of these reasons yet.
 
 The purge removes every shared and private space of the workspace through the shared-space purge (batches of rows, the
 conversations' working folders on a CLI worker, the space's git, LFS and upload files, set aside before the rows go and
@@ -9105,7 +9109,8 @@ the purge. A computer's turn of the workspace that has not been confirmed stoppe
 (`purge_blocked`: `cleanups_pending`) until the computer confirms it. The workspace's directory goes next, and then, in
 one transaction, the purge records the audit event `workspace_purged`, queues the agent's providers file to be written
 again without the workspace's provider accounts, moves the request to `purged` (with `purged_at`) and deletes the workspace
-row, whose cascade removes the rest of what the workspace owned: members' memberships (not their accounts), invitations,
+row (only if no space of the workspace is left: one made by a request that was in flight when the deletion was requested is
+purged by the next pass first), whose cascade removes the rest of what the workspace owned: members' memberships (not their accounts), invitations,
 policies, integrations and their sealed secrets, budgets, prices, usage, SCIM and directory settings, the legal holds'
 ledger and what is left of the workspace's own audit events. The ledger row stays, `purged`. A crash or a failure in any
 step resumes: each batch is idempotent and the job tries again. Members' accounts, their sessions, other workspaces and

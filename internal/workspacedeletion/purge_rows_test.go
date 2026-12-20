@@ -272,6 +272,10 @@ func TestWhatWritersAddWhileTheWorkspaceIsSuspendedGoesWithItAndNoAccountDoes(t 
 		w.exec(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 777, 'late')`, w.target, dave)
 	}
 	spaces := w.allSpaces(w.target)
+	if out := w.purge(); out != workspacedeletion.OutcomeMore {
+		t.Fatalf("outcome = %v, a space made by a writer must be purged before the workspace row goes", out)
+	}
+	spaces = w.allSpaces(w.target)
 	if out := w.purge(); out != workspacedeletion.OutcomePurged {
 		t.Fatalf("outcome = %v", out)
 	}
