@@ -83,15 +83,15 @@ func (s *Service) dueAlerts(ctx context.Context, workspace, user int64, now time
 	if len(sent) >= len(thresholds) {
 		return nil, nil
 	}
-	micro, capped, err := capOf(ctx, tx, workspace, user)
-	if err != nil || !capped || micro == 0 {
+	eff, err := effectiveCapOf(ctx, tx, workspace, user)
+	if err != nil || !eff.capped || eff.micro == 0 {
 		return nil, err
 	}
 	spend, err := s.prices.WorkspacePaidMonth(ctx, tx, workspace, user, now)
 	if err != nil {
 		return nil, err
 	}
-	limit := capScaled(micro)
+	limit := capScaled(eff.micro)
 	var due []int64
 	for _, percent := range thresholds {
 		if !sent[percent] && new(big.Int).Mul(spend.Cost, big.NewInt(100)).Cmp(new(big.Int).Mul(limit, big.NewInt(percent))) >= 0 {
