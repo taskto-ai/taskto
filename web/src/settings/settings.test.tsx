@@ -1014,6 +1014,7 @@ const token = (over: Partial<Token>): Token => ({
   expires_at: null,
   last_used_at: null,
   read_conversations: false,
+  audit_read: false,
   scope_revision: 'initial',
   ...over,
 })
@@ -1112,6 +1113,37 @@ test('a new token expires when chosen, and Done hides it', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
   expect(screen.queryByLabelText('New token')).toBeNull()
   expect(document.body.textContent).not.toContain('ttp_fake-test-token')
+})
+
+test('only an admin is offered the audit log scope, and an audit token has no other controls', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': () => ({
+      body: { tokens: [token({ id: 7, name: 'siem', audit_read: true }), token({ id: 8, name: 'plain' })] },
+    }),
+    'POST /api/workspaces/1/tokens': {
+      status: 201,
+      body: { ...token({ audit_read: true }), token: 'ttp_fake-test-token' },
+    },
+  })
+  const { unmount } = render(<SettingsPage me={me} workspace={member} tab="tokens" />)
+  await screen.findByRole('list', { name: 'Your tokens' })
+  fireEvent.click(screen.getByRole('button', { name: 'Create token' }))
+  const memberDialog = await screen.findByRole('dialog', { name: 'New access token' })
+  expect(within(memberDialog).queryByLabelText('Export the audit log')).toBeNull()
+  unmount()
+
+  render(<SettingsPage me={me} workspace={admin} tab="tokens" />)
+  const list = await screen.findByRole('list', { name: 'Your tokens' })
+  expect(within(list).getByText('Audit log only')).toBeTruthy()
+  expect(within(list).getAllByRole('switch', { name: /Read my conversations via MCP/ })).toHaveLength(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Create token' }))
+  const dialog = await screen.findByRole('dialog', { name: 'New access token' })
+  fireEvent.change(within(dialog).getByLabelText('Token name'), { target: { value: 'siem' } })
+  fireEvent.click(within(dialog).getByLabelText('Export the audit log'))
+  expect((within(dialog).getByLabelText('Read my conversations via MCP') as HTMLInputElement).disabled).toBe(true)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create token' }))
+  await screen.findByLabelText('New token')
+  expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toMatchObject([{ name: 'siem', audit_read: true }])
 })
 
 test('conversation reads need confirmation per token and can be disabled immediately', async () => {

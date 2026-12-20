@@ -237,6 +237,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `desk_main` | 400 | The main desk has no name to change and can't be deleted. |
 | `desk_order_invalid` | 400 | An order of desks must list each of the person's named desks exactly once. |
 | `audit_time_invalid` | 400 | The audit log's `from` or `to` is outside the years 1000 to 9999. |
+| `audit_scope_required` | 403 | The audit export was called with an access token that lacks the `audit:read` scope. |
+| `audit_export_rate_limited` | 429 | The workspace exported its audit log 60 times in the last hour; `Retry-After` says when to try again. |
 | `app_migration_required` | 409 | The publish changes the collection in ways stored rows are affected by; `changes` lists them, to acknowledge. |
 | `app_migration_unneeded` | 409 | The publish acknowledges changes it doesn't make; `changes` lists them. |
 | `app_migration_invalid` | 400 | An acknowledgement that is malformed: an unknown `change`, a field that is no name, or one twice. |
@@ -1695,7 +1697,7 @@ The caller's tokens in the workspace, oldest first, expired ones included, witho
 tokens themselves:
 
 ```json
-{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…", "read_conversations": false, "scope_revision": "…"}]}
+{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…", "read_conversations": false, "audit_read": false, "scope_revision": "…"}]}
 ```
 
 `last_used_at` is updated at most once a minute; `null` if never used.
@@ -1707,6 +1709,12 @@ characters, `expires_at` (RFC 3339, in the future) is optional; without it the t
 doesn't expire. `201` with the token as above plus `"token": "ttp_…"`, shown this once:
 the database keeps only its SHA-256. `400` for a missing name or a bad `expires_at`; `409`
 past 50 tokens per member of a workspace.
+
+The optional boolean `audit_read` defaults to false. A token made with it has the `audit:read`
+scope: it may call [the audit export](#get-apiworkspacesworkspaceauditexport) of its workspace and nothing else (every other route,
+MCP included, answers `403 token_refused`), and it is only for an admin (`403 admin_only` to a
+member; `400 bad_request` together with `read_conversations` or `assistant`). Its scope can't be
+changed afterwards, and it stops working while its owner is not an admin of the workspace.
 
 The optional boolean `read_conversations` defaults to false. When enabled it grants
 [conversation reads over MCP](mcp.md#conversation-reads) for the token owner's
@@ -2652,6 +2660,30 @@ name of the workspace, a shared space, a provider account, a shared CLI account 
 about, or if it still exists (matched by its id **and** creation time, since ids are reused;
 `null` otherwise). An access token's or an invite's name is never resolved. `details` are the
 facts the action declares, never free text.
+
+### `GET /api/workspaces/{workspace}/audit/export`
+
+The workspace's events as NDJSON (`Content-Type: application/x-ndjson`), oldest first, one event
+per line, for a log collector or an archive ([exporting the log](audit.md#exporting-the-log)).
+Callers: an admin's browser session, or an access token with the `audit:read` scope made by an
+admin (`POST …/tokens` with `"audit_read": true`). A member is `403 admin_only`; a token without the
+scope is `403 audit_scope_required`; someone who isn't in the workspace, or a token of another
+workspace, is `404 workspace_not_found`; no login is `401`. The workspace is the one in the path
+that the caller administers.
+
+Query, all optional: `action`, `actor`, `target_type`, `from` and `to` as for the log above, and:
+
+| Parameter | What |
+|---|---|
+| `after` | the `id` of the last event received; the response starts with the next one (0 if omitted) |
+
+`cursor` and `limit` aren't taken here (`400 bad_request`). Each line is an object of the log's
+`events` above, with the same fields. A response holds at most 100 000 events; the trailers
+`X-Audit-Last-Id` (the id to pass as `after`) and `X-Audit-More` (`true` when events remain) come
+after the last line, and a response without them was cut off. Ids only go up, so events recorded
+while a collector pulls are in its next pull and nothing repeats or is skipped. At most 60 exports
+an hour per workspace (`429 audit_export_rate_limited`, `Retry-After`). Each export is recorded as
+`audit_exported` with counts only; a refused request records nothing.
 
 ## Document comments
 
