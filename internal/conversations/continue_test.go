@@ -296,7 +296,7 @@ func TestAnArchiveWaitsForAContinueThatPassedItsCheck(t *testing.T) {
 	owner, ws := e.setup()
 	c := owner.create(ws, nil)
 	archived := make(chan struct{})
-	e.rt.onContinue = func() {
+	e.rt.setOnContinue(func() {
 		go func() {
 			owner.expect(http.StatusOK, http.MethodPatch, path(ws, fmt.Sprintf("/%d", c.ID)), map[string]any{"archived": true})
 			close(archived)
@@ -306,7 +306,7 @@ func TestAnArchiveWaitsForAContinueThatPassedItsCheck(t *testing.T) {
 			t.Error("an archive finished while a continue that had passed its archive check was still being admitted")
 		case <-time.After(300 * time.Millisecond):
 		}
-	}
+	})
 	owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("script", "script-1", 7))
 	waitFor(t, "the archive to finish after the continue", func() bool {
 		select {
@@ -500,10 +500,10 @@ func TestAMentionWaitsForAContinueBeingAdmitted(t *testing.T) {
 	c := owner.create(ws, nil)
 
 	admitting, release := make(chan struct{}), make(chan struct{})
-	e.rt.onContinue = func() {
+	e.rt.setOnContinue(func() {
 		close(admitting)
 		<-release
-	}
+	})
 	continued := make(chan int, 1)
 	go func() {
 		continued <- owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7)).Code
@@ -757,7 +757,7 @@ func TestAContinueIsRefusedWhenTheModelChangedAfterItWasRead(t *testing.T) {
 	c := owner.create(ws, nil)
 	other := agentrt.ModelRef{Provider: "cli-codex", ModelID: "default"}
 	e.rt.mu.Lock()
-	e.rt.onContinue = e.otherWriterSetsModel(c, other)
+	e.rt.setOnContinue(e.otherWriterSetsModel(c, other))
 	e.rt.mu.Unlock()
 
 	rec := owner.do(http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", c.ID)), e.continueBody("backup", "b-1", 7))

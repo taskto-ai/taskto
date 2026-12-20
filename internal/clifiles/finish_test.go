@@ -320,6 +320,45 @@ func TestReleaseWithoutSavingDropsTheEditsAndTheFolder(t *testing.T) {
 	}
 }
 
+func TestReleaseSpaceRemovesEveryFolderHoldingACopyOfThatSpaceAndNoOther(t *testing.T) {
+	w := newWorld(t, nil)
+	w.put(w.alice, w.team, "a.md", "a")
+	w.put(w.alice, w.reports, "r.md", "r")
+	w.seed(w.alice, w.team, "Team")
+	other := w.conversation(w.alice)
+	first := w.conv
+	w.conv = other
+	w.seed(w.alice, w.reports, "Reports")
+	w.conv = first
+	if err := w.svc.ReleaseSpace(bg, w.team, w.space(w.alice, w.team).Generation); err != nil {
+		t.Fatal(err)
+	}
+	if w.rowCount(first) != 0 || len(w.fw.paths(first)) != 0 {
+		t.Fatal("the folder with a copy of the space was kept")
+	}
+	if n := w.scalar(`SELECT count(*) FROM cli_file_manifest WHERE copy_id NOT IN (SELECT id FROM cli_file_copies)`); n != 0 {
+		t.Fatalf("%d manifest rows left", n)
+	}
+	if w.rowCount(other) != 1 || len(w.fw.paths(other)) == 0 {
+		t.Fatal("a folder with no copy of the space was released")
+	}
+	if len(w.fw.removed) != 1 || w.fw.removed[0] != first {
+		t.Fatalf("removed = %v", w.fw.removed)
+	}
+	if err := w.svc.ReleaseSpace(bg, w.team, w.space(w.alice, w.team).Generation); err != nil {
+		t.Fatalf("a second release failed: %v", err)
+	}
+}
+
+func (w *world) scalar(q string, args ...any) int {
+	w.t.Helper()
+	var n int
+	if err := w.db.QueryRow(q, args...).Scan(&n); err != nil {
+		w.t.Fatal(err)
+	}
+	return n
+}
+
 func TestAWriteLostBetweenTheCollectAndTheSaveIsRefusedAsReadOnly(t *testing.T) {
 	w := newWorld(t, nil)
 	w.put(w.alice, w.team, "a.md", "a")

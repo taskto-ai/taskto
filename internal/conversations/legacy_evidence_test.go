@@ -270,14 +270,14 @@ func TestAConversationThatGrewWhileItWasScannedStaysPending(t *testing.T) {
 	l := newLegacyEnv(t, legacyQuestion(1), legacyReply(2, earlyAnswer))
 	agent := l.current.agentIDForTest(t, l.env)
 	var reads atomic.Int64
-	l.rt.onRead = func(op string) {
+	l.rt.setOnRead(func(op string) {
 		if op != "entries" || reads.Add(1) != 2 {
 			return
 		}
 		l.rt.mu.Lock()
 		defer l.rt.mu.Unlock()
 		l.rt.rawEntries[agent] = append(l.rt.rawEntries[agent], json.RawMessage(resultEntry(3, "f1", "read_file")))
-	}
+	})
 	l.classify()
 	if scan, marked, _ := l.state(); !scan || marked {
 		t.Fatalf("a history that grew during the scan = scan %v, marked %v; want it still pending", scan, marked)
@@ -338,7 +338,7 @@ func TestTheShareAvailabilityReadWritesNothingAndStaysCautiousWhileBusy(t *testi
 
 func gateFreeDuring(rt *fakeRuntime, svc *Service, conversation int64) *atomic.Bool {
 	var free atomic.Bool
-	rt.onRead = func(op string) {
+	rt.setOnRead(func(op string) {
 		var pending bool
 		if op != "entries" || svc.db.QueryRow(`SELECT owner_only_scan = 1 FROM conversations WHERE id = ?`, conversation).Scan(&pending) != nil || !pending {
 			return
@@ -349,7 +349,7 @@ func gateFreeDuring(rt *fakeRuntime, svc *Service, conversation int64) *atomic.B
 			release()
 			free.Store(true)
 		}
-	}
+	})
 	return &free
 }
 
