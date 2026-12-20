@@ -82,6 +82,12 @@ const toolbarRows = (page) =>
     const sendRow = rows.find((row) => row.items.some((item) => item.el.classList.contains('ui-chat-send')))
     return {
       rows: rows.length,
+      touchTargets: buttons.every(({ rect }) => rect.width >= 44 && rect.height >= 44),
+      overlap: rows.some(({ items }) =>
+        items.some(({ rect }, i) =>
+          items.slice(i + 1).some(({ rect: other }) => rect.left < other.right && other.left < rect.right),
+        ),
+      ),
       sendRowSize: sendRow.items.length,
       sendGapToEnd: box.right - send.right,
       sendInside: send.right <= box.right + 0.5 && send.left >= box.left - 0.5,
@@ -96,12 +102,25 @@ for (const width of [320, 360, 393, 412]) {
       await openConversation(s, { width, height: 800 })
       assert.ok(await s.page.evaluate(() => matchMedia('(pointer: coarse)').matches), 'the touch controls are used')
       const m = await toolbarRows(s.page)
+      assert.ok(m.touchTargets, 'each toolbar button has a 44px touch target')
+      assert.equal(m.overlap, false, 'adjacent toolbar buttons overlap')
       assert.ok(m.sendInside, 'Send is inside the chat box')
       assert.ok(m.sendGapToEnd <= 12, `Send is ${m.sendGapToEnd}px from the end of the chat box`)
       assert.ok(m.sendRowSize >= 3, `Send shares its row with ${m.sendRowSize - 1} other control(s)`)
       assert.ok(m.rows <= (width >= 393 ? 1 : 2), `${m.rows} toolbar rows at ${width}px`)
       assert.equal(m.overflow, 0, 'the page scrolls sideways')
       if (width === 393) {
+        const agent = 'Choose an agent for a new chat'
+        await s.page.getByRole('button', { name: agent }).tap()
+        const agents = s.page.getByRole('dialog', { name: agent })
+        await agents.waitFor()
+        await s.page.keyboard.press('Escape')
+        await agents.waitFor({ state: 'hidden' })
+        await s.page.getByRole('button', { name: 'Model' }).tap()
+        const models = s.page.getByRole('menu')
+        await models.waitFor()
+        await s.page.keyboard.press('Escape')
+        await models.waitFor({ state: 'hidden' })
         const attach = s.page.getByRole('button', { name: 'Attach files' })
         await attach.tap()
         const picker = s.page.getByRole('dialog', { name: 'Attach from My files' })

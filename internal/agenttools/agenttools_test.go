@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentpolicy"
@@ -27,6 +29,7 @@ import (
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/toolapproval"
 )
 
 type world struct {
@@ -44,6 +47,8 @@ type world struct {
 	aliceConv, bobConv         int64
 	aliceConv2                 int64
 	alicePersonal, bobPersonal int64
+	approvals                  *toolapproval.Store
+	clock                      *atomic.Int64
 }
 
 func newWorld(t *testing.T) *world {
@@ -79,10 +84,13 @@ func newWorldWith(t *testing.T, searchOpts search.Options, storeOpts ...func(*sq
 	for _, o := range storeOpts {
 		o(sqlDB, recordStore)
 	}
-	w := &world{t: t, db: sqlDB, kb: kb, apps: appSvc, skills: skillStore, routines: routineSvc, tools: New(Options{
+	clock := &atomic.Int64{}
+	clock.Store(time.Now().UnixMilli())
+	approvals := toolapproval.NewStore(sqlDB, func() time.Time { return time.UnixMilli(clock.Load()) })
+	w := &world{t: t, db: sqlDB, kb: kb, apps: appSvc, skills: skillStore, routines: routineSvc, approvals: approvals, clock: clock, tools: New(Options{
 		DB: sqlDB, Key: key, Access: checker, Boards: boards.New(sqlDB, checker), Apps: appSvc,
 		Knowledge: kb, Search: index, Integrations: integrations.NewStore(sqlDB, key), Skills: skillStore, Routines: routineSvc,
-		RecordStore: recordStore, Policy: agentpolicy.New(sqlDB),
+		RecordStore: recordStore, Policy: agentpolicy.New(sqlDB), Approvals: approvals,
 	})}
 	w.alice = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('alice@example.com', 'Alice', 'x') RETURNING id`)
 	w.bob = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)

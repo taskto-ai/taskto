@@ -21,8 +21,8 @@ Each event is one row of `audit_events` (`internal/db/migrations/0036_audit_even
 | `actor_kind` | `user` for an event a person (or an anonymous attempt) caused, `provisioning` for one a directory sync caused ([SCIM](scim.md#audit-actions)): the provisioning client is no person, so such an event has no `actor_id`, and the web app shows it as made by the identity provider's provisioning |
 | `actor_deleted`, `target_deleted` | 1 when the actor's account, or the account the event is about, was [deleted](#deleted-accounts) |
 | `action` | a stable snake_case code, from the table below |
-| `target_type`, `target_id`, `target_created_at` | what it was done to: a `user`, `invite`, `space`, `conversation`, `access_token`, `provider_account`, `shared_cli_account`, `integration`, `skill`, `organization` or `workspace`, and when that object was created (see below) |
-| `details` | a small JSON of facts the action declares: a role before and after, the names of the fields that changed, a provider's host. Never a name or other text a person typed (a skill's `name` is the one exception: the identifier that says which skill, recorded as the person gave it; its title, description and instructions are never recorded) |
+| `target_type`, `target_id`, `target_created_at` | what it was done to: a `user`, `invite`, `space`, `conversation`, `access_token`, `provider_account`, `shared_cli_account`, `agent_profile`, `integration`, `skill`, `organization` or `workspace`, and when that object was created (see below) |
+| `details` | a small JSON of facts the action declares: a role before and after, the names of the fields that changed, a provider's host. For shared skills and team or company agent profiles, the log includes the short name. It omits titles, descriptions and instructions. |
 | `client_addr` | the address the request came from, found as the login limits find it (the direct peer, or the client behind a [trusted proxy](install.md)); empty for an event with no request |
 
 A workspace's events are deleted with it. An index serves the log of one workspace, newest
@@ -59,6 +59,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `two_factor_disabled` | a user turns it off, with their password and a code | | user | |
 | `two_factor_recovery_codes_replaced` | a user makes new recovery codes | | user | |
 | `two_factor_cleared` | an admin clears a member's, who lost both their app and their recovery codes | the admin's | the member | |
+| `two_factor_requirement_changed` | an admin turns a workspace's [two-factor requirement](api.md#put-apiworkspacesworkspacetwo-factor-requirement) on or off (a request that changes nothing records nothing) | the workspace | workspace | `required` |
 | `password_reset_requested` | someone asked for a reset link by email from the login page, and an account with a password has the address (an address no account has records nothing, so the log can't be filled from outside) | | user | `emailed`: whether the SMTP server took the message (no actor, since whoever asked isn't known to be the account's owner) |
 | `sso_login_succeeded` | a single sign-on login | | user | `provider` |
 | `sso_login_failed` | a refused single sign-on login | | | `provider`, `reason` |
@@ -127,6 +128,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `app_data_source_revoked` | an admin withdraws an approval | the workspace | app data source approval | `kind`, `app_id` |
 | `app_agent_consent_granted` | a person lets an app start agent turns for them, or changes the model (the consent is the caller's own) | the workspace | the person | `app_id` (never the model's name) |
 | `app_agent_consent_revoked` | a person withdraws that consent (revoking one that doesn't exist records nothing) | the workspace | the person | `app_id` |
+| `agent_profile_created`, `agent_profile_updated`, `agent_profile_removed` | A team or company agent is saved, changed or removed. Personal changes stay private. | the profile's | agent_profile | `scope`, `name` and the names of changed `fields` on update. No guidance or skill IDs. |
 | `skill_created`, `skill_updated`, `skill_removed` | a skill of a shared space or of the workspace is made, changed or removed ([skills](skills.md)): they change what the agent is told for other people. A person's own skills, which change nobody else's access, record nothing | the skill's | skill | `scope` (`space` or `workspace`), `space_id` (a space's), `name`; `fields` on an update (`name`, `title`, `description`, `body`, `enabled`: which changed, never the text) |
 | `publication_created`, `publication_updated`, `publication_revoked` | a document or an app's form is published to a link, a document's snapshot taken again, or the link withdrawn, by a writer of the space or an admin ([publishing](publishing.md)): they make text readable or a form usable outside the workspace, or stop that | the publication's | publication | `kind` (`document` or `app_form`), `access` (`public`, `password` or `team`), `space_id`; never the title, the document's name, the form's app or screen, or the link |
 | `collection_link_created`, `collection_link_revoked` | a writer of the space makes a public link to a record collection, or its maker or an admin revokes it ([record store](record-store.md#public-links)): it makes records readable outside the workspace, or stops that | the space's | collection_link | `space_id`, `app` (whether the collection is an app's); never the collection's name, the filter, the fields, the title or the link |
@@ -153,12 +155,15 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `agent_policy_changed` | a workspace admin changes the workspace's agent policy ([policy](agent-policy.md#the-workspace-policy), [API](api.md#agent-policy)); saving what is already there records nothing | the workspace | workspace | `version` (the new one), `fields` (which of `denied_classes`, `approval_classes`, `allowed_models`, `deny_personal_providers`, `deny_personal_cli_logins`, `allow_all`, `denied_spaces` changed), and the new value of each: the denied classes, the allow-everything limit and the two switches as they are, and for the models and the spaces only how many there are, and for the approval classes only that the field changed, never their names or ids |
 | `agent_policy_group_changed` | a workspace admin sets, changes or clears a directory group's own model list in the agent policy ([policy](agent-policy.md#group-model-lists), [API](api.md#agent-policy-groups)); saving what is already there, or clearing a group with no list, records nothing | the workspace | scim_group | `models` (how many names the list now has), `cleared` (whether the list was removed); never a model name or the group's name |
 
-The names a person gives things (a token's, a space's, a shared account's label, an integration's name, a model's) are
-not recorded: they are free text, and people paste secrets into such boxes. The one exception is a skill's `name`, the
-identifier that says which skill an event is about. It is recorded as stored: as the person typed it, after leading and trailing spaces and tabs are trimmed. Its pattern (a lowercase letter,
-then lowercase letters, digits and hyphens, 2 to 40 characters) limits its syntax and does not detect a secret: a value of
-that shape, such as a token in hexadecimal, is accepted and kept in the log, so a skill's name must never hold a secret. A skill's title is never recorded or shown in the log, since it can be that of a space the reader may not open. The target's id
-says which object it was, and `fields` says what about it changed.
+The log omits free-form labels such as the names of spaces, tokens and models.
+It records the stored short name (`name`) of a shared skill or a team or company agent
+profile. Personal skills and profiles produce no audit event. Titles, descriptions and
+instructions stay out of the log.
+
+Never put secrets in these short names. Each identifier starts with a lowercase letter
+and contains 2 to 40 lowercase letters, digits or hyphens. A secret that fits this pattern
+can still appear in the log. The target ID identifies the object and `fields` lists
+what changed.
 
 Notes:
 
@@ -253,10 +258,9 @@ The code makes the details narrow, so a future change can't leak by accident:
   tag such as an SSO provider's id or a reason code). `audit.Record` refuses an action without a
   schema, a detail the action doesn't declare, or a value of another type or that doesn't match.
   It fails, and its change is rolled back, so the mistake shows in the tests.
-- No detail is free text. The values of the pattern-checked kinds are ones a person doesn't
-  type freely (an address and a host pass their patterns; a pasted token doesn't), or come from the
-  code or the operator. A name a person types is never a detail, except a skill's `name`, which the schema checks
-  against the pattern of a skill's identifier. The pattern limits the name's syntax; it doesn't keep a secret out of it.
+- Details exclude free text. The schema validates the short names of shared skills and
+  shared agent profiles against the identifier pattern. This check limits syntax and
+  cannot detect secrets.
 - A detail named like a secret (`password`, `token`, `key`, `secret`, `hash`, `link`, `cookie`,
   `session`…) must be a boolean, and a test checks every schema for it.
 - Tests run each family's flow with known secret values and check that none of them is in any
@@ -299,8 +303,8 @@ is an event, `server_setting_changed`, with the old and the new number.
   user there, and the server puts the address there for every request. Pass `Actor` when the
   actor isn't the request's user (accepting an invite as a new account).
 - For an event with no transaction, use `audit.Log`, which logs a failure and returns nothing.
-- Add the code to `internal/audit/actions.go`, its details to `internal/audit/schema.go` (fixed
-  and typed; never a name or other text a person typed, but a skill's `name`, an identifier recorded as stored, trimmed of leading and trailing spaces and tabs), and a test that does the action, checks the
+- Add the code to `internal/audit/actions.go`, its fixed, typed details to
+  `internal/audit/schema.go` and a test that does the action, checks the
   row (actor, workspace, target, details), checks that a refused request records nothing, and,
   if the action handles a secret, runs `audittest.NoSecrets`. Add it to the table above.
 - An action that deletes its target passes `TargetCreated` from the delete's `RETURNING

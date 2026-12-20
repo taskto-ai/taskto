@@ -21,6 +21,7 @@ const (
 	TwoFactorDisabled              = "two_factor_disabled"
 	TwoFactorRecoveryCodesReplaced = "two_factor_recovery_codes_replaced"
 	TwoFactorCleared               = "two_factor_cleared"
+	TwoFactorRequirementChanged    = "two_factor_requirement_changed"
 
 	SSOLoginSucceeded = "sso_login_succeeded"
 	SSOLoginFailed    = "sso_login_failed"
@@ -126,6 +127,10 @@ const (
 	AppAgentConsentGranted = "app_agent_consent_granted"
 	AppAgentConsentRevoked = "app_agent_consent_revoked"
 
+	AgentProfileCreated = "agent_profile_created"
+	AgentProfileUpdated = "agent_profile_updated"
+	AgentProfileRemoved = "agent_profile_removed"
+
 	SkillCreated = "skill_created"
 	SkillUpdated = "skill_updated"
 	SkillRemoved = "skill_removed"
@@ -207,6 +212,7 @@ const (
 	TargetAppIntegration = "app_integration_approval"
 	TargetAppDataSource  = "app_data_source_approval"
 	TargetConversation   = "conversation"
+	TargetAgentProfile   = "agent_profile"
 	TargetSkill          = "skill"
 	TargetPublication    = "publication"
 	TargetCollectionLink = "collection_link"

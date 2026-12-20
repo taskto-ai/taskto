@@ -10,6 +10,7 @@ import (
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentprivate"
+	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/backup"
@@ -274,6 +275,10 @@ func Roots() []Root {
 		root[vault.List]("VaultList"),
 		root[vault.Entry]("VaultEntry"),
 
+		root[agentprofiles.Profile]("AgentProfile"),
+		root[agentprofiles.ProfileList]("AgentProfileList"),
+		root[agentprofiles.AvailableAgent]("AvailableAgent"),
+		root[agentprofiles.AvailableAgents]("AvailableAgents"),
 		root[skills.AvailableSkills]("AvailableSkills"),
 		root[skills.AvailableSkill]("AvailableSkill"),
 		root[skills.Skill]("Skill"),

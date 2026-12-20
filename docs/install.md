@@ -1944,6 +1944,11 @@ installed with [deploy/INSTALL.md](../deploy/INSTALL.md) upgrades itself every n
 ([Automatic updates](#automatic-updates)); when an upgrade fails after the new server has
 started, it stops and tells you, and the way back is the by-hand one that follows.
 
+**Saved chat profiles.** Migration 0329 marks the first server that enforces each chat’s
+saved skill selection. A binary that only knows the profile tables in 0328 refuses this
+database. Restore the matching pre-upgrade backup for a rollback. Removing the migration
+record would let the older server offer skills the owner excluded.
+
 **CLI sign-ins after the upgrade to account homes.** From the version in which the CLI worker keeps
 each account's files in a home of its own ([Upgrading to account homes](#upgrading-to-account-homes)),
 a container worker no longer hands over a directory it made before: nothing can tell an upgrade

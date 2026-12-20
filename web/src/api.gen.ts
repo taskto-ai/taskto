@@ -81,6 +81,25 @@ export type AgentPrivateMarkList = {
   paths: AgentPrivateMark[]
 }
 
+export type AgentProfile = {
+  id: number
+  scope: string
+  space_id?: number
+  name: string
+  title: string
+  icon: string
+  description: string
+  instructions: string
+  skills_mode: string
+  skill_ids: number[]
+  enabled: boolean
+  updated_at: string
+}
+
+export type AgentProfileList = {
+  agents: AgentProfile[]
+}
+
 export type AgentactivityApprovalCount = {
   class: string
   asked: number
@@ -88,6 +107,7 @@ export type AgentactivityApprovalCount = {
   denied: number
   expired: number
   unavailable: number
+  busy: number
 }
 
 export type AgentactivityDay = {
@@ -852,6 +872,21 @@ export type AuthUser = {
   name: string
 }
 
+export type AvailableAgent = {
+  id: number
+  name: string
+  title: string
+  icon: string
+  description: string
+  scope: string
+  space_id?: number
+  space_name?: string
+}
+
+export type AvailableAgents = {
+  agents: AvailableAgent[]
+}
+
 export type AvailableApp = {
   space_id: number
   space_name: string
@@ -1235,6 +1270,7 @@ export type ContinueModels = {
 }
 
 export type Conversation = {
+  agent?: ConversationsConversationAgent
   id: number
   workspace_id: number
   title: string
@@ -1252,6 +1288,7 @@ export type Conversation = {
 }
 
 export type ConversationDetail = {
+  agent?: ConversationsConversationAgent
   id: number
   workspace_id: number
   title: string
@@ -1282,6 +1319,7 @@ export type ConversationFamily = {
 
 export type ConversationListItem = {
   parent_id?: number
+  agent?: ConversationsConversationAgent
   id: number
   workspace_id: number
   title: string
@@ -1363,6 +1401,18 @@ export type ConversationsChildStatus = {
   question?: ConversationsChildQuestion
   files?: string[]
   disposition?: string
+}
+
+export type ConversationsConversationAgent = {
+  id?: number
+  name: string
+  title: string
+  icon: string
+  scope: string
+  space_id?: number
+  instructions?: string
+  skills_mode?: string
+  skill_ids?: number[]
 }
 
 export type ConversationsLinkSkip = {
@@ -3149,6 +3199,8 @@ export type Workspace = {
   name: string
   role: string
   locale: string
+  require_two_factor: boolean
+  two_factor_enrolment_required: boolean
 }
 
 export type WorkspaceDirectory = {

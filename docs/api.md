@@ -171,6 +171,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_folder_changed` | 409 | The computer offers the folder in another mode than the one the person confirmed. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
 | `two_factor_clear_elsewhere` | 403 | The member also belongs to a workspace the caller doesn't administer. |
+| `two_factor_enrolment_required` | 403 | The workspace [requires two-factor login](#put-apiworkspacesworkspacetwo-factor-requirement) and the caller, or the access token's owner, signed in with a password and has none on. The enrolment routes and sign-out still work. |
+| `two_factor_requirement_self` | 409 | An admin who signs in with a password and has no two-factor login on asked to turn the requirement on: they would lock themselves out. |
 | `too_many_resets` | 429 | Too many reset emails asked for from this address or for this email, or the server is busy taking in requests for them; `Retry-After` says when to try again. |
 | `too_many_invite_emails` | 429 | Too many invitations emailed by the admin, or to the address, lately; `Retry-After` says when to try again. |
 | `password_login_disabled` | 403 | Passwords are turned off on this server ([sso.md](sso.md#turning-passwords-off)): logging in, a new account with a password, making a reset link and using one answer this. |
@@ -602,6 +604,15 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `vault_name_taken` | 409 | You already have a personal key with this name in this workspace. |
 | `credential_in_message` | 400 | A message or note holds what looks certainly like a credential (a provider's key, a private key's header, a signed token, a bearer or basic header, or a long labeled secret). Nothing was sent: save the value as a personal key and refer to its name. |
 | `credential_in_query` | 400 | A search query holds what looks certainly like a credential: it is neither run nor sent to an embeddings model. |
+| `agent_profile_name_invalid` | 400 | Start with a lowercase letter. Use 2 to 40 lowercase letters, digits or hyphens. |
+| `agent_profile_name_taken` | 409 | An agent here already uses this short name. |
+| `agent_profile_title_length` | 400 | Enter an agent title of 1 to 100 characters on one line. |
+| `agent_profile_description_length` | 400 | Describe the agent in 1 to 300 characters on one line. |
+| `agent_profile_icon_invalid` | 400 | Choose an icon from the list. |
+| `agent_profile_instructions_invalid` | 400 | Use up to 16 KiB of text without control characters other than tabs and line breaks. |
+| `agent_profile_skills_invalid` | 400 | Choose available skills that this agent can use. Select each skill only once. |
+| `too_many_agent_profiles` | 409 | You can save up to 100 agents here. Remove one first. |
+| `agent_profile_not_found` | 404 | The agent is missing, hidden or unavailable for selection. |
 | `skill_not_found` | 404 | No such skill of this owner (a person's own, a space's or the workspace's): another owner's skill, or one of another workspace, is the same `404`. |
 | `skill_name_invalid` | 400 | A skill's `name` isn't a lowercase letter followed by 1 to 39 lowercase letters, digits or hyphens. |
 | `skill_name_taken` | 409 | The owner has a skill of that name already. |
@@ -1350,6 +1361,36 @@ belongs to (`403 two_factor_clear_elsewhere`), and can't use it on their own acc
 (`400 two_factor_clear_own`). `404` if the user isn't a member of the workspace;
 `409 two_factor_not_on` if the member has none. `204`.
 
+### `PUT /api/workspaces/{workspace}/two-factor-requirement`
+
+Admin only, a browser session only (an access token is `403 token_refused`). `{"required": true}`
+or `{"required": false}` and nothing else; it answers `200` with the workspace as `GET /api/me`
+lists it, with `require_two_factor` set. It is off by default, so a workspace that never turns it on is
+unchanged. A request that changes nothing is `200` and records nothing.
+
+While it is on, a member **whose session is a password session** (every session is, except one a
+provider's sign-in made; one of unknown origin counts as a password session) **and who has no
+two-factor login on** is refused on every route under `/api/workspaces/{workspace}/`, by the check that
+finds the caller's membership, with `403 two_factor_enrolment_required`. What stays open to them is
+what isn't under that path: [`/api/me/two-factor`](#two-factor-login) to turn it on, `POST /api/logout`,
+`GET /api/me` (whose `workspaces[]` carry `require_two_factor` and, for the caller,
+`two_factor_enrolment_required`, which the web app turns into a page leading to the enrolment) and
+the routes that act on the caller's own account. The next request after the enrolment is let through.
+A person is gated only in the workspaces that require it. **Single sign-on sessions are never gated**:
+the identity provider owns their second factor ([sso.md](sso.md#two-factor-login)). An account with
+no password isn't gated, and nothing is gated while the operator has turned password logins off, since
+there would be no way to enrol.
+
+**Access tokens** of a gated member are refused the same way (the API, and `/mcp`, where it is `403`
+with a message) until they enrol: a token has no session, so it counts as a password login whenever
+the account has a password.
+
+An admin who signs in with a password and has no two-factor login of their own can't turn it on
+(`409 two_factor_requirement_self`), so the requirement can't lock them out. An admin's
+[clearing of a member's two-factor login](#delete-apiworkspacesworkspacemembersusertwo-factor)
+still works and is audited; the member is then gated again until they enrol. Turning it on or off
+is audited as [`two_factor_requirement_changed`](audit.md); a refused request records nothing.
+
 ### `POST /api/password-reset/request`
 
 No login needed; refuses access tokens. `{"email": "…"}` emails a reset link to that address,
@@ -1728,12 +1769,13 @@ app's button does both: it posts, then goes to the address.
 |---|---|
 | `documents/…` | The current version of every file in the caller's **private space**, under the names it has there, with a file's bytes as they are: Markdown and other versioned files from git, and large files, audio, video and archives (the [unversioned files](#unversioned-files)) from the space's own storage, never as a Git LFS pointer. Older versions aren't included. |
 | `boards/<id>-<name>.json`, `boards/<id>-<name>.md` | Each board of the private space, archived ones too (the personal board): the board and its cards (all columns, archived cards too, in the order of their IDs), each with its thread of comments. The JSON is `{"board": {…}, "cards": [{…card as the API gives it…, "comments": […]}]}`, exactly what `GET …/cards/{card}` answers. The Markdown is the same, for reading: a heading per card, with its column, details, body and comments. The two files are read one after the other, so a card edited between them can differ in them. |
-| `conversations/<id>-<title>.json` | Each conversation the caller owns **in this workspace**, archived ones too: `{"conversation": {…as the conversations API gives it…}, "entries": […], "transcript": "complete"}`. The entries are the agent runtime's, oldest first, in the shape the web app draws, as `GET …/conversations/{conversation}/entries` pages them, as the history was when its export began. If the agent runtime is off, no longer has the conversation or stops answering (each read waits at most 30 seconds), `transcript` is `"unavailable"` (`entries` empty) or `"incomplete"` (the entries read before it stopped), and the manifest says so. |
+| `conversations/<id>-<title>.json` | Each conversation the caller owns **in this workspace**, archived ones too: `{"conversation": {…as the conversations API gives it…}, "entries": […], "transcript": "complete"}`. The owner’s `conversation.agent` includes the captured instructions, skill mode and ordered skill IDs, even after profile deletion or when the transcript is unavailable. The entries are the agent runtime's, oldest first, in the shape the web app draws, as `GET …/conversations/{conversation}/entries` pages them, as the history was when its export began. If the agent runtime is off, no longer has the conversation or stops answering (each read waits at most 30 seconds), `transcript` is `"unavailable"` (`entries` empty) or `"incomplete"` (the entries read before it stopped), and the manifest says so. |
 | `apps/<id>-<name>.json` | Each app of the private space, offline ones too: `{"app": {id, name, icon, archived_at, created_at, updated_at}, "records": […]}`. The records are the live ones (not deleted), as the agent's `list_app_rows` tool gives them (each field by name, with `id` and `revision`). An attachment field holds each photo's metadata, not its bytes; the app's definition isn't included (copy the app, or see [templates](templates.md)). |
 | `collections.json` | The record store's collections of the private space, when it has any: `{"collections": [{"name", "app_id" (an app's collection only), "declaration", "records": [{id, data, created_by, created_at, updated_at, version}]}]}` ([record-store.md](record-store.md#export-backup-and-deleted-accounts)). The manifest counts them as `collections` and `collection_records` (0 when there are none). |
 | `desks/<id>-main.json`, `desks/<id>-<name>.json` | Each [desk](#desks) the caller has in **this workspace** (the main desk once it has been saved, and every named desk, with the name cleaned for a file name): `{"id", "name", "layout", "version", "updated_at"}`, plus `contents` for named desks. Links retain readable targets without item titles. A layout holds only route paths and ids. Each linked page follows its own export rules. Nobody else's desk, and none of the caller's in another workspace. |
+| `agents.json` | The caller’s saved personal [agent profiles](#agent-profiles) in this workspace as `{"agents": [...]}`, including disabled profiles, instructions and ordered skill IDs. Omitted when empty. |
 | `skills/<name>.md` | Each of the caller's own [skills](skills.md) in this workspace, disabled ones too: Markdown with a front matter of `name`, `title`, `description` and `enabled` (the text values quoted), then the instructions byte for byte as stored (a blank line after the front matter, nothing added or removed at the end). Skills of a space or of the workspace are not the caller's and are not in it. |
-| `manifest.json` | `{"format": 1, "scope": "user", "exported_at", "workspace": {id, name}, "user": {id, name, email}, "counts": {documents, boards, cards, comments, conversations, desks, apps, records, collections, collection_records, skills}, "skipped": […]}`. `skipped` lists what couldn't be included, as `{"kind", "reason", "ref"}`: `document` with `unavailable` and its path (a file whose bytes the server no longer has), `documents` with `unavailable` (the space's history was rewritten while the export read it) or `off` (the server has no knowledge base), `app` with `unavailable` and its ID (the app was moved out of the private space while the export read it), `conversations` or `skills` with `off` (the server has none), or `transcript` with `unavailable` or `incomplete` and a conversation's ID; it is capped at 1000 (`"skipped_truncated": true` then). |
+| `manifest.json` | `{"format": 1, "scope": "user", "exported_at", "workspace": {id, name}, "user": {id, name, email}, "counts": {documents, boards, cards, comments, conversations, desks, apps, records, collections, collection_records, skills, agents}, "skipped": […]}`. `skipped` lists what couldn't be included, as `{"kind", "reason", "ref"}`: `document` with `unavailable` and its path (a file whose bytes the server no longer has), `documents` with `unavailable` (the space's history was rewritten while the export read it) or `off` (the server has no knowledge base), `app` with `unavailable` and its ID (the app was moved out of the private space while the export read it), `conversations` or `skills` with `off` (the server has none), or `transcript` with `unavailable` or `incomplete` and a conversation's ID; it is capped at 1000 (`"skipped_truncated": true` then). |
 
 **The scope is where a thing is now, and who owns a conversation.** The documents, boards and
 apps are those in the caller's private space at the moment each is read, so an app or a document
@@ -1822,7 +1864,7 @@ again for a new snapshot. A session ending also stops the stream: no further byt
 the zip is not written either. The content classes,
 exclusions and streaming limitations are the same as the individual personal export:
 private-space documents, boards and apps' live records, owned conversations, desks and
-personal skills. This is not a complete account backup and includes no credentials.
+personal skills and agent profiles. This is not a complete account backup and includes no credentials.
 
 ## Export a workspace
 
@@ -1858,13 +1900,14 @@ admin again, so one who was demoted since gets `403`.
 
 | Path in the zip | What |
 |---|---|
+| `agents.json`, `spaces/<id>-<name>/agents.json` | Saved company and team [agent profiles](#agent-profiles) respectively, in the same format as the personal export. Each file includes only profiles the exporting admin can list and is omitted when empty. The manifest counts both scopes together. |
 | `members.json` | `{"members": [{"id", "name", "email", "role", "joined_at"}, …]}`: every member of the workspace, which every member sees in the app too. Read a page at a time. |
 | `spaces/<id>-<name>/space.json` | The space: `{"id", "name", "archived_at", "created_at", "role"}`, where `role` is the admin's own (`editor` or `viewer`) and `archived_at` is set for an archived space. |
 | `spaces/<id>-<name>/documents/…` | The space's documents, as in the personal export: the current version of every file at one commit, large files from the space's own storage, never as a Git LFS pointer. |
 | `spaces/<id>-<name>/boards/<id>-<name>.json`, `.md` | Each board of the space, archived ones too, with every card and its comments, as in the personal export. Boards come a page at a time, in the order of their IDs. |
 | `spaces/<id>-<name>/apps/<id>-<name>.json` | Each app the admin may open: `{"app": {id, name, icon, archived_at, created_at, updated_at}, "live": {…the live release, with its `definition`…}, "records": […]}`. The records are those the admin may read in the app (all of them, or only their own, by their role in it), as the agent's `list_app_rows` tool gives them; an attachment field holds each photo's metadata, not its bytes. The app, its `live` definition and its records are read in one snapshot of the admin's access, so a publish or a change of roles while the export runs never mixes two states. The draft and earlier releases aren't included. An app the admin holds no role in isn't exported, even if it is listed to them because it has roles and no builder (the way back an admin has to set its roles right): that gives no records, and an export holds what the admin's roles give them. |
 | `spaces/<id>-<name>/collections.json` | The record store's collections of the space the admin may read, as the personal export's `collections.json`: the records each scope gives the admin (in an `own` collection only their own, and those of deleted accounts, as one of the space's managers), and a write-only field's values, which the space's managers read. |
-| `manifest.json` | As the personal export's, with `"scope": "workspace"`, `"user"` the exporter, `counts` (`members`, `spaces`, `documents`, `boards`, `cards`, `comments`, `apps`, `records`, `collections`, `collection_records`), `spaces` (`id`, `name`, `dir`, the folder it is in, and `archived_at`) and `skipped`, which adds `"space"` (the shared space an item was in) and the kind `space` with the reason `access_lost` for a space the admin stopped being a member of while the export ran. |
+| `manifest.json` | As the personal export's, with `"scope": "workspace"`, `"user"` the exporter, `counts` (`members`, `spaces`, `documents`, `boards`, `cards`, `comments`, `apps`, `records`, `collections`, `collection_records`, `agents`), `spaces` (`id`, `name`, `dir`, the folder it is in, and `archived_at`) and `skipped`, which adds `"space"` (the shared space an item was in) and the kind `space` with the reason `access_lost` for a space the admin stopped being a member of while the export ran. |
 
 **A space the admin leaves meanwhile is left out from then on.** The spaces are those the admin is a
 member of when the export starts, and each is read as the admin: before each space, each document
@@ -2009,6 +2052,48 @@ directly to the personal store, leaving the draft unchanged. **Paste as text**
 inserts it into the ordinary draft, which can persist on this device and be sent
 like any other message.
 
+## Agent profiles
+
+An [agent profile](agent-profiles.md) stores guidance and a skill selection. It grants no permissions, tools,
+accounts or models. These routes require a browser session. The destination in the URL
+determines who owns the profile.
+
+| Owner | Base | Access |
+| --- | --- | --- |
+| Personal | `/api/me/workspaces/{workspace}/agents` | The member's own profiles only. |
+| Team | `/api/workspaces/{workspace}/spaces/{space}/agents` | Shared space readers can inspect instructions. Writers can manage profiles while the space is active. |
+| Company | `/api/workspaces/{workspace}/agents` | Workspace members can inspect instructions. Admins can manage profiles. |
+
+- `GET` on a base returns `{"agents": [...]}` in short name order. Managers also see disabled profiles.
+- `POST` on a base creates a profile and returns it with status 201. Blank drafts and edited
+  starters use the same fields. No starter definition is stored.
+- `PATCH` on `/{agent}` below a base changes one or more fields and returns the saved profile.
+- `DELETE` on `/{agent}` returns 204. Saved chat snapshots retain their instructions and selected
+  skill IDs after edits, disabling or deletion. Deletion clears the link to the source profile.
+
+A saved profile includes `id`, `scope` (`user`, `space` or `workspace`), `space_id` for a team,
+`updated_at` and these editable fields. Unknown fields are refused.
+
+| Field | Rule |
+| --- | --- |
+| `name` | Matches `^[a-z][a-z0-9-]{1,39}$` and is unique per owner within the workspace. Each owner can save 100 profiles. |
+| `title`, `description` | Single lines of 1–100 and 1–300 characters respectively. |
+| `icon` | A built-in icon name. Defaults to `conversations`. |
+| `instructions` | Up to 16 KiB of UTF-8 Markdown. Tabs and line breaks are the only allowed control characters. Defaults to empty. |
+| `enabled` | Boolean, true by default. |
+| `skills_mode`, `skill_ids` | `all` by default with an empty array. In `selected` mode supply an ordered array of distinct skill IDs, possibly empty. Switching to `all` clears the selection. |
+
+A save checks that every selected skill is enabled and readable by the caller. Personal
+profiles can use personal, team and company skills. Team profiles can use skills from
+that team and the workspace. Company profiles can use workspace skills only. Deleting a
+skill removes the live link. A chat stores the selected IDs and grants no access to the skills.
+
+`GET /api/workspaces/{workspace}/agents/available` lists enabled choices in
+`{"agents": [...]}`, personal first, then readable teams and then company. Each entry has
+`id`, `name`, `title`, `icon`, `description`, `scope` and, for teams, `space_id` and `space_name`.
+Instructions and skill selections stay out of the picker. The [audit log](audit.md) records
+only shared profile changes.
+
 ## Skills
 
 A **skill** is a named, described set of instructions that people teach the agent once and reuse
@@ -2037,6 +2122,18 @@ here. An owner holds at most 200 skills. A list is `{"skills": [...]}`, by `name
 for space skills, `space_id`. The server checks current membership and space access and lists
 each enabled name once in the same order as `read_skill` (personal, then spaces by ID, then
 workspace). The response is uncached. Selecting a skill grants no rights to read it later.
+
+Before creating a chat, pass `?agent={id}` to limit choices to the enabled profile’s
+current selection. An unavailable profile returns `404 agent_profile_not_found`.
+Supplying both `agent` and `conversation` returns `400 bad_request`.
+
+Pass `?conversation={id}` to use the same list as the prompt, `list_skills` and
+`read_skill` for that chat. Only the active owner of a private chat gets choices.
+The standard assistant and profiles with `skills_mode: "all"` use every visible skill.
+With `"selected"`, the server resolves name conflicts first, then keeps only the
+captured IDs and any valid folder pins. An empty selection still allows folder pins.
+A different skill with the same name cannot stand in for a saved one. Changes to
+skill text and access apply on the next read.
 
 The same four routes exist for each owner:
 
@@ -8564,8 +8661,9 @@ workspace's.
 ```
 
 `approval_classes` are the tool classes whose calls need the conversation owner's approval (`write`, `destructive`,
-`external`, `browser` or `computer`, never `read`); a class that is also in `denied_classes` is denied. No surface asks
-for approval yet, so each refuses such a call with `agent_approval_unavailable` (below).
+`external`, `browser` or `computer`, never `read`); a class that is also in `denied_classes` is denied. The built-in
+agent's chat asks the conversation's owner (`agent_tool_approval`, below); every other surface refuses such a call with
+`agent_approval_unavailable`.
 
 A workspace with no policy answers `version` 0, empty lists, both switches off, `allow_all` `owner_may` and a null
 `updated_at`. `denied_spaces` lists the spaces that still exist with the generation they had when they were denied.
@@ -8637,10 +8735,29 @@ What the policy refuses when an agent acts is answered with these codes, each tr
   tools, an access token's `/mcp`, a CLI turn's tools, a paired computer's tools or an assistant's token. The call runs
   nothing. A policy that can't be read is `500` and runs nothing.
 - `403` `agent_approval_unavailable`, with the `class` as a parameter: a tool call whose class is in the policy's
-  `approval_classes`, made through a surface that can't ask the owner for approval, which is every surface for now (the
-  agent's tools, `/mcp` with an access token or an assistant's, a CLI turn's tools, a paired computer's tools and a
-  delegated child's `write_doc`). The call runs nothing and writes nothing. `ask_question`, `request_secret` and the
-  `read` class are never refused with it.
+  `approval_classes`, made through a surface that can't ask the owner for approval: `/mcp` with an access token or an
+  assistant's, a CLI turn's tools, a paired computer's tools, a delegated child's `write_doc`, a routine's or an app's
+  conversation, a child conversation a person adopted, and any call the server can't tell is its owner's own interactive chat. The call runs nothing and writes
+  nothing, and nothing waits. `ask_question`, `request_secret` and the `read` class are never refused with it. The built-in
+  agent's chat refuses with it too a call whose arguments can't be shown whole to the owner (more than 16 keys, or a
+  path or id cut), since such a call can't be asked about.
+- `409` `agent_tool_approval`, with the `class` and the question's `id` as parameters: the call is of a class in the
+  policy's `approval_classes`, made by the built-in agent in its owner's own chat, and the owner has not approved it. The
+  server made (or found) the one question for exactly this call (the arguments are compared as JSON, so key order and
+  spacing don't matter, with the generation of every space they name) and ran nothing. The owner's Allow lets the next
+  identical call run exactly once: the retry carries no id, and the server finds and claims the row. An answer lives 20
+  minutes. `agent_activity` counts the question as `asked`, an Allow that runs as `allowed`, and a question that ran out
+  as `expired`. The conversation's `allow_all` does not skip it, and an approval never grants what the policy denies: the
+  class and the space rules are checked first, at every call (the model rules apply when a message is sent and a turn
+  starts, not at a tool call). The question's `id` is in `params` for the owner's side; the sidecar never sends it back.
+  A call that the access, space or private-conversation checks would refuse is refused with its own code and makes no
+  question.
+- `403` `agent_tool_approval_refused`, with the `class` and `until` (the end of the hold, RFC 3339 in UTC): the owner
+  denied this exact call a moment ago. It is refused, without a new question, until `until`, 5 minutes after the answer,
+  even when the answer was a mistake. The owner's decision is counted as `denied` once, however often the call is repeated.
+- `429` `agent_approval_busy`, with the `class`: too many questions wait for the owner (8 pending in a conversation, 32 for a
+  person) or the conversation has had 128 questions in the last hour. Nothing was asked or run; the refusal is counted as
+  `busy`.
 - `403` `agent_space_denied`: a tool call that names a shared space the policy denies, after the caller's access to it has been
   checked (a space the caller can't read is `404`), through the same surfaces. The reply carries no space id or name. The call runs
   and writes nothing, and the refusal is counted as `space_denied` in [agent activity](#agent-activity). A person's own space and
@@ -8692,7 +8809,7 @@ isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` 
           "engines": ["claude:personal", "openai-compatible:workspace"],
           "tools": [{"tool": "read_doc", "calls": 12}, {"tool": "write_doc", "calls": 2}],
           "denials": [{"rule": "tool_class_denied", "count": 1}],
-          "approvals": [{"class": "write", "asked": 3, "allowed": 2, "denied": 0, "expired": 0, "unavailable": 1}]
+          "approvals": [{"class": "write", "asked": 3, "allowed": 2, "denied": 0, "expired": 0, "unavailable": 1, "busy": 0}]
         }
       ],
       "pending_approvals": 1
@@ -9834,7 +9951,13 @@ without querying the agent runtime for live state.
 
 ### `POST /api/workspaces/{workspace}/conversations`
 
-Creates one: `{}`, or with `"title"` and `"model"`. Without a model it runs on the first model
+Creates one with optional `title`, `model` and `agent_id`. Omit `agent_id` for the standard
+assistant. A missing, disabled or inaccessible profile returns `404 agent_profile_not_found`.
+The server saves a snapshot of the chosen profile in the same transaction as the conversation.
+Subsequent messages and conversation edits cannot change it. A private child inherits that
+snapshot. A guest's copy of a shared chat starts with the standard assistant.
+
+The model is independent of the profile. Without a model it runs on the first model
 the caller can run, as `GET …/models` lists it for them: an operator's provider or a CLI worker
 first, then a workspace's or their own account; with none, on the agent runtime's default (the
 first model of the operator's providers or of a CLI worker), or with no model, until one is chosen. A `500` when the caller's models can't be read, with nothing created. `201` with the
@@ -9842,7 +9965,13 @@ conversation; `400` for a bad title or model.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}`
 
-The conversation. For its owner, when its `title` is empty, it also has the `excerpt` described
+When the owner chose a profile, the conversation and its list entry include an `agent`
+object with `name`, `title`, `icon`, `scope`, the original `space_id` for a team profile and
+`id` while the saved profile exists. The owner’s detail response and personal export add
+`instructions`, `skills_mode` and `skill_ids` to that object. Editing, disabling or deleting the profile leaves the
+captured guidance intact. Viewers and participants never receive the object.
+
+For its owner, when its `title` is empty, the conversation also has the `excerpt` described
 under [the list](#get-apiworkspacesworkspaceconversations), read in the same way under a budget of
 2 seconds and left out when the read fails or is slow, and for everyone else, and for a conversation
 with a title, it has none.
@@ -9975,7 +10104,10 @@ the browser's tools, the CLI-MCP endpoint and the per-turn proxy resolve the con
 through one check, and it refuses (the tool's error says that tools are off in a shared
 conversation, `conversation_shared_tools`); a CLI turn can't start and a running one can't
 call a tool or use a workspace account. This holds for the owner's own messages in it as well, and
-returns when the last participant is removed. A viewer alone doesn't turn tools off, except the cloud file tools (`list_file_sources`, `search_files`, `read_file`), which are refused once anyone else can read the conversation (`403 conversation_file_sources_private`); the personal browser's page tools (every `browser_*` tool but `browser_close`, which returns only the tab's id) are refused the same way (`403 conversation_browser_private`; the testing browser has no one's logins and is not); the results of `read_file`, `search_files` and every personal-browser page tool (the testing browser's too, which a reader's entries can't tell apart), and every compaction summary, are withheld from a reader's entries, live stream, messages, search and transcript reads, and a conversation that holds a successful one can't be shared, copied or published (`409 conversation_private_attachments`). A conversation on
+returns once the last participant has left and the server has verified that their work is idle.
+A viewer alone leaves ordinary tools available. In every chat, including the standard assistant,
+a viewer hides the owner’s skills from the picker, prompt and tools. `list_skills` returns an
+empty list and `read_skill` returns `404 skill_not_found`. The cloud file tools (`list_file_sources`, `search_files`, `read_file`) are refused once anyone else can read the conversation (`403 conversation_file_sources_private`); the personal browser's page tools (every `browser_*` tool but `browser_close`, which returns only the tab's id) are refused the same way (`403 conversation_browser_private`; the testing browser has no one's logins and is not); the results of `read_file`, `search_files` and every personal-browser page tool (the testing browser's too, which a reader's entries can't tell apart), and every compaction summary, are withheld from a reader's entries, live stream, messages, search and transcript reads, and a conversation that holds a successful one can't be shared, copied or published (`409 conversation_private_attachments`). A conversation on
 a CLI model can't have participants (`409 conversation_shared_cli`, [agent-safety.md](agent-safety.md#4-a-conversation-others-can-post-in-has-no-tools)).
 So that nothing of the owner's other data reaches people who can read this conversation, a message
 in a conversation that anyone else can read attaches no linked conversation (every link is
