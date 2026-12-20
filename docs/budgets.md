@@ -118,6 +118,19 @@ Admins, with a browser session, through [the routes](api.md#monthly-spending-cap
 the default itself, which is removed instead), audited with `unlimited` set; clearing the person's row
 puts the default back. A cap row goes with its person or workspace. A member reads only their own cap and spend (`GET .../budgets/me`).
 
+## Group caps
+
+An admin can also give a SCIM directory group ([scim.md](scim.md)) a monthly cap meant to apply to each of its
+people (`usage_group_budgets`, one row per group, in the price table's currency, the same amounts as a person's cap).
+Admins change it with a browser session through [the group routes](api.md#get-apiworkspacesworkspacebudgetsgroups)
+(`409 budget_no_prices` until the workspace has a price table; no "unlimited": the exemption stays per person), audited as
+`usage_group_budget_changed` with the currency and whether it was cleared, never the amount or the group's name. The row
+can't name a group of another workspace, and goes with the group (also when the directory deletes it) and with the workspace.
+
+**Nothing enforces a group cap yet.** `Reserve`, the alerts, `GET .../budgets`' `effective_cap` and `GET .../budgets/me` read only the
+person's own row and the workspace default, so saving, changing or clearing a group's cap changes no admission and no
+person's cap until the enforcement lands.
+
 ## Alerts
 
 The first time a month a person's estimated spend reaches 80% and 100% of their cap, the person and the
