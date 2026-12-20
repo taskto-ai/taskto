@@ -399,3 +399,27 @@ func TestAnInvoiceNeverChangesWhatTheSpendingCapsAdmit(t *testing.T) {
 		t.Fatal("a person over the cap was admitted after an invoice was saved")
 	}
 }
+
+func TestAnAdminDemotedBeforeTheWriteChangesNoInvoice(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	if _, err := w.svc.Set(ctx, w.ws, w.ann, "2026-12", "claude", "9"); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`UPDATE memberships SET role = 'member' WHERE workspace_id = ? AND user_id = ?`, w.ws, w.ann)
+	if _, err := w.svc.Set(ctx, w.ws, w.ann, "2026-12", "claude", "10"); code(t, err) != apierr.CodeAdminOnly {
+		t.Fatalf("a demoted admin saved an invoice: %v", err)
+	}
+	if err := w.svc.Clear(ctx, w.ws, w.ann, "2026-12", "claude"); code(t, err) != apierr.CodeAdminOnly {
+		t.Fatalf("a demoted admin cleared an invoice: %v", err)
+	}
+	if err := w.svc.Clear(ctx, w.ws, w.bob, "2026-12", "claude"); code(t, err) != apierr.CodeAdminOnly {
+		t.Fatalf("a member cleared an invoice: %v", err)
+	}
+	if got := w.row(w.ws, "2026-12", "claude"); got.Invoice == nil || got.Invoice.Amount != "9" {
+		t.Fatalf("row = %+v", got)
+	}
+	if got := w.scalar(`SELECT count(*) FROM audit_events WHERE action = 'usage_invoice_changed'`); got != 1 {
+		t.Fatalf("refused writes recorded events: %d", got)
+	}
+}

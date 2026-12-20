@@ -112,6 +112,9 @@ func (s *Service) Set(ctx context.Context, workspace, actor int64, month, engine
 		return Row{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := stillAdmin(ctx, tx, workspace, actor); err != nil {
+		return Row{}, err
+	}
 	code, err := priceCurrency(ctx, tx, workspace)
 	if err != nil {
 		return Row{}, err
@@ -170,6 +173,9 @@ func (s *Service) Clear(ctx context.Context, workspace, actor int64, month, engi
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := stillAdmin(ctx, tx, workspace, actor); err != nil {
+		return err
+	}
 	var code string
 	err = tx.QueryRowContext(ctx, `SELECT currency FROM usage_invoices WHERE workspace_id = ? AND month = ? AND engine = ?`, workspace, month, engine).Scan(&code)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -312,4 +318,13 @@ func (s *Service) monthRange(fromMonth, toMonth string) (time.Time, time.Time, e
 		return time.Time{}, time.Time{}, bad
 	}
 	return from, to, nil
+}
+
+func stillAdmin(ctx context.Context, tx *sql.Tx, workspace, actor int64) error {
+	var role string
+	err := tx.QueryRowContext(ctx, `SELECT role FROM memberships WHERE workspace_id = ? AND user_id = ?`, workspace, actor).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && role != "admin") {
+		return apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+	}
+	return err
 }
