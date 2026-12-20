@@ -316,6 +316,9 @@ func sweepBatch(ctx context.Context, db *sql.DB, policy retention.Policy, now ti
 		if err := decision.End(ctx, tx, now); err != nil {
 			return 0, false, err
 		}
+		if err := retention.EndReleases(ctx, tx, retention.KindAuditHold, now); err != nil {
+			return 0, false, err
+		}
 	}
 	return n, done, tx.Commit()
 }

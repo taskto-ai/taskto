@@ -816,6 +816,8 @@
     "legal_hold_released": "This legal hold was released already.",
     "legal_hold_limit": "A workspace keeps at most 200 legal holds in force. Release one first.",
     "legal_hold_in_force": "A legal hold is in force on this shared space, so what it holds can’t be removed or erased, such as old versions, unversioned files and a record collection’s field values. Ask a workspace admin to release the hold first.",
+    "legal_hold_release_confirmation_required": "Releasing this legal hold lets the next sweeps remove records, so it needs the preview first. What would be removed has changed or the preview is out of date: look at it again. Nothing was released.",
+    "legal_hold_release_unavailable": "This server can’t preview a legal hold release because it has no server key. Ask the server’s operator.",
     "space_deletion_not_found": "No deletion of this shared space is requested.",
     "space_deletion_pending": "The deletion of this shared space is already requested. Cancel it first to ask again.",
     "space_deletion_name": "The name you typed is not the name of this shared space.",

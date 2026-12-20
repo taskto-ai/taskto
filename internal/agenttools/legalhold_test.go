@@ -9,11 +9,12 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/legalholds"
+	"taskto.ai/taskto/internal/retention"
 )
 
 func TestAnAgentCannotDeleteAnUnversionedFileInAHeldSpace(t *testing.T) {
 	w := newWorld(t)
-	holds := legalholds.New(w.db)
+	holds := legalholds.New(w.db, legalholds.Sweeps{Audit: retention.Fixed(0), Apps: retention.Fixed(0)})
 	w.kb.SetLegalHold(func(sp access.Space) (bool, error) {
 		return holds.SpaceInForce(context.Background(), sp.ID, sp.Generation)
 	})

@@ -1948,9 +1948,25 @@ export type LegalHoldList = {
   holds: LegalHold[]
 }
 
+export type LegalHoldReleasePreview = {
+  hold_id: number
+  receipt: LegalholdsReceipt
+}
+
+export type LegalholdsCounts = {
+  audit_events: number
+  deleted_records: number
+  history_rows: number
+}
+
 export type LegalholdsPerson = {
   id: number
   name: string
+}
+
+export type LegalholdsReceipt = {
+  counts: LegalholdsCounts
+  receipt: string
 }
 
 export type LimitWaitStatus = {

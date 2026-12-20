@@ -349,6 +349,7 @@ func Roots() []Root {
 		root[usageinvoices.Row]("UsageInvoiceRow"),
 		root[legalholds.Hold]("LegalHold"),
 		root[legalholds.List]("LegalHoldList"),
+		root[legalholds.ReleasePreview]("LegalHoldReleasePreview"),
 		root[spacedeletion.Deletion]("SpaceDeletion"),
 		root[workspacedeletion.Deletion]("WorkspaceDeletion"),
 		root[spaceretention.Window]("SpaceRetention"),
