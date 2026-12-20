@@ -196,7 +196,8 @@
         "scim_group_mapped": "Mapeamento de grupo alterado",
         "scim_group_applied": "Participações de grupo aplicadas",
         "legal_hold_placed": "Retenção legal aplicada",
-        "legal_hold_released": "Retenção legal liberada"
+        "legal_hold_released": "Retenção legal liberada",
+        "space_retention_changed": "Retenção do espaço alterada"
       },
       "targets": {
         "user": "Membro",
@@ -300,6 +301,7 @@
         "effective_from": "Vale a partir de",
         "workspace_default": "Limite padrão do espaço de trabalho",
         "cleared": "Removido",
+        "keep_days": "Dias mantidos",
         "month": "Mês",
         "unlimited": "Isento do limite padrão",
         "freed_bytes": "Bytes liberados",

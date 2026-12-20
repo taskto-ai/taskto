@@ -24,7 +24,10 @@ import (
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/legalholds"
+	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/schedule"
+	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/spaceretention"
 	"taskto.ai/taskto/internal/usageprices"
 )
 
@@ -623,5 +626,50 @@ func TestPurgeOfAnAdminWhoPlacedAndReleasedHoldsKeepsTheLedgerWithNoAdmin(t *tes
 	}
 	if list.Holds[0].ID != inForce.ID || list.Holds[0].ReleasedAt != nil || list.Holds[1].ReleasedAt == nil {
 		t.Fatalf("the purge changed what is in force: %+v", list.Holds)
+	}
+}
+
+func TestPurgeOfAnAdminWhoSetASpacesRetentionKeepsTheWindowWithNoAdmin(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	exec(t, w.db, `UPDATE memberships SET role = 'admin' WHERE user_id = ?`, w.leaver)
+	key, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	windows := spaceretention.New(w.db, key, retention.Fixed(90*24*time.Hour))
+	var generation int64
+	if err := w.db.QueryRow(`SELECT generation FROM spaces WHERE id = ?`, w.team.ID).Scan(&generation); err != nil {
+		t.Fatal(err)
+	}
+	days := int64(30)
+	preview, err := windows.Preview(ctx, w.ws, w.leaver, w.team.ID, generation, days)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := w.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := windows.SetTx(ctx, tx, w.ws, w.leaver, w.team.ID, spaceretention.Change{SpaceGeneration: generation, KeepDays: &days, Receipt: &preview.Receipt}); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	w.deleteAccount()
+	if err := w.svc.Purge(ctx, w.leaver); err != nil {
+		t.Fatalf("purging an admin who set a retention window: %v", err)
+	}
+	if n := w.count(`SELECT count(*) FROM users WHERE id = ?`, w.leaver); n != 0 {
+		t.Fatal("the account remains")
+	}
+	var kept, version int64
+	var by sql.NullInt64
+	if err := w.db.QueryRow(`SELECT keep_days, version, updated_by FROM space_retention WHERE space_id = ?`, w.team.ID).Scan(&kept, &version, &by); err != nil {
+		t.Fatal(err)
+	}
+	if kept != 30 || version != 1 || by.Valid {
+		t.Fatalf("the window after the purge = %d days, version %d, by %v: the admin should be gone and the window kept", kept, version, by)
 	}
 }

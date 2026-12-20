@@ -195,7 +195,8 @@
         "scim_group_mapped": "Group mapping changed",
         "scim_group_applied": "Group memberships applied",
         "legal_hold_placed": "Legal hold placed",
-        "legal_hold_released": "Legal hold released"
+        "legal_hold_released": "Legal hold released",
+        "space_retention_changed": "Space retention changed"
       },
       "targets": {
         "user": "Member",
@@ -299,6 +300,7 @@
         "effective_from": "Takes effect on",
         "workspace_default": "Workspace default cap",
         "cleared": "Removed",
+        "keep_days": "Days kept",
         "month": "Month",
         "unlimited": "Exempt from the default cap",
         "freed_bytes": "Bytes freed",

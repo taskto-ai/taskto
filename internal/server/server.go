@@ -49,6 +49,7 @@ import (
 	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/recordstore"
+	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/scim"
@@ -57,6 +58,7 @@ import (
 	"taskto.ai/taskto/internal/secretscan"
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/spaceretention"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/uploadscan"
 	"taskto.ai/taskto/internal/usageinvoices"
@@ -157,6 +159,13 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	budgets.New(sqlDB, prices).Routes(mux, accounts)
 	usageinvoices.New(sqlDB, prices).Routes(mux, accounts)
 	legalholds.New(sqlDB).Routes(mux, accounts)
+	if opts.Auth.Key != nil {
+		serverKeep := retention.Fixed(apps.DefaultDeletedRetention)
+		if opts.ServerSettings != nil {
+			serverKeep = opts.ServerSettings.Policy("app_deleted_retention")
+		}
+		spaceretention.New(sqlDB, opts.Auth.Key, serverKeep).Routes(mux, accounts)
+	}
 	desks := desk.New(sqlDB)
 	desks.Routes(mux, accounts)
 	spaces := access.New(sqlDB, accounts)

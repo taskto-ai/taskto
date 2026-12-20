@@ -728,6 +728,12 @@ const (
 	CodeLegalHoldReleased      Code = "legal_hold_released"
 	CodeLegalHoldLimit         Code = "legal_hold_limit"
 
+	CodeSpaceRetentionKeep                 Code = "space_retention_keep"
+	CodeSpaceRetentionNotShorter           Code = "space_retention_not_shorter"
+	CodeSpaceRetentionChanged              Code = "space_retention_changed"
+	CodeSpaceRetentionSpaceChanged         Code = "space_retention_space_changed"
+	CodeSpaceRetentionConfirmationRequired Code = "space_retention_confirmation_required"
+
 	CodeUploadSecretFound Code = "upload_secret_found"
 	CodeUploadScanInvalid Code = "upload_scan_invalid"
 
