@@ -64,6 +64,8 @@ const (
 	ConversationRestored       = "conversation_restored"
 	ConversationHeldPartsShown = "conversation_held_parts_shown"
 
+	ConversationPermissionsChanged = "conversation_permissions_changed"
+
 	DocumentVersionsRemoved = "document_versions_removed"
 	RecordFieldErased       = "record_field_erased"
 
@@ -155,8 +157,9 @@ const (
 
 	RoutineAdminSet = "routine_admin_set"
 
-	UsagePricesChanged = "usage_prices_changed"
-	UsageBudgetChanged = "usage_budget_changed"
+	UsagePricesChanged  = "usage_prices_changed"
+	UsageBudgetChanged  = "usage_budget_changed"
+	UsageInvoiceChanged = "usage_invoice_changed"
 
 	OrganizationCreated          = "organization_created"
 	OrganizationWorkspaceAdded   = "organization_workspace_added"

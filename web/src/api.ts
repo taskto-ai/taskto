@@ -1532,6 +1532,24 @@ export type UsageEstimate = {
 }
 export const usagePricesPath = (workspace: number) => `${ws(workspace)}/usage-prices`
 
+export type UsageInvoiceFigure = { amount: string; currency: string; updated_at: string }
+export type UsageInvoiceRow = {
+  month: string
+  engine: string
+  invoice: UsageInvoiceFigure | null
+  estimated_cost: string
+  lower_bound: boolean
+  difference: string | null
+  currency_mismatch: boolean
+  priced_turns: number
+  unpriced_turns: number
+  default_priced_turns: number
+  unknown_funding_turns: number
+}
+export type UsageInvoiceReport = { currency: string; from: string; to: string; rows: UsageInvoiceRow[] }
+export type UsageInvoiceChange = { amount: string }
+export const usageInvoicesPath = (workspace: number) => `${ws(workspace)}/usage-invoices`
+
 export type BudgetPerson = {
   user_id: number
   name: string

@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/audit/audittest"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/directory"
@@ -30,16 +31,18 @@ import (
 const setupToken = "fake-setup-token-for-the-directory-tests"
 
 type stack struct {
-	t      *testing.T
-	h      http.Handler
-	cookie *http.Cookie
-	db     *sql.DB
-	auth   *auth.Service
-	sched  *schedule.Service
-	dir    *directory.Service
-	fake   *testgoogle.Server
-	ws     int64
-	owner  int64
+	t       *testing.T
+	h       http.Handler
+	cookie  *http.Cookie
+	db      *sql.DB
+	auth    *auth.Service
+	sched   *schedule.Service
+	dir     *directory.Service
+	fake    *testgoogle.Server
+	dataDir string
+	key     *serverkey.Key
+	ws      int64
+	owner   int64
 }
 
 func newStack(t *testing.T) *stack {
@@ -65,7 +68,8 @@ func (h *hooked) ProvisionUser(ctx context.Context, workspace int64, in auth.Pro
 func newStackWith(t *testing.T, opts schedule.Options, wrap func(directory.Provisioner) directory.Provisioner) *stack {
 	t.Helper()
 	ctx := context.Background()
-	sqlDB, err := db.Open(ctx, filepath.Join(t.TempDir(), db.FileName))
+	dataDir := t.TempDir()
+	sqlDB, err := db.Open(ctx, filepath.Join(dataDir, db.FileName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +116,7 @@ func newStackWith(t *testing.T, opts schedule.Options, wrap func(directory.Provi
 	svc.SetProvisioner(feed)
 	svc.SetPublicURL("https://taskto.example.test")
 	svc.Routes(mux, accounts)
-	s := &stack{t: t, h: handler, cookie: cookies[0], db: sqlDB, auth: accounts, sched: sched, dir: svc, fake: fake}
+	s := &stack{t: t, h: handler, cookie: cookies[0], db: sqlDB, auth: accounts, sched: sched, dir: svc, fake: fake, dataDir: dataDir, key: key}
 	s.owner = s.one(`SELECT id FROM users WHERE email = 'owner@example.test'`)
 	s.ws = s.one(`SELECT id FROM workspaces`)
 	return s
@@ -659,5 +663,64 @@ func TestAnOccurrenceThatAlreadyFinishedDoesNotReadTheDirectoryAgain(t *testing.
 	s.run()
 	if s.fake.DirectoryReads() != reads {
 		t.Fatal("a retried occurrence that had finished read the directory again")
+	}
+}
+
+func TestARestoreKeepsADisconnectedDirectoryDisconnectedAndPullsNothing(t *testing.T) {
+	ctx := context.Background()
+	s := newStack(t)
+	s.fake.Add(person("90001", "kept@example.test"))
+	id := s.connect()
+	s.run()
+	var archive bytes.Buffer
+	if _, err := backup.Create(ctx, s.dataDir, "v-test", &archive, backup.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.dir.Disconnect(ctx, s.ws, s.owner, id); err != nil {
+		t.Fatal(err)
+	}
+	s.connect()
+	reads := s.fake.DirectoryReads()
+
+	restored := filepath.Join(t.TempDir(), "restored")
+	if _, err := backup.Restore(ctx, bytes.NewReader(archive.Bytes()), restored); err != nil {
+		t.Fatal(err)
+	}
+	restoredDB, err := db.Open(ctx, filepath.Join(restored, db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = restoredDB.Close() })
+	google, err := directory.NewGoogle(egress.Any, directory.Endpoints{Token: s.fake.TokenURL(), Revoke: s.fake.RevokeURL(), API: s.fake.APIBase()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sched := schedule.New(restoredDB, access.New(restoredDB, s.auth), schedule.Options{})
+	svc := directory.New(restoredDB, s.key, google)
+	if err := svc.Attach(sched); err != nil {
+		t.Fatal(err)
+	}
+	svc.SetProvisioner(s.auth.ProvisionedFeed(auth.ProvisionedByDirectory))
+
+	if st, err := svc.Status(ctx, s.ws); err != nil || st.Connection != directory.StateNotSet || st.ID != "" {
+		t.Fatalf("the restored connection: %+v, %v", st, err)
+	}
+	past := time.Now().Add(-time.Minute).UTC().Format("2006-01-02T15:04:05.000Z")
+	if _, err := restoredDB.Exec(`UPDATE scheduled_jobs SET state = 'pending', run_at = ?, retry_at = NULL, attempts = 0 WHERE kind = ?`, past, string(directory.Kind)); err != nil {
+		t.Fatal(err)
+	}
+	sched.RunDue(ctx)
+	if got := s.fake.DirectoryReads(); got != reads {
+		t.Errorf("the restored server read the directory %d times", got-reads)
+	}
+	var disconnected int
+	if err := restoredDB.QueryRow(`SELECT count(*) FROM audit_events WHERE action = ? AND workspace_id = ?`, audit.DirectoryDisconnected, s.ws).Scan(&disconnected); err != nil || disconnected != 1 {
+		t.Errorf("the restore's audit events: %d, %v", disconnected, err)
+	}
+	if _, err := svc.Connect(ctx, s.ws, s.owner, credentials(), ""); err != nil {
+		t.Fatalf("an admin connecting again: %v", err)
+	}
+	if st, err := svc.Status(ctx, s.ws); err != nil || st.Connection != directory.StateSet {
+		t.Fatalf("after connecting again: %+v, %v", st, err)
 	}
 }
