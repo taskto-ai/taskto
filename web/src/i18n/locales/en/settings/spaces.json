@@ -68,7 +68,29 @@
       "publicationUpdated": "updated {date}",
       "privateNote": "Your personal space is yours alone and is not listed here.",
       "agentsDenied": "Agents may not use this space.",
-      "agentsDeniedLink": "See the agent policy"
+      "agentsDeniedLink": "See the agent policy",
+      "deletion": {
+        "start": "Delete space…",
+        "title": "Delete {name}?",
+        "warning": "Deleting a shared space removes its documents, boards, apps and history for good once the grace period has passed. This can’t be undone after that.",
+        "archivedAtOnce": "The space is archived at once: read-only for everyone, agents included, and its reminders and schedules stop.",
+        "afterGrace": "It is deleted only after the grace period your operator set and once a newer backup exists. Until then you can cancel and restore it.",
+        "legalHold": "A legal hold that covers this space refuses the deletion.",
+        "typeName": "Type the space’s name, {name}, to confirm",
+        "confirm": "Delete space",
+        "requested": "Deletion requested. The space is archived.",
+        "pendingTitle": "Deletion requested",
+        "pendingBody": "This space is archived and is deleted from {date}, once a newer backup exists. Until then it stays read-only and can’t be unarchived.",
+        "requestedBy": "Requested by {name} on {date}.",
+        "cancel": "Cancel deletion",
+        "cancelTitle": "Cancel the deletion of {name}?",
+        "cancelBody": "The space is restored as it was before the request: unarchived unless it was archived already.",
+        "cancelConfirm": "Cancel deletion",
+        "keepRequest": "Keep the request",
+        "cancelled": "Deletion cancelled.",
+        "purgingTitle": "Deletion in progress",
+        "purgingBody": "The purge of this space has started, so the deletion can’t be cancelled."
+      }
     }
   }
 }

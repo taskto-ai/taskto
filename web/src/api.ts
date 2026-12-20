@@ -359,6 +359,23 @@ export type Space = {
   offline_downloads?: boolean
 }
 
+export type SpaceDeletionState = 'requested' | 'purging' | 'cancelled' | 'purged'
+export type SpaceDeletionPerson = { id: number; name: string }
+export type SpaceDeletion = {
+  id: number
+  space_id: number
+  space_generation: number
+  state: SpaceDeletionState
+  was_archived: boolean
+  requested_at: string
+  requested_by: SpaceDeletionPerson | null
+  purge_after: string
+  cancelled_at: string | null
+  cancelled_by: SpaceDeletionPerson | null
+}
+
+export const spaceDeletionPath = (workspace: number, space: number) => `${ws(workspace)}/spaces/${space}/deletion`
+
 export type Doc = Gen.Doc
 
 export type WhiteboardShape = {

@@ -19,6 +19,7 @@ export type Contract = [
   Is<Check<Gen.AssistantConsent, Api.AssistantConsent>>,
   Is<Check<Gen.DeletionStatus, Api.DeletionStatus, 'method' | 'blockers[]'>>,
   Is<Check<Gen.Space, Api.Space>>,
+  Is<Check<Gen.SpaceDeletion, Api.SpaceDeletion>>,
   Is<Check<Gen.Board, Api.Board>>,
   Is<Check<Gen.Card, Api.Card, 'assignee.id'>>,
   Is<Check<Gen.CardThread, Api.CardWithThread, 'assignee.id'>>,

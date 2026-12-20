@@ -68,7 +68,29 @@
       "publicationUpdated": "atualizado em {date}",
       "privateNote": "O seu espaço pessoal é só seu e não aparece aqui.",
       "agentsDenied": "Os agentes não podem usar este espaço.",
-      "agentsDeniedLink": "Ver a política do agente"
+      "agentsDeniedLink": "Ver a política do agente",
+      "deletion": {
+        "start": "Excluir espaço…",
+        "title": "Excluir {name}?",
+        "warning": "Excluir um espaço compartilhado remove de vez seus documentos, quadros, apps e histórico depois do período de carência. Depois disso, não há como desfazer.",
+        "archivedAtOnce": "O espaço é arquivado na hora: somente leitura para todos, inclusive os agentes, e seus lembretes e agendamentos são interrompidos.",
+        "afterGrace": "Ele só é excluído depois do período de carência definido por quem opera o servidor e quando existir um backup mais recente. Até lá, você pode cancelar e restaurá-lo.",
+        "legalHold": "Uma retenção legal que cubra este espaço impede a exclusão.",
+        "typeName": "Digite o nome do espaço, {name}, para confirmar",
+        "confirm": "Excluir espaço",
+        "requested": "Exclusão solicitada. O espaço foi arquivado.",
+        "pendingTitle": "Exclusão solicitada",
+        "pendingBody": "Este espaço está arquivado e será excluído a partir de {date}, quando existir um backup mais recente. Até lá, ele continua somente leitura e não pode ser desarquivado.",
+        "requestedBy": "Solicitada por {name} em {date}.",
+        "cancel": "Cancelar exclusão",
+        "cancelTitle": "Cancelar a exclusão de {name}?",
+        "cancelBody": "O espaço volta a ser como era antes do pedido: desarquivado, a menos que já estivesse arquivado.",
+        "cancelConfirm": "Cancelar exclusão",
+        "keepRequest": "Manter o pedido",
+        "cancelled": "Exclusão cancelada.",
+        "purgingTitle": "Exclusão em andamento",
+        "purgingBody": "A remoção definitiva deste espaço já começou, então a exclusão não pode ser cancelada."
+      }
     }
   }
 }
