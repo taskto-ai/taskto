@@ -349,7 +349,7 @@
         "update_status_dir": "The folder where the host updater writes its status. Without it, this page cannot show update status.",
         "update_request_dir": "The folder used to request an update from the host updater. Without it, Update now is unavailable.",
         "capacity_report_dir": "The folder where the host collector writes the capacity report. Without it, the host figures in Capacity are not measured.",
-        "audit_log_stdout": "Also writes every audit event to the server's standard output as one JSON line, for a log shipper. The audit log itself is unchanged.",
+        "audit_log_stdout": "Also writes every audit event to the server’s standard output as one JSON line, for a log shipper. The audit log itself is unchanged.",
         "insecure_cookies": "Allows sign-in cookies over plain HTTP. Use only for development: others on the network could read them.",
         "config": "The settings file read when the server started, if one was supplied.",
         "public_url": "The address people use to open this server, such as https://taskto.example.com. Email links and sign-in providers use this address.",
