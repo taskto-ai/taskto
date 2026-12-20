@@ -21,6 +21,15 @@ var (
 	ErrRefused  = errors.New("the owner said no to this call a moment ago")
 )
 
+type RefusedError struct {
+	Until time.Time
+	First bool
+}
+
+func (e *RefusedError) Error() string { return ErrRefused.Error() }
+
+func (e *RefusedError) Is(target error) bool { return target == ErrRefused }
+
 var approvableClasses = []string{"write", "destructive", "external", "browser", "computer"}
 
 func Classes() []string { return slices.Clone(approvableClasses) }
@@ -79,11 +88,13 @@ const (
 	retireExpiredQuery = `UPDATE agent_tool_approvals SET state = 'expired'
 		WHERE conversation_id = ? AND state IN ('pending', 'allowed') AND expires_at <= ?`
 	retireReturningQuery = retireExpiredQuery + ` RETURNING class`
-	heldQuery            = `SELECT 1 FROM agent_tool_approvals
+	heldQuery            = `SELECT id, answered_at FROM agent_tool_approvals
 		WHERE conversation_id = ? AND user_id = ? AND workspace_id = ? AND args_hash = ? AND targets = ?
-			AND state = 'denied' AND answered_at > ?`
-	pruneQuery = `DELETE FROM agent_tool_approvals WHERE user_id = ? AND expires_at < ?`
-	liveQuery  = `SELECT id, state, summary FROM agent_tool_approvals
+			AND state = 'denied' AND answered_at > ?
+		ORDER BY answered_at DESC LIMIT 1`
+	markHeldQuery = `UPDATE agent_tool_approvals SET held_at = ? WHERE id = ? AND state = 'denied' AND held_at IS NULL`
+	pruneQuery    = `DELETE FROM agent_tool_approvals WHERE user_id = ? AND expires_at < ?`
+	liveQuery     = `SELECT id, state, summary FROM agent_tool_approvals
 		WHERE conversation_id = ? AND user_id = ? AND workspace_id = ? AND args_hash = ? AND targets = ?
 			AND state IN ('pending', 'allowed') AND expires_at > ?`
 	askQuery = `INSERT INTO agent_tool_approvals
@@ -156,10 +167,22 @@ func (s *Store) Ask(ctx context.Context, c Call) (Question, error) {
 	if err != nil {
 		return Question{}, err
 	}
-	var held int
-	err = tx.QueryRowContext(ctx, heldQuery, c.Conversation, c.User, c.Workspace, hash, targets, now-denyHoldMilliseconds).Scan(&held)
+	var heldID string
+	var answered int64
+	err = tx.QueryRowContext(ctx, heldQuery, c.Conversation, c.User, c.Workspace, hash, targets, now-denyHoldMilliseconds).Scan(&heldID, &answered)
 	if err == nil {
-		return Question{}, ErrRefused
+		res, err := tx.ExecContext(ctx, markHeldQuery, now, heldID)
+		if err != nil {
+			return Question{}, err
+		}
+		first, err := res.RowsAffected()
+		if err != nil {
+			return Question{}, err
+		}
+		if err := tx.Commit(); err != nil {
+			return Question{}, err
+		}
+		return Question{}, &RefusedError{Until: time.UnixMilli(answered + denyHoldMilliseconds).UTC(), First: first == 1}
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return Question{}, err
@@ -236,6 +259,9 @@ func (s *Store) Use(ctx context.Context, c Call) (string, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	targets, err := Targets(ctx, tx, c.Args)
+	if errors.Is(err, ErrShape) {
+		return "", ErrNotValid
+	}
 	if err != nil {
 		return "", err
 	}
@@ -257,7 +283,9 @@ func (s *Store) Holds(ctx context.Context, id string, c Call, sameTargets bool) 
 	}
 	targets := ""
 	if sameTargets {
-		if targets, err = Targets(ctx, s.db, c.Args); err != nil {
+		if targets, err = Targets(ctx, s.db, c.Args); errors.Is(err, ErrShape) {
+			return ErrNotValid
+		} else if err != nil {
 			return err
 		}
 	}

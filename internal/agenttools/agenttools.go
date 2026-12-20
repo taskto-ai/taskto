@@ -95,6 +95,7 @@ type Service struct {
 	models        atomic.Pointer[ModelReader]
 	conversations atomic.Pointer[conversations.Service]
 	activity      *agentactivity.Service
+	approvals     approvalStore
 }
 
 func (s *Service) SetConversations(service *conversations.Service) { s.conversations.Store(service) }
@@ -157,6 +158,9 @@ func Definitions() []Definition {
 
 func New(o Options) *Service {
 	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode)}
+	if o.Approvals != nil {
+		s.approvals = o.Approvals
+	}
 	if s.activity = o.Activity; s.activity == nil && o.DB != nil {
 		s.activity = agentactivity.New(o.DB)
 	}

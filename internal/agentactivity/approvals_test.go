@@ -19,6 +19,7 @@ var approvalWrites = map[string]approvalWrite{
 	"denied":      (*Service).ApprovalDenied,
 	"expired":     (*Service).ApprovalExpired,
 	"unavailable": (*Service).ApprovalUnavailable,
+	"busy":        (*Service).ApprovalBusy,
 }
 
 func (w *world) approvalRows() (rows, total int64) {
@@ -45,7 +46,11 @@ func (w *world) approval(id string, workspace, user, conversation int64, state s
 	w.exec(`INSERT INTO agent_tool_approvals (id, workspace_id, user_id, conversation_id, tool, class, args_hash, targets, summary, state, created_at, expires_at)
 		VALUES (?, ?, ?, ?, 'write_doc', 'write', ?, '', 'x', 'pending', ?, ?)`,
 		id, workspace, user, conversation, strings.Repeat(id[len(id)-1:], 64), created, expires.UnixMilli())
-	if state != "pending" {
+	switch state {
+	case "pending":
+	case "allowed", "denied":
+		w.exec(`UPDATE agent_tool_approvals SET state = ?, answered_at = created_at WHERE id = ?`, state, id)
+	default:
 		w.exec(`UPDATE agent_tool_approvals SET state = ? WHERE id = ?`, state, id)
 	}
 }
@@ -77,13 +82,13 @@ func TestEachApprovalKindIsCountedPerClassPersonAndDay(t *testing.T) {
 		t.Fatalf("bob = %+v", bob)
 	}
 	want := []ApprovalCount{
-		{Class: "destructive", Asked: 1, Allowed: 1, Denied: 1, Expired: 1, Unavailable: 1},
-		{Class: "write", Asked: 2, Allowed: 2, Denied: 2, Expired: 2, Unavailable: 2},
+		{Class: "destructive", Asked: 1, Allowed: 1, Denied: 1, Expired: 1, Unavailable: 1, Busy: 1},
+		{Class: "write", Asked: 2, Allowed: 2, Denied: 2, Expired: 2, Unavailable: 2, Busy: 2},
 	}
 	if !slices.Equal(bob.Days[0].Approvals, want) {
 		t.Fatalf("bob's approvals = %+v, want %+v", bob.Days[0].Approvals, want)
 	}
-	if got := member(r, "Cy").Days[0].Approvals; !slices.Equal(got, []ApprovalCount{{Class: "browser", Asked: 1, Allowed: 1, Denied: 1, Expired: 1, Unavailable: 1}}) {
+	if got := member(r, "Cy").Days[0].Approvals; !slices.Equal(got, []ApprovalCount{{Class: "browser", Asked: 1, Allowed: 1, Denied: 1, Expired: 1, Unavailable: 1, Busy: 1}}) {
 		t.Fatalf("cy's approvals = %+v", got)
 	}
 	if len(bob.Days[0].Tools) != 0 || len(bob.Days[0].Denials) != 0 {
@@ -158,8 +163,8 @@ func TestNoApprovalCounterWritesAnAuditEvent(t *testing.T) {
 	if err := coalescing.Flush(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if rows, _ := w.approvalRows(); rows != 5 {
-		t.Fatalf("%d rows, want 5", rows)
+	if rows, _ := w.approvalRows(); rows != 6 {
+		t.Fatalf("%d rows, want 6", rows)
 	}
 	if after := w.auditRows(); after != before {
 		t.Fatalf("%d audit events written by counters", after-before)

@@ -20,7 +20,7 @@ func TestActivityRowsBeforeApprovalsSurviveTheRebuiltCheckAndAnUnknownKindIsRefu
 	if err := sqlDB.QueryRowContext(t.Context(), `SELECT count(*), sum(count) FROM agent_activity_daily WHERE user_id = 1 AND day = '2026-12-01'`).Scan(&rows, &total); err != nil || rows != 2 || total != 6 {
 		t.Fatalf("migrated rows = %d, %d, %v", rows, total, err)
 	}
-	for _, kind := range []string{"approval_asked", "approval_allowed", "approval_denied", "approval_expired", "approval_unavailable"} {
+	for _, kind := range []string{"approval_asked", "approval_allowed", "approval_denied", "approval_expired", "approval_unavailable", "approval_busy"} {
 		if _, err := sqlDB.ExecContext(t.Context(), `INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES (1, 1, '2026-12-02', ?, 'write', 1)`, kind); err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}

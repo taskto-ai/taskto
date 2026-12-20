@@ -72,10 +72,31 @@ func ArgumentObject(args json.RawMessage) (map[string]json.RawMessage, bool) {
 	}
 	d := json.NewDecoder(bytes.NewReader(args))
 	var object map[string]json.RawMessage
-	if d.Decode(&object) != nil || object == nil {
+	if d.Decode(&object) != nil || object == nil || foldedDuplicate(object) {
 		return nil, false
 	}
+	for name, value := range object {
+		if strings.EqualFold(name, "board") && foldedDuplicateIn(value) {
+			return nil, false
+		}
+	}
 	return object, true
+}
+
+func foldedDuplicateIn(raw json.RawMessage) bool {
+	var object map[string]json.RawMessage
+	return json.Unmarshal(raw, &object) == nil && foldedDuplicate(object)
+}
+
+func foldedDuplicate(object map[string]json.RawMessage) bool {
+	names := make([]string, 0, len(object))
+	for name := range object {
+		if slices.ContainsFunc(names, func(other string) bool { return strings.EqualFold(name, other) }) {
+			return true
+		}
+		names = append(names, name)
+	}
+	return false
 }
 
 var targetPaths = [][]string{{"board", "space_id"}, {"destination_space_id"}, {"space_id"}}
@@ -118,6 +139,9 @@ func TargetSpaces(args json.RawMessage) []int64 {
 }
 
 func Targets(ctx context.Context, q Querier, args json.RawMessage) (string, error) {
+	if _, shaped := ArgumentObject(args); !shaped {
+		return "", ErrShape
+	}
 	var parts []string
 	for _, path := range targetPaths {
 		raw, ok := args, true

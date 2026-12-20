@@ -224,6 +224,7 @@ func TestAnApprovalIsClaimedOnlyForTheCallItWasGivenFor(t *testing.T) {
 			before: func(w *world) {
 				w.exec(`DELETE FROM spaces WHERE id = ?`, w.shared)
 				w.exec(`INSERT INTO spaces (id, workspace_id, kind, name) VALUES (?, ?, 'shared', 'Team')`, w.shared, w.one)
+				w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, w.shared, w.alice)
 			}},
 	}
 	for _, s := range steps {
@@ -456,8 +457,11 @@ func TestARefusedAskCountsOneEventNotAWrite(t *testing.T) {
 	if err := w.tools.activity.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := w.counter(w.alice, "approval_unavailable"); got != 3 {
-		t.Fatalf("%d refused asks counted, want 3", got)
+	if got := w.counter(w.alice, "approval_busy"); got != 3 {
+		t.Fatalf("%d refused asks counted as busy, want 3", got)
+	}
+	if got := w.counter(w.alice, "approval_unavailable"); got != 0 {
+		t.Fatalf("%d refused asks counted as unavailable", got)
 	}
 }
 
@@ -467,17 +471,22 @@ func TestADeniedCallIsNotAskedAgainAtOnce(t *testing.T) {
 	ran := w.counting("create_board")
 	args := w.boardArgs("No")
 	w.answered(w.aliceChat(), w.asked(w.aliceChat(), "create_board", args), false)
+	until := w.clock.Load() + int64(toolapproval.DenyHold/time.Millisecond)
 	for range 3 {
 		refused := refusalOf(t, w.invoke(w.aliceChat(), "create_board", args))
 		if refused.Status != http.StatusForbidden || refused.Code != apierr.CodeAgentToolApprovalRefused || refused.Params["class"] != "write" {
 			t.Fatalf("a call the owner denied = %d %s", refused.Status, refused.Code)
 		}
+		if got := refused.Params["until"]; got != time.UnixMilli(until).UTC().Format(time.RFC3339) {
+			t.Fatalf("the hold ends at %v, want %d", got, until)
+		}
+		w.clock.Add(1000)
 	}
 	if w.rows("") != 1 || ran.Load() != 0 {
 		t.Fatalf("a denied call made %d rows and ran %d times", w.rows(""), ran.Load())
 	}
-	if got := w.counter(w.alice, "approval_denied"); got != 3 {
-		t.Fatalf("%d denied events", got)
+	if got := w.counter(w.alice, "approval_denied"); got != 1 {
+		t.Fatalf("%d denied events for one decision", got)
 	}
 	w.clock.Add(int64(toolapproval.DenyHold/time.Millisecond) + 1000)
 	w.asked(w.aliceChat(), "create_board", args)
@@ -534,5 +543,103 @@ func TestAnApprovalOnlyServesAnInteractiveChatOfItsOwner(t *testing.T) {
 	}
 	if ran.Load() != 2 {
 		t.Fatalf("%d calls ran", ran.Load())
+	}
+}
+
+func TestACallTheChecksWouldRefuseIsNeverAsked(t *testing.T) {
+	t.Run("a space the policy denies", func(t *testing.T) {
+		w := newWorld(t)
+		w.require("write")
+		ran := w.counting("create_board")
+		policytest.PutDeniedSpaces(t, w.db, w.policy(), w.one, w.alice, w.shared)
+		refusedCoded(t, w.invoke(w.aliceChat(), "create_board", w.boardArgs("Denied")), http.StatusForbidden, apierr.CodeAgentSpaceDenied)
+		w.nothingAsked(ran)
+	})
+	t.Run("a space of someone else", func(t *testing.T) {
+		w := newWorld(t)
+		w.require("write")
+		ran := w.counting("create_board")
+		args, _ := json.Marshal(map[string]any{"space_id": w.bobPrivate, "name": "Theirs"})
+		refusedCoded(t, w.invoke(w.aliceChat(), "create_board", args), http.StatusNotFound, "")
+		w.nothingAsked(ran)
+	})
+	t.Run("a space that does not exist", func(t *testing.T) {
+		w := newWorld(t)
+		w.require("write")
+		ran := w.counting("create_board")
+		args, _ := json.Marshal(map[string]any{"space_id": 987654, "name": "Nowhere"})
+		refusedCoded(t, w.invoke(w.aliceChat(), "create_board", args), http.StatusNotFound, "")
+		w.nothingAsked(ran)
+	})
+	t.Run("a space of another workspace", func(t *testing.T) {
+		w := newWorld(t)
+		w.require("write")
+		ran := w.counting("create_board")
+		args, _ := json.Marshal(map[string]any{"space_id": w.alicePrivate2, "name": "Elsewhere"})
+		refusedCoded(t, w.invoke(w.aliceChat(), "create_board", args), http.StatusNotFound, "")
+		w.nothingAsked(ran)
+	})
+	t.Run("the personal browser in a conversation that is not private", func(t *testing.T) {
+		w := newWorld(t)
+		w.require("browser")
+		ran := w.counting("browser_open")
+		w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')`, w.aliceConv, w.bob)
+		refusedCoded(t, w.invoke(w.aliceChat(), "browser_open", []byte(`{"url":"https://example.com"}`)), http.StatusForbidden, apierr.CodeConversationBrowserPrivate)
+		w.nothingAsked(ran)
+	})
+	t.Run("the same calls are asked when nothing refuses them", func(t *testing.T) {
+		w := newWorld(t)
+		w.require("write", "browser")
+		w.counting("create_board")
+		w.counting("browser_open")
+		w.asked(w.aliceChat(), "create_board", w.boardArgs("Fine"))
+		w.asked(w.aliceChat(), "browser_open", []byte(`{"url":"https://example.com"}`))
+	})
+}
+
+func (w *world) nothingAsked(ran *atomic.Int64) {
+	w.t.Helper()
+	if w.rows("") != 0 || ran.Load() != 0 || w.counter(w.alice, "approval_asked") != 0 {
+		w.t.Fatalf("a refused call wrote %d rows, ran %d times and counted %d questions", w.rows(""), ran.Load(), w.counter(w.alice, "approval_asked"))
+	}
+}
+
+type answeringStore struct {
+	approvalStore
+	between func()
+}
+
+func (a answeringStore) Ask(ctx context.Context, c toolapproval.Call) (toolapproval.Question, error) {
+	a.between()
+	return a.approvalStore.Ask(ctx, c)
+}
+
+func TestAnAnswerBetweenTheClaimAndTheAskStillRunsTheCall(t *testing.T) {
+	w := newWorld(t)
+	w.require("write")
+	ran := w.counting("create_board")
+	args := w.boardArgs("Raced")
+	w.asked(w.aliceChat(), "create_board", args)
+	w.tools.approvals = answeringStore{approvalStore: w.approvals, between: func() {
+		w.exec(`UPDATE agent_tool_approvals SET state = 'allowed', answered_at = created_at WHERE state = 'pending'`)
+	}}
+	if err := w.invoke(w.aliceChat(), "create_board", args); err != nil {
+		t.Fatalf("a call answered while it was being asked: %v", err)
+	}
+	if ran.Load() != 1 || w.rows("used") != 1 {
+		t.Fatalf("%d ran, %d used", ran.Load(), w.rows("used"))
+	}
+}
+
+func TestKeysThatDifferOnlyInCaseAreRefusedBeforeAnyQuestion(t *testing.T) {
+	w := newWorld(t)
+	w.require("write")
+	ran := w.counting("create_board")
+	args := json.RawMessage(fmt.Sprintf(`{"space_id":%d,"SPACE_ID":%d,"name":"Twice"}`, w.shared, w.bobPrivate))
+	for range 10 {
+		refusedCoded(t, w.invoke(w.aliceChat(), "create_board", args), http.StatusForbidden, apierr.CodeAgentApprovalUnavailable)
+	}
+	if w.rows("") != 0 || ran.Load() != 0 {
+		t.Fatalf("%d rows, %d ran", w.rows(""), ran.Load())
 	}
 }

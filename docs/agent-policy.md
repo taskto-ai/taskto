@@ -263,17 +263,30 @@ same code: nothing is parked for later. That refusal is not yet counted in the a
 
 #### The built-in agent's chat
 
-`agenttools.Service.CallContent` asks the conversation's owner, after the class, model and space rules and before the
+`agenttools.Service.CallContent` asks the conversation's owner, after the class rule and the checks below and before the
 tool, when the call comes from the sidecar's tools socket of a conversation the server positively knows to be its
 owner's interactive chat: the capability checked, the caller the owner, no routine, app or child origin, not a CLI
 turn, not on a computer, not an assistant. Anything else that needs approval is refused as above ("unknown means
-refuse"), and so is every call when the server has no approvals store.
+refuse"), and so is every call when the server has no approvals store. A child conversation a person adopted keeps its
+child origin, so it stays `agent_approval_unavailable` too. The model rules are not part of a tool call's admission: they
+apply when a message is sent and a turn starts ([what is enforced](#what-is-enforced)), so a model the policy denies
+since the question never gets as far as a tool.
+
+Before the question is made or found, the server runs the checks the tool itself would run later, for every space the
+call names (`space_id`, `destination_space_id` and `board.space_id`): the caller can reach the space
+(`access.Checker`), the policy doesn't deny it to agents, and an owner-only tool (the personal browser, a file source)
+is called in a conversation that is still private. A call that fails one of them is refused with its own code
+(`404`, `agent_space_denied`, `conversation_browser_private`) and writes no row, so an Allow never has to be burned on
+a call that could not have run. A tool that names a board, a card or an app by id has its space resolved by the tool,
+after the question.
 
 The policy is read at every call, so a class denied since the question is `403 agent_tool_denied` and a class lifted since
 runs without a row. In order: the policy admits the call; questions that ran out are retired; the one `allowed` row for
 exactly this conversation, tool, canonical arguments and target generations is claimed in one statement that also checks
 the conversation is still the owner's, active and unshared (a claim that finds none asks); a denied row of the last 5
-minutes refuses with `403 agent_tool_approval_refused`; a live question is returned as it is; otherwise a new row is
+minutes refuses with `403 agent_tool_approval_refused`, whose `until` parameter is the end of that hold (a Deny that
+was a mistake lasts until then; the owner's answer is one decision, so it is counted as `denied` once, the first time
+the hold refuses the call, however often the call is repeated); a live question is returned as it is; otherwise a new row is
 made and the call is refused with `409 agent_tool_approval` and its id. The tool runs after the claim's commit, with a
 `Rechecker` (`Caller.Last`, as a computer's `changeCheck`) that reads the claimed row again before the tool (the target
 generations included) and after it (the row still `used`, the conversation still usable), so a conversation that ended
@@ -282,6 +295,12 @@ The conversation's `allow_all` never skips it, and the answer is only the owner'
 
 The run's input ids (`X-Taskto-Run-Inputs`) are not used: they are the sidecar's own record of the run, kept in a durable
 document the server can't read or check, so a row is bound to the conversation and its 20-minute life only.
+
+The refusal's `params.id` is the question's id, for the owner's side and the log: the sidecar never sends it back and
+never claims anything, because the retry of the identical call is claimed by the server by what the call is.
+
+A call that ran but whose after-run `Recheck` failed (the conversation ended while the tool ran) is reported as a
+refusal although the tool ran, as a paired computer's call is.
 
 The questions are asked and refused as described, but nothing lists them to the owner or takes their answer yet, so until
 the owner's side exists a call of an approval class in a chat ends in `agent_tool_approval` and nothing runs.
@@ -480,17 +499,18 @@ from four things the server keeps and nothing else:
 - `routines`: only the number of a member's routines that are on and paused, and why, never a title, prompt, check
   command or log.
 
-- the approvals of the built-in agent's tools ([agent-tools.md](agent-tools.md)), as five more kinds of
-  `agent_activity_daily` row (migration 0339, which rebuilds the table's `kind` check and keeps every row):
-  `approval_asked`, `approval_allowed`, `approval_denied`, `approval_expired` and `approval_unavailable` (the call
+- the approvals of the built-in agent's tools ([agent-tools.md](agent-tools.md)), as six more kinds of
+  `agent_activity_daily` row (migrations 0339 and 0340, which rebuild the table's `kind` check and keep every row):
+  `approval_asked`, `approval_allowed`, `approval_denied`, `approval_expired`, `approval_unavailable` (the call
   needed an approval and nobody was there to answer: a routine, a helper agent or an agent a person connected, so it was
-  refused with `agent_approval_unavailable` and nothing waits). The name of such a row is one of the five classes
+  refused with `agent_approval_unavailable` and nothing waits) and `approval_busy` (the ask was refused with
+  `agent_approval_busy` because a cap was hit). The name of such a row is one of the five classes
   an admin can make mandatory (`write`, `destructive`, `external`, `browser`, `computer`; the table checks it),
   never a tool's name, an argument, a summary, a conversation or an approval's id. `agentactivity.Service` has one
-  method for each (`ApprovalAsked`, `ApprovalAllowed`, `ApprovalDenied`, `ApprovalExpired`, `ApprovalUnavailable`, each
+  method for each (`ApprovalAsked`, `ApprovalAllowed`, `ApprovalDenied`, `ApprovalExpired`, `ApprovalUnavailable`, `ApprovalBusy`, each
   with the workspace, the person and the class), coalesced and swept like the others, and counted, never audited: an
   approval's counters write no [audit](audit.md) event, so a refused ask that is repeated is one more count in memory
-  and no write of its own. The built-in agent's chat calls them (`approval_unavailable` also counts a refused ask, `agent_approval_busy`). The report also says, per member, how many of
+  and no write of its own. The built-in agent's chat calls them (`approval_unavailable` also counts a call whose arguments can't be shown whole). The report also says, per member, how many of
   their questions are waiting for an answer now (`pending_approvals`): a count of the person's own `pending` rows in
   `agent_tool_approvals` in this workspace that haven't expired, never a list.
 

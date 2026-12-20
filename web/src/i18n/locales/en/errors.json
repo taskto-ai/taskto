@@ -146,7 +146,7 @@
     "agent_tool_denied": "This workspace’s agent policy doesn’t allow {class} tools.",
     "agent_approval_unavailable": "This workspace’s agent policy requires approval for {class} tools, and this way of calling them can’t ask for it, so nothing was done.",
     "agent_tool_approval": "This workspace’s agent policy requires the owner’s approval for {class} tools. The question is waiting for them, so nothing was done yet.",
-    "agent_tool_approval_refused": "The owner didn’t approve this {class} tool call, so nothing was done.",
+    "agent_tool_approval_refused": "The owner didn’t approve this {class} tool call, so nothing was done. The same call is refused until {until}, even if the answer was a mistake.",
     "agent_approval_busy": "Too many {class} tool calls are waiting for the owner’s approval, so nothing was done.",
     "agent_space_denied": "This workspace’s agent policy doesn’t allow agents to use this space.",
     "agent_allow_all_denied": "This workspace’s agent policy doesn’t let anyone allow everything in a conversation: the agent asks before it acts.",

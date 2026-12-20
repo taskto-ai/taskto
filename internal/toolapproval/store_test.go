@@ -570,7 +570,7 @@ func TestAnApprovalsStateOnlyMovesForward(t *testing.T) {
 		to string
 		ok bool
 	}{{"used", false}, {"allowed", true}, {"pending", false}, {"used", true}, {"allowed", false}, {"expired", false}} {
-		_, err := w.db.Exec(`UPDATE agent_tool_approvals SET state = ? WHERE id = ?`, step.to, id)
+		_, err := w.db.Exec(`UPDATE agent_tool_approvals SET state = ?, answered_at = CASE WHEN ? = 'allowed' THEN created_at ELSE answered_at END WHERE id = ?`, step.to, step.to, id)
 		if (err == nil) != step.ok {
 			t.Fatalf("to %s: %v", step.to, err)
 		}
@@ -622,6 +622,105 @@ func TestADeniedCallIsHeldForAShortWhileAndOnlyThatCall(t *testing.T) {
 	w.now = w.now.Add(2 * time.Millisecond)
 	if q, err := w.store.Ask(context.Background(), call); err != nil || !q.New || q.ID == id {
 		t.Fatalf("a call after the hold: %+v, %v", q, err)
+	}
+}
+
+func TestKeysThatDifferOnlyInCaseAreNotOneCall(t *testing.T) {
+	w := newWorld(t)
+	s := w.seat()
+	for _, args := range []string{
+		`{"space_id":1,"SPACE_ID":2,"path":"a.md"}`,
+		`{"Space_Id":1,"space_id":2}`,
+		`{"board":{"space_id":1,"Space_ID":2},"title":"x"}`,
+		`{"BOARD":{"space_id":1,"SPACE_ID":2}}`,
+	} {
+		if _, ok := toolapproval.ArgumentObject(json.RawMessage(args)); ok {
+			t.Errorf("%s was taken for an object", args)
+		}
+		for range 20 {
+			if _, err := toolapproval.Targets(context.Background(), w.db, json.RawMessage(args)); !errors.Is(err, toolapproval.ErrShape) {
+				t.Fatalf("targets of %s: %v", args, err)
+			}
+		}
+		if _, err := w.store.Ask(context.Background(), s.call("write_doc", args)); !errors.Is(err, toolapproval.ErrShape) {
+			t.Errorf("ask %s: %v", args, err)
+		}
+		if _, err := w.store.Use(context.Background(), s.call("write_doc", args)); !errors.Is(err, toolapproval.ErrNotValid) {
+			t.Errorf("use %s: %v", args, err)
+		}
+		if n := w.count(`SELECT count(*) FROM agent_tool_approvals`); n != 0 {
+			t.Errorf("%s made %d rows", args, n)
+		}
+	}
+	if _, ok := toolapproval.ArgumentObject(json.RawMessage(`{"space_id":1,"path":"a.md","Path2":"b"}`)); !ok {
+		t.Error("distinct keys were refused")
+	}
+}
+
+func TestAnAnswerAlwaysCarriesItsTimeWithinTheQuestionsLife(t *testing.T) {
+	for name, set := range map[string]string{
+		"allowed without a time":     `UPDATE agent_tool_approvals SET state = 'allowed' WHERE id = ?`,
+		"denied without a time":      `UPDATE agent_tool_approvals SET state = 'denied' WHERE id = ?`,
+		"a time before the question": `UPDATE agent_tool_approvals SET state = 'denied', answered_at = created_at - 1 WHERE id = ?`,
+		"a time after the question":  `UPDATE agent_tool_approvals SET state = 'allowed', answered_at = expires_at + 1 WHERE id = ?`,
+		"expired with a time":        `UPDATE agent_tool_approvals SET state = 'expired', answered_at = created_at WHERE id = ?`,
+		"a hold's mark on a pending": `UPDATE agent_tool_approvals SET held_at = created_at WHERE id = ?`,
+		"a time on a still pending":  `UPDATE agent_tool_approvals SET answered_at = created_at WHERE id = ?`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			s := w.seat()
+			id := w.ask(s.call("write_doc", `{"space_id":1,"path":"a.md","content":"x"}`)).ID
+			if _, err := w.db.Exec(set, id); err == nil {
+				t.Fatal("the row was changed")
+			}
+			if w.state(id) != "pending" {
+				t.Fatalf("the row is %s", w.state(id))
+			}
+		})
+	}
+	t.Run("a time on a new question", func(t *testing.T) {
+		w := newWorld(t)
+		s := w.seat()
+		if _, err := w.db.Exec(`INSERT INTO agent_tool_approvals (id, workspace_id, user_id, conversation_id, tool, class, args_hash, targets, summary, state, created_at, expires_at, answered_at)
+			VALUES (?, ?, ?, ?, 'write_doc', 'write', ?, '', '', 'pending', 1, 2, 1)`, "ta_"+strings.Repeat("2", 32), s.workspace, s.user, s.conversation, strings.Repeat("c", 64)); err == nil {
+			t.Fatal("a question was written with its answer")
+		}
+	})
+	t.Run("the time of an answer inside the life", func(t *testing.T) {
+		w := newWorld(t)
+		s := w.seat()
+		id := w.ask(s.call("write_doc", `{"space_id":1,"path":"a.md","content":"x"}`)).ID
+		if _, err := w.db.Exec(`UPDATE agent_tool_approvals SET state = 'denied', answered_at = expires_at WHERE id = ?`, id); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestTheHoldsMarkIsSetOnceOnADeniedRow(t *testing.T) {
+	w := newWorld(t)
+	s := w.seat()
+	call := s.call("write_doc", `{"space_id":1,"path":"a.md","content":"x"}`)
+	id := w.ask(call).ID
+	if err := w.store.Answer(context.Background(), s.workspace, s.user, s.conversation, id, false); err != nil {
+		t.Fatal(err)
+	}
+	var refused *toolapproval.RefusedError
+	if _, err := w.store.Ask(context.Background(), call); !errors.As(err, &refused) || !refused.First {
+		t.Fatalf("the first refusal: %v", err)
+	}
+	if want := w.now.Add(toolapproval.DenyHold); !refused.Until.Equal(want) {
+		t.Fatalf("the hold ends %v, want %v", refused.Until, want)
+	}
+	w.now = w.now.Add(time.Minute)
+	if _, err := w.store.Ask(context.Background(), call); !errors.As(err, &refused) || refused.First {
+		t.Fatalf("the second refusal: %v", err)
+	}
+	if want := w.now.Add(-time.Minute).Add(toolapproval.DenyHold); !refused.Until.Equal(want) {
+		t.Fatalf("a repeat moved the end of the hold to %v, want %v", refused.Until, want)
+	}
+	if _, err := w.db.Exec(`UPDATE agent_tool_approvals SET held_at = held_at + 1 WHERE id = ?`, id); err == nil {
+		t.Fatal("the mark was changed")
 	}
 }
 

@@ -56,6 +56,7 @@ const approvalsOf = (days: AgentActivityDay[]) => {
         denied: 0,
         expired: 0,
         unavailable: 0,
+        busy: 0,
       }
       byClass.set(a.class, {
         ...sum,
@@ -64,6 +65,7 @@ const approvalsOf = (days: AgentActivityDay[]) => {
         denied: sum.denied + a.denied,
         expired: sum.expired + a.expired,
         unavailable: sum.unavailable + a.unavailable,
+        busy: sum.busy + a.busy,
       })
     }
   return byClass
@@ -265,10 +267,17 @@ function Approvals({ members }: { members: AgentActivityMember[] }) {
       numeric: true,
       cell: number((r) => r.unavailable),
     },
+    {
+      key: 'busy',
+      header: t('settings.agentActivity.approvals.busy'),
+      numeric: true,
+      cell: number((r) => r.busy),
+    },
   ]
   return (
     <>
       <p className="settings-muted">{t('settings.agentActivity.approvals.unavailableHelp')}</p>
+      <p className="settings-muted">{t('settings.agentActivity.approvals.busyHelp')}</p>
       <Table
         caption={t('settings.agentActivity.approvals.title')}
         columns={columns}
