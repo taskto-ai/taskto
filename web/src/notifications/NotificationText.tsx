@@ -70,11 +70,14 @@ export function useNotificationText(item: NotificationItem): NotificationText {
       }
     }
   }
+  const refusedClass = `settings.agentActivity.approvals.classes.${params.class}`
   const after =
-    ROUTINES.includes(item.kind) && params.note
-      ? params.note
-      : has(`notifications.after.${item.kind}`)
-        ? t(`notifications.after.${item.kind}` as Key)
-        : null
+    item.kind === 'routine_failed' && params.reason === 'agent_approval_unavailable' && has(refusedClass)
+      ? t('errors.agent_approval_unavailable', { class: t(refusedClass as Key) })
+      : ROUTINES.includes(item.kind) && params.note
+        ? params.note
+        : has(`notifications.after.${item.kind}`)
+          ? t(`notifications.after.${item.kind}` as Key)
+          : null
   return { sentence: t.rich(`notifications.kind.${item.kind}` as Key, shown), after, place }
 }

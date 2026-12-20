@@ -187,6 +187,7 @@ type runRow struct {
 	Approved     sql.NullInt64
 	StartedAt    time.Time
 	Context      string
+	Refused      string
 }
 
 var (
@@ -231,12 +232,12 @@ func (s *Service) loadForRun(ctx context.Context, q querier, workspace, owner, i
 	return r, err == nil, err
 }
 
-const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, coalesce(rr.resumed_at,rr.started_at),rr.waiting,rr.wait_count, rr.approved_version, rr.context`
+const runColumns = `rr.id, rr.routine_id, rr.state, rr.error_code, rr.conversation_id, rr.submission_id, coalesce(rr.resumed_at,rr.started_at),rr.waiting,rr.wait_count, rr.approved_version, rr.context, rr.refused_class`
 
 func scanRun(row scanner) (runRow, error) {
 	var run runRow
 	var started string
-	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Waiting, &run.WaitCount, &run.Approved, &run.Context); err != nil {
+	if err := row.Scan(&run.ID, &run.Routine, &run.State, &run.Code, &run.Conversation, &run.Submission, &started, &run.Waiting, &run.WaitCount, &run.Approved, &run.Context, &run.Refused); err != nil {
 		return runRow{}, err
 	}
 	at, err := time.Parse(timeFormat, started)
@@ -586,8 +587,10 @@ func (s *Service) rearmIn(ctx context.Context, tx *sql.Tx, job schedule.Job, r R
 }
 
 func (s *Service) close(ctx context.Context, tx *sql.Tx, run, routine int64, state, code string) error {
-	res, err := tx.ExecContext(ctx, `UPDATE routine_runs SET state = ?, error_code = ?, finished_at = ?
-		WHERE id = ? AND routine_id = ? AND state IN ('starting', 'running')`, state, code, s.stamp(), run, routine)
+	res, err := tx.ExecContext(ctx, `UPDATE routine_runs SET state = ?,
+		error_code = CASE WHEN ? = 'failed' AND ? = ? AND refused_class <> '' THEN ? ELSE ? END, finished_at = ?
+		WHERE id = ? AND routine_id = ? AND state IN ('starting', 'running')`, state,
+		state, code, string(apierr.CodeRoutineRunFailed), string(apierr.CodeAgentApprovalUnavailable), code, s.stamp(), run, routine)
 	if err != nil {
 		return err
 	}

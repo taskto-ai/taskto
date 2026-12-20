@@ -719,6 +719,9 @@ const (
 	CodeBudgetCapInvalid    Code = "budget_cap_invalid"
 	CodeBudgetMemberUnknown Code = "budget_member_unknown"
 
+	CodeUploadSecretFound Code = "upload_secret_found"
+	CodeUploadScanInvalid Code = "upload_scan_invalid"
+
 	CodeAgentToolDenied          Code = "agent_tool_denied"
 	CodeAgentApprovalUnavailable Code = "agent_approval_unavailable"
 	CodeAgentToolApproval        Code = "agent_tool_approval"

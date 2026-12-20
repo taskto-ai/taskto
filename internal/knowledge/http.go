@@ -576,6 +576,8 @@ func classify(err error) (*apierr.Error, bool) {
 		status, code = http.StatusRequestEntityTooLarge, apierr.CodeFileTooLarge
 	case errors.Is(err, ErrRepoFull):
 		status, code = http.StatusInsufficientStorage, apierr.CodeKnowledgeFull
+	case errors.Is(err, ErrSecretFound):
+		status, code = http.StatusUnprocessableEntity, apierr.CodeUploadSecretFound
 	case errors.Is(err, ErrNotKept):
 		status, code = http.StatusGone, apierr.CodeDocNotKept
 	default:
