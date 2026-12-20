@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, type WorkspaceDirectory, type WorkspaceDirectoryEntry, workspaceDirectoryPath } from '../api'
+import { api, ME_STALE, type WorkspaceDirectory, type WorkspaceDirectoryEntry, workspaceDirectoryPath } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { sameLogin } from '../session'
@@ -18,6 +18,11 @@ export function WorkspaceDirectoryTab({ workspace }: { workspace: number }) {
     const answer = await api<WorkspaceDirectory>(workspaceDirectoryPath(workspace))
     return mine() ? answer : null
   }, [workspace])
+  const done = () => {
+    setAsking(null)
+    directory.reload()
+    window.dispatchEvent(new Event(ME_STALE))
+  }
   const rows =
     directory.error || directory.loading
       ? undefined
@@ -99,24 +104,10 @@ export function WorkspaceDirectoryTab({ workspace }: { workspace: number }) {
         />
       )}
       {asking?.kind === 'delete' && (
-        <DeleteWorkspaceDialog
-          entry={asking.entry}
-          onClose={() => setAsking(null)}
-          onDone={() => {
-            setAsking(null)
-            directory.reload()
-          }}
-        />
+        <DeleteWorkspaceDialog entry={asking.entry} onClose={() => setAsking(null)} onDone={done} />
       )}
       {asking?.kind === 'cancel' && (
-        <CancelWorkspaceDeletionDialog
-          entry={asking.entry}
-          onClose={() => setAsking(null)}
-          onDone={() => {
-            setAsking(null)
-            directory.reload()
-          }}
-        />
+        <CancelWorkspaceDeletionDialog entry={asking.entry} onClose={() => setAsking(null)} onDone={done} />
       )}
     </SettingsTab>
   )

@@ -65,6 +65,8 @@ export const nextPictureStamp = () => ++pictureStamps
 
 export const WORKSPACE_RENAMED = 'taskto:workspace-renamed'
 
+export const ME_STALE = 'taskto:me-stale'
+
 export type NameChange = { user: number; session?: string; name: string; stamp: number }
 
 let nameStamps = 0

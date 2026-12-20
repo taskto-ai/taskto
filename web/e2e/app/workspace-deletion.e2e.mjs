@@ -44,7 +44,7 @@ scenario(
     await page.keyboard.press('Escape')
 
     await page.goto('/w/1/server/workspaces')
-    await page.getByRole('button', { name: 'Cancel the deletion of Finance' }).click()
+    await page.getByRole('button', { name: 'Cancel deletion of Finance' }).click()
     const cancelling = page.getByRole('dialog', { name: 'Cancel the deletion of Finance?' })
     await cancelling.getByLabel('Your password').fill(owner.password)
     await cancelling.getByRole('button', { name: 'Cancel deletion' }).click()

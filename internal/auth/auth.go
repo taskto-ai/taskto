@@ -20,7 +20,6 @@ import (
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/serverkey"
-	"taskto.ai/taskto/internal/suspension"
 )
 
 type Options struct {
@@ -454,14 +453,9 @@ func (s *Service) requireRole(next http.Handler, admin, whileSuspended bool) htt
 			serverError(w, r, err)
 			return
 		}
-		if !whileSuspended {
-			if suspended, err := suspension.Is(r.Context(), s.db, id); err != nil {
-				serverError(w, r, err)
-				return
-			} else if suspended {
-				apierr.Write(w, http.StatusForbidden, apierr.CodeWorkspaceSuspended, "this workspace is suspended: its deletion is requested")
-				return
-			}
+		if !whileSuspended && m.Suspended {
+			apierr.Write(w, http.StatusForbidden, apierr.CodeWorkspaceSuspended, "this workspace is suspended: its deletion is requested")
+			return
 		}
 		if gated, err := s.gatedRequest(r, m, u.ID, t != nil); err != nil {
 			serverError(w, r, err)

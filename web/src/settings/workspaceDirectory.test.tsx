@@ -73,7 +73,7 @@ test('the operator sees each workspace with its date, members and shared spaces'
     within(finance)
       .getAllByRole('cell')
       .map((c) => c.textContent),
-  ).toEqual(['Dec 10, 2026', '3', '0', 'Active', 'Delete…'])
+  ).toEqual(['Dec 10, 2026', '3', '0', 'Active', 'Delete'])
 })
 
 test('a server with no workspaces says so', async () => {

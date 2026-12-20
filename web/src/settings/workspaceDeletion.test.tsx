@@ -140,7 +140,7 @@ test('confirming sends the name, the creation time, the password and the code, t
   expect(screen.getByText(/Can be deleted from .*2027/)).toBeTruthy()
   expect(await screen.findByText(/Requested by Ann on/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Delete Finance' })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Cancel the deletion of Finance' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Cancel deletion of Finance' })).toBeTruthy()
 })
 
 test.each([
@@ -178,13 +178,13 @@ test('a pending request shows its date and who asked, with Cancel and no Delete'
   expect(within(row).getByText('Suspended: deletion requested')).toBeTruthy()
   expect(within(row).getByText(/Can be deleted from .*2027/)).toBeTruthy()
   expect(await within(row).findByText(/Requested by Ann on/)).toBeTruthy()
-  expect(within(row).getByRole('button', { name: 'Cancel the deletion of Finance' })).toBeTruthy()
+  expect(within(row).getByRole('button', { name: 'Cancel deletion of Finance' })).toBeTruthy()
   expect(within(row).queryByRole('button', { name: 'Delete Finance' })).toBeNull()
 })
 
 test('cancelling asks for the password again, sends it, and the workspace is active again with Delete', async () => {
   const calls = server(pending)
-  fireEvent.click(await screen.findByRole('button', { name: 'Cancel the deletion of Finance' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel deletion of Finance' }))
   const dialog = await screen.findByRole('dialog', { name: 'Cancel the deletion of Finance?' })
   const go = within(dialog).getByRole('button', { name: 'Cancel deletion' }) as HTMLButtonElement
   expect(go.disabled).toBe(true)
@@ -203,7 +203,7 @@ test('a refused cancel is shown translated and the request stays', async () => {
   server(pending, {
     [`DELETE ${DELETION}`]: { status: 409, body: { error: 'purging', code: 'workspace_deletion_purging' } },
   })
-  fireEvent.click(await screen.findByRole('button', { name: 'Cancel the deletion of Finance' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel deletion of Finance' }))
   const dialog = await screen.findByRole('dialog', { name: 'Cancel the deletion of Finance?' })
   fireEvent.change(within(dialog).getByLabelText(/Your password/), { target: { value: 'secret' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel deletion' }))
@@ -215,7 +215,7 @@ test('a refused cancel is shown translated and the request stays', async () => {
 
 test('a wrong password on a cancel is shown translated', async () => {
   server(pending, { [`DELETE ${DELETION}`]: { status: 403, body: { error: 'nope', code: 'wrong_password' } } })
-  fireEvent.click(await screen.findByRole('button', { name: 'Cancel the deletion of Finance' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel deletion of Finance' }))
   const dialog = await screen.findByRole('dialog', { name: 'Cancel the deletion of Finance?' })
   fireEvent.change(within(dialog).getByLabelText(/Your password/), { target: { value: 'secret' } })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel deletion' }))
@@ -225,7 +225,7 @@ test('a wrong password on a cancel is shown translated', async () => {
 test('a purge that has started says so and offers neither Cancel nor Delete', async () => {
   server({ state: 'purging', purge_after: pending.purge_after })
   expect(await screen.findByText('Being deleted')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: /^Cancel the deletion of/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Cancel deletion of/ })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Delete Finance' })).toBeNull()
 })
 

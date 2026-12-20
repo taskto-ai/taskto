@@ -43,6 +43,9 @@ export function PendingDeletion({ workspace, pending }: { workspace: number; pen
           })}
         </span>
       )}
+      {request.error && !request.loading && (
+        <span className="workspace-deletion-muted">{t('settings.workspaceDirectory.deletion.requestedByUnknown')}</span>
+      )}
     </div>
   )
 }

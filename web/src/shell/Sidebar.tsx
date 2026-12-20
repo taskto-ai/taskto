@@ -17,6 +17,7 @@ import { Tooltip } from '../ui/Tooltip'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { AccountMenu } from './AccountMenu'
 import { ErrorBoundary } from './ErrorBoundary'
+import { liveWorkspaces, serverWorkspace } from './liveWorkspace'
 import { NavLink } from './NavLink'
 import type { StartWorkspace } from './NewWorkspace'
 import { BRAND, NAV, SECTION_ICON, SECTION_LABEL, SIDEBAR_ID } from './nav'
@@ -61,7 +62,10 @@ export function Sidebar({
   theme,
   setTheme,
 }: SidebarProps) {
-  const showAdmin = !workspace.suspended && areasFor(me, workspace).includes('admin')
+  const closed = workspace.suspended === true
+  const showAdmin = !closed && areasFor(me, workspace).includes('admin')
+  const server = closed ? serverWorkspace(me) : undefined
+  const accountWorkspace = closed ? (liveWorkspaces(me)[0]?.id ?? null) : workspace.id
   const [pending, setPending] = useState(0)
   useEffect(() => {
     let live = true
@@ -108,15 +112,17 @@ export function Sidebar({
         <BrandLogo name={BRAND} height={railMenu && !railMenu.open ? undefined : 'var(--space-8)'} />
       </span>
       <WorkspaceSwitcher me={me} workspace={workspace} section={route.section} onMe={onMe} t={t} />
-      <Tooltip content={t('palette.open')} describes={false} side="inline-end">
-        <Button variant="secondary" icon="search" className="ui-shell-search" onClick={onSearch}>
-          <span className="ui-shell-search-label">{t('palette.open')}</span>
-          <kbd className={keyboardHint('ui-shell-search-keys')}>{t('palette.shortcut', { keys: shortcut })}</kbd>
-        </Button>
-      </Tooltip>
+      {!closed && (
+        <Tooltip content={t('palette.open')} describes={false} side="inline-end">
+          <Button variant="secondary" icon="search" className="ui-shell-search" onClick={onSearch}>
+            <span className="ui-shell-search-label">{t('palette.open')}</span>
+            <kbd className={keyboardHint('ui-shell-search-keys')}>{t('palette.shortcut', { keys: shortcut })}</kbd>
+          </Button>
+        </Tooltip>
+      )}
       <div ref={deskSlot} className="ui-shell-desk-slot" />
       <nav className="ui-shell-nav" aria-label={t('shell.sectionsNav')}>
-        {NAV.map((n) => (
+        {(closed ? [] : NAV).map((n) => (
           <NavLink
             key={n.section}
             href={routePath({ workspace: workspace.id, section: n.section })}
@@ -126,15 +132,17 @@ export function Sidebar({
           />
         ))}
         <ShellOutbox user={me.user.id} workspaces={me.workspaces} phone={railMenu?.open === false} />
-        <InboxLink workspace={workspace.id} unread={unread} current={route.section === 'notifications'} t={t} />
+        {!closed && (
+          <InboxLink workspace={workspace.id} unread={unread} current={route.section === 'notifications'} t={t} />
+        )}
         <ErrorBoundary fallback={null} resetKey={workspace.id}>
-          {!workspace.suspended && <PinnedNav workspace={workspace.id} path={path} />}
+          {!closed && <PinnedNav workspace={workspace.id} path={path} />}
         </ErrorBoundary>
         <span className="ui-shell-nav-end">
-          {areasFor(me, workspace).map((area) => (
+          {(closed ? (server ? (['server'] as const) : []) : areasFor(me, workspace)).map((area) => (
             <NavLink
               key={area}
-              href={routePath({ workspace: workspace.id, section: area })}
+              href={routePath({ workspace: closed && server ? server.id : workspace.id, section: area })}
               current={route.section === area}
               leading={<Icon name={SECTION_ICON[area]} size={18} />}
               label={t(SECTION_LABEL[area])}
@@ -159,7 +167,7 @@ export function Sidebar({
         key={`${me.user.id}:${workspace.id}`}
         section={route.section}
         me={me}
-        workspace={workspace.id}
+        workspace={accountWorkspace}
         onLogout={onLogout}
         onDesks={onDesks}
         t={t}

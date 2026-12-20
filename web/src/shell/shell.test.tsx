@@ -2308,3 +2308,117 @@ test('a suspended workspace is marked in the switcher and shown as suspended, wi
   await waitForFirstConversation()
   expect(screen.queryByRole('heading', { name: /is suspended/ })).toBeNull()
 })
+
+const suspendedHome = {
+  ...me,
+  workspaces: [
+    { id: 1, name: 'Home', role: 'admin', suspended: true },
+    { id: 4, name: 'Team', role: 'member' },
+  ],
+}
+
+test.each(['/', '/new', '/share'])(
+  '%s opens the first workspace that is not suspended, never the remembered one',
+  async (path) => {
+    window.history.replaceState(null, '', path)
+    localStorage.setItem('taskto.workspace', '1')
+    const calls = fakeFetch({
+      'GET /api/setup': { body: { needed: false } },
+      'GET /api/me': { body: suspendedHome },
+      ...pages,
+    })
+    render(<App />)
+    await waitFor(() => expect(calls.some((c) => c.path.startsWith('/api/workspaces/4'))).toBe(true))
+    expect(screen.queryByRole('heading', { name: /is suspended/ })).toBeNull()
+    expect(calls.filter((c) => c.path.startsWith('/api/workspaces/1'))).toEqual([])
+  },
+)
+
+test('a suspended workspace is never remembered, so the next visit opens another one', async () => {
+  window.history.replaceState(null, '', '/w/1/conversations')
+  fakeFetch({
+    'GET /api/setup': { body: { needed: false } },
+    'GET /api/me': { body: suspendedHome },
+    ...pages,
+  })
+  render(<App />)
+  expect(await screen.findByRole('heading', { name: 'Home is suspended' })).toBeTruthy()
+  expect(localStorage.getItem('taskto.workspace')).not.toBe('1')
+  act(() => navigate('/w/4/conversations'))
+  await waitFor(() => expect(localStorage.getItem('taskto.workspace')).toBe('4'))
+})
+
+test('when every workspace is suspended the first is shown as suspended', async () => {
+  window.history.replaceState(null, '', '/')
+  fakeFetch({
+    'GET /api/setup': { body: { needed: false } },
+    'GET /api/me': {
+      body: { ...me, workspaces: [{ id: 4, name: 'Team', role: 'member', suspended: true }] },
+    },
+    ...pages,
+  })
+  render(<App />)
+  expect(await screen.findByRole('heading', { name: 'Team is suspended' })).toBeTruthy()
+})
+
+test('a suspended workspace has no search, no links into it and no palette, and sends no call to it', async () => {
+  window.history.replaceState(null, '', '/w/1/conversations')
+  const calls = fakeFetch({
+    'GET /api/setup': { body: { needed: false } },
+    'GET /api/me': { body: { ...suspendedHome, is_operator: false } },
+    ...pages,
+  })
+  render(<App />)
+  expect(await screen.findByRole('heading', { name: 'Home is suspended' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Search/ })).toBeNull()
+  for (const name of [
+    'Conversations',
+    'Library',
+    'Boards',
+    'Apps',
+    'Notifications',
+    'Home',
+    'Workspace admin',
+    'Server admin',
+  ]) {
+    expect(screen.queryByRole('link', { name: new RegExp(`^${name}`) })).toBeNull()
+  }
+  fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
+  await act(async () => {})
+  expect(screen.queryByRole('combobox', { name: 'Search' })).toBeNull()
+  expect(calls.filter((c) => c.path.startsWith('/api/workspaces/1'))).toEqual([])
+  fireEvent.click(await screen.findByRole('button', { name: /^(Account|Conta): Owner owner@example\.com$/ }))
+  const menu = screen.getByRole('menu')
+  expect(within(menu).getByRole('menuitem', { name: 'Your account' })).toBeTruthy()
+  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Your account' }))
+  expect(window.location.pathname).toBe('/w/4/settings/profile')
+})
+
+test('an operator who is an admin of the suspended workspace reaches Server admin through another workspace', async () => {
+  window.history.replaceState(null, '', '/w/2/conversations')
+  const calls = fakeFetch({
+    'GET /api/setup': { body: { needed: false } },
+    'GET /api/me': {
+      body: {
+        ...me,
+        is_operator: true,
+        workspaces: [
+          { id: 1, name: 'Home', role: 'admin' },
+          { id: 2, name: 'Finance', role: 'admin', suspended: true },
+        ],
+      },
+    },
+    ...pages,
+    'GET /api/workspaces/1/status': { body: {} },
+  })
+  render(<App />)
+  expect(await screen.findByRole('heading', { name: 'Finance is suspended' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: /^Workspace admin/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: /^Settings/ })).toBeNull()
+  const server = screen.getByRole('link', { name: /^Server admin/ })
+  expect(server.getAttribute('href')).toBe('/w/1/server')
+  fireEvent.click(server)
+  expect(window.location.pathname).toMatch(/^\/w\/1\/server/)
+  await waitFor(() => expect(screen.queryByRole('heading', { name: /is suspended/ })).toBeNull())
+  expect(calls.filter((c) => c.path.startsWith('/api/workspaces/2'))).toEqual([])
+})
