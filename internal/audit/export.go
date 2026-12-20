@@ -73,13 +73,8 @@ func StreamExport(ctx context.Context, db *sql.DB, plan ExportPlan, emit func(En
 			return nil
 		}
 		for _, r := range rows {
-			e := Entry{Row: r}
-			if r.ActorID != nil {
-				if e.Actor, err = names.member(*r.ActorID, ""); err != nil {
-					return err
-				}
-			}
-			if e.TargetUser, e.TargetName, err = names.target(r); err != nil {
+			e, err := names.entry(r)
+			if err != nil {
 				return err
 			}
 			if err := emit(e); err != nil {

@@ -815,6 +815,7 @@
     "legal_hold_space_changed": "This isn’t the shared space you meant: it was removed and its number was used again. Reload the list and try again.",
     "legal_hold_released": "This legal hold was released already.",
     "legal_hold_limit": "A workspace keeps at most 200 legal holds in force. Release one first.",
+    "legal_hold_in_force": "A legal hold is in force on this shared space, so its old versions and unversioned files can’t be removed. Ask a workspace admin to release the hold first.",
     "space_deletion_not_found": "No deletion of this shared space is requested.",
     "space_deletion_pending": "The deletion of this shared space is already requested. Cancel it first to ask again.",
     "space_deletion_name": "The name you typed is not the name of this shared space.",

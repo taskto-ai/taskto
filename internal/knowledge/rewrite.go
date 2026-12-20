@@ -786,6 +786,9 @@ func (s *Store) RemoveOldVersions(ctx context.Context, sp access.Space, name, ba
 		if len(old) == 0 {
 			return nil
 		}
+		if err := r.refuseIfHeld(name); err != nil {
+			return err
+		}
 		if err := r.planRewrite(rewritePlan{after: head.Hash.String(), paths: []string{name}}); err != nil {
 			return err
 		}

@@ -159,6 +159,8 @@ type Store struct {
 	audit audit.Execer
 
 	uploadScan func(ctx context.Context, sp access.Space) (secretscan.Mode, error)
+
+	legalHold func(sp access.Space) (bool, error)
 }
 
 type PathMarks interface {
@@ -600,6 +602,9 @@ func (s *Store) putUnversionedIf(sp access.Space, name string, sg *staged, base 
 
 func (s *Store) unversionedStore(sp access.Space, name string, sg *staged) func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
 	return func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
+		if err := r.refuseUnversioning(name, cur); err != nil {
+			return plumbing.ZeroHash, err
+		}
 		r.collect = true
 		if !r.hasObject(sg.ptr.oid) {
 			used, err := r.unversionedSize()
@@ -676,6 +681,9 @@ func (s *Store) putCore(sp access.Space, name string, adding int64, quotaFirst b
 			}
 		}
 		if rewrite {
+			if err := r.refuseIfHeld(name); err != nil {
+				return err
+			}
 			if err := r.planRewrite(rewritePlan{after: head.Hash.String(), paths: []string{name}}); err != nil {
 				return err
 			}
@@ -821,6 +829,9 @@ func (s *Store) move(ctx context.Context, sp access.Space, from, to, base string
 				return err
 			}
 			if p == nil && s.unversioned(to, entry.Size) {
+				if err := r.refuseIfHeld(from); err != nil {
+					return err
+				}
 				if kept {
 					return fmt.Errorf("%w: moving %s to %s would make it an unversioned file, kept outside git, and take its older versions out of history for good; keep a name of the same kind (the same kind of extension), or ask the person to rename it in the web app",
 						ErrInvalid, from, to)
@@ -902,6 +913,9 @@ func (s *Store) delete(ctx context.Context, sp access.Space, name, base string, 
 			return errorf(apierr.CodeDocDeleteFolder, pathParams(name), "%w: %s is a folder; delete its documents", ErrInvalid, name)
 		}
 		if err := checkBase(cur, name, base); err != nil {
+			return err
+		}
+		if err := r.refuseUnversionedRemoval(name, cur.Hash); err != nil {
 			return err
 		}
 		if kept {
@@ -1092,6 +1106,7 @@ func (s *Store) writeLocked(sp access.Space, adding int64, quotaFirst, create bo
 		return errNoRepo
 	}
 	defer r.close()
+	r.hold = s.holdCheck(sp)
 	if err := r.repair(); err != nil {
 		return err
 	}
@@ -1120,7 +1135,7 @@ func (s *Store) writeLocked(sp access.Space, adding int64, quotaFirst, create bo
 	for _, hook := range s.onCommit {
 		hook(sp, r.touched)
 	}
-	if r.collect {
+	if r.collect && !r.keepsUnversionedBytes() {
 		if gcErr := r.gc(); gcErr != nil {
 			slog.Warn("knowledge: removing unversioned files' old bytes", "space", sp.ID, "err", gcErr)
 		}
