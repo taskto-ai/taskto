@@ -305,6 +305,7 @@
         "workspace_default": "Workspace default cap",
         "cleared": "Removed",
         "keep_days": "Days kept",
+        "server_shortened": "Removed because the server now keeps for less",
         "month": "Month",
         "unlimited": "Exempt from the default cap",
         "freed_bytes": "Bytes freed",

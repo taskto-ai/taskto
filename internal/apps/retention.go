@@ -39,12 +39,12 @@ func (s *Service) policy() retention.Policy {
 	return retention.Fixed(s.deletedRetention)
 }
 
-func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoff time.Time) (int64, error) {
+func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoffs retention.Cutoffs) (int64, error) {
 	var n int64
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM `+recordstore.AppRecordsFrom+` WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ? AND NOT `+recordstore.SpaceHeldCollection, retention.Stamp(cutoff)).Scan(&n); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM `+recordstore.AppRecordsFrom+` WHERE r.deleted_at IS NOT NULL AND r.deleted_at < `+retention.SpaceCutoffSQL+` AND NOT `+recordstore.SpaceHeldCollection, cutoffs.Args()...).Scan(&n); err != nil {
 		return 0, err
 	}
-	stored, err := recordstore.CountDeletedBefore(ctx, q, retention.Stamp(cutoff))
+	stored, err := recordstore.CountDeletedBefore(ctx, q, cutoffs)
 	return n + stored, err
 }
 
@@ -73,17 +73,22 @@ func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now t
 		if err != nil {
 			return err
 		}
-		if decision.Off() {
+		windows, err := retention.SpaceWindows(ctx, tx)
+		if err != nil {
+			return err
+		}
+		cutoffs := retention.Resolve(decision, windows, now)
+		if cutoffs.None() {
 			done = true
 			return nil
 		}
 		const expired = `
 			SELECT r.id FROM ` + recordstore.AppRecordsFrom + `
-			WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ?
+			WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ` + retention.SpaceCutoffSQL + `
 			  AND NOT ` + recordstore.SpaceHeldCollection + `
 			  AND NOT EXISTS (SELECT 1 FROM app_effects e WHERE e.record_id = r.id AND e.state IN ('pending', 'running'))
 			LIMIT ?`
-		rows, err := tx.QueryContext(ctx, expired, s.stamp(decision.Cutoff(now)), retentionBatch)
+		rows, err := tx.QueryContext(ctx, expired, append(cutoffs.Args(), retentionBatch)...)
 		if err != nil {
 			return err
 		}
@@ -104,7 +109,7 @@ func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now t
 			return err
 		}
 		if len(ids) < retentionBatch {
-			stored, err := recordstore.PurgeDeleted(ctx, tx, s.stamp(decision.Cutoff(now)), retentionBatch-len(ids))
+			stored, err := recordstore.PurgeDeleted(ctx, tx, cutoffs, retentionBatch-len(ids))
 			if err != nil {
 				return err
 			}
@@ -113,6 +118,9 @@ func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now t
 		if len(ids)+removed < retentionBatch {
 			done = true
 			if err := decision.End(ctx, tx, now); err != nil {
+				return err
+			}
+			if err := cutoffs.End(ctx, tx, now); err != nil {
 				return err
 			}
 		}

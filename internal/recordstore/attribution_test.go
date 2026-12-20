@@ -164,7 +164,7 @@ func TestAPurgedRecordsIDIsNeverGivenAgain(t *testing.T) {
 	if err := w.svc.Records().Delete(ctx, Actor{ID: w.alice, Via: ViaApp}, at, "all", r.ID, 1); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := PurgeDeleted(ctx, w.db, "9999-12-31T00:00:00.000Z", 10); err != nil || n != 1 {
+	if n, err := PurgeDeleted(ctx, w.db, cutBefore("9999-12-31T00:00:00.000Z"), 10); err != nil || n != 1 {
 		t.Fatalf("purged %d, %v", n, err)
 	}
 	if again := w.add(w.alice, at, "all", map[string]any{"number": "B"}); again.ID <= r.ID {

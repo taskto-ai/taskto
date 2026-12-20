@@ -394,3 +394,42 @@ func checkSpace(ctx context.Context, q querier, workspace, space, generation int
 	}
 	return nil
 }
+
+func ClearNotShorter(ctx context.Context, tx *sql.Tx, actor int64, server time.Duration, now time.Time) (int, error) {
+	least := int64((server + day - 1) / day)
+	rows, err := tx.QueryContext(ctx, `SELECT space_id, workspace_id, version FROM space_retention
+		WHERE keep_days IS NOT NULL AND keep_days >= ? ORDER BY space_id`, least)
+	if err != nil {
+		return 0, err
+	}
+	type found struct{ space, workspace, version int64 }
+	var list []found
+	for rows.Next() {
+		var f found
+		if err := rows.Scan(&f.space, &f.workspace, &f.version); err != nil {
+			_ = rows.Close()
+			return 0, err
+		}
+		list = append(list, f)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return 0, err
+	}
+	if err := rows.Close(); err != nil {
+		return 0, err
+	}
+	for _, f := range list {
+		if _, err := tx.ExecContext(ctx, `UPDATE space_retention SET keep_days = NULL, version = ?, updated_at = ?, updated_by = ?
+			WHERE space_id = ? AND version = ?`, f.version+1, retention.Stamp(now), actor, f.space, f.version); err != nil {
+			return 0, err
+		}
+		if err := audit.Record(ctx, tx, audit.Event{
+			Workspace: f.workspace, Actor: actor, Action: audit.SpaceRetentionChanged, TargetType: audit.TargetSpace, Target: f.space,
+			Details: audit.Details{"cleared": true, "server_shortened": true},
+		}); err != nil {
+			return 0, err
+		}
+	}
+	return len(list), nil
+}

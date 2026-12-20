@@ -359,10 +359,10 @@ func TestTheStoresOwnRoutesNeverReachAnAppsRecords(t *testing.T) {
 	}); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the system writer in the app's own collection: %v", err)
 	}
-	if n, err := CountDeletedBefore(ctx, w.db, "9999-12-31T00:00:00.000Z"); err != nil || n != 0 {
+	if n, err := CountDeletedBefore(ctx, w.db, cutBefore("9999-12-31T00:00:00.000Z")); err != nil || n != 0 {
 		t.Errorf("the store counted an app's deleted record: %d, %v", n, err)
 	}
-	if n, err := PurgeDeleted(ctx, w.db, "9999-12-31T00:00:00.000Z", 10); err != nil || n != 0 {
+	if n, err := PurgeDeleted(ctx, w.db, cutBefore("9999-12-31T00:00:00.000Z"), 10); err != nil || n != 0 {
 		t.Errorf("the store's sweep removed an app's record: %d, %v", n, err)
 	}
 	if n := w.scalar(`SELECT count(*) FROM records WHERE collection_id = ?`, collection); n != 2 {

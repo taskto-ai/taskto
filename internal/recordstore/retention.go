@@ -9,10 +9,10 @@ import (
 
 const SpaceHeldCollection = retention.SpaceHeldCollection
 
-func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoff string) (int64, error) {
+func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoffs retention.Cutoffs) (int64, error) {
 	var n int64
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM records r JOIN record_collections c ON c.id = r.collection_id
-		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ? AND `+notAppsOwn+` AND NOT `+SpaceHeldCollection, cutoff).Scan(&n)
+		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < `+retention.SpaceCutoffSQL+` AND `+notAppsOwn+` AND NOT `+SpaceHeldCollection, cutoffs.Args()...).Scan(&n)
 	return n, err
 }
 
@@ -23,9 +23,9 @@ func CountDeletedInSpaceBefore(ctx context.Context, q retention.Counter, space, 
 	return n, err
 }
 
-func PurgeDeleted(ctx context.Context, q retention.Querier, cutoff string, limit int) (int, error) {
+func PurgeDeleted(ctx context.Context, q retention.Querier, cutoffs retention.Cutoffs, limit int) (int, error) {
 	rows, err := q.QueryContext(ctx, `SELECT r.id FROM records r JOIN record_collections c ON c.id = r.collection_id
-		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ? AND `+notAppsOwn+` AND NOT `+SpaceHeldCollection+` ORDER BY r.deleted_at, r.id LIMIT ?`, cutoff, limit)
+		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < `+retention.SpaceCutoffSQL+` AND `+notAppsOwn+` AND NOT `+SpaceHeldCollection+` ORDER BY r.deleted_at, r.id LIMIT ?`, append(cutoffs.Args(), limit)...)
 	if err != nil {
 		return 0, err
 	}
@@ -53,7 +53,7 @@ func PurgeDeleted(ctx context.Context, q retention.Querier, cutoff string, limit
 		return 0, err
 	}
 	if _, err := q.ExecContext(ctx, `DELETE FROM record_history WHERE record_id IN (SELECT id FROM records
-		WHERE deleted_at IS NOT NULL AND deleted_at < ? AND id IN (SELECT value FROM json_each(?)))`, cutoff, string(list)); err != nil {
+		WHERE deleted_at IS NOT NULL AND id IN (SELECT value FROM json_each(?)))`, string(list)); err != nil {
 		return 0, err
 	}
 	res, err := q.ExecContext(ctx, `DELETE FROM records WHERE deleted_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))`, string(list))

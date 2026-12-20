@@ -319,6 +319,7 @@ export const AUDIT_DETAILS = [
   'workspace_default',
   'cleared',
   'keep_days',
+  'server_shortened',
   'month',
   'unlimited',
   'models',

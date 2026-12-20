@@ -306,6 +306,7 @@
         "workspace_default": "Limite padrão do espaço de trabalho",
         "cleared": "Removido",
         "keep_days": "Dias mantidos",
+        "server_shortened": "Removido porque o servidor agora mantém por menos tempo",
         "month": "Mês",
         "unlimited": "Isento do limite padrão",
         "freed_bytes": "Bytes liberados",

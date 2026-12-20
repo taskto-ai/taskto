@@ -247,6 +247,9 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 	if err := s.recordTransitions(ctx, tx, p.cuts); err != nil {
 		return List{}, nil, err
 	}
+	if err := s.clearSpaceWindows(ctx, tx, actor, p.cuts); err != nil {
+		return List{}, nil, err
+	}
 	if err := endSessionsOver(ctx, tx, p, s.now()); err != nil {
 		return List{}, nil, err
 	}

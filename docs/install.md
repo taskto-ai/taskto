@@ -1552,7 +1552,14 @@ taskto -app-deleted-retention 30     # or TASKTO_APP_DELETED_RETENTION=30, or ap
 taskto -app-deleted-retention off    # keep deleted records for ever
 ```
 
-The setting is the server's, for every app of every workspace. The operator can change it through the
+The setting is the server's, for every app of every workspace, and the ceiling of a shared space's own window: a
+workspace admin can set a shorter one for a space ([API](api.md#space-retention)), and that space then keeps its deleted
+records, those of its apps and of its record collections, for the shorter of the two. The sweep and the preview's
+count both use each space's own value, and the first sweep under a new window cuts off at the moment the admin
+confirmed it, as the first sweep under a shorter server value does. When the operator shortens the server's value to a
+space's window or below it, that window is cleared in the same save, and recorded in the audit log of the space's
+workspace, so raising the server's value later brings nothing back; a window still shorter than the new value stays.
+The operator can change it through the
 Server screen or the server settings API (unless the host pins it) without a restart; a shorter window removes records at
 the next sweep, so the change needs the receipt of its preview, which counts the records it would remove
 (the screen shows the counts and asks, [server settings screen](#server-settings-screen)). A sweep runs when the server
