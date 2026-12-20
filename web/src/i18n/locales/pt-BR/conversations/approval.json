@@ -1,0 +1,21 @@
+{
+  "conversations": {
+    "approval": {
+      "label": "Sua aprovação é necessária para {tool}",
+      "title": "O agente quer usar {tool}.",
+      "setByAdmin": "Precisa da sua aprovação, definida pelo seu administrador para as ferramentas de {class}.",
+      "setByAdminAny": "Precisa da sua aprovação, definida pelo seu administrador.",
+      "timeLeft": "Tempo para responder: {time}",
+      "allow": "Permitir esta chamada",
+      "deny": "Negar",
+      "expired": "O tempo desta pergunta acabou, então nada foi feito. O agente pode perguntar de novo.",
+      "class": {
+        "write": "escrita",
+        "destructive": "exclusão",
+        "external": "serviços externos",
+        "browser": "navegador",
+        "computer": "computador"
+      }
+    }
+  }
+}

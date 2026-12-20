@@ -41,6 +41,7 @@ type repo struct {
 	touched  []Change
 	hidden   func(string) bool
 	releases []func()
+	hold     *holdCheck
 }
 
 func openRepo(dataDir string, sp access.Space, state *spaceState, create bool) (*repo, error) {

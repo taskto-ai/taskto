@@ -2,6 +2,8 @@ package conversations
 
 import (
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"testing"
 
 	"taskto.ai/taskto/internal/apitypes/nonnull"
@@ -19,4 +21,12 @@ func TestEntriesPageListsAreNeverNil(t *testing.T) {
 		}
 		nonnull.Require(t, page)
 	}
+}
+
+func TestQuestionListIsNeverNil(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	conv := owner.create(ws, nil)
+	list := decode[QuestionList](t, owner.expect(http.StatusOK, http.MethodGet, path(ws, fmt.Sprintf("/%d/cli-permissions", conv.ID)), nil))
+	nonnull.Require(t, list)
 }

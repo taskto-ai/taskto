@@ -357,3 +357,12 @@ func TestASuccessWithABodyWhereNoneIsExpectedIsRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestANodesQuestionNeverCarriesAnApprovalsClassOrExpiry(t *testing.T) {
+	past := time.Now().Add(-time.Hour)
+	in := []PermissionRequest{{ID: "q1", Turn: "t1", CLI: OpenCode, Tool: "Bash", Class: "write", ExpiresAt: &past}}
+	out, err := CleanNodePermissions(in)
+	if err != nil || len(out) != 1 || out[0].Class != "" || out[0].ExpiresAt != nil {
+		t.Fatalf("a node's question kept the server's approval fields: %+v %v", out, err)
+	}
+}

@@ -109,6 +109,7 @@ func Roots() []Root {
 		root[serversettings.Preview]("ServerSettingsProxyPreview"),
 		root[serversettings.ProviderList]("SSOProviderList"),
 		root[scimgroups.Mappings]("SCIMMappings"),
+		root[conversations.QuestionList]("CliQuestions"),
 		root[auth.Me]("Me"),
 		root[auth.Membership]("Workspace"),
 		root[auth.WorkspaceNameChanged]("WorkspaceNameChanged"),

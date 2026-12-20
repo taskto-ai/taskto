@@ -22,6 +22,7 @@ import (
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/toolapproval"
 	"taskto.ai/taskto/internal/usage"
 )
 
@@ -193,6 +194,7 @@ type Service struct {
 	tools         atomic.Pointer[Tools]
 	offlineHook   atomic.Pointer[func(ctx context.Context, user, conversation int64)]
 	approvals     atomic.Bool
+	toolApprovals *toolapproval.Store
 	nodeSpaceGate SpaceGate
 	models        ModelWriter
 	switches      map[string]string

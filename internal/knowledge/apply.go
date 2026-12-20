@@ -553,6 +553,11 @@ func (x *applying) do(st *step) error {
 		x.r.collect = true
 	}
 	if st.remove != "" {
+		if st.add == "" && st.held != nil {
+			if err := x.r.refuseUnversionedRemoval(st.remove, st.held.Hash); err != nil {
+				return err
+			}
+		}
 		if err := x.set(st.remove, plumbing.ZeroHash); err != nil {
 			return err
 		}
@@ -579,6 +584,9 @@ func (x *applying) do(st *step) error {
 			return err
 		}
 		if becomes {
+			if err := x.r.refuseIfHeld(name); err != nil {
+				return err
+			}
 			x.rewrite = append(x.rewrite, name)
 		}
 	}

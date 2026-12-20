@@ -316,8 +316,15 @@ never claims anything, because the retry of the identical call is claimed by the
 A call that ran but whose after-run `Recheck` failed (the conversation ended while the tool ran) is reported as a
 refusal although the tool ran, as a paired computer's call is.
 
-The questions are asked and refused as described, but nothing lists them to the owner or takes their answer yet, so until
-the owner's side exists a call of an approval class in a chat ends, after the sidecar's wait, in `agent_tool_approval` and nothing runs.
+The owner sees the waiting questions in the chat's question list (`GET …/conversations/{conversation}/cli-permissions`,
+the `ta_` rows of `internal/toolapproval` beside the CLI's own and a computer's `na_` ones, at most 8, oldest first) and
+answers one with `POST …/cli-permissions/{id}` ([api.md](api.md#get-apiworkspacesworkspaceconversationsconversationcli-permissions)).
+Nobody else can: the route is the conversation owner's browser session, so another member, an admin of the workspace, an
+access token and the sidecar's capability all get a refusal and the row is left as it was. The question is a card in the
+chat that says the tool, that the owner's admin set the requirement for its class, the summary of the call (the same
+escaped text of at most 2 KiB as a computer's question) and the time left; a row that ran out of time, or whose
+conversation was shared, archived or trashed, or whose owner was disabled or left, is no longer listed and answers `404`.
+Allow lets the one identical call run once, when the model or the sidecar makes it again; Deny refuses it for 5 minutes.
 
 The turn does not end on the question: the sidecar's tool wrapper waits for the owner's answer and repeats the identical call
 ([agent-tools.md](agent-tools.md#a-call-that-needs-the-owner)). It polls `GET /approvals/{id}` on the tools socket, which
@@ -693,8 +700,8 @@ only: it reads nothing from the server. The Activity page's own note says where 
 
 - Approval classes are asked for in the built-in agent's chat, in a CLI turn on the server's own worker and on a paired
   computer; every other surface refuses the call with `agent_approval_unavailable`. A computer's questions are the node
-  approvals and a CLI turn's are the chat's table. The owner has no screen for the questions yet, and the admin page has no control for the
-  field. The built-in agent's sidecar waits for the owner's answer for up to 20 minutes and then returns the first refusal.
+  approvals and a CLI turn's are the chat's table. The admin page has no control for the field. The built-in agent's
+  sidecar waits for the owner's answer for up to 20 minutes and then returns the first refusal.
 - The files of a denied space already in a running turn's working folder are not recalled; the next turn removes them.
 - The sidecar's tool list is filtered for the conversation's messages, not for an assistant's
   token: a denied assistant tool is refused at the call, not hidden from the model.

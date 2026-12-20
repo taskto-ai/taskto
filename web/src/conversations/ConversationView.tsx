@@ -291,7 +291,8 @@ export function ConversationView({
     0,
   )
 
-  const questions = useCliQuestions(base, `${questionLines}-${running}`, running, Boolean(cliName))
+  const askable = !readOnly && !archived && meta.data?.role === 'owner'
+  const questions = useCliQuestions(base, `${questionLines}-${running}`, running, Boolean(cliName) || askable)
   const asking = Boolean(cliName) && (questions.data?.requests.length ?? 0) > 0
 
   const browser = useLoad(() => api<BrowserStatus>(BROWSER), [])
@@ -522,9 +523,9 @@ export function ConversationView({
         {running && !archived && !unreadable && meta.data?.id === id && meta.data.role === 'owner' && (
           <KeyRequest key={base} base={base} user={meta.data.owner.id} />
         )}
-        {cliName && (
+        {(cliName || askable) && (
           <div className="ui-chat-ask">
-            <CliQuestions url={base} cli={cliName} questions={questions} />
+            <CliQuestions url={base} cli={cliName ?? undefined} questions={questions} />
           </div>
         )}
         {(canPost || unavailableComposer) && (
