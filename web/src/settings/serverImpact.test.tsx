@@ -1087,3 +1087,34 @@ test('the session settings show their values as days, hours or minutes, and off'
   expect(rowOf('session_lifetime').textContent).toContain('30 days')
   expect(rowOf('session_idle_timeout').textContent).toContain('Off')
 })
+
+test('a lower access token cap says how many tokens would end and sends the preview’s receipt with the save', async () => {
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting({ name: 'access_token_max_days', group: 'signin', value: 'off' })] } },
+    [impact]: preview({
+      removals: [{ setting: 'access_token_max_days', unit: 'access_tokens', count: 2 }],
+      receipts: [{ setting: 'access_token_max_days', count: 2, receipt: 'r-cap' }],
+    }),
+    [patch]: { body: { settings: [setting({ name: 'access_token_max_days', group: 'signin', value: '90' })] } },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('Longest access token lifetime (days)')
+  expect(rowOf('access_token_max_days').textContent).toContain('Off')
+  const row = edit('access_token_max_days')
+  typeInto(row, 'Longest access token lifetime (days)', '90')
+  save(row)
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toContain('End older access tokens?')
+  expect(dialog.textContent).toContain('2 access tokens would end. Agents and scripts using them are refused.')
+  expect(dialog.textContent).toContain('Sign-in sessions are not affected.')
+  expect(dialog.textContent).not.toContain('can’t be brought back')
+  expect(only(calls, 'PATCH')).toEqual([])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
+  await screen.findByText('Saved. It is in use now.')
+  expect(only(calls, 'PATCH')).toEqual([
+    {
+      changes: [{ name: 'access_token_max_days', value: '90', expected: 'off' }],
+      receipts: [{ setting: 'access_token_max_days', count: 2, receipt: 'r-cap' }],
+    },
+  ])
+})

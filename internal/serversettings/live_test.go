@@ -211,8 +211,9 @@ func TestEverySettingSwitchedOnIsPinnedByTheHostWhateverTheSource(t *testing.T) 
 		"search_vector_cache": {"-search-vector-cache", "off"}, "dictation_local": {"-dictation-local", "whistle"},
 		"speech_local": {"-speech-local", "supertonic"}, "account_deletion_days": {"-account-deletion-days", "30"},
 		"audit_retention": {"-audit-retention", "30"}, "session_lifetime": {"-session-lifetime", "120"},
-		"session_idle_timeout": {"-session-idle-timeout", "30"}, "app_deleted_retention": {"-app-deleted-retention", "30"},
-		"public_url": {"-public-url", "https://taskto.example.org"}, "smtp_port": {"-smtp-port", "2525"},
+		"session_idle_timeout": {"-session-idle-timeout", "30"}, "access_token_max_days": {"-access-token-max-days", "30"},
+		"app_deleted_retention": {"-app-deleted-retention", "30"},
+		"public_url":            {"-public-url", "https://taskto.example.org"}, "smtp_port": {"-smtp-port", "2525"},
 		"smtp_security": {"-smtp-security", "tls"}, "smtp_from": {"-smtp-from", "taskto@example.org"},
 		"smtp_egress": {"-smtp-egress", "public"}, "smtp_host": {"-smtp-host", "mail.example.org"}, "smtp_username": {"-smtp-username", "taskto"},
 	}

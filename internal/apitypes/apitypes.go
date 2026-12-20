@@ -119,6 +119,7 @@ func Roots() []Root {
 		root[auth.OrganizationView]("OrganizationView"),
 		root[auth.OrganizationMembers]("OrganizationMembers"),
 		root[auth.Token]("Token"),
+		root[auth.TokenList]("TokenList"),
 		root[auth.AssistantConsent]("AssistantConsent"),
 		root[auth.InviteCreated]("InviteCreated"),
 		root[auth.TokenCreated]("TokenCreated"),

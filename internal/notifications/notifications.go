@@ -170,6 +170,7 @@ type Service struct {
 	vapid         *vapidKey
 	client        *http.Client
 	contact       atomic.Pointer[string]
+	tokenCap      atomic.Pointer[func() time.Duration]
 	egress        egress.Policy
 	clock         func() time.Time
 	mail          *mail.Service
@@ -214,6 +215,20 @@ func (s *Service) SetContact(contact string) {
 		contact = DefaultContact
 	}
 	s.contact.Store(&contact)
+}
+
+func (s *Service) SetTokenCap(age func() time.Duration) { s.tokenCap.Store(&age) }
+
+func (s *Service) tokenBorn() string {
+	f := s.tokenCap.Load()
+	if f == nil {
+		return ""
+	}
+	age := (*f)()
+	if age <= 0 {
+		return ""
+	}
+	return s.stamp(s.clock().Add(-age))
 }
 
 func (s *Service) stamp(t time.Time) string { return t.UTC().Format(timeFormat) }

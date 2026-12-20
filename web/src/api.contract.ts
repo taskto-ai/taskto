@@ -15,6 +15,7 @@ export type Contract = [
   Is<Check<Gen.Invite, Api.Invite>>,
   Is<Check<Gen.InviteCreated, Api.InviteCreated>>,
   Is<Check<Gen.TokenCreated, Api.TokenCreated>>,
+  Is<Check<Gen.TokenList, Api.TokenList>>,
   Is<Check<Gen.AssistantConsent, Api.AssistantConsent>>,
   Is<Check<Gen.DeletionStatus, Api.DeletionStatus, 'method' | 'blockers[]'>>,
   Is<Check<Gen.Space, Api.Space>>,

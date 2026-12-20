@@ -855,6 +855,7 @@ export type TokenCreated = Token & { token: string }
 export type SpaceMember = { id: number; email: string; name: string; role: 'editor' | 'viewer'; added_at: string }
 
 export type Token = Gen.Token
+export type TokenList = Gen.TokenList
 
 export type SkillScope = 'user' | 'space' | 'workspace'
 export type Skill = {
@@ -1706,7 +1707,11 @@ export type ServerSettingsImpact = {
   settings: { name: string; value: string }[]
   over: { setting: string; unit: 'workspaces' | 'private_spaces' | 'spaces'; count: number; of: number }[]
   receipts: SettingsReceipt[]
-  removals: { setting: string; unit: 'audit_events' | 'app_records' | 'accounts' | 'sessions'; count: number }[]
+  removals: {
+    setting: string
+    unit: 'audit_events' | 'app_records' | 'accounts' | 'sessions' | 'access_tokens'
+    count: number
+  }[]
 }
 export type SettingsReceipt = { setting: string; count: number; receipt: string }
 
