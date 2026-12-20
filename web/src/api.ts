@@ -379,6 +379,20 @@ export type SpaceDeletion = {
 
 export const spaceDeletionPath = (workspace: number, space: number) => `${ws(workspace)}/spaces/${space}/deletion`
 
+export type WorkspaceDeletion = {
+  id: number
+  workspace_id: number
+  workspace_created_at: string
+  state: SpaceDeletionState
+  requested_at: string
+  requested_by: SpaceDeletionPerson | null
+  purge_after: string
+  cancelled_at: string | null
+  cancelled_by: SpaceDeletionPerson | null
+}
+
+export const workspaceDeletionPath = (workspace: number) => `${ws(workspace)}/deletion`
+
 export type Doc = Gen.Doc
 
 export type WhiteboardShape = {

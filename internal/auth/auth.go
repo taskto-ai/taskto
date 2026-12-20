@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 type Options struct {
@@ -329,15 +330,27 @@ func (s *Service) RequireUser(next http.Handler) http.Handler {
 }
 
 func (s *Service) RequireMember(next http.Handler) http.Handler {
-	return s.requireRole(next, false)
+	return s.requireRole(next, false, false)
 }
 
 func (s *Service) RequireAdmin(next http.Handler) http.Handler {
-	return s.requireRole(next, true)
+	return s.requireRole(next, true, false)
+}
+
+func (s *Service) RequireAdminWhileSuspended(next http.Handler) http.Handler {
+	return s.requireRole(next, true, true)
 }
 
 func (s *Service) RequireOperator(next http.Handler) http.Handler {
-	return s.RequireAdmin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return s.requireOperator(next, false)
+}
+
+func (s *Service) RequireOperatorWhileSuspended(next http.Handler) http.Handler {
+	return s.requireOperator(next, true)
+}
+
+func (s *Service) requireOperator(next http.Handler, whileSuspended bool) http.Handler {
+	return s.requireRole(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := UserFrom(r.Context())
 		ok, err := s.IsOperator(r.Context(), u.ID)
 		if err != nil {
@@ -349,7 +362,7 @@ func (s *Service) RequireOperator(next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r)
-	}))
+	}), true, whileSuspended)
 }
 
 func (s *Service) IsOperator(ctx context.Context, userID int64) (bool, error) {
@@ -375,7 +388,7 @@ func isOperator(ctx context.Context, q interface {
 	return ok, err
 }
 
-func (s *Service) requireRole(next http.Handler, admin bool) http.Handler {
+func (s *Service) requireRole(next http.Handler, admin, whileSuspended bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u, t, ok := s.authenticate(w, r)
 		if !ok {
@@ -394,6 +407,15 @@ func (s *Service) requireRole(next http.Handler, admin bool) http.Handler {
 		if err != nil {
 			serverError(w, r, err)
 			return
+		}
+		if !whileSuspended {
+			if suspended, err := suspension.Is(r.Context(), s.db, id); err != nil {
+				serverError(w, r, err)
+				return
+			} else if suspended {
+				apierr.Write(w, http.StatusForbidden, apierr.CodeWorkspaceSuspended, "this workspace is suspended: its deletion is requested")
+				return
+			}
 		}
 		if gated, err := s.gatedRequest(r, m, u.ID, t != nil); err != nil {
 			serverError(w, r, err)

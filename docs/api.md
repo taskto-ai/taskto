@@ -8943,6 +8943,68 @@ directory removed, and only then is the request set to `purged`: a failure leave
 the next pass, also after a crash, removes the renamed directory first and finishes. Each pass is idempotent, so a crash
 resumes where it stopped. The request itself stays as a ledger row.
 
+## Deleting a workspace
+
+The server's operator can ask to delete a whole workspace. A request **suspends** the workspace and records the date from
+which a purge may start; the purge itself is a later change. All routes are for the server's operator with a browser
+session (not an access token), and the operator must be an admin of the workspace named in the path: `403 admin_only` for a
+member, `403 operator_only` for a workspace admin who isn't the operator (including an organization admin: the role grants
+nothing here), `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace. The
+workspace the server was set up with is refused with `409 workspace_deletion_setup`. Replies are never cached. These
+routes keep working while the workspace is suspended, since cancelling is how it comes back.
+
+While a request is `requested` or `purging` the workspace is suspended, whatever the route or the credential:
+
+- every route of the workspace answers `403 workspace_suspended` to its members, admins and the operator alike (except the
+  routes of this section and of [legal holds](#legal-holds), so an admin can still place a hold, which stops the purge);
+- the workspace's access tokens, including assistant and audit tokens and the MCP endpoint, are invalid (`401
+  token_invalid`) and work again after a cancel;
+- its spaces are unreadable (`404 space_not_found`) and its live streams end at once;
+- its agents are refused (conversations can't start and tools find no space), and its routines, reminders and other
+  scheduled jobs of people are held: they wait, with no failure and no lost run, and run again when the request is
+  cancelled;
+- members' accounts, their sessions and their other workspaces are untouched, and `GET /api/me` still lists the workspace.
+
+A reply is the request:
+
+```json
+{"id": 2, "workspace_id": 7, "workspace_created_at": "2026-11-02T08:15:30.123Z", "state": "requested",
+ "requested_at": "2026-12-20T09:00:00.000Z", "requested_by": {"id": 1, "name": "Ann"},
+ "purge_after": "2027-01-19T09:00:00.000Z", "cancelled_at": null, "cancelled_by": null}
+```
+
+`state` is `requested`, `cancelled`, `purging` or `purged`, with the same moves as [a shared space's](#deleting-a-shared-space),
+and the schema refuses the move to `purging` before `purge_after`. `purge_after` is the request time plus the grace period,
+the same operator setting as a shared space's (`-space-deletion-days`; [install.md](install.md#deleting-a-workspace)); the date
+is kept in the row. The ledger names the workspace by its id and creation time, the number and time no workspace has twice, and
+is not a foreign key: it outlives the workspace.
+
+### `GET /api/workspaces/{workspace}/deletion`
+
+The latest request for this workspace, whatever its state; `404 workspace_deletion_not_found` when there is none.
+
+### `POST /api/workspaces/{workspace}/deletion`
+
+Body: `{"name": "Team", "created_at": "2026-11-02T08:15:30.123Z", "password": "…", "code": "…"}`. The operator proves their
+password again (and the two-factor code when it is on): `400 current_password_required`, `403 wrong_password`, `403
+reauth_unavailable`. `name` is the workspace's current name, typed exactly (`400 workspace_deletion_name`) and `created_at` is
+the workspace's creation time, so that a later workspace that gets the id back is never the one that was meant (`409
+workspace_deletion_identity`). A request is refused with `409 workspace_deletion_pending` while one is pending, and with `409
+workspace_deletion_held` while any [legal hold](#legal-holds) is in force in the workspace. Answers `201` with the request.
+The request, the suspension and the audit event `workspace_deletion_requested`, recorded in the setup workspace's log, are one
+transaction; a refused request changes nothing and records nothing.
+
+### `DELETE /api/workspaces/{workspace}/deletion`
+
+Body: `{"password": "…", "code": "…"}`, as above. Cancels the pending request, ends the suspension and answers `200` with it,
+`state` `cancelled`. `404 workspace_deletion_not_found` when no request is pending and `409 workspace_deletion_purging` once the
+purge has started. Any operator may cancel, not only the one who asked, and the cancel records who did. A legal hold doesn't
+stop a cancel.
+
+The errors of these routes: `workspace_suspended` (`403`), `workspace_deletion_not_found` (`404`), `workspace_deletion_pending`
+(`409`), `workspace_deletion_name` (`400`), `workspace_deletion_identity` (`409`), `workspace_deletion_held` (`409`),
+`workspace_deletion_setup` (`409`) and `workspace_deletion_purging` (`409`).
+
 ## Upload secret scanning
 
 What a workspace does with a secret found in what is saved to its spaces ([secret-scanning.md](secret-scanning.md)

@@ -743,6 +743,15 @@ const (
 	CodeSpaceDeletionLocked     Code = "space_deletion_locked"
 	CodeSpaceDeletionPurging    Code = "space_deletion_purging"
 
+	CodeWorkspaceSuspended        Code = "workspace_suspended"
+	CodeWorkspaceDeletionNotFound Code = "workspace_deletion_not_found"
+	CodeWorkspaceDeletionPending  Code = "workspace_deletion_pending"
+	CodeWorkspaceDeletionName     Code = "workspace_deletion_name"
+	CodeWorkspaceDeletionIdentity Code = "workspace_deletion_identity"
+	CodeWorkspaceDeletionHeld     Code = "workspace_deletion_held"
+	CodeWorkspaceDeletionSetup    Code = "workspace_deletion_setup"
+	CodeWorkspaceDeletionPurging  Code = "workspace_deletion_purging"
+
 	CodeUploadSecretFound Code = "upload_secret_found"
 	CodeUploadScanInvalid Code = "upload_scan_invalid"
 

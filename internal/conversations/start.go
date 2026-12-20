@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 type Origin struct {
@@ -287,7 +288,7 @@ type rowQuerier interface {
 
 func (s *Service) activeMember(ctx context.Context, q rowQuerier, workspace, user int64) error {
 	var disabled bool
-	err := q.QueryRowContext(ctx, `SELECT u.disabled_at IS NOT NULL FROM memberships m JOIN users u ON u.id = m.user_id
+	err := q.QueryRowContext(ctx, `SELECT u.disabled_at IS NOT NULL OR `+suspension.PendingSQL(`m.workspace_id`)+` FROM memberships m JOIN users u ON u.id = m.user_id
 		WHERE m.workspace_id = ? AND m.user_id = ?`, workspace, user).Scan(&disabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotMember
@@ -367,7 +368,7 @@ func (s *Service) admit(ctx context.Context, st Start, c Conversation, cited boo
 
 func (s *Service) stillEligible(ctx context.Context, q rowQuerier, st Start, c Conversation) error {
 	var archived, member, disabled bool
-	err := q.QueryRowContext(ctx, `SELECT c.archived_at IS NOT NULL, m.user_id IS NOT NULL, COALESCE(u.disabled_at IS NOT NULL, 0)
+	err := q.QueryRowContext(ctx, `SELECT c.archived_at IS NOT NULL, m.user_id IS NOT NULL, COALESCE(u.disabled_at IS NOT NULL, 0) OR `+suspension.PendingSQL(`c.workspace_id`)+`
 		FROM conversations c
 		LEFT JOIN memberships m ON m.workspace_id = c.workspace_id AND m.user_id = c.owner_id
 		LEFT JOIN users u ON u.id = c.owner_id

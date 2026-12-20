@@ -177,6 +177,9 @@ const (
 	SpaceDeletionCancelled = "space_deletion_cancelled"
 	SpaceDeleted           = "space_deleted"
 
+	WorkspaceDeletionRequested = "workspace_deletion_requested"
+	WorkspaceDeletionCancelled = "workspace_deletion_cancelled"
+
 	UploadScanChanged = "upload_scan_changed"
 
 	UsageGroupBudgetChanged = "usage_group_budget_changed"
