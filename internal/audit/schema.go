@@ -322,6 +322,8 @@ var schemas = map[string]map[string]kind{
 
 	SpaceDeletionRequested: {"purge_days": number},
 	SpaceDeletionCancelled: {},
+	SpaceDeleted: {"boards": number, "apps": number, "collections": number, "skills": number, "pins": number,
+		"publications": number, "whiteboards": number, "members": number},
 
 	UploadScanChanged: {"from": scanModes, "to": scanModes},
 

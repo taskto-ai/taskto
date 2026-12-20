@@ -198,7 +198,8 @@
         "legal_hold_placed": "Retenção legal aplicada",
         "legal_hold_released": "Retenção legal liberada",
         "space_deletion_requested": "Exclusão de espaço compartilhado solicitada",
-        "space_deletion_cancelled": "Exclusão de espaço compartilhado cancelada"
+        "space_deletion_cancelled": "Exclusão de espaço compartilhado cancelada",
+        "space_deleted": "Espaço compartilhado excluído"
       },
       "targets": {
         "user": "Membro",
@@ -306,6 +307,13 @@
         "unlimited": "Isento do limite padrão",
         "freed_bytes": "Bytes liberados",
         "purge_days": "Dias até a limpeza",
+        "boards": "Quadros",
+        "apps": "Apps",
+        "collections": "Coleções de registros",
+        "skills": "Skills",
+        "pins": "Documentos fixados",
+        "publications": "Links publicados",
+        "whiteboards": "Quadros brancos",
         "sequence": "Sequência do catálogo",
         "submission": "Número do envio",
         "decision": "Decisão",

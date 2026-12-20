@@ -197,7 +197,8 @@
         "legal_hold_placed": "Legal hold placed",
         "legal_hold_released": "Legal hold released",
         "space_deletion_requested": "Shared space deletion requested",
-        "space_deletion_cancelled": "Shared space deletion cancelled"
+        "space_deletion_cancelled": "Shared space deletion cancelled",
+        "space_deleted": "Shared space deleted"
       },
       "targets": {
         "user": "Member",
@@ -305,6 +306,13 @@
         "unlimited": "Exempt from the default cap",
         "freed_bytes": "Bytes freed",
         "purge_days": "Days until the purge",
+        "boards": "Boards",
+        "apps": "Apps",
+        "collections": "Record collections",
+        "skills": "Skills",
+        "pins": "Pinned documents",
+        "publications": "Published links",
+        "whiteboards": "Whiteboards",
         "sequence": "Catalog sequence",
         "submission": "Submission number",
         "decision": "Decision",

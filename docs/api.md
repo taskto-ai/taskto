@@ -8768,9 +8768,9 @@ use of holds.
 
 ## Deleting a shared space
 
-A workspace admin can ask to delete a shared space. This page is the request and its cancel; the purge that removes the
-space's data is a later change, so for now a request archives the space and records the date from which a purge may
-start, and nothing is removed. The space is archived the moment the request is accepted, with the effect of an admin's
+A workspace admin can ask to delete a shared space. A request archives the space and records the date from which a purge
+may start; after that date, and only once every condition under [the purge](#the-purge-of-a-deleted-shared-space) holds,
+a scheduled job removes the space and everything of it. The space is archived the moment the request is accepted, with the effect of an admin's
 archive (`PATCH …/spaces/{space}` with `archived: true`) but not its `space_updated` audit event, which the request's and
 the cancel's own events replace: the space turns read-only for everyone, including agents, its members
 and files stay readable, and its reminders and schedules stop. Who may ask is who may archive a shared space: a
@@ -8787,7 +8787,8 @@ A reply is the request:
 ```json
 {"id": 4, "space_id": 12, "space_generation": 31, "state": "requested", "was_archived": false,
  "requested_at": "2026-12-20T09:00:00.000Z", "requested_by": {"id": 1, "name": "Ann"},
- "purge_after": "2027-01-19T09:00:00.000Z", "cancelled_at": null, "cancelled_by": null}
+ "purge_after": "2027-01-19T09:00:00.000Z", "cancelled_at": null, "cancelled_by": null,
+ "purge_blocked": null, "purge_checked_at": null}
 ```
 
 `state` is `requested`, `cancelled`, `purging` (the purge has claimed the request, which can no longer be cancelled) or,
@@ -8796,7 +8797,8 @@ after the purge, `purged`. A request goes from `requested` to `cancelled`, or fr
 archived when the request came. `purge_after` is the request time plus the grace period, 30 days unless the operator sets
 `-space-deletion-days` (`TASKTO_SPACE_DELETION_DAYS`, `space_deletion_days`, 1 to 365; [install.md](install.md#deleting-a-shared-space));
 the date is kept in the row, so changing the setting later moves no pending request. `requested_by` and `cancelled_by` are
-`null` for a deleted account.
+`null` for a deleted account. `purge_blocked` and `purge_checked_at` are what the purge job found at its last pass; see
+[the purge](#the-purge-of-a-deleted-shared-space).
 
 ### `GET /api/workspaces/{workspace}/spaces/{space}/deletion`
 
@@ -8828,6 +8830,32 @@ The errors of these routes: `space_deletion_not_found` (`404`, no request is pen
 `space_deletion_pending` (`409`), `space_deletion_name` (`400`), `space_deletion_generation` (`409`),
 `space_deletion_held` (`409`), `space_deletion_locked` (`409`, an unarchive of a space with a pending request) and
 `space_deletion_purging` (`409`, a cancel after the purge started).
+
+### The purge of a deleted shared space
+
+The scheduler kind `space.purge` (a server job, one per request, armed for the requester or, when they are gone, another
+admin of the workspace, and kept when its owner leaves the workspace) first runs at `purge_after` and then every 15 minutes
+until the request ends. It starts the purge only when all of these hold at that moment, and `purge_blocked` says which one
+doesn't, as one of a closed list, with `purge_checked_at` the time of the pass (both `null` before the first pass and once
+the space is purged):
+
+| `purge_blocked` | Meaning |
+|---|---|
+| `legal_hold` | a [legal hold](#legal-holds) in force covers the space (this id and generation) |
+| `no_backup_schedule` | the server has no [backup schedule](install.md#backups) status, so no backup is known |
+| `backup_pending` | the last scheduled backup that succeeded finished before the request, or none has yet |
+| `backup_unreadable` | the backup schedule's status file can't be read |
+| `files_not_removed` | the purge has started and the space's files could not be removed; the purge is tried again |
+
+The hold is read in the transaction that moves the request to `purging`, and again in the transaction of every batch, before
+the files are removed and in the transaction that deletes the space. A hold placed during the grace period keeps the purge
+from starting; a hold placed while it runs stops it before the next batch and leaves the request in `purging`, which
+resumes by itself once the hold is released (a purging request can't be cancelled). The purge removes, in batches, the space's
+uploads of apps, search index rows, record collections' records and history, cards, whiteboard edits, document comments and
+publication snapshots, then the space's directory (git, LFS and uploads), and last, in one transaction, the space itself,
+which removes every other row of it by cascade (members, boards, apps, collections, skills, pins, publications, whiteboards,
+the space's Home defaults, its integration allowances and the rest), writes the audit event `space_deleted` and sets the
+request to `purged`. Each pass is idempotent, so a crash resumes where it stopped. The request itself stays as a ledger row.
 
 ## Upload secret scanning
 

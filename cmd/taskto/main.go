@@ -63,6 +63,7 @@ import (
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/spacedeletion"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/toolapproval"
 	"taskto.ai/taskto/internal/usage"
@@ -427,6 +428,10 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := deletions.Attach(); err != nil {
 		return err
 	}
+	spacePurges := spacedeletion.NewPurger(spacedeletion.PurgeOptions{DB: sqlDB, DataDir: cfg.DataDir, Scheduler: scheduler, Knowledge: kb})
+	if err := spacePurges.Attach(); err != nil {
+		return err
+	}
 	skillStore := skills.New(sqlDB, spaces).WithKnowledge(kb)
 	routineSvc := routines.New(sqlDB)
 	sharingGate := conversations.NewGate()
@@ -701,6 +706,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	maintenance.run(func(ctx context.Context) { deletions.Maintain(ctx, 10*time.Minute) })
+	maintenance.run(func(ctx context.Context) { spacePurges.Maintain(ctx, 10*time.Minute) })
 
 	inflight := drain.New()
 	srv := &http.Server{
