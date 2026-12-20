@@ -156,3 +156,12 @@ default back. Amounts are shown exactly as the API gives them, in the currency o
 says so and links to Model prices, and a save the server refuses with `budget_no_prices` shows the same way. A list the API
 cut at 5000 members says so. Every member sees only their own limit, spend and remaining amount, and the day the month
 resets, in Settings → AI and voice → Spending limits (`GET .../budgets/me`).
+
+Workspace admin → AI and voice → Model prices ends with **Provider invoices** (`web/src/settings/ProviderInvoices.tsx`), the
+screen of [Reconciliation](#reconciliation). It lists the last six UTC months, ending at the month an admin picks (the
+last twelve can be picked), one row per month and engine with the invoice, the estimate and the difference, exactly as the
+API gives them and in the price table's currency. A row without an invoice offers **Add**, a recorded one **Edit** and
+**Remove**, and **Add an invoice** takes any month and engine. An estimate with unpriced turns is shown as "at least" with
+how many turns, turns of unknown funding are shown as not counted, an invoice in another currency shows no difference, and
+without a price table the section says so and links to the table. The columns say which figure is the admin's own entry
+and which is the estimate from token counts and prices.
