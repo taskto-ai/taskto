@@ -624,6 +624,15 @@ it is then:
 - the credential's keyed hash matches a row that is **confirmed and not removed** (a removed row
   keeps its id: node ids are never given twice, `AUTOINCREMENT`, as `search_docs.id` is), and the
   row's user is the one the turn or the request names;
+  A removed row is kept for 30 days (`nodes.RemovedRetention`), so the program is told `node_revoked`,
+  and then deleted by an hourly sweep (`Service.SweepRemoved`, `internal/nodes/sweep_removed.go`) with
+  its turns, waits, jobs, addresses, file copies and expiry rows, which cascade from it
+  (`TestSweepRemovedDeletesOnlyComputersRemovedPastTheWindow`). The sweep leaves a computer that still has an unended
+  turn, an open wait, an unfinished or unsent job, or that `browser_locations` or `browser_routes` names (the
+  browser never goes back to the server's own address except by the person's choice,
+  `TestSweepRemovedKeepsAComputerThatStillHasSomethingLiveOrNamedByAChoice`). Once the row is gone the credential
+  matches nothing and is refused as unknown (`node_refused`, not `node_revoked`), and the id is never given to another
+  computer (`TestTheCredentialOfASweptComputerIsRefusedAndItsIDIsNeverGivenAgain`).
 - the user is **not disabled and not being deleted** (`access.ErrDisabled`, the check queued work of
   a disabled account already waits on);
 - for a turn or a tool call, the **workspace** is one the node serves, the person is still a member
