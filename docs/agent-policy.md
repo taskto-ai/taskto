@@ -331,6 +331,9 @@ be read, the call is refused (nothing is allowed on a guess).
   permission from the turn. A turn already running is not recalled. Antigravity, which can only
   run with `allow_all`, is refused under `never` with its own notice code,
   `agent_antigravity_denied`, which the sidecar translates.
+  Each real change of the switch, on or off, is [audited](audit.md) as
+  `conversation_permissions_changed` in the transaction of the update, with the owner as target and
+  `allow_all` or `ask` as its only detail, never the conversation.
 
 ## Activity
 

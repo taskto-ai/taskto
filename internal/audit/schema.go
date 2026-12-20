@@ -187,6 +187,8 @@ var schemas = map[string]map[string]kind{
 	ConversationRestored:       {},
 	ConversationHeldPartsShown: {},
 
+	ConversationPermissionsChanged: {"permissions": oneOf("allow_all", "ask")},
+
 	ServerUpdateRequested: {"channel": oneOf("release", "main")},
 	GalleryReviewed:       {"submission": number, "decision": oneOf("approved", "refused")},
 	GallerySkillSubmitted: {"submission": number},
