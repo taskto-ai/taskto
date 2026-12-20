@@ -255,6 +255,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	for _, name := range applied {
 		slog.Info("applied migration", "name", name)
 	}
+	stopMirror, err := startAuditMirror(ctx, cfg, sqlDB, os.Stdout)
+	if err != nil {
+		return err
+	}
+	defer stopMirror()
 
 	key, err := serverkey.Load(cfg.DataDir)
 	if err != nil {

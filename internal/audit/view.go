@@ -174,18 +174,27 @@ func ListWorkspace(ctx context.Context, db *sql.DB, workspace int64, q Query) (P
 	}
 	names := resolver{ctx: ctx, db: db, workspace: workspace}
 	for _, r := range all {
-		e := Entry{Row: r}
-		if r.ActorID != nil {
-			if e.Actor, err = names.member(*r.ActorID, ""); err != nil {
-				return Page{}, err
-			}
-		}
-		if e.TargetUser, e.TargetName, err = names.target(r); err != nil {
+		e, err := names.entry(r)
+		if err != nil {
 			return Page{}, err
 		}
 		page.Events = append(page.Events, e)
 	}
 	return page, nil
+}
+
+func (r *resolver) entry(row Row) (Entry, error) {
+	e := Entry{Row: row}
+	var err error
+	if row.ActorID != nil {
+		if e.Actor, err = r.member(*row.ActorID, ""); err != nil {
+			return Entry{}, err
+		}
+	}
+	if e.TargetUser, e.TargetName, err = r.target(row); err != nil {
+		return Entry{}, err
+	}
+	return e, nil
 }
 
 type resolver struct {
