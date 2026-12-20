@@ -113,3 +113,20 @@ func TestAnAdminSavesReadsAndClearsAGroupModelListAndItIsAudited(t *testing.T) {
 		t.Fatal("a refused save was audited")
 	}
 }
+
+func TestAnAssistantTokenIsLimitedByItsOwnersGroupModelList(t *testing.T) {
+	s, rt := assistantStack(t)
+	raw, _ := s.makeAssistant("automatic")
+	group := s.newGroup(s.one, "Team", s.alice.id)
+	if code, reply := s.browser(s.alice.cookie, http.MethodPut, s.groupModelsPath(s.one, group), map[string]any{"models": []string{"other/model"}}); code != http.StatusOK {
+		t.Fatalf("group list = %d %v", code, reply)
+	}
+	made, sent := rt.made, len(rt.inputs)
+	s.wantModelDenied(raw, "open_conversation", map[string]any{"prompt": "second", "provider": "test", "model": "small"})
+	s.wantModelDenied(raw, "open_conversations", map[string]any{"conversations": []map[string]any{{"key": "a", "prompt": "batch", "provider": "test", "model": "small"}}})
+	if rt.made != made || len(rt.inputs) != sent {
+		t.Fatalf("the runtime made %d conversations and got %d inputs after a refusal", rt.made-made, len(rt.inputs)-sent)
+	}
+	s.exec(`DELETE FROM scim_group_members WHERE group_id = ?`, group)
+	s.toolOK(raw, "open_conversation", map[string]any{"prompt": "free again", "provider": "test", "model": "small"})
+}
