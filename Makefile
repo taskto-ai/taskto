@@ -37,8 +37,9 @@ agent-it:
 	TASKTO_AGENT_IT=1 go test -count=1 -run '^TestRealAgent' ./internal/conversations/ ./internal/cliaccounts/ ./internal/routines/
 
 # The web app's end to end tests (web/e2e/app/, docs/web-e2e.md): Playwright's Chromium against
-# the built server on a fresh data directory, for each scenario. No agent, no model, no network
-# beyond the browser's download. See docs/web-e2e.md for when CI runs them. A failing scenario leaves
+# the built server on a fresh data directory, for each scenario. No model and no network beyond the
+# browser's download (one scenario runs the agent sidecar with its scripted model, which needs
+# TASKTO_UNSAFE_PRIVILEGED_AGENTS=true on a machine with passwordless sudo). See docs/web-e2e.md for when CI runs them. A failing scenario leaves
 # its trace and a screenshot in web/e2e-results/ (`pnpm --filter @taskto/web exec playwright
 # show-trace <trace.zip>`); TASKTO_WEB_E2E_BIN runs another binary than bin/taskto.
 web-e2e: build

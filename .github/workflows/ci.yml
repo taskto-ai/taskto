@@ -502,10 +502,14 @@ jobs:
         run: make build
       # The only download: Chromium, at the version of the pinned Playwright, and the system
       # libraries it needs. The tests start the server themselves, on a fresh data directory
-      # each, with no agent runtime and no model.
+      # each; only the approvals scenario starts the agent runtime, with its scripted model.
       - name: Install Chromium
         run: pnpm --filter @taskto/web exec playwright install --with-deps --only-shell chromium
+      # The hosted runner's user has passwordless sudo, which the server refuses to start an agent
+      # beside; the scripted model runs nothing as that user.
       - name: Web end to end tests
+        env:
+          TASKTO_UNSAFE_PRIVILEGED_AGENTS: "true"
         run: pnpm --filter @taskto/web run e2e
       # A failing scenario leaves its trace (a zip for `playwright show-trace`) and a screenshot.
       - name: Keep the traces and screenshots

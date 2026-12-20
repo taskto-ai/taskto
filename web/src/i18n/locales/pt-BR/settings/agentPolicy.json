@@ -16,6 +16,17 @@
         "browser": "Navegador: controlar o navegador do agente",
         "computer": "Computador: agir no computador pareado de uma pessoa"
       },
+      "approvals": {
+        "legend": "Ferramentas que pedem aprovação a cada uso",
+        "hint": "Marque um tipo de ferramenta para que o agente pergunte, antes de cada chamada, a quem é dono da conversa. A pessoa responde no próprio chat, e deixar o agente agir sem perguntar não dispensa a pergunta. Rotinas, agentes auxiliares e clientes que as pessoas conectam com um token de acesso não têm a quem perguntar, então essas chamadas são recusadas enquanto o tipo estiver marcado, e a execução e a página Atividade mostram isso. Um tipo que também está bloqueado acima continua bloqueado.",
+        "classes": {
+          "write": "Perguntar à pessoa toda vez nas ferramentas de Escrita",
+          "destructive": "Perguntar à pessoa toda vez nas ferramentas de Exclusão",
+          "external": "Perguntar à pessoa toda vez nas ferramentas Externas",
+          "browser": "Perguntar à pessoa toda vez nas ferramentas do Navegador",
+          "computer": "Perguntar à pessoa toda vez nas ferramentas do Computador"
+        }
+      },
       "models": {
         "label": "Modelos que o agente pode usar",
         "hint": "Um por linha, no formato serviço/modelo, por exemplo acme/small. Deixe vazio para permitir todos os modelos."

@@ -8960,6 +8960,10 @@ agent's chat and a CLI turn on the server's own worker ask the conversation's ow
 paired computer's tools ask through the node approvals (`node_tool_approval_required`), neither skipped by the
 conversation's `allow_all`; every other surface refuses such a call with `agent_approval_unavailable`.
 
+The web app edits it in Workspace admin → Agent policy ([agent-policy.md](agent-policy.md#in-the-web-app)): one toggle for each
+approvable class, saved with the policy's `version` like the rest, and a save someone else got to first is
+`409 agent_policy_changed` with the current policy.
+
 A workspace with no policy answers `version` 0, empty lists, both switches off, `allow_all` `owner_may` and a null
 `updated_at`. `denied_spaces` lists the spaces that still exist with the generation they had when they were denied.
 The whole policy is read in one statement, so the `version` and every list are always of the same saved policy,

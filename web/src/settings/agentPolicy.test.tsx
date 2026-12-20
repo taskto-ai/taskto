@@ -160,6 +160,96 @@ test('a member is sent away from the policy and nothing about it is requested', 
   expect(calls.filter((c) => c.path.includes('agent-'))).toEqual([])
 })
 
+const askLabel = (kind: string) => new RegExp(`^Ask the person every time for ${kind} tools$`)
+const askedKinds = ['Write', 'Delete', 'Outside', 'Browser', 'Computer']
+
+test('each approvable kind has its own labelled toggle, read is not offered, and the saved ones are ticked', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/agent-policy': { body: policy } })
+  open()
+  const group = await screen.findByRole('group', { name: 'Tools that need an approval every time' })
+  expect(within(group).getAllByRole('checkbox')).toHaveLength(5)
+  for (const kind of askedKinds) expect(within(group).getByRole('checkbox', { name: askLabel(kind) })).toBeTruthy()
+  expect(within(group).queryByRole('checkbox', { name: /Read/ })).toBeNull()
+  expect((within(group).getByRole('checkbox', { name: askLabel('Browser') }) as HTMLInputElement).checked).toBe(true)
+  expect((within(group).getByRole('checkbox', { name: askLabel('Write') }) as HTMLInputElement).checked).toBe(false)
+  expect(
+    within(group).getByText(/the Activity page show it\. A kind that is also blocked above stays blocked\./),
+  ).toBeTruthy()
+  expect(within(group).getByText(/does not skip the question/)).toBeTruthy()
+})
+
+test('the toggles are saved with the version, in the closed order, and the saved choice is shown after the reload', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/agent-policy': { body: policy },
+    'PUT /api/workspaces/1/agent-policy': (call) => ({
+      body: { ...policy, ...(call.body as object), version: 4 },
+    }),
+  })
+  open()
+  await screen.findByRole('button', { name: 'Save the limits' })
+  fireEvent.click(screen.getByRole('checkbox', { name: askLabel('Write') }))
+  fireEvent.click(screen.getByRole('checkbox', { name: askLabel('Computer') }))
+  fireEvent.click(screen.getByRole('checkbox', { name: askLabel('Browser') }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save the limits' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  const body = calls.find((c) => c.method === 'PUT')?.body as AgentPolicy
+  expect(body.version).toBe(3)
+  expect(body.approval_classes).toEqual(['write', 'computer'])
+  expect(body.denied_classes).toEqual(['external'])
+  await waitFor(() =>
+    expect((screen.getByRole('checkbox', { name: askLabel('Write') }) as HTMLInputElement).checked).toBe(true),
+  )
+  expect((screen.getByRole('checkbox', { name: askLabel('Browser') }) as HTMLInputElement).checked).toBe(false)
+  expect((screen.getByRole('checkbox', { name: askLabel('Computer') }) as HTMLInputElement).checked).toBe(true)
+})
+
+test('a policy saved by someone else meanwhile is refused with the translated message and its approvals are shown', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/agent-policy': { body: policy },
+    'PUT /api/workspaces/1/agent-policy': {
+      status: 409,
+      body: {
+        error: 'x',
+        code: 'agent_policy_changed',
+        current: { ...policy, version: 5, approval_classes: ['destructive', 'write'] },
+      },
+    },
+  })
+  open()
+  await screen.findByRole('button', { name: 'Save the limits' })
+  fireEvent.click(screen.getByRole('checkbox', { name: askLabel('Computer') }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save the limits' }))
+  expect(await screen.findByText(/Someone changed the agent policy since you opened it/)).toBeTruthy()
+  await waitFor(() =>
+    expect((screen.getByRole('checkbox', { name: askLabel('Write') }) as HTMLInputElement).checked).toBe(true),
+  )
+  expect((screen.getByRole('checkbox', { name: askLabel('Delete') }) as HTMLInputElement).checked).toBe(true)
+  expect((screen.getByRole('checkbox', { name: askLabel('Browser') }) as HTMLInputElement).checked).toBe(false)
+  expect((screen.getByRole('checkbox', { name: askLabel('Computer') }) as HTMLInputElement).checked).toBe(false)
+})
+
+test('a member never sees the approval toggles and nothing about them is requested', async () => {
+  const calls = fakeFetch({ 'GET /api/workspaces/1/agent-policy': { body: policy } })
+  window.history.replaceState(null, '', '/w/1/admin/agent-policy')
+  render(<SettingsPage me={me} workspace={member} tab="agent-policy" />)
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
+  expect(screen.queryByRole('group', { name: 'Tools that need an approval every time' })).toBeNull()
+  expect(screen.queryByRole('checkbox', { name: /Ask the person every time/ })).toBeNull()
+  expect(calls.filter((c) => c.path.includes('agent-'))).toEqual([])
+})
+
+test('the approval toggles are in Portuguese for a Portuguese reader', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/agent-policy': { body: policy } })
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  open()
+  const group = await screen.findByRole('group', { name: 'Ferramentas que pedem aprovação a cada uso' })
+  expect(within(group).getAllByRole('checkbox')).toHaveLength(5)
+  expect(
+    within(group).getByRole('checkbox', { name: 'Perguntar à pessoa toda vez nas ferramentas de Escrita' }),
+  ).toBeTruthy()
+  expect(within(group).getByText(/não dispensa a pergunta/)).toBeTruthy()
+})
+
 function openWithGroups(extra: Parameters<typeof fakeFetch>[0] = {}, workspaceModels = policy) {
   const calls = fakeFetch({
     'GET /api/workspaces/1/agent-policy': { body: workspaceModels },

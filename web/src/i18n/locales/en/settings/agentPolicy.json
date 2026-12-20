@@ -16,6 +16,17 @@
         "browser": "Browser: drive the agent browser",
         "computer": "Computer: act on a person’s own paired computer"
       },
+      "approvals": {
+        "legend": "Tools that need an approval every time",
+        "hint": "Tick a kind of tool to make the agent ask the person whose conversation it is before each call of it. They answer in their own chat, and letting the agent act without asking does not skip the question. Routines, helper agents and clients that people connect with an access token have nobody to ask, so these calls are refused while a kind is ticked, and the run and the Activity page show it. A kind that is also blocked above stays blocked.",
+        "classes": {
+          "write": "Ask the person every time for Write tools",
+          "destructive": "Ask the person every time for Delete tools",
+          "external": "Ask the person every time for Outside tools",
+          "browser": "Ask the person every time for Browser tools",
+          "computer": "Ask the person every time for Computer tools"
+        }
+      },
       "models": {
         "label": "Models the agent may use",
         "hint": "One per line, written as service/model, for example acme/small. Leave it empty to allow every model."
