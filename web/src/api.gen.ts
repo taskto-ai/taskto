@@ -3149,6 +3149,8 @@ export type Workspace = {
   name: string
   role: string
   locale: string
+  require_two_factor: boolean
+  two_factor_enrolment_required: boolean
 }
 
 export type WorkspaceDirectory = {

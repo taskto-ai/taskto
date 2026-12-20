@@ -171,6 +171,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_folder_changed` | 409 | The computer offers the folder in another mode than the one the person confirmed. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
 | `two_factor_clear_elsewhere` | 403 | The member also belongs to a workspace the caller doesn't administer. |
+| `two_factor_enrolment_required` | 403 | The workspace [requires two-factor login](#put-apiworkspacesworkspacetwo-factor-requirement) and the caller, or the access token's owner, signed in with a password and has none on. The enrolment routes and sign-out still work. |
+| `two_factor_requirement_self` | 409 | An admin who signs in with a password and has no two-factor login on asked to turn the requirement on: they would lock themselves out. |
 | `too_many_resets` | 429 | Too many reset emails asked for from this address or for this email, or the server is busy taking in requests for them; `Retry-After` says when to try again. |
 | `too_many_invite_emails` | 429 | Too many invitations emailed by the admin, or to the address, lately; `Retry-After` says when to try again. |
 | `password_login_disabled` | 403 | Passwords are turned off on this server ([sso.md](sso.md#turning-passwords-off)): logging in, a new account with a password, making a reset link and using one answer this. |
@@ -1349,6 +1351,36 @@ The rule is the password reset link's: the admin must administer every workspace
 belongs to (`403 two_factor_clear_elsewhere`), and can't use it on their own account
 (`400 two_factor_clear_own`). `404` if the user isn't a member of the workspace;
 `409 two_factor_not_on` if the member has none. `204`.
+
+### `PUT /api/workspaces/{workspace}/two-factor-requirement`
+
+Admin only, a browser session only (an access token is `403 token_refused`). `{"required": true}`
+or `{"required": false}` and nothing else; it answers `200` with the workspace as `GET /api/me`
+lists it, with `require_two_factor` set. It is off by default, so a workspace that never turns it on is
+unchanged. A request that changes nothing is `200` and records nothing.
+
+While it is on, a member **whose session is a password session** (every session is, except one a
+provider's sign-in made; one of unknown origin counts as a password session) **and who has no
+two-factor login on** is refused on every route under `/api/workspaces/{workspace}/`, by the check that
+finds the caller's membership, with `403 two_factor_enrolment_required`. What stays open to them is
+what isn't under that path: [`/api/me/two-factor`](#two-factor-login) to turn it on, `POST /api/logout`,
+`GET /api/me` (whose `workspaces[]` carry `require_two_factor` and, for the caller,
+`two_factor_enrolment_required`, which the web app turns into a page leading to the enrolment) and
+the routes that act on the caller's own account. The next request after the enrolment is let through.
+A person is gated only in the workspaces that require it. **Single sign-on sessions are never gated**:
+the identity provider owns their second factor ([sso.md](sso.md#two-factor-login)). An account with
+no password isn't gated, and nothing is gated while the operator has turned password logins off, since
+there would be no way to enrol.
+
+**Access tokens** of a gated member are refused the same way (the API, and `/mcp`, where it is `403`
+with a message) until they enrol: a token has no session, so it counts as a password login whenever
+the account has a password.
+
+An admin who signs in with a password and has no two-factor login of their own can't turn it on
+(`409 two_factor_requirement_self`), so the requirement can't lock them out. An admin's
+[clearing of a member's two-factor login](#delete-apiworkspacesworkspacemembersusertwo-factor)
+still works and is audited; the member is then gated again until they enrol. Turning it on or off
+is audited as [`two_factor_requirement_changed`](audit.md); a refused request records nothing.
 
 ### `POST /api/password-reset/request`
 

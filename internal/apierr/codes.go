@@ -102,6 +102,9 @@ const (
 	CodeTwoFactorClearOwn       Code = "two_factor_clear_own"
 	CodeTwoFactorClearElsewhere Code = "two_factor_clear_elsewhere"
 
+	CodeTwoFactorEnrolmentRequired Code = "two_factor_enrolment_required"
+	CodeTwoFactorRequirementSelf   Code = "two_factor_requirement_self"
+
 	CodePasswordLoginDisabled     Code = "password_login_disabled"
 	CodeSSOUnknownProvider        Code = "sso_unknown_provider"
 	CodeSSOFailed                 Code = "sso_failed"
