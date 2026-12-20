@@ -692,6 +692,14 @@ const (
 	CodeUsagePricesNotFound      Code = "usage_prices_not_found"
 	CodeUsageRangeInvalid        Code = "usage_range_invalid"
 
+	CodeUsageInvoiceRange    Code = "usage_invoice_range"
+	CodeUsageInvoiceMonth    Code = "usage_invoice_month"
+	CodeUsageInvoiceEngine   Code = "usage_invoice_engine"
+	CodeUsageInvoiceAmount   Code = "usage_invoice_amount"
+	CodeUsageInvoiceNoPrices Code = "usage_invoice_no_prices"
+	CodeUsageInvoiceLimit    Code = "usage_invoice_limit"
+	CodeUsageInvoiceNotFound Code = "usage_invoice_not_found"
+
 	CodeAgentPolicyChanged Code = "agent_policy_changed"
 	CodeAgentPolicyInvalid Code = "agent_policy_invalid"
 
@@ -706,6 +714,7 @@ const (
 	CodeBudgetMemberUnknown Code = "budget_member_unknown"
 
 	CodeAgentToolDenied        Code = "agent_tool_denied"
+	CodeAgentSpaceDenied       Code = "agent_space_denied"
 	CodeAgentAllowAllDenied    Code = "agent_allow_all_denied"
 	CodeAgentAntigravityDenied Code = "agent_antigravity_denied"
 )

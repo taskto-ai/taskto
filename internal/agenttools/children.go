@@ -22,6 +22,11 @@ func (s *Service) childTool(op string) tool {
 		if err != nil || p.Workspace != c.Workspace || p.User != c.User {
 			return nil, errNotFound
 		}
+		if op == "open" {
+			if err := s.admitOpenedSpace(ctx, c, args); err != nil {
+				return nil, err
+			}
+		}
 		out, err := callChild(ctx, svc, p, c.RunInputs, op, args)
 		if errors.Is(err, conversations.ErrInactive) {
 			return nil, errInvalid("unavailable child or missing explicit delegation on this private owner turn")
@@ -130,4 +135,16 @@ func waitChildren(ctx context.Context, svc *conversations.Service, p conversatio
 		case <-time.After(min(left, time.Second)):
 		}
 	}
+}
+
+func (s *Service) admitOpenedSpace(ctx context.Context, c *call, args json.RawMessage) error {
+	var a struct {
+		Space int64 `json:"space_id"`
+	}
+	if err := json.Unmarshal(args, &a); err == nil && a.Space > 0 {
+		if sp, reachErr := s.reach(ctx, c, a.Space); reachErr == nil {
+			return s.admitSpace(ctx, c.Caller, sp.ID)
+		}
+	}
+	return nil
 }

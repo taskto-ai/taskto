@@ -28,14 +28,23 @@ const ownerAgentBadge = `CASE WHEN c.owner_id = ?1 THEN (
 	FROM conversation_agents WHERE conversation_id = c.id
 ) END`
 
-func agentSnapshot(ctx context.Context, q Querier, workspace, user, conversation int64) (*ConversationAgent, error) {
+func (s *Service) AgentForOwner(ctx context.Context, user int64, c Conversation) (*ConversationAgent, error) {
+	if c.Agent == nil || c.Role != RoleOwner || c.Owner.ID != user {
+		return nil, nil
+	}
+	return agentSnapshot(ctx, s.db, Principal{Workspace: c.WorkspaceID, User: user, Conversation: c.ID, AgentConversation: c.agentID})
+}
+
+func agentSnapshot(ctx context.Context, q Querier, p Principal) (*ConversationAgent, error) {
 	a := &ConversationAgent{AgentGuidance: &AgentGuidance{}}
 	var ids string
 	err := q.QueryRowContext(ctx, `SELECT coalesce(a.profile_id, 0), a.name, a.title, a.icon, a.scope, coalesce(a.space_id, 0),
 		a.instructions, a.skills_mode, a.skill_ids
 		FROM conversation_agents a JOIN conversations c ON c.id = a.conversation_id
-		WHERE c.workspace_id = ? AND c.owner_id = ? AND c.id = ? AND c.trashed_at IS NULL`,
-		workspace, user, conversation).Scan(&a.ID, &a.Name, &a.Title, &a.Icon, &a.Scope, &a.SpaceID, &a.Instructions, &a.SkillsMode, &ids)
+		WHERE c.workspace_id = ? AND c.owner_id = ? AND c.id = ? AND c.agent_id = ? AND c.trashed_at IS NULL
+		AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+			WHERE m.workspace_id = c.workspace_id AND m.user_id = c.owner_id AND u.disabled_at IS NULL)`,
+		p.Workspace, p.User, p.Conversation, p.AgentConversation).Scan(&a.ID, &a.Name, &a.Title, &a.Icon, &a.Scope, &a.SpaceID, &a.Instructions, &a.SkillsMode, &ids)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -61,7 +70,7 @@ func (s *Service) AgentForTurn(ctx context.Context, workspace, user, conversatio
 	if err != nil || p.Workspace != workspace || p.User != user {
 		return nil, false, err
 	}
-	a, err := agentSnapshot(ctx, tx, workspace, user, conversation)
+	a, err := agentSnapshot(ctx, tx, p)
 	return a, err == nil, err
 }
 

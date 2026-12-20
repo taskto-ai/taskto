@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,7 +46,11 @@ func checkAgentExport(t *testing.T, files map[string][]byte, want map[string]str
 
 func TestAgentProfileExportsSeparatePeopleSharedChatsAndWorkspaces(t *testing.T) {
 	s := exportStack(t, map[int64][]string{12: {"Visible message"}}, nil)
-	mine := s.saveAgent(s.bob.cookie, personalAgents(s.one), agentDraft("sales-assistant"))
+	first := s.makeSkill(s.bob.cookie, s.mySkills(s.one, ""), "first")
+	second := s.makeSkill(s.bob.cookie, s.mySkills(s.one, ""), "second")
+	draft := agentDraft("sales-assistant")
+	draft["skills_mode"], draft["skill_ids"] = "selected", []int64{second, first}
+	mine := s.saveAgent(s.bob.cookie, personalAgents(s.one), draft)
 	s.saveAgent(s.alice.cookie, personalAgents(s.one), agentDraft("admin-private"))
 	s.saveAgent(s.bob.cookie, teamAgents(s.one, s.team), agentDraft("team-agent"))
 	s.saveAgent(s.carol.cookie, teamAgents(s.one, s.secret), agentDraft("hidden-agent"))
@@ -68,7 +73,9 @@ func TestAgentProfileExportsSeparatePeopleSharedChatsAndWorkspaces(t *testing.T)
 	if code, body := s.browser(s.bob.cookie, http.MethodPatch, mine, map[string]any{"instructions": "Edited starter", "enabled": false}); code != 200 {
 		t.Fatalf("patch: %d %v", code, body)
 	}
-	checkAgentExport(t, unzip(t, s.export(s.bob.cookie, s.one)), map[string]string{"agents.json": "Edited starter"}, "admin-private", "team-agent", "hidden-agent", "company-agent", "elsewhere")
+	files := unzip(t, s.export(s.bob.cookie, s.one))
+	checkExportedSnapshot(t, files, chat, "complete", "Private guidance for sales-assistant", []int64{second, first})
+	checkAgentExport(t, files, map[string]string{"agents.json": "Edited starter"}, "admin-private", "team-agent", "hidden-agent", "company-agent", "elsewhere")
 	checkAgentExport(t, unzip(t, s.export(s.alice.cookie, s.one)), map[string]string{"agents.json": "Private guidance for admin-private"}, "sales-assistant", "Edited starter", "Visible message", "elsewhere")
 	checkAgentExport(t, unzip(t, s.workspaceExport(s.alice.cookie, s.one)), map[string]string{
 		"agents.json": "Private guidance for company-agent",
@@ -81,6 +88,36 @@ func TestAgentProfileExportsSeparatePeopleSharedChatsAndWorkspaces(t *testing.T)
 	if s.scalar(`SELECT count(*) FROM conversation_agents WHERE conversation_id=? AND profile_id IS NULL AND instructions='Private guidance for sales-assistant'`, chat) != 1 {
 		t.Fatal("profile removal changed a snapshot")
 	}
+}
+
+func checkExportedSnapshot(t *testing.T, files map[string][]byte, chat int64, status, instructions string, ids []int64) {
+	t.Helper()
+	var record struct {
+		Transcript   string
+		Conversation struct {
+			Agent struct {
+				Instructions string
+				Mode         string  `json:"skills_mode"`
+				IDs          []int64 `json:"skill_ids"`
+			}
+		}
+	}
+	if err := json.Unmarshal(files[fmt.Sprintf("conversations/%d-Shared.json", chat)], &record); err != nil {
+		t.Fatal(err)
+	}
+	a := record.Conversation.Agent
+	if record.Transcript != status || a.Instructions != instructions || a.Mode != "selected" || a.IDs == nil || !slices.Equal(a.IDs, ids) {
+		t.Fatalf("exported snapshot: %+v", record)
+	}
+}
+
+func TestExportKeepsDeletedTeamProfileWithoutTranscript(t *testing.T) {
+	s := newStack(t)
+	chat := s.conversation(s.one, s.bob.id, 12, "Shared")
+	s.exec(`INSERT INTO conversation_agents(conversation_id,scope,space_id,name,title,instructions,skills_mode)
+		VALUES(?, 'space', ?, 'sales', 'Sales', 'Original guidance', 'selected')`, chat, s.team)
+	files := unzip(t, s.export(s.bob.cookie, s.one))
+	checkExportedSnapshot(t, files, chat, "unavailable", "Original guidance", []int64{})
 }
 
 func TestAgentProfileRemovalWithMembershipSpaceAndWorkspace(t *testing.T) {

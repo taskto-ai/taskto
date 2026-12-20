@@ -395,13 +395,11 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 	if c, ok := s.conversationInPath(w, r); ok {
-		if c.Agent != nil && c.Role == RoleOwner {
-			var err error
-			c.Agent, err = agentSnapshot(r.Context(), s.db, c.WorkspaceID, c.viewer, c.ID)
-			if err != nil {
-				serverError(w, r, err)
-				return
-			}
+		var err error
+		c.Agent, err = s.AgentForOwner(r.Context(), c.viewer, c)
+		if err != nil {
+			serverError(w, r, err)
+			return
 		}
 		detail := s.detail(r.Context(), c)
 		if s.stillReadable(w, r, c) {
@@ -877,6 +875,16 @@ type Models func(ctx context.Context, p Principal, stop func(providers.Choice) b
 
 func (s *Service) SetContinueModels(m Models) { s.models = m }
 
+func (s *Service) SetModelFilter(f providers.Filter) { s.modelFilter = f }
+
+func (s *Service) offeredModels(ctx context.Context, p Principal) ([]providers.Choice, error) {
+	choices, err := s.runnableModels(ctx, p)
+	if err != nil || s.modelFilter == nil {
+		return choices, err
+	}
+	return s.modelFilter(ctx, p.Workspace, p.User, choices)
+}
+
 func (s *Service) SetSkillIndex(index func(ctx context.Context, workspace, user, conversation int64) string) {
 	s.skillIndex = index
 }
@@ -934,7 +942,7 @@ func (s *Service) handleContinueModels(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	choices, err := s.runnableModels(r.Context(), principalOf(r, c))
+	choices, err := s.offeredModels(r.Context(), principalOf(r, c))
 	if err != nil {
 		serverError(w, r, err)
 		return

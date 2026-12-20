@@ -93,6 +93,15 @@ func TestSnapshotLifecycle(t *testing.T) {
  INSERT INTO conversation_agents(conversation_id,profile_id,scope,name,title,instructions,skills_mode,skill_ids)
  VALUES(1,1,'user','writer','Writer','Use a table','selected','[2,1]');
  DELETE FROM skills WHERE id=2`)
+	for _, change := range []string{
+		"UPDATE conversation_agents SET skills_mode='all'",
+		"UPDATE conversation_agents SET skill_ids='[]'",
+		"UPDATE conversation_agents SET instructions='changed'",
+	} {
+		if _, err := d.ExecContext(t.Context(), change); err == nil {
+			t.Fatalf("changed captured guidance with %s", change)
+		}
+	}
 	count(t, d, "agent_profile_skills WHERE skill_id=1 AND position=1", 1)
 	count(t, d, "agent_profile_skills", 1)
 	run(t, d, "DELETE FROM agent_profiles")
