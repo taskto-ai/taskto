@@ -7120,6 +7120,16 @@ operator or CLI choice, else of the first `ready` choice, or `null` when none ca
 allowed: a CLI turn tells the person to sign in. A routine's model is resolved apart
 ([routines](#routines)).
 
+**The agent policy.** A model the workspace's [agent policy](agent-policy.md#where-the-model-rules-are-enforced)
+refuses is not in the list: not by its allow-list, not as a personal provider account when
+those are denied, and not as a CLI model on an account the policy denies (a personal login
+while personal CLI logins are denied), the `listed` models included, and a choice left with
+no model is left out, so `default` is the first model of what remains. The policy read is the
+one of the request's workspace, and a member sees only the models of their own accounts either
+way. A policy that can't be read is a `500`, never the full list, and nothing is recorded as a
+refusal for a list. Choosing a hidden model, or sending to a conversation that already has one,
+is still `403 agent_policy_model_denied`.
+
 ```json
 {"providers": [
   {"provider": "cli-claude", "name": "Claude Code", "scope": "cli", "state": "needs_setup", "reason": "cli_not_connected", "models": [{"id": "default", "name": "Claude Code (its default model)", "state": "needs_setup", "reason": "cli_not_connected"}, {"id": "opus", "name": "opus", "state": "needs_setup", "reason": "cli_not_connected"}]},
@@ -10386,7 +10396,7 @@ changing the model (the `PUT` waits a few seconds for it, then changes nothing).
 The models a continue may name, for the owner of the conversation, now: `{"providers": [...]}`
 in the shape of `GET …/models`, with the CLI models only where the caller has an account that can
 run them (a connected account of their own, or one of the workspace's shared accounts, as the
-member's account mode allows). It is worked out for this conversation with the account choice its next turn will make, the same code: a conversation that keeps its last account (account switching on) is offered what that account runs, and a shared account an admin pinned to one model offers only that model. The list is the one `continue` checks, so a model that is not in it is refused there. `404` for a conversation the caller doesn't own, `409
+member's account mode allows). It is worked out for this conversation with the account choice its next turn will make, the same code: a conversation that keeps its last account (account switching on) is offered what that account runs, and a shared account an admin pinned to one model offers only that model. The agent policy hides the models it refuses here as in `GET …/models` (a policy that can't be read is a `500`); the list is the one `continue` checks, so a model that is not in it is refused there, and a model the policy refuses is `403 agent_policy_model_denied`. `404` for a conversation the caller doesn't own, `409
 conversation_archived` for an archived one.
 
 ### `GET` and `DELETE /api/workspaces/{workspace}/conversations/{conversation}/limit-wait`

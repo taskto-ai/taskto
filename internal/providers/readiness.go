@@ -47,12 +47,21 @@ type ModelsReply struct {
 	Default   *DefaultModel `json:"default"`
 }
 
+type Filter func(ctx context.Context, workspace, user int64, choices []Choice) ([]Choice, error)
+
 func (s *Service) SetReadiness(r Readiness) { s.readiness = r }
+
+func (s *Service) SetFilter(f Filter) { s.filter = f }
 
 func (s *Service) Models(ctx context.Context, workspace, user int64) (ModelsReply, error) {
 	choices, err := s.Choices(ctx, workspace, user)
 	if err != nil {
 		return ModelsReply{}, err
+	}
+	if s.filter != nil {
+		if choices, err = s.filter(ctx, workspace, user, choices); err != nil {
+			return ModelsReply{}, err
+		}
 	}
 	var cli []Choice
 	for _, c := range choices {

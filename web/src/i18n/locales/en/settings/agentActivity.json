@@ -44,7 +44,11 @@
         "tool": "Tool",
         "calls": "Calls"
       },
-      "privacy": "Members are told that admins can see these counts."
+      "privacy": "Members are told, in their own AI and voice settings, that admins see these counts and never their conversations, prompts or replies.",
+      "notice": {
+        "title": "What your workspace’s admins see",
+        "body": "Admins of this workspace see, for each day, how many replies your agents gave, how many tokens they used, how many times they called tools and how many calls the workspace’s agent limits refused. They never see your conversations, prompts or replies."
+      }
     }
   }
 }
