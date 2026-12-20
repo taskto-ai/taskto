@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/localmodel"
@@ -16,6 +17,7 @@ type Consumers struct {
 	Quota         interface{ SetLimits(quota.Limits) }
 	Notifications interface{ SetContact(string) }
 	Accounts      interface{ SetWorkspaceCreation(string) }
+	Sessions      interface{ SetSessionPolicy(auth.SessionPolicy) }
 	Dictation     localmodel.Selector
 	Speech        localmodel.Selector
 	Grace         interface {
@@ -52,6 +54,9 @@ func (s *Service) BindLive(c Consumers) {
 		}
 		if c.Accounts != nil {
 			c.Accounts.SetWorkspaceCreation(cfg.WorkspaceCreationMode())
+		}
+		if c.Sessions != nil {
+			c.Sessions.SetSessionPolicy(sessionPolicyOf(cfg))
 		}
 		if c.Dictation != nil {
 			c.Dictation.SetLocal(cfg.LocalDictation())

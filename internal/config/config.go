@@ -106,6 +106,9 @@ type Config struct {
 
 	AppDeletedRetentionDays int
 
+	SessionLifetimeMinutes    int
+	SessionIdleTimeoutMinutes int
+
 	ConfigFile  string
 	ShowVersion bool
 
@@ -706,6 +709,41 @@ var settings = []setting{
 		},
 	},
 	{
+		flag: "session-lifetime", env: "TASKTO_SESSION_LIFETIME", key: "session_lifetime",
+		usage: "minutes a login session lasts from its creation, from 60 to 43200 (default 43200, 30 days)",
+		get:   func(c Config) string { return strconv.Itoa(int(c.SessionLifetime() / time.Minute)) },
+		set: func(c *Config, v string) error {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < MinSessionLifetimeMinutes || n > MaxSessionMinutes {
+				return fmt.Errorf("want a number of minutes from %d to %d, got %q", MinSessionLifetimeMinutes, MaxSessionMinutes, v)
+			}
+			c.SessionLifetimeMinutes = n
+			return nil
+		},
+	},
+	{
+		flag: "session-idle-timeout", env: "TASKTO_SESSION_IDLE_TIMEOUT", key: "session_idle_timeout",
+		usage: "minutes a login session may go unused before it ends, from 15 to 43200, or off (default off)",
+		get: func(c Config) string {
+			if c.SessionIdleTimeoutMinutes == 0 {
+				return "off"
+			}
+			return strconv.Itoa(c.SessionIdleTimeoutMinutes)
+		},
+		set: func(c *Config, v string) error {
+			if v == "off" {
+				c.SessionIdleTimeoutMinutes = 0
+				return nil
+			}
+			n, err := strconv.Atoi(v)
+			if err != nil || n < MinSessionIdleMinutes || n > MaxSessionMinutes {
+				return fmt.Errorf("want a number of minutes from %d to %d, or off, got %q", MinSessionIdleMinutes, MaxSessionMinutes, v)
+			}
+			c.SessionIdleTimeoutMinutes = n
+			return nil
+		},
+	},
+	{
 		flag: "push-contact", env: "TASKTO_PUSH_CONTACT", key: "push_contact",
 		usage: "how browsers' push services can reach you, a mailto: or https: URL (default https://taskto.ai)",
 		get:   func(c Config) string { return c.PushContact },
@@ -781,6 +819,23 @@ func (c Config) AppDeletedRetention() time.Duration {
 		return 90 * 24 * time.Hour
 	}
 	return time.Duration(c.AppDeletedRetentionDays) * 24 * time.Hour
+}
+
+const (
+	MinSessionLifetimeMinutes = 60
+	MinSessionIdleMinutes     = 15
+	MaxSessionMinutes         = 30 * 24 * 60
+)
+
+func (c Config) SessionLifetime() time.Duration {
+	if c.SessionLifetimeMinutes == 0 {
+		return MaxSessionMinutes * time.Minute
+	}
+	return time.Duration(c.SessionLifetimeMinutes) * time.Minute
+}
+
+func (c Config) SessionIdleTimeout() time.Duration {
+	return time.Duration(c.SessionIdleTimeoutMinutes) * time.Minute
 }
 
 func (c Config) LocalDictation() string {

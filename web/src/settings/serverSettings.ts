@@ -45,6 +45,7 @@ const SIZES: readonly string[] = [
   'cli_files_max_file',
 ]
 const DAYS: readonly string[] = ['account_deletion_days', 'audit_retention', 'app_deleted_retention']
+const MINUTES: readonly string[] = ['session_lifetime', 'session_idle_timeout']
 const SWITCHES: readonly string[] = [
   'insecure_cookies',
   'disable_password_login',
@@ -99,7 +100,7 @@ export const MODEL_CHOICES: Readonly<Record<string, readonly string[]>> = {
   speech_local: ['supertonic'],
 }
 
-export type ValueKind = 'size' | 'days' | 'switch' | 'number' | 'choice' | 'model' | 'text'
+export type ValueKind = 'size' | 'days' | 'minutes' | 'switch' | 'number' | 'choice' | 'model' | 'text'
 
 export const valueKind = (name: string): ValueKind =>
   name in MODEL_CHOICES
@@ -110,11 +111,13 @@ export const valueKind = (name: string): ValueKind =>
         ? 'size'
         : DAYS.includes(name)
           ? 'days'
-          : SWITCHES.includes(name)
-            ? 'switch'
-            : NUMBERS.includes(name)
-              ? 'number'
-              : 'text'
+          : MINUTES.includes(name)
+            ? 'minutes'
+            : SWITCHES.includes(name)
+              ? 'switch'
+              : NUMBERS.includes(name)
+                ? 'number'
+                : 'text'
 
 export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   smtp_host: ['smtp_from'],
@@ -147,6 +150,8 @@ export const IMPACT_PREVIEWED: readonly string[] = [
   'audit_retention',
   'app_deleted_retention',
   'account_deletion_days',
+  'session_lifetime',
+  'session_idle_timeout',
 ]
 
 export const RAISE_ONLY: readonly string[] = ['kb_large_file_size']
