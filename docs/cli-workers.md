@@ -867,6 +867,7 @@ saves the agent's changes into the person's files, as the owner naming the CLI. 
 the conversation as a `files` event before the turn's `done` ([api.md](api.md#files-saved-by-a-cli-turn)).
 
 - A turn on a paired computer gets its folder from the node's own worker over the tunnel, and says so when the computer is offline or too old to serve it ([cli-files.md](cli-files.md)).
+- A shared space the workspace's [agent policy](agent-policy.md#what-is-enforced) denies is left out of the folder, and removed from it at the next turn if it was copied before, on the server's worker and on a paired computer; what the agent changed in it is not saved, and a turn already running isn't recalled. A policy that can't be read prepares no files and removes the folder.
 - The save runs even when the browser left, since the turn's end is seen by the server and not by the page.
 - The folder is saved and removed when its conversation is archived, when the person has more than
   `-cli-files-per-person` folders (the oldest goes), and by a daily job (`cli.files.cleanup`, on the general

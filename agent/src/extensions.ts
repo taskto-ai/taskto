@@ -6,6 +6,7 @@ import { LanguageSection } from './language.js'
 import { SkillsSection } from './skills.js'
 import { SpeakerExtension } from './speaker.js'
 import { tasktoTools } from './taskto-tools.js'
+import { ToolPolicyExtension } from './tool-policy.js'
 import { SpikeTools } from './tools.js'
 
 export type ExtensionOptions = {
@@ -25,5 +26,6 @@ export function installExtensions(registry: Pick<ReturnType<typeof createRegistr
   if (o.toolsSocket) {
     registry.install(tasktoTools(o.toolsSocket, { browser: o.browser }))
     registry.install(cliTools(o.toolsSocket, o.messagesOf))
+    registry.install(ToolPolicyExtension)
   }
 }

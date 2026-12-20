@@ -116,7 +116,8 @@ Admins, with a browser session, through [the routes](api.md#monthly-spending-cap
 `usage_budget_changed` in the same transaction, without the amount. `SetUnlimited` gives one person
 **no cap**: a row with no amount that overrides the workspace default for them (it can't be given to
 the default itself, which is removed instead), audited with `unlimited` set; clearing the person's row
-puts the default back. A cap row goes with its person or workspace. A member reads only their own cap and spend (`GET .../budgets/me`).
+puts the default back. A cap row goes with its person or workspace. A member reads only their own cap and spend (`GET .../budgets/me`). A group's cap is changed through the
+[group routes](#group-caps) by the same admins, and never by the person it binds.
 
 ## Group caps
 
@@ -127,15 +128,40 @@ Admins change it with a browser session through [the group routes](api.md#get-ap
 `usage_group_budget_changed` with the currency and whether it was cleared, never the amount or the group's name. The row
 can't name a group of another workspace, and goes with the group (also when the directory deletes it) and with the workspace.
 
-**Nothing enforces a group cap yet.** `Reserve`, the alerts, `GET .../budgets`' `effective_cap` and `GET .../budgets/me` read only the
-person's own row and the workspace default, so saving, changing or clearing a group's cap changes no admission and no
-person's cap until the enforcement lands.
+### The effective cap
+
+One query decides a person's cap in a workspace (`internal/budgets/effective.go`), and `Reserve`, the alerts,
+`GET .../budgets` and `GET .../budgets/me` all use it, so they cannot disagree. Nothing is cached: each call reads the
+person's own row, the groups they are in and the default again, and `Reserve` reads them in the same write transaction that
+holds the reservation, so a concurrent change of a group, a membership or a cap can't let two admissions pass when only one fits.
+
+1. The person's own row with an amount: that cap, even when it is wider than their group's or the default's (`cap_source`
+   `person`).
+2. The person's own row with no amount (**No limit**): no cap at all. A group cap never overrides an exemption (`unlimited` in
+   the admin's view, `none` in the member's).
+3. Otherwise the narrowest of the caps of the groups of this workspace the person belongs to that have one, and the workspace
+   default if there is one (`group` or `default`; when a group's cap equals the default's, `group`). A group with no cap says
+   nothing, and with several groups the smallest cap wins whatever the order.
+4. Otherwise no cap (`none`).
+
+Only live members of the workspace count: a person the directory deactivated has no membership, so no group applies to them,
+and it applies again from the next call when the directory activates them. A group of another workspace never applies, even
+to a person who is in both. Leaving a group, deleting it or clearing its cap changes the very next admission and nothing else:
+spend and unexpired reservations stay as they are, and a reservation already held is neither released nor changed.
+
+The refusal is the same `403 budget_exceeded` with the effective cap, and says nothing of a group. The admin's overview shows
+each person's `cap_source` and, for `group`, the id and name of the group that binds; a member's `GET .../budgets/me` shows
+their `cap_source` only, never a group's id or name, and no reply shows another person's cap or groups. Saving or clearing a
+group's cap writes only the audit row of [the group routes](api.md#get-apiworkspacesworkspacebudgetsgroups); working out a cap writes none.
+The [overrun bound](#the-overrun-bound) is unchanged: it is per admission, whatever cap binds.
 
 ## Alerts
 
 The first time a month a person's estimated spend reaches 80% and 100% of their cap, the person and the
 workspace's admins get an inbox notification (`budget_reached`, `budget_member_reached`); `usage_budget_alerts`
-keeps each one sent, for as long as usage is kept. A cap of `0` sends none.
+keeps each one sent, for as long as usage is kept. A cap of `0` sends none. The percentages are of the person's
+[effective cap](#the-effective-cap), so a group's cap alerts like a personal one: a person who joins a lower-capped
+group mid-month is told only of the thresholds not yet sent, and none are sent again after they leave it.
 
 ## Reconciliation
 
@@ -173,6 +199,16 @@ default back. Amounts are shown exactly as the API gives them, in the currency o
 says so and links to Model prices, and a save the server refuses with `budget_no_prices` shows the same way. A list the API
 cut at 5000 members says so. Every member sees only their own limit, spend and remaining amount, and the day the month
 resets, in Settings → AI and voice → Spending limits (`GET .../budgets/me`).
+
+The people table has a **Where it comes from** column, read from each person's `cap_source`: their own limit, a group (named, from
+`cap_group`), the workspace default, none or **No limit**. Below the default is **Groups**
+(`web/src/settings/BudgetGroups.tsx`), the workspace's SCIM groups with their number of people and their limit (`GET
+.../budgets/groups`), where an admin sets a group's limit for each of its people or removes it; a group has no **No limit**,
+which stays a person's own choice, and a refusal with `budget_no_prices` or `budget_cap_invalid` shows the same messages as
+a person's. A workspace with no groups says they come from the directory and links to the groups on the Members page, with no
+way to create one here. A group deleted while the form is open reloads the list. A member's page says whether the limit is
+their own, a group's or the workspace's, and never which group; the page only shows what the routes answer and works out no
+cap.
 
 Workspace admin → AI and voice → Model prices ends with **Provider invoices** (`web/src/settings/ProviderInvoices.tsx`), the
 screen of [Reconciliation](#reconciliation). It lists the last six UTC months, ending at the month an admin picks (the

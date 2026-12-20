@@ -40,6 +40,7 @@ export type AgentActivity = {
 export type AgentPolicy = {
   version: number
   denied_classes: string[]
+  approval_classes: string[]
   allowed_models: string[]
   deny_personal_providers: boolean
   deny_personal_cli_logins: boolean
@@ -998,6 +999,7 @@ export type BudgetMine = {
   remaining: string | null
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
 }
 
 export type BudgetOverview = {
@@ -1007,6 +1009,11 @@ export type BudgetOverview = {
   default: string | null
   people: BudgetsPerson[]
   truncated: boolean
+}
+
+export type BudgetsCapGroup = {
+  id: number
+  name: string
 }
 
 export type BudgetsGroupCap = {
@@ -1025,6 +1032,8 @@ export type BudgetsPerson = {
   spent: string
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
+  cap_group: BudgetsCapGroup | null
 }
 
 export type CLIAccount = {
@@ -3189,6 +3198,8 @@ export type Workspace = {
   name: string
   role: string
   locale: string
+  require_two_factor: boolean
+  two_factor_enrolment_required: boolean
 }
 
 export type WorkspaceDirectory = {

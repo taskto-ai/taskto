@@ -31,6 +31,9 @@ func (e *env) setPolicy(workspace, admin int64, in agentpolicy.Update) {
 	if in.DeniedClasses == nil {
 		in.DeniedClasses = &current.DeniedClasses
 	}
+	if in.ApprovalClasses == nil {
+		in.ApprovalClasses = &current.ApprovalClasses
+	}
 	if in.AllowedModels == nil {
 		in.AllowedModels = &current.AllowedModels
 	}
