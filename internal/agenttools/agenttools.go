@@ -306,6 +306,9 @@ type Caller struct {
 	Computer         int64
 	CLI              bool
 	Chat             bool
+	CLITurn          bool
+	Approved         bool
+	TurnAsked        []Class
 	RunInputs        []int64
 }
 
