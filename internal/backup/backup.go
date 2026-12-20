@@ -455,6 +455,9 @@ func restore(ctx context.Context, r io.Reader, dataDir string) (Manifest, error)
 		if err := endLogins(ctx, filepath.Join(dataDir, db.FileName)); err != nil {
 			return m, fmt.Errorf("end the restored logins: %w", err)
 		}
+		if err := revokeCredentials(ctx, filepath.Join(dataDir, db.FileName)); err != nil {
+			return m, fmt.Errorf("revoke the restored provisioning credentials: %w", err)
+		}
 		if err := forgetWorkerHistory(ctx, filepath.Join(dataDir, db.FileName)); err != nil {
 			return m, fmt.Errorf("mark the CLI workers' history unknown: %w", err)
 		}

@@ -1789,6 +1789,17 @@ invitations (they expire, and accepting one needs the address's own account), an
 and two-factor codes, which are as the backup had them (a person who changed them since changes
 them again).
 
+**Provisioning credentials are issued again after a restore.** An admin revokes a workspace's SCIM
+token, or disconnects its Google directory, by deleting the row, so a backup made before that still
+holds the credential and a restore would bring it back to life. So `taskto restore` deletes every
+workspace's SCIM token and directory connection from the restored database, in one transaction with
+an audit event in each workspace that had one (`scim_token_revoked`, `directory_disconnected`, with
+no actor, since no one is signed in). Nothing calls out to Google, so a connection's grant stays
+until its admin removes the client's access in their Google account. Each admin then sees the token
+as **not set** and the directory as **not connected**, and makes a new token
+([SCIM](scim.md#the-token)) or connects again ([directory sync](directory-sync.md#the-connection));
+the people already provisioned stay as the backup had them.
+
 **The CLI worker's homes are tidied at the next start.** The `cli-homes` volume isn't in the
 backup, so it may hold the CLI logins, files and browser profiles of people who had user numbers
 after the backup, which the restored server gives again. None of it is ever handed to someone else:
