@@ -23,6 +23,7 @@ import { SpacePublications } from './PublicLinks'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 import { holdsSpace, SpaceDeletion, useSpaceDeletion } from './SpaceDeletion'
 import { SpaceHoldNote } from './SpaceHoldNote'
+import { SpaceRetention } from './SpaceRetention'
 
 type SpaceRole = SpaceMember['role']
 
@@ -247,6 +248,7 @@ function SpaceSettings({
         )}
       </div>
       <Alert error={action.error} />
+      <SpaceRetention workspace={workspace} space={space.id} name={space.name} />
       <SpaceDeletion
         workspace={workspace}
         space={space}
