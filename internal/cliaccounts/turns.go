@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
@@ -459,7 +460,10 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	}
 	told := ""
 	if found {
-		if told, err = s.skillsTold(ctx, p.Conversation, at); err != nil {
+		told, err = s.skillsTold(ctx, p.Conversation, at, session)
+		if errors.Is(err, sql.ErrNoRows) {
+			found = false
+		} else if err != nil {
 			return nil, err
 		}
 	}
@@ -468,10 +472,14 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		if err != nil {
 			return nil, err
 		}
-		found = last.account == at.account
+		found = last == at
+	}
+	sections, private, err := s.carrySkills(ctx, p, spec.Tools != nil)
+	if err != nil {
+		return nil, err
 	}
 	switch {
-	case found:
+	case found && private == (told != sharedSession):
 		spec.Session, spec.Resume = session, true
 	case cli != cliworker.Codex && cli != cliworker.OpenCode && cli != cliworker.Antigravity:
 		spec.Session = newUUID()
@@ -488,21 +496,8 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 			spec.Prompt = handOff(req.History, req.Prompt)
 		}
 	}
-	hash, err := s.carrySkills(ctx, p, &spec, told)
-	if err != nil {
-		return nil, err
-	}
-	if spec.Session != "" && !spec.Resume {
-		if err := s.recordSkills(ctx, p.Conversation, at, hash); err != nil {
-			return nil, err
-		}
-	} else {
-		s.expectSkills(id, hash)
-	}
-	spec.Prompt = capPrompt(note, spec.Prompt)
-	if spec.FreshPrompt != "" {
-		spec.FreshPrompt = capPrompt(note, spec.FreshPrompt)
-	}
+	hash := tellSkills(&spec, sections, private, told, note)
+	s.expectSkills(id, hash)
 	if c.shared == nil {
 		unlock := s.lockAccount(watchKey{p.User, acct.ref})
 		defer unlock()
@@ -1431,7 +1426,7 @@ func (s *Service) recordEvent(ctx context.Context, p conversations.Principal, at
 		if err := s.useSession(ctx, p.Conversation, at, e.Session); err != nil {
 			slog.Error("cli turn: recording a session", "conversation", p.Conversation, "err", err)
 		} else if hash, ok := s.expectedSkills(turn); ok {
-			if err := s.recordSkills(ctx, p.Conversation, at, hash); err != nil {
+			if err := s.recordSkills(ctx, p.Conversation, at, e.Session, hash); err != nil {
 				slog.Error("cli turn: recording the skills a session was told", "conversation", p.Conversation, "err", err)
 			}
 		}
@@ -1639,7 +1634,8 @@ func (s *Service) useSession(ctx context.Context, conversation int64, at pin, se
 		SELECT ?, a.id, ?, (SELECT coalesce(max(used), 0) + 1 FROM cli_sessions WHERE conversation_id = ?), a.generation
 		FROM cli_accounts a WHERE a.id = ? AND a.generation = ?
 		ON CONFLICT (conversation_id, account_id) DO UPDATE SET session_id = excluded.session_id, used = excluded.used,
-			skills_hash = CASE WHEN cli_sessions.generation = excluded.generation THEN cli_sessions.skills_hash ELSE '' END,
+			guidance_confirmed = CASE WHEN cli_sessions.generation = excluded.generation AND cli_sessions.session_id = excluded.session_id THEN cli_sessions.guidance_confirmed ELSE 0 END,
+			skills_hash = CASE WHEN cli_sessions.generation = excluded.generation AND cli_sessions.session_id = excluded.session_id THEN cli_sessions.skills_hash ELSE '' END,
 			generation = excluded.generation`,
 		conversation, session, conversation, at.account, at.generation)
 	return err
@@ -1773,9 +1769,18 @@ func (s *Service) stopSegment(ctx context.Context, p conversations.Principal, se
 }
 
 func capPrompt(note, prompt string) string {
-	room := max(maxPromptBytes-len(note), 0)
-	if len(prompt) > room {
+	if len(note) > maxPromptBytes {
+		end := maxPromptBytes
+		for end > 0 && !utf8.RuneStart(note[end]) {
+			end--
+		}
+		return note[:end]
+	}
+	if room := maxPromptBytes - len(note); len(prompt) > room {
 		prompt = prompt[len(prompt)-room:]
+		for len(prompt) > 0 && !utf8.RuneStart(prompt[0]) {
+			prompt = prompt[1:]
+		}
 	}
 	return note + prompt
 }

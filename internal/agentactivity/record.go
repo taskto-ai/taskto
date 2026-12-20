@@ -29,6 +29,7 @@ const (
 	kindApprovalDenied      = "approval_denied"
 	kindApprovalExpired     = "approval_expired"
 	kindApprovalUnavailable = "approval_unavailable"
+	kindApprovalBusy        = "approval_busy"
 )
 
 var errInvalid = errors.New("agentactivity: invalid counter")
@@ -91,6 +92,10 @@ func (s *Service) ApprovalExpired(ctx context.Context, workspace, user int64, cl
 
 func (s *Service) ApprovalUnavailable(ctx context.Context, workspace, user int64, class string) error {
 	return s.approval(ctx, workspace, user, kindApprovalUnavailable, class)
+}
+
+func (s *Service) ApprovalBusy(ctx context.Context, workspace, user int64, class string) error {
+	return s.approval(ctx, workspace, user, kindApprovalBusy, class)
 }
 
 func (s *Service) approval(ctx context.Context, workspace, user int64, kind, class string) error {

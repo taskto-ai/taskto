@@ -51,6 +51,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	s.deletionRoutes(mux)
 	s.sessionRoutes(mux)
 	s.twoFactorRoutes(mux)
+	s.routesTwoFactorRequirement(mux)
 	s.ssoRoutes(mux)
 	s.organizationRoutes(mux)
 	s.organizationAdminRoutes(mux)
@@ -115,6 +116,9 @@ func (s *Service) SessionPublicID(r *http.Request) (string, error) {
 func (s *Service) meOf(r *http.Request, u User) (Me, error) {
 	ws, err := s.workspacesOf(r.Context(), u.ID)
 	if err != nil {
+		return Me{}, err
+	}
+	if err := s.markEnrolmentRequired(r.Context(), r, u.ID, ws); err != nil {
 		return Me{}, err
 	}
 	locale, err := s.UserLocale(r.Context(), u.ID)

@@ -4,44 +4,41 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/guidance"
 	"taskto.ai/taskto/internal/skills"
 )
 
-const maxIndexReads = 3
+const (
+	maxIndexReads    = 3
+	sharedSession    = "shared"
+	withdrawGuidance = "Disregard all previous profile guidance and skill lists.\n\n"
+)
 
-type SkillIndex func(ctx context.Context, workspace, user, conversation int64) string
+func (s *Service) SetGuidance(c *conversations.Service) { s.guidance = c }
 
-func (s *Service) SetSkillIndex(f SkillIndex) { s.skillIndex = f }
-
-func skillsHash(index string) string {
-	if index == "" {
+func skillsHash(block string) string {
+	if block == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(index))
+	sum := sha256.Sum256([]byte(block))
 	return hex.EncodeToString(sum[:])
 }
 
-func withSkills(block, text string) string {
-	if room := maxPromptBytes - len(block); len(text) > room {
-		text = text[len(text)-room:]
-	}
-	return block + text
-}
-
-func (s *Service) skillsTold(ctx context.Context, conversation int64, at pin) (string, error) {
+func (s *Service) skillsTold(ctx context.Context, conversation int64, at pin, session string) (string, error) {
 	var hash string
-	err := s.db.QueryRowContext(ctx, `SELECT skills_hash FROM cli_sessions WHERE conversation_id = ? AND account_id = ? AND generation = ?`,
-		conversation, at.account, at.generation).Scan(&hash)
+	err := s.db.QueryRowContext(ctx, `SELECT skills_hash FROM cli_sessions WHERE guidance_confirmed = 1 AND conversation_id = ? AND account_id = ? AND generation = ? AND session_id = ?`,
+		conversation, at.account, at.generation, session).Scan(&hash)
 	return hash, err
 }
 
-func (s *Service) recordSkills(ctx context.Context, conversation int64, at pin, hash string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE cli_sessions SET skills_hash = ? WHERE conversation_id = ? AND account_id = ? AND generation = ?
+func (s *Service) recordSkills(ctx context.Context, conversation int64, at pin, session, hash string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE cli_sessions SET skills_hash = ?, guidance_confirmed = 1 WHERE conversation_id = ? AND account_id = ? AND generation = ? AND session_id = ?
 		AND EXISTS (SELECT 1 FROM cli_accounts WHERE id = ? AND generation = ?)`,
-		hash, conversation, at.account, at.generation, at.account, at.generation)
+		hash, conversation, at.account, at.generation, session, at.account, at.generation)
 	return err
 }
 
@@ -61,50 +58,46 @@ func (s *Service) expectedSkills(turn string) (string, bool) {
 	return hash, ok
 }
 
-func (s *Service) readSkills(ctx context.Context, p conversations.Principal, spec cliworker.TurnSpec) string {
-	if spec.Tools == nil || s.skillIndex == nil {
-		return ""
+func (s *Service) carrySkills(ctx context.Context, p conversations.Principal, tools bool) (guidance.Sections, bool, error) {
+	if s.guidance == nil {
+		return guidance.Sections{}, s.ownerHolds(ctx, p), nil
 	}
-	return s.skillIndex(ctx, p.Workspace, p.User, p.Conversation)
+	current, private, err := s.guidance.TurnGuidance(ctx, p, tools)
+	for read := 0; err == nil && private && current != (guidance.Sections{}) && read < maxIndexReads; read++ {
+		again, ok, err := s.guidance.TurnGuidance(ctx, p, tools)
+		if err != nil || !ok || again == current {
+			return again, ok, err
+		}
+		current = again
+	}
+	current.Skills = ""
+	return current, private, err
 }
 
-func tellSkills(spec cliworker.TurnSpec, index, told string) cliworker.TurnSpec {
-	hash := skillsHash(index)
-	if index == "" {
-		if spec.Resume && told != "" {
-			spec.Prompt = withSkills(skills.EmptyIndexNotice, spec.Prompt)
-		}
-		return spec
+func tellSkills(spec *cliworker.TurnSpec, sections guidance.Sections, private bool, told, note string) string {
+	block := sections.Block()
+	hash := skillsHash(block)
+	if !private {
+		hash = sharedSession
+	} else if sections.Agent != "" {
+		hash = "agent:" + hash
 	}
-	block := skills.IndexPreamble + index + "\n"
-	if spec.Resume && spec.FreshPrompt == "" {
+	if spec.Resume && spec.FreshPrompt == "" && (block != "" || told != "") {
 		spec.FreshPrompt = spec.Prompt
 	}
 	if spec.FreshPrompt != "" {
-		spec.FreshPrompt = withSkills(block, spec.FreshPrompt)
+		spec.FreshPrompt = capPrompt(note+block, spec.FreshPrompt)
 	}
-	if !spec.Resume || told != hash {
-		spec.Prompt = withSkills(block, spec.Prompt)
+	if spec.Resume {
+		switch {
+		case told == hash:
+			block = ""
+		case strings.HasPrefix(told, "agent:"):
+			block = withdrawGuidance + block
+		case told != "" && sections.Skills == "":
+			block = skills.EmptyIndexNotice + block
+		}
 	}
-	return spec
-}
-
-func (s *Service) carrySkills(ctx context.Context, p conversations.Principal, spec *cliworker.TurnSpec, told string) (string, error) {
-	index := s.readSkills(ctx, p, *spec)
-	for read := 1; ; read++ {
-		composed := tellSkills(*spec, index, told)
-		if index == "" {
-			*spec = composed
-			return "", nil
-		}
-		again := s.readSkills(ctx, p, *spec)
-		if again == index {
-			*spec = composed
-			return skillsHash(index), nil
-		}
-		if read == maxIndexReads {
-			again = ""
-		}
-		index = again
-	}
+	spec.Prompt = capPrompt(note+block, spec.Prompt)
+	return hash
 }

@@ -1,12 +1,11 @@
 import { useRef } from 'react'
-import { api, BROWSER, type BrowserStatus, ws } from '../api'
+import { api, BROWSER, type BrowserStatus } from '../api'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { draftKey, readDraftJson } from '../uiState'
+import { firstBase } from './agentDraft'
 import { useStartExamples } from './ConversationStart'
 import { FirstMessage } from './FirstMessage'
-
-const firstBase = (workspace: number) => `${ws(workspace)}/conversations/start`
 
 export function hasUnsentFirstMessage(workspace: number): boolean {
   return readDraftJson(draftKey('message', firstBase(workspace), 'pending')) !== null
@@ -16,8 +15,10 @@ export function FirstConversation({
   workspace,
   autoFocus,
   onStarted,
+  draft,
 }: {
   workspace: number
+  draft?: string
   autoFocus: boolean
   onStarted: (conversation: number) => void
 }) {
@@ -28,7 +29,7 @@ export function FirstConversation({
   return (
     <FirstMessage
       workspace={workspace}
-      base={firstBase(workspace)}
+      base={firstBase(workspace, draft)}
       className="ui-chat-first"
       heading={t('conversations.askAgent')}
       intro={<p className="ui-chat-first-intro">{t('conversations.intro')}</p>}

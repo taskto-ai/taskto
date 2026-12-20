@@ -39,8 +39,9 @@ func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testin
 		(?, ?, ?, 'tool', 'read_doc', 5), (?, ?, ?, 'denial', 'tool_class_denied', 1), (?, ?, ?, 'tool', 'read_doc', 99)`,
 		s.carol.id, s.one, day, s.carol.id, s.one, day, s.bob.id, s.two, day)
 	s.exec(`INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES
-		(?, ?, ?, 'approval_unavailable', 'write', 3), (?, ?, ?, 'approval_asked', 'write', 7), (?, ?, ?, 'approval_asked', 'write', 4242)`,
-		s.carol.id, s.one, day, s.carol.id, s.one, day, s.bob.id, s.two, day)
+		(?, ?, ?, 'approval_unavailable', 'write', 3), (?, ?, ?, 'approval_asked', 'write', 7), (?, ?, ?, 'approval_asked', 'write', 4242),
+		(?, ?, ?, 'approval_busy', 'write', 5)`,
+		s.carol.id, s.one, day, s.carol.id, s.one, day, s.bob.id, s.two, day, s.carol.id, s.one, day)
 	const marker = "MARKER-7f3a-never-in-a-reply"
 	s.exec(`INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, notify, paused_at, paused_reason)
 		VALUES (?, ?, ?, ?, '{}', 'always', '2026-12-01T00:00:00.000Z', 'admin')`, s.one, s.carol.id, marker+" title", marker+" prompt")
@@ -86,7 +87,7 @@ func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testin
 	if len(approvals) != 1 {
 		t.Fatalf("approvals = %v", approvals)
 	}
-	if a := approvals[0].(map[string]any); a["class"] != "write" || a["asked"] != float64(7) || a["unavailable"] != float64(3) || a["allowed"] != float64(0) {
+	if a := approvals[0].(map[string]any); a["class"] != "write" || a["asked"] != float64(7) || a["unavailable"] != float64(3) || a["busy"] != float64(5) || a["allowed"] != float64(0) {
 		t.Fatalf("approvals = %v", a)
 	}
 	if carol["pending_approvals"] != float64(0) {

@@ -52,6 +52,14 @@
         "offQuestion": "Desativar os computadores neste espaço de trabalho?",
         "offHelp": "Todos os computadores deixam este espaço de trabalho agora, o trabalho em andamento neles para ele é interrompido, e um computador sem outro espaço de trabalho perde a conexão. Reativar não devolve nada: cada pessoa escolhe o espaço de trabalho de novo.",
         "off": "Desativar"
+      },
+      "twoFactorRequirement": {
+        "title": "Exigir autenticação em dois fatores",
+        "help": "Membros que entram com senha precisam ativar a autenticação em dois fatores antes de usar este espaço de trabalho. Membros que entram com acesso único não são solicitados: o provedor de identidade deles cuida do segundo fator. Os tokens de acesso de um membro que ainda não ativou deixam de funcionar até que ele ative.",
+        "label": "Exigir autenticação em dois fatores de quem entra com senha",
+        "turnedOn": "A autenticação em dois fatores agora é obrigatória.",
+        "turnedOff": "A autenticação em dois fatores não é mais obrigatória.",
+        "turnOnFirst": "Ative primeiro a sua própria autenticação em dois fatores em Configurações → Senha e autenticação em dois fatores, para não ficar sem acesso."
       }
     }
   }
