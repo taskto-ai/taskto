@@ -250,10 +250,10 @@ applies.
 approval (`Decision.NeedsApproval`). A class that is both denied and in `approval_classes` is denied: the denial is
 decided first, and an approval never grants what the policy denies.
 
-Only the built-in agent's chat asks for approval (below). Every other surface refuses a call whose class needs it
-(`agenttools.AdmitToolClass`, reached by `CallContent` and by a paired computer's admission): `/mcp` with an access
-token or an assistant's, `/cli-mcp`, a paired computer's tools, a delegated child's `write_doc`, and the conversation of a
-routine or an app. The refusal is `403 agent_approval_unavailable` with the `class` as its only parameter, never a tool's
+Three surfaces ask the owner (below): the built-in agent's chat, a CLI turn on the server's own worker (`/cli-mcp`) and a
+paired computer's tools. Every other surface refuses a call whose class needs it (`agenttools.AdmitToolClass`, reached by
+`CallContent`): `/mcp` with an access token or an assistant's, a delegated child's `write_doc`, and the conversation of a
+routine or an app, a CLI turn there included. The refusal is `403 agent_approval_unavailable` with the `class` as its only parameter, never a tool's
 arguments. It runs nothing and writes nothing, and no approval row exists. Tools flagged `no_approval` in
 `tools.json` ([agent-tools.md](agent-tools.md#the-definitions)) and tools of the `read` class are never refused by
 this rule. The `cli_turn` call, which starts a coding agent, is not asked for approval either: its own prompts
@@ -278,8 +278,9 @@ nothing there asks; if one is ever given tools, it falls under the same refusal.
 
 `agenttools.Service.CallContent` asks the conversation's owner, after the class rule and the checks below and before the
 tool, when the call comes from the sidecar's tools socket of a conversation the server positively knows to be its
-owner's interactive chat: the capability checked, the caller the owner, no routine, app or child origin, not a CLI
-turn, not on a computer, not an assistant. Anything else that needs approval is refused as above ("unknown means
+owner's interactive chat: the capability checked, the caller the owner, no routine, app or child origin, not an access
+token's `/mcp`, not on a computer, not an assistant (a CLI turn is asked the same way, [below](#cli-turns-and-paired-computers)).
+Anything else that needs approval is refused as above ("unknown means
 refuse"), and so is every call when the server has no approvals store. A child conversation a person adopted keeps its
 child origin, so it stays `agent_approval_unavailable` too. The model rules are not part of a tool call's admission: they
 apply when a message is sent and a turn starts ([what is enforced](#what-is-enforced)), so a model the policy denies
@@ -317,6 +318,42 @@ refusal although the tool ran, as a paired computer's call is.
 
 The questions are asked and refused as described, but nothing lists them to the owner or takes their answer yet, so until
 the owner's side exists a call of an approval class in a chat ends in `agent_tool_approval` and nothing runs.
+
+#### CLI turns and paired computers
+
+Both ask the same way and, as in the chat, the conversation's `allow_all` never skips a mandatory class.
+
+- **A CLI turn on the server's own worker.** A call on `/cli-mcp` (`mcpserver.ForTurns`) reaches `CallContent` with the
+  turn's token's user, workspace and conversation (`cliaccounts.Service.ToolsCaller`, `Caller.CLITurn`), and is asked, claimed
+  and rechecked exactly as a chat's: the same table (`agent_tool_approvals`), the same one-shot claim by what the call is, the
+  same 5-minute hold after a Deny. The conversation must be the owner's interactive chat (no routine, app or child origin);
+  in any other the call is `agent_approval_unavailable` and writes no row. The CLI's retry is the model's own: the refusal says
+  to call again with the same arguments once the owner has answered, and a call with other arguments is a new question. It
+  does not depend on the worker: a call made with a turn's token from outside the CLI, or by a worker in `local` mode, is
+  asked the same, and a token whose turn ended is refused before any of this.
+- **No second question.** The worker's own hook asks the owner for every taskto tool that isn't `read_only`
+  ([cli-tools.md](cli-tools.md#permissions)). When a turn starts, the server reads the policy and tells the worker, in the turn's
+  spec (`server_asks`), the names of the tools of every mandatory class the server will ask about itself
+  (`agenttools.ApprovalAsked`, never `ask_question` or `request_secret`); the hook lets those through, so the owner sees the
+  server's one question and not the hook's too. The worker decides nothing by this: a call the hook let through is still
+  asked by the server, and a turn the server told nothing keeps the hook's question. The classes are in the turn's token too,
+  so a policy lifted while the turn runs does not leave a call that the hook skipped with no question at all: the server
+  asks it until the turn ends, unless the turn is `allow_all`, which the hook never asked about. A class made mandatory
+  while a turn runs is never asked zero times: a tool flagged `read_only` is asked once, by the server, since the hook
+  never asked about it, and any other tool may be asked twice (the hook's and the server's).
+- **A policy that can't be read** when a turn starts fails the turn (`cliaccounts.Service.toolsFor`), so a turn never
+  starts with no record of which classes were mandatory.
+- **A workspace connector's action** (class `external`, not in `ApprovalAsked`'s lists, admitted in `internal/mcpserver`
+  through `AdmitClass`) is not asked about on a CLI turn: when `external` is mandatory it is refused with
+  `agent_approval_unavailable` and nothing runs, and when it is not, it runs as before.
+- **A paired computer.** The existing node approval is the question (`node_tool_approvals`, the `X-Taskto-Approval` retry,
+  [paired-computers.md](paired-computers.md#approval-of-tasktos-tools-enforced-by-the-server)); only its skip changes:
+  `allow_all`, and a tool flagged `read_only`, no longer skip it for a tool of a mandatory class
+  (`agenttools.AdmitToolClassAsking`). A call that claimed its approval reaches `CallContent` marked `Caller.Approved`, which
+  counts on a computer only, so the server's chat table is not asked a second time. A node approval is not answerable
+  while the server does not serve them (`node_tool_approval_required`, "isn't available yet"), which refuses the call.
+  The classes outside `approval_classes` behave as before, `allow_all` included.
+- A class in `denied_classes` is denied first on both, with no row.
 
 ### `Admit`
 
@@ -438,7 +475,7 @@ be read, the call is refused (nothing is allowed on a guess).
   delegated child's `ask_question`, which does not go through `CallContent`, is checked the same
   way, and so is a workspace connector's action (class `external`) and the `cli_turn` call, which
   starts a coding agent (class `external`). A paired computer's tools are checked first, in
-  the admission itself (`agenttools.AdmitToolClass` in `cliaccounts.NodeTools`), before the owner
+  the admission itself (`agenttools.AdmitToolClassAsking` in `cliaccounts.NodeTools`), before the owner
   is asked to approve a change, so a denied call writes no approval. A tool with no class is refused, and a test calls every registered tool under a policy that
   denies every class. A tool service, a CLI accounts service or a conversations service that was
   never given a policy refuses (`agentpolicy.ErrNoPolicy`, `500`) every tool call, every `tools/list`
@@ -624,8 +661,9 @@ only: it reads nothing from the server. The Activity page's own note says where 
 
 ## Not covered yet
 
-- Approval classes are asked for in the built-in agent's chat only; every other surface refuses the call with
-  `agent_approval_unavailable`. The owner has no screen for the questions yet, the sidecar doesn't wait for an answer, and
+- Approval classes are asked for in the built-in agent's chat, in a CLI turn on the server's own worker and on a paired
+  computer; every other surface refuses the call with `agent_approval_unavailable`. A computer's questions are the node
+  approvals and a CLI turn's are the chat's table. The owner has no screen for the questions yet, the sidecar doesn't wait for an answer, and
   the admin page has no control for the field.
 - The cross-space lists and searches (`list_spaces`, `search_docs`, `search_cards`,
   `search_records` without a `space_id`) and the web app's editor don't ask the denied spaces
