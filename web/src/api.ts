@@ -1562,6 +1562,8 @@ export type BudgetPerson = {
   spent: string
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
+  cap_group: { id: number; name: string } | null
 }
 export type BudgetOverview = {
   currency: string
@@ -1580,6 +1582,7 @@ export type BudgetMine = {
   remaining: string | null
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
 }
 export type BudgetGroupCap = {
   id: number

@@ -126,7 +126,7 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 		if !ok {
 			return agenttools.Caller{}, errNodeUnknownTool
 		}
-		if err := agenttools.AdmitToolClass(ctx, s.policy, c.Workspace, c.User, def.Class); err != nil {
+		if err := agenttools.AdmitToolClass(ctx, s.policy, c.Workspace, c.User, def.Class, def.NoApproval); err != nil {
 			return agenttools.Caller{}, err
 		}
 		approval := agenttools.ApprovalOf(ctx)

@@ -112,6 +112,7 @@ type Definition struct {
 	ConversationOnly bool            `json:"conversation_only,omitempty"`
 	NoMCP            bool            `json:"no_mcp,omitempty"`
 	NoToken          bool            `json:"no_token,omitempty"`
+	NoApproval       bool            `json:"no_approval,omitempty"`
 	ComputerOnly     bool            `json:"computer_only,omitempty"`
 }
 

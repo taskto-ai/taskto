@@ -140,6 +140,35 @@ func TestADeniedExternalClassHidesAndRefusesWorkspaceConnectors(t *testing.T) {
 	}
 }
 
+func TestAClassThatNeedsApprovalIsRefusedToATokenAndATurnButStillListed(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.db.Exec(`UPDATE memberships SET role = 'admin' WHERE user_id = ?`, f.userA); err != nil {
+		t.Fatal(err)
+	}
+	all := names(listTools(t, f.endpoint, tokenA))
+	policytest.PutApprovals(t, f.policy, f.wsA, f.userA, nil, []string{"write"}, "owner_may")
+	if got := names(listTools(t, f.endpoint, tokenA)); !slices.Equal(got, all) {
+		t.Fatalf("listing changed under approval: %v, want %v", got, all)
+	}
+	write := map[string]any{"space_id": f.spaceA, "path": "a.md", "content": "x"}
+	for name, h := range map[string]http.Handler{"an access token": f.endpoint, "a CLI turn": f.forTurns(false, f.callerA)} {
+		token := tokenA
+		if name == "a CLI turn" {
+			token = "any-turn-token"
+		}
+		_, refused, text := callTool(t, h, token, "write_doc", write)
+		if !refused || !strings.Contains(text, string(apierr.CodeAgentApprovalUnavailable)) {
+			t.Fatalf("%s: write_doc under write approval: refused %v, %q", name, refused, text)
+		}
+		if _, refused, text := callTool(t, h, token, "list_spaces", map[string]any{}); refused {
+			t.Fatalf("%s: a read tool was refused under write approval: %q", name, text)
+		}
+	}
+	if _, refused, text := callTool(t, f.endpoint, tokenB, "write_doc", map[string]any{"space_id": f.spaceB, "path": "a.md", "content": "x"}); refused && strings.Contains(text, string(apierr.CodeAgentApprovalUnavailable)) {
+		t.Fatalf("another workspace's token was refused for this workspace's approval: %q", text)
+	}
+}
+
 func TestAnUnreadablePolicyListsNoToolAndRefusesEveryCall(t *testing.T) {
 	f := newFixtureWith(t, policytest.Failing{})
 	if got := listTools(t, f.endpoint, tokenA); len(got) != 0 {

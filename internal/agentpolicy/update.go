@@ -12,6 +12,7 @@ import (
 type Update struct {
 	Version               *int64      `json:"version"`
 	DeniedClasses         *[]string   `json:"denied_classes"`
+	ApprovalClasses       *[]string   `json:"approval_classes"`
 	AllowedModels         *[]string   `json:"allowed_models"`
 	DenyPersonalProviders *bool       `json:"deny_personal_providers"`
 	DenyPersonalCLILogins *bool       `json:"deny_personal_cli_logins"`
@@ -25,6 +26,7 @@ const (
 	InvalidMissingField  InvalidReason = "missing_field"
 	InvalidVersion       InvalidReason = "version"
 	InvalidClass         InvalidReason = "unknown_class"
+	InvalidApprovalClass InvalidReason = "approval_class"
 	InvalidModel         InvalidReason = "model"
 	InvalidTooManyModels InvalidReason = "too_many_models"
 	InvalidAllowAll      InvalidReason = "allow_all"
@@ -47,7 +49,7 @@ type checked struct {
 }
 
 func (u Update) check() (checked, error) {
-	if u.Version == nil || u.DeniedClasses == nil || u.AllowedModels == nil || u.DenyPersonalProviders == nil ||
+	if u.Version == nil || u.DeniedClasses == nil || u.ApprovalClasses == nil || u.AllowedModels == nil || u.DenyPersonalProviders == nil ||
 		u.DenyPersonalCLILogins == nil || u.AllowAll == nil || u.DeniedSpaces == nil {
 		return checked{}, &InvalidError{InvalidMissingField}
 	}
@@ -63,6 +65,13 @@ func (u Update) check() (checked, error) {
 		}
 	}
 	rules.DeniedClasses = sortedUnique(*u.DeniedClasses)
+	approvable := ApprovableClasses()
+	for _, c := range *u.ApprovalClasses {
+		if !slices.Contains(approvable, c) {
+			return checked{}, &InvalidError{InvalidApprovalClass}
+		}
+	}
+	rules.ApprovalClasses = sortedUnique(*u.ApprovalClasses)
 	if len(*u.AllowedModels) > MaxModels {
 		return checked{}, &InvalidError{InvalidTooManyModels}
 	}

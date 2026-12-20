@@ -8468,13 +8468,15 @@ token is `token_refused`).
 Admins. The month, the day it resets and every member (at most 5000: `truncated` is `true` when the list was
 cut, so a workspace with more members is never shown as complete) with their own cap (`cap`, null when none),
 `unlimited` (`true` for a person an admin exempted from the workspace default), the cap that applies
-(`effective_cap`: their own, else the workspace default, null for an exempted person) and their spend so far.
+(`effective_cap`: [the rule of the effective cap](budgets.md#the-effective-cap), null for an exempted person or with none),
+`cap_source` (`person`, `group`, `default`, `none` or `unlimited`), `cap_group` (`{id, name}` of the SCIM group whose cap binds, null
+unless `cap_source` is `group`) and their spend so far.
 
 ```json
 {
   "currency": "USD", "month": "2026-12", "resets": "2027-01-01", "default": "50",
   "people": [
-    {"user_id": 7, "name": "Bob", "cap": "20", "unlimited": false, "effective_cap": "20", "spent": "12.3456", "priced_turns": 41, "unpriced_turns": 2}
+    {"user_id": 7, "name": "Bob", "cap": "20", "unlimited": false, "effective_cap": "20", "spent": "12.3456", "priced_turns": 41, "unpriced_turns": 2, "cap_source": "person", "cap_group": null}
   ],
   "truncated": false
 }
@@ -8502,8 +8504,8 @@ audited the same way. Removing a cap that isn't there changes and records nothin
 
 Admins. The workspace's SCIM directory groups ([scim.md](scim.md)), at most `scimgroups.MaxGroups` of them,
 by name: `id`, `name`, `members` (the count) and `cap` (the group's monthly cap, null when it has none), and the
-`currency` of the workspace's price table (empty until it has one). `no-store`. Stored only: admission, alerts
-and every person's `effective_cap` still read only the person's and the workspace's caps ([budgets.md](budgets.md#group-caps)).
+`currency` of the workspace's price table (empty until it has one). `no-store`. A group's cap binds its people at admission, in the alerts and in every person's `effective_cap`
+([budgets.md](budgets.md#the-effective-cap)).
 
 ```json
 {"currency": "USD", "groups": [{"id": 3, "name": "Sales", "members": 12, "cap": "20"}]}
@@ -8522,14 +8524,15 @@ removing a cap that isn't there, record nothing. Deleting the group through SCIM
 
 ### `GET /api/workspaces/{workspace}/budgets/me`
 
-Any member, only their own numbers: the cap that applies (`cap`, null when none), `spent`, `remaining`
+Any member, only their own numbers: the cap that applies (`cap`, null when none), where it comes from (`cap_source`: `person`,
+`group`, `default` or `none`, which is also what an exempted person reads; never a group's id or name), `spent`, `remaining`
 (never below `0`, null with no cap), the month, the day it resets and their priced and unpriced turns.
 
 ### Alerts
 
 When a person's spend reaches 80% and then 100% of their cap, they and the workspace's admins get an inbox
 notification (`budget_reached`, and `budget_member_reached` for the admins), once per person, month and
-threshold (`usage_budget_alerts`); it carries the percentage and, for an admin, the person's name, never an
+threshold, of their [effective cap](budgets.md#the-effective-cap) whether it is theirs, a group's or the default's (`usage_budget_alerts`); it carries the percentage and, for an admin, the person's name, never an
 amount or any content. It is worked out when a turn's reservation is released and when a turn is refused, and
 writes only when a threshold not yet sent has been reached.
 
@@ -8601,8 +8604,8 @@ parameter, on choosing a model, on every message sent to a conversation, and whe
 an app, a child conversation or an assistant starts a turn
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
 read refuses. The denied spaces are enforced in the tools that take one space
-(`403` `agent_space_denied`, see below) and not yet elsewhere. A
-[directory group](#agent-policy-groups) can hold a model list of its own, which only narrows the
+(`403` `agent_space_denied`, see below) and in a CLI turn's working folder, which leaves them out, and not yet elsewhere.
+A [directory group](#agent-policy-groups) can hold a model list of its own, which only narrows the
 workspace's.
 
 ### `GET /api/workspaces/{workspace}/agent-policy`
@@ -8611,6 +8614,7 @@ workspace's.
 {
   "version": 3,
   "denied_classes": ["destructive", "computer"],
+  "approval_classes": ["write"],
   "allowed_models": ["team/fast"],
   "deny_personal_providers": true,
   "deny_personal_cli_logins": false,
@@ -8619,6 +8623,10 @@ workspace's.
   "updated_at": "2026-12-18T10:00:00.000Z"
 }
 ```
+
+`approval_classes` are the tool classes whose calls need the conversation owner's approval (`write`, `destructive`,
+`external`, `browser` or `computer`, never `read`); a class that is also in `denied_classes` is denied. No surface asks
+for approval yet, so each refuses such a call with `agent_approval_unavailable` (below).
 
 A workspace with no policy answers `version` 0, empty lists, both switches off, `allow_all` `owner_may` and a null
 `updated_at`. `denied_spaces` lists the spaces that still exist with the generation they had when they were denied.
@@ -8647,7 +8655,8 @@ client read: `0` when there was no policy. The lists are sorted and made unique.
 - Otherwise the version goes up by one and the change is [audited](audit.md) (`agent_policy_changed`) in the same
   transaction, which reads the caller's admin role again, so an admin demoted after the request began changes
   nothing: `403 admin_only`.
-- `400` `agent_policy_invalid` has the `reason` as a parameter: `missing_field`, `version`, `unknown_class`, `model`
+- `400` `agent_policy_invalid` has the `reason` as a parameter: `missing_field`, `version`, `unknown_class`, `approval_class` (a class
+  in `approval_classes` that isn't `write`, `destructive`, `external`, `browser` or `computer`), `model`
   (empty, not UTF-8, over 256 UTF-16 code units or with control characters: the rule of a provider account's model
   ids, `providers.ValidModelID`, which `Admit` applies too), `too_many_models` (over 200), `allow_all` (not
   `owner_may` or `never`), `too_many_spaces` (over 200), `space` (not a shared space of this workspace, which also
@@ -8688,6 +8697,11 @@ What the policy refuses when an agent acts is answered with these codes, each tr
 - `403` `agent_tool_denied`, with the `class` as a parameter: a tool call whose class the policy denies, through the agent's
   tools, an access token's `/mcp`, a CLI turn's tools, a paired computer's tools or an assistant's token. The call runs
   nothing. A policy that can't be read is `500` and runs nothing.
+- `403` `agent_approval_unavailable`, with the `class` as a parameter: a tool call whose class is in the policy's
+  `approval_classes`, made through a surface that can't ask the owner for approval, which is every surface for now (the
+  agent's tools, `/mcp` with an access token or an assistant's, a CLI turn's tools, a paired computer's tools and a
+  delegated child's `write_doc`). The call runs nothing and writes nothing. `ask_question`, `request_secret` and the
+  `read` class are never refused with it.
 - `403` `agent_space_denied`: a tool call that names a shared space the policy denies, after the caller's access to it has been
   checked (a space the caller can't read is `404`), through the same surfaces. The reply carries no space id or name. The call runs
   and writes nothing, and the refusal is counted as `space_denied` in [agent activity](#agent-activity). A person's own space and
