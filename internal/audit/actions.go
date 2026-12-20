@@ -155,8 +155,9 @@ const (
 
 	RoutineAdminSet = "routine_admin_set"
 
-	UsagePricesChanged = "usage_prices_changed"
-	UsageBudgetChanged = "usage_budget_changed"
+	UsagePricesChanged  = "usage_prices_changed"
+	UsageBudgetChanged  = "usage_budget_changed"
+	UsageInvoiceChanged = "usage_invoice_changed"
 
 	OrganizationCreated          = "organization_created"
 	OrganizationWorkspaceAdded   = "organization_workspace_added"

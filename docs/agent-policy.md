@@ -291,6 +291,7 @@ gives it to the apps service it builds for the HTTP routes.
 | Conversation starts of routines, apps and children with no model | The runtime's default is replaced by the first catalogue model the policy allows, and a policy that allows none refuses before the conversation is made. |
 | Child conversations, assistants (`open_conversation`, `open_conversations`, `send_message`) | A denied model, named or inherited; an MCP caller is told `agent_policy_model_denied` and the reason in the refusal. |
 | CLI turns | A turn on an account the policy denies: a person's own login while `deny_personal_cli_logins` is on, or a model outside the allow-list, answered `403` before the CLI starts. A workspace's shared account is not a personal login, so `shared` as the member's account mode ([account-switching.md](account-switching.md)) keeps CLIs usable under that switch. |
+| Model lists (`GET …/models` and a conversation's `continue-models`) | The models the policy refuses are not listed: the allow-list, the switch for personal provider accounts and the switch for personal CLI logins are asked for each model, for the workspace of the request, as the person's accounts would run it (a CLI model on the account its turn would use, which account switching may change), the `listed` models of an account included, and a choice left with no model is left out. The `default` is worked out from what is left. This is only what is offered: it records no refusal (the check is asked for no person), a policy that can't be read answers `500` and never the full list, and every refusal above stays in force, so a conversation already on a hidden model keeps it, the web app's model menu shows it as not available, and its next message is refused with `agent_policy_model_denied`. The routines' form, the app consent, the first message and the switching panel read the same `GET …/models`; the lists of a model that is not a choice (the routine and app defaults) are not lists a person picks from. |
 | Account switching | A queued account or model the policy denies is not a candidate: not for a hop on a usage limit, not for a wait, not for an explicit account selection, and not saved or listed as a queueable model. |
 
 The model rules read the policy of the workspace of the conversation, routine, app or token,
@@ -411,13 +412,16 @@ goes to their first settings page, and the routes above refuse them).
   refusals and routines, the refusals by rule and the tools by number of calls. A number the server did not measure
   reads "Not measured", never zero.
 
+Every member is told of the report: their own Settings → AI and voice (the AI services page) opens with a notice that the
+workspace's admins see, per day, the counts of their agents' replies, tokens, tool calls and refused calls, and never
+their conversations, prompts or replies. It is shown to everyone there, in every workspace, admins too, and it is text
+only: it reads nothing from the server. The Activity page's own note says where members are told.
+
 ## Not covered yet
 
 - The space limits (the denied shared spaces) are not asked by any call site yet.
 - The sidecar's tool list is filtered for the conversation's messages, not for an assistant's
   token: a denied assistant tool is refused at the call, not hidden from the model.
-- The model lists the web app shows are not filtered by the policy yet, so a person may still
-  see a model that is refused when chosen.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They
   ask the owner by `cli_permissions` ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)),
   and a turn on a CLI is the one `cli_turn` call.
