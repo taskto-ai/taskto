@@ -729,6 +729,14 @@ const (
 	CodeLegalHoldLimit         Code = "legal_hold_limit"
 	CodeLegalHoldInForce       Code = "legal_hold_in_force"
 
+	CodeSpaceDeletionNotFound   Code = "space_deletion_not_found"
+	CodeSpaceDeletionPending    Code = "space_deletion_pending"
+	CodeSpaceDeletionName       Code = "space_deletion_name"
+	CodeSpaceDeletionGeneration Code = "space_deletion_generation"
+	CodeSpaceDeletionHeld       Code = "space_deletion_held"
+	CodeSpaceDeletionLocked     Code = "space_deletion_locked"
+	CodeSpaceDeletionPurging    Code = "space_deletion_purging"
+
 	CodeUploadSecretFound Code = "upload_secret_found"
 	CodeUploadScanInvalid Code = "upload_scan_invalid"
 

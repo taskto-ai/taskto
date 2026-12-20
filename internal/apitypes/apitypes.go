@@ -40,6 +40,7 @@ import (
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/spacedeletion"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/updatestatus"
 	"taskto.ai/taskto/internal/uploadscan"
@@ -346,6 +347,7 @@ func Roots() []Root {
 		root[usageinvoices.Row]("UsageInvoiceRow"),
 		root[legalholds.Hold]("LegalHold"),
 		root[legalholds.List]("LegalHoldList"),
+		root[spacedeletion.Deletion]("SpaceDeletion"),
 		root[uploadscan.Setting]("UploadScanSetting"),
 	}
 }
