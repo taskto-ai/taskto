@@ -704,6 +704,7 @@ const (
 	CodeBudgetMemberUnknown Code = "budget_member_unknown"
 
 	CodeAgentToolDenied        Code = "agent_tool_denied"
+	CodeAgentSpaceDenied       Code = "agent_space_denied"
 	CodeAgentAllowAllDenied    Code = "agent_allow_all_denied"
 	CodeAgentAntigravityDenied Code = "agent_antigravity_denied"
 )

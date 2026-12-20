@@ -51,6 +51,30 @@ func Put(t testing.TB, svc *agentpolicy.Service, workspace, admin int64, deniedC
 	}
 }
 
+func PutDeniedSpaces(t testing.TB, db *sql.DB, svc *agentpolicy.Service, workspace, admin int64, spaces ...int64) {
+	t.Helper()
+	ctx := context.Background()
+	current, err := svc.Get(ctx, workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := []agentpolicy.SpaceRef{}
+	for _, id := range spaces {
+		var generation int64
+		if err := db.QueryRowContext(ctx, `SELECT generation FROM spaces WHERE id = ?`, id).Scan(&generation); err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, agentpolicy.SpaceRef{ID: id, Generation: generation})
+	}
+	if _, _, err := svc.Save(ctx, workspace, admin, agentpolicy.Update{
+		Version: &current.Version, DeniedClasses: &current.DeniedClasses, AllowedModels: &current.AllowedModels,
+		DenyPersonalProviders: &current.DenyPersonalProviders, DenyPersonalCLILogins: &current.DenyPersonalCLILogins,
+		AllowAll: &current.AllowAll, DeniedSpaces: &refs,
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 type Failing struct{}
 
 func (Failing) Admit(context.Context, agentpolicy.Request) (agentpolicy.Decision, error) {
