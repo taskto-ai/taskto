@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/apitypes"
 	"taskto.ai/taskto/internal/apps"
@@ -51,6 +52,7 @@ type Service struct {
 	apps          *apps.Service
 	conversations *conversations.Service
 	desks         *desk.Service
+	profiles      *agentprofiles.Store
 	skills        *skills.Store
 	records       *recordstore.Service
 	gate          *gate
@@ -360,7 +362,7 @@ func (s *Service) prepare(ctx context.Context, u auth.User, m auth.Membership) (
 		Format: Format, Scope: "user", ExportedAt: ex.at.Format(time.RFC3339),
 		Workspace: manifestWS{ID: m.WorkspaceID, Name: m.WorkspaceName},
 		User:      manifestUser{ID: u.ID, Name: u.Name, Email: u.Email},
-		Counts:    map[string]int{"documents": 0, "boards": 0, "cards": 0, "comments": 0, "conversations": 0, "desks": 0, "apps": 0, "records": 0, "collections": 0, "collection_records": 0, "skills": 0},
+		Counts:    map[string]int{"documents": 0, "boards": 0, "cards": 0, "comments": 0, "conversations": 0, "desks": 0, "apps": 0, "records": 0, "collections": 0, "collection_records": 0, "skills": 0, "agents": 0},
 		Skipped:   []skipped{},
 	}
 	return ex, nil
@@ -386,9 +388,9 @@ func (ex *run) closeZip(ctx context.Context) error {
 
 func (ex *run) writeContent(ctx context.Context) error {
 	ex.ctx = ctx
-	steps := []func(context.Context) error{ex.privateDocuments, ex.privateBoards, ex.conversations, ex.desks, ex.privateApps, ex.privateCollections, ex.personalSkills}
+	steps := []func(context.Context) error{ex.privateDocuments, ex.privateBoards, ex.conversations, ex.desks, ex.privateApps, ex.privateCollections, ex.personalSkills, ex.rootAgents}
 	if ex.mf.Scope == "workspace" {
-		steps = []func(context.Context) error{ex.members, ex.spaces}
+		steps = []func(context.Context) error{ex.members, ex.rootAgents, ex.spaces}
 	}
 	for _, step := range steps {
 		if ex.allMode {
