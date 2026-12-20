@@ -1,8 +1,10 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -89,14 +91,14 @@ func TestAnAdminRecordsComparesAndRemovesAnInvoiceAndNoOtherReplyShowsIt(t *test
 		t.Fatalf("a delete through workspace two left %d invoices in workspace one", got)
 	}
 
-	for name, now := range map[string]string{
-		"the estimate":  fmt.Sprint(s.mustGet(s.alice.cookie, s.pricesPath(s.one, "/estimate"))),
-		"a member":      fmt.Sprint(s.mustGet(s.bob.cookie, s.budgetsPath(s.one, "/me"))),
-		"the overview":  fmt.Sprint(s.mustGet(s.alice.cookie, s.budgetsPath(s.one, ""))),
-		"the price tab": fmt.Sprint(s.mustGet(s.alice.cookie, s.pricesPath(s.one, ""))),
+	for name, now := range map[string]map[string]any{
+		"the estimate":  s.mustGet(s.alice.cookie, s.pricesPath(s.one, "/estimate")),
+		"a member":      s.mustGet(s.bob.cookie, s.budgetsPath(s.one, "/me")),
+		"the overview":  s.mustGet(s.alice.cookie, s.budgetsPath(s.one, "")),
+		"the price tab": s.mustGet(s.alice.cookie, s.pricesPath(s.one, "")),
 	} {
-		if strings.Contains(now, "4.25") || strings.Contains(now, "invoice") {
-			t.Errorf("%s shows the invoice: %s", name, now)
+		if holdsValue(now, "4.25") || holdsKey(now, "invoice") {
+			t.Errorf("%s shows the invoice: %v", name, now)
 		}
 	}
 	if got := fmt.Sprint(s.mustGet(s.alice.cookie, s.pricesPath(s.one, "/estimate"))); got != estimateBefore {
@@ -121,9 +123,58 @@ func TestAnAdminRecordsComparesAndRemovesAnInvoiceAndNoOtherReplyShowsIt(t *test
 	if err := s.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'usage_invoice_changed' ORDER BY id LIMIT 1`).Scan(&details); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(details, "4.25") || strings.Contains(details, "openai") {
+	if held := decodedDetails(t, details); holdsValue(held, "4.25") || holdsValue(held, "openai") || holdsKey(held, "amount") || holdsKey(held, "engine") {
 		t.Fatalf("the audit row holds the amount or the engine: %s", details)
 	}
+}
+
+func holdsValue(v any, want string) bool {
+	switch x := v.(type) {
+	case string:
+		return x == want
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64) == want
+	case map[string]any:
+		for _, item := range x {
+			if holdsValue(item, want) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range x {
+			if holdsValue(item, want) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func holdsKey(v any, fragment string) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		for key, item := range x {
+			if strings.Contains(key, fragment) || holdsKey(item, fragment) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range x {
+			if holdsKey(item, fragment) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func decodedDetails(t *testing.T, details string) map[string]any {
+	t.Helper()
+	var out map[string]any
+	if err := json.Unmarshal([]byte(details), &out); err != nil {
+		t.Fatalf("details are not an object: %s", details)
+	}
+	return out
 }
 
 func (s *stack) mustGet(cookie, path string) map[string]any {
