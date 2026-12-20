@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
@@ -438,6 +439,35 @@ func (s *Service) releaseConversation(ctx context.Context, conversation int64, s
 		return err
 	}
 	return s.releaseLocked(ctx, t, rows, save)
+}
+
+func (s *Service) ReleaseSpace(ctx context.Context, space, generation int64) error {
+	rs, err := s.o.DB.QueryContext(ctx, `SELECT DISTINCT conversation_id FROM cli_file_copies WHERE space_id = ? AND generation = ? ORDER BY conversation_id`, space, generation)
+	if err != nil {
+		return err
+	}
+	var conversations []int64
+	for rs.Next() {
+		var id int64
+		if err := rs.Scan(&id); err != nil {
+			_ = rs.Close()
+			return err
+		}
+		conversations = append(conversations, id)
+	}
+	if err := errors.Join(rs.Err(), rs.Close()); err != nil {
+		return err
+	}
+	var errs []error
+	for _, id := range conversations {
+		unlock := s.lock(id)
+		err := s.releaseConversation(ctx, id, false)
+		unlock()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("conversation %d: %w", id, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (s *Service) Release(ctx context.Context, conversation int64, save bool) error {

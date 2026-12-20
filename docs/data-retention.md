@@ -225,7 +225,19 @@ A conversation is deleted by the purge of its owner (`DeleteOwned`), by the tras
 
 ### `space` — removed with their space
 
-A private space is deleted by its owner's purge; a shared space is never deleted by code, so these rows of a shared space stay for as long as it exists. What a person authored there stays, with the author cleared.
+A private space is deleted by its owner's purge. A shared space is deleted only after an admin asks ([API](api.md#deleting-a-shared-space)): the scheduled job `space.purge` (`internal/spacedeletion/purge.go`), after the grace period, a backup that started and finished after the request and with no legal hold in force, removes the space's rows in batches, releases the working folders that conversations hold of its files, sets its directory aside and, once the transaction that deletes the space row has committed, removes it; every table below that cascades from the space goes with the space row, and the final transaction also deletes the copies of those working folders (`cli_file_copies`, with their manifests) and the agents that conversations captured from the space's agents (`conversation_agents` with `scope = 'space'`). Until then these rows of a shared space stay for as long as it exists. What a person authored there stays, with the author cleared.
+
+What stays after the purge, on purpose, and why (a test walks every table with a `space_id` and every other column that names a space, and fails on one that is neither removed nor listed):
+
+- The ledgers `space_deletions` and `legal_holds`: they record that the deletion and the holds happened, by id and generation, and nothing of the space's content.
+- `conversation_children`: a child of a conversation is that conversation's content, tied to its generation, and is retired with the conversation; the purge doesn't read or rewrite conversations.
+- `conversations.origin_space_id`: the space a conversation was started in, kept as a number with the conversation; nothing resolves it once the space is gone.
+- `agent_policies.denied_spaces`: a deny-only list; the entry of a purged space denies nothing and goes with the policy's next save.
+- `notifications.ref`: a notification is a reference, rendered when read from what the reader may read then, so a purged space renders nothing.
+- `gallery_apps.recommended_space`: a name in the gallery's catalog, not a reference to a space of this server.
+- The audit events of the space: the log's own retention applies, and the purge adds `space_deleted` with counts only.
+- Backups taken before the purge hold the space until they expire; that is why the purge waits for a backup that started after the request.
+- A conversation that already used the space's files may hold text from them in its own messages; that is the conversation's content, kept or deleted with the conversation.
 
 | Table | Holds | Deletion path |
 |---|---|---|
@@ -265,7 +277,7 @@ A private space is deleted by its owner's purge; a shared space is never deleted
 | `record_collections` | record-store collections (creator cleared) | cascade from the space and the app. Schema: `internal/db/migrations/0146_record_collections.sql`. |
 | `search_embedding_consent` | a space's consent to send text to an embeddings endpoint (giver cleared) | `internal/search/embed.go`; cascade from the space and the provider account. Schema: `internal/db/migrations/0007_search.sql`. |
 | `space_retention` | a shared space's own window for deleted records, shorter than the server's (days, version, who and when) | `internal/spaceretention/retention.go` sets and clears it, never deletes it; cascade from the space and the workspace; the admin who changed it is cleared by the account purge. Schema: `internal/db/migrations/0355_space_retention.sql`. |
-| `spaces` | spaces: a person's private one and the shared ones | `DELETE FROM spaces WHERE owner_id` at the account purge in `internal/accountdeletion/accountdeletion.go`; no code deletes a shared space yet (it is archived, and an admin can ask for its deletion, `space_deletions`); cascade from the workspace. Schema: `internal/db/migrations/0003_spaces.sql`. |
+| `spaces` | spaces: a person's private one and the shared ones | `DELETE FROM spaces WHERE owner_id` at the account purge in `internal/accountdeletion/accountdeletion.go`; `internal/spacedeletion/purge.go` deletes a shared space after an admin's request and its grace period (`space_deletions`); cascade from the workspace. Schema: `internal/db/migrations/0003_spaces.sql`. |
 | `whiteboard_ops` | the unsaved edits of a live whiteboard | `internal/whiteboard/whiteboard.go` after each committed snapshot; cascade from the board. Schema: `internal/db/migrations/0077_whiteboards.sql`. |
 | `whiteboards` | the state of each whiteboard of a space (editor cleared) | cascade from the space. Schema: `internal/db/migrations/0077_whiteboards.sql`. |
 
@@ -295,7 +307,7 @@ Settings and records of a workspace. No code deletes a workspace, so these go on
 | `search_settings` | which embeddings account a workspace searches with (setter cleared) | `internal/search/embed.go`; cascade from the workspace and the provider account. Schema: `internal/db/migrations/0007_search.sql`. |
 | `setup_checklist_dismissed` | that an admin dismissed the first-run checklist (who cleared) | `internal/checklist/checklist.go`; cascade from the workspace. Schema: `internal/db/migrations/0039_setup_checklist.sql`. |
 | `setup_checklist_skipped` | steps an admin skipped (who cleared) | `internal/checklist/checklist.go`; cascade from the workspace. Schema: `internal/db/migrations/0039_setup_checklist.sql`. |
-| `space_deletions` | admins' requests to delete a shared space (the space by id and generation, who asked, when, the date a purge may start, whether it was archived before, and its state: requested, then cancelled, or purging and purged); a ledger row stays after a cancel or the purge, and the admins who asked or cancelled are cleared by the account purge | `internal/spacedeletion/spacedeletion.go` requests and cancels, never deletes; cascade from the workspace. Schema: `internal/db/migrations/0353_space_deletions.sql`. |
+| `space_deletions` | admins' requests to delete a shared space (the space by id and generation, who asked, when, the date a purge may start, whether it was archived before, and its state: requested, then cancelled, or purging and purged); a ledger row stays after a cancel or the purge, and the admins who asked or cancelled are cleared by the account purge | `internal/spacedeletion/spacedeletion.go` requests and cancels, `internal/spacedeletion/purge.go` moves it to purging and purged and records what the purge waits for (`purge_blocked`, migration 0354); never deleted; cascade from the workspace. Schema: `internal/db/migrations/0353_space_deletions.sql`, `0354_space_purge.sql`. |
 | `speech_settings` | a workspace's text-to-speech settings and sealed API key | cascade from the workspace. Schema: `internal/db/migrations/0083_speech.sql`. |
 | `usage_group_budgets` | a directory group's spending cap | `internal/budgets/groups.go`; cascade from the group and the workspace. Schema: `internal/db/migrations/0331_usage_group_budgets.sql`. |
 | `usage_price_versions` | a workspace's price table versions (never edited) | cascade from the workspace; a trigger only forbids editing a version, and no code deletes one by itself. Schema: `internal/db/migrations/0313_usage_prices.sql`. |

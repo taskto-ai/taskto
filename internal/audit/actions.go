@@ -175,6 +175,7 @@ const (
 
 	SpaceDeletionRequested = "space_deletion_requested"
 	SpaceDeletionCancelled = "space_deletion_cancelled"
+	SpaceDeleted           = "space_deleted"
 
 	UploadScanChanged = "upload_scan_changed"
 
