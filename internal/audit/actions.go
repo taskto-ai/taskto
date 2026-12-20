@@ -21,6 +21,7 @@ const (
 	TwoFactorDisabled              = "two_factor_disabled"
 	TwoFactorRecoveryCodesReplaced = "two_factor_recovery_codes_replaced"
 	TwoFactorCleared               = "two_factor_cleared"
+	TwoFactorRequirementChanged    = "two_factor_requirement_changed"
 
 	SSOLoginSucceeded = "sso_login_succeeded"
 	SSOLoginFailed    = "sso_login_failed"

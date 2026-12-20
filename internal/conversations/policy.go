@@ -3,6 +3,7 @@ package conversations
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"taskto.ai/taskto/internal/agentpolicy"
@@ -13,6 +14,20 @@ import (
 )
 
 func (s *Service) SetPolicy(g agentpolicy.Gate) { s.policy = g }
+
+func (s *Service) deniedToolClasses(ctx context.Context, workspace int64) ([]string, error) {
+	if s.policy == nil {
+		return nil, fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
+	}
+	denied, err := s.policy.DeniedToolClasses(ctx, workspace)
+	if err != nil {
+		return nil, fmt.Errorf("reading the agent policy: %w", err)
+	}
+	if denied == nil {
+		denied = []string{}
+	}
+	return denied, nil
+}
 
 func (s *Service) usableModel(ctx context.Context, user, workspace int64, provider, modelID string) error {
 	err := agentpolicy.UsableModel(ctx, s.policy, user, workspace, provider, modelID)
@@ -34,6 +49,10 @@ func (s *Service) admitModel(ctx context.Context, user, workspace int64, model a
 	return agentpolicy.AdmitModel(ctx, s.policy, user, workspace, agentpolicy.ProviderSource(model.Provider), model.Provider, model.ModelID)
 }
 
+func (s *Service) checkModel(ctx context.Context, user, workspace int64, model agentrt.ModelRef) error {
+	return agentpolicy.CheckModel(ctx, s.policy, user, workspace, agentpolicy.ProviderSource(model.Provider), model.Provider, model.ModelID)
+}
+
 func (s *Service) admitTurnModel(ctx context.Context, p Principal, model agentrt.ModelRef) error {
 	if err := s.admitModel(ctx, p.User, p.Workspace, model); err != nil {
 		return err
@@ -44,7 +63,7 @@ func (s *Service) admitTurnModel(ctx context.Context, p Principal, model agentrt
 	return s.accounts.AdmitTurn(ctx, p, model.Provider, model.ModelID, model.Account)
 }
 
-func (s *Service) permittedChoices(ctx context.Context, workspace int64, choices []providers.Choice) ([]providers.Choice, error) {
+func (s *Service) permittedChoices(ctx context.Context, user, workspace int64, choices []providers.Choice) ([]providers.Choice, error) {
 	out := make([]providers.Choice, 0, len(choices))
 	var denial error
 	offered := false
@@ -52,7 +71,7 @@ func (s *Service) permittedChoices(ctx context.Context, workspace int64, choices
 		kept := make([]providers.ModelChoice, 0, len(c.Models))
 		for _, m := range c.Models {
 			offered = true
-			err := s.admitModel(ctx, 0, workspace, agentrt.ModelRef{Provider: c.Provider, ModelID: m.ID})
+			err := s.checkModel(ctx, user, workspace, agentrt.ModelRef{Provider: c.Provider, ModelID: m.ID})
 			switch {
 			case err == nil:
 				kept = append(kept, m)

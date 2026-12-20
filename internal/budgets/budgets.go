@@ -129,18 +129,6 @@ type querier interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-func capOf(ctx context.Context, q querier, workspace, user int64) (int64, bool, error) {
-	var micro sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT cap_micro FROM usage_budgets WHERE workspace_id = ? AND user_id = ?`, workspace, user).Scan(&micro)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = q.QueryRowContext(ctx, `SELECT cap_micro FROM usage_budgets WHERE workspace_id = ? AND user_id IS NULL`, workspace).Scan(&micro)
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
-	}
-	return micro.Int64, err == nil && micro.Valid, err
-}
-
 func sweepExpired(ctx context.Context, q querier, now time.Time) error {
 	_, err := q.ExecContext(ctx, `DELETE FROM usage_budget_reservations WHERE expires_at <= ?`, now.Format(timeFormat))
 	return err
@@ -182,10 +170,11 @@ func (s *Service) Reserve(ctx context.Context, t Turn) (*Reservation, error) {
 	if err := sweepExpired(ctx, tx, now); err != nil {
 		return nil, err
 	}
-	micro, capped, err := capOf(ctx, tx, t.Workspace, t.User)
-	if err != nil || !capped {
+	eff, err := effectiveCapOf(ctx, tx, t.Workspace, t.User)
+	if err != nil || !eff.capped {
 		return s.commitWithout(tx, err)
 	}
+	micro := eff.micro
 	bound, priced, err := s.prices.TurnBound(ctx, tx, t.Workspace, now, t.Engine, t.Model, ReservedInputTokens, ReservedOutputTokens)
 	if err != nil || !priced {
 		return s.commitWithout(tx, err)

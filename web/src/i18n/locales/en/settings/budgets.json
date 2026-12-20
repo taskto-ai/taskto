@@ -55,7 +55,38 @@
       "cancel": "Cancel",
       "savedPerson": "Limit for {name} saved.",
       "reachedMine": "You’ve reached your limit. Requests the workspace pays for are refused until the month starts over.",
-      "noLimitMine": "You have no monthly limit."
+      "noLimitMine": "You have no monthly limit.",
+      "source": "Where it comes from",
+      "sourceGroup": "Group {name}",
+      "sources": {
+        "person": "Their own limit",
+        "group": "A group",
+        "default": "Workspace default",
+        "none": "None",
+        "unlimited": "No limit"
+      },
+      "sourcesMine": {
+        "person": "Your own limit",
+        "group": "A group you are in",
+        "default": "The workspace default"
+      },
+      "groups": {
+        "title": "Groups",
+        "help": "A group’s limit applies to each person in it, not to the group as a whole. A person’s own limit, or No limit, comes first; otherwise the lowest limit of their groups and the default applies.",
+        "none": "No groups yet",
+        "noneHelp": "Groups come from your directory and are managed there, not here.",
+        "goToMembers": "See the groups on the Members page",
+        "caption": "Monthly limit per group",
+        "group": "Group",
+        "members": "People",
+        "cap": "Limit for each person",
+        "change": "Change limit for {name}",
+        "formFor": "Limit for {name}",
+        "formHelp": "Everyone in {name} gets this monthly limit unless they have their own.",
+        "clear": "Remove group limit",
+        "saved": "Limit for {name} saved.",
+        "cleared": "Limit for {name} removed."
+      }
     }
   }
 }

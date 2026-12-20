@@ -729,6 +729,10 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	if !held && s.capability != nil {
 		in.Capability = s.capability(c.ID, c.agentID)
+		if in.DeniedClasses, err = s.deniedToolClasses(ctx, c.WorkspaceID); err != nil {
+			serverError(w, r, err)
+			return
+		}
 	}
 	in.Images = s.attachedImages(ctx, principalOf(r, c), model, req.Attachments)
 	in.ExpectRevision = &revision
@@ -906,7 +910,7 @@ func (s *Service) catalogDefaults(ctx context.Context, workspace, user int64) (o
 	if err != nil {
 		return nil, nil, err
 	}
-	allowed, err := s.permittedChoices(ctx, workspace, choices)
+	allowed, err := s.permittedChoices(ctx, user, workspace, choices)
 	if denied, ok := agentpolicy.AsDenied(err); ok {
 		agentpolicy.Refused(ctx, s.policy, workspace, user, denied.Reason)
 	}

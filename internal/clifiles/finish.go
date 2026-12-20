@@ -95,6 +95,13 @@ func (s *Service) states(ctx context.Context, t Turn, rows []*copyRow) ([]*folde
 		if sp.Generation != r.generation {
 			continue
 		}
+		denied, err := s.denied(ctx, t.Workspace, sp)
+		if err != nil {
+			return nil, err
+		}
+		if denied {
+			continue
+		}
 		st := &folderState{row: r, sp: sp, files: map[string]spooled{}}
 		if st.marks, err = agentprivate.Load(ctx, s.o.DB, sp); err != nil {
 			return nil, err

@@ -54,6 +54,8 @@ const overview: BudgetOverview = {
       spent: '12.3456',
       priced_turns: 41,
       unpriced_turns: 2,
+      cap_source: 'person',
+      cap_group: null,
     },
     {
       user_id: 8,
@@ -64,6 +66,8 @@ const overview: BudgetOverview = {
       spent: '0.000001',
       priced_turns: 1,
       unpriced_turns: 0,
+      cap_source: 'default',
+      cap_group: null,
     },
     {
       user_id: 9,
@@ -74,6 +78,8 @@ const overview: BudgetOverview = {
       spent: '3',
       priced_turns: 4,
       unpriced_turns: 0,
+      cap_source: 'unlimited',
+      cap_group: null,
     },
   ],
   truncated: false,
@@ -83,6 +89,7 @@ function showAdmin(routes: Parameters<typeof fakeFetch>[0] = {}) {
   const calls = fakeFetch({
     [`GET ${base}`]: { body: overview },
     [`GET ${pricesPath}`]: { body: table },
+    [`GET ${base}/groups`]: { body: { currency: 'USD', groups: [] } },
     ...routes,
   })
   render(<SettingsPage me={me} workspace={admin} area="admin" tab="budgets" />)
@@ -207,6 +214,7 @@ test('a member never sees the admin screen and never asks for the members’ spe
     remaining: '7.6544',
     priced_turns: 3,
     unpriced_turns: 1,
+    cap_source: 'person',
   }
   const calls = fakeFetch({ [`GET ${base}/me`]: { body: mine } })
   render(<SettingsPage me={me} workspace={member} area="admin" tab="budgets" />)
@@ -231,6 +239,7 @@ test('a member sees their own limit, spend and the day it resets', async () => {
         remaining: '0',
         priced_turns: 3,
         unpriced_turns: 0,
+        cap_source: 'person',
       } satisfies BudgetMine,
     },
   })
@@ -252,6 +261,7 @@ test('a member with no limit is told so', async () => {
         remaining: null,
         priced_turns: 3,
         unpriced_turns: 0,
+        cap_source: 'none',
       } satisfies BudgetMine,
     },
   })
@@ -265,4 +275,62 @@ test('the screen is translated into Brazilian Portuguese', async () => {
   showAdmin()
   expect(await screen.findByRole('table', { name: 'Gasto e limite mensal por pessoa' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Salvar limite padrão' })).toBeTruthy()
+})
+
+test('each person’s limit says where it comes from, with the group’s name for an admin', async () => {
+  showAdmin({
+    [`GET ${base}`]: {
+      body: {
+        ...overview,
+        people: [
+          overview.people[0],
+          overview.people[1],
+          overview.people[2],
+          {
+            ...overview.people[1],
+            user_id: 10,
+            name: 'Eli',
+            effective_cap: '15',
+            cap_source: 'group',
+            cap_group: { id: 3, name: 'Sales' },
+          },
+          {
+            ...overview.people[1],
+            user_id: 11,
+            name: 'Fay',
+            effective_cap: null,
+            cap_source: 'none',
+          },
+        ],
+      } satisfies BudgetOverview,
+    },
+  })
+  await screen.findByRole('table', { name: 'Spending and monthly limit per person' })
+  expect(row('Bob').getByText('Their own limit')).toBeTruthy()
+  expect(row('Carla').getByText('Workspace default')).toBeTruthy()
+  expect(row('Dana').getAllByText('No limit').length).toBeGreaterThanOrEqual(2)
+  expect(row('Eli').getByText('Group Sales')).toBeTruthy()
+  expect(row('Eli').getByText('$15')).toBeTruthy()
+  expect(row('Fay').getByText('None', { selector: 'td:nth-child(3)' })).toBeTruthy()
+})
+
+test('a member is told whose limit it is, and a group is never named', async () => {
+  fakeFetch({
+    [`GET ${base}/me`]: {
+      body: {
+        currency: 'USD',
+        month: '2026-12',
+        resets: '2027-01-01',
+        cap: '15',
+        spent: '1',
+        remaining: '14',
+        priced_turns: 1,
+        unpriced_turns: 0,
+        cap_source: 'group',
+      } satisfies BudgetMine,
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} area="settings" tab="budgets" />)
+  expect(await screen.findByText('A group you are in')).toBeTruthy()
+  expect(screen.queryByText(/Sales/)).toBeNull()
 })

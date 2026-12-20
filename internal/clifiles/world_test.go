@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
@@ -214,6 +216,8 @@ type world struct {
 	checker *access.Checker
 	fw      *fakeWorker
 	svc     *clifiles.Service
+	policy  *agentpolicy.Service
+	opts    clifiles.Options
 	now     time.Time
 	ws      int64
 	alice   int64
@@ -245,8 +249,9 @@ func newWorld(t *testing.T, tweak func(*clifiles.Options)) *world {
 	w.reports = w.insert(`INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', 'Reports') RETURNING id`, w.ws)
 	w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor'), (?, ?, 'viewer'), (?, ?, 'editor')`, w.team, w.alice, w.reports, w.alice, w.reports, w.bob)
 	w.conv = w.conversation(w.alice)
+	w.policy = agentpolicy.New(sqlDB)
 	opts := clifiles.Options{
-		DB: sqlDB, Spaces: w.checker, Knowledge: w.kb, Conversations: convs{sqlDB}, Worker: w.fw,
+		DB: sqlDB, Spaces: w.checker, Knowledge: w.kb, Conversations: convs{sqlDB}, Worker: w.fw, Policy: w.policy,
 		Account: func(_ context.Context, user int64) (cliowner.Account, error) {
 			return cliowner.Account{User: user, Identity: strings.Repeat("ab", 16)}, nil
 		},
@@ -260,6 +265,7 @@ func newWorld(t *testing.T, tweak func(*clifiles.Options)) *world {
 	if tweak != nil {
 		tweak(&opts)
 	}
+	w.opts = opts
 	w.svc = clifiles.New(opts)
 	return w
 }
@@ -390,4 +396,22 @@ func (f *fakeWorker) read(conversation int64, path string) (string, bool) {
 
 func (w *world) private(user int64) int64 {
 	return w.insert(`SELECT id FROM spaces WHERE workspace_id = ? AND owner_id = ?`, w.ws, user)
+}
+
+func (w *world) deny(spaces ...int64) {
+	w.t.Helper()
+	policytest.PutDeniedSpaces(w.t, w.db, w.policy, w.ws, w.alice, spaces...)
+}
+
+func (w *world) rebuild(policy agentpolicy.Admitter) *clifiles.Service {
+	opts := w.opts
+	opts.Policy = policy
+	return clifiles.New(opts)
+}
+
+func (w *world) scan(dest any, q string, args ...any) {
+	w.t.Helper()
+	if err := w.db.QueryRow(q, args...).Scan(dest); err != nil {
+		w.t.Fatal(err)
+	}
 }

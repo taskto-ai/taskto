@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LiveDoc } from '@earendil-works/pi-durable'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { ToolAccess, type ToolSpec, tasktoTools, validCapability } from './taskto-tools.js'
+import { serverToolNamesOfClasses, ToolAccess, type ToolSpec, tasktoTools, validCapability } from './taskto-tools.js'
 import definitions from './taskto-tools.json' with { type: 'json' }
 import { testHooks } from './test-hooks.js'
 
@@ -287,5 +287,21 @@ describe('a tool call', () => {
     await requestArrived
     controller.abort()
     await rejection
+  })
+})
+
+describe('the tool names of a class', () => {
+  it.each(['read', 'write', 'destructive', 'external', 'browser', 'computer'] as const)(
+    'are those of %s in the file',
+    (c) => {
+      expect(serverToolNamesOfClasses([c])).toEqual(specs.filter((spec) => spec.class === c).map((spec) => spec.name))
+    },
+  )
+
+  it('are empty for no class, and never name the CLI tool', () => {
+    expect(serverToolNamesOfClasses([])).toEqual([])
+    expect(serverToolNamesOfClasses(['read', 'write', 'destructive', 'external', 'browser', 'computer'])).not.toContain(
+      'cli_turn',
+    )
   })
 })

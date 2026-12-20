@@ -79,6 +79,16 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		}
 		return Prepared{Summary: cliworker.FilesSummary{Unavailable: reason}}, nil
 	}
+	spaces, err := s.o.Spaces.Readable(ctx, t.User, t.Workspace)
+	if err != nil {
+		return Prepared{}, err
+	}
+	if spaces, err = s.permitted(ctx, t.Workspace, spaces); err != nil {
+		if rerr := s.releaseLocked(ctx, t, rows, false); rerr != nil {
+			slog.WarnContext(ctx, "cli files: the working folder could not be removed while the agent policy is unreadable", "conversation", t.Conversation, "err", rerr)
+		}
+		return Prepared{}, err
+	}
 	var summary cliworker.FilesSummary
 	var stray []string
 	if len(rows) > 0 {
@@ -102,10 +112,6 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		s.trim(ctx, t)
 	}
 	worker, acct, err := s.placeOf(ctx, t.User, t.Workspace, t.Node)
-	if err != nil {
-		return Prepared{}, err
-	}
-	spaces, err := s.o.Spaces.Readable(ctx, t.User, t.Workspace)
 	if err != nil {
 		return Prepared{}, err
 	}
