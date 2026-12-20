@@ -161,8 +161,6 @@ func mirrorLine(e Entry) ([]byte, error) {
 	if len(raw) < 3 || raw[0] != '{' {
 		return nil, errors.New("an entry is not a JSON object")
 	}
-	line := make([]byte, 0, len(mirrorPrefix)+len(raw))
-	line = append(line, mirrorPrefix...)
-	line = append(line, raw[1:]...)
+	line := append([]byte(mirrorPrefix), raw[1:]...)
 	return append(line, '\n'), nil
 }
