@@ -460,7 +460,10 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	}
 	told := ""
 	if found {
-		if told, err = s.skillsTold(ctx, p.Conversation, at, session); err != nil {
+		told, err = s.skillsTold(ctx, p.Conversation, at, session)
+		if errors.Is(err, sql.ErrNoRows) {
+			found = false
+		} else if err != nil {
 			return nil, err
 		}
 	}
@@ -1631,6 +1634,7 @@ func (s *Service) useSession(ctx context.Context, conversation int64, at pin, se
 		SELECT ?, a.id, ?, (SELECT coalesce(max(used), 0) + 1 FROM cli_sessions WHERE conversation_id = ?), a.generation
 		FROM cli_accounts a WHERE a.id = ? AND a.generation = ?
 		ON CONFLICT (conversation_id, account_id) DO UPDATE SET session_id = excluded.session_id, used = excluded.used,
+			guidance_confirmed = CASE WHEN cli_sessions.generation = excluded.generation AND cli_sessions.session_id = excluded.session_id THEN cli_sessions.guidance_confirmed ELSE 0 END,
 			skills_hash = CASE WHEN cli_sessions.generation = excluded.generation AND cli_sessions.session_id = excluded.session_id THEN cli_sessions.skills_hash ELSE '' END,
 			generation = excluded.generation`,
 		conversation, session, conversation, at.account, at.generation)
