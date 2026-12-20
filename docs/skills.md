@@ -119,7 +119,7 @@ skills and the prompt stays small.
   Both `read_skill` and `list_skills` check access again on every call.
 - **Only where it can be read.** A turn that has no taskto tools (the tools socket is off, or a
   server-started turn that asked for none) is given no index: it could not read a skill.
-- **Saved agent profiles.** For a private chat, the server reads the owner's saved snapshot.
+- **[Saved agent profiles](agent-profiles.md).** For a private chat, the server reads the owner's saved snapshot.
   The built-in assistant receives its title and instructions as user guidance after the platform
   rules and before the skill index. A direct request takes priority. The guidance works with
   no installed skills and grants no tools or approvals. The sidecar keeps both sections across

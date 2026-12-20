@@ -2015,7 +2015,7 @@ like any other message.
 
 ## Agent profiles
 
-An agent profile stores guidance and a skill selection. It grants no permissions, tools,
+An [agent profile](agent-profiles.md) stores guidance and a skill selection. It grants no permissions, tools,
 accounts or models. These routes require a browser session. The destination in the URL
 determines who owns the profile.
 
