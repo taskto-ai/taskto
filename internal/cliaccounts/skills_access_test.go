@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/skills"
 )
@@ -35,7 +37,7 @@ func (w *skillWindow) index(ctx context.Context, workspace, user, conversation i
 
 func (e *turnEnv) realSkills() *skills.Store {
 	e.t.Helper()
-	return skills.New(e.db, access.New(e.db, nil))
+	return skills.New(e.db, access.New(e.db, nil)).WithPolicy(agentpolicy.New(e.db))
 }
 
 func (e *turnEnv) skill(store *skills.Store, o skills.Owner, actor int64, name string) {
@@ -112,6 +114,16 @@ func TestACLITurnCarriesNoSkillTheOwnerLostBetweenTheReadAndTheStart(t *testing.
 			want: func(t *testing.T, prompt string) {
 				if strings.Contains(prompt, "team-way") || !strings.Contains(prompt, "quote (yours)") || !strings.HasSuffix(prompt, "write the quote") {
 					t.Errorf("a turn of an owner who left the space carries %q", prompt)
+				}
+			},
+		},
+		"the policy denies the space": {
+			lose: func(e *turnEnv, team int64) {
+				policytest.PutDeniedSpaces(t, e.db, agentpolicy.New(e.db), e.ws, e.owner.id, team)
+			},
+			want: func(t *testing.T, prompt string) {
+				if strings.Contains(prompt, "team-way") || !strings.Contains(prompt, "quote (yours)") || !strings.HasSuffix(prompt, "write the quote") {
+					t.Errorf("a turn on a space the policy denies carries %q", prompt)
 				}
 			},
 		},

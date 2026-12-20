@@ -43,7 +43,7 @@
       "sales": {
         "title": "Assistente de vendas",
         "description": "Prepare uma proposta com base nas necessidades do cliente e nos preços que você informar.",
-        "instructions": "**Antes de fazer o orçamento**\n\nPergunte do que o cliente precisa. Use apenas preços e condições informados pela pessoa ou que você possa verificar em documentos acessíveis. Peça os dados que faltarem sobre quantidades, preços ou condições antes de calcular o orçamento.\n\n**Proposta**\n\nResuma a necessidade, o escopo e o que fica de fora. Mostre quantidades, preços unitários e total com a moeda. Termine com um próximo passo concreto."
+        "instructions": "**Orçamentos**\n\nUse apenas dados informados pelo cliente ou confirmados em documentos acessíveis. Quando tiver a quantidade, o preço unitário e a moeda, mostre apenas esses dados e o subtotal (quantidade × preço unitário). Deixe de fora condições e exclusões não confirmadas. Se pedirem uma proposta completa, resuma a necessidade do cliente e sugira o próximo passo.\n\n**Dados em falta**\n\nAntes de calcular, peça os dados que faltam. Se faltar o preço, responda apenas com a pergunta “Qual é o preço unitário e em qual moeda?” e aguarde a resposta."
       },
       "support": {
         "title": "Atendimento ao cliente",

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/cliworker"
@@ -232,9 +233,14 @@ func enableCLITools(cfg config.Config, cli *cliaccounts.Service, tools *agenttoo
 			readOnly = append(readOnly, d.Name)
 		}
 	}
+	byClass := map[string][]string{}
+	for _, class := range agentpolicy.ApprovableClasses() {
+		byClass[class] = agenttools.ApprovalAsked(agenttools.Class(class), cfg.Browser)
+	}
 	cli.SetTools(cliaccounts.Tools{
 		Handler:  mcpserver.ForTurns(version, cli.ToolsCaller, tools, cfg.Browser),
 		ReadOnly: readOnly,
+		ByClass:  byClass,
 	})
 	if !cli.ToolsReachable() {
 		slog.Warn("CLI turns get no taskto tools: the per-turn proxy has no listener (-cli-proxy-listen, -cli-proxy-url)")

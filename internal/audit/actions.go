@@ -48,6 +48,7 @@ const (
 	AccessTokenScopeChanged      = "access_token_scope_changed"
 	AccessTokenRevoked           = "access_token_revoked"
 	AccessTokenUsed              = "access_token_used"
+	AuditExported                = "audit_exported"
 
 	SpaceCreated           = "space_created"
 	SpaceUpdated           = "space_updated"
@@ -109,6 +110,7 @@ const (
 	AppGalleryRefreshed   = "app_gallery_refreshed"
 
 	ServerSettingChanged = "server_setting_changed"
+	SessionPolicyChanged = "session_policy_changed"
 	SSOProviderSaved     = "sso_provider_saved"
 	SSOProviderRemoved   = "sso_provider_removed"
 
@@ -165,6 +167,8 @@ const (
 	UsagePricesChanged  = "usage_prices_changed"
 	UsageBudgetChanged  = "usage_budget_changed"
 	UsageInvoiceChanged = "usage_invoice_changed"
+
+	UploadScanChanged = "upload_scan_changed"
 
 	UsageGroupBudgetChanged = "usage_group_budget_changed"
 

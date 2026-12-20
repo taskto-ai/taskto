@@ -29,7 +29,7 @@ func toolApprovalRequired(class Class, id string) *Refusal {
 	return &Refusal{
 		Status:  http.StatusConflict,
 		Code:    apierr.CodeAgentToolApproval,
-		Message: "this workspace's agent policy requires the owner's approval for " + string(class) + " tools: the question is waiting for them, and nothing was done",
+		Message: "this workspace's agent policy requires the owner's approval for " + string(class) + " tools: the question is waiting for them, and nothing was done: once they have answered, call again with the same arguments",
 		Params:  apierr.Params{"id": id, "class": string(class)},
 	}
 }
@@ -81,7 +81,7 @@ func (s *Service) countApproval(ctx context.Context, c Caller, class Class, even
 }
 
 func (s *Service) interactiveChat(ctx context.Context, c Caller) (bool, error) {
-	if !c.Chat || c.Conversation < 1 || c.Token != "" || c.OnComputer || c.CLI || c.Assistant != nil || c.Last != nil || s.approvals == nil || s.o.DB == nil {
+	if (!c.Chat && !c.CLITurn) || c.Conversation < 1 || c.Token != "" || c.OnComputer || c.CLI || c.Assistant != nil || c.Last != nil || s.approvals == nil || s.o.DB == nil {
 		return false, nil
 	}
 	var chat bool
@@ -123,6 +123,8 @@ func (s *Service) askOwner(ctx context.Context, c *Caller, name string, class Cl
 		return nil, err
 	}
 	if !chat {
+		s.countApproval(ctx, *c, class, (*agentactivity.Service).ApprovalUnavailable)
+		s.noteRoutineRefusal(ctx, *c, class)
 		return nil, approvalUnavailable(class)
 	}
 	if err := s.beforeAsking(ctx, *c, name, args); err != nil {
@@ -173,5 +175,14 @@ func (s *Service) askOwner(ctx context.Context, c *Caller, name string, class Cl
 			s.countApproval(ctx, *c, class, (*agentactivity.Service).ApprovalAsked)
 		}
 		return nil, toolApprovalRequired(class, q.ID)
+	}
+}
+
+func (s *Service) noteRoutineRefusal(ctx context.Context, c Caller, class Class) {
+	if s.o.Routines == nil || c.Conversation < 1 || c.Token != "" || c.Assistant != nil {
+		return
+	}
+	if err := s.o.Routines.NoteApprovalRefused(context.WithoutCancel(ctx), c.Workspace, c.User, c.Conversation, string(class)); err != nil {
+		slog.WarnContext(ctx, "agent tools: recording a routine run's refused approval failed", "class", class, "err", err)
 	}
 }

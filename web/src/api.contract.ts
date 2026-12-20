@@ -90,6 +90,8 @@ export type Contract = [
   Is<Check<Gen.CapacityReport, Api.CapacityReport>>,
   Is<Check<Gen.UsagePrices, Api.UsagePrices>>,
   Is<Check<Gen.UsageInvoiceReport, Api.UsageInvoiceReport>>,
+  Is<Check<Gen.UploadScanSetting, Api.UploadScanSetting, 'mode'>>,
+  Is<Check<Gen.SecretscanFinding, Api.SecretFinding>>,
   Is<Check<Gen.UsageInvoiceRow, Api.UsageInvoiceRow>>,
   Is<Check<Gen.UsageinvoicesFigure, Api.UsageInvoiceFigure>>,
   Is<Check<Gen.BudgetOverview, Api.BudgetOverview>>,

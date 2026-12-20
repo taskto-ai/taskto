@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -13,10 +14,120 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/ratelimit"
+)
+
+const (
+	auditExportsPerHour = 60
+	auditExportFlush    = 200
 )
 
 func auditRoutes(mux *http.ServeMux, accounts *auth.Service, sqlDB *sql.DB) {
 	mux.Handle("GET /api/workspaces/{workspace}/audit", accounts.RequireAdmin(auditList(sqlDB)))
+	limiter := ratelimit.New(auditExportsPerHour, time.Hour, time.Now)
+	mux.Handle("GET /api/workspaces/{workspace}/audit/export", auth.AcceptAuditTokens(accounts.RequireAdmin(auditExport(sqlDB, limiter))))
+}
+
+func auditExport(sqlDB *sql.DB, limiter *ratelimit.Limiter) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m, ok := auth.MembershipFrom(r.Context())
+		if !ok {
+			apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "internal error")
+			return
+		}
+		v := r.URL.Query()
+		if v.Has("cursor") || v.Has("limit") {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "an export resumes with after, the id of the last event received, not cursor or limit")
+			return
+		}
+		q, code, msg := auditQuery(v)
+		if msg != "" {
+			apierr.Write(w, http.StatusBadRequest, code, msg)
+			return
+		}
+		var after int64
+		if s := v.Get("after"); s != "" {
+			n, err := strconv.ParseInt(s, 10, 64)
+			if err != nil || n < 0 {
+				apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "after isn't an event id")
+				return
+			}
+			after = n
+		}
+		if ok, wait := limiter.Take(strconv.FormatInt(m.WorkspaceID, 10)); !ok {
+			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+			apierr.Write(w, http.StatusTooManyRequests, apierr.CodeAuditExportRateLimited, "too many exports of this log: try again in a little while")
+			return
+		}
+		plan, err := recordAuditExport(r, sqlDB, m.WorkspaceID, q, after)
+		if err != nil {
+			if r.Context().Err() == nil {
+				slog.ErrorContext(r.Context(), "audit: preparing an export", "err", err)
+			}
+			apierr.Write(w, http.StatusInternalServerError, apierr.CodeInternal, "internal error")
+			return
+		}
+		streamAuditExport(w, r, sqlDB, plan)
+	})
+}
+
+func recordAuditExport(r *http.Request, sqlDB *sql.DB, workspace int64, q audit.Query, after int64) (audit.ExportPlan, error) {
+	ctx := r.Context()
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return audit.ExportPlan{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	plan, err := audit.PlanExport(ctx, tx, workspace, q, after)
+	if err != nil {
+		return audit.ExportPlan{}, err
+	}
+	_, viaToken := auth.TokenFrom(ctx)
+	if err := audit.Record(ctx, tx, audit.Event{Workspace: workspace, Action: audit.AuditExported,
+		TargetType: audit.TargetWorkspace, Target: workspace, Details: plan.Details(viaToken)}); err != nil {
+		return audit.ExportPlan{}, err
+	}
+	return plan, tx.Commit()
+}
+
+func streamAuditExport(w http.ResponseWriter, r *http.Request, sqlDB *sql.DB, plan audit.ExportPlan) {
+	h := w.Header()
+	h.Set("Content-Type", "application/x-ndjson")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Trailer", "X-Audit-Last-Id, X-Audit-More")
+	out := bufio.NewWriter(w)
+	enc := json.NewEncoder(out)
+	flusher := http.NewResponseController(w)
+	sent := 0
+	err := audit.StreamExport(r.Context(), sqlDB, plan, func(e audit.Entry) error {
+		if err := enc.Encode(e); err != nil {
+			return err
+		}
+		if sent++; sent%auditExportFlush == 0 {
+			if err := out.Flush(); err != nil {
+				return err
+			}
+			_ = flusher.Flush()
+		}
+		return nil
+	})
+	if err != nil {
+		if r.Context().Err() == nil {
+			slog.ErrorContext(r.Context(), "audit: streaming an export", "err", err)
+		}
+		_ = out.Flush()
+		return
+	}
+	if err := out.Flush(); err != nil {
+		return
+	}
+	last := plan.After
+	if plan.Events > 0 {
+		last = plan.LastID
+	}
+	h.Set("X-Audit-Last-Id", strconv.FormatInt(last, 10))
+	h.Set("X-Audit-More", strconv.FormatBool(plan.More))
 }
 
 func auditList(sqlDB *sql.DB) http.Handler {

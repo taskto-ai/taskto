@@ -186,6 +186,7 @@ Changes are yours, marked with the token:
 - **Not your account.** A token can't log in, accept invites, manage members, spaces,
   provider accounts or search settings, use the REST conversation API, or make or revoke tokens:
   those routes answer `403` to a request carrying one ([api.md](api.md#access-tokens)).
+- **Not the audit scope.** A token made with the `audit:read` scope ([api.md](api.md#post-apiworkspacesworkspacetokens)) is for the audit export alone: `/mcp` refuses it with `403`, and it holds no tool access.
 - **Not from web pages.** `/mcp` refuses requests a browser marks as cross-origin, and
   never reads a cookie.
 - **Hashed.** The server keeps the token's SHA-256 and never logs it. Anyone with the

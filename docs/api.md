@@ -237,6 +237,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `desk_main` | 400 | The main desk has no name to change and can't be deleted. |
 | `desk_order_invalid` | 400 | An order of desks must list each of the person's named desks exactly once. |
 | `audit_time_invalid` | 400 | The audit log's `from` or `to` is outside the years 1000 to 9999. |
+| `audit_scope_required` | 403 | The audit export was called with an access token that lacks the `audit:read` scope. |
+| `audit_export_rate_limited` | 429 | The workspace exported its audit log 60 times in the last hour; `Retry-After` says when to try again. |
 | `app_migration_required` | 409 | The publish changes the collection in ways stored rows are affected by; `changes` lists them, to acknowledge. |
 | `app_migration_unneeded` | 409 | The publish acknowledges changes it doesn't make; `changes` lists them. |
 | `app_migration_invalid` | 400 | An acknowledgement that is malformed: an unknown `change`, a field that is no name, or one twice. |
@@ -312,6 +314,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_agent_timed_out` | — | The agent turn exceeded 30 minutes and was stopped. |
 | `app_agent_no_reply` | — | The agent turn ended unsuccessfully or without a reply. |
 | `app_agent_no_consent` | — | A failed `run_agent` entry: the person who ran the action has no consent for this app, or the model it names isn't one they may use now (the provider was removed or isn't theirs any more). Nothing was sent to a model; they grant the consent again, then retry ([Agent turns](#agent-turns)). |
+| `agent_space_denied` | — | A failed `run_agent` entry: the workspace's agent policy denies the app's space, when the entry is admitted or when its reply is to be written. Nothing was sent or written, and the refusal is counted as `space_denied` in [agent activity](#agent-activity); retry once the policy allows the space ([Agent turns](#agent-turns)). |
 | `app_agent_daily_limit` | — | A waiting `run_agent` entry (not a failure): the person has started 50 agent turns in the last 24 hours, or has 3 running; it runs when a place frees up (params: `per_day`, `at_once`). |
 | `app_agent_unavailable` | — | A waiting `run_agent` entry (not a failure): the server's agent runtime is off or not answering; it runs when it is back. |
 | `app_row_not_found` | 422 | The action names a row the app doesn't have (any more), or one the caller may not change. |
@@ -358,6 +361,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `doc_name_too_long` | 400 | A file or folder name has at most `max` bytes. |
 | `doc_message_invalid` | 400 | A change's message is one line of at most `max` characters. |
 | `doc_not_utf8` | 400 | The Markdown document `path` isn't UTF-8 text. |
+| `upload_secret_found` | 422 | The workspace blocks uploads that hold a secret, and line `line` of `path` looks like one of kind `kind`. Nothing was written. |
+| `upload_scan_invalid` | 400 | The mode of the upload scan isn't `off`, `warn` or `block`. |
 | `doc_conflict` | 409 | The change conflicts with the space's documents as they are now. |
 | `doc_changed` | 409 | `path` has changed since the version the change was based on. |
 | `doc_deleted` | 409 | `path` was deleted since the version the change was based on. |
@@ -688,7 +693,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `usage_invoice_limit` | 409 | The workspace already keeps 1000 invoices. |
 | `usage_invoice_not_found` | 404 | No invoice is recorded for that month and engine. |
 
-A run's `error_code` is one of these codes, shown to the owner like an error: `routine_model_cli`,
+A run's `error_code` is one of these codes, shown to the owner like an error: `agent_approval_unavailable` (with the `class` in the run's `refused_class`), `routine_model_cli`,
 `routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
 `routine_timed_out`, `routine_precheck_failed` and `routine_precheck_timed_out`; none of them is a reply of the routes.
 A routine's `last_check.error_code` is `routine_precheck_failed`, `routine_precheck_timed_out` or
@@ -1227,6 +1232,11 @@ ended since it was authenticated is `401` `not_logged_in` and ends nothing. Conn
 stay open with a session (an event stream of a conversation, the agent browser's live view) end
 with it, at once or at the latest within seconds.
 
+A session also ends when the server's session policy says so ([install.md](install.md#session-lifetime-and-idle-timeout)):
+once it is older than `session_lifetime` from its creation, or has not been used for `session_idle_timeout`
+(its last use is recorded at most once a minute). It is then `401` like any other unknown session, it is not
+listed, and the connections that stay open with it end. Access tokens are not sessions and ignore the policy.
+
 ### `GET /api/me/sessions`
 
 `200` `{"sessions": [...]}` of the sessions that haven't expired, the current one first, then the
@@ -1694,7 +1704,7 @@ The caller's tokens in the workspace, oldest first, expired ones included, witho
 tokens themselves:
 
 ```json
-{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…", "read_conversations": false, "scope_revision": "…"}]}
+{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…", "read_conversations": false, "audit_read": false, "scope_revision": "…"}]}
 ```
 
 `last_used_at` is updated at most once a minute; `null` if never used.
@@ -1706,6 +1716,12 @@ characters, `expires_at` (RFC 3339, in the future) is optional; without it the t
 doesn't expire. `201` with the token as above plus `"token": "ttp_…"`, shown this once:
 the database keeps only its SHA-256. `400` for a missing name or a bad `expires_at`; `409`
 past 50 tokens per member of a workspace.
+
+The optional boolean `audit_read` defaults to false. A token made with it has the `audit:read`
+scope: it may call [the audit export](#get-apiworkspacesworkspaceauditexport) of its workspace and nothing else (every other route,
+MCP included, answers `403 token_refused`), and it is only for an admin (`403 admin_only` to a
+member; `400 bad_request` together with `read_conversations` or `assistant`). Its scope can't be
+changed afterwards, and it stops working while its owner is not an admin of the workspace.
 
 The optional boolean `read_conversations` defaults to false. When enabled it grants
 [conversation reads over MCP](mcp.md#conversation-reads) for the token owner's
@@ -2304,7 +2320,10 @@ A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", 
 - `next_run_at` is worked out from the calendar when the routine is read: the next time it is due after
   now.
 - `last_run` is the newest run, or `null` before the first. A run is `{"id", "state" ("starting", "running", "done" or
-  "failed"), "conversation_id" (or `null`), "error_code", "note", "started_at", "finished_at"}`.
+  "failed"), "conversation_id" (or `null`), "error_code", "note", "refused_class", "started_at", "finished_at"}`. `refused_class` is `""` or
+  the first of `write`, `destructive`, `external`, `browser` and `computer` whose tool call the run's agent made while nobody was there to
+  approve it ([agent-policy.md](agent-policy.md#approval-classes)); a run that fails after such a refusal has `error_code`
+  `agent_approval_unavailable`, and its `routine_failed` notice has the params `reason` and `class`.
 
 ### `GET /api/workspaces/{workspace}/routines`
 
@@ -2652,6 +2671,30 @@ about, or if it still exists (matched by its id **and** creation time, since ids
 `null` otherwise). An access token's or an invite's name is never resolved. `details` are the
 facts the action declares, never free text.
 
+### `GET /api/workspaces/{workspace}/audit/export`
+
+The workspace's events as NDJSON (`Content-Type: application/x-ndjson`), oldest first, one event
+per line, for a log collector or an archive ([exporting the log](audit.md#exporting-the-log)).
+Callers: an admin's browser session, or an access token with the `audit:read` scope made by an
+admin (`POST …/tokens` with `"audit_read": true`). A member is `403 admin_only`; a token without the
+scope is `403 audit_scope_required`; someone who isn't in the workspace, or a token of another
+workspace, is `404 workspace_not_found`; no login is `401`. The workspace is the one in the path
+that the caller administers.
+
+Query, all optional: `action`, `actor`, `target_type`, `from` and `to` as for the log above, and:
+
+| Parameter | What |
+|---|---|
+| `after` | the `id` of the last event received; the response starts with the next one (0 if omitted) |
+
+`cursor` and `limit` aren't taken here (`400 bad_request`). Each line is an object of the log's
+`events` above, with the same fields. A response holds at most 100 000 events; the trailers
+`X-Audit-Last-Id` (the id to pass as `after`) and `X-Audit-More` (`true` when events remain) come
+after the last line, and a response without them was cut off. Ids only go up, so events recorded
+while a collector pulls are in its next pull and nothing repeats or is skipped. At most 60 exports
+an hour per workspace (`429 audit_export_rate_limited`, `Retry-After`). Each export is recorded as
+`audit_exported` with counts only; a refused request records nothing.
+
 ## Document comments
 
 Comments are available on current Markdown documents in shared spaces. Every request uses
@@ -2925,6 +2968,13 @@ memory: how the web app uploads every file other than Markdown, and the way to s
 large one. `base_version`
 and `message` go in the query (`?base_version=…&message=…`), and any other parameter is
 `400`. Markdown sent this way must be UTF-8, as in JSON. The answers are the same.
+
+**Secrets.** When the workspace's [upload scan](#upload-secret-scanning) is `warn`, the
+reply of a document write that found something carries `secret_findings`, a list of
+`{"kind", "line"}` and nothing else: the file is saved, and the web app tells the person. With
+`block`, the write is `422 upload_secret_found` (`params`: `path`, `kind`, `line` of the first
+finding) and nothing is written. The same applies to the copy route, to the agent's document
+writes and to a CLI working folder's save (which reports the refusal's code for that path).
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/copy`
 
@@ -5847,7 +5897,11 @@ the limits again when it resumes); an entry over a limit stays pending and tries
 again when a place is free (`app_agent_daily_limit`), and when the agent runtime is off or down it
 stays pending too (`app_agent_unavailable`), without using its tries. A person who lost the app or
 the space gets `app_effect_app_access` and nothing is sent; a disabled account is held, as for every
-kind.
+kind. An app whose space the workspace's [agent policy](agent-policy.md#what-is-enforced) denies
+fails its entry with `agent_space_denied` and sends nothing, before the consent and the limits are
+read, and a reply whose space is denied by the time it is to be written is not written; a retry after
+the policy allows the space runs the turn, or writes the reply of the turn already started. A policy
+that can't be read, or none, sends nothing.
 
 #### Payment links
 
@@ -7700,6 +7754,18 @@ one of them left behind is `server_setting_invalid` `combination`, and one the h
 Nothing of this applies before the next start: the server builds its client addresses, provider
 connections, integration traffic and gallery once.
 
+<a id="shorter-retentions-and-sessions"></a>
+**Sessions.** `session_lifetime` (minutes, 60 to 43200, default 43200) and `session_idle_timeout` (minutes, 15 to
+43200, or `off`, the default) are live settings of the sign-in group, changed by the operator only, as the
+retentions are. A batch that makes either shorter (a lifetime lower, an idle timeout lower or turned on from
+`off`; a clear counts by its default) needs the `receipts` of the preview like a shorter retention, with
+`removals` of unit `sessions`: the sessions the change would end (not yet expired, older than the new lifetime
+from their creation, or unused for longer than the new idle timeout; a session may be counted under both).
+Saving ends those sessions in the same transaction, records one `session_policy_changed` audit event per
+setting that changed (`setting`, `from`, `to`; none for a refused request) in place of `server_setting_changed`,
+and applies the new values to the running server at once. A value outside its range is `400`
+`server_setting_invalid` `rejected`.
+
 **Shorter retentions.** A batch whose effective `audit_retention`, `app_deleted_retention` or
 `account_deletion_days` becomes shorter than it is now (`off` counts as the longest, a clear counts by
 its default, and every one of the three is compared, not only the ones named: a saved value that a
@@ -7822,7 +7888,7 @@ adds to it is refused as before and a deletion is still admitted, though it does
 `receipts` have one entry for every retention (`audit_retention`, `app_deleted_retention`,
 `account_deletion_days`) whose effective value the change makes shorter, named in the body or not (`off`
 is the longest; a clear counts by its default; a retention a host pins is refused, as for a save): a
-`removal` is `{"setting", "unit", "count"}`, what the next cleanup would remove, by counts only and never
+`removal` is `{"setting", "unit", "count"}` (`unit` is also `sessions` for the session policy above), what the next cleanup would remove, by counts only and never
 a name: `audit_events` older than the new value, `app_records` deleted for longer than it (a record whose
 effect is still waiting is counted, since it may be done by then) and `accounts`, which is always `0`:
 an account already waiting for its deletion keeps its date, and only a deletion asked for after the save
@@ -8625,6 +8691,24 @@ without the amount or the engine ([audit log](audit.md)); a refused request reco
 Removes the invoice and answers `204`; `404 usage_invoice_not_found` when there is none (nothing is
 recorded then). Audited the same way, with `cleared` set.
 
+## Upload secret scanning
+
+What a workspace does with a secret found in what is saved to its spaces ([secret-scanning.md](secret-scanning.md)
+lists the kinds and what is not scanned). Both routes are for the workspace's admins, with a browser session (not
+an access token): `403 admin_only` for a member, `403 token_refused` for an access token,
+`404 workspace_not_found` for someone outside the workspace. Replies are never cached.
+
+### `GET /api/workspaces/{workspace}/upload-scan`
+
+`{"mode": "off", "kinds": ["private_key", "aws_access_key", …]}`: `mode` is `off` (the default), `warn` or
+`block`; `kinds` is the closed list of kinds the scan looks for.
+
+### `PUT /api/workspaces/{workspace}/upload-scan`
+
+Body `{"mode": "warn"}`; `400 upload_scan_invalid` for anything but `off`, `warn` or `block`. Answers `200` with the
+reply of the `GET`. A change is audited as `upload_scan_changed` in the same transaction, with the old and the new
+mode ([audit log](audit.md)); saving the mode already set, or a refused request, records nothing.
+
 ## Agent policy
 
 A workspace's agent policy: what its admins deny its agents ([agent-policy.md](agent-policy.md#the-workspace-policy)
@@ -8640,7 +8724,7 @@ parameter, on choosing a model, on every message sent to a conversation, and whe
 an app, a child conversation or an assistant starts a turn
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
 read refuses. The denied spaces are enforced in the tools that take one space
-(`403` `agent_space_denied`, see below) and in a CLI turn's working folder, which leaves them out, and not yet elsewhere.
+(`403` `agent_space_denied`, see below), in an app's `run_agent` turns, in the skills the agent is given and in a CLI turn's working folder, which leaves them out, and not yet elsewhere.
 A [directory group](#agent-policy-groups) can hold a model list of its own, which only narrows the
 workspace's.
 
@@ -8662,8 +8746,9 @@ workspace's.
 
 `approval_classes` are the tool classes whose calls need the conversation owner's approval (`write`, `destructive`,
 `external`, `browser` or `computer`, never `read`); a class that is also in `denied_classes` is denied. The built-in
-agent's chat asks the conversation's owner (`agent_tool_approval`, below); every other surface refuses such a call with
-`agent_approval_unavailable`.
+agent's chat and a CLI turn on the server's own worker ask the conversation's owner (`agent_tool_approval`, below), and a
+paired computer's tools ask through the node approvals (`node_tool_approval_required`), neither skipped by the
+conversation's `allow_all`; every other surface refuses such a call with `agent_approval_unavailable`.
 
 A workspace with no policy answers `version` 0, empty lists, both switches off, `allow_all` `owner_may` and a null
 `updated_at`. `denied_spaces` lists the spaces that still exist with the generation they had when they were denied.
@@ -8736,13 +8821,13 @@ What the policy refuses when an agent acts is answered with these codes, each tr
   nothing. A policy that can't be read is `500` and runs nothing.
 - `403` `agent_approval_unavailable`, with the `class` as a parameter: a tool call whose class is in the policy's
   `approval_classes`, made through a surface that can't ask the owner for approval: `/mcp` with an access token or an
-  assistant's, a CLI turn's tools, a paired computer's tools, a delegated child's `write_doc`, a routine's or an app's
-  conversation, a child conversation a person adopted, and any call the server can't tell is its owner's own interactive chat. The call runs nothing and writes
+  assistant's, a delegated child's `write_doc`, a routine's or an app's conversation (a CLI turn in one included), a child conversation a person adopted, and any call the server can't tell is its owner's own interactive chat. The call runs nothing and writes
   nothing, and nothing waits. `ask_question`, `request_secret` and the `read` class are never refused with it. The built-in
   agent's chat refuses with it too a call whose arguments can't be shown whole to the owner (more than 16 keys, or a
   path or id cut), since such a call can't be asked about.
 - `409` `agent_tool_approval`, with the `class` and the question's `id` as parameters: the call is of a class in the
-  policy's `approval_classes`, made by the built-in agent in its owner's own chat, and the owner has not approved it. The
+  policy's `approval_classes`, made by the built-in agent in its owner's own chat or by a CLI turn on the server's own worker
+  (`/cli-mcp`, the call's result is an error naming this code), and the owner has not approved it. The
   server made (or found) the one question for exactly this call (the arguments are compared as JSON, so key order and
   spacing don't matter, with the generation of every space they name) and ran nothing. The owner's Allow lets the next
   identical call run exactly once: the retry carries no id, and the server finds and claims the row. An answer lives 20
@@ -8763,7 +8848,9 @@ What the policy refuses when an agent acts is answered with these codes, each tr
 - `403` `agent_space_denied`: a tool call that names a shared space the policy denies, after the caller's access to it has been
   checked (a space the caller can't read is `404`), through the same surfaces. The reply carries no space id or name. The call runs
   and writes nothing, and the refusal is counted as `space_denied` in [agent activity](#agent-activity). A person's own space and
-  the web app's own routes are never refused by it.
+  the web app's own routes are never refused by it. The same refusal fails an app's `run_agent` entry ([Agent turns](#agent-turns)).
+  The skills of a denied space are left out of the agent's index, `list_skills` and `read_skill` (a list, so no refusal is counted
+  and `read_skill` answers `404` `skill_not_found`), while the Skills routes for people still list them.
 - `403` `agent_allow_all_denied`: `PATCH …/conversations/{conversation}` with `"cli_permissions": "allow_all"` in a workspace
   whose `allow_all` is `never`.
 - `agent_antigravity_denied` (no HTTP status): not an HTTP status but the `code` of a notice event of a CLI turn, since Antigravity can run

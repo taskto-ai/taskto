@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/skills"
 )
 
@@ -17,7 +19,7 @@ const disabledAt = `2026-01-01T00:00:00.000Z`
 
 func (e *env) ownersSkills(ws, owner int64) (team int64) {
 	e.t.Helper()
-	store := skills.New(e.db, access.New(e.db, nil))
+	store := skills.New(e.db, access.New(e.db, nil)).WithPolicy(agentpolicy.New(e.db))
 	make := func(o skills.Owner, name string) {
 		e.t.Helper()
 		_, err := store.Create(context.Background(), o, owner, skills.Input{
@@ -88,6 +90,17 @@ func losses() []loss {
 			want: func(t *testing.T, carried string) {
 				if strings.Contains(carried, "team-way") || !strings.Contains(carried, "quote (yours)") {
 					t.Errorf("a turn of an owner who left the space carries %q", carried)
+				}
+			},
+		},
+		{
+			name: "the policy denies the space",
+			lose: func(e *env, ws, owner, team int64) {
+				policytest.PutDeniedSpaces(e.t, e.db, agentpolicy.New(e.db), ws, owner, team)
+			},
+			want: func(t *testing.T, carried string) {
+				if strings.Contains(carried, "team-way") || !strings.Contains(carried, "quote (yours)") {
+					t.Errorf("a turn on a space the policy denies carries %q", carried)
 				}
 			},
 		},

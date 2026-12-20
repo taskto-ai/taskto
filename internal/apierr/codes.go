@@ -250,7 +250,9 @@ const (
 	CodeDeskMain           Code = "desk_main"
 	CodeDeskOrderInvalid   Code = "desk_order_invalid"
 
-	CodeAuditTimeInvalid Code = "audit_time_invalid"
+	CodeAuditTimeInvalid       Code = "audit_time_invalid"
+	CodeAuditScopeRequired     Code = "audit_scope_required"
+	CodeAuditExportRateLimited Code = "audit_export_rate_limited"
 
 	CodeAgentPrivateLimit Code = "agent_private_limit"
 
@@ -715,6 +717,9 @@ const (
 	CodeBudgetNoPrices      Code = "budget_no_prices"
 	CodeBudgetCapInvalid    Code = "budget_cap_invalid"
 	CodeBudgetMemberUnknown Code = "budget_member_unknown"
+
+	CodeUploadSecretFound Code = "upload_secret_found"
+	CodeUploadScanInvalid Code = "upload_scan_invalid"
 
 	CodeAgentToolDenied          Code = "agent_tool_denied"
 	CodeAgentApprovalUnavailable Code = "agent_approval_unavailable"

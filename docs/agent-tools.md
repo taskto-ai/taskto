@@ -30,7 +30,8 @@ the question that asks for it. A test lists the flagged tools, so a new one can'
 accident. Every other tool of an approvable class is asked about when the built-in agent calls it in
 its owner's own chat (`409 agent_tool_approval`; [agent-policy.md](agent-policy.md#the-built-in-agents-chat)): it runs
 only on the retry of the identical call after the owner's Allow, exactly once. Through every other surface it is refused
-with `agent_approval_unavailable` while its class needs approval.
+with `agent_approval_unavailable` while its class needs approval, and counts that refusal in the activity view; a routine's
+run also records the class ([agent-policy.md](agent-policy.md#approval-classes)).
 
 What the framework does with a server tool that a crash interrupted is tested against the
 real sidecar (`TestAnInterruptedServerToolIsRunAgainOnlyWhenItIsReadOnly`, `make agent-it`):
@@ -218,6 +219,7 @@ the server.
 A tool that takes one space (`space_id`, or an app or card of that space) is refused with `403 agent_space_denied` when the
 workspace's agent policy denies that shared space, after the person's own access to it has been checked: a space they can't
 read is still `404`. The refusal runs and writes nothing and names no space ([agent-policy.md](agent-policy.md#what-is-enforced)).
+`list_skills` and `read_skill` leave out the skills of a denied space instead of refusing.
 
 ### Building a public form
 

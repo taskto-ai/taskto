@@ -1616,6 +1616,7 @@ export type DocEntry = {
 export type DocResult = {
   commit: string
   doc?: DocEntry
+  secret_findings?: SecretscanFinding[]
 }
 
 export type DoccommentsComment = {
@@ -2457,6 +2458,7 @@ export type RoutineRun = {
   conversation_id: number | null
   error_code: string
   note: string
+  refused_class: string
   started_at: string
   finished_at: string | null
 }
@@ -2602,6 +2604,11 @@ export type SearchResult = {
 export type SearchSegment = {
   text: string
   match?: boolean
+}
+
+export type SecretscanFinding = {
+  kind: string
+  line: number
 }
 
 export type SendReply = {
@@ -2920,6 +2927,7 @@ export type Token = {
   expires_at: string | null
   last_used_at: string | null
   read_conversations: boolean
+  audit_read: boolean
   scope_revision: string
 }
 
@@ -2932,6 +2940,7 @@ export type TokenCreated = {
   expires_at: string | null
   last_used_at: string | null
   read_conversations: boolean
+  audit_read: boolean
   scope_revision: string
   token: string
 }
@@ -3028,6 +3037,11 @@ export type UpdatestatusStatus = {
   requests: UpdatestatusRequests | null
   looked?: string
   available: UpdatestatusAvailable | null
+}
+
+export type UploadScanSetting = {
+  mode: string
+  kinds: string[] | null
 }
 
 export type UsageEstimate = {

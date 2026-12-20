@@ -77,9 +77,10 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `account_purged` | the grace period ended and the account was deleted for good | each of the account's workspaces | user (the account, deleted) | how many of each the purge deleted: `private_spaces`, `conversations`, `access_grants` (access tokens), `cli_accounts`, `push_subscriptions`, `documents_anonymized` (commits whose author was replaced), `mentions_anonymized` (comments changed), `uploads_removed` (unfinished uploads); a purge that took several tries counts what each did, once: the rewriting and the uploads are done before the account's transaction, and their counts are kept with the work (an upload's in the transaction that deletes it, a space's before its rewrite is journaled), and `cleanups_pending` (steps still to do when the account went: the providers file's rewriting, and those that wait for the agent runtime or the CLI workers to be on). No name and no address |
 | `member_disabled`, `member_enabled` | an admin switches a member's account off or on (one already in that state records nothing) | the workspace the admin asked in | user | `logins_ended` on a disable: the sessions it signed out |
 | `member_removed` | an admin removes a member | the workspace | user | `role`; `org_admin` (true when an org admin did it); the tokens and shared-space seats that go with it are events of their own (see below) |
-| `access_token_created`, `access_token_revoked` | a member makes or revokes their own token | the token's | access token | `expires` and `read_conversations` on creation, `cascade` on one revoked by a member's removal |
+| `access_token_created`, `access_token_revoked` | a member makes or revokes their own token | the token's | access token | `expires`, `read_conversations` and `audit_read` (a flag, only when the token has the `audit:read` scope) on creation, `cascade` on one revoked by a member's removal |
 | `access_token_scope_changed` | the owner changes conversation access over MCP | the token's | access token | `read_conversations` |
 | `access_token_used` | a token authenticates a request, at most once a minute (the cadence of the token's `last_used_at`), through the REST API or MCP | the token's | access token | |
+| `audit_exported` | an admin, or a token with the `audit:read` scope, exports the workspace's log ([API](api.md#get-apiworkspacesworkspaceauditexport)); recorded before the first line is sent, never for a request that was refused or rate-limited | the workspace | workspace | `events` (how many lines the response holds), `first_at` and `last_at` (the times of the earliest and latest of them, absent when there are none), `more` (a flag: the cap left events for the next request) and `via` (`session` or `token`); never the filters, an address, a name or the events themselves |
 | `space_created` | an admin makes a shared space | the space's | space | |
 | `space_updated` | rename, archive, offline downloads | the space's | space | `fields`, and the new `archived` and `offline_downloads` |
 | `space_member_added`, `space_member_role_changed`, `space_member_removed` | a shared space's members | the space's | space | `user_id`, `role`, or `from` and `to`; `cascade` on one removed with the member |
@@ -100,6 +101,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `gallery_reviewed` | an operator approves or refuses another member’s submission for offline signing | the submission’s workspace | workspace | `submission` (review ID) and `decision` (`approved` or `refused`), with no package or feedback |
 | `app_gallery_refreshed` | an operator presses Refresh on the app gallery and the server stores the result (a new catalog, or the same one again, which notes only the time of the fetch); one event per refresh that succeeded, none for one refused (not the operator, no gallery, one already running) or one that failed (a bad signature, an older or expired catalog, an app that fails its checks, an unreachable gallery) | the workspace they asked in | workspace | `sequence`: the stored catalog's sequence number |
 | `server_setting_changed` | the server's operator saves or clears a setting of the server on the settings screen (`PATCH /api/workspaces/{workspace}/server-settings`, which calls `Apply` in `internal/serversettings`, or `ApplyProven` inside the operator's re-authentication for a guarded setting); one event per setting that changed, none for a value saved again unchanged or for a request refused (not the operator or a disabled one, a setting the screen can't change or the host pins, a value that would stop the server at startup) | the setup workspace, whatever workspace the request named | workspace | `setting` (its name), `sealed` (true for a secret), and for a guarded network setting `widened` (true when it needed a typed confirmation because it reached or trusted more than before). For a setting whose values are numbers, sizes or words of a fixed list (a port, a retention, a mode), also `from` and `to`, the value a start would use before and after, which the schema limits to letters, digits, dots, dashes and underscores. A setting that holds text a person types (an address, a URL, a host) and a secret record only that they changed |
+| `session_policy_changed` | the server's operator saves or clears `session_lifetime` or `session_idle_timeout` on the settings screen (the same route as `server_setting_changed`, which these two settings never record); one event per setting that changed, in the same transaction that ends the sessions the new value cuts off, none for a value saved again unchanged or for a request refused (not the operator, a lowering without the receipt of its preview, a value out of range, a setting the host pins) | the setup workspace, whatever workspace the request named | workspace | `setting` (its name), `from` and `to`, the value a start would use before and after, in minutes or `off`; never a session, a person or a count |
 | `managed_oauth_credential_set`, `managed_oauth_credential_cleared` | the server's operator sets, replaces or removes the credential this server sends to the managed Google sign-in broker ([the broker](oauth-broker.md)); one event per request that changed it, none for one refused (not the operator, an access token, a bad value) | the setup workspace, whatever workspace the request named | workspace | none: the value is never recorded |
 | `shared_cli_account_created`, `_updated`, `_removed` | a workspace's shared CLI account | the workspace | account | `cli`, `base_host`, `fields`, `api_key_set` or `api_key_changed`; `members_signed_out` on removal |
 | `cli_account_connected`, `cli_account_disconnected` | a person imports an OpenCode key into one of their own accounts and it is confirmed (or a check finds a credential the server had no record of), or signs an Antigravity account in (its login code accepted and the CLI signed in, or a check that finds it signed in again after it needed a new login), or disconnects either account (OpenCode also with no record of it, which removes what an unconfirmed import left; a disconnect of an Antigravity account that was not connected records nothing); personal events | | user (the person) | `cli` (`opencode` or `antigravity`), `slot` (the account number, 1 to 9). Never the key; an import that was refused or unconfirmed records nothing |
@@ -146,6 +148,7 @@ millisecond could not be told apart, which needs a delete and a create within a 
 | `usage_budget_changed` | a workspace admin sets or removes a person's monthly spending cap, or the workspace's default cap ([budgets](budgets.md)) | the workspace | the person, or the workspace for the default | `workspace_default` (a flag), `currency`, `cleared` (a flag), `unlimited` (a flag: the person was exempted from the default); never an amount |
 | `usage_group_budget_changed` | a workspace admin sets or removes the monthly spending cap of a SCIM directory group ([budgets](budgets.md#group-caps)) | the workspace | the SCIM group | `currency`, `cleared` (a flag); never an amount or the group's name |
 | `usage_invoice_changed` | a workspace admin records, changes or removes what a provider invoiced for a month and engine ([API](api.md#provider-invoices)): a figure to compare with the estimate, never read by a spending cap | the workspace | workspace | `month`, `currency`, `cleared` (a flag); never an amount or an engine |
+| `upload_scan_changed` | a workspace admin changes what the workspace does with a secret found in an upload: `off`, `warn` or `block` ([API](api.md#upload-secret-scanning)); saving the mode it already has records nothing | the workspace | workspace | `from` and `to` (`off`, `warn` or `block`); never a finding, a kind of secret, a path or a value |
 | `usage_prices_changed` | a workspace admin saves a new version of the model price table ([API](api.md#model-price-table-and-estimated-cost)): it changes the estimated cost shown for the usage from that day on, never what is recorded | the workspace | workspace | `version`, `currency`, `models` (how many), `effective_from` (a day); never an engine, a model or a price |
 | `organization_created` | the server's operator makes the server's organization ([API](api.md#organization)); a second one is refused and records nothing | the setup workspace | organization | nothing |
 | `organization_workspace_added`, `organization_workspace_removed` | the operator puts a workspace into the organization or takes it out; doing it when it already is (or isn't) records nothing, and it changes no member's access | the workspace added or removed | organization | nothing |
@@ -222,7 +225,42 @@ what kind of object it was done to and by time, and page back through the events
   event's details). A name changed since the event shows as it is now.
 - **Pages.** Newest first, 50 events to a page (at most 200), by a cursor that holds the time and
   id of the last event, so events recorded while someone pages don't shift the pages.
-- **Reading is not recorded.** Looking at the log makes no event.
+- **Reading is not recorded.** Looking at the log makes no event. Exporting it is (below).
+
+## Exporting the log
+
+For a log collector (a SIEM) or an archive, an admin pulls the workspace's events as NDJSON, one
+event per line, instead of paging the JSON view: `GET /api/workspaces/{workspace}/audit/export`
+([API](api.md#get-apiworkspacesworkspaceauditexport)). Each line is the object the settings tab
+reads, with the same fields and the same filters (`from`, `to`, `action`, `actor`,
+`target_type`), oldest first.
+
+- **Who may.** An admin of the workspace in a browser session, or an access token with the
+  `audit:read` scope. An admin makes that token in **Settings → Access tokens** ("Export the audit
+  log"); a member can't make one, it holds no other scope (it is refused on every other route,
+  MCP included, and a token that can do those things can't hold it), and it stops working when its
+  owner is no longer an admin of the workspace or is disabled. A token without the scope gets
+  `403 audit_scope_required`; a member, `403 admin_only`; someone outside the workspace, or a
+  token of another workspace, `404 workspace_not_found`.
+- **Only the workspace's events.** It reads through `audit.ListWorkspace`'s rules (the workspace
+  the caller administers, from their membership) and has nothing a workspace admin can't read in
+  the app. The names in a line are the ones the in-app log gives, read when the export runs.
+- **Resuming.** Every line has the event's `id`; ids only go up, so a collector keeps the last one
+  it stored and asks for `after=<id>`. Events recorded while it runs get higher ids and are in the
+  next pull, never in the middle of one, so nothing repeats and nothing is skipped. The sweep of
+  old events can remove events a collector hasn't pulled yet: pull more often than the retention.
+- **Size and rate.** One response holds at most 100 000 events. When there are more the trailer
+  `X-Audit-More` is `true` and `X-Audit-Last-Id` is the id to continue after. A response without
+  the trailers was cut off: resume after the last line it delivered. A workspace may export 60 times
+  an hour (`429 audit_export_rate_limited`, with `Retry-After`).
+- **Recorded.** Each export is an `audit_exported` event with counts only, written before the
+  first line is sent; it is in the next pull. A refused request records nothing.
+- **Forwarding to a SIEM.** Run a small job on a timer that calls the route with the token, keeps
+  the last id it received, and posts the lines to the collector (for example
+  `curl -sS -H "Authorization: Bearer $TOKEN" "$URL/api/workspaces/1/audit/export?after=$LAST"`
+  and the `X-Audit-Last-Id` trailer, or the `id` of the last line). Keep the token in the job's
+  secret store; revoke it in the settings tab when the job is retired. taskto.ai pushes nothing to
+  a third party itself.
 
 ## Deleted accounts
 
@@ -281,8 +319,9 @@ then every hour, in small batches. The default is **365 days**. The operator set
 | `-audit-retention` | `TASKTO_AUDIT_RETENTION` | `audit_retention` | `365` |
 
 A number of days from 1 to 36500, or `off` to stop deleting events by age. (`off` doesn't keep
-the events of a workspace that is deleted: they go with it.) Backups contain the log like the rest of
-the database.
+the events of a workspace that is deleted: they go with it, by the schema's cascade; no code deletes a
+workspace today.) Backups contain the log like the rest of the database. What the server keeps in its
+other tables, and how each is deleted, is in [data-retention.md](data-retention.md).
 
 The server's operator can also change it on the Server screen or through the server settings API, unless the host pins it, and it applies without
 a restart. A change that makes it **shorter** (`off` is the longest) removes events at the next sweep, so
