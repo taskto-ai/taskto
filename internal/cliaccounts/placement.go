@@ -161,7 +161,11 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 }
 
 func withoutServerIDs(list []cliworker.PermissionRequest) []cliworker.PermissionRequest {
-	return slices.DeleteFunc(list, func(q cliworker.PermissionRequest) bool { return isApprovalID(q.ID) || toolapproval.IsID(q.ID) })
+	list = slices.DeleteFunc(list, func(q cliworker.PermissionRequest) bool { return isApprovalID(q.ID) || toolapproval.IsID(q.ID) })
+	for i := range list {
+		list[i].Class, list[i].ExpiresAt = "", nil
+	}
+	return list
 }
 
 func (s *Service) workerQuestions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error) {

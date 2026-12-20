@@ -125,3 +125,9 @@ test('the approval card is translated into Brazilian Portuguese', async () => {
   expect(screen.getByRole('button', { name: 'Permitir esta chamada' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Negar' })).toBeTruthy()
 })
+
+test('a coding agent question that carries a class is never shown as an admin approval', () => {
+  show(approval({ id: 'q1', class: 'write', expires_at: new Date(Date.now() - 60_000).toISOString() }))
+  expect(screen.queryByText(/set by your admin/)).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Your approval is needed for write_doc' })).toBeNull()
+})
