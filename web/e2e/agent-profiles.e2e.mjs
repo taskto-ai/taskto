@@ -593,6 +593,31 @@ scenario(
 )
 
 scenario(
+  'the first message offers only skills selected by the draft agent',
+  async (s) => {
+    const { member, rate } = await fixtures(s)
+    const profile = await api(member, 'POST', `${personal}/agents`, draft('draft-sales', [rate]))
+    const page = await member.newPage()
+    await page.goto('/w/1/conversations')
+    await button(page, 'Choose an agent, currently Standard assistant').click()
+    await button(page, profile.title).click()
+    const composer = page.getByRole('combobox', { name: 'Message' })
+    await composer.fill('/')
+    const options = page.getByRole('listbox', { name: 'Skills' }).getByRole('option')
+    await options.first().waitFor()
+    assert.equal(await options.count(), 1)
+    assert.match(await options.first().textContent(), /\/sales-rate/)
+    await options.first().click()
+    await page.waitForFunction(
+      (box) => box.value.trim() === 'Use the sales-rate skill.',
+      await composer.elementHandle(),
+    )
+    await page.close()
+  },
+  scripted,
+)
+
+scenario(
   'all and selected skills follow the current skill contents and team access',
   async (s) => {
     const { admin, member, team, user, tone, rate, terms } = await fixtures(s)
