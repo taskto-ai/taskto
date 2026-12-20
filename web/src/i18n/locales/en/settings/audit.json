@@ -195,7 +195,9 @@
         "scim_group_mapped": "Group mapping changed",
         "scim_group_applied": "Group memberships applied",
         "legal_hold_placed": "Legal hold placed",
-        "legal_hold_released": "Legal hold released"
+        "legal_hold_released": "Legal hold released",
+        "space_deletion_requested": "Shared space deletion requested",
+        "space_deletion_cancelled": "Shared space deletion cancelled"
       },
       "targets": {
         "user": "Member",

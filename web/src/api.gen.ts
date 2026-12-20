@@ -2847,6 +2847,19 @@ export type SpaceAccessRequestList = {
   requests: SpaceAccessRequest[]
 }
 
+export type SpaceDeletion = {
+  id: number
+  space_id: number
+  space_generation: number
+  state: string
+  was_archived: boolean
+  requested_at: string
+  requested_by: SpacedeletionPerson | null
+  purge_after: string
+  cancelled_at: string | null
+  cancelled_by: SpacedeletionPerson | null
+}
+
 export type SpaceIntegration = {
   id: number
   name: string
@@ -2854,6 +2867,11 @@ export type SpaceIntegration = {
   kind: string
   provider?: string
   status: string
+}
+
+export type SpacedeletionPerson = {
+  id: number
+  name: string
 }
 
 export type SpeechAPIReply = {

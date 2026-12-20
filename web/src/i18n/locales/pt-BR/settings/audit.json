@@ -196,7 +196,9 @@
         "scim_group_mapped": "Mapeamento de grupo alterado",
         "scim_group_applied": "Participações de grupo aplicadas",
         "legal_hold_placed": "Retenção legal aplicada",
-        "legal_hold_released": "Retenção legal liberada"
+        "legal_hold_released": "Retenção legal liberada",
+        "space_deletion_requested": "Exclusão de espaço compartilhado solicitada",
+        "space_deletion_cancelled": "Exclusão de espaço compartilhado cancelada"
       },
       "targets": {
         "user": "Membro",

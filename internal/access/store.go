@@ -72,6 +72,15 @@ func (c *Checker) updateShared(ctx context.Context, workspaceID, spaceID int64, 
 		}
 	}
 	return c.write(ctx, func(tx *sql.Tx) error {
+		if archived != nil && !*archived {
+			locked, err := deletionPending(ctx, tx, spaceID)
+			if err != nil {
+				return err
+			}
+			if locked {
+				return errDeletionPending
+			}
+		}
 		res, err := tx.ExecContext(ctx, `
 			UPDATE spaces SET
 				name = coalesce(?, name),
@@ -86,16 +95,9 @@ func (c *Checker) updateShared(ctx context.Context, workspaceID, spaceID int64, 
 		if err := mustAffect(res, ErrNotFound); err != nil {
 			return err
 		}
-		if archived != nil && *archived {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM space_access_requests WHERE space_id = ?`, spaceID); err != nil {
-				return err
-			}
-		}
 		if archived != nil {
-			for _, h := range c.archiveHooks {
-				if err := h(ctx, tx, spaceID); err != nil {
-					return err
-				}
+			if err := c.archiveChanged(ctx, tx, spaceID, *archived); err != nil {
+				return err
 			}
 		}
 		details := audit.Details{}
@@ -113,6 +115,45 @@ func (c *Checker) updateShared(ctx context.Context, workspaceID, spaceID int64, 
 		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Action: audit.SpaceUpdated,
 			TargetType: audit.TargetSpace, Target: spaceID, Details: details})
 	})
+}
+
+var errDeletionPending = errors.New("a deletion of this space is requested: cancel it before the space is restored")
+
+func deletionPending(ctx context.Context, q Querier, spaceID int64) (bool, error) {
+	var pending bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM space_deletions d JOIN spaces s ON s.id = d.space_id AND s.generation = d.space_generation
+		WHERE d.space_id = ? AND d.state = 'requested')`, spaceID).Scan(&pending)
+	return pending, err
+}
+
+func (c *Checker) archiveChanged(ctx context.Context, tx *sql.Tx, spaceID int64, archived bool) error {
+	if archived {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM space_access_requests WHERE space_id = ?`, spaceID); err != nil {
+			return err
+		}
+	}
+	for _, h := range c.archiveHooks {
+		if err := h(ctx, tx, spaceID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Checker) SetArchivedTx(ctx context.Context, tx *sql.Tx, workspaceID, spaceID int64, archived bool) error {
+	archivedAt := ""
+	if archived {
+		archivedAt = time.Now().UTC().Format(timeFormat)
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE spaces SET archived_at = CASE WHEN ? = '' THEN NULL ELSE coalesce(archived_at, ?) END
+		WHERE id = ? AND workspace_id = ? AND kind = 'shared'`, archivedAt, archivedAt, spaceID, workspaceID)
+	if err != nil {
+		return err
+	}
+	if err := mustAffect(res, ErrNotFound); err != nil {
+		return err
+	}
+	return c.archiveChanged(ctx, tx, spaceID, archived)
 }
 
 func (c *Checker) members(ctx context.Context, spaceID int64) ([]Member, error) {

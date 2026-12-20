@@ -242,6 +242,8 @@ func (c *Checker) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceNotMember, err.Error())
 	case errors.Is(err, errMemberNotFound):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeSpaceMemberNotFound, err.Error())
+	case errors.Is(err, errDeletionPending):
+		apierr.Write(w, http.StatusConflict, apierr.CodeSpaceDeletionLocked, err.Error())
 	case errors.Is(err, errAlreadyMember):
 		apierr.Write(w, http.StatusConflict, apierr.CodeSpaceAlreadyMember, err.Error())
 	default:

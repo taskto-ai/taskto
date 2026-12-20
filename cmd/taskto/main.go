@@ -643,7 +643,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	liveConsumers := serversettings.Consumers{Dictation: dictationSvc, Speech: speechSvc}
 	settings.ResumeSaved(ctx, liveConsumers)
 	handler, err := server.New(version, sqlDB, server.Options{
-		PublishReady: func(svc *publish.Service) { maintenance.run(svc.Maintain); maintenance.run(svc.MaintainDomains) },
+		SpaceDeleteGrace: cfg.SpaceDeletionGrace(),
+		PublishReady:     func(svc *publish.Service) { maintenance.run(svc.Maintain); maintenance.run(svc.MaintainDomains) },
 		AccountsReady: func(svc *auth.Service) {
 			accounts = svc
 			svc.SetDeletionScheduler(deletions)

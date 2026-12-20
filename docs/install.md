@@ -1460,6 +1460,20 @@ logs how many records it removed. What it does and doesn't touch:
 Deleted records are not counted against [storage quotas](quotas.md), which count files, photos
 and the knowledge base: the window is what bounds them.
 
+## Deleting a shared space
+
+A workspace admin can ask to delete a shared space ([API](api.md#deleting-a-shared-space)), after typing the space's
+name and proving their password again. The request archives the space at once (read-only for everyone, agents included) and
+keeps it for a **grace period**, 30 days unless you set `-space-deletion-days` (`TASKTO_SPACE_DELETION_DAYS`,
+`space_deletion_days`, 1 to 365; read at start, so a change needs a restart, and one pending request keeps the date it was
+given). An admin can cancel until then, which restores the space as it was before the request. A legal hold in force on the
+space refuses the request.
+
+This release records the request and its date and removes nothing: the purge that deletes the space's files, index, boards,
+apps and records comes in a later release. That purge will start only after the grace period, never under a legal hold, and
+only once a backup that finished **after** the request has succeeded. Set up the [backup schedule](#backups) before an
+admin needs this: with none, the purge will wait and the admin page will say why.
+
 ## Backups
 
 `taskto backup` writes a snapshot of the data directory. It runs while the server does:
