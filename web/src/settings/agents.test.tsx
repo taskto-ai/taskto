@@ -91,7 +91,14 @@ test.each(['en', 'pt-BR'])('all five starters preview in %s and cancel without w
       ['sales-assistant', 'customer-support', 'hr-assistant', 'project-manager', 'personal-assistant'][index],
     )
     expect(field(t('settings.agents.description')).value).toBeTruthy()
-    expect(field(t('settings.skills.fields.body')).value.length).toBeGreaterThan(150)
+    const guidance = field(t('settings.skills.fields.body')).value
+    expect(guidance.length).toBeGreaterThan(150)
+    if (key === 'sales') {
+      expect(guidance).toContain(
+        locale === 'en' ? 'What is the unit price and currency?' : 'Qual é o preço unitário e em qual moeda?',
+      )
+      expect(guidance).toContain(locale === 'en' ? 'wait for the answer' : 'aguarde a resposta')
+    }
     expect(screen.getByRole('radio', { checked: true })).toBeTruthy()
     expect(screen.getByRole('option', { selected: true }).textContent).toBe(t('settings.agents.all'))
     click(t('settings.skills.preview'))
