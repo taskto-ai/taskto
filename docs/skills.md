@@ -87,6 +87,14 @@ now?": the enabled skills of the workspace, of every shared space the person can
 moment (asked of the access checker, never worked out apart from it), and the person's own.
 Someone who is not a member of the workspace, or whose account is disabled, gets none.
 
+For a conversation, the picker, prompt index, `list_skills` and `read_skill` also apply
+the saved selection after resolving name conflicts. An empty selection leaves only valid
+folder pins. A viewer alone keeps ordinary tools available but hides skills, even in a
+standard chat. Listing returns no skills and direct reads return `skill_not_found`.
+A participant disables the owner's tools altogether. After the last participant leaves,
+the picker can stay empty until an owner turn confirms that participant work has settled.
+The owner's private turn can then use the current eligible skills again.
+
 ## How the agent uses skills
 
 The prompt carries an **index**, and the instructions are read on demand: a person can have many

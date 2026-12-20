@@ -869,3 +869,28 @@ func TestAConversationWithoutAModelAcceptsAModelChoice(t *testing.T) {
 		t.Fatalf("the model is %+v after the choice, want backup", e.rt.models[id])
 	}
 }
+
+func TestContinueModelsOfferOnlyWhatTheFilterKeepsAndAFailingFilterIsAServerError(t *testing.T) {
+	e := newEnv(t, false)
+	owner, ws := e.setup()
+	c := owner.create(ws, nil)
+	listing := path(ws, fmt.Sprintf("/%d/continue-models", c.ID))
+	var asked []Principal
+	fail := false
+	e.svc.SetModelFilter(func(_ context.Context, workspace, user int64, choices []providers.Choice) ([]providers.Choice, error) {
+		asked = append(asked, Principal{Workspace: workspace, User: user})
+		if fail {
+			return nil, errors.New("policy unreadable")
+		}
+		return choices[:1], nil
+	})
+	got := decode[ContinueModels](t, owner.expect(http.StatusOK, http.MethodGet, listing, nil)).Providers
+	if len(got) != 1 || got[0].Provider != e.runnable[0].Provider {
+		t.Fatalf("listed %+v, want only the first provider", got)
+	}
+	if len(asked) != 1 || asked[0].Workspace != ws || asked[0].User != c.Owner.ID {
+		t.Fatalf("filter asked %+v", asked)
+	}
+	fail = true
+	owner.expect(http.StatusInternalServerError, http.MethodGet, listing, nil)
+}
