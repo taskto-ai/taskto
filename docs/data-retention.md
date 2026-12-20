@@ -44,14 +44,19 @@ change.
   every shared space (`internal/knowledge/rewrite.go`, `AnonymizeAuthorsNoting`); what they wrote stays.
   A document deleted from a shared space stays in its history until an admin removes old versions
   (`internal/knowledge/http.go`, recorded as `document_versions_removed`). Large files kept outside git
-  (Git LFS objects in a space's `.git/lfs/objects/`) after such a rewrite: unverified.
+  (Git LFS objects in a space's `.git/lfs/objects/`) are kept only for the files the current tree still
+  points to: every change that commits collects the others (`internal/knowledge/large.go` `gc`), so a
+  replaced, deleted or rewritten file leaves no bytes there, after a removal of old versions and after the
+  purge's rewrite too (`TestLargeFilesKeepOnlyTheCurrentBytesThroughHistoryRewrites`).
 - **The agent runtime's database.** A conversation's transcript is in `<data>/agent/agent.db`, not in
   the tables below. The purge and the trash expiry retire the conversation and have the runtime purge
   it (`internal/conversations/purge.go`, `internal/conversations/expiry.go`); deleted data there is
   overwritten (`secure_delete`) and the log emptied ([install.md](install.md#privacy-and-account-deletion)).
 - **The search index.** The index tables below follow their sources in the same transaction or by the
-  sync of their file. That a purged or removed document leaves no snippet or vector in the index, in the
-  vector cache in memory, or after a history rewrite: unverified, no test proves it.
+  sync of their file. The index is built from the current text of each document (`internal/search/sync.go`
+  reads the file at the head, never its history), so a rewrite of history, which changes no current text,
+  has nothing to remove from it, and a removed document's rows, snippets and chunks go with it when its
+  file syncs.
 - **Files outside the database.** A private space's directory is removed by the purge. The files of an
   app's removed records and the photos no row knows are removed by a later sweep, within a day
   ([install.md](install.md#deleted-records-of-apps)). A paired computer's folders and the CLI worker's
@@ -70,16 +75,22 @@ These are facts of the code today, kept here so a privacy notice does not promis
 1. **No code deletes a workspace or a shared space.** There is no route or command that does; the cascades in
    the schema show what would go, and the `workspace` and `space` rows say so. The audit log's note that
    events go with a deleted workspace ([audit.md](audit.md#retention)) is the schema's rule only.
-2. **Agent usage is pruned when the next usage is recorded.** `agent_usage_daily` and `agent_usage_turns`
-   rows older than 400 days are deleted in `recordTxAt` (`internal/usage/usage.go`) only when that same
-   person's next usage is written, so an inactive person's old rows stay until then or until the purge.
+2. **Agent usage is pruned on a schedule and when the next usage is recorded.** `agent_usage_daily` and
+   `agent_usage_turns` rows older than 400 days are removed hourly in batches (`internal/usage/retain.go`,
+   started by `cmd/taskto`), whether or not their person records anything more; recording still prunes that
+   person's own old rows (`recordTxAt` in `internal/usage/usage.go`).
 3. **Removing a paired computer keeps most of its rows.** It sets `removed_at` (`internal/nodes/service.go`); triggers end
    the computer's turns, waits and jobs and delete its folders and health check, but the `nodes`, `node_turns`, `node_waits`
-   and `node_jobs` rows stay (jobs for 30 days after they end) until the account purge.
-4. **Some expired rows are not swept.** An accepted or expired invitation (`invites`) and a reset link nobody used
-   (`password_resets`) have no sweep; they go with the workspace, the account, or a new reset.
-5. **Unverified rows:** whether revoking a `collection_links` row deletes it or only sets `revoked_at`, and
-   whether anything deletes `integration_shared_secrets` (keyed fingerprints, no secret).
+   and `node_jobs` rows stay (jobs for 30 days after they end) until the account purge. A removed computer's row is also
+   what refuses its old credential, so removing the rows needs a rule of its own; that is a separate change.
+4. **Ended invitations and reset links are swept.** An accepted or expired invitation (`invites`) and an expired
+   reset link (`password_resets`) are removed hourly in batches, 30 days after they ended
+   (`internal/auth/ended.go`, started by `cmd/taskto`); a revoked invitation and a used reset link are
+   deleted when that happens.
+5. **A revoked collection link keeps its row.** Revoking sets `revoked_at` and `revoked_by` and clears the
+   sealed token (`internal/publish/collections.go`); the row, with its title, filter and view count, stays
+   until its collection or space is removed. `integration_shared_secrets` is never deleted by any code: its
+   rows are keyed fingerprints that must never be forgotten, so it is kept for ever.
 
 ## The inventory
 
@@ -135,7 +146,7 @@ The purge removes the account (`DELETE FROM users` in `internal/accountdeletion/
 | `notification_email_settings` | a person's digest hour and time zone | cascade from the account and the workspace. Schema: `internal/db/migrations/0040_notification_email.sql`. |
 | `notification_email_verification` | the address a person confirmed for notification mail and its link hash | cascade from the account. Schema: `internal/db/migrations/0040_notification_email.sql`. |
 | `organization_admins` | who administers the server's organization (granter cleared) | `internal/auth/organization.go`; cascade from the account and the organization. Schema: `internal/db/migrations/0312_organizations.sql`. |
-| `password_resets` | reset links (hashed) and who made them | `internal/auth/passwords.go` when used or when sign-ins end, `internal/auth/mailer.go` when replaced; an expired one that was never used is not swept (no sweep found); cascade from the account. Schema: `internal/db/migrations/0019_password_resets.sql`. |
+| `password_resets` | reset links (hashed) and who made them | `internal/auth/passwords.go` when used or when sign-ins end, `internal/auth/mailer.go` when replaced; an expired one is swept 30 days after it ended by `internal/auth/ended.go`; cascade from the account. Schema: `internal/db/migrations/0019_password_resets.sql`. |
 | `personal_keys` | a person's own provider keys for a workspace, sealed | `internal/vault/vault.go`; cascade from the membership. Schema: `internal/db/migrations/0211_personal_keys.sql`. |
 | `profile_pictures` | a person's profile picture | `internal/auth/picture.go`; cascade from the account. Schema: `internal/db/migrations/0149_profile_pictures.sql`. |
 | `provider_accounts` | model provider accounts, a person's or a workspace's (the API key is sealed) | `internal/providers/store.go` on delete; cascade from the account and the workspace; the agent runtime's providers file is rewritten by the purge (see below). Schema: `internal/db/migrations/0004_provider_accounts.sql`. |
@@ -205,7 +216,7 @@ A private space is deleted by its owner's purge; a shared space is never deleted
 | `card_labels` | labels on cards | `internal/boards/store.go`; cascade from the card. Schema: `internal/db/migrations/0037_card_due_labels.sql`. |
 | `card_links` | links from a card to a conversation or document | `internal/boards/store.go`; cascade from the card. Schema: `internal/db/migrations/0005_boards.sql`. |
 | `cards` | cards: title, body, assignee (assignee cleared with the account, author cleared) | cascade from the board. Schema: `internal/db/migrations/0005_boards.sql`. |
-| `collection_links` | public links to a record collection (token stored hashed and sealed; creator cleared) | cascade from the collection and the space; whether revoking deletes the row or only sets `revoked_at` is unverified. Schema: `internal/db/migrations/0154_collection_links.sql`. |
+| `collection_links` | public links to a record collection (token stored hashed and sealed; creator cleared) | revoking keeps the row, with `revoked_at` set and the sealed token cleared (`internal/publish/collections.go`); cascade from the collection and the space. Schema: `internal/db/migrations/0154_collection_links.sql`. |
 | `document_comments` | comments on documents (author cleared with the account) | cascade from the thread. Schema: `internal/db/migrations/0135_document_comments.sql`. |
 | `document_pins` | pinned documents of a space | `internal/docpins/pins.go`; cascade from the space. Schema: `internal/db/migrations/0137_document_pins.sql`. |
 | `document_removals` | a log of removed document paths, which ends published links | cascade from the space. Schema: `internal/db/migrations/0080_publications.sql`. |
@@ -243,7 +254,7 @@ Settings and records of a workspace. No code deletes a workspace, so these go on
 | `integration_mailbox_refusals` | a mailbox poll refusal marker | `internal/integrations/mailbox_notice.go` and `internal/integrations/messages_poll.go`; cascade from the integration. Schema: `internal/db/migrations/0107_mailbox_refusals.sql`. |
 | `integration_secrets` | an integration's sealed credentials | `internal/integrations/store.go`; cascade from the integration. Schema: `internal/db/migrations/0081_integration_secret_names.sql`. |
 | `integrations` | a workspace's connections to outside providers | `internal/integrations/store.go` on an admin's delete; cascade from the workspace. Schema: `internal/db/migrations/0047_integrations.sql`. |
-| `invites` | invitations (the invitee's email address, role) | `internal/auth/store.go` on revoke, `internal/auth/organization_admin.go`, and the purge removes those to the deleted address in `internal/accountdeletion/accountdeletion.go`; an accepted or expired one is not swept (no sweep found); cascade from the workspace. Schema: `internal/db/migrations/0002_accounts.sql`. |
+| `invites` | invitations (the invitee's email address, role) | `internal/auth/store.go` on revoke, `internal/auth/organization_admin.go`, and the purge removes those to the deleted address in `internal/accountdeletion/accountdeletion.go`; an accepted or expired one is swept 30 days after it ended by `internal/auth/ended.go`; cascade from the workspace. Schema: `internal/db/migrations/0002_accounts.sql`. |
 | `legal_holds` | legal holds on a shared space or an audit-log range, with a short label; never deleted by a sweep, a released hold stays as a ledger row | `internal/legalholds/holds.go` places and releases, never deletes; cascade from the workspace; the admins who placed or released it are cleared by the account purge. Schema: `internal/db/migrations/0350_legal_holds.sql`. |
 | `organization_workspaces` | which workspaces belong to the organization | `internal/auth/organization.go` when a workspace leaves; cascade from the workspace. Schema: `internal/db/migrations/0312_organizations.sql`. |
 | `scim_group_roles` | a directory group's workspace role | `internal/scimgroups/mappings.go`; cascade from the group. Schema: `internal/db/migrations/0326_scim_groups.sql`. |
@@ -268,8 +279,8 @@ Rows with a window. The window and the file that applies it are in each row.
 |---|---|---|
 | `agent_activity_daily` | per-person daily tool-call and policy-refusal counters | `internal/agentactivity/record.go` `Sweep`, 400 days; also cascades with the account and the workspace. |
 | `agent_tool_approvals` | a person's tool-call approval requests (tool name, argument hash, short summary) | `internal/toolapproval/store.go` `pruneQuery` by expiry; also cascades with the account, the conversation and the workspace. |
-| `agent_usage_daily` | daily token counts by person, workspace, engine and model | `internal/usage/usage.go` `recordTxAt` deletes rows older than 400 days, only when that person's (or the workspace's) next usage is recorded; cascades with the account. |
-| `agent_usage_turns` | ids of turns already counted, so a turn counts once | `internal/usage/usage.go` `recordTxAt`, same moment and window as `agent_usage_daily`; cascades with the account. |
+| `agent_usage_daily` | daily token counts by person, workspace, engine and model | `internal/usage/retain.go` `Sweep` hourly, in batches, for rows older than 400 days; `recordTxAt` in `internal/usage/usage.go` also prunes the recording person's own; cascades with the account. |
+| `agent_usage_turns` | ids of turns already counted, so a turn counts once | `internal/usage/retain.go` `Sweep`, same schedule and window as `agent_usage_daily`; cascades with the account. |
 | `app_effects` | the outbox of an app's effects (payload, result) | `internal/apps/outbox.go` `purge`: done effects after 30 days, any after 90; a purged person's pending and running effects in `internal/accountdeletion/accountdeletion.go`. |
 | `app_operations` | the receipts of record operations, which make a retried write safe | `internal/apps/outbox.go` `purge`, 30 days and no effect still hangs on it. |
 | `audit_events` | the audit log: who did what to what, with the client address | `internal/audit/audit.go` `Sweep` by the retention (365 days by default, `off` allowed); `internal/audit/erase.go` clears the actor and the address of a purged account; cascade from the workspace. |
@@ -344,7 +355,7 @@ No personal data, or a counter that must never go back; the reason is in each ro
 | `installed_release_texts` | the release notes text of installed versions (public) | cascade from the release; no personal data. Schema: `internal/db/migrations/0181_release_notes.sql`. |
 | `installed_releases` | the versions this server ran (public) | nothing deletes it; no personal data. Schema: `internal/db/migrations/0181_release_notes.sql`. |
 | `instance` | the server's creation time | nothing deletes it; no personal data. Schema: `internal/db/migrations/0001_instance.sql`. |
-| `integration_shared_secrets` | keyed fingerprints that stop one webhook secret serving two integrations; no secret and no person | unverified: no code deletes a row. Schema: `internal/db/migrations/0053_integration_events.sql`. |
+| `integration_shared_secrets` | keyed fingerprints that stop one webhook secret serving two integrations; no secret and no person | nothing deletes it, on purpose: a forgotten fingerprint would let a shared secret serve again. Schema: `internal/db/migrations/0053_integration_events.sql`. |
 | `membership_generation_counter` | the counter that gives each membership a generation; no personal data | nothing deletes it. Schema: `internal/db/migrations/0143_membership_generation.sql`. |
 | `organization_defaults` | the organization's defaults for new workspaces; no personal data | cascade from the organization; the organization is never deleted by code. Schema: `internal/db/migrations/0321_organization_defaults.sql`. |
 | `organizations` | the server's one organization (its name) | nothing deletes it. Schema: `internal/db/migrations/0312_organizations.sql`. |

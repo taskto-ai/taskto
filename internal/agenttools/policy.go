@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/apierr"
@@ -74,6 +75,20 @@ func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace, user 
 	return nil
 }
 
+func AdmitToolClassAsking(ctx context.Context, gate agentpolicy.Gate, workspace, user int64, class Class, noApproval bool) (bool, error) {
+	return admitClass(ctx, gate, workspace, user, class, noApproval)
+}
+
+func ApprovalAsked(class Class, browser bool) []string {
+	var names []string
+	for _, d := range Definitions() {
+		if d.Class == class && !d.NoApproval && d.Offered(browser, false) {
+			names = append(names, d.Name)
+		}
+	}
+	return names
+}
+
 func admitClass(ctx context.Context, gate agentpolicy.Gate, workspace, user int64, class Class, noApproval bool) (bool, error) {
 	if gate == nil {
 		return false, fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
@@ -103,8 +118,13 @@ func (s *Service) admitTool(ctx context.Context, c Caller, name string) (Class, 
 	if !ok {
 		return "", false, &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
 	}
-	needs, err := admitClass(ctx, s.o.Policy, c.Workspace, c.User, class, noApproval(name))
-	return class, needs, err
+	exempt := noApproval(name)
+	needs, err := admitClass(ctx, s.o.Policy, c.Workspace, c.User, class, exempt)
+	if err != nil {
+		return class, false, err
+	}
+	asked := needs || (c.CLITurn && !exempt && slices.Contains(c.TurnAsked, class))
+	return class, asked && (!c.OnComputer || !c.Approved), nil
 }
 
 func (s *Service) DeniedClasses(ctx context.Context, workspace int64) ([]Class, error) {

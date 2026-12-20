@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
@@ -20,11 +21,29 @@ const ToolsPath = "/cli-mcp"
 type Tools struct {
 	Handler  http.Handler
 	ReadOnly []string
+	ByClass  map[string][]string
 }
 
 func (s *Service) SetTools(t Tools) { s.tools.Store(&t) }
 
 func (s *Service) ToolsReachable() bool { return s.shared != nil && s.shared.ProxyURL != "" }
+
+func (s *Service) mandatoryClasses(ctx context.Context, workspace int64) ([]string, error) {
+	if s.policy == nil {
+		return nil, nil
+	}
+	var asked []string
+	for _, class := range agentpolicy.ApprovableClasses() {
+		d, err := s.policy.Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindToolCall, Class: class})
+		if err != nil {
+			return nil, err
+		}
+		if d.Allowed && d.NeedsApproval {
+			asked = append(asked, class)
+		}
+	}
+	return asked, nil
+}
 
 func (s *Service) toolsFor(ctx context.Context, id string, p conversations.Principal) (*cliworker.Tools, error) {
 	t := s.tools.Load()
@@ -35,23 +54,32 @@ func (s *Service) toolsFor(ctx context.Context, id string, p conversations.Princ
 	if err != nil {
 		return nil, err
 	}
-	token, err := s.mintToolsToken(toolsClaims{User: p.User, Identity: a.Identity, Workspace: p.Workspace, Conversation: p.Conversation, Turn: id})
+	asked, err := s.mandatoryClasses(ctx, p.Workspace)
 	if err != nil {
 		return nil, err
 	}
-	return &cliworker.Tools{URL: strings.TrimRight(s.shared.ProxyURL, "/") + ToolsPath, Token: token, ReadOnly: t.ReadOnly}, nil
+	token, err := s.mintToolsToken(toolsClaims{User: p.User, Identity: a.Identity, Workspace: p.Workspace, Conversation: p.Conversation, Turn: id, Asks: asked})
+	if err != nil {
+		return nil, err
+	}
+	tools := &cliworker.Tools{URL: strings.TrimRight(s.shared.ProxyURL, "/") + ToolsPath, Token: token, ReadOnly: t.ReadOnly}
+	for _, class := range asked {
+		tools.ServerAsks = append(tools.ServerAsks, t.ByClass[class]...)
+	}
+	return tools, nil
 }
 
 const toolsTokenLife = proxyTokenLife
 
 type toolsClaims struct {
-	Nonce        string `json:"n"`
-	User         int64  `json:"u"`
-	Identity     string `json:"i"`
-	Workspace    int64  `json:"w"`
-	Conversation int64  `json:"c"`
-	Turn         string `json:"t"`
-	Expires      int64  `json:"e"`
+	Nonce        string   `json:"n"`
+	User         int64    `json:"u"`
+	Identity     string   `json:"i"`
+	Workspace    int64    `json:"w"`
+	Conversation int64    `json:"c"`
+	Turn         string   `json:"t"`
+	Asks         []string `json:"a,omitempty"`
+	Expires      int64    `json:"e"`
 }
 
 const toolsTokenPurpose = "cli-tools-token"
@@ -101,7 +129,7 @@ func (s *Service) ToolsCaller(r *http.Request) (agenttools.Caller, error) {
 	} else if !same {
 		return agenttools.Caller{}, errToolsToken
 	}
-	running, err := s.turnRunning(c)
+	perms, running, err := s.turnRunning(c)
 	if err != nil {
 		return agenttools.Caller{}, &agenttools.Refusal{Status: http.StatusServiceUnavailable, Code: apierr.CodeCLIWorkerNotReady,
 			Message: "the CLI worker isn't ready yet: try again in a moment"}
@@ -116,25 +144,31 @@ func (s *Service) ToolsCaller(r *http.Request) (agenttools.Caller, error) {
 	if err != nil {
 		return agenttools.Caller{}, fmt.Errorf("checking a tools token: %w", err)
 	}
-	return agenttools.Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation}, nil
+	caller := agenttools.Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation, CLITurn: true}
+	if perms != cliworker.AllowAll {
+		for _, class := range c.Asks {
+			caller.TurnAsked = append(caller.TurnAsked, agenttools.Class(class))
+		}
+	}
+	return caller, nil
 }
 
-func (s *Service) turnRunning(c toolsClaims) (bool, error) {
+func (s *Service) turnRunning(c toolsClaims) (cliworker.Permissions, bool, error) {
 	if s.worker == nil {
-		return false, nil
+		return "", false, nil
 	}
 	t, ok, err := s.worker.FindTurn(c.User, c.Turn)
 	if err != nil {
 		if outage(err) {
-			return false, err
+			return "", false, err
 		}
-		return false, nil
+		return "", false, nil
 	}
 	if !ok || t.Over() {
-		return false, nil
+		return "", false, nil
 	}
 	spec := t.Spec()
-	return spec.User == c.User && spec.Conversation == c.Conversation, nil
+	return spec.Permissions, spec.User == c.User && spec.Conversation == c.Conversation, nil
 }
 
 func (s *Service) sameAccount(ctx context.Context, user int64, identity string) (bool, error) {

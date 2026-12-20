@@ -126,11 +126,12 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 		if !ok {
 			return agenttools.Caller{}, errNodeUnknownTool
 		}
-		if err := agenttools.AdmitToolClass(ctx, s.policy, c.Workspace, c.User, def.Class, def.NoApproval); err != nil {
+		mandatory, err := agenttools.AdmitToolClassAsking(ctx, s.policy, c.Workspace, c.User, def.Class, def.NoApproval)
+		if err != nil {
 			return agenttools.Caller{}, err
 		}
 		approval := agenttools.ApprovalOf(ctx)
-		if def.ReadOnly || approval == "" {
+		if !mandatory && (def.ReadOnly || approval == "") {
 			tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 			if err != nil {
 				return agenttools.Caller{}, err
@@ -149,7 +150,7 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 				return a.caller, nil
 			}
 		}
-		return s.admitChange(ctx, c, name, args, approval)
+		return s.admitChange(ctx, c, name, args, approval, mandatory)
 	}
 	return func(ctx context.Context, name string, args json.RawMessage) (agenttools.Caller, error) {
 		caller, err := admit(ctx, name, args)
