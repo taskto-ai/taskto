@@ -1560,6 +1560,16 @@ export type BudgetMine = {
   priced_turns: number
   unpriced_turns: number
 }
+export type BudgetGroupCap = {
+  id: number
+  name: string
+  members: number
+  cap: string | null
+}
+export type BudgetGroupCaps = {
+  currency: string
+  groups: BudgetGroupCap[]
+}
 export type BudgetChange = { amount: string } | { unlimited: true }
 export const budgetsPath = (workspace: number) => `${ws(workspace)}/budgets`
 

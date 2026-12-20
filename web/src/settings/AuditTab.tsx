@@ -106,6 +106,7 @@ export const AUDIT_ACTIONS = [
   'routine_admin_set',
   'usage_prices_changed',
   'usage_budget_changed',
+  'usage_group_budget_changed',
   'organization_created',
   'organization_workspace_added',
   'organization_workspace_removed',

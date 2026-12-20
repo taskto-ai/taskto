@@ -327,6 +327,7 @@ func Roots() []Root {
 		root[usageprices.Table]("UsagePrices"),
 		root[budgets.Overview]("BudgetOverview"),
 		root[budgets.Mine]("BudgetMine"),
+		root[budgets.GroupCaps]("BudgetGroupCaps"),
 		root[usageprices.Change]("UsagePricesChange"),
 		root[usageprices.Estimate]("UsageEstimate"),
 	}

@@ -301,6 +301,8 @@ var schemas = map[string]map[string]kind{
 	UsagePricesChanged: {"version": number, "currency": currencyCode, "models": number, "effective_from": isoDate},
 	UsageBudgetChanged: {"workspace_default": boolean, "currency": currencyCode, "cleared": boolean, "unlimited": boolean},
 
+	UsageGroupBudgetChanged: {"currency": currencyCode, "cleared": boolean},
+
 	OrganizationCreated:          {},
 	OrganizationWorkspaceAdded:   {},
 	OrganizationWorkspaceRemoved: {},

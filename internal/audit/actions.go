@@ -158,6 +158,8 @@ const (
 	UsagePricesChanged = "usage_prices_changed"
 	UsageBudgetChanged = "usage_budget_changed"
 
+	UsageGroupBudgetChanged = "usage_group_budget_changed"
+
 	OrganizationCreated          = "organization_created"
 	OrganizationWorkspaceAdded   = "organization_workspace_added"
 	OrganizationWorkspaceRemoved = "organization_workspace_removed"

@@ -92,6 +92,8 @@ export type Contract = [
   Is<Check<Gen.BudgetOverview, Api.BudgetOverview>>,
   Is<Check<Gen.BudgetsPerson, Api.BudgetPerson>>,
   Is<Check<Gen.BudgetMine, Api.BudgetMine>>,
+  Is<Check<Gen.BudgetGroupCaps, Api.BudgetGroupCaps>>,
+  Is<Check<Gen.BudgetsGroupCap, Api.BudgetGroupCap>>,
   Is<Check<Gen.UsagePricesChange, Api.UsagePricesChange>>,
   Is<Check<Gen.UsageEstimate, Api.UsageEstimate, 'unpriced[].reason' | 'priced[].price_source'>>,
   Is<Check<Gen.WorkspaceDirectory, Api.WorkspaceDirectory>>,
