@@ -286,3 +286,17 @@ func TestEmptyAndAllSkillSelectionsWithoutKnowledge(t *testing.T) {
 	w.exec("DELETE FROM conversation_members WHERE conversation_id=?", w.bobConv)
 	w.ok(w.bobConv, "read_skill", map[string]string{"name": "house-style"})
 }
+
+func TestViewerSuppressesStandardChatSkillReads(t *testing.T) {
+	w := newWorld(t)
+	w.skills.SetConversationSelection(conversations.New(w.db, nil).SelectedSkills)
+	w.skill(skills.ScopeUser, w.bob, w.one, 0, "personal")
+	w.ok(w.bobConv, "read_skill", map[string]string{"name": "personal"})
+	w.exec("INSERT INTO conversation_members(conversation_id,user_id,role) VALUES (?,?,'viewer')", w.bobConv, w.alice)
+	if names := skillNames(w.ok(w.bobConv, "list_skills", map[string]any{})); len(names) != 0 {
+		t.Fatalf("viewer-only chat listed %v", names)
+	}
+	w.status(404, w.bobConv, "read_skill", map[string]string{"name": "personal"})
+	w.exec("DELETE FROM conversation_members WHERE conversation_id=?", w.bobConv)
+	w.ok(w.bobConv, "read_skill", map[string]string{"name": "personal"})
+}

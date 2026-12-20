@@ -395,13 +395,11 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
 	if c, ok := s.conversationInPath(w, r); ok {
-		if c.Agent != nil && c.Role == RoleOwner {
-			var err error
-			c.Agent, err = agentSnapshot(r.Context(), s.db, c.WorkspaceID, c.viewer, c.ID)
-			if err != nil {
-				serverError(w, r, err)
-				return
-			}
+		var err error
+		c.Agent, err = s.AgentForOwner(r.Context(), c.viewer, c)
+		if err != nil {
+			serverError(w, r, err)
+			return
 		}
 		detail := s.detail(r.Context(), c)
 		if s.stillReadable(w, r, c) {

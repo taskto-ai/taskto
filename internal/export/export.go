@@ -793,6 +793,10 @@ func (ex *run) conversation(ctx context.Context, c conversations.Conversation) e
 		if w, err = ex.entry(name, false); err != nil {
 			return err
 		}
+		c.Agent, err = ex.svc.conversations.AgentForOwner(ctx, ex.user.ID, c)
+		if err != nil {
+			return err
+		}
 		meta, err := compactJSON(c)
 		if err != nil {
 			return err
