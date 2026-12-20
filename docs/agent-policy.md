@@ -224,7 +224,7 @@ limits nothing either.
 | Field | Default | What it limits |
 |---|---|---|
 | `denied_classes` | none | Tool classes (`read`, `write`, `destructive`, `external`, `browser`, `computer`) no agent of the workspace may call. |
-| `approval_classes` | none | Tool classes (`write`, `destructive`, `external`, `browser`, `computer`; never `read`, which changes and sends nothing: deny it with `denied_classes` instead) whose calls need the conversation owner's approval. Until a surface handles approvals, it refuses these calls ([approval classes](#approval-classes)). |
+| `approval_classes` | none | Tool classes (`write`, `destructive`, `external`, `browser`, `computer`; never `read`, which changes and sends nothing: deny it with `denied_classes` instead) whose calls need the conversation owner's approval every time, on a surface that can ask, and are refused on one that can't ([approval classes](#approval-classes)). |
 | `allowed_models` | empty: every model | The models agents may use. A model that is not listed is refused, and so is a use with no model name while the list is not empty. Names are opaque and follow a provider account's model ids (1 to 256 UTF-16 code units, valid UTF-8, no control characters; at most 200 names). `Admit` and the save use the same check, `providers.ValidModelID`. |
 | `deny_personal_providers` | off | Models served by a provider account that a member saved for themselves. |
 | `deny_personal_cli_logins` | off | A coding agent CLI that runs on a member's own login. |
@@ -584,6 +584,29 @@ be read, the call is refused (nothing is allowed on a guess).
   could still reach is refused by `CallContent` with `agent_tool_denied`. One workspace's classes
   are never sent for another's conversation (the workspace is the conversation's own), and the
   assistants' tokens, which don't go through a message, are not filtered, only refused.
+- **Mandatory approvals.** A class in `approval_classes` is decided in `agenttools.Service.CallContent` after the denial of
+  its class and of its spaces and before the tool runs, and `Decision.NeedsApproval` is the only thing `Admit` says of it
+  ([approval classes](#approval-classes)). Each surface either asks or refuses, and no surface runs a call of such a class
+  with no live approval:
+
+  | Surface | What happens | Skipped by `allow_all` |
+  |---|---|---|
+  | The built-in agent's chat (the sidecar's tools socket, the conversation's owner) | The server makes one question (`409 agent_tool_approval`), the owner answers in the chat, the sidecar waits and repeats the identical call, and Allow lets it run once | Never |
+  | A CLI turn on the server's own worker (`/cli-mcp`) | The same question and claim, and the worker's own prompt is left out so there is one question | Never |
+  | A paired computer's tools | The node approval is the question, its retry carries the approval | Never |
+  | A routine, an app's turn and a conversation a person adopted from a child | Refused: `403 agent_approval_unavailable` with the class, shown in the run and counted as `approval_unavailable` | Not applicable |
+  | A delegated child's `write_doc` | Refused: `agent_approval_unavailable` | Not applicable |
+  | `/mcp` with an access token and an assistant's token | Refused: `agent_approval_unavailable` | Not applicable |
+  | A workspace connector's action on a CLI turn | Refused: `agent_approval_unavailable` | Not applicable |
+
+  The owner is the only person who can answer a question: another member, an admin, an access token and the sidecar's
+  capability are refused and the question is left as it was. Tests call every registered tool of an approval class
+  through each surface (`TestNoToolOfAnApprovalClassRunsWithoutALiveApproval`,
+  `TestNoToolOfAnApprovalClassRunsWithoutALiveApprovalOnACLITurn` and
+  `TestEveryToolOfAnApprovalClassIsRefusedOnEverySurfaceThatCannotAsk` in `internal/agenttools`) and fail when one runs
+  with no live approval, and the browser scenario of the admin's switch
+  (`web/e2e/app/agent-approvals.e2e.mjs`) asks, allows once, denies, turns on `allow_all` and sees the question again,
+  shows a second member and another admin that they can neither see nor answer it, and sees a routine refused.
 - **`allow_all`.** The effective permission of a conversation is the stricter of the owner's
   choice and the policy. Under `never` the owner's `PATCH` to `allow_all` is refused with
   `403 agent_allow_all_denied` and nothing is stored; a conversation that already had
@@ -666,8 +689,9 @@ Workspace admin → Agent policy has two pages, both for the workspace's admins 
 goes to their first settings page, and the routes above refuse them).
 
 - **Policy** edits the tool classes to block, the list of models (one `service/model` per line, empty for every
-  model), the two switches for people's own AI services and Coding agents sign-ins, the `allow_all` choice and the
-  shared spaces agents may not use. The spaces are a list of checkboxes, one per shared space of the workspace, read
+  model), the kinds of tool that need the owner's approval every time, the two switches for people's own AI services
+  and Coding agents sign-ins, the `allow_all` choice and the shared spaces agents may not use. The spaces are a list of checkboxes, one per shared
+  space of the workspace, read
   from [`GET …/agent-policy/spaces`](api.md#get-apiworkspacesworkspaceagent-policyspaces) when the form opens and again
   after each save; a ticked space is saved in `denied_spaces` with the generation it has in that list, and a space that is
   already denied keeps the generation it was saved with. A space that was removed or recreated since the page was opened
@@ -675,6 +699,13 @@ goes to their first settings page, and the routes above refuse them).
   everything still ticked: reload the page and choose again. A denied space the list no longer shows is sent back as it
   was, never dropped. A save sends the version it was opened at; if someone saved first, the page says so and shows
   their policy, spaces included, instead of overwriting it.
+  **Tools that need an approval every time** has one toggle for each of `write`, `destructive`, `external`, `browser` and
+  `computer` (never `read`, which can be blocked above instead), each labelled "Ask the person every time for … tools" for a
+  screen reader, saved in `approval_classes` with everything else and the page's `version`, so a change by someone else
+  is shown in words with their policy instead of being overwritten. The page says that the person whose conversation it
+  is answers in their own chat, that letting the agent act without asking does not skip the question, that a routine,
+  a helper agent or a client connected with an access token has nobody to ask and is refused (the run and the Activity page
+  show it), and that a kind that is also blocked stays blocked.
 - **A shared space's own settings** (Workspace admin → Shared spaces → Manage) say "Agents may not use this space",
   with a link to the policy, when the space is denied. The line is read from the policy, which only an admin may read,
   so a member never sees it (and has no such page: their address for it goes to their first settings page); a policy
@@ -698,10 +729,7 @@ only: it reads nothing from the server. The Activity page's own note says where 
 
 ## Not covered yet
 
-- Approval classes are asked for in the built-in agent's chat, in a CLI turn on the server's own worker and on a paired
-  computer; every other surface refuses the call with `agent_approval_unavailable`. A computer's questions are the node
-  approvals and a CLI turn's are the chat's table. The admin page has no control for the field. The built-in agent's
-  sidecar waits for the owner's answer for up to 20 minutes and then returns the first refusal.
+- An approval that nobody answers in 20 minutes ends the wait with the call's first refusal, and the model decides what to do next. Nothing is parked for a person who is away: a call of such a class by a routine is refused, not deferred.
 - The files of a denied space already in a running turn's working folder are not recalled; the next turn removes them.
 - The sidecar's tool list is filtered for the conversation's messages, not for an assistant's
   token: a denied assistant tool is refused at the call, not hidden from the model.

@@ -14,7 +14,10 @@ specific to macOS or Windows can change on their own without starting Chromium. 
 changes, unknown paths and missing or failed change detection run the suite in full.
 See [the path rules](../.github/scripts/ci-scope.sh).
 
-They need **no agent runtime, no model and no network** beyond downloading the browser.
+They need **no model and no network** beyond downloading the browser, and one scenario (`agent-approvals.e2e.mjs`) starts the
+agent runtime with its scripted model, which `make build` has built, and so runs with `-unsafe-privileged-agents` when
+`TASKTO_UNSAFE_PRIVILEGED_AGENTS=true` is set, as the hosted CI runner (whose user has passwordless sudo) and a development
+machine with it need.
 
 ## What they cover
 
@@ -45,6 +48,7 @@ share nothing and can run in any order and in parallel.
 | `skills.e2e.mjs` | Settings → Skills at 1280 and 390px (the phone with a touch screen): add one's own skill through the dialog and its preview, switch it off, edit its title and remove it, checking each step in the API, that the workspace's skills stay empty, and that the row and the dialog fit the width and every control is 44px high on touch |
 | `effort.e2e.mjs` | The chat box's effort chip, next to the model chip, with a model whose name is a long unbroken string (the models and the conversation are answered by the test, since no agent runs), on a 320 px touch phone in light, on a 320 px phone right to left in dark and on a 390 px phone in dark, all with 20 px text: the chip and its four-choice menu stay inside the screen, both are 44 px high, Escape closes the menu and gives focus back to the chip, and picking High sends one `PATCH` with `effort: "high"` and shows it on the chip |
 | `publish.e2e.mjs` | With the server's public address set: an admin turns public links on in Settings, a document is published from its menu, and its link is opened in a second browser with no session at 1280 and 390px (no shell, no cookie, the page's headers, a link to another document as plain text, nothing wider than the screen); an edit stays private until Update, and a withdrawn link shows the unavailable page |
+| `agent-approvals.e2e.mjs` | With the scripted model: an admin ticks "Ask the person every time for Write tools" on the Agent policy page and it is kept after a reload; the owner's chat call of `write_doc` shows the question card and writes nothing until the owner answers; Allow writes the document once (one commit), Deny writes nothing; with the conversation set to allow everything the question is still asked; a member and another admin get `404` for the conversation, its question list and its answer, and the owner's answer is the one that counts; a routine's call is refused, recorded on its run with its reason and shown in the run history, and writes nothing; and the activity page counts the questions, allows, denial and the one refusal |
 
 `web/e2e/support.mjs` has what they share: starting the server, a scenario wrapper, first-run
 setup through the screen, the template's install and its expense form. The other files in

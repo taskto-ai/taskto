@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react'
 import {
+  AGENT_APPROVAL_CLASSES,
   AGENT_TOOL_CLASSES,
   type AgentPolicy,
   type AgentPolicyChanged,
@@ -68,6 +69,7 @@ function PolicyForm({
   const f = useFormat()
   const { busy, error, code, run } = useAction()
   const [classes, setClasses] = useState(() => new Set(policy.denied_classes))
+  const [asked, setAsked] = useState(() => new Set(policy.approval_classes))
   const [models, setModels] = useState(() => policy.allowed_models.join('\n'))
   const [personalServices, setPersonalServices] = useState(policy.deny_personal_providers)
   const [personalLogins, setPersonalLogins] = useState(policy.deny_personal_cli_logins)
@@ -83,20 +85,22 @@ function PolicyForm({
       return next
     })
 
-  const toggle = (name: string, on: boolean) =>
-    setClasses((current) => {
+  const toggleIn = (setter: typeof setClasses) => (name: string, on: boolean) =>
+    setter((current) => {
       const next = new Set(current)
       if (on) next.add(name)
       else next.delete(name)
       return next
     })
+  const toggle = toggleIn(setClasses)
+  const toggleAsked = toggleIn(setAsked)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const body = {
       version: policy.version,
       denied_classes: AGENT_TOOL_CLASSES.filter((name) => classes.has(name)),
-      approval_classes: policy.approval_classes,
+      approval_classes: AGENT_APPROVAL_CLASSES.filter((name) => asked.has(name)),
       allowed_models: models
         .split('\n')
         .map((line) => line.trim())
@@ -143,6 +147,19 @@ function PolicyForm({
               checked={classes.has(name)}
               onChange={(e) => toggle(name, e.target.checked)}
               label={t(`settings.agentPolicy.classes.${name}` as Key)}
+            />
+          ))}
+        </fieldset>
+        <fieldset className="settings-fieldset agent-policy-group">
+          <legend>{t('settings.agentPolicy.approvals.legend')}</legend>
+          <p className="settings-muted">{t('settings.agentPolicy.approvals.hint')}</p>
+          {AGENT_APPROVAL_CLASSES.map((name) => (
+            <Checkbox
+              key={name}
+              disabled={busy}
+              checked={asked.has(name)}
+              onChange={(e) => toggleAsked(name, e.target.checked)}
+              label={t(`settings.agentPolicy.approvals.classes.${name}` as Key)}
             />
           ))}
         </fieldset>
