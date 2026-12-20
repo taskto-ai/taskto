@@ -68,6 +68,12 @@ read it and no other workspace's admin can use it.
   token revoked and made again since. A revoke of a token that is already gone succeeds.
 - It is `scim_` and 43 base64url characters. A row copied to another workspace doesn't open, and
   a row that doesn't open (a changed server key) is the same as no token.
+- A **restore never brings a token back**. Revoking deletes the row, so a backup made before it
+  still holds the token; `taskto restore` therefore deletes every workspace's token from the
+  restored database and records `scim_token_revoked` in each workspace that had one, with no actor.
+  The old token is refused (`401 scim_token_required`), the status says `"not set"`, and an admin
+  makes a new token. Nothing else the provisioning keeps (the people it made, their markers, the
+  groups and their mappings) changes ([install.md](install.md#restore)).
 
 ## Endpoints
 

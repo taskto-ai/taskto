@@ -1275,7 +1275,7 @@ activity in that workspace ([api.md](api.md#agent-activity)): the turns and toke
 each tool was called, how many calls a policy rule refused, and whether the member's routines are on or paused.
 It is counts and names of tools and rules only, never a conversation's title, prompt or reply, a tool's
 arguments, a document, or a conversation's id, and a member's own conversations stay readable by that
-member alone. The view reads figures the server already keeps for accounting, kept 400 days and removed with the
+member alone. The web app tells every member this itself, in their own Settings → AI and voice. The view reads figures the server already keeps for accounting, kept 400 days and removed with the
 account. Tell your members this in your own privacy notice: it is monitoring of a person's work, which some
 countries and works councils regulate.
 
@@ -1788,6 +1788,17 @@ What a restore leaves is the account's state as of the backup, which holds no re
 invitations (they expire, and accepting one needs the address's own account), and the password
 and two-factor codes, which are as the backup had them (a person who changed them since changes
 them again).
+
+**Provisioning credentials are issued again after a restore.** An admin revokes a workspace's SCIM
+token, or disconnects its Google directory, by deleting the row, so a backup made before that still
+holds the credential and a restore would bring it back to life. So `taskto restore` deletes every
+workspace's SCIM token and directory connection from the restored database, in one transaction with
+an audit event in each workspace that had one (`scim_token_revoked`, `directory_disconnected`, with
+no actor, since no one is signed in). Nothing calls out to Google, so a connection's grant stays
+until its admin removes the client's access in their Google account. Each admin then sees the token
+as **not set** and the directory as **not connected**, and makes a new token
+([SCIM](scim.md#the-token)) or connects again ([directory sync](directory-sync.md#the-connection));
+the people already provisioned stay as the backup had them.
 
 **The CLI worker's homes are tidied at the next start.** The `cli-homes` volume isn't in the
 backup, so it may hold the CLI logins, files and browser profiles of people who had user numbers

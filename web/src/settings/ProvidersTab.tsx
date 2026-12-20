@@ -23,6 +23,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { MenuItem, MenuSeparator, MoreMenu } from '../ui/Menu'
+import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import { Row, Rows } from '../ui/Rows'
 import { Textarea } from '../ui/Textarea'
@@ -35,6 +36,11 @@ export function ProvidersTab({ workspace, scope }: { workspace: number; scope: S
   const t = useT()
   return (
     <SettingsTab title={t('settings.tabs.providers')} help={t('settings.help.providers')}>
+      {!admin && (
+        <Notice tone="neutral" title={t('settings.agentActivity.notice.title')}>
+          {t('settings.agentActivity.notice.body')}
+        </Notice>
+      )}
       <Accounts
         title={t('settings.providers.workspaceTitle')}
         base={`${ws(workspace)}/providers`}

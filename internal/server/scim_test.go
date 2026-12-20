@@ -18,6 +18,8 @@ import (
 
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/backup"
+	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/scim"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -785,5 +787,56 @@ func TestAHeaderThatIsNotASCIMTokenIsRefusedBeforeAnyLookup(t *testing.T) {
 	}
 	if lookups() != 0 {
 		t.Errorf("%d lookups of the token for a header that can't be one", lookups())
+	}
+}
+
+func TestARestoreRefusesTheTokenRevokedAfterTheBackup(t *testing.T) {
+	ctx := context.Background()
+	s := newSCIMStack(t)
+	revoked := s.issue(s.alice.cookie, s.one)
+	var archive bytes.Buffer
+	if _, err := backup.Create(ctx, s.dir, "v-test", &archive, backup.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := s.remove(s.alice.cookie, s.one, s.currentID(s.alice.cookie, s.one)); code != http.StatusOK || body["token"] != "not set" {
+		t.Fatalf("revoke: %d %v", code, body)
+	}
+	kept := s.issue(s.alice.cookie, s.one)
+	if rec := s.config(s.one, kept); rec.Code != http.StatusOK {
+		t.Fatalf("the token before the restore: %d", rec.Code)
+	}
+
+	restored := filepath.Join(t.TempDir(), "restored")
+	if _, err := backup.Restore(ctx, bytes.NewReader(archive.Bytes()), restored); err != nil {
+		t.Fatal(err)
+	}
+	restoredDB, err := db.Open(ctx, filepath.Join(restored, db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = restoredDB.Close() })
+	key, err := serverkey.Load(restored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := scim.NewStore(restoredDB, key)
+	mux := http.NewServeMux()
+	scim.New(store, scim.Options{}).Routes(mux)
+
+	for name, token := range map[string]string{"the revoked token": revoked, "a token made after the backup": kept} {
+		req := httptest.NewRequest(http.MethodGet, scimConfigPath(s.one), nil)
+		bearer(token)(req)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized || s.detail(rec) != "scim_token_required" {
+			t.Errorf("%s after a restore: %d %s", name, rec.Code, rec.Body)
+		}
+	}
+	if st, err := store.State(ctx, s.one); err != nil || st.Token != scim.StateNotSet || st.ID != "" {
+		t.Errorf("the restored workspace's token state: %+v, %v", st, err)
+	}
+	var revokedEvents int
+	if err := restoredDB.QueryRow(`SELECT count(*) FROM audit_events WHERE action = 'scim_token_revoked' AND workspace_id = ?`, s.one).Scan(&revokedEvents); err != nil || revokedEvents == 0 {
+		t.Errorf("the restore's audit event: %d, %v", revokedEvents, err)
 	}
 }

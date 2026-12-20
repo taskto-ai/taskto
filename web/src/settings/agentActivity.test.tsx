@@ -191,3 +191,37 @@ test('a member is sent away from the activity and nothing about it is requested'
   expect(screen.queryByRole('link', { name: 'Agent activity' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('agent-'))).toEqual([])
 })
+
+const providers = {
+  'GET /api/workspaces/1/providers': { body: { providers: [] } },
+  'GET /api/me/providers': { body: { providers: [] } },
+}
+
+test('a member is told in their own AI settings what the admins see of their agents', async () => {
+  fakeFetch(providers)
+  window.history.replaceState(null, '', '/w/1/settings/providers')
+  render(<SettingsPage me={me} workspace={member} tab="providers" />)
+  expect(await screen.findByText('What your workspace’s admins see')).toBeTruthy()
+  const text = screen.getByText(/Admins of this workspace see, for each day/).textContent ?? ''
+  expect(text).toContain('replies your agents gave')
+  expect(text).toContain('tokens')
+  expect(text).toContain('tools')
+  expect(text).toContain('refused')
+  expect(text).toContain('never see your conversations, prompts or replies')
+})
+
+test('the notice is in Portuguese for a Portuguese member', async () => {
+  fakeFetch(providers)
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  window.history.replaceState(null, '', '/w/1/settings/providers')
+  render(<SettingsPage me={me} workspace={member} tab="providers" />)
+  expect(await screen.findByText('O que as pessoas administradoras do seu espaço de trabalho veem')).toBeTruthy()
+})
+
+test('the workspace’s own AI services page for an admin does not carry the member notice', async () => {
+  fakeFetch(providers)
+  window.history.replaceState(null, '', '/w/1/admin/providers')
+  render(<SettingsPage me={me} workspace={admin} area="admin" tab="providers" />)
+  await screen.findByRole('heading', { level: 1 })
+  expect(screen.queryByText('What your workspace’s admins see')).toBeNull()
+})
