@@ -45,7 +45,7 @@ func (s *Service) mandatoryClasses(ctx context.Context, workspace int64) ([]stri
 	return asked, nil
 }
 
-func (s *Service) toolsFor(ctx context.Context, id string, p conversations.Principal, perms cliworker.Permissions) (*cliworker.Tools, error) {
+func (s *Service) toolsFor(ctx context.Context, id string, p conversations.Principal) (*cliworker.Tools, error) {
 	t := s.tools.Load()
 	if t == nil || !s.ToolsReachable() {
 		return nil, nil

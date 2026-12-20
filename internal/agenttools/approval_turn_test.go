@@ -110,6 +110,22 @@ func TestACLITurnWhoseHookWasToldTheServerAsksStillAsksWhenThePolicyIsLifted(t *
 	}
 }
 
+func TestACLITurnWhoseTokenNamesAClassNeverAsksAboutAnExemptTool(t *testing.T) {
+	w := newWorld(t)
+	for _, name := range []string{"ask_question", "request_secret"} {
+		if class, _ := ClassOf(SurfaceAgent, name); class != ClassWrite {
+			t.Fatalf("%s is %s, the test names the write class", name, class)
+		}
+		ran := w.counting(name)
+		if err := w.invoke(w.aliceTurn(ClassWrite), name, []byte(`{}`)); err != nil || ran.Load() != 1 {
+			t.Fatalf("%s on a turn whose token names its class: %v, ran %d", name, err, ran.Load())
+		}
+		if w.rows("") != 0 {
+			t.Fatalf("%s left %d approval rows", name, w.rows(""))
+		}
+	}
+}
+
 func TestACLITurnAllowRunsExactlyOneCall(t *testing.T) {
 	w := newWorld(t)
 	w.require("write")

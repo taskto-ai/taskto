@@ -46,7 +46,7 @@ func (e *turnEnv) runningTurn(c *client, conv int64, perms cliworker.Permissions
 		e.t.Fatal(err)
 	}
 	e.t.Cleanup(func() { e.worker.Stop(id) })
-	tools, err := e.svc.toolsFor(e.t.Context(), id, conversations.Principal{User: c.id, Workspace: e.ws, Conversation: conv}, perms)
+	tools, err := e.svc.toolsFor(e.t.Context(), id, conversations.Principal{User: c.id, Workspace: e.ws, Conversation: conv})
 	if err != nil || tools == nil {
 		e.t.Fatalf("tools for the turn: %+v, %v", tools, err)
 	}

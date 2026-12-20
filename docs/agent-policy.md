@@ -326,7 +326,13 @@ Both ask the same way and, as in the chat, the conversation's `allow_all` never 
   asked by the server, and a turn the server told nothing keeps the hook's question. The classes are in the turn's token too,
   so a policy lifted while the turn runs does not leave a call that the hook skipped with no question at all: the server
   asks it until the turn ends, unless the turn is `allow_all`, which the hook never asked about. A class made mandatory
-  while a turn runs is asked twice (the hook's and the server's), never zero times.
+  while a turn runs is never asked zero times: a tool flagged `read_only` is asked once, by the server, since the hook
+  never asked about it, and any other tool may be asked twice (the hook's and the server's).
+- **A policy that can't be read** when a turn starts fails the turn (`cliaccounts.Service.toolsFor`), so a turn never
+  starts with no record of which classes were mandatory.
+- **A workspace connector's action** (class `external`, not in `ApprovalAsked`'s lists, admitted in `internal/mcpserver`
+  through `AdmitClass`) is not asked about on a CLI turn: when `external` is mandatory it is refused with
+  `agent_approval_unavailable` and nothing runs, and when it is not, it runs as before.
 - **A paired computer.** The existing node approval is the question (`node_tool_approvals`, the `X-Taskto-Approval` retry,
   [paired-computers.md](paired-computers.md#approval-of-tasktos-tools-enforced-by-the-server)); only its skip changes:
   `allow_all`, and a tool flagged `read_only`, no longer skip it for a tool of a mandatory class
