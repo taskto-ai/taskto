@@ -413,7 +413,7 @@ be read, the call is refused (nothing is allowed on a guess).
 
 Admins can read what the agents of each member did, per day, through `GET
 /api/workspaces/{workspace}/agent-activity` ([api.md](api.md#agent-activity)), by the member's name. It is built
-from three things the server keeps and nothing else:
+from four things the server keeps and nothing else:
 
 - `agent_usage_daily` (`internal/usage`): turns, tokens and engine per person and day.
   Rows with no person (the embeddings job's spend) are the workspace's own bucket, never a person's.
@@ -427,6 +427,20 @@ from three things the server keeps and nothing else:
   part of a person's export, like the usage rows.
 - `routines`: only the number of a member's routines that are on and paused, and why, never a title, prompt, check
   command or log.
+
+- the approvals of the built-in agent's tools ([agent-tools.md](agent-tools.md)), as five more kinds of
+  `agent_activity_daily` row (migration 0339, which rebuilds the table's `kind` check and keeps every row):
+  `approval_asked`, `approval_allowed`, `approval_denied`, `approval_expired` and `approval_unavailable` (the call
+  needed an approval and nobody was there to answer: a routine, a helper agent or an agent a person connected, so it was
+  refused with `agent_approval_unavailable` and nothing waits). The name of such a row is one of the five classes
+  an admin can make mandatory (`write`, `destructive`, `external`, `browser`, `computer`; the table checks it),
+  never a tool's name, an argument, a summary, a conversation or an approval's id. `agentactivity.Service` has one
+  method for each (`ApprovalAsked`, `ApprovalAllowed`, `ApprovalDenied`, `ApprovalExpired`, `ApprovalUnavailable`, each
+  with the workspace, the person and the class), coalesced and swept like the others, and counted, never audited: an
+  approval's counters write no [audit](audit.md) event, so a refused ask that is repeated is one more count in memory
+  and no write of its own. Nothing calls them yet but the tests. The report also says, per member, how many of
+  their questions are waiting for an answer now (`pending_approvals`): a count of the person's own `pending` rows in
+  `agent_tool_approvals` in this workspace that haven't expired, never a list.
 
 A test lists every field of the reply and fails when one is added, so a new field is a decision about whether it
 holds content. A refusal is counted by `agentactivity.Service.Denial`, which `agentpolicy.Service` calls through
@@ -467,7 +481,8 @@ goes to their first settings page, and the routes above refuse them).
   sends the version it was opened at; if someone saved first, the page says so and shows their policy instead of
   overwriting it. The space list is not edited here, because nothing enforces it yet: a save sends back the one stored.
 - **Activity** shows the report above for the last 7, 30 or 90 days: each member's replies, tokens, tool calls,
-  refusals and routines, the refusals by rule and the tools by number of calls. A number the server did not measure
+  refusals and routines, the refusals by rule, the approvals by member and kind of tool (asked, allowed, denied,
+  not answered in time and "Refused: nobody to ask", with a line that says what the last one means) and the tools by number of calls. A number the server did not measure
   reads "Not measured", never zero.
 
 Every member is told of the report: their own Settings → AI and voice (the AI services page) opens with a notice that the

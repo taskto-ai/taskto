@@ -8684,12 +8684,14 @@ isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` 
           "cache_write_tokens": null,
           "engines": ["claude:personal", "openai-compatible:workspace"],
           "tools": [{"tool": "read_doc", "calls": 12}, {"tool": "write_doc", "calls": 2}],
-          "denials": [{"rule": "tool_class_denied", "count": 1}]
+          "denials": [{"rule": "tool_class_denied", "count": 1}],
+          "approvals": [{"class": "write", "asked": 3, "allowed": 2, "denied": 0, "expired": 0, "unavailable": 1}]
         }
-      ]
+      ],
+      "pending_approvals": 1
     }
   ],
-  "workspace": {"days": [{"day": "2026-12-17", "turns": 0, "input_tokens": 500, "output_tokens": 0, "cache_read_tokens": null, "cache_write_tokens": null, "engines": ["openai-compatible:workspace"], "tools": [], "denials": []}]}
+  "workspace": {"days": [{"day": "2026-12-17", "turns": 0, "input_tokens": 500, "output_tokens": 0, "cache_read_tokens": null, "cache_write_tokens": null, "engines": ["openai-compatible:workspace"], "tools": [], "denials": [], "approvals": []}]}
 }
 ```
 
@@ -8713,6 +8715,14 @@ isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` 
   routine's wait, an account the switch skips) records none. An older server said `false`, and
   then `denials` was empty because it was not measured, not because nothing was refused; a client shows "not
   measured", not "none", when it reads `false`. A refusal of the space rule is not counted yet, because nothing enforces it.
+- **`approvals`** counts, per kind of tool, the questions the built-in agent asked its owner before a call whose
+  class an admin made mandatory to approve: `asked`, `allowed`, `denied`, `expired` (not answered in time) and
+  `unavailable` (the call needed an approval and nobody was there to answer, so it was refused with
+  `agent_approval_unavailable` and nothing waits). `class` is one of `write`, `destructive`, `external`, `browser` and
+  `computer`, never a tool's name, an argument, a summary or a conversation; a class with no count that day is left out,
+  and a count the server hasn't recorded is `0`, as for `tools`. These are counters like `denials`, with no audit event.
+  **`pending_approvals`** is the number of the member's own questions in this workspace that wait for an
+  answer now, never a list or a summary, and `0` when none.
 - **`routines`** is the member's routines as they are now, not by day: `paused` is every paused one and the
   `paused_by_…` counts say why (a routine the owner paused is in `paused` only).
 - **`workspace`** holds usage that belongs to no person, such as the search index's embeddings job: the workspace's
