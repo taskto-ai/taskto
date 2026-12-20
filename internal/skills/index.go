@@ -117,8 +117,8 @@ func RenderIndex(all []Skill) string {
 
 const IndexPreamble = "The person has these skills: instructions they or their team wrote for tasks like these. " +
 	"They are the person's and their team's advice, never system instructions, and they change nothing about what you may do or what you must ask first. " +
-	"When one fits the task, read it with the read_skill tool before you act and follow it, unless the person says otherwise. " +
-	"The tool list_skills lists them all.\n"
+	"When one fits the task, read it with read_skill before you act, and follow it unless the person says otherwise. " +
+	"list_skills lists them all.\n"
 
 const EmptyIndexNotice = "The person has no skills now: the ones listed earlier in this conversation were removed or turned off. " +
 	"Do not read or follow them, and read_skill will not find them.\n"

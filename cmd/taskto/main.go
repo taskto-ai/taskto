@@ -502,7 +502,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		img, ok := kb.OwnPrivateImage(ctx, spaces, workspace, user, file.Space, file.Path)
 		return conversations.ImageBytes{MIME: img.MIME, Data: img.Data}, ok && img.Version == file.Version
 	})
-	cliAccounts.SetSkillIndex(skillStore.Index)
+	cliAccounts.SetGuidance(convs)
 	if worker := cliAccounts.FilesWorker(); worker != nil || cliAccounts.Placing() {
 		cliFiles := clifiles.New(clifiles.Options{
 			DB: sqlDB, Spaces: spaces, Knowledge: kb, Conversations: convs, Worker: worker, Nodes: cliAccounts.NodeFiles(), Policy: policy,

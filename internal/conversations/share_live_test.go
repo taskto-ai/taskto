@@ -3,6 +3,7 @@ package conversations
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/guidance/guidancetest"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/ratelimit"
 )
@@ -440,5 +442,59 @@ func TestSharingAsParticipantIsAuditedWithItsRole(t *testing.T) {
 	l.outsider.expect(http.StatusNotFound, http.MethodPut, path(l.ws, fmt.Sprintf("/%d/members/%d", l.conv.ID, l.outsider.id)), map[string]any{"role": "participant"})
 	if rows := l.auditRows("conversation_shared"); len(rows) != 2 {
 		t.Fatalf("a refused share recorded an event: %q", rows)
+	}
+}
+
+func TestGuidanceClearsBeforeSharingAndReturnsOnlyInPrivate(t *testing.T) {
+	for _, role := range []string{RoleViewer, RoleParticipant} {
+		t.Run(role, func(t *testing.T) {
+			e := newEnv(t, false)
+			owner, ws := e.setup()
+			guest := e.invite(owner, ws, "guest@example.com")
+			profile := guidancetest.SaveSales(t, e.db, ws, owner.id)
+			l := liveEnv{env: e, owner: owner, ws: ws, conv: owner.create(ws, map[string]any{"agent_id": profile})}
+			calls := &indexCalls{text: map[int64]string{owner.id: "- quote (yours): Quote. Prices.\n"}}
+			e.svc.SetSkillIndex(calls.index)
+			e.svc.SetCapabilities(func(int64, int64) string { return "cap" })
+			l.say(owner, "before")
+			before := l.inputs()[0]
+			if !strings.Contains(before.Agent, guidancetest.Sales) || before.Skills != calls.text[owner.id] {
+				t.Fatal("missing private guidance")
+			}
+			member := l.one(fmt.Sprintf("/members/%d", guest.id))
+			e.rt.mu.Lock()
+			e.rt.clearErr = errors.New("reset refused")
+			e.rt.mu.Unlock()
+			owner.expect(http.StatusServiceUnavailable, http.MethodPut, member, map[string]any{"role": role})
+			if e.count("SELECT count(*) FROM conversation_members") != 0 {
+				t.Fatal("failed reset committed a share")
+			}
+			e.rt.mu.Lock()
+			e.rt.clearErr = nil
+			e.rt.mu.Unlock()
+			l.grant(guest, role)
+			e.rt.mu.Lock()
+			cleared := append([]int64(nil), e.rt.cleared...)
+			e.rt.mu.Unlock()
+			id := l.conv.agentIDForTest(t, e)
+			if len(cleared) != 2 || cleared[0] != id || cleared[1] != id {
+				t.Fatalf("resets = %v", cleared)
+			}
+			l.say(owner, "shared")
+			if role == RoleParticipant {
+				l.say(guest, "participant")
+			}
+			for _, in := range l.inputs()[1:] {
+				if in.Agent != "" || in.Skills != "" {
+					t.Fatal("shared turn received private guidance")
+				}
+			}
+			owner.expect(http.StatusNoContent, http.MethodDelete, member, nil)
+			l.say(owner, "private again")
+			inputs := l.inputs()
+			if after := inputs[len(inputs)-1]; after.Agent != before.Agent || after.Skills != before.Skills {
+				t.Fatal("private guidance did not return")
+			}
+		})
 	}
 }
