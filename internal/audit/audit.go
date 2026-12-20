@@ -105,6 +105,7 @@ var targetTables = map[string]string{
 	TargetRoutine:        "routines",
 	TargetOrganization:   "organizations",
 	TargetSCIMGroup:      "scim_groups",
+	TargetLegalHold:      "legal_holds",
 }
 
 func Record(ctx context.Context, x Execer, e Event) error {

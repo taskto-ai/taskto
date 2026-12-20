@@ -194,7 +194,9 @@
         "scim_group_changed": "Grupo alterado pelo diretório",
         "scim_group_removed": "Grupo removido pelo diretório",
         "scim_group_mapped": "Mapeamento de grupo alterado",
-        "scim_group_applied": "Participações de grupo aplicadas"
+        "scim_group_applied": "Participações de grupo aplicadas",
+        "legal_hold_placed": "Retenção legal aplicada",
+        "legal_hold_released": "Retenção legal liberada"
       },
       "targets": {
         "user": "Membro",
@@ -216,7 +218,8 @@
         "personal_key": "Chave pessoal",
         "routine": "Rotina",
         "organization": "Organização",
-        "scim_group": "Grupo do diretório"
+        "scim_group": "Grupo do diretório",
+        "legal_hold": "Retenção legal"
       },
       "details": {
         "automatic": "Atualiza sozinha",
@@ -428,6 +431,7 @@
         "test": "Teste",
         "live": "Real",
         "space": "Espaço compartilhado",
+        "audit_range": "Intervalo do registro de auditoria",
         "title": "Título",
         "description": "Descrição",
         "body": "Instruções",

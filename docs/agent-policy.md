@@ -494,9 +494,21 @@ be read, the call is refused (nothing is allowed on a guess).
   own routes are not asked: the policy limits agents only. A denied space's generation is
   compared in the same read, so a space that later has a removed space's id is not denied, and
   one workspace's policy never reaches another's. The pre-check of a computer's turn
-  (`KeptOffComputers`) asks access only, so it neither refuses nor counts a policy denial. The
-  searches and lists across every space (`list_spaces`, `search_*` without `space_id`) are not
-  filtered yet.
+  (`KeptOffComputers`) asks access only, so it neither refuses nor counts a policy denial.
+- **Denied spaces in lists and searches.** The tools that look across spaces (`list_spaces`
+  and `search_docs`, `search_cards` and `search_records` without a `space_id`) take the spaces
+  the person reads from `agenttools.Service.readableSpaces` (`internal/agenttools/policy.go`),
+  which leaves out every shared space the policy denies. The denied ids come from one read for
+  the workspace, `agentpolicy.Gate.DeniedSpaces`, with each space's generation compared as
+  `Admit` does, so a list does not ask once per space. A denied space is never ranked, counted,
+  paged to or reported as pending work, and the reply says nothing of it. A call that left out
+  at least one space the person reads is counted as one `space_denied`, never one per space;
+  a call that left nothing out counts nothing. A person's private space ("Mine") is never
+  left out. A policy that can't be read, or a service built with none, refuses the call (`500`)
+  and lists nothing. The web app's own search and space lists don't ask the policy: it limits
+  agents only. `search_conversations` (the owner's own conversations), `list_members` without a
+  `space_id` (the workspace's roster) and the cloud-file tools take no space and are not
+  affected.
 - **Skills.** `skills.Store.ForAgent`, the agent's own read of the skills (the index of a
   built-in agent turn, of a CLI turn and of an assistant, `list_skills` and `read_skill`), asks
   `Admit` for each space whose skills it holds, a space's skills and a folder's chosen from that
@@ -665,10 +677,8 @@ only: it reads nothing from the server. The Activity page's own note says where 
   computer; every other surface refuses the call with `agent_approval_unavailable`. A computer's questions are the node
   approvals and a CLI turn's are the chat's table. The owner has no screen for the questions yet, the sidecar doesn't wait for an answer, and
   the admin page has no control for the field.
-- The cross-space lists and searches (`list_spaces`, `search_docs`, `search_cards`,
-  `search_records` without a `space_id`) and the web app's editor don't ask the denied spaces
-  yet. The files of a denied space already in a running turn's working folder are not recalled;
-  the next turn removes them.
+- The web app's editor doesn't ask the denied spaces yet. The files of a denied space already in a
+  running turn's working folder are not recalled; the next turn removes them.
 - The sidecar's tool list is filtered for the conversation's messages, not for an assistant's
   token: a denied assistant tool is refused at the call, not hidden from the model.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They

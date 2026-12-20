@@ -1115,6 +1115,59 @@ test('a new token expires when chosen, and Done hides it', async () => {
   expect(document.body.textContent).not.toContain('ttp_fake-test-token')
 })
 
+test('with the operator’s cap the token form says the limit and offers only expiries within it', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': { body: { tokens: [], max_days: 45 } },
+    'POST /api/workspaces/1/tokens': { status: 201, body: { ...token({}), token: 'ttp_fake-test-token' } },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="tokens" />)
+  await screen.findByText('No tokens yet.')
+  fireEvent.click(screen.getByRole('button', { name: 'Create token' }))
+  const dialog = await screen.findByRole('dialog', { name: 'New access token' })
+  expect(dialog.textContent).toContain('This server limits access tokens to 45 days')
+  const choices = within(dialog)
+    .getAllByRole('option')
+    .map((o) => o.textContent)
+  expect(choices).toEqual(['In 30 days', 'In 45 days'])
+  expect((within(dialog).getByLabelText('Expires') as HTMLSelectElement).value).toBe('45')
+  fireEvent.change(within(dialog).getByLabelText('Token name'), { target: { value: 'ci' } })
+  const before = Date.now()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create token' }))
+  await screen.findByLabelText('New token')
+  const [body] = sent(calls, 'POST', '/api/workspaces/1/tokens') as { expires_at: string }[]
+  const days = (Date.parse(body.expires_at) - before) / 86_400_000
+  expect(days).toBeGreaterThan(44.9)
+  expect(days).toBeLessThan(45)
+})
+
+test('with the cap above the usual choices the form keeps them and drops never', async () => {
+  fakeFetch({ 'GET /api/workspaces/1/tokens': { body: { tokens: [], max_days: 365 } } })
+  render(<SettingsPage me={me} workspace={member} tab="tokens" />)
+  await screen.findByText('No tokens yet.')
+  fireEvent.click(screen.getByRole('button', { name: 'Create token' }))
+  const dialog = await screen.findByRole('dialog', { name: 'New access token' })
+  expect(
+    within(dialog)
+      .getAllByRole('option')
+      .map((o) => o.textContent),
+  ).toEqual(['In 30 days', 'In 90 days', 'In a year'])
+  expect((within(dialog).getByLabelText('Expires') as HTMLSelectElement).value).toBe('90')
+})
+
+test('the server refusing an expiry over the cap is shown in words', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/tokens': { body: { tokens: [] } },
+    'POST /api/workspaces/1/tokens': {
+      status: 400,
+      body: { error: 'x', code: 'token_expiry_over_limit', params: { max_days: 30 } },
+    },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="tokens" />)
+  await screen.findByText('No tokens yet.')
+  const dialog = await createToken('ci', '')
+  expect((await within(dialog).findByRole('alert')).textContent).toContain('within its 30-day limit')
+})
+
 test('only an admin is offered the audit log scope, and an audit token has no other controls', async () => {
   const calls = fakeFetch({
     'GET /api/workspaces/1/tokens': () => ({

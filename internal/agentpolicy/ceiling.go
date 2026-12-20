@@ -8,6 +8,7 @@ import (
 type Gate interface {
 	Admit(ctx context.Context, req Request) (Decision, error)
 	DeniedToolClasses(ctx context.Context, workspace int64) ([]string, error)
+	DeniedSpaces(ctx context.Context, workspace int64) ([]int64, error)
 	CapPermissions(ctx context.Context, workspace int64, chosen string) (string, error)
 }
 
@@ -22,6 +23,18 @@ func (s *Service) DeniedToolClasses(ctx context.Context, workspace int64) ([]str
 		return nil, err
 	}
 	return slices.Clone(p.DeniedClasses), nil
+}
+
+func (s *Service) DeniedSpaces(ctx context.Context, workspace int64) ([]int64, error) {
+	p, err := load(ctx, s.db, workspace, true)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, 0, len(p.DeniedSpaces))
+	for _, ref := range p.DeniedSpaces {
+		ids = append(ids, ref.ID)
+	}
+	return ids, nil
 }
 
 func (s *Service) CapPermissions(ctx context.Context, workspace int64, chosen string) (string, error) {

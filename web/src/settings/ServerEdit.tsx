@@ -63,6 +63,23 @@ const failureOf = (e: unknown): Failure => ({
   reason: e instanceof ApiError && typeof e.params?.reason === 'string' ? e.params.reason : undefined,
 })
 
+const DAYS_HINTS: Readonly<Record<string, Key>> = {
+  account_deletion_days: 'settings.server.graceHint',
+  access_token_max_days: 'settings.server.tokenCapHint',
+}
+
+const REMOVAL_TITLES: Readonly<Record<string, Key>> = {
+  accounts: 'settings.server.impact.accountsTitle',
+  sessions: 'settings.server.impact.sessionsTitle',
+  access_tokens: 'settings.server.impact.tokensTitle',
+}
+
+const removalTitle = (impact: ServerSettingsImpact): Key => {
+  const [first] = impact.removals
+  const same = first !== undefined && impact.removals.every((r) => r.unit === first.unit)
+  return (same ? REMOVAL_TITLES[first.unit] : undefined) ?? 'settings.server.impact.removeTitle'
+}
+
 const draftOf = (m: ServerSetting) => (m.secret ? '' : m.value)
 const changedIn = (m: ServerSetting, draft: string, opened: string) =>
   m.secret ? draft !== '' : (draft !== opened && draft.trim() !== opened) || firstSave(m, draft)
@@ -130,9 +147,7 @@ function Control({
     help ?? null,
     m.secret ? t('settings.server.secretHint') : null,
     kind === 'size' ? (parsed !== null ? sizeText(parsed) : t('settings.server.sizeHint')) : null,
-    kind === 'days'
-      ? t(m.name === 'account_deletion_days' ? 'settings.server.graceHint' : 'settings.server.daysHint')
-      : null,
+    kind === 'days' ? t(DAYS_HINTS[m.name] ?? 'settings.server.daysHint') : null,
     kind === 'minutes'
       ? t(m.name === 'session_idle_timeout' ? 'settings.server.idleHint' : 'settings.server.lifetimeHint')
       : null,
@@ -330,15 +345,7 @@ export function SettingEditor({
           if (needsAsk(impact)) {
             const removes = shortens(impact)
             const yes = await confirm({
-              title: t(
-                removes
-                  ? impact.removals.every((r) => r.unit === 'accounts') && impact.removals.length > 0
-                    ? 'settings.server.impact.accountsTitle'
-                    : impact.removals.every((r) => r.unit === 'sessions') && impact.removals.length > 0
-                      ? 'settings.server.impact.sessionsTitle'
-                      : 'settings.server.impact.removeTitle'
-                  : 'settings.server.impact.overTitle',
-              ),
+              title: t(removes ? removalTitle(impact) : 'settings.server.impact.overTitle'),
               body: <ImpactBody impact={impact} stale={stale} />,
               confirmLabel: t(removes ? 'settings.server.impact.removeConfirm' : 'settings.server.impact.overConfirm'),
               tone: removes ? 'danger' : 'primary',

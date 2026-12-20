@@ -71,6 +71,7 @@
     "session_not_found": "Session not found: it may have been signed out already.",
     "session_current": "That is the session you are using: sign out instead.",
     "token_expiry_invalid": "The expiry must be a time in the future.",
+    "token_expiry_over_limit": "This server limits how long an access token may last: choose an expiry within its {max_days}-day limit.",
     "too_many_tokens": "You can have at most {max} access tokens in a workspace: revoke one first.",
     "agent_profile_name_invalid": "Start with a lowercase letter. Use 2 to 40 lowercase letters, digits or hyphens.",
     "agent_profile_name_taken": "An agent here already uses this short name.",
@@ -805,6 +806,14 @@
     "publication_changed": "The publication changed while the domain was being checked. Review the current settings and try again.",
     "publication_domain": "Check the subdomain and its TXT record. The name must be available and DNS changes may take time.",
     "scim_group_not_found": "This group doesn’t exist in this workspace.",
-    "scim_group_exists": "A group with that name already exists in this workspace."
+    "scim_group_exists": "A group with that name already exists in this workspace.",
+    "legal_hold_not_found": "This legal hold doesn’t exist in this workspace.",
+    "legal_hold_kind": "A legal hold is on a shared space, named with its number and generation, or on a range of the audit log, named with where it starts.",
+    "legal_hold_label": "A label is at most 80 characters on one line.",
+    "legal_hold_range": "Give the range’s start, and its end if it has one, as times like 2026-01-31T00:00:00.000Z, with the end after the start.",
+    "legal_hold_space_not_found": "This shared space doesn’t exist in this workspace. Only shared spaces can be put under a legal hold.",
+    "legal_hold_space_changed": "This isn’t the shared space you meant: it was removed and its number was used again. Reload the list and try again.",
+    "legal_hold_released": "This legal hold was released already.",
+    "legal_hold_limit": "A workspace keeps at most 200 legal holds in force. Release one first."
   }
 }

@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/legalholds"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/usageprices"
 )
@@ -569,5 +570,58 @@ func TestPurgeOfAnAdminWhoSavedModelPricesKeepsTheWorkspacesPrices(t *testing.T)
 	table, err := prices.Table(ctx, w.ws, 0)
 	if err != nil || table.Version != 1 || len(table.Prices) != 1 {
 		t.Fatalf("the workspace's prices after the purge = %+v, %v", table, err)
+	}
+}
+
+func TestPurgeOfAnAdminWhoPlacedAndReleasedHoldsKeepsTheLedgerWithNoAdmin(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	exec(t, w.db, `UPDATE memberships SET role = 'admin' WHERE user_id = ?`, w.leaver)
+	holds := legalholds.New(w.db)
+	from := "2026-01-01T00:00:00.000Z"
+	place := func() legalholds.Hold {
+		tx, err := w.db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		h, err := holds.PlaceTx(ctx, tx, w.ws, w.leaver, legalholds.Input{Kind: legalholds.KindAuditRange, From: &from, Label: "Case 12"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	released, inForce := place(), place()
+	tx, err := w.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := holds.ReleaseTx(ctx, tx, w.ws, w.leaver, released.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	w.deleteAccount()
+	if err := w.svc.Purge(ctx, w.leaver); err != nil {
+		t.Fatalf("purging an admin who placed holds: %v", err)
+	}
+	if n := w.count(`SELECT count(*) FROM users WHERE id = ?`, w.leaver); n != 0 {
+		t.Fatal("the account remains")
+	}
+	list, err := holds.List(ctx, w.ws, "")
+	if err != nil || len(list.Holds) != 2 {
+		t.Fatalf("the ledger after the purge = %+v, %v", list, err)
+	}
+	for _, h := range list.Holds {
+		if h.PlacedBy != nil || h.ReleasedBy != nil || h.Label != "Case 12" {
+			t.Fatalf("hold %d = %+v: the admin should be gone and the row kept", h.ID, h)
+		}
+	}
+	if list.Holds[0].ID != inForce.ID || list.Holds[0].ReleasedAt != nil || list.Holds[1].ReleasedAt == nil {
+		t.Fatalf("the purge changed what is in force: %+v", list.Holds)
 	}
 }
