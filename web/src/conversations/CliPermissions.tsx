@@ -122,7 +122,8 @@ export function CliQuestions({
     <>
       {error && <Notice tone="danger">{error}</Notice>}
       {list.map((q) => {
-        if (q.class && q.id.startsWith('ta_')) return <ToolApprovalCard key={q.id} question={q} busy={busy} onAnswer={answer} />
+        if (q.class && q.id.startsWith('ta_'))
+          return <ToolApprovalCard key={q.id} question={q} busy={busy} onAnswer={answer} />
         if (!cli) return null
         return (
           <section
