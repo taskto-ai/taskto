@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
@@ -94,6 +95,7 @@ type Store struct {
 	kb     *knowledge.Store
 	db     *sql.DB
 	spaces *access.Checker
+	policy agentpolicy.Admitter
 }
 
 func New(db *sql.DB, spaces *access.Checker) *Store {

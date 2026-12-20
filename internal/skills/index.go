@@ -103,7 +103,7 @@ const EmptyIndexNotice = "The person has no skills now: the ones listed earlier 
 	"Do not read or follow them, and read_skill will not find them.\n"
 
 func (s *Store) Index(ctx context.Context, workspaceID, userID, conversation int64) string {
-	all, err := s.ForConversation(ctx, workspaceID, userID, conversation)
+	all, err := s.ForAgent(ctx, workspaceID, userID, conversation)
 	if err != nil {
 		slog.WarnContext(ctx, "skills: reading a person's skills for a turn", "workspace", workspaceID, "user", userID, "err", err)
 		return ""
