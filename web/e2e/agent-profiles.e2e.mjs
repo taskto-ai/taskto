@@ -319,7 +319,7 @@ for (const locale of ['en', 'pt-BR']) {
           assert.equal((await api(context, 'GET', `${chats}/${id}`)).agent.instructions, profile.instructions)
           const prompt = await turn(context, id, 'system')
           assert.ok(prompt.includes(profile.instructions))
-          assert.match(prompt, pt ? /Peça os dados que faltarem/ : /Ask for any missing quantities, prices or terms/)
+          assert.match(prompt, pt ? /subtotal na moeda informada/ : /subtotal in the supplied currency/)
           assert.doesNotMatch(prompt, /read_skill/)
         },
         { ...scripted, touch, viewport: touch ? { width: 320, height: 720 } : undefined },
