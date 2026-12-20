@@ -1398,6 +1398,8 @@ export const updatesPath = (workspace: number) => `${ws(workspace)}/updates`
 export type AgentPolicy = Gen.AgentPolicy
 export type AgentPolicyChanged = Gen.AgentPolicyChanged
 export type AgentPolicySpaces = Gen.AgentPolicySpaces
+export type AgentPolicyGroup = Gen.AgentPolicyGroup
+export type AgentPolicyGroups = Gen.AgentPolicyGroups
 export type AgentActivity = Gen.AgentActivity
 export type AgentActivityMember = Gen.AgentactivityMember
 export type AgentActivityDay = Gen.AgentactivityDay
