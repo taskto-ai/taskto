@@ -181,9 +181,6 @@ func Run(ctx context.Context, stdout io.Reader, stdin io.Writer, turn Turn, hand
 		}
 		x.session = turn.Session
 	}
-	if x.handler.Session != nil {
-		x.handler.Session(x.session)
-	}
 	if turn.Model != "" && turn.Model != "default" {
 		if err := x.call("session/set_config_option", map[string]string{
 			"sessionId": x.session, "configId": "model", "value": turn.Model,
@@ -254,6 +251,9 @@ func (x *exchange) prompt(ctx context.Context, turn Turn) (Result, error) {
 	})
 	if err != nil {
 		return Result{}, err
+	}
+	if x.handler.Session != nil {
+		x.handler.Session(x.session)
 	}
 	asks, cancel := context.WithCancel(ctx)
 	defer cancel()

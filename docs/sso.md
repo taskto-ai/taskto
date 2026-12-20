@@ -309,6 +309,12 @@ Verification, an Authentik authentication flow with an authenticator stage). A p
 two-factor login on and signs in with both a password and a provider is asked for a code
 only on the password.
 
+A workspace may [require two-factor login](api.md#put-apiworkspacesworkspacetwo-factor-requirement)
+of its members. That requirement is about password logins too: a member who signs in with a
+provider is never held to it, in that session, because the provider owns their second factor. A
+member who also has a password and signs in with it, with no two-factor login on, is held to
+enrolment in that workspace.
+
 ## Security notes
 
 - **The callback is a state-changing `GET`**, the one such route, because the provider's

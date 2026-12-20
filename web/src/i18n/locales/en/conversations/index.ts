@@ -25,6 +25,7 @@ import notNotifiedMessages from './notNotified.json'
 import originMessages from './origin.json'
 import paneMessages from './pane.json'
 import permissionsMessages from './permissions.json'
+import profileMessages from './profile.json'
 import questionMessages from './question.json'
 import reconnectMessages from './reconnect.json'
 import reconnectingMessages from './reconnecting.json'
@@ -63,6 +64,7 @@ export default merge(
   originMessages,
   paneMessages,
   permissionsMessages,
+  profileMessages,
   questionMessages,
   reconnectMessages,
   reconnectingMessages,

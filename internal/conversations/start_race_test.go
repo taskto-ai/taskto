@@ -33,6 +33,10 @@ type hookedConn struct {
 	hook *afterFirstOriginLookup
 }
 
+func (c *hookedConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	return c.Conn.(driver.ConnBeginTx).BeginTx(ctx, opts)
+}
+
 func (c *hookedConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	rows, err := c.Conn.(driver.QueryerContext).QueryContext(ctx, query, args)
 	if err != nil || !strings.Contains(query, "FROM conversations") || !strings.Contains(query, "origin = ?") {

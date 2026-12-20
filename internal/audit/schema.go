@@ -134,6 +134,7 @@ var schemas = map[string]map[string]kind{
 	TwoFactorDisabled:              {},
 	TwoFactorRecoveryCodesReplaced: {},
 	TwoFactorCleared:               {},
+	TwoFactorRequirementChanged:    {"required": boolean},
 
 	PasswordResetRequested: {"emailed": boolean},
 
@@ -285,6 +286,10 @@ var schemas = map[string]map[string]kind{
 	AppAgentConsentGranted: {"app_id": number},
 	AppAgentConsentRevoked: {"app_id": number},
 
+	AgentProfileCreated: {"scope": skillScopes, "name": skillName},
+	AgentProfileUpdated: {"scope": skillScopes, "name": skillName, "fields": someOf("name", "title", "icon", "description", "instructions", "skills_mode", "skill_ids", "enabled")},
+	AgentProfileRemoved: {"scope": skillScopes, "name": skillName},
+
 	SkillCreated: {"scope": skillScopes, "space_id": number, "name": skillName, "origin_gallery": boolean},
 	SkillUpdated: {"scope": skillScopes, "space_id": number, "name": skillName, "fields": someOf("name", "title", "description", "body", "enabled")},
 	SkillRemoved: {"scope": skillScopes, "space_id": number, "name": skillName},
@@ -320,7 +325,7 @@ var schemas = map[string]map[string]kind{
 	},
 
 	AgentPolicyChanged: {
-		"version": number, "fields": someOf("denied_classes", "allowed_models", "deny_personal_providers", "deny_personal_cli_logins", "allow_all", "denied_spaces"),
+		"version": number, "fields": someOf("denied_classes", "approval_classes", "allowed_models", "deny_personal_providers", "deny_personal_cli_logins", "allow_all", "denied_spaces"),
 		"denied_classes": someOf("read", "write", "destructive", "external", "browser", "computer"), "allowed_models": number, "denied_spaces": number,
 		"deny_personal_providers": boolean, "deny_personal_cli_logins": boolean, "allow_all": oneOf("owner_may", "never"),
 	},

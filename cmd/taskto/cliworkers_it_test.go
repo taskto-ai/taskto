@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -279,6 +280,7 @@ func TestCLIWorkersThroughTheServer(t *testing.T) {
 	}
 
 	ownerClaude := homeOf(t, layout, ownerID).Config(cliworker.Claude)
+	checkCLIProfileSharing(t, owner, member, ws, memberID, ownerClaude, ask)
 	clitest.WriteScenario(t, ownerClaude, clitest.Scenario{Expired: true})
 	n := len(answers(owner, conv))
 	owner.expect(http.StatusAccepted, http.MethodPost, fmt.Sprintf("%s/%d/messages", base, conv), map[string]string{"content": "after the expiry"})
@@ -351,5 +353,146 @@ func waitLong(t *testing.T, what string, cond func() bool) {
 			t.Fatalf("timed out waiting for %s", what)
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func checkCLIProfileSharing(t *testing.T, owner, member *api, ws, memberID int64, config string, ask func(*api, int64, string) string) {
+	t.Helper()
+	clitest.WriteScenario(t, config, clitest.Scenario{Answer: "Draft ready"})
+	defer clitest.WriteScenario(t, config, clitest.Scenario{})
+	create := func(path string, body map[string]any) int64 {
+		t.Helper()
+		var row struct {
+			ID int64 `json:"id"`
+		}
+		if err := json.Unmarshal(owner.expect(http.StatusCreated, http.MethodPost, path, body), &row); err != nil || row.ID == 0 {
+			t.Fatalf("create %s: %v, id %d", path, err, row.ID)
+		}
+		return row.ID
+	}
+	base := fmt.Sprintf("/api/workspaces/%d", ws)
+	space := create(base+"/spaces", map[string]any{"name": "Proposals"})
+	team := fmt.Sprintf("%s/spaces/%d", base, space)
+	skill := create(base+"/skills", map[string]any{"name": "price-check", "title": "Check prices", "description": "Confirm the unit price", "body": "Ask for the currency."})
+	create(base+"/skills", map[string]any{"name": "unselected", "title": "Other", "description": "For other tasks", "body": "Other guidance."})
+	run := func(conv int64, content string) clitest.Call {
+		t.Helper()
+		before := len(clitest.Calls(t, config))
+		if reply := ask(owner, conv, content); !strings.Contains(reply, "Draft ready") {
+			t.Fatalf("%s: unexpected reply %q", content, reply)
+		}
+		calls := clitest.Calls(t, config)
+		if len(calls) != before+1 {
+			t.Fatalf("%s: got %d new CLI calls", content, len(calls)-before)
+		}
+		call := calls[before]
+		return call
+	}
+	start := func(profile int64) int64 {
+		t.Helper()
+		return create(base+"/conversations", map[string]any{
+			"agent_id": profile, "model": map[string]string{"provider": "cli-claude", "model_id": "default"},
+		})
+	}
+	const guidance = "Use the original proposal format."
+	for _, scope := range []string{fmt.Sprintf("/api/me/workspaces/%d", ws), team, base} {
+		profile := create(scope+"/agents", map[string]any{
+			"name": "proposal", "title": "Proposal", "description": "For sales", "instructions": guidance,
+			"skills_mode": "selected", "skill_ids": []int64{skill},
+		})
+		conv := start(profile)
+		path := fmt.Sprintf("%s/conversations/%d", base, conv)
+		share := fmt.Sprintf("%s/members/%d", path, memberID)
+		check := func(content, resume string, guided bool) string {
+			t.Helper()
+			call := run(conv, content)
+			flag := "--session-id"
+			if resume != "" {
+				flag = "--resume"
+			}
+			i := slices.Index(call.Args, flag)
+			if i < 0 || i+1 >= len(call.Args) || call.Args[i+1] == "" || (resume != "" && call.Args[i+1] != resume) {
+				t.Fatalf("%s: incorrect CLI session for %s", scope, content)
+			}
+			want := 0
+			if guided {
+				want = 1
+			}
+			if strings.Count(call.Prompt, guidance) != want || strings.Count(call.Prompt, "price-check (workspace)") != want || strings.Contains(call.Prompt, "unselected (workspace)") {
+				t.Fatalf("%s: wrong guidance for %s: %q", scope, content, call.Prompt)
+			}
+			return call.Args[i+1]
+		}
+		private := check("First proposal", "", true)
+		check("Continue privately", private, false)
+		agent := fmt.Sprintf("%s/agents/%d", scope, profile)
+		owner.expect(http.StatusOK, http.MethodPatch, agent, map[string]any{"instructions": "New format", "enabled": false})
+		owner.expect(http.StatusNoContent, http.MethodDelete, agent, nil)
+		owner.expect(http.StatusOK, http.MethodPut, share, map[string]string{"role": "viewer"})
+		if body := owner.expect(http.StatusConflict, http.MethodPut, share, map[string]string{"role": "participant"}); !strings.Contains(string(body), "conversation_shared_cli") {
+			t.Fatalf("CLI participant: %s", body)
+		}
+		var view struct {
+			Agent json.RawMessage `json:"agent"`
+		}
+		for _, body := range [][]byte{
+			member.expect(http.StatusOK, http.MethodGet, path, nil),
+			member.expect(http.StatusCreated, http.MethodPost, path+"/copy", map[string]any{}),
+		} {
+			if err := json.Unmarshal(body, &view); err != nil || view.Agent != nil {
+				t.Fatalf("CLI guest received an invalid view or a profile: %v, %s", err, view.Agent)
+			}
+		}
+		shared := check("Review together", "", false)
+		check("Continue together", shared, false)
+		owner.expect(http.StatusNoContent, http.MethodDelete, share, nil)
+		member.expect(http.StatusNotFound, http.MethodGet, path, nil)
+		restored := check("Private again", "", true)
+		if shared == private || restored == shared || restored == private {
+			t.Fatal("CLI session crossed a sharing boundary")
+		}
+		check("Continue alone", restored, false)
+	}
+
+	all := create(team+"/agents", map[string]any{
+		"name": "all-skills", "title": "All", "description": "Help with sales", "instructions": guidance,
+	})
+	if p := run(start(all), "All skills").Prompt; !strings.Contains(p, guidance) || !strings.Contains(p, "price-check (workspace)") || !strings.Contains(p, "unselected (workspace)") {
+		t.Fatalf("all skills: %q", p)
+	}
+	empty := create(team+"/agents", map[string]any{
+		"name": "no-skills", "title": "None", "description": "Help with sales", "instructions": guidance,
+		"skills_mode": "selected", "skill_ids": []int64{},
+	})
+	bound := start(empty)
+	checkPin := func(message string, pinned bool) {
+		t.Helper()
+		p := run(bound, message).Prompt
+		if !strings.Contains(p, guidance) || strings.Contains(p, "(workspace)") || strings.Contains(p, "price-check (folder)") != pinned {
+			t.Fatalf("%s: %q", message, p)
+		}
+	}
+	checkPin("Before binding", false)
+	const file = "Quotes/.agents/skills/price-check/SKILL.md"
+	owner.expect(http.StatusCreated, http.MethodPut, team+"/docs/"+file, map[string]string{"content": "Ask for the rate."})
+	route := team + "/folder-skills"
+	var pins []struct {
+		Digest string `json:"digest"`
+	}
+	if err := json.Unmarshal(owner.expect(http.StatusOK, http.MethodGet, route, nil), &pins); err != nil || len(pins) != 1 {
+		t.Fatalf("folder choices: %v, %v", pins, err)
+	}
+	approve := func(enabled bool) {
+		t.Helper()
+		owner.expect(http.StatusNoContent, http.MethodPost, route, map[string]any{"path": file, "digest": pins[0].Digest, "enabled": enabled})
+	}
+	approve(true)
+	owner.expect(http.StatusNoContent, http.MethodPost, route, map[string]any{"path": file, "digest": pins[0].Digest, "conversation": bound})
+	checkPin("Bound", true)
+	approve(false)
+	checkPin("Revoked", false)
+	share := fmt.Sprintf("%s/conversations/%d/members/%d", base, bound, memberID)
+	if body := owner.expect(http.StatusConflict, http.MethodPut, share, map[string]string{"role": "viewer"}); !strings.Contains(string(body), "conversation_private_attachments") {
+		t.Fatalf("bound viewer: %s", body)
 	}
 }

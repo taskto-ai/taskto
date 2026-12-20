@@ -200,6 +200,16 @@ says so and links to Model prices, and a save the server refuses with `budget_no
 cut at 5000 members says so. Every member sees only their own limit, spend and remaining amount, and the day the month
 resets, in Settings → AI and voice → Spending limits (`GET .../budgets/me`).
 
+The people table has a **Where it comes from** column, read from each person's `cap_source`: their own limit, a group (named, from
+`cap_group`), the workspace default, none or **No limit**. Below the default is **Groups**
+(`web/src/settings/BudgetGroups.tsx`), the workspace's SCIM groups with their number of people and their limit (`GET
+.../budgets/groups`), where an admin sets a group's limit for each of its people or removes it; a group has no **No limit**,
+which stays a person's own choice, and a refusal with `budget_no_prices` or `budget_cap_invalid` shows the same messages as
+a person's. A workspace with no groups says they come from the directory and links to the groups on the Members page, with no
+way to create one here. A group deleted while the form is open reloads the list. A member's page says whether the limit is
+their own, a group's or the workspace's, and never which group; the page only shows what the routes answer and works out no
+cap.
+
 Workspace admin → AI and voice → Model prices ends with **Provider invoices** (`web/src/settings/ProviderInvoices.tsx`), the
 screen of [Reconciliation](#reconciliation). It lists the last six UTC months, ending at the month an admin picks (the
 last twelve can be picked), one row per month and engine with the invoice, the estimate and the difference, exactly as the

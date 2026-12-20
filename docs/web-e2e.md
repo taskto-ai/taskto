@@ -113,3 +113,12 @@ starts the real server and the test entry of the Node sidecar with its scripted
 model. No provider account is needed. It delegates three jobs through the
 composer, defers a child's question, answers it and checks the combined result,
 changed files, nesting and back link, including after a reload.
+
+### Agent profiles and standard chats
+
+After the same build, run `node --test web/e2e/agent-profiles.e2e.mjs` from the
+repository root. These separate [profile scenarios](agent-profiles-acceptance.md)
+use the built-in sidecar, its scripted model and a local test provider that
+records the prompts it receives. They exercise starter previews, new chats,
+skills, sharing with a second account, copies and ZIP exports. They need no
+external provider or login. The CLI tests run separately under `make agent-it`.

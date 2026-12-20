@@ -49,7 +49,7 @@ func (s *Service) scopedTool(ctx context.Context, token, name string, args json.
 		return Content{}, errNotFound
 	}
 	if name == "ask_question" {
-		if err := s.admitTool(ctx, Caller{Workspace: v.Principal.Workspace, User: v.Principal.User}, name); err != nil {
+		if _, _, err := s.admitTool(ctx, Caller{Workspace: v.Principal.Workspace, User: v.Principal.User}, name); err != nil {
 			return Content{}, err
 		}
 		var q conversations.ChildQuestion

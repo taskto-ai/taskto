@@ -11,6 +11,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/budgets"
@@ -40,7 +41,7 @@ type Runtime interface {
 	Abort(ctx context.Context, conversation int64) error
 	AbortSubmission(ctx context.Context, conversation int64, target agentrt.SubmissionTarget) error
 	Busy(ctx context.Context, conversation int64) (bool, error)
-	ClearSkills(ctx context.Context, conversation int64) error
+	ClearGuidance(ctx context.Context, conversation int64) error
 	Entries(ctx context.Context, conversation, before int64, limit int) (json.RawMessage, error)
 	Watch(ctx context.Context, conversation int64) (Watch, error)
 }
@@ -233,6 +234,7 @@ type Person struct {
 }
 
 type Conversation struct {
+	Agent          *ConversationAgent  `json:"agent,omitempty"`
 	ID             int64               `json:"id"`
 	WorkspaceID    int64               `json:"workspace_id"`
 	Title          string              `json:"title"`
@@ -273,7 +275,7 @@ var errNotFound = errors.New("conversation not found")
 const reachColumns = `c.id, c.workspace_id, c.agent_id, c.title, c.archived_at, c.created_at, c.updated_at, c.cli_permissions, c.effort,
 	CASE WHEN c.origin IS NULL THEN NULL ELSE json_object('kind', c.origin_kind, 'space_id', c.origin_space_id, 'app_id', c.origin_app_id, 'routine_id', c.origin_routine_id) END,
 	CASE WHEN c.owner_id = ?1 THEN 'owner' ELSE m.role END, c.owner_id, o.name, c.owner_id = ?1 AND c.completed = 1, CASE WHEN c.owner_id = ?1 THEN c.completion_version ELSE 0 END,
-	` + heldPartsPendingSQL
+	` + heldPartsPendingSQL + `, ` + ownerAgentBadge
 
 const columns = `id, workspace_id, agent_id, title, archived_at, created_at, updated_at, cli_permissions, effort,
 	CASE WHEN origin IS NULL THEN NULL ELSE json_object('kind', origin_kind, 'space_id', origin_space_id, 'app_id', origin_app_id, 'routine_id', origin_routine_id) END`
@@ -304,9 +306,12 @@ func decodeOrigin(raw sql.NullString, c *Conversation) error {
 
 func scanReach(row interface{ Scan(...any) error }) (Conversation, error) {
 	var c Conversation
-	var origin sql.NullString
+	var origin, badge sql.NullString
 	err := row.Scan(&c.ID, &c.WorkspaceID, &c.agentID, &c.Title, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt, &c.CLIPermissions, &c.Effort, &origin,
-		&c.Role, &c.Owner.ID, &c.Owner.Name, &c.Completed, &c.CompletionSeq, &c.HeldPartsPending)
+		&c.Role, &c.Owner.ID, &c.Owner.Name, &c.Completed, &c.CompletionSeq, &c.HeldPartsPending, &badge)
+	if err == nil && badge.Valid {
+		err = json.Unmarshal([]byte(badge.String), &c.Agent)
+	}
 	if err == nil {
 		err = decodeOrigin(origin, &c)
 	}
@@ -433,10 +438,23 @@ func (s *Service) Counts(ctx context.Context, workspace, user int64, since time.
 	return open, archived, byDay, rows.Err()
 }
 
-func (s *Service) insert(ctx context.Context, workspace, user, agentID int64, title string) (Conversation, error) {
+func (s *Service) insert(ctx context.Context, workspace, user, agentID, profile int64, title string) (Conversation, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Conversation{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
 	var id int64
-	if err := s.db.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, usage_mark)
+	if err := tx.QueryRowContext(ctx, `INSERT INTO conversations (id, workspace_id, owner_id, agent_id, title, usage_mark)
 		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, 0) RETURNING id`, workspace, user, agentID, title).Scan(&id); err != nil {
+		return Conversation{}, err
+	}
+	if profile != 0 {
+		if err := agentprofiles.Capture(ctx, tx, workspace, user, id, profile); err != nil {
+			return Conversation{}, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return Conversation{}, err
 	}
 	return s.reach(ctx, workspace, user, id)

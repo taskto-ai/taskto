@@ -27,6 +27,7 @@ export type Tab =
   | 'connections'
   | 'cli-accounts'
   | 'skills'
+  | 'agent-profiles'
   | 'search'
   | 'dictation'
   | 'voice'
@@ -64,6 +65,12 @@ export const twins: Partial<Record<Tab, { mine: Key; workspace: Key; mineHelp: K
     workspace: 'settings.scope.workspaceCliAccounts',
     mineHelp: 'settings.scope.cliMine',
     workspaceHelp: 'settings.scope.cliWorkspace',
+  },
+  'agent-profiles': {
+    mine: 'settings.agents.title',
+    workspace: 'settings.agents.title',
+    mineHelp: 'settings.agents.help',
+    workspaceHelp: 'settings.agents.help',
   },
   skills: {
     mine: 'settings.scope.yourSkills',
@@ -155,6 +162,13 @@ export const TABS: readonly TabInfo[] = [
     group: 'settings.groups.yourWorkspace',
     parent: 'providers',
   },
+  {
+    tab: 'agent-profiles',
+    label: 'settings.agents.title',
+    area: 'settings',
+    group: 'settings.groups.yourWorkspace',
+    parent: 'providers',
+  },
   { tab: 'search', label: 'settings.scope.yourSearch', area: 'settings', group: 'settings.groups.yourWorkspace' },
   {
     tab: 'dictation',
@@ -197,6 +211,13 @@ export const TABS: readonly TabInfo[] = [
   {
     tab: 'skills',
     label: 'settings.scope.workspaceSkills',
+    area: 'admin',
+    group: 'settings.groups.features',
+    parent: 'providers',
+  },
+  {
+    tab: 'agent-profiles',
+    label: 'settings.agents.title',
     area: 'admin',
     group: 'settings.groups.features',
     parent: 'providers',
@@ -303,6 +324,7 @@ export const SUBTAB_LABELS: Partial<Record<Tab, Key>> = {
   providers: 'settings.tabs.providers',
   'cli-accounts': 'settings.tabs.cliAccounts',
   skills: 'settings.tabs.skills',
+  'agent-profiles': 'settings.agents.title',
   dictation: 'settings.tabs.dictation',
   voice: 'settings.tabs.voice',
   prices: 'settings.tabs.prices',

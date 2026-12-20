@@ -9,6 +9,7 @@ import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { draftKey, readDraftJson, writeDraft } from '../uiState'
 import { FirstAccount } from './AccountPicker'
+import { AgentPicker, useDraftAgent } from './AgentPicker'
 import { AgentSetupHint } from './AgentSetupHint'
 import { agentChoices } from './agentMention'
 import type { FileRef } from './attachmentFiles'
@@ -59,6 +60,8 @@ export function FirstMessage({
   const headingId = useId()
   const pendingKey = local ? null : draftKey('message', base, 'pending')
   const pending = useRef<Pending | null>(null)
+  const agent = useDraftAgent(workspace, local ? null : base)
+  const retry = pending.current ?? readDraftJson<Pending>(pendingKey)
   const sent = useRef<number | null>(null)
   const [needsModel, setNeedsModel] = useState<NeedsModel | null>(null)
   const [fill, setFill] = useState<{ text: string; n: number } | undefined>()
@@ -75,13 +78,22 @@ export function FirstMessage({
 
   const sendFirstMessage = async (content: string, id: string, delegate = false) => {
     const same = sameLogin()
-    const refs = local ? await local.upload() : undefined
-    const files = refs && JSON.stringify(refs)
-    local?.check()
     const earlier = pending.current ?? readDraftJson<Pending>(pendingKey)
+    const agentId = earlier ? undefined : agent.id()
     setCreating(true)
     try {
-      const conversation = earlier?.conversation ?? (await createConversation(workspace, account, local?.headers)).id
+      const refs = local ? await local.upload() : undefined
+      const files = refs && JSON.stringify(refs)
+      local?.check()
+      const conversation =
+        earlier?.conversation ??
+        (
+          await createConversation(workspace, account, local?.headers, agentId).catch((error: unknown) => {
+            if (same() && mounted.current && agentId && error instanceof ApiError && error.status === 404)
+              throw agent.refuse()
+            throw error
+          })
+        ).id
       if (!same()) throw new SessionEnded()
       local?.check()
       const requestId =
@@ -161,15 +173,23 @@ export function FirstMessage({
         workspace={workspace}
         base={base}
         agents={agents}
+        skillContext={
+          retry
+            ? { conversation: retry.conversation }
+            : agent.waiting || agent.stale
+              ? null
+              : { agent: agent.agent?.id }
+        }
         canNote={false}
         canDelegate={Boolean(onStarted)}
-        restoreDelegate={Boolean(readDraftJson<Pending>(pendingKey)?.delegate)}
+        restoreDelegate={Boolean(retry?.delegate)}
         autoFocus={autoFocus}
         fill={fill}
         sendFirstMessage={sendFirstMessage}
         local={local}
         onSent={() => {
           const id = sent.current
+          agent.clear()
           pending.current = null
           writeDraft(pendingKey, null)
           setNeedsModel(null)
@@ -179,7 +199,8 @@ export function FirstMessage({
           }
         }}
       >
-        {!needsModel && providers.data?.some((p) => p.scope === 'cli') && !readDraftJson<Pending>(pendingKey) && (
+        <AgentPicker workspace={workspace} draft={retry ? undefined : agent} disabled={creating} retry={!!retry} />
+        {!needsModel && providers.data?.some((p) => p.scope === 'cli') && !retry && (
           <FirstAccount
             workspace={workspace}
             providers={providers.data}

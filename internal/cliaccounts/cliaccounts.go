@@ -201,7 +201,7 @@ type Service struct {
 	catalog       ModelCatalog
 	stops         map[string]time.Time
 	sending       map[string]int
-	skillIndex    SkillIndex
+	guidance      *conversations.Service
 	gate          *conversations.Gate
 	policy        agentpolicy.Gate
 	budget        budgets.Gate

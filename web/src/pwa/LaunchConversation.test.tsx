@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { readDraftAgent, saveDraftAgent } from '../conversations/agentDraft'
 import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
@@ -130,6 +131,36 @@ test('one handoff, no stored draft, and only Send uploads to a private space and
     expect(call.headers['x-taskto-expected-session']).toBe('first')
   }
 })
+
+test.each([false, true])(
+  'a share keeps its agent separate from the regular launch draft (choose: %s)',
+  async (choose) => {
+    const launch = `${base}/conversations/launch`
+    saveDraftAgent(launch, 7)
+    const { calls } = setup(spaces, undefined, {
+      get: (path) =>
+        path === `${base}/agents/available`
+          ? Response.json({
+              agents: [
+                { id: 7, scope: 'user', name: 'writer', title: 'Writer', description: 'Draft', icon: 'file' },
+                { id: 9, scope: 'user', name: 'editor', title: 'Editor', description: 'Revise', icon: 'edit' },
+              ],
+            })
+          : undefined,
+    })
+    await screen.findByText(link)
+    const picker = screen.getByRole('button', { name: /Choose an agent, currently Standard assistant/ })
+    if (choose) {
+      fireEvent.click(picker)
+      fireEvent.click(await screen.findByRole('button', { name: 'Editor' }))
+      expect(readDraftAgent(launch)).toBe(7)
+    }
+    fireEvent.click(send())
+    await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/20'))
+    expect(writes(calls)[1].body).toEqual(choose ? { agent_id: 9 } : {})
+    expect(readDraftAgent(launch)).toBe(7)
+  },
+)
 
 test('a note shortcut in a local share cannot be saved, uploaded or sent', async () => {
   const { calls } = setup()

@@ -255,6 +255,7 @@ export const SETTINGS_HEADINGS = {
   'settings/keys': 'Personal keys',
   'settings/connections': 'Cloud files',
   'settings/skills': 'Your skills',
+  'settings/agent-profiles': 'Agents',
   'settings/search': 'Your search',
   'settings/dictation': 'Your dictation',
   'settings/budgets': 'Your spending limit',
@@ -270,6 +271,7 @@ export const SETTINGS_HEADINGS = {
   'admin/providers': 'This workspace’s AI services',
   'admin/cli-accounts': 'This workspace’s coding agents',
   'admin/skills': 'This workspace’s skills',
+  'admin/agent-profiles': 'Agents',
   'admin/search': 'This workspace’s search',
   'admin/dictation': 'This workspace’s dictation',
   'admin/voice': 'Spoken replies',
@@ -1188,7 +1190,7 @@ export const SCREENS = [
     },
     ready: (s) => [s.page.getByRole('heading', { name: 'Connect an outside service' })],
   })),
-  ...['providers', 'cli-accounts', 'skills', 'search', 'dictation', 'storage'].map((tab) => ({
+  ...['providers', 'cli-accounts', 'skills', 'agent-profiles', 'search', 'dictation', 'storage'].map((tab) => ({
     name: `member-settings-${tab}`,
     phase: 'seeded',
     member: true,

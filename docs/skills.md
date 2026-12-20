@@ -95,6 +95,14 @@ person's own skills are never limited by a space. It builds the index of every t
 the skills of a denied space, and the agent has them again once the space is allowed. With no
 policy, or one that can't be read, the agent has no skills.
 
+For a conversation, the picker, prompt index, `list_skills` and `read_skill` also apply
+the saved selection after resolving name conflicts. An empty selection leaves only valid
+folder pins. A viewer alone keeps ordinary tools available but hides skills, even in a
+standard chat. Listing returns no skills and direct reads return `skill_not_found`.
+A participant disables the owner's tools altogether. After the last participant leaves,
+the picker can stay empty until an owner turn confirms that participant work has settled.
+The owner's private turn can then use the current eligible skills again.
+
 ## How the agent uses skills
 
 The prompt carries an **index**, and the instructions are read on demand: a person can have many
@@ -122,30 +130,33 @@ skills and the prompt stays small.
   not an earlier read: an admin who disables the account, or removes the owner from the workspace
   or from a space, in the window between the read and the start leaves that turn with no index,
   or with none of that space's skills. A message to the built-in agent and a server-started turn
-  read the index right before `Submit`, after every other check and runtime call. A CLI turn
-  reads it once to build its prompts and reads it again as the last step before the worker
-  starts it; when the two reads differ the prompts are built again from the second, up to three
-  times, and a turn whose index never settles carries none. The hash a session is recorded as
-  told is that of the index the turn carried. What remains is the time between that last read and
-  the start itself, and `read_skill` and `list_skills` ask again on every call.
+  read the index before `Submit`. A CLI turn checks the sections again before building its
+  prompts. If the index keeps changing across three checks, the turn omits the index.
+  Both `read_skill` and `list_skills` check access again on every call.
 - **Only where it can be read.** A turn that has no taskto tools (the tools socket is off, or a
   server-started turn that asked for none) is given no index: it could not read a skill.
+- **[Saved agent profiles](agent-profiles.md).** For a private chat, the server reads the owner's saved snapshot.
+  The built-in assistant receives its title and instructions as user guidance after the platform
+  rules and before the skill index. A direct request takes priority. The guidance works with
+  no installed skills and grants no tools or approvals. The sidecar keeps both sections across
+  restarts. Before the first reader or participant joins, it clears both in one transaction.
+  A failed reset prevents sharing. Shared turns omit both sections, including the owner's turns.
+  After the last guest leaves, the next eligible private turn restores the snapshot and current
+  skills. Earlier replies remain in the transcript.
 - **Built-in agent.** The server sends the index with each message (`agentrt.Input.Skills`); the
   sidecar keeps it in a document of the conversation and renders it as a section of the system
   prompt that says the skills are the person's and their team's advice, never system
   instructions. An empty index renders nothing, and a message without skills clears the last one.
   The sidecar refuses an index over 8192 bytes or with control characters.
-- **CLI workers.** A fresh session starts its first prompt with the same text. A resumed session
-  is told again only when the index changed: the server keeps a hash of what each session of each
-  account was told (`cli_sessions.skills_hash`). For a resumed session it is written only when the
-  session reports itself in the turn's events, so a turn the worker refused, or one whose CLI never
-  started, leaves the session to be told on the next one. When the person had skills and now has
-  none (all removed or turned off), the resumed session is told that, in one line, instead of
-  keeping the old index; a session never told of any skills and still with none is told nothing.
-  A session that had to start over because the CLI lost it is told again. Nothing is written to a CLI's config directory (`CLAUDE_CONFIG_DIR`,
-  `CODEX_HOME`): those belong to the account and are shared by all its conversations, and each CLI
-  has its own format for skills. The index is in the prompt and in no argument, environment
-  variable or file.
+- **CLI workers.** A fresh session, an account switch and a fallback after a lost session
+  receive the current profile and skills once. The server records a hash of the complete
+  block in `cli_sessions.skills_hash` when the CLI reports the session. The hash belongs to
+  that session and account generation. An unchanged resume skips the prefix. Changed
+  guidance replaces the earlier block, and a withdrawal notice never quotes removed text.
+  The server marks sessions used for shared turns separately, even when a private session
+  had an empty index. Crossing between private and shared starts a fresh provider session
+  with the visible transcript. A withdrawal cannot erase a provider's private context.
+  The server never installs profile instructions in an account's CLI configuration.
 - **Skills never grant anything.** Where a skill and what the person says disagree, the person
   wins, and a skill cannot change a permission prompt, an approval or what a tool allows
   ([agent-safety.md](agent-safety.md)).

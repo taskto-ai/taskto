@@ -26,6 +26,15 @@ func toolDenied(class Class) *Refusal {
 	}
 }
 
+func approvalUnavailable(class Class) *Refusal {
+	return &Refusal{
+		Status:  http.StatusForbidden,
+		Code:    apierr.CodeAgentApprovalUnavailable,
+		Message: "this workspace's agent policy requires approval for " + string(class) + " tools, which this way of calling them can't ask for",
+		Params:  apierr.Params{"class": string(class)},
+	}
+}
+
 func spaceDenied() *Refusal {
 	return &Refusal{
 		Status:  http.StatusForbidden,
@@ -51,30 +60,51 @@ func (s *Service) admitSpace(ctx context.Context, c Caller, spaceID int64) error
 }
 
 func (s *Service) AdmitClass(ctx context.Context, workspace, user int64, class Class) error {
-	return AdmitToolClass(ctx, s.o.Policy, workspace, user, class)
+	return AdmitToolClass(ctx, s.o.Policy, workspace, user, class, false)
 }
 
-func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace, user int64, class Class) error {
-	if gate == nil {
-		return fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
-	}
-	d, err := gate.Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindToolCall, Class: string(class)})
+func AdmitToolClass(ctx context.Context, gate agentpolicy.Gate, workspace, user int64, class Class, noApproval bool) error {
+	needs, err := admitClass(ctx, gate, workspace, user, class, noApproval)
 	if err != nil {
-		return fmt.Errorf("reading the agent policy: %w", err)
+		return err
 	}
-	if !d.Allowed {
-		agentpolicy.Refused(ctx, gate, workspace, user, d.Reason)
-		return toolDenied(class)
+	if needs {
+		return approvalUnavailable(class)
 	}
 	return nil
 }
 
-func (s *Service) admitTool(ctx context.Context, c Caller, name string) error {
+func admitClass(ctx context.Context, gate agentpolicy.Gate, workspace, user int64, class Class, noApproval bool) (bool, error) {
+	if gate == nil {
+		return false, fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
+	}
+	d, err := gate.Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindToolCall, Class: string(class)})
+	if err != nil {
+		return false, fmt.Errorf("reading the agent policy: %w", err)
+	}
+	if !d.Allowed {
+		agentpolicy.Refused(ctx, gate, workspace, user, d.Reason)
+		return false, toolDenied(class)
+	}
+	return d.NeedsApproval && !noApproval, nil
+}
+
+func noApproval(name string) bool {
+	for _, d := range Definitions() {
+		if d.Name == name {
+			return d.NoApproval
+		}
+	}
+	return false
+}
+
+func (s *Service) admitTool(ctx context.Context, c Caller, name string) (Class, bool, error) {
 	class, ok := ClassOf(surfaceOf(c), name)
 	if !ok {
-		return &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
+		return "", false, &Refusal{Status: http.StatusNotFound, Message: "unknown tool"}
 	}
-	return s.AdmitClass(ctx, c.Workspace, c.User, class)
+	needs, err := admitClass(ctx, s.o.Policy, c.Workspace, c.User, class, noApproval(name))
+	return class, needs, err
 }
 
 func (s *Service) DeniedClasses(ctx context.Context, workspace int64) ([]Class, error) {
