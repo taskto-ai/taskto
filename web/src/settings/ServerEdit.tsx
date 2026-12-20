@@ -133,6 +133,9 @@ function Control({
     kind === 'days'
       ? t(m.name === 'account_deletion_days' ? 'settings.server.graceHint' : 'settings.server.daysHint')
       : null,
+    kind === 'minutes'
+      ? t(m.name === 'session_idle_timeout' ? 'settings.server.idleHint' : 'settings.server.lifetimeHint')
+      : null,
     RAISE_ONLY.includes(m.name) ? t('settings.server.raiseOnly') : null,
     EGRESS_SETTINGS.includes(m.name) ? t('settings.server.egressHint') : null,
     m.name === 'app_gallery_url' ? t('settings.server.gallery.hint') : null,
@@ -153,7 +156,9 @@ function Control({
       ) : (
         <Input
           type={m.secret ? 'password' : kind === 'number' ? 'number' : 'text'}
-          inputMode={kind === 'number' || m.name === 'account_deletion_days' ? 'numeric' : undefined}
+          inputMode={
+            kind === 'number' || kind === 'minutes' || m.name === 'account_deletion_days' ? 'numeric' : undefined
+          }
           value={draft}
           readOnly={frozen}
           onChange={(e) => onChange(e.target.value)}
@@ -329,7 +334,9 @@ export function SettingEditor({
                 removes
                   ? impact.removals.every((r) => r.unit === 'accounts') && impact.removals.length > 0
                     ? 'settings.server.impact.accountsTitle'
-                    : 'settings.server.impact.removeTitle'
+                    : impact.removals.every((r) => r.unit === 'sessions') && impact.removals.length > 0
+                      ? 'settings.server.impact.sessionsTitle'
+                      : 'settings.server.impact.removeTitle'
                   : 'settings.server.impact.overTitle',
               ),
               body: <ImpactBody impact={impact} stale={stale} />,

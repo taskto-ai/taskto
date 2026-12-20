@@ -33,6 +33,7 @@ export const AUDIT_ACTIONS = [
   'assistant_conversation_managed',
   'access_token_revoked',
   'access_token_used',
+  'audit_exported',
   'space_created',
   'space_updated',
   'space_member_added',
@@ -144,6 +145,7 @@ export const AUDIT_ACTIONS = [
   'gallery_skill_submitted',
   'app_gallery_refreshed',
   'server_setting_changed',
+  'session_policy_changed',
   'sso_provider_saved',
   'sso_provider_removed',
   'managed_oauth_credential_set',
@@ -242,6 +244,12 @@ export const AUDIT_DETAILS = [
   'expires',
   'required',
   'read_conversations',
+  'audit_read',
+  'events',
+  'first_at',
+  'last_at',
+  'more',
+  'via',
   'fields',
   'folder',
   'freed_bytes',
@@ -488,6 +496,7 @@ const detailKey = (d: string) => `settings.audit.details.${d}` as Key
 const valueKey = (v: string) => `settings.audit.values.${v}` as Key
 
 const CODED = new Set([
+  'via',
   'mapping',
   'action',
   'open',
@@ -570,6 +579,7 @@ function Details({ e, f }: { e: AuditEntry; f: Format }) {
   const value = (name: string, v: AuditEntry['details'][string]): string => {
     if (name === 'expires' && v === false) return t('settings.audit.never')
     if (typeof v === 'boolean') return t(v ? 'settings.audit.yes' : 'settings.audit.no')
+    if ((name === 'first_at' || name === 'last_at') && typeof v === 'string') return f.dateTime(v)
     if (name === 'user_id' && e.target_type === 'user' && v === e.target_id) {
       if (e.target_deleted) return t('common.deletedUser')
       if (e.target_user) return e.target_user.name

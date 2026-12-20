@@ -237,6 +237,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `desk_main` | 400 | The main desk has no name to change and can't be deleted. |
 | `desk_order_invalid` | 400 | An order of desks must list each of the person's named desks exactly once. |
 | `audit_time_invalid` | 400 | The audit log's `from` or `to` is outside the years 1000 to 9999. |
+| `audit_scope_required` | 403 | The audit export was called with an access token that lacks the `audit:read` scope. |
+| `audit_export_rate_limited` | 429 | The workspace exported its audit log 60 times in the last hour; `Retry-After` says when to try again. |
 | `app_migration_required` | 409 | The publish changes the collection in ways stored rows are affected by; `changes` lists them, to acknowledge. |
 | `app_migration_unneeded` | 409 | The publish acknowledges changes it doesn't make; `changes` lists them. |
 | `app_migration_invalid` | 400 | An acknowledgement that is malformed: an unknown `change`, a field that is no name, or one twice. |
@@ -1228,6 +1230,11 @@ ended since it was authenticated is `401` `not_logged_in` and ends nothing. Conn
 stay open with a session (an event stream of a conversation, the agent browser's live view) end
 with it, at once or at the latest within seconds.
 
+A session also ends when the server's session policy says so ([install.md](install.md#session-lifetime-and-idle-timeout)):
+once it is older than `session_lifetime` from its creation, or has not been used for `session_idle_timeout`
+(its last use is recorded at most once a minute). It is then `401` like any other unknown session, it is not
+listed, and the connections that stay open with it end. Access tokens are not sessions and ignore the policy.
+
 ### `GET /api/me/sessions`
 
 `200` `{"sessions": [...]}` of the sessions that haven't expired, the current one first, then the
@@ -1695,7 +1702,7 @@ The caller's tokens in the workspace, oldest first, expired ones included, witho
 tokens themselves:
 
 ```json
-{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…", "read_conversations": false, "scope_revision": "…"}]}
+{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…", "read_conversations": false, "audit_read": false, "scope_revision": "…"}]}
 ```
 
 `last_used_at` is updated at most once a minute; `null` if never used.
@@ -1707,6 +1714,12 @@ characters, `expires_at` (RFC 3339, in the future) is optional; without it the t
 doesn't expire. `201` with the token as above plus `"token": "ttp_…"`, shown this once:
 the database keeps only its SHA-256. `400` for a missing name or a bad `expires_at`; `409`
 past 50 tokens per member of a workspace.
+
+The optional boolean `audit_read` defaults to false. A token made with it has the `audit:read`
+scope: it may call [the audit export](#get-apiworkspacesworkspaceauditexport) of its workspace and nothing else (every other route,
+MCP included, answers `403 token_refused`), and it is only for an admin (`403 admin_only` to a
+member; `400 bad_request` together with `read_conversations` or `assistant`). Its scope can't be
+changed afterwards, and it stops working while its owner is not an admin of the workspace.
 
 The optional boolean `read_conversations` defaults to false. When enabled it grants
 [conversation reads over MCP](mcp.md#conversation-reads) for the token owner's
@@ -2652,6 +2665,30 @@ name of the workspace, a shared space, a provider account, a shared CLI account 
 about, or if it still exists (matched by its id **and** creation time, since ids are reused;
 `null` otherwise). An access token's or an invite's name is never resolved. `details` are the
 facts the action declares, never free text.
+
+### `GET /api/workspaces/{workspace}/audit/export`
+
+The workspace's events as NDJSON (`Content-Type: application/x-ndjson`), oldest first, one event
+per line, for a log collector or an archive ([exporting the log](audit.md#exporting-the-log)).
+Callers: an admin's browser session, or an access token with the `audit:read` scope made by an
+admin (`POST …/tokens` with `"audit_read": true`). A member is `403 admin_only`; a token without the
+scope is `403 audit_scope_required`; someone who isn't in the workspace, or a token of another
+workspace, is `404 workspace_not_found`; no login is `401`. The workspace is the one in the path
+that the caller administers.
+
+Query, all optional: `action`, `actor`, `target_type`, `from` and `to` as for the log above, and:
+
+| Parameter | What |
+|---|---|
+| `after` | the `id` of the last event received; the response starts with the next one (0 if omitted) |
+
+`cursor` and `limit` aren't taken here (`400 bad_request`). Each line is an object of the log's
+`events` above, with the same fields. A response holds at most 100 000 events; the trailers
+`X-Audit-Last-Id` (the id to pass as `after`) and `X-Audit-More` (`true` when events remain) come
+after the last line, and a response without them was cut off. Ids only go up, so events recorded
+while a collector pulls are in its next pull and nothing repeats or is skipped. At most 60 exports
+an hour per workspace (`429 audit_export_rate_limited`, `Retry-After`). Each export is recorded as
+`audit_exported` with counts only; a refused request records nothing.
 
 ## Document comments
 
@@ -7705,6 +7742,18 @@ one of them left behind is `server_setting_invalid` `combination`, and one the h
 Nothing of this applies before the next start: the server builds its client addresses, provider
 connections, integration traffic and gallery once.
 
+<a id="shorter-retentions-and-sessions"></a>
+**Sessions.** `session_lifetime` (minutes, 60 to 43200, default 43200) and `session_idle_timeout` (minutes, 15 to
+43200, or `off`, the default) are live settings of the sign-in group, changed by the operator only, as the
+retentions are. A batch that makes either shorter (a lifetime lower, an idle timeout lower or turned on from
+`off`; a clear counts by its default) needs the `receipts` of the preview like a shorter retention, with
+`removals` of unit `sessions`: the sessions the change would end (not yet expired, older than the new lifetime
+from their creation, or unused for longer than the new idle timeout; a session may be counted under both).
+Saving ends those sessions in the same transaction, records one `session_policy_changed` audit event per
+setting that changed (`setting`, `from`, `to`; none for a refused request) in place of `server_setting_changed`,
+and applies the new values to the running server at once. A value outside its range is `400`
+`server_setting_invalid` `rejected`.
+
 **Shorter retentions.** A batch whose effective `audit_retention`, `app_deleted_retention` or
 `account_deletion_days` becomes shorter than it is now (`off` counts as the longest, a clear counts by
 its default, and every one of the three is compared, not only the ones named: a saved value that a
@@ -7827,7 +7876,7 @@ adds to it is refused as before and a deletion is still admitted, though it does
 `receipts` have one entry for every retention (`audit_retention`, `app_deleted_retention`,
 `account_deletion_days`) whose effective value the change makes shorter, named in the body or not (`off`
 is the longest; a clear counts by its default; a retention a host pins is refused, as for a save): a
-`removal` is `{"setting", "unit", "count"}`, what the next cleanup would remove, by counts only and never
+`removal` is `{"setting", "unit", "count"}` (`unit` is also `sessions` for the session policy above), what the next cleanup would remove, by counts only and never
 a name: `audit_events` older than the new value, `app_records` deleted for longer than it (a record whose
 effect is still waiting is counted, since it may be done by then) and `accounts`, which is always `0`:
 an account already waiting for its deletion keeps its date, and only a deletion asked for after the save

@@ -599,7 +599,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if cfg.InsecureCookies {
 		slog.Warn("the session cookie is sent over plain http (insecure_cookies): use this only on localhost")
 	}
-	authOpts := auth.Options{InsecureCookies: cfg.InsecureCookies, TrustedProxies: cfg.TrustedProxyPrefixes(), Key: key,
+	authOpts := auth.Options{SessionTTL: cfg.SessionLifetime(), SessionIdleTimeout: cfg.SessionIdleTimeout(), InsecureCookies: cfg.InsecureCookies, TrustedProxies: cfg.TrustedProxyPrefixes(), Key: key,
 		PublicURL: cfg.PublicURL, DisablePasswordLogin: cfg.DisablePasswordLogin,
 		WorkspaceCreation: cfg.WorkspaceCreationMode(), AccountDeletionGrace: time.Duration(cfg.AccountDeletionDays) * 24 * time.Hour}
 	authOpts.SSO = ssoProviders
@@ -650,6 +650,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			directoryPull.SetProvisioner(svc.ProvisionedFeed(auth.ProvisionedByDirectory))
 			consumers := liveConsumers
 			consumers.Knowledge, consumers.Quota, consumers.Notifications, consumers.Accounts, consumers.Grace = kb, quotas, notifier, svc, svc
+			consumers.Sessions = svc
 			settings.BindLive(consumers)
 		},
 		Notifications:     notifier,

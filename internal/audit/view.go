@@ -91,14 +91,8 @@ func parseCursor(c string) (at string, id int64, err error) {
 	return at, id, nil
 }
 
-func listSQL(workspace int64, q Query) (stmt string, args []any, limit int, err error) {
-	limit = q.Limit
-	if limit <= 0 {
-		limit = DefaultPage
-	}
-	limit = min(limit, MaxPage)
-
-	where := `workspace_id = ?`
+func filterSQL(workspace int64, q Query) (where string, args []any) {
+	where = `workspace_id = ?`
 	args = []any{workspace}
 	if q.Action != "" {
 		where += ` AND action = ?`
@@ -120,6 +114,19 @@ func listSQL(workspace int64, q Query) (stmt string, args []any, limit int, err 
 		where += ` AND at < ?`
 		args = append(args, upToMs(q.To))
 	}
+	return where, args
+}
+
+const rowColumns = `id, at, workspace_id, actor_id, actor_deleted, actor_kind, action, target_type, target_id, target_deleted, target_created_at, details, client_addr`
+
+func listSQL(workspace int64, q Query) (stmt string, args []any, limit int, err error) {
+	limit = q.Limit
+	if limit <= 0 {
+		limit = DefaultPage
+	}
+	limit = min(limit, MaxPage)
+
+	where, args := filterSQL(workspace, q)
 	if q.Cursor != "" {
 		var at string
 		var id int64
@@ -129,7 +136,7 @@ func listSQL(workspace int64, q Query) (stmt string, args []any, limit int, err 
 		where += ` AND (at, id) < (?, ?)`
 		args = append(args, at, id)
 	}
-	stmt = `SELECT id, at, workspace_id, actor_id, actor_deleted, actor_kind, action, target_type, target_id, target_deleted, target_created_at, details, client_addr
+	stmt = `SELECT ` + rowColumns + `
 		FROM audit_events WHERE ` + where + ` ORDER BY at DESC, id DESC LIMIT ?`
 	return stmt, append(args, limit+1), limit, nil
 }

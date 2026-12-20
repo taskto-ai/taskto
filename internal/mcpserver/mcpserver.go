@@ -186,6 +186,10 @@ func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
 			}
 			return
 		}
+		if t.AuditRead {
+			writeError(w, http.StatusForbidden, "an access token with only the audit:read scope can't use the agent's tools")
+			return
+		}
 		if gated, err := accounts.TokenGated(r.Context(), t.WorkspaceID, u.ID); err != nil {
 			if r.Context().Err() == nil {
 				slog.ErrorContext(r.Context(), "mcp: checking a workspace's two-factor requirement", "err", err)
