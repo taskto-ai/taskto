@@ -8898,6 +8898,8 @@ exceeds, that window is cleared in the same transaction (version up by one, an a
 in the space's workspace with `cleared` and `server_shortened`, the operator as actor, and `updated_by` empty), so a later raise of the server's
 value does not bring it back without a new preview. Raising the server's value, or a refused change, clears nothing.
 
+The web app's screen for these routes is Settings → Shared spaces → Manage → Deleted records (`web/src/settings/SpaceRetention.tsx`): it reads the window, previews a shorter one and sends the receipt with the version and the admin's password, and after a `409` it reads the window or the count again before anything is saved.
+
 ## Deleting a shared space
 
 A workspace admin can ask to delete a shared space. A request archives the space and records the date from which a purge
