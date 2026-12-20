@@ -8862,19 +8862,29 @@ the space is purged):
 |---|---|
 | `legal_hold` | a [legal hold](#legal-holds) in force covers the space (this id and generation) |
 | `no_backup_schedule` | the server has no [backup schedule](install.md#backups) status, so no backup is known |
-| `backup_pending` | the last scheduled backup that succeeded finished before the request, or none has yet |
+| `backup_pending` | no scheduled backup has both started after the request and succeeded: the last success began before the request, or a newer attempt is running or has failed, or none has yet |
 | `backup_unreadable` | the backup schedule's status file can't be read |
-| `files_not_removed` | the purge has started and the space's files could not be removed; the purge is tried again |
+| `files_not_removed` | the purge has started and the space's files, or the working folders that conversations hold of them, could not be removed; the purge is tried again |
 
 The hold is read in the transaction that moves the request to `purging`, and again in the transaction of every batch, before
-the files are removed and in the transaction that deletes the space. A hold placed during the grace period keeps the purge
+the files are set aside and in the transaction that deletes the space. A hold placed during the grace period keeps the purge
 from starting; a hold placed while it runs stops it before the next batch and leaves the request in `purging`, which
 resumes by itself once the hold is released (a purging request can't be cancelled). The purge removes, in batches, the space's
-uploads of apps, search index rows, record collections' records and history, cards, whiteboard edits, document comments and
-publication snapshots, then the space's directory (git, LFS and uploads), and last, in one transaction, the space itself,
-which removes every other row of it by cascade (members, boards, apps, collections, skills, pins, publications, whiteboards,
-the space's Home defaults, its integration allowances and the rest), writes the audit event `space_deleted` and sets the
-request to `purged`. Each pass is idempotent, so a crash resumes where it stopped. The request itself stays as a ledger row.
+uploads of apps, search index rows, record collections' records and history, cards, whiteboard edits, document comments,
+publication snapshots, and the apps' operation keys and message receipts, then the working folders that conversations hold
+of the space's files (on the worker or the paired computer, through the same release a conversation's cleanup uses, retried
+until it succeeds; a computer that is gone is already released), then the space's directory (git, LFS and uploads), and
+last, in one transaction, the space itself, which removes every other row of it by cascade (members, boards, apps,
+collections, skills, pins, publications, whiteboards, the space's Home defaults, its integration allowances and the rest),
+with the copies of those working folders and the agents that conversations captured from the space's agents, writes the
+audit event `space_deleted` and sets the request to `purged`.
+
+The directory is not deleted in one step. Right after the hold check the purge renames it aside, under the space's write
+lock, so nothing reads or writes it; the transaction that deletes the space reads the hold once more, and a hold found there
+renames the directory back and leaves the request in `purging`. Only after that transaction commits is the renamed
+directory removed, and only then is the request set to `purged`: a failure leaves it `purging` with `files_not_removed`, and
+the next pass, also after a crash, removes the renamed directory first and finishes. Each pass is idempotent, so a crash
+resumes where it stopped. The request itself stays as a ledger row.
 
 ## Upload secret scanning
 

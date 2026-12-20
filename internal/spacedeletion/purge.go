@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/access"
@@ -52,23 +53,33 @@ var (
 )
 
 type Knowledge interface {
-	RemoveSpace(sp access.Space) error
+	StashSpace(sp access.Space) error
+	UnstashSpace(sp access.Space) error
+	DropStashedSpace(sp access.Space) error
 	ForgetSpace(sp access.Space)
 }
 
+type WorkingFolders interface {
+	ReleaseSpace(ctx context.Context, space, generation int64) error
+}
+
 type PurgeOptions struct {
-	DB        *sql.DB
-	DataDir   string
-	Scheduler *schedule.Service
-	Knowledge Knowledge
-	Clock     func() time.Time
-	Batch     int
-	Slice     time.Duration
+	DB             *sql.DB
+	DataDir        string
+	Scheduler      *schedule.Service
+	Knowledge      Knowledge
+	WorkingFolders WorkingFolders
+	Clock          func() time.Time
+	Batch          int
+	Slice          time.Duration
 }
 
 type Purger struct {
-	o PurgeOptions
+	o       PurgeOptions
+	unarmed sync.Map
 }
+
+func (p *Purger) SetWorkingFolders(w WorkingFolders) { p.o.WorkingFolders = w }
 
 func NewPurger(o PurgeOptions) *Purger {
 	if o.Clock == nil {
@@ -153,8 +164,12 @@ func (p *Purger) Reconcile(ctx context.Context) error {
 	var errs []error
 	for _, t := range found {
 		if t.owner == 0 {
+			if _, seen := p.unarmed.LoadOrStore(t.id, struct{}{}); !seen {
+				slog.Warn("space deletion: its workspace has no admin to arm the purge for; it waits", "deletion", t.id)
+			}
 			continue
 		}
+		p.unarmed.Delete(t.id)
 		due, err := time.Parse(stampFormat, t.at)
 		if err != nil {
 			errs = append(errs, err)
@@ -237,7 +252,7 @@ func (p *Purger) backupBlock(requestedAt string) string {
 	if err != nil {
 		return BlockedBackupUnreadable
 	}
-	if st.LastSuccess.IsZero() || !st.LastSuccess.After(requested) {
+	if st.LastSuccess.IsZero() || !st.LastAttempt.After(requested) || st.LastSuccess.Before(st.LastAttempt) {
 		return BlockedBackupPending
 	}
 	return ""
@@ -245,6 +260,9 @@ func (p *Purger) backupBlock(requestedAt string) string {
 
 func (p *Purger) Purge(ctx context.Context, id int64) (Outcome, error) {
 	t, out, err := p.claim(ctx, id)
+	if out == OutcomeBlocked && t.state == StatePurging {
+		p.unstash(t)
+	}
 	if err != nil || out != outcomeProceed {
 		return out, err
 	}
@@ -255,8 +273,11 @@ func (p *Purger) Purge(ctx context.Context, id int64) (Outcome, error) {
 				return OutcomeMore, err
 			}
 			n, err := p.batch(ctx, t, b)
+			if errors.Is(err, errNotPurging) {
+				return OutcomeEnded, nil
+			}
 			if errors.Is(err, errHeld) {
-				return OutcomeBlocked, p.block(ctx, t.id, BlockedLegalHold)
+				return p.heldOutcome(ctx, t)
 			}
 			if err != nil {
 				return OutcomeMore, fmt.Errorf("removing %s of space %d: %w", b.table, t.space, err)
@@ -269,26 +290,61 @@ func (p *Purger) Purge(ctx context.Context, id int64) (Outcome, error) {
 			}
 		}
 	}
+	if p.o.WorkingFolders != nil {
+		if err := p.o.WorkingFolders.ReleaseSpace(ctx, t.space, t.generation); err != nil {
+			slog.Warn("space deletion: the working folders of conversations were not released; it is tried again", "deletion", t.id, "err", err)
+			return p.filesBlocked(ctx, t, err)
+		}
+	}
 	if err := p.guard(ctx, t); errors.Is(err, errHeld) {
-		return OutcomeBlocked, p.block(ctx, t.id, BlockedLegalHold)
+		return p.heldOutcome(ctx, t)
 	} else if err != nil {
 		return OutcomeMore, err
 	}
-	if err := p.o.Knowledge.RemoveSpace(t.asSpace()); err != nil {
-		slog.Warn("space deletion: the space's files were not removed; it is tried again", "deletion", t.id, "err", err)
-		if berr := p.block(ctx, t.id, BlockedFilesNotRemoved); berr != nil {
-			return OutcomeMore, errors.Join(err, berr)
-		}
-		return OutcomeBlocked, err
+	if err := p.o.Knowledge.StashSpace(t.asSpace()); err != nil {
+		slog.Warn("space deletion: the space's files were not set aside; it is tried again", "deletion", t.id, "err", err)
+		return p.filesBlocked(ctx, t, err)
 	}
-	if err := p.finish(ctx, t); errors.Is(err, errHeld) {
-		return OutcomeBlocked, p.block(ctx, t.id, BlockedLegalHold)
+	if err := p.finish(ctx, t); err != nil {
+		p.unstash(t)
+		switch {
+		case errors.Is(err, errNotPurging):
+			return OutcomeEnded, nil
+		case errors.Is(err, errHeld):
+			return p.heldOutcome(ctx, t)
+		}
+		return OutcomeMore, err
+	}
+	if err := p.o.Knowledge.DropStashedSpace(t.asSpace()); err != nil {
+		slog.Warn("space deletion: the space's files were not removed; it is tried again", "deletion", t.id, "err", err)
+		return p.filesBlocked(ctx, t, err)
+	}
+	if err := p.markPurged(ctx, t); errors.Is(err, errNotPurging) {
+		return OutcomeEnded, nil
 	} else if err != nil {
 		return OutcomeMore, err
 	}
 	p.o.Knowledge.ForgetSpace(t.asSpace())
 	slog.Info("space deletion: purged a shared space", "deletion", t.id, "space", t.space)
 	return OutcomePurged, nil
+}
+
+func (p *Purger) heldOutcome(ctx context.Context, t purgeRow) (Outcome, error) {
+	p.unstash(t)
+	return OutcomeBlocked, p.block(ctx, t.id, BlockedLegalHold)
+}
+
+func (p *Purger) filesBlocked(ctx context.Context, t purgeRow, cause error) (Outcome, error) {
+	if berr := p.block(ctx, t.id, BlockedFilesNotRemoved); berr != nil {
+		return OutcomeMore, errors.Join(cause, berr)
+	}
+	return OutcomeBlocked, cause
+}
+
+func (p *Purger) unstash(t purgeRow) {
+	if err := p.o.Knowledge.UnstashSpace(t.asSpace()); err != nil {
+		slog.Warn("space deletion: the space's files were not brought back; it is tried again", "deletion", t.id, "err", err)
+	}
 }
 
 func (p *Purger) claim(ctx context.Context, id int64) (purgeRow, Outcome, error) {
@@ -399,6 +455,8 @@ var batches = []batchStep{
 	{"cards", `DELETE FROM cards WHERE (rowid) IN (SELECT rowid FROM cards WHERE board_id IN (SELECT id FROM boards WHERE space_id = ?) LIMIT ?)`},
 	{"whiteboard_ops", `DELETE FROM whiteboard_ops WHERE (board_id, seq) IN (SELECT board_id, seq FROM whiteboard_ops WHERE board_id IN (SELECT id FROM whiteboards WHERE space_id = ?) LIMIT ?)`},
 	{"document_comments", `DELETE FROM document_comments WHERE (rowid) IN (SELECT rowid FROM document_comments WHERE thread_id IN (SELECT id FROM document_threads WHERE space_id = ?) LIMIT ?)`},
+	{"app_operations", `DELETE FROM app_operations WHERE (rowid) IN (SELECT rowid FROM app_operations WHERE app_id IN (SELECT id FROM apps WHERE space_id = ?) LIMIT ?)`},
+	{"app_message_receipts", `DELETE FROM app_message_receipts WHERE (rowid) IN (SELECT rowid FROM app_message_receipts WHERE app_id IN (SELECT id FROM apps WHERE space_id = ?) LIMIT ?)`},
 	{"publication_snapshots", `DELETE FROM publication_snapshots WHERE (rowid) IN (SELECT rowid FROM publication_snapshots WHERE publication_id IN (SELECT id FROM publications WHERE space_id = ?) LIMIT ?)`},
 }
 
@@ -474,14 +532,34 @@ func (p *Purger) finish(ctx context.Context, t purgeRow) error {
 			}); err != nil {
 				return err
 			}
-			for _, q := range []string{`DELETE FROM assistant_batch_items WHERE space_id = ?`, `DELETE FROM purge_anonymized WHERE space_id = ?`} {
+			for _, q := range []string{
+				`DELETE FROM assistant_batch_items WHERE space_id = ?`,
+				`DELETE FROM purge_anonymized WHERE space_id = ?`,
+				`DELETE FROM conversation_agents WHERE scope = 'space' AND space_id = ?`,
+			} {
 				if _, err := tx.ExecContext(ctx, q, t.space); err != nil {
 					return err
 				}
 			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM cli_file_copies WHERE space_id = ? AND generation = ?`, t.space, t.generation); err != nil {
+				return err
+			}
 			if _, err := tx.ExecContext(ctx, `DELETE FROM spaces WHERE id = ? AND generation = ?`, t.space, t.generation); err != nil {
 				return err
 			}
+		}
+		return nil
+	})
+}
+
+func (p *Purger) markPurged(ctx context.Context, t purgeRow) error {
+	return p.write(ctx, func(tx *sql.Tx) error {
+		cur, found, err := p.load(ctx, tx, t.id)
+		if err != nil {
+			return err
+		}
+		if !found || cur.state != StatePurging {
+			return errNotPurging
 		}
 		now := stamp(p.o.Clock())
 		_, err = tx.ExecContext(ctx, `UPDATE space_deletions SET state = ?, purged_at = ?, purge_blocked = NULL, purge_checked_at = ? WHERE id = ? AND state = ?`,

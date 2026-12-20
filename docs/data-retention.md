@@ -205,7 +205,19 @@ A conversation is deleted by the purge of its owner (`DeleteOwned`), by the tras
 
 ### `space` — removed with their space
 
-A private space is deleted by its owner's purge. A shared space is deleted only after an admin asks ([API](api.md#deleting-a-shared-space)): the scheduled job `space.purge` (`internal/spacedeletion/purge.go`), after the grace period, a backup that finished after the request and with no legal hold in force, removes the space's rows in batches and its directory, then the space row itself, and every table below that cascades from the space goes with it. Until then these rows of a shared space stay for as long as it exists. What a person authored there stays, with the author cleared. A few rows that name a space by id and generation stay on purpose, since they belong to something else and no space can match them again: the ledgers `space_deletions` and `legal_holds`, and the working-folder rows of conversations (`cli_file_copies`, `conversation_children`, `conversation_agents`), which are retired with their conversation.
+A private space is deleted by its owner's purge. A shared space is deleted only after an admin asks ([API](api.md#deleting-a-shared-space)): the scheduled job `space.purge` (`internal/spacedeletion/purge.go`), after the grace period, a backup that started and finished after the request and with no legal hold in force, removes the space's rows in batches, releases the working folders that conversations hold of its files, sets its directory aside and, once the transaction that deletes the space row has committed, removes it; every table below that cascades from the space goes with the space row, and the final transaction also deletes the copies of those working folders (`cli_file_copies`, with their manifests) and the agents that conversations captured from the space's agents (`conversation_agents` with `scope = 'space'`). Until then these rows of a shared space stay for as long as it exists. What a person authored there stays, with the author cleared.
+
+What stays after the purge, on purpose, and why (a test walks every table with a `space_id` and every other column that names a space, and fails on one that is neither removed nor listed):
+
+- The ledgers `space_deletions` and `legal_holds`: they record that the deletion and the holds happened, by id and generation, and nothing of the space's content.
+- `conversation_children`: a child of a conversation is that conversation's content, tied to its generation, and is retired with the conversation; the purge doesn't read or rewrite conversations.
+- `conversations.origin_space_id`: the space a conversation was started in, kept as a number with the conversation; nothing resolves it once the space is gone.
+- `agent_policies.denied_spaces`: a deny-only list; the entry of a purged space denies nothing and goes with the policy's next save.
+- `notifications.ref`: a notification is a reference, rendered when read from what the reader may read then, so a purged space renders nothing.
+- `gallery_apps.recommended_space`: a name in the gallery's catalog, not a reference to a space of this server.
+- The audit events of the space: the log's own retention applies, and the purge adds `space_deleted` with counts only.
+- Backups taken before the purge hold the space until they expire; that is why the purge waits for a backup that started after the request.
+- A conversation that already used the space's files may hold text from them in its own messages; that is the conversation's content, kept or deleted with the conversation.
 
 | Table | Holds | Deletion path |
 |---|---|---|

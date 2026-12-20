@@ -542,6 +542,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			return err
 		}
 		cliAccounts.SetFiles(cliFiles)
+		spacePurges.SetWorkingFolders(cliFiles)
 		convs.OnArchive(cliAccounts.ReleaseFilesOnArchive)
 		defer cliFiles.Close()
 	}

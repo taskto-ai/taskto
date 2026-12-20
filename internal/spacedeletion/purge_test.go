@@ -1,14 +1,17 @@
 package spacedeletion_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,20 +28,53 @@ const stampFormat = "2006-01-02T15:04:05.000Z"
 
 type files struct {
 	*knowledge.Store
-	failures int
-	after    func()
+	failures     int
+	dropFailures int
+	afterStash   func()
+	stashed      int
+	unstashed    int
 }
 
-func (f *files) RemoveSpace(sp access.Space) error {
+func (f *files) StashSpace(sp access.Space) error {
 	if f.failures > 0 {
 		f.failures--
 		return errors.New("the disk refused")
 	}
-	err := f.Store.RemoveSpace(sp)
-	if f.after != nil {
-		f.after()
+	err := f.Store.StashSpace(sp)
+	f.stashed++
+	if f.afterStash != nil {
+		f.afterStash()
 	}
 	return err
+}
+
+func (f *files) UnstashSpace(sp access.Space) error {
+	f.unstashed++
+	return f.Store.UnstashSpace(sp)
+}
+
+func (f *files) DropStashedSpace(sp access.Space) error {
+	if f.dropFailures > 0 {
+		f.dropFailures--
+		return errors.New("the disk refused")
+	}
+	return f.Store.DropStashedSpace(sp)
+}
+
+var agentIDs int64
+
+type folders struct {
+	released []int64
+	failures int
+}
+
+func (f *folders) ReleaseSpace(_ context.Context, space, _ int64) error {
+	if f.failures > 0 {
+		f.failures--
+		return errors.New("the computer is offline")
+	}
+	f.released = append(f.released, space)
+	return nil
 }
 
 type world struct {
@@ -201,11 +237,21 @@ func (w *world) requestTarget() {
 
 func (w *world) backupAt(t time.Time) {
 	w.t.Helper()
+	w.backupRun(t.Add(-time.Second), t)
+}
+
+func (w *world) backupRun(started, finished time.Time) {
+	w.t.Helper()
+	w.writeStatus(backup.Status{LastAttempt: started, LastSuccess: finished, At: "02:00"})
+}
+
+func (w *world) writeStatus(st backup.Status) {
+	w.t.Helper()
 	dir := filepath.Join(w.dir, backup.StatusDir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		w.t.Fatal(err)
 	}
-	raw, err := json.Marshal(backup.Status{LastSuccess: t, At: "02:00"})
+	raw, err := json.Marshal(st)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -645,16 +691,14 @@ func TestEveryTableKeyedBySpaceIsEitherPurgedOrKeptOnPurpose(t *testing.T) {
 		"document_removals", "document_threads", "folder_skills", "skill_folders", "home_defaults", "integration_spaces", "publications", "record_collections",
 		"scheduled_jobs", "scim_group_spaces", "search_docs", "search_embedding_consent", "search_spaces", "skills", "space_access_requests",
 		"space_members", "whiteboards",
-		"app_effect_cards", "assistant_batch_items", "purge_anonymized",
+		"app_effect_cards", "assistant_batch_items", "purge_anonymized", "cli_file_copies", "conversation_agents",
 	} {
 		known[name] = true
 	}
 	kept := map[string]string{
 		"space_deletions":       "the ledger of the deletion itself",
 		"legal_holds":           "the ledger of the holds",
-		"cli_file_copies":       "a conversation's working folder, retired with its conversation and ignored once the generation differs",
-		"conversation_children": "a conversation's child, tied to its generation",
-		"conversation_agents":   "the agent a conversation captured, tied to its conversation",
+		"conversation_children": "a conversation's child is conversation content, tied to its generation and retired with its conversation",
 	}
 	tables := w.names(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`)
 	for _, table := range tables {
@@ -671,6 +715,35 @@ func TestEveryTableKeyedBySpaceIsEitherPurgedOrKeptOnPurpose(t *testing.T) {
 			t.Errorf("kept table %s is not in the schema", table)
 		}
 	}
+	found := map[string]bool{}
+	for _, column := range w.names(`SELECT m.name || '.' || p.name FROM sqlite_master m, pragma_table_info(m.name) p
+		WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND p.name LIKE '%space%' AND p.name NOT LIKE '%workspace%'
+		AND p.name NOT LIKE '%generation%' AND p.name <> 'space_id' ORDER BY 1`) {
+		found[column] = true
+	}
+	for column := range spaceColumns {
+		table, name, _ := strings.Cut(column, ".")
+		if !slices.Contains(w.names(fmt.Sprintf(`SELECT name FROM pragma_table_info('%s')`, table)), name) {
+			t.Errorf("listed column %s is not in the schema", column)
+		}
+	}
+	for column := range found {
+		if spaceColumns[column] == "" {
+			t.Errorf("%s names a space and the purge neither handles it nor lists why it stays", column)
+		}
+	}
+	for column, reason := range spaceColumns {
+		if !found[column] && !strings.HasPrefix(reason, "refers by content: ") {
+			t.Errorf("listed column %s is not one that names a space", column)
+		}
+	}
+}
+
+var spaceColumns = map[string]string{
+	"conversations.origin_space_id":  "the space a conversation was started in is conversation content; it is kept as a bare number that no space matches again, since a removed space's ID is never read as a generation-less reference",
+	"agent_policies.denied_spaces":   "a deny-only list: a purged space's entry denies nothing and stays in the policy until an admin saves it again",
+	"gallery_apps.recommended_space": "a name the gallery catalog recommends for installs, not a reference to a space of this server",
+	"notifications.ref":              "refers by content: a notification is a reference that is rendered from what the reader may read when it is read, so a purged space renders nothing",
 }
 
 func (w *world) names(q string) []string {
@@ -693,7 +766,7 @@ func (w *world) names(q string) []string {
 
 func assertNothingLeft(t *testing.T, w *world, space, generation int64) {
 	t.Helper()
-	keptTables := []string{"space_deletions", "legal_holds", "cli_file_copies", "conversation_children", "conversation_agents"}
+	keptTables := []string{"space_deletions", "legal_holds", "conversation_children"}
 	for _, table := range w.names(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`) {
 		if slices.Contains(keptTables, table) {
 			continue
@@ -789,13 +862,16 @@ func TestAHoldThatAppearsAfterTheLastBatchStopsTheFilesFromGoing(t *testing.T) {
 	}
 }
 
-func TestAHoldThatAppearsAfterTheFilesStopsTheSpaceRowFromGoing(t *testing.T) {
+func TestAHoldThatAppearsAfterTheFilesAreSetAsideKeepsTheFilesAndTheSpaceRow(t *testing.T) {
 	w := newWorld(t, time.Minute, 500)
 	w.requestTarget()
 	w.backupAt(w.now)
-	w.kb.after = func() {
-		w.exec(`INSERT INTO legal_holds (workspace_id, kind, space_id, space_generation, created_at) VALUES (?, 'space', ?, ?, ?)`,
-			w.one, w.target, w.gen, stamp(w.now))
+	var hold int64
+	w.kb.afterStash = func() {
+		if _, err := os.Stat(access.SpaceDir(w.dir, w.one, w.target)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the files were not set aside before the hold: %v", err)
+		}
+		hold = w.hold(w.target)
 	}
 	if out := w.purge(); out != spacedeletion.OutcomeBlocked || w.blocked() != spacedeletion.BlockedLegalHold {
 		t.Fatalf("outcome %v, blocked %q", out, w.blocked())
@@ -805,5 +881,272 @@ func TestAHoldThatAppearsAfterTheFilesStopsTheSpaceRowFromGoing(t *testing.T) {
 	}
 	if w.scalar(`SELECT count(*) FROM audit_events WHERE action = 'space_deleted'`) != 0 {
 		t.Fatal("a deletion was audited under a hold")
+	}
+	if w.kb.unstashed == 0 {
+		t.Fatal("the files were not brought back")
+	}
+	if _, err := os.Stat(access.SpaceDir(w.dir, w.one, w.target) + ".purging"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the set-aside copy is still there: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(access.SpaceDir(w.dir, w.one, w.target), "readme.md")); err != nil || string(got) != "hello" {
+		t.Fatalf("readme = %q, %v", got, err)
+	}
+	w.kb.afterStash = nil
+	w.release(hold)
+	if out := w.purge(); out != spacedeletion.OutcomePurged {
+		t.Fatalf("after the release: %v", out)
+	}
+	assertNothingLeft(t, w, w.target, w.gen)
+}
+
+func TestAPurgeThatStoppedWithTheFilesSetAsideResumesAndFinishes(t *testing.T) {
+	w := newWorld(t, time.Minute, 500)
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.kb.dropFailures = 1
+	out, err := w.purger.Purge(context.Background(), w.deletion)
+	if err == nil || out != spacedeletion.OutcomeBlocked || w.blocked() != spacedeletion.BlockedFilesNotRemoved {
+		t.Fatalf("outcome %v, err %v, blocked %q", out, err, w.blocked())
+	}
+	if w.state() != spacedeletion.StatePurging {
+		t.Fatalf("state = %s: the row ended before its files were removed", w.state())
+	}
+	if w.scalar(`SELECT count(*) FROM spaces WHERE id = ?`, w.target) != 0 {
+		t.Fatal("the space row is still there")
+	}
+	if _, err := os.Stat(access.SpaceDir(w.dir, w.one, w.target) + ".purging"); err != nil {
+		t.Fatalf("the set-aside copy is gone: %v", err)
+	}
+	w.purger = spacedeletion.NewPurger(spacedeletion.PurgeOptions{
+		DB: w.db, DataDir: w.dir, Scheduler: w.sched, Knowledge: w.kb, Clock: func() time.Time { return w.now },
+	})
+	if out := w.purge(); out != spacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	assertNothingLeft(t, w, w.target, w.gen)
+	if _, err := os.Stat(access.SpaceDir(w.dir, w.one, w.target) + ".purging"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the set-aside copy is still there: %v", err)
+	}
+}
+
+func TestAPurgeThatCrashedAfterSettingTheFilesAsideResumes(t *testing.T) {
+	w := newWorld(t, time.Minute, 500)
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.exec(`UPDATE space_deletions SET state = 'purging', purge_started_at = ? WHERE id = ?`, stamp(w.now), w.deletion)
+	if err := w.kb.Store.StashSpace(access.Space{ID: w.target, WorkspaceID: w.one, Generation: w.gen, Access: access.Write}); err != nil {
+		t.Fatal(err)
+	}
+	if out := w.purge(); out != spacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	assertNothingLeft(t, w, w.target, w.gen)
+	if _, err := os.Stat(access.SpaceDir(w.dir, w.one, w.target) + ".purging"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the set-aside copy is still there: %v", err)
+	}
+}
+
+func TestAHoldFoundWhileTheFilesAreSetAsideBringsThemBack(t *testing.T) {
+	w := newWorld(t, time.Minute, 500)
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.exec(`UPDATE space_deletions SET state = 'purging', purge_started_at = ? WHERE id = ?`, stamp(w.now), w.deletion)
+	if err := w.kb.Store.StashSpace(access.Space{ID: w.target, WorkspaceID: w.one, Generation: w.gen, Access: access.Write}); err != nil {
+		t.Fatal(err)
+	}
+	w.hold(w.target)
+	if out := w.purge(); out != spacedeletion.OutcomeBlocked || w.blocked() != spacedeletion.BlockedLegalHold {
+		t.Fatalf("outcome %v, blocked %q", out, w.blocked())
+	}
+	w.untouched()
+}
+
+func TestADeletionThatIsNoLongerPurgingEndsTheJobWithoutAFailure(t *testing.T) {
+	finishedElsewhere := func(w *world) {
+		w.exec(`UPDATE space_deletions SET state = 'purged', purged_at = ? WHERE id = ?`, stamp(w.now), w.deletion)
+	}
+	t.Run("between two batches", func(t *testing.T) {
+		w := newWorld(t, time.Minute, 500)
+		w.requestTarget()
+		w.backupAt(w.now)
+		w.exec(fmt.Sprintf(`CREATE TRIGGER finished_midway AFTER DELETE ON search_chunks
+			BEGIN
+				UPDATE space_deletions SET state = 'purged', purged_at = '%s' WHERE id = %d;
+			END`, stamp(w.now), w.deletion))
+		out, err := w.purger.Purge(context.Background(), w.deletion)
+		if err != nil || out != spacedeletion.OutcomeEnded {
+			t.Fatalf("outcome %v, err %v", out, err)
+		}
+		if w.state() != spacedeletion.StatePurged || w.scalar(`SELECT count(*) FROM search_docs WHERE space_id = ?`, w.target) != 3 {
+			t.Fatalf("state %s: a batch ran after the deletion ended", w.state())
+		}
+	})
+	t.Run("before the final step", func(t *testing.T) {
+		w := newWorld(t, time.Minute, 500)
+		w.requestTarget()
+		w.backupAt(w.now)
+		w.kb.afterStash = func() { finishedElsewhere(w) }
+		out, err := w.purger.Purge(context.Background(), w.deletion)
+		if err != nil || out != spacedeletion.OutcomeEnded {
+			t.Fatalf("outcome %v, err %v", out, err)
+		}
+		if w.scalar(`SELECT count(*) FROM spaces WHERE id = ?`, w.target) != 1 || w.kb.unstashed == 0 {
+			t.Fatal("the final step ran, or the files were not brought back")
+		}
+		if _, err := os.Stat(access.SpaceDir(w.dir, w.one, w.target)); err != nil {
+			t.Fatalf("the files are gone: %v", err)
+		}
+	})
+	t.Run("the job ends and is not retried", func(t *testing.T) {
+		w := newWorld(t, time.Minute, 500)
+		w.requestTarget()
+		w.backupAt(w.now)
+		if err := w.purger.Reconcile(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		w.kb.afterStash = func() { finishedElsewhere(w) }
+		w.sched.RunDue(context.Background())
+		if n := w.scalar(`SELECT count(*) FROM scheduled_jobs WHERE kind = 'space.purge'`); n != 0 {
+			t.Fatalf("%d jobs left", n)
+		}
+	})
+}
+
+func TestABatchOfAPurgedOrCancelledDeletionRemovesNothing(t *testing.T) {
+	for _, state := range []string{spacedeletion.StatePurged, spacedeletion.StateCancelled} {
+		t.Run(state, func(t *testing.T) {
+			w := newWorld(t, time.Minute, 500)
+			w.requestTarget()
+			w.backupAt(w.now)
+			if state == spacedeletion.StatePurged {
+				w.exec(`UPDATE space_deletions SET state = 'purging', purge_started_at = ? WHERE id = ?`, stamp(w.now), w.deletion)
+				w.exec(`UPDATE space_deletions SET state = 'purged', purged_at = ? WHERE id = ?`, stamp(w.now), w.deletion)
+			} else {
+				w.exec(`UPDATE space_deletions SET state = 'cancelled', cancelled_at = ?, cancelled_by = ? WHERE id = ?`, stamp(w.now), w.alice, w.deletion)
+			}
+			out, err := w.purger.Purge(context.Background(), w.deletion)
+			if err != nil || out != spacedeletion.OutcomeEnded {
+				t.Fatalf("outcome %v, err %v", out, err)
+			}
+			w.untouched()
+			if w.scalar(`SELECT count(*) FROM records WHERE collection_id IN (SELECT id FROM record_collections WHERE space_id = ?)`, w.target) == 0 {
+				t.Fatal("records were removed")
+			}
+			if w.kb.stashed != 0 {
+				t.Fatal("the files were set aside")
+			}
+		})
+	}
+}
+
+func TestAWorkingFolderOfAConversationIsReleasedBeforeTheFilesAndItsRowsGoWithTheSpace(t *testing.T) {
+	w := newWorld(t, time.Minute, 500)
+	f := &folders{}
+	w.purger.SetWorkingFolders(f)
+	w.requestTarget()
+	w.backupAt(w.now)
+	agentIDs++
+	conv := w.scalar(`INSERT INTO conversations (workspace_id, owner_id, agent_id) VALUES (?, ?, ?) RETURNING id`, w.one, w.alice, agentIDs)
+	copyOf := func(space, generation int64) int64 {
+		id := w.scalar(`INSERT INTO cli_file_copies (conversation_id, space_id, generation, folder, base_commit, ready) VALUES (?, ?, ?, ?, 'c', 1) RETURNING id`,
+			conv, space, generation, fmt.Sprintf("Folder%d", space))
+		w.exec(`INSERT INTO cli_file_manifest (copy_id, path, version, sha256, size, mtime) VALUES (?, 'a.md', 'v', 's', 1, 1)`, id)
+		return id
+	}
+	copyOf(w.target, w.gen)
+	copyOf(w.keep, w.scalar(`SELECT generation FROM spaces WHERE id = ?`, w.keep))
+	agent := func(space int64, scope string) {
+		agentIDs++
+		other := w.scalar(`INSERT INTO conversations (workspace_id, owner_id, agent_id) VALUES (?, ?, ?) RETURNING id`, w.one, w.alice, agentIDs)
+		var spaceID any
+		if scope == "space" {
+			spaceID = space
+		}
+		w.exec(`INSERT INTO conversation_agents (conversation_id, scope, space_id, name, title, instructions, skills_mode) VALUES (?, ?, ?, 'Agent', 'Title', 'Be kind', 'all')`,
+			other, scope, spaceID)
+	}
+	agent(w.target, "space")
+	agent(w.keep, "space")
+	agent(w.target, "user")
+
+	f.failures = 1
+	out, err := w.purger.Purge(context.Background(), w.deletion)
+	if err == nil || out != spacedeletion.OutcomeBlocked || w.blocked() != spacedeletion.BlockedFilesNotRemoved {
+		t.Fatalf("outcome %v, err %v, blocked %q", out, err, w.blocked())
+	}
+	if w.state() != spacedeletion.StatePurging || w.kb.stashed != 0 {
+		t.Fatalf("state %s, stashed %d: the files went before the folders were released", w.state(), w.kb.stashed)
+	}
+	if _, err := os.Stat(access.SpaceDir(w.dir, w.one, w.target)); err != nil || w.scalar(`SELECT count(*) FROM spaces WHERE id = ?`, w.target) != 1 {
+		t.Fatalf("the space went before its folders were released: %v", err)
+	}
+
+	if out := w.purge(); out != spacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if !slices.Equal(f.released, []int64{w.target}) {
+		t.Fatalf("released = %v", f.released)
+	}
+	if n := w.scalar(`SELECT count(*) FROM cli_file_copies WHERE space_id = ?`, w.target); n != 0 {
+		t.Fatalf("%d copies left", n)
+	}
+	if n := w.scalar(`SELECT count(*) FROM cli_file_manifest WHERE copy_id NOT IN (SELECT id FROM cli_file_copies)`); n != 0 {
+		t.Fatalf("%d manifest rows left", n)
+	}
+	if w.scalar(`SELECT count(*) FROM cli_file_copies WHERE space_id = ?`, w.keep) != 1 || w.scalar(`SELECT count(*) FROM cli_file_manifest`) != 1 {
+		t.Fatal("another space's working folder was touched")
+	}
+	if n := w.scalar(`SELECT count(*) FROM conversation_agents WHERE scope = 'space' AND space_id = ?`, w.target); n != 0 {
+		t.Fatalf("%d agents of the space left", n)
+	}
+	if w.scalar(`SELECT count(*) FROM conversation_agents WHERE scope = 'space' AND space_id = ?`, w.keep) != 1 || w.scalar(`SELECT count(*) FROM conversation_agents WHERE scope = 'user'`) != 1 {
+		t.Fatal("another agent was removed")
+	}
+	assertNothingLeft(t, w, w.target, w.gen)
+}
+
+func TestTheJobLogsOnceWhenItsWorkspaceHasNoAdminToArmItFor(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	w := newWorld(t, time.Minute, 500)
+	w.requestTarget()
+	w.exec(`DELETE FROM memberships WHERE workspace_id = ? AND role = 'admin'`, w.one)
+	for range 3 {
+		if err := w.purger.Reconcile(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(logs.String(), "has no admin"); n != 1 {
+		t.Fatalf("%d log lines: %s", n, logs.String())
+	}
+	if strings.Contains(logs.String(), "Alice") || strings.Contains(logs.String(), "Team") {
+		t.Fatalf("the log names someone: %s", logs.String())
+	}
+	if w.scalar(`SELECT count(*) FROM scheduled_jobs WHERE kind = 'space.purge'`) != 0 {
+		t.Fatal("a job was armed with no admin")
+	}
+}
+
+func TestABackupThatStartedBeforeTheRequestDoesNotOpenTheGate(t *testing.T) {
+	w := newWorld(t, time.Minute, 500)
+	w.requestTarget()
+	requested := w.now.Add(-48 * time.Hour)
+	w.backupRun(requested.Add(-time.Hour), requested.Add(time.Hour))
+	if out := w.purge(); out != spacedeletion.OutcomeBlocked || w.blocked() != spacedeletion.BlockedBackupPending {
+		t.Fatalf("a backup that began before the request: %v, %q", out, w.blocked())
+	}
+	w.untouched()
+
+	w.writeStatus(backup.Status{LastAttempt: w.now.Add(-time.Hour), LastSuccess: requested.Add(time.Hour), At: "02:00"})
+	if out := w.purge(); out != spacedeletion.OutcomeBlocked || w.blocked() != spacedeletion.BlockedBackupPending {
+		t.Fatalf("a newer attempt that has not succeeded: %v, %q", out, w.blocked())
+	}
+	w.untouched()
+
+	w.backupRun(requested.Add(time.Hour), requested.Add(2*time.Hour))
+	if out := w.purge(); out != spacedeletion.OutcomePurged {
+		t.Fatalf("a backup that began after the request: %v", out)
 	}
 }

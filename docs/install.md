@@ -1589,9 +1589,9 @@ period doesn't cancel the request: the purge, when it runs, refuses a held space
 
 After the grace period a scheduled job purges the space: its files (git, LFS and uploads), search index, boards and cards,
 apps and their records and photos, record collections, skills, pins, publications and whiteboards, and the space itself.
-It starts only once a backup that finished **after** the request has succeeded, read from the status of the
+It starts only once a backup that **started and finished after** the request has succeeded, read from the status of the
 [backup schedule](#backups) (`<data>/backup-schedule/status.json`), and never while a legal hold covers the space. Set up
-the backup schedule before an admin needs this: with none, or with no success since the request, the purge waits, and the
+the backup schedule before an admin needs this: with none, or with no success of a backup that began after the request, the purge waits, and the
 deletion's `purge_blocked` says why ([API](api.md#the-purge-of-a-deleted-shared-space)). A hold placed during the grace
 period keeps the purge from starting; a hold placed while it runs stops it before its next batch and leaves the space
 half removed (archived, and still being purged) until the hold is released, when it resumes by itself. The space is
