@@ -1,0 +1,21 @@
+@layer screens {
+  .invoices-form {
+    max-inline-size: var(--width-reading);
+  }
+
+  .invoices-figure {
+    display: grid;
+    justify-items: end;
+    gap: var(--space-1);
+  }
+
+  .invoices-muted {
+    color: var(--color-text-muted);
+  }
+
+  .invoices-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+}
