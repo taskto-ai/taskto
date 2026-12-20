@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { SpaceRetention as Window } from '../api'
+import type { LegalHold, SpaceRetention as Window } from '../api'
 import { setPreferences } from '../i18n'
 import { endSession } from '../session'
 import { fakeFetch } from '../test/fakes'
@@ -34,9 +34,29 @@ const setting = (extra: Partial<Window> = {}): Window => ({
 
 const receipt = (count: number) => ({ keep_days: 30, receipt: { count, receipt: `mac-${count}` } })
 
-function server(reply: Window | (() => Window), routes: Record<string, object> = {}) {
+const HOLDS = '/api/workspaces/1/legal-holds?state=in_force'
+const SPACES = '/api/workspaces/1/agent-policy/spaces'
+
+const hold = (extra: Partial<LegalHold> = {}): LegalHold => ({
+  id: 7,
+  kind: 'space',
+  space_id: 4,
+  space_generation: 31,
+  from: null,
+  to: null,
+  label: 'Case 12',
+  placed_at: '2026-12-20T09:00:00.000Z',
+  placed_by: { id: 1, name: 'Ann' },
+  released_at: null,
+  released_by: null,
+  ...extra,
+})
+
+function server(reply: Window | (() => Window), routes: Record<string, object> = {}, holds: LegalHold[] = []) {
   return fakeFetch({
     [`GET ${URL}`]: () => ({ body: typeof reply === 'function' ? reply() : reply }),
+    [`GET ${HOLDS}`]: { body: { holds } },
+    [`GET ${SPACES}`]: { body: { spaces: [{ id: 4, name: 'Team', generation: 31 }] } },
     ...routes,
   })
 }
@@ -305,6 +325,73 @@ test('a window changed elsewhere is read again, and the old preview is dropped',
   await waitFor(() => expect(within(dialog).getAllByText('20 days').length).toBeGreaterThan(0))
   expect(within(dialog).queryByText(/^5 deleted records/)).toBeNull()
   expect(within(dialog).getByRole('button', { name: 'Preview what it removes' })).toBeTruthy()
+})
+
+test('a space under a legal hold says under what applies now that everything is kept for now', async () => {
+  server(setting(), {}, [hold(), hold({ id: 11, space_id: 5, space_generation: 2 })])
+  render(<SpaceRetention workspace={1} space={4} name="Team" />)
+  expect(await screen.findByText(/A legal hold keeps every deleted record of this space for now/)).toBeTruthy()
+  cleanup()
+
+  server(setting(), {}, [hold({ space_generation: 30 }), hold({ id: 12, space_id: 9 })])
+  render(<SpaceRetention workspace={1} space={4} name="Team" />)
+  await screen.findByText('Applies now')
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
+  await act(async () => {})
+  expect(screen.queryByText(/A legal hold keeps every deleted record/)).toBeNull()
+})
+
+test('the preview says a hold is in force only when one is', async () => {
+  server(setting(), { [`POST ${URL}/preview`]: { body: receipt(2) } }, [hold()])
+  let dialog = await open()
+  typeDays(dialog, '30')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Preview what it removes' }))
+  await within(dialog).findByText(/^2 deleted records/)
+  expect(within(dialog).getByText(/A legal hold is in force on this space, so none of them is removed/)).toBeTruthy()
+  cleanup()
+
+  server(setting(), { [`POST ${URL}/preview`]: { body: receipt(2) } })
+  dialog = await open()
+  typeDays(dialog, '30')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Preview what it removes' }))
+  await within(dialog).findByText(/^2 deleted records/)
+  expect(within(dialog).getByText(/If a legal hold is placed on the space/)).toBeTruthy()
+  expect(within(dialog).queryByText(/is in force on this space/)).toBeNull()
+})
+
+test('the preview’s result is announced from a region that stays mounted, and focus moves to it', async () => {
+  server(setting(), { [`POST ${URL}/preview`]: { body: receipt(4) } })
+  const dialog = await open()
+  const before = [...dialog.querySelectorAll('[aria-live="polite"]')]
+  expect(within(dialog).queryByRole('region', { name: 'What this change would remove' })).toBeNull()
+  typeDays(dialog, '30')
+  const button = within(dialog).getByRole('button', { name: 'Preview what it removes' })
+  button.focus()
+  fireEvent.click(button)
+  const result = await within(dialog).findByRole('region', { name: 'What this change would remove' })
+  const live = result.closest('[aria-live="polite"]')
+  expect(live).not.toBeNull()
+  expect(before).toContain(live)
+  await waitFor(() => expect(document.activeElement).toBe(result))
+})
+
+test('a space that was replaced under its number closes the dialog with that error and reads nothing again', async () => {
+  const calls = server(setting({ version: 1 }), {
+    [`POST ${URL}/preview`]: { body: receipt(5) },
+    [`PUT ${URL}`]: { status: 409, body: { error: 'x', code: 'space_retention_space_changed' } },
+  })
+  const dialog = await open()
+  typeDays(dialog, '10')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Preview what it removes' }))
+  await within(dialog).findByText(/^5 deleted records/)
+  typePassword(dialog)
+  const confirm = within(dialog).getByRole('button', { name: 'Shorten and save' }) as HTMLButtonElement
+  await waitFor(() => expect(confirm.disabled).toBe(false))
+  fireEvent.click(confirm)
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(await screen.findByText(/This isn’t the shared space you meant/)).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'GET' && c.path === URL)).toHaveLength(1)
 })
 
 test('the helpers: the longest window is one day under the server’s, and only a shortening needs a preview', () => {

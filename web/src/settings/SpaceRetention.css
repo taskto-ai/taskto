@@ -1,16 +1,23 @@
 @layer screens {
   .space-retention-facts {
     display: grid;
-    grid-template-columns: max-content 1fr;
+    grid-template-columns: fit-content(50%) minmax(0, 1fr);
     gap: var(--space-1) var(--space-4);
     margin-block: var(--space-2);
   }
 
   .space-retention-facts dt {
     color: var(--color-text-muted);
+    overflow-wrap: anywhere;
   }
 
   .space-retention-facts dd {
     margin-inline-start: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .space-retention-held {
+    display: block;
+    color: var(--color-text-muted);
   }
 }

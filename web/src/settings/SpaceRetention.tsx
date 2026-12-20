@@ -1,4 +1,4 @@
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
 import {
   ApiError,
   api,
@@ -18,10 +18,12 @@ import { toast } from '../ui/Toast'
 import './SpaceRetention.css'
 import { Alert, FormError, Loading, Section, useAction } from './parts'
 import { useReauth } from './useReauth'
+import { useSpaceHolds } from './useSpaceHolds'
 
 const MAX_DAYS = 36500
 const NEEDS_PREVIEW = 'space_retention_confirmation_required'
-const STALE = new Set(['space_retention_changed', 'space_retention_space_changed'])
+const CHANGED = 'space_retention_changed'
+const SPACE_CHANGED = 'space_retention_space_changed'
 
 type Mode = 'days' | 'server'
 type Previewed = { days: number; preview: SpaceRetentionPreview }
@@ -34,6 +36,7 @@ export function SpaceRetention({ workspace, space, name }: { workspace: number; 
   const t = useT()
   const [changing, setChanging] = useState(false)
   const current = useLoad(() => api<SpaceRetentionReply>(spaceRetentionPath(workspace, space)), [workspace, space])
+  const held = useSpaceHolds(workspace, space) > 0
   const setting = current.data
 
   return (
@@ -42,7 +45,7 @@ export function SpaceRetention({ workspace, space, name }: { workspace: number; 
       {setting === undefined && !current.error && <Loading lines={3} />}
       {setting && (
         <>
-          <Facts setting={setting} />
+          <Facts setting={setting} held={held} />
           <div className="settings-actions">
             <Button onClick={() => setChanging(true)}>{t('settings.spaces.retention.change')}</Button>
           </div>
@@ -54,6 +57,7 @@ export function SpaceRetention({ workspace, space, name }: { workspace: number; 
           space={space}
           name={name}
           setting={setting}
+          held={held}
           onStale={current.reload}
           onClose={() => setChanging(false)}
           onDone={() => {
@@ -73,7 +77,7 @@ function Days({ days }: { days: number | null }) {
   )
 }
 
-function Facts({ setting }: { setting: SpaceRetentionReply }) {
+function Facts({ setting, held }: { setting: SpaceRetentionReply; held: boolean }) {
   const t = useT()
   const f = useFormat()
   const unused =
@@ -97,6 +101,7 @@ function Facts({ setting }: { setting: SpaceRetentionReply }) {
         <dt>{t('settings.spaces.retention.applies')}</dt>
         <dd>
           <Days days={setting.effective_keep_days} />
+          {held && <span className="space-retention-held">{t('settings.spaces.retention.heldNow')}</span>}
         </dd>
       </dl>
       {unused && <Notice tone="neutral">{t('settings.spaces.retention.unused')}</Notice>}
@@ -121,6 +126,7 @@ function ChangeDialog({
   space,
   name,
   setting,
+  held,
   onStale,
   onClose,
   onDone,
@@ -129,6 +135,7 @@ function ChangeDialog({
   space: number
   name: string
   setting: SpaceRetentionReply
+  held: boolean
   onStale: () => void
   onClose: () => void
   onDone: () => void
@@ -143,7 +150,12 @@ function ChangeDialog({
   const [text, setText] = useState(setting.keep_days === null ? '' : String(setting.keep_days))
   const [previewed, setPreviewed] = useState<Previewed | null>(null)
   const [refreshed, setRefreshed] = useState(false)
+  const previewRef = useRef<HTMLElement>(null)
   const url = spaceRetentionPath(workspace, space)
+
+  useEffect(() => {
+    if (previewed) previewRef.current?.focus()
+  }, [previewed])
 
   const parsed = /^\d{1,6}$/.test(text.trim()) ? Number(text.trim()) : Number.NaN
   const valid = parsed >= 1 && parsed <= longest
@@ -153,10 +165,6 @@ function ChangeDialog({
   const unchanged = mode === 'days' ? valid && parsed === setting.keep_days : setting.keep_days === null
   const wantsDays = mode === 'days' && !valid
 
-  const close = () => {
-    reauth.clear()
-    onClose()
-  }
   const preview = async (asked: number) => {
     const got = await api<SpaceRetentionPreview>(`${url}/preview`, {
       method: 'POST',
@@ -186,9 +194,12 @@ function ChangeDialog({
         if (error instanceof ApiError && error.code === NEEDS_PREVIEW && days !== null) {
           await preview(days)
           setRefreshed(true)
-        } else if (error instanceof ApiError && error.code !== undefined && STALE.has(error.code)) {
+        } else if (error instanceof ApiError && error.code === CHANGED) {
           setPreviewed(null)
           onStale()
+        } else if (error instanceof ApiError && error.code === SPACE_CHANGED) {
+          toast({ message: t('errors.space_retention_space_changed'), tone: 'danger' })
+          onClose()
         }
         throw error
       }
@@ -203,11 +214,11 @@ function ChangeDialog({
   return (
     <Dialog
       open
-      onClose={action.busy ? () => {} : close}
+      onClose={action.busy ? () => {} : onClose}
       title={t('settings.spaces.retention.dialogTitle', { name })}
       actions={
         <>
-          <Button onClick={close} disabled={action.busy}>
+          <Button onClick={onClose} disabled={action.busy}>
             {t('common.cancel')}
           </Button>
           {final ? (
@@ -229,7 +240,7 @@ function ChangeDialog({
       }
     >
       <form id={formId} className="settings-form" onSubmit={submit}>
-        <Facts setting={setting} />
+        <Facts setting={setting} held={held} />
         <Field label={t('settings.spaces.retention.mode')}>
           <Select
             value={mode}
@@ -269,17 +280,21 @@ function ChangeDialog({
         {mode === 'server' && setting.keep_days !== null && (
           <Notice tone="info">{t('settings.spaces.retention.clearNote')}</Notice>
         )}
-        {current && (
-          <section aria-label={t('settings.spaces.retention.previewTitle')} aria-live="polite">
-            {refreshed && <Notice tone="warning">{t('settings.spaces.retention.grown')}</Notice>}
-            <p>
-              {current.preview.receipt.count === 0
-                ? t('settings.spaces.retention.previewNothing')
-                : t('settings.spaces.retention.previewSome', { count: current.preview.receipt.count })}
-            </p>
-            <p className="settings-muted">{t('settings.spaces.retention.previewBound')}</p>
-          </section>
-        )}
+        <div aria-live="polite">
+          {current && (
+            <section aria-label={t('settings.spaces.retention.previewTitle')} ref={previewRef} tabIndex={-1}>
+              {refreshed && <Notice tone="warning">{t('settings.spaces.retention.grown')}</Notice>}
+              <p>
+                {current.preview.receipt.count === 0
+                  ? t('settings.spaces.retention.previewNothing')
+                  : t('settings.spaces.retention.previewSome', { count: current.preview.receipt.count })}
+              </p>
+              <p className="settings-muted">
+                {held ? t('settings.spaces.retention.previewHeld') : t('settings.spaces.retention.previewBound')}
+              </p>
+            </section>
+          )}
+        </div>
         {final && !unchanged && !wantsDays && reauth.fields}
         <FormError error={action.error} code={action.code} />
       </form>
