@@ -49,11 +49,31 @@ func (s *Service) Admit(ctx context.Context, req Request) (Decision, error) {
 	if req.Kind == KindSpaceAccess && req.Space <= 0 {
 		return Decision{}, ErrInvalidRequest
 	}
+	if req.Kind == KindModelUse && req.User > 0 {
+		return s.admitModelFor(ctx, req)
+	}
 	p, err := load(ctx, s.db, req.Workspace, req.Kind == KindSpaceAccess)
 	if err != nil {
 		return Decision{}, err
 	}
 	return p.Admit(req)
+}
+
+func (s *Service) admitModelFor(ctx context.Context, req Request) (Decision, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return Decision{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	p, err := load(ctx, tx, req.Workspace, false)
+	if err != nil {
+		return Decision{}, err
+	}
+	narrowing, err := groupModels(ctx, tx, req.Workspace, req.User)
+	if err != nil {
+		return Decision{}, err
+	}
+	return p.admit(req, narrowing)
 }
 
 const (

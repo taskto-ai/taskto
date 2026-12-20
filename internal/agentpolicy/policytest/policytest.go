@@ -108,3 +108,34 @@ func (Allowing) DeniedToolClasses(context.Context, int64) ([]string, error) { re
 func (Allowing) CapPermissions(_ context.Context, _ int64, chosen string) (string, error) {
 	return chosen, nil
 }
+
+func Group(t testing.TB, db *sql.DB, workspace int64, name string, members ...int64) int64 {
+	t.Helper()
+	var id int64
+	if err := db.QueryRowContext(context.Background(), `INSERT INTO scim_groups (workspace_id, display_name) VALUES (?, ?) RETURNING id`, workspace, name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range members {
+		if _, err := db.ExecContext(context.Background(), `INSERT INTO scim_group_members (group_id, user_id) VALUES (?, ?)`, id, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return id
+}
+
+func GroupModels(t testing.TB, svc *agentpolicy.Service, workspace, admin, group int64, models ...string) {
+	t.Helper()
+	if models == nil {
+		models = []string{}
+	}
+	if _, _, err := svc.SetGroupModels(context.Background(), workspace, admin, group, agentpolicy.GroupUpdate{Models: &models}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func Leave(t testing.TB, db *sql.DB, group, user int64) {
+	t.Helper()
+	if _, err := db.ExecContext(context.Background(), `DELETE FROM scim_group_members WHERE group_id = ? AND user_id = ?`, group, user); err != nil {
+		t.Fatal(err)
+	}
+}
