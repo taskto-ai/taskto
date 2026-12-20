@@ -813,6 +813,7 @@
     "legal_hold_space_not_found": "Este espaço compartilhado não existe neste espaço de trabalho. Somente espaços compartilhados podem receber retenção legal.",
     "legal_hold_space_changed": "Este não é o espaço compartilhado que você quis indicar: ele foi removido e o número foi usado de novo. Recarregue a lista e tente de novo.",
     "legal_hold_released": "Esta retenção legal já foi liberada.",
-    "legal_hold_limit": "Um espaço de trabalho mantém no máximo 200 retenções legais em vigor. Libere uma primeiro."
+    "legal_hold_limit": "Um espaço de trabalho mantém no máximo 200 retenções legais em vigor. Libere uma primeiro.",
+    "legal_hold_in_force": "Há uma retenção legal em vigor neste espaço compartilhado, então as versões antigas e os arquivos fora do controle de versões não podem ser removidos. Peça a um administrador do espaço de trabalho para liberar a retenção primeiro."
   }
 }

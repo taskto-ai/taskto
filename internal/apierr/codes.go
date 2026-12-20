@@ -726,6 +726,7 @@ const (
 	CodeLegalHoldSpaceChanged  Code = "legal_hold_space_changed"
 	CodeLegalHoldReleased      Code = "legal_hold_released"
 	CodeLegalHoldLimit         Code = "legal_hold_limit"
+	CodeLegalHoldInForce       Code = "legal_hold_in_force"
 
 	CodeUploadSecretFound Code = "upload_secret_found"
 	CodeUploadScanInvalid Code = "upload_scan_invalid"

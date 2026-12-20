@@ -47,7 +47,11 @@ change.
   (Git LFS objects in a space's `.git/lfs/objects/`) are kept only for the files the current tree still
   points to: every change that commits collects the others (`internal/knowledge/large.go` `gc`), so a
   replaced, deleted or rewritten file leaves no bytes there, after a removal of old versions and after the
-  purge's rewrite too (`TestLargeFilesKeepOnlyTheCurrentBytesThroughHistoryRewrites`).
+  purge's rewrite too (`TestLargeFilesKeepOnlyTheCurrentBytesThroughHistoryRewrites`). In a shared space with
+  a legal hold in force (`internal/knowledge/legalhold.go`) the admin's removal of old versions, a change that
+  makes a versioned file unversioned, the deletion of an unversioned file or of a folder that holds one are
+  refused (`legal_hold_in_force`), and that `gc` leaves the old bytes until the first write after the release
+  ([api.md](api.md#legal-holds-and-the-knowledge-base)). The purge's author replacement still runs in a held space.
 - **The agent runtime's database.** A conversation's transcript is in `<data>/agent/agent.db`, not in
   the tables below. The purge and the trash expiry retire the conversation and have the runtime purge
   it (`internal/conversations/purge.go`, `internal/conversations/expiry.go`); deleted data there is

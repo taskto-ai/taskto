@@ -8695,8 +8695,9 @@ recorded then). Audited the same way, with `cleared` set.
 
 A legal hold is a deny-only record that the server's own deletion must skip what it covers: a shared space, named by its
 id and its generation (the number no space has twice, so a later space that gets the id back inherits nothing), or a range
-of the workspace's audit log. It grants no access and shows nothing to anyone who couldn't see it before. This page is the
-record only: the sweeps and the irreversible actions don't read it yet. Every route is for the workspace's admins, with a
+of the workspace's audit log. It grants no access and shows nothing to anyone who couldn't see it before. The knowledge base reads it: while a space has a hold in force, the server refuses what would destroy its history or an
+unversioned file's bytes (see [Legal holds and the knowledge base](#legal-holds-and-the-knowledge-base)); the sweeps
+don't read it yet. Every route is for the workspace's admins, with a
 browser session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
 workspace_not_found` for someone outside the workspace. Replies are never cached. Any admin of the workspace may place and
 release, and an admin who loses the role can't. Private spaces and conversations can't be held.
@@ -8705,6 +8706,24 @@ A hold is a row, and a target is held while any row that covers it is in force: 
 row, and releasing one leaves the other. A workspace keeps at most 200 in force (`409` `legal_hold_limit`). A released hold
 stays as a ledger row with who released it and when, and nothing deletes it. When an account is purged, the admin of
 the rows it placed or released becomes `null` (shown as a deleted user) and the rows stay.
+
+### Legal holds and the knowledge base
+
+In a shared space with a hold in force (its id and its generation, read again inside the write's own lock, so a hold
+placed on an earlier space with the same id covers nothing), the server answers `409` `legal_hold_in_force` (with the
+`path` in `params`), changing nothing, for:
+
+- removing a file's old versions (`DELETE …/history/{path}`);
+- a save, move or batch save that makes a versioned file unversioned, which rewrites history
+  ([taking a file's old versions out of history](#taking-a-files-old-versions-out-of-history));
+- deleting an unversioned file (`DELETE …/docs/{path}`, the agent's `delete_doc`, a delete in a batch save), and
+  deleting a folder that holds one (`POST …/folder-deletion/{path}`).
+
+Ordinary versioned edits, moves and deletes stay allowed (git keeps their history), and so do replacing an unversioned
+file with another and restoring one: while the hold is in force the old bytes of a replaced or dropped unversioned file
+are kept and are collected by the first write after the release. A rewrite already journaled before the hold was
+placed finishes. If the holds can't be read, the refusal is a `500`, never a deletion. The account purge's replacement
+of a person's name and address in a held space's commits is not refused by this check.
 
 ### `GET /api/workspaces/{workspace}/legal-holds`
 
