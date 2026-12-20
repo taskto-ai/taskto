@@ -138,7 +138,7 @@ func (s *Service) Preview(ctx context.Context, workspace, actor, space, generati
 		return Preview{}, err
 	}
 	before := effectiveLabel(server, current)
-	return Preview{KeepDays: keepDays, Receipt: s.issue(actor, workspace, space, generation, before, keepDays, count)}, nil
+	return Preview{KeepDays: keepDays, Receipt: s.issue(actor, workspace, space, generation, current.version, before, keepDays, count)}, nil
 }
 
 func (s *Service) SetTx(ctx context.Context, tx *sql.Tx, workspace, actor, space int64, in Change) (Window, error) {
@@ -188,7 +188,7 @@ func (s *Service) SetTx(ctx context.Context, tx *sql.Tx, workspace, actor, space
 		if err != nil {
 			return Window{}, err
 		}
-		if !s.receiptHolds(actor, workspace, space, in.SpaceGeneration, effectiveLabel(server, current), after, in.Receipt, count) {
+		if !s.receiptHolds(actor, workspace, space, in.SpaceGeneration, current.version, effectiveLabel(server, current), after, in.Receipt, count) {
 			return Window{}, apierr.New(http.StatusConflict, apierr.CodeSpaceRetentionConfirmationRequired, "the change needs a preview that was confirmed", apierr.Params{"count": count})
 		}
 	}
@@ -226,11 +226,25 @@ func Lookup(ctx context.Context, q interface {
 }
 
 func (s *Service) write(ctx context.Context, tx *sql.Tx, workspace, actor, space, generation int64, days *int64, version int64) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO space_retention (space_id, workspace_id, space_generation, keep_days, version, updated_at, updated_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (space_id) DO UPDATE SET keep_days = excluded.keep_days, version = excluded.version, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
-		space, workspace, generation, days, version, retention.Stamp(s.now()), actor)
-	return err
+	stamp := retention.Stamp(s.now())
+	if version == 1 {
+		_, err := tx.ExecContext(ctx, `INSERT INTO space_retention (space_id, workspace_id, space_generation, keep_days, version, updated_at, updated_by)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`, space, workspace, generation, days, version, stamp, actor)
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE space_retention SET keep_days = ?, version = ?, updated_at = ?, updated_by = ?
+		WHERE space_id = ? AND space_generation = ? AND version = ?`, days, version, stamp, actor, space, generation, version-1)
+	if err != nil {
+		return err
+	}
+	changed, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed != 1 {
+		return apierr.New(http.StatusConflict, apierr.CodeSpaceRetentionChanged, "the retention window changed since it was read", apierr.Params{"version": version - 1})
+	}
+	return nil
 }
 
 func (s *Service) record(ctx context.Context, tx *sql.Tx, workspace, actor, space int64, details audit.Details) error {
@@ -323,11 +337,11 @@ func checkDays(days int64) error {
 	return nil
 }
 
-func (s *Service) mac(actor, workspace, space, generation int64, before string, after, count int64) []byte {
+func (s *Service) mac(actor, workspace, space, generation, version int64, before string, after, count int64) []byte {
 	var msg []byte
 	for _, field := range []string{
 		strconv.FormatInt(actor, 10), strconv.FormatInt(workspace, 10), strconv.FormatInt(space, 10), strconv.FormatInt(generation, 10),
-		before, strconv.FormatInt(after, 10), strconv.FormatInt(count, 10),
+		strconv.FormatInt(version, 10), before, strconv.FormatInt(after, 10), strconv.FormatInt(count, 10),
 	} {
 		msg = binary.AppendUvarint(msg, uint64(len(field)))
 		msg = append(msg, field...)
@@ -335,11 +349,11 @@ func (s *Service) mac(actor, workspace, space, generation int64, before string, 
 	return s.key.MAC(receiptPurpose, msg)
 }
 
-func (s *Service) issue(actor, workspace, space, generation int64, before string, after, count int64) Receipt {
-	return Receipt{Count: count, Receipt: hex.EncodeToString(s.mac(actor, workspace, space, generation, before, after, count))}
+func (s *Service) issue(actor, workspace, space, generation, version int64, before string, after, count int64) Receipt {
+	return Receipt{Count: count, Receipt: hex.EncodeToString(s.mac(actor, workspace, space, generation, version, before, after, count))}
 }
 
-func (s *Service) receiptHolds(actor, workspace, space, generation int64, before string, after int64, r *Receipt, count int64) bool {
+func (s *Service) receiptHolds(actor, workspace, space, generation, version int64, before string, after int64, r *Receipt, count int64) bool {
 	if r == nil || r.Count < count {
 		return false
 	}
@@ -347,7 +361,7 @@ func (s *Service) receiptHolds(actor, workspace, space, generation int64, before
 	if err != nil {
 		return false
 	}
-	return hmac.Equal(got, s.mac(actor, workspace, space, generation, before, after, r.Count))
+	return hmac.Equal(got, s.mac(actor, workspace, space, generation, version, before, after, r.Count))
 }
 
 func mustAdmin(ctx context.Context, q querier, workspace, actor int64) error {

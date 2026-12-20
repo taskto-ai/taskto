@@ -91,6 +91,24 @@ func TestAWindowLongerThanTheServersIsRefusedAndOneThatIsNotAWholeNumberOfDaysTo
 	}
 }
 
+func TestAPutWithoutKeepDaysIsRefusedAndNullClears(t *testing.T) {
+	s := holdsStack(t)
+	path := s.retentionPath(s.one, s.team, "")
+	for _, version := range []int{0, 1} {
+		body := s.retentionBody(map[string]any{"version": version})
+		delete(body, "keep_days")
+		s.refused(s.alice.cookie, http.MethodPut, path, body, http.StatusBadRequest, "invalid_json")
+	}
+	s.refused(s.alice.cookie, http.MethodPut, path, s.retentionBody(map[string]any{"keep_days": "30"}), http.StatusBadRequest, "invalid_json")
+	if s.retentionRows() != 0 || s.retentionAudits() != 0 {
+		t.Fatalf("refused requests left %d rows and %d audit rows", s.retentionRows(), s.retentionAudits())
+	}
+	code, window := s.browser(s.alice.cookie, http.MethodPut, path, s.retentionBody(map[string]any{"keep_days": nil}))
+	if code != http.StatusOK || window["keep_days"] != nil || id(window["version"]) != 0 {
+		t.Fatalf("clearing a window that was never set: %d %v", code, window)
+	}
+}
+
 func TestSettingASpacesRetentionNeedsThePasswordAgainAndTheReceiptOfThePreview(t *testing.T) {
 	s := holdsStack(t)
 	s.deletedRecord(s.team, 40)

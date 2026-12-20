@@ -26,6 +26,19 @@ BEGIN
     SELECT RAISE(ABORT, 'a retention window belongs to a shared space of the workspace, at its generation');
 END;
 
+CREATE TRIGGER space_retention_first_row_only BEFORE INSERT ON space_retention
+WHEN EXISTS (SELECT 1 FROM space_retention WHERE space_id = NEW.space_id)
+BEGIN
+    SELECT RAISE(ABORT, 'a retention window is changed in place, never written again as a new row');
+END;
+
+CREATE TRIGGER space_retention_kept BEFORE DELETE ON space_retention
+WHEN EXISTS (SELECT 1 FROM spaces WHERE id = OLD.space_id AND generation = OLD.space_generation)
+    AND EXISTS (SELECT 1 FROM workspaces WHERE id = OLD.workspace_id)
+BEGIN
+    SELECT RAISE(ABORT, 'a retention window goes only with its space or its workspace');
+END;
+
 CREATE TRIGGER space_retention_only_the_window BEFORE UPDATE ON space_retention
 WHEN NEW.space_id IS NOT OLD.space_id OR NEW.workspace_id IS NOT OLD.workspace_id
     OR NEW.space_generation IS NOT OLD.space_generation

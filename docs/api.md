@@ -8793,14 +8793,18 @@ account.
 
 Body `{"space_generation": 31, "keep_days": 30}`. Writes nothing. Answers
 `{"keep_days": 30, "receipt": {"count": 12, "receipt": "…"}}`: `count` is how many deleted records of the space, of its
-apps and of its record collections, are older than that window now, which the next cleanup would remove. The `receipt` is
-bound to the admin, the space and its generation, the space's effective value before, the days and the count, with a
-purpose of its own, so no server setting's receipt is accepted here.
+apps and of its record collections, are older than that window now, which the next cleanup would remove. The count
+includes every deleted record of the space, also those of collections scoped `own` and of apps whose records the admin
+can't read, and when the admin isn't a member of the space: it is a number only, never a record, a name or a person. The
+`receipt` is bound to the admin, the space and its generation, the window's version, the space's effective value before,
+the days and the count, with a purpose of its own, so no server setting's receipt is accepted here, and a receipt can't
+be used again after the window was changed, cleared and set again.
 
 ### `PUT /api/workspaces/{workspace}/spaces/{space}/retention`
 
 Body `{"space_generation": 31, "keep_days": 30, "version": 0, "receipt": {"count": 12, "receipt": "…"}, "password": "…", "code": "…"}`.
-`keep_days: null` clears the window so the space follows the server. The admin proves their password again (and the
+`keep_days` is required: a whole number of days, or `null` to clear the window so the space follows the server; a body
+without the key is `400 invalid_json`, so a request that forgot it can't clear a window. The admin proves their password again (and the
 two-factor code when it is on): `400 current_password_required`, `403 wrong_password`; an account with no password gets
 `403 reauth_unavailable`. `version` is the one read last (`0` for a space with no window): another one is `409`
 `space_retention_changed` with `params.version`, and a clear keeps counting, so a page that was open before a clear can't

@@ -21,9 +21,28 @@ type previewRequest struct {
 }
 
 type setRequest struct {
-	Change
-	Password string `json:"password"`
-	Code     string `json:"code"`
+	SpaceGeneration int64           `json:"space_generation"`
+	KeepDays        json.RawMessage `json:"keep_days"`
+	Version         int64           `json:"version"`
+	Receipt         *Receipt        `json:"receipt"`
+	Password        string          `json:"password"`
+	Code            string          `json:"code"`
+}
+
+func (r setRequest) change() (Change, bool) {
+	in := Change{SpaceGeneration: r.SpaceGeneration, Version: r.Version, Receipt: r.Receipt}
+	if len(r.KeepDays) == 0 {
+		return in, false
+	}
+	if string(r.KeepDays) == "null" {
+		return in, true
+	}
+	var days int64
+	if err := json.Unmarshal(r.KeepDays, &days); err != nil {
+		return in, false
+	}
+	in.KeepDays = &days
+	return in, true
 }
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
@@ -109,10 +128,15 @@ func (s *Service) handleSet(accounts *auth.Service) http.HandlerFunc {
 		if !apierr.ReadJSON(w, r, &req, maxBody) {
 			return
 		}
+		change, ok := req.change()
+		if !ok {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body: keep_days is a whole number of days, or null to clear the window")
+			return
+		}
 		workspace, _ := caller(r)
 		var window Window
 		done, err := accounts.Reauthenticate(w, r, req.Password, req.Code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
-			window, err = s.SetTx(ctx, tx, workspace, user, space, req.Change)
+			window, err = s.SetTx(ctx, tx, workspace, user, space, change)
 			return err
 		})
 		if err != nil {

@@ -247,6 +247,74 @@ func TestThePreviewCountsEveryDeletedRecordOfTheSpaceOlderThanTheWindowAndNoOthe
 	if got := w.preview(w.ann, w.team, w.teamGen, 30).Receipt.Count; got != 2 {
 		t.Fatalf("count = %d, want the 40 and 31 day old records", got)
 	}
+
+	app := w.scalar(`INSERT INTO apps (space_id, name, definition) VALUES (?, 'Expenses', '{}') RETURNING id`, w.team)
+	collection := w.scalar(`INSERT INTO record_collections (space_id, space_generation, app_id, name, version, declaration) VALUES (?, ?, ?, 'receipts', 1, '{"scope":"own"}') RETURNING id`, w.team, w.teamGen, app)
+	w.exec(`INSERT INTO records (collection_id, data, declared, deleted_at) VALUES (?, '{}', 1, ?)`, collection, retention.Stamp(w.now.Add(-45*day)))
+	w.exec(`INSERT INTO records (collection_id, data, declared, deleted_at) VALUES (?, '{}', 1, ?)`, collection, retention.Stamp(w.now.Add(-5*day)))
+	if got := w.preview(w.ann, w.team, w.teamGen, 30).Receipt.Count; got != 3 {
+		t.Fatalf("count = %d, want the app's own collection's 45 day old record counted too", got)
+	}
+}
+
+func TestAReceiptIsBoundToTheVersionSoItCannotBeUsedAfterAClearAndASet(t *testing.T) {
+	w := newWorld(t)
+	w.deleted(w.team, w.teamGen, "records", 40*day)
+	old := w.preview(w.ann, w.team, w.teamGen, 30)
+	if _, err := w.set(w.ann, w.team, Change{SpaceGeneration: w.teamGen, KeepDays: ptr[int64](30), Receipt: &old.Receipt}); err != nil {
+		t.Fatal(err)
+	}
+	cleared, err := w.set(w.ann, w.team, Change{SpaceGeneration: w.teamGen, Version: 1})
+	if err != nil || cleared.KeepDays != nil || cleared.Version != 2 {
+		t.Fatalf("clear = %+v %v", cleared, err)
+	}
+	_, err = w.set(w.ann, w.team, Change{SpaceGeneration: w.teamGen, KeepDays: ptr[int64](30), Version: 2, Receipt: &old.Receipt})
+	wantCode(t, err, apierr.CodeSpaceRetentionConfirmationRequired)
+	if got := w.scalar(`SELECT version FROM space_retention`); got != 2 {
+		t.Fatalf("version = %d", got)
+	}
+	fresh := w.preview(w.ann, w.team, w.teamGen, 30)
+	out, err := w.set(w.ann, w.team, Change{SpaceGeneration: w.teamGen, KeepDays: ptr[int64](30), Version: 2, Receipt: &fresh.Receipt})
+	if err != nil || out.Version != 3 || *out.KeepDays != 30 {
+		t.Fatalf("set with a fresh receipt = %+v %v", out, err)
+	}
+}
+
+func TestTheTableKeepsItsRowAndVersionAgainstReplacementAndDeletion(t *testing.T) {
+	w := newWorld(t)
+	w.shorten(30)
+	w.shorten(20)
+	if _, err := w.db.Exec(`INSERT OR REPLACE INTO space_retention (space_id, workspace_id, space_generation, keep_days, version, updated_at)
+		VALUES (?, ?, ?, 10, 1, '2026-12-20T09:00:00.000Z')`, w.team, w.ws, w.teamGen); err == nil {
+		t.Error("INSERT OR REPLACE was accepted")
+	}
+	if _, err := w.db.Exec(`INSERT INTO space_retention (space_id, workspace_id, space_generation, keep_days, version, updated_at)
+		VALUES (?, ?, ?, 10, 3, '2026-12-20T09:00:00.000Z') ON CONFLICT (space_id) DO UPDATE SET keep_days = 10`, w.team, w.ws, w.teamGen); err == nil {
+		t.Error("an upsert was accepted")
+	}
+	if _, err := w.db.Exec(`DELETE FROM space_retention WHERE space_id = ?`, w.team); err == nil {
+		t.Error("a plain delete was accepted while the space exists")
+	}
+	if _, err := w.db.Exec(`REPLACE INTO space_retention (space_id, workspace_id, space_generation, keep_days, version, updated_at)
+		VALUES (?, ?, ?, 10, 1, '2026-12-20T09:00:00.000Z')`, w.team, w.ws, w.teamGen); err == nil {
+		t.Error("REPLACE was accepted")
+	}
+	var days, version int64
+	if err := w.db.QueryRow(`SELECT keep_days, version FROM space_retention WHERE space_id = ?`, w.team).Scan(&days, &version); err != nil {
+		t.Fatal(err)
+	}
+	if days != 20 || version != 2 {
+		t.Fatalf("the row = %d days, version %d, want 20 days, version 2", days, version)
+	}
+}
+
+func TestTheWindowGoesWithItsWorkspace(t *testing.T) {
+	w := newWorld(t)
+	w.shorten(30)
+	w.exec(`DELETE FROM workspaces WHERE id = ?`, w.ws)
+	if w.rows() != 0 {
+		t.Fatal("the window outlived its workspace")
+	}
 }
 
 func TestOnlyAShorterWindowThanTheServersIsAccepted(t *testing.T) {
