@@ -14,6 +14,13 @@ func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoff string)
 	return n, err
 }
 
+func CountDeletedInSpaceBefore(ctx context.Context, q retention.Counter, space, generation int64, cutoff string) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM records r JOIN record_collections c ON c.id = r.collection_id
+		WHERE c.space_id = ? AND c.space_generation = ? AND r.deleted_at IS NOT NULL AND r.deleted_at < ?`, space, generation, cutoff).Scan(&n)
+	return n, err
+}
+
 func PurgeDeleted(ctx context.Context, q retention.Querier, cutoff string, limit int) (int, error) {
 	rows, err := q.QueryContext(ctx, `SELECT r.id FROM records r JOIN record_collections c ON c.id = r.collection_id
 		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ? AND `+notAppsOwn+` ORDER BY r.deleted_at, r.id LIMIT ?`, cutoff, limit)

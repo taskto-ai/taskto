@@ -822,6 +822,11 @@
     "space_deletion_generation": "This isn’t the shared space you meant: it was removed and its number was used again. Reload and try again.",
     "space_deletion_held": "A legal hold covers this shared space, so it can’t be deleted while the hold is in force.",
     "space_deletion_locked": "The deletion of this shared space is requested, so it stays archived. Cancel the deletion to restore it.",
-    "space_deletion_purging": "The purge of this shared space has started, so the deletion can’t be cancelled."
+    "space_deletion_purging": "The purge of this shared space has started, so the deletion can’t be cancelled.",
+    "space_retention_keep": "Give the days as a whole number from 1 to 36500.",
+    "space_retention_not_shorter": "A shared space can only keep deleted records for less time than the server does. Choose fewer days than the server’s value, or clear the setting to follow the server.",
+    "space_retention_changed": "This setting was changed somewhere else since you opened it. Nothing was saved. Open it again and make your change on what it is now.",
+    "space_retention_space_changed": "This isn’t the shared space you meant: it was removed and its number was used again. Reload and try again.",
+    "space_retention_confirmation_required": "This change makes the space delete records sooner, so it needs the preview first. What would be removed has changed or the preview is out of date: look at it again. Nothing was saved."
   }
 }
