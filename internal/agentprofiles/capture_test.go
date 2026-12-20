@@ -33,11 +33,17 @@ func TestCaptureChecksTheChatAndEnabledProfileInTheCallersTransaction(t *testing
 			t.Errorf("%v: %v", test, err)
 		}
 	}
+	if err := CheckSelection(ctx, d, 1, 2, 4); err != nil {
+		t.Fatal(err)
+	}
 	if err := capture(2, 4, false); err != nil {
 		t.Fatal(err)
 	}
 	count(t, d, "conversation_agents", 0)
 	run(t, d, "DELETE FROM space_members WHERE user_id=2")
+	if err := CheckSelection(ctx, d, 1, 2, 4); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
 	if err := capture(2, 4, true); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
