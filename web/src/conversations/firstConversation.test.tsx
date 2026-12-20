@@ -395,6 +395,33 @@ test('choosing a team agent keeps the account and model mention and only sets ag
   expect(posts[1].body).not.toHaveProperty('agent_id')
 })
 
+test('the draft slash menu checks the selected agent twice and uses the captured chat after a failed send', async () => {
+  const available = '/api/me/workspaces/1/skills/available'
+  const skill = { id: 5, name: 'quote', title: 'Quote', description: 'Estimate', scope: 'user' }
+  const { calls } = setup({
+    'GET /api/workspaces/1/agents/available': {
+      body: { agents: [{ id: 9, scope: 'user', name: 'sales', title: 'Sales', description: 'Pricing', icon: 'file' }] },
+    },
+    [`GET ${available}?agent=9`]: { body: { skills: [skill] } },
+    [`GET ${available}?conversation=41`]: { body: { skills: [] } },
+    'POST /api/workspaces/1/conversations/41/messages': { status: 500, body: { error: 'Try again' } },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: /Choose an agent, currently Standard assistant/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Sales' }))
+  fireEvent.change(box(), { target: { value: '/' } })
+  fireEvent.click(await screen.findByRole('option', { name: /quote/ }))
+  await waitFor(() => expect(box().value).toBe('Use the quote skill. '))
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await screen.findByRole('button', { name: 'Choose an agent for a new chat' })
+  fireEvent.change(box(), { target: { value: '/' } })
+  await screen.findByText(/You have no skills yet/)
+  expect(calls.filter((call) => call.path.startsWith(available)).map((call) => call.path)).toEqual([
+    `${available}?agent=9`,
+    `${available}?agent=9`,
+    `${available}?conversation=41`,
+  ])
+})
+
 test('a deleted choice never silently falls back to standard, and the person can retry the same draft', async () => {
   let stale = false
   const { calls } = setup({

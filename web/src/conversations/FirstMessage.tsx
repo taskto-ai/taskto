@@ -173,6 +173,13 @@ export function FirstMessage({
         workspace={workspace}
         base={base}
         agents={agents}
+        skillContext={
+          retry
+            ? { conversation: retry.conversation }
+            : agent.waiting || agent.stale
+              ? null
+              : { agent: agent.agent?.id }
+        }
         canNote={false}
         canDelegate={Boolean(onStarted)}
         restoreDelegate={Boolean(retry?.delegate)}
