@@ -251,6 +251,8 @@
     "two_factor_not_on": "Two-factor sign-in isn’t on.",
     "two_factor_not_started": "Two-factor sign-in wasn’t started: turn it on again to get a new secret.",
     "two_factor_no_password": "This account has no password, so it has no password sign-in to protect with a second step.",
+    "two_factor_enrolment_required": "This workspace requires two-factor sign-in. Turn it on to continue.",
+    "two_factor_requirement_self": "Turn on your own two-factor sign-in first, or the requirement would lock you out of this workspace.",
     "two_factor_clear_own": "To turn off your own two-factor sign-in, use Settings → Password and two-factor sign-in, with your password and a code.",
     "two_factor_clear_elsewhere": "This member also belongs to a workspace you don’t administer, so only someone who administers all of their workspaces can clear their two-factor sign-in.",
     "password_login_disabled": "Passwords are turned off on this server: continue with your sign-in provider.",

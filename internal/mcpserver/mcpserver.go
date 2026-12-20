@@ -186,6 +186,16 @@ func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
 			}
 			return
 		}
+		if gated, err := accounts.TokenGated(r.Context(), t.WorkspaceID, u.ID); err != nil {
+			if r.Context().Err() == nil {
+				slog.ErrorContext(r.Context(), "mcp: checking a workspace's two-factor requirement", "err", err)
+				writeError(w, http.StatusInternalServerError, "internal error")
+			}
+			return
+		} else if gated {
+			writeError(w, http.StatusForbidden, "this workspace requires two-factor sign-in: the token's owner must turn it on first")
+			return
+		}
 		c := agenttools.Caller{Workspace: t.WorkspaceID, User: u.ID, Token: t.Name, CLI: r.Header.Get(ViaHeader) == ViaCLI}
 		if t.Assistant == nil {
 			accounts.RecordTokenUse(r.Context(), u, &t, raw)

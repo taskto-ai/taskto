@@ -251,6 +251,8 @@
     "two_factor_not_on": "A autenticação em dois fatores não está ativada.",
     "two_factor_not_started": "A autenticação em dois fatores não foi iniciada: ative-a de novo para receber um novo segredo.",
     "two_factor_no_password": "Esta conta não tem senha, então não há nada a proteger com uma segunda etapa ao entrar com senha.",
+    "two_factor_enrolment_required": "Este espaço de trabalho exige autenticação em dois fatores. Ative-a para continuar.",
+    "two_factor_requirement_self": "Ative primeiro a sua própria autenticação em dois fatores, ou a exigência deixaria você sem acesso a este espaço de trabalho.",
     "two_factor_clear_own": "Para desativar a sua própria autenticação em dois fatores, use Configurações → Senha e autenticação em dois fatores, com a sua senha e um código.",
     "two_factor_clear_elsewhere": "Este membro também participa de um espaço de trabalho que você não administra. Só quem administra todos os espaços de trabalho dele pode limpar a autenticação em dois fatores.",
     "password_login_disabled": "As senhas estão desativadas neste servidor: continue entrando com o seu provedor.",
