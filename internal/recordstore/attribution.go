@@ -137,7 +137,8 @@ func recordHistory(ctx context.Context, tx *sql.Tx, collection int64, r Record, 
 	if r.Version <= MaxRevisions {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM record_history WHERE record_id = ? AND collection_id = ? AND version <= ?`,
+	_, err := tx.ExecContext(ctx, `DELETE FROM record_history WHERE record_id = ? AND collection_id = ? AND version <= ?
+		AND NOT EXISTS (SELECT 1 FROM record_collections c WHERE c.id = record_history.collection_id AND `+SpaceHeldCollection+`)`,
 		r.ID, collection, r.Version-MaxRevisions)
 	return err
 }

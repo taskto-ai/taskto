@@ -92,6 +92,26 @@ These are facts of the code today, kept here so a privacy notice does not promis
    until its collection or space is removed. `integration_shared_secrets` is never deleted by any code: its
    rows are keyed fingerprints that must never be forgotten, so it is kept for ever.
 
+## Legal holds
+
+A legal hold (`legal_holds`, [audit.md](audit.md)) stops the server's own sweeps from removing what it covers. It
+is deny-only: it grants no access and changes nothing a person may do by hand. The guard is one set of SQL
+fragments in `internal/retention/held.go`, which every sweep below uses, never a copy:
+
+- `retention.SpaceHeld` is true for a collection whose space id and `Generation` match a hold in force, so a
+  space that later gets the same id back inherits nothing. The apps' and the record store's deleted-record sweep
+  (and the counts a receipt uses), the record history cap and the photo files of a held space's records skip it.
+- `retention.AuditEventHeld` is true for an event inside the half-open range `[from, to)` (the start included,
+  the end excluded, an open end meaning to the present) of a hold of the event's workspace. The audit sweep and its
+  count skip it; an event with no workspace is never held.
+- `retention.SpaceIsHeld` asks the same for one space: the orphan sweep of app files and the erasure of a record
+  collection's field (`legal_hold_space_held`, `409`) ask it.
+
+Every check runs in the sweep's own batch transaction, so a hold placed between two batches stops the next one, and
+a released hold lets the next sweep take what is past its window. Private spaces and conversations are never held.
+Not held, and said so: the outbox's effects and operations, unfinished uploads, notifications, integration events
+and messages, skills, and the search index (see the rows above).
+
 ## The inventory
 
 ### `account` — removed with the account
@@ -200,7 +220,7 @@ A private space is deleted by its owner's purge; a shared space is never deleted
 | Table | Holds | Deletion path |
 |---|---|---|
 | `agent_private_paths` | paths of a space the agent must not read; `set_by` is cleared with the account | `internal/agentprivate/private.go` when a person unmarks one; cascade from the space. Schema: `internal/db/migrations/0134_agent_private_paths.sql`. |
-| `app_attachments` | photo attachments of app records (size, type, owner cleared with the account) | `internal/apps/attachments.go` for rows and the sweep of files no row knows; `PurgeUploadsNoting` removes a purged person's unfinished uploads; cascade from the app, the record and the space. Schema: `internal/db/migrations/0156_apps_write_records.sql`. |
+| `app_attachments` | photo attachments of app records (size, type, owner cleared with the account) | `internal/apps/attachments.go` for rows and the sweep of files no row knows (the sweep leaves a space under a [legal hold](#legal-holds) alone); `PurgeUploadsNoting` removes a purged person's unfinished uploads; cascade from the app, the record and the space. Schema: `internal/db/migrations/0156_apps_write_records.sql`. |
 | `app_data_source_approvals` | an admin's approval of the data an app reads (requester and decider cleared with the account) | cascade from the app. Schema: `internal/db/migrations/0072_app_data_source_approvals.sql`. |
 | `app_effect_cards` | which board card an app effect made | cascade from the app and the record. Schema: `internal/db/migrations/0156_apps_write_records.sql`. |
 | `app_gallery_bases` | the gallery template an app was made from | cascade from the app. Schema: `internal/db/migrations/0161_app_gallery_bases.sql`. |
@@ -283,7 +303,7 @@ Rows with a window. The window and the file that applies it are in each row.
 | `agent_usage_turns` | ids of turns already counted, so a turn counts once | `internal/usage/retain.go` `Sweep`, same schedule and window as `agent_usage_daily`; cascades with the account. |
 | `app_effects` | the outbox of an app's effects (payload, result) | `internal/apps/outbox.go` `purge`: done effects after 30 days, any after 90; a purged person's pending and running effects in `internal/accountdeletion/accountdeletion.go`. |
 | `app_operations` | the receipts of record operations, which make a retried write safe | `internal/apps/outbox.go` `purge`, 30 days and no effect still hangs on it. |
-| `audit_events` | the audit log: who did what to what, with the client address | `internal/audit/audit.go` `Sweep` by the retention (365 days by default, `off` allowed); `internal/audit/erase.go` clears the actor and the address of a purged account; cascade from the workspace. |
+| `audit_events` | the audit log: who did what to what, with the client address | `internal/audit/audit.go` `Sweep` by the retention (365 days by default, `off` allowed; events inside an in-force audit-range [legal hold](#legal-holds) of their workspace are skipped); `internal/audit/erase.go` clears the actor and the address of a purged account; cascade from the workspace. |
 | `email_deliveries` | the send state of each notification email | `internal/notifications/push.go` `purge`, 7 days; cascade from the notification. |
 | `integration_event_notices` | a notice owed to admins about a failed event | `internal/integrations/events.go` `sendEventNotices` removes a notice once it is sent; cascade from the event. |
 | `integration_events` | webhook events from payment providers (no raw body kept) | `internal/integrations/events.go` `purgeEvents`: applied or ignored after 30 days, failed after 90; cascade from the integration. |
@@ -295,8 +315,8 @@ Rows with a window. The window and the file that applies it are in each row.
 | `notifications` | a person's inbox: references to what happened | `internal/notifications/push.go` `purge`: read ones after 90 days, any after 180, and only the newest 500 per person and workspace; cascade from the account and the workspace. |
 | `purge_cleanups` | steps of an account purge still owed (agent runtime, CLI worker, browser) | `internal/accountdeletion/cleanup.go` removes a step when it is done; it has no foreign key, so a stuck step stays visible. |
 | `push_deliveries` | the send state of each web push | `internal/notifications/push.go` `purge`, 7 days; cascade from the notification and the subscription. |
-| `record_history` | one row per write of a record, with the data as it was (actor cleared) | `internal/recordstore/retention.go` with its record's deletion window, and the app's cap of 500 versions in `internal/apps/retention.go`; cascade from the collection. |
-| `records` | the rows of apps and the record store (creator and editors cleared) | `internal/recordstore/retention.go` and `internal/apps/retention.go` remove a deleted record after the window (90 days by default, `off` allowed); cascade from the collection. |
+| `record_history` | one row per write of a record, with the data as it was (actor cleared) | `internal/recordstore/retention.go` with its record's deletion window, and the cap of 500 versions in `internal/recordstore/attribution.go` (neither removes anything of a space under a [legal hold](#legal-holds)); cascade from the collection. |
+| `records` | the rows of apps and the record store (creator and editors cleared) | `internal/recordstore/retention.go` and `internal/apps/retention.go` remove a deleted record after the window (90 days by default, `off` allowed; a record of a space under a [legal hold](#legal-holds) is skipped); cascade from the collection. |
 | `retention_transitions` | the moment a shorter retention was saved, to bound its first sweep; no personal data | `internal/retention/retention.go` deletes it once a sweep ran to its end. |
 | `routine_agent_calls` | agent calls counted for a routine's breaker | `internal/routines/guard.go` drops those older than 24 hours; cascade from the routine. |
 | `scheduled_jobs` | timed work with its payload of ids | `internal/schedule/schedule.go` `purge`: done or failed jobs after 7 days; cascade from the account, the space and the workspace. |
