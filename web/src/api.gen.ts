@@ -54,6 +54,18 @@ export type AgentPolicyChanged = {
   current: AgentPolicy
 }
 
+export type AgentPolicyGroup = {
+  id: number
+  name: string
+  members: number
+  models: string[]
+  updated_at: string | null
+}
+
+export type AgentPolicyGroups = {
+  groups: AgentPolicyGroup[]
+}
+
 export type AgentPolicySpaces = {
   spaces: AgentpolicySpaceChoice[]
 }

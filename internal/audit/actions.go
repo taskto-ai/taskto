@@ -186,7 +186,8 @@ const (
 	DirectoryConnected    = "directory_connected"
 	DirectoryDisconnected = "directory_disconnected"
 
-	AgentPolicyChanged = "agent_policy_changed"
+	AgentPolicyChanged      = "agent_policy_changed"
+	AgentPolicyGroupChanged = "agent_policy_group_changed"
 )
 
 const (

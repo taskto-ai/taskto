@@ -97,6 +97,14 @@ text the server logs or audits.
 A group is named by its id, so renaming it at the provider changes nothing it grants; a deleted
 group takes its mapping with it.
 
+### What a group can mean for models
+
+Besides its mapping, an admin can give a group a model list in the workspace's agent policy
+([agent-policy.md](agent-policy.md#group-model-lists), [api.md](api.md#agent-policy-groups)). It only narrows:
+a person's models are the workspace's allow-list clipped by the union of the lists of the groups they are in that
+have one, and a group with no list says nothing. Only people this workspace's SCIM token manages are in groups, so
+a person the Google directory pull manages gets the workspace list alone. A group still grants nothing by itself.
+
 ### What a mapping grants
 
 - **Workspace role.** A group mapped to `admin` makes its people admins; `member` is the role
