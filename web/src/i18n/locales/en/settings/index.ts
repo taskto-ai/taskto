@@ -3,6 +3,7 @@ import aboutMessages from './about.json'
 import actionsMessages from './actions.json'
 import agentActivityMessages from './agentActivity.json'
 import agentPolicyMessages from './agentPolicy.json'
+import agentsMessages from './agents.json'
 import approvalsMessages from './approvals.json'
 import auditMessages from './audit.json'
 import budgetsMessages from './budgets.json'
@@ -50,6 +51,7 @@ export default merge(
   actionsMessages,
   agentActivityMessages,
   agentPolicyMessages,
+  agentsMessages,
   approvalsMessages,
   auditMessages,
   budgetsMessages,
