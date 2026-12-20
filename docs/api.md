@@ -8564,8 +8564,9 @@ workspace's.
 ```
 
 `approval_classes` are the tool classes whose calls need the conversation owner's approval (`write`, `destructive`,
-`external`, `browser` or `computer`, never `read`); a class that is also in `denied_classes` is denied. No surface asks
-for approval yet, so each refuses such a call with `agent_approval_unavailable` (below).
+`external`, `browser` or `computer`, never `read`); a class that is also in `denied_classes` is denied. The built-in
+agent's chat asks the conversation's owner (`agent_tool_approval`, below); every other surface refuses such a call with
+`agent_approval_unavailable`.
 
 A workspace with no policy answers `version` 0, empty lists, both switches off, `allow_all` `owner_may` and a null
 `updated_at`. `denied_spaces` lists the spaces that still exist with the generation they had when they were denied.
@@ -8637,10 +8638,25 @@ What the policy refuses when an agent acts is answered with these codes, each tr
   tools, an access token's `/mcp`, a CLI turn's tools, a paired computer's tools or an assistant's token. The call runs
   nothing. A policy that can't be read is `500` and runs nothing.
 - `403` `agent_approval_unavailable`, with the `class` as a parameter: a tool call whose class is in the policy's
-  `approval_classes`, made through a surface that can't ask the owner for approval, which is every surface for now (the
-  agent's tools, `/mcp` with an access token or an assistant's, a CLI turn's tools, a paired computer's tools and a
-  delegated child's `write_doc`). The call runs nothing and writes nothing. `ask_question`, `request_secret` and the
-  `read` class are never refused with it.
+  `approval_classes`, made through a surface that can't ask the owner for approval: `/mcp` with an access token or an
+  assistant's, a CLI turn's tools, a paired computer's tools, a delegated child's `write_doc`, a routine's or an app's
+  conversation, and any call the server can't tell is its owner's own interactive chat. The call runs nothing and writes
+  nothing, and nothing waits. `ask_question`, `request_secret` and the `read` class are never refused with it. The built-in
+  agent's chat refuses with it too a call whose arguments can't be shown whole to the owner (more than 16 keys, or a
+  path or id cut), since such a call can't be asked about.
+- `409` `agent_tool_approval`, with the `class` and the question's `id` as parameters: the call is of a class in the
+  policy's `approval_classes`, made by the built-in agent in its owner's own chat, and the owner has not approved it. The
+  server made (or found) the one question for exactly this call (the arguments are compared as JSON, so key order and
+  spacing don't matter, with the generation of every space they name) and ran nothing. The owner's Allow lets the next
+  identical call run exactly once: the retry carries no id, and the server finds and claims the row. An answer lives 20
+  minutes. `agent_activity` counts the question as `asked`, an Allow that runs as `allowed`, and a question that ran out
+  as `expired`. The conversation's `allow_all` does not skip it, and an approval never grants what the policy denies: the
+  class, the model and the space rules are checked first, at every call.
+- `403` `agent_tool_approval_refused`, with the `class`: the owner denied this exact call a moment ago. It is refused,
+  without a new question, for 5 minutes after the answer; the call is counted as `denied`.
+- `429` `agent_approval_busy`, with the `class`: too many questions wait for the owner (8 pending in a conversation, 32 for a
+  person) or the conversation has had 128 questions in the last hour. Nothing was asked or run; the refusal is counted as
+  `unavailable`.
 - `403` `agent_space_denied`: a tool call that names a shared space the policy denies, after the caller's access to it has been
   checked (a space the caller can't read is `404`), through the same surfaces. The reply carries no space id or name. The call runs
   and writes nothing, and the refusal is counted as `space_denied` in [agent activity](#agent-activity). A person's own space and

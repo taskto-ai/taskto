@@ -36,6 +36,7 @@ import (
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/toolapproval"
 	"taskto.ai/taskto/internal/vault"
 )
 
@@ -50,6 +51,8 @@ type Options struct {
 	CLIWorkerMode     string
 	IntegrationEgress egress.Policy
 	Policy            agentpolicy.Gate
+	Approvals         *toolapproval.Store
+	Activity          *agentactivity.Service
 
 	Gallery      *gallery.Service
 	DB           *sql.DB
@@ -154,7 +157,7 @@ func Definitions() []Definition {
 
 func New(o Options) *Service {
 	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode)}
-	if o.DB != nil {
+	if s.activity = o.Activity; s.activity == nil && o.DB != nil {
 		s.activity = agentactivity.New(o.DB)
 	}
 	s.tools = map[string]tool{
@@ -298,6 +301,7 @@ type Caller struct {
 	OnComputer       bool
 	Computer         int64
 	CLI              bool
+	Chat             bool
 	RunInputs        []int64
 }
 
@@ -406,7 +410,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the arguments are over %d KiB", maxBody>>10))
 		return
 	}
-	out, err := s.CallContent(r.Context(), Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation, RunInputs: runInputs(r.Header.Get(RunInputsHeader))}, name, body)
+	out, err := s.CallContent(r.Context(), Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation, Chat: true, RunInputs: runInputs(r.Header.Get(RunInputsHeader))}, name, body)
 	if err != nil {
 		s.fail(w, r, name, err)
 		return
@@ -476,9 +480,28 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 }
 
 func (s *Service) CallContent(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
-	if err := s.admitTool(ctx, c, name); err != nil {
+	class, needsApproval, err := s.admitTool(ctx, c, name)
+	if err != nil {
 		return Content{}, s.refusal(ctx, name, err)
 	}
+	if !needsApproval {
+		return s.dispatch(ctx, c, name, args)
+	}
+	granted, err := s.askOwner(ctx, &c, name, class, args)
+	if err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	content, err := s.dispatch(ctx, c, name, args)
+	if err != nil {
+		return Content{}, err
+	}
+	if err := granted.Recheck(ctx); err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	return content, nil
+}
+
+func (s *Service) dispatch(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
 	if policy := ownerOnlyPolicyOf(name, args); policy != nil && c.Conversation != 0 && c.Assistant == nil {
 		return s.callOwnerOnly(ctx, c, name, args, policy)
 	}

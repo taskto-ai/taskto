@@ -705,6 +705,9 @@ const (
 
 	CodeAgentToolDenied          Code = "agent_tool_denied"
 	CodeAgentApprovalUnavailable Code = "agent_approval_unavailable"
+	CodeAgentToolApproval        Code = "agent_tool_approval"
+	CodeAgentToolApprovalRefused Code = "agent_tool_approval_refused"
+	CodeAgentApprovalBusy        Code = "agent_approval_busy"
 	CodeAgentSpaceDenied         Code = "agent_space_denied"
 	CodeAgentAllowAllDenied      Code = "agent_allow_all_denied"
 	CodeAgentAntigravityDenied   Code = "agent_antigravity_denied"

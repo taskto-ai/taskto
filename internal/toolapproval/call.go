@@ -17,12 +17,15 @@ import (
 const (
 	Life                = 20 * time.Minute
 	Keep                = time.Hour
+	DenyHold            = 5 * time.Minute
 	MaxPendingPerChat   = 8
 	MaxPendingPerUser   = 32
 	MaxRowsPerChat      = 128
 	idPrefix            = "ta_"
 	maxLifeMilliseconds = int64(Life / time.Millisecond)
 	keepMilliseconds    = int64(Keep / time.Millisecond)
+
+	denyHoldMilliseconds = int64(DenyHold / time.Millisecond)
 )
 
 type Querier interface {

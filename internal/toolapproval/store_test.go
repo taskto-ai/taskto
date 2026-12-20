@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -588,5 +589,110 @@ func TestAnApprovalsStateOnlyMovesForward(t *testing.T) {
 	if _, err := w.db.Exec(`INSERT INTO agent_tool_approvals (id, workspace_id, user_id, conversation_id, tool, class, args_hash, targets, summary, state, created_at, expires_at)
 		VALUES (?, ?, ?, ?, 'write_doc', 'write', ?, '', '', 'allowed', 1, 2)`, "ta_"+strings.Repeat("1", 32), s.workspace, s.user, s.conversation, strings.Repeat("b", 64)); err == nil {
 		t.Fatal("a row was written already allowed")
+	}
+}
+
+func TestADeniedCallIsHeldForAShortWhileAndOnlyThatCall(t *testing.T) {
+	w := newWorld(t)
+	s := w.seat()
+	other := w.seat()
+	call := s.call("write_doc", `{"space_id":1,"path":"no.md","content":"x"}`)
+	id := w.ask(call).ID
+	if err := w.store.Answer(context.Background(), s.workspace, s.user, s.conversation, id, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []toolapproval.Call{call, s.call("write_doc", `{"content":"x","path":"no.md","space_id":1}`)} {
+		if _, err := w.store.Ask(context.Background(), c); !errors.Is(err, toolapproval.ErrRefused) {
+			t.Fatalf("a call the owner just denied: %v", err)
+		}
+	}
+	if n := w.count(`SELECT count(*) FROM agent_tool_approvals WHERE conversation_id = ?`, s.conversation); n != 1 {
+		t.Fatalf("%d rows of a held call", n)
+	}
+	if q, err := w.store.Ask(context.Background(), s.call("write_doc", `{"space_id":1,"path":"other.md","content":"x"}`)); err != nil || !q.New {
+		t.Fatalf("another call of the same conversation: %+v, %v", q, err)
+	}
+	if q, err := w.store.Ask(context.Background(), toolapproval.Call{Workspace: other.workspace, User: other.user, Conversation: other.conversation, Tool: call.Tool, Class: call.Class, Args: call.Args}); err != nil || !q.New {
+		t.Fatalf("the same call in another conversation: %+v, %v", q, err)
+	}
+	w.now = w.now.Add(toolapproval.DenyHold - time.Millisecond)
+	if _, err := w.store.Ask(context.Background(), call); !errors.Is(err, toolapproval.ErrRefused) {
+		t.Fatalf("a call just before the hold ends: %v", err)
+	}
+	w.now = w.now.Add(2 * time.Millisecond)
+	if q, err := w.store.Ask(context.Background(), call); err != nil || !q.New || q.ID == id {
+		t.Fatalf("a call after the hold: %+v, %v", q, err)
+	}
+}
+
+func TestTheTimeOfAnAnswerIsSetOnceWithTheAnswer(t *testing.T) {
+	w := newWorld(t)
+	s := w.seat()
+	id := w.ask(s.call("write_doc", `{"space_id":1,"path":"a.md","content":"x"}`)).ID
+	if _, err := w.db.Exec(`UPDATE agent_tool_approvals SET answered_at = 1 WHERE id = ?`, id); err == nil {
+		t.Fatal("the time of an answer was set without an answer")
+	}
+	if err := w.store.Answer(context.Background(), s.workspace, s.user, s.conversation, id, true); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.count(`SELECT count(*) FROM agent_tool_approvals WHERE id = ? AND answered_at = ?`, id, w.now.UnixMilli()); n != 1 {
+		t.Fatal("the answer left no time")
+	}
+	if _, err := w.db.Exec(`UPDATE agent_tool_approvals SET answered_at = answered_at + 1 WHERE id = ?`, id); err == nil {
+		t.Fatal("the time of an answer was changed")
+	}
+}
+
+func TestAClaimNamesItsRowAndHoldsWhileTheCallRuns(t *testing.T) {
+	w := newWorld(t)
+	s := w.seat()
+	space := w.space()
+	call := s.call("write_doc", fmt.Sprintf(`{"space_id":%d,"path":"a.md","content":"x"}`, space))
+	want := w.allowed(s, call)
+	id, err := w.store.Use(context.Background(), call)
+	if err != nil || id != want {
+		t.Fatalf("claimed %q, %v, want %q", id, err, want)
+	}
+	if _, err := w.store.Use(context.Background(), call); !errors.Is(err, toolapproval.ErrNotValid) {
+		t.Fatalf("a second claim: %v", err)
+	}
+	if err := w.store.Holds(context.Background(), id, call, true); err != nil {
+		t.Fatalf("the claim before the call: %v", err)
+	}
+	w.exec(`INSERT INTO document_removals (space_id, space_generation, path) SELECT id, generation, 'a.md' FROM spaces WHERE id = ?`, space)
+	if err := w.store.Holds(context.Background(), id, call, true); !errors.Is(err, toolapproval.ErrNotValid) {
+		t.Fatalf("a claim whose target changed before the call: %v", err)
+	}
+	if err := w.store.Holds(context.Background(), id, call, false); err != nil {
+		t.Fatalf("a claim after the call: %v", err)
+	}
+	other := s.call("write_doc", fmt.Sprintf(`{"space_id":%d,"path":"b.md","content":"x"}`, space))
+	if err := w.store.Holds(context.Background(), id, other, false); !errors.Is(err, toolapproval.ErrNotValid) {
+		t.Fatalf("a claim held for another call: %v", err)
+	}
+	w.exec(`UPDATE conversations SET archived_at = '2026-12-19T00:00:00Z' WHERE id = ?`, s.conversation)
+	if err := w.store.Holds(context.Background(), id, call, false); !errors.Is(err, toolapproval.ErrNotValid) {
+		t.Fatalf("a claim of an archived conversation: %v", err)
+	}
+}
+
+func TestRetireNamesTheClassesOfWhatExpired(t *testing.T) {
+	w := newWorld(t)
+	s := w.seat()
+	w.ask(s.call("write_doc", `{"space_id":1,"path":"a.md","content":"x"}`))
+	destructive := s.call("delete_doc", `{"space_id":1,"path":"b.md"}`)
+	destructive.Class = "destructive"
+	w.allowed(s, destructive)
+	if got, err := w.store.Retire(context.Background(), s.conversation); err != nil || len(got) != 0 {
+		t.Fatalf("retired %v, %v before anything expired", got, err)
+	}
+	w.now = w.now.Add(toolapproval.Life)
+	got, err := w.store.Retire(context.Background(), s.conversation)
+	slices.Sort(got)
+	if err != nil || !slices.Equal(got, []string{"destructive", "write"}) {
+		t.Fatalf("retired %v, %v", got, err)
+	}
+	if got, err := w.store.Retire(context.Background(), s.conversation); err != nil || len(got) != 0 {
+		t.Fatalf("retired %v, %v twice", got, err)
 	}
 }
