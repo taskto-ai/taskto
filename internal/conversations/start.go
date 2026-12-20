@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -231,6 +232,15 @@ func (s *Service) runtimeOffError(ctx context.Context, st Start) error {
 	return ErrRuntimeOff
 }
 
+func (st Start) runtimeCreationKey() string {
+	if st.AgentProfileID == 0 {
+		return "origin:" + st.Origin.Key
+	}
+	choice := fmt.Sprintf("%d:%d:%d:%q:%q:%q", st.Workspace, st.User, st.AgentProfileID,
+		st.Model.Provider, st.Model.ModelID, st.Model.Account)
+	return fmt.Sprintf("profile:%s:%x", st.Origin.Key, sha256.Sum256([]byte(choice)))
+}
+
 func (s *Service) claimOrigin(ctx context.Context, st Start) (Conversation, Runtime, error) {
 	unlock, err := s.lockOrigin(ctx, st.Origin.Key)
 	if err != nil {
@@ -254,11 +264,14 @@ func (s *Service) claimOrigin(ctx context.Context, st Start) (Conversation, Runt
 	if !missing {
 		return conversation, rt, nil
 	}
-	agentID, err := rt.CreateConversationKeyed(ctx, st.Model, "origin:"+st.Origin.Key)
+	agentID, err := rt.CreateConversationKeyed(ctx, st.Model, st.runtimeCreationKey())
 	if err != nil {
 		return Conversation{}, nil, createError(ctx, err)
 	}
 	conversation, err = s.insertWithOrigin(ctx, st, agentID)
+	if st.AgentProfileID != 0 && errors.Is(err, agentprofiles.ErrNotFound) {
+		s.purgeUnowned(context.WithoutCancel(ctx), rt, agentID)
+	}
 	return conversation, rt, err
 }
 
