@@ -158,12 +158,12 @@ func TestAMemberReadsOnlyTheirOwnCapAndSpend(t *testing.T) {
 		t.Fatalf("set = %d %v", code, reply)
 	}
 	code, mine := s.browser(s.bob.cookie, http.MethodGet, s.budgetsPath(s.one, "/me"), nil)
-	if code != http.StatusOK || mine["cap"] != "1" || mine["spent"] != "0.4" || mine["remaining"] != "0.6" || mine["currency"] != "USD" || id(mine["priced_turns"]) != 1 {
+	if code != http.StatusOK || mine["cap"] != "1" || mine["spent"] != "0.4" || mine["remaining"] != "0.6" || mine["currency"] != "USD" || id(mine["priced_turns"]) != 1 || mine["cap_source"] != "person" {
 		t.Fatalf("bob = %d %v", code, mine)
 	}
 	for key := range mine {
 		switch key {
-		case "currency", "month", "resets", "cap", "spent", "remaining", "priced_turns", "unpriced_turns":
+		case "currency", "month", "resets", "cap", "spent", "remaining", "priced_turns", "unpriced_turns", "cap_source":
 		default:
 			t.Fatalf("the reply carries %q", key)
 		}
