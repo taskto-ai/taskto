@@ -8908,6 +8908,71 @@ value does not bring it back without a new preview. Raising the server's value, 
 
 The web app's screen for these routes is Settings → Shared spaces → Manage → Deleted records (`web/src/settings/SpaceRetention.tsx`): it reads the window, previews a shorter one and sends the receipt with the version and the admin's password, and after a `409` it reads the window or the count again before anything is saved.
 
+## Audit retention
+
+A workspace may keep its audit events for fewer days than the server does, and never for more: the server's
+`audit_retention` is the ceiling (with the server's `off` any finite value is shorter), and keeping longer is what a
+[legal hold](#legal-holds) on an audit range is for. The audit sweep applies the shorter of the two for each workspace.
+Every route is for the workspace's admins, with a browser session (not an access token): `403 admin_only` for a member,
+`403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace. Replies are never
+cached. Events with no workspace follow the server's value. The setup workspace's log, where the operator's events live,
+has its window like any other workspace: its admins are the operators, who can already lower the server's value.
+
+### `GET /api/workspaces/{workspace}/audit-retention`
+
+```json
+{"keep_days": 30, "server_keep_days": 365, "effective_keep_days": 30,
+ "version": 1, "updated_at": "2026-12-20T09:00:00.000Z", "updated_by": {"id": 1, "name": "Ann"}}
+```
+
+`keep_days` is the workspace's own window, `null` when it follows the server. `server_keep_days` is the server's value
+now, `null` when it keeps for ever (`off`). `effective_keep_days` is the shorter of the two, `null` when neither is
+finite; a window longer than a server value that was lowered later is left in place and not used. `version` is `0` while
+the workspace has never had a window; `updated_at` and `updated_by` are `null` then, and `updated_by` is `null` for a
+deleted account and for a window the server's shortening cleared (a change of the system, which names no person).
+
+### `POST /api/workspaces/{workspace}/audit-retention/preview`
+
+Body `{"keep_days": 30}`. Writes nothing. Answers `{"keep_days": 30, "receipt": {"count": 1200, "receipt": "…"}}`:
+`count` is how many of the workspace's audit events (leaving out the events that follow the server's value only, below)
+are older than that window now and not covered by an in-force [legal hold](#legal-holds), which the next sweep would
+remove. A hold released in a pass that hasn't ended counts as no longer in force, since the end of that pass frees what
+it still bounds. It is a number only, never an event. The `receipt` is
+bound to the admin, the workspace, the window's version, the workspace's effective value before, the days and the
+count, with a purpose of its own, so no server setting's receipt and no space window's receipt is accepted here, and a
+receipt can't be used again after the window was changed, cleared and set again.
+
+### `PUT /api/workspaces/{workspace}/audit-retention`
+
+Body `{"keep_days": 30, "version": 0, "receipt": {"count": 1200, "receipt": "…"}, "password": "…", "code": "…"}`.
+`keep_days` is required: a whole number of days, or `null` to clear the window so the workspace follows the server; a
+body without the key is `400 invalid_json`. The admin proves their password again (and the two-factor code when it is
+on): `400 current_password_required`, `403 wrong_password`; an account with no password gets `403 reauth_unavailable`.
+`version` is the one read last (`0` for a workspace with no window): another one is `409` `audit_retention_changed` with
+`params.version`. `keep_days` is a whole number from 30 to 36500 (`400` `audit_retention_keep`; fewer than 30 days is `400` `audit_retention_floor`, so the change of a window and the legal holds stay on record long enough to be noticed) and shorter than the
+server's value, unless the server keeps for ever (`400` `audit_retention_not_shorter`; equal is refused too).
+
+A change that makes the workspace's effective value shorter needs the `receipt` of a preview for exactly these days:
+without one, with one for other days, another admin or another version, or when the count, taken again in the saving
+transaction, has grown since the preview, it is `409` `audit_retention_confirmation_required` with `params.count` and
+nothing is saved. A longer window (still shorter than the server's) and a clear need none. Setting the days the
+workspace already has, or clearing a clear, changes nothing and records nothing. Answers `200` with the reply of the
+`GET`. A change is audited as `audit_retention_changed` in the same transaction, with the days or `cleared`
+([audit log](audit.md)); a refused request records nothing.
+
+What the window does: the audit sweep removes an event of the workspace once it is older than the shorter of the
+workspace's window and the server's, except `audit_retention_changed` and every `legal_hold_*` event, which follow the
+server's value only (and are never removed by age while it is `off`), unless an in-force audit-range hold covers it or a released hold still bounds it.
+The operator's receipt for a shorter server value counts each workspace's own effective value. The first sweep after a
+window is set or changed cuts off at the moment the change was saved, minus the days, so events that age past the cutoff
+afterwards are not part of what the admin confirmed; that sweep is over when a pass ran to its end
+(`workspace_audit_retention_passes`), and a restart before then resumes with the same bound. A released audit-range
+hold's first sweep is bounded by the workspace's effective cutoff, not only the server's. When the operator saves a
+shorter server value that a workspace's window equals or exceeds, that window is cleared in the same transaction
+(version up by one, an audit event `audit_retention_changed` in the workspace with `cleared` and `server_shortened`, the
+operator as actor, and `updated_by` empty), so a later raise of the server's value does not bring it back without a new
+preview. Raising the server's value, or a refused change, clears nothing.
+
 ## Deleting a shared space
 
 A workspace admin can ask to delete a shared space. A request archives the space and records the date from which a purge

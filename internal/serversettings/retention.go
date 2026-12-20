@@ -8,6 +8,7 @@ import (
 
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/auditretention"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/retention"
@@ -33,6 +34,7 @@ type retentionRule struct {
 	effective  func(ctx context.Context, q retention.Querier, keep time.Duration, now time.Time) (int64, error)
 	transition bool
 	spaces     bool
+	workspaces bool
 }
 
 func keepOrForever(d time.Duration) time.Duration {
@@ -50,10 +52,14 @@ func keepOrOff(d time.Duration) time.Duration {
 }
 
 var retentionRules = []retentionRule{
-	{name: "audit_retention", unit: UnitAuditEvents, transition: true,
+	{name: "audit_retention", unit: UnitAuditEvents, transition: true, workspaces: true,
 		keep: func(c config.Config) time.Duration { return keepOrForever(c.AuditRetention()) },
-		count: func(ctx context.Context, q retention.Counter, cutoff, _ time.Time) (int64, error) {
-			return audit.CountBefore(ctx, q, cutoff)
+		effective: func(ctx context.Context, q retention.Querier, keep time.Duration, now time.Time) (int64, error) {
+			windows, err := retention.WorkspaceWindows(ctx, q)
+			if err != nil {
+				return 0, err
+			}
+			return audit.CountExpired(ctx, q, retention.ResolveWorkspaces(retention.Decision{Keep: keep}, windows, now))
 		}},
 	{name: "app_deleted_retention", unit: UnitAppRecords, transition: true, spaces: true,
 		keep: func(c config.Config) time.Duration { return keepOrForever(c.AppDeletedRetention()) },
@@ -155,11 +161,15 @@ func (s *Service) recordTransitions(ctx context.Context, q retention.Querier, cu
 
 func (s *Service) clearSpaceWindows(ctx context.Context, tx *sql.Tx, actor int64, cuts []cut) error {
 	for _, c := range cuts {
-		if !c.rule.spaces {
-			continue
+		if c.rule.spaces {
+			if _, err := spaceretention.ClearNotShorter(ctx, tx, actor, c.keep, c.asOf); err != nil {
+				return err
+			}
 		}
-		if _, err := spaceretention.ClearNotShorter(ctx, tx, actor, c.keep, c.asOf); err != nil {
-			return err
+		if c.rule.workspaces {
+			if _, err := auditretention.ClearNotShorter(ctx, tx, actor, c.keep, c.asOf); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
