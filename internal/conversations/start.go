@@ -162,8 +162,9 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err := s.admit(ctx, st, conversation, cited); err != nil {
 		return Started{}, err
 	}
-	if st.Tools && s.capability != nil && s.skillIndex != nil {
-		in.Skills = s.skillIndex(ctx, conversation.WorkspaceID, st.User, conversation.ID)
+	principal := Principal{Conversation: conversation.ID, AgentConversation: conversation.agentID, Workspace: conversation.WorkspaceID, User: st.User}
+	if err := s.guideInput(ctx, principal, st.Tools && s.capability != nil, &in); err != nil {
+		return Started{}, err
 	}
 	if in.Effort, err = s.effortNow(ctx, conversation.ID); err != nil {
 		return Started{}, err
@@ -171,7 +172,6 @@ func (s *Service) start(ctx context.Context, st Start) (Started, error) {
 	if err := s.markHasMessages(ctx, conversation.ID, conversation.agentID); err != nil {
 		return Started{}, err
 	}
-	principal := Principal{Conversation: conversation.ID, AgentConversation: conversation.agentID, Workspace: conversation.WorkspaceID, User: st.User}
 	held, err := s.reserveTurn(ctx, principal, model.ModelRef)
 	if err != nil {
 		return Started{}, err

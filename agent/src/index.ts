@@ -20,6 +20,7 @@ import {
 } from '@earendil-works/pi-durable'
 import { abortSubmission } from './abort.js'
 import { AdmissionProofs } from './admission.js'
+import { Agent, MAX_AGENT_BYTES, validAgent } from './agent.js'
 import { isAccountHandle } from './cli.js'
 import {
   ContinueAttempts,
@@ -145,11 +146,10 @@ async function readJson(req: IncomingMessage, limit = MAX_BODY): Promise<Record<
     if (size > limit) throw new HttpError(413, 'body too large')
     chunks.push(chunk as Buffer)
   }
-  const body = Buffer.concat(chunks).toString('utf8')
-  if (!body) return {}
+  if (!size) return {}
   let parsed: unknown
   try {
-    parsed = JSON.parse(body)
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
   } catch {
     throw new HttpError(400, 'invalid JSON body')
   }
@@ -462,6 +462,9 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       if (body.language !== undefined && !validLanguage(body.language)) {
         throw new HttpError(400, 'language must be a BCP 47 tag such as "pt-BR", or ""')
       }
+      if (body.agent !== undefined && !validAgent(body.agent)) {
+        throw new HttpError(400, `agent must be printable text of at most ${MAX_AGENT_BYTES} bytes`)
+      }
       if (body.skills !== undefined && !validSkills(body.skills)) {
         throw new HttpError(400, 'skills must be printable text of at most 8192 bytes')
       }
@@ -484,9 +487,10 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const expected = body.expectRevision === undefined ? undefined : expectedRevision(body.expectRevision)
       const by = admitBy(body.admitBy)
       const conv = await conversation(id)
-      const { capability, language, skills, effort } = body as {
+      const { capability, language, agent, skills, effort } = body as {
         capability?: string
         language?: string
+        agent?: string
         skills?: string
         effort?: Effort | ''
       }
@@ -522,6 +526,10 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           if (language !== undefined) {
             const lang = await tx.doc(Language, conv.id)
             if (lang.tag !== language) lang.tag = language
+          }
+          if (agent !== undefined) {
+            const doc = await tx.doc(Agent, conv.id)
+            if (doc.guidance !== agent) doc.guidance = agent
           }
           if (skills !== undefined) {
             const doc = await tx.doc(Skills, conv.id)
@@ -697,11 +705,13 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       )
       return send(res, 200, { busy })
     }
-    if (req.method === 'POST' && action === 'clear-skills') {
+    if (req.method === 'POST' && action === 'clear-guidance') {
       const conv = await conversation(id)
       await conv.commit(async (tx) => {
         const doc = await tx.doc(Skills, conv.id)
         if (doc.index !== '') doc.index = ''
+        const agent = await tx.doc(Agent, conv.id)
+        if (agent.guidance !== '') agent.guidance = ''
       }, context)
       res.writeHead(204).end()
       return

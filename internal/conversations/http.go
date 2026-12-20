@@ -738,11 +738,6 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		conversationError(w, r, c, err)
 		return
 	}
-	if !held && s.capability != nil && s.skillIndex != nil {
-		if !others {
-			in.Skills = s.skillIndex(ctx, c.WorkspaceID, user, c.ID)
-		}
-	}
 	putBack := func() {
 		if switchTo == nil {
 			return
@@ -751,6 +746,13 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		defer stop()
 		if _, back := rt.SetModel(backCtx, c.agentID, revision, before); back != nil {
 			slog.WarnContext(r.Context(), "conversations: putting back the model after a mention's send failed", "conversation", c.ID, "err", back)
+		}
+	}
+	if !others {
+		if err := s.guideInput(ctx, principalOf(r, c), !held && s.capability != nil, &in); err != nil {
+			putBack()
+			serverError(w, r, err)
+			return
 		}
 	}
 	if in.Effort, err = s.effortNow(ctx, c.ID); err != nil {
