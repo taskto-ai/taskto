@@ -55,6 +55,9 @@ func (s *Service) listMembers(ctx context.Context, c *call, args json.RawMessage
 		if err != nil {
 			return nil, err
 		}
+		if _, err := s.space(ctx, c, spaceID); err != nil {
+			return nil, err
+		}
 		_, members, err := s.o.Access.ReadableSpaceMembers(ctx, c.User, c.Workspace, spaceID, page)
 		if err != nil {
 			return nil, err
