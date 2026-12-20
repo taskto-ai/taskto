@@ -136,6 +136,7 @@ export const AUDIT_ACTIONS = [
   'directory_disconnected',
   'agent_policy_changed',
   'agent_policy_group_changed',
+  'agent_tool_approval_answered',
   'data_export_started',
   'all_data_export_started',
   'workspace_export_started',
@@ -269,6 +270,8 @@ export const AUDIT_DETAILS = [
   'sequence',
   'submission',
   'decision',
+  'class',
+  'tool',
   'push_subscriptions',
   'reason',
   'removed',
@@ -488,6 +491,7 @@ const detailKey = (d: string) => `settings.audit.details.${d}` as Key
 const valueKey = (v: string) => `settings.audit.values.${v}` as Key
 
 const CODED = new Set([
+  'class',
   'mapping',
   'action',
   'open',

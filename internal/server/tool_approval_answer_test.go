@@ -213,3 +213,39 @@ func TestAnApprovalIsAnsweredOnce(t *testing.T) {
 		t.Fatalf("an answered question is still listed: %v", list)
 	}
 }
+
+func TestAnAnswerIsOneAuditEventWithClosedDetails(t *testing.T) {
+	a := newApprovalStack(t)
+	conversation := a.chat(a.one, a.bob.id)
+	row := a.ask(a.one, a.bob.id, conversation, "secret plan")
+	events := func() int64 {
+		return a.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_tool_approval_answered'`)
+	}
+	if code := a.answer(a.carol, a.one, conversation, row, true); code == http.StatusNoContent || events() != 0 {
+		t.Fatalf("a refused answer = %d with %d events", code, events())
+	}
+	if code := a.answer(a.bob, a.one, conversation, row, false); code != http.StatusNoContent {
+		t.Fatalf("answer = %d", code)
+	}
+	if code := a.answer(a.bob, a.one, conversation, row, true); code != http.StatusNotFound {
+		t.Fatalf("second answer = %d", code)
+	}
+	if n := events(); n != 1 {
+		t.Fatalf("%d events for one answer", n)
+	}
+	var actor, workspace, target int64
+	var kind, details string
+	if err := a.db.QueryRow(`SELECT actor_id, workspace_id, target_type, target_id, details FROM audit_events WHERE action = 'agent_tool_approval_answered'`).
+		Scan(&actor, &workspace, &kind, &target, &details); err != nil {
+		t.Fatal(err)
+	}
+	if actor != a.bob.id || workspace != a.one || kind != "conversation" || target != conversation {
+		t.Fatalf("event of %d in %d on %s %d", actor, workspace, kind, target)
+	}
+	if details != `{"class":"write","decision":"deny","tool":"write_doc"}` {
+		t.Fatalf("details = %s", details)
+	}
+	if strings.Contains(details, "secret") || strings.Contains(details, row) {
+		t.Fatalf("details name the call: %s", details)
+	}
+}
