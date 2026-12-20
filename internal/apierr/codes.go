@@ -703,8 +703,9 @@ const (
 	CodeBudgetCapInvalid    Code = "budget_cap_invalid"
 	CodeBudgetMemberUnknown Code = "budget_member_unknown"
 
-	CodeAgentToolDenied        Code = "agent_tool_denied"
-	CodeAgentSpaceDenied       Code = "agent_space_denied"
-	CodeAgentAllowAllDenied    Code = "agent_allow_all_denied"
-	CodeAgentAntigravityDenied Code = "agent_antigravity_denied"
+	CodeAgentToolDenied          Code = "agent_tool_denied"
+	CodeAgentApprovalUnavailable Code = "agent_approval_unavailable"
+	CodeAgentSpaceDenied         Code = "agent_space_denied"
+	CodeAgentAllowAllDenied      Code = "agent_allow_all_denied"
+	CodeAgentAntigravityDenied   Code = "agent_antigravity_denied"
 )

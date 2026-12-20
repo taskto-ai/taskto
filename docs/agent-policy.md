@@ -224,6 +224,7 @@ limits nothing either.
 | Field | Default | What it limits |
 |---|---|---|
 | `denied_classes` | none | Tool classes (`read`, `write`, `destructive`, `external`, `browser`, `computer`) no agent of the workspace may call. |
+| `approval_classes` | none | Tool classes (`write`, `destructive`, `external`, `browser`, `computer`; never `read`, which changes and sends nothing: deny it with `denied_classes` instead) whose calls need the conversation owner's approval. Until a surface handles approvals, it refuses these calls ([approval classes](#approval-classes)). |
 | `allowed_models` | empty: every model | The models agents may use. A model that is not listed is refused, and so is a use with no model name while the list is not empty. Names are opaque and follow a provider account's model ids (1 to 256 UTF-16 code units, valid UTF-8, no control characters; at most 200 names). `Admit` and the save use the same check, `providers.ValidModelID`. |
 | `deny_personal_providers` | off | Models served by a provider account that a member saved for themselves. |
 | `deny_personal_cli_logins` | off | A coding agent CLI that runs on a member's own login. |
@@ -235,6 +236,30 @@ goes up by one with every change. It is read and written through
 [`/api/workspaces/{workspace}/agent-policy`](api.md#agent-policy) by a workspace admin's
 browser session alone (an access token is refused), and a change is [audited](audit.md) as
 `agent_policy_changed` in its own transaction.
+
+### Approval classes
+
+`approval_classes` is saved like `denied_classes`: validated against the closed list of approvable classes (a
+`read` or unknown class is `400 agent_policy_invalid` with the reason `approval_class`), sorted, made unique, kept
+with the policy's `version` and audited in the same transaction as `agent_policy_changed`. The audit event's
+`fields` list names `approval_classes` and the event carries no value of it. The field never adds a power: it
+only decides which calls an agent may make after approval, and every other check, `access.Checker` first, still
+applies.
+
+`Admit` for a `tool_call` answers one of three things: a denial (`agent_tool_denied`), allow, or allow after
+approval (`Decision.NeedsApproval`). A class that is both denied and in `approval_classes` is denied: the denial is
+decided first, and an approval never grants what the policy denies.
+
+No surface asks for approval yet, so every one refuses a call whose class needs it
+(`agenttools.AdmitToolClass`, reached by `CallContent` and by a paired computer's admission): the sidecar's tools
+socket, `/mcp` with an access token or an assistant's, `/cli-mcp`, a paired computer's tools and a delegated child's
+`write_doc`. The refusal is `403 agent_approval_unavailable` with the `class` as its only parameter, never a tool's
+arguments. It runs nothing and writes nothing, and no approval row exists. Tools flagged `no_approval` in
+`tools.json` ([agent-tools.md](agent-tools.md#the-definitions)) and tools of the `read` class are never refused by
+this rule. The `cli_turn` call, which starts a coding agent, is not asked for approval either: its own prompts
+([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)) stay as they are. Where
+nobody is present to answer (a routine, a child's `write_doc`, an `/mcp` caller), the call stays refused with the
+same code: nothing is parked for later. The refusal is not yet counted in the activity view.
 
 ### `Admit`
 
@@ -494,6 +519,8 @@ only: it reads nothing from the server. The Activity page's own note says where 
 
 ## Not covered yet
 
+- Approval classes are saved but nothing asks for an approval yet: a surface refuses the call with
+  `agent_approval_unavailable`. The admin page has no control for the field yet.
 - The cross-space lists and searches (`list_spaces`, `search_docs`, `search_cards`,
   `search_records` without a `space_id`), skills and an app's agent turns, and the web app's editor
   don't ask the denied spaces yet. The files of a denied space already in a running turn's working
