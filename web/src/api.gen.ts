@@ -941,6 +941,7 @@ export type BudgetMine = {
   remaining: string | null
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
 }
 
 export type BudgetOverview = {
@@ -950,6 +951,11 @@ export type BudgetOverview = {
   default: string | null
   people: BudgetsPerson[]
   truncated: boolean
+}
+
+export type BudgetsCapGroup = {
+  id: number
+  name: string
 }
 
 export type BudgetsGroupCap = {
@@ -968,6 +974,8 @@ export type BudgetsPerson = {
   spent: string
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
+  cap_group: BudgetsCapGroup | null
 }
 
 export type CLIAccount = {

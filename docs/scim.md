@@ -117,6 +117,10 @@ group takes its mapping with it.
   'directory'`, [the source rule](directory-sync.md#the-source-rule)) is treated like an id nobody
   had: adding them to a group, in a `POST`, `PUT` or `PATCH`, is `400`, removing them is ignored
   since they are in no group, and no mapping gives them a role or a shared space.
+- **A monthly spending cap.** An admin can give a group a cap that applies to each of its people
+  ([budgets.md](budgets.md#the-effective-cap)): the narrowest of a person's groups' caps and the workspace default binds them, unless
+  they have a cap of their own or **No limit**, which a group never overrides. It is read at each admission, so leaving a group, a
+  deleted group or a deactivated person changes the next turn and nothing else. It grants no access, role or model.
 - A group's people are reconciled in the same transaction as the change that moved them: a member
   added to or removed from a group, a group deleted, a mapping set or cleared. Nothing runs on a
   timer.

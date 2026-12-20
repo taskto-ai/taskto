@@ -149,31 +149,78 @@ func TestAnAdminOfAnotherWorkspaceNeverSeesOrChangesAGroupCap(t *testing.T) {
 	}
 }
 
-func TestGroupCapsChangeNeitherThePeopleNorTheMemberView(t *testing.T) {
-	s := newStack(t)
-	s.priced(s.one)
-	s.spend(s.one, s.bob.id, "gpt-x", "workspace_key", 400_000)
-	if code, reply := s.browser(s.alice.cookie, http.MethodPut, s.budgetsPath(s.one, "/default"), map[string]any{"amount": "5"}); code != http.StatusOK {
+func (g *groupStack) bobsView() (people map[string]any, mine map[string]any) {
+	g.t.Helper()
+	_, overview := g.browser(g.alice.cookie, http.MethodGet, g.budgetsPath(g.one, ""), nil)
+	for _, p := range overview["people"].([]any) {
+		if row := p.(map[string]any); id(row["user_id"]) == g.bob.id {
+			people = row
+		}
+	}
+	_, mine = g.browser(g.bob.cookie, http.MethodGet, g.budgetsPath(g.one, "/me"), nil)
+	return people, mine
+}
+
+func TestAGroupCapBindsItsPeopleUntilSCIMRemovesThemAndNeverShowsTheGroupToAMember(t *testing.T) {
+	g := newGroupStack(t)
+	g.priced(g.one)
+	g.adoptMember(g.bob, "sub-bob")
+	group := g.newGroup("Sales", g.bob.id)
+	if code, reply := g.browser(g.alice.cookie, http.MethodPut, g.budgetsPath(g.one, "/default"), map[string]any{"amount": "50"}); code != http.StatusOK {
 		t.Fatalf("default = %d %v", code, reply)
 	}
-	group := s.groupIn(s.one, "Sales")
-	s.exec(`INSERT INTO scim_group_members (group_id, user_id) VALUES (?, ?)`, group, s.bob.id)
-	_, before := s.browser(s.alice.cookie, http.MethodGet, s.budgetsPath(s.one, ""), nil)
-	_, mineBefore := s.browser(s.bob.cookie, http.MethodGet, s.budgetsPath(s.one, "/me"), nil)
-	path := s.budgetsPath(s.one, fmt.Sprintf("/groups/%d", group))
-	for _, step := range []struct {
-		method string
-		body   any
-	}{{http.MethodPut, map[string]any{"amount": "1"}}, {http.MethodPut, map[string]any{"amount": "0"}}, {http.MethodDelete, nil}} {
-		if code, reply := s.browser(s.alice.cookie, step.method, path, step.body); code != http.StatusOK {
-			t.Fatalf("%s = %d %v", step.method, code, reply)
-		}
-		_, after := s.browser(s.alice.cookie, http.MethodGet, s.budgetsPath(s.one, ""), nil)
-		_, mineAfter := s.browser(s.bob.cookie, http.MethodGet, s.budgetsPath(s.one, "/me"), nil)
-		if !reflect.DeepEqual(before, after) || !reflect.DeepEqual(mineBefore, mineAfter) {
-			t.Fatalf("a group cap changed the people's view: %v / %v", after, mineAfter)
-		}
+	audits := g.scalar(`SELECT count(*) FROM audit_events WHERE action LIKE 'usage_%'`)
+	if code, reply := g.browser(g.alice.cookie, http.MethodPut, g.budgetsPath(g.one, fmt.Sprintf("/groups/%d", group)), map[string]any{"amount": "5"}); code != http.StatusOK {
+		t.Fatalf("group cap = %d %v", code, reply)
 	}
+	if got := g.scalar(`SELECT count(*) FROM audit_events WHERE action LIKE 'usage_%'`); got != audits+1 {
+		t.Fatalf("a group cap wrote %d audit rows, want 1", got-audits)
+	}
+	person, mine := g.bobsView()
+	if person["effective_cap"] != "5" || person["cap_source"] != "group" || id(person["cap_group"].(map[string]any)["id"]) != group || person["cap_group"].(map[string]any)["name"] != "Sales" {
+		t.Fatalf("the admin's view of bob = %v", person)
+	}
+	if mine["cap"] != "5" || mine["cap_source"] != "group" || strings.Contains(fmt.Sprint(mine), "Sales") || mine["cap_group"] != nil {
+		t.Fatalf("bob's own view = %v", mine)
+	}
+
+	if res := g.patchMembers(group, "remove", "members", g.bob.id); res.code != http.StatusOK {
+		t.Fatalf("remove = %d %s", res.code, res.body)
+	}
+	person, mine = g.bobsView()
+	if person["effective_cap"] != "50" || person["cap_source"] != "default" || person["cap_group"] != nil || mine["cap"] != "50" || mine["cap_source"] != "default" {
+		t.Fatalf("after the PATCH: %v / %v", person, mine)
+	}
+
+	if res := g.patchMembers(group, "add", "members", g.bob.id); res.code != http.StatusOK {
+		t.Fatalf("add = %d %s", res.code, res.body)
+	}
+	if person, _ = g.bobsView(); person["cap_source"] != "group" {
+		t.Fatalf("after the add: %v", person)
+	}
+	rec := g.call(g.one, g.token, http.MethodPut, fmt.Sprintf("Groups/%d", group), map[string]any{"schemas": []string{groupSchema}, "displayName": "Sales", "members": []any{}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT = %d %s", rec.Code, rec.Body)
+	}
+	if person, mine = g.bobsView(); person["cap_source"] != "default" || mine["cap_source"] != "default" {
+		t.Fatalf("after the PUT: %v / %v", person, mine)
+	}
+}
+
+func TestAnAdminOfAnotherWorkspaceNeverReadsAGroupsEffectOnAPerson(t *testing.T) {
+	g := newGroupStack(t)
+	g.priced(g.one)
+	g.adoptMember(g.bob, "sub-bob")
+	group := g.newGroup("Sales", g.bob.id)
+	if code, reply := g.browser(g.alice.cookie, http.MethodPut, g.budgetsPath(g.one, fmt.Sprintf("/groups/%d", group)), map[string]any{"amount": "5"}); code != http.StatusOK {
+		t.Fatalf("group cap = %d %v", code, reply)
+	}
+	g.refused(g.bob.cookie, http.MethodGet, g.budgetsPath(g.one, ""), nil, http.StatusForbidden, "admin_only")
+	token, _ := g.newToken(g.alice.cookie, g.one, "agent")
+	if code, reply := g.api(token, http.MethodGet, g.budgetsPath(g.one, ""), nil); code != http.StatusForbidden || reply["code"] != "token_refused" {
+		t.Fatalf("a token read the overview: %d %v", code, reply)
+	}
+	g.refused(g.bob.cookie, http.MethodGet, g.budgetsPath(g.two, ""), nil, http.StatusNotFound, "workspace_not_found")
 }
 
 func TestDeletingAGroupThroughSCIMRemovesItsCapAndTheListNeverShowsIt(t *testing.T) {
