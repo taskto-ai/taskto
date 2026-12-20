@@ -58,6 +58,7 @@ import (
 	"taskto.ai/taskto/internal/secretscan"
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/spacedeletion"
 	"taskto.ai/taskto/internal/spaceretention"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/uploadscan"
@@ -70,6 +71,7 @@ import (
 )
 
 type Options struct {
+	SpaceDeleteGrace  time.Duration
 	WebUI             fs.FS
 	Auth              auth.Options
 	AgentState        func() string
@@ -178,6 +180,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	policy.Routes(mux, accounts, spaces)
 	activity.Routes(mux, accounts)
 	spaces.Routes(mux)
+	spacedeletion.New(sqlDB, spaces, opts.SpaceDeleteGrace).Routes(mux, accounts)
 	if opts.Live != nil {
 		opts.Live.UseSessions(accounts.WatchSession)
 		spaces.OnMemberRemoved(opts.Live.EndUserIn)

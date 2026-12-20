@@ -68,6 +68,7 @@ type Config struct {
 	StorageQuotaWorkspace int64
 	StorageQuotaUser      int64
 	AccountDeletionDays   int
+	SpaceDeletionDays     int
 	RecordMaxKiB          int
 	RecordPageSize        int
 	CLIFilesMax           int
@@ -561,6 +562,12 @@ var settings = []setting{
 		},
 	},
 	{
+		flag: "space-deletion-days", env: "TASKTO_SPACE_DELETION_DAYS", key: "space_deletion_days",
+		usage: "days a shared space an admin asked to delete is kept, archived and cancellable by an admin, before the purge may start, from 1 to 365 (default 30)",
+		get:   boundedGet(func(c Config) int { return c.SpaceDeletionDays }, DefaultSpaceDeletionDays),
+		set:   boundedSet(func(c *Config) *int { return &c.SpaceDeletionDays }, 1, 365),
+	},
+	{
 		flag: "cli-files-max-files", env: "TASKTO_CLI_FILES_MAX_FILES", key: "cli_files_max_files",
 		usage: "most files a CLI conversation's working folder of the person's files holds, from 1 to 7000 (default 5000); the rest aren't written and the CLI is told which",
 		get:   boundedGet(func(c Config) int { return c.CLIFilesMax }, 5000),
@@ -850,6 +857,16 @@ const (
 	MinSessionIdleMinutes     = 15
 	MaxSessionMinutes         = 30 * 24 * 60
 )
+
+const DefaultSpaceDeletionDays = 30
+
+func (c Config) SpaceDeletionGrace() time.Duration {
+	days := c.SpaceDeletionDays
+	if days == 0 {
+		days = DefaultSpaceDeletionDays
+	}
+	return time.Duration(days) * 24 * time.Hour
+}
 
 func (c Config) SessionLifetime() time.Duration {
 	if c.SessionLifetimeMinutes == 0 {

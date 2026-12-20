@@ -173,6 +173,9 @@ const (
 
 	SpaceRetentionChanged = "space_retention_changed"
 
+	SpaceDeletionRequested = "space_deletion_requested"
+	SpaceDeletionCancelled = "space_deletion_cancelled"
+
 	UploadScanChanged = "upload_scan_changed"
 
 	UsageGroupBudgetChanged = "usage_group_budget_changed"

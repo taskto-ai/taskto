@@ -323,6 +323,9 @@ var schemas = map[string]map[string]kind{
 
 	SpaceRetentionChanged: {"keep_days": number, "cleared": boolean},
 
+	SpaceDeletionRequested: {"purge_days": number},
+	SpaceDeletionCancelled: {},
+
 	UploadScanChanged: {"from": scanModes, "to": scanModes},
 
 	UsageGroupBudgetChanged: {"currency": currencyCode, "cleared": boolean},

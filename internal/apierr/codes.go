@@ -735,6 +735,14 @@ const (
 	CodeSpaceRetentionSpaceChanged         Code = "space_retention_space_changed"
 	CodeSpaceRetentionConfirmationRequired Code = "space_retention_confirmation_required"
 
+	CodeSpaceDeletionNotFound   Code = "space_deletion_not_found"
+	CodeSpaceDeletionPending    Code = "space_deletion_pending"
+	CodeSpaceDeletionName       Code = "space_deletion_name"
+	CodeSpaceDeletionGeneration Code = "space_deletion_generation"
+	CodeSpaceDeletionHeld       Code = "space_deletion_held"
+	CodeSpaceDeletionLocked     Code = "space_deletion_locked"
+	CodeSpaceDeletionPurging    Code = "space_deletion_purging"
+
 	CodeUploadSecretFound Code = "upload_secret_found"
 	CodeUploadScanInvalid Code = "upload_scan_invalid"
 
