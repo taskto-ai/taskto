@@ -8,11 +8,12 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/legalholds"
+	"taskto.ai/taskto/internal/retention"
 )
 
 func TestHTTPLegalHoldRefusesHistoryRemovalAndFolderDeletionWithUnversionedFiles(t *testing.T) {
 	w := newWorld(t, Options{})
-	holds := legalholds.New(w.e.db)
+	holds := legalholds.New(w.e.db, legalholds.Sweeps{Audit: retention.Fixed(0), Apps: retention.Fixed(0)})
 	w.e.store.SetLegalHold(func(sp access.Space) (bool, error) {
 		return holds.SpaceInForce(context.Background(), sp.ID, sp.Generation)
 	})

@@ -256,3 +256,29 @@ func TestTheEndOfAPassCannotBeReplacedDeletedOrWrittenBackwards(t *testing.T) {
 		t.Fatal("a pass outlived its space")
 	}
 }
+
+func TestASpacesCutoffIsTheOneTheSweepUses(t *testing.T) {
+	pending := window(2, 30)
+	pending.Finished = 0
+	pending.ChangedAt = now.Add(-2 * day)
+	c := retention.Resolve(retention.Decision{Keep: 90 * day}, []retention.SpaceWindow{window(1, 30), pending, window(3, 120)}, now)
+	for _, tc := range []struct {
+		space int64
+		want  time.Time
+	}{
+		{1, now.Add(-30 * day)},
+		{2, now.Add(-32 * day)},
+		{3, now.Add(-90 * day)},
+		{4, now.Add(-90 * day)},
+	} {
+		if got, ok := c.ForSpace(tc.space, 1); !ok || !got.Equal(tc.want) {
+			t.Fatalf("space %d: %v, %v, want %v", tc.space, got, ok, tc.want)
+		}
+	}
+	if _, ok := retention.Resolve(retention.Decision{}, nil, now).ForSpace(4, 1); ok {
+		t.Fatal("a server that keeps for ever gave a space a cutoff")
+	}
+	if got, ok := retention.Resolve(retention.Decision{}, []retention.SpaceWindow{window(1, 30)}, now).ForSpace(1, 1); !ok || !got.Equal(now.Add(-30*day)) {
+		t.Fatalf("a window under a server that keeps for ever: %v, %v", got, ok)
+	}
+}

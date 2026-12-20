@@ -88,6 +88,19 @@ func Resolve(server Decision, windows []SpaceWindow, now time.Time) Cutoffs {
 	return c
 }
 
+func (c Cutoffs) ForSpace(space, generation int64) (time.Time, bool) {
+	for _, w := range c.spaces {
+		if w.Space == space && w.Generation == generation {
+			at, err := time.Parse(StampFormat, w.Cutoff)
+			return at, err == nil
+		}
+	}
+	if c.server == nil {
+		return time.Time{}, false
+	}
+	return *c.server, true
+}
+
 func (c Cutoffs) None() bool { return c.server == nil && len(c.spaces) == 0 }
 
 const DeletedBeforeSQL = `r.deleted_at < ? AND r.deleted_at < ` + spaceCutoffSQL

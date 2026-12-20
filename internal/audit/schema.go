@@ -319,7 +319,7 @@ var schemas = map[string]map[string]kind{
 	UsageInvoiceChanged: {"month": invoiceMonth, "currency": currencyCode, "cleared": boolean},
 
 	LegalHoldPlaced:   {"kind": legalHoldKinds},
-	LegalHoldReleased: {"kind": legalHoldKinds},
+	LegalHoldReleased: {"kind": legalHoldKinds, "audit_events": number, "deleted_records": number, "history_rows": number},
 
 	SpaceRetentionChanged: {"keep_days": number, "cleared": boolean, "server_shortened": boolean},
 

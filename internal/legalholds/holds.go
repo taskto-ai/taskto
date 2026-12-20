@@ -59,11 +59,12 @@ type Input struct {
 }
 
 type Service struct {
-	db  *sql.DB
-	now func() time.Time
+	db     *sql.DB
+	sweeps Sweeps
+	now    func() time.Time
 }
 
-func New(db *sql.DB) *Service { return &Service{db: db, now: time.Now} }
+func New(db *sql.DB, sweeps Sweeps) *Service { return &Service{db: db, sweeps: sweeps, now: time.Now} }
 
 func (s *Service) WithClock(now func() time.Time) *Service {
 	s.now = now
@@ -139,7 +140,7 @@ func (s *Service) PlaceTx(ctx context.Context, tx *sql.Tx, workspace, actor int6
 	return load(ctx, tx, workspace, id)
 }
 
-func (s *Service) ReleaseTx(ctx context.Context, tx *sql.Tx, workspace, actor, id int64) (Hold, error) {
+func (s *Service) ReleaseTx(ctx context.Context, tx *sql.Tx, workspace, actor, id int64, receipt *Receipt) (Hold, error) {
 	if err := mustAdmin(ctx, tx, workspace, actor); err != nil {
 		return Hold{}, err
 	}
@@ -150,13 +151,27 @@ func (s *Service) ReleaseTx(ctx context.Context, tx *sql.Tx, workspace, actor, i
 	if held.ReleasedAt != nil {
 		return Hold{}, apierr.New(http.StatusConflict, apierr.CodeLegalHoldReleased, "this legal hold was released already")
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE legal_holds SET released_at = ?, released_by = ? WHERE id = ? AND workspace_id = ? AND released_at IS NULL`,
-		retention.Stamp(s.now()), actor, id, workspace); err != nil {
+	now := s.now()
+	counts, cutoff, err := s.counts(ctx, tx, workspace, held, now)
+	if err != nil {
 		return Hold{}, err
+	}
+	if counts.Any() && !s.receiptHolds(actor, workspace, held, receipt, counts) {
+		return Hold{}, confirmationRequired(counts)
+	}
+	releasedAt := retention.Stamp(now)
+	if _, err := tx.ExecContext(ctx, `UPDATE legal_holds SET released_at = ?, released_by = ? WHERE id = ? AND workspace_id = ? AND released_at IS NULL`,
+		releasedAt, actor, id, workspace); err != nil {
+		return Hold{}, err
+	}
+	if !cutoff.IsZero() {
+		if err := s.recordRelease(ctx, tx, workspace, id, releasedAt, cutoff); err != nil {
+			return Hold{}, err
+		}
 	}
 	if err := audit.Record(ctx, tx, audit.Event{
 		Workspace: workspace, Actor: actor, Action: audit.LegalHoldReleased, TargetType: audit.TargetLegalHold, Target: id,
-		Details: audit.Details{"kind": held.Kind},
+		Details: audit.Details{"kind": held.Kind, "audit_events": counts.AuditEvents, "deleted_records": counts.DeletedRecords, "history_rows": counts.HistoryRows},
 	}); err != nil {
 		return Hold{}, err
 	}

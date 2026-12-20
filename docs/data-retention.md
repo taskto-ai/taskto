@@ -118,7 +118,18 @@ fragments in `internal/retention/held.go`, which every sweep below uses, never a
   collection's field (`legal_hold_in_force`, `409`) ask it.
 
 Every check runs in the sweep's own batch transaction, so a hold placed between two batches stops the next one, and
-a released hold lets the next sweep take what is past its window. Private spaces and conversations are never held.
+a released hold lets the next sweep take what is past its window, but bounded. Releasing a hold that would let
+anything go needs the receipt of a preview ([api.md](api.md#post-apiworkspacesworkspacelegal-holdsholdrelease-preview)),
+and writes a `legal_hold_releases` row with the time before which what the hold covered may go: the release's moment
+minus the window then in force, which for a space is its effective cutoff, the very one the deleted-record sweep cuts at (`retention.Cutoffs.ForSpace`: the shorter of the server's and the space's window, a window's pending first pass cut at the moment it was confirmed), so what the receipt counts, the bound and the first sweep agree. `retention.SpaceRecordHeld` and
+`retention.AuditEventHeld` also hold what such a row still bounds, until the audit sweep or the deleted-record
+sweep (`retention.EndReleases`, which the space-window pass ends as the server's does) has run to its end and sets `ended_at`; the first sweep thus removes at most what the
+receipt counted, a sweep that stopped before its end resumes with the same bound, and the next one takes the rest. The
+orphan sweep of photo files and the cap on a record's history are not bounded by it: the first reads the disk, the
+second runs only when a record is written. A preview counts against the holds still in force only, never against
+another hold's pending bound: that bound ends with the first sweep after it, so counting what it shields could undercount what the next
+release lets go. Counting too much is safe, so overlapping holds released in turn are bounded by the last release's count.
+Private spaces and conversations are never held.
 Not held, and said so: the outbox's effects and operations, unfinished uploads, notifications, integration events
 and messages, skills, and the search index (see the rows above).
 
@@ -299,6 +310,7 @@ Settings and records of a workspace. No code deletes a workspace, so these go on
 | `integration_secrets` | an integration's sealed credentials | `internal/integrations/store.go`; cascade from the integration. Schema: `internal/db/migrations/0081_integration_secret_names.sql`. |
 | `integrations` | a workspace's connections to outside providers | `internal/integrations/store.go` on an admin's delete; cascade from the workspace. Schema: `internal/db/migrations/0047_integrations.sql`. |
 | `invites` | invitations (the invitee's email address, role) | `internal/auth/store.go` on revoke, `internal/auth/organization_admin.go`, and the purge removes those to the deleted address in `internal/accountdeletion/accountdeletion.go`; an accepted or expired one is swept 30 days after it ended by `internal/auth/ended.go`; cascade from the workspace. Schema: `internal/db/migrations/0002_accounts.sql`. |
+| `legal_hold_releases` | one row per released hold: the moment of the release, the time before which what it covered may go in the first sweep, and when a sweep ran to its end | `internal/legalholds/release.go` writes it in the release's transaction; `retention.EndReleases` (the audit sweep and the apps' deleted-record purge) only sets `ended_at`; never deleted, kept with the hold's ledger row, cascade from the workspace. Schema: `internal/db/migrations/0356_legal_hold_releases.sql`. |
 | `legal_holds` | legal holds on a shared space or an audit-log range, with a short label; never deleted by a sweep, a released hold stays as a ledger row | `internal/legalholds/holds.go` places and releases, never deletes; cascade from the workspace; the admins who placed or released it are cleared by the account purge. Schema: `internal/db/migrations/0350_legal_holds.sql`. |
 | `organization_workspaces` | which workspaces belong to the organization | `internal/auth/organization.go` when a workspace leaves; cascade from the workspace. Schema: `internal/db/migrations/0312_organizations.sql`. |
 | `scim_group_roles` | a directory group's workspace role | `internal/scimgroups/mappings.go`; cascade from the group. Schema: `internal/db/migrations/0326_scim_groups.sql`. |

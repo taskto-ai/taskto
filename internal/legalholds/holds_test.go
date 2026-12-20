@@ -12,6 +12,8 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
+	"taskto.ai/taskto/internal/retention"
+	"taskto.ai/taskto/internal/serverkey"
 )
 
 type world struct {
@@ -27,6 +29,9 @@ type world struct {
 	teamGen int64
 	private int64
 	foreign int64
+	key     *serverkey.Key
+	audit   time.Duration
+	apps    time.Duration
 }
 
 func ptr[T any](v T) *T { return &v }
@@ -42,8 +47,12 @@ func newWorld(t *testing.T) *world {
 	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, db: d, now: time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)}
-	w.svc = New(d).WithClock(func() time.Time { return w.now })
+	key, err := serverkey.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &world{t: t, db: d, key: key, now: time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC), audit: 30 * day, apps: 90 * day}
+	w.svc = New(d, Sweeps{Key: key, Audit: w.policy(&w.audit), Apps: w.policy(&w.apps)}).WithClock(func() time.Time { return w.now })
 	w.ann = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('ann@example.com', 'Ann', 'x') RETURNING id`)
 	w.bob = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)
 	w.ws = w.scalar(`INSERT INTO workspaces (name) VALUES ('One') RETURNING id`)
@@ -57,6 +66,12 @@ func newWorld(t *testing.T) *world {
 	w.private = w.scalar(`SELECT id FROM spaces WHERE workspace_id = ? AND owner_id = ?`, w.ws, w.bob)
 	w.foreign = w.scalar(`INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', 'Elsewhere') RETURNING id`, w.other)
 	return w
+}
+
+func (w *world) policy(keep *time.Duration) retention.Policy {
+	return func(context.Context, retention.Querier) (retention.Decision, error) {
+		return retention.Decision{Keep: *keep}, nil
+	}
 }
 
 func (w *world) exec(q string, args ...any) {
@@ -91,7 +106,7 @@ func (w *world) place(ws, actor int64, in Input) Hold {
 
 func (w *world) tryRelease(ws, actor, id int64) (Hold, error) {
 	w.t.Helper()
-	return inTx(w, func(tx *sql.Tx) (Hold, error) { return w.svc.ReleaseTx(context.Background(), tx, ws, actor, id) })
+	return inTx(w, func(tx *sql.Tx) (Hold, error) { return w.svc.ReleaseTx(context.Background(), tx, ws, actor, id, nil) })
 }
 
 func inTx(w *world, f func(tx *sql.Tx) (Hold, error)) (Hold, error) {
@@ -260,7 +275,7 @@ func TestReleasingKeepsTheLedgerRow(t *testing.T) {
 		t.Fatalf("%d audit rows, want a placement and a release", w.audited())
 	}
 	var details string
-	if err := w.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'legal_hold_released'`).Scan(&details); err != nil || details != `{"kind":"space"}` {
+	if err := w.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'legal_hold_released'`).Scan(&details); err != nil || details != `{"audit_events":0,"deleted_records":0,"history_rows":0,"kind":"space"}` {
 		t.Fatalf("release audit = %s, %v", details, err)
 	}
 }

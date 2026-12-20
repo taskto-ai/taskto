@@ -7,13 +7,16 @@ import (
 	"taskto.ai/taskto/internal/retention"
 )
 
-const SpaceHeldCollection = retention.SpaceHeldCollection
+const (
+	SpaceHeldCollection = retention.SpaceHeldCollection
+	SpaceRecordHeld     = retention.SpaceRecordHeld
+)
 
 const countDeletedSQL = `SELECT count(*) FROM records r JOIN record_collections c ON c.id = r.collection_id
-	WHERE r.deleted_at IS NOT NULL AND ` + retention.DeletedBeforeSQL + ` AND ` + notAppsOwn + ` AND NOT ` + SpaceHeldCollection
+	WHERE r.deleted_at IS NOT NULL AND ` + retention.DeletedBeforeSQL + ` AND ` + notAppsOwn + ` AND NOT ` + SpaceRecordHeld
 
 const expiredIDsSQL = `SELECT r.id FROM records r JOIN record_collections c ON c.id = r.collection_id
-	WHERE r.deleted_at IS NOT NULL AND ` + retention.DeletedBeforeSQL + ` AND ` + notAppsOwn + ` AND NOT ` + SpaceHeldCollection + ` ORDER BY r.deleted_at, r.id LIMIT ?`
+	WHERE r.deleted_at IS NOT NULL AND ` + retention.DeletedBeforeSQL + ` AND ` + notAppsOwn + ` AND NOT ` + SpaceRecordHeld + ` ORDER BY r.deleted_at, r.id LIMIT ?`
 
 func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoffs retention.Cutoffs) (int64, error) {
 	var n int64

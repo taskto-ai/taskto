@@ -39,12 +39,12 @@ func (s *Service) policy() retention.Policy {
 	return retention.Fixed(s.deletedRetention)
 }
 
-const countDeletedSQL = `SELECT count(*) FROM ` + recordstore.AppRecordsFrom + ` WHERE r.deleted_at IS NOT NULL AND ` + retention.DeletedBeforeSQL + ` AND NOT ` + recordstore.SpaceHeldCollection
+const countDeletedSQL = `SELECT count(*) FROM ` + recordstore.AppRecordsFrom + ` WHERE r.deleted_at IS NOT NULL AND ` + retention.DeletedBeforeSQL + ` AND NOT ` + recordstore.SpaceRecordHeld
 
 const expiredIDsSQL = `
 	SELECT r.id FROM ` + recordstore.AppRecordsFrom + `
 	WHERE r.deleted_at IS NOT NULL AND ` + retention.DeletedBeforeSQL + `
-	  AND NOT ` + recordstore.SpaceHeldCollection + `
+	  AND NOT ` + recordstore.SpaceRecordHeld + `
 	  AND NOT EXISTS (SELECT 1 FROM app_effects e WHERE e.record_id = r.id AND e.state IN ('pending', 'running'))
 	LIMIT ?`
 
@@ -124,6 +124,9 @@ func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now t
 				return err
 			}
 			if err := cutoffs.End(ctx, tx, now); err != nil {
+				return err
+			}
+			if err := retention.EndReleases(ctx, tx, retention.KindSpaceHold, now); err != nil {
 				return err
 			}
 		}

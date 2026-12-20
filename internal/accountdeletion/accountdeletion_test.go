@@ -580,7 +580,7 @@ func TestPurgeOfAnAdminWhoPlacedAndReleasedHoldsKeepsTheLedgerWithNoAdmin(t *tes
 	ctx := context.Background()
 	w := newWorld(t)
 	exec(t, w.db, `UPDATE memberships SET role = 'admin' WHERE user_id = ?`, w.leaver)
-	holds := legalholds.New(w.db)
+	holds := legalholds.New(w.db, legalholds.Sweeps{Audit: retention.Fixed(0), Apps: retention.Fixed(0)})
 	from := "2026-01-01T00:00:00.000Z"
 	place := func() legalholds.Hold {
 		tx, err := w.db.BeginTx(ctx, nil)
@@ -602,7 +602,7 @@ func TestPurgeOfAnAdminWhoPlacedAndReleasedHoldsKeepsTheLedgerWithNoAdmin(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := holds.ReleaseTx(ctx, tx, w.ws, w.leaver, released.ID); err != nil {
+	if _, err := holds.ReleaseTx(ctx, tx, w.ws, w.leaver, released.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
