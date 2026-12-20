@@ -177,6 +177,7 @@
         "gallery_skill_submitted": "Habilidade enviada para revisão da galeria",
         "app_gallery_refreshed": "Galeria de apps atualizada",
         "server_setting_changed": "Configuração do servidor alterada",
+        "session_policy_changed": "Política de sessão alterada",
         "sso_provider_saved": "Provedor de acesso único salvo",
         "sso_provider_removed": "Provedor de acesso único removido",
         "managed_oauth_credential_set": "Credencial do intermediário de acesso com Google definida",

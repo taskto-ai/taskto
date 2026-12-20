@@ -202,6 +202,7 @@ var schemas = map[string]map[string]kind{
 	AppGalleryRefreshed:   {"sequence": number},
 
 	ServerSettingChanged: {"setting": settingName, "sealed": boolean, "from": settingValue, "to": settingValue, "widened": boolean},
+	SessionPolicyChanged: {"setting": oneOf("session_lifetime", "session_idle_timeout"), "from": settingValue, "to": settingValue},
 	SSOProviderSaved:     {"provider": ssoProvider, "created": boolean, "secret_replaced": boolean},
 	SSOProviderRemoved:   {"provider": ssoProvider},
 

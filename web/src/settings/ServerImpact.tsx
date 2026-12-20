@@ -46,8 +46,11 @@ export function ImpactBody({ impact, stale }: { impact: ServerSettingsImpact; st
               </li>
             ))}
           </ul>
-          {impact.removals.some((r) => r.unit !== 'accounts') && (
+          {impact.removals.some((r) => r.unit !== 'accounts' && r.unit !== 'sessions') && (
             <p className="server-impact-note">{t('settings.server.impact.removalNote')}</p>
+          )}
+          {impact.removals.some((r) => r.unit === 'sessions') && (
+            <p className="server-impact-note">{t('settings.server.impact.sessionsNote')}</p>
           )}
         </>
       )}

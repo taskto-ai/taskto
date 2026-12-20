@@ -176,6 +176,7 @@
         "gallery_skill_submitted": "Skill submitted for gallery review",
         "app_gallery_refreshed": "App gallery refreshed",
         "server_setting_changed": "Server setting changed",
+        "session_policy_changed": "Session policy changed",
         "sso_provider_saved": "Single sign-on provider saved",
         "sso_provider_removed": "Single sign-on provider removed",
         "managed_oauth_credential_set": "Google sign-in broker credential set",

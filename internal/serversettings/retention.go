@@ -7,6 +7,7 @@ import (
 
 	"taskto.ai/taskto/internal/apps"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/retention"
 )
@@ -15,6 +16,7 @@ const (
 	UnitAuditEvents = "audit_events"
 	UnitAppRecords  = "app_records"
 	UnitAccounts    = "accounts"
+	UnitSessions    = "sessions"
 
 	forever = time.Duration(math.MaxInt64)
 	day     = 24 * time.Hour
@@ -24,7 +26,7 @@ type retentionRule struct {
 	name       string
 	unit       string
 	keep       func(config.Config) time.Duration
-	count      func(ctx context.Context, q retention.Counter, cutoff time.Time) (int64, error)
+	count      func(ctx context.Context, q retention.Counter, cutoff, now time.Time) (int64, error)
 	transition bool
 }
 
@@ -44,11 +46,15 @@ func keepOrOff(d time.Duration) time.Duration {
 
 var retentionRules = []retentionRule{
 	{name: "audit_retention", unit: UnitAuditEvents, transition: true,
-		keep:  func(c config.Config) time.Duration { return keepOrForever(c.AuditRetention()) },
-		count: audit.CountBefore},
+		keep: func(c config.Config) time.Duration { return keepOrForever(c.AuditRetention()) },
+		count: func(ctx context.Context, q retention.Counter, cutoff, _ time.Time) (int64, error) {
+			return audit.CountBefore(ctx, q, cutoff)
+		}},
 	{name: "app_deleted_retention", unit: UnitAppRecords, transition: true,
-		keep:  func(c config.Config) time.Duration { return keepOrForever(c.AppDeletedRetention()) },
-		count: apps.CountDeletedBefore},
+		keep: func(c config.Config) time.Duration { return keepOrForever(c.AppDeletedRetention()) },
+		count: func(ctx context.Context, q retention.Counter, cutoff, _ time.Time) (int64, error) {
+			return apps.CountDeletedBefore(ctx, q, cutoff)
+		}},
 	{name: "account_deletion_days", unit: UnitAccounts,
 		keep: func(c config.Config) time.Duration {
 			if c.AccountDeletionDays == 0 {
@@ -56,7 +62,13 @@ var retentionRules = []retentionRule{
 			}
 			return time.Duration(c.AccountDeletionDays) * day
 		},
-		count: func(context.Context, retention.Counter, time.Time) (int64, error) { return 0, nil }},
+		count: func(context.Context, retention.Counter, time.Time, time.Time) (int64, error) { return 0, nil }},
+	{name: "session_lifetime", unit: UnitSessions,
+		keep:  func(c config.Config) time.Duration { return c.SessionLifetime() },
+		count: auth.CountSessionsBefore},
+	{name: "session_idle_timeout", unit: UnitSessions,
+		keep:  func(c config.Config) time.Duration { return keepOrForever(c.SessionIdleTimeout()) },
+		count: auth.CountSessionsIdleSince},
 }
 
 type Removal struct {
@@ -87,7 +99,7 @@ func (s *Service) cuts(ctx context.Context, q retention.Counter, p plan) ([]cut,
 			continue
 		}
 		keep := r.keep(p.after.cfg)
-		n, err := r.count(ctx, q, now.Add(-keep))
+		n, err := r.count(ctx, q, now.Add(-keep), now)
 		if err != nil {
 			return nil, err
 		}

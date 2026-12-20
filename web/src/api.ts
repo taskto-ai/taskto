@@ -897,6 +897,7 @@ export type RoutineRun = {
   conversation_id: number | null
   error_code: string
   note: string
+  refused_class: string
   started_at: string
   finished_at: string | null
 }
@@ -1700,7 +1701,7 @@ export type ServerSettingsImpact = {
   settings: { name: string; value: string }[]
   over: { setting: string; unit: 'workspaces' | 'private_spaces' | 'spaces'; count: number; of: number }[]
   receipts: SettingsReceipt[]
-  removals: { setting: string; unit: 'audit_events' | 'app_records' | 'accounts'; count: number }[]
+  removals: { setting: string; unit: 'audit_events' | 'app_records' | 'accounts' | 'sessions'; count: number }[]
 }
 export type SettingsReceipt = { setting: string; count: number; receipt: string }
 
