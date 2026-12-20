@@ -117,7 +117,9 @@ of apps and of the record store (`app_deleted_retention`, 90 days by default), a
 - **Per-space windows.** An admin can give a shared space a window for its deleted records that is shorter than the
   server's, never longer ([API](api.md#space-retention)). The deleted-record cleanup
   applies the shorter of the server's window and the space's, and the first cleanup after a shorter window is saved
-  removes at most what its receipt counted.
+  removes at most what its receipt counted. A workspace admin sets it in Settings → Shared spaces → Manage, under
+  Deleted records: the screen shows the server's value, the space's own and what applies now, previews how many
+  deleted records the change would remove, and saves with the receipt and the admin's password.
 - **Documents have no window.** Nothing removes a document, a folder or a file's versions on a schedule. History
   leaves only by an admin's removal of old versions, and an unversioned file's bytes leave with its deletion.
 - **Backups are not reached.** No window shortens a backup.

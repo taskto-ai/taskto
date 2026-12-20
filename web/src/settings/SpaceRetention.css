@@ -1,0 +1,16 @@
+@layer screens {
+  .space-retention-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--space-1) var(--space-4);
+    margin-block: var(--space-2);
+  }
+
+  .space-retention-facts dt {
+    color: var(--color-text-muted);
+  }
+
+  .space-retention-facts dd {
+    margin-inline-start: 0;
+  }
+}
