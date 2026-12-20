@@ -67,8 +67,12 @@ func (s *Store) ForConversation(ctx context.Context, workspace, user, conversati
 	if err != nil || !private {
 		return nil, err
 	}
+	return selectedSkills(all, ids), nil
+}
+
+func selectedSkills(all []Skill, ids []int64) []Skill {
 	if ids == nil {
-		return all, nil
+		return all
 	}
 	selected := make(map[int64]bool, len(ids))
 	for _, id := range ids {
@@ -76,7 +80,7 @@ func (s *Store) ForConversation(ctx context.Context, workspace, user, conversati
 	}
 	return slices.DeleteFunc(Visible(all), func(sk Skill) bool {
 		return sk.Scope != ScopeFolder && !selected[sk.ID]
-	}), nil
+	})
 }
 
 func Find(all []Skill, name string) (Skill, bool) {

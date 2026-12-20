@@ -2091,6 +2091,10 @@ for space skills, `space_id`. The server checks current membership and space acc
 each enabled name once in the same order as `read_skill` (personal, then spaces by ID, then
 workspace). The response is uncached. Selecting a skill grants no rights to read it later.
 
+Before creating a chat, pass `?agent={id}` to limit choices to the enabled profile’s
+current selection. An unavailable profile returns `404 agent_profile_not_found`.
+Supplying both `agent` and `conversation` returns `400 bad_request`.
+
 Pass `?conversation={id}` to use the same list as the prompt, `list_skills` and
 `read_skill` for that chat. Only the active owner of a private chat gets choices.
 The standard assistant and profiles with `skills_mode: "all"` use every visible skill.
