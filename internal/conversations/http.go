@@ -869,7 +869,7 @@ func (s *Service) catalogDefaults(ctx context.Context, workspace, user int64) (o
 	if err != nil {
 		return nil, nil, err
 	}
-	allowed, err := s.permittedChoices(ctx, workspace, choices)
+	allowed, err := s.permittedChoices(ctx, user, workspace, choices)
 	if denied, ok := agentpolicy.AsDenied(err); ok {
 		agentpolicy.Refused(ctx, s.policy, workspace, user, denied.Reason)
 	}

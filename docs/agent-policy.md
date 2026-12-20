@@ -294,6 +294,13 @@ very next call, with no restart. A policy or group list that can't be read refus
 that can't be read does. With no user (`0`) only the workspace list counts: that is a view for
 lists, never a decision for a turn.
 
+The user who is asking and the user a refusal is recorded against are separate:
+`agentpolicy.AdmitModel` decides for the person and records the denial against them,
+`agentpolicy.CheckModel` (and `ProbeUsableModel`) decides for the person and records nothing, for
+the sites that only decide what to offer or that record after a transaction ends. The sites that
+passed `0` to avoid a record (a catalogue filter, the queueable models, a routine's default model,
+a candidate account) pass the real person to `CheckModel`.
+
 An admin sets the lists with [`/api/workspaces/{workspace}/agent-policy/groups`](api.md#agent-policy-groups)
 (`RequireAdmin`, a browser session only), and each change is audited as `agent_policy_group_changed`
 in the same transaction ([audit.md](audit.md)). The lists are kept in `agent_policy_group_models`
@@ -318,7 +325,7 @@ gives it to the apps service it builds for the HTTP routes.
 
 | Where | What is refused |
 |---|---|
-| Choosing a model: create, `PUT …/model`, a leading `@[…](agent:provider/model)` mention | The denied model, before anything is changed. A chat made with no model gets the first model of the catalogue the policy allows, and is refused (`403`) when it allows none. Choosing a CLI model is also refused at once when the account the turn would run on is a personal login the policy denies, and choosing a denied account answers the denial, not `model_unavailable`. |
+| Choosing a model: create, `PUT …/model`, a leading `@[…](agent:provider/model)` mention | The denied model (by the workspace list or the person's group lists), before anything is changed. A chat made with no model gets the first model of the catalogue the policy allows, and is refused (`403`) when it allows none. Choosing a CLI model is also refused at once when the account the turn would run on is a personal login the policy denies, and choosing a denied account answers the denial, not `model_unavailable`. |
 | Every message sent to a conversation (`POST …/messages`) | The conversation's current model, and for a CLI model the account the turn would run on, so a conversation made before the policy, or on a model removed from the list, is refused at its next message with the same code and its model left as it was. |
 | Routines | Saving one with a denied model, or changing its model to one (pausing, renaming or editing anything else of a routine whose model is denied still works, and its runs fail with the code until the model changes); a run whose model is denied, which fails with the code and schedules the next time; a model chosen for a routine with none skips the denied ones; a limit wait on a denied model is dropped. |
 | Apps | An app's consent to a denied model; an agent turn whose model is denied after the consent, which fails the entry with the code and sends nothing. |
@@ -327,8 +334,10 @@ gives it to the apps service it builds for the HTTP routes.
 | CLI turns | A turn on an account the policy denies: a person's own login while `deny_personal_cli_logins` is on, or a model outside the allow-list, answered `403` before the CLI starts. A workspace's shared account is not a personal login, so `shared` as the member's account mode ([account-switching.md](account-switching.md)) keeps CLIs usable under that switch. |
 | Account switching | A queued account or model the policy denies is not a candidate: not for a hop on a usage limit, not for a wait, not for an explicit account selection, and not saved or listed as a queueable model. |
 
-The model rules read the policy of the workspace of the conversation, routine, app or token,
-never another workspace's. A turn already past the check is not recalled when the policy
+Every row decides for the person the model is for: the conversation's owner, the routine's owner,
+the member who consented to an app, the access token's user. The model rules read the policy of the
+workspace of the conversation, routine, app or token, and that workspace's groups, never another
+workspace's. A turn already past the check is not recalled when the policy
 changes, and a policy tightened between a check and the submit that follows it (a window of a
 few milliseconds) lets that one turn through: the next message, start or run is refused.
 
@@ -388,8 +397,8 @@ from three things the server keeps and nothing else:
 A test lists every field of the reply and fails when one is added, so a new field is a decision about whether it
 holds content. A refusal is counted by `agentactivity.Service.Denial`, which `agentpolicy.Service` calls through
 `agentpolicy.Refused` at the place that returns the refusal: `agentpolicy.AdmitModel` and `UsableModel` for a model
-(with the person who was refused; `0` is a check that only decides what to offer, and `ProbeUsableModel` is the same
-inside a transaction, where the app's code records after it ends), `agenttools.AdmitToolClass` for a tool class,
+(with the person who was refused; `CheckModel` decides for the person too but records nothing, as does
+`ProbeUsableModel` inside a transaction, where the app's code records after it ends), `agenttools.AdmitToolClass` for a tool class,
 the connector handler, a CLI turn's external tools and a computer's tool call, and the refusal of `allow_all` in a
 conversation's change and of Antigravity's turn. Putting `allow_all` back to `ask` when a policy caps it is not a
 refusal and counts nothing. A failure to count is logged and never changes the refusal. The reply says
@@ -399,8 +408,8 @@ member gave an account.
 
 A count is never written while a write transaction of the same database is open: recording opens a transaction of
 its own, which would wait for the open one until the database is busy and then record nothing. Code that admits a
-model inside a transaction passes `0` for the person (a routine's change of model, an app's consent and agent turn),
-keeps the reason and records it after the transaction ends. A test of each such place checks the count.
+model inside a transaction uses `CheckModel` or `ProbeUsableModel`, which decide for the person and record nothing (a
+routine's change of model, an app's consent and agent turn), keeps the reason and records it after the transaction ends. A test of each such place checks the count.
 
 A refused call doesn't cost a write transaction of its own, so a client that repeats a refused call can't turn it
 into a stream of writes. The running server's `agentactivity.Service` is made with `Coalescing`: a refusal adds one
@@ -434,8 +443,6 @@ goes to their first settings page, and the routes above refuse them).
   call, not hidden from the model.
 - The model lists the web app shows are not filtered by the policy yet, so a person may still
   see a model that is refused when chosen.
-- The model call sites don't pass the person to `Admit` yet, so a group's model list is stored
-  and answered by `Admit` but not yet enforced at them.
 - The web app has no screen for the group model lists yet: they are set through the API.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They
   ask the owner by `cli_permissions` ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)),
