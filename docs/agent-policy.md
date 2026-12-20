@@ -259,7 +259,20 @@ arguments. It runs nothing and writes nothing, and no approval row exists. Tools
 this rule. The `cli_turn` call, which starts a coding agent, is not asked for approval either: its own prompts
 ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)) stay as they are. Where
 nobody is present to answer (a routine, a child's `write_doc`, an `/mcp` caller), the call stays refused with the
-same code: nothing is parked for later. That refusal is not yet counted in the activity view.
+same code: nothing is parked for later. Each such refusal is counted once as `approval_unavailable` for the person and
+the class in the activity view (one count per refused call, in memory until the next flush, never an audit event), whatever the
+path: a routine's conversation, a delegated child's `write_doc`, an access token's `/mcp` and an assistant's.
+
+A routine's run keeps what it met. The first refusal of a run records its class on the run (`routine_runs.refused_class`,
+migration 0349, only one of the five approvable classes, never the call, its arguments or any text), and the routine's run
+history shows it, translated, whether the run went on without the call or not. A run that then fails (`routine_run_failed`)
+ends with `agent_approval_unavailable` as its `error_code` instead, so the run history and the `routine_failed` notice
+say why: the notice's params then carry `reason` (`agent_approval_unavailable`) and `class`, and no tool argument, document text
+or conversation. The breaker in `guard.go` counts that run as the failed run it is and nothing else changes: a run that
+finishes after a refusal is `done`, and a run that fails another way keeps its own code. Only the run's owner, in its
+workspace, with the conversation of a running run, can record the class (`routines.Service.NoteApprovalRefused`). The
+conversations of app agent turns (`cmd/taskto/appturns.go`) and the ones an assistant opens (`tools_held`) have no tools, so
+nothing there asks; if one is ever given tools, it falls under the same refusal.
 
 #### The built-in agent's chat
 

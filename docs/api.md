@@ -688,7 +688,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `usage_invoice_limit` | 409 | The workspace already keeps 1000 invoices. |
 | `usage_invoice_not_found` | 404 | No invoice is recorded for that month and engine. |
 
-A run's `error_code` is one of these codes, shown to the owner like an error: `routine_model_cli`,
+A run's `error_code` is one of these codes, shown to the owner like an error: `agent_approval_unavailable` (with the `class` in the run's `refused_class`), `routine_model_cli`,
 `routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
 `routine_timed_out`, `routine_precheck_failed` and `routine_precheck_timed_out`; none of them is a reply of the routes.
 A routine's `last_check.error_code` is `routine_precheck_failed`, `routine_precheck_timed_out` or
@@ -2304,7 +2304,10 @@ A routine is `{"id", "workspace_id", "title", "prompt", "precheck", "calendar", 
 - `next_run_at` is worked out from the calendar when the routine is read: the next time it is due after
   now.
 - `last_run` is the newest run, or `null` before the first. A run is `{"id", "state" ("starting", "running", "done" or
-  "failed"), "conversation_id" (or `null`), "error_code", "note", "started_at", "finished_at"}`.
+  "failed"), "conversation_id" (or `null`), "error_code", "note", "refused_class", "started_at", "finished_at"}`. `refused_class` is `""` or
+  the first of `write`, `destructive`, `external`, `browser` and `computer` whose tool call the run's agent made while nobody was there to
+  approve it ([agent-policy.md](agent-policy.md#approval-classes)); a run that fails after such a refusal has `error_code`
+  `agent_approval_unavailable`, and its `routine_failed` notice has the params `reason` and `class`.
 
 ### `GET /api/workspaces/{workspace}/routines`
 

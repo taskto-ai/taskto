@@ -36,6 +36,7 @@ const run = (id: number, over: Partial<RoutineRun> = {}): RoutineRun => ({
   conversation_id: 40 + id,
   error_code: '',
   note: '',
+  refused_class: '',
   started_at: '2026-11-30T08:00:00.000Z',
   finished_at: '2026-11-30T08:01:00.000Z',
   ...over,
@@ -926,6 +927,32 @@ test('a run that failed shows the reason in the person’s words, and an unknown
   render(<Page />)
   expect(await screen.findByText(/The agent wasn’t available when this routine was due/)).toBeTruthy()
   expect(screen.queryByText('not_a_known_code')).toBeNull()
+})
+
+test('a run that met an approval nobody could answer shows the kind of tool, whether it failed or finished', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/routines': { body: { routines: [routine(5)] } },
+    'GET /api/workspaces/1/routines/5': { body: routine(5) },
+    'GET /api/workspaces/1/routines/5/runs': {
+      body: {
+        runs: [
+          run(2, {
+            state: 'failed',
+            conversation_id: null,
+            error_code: 'agent_approval_unavailable',
+            refused_class: 'destructive',
+          }),
+          run(1, { state: 'done', note: 'Carried on', refused_class: 'write' }),
+        ],
+      },
+    },
+    'GET /api/workspaces/1/models': { body: models },
+  })
+  at('routines%3A5')
+  render(<Page />)
+  expect(await screen.findAllByText(/requires approval for Delete tools/)).toHaveLength(1)
+  expect(screen.getAllByText(/requires approval for Write tools/)).toHaveLength(1)
+  expect(screen.getByText(/Carried on/)).toBeTruthy()
 })
 
 test('a run still being stopped does not say it was stopped', async () => {

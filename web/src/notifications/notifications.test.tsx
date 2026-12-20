@@ -1818,6 +1818,37 @@ test('an effect failure names the readable record and step, with a generic fallb
   expect(within(list).getByText('Open the app to retry it.')).toBeTruthy()
 })
 
+test('a routine that failed for want of an approval says so with the kind of tool, and nothing else', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: [
+          item(2, {
+            kind: 'routine_failed',
+            params: { title: 'Nightly', reason: 'agent_approval_unavailable', class: 'write' },
+            target: { section: 'home' },
+          }),
+          item(1, { kind: 'routine_failed', params: { title: 'Weekly' }, target: { section: 'home' } }),
+        ],
+        more: false,
+        unread: 2,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const list = await screen.findByRole('list', { name: 'Notifications' })
+  expect(
+    within(list)
+      .getAllByRole('link')
+      .map((a) => a.textContent),
+  ).toEqual(['Unread: Routine Nightly failed', 'Unread: Routine Weekly failed'])
+  expect(
+    within(list).getByText(
+      'This workspace’s agent policy requires approval for Write tools, and this way of calling them can’t ask for it, so nothing was done.',
+    ),
+  ).toBeTruthy()
+})
+
 test('an effect failure shows a typed record value in the reader’s format', async () => {
   fakeFetch({
     'GET /api/workspaces/1/notifications': {

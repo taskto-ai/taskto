@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
 )
 
 type Item struct {
@@ -269,15 +270,16 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		}
 		return params, Target{Section: "home"}, true, nil
 	case KindRoutineFinished, KindRoutineFailed:
-		var title string
+		var title, refused string
 		var note sql.NullString
 		var conversation sql.NullInt64
 		err := r.s.db.QueryRowContext(ctx, `SELECT routines.title, rr.note,
-			CASE WHEN EXISTS (SELECT 1 FROM conversations c WHERE c.id = rr.conversation_id AND c.trashed_at IS NOT NULL) THEN NULL ELSE rr.conversation_id END
+			CASE WHEN EXISTS (SELECT 1 FROM conversations c WHERE c.id = rr.conversation_id AND c.trashed_at IS NOT NULL) THEN NULL ELSE rr.conversation_id END,
+			CASE WHEN rr.state = 'failed' AND rr.error_code = ? THEN rr.refused_class ELSE '' END
 			FROM routines JOIN routine_runs rr ON rr.routine_id = routines.id
 			JOIN memberships m ON m.workspace_id = routines.workspace_id AND m.user_id = routines.owner_id
 			WHERE routines.id = ? AND rr.id = ? AND routines.owner_id = ? AND routines.workspace_id = ?`,
-			n.ref.Routine, n.ref.Run, r.userID, n.workspaceID).Scan(&title, &note, &conversation)
+			string(apierr.CodeAgentApprovalUnavailable), n.ref.Routine, n.ref.Run, r.userID, n.workspaceID).Scan(&title, &note, &conversation, &refused)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, Target{}, false, nil
 		}
@@ -287,6 +289,10 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		params := map[string]string{"title": title}
 		if note.Valid && note.String != "" {
 			params["note"] = note.String
+		}
+		if refused != "" {
+			params["reason"] = string(apierr.CodeAgentApprovalUnavailable)
+			params["class"] = refused
 		}
 		target := Target{Section: "home"}
 		if conversation.Valid {
