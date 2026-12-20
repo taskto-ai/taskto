@@ -48,18 +48,21 @@ func (r capRow) decide() effective {
 	return effective{source: SourceNone}
 }
 
-const effectiveCapsSQL = `WITH group_caps AS (
+const effectiveCapsSQL = `WITH group_caps AS MATERIALIZED (
 	SELECT gm.user_id AS user_id, gb.cap_micro AS cap_micro, g.id AS group_id, g.display_name AS group_name,
 		row_number() OVER (PARTITION BY gm.user_id ORDER BY gb.cap_micro, g.id) AS rank
 	FROM scim_group_members gm
 	JOIN scim_groups g ON g.id = gm.group_id AND g.workspace_id = ?1
 	JOIN usage_group_budgets gb ON gb.group_id = g.id AND gb.workspace_id = g.workspace_id
+	WHERE ?2 = 0 OR gm.user_id = ?2
 )
-SELECT m.user_id, u.name, ob.user_id IS NOT NULL, ob.cap_micro, d.cap_micro, gc.cap_micro, gc.group_id, gc.group_name
+SELECT m.user_id, u.name,
+	EXISTS (SELECT 1 FROM usage_budgets o WHERE o.workspace_id = ?1 AND ifnull(o.user_id, 0) = +m.user_id),
+	(SELECT o.cap_micro FROM usage_budgets o WHERE o.workspace_id = ?1 AND ifnull(o.user_id, 0) = +m.user_id),
+	(SELECT d.cap_micro FROM usage_budgets d WHERE d.workspace_id = ?1 AND ifnull(d.user_id, 0) = 0),
+	gc.cap_micro, gc.group_id, gc.group_name
 FROM memberships m
 JOIN users u ON u.id = m.user_id
-LEFT JOIN usage_budgets ob ON ob.workspace_id = m.workspace_id AND ob.user_id = m.user_id
-LEFT JOIN usage_budgets d ON d.workspace_id = m.workspace_id AND d.user_id IS NULL
 LEFT JOIN group_caps gc ON gc.user_id = m.user_id AND gc.rank = 1
 WHERE m.workspace_id = ?1 AND (?2 = 0 OR m.user_id = ?2)
 ORDER BY u.name, u.id
