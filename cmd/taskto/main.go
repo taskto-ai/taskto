@@ -236,8 +236,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		_ = lock.Close()
 	}()
 	dbPath := filepath.Join(cfg.DataDir, db.FileName)
-	auditObserver := audit.NewObserver()
-	sqlDB, err := openDatabase(ctx, dbPath, cfg.AuditLogStdout, auditObserver)
+	sqlDB, err := db.Open(ctx, dbPath)
 	if err != nil {
 		return err
 	}
@@ -255,15 +254,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	for _, name := range applied {
 		slog.Info("applied migration", "name", name)
 	}
-	if cfg.AuditLogStdout {
-		mirror := audit.StartMirror(sqlDB, auditObserver, os.Stdout)
-		defer func() {
-			if !stuck.busy {
-				mirror.Close()
-			}
-		}()
-		slog.Info("every audit event is also written to standard output (audit_log_stdout)")
+	stopMirror, err := startAuditMirror(ctx, cfg, sqlDB, os.Stdout)
+	if err != nil {
+		return err
 	}
+	defer stopMirror()
 
 	key, err := serverkey.Load(cfg.DataDir)
 	if err != nil {

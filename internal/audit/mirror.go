@@ -1,169 +1,168 @@
 package audit
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
-	"slices"
 	"sync"
 	"time"
-
-	"taskto.ai/taskto/internal/db"
 )
 
 const (
-	Table            = "audit_events"
-	mirrorMessage    = "audit"
-	mirrorTries      = 40
-	mirrorRetryAfter = 25 * time.Millisecond
+	mirrorPrefix       = `{"msg":"audit",`
+	mirrorBatch        = 500
+	mirrorInterval     = 500 * time.Millisecond
+	mirrorCloseTimeout = 5 * time.Second
 )
 
+type MirrorOption func(*Mirror)
+
+func WithMirrorInterval(d time.Duration) MirrorOption {
+	return func(m *Mirror) { m.interval = d }
+}
+
+func WithMirrorCloseTimeout(d time.Duration) MirrorOption {
+	return func(m *Mirror) { m.closeTimeout = d }
+}
+
 type Mirror struct {
-	db     *sql.DB
-	log    *slog.Logger
-	mu     sync.Mutex
-	queue  []int64
-	wake   chan struct{}
-	closed bool
-	done   chan struct{}
+	db           *sql.DB
+	out          io.Writer
+	interval     time.Duration
+	closeTimeout time.Duration
+	cursor       int64
+	failing      bool
+	cancel       context.CancelFunc
+	stop         chan struct{}
+	done         chan struct{}
+	once         sync.Once
 }
 
-func NewObserver() *db.InsertObserver {
-	return db.NewInsertObserver(Table)
-}
-
-func StartMirror(sqlDB *sql.DB, observer *db.InsertObserver, out io.Writer) *Mirror {
-	handler := slog.NewJSONHandler(out, &slog.HandlerOptions{ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-		if len(groups) == 0 && (a.Key == slog.TimeKey || a.Key == slog.LevelKey) {
-			return slog.Attr{}
-		}
-		return a
-	}})
-	m := &Mirror{db: sqlDB, log: slog.New(handler), wake: make(chan struct{}, 1), done: make(chan struct{})}
-	observer.Notify(m.enqueue)
-	go m.run()
-	return m
-}
-
-func (m *Mirror) enqueue(ids []int64) {
-	m.mu.Lock()
-	if !m.closed {
-		m.queue = append(m.queue, ids...)
+func StartMirror(ctx context.Context, sqlDB *sql.DB, out io.Writer, opts ...MirrorOption) (*Mirror, error) {
+	m := &Mirror{
+		db:           sqlDB,
+		out:          out,
+		interval:     mirrorInterval,
+		closeTimeout: mirrorCloseTimeout,
+		stop:         make(chan struct{}),
+		done:         make(chan struct{}),
 	}
-	m.mu.Unlock()
-	select {
-	case m.wake <- struct{}{}:
-	default:
+	for _, opt := range opts {
+		opt(m)
 	}
+	if err := sqlDB.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM audit_events`).Scan(&m.cursor); err != nil {
+		return nil, err
+	}
+	workCtx, cancel := context.WithCancel(context.Background())
+	m.cancel = cancel
+	go m.run(workCtx)
+	return m, nil
 }
 
 func (m *Mirror) Close() {
-	m.mu.Lock()
-	m.closed = true
-	m.mu.Unlock()
-	select {
-	case m.wake <- struct{}{}:
-	default:
-	}
-	<-m.done
+	m.once.Do(func() {
+		close(m.stop)
+		timer := time.NewTimer(m.closeTimeout)
+		defer timer.Stop()
+		select {
+		case <-m.done:
+		case <-timer.C:
+			m.cancel()
+			slog.Warn("audit: the mirror to standard output did not finish in time; lines may be missing")
+		}
+	})
 }
 
-func (m *Mirror) run() {
+func (m *Mirror) run(ctx context.Context) {
 	defer close(m.done)
+	defer m.cancel()
+	ticker := time.NewTicker(m.interval)
+	defer ticker.Stop()
 	for {
-		m.mu.Lock()
-		batch, closed := m.queue, m.closed
-		m.queue = nil
-		m.mu.Unlock()
-		slices.Sort(batch)
-		for _, id := range batch {
-			m.emit(id, closed)
-		}
-		if closed && len(batch) == 0 {
+		select {
+		case <-m.stop:
+			m.drain(ctx)
 			return
-		}
-		if len(batch) == 0 {
-			<-m.wake
+		case <-ticker.C:
+			m.drain(ctx)
 		}
 	}
 }
 
-func (m *Mirror) emit(id int64, final bool) {
-	ctx := context.Background()
-	for try := 1; ; try++ {
-		e, found, err := m.read(ctx, id)
-		switch {
-		case err != nil:
-			slog.Warn("audit: mirroring an event to standard output", "event", id, "err", err)
-			return
-		case found:
-			m.write(ctx, e)
-			return
-		case final || try >= mirrorTries:
+func (m *Mirror) drain(ctx context.Context) {
+	for {
+		n, err := m.step(ctx)
+		if err != nil {
+			if !m.failing {
+				slog.Warn("audit: mirroring events to standard output, will retry", "after_event", m.cursor, "err", err)
+			}
+			m.failing = true
 			return
 		}
-		time.Sleep(mirrorRetryAfter)
+		m.failing = false
+		if n < mirrorBatch {
+			return
+		}
 	}
 }
 
-func (m *Mirror) read(ctx context.Context, id int64) (Entry, bool, error) {
-	rows, err := m.db.QueryContext(ctx, `SELECT `+rowColumns+` FROM audit_events WHERE id = ?`, id)
+func (m *Mirror) step(ctx context.Context) (int, error) {
+	rows, err := m.db.QueryContext(ctx, `SELECT `+rowColumns+` FROM audit_events WHERE id > ? ORDER BY id LIMIT ?`, m.cursor, mirrorBatch)
 	if err != nil {
-		return Entry{}, false, err
+		return 0, err
 	}
-	defer rows.Close()
-	if !rows.Next() {
-		return Entry{}, false, rows.Err()
+	var batch []Row
+	for rows.Next() {
+		row, err := scan(rows)
+		if err != nil {
+			_ = rows.Close()
+			return 0, err
+		}
+		batch = append(batch, row)
 	}
-	row, err := scan(rows)
-	if err != nil {
-		return Entry{}, false, err
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return 0, err
 	}
-	if err := rows.Close(); err != nil {
-		return Entry{}, false, err
+	for _, row := range batch {
+		if err := m.emit(ctx, row); err != nil {
+			return 0, err
+		}
+		m.cursor = row.ID
 	}
+	return len(batch), nil
+}
+
+func (m *Mirror) emit(ctx context.Context, row Row) error {
 	var workspace int64
 	if row.WorkspaceID != nil {
 		workspace = *row.WorkspaceID
 	}
 	names := resolver{ctx: ctx, db: m.db, workspace: workspace}
 	e, err := names.entry(row)
-	return e, err == nil, err
-}
-
-func (m *Mirror) write(ctx context.Context, e Entry) {
-	attrs, err := fields(e)
 	if err != nil {
-		slog.Warn("audit: mirroring an event to standard output", "event", e.ID, "err", err)
-		return
+		return err
 	}
-	m.log.LogAttrs(ctx, slog.LevelInfo, mirrorMessage, attrs...)
+	line, err := mirrorLine(e)
+	if err != nil {
+		return err
+	}
+	_, err = m.out.Write(line)
+	return err
 }
 
-func fields(e Entry) ([]slog.Attr, error) {
+func mirrorLine(e Entry) ([]byte, error) {
 	raw, err := json.Marshal(e)
 	if err != nil {
 		return nil, err
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
-		return nil, errors.Join(err, errors.New("an entry is not an object"))
+	if len(raw) < 3 || raw[0] != '{' {
+		return nil, errors.New("an entry is not a JSON object")
 	}
-	var attrs []slog.Attr
-	for dec.More() {
-		key, err := dec.Token()
-		if err != nil {
-			return nil, err
-		}
-		var value json.RawMessage
-		if err := dec.Decode(&value); err != nil {
-			return nil, err
-		}
-		attrs = append(attrs, slog.Any(key.(string), value))
-	}
-	return attrs, nil
+	line := make([]byte, 0, len(mirrorPrefix)+len(raw))
+	line = append(line, mirrorPrefix...)
+	line = append(line, raw[1:]...)
+	return append(line, '\n'), nil
 }

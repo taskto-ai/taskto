@@ -270,10 +270,10 @@ more:
 - **Pull.** A job on a timer calls the export route with an `audit:read` token and keeps the last
   `id` it stored (above). It reads one workspace's events, within the rate limit above.
 - **Standard output.** With `-audit-log-stdout` (`TASKTO_AUDIT_LOG_STDOUT=true`, off by default;
-  [configuration.md](configuration.md)) the server also writes every event, as it is recorded, as
-  one JSON line on its standard output, for a log shipper that already reads the container's
-  output. It covers every workspace, and the events of no workspace (logins, password changes)
-  that no workspace's export has. The setting is read when the server starts.
+  [configuration.md](configuration.md)) the server also writes every event, a moment after it is
+  recorded, as one JSON line on its standard output, for a log shipper that already reads the
+  container's output. It covers every workspace, and the events of no workspace (logins, password
+  changes) that no workspace's export has. The setting is read when the server starts.
 
 A line is the export's line with one key added in front, `"msg":"audit"`, which tells it from
 any other line on the output. No time or level key is added: `at` is the event's time.
@@ -283,16 +283,41 @@ any other line on the output. No time or level key is added: `at` is the event's
 ```
 
 - **After the commit.** A line is written only for an event whose transaction committed. The
-  server watches its own database connections for new audit rows; when a transaction commits it
-  reads each new row back and writes it, so a row that is rolled back, to the end or to a
-  savepoint, never produces a line. Lines of one commit are in the order of their ids; two commits
-  that finish together can be written in either order, so a collector orders by `id` and doesn't
-  expect sorted lines.
-- **A mirror, not the record.** The log in the database is the record. After a crash right after
-  a commit, or while the shipper is not running, a line can be missing, and the export has the
-  event. A row that the retention sweep or an account's deletion removes before its line is
-  written gets none. When the server can't read a new row back it says so in its error log, with
-  the event's id and no content.
+  server reads the log table in order of `id`, from the newest event at its start, twice a second,
+  and moves on from a row only after its line is written. A row that is rolled back, to the end or
+  to a savepoint, is never seen by that read, so it never produces a line, and a savepoint's
+  rollback, which hands its `id` to the next insert, can't give two lines the same `id`. Lines are
+  in the order of their `id`.
+- **Why the order of ids is safe to read by.** The database runs one writer at a time, with its
+  write lock taken when a write begins (`_txlock=immediate` for transactions, and the statement
+  itself for a single write) and held until the commit, and `id` is `AUTOINCREMENT`. A writer
+  gets its `id` while it holds that lock, so every `id` a later writer gets is higher, and an `id`
+  that is visible to a reader has no lower `id` that is still to commit: a lower one either
+  committed before it or was rolled back and is gone. A read that has passed an `id` therefore
+  never needs to look back. Only a row inserted with an `id` of its own choosing could break this,
+  and nothing in the server does that.
+- **Every process on the data file.** The read is of the table, not of the server's own writes,
+  so an event that another process writes to the same database while the server runs gets its
+  line too. Events written while the server is not running, such as the one `taskto
+  password-reset` records (it needs the server stopped), are not written when it starts: the
+  mirror begins after the newest event it finds. The export has them.
+- **A mirror, not the record.** The log in the database is the record. While the server is down
+  or the shipper is not running, lines can be missing, and the export has the events. A row that
+  the retention sweep or an account's deletion removes before its line is written gets none. When
+  the server can't read a row or can't write its line (the output is closed or full), it says so
+  once in its error log, with the id of the last event written and no content, and tries the same
+  row again at the next read, so no line is skipped; a write that failed half way can leave a
+  partial line before the retry. On shutdown it writes what is left and waits at most five
+  seconds, so a blocked output can't keep the server from stopping.
+- **Limits of a line.**
+  - An event of no workspace has its `actor_id` and `"actor": null`: the name and email come only
+    from the event's workspace members.
+  - A line already written can't be taken back. An account's deletion removes the person's name and
+    address from the log and the export ([Deleted accounts](#deleted-accounts)), not from lines
+    the shipper has already collected: set the collector's retention for that.
+  - An invitation's event has `details.email`, the address of someone who is not a member.
+  - A line longer than 4 KiB can be interleaved, byte for byte, with what another writer sends to
+    the same standard output at the same moment; a shipper that can't parse such a line drops it.
 - **What a line holds.** What the log holds, which never includes a secret ([What is never
   recorded](#what-is-never-recorded)), and, as the export does, the actor's name and email while
   they are members of the event's workspace. Treat the collector as you treat the log: restrict

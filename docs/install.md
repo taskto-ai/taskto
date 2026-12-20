@@ -241,24 +241,24 @@ Compose project, as the bundled Caddy does.
 
 The server has no allowlist of client addresses of its own: a reverse proxy in front of it
 refuses every other address before a request reaches the server. This limits who can reach the
-login page, the admin routes or the `/mcp` endpoint; it comes on top of sign-in and the audit
-log and replaces neither. The proxy must decide on the address of the connection it accepted,
-never on one a client can write (an `X-Forwarded-For` that arrives from outside your proxy is not
-one).
+whole app, including its login page and admin screens, or the `/mcp` endpoint alone; it comes on
+top of sign-in and the audit log and replaces neither. The proxy must decide on the address of
+the connection it accepted, or one that a proxy you trust forwarded, never on one a client can
+write (an `X-Forwarded-For` that arrives from outside your proxy is not one).
 
 The examples allow `203.0.113.0/24` and `198.51.100.7`; write your own.
 
 **The whole site.** Everything is refused except the callers that cannot be on your network: a
 payment provider's webhooks (`/hooks/*`) and a directory's SCIM client (`/scim/v2/*`). Leave out
 the paths of a feature you don't use. Public links (`/p/*`) are read by people outside, and so
-are the web app's files they load, so with public links on, restrict the admin routes (next)
-instead.
+are the web app's files they load, so with public links on this form doesn't fit; restrict
+`/mcp` (next) instead.
 
 Caddy (`deploy/Caddyfile`, inside the site block, before `reverse_proxy`):
 
 ```caddyfile
 @outside {
-	not remote_ip 203.0.113.0/24 198.51.100.7
+	not client_ip 203.0.113.0/24 198.51.100.7
 	not path /hooks/* /scim/v2/*
 }
 respond @outside "Forbidden" 403
@@ -288,37 +288,11 @@ location / {
 }
 ```
 
-**The admin routes only.** Everyone can sign in and work from anywhere, and the routes that
-admins use answer only your addresses. A workspace's routes start with `/api/workspaces/{id}/`
-and the admin ones continue with a name. The names below are the admin screens of this version:
-a later version's new admin route is not on the list until you add it, which the whole-site form
-above has no need to.
-
-Caddy:
-
-```caddyfile
-@admin {
-	path_regexp ^/api/workspaces/[^/]+/(audit|server-settings|members|invites|agent-policy|agent-activity|budgets|usage-prices|usage-invoices|integrations|updates|backup|capacity|mail|diagnostics|workspace-directory|two-factor-requirement|scim|directory)(/|$)
-	not remote_ip 203.0.113.0/24 198.51.100.7
-}
-respond @admin "Forbidden" 403
-```
-
-nginx (before the generic `location /`):
-
-```nginx
-location ~ "^/api/workspaces/[^/]+/(audit|server-settings|members|invites|agent-policy|agent-activity|budgets|usage-prices|usage-invoices|integrations|updates|backup|capacity|mail|diagnostics|workspace-directory|two-factor-requirement|scim|directory)(/|$)" {
-    allow 203.0.113.0/24;
-    allow 198.51.100.7;
-    deny all;
-    proxy_pass http://127.0.0.1:8080;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-}
-```
-
-A server with [organizations](architecture.md#organizations) also has the organization admins'
-routes under `/api/organization/`; list them the same way.
+**Only the admin routes** is not offered as a recipe. The server decides who is an admin, and
+the admin routes are many, spread over families of their own that change from version to
+version; a list of them in a proxy's configuration would fail open, silently, for every route a
+later version adds. Restrict the whole site, and the `/mcp` endpoint where tokens are used, as
+below.
 
 **`/mcp` and access tokens.** A token works from wherever its holder is, so restrict where
 agents may connect from. For the `/mcp` endpoint alone (the CLI turns' `/cli-mcp` is on a
@@ -326,14 +300,14 @@ listener of its own, never behind this proxy):
 
 ```caddyfile
 @mcp {
-	path /mcp /mcp/*
-	not remote_ip 198.51.100.7
+	path /mcp
+	not client_ip 198.51.100.7
 }
 respond @mcp "Forbidden" 403
 ```
 
 ```nginx
-location /mcp {
+location = /mcp {
     allow 198.51.100.7;
     deny all;
     proxy_pass http://127.0.0.1:8080;
@@ -350,10 +324,12 @@ to bind tokens to an address everywhere, use the whole-site form.
 
 **Which address the proxy sees.**
 
-- Caddy's `remote_ip` and nginx's `allow` read the address of the connection. If another proxy
-  or a CDN is in front of yours, tell yours to believe it, for that proxy's own addresses only
-  (Caddy's `trusted_proxies` global option; nginx's `set_real_ip_from` and
-  `real_ip_header X-Forwarded-For`).
+- Caddy's `client_ip` is the address of the connection, or, when it comes from a proxy listed in
+  the `trusted_proxies` option, the client address that proxy forwarded; Caddy's `remote_ip` never
+  honours that option, so don't use it behind another proxy or a CDN. nginx's `allow` reads the
+  address of the connection. If another proxy or a CDN is in front of yours, tell yours to believe
+  it, for that proxy's own addresses only (Caddy's `trusted_proxies` global option; nginx's
+  `set_real_ip_from` and `real_ip_header X-Forwarded-For`).
 - A container reached through a published port can show the client as Docker's gateway address
   (see above). Test a rule from an address it should refuse, and read the proxy's access log,
   before relying on it.
