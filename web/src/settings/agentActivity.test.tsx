@@ -31,6 +31,7 @@ function day(over: Partial<AgentActivity['members'][number]['days'][number]> = {
     engines: [],
     tools: [],
     denials: [],
+    approvals: [],
     ...over,
   }
 }
@@ -44,6 +45,7 @@ const report: AgentActivity = {
       id: 1,
       name: 'Ana',
       routines: { ...none, active: 2, paused: 1 },
+      pending_approvals: 2,
       days: [
         day({
           turns: 4,
@@ -51,6 +53,7 @@ const report: AgentActivity = {
           output_tokens: 3400,
           tools: [{ tool: 'read_doc', calls: 7 }],
           denials: [{ rule: 'tool_class_denied', count: 2 }],
+          approvals: [{ class: 'write', asked: 3, allowed: 2, denied: 1, expired: 0, unavailable: 4 }],
         }),
         day({
           day: '2026-12-18',
@@ -59,6 +62,7 @@ const report: AgentActivity = {
           output_tokens: null,
           tools: [{ tool: 'read_doc', calls: 1 }],
           denials: [{ rule: 'model_not_allowed', count: 1 }],
+          approvals: [{ class: 'write', asked: 1, allowed: 0, denied: 0, expired: 1, unavailable: 0 }],
         }),
       ],
     },
@@ -66,9 +70,10 @@ const report: AgentActivity = {
       id: 2,
       name: 'Bruno',
       routines: none,
+      pending_approvals: 0,
       days: [day({ turns: 2, tools: [{ tool: 'write_doc', calls: 3 }] })],
     },
-    { id: 3, name: 'Quiet', routines: none, days: [] },
+    { id: 3, name: 'Quiet', routines: none, pending_approvals: 0, days: [] },
   ],
   workspace: { days: [] },
 }
@@ -98,6 +103,7 @@ test('an admin sees each member by name with their counts, and refusals by rule'
     '3,400',
     '8',
     '3',
+    '2',
     '2 on, 1 paused',
   ])
   expect(members.getByRole('rowheader', { name: 'Bruno' })).toBeTruthy()
@@ -110,11 +116,38 @@ test('an admin sees each member by name with their counts, and refusals by rule'
   expect(calls[0].path).toMatch(/^\/api\/workspaces\/1\/agent-activity\?from=\d{4}-\d{2}-\d{2}$/)
 })
 
+test('approvals are counted by member and kind of tool, and the unavailable ones are said in plain words', async () => {
+  fakeFetch(route())
+  open()
+  const table = within(await screen.findByRole('table', { name: 'Approvals' }))
+  expect(table.getByRole('columnheader', { name: 'Refused: nobody to ask' })).toBeTruthy()
+  const rows = table.getAllByRole('row').slice(1)
+  expect(rows.length).toBe(1)
+  expect(
+    within(rows[0])
+      .getAllByRole('cell')
+      .map((c) => c.textContent),
+  ).toEqual(['Write', '4', '2', '1', '1', '4'])
+  expect(within(rows[0]).getByRole('rowheader').textContent).toBe('Ana')
+  expect(screen.getByText(/while nobody was there to answer/)).toBeTruthy()
+})
+
+test('a period with no approvals says so', async () => {
+  fakeFetch(
+    route({ ...report, members: [{ id: 1, name: 'Ana', routines: none, pending_approvals: 0, days: [day()] }] }),
+  )
+  open()
+  expect(await screen.findByText('No agent asked for approval in this period.')).toBeTruthy()
+  expect(screen.queryByRole('table', { name: 'Approvals' })).toBeNull()
+})
+
 test('the routines of a member are counted with the reader’s number format', async () => {
   fakeFetch(
     route({
       ...report,
-      members: [{ id: 1, name: 'Ana', routines: { ...none, active: 1200, paused: 3400 }, days: [] }],
+      members: [
+        { id: 1, name: 'Ana', routines: { ...none, active: 1200, paused: 3400 }, pending_approvals: 0, days: [] },
+      ],
     }),
   )
   open()
@@ -124,7 +157,12 @@ test('the routines of a member are counted with the reader’s number format', a
 
 test('tools used the same number of times are ordered by the reader’s language, not by code points', async () => {
   const tools = ['zeta', 'Árvore', 'beta'].map((tool) => ({ tool, calls: 1 }))
-  fakeFetch(route({ ...report, members: [{ id: 1, name: 'Ana', routines: none, days: [day({ turns: 1, tools })] }] }))
+  fakeFetch(
+    route({
+      ...report,
+      members: [{ id: 1, name: 'Ana', routines: none, pending_approvals: 0, days: [day({ turns: 1, tools })] }],
+    }),
+  )
   open()
   const table = within(await screen.findByRole('table', { name: 'Tools used' }))
   const names = table.getAllByRole('rowheader').map((cell) => cell.textContent)
@@ -148,7 +186,7 @@ test('a server that records no refusals says so instead of showing none', async 
 })
 
 test('a period with nothing refused and nothing run says so', async () => {
-  fakeFetch(route({ ...report, members: [{ id: 1, name: 'Ana', routines: none, days: [] }] }))
+  fakeFetch(route({ ...report, members: [{ id: 1, name: 'Ana', routines: none, pending_approvals: 0, days: [] }] }))
   open()
   expect(await screen.findByText('No agent activity in this period.')).toBeTruthy()
   expect(screen.getByText('Nothing was refused in this period.')).toBeTruthy()
@@ -181,6 +219,9 @@ test('the screen is in Portuguese for a Portuguese reader', async () => {
   expect(await screen.findByRole('heading', { name: 'Atividade do agente', level: 1 })).toBeTruthy()
   expect(await screen.findByRole('table', { name: 'Membros' })).toBeTruthy()
   expect(screen.getByText('Um tipo de ferramenta estava bloqueado')).toBeTruthy()
+  const approvals = within(await screen.findByRole('table', { name: 'Aprovações' }))
+  expect(approvals.getByRole('columnheader', { name: 'Recusadas: ninguém para perguntar' })).toBeTruthy()
+  expect(approvals.getByText('Escrita')).toBeTruthy()
 })
 
 test('a member is sent away from the activity and nothing about it is requested', async () => {
