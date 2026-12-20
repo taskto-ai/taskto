@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { AgentPolicy, Me, Workspace } from '../api'
+import type { AgentPolicy, AgentPolicyGroups, Me, Workspace } from '../api'
 import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
 import { SettingsPage } from './SettingsPage'
@@ -38,6 +38,14 @@ afterEach(async () => {
   vi.unstubAllGlobals()
   await act(() => setPreferences({ user: null }))
 })
+
+const groupsBody: AgentPolicyGroups = {
+  groups: [
+    { id: 3, name: 'Sales', members: 12, models: ['acme/small', 'acme/huge'], updated_at: '2026-12-12T09:00:00.000Z' },
+    { id: 4, name: 'Support', members: 1, models: [], updated_at: null },
+  ],
+}
+const groupsPath = '/api/workspaces/1/agent-policy/groups'
 
 const open = () => render(<SettingsPage me={me} workspace={admin} tab="agent-policy" />)
 
@@ -148,4 +156,111 @@ test('a member is sent away from the policy and nothing about it is requested', 
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
   expect(screen.queryByRole('link', { name: 'Agent policy' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('agent-'))).toEqual([])
+})
+
+function openWithGroups(extra: Parameters<typeof fakeFetch>[0] = {}, workspaceModels = policy) {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/agent-policy': { body: workspaceModels },
+    [`GET ${groupsPath}`]: { body: groupsBody },
+    ...extra,
+  })
+  open()
+  return calls
+}
+
+const groupForm = (name: string) => within(screen.getByRole('form', { name: `Models for ${name}` }))
+
+test('each group shows its people and its saved list, and marks a name the workspace list does not allow', async () => {
+  openWithGroups()
+  await screen.findByRole('form', { name: 'Models for Sales' })
+  expect(screen.getByText('12 people')).toBeTruthy()
+  expect(screen.getByText('1 person')).toBeTruthy()
+  expect((groupForm('Sales').getByRole('textbox') as HTMLTextAreaElement).value).toBe('acme/small\nacme/huge')
+  const list = groupForm('Sales').getByRole('list', { name: 'Saved models' })
+  expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+  expect(within(within(list).getByText('acme/huge').closest('li') as HTMLElement).getByText('No effect')).toBeTruthy()
+  expect(within(within(list).getByText('acme/small').closest('li') as HTMLElement).queryByText('No effect')).toBeNull()
+  expect(groupForm('Support').queryByRole('button', { name: 'Remove the list' })).toBeNull()
+  expect(screen.getByText(/can only narrow the workspace list/)).toBeTruthy()
+})
+
+test('with no workspace list every name has an effect', async () => {
+  openWithGroups({}, { ...policy, allowed_models: [] })
+  await screen.findByRole('form', { name: 'Models for Sales' })
+  expect(screen.queryByText('No effect')).toBeNull()
+})
+
+test('a group’s list is saved one name per line and cleared, without the policy’s version', async () => {
+  const calls = openWithGroups({
+    [`PUT ${groupsPath}/4`]: { body: groupsBody.groups[1] },
+    [`DELETE ${groupsPath}/3`]: { body: groupsBody.groups[1] },
+  })
+  await screen.findByRole('form', { name: 'Models for Support' })
+  fireEvent.change(groupForm('Support').getByRole('textbox'), {
+    target: { value: ' acme/small \n\ncli-claude/default ' },
+  })
+  fireEvent.click(groupForm('Support').getByRole('button', { name: 'Save the list' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  const put = calls.find((c) => c.method === 'PUT')
+  expect(put?.path).toBe(`${groupsPath}/4`)
+  expect(put?.body).toEqual({ models: ['acme/small', 'cli-claude/default'] })
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Remove the list' }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
+  expect(calls.find((c) => c.method === 'DELETE')?.path).toBe(`${groupsPath}/3`)
+  expect(calls.some((c) => c.method === 'PUT' && c.path === '/api/workspaces/1/agent-policy')).toBe(false)
+})
+
+test('a workspace with no groups says they come from the directory and links to the Members page', async () => {
+  openWithGroups({ [`GET ${groupsPath}`]: { body: { groups: [] } } })
+  expect(await screen.findByText('No groups yet')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'See the groups on the Members page' }).getAttribute('href')).toBe(
+    '/w/1/admin/members',
+  )
+})
+
+test('a refused list shows its translated reason and keeps what was typed', async () => {
+  openWithGroups({
+    [`PUT ${groupsPath}/4`]: {
+      status: 400,
+      body: { error: 'bad', code: 'agent_policy_invalid', params: { reason: 'model' } },
+    },
+  })
+  await screen.findByRole('form', { name: 'Models for Support' })
+  fireEvent.change(groupForm('Support').getByRole('textbox'), { target: { value: 'no spaces allowed' } })
+  fireEvent.click(groupForm('Support').getByRole('button', { name: 'Save the list' }))
+  expect(await screen.findByText(/This agent policy can’t be saved/)).toBeTruthy()
+  expect((groupForm('Support').getByRole('textbox') as HTMLTextAreaElement).value).toBe('no spaces allowed')
+})
+
+test('a refusal for an access token or a non-admin shows its message', async () => {
+  openWithGroups({ [`PUT ${groupsPath}/4`]: { status: 403, body: { error: 'x', code: 'admin_only' } } })
+  await screen.findByRole('form', { name: 'Models for Support' })
+  fireEvent.change(groupForm('Support').getByRole('textbox'), { target: { value: 'acme/small' } })
+  fireEvent.click(groupForm('Support').getByRole('button', { name: 'Save the list' }))
+  expect(await screen.findByText('Only a workspace admin can do this.')).toBeTruthy()
+})
+
+test('a group deleted meanwhile reloads the list instead of leaving a stale form', async () => {
+  let loads = 0
+  openWithGroups({
+    [`GET ${groupsPath}`]: () => {
+      loads += 1
+      return { body: loads === 1 ? groupsBody : { groups: [groupsBody.groups[0]] } }
+    },
+    [`PUT ${groupsPath}/4`]: { status: 404, body: { error: 'x', code: 'scim_group_not_found' } },
+  })
+  await screen.findByRole('form', { name: 'Models for Support' })
+  fireEvent.change(groupForm('Support').getByRole('textbox'), { target: { value: 'acme/small' } })
+  fireEvent.click(groupForm('Support').getByRole('button', { name: 'Save the list' }))
+  expect(await screen.findByText('This group doesn’t exist in this workspace.')).toBeTruthy()
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Models for Support' })).toBeNull())
+  expect(screen.getByRole('form', { name: 'Models for Sales' })).toBeTruthy()
+})
+
+test('the groups section is translated into Brazilian Portuguese', async () => {
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  openWithGroups()
+  expect(await screen.findByRole('form', { name: 'Modelos de Sales' })).toBeTruthy()
+  expect(screen.getByText('12 pessoas')).toBeTruthy()
 })

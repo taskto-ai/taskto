@@ -482,6 +482,13 @@ goes to their first settings page, and the routes above refuse them).
   model), the two switches for people's own AI services and Coding agents sign-ins, and the `allow_all` choice. A save
   sends the version it was opened at; if someone saved first, the page says so and shows their policy instead of
   overwriting it. The space list is not edited here, because nothing enforces it yet: a save sends back the one stored.
+- **Groups**, under the policy on the same page (`web/src/settings/AgentPolicyGroups.tsx`), gives each directory group its
+  own model list, one `service/model` per line, saved or removed on its own through the
+  [group routes](api.md#agent-policy-groups) with no use of the policy's version. A name the workspace list does not allow
+  is saved and marked **No effect** (with no workspace list, every name counts); the page says that a group can only narrow
+  the workspace list, that the lists of several groups add up, and that an empty list says nothing. It works out no person's
+  list. A workspace with no groups says they come from the directory and links to the Members page. A group deleted while its
+  list is open reloads the list.
 - **Activity** shows the report above for the last 7, 30 or 90 days: each member's replies, tokens, tool calls,
   refusals and routines, the refusals by rule, the approvals by member and kind of tool (asked, allowed, denied,
   not answered in time and "Refused: nobody to ask", with a line that says what the last one means) and the tools by number of calls. A number the server did not measure
@@ -500,7 +507,6 @@ only: it reads nothing from the server. The Activity page's own note says where 
   folder are not recalled; the next turn removes them.
 - The sidecar's own tool list is not filtered per workspace: a denied tool is refused at the
   call, not hidden from the model.
-- The web app has no screen for the group model lists yet: they are set through the API.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They
   ask the owner by `cli_permissions` ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)),
   and a turn on a CLI is the one `cli_turn` call.
