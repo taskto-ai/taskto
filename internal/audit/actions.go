@@ -165,6 +165,8 @@ const (
 	UsageBudgetChanged  = "usage_budget_changed"
 	UsageInvoiceChanged = "usage_invoice_changed"
 
+	UsageGroupBudgetChanged = "usage_group_budget_changed"
+
 	OrganizationCreated          = "organization_created"
 	OrganizationWorkspaceAdded   = "organization_workspace_added"
 	OrganizationWorkspaceRemoved = "organization_workspace_removed"
@@ -192,7 +194,8 @@ const (
 	DirectoryConnected    = "directory_connected"
 	DirectoryDisconnected = "directory_disconnected"
 
-	AgentPolicyChanged = "agent_policy_changed"
+	AgentPolicyChanged      = "agent_policy_changed"
+	AgentPolicyGroupChanged = "agent_policy_group_changed"
 )
 
 const (

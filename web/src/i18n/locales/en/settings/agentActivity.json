@@ -18,6 +18,7 @@
         "output": "Output tokens",
         "tools": "Tool calls",
         "refused": "Refused",
+        "waiting": "Waiting for an answer",
         "routines": "Routines",
         "routinesState": "{active} on, {paused} paused"
       },
@@ -37,6 +38,25 @@
         "allow_all_never": "Acting without asking was refused",
         "space_denied": "A space was blocked"
       },
+      "approvals": {
+        "title": "Approvals",
+        "help": "How often an agent asked its owner before a kind of tool, by member and kind. Never which tool, what it was given or which conversation.",
+        "none": "No agent asked for approval in this period.",
+        "class": "Kind of tool",
+        "asked": "Asked",
+        "allowed": "Allowed",
+        "denied": "Denied",
+        "expired": "Not answered in time",
+        "unavailable": "Refused: nobody to ask",
+        "unavailableHelp": "Refused: nobody to ask counts calls that needed approval while nobody was there to answer, such as a routine, a helper agent or an agent a person connected themselves. The call did not run and nothing waits for an answer later.",
+        "classes": {
+          "write": "Write",
+          "destructive": "Delete",
+          "external": "Outside",
+          "browser": "Browser",
+          "computer": "Computer"
+        }
+      },
       "tools": {
         "title": "Tools used",
         "help": "How often each tool ran in this period, for everyone together.",
@@ -47,7 +67,7 @@
       "privacy": "Members are told, in their own AI and voice settings, that admins see these counts and never their conversations, prompts or replies.",
       "notice": {
         "title": "What your workspace’s admins see",
-        "body": "Admins of this workspace see, for each day, how many replies your agents gave, how many tokens they used, how many times they called tools and how many calls the workspace’s agent limits refused. They never see your conversations, prompts or replies."
+        "body": "Admins of this workspace see, for each day, how many replies your agents gave, how many tokens they used, how many times they called tools and how many calls the workspace’s agent limits refused and how often an agent asked you to approve a kind of tool. They never see your conversations, prompts or replies."
       }
     }
   }

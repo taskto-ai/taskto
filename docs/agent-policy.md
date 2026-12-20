@@ -244,7 +244,7 @@ browser session alone (an access token is refused), and a change is [audited](au
 | Kind | What it asks | Reasons |
 |---|---|---|
 | `tool_call` | may a call to a tool of this `Class` run (the class is what `agenttools.ClassOf(surface, name)` gives) | `tool_class_denied` |
-| `model_use` | may this `Model` be used, from a `Source`: `server`, `workspace`, `personal_provider` or `personal_cli` | `personal_provider_denied`, `personal_cli_denied`, `model_not_allowed` (in that order) |
+| `model_use` | may this `Model` be used, from a `Source`: `server`, `workspace`, `personal_provider` or `personal_cli`, by this `User` (or by nobody, `0`) | `personal_provider_denied`, `personal_cli_denied`, `model_not_allowed` (in that order) |
 | `allow_all` | may a conversation run with "allow everything" | `allow_all_never` |
 | `space_access` | may agents use this `Space` | `space_denied` |
 
@@ -252,8 +252,9 @@ A request outside these kinds (an unknown kind, class or source, a model name ov
 characters, no space) is not guessed at: `Admit` answers an error, `ErrInvalidRequest`, and
 `Allowed` is false, so a caller that only looks at the error still refuses.
 
-**`Admit` is an extra check after `access.Checker`, never instead of it.** A request carries no
-user, so an `Allowed` says only that the workspace's policy does not stand in the way. It does
+**`Admit` is an extra check after `access.Checker`, never instead of it.** Apart from a
+`model_use` request's `User` ([below](#group-model-lists)), a request carries no user, so an
+`Allowed` says only that the workspace's policy does not stand in the way. It does
 not say that the person may read the space, use the tool or run the model, and a caller that
 needs to know asks `access.Checker`, the provider and account rules and the agent's own checks
 first, as it does today. The tests hold the contract in three ways: for every policy and
@@ -265,6 +266,39 @@ the caller checks access first and asks the policy only for what the person may 
 Wiring it in came in this order: the model sites and the turn-time check, the tool calls and
 the `allow_all` ceiling (both done, below), then the spaces, starting with the tools that take
 one space.
+
+### Group model lists
+
+An admin can give a directory group (`internal/scimgroups`, [scim.md](scim.md)) a model list of its
+own. A group's list can only narrow the workspace's `allowed_models`; it never adds a model, and
+the switches, the denied tool classes and `allow_all` stay workspace-wide.
+
+- A group with **no list, or an empty one, says nothing**: saving an empty list removes it (the
+  same as clearing), so only groups with a list count.
+- A person's **effective list** in a workspace: with none of their groups holding a list, the
+  workspace's list alone. Otherwise the workspace's list (every model when it is empty)
+  intersected with the **union** of the lists of their groups that hold one. A name in a group's
+  list that the workspace list doesn't allow has no effect, and is accepted when saved, since the
+  workspace list can change later.
+- **A group grants nothing.** A refusal of the provider rules (`providers.Usable`, a model's
+  account mode) or of the other policy fields stays whatever the group's list says.
+- **Only people a SCIM token manages are in groups.** A person the Google directory pull manages
+  is in none, and gets the workspace list alone. A group of another workspace never applies, and
+  neither does one to a person who is no longer a member of the workspace.
+- A model outside the effective list is refused with the same reason, `model_not_allowed`, so the
+  closed list of reasons (and the activity report's rules) doesn't grow.
+
+`Request.User` is the person the model is for. `Service.Admit` reads the policy and the person's
+group lists in one read transaction at each call, never cached, so a person who leaves a group
+(a SCIM `PATCH` that removes them), a deleted group or a cleared list is limited no longer at the
+very next call, with no restart. A policy or group list that can't be read refuses, as a policy
+that can't be read does. With no user (`0`) only the workspace list counts: that is a view for
+lists, never a decision for a turn.
+
+An admin sets the lists with [`/api/workspaces/{workspace}/agent-policy/groups`](api.md#agent-policy-groups)
+(`RequireAdmin`, a browser session only), and each change is audited as `agent_policy_group_changed`
+in the same transaction ([audit.md](audit.md)). The lists are kept in `agent_policy_group_models`
+(migration 0332), one row per group, removed with the group.
 
 ### Where the model rules are enforced
 
@@ -357,7 +391,7 @@ be read, the call is refused (nothing is allowed on a guess).
 
 Admins can read what the agents of each member did, per day, through `GET
 /api/workspaces/{workspace}/agent-activity` ([api.md](api.md#agent-activity)), by the member's name. It is built
-from three things the server keeps and nothing else:
+from four things the server keeps and nothing else:
 
 - `agent_usage_daily` (`internal/usage`): turns, tokens and engine per person and day.
   Rows with no person (the embeddings job's spend) are the workspace's own bucket, never a person's.
@@ -371,6 +405,20 @@ from three things the server keeps and nothing else:
   part of a person's export, like the usage rows.
 - `routines`: only the number of a member's routines that are on and paused, and why, never a title, prompt, check
   command or log.
+
+- the approvals of the built-in agent's tools ([agent-tools.md](agent-tools.md)), as five more kinds of
+  `agent_activity_daily` row (migration 0339, which rebuilds the table's `kind` check and keeps every row):
+  `approval_asked`, `approval_allowed`, `approval_denied`, `approval_expired` and `approval_unavailable` (the call
+  needed an approval and nobody was there to answer: a routine, a helper agent or an agent a person connected, so it was
+  refused with `agent_approval_unavailable` and nothing waits). The name of such a row is one of the five classes
+  an admin can make mandatory (`write`, `destructive`, `external`, `browser`, `computer`; the table checks it),
+  never a tool's name, an argument, a summary, a conversation or an approval's id. `agentactivity.Service` has one
+  method for each (`ApprovalAsked`, `ApprovalAllowed`, `ApprovalDenied`, `ApprovalExpired`, `ApprovalUnavailable`, each
+  with the workspace, the person and the class), coalesced and swept like the others, and counted, never audited: an
+  approval's counters write no [audit](audit.md) event, so a refused ask that is repeated is one more count in memory
+  and no write of its own. Nothing calls them yet but the tests. The report also says, per member, how many of
+  their questions are waiting for an answer now (`pending_approvals`): a count of the person's own `pending` rows in
+  `agent_tool_approvals` in this workspace that haven't expired, never a list.
 
 A test lists every field of the reply and fails when one is added, so a new field is a decision about whether it
 holds content. A refusal is counted by `agentactivity.Service.Denial`, which `agentpolicy.Service` calls through
@@ -411,7 +459,8 @@ goes to their first settings page, and the routes above refuse them).
   sends the version it was opened at; if someone saved first, the page says so and shows their policy instead of
   overwriting it. The space list is not edited here, because nothing enforces it yet: a save sends back the one stored.
 - **Activity** shows the report above for the last 7, 30 or 90 days: each member's replies, tokens, tool calls,
-  refusals and routines, the refusals by rule and the tools by number of calls. A number the server did not measure
+  refusals and routines, the refusals by rule, the approvals by member and kind of tool (asked, allowed, denied,
+  not answered in time and "Refused: nobody to ask", with a line that says what the last one means) and the tools by number of calls. A number the server did not measure
   reads "Not measured", never zero.
 
 Every member is told of the report: their own Settings → AI and voice (the AI services page) opens with a notice that the
@@ -426,6 +475,9 @@ only: it reads nothing from the server. The Activity page's own note says where 
   turns, and the web app's editor don't ask the denied spaces yet.
 - The sidecar's own tool list is not filtered per workspace: a denied tool is refused at the
   call, not hidden from the model.
+- The model call sites don't pass the person to `Admit` yet, so a group's model list is stored
+  and answered by `Admit` but not yet enforced at them.
+- The web app has no screen for the group model lists yet: they are set through the API.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They
   ask the owner by `cli_permissions` ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)),
   and a turn on a CLI is the one `cli_turn` call.
