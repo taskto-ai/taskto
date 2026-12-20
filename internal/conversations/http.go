@@ -873,6 +873,16 @@ type Models func(ctx context.Context, p Principal, stop func(providers.Choice) b
 
 func (s *Service) SetContinueModels(m Models) { s.models = m }
 
+func (s *Service) SetModelFilter(f providers.Filter) { s.modelFilter = f }
+
+func (s *Service) offeredModels(ctx context.Context, p Principal) ([]providers.Choice, error) {
+	choices, err := s.runnableModels(ctx, p)
+	if err != nil || s.modelFilter == nil {
+		return choices, err
+	}
+	return s.modelFilter(ctx, p.Workspace, p.User, choices)
+}
+
 func (s *Service) SetSkillIndex(index func(ctx context.Context, workspace, user, conversation int64) string) {
 	s.skillIndex = index
 }
@@ -930,7 +940,7 @@ func (s *Service) handleContinueModels(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	choices, err := s.runnableModels(r.Context(), principalOf(r, c))
+	choices, err := s.offeredModels(r.Context(), principalOf(r, c))
 	if err != nil {
 		serverError(w, r, err)
 		return

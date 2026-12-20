@@ -23,6 +23,7 @@ type Service struct {
 	resolve                     egress.Resolver
 	lister                      *lister
 	readiness                   Readiness
+	filter                      Filter
 }
 
 func New(store *Store, feed *Feed) *Service {

@@ -692,3 +692,95 @@ func TestRestoreMarksTheCLIWorkersHistoryUnknown(t *testing.T) {
 		t.Error("the restore dropped the known history")
 	}
 }
+
+func restoredServer(t *testing.T, archive io.Reader) *sql.DB {
+	t.Helper()
+	ctx := context.Background()
+	dst := filepath.Join(t.TempDir(), "restored")
+	if _, err := Restore(ctx, archive, dst); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	server, err := db.Open(ctx, filepath.Join(dst, db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = server.Close() })
+	return server
+}
+
+func TestRestoreRevokesSCIMTokensAndDirectoryConnectionsAndAuditsEachWorkspace(t *testing.T) {
+	f := newFixture(t)
+	for _, q := range []string{
+		`INSERT INTO workspaces (name) VALUES ('Home'), ('Other'), ('Third')`,
+		`INSERT INTO memberships (workspace_id, user_id, role) VALUES (1, 1, 'admin'), (2, 1, 'admin'), (3, 1, 'admin')`,
+		`INSERT INTO scim_tokens (workspace_id, token_id, sealed, created_at) VALUES (1, '0123456789abcdef', x'01', '2026-01-01T00:00:00Z'), (2, 'fedcba9876543210', x'02', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO directory_connections (workspace_id, provider, connection_id, client_id, sealed_client_secret, sealed_refresh_token, connected_by)
+			VALUES (2, 'google', 'c1', 'client-id', x'03', x'04', 1), (3, 'google', 'c2', 'client-id', x'05', x'06', 1)`,
+	} {
+		if _, err := f.server.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	archive, _ := backup(t, f.dir)
+	server := restoredServer(t, archive)
+
+	for _, table := range []string{"scim_tokens", "directory_connections"} {
+		if n := count(t, server, `SELECT count(*) FROM `+table); n != 0 {
+			t.Errorf("%s has %d rows after the restore, want none", table, n)
+		}
+	}
+	rows, err := server.Query(`SELECT action, workspace_id, target_type, target_id, details, coalesce(actor_id, 0), actor_kind FROM audit_events ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var action, targetType, details, kind string
+		var workspace, target, actor int64
+		if err := rows.Scan(&action, &workspace, &targetType, &target, &details, &actor, &kind); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%s:%d:%s:%d:%s:%d:%s", action, workspace, targetType, target, details, actor, kind))
+	}
+	want := []string{
+		"scim_token_revoked:1:workspace:1:{}:0:user",
+		"scim_token_revoked:2:workspace:2:{}:0:user",
+		`directory_disconnected:2:workspace:2:{"provider":"google"}:0:user`,
+		`directory_disconnected:3:workspace:3:{"provider":"google"}:0:user`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("audit rows %q, want %q", got, want)
+	}
+	for table, want := range map[string]int{"users": 1, "workspaces": 3, "memberships": 3} {
+		if n := count(t, server, `SELECT count(*) FROM `+table); n != want {
+			t.Errorf("%s has %d rows after the restore, want %d", table, n, want)
+		}
+	}
+}
+
+func TestRestoreLeavesAWorkspaceWithoutCredentialsUnaudited(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.server.Exec(`INSERT INTO workspaces (name) VALUES ('Home')`); err != nil {
+		t.Fatal(err)
+	}
+	archive, _ := backup(t, f.dir)
+	server := restoredServer(t, archive)
+	if n := count(t, server, `SELECT count(*) FROM audit_events WHERE action IN ('scim_token_revoked', 'directory_disconnected')`); n != 0 {
+		t.Errorf("%d events for credentials nobody held", n)
+	}
+}
+
+func TestRestoreReadsABackupFromBeforeSCIMAndDirectorySync(t *testing.T) {
+	f := newFixture(t)
+	for _, q := range []string{`DROP TABLE scim_tokens`, `DROP TABLE directory_connections`} {
+		if _, err := f.server.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	archive, _ := backup(t, f.dir)
+	dst := filepath.Join(t.TempDir(), "restored")
+	if _, err := Restore(context.Background(), archive, dst); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+}
