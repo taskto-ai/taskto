@@ -584,6 +584,22 @@ injection must not become root, or read every secret of a team
   hook that reaches the conversation's owner in the web app. Only the owner turns this off,
   for one conversation.
 
+### Approvals of tool calls
+
+What two kinds of approval of a taskto tool's call share is `internal/toolapproval`: the hash of
+a call over canonical JSON (key order and whitespace never change it), the generation of every
+space its arguments name, the summary shown to the owner (at most 2 KiB, every target whole or
+no question), the life of a question (20 minutes, and for a computer turn no later than the turn's deadline) and its
+caps. The computer turns' approvals (`internal/cliaccounts/nodeapprovals.go`, bound to a turn on
+a paired computer, [paired-computers.md](paired-computers.md#approval-of-tasktos-tools-enforced-by-the-server))
+use it. Its store, `agent_tool_approvals`, is for the built-in agent's calls of a class an admin
+makes mandatory to approve, bound to a conversation: `Ask` (an identical live call gets the same
+row), `Answer` (only the conversation's owner, in their workspace), `Claim` (one statement that
+marks the single `allowed` row for the exact call `used`, with its expiry in the `WHERE`) and
+`Expire`, and a trigger deletes a conversation's rows when it is archived, trashed, held, shared
+with a participant or deleted, or its owner is disabled or leaves the workspace. Nothing
+outside its tests calls the store yet.
+
 ### Cleanup of child conversations
 
 A removed parent leaves the runtime identity, submission and reservation of each
