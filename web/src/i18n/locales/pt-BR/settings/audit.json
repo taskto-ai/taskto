@@ -381,7 +381,9 @@
         "role_withdrawn": "Funções de administrador retiradas",
         "skipped_manual": "Participações manuais deixadas como estão",
         "members_added": "Membros adicionados",
-        "members_removed": "Membros removidos"
+        "members_removed": "Membros removidos",
+        "invites": "Convites excluídos",
+        "integrations": "Integrações excluídas"
       },
       "values": {
         "allow": "Permitida",
