@@ -43,7 +43,8 @@ export function useValueWords(): (s: ServerSetting) => string | null {
       if (s.name === 'search_vector_cache' && s.value === 'off') return t('settings.server.value.off')
     }
     if (kind === 'days') {
-      if (s.value === 'off') return t('settings.server.value.forever')
+      if (s.value === 'off')
+        return t(s.name === 'access_token_max_days' ? 'settings.server.value.off' : 'settings.server.value.forever')
       if (/^\d+$/.test(s.value)) return f.number(Number(s.value), { style: 'unit', unit: 'day', unitDisplay: 'long' })
     }
     if (kind === 'minutes') {

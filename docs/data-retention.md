@@ -47,7 +47,11 @@ change.
   (Git LFS objects in a space's `.git/lfs/objects/`) are kept only for the files the current tree still
   points to: every change that commits collects the others (`internal/knowledge/large.go` `gc`), so a
   replaced, deleted or rewritten file leaves no bytes there, after a removal of old versions and after the
-  purge's rewrite too (`TestLargeFilesKeepOnlyTheCurrentBytesThroughHistoryRewrites`).
+  purge's rewrite too (`TestLargeFilesKeepOnlyTheCurrentBytesThroughHistoryRewrites`). In a shared space with
+  a legal hold in force (`internal/knowledge/legalhold.go`) the admin's removal of old versions, a change that
+  makes a versioned file unversioned, the deletion of an unversioned file or of a folder that holds one are
+  refused (`legal_hold_in_force`), and that `gc` leaves the old bytes until the first write after the release
+  ([api.md](api.md#legal-holds-and-the-knowledge-base)). The purge's author replacement still runs in a held space.
 - **The agent runtime's database.** A conversation's transcript is in `<data>/agent/agent.db`, not in
   the tables below. The purge and the trash expiry retire the conversation and have the runtime purge
   it (`internal/conversations/purge.go`, `internal/conversations/expiry.go`); deleted data there is
@@ -79,10 +83,16 @@ These are facts of the code today, kept here so a privacy notice does not promis
    `agent_usage_turns` rows older than 400 days are removed hourly in batches (`internal/usage/retain.go`,
    started by `cmd/taskto`), whether or not their person records anything more; recording still prunes that
    person's own old rows (`recordTxAt` in `internal/usage/usage.go`).
-3. **Removing a paired computer keeps most of its rows.** It sets `removed_at` (`internal/nodes/service.go`); triggers end
-   the computer's turns, waits and jobs and delete its folders and health check, but the `nodes`, `node_turns`, `node_waits`
-   and `node_jobs` rows stay (jobs for 30 days after they end) until the account purge. A removed computer's row is also
-   what refuses its old credential, so removing the rows needs a rule of its own; that is a separate change.
+3. **A removed paired computer's rows go 30 days after its removal, unless the person's browser still names it.** Removing a
+   computer sets `removed_at` (`internal/nodes/service.go`) and triggers end its turns, waits and jobs and delete its
+   folders and health check; `SweepRemoved` (`internal/nodes/sweep_removed.go`, hourly) then deletes the `nodes` row of a
+   computer removed more than 30 days ago in batches, and `node_turns`, `node_waits`, `node_jobs`, `node_addresses`,
+   `cli_file_copies` and `cli_expiry` go by cascade. It keeps a computer that still has an unended turn, an open wait or
+   an unfinished or unsent job, and one that `browser_locations` or `browser_routes` still names, because deleting
+   those rows would silently turn the person's browser back into the server's own and its address; the person's next choice or
+   the account purge ends that. A swept computer's credential is refused as unknown, so a program that was offline for the
+   whole window is no longer told `node_revoked` and keeps its capped retries until it is uninstalled. Node ids are never
+   given twice (`AUTOINCREMENT`), so the old credential can never reach another computer.
 4. **Ended invitations and reset links are swept.** An accepted or expired invitation (`invites`) and an expired
    reset link (`password_resets`) are removed hourly in batches, 30 days after they ended
    (`internal/auth/ended.go`, started by `cmd/taskto`); a revoked invitation and a used reset link are
@@ -105,7 +115,7 @@ fragments in `internal/retention/held.go`, which every sweep below uses, never a
   the end excluded, an open end meaning to the present) of a hold of the event's workspace. The audit sweep and its
   count skip it; an event with no workspace is never held.
 - `retention.SpaceIsHeld` asks the same for one space: the orphan sweep of app files and the erasure of a record
-  collection's field (`legal_hold_space_held`, `409`) ask it.
+  collection's field (`legal_hold_in_force`, `409`) ask it.
 
 Every check runs in the sweep's own batch transaction, so a hold placed between two batches stops the next one, and
 a released hold lets the next sweep take what is past its window. Private spaces and conversations are never held.
@@ -132,8 +142,8 @@ The purge removes the account (`DELETE FROM users` in `internal/accountdeletion/
 | `assistant_batch_items` | items of an assistant's batch of conversations | cascade from the batch, which cascades from the token and so the account. Schema: `internal/db/migrations/0300_assistant_batches.sql`. |
 | `assistant_batches` | an access token's batch of started conversations | `internal/conversations/assistant_approval.go`; cascade from the token. Schema: `internal/db/migrations/0300_assistant_batches.sql`. |
 | `assistant_starts` | an access token's pending conversation start (the request, the submission) | `internal/conversations/assistant_approval.go`, `internal/conversations/assistant_batch.go` and `internal/notifications/push.go` (expired starts with no conversation); cascade from the token. Schema: `internal/db/migrations/0240_assistant_starts.sql`. |
-| `browser_locations` | where a person's agent browser runs | `internal/nodes/browser_location.go`; cascade from the account and the node. Schema: `internal/db/migrations/0121_browser_locations.sql`. |
-| `browser_routes` | a person's browser route to a computer | `internal/nodes/browser_route.go`; cascade from the account and the node. Schema: `internal/db/migrations/0123_browser_routes.sql`. |
+| `browser_locations` | where a person's agent browser runs | `internal/nodes/browser_location.go`; cascade from the account and the node, and `SweepRemoved` never deletes a computer it names, so the choice is never turned back into the server by a sweep. Schema: `internal/db/migrations/0121_browser_locations.sql`. |
+| `browser_routes` | a person's browser route to a computer | `internal/nodes/browser_route.go`; cascade from the account and the node, and `SweepRemoved` never deletes a computer it names, so the route is never dropped by a sweep. Schema: `internal/db/migrations/0123_browser_routes.sql`. |
 | `cli_accounts` | a person's CLI logins (state and usage limits, never the credential) | `internal/cliaccounts/http.go`, `internal/cliaccounts/opencode.go` and `internal/nodes/service.go` on sign-out; cascade from the account, the node and the shared account. Schema: `internal/db/migrations/0299_antigravity_cli_accounts.sql`. |
 | `cli_expired_stops` | CLI turns whose stop is owed after expiry | cascade from the node turn. Schema: `internal/db/migrations/0178_cli_copy_expiry.sql`. |
 | `cli_expiry` | CLI copies of a conversation waiting to expire | `internal/cliaccounts/expiry.go`; cascade from the account. Schema: `internal/db/migrations/0178_cli_copy_expiry.sql`. |
@@ -158,10 +168,10 @@ The purge removes the account (`DELETE FROM users` in `internal/accountdeletion/
 | `node_doctor` | a paired computer's health check result | the trigger `node_doctor_node_removed` deletes it when the computer is removed; cascade from the node. Schema: `internal/db/migrations/0301_node_doctor.sql`. |
 | `node_folders` | the folders a person shared from a paired computer | `internal/nodes/folders.go`; removing the computer deletes them (trigger `node_folders_node_removed`); cascade from the account and the node. Schema: `internal/db/migrations/0297_node_folders.sql`. |
 | `node_tool_approvals` | approvals asked for a tool on a paired computer | `internal/cliaccounts/nodeapprovals.go`; cascade from the turn. Schema: `internal/db/migrations/0125_node_tool_approvals.sql`. |
-| `node_turns` | the CLI turns run on a paired computer (final text, status) | cascade from the node; removing a computer only sets `removed_at` (`internal/nodes/service.go`), so these rows stay until the account purge. Schema: `internal/db/migrations/0120_node_cli_turns.sql`. |
-| `node_waits` | turns waiting for a paired computer to return | cascade from the account, the node and the conversation. Schema: `internal/db/migrations/0292_node_waits.sql`. |
+| `node_turns` | the CLI turns run on a paired computer (final text, status) | cascade from the node, which `internal/nodes/sweep_removed.go` `SweepRemoved` deletes 30 days after the computer was removed; cascade from the account. Schema: `internal/db/migrations/0120_node_cli_turns.sql`. |
+| `node_waits` | turns waiting for a paired computer to return | cascade from the node, which `internal/nodes/sweep_removed.go` `SweepRemoved` deletes 30 days after the computer was removed; cascade from the account and the conversation. Schema: `internal/db/migrations/0292_node_waits.sql`. |
 | `node_workspaces` | which workspaces a paired computer serves | `internal/nodes/service.go`; cascade from the node and the membership. Schema: `internal/db/migrations/0100_nodes.sql`. |
-| `nodes` | a person's paired computers (name, system, addresses) | an unconfirmed one is deleted when expired in `internal/nodes/sweep.go`; removing sets `removed_at` and keeps the row (`internal/nodes/service.go`); cascade from the account. Schema: `internal/db/migrations/0100_nodes.sql`. |
+| `nodes` | a person's paired computers (name, system, addresses) | an unconfirmed one is deleted when expired in `internal/nodes/sweep.go`; removing sets `removed_at` (`internal/nodes/service.go`) and `internal/nodes/sweep_removed.go` `SweepRemoved` deletes the row 30 days later, unless a turn, wait or job is still live or `browser_locations` or `browser_routes` names it; cascade from the account. Schema: `internal/db/migrations/0100_nodes.sql`. |
 | `notification_email_prefs` | a person's email notification choices | `internal/notifications/email.go`; cascade from the account and the workspace. Schema: `internal/db/migrations/0040_notification_email.sql`. |
 | `notification_email_settings` | a person's digest hour and time zone | cascade from the account and the workspace. Schema: `internal/db/migrations/0040_notification_email.sql`. |
 | `notification_email_verification` | the address a person confirmed for notification mail and its link hash | cascade from the account. Schema: `internal/db/migrations/0040_notification_email.sql`. |
@@ -309,7 +319,7 @@ Rows with a window. The window and the file that applies it are in each row.
 | `integration_events` | webhook events from payment providers (no raw body kept) | `internal/integrations/events.go` `purgeEvents`: applied or ignored after 30 days, failed after 90; cascade from the integration. |
 | `integration_messages` | inbound messages (sender address and name, subject, body, attachments) | `internal/integrations/messages.go` `purgeMessages`: applied or ignored after 30 days, others after 90; cascade from the integration. |
 | `login_challenges` | a half-done two-factor login | `internal/auth/twofactor.go` removes expired ones whenever a new challenge is made, and a used or failed one; cascade from the account. |
-| `node_jobs` | commands the agent ran on a paired computer (command text, output tail) | `internal/nodes/jobs_check.go` `reconcileJobs`, 30 days after the job ended; cascade from the account, the node and the conversation. |
+| `node_jobs` | commands the agent ran on a paired computer (command text, output tail) | `internal/nodes/jobs_check.go` `reconcileJobs`, 30 days after the job ended, and with its node when `internal/nodes/sweep_removed.go` `SweepRemoved` deletes it 30 days after the computer was removed; cascade from the account, the node and the conversation. |
 | `node_pairings` | one-time pairing codes (hashed) | `internal/nodes/sweep.go` and `internal/nodes/service.go` `Prune` when expired; cascade from the account. |
 | `notification_email_ledger` | which notification mails were submitted to the relay | `internal/notifications/push.go` `purge`, 7 days; cascade from the account. |
 | `notifications` | a person's inbox: references to what happened | `internal/notifications/push.go` `purge`: read ones after 90 days, any after 180, and only the newest 500 per person and workspace; cascade from the account and the workspace. |

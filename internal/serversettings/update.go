@@ -250,6 +250,9 @@ func (s *Service) applyIn(ctx context.Context, tx *sql.Tx, actor int64, changes 
 	if err := endSessionsOver(ctx, tx, p, s.now()); err != nil {
 		return List{}, nil, err
 	}
+	if err := endAccessTokensOver(ctx, tx, p, s.now()); err != nil {
+		return List{}, nil, err
+	}
 	at := s.now().UTC().Format("2006-01-02T15:04:05Z")
 	for _, w := range p.writes {
 		if w.change.Value == nil {

@@ -44,7 +44,12 @@ const SIZES: readonly string[] = [
   'cli_files_max_bytes',
   'cli_files_max_file',
 ]
-const DAYS: readonly string[] = ['account_deletion_days', 'audit_retention', 'app_deleted_retention']
+const DAYS: readonly string[] = [
+  'account_deletion_days',
+  'audit_retention',
+  'app_deleted_retention',
+  'access_token_max_days',
+]
 const MINUTES: readonly string[] = ['session_lifetime', 'session_idle_timeout']
 const SWITCHES: readonly string[] = [
   'insecure_cookies',
@@ -152,6 +157,7 @@ export const IMPACT_PREVIEWED: readonly string[] = [
   'account_deletion_days',
   'session_lifetime',
   'session_idle_timeout',
+  'access_token_max_days',
 ]
 
 export const RAISE_ONLY: readonly string[] = ['kb_large_file_size']

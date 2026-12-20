@@ -51,18 +51,30 @@ func sendTerminal(t *testing.T, term *cliworker.Terminal, input string) {
 
 func terminalUntil(t *testing.T, term *cliworker.Terminal, pos *int64, want string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	start := *pos
+	out, err := readTerminalUntil(t.Context(), term, pos, want)
+	if err != nil {
+		t.Fatalf("read at %d: %v, waiting for %q in %q", start, err, want, out)
+	}
+	return out
+}
+
+func readTerminalUntil(parent context.Context, term *cliworker.Terminal, pos *int64, want string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 	defer cancel()
 	var out strings.Builder
 	for !strings.Contains(out.String(), want) {
 		start, data, err := term.Read(ctx, *pos)
-		if err != nil || start != *pos {
-			t.Fatalf("read at %d got %d, %v, waiting for %q in %q", *pos, start, err, want, out.String())
+		if err != nil {
+			return out.String(), fmt.Errorf("got %d, %w", start, err)
+		}
+		if start != *pos {
+			return out.String(), fmt.Errorf("got %d", start)
 		}
 		*pos += int64(len(data))
 		out.Write(data)
 	}
-	return out.String()
+	return out.String(), nil
 }
 
 func waitTerminal(t *testing.T, term *cliworker.Terminal) {
@@ -104,15 +116,26 @@ func TestIsolationTerminalLoginAndReattach(t *testing.T) {
 			t.Fatalf("another login could attach: %+v", owner)
 		}
 	}
-	if err := term.Resize(cliworker.TerminalSize{Rows: 44, Cols: 120}); err != nil {
+	resized := cliworker.TerminalSize{Rows: 44, Cols: 120}
+	if err := term.Resize(resized); err != nil {
 		t.Fatal(err)
+	}
+	afterResize, sizeErr := cliworker.MasterSizeForTest(term)
+	if sizeErr != nil || afterResize != resized {
+		t.Fatalf("asked for %+v, the terminal reports %+v right after Resize (%v)", resized, afterResize, sizeErr)
 	}
 	sendTerminal(t, term, "PS1='ready> '; sh -c 'stty size; exec sleep 60'\n")
 	attached, ok := h.w.TerminalOf(terminalOwner(1), term.ID())
 	if !ok {
 		t.Fatal("lost terminal")
 	}
-	terminalUntil(t, attached, &pos, "44 120\r\n")
+	start := pos
+	tail, err := readTerminalUntil(t.Context(), attached, &pos, "44 120\r\n")
+	if err != nil {
+		atFailure, sizeErr := cliworker.MasterSizeForTest(attached)
+		t.Fatalf("read at %d: %v, waiting for the shell to report %+v: Resize was asked for %+v, the terminal reported %+v right after it and %+v (%v) now, output since the resize %q",
+			start, err, resized, resized, afterResize, atFailure, sizeErr, tail)
+	}
 	sendTerminal(t, attached, "\x03")
 	terminalUntil(t, attached, &pos, "ready> ")
 	sendTerminal(t, attached, "printf 'resumed-%s\\n' yes\n")

@@ -290,7 +290,7 @@ func (s *Service) update(ctx context.Context, actor int64, at Place, n need, nam
 				return err
 			}
 			if held {
-				return apierr.New(http.StatusConflict, apierr.CodeLegalHoldSpaceHeld, "this space is under a legal hold, so a field's values can't be erased until it is released")
+				return apierr.New(http.StatusConflict, apierr.CodeLegalHoldInForce, "this space is under a legal hold, so a field's values can't be erased until it is released")
 			}
 		}
 		st, err := next(tx, cur.ID, old)

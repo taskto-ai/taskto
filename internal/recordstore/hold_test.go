@@ -125,7 +125,7 @@ func TestAFieldCantBeErasedInAHeldSpace(t *testing.T) {
 	hold := w.holdSpace(w.shared, 0)
 	_, err := w.svc.Erase(ctx, w.admin, at, "answers", 2, "score")
 	var api *apierr.Error
-	if !errors.As(err, &api) || api.Code != apierr.CodeLegalHoldSpaceHeld || api.Status != http.StatusConflict {
+	if !errors.As(err, &api) || api.Code != apierr.CodeLegalHoldInForce || api.Status != http.StatusConflict {
 		t.Fatalf("an erase in a held space: %v", err)
 	}
 	if w.erasures() != 0 {

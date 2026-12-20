@@ -93,6 +93,11 @@ func (s *Store) DeleteFolder(ctx context.Context, sp access.Space, name, version
 		if preview.Version != version {
 			return errorf(apierr.CodeDocChanged, pathParams(name), "%w: folder changed", ErrConflict)
 		}
+		if preview.Unversioned > 0 {
+			if err := r.refuseIfHeld(name); err != nil {
+				return err
+			}
+		}
 		if s.removedBatch == nil {
 			return fmt.Errorf("%w: folder removal log unavailable", ErrInvalid)
 		}

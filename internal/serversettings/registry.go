@@ -26,7 +26,7 @@ const maxScreenBytes = knowledge.MaxLimit
 var liveSettings = strings.Fields(`workspace_creation push_contact kb_max_file_size kb_large_file_size kb_max_repo_size
 	kb_max_unversioned_size storage_quota_workspace storage_quota_user dictation_local speech_local smtp_host smtp_port smtp_security
 	smtp_from smtp_username smtp_egress smtp_password account_deletion_days audit_retention app_deleted_retention
-	session_lifetime session_idle_timeout`)
+	session_lifetime session_idle_timeout access_token_max_days`)
 
 var screenSettings = append(slices.Clone(liveSettings), "search_vector_cache", "public_url")
 
@@ -56,7 +56,7 @@ var layout = []struct {
 	names string
 }{
 	{GroupEmail, "public_url push_contact smtp_host smtp_port smtp_security smtp_from smtp_username smtp_password smtp_password_file"},
-	{GroupSignIn, "sso_providers disable_password_login workspace_creation account_deletion_days session_lifetime session_idle_timeout"},
+	{GroupSignIn, "sso_providers disable_password_login workspace_creation account_deletion_days session_lifetime session_idle_timeout access_token_max_days"},
 	{GroupRetention, `kb_max_file_size kb_large_file_size kb_max_repo_size kb_max_unversioned_size storage_quota_workspace
 		storage_quota_user record_max_kib record_page_size search_vector_cache audit_retention app_deleted_retention`},
 	{GroupNetwork, `trusted_proxies provider_egress_workspace provider_egress_personal smtp_egress integration_egress
@@ -65,21 +65,21 @@ var layout = []struct {
 		cli_proxy_listen cli_proxy_url cli_files_max_files cli_files_max_bytes cli_files_max_file cli_files_per_person
 		cli_files_seconds browser browser_chromium paired_computers`},
 	{GroupSpeech, "dictation_local dictation_cache speech_local speech_cache addons_dir"},
-	{GroupSetup, "addr data_dir update_status_dir update_request_dir capacity_report_dir insecure_cookies config"},
+	{GroupSetup, "addr data_dir update_status_dir update_request_dir capacity_report_dir insecure_cookies audit_log_stdout config"},
 }
 
 var closedValues = strings.Fields(`smtp_port smtp_security workspace_creation disable_password_login kb_max_file_size kb_large_file_size
 	kb_max_repo_size kb_max_unversioned_size storage_quota_workspace storage_quota_user account_deletion_days search_vector_cache
-	audit_retention app_deleted_retention paired_computers dictation_local speech_local session_lifetime session_idle_timeout`)
+	audit_retention app_deleted_retention paired_computers dictation_local speech_local session_lifetime session_idle_timeout access_token_max_days`)
 
-var standaloneValues = strings.Fields(`audit_retention app_deleted_retention account_deletion_days session_lifetime session_idle_timeout`)
+var standaloneValues = strings.Fields(`audit_retention app_deleted_retention account_deletion_days session_lifetime session_idle_timeout access_token_max_days`)
 
 var guardedValues = strings.Fields(`trusted_proxies provider_egress_workspace provider_egress_personal integration_egress disable_password_login
 	app_gallery_url app_gallery_key app_gallery_egress`)
 
 func isBootstrap(flag string) bool {
 	switch flag {
-	case "terminals", "addr", "data-dir", "insecure-cookies", "unsafe-privileged-agents", "addons-dir", "config", "dictation-cache", "speech-cache", "capacity-report-dir":
+	case "terminals", "addr", "data-dir", "insecure-cookies", "audit-log-stdout", "unsafe-privileged-agents", "addons-dir", "config", "dictation-cache", "speech-cache", "capacity-report-dir":
 		return true
 	}
 	for _, prefix := range []string{"agent", "cli-worker", "cli-proxy-", "browser"} {

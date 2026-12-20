@@ -45,6 +45,7 @@ const (
 	CodeTimeZoneInvalid      Code = "time_zone_invalid"
 	CodeTokenNotFound        Code = "token_not_found"
 	CodeTokenExpiryInvalid   Code = "token_expiry_invalid"
+	CodeTokenExpiryOverLimit Code = "token_expiry_over_limit"
 	CodeTooManyTokens        Code = "too_many_tokens"
 
 	CodeCurrentPasswordRequired Code = "current_password_required"
@@ -726,7 +727,7 @@ const (
 	CodeLegalHoldSpaceChanged  Code = "legal_hold_space_changed"
 	CodeLegalHoldReleased      Code = "legal_hold_released"
 	CodeLegalHoldLimit         Code = "legal_hold_limit"
-	CodeLegalHoldSpaceHeld     Code = "legal_hold_space_held"
+	CodeLegalHoldInForce       Code = "legal_hold_in_force"
 
 	CodeUploadSecretFound Code = "upload_secret_found"
 	CodeUploadScanInvalid Code = "upload_scan_invalid"

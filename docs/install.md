@@ -237,6 +237,122 @@ A proxy on the host reaching a published port shows up with the address of Docke
 gateway, which can be shared with other local traffic; prefer running the proxy in the
 Compose project, as the bundled Caddy does.
 
+### Restricting access by client address
+
+The server has no allowlist of client addresses of its own: a reverse proxy in front of it
+refuses every other address before a request reaches the server. This limits who can reach the
+whole app, including its login page and admin screens, or the `/mcp` endpoint alone; it comes on
+top of sign-in and the audit log and replaces neither. The proxy must decide on the address of
+the connection it accepted, or one that a proxy you trust forwarded, never on one a client can
+write (an `X-Forwarded-For` that arrives from outside your proxy is not one).
+
+The examples allow `203.0.113.0/24` and `198.51.100.7`; write your own.
+
+**The whole site.** Everything is refused except the callers that cannot be on your network: a
+payment provider's webhooks (`/hooks/*`) and a directory's SCIM client (`/scim/v2/*`). Leave out
+the paths of a feature you don't use. Public links (`/p/*`) are read by people outside, and so
+are the web app's files they load, so with public links on this form doesn't fit; restrict
+`/mcp` (next) instead.
+
+Caddy (`deploy/Caddyfile`, inside the site block, before `reverse_proxy`):
+
+```caddyfile
+@outside {
+	not client_ip 203.0.113.0/24 198.51.100.7
+	not path /hooks/* /scim/v2/*
+}
+respond @outside "Forbidden" 403
+```
+
+nginx (inside `server`, replacing the `location /` of [Another reverse
+proxy](#another-reverse-proxy)):
+
+```nginx
+location ~ ^/(hooks|scim/v2)/ {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+location / {
+    allow 203.0.113.0/24;
+    allow 198.51.100.7;
+    deny all;
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_buffering off;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 1h;
+}
+```
+
+**Only the admin routes** is not offered as a recipe. The server decides who is an admin, and
+the admin routes are many, spread over families of their own that change from version to
+version; a list of them in a proxy's configuration would fail open, silently, for every route a
+later version adds. Restrict the whole site, and the `/mcp` endpoint where tokens are used, as
+below.
+
+**`/mcp` and access tokens.** A token works from wherever its holder is, so restrict where
+agents may connect from. For the `/mcp` endpoint alone (the CLI turns' `/cli-mcp` is on a
+listener of its own, never behind this proxy):
+
+```caddyfile
+@mcp {
+	path /mcp
+	not client_ip 198.51.100.7
+}
+respond @mcp "Forbidden" 403
+```
+
+```nginx
+location = /mcp {
+    allow 198.51.100.7;
+    deny all;
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_buffering off;
+    proxy_http_version 1.1;
+    proxy_read_timeout 1h;
+}
+```
+
+The same tokens also open other routes (the REST API, the audit export's `audit:read` token), so
+to bind tokens to an address everywhere, use the whole-site form.
+
+**Which address the proxy sees.**
+
+- Caddy's `client_ip` is the address of the connection, or, when it comes from a proxy listed in
+  the `trusted_proxies` option, the client address that proxy forwarded; Caddy's `remote_ip` never
+  honours that option, so don't use it behind another proxy or a CDN. nginx's `allow` reads the
+  address of the connection. If another proxy or a CDN is in front of yours, tell yours to believe
+  it, for that proxy's own addresses only (Caddy's `trusted_proxies` global option; nginx's
+  `set_real_ip_from` and `real_ip_header X-Forwarded-For`).
+- A container reached through a published port can show the client as Docker's gateway address
+  (see above). Test a rule from an address it should refuse, and read the proxy's access log,
+  before relying on it.
+- The server's own `TASKTO_TRUSTED_PROXIES` (above) is a separate setting: it makes the client
+  address in the login limits and the audit log right, and does not make this restriction work.
+  Set both.
+- IPv6 clients have addresses of their own: list them, or the proxy refuses them.
+
+**If you lock yourself out.** The restriction is only in the proxy's configuration; nothing is
+locked in the data.
+
+1. Reach the host (SSH or its console) from an address it allows.
+2. Correct or remove the rule in the proxy's configuration (for the bundled Caddy,
+   `deploy/Caddyfile`) and reload it: `docker compose exec caddy caddy reload --config
+   /etc/caddy/Caddyfile`, or `nginx -t && nginx -s reload`.
+3. To work meanwhile, skip the proxy: `compose.yaml` publishes the server on `127.0.0.1:8080` of
+   the host only, so `ssh -L 8080:127.0.0.1:8080 <host>` and `http://localhost:8080` on your own
+   computer reach it directly. Browsers treat `localhost` as secure, so the sign-in cookie works.
+
+Keep a second allowed address (a VPN or a fixed office address), so one change of address is not
+a lock-out, and test a change from an allowed and from a refused address before you close your
+session on the host.
+
 ### Webhooks from payment providers
 
 A payment provider (Stripe) tells the server about a payment by calling an address of the
@@ -486,6 +602,7 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Server admin → Updates and backups, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
 | `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Server admin → Updates and backups) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
 | `capacity_report_dir` | `-capacity-report-dir`, `TASKTO_CAPACITY_REPORT_DIR` | The directory where the host's collector writes `report.json`, which Server admin → Capacity reads for the update archives, their filesystem and Docker's images, an absolute path. The server only reads it, and only a regular file owned by root, at most 4096 bytes, never through a link ([capacity report](#capacity-report)). The Compose install sets it to the read-only `/capacity-report` mount; empty, those figures say they are not measured. |
+| `audit_log_stdout` | `-audit-log-stdout`, `TASKTO_AUDIT_LOG_STDOUT` | Also writes every audit event to the server's standard output as one JSON line, with the fields of the [audit export](audit.md#exporting-the-log) and nothing more, for a log shipper ([audit.md](audit.md#forwarding-to-a-siem)). Off by default; read at start, never changed from the settings screen. |
 
 **The password comes from a file, or is saved on the server.** A password file is read when the
 server starts, kept only in memory, and is never logged, never returned by the API (the settings
@@ -842,7 +959,7 @@ had not finished when the server stopped is resumed when it starts again (files 
 model chosen by the host or left at its default is downloaded on first use, as before. A model with no build
 for the server's platform can be chosen and is listed as unavailable, with the platform.
 
-**Lowering a retention does remove data, so it asks first.** (A shorter `session_lifetime` or `session_idle_timeout` asks the same way and ends sessions instead: [Session lifetime and idle timeout](#session-lifetime-and-idle-timeout).) A shorter `audit_retention`,
+**Lowering a retention does remove data, so it asks first.** (A shorter `session_lifetime` or `session_idle_timeout` asks the same way and ends sessions instead: [Session lifetime and idle timeout](#session-lifetime-and-idle-timeout); a shorter `access_token_max_days` ends access tokens: [Access token lifetime](#access-token-lifetime).) A shorter `audit_retention`,
 `app_deleted_retention` or `account_deletion_days` (`off` is the longest; a clear counts by its default)
 is saved only with the receipt of a preview of that exact change
 ([`POST …/server-settings/impact`](api.md#post-apiworkspacesworkspaceserver-settingsimpact)), which says how
@@ -1405,6 +1522,20 @@ A refused session's cookie is inert and the person signs in again. Connections t
 **How precise the idle timeout is.** The server does not write to the database on every request: a session's last use is recorded on a request at least a minute after the one before. A session is therefore ended up to a minute earlier than the timeout counted from its last request, and the smallest timeout is 15 minutes. The lifetime is exact.
 
 **Lowering either value ends sessions, so it asks first**, as the retentions do: the screen shows how many sessions the change would end (a count, never a name) and Shorten and save sends the preview's receipt with the save ([api.md](api.md#shorter-retentions-and-sessions)). The server counts again when it saves and refuses a receipt for another change, another operator, a value that changed since, or a count that has grown (`server_setting_confirmation_required`). Raising a value, or turning the idle timeout off, needs none. The sessions the change ends are deleted in the same transaction as the save, and the change is recorded as the audit event `session_policy_changed` with the old and the new value ([audit.md](audit.md)).
+
+## Access token lifetime
+
+An access token has the expiry its owner gave it, or none. The operator can cap that for the whole server, in Server admin → Sign-in or with the host's setting (`-access-token-max-days`, [configuration.md](configuration.md)): `access_token_max_days`, from 1 to 365, or `off` (the default, and today's behaviour).
+
+While it is set:
+
+- **Making a token** with no expiry, or one later than the cap from now, is refused with `400` `token_expiry_over_limit` (and the cap in days). The server never shortens an expiry to fit: the person chooses a shorter one. This holds for every way a token is made, an assistant's approval over OAuth included (it asks for 30 days, so a cap under 30 days refuses it).
+- **Using a token** older than the cap, counted from its creation, is refused with `401` `token_invalid` on the API and on `/mcp`, whatever expiry it was given. A token within the cap works as before.
+- The web app's token form offers only the expiries within the cap and says what the limit is.
+
+A token the cap has ended is not a session and not an expiry the owner chose: it is gone, and the owner makes a new one. Raising or removing the cap never brings an ended token back: every save of `access_token_max_days` also deletes, in the same transaction, the tokens past the shortest of the old and the new cap, so a token the old cap already refused is deleted at the moment it could have come back, with no receipt (it was already dead, and the preview of a shorter cap counts it with the rest). While a cap is set, a token past it is not listed, and making a token deletes the ones past the cap first so they never use up the member's limit. A host that changes the setting by restarting with another value (a pinned setting) does not pass through a save: lowering it that way refuses the older tokens at once, but they come back if the next restart raises or removes it, so change a pinned cap through a save when old tokens matter.
+
+**Lowering the cap ends tokens, so it asks first**, as the retentions and the session policy do: the screen shows how many tokens the change would end (a count, never a name or an owner), and Shorten and save sends the preview's receipt with the save ([api.md](api.md#shorter-retentions-and-sessions)). Setting a cap from `off` counts as lowering it. The server counts again when it saves and refuses a receipt for another change, another operator, a value that changed since, or a count that has grown (`server_setting_confirmation_required`). Raising the cap, or turning it off, needs none. The tokens it ends are deleted in the same transaction as the save, and the change is recorded as the audit event `server_setting_changed` with the old and the new value ([audit.md](audit.md)); the tokens' owners are not notified, and a person's own sessions are not affected.
 
 ## Deleted records of apps
 

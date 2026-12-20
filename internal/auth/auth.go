@@ -26,6 +26,7 @@ type Options struct {
 	InsecureCookies      bool
 	SessionTTL           time.Duration
 	SessionIdleTimeout   time.Duration
+	AccessTokenMaxAge    time.Duration
 	InviteTTL            time.Duration
 	ResetTTL             time.Duration
 	AccountDeletionGrace time.Duration
@@ -67,7 +68,9 @@ type Service struct {
 	grace     atomic.Int64
 	lifetime  atomic.Int64
 	idle      atomic.Int64
-	graceRead atomic.Pointer[retention.GraceReader]
+
+	tokenMaxAge atomic.Int64
+	graceRead   atomic.Pointer[retention.GraceReader]
 
 	afterCreationCheck func()
 
@@ -165,6 +168,7 @@ func New(sqlDB *sql.DB, opts Options) *Service {
 	s.SetWorkspaceCreation(opts.WorkspaceCreation)
 	s.SetAccountDeletionGrace(opts.AccountDeletionGrace)
 	s.SetSessionPolicy(SessionPolicy{Lifetime: opts.SessionTTL, Idle: opts.SessionIdleTimeout})
+	s.SetAccessTokenMaxAge(opts.AccessTokenMaxAge)
 	if opts.SetupToken != "" {
 		sum := sha256.Sum256([]byte(opts.SetupToken))
 		s.setupHash = sum[:]

@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strconv"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 var ParseStatForTest = parseStat
@@ -43,3 +45,16 @@ func init() {
 
 var DialTerminalForTest = dialTerminal
 var ServeTerminalForTest = (*Worker).serveTerminal
+
+func MasterSizeForTest(t *Terminal) (TerminalSize, error) {
+	var size TerminalSize
+	err := terminalFD(t.master, func(fd int) error {
+		ws, err := unix.IoctlGetWinsize(fd, unix.TIOCGWINSZ)
+		if err != nil {
+			return err
+		}
+		size = TerminalSize{Cols: ws.Col, Rows: ws.Row}
+		return nil
+	})
+	return size, err
+}

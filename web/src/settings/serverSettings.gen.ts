@@ -22,6 +22,7 @@ export const SETTING_NAMES = [
   'account_deletion_days',
   'session_lifetime',
   'session_idle_timeout',
+  'access_token_max_days',
   'kb_max_file_size',
   'kb_large_file_size',
   'kb_max_repo_size',
@@ -71,6 +72,7 @@ export const SETTING_NAMES = [
   'update_request_dir',
   'capacity_report_dir',
   'insecure_cookies',
+  'audit_log_stdout',
   'config',
 ] as const
 
@@ -90,6 +92,7 @@ export const SETTING_GROUP_OF: Readonly<Record<(typeof SETTING_NAMES)[number], (
   account_deletion_days: 'signin',
   session_lifetime: 'signin',
   session_idle_timeout: 'signin',
+  access_token_max_days: 'signin',
   kb_max_file_size: 'retention',
   kb_large_file_size: 'retention',
   kb_max_repo_size: 'retention',
@@ -139,6 +142,7 @@ export const SETTING_GROUP_OF: Readonly<Record<(typeof SETTING_NAMES)[number], (
   update_request_dir: 'setup',
   capacity_report_dir: 'setup',
   insecure_cookies: 'setup',
+  audit_log_stdout: 'setup',
   config: 'setup',
 }
 
@@ -157,6 +161,7 @@ export const SCREEN_SETTING_NAMES: readonly (typeof SETTING_NAMES)[number][] = [
   'account_deletion_days',
   'session_lifetime',
   'session_idle_timeout',
+  'access_token_max_days',
   'kb_max_file_size',
   'kb_large_file_size',
   'kb_max_repo_size',
@@ -206,5 +211,6 @@ export const SCREEN_SETTING_NAMES: readonly (typeof SETTING_NAMES)[number][] = [
   'update_request_dir',
   'capacity_report_dir',
   'insecure_cookies',
+  'audit_log_stdout',
   'config',
 ]

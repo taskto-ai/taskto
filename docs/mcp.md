@@ -37,7 +37,9 @@ a file you commit:
 export TASKTO_TOKEN='ttp_…'
 ```
 
-`expires_at` is optional. `GET /api/workspaces/1/tokens` lists your tokens with when each
+`expires_at` is optional, unless the operator has set a cap on token lifetime
+([install.md](install.md#access-token-lifetime)): then it is required, no more than that many days ahead, and the
+token stops working at the cap from its creation however it was made. `GET /api/workspaces/1/tokens` lists your tokens with when each
 was last used, and `DELETE /api/workspaces/1/tokens/{id}` revokes one at once. Leaving the
 workspace ends your tokens there. See [api.md](api.md#tokens).
 

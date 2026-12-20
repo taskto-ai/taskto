@@ -87,7 +87,7 @@ func refuseTokens(next http.HandlerFunc) http.Handler {
 }
 
 const liveToken = `FROM access_tokens t JOIN users u ON u.id = t.user_id
-		WHERE (t.expires_at IS NULL OR t.expires_at > ?)
+		WHERE (t.expires_at IS NULL OR t.expires_at > ?) AND t.created_at > ?
 		  AND u.disabled_at IS NULL
 		  AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = t.workspace_id AND m.user_id = t.user_id)`
 
@@ -95,7 +95,7 @@ func (s *Service) CanReadConversations(ctx context.Context, user int64, t Token)
 	var allowed bool
 	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 `+liveToken+`
 		AND t.id = ? AND t.workspace_id = ? AND t.user_id = ? AND t.scope_revision = ? AND t.read_conversations = 1)`,
-		stamp(s.now()), t.ID, t.WorkspaceID, user, t.ScopeRevision).Scan(&allowed)
+		append(s.liveTokenArgs(s.now()), t.ID, t.WorkspaceID, user, t.ScopeRevision)...).Scan(&allowed)
 	return allowed, err
 }
 
@@ -118,7 +118,7 @@ func (s *Service) LookupToken(ctx context.Context, raw string) (User, Token, err
 	err := s.db.QueryRowContext(ctx, `
 		SELECT t.id, t.workspace_id, t.name, t.created_at, t.expires_at, t.last_used_at, t.read_conversations, t.audit_read, t.scope_revision, t.assistant, u.id, u.email, u.name
 		`+liveToken+` AND t.token_hash = ?`,
-		stamp(now), hashToken(raw)).
+		append(s.liveTokenArgs(now), hashToken(raw))...).
 		Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.ReadConversations, &t.AuditRead, &t.ScopeRevision, &t.Assistant, &u.ID, &u.Email, &u.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, Token{}, ErrTokenInvalid
@@ -207,7 +207,7 @@ func (s *Service) handleTokens(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string][]Token{"tokens": tokens})
+	writeJSON(w, http.StatusOK, TokenList{Tokens: tokens, MaxDays: s.tokenMaxDays()})
 }
 
 func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
@@ -252,6 +252,11 @@ func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func tokenCreationError(w http.ResponseWriter, r *http.Request, err error) {
+	var over tokenOverLimit
+	if errors.As(err, &over) {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeTokenExpiryOverLimit, err.Error(), apierr.Params{"max_days": over.days})
+		return
+	}
 	if errors.Is(err, errAuditReadAdmin) {
 		apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, err.Error())
 		return
@@ -268,6 +273,11 @@ func tokenCreationError(w http.ResponseWriter, r *http.Request, err error) {
 		serverError(w, r, err)
 		return
 	}
+}
+
+type TokenList struct {
+	Tokens  []Token `json:"tokens"`
+	MaxDays *int64  `json:"max_days"`
 }
 
 type TokenCreated struct {
@@ -312,7 +322,11 @@ func (s *Service) createToken(ctx context.Context, workspaceID, userID int64, na
 }
 
 func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, name string, expires *string, readConversations, auditRead bool, grant *AssistantGrant, token string) (Token, string, error) {
-	t := Token{Assistant: grant, WorkspaceID: workspaceID, Name: name, CreatedAt: stamp(s.now()), ExpiresAt: expires,
+	now := s.now()
+	if err := s.checkTokenExpiry(expires, now); err != nil {
+		return Token{}, "", err
+	}
+	t := Token{Assistant: grant, WorkspaceID: workspaceID, Name: name, CreatedAt: stamp(now), ExpiresAt: expires,
 		ReadConversations: readConversations, AuditRead: auditRead, ScopeRevision: newPublicID()}
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		if err := grant.authorize(ctx, tx, workspaceID, userID); err != nil {
@@ -327,6 +341,9 @@ func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, nam
 			if !admin {
 				return errAuditReadAdmin
 			}
+		}
+		if err := EndAccessTokensOutside(ctx, tx, []time.Duration{s.accessTokenMaxAge()}, now); err != nil {
+			return err
 		}
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM access_tokens WHERE workspace_id = ? AND user_id = ?`,
@@ -362,7 +379,7 @@ func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, nam
 func (s *Service) tokensOf(ctx context.Context, workspaceID, userID int64) ([]Token, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, workspace_id, name, created_at, expires_at, last_used_at, read_conversations, audit_read, scope_revision, assistant
-		FROM access_tokens WHERE workspace_id = ? AND user_id = ? ORDER BY id`, workspaceID, userID)
+		FROM access_tokens WHERE workspace_id = ? AND user_id = ? AND created_at > ? ORDER BY id`, workspaceID, userID, s.liveTokenArgs(s.now())[1])
 	if err != nil {
 		return nil, err
 	}

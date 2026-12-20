@@ -71,6 +71,7 @@
     "session_not_found": "Session not found: it may have been signed out already.",
     "session_current": "That is the session you are using: sign out instead.",
     "token_expiry_invalid": "The expiry must be a time in the future.",
+    "token_expiry_over_limit": "This server limits how long an access token may last: choose an expiry within its {max_days}-day limit.",
     "too_many_tokens": "You can have at most {max} access tokens in a workspace: revoke one first.",
     "agent_profile_name_invalid": "Start with a lowercase letter. Use 2 to 40 lowercase letters, digits or hyphens.",
     "agent_profile_name_taken": "An agent here already uses this short name.",
@@ -814,6 +815,6 @@
     "legal_hold_space_changed": "This isn’t the shared space you meant: it was removed and its number was used again. Reload the list and try again.",
     "legal_hold_released": "This legal hold was released already.",
     "legal_hold_limit": "A workspace keeps at most 200 legal holds in force. Release one first.",
-    "legal_hold_space_held": "This space is under a legal hold, so a field’s values can’t be erased until the hold is released."
+    "legal_hold_in_force": "A legal hold is in force on this shared space, so what it holds can’t be removed or erased, such as old versions, unversioned files and a record collection’s field values. Ask a workspace admin to release the hold first."
   }
 }

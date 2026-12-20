@@ -1,8 +1,9 @@
 import { type FormEvent, useState } from 'react'
-import { api, type Member, type Space, type SpaceMember, ws } from '../api'
+import { type AgentPolicy, agentPolicyPath, api, type Member, type Space, type SpaceMember, ws } from '../api'
 import type { SpaceAccessRequest, SpaceAccessRequestList } from '../api.gen'
 import { type T, useT } from '../i18n'
 import { useLoad } from '../load'
+import { Link, routePath } from '../router'
 import { sameSession } from '../session'
 import { Avatar } from '../ui/Avatar'
 import { Badge } from '../ui/Badge'
@@ -39,6 +40,7 @@ export function SpacesTab({ workspace }: { workspace: number }) {
     () => api<SpaceAccessRequestList>(`${ws(workspace)}/space-access-requests`).then((r) => r.requests),
     [workspace],
   )
+  const policy = useLoad(() => api<AgentPolicy>(agentPolicyPath(workspace)), [workspace])
   const [open, setOpen] = useState<number | null>(null)
   const space = spaces.data?.find((s) => s.id === open)
   const t = useT()
@@ -97,6 +99,7 @@ export function SpacesTab({ workspace }: { workspace: number }) {
             base={base}
             workspace={workspace}
             space={space}
+            agentsDenied={policy.data?.denied_spaces.some((denied) => denied.id === space.id) === true}
             requests={requests.data?.filter((r) => r.space_id === space.id) ?? []}
             onChange={() => {
               spaces.reload()
@@ -145,12 +148,14 @@ function SpaceSettings({
   base,
   workspace,
   space,
+  agentsDenied,
   requests,
   onChange,
 }: {
   base: string
   workspace: number
   space: Space
+  agentsDenied: boolean
   requests: SpaceAccessRequest[]
   onChange: () => void
 }) {
@@ -183,6 +188,14 @@ function SpaceSettings({
     <div className="settings-panel-body">
       <p className="settings-muted">{t('settings.spaces.manageHelp')}</p>
       {space.archived_at && <Notice tone="neutral">{t('settings.spaces.archivedHelp')}</Notice>}
+      {agentsDenied && (
+        <p className="settings-muted">
+          {t('settings.spaces.agentsDenied')}{' '}
+          <Link href={routePath({ workspace, section: 'admin', item: 'agent-policy' })}>
+            {t('settings.spaces.agentsDeniedLink')}
+          </Link>
+        </p>
+      )}
       <form className="settings-form" onSubmit={rename}>
         <div className="settings-form-row">
           <Field label={t('settings.spaces.name')} required>
