@@ -3,7 +3,6 @@ package server
 import (
 	"fmt"
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -104,7 +103,7 @@ func TestAnAdminSetsAndClearsCapsAuditedAndSeesOnlyTheirWorkspace(t *testing.T) 
 	if err := s.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'usage_budget_changed' ORDER BY id DESC LIMIT 1`).Scan(&details); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(details, "1.5") {
+	if held := decodedDetails(t, details); holdsValue(held, "1.5") || holdsKey(held, "amount") {
 		t.Fatalf("the audit row holds the amount: %s", details)
 	}
 
@@ -211,7 +210,7 @@ func TestAnAdminExemptsAPersonFromTheDefaultCapAndItIsAudited(t *testing.T) {
 	if err := s.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'usage_budget_changed' ORDER BY id DESC LIMIT 1`).Scan(&details); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(details, `"unlimited":true`) || strings.Contains(details, "5") {
+	if held := decodedDetails(t, details); held["unlimited"] != true || holdsValue(held, "5") || holdsKey(held, "amount") {
 		t.Fatalf("details = %s", details)
 	}
 	code, mine := s.browser(s.bob.cookie, http.MethodGet, s.budgetsPath(s.one, "/me"), nil)
