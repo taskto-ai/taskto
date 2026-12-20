@@ -9177,7 +9177,7 @@ dropped after), then the workspace's directory, and then, in one transaction, re
 moves the request to `purged` (with `purged_at`) and deletes the workspace row (only if no space of the workspace is left: one
 made by a request that was in flight when the deletion was requested is purged by the next pass first), whose cascade removes the rest of what the
 workspace owned: members' memberships (not their accounts), invitations, policies, integrations and their sealed secrets,
-budgets, prices, usage, SCIM and directory settings, the legal holds' ledger and the workspace's own audit events. The ledger
+budgets, prices, usage, SCIM and directory settings, the legal holds' ledger, the workspace's own audit retention window and the workspace's own audit events. The ledger
 row stays, `purged`. A crash or a failure in any step resumes: each batch is idempotent and the job tries again. Members'
 accounts, their sessions, other workspaces and the setup workspace's audit log (which holds the event) are untouched.
 
