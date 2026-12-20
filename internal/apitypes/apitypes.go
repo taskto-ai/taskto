@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/apps"
+	"taskto.ai/taskto/internal/auditretention"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/boards"
@@ -354,6 +355,8 @@ func Roots() []Root {
 		root[workspacedeletion.Deletion]("WorkspaceDeletion"),
 		root[spaceretention.Window]("SpaceRetention"),
 		root[spaceretention.Preview]("SpaceRetentionPreview"),
+		root[auditretention.Window]("AuditRetention"),
+		root[auditretention.Preview]("AuditRetentionPreview"),
 		root[uploadscan.Setting]("UploadScanSetting"),
 	}
 }

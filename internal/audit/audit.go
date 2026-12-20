@@ -275,9 +275,40 @@ const pruneBatch = 5000
 
 const heldEvent = retention.AuditEventHeld
 
+const inForceEvent = retention.AuditEventInForce
+
 func CountBefore(ctx context.Context, q retention.Counter, cutoff time.Time) (int64, error) {
 	var n int64
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events e WHERE e.at < ? AND NOT `+heldEvent, retention.Stamp(cutoff)).Scan(&n)
+	return n, err
+}
+
+func CountExpired(ctx context.Context, q retention.Counter, cutoffs retention.WorkspaceCutoffs) (int64, error) {
+	var total int64
+	for _, part := range cutoffs.Parts() {
+		where, args := part.Where()
+		var n int64
+		if err := q.QueryRowContext(ctx, countExpiredSQL(where), args...).Scan(&n); err != nil {
+			return 0, err
+		}
+		total += n
+	}
+	return total, nil
+}
+
+func countExpiredSQL(where string) string {
+	return `SELECT count(*) FROM audit_events e WHERE ` + where + ` AND NOT ` + inForceEvent
+}
+
+func deleteExpiredSQL(where string) string {
+	return `DELETE FROM audit_events WHERE id IN
+		(SELECT e.id FROM audit_events e WHERE ` + where + ` AND NOT ` + heldEvent + ` LIMIT ?)`
+}
+
+func CountWorkspaceBefore(ctx context.Context, q retention.Counter, workspace int64, cutoff time.Time) (int64, error) {
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events e WHERE e.workspace_id = ? AND e.at < ? AND NOT `+retention.AuditEventExempt+` AND NOT `+inForceEvent,
+		workspace, retention.Stamp(cutoff)).Scan(&n)
 	return n, err
 }
 
@@ -292,6 +323,15 @@ func Sweep(ctx context.Context, db *sql.DB, policy retention.Policy, now time.Ti
 	}
 }
 
+func deletePart(ctx context.Context, tx *sql.Tx, part retention.AuditPart, limit int64) (int64, error) {
+	where, args := part.Where()
+	res, err := tx.ExecContext(ctx, deleteExpiredSQL(where), append(args, limit)...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 func sweepBatch(ctx context.Context, db *sql.DB, policy retention.Policy, now time.Time) (int64, bool, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -299,21 +339,36 @@ func sweepBatch(ctx context.Context, db *sql.DB, policy retention.Policy, now ti
 	}
 	defer func() { _ = tx.Rollback() }()
 	decision, err := policy(ctx, tx)
-	if err != nil || decision.Off() {
+	if err != nil {
 		return 0, true, err
 	}
-	res, err := tx.ExecContext(ctx, `DELETE FROM audit_events WHERE id IN
-		(SELECT e.id FROM audit_events e WHERE e.at < ? AND NOT `+heldEvent+` LIMIT ?)`, retention.Stamp(decision.Cutoff(now)), pruneBatch)
+	windows, err := retention.WorkspaceWindows(ctx, tx)
 	if err != nil {
 		return 0, false, err
 	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return 0, false, err
+	cutoffs := retention.ResolveWorkspaces(decision, windows, now)
+	if cutoffs.None() {
+		return 0, true, nil
 	}
-	done := n < pruneBatch
+	var n int64
+	done := true
+	for _, part := range cutoffs.Parts() {
+		limit := pruneBatch - n
+		removed, err := deletePart(ctx, tx, part, limit)
+		if err != nil {
+			return 0, false, err
+		}
+		n += removed
+		if removed >= limit {
+			done = false
+			break
+		}
+	}
 	if done {
 		if err := decision.End(ctx, tx, now); err != nil {
+			return 0, false, err
+		}
+		if err := cutoffs.End(ctx, tx, now); err != nil {
 			return 0, false, err
 		}
 		if err := retention.EndReleases(ctx, tx, retention.KindAuditHold, now); err != nil {

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react'
 import {
+  ACCESS_LOST,
+  type AccessLostScope,
   api,
   forAccount,
   ME_CHANGED,
+  ME_STALE,
   type Me,
   type NameChange,
   newestNameStamp,
@@ -156,12 +159,20 @@ export function useRoleRefresh(me: Me, onMe?: (me: Me) => void): StartWorkspace 
       again = true
       admit(sameSession())
     }
+    const lost = (e: Event) => {
+      const scope = (e as CustomEvent<AccessLostScope | null>).detail
+      if (scope?.workspace !== undefined && scope.space === undefined) renamed()
+    }
     window.addEventListener(WORKSPACE_RENAMED, renamed)
+    window.addEventListener(ME_STALE, renamed)
+    window.addEventListener(ACCESS_LOST, lost)
     window.addEventListener(WORKSPACE_REFUSED, refused)
     window.addEventListener(ME_CHANGED, changed)
     return () => {
       alive = false
       window.removeEventListener(WORKSPACE_RENAMED, renamed)
+      window.removeEventListener(ME_STALE, renamed)
+      window.removeEventListener(ACCESS_LOST, lost)
       window.removeEventListener(WORKSPACE_REFUSED, refused)
       window.removeEventListener(ME_CHANGED, changed)
       for (const done of idle.splice(0)) done()

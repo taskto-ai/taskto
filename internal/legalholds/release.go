@@ -83,14 +83,23 @@ func (s *Service) Preview(ctx context.Context, workspace, actor, id int64) (Rele
 func (s *Service) counts(ctx context.Context, q retention.Querier, workspace int64, h Hold, now time.Time) (Counts, time.Time, error) {
 	switch h.Kind {
 	case KindAuditRange:
-		cutoff, ok, err := s.cutoff(ctx, q, h, now)
-		if err != nil || !ok {
+		cutoffs, err := s.auditCutoffs(ctx, q, workspace, now)
+		if err != nil {
 			return Counts{}, time.Time{}, err
+		}
+		cutoff, ok := cutoffs.ForWorkspace(workspace)
+		if !ok {
+			return Counts{}, time.Time{}, nil
+		}
+		var exempt any
+		if server, on := cutoffs.ServerCutoff(); on {
+			exempt = retention.Stamp(server)
 		}
 		var n int64
 		err = q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events e
-			WHERE e.workspace_id = ? AND e.at >= ? AND (? IS NULL OR e.at < ?) AND e.at < ? AND NOT `+retention.AuditEventInForceExcept,
-			workspace, *h.From, h.To, h.To, retention.Stamp(cutoff), h.ID).Scan(&n)
+			WHERE e.workspace_id = ? AND e.at >= ? AND (? IS NULL OR e.at < ?) AND e.at < ?
+			AND (NOT `+retention.AuditEventExempt+` OR e.at < ?) AND NOT `+retention.AuditEventInForceExcept,
+			workspace, *h.From, h.To, h.To, retention.Stamp(cutoff), exempt, h.ID).Scan(&n)
 		return Counts{AuditEvents: n}, cutoff, err
 	case KindSpace:
 		var out Counts
@@ -102,7 +111,7 @@ func (s *Service) counts(ctx context.Context, q retention.Querier, workspace int
 		if err != nil {
 			return Counts{}, time.Time{}, err
 		}
-		cutoff, ok, err := s.cutoff(ctx, q, h, now)
+		cutoff, ok, err := s.cutoff(ctx, q, workspace, h, now)
 		if err != nil || !ok {
 			return out, time.Time{}, err
 		}
@@ -115,23 +124,37 @@ func (s *Service) counts(ctx context.Context, q retention.Querier, workspace int
 	return Counts{}, time.Time{}, nil
 }
 
-func (s *Service) cutoff(ctx context.Context, q retention.Querier, h Hold, now time.Time) (time.Time, bool, error) {
-	policy := s.sweeps.Audit
-	if h.Kind == KindSpace {
-		policy = s.sweeps.Apps
+func (s *Service) auditCutoffs(ctx context.Context, q retention.Querier, workspace int64, now time.Time) (retention.WorkspaceCutoffs, error) {
+	if s.sweeps.Audit == nil {
+		return retention.WorkspaceCutoffs{}, errors.New("legal holds: the retention of what a hold covers is not wired")
 	}
+	decision, err := s.sweeps.Audit(ctx, q)
+	if err != nil {
+		return retention.WorkspaceCutoffs{}, err
+	}
+	windows, err := retention.WorkspaceWindows(ctx, q)
+	if err != nil {
+		return retention.WorkspaceCutoffs{}, err
+	}
+	return retention.ResolveWorkspaces(decision, windows, now), nil
+}
+
+func (s *Service) cutoff(ctx context.Context, q retention.Querier, workspace int64, h Hold, now time.Time) (time.Time, bool, error) {
+	if h.Kind != KindSpace {
+		cutoffs, err := s.auditCutoffs(ctx, q, workspace, now)
+		if err != nil {
+			return time.Time{}, false, err
+		}
+		at, ok := cutoffs.ForWorkspace(workspace)
+		return at, ok, nil
+	}
+	policy := s.sweeps.Apps
 	if policy == nil {
 		return time.Time{}, false, errors.New("legal holds: the retention of what a hold covers is not wired")
 	}
 	decision, err := policy(ctx, q)
 	if err != nil {
 		return time.Time{}, false, err
-	}
-	if h.Kind != KindSpace {
-		if decision.Off() {
-			return time.Time{}, false, nil
-		}
-		return decision.Cutoff(now), true, nil
 	}
 	windows, err := retention.SpaceWindows(ctx, q)
 	if err != nil {

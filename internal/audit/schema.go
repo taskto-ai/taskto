@@ -323,6 +323,8 @@ var schemas = map[string]map[string]kind{
 
 	SpaceRetentionChanged: {"keep_days": number, "cleared": boolean, "server_shortened": boolean},
 
+	AuditRetentionChanged: {"keep_days": number, "cleared": boolean, "server_shortened": boolean},
+
 	SpaceDeletionRequested: {"purge_days": number},
 	SpaceDeletionCancelled: {},
 	SpaceDeleted: {"boards": number, "apps": number, "collections": number, "skills": number, "pins": number,

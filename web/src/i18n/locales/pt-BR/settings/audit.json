@@ -204,7 +204,8 @@
         "workspace_deletion_requested": "Exclusão do espaço de trabalho solicitada",
         "workspace_deletion_cancelled": "Exclusão do espaço de trabalho cancelada",
         "workspace_purged": "Espaço de trabalho excluído",
-        "space_retention_changed": "Retenção do espaço alterada"
+        "space_retention_changed": "Retenção do espaço alterada",
+        "audit_retention_changed": "Retenção da auditoria alterada"
       },
       "targets": {
         "user": "Membro",

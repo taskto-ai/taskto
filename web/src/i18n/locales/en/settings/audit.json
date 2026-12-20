@@ -203,7 +203,8 @@
         "workspace_deletion_requested": "Workspace deletion requested",
         "workspace_deletion_cancelled": "Workspace deletion cancelled",
         "workspace_purged": "Workspace deleted",
-        "space_retention_changed": "Space retention changed"
+        "space_retention_changed": "Space retention changed",
+        "audit_retention_changed": "Audit retention changed"
       },
       "targets": {
         "user": "Member",

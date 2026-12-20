@@ -1,14 +1,41 @@
 {
   "settings": {
     "workspaceDirectory": {
-      "intro": "Cada espaço de trabalho do servidor, com o número de membros e de espaços compartilhados.",
+      "intro": "Cada espaço de trabalho do servidor, com os totais e qualquer exclusão solicitada.",
       "refresh": "Atualizar",
       "caption": "Espaços de trabalho deste servidor",
       "empty": "Este servidor não tem espaços de trabalho.",
       "name": "Espaço de trabalho",
       "created": "Criado em",
       "members": "Membros",
-      "sharedSpaces": "Espaços compartilhados"
+      "sharedSpaces": "Espaços compartilhados",
+      "status": "Situação",
+      "active": "Ativo",
+      "actions": "Ações",
+      "delete": "Excluir",
+      "deleteFor": "Excluir {name}",
+      "cancelFor": "Cancelar exclusão de {name}",
+      "deletion": {
+        "suspended": "Suspenso: exclusão solicitada",
+        "purging": "Sendo excluído",
+        "purgeAfter": "Pode ser excluído a partir de {date}.",
+        "requestedBy": "Solicitado por {name} em {date}.",
+        "requestedByUnknown": "Não foi possível carregar quem fez o pedido.",
+        "title": "Excluir {name}?",
+        "warning": "Excluir um espaço de trabalho remove tudo o que há nele para sempre, depois do prazo de carência: espaços, documentos, quadros, apps, conversas e o acesso dos membros. Depois disso não há como desfazer.",
+        "suspendedAtOnce": "O espaço de trabalho é suspenso na hora: os membros são recusados, os tokens de acesso deixam de funcionar e os agentes, as rotinas e os agendamentos ficam retidos.",
+        "afterGrace": "Ele só é excluído depois do prazo de carência definido neste servidor. Até lá você pode cancelar e restaurá-lo.",
+        "legalHold": "Uma retenção legal em vigor no espaço de trabalho recusa a exclusão.",
+        "typeName": "Digite o nome do espaço de trabalho, {name}, para confirmar",
+        "confirm": "Excluir espaço de trabalho",
+        "requested": "Exclusão de {name} solicitada. O espaço de trabalho está suspenso.",
+        "cancel": "Cancelar exclusão",
+        "cancelTitle": "Cancelar a exclusão de {name}?",
+        "cancelBody": "O espaço de trabalho volta como estava antes do pedido: os membros entram de novo e o que estava retido volta a rodar.",
+        "cancelConfirm": "Cancelar exclusão",
+        "keepRequest": "Manter o pedido",
+        "cancelled": "Exclusão de {name} cancelada. O espaço de trabalho foi restaurado."
+      }
     }
   }
 }
