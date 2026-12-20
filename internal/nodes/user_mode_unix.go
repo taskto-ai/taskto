@@ -221,7 +221,7 @@ func unpairUserOn(host userHost, out func(string)) error {
 	}
 	defer release()
 	credentials := gateCredentials{dir}
-	unlock, err := credentials.lock()
+	unlock, err := lockWithin(context.Background(), credentials, pairLockWait)
 	if err != nil {
 		return err
 	}

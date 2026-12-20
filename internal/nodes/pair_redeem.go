@@ -165,8 +165,27 @@ func validPairCredential(credential string) bool {
 	return err == nil
 }
 
+var pairLockWait = 5 * time.Second
+
+const pairLockRetry = 20 * time.Millisecond
+
+func lockWithin(ctx context.Context, state credentialStore, wait time.Duration) (func(), error) {
+	deadline := time.Now().Add(wait)
+	for {
+		unlock, err := state.lock()
+		if !errors.Is(err, errGatePairBusy) || !time.Now().Before(deadline) {
+			return unlock, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(pairLockRetry):
+		}
+	}
+}
+
 func redeemAndKeep(ctx context.Context, state credentialStore, req pairRequest, redeem func(context.Context, pairRequest) (pairedNode, error)) (pairStatus, string) {
-	unlock, err := state.lock()
+	unlock, err := lockWithin(ctx, state, pairLockWait)
 	if errors.Is(err, errGatePairBusy) {
 		return pairBusy, ""
 	}
