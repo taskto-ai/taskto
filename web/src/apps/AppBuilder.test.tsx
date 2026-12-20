@@ -222,7 +222,7 @@ test('a new app starts in the personal space unless a shared one is chosen, and 
   expect(screen.queryByRole('radio')).toBeNull()
   expect((screen.getByRole('button', { name: 'Start building' }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.change(what, { target: { value: 'An expense tracker' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Start building' }))
+  await startBuilding()
 
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
   const content = sentToAgent(calls)
@@ -255,7 +255,7 @@ test('starting a build keeps the place’s title: the start screen hands it to t
   )
   fireEvent.change(await screen.findByLabelText('What should the app do?'), { target: { value: 'An expense tracker' } })
   expect(titles.at(-1)).toBe('Build an app')
-  fireEvent.click(screen.getByRole('button', { name: 'Start building' }))
+  await startBuilding()
   await screen.findByRole('region', { name: 'Build' })
   expect(window.location.pathname).toBe('/w/1/apps/build-9')
   expect(titles.at(-1)).toBe('Build an app')
@@ -274,7 +274,7 @@ test('a shared space is chosen explicitly', async () => {
   fireEvent.change(await screen.findByLabelText('What should the app do?'), { target: { value: 'A team roster' } })
   fireEvent.click(await screen.findByRole('radio', { name: 'In a shared space' }))
   fireEvent.change(screen.getByLabelText('Shared space'), { target: { value: '3' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Start building' }))
+  await startBuilding()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
   expect(sentToAgent(calls)).toContain('the shared space “Team” (space id 3)')
   expect(JSON.parse(window.localStorage.getItem(SESSION) ?? '{}')).toEqual({
@@ -636,7 +636,7 @@ test('building in a conversation that has saved other apps opens the builder, an
   const calls = fakeFetch(route)
   render(<Routed />)
   fireEvent.change(await screen.findByLabelText('What should the app do?'), { target: { value: 'A better tracker' } })
-  fireEvent.click(await screen.findByRole('button', { name: 'Start building' }))
+  await startBuilding()
 
   await waitFor(() => expect(streams.sources).toHaveLength(1))
   expect(window.location.pathname).toBe('/w/1/apps/build-9')
@@ -684,7 +684,7 @@ test('a browser that keeps nothing still opens the new build', async () => {
   try {
     render(<Routed />)
     fireEvent.change(await screen.findByLabelText('What should the app do?'), { target: { value: 'A tracker' } })
-    fireEvent.click(await screen.findByRole('button', { name: 'Start building' }))
+    await startBuilding()
     await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
     await screen.findByRole('radiogroup', SWITCH)
     expect(screen.queryByLabelText('What should the app do?')).toBeNull()
@@ -919,10 +919,16 @@ test('on a phone a shared space is chosen with the select, then the shared space
   fireEvent.change(await screen.findByLabelText('What should the app do?'), { target: { value: 'A team roster' } })
   fireEvent.change(screen.getByRole('combobox', { name: 'Where should it live?' }), { target: { value: 'shared' } })
   expect((screen.getByLabelText('Shared space') as HTMLSelectElement).value).toBe('3')
-  fireEvent.click(screen.getByRole('button', { name: 'Start building' }))
+  await startBuilding()
   await waitFor(() => expect(window.location.pathname).toBe('/w/1/apps/build-9'))
   expect(sentToAgent(calls)).toContain('the shared space “Team” (space id 3)')
 })
+
+async function startBuilding() {
+  const button = await screen.findByRole('button', { name: 'Start building' })
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(button)
+}
 
 const NEW = 'POST /api/workspaces/1/conversations'
 const MESSAGES = 'POST /api/workspaces/1/conversations/9/messages'
@@ -951,7 +957,7 @@ async function startHeld(hold: string, page: '/w/1/apps/build' | '/w/1/apps/buil
   beginSession(USER)
   const view = render(<Routed />)
   fireEvent.change(await screen.findByLabelText('What should the app do?'), { target: { value: 'Private plans' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Start building' }))
+  await startBuilding()
   const [method, path] = hold.split(' ')
   await waitFor(() => expect(calls.some((c) => c.method === method && c.path === path)).toBe(true))
   const sent = () => calls.map((c) => `${c.method} ${c.path}`)
