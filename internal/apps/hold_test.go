@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/legalholds"
+	"taskto.ai/taskto/internal/retention"
+	"taskto.ai/taskto/internal/serverkey"
 )
 
 func (w *world) holdSpace(s access.Space, generationShift int64) int64 {
@@ -18,6 +21,16 @@ func (w *world) holdSpace(s access.Space, generationShift int64) int64 {
 	var id int64
 	if err := w.e.db.QueryRow(`INSERT INTO legal_holds (workspace_id, kind, space_id, space_generation)
 		SELECT workspace_id, 'space', id, generation + ? FROM spaces WHERE id = ? RETURNING id`, generationShift, s.ID).Scan(&id); err != nil {
+		w.e.t.Fatal(err)
+	}
+	return id
+}
+
+func (w *world) holdSpaceSince(s access.Space, at time.Time) int64 {
+	w.e.t.Helper()
+	var id int64
+	if err := w.e.db.QueryRow(`INSERT INTO legal_holds (workspace_id, kind, space_id, space_generation, created_at, placed_by)
+		SELECT workspace_id, 'space', id, generation, ?, ? FROM spaces WHERE id = ? RETURNING id`, retention.Stamp(at), w.owner.id, s.ID).Scan(&id); err != nil {
 		w.e.t.Fatal(err)
 	}
 	return id
@@ -94,12 +107,12 @@ func TestACountOfWhatASweepWouldRemoveLeavesOutAHeldSpace(t *testing.T) {
 	a := w.editable(w.alice, s)
 	w.deleteExpense(s, a, "lunch")
 	cutoff := time.Now().Add(day(1))
-	n, err := CountDeletedBefore(context.Background(), w.e.db, cutoff)
+	n, err := CountDeletedBefore(context.Background(), w.e.db, cutBefore(cutoff))
 	if err != nil || n != 1 {
 		t.Fatalf("counted %d, %v", n, err)
 	}
 	w.holdSpace(s, 0)
-	if n, err = CountDeletedBefore(context.Background(), w.e.db, cutoff); err != nil || n != 0 {
+	if n, err = CountDeletedBefore(context.Background(), w.e.db, cutBefore(cutoff)); err != nil || n != 0 {
 		t.Fatalf("counted %d under a hold, %v", n, err)
 	}
 }
@@ -245,5 +258,113 @@ func (w *world) sql(q string, args ...any) {
 	w.e.t.Helper()
 	if _, err := w.e.db.Exec(q, args...); err != nil {
 		w.e.t.Fatal(err)
+	}
+}
+
+type releasing struct {
+	w   *world
+	svc *legalholds.Service
+	now time.Time
+}
+
+func (w *world) releasing(now time.Time) *releasing {
+	w.e.t.Helper()
+	key, err := serverkey.Load(w.e.t.TempDir())
+	if err != nil {
+		w.e.t.Fatal(err)
+	}
+	r := &releasing{w: w, now: now}
+	policy := retention.Fixed(90 * day(1))
+	r.svc = legalholds.New(w.e.db, legalholds.Sweeps{Key: key, Audit: policy, Apps: policy}).WithClock(func() time.Time { return r.now })
+	return r
+}
+
+func (r *releasing) preview(holdID int64) legalholds.Receipt {
+	r.w.e.t.Helper()
+	p, err := r.svc.Preview(context.Background(), r.w.ws, r.w.owner.id, holdID)
+	if err != nil {
+		r.w.e.t.Fatal(err)
+	}
+	return p.Receipt
+}
+
+func (r *releasing) release(holdID int64, receipt legalholds.Receipt) {
+	r.w.e.t.Helper()
+	tx, err := r.w.e.db.Begin()
+	if err != nil {
+		r.w.e.t.Fatal(err)
+	}
+	if _, err := r.svc.ReleaseTx(context.Background(), tx, r.w.ws, r.w.owner.id, holdID, &receipt); err != nil {
+		_ = tx.Rollback()
+		r.w.e.t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		r.w.e.t.Fatal(err)
+	}
+}
+
+func (w *world) sweepAt(at time.Time) int {
+	w.e.t.Helper()
+	w.e.s.clock = func() time.Time { return at }
+	return w.purge()
+}
+
+func TestAReleasedSpaceHoldCountsAndBoundsWhatItsOwnShorterWindowLetsGo(t *testing.T) {
+	w := newWorld(t)
+	now := w.frozen()
+	p := w.pair("Short")
+	w.window(p.space, 30, now.Add(-200*day(1)), true)
+	hold := w.holdSpaceSince(p.space, now.Add(-day(150)))
+	w.deletedAt(p.app.ID, now.Add(-100*day(1)), 1)
+	w.deletedAt(p.app.ID, now.Add(-60*day(1)), 3)
+	w.deletedAt(p.app.ID, now.Add(-20*day(1)), 2)
+	if n := w.sweepAt(now); n != 0 || w.left(p) != 6 {
+		t.Fatalf("a held space lost %d records", n)
+	}
+	r := w.releasing(now)
+	receipt := r.preview(hold)
+	if receipt.Counts.DeletedRecords != 4 {
+		t.Fatalf("the receipt counted %d deleted records, want the 4 older than the space's own window, not the 1 older than the server's", receipt.Counts.DeletedRecords)
+	}
+	r.release(hold, receipt)
+	w.deletedAt(p.app.ID, now.Add(-30*day(1)+time.Hour), 5)
+
+	if n := w.sweepAt(now.Add(2 * time.Hour)); n != 4 {
+		t.Fatalf("the first sweep removed %d, want exactly the 4 the receipt counted, not the 5 that aged in after the release", n)
+	}
+	if w.left(p) != 7 || w.count(`SELECT count(*) FROM legal_hold_releases WHERE ended_at IS NOT NULL`) != 1 {
+		t.Fatalf("%d records left, release ended: %d", w.left(p), w.count(`SELECT count(*) FROM legal_hold_releases WHERE ended_at IS NOT NULL`))
+	}
+	if n := w.sweepAt(now.Add(3 * time.Hour)); n != 5 || w.left(p) != 2 {
+		t.Fatalf("the next sweep removed %d, %d left: it cuts at now", n, w.left(p))
+	}
+}
+
+func TestAReleasedSpaceHoldWhoseWindowsFirstPassIsPendingBoundsThatPassAtTheConfirmedMoment(t *testing.T) {
+	w := newWorld(t)
+	now := w.frozen()
+	p := w.pair("Short")
+	confirmed := now.Add(-2 * day(1))
+	w.window(p.space, 30, confirmed, false)
+	hold := w.holdSpaceSince(p.space, now.Add(-day(5)))
+	w.deletedAt(p.app.ID, confirmed.Add(-31*day(1)), 2)
+	w.deletedAt(p.app.ID, confirmed.Add(-29*day(1)), 1)
+	if n := w.sweepAt(now); n != 0 || w.passFinished(p.space) != 0 {
+		t.Fatalf("a held space lost %d records and has %d finished passes", n, w.passFinished(p.space))
+	}
+	r := w.releasing(now)
+	receipt := r.preview(hold)
+	if receipt.Counts.DeletedRecords != 2 {
+		t.Fatalf("the receipt counted %d deleted records, want the 2 older than the confirmed cutoff", receipt.Counts.DeletedRecords)
+	}
+	r.release(hold, receipt)
+	if n := w.sweepAt(now.Add(time.Hour)); n != 2 || w.left(p) != 1 {
+		t.Fatalf("the first pass removed %d, %d left", n, w.left(p))
+	}
+	if w.passFinished(p.space) != 1 || w.count(`SELECT count(*) FROM legal_hold_releases WHERE ended_at IS NOT NULL`) != 1 {
+		t.Fatal("the pass that ran to its end left the window pending or the release unended")
+	}
+	if n := w.sweepAt(now.Add(2 * time.Hour)); n != 1 || w.left(p) != 0 {
+		t.Fatalf("the next sweep removed %d, %d left", n, w.left(p))
 	}
 }

@@ -690,7 +690,7 @@ func TestEveryTableKeyedBySpaceIsEitherPurgedOrKeptOnPurpose(t *testing.T) {
 		"agent_private_paths", "agent_profiles", "app_attachments", "apps", "boards", "collection_links", "desk_items", "document_pins",
 		"document_removals", "document_threads", "folder_skills", "skill_folders", "home_defaults", "integration_spaces", "publications", "record_collections",
 		"scheduled_jobs", "scim_group_spaces", "search_docs", "search_embedding_consent", "search_spaces", "skills", "space_access_requests",
-		"space_members", "space_retention", "whiteboards",
+		"space_members", "space_retention", "space_retention_passes", "whiteboards",
 		"app_effect_cards", "assistant_batch_items", "purge_anonymized", "cli_file_copies", "conversation_agents",
 	} {
 		known[name] = true

@@ -509,7 +509,105 @@ func TestTheTableRefusesAWindowForAPrivateSpaceAnotherWorkspaceOrAnotherGenerati
 			t.Errorf("%s was accepted", q)
 		}
 	}
-	if _, err := w.db.Exec(`UPDATE space_retention SET keep_days = 40, version = 2`); err != nil {
+	if _, err := w.db.Exec(`UPDATE space_retention SET keep_days = 40, version = 2, updated_by = ?`, w.ann); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAChangeReadsTheClockOnceSoNoRecordAgesPastTheCountUncounted(t *testing.T) {
+	w := newWorld(t)
+	base := w.now
+	calls := 0
+	w.svc.WithClock(func() time.Time {
+		calls++
+		return base.Add(time.Duration(calls) * time.Hour)
+	})
+	p := w.preview(w.ann, w.team, w.teamGen, 30)
+	counted := base.Add(2*time.Hour - 30*day)
+	collection := w.scalar(`INSERT INTO record_collections (space_id, space_generation, name, version, declaration) VALUES (?, ?, 'bills', 1, '{}') RETURNING id`, w.team, w.teamGen)
+	w.exec(`INSERT INTO records (collection_id, data, declared, deleted_at) VALUES (?, '{}', 1, ?)`, collection, retention.Stamp(counted.Add(30*time.Minute)))
+	calls = 1
+	if _, err := w.set(w.ann, w.team, Change{SpaceGeneration: w.teamGen, KeepDays: ptr[int64](30), Receipt: &p.Receipt}); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 {
+		t.Fatalf("the change read the clock %d times, want once", calls-1)
+	}
+	windows, err := retention.SpaceWindows(context.Background(), w.db)
+	if err != nil || len(windows) != 1 {
+		t.Fatalf("%v %v", windows, err)
+	}
+	if bound := windows[0].Cutoff(base.Add(10 * day)); bound.After(counted) {
+		t.Fatalf("the first cleanup cuts at %v, after the %v the count was taken at: a record between them is removed uncounted", bound, counted)
+	}
+}
+
+func TestAServerShorteningClearsAWindowWithNoPersonAndThePersonsOwnClearKeepsTheirName(t *testing.T) {
+	w := newWorld(t)
+	w.shorten(30)
+	tx, err := w.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := ClearNotShorter(context.Background(), tx, w.bob, 30*day, w.now.Add(time.Hour))
+	if err != nil || n != 1 {
+		t.Fatalf("cleared %d, %v", n, err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := w.svc.Get(context.Background(), w.ws, w.ann, w.team)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.KeepDays != nil || got.Version != 2 || got.UpdatedBy != nil || got.UpdatedAt == nil {
+		t.Fatalf("a window cleared by the server: %+v", got)
+	}
+	if w.scalar(`SELECT actor_id FROM audit_events WHERE action = 'space_retention_changed' ORDER BY id DESC LIMIT 1`) != w.bob {
+		t.Fatal("the audit event of the system clear lost its actor")
+	}
+	w.shorten(20)
+	cleared, err := w.set(w.ann, w.team, Change{SpaceGeneration: w.teamGen, Version: 3})
+	if err != nil || cleared.UpdatedBy == nil || cleared.UpdatedBy.Name != "Ann" {
+		t.Fatalf("a person's clear: %+v %v", cleared, err)
+	}
+}
+
+func TestTheTableRefusesASettingWithNoPersonAndAcceptsAClearWithNone(t *testing.T) {
+	w := newWorld(t)
+	w.shorten(30)
+	if _, err := w.db.Exec(`UPDATE space_retention SET keep_days = 10, version = 2, updated_by = NULL WHERE space_id = ?`, w.team); err == nil {
+		t.Fatal("a window with days and no person was accepted")
+	}
+	if _, err := w.db.Exec(`UPDATE space_retention SET keep_days = NULL, version = 2, updated_by = NULL WHERE space_id = ?`, w.team); err != nil {
+		t.Fatalf("a clear with no person was refused: %v", err)
+	}
+}
+
+func TestAWindowShortenedAgainBeforeItsFirstPassEndsIsBoundedAtTheNewVersionsMoment(t *testing.T) {
+	w := newWorld(t)
+	first := w.shorten(30)
+	w.now = w.now.Add(day)
+	second := w.shorten(20)
+	windows, err := retention.SpaceWindows(context.Background(), w.db)
+	if err != nil || len(windows) != 1 {
+		t.Fatalf("%v %v", windows, err)
+	}
+	got := windows[0]
+	if !got.Pending() || got.Version != second.Version || got.Version == first.Version || !got.ChangedAt.Equal(w.now) {
+		t.Fatalf("window = %+v", got)
+	}
+	if bound := got.Cutoff(w.now.Add(5 * day)); !bound.Equal(w.now.Add(-20 * day)) {
+		t.Fatalf("the first pass cuts at %v, want the new version's moment minus its 20 days", bound)
+	}
+	w.exec(`INSERT INTO space_retention_passes (space_id, space_generation, finished_version) SELECT id, generation, 2 FROM spaces WHERE id = ?`, w.team)
+	w.now = w.now.Add(day)
+	w.shorten(10)
+	windows, err = retention.SpaceWindows(context.Background(), w.db)
+	if err != nil || len(windows) != 1 || !windows[0].Pending() {
+		t.Fatalf("%v %v", windows, err)
+	}
+	if bound := windows[0].Cutoff(w.now.Add(5 * day)); !bound.Equal(w.now.Add(-10 * day)) {
+		t.Fatalf("after an ended pass, the next shortening cuts at %v, want its own moment minus 10 days", bound)
 	}
 }

@@ -114,13 +114,13 @@ func TestTheSweepRemovesOldTombstonesWithTheirHistory(t *testing.T) {
 		}
 	}
 	w.exec(`UPDATE records SET deleted_at = '2026-01-01T00:00:00.000Z' WHERE id IN (?, ?)`, ids[0], ids[1])
-	if n, err := CountDeletedBefore(ctx, w.db, "2026-06-01T00:00:00.000Z"); err != nil || n != 2 {
+	if n, err := CountDeletedBefore(ctx, w.db, cutBefore("2026-06-01T00:00:00.000Z")); err != nil || n != 2 {
 		t.Fatalf("counted %d, %v", n, err)
 	}
-	if n, err := PurgeDeleted(ctx, w.db, "2026-06-01T00:00:00.000Z", 1); err != nil || n != 1 {
+	if n, err := PurgeDeleted(ctx, w.db, cutBefore("2026-06-01T00:00:00.000Z"), 1); err != nil || n != 1 {
 		t.Fatalf("a batch of one removed %d, %v", n, err)
 	}
-	if n, err := PurgeDeleted(ctx, w.db, "2026-06-01T00:00:00.000Z", 10); err != nil || n != 1 {
+	if n, err := PurgeDeleted(ctx, w.db, cutBefore("2026-06-01T00:00:00.000Z"), 10); err != nil || n != 1 {
 		t.Fatalf("the second batch removed %d, %v", n, err)
 	}
 	if n := w.scalar(`SELECT count(*) FROM records`); n != 2 {
@@ -333,7 +333,7 @@ func TestThePurgeKeepsTheHistoryOfARecordRestoredSinceItWasPicked(t *testing.T) 
 			t.Fatal(err)
 		}
 	}}
-	n, err := PurgeDeleted(ctx, q, "9999-01-01T00:00:00.000Z", 10)
+	n, err := PurgeDeleted(ctx, q, cutBefore("9999-01-01T00:00:00.000Z"), 10)
 	if err != nil || n != 0 {
 		t.Fatalf("purged %d, %v", n, err)
 	}

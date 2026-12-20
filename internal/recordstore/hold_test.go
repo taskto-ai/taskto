@@ -45,10 +45,10 @@ func TestAHeldSpacesDeletedRecordsSurviveTheSweepAndAnotherSpacesGo(t *testing.T
 	goneID := w.deletedRecord(free, "bills", "free")
 	hold := w.holdSpace(w.shared, 0)
 
-	if n, err := CountDeletedBefore(ctx, w.db, sweepCutoff); err != nil || n != 1 {
+	if n, err := CountDeletedBefore(ctx, w.db, cutBefore(sweepCutoff)); err != nil || n != 1 {
 		t.Fatalf("the count includes held rows: %d, %v", n, err)
 	}
-	if n, err := PurgeDeleted(ctx, w.db, sweepCutoff, 10); err != nil || n != 1 {
+	if n, err := PurgeDeleted(ctx, w.db, cutBefore(sweepCutoff), 10); err != nil || n != 1 {
 		t.Fatalf("purged %d, %v", n, err)
 	}
 	if n := w.scalar(`SELECT count(*) FROM records WHERE id = ?`, keptID); n != 1 {
@@ -62,7 +62,7 @@ func TestAHeldSpacesDeletedRecordsSurviveTheSweepAndAnotherSpacesGo(t *testing.T
 	}
 
 	w.releaseHold(hold)
-	if n, err := PurgeDeleted(ctx, w.db, sweepCutoff, 10); err != nil || n != 1 {
+	if n, err := PurgeDeleted(ctx, w.db, cutBefore(sweepCutoff), 10); err != nil || n != 1 {
 		t.Fatalf("after the release purged %d, %v", n, err)
 	}
 	if n := w.scalar(`SELECT count(*) FROM records WHERE id = ?`, keptID); n != 0 {
@@ -78,7 +78,7 @@ func TestAHoldOnAnEarlierGenerationProtectsNothing(t *testing.T) {
 	id := w.deletedRecord(at, "bills", "A")
 	w.holdSpace(w.shared, -1)
 	w.holdSpace(w.shared, 1)
-	if n, err := PurgeDeleted(ctx, w.db, sweepCutoff, 10); err != nil || n != 1 {
+	if n, err := PurgeDeleted(ctx, w.db, cutBefore(sweepCutoff), 10); err != nil || n != 1 {
 		t.Fatalf("purged %d, %v", n, err)
 	}
 	if n := w.scalar(`SELECT count(*) FROM records WHERE id = ?`, id); n != 0 {

@@ -116,7 +116,7 @@ func TestRecordsCountTowardTheStorageQuota(t *testing.T) {
 	if after := stored(); after >= before || after != w.scalar(`SELECT (SELECT sum(length(data)) FROM records) + (SELECT sum(length(data)) FROM record_history)`) {
 		t.Fatalf("stored bytes after an erasure: %d, before %d", after, before)
 	}
-	if _, err := PurgeDeleted(ctx, w.db, "9999-12-31T00:00:00.000Z", 10); err != nil {
+	if _, err := PurgeDeleted(ctx, w.db, cutBefore("9999-12-31T00:00:00.000Z"), 10); err != nil {
 		t.Fatal(err)
 	}
 	if got := stored(); got != 0 {

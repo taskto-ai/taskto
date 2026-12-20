@@ -268,7 +268,7 @@ func TestHistoryFollowsTheRecordsScope(t *testing.T) {
 	if _, err := records.History(ctx, w.mallory, shared, "own", mine.ID); !errors.Is(err, access.ErrNotFound) {
 		t.Fatalf("a member outside the space: %v", err)
 	}
-	if _, err := PurgeDeleted(ctx, w.db, "9999-12-31T00:00:00.000Z", 10); err != nil {
+	if _, err := PurgeDeleted(ctx, w.db, cutBefore("9999-12-31T00:00:00.000Z"), 10); err != nil {
 		t.Fatal(err)
 	}
 	for _, who := range []int64{w.carol, w.admin} {
@@ -303,7 +303,7 @@ func TestAnEmptyCollectionTakesAnyChange(t *testing.T) {
 		t.Fatal("a collection whose records are all deleted, and so restorable, took a widening change")
 	}
 	w.exec(`UPDATE records SET deleted_at = '2000-01-01T00:00:00.000Z' WHERE id = ?`, r.ID)
-	if _, err := PurgeDeleted(ctx, w.db, "2001-01-01T00:00:00.000Z", 10); err != nil {
+	if _, err := PurgeDeleted(ctx, w.db, cutBefore("2001-01-01T00:00:00.000Z"), 10); err != nil {
 		t.Fatal(err)
 	}
 	wide := plus(plus(bills(access.ScopeAll), "total", Field{Type: String}), "pin", Field{Type: String})

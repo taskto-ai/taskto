@@ -76,7 +76,12 @@ func (w *world) records() int64 { return w.scalar(`SELECT count(*) FROM records`
 
 func (w *world) purge() int {
 	w.t.Helper()
-	n, err := recordstore.PurgeDeleted(context.Background(), w.db, "9999-01-01T00:00:00.000Z", 1000)
+	at := releasedAt.Add(400 * day)
+	windows, err := retention.SpaceWindows(context.Background(), w.db)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	n, err := recordstore.PurgeDeleted(context.Background(), w.db, retention.Resolve(retention.Decision{Keep: w.apps}, windows, at), 1000)
 	if err != nil {
 		w.t.Fatal(err)
 	}

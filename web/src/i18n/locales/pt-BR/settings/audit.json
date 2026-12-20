@@ -306,6 +306,7 @@
         "workspace_default": "Limite padrão do espaço de trabalho",
         "cleared": "Removido",
         "keep_days": "Dias mantidos",
+        "server_shortened": "Removido porque o servidor agora mantém por menos tempo",
         "audit_events": "Eventos de auditoria liberados",
         "deleted_records": "Registros excluídos liberados",
         "history_rows": "Linhas de histórico liberadas",

@@ -2,6 +2,7 @@ package serversettings
 
 import (
 	"context"
+	"database/sql"
 	"math"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/retention"
+	"taskto.ai/taskto/internal/spaceretention"
 )
 
 const (
@@ -28,7 +30,9 @@ type retentionRule struct {
 	unit       string
 	keep       func(config.Config) time.Duration
 	count      func(ctx context.Context, q retention.Counter, cutoff, now time.Time) (int64, error)
+	effective  func(ctx context.Context, q retention.Querier, keep time.Duration, now time.Time) (int64, error)
 	transition bool
+	spaces     bool
 }
 
 func keepOrForever(d time.Duration) time.Duration {
@@ -51,10 +55,14 @@ var retentionRules = []retentionRule{
 		count: func(ctx context.Context, q retention.Counter, cutoff, _ time.Time) (int64, error) {
 			return audit.CountBefore(ctx, q, cutoff)
 		}},
-	{name: "app_deleted_retention", unit: UnitAppRecords, transition: true,
+	{name: "app_deleted_retention", unit: UnitAppRecords, transition: true, spaces: true,
 		keep: func(c config.Config) time.Duration { return keepOrForever(c.AppDeletedRetention()) },
-		count: func(ctx context.Context, q retention.Counter, cutoff, _ time.Time) (int64, error) {
-			return apps.CountDeletedBefore(ctx, q, cutoff)
+		effective: func(ctx context.Context, q retention.Querier, keep time.Duration, now time.Time) (int64, error) {
+			windows, err := retention.SpaceWindows(ctx, q)
+			if err != nil {
+				return 0, err
+			}
+			return apps.CountDeletedBefore(ctx, q, retention.Resolve(retention.Decision{Keep: keep}, windows, now))
 		}},
 	{name: "account_deletion_days", unit: UnitAccounts,
 		keep: func(c config.Config) time.Duration {
@@ -90,7 +98,7 @@ type cut struct {
 	asOf   time.Time
 }
 
-func (s *Service) cuts(ctx context.Context, q retention.Counter, p plan) ([]cut, error) {
+func (s *Service) cuts(ctx context.Context, q retention.Querier, p plan) ([]cut, error) {
 	byName := map[string]Descriptor{}
 	for _, d := range s.descs {
 		byName[d.Name] = d
@@ -103,7 +111,13 @@ func (s *Service) cuts(ctx context.Context, q retention.Counter, p plan) ([]cut,
 			continue
 		}
 		keep := r.keep(p.after.cfg)
-		n, err := r.count(ctx, q, now.Add(-keep), now)
+		var n int64
+		var err error
+		if r.effective != nil {
+			n, err = r.effective(ctx, q, keep, now)
+		} else {
+			n, err = r.count(ctx, q, now.Add(-keep), now)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -133,6 +147,18 @@ func (s *Service) recordTransitions(ctx context.Context, q retention.Querier, cu
 			continue
 		}
 		if err := retention.Record(ctx, q, c.rule.name, c.asOf); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) clearSpaceWindows(ctx context.Context, tx *sql.Tx, actor int64, cuts []cut) error {
+	for _, c := range cuts {
+		if !c.rule.spaces {
+			continue
+		}
+		if _, err := spaceretention.ClearNotShorter(ctx, tx, actor, c.keep, c.asOf); err != nil {
 			return err
 		}
 	}

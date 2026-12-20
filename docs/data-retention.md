@@ -115,8 +115,9 @@ of apps and of the record store (`app_deleted_retention`, 90 days by default), a
 (`account_deletion_days`, 14 days by default, at most 365). The first two can be `off`, which keeps for ever.
 
 - **Per-space windows.** An admin can give a shared space a window for its deleted records that is shorter than the
-  server's, never longer ([API](api.md#space-retention)). The window is stored and shown; the cleanups don't read it
-  yet, so today the server's window is the one applied. Say nothing more in a notice until they do.
+  server's, never longer ([API](api.md#space-retention)). The deleted-record cleanup
+  applies the shorter of the server's window and the space's, and the first cleanup after a shorter window is saved
+  removes at most what its receipt counted.
 - **Documents have no window.** Nothing removes a document, a folder or a file's versions on a schedule. History
   leaves only by an admin's removal of old versions, and an unversioned file's bytes leave with its deletion.
 - **Backups are not reached.** No window shortens a backup.
@@ -170,9 +171,9 @@ Every check runs in the sweep's own batch transaction, so a hold placed between 
 a released hold lets the next sweep take what is past its window, but bounded. Releasing a hold that would let
 anything go needs the receipt of a preview ([api.md](api.md#post-apiworkspacesworkspacelegal-holdsholdrelease-preview)),
 and writes a `legal_hold_releases` row with the time before which what the hold covered may go: the release's moment
-minus the window then in force (a space's own shorter window counts). `retention.SpaceRecordHeld` and
+minus the window then in force, which for a space is its effective cutoff, the very one the deleted-record sweep cuts at (`retention.Cutoffs.ForSpace`: the shorter of the server's and the space's window, a window's pending first pass cut at the moment it was confirmed), so what the receipt counts, the bound and the first sweep agree. `retention.SpaceRecordHeld` and
 `retention.AuditEventHeld` also hold what such a row still bounds, until the audit sweep or the deleted-record
-sweep (`retention.EndReleases`) has run to its end and sets `ended_at`; the first sweep thus removes at most what the
+sweep (`retention.EndReleases`, which the space-window pass ends as the server's does) has run to its end and sets `ended_at`; the first sweep thus removes at most what the
 receipt counted, a sweep that stopped before its end resumes with the same bound, and the next one takes the rest. The
 orphan sweep of photo files and the cap on a record's history are not bounded by it: the first reads the disk, the
 second runs only when a record is written. A preview counts against the holds still in force only, never against
@@ -340,6 +341,7 @@ What stays after the purge, on purpose, and why (a test walks every table with a
 | `record_collections` | record-store collections (creator cleared) | cascade from the space and the app. Schema: `internal/db/migrations/0146_record_collections.sql`. |
 | `search_embedding_consent` | a space's consent to send text to an embeddings endpoint (giver cleared) | `internal/search/embed.go`; cascade from the space and the provider account. Schema: `internal/db/migrations/0007_search.sql`. |
 | `space_retention` | a shared space's own window for deleted records, shorter than the server's (days, version, who and when) | `internal/spaceretention/retention.go` sets and clears it, never deletes it; cascade from the space and the workspace; the admin who changed it is cleared by the account purge. Schema: `internal/db/migrations/0355_space_retention.sql`. |
+| `space_retention_passes` | up to which version of a shared space's retention window a cleanup ran to its end, to bound the first cleanup under a new window; no personal data | `internal/retention/spaces.go` raises it once a cleanup of deleted records ran to its end, never deletes it (triggers refuse a replace, a delete and a step back); cascade from the space. Schema: `internal/db/migrations/0357_space_retention_passes.sql`. |
 | `spaces` | spaces: a person's private one and the shared ones | `DELETE FROM spaces WHERE owner_id` at the account purge in `internal/accountdeletion/accountdeletion.go`; `internal/spacedeletion/purge.go` deletes a shared space after an admin's request and its grace period (`space_deletions`); cascade from the workspace. Schema: `internal/db/migrations/0003_spaces.sql`. |
 | `whiteboard_ops` | the unsaved edits of a live whiteboard | `internal/whiteboard/whiteboard.go` after each committed snapshot; cascade from the board. Schema: `internal/db/migrations/0077_whiteboards.sql`. |
 | `whiteboards` | the state of each whiteboard of a space (editor cleared) | cascade from the space. Schema: `internal/db/migrations/0077_whiteboards.sql`. |
@@ -404,8 +406,8 @@ Rows with a window. The window and the file that applies it are in each row.
 | `purge_cleanups` | steps of an account purge still owed (agent runtime, CLI worker, browser) | `internal/accountdeletion/cleanup.go` removes a step when it is done; it has no foreign key, so a stuck step stays visible. |
 | `push_deliveries` | the send state of each web push | `internal/notifications/push.go` `purge`, 7 days; cascade from the notification and the subscription. |
 | `record_history` | one row per write of a record, with the data as it was (actor cleared) | `internal/recordstore/retention.go` with its record's deletion window, and the cap of 500 versions in `internal/recordstore/attribution.go` (neither removes anything of a space under a [legal hold](#legal-holds)); cascade from the collection. |
-| `records` | the rows of apps and the record store (creator and editors cleared) | `internal/recordstore/retention.go` and `internal/apps/retention.go` remove a deleted record after the window (90 days by default, `off` allowed; a record of a space under a [legal hold](#legal-holds) is skipped); cascade from the collection. |
-| `retention_transitions` | the moment a shorter retention was saved, to bound its first sweep; no personal data | `internal/retention/retention.go` deletes it once a sweep ran to its end. |
+| `records` | the rows of apps and the record store (creator and editors cleared) | `internal/recordstore/retention.go` and `internal/apps/retention.go` remove a deleted record after the window (90 days by default, `off` allowed, or the shorter window of its shared space, `space_retention`; a record of a space under a [legal hold](#legal-holds) is skipped); cascade from the collection. |
+| `retention_transitions` | the moment a shorter retention was saved, to bound its first sweep; no personal data | `internal/retention/retention.go` deletes it once a sweep ran to its end. A shared space's own window has its bound in `space_retention_passes`. |
 | `routine_agent_calls` | agent calls counted for a routine's breaker | `internal/routines/guard.go` drops those older than 24 hours; cascade from the routine. |
 | `scheduled_jobs` | timed work with its payload of ids | `internal/schedule/schedule.go` `purge`: done or failed jobs after 7 days; cascade from the account, the space and the workspace. |
 | `sessions` | login sessions (token hashed, browser, system, last use) | `internal/auth/store.go` removes every expired one at each new login, and one on sign-out; `internal/auth/sessions.go` revoke; cascade from the account. |

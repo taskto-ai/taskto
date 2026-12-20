@@ -15,7 +15,6 @@ import (
 	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/serverkey"
-	"taskto.ai/taskto/internal/spaceretention"
 )
 
 const (
@@ -128,20 +127,18 @@ func (s *Service) cutoff(ctx context.Context, q retention.Querier, h Hold, now t
 	if err != nil {
 		return time.Time{}, false, err
 	}
-	keep, off := decision.Keep, decision.Off()
-	if h.Kind == KindSpace {
-		window, found, err := spaceretention.Lookup(ctx, q, *h.SpaceID, *h.SpaceGeneration)
-		if err != nil {
-			return time.Time{}, false, err
+	if h.Kind != KindSpace {
+		if decision.Off() {
+			return time.Time{}, false, nil
 		}
-		if shorter := time.Duration(window.KeepDays) * day; found && (off || shorter < keep) {
-			keep, off = shorter, false
-		}
+		return decision.Cutoff(now), true, nil
 	}
-	if off {
-		return time.Time{}, false, nil
+	windows, err := retention.SpaceWindows(ctx, q)
+	if err != nil {
+		return time.Time{}, false, err
 	}
-	return retention.Decision{Keep: keep, AsOf: decision.AsOf}.Cutoff(now), true, nil
+	at, ok := retention.Resolve(decision, windows, now).ForSpace(*h.SpaceID, *h.SpaceGeneration)
+	return at, ok, nil
 }
 
 func (s *Service) recordRelease(ctx context.Context, tx *sql.Tx, workspace, id int64, asOf string, cutoff time.Time) error {
