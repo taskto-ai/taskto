@@ -682,6 +682,14 @@ const (
 	CodeUsagePricesNotFound      Code = "usage_prices_not_found"
 	CodeUsageRangeInvalid        Code = "usage_range_invalid"
 
+	CodeUsageInvoiceRange    Code = "usage_invoice_range"
+	CodeUsageInvoiceMonth    Code = "usage_invoice_month"
+	CodeUsageInvoiceEngine   Code = "usage_invoice_engine"
+	CodeUsageInvoiceAmount   Code = "usage_invoice_amount"
+	CodeUsageInvoiceNoPrices Code = "usage_invoice_no_prices"
+	CodeUsageInvoiceLimit    Code = "usage_invoice_limit"
+	CodeUsageInvoiceNotFound Code = "usage_invoice_not_found"
+
 	CodeAgentPolicyChanged Code = "agent_policy_changed"
 	CodeAgentPolicyInvalid Code = "agent_policy_invalid"
 

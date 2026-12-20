@@ -118,3 +118,58 @@ func (s *Service) WorkspacePaidAll(ctx context.Context, q querier, workspace int
 	})
 	return out, code, err
 }
+
+type MonthEngine struct {
+	Month  string
+	Engine string
+}
+
+type PaidTotals struct {
+	Cost                *big.Int
+	PricedTurns         int64
+	UnpricedTurns       int64
+	DefaultPricedTurns  int64
+	UnknownFundingTurns int64
+}
+
+func (s *Service) WorkspacePaidByEngine(ctx context.Context, q querier, workspace int64, fromMonth, toMonth time.Time) (map[MonthEngine]*PaidTotals, string, error) {
+	first := MonthStart(fromMonth)
+	last := MonthStart(toMonth).AddDate(0, 1, -1)
+	versions, code, err := schedule(ctx, q, workspace, first.Format(dayFormat), last.Format(dayFormat))
+	if err != nil {
+		return nil, "", err
+	}
+	defaults := s.defaults.appliesTo(code)
+	if code == "" && defaults != nil {
+		code = s.defaults.public.Currency
+	}
+	out := map[MonthEngine]*PaidTotals{}
+	err = usage.EachInWorkspace(ctx, q, workspace, first, last, func(_ *int64, r usage.Row) error {
+		key := MonthEngine{Month: r.Day[:7], Engine: r.Engine}
+		totals := out[key]
+		paid := r.Funding != nil && r.Funding.WorkspacePaid()
+		if r.Funding != nil && !paid {
+			return nil
+		}
+		if totals == nil {
+			totals = &PaidTotals{Cost: new(big.Int)}
+			out[key] = totals
+		}
+		if r.Funding == nil {
+			totals.UnknownFundingTurns += r.Turns
+			return nil
+		}
+		cost, source, _ := priceRow(r, versions, defaults)
+		if cost == nil {
+			totals.UnpricedTurns += r.Turns
+			return nil
+		}
+		totals.Cost.Add(totals.Cost, cost)
+		totals.PricedTurns += r.Turns
+		if source == SourceDefault {
+			totals.DefaultPricedTurns += r.Turns
+		}
+		return nil
+	})
+	return out, code, err
+}

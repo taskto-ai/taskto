@@ -87,7 +87,7 @@ func CacheReadInInput(source, engine string) bool {
 	return source == SourceCLI && (engine == "codex" || engine == "antigravity")
 }
 
-const retentionDays = 400
+const RetentionDays = 400
 
 func Record(ctx context.Context, db *sql.DB, e Entry) error {
 	return recordAt(ctx, db, e, time.Now())
@@ -214,7 +214,7 @@ func recordTxAt(ctx context.Context, tx *sql.Tx, e Entry, now time.Time) error {
 	if err := e.validate(); err != nil {
 		return err
 	}
-	cutoff := now.UTC().AddDate(0, 0, -retentionDays).Format("2006-01-02")
+	cutoff := now.UTC().AddDate(0, 0, -RetentionDays).Format("2006-01-02")
 	day := e.At.UTC().Format("2006-01-02")
 	if e.Turn != "" {
 		res, err := tx.ExecContext(ctx, `INSERT INTO agent_usage_turns (user_id, turn, day) VALUES (?, ?, ?)
