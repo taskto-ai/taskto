@@ -149,6 +149,12 @@ check the space as `write_doc` does (the user's access, the conversation's works
 `403`), and change the knowledge base only through `internal/knowledge`. Unknown arguments are refused, by the sidecar's schemas and again by
 the server.
 
+### A workspace's denied spaces
+
+A tool that takes one space (`space_id`, or an app or card of that space) is refused with `403 agent_space_denied` when the
+workspace's agent policy denies that shared space, after the person's own access to it has been checked: a space they can't
+read is still `404`. The refusal runs and writes nothing and names no space ([agent-policy.md](agent-policy.md#what-is-enforced)).
+
 ### Building a public form
 
 When a person asks for "a public form" (a contact form, a quote request, a sign-up), the agent saves an app
