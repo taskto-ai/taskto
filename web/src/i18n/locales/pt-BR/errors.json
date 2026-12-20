@@ -816,6 +816,7 @@
     "legal_hold_released": "Esta retenção legal já foi liberada.",
     "legal_hold_limit": "Um espaço de trabalho mantém no máximo 200 retenções legais em vigor. Libere uma primeiro.",
     "legal_hold_in_force": "Há uma retenção legal em vigor neste espaço compartilhado, então o que ele guarda não pode ser removido nem apagado, como versões antigas, arquivos fora do controle de versões e os valores de um campo de uma coleção de registros. Peça a um administrador do espaço de trabalho para liberar a retenção primeiro.",
+    "legal_hold_release_confirmation_required": "Liberar esta retenção legal permite que as próximas varreduras removam registros, então ela precisa da prévia antes. O que seria removido mudou ou a prévia está desatualizada: veja de novo. Nada foi liberado.",
     "space_deletion_not_found": "Não há exclusão solicitada para este espaço compartilhado.",
     "space_deletion_pending": "A exclusão deste espaço compartilhado já foi solicitada. Cancele-a antes de pedir de novo.",
     "space_deletion_name": "O nome digitado não é o nome deste espaço compartilhado.",

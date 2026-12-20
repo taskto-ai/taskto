@@ -22,8 +22,9 @@ type placeRequest struct {
 }
 
 type releaseRequest struct {
-	Password string `json:"password"`
-	Code     string `json:"code"`
+	Receipt  *Receipt `json:"receipt"`
+	Password string   `json:"password"`
+	Code     string   `json:"code"`
 }
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
@@ -31,6 +32,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	admin := func(h http.HandlerFunc) http.Handler { return accounts.RequireAdmin(h) }
 	mux.Handle("GET "+base, admin(s.handleList))
 	mux.Handle("POST "+base, admin(s.handlePlace(accounts)))
+	mux.Handle("POST "+base+"/{hold}/release-preview", admin(s.handlePreview))
 	mux.Handle("POST "+base+"/{hold}/release", admin(s.handleRelease(accounts)))
 }
 
@@ -94,21 +96,43 @@ func (s *Service) handlePlace(accounts *auth.Service) http.HandlerFunc {
 	}
 }
 
+func holdOf(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("hold"), 10, 64)
+	if err != nil || id <= 0 {
+		apierr.Write(w, http.StatusNotFound, apierr.CodeLegalHoldNotFound, "this legal hold doesn't exist in this workspace")
+		return 0, false
+	}
+	return id, true
+}
+
+func (s *Service) handlePreview(w http.ResponseWriter, r *http.Request) {
+	id, ok := holdOf(w, r)
+	if !ok {
+		return
+	}
+	u, _ := auth.UserFrom(r.Context())
+	preview, err := s.Preview(r.Context(), workspaceOf(r), u.ID, id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, preview)
+}
+
 func (s *Service) handleRelease(accounts *auth.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req releaseRequest
 		if !apierr.ReadJSON(w, r, &req, maxBody) {
 			return
 		}
-		id, err := strconv.ParseInt(r.PathValue("hold"), 10, 64)
-		if err != nil || id <= 0 {
-			apierr.Write(w, http.StatusNotFound, apierr.CodeLegalHoldNotFound, "this legal hold doesn't exist in this workspace")
+		id, ok := holdOf(w, r)
+		if !ok {
 			return
 		}
 		workspace := workspaceOf(r)
 		var released Hold
 		done, err := accounts.Reauthenticate(w, r, req.Password, req.Code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
-			released, err = s.ReleaseTx(ctx, tx, workspace, user, id)
+			released, err = s.ReleaseTx(ctx, tx, workspace, user, id, req.Receipt)
 			return err
 		})
 		if err != nil {

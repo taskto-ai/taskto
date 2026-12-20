@@ -667,6 +667,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `record_collection_exists` | 409 | The space (or app) already has a collection of that name. |
 | `record_collection_changed` | 409 | The collection's `version` is not the stored one; `current` holds the stored collection when the caller may read it. |
 | `record_collection_forbidden` | 403 | The caller may not declare, change or erase in this collection (writers of the space declare a space's; an app's `builder` an app's; the space's managers or the app's `data_manager` erase). |
+| `legal_hold_release_confirmation_required` | 409 | Releasing a legal hold would let the next sweeps remove records and the request carried no valid receipt of its [preview](#post-apiworkspacesworkspacelegal-holdsholdrelease-preview), or what would be removed has grown since. `params` has the current counts. Nothing was released. |
 | `legal_hold_in_force` | 409 | The shared space is under a legal hold in force, so what would destroy what it holds (its old versions, an unversioned file's bytes, a record collection's field values) is refused until the hold is released. |
 | `record_not_found` | 404 | The collection has no record of that id that the caller may see: missing, deleted or another person's in an `own` scope give the same answer. |
 | `record_conflict` | 409 | The record's `version` is not the stored one; `current` holds the record as the caller may see it. |
@@ -8782,12 +8783,50 @@ workspace is `404` `legal_hold_space_not_found`; one whose generation isn't the 
 Answers `201` with the hold. Audited as `legal_hold_placed` in the same transaction, with the kind only
 ([audit log](audit.md)); a refused request records nothing.
 
+### `POST /api/workspaces/{workspace}/legal-holds/{hold}/release-preview`
+
+Body `{}`. What releasing the hold would let the next sweeps remove, counted now, and the receipt that a release with
+those counts needs; nothing is written. Admins only, a browser session only (the password is asked on the release, not
+here). Answers `200`:
+
+```json
+{"hold_id": 7, "receipt": {"counts": {"audit_events": 120, "deleted_records": 0, "history_rows": 0}, "receipt": "9f2c…"}}
+```
+
+The counts are what the hold keeps now and nothing else keeps, as the sweeps would take it under the retention in force
+(a space's own shorter window counts for a space):
+
+- `audit_events`, for a hold on a range: events in the range older than the audit retention, not covered by another hold
+  in force.
+- `deleted_records`, for a hold on a space: records of the space deleted before the deleted-record retention, apps' and
+  the record store's, not covered by another hold in force.
+- `history_rows`, for a hold on a space: record history rows beyond the cap (500 versions) that the next write of their
+  record would remove. The orphan sweep of photo files reads the disk, not the database, and is not counted.
+
+`404` `legal_hold_not_found` for a hold that isn't this workspace's, `409` `legal_hold_released` for one released
+already. The receipt is a keyed MAC of a purpose of its own (no other receipt works here, and this one works nowhere
+else) over the admin, the workspace, the hold with its placement time and generation, and the counts, so it is the
+caller's, for this hold, as it was counted. The counts come back with it because the release sends them again.
+
 ### `POST /api/workspaces/{workspace}/legal-holds/{hold}/release`
 
-Body: `{"password": "…", "code": "…"}`, as above. Marks the hold released by the caller and answers `200` with the hold;
-`404` `legal_hold_not_found` for a hold that isn't this workspace's, `409` `legal_hold_released` for one released already.
-Audited as `legal_hold_released`, with the kind only. A release preview and a bounded first sweep come with the sweeps'
-use of holds.
+Body: `{"receipt": {"counts": {…}, "receipt": "…"}, "password": "…", "code": "…"}`, as above; `receipt` is the `receipt`
+of the preview, and is needed only when the release would let something be removed. Marks the hold released by the
+caller and answers `200` with the hold; `404` `legal_hold_not_found` for a hold that isn't this workspace's, `409`
+`legal_hold_released` for one released already. When any count is above zero, the server counts again in the
+release's own transaction and refuses with `409` `legal_hold_release_confirmation_required` (the current counts in
+`params`, nothing changed) unless the receipt holds for this admin and hold and no count is above the one it carries; a
+count that has shrunk is accepted.
+
+The first sweep after a release is bounded like the first sweep after a shorter retention: the release writes a row
+(`legal_hold_releases`) with the moment of the release and the time before which what the hold covered may go, the
+release's moment minus the window that applied then. Until a sweep of its kind (the audit log's, or the deleted-record
+sweep) has run to its end, what the hold covered and is newer than that stays held, so the first sweep removes at most
+what the receipt counted. The next sweep takes the rest by the window alone. A sweep that stops before its end, as at a
+restart, resumes with the same bound. When the retention is off, nothing is removable and no bound is written.
+
+Audited as `legal_hold_released` in the same transaction, with the kind and the three counts and never the label
+([audit log](audit.md)); a refused release records nothing.
 
 ## Space retention
 
