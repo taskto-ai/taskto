@@ -393,6 +393,11 @@ goes to their first settings page, and the routes above refuse them).
   refusals and routines, the refusals by rule and the tools by number of calls. A number the server did not measure
   reads "Not measured", never zero.
 
+Every member is told of the report: their own Settings → AI and voice (the AI services page) opens with a notice that the
+workspace's admins see, per day, the counts of their agents' replies, tokens, tool calls and refused calls, and never
+their conversations, prompts or replies. It is shown to everyone there, in every workspace, admins too, and it is text
+only: it reads nothing from the server. The Activity page's own note says where members are told.
+
 ## Not covered yet
 
 - The space limits (the denied shared spaces) are not asked by any call site yet.

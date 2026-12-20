@@ -1275,7 +1275,7 @@ activity in that workspace ([api.md](api.md#agent-activity)): the turns and toke
 each tool was called, how many calls a policy rule refused, and whether the member's routines are on or paused.
 It is counts and names of tools and rules only, never a conversation's title, prompt or reply, a tool's
 arguments, a document, or a conversation's id, and a member's own conversations stay readable by that
-member alone. The view reads figures the server already keeps for accounting, kept 400 days and removed with the
+member alone. The web app tells every member this itself, in their own Settings → AI and voice. The view reads figures the server already keeps for accounting, kept 400 days and removed with the
 account. Tell your members this in your own privacy notice: it is monitoring of a person's work, which some
 countries and works councils regulate.
 
