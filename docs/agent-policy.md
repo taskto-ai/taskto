@@ -378,6 +378,21 @@ be read, the call is refused (nothing is allowed on a guess).
   (`KeptOffComputers`) asks access only, so it neither refuses nor counts a policy denial. The
   searches and lists across every space (`list_spaces`, `search_*` without `space_id`) are not
   filtered yet.
+- **The CLI's working folder.** `clifiles.Service.Prepare` (`internal/clifiles`) asks `Admit` for
+  each shared space the owner reads before it builds the plan (`permitted`, `policy.go`), with the
+  turn's workspace, and leaves a denied one out: its files are not sent, and the summary the model is
+  told neither names nor counts it (nothing of it is in `left_out`). A space denied after its files
+  were copied is dropped as a space the person lost is: its folder, large files and manifest rows are
+  removed in the same `FilesPut`, on the container worker, the local worker and a paired computer
+  alike, and nothing the agent changed there is saved (`Finish` and `Release` skip it too, so an edit
+  made in the turn that ended after the denial is not written to the space); allowing the space again
+  copies it back at the next turn. A person's private space is never asked and still arrives, with
+  its `attachments/`. A policy that can't be read (or a service built with none, `ErrNoPolicy`)
+  prepares no space files at all, private ones included: the folder that was there is removed
+  without saving and the turn runs without files (`unavailable: failed`), and `Finish` saves
+  nothing until the policy can be read. The check is a filter, not a refusal: it records nothing in
+  the activity view. Files a running turn already holds are not recalled: the CLI's process can
+  still read what was copied before the denial until its turn ends and the next turn removes them.
 - **Offered lists.** `tools/list` of every MCP server (`/mcp`, `/cli-mcp`, a computer's, an
   assistant's) leaves out the tools of a denied class, so a client does not see what it can't
   call, and a workspace whose policy can't be read lists nothing.
@@ -498,8 +513,9 @@ only: it reads nothing from the server. The Activity page's own note says where 
 ## Not covered yet
 
 - The cross-space lists and searches (`list_spaces`, `search_docs`, `search_cards`,
-  `search_records` without a `space_id`), the CLI's working folder, skills and an app's agent
-  turns, and the web app's editor don't ask the denied spaces yet.
+  `search_records` without a `space_id`), skills and an app's agent turns, and the web app's editor
+  don't ask the denied spaces yet. The files of a denied space already in a running turn's working
+  folder are not recalled; the next turn removes them.
 - The sidecar's tool list is filtered for the conversation's messages, not for an assistant's
   token: a denied assistant tool is refused at the call, not hidden from the model.
 - The web app has no screen for the group model lists yet: they are set through the API.

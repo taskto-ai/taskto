@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
@@ -68,7 +69,7 @@ func TestExpiryRetriesAnOfflineComputerAfterRestartWithTheOriginalPlacement(t *t
 	n := e.realNode(e.owner.id, clitest.Scenario{})
 	a := e.accountOnNode(n, "claude", cliworker.Claude, 1)
 	id := e.conversation(e.owner)
-	files := clifiles.New(clifiles.Options{DB: e.db, Spaces: access.New(e.db, nil), Knowledge: knowledge.New(t.TempDir(), knowledge.Options{}), Conversations: notShared{}, Nodes: e.svc.NodeFiles(), Account: e.svc.Account})
+	files := clifiles.New(clifiles.Options{DB: e.db, Spaces: access.New(e.db, nil), Knowledge: knowledge.New(t.TempDir(), knowledge.Options{}), Conversations: notShared{}, Nodes: e.svc.NodeFiles(), Policy: agentpolicy.New(e.db), Account: e.svc.Account})
 	t.Cleanup(files.Close)
 	ctx := t.Context()
 	if !files.Prepare(ctx, clifiles.Turn{Conversation: id, User: e.owner.id, Workspace: e.ws, Node: n.id}).Available {
@@ -244,7 +245,7 @@ func TestExpiryRechecksTheGrantAndMembershipRightBeforeSending(t *testing.T) {
 			n := e.realNode(e.owner.id, clitest.Scenario{})
 			e.accountOnNode(n, "claude", cliworker.Claude, 1)
 			id := e.conversation(e.owner)
-			files := clifiles.New(clifiles.Options{DB: e.db, Spaces: access.New(e.db, nil), Knowledge: knowledge.New(t.TempDir(), knowledge.Options{}), Conversations: notShared{}, Nodes: e.svc.NodeFiles(), Account: e.svc.Account})
+			files := clifiles.New(clifiles.Options{DB: e.db, Spaces: access.New(e.db, nil), Knowledge: knowledge.New(t.TempDir(), knowledge.Options{}), Conversations: notShared{}, Nodes: e.svc.NodeFiles(), Policy: agentpolicy.New(e.db), Account: e.svc.Account})
 			t.Cleanup(files.Close)
 			ctx := t.Context()
 			if !files.Prepare(ctx, clifiles.Turn{Conversation: id, User: e.owner.id, Workspace: e.ws, Node: n.id}).Available {

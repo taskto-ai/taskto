@@ -54,6 +54,8 @@ const overview: BudgetOverview = {
       spent: '12.3456',
       priced_turns: 41,
       unpriced_turns: 2,
+      cap_source: 'person',
+      cap_group: null,
     },
     {
       user_id: 8,
@@ -64,6 +66,8 @@ const overview: BudgetOverview = {
       spent: '0.000001',
       priced_turns: 1,
       unpriced_turns: 0,
+      cap_source: 'default',
+      cap_group: null,
     },
     {
       user_id: 9,
@@ -74,6 +78,8 @@ const overview: BudgetOverview = {
       spent: '3',
       priced_turns: 4,
       unpriced_turns: 0,
+      cap_source: 'unlimited',
+      cap_group: null,
     },
   ],
   truncated: false,
@@ -207,6 +213,7 @@ test('a member never sees the admin screen and never asks for the members’ spe
     remaining: '7.6544',
     priced_turns: 3,
     unpriced_turns: 1,
+    cap_source: 'person',
   }
   const calls = fakeFetch({ [`GET ${base}/me`]: { body: mine } })
   render(<SettingsPage me={me} workspace={member} area="admin" tab="budgets" />)
@@ -231,6 +238,7 @@ test('a member sees their own limit, spend and the day it resets', async () => {
         remaining: '0',
         priced_turns: 3,
         unpriced_turns: 0,
+        cap_source: 'person',
       } satisfies BudgetMine,
     },
   })
@@ -252,6 +260,7 @@ test('a member with no limit is told so', async () => {
         remaining: null,
         priced_turns: 3,
         unpriced_turns: 0,
+        cap_source: 'none',
       } satisfies BudgetMine,
     },
   })
