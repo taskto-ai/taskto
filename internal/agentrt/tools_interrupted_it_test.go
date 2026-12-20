@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -37,6 +38,12 @@ func (h *heldTools) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, `{"ok":true}`)
+}
+
+func (h *heldTools) seen() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.calls)
 }
 
 func (h *heldTools) count(tool string) int {
@@ -121,7 +128,7 @@ func TestAnInterruptedServerToolIsRunAgainOnlyWhenItIsReadOnly(t *testing.T) {
 			}
 			tc.wantAfter(t, lastAssistant(t, s.client, conv))
 			if got := fake.count(tc.tool); got != tc.calls {
-				t.Fatalf("%s reached the server %d times, want %d: %q", tc.tool, got, tc.calls, fake.calls)
+				t.Fatalf("%s reached the server %d times, want %d: %q", tc.tool, got, tc.calls, fake.seen())
 			}
 
 			next, err := s.client.Submit(ctx, conv, Input{Content: "tool:" + tc.tool + " " + tc.args})

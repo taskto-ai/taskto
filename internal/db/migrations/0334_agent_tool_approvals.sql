@@ -28,6 +28,8 @@ CREATE UNIQUE INDEX agent_tool_approvals_live_call ON agent_tool_approvals (conv
     WHERE state IN ('pending', 'allowed');
 CREATE INDEX agent_tool_approvals_by_conversation ON agent_tool_approvals (user_id, conversation_id, state);
 CREATE INDEX agent_tool_approvals_by_expiry ON agent_tool_approvals (expires_at);
+CREATE INDEX agent_tool_approvals_by_conversation_state ON agent_tool_approvals (conversation_id, state);
+CREATE INDEX agent_tool_approvals_by_workspace ON agent_tool_approvals (workspace_id);
 
 -- A question is a new pending row of a conversation its owner can still use tools in, and takes no other row's place.
 CREATE TRIGGER agent_tool_approvals_insert BEFORE INSERT ON agent_tool_approvals

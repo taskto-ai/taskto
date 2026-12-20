@@ -336,6 +336,11 @@ func TestAnApprovalOfAnEndedConversationRunsNothing(t *testing.T) {
 		{"shared with a participant", func(w *world, s seat) {
 			w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'participant')`, s.conversation, w.person(1))
 		}, true},
+		{"a viewer made a participant", func(w *world, s seat) {
+			reader := w.person(1)
+			w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')`, s.conversation, reader)
+			w.exec(`UPDATE conversation_members SET role = 'participant' WHERE conversation_id = ? AND user_id = ?`, s.conversation, reader)
+		}, true},
 		{"shared with a viewer", func(w *world, s seat) {
 			w.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')`, s.conversation, w.person(1))
 		}, false},

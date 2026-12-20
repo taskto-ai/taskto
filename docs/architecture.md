@@ -589,7 +589,7 @@ injection must not become root, or read every secret of a team
 What two kinds of approval of a taskto tool's call share is `internal/toolapproval`: the hash of
 a call over canonical JSON (key order and whitespace never change it), the generation of every
 space its arguments name, the summary shown to the owner (at most 2 KiB, every target whole or
-no question), the life of a question (the sooner of 20 minutes and the turn's deadline) and its
+no question), the life of a question (20 minutes, and for a computer turn no later than the turn's deadline) and its
 caps. The computer turns' approvals (`internal/cliaccounts/nodeapprovals.go`, bound to a turn on
 a paired computer, [paired-computers.md](paired-computers.md#approval-of-tasktos-tools-enforced-by-the-server))
 use it. Its store, `agent_tool_approvals`, is for the built-in agent's calls of a class an admin

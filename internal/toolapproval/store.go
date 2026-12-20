@@ -100,7 +100,14 @@ const (
 		WHERE id = ? AND workspace_id = ? AND user_id = ? AND conversation_id = ? AND state = 'pending' AND expires_at > ?`
 	claimQuery = `UPDATE agent_tool_approvals SET state = 'used'
 		WHERE state = 'allowed' AND workspace_id = ? AND user_id = ? AND conversation_id = ? AND tool = ?
-			AND args_hash = ? AND targets = ? AND expires_at > ?`
+			AND args_hash = ? AND targets = ? AND expires_at > ?
+			AND EXISTS (SELECT 1 FROM conversations c
+				WHERE c.id = agent_tool_approvals.conversation_id AND c.workspace_id = agent_tool_approvals.workspace_id
+					AND c.owner_id = agent_tool_approvals.user_id
+					AND c.trashed_at IS NULL AND c.archived_at IS NULL AND c.tools_held = 0
+					AND NOT EXISTS (SELECT 1 FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.role = 'participant')
+					AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+						WHERE m.workspace_id = c.workspace_id AND m.user_id = c.owner_id AND u.disabled_at IS NULL))`
 )
 
 func (s *Store) Ask(ctx context.Context, c Call) (Question, error) {

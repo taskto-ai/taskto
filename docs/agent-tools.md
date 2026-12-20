@@ -30,8 +30,8 @@ A read-only tool (`list_spaces`) is called again, so the server sees it twice. A
 changes something (`write_doc`, `replay: 'unsafe'`) is not called again and not dropped:
 the model is handed the error `Tool write_doc was interrupted and may have partially run`
 as the tool's result, and the server saw the call once. The next identical call the model
-makes reaches the server as a new call. So an interrupted call is never repeated by the
-framework; whether it ran is decided by the server's own state. The store the built-in
+makes reaches the server as a new call. So an interrupted call that changes something is never repeated by
+the framework; whether it ran is decided by the server's own state. The store the built-in
 agent's mandatory approvals will use (`internal/toolapproval`) relies on this: an approval is
 marked used before the tool runs, so the model's retry after an interruption is asked again
 instead of running twice.
