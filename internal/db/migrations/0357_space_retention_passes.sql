@@ -42,3 +42,18 @@ WHEN NEW.space_id IS NOT OLD.space_id OR NEW.space_generation IS NOT OLD.space_g
 BEGIN
     SELECT RAISE(ABORT, 'a cleanup only raises the version it ended, up to the window''s own');
 END;
+
+-- A system change of a window, the server's value lowered to it or below, clears the window with
+-- no person: updated_by is NULL then, so that the admins of the space's workspace are not shown
+-- an operator of another one. A change that sets days still names the person who made it.
+DROP TRIGGER space_retention_only_the_window;
+
+CREATE TRIGGER space_retention_only_the_window BEFORE UPDATE ON space_retention
+WHEN NEW.space_id IS NOT OLD.space_id OR NEW.workspace_id IS NOT OLD.workspace_id
+    OR NEW.space_generation IS NOT OLD.space_generation
+    OR (NEW.version IS NOT OLD.version + 1
+        AND NOT (NEW.version IS OLD.version AND NEW.keep_days IS OLD.keep_days AND NEW.updated_at IS OLD.updated_at AND NEW.updated_by IS NULL))
+    OR (NEW.version IS OLD.version + 1 AND NEW.updated_by IS NULL AND NEW.keep_days IS NOT NULL)
+BEGIN
+    SELECT RAISE(ABORT, 'a retention window changes its days and its version, one step at a time, and only a clear has no person');
+END;

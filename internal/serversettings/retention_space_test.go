@@ -2,6 +2,7 @@ package serversettings
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"testing"
 	"time"
@@ -96,6 +97,10 @@ func TestAWindowThatTheShorterServerValueLeavesUnusedIsClearedAndAuditedAndANoLo
 	}
 	var d map[string]any
 	_ = json.Unmarshal([]byte(details), &d)
+	var by sql.NullInt64
+	if err := w.db.QueryRow(`SELECT updated_by FROM space_retention WHERE space_id = ?`, longer).Scan(&by); err != nil || by.Valid {
+		t.Fatalf("a window the server cleared names %v as its person, %v", by, err)
+	}
 	if workspace != w.setup || actor != w.op || d["cleared"] != true || d["server_shortened"] != true || len(d) != 2 {
 		t.Fatalf("the event: workspace %d, actor %d, %v", workspace, actor, d)
 	}

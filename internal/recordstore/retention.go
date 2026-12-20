@@ -9,10 +9,15 @@ import (
 
 const SpaceHeldCollection = retention.SpaceHeldCollection
 
+const countDeletedSQL = `SELECT count(*) FROM records r JOIN record_collections c ON c.id = r.collection_id
+	WHERE r.deleted_at IS NOT NULL AND ` + retention.DeletedBeforeSQL + ` AND ` + notAppsOwn + ` AND NOT ` + SpaceHeldCollection
+
+const expiredIDsSQL = `SELECT r.id FROM records r JOIN record_collections c ON c.id = r.collection_id
+	WHERE r.deleted_at IS NOT NULL AND ` + retention.DeletedBeforeSQL + ` AND ` + notAppsOwn + ` AND NOT ` + SpaceHeldCollection + ` ORDER BY r.deleted_at, r.id LIMIT ?`
+
 func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoffs retention.Cutoffs) (int64, error) {
 	var n int64
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM records r JOIN record_collections c ON c.id = r.collection_id
-		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < `+retention.SpaceCutoffSQL+` AND `+notAppsOwn+` AND NOT `+SpaceHeldCollection, cutoffs.Args()...).Scan(&n)
+	err := q.QueryRowContext(ctx, countDeletedSQL, cutoffs.QueryArgs()...).Scan(&n)
 	return n, err
 }
 
@@ -24,8 +29,7 @@ func CountDeletedInSpaceBefore(ctx context.Context, q retention.Counter, space, 
 }
 
 func PurgeDeleted(ctx context.Context, q retention.Querier, cutoffs retention.Cutoffs, limit int) (int, error) {
-	rows, err := q.QueryContext(ctx, `SELECT r.id FROM records r JOIN record_collections c ON c.id = r.collection_id
-		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < `+retention.SpaceCutoffSQL+` AND `+notAppsOwn+` AND NOT `+SpaceHeldCollection+` ORDER BY r.deleted_at, r.id LIMIT ?`, append(cutoffs.Args(), limit)...)
+	rows, err := q.QueryContext(ctx, expiredIDsSQL, cutoffs.QueryArgs(limit)...)
 	if err != nil {
 		return 0, err
 	}

@@ -133,7 +133,7 @@ func (s *Service) Preview(ctx context.Context, workspace, actor, space, generati
 	if err != nil {
 		return Preview{}, err
 	}
-	count, err := s.count(ctx, tx, space, generation, keepDays)
+	count, err := s.count(ctx, tx, space, generation, keepDays, s.now())
 	if err != nil {
 		return Preview{}, err
 	}
@@ -142,6 +142,7 @@ func (s *Service) Preview(ctx context.Context, workspace, actor, space, generati
 }
 
 func (s *Service) SetTx(ctx context.Context, tx *sql.Tx, workspace, actor, space int64, in Change) (Window, error) {
+	now := s.now()
 	if in.KeepDays != nil {
 		if err := checkDays(*in.KeepDays); err != nil {
 			return Window{}, err
@@ -164,7 +165,7 @@ func (s *Service) SetTx(ctx context.Context, tx *sql.Tx, workspace, actor, space
 		if !current.keepDays.Valid {
 			return s.window(ctx, tx, space, in.SpaceGeneration)
 		}
-		if err := s.write(ctx, tx, workspace, actor, space, in.SpaceGeneration, nil, current.version+1); err != nil {
+		if err := s.write(ctx, tx, workspace, actor, space, in.SpaceGeneration, nil, current.version+1, now); err != nil {
 			return Window{}, err
 		}
 		if err := s.record(ctx, tx, workspace, actor, space, audit.Details{"cleared": true}); err != nil {
@@ -184,7 +185,7 @@ func (s *Service) SetTx(ctx context.Context, tx *sql.Tx, workspace, actor, space
 		return s.window(ctx, tx, space, in.SpaceGeneration)
 	}
 	if shortens(server, current, after) {
-		count, err := s.count(ctx, tx, space, in.SpaceGeneration, after)
+		count, err := s.count(ctx, tx, space, in.SpaceGeneration, after, now)
 		if err != nil {
 			return Window{}, err
 		}
@@ -192,7 +193,7 @@ func (s *Service) SetTx(ctx context.Context, tx *sql.Tx, workspace, actor, space
 			return Window{}, apierr.New(http.StatusConflict, apierr.CodeSpaceRetentionConfirmationRequired, "the change needs a preview that was confirmed", apierr.Params{"count": count})
 		}
 	}
-	if err := s.write(ctx, tx, workspace, actor, space, in.SpaceGeneration, &after, current.version+1); err != nil {
+	if err := s.write(ctx, tx, workspace, actor, space, in.SpaceGeneration, &after, current.version+1, now); err != nil {
 		return Window{}, err
 	}
 	if err := s.record(ctx, tx, workspace, actor, space, audit.Details{"keep_days": after}); err != nil {
@@ -225,8 +226,8 @@ func Lookup(ctx context.Context, q interface {
 	return Setting{KeepDays: days, UpdatedAt: at}, true, nil
 }
 
-func (s *Service) write(ctx context.Context, tx *sql.Tx, workspace, actor, space, generation int64, days *int64, version int64) error {
-	stamp := retention.Stamp(s.now())
+func (s *Service) write(ctx context.Context, tx *sql.Tx, workspace, actor, space, generation int64, days *int64, version int64, now time.Time) error {
+	stamp := retention.Stamp(now)
 	if version == 1 {
 		_, err := tx.ExecContext(ctx, `INSERT INTO space_retention (space_id, workspace_id, space_generation, keep_days, version, updated_at, updated_by)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`, space, workspace, generation, days, version, stamp, actor)
@@ -254,8 +255,8 @@ func (s *Service) record(ctx context.Context, tx *sql.Tx, workspace, actor, spac
 	})
 }
 
-func (s *Service) count(ctx context.Context, q retention.Counter, space, generation, days int64) (int64, error) {
-	cutoff := s.now().Add(-time.Duration(days) * day)
+func (s *Service) count(ctx context.Context, q retention.Counter, space, generation, days int64, now time.Time) (int64, error) {
+	cutoff := now.Add(-time.Duration(days) * day)
 	return recordstore.CountDeletedInSpaceBefore(ctx, q, space, generation, retention.Stamp(cutoff))
 }
 
@@ -420,8 +421,8 @@ func ClearNotShorter(ctx context.Context, tx *sql.Tx, actor int64, server time.D
 		return 0, err
 	}
 	for _, f := range list {
-		if _, err := tx.ExecContext(ctx, `UPDATE space_retention SET keep_days = NULL, version = ?, updated_at = ?, updated_by = ?
-			WHERE space_id = ? AND version = ?`, f.version+1, retention.Stamp(now), actor, f.space, f.version); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE space_retention SET keep_days = NULL, version = ?, updated_at = ?, updated_by = NULL
+			WHERE space_id = ? AND version = ?`, f.version+1, retention.Stamp(now), f.space, f.version); err != nil {
 			return 0, err
 		}
 		if err := audit.Record(ctx, tx, audit.Event{

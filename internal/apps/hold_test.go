@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
-	"taskto.ai/taskto/internal/retention"
 )
 
 func (w *world) holdSpace(s access.Space, generationShift int64) int64 {
@@ -95,12 +94,12 @@ func TestACountOfWhatASweepWouldRemoveLeavesOutAHeldSpace(t *testing.T) {
 	a := w.editable(w.alice, s)
 	w.deleteExpense(s, a, "lunch")
 	cutoff := time.Now().Add(day(1))
-	n, err := CountDeletedBefore(context.Background(), w.e.db, retention.Before(cutoff))
+	n, err := CountDeletedBefore(context.Background(), w.e.db, cutBefore(cutoff))
 	if err != nil || n != 1 {
 		t.Fatalf("counted %d, %v", n, err)
 	}
 	w.holdSpace(s, 0)
-	if n, err = CountDeletedBefore(context.Background(), w.e.db, retention.Before(cutoff)); err != nil || n != 0 {
+	if n, err = CountDeletedBefore(context.Background(), w.e.db, cutBefore(cutoff)); err != nil || n != 0 {
 		t.Fatalf("counted %d under a hold, %v", n, err)
 	}
 }

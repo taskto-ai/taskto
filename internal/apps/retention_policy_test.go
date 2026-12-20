@@ -55,11 +55,11 @@ func TestTheCountOfDeletedRecordsIncludesARecordWhoseEffectWaits(t *testing.T) {
 		VALUES (?, ?, 0, 'create_card', ?, 1, ?, 'insert', '{}', 'pending', '2999-01-01T00:00:00.000Z')`, a.ID, opID, row, w.alice.id); err != nil {
 		t.Fatal(err)
 	}
-	n, err := CountDeletedBefore(context.Background(), w.e.db, retention.Before(base.Add(-30*day(1))))
+	n, err := CountDeletedBefore(context.Background(), w.e.db, cutBefore(base.Add(-30*day(1))))
 	if err != nil || n != 3 {
 		t.Fatalf("counted %d, %v: want the 3 deleted before the cutoff, the one whose effect waits included", n, err)
 	}
-	if n, _ := CountDeletedBefore(context.Background(), w.e.db, retention.Before(base.Add(-40*day(1)-time.Second))); n != 0 {
+	if n, _ := CountDeletedBefore(context.Background(), w.e.db, cutBefore(base.Add(-40*day(1)-time.Second))); n != 0 {
 		t.Fatalf("counted %d records deleted at the cutoff or later", n)
 	}
 }
@@ -199,7 +199,7 @@ func TestTheSweepRemovesTheRecordStoresTombstonesInTheSamePass(t *testing.T) {
 	w.deletedAt(a.ID, asOf.Add(-keep-day(1)), retentionBatch-3)
 	w.storeTombstones("older", asOf.Add(-keep-day(1)), 10)
 	w.storeTombstones("newer", asOf.Add(-keep+day(1)), 2)
-	if n, err := CountDeletedBefore(context.Background(), w.e.db, retention.Before(asOf.Add(-keep))); err != nil || n != retentionBatch+7 {
+	if n, err := CountDeletedBefore(context.Background(), w.e.db, cutBefore(asOf.Add(-keep))); err != nil || n != retentionBatch+7 {
 		t.Fatalf("counted %d, %v: want the apps' and the store's deleted records", n, err)
 	}
 	if err := retention.Record(context.Background(), w.e.db, "app_deleted_retention", asOf); err != nil {

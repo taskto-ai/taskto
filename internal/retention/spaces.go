@@ -90,7 +90,9 @@ func Resolve(server Decision, windows []SpaceWindow, now time.Time) Cutoffs {
 
 func (c Cutoffs) None() bool { return c.server == nil && len(c.spaces) == 0 }
 
-const SpaceCutoffSQL = `COALESCE((SELECT json_extract(w.value, '$.cutoff') FROM json_each(?) w
+const DeletedBeforeSQL = `r.deleted_at < ? AND r.deleted_at < ` + spaceCutoffSQL
+
+const spaceCutoffSQL = `COALESCE((SELECT json_extract(w.value, '$.cutoff') FROM json_each(?) w
 	WHERE json_extract(w.value, '$.space') = c.space_id AND json_extract(w.value, '$.generation') = c.space_generation), ?)`
 
 func (c Cutoffs) Args() []any {
@@ -107,6 +109,24 @@ func (c Cutoffs) Args() []any {
 		return []any{list.String(), nil}
 	}
 	return []any{list.String(), Stamp(*c.server)}
+}
+
+func (c Cutoffs) Latest() string {
+	var latest string
+	if c.server != nil {
+		latest = Stamp(*c.server)
+	}
+	for _, w := range c.spaces {
+		if w.Cutoff > latest {
+			latest = w.Cutoff
+		}
+	}
+	return latest
+}
+
+func (c Cutoffs) QueryArgs(extra ...any) []any {
+	args := append([]any{c.Latest()}, c.Args()...)
+	return append(args, extra...)
 }
 
 func (c Cutoffs) End(ctx context.Context, q Querier, now time.Time) error {
@@ -133,5 +153,3 @@ func (c Cutoffs) End(ctx context.Context, q Querier, now time.Time) error {
 	}
 	return nil
 }
-
-func Before(cutoff time.Time) Cutoffs { return Cutoffs{server: &cutoff} }

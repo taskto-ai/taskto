@@ -11,5 +11,5 @@ func cutBefore(stamp string) retention.Cutoffs {
 	if err != nil {
 		panic(err)
 	}
-	return retention.Before(at)
+	return retention.Resolve(retention.Decision{Keep: time.Hour}, nil, at.Add(time.Hour))
 }

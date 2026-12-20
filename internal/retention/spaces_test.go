@@ -87,6 +87,7 @@ type fixture struct {
 	db    *sql.DB
 	ws    int64
 	space int64
+	user  int64
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -102,6 +103,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f := &fixture{t: t, db: d}
 	f.ws = f.scalar(`INSERT INTO workspaces (name) VALUES ('One') RETURNING id`)
+	f.user = f.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('ann@example.com', 'Ann', 'x') RETURNING id`)
 	f.space = f.shared("Team")
 	return f
 }
@@ -171,7 +173,7 @@ func TestEndingAPassMarksOnlyTheVersionItReadAndNeverAHeldSpacesWindow(t *testin
 	f.window(held, 30)
 	f.must(`INSERT INTO legal_holds (workspace_id, kind, space_id, space_generation) SELECT workspace_id, 'space', id, generation FROM spaces WHERE id = ?`, held)
 	read := retention.Resolve(retention.Decision{Keep: 90 * day}, f.windows(), now)
-	f.must(`UPDATE space_retention SET keep_days = 25, version = 2 WHERE space_id = ?`, f.space)
+	f.must(`UPDATE space_retention SET keep_days = 25, version = 2, updated_by = ? WHERE space_id = ?`, f.user, f.space)
 	if err := read.End(ctx, f.db, now); err != nil {
 		t.Fatal(err)
 	}
@@ -221,8 +223,8 @@ func TestASpaceThatGetsTheIdBackInheritsNoWindowAndNoPass(t *testing.T) {
 func TestTheEndOfAPassCannotBeReplacedDeletedOrWrittenBackwards(t *testing.T) {
 	f := newFixture(t)
 	f.window(f.space, 30)
-	f.must(`UPDATE space_retention SET version = 2 WHERE space_id = ?`, f.space)
-	f.must(`UPDATE space_retention SET version = 3 WHERE space_id = ?`, f.space)
+	f.must(`UPDATE space_retention SET version = 2, updated_by = ? WHERE space_id = ?`, f.user, f.space)
+	f.must(`UPDATE space_retention SET version = 3, updated_by = ? WHERE space_id = ?`, f.user, f.space)
 	generation := f.scalar(`SELECT generation FROM spaces WHERE id = ?`, f.space)
 	f.must(`INSERT INTO space_retention_passes (space_id, space_generation, finished_version) VALUES (?, ?, 2)`, f.space, generation)
 	for name, q := range map[string]string{

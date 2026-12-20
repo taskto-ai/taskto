@@ -8810,7 +8810,8 @@ generation, so a later space that gets the id back has none.
 `null` when it keeps for ever (`off`). `effective_keep_days` is the shorter of the two, `null` when neither is finite;
 a window longer than a server value that was lowered later is left in place and not used. `version` is `0` while
 the space has never had a window; `updated_at` and `updated_by` are `null` then, and `updated_by` is `null` for a deleted
-account.
+account and for a window the server's shortening cleared (a change of the system, which names no person: the operator
+may belong to another workspace).
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/retention/preview`
 
@@ -8852,7 +8853,7 @@ a restart before then resumes with the same bound, and a space under a [legal ho
 keeps its first cleanup for after the release. A window belongs to the space at its generation, so a space that later
 gets the same id inherits nothing. When the operator saves a shorter server value that a space's window equals or
 exceeds, that window is cleared in the same transaction (version up by one, an audit event `space_retention_changed`
-in the space's workspace with `cleared` and `server_shortened`, the operator as actor), so a later raise of the server's
+in the space's workspace with `cleared` and `server_shortened`, the operator as actor, and `updated_by` empty), so a later raise of the server's
 value does not bring it back without a new preview. Raising the server's value, or a refused change, clears nothing.
 
 ## Deleting a shared space
