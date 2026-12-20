@@ -1128,6 +1128,10 @@ leaves the server can still be read by whatever runs as the person, so it is bou
 
 ### Approval of taskto's tools, enforced by the server
 
+The pieces this and the built-in agent's approvals share (the hash over canonical JSON, the
+target generations, the summary and the caps) are in `internal/toolapproval`, which the code
+below calls; only the table, the turn's binding and the answer route are the computer path's own.
+
 The server treats the node as untrusted, so the owner's Allow for a taskto tool that changes
 something is asked and checked **by the server before the tool runs**, never left to the node's
 hook. It is part of the first slice that relays tools (the one that adds `/node/mcp`), not a later
