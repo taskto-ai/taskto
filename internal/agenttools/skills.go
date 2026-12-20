@@ -20,7 +20,7 @@ func (s *Service) listSkills(ctx context.Context, c *call, args json.RawMessage)
 	if err := decode(args, &a); err != nil {
 		return nil, err
 	}
-	all, err := s.o.Skills.ForConversation(ctx, c.Workspace, c.User, c.Conversation)
+	all, err := s.o.Skills.ForAgent(ctx, c.Workspace, c.User, c.Conversation)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func (s *Service) readSkill(ctx context.Context, c *call, args json.RawMessage) 
 	if a.Name == "" {
 		return nil, invalidf("name is required: a skill's name from list_skills")
 	}
-	all, err := s.o.Skills.ForConversation(ctx, c.Workspace, c.User, c.Conversation)
+	all, err := s.o.Skills.ForAgent(ctx, c.Workspace, c.User, c.Conversation)
 	if err != nil {
 		return nil, err
 	}

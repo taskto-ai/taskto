@@ -33,7 +33,26 @@
       },
       "save": "Salvar os limites",
       "saved": "Os limites foram salvos.",
-      "applies": "Um limite vale a partir da próxima chamada: o que já começou não é interrompido."
+      "applies": "Um limite vale a partir da próxima chamada: o que já começou não é interrompido.",
+      "groups": {
+        "title": "Grupos",
+        "help": "Dê a um grupo uma lista própria de modelos. Um grupo só pode restringir a lista do espaço de trabalho acima, nunca ampliá-la. Quem está em vários grupos com lista pode usar qualquer modelo de qualquer uma delas, e um grupo sem lista não diz nada.",
+        "none": "Nenhum grupo ainda",
+        "noneHelp": "Os grupos vêm do seu diretório e são gerenciados lá, não aqui.",
+        "goToMembers": "Ver os grupos na página Membros",
+        "people_one": "{count} pessoa",
+        "people_many": "{count} de pessoas",
+        "people_other": "{count} pessoas",
+        "formFor": "Modelos de {name}",
+        "label": "Modelos de {name}",
+        "hint": "Um por linha, no formato serviço/modelo. Deixe vazio para não ter lista. Um nome que a lista do espaço de trabalho não permite é salvo e marcado como sem efeito até que ela o permita.",
+        "listLabel": "Modelos salvos",
+        "noEffect": "Sem efeito",
+        "save": "Salvar a lista",
+        "clear": "Remover a lista",
+        "saved": "A lista de {name} foi salva.",
+        "cleared": "A lista de {name} foi removida."
+      }
     }
   }
 }

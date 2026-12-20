@@ -415,6 +415,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	sharingGate := conversations.NewGate()
 	cliAccounts.SetGate(sharingGate)
 	policy := agentpolicy.New(sqlDB).WithRecorder(activity)
+	skillStore.WithPolicy(policy)
 	cliAccounts.SetPolicy(policy)
 	spendCaps := budgets.New(sqlDB, usageprices.New(sqlDB))
 	cliAccounts.SetBudgets(spendCaps)

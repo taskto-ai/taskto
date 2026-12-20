@@ -87,6 +87,14 @@ now?": the enabled skills of the workspace, of every shared space the person can
 moment (asked of the access checker, never worked out apart from it), and the person's own.
 Someone who is not a member of the workspace, or whose account is disabled, gets none.
 
+The agent's own read, `skills.Store.ForAgent`, is that answer with the skills of the shared spaces
+the workspace's [agent policy](agent-policy.md#what-is-enforced) denies left out (a space's skills
+and a folder's chosen from the space), and nothing else left out: the workspace's and the
+person's own skills are never limited by a space. It builds the index of every turn and answers
+`list_skills` and `read_skill`; a person reading the Skills screen or the slash menu still sees
+the skills of a denied space, and the agent has them again once the space is allowed. With no
+policy, or one that can't be read, the agent has no skills.
+
 For a conversation, the picker, prompt index, `list_skills` and `read_skill` also apply
 the saved selection after resolving name conflicts. An empty selection leaves only valid
 folder pins. A viewer alone keeps ordinary tools available but hides skills, even in a

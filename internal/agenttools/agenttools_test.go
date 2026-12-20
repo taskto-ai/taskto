@@ -77,7 +77,7 @@ func newWorldWith(t *testing.T, searchOpts search.Options, storeOpts ...func(*sq
 	checker := access.New(sqlDB, nil)
 	appSvc := apps.New(sqlDB, checker)
 	appSvc.SetPolicy(agentpolicy.New(sqlDB))
-	skillStore := skills.New(sqlDB, checker)
+	skillStore := skills.New(sqlDB, checker).WithPolicy(agentpolicy.New(sqlDB))
 	routineSvc := routines.New(sqlDB)
 	routineSvc.SetPolicy(agentpolicy.New(sqlDB))
 	recordStore := recordstore.New(sqlDB, checker)

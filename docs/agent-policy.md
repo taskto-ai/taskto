@@ -398,7 +398,7 @@ gives it to the apps service it builds for the HTTP routes.
 | Choosing a model: create, `PUT …/model`, a leading `@[…](agent:provider/model)` mention | The denied model (by the workspace list or the person's group lists), before anything is changed. A chat made with no model gets the first model of the catalogue the policy allows, and is refused (`403`) when it allows none. Choosing a CLI model is also refused at once when the account the turn would run on is a personal login the policy denies, and choosing a denied account answers the denial, not `model_unavailable`. |
 | Every message sent to a conversation (`POST …/messages`) | The conversation's current model, and for a CLI model the account the turn would run on, so a conversation made before the policy, or on a model removed from the list, is refused at its next message with the same code and its model left as it was. |
 | Routines | Saving one with a denied model, or changing its model to one (pausing, renaming or editing anything else of a routine whose model is denied still works, and its runs fail with the code until the model changes); a run whose model is denied, which fails with the code and schedules the next time; a model chosen for a routine with none skips the denied ones; a limit wait on a denied model is dropped. |
-| Apps | An app's consent to a denied model; an agent turn whose model is denied after the consent, which fails the entry with the code and sends nothing. |
+| Apps | An app's consent to a denied model; an agent turn whose model is denied after the consent, which fails the entry with the code and sends nothing. A turn of an app in a [denied space](#what-is-enforced) fails the entry with `agent_space_denied` and sends nothing. |
 | Conversation starts of routines, apps and children with no model | The runtime's default is replaced by the first catalogue model the policy allows, and a policy that allows none refuses before the conversation is made. |
 | Child conversations, assistants (`open_conversation`, `open_conversations`, `send_message`) | A denied model, named or inherited; an MCP caller is told `agent_policy_model_denied` and the reason in the refusal. |
 | CLI turns | A turn on an account the policy denies: a person's own login while `deny_personal_cli_logins` is on, or a model outside the allow-list, answered `403` before the CLI starts. A workspace's shared account is not a personal login, so `shared` as the member's account mode ([account-switching.md](account-switching.md)) keeps CLIs usable under that switch. |
@@ -459,6 +459,28 @@ be read, the call is refused (nothing is allowed on a guess).
   agents only. `search_conversations` (the owner's own conversations), `list_members` without a
   `space_id` (the workspace's roster) and the cloud-file tools take no space and are not
   affected.
+- **Skills.** `skills.Store.ForAgent`, the agent's own read of the skills (the index of a
+  built-in agent turn, of a CLI turn and of an assistant, `list_skills` and `read_skill`), asks
+  `Admit` for each space whose skills it holds, a space's skills and a folder's chosen from that
+  space, and leaves out those of a denied space. This is done before a name is chosen, so a denied
+  space's skill never shadows another of the same name. It is a list, so it counts no refusal and
+  `read_skill` of a left-out skill is `skill_not_found`. A person's own skills and the
+  workspace's are never filtered by a space ceiling, and the Skills screen and the slash menu of
+  the web app (`ForUser`, `ForConversation`) still list a denied space's skills for those who read the
+  space: the policy limits agents only. The skills come back with the space, in the next turn. A
+  store with no policy, or a policy that can't be read, gives the agent no skills at all (the turn
+  carries no index and `list_skills` fails), as the model rules refuse.
+- **App agent turns.** The `run_agent` effect asks `Admit` for the app's space
+  (`admitAgentSpace` in `internal/apps/agentturn.go`) twice: when the entry is admitted, after
+  the person's access to the app has been checked and before the consent, the limits or the
+  model, and again in the transaction that writes the reply into the record. A denied space fails
+  the entry with `agent_space_denied`: nothing is sent to a model, no `app_agent_turns` row or
+  conversation is made and no record is written, and the refusal is counted once as
+  `space_denied` for the person who acted (a turn already running when the space is denied keeps
+  its row, and its reply is not written: the retry after the policy is relaxed writes it without
+  starting another turn). The schedule goes on and an app of another space, of a private
+  space or of another workspace is not affected. With no policy, or a policy that can't be
+  read, nothing is sent and the entry is not done.
 - **The CLI's working folder.** `clifiles.Service.Prepare` (`internal/clifiles`) asks `Admit` for
   each shared space the owner reads before it builds the plan (`permitted`, `policy.go`), with the
   turn's workspace, and leaves a denied one out: its files are not sent, and the summary the model is
@@ -582,6 +604,13 @@ goes to their first settings page, and the routes above refuse them).
   model), the two switches for people's own AI services and Coding agents sign-ins, and the `allow_all` choice. A save
   sends the version it was opened at; if someone saved first, the page says so and shows their policy instead of
   overwriting it. The space list is not edited here, because nothing enforces it yet: a save sends back the one stored.
+- **Groups**, under the policy on the same page (`web/src/settings/AgentPolicyGroups.tsx`), gives each directory group its
+  own model list, one `service/model` per line, saved or removed on its own through the
+  [group routes](api.md#agent-policy-groups) with no use of the policy's version. A name the workspace list does not allow
+  is saved and marked **No effect** (with no workspace list, every name counts); the page says that a group can only narrow
+  the workspace list, that the lists of several groups add up, and that an empty list says nothing. It works out no person's
+  list. A workspace with no groups says they come from the directory and links to the Members page. A group deleted while its
+  list is open reloads the list.
 - **Activity** shows the report above for the last 7, 30 or 90 days: each member's replies, tokens, tool calls,
   refusals and routines, the refusals by rule, the approvals by member and kind of tool (asked, allowed, denied,
   not answered in time and "Refused: nobody to ask", with a line that says what the last one means) and the tools by number of calls. A number the server did not measure
@@ -597,12 +626,10 @@ only: it reads nothing from the server. The Activity page's own note says where 
 - Approval classes are asked for in the built-in agent's chat only; every other surface refuses the call with
   `agent_approval_unavailable`. The owner has no screen for the questions yet, the sidecar doesn't wait for an answer, and
   the admin page has no control for the field.
-- Skills and an app's agent turns, and the web app's editor don't ask the denied spaces yet. The
-  files of a denied space already in a running turn's working folder are not recalled; the next
-  turn removes them.
+- The web app's editor doesn't ask the denied spaces yet. The files of a denied space already in a
+  running turn's working folder are not recalled; the next turn removes them.
 - The sidecar's tool list is filtered for the conversation's messages, not for an assistant's
   token: a denied assistant tool is refused at the call, not hidden from the model.
-- The web app has no screen for the group model lists yet: they are set through the API.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They
   ask the owner by `cli_permissions` ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)),
   and a turn on a CLI is the one `cli_turn` call.

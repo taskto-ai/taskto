@@ -115,7 +115,7 @@ func newFixtureWith(t *testing.T, gate agentpolicy.Gate) *fixture {
 	f.kb = knowledge.New(t.TempDir(), knowledge.Options{})
 	f.tools = agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Knowledge: f.kb, Boards: boards.New(sqlDB, spaces), Apps: apps.New(sqlDB, spaces),
-		Integrations: integrations.NewStore(sqlDB, key), Skills: skills.New(sqlDB, spaces), Policy: gate,
+		Integrations: integrations.NewStore(sqlDB, key), Skills: skills.New(sqlDB, spaces).WithPolicy(gate), Policy: gate,
 	})
 	accounts := auth.New(sqlDB, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}})
 	f.endpoint = New("test", accounts, f.tools)

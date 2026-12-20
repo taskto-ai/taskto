@@ -177,6 +177,7 @@ workspace's agent policy denies that shared space, after the person's own access
 read is still `404`. The refusal runs and writes nothing and names no space ([agent-policy.md](agent-policy.md#what-is-enforced)).
 `list_spaces` and the searches across every space (`search_docs`, `search_cards`, `search_records`
 without a `space_id`) leave a denied space out and say nothing of it.
+`list_skills` and `read_skill` leave out the skills of a denied space instead of refusing.
 
 ### Building a public form
 
