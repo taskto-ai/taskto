@@ -1,0 +1,359 @@
+# Data retention and deletion
+
+Where each piece of data goes when it is deleted, for the operator who writes a privacy notice and for
+the person who adds a table. It lists every table of the database, what it holds, and the rule that
+deletes it. It describes what the code does today; it adds no rule and changes no behaviour. The
+[account deletion](install.md#privacy-and-account-deletion), the [audit log's retention](audit.md#retention),
+the [deleted records of apps](install.md#deleted-records-of-apps) and the [backups](install.md#backups)
+are described where they are made; this page is the one list of all of them.
+
+This page states what the code does and says "unverified" where a claim could not be checked in code.
+It is not a statement of compliance with any law, and the windows are the defaults of this version.
+
+## How to read the inventory
+
+Every table has exactly one row below, under the class that says how its rows go:
+
+- `account`: removed when the account is purged, by the schema's cascade from `users`.
+- `conversation`: removed with the conversation they belong to.
+- `space`: removed with the space they belong to. A private space goes with its owner's purge.
+- `workspace`: removed with the workspace, by the schema's cascade.
+- `sweep`: removed by a retention sweep or an expiry, with a window.
+- `manual`: removed only by an operator or admin's own action.
+- `derived`: an index or queue that follows the content it was made from.
+- `kept`: kept for ever, because it holds no personal data or must never go back.
+
+A row cites the file of its deletion path: the Go file that deletes it, and for a cascade the migration
+that declares the foreign key. "Author cleared" means the foreign key to the person is set to null by
+the purge: the content stays, shown as "Deleted user".
+
+A test, `TestEveryTableHasADeletionRule` in `internal/db/retention_inventory_test.go`, reads this page and
+the schema of a migrated database. It fails when a table has no row, when a row names a table that no
+longer exists, when a class is not one of the above, when a cited file is missing, and when a table
+classed `account`, `conversation`, `space` or `workspace` has no `ON DELETE CASCADE` path to that parent.
+A migration that adds a table therefore has to add its row here, and choose its rule, in the same
+change.
+
+## What deletion does not reach
+
+- **Backups.** A backup made before a deletion still holds the data until your backup retention removes
+  it, and a restore brings back accounts purged after it ([install.md](install.md#privacy-and-account-deletion)).
+  The server cannot delete backups ([install.md](install.md#backups-the-server-cant-delete)), and no retention
+  setting shortens them.
+- **Git history of shared spaces.** The purge replaces a person's name and address in the commits of
+  every shared space (`internal/knowledge/rewrite.go`, `AnonymizeAuthorsNoting`); what they wrote stays.
+  A document deleted from a shared space stays in its history until an admin removes old versions
+  (`internal/knowledge/http.go`, recorded as `document_versions_removed`). Large files kept outside git
+  (Git LFS objects in a space's `.git/lfs/objects/`) after such a rewrite: unverified.
+- **The agent runtime's database.** A conversation's transcript is in `<data>/agent/agent.db`, not in
+  the tables below. The purge and the trash expiry retire the conversation and have the runtime purge
+  it (`internal/conversations/purge.go`, `internal/conversations/expiry.go`); deleted data there is
+  overwritten (`secure_delete`) and the log emptied ([install.md](install.md#privacy-and-account-deletion)).
+- **The search index.** The index tables below follow their sources in the same transaction or by the
+  sync of their file. That a purged or removed document leaves no snippet or vector in the index, in the
+  vector cache in memory, or after a history rewrite: unverified, no test proves it.
+- **Files outside the database.** A private space's directory is removed by the purge. The files of an
+  app's removed records and the photos no row knows are removed by a later sweep, within a day
+  ([install.md](install.md#deleted-records-of-apps)). A paired computer's folders and the CLI worker's
+  directories of a person are removed by the purge's recorded steps (`purge_cleanups`), which wait for the
+  worker that owns them.
+- **Model providers, CLI vendors and the host.** What a conversation sent to a provider is theirs;
+  the server's log (standard output) and the file system's freed blocks are the operator's. What the
+  server logs may hold a person's id; whether any log line holds more: unverified.
+- **The server's key.** `server.key` and everything sealed with it are never deleted by any rule below;
+  deleting a row deletes its sealed value.
+
+## Found while taking the inventory
+
+These are facts of the code today, kept here so a privacy notice does not promise more.
+
+1. **No code deletes a workspace or a shared space.** There is no route or command that does; the cascades in
+   the schema show what would go, and the `workspace` and `space` rows say so. The audit log's note that
+   events go with a deleted workspace ([audit.md](audit.md#retention)) is the schema's rule only.
+2. **Agent usage is pruned when the next usage is recorded.** `agent_usage_daily` and `agent_usage_turns`
+   rows older than 400 days are deleted in `recordTxAt` (`internal/usage/usage.go`) only when that same
+   person's next usage is written, so an inactive person's old rows stay until then or until the purge.
+3. **Removing a paired computer keeps most of its rows.** It sets `removed_at` (`internal/nodes/service.go`); triggers end
+   the computer's turns, waits and jobs and delete its folders and health check, but the `nodes`, `node_turns`, `node_waits`
+   and `node_jobs` rows stay (jobs for 30 days after they end) until the account purge.
+4. **Some expired rows are not swept.** An accepted or expired invitation (`invites`) and a reset link nobody used
+   (`password_resets`) have no sweep; they go with the workspace, the account, or a new reset.
+5. **Unverified rows:** whether revoking a `collection_links` row deletes it or only sets `revoked_at`, and
+   whether anything deletes `integration_shared_secrets` (keyed fingerprints, no secret).
+
+## The inventory
+
+### `account` — removed with the account
+
+The purge removes the account (`DELETE FROM users` in `internal/accountdeletion/accountdeletion.go`) and the schema cascades to these rows. A row that only *refers* to the person is in another section (its author is cleared).
+
+| Table | Holds | Deletion path |
+|---|---|---|
+| `access_tokens` | personal access tokens (hash, name, scope) | the person revokes one in `internal/auth/tokens.go`; leaving a workspace drops that workspace's tokens (trigger `memberships_drop_access_tokens`). Schema: `internal/db/migrations/0009_access_tokens.sql`. |
+| `account_deletions` | the deletion request and its purge progress | the purge's last statement, `DELETE FROM users`, in `internal/accountdeletion/accountdeletion.go`; an operator's cancel deletes it in `internal/auth/deletion.go`. Schema: `internal/db/migrations/0050_account_deletion.sql`. |
+| `app_agent_consents` | a person's consent to an app using a model | `internal/apps/agentconsent.go` when withdrawn; cascade from the account. Schema: `internal/db/migrations/0093_app_agent_consents.sql`. |
+| `app_agent_turns` | the agent turns an app started for a person (record and conversation ids) | `internal/apps/agentturn.go`; cascade from the account and the app. Schema: `internal/db/migrations/0097_app_agent_effect.sql`. |
+| `app_reminder_catch_ups` | a person's pending reminder catch-up | `internal/apps/reminders_catchup.go`; cascade from the account. Schema: `internal/db/migrations/0086_app_reminder_catch_ups.sql`. |
+| `app_reminder_resyncs` | a person's pending reminder resync | `internal/apps/reminders_resync.go`; cascade from the account. Schema: `internal/db/migrations/0085_app_reminder_resyncs.sql`. |
+| `app_roles` | a person's role in an app | `internal/access/apps.go` `SetAppGrantsConfirmed` when an admin replaces the app's grants; cascade from the account and the app. Schema: `internal/db/migrations/0021_app_roles.sql`. |
+| `assistant_batch_items` | items of an assistant's batch of conversations | cascade from the batch, which cascades from the token and so the account. Schema: `internal/db/migrations/0300_assistant_batches.sql`. |
+| `assistant_batches` | an access token's batch of started conversations | `internal/conversations/assistant_approval.go`; cascade from the token. Schema: `internal/db/migrations/0300_assistant_batches.sql`. |
+| `assistant_starts` | an access token's pending conversation start (the request, the submission) | `internal/conversations/assistant_approval.go`, `internal/conversations/assistant_batch.go` and `internal/notifications/push.go` (expired starts with no conversation); cascade from the token. Schema: `internal/db/migrations/0240_assistant_starts.sql`. |
+| `browser_locations` | where a person's agent browser runs | `internal/nodes/browser_location.go`; cascade from the account and the node. Schema: `internal/db/migrations/0121_browser_locations.sql`. |
+| `browser_routes` | a person's browser route to a computer | `internal/nodes/browser_route.go`; cascade from the account and the node. Schema: `internal/db/migrations/0123_browser_routes.sql`. |
+| `cli_accounts` | a person's CLI logins (state and usage limits, never the credential) | `internal/cliaccounts/http.go`, `internal/cliaccounts/opencode.go` and `internal/nodes/service.go` on sign-out; cascade from the account, the node and the shared account. Schema: `internal/db/migrations/0299_antigravity_cli_accounts.sql`. |
+| `cli_expired_stops` | CLI turns whose stop is owed after expiry | cascade from the node turn. Schema: `internal/db/migrations/0178_cli_copy_expiry.sql`. |
+| `cli_expiry` | CLI copies of a conversation waiting to expire | `internal/cliaccounts/expiry.go`; cascade from the account. Schema: `internal/db/migrations/0178_cli_copy_expiry.sql`. |
+| `cli_member_modes` | how a member may use the workspace's shared CLI accounts | `internal/cliaccounts/shared.go`; cascade from the membership. Schema: `internal/db/migrations/0015_cli_shared_accounts.sql`. |
+| `cli_switch_queue` | a person's queue of CLI accounts to switch to | `internal/cliaccounts/switching.go`; cascade from the account. Schema: `internal/db/migrations/0070_switch_queue_models.sql`. |
+| `cli_switching` | a person's account-switching setting | cascade from the account. Schema: `internal/db/migrations/0016_cli_switching.sql`. |
+| `conversation_child_aborts` | a person's child conversations whose abort is still owed | `internal/conversations/child_cleanup.go`; cascade from the owner account. Schema: `internal/db/migrations/0174_child_cleanup.sql`. |
+| `desk_items` | the tabs of a person's desk | `internal/desk/items.go`; cascade from the desk. Schema: `internal/db/migrations/0199_desk_items.sql`. |
+| `desks` | a person's desk layouts (route paths only) | `internal/desk/named.go`; cascade from the account; leaving the workspace drops them (trigger `memberships_drop_desks`). Schema: `internal/db/migrations/0067_desks.sql`. |
+| `dismissed_releases` | which release notices a person dismissed | cascade from the membership. Schema: `internal/db/migrations/0181_release_notes.sql`. |
+| `folder_skills` | skills read from a space's folder for a person | `internal/skills/folders.go`; cascade from the account, the space and the workspace. Schema: `internal/db/migrations/0202_folder_skills.sql`. |
+| `gallery_reviews` | a person's submission of an app or skill to the gallery review | cascade from the author and the workspace; reviewer cleared with the account. Schema: `internal/db/migrations/0197_gallery_reviews.sql`. |
+| `gallery_votes` | a person's vote on a gallery app | `internal/gallery/votes.go`; cascade from the membership. Schema: `internal/db/migrations/0293_gallery_votes.sql`. |
+| `home_built_ins` | a person's Home built-in cards | `internal/apps/home_built_ins.go`; cascade from the membership. Schema: `internal/db/migrations/0147_home_resume.sql`. |
+| `home_hidden` | which defaults a person hid | `internal/apps/home.go`; cascade from the account. Schema: `internal/db/migrations/0027_home_widgets_pins.sql`. |
+| `home_items` | a person's Home placements | `internal/apps/home.go`; cascade from the account and the app. Schema: `internal/db/migrations/0027_home_widgets_pins.sql`. |
+| `host_checklist` | a person's host-checklist progress | `internal/server/host_checklist.go`; cascade from the account. Schema: `internal/db/migrations/0198_host_checklist.sql`. |
+| `integration_connection_tokens` | the OAuth tokens of a person's connection, sealed | cascade from the connection. Schema: `internal/db/migrations/0089_integration_connections.sql`. |
+| `integration_connections` | a person's connections to OAuth integrations (subject, label) | `internal/integrations/connections.go`; cascade from the account and the integration. Schema: `internal/db/migrations/0089_integration_connections.sql`. |
+| `memberships` | who belongs to which workspace, with the role | `internal/auth/store.go` when an admin removes a member or the person leaves; cascade from the account and the workspace. Schema: `internal/db/migrations/0002_accounts.sql`. |
+| `node_addresses` | the network addresses a paired computer connected from | `internal/nodes/address.go`; cascade from the node. Schema: `internal/db/migrations/0292_node_waits.sql`. |
+| `node_doctor` | a paired computer's health check result | the trigger `node_doctor_node_removed` deletes it when the computer is removed; cascade from the node. Schema: `internal/db/migrations/0301_node_doctor.sql`. |
+| `node_folders` | the folders a person shared from a paired computer | `internal/nodes/folders.go`; removing the computer deletes them (trigger `node_folders_node_removed`); cascade from the account and the node. Schema: `internal/db/migrations/0297_node_folders.sql`. |
+| `node_tool_approvals` | approvals asked for a tool on a paired computer | `internal/cliaccounts/nodeapprovals.go`; cascade from the turn. Schema: `internal/db/migrations/0125_node_tool_approvals.sql`. |
+| `node_turns` | the CLI turns run on a paired computer (final text, status) | cascade from the node; removing a computer only sets `removed_at` (`internal/nodes/service.go`), so these rows stay until the account purge. Schema: `internal/db/migrations/0120_node_cli_turns.sql`. |
+| `node_waits` | turns waiting for a paired computer to return | cascade from the account, the node and the conversation. Schema: `internal/db/migrations/0292_node_waits.sql`. |
+| `node_workspaces` | which workspaces a paired computer serves | `internal/nodes/service.go`; cascade from the node and the membership. Schema: `internal/db/migrations/0100_nodes.sql`. |
+| `nodes` | a person's paired computers (name, system, addresses) | an unconfirmed one is deleted when expired in `internal/nodes/sweep.go`; removing sets `removed_at` and keeps the row (`internal/nodes/service.go`); cascade from the account. Schema: `internal/db/migrations/0100_nodes.sql`. |
+| `notification_email_prefs` | a person's email notification choices | `internal/notifications/email.go`; cascade from the account and the workspace. Schema: `internal/db/migrations/0040_notification_email.sql`. |
+| `notification_email_settings` | a person's digest hour and time zone | cascade from the account and the workspace. Schema: `internal/db/migrations/0040_notification_email.sql`. |
+| `notification_email_verification` | the address a person confirmed for notification mail and its link hash | cascade from the account. Schema: `internal/db/migrations/0040_notification_email.sql`. |
+| `organization_admins` | who administers the server's organization (granter cleared) | `internal/auth/organization.go`; cascade from the account and the organization. Schema: `internal/db/migrations/0312_organizations.sql`. |
+| `password_resets` | reset links (hashed) and who made them | `internal/auth/passwords.go` when used or when sign-ins end, `internal/auth/mailer.go` when replaced; an expired one that was never used is not swept (no sweep found); cascade from the account. Schema: `internal/db/migrations/0019_password_resets.sql`. |
+| `personal_keys` | a person's own provider keys for a workspace, sealed | `internal/vault/vault.go`; cascade from the membership. Schema: `internal/db/migrations/0211_personal_keys.sql`. |
+| `profile_pictures` | a person's profile picture | `internal/auth/picture.go`; cascade from the account. Schema: `internal/db/migrations/0149_profile_pictures.sql`. |
+| `provider_accounts` | model provider accounts, a person's or a workspace's (the API key is sealed) | `internal/providers/store.go` on delete; cascade from the account and the workspace; the agent runtime's providers file is rewritten by the purge (see below). Schema: `internal/db/migrations/0004_provider_accounts.sql`. |
+| `provider_listed_models` | the models a provider account lists | `internal/providers/store.go` replaces the list when the account's models are refreshed; cascade from the provider account. Schema: `internal/db/migrations/0128_provider_listed_models.sql`. |
+| `purge_anonymized` | how many commits the purge rewrote per space | cascade from the deletion request. Schema: `internal/db/migrations/0056_purge_totals.sql`. |
+| `push_subscriptions` | a browser's push endpoint and keys, bound to a session | `internal/notifications/push.go` when the session ends or the endpoint is gone; cascade from the account and the session. Schema: `internal/db/migrations/0032_notifications.sql`. |
+| `routine_runs` | each run of a person's routine (error code, note) | `internal/routines/guard.go` and `internal/routines/jobs.go`; cascade from the routine. Schema: `internal/db/migrations/0094_routines.sql`. |
+| `routines` | a person's scheduled prompts | `internal/routines/routines.go` on delete; cascade from the owner and the workspace. Schema: `internal/db/migrations/0094_routines.sql`. |
+| `scim_group_members` | who is in a directory group | `internal/scimgroups/groups.go`; cascade from the account and the group. Schema: `internal/db/migrations/0326_scim_groups.sql`. |
+| `scim_role_grants` | admin roles a directory sync gave | `internal/auth/directoryrole.go`; cascade from the membership. Schema: `internal/db/migrations/0326_scim_groups.sql`. |
+| `scim_role_holds` | admin roles held back from a directory sync | cascade from the membership. Schema: `internal/db/migrations/0326_scim_groups.sql`. |
+| `scim_users` | which accounts a directory manages | cascade from the account and the workspace. Schema: `internal/db/migrations/0320_scim_users.sql`. |
+| `skills` | agent skills (text) of a person, a space or the workspace (creator cleared) | `internal/skills/store.go` on delete; cascade from the account, the space and the workspace. Schema: `internal/db/migrations/0069_skills.sql`. |
+| `space_access_requests` | a person's request to join a shared space | `internal/access/requests.go` when an admin dismisses a request; cascade from the membership and the space. Schema: `internal/db/migrations/0136_space_access_requests.sql`. |
+| `space_members` | who is in which space, with the role | `internal/access/store.go` on removal; cascade from the account and the space. Schema: `internal/db/migrations/0003_spaces.sql`. |
+| `usage_budgets` | a person's spending cap | `internal/budgets/budgets.go`; cascade from the account and the workspace. Schema: `internal/db/migrations/0322_usage_budgets.sql`. |
+| `user_identities` | a person's single sign-on identities (issuer and subject) | cascade from the account. Schema: `internal/db/migrations/0034_user_identities.sql`. |
+| `user_recovery_codes` | a person's two-factor recovery codes (hashed) | `internal/auth/twofactor.go` when the codes are replaced or two-factor is turned off; cascade from the account. Schema: `internal/db/migrations/0041_two_factor.sql`. |
+| `user_totp` | a person's two-factor secret, sealed | `internal/auth/twofactor.go` on disable; cascade from the account. Schema: `internal/db/migrations/0041_two_factor.sql`. |
+| `users` | the account: email address, name, password hash, locale | `internal/accountdeletion/accountdeletion.go` `finish`, after the grace period. Schema: `internal/db/migrations/0002_accounts.sql`. |
+| `workspace_key_users` | which members may use a workspace key | `internal/vault/shared.go`; cascade from the key and the membership. Schema: `internal/db/migrations/0210_workspace_keys.sql`. |
+
+### `conversation` — removed with their conversation
+
+A conversation is deleted by the purge of its owner (`DeleteOwned`), by the trash expiry, or by the cascade from its workspace; these rows go with it.
+
+| Table | Holds | Deletion path |
+|---|---|---|
+| `cli_copy_keys` | keys of a conversation's CLI file copies | cascade from the conversation. Schema: `internal/db/migrations/0178_cli_copy_expiry.sql`. |
+| `cli_file_copies` | the working copy of a conversation's files for a CLI | `internal/clifiles/store.go`; cascade from the conversation and the node. Schema: `internal/db/migrations/0138_cli_file_copies.sql`. |
+| `cli_file_manifest` | file names, hashes and sizes of that working copy | `internal/clifiles/store.go`; cascade from the copy. Schema: `internal/db/migrations/0138_cli_file_copies.sql`. |
+| `cli_model_writes` | which turn last wrote a conversation's model | cascade from the conversation. Schema: `internal/db/migrations/0079_cli_model_writes.sql`. |
+| `cli_session_history` | CLI session ids a conversation used | cascade from the conversation and the CLI account. Schema: `internal/db/migrations/0192_cli_session_expiry.sql`. |
+| `cli_sessions` | the CLI session of a conversation | cascade from the conversation and the CLI account. Schema: `internal/db/migrations/0014_cli_account_slots.sql`. |
+| `continue_attempts` | attempts to continue a conversation after a limit | `internal/conversations/attempts.go`; cascade from the conversation. Schema: `internal/db/migrations/0073_continue_attempts.sql`. |
+| `conversation_child_files` | files handed to a child conversation | cascade from the child conversation. Schema: `internal/db/migrations/0230_conversation_delegations.sql`. |
+| `conversation_children` | the child conversations an agent started (title, prompt) | cascade from the parent conversation. Schema: `internal/db/migrations/0159_conversation_children.sql`. |
+| `conversation_delegations` | the agent's delegations to other conversations | `internal/conversations/delegation.go`; cascade from the conversation. Schema: `internal/db/migrations/0230_conversation_delegations.sql`. |
+| `conversation_dependencies` | which child conversation waits for which | cascade from the children. Schema: `internal/db/migrations/0159_conversation_children.sql`. |
+| `conversation_members` | who a conversation is shared with | `internal/conversations/share.go` when unshared; cascade from the conversation and the account. Schema: `internal/db/migrations/0068_conversation_members.sql`. |
+| `conversation_mention_bindings` | which agent a mention was bound to (sender cleared with the account) | cascade from the conversation. Schema: `internal/db/migrations/0104_conversation_mention_bindings.sql`. |
+| `conversation_publications` | a published conversation's link (hashed, sealed) and its message snapshot | cascade from the conversation, the owner account and the workspace. Schema: `internal/db/migrations/0220_conversation_publications.sql`. |
+| `conversations` | a person's conversations with the agent (the transcript itself is in the agent runtime's database, see below) | `conversations.DeleteOwned` in `internal/conversations/purge.go` at the account purge; `internal/conversations/expiry.go` after the 30 days in the trash; cascade from the workspace. Schema: `internal/db/migrations/0006_conversations.sql`. |
+| `skill_folders` | which skills folder a conversation uses | `internal/skills/folders.go`; cascade from the conversation. Schema: `internal/db/migrations/0202_folder_skills.sql`. |
+
+### `space` — removed with their space
+
+A private space is deleted by its owner's purge; a shared space is never deleted by code, so these rows of a shared space stay for as long as it exists. What a person authored there stays, with the author cleared.
+
+| Table | Holds | Deletion path |
+|---|---|---|
+| `agent_private_paths` | paths of a space the agent must not read; `set_by` is cleared with the account | `internal/agentprivate/private.go` when a person unmarks one; cascade from the space. Schema: `internal/db/migrations/0134_agent_private_paths.sql`. |
+| `app_attachments` | photo attachments of app records (size, type, owner cleared with the account) | `internal/apps/attachments.go` for rows and the sweep of files no row knows; `PurgeUploadsNoting` removes a purged person's unfinished uploads; cascade from the app, the record and the space. Schema: `internal/db/migrations/0156_apps_write_records.sql`. |
+| `app_data_source_approvals` | an admin's approval of the data an app reads (requester and decider cleared with the account) | cascade from the app. Schema: `internal/db/migrations/0072_app_data_source_approvals.sql`. |
+| `app_effect_cards` | which board card an app effect made | cascade from the app and the record. Schema: `internal/db/migrations/0156_apps_write_records.sql`. |
+| `app_gallery_bases` | the gallery template an app was made from | cascade from the app. Schema: `internal/db/migrations/0161_app_gallery_bases.sql`. |
+| `app_integration_approvals` | an admin's approval of an app's outside-service contract | cascade from the app (trigger `apps_delete_releases_integration_grants` first releases the grants). Schema: `internal/db/migrations/0052_app_integration_approvals.sql`. |
+| `app_message_receipts` | which inbound message made which record | cascade from the app, the record and the integration. Schema: `internal/db/migrations/0156_apps_write_records.sql`. |
+| `app_payment_link_latest` | the newest payment link of a record field | cascade from the app and the record. Schema: `internal/db/migrations/0156_apps_write_records.sql`. |
+| `app_releases` | published versions of an app's definition (publisher cleared with the account) | cascade from the app; the trigger `app_releases_immutable` only forbids editing a release, and no code deletes one by itself. Schema: `internal/db/migrations/0024_app_releases.sql`. |
+| `app_schedules` | an app's timed actions (runner cleared with the account) | `internal/apps/schedules.go`; cascade from the app. Schema: `internal/db/migrations/0075_app_schedules.sql`. |
+| `apps` | app definitions (author cleared with the account); a private app goes with its private space | cascade from the space. Schema: `internal/db/migrations/0010_apps.sql`. |
+| `boards` | boards, personal ones in a private space (author cleared with the account) | cascade from the space. Schema: `internal/db/migrations/0005_boards.sql`. |
+| `card_blockers` | which card blocks which | `internal/boards/store.go`; cascade from the cards. Schema: `internal/db/migrations/0005_boards.sql`. |
+| `card_comments` | comments on cards (author cleared with the account) | cascade from the card. Schema: `internal/db/migrations/0005_boards.sql`. |
+| `card_labels` | labels on cards | `internal/boards/store.go`; cascade from the card. Schema: `internal/db/migrations/0037_card_due_labels.sql`. |
+| `card_links` | links from a card to a conversation or document | `internal/boards/store.go`; cascade from the card. Schema: `internal/db/migrations/0005_boards.sql`. |
+| `cards` | cards: title, body, assignee (assignee cleared with the account, author cleared) | cascade from the board. Schema: `internal/db/migrations/0005_boards.sql`. |
+| `collection_links` | public links to a record collection (token stored hashed and sealed; creator cleared) | cascade from the collection and the space; whether revoking deletes the row or only sets `revoked_at` is unverified. Schema: `internal/db/migrations/0154_collection_links.sql`. |
+| `document_comments` | comments on documents (author cleared with the account) | cascade from the thread. Schema: `internal/db/migrations/0135_document_comments.sql`. |
+| `document_pins` | pinned documents of a space | `internal/docpins/pins.go`; cascade from the space. Schema: `internal/db/migrations/0137_document_pins.sql`. |
+| `document_removals` | a log of removed document paths, which ends published links | cascade from the space. Schema: `internal/db/migrations/0080_publications.sql`. |
+| `document_threads` | comment threads on documents (author cleared with the account) | cascade from the space. Schema: `internal/db/migrations/0135_document_comments.sql`. |
+| `home_defaults` | a shared space's default Home placements (setter cleared with the account) | `internal/apps/home.go`; cascade from the space and the app. Schema: `internal/db/migrations/0027_home_widgets_pins.sql`. |
+| `integration_ref_attempts` | the idempotency keys of a payment link | cascade from the ref. Schema: `internal/db/migrations/0054_payment_links.sql`. |
+| `integration_ref_duplicates` | duplicate payments recorded against a ref | cascade from the ref. Schema: `internal/db/migrations/0055_payment_events.sql`. |
+| `integration_refs` | the reference of a payment link made for an app record | `internal/integrations/paymentlink.go`; cascade from the app and the record. Schema: `internal/db/migrations/0156_apps_write_records.sql`. |
+| `integration_sends` | the ledger of messages an app sent | `internal/sendledger/ledger.go`; cascade from the app and the record. Schema: `internal/db/migrations/0156_apps_write_records.sql`. |
+| `integration_spaces` | which spaces an integration may be used in (allower cleared with the account) | `internal/integrations/store.go`; cascade from the space and the integration. Schema: `internal/db/migrations/0047_integrations.sql`. |
+| `publication_domains` | custom domains of a published page | `internal/publish/domain.go`; cascade from the publication. Schema: `internal/db/migrations/0261_publication_options.sql`. |
+| `publication_form_notices` | rate marks of a published form's notices | `internal/publish/form.go`; cascade from the publication. Schema: `internal/db/migrations/0118_public_form_daily_cap.sql`. |
+| `publication_snapshots` | the text, files and assets of a published page | `internal/publish/store.go` when withdrawn; cascade from the publication. Schema: `internal/db/migrations/0080_publications.sql`. |
+| `publications` | published links (token hashed and sealed, publisher cleared with the account) | cascade from the space; a withdrawn one keeps its row with `revoked_at` and loses its snapshot (`internal/publish/store.go`). Schema: `internal/db/migrations/0080_publications.sql`. |
+| `record_collection_history` | history of a collection's declaration (actor cleared) | cascade from the collection. Schema: `internal/db/migrations/0146_record_collections.sql`. |
+| `record_collections` | record-store collections (creator cleared) | cascade from the space and the app. Schema: `internal/db/migrations/0146_record_collections.sql`. |
+| `search_embedding_consent` | a space's consent to send text to an embeddings endpoint (giver cleared) | `internal/search/embed.go`; cascade from the space and the provider account. Schema: `internal/db/migrations/0007_search.sql`. |
+| `spaces` | spaces: a person's private one and the shared ones | `DELETE FROM spaces WHERE owner_id` at the account purge in `internal/accountdeletion/accountdeletion.go`; no code deletes a shared space (it is archived); cascade from the workspace. Schema: `internal/db/migrations/0003_spaces.sql`. |
+| `whiteboard_ops` | the unsaved edits of a live whiteboard | `internal/whiteboard/whiteboard.go` after each committed snapshot; cascade from the board. Schema: `internal/db/migrations/0077_whiteboards.sql`. |
+| `whiteboards` | the state of each whiteboard of a space (editor cleared) | cascade from the space. Schema: `internal/db/migrations/0077_whiteboards.sql`. |
+
+### `workspace` — removed with their workspace
+
+Settings and records of a workspace. No code deletes a workspace, so these go only by an admin's own change or by the schema's cascade.
+
+| Table | Holds | Deletion path |
+|---|---|---|
+| `agent_policies` | the workspace's agent policy (denied tool classes, model list); `updated_by` is cleared with the account | cascade from the workspace; an admin replaces it in `internal/agentpolicy/http.go`. Schema: `internal/db/migrations/0311_agent_policy.sql`. |
+| `agent_policy_group_models` | a directory group's model allow-list | `internal/agentpolicy/groups.go` on an admin's change; cascade from the group. Schema: `internal/db/migrations/0332_agent_policy_group_models.sql`. |
+| `cli_shared_accounts` | a workspace's shared CLI accounts (the API key is sealed; creator cleared with the account) | `internal/cliaccounts/shared.go` on an admin's delete; cascade from the workspace. Schema: `internal/db/migrations/0015_cli_shared_accounts.sql`. |
+| `cli_workspace_modes` | a workspace's default mode for shared CLI accounts | cascade from the workspace. Schema: `internal/db/migrations/0015_cli_shared_accounts.sql`. |
+| `dictation_settings` | a workspace's speech-to-text settings and sealed API key | cascade from the workspace. Schema: `internal/db/migrations/0018_dictation_local_default.sql`. |
+| `directory_connections` | the Google directory connection (client secret and refresh token sealed) | `internal/directory/service.go` on disconnect; cascade from the workspace. Schema: `internal/db/migrations/0324_directory_connections.sql`. |
+| `integration_cursors` | where the mailbox poller stopped | cascade from the integration. Schema: `internal/db/migrations/0105_imap_cursors.sql`. |
+| `integration_mailbox_refusals` | a mailbox poll refusal marker | `internal/integrations/mailbox_notice.go` and `internal/integrations/messages_poll.go`; cascade from the integration. Schema: `internal/db/migrations/0107_mailbox_refusals.sql`. |
+| `integration_secrets` | an integration's sealed credentials | `internal/integrations/store.go`; cascade from the integration. Schema: `internal/db/migrations/0081_integration_secret_names.sql`. |
+| `integrations` | a workspace's connections to outside providers | `internal/integrations/store.go` on an admin's delete; cascade from the workspace. Schema: `internal/db/migrations/0047_integrations.sql`. |
+| `invites` | invitations (the invitee's email address, role) | `internal/auth/store.go` on revoke, `internal/auth/organization_admin.go`, and the purge removes those to the deleted address in `internal/accountdeletion/accountdeletion.go`; an accepted or expired one is not swept (no sweep found); cascade from the workspace. Schema: `internal/db/migrations/0002_accounts.sql`. |
+| `organization_workspaces` | which workspaces belong to the organization | `internal/auth/organization.go` when a workspace leaves; cascade from the workspace. Schema: `internal/db/migrations/0312_organizations.sql`. |
+| `scim_group_roles` | a directory group's workspace role | `internal/scimgroups/mappings.go`; cascade from the group. Schema: `internal/db/migrations/0326_scim_groups.sql`. |
+| `scim_group_spaces` | a directory group's shared spaces and roles | `internal/scimgroups/mappings.go`; cascade from the group and the space. Schema: `internal/db/migrations/0326_scim_groups.sql`. |
+| `scim_groups` | directory groups (display names) | `internal/scimgroups/groups.go`; cascade from the workspace. Schema: `internal/db/migrations/0326_scim_groups.sql`. |
+| `scim_tokens` | the workspace's SCIM token, sealed | `internal/scim/token.go` on revoke; cascade from the workspace. Schema: `internal/db/migrations/0310_scim_tokens.sql`. |
+| `search_settings` | which embeddings account a workspace searches with (setter cleared) | `internal/search/embed.go`; cascade from the workspace and the provider account. Schema: `internal/db/migrations/0007_search.sql`. |
+| `setup_checklist_dismissed` | that an admin dismissed the first-run checklist (who cleared) | `internal/checklist/checklist.go`; cascade from the workspace. Schema: `internal/db/migrations/0039_setup_checklist.sql`. |
+| `setup_checklist_skipped` | steps an admin skipped (who cleared) | `internal/checklist/checklist.go`; cascade from the workspace. Schema: `internal/db/migrations/0039_setup_checklist.sql`. |
+| `speech_settings` | a workspace's text-to-speech settings and sealed API key | cascade from the workspace. Schema: `internal/db/migrations/0083_speech.sql`. |
+| `usage_group_budgets` | a directory group's spending cap | `internal/budgets/groups.go`; cascade from the group and the workspace. Schema: `internal/db/migrations/0331_usage_group_budgets.sql`. |
+| `usage_price_versions` | a workspace's price table versions (never edited) | cascade from the workspace; a trigger only forbids editing a version, and no code deletes one by itself. Schema: `internal/db/migrations/0313_usage_prices.sql`. |
+| `usage_prices` | the prices of one version | cascade from the version and the workspace; a trigger only forbids editing a price, and no code deletes one by itself. Schema: `internal/db/migrations/0313_usage_prices.sql`. |
+| `workspace_keys` | a workspace's shared tool keys, sealed | `internal/vault/shared.go` on an admin's delete; cascade from the workspace. Schema: `internal/db/migrations/0210_workspace_keys.sql`. |
+| `workspaces` | the workspace itself | no code deletes a workspace (searched for `DELETE FROM workspaces`); only the schema's cascades describe what would go. Schema: `internal/db/migrations/0002_accounts.sql`. |
+
+### `sweep` — removed by a sweep or an expiry
+
+Rows with a window. The window and the file that applies it are in each row.
+
+| Table | Holds | Deletion path |
+|---|---|---|
+| `agent_activity_daily` | per-person daily tool-call and policy-refusal counters | `internal/agentactivity/record.go` `Sweep`, 400 days; also cascades with the account and the workspace. |
+| `agent_tool_approvals` | a person's tool-call approval requests (tool name, argument hash, short summary) | `internal/toolapproval/store.go` `pruneQuery` by expiry; also cascades with the account, the conversation and the workspace. |
+| `agent_usage_daily` | daily token counts by person, workspace, engine and model | `internal/usage/usage.go` `recordTxAt` deletes rows older than 400 days, only when that person's (or the workspace's) next usage is recorded; cascades with the account. |
+| `agent_usage_turns` | ids of turns already counted, so a turn counts once | `internal/usage/usage.go` `recordTxAt`, same moment and window as `agent_usage_daily`; cascades with the account. |
+| `app_effects` | the outbox of an app's effects (payload, result) | `internal/apps/outbox.go` `purge`: done effects after 30 days, any after 90; a purged person's pending and running effects in `internal/accountdeletion/accountdeletion.go`. |
+| `app_operations` | the receipts of record operations, which make a retried write safe | `internal/apps/outbox.go` `purge`, 30 days and no effect still hangs on it. |
+| `audit_events` | the audit log: who did what to what, with the client address | `internal/audit/audit.go` `Sweep` by the retention (365 days by default, `off` allowed); `internal/audit/erase.go` clears the actor and the address of a purged account; cascade from the workspace. |
+| `email_deliveries` | the send state of each notification email | `internal/notifications/push.go` `purge`, 7 days; cascade from the notification. |
+| `integration_event_notices` | a notice owed to admins about a failed event | `internal/integrations/events.go` `sendEventNotices` removes a notice once it is sent; cascade from the event. |
+| `integration_events` | webhook events from payment providers (no raw body kept) | `internal/integrations/events.go` `purgeEvents`: applied or ignored after 30 days, failed after 90; cascade from the integration. |
+| `integration_messages` | inbound messages (sender address and name, subject, body, attachments) | `internal/integrations/messages.go` `purgeMessages`: applied or ignored after 30 days, others after 90; cascade from the integration. |
+| `login_challenges` | a half-done two-factor login | `internal/auth/twofactor.go` removes expired ones whenever a new challenge is made, and a used or failed one; cascade from the account. |
+| `node_jobs` | commands the agent ran on a paired computer (command text, output tail) | `internal/nodes/jobs_check.go` `reconcileJobs`, 30 days after the job ended; cascade from the account, the node and the conversation. |
+| `node_pairings` | one-time pairing codes (hashed) | `internal/nodes/sweep.go` and `internal/nodes/service.go` `Prune` when expired; cascade from the account. |
+| `notification_email_ledger` | which notification mails were submitted to the relay | `internal/notifications/push.go` `purge`, 7 days; cascade from the account. |
+| `notifications` | a person's inbox: references to what happened | `internal/notifications/push.go` `purge`: read ones after 90 days, any after 180, and only the newest 500 per person and workspace; cascade from the account and the workspace. |
+| `purge_cleanups` | steps of an account purge still owed (agent runtime, CLI worker, browser) | `internal/accountdeletion/cleanup.go` removes a step when it is done; it has no foreign key, so a stuck step stays visible. |
+| `push_deliveries` | the send state of each web push | `internal/notifications/push.go` `purge`, 7 days; cascade from the notification and the subscription. |
+| `record_history` | one row per write of a record, with the data as it was (actor cleared) | `internal/recordstore/retention.go` with its record's deletion window, and the app's cap of 500 versions in `internal/apps/retention.go`; cascade from the collection. |
+| `records` | the rows of apps and the record store (creator and editors cleared) | `internal/recordstore/retention.go` and `internal/apps/retention.go` remove a deleted record after the window (90 days by default, `off` allowed); cascade from the collection. |
+| `retention_transitions` | the moment a shorter retention was saved, to bound its first sweep; no personal data | `internal/retention/retention.go` deletes it once a sweep ran to its end. |
+| `routine_agent_calls` | agent calls counted for a routine's breaker | `internal/routines/guard.go` drops those older than 24 hours; cascade from the routine. |
+| `scheduled_jobs` | timed work with its payload of ids | `internal/schedule/schedule.go` `purge`: done or failed jobs after 7 days; cascade from the account, the space and the workspace. |
+| `sessions` | login sessions (token hashed, browser, system, last use) | `internal/auth/store.go` removes every expired one at each new login, and one on sign-out; `internal/auth/sessions.go` revoke; cascade from the account. |
+| `usage_budget_alerts` | which budget notices a person got in a month | `internal/budgets/alerts.go`, 400 days; cascade from the account and the workspace. |
+| `usage_budget_reservations` | a turn's held share of a person's budget | `internal/budgets/budgets.go` `sweepExpired`; cascade from the account and the workspace. |
+| `usage_invoices` | an admin's entered provider invoice totals by month and engine | `internal/usageinvoices/retention.go` removes months before the usage retention; cascade from the workspace. |
+
+### `manual` — removed only by an operator or admin's own action
+
+No automatic rule; the operator or an admin deletes the row.
+
+| Table | Holds | Deletion path |
+|---|---|---|
+| `managed_oauth_credential` | the server's credential for the managed sign-in broker, sealed | `internal/managedcred/store.go` on the operator's delete. |
+| `server_settings` | the operator's server settings, some sealed | `internal/serversettings/update.go` when the operator resets one. |
+| `sso_providers` | the operator's sign-in providers (client secret sealed) | `internal/auth/ssostore.go` when the operator removes one. |
+
+### `derived` — derived from content, and follows it
+
+An index or queue rebuilt from its source. It is removed when its source row is, in the same cascade or by the sync in the row's file.
+
+| Table | Holds | Deletion path |
+|---|---|---|
+| `search_card_fts` | the words of cards and their comments, for search | `internal/search/cards.go` and the trigger `search_cards_fts_delete`. Schema: `internal/db/migrations/0042_search_cards.sql`. |
+| `search_card_queue` | cards waiting to be indexed | `internal/search/cards.go`; cascade from the card. Schema: `internal/db/migrations/0042_search_cards.sql`. |
+| `search_cards` | which cards are indexed | `internal/search/cards.go`; cascade from the card. Schema: `internal/db/migrations/0042_search_cards.sql`. |
+| `search_chunks` | document chunks and their embedding vectors | `internal/search/embed.go` and `internal/search/sync.go`; cascade from the indexed document. Schema: `internal/db/migrations/0007_search.sql`. |
+| `search_conversation_fts` | the words of a person's conversations, for search | `internal/search/conversations.go` and the trigger `search_conversations_fts_delete`. Schema: `internal/db/migrations/0046_search_records_conversations.sql`. |
+| `search_conversation_queue` | conversations waiting to be indexed | `internal/search/conversations.go`; cascade from the conversation. Schema: `internal/db/migrations/0046_search_records_conversations.sql`. |
+| `search_conversation_revisions` | which revision of a conversation was indexed | cascade from the conversation. Schema: `internal/db/migrations/0046_search_records_conversations.sql`. |
+| `search_conversations` | which conversations are indexed | `internal/search/conversations.go`; cascade from the conversation. Schema: `internal/db/migrations/0046_search_records_conversations.sql`. |
+| `search_docs` | the text and title of every document, a copy of the git content | `internal/search/sync.go` when the document changes or goes; cascade from the space. Schema: `internal/db/migrations/0061_space_generation.sql`. |
+| `search_fts` | the words of documents, for search | `internal/search/sync.go` and the trigger `search_docs_fts_delete`. Schema: `internal/db/migrations/0011_search_unspaced_scripts.sql`. |
+| `search_record_fts` | the text values of app records, for search | `internal/search/records.go` and the trigger `search_records_fts_delete`. Schema: `internal/db/migrations/0046_search_records_conversations.sql`. |
+| `search_record_queue` | records waiting to be indexed | `internal/search/records.go`; cascade from the record. Schema: `internal/db/migrations/0156_apps_write_records.sql`. |
+| `search_records` | which records are indexed | `internal/search/records.go`; cascade from the record. Schema: `internal/db/migrations/0156_apps_write_records.sql`. |
+| `search_spaces` | how far a space is indexed | `internal/search/sync.go`; cascade from the space. Schema: `internal/db/migrations/0007_search.sql`. |
+
+### `kept` — kept for ever
+
+No personal data, or a counter that must never go back; the reason is in each row.
+
+| Table | Holds | Deletion path |
+|---|---|---|
+| `app_ids` | the highest app id ever issued, so an id is never given twice; no personal data | nothing deletes it. Schema: `internal/db/migrations/0115_app_ids.sql`. |
+| `cli_account_generations` | the counter that gives each CLI account a generation; no personal data | nothing deletes it (triggers forbid lowering it). Schema: `internal/db/migrations/0120_node_cli_turns.sql`. |
+| `cli_installation` | this server's random installation id; no personal data | nothing deletes it (the trigger `cli_installation_kept` forbids changing it). Schema: `internal/db/migrations/0062_cli_identity.sql`. |
+| `cli_worker_history` | which kinds of CLI worker ever ran here; the purge's container step relies on it; no personal data | nothing deletes it. Schema: `internal/db/migrations/0059_cli_worker_history.sql`. |
+| `conversation_purge_floor` | the highest purged conversation id, so an id is never given twice; no personal data | nothing deletes it. Schema: `internal/db/migrations/0163_conversation_ids.sql`. |
+| `gallery_apps` | the operator's app catalog (public templates) | replaced as a whole by the next verified refresh in `internal/gallery/gallery.go`; no personal data. Schema: `internal/db/migrations/0082_app_gallery.sql`. |
+| `gallery_pending` | the operator's staged catalog settings | `internal/gallery/switch.go` clears it when the staging is consumed; no personal data. Schema: `internal/db/migrations/0132_gallery_switch.sql`. |
+| `gallery_refresh` | the last catalog refresh's error code | overwritten by each refresh in `internal/gallery/gallery.go`; no personal data. Schema: `internal/db/migrations/0087_app_gallery_refresh.sql`. |
+| `gallery_skills` | the operator's skill catalog (public text) | replaced by the next verified refresh in `internal/gallery/gallery.go`; no personal data. Schema: `internal/db/migrations/0092_gallery_skills.sql`. |
+| `gallery_state` | the catalog's signature state | overwritten by each refresh in `internal/gallery/gallery.go`; no personal data. Schema: `internal/db/migrations/0082_app_gallery.sql`. |
+| `installed_release_texts` | the release notes text of installed versions (public) | cascade from the release; no personal data. Schema: `internal/db/migrations/0181_release_notes.sql`. |
+| `installed_releases` | the versions this server ran (public) | nothing deletes it; no personal data. Schema: `internal/db/migrations/0181_release_notes.sql`. |
+| `instance` | the server's creation time | nothing deletes it; no personal data. Schema: `internal/db/migrations/0001_instance.sql`. |
+| `integration_shared_secrets` | keyed fingerprints that stop one webhook secret serving two integrations; no secret and no person | unverified: no code deletes a row. Schema: `internal/db/migrations/0053_integration_events.sql`. |
+| `membership_generation_counter` | the counter that gives each membership a generation; no personal data | nothing deletes it. Schema: `internal/db/migrations/0143_membership_generation.sql`. |
+| `organization_defaults` | the organization's defaults for new workspaces; no personal data | cascade from the organization; the organization is never deleted by code. Schema: `internal/db/migrations/0321_organization_defaults.sql`. |
+| `organizations` | the server's one organization (its name) | nothing deletes it. Schema: `internal/db/migrations/0312_organizations.sql`. |
+| `push_vapid` | the server's push key pair, the private half sealed; no personal data | nothing deletes it. Schema: `internal/db/migrations/0032_notifications.sql`. |
+| `schema_migrations` | the migrations applied, with checksums; no personal data | nothing deletes it. Schema: `internal/db/migrations/0001_instance.sql`. |
+| `space_generations` | the counter that gives each space a generation; no personal data | nothing deletes it (triggers forbid lowering it). Schema: `internal/db/migrations/0061_space_generation.sql`. |
+| `user_ids` | every user id ever issued, so an id is never given twice; no personal data | nothing deletes it. Schema: `internal/db/migrations/0050_account_deletion.sql`. |
+
+## Adding a table
+
+Add the migration, then a row in the section that says how its rows go, and run
+`go test ./internal/db -run TestEveryTableHasADeletionRule`. Pick the rule first: if a table holds a
+person's content, say what the account purge does to it; if it has a window, put the sweep in the file the
+row cites; if it is kept for ever, say why no rule is needed. A table that holds user content with no
+rule is a gap in the privacy notice, not a detail.
+

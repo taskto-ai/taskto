@@ -186,7 +186,9 @@ apps built by asking the agent. See [docs/architecture.md](docs/architecture.md)
 - Keep dependencies few. A new dependency needs a reason in the PR description.
 - **Schema changes are new migrations.** Add `internal/db/migrations/NNNN_description.sql`
   with the next number; never edit one that has been merged. Each runs in a transaction
-  when the server starts.
+  when the server starts. A migration that adds a table also adds its row to
+  [docs/data-retention.md](docs/data-retention.md), with the rule that deletes its rows or the reason
+  they are kept; `TestEveryTableHasADeletionRule` fails without it.
 - **The Go build must work without the web app built.** `go test`, `go vet` and CI's Go job
   don't build it; `internal/webui` then serves a placeholder page. Don't make Go code
   depend on files under `web/`.

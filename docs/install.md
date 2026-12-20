@@ -1269,6 +1269,8 @@ a workspace's admin can still pick a hosted API in Settings.
 A person can delete their own account, and only they can ([api.md](api.md#deleting-an-account)):
 that is the one way personal data leaves the server. An admin who removes a member from a workspace
 leaves the account, and what it owns, as it is. This is what happens, and what doesn't.
+[Data retention and deletion](data-retention.md) lists every table of the database with the rule that
+deletes its rows (with the account, with a space, by a sweep, or never), and what no rule reaches.
 
 **What admins see of agent use.** A workspace's admins can read, by name, each member's daily agent
 activity in that workspace ([api.md](api.md#agent-activity)): the turns and tokens, the engine, how many times
