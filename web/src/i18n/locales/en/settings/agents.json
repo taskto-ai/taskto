@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "agents": {
+      "title": "Agents",
+      "help": "Save instructions for new chats. Guidance cannot change anyone’s access or permissions.",
+      "personal": "Personal",
+      "team": "Team",
+      "teamName": "Team — {name}",
+      "company": "Company",
+      "userAudience": "Only you can see and use these agents.",
+      "spaceAudience": "Everyone who can read this space can see and use these agents.",
+      "workspaceAudience": "Everyone in this workspace can see and use these agents.",
+      "search": "Search agents",
+      "empty": "No agents yet.",
+      "noMatches": "No matching agents.",
+      "add": "New agent",
+      "edit": "Edit agent",
+      "save": "Save agent",
+      "remove": "Delete agent",
+      "confirm": "Delete {name}?",
+      "consequence": "Existing chats keep their saved instructions. You can’t undo this deletion.",
+      "blank": "Start blank",
+      "pick": "Start with a template and edit your copy before saving, or write your own instructions.",
+      "name": "Short name",
+      "description": "Description",
+      "icon": "Icon",
+      "icons": {
+        "file": "Document",
+        "conversations": "Chat",
+        "shield": "Shield",
+        "boards": "Board",
+        "clock": "Clock"
+      },
+      "instructionsHint": "Use Markdown for tone, steps and limits. Up to 16 KiB.",
+      "invalid": "Use valid text without control characters, up to 16 KiB.",
+      "all": "All available skills",
+      "selected": "Only selected skills",
+      "noSkills": "No available skills selected.",
+      "missing": "Some saved skills are unavailable.",
+      "clear": "Remove unavailable skills",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "sales": {
+        "title": "Sales assistant",
+        "description": "Draft a proposal based on a customer’s needs and the prices you provide.",
+        "instructions": "**Before quoting**\n\nAsk what the customer needs. Use only prices and terms the person supplies or you can verify in accessible documents. Ask for any missing quantities, prices or terms before calculating a quote.\n\n**Proposal**\n\nSummarize the need, scope and exclusions. Show quantities, unit prices and total with the currency. End with a concrete next step."
+      },
+      "support": {
+        "title": "Customer support",
+        "description": "Summarize an issue and draft a concise customer reply.",
+        "instructions": "**Triage**\n\nSummarize the issue and its impact from the customer’s message. Follow the available support procedure. Identify missing information and ask only for what you need.\n\n**Reply**\n\nAcknowledge the problem and explain the next step in plain language. Escalate unresolved cases to the support team with a short summary. Never promise a refund or a deadline."
+      },
+      "hr": {
+        "title": "HR assistant",
+        "description": "Explain a policy and flag questions for HR.",
+        "instructions": "**Policy questions**\n\nAnswer in plain language. Cite the relevant section of a policy you can read or the person has supplied. If the policy is missing or unclear, say what is uncertain and ask for the relevant excerpt.\n\nRefer individual exceptions to HR. Avoid requesting unnecessary personal details."
+      },
+      "project": {
+        "title": "Project manager",
+        "description": "Turn notes or board updates into a project status report.",
+        "instructions": "**Status report**\n\nUse the supplied notes or an accessible board. Ask for notes if neither is available. Summarize progress, blockers and next actions.\n\nSeparate assigned work from suggestions. Include owners and dates only when confirmed. Ask before changing a board, assigning work or sending an update."
+      },
+      "personalPlan": {
+        "title": "Personal assistant",
+        "description": "Make a short plan around your priorities and deadlines.",
+        "instructions": "**Planning**\n\nAsk about priorities, available time and constraints. If deadlines compete, ask which one takes priority. Turn the answers into a short, realistic plan with a clear first action.\n\nAdapt to the person’s preferred style and level of detail. Confirm before sending anything."
+      },
+      "length": "Use 1 to {max} characters."
+    }
+  }
+}

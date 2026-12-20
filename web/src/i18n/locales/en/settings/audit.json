@@ -165,6 +165,7 @@
         "directory_connected": "Directory sync connected",
         "directory_disconnected": "Directory sync disconnected",
         "agent_policy_changed": "Agent policy changed",
+        "agent_policy_group_changed": "Group model list changed",
         "all_data_export_started": "All-workspaces data export started",
         "data_export_started": "Data export started",
         "workspace_export_started": "Workspace export started",

@@ -22,6 +22,8 @@ var (
 
 var approvableClasses = []string{"write", "destructive", "external", "browser", "computer"}
 
+func Classes() []string { return slices.Clone(approvableClasses) }
+
 type State string
 
 const (

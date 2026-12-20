@@ -135,6 +135,7 @@ export const AUDIT_ACTIONS = [
   'directory_connected',
   'directory_disconnected',
   'agent_policy_changed',
+  'agent_policy_group_changed',
   'data_export_started',
   'all_data_export_started',
   'workspace_export_started',

@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -29,6 +30,9 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service, spaces *acc
 	mux.Handle("GET "+path+"/spaces", accounts.RequireAdmin(s.handleSpaces(spaces)))
 	mux.Handle("GET "+path, accounts.RequireAdmin(http.HandlerFunc(s.handleGet)))
 	mux.Handle("PUT "+path, accounts.RequireAdmin(http.HandlerFunc(s.handlePut)))
+	mux.Handle("GET "+path+"/groups", accounts.RequireAdmin(http.HandlerFunc(s.handleGroups)))
+	mux.Handle("PUT "+path+"/groups/{group}", accounts.RequireAdmin(http.HandlerFunc(s.handlePutGroup)))
+	mux.Handle("DELETE "+path+"/groups/{group}", accounts.RequireAdmin(http.HandlerFunc(s.handleDeleteGroup)))
 }
 
 func caller(r *http.Request) (workspace, user int64) {
@@ -100,6 +104,57 @@ func (s *Service) handlePut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *Service) handleGroups(w http.ResponseWriter, r *http.Request) {
+	workspace, _ := caller(r)
+	out, err := s.Groups(r.Context(), workspace)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func groupID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("group"), 10, 64)
+	if err != nil || id <= 0 {
+		apierr.WriteError(w, ErrGroupNotFound)
+		return 0, false
+	}
+	return id, true
+}
+
+func (s *Service) handlePutGroup(w http.ResponseWriter, r *http.Request) {
+	workspace, admin := caller(r)
+	group, ok := groupID(w, r)
+	if !ok {
+		return
+	}
+	var in GroupUpdate
+	if !apierr.ReadJSON(w, r, &in, maxBody) {
+		return
+	}
+	out, _, err := s.SetGroupModels(r.Context(), workspace, admin, group, in)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Service) handleDeleteGroup(w http.ResponseWriter, r *http.Request) {
+	workspace, admin := caller(r)
+	group, ok := groupID(w, r)
+	if !ok {
+		return
+	}
+	out, _, err := s.ClearGroupModels(r.Context(), workspace, admin, group)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {

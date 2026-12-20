@@ -54,6 +54,18 @@ export type AgentPolicyChanged = {
   current: AgentPolicy
 }
 
+export type AgentPolicyGroup = {
+  id: number
+  name: string
+  members: number
+  models: string[]
+  updated_at: string | null
+}
+
+export type AgentPolicyGroups = {
+  groups: AgentPolicyGroup[]
+}
+
 export type AgentPolicySpaces = {
   spaces: AgentpolicySpaceChoice[]
 }
@@ -87,6 +99,15 @@ export type AgentProfileList = {
   agents: AgentProfile[]
 }
 
+export type AgentactivityApprovalCount = {
+  class: string
+  asked: number
+  allowed: number
+  denied: number
+  expired: number
+  unavailable: number
+}
+
 export type AgentactivityDay = {
   day: string
   turns: number
@@ -97,6 +118,7 @@ export type AgentactivityDay = {
   engines: string[]
   tools: AgentactivityToolCount[]
   denials: AgentactivityDenialCount[]
+  approvals: AgentactivityApprovalCount[]
 }
 
 export type AgentactivityDenialCount = {
@@ -108,6 +130,7 @@ export type AgentactivityMember = {
   id: number
   name: string
   routines: AgentactivityRoutineState
+  pending_approvals: number
   days: AgentactivityDay[]
 }
 
