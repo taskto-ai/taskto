@@ -41,7 +41,7 @@ func (s *Service) policy() retention.Policy {
 
 func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoff time.Time) (int64, error) {
 	var n int64
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM `+recordstore.AppRecordsFrom+` WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ?`, retention.Stamp(cutoff)).Scan(&n); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM `+recordstore.AppRecordsFrom+` WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ? AND NOT `+recordstore.SpaceHeldCollection, retention.Stamp(cutoff)).Scan(&n); err != nil {
 		return 0, err
 	}
 	stored, err := recordstore.CountDeletedBefore(ctx, q, retention.Stamp(cutoff))
@@ -80,6 +80,7 @@ func (s *Service) purgeBatch(ctx context.Context, policy retention.Policy, now t
 		const expired = `
 			SELECT r.id FROM ` + recordstore.AppRecordsFrom + `
 			WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ?
+			  AND NOT ` + recordstore.SpaceHeldCollection + `
 			  AND NOT EXISTS (SELECT 1 FROM app_effects e WHERE e.record_id = r.id AND e.state IN ('pending', 'running'))
 			LIMIT ?`
 		rows, err := tx.QueryContext(ctx, expired, s.stamp(decision.Cutoff(now)), retentionBatch)

@@ -26,6 +26,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/recordstore"
+	"taskto.ai/taskto/internal/retention"
 )
 
 const (
@@ -1304,6 +1305,11 @@ func (s *Service) sweepSpace(ctx context.Context, sp access.Space, cutoff time.T
 		}
 		if n == 0 {
 			if fi, err := dir.Info(); err == nil && fi.ModTime().Before(cutoff) {
+				held, err := retention.SpaceIsHeld(ctx, s.db, sp.ID, sp.Generation)
+				if err != nil || held {
+					errs = append(errs, err)
+					continue
+				}
 				errs = append(errs, root.RemoveAll(name))
 			}
 			continue
@@ -1342,6 +1348,11 @@ func (s *Service) sweepSpace(ctx context.Context, sp access.Space, cutoff time.T
 				continue
 			}
 			if known == 0 {
+				held, err := retention.SpaceIsHeld(ctx, s.db, sp.ID, sp.Generation)
+				if err != nil || held {
+					errs = append(errs, err)
+					continue
+				}
 				if err := root.Remove(path.Join(name, f.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
 					errs = append(errs, err)
 				}

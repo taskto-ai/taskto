@@ -431,6 +431,13 @@ and later sweeps use the time they run. Every batch of a sweep reads the retenti
 transaction, so turning it off while a sweep runs stops the next batch, and raising it to another finite value moves the next batch's cutoff back (events older than the new value are still removed). The change itself
 is an event, `server_setting_changed`, with the old and the new number.
 
+The sweep skips the events a legal hold covers: an in-force hold on a range of a workspace's log keeps that
+workspace's events from its start up to, but not including, its end (an open end keeps everything after the start),
+and events with no workspace are never held. The sweep reads the holds in each batch's own transaction, so a hold
+placed while it runs stops its next batch, and a released hold lets the next sweep remove what is past the
+retention. The count in a retention receipt leaves held events out. See
+[data-retention.md](data-retention.md#legal-holds).
+
 ## For code that adds an action
 
 - Record the event inside the change's transaction with `audit.Record(ctx, tx, audit.Event{…})`.

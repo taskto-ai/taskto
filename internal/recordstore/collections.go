@@ -5,13 +5,16 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"reflect"
 	"sync"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/recordaccess"
+	"taskto.ai/taskto/internal/retention"
 )
 
 var (
@@ -280,6 +283,15 @@ func (s *Service) update(ctx context.Context, actor int64, at Place, n need, nam
 		}
 		if cur.Version != version {
 			return ErrChanged
+		}
+		if op == "erase" {
+			held, err := retention.SpaceIsHeld(ctx, tx, sp.ID, sp.Generation)
+			if err != nil {
+				return err
+			}
+			if held {
+				return apierr.New(http.StatusConflict, apierr.CodeLegalHoldInForce, "this space is under a legal hold, so a field's values can't be erased until it is released")
+			}
 		}
 		st, err := next(tx, cur.ID, old)
 		if err != nil {

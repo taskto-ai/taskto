@@ -273,9 +273,11 @@ const DefaultRetention = 365 * 24 * time.Hour
 
 const pruneBatch = 5000
 
+const heldEvent = retention.AuditEventHeld
+
 func CountBefore(ctx context.Context, q retention.Counter, cutoff time.Time) (int64, error) {
 	var n int64
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events WHERE at < ?`, retention.Stamp(cutoff)).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events e WHERE e.at < ? AND NOT `+heldEvent, retention.Stamp(cutoff)).Scan(&n)
 	return n, err
 }
 
@@ -301,7 +303,7 @@ func sweepBatch(ctx context.Context, db *sql.DB, policy retention.Policy, now ti
 		return 0, true, err
 	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM audit_events WHERE id IN
-		(SELECT id FROM audit_events WHERE at < ? LIMIT ?)`, retention.Stamp(decision.Cutoff(now)), pruneBatch)
+		(SELECT e.id FROM audit_events e WHERE e.at < ? AND NOT `+heldEvent+` LIMIT ?)`, retention.Stamp(decision.Cutoff(now)), pruneBatch)
 	if err != nil {
 		return 0, false, err
 	}

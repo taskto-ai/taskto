@@ -7,10 +7,12 @@ import (
 	"taskto.ai/taskto/internal/retention"
 )
 
+const SpaceHeldCollection = retention.SpaceHeldCollection
+
 func CountDeletedBefore(ctx context.Context, q retention.Counter, cutoff string) (int64, error) {
 	var n int64
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM records r JOIN record_collections c ON c.id = r.collection_id
-		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ? AND `+notAppsOwn, cutoff).Scan(&n)
+		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ? AND `+notAppsOwn+` AND NOT `+SpaceHeldCollection, cutoff).Scan(&n)
 	return n, err
 }
 
@@ -23,7 +25,7 @@ func CountDeletedInSpaceBefore(ctx context.Context, q retention.Counter, space, 
 
 func PurgeDeleted(ctx context.Context, q retention.Querier, cutoff string, limit int) (int, error) {
 	rows, err := q.QueryContext(ctx, `SELECT r.id FROM records r JOIN record_collections c ON c.id = r.collection_id
-		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ? AND `+notAppsOwn+` ORDER BY r.deleted_at, r.id LIMIT ?`, cutoff, limit)
+		WHERE r.deleted_at IS NOT NULL AND r.deleted_at < ? AND `+notAppsOwn+` AND NOT `+SpaceHeldCollection+` ORDER BY r.deleted_at, r.id LIMIT ?`, cutoff, limit)
 	if err != nil {
 		return 0, err
 	}

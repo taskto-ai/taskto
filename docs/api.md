@@ -667,6 +667,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `record_collection_exists` | 409 | The space (or app) already has a collection of that name. |
 | `record_collection_changed` | 409 | The collection's `version` is not the stored one; `current` holds the stored collection when the caller may read it. |
 | `record_collection_forbidden` | 403 | The caller may not declare, change or erase in this collection (writers of the space declare a space's; an app's `builder` an app's; the space's managers or the app's `data_manager` erase). |
+| `legal_hold_in_force` | 409 | The shared space is under a legal hold in force, so what would destroy what it holds (its old versions, an unversioned file's bytes, a record collection's field values) is refused until the hold is released. |
 | `record_not_found` | 404 | The collection has no record of that id that the caller may see: missing, deleted or another person's in an `own` scope give the same answer. |
 | `record_conflict` | 409 | The record's `version` is not the stored one; `current` holds the record as the caller may see it. |
 | `record_forbidden` | 403 | The caller's space grant or app role doesn't allow this operation on the collection's records. |
@@ -8715,9 +8716,12 @@ recorded then). Audited the same way, with `cleared` set.
 
 A legal hold is a deny-only record that the server's own deletion must skip what it covers: a shared space, named by its
 id and its generation (the number no space has twice, so a later space that gets the id back inherits nothing), or a range
-of the workspace's audit log. It grants no access and shows nothing to anyone who couldn't see it before. The knowledge base reads it: while a space has a hold in force, the server refuses what would destroy its history or an
-unversioned file's bytes (see [Legal holds and the knowledge base](#legal-holds-and-the-knowledge-base)), and so does [a request to delete a shared space](#deleting-a-shared-space); the sweeps and the other irreversible actions
-don't read it yet. Every route is for the workspace's admins, with a
+of the workspace's audit log. It grants no access and shows nothing to anyone who couldn't see it before. The server's
+sweeps skip what an in-force hold covers ([data retention](data-retention.md#legal-holds)): the audit log's sweep, the
+deleted-record sweeps of apps and the record store with their counts, the record history cap and the orphan sweep of
+apps' photo files. Erasing a record collection's field in a held space is refused with `409 legal_hold_in_force`, and
+the knowledge base refuses what would destroy a held space's history or an unversioned file's bytes (see [Legal holds
+and the knowledge base](#legal-holds-and-the-knowledge-base)), and so does [a request to delete a shared space](#deleting-a-shared-space). Every route is for the workspace's admins, with a
 browser session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
 workspace_not_found` for someone outside the workspace. Replies are never cached. Any admin of the workspace may place and
 release, and an admin who loses the role can't. Private spaces and conversations can't be held.
