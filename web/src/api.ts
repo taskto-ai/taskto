@@ -245,7 +245,14 @@ export function codeText(code: string | undefined, params: Params | undefined, s
   return key && hasLocal(key) ? t(key as Key, params) : code ? t('errors.unknown_code', { code }) : said
 }
 
-export type Workspace = { id: number; name: string; role: 'admin' | 'member'; locale?: string }
+export type Workspace = {
+  id: number
+  name: string
+  role: 'admin' | 'member'
+  locale?: string
+  require_two_factor?: boolean
+  two_factor_enrolment_required?: boolean
+}
 export type Me = {
   has_password: boolean
   password_login: boolean
@@ -1563,6 +1570,8 @@ export type BudgetPerson = {
   spent: string
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
+  cap_group: { id: number; name: string } | null
 }
 export type BudgetOverview = {
   currency: string
@@ -1581,6 +1590,7 @@ export type BudgetMine = {
   remaining: string | null
   priced_turns: number
   unpriced_turns: number
+  cap_source: string
 }
 export type BudgetGroupCap = {
   id: number

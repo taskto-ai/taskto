@@ -1183,7 +1183,7 @@ func (s *Service) planStart(ctx context.Context, p conversations.Principal, cli 
 		return plan, err
 	}
 	plan.permit = func(c choice, cli cliworker.CLI, model string) bool {
-		return s.permits(ctx, p.Workspace, c, cli, model)
+		return s.permits(ctx, p.User, p.Workspace, c, cli, model)
 	}
 	plan.now = time.Now()
 	plan.down = c.shared == nil && c.row.node != 0 && !s.nodeOnline(c.row.node)

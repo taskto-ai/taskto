@@ -77,6 +77,7 @@ function PolicyForm({
     const body = {
       version: policy.version,
       denied_classes: AGENT_TOOL_CLASSES.filter((name) => classes.has(name)),
+      approval_classes: policy.approval_classes,
       allowed_models: models
         .split('\n')
         .map((line) => line.trim())

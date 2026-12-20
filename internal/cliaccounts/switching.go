@@ -307,7 +307,7 @@ func (s *Service) nextChoice(ctx context.Context, p conversations.Principal, req
 	}
 	now := time.Now()
 	for _, k := range cands {
-		if tried[k.key()] || !s.permits(ctx, p.Workspace, k, req.CLI, req.Model) {
+		if tried[k.key()] || !s.permits(ctx, p.User, p.Workspace, k, req.CLI, req.Model) {
 			continue
 		}
 		if l, _ := k.limitedFor(req.CLI, req.Model, now); !l {

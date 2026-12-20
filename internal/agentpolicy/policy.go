@@ -19,6 +19,10 @@ var classes = []string{"read", "write", "destructive", "external", "browser", "c
 
 func Classes() []string { return slices.Clone(classes) }
 
+func ApprovableClasses() []string {
+	return slices.DeleteFunc(slices.Clone(classes), func(c string) bool { return c == "read" })
+}
+
 type SpaceRef struct {
 	ID         int64 `json:"id"`
 	Generation int64 `json:"generation"`
@@ -27,6 +31,7 @@ type SpaceRef struct {
 type Policy struct {
 	Version               int64      `json:"version"`
 	DeniedClasses         []string   `json:"denied_classes" apitypes:"nonnull"`
+	ApprovalClasses       []string   `json:"approval_classes" apitypes:"nonnull"`
 	AllowedModels         []string   `json:"allowed_models" apitypes:"nonnull"`
 	DenyPersonalProviders bool       `json:"deny_personal_providers"`
 	DenyPersonalCLILogins bool       `json:"deny_personal_cli_logins"`
@@ -42,7 +47,7 @@ type Changed struct {
 }
 
 func Default() Policy {
-	return Policy{DeniedClasses: []string{}, AllowedModels: []string{}, AllowAll: AllowAllOwnerMay, DeniedSpaces: []SpaceRef{}}
+	return Policy{DeniedClasses: []string{}, ApprovalClasses: []string{}, AllowedModels: []string{}, AllowAll: AllowAllOwnerMay, DeniedSpaces: []SpaceRef{}}
 }
 
 type Kind string
@@ -89,12 +94,14 @@ func Reasons() []Reason {
 }
 
 type Decision struct {
-	Allowed bool
-	Reason  Reason
+	Allowed       bool
+	NeedsApproval bool
+	Reason        Reason
 }
 
 var (
-	allow = Decision{Allowed: true}
+	allow         = Decision{Allowed: true}
+	allowApproved = Decision{Allowed: true, NeedsApproval: true}
 
 	ErrInvalidRequest = errors.New("agentpolicy: the request is not one of the closed kinds")
 )
@@ -113,6 +120,9 @@ func (p Policy) admit(req Request, narrowing []string) (Decision, error) {
 		}
 		if slices.Contains(p.DeniedClasses, req.Class) {
 			return deny(ReasonToolClass), nil
+		}
+		if slices.Contains(p.ApprovalClasses, req.Class) {
+			return allowApproved, nil
 		}
 	case KindModelUse:
 		return p.admitModel(req, narrowing)
@@ -158,7 +168,7 @@ func (p Policy) admitModel(req Request, narrowing []string) (Decision, error) {
 }
 
 func (p Policy) sameRules(q Policy) bool {
-	return slices.Equal(p.DeniedClasses, q.DeniedClasses) && slices.Equal(p.AllowedModels, q.AllowedModels) &&
+	return slices.Equal(p.DeniedClasses, q.DeniedClasses) && slices.Equal(p.ApprovalClasses, q.ApprovalClasses) && slices.Equal(p.AllowedModels, q.AllowedModels) &&
 		p.DenyPersonalProviders == q.DenyPersonalProviders && p.DenyPersonalCLILogins == q.DenyPersonalCLILogins &&
 		p.AllowAll == q.AllowAll && slices.Equal(p.DeniedSpaces, q.DeniedSpaces)
 }

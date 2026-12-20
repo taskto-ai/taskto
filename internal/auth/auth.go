@@ -386,6 +386,13 @@ func (s *Service) requireRole(next http.Handler, admin bool) http.Handler {
 			serverError(w, r, err)
 			return
 		}
+		if gated, err := s.gatedRequest(r, m, u.ID, t != nil); err != nil {
+			serverError(w, r, err)
+			return
+		} else if gated {
+			writeEnrolmentRequired(w)
+			return
+		}
 		if admin && m.Role != RoleAdmin {
 			apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 			return

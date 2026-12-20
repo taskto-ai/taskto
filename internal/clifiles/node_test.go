@@ -481,7 +481,7 @@ func TestAHostileNodesStreamIsRefusedAndNothingIsSaved(t *testing.T) {
 func rebuild(w *nodeWorld, lim cliworker.FileLimits, hostile clifiles.Worker) *clifiles.Service {
 	w.nodes.nodes[aliceNode].worker = hostile
 	return clifiles.New(clifiles.Options{
-		DB: w.db, Spaces: w.checker, Knowledge: w.kb, Conversations: convs{w.db}, Worker: w.fw, Nodes: w.nodes, Limits: lim,
+		DB: w.db, Spaces: w.checker, Knowledge: w.kb, Conversations: convs{w.db}, Worker: w.fw, Nodes: w.nodes, Policy: w.policy, Limits: lim,
 		Account: func(_ context.Context, user int64) (cliowner.Account, error) {
 			return cliowner.Account{User: user, Identity: strings.Repeat("ab", 16)}, nil
 		},

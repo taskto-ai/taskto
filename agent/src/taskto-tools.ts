@@ -175,6 +175,10 @@ function serverTool(socketPath: string, spec: ToolSpec) {
 
 const specs = definitions as ToolSpec[]
 
+export function serverToolNamesOfClasses(classes: readonly ToolClass[]): string[] {
+  return [...specs, ...testHooks.extraToolSpecs].filter((spec) => classes.includes(spec.class)).map((spec) => spec.name)
+}
+
 export function tasktoTools(socketPath: string, options: { browser?: boolean } = {}) {
   return defineExtension({
     name: 'taskto-tools',

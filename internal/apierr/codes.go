@@ -102,6 +102,9 @@ const (
 	CodeTwoFactorClearOwn       Code = "two_factor_clear_own"
 	CodeTwoFactorClearElsewhere Code = "two_factor_clear_elsewhere"
 
+	CodeTwoFactorEnrolmentRequired Code = "two_factor_enrolment_required"
+	CodeTwoFactorRequirementSelf   Code = "two_factor_requirement_self"
+
 	CodePasswordLoginDisabled     Code = "password_login_disabled"
 	CodeSSOUnknownProvider        Code = "sso_unknown_provider"
 	CodeSSOFailed                 Code = "sso_failed"
@@ -713,8 +716,9 @@ const (
 	CodeBudgetCapInvalid    Code = "budget_cap_invalid"
 	CodeBudgetMemberUnknown Code = "budget_member_unknown"
 
-	CodeAgentToolDenied        Code = "agent_tool_denied"
-	CodeAgentSpaceDenied       Code = "agent_space_denied"
-	CodeAgentAllowAllDenied    Code = "agent_allow_all_denied"
-	CodeAgentAntigravityDenied Code = "agent_antigravity_denied"
+	CodeAgentToolDenied          Code = "agent_tool_denied"
+	CodeAgentApprovalUnavailable Code = "agent_approval_unavailable"
+	CodeAgentSpaceDenied         Code = "agent_space_denied"
+	CodeAgentAllowAllDenied      Code = "agent_allow_all_denied"
+	CodeAgentAntigravityDenied   Code = "agent_antigravity_denied"
 )

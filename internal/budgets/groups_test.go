@@ -7,7 +7,6 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/apitypes/nonnull"
-	"taskto.ai/taskto/internal/usage"
 )
 
 func (w *world) group(ws int64, name string) int64 {
@@ -26,51 +25,6 @@ func apiCode(t *testing.T, err error) apierr.Code {
 		t.Fatalf("err = %v, want an API error", err)
 	}
 	return api.Code
-}
-
-func TestAGroupCapChangesNoAdmissionAndNoEffectiveCap(t *testing.T) {
-	w := newWorld(t)
-	ctx := context.Background()
-	group := w.group(w.ws, "Sales")
-	w.exec(`INSERT INTO scim_group_members (group_id, user_id) VALUES (?, ?)`, group, w.bob)
-	w.spent(w.ws, w.bob, "2026-12-10", "ws1-openai", "big", usage.FundingWorkspaceKey, 5_000_000)
-	if err := w.svc.SetCap(ctx, w.ws, w.ann, nil, "100"); err != nil {
-		t.Fatal(err)
-	}
-	before, err := w.svc.Overview(ctx, w.ws)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, amount := range []string{"0", "1", "1000000"} {
-		if err := w.svc.SetGroupCap(ctx, w.ws, w.ann, group, amount); err != nil {
-			t.Fatal(err)
-		}
-		res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey))
-		if err != nil {
-			t.Fatalf("a group cap of %s refused a turn: %v", amount, err)
-		}
-		res.Release(ctx)
-		after, err := w.svc.Overview(ctx, w.ws)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(after.People) != len(before.People) {
-			t.Fatalf("people = %d, want %d", len(after.People), len(before.People))
-		}
-		for i := range after.People {
-			if *after.People[i].EffectiveCap != *before.People[i].EffectiveCap {
-				t.Fatalf("%s's effective cap = %s, want %s", after.People[i].Name, *after.People[i].EffectiveCap, *before.People[i].EffectiveCap)
-			}
-		}
-	}
-	if err := w.svc.ClearGroupCap(ctx, w.ws, w.ann, group); err != nil {
-		t.Fatal(err)
-	}
-	if res, err := w.svc.Reserve(ctx, w.turn(usage.FundingWorkspaceKey)); err != nil {
-		t.Fatal(err)
-	} else {
-		res.Release(ctx)
-	}
 }
 
 func TestOnlyAnAdminOfTheWorkspaceChangesAGroupCapAndARefusalRecordsNothing(t *testing.T) {

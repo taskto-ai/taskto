@@ -28,6 +28,7 @@ import { OfflineLine } from './OfflineLine'
 import { PhoneBar } from './PhoneBar'
 import { Loading, SectionPage } from './SectionPage'
 import { Sidebar } from './Sidebar'
+import { TwoFactorGate } from './TwoFactorGate'
 import { UpdateAvailable, useUpdateAvailable } from './updateAvailable'
 import { useRoleRefresh } from './useRoleRefresh'
 import './Shell.css'
@@ -249,6 +250,8 @@ function Frame({
   if (!route) return special ? special.page : <NoWorkspace me={me} onLogout={onLogout} onMe={onMe} />
 
   const workspace = me.workspaces.find((w) => w.id === route.workspace) ?? me.workspaces[0]
+  if (workspace.two_factor_enrolment_required)
+    return <TwoFactorGate me={me} workspace={workspace} onLogout={onLogout} />
   const desk = !special
   return (
     <div className="ui-shell" data-drawer={drawer ? 'open' : 'closed'}>
