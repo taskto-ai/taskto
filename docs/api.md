@@ -8770,16 +8770,17 @@ use of holds.
 
 A workspace admin can ask to delete a shared space. This page is the request and its cancel; the purge that removes the
 space's data is a later change, so for now a request archives the space and records the date from which a purge may
-start, and nothing is removed. The space is archived the moment the request is accepted, exactly as an admin archives it
-(`PATCH …/spaces/{space}` with `archived: true`): the space turns read-only for everyone, including agents, its members
+start, and nothing is removed. The space is archived the moment the request is accepted, with the effect of an admin's
+archive (`PATCH …/spaces/{space}` with `archived: true`) but not its `space_updated` audit event, which the request's and
+the cancel's own events replace: the space turns read-only for everyone, including agents, its members
 and files stay readable, and its reminders and schedules stop. Who may ask is who may archive a shared space: a
 workspace admin, not a space's own manager. All routes are for the workspace's admins with a browser session (not an
 access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404 workspace_not_found` for
 someone outside the workspace, and `404 space_not_found` for a space that isn't a shared space of the workspace (a private
 space can never be deleted this way). Replies are never cached.
 
-While a deletion is requested, `PATCH …/spaces/{space}` with `archived: false` is refused with `409
-space_deletion_locked`: the space is restored only by cancelling the request.
+While a deletion is requested or its purge is running, `PATCH …/spaces/{space}` with `archived: false` is refused with
+`409 space_deletion_locked`: the space is restored only by cancelling the request.
 
 A reply is the request:
 
@@ -8789,7 +8790,9 @@ A reply is the request:
  "purge_after": "2027-01-19T09:00:00.000Z", "cancelled_at": null, "cancelled_by": null}
 ```
 
-`state` is `requested`, `cancelled` or, after the purge, `purged`. `was_archived` says whether the space was already
+`state` is `requested`, `cancelled`, `purging` (the purge has claimed the request, which can no longer be cancelled) or,
+after the purge, `purged`. A request goes from `requested` to `cancelled`, or from `requested` to `purging` and then
+`purged`, and the schema refuses the move to `purging` before `purge_after`. `was_archived` says whether the space was already
 archived when the request came. `purge_after` is the request time plus the grace period, 30 days unless the operator sets
 `-space-deletion-days` (`TASKTO_SPACE_DELETION_DAYS`, `space_deletion_days`, 1 to 365; [install.md](install.md#deleting-a-shared-space));
 the date is kept in the row, so changing the setting later moves no pending request. `requested_by` and `cancelled_by` are
@@ -8816,12 +8819,15 @@ records nothing.
 
 Body: `{"password": "…", "code": "…"}`, as above. Cancels the pending request and answers `200` with it, `state`
 `cancelled`. A space that was not archived before the request is unarchived (its reminders and schedules resume); one
-that was archived stays archived. `404 space_deletion_not_found` when no request is pending. A legal hold doesn't stop a
-cancel. Audited as `space_deletion_cancelled`.
+that was archived stays archived. `404 space_deletion_not_found` when no request is pending, and `409
+space_deletion_purging` once the purge has started. Any admin of the workspace may cancel, not only the one who asked,
+and the cancel records who did (`cancelled_by`, and the actor of the audit event `space_deletion_cancelled`). A legal hold
+placed during the grace period doesn't cancel the request, and a legal hold doesn't stop a cancel.
 
 The errors of these routes: `space_deletion_not_found` (`404`, no request is pending, or none exists for a read),
 `space_deletion_pending` (`409`), `space_deletion_name` (`400`), `space_deletion_generation` (`409`),
-`space_deletion_held` (`409`) and `space_deletion_locked` (`409`, an unarchive of a space with a pending request).
+`space_deletion_held` (`409`), `space_deletion_locked` (`409`, an unarchive of a space with a pending request) and
+`space_deletion_purging` (`409`, a cancel after the purge started).
 
 ## Upload secret scanning
 

@@ -734,6 +734,7 @@ const (
 	CodeSpaceDeletionGeneration Code = "space_deletion_generation"
 	CodeSpaceDeletionHeld       Code = "space_deletion_held"
 	CodeSpaceDeletionLocked     Code = "space_deletion_locked"
+	CodeSpaceDeletionPurging    Code = "space_deletion_purging"
 
 	CodeUploadSecretFound Code = "upload_secret_found"
 	CodeUploadScanInvalid Code = "upload_scan_invalid"

@@ -18,6 +18,7 @@ import (
 
 const (
 	StateRequested = "requested"
+	StatePurging   = "purging"
 	StateCancelled = "cancelled"
 	StatePurged    = "purged"
 )
@@ -167,13 +168,17 @@ func (s *Service) CancelTx(ctx context.Context, tx *sql.Tx, workspace, actor, sp
 	}
 	var id int64
 	var wasArchived bool
-	err := tx.QueryRowContext(ctx, `SELECT d.id, d.was_archived FROM space_deletions d JOIN spaces s ON s.id = d.space_id AND s.generation = d.space_generation
-		WHERE d.workspace_id = ? AND d.space_id = ? AND d.state = ?`, workspace, space, StateRequested).Scan(&id, &wasArchived)
+	var state string
+	err := tx.QueryRowContext(ctx, `SELECT d.id, d.was_archived, d.state FROM space_deletions d JOIN spaces s ON s.id = d.space_id AND s.generation = d.space_generation
+		WHERE d.workspace_id = ? AND d.space_id = ? AND d.state IN (?, ?)`, workspace, space, StateRequested, StatePurging).Scan(&id, &wasArchived, &state)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Deletion{}, notFound()
 	}
 	if err != nil {
 		return Deletion{}, err
+	}
+	if state == StatePurging {
+		return Deletion{}, apierr.New(http.StatusConflict, apierr.CodeSpaceDeletionPurging, "the purge of this shared space has started: it can't be cancelled")
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE space_deletions SET state = ?, cancelled_at = ?, cancelled_by = ? WHERE id = ? AND state = ?`,
 		StateCancelled, retention.Stamp(s.now()), actor, id, StateRequested); err != nil {
@@ -194,8 +199,8 @@ func (s *Service) CancelTx(ctx context.Context, tx *sql.Tx, workspace, actor, sp
 
 func pendingIn(ctx context.Context, q querier, space, generation int64) (bool, error) {
 	var pending bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM space_deletions WHERE space_id = ? AND space_generation = ? AND state = ?)`,
-		space, generation, StateRequested).Scan(&pending)
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM space_deletions WHERE space_id = ? AND space_generation = ? AND state IN (?, ?))`,
+		space, generation, StateRequested, StatePurging).Scan(&pending)
 	return pending, err
 }
 

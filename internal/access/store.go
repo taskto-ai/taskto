@@ -122,7 +122,7 @@ var errDeletionPending = errors.New("a deletion of this space is requested: canc
 func deletionPending(ctx context.Context, q Querier, spaceID int64) (bool, error) {
 	var pending bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM space_deletions d JOIN spaces s ON s.id = d.space_id AND s.generation = d.space_generation
-		WHERE d.space_id = ? AND d.state = 'requested')`, spaceID).Scan(&pending)
+		WHERE d.space_id = ? AND d.state IN ('requested', 'purging'))`, spaceID).Scan(&pending)
 	return pending, err
 }
 

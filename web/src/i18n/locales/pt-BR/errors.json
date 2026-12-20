@@ -820,6 +820,7 @@
     "space_deletion_name": "O nome digitado não é o nome deste espaço compartilhado.",
     "space_deletion_generation": "Este não é o espaço compartilhado que você quis indicar: ele foi removido e o número foi usado de novo. Recarregue e tente de novo.",
     "space_deletion_held": "Uma retenção legal cobre este espaço compartilhado, então ele não pode ser excluído enquanto ela estiver em vigor.",
-    "space_deletion_locked": "A exclusão deste espaço compartilhado foi solicitada, então ele continua arquivado. Cancele a exclusão para restaurá-lo."
+    "space_deletion_locked": "A exclusão deste espaço compartilhado foi solicitada, então ele continua arquivado. Cancele a exclusão para restaurá-lo.",
+    "space_deletion_purging": "A remoção definitiva deste espaço compartilhado já começou, então a exclusão não pode mais ser cancelada."
   }
 }

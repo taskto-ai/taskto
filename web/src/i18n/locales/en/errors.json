@@ -820,6 +820,7 @@
     "space_deletion_name": "The name you typed is not the name of this shared space.",
     "space_deletion_generation": "This isn’t the shared space you meant: it was removed and its number was used again. Reload and try again.",
     "space_deletion_held": "A legal hold covers this shared space, so it can’t be deleted while the hold is in force.",
-    "space_deletion_locked": "The deletion of this shared space is requested, so it stays archived. Cancel the deletion to restore it."
+    "space_deletion_locked": "The deletion of this shared space is requested, so it stays archived. Cancel the deletion to restore it.",
+    "space_deletion_purging": "The purge of this shared space has started, so the deletion can’t be cancelled."
   }
 }

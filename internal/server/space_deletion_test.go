@@ -1,13 +1,19 @@
 package server
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/spacedeletion"
 )
 
 func (s *stack) deletionPath(ws, space int64) string {
@@ -279,12 +285,16 @@ func TestTheLedgerAndTheLockAreEnforcedByTheSchema(t *testing.T) {
 		t.Fatalf("request = %d %v", code, asked)
 	}
 	for name, q := range map[string]string{
-		"unarchiving the space":       `UPDATE spaces SET archived_at = NULL WHERE id = ?`,
-		"moving the purge date":       `UPDATE space_deletions SET purge_after = '2999-01-01T00:00:00.000Z' WHERE space_id = ?`,
-		"naming another space":        `UPDATE space_deletions SET space_id = space_id + 1 WHERE space_id = ?`,
-		"deleting the row":            `DELETE FROM space_deletions WHERE space_id = ?`,
-		"a second pending request":    `INSERT INTO space_deletions (workspace_id, space_id, space_generation, was_archived, requested_at, purge_after) SELECT workspace_id, space_id, space_generation, 0, requested_at, purge_after FROM space_deletions WHERE space_id = ?`,
-		"replacing the row by its id": `INSERT OR REPLACE INTO space_deletions (id, workspace_id, space_id, space_generation, was_archived, requested_at, purge_after) SELECT id, workspace_id, space_id, space_generation, 0, requested_at, purge_after FROM space_deletions WHERE space_id = ?`,
+		"unarchiving the space":        `UPDATE spaces SET archived_at = NULL WHERE id = ?`,
+		"moving the purge date":        `UPDATE space_deletions SET purge_after = '2999-01-01T00:00:00.000Z' WHERE space_id = ?`,
+		"naming another space":         `UPDATE space_deletions SET space_id = space_id + 1 WHERE space_id = ?`,
+		"deleting the row":             `DELETE FROM space_deletions WHERE space_id = ?`,
+		"a second pending request":     `INSERT INTO space_deletions (workspace_id, space_id, space_generation, was_archived, requested_at, purge_after) SELECT workspace_id, space_id, space_generation, 0, requested_at, purge_after FROM space_deletions WHERE space_id = ?`,
+		"replacing the row by its id":  `INSERT OR REPLACE INTO space_deletions (id, workspace_id, space_id, space_generation, was_archived, requested_at, purge_after) SELECT id, workspace_id, space_id, space_generation, 0, requested_at, purge_after FROM space_deletions WHERE space_id = ?`,
+		"replacing the row with no id": `INSERT OR REPLACE INTO space_deletions (workspace_id, space_id, space_generation, was_archived, requested_at, purge_after) SELECT workspace_id, space_id, space_generation, 1, requested_at, '2999-01-01T00:00:00.000Z' FROM space_deletions WHERE space_id = ?`,
+		"skipping to purged":           `UPDATE space_deletions SET state = 'purged', purge_started_at = '2999-01-01T00:00:00.000Z', purged_at = '2999-01-01T00:00:00.000Z' WHERE space_id = ?`,
+		"purging before the date":      `UPDATE space_deletions SET state = 'purging', purge_started_at = '2026-01-01T00:00:00.000Z' WHERE space_id = ?`,
+		"purging with no stamp":        `UPDATE space_deletions SET state = 'purging' WHERE space_id = ?`,
 	} {
 		if _, err := s.db.Exec(q, s.team); err == nil {
 			t.Errorf("%s was allowed", name)
@@ -293,10 +303,170 @@ func TestTheLedgerAndTheLockAreEnforcedByTheSchema(t *testing.T) {
 	if s.archivedAt(s.team) == "" || s.deletionRows() != 1 {
 		t.Fatal("the schema let the request change")
 	}
+	var purgeAfter string
+	var wasArchived int64
+	if err := s.db.QueryRow(`SELECT purge_after, was_archived FROM space_deletions WHERE space_id = ?`, s.team).Scan(&purgeAfter, &wasArchived); err != nil {
+		t.Fatal(err)
+	}
+	if purgeAfter == "2999-01-01T00:00:00.000Z" || wasArchived != 0 || s.scalar(`SELECT count(*) FROM space_deletions WHERE state = 'requested'`) != 1 {
+		t.Fatalf("a refused write changed the row: %q, was_archived %d", purgeAfter, wasArchived)
+	}
 	if code, cancelled := s.browser(s.alice.cookie, http.MethodDelete, path, map[string]any{"password": fakePassword}); code != http.StatusOK {
 		t.Fatalf("cancel = %d %v", code, cancelled)
 	}
 	if _, err := s.db.Exec(`UPDATE space_deletions SET state = 'requested', cancelled_at = NULL WHERE space_id = ?`, s.team); err == nil {
 		t.Error("a cancelled request was reopened")
+	}
+}
+
+func purgingStack(t *testing.T) *stack {
+	t.Helper()
+	return newStackWith(t, func(o *Options) {
+		key, err := serverkey.Load(o.BackupDataDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.Auth.Key = key
+		o.SpaceDeleteGrace = 5 * time.Millisecond
+	})
+}
+
+const nowStamp = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+
+func TestAPurgingRequestCannotBeCancelledOrUnarchivedAndOnlyGoesForward(t *testing.T) {
+	s := purgingStack(t)
+	path := s.deletionPath(s.one, s.team)
+	if code, asked := s.browser(s.alice.cookie, http.MethodPost, path, s.deletionBody(nil)); code != http.StatusCreated {
+		t.Fatalf("request = %d %v", code, asked)
+	}
+	for name, q := range map[string]string{
+		"purging before the date": `UPDATE space_deletions SET state = 'purging', purge_started_at = '2020-01-01T00:00:00.000Z' WHERE space_id = ?`,
+		"skipping to purged":      `UPDATE space_deletions SET state = 'purged', purge_started_at = ` + nowStamp + `, purged_at = ` + nowStamp + ` WHERE space_id = ?`,
+		"purging with no stamp":   `UPDATE space_deletions SET state = 'purging' WHERE space_id = ?`,
+		"a stamp with no purge":   `UPDATE space_deletions SET purge_started_at = ` + nowStamp + ` WHERE space_id = ?`,
+		"purged with no purge":    `UPDATE space_deletions SET purged_at = ` + nowStamp + ` WHERE space_id = ?`,
+		"purging and cancelled":   `UPDATE space_deletions SET state = 'purging', purge_started_at = ` + nowStamp + `, cancelled_at = ` + nowStamp + ` WHERE space_id = ?`,
+		"an unknown state":        `UPDATE space_deletions SET state = 'removed' WHERE space_id = ?`,
+	} {
+		if _, err := s.db.Exec(q, s.team); err == nil {
+			t.Errorf("%s was allowed", name)
+		}
+	}
+	if s.scalar(`SELECT count(*) FROM space_deletions WHERE state = 'requested' AND purge_started_at IS NULL AND purged_at IS NULL`) != 1 {
+		t.Fatal("a refused write changed the request")
+	}
+	time.Sleep(30 * time.Millisecond)
+	s.exec(`UPDATE space_deletions SET state = 'purging', purge_started_at = `+nowStamp+` WHERE space_id = ?`, s.team)
+
+	s.refused(s.alice.cookie, http.MethodDelete, path, map[string]any{"password": fakePassword}, http.StatusConflict, "space_deletion_purging")
+	err := s.inTx(func(ctx context.Context, tx *sql.Tx) error {
+		_, err := s.deletionService().CancelTx(ctx, tx, s.one, s.alice.id, s.team)
+		return err
+	})
+	var api *apierr.Error
+	if !errors.As(err, &api) || api.Code != apierr.CodeSpaceDeletionPurging {
+		t.Fatalf("CancelTx of a purging request = %v", err)
+	}
+	s.refused(s.alice.cookie, http.MethodPost, path, s.deletionBody(nil), http.StatusConflict, "space_deletion_pending")
+	patch := fmt.Sprintf("/api/workspaces/%d/spaces/%d", s.one, s.team)
+	s.refused(s.alice.cookie, http.MethodPatch, patch, map[string]any{"archived": false}, http.StatusConflict, "space_deletion_locked")
+	if s.archivedAt(s.team) == "" || s.deletionAudits() != 1 || s.scalar(`SELECT count(*) FROM space_deletions WHERE state = 'purging'`) != 1 {
+		t.Fatalf("a refused cancel or unarchive changed the request: archived %q, %d audit rows", s.archivedAt(s.team), s.deletionAudits())
+	}
+	if code, got := s.browser(s.alice.cookie, http.MethodGet, path, nil); code != http.StatusOK || got["state"] != "purging" {
+		t.Fatalf("get while purging = %d %v", code, got)
+	}
+
+	for name, q := range map[string]string{
+		"unarchiving the space":    `UPDATE spaces SET archived_at = NULL WHERE id = ?`,
+		"back to requested":        `UPDATE space_deletions SET state = 'requested', purge_started_at = NULL WHERE space_id = ?`,
+		"to cancelled":             `UPDATE space_deletions SET state = 'cancelled', cancelled_at = ` + nowStamp + ` WHERE space_id = ?`,
+		"moving the start":         `UPDATE space_deletions SET purge_started_at = '2999-01-01T00:00:00.000Z' WHERE space_id = ?`,
+		"deleting the row":         `DELETE FROM space_deletions WHERE space_id = ?`,
+		"a second pending request": `INSERT INTO space_deletions (workspace_id, space_id, space_generation, was_archived, requested_at, purge_after) SELECT workspace_id, space_id, space_generation, 0, requested_at, purge_after FROM space_deletions WHERE space_id = ?`,
+		"replacing the row, no id": `INSERT OR REPLACE INTO space_deletions (workspace_id, space_id, space_generation, was_archived, requested_at, purge_after) SELECT workspace_id, space_id, space_generation, 0, requested_at, '2999-01-01T00:00:00.000Z' FROM space_deletions WHERE space_id = ?`,
+	} {
+		if _, err := s.db.Exec(q, s.team); err == nil {
+			t.Errorf("%s was allowed while purging", name)
+		}
+	}
+	if s.scalar(`SELECT count(*) FROM space_deletions WHERE state = 'purging' AND purge_started_at < '2999'`) != 1 || s.deletionRows() != 1 {
+		t.Fatal("the schema let a purging request change")
+	}
+	s.exec(`UPDATE space_deletions SET state = 'purged', purged_at = `+nowStamp+` WHERE space_id = ?`, s.team)
+	for name, q := range map[string]string{
+		"purged back to purging": `UPDATE space_deletions SET state = 'purging', purged_at = NULL WHERE space_id = ?`,
+		"purged to cancelled":    `UPDATE space_deletions SET state = 'cancelled', cancelled_at = ` + nowStamp + `, purged_at = NULL, purge_started_at = NULL WHERE space_id = ?`,
+		"moving the purged time": `UPDATE space_deletions SET purged_at = '2999-01-01T00:00:00.000Z' WHERE space_id = ?`,
+	} {
+		if _, err := s.db.Exec(q, s.team); err == nil {
+			t.Errorf("%s was allowed", name)
+		}
+	}
+}
+
+func (s *stack) deletionService() *spacedeletion.Service {
+	return spacedeletion.New(s.db, access.New(s.db, nil), 0)
+}
+
+func (s *stack) inTx(fn func(ctx context.Context, tx *sql.Tx) error) error {
+	s.t.Helper()
+	ctx := context.Background()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if err := fn(ctx, tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		s.t.Fatal(err)
+	}
+	return nil
+}
+
+func requireAdminOnly(t *testing.T, who string, err error) {
+	t.Helper()
+	var api *apierr.Error
+	if !errors.As(err, &api) || api.Code != apierr.CodeAdminOnly {
+		t.Fatalf("%s: err = %v, want admin_only", who, err)
+	}
+}
+
+func TestTheServiceChecksTheAdminRoleInItsOwnTransaction(t *testing.T) {
+	s := holdsStack(t)
+	svc := s.deletionService()
+	generation := s.scalar(`SELECT generation FROM spaces WHERE id = ?`, s.team)
+	in := spacedeletion.Request{Name: "Team", Generation: generation}
+	request := func(user int64) error {
+		return s.inTx(func(ctx context.Context, tx *sql.Tx) error {
+			_, err := svc.RequestTx(ctx, tx, s.one, user, s.team, in)
+			return err
+		})
+	}
+	cancel := func(user int64) error {
+		return s.inTx(func(ctx context.Context, tx *sql.Tx) error {
+			_, err := svc.CancelTx(ctx, tx, s.one, user, s.team)
+			return err
+		})
+	}
+
+	requireAdminOnly(t, "a member asking", request(s.bob.id))
+	requireAdminOnly(t, "a stranger asking", request(999999))
+	s.exec(`UPDATE memberships SET role = 'member' WHERE user_id = ? AND workspace_id = ?`, s.alice.id, s.one)
+	requireAdminOnly(t, "a demoted admin asking", request(s.alice.id))
+	s.assertNothingDeleted("a refused service request")
+	s.exec(`UPDATE memberships SET role = 'admin' WHERE user_id = ? AND workspace_id = ?`, s.alice.id, s.one)
+
+	if err := request(s.alice.id); err != nil {
+		t.Fatal(err)
+	}
+	requireAdminOnly(t, "a member cancelling", cancel(s.bob.id))
+	requireAdminOnly(t, "a stranger cancelling", cancel(999999))
+	s.exec(`UPDATE memberships SET role = 'member' WHERE user_id = ? AND workspace_id = ?`, s.alice.id, s.one)
+	requireAdminOnly(t, "a demoted admin cancelling", cancel(s.alice.id))
+	if s.scalar(`SELECT count(*) FROM space_deletions WHERE state = 'requested'`) != 1 || s.archivedAt(s.team) == "" || s.deletionAudits() != 1 {
+		t.Fatalf("a refused cancel changed the request: archived %q, %d audit rows", s.archivedAt(s.team), s.deletionAudits())
 	}
 }
