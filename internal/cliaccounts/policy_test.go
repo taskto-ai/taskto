@@ -324,7 +324,7 @@ func TestAComputersAdmissionCapsAllowEverythingByThePolicy(t *testing.T) {
 	}
 }
 
-func TestAClassThatNeedsApprovalIsRefusedOnAComputerBeforeAnyQuestionOrRun(t *testing.T) {
+func TestAClassThatNeedsApprovalIsAskedOnAComputerBeforeAnyRun(t *testing.T) {
 	c := newComputerTools(t)
 	policy := policytest.Recording(c.db)
 	c.svc.SetPolicy(policy)
@@ -332,14 +332,12 @@ func TestAClassThatNeedsApprovalIsRefusedOnAComputerBeforeAnyQuestionOrRun(t *te
 	call := diskWrite(c.n.id, "plan.md")
 	policytest.PutApprovals(t, policy, c.ws, c.owner.id, nil, []string{"computer"}, "owner_may")
 	w := c.post(admit, call)
-	if ran(w) || !strings.Contains(w.Body.String(), string(apierr.CodeAgentApprovalUnavailable)) {
+	code, id := structured(w)
+	if ran(w) || code != string(apierr.CodeNodeToolApproval) || !validApprovalID(id) || strings.Contains(w.Body.String(), string(apierr.CodeAgentApprovalUnavailable)) {
 		t.Fatalf("a class needing approval on a computer: %d %s", w.Code, w.Body)
 	}
-	if code, id := structured(w); code == string(apierr.CodeNodeToolApproval) || id != "" {
-		t.Fatalf("the owner was asked about a call this surface can't approve: %d %s", w.Code, w.Body)
-	}
-	if n := c.count(`SELECT count(*) FROM node_tool_approvals`); n != 0 {
-		t.Fatalf("a refused call left %d approval rows", n)
+	if n := c.count(`SELECT count(*) FROM node_tool_approvals`); n != 1 {
+		t.Fatalf("the question left %d approval rows", n)
 	}
 	if _, err := os.Stat(filepath.Join(c.disk.dir, "plan.md")); err == nil {
 		t.Fatal("the write ran")

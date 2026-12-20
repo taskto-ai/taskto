@@ -1152,7 +1152,9 @@ hardening: without it a modified node could post `write_doc` or `create_card` st
 - A `tools/call` of a tool that is `read_only` in `tools.json` runs, as it does at the other
   endpoint. The server reads that flag from its own `tools.json`, never from the node's word. So
   does any call of a conversation whose `cli_permissions` is `allow_all`: the owner's choice, read
-  from the server's database.
+  from the server's database. Neither skips the approval of a tool whose class the workspace's agent policy makes mandatory
+  (`approval_classes`, [agent-policy.md](agent-policy.md#cli-turns-and-paired-computers)): that tool is asked even under
+  `allow_all` and even when it is `read_only`, with this same table and retry; a class that is not mandatory is unchanged.
 - Any other call (`write_doc`, `create_card`, …) needs an **approval** of that exact call. With none,
   the server stores a pending row in `node_tool_approvals` (migration 0125: an id `na_` and 128
   random bits, the execution of the turn, user, conversation and tool, a SHA-256 over the tool's name

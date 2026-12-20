@@ -65,6 +65,7 @@ import (
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/toolapproval"
+	"taskto.ai/taskto/internal/usage"
 	"taskto.ai/taskto/internal/usageinvoices"
 	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/webui"
@@ -286,6 +287,22 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	defer func() {
 		stopAudit()
 		<-auditDone
+	}()
+
+	endedCtx, stopEnded := context.WithCancel(ctx)
+	var endedRuns sync.WaitGroup
+	endedRuns.Add(2)
+	go func() {
+		defer endedRuns.Done()
+		auth.RetainEnded(endedCtx, sqlDB, time.Hour)
+	}()
+	go func() {
+		defer endedRuns.Done()
+		usage.Retain(endedCtx, sqlDB, time.Hour)
+	}()
+	defer func() {
+		stopEnded()
+		endedRuns.Wait()
 	}()
 
 	invoicesCtx, stopInvoices := context.WithCancel(ctx)

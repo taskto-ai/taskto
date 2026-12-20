@@ -315,6 +315,24 @@ func TestOnlyAWriterMakesACollectionLinkAndOnlyItsMakerOrAnAdminRevokesIt(t *tes
 	audittest.NoSecrets(t, s.db, map[string]string{"collection link": link.token})
 }
 
+func TestARevokedCollectionLinkKeepsItsRowButNotItsSealedToken(t *testing.T) {
+	s, _ := newCollectionStack(t, "own")
+	link := s.mustLinkCollection(s.bob.cookie, s.team, pointsLink("title"))
+	if n := s.scalar(fmt.Sprintf(`SELECT count(*) FROM collection_links WHERE id = %d AND token_sealed IS NOT NULL AND revoked_at IS NULL`, link.id)); n != 1 {
+		t.Fatalf("a live link's row = %d, want 1", n)
+	}
+	if code, body := s.browser(s.bob.cookie, http.MethodDelete, s.collectionLinks(s.one, s.team, fmt.Sprintf("/%d", link.id)), nil); code != http.StatusNoContent {
+		t.Fatalf("the maker revokes = %d %v", code, body)
+	}
+	if n := s.scalar(fmt.Sprintf(`SELECT count(*) FROM collection_links WHERE id = %d`, link.id)); n != 1 {
+		t.Fatalf("rows of the revoked link = %d, want it kept", n)
+	}
+	if n := s.scalar(fmt.Sprintf(`SELECT count(*) FROM collection_links WHERE id = %d AND revoked_at IS NOT NULL AND revoked_by = %d AND token_sealed IS NULL`, link.id, s.bob.id)); n != 1 {
+		t.Fatal("the revoked link keeps its sealed token or lacks who revoked it and when")
+	}
+	s.linkGone(link.token)
+}
+
 func TestAnAppsCollectionLinkNeedsThePublishCapabilityToBeMadeAndRead(t *testing.T) {
 	s := newPublishStack(t, publicOrigin)
 	app := s.createApp(s.bob.cookie, s.one, s.team, "Leads", formDefinition("form", goodContext()), false)
