@@ -249,3 +249,17 @@ test('a group with a model that can run offers no sign-in link, even when anothe
   expect(rows(menu, 'Claude Code')).toEqual([undefined, 'Not signed in'])
   expect(within(menu).queryByRole('menuitem', { name: /Sign in to Claude Code/ })).toBeNull()
 })
+
+test('a conversation whose model the policy no longer offers shows it as not available while the menu lists only what is offered', async () => {
+  openChat({
+    'GET /api/workspaces/1/models': { body: { providers: [operator], default: { provider: 'script', model_id: 's' } } },
+    [`GET ${base}/model`]: { body: { provider: 'team', model_id: 'hidden' } },
+  })
+  const button = await screen.findByRole('button', { name: /^Model:/ })
+  await waitFor(() => expect(button.textContent).toContain('hidden (team, not available)'))
+  fireEvent.click(button)
+  const menu = await screen.findByRole('menu')
+  const items = within(menu).getAllByRole('menuitemradio')
+  expect(items.map((i) => i.textContent)).toEqual(['hidden (team, not available)', 's'])
+  expect(within(menu).queryByRole('menuitemradio', { name: /^team/ })).toBeNull()
+})
