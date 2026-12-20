@@ -65,6 +65,8 @@ export const nextPictureStamp = () => ++pictureStamps
 
 export const WORKSPACE_RENAMED = 'taskto:workspace-renamed'
 
+export const ME_STALE = 'taskto:me-stale'
+
 export type NameChange = { user: number; session?: string; name: string; stamp: number }
 
 let nameStamps = 0
@@ -258,6 +260,7 @@ export type Workspace = {
   name: string
   role: 'admin' | 'member'
   locale?: string
+  suspended?: boolean
   require_two_factor?: boolean
   two_factor_enrolment_required?: boolean
 }
@@ -1667,11 +1670,18 @@ export type BudgetGroupCaps = {
 export type BudgetChange = { amount: string } | { unlimited: true }
 export const budgetsPath = (workspace: number) => `${ws(workspace)}/budgets`
 
+export type WorkspaceDirectoryDeletion = {
+  state: SpaceDeletionState
+  purge_after: string
+}
 export type WorkspaceDirectoryEntry = {
+  id: number
   name: string
   created_at: string
+  is_setup: boolean
   members: number
   shared_spaces: number
+  deletion: WorkspaceDirectoryDeletion | null
 }
 export type WorkspaceDirectory = {
   workspaces: WorkspaceDirectoryEntry[]

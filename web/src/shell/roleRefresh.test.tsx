@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiError, api, type Me, type ProviderAccount, type Workspace } from '../api'
 import { rememberLogin } from '../offline/pendingSignOut'
+import { navigate } from '../router'
 import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster } from '../ui/Toast'
@@ -723,4 +724,136 @@ test('the admin entry shows waiting approvals and clears after a decision', asyn
   count = 0
   act(() => window.dispatchEvent(new Event('taskto:approvals-changed')))
   await waitFor(() => expect(screen.getByRole('link', { name: 'Workspace admin' })).toBeTruthy())
+})
+
+test.each([
+  [403, 'workspace_suspended', true],
+  [404, 'workspace_not_found', false],
+])('a %s %s refusal on a read refreshes the account whatever the role', async (status, code, kept) => {
+  beginSession(1)
+  const next: Me = {
+    ...asAdmin,
+    workspaces: [asAdmin.workspaces[0], ...(kept ? [{ ...asAdmin.workspaces[1], suspended: true }] : [])],
+  }
+  const calls = fakeFetch({
+    ...quiet,
+    'GET /api/me': { body: next },
+    'GET /api/workspaces/4/things': { status, body: { error: 'refused', code } },
+  })
+  render(<Holder first={asAdmin} />)
+  await screen.findByRole('button', { name: 'Workspace: Home' })
+  await act(async () => {
+    await api('/api/workspaces/4/things').catch(() => undefined)
+  })
+  await waitFor(() => expect(reads(calls)).toHaveLength(1))
+  fireEvent.click(screen.getByRole('button', { name: 'Workspace: Home' }))
+  const menu = await screen.findByRole('menu')
+  expect(within(menu).queryAllByRole('menuitemradio').length).toBe(kept ? 2 : 1)
+  expect(within(menu).queryAllByText('Suspended').length).toBe(kept ? 1 : 0)
+})
+
+test('a refusal that only concerns a space does not refresh the account', async () => {
+  beginSession(1)
+  const calls = fakeFetch({
+    ...quiet,
+    'GET /api/me': { body: asAdmin },
+    'GET /api/workspaces/4/spaces/9/things': { status: 404, body: { error: 'gone', code: 'space_not_found' } },
+  })
+  render(<Holder first={asAdmin} />)
+  await screen.findByRole('button', { name: 'Workspace: Home' })
+  await act(async () => {
+    await api('/api/workspaces/4/spaces/9/things').catch(() => undefined)
+  })
+  await act(async () => {})
+  expect(reads(calls)).toHaveLength(0)
+})
+
+test('requesting and cancelling a workspace deletion update the switcher and the shell with no reload', async () => {
+  beginSession(1)
+  window.history.replaceState(null, '', '/w/1/server/workspaces')
+  const operator: Me = {
+    ...asAdmin,
+    is_operator: true,
+    workspaces: [asAdmin.workspaces[0], { id: 2, name: 'Finance', role: 'member' }],
+  }
+  let suspended = false
+  const created = '2026-12-10T12:00:00.000Z'
+  const pending = { state: 'requested', purge_after: '2027-01-19T09:00:00.000Z' }
+  const record = {
+    id: 9,
+    workspace_id: 2,
+    workspace_created_at: created,
+    state: 'requested',
+    requested_at: '2026-12-20T09:00:00.000Z',
+    requested_by: { id: 1, name: 'Owner' },
+    purge_after: pending.purge_after,
+    cancelled_at: null,
+    cancelled_by: null,
+  }
+  const calls = fakeFetch({
+    ...quiet,
+    'GET /api/me': () => ({
+      body: { ...operator, workspaces: [operator.workspaces[0], { ...operator.workspaces[1], suspended }] },
+    }),
+    'GET /api/workspaces/1/workspace-directory': () => ({
+      body: {
+        workspaces: [
+          {
+            id: 1,
+            name: 'Home',
+            created_at: '2026-12-01T09:00:00.000Z',
+            is_setup: true,
+            members: 1,
+            shared_spaces: 0,
+            deletion: null,
+          },
+          {
+            id: 2,
+            name: 'Finance',
+            created_at: created,
+            is_setup: false,
+            members: 1,
+            shared_spaces: 0,
+            deletion: suspended ? pending : null,
+          },
+        ],
+      },
+    }),
+    'GET /api/workspaces/1/deletion': { status: 404, body: { error: 'none', code: 'workspace_deletion_not_found' } },
+    'GET /api/workspaces/2/deletion': () => ({ body: record }),
+    'POST /api/workspaces/2/deletion': () => {
+      suspended = true
+      return { status: 201, body: record }
+    },
+    'DELETE /api/workspaces/2/deletion': () => {
+      suspended = false
+      return { body: { ...record, state: 'cancelled' } }
+    },
+  })
+  render(<Holder first={operator} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete Finance' }))
+  let dialog = await screen.findByRole('dialog', { name: 'Delete Finance?' })
+  fireEvent.change(within(dialog).getByLabelText(/Type the workspace’s name/), { target: { value: 'Finance' } })
+  fireEvent.change(within(dialog).getByLabelText(/Your password/), { target: { value: 'secret' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete workspace' }))
+  await waitFor(() => expect(reads(calls)).toHaveLength(1))
+  fireEvent.click(await screen.findByRole('button', { name: 'Workspace: Home' }))
+  let menu = await screen.findByRole('menu')
+  await waitFor(() => expect(within(menu).queryAllByText('Suspended')).toHaveLength(1))
+  fireEvent.keyDown(menu, { key: 'Escape' })
+  act(() => navigate('/w/2/conversations'))
+  expect(await screen.findByRole('heading', { name: 'Finance is suspended' })).toBeTruthy()
+  act(() => navigate('/w/1/server/workspaces'))
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel deletion of Finance' }))
+  dialog = await screen.findByRole('dialog', { name: 'Cancel the deletion of Finance?' })
+  fireEvent.change(within(dialog).getByLabelText(/Your password/), { target: { value: 'secret' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel deletion' }))
+  await waitFor(() => expect(reads(calls)).toHaveLength(2))
+  fireEvent.click(await screen.findByRole('button', { name: 'Workspace: Home' }))
+  menu = await screen.findByRole('menu')
+  await waitFor(() => expect(within(menu).queryAllByText('Suspended')).toHaveLength(0))
+  fireEvent.keyDown(menu, { key: 'Escape' })
+  act(() => navigate('/w/2/conversations'))
+  await act(async () => {})
+  expect(screen.queryByRole('heading', { name: 'Finance is suspended' })).toBeNull()
 })

@@ -11,11 +11,19 @@ import (
 	"taskto.ai/taskto/internal/auth"
 )
 
+type PendingDeletion struct {
+	State      string `json:"state"`
+	PurgeAfter string `json:"purge_after"`
+}
+
 type Entry struct {
-	Name         string `json:"name"`
-	CreatedAt    string `json:"created_at"`
-	Members      int    `json:"members"`
-	SharedSpaces int    `json:"shared_spaces"`
+	ID           int64            `json:"id"`
+	Name         string           `json:"name"`
+	CreatedAt    string           `json:"created_at"`
+	IsSetup      bool             `json:"is_setup"`
+	Members      int              `json:"members"`
+	SharedSpaces int              `json:"shared_spaces"`
+	Deletion     *PendingDeletion `json:"deletion"`
 }
 
 type Directory struct {
@@ -35,10 +43,14 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 }
 
 func (s *Service) List(ctx context.Context) (Directory, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT w.name, w.created_at,
+	rows, err := s.db.QueryContext(ctx, `SELECT w.id, w.name, w.created_at, w.is_setup,
 		(SELECT count(*) FROM memberships m WHERE m.workspace_id = w.id),
-		(SELECT count(*) FROM spaces sp WHERE sp.workspace_id = w.id AND sp.kind = 'shared')
-		FROM workspaces w ORDER BY w.id`)
+		(SELECT count(*) FROM spaces sp WHERE sp.workspace_id = w.id AND sp.kind = 'shared'),
+		d.state, d.purge_after
+		FROM workspaces w
+		LEFT JOIN workspace_deletions d ON d.workspace_id = w.id AND d.workspace_created_at = w.created_at
+			AND d.state IN ('requested', 'purging')
+		ORDER BY w.id`)
 	if err != nil {
 		return Directory{}, err
 	}
@@ -46,8 +58,12 @@ func (s *Service) List(ctx context.Context) (Directory, error) {
 	out := Directory{Workspaces: []Entry{}}
 	for rows.Next() {
 		var e Entry
-		if err := rows.Scan(&e.Name, &e.CreatedAt, &e.Members, &e.SharedSpaces); err != nil {
+		var state, purgeAfter sql.NullString
+		if err := rows.Scan(&e.ID, &e.Name, &e.CreatedAt, &e.IsSetup, &e.Members, &e.SharedSpaces, &state, &purgeAfter); err != nil {
 			return Directory{}, err
+		}
+		if state.Valid {
+			e.Deletion = &PendingDeletion{State: state.String, PurgeAfter: purgeAfter.String}
 		}
 		out.Workspaces = append(out.Workspaces, e)
 	}

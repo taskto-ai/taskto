@@ -173,6 +173,8 @@ const (
 
 	SpaceRetentionChanged = "space_retention_changed"
 
+	AuditRetentionChanged = "audit_retention_changed"
+
 	SpaceDeletionRequested = "space_deletion_requested"
 	SpaceDeletionCancelled = "space_deletion_cancelled"
 	SpaceDeleted           = "space_deleted"

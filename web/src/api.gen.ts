@@ -818,6 +818,30 @@ export type AssistantConsent = {
   redirect?: string
 }
 
+export type AuditRetention = {
+  keep_days: number | null
+  server_keep_days: number | null
+  effective_keep_days: number | null
+  version: number
+  updated_at: string | null
+  updated_by: AuditretentionPerson | null
+}
+
+export type AuditRetentionPreview = {
+  keep_days: number
+  receipt: AuditretentionReceipt
+}
+
+export type AuditretentionPerson = {
+  id: number
+  name: string
+}
+
+export type AuditretentionReceipt = {
+  count: number
+  receipt: string
+}
+
 export type AuthAssistantGrant = {
   host: string
   open: string
@@ -3319,6 +3343,7 @@ export type Workspace = {
   name: string
   role: string
   locale: string
+  suspended: boolean
   require_two_factor: boolean
   two_factor_enrolment_required: boolean
 }
@@ -3360,8 +3385,16 @@ export type WorkspacedeletionPerson = {
 }
 
 export type WorkspacedirectoryEntry = {
+  id: number
   name: string
   created_at: string
+  is_setup: boolean
   members: number
   shared_spaces: number
+  deletion: WorkspacedirectoryPendingDeletion | null
+}
+
+export type WorkspacedirectoryPendingDeletion = {
+  state: string
+  purge_after: string
 }

@@ -1,0 +1,10 @@
+@layer screens {
+  .workspace-deletion-status {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .workspace-deletion-muted {
+    color: var(--color-text-muted);
+  }
+}

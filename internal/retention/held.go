@@ -30,6 +30,10 @@ const (
 
 	AuditEventHeld = `(EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND ` + auditCovers + `) OR ` + auditReleased + `)`
 
+	AuditEventExempt = `(e.action = 'audit_retention_changed' OR e.action GLOB 'legal_hold_*')`
+
+	AuditEventInForce = `EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND ` + auditCovers + `)`
+
 	AuditEventInForceExcept = `EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND lh.id <> ? AND ` + auditCovers + `)`
 )
 

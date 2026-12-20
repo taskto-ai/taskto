@@ -28,7 +28,7 @@ export function AccountMenu({
 }: {
   section: Section
   me: Me
-  workspace: number
+  workspace: number | null
   onLogout: () => void
   onDesks?: () => void
   t: T
@@ -56,9 +56,11 @@ export function AccountMenu({
           </MenuButton>
         </Tooltip>
         <MenuList>
-          <MenuItem onSelect={() => navigate(routePath({ workspace, section: 'settings', item: 'profile' }))}>
-            {t('shell.yourAccount')}
-          </MenuItem>
+          {workspace !== null && (
+            <MenuItem onSelect={() => navigate(routePath({ workspace, section: 'settings', item: 'profile' }))}>
+              {t('shell.yourAccount')}
+            </MenuItem>
+          )}
           {onDesks && (
             <MenuItem icon="browser" onSelect={onDesks}>
               {t('desk.desks')}
@@ -73,16 +75,16 @@ export function AccountMenu({
             ))}
           </MenuGroup>
           <MenuSeparator />
-          {!installed && (
+          {!installed && workspace !== null && (
             <MenuItem onSelect={() => navigate(routePath({ workspace, section: 'settings', item: 'install' }))}>
               {t('shell.installApp')}
             </MenuItem>
           )}
-          <MenuItem onSelect={() => setReport(true)}>{t('shell.report.title')}</MenuItem>
+          {workspace !== null && <MenuItem onSelect={() => setReport(true)}>{t('shell.report.title')}</MenuItem>}
           <MenuItem onSelect={onLogout}>{t('shell.logOut')}</MenuItem>
         </MenuList>
       </Menu>
-      {report && (
+      {report && workspace !== null && (
         <ProblemReport
           section={section}
           user={me.user.id}
