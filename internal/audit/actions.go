@@ -159,6 +159,9 @@ const (
 	UsageBudgetChanged  = "usage_budget_changed"
 	UsageInvoiceChanged = "usage_invoice_changed"
 
+	LegalHoldPlaced   = "legal_hold_placed"
+	LegalHoldReleased = "legal_hold_released"
+
 	OrganizationCreated          = "organization_created"
 	OrganizationWorkspaceAdded   = "organization_workspace_added"
 	OrganizationWorkspaceRemoved = "organization_workspace_removed"
@@ -209,4 +212,5 @@ const (
 	TargetRoutine        = "routine"
 	TargetOrganization   = "organization"
 	TargetSCIMGroup      = "scim_group"
+	TargetLegalHold      = "legal_hold"
 )

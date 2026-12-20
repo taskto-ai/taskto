@@ -703,6 +703,15 @@ const (
 	CodeBudgetCapInvalid    Code = "budget_cap_invalid"
 	CodeBudgetMemberUnknown Code = "budget_member_unknown"
 
+	CodeLegalHoldNotFound      Code = "legal_hold_not_found"
+	CodeLegalHoldKind          Code = "legal_hold_kind"
+	CodeLegalHoldLabel         Code = "legal_hold_label"
+	CodeLegalHoldRange         Code = "legal_hold_range"
+	CodeLegalHoldSpaceNotFound Code = "legal_hold_space_not_found"
+	CodeLegalHoldSpaceChanged  Code = "legal_hold_space_changed"
+	CodeLegalHoldReleased      Code = "legal_hold_released"
+	CodeLegalHoldLimit         Code = "legal_hold_limit"
+
 	CodeAgentToolDenied        Code = "agent_tool_denied"
 	CodeAgentAllowAllDenied    Code = "agent_allow_all_denied"
 	CodeAgentAntigravityDenied Code = "agent_antigravity_denied"

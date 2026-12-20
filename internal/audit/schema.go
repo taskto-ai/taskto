@@ -100,6 +100,7 @@ var (
 	currencyCode         = oneOf(currency.Codes()...)
 	isoDate              = matching("date", isoDateRe, 10)
 	invoiceMonth         = matching("month", invoiceMonthRe, 7)
+	legalHoldKinds       = oneOf("space", "audit_range")
 )
 
 var schemas = map[string]map[string]kind{
@@ -303,6 +304,9 @@ var schemas = map[string]map[string]kind{
 	UsagePricesChanged:  {"version": number, "currency": currencyCode, "models": number, "effective_from": isoDate},
 	UsageBudgetChanged:  {"workspace_default": boolean, "currency": currencyCode, "cleared": boolean, "unlimited": boolean},
 	UsageInvoiceChanged: {"month": invoiceMonth, "currency": currencyCode, "cleared": boolean},
+
+	LegalHoldPlaced:   {"kind": legalHoldKinds},
+	LegalHoldReleased: {"kind": legalHoldKinds},
 
 	OrganizationCreated:          {},
 	OrganizationWorkspaceAdded:   {},

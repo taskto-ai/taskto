@@ -183,7 +183,9 @@
         "scim_group_changed": "Group changed by the directory",
         "scim_group_removed": "Group removed by the directory",
         "scim_group_mapped": "Group mapping changed",
-        "scim_group_applied": "Group memberships applied"
+        "scim_group_applied": "Group memberships applied",
+        "legal_hold_placed": "Legal hold placed",
+        "legal_hold_released": "Legal hold released"
       },
       "targets": {
         "user": "Member",
@@ -204,7 +206,8 @@
         "personal_key": "Personal key",
         "routine": "Routine",
         "organization": "Organization",
-        "scim_group": "Directory group"
+        "scim_group": "Directory group",
+        "legal_hold": "Legal hold"
       },
       "details": {
         "automatic": "Updates itself",
@@ -405,6 +408,7 @@
         "test": "Test",
         "live": "Live",
         "space": "Shared space",
+        "audit_range": "Range of the audit log",
         "title": "Title",
         "description": "Description",
         "body": "Instructions",

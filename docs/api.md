@@ -8493,6 +8493,59 @@ without the amount or the engine ([audit log](audit.md)); a refused request reco
 Removes the invoice and answers `204`; `404 usage_invoice_not_found` when there is none (nothing is
 recorded then). Audited the same way, with `cleared` set.
 
+## Legal holds
+
+A legal hold is a deny-only record that the server's own deletion must skip what it covers: a shared space, named by its
+id and its generation (the number no space has twice, so a later space that gets the id back inherits nothing), or a range
+of the workspace's audit log. It grants no access and shows nothing to anyone who couldn't see it before. This page is the
+record only: the sweeps and the irreversible actions don't read it yet. Every route is for the workspace's admins, with a
+browser session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
+workspace_not_found` for someone outside the workspace. Replies are never cached. Any admin of the workspace may place and
+release, and an admin who loses the role can't. Private spaces and conversations can't be held.
+
+A hold is a row, and a target is held while any row that covers it is in force: a second hold on the same space is a second
+row, and releasing one leaves the other. A workspace keeps at most 200 in force (`409` `legal_hold_limit`). A released hold
+stays as a ledger row with who released it and when, and nothing deletes it. When an account is purged, the admin of
+the rows it placed or released becomes `null` (shown as a deleted user) and the rows stay.
+
+### `GET /api/workspaces/{workspace}/legal-holds`
+
+The workspace's holds, newest first, at most 1000. `?state=in_force` leaves out the released ones (any other value is
+`400 bad_request`):
+
+```json
+{
+  "holds": [
+    {"id": 7, "kind": "space", "space_id": 12, "space_generation": 31, "from": null, "to": null,
+     "label": "Case 12", "placed_at": "2026-12-20T09:00:00.000Z", "placed_by": {"id": 1, "name": "Ann"},
+     "released_at": null, "released_by": null}
+  ]
+}
+```
+
+`kind` is `space` (`space_id` and `space_generation` set) or `audit_range` (`from`, and `to` when it has an end, set).
+`placed_by` and `released_by` are `null` for a deleted account. The label is shown here only.
+
+### `POST /api/workspaces/{workspace}/legal-holds`
+
+Body: `{"kind": "space", "space_id": 12, "space_generation": 31, "label": "Case 12", "password": "…", "code": "…"}` or
+`{"kind": "audit_range", "from": "2026-01-01T00:00:00.000Z", "to": "2026-06-30T23:59:59.999Z", "label": "…", "password": "…"}`.
+The admin proves their password again (and the two-factor code when it is on), as for the other sensitive actions:
+`400 current_password_required`, `403 wrong_password`; an account with no password gets `403 reauth_unavailable`.
+`label` is optional, at most 80 characters on one line (`400` `legal_hold_label`), and is kept in the row only. A range
+starts, and optionally ends, at times in exactly this form, the end after the start (`400` `legal_hold_range`); an event with
+no workspace is never held. `kind` or its fields wrong is `400` `legal_hold_kind`. A space that isn't a shared space of this
+workspace is `404` `legal_hold_space_not_found`; one whose generation isn't the space's is `409` `legal_hold_space_changed`.
+Answers `201` with the hold. Audited as `legal_hold_placed` in the same transaction, with the kind only
+([audit log](audit.md)); a refused request records nothing.
+
+### `POST /api/workspaces/{workspace}/legal-holds/{hold}/release`
+
+Body: `{"password": "…", "code": "…"}`, as above. Marks the hold released by the caller and answers `200` with the hold;
+`404` `legal_hold_not_found` for a hold that isn't this workspace's, `409` `legal_hold_released` for one released already.
+Audited as `legal_hold_released`, with the kind only. A release preview and a bounded first sweep come with the sweeps'
+use of holds.
+
 ## Agent policy
 
 A workspace's agent policy: what its admins deny its agents ([agent-policy.md](agent-policy.md#the-workspace-policy)

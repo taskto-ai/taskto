@@ -1819,6 +1819,29 @@ export type KnowledgeRecentDocument = {
   time: string
 }
 
+export type LegalHold = {
+  id: number
+  kind: string
+  space_id: number | null
+  space_generation: number | null
+  from: string | null
+  to: string | null
+  label: string
+  placed_at: string
+  placed_by: LegalholdsPerson | null
+  released_at: string | null
+  released_by: LegalholdsPerson | null
+}
+
+export type LegalHoldList = {
+  holds: LegalHold[]
+}
+
+export type LegalholdsPerson = {
+  id: number
+  name: string
+}
+
 export type LimitWaitStatus = {
   at: string
 }

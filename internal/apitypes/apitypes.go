@@ -27,6 +27,7 @@ import (
 	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/legalholds"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/providers"
@@ -332,5 +333,7 @@ func Roots() []Root {
 		root[usageprices.Estimate]("UsageEstimate"),
 		root[usageinvoices.Report]("UsageInvoiceReport"),
 		root[usageinvoices.Row]("UsageInvoiceRow"),
+		root[legalholds.Hold]("LegalHold"),
+		root[legalholds.List]("LegalHoldList"),
 	}
 }
