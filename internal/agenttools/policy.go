@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 
+	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/budgets"
@@ -58,6 +59,35 @@ func (s *Service) admitSpace(ctx context.Context, c Caller, spaceID int64) error
 		return spaceDenied()
 	}
 	return nil
+}
+
+func (s *Service) readableSpaces(ctx context.Context, c Caller) ([]access.Space, error) {
+	spaces, err := s.o.Access.Readable(ctx, c.User, c.Workspace)
+	if err != nil {
+		return nil, err
+	}
+	gate := s.o.Policy
+	if gate == nil {
+		return nil, fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
+	}
+	denied, err := gate.DeniedSpaces(ctx, c.Workspace)
+	if err != nil {
+		return nil, fmt.Errorf("reading the agent policy: %w", err)
+	}
+	if len(denied) == 0 {
+		return spaces, nil
+	}
+	allowed := make([]access.Space, 0, len(spaces))
+	for _, sp := range spaces {
+		if sp.Kind == access.Shared && slices.Contains(denied, sp.ID) {
+			continue
+		}
+		allowed = append(allowed, sp)
+	}
+	if len(allowed) < len(spaces) {
+		agentpolicy.Refused(ctx, gate, c.Workspace, c.User, agentpolicy.ReasonSpace)
+	}
+	return allowed, nil
 }
 
 func (s *Service) AdmitClass(ctx context.Context, workspace, user int64, class Class) error {
