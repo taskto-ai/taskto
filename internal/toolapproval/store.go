@@ -9,6 +9,8 @@ import (
 	"errors"
 	"slices"
 	"time"
+
+	"taskto.ai/taskto/internal/audit"
 )
 
 var (
@@ -116,7 +118,8 @@ const (
 			AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
 				WHERE m.workspace_id = c.workspace_id AND m.user_id = c.owner_id AND u.disabled_at IS NULL))`
 	answerQuery = `UPDATE agent_tool_approvals SET state = ?, answered_at = ?
-		WHERE id = ? AND workspace_id = ? AND user_id = ? AND conversation_id = ? AND state = 'pending' AND expires_at > ?`
+		WHERE id = ? AND workspace_id = ? AND user_id = ? AND conversation_id = ? AND state = 'pending' AND expires_at > ?
+		RETURNING tool, class`
 	holdsQuery = `SELECT 1 FROM agent_tool_approvals a
 		WHERE a.id = ? AND a.state = 'used' AND a.workspace_id = ? AND a.user_id = ? AND a.conversation_id = ?
 			AND a.tool = ? AND a.args_hash = ? AND (? = 0 OR a.targets = ?)
@@ -236,8 +239,21 @@ func (s *Store) Answer(ctx context.Context, workspace, user, conversation int64,
 		state = Allowed
 	}
 	now := s.clock().UnixMilli()
-	res, err := tx.ExecContext(ctx, answerQuery, string(state), now, id, workspace, user, conversation, now)
-	if err := ExactlyOne(res, err, ErrNotFound); err != nil {
+	var tool, class string
+	err = tx.QueryRowContext(ctx, answerQuery, string(state), now, id, workspace, user, conversation, now).Scan(&tool, &class)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	decision := "deny"
+	if allow {
+		decision = "allow"
+	}
+	if err := audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: user, Action: audit.AgentToolApprovalAnswered,
+		TargetType: audit.TargetConversation, Target: conversation,
+		Details: audit.Details{"class": class, "tool": tool, "decision": decision}}); err != nil {
 		return err
 	}
 	return tx.Commit()

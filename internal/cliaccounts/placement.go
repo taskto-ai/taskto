@@ -11,6 +11,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/toolapproval"
 )
 
 type placementWorker struct{ s *Service }
@@ -152,11 +153,19 @@ func (s *Service) Questions(ctx context.Context, user, conversation int64) ([]cl
 	if err != nil {
 		return nil, err
 	}
-	return append(asked, mine...), nil
+	chat, err := s.toolQuestions(ctx, user, conversation)
+	if err != nil {
+		return nil, err
+	}
+	return append(append(asked, mine...), chat...), nil
 }
 
 func withoutServerIDs(list []cliworker.PermissionRequest) []cliworker.PermissionRequest {
-	return slices.DeleteFunc(list, func(q cliworker.PermissionRequest) bool { return isApprovalID(q.ID) })
+	list = slices.DeleteFunc(list, func(q cliworker.PermissionRequest) bool { return isApprovalID(q.ID) || toolapproval.IsID(q.ID) })
+	for i := range list {
+		list[i].Class, list[i].ExpiresAt = "", nil
+	}
+	return list
 }
 
 func (s *Service) workerQuestions(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, error) {
@@ -204,6 +213,9 @@ func (s *Service) workerQuestions(ctx context.Context, user, conversation int64)
 func (s *Service) Answer(ctx context.Context, user, conversation int64, id string, allow bool) error {
 	if isApprovalID(id) {
 		return s.answerApproval(ctx, user, conversation, id, allow)
+	}
+	if toolapproval.IsID(id) {
+		return s.answerToolApproval(ctx, user, conversation, id, allow)
 	}
 	if s.worker == nil {
 		return cliworker.ErrNoPermission

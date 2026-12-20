@@ -207,9 +207,7 @@ func TestAWaitRunsOnceWhenTheComputerConnects(t *testing.T) {
 		t.Fatal("a message was sent while the computer was offline")
 	}
 	w.connect(w.node.Credential, 1, w.node.NodeID)
-	eventually(t, "the wake job", func() bool {
-		return w.count(`SELECT count(*) FROM scheduled_jobs WHERE kind=?`, string(KindWake)) == 1
-	})
+	w.awaitWake(t)
 	w.run()
 	w.run()
 	if w.sender.times("node-wait:1") != 1 || w.sender.delivered() != 1 {
@@ -263,6 +261,7 @@ func TestAWaitNeverRunsForAnotherPersonAnotherNodeOrAChangedPlacement(t *testing
 			w := newWaitWorld(t)
 			w.mustWait(2, 0)
 			w.connect(w.node.Credential, 1, w.node.NodeID)
+			w.awaitWake(t)
 			tc.change(w)
 			w.run()
 			if w.sender.delivered() != 0 {
@@ -330,6 +329,7 @@ func TestAnExpiredOrCanceledWaitStartsNothing(t *testing.T) {
 		t.Fatalf("the short wait is %q %q %q", state, reason, content)
 	}
 	w.connect(w.node.Credential, 1, w.node.NodeID)
+	w.awaitWake(t)
 	w.run()
 	if w.sender.times("node-wait:1") != 0 || w.sender.times("node-wait:2") != 0 {
 		t.Fatalf("an expired or canceled wait was sent: %v", w.sender.sent)
@@ -404,6 +404,7 @@ func TestAServerThatStopsAfterSendingSendsNothingTwice(t *testing.T) {
 	w.sender.crashes = 1
 	w.mustWait(2, 0)
 	w.connect(w.node.Credential, 1, w.node.NodeID)
+	w.awaitWake(t)
 	w.run()
 	if state, _, _ := w.state(1); state != "sending" {
 		t.Fatalf("after the crash the wait is %q", state)
@@ -430,6 +431,7 @@ func TestAConversationThatRefusesTheMessageEndsTheWaitAndAnOutageKeepsIt(t *test
 	w.mustWait(3, 0)
 	w.sender.err = fmt.Errorf("%w: conversation_archived", ErrWakeRefused)
 	w.connect(w.node.Credential, 1, w.node.NodeID)
+	w.awaitWake(t)
 	w.run()
 	for id := int64(1); id <= 2; id++ {
 		if state, reason, content := w.state(id); state != "refused" || reason != "refused" || content != "" {
@@ -649,4 +651,11 @@ func serveOnce(h http.Handler, method, path string) served {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 	return served{rec.Code, rec.Body.String()}
+}
+
+func (w *waitWorld) awaitWake(t *testing.T) {
+	t.Helper()
+	eventually(t, "the wake job", func() bool {
+		return w.count(`SELECT count(*) FROM scheduled_jobs WHERE kind=?`, string(KindWake)) == 1
+	})
 }

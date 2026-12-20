@@ -167,6 +167,7 @@
         "directory_connected": "Directory sync connected",
         "directory_disconnected": "Directory sync disconnected",
         "agent_policy_changed": "Agent policy changed",
+        "agent_tool_approval_answered": "Agent tool call answered",
         "agent_policy_group_changed": "Group model list changed",
         "all_data_export_started": "All-workspaces data export started",
         "data_export_started": "Data export started",
@@ -315,6 +316,8 @@
         "whiteboards": "Whiteboards",
         "sequence": "Catalog sequence",
         "submission": "Submission number",
+        "class": "Tool class",
+        "tool": "Tool",
         "decision": "Decision",
         "private_spaces": "Personal spaces deleted",
         "conversations": "Conversations deleted",
@@ -371,6 +374,8 @@
         "members_removed": "Members removed"
       },
       "values": {
+        "allow": "Allowed",
+        "deny": "Denied",
         "read": "Read",
         "write": "Write",
         "destructive": "Destructive",

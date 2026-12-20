@@ -168,6 +168,7 @@
         "directory_connected": "Sincronização do diretório conectada",
         "directory_disconnected": "Sincronização do diretório desconectada",
         "agent_policy_changed": "Política de agentes alterada",
+        "agent_tool_approval_answered": "Chamada de ferramenta do agente respondida",
         "agent_policy_group_changed": "Lista de modelos do grupo alterada",
         "all_data_export_started": "Exportação dos dados de todos os espaços de trabalho iniciada",
         "data_export_started": "Exportação de dados iniciada",
@@ -316,6 +317,8 @@
         "whiteboards": "Quadros brancos",
         "sequence": "Sequência do catálogo",
         "submission": "Número do envio",
+        "class": "Classe da ferramenta",
+        "tool": "Ferramenta",
         "decision": "Decisão",
         "private_spaces": "Espaços pessoais apagados",
         "conversations": "Conversas apagadas",
@@ -372,6 +375,8 @@
         "members_removed": "Membros removidos"
       },
       "values": {
+        "allow": "Permitida",
+        "deny": "Negada",
         "read": "Leitura",
         "write": "Escrita",
         "destructive": "Destrutiva",

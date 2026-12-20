@@ -10541,7 +10541,7 @@ the turn ends.
 
 #### `GET /api/workspaces/{workspace}/conversations/{conversation}/cli-permissions`
 
-The questions waiting, oldest first within each source (the CLI's own questions, then the server's `na_` ones of a turn on a computer):
+The questions waiting, oldest first within each source (the CLI's own questions, then the server's `na_` ones of a turn on a computer, then the `ta_` ones of the built-in agent's chat):
 
 ```json
 {"requests": [{"id": "9f2c…", "turn": "c7-…", "cli": "claude", "tool": "Bash", "input": "npm test", "asked_at": "…"}]}
@@ -10550,11 +10550,21 @@ The questions waiting, oldest first within each source (the CLI's own questions,
 `input` is what the tool would do, cut to 2 KB: a command, or the tool's input as JSON. Show
 it as text.
 
+A `ta_` question is a call of the built-in agent's tool whose class the workspace's [agent policy](agent-policy.md#approval-classes) makes
+mandatory to approve. It has `class` (`write`, `destructive`, `external`, `browser` or `computer`) and
+`expires_at` (20 minutes after `asked_at`), `tool` is the tool's name, `input` is the call's summary (escaped,
+at most 2 KiB, every space or board it names shown whole or no question is made), and `turn` and `cli` are empty.
+At most 8 are listed, and only while the conversation is its owner's, active and not shared. The list is never
+`null`.
+
 #### `POST /api/workspaces/{workspace}/conversations/{conversation}/cli-permissions/{id}`
 
 Answers one: `{"allow": true}` or `{"allow": false}`. `204`; `404` for a question that isn't
 waiting (answered already, timed out, its turn over) or isn't this conversation's; `400`
-without `allow`.
+without `allow`. A `ta_` question is answered only by the conversation's owner in their own browser session:
+another member, an admin of the workspace, an access token and the sidecar's capability get a refusal and the
+question is left as it was. An answer is one decision, made once: Allow lets the next identical call run once,
+Deny refuses it for 5 minutes ([agent-policy.md](agent-policy.md#the-built-in-agents-chat)).
 
 ### Files saved by a CLI turn
 

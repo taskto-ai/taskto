@@ -17,6 +17,7 @@ type kind struct {
 var (
 	tagRe         = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,34}$`)
 	hostRe        = regexp.MustCompile(`^[A-Za-z0-9._:\[\]-]{1,255}$`)
+	toolNameRe    = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	skillNameRe   = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
 	ssoProviderRe = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
@@ -346,6 +347,11 @@ var schemas = map[string]map[string]kind{
 		"deny_personal_providers": boolean, "deny_personal_cli_logins": boolean, "allow_all": oneOf("owner_may", "never"),
 	},
 	AgentPolicyGroupChanged: {"models": number, "cleared": boolean},
+	AgentToolApprovalAnswered: {
+		"class":    oneOf("write", "destructive", "external", "browser", "computer"),
+		"tool":     matching("tool name", toolNameRe, 64),
+		"decision": oneOf("allow", "deny"),
+	},
 }
 
 var agentPrivateDetails = map[string]kind{

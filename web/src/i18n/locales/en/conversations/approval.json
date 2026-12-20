@@ -1,0 +1,21 @@
+{
+  "conversations": {
+    "approval": {
+      "label": "Your approval is needed for {tool}",
+      "title": "The agent wants to use {tool}.",
+      "setByAdmin": "Needs your approval, set by your admin for {class} tools.",
+      "setByAdminAny": "Needs your approval, set by your admin.",
+      "timeLeft": "Time left to answer: {time}",
+      "allow": "Allow this call",
+      "deny": "Deny",
+      "expired": "This question ran out of time, so nothing was done. The agent can ask again.",
+      "class": {
+        "write": "write",
+        "destructive": "destructive",
+        "external": "external",
+        "browser": "browser",
+        "computer": "computer"
+      }
+    }
+  }
+}
