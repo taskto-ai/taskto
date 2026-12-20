@@ -29,6 +29,7 @@ type Choice = AgentPolicySpaces['spaces'][number]
 
 const MAX_LABEL = 80
 const NEEDS_PREVIEW = 'legal_hold_release_confirmation_required'
+const ALREADY_RELEASED = 'legal_hold_released'
 
 const utc = (local: string) => {
   const date = new Date(local)
@@ -37,8 +38,10 @@ const utc = (local: string) => {
 
 function targetOf(t: T, f: Format, hold: LegalHold, spaces: Choice[] | undefined) {
   if (hold.kind === 'space') {
-    const found = spaces?.find((s) => s.id === hold.space_id && s.generation === hold.space_generation)
-    return found ? found.name : t('settings.legalHolds.spaceGone', { id: hold.space_id ?? 0 })
+    const id = hold.space_id ?? 0
+    if (spaces === undefined) return t('settings.legalHolds.spaceUnknown', { id })
+    const found = spaces.find((s) => s.id === hold.space_id && s.generation === hold.space_generation)
+    return found ? found.name : t('settings.legalHolds.spaceGone', { id })
   }
   const from = f.dateTime(hold.from ?? '')
   return hold.to
@@ -225,11 +228,12 @@ function PlaceDialog({
   const [space, setSpace] = useState('')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
+  const [endIncomplete, setEndIncomplete] = useState(false)
   const [label, setLabel] = useState('')
   const chosen = spaces?.find((s) => String(s.id) === space)
   const start = utc(from)
   const end = to === '' ? undefined : utc(to)
-  const rangeOk = start !== null && end !== null && (end === undefined || end > start)
+  const rangeOk = start !== null && end !== null && !endIncomplete && (end === undefined || end > start)
   const targetOk = kind === 'space' ? chosen !== undefined : rangeOk
   const ready = targetOk && reauth.ready && label.length <= MAX_LABEL
 
@@ -292,8 +296,15 @@ function PlaceDialog({
               <Input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
             </Field>
             <Field label={t('settings.legalHolds.to')} hint={t('settings.legalHolds.toHint')}>
-              <Input type="datetime-local" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+              <Input
+                type="datetime-local"
+                value={to}
+                min={from || undefined}
+                onChange={(e) => setTo(e.target.value)}
+                onInput={(e) => setEndIncomplete(e.currentTarget.validity.badInput)}
+              />
             </Field>
+            {endIncomplete && <Notice tone="danger">{t('settings.legalHolds.toIncomplete')}</Notice>}
             {start !== null && end !== undefined && end !== null && end <= start && (
               <Notice tone="danger">{t('errors.legal_hold_range')}</Notice>
             )}
@@ -361,16 +372,25 @@ function ReleaseDialog({
     e.preventDefault()
     if (!ready) return
     const body = { receipt, ...reauth.take() }
+    let already = false
     const released = await action.run(async () => {
       try {
         await api(`${base}/release`, { method: 'POST', body })
       } catch (error) {
+        if (error instanceof ApiError && error.code === ALREADY_RELEASED) {
+          already = true
+          return
+        }
         if (error instanceof ApiError && error.code === NEEDS_PREVIEW) preview.reload()
         throw error
       }
     })
     if (released) {
-      toast({ message: t('settings.legalHolds.releasedToast'), tone: 'success' })
+      toast(
+        already
+          ? { message: t('errors.legal_hold_released'), tone: 'neutral' }
+          : { message: t('settings.legalHolds.releasedToast'), tone: 'success' },
+      )
       onDone()
     }
   }

@@ -81,9 +81,47 @@ test('holds in force and released are listed apart, and only a hold in force can
   expect(within(inForce).getAllByRole('button', { name: /^Release the hold on/ })).toHaveLength(2)
 
   const released = screen.getByRole('table', { name: 'Released legal holds' })
-  expect(within(released).getByText(/^Audit log from .* until /)).toBeTruthy()
+  expect(within(released).getByText(/^Audit log from .* until .* \(not included\)$/)).toBeTruthy()
   expect(within(released).getByText(/Deleted user/)).toBeTruthy()
   expect(within(released).queryByRole('button')).toBeNull()
+})
+
+test('a range reads in local times with its end excluded', async () => {
+  server([range({ from: '2026-01-01T08:30:00.000Z', to: '2026-07-01T17:45:00.000Z' })])
+  render(<LegalHoldsTab workspace={1} />)
+  const zone = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
+  const from = zone.format(new Date('2026-01-01T08:30:00.000Z'))
+  const to = zone.format(new Date('2026-07-01T17:45:00.000Z'))
+  expect(await screen.findByText(`Audit log from ${from} until ${to} (not included)`)).toBeTruthy()
+})
+
+test('while the spaces load or when they fail, a held space is not called deleted', async () => {
+  let open!: () => void
+  const gate = new Promise<void>((resolve) => {
+    open = resolve
+  })
+  server([hold()], {
+    [`GET ${SPACES}`]: async () => {
+      await gate
+      return { body: { spaces: [{ id: 4, name: 'Team', generation: 31 }] } }
+    },
+  })
+  render(<LegalHoldsTab workspace={1} />)
+  const table = await screen.findByRole('table', { name: 'Legal holds in force' })
+  expect(within(table).getByText('Shared space (number 4)')).toBeTruthy()
+  expect(within(table).getByRole('button', { name: 'Release the hold on Shared space (number 4)' })).toBeTruthy()
+  expect(screen.queryByText(/no longer exists/)).toBeNull()
+  fireEvent.click(within(table).getByRole('button', { name: 'Release the hold on Shared space (number 4)' }))
+  expect(await screen.findByRole('dialog', { name: 'Release the hold on Shared space (number 4)' })).toBeTruthy()
+  expect(screen.queryByText(/no longer exists/)).toBeNull()
+  await act(async () => open())
+  cleanup()
+
+  server([hold()], { [`GET ${SPACES}`]: { status: 500, body: { error: 'down' } } })
+  render(<LegalHoldsTab workspace={1} />)
+  const failed = await screen.findByRole('table', { name: 'Legal holds in force' })
+  await waitFor(() => expect(within(failed).getByText('Shared space (number 4)')).toBeTruthy())
+  expect(screen.queryByText(/no longer exists/)).toBeNull()
 })
 
 test('with no holds it says nothing is held', async () => {
@@ -152,6 +190,54 @@ test('placing a hold on an audit range sends UTC times, and an end before the st
       code: '',
     }),
   )
+})
+
+test('an audit range with no end sends no end', async () => {
+  const calls = server([], { [`POST ${BASE}`]: { status: 201, body: range({ to: null }) } })
+  render(<LegalHoldsTab workspace={1} />)
+  await screen.findByText('No legal hold in force')
+  fireEvent.click(screen.getByRole('button', { name: 'Place a hold' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Place a legal hold' })
+  fireEvent.change(within(dialog).getByLabelText(/^What to hold/), { target: { value: 'audit_range' } })
+  fireEvent.change(within(dialog).getByLabelText(/^From/), { target: { value: '2026-03-01T08:00' } })
+  fireEvent.change(within(dialog).getByLabelText(/Your password/), { target: { value: 'secret' } })
+  const confirm = within(dialog).getByRole('button', { name: 'Place hold' }) as HTMLButtonElement
+  await waitFor(() => expect(confirm.disabled).toBe(false))
+  fireEvent.click(confirm)
+  await waitFor(() => expect(posts(calls)).toHaveLength(1))
+  expect(posts(calls)[0]?.body).toEqual({
+    kind: 'audit_range',
+    from: new Date('2026-03-01T08:00').toISOString(),
+    label: '',
+    password: 'secret',
+    code: '',
+  })
+})
+
+test('a half-typed end refuses the placement instead of sending an open end', async () => {
+  const calls = server([], { [`POST ${BASE}`]: { status: 201, body: range() } })
+  render(<LegalHoldsTab workspace={1} />)
+  await screen.findByText('No legal hold in force')
+  fireEvent.click(screen.getByRole('button', { name: 'Place a hold' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Place a legal hold' })
+  fireEvent.change(within(dialog).getByLabelText(/^What to hold/), { target: { value: 'audit_range' } })
+  fireEvent.change(within(dialog).getByLabelText(/^From/), { target: { value: '2026-03-01T08:00' } })
+  fireEvent.change(within(dialog).getByLabelText(/Your password/), { target: { value: 'secret' } })
+  const confirm = within(dialog).getByRole('button', { name: 'Place hold' }) as HTMLButtonElement
+  await waitFor(() => expect(confirm.disabled).toBe(false))
+
+  const until = within(dialog).getByLabelText(/^Until/) as HTMLInputElement
+  Object.defineProperty(until, 'validity', { configurable: true, value: { badInput: true } })
+  fireEvent.input(until)
+  expect(await within(dialog).findByText(/The end isn’t complete/)).toBeTruthy()
+  expect(confirm.disabled).toBe(true)
+  fireEvent.submit(dialog.querySelector('form') as HTMLFormElement)
+  expect(posts(calls)).toEqual([])
+
+  Object.defineProperty(until, 'validity', { configurable: true, value: { badInput: false } })
+  fireEvent.input(until)
+  await waitFor(() => expect(confirm.disabled).toBe(false))
+  expect(within(dialog).queryByText(/The end isn’t complete/)).toBeNull()
 })
 
 test('a refused placement is shown translated and the dialog stays open with the password cleared', async () => {
@@ -236,11 +322,36 @@ test('when what would be removed has grown, the refusal is shown and the preview
   await waitFor(() => expect(confirm.disabled).toBe(false))
   fireEvent.click(confirm)
 
-  expect(await within(dialog).findByText(/needs the preview first/)).toBeTruthy()
+  expect(
+    await within(dialog).findByText(/The counts have changed. Check the new counts and confirm again/),
+  ).toBeTruthy()
   expect(await within(dialog).findByText('5 deleted records, with their history')).toBeTruthy()
   expect(posts(calls).filter((c) => c.path.endsWith('/release-preview'))).toHaveLength(2)
   expect(screen.getByRole('dialog', { name: 'Release the hold on Team' })).toBeTruthy()
   expect((within(dialog).getByLabelText(/Your password/) as HTMLInputElement).value).toBe('')
+})
+
+test('when another admin released the hold meanwhile, the dialog closes and the holds are loaded again', async () => {
+  let loads = 0
+  server([hold()], {
+    [`GET ${BASE}`]: () => {
+      loads += 1
+      return { body: { holds: loads === 1 ? [hold()] : [hold({ released_at: '2026-12-21T09:00:00.000Z' })] } }
+    },
+    [`POST ${BASE}/7/release-preview`]: { body: preview() },
+    [`POST ${BASE}/7/release`]: { status: 409, body: { error: 'done', code: 'legal_hold_released' } },
+  })
+  const dialog = await openRelease()
+  await within(dialog).findByText(/lets no cleanup remove anything/)
+  fireEvent.change(within(dialog).getByLabelText(/Your password/), { target: { value: 'secret' } })
+  const confirm = within(dialog).getByRole('button', { name: 'Release hold' }) as HTMLButtonElement
+  await waitFor(() => expect(confirm.disabled).toBe(false))
+  fireEvent.click(confirm)
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(await screen.findByText('This legal hold was released already.')).toBeTruthy()
+  await waitFor(() => expect(loads).toBe(2))
+  expect(await screen.findByText('No legal hold in force')).toBeTruthy()
 })
 
 test('a server with no key says the preview is unavailable and releases nothing', async () => {
