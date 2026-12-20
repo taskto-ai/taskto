@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentrt"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/ratelimit"
@@ -442,19 +443,38 @@ func (s *Service) insert(ctx context.Context, workspace, user, agentID int64, ti
 }
 
 func (s *Service) update(ctx context.Context, workspace, user, id int64, title *string, archived *bool, cliPermissions, effort *string) (Conversation, error) {
-	err := s.db.QueryRowContext(ctx, `UPDATE conversations SET
-		title = coalesce(?1, title),
-		archived_at = CASE WHEN ?2 IS NULL THEN archived_at WHEN ?2 THEN coalesce(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) END,
-		cli_permissions = coalesce(?6, cli_permissions),
-		effort = CASE WHEN ?7 IS NULL THEN effort WHEN ?7 = 'default' THEN NULL ELSE ?7 END,
-		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-		WHERE trashed_at IS NULL AND id = ?3 AND workspace_id = ?4 AND owner_id = ?5
-		AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = ?4 AND m.user_id = ?5)
-		AND EXISTS (SELECT 1 FROM users u WHERE u.id = ?5 AND u.disabled_at IS NULL)
-		RETURNING id`, title, archived, id, workspace, user, cliPermissions, effort).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Conversation{}, errNotFound
-	}
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		var before string
+		err := tx.QueryRowContext(ctx, `SELECT cli_permissions FROM conversations WHERE trashed_at IS NULL AND id = ? AND workspace_id = ? AND owner_id = ?`,
+			id, workspace, user).Scan(&before)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errNotFound
+		}
+		if err != nil {
+			return err
+		}
+		err = tx.QueryRowContext(ctx, `UPDATE conversations SET
+			title = coalesce(?1, title),
+			archived_at = CASE WHEN ?2 IS NULL THEN archived_at WHEN ?2 THEN coalesce(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) END,
+			cli_permissions = coalesce(?6, cli_permissions),
+			effort = CASE WHEN ?7 IS NULL THEN effort WHEN ?7 = 'default' THEN NULL ELSE ?7 END,
+			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+			WHERE trashed_at IS NULL AND id = ?3 AND workspace_id = ?4 AND owner_id = ?5
+			AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id = ?4 AND m.user_id = ?5)
+			AND EXISTS (SELECT 1 FROM users u WHERE u.id = ?5 AND u.disabled_at IS NULL)
+			RETURNING id`, title, archived, id, workspace, user, cliPermissions, effort).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if cliPermissions == nil || *cliPermissions == before {
+			return nil
+		}
+		return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Action: audit.ConversationPermissionsChanged,
+			TargetType: audit.TargetUser, Target: user, Details: audit.Details{"permissions": *cliPermissions}})
+	})
 	if err != nil {
 		return Conversation{}, err
 	}

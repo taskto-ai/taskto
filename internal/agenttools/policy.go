@@ -26,6 +26,30 @@ func toolDenied(class Class) *Refusal {
 	}
 }
 
+func spaceDenied() *Refusal {
+	return &Refusal{
+		Status:  http.StatusForbidden,
+		Code:    apierr.CodeAgentSpaceDenied,
+		Message: "this workspace's agent policy doesn't allow agents to use this space",
+	}
+}
+
+func (s *Service) admitSpace(ctx context.Context, c Caller, spaceID int64) error {
+	gate := s.o.Policy
+	if gate == nil {
+		return fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
+	}
+	d, err := gate.Admit(ctx, agentpolicy.Request{Workspace: c.Workspace, Kind: agentpolicy.KindSpaceAccess, Space: spaceID})
+	if err != nil {
+		return fmt.Errorf("reading the agent policy: %w", err)
+	}
+	if !d.Allowed {
+		agentpolicy.Refused(ctx, gate, c.Workspace, c.User, d.Reason)
+		return spaceDenied()
+	}
+	return nil
+}
+
 func (s *Service) AdmitClass(ctx context.Context, workspace, user int64, class Class) error {
 	return AdmitToolClass(ctx, s.o.Policy, workspace, user, class)
 }

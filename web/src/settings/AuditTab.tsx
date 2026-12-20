@@ -46,6 +46,7 @@ export const AUDIT_ACTIONS = [
   'conversation_republished',
   'conversation_withdrawn',
   'conversation_shared',
+  'conversation_permissions_changed',
   'conversation_share_changed',
   'conversation_unshared',
   'conversation_held_parts_shown',
@@ -296,6 +297,7 @@ export const AUDIT_DETAILS = [
   'deny_personal_providers',
   'deny_personal_cli_logins',
   'allow_all',
+  'permissions',
   'denied_spaces',
   'storage_quota_workspace',
   'storage_quota_user',
@@ -496,6 +498,7 @@ const CODED = new Set([
   'decision',
   'denied_classes',
   'allow_all',
+  'permissions',
   'workspace_creation',
 ])
 
