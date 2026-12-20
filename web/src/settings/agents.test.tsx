@@ -29,6 +29,22 @@ function setup(extra: Parameters<typeof fakeFetch>[0] = {}) {
     [`GET ${spaces}`]: { body: { spaces: [] } },
     [`GET ${mine}`]: { body: { agents: [] } },
     [`GET ${company}`]: { body: { agents: [] } },
+    'GET /api/workspaces/1/skills': {
+      body: {
+        skills: [
+          { id: 4, name: 'quote', title: 'Shared', scope: 'workspace', enabled: true },
+          { id: 5, name: 'disabled', title: 'Disabled', scope: 'workspace', enabled: false },
+        ],
+      },
+    },
+    [`GET ${spaces}/2/skills`]: {
+      body: {
+        skills: [
+          { id: 2, name: 'quote', title: 'Group', scope: 'space', space_id: 2, enabled: true },
+          { id: 6, name: 'retired', title: 'Retired', scope: 'space', space_id: 2, enabled: false },
+        ],
+      },
+    },
     'GET /api/me/workspaces/1/skills/available': {
       body: {
         skills: [
@@ -210,6 +226,30 @@ test('workspace admins edit company fields, toggle availability and confirm dele
   ])
   expect(calls.some((c) => c.path === mine || c.path === spaces)).toBe(false)
 })
+
+test.each(['workspace', 'space'] as const)(
+  'a personal skill with the same name does not hide saved %s attachments',
+  async (scope) => {
+    const group = scope === 'workspace' ? company : team
+    const ids = scope === 'workspace' ? [4] : [4, 2]
+    const calls = setup({
+      [`GET ${spaces}`]: { body: { spaces: [{ kind: 'shared', id: 2, name: 'Design', access: 'write' }] } },
+      [`GET ${group}`]: {
+        body: { agents: [{ ...profile, scope, skills_mode: 'selected', skill_ids: ids }] },
+      },
+      'GET /api/me/workspaces/1/skills/available': {
+        body: { skills: [{ id: 1, name: 'quote', title: 'Own', scope: 'user' }] },
+      },
+    })
+    render(<AgentsTab workspace={1} scope={scope === 'workspace' ? 'workspace' : 'mine'} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Writer' }))
+    expect(await screen.findAllByRole('checkbox', { checked: true })).toHaveLength(ids.length)
+    expect(screen.getAllByRole('checkbox')).toHaveLength(ids.length)
+    expect(screen.queryByText('Remove unavailable skills')).toBeNull()
+    expect(calls.some((call) => call.path.endsWith('/skills/available'))).toBe(false)
+    expect(calls.some((call) => call.path === `${spaces}/2/skills`)).toBe(scope === 'space')
+  },
+)
 
 test('a personal agent can select across readable scopes and clear the set', async () => {
   const calls = setup({
