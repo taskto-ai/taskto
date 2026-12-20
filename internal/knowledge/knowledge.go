@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/secretscan"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
 
@@ -51,12 +52,13 @@ type Options struct {
 }
 
 var (
-	ErrInvalid  = errors.New("invalid request")
-	ErrNotFound = errors.New("not found")
-	ErrConflict = errors.New("conflict")
-	ErrTooLarge = errors.New("file too large")
-	ErrRepoFull = errors.New("the space's knowledge base is full")
-	ErrReadOnly = errors.New("you can only read this space")
+	ErrInvalid     = errors.New("invalid request")
+	ErrNotFound    = errors.New("not found")
+	ErrConflict    = errors.New("conflict")
+	ErrTooLarge    = errors.New("file too large")
+	ErrRepoFull    = errors.New("the space's knowledge base is full")
+	ErrReadOnly    = errors.New("you can only read this space")
+	ErrSecretFound = errors.New("the upload holds what looks like a secret")
 
 	ErrSpaceRemoved = fmt.Errorf("%w: the space was removed", access.ErrNotFound)
 
@@ -122,8 +124,9 @@ type History struct {
 }
 
 type Result struct {
-	Commit string `json:"commit"`
-	Doc    *Entry `json:"doc,omitempty"`
+	Commit         string               `json:"commit"`
+	Doc            *Entry               `json:"doc,omitempty"`
+	SecretFindings []secretscan.Finding `json:"secret_findings,omitempty"`
 }
 
 type Store struct {
@@ -154,6 +157,8 @@ type Store struct {
 	marks PathMarks
 
 	audit audit.Execer
+
+	uploadScan func(ctx context.Context, sp access.Space) (secretscan.Mode, error)
 }
 
 type PathMarks interface {
@@ -460,6 +465,15 @@ func (s *Store) Put(ctx context.Context, sp access.Space, name string, content [
 	if hidden := hiddenFrom(ctx); hidden != nil && hidden(name) {
 		return Result{}, hiddenWrite(name, base)
 	}
+	found, err := s.scanUpload(ctx, sp, name, content)
+	if err != nil {
+		return Result{}, err
+	}
+	res, err := s.putStored(sp, name, content, base, by, message)
+	return withFindings(res, err, found)
+}
+
+func (s *Store) putStored(sp access.Space, name string, content []byte, base string, by Author, message string) (Result, error) {
 	if _, isPtr := parsePointer(content); s.unversioned(name, int64(len(content))) || (isPtr && !IsMarkdown(name)) {
 		sg, err := s.stage(sp, name, bytes.NewReader(content), s.limits().MaxFileSize)
 		if err != nil {
@@ -543,9 +557,14 @@ func (s *Store) putFileGuarded(ctx context.Context, sp access.Space, name string
 		if err := checkWhiteboard(name, content); err != nil {
 			return Result{}, err
 		}
-		return s.putCore(sp, name, int64(len(content)), true, base, by, message, nil, barrier, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+		found, err := s.scanUpload(ctx, sp, name, content)
+		if err != nil {
+			return Result{}, err
+		}
+		res, err := s.putCore(sp, name, int64(len(content)), true, base, by, message, nil, barrier, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
 			return r.storeBlob(content)
 		})
+		return withFindings(res, err, found)
 	}
 	sg, err := s.stage(sp, name, src, lim.MaxFileSize)
 	if err != nil {
@@ -558,9 +577,14 @@ func (s *Store) putFileGuarded(ctx context.Context, sp access.Space, name string
 			return Result{}, s.refusedIfRemoved(sp, err)
 		}
 		if _, isPtr := parsePointer(content); !isPtr {
-			return s.putCore(sp, name, int64(len(content)), true, base, by, message, nil, barrier, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+			found, err := s.scanUpload(ctx, sp, name, content)
+			if err != nil {
+				return Result{}, err
+			}
+			res, err := s.putCore(sp, name, int64(len(content)), true, base, by, message, nil, barrier, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
 				return r.storeBlob(content)
 			})
+			return withFindings(res, err, found)
 		}
 	}
 	return s.putUnversionedIf(sp, name, sg, base, by, message, barrier)

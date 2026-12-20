@@ -2,6 +2,7 @@ import type * as Gen from './api.gen'
 import type { Rule } from './apps/rules'
 import { browserTimeZone } from './browserZone'
 import { has, hasLocal, type Key, type Params, t } from './i18n'
+import { announceSecretFindings } from './knowledge/secretFindings'
 import { noteServerVersion, SERVER_VERSION_HEADER } from './pwa/update'
 import { endSession, loginReplaced, sameSession, sessionUser } from './session'
 
@@ -185,6 +186,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     return null
   })
   if (!sent.res.ok) refuse(path, sent, data)
+  if (sent.method !== 'GET') announceSecretFindings(data)
   return data as T
 }
 
@@ -229,6 +231,8 @@ export function errorText(e: unknown, fieldLabels?: ReadonlyMap<string, string>)
         has(reasonKey)
       )
         params.reason = t(reasonKey as Key)
+      const kindKey = `errors.upload_secret_kind.${String(params.kind)}`
+      if (e.code === 'upload_secret_found' && has(kindKey)) params.kind = t(kindKey as Key)
       return t(key as Key, params)
     }
     if (e.code) return t('errors.unknown_code', { code: e.code })
@@ -1552,6 +1556,10 @@ export type UsageInvoiceRow = {
 export type UsageInvoiceReport = { currency: string; from: string; to: string; rows: UsageInvoiceRow[] }
 export type UsageInvoiceChange = { amount: string }
 export const usageInvoicesPath = (workspace: number) => `${ws(workspace)}/usage-invoices`
+export type UploadScanMode = 'off' | 'warn' | 'block'
+export type UploadScanSetting = { mode: UploadScanMode; kinds: string[] | null }
+export type SecretFinding = { kind: string; line: number }
+export const uploadScanPath = (workspace: number) => `${ws(workspace)}/upload-scan`
 
 export type BudgetPerson = {
   user_id: number

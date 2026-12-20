@@ -165,6 +165,8 @@ const (
 	UsageBudgetChanged  = "usage_budget_changed"
 	UsageInvoiceChanged = "usage_invoice_changed"
 
+	UploadScanChanged = "upload_scan_changed"
+
 	UsageGroupBudgetChanged = "usage_group_budget_changed"
 
 	OrganizationCreated          = "organization_created"

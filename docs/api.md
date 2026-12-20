@@ -356,6 +356,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `doc_name_too_long` | 400 | A file or folder name has at most `max` bytes. |
 | `doc_message_invalid` | 400 | A change's message is one line of at most `max` characters. |
 | `doc_not_utf8` | 400 | The Markdown document `path` isn't UTF-8 text. |
+| `upload_secret_found` | 422 | The workspace blocks uploads that hold a secret, and line `line` of `path` looks like one of kind `kind`. Nothing was written. |
+| `upload_scan_invalid` | 400 | The mode of the upload scan isn't `off`, `warn` or `block`. |
 | `doc_conflict` | 409 | The change conflicts with the space's documents as they are now. |
 | `doc_changed` | 409 | `path` has changed since the version the change was based on. |
 | `doc_deleted` | 409 | `path` was deleted since the version the change was based on. |
@@ -2881,6 +2883,13 @@ memory: how the web app uploads every file other than Markdown, and the way to s
 large one. `base_version`
 and `message` go in the query (`?base_version=…&message=…`), and any other parameter is
 `400`. Markdown sent this way must be UTF-8, as in JSON. The answers are the same.
+
+**Secrets.** When the workspace's [upload scan](#upload-secret-scanning) is `warn`, the
+reply of a document write that found something carries `secret_findings`, a list of
+`{"kind", "line"}` and nothing else: the file is saved, and the web app tells the person. With
+`block`, the write is `422 upload_secret_found` (`params`: `path`, `kind`, `line` of the first
+finding) and nothing is written. The same applies to the copy route, to the agent's document
+writes and to a CLI working folder's save (which reports the refusal's code for that path).
 
 ### `POST /api/workspaces/{workspace}/spaces/{space}/copy`
 
@@ -8580,6 +8589,24 @@ without the amount or the engine ([audit log](audit.md)); a refused request reco
 
 Removes the invoice and answers `204`; `404 usage_invoice_not_found` when there is none (nothing is
 recorded then). Audited the same way, with `cleared` set.
+
+## Upload secret scanning
+
+What a workspace does with a secret found in what is saved to its spaces ([secret-scanning.md](secret-scanning.md)
+lists the kinds and what is not scanned). Both routes are for the workspace's admins, with a browser session (not
+an access token): `403 admin_only` for a member, `403 token_refused` for an access token,
+`404 workspace_not_found` for someone outside the workspace. Replies are never cached.
+
+### `GET /api/workspaces/{workspace}/upload-scan`
+
+`{"mode": "off", "kinds": ["private_key", "aws_access_key", …]}`: `mode` is `off` (the default), `warn` or
+`block`; `kinds` is the closed list of kinds the scan looks for.
+
+### `PUT /api/workspaces/{workspace}/upload-scan`
+
+Body `{"mode": "warn"}`; `400 upload_scan_invalid` for anything but `off`, `warn` or `block`. Answers `200` with the
+reply of the `GET`. A change is audited as `upload_scan_changed` in the same transaction, with the old and the new
+mode ([audit log](audit.md)); saving the mode already set, or a refused request, records nothing.
 
 ## Agent policy
 

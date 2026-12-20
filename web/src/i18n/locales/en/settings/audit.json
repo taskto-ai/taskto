@@ -147,6 +147,7 @@
         "usage_budget_changed": "Monthly spending cap changed",
         "usage_group_budget_changed": "Group spending cap changed",
         "usage_invoice_changed": "Provider invoice recorded or removed",
+        "upload_scan_changed": "Upload secret scanning changed",
         "organization_created": "Organization created",
         "organization_workspace_added": "Workspace added to the organization",
         "organization_workspace_removed": "Workspace removed from the organization",

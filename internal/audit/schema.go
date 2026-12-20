@@ -89,6 +89,7 @@ var (
 	spaceRoles           = oneOf("editor", "viewer")
 	conversationRoles    = oneOf("viewer", "participant")
 	modes                = oneOf("own_else_shared", "own", "shared")
+	scanModes            = oneOf("off", "warn", "block")
 	clis                 = oneOf("claude", "codex", "grok")
 	personalCLIs         = oneOf("opencode", "antigravity")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
@@ -309,6 +310,8 @@ var schemas = map[string]map[string]kind{
 	UsagePricesChanged:  {"version": number, "currency": currencyCode, "models": number, "effective_from": isoDate},
 	UsageBudgetChanged:  {"workspace_default": boolean, "currency": currencyCode, "cleared": boolean, "unlimited": boolean},
 	UsageInvoiceChanged: {"month": invoiceMonth, "currency": currencyCode, "cleared": boolean},
+
+	UploadScanChanged: {"from": scanModes, "to": scanModes},
 
 	UsageGroupBudgetChanged: {"currency": currencyCode, "cleared": boolean},
 
