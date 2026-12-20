@@ -259,6 +259,10 @@ func (s *Service) admitAgentTurn(ctx context.Context, e effectRow) (agentAdmissi
 		if err := s.authorizeAppOn(ctx, tx, s.access, e, 0); err != nil {
 			return err
 		}
+		if reason, err := s.admitAgentSpace(ctx, adm.workspace, adm.space); err != nil {
+			adm.refused = reason
+			return err
+		}
 		consent, err := readAgentConsent(ctx, tx, e.appID, e.userID)
 		if err != nil {
 			return err
@@ -342,8 +346,23 @@ func agentResult(a agentAdmission, e effectRow) map[string]any {
 	return r
 }
 
+func (s *Service) admitAgentSpace(ctx context.Context, workspace, space int64) (agentpolicy.Reason, error) {
+	if s.agentPolicy == nil {
+		return "", fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
+	}
+	d, err := s.agentPolicy.Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindSpaceAccess, Space: space})
+	if err != nil {
+		return "", fmt.Errorf("reading the agent policy: %w", err)
+	}
+	if !d.Allowed {
+		return d.Reason, refuse(apierr.CodeAgentSpaceDenied)
+	}
+	return "", nil
+}
+
 func (s *Service) writeAgentReply(ctx context.Context, e effectRow, a agentAdmission, reply string) (map[string]any, error) {
 	result := agentResult(a, e)
+	var refused agentpolicy.Reason
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		var held bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM app_effects WHERE id = ? AND state = 'running' AND lease = ?)`, e.id, e.lease).Scan(&held); err != nil {
@@ -368,6 +387,11 @@ func (s *Service) writeAgentReply(ctx context.Context, e effectRow, a agentAdmis
 		if err := s.authorizeAppOn(ctx, tx, s.access.On(tx), e, a.space); err != nil {
 			return err
 		}
+		reason, err := s.admitAgentSpace(ctx, a.workspace, a.space)
+		if err != nil {
+			refused = reason
+			return err
+		}
 		var newer bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM app_agent_turns t JOIN app_effects x ON x.id = t.effect_id WHERE t.app_id = ? AND t.record_id = ? AND t.effect_id > ? AND t.state = 'done' AND json_extract(x.payload, '$.result_field') = ?)`, e.appID, e.recordID, e.id, e.payload.ResultField).Scan(&newer); err != nil {
 			return err
@@ -389,6 +413,9 @@ func (s *Service) writeAgentReply(ctx context.Context, e effectRow, a agentAdmis
 		_, err = tx.ExecContext(ctx, `UPDATE app_agent_turns SET state = 'done', finished_at = ? WHERE effect_id = ? AND state = 'started'`, s.stamp(s.clock()), e.id)
 		return err
 	})
+	if refused != "" {
+		agentpolicy.Refused(ctx, s.agentPolicy, a.workspace, e.userID, refused)
+	}
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return nil, refuse(apierr.CodeAppEffectRecordGone)
