@@ -134,6 +134,8 @@ export const AUDIT_ACTIONS = [
   'scim_group_removed',
   'scim_group_mapped',
   'scim_group_applied',
+  'legal_hold_placed',
+  'legal_hold_released',
   'directory_connected',
   'directory_disconnected',
   'agent_policy_changed',
@@ -176,6 +178,7 @@ export const AUDIT_TARGETS = [
   'routine',
   'organization',
   'scim_group',
+  'legal_hold',
 ] as const
 
 export const AUDIT_DETAILS = [
