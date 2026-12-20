@@ -192,11 +192,15 @@ func Check(in Input) (Input, error) {
 		return Input{}, apierr.New(http.StatusBadRequest, apierr.CodeLegalHoldKind, "a hold is on a space or on a range of the audit log")
 	}
 	label := strings.TrimSpace(in.Label)
-	if utf8.RuneCountInString(label) > MaxLabel || strings.IndexFunc(label, unicode.IsControl) >= 0 {
+	if utf8.RuneCountInString(label) > MaxLabel || strings.IndexFunc(label, hiddenRune) >= 0 {
 		return Input{}, apierr.New(http.StatusBadRequest, apierr.CodeLegalHoldLabel, "a label is at most 80 characters on one line")
 	}
 	in.Label = label
 	return in, nil
+}
+
+func hiddenRune(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
 }
 
 func rangeError() error {

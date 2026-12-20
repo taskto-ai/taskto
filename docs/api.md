@@ -8510,7 +8510,7 @@ the rows it placed or released becomes `null` (shown as a deleted user) and the 
 
 ### `GET /api/workspaces/{workspace}/legal-holds`
 
-The workspace's holds, newest first, at most 1000. `?state=in_force` leaves out the released ones (any other value is
+The workspace's holds, newest first (by id), at most 1000 (the oldest are left out of a longer list). `?state=in_force` leaves out the released ones (any other value is
 `400 bad_request`):
 
 ```json
@@ -8529,12 +8529,14 @@ The workspace's holds, newest first, at most 1000. `?state=in_force` leaves out 
 ### `POST /api/workspaces/{workspace}/legal-holds`
 
 Body: `{"kind": "space", "space_id": 12, "space_generation": 31, "label": "Case 12", "password": "…", "code": "…"}` or
-`{"kind": "audit_range", "from": "2026-01-01T00:00:00.000Z", "to": "2026-06-30T23:59:59.999Z", "label": "…", "password": "…"}`.
+`{"kind": "audit_range", "from": "2026-01-01T00:00:00.000Z", "to": "2026-07-01T00:00:00.000Z", "label": "…", "password": "…"}`.
 The admin proves their password again (and the two-factor code when it is on), as for the other sensitive actions:
 `400 current_password_required`, `403 wrong_password`; an account with no password gets `403 reauth_unavailable`.
-`label` is optional, at most 80 characters on one line (`400` `legal_hold_label`), and is kept in the row only. A range
-starts, and optionally ends, at times in exactly this form, the end after the start (`400` `legal_hold_range`); an event with
-no workspace is never held. `kind` or its fields wrong is `400` `legal_hold_kind`. A space that isn't a shared space of this
+`label` is optional, at most 80 characters on one line, with no control, line-separator or invisible formatting characters
+(`400` `legal_hold_label`), and is kept in the row only. A range
+starts, and optionally ends, at times in exactly this form, the end after the start (`400` `legal_hold_range`). The range is
+half open: it covers events from `from` (included) up to `to` (excluded), and from `from` on when there is no `to`; an
+event with no workspace is never held. `kind` or its fields wrong is `400` `legal_hold_kind`. A space that isn't a shared space of this
 workspace is `404` `legal_hold_space_not_found`; one whose generation isn't the space's is `409` `legal_hold_space_changed`.
 Answers `201` with the hold. Audited as `legal_hold_placed` in the same transaction, with the kind only
 ([audit log](audit.md)); a refused request records nothing.

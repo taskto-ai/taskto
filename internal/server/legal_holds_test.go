@@ -141,6 +141,36 @@ func TestAnAdminPlacesListsAndReleasesAHoldAndTheLabelStaysInTheRow(t *testing.T
 	}
 }
 
+func TestADisabledAdminCannotReadPlaceOrReleaseAHold(t *testing.T) {
+	s := holdsStack(t)
+	code, held := s.browser(s.alice.cookie, http.MethodPost, s.holdsPath(s.one, ""), s.spaceHold(nil))
+	if code != http.StatusCreated {
+		t.Fatalf("place = %d %v", code, held)
+	}
+	s.exec(`UPDATE users SET disabled_at = '2026-01-01T00:00:00.000Z' WHERE id = ?`, s.alice.id)
+	release := s.holdsPath(s.one, fmt.Sprintf("/%d/release", id(held["id"])))
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodGet, s.holdsPath(s.one, ""), nil},
+		{http.MethodPost, s.holdsPath(s.one, ""), s.spaceHold(nil)},
+		{http.MethodPost, release, map[string]any{"password": fakePassword}},
+	} {
+		if code, reply := s.browser(s.alice.cookie, c.method, c.path, c.body); code < 400 {
+			t.Errorf("a disabled admin reached %s %s: %d %v", c.method, c.path, code, reply)
+		}
+	}
+	if s.holdRows() != 1 || s.holdAudits() != 1 || s.scalar(`SELECT count(*) FROM legal_holds WHERE released_at IS NOT NULL`) != 0 {
+		t.Fatal("a disabled admin changed something")
+	}
+}
+
+func TestAnUnknownStateOfTheListIsRefused(t *testing.T) {
+	s := holdsStack(t)
+	s.refused(s.alice.cookie, http.MethodGet, s.holdsPath(s.one, "?state=bogus"), nil, http.StatusBadRequest, "bad_request")
+}
+
 func TestAHoldRefusesASpaceThatIsNotThisWorkspacesSharedSpaceAtThisGeneration(t *testing.T) {
 	s := holdsStack(t)
 	foreign := s.scalar(`INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', 'Elsewhere') RETURNING id`, s.two)

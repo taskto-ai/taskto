@@ -185,6 +185,21 @@ func TestARefusedPlacementRecordsNothing(t *testing.T) {
 		"a long label":               {w.ws, w.ann, Input{Kind: KindAuditRange, From: ptr("2026-01-01T00:00:00.000Z"), Label: strings.Repeat("x", MaxLabel+1)}, apierr.CodeLegalHoldLabel},
 		"a label with a line break":  {w.ws, w.ann, Input{Kind: KindAuditRange, From: ptr("2026-01-01T00:00:00.000Z"), Label: "a\nb"}, apierr.CodeLegalHoldLabel},
 	}
+	for name, label := range map[string]string{
+		"a bidi override":       "Case \u202e12",
+		"a zero width space":    "Case\u200b12",
+		"a line separator":      "Case\u202812",
+		"a paragraph separator": "Case\u202912",
+		"a byte order mark":     "Case\ufeff12",
+		"a next line control":   "Case\u008512",
+		"a tab":                 "Case\t12",
+	} {
+		cases[name] = struct {
+			ws, actor int64
+			in        Input
+			code      apierr.Code
+		}{w.ws, w.ann, Input{Kind: KindAuditRange, From: ptr("2026-01-01T00:00:00.000Z"), Label: label}, apierr.CodeLegalHoldLabel}
+	}
 	for name, c := range cases {
 		_, err := w.tryPlace(c.ws, c.actor, c.in)
 		if err == nil {
@@ -280,6 +295,145 @@ func TestTheLedgerCannotBeDeletedOrRewritten(t *testing.T) {
 	if _, err := w.db.Exec(`UPDATE legal_holds SET released_at = NULL WHERE id = ?`, h.ID); err == nil {
 		t.Fatal("a release was undone")
 	}
+}
+
+func TestAnInsertThatNamesAHoldsIdCannotReplaceIt(t *testing.T) {
+	w := newWorld(t)
+	h := w.place(w.ws, w.ann, Input{Kind: KindAuditRange, From: ptr("2026-01-01T00:00:00.000Z"), Label: "Case 12"})
+	if _, err := w.tryRelease(w.ws, w.ann, h.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, verb := range []string{"INSERT OR REPLACE", "REPLACE", "INSERT"} {
+		_, err := w.db.Exec(verb+` INTO legal_holds (id, workspace_id, kind, range_from, label) VALUES (?, ?, 'audit_range', '2026-02-01T00:00:00.000Z', 'new')`, h.ID, w.ws)
+		if err == nil {
+			t.Fatalf("%s replaced a released hold", verb)
+		}
+	}
+	var label string
+	var released sql.NullString
+	if err := w.db.QueryRow(`SELECT label, released_at FROM legal_holds WHERE id = ?`, h.ID).Scan(&label, &released); err != nil || label != "Case 12" || !released.Valid {
+		t.Fatalf("the row = %q %v, %v", label, released, err)
+	}
+	if w.holds() != 1 {
+		t.Fatalf("%d rows", w.holds())
+	}
+}
+
+func TestAHoldsIdIsNeverGivenTwice(t *testing.T) {
+	w := newWorld(t)
+	first := w.place(w.other, w.ann, Input{Kind: KindAuditRange, From: ptr("2026-01-01T00:00:00.000Z")})
+	w.exec(`DELETE FROM workspaces WHERE id = ?`, w.other)
+	second := w.place(w.ws, w.ann, Input{Kind: KindAuditRange, From: ptr("2026-01-01T00:00:00.000Z")})
+	if second.ID <= first.ID {
+		t.Fatalf("id %d was given after %d", second.ID, first.ID)
+	}
+}
+
+func TestWhoPlacedAndWhoReleasedCanOnlyBeCleared(t *testing.T) {
+	w := newWorld(t)
+	open := w.place(w.ws, w.ann, Input{Kind: KindAuditRange, From: ptr("2026-01-01T00:00:00.000Z")})
+	done := w.place(w.ws, w.ann, Input{Kind: KindAuditRange, From: ptr("2026-01-01T00:00:00.000Z")})
+	if _, err := w.tryRelease(w.ws, w.ann, done.ID); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		id int64
+		q  string
+	}{
+		"placed_by of a hold in force":   {open.ID, `UPDATE legal_holds SET placed_by = ? WHERE id = ?`},
+		"placed_by of a released hold":   {done.ID, `UPDATE legal_holds SET placed_by = ? WHERE id = ?`},
+		"released_by of a hold in force": {open.ID, `UPDATE legal_holds SET released_by = ? WHERE id = ?`},
+		"released_by of a released hold": {done.ID, `UPDATE legal_holds SET released_by = ? WHERE id = ?`},
+	} {
+		if _, err := w.db.Exec(c.q, w.bob, c.id); err == nil {
+			t.Errorf("%s: rewritten", name)
+		}
+	}
+	if got := w.scalar(`SELECT count(*) FROM legal_holds WHERE placed_by = ? OR released_by = ?`, w.bob, w.bob); got != 0 {
+		t.Fatalf("%d rows name Bob", got)
+	}
+	w.exec(`UPDATE legal_holds SET placed_by = NULL, released_by = NULL WHERE id = ?`, done.ID)
+	if got := w.scalar(`SELECT count(*) FROM legal_holds WHERE placed_by IS NULL AND released_by IS NULL AND released_at IS NOT NULL`); got != 1 {
+		t.Fatalf("clearing the admins changed %d rows", got)
+	}
+	if _, err := w.db.Exec(`UPDATE legal_holds SET released_by = ? WHERE id = ?`, w.ann, done.ID); err == nil {
+		t.Fatal("a cleared released_by was set again")
+	}
+}
+
+func TestAReleaseNamesAnAdminAndComesAfterThePlacement(t *testing.T) {
+	w := newWorld(t)
+	h := w.place(w.ws, w.ann, Input{Kind: KindAuditRange, From: ptr("2026-01-01T00:00:00.000Z")})
+	cases := map[string]struct {
+		q    string
+		args []any
+	}{
+		"no admin":               {`UPDATE legal_holds SET released_at = '2026-12-21T00:00:00.000Z' WHERE id = ?`, []any{h.ID}},
+		"before placement":       {`UPDATE legal_holds SET released_at = '2026-12-19T00:00:00.000Z', released_by = ? WHERE id = ?`, []any{w.ann, h.ID}},
+		"not a stamp":            {`UPDATE legal_holds SET released_at = 'later', released_by = ? WHERE id = ?`, []any{w.ann, h.ID}},
+		"a stamp in other units": {`UPDATE legal_holds SET released_at = '2026-12-21T00:00:00Z', released_by = ? WHERE id = ?`, []any{w.ann, h.ID}},
+	}
+	for name, c := range cases {
+		if _, err := w.db.Exec(c.q, c.args...); err == nil {
+			t.Errorf("%s: released", name)
+		}
+	}
+	if w.scalar(`SELECT count(*) FROM legal_holds WHERE released_at IS NOT NULL`) != 0 {
+		t.Fatal("a junk release was kept")
+	}
+	w.exec(`UPDATE legal_holds SET released_at = '2026-12-20T09:00:00.000Z', released_by = ? WHERE id = ?`, w.ann, h.ID)
+}
+
+func TestTheTableChecksTheShapeOfEveryStamp(t *testing.T) {
+	w := newWorld(t)
+	for name, c := range map[string]struct{ from, to string }{
+		"a date only":         {"2026-01-01", ""},
+		"no milliseconds":     {"2026-01-01T00:00:00Z", ""},
+		"an offset":           {"2026-01-01T00:00:00.000+01:00", ""},
+		"a bad end":           {"2026-01-01T00:00:00.000Z", "later"},
+		"a lower case marker": {"2026-01-01t00:00:00.000z", ""},
+		"trailing text":       {"2026-01-01T00:00:00.000Z ", ""},
+	} {
+		var to any
+		if c.to != "" {
+			to = c.to
+		}
+		if _, err := w.db.Exec(`INSERT INTO legal_holds (workspace_id, kind, range_from, range_to) VALUES (?, 'audit_range', ?, ?)`, w.ws, c.from, to); err == nil {
+			t.Errorf("%s: kept", name)
+		}
+	}
+	if _, err := w.db.Exec(`INSERT INTO legal_holds (workspace_id, kind, range_from) VALUES (?, 'audit_range', '2026-01-01T00:00:00.000Z')`, w.ws); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAHoldIsPlacedInForceNeverReleased(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.db.Exec(`INSERT INTO legal_holds (workspace_id, kind, range_from, released_at, released_by) VALUES (?, 'audit_range', '2026-01-01T00:00:00.000Z', '2026-12-20T09:00:00.000Z', ?)`, w.ws, w.ann); err == nil {
+		t.Fatal("a hold was inserted already released")
+	}
+	if w.holds() != 0 {
+		t.Fatal("a released row was kept")
+	}
+}
+
+func TestADisabledAdminCannotPlaceOrRelease(t *testing.T) {
+	w := newWorld(t)
+	h := w.place(w.ws, w.ann, Input{Kind: KindAuditRange, From: ptr("2026-01-01T00:00:00.000Z")})
+	w.exec(`UPDATE users SET disabled_at = '2026-12-20T00:00:00.000Z' WHERE id = ?`, w.ann)
+	_, err := w.tryPlace(w.ws, w.ann, Input{Kind: KindAuditRange, From: ptr("2026-01-01T00:00:00.000Z")})
+	wantCode(t, err, apierr.CodeAdminOnly)
+	_, err = w.tryRelease(w.ws, w.ann, h.ID)
+	wantCode(t, err, apierr.CodeAdminOnly)
+	if w.holds() != 1 || w.audited() != 1 || w.scalar(`SELECT count(*) FROM legal_holds WHERE released_at IS NOT NULL`) != 0 {
+		t.Fatal("a disabled admin changed something")
+	}
+}
+
+func TestAListStateThatIsNotKnownIsRefused(t *testing.T) {
+	w := newWorld(t)
+	_, err := w.svc.List(context.Background(), w.ws, "bogus")
+	wantCode(t, err, apierr.CodeBadRequest)
 }
 
 func TestAWorkspaceKeepsAtMostTwoHundredHoldsInForce(t *testing.T) {
