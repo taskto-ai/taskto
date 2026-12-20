@@ -8518,7 +8518,7 @@ parameter, on choosing a model, on every message sent to a conversation, and whe
 an app, a child conversation or an assistant starts a turn
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
 read refuses. The denied spaces are enforced in the tools that take one space
-(`403` `agent_space_denied`, see below) and not yet elsewhere.
+(`403` `agent_space_denied`, see below) and in a CLI turn's working folder, which leaves them out, and not yet elsewhere.
 
 ### `GET /api/workspaces/{workspace}/agent-policy`
 

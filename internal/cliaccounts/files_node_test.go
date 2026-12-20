@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
@@ -129,7 +130,7 @@ func TestAComputerTurnGetsThePersonsFilesAndWhatTheAgentChangedIsSaved(t *testin
 		t.Fatal(err)
 	}
 	files := clifiles.New(clifiles.Options{
-		DB: e.db, Spaces: checker, Knowledge: kb, Conversations: notShared{}, Nodes: e.svc.NodeFiles(), Account: e.svc.Account,
+		DB: e.db, Spaces: checker, Knowledge: kb, Conversations: notShared{}, Nodes: e.svc.NodeFiles(), Policy: agentpolicy.New(e.db), Account: e.svc.Account,
 	})
 	t.Cleanup(files.Close)
 	e.svc.SetFiles(files)
@@ -203,7 +204,7 @@ func TestAComputerTurnGetsALargeFileByResumableUploadAndItsHashIsChecked(t *test
 		}
 	}
 	files := clifiles.New(clifiles.Options{
-		DB: e.db, Spaces: checker, Knowledge: kb, Conversations: notShared{}, Nodes: e.svc.NodeFiles(), Account: e.svc.Account,
+		DB: e.db, Spaces: checker, Knowledge: kb, Conversations: notShared{}, Nodes: e.svc.NodeFiles(), Policy: agentpolicy.New(e.db), Account: e.svc.Account,
 		UploadAbove: 1000, UploadPause: -1,
 	})
 	t.Cleanup(files.Close)
