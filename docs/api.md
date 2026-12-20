@@ -8785,6 +8785,59 @@ Body: `{"password": "…", "code": "…"}`, as above. Marks the hold released by
 Audited as `legal_hold_released`, with the kind only. A release preview and a bounded first sweep come with the sweeps'
 use of holds.
 
+## Space retention
+
+A shared space may keep its deleted records for fewer days than the server does, and never for more: the server's
+`app_deleted_retention` is the ceiling, and keeping longer is what a [legal hold](#legal-holds) is for. This page is the
+record and its routes only: the cleanups don't read the window yet. Every route is for the workspace's admins, with a
+browser session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
+workspace_not_found` for someone outside the workspace, and `404 space_not_found` for a space that isn't a shared space of
+this workspace (a private space has no window). Replies are never cached. The window is named by the space and its
+generation, so a later space that gets the id back has none.
+
+### `GET /api/workspaces/{workspace}/spaces/{space}/retention`
+
+```json
+{"space_id": 12, "space_generation": 31, "keep_days": 30, "server_keep_days": 90, "effective_keep_days": 30,
+ "version": 1, "updated_at": "2026-12-20T09:00:00.000Z", "updated_by": {"id": 1, "name": "Ann"}}
+```
+
+`keep_days` is the space's own window, `null` when it follows the server. `server_keep_days` is the server's value now,
+`null` when it keeps for ever (`off`). `effective_keep_days` is the shorter of the two, `null` when neither is finite;
+a window longer than a server value that was lowered later is left in place and not used. `version` is `0` while
+the space has never had a window; `updated_at` and `updated_by` are `null` then, and `updated_by` is `null` for a deleted
+account.
+
+### `POST /api/workspaces/{workspace}/spaces/{space}/retention/preview`
+
+Body `{"space_generation": 31, "keep_days": 30}`. Writes nothing. Answers
+`{"keep_days": 30, "receipt": {"count": 12, "receipt": "…"}}`: `count` is how many deleted records of the space, of its
+apps and of its record collections, are older than that window now, which the next cleanup would remove. The count
+includes every deleted record of the space, also those of collections scoped `own` and of apps whose records the admin
+can't read, and when the admin isn't a member of the space: it is a number only, never a record, a name or a person. The
+`receipt` is bound to the admin, the space and its generation, the window's version, the space's effective value before,
+the days and the count, with a purpose of its own, so no server setting's receipt is accepted here, and a receipt can't
+be used again after the window was changed, cleared and set again.
+
+### `PUT /api/workspaces/{workspace}/spaces/{space}/retention`
+
+Body `{"space_generation": 31, "keep_days": 30, "version": 0, "receipt": {"count": 12, "receipt": "…"}, "password": "…", "code": "…"}`.
+`keep_days` is required: a whole number of days, or `null` to clear the window so the space follows the server; a body
+without the key is `400 invalid_json`, so a request that forgot it can't clear a window. The admin proves their password again (and the
+two-factor code when it is on): `400 current_password_required`, `403 wrong_password`; an account with no password gets
+`403 reauth_unavailable`. `version` is the one read last (`0` for a space with no window): another one is `409`
+`space_retention_changed` with `params.version`, and a clear keeps counting, so a page that was open before a clear can't
+match a later change. `keep_days` is a whole number from 1 to 36500 (`400` `space_retention_keep`) and shorter than the
+server's value, unless the server keeps for ever (`400` `space_retention_not_shorter`; equal is refused too).
+A generation that isn't the space's is `409` `space_retention_space_changed`.
+
+A change that makes the space's effective value shorter needs the `receipt` of a preview for exactly these days:
+without one, with one for other days, another admin or another space, or when the count has grown since the preview, it
+is `409` `space_retention_confirmation_required` with `params.count` and nothing is saved. A longer window (still shorter
+than the server's) and a clear need none. Setting the days the space already has, or clearing a clear, changes nothing
+and records nothing. Answers `200` with the reply of the `GET`. A change is audited as `space_retention_changed` in the
+same transaction, with the days or `cleared` ([audit log](audit.md)); a refused request records nothing.
+
 ## Deleting a shared space
 
 A workspace admin can ask to delete a shared space. A request archives the space and records the date from which a purge
@@ -9029,7 +9082,9 @@ What the policy refuses when an agent acts is answered with these codes, each tr
   minutes. `agent_activity` counts the question as `asked`, an Allow that runs as `allowed`, and a question that ran out
   as `expired`. The conversation's `allow_all` does not skip it, and an approval never grants what the policy denies: the
   class and the space rules are checked first, at every call (the model rules apply when a message is sent and a turn
-  starts, not at a tool call). The question's `id` is in `params` for the owner's side; the sidecar never sends it back.
+  starts, not at a tool call). The question's `id` is in `params` for the owner's side and for the sidecar's wait, which reads
+  the question's state on the tools socket (`GET /approvals/{id}`, [agent-tools.md](agent-tools.md#a-call-that-needs-the-owner)) and
+  repeats the identical call; it never sends the id back on the call.
   A call that the access, space or private-conversation checks would refuse is refused with its own code and makes no
   question.
 - `403` `agent_tool_approval_refused`, with the `class` and `until` (the end of the hold, RFC 3339 in UTC): the owner

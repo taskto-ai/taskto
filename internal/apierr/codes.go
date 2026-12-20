@@ -729,6 +729,12 @@ const (
 	CodeLegalHoldLimit         Code = "legal_hold_limit"
 	CodeLegalHoldInForce       Code = "legal_hold_in_force"
 
+	CodeSpaceRetentionKeep                 Code = "space_retention_keep"
+	CodeSpaceRetentionNotShorter           Code = "space_retention_not_shorter"
+	CodeSpaceRetentionChanged              Code = "space_retention_changed"
+	CodeSpaceRetentionSpaceChanged         Code = "space_retention_space_changed"
+	CodeSpaceRetentionConfirmationRequired Code = "space_retention_confirmation_required"
+
 	CodeSpaceDeletionNotFound   Code = "space_deletion_not_found"
 	CodeSpaceDeletionPending    Code = "space_deletion_pending"
 	CodeSpaceDeletionName       Code = "space_deletion_name"

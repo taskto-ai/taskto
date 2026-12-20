@@ -21,6 +21,7 @@ import { Switch } from '../ui/Switch'
 import { toast } from '../ui/Toast'
 import { SpacePublications } from './PublicLinks'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
+import { holdsSpace, SpaceDeletion, useSpaceDeletion } from './SpaceDeletion'
 
 type SpaceRole = SpaceMember['role']
 
@@ -164,6 +165,8 @@ function SpaceSettings({
   const [name, setName] = useState(space.name)
   const action = useAction()
   const [confirmDialog, confirm] = useConfirm()
+  const deletion = useSpaceDeletion(workspace, space.id)
+  const locked = holdsSpace(deletion.data)
   const patch = async (body: object) => {
     if (await action.run(() => api(url, { method: 'PATCH', body }))) {
       toast({ message: t('settings.general.saved'), tone: 'success' })
@@ -230,17 +233,28 @@ function SpaceSettings({
         <p className="settings-muted">{t('settings.spaces.offlineHelp')}</p>
       </div>
       <div className="settings-actions">
-        {space.archived_at ? (
+        {space.archived_at && !locked && (
           <Button icon="archive" disabled={action.busy} onClick={() => patch({ archived: false })}>
             {t('settings.spaces.unarchive')}
           </Button>
-        ) : (
+        )}
+        {!space.archived_at && (
           <Button variant="danger" icon="archive" disabled={action.busy} onClick={archive}>
             {t('settings.spaces.archive')}
           </Button>
         )}
       </div>
       <Alert error={action.error} />
+      <SpaceDeletion
+        workspace={workspace}
+        space={space}
+        deletion={deletion.data}
+        error={deletion.error}
+        onChange={() => {
+          deletion.reload()
+          onChange()
+        }}
+      />
       <SpaceMembers
         workspace={workspace}
         url={`${url}/members`}

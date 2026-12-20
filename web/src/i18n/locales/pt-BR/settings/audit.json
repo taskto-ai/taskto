@@ -200,7 +200,8 @@
         "legal_hold_released": "Retenção legal liberada",
         "space_deletion_requested": "Exclusão de espaço compartilhado solicitada",
         "space_deletion_cancelled": "Exclusão de espaço compartilhado cancelada",
-        "space_deleted": "Espaço compartilhado excluído"
+        "space_deleted": "Espaço compartilhado excluído",
+        "space_retention_changed": "Retenção do espaço alterada"
       },
       "targets": {
         "user": "Membro",
@@ -304,6 +305,7 @@
         "effective_from": "Vale a partir de",
         "workspace_default": "Limite padrão do espaço de trabalho",
         "cleared": "Removido",
+        "keep_days": "Dias mantidos",
         "month": "Mês",
         "unlimited": "Isento do limite padrão",
         "freed_bytes": "Bytes liberados",

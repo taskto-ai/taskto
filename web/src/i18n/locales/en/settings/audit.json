@@ -199,7 +199,8 @@
         "legal_hold_released": "Legal hold released",
         "space_deletion_requested": "Shared space deletion requested",
         "space_deletion_cancelled": "Shared space deletion cancelled",
-        "space_deleted": "Shared space deleted"
+        "space_deleted": "Shared space deleted",
+        "space_retention_changed": "Space retention changed"
       },
       "targets": {
         "user": "Member",
@@ -303,6 +304,7 @@
         "effective_from": "Takes effect on",
         "workspace_default": "Workspace default cap",
         "cleared": "Removed",
+        "keep_days": "Days kept",
         "month": "Month",
         "unlimited": "Exempt from the default cap",
         "freed_bytes": "Bytes freed",

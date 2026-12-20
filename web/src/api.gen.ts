@@ -2887,9 +2887,35 @@ export type SpaceIntegration = {
   status: string
 }
 
+export type SpaceRetention = {
+  space_id: number
+  space_generation: number
+  keep_days: number | null
+  server_keep_days: number | null
+  effective_keep_days: number | null
+  version: number
+  updated_at: string | null
+  updated_by: SpaceretentionPerson | null
+}
+
+export type SpaceRetentionPreview = {
+  keep_days: number
+  receipt: SpaceretentionReceipt
+}
+
 export type SpacedeletionPerson = {
   id: number
   name: string
+}
+
+export type SpaceretentionPerson = {
+  id: number
+  name: string
+}
+
+export type SpaceretentionReceipt = {
+  count: number
+  receipt: string
 }
 
 export type SpeechAPIReply = {

@@ -321,6 +321,8 @@ var schemas = map[string]map[string]kind{
 	LegalHoldPlaced:   {"kind": legalHoldKinds},
 	LegalHoldReleased: {"kind": legalHoldKinds},
 
+	SpaceRetentionChanged: {"keep_days": number, "cleared": boolean},
+
 	SpaceDeletionRequested: {"purge_days": number},
 	SpaceDeletionCancelled: {},
 	SpaceDeleted: {"boards": number, "apps": number, "collections": number, "skills": number, "pins": number,
