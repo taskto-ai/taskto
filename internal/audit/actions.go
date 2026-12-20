@@ -179,6 +179,7 @@ const (
 
 	WorkspaceDeletionRequested = "workspace_deletion_requested"
 	WorkspaceDeletionCancelled = "workspace_deletion_cancelled"
+	WorkspacePurged            = "workspace_purged"
 
 	UploadScanChanged = "upload_scan_changed"
 

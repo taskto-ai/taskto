@@ -203,6 +203,7 @@
         "space_deleted": "Espaço compartilhado excluído",
         "workspace_deletion_requested": "Exclusão do espaço de trabalho solicitada",
         "workspace_deletion_cancelled": "Exclusão do espaço de trabalho cancelada",
+        "workspace_purged": "Espaço de trabalho excluído",
         "space_retention_changed": "Retenção do espaço alterada"
       },
       "targets": {

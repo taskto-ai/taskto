@@ -202,6 +202,7 @@
         "space_deleted": "Shared space deleted",
         "workspace_deletion_requested": "Workspace deletion requested",
         "workspace_deletion_cancelled": "Workspace deletion cancelled",
+        "workspace_purged": "Workspace deleted",
         "space_retention_changed": "Space retention changed"
       },
       "targets": {
