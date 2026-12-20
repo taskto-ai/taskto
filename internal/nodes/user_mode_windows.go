@@ -208,30 +208,7 @@ func pairUserOn(ctx context.Context, host userHost, server, code, name string, o
 	if err != nil {
 		return err
 	}
-	return pairUserStore(ctx, patientStore{credentialStore: store, ctx: ctx}, req, out, redeem)
-}
-
-const pairLockWait = 5 * time.Second
-
-type patientStore struct {
-	credentialStore
-	ctx context.Context
-}
-
-func (p patientStore) lock() (func(), error) {
-	ctx, cancel := context.WithTimeout(p.ctx, pairLockWait)
-	defer cancel()
-	for {
-		unlock, err := p.credentialStore.lock()
-		if !errors.Is(err, errGatePairBusy) {
-			return unlock, err
-		}
-		select {
-		case <-ctx.Done():
-			return nil, err
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
+	return pairUserStore(ctx, store, req, out, redeem)
 }
 
 func UnpairUser(state *NodeState, out func(string)) error {

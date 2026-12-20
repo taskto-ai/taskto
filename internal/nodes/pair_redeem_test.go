@@ -227,6 +227,7 @@ func (f *fakeCredentials) write(credential string) error {
 }
 
 func TestRedeemAndKeepOrdersTheCheckTheCodeAndTheWrite(t *testing.T) {
+	withoutPairLockWait(t)
 	paired := func(context.Context, pairRequest) (pairedNode, error) {
 		return pairedNode{credential: testCredential(), phrase: "amber moon river", account: testAccount}, nil
 	}

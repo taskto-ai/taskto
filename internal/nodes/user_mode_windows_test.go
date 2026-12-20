@@ -598,7 +598,7 @@ func TestWindowsUserPairWaitsForTheServeLoopsBriefHoldOfTheRecordLock(t *testing
 		t.Fatalf("the plain lock must refuse while held: %v", err)
 	}
 	time.AfterFunc(150*time.Millisecond, held)
-	unlock, err := (patientStore{credentialStore: store, ctx: t.Context()}).lock()
+	unlock, err := lockWithin(t.Context(), store, pairLockWait)
 	if err != nil {
 		t.Fatalf("a pairing must wait out a brief hold: %v", err)
 	}
