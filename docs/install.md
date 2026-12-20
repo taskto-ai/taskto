@@ -1520,7 +1520,7 @@ statement and [the API](api.md#legal-holds) the routes; this is the short form.
 - **A retention window deletes; it never keeps.** The server's windows are the audit log's (365 days by default), the
   deleted records of apps and the record store's (90 days by default, [above](#deleted-records-of-apps)) and the
   account's grace period. A shared space can be given a shorter window for its deleted records
-  ([API](api.md#space-retention)); the window is stored and shown, and the cleanups don't apply it yet.
+  ([API](api.md#space-retention)); the deleted-record cleanup applies the shorter of the two.
 - **Documents have no retention window.** Nothing removes a document or its history on a schedule. An admin's removal
   of old versions does, and a legal hold refuses it.
 - **A legal hold stops the server's own deletion of what it covers.** A workspace admin places it on a shared space or

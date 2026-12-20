@@ -8834,8 +8834,8 @@ Audited as `legal_hold_released` in the same transaction, with the kind and the 
 ## Space retention
 
 A shared space may keep its deleted records for fewer days than the server does, and never for more: the server's
-`app_deleted_retention` is the ceiling, and keeping longer is what a [legal hold](#legal-holds) is for. This page is the
-record and its routes only: the cleanups don't read the window yet. Every route is for the workspace's admins, with a
+`app_deleted_retention` is the ceiling, and keeping longer is what a [legal hold](#legal-holds) is for. The deleted-record
+cleanup of apps and the record store applies the shorter of the two for each space. Every route is for the workspace's admins, with a
 browser session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
 workspace_not_found` for someone outside the workspace, and `404 space_not_found` for a space that isn't a shared space of
 this workspace (a private space has no window). Replies are never cached. The window is named by the space and its
