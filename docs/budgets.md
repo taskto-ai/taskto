@@ -142,6 +142,10 @@ same usage ([API](api.md#provider-invoices)). It is manual: nothing is imported 
 - **Usage leaves the estimate with its account.** Deleting an account removes its usage rows, so the estimate of a
   past month can shrink afterwards while the invoice stays; usage is kept for 400 days and only months still inside
   that can be compared or entered.
+- **An invoice leaves with its month's usage.** An invoice is kept only while its month can still be compared or
+  entered, which is the same cutoff as the usage's 400 days (the first month that starts on or after it). The server
+  removes older ones in batches when it starts and every hour, so they stop counting toward the 1000 a workspace
+  keeps. It is retention, not an admin's action, and records no audit event.
 - **An invoice is in the price table's currency**, and is refused until the workspace has a table. If its currency
   ever differs from the table's, the row says `currency_mismatch` and shows no difference.
 - **Nothing here is enforced.** An invoice never changes a cap, a reservation or an alert. Entering, changing or
