@@ -1,4 +1,5 @@
 import { request } from 'node:http'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { defineDoc, defineExtension, LiveDoc, type ToolExecutionApi } from '@earendil-works/pi-durable'
 import type { Schema } from '@earendil-works/pi-schema'
 import definitions from './taskto-tools.json' with { type: 'json' }
@@ -27,31 +28,39 @@ const CALL_TIMEOUT_MS = 60_000
 const CONNECT_RETRY_MS = 5_000
 const RUN_INPUTS_HEADER = 'X-Taskto-Run-Inputs'
 const MAX_RUN_INPUTS = 16
+const APPROVAL_POLL_MS = 3_000
+const APPROVAL_POLL_TIMEOUT_MS = 10_000
+const APPROVAL_LIFE_MS = 20 * 60_000
+const APPROVAL_CODE = 'agent_tool_approval'
+const APPROVAL_ID = /^ta_[0-9a-f]{32}$/
 
 type Reply = { status: number; body: string; image: boolean }
 
-function post(
-  socketPath: string,
-  name: string,
-  capability: string,
-  args: unknown,
-  inputs: readonly number[],
-  signal?: AbortSignal,
-): Promise<Reply> {
-  const body = JSON.stringify(args)
+type Exchange = {
+  method: 'GET' | 'POST'
+  path: string
+  body?: string
+  inputs?: readonly number[]
+  timeoutMs: number
+}
+
+function exchange(socketPath: string, capability: string, call: Exchange, signal?: AbortSignal): Promise<Reply> {
+  const body = call.body ?? ''
+  const inputs = call.inputs ?? []
   return new Promise((resolve, reject) => {
     const req = request(
       {
         socketPath,
-        path: `/tools/${name}`,
-        method: 'POST',
+        path: call.path,
+        method: call.method,
         headers: {
           Authorization: `Bearer ${capability}`,
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(body),
+          ...(call.method === 'POST'
+            ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }
+            : {}),
           ...(inputs.length > 0 ? { [RUN_INPUTS_HEADER]: inputs.join(',') } : {}),
         },
-        timeout: CALL_TIMEOUT_MS,
+        timeout: call.timeoutMs,
         signal,
       },
       (res) => {
@@ -75,11 +84,24 @@ function post(
     )
     req.on('timeout', () => req.destroy(new Error('the server did not answer in time')))
     req.on('error', reject)
-    req.end(body)
+    req.end(call.method === 'POST' ? body : undefined)
   })
 }
 
-async function callServer(
+async function send(socketPath: string, capability: string, call: Exchange, signal?: AbortSignal) {
+  const deadline = Date.now() + CONNECT_RETRY_MS
+  for (;;) {
+    try {
+      return await exchange(socketPath, capability, call, signal)
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if ((code !== 'ENOENT' && code !== 'ECONNREFUSED') || Date.now() > deadline || signal?.aborted) throw error
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+  }
+}
+
+function callServer(
   socketPath: string,
   name: string,
   capability: string,
@@ -87,15 +109,53 @@ async function callServer(
   inputs: readonly number[],
   signal?: AbortSignal,
 ) {
-  const deadline = Date.now() + CONNECT_RETRY_MS
+  return send(
+    socketPath,
+    capability,
+    { method: 'POST', path: `/tools/${name}`, body: JSON.stringify(args), inputs, timeoutMs: CALL_TIMEOUT_MS },
+    signal,
+  )
+}
+
+function approvalQuestion(reply: Reply): string | undefined {
+  if (reply.status !== 409) return undefined
+  try {
+    const parsed = JSON.parse(reply.body) as { code?: unknown; params?: { id?: unknown } }
+    const id = parsed.params?.id
+    if (parsed.code === APPROVAL_CODE && typeof id === 'string' && APPROVAL_ID.test(id)) return id
+  } catch {}
+  return undefined
+}
+
+type Wait = { repeat: true } | { repeat: false; reply?: Reply }
+
+async function waitForOwner(socketPath: string, capability: string, id: string, signal?: AbortSignal): Promise<Wait> {
+  const pollMs = testHooks.approvalPollMs ?? APPROVAL_POLL_MS
+  const until = Date.now() + (testHooks.approvalLifeMs ?? APPROVAL_LIFE_MS)
   for (;;) {
+    await sleep(pollMs, undefined, { signal })
+    if (Date.now() >= until) return { repeat: false }
+    let reply: Reply
     try {
-      return await post(socketPath, name, capability, args, inputs, signal)
+      reply = await send(
+        socketPath,
+        capability,
+        { method: 'GET', path: `/approvals/${id}`, timeoutMs: APPROVAL_POLL_TIMEOUT_MS },
+        signal,
+      )
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code
-      if ((code !== 'ENOENT' && code !== 'ECONNREFUSED') || Date.now() > deadline || signal?.aborted) throw error
-      await new Promise((resolve) => setTimeout(resolve, 200))
+      if (signal?.aborted) throw error
+      console.error('approval wait: the server is unreachable:', (error as Error).message)
+      return { repeat: false }
     }
+    if (reply.status === 404) return { repeat: false }
+    if (reply.status !== 200) return { repeat: false, reply }
+    let state: unknown
+    try {
+      state = (JSON.parse(reply.body) as { state?: unknown }).state
+    } catch {}
+    if (state === 'allowed' || state === 'denied') return { repeat: true }
+    if (state !== 'pending') return { repeat: false }
   }
 }
 
@@ -161,6 +221,15 @@ function serverTool(socketPath: string, spec: ToolSpec) {
       let reply: Reply
       try {
         reply = await callServer(socketPath, spec.name, access.capability, args, inputs, context.abortSignal)
+        const question = approvalQuestion(reply)
+        if (question) {
+          const wait = await waitForOwner(socketPath, access.capability, question, context.abortSignal)
+          if (wait.repeat) {
+            reply = await callServer(socketPath, spec.name, access.capability, args, inputs, context.abortSignal)
+          } else if (wait.reply) {
+            reply = wait.reply
+          }
+        }
       } catch (error) {
         if (context.abortSignal?.aborted) throw error
         console.error(`tool ${spec.name}: the server is unreachable:`, (error as Error).message)

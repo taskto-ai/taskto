@@ -247,6 +247,7 @@ func toolsSocket(tools *agenttools.Service, cli *cliaccounts.Service) http.Handl
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/tools/", tools)
+	mux.Handle("/approvals/", tools)
 	mux.Handle("/cli/", cli.TurnRoutes(tools.Authorize))
 	return mux
 }

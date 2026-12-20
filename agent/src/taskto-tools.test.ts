@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LiveDoc } from '@earendil-works/pi-durable'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { serverToolNamesOfClasses, ToolAccess, type ToolSpec, tasktoTools, validCapability } from './taskto-tools.js'
 import definitions from './taskto-tools.json' with { type: 'json' }
 import { testHooks } from './test-hooks.js'
@@ -287,6 +287,226 @@ describe('a tool call', () => {
     await requestArrived
     controller.abort()
     await rejection
+  })
+})
+
+describe('a call that needs the owner', () => {
+  const ID = `ta_${'ab'.repeat(16)}`
+  const question = JSON.stringify({
+    error: 'the owner must approve this call',
+    code: 'agent_tool_approval',
+    params: { id: ID, class: 'write' },
+  })
+  const args = { space_id: 3, path: 'a.md', content: 'x' }
+  let dir: string
+  let server: Server
+  let socket: string
+  let calls: { method?: string; url?: string; body: string; auth?: string }[]
+  let answers: string[]
+  let replies: string[]
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'tt-approval-'))
+    socket = join(dir, 't.sock')
+    server = createServer((req, res) => {
+      const chunks: Buffer[] = []
+      req.on('data', (c: Buffer) => chunks.push(c))
+      req.on('end', () => {
+        calls.push({
+          method: req.method,
+          url: req.url,
+          body: Buffer.concat(chunks).toString('utf8'),
+          auth: req.headers.authorization,
+        })
+        if (req.method === 'GET') {
+          const answer = answers.shift() ?? 'pending'
+          if (answer === 'destroy') return req.socket.destroy()
+          if (answer.startsWith('status:')) return res.writeHead(Number(answer.slice(7))).end('{"error":"no"}')
+          return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ state: answer }))
+        }
+        const reply = replies[Math.min(posts().length, replies.length) - 1] as string
+        res
+          .writeHead(reply === 'ran' ? 200 : 409, { 'Content-Type': 'application/json' })
+          .end(reply === 'ran' ? '{"ok":true}' : reply)
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(socket, resolve))
+  })
+
+  afterAll(async () => {
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  beforeEach(() => {
+    calls = []
+    answers = []
+    replies = [question]
+    testHooks.approvalPollMs = 5
+    testHooks.approvalLifeMs = undefined
+  })
+
+  afterEach(() => {
+    testHooks.approvalPollMs = undefined
+    testHooks.approvalLifeMs = undefined
+  })
+
+  const posts = () => calls.filter((c) => c.method === 'POST')
+  const polls = () => calls.filter((c) => c.method === 'GET')
+
+  async function run(signal?: AbortSignal) {
+    const tool = toolsOf(socket).find((t) => t.name === 'write_doc')
+    if (!tool) throw new Error('no write_doc')
+    const api = {
+      conversationId: 7,
+      snapshot: async (doc: unknown) => (doc === LiveDoc ? {} : { capability: 'cap-7' }),
+    }
+    return (await tool.execute(args as never, api as never, { abortSignal: signal } as never)) as {
+      output: { type: string; text: string }[]
+      isError?: boolean
+    }
+  }
+
+  it('repeats the identical call once, and only after the owner allowed it', async () => {
+    answers = ['pending', 'pending', 'allowed']
+    replies = [question, 'ran']
+    const result = await run()
+    expect(result).toEqual({ output: [{ type: 'text', text: '{"ok":true}' }] })
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'POST /tools/write_doc',
+      `GET /approvals/${ID}`,
+      `GET /approvals/${ID}`,
+      `GET /approvals/${ID}`,
+      'POST /tools/write_doc',
+    ])
+    expect(posts()[1]).toEqual(posts()[0])
+    expect(calls.every((c) => c.auth === 'Bearer cap-7')).toBe(true)
+  })
+
+  it('does not repeat the call while the answer is pending', async () => {
+    testHooks.approvalLifeMs = 60
+    const result = await run()
+    expect(result.isError).toBe(true)
+    expect(posts()).toHaveLength(1)
+    expect(polls().length).toBeGreaterThan(1)
+  })
+
+  it("ends a wait that outlives the approval with the server's first refusal", async () => {
+    testHooks.approvalLifeMs = 40
+    const result = await run()
+    expect(result).toEqual({
+      output: [{ type: 'text', text: 'error: the owner must approve this call' }],
+      isError: true,
+    })
+    expect(posts()).toHaveLength(1)
+  })
+
+  it('asks the server again after a Deny so the refusal is the server own, and runs nothing', async () => {
+    answers = ['denied']
+    const refused = JSON.stringify({ error: 'the owner did not approve', code: 'agent_tool_approval_refused' })
+    replies = [question, refused]
+    const result = await run()
+    expect(result.isError).toBe(true)
+    expect(result.output[0]?.text).toBe('error: the owner did not approve')
+    expect(posts()).toHaveLength(2)
+  })
+
+  it.each([
+    ['expired', 'expired'],
+    ['gone', 'gone'],
+    ['a state it does not know', 'sideways'],
+    ['an approval the server does not know', 'status:404'],
+  ])('ends the wait without repeating the call when the answer is %s', async (_name, answer) => {
+    answers = [answer]
+    const result = await run()
+    expect(result.isError).toBe(true)
+    expect(result.output[0]?.text).toBe('error: the owner must approve this call')
+    expect(posts()).toHaveLength(1)
+    expect(polls()).toHaveLength(1)
+  })
+
+  it('returns the poll own refusal when the server refuses the poll', async () => {
+    answers = ['status:403']
+    const result = await run()
+    expect(result).toEqual({ output: [{ type: 'text', text: 'error: no' }], isError: true })
+    expect(posts()).toHaveLength(1)
+  })
+
+  it('ends the wait with the first refusal when the server goes away, and never repeats the call', async () => {
+    answers = ['pending', 'destroy']
+    const result = await run()
+    expect(result.isError).toBe(true)
+    expect(result.output[0]?.text).toBe('error: the owner must approve this call')
+    expect(posts()).toHaveLength(1)
+  })
+
+  it('does not wait again when the repeated call is asked about again', async () => {
+    answers = ['allowed']
+    const result = await run()
+    expect(result.isError).toBe(true)
+    expect(posts()).toHaveLength(2)
+    expect(polls()).toHaveLength(1)
+  })
+
+  it('stops polling at once when the turn is stopped, and polls no more afterwards', async () => {
+    testHooks.approvalPollMs = 20
+    const controller = new AbortController()
+    const outcome = expect(run(controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    while (polls().length < 2) await new Promise((resolve) => setTimeout(resolve, 5))
+    controller.abort()
+    await outcome
+    const seenAtStop = calls.length
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    expect(calls).toHaveLength(seenAtStop)
+    expect(posts()).toHaveLength(1)
+  })
+
+  it('does not start waiting for a turn that is already stopped', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    await expect(run(controller.signal)).rejects.toBeDefined()
+    expect(polls()).toHaveLength(0)
+  })
+
+  it.each([
+    ['another coded 409', JSON.stringify({ error: 'busy', code: 'conversation_busy', params: { id: ID } })],
+    [
+      'the approval code with an id that is not one',
+      JSON.stringify({ error: 'x', code: 'agent_tool_approval', params: { id: '../x' } }),
+    ],
+    ['the approval code with no id', JSON.stringify({ error: 'x', code: 'agent_tool_approval' })],
+    ['a body that is not JSON', 'busy'],
+  ])('passes %s through without waiting', async (_name, reply) => {
+    replies = [reply]
+    const result = await run()
+    expect(result.isError).toBe(true)
+    expect(polls()).toHaveLength(0)
+    expect(posts()).toHaveLength(1)
+  })
+
+  it('leaves a refusal of another status alone, even with the approval code', async () => {
+    const refusal = JSON.stringify({ error: 'no', code: 'agent_tool_approval', params: { id: ID } })
+    const other = createServer((_req, res) => res.writeHead(403, { 'Content-Type': 'application/json' }).end(refusal))
+    const path = join(dir, 'o.sock')
+    await new Promise<void>((resolve) => other.listen(path, resolve))
+    try {
+      const tool = toolsOf(path).find((t) => t.name === 'write_doc')
+      const api = {
+        conversationId: 7,
+        snapshot: async (doc: unknown) => (doc === LiveDoc ? {} : { capability: 'cap-7' }),
+      }
+      const result = (await tool?.execute(args as never, api as never, {} as never)) as { isError?: boolean }
+      expect(result.isError).toBe(true)
+      expect(polls()).toHaveLength(0)
+    } finally {
+      await new Promise((resolve) => other.close(resolve))
+    }
+  })
+
+  it('keeps the tools that change something pinned to never being replayed', () => {
+    const write = toolsOf(socket).find((t) => t.name === 'write_doc')
+    expect(write?.replay).toBe('unsafe')
   })
 })
 

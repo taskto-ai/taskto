@@ -303,7 +303,15 @@ A call that ran but whose after-run `Recheck` failed (the conversation ended whi
 refusal although the tool ran, as a paired computer's call is.
 
 The questions are asked and refused as described, but nothing lists them to the owner or takes their answer yet, so until
-the owner's side exists a call of an approval class in a chat ends in `agent_tool_approval` and nothing runs.
+the owner's side exists a call of an approval class in a chat ends, after the sidecar's wait, in `agent_tool_approval` and nothing runs.
+
+The turn does not end on the question: the sidecar's tool wrapper waits for the owner's answer and repeats the identical call
+([agent-tools.md](agent-tools.md#a-call-that-needs-the-owner)). It polls `GET /approvals/{id}` on the tools socket, which
+answers one state word (`pending`, `allowed`, `denied`, `expired`, `gone`) for the conversation's own capability and `404` for
+anyone else's, and repeats the call after `allowed` or `denied` so the server claims or refuses it. The server stays the
+only authority: the wrapper sends no id, decides nothing and gives up with the first refusal after the approval's life of 20
+minutes, on a stop, an expired approval or a server that is gone. A call of a class the policy denies since is still
+`agent_tool_denied` when the wrapper repeats it.
 
 ### `Admit`
 
@@ -583,8 +591,8 @@ only: it reads nothing from the server. The Activity page's own note says where 
 ## Not covered yet
 
 - Approval classes are asked for in the built-in agent's chat only; every other surface refuses the call with
-  `agent_approval_unavailable`. The owner has no screen for the questions yet, the sidecar doesn't wait for an answer, and
-  the admin page has no control for the field.
+  `agent_approval_unavailable`. The owner has no screen for the questions yet, and the admin page has no control for the
+  field. The built-in agent's sidecar waits for the owner's answer for up to 20 minutes and then returns the first refusal.
 - The cross-space lists and searches (`list_spaces`, `search_docs`, `search_cards`,
   `search_records` without a `space_id`), skills and an app's agent turns, and the web app's editor
   don't ask the denied spaces yet. The files of a denied space already in a running turn's working

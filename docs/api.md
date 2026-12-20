@@ -8749,7 +8749,9 @@ What the policy refuses when an agent acts is answered with these codes, each tr
   minutes. `agent_activity` counts the question as `asked`, an Allow that runs as `allowed`, and a question that ran out
   as `expired`. The conversation's `allow_all` does not skip it, and an approval never grants what the policy denies: the
   class and the space rules are checked first, at every call (the model rules apply when a message is sent and a turn
-  starts, not at a tool call). The question's `id` is in `params` for the owner's side; the sidecar never sends it back.
+  starts, not at a tool call). The question's `id` is in `params` for the owner's side and for the sidecar's wait, which reads
+  the question's state on the tools socket (`GET /approvals/{id}`, [agent-tools.md](agent-tools.md#a-call-that-needs-the-owner)) and
+  repeats the identical call; it never sends the id back on the call.
   A call that the access, space or private-conversation checks would refuse is refused with its own code and makes no
   question.
 - `403` `agent_tool_approval_refused`, with the `class` and `until` (the end of the hold, RFC 3339 in UTC): the owner

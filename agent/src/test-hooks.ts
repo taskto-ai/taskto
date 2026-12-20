@@ -4,6 +4,8 @@ export const testHooks = {
   scriptFailures: false,
   walBusyMs: undefined as (() => number | undefined) | undefined,
   spikeTools: false,
+  approvalPollMs: undefined as number | undefined,
+  approvalLifeMs: undefined as number | undefined,
   extraToolSpecs: [] as ToolSpec[],
   beforeModelWrite: undefined as (() => Promise<void>) | undefined,
   beforeContinueWrite: undefined as (() => Promise<void>) | undefined,
