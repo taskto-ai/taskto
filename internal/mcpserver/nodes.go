@@ -13,6 +13,7 @@ import (
 
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/toolapproval"
 )
 
 const nodeInstructions = `taskto.ai: the knowledge base (Markdown documents in spaces), the boards (cards in columns) and the personal apps of the workspace this conversation is in, as the user whose conversation it is, with exactly their access. Start with list_spaces: every other tool takes a space_id from it. Documents are read with read_doc and changed with write_doc, move_doc, delete_doc and restore_doc (doc_history lists a document's commits), passing the version read; cards are changed with the version last read. A change waits for the user's approval.`
@@ -55,7 +56,7 @@ func (n *NodeServer) Bind(admit NodeAdmit) http.Handler {
 			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "this message is not accepted")
 			return
 		}
-		body, err = canonicalJSON(body)
+		body, err = toolapproval.Canonical(body)
 		approval, approvalOK := approvalHeader(r, body)
 		if err != nil || !approvalOK {
 			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "this message is not accepted")
@@ -114,22 +115,6 @@ func validApproval(id string) bool {
 		}
 	}
 	return true
-}
-
-func canonicalJSON(body []byte) ([]byte, error) {
-	d := json.NewDecoder(bytes.NewReader(body))
-	d.UseNumber()
-	var v any
-	if err := d.Decode(&v); err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	e := json.NewEncoder(&out)
-	e.SetEscapeHTML(false)
-	if err := e.Encode(v); err != nil {
-		return nil, err
-	}
-	return bytes.TrimRight(out.Bytes(), "\n"), nil
 }
 
 type bufferedReply struct {

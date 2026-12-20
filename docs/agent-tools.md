@@ -30,6 +30,18 @@ the question that asks for it. A test lists the flagged tools, so a new one can'
 accident. Every other tool of an approvable class is refused with `agent_approval_unavailable`
 while its class needs approval, until the surface it is called through handles approvals.
 
+What the framework does with a server tool that a crash interrupted is tested against the
+real sidecar (`TestAnInterruptedServerToolIsRunAgainOnlyWhenItIsReadOnly`, `make agent-it`):
+the sidecar is killed while the call is in flight on the tools socket and started again.
+A read-only tool (`list_spaces`) is called again, so the server sees it twice. A tool that
+changes something (`write_doc`, `replay: 'unsafe'`) is not called again and not dropped:
+the model is handed the error `Tool write_doc was interrupted and may have partially run`
+as the tool's result, and the server saw the call once. The next identical call the model
+makes reaches the server as a new call. So an interrupted call that changes something is never repeated by
+the framework; whether it ran is decided by the server's own state. The store the built-in
+agent's mandatory approvals will use (`internal/toolapproval`) relies on this: an approval is
+marked used before the tool runs, so the model's retry after an interruption is asked again
+instead of running twice.
 ## The channel
 
 - **An owner-only socket, for the sidecar only.** The supervisor (`agentrt`,

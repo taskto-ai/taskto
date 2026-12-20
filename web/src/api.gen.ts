@@ -928,6 +928,11 @@ export type BrowserTab = {
   agent: boolean
 }
 
+export type BudgetGroupCaps = {
+  currency: string
+  groups: BudgetsGroupCap[]
+}
+
 export type BudgetMine = {
   currency: string
   month: string
@@ -946,6 +951,13 @@ export type BudgetOverview = {
   default: string | null
   people: BudgetsPerson[]
   truncated: boolean
+}
+
+export type BudgetsGroupCap = {
+  id: number
+  name: string
+  members: number
+  cap: string | null
 }
 
 export type BudgetsPerson = {

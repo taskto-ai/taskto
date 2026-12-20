@@ -1,43 +1,30 @@
 package cliaccounts
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
-	"slices"
-	"sort"
-	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/toolapproval"
 )
 
 const (
-	approvalPrefix    = "na_"
-	approvalLife      = 20 * time.Minute
-	approvalKeep      = time.Hour
-	maxPendingPerTurn = 8
-
-	maxQuestionsPerTurn  = 128
+	approvalPrefix       = "na_"
+	approvalKeep         = toolapproval.Keep
 	maxQuestionsToReturn = 32
 )
 
-var (
-	nodeQuestionWindow = 5 * time.Second
-	maxPendingPerUser  = 32
-)
+var nodeQuestionWindow = 5 * time.Second
 
 func approvalRequired(id string) *agenttools.Refusal {
 	return &agenttools.Refusal{Status: http.StatusConflict, Code: apierr.CodeNodeToolApproval, Params: apierr.Params{"approval": id},
@@ -57,13 +44,6 @@ var (
 		Message: "this tool changes something, and a change made from a computer's turn waits for its owner's approval, which isn't available yet"}
 )
 
-func approvalHash(name string, args json.RawMessage) string {
-	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%d|%s|", len(name), name)
-	_, _ = h.Write(args)
-	return hex.EncodeToString(h.Sum(nil))
-}
-
 func newApprovalID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
@@ -74,117 +54,16 @@ func newApprovalID() (string, error) {
 
 func isApprovalID(id string) bool { return strings.HasPrefix(id, approvalPrefix) }
 
-func argumentObject(args json.RawMessage) (map[string]json.RawMessage, bool) {
-	if len(bytes.TrimSpace(args)) == 0 {
-		return map[string]json.RawMessage{}, true
-	}
-	d := json.NewDecoder(bytes.NewReader(args))
-	var object map[string]json.RawMessage
-	if d.Decode(&object) != nil || object == nil {
-		return nil, false
-	}
-	return object, true
-}
-
-var targetPaths = [][]string{{"board", "space_id"}, {"destination_space_id"}, {"space_id"}}
-
-type rower interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-func member(raw json.RawMessage, key string) (json.RawMessage, bool) {
-	var object map[string]json.RawMessage
-	if json.Unmarshal(raw, &object) != nil {
-		return nil, false
-	}
-	for name, value := range object {
-		if strings.EqualFold(name, key) {
-			return value, true
-		}
-	}
-	return nil, false
-}
-
-func stringMember(args json.RawMessage, key string) string {
-	raw, _ := member(args, key)
-	var text string
-	_ = json.Unmarshal(raw, &text)
-	return text
-}
-
-func targetSpaces(args json.RawMessage) []int64 {
-	var ids []int64
-	for _, path := range targetPaths {
-		raw, ok := args, true
-		for _, key := range path {
-			if raw, ok = member(raw, key); !ok {
-				break
-			}
-		}
-		var id int64
-		if ok && json.Unmarshal(raw, &id) == nil && !slices.Contains(ids, id) {
-			ids = append(ids, id)
-		}
-	}
-	return ids
-}
-
 func (s *Service) refuseKeptOff(ctx context.Context, caller agenttools.Caller, args json.RawMessage) error {
 	if s.nodeSpaceGate == nil {
 		return nil
 	}
-	for _, space := range targetSpaces(args) {
+	for _, space := range toolapproval.TargetSpaces(args) {
 		if err := s.nodeSpaceGate(ctx, caller, space); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func approvalTargets(ctx context.Context, q rower, args json.RawMessage) (string, error) {
-	var parts []string
-	for _, path := range targetPaths {
-		raw, ok := args, true
-		for _, key := range path {
-			if raw, ok = member(raw, key); !ok {
-				break
-			}
-		}
-		if !ok {
-			continue
-		}
-		var id int64
-		if json.Unmarshal(raw, &id) != nil {
-			parts = append(parts, strings.Join(path, ".")+"=?")
-			continue
-		}
-		var generation int64
-		err := q.QueryRowContext(ctx, `SELECT generation FROM spaces WHERE id = ?`, id).Scan(&generation)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return "", err
-		}
-		parts = append(parts, fmt.Sprintf("%s=%d:%d", strings.Join(path, "."), id, generation))
-	}
-	var space int64
-	if raw, ok := member(args, "space_id"); ok {
-		_ = json.Unmarshal(raw, &space)
-	}
-	for _, key := range []string{"path", "from"} {
-		name := stringMember(args, key)
-		if name == "" {
-			continue
-		}
-		var removed int64
-		err := q.QueryRowContext(ctx, `SELECT COALESCE(max(r.id), 0) FROM document_removals r JOIN spaces s ON s.id = r.space_id AND s.generation = r.space_generation
-			WHERE r.space_id = ? AND r.path = ?`, space, name).Scan(&removed)
-		if err != nil {
-			return "", err
-		}
-		if removed > 0 {
-			parts = append(parts, fmt.Sprintf("%s.removed=%d", key, removed))
-		}
-	}
-	return strings.Join(parts, ";"), nil
 }
 
 func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name string, args json.RawMessage, approval string) (agenttools.Caller, error) {
@@ -229,7 +108,7 @@ func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name strin
 		a.caller.Last = &changeCheck{s: s, c: c, approval: approval, hash: hash, targets: targets, args: args}
 		return a.caller, nil
 	}
-	if name == "delete_doc" && stringMember(args, "base_version") == "" {
+	if name == "delete_doc" && toolapproval.StringMember(args, "base_version") == "" {
 		return agenttools.Caller{}, errApprovalBase
 	}
 	id, err := askApproval(ctx, tx, c, name, hash, targets, object, now)
@@ -287,20 +166,6 @@ const claimApprovalQuery = `UPDATE node_tool_approvals SET state = 'used'
 func claimApproval(ctx context.Context, tx *sql.Tx, c nodeToolsClaims, id, name, hash, targets string, now int64) error {
 	res, err := tx.ExecContext(ctx, claimApprovalQuery, id, c.Execution, c.User, c.Conversation, name, hash, targets, now, c.Execution, now, c.Nonce)
 	return exactlyOne(res, err, errApprovalNotValid)
-}
-
-func exactlyOne(res sql.Result, err, otherwise error) error {
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return otherwise
-	}
-	return nil
 }
 
 const (
@@ -435,115 +300,4 @@ func (s *Service) answerApproval(ctx context.Context, user, conversation int64, 
 		return err
 	}
 	return tx.Commit()
-}
-
-const (
-	summaryBudget = 2048
-	summaryTail   = 80
-	maxShownKeys  = 16
-	maxValueShare = 200
-	minValueShare = 24
-	keyShare      = 48
-	lineOverhead  = 72
-)
-
-var contentKeys = map[string]bool{"content": true, "body": true, "prompt": true, "message": true, "definition": true, "board": true, "context": true}
-
-func approvalSummary(object map[string]json.RawMessage, hash string) (string, bool) {
-	if len(object) > maxShownKeys {
-		return "", false
-	}
-	var scalars, content []string
-	for key, raw := range object {
-		if isScalar(raw) && !contentKeys[strings.ToLower(key)] {
-			scalars = append(scalars, key)
-		} else {
-			content = append(content, key)
-		}
-	}
-	sort.Strings(scalars)
-	sort.Strings(content)
-	budget := summaryBudget - summaryTail
-	share := maxValueShare
-	if len(scalars) > 0 {
-		share = min(max(budget/2/len(scalars)-lineOverhead, minValueShare), maxValueShare)
-	}
-	var b strings.Builder
-	hidden := 0
-	cutTarget := false
-	line := func(key string, raw json.RawMessage, limit int, whole bool) {
-		name, _ := fit(key, keyShare)
-		value, cut := shown(raw, limit)
-		cutTarget = cutTarget || (whole && cut > 0)
-		text := name + ": " + value
-		if cut > 0 {
-			text += fmt.Sprintf("…(+%d bytes)", cut)
-		}
-		text += "\n"
-		if b.Len()+len(text) > budget {
-			hidden += len(raw)
-			return
-		}
-		b.WriteString(text)
-	}
-	for _, key := range scalars {
-		line(key, object[key], share, true)
-	}
-	for i, key := range content {
-		left := budget - b.Len()
-		line(key, object[key], max(left/(len(content)-i)-keyShare-lineOverhead, minValueShare), false)
-	}
-	if cutTarget {
-		return "", false
-	}
-	if hidden > 0 {
-		fmt.Fprintf(&b, "(%d more bytes of arguments not shown)\n", hidden)
-	}
-	b.WriteString("args sha256: " + hash[:8])
-	return b.String(), true
-}
-
-func isScalar(raw json.RawMessage) bool {
-	t := bytes.TrimSpace(raw)
-	return len(t) > 0 && t[0] != '{' && t[0] != '['
-}
-
-func shown(raw json.RawMessage, limit int) (string, int) {
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	var v any
-	if d.Decode(&v) != nil {
-		return fit("?", limit)
-	}
-	if text, ok := v.(string); ok {
-		return fit(text, limit)
-	}
-	out, err := json.Marshal(v)
-	if err != nil {
-		return fit("?", limit)
-	}
-	text := string(out)
-	cut := max(len(text)-limit, 0)
-	text = text[:len(text)-cut]
-	if !isScalar(raw) {
-		text = strconv.QuoteToGraphic(text)
-	}
-	return text, cut
-}
-
-func fit(text string, limit int) (string, int) {
-	var b strings.Builder
-	b.WriteByte('"')
-	used := 0
-	for _, r := range text {
-		piece := strconv.QuoteToGraphic(string(r))
-		piece = piece[1 : len(piece)-1]
-		if b.Len()-1+len(piece) > limit {
-			break
-		}
-		b.WriteString(piece)
-		used += utf8.RuneLen(r)
-	}
-	b.WriteByte('"')
-	return b.String(), len(text) - used
 }

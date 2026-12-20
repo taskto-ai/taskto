@@ -22,6 +22,7 @@ import { Panel } from '../ui/Panel'
 import { Table } from '../ui/Table'
 import { toast } from '../ui/Toast'
 import { decimalMoney } from './money'
+import { ProviderInvoices } from './ProviderInvoices'
 import { Alert, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 import './Prices.css'
 
@@ -64,6 +65,9 @@ export function PricesTab({ workspace }: { workspace: number }) {
         {estimate.data === undefined && !estimate.error && <Loading lines={3} />}
         {estimate.data && <Estimate report={estimate.data} checked={prices.data?.defaults.checked ?? ''} />}
       </Section>
+      {prices.data && (
+        <ProviderInvoices key={prices.data.version} workspace={workspace} noTable={prices.data.version === 0} />
+      )}
     </SettingsTab>
   )
 }
