@@ -12,6 +12,8 @@
     "unexpected": "Something unexpected happened. If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
     "bad_request": "The server refused the request. Reload the page and try again. If it keeps happening, tell whoever runs this server.",
     "audit_time_invalid": "A date in the filters is outside the years 1000 to 9999.",
+    "audit_scope_required": "This access token can’t export the audit log. Make a token with the audit log scope.",
+    "audit_export_rate_limited": "The audit log was exported too often. Wait a while and try again.",
     "invalid_json": "The server couldn’t read the request. Reload the page and try again. If it keeps happening, tell whoever runs this server.",
     "not_found": "That isn’t there any more: it may have been removed, or you may not have access to it. Go back and choose again.",
     "cross_origin": "The request was refused: it didn’t come from this site.",

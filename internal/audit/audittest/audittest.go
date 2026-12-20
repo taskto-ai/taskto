@@ -84,3 +84,15 @@ func NoSecrets(t T, db *sql.DB, secrets map[string]string) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func NoSecretsIn(t T, exported []byte, secrets map[string]string) {
+	t.Helper()
+	for name, value := range secrets {
+		if len(value) < 8 {
+			t.Fatalf("the probe for %s is %q: use a value of at least 8 characters, or it may match by chance", name, value)
+		}
+		if strings.Contains(string(exported), value) {
+			t.Errorf("the %s is in the exported log", name)
+		}
+	}
+}
