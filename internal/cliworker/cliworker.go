@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -243,6 +244,8 @@ type Tools struct {
 	URL      string   `json:"url"`
 	Token    string   `json:"token"`
 	ReadOnly []string `json:"read_only,omitempty"`
+
+	ServerAsks []string `json:"server_asks,omitempty"`
 }
 
 var toolNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
@@ -259,8 +262,10 @@ func (t *Tools) check() error {
 		return fmt.Errorf("invalid tools token")
 	case len(t.ReadOnly) > 200:
 		return fmt.Errorf("too many read-only tools")
+	case len(t.ServerAsks) > 200:
+		return fmt.Errorf("too many tools the server asks about")
 	}
-	for _, name := range t.ReadOnly {
+	for _, name := range append(slices.Clone(t.ReadOnly), t.ServerAsks...) {
 		if !toolNamePattern.MatchString(name) {
 			return fmt.Errorf("invalid tool name")
 		}

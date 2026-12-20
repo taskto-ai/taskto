@@ -22,14 +22,14 @@ func approvalSurfaces(w *world) map[string]Caller {
 	sidecar, mcpToken, cli, computer, assistant := base, base, base, base, base
 	sidecar.Conversation = w.aliceConv
 	mcpToken.Token = "token"
-	cli.Conversation, cli.CLI = w.aliceConv, true
+	cli.Token, cli.CLI = "token", true
 	computer.OnComputer, computer.Computer = true, 1
 	assistant.Assistant = &Assistant{AssistantClient: auth.AssistantClient{User: w.alice}}
 	return map[string]Caller{
 		"a conversation the server did not identify as a chat": sidecar,
 		"/mcp with an access token":                            mcpToken,
 		"/mcp with an assistant":                               assistant,
-		"/cli-mcp":                                             cli,
+		"/mcp with an access token a CLI sends":                cli,
 		"a paired computer":                                    computer,
 	}
 }

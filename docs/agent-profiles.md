@@ -11,11 +11,12 @@ You choose the model separately. Start with **Standard assistant** for a chat wi
    as it is, even in a workspace with no skills.
 3. Choose **New chat** on the saved agent. Check the agent and the model, then ask
    “Can you draft a quote for ten seats?” Without a price list, the assistant should
-   ask for the unit price. Check the figures and terms before sending the quote.
+   ask for the unit price and currency. Reply “USD 12 per seat” and check for a
+   subtotal of USD 120. Review the figures and terms before sending the quote.
 
 | Starter | What to give it | What to expect |
 | --- | --- | --- |
-| Sales assistant | Customer needs and any known prices | A proposal with scope and next steps, or questions about missing figures |
+| Sales assistant | Customer needs and any known prices | Questions about missing figures, then a subtotal or a full proposal on request |
 | Customer support | A customer message and any support procedure | A draft reply that flags unresolved issues and avoids promising a refund or deadline |
 | HR assistant | A question and a policy it can read | A plain-language answer citing the policy, with individual exceptions referred to HR |
 | Project manager | Meeting notes or a board it can read | Progress, blockers and next steps, with suggestions separate from assignments |

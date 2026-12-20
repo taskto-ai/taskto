@@ -233,7 +233,7 @@ func (t *Tools) readOnly(cli CLI, tool string, input json.RawMessage) bool {
 	}
 	if cli != Grok {
 		name, ok := strings.CutPrefix(tool, "mcp__"+toolsServer+"__")
-		return ok && slices.Contains(t.ReadOnly, name)
+		return ok && t.skips(name)
 	}
 	name, ok := strings.CutPrefix(tool, toolsServer+"__")
 	switch {
@@ -261,5 +261,9 @@ func (t *Tools) readOnly(cli CLI, tool string, input json.RawMessage) bool {
 	default:
 		return false
 	}
-	return slices.Contains(t.ReadOnly, name)
+	return t.skips(name)
+}
+
+func (t *Tools) skips(name string) bool {
+	return slices.Contains(t.ReadOnly, name) || slices.Contains(t.ServerAsks, name)
 }

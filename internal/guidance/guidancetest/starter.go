@@ -8,7 +8,7 @@ import (
 	"taskto.ai/taskto/internal/agentprofiles"
 )
 
-const Sales = "**Before quoting**\n\nAsk what the customer needs. Use only prices and terms the person supplies or you can verify in accessible documents. Ask for any missing quantities, prices or terms before calculating a quote.\n\n**Proposal**\n\nSummarize the need, scope and exclusions. Show quantities, unit prices and total with the currency. End with a concrete next step.\n\nUse a warm voice."
+const Sales = "**Before quoting**\n\nUse only facts the user supplies or you verify in accessible documents. Check the quantity, unit price and currency. If the price is missing, ask “What is the unit price and currency?” in the user’s language. Ask only that question and wait for the answer. Ask for any other missing figures before calculating.\n\n**Quote**\n\nShow only the quantity, unit price and subtotal in the supplied currency. Multiply the quantity by the unit price. Leave out all unconfirmed terms, including exclusions. If asked for a full proposal, summarize the customer’s needs, include confirmed terms and suggest a next step.\n\nUse a warm voice."
 
 func SaveSales(t *testing.T, db *sql.DB, workspace, owner int64) int64 {
 	t.Helper()

@@ -1616,6 +1616,7 @@ export type DocEntry = {
 export type DocResult = {
   commit: string
   doc?: DocEntry
+  secret_findings?: SecretscanFinding[]
 }
 
 export type DoccommentsComment = {
@@ -2605,6 +2606,11 @@ export type SearchSegment = {
   match?: boolean
 }
 
+export type SecretscanFinding = {
+  kind: string
+  line: number
+}
+
 export type SendReply = {
   not_notified?: number[]
   submission_id: number
@@ -3031,6 +3037,11 @@ export type UpdatestatusStatus = {
   requests: UpdatestatusRequests | null
   looked?: string
   available: UpdatestatusAvailable | null
+}
+
+export type UploadScanSetting = {
+  mode: string
+  kinds: string[] | null
 }
 
 export type UsageEstimate = {

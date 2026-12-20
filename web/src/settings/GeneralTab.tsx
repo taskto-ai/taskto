@@ -13,6 +13,7 @@ import { ComputersSwitchPanel } from './ComputersSwitch'
 import { PublicLinksPanel } from './PublicLinks'
 import { Alert, FormActions, SettingsTab, useAction } from './parts'
 import { TwoFactorRequirementPanel } from './TwoFactorRequirement'
+import { UploadScanPanel } from './UploadScan'
 
 export function GeneralTab({
   workspace,
@@ -116,6 +117,7 @@ export function GeneralTab({
       </Panel>
       <PublicLinksPanel workspace={workspace.id} operator={operator} />
       <TwoFactorRequirementPanel key={`${workspace.id}:${workspace.require_two_factor}`} workspace={workspace} />
+      <UploadScanPanel workspace={workspace.id} />
       {computers && <ComputersSwitchPanel workspace={workspace.id} user={user} />}
     </SettingsTab>
   )
