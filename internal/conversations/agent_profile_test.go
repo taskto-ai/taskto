@@ -151,14 +151,23 @@ func TestStartRechecksAgentAndReusesTheSnapshotOnRetry(t *testing.T) {
 		_, err := tx.ExecContext(ctx, "UPDATE agent_profiles SET enabled=0")
 		return err
 	})
+	rt := &trashRuntime{fakeRuntime: e.rt}
+	e.svc.agent = func(context.Context) (Runtime, error) { return rt, nil }
 	st.AgentProfileID = profile
 	if _, err := e.svc.Start(t.Context(), st); !errors.Is(err, agentprofiles.ErrNotFound) || e.linked(st.Origin.Key) != 0 || len(e.rt.inputs) != 0 {
 		t.Fatalf("changed before capture: %v", err)
 	}
+	if len(rt.retired) != 1 || !slices.Equal(rt.retired, rt.purged) {
+		t.Fatalf("refused allocation: retired %v, purged %v", rt.retired, rt.purged)
+	}
 	st.Guard = nil
+	st.Model = agentrt.ModelRef{Provider: "script", ModelID: "script-2"}
 	first, err := e.svc.Start(t.Context(), st)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if first.Conversation.agentID == rt.retired[0] || e.rt.models[first.Conversation.agentID] != st.Model {
+		t.Fatal("retry used the refused allocation or its model")
 	}
 	if _, err = e.db.Exec("DELETE FROM agent_profiles"); err != nil {
 		t.Fatal(err)
@@ -170,6 +179,37 @@ func TestStartRechecksAgentAndReusesTheSnapshotOnRetry(t *testing.T) {
 	}
 	if a, ok, err := e.svc.AgentForTurn(t.Context(), ws, owner.id, again.Conversation.ID); err != nil || !ok || a == nil || a.ID != 0 || a.Instructions != "Use the saved voice." {
 		t.Fatalf("retry snapshot %+v, %v", a, err)
+	}
+}
+
+func TestProfileRetryWithoutCleanupReusesOnlyTheSameModel(t *testing.T) {
+	for _, change := range []bool{false, true} {
+		t.Run(fmt.Sprintf("change=%t", change), func(t *testing.T) {
+			e := newEnv(t, false)
+			owner, ws := e.setup()
+			st := guardedStart(owner, ws, func(ctx context.Context, tx *sql.Tx) error {
+				_, err := tx.ExecContext(ctx, "UPDATE agent_profiles SET enabled=0")
+				return err
+			})
+			st.AgentProfileID = e.agentProfile(ws, owner.id, "user")
+			st.Model = defaultModel
+			if _, err := e.svc.Start(t.Context(), st); !errors.Is(err, agentprofiles.ErrNotFound) {
+				t.Fatal(err)
+			}
+			st.Guard = nil
+			want := 1
+			if change {
+				st.Model.ModelID = "script-2"
+				want = 2
+			}
+			got, err := e.svc.Start(t.Context(), st)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(e.rt.created) != want || e.rt.models[got.Conversation.agentID] != st.Model || e.turnsSubmitted() != 1 {
+				t.Fatalf("runtime allocations %v, submitted to %d", e.rt.created, got.Conversation.agentID)
+			}
+		})
 	}
 }
 

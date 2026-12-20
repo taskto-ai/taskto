@@ -41,6 +41,7 @@ import (
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
 	"taskto.ai/taskto/internal/updatestatus"
+	"taskto.ai/taskto/internal/usageinvoices"
 	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/whiteboard"
@@ -334,5 +335,7 @@ func Roots() []Root {
 		root[budgets.Mine]("BudgetMine"),
 		root[usageprices.Change]("UsagePricesChange"),
 		root[usageprices.Estimate]("UsageEstimate"),
+		root[usageinvoices.Report]("UsageInvoiceReport"),
+		root[usageinvoices.Row]("UsageInvoiceRow"),
 	}
 }
