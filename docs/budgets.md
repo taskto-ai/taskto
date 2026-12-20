@@ -124,6 +124,29 @@ The first time a month a person's estimated spend reaches 80% and 100% of their 
 workspace's admins get an inbox notification (`budget_reached`, `budget_member_reached`); `usage_budget_alerts`
 keeps each one sent, for as long as usage is kept. A cap of `0` sends none.
 
+## Reconciliation
+
+An admin can record what a provider invoiced for a UTC month and engine and read it beside the estimate of the
+same usage ([API](api.md#provider-invoices)). It is manual: nothing is imported and no billing service is called.
+
+- **The estimate is only what the workspace pays for.** The same rule as the caps: usage with the funding
+  `workspace_key` or `workspace_cli_account`, including usage with no person, priced with the version valid on each
+  row's day. A person's own provider or login and a paired computer are never in it, because no invoice to the
+  workspace covers them. A row recorded before the funding was kept is counted apart (`unknown_funding_turns`) and
+  never in the estimate.
+- **An estimate is not a bill.** Turns the table can't price are counted as unpriced and make the figure a lower
+  bound, never a cost of zero. The difference is exact (the invoice minus the estimate), so a drift is visible and
+  not rounded away.
+- **The month is UTC.** A provider's own billing period may start on another day or in another time zone, so a
+  difference can be a period's edge and not a price. The invoice's month is the month the admin chooses to compare.
+- **Usage leaves the estimate with its account.** Deleting an account removes its usage rows, so the estimate of a
+  past month can shrink afterwards while the invoice stays; usage is kept for 400 days and only months still inside
+  that can be compared or entered.
+- **An invoice is in the price table's currency**, and is refused until the workspace has a table. If its currency
+  ever differs from the table's, the row says `currency_mismatch` and shows no difference.
+- **Nothing here is enforced.** An invoice never changes a cap, a reservation or an alert. Entering, changing or
+  removing one is audited as `usage_invoice_changed` without the amount, and no member's reply carries it.
+
 ## In the web app
 
 Workspace admin → AI and voice → Spending limits (`web/src/settings/BudgetsTab.tsx`) lists every member with their limit,
