@@ -52,6 +52,14 @@
         "offQuestion": "Turn computers off in this workspace?",
         "offHelp": "Every computer drops this workspace now, their running work for it stops, and a computer with no other workspace loses its connection. Turning this back on gives nothing back: each person chooses the workspace again.",
         "off": "Turn off"
+      },
+      "twoFactorRequirement": {
+        "title": "Require two-factor sign-in",
+        "help": "Members who sign in with a password must turn on two-factor sign-in before they can use this workspace. Members who sign in with single sign-on are not asked: their identity provider owns the second factor. Access tokens of a member who hasn’t enrolled stop working until they do.",
+        "label": "Require two-factor sign-in for members who sign in with a password",
+        "turnedOn": "Two-factor sign-in is now required.",
+        "turnedOff": "Two-factor sign-in is no longer required.",
+        "turnOnFirst": "Turn on your own two-factor sign-in in Settings → Password and two-factor sign-in first, so you aren’t locked out."
       }
     }
   }

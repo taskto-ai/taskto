@@ -64,6 +64,7 @@ import (
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/toolapproval"
 	"taskto.ai/taskto/internal/usageinvoices"
 	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/webui"
@@ -430,6 +431,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Knowledge: kb, Search: index, Browser: browsers, Computers: computerFilesOf(pairedComputers),
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
 		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore, Policy: policy,
+		Approvals: toolapproval.NewStore(sqlDB, nil), Activity: activity,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 	activateNodeTools(cliAccounts, pairedComputers, tools, key)
@@ -484,6 +486,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	convs.SetCapabilities(tools.Capability)
 	convs.SetChildCapabilities(tools.ChildCapability)
 	tools.SetConversations(convs)
+	skillStore.SetConversationSelection(convs.SelectedSkills)
 	convs.SetSkillIndex(skillStore.Index)
 	convs.SetFileCheck(func(ctx context.Context, workspace, user int64, file conversations.FileRef) string {
 		sp, err := spaces.Check(ctx, user, file.Space)
@@ -501,7 +504,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		img, ok := kb.OwnPrivateImage(ctx, spaces, workspace, user, file.Space, file.Path)
 		return conversations.ImageBytes{MIME: img.MIME, Data: img.Data}, ok && img.Version == file.Version
 	})
-	cliAccounts.SetSkillIndex(skillStore.Index)
+	cliAccounts.SetGuidance(convs)
 	if worker := cliAccounts.FilesWorker(); worker != nil || cliAccounts.Placing() {
 		cliFiles := clifiles.New(clifiles.Options{
 			DB: sqlDB, Spaces: spaces, Knowledge: kb, Conversations: convs, Worker: worker, Nodes: cliAccounts.NodeFiles(), Policy: policy,

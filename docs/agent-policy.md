@@ -250,16 +250,60 @@ applies.
 approval (`Decision.NeedsApproval`). A class that is both denied and in `approval_classes` is denied: the denial is
 decided first, and an approval never grants what the policy denies.
 
-No surface asks for approval yet, so every one refuses a call whose class needs it
-(`agenttools.AdmitToolClass`, reached by `CallContent` and by a paired computer's admission): the sidecar's tools
-socket, `/mcp` with an access token or an assistant's, `/cli-mcp`, a paired computer's tools and a delegated child's
-`write_doc`. The refusal is `403 agent_approval_unavailable` with the `class` as its only parameter, never a tool's
+Only the built-in agent's chat asks for approval (below). Every other surface refuses a call whose class needs it
+(`agenttools.AdmitToolClass`, reached by `CallContent` and by a paired computer's admission): `/mcp` with an access
+token or an assistant's, `/cli-mcp`, a paired computer's tools, a delegated child's `write_doc`, and the conversation of a
+routine or an app. The refusal is `403 agent_approval_unavailable` with the `class` as its only parameter, never a tool's
 arguments. It runs nothing and writes nothing, and no approval row exists. Tools flagged `no_approval` in
 `tools.json` ([agent-tools.md](agent-tools.md#the-definitions)) and tools of the `read` class are never refused by
 this rule. The `cli_turn` call, which starts a coding agent, is not asked for approval either: its own prompts
 ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)) stay as they are. Where
 nobody is present to answer (a routine, a child's `write_doc`, an `/mcp` caller), the call stays refused with the
-same code: nothing is parked for later. The refusal is not yet counted in the activity view.
+same code: nothing is parked for later. That refusal is not yet counted in the activity view.
+
+#### The built-in agent's chat
+
+`agenttools.Service.CallContent` asks the conversation's owner, after the class rule and the checks below and before the
+tool, when the call comes from the sidecar's tools socket of a conversation the server positively knows to be its
+owner's interactive chat: the capability checked, the caller the owner, no routine, app or child origin, not a CLI
+turn, not on a computer, not an assistant. Anything else that needs approval is refused as above ("unknown means
+refuse"), and so is every call when the server has no approvals store. A child conversation a person adopted keeps its
+child origin, so it stays `agent_approval_unavailable` too. The model rules are not part of a tool call's admission: they
+apply when a message is sent and a turn starts ([what is enforced](#what-is-enforced)), so a model the policy denies
+since the question never gets as far as a tool.
+
+Before the question is made or found, the server runs the checks the tool itself would run later, for every space the
+call names (`space_id`, `destination_space_id` and `board.space_id`): the caller can reach the space
+(`access.Checker`), the policy doesn't deny it to agents, and an owner-only tool (the personal browser, a file source)
+is called in a conversation that is still private. A call that fails one of them is refused with its own code
+(`404`, `agent_space_denied`, `conversation_browser_private`) and writes no row, so an Allow never has to be burned on
+a call that could not have run. A tool that names a board, a card or an app by id has its space resolved by the tool,
+after the question.
+
+The policy is read at every call, so a class denied since the question is `403 agent_tool_denied` and a class lifted since
+runs without a row. In order: the policy admits the call; questions that ran out are retired; the one `allowed` row for
+exactly this conversation, tool, canonical arguments and target generations is claimed in one statement that also checks
+the conversation is still the owner's, active and unshared (a claim that finds none asks); a denied row of the last 5
+minutes refuses with `403 agent_tool_approval_refused`, whose `until` parameter is the end of that hold (a Deny that
+was a mistake lasts until then; the owner's answer is one decision, so it is counted as `denied` once, the first time
+the hold refuses the call, however often the call is repeated); a live question is returned as it is; otherwise a new row is
+made and the call is refused with `409 agent_tool_approval` and its id. The tool runs after the claim's commit, with a
+`Rechecker` (`Caller.Last`, as a computer's `changeCheck`) that reads the claimed row again before the tool (the target
+generations included) and after it (the row still `used`, the conversation still usable), so a conversation that ended
+while the tool ran is not reported as done. A crash between the claim and the tool costs a new question, never a repeat.
+The conversation's `allow_all` never skips it, and the answer is only the owner's, in `internal/toolapproval`'s `Answer`.
+
+The run's input ids (`X-Taskto-Run-Inputs`) are not used: they are the sidecar's own record of the run, kept in a durable
+document the server can't read or check, so a row is bound to the conversation and its 20-minute life only.
+
+The refusal's `params.id` is the question's id, for the owner's side and the log: the sidecar never sends it back and
+never claims anything, because the retry of the identical call is claimed by the server by what the call is.
+
+A call that ran but whose after-run `Recheck` failed (the conversation ended while the tool ran) is reported as a
+refusal although the tool ran, as a paired computer's call is.
+
+The questions are asked and refused as described, but nothing lists them to the owner or takes their answer yet, so until
+the owner's side exists a call of an approval class in a chat ends in `agent_tool_approval` and nothing runs.
 
 ### `Admit`
 
@@ -420,9 +464,27 @@ be read, the call is refused (nothing is allowed on a guess).
   still read what was copied before the denial until its turn ends and the next turn removes them.
 - **Offered lists.** `tools/list` of every MCP server (`/mcp`, `/cli-mcp`, a computer's, an
   assistant's) leaves out the tools of a denied class, so a client does not see what it can't
-  call, and a workspace whose policy can't be read lists nothing. The built-in agent (the sidecar)
-  still has every tool registered in its prompt: a denied call is refused with the code above and
-  the model sees the refusal.
+  call, and a workspace whose policy can't be read lists nothing.
+- **The built-in agent's tool list.** Each message the server sends to the sidecar carries,
+  beside the conversation's capability, `deniedClasses`: the workspace's denied class names and
+  nothing else (a closed list of the six class names, never the policy record, a model name or a
+  space; the sidecar answers `400` to anything else). It is read from the database for that
+  message (`conversations.Service.deniedToolClasses`), so a workspace whose policy can't be read
+  has the message refused, and it is sent only with the capability (a conversation whose tools
+  are held, or that has none, sends neither). The sidecar stores the tools of those classes in the
+  conversation's `modelTools` filter (`agent/src/tool-policy.ts`, pi-durable's `pi.agent`), so the
+  model is not offered them and cannot plan around them; the filter is a document of the
+  conversation, read again at every request, so a restart replays it, and the next message
+  replaces it, which is how a policy that changed, in either direction, reaches a conversation. A
+  message that arrives while a reply is running leaves the running reply's tools as they were and
+  is applied when that reply ends, before the next one starts. Only the server tools of
+  `tools.json` are filtered: the `cli_turn` call that starts a coding agent is never hidden,
+  because the sidecar's own provider makes that call, and it is refused at the call when the
+  class `external` is denied. The call-time refusal above stays the enforcement: a model that
+  calls a hidden tool by name anyway gets `tool_unavailable` from the runtime, and a tool it
+  could still reach is refused by `CallContent` with `agent_tool_denied`. One workspace's classes
+  are never sent for another's conversation (the workspace is the conversation's own), and the
+  assistants' tokens, which don't go through a message, are not filtered, only refused.
 - **`allow_all`.** The effective permission of a conversation is the stricter of the owner's
   choice and the policy. Under `never` the owner's `PATCH` to `allow_all` is refused with
   `403 agent_allow_all_denied` and nothing is stored; a conversation that already had
@@ -455,17 +517,18 @@ from four things the server keeps and nothing else:
 - `routines`: only the number of a member's routines that are on and paused, and why, never a title, prompt, check
   command or log.
 
-- the approvals of the built-in agent's tools ([agent-tools.md](agent-tools.md)), as five more kinds of
-  `agent_activity_daily` row (migration 0339, which rebuilds the table's `kind` check and keeps every row):
-  `approval_asked`, `approval_allowed`, `approval_denied`, `approval_expired` and `approval_unavailable` (the call
+- the approvals of the built-in agent's tools ([agent-tools.md](agent-tools.md)), as six more kinds of
+  `agent_activity_daily` row (migrations 0339 and 0340, which rebuild the table's `kind` check and keep every row):
+  `approval_asked`, `approval_allowed`, `approval_denied`, `approval_expired`, `approval_unavailable` (the call
   needed an approval and nobody was there to answer: a routine, a helper agent or an agent a person connected, so it was
-  refused with `agent_approval_unavailable` and nothing waits). The name of such a row is one of the five classes
+  refused with `agent_approval_unavailable` and nothing waits) and `approval_busy` (the ask was refused with
+  `agent_approval_busy` because a cap was hit). The name of such a row is one of the five classes
   an admin can make mandatory (`write`, `destructive`, `external`, `browser`, `computer`; the table checks it),
   never a tool's name, an argument, a summary, a conversation or an approval's id. `agentactivity.Service` has one
-  method for each (`ApprovalAsked`, `ApprovalAllowed`, `ApprovalDenied`, `ApprovalExpired`, `ApprovalUnavailable`, each
+  method for each (`ApprovalAsked`, `ApprovalAllowed`, `ApprovalDenied`, `ApprovalExpired`, `ApprovalUnavailable`, `ApprovalBusy`, each
   with the workspace, the person and the class), coalesced and swept like the others, and counted, never audited: an
   approval's counters write no [audit](audit.md) event, so a refused ask that is repeated is one more count in memory
-  and no write of its own. Nothing calls them yet but the tests. The report also says, per member, how many of
+  and no write of its own. The built-in agent's chat calls them (`approval_unavailable` also counts a call whose arguments can't be shown whole). The report also says, per member, how many of
   their questions are waiting for an answer now (`pending_approvals`): a count of the person's own `pending` rows in
   `agent_tool_approvals` in this workspace that haven't expired, never a list.
 
@@ -526,14 +589,15 @@ only: it reads nothing from the server. The Activity page's own note says where 
 
 ## Not covered yet
 
-- Approval classes are saved but nothing asks for an approval yet: a surface refuses the call with
-  `agent_approval_unavailable`. The admin page has no control for the field yet.
+- Approval classes are asked for in the built-in agent's chat only; every other surface refuses the call with
+  `agent_approval_unavailable`. The owner has no screen for the questions yet, the sidecar doesn't wait for an answer, and
+  the admin page has no control for the field.
 - The cross-space lists and searches (`list_spaces`, `search_docs`, `search_cards`,
   `search_records` without a `space_id`), skills and an app's agent turns, and the web app's editor
   don't ask the denied spaces yet. The files of a denied space already in a running turn's working
   folder are not recalled; the next turn removes them.
-- The sidecar's own tool list is not filtered per workspace: a denied tool is refused at the
-  call, not hidden from the model.
+- The sidecar's tool list is filtered for the conversation's messages, not for an assistant's
+  token: a denied assistant tool is refused at the call, not hidden from the model.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They
   ask the owner by `cli_permissions` ([agent-safety.md](agent-safety.md#3-permission-prompts-unless-the-user-turns-them-off)),
   and a turn on a CLI is the one `cli_turn` call.

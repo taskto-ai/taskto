@@ -533,7 +533,7 @@ func (f *fakeRuntime) Busy(ctx context.Context, conv int64) (bool, error) {
 	return f.busy[conv], f.busyErr
 }
 
-func (f *fakeRuntime) ClearSkills(_ context.Context, conv int64) error {
+func (f *fakeRuntime) ClearGuidance(_ context.Context, conv int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cleared = append(f.cleared, conv)

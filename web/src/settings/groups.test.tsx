@@ -47,6 +47,7 @@ const PAGES: readonly Page[] = [
   { area: 'settings', tab: 'providers', title: 'Your AI services' },
   { area: 'settings', tab: 'cli-accounts', title: 'Your coding agents' },
   { area: 'settings', tab: 'skills', title: 'Your skills' },
+  { area: 'settings', tab: 'agent-profiles', title: 'Agents' },
   { area: 'settings', tab: 'dictation', title: 'Your dictation' },
   { area: 'settings', tab: 'budgets', title: 'Your spending limit' },
   { area: 'settings', tab: 'password', title: 'Security' },
@@ -55,6 +56,7 @@ const PAGES: readonly Page[] = [
   { area: 'admin', tab: 'providers', title: 'This workspace’s AI services' },
   { area: 'admin', tab: 'cli-accounts', title: 'This workspace’s coding agents' },
   { area: 'admin', tab: 'skills', title: 'This workspace’s skills' },
+  { area: 'admin', tab: 'agent-profiles', title: 'Agents' },
   { area: 'admin', tab: 'dictation', title: 'This workspace’s dictation' },
   { area: 'admin', tab: 'voice', title: 'Spoken replies' },
   { area: 'admin', tab: 'budgets', title: 'This workspace’s spending limits' },
@@ -107,7 +109,7 @@ test('an admin who asks for the personal pages by their address gets the persona
 })
 
 test('the personal and the workspace pages stay separate and each links to the other', async () => {
-  for (const tab of ['providers', 'cli-accounts', 'skills', 'dictation', 'budgets']) {
+  for (const tab of ['providers', 'cli-accounts', 'skills', 'agent-profiles', 'dictation', 'budgets']) {
     open(`/w/1/settings/${tab}`, person, admin)
     await screen.findByRole('link', { name: 'Change these in Workspace admin' })
     expect(document.querySelector(`a[href="/w/1/admin/${tab}"]`)).toBeTruthy()
@@ -186,6 +188,7 @@ const GROUPS: readonly Group[] = [
       ['AI services', 'providers'],
       ['Coding agents', 'cli-accounts'],
       ['Skills', 'skills'],
+      ['Agents', 'agent-profiles'],
       ['Dictation', 'dictation'],
       ['Spending limits', 'budgets'],
     ],
@@ -210,6 +213,7 @@ const GROUPS: readonly Group[] = [
       ['AI services', 'providers'],
       ['Coding agents', 'cli-accounts'],
       ['Skills', 'skills'],
+      ['Agents', 'agent-profiles'],
       ['Dictation', 'dictation'],
       ['Spoken replies', 'voice'],
       ['Model prices', 'prices'],
@@ -307,12 +311,12 @@ test('the row of a group is reached by keyboard with the arrow keys, Home and En
   const links = row.getAllByRole('link')
   links[0].focus()
   fireEvent.keyDown(links[0], { key: 'End' })
-  expect(document.activeElement).toBe(links[6])
-  fireEvent.keyDown(links[6], { key: 'ArrowRight' })
+  expect(document.activeElement).toBe(links[links.length - 1])
+  fireEvent.keyDown(links[links.length - 1], { key: 'ArrowRight' })
   expect(document.activeElement).toBe(links[0])
   fireEvent.keyDown(links[0], { key: 'ArrowLeft' })
-  expect(document.activeElement).toBe(links[6])
-  fireEvent.keyDown(links[6], { key: 'Home' })
+  expect(document.activeElement).toBe(links[links.length - 1])
+  fireEvent.keyDown(links[links.length - 1], { key: 'Home' })
   expect(document.activeElement).toBe(links[0])
 })
 
@@ -362,6 +366,7 @@ test('the rows and links of the groups are translated', async () => {
     'Serviços de IA',
     'Agentes de programação',
     'Habilidades',
+    'Agentes',
     'Ditado',
     'Respostas faladas',
     'Preços dos modelos',

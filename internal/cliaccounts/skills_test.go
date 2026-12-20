@@ -47,7 +47,7 @@ func (s *specSpy) StartTurn(spec cliworker.TurnSpec) (Turn, bool, error) {
 
 func (e *turnEnv) withSkills(texts map[int64]string) (*skillSource, *specSpy) {
 	src := &skillSource{text: texts}
-	e.svc.SetSkillIndex(src.index)
+	e.svc.guidance.SetSkillIndex(src.index)
 	spy := &specSpy{Worker: LocalWorker(e.worker)}
 	e.swappable().use(spy)
 	return src, spy
@@ -196,7 +196,7 @@ func TestAnIndexIsNotMarkedToldWhenTheWorkerRefusesTheTurn(t *testing.T) {
 	e.owner.connect(cliworker.Claude)
 	conv := e.conversation(e.owner)
 	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "first"})
-	e.svc.skillIndex = func(context.Context, int64, int64, int64) string { return indexTwo }
+	e.svc.guidance.SetSkillIndex(func(context.Context, int64, int64, int64) string { return indexTwo })
 	sw := e.swappable()
 	sw.use(startOutage{LocalWorker(e.worker)})
 	if code, _, _ := e.post(conv, "/cli/turn", turnBody{Turn: "t2", CLI: "claude", Model: "default", Prompt: "second"}); code == 200 {
@@ -259,7 +259,7 @@ func TestAResumedSessionIsToldAgainWhenItNeverReportedItself(t *testing.T) {
 	e.owner.connect(cliworker.Claude)
 	conv := e.conversation(e.owner)
 	e.turn(conv, turnBody{Turn: "t1", CLI: "claude", Model: "default", Prompt: "first"})
-	e.svc.skillIndex = func(context.Context, int64, int64, int64) string { return indexTwo }
+	e.svc.guidance.SetSkillIndex(func(context.Context, int64, int64, int64) string { return indexTwo })
 	sw := e.swappable()
 	sw.use(mute{LocalWorker(e.worker)})
 	e.post(conv, "/cli/turn", turnBody{Turn: "t2", CLI: "claude", Model: "default", Prompt: "second"})

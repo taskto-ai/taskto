@@ -3,6 +3,7 @@ package agentprofiles
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -22,6 +23,27 @@ func CheckSelection(ctx context.Context, db *sql.DB, workspace, user, profile in
 	}
 	defer func() { _ = tx.Rollback() }()
 	return checkSelection(ctx, tx, workspace, user, profile)
+}
+
+func DraftSkillIDs(ctx context.Context, db *sql.DB, workspace, user, profile int64) ([]int64, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := checkSelection(ctx, tx, workspace, user, profile); err != nil {
+		return nil, err
+	}
+	var mode, raw string
+	if err := tx.QueryRowContext(ctx, `SELECT p.skills_mode, `+skillIDs+` FROM agent_profiles p WHERE p.id=?`, profile).Scan(&mode, &raw); err != nil {
+		return nil, err
+	}
+	if mode == "all" {
+		return nil, nil
+	}
+	var ids []int64
+	err = json.Unmarshal([]byte(raw), &ids)
+	return ids, err
 }
 
 func checkSelection(ctx context.Context, tx *sql.Tx, workspace, user, profile int64) error {

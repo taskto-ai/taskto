@@ -149,6 +149,7 @@ export const AUDIT_ACTIONS = [
   'managed_oauth_credential_set',
   'managed_oauth_credential_cleared',
   'two_factor_cleared',
+  'two_factor_requirement_changed',
 ] as const
 
 export const AUDIT_TARGETS = [
@@ -239,6 +240,7 @@ export const AUDIT_DETAILS = [
   'enabled',
   'engine',
   'expires',
+  'required',
   'read_conversations',
   'fields',
   'folder',
