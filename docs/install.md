@@ -1668,6 +1668,11 @@ schedule before the operator needs this, because with none the purge waits (the 
 the moment it starts, the cancel is refused. A hold placed while it runs stops it before its next batch, and it resumes by
 itself when the hold is released. Its steps outside the database (the agent runtime's copies of the conversations and the
 providers file the agent reads) are retried until they succeed, and a runtime that is down delays them and not the purge.
+A turn running on a member's paired computer, or a child turn not yet aborted, keeps the purge waiting (`cleanups_pending`)
+until the computer confirms it stopped or the abort is sent. If a computer never comes back, ask its owner to remove it (unpair it) in
+Settings → Computers: the purge then stops waiting for it (the server can't stop a process still running there; the
+computer's credential is revoked). The CLI's own session files in the members' CLI homes are not removed, as when a
+conversation is deleted.
 While the request is pending, SCIM, the directory pull, the organization's admins' membership writes and an app's scheduled
 actions stop for that workspace, so nothing new accumulates in it. Members' accounts are never deleted by it (a person with no workspace left is left to the
 account rules), and the workspace the server was set up with can't be purged. The request, the cancel and the end are audited

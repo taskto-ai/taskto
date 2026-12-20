@@ -83,9 +83,12 @@ func cascadeFrom(roots []string, keys []foreignKey) map[string]bool {
 	return reached
 }
 
+var ownedKeys = []string{"workspace_id", "space_id", "conversation_id", "integration_id", "app_id", "board_id", "collection_id", "scim_group_id", "routine_id"}
+
 var removedByCode = map[string]string{
-	"node_turns":       "the purge deletes a workspace's turns that have ended and been confirmed stopped, and waits for the rest",
-	"purge_anonymized": "the space purge deletes it with the space",
+	"node_turns":          "the purge deletes a workspace's turns that have ended and been confirmed stopped, and waits for the rest",
+	"node_tool_approvals": "the cascade of the turns the purge deletes",
+	"purge_anonymized":    "the space purge deletes it with the space",
 }
 
 var keptOnPurpose = map[string]string{
@@ -98,7 +101,10 @@ func TestEveryTableKeyedByTheWorkspaceIsRemovedByTheCascadeOrByTheCodeOrKeptOnPu
 	fromWorkspace := cascadeFrom([]string{"workspaces"}, keys)
 	for _, table := range w.tables() {
 		columns := w.columns(table)
-		keyed := slices.Contains(columns, "workspace_id") || slices.Contains(columns, "space_id")
+		keyed := false
+		for _, c := range ownedKeys {
+			keyed = keyed || slices.Contains(columns, c)
+		}
 		if !keyed || fromWorkspace[table] {
 			continue
 		}
@@ -275,7 +281,7 @@ func TestWhatWritersAddWhileTheWorkspaceIsSuspendedGoesWithItAndNoAccountDoes(t 
 	if out := w.purge(); out != workspacedeletion.OutcomeMore {
 		t.Fatalf("outcome = %v, a space made by a writer must be purged before the workspace row goes", out)
 	}
-	spaces = w.allSpaces(w.target)
+	spaces = append(spaces, w.allSpaces(w.target)...)
 	if out := w.purge(); out != workspacedeletion.OutcomePurged {
 		t.Fatalf("outcome = %v", out)
 	}
@@ -305,4 +311,198 @@ func TestACountOfWhatEveryPassRemovedIsInTheAuditEvent(t *testing.T) {
 	if details := w.text(`SELECT details FROM audit_events WHERE action = 'workspace_purged'`); !strings.Contains(details, `"conversations":2`) || !strings.Contains(details, `"audit_events":2`) {
 		t.Fatalf("details = %s", details)
 	}
+}
+
+func (w *world) cascadeOnly() []string {
+	w.t.Helper()
+	keys := w.foreignKeys()
+	roots := append([]string{"spaces"}, workspacedeletion.BatchedTables()...)
+	handled := cascadeFrom(roots, keys)
+	var out []string
+	for table := range cascadeFrom([]string{"workspaces"}, keys) {
+		if !handled[table] && table != "workspaces" {
+			out = append(out, table)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+var cascadeOnlyOnPurpose = []string{
+	"agent_policies", "agent_policy_group_models", "cli_accounts", "cli_expiry", "cli_member_modes", "cli_shared_accounts",
+	"cli_switch_queue", "cli_workspace_modes", "conversation_child_aborts", "desks", "dictation_settings", "directory_connections",
+	"dismissed_releases", "gallery_reviews", "gallery_votes", "home_built_ins", "integration_connection_tokens",
+	"integration_connections", "integration_cursors", "integration_mailbox_refusals", "integration_secrets", "integrations",
+	"invites", "legal_hold_releases", "legal_holds", "memberships", "node_workspaces", "notification_email_prefs",
+	"notification_email_settings", "organization_workspaces", "personal_keys", "provider_accounts", "provider_listed_models",
+	"routines", "scim_group_members", "scim_group_roles", "scim_groups", "scim_role_grants", "scim_role_holds", "scim_tokens",
+	"search_settings", "setup_checklist_dismissed", "setup_checklist_skipped", "space_deletions", "speech_settings",
+	"usage_invoices", "usage_price_versions", "usage_prices", "workspace_key_users", "workspace_keys",
+}
+
+func TestOnlyTablesOfTheSizeOfAConfigurationAreLeftForTheFinalCascade(t *testing.T) {
+	w := newWorld(t, options{})
+	got := w.cascadeOnly()
+	for _, table := range got {
+		if !slices.Contains(cascadeOnlyOnPurpose, table) {
+			t.Errorf("%s is removed only by the workspace row's cascade: batch it in the purge if it can grow with use, or list it as small", table)
+		}
+	}
+	for _, table := range cascadeOnlyOnPurpose {
+		if !slices.Contains(got, table) {
+			t.Errorf("%s is listed as left to the cascade but it is not", table)
+		}
+	}
+}
+
+func TestEveryBatchedTableIsEmptyForTheWorkspaceBeforeItsRowIsDeleted(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	type check struct{ table, from, where string }
+	checks := []check{
+		{"conversations", "conversations", "workspace_id = ?1"},
+		{"email_deliveries", "email_deliveries", "notification_id IN (SELECT id FROM notifications WHERE workspace_id = ?1)"},
+		{"push_deliveries", "push_deliveries", "notification_id IN (SELECT id FROM notifications WHERE workspace_id = ?1)"},
+		{"notifications", "notifications", "workspace_id = ?1"},
+		{"agent_usage_daily", "agent_usage_daily", "workspace_id = ?1"},
+		{"agent_activity_daily", "agent_activity_daily", "workspace_id = ?1"},
+		{"routine_runs", "routine_runs", "routine_id IN (SELECT id FROM routines WHERE workspace_id = ?1)"},
+		{"routine_agent_calls", "routine_agent_calls", "routine_id IN (SELECT id FROM routines WHERE workspace_id = ?1)"},
+		{"scim_users", "scim_users", "workspace_id = ?1"},
+		{"access_tokens", "access_tokens", "workspace_id = ?1"},
+		{"usage_budget_reservations", "usage_budget_reservations", "workspace_id = ?1"},
+		{"usage_budget_alerts", "usage_budget_alerts", "workspace_id = ?1"},
+		{"usage_budgets", "usage_budgets", "workspace_id = ?1"},
+		{"usage_group_budgets", "usage_group_budgets", "workspace_id = ?1"},
+		{"integration_events", "integration_events", "integration_id IN (SELECT id FROM integrations WHERE workspace_id = ?1)"},
+		{"integration_messages", "integration_messages", "integration_id IN (SELECT id FROM integrations WHERE workspace_id = ?1)"},
+		{"audit_events", "audit_events", "workspace_id = ?1"},
+	}
+	queries := map[string]string{}
+	for _, c := range checks {
+		queries[c.table] = "SELECT count(*) FROM " + c.from + " WHERE " + c.where
+	}
+	for _, table := range workspacedeletion.BatchedTables() {
+		if queries[table] == "" {
+			t.Fatalf("batched table %s has no check here", table)
+		}
+	}
+	if len(queries) != len(workspacedeletion.BatchedTables()) {
+		t.Fatalf("%d checks for %d batched tables", len(queries), len(workspacedeletion.BatchedTables()))
+	}
+	before := map[string]int64{}
+	for table, q := range queries {
+		before[table] = w.scalar(q, w.other)
+		if table != "integration_events" && table != "integration_messages" && table != "audit_events" && w.scalar(q, w.target) == 0 {
+			t.Fatalf("%s has no row to remove: the test proves nothing", table)
+		}
+	}
+	checked := false
+	w.hooks.afterFiles = func() {
+		w.hooks.afterFiles = nil
+		checked = true
+		for table, q := range queries {
+			if n := w.scalar(q, w.target); n != 0 {
+				t.Errorf("%d rows of %s are left for the final delete", n, table)
+			}
+			if w.scalar(q, w.other) != before[table] {
+				t.Errorf("%s of the other workspace changed", table)
+			}
+		}
+	}
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if !checked {
+		t.Fatal("the check never ran")
+	}
+}
+
+func (w *world) childAbort(workspace int64) {
+	w.t.Helper()
+	w.exec(`INSERT INTO conversation_child_aborts (child_id, owner_id, workspace_id, agent_id, submission, generation, folder) VALUES (1, ?, ?, 1, 1, 1, 'f')`, w.bob, workspace)
+}
+
+func TestAChildTurnStillToBeAbortedKeepsTheWorkspaceUntilItIsAborted(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.childAbort(w.target)
+	out, err := w.purger.Purge(context.Background(), w.deletion)
+	if err != nil || out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedCleanupsPending {
+		t.Fatalf("outcome %v, err %v, blocked %q", out, err, w.blocked())
+	}
+	if w.scalar(`SELECT count(*) FROM workspaces WHERE id = ?`, w.target) != 1 || w.scalar(`SELECT count(*) FROM conversation_child_aborts WHERE workspace_id = ?`, w.target) != 1 {
+		t.Fatal("the workspace or the abort went before the child was stopped")
+	}
+	if _, err := os.Stat(filepath.Join(w.dir, "workspaces", fmt.Sprint(w.target))); errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the workspace's files went before the child was stopped")
+	}
+	w.exec(`DELETE FROM conversation_child_aborts WHERE workspace_id = ?`, w.target)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	w.assertGone()
+}
+
+func TestAnAbortOfAnotherWorkspaceDoesNotKeepThePurge(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.childAbort(w.other)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if w.scalar(`SELECT count(*) FROM conversation_child_aborts WHERE workspace_id = ?`, w.other) != 1 {
+		t.Fatal("the other workspace's abort went")
+	}
+}
+
+func TestAConversationMadeAfterItsBatchIsCleanedBeforeTheWorkspaceRowGoes(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.hooks.afterFiles = func() {
+		w.hooks.afterFiles = nil
+		w.exec(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 777, 'late')`, w.target, w.bob)
+	}
+	if out := w.purge(); out != workspacedeletion.OutcomeMore {
+		t.Fatalf("outcome = %v", out)
+	}
+	if w.scalar(`SELECT count(*) FROM workspaces WHERE id = ?`, w.target) != 1 || w.scalar(`SELECT count(*) FROM conversations WHERE agent_id = 777`) != 1 {
+		t.Fatal("the workspace went with a conversation the batch had not cleaned")
+	}
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if got := w.agent.purgedIDs(); !slices.Contains(got, 777) {
+		t.Fatalf("the late conversation was not cleaned in the runtime: %v", got)
+	}
+	w.assertGone()
+}
+
+func TestAComputerThatWasUnpairedNoLongerKeepsThePurge(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.exec(`INSERT INTO nodes (user_id, identity, credential_hash, name, os, version, address, phrase, expires_at)
+		VALUES (?, 'id', x'01', 'n', 'linux', '1', 'a', 'p', 0)`, w.alice)
+	node := w.scalar(`SELECT id FROM nodes`)
+	w.exec(`DROP TRIGGER node_turns_admit`)
+	w.exec(`DROP TRIGGER node_turns_pin`)
+	w.exec(`INSERT INTO node_turns (execution, turn_id, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot, started_at, deadline_at, tools_nonce)
+		VALUES ('t1', 't1', ?, ?, ?, 1, 1, 1, 'claude', 1, 1, 100000, 'nonce-nonce-nonce-nonce')`, node, w.alice, w.target)
+	out, err := w.purger.Purge(context.Background(), w.deletion)
+	if err != nil || out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedCleanupsPending {
+		t.Fatalf("outcome %v, err %v, blocked %q", out, err, w.blocked())
+	}
+	w.exec(`UPDATE nodes SET removed_at = ? WHERE id = ?`, w.now.UnixMilli(), node)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("after the computer was unpaired: %v", out)
+	}
+	if w.scalar(`SELECT count(*) FROM node_turns WHERE workspace_id = ?`, w.target) != 0 {
+		t.Fatal("a turn of the workspace is left")
+	}
+	w.assertGone()
 }

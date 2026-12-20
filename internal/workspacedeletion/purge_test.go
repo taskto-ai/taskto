@@ -305,7 +305,18 @@ func (w *world) workspaceRows(ws, agentBase int64) {
 	w.exec(`INSERT INTO cli_workspace_modes (workspace_id, default_mode) VALUES (?, 'own')`, ws)
 	w.exec(`INSERT INTO desks (user_id, workspace_id, layout) VALUES (?, ?, '{}')`, w.bob, ws)
 	w.exec(`INSERT INTO access_tokens (user_id, workspace_id, name, token_hash) VALUES (?, ?, 'laptop', ?)`, w.bob, ws, fmt.Sprintf("token-%d", ws))
-	w.exec(`INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, notify) VALUES (?, ?, 'Daily', 'Do it', '{}', 'always')`, ws, w.bob)
+	routine := w.scalar(`INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, notify) VALUES (?, ?, 'Daily', 'Do it', '{}', 'always') RETURNING id`, ws, w.bob)
+	w.exec(`INSERT INTO routine_runs (routine_id, occurrence, state) VALUES (?, ?, 'done')`, routine, fmt.Sprintf("occ-%d", ws))
+	w.exec(`INSERT INTO routine_agent_calls (routine_id, run_id, at) VALUES (?, ?, '2026-12-01T00:00:00.000Z')`, routine, ws)
+	w.exec(`INSERT INTO scim_users (workspace_id, user_id, issuer, external_id) VALUES (?, ?, 'https://idp.example.test', ?)`, ws, w.bob, fmt.Sprintf("ext-%d", ws))
+	w.exec(`INSERT INTO usage_budgets (workspace_id, user_id, cap_micro) VALUES (?, ?, 5), (?, NULL, 9)`, ws, w.bob, ws)
+	w.exec(`INSERT INTO usage_budget_alerts (workspace_id, user_id, month, threshold) VALUES (?, ?, '2026-12', 80)`, ws, w.bob)
+	w.exec(`INSERT INTO usage_budget_reservations (workspace_id, user_id, amount, expires_at) VALUES (?, ?, 1, '2027-01-01T00:00:00.000Z')`, ws, w.bob)
+	w.exec(`INSERT INTO usage_group_budgets (group_id, workspace_id, cap_micro) SELECT id, workspace_id, 3 FROM scim_groups WHERE workspace_id = ?`, ws)
+	session := w.scalar(`INSERT INTO sessions (token_hash, public_id, user_id, expires_at) VALUES (?, ?, ?, '2027-01-01T00:00:00.000Z') RETURNING id`, fmt.Sprintf("session-%d", ws), fmt.Sprintf("public-%d", ws), w.bob)
+	subscription := w.scalar(`INSERT INTO push_subscriptions (user_id, session_id, endpoint, p256dh, auth_sealed) VALUES (?, ?, ?, x'01', x'01') RETURNING id`, w.bob, session, fmt.Sprintf("https://push.example.test/%d", ws))
+	w.exec(`INSERT INTO email_deliveries (notification_id, next_attempt_at, updated_at) SELECT id, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z' FROM notifications WHERE workspace_id = ?`, ws)
+	w.exec(`INSERT INTO push_deliveries (notification_id, subscription_id, next_attempt_at, updated_at) SELECT id, ?, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z' FROM notifications WHERE workspace_id = ?`, subscription, ws)
 }
 
 func (w *world) files(space int64) {

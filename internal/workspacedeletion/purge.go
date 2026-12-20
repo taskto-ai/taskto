@@ -57,6 +57,7 @@ var (
 	errNotPurging = errors.New("the deletion is no longer purging")
 	errSetup      = errors.New("the setup workspace is never purged")
 	errSpaces     = errors.New("a space of the workspace is still there")
+	errLate       = errors.New("a conversation of the workspace was made after its batch")
 )
 
 type Cleanups interface {
@@ -300,8 +301,7 @@ func (p *Purger) run(ctx context.Context, t purgeRow) (Outcome, error) {
 	if more {
 		return OutcomeMore, nil
 	}
-	p.runCleanups(ctx, t)
-	if open, err := p.turnsOpen(ctx, t, guard); err != nil {
+	if open, err := p.outsideWorkOpen(ctx, t, guard); err != nil {
 		return p.stopped(ctx, t, err)
 	} else if open {
 		return OutcomeBlocked, p.block(ctx, t.id, BlockedCleanupsPending)
@@ -323,7 +323,7 @@ func (p *Purger) stopped(ctx context.Context, t purgeRow, err error) (Outcome, e
 		return OutcomeEnded, nil
 	case errors.Is(err, errHeld):
 		return OutcomeBlocked, p.block(ctx, t.id, BlockedLegalHold)
-	case errors.Is(err, errSpaces):
+	case errors.Is(err, errSpaces), errors.Is(err, errLate):
 		return OutcomeMore, nil
 	case errors.Is(err, errSetup):
 		return OutcomeBlocked, p.block(ctx, t.id, BlockedSetupWorkspace)
@@ -396,20 +396,38 @@ type batchStep struct {
 	statements []string
 }
 
+const conversationCleanups = `INSERT INTO purge_cleanups (user_id, kind, target, created_at)
+	SELECT owner_id, 'agent_conversation', CAST(agent_id AS TEXT), @now FROM conversations`
+
 func deleteWhere(table, where string) string {
 	return `DELETE FROM ` + table + ` WHERE rowid IN (SELECT rowid FROM ` + table + ` WHERE ` + where + ` LIMIT @limit)`
 }
 
+func deleteByKey(table, key, where string) string {
+	return `DELETE FROM ` + table + ` WHERE (` + key + `) IN (SELECT ` + key + ` FROM ` + table + ` WHERE ` + where + ` LIMIT @limit)`
+}
+
+const inWorkspaceNotifications = "notification_id IN (SELECT id FROM notifications WHERE workspace_id = @workspace)"
+
 var batches = []batchStep{
 	{"conversations", []string{
-		`INSERT INTO purge_cleanups (user_id, kind, target, created_at)
-			SELECT owner_id, 'agent_conversation', CAST(agent_id AS TEXT), @now FROM conversations
-			WHERE id IN (SELECT id FROM conversations WHERE workspace_id = @workspace ORDER BY id LIMIT @limit)
+		conversationCleanups + ` WHERE id IN (SELECT id FROM conversations WHERE workspace_id = @workspace ORDER BY id LIMIT @limit)
 			ON CONFLICT (kind, target) DO NOTHING`,
 		`DELETE FROM conversations WHERE id IN (SELECT id FROM conversations WHERE workspace_id = @workspace ORDER BY id LIMIT @limit)`,
 	}},
+	{"email_deliveries", []string{deleteWhere("email_deliveries", inWorkspaceNotifications)}},
+	{"push_deliveries", []string{deleteWhere("push_deliveries", inWorkspaceNotifications)}},
 	{"notifications", []string{deleteWhere("notifications", "workspace_id = @workspace")}},
 	{"agent_usage_daily", []string{deleteWhere("agent_usage_daily", "workspace_id = @workspace")}},
+	{"agent_activity_daily", []string{deleteByKey("agent_activity_daily", "user_id, workspace_id, day, kind, name", "workspace_id = @workspace")}},
+	{"routine_runs", []string{deleteWhere("routine_runs", "routine_id IN (SELECT id FROM routines WHERE workspace_id = @workspace)")}},
+	{"routine_agent_calls", []string{deleteWhere("routine_agent_calls", "routine_id IN (SELECT id FROM routines WHERE workspace_id = @workspace)")}},
+	{"scim_users", []string{deleteWhere("scim_users", "workspace_id = @workspace")}},
+	{"access_tokens", []string{deleteWhere("access_tokens", "workspace_id = @workspace")}},
+	{"usage_budget_reservations", []string{deleteWhere("usage_budget_reservations", "workspace_id = @workspace")}},
+	{"usage_budget_alerts", []string{deleteByKey("usage_budget_alerts", "workspace_id, user_id, month, threshold", "workspace_id = @workspace")}},
+	{"usage_budgets", []string{deleteWhere("usage_budgets", "workspace_id = @workspace")}},
+	{"usage_group_budgets", []string{deleteWhere("usage_group_budgets", "workspace_id = @workspace")}},
 	{"integration_events", []string{deleteWhere("integration_events", "integration_id IN (SELECT id FROM integrations WHERE workspace_id = @workspace)")}},
 	{"integration_messages", []string{deleteWhere("integration_messages", "integration_id IN (SELECT id FROM integrations WHERE workspace_id = @workspace)")}},
 	{"audit_events", []string{deleteWhere("audit_events", "workspace_id = @workspace")}},
@@ -470,17 +488,19 @@ func (p *Purger) runCleanups(ctx context.Context, t purgeRow) {
 	}
 }
 
-func (p *Purger) turnsOpen(ctx context.Context, t purgeRow, guard spacedeletion.Guard) (bool, error) {
+func (p *Purger) outsideWorkOpen(ctx context.Context, t purgeRow, guard spacedeletion.Guard) (bool, error) {
 	var open bool
 	err := p.write(ctx, func(tx *sql.Tx) error {
 		if err := guard(ctx, tx); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM node_turns WHERE workspace_id = ? AND ended_at IS NOT NULL
-			AND (stop_confirmed_at IS NOT NULL OR (end_kind = 'done' AND start_unknown = 0))`, t.workspace); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM node_turns WHERE workspace_id = ? AND (
+			(ended_at IS NOT NULL AND (stop_confirmed_at IS NOT NULL OR (end_kind = 'done' AND start_unknown = 0)))
+			OR node_id IN (SELECT id FROM nodes WHERE removed_at IS NOT NULL))`, t.workspace); err != nil {
 			return err
 		}
-		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM node_turns WHERE workspace_id = ?)`, t.workspace).Scan(&open)
+		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM node_turns WHERE workspace_id = ?)
+			OR EXISTS (SELECT 1 FROM conversation_child_aborts WHERE workspace_id = ?)`, t.workspace, t.workspace).Scan(&open)
 	})
 	return open, err
 }
@@ -618,6 +638,13 @@ func (p *Purger) finish(ctx context.Context, t purgeRow) error {
 		}
 		if remain {
 			return errSpaces
+		}
+		var late bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations WHERE workspace_id = ?)`, t.workspace).Scan(&late); err != nil {
+			return err
+		}
+		if late {
+			return errLate
 		}
 		details := audit.Details{}
 		for _, c := range counted {
