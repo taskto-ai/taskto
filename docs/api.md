@@ -8724,7 +8724,7 @@ parameter, on choosing a model, on every message sent to a conversation, and whe
 an app, a child conversation or an assistant starts a turn
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
 read refuses. The denied spaces are enforced in the tools that take one space
-(`403` `agent_space_denied`, see below), in an app's `run_agent` turns, in the skills the agent is given and in a CLI turn's working folder, which leaves them out, and not yet elsewhere.
+(`403` `agent_space_denied`, see below), in an app's `run_agent` turns, in the skills the agent is given, in a CLI turn's working folder and in the lists and searches across spaces, which leave a denied space out with no error, and not yet elsewhere.
 A [directory group](#agent-policy-groups) can hold a model list of its own, which only narrows the
 workspace's.
 
@@ -8848,7 +8848,10 @@ What the policy refuses when an agent acts is answered with these codes, each tr
 - `403` `agent_space_denied`: a tool call that names a shared space the policy denies, after the caller's access to it has been
   checked (a space the caller can't read is `404`), through the same surfaces. The reply carries no space id or name. The call runs
   and writes nothing, and the refusal is counted as `space_denied` in [agent activity](#agent-activity). A person's own space and
-  the web app's own routes are never refused by it. The same refusal fails an app's `run_agent` entry ([Agent turns](#agent-turns)).
+  the web app's own routes are never refused by it. `list_spaces` and `search_docs`, `search_cards` and `search_records` without a
+  `space_id` don't refuse: they leave a denied space out of the list or the search (no item, total, next page or pending work of it),
+  counting one `space_denied` for the call when they left one out, and `500` when the policy can't be read.
+  The same refusal fails an app's `run_agent` entry ([Agent turns](#agent-turns)).
   The skills of a denied space are left out of the agent's index, `list_skills` and `read_skill` (a list, so no refusal is counted
   and `read_skill` answers `404` `skill_not_found`), while the Skills routes for people still list them.
 - `403` `agent_allow_all_denied`: `PATCH …/conversations/{conversation}` with `"cli_permissions": "allow_all"` in a workspace
