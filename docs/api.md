@@ -312,6 +312,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `app_agent_timed_out` | — | The agent turn exceeded 30 minutes and was stopped. |
 | `app_agent_no_reply` | — | The agent turn ended unsuccessfully or without a reply. |
 | `app_agent_no_consent` | — | A failed `run_agent` entry: the person who ran the action has no consent for this app, or the model it names isn't one they may use now (the provider was removed or isn't theirs any more). Nothing was sent to a model; they grant the consent again, then retry ([Agent turns](#agent-turns)). |
+| `agent_space_denied` | — | A failed `run_agent` entry: the workspace's agent policy denies the app's space, when the entry is admitted or when its reply is to be written. Nothing was sent or written, and the refusal is counted as `space_denied` in [agent activity](#agent-activity); retry once the policy allows the space ([Agent turns](#agent-turns)). |
 | `app_agent_daily_limit` | — | A waiting `run_agent` entry (not a failure): the person has started 50 agent turns in the last 24 hours, or has 3 running; it runs when a place frees up (params: `per_day`, `at_once`). |
 | `app_agent_unavailable` | — | A waiting `run_agent` entry (not a failure): the server's agent runtime is off or not answering; it runs when it is back. |
 | `app_row_not_found` | 422 | The action names a row the app doesn't have (any more), or one the caller may not change. |
@@ -5847,7 +5848,11 @@ the limits again when it resumes); an entry over a limit stays pending and tries
 again when a place is free (`app_agent_daily_limit`), and when the agent runtime is off or down it
 stays pending too (`app_agent_unavailable`), without using its tries. A person who lost the app or
 the space gets `app_effect_app_access` and nothing is sent; a disabled account is held, as for every
-kind.
+kind. An app whose space the workspace's [agent policy](agent-policy.md#what-is-enforced) denies
+fails its entry with `agent_space_denied` and sends nothing, before the consent and the limits are
+read, and a reply whose space is denied by the time it is to be written is not written; a retry after
+the policy allows the space runs the turn, or writes the reply of the turn already started. A policy
+that can't be read, or none, sends nothing.
 
 #### Payment links
 
@@ -8695,7 +8700,7 @@ parameter, on choosing a model, on every message sent to a conversation, and whe
 an app, a child conversation or an assistant starts a turn
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
 read refuses. The denied spaces are enforced in the tools that take one space
-(`403` `agent_space_denied`, see below) and in a CLI turn's working folder, which leaves them out, and not yet elsewhere.
+(`403` `agent_space_denied`, see below), in an app's `run_agent` turns, in the skills the agent is given and in a CLI turn's working folder, which leaves them out, and not yet elsewhere.
 A [directory group](#agent-policy-groups) can hold a model list of its own, which only narrows the
 workspace's.
 
@@ -8816,7 +8821,9 @@ What the policy refuses when an agent acts is answered with these codes, each tr
 - `403` `agent_space_denied`: a tool call that names a shared space the policy denies, after the caller's access to it has been
   checked (a space the caller can't read is `404`), through the same surfaces. The reply carries no space id or name. The call runs
   and writes nothing, and the refusal is counted as `space_denied` in [agent activity](#agent-activity). A person's own space and
-  the web app's own routes are never refused by it.
+  the web app's own routes are never refused by it. The same refusal fails an app's `run_agent` entry ([Agent turns](#agent-turns)).
+  The skills of a denied space are left out of the agent's index, `list_skills` and `read_skill` (a list, so no refusal is counted
+  and `read_skill` answers `404` `skill_not_found`), while the Skills routes for people still list them.
 - `403` `agent_allow_all_denied`: `PATCH …/conversations/{conversation}` with `"cli_permissions": "allow_all"` in a workspace
   whose `allow_all` is `never`.
 - `agent_antigravity_denied` (no HTTP status): not an HTTP status but the `code` of a notice event of a CLI turn, since Antigravity can run

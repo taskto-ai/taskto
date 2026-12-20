@@ -282,8 +282,9 @@ then every hour, in small batches. The default is **365 days**. The operator set
 | `-audit-retention` | `TASKTO_AUDIT_RETENTION` | `audit_retention` | `365` |
 
 A number of days from 1 to 36500, or `off` to stop deleting events by age. (`off` doesn't keep
-the events of a workspace that is deleted: they go with it.) Backups contain the log like the rest of
-the database.
+the events of a workspace that is deleted: they go with it, by the schema's cascade; no code deletes a
+workspace today.) Backups contain the log like the rest of the database. What the server keeps in its
+other tables, and how each is deleted, is in [data-retention.md](data-retention.md).
 
 The server's operator can also change it on the Server screen or through the server settings API, unless the host pins it, and it applies without
 a restart. A change that makes it **shorter** (`off` is the longest) removes events at the next sweep, so

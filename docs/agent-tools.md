@@ -175,6 +175,7 @@ the server.
 A tool that takes one space (`space_id`, or an app or card of that space) is refused with `403 agent_space_denied` when the
 workspace's agent policy denies that shared space, after the person's own access to it has been checked: a space they can't
 read is still `404`. The refusal runs and writes nothing and names no space ([agent-policy.md](agent-policy.md#what-is-enforced)).
+`list_skills` and `read_skill` leave out the skills of a denied space instead of refusing.
 
 ### Building a public form
 
