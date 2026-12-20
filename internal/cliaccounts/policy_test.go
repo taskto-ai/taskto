@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -349,4 +350,55 @@ func TestADeniedClassAsksNoApprovalOnAComputer(t *testing.T) {
 	c.svc.SetPolicy(policy)
 	policytest.Put(t, policy, c.ws, c.owner.id, nil, "owner_may")
 	c.ask(admit, call)
+}
+
+func TestOfferedCLIModelsFollowThePolicyOfThePersonsAccounts(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Claude)
+	ctx := context.Background()
+	all := cliChoices(cliworker.Claude, cliworker.Codex)
+
+	got, err := e.svc.PermitChoices(ctx, e.ws, e.owner.id, all)
+	if err != nil || !slices.Equal(providerIDs(got), []string{"cli-claude", "cli-codex"}) {
+		t.Fatalf("with no policy: %v, %v", providerIDs(got), err)
+	}
+
+	e.policy(e.ws, denyPersonalLogins)
+	got, err = e.svc.PermitChoices(ctx, e.ws, e.owner.id, all)
+	if err != nil || !slices.Equal(providerIDs(got), []string{"cli-codex"}) {
+		t.Fatalf("with personal logins denied: %v, %v: the connected personal login is hidden and a CLI the person has not connected stays to be set up", providerIDs(got), err)
+	}
+	if n := policytest.AllDenials(t, e.db); n != 0 {
+		t.Fatalf("listing recorded %d denials", n)
+	}
+
+	e.policy(e.ws, allowModels("cli-codex/default"))
+	got, err = e.svc.PermitChoices(ctx, e.ws, e.owner.id, all)
+	if err != nil || !slices.Equal(providerIDs(got), []string{"cli-codex"}) {
+		t.Fatalf("with one model allowed: %v, %v", providerIDs(got), err)
+	}
+}
+
+func TestAnotherWorkspacesPolicyNeverFiltersTheOfferedCLIModels(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Claude)
+	other := e.secondWorkspace(e.owner)
+	if _, err := e.db.Exec(`UPDATE memberships SET role = 'admin' WHERE workspace_id = ? AND user_id = ?`, other, e.owner.id); err != nil {
+		t.Fatal(err)
+	}
+	e.policy(other, denyPersonalLogins)
+	got, err := e.svc.PermitChoices(context.Background(), e.ws, e.owner.id, cliChoices(cliworker.Claude))
+	if err != nil || !slices.Equal(providerIDs(got), []string{"cli-claude"}) {
+		t.Fatalf("offered %v, %v", providerIDs(got), err)
+	}
+}
+
+func TestAnUnreadablePolicyFailsTheOfferedCLIModels(t *testing.T) {
+	e := newTurnEnv(t)
+	e.owner.connect(cliworker.Claude)
+	e.svc.SetPolicy(policytest.Failing{})
+	got, err := e.svc.PermitChoices(context.Background(), e.ws, e.owner.id, cliChoices(cliworker.Claude))
+	if err == nil || got != nil {
+		t.Fatalf("offered %v, %v", providerIDs(got), err)
+	}
 }

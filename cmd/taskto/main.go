@@ -517,6 +517,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	cliAccounts.SetModelCatalog(providerSvc)
 	convs.SetContinueModels(runnableModels(providerSvc, cliAccounts))
 	providerSvc.SetReadiness(cliAccounts.Readiness)
+	offered := offeredModels(policy, cliAccounts)
+	providerSvc.SetFilter(offered)
+	convs.SetModelFilter(offered)
 	if err := convs.EnableSettling(scheduler); err != nil {
 		return err
 	}
@@ -749,6 +752,16 @@ func runnableModels(p *providers.Service, cli *cliaccounts.Service) conversation
 			return nil, err
 		}
 		return cli.RunnableChoices(ctx, pr, all, stop)
+	}
+}
+
+func offeredModels(policy agentpolicy.Admitter, cli *cliaccounts.Service) providers.Filter {
+	return func(ctx context.Context, workspace, user int64, choices []providers.Choice) ([]providers.Choice, error) {
+		allowed, err := agentpolicy.PermitChoices(ctx, policy, workspace, choices)
+		if err != nil {
+			return nil, err
+		}
+		return cli.PermitChoices(ctx, workspace, user, allowed)
 	}
 }
 
