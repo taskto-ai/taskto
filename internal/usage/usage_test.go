@@ -245,7 +245,7 @@ func TestThePruneCutoffIsAUTCDayWhateverTheZoneOfNow(t *testing.T) {
 			}
 			workspace, _ := res.LastInsertId()
 			one := user(t, d, "one@example.test")
-			cutoff := clock.UTC().AddDate(0, 0, -retentionDays)
+			cutoff := clock.UTC().AddDate(0, 0, -RetentionDays)
 			days := []time.Time{cutoff.AddDate(0, 0, -1), cutoff}
 			for _, day := range days {
 				at := time.Date(day.Year(), day.Month(), day.Day(), 12, 0, 0, 0, time.UTC)

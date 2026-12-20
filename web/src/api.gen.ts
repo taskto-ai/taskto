@@ -2963,6 +2963,27 @@ export type UsageEstimate = {
   unpriced: UsagepricesUnpricedGroup[]
 }
 
+export type UsageInvoiceReport = {
+  currency: string
+  from: string
+  to: string
+  rows: UsageInvoiceRow[]
+}
+
+export type UsageInvoiceRow = {
+  month: string
+  engine: string
+  invoice: UsageinvoicesFigure | null
+  estimated_cost: string
+  lower_bound: boolean
+  difference: string | null
+  currency_mismatch: boolean
+  priced_turns: number
+  unpriced_turns: number
+  default_priced_turns: number
+  unknown_funding_turns: number
+}
+
 export type UsagePrices = {
   version: number
   currency: string
@@ -2978,6 +2999,12 @@ export type UsagePricesChange = {
   currency: string
   effective_from: string
   prices: UsagepricesPrice[]
+}
+
+export type UsageinvoicesFigure = {
+  amount: string
+  currency: string
+  updated_at: string
 }
 
 export type UsagepricesDefaultPrices = {
