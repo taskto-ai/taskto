@@ -437,6 +437,48 @@ func TestFolderSkillApprovalsAreListedAndRevokedByTheirOwnerAlone(t *testing.T) 
 	s.refused(s.bob.cookie, http.MethodDelete, one, nil, http.StatusNotFound, "skill_not_found")
 }
 
+func TestAvailableSkillsForADraftAgent(t *testing.T) {
+	s, _ := assistantStack(t)
+	team := s.makeSkill(s.bob.cookie, s.spaceSkills(s.one, s.team, ""), "team-way")
+	s.makeSkill(s.alice.cookie, s.workspaceSkills(s.one, ""), "house-style")
+	draft := agentDraft("writer")
+	draft["skills_mode"], draft["skill_ids"] = "selected", []int64{team}
+	code, profile := s.browser(s.bob.cookie, "POST", personalAgents(s.one), draft)
+	if code != 201 {
+		t.Fatalf("profile: %d %v", code, profile)
+	}
+	path := fmt.Sprintf("%s?agent=%d", s.mySkills(s.one, "/available"), id(profile["id"]))
+	if got := s.skillNames(s.bob.cookie, path); !sameNames(got, "team-way") {
+		t.Fatalf("draft selection: %v", got)
+	}
+	if code, _ := s.browser(s.alice.cookie, "GET", path, nil); code != 404 {
+		t.Fatalf("other member: %d", code)
+	}
+	if code, _ := s.browser(s.bob.cookie, "GET", path+"&conversation=1", nil); code != 400 {
+		t.Fatalf("ambiguous request: %d", code)
+	}
+	s.makeSkill(s.bob.cookie, s.mySkills(s.one, ""), "team-way")
+	if got := s.skillNames(s.bob.cookie, path); len(got) != 0 {
+		t.Fatalf("shadowed: %v", got)
+	}
+	target := fmt.Sprintf("%s/%d", personalAgents(s.one), id(profile["id"]))
+	for _, mode := range []string{"all", "selected"} {
+		if code, _ := s.browser(s.bob.cookie, "PATCH", target, map[string]any{"skills_mode": mode, "skill_ids": []int64{}}); code != 200 {
+			t.Fatalf("change to %s: %d", mode, code)
+		}
+		got := s.skillNames(s.bob.cookie, path)
+		if mode == "all" && !sameNames(got, "team-way", "house-style") || mode == "selected" && len(got) != 0 {
+			t.Fatalf("%s: %v", mode, got)
+		}
+	}
+	if code, _ := s.browser(s.bob.cookie, "PATCH", target, map[string]any{"enabled": false}); code != 200 {
+		t.Fatalf("disable: %d", code)
+	}
+	if code, _ := s.browser(s.bob.cookie, "GET", path, nil); code != 404 {
+		t.Fatalf("disabled: %d", code)
+	}
+}
+
 func TestAvailableSkillsUseThePrivateChatsSelection(t *testing.T) {
 	s, _ := assistantStack(t)
 	team := s.makeSkill(s.bob.cookie, s.spaceSkills(s.one, s.team, ""), "team-way")

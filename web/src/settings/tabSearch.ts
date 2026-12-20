@@ -67,6 +67,7 @@ const ALSO_INDEXED: Partial<Record<Tab, { key: Key; params?: Params }[]>> = {
   export: [{ key: 'settings.data.workspace.contents' }],
   spaces: [{ key: 'settings.spaces.privateNote' }],
   connections: [{ key: 'settings.connections.aboutText' }],
+  'agent-profiles': [{ key: 'settings.agents.help' }],
   skills: [{ key: 'settings.skills.intro' }],
   search: [{ key: 'settings.search.sends' }],
   dictation: [{ key: 'settings.dictation.intro', params: { file: GLOSSARY_FILE } }],

@@ -1,0 +1,17 @@
+{
+  "conversations": {
+    "profile": {
+      "new": "New chat",
+      "standard": "Standard assistant",
+      "pick": "Choose an agent",
+      "with": "Choose an agent, currently {title}",
+      "switch": "Choose an agent for a new chat",
+      "switchHelp": "This chat keeps its saved instructions. Your choice opens a new draft.",
+      "stale": "This agent is no longer available. Choose another agent or the standard assistant.",
+      "unavailable": "Agent unavailable",
+      "details": "Saved agent details for {title}",
+      "privacy": "Only you can see these saved instructions. While this chat is shared, the assistant skips this guidance and its skills.",
+      "search": "Search available agents"
+    }
+  }
+}
