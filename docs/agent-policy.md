@@ -332,9 +332,21 @@ be read, the call is refused (nothing is allowed on a guess).
   own routes are not asked: the policy limits agents only. A denied space's generation is
   compared in the same read, so a space that later has a removed space's id is not denied, and
   one workspace's policy never reaches another's. The pre-check of a computer's turn
-  (`KeptOffComputers`) asks access only, so it neither refuses nor counts a policy denial. The
-  searches and lists across every space (`list_spaces`, `search_*` without `space_id`) are not
-  filtered yet.
+  (`KeptOffComputers`) asks access only, so it neither refuses nor counts a policy denial.
+- **Denied spaces in lists and searches.** The tools that look across spaces (`list_spaces`
+  and `search_docs`, `search_cards` and `search_records` without a `space_id`) take the spaces
+  the person reads from `agenttools.Service.readableSpaces` (`internal/agenttools/policy.go`),
+  which leaves out every shared space the policy denies. The denied ids come from one read for
+  the workspace, `agentpolicy.Gate.DeniedSpaces`, with each space's generation compared as
+  `Admit` does, so a list does not ask once per space. A denied space is never ranked, counted,
+  paged to or reported as pending work, and the reply says nothing of it. A call that left out
+  at least one space the person reads is counted as one `space_denied`, never one per space;
+  a call that left nothing out counts nothing. A person's private space ("Mine") is never
+  left out. A policy that can't be read, or a service built with none, refuses the call (`500`)
+  and lists nothing. The web app's own search and space lists don't ask the policy: it limits
+  agents only. `search_conversations` (the owner's own conversations), `list_members` without a
+  `space_id` (the workspace's roster) and the cloud-file tools take no space and are not
+  affected.
 - **Offered lists.** `tools/list` of every MCP server (`/mcp`, `/cli-mcp`, a computer's, an
   assistant's) leaves out the tools of a denied class, so a client does not see what it can't
   call, and a workspace whose policy can't be read lists nothing. The built-in agent (the sidecar)
@@ -421,9 +433,8 @@ only: it reads nothing from the server. The Activity page's own note says where 
 
 ## Not covered yet
 
-- The cross-space lists and searches (`list_spaces`, `search_docs`, `search_cards`,
-  `search_records` without a `space_id`), the CLI's working folder, skills and an app's agent
-  turns, and the web app's editor don't ask the denied spaces yet.
+- The CLI's working folder, skills and an app's agent turns, and the web app's editor don't
+  ask the denied spaces yet.
 - The sidecar's own tool list is not filtered per workspace: a denied tool is refused at the
   call, not hidden from the model.
 - The class says nothing of a CLI's own tools (its shell, file edits and web fetches). They

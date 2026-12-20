@@ -83,6 +83,8 @@ func (Failing) Admit(context.Context, agentpolicy.Request) (agentpolicy.Decision
 
 func (Failing) DeniedToolClasses(context.Context, int64) ([]string, error) { return nil, errUnreadable }
 
+func (Failing) DeniedSpaces(context.Context, int64) ([]int64, error) { return nil, errUnreadable }
+
 func (Failing) CapPermissions(context.Context, int64, string) (string, error) {
 	return agentpolicy.PermissionsAsk, errUnreadable
 }
@@ -96,6 +98,8 @@ func (Allowing) Admit(context.Context, agentpolicy.Request) (agentpolicy.Decisio
 }
 
 func (Allowing) DeniedToolClasses(context.Context, int64) ([]string, error) { return nil, nil }
+
+func (Allowing) DeniedSpaces(context.Context, int64) ([]int64, error) { return nil, nil }
 
 func (Allowing) CapPermissions(_ context.Context, _ int64, chosen string) (string, error) {
 	return chosen, nil

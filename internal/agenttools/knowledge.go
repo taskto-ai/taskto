@@ -43,7 +43,7 @@ func (s *Service) listSpaces(ctx context.Context, c *call, args json.RawMessage)
 	if err := decode(args, &struct{}{}); err != nil {
 		return nil, err
 	}
-	spaces, err := s.o.Access.Readable(ctx, c.User, c.Workspace)
+	spaces, err := s.readableSpaces(ctx, c.Caller)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +110,7 @@ func (s *Service) searchSpaces(ctx context.Context, c *call, args json.RawMessag
 		}
 		return a, limit, []access.Space{sp}, nil
 	}
-	spaces, err := s.o.Access.Readable(ctx, c.User, c.Workspace)
+	spaces, err := s.readableSpaces(ctx, c.Caller)
 	return a, limit, spaces, err
 }
 
