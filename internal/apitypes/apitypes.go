@@ -49,6 +49,7 @@ import (
 	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/whiteboard"
+	"taskto.ai/taskto/internal/workspacedeletion"
 	"taskto.ai/taskto/internal/workspacedirectory"
 )
 
@@ -350,6 +351,7 @@ func Roots() []Root {
 		root[legalholds.List]("LegalHoldList"),
 		root[legalholds.ReleasePreview]("LegalHoldReleasePreview"),
 		root[spacedeletion.Deletion]("SpaceDeletion"),
+		root[workspacedeletion.Deletion]("WorkspaceDeletion"),
 		root[spaceretention.Window]("SpaceRetention"),
 		root[spaceretention.Preview]("SpaceRetentionPreview"),
 		root[uploadscan.Setting]("UploadScanSetting"),

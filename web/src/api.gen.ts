@@ -3323,6 +3323,18 @@ export type Workspace = {
   two_factor_enrolment_required: boolean
 }
 
+export type WorkspaceDeletion = {
+  id: number
+  workspace_id: number
+  workspace_created_at: string
+  state: string
+  requested_at: string
+  requested_by: WorkspacedeletionPerson | null
+  purge_after: string
+  cancelled_at: string | null
+  cancelled_by: WorkspacedeletionPerson | null
+}
+
 export type WorkspaceDirectory = {
   workspaces: WorkspacedirectoryEntry[]
 }
@@ -3338,6 +3350,11 @@ export type WorkspacePublications = {
   available: boolean
   public_form_daily_cap: number
   publications: PublishPublication[]
+}
+
+export type WorkspacedeletionPerson = {
+  id: number
+  name: string
 }
 
 export type WorkspacedirectoryEntry = {

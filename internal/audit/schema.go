@@ -328,6 +328,9 @@ var schemas = map[string]map[string]kind{
 	SpaceDeleted: {"boards": number, "apps": number, "collections": number, "skills": number, "pins": number,
 		"publications": number, "whiteboards": number, "members": number},
 
+	WorkspaceDeletionRequested: {},
+	WorkspaceDeletionCancelled: {},
+
 	UploadScanChanged: {"from": scanModes, "to": scanModes},
 
 	UsageGroupBudgetChanged: {"currency": currencyCode, "cleared": boolean},

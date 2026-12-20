@@ -68,6 +68,7 @@ import (
 	"taskto.ai/taskto/internal/vault"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
+	"taskto.ai/taskto/internal/workspacedeletion"
 	"taskto.ai/taskto/internal/workspacedirectory"
 )
 
@@ -184,6 +185,14 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	activity.Routes(mux, accounts)
 	spaces.Routes(mux)
 	spacedeletion.New(sqlDB, spaces, opts.SpaceDeleteGrace).Routes(mux, accounts)
+	workspaceDeletion := workspacedeletion.New(sqlDB, opts.SpaceDeleteGrace)
+	if opts.Live != nil {
+		workspaceDeletion.OnSuspended(opts.Live.EndSpace)
+	}
+	if opts.Conversations != nil {
+		workspaceDeletion.OnSuspendedWorkspace(opts.Conversations.EndWorkspaceStreams)
+	}
+	workspaceDeletion.Routes(mux, accounts)
 	if opts.Live != nil {
 		opts.Live.UseSessions(accounts.WatchSession)
 		spaces.OnMemberRemoved(opts.Live.EndUserIn)

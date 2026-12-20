@@ -122,7 +122,7 @@ test('a refused request made for an account says whose session ended; one made f
   expect(heard).toEqual([{ user: 5 }, undefined])
 })
 
-test('only a 404 that says the space or the workspace is gone tells the open pages that access was lost', async () => {
+test('only a 404 that says the space or the workspace is gone, or a 403 that says it is suspended, tells the open pages that access was lost', async () => {
   const heard: Event[] = []
   const listen = (e: Event) => heard.push(e)
   window.addEventListener(ACCESS_LOST, listen)
@@ -138,7 +138,10 @@ test('only a 404 that says the space or the workspace is gone tells the open pag
     await refuse(404, 'app_not_found')
     await refuse(403, 'space_not_found')
     await refuse(500, 'workspace_not_found')
+    await refuse(404, 'workspace_suspended')
     expect(heard).toHaveLength(2)
+    await refuse(403, 'workspace_suspended')
+    expect(heard).toHaveLength(3)
   } finally {
     window.removeEventListener(ACCESS_LOST, listen)
   }

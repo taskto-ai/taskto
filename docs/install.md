@@ -1643,6 +1643,25 @@ period keeps the purge from starting; a hold placed while it runs stops it befor
 half removed (archived, and still being purged) until the hold is released, when it resumes by itself. The space is
 in the backup taken before the purge, so a restore of that backup brings it back.
 
+## Deleting a workspace
+
+The server's operator can ask to delete a whole workspace ([API](api.md#deleting-a-workspace)), after typing its name and
+proving their password again (and a two-factor code when it is on). The operator needs no membership in that workspace (Server
+admin lists every workspace), and the workspace the server was set up with can never be deleted. The request **suspends the workspace at once**: its members are
+refused in it (their accounts and their other workspaces are untouched), its access tokens stop working, its live streams
+and conversation streams end, nobody can join it by an invite, its agents (a running turn's tools too), routines, scheduled
+jobs and the apps' effects are held (they wait, and run again if the request is cancelled, as a disabled account's do),
+and its notifications are no longer rendered, pushed or mailed, and nothing but the operator's cancel and a workspace admin's [legal hold](api.md#legal-holds)
+works in it. The grace period is the same as for a shared space: 30 days unless you set `-space-deletion-days`
+(`TASKTO_SPACE_DELETION_DAYS`, `space_deletion_days`, 1 to 365; read at start, so a change needs a restart, and one pending
+request keeps the date it was given). The operator can cancel until the purge starts, which restores the workspace as it
+was. A legal hold in force anywhere in the workspace refuses the request.
+
+This release records the request, suspends the workspace and removes nothing: the purge that deletes the workspace's
+spaces and rows comes in a later release, and will start only after the grace period, never under a legal hold and only
+once a backup that finished after the request has succeeded. The request and the cancel are audited in the setup
+workspace's log, since the deleted workspace's own log goes with it.
+
 ## Backups
 
 `taskto backup` writes a snapshot of the data directory. It runs while the server does:

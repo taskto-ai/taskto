@@ -982,3 +982,57 @@ func TestEffectsOfADisabledUserWaitForTheAccount(t *testing.T) {
 		t.Fatalf("the document after enabling: %v", err)
 	}
 }
+
+func (f *fx) suspendWorkspace() {
+	f.e.t.Helper()
+	f.mustExec(`UPDATE workspaces SET is_setup = 0 WHERE id = ?`, f.ws)
+	f.mustExec(`INSERT INTO workspace_deletions (workspace_id, workspace_created_at, requested_by, requested_at, purge_after)
+		SELECT id, created_at, ?, '2030-01-01T00:00:00.000Z', '2030-01-31T00:00:00.000Z' FROM workspaces WHERE id = ?`, f.owner.id, f.ws)
+}
+
+func (f *fx) cancelSuspension() {
+	f.e.t.Helper()
+	f.mustExec(`UPDATE workspace_deletions SET state = 'cancelled', cancelled_at = '2030-01-02T00:00:00.000Z' WHERE workspace_id = ?`, f.ws)
+}
+
+func (f *fx) mustExec(query string, args ...any) {
+	f.e.t.Helper()
+	if _, err := f.e.db.Exec(query, args...); err != nil {
+		f.e.t.Fatal(err)
+	}
+}
+
+func TestEffectsOfASuspendedWorkspaceWaitUntilItIsCancelled(t *testing.T) {
+	f := newFX(t)
+	f.mustSubmit(f.alice, "op-suspended-1", "East gate", "fail")
+	f.suspendWorkspace()
+	for range 3 * maxAttempts {
+		f.later(backoffMax + holdDelay)
+		f.work()
+	}
+	if n := len(f.cards()); n != 0 {
+		t.Fatalf("%d cards made in a suspended workspace", n)
+	}
+	if n := f.count(`SELECT count(*) FROM app_effects WHERE state = 'pending' AND attempts = 0 AND error_code IS NULL`); n != 3 {
+		t.Fatalf("%d entries are waiting untouched, want 3", n)
+	}
+	if n := f.count(`SELECT count(*) FROM app_effects WHERE state = 'failed'`); n != 0 {
+		t.Fatalf("%d entries failed for good while suspended", n)
+	}
+	if n := f.count(`SELECT count(*) FROM notifications`); n != 0 {
+		t.Fatalf("%d notifications for entries that did not fail", n)
+	}
+
+	f.cancelSuspension()
+	f.later(holdDelay + time.Second)
+	f.work()
+	if n := len(f.cards()); n != 1 {
+		t.Fatalf("%d cards after the cancel, want 1", n)
+	}
+	if n := f.count(`SELECT count(*) FROM app_effects WHERE state = 'done'`); n != 3 {
+		t.Fatalf("%d entries done after the cancel, want 3", n)
+	}
+	if _, err := f.docs.Read(f.ctx(), f.maint, f.east(), ""); err != nil {
+		t.Fatalf("the document after the cancel: %v", err)
+	}
+}

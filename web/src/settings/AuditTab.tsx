@@ -140,6 +140,8 @@ export const AUDIT_ACTIONS = [
   'space_deletion_requested',
   'space_deletion_cancelled',
   'space_deleted',
+  'workspace_deletion_requested',
+  'workspace_deletion_cancelled',
   'directory_connected',
   'directory_disconnected',
   'agent_policy_changed',
