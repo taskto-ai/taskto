@@ -38,6 +38,8 @@
       "security": "Segurança",
       "serverHealth": "Saúde do servidor",
       "passwordSubtab": "Senha e dois fatores",
+      "auditSubtab": "Registro",
+      "legalHolds": "Retenções legais",
       "agentPolicy": "Política do agente",
       "agentActivity": "Atividade do agente",
       "agentPolicySubtab": "Política",

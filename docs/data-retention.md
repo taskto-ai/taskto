@@ -179,6 +179,9 @@ second runs only when a record is written. A preview counts against the holds st
 another hold's pending bound: that bound ends with the first sweep after it, so counting what it shields could undercount what the next
 release lets go. Counting too much is safe, so overlapping holds released in turn are bounded by the last release's count.
 Private spaces and conversations are never held.
+A workspace's admins place, list and release holds in Settings → Workspace admin → Audit log → Legal holds
+(`web/src/settings/LegalHoldsTab.tsx`): a release shows the preview's counts before it asks for the password, and a held
+shared space says so in its settings (`web/src/settings/SpaceHoldNote.tsx`).
 Not held, and said so: the outbox's effects and operations, unfinished uploads, notifications, integration events
 and messages, skills, and the search index (see the rows above).
 

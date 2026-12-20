@@ -1545,7 +1545,7 @@ and it clears only logins, access tokens, reset links, provisioning credentials 
 ([restore](#restore)), not holds. So a hold placed after the backup is gone, and a hold released after it is in force
 again. The server doesn't pause its sweeps after a restore: the audit log's sweep runs when it starts, and the
 deleted-record sweep does too and then every ten minutes. Before you restore, list the holds in force from the running
-server ([the list of holds](api.md#get-apiworkspacesworkspacelegal-holds), which has no screen yet), and as soon as the restored
+server (Settings → Workspace admin → Audit log → Legal holds, or [the list of holds](api.md#get-apiworkspacesworkspacelegal-holds)), and as soon as the restored
 server is up, place again the ones that are missing and release the ones that came back. What a missing hold covered
 and is already past its window can be removed before then, and a removal is not undone by placing the hold again.
 

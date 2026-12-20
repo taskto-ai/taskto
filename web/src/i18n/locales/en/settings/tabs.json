@@ -38,6 +38,8 @@
       "security": "Security",
       "serverHealth": "Server health",
       "passwordSubtab": "Password and two-factor",
+      "auditSubtab": "Log",
+      "legalHolds": "Legal holds",
       "agentPolicy": "Agent policy",
       "agentActivity": "Agent activity",
       "agentPolicySubtab": "Policy",

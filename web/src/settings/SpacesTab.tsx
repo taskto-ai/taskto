@@ -22,6 +22,7 @@ import { toast } from '../ui/Toast'
 import { SpacePublications } from './PublicLinks'
 import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 import { holdsSpace, SpaceDeletion, useSpaceDeletion } from './SpaceDeletion'
+import { SpaceHoldNote } from './SpaceHoldNote'
 
 type SpaceRole = SpaceMember['role']
 
@@ -191,6 +192,7 @@ function SpaceSettings({
     <div className="settings-panel-body">
       <p className="settings-muted">{t('settings.spaces.manageHelp')}</p>
       {space.archived_at && <Notice tone="neutral">{t('settings.spaces.archivedHelp')}</Notice>}
+      <SpaceHoldNote workspace={workspace} space={space.id} />
       {agentsDenied && (
         <p className="settings-muted">
           {t('settings.spaces.agentsDenied')}{' '}

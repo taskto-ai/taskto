@@ -41,6 +41,7 @@ import { IntegrationEventsTab } from './EventsTab'
 import { GeneralTab } from './GeneralTab'
 import { IntegrationsTab } from './IntegrationsTab'
 import { KeysTab } from './KeysTab'
+import { LegalHoldsTab } from './LegalHoldsTab'
 import { MembersTab } from './MembersTab'
 import { NotificationsTab } from './NotificationsTab'
 import { OrganizationMembersTab } from './OrganizationMembersTab'
@@ -259,6 +260,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <SpacesTab workspace={workspace.id} />
     case 'audit':
       return <AuditTab workspace={workspace.id} />
+    case 'legal-holds':
+      return <LegalHoldsTab workspace={workspace.id} />
     case 'routines':
       return <RoutinesTab workspace={workspace.id} />
     case 'agent-policy':

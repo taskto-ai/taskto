@@ -27,6 +27,7 @@ const HELP: Partial<Record<Tab, Key>> = {
   members: 'settings.help.members',
   spaces: 'settings.help.spaces',
   audit: 'settings.help.audit',
+  'legal-holds': 'settings.legalHolds.help',
   export: 'settings.data.workspace.intro',
   voice: 'settings.voice.intro',
   prices: 'settings.prices.intro',

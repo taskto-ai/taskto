@@ -1,0 +1,21 @@
+@layer screens {
+  .legal-holds-target {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .legal-holds-stack {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .legal-holds-muted {
+    color: var(--color-text-muted);
+  }
+
+  .legal-holds-counts {
+    margin-block: var(--space-2);
+  }
+}
