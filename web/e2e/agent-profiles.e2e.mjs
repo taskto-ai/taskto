@@ -251,6 +251,7 @@ async function checkArchive(context, path, expected, excluded = []) {
     const text = await entry.async('string')
     for (const marker of excluded) assert.ok(!text.includes(marker), `Unexpected ${marker} in ${entry.name}`)
   }
+  return archive
 }
 
 for (const locale of ['en', 'pt-BR']) {
@@ -564,11 +565,18 @@ scenario(
       enabled: false,
     })
     const path = `${workspace}/export`
-    await checkArchive(admin, path, { 'agents.json': [edited] }, [
+    const archive = await checkArchive(admin, path, { 'agents.json': [edited] }, [
       theirs.instructions,
       teamAgent.instructions,
       company.instructions,
     ])
+    const entries = archive.file(/^conversations\/.*\.json$/)
+    assert.equal(entries.length, 1)
+    const { conversation } = JSON.parse(await entries[0].async('string'))
+    assert.equal(conversation.id, id)
+    assert.equal(conversation.agent.instructions, mine.instructions)
+    assert.equal(conversation.agent.skills_mode, 'selected')
+    assert.deepEqual(conversation.agent.skill_ids, [terms.id, rate.id])
     await checkArchive(member, path, { 'agents.json': [theirs] }, [mine.instructions, edited.instructions, mine.name])
     assert.equal((await member.request.post(`${path}/workspace`, { data: {} })).status(), 403)
     await checkArchive(

@@ -93,7 +93,10 @@ to private chat. The visible conversation history can still travel with those tu
 ## Export saved profiles
 
 [Export my data](api.md#export-my-data) includes your saved personal profiles for
-that workspace in `agents.json`, including disabled profiles. A workspace admin’s
+that workspace in `agents.json`, including disabled profiles. Each chat you own also
+includes its original instructions and ordered skill choices in `conversation.agent`
+if you chose a profile. They remain in your export even after you delete the profile
+or if the transcript is unavailable. A workspace admin’s
 [workspace export](api.md#post-apiworkspacesworkspaceexportworkspace) includes
 company profiles at the top level and accessible team profiles in their space folders.
 Empty groups have no file. Unused starters and cancelled drafts are absent. Treat

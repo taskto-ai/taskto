@@ -94,8 +94,10 @@ account changes, fallback and skill withdrawal across scripted workers.
 
 Inspect both personal ZIPs and the workspace ZIP after a viewer copies a chat.
 Compare manifest counts, file locations, instructions and ordered skill IDs.
-Include a disabled, edited profile. Check that other people’s private guidance
-is absent. The [server tests](../internal/server/agentprofiles_export_test.go)
+Edit and disable a profile after using it. Check the new instructions in
+`agents.json` and the original instructions and ordered skill IDs in the owner’s
+exported chat. Neither the viewer’s copy nor the workspace ZIP should contain
+the private guidance. The [server tests](../internal/server/agentprofiles_export_test.go)
 add an inaccessible team, a second workspace and removal checks. Check
 [creator deletion](../internal/accountdeletion/agentprofiles_test.go) and
 [permissions, limits and audit redaction](../internal/server/agentprofiles_test.go)
