@@ -678,6 +678,13 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `budget_cap_invalid` | 400 | A cap isn't plain decimal text from `0` to `1000000` with at most 6 decimals. |
 | `budget_member_unknown` | 404 | A cap names a person who isn't a member of the workspace. |
 | `usage_range_invalid` | 400 | `from` and `to` of an estimate aren't months (`YYYY-MM`), `from` is after `to`, or they are more than 13 months apart. |
+| `usage_invoice_range` | 400 | `from` and `to` of the invoice report aren't months (`YYYY-MM`), `from` is after `to`, they are more than 12 months apart, or one is in the future or older than the usage that is kept (400 days). |
+| `usage_invoice_month` | 400 | The month of an invoice isn't `YYYY-MM`, is in the future or is older than the usage that is kept. |
+| `usage_invoice_engine` | 400 | The engine of an invoice is empty, longer than 64 characters, has a line break or has spaces around it. |
+| `usage_invoice_amount` | 400 | An invoice isn't plain decimal text from `0` to `1000000` with at most 6 decimals. |
+| `usage_invoice_no_prices` | 409 | An invoice is entered before the workspace has a price table: an invoice is in the table's currency. |
+| `usage_invoice_limit` | 409 | The workspace already keeps 1000 invoices. |
+| `usage_invoice_not_found` | 404 | No invoice is recorded for that month and engine. |
 
 A run's `error_code` is one of these codes, shown to the owner like an error: `routine_model_cli`,
 `routine_model_unknown`, `routine_no_model`, `routine_agent_unavailable`, `routine_start_failed`, `routine_run_failed` and
@@ -7166,6 +7173,16 @@ operator or CLI choice, else of the first `ready` choice, or `null` when none ca
 allowed: a CLI turn tells the person to sign in. A routine's model is resolved apart
 ([routines](#routines)).
 
+**The agent policy.** A model the workspace's [agent policy](agent-policy.md#where-the-model-rules-are-enforced)
+refuses is not in the list: not by its allow-list, not as a personal provider account when
+those are denied, and not as a CLI model on an account the policy denies (a personal login
+while personal CLI logins are denied), the `listed` models included, and a choice left with
+no model is left out, so `default` is the first model of what remains. The policy read is the
+one of the request's workspace, and a member sees only the models of their own accounts either
+way. A policy that can't be read is a `500`, never the full list, and nothing is recorded as a
+refusal for a list. Choosing a hidden model, or sending to a conversation that already has one,
+is still `403 agent_policy_model_denied`.
+
 ```json
 {"providers": [
   {"provider": "cli-claude", "name": "Claude Code", "scope": "cli", "state": "needs_setup", "reason": "cli_not_connected", "models": [{"id": "default", "name": "Claude Code (its default model)", "state": "needs_setup", "reason": "cli_not_connected"}, {"id": "opus", "name": "opus", "state": "needs_setup", "reason": "cli_not_connected"}]},
@@ -8486,6 +8503,59 @@ threshold (`usage_budget_alerts`); it carries the percentage and, for an admin, 
 amount or any content. It is worked out when a turn's reservation is released and when a turn is refused, and
 writes only when a threshold not yet sent has been reached.
 
+## Provider invoices
+
+What a provider invoiced for a month, entered by an admin, beside the estimate of the same usage, so the
+estimate's drift from the bill is visible ([how to read it](budgets.md#reconciliation)). Nothing is imported
+and no provider is called: the invoice is the admin's own figure, the estimate stays an estimate, and nothing
+here feeds a [spending cap](budgets.md). Every route is for the workspace's admins, with a browser session (not
+an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
+workspace_not_found` for someone outside the workspace. Replies are never cached.
+
+### `GET /api/workspaces/{workspace}/usage-invoices`
+
+`?from=YYYY-MM&to=YYYY-MM` choose the UTC months, at most 12; the default is the current month and the two
+before it. A month in the future, or older than the usage the server keeps (400 days), is
+`400 usage_invoice_range`. One row per month and engine that has an invoice or workspace-funded usage, the
+latest month first:
+
+```json
+{
+  "currency": "USD", "from": "2026-11", "to": "2026-12",
+  "rows": [
+    {"month": "2026-12", "engine": "claude", "invoice": {"amount": "412.5", "currency": "USD", "updated_at": "2026-12-19T09:00:00.000Z"},
+     "estimated_cost": "398.123456", "lower_bound": false, "difference": "14.376544", "currency_mismatch": false,
+     "priced_turns": 310, "unpriced_turns": 0, "default_priced_turns": 0, "unknown_funding_turns": 4}
+  ]
+}
+```
+
+`estimated_cost` counts only the usage the workspace pays for (`funding` `workspace_key` or
+`workspace_cli_account`, including usage with no person, such as embeddings) priced as the
+[estimate](#get-apiworkspacesworkspaceusage-pricesestimate) prices it, with the exact decimal text of
+that route. Usage on a person's own provider or login or on a paired computer is never in it.
+`unknown_funding_turns` counts the turns of rows recorded before the funding was kept: they are never
+counted in the estimate and are shown as such. `unpriced_turns` are turns the table can't price; when it is
+above `0`, `lower_bound` is `true` and `estimated_cost` is a lower bound, never a cost with those turns at
+zero. `default_priced_turns` are turns priced with the bundled defaults. `difference` is the invoice minus
+the estimate as exact decimal text (a positive number means the bill is higher), `null` when there is no
+invoice or when the invoice's currency isn't the price table's (`currency_mismatch` is then `true`).
+
+### `PUT /api/workspaces/{workspace}/usage-invoices/{month}/{engine}`
+
+Body `{"amount": "412.5"}`: decimal text from `0` to `1000000` with at most 6 decimals, never a number
+(`400 usage_invoice_amount`). `{month}` is `YYYY-MM`, not in the future and not older than the usage that is
+kept (`400 usage_invoice_month`); `{engine}` is the engine as the usage rows and the price table name it
+(`400 usage_invoice_engine`). It saves or replaces the invoice in the price table's currency and answers `200` with
+the month's row of the report above. `409 usage_invoice_no_prices` until the workspace has a price table,
+`409 usage_invoice_limit` for a 1001st invoice. Audited as `usage_invoice_changed` in the same transaction,
+without the amount or the engine ([audit log](audit.md)); a refused request records nothing.
+
+### `DELETE /api/workspaces/{workspace}/usage-invoices/{month}/{engine}`
+
+Removes the invoice and answers `204`; `404 usage_invoice_not_found` when there is none (nothing is
+recorded then). Audited the same way, with `cleared` set.
+
 ## Agent policy
 
 A workspace's agent policy: what its admins deny its agents ([agent-policy.md](agent-policy.md#the-workspace-policy)
@@ -8500,7 +8570,8 @@ with the `reason` (`model_not_allowed`, `personal_provider_denied` or `personal_
 parameter, on choosing a model, on every message sent to a conversation, and wherever a routine,
 an app, a child conversation or an assistant starts a turn
 ([agent-policy.md](agent-policy.md#where-the-model-rules-are-enforced)). A policy that can't be
-read refuses. The denied spaces are not enforced yet.
+read refuses. The denied spaces are enforced in the tools that take one space
+(`403` `agent_space_denied`, see below) and not yet elsewhere.
 
 ### `GET /api/workspaces/{workspace}/agent-policy`
 
@@ -8566,6 +8637,10 @@ What the policy refuses when an agent acts is answered with these codes, each tr
 - `403` `agent_tool_denied`, with the `class` as a parameter: a tool call whose class the policy denies, through the agent's
   tools, an access token's `/mcp`, a CLI turn's tools, a paired computer's tools or an assistant's token. The call runs
   nothing. A policy that can't be read is `500` and runs nothing.
+- `403` `agent_space_denied`: a tool call that names a shared space the policy denies, after the caller's access to it has been
+  checked (a space the caller can't read is `404`), through the same surfaces. The reply carries no space id or name. The call runs
+  and writes nothing, and the refusal is counted as `space_denied` in [agent activity](#agent-activity). A person's own space and
+  the web app's own routes are never refused by it.
 - `403` `agent_allow_all_denied`: `PATCH …/conversations/{conversation}` with `"cli_permissions": "allow_all"` in a workspace
   whose `allow_all` is `never`.
 - `agent_antigravity_denied` (no HTTP status): not an HTTP status but the `code` of a notice event of a CLI turn, since Antigravity can run
@@ -10368,7 +10443,7 @@ changing the model (the `PUT` waits a few seconds for it, then changes nothing).
 The models a continue may name, for the owner of the conversation, now: `{"providers": [...]}`
 in the shape of `GET …/models`, with the CLI models only where the caller has an account that can
 run them (a connected account of their own, or one of the workspace's shared accounts, as the
-member's account mode allows). It is worked out for this conversation with the account choice its next turn will make, the same code: a conversation that keeps its last account (account switching on) is offered what that account runs, and a shared account an admin pinned to one model offers only that model. The list is the one `continue` checks, so a model that is not in it is refused there. `404` for a conversation the caller doesn't own, `409
+member's account mode allows). It is worked out for this conversation with the account choice its next turn will make, the same code: a conversation that keeps its last account (account switching on) is offered what that account runs, and a shared account an admin pinned to one model offers only that model. The agent policy hides the models it refuses here as in `GET …/models` (a policy that can't be read is a `500`); the list is the one `continue` checks, so a model that is not in it is refused there, and a model the policy refuses is `403 agent_policy_model_denied`. `404` for a conversation the caller doesn't own, `409
 conversation_archived` for an archived one.
 
 ### `GET` and `DELETE /api/workspaces/{workspace}/conversations/{conversation}/limit-wait`
