@@ -255,6 +255,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	for _, name := range applied {
 		slog.Info("applied migration", "name", name)
 	}
+	stopMirror, err := startAuditMirror(ctx, cfg, sqlDB, os.Stdout)
+	if err != nil {
+		return err
+	}
+	defer stopMirror()
 
 	key, err := serverkey.Load(cfg.DataDir)
 	if err != nil {
@@ -578,6 +583,16 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		if err := pairedComputers.Reconcile(ctx); err != nil {
 			return fmt.Errorf("arming the pairing sweep: %w", err)
 		}
+		removedCtx, stopRemoved := context.WithCancel(ctx)
+		removedDone := make(chan struct{})
+		go func() {
+			defer close(removedDone)
+			pairedComputers.RetainRemoved(removedCtx, time.Hour)
+		}()
+		defer func() {
+			stopRemoved()
+			<-removedDone
+		}()
 	}
 	directoryPull, err := directorySync(cfg, sqlDB, key, scheduler)
 	if err != nil {

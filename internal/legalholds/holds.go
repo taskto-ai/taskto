@@ -273,3 +273,13 @@ func load(ctx context.Context, q querier, workspace, id int64) (Hold, error) {
 	}
 	return h, err
 }
+
+func (s *Service) SpaceInForce(ctx context.Context, space, generation int64) (bool, error) {
+	var held int
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM legal_holds h
+		JOIN spaces sp ON sp.id = h.space_id AND sp.generation = h.space_generation
+		WHERE h.kind = 'space' AND h.released_at IS NULL AND h.space_id = ?
+			AND (? = 0 OR h.space_generation = ?))`, space, generation, generation).Scan(&held)
+	return held == 1, err
+}

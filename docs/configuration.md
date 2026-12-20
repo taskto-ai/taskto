@@ -23,6 +23,7 @@ the default.
 | `-addr` | `TASKTO_ADDR` | `addr` | `127.0.0.1:8080` | address to listen on | never |
 | `-data-dir` | `TASKTO_DATA_DIR` | `data_dir` | `data` | where the database and other data live | never |
 | `-insecure-cookies` | `TASKTO_INSECURE_COOKIES` | `insecure_cookies` | `false` | send the session cookie over plain http (local development only) | never |
+| `-audit-log-stdout` | `TASKTO_AUDIT_LOG_STDOUT` | `audit_log_stdout` | `false` | also write every audit event to standard output as one JSON line with the fields of the audit export, for a log shipper ([audit.md](audit.md#forwarding-to-a-siem)) | never |
 | `-trusted-proxies` | `TASKTO_TRUSTED_PROXIES` | `trusted_proxies` | | reverse proxies whose `X-Forwarded-For` gives the client's address: comma-separated IP addresses or CIDR prefixes ([install.md](install.md#the-clients-address-behind-a-proxy)) | yes |
 | `-sso-providers` | `TASKTO_SSO_PROVIDERS` | `sso_providers` | | the single sign-on providers file, JSON ([sso.md](sso.md)); needs `-public-url`. The screen never sets this path: it saves providers as sealed rows of its own, which a host's file or pin of this setting overrides | not yet |
 | `-public-url` | `TASKTO_PUBLIC_URL` | `public_url` | | the server's external `https` origin, such as `https://taskto.example.com`, which the links in email, single sign-on's redirect URIs and integrations' webhook addresses are built on (the reverse proxy must forward `POST /hooks/*`; a change saved through the server settings route applies after a restart) | yes |
