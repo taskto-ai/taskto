@@ -282,6 +282,7 @@ export const continueModels = (base: string) => api<ContinueModels>(`${base}/con
 export type Effort = 'low' | 'medium' | 'high'
 
 export type Conversation = {
+  agent?: Gen.ConversationsConversationAgent
   completed?: boolean
   completion_version?: number
   id: number

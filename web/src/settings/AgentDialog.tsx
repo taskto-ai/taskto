@@ -1,6 +1,7 @@
 import { type FormEvent, useId, useState } from 'react'
-import { type AgentProfile, agentScope, availableSkills, type Guidance } from '../agentProfiles'
-import { api } from '../api'
+import { agentScope, availableSkills } from '../agentProfiles'
+import { api, type SkillScope } from '../api'
+import type { AgentProfile } from '../api.gen'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { Markdown } from '../markdown'
@@ -31,7 +32,7 @@ type Copy = Pick<AgentProfile, 'title' | 'name' | 'icon' | 'description' | 'inst
 type Props = {
   workspace: number
   base: string
-  scope: AgentProfile['scope']
+  scope: SkillScope
   spaceId?: number
   audience: string
   profile?: AgentProfile
@@ -122,7 +123,7 @@ function Editor(props: Props & { initial: Copy }) {
   const [description, setDescription] = useState(initial.description)
   const [instructions, setInstructions] = useState(initial.instructions)
   const [preview, setPreview] = useState(false)
-  const [mode, setMode] = useState<Guidance['skills_mode']>(profile?.skills_mode ?? 'all')
+  const [mode, setMode] = useState(profile?.skills_mode ?? 'all')
   const [ids, setIds] = useState<number[]>(profile?.skill_ids ?? [])
   const tooLong = (text: string, max: number) =>
     Array.from(text).length > max ? t('settings.agents.length', { max }) : null

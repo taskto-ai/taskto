@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { AgentProfile } from '../agentProfiles'
+import type { AgentProfile } from '../api.gen'
 import { setPreferences, t } from '../i18n'
 import { fakeFetch } from '../test/fakes'
 import { AgentsTab } from './AgentsTab'
@@ -13,6 +13,7 @@ const spaces = '/api/workspaces/1/spaces'
 const team = `${spaces}/2/agents`
 const profile: AgentProfile = {
   id: 11,
+  updated_at: '2026-12-01T00:00:00Z',
   scope: 'user',
   title: 'Writer',
   name: 'writer',

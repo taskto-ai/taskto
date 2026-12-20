@@ -372,6 +372,24 @@
     }
   }
 
+  .ui-chat-profile-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    overflow-wrap: anywhere;
+  }
+
+  .ui-chat-snapshot {
+    min-inline-size: 0;
+    max-inline-size: min(12rem, 32%);
+    border-radius: var(--radius-pill);
+  }
+
+  .ui-chat-snapshot .ui-button-content {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
   .ui-chat-chips {
     flex: 0 1 auto;
     display: flex;
@@ -392,6 +410,11 @@
   @container chat-head (max-inline-size: 40rem) {
     .ui-chat-chips {
       display: none;
+    }
+
+    .ui-chat-snapshot {
+      order: 1;
+      max-inline-size: 100%;
     }
 
     .ui-chat-head {
@@ -1473,15 +1496,15 @@
   }
 
   @container chat-composer (max-inline-size: 30rem) {
-    .ui-chat-toolbar:has(.ui-chat-permissions-chip) {
+    .ui-chat-toolbar:has(.ui-chat-permissions-chip, .ui-chat-profile) {
       flex-wrap: wrap;
     }
 
-    .ui-chat-toolbar:has(.ui-chat-permissions-chip) .ui-chat-toolbar-rest {
+    .ui-chat-toolbar:has(.ui-chat-permissions-chip, .ui-chat-profile) .ui-chat-toolbar-rest {
       display: contents;
     }
 
-    .ui-chat-toolbar:has(.ui-chat-permissions-chip) .ui-chat-toolbar-chips {
+    .ui-chat-toolbar:has(.ui-chat-permissions-chip, .ui-chat-profile) .ui-chat-toolbar-chips {
       flex: 1 0 100%;
       flex-wrap: wrap;
       order: 1;

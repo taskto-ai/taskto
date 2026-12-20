@@ -24,6 +24,7 @@ import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
 import { availableAccounts, ConversationAccount, usePersonalAccounts } from './AccountPicker'
+import { AgentPicker } from './AgentPicker'
 import { useAttachments } from './Attach'
 import { agentChoices } from './agentMention'
 import { ChatTranscript } from './ChatTranscript'
@@ -35,6 +36,7 @@ import { ContinueBar } from './ContinueBar'
 import { ConversationHead, modelLabel } from './ConversationHead'
 import { ConversationStart } from './ConversationStart'
 import { NodeWaitOffer } from './NodeWaitOffer'
+import { ownerAgent } from './SavedAgent'
 import './Conversations.css'
 import { EffortChip, effortSupported } from './EffortChip'
 import { GuestNotice } from './GuestNotice'
@@ -181,6 +183,7 @@ export function ConversationView({
   keepTurns.current = addTurns
   const archived = Boolean(meta.data?.archived_at)
   const readOnly = meta.data?.role !== 'owner'
+  const hideAgent = readOnly || refused || unreadable || meta.data?.id !== id || Boolean(myRole)
   const canPost = meta.data?.role === 'owner' || meta.data?.role === 'participant'
   const unavailableComposer = unreadable && !meta.data
   const attachments = useAttachments({
@@ -330,6 +333,7 @@ export function ConversationView({
           workspace={workspace}
           backHref={backHref}
           conversation={meta.data}
+          hideAgent={hideAgent}
           failed={Boolean(meta.error) && !meta.data}
           url={base}
           onChanged={changed}
@@ -564,6 +568,7 @@ export function ConversationView({
               ) : undefined
             }
           >
+            {!hideAgent && !archived && <AgentPicker workspace={workspace} current={ownerAgent(meta.data)} />}
             {(!readOnly || unavailableComposer) && providers.data && (model || (noModel && hasChoices)) && (
               <ModelPicker
                 workspace={workspace}

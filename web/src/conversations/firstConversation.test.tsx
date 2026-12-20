@@ -354,3 +354,80 @@ test('reloading after a first delegated message was lost keeps the toggle on and
     request_id: (sent[0].body as { request_id: string }).request_id,
   })
 })
+
+test('choosing a team agent keeps the account and model mention and only sets agent_id on create', async () => {
+  const { calls } = setup({
+    ...withAccounts,
+    'GET /api/workspaces/1/agents/available': {
+      body: {
+        agents: [
+          {
+            id: 24,
+            scope: 'space',
+            space_id: 2,
+            space_name: 'Finance',
+            icon: 'file',
+            title: 'Estimator',
+            name: 'estimator',
+            description: 'Prepare estimates',
+          },
+        ],
+      },
+    },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: /^Account: Automatic/ }))
+  fireEvent.click(screen.getByRole('menuitemradio', { name: /Codex \(Work\)/ }))
+  const content = '@[Codex](agent:cli-codex/default) Draft a quote'
+  fireEvent.change(box(), { target: { value: content } })
+  fireEvent.click(screen.getByRole('button', { name: /Choose an agent, currently Standard assistant/ }))
+  const option = await screen.findByRole('button', { name: 'Estimator' })
+  expect(screen.getByText('Team — Finance')).toBeTruthy()
+  expect(screen.getByText('Prepare estimates')).toBeTruthy()
+  fireEvent.click(option)
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
+  const posts = calls.filter((c) => c.method === 'POST')
+  expect(posts[0].body).toEqual({
+    agent_id: 24,
+    model: { provider: 'cli-codex', model_id: 'default', account: 'codex-2.7' },
+  })
+  expect(posts[1].body).toMatchObject({ content })
+  expect(posts[1].body).not.toHaveProperty('agent_id')
+})
+
+test('a deleted choice never silently falls back to standard, and the person can retry the same draft', async () => {
+  let stale = false
+  const { calls } = setup({
+    'GET /api/workspaces/1/agents/available': () => ({
+      body: {
+        agents: stale
+          ? []
+          : [{ id: 9, scope: 'user', name: 'quote', title: 'Quote', description: 'Pricing', icon: 'file' }],
+      },
+    }),
+    'POST /api/workspaces/1/conversations': () => {
+      if (!stale) {
+        stale = true
+        return { status: 404, body: { code: 'agent_profile_not_found' } }
+      }
+      return { body: { id: 41 } }
+    },
+  })
+  fireEvent.click(await screen.findByRole('button', { name: /Choose an agent, currently Standard assistant/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Quote' }))
+  fireEvent.change(box(), { target: { value: 'Ten seats' } })
+  const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  send()
+  await screen.findByText(/This agent is no longer available/)
+  expect(box().value).toBe('Ten seats')
+  send()
+  const choose = await screen.findByRole('button', { name: /currently Agent unavailable/ })
+  fireEvent.click(choose)
+  fireEvent.click(await screen.findByRole('button', { name: 'Standard assistant' }))
+  send()
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/conversations/41'))
+  expect(calls.filter((c) => c.method === 'POST' && c.path.endsWith('/conversations')).map((c) => c.body)).toEqual([
+    { agent_id: 9 },
+    {},
+  ])
+})
