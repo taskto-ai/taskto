@@ -27,8 +27,10 @@ tools again after a crash (`replay: 'safe'`), and never a write. Change a tool i
 never apply to: `ask_question` and `request_secret`, which only put a question to the
 conversation's owner, so requiring the owner's approval of them would wait for an answer to
 the question that asks for it. A test lists the flagged tools, so a new one can't be added by
-accident. Every other tool of an approvable class is refused with `agent_approval_unavailable`
-while its class needs approval, until the surface it is called through handles approvals.
+accident. Every other tool of an approvable class is asked about when the built-in agent calls it in
+its owner's own chat (`409 agent_tool_approval`; [agent-policy.md](agent-policy.md#the-built-in-agents-chat)): it runs
+only on the retry of the identical call after the owner's Allow, exactly once. Through every other surface it is refused
+with `agent_approval_unavailable` while its class needs approval.
 
 What the framework does with a server tool that a crash interrupted is tested against the
 real sidecar (`TestAnInterruptedServerToolIsRunAgainOnlyWhenItIsReadOnly`, `make agent-it`):

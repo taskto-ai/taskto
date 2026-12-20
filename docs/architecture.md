@@ -601,10 +601,13 @@ a paired computer, [paired-computers.md](paired-computers.md#approval-of-tasktos
 use it. Its store, `agent_tool_approvals`, is for the built-in agent's calls of a class an admin
 makes mandatory to approve, bound to a conversation: `Ask` (an identical live call gets the same
 row), `Answer` (only the conversation's owner, in their workspace), `Claim` (one statement that
-marks the single `allowed` row for the exact call `used`, with its expiry in the `WHERE`) and
-`Expire`, and a trigger deletes a conversation's rows when it is archived, trashed, held, shared
-with a participant or deleted, or its owner is disabled or leaves the workspace. Nothing
-outside its tests calls the store yet.
+marks the single `allowed` row for the exact call `used`, with its expiry in the `WHERE`), `Holds` (the claimed row
+read again around the call), `Retire` and `Expire`, and an `Ask` of a call the owner denied in the last 5 minutes
+(`answered_at`, migration 0340, which the database insists on for every answer and keeps within the question's life; `held_at`
+marks the first refusal, so the decision is counted once) is refused instead of being a new question, and a trigger deletes a conversation's rows when it is archived, trashed, held, shared
+with a participant or deleted, or its owner is disabled or leaves the workspace. The built-in
+agent's chat (`internal/agenttools/approval.go`) asks, claims and rechecks through it; nothing lists or answers the
+questions yet.
 
 ### Cleanup of child conversations
 

@@ -32,6 +32,7 @@ type ApprovalCount struct {
 	Denied      int64  `json:"denied"`
 	Expired     int64  `json:"expired"`
 	Unavailable int64  `json:"unavailable"`
+	Busy        int64  `json:"busy"`
 }
 
 type Day struct {
@@ -196,6 +197,8 @@ func readCounters(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, 
 			d.approval(name).Expired = count
 		case kindApprovalUnavailable:
 			d.approval(name).Unavailable = count
+		case kindApprovalBusy:
+			d.approval(name).Busy = count
 		}
 	}
 	return rows.Err()

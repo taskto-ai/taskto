@@ -445,7 +445,7 @@ func TestTheReplyHoldsOnlyMetadataFields(t *testing.T) {
 		"Report.From", "Report.To", "Report.DenialsRecorded", "Report.Members", "Report.Workspace",
 		"WorkspaceBucket.Days",
 		"Member.ID", "Member.Name", "Member.Routines", "Member.PendingApprovals", "Member.Days",
-		"ApprovalCount.Class", "ApprovalCount.Asked", "ApprovalCount.Allowed", "ApprovalCount.Denied", "ApprovalCount.Expired", "ApprovalCount.Unavailable",
+		"ApprovalCount.Class", "ApprovalCount.Asked", "ApprovalCount.Allowed", "ApprovalCount.Denied", "ApprovalCount.Expired", "ApprovalCount.Unavailable", "ApprovalCount.Busy",
 		"RoutineState.Active", "RoutineState.Paused", "RoutineState.PausedByCalls", "RoutineState.PausedByFailures", "RoutineState.PausedByAdmin",
 		"Day.Day", "Day.Turns", "Day.InputTokens", "Day.OutputTokens", "Day.CacheReadTokens", "Day.CacheWriteTokens", "Day.Engines", "Day.Tools", "Day.Denials", "Day.Approvals",
 		"ToolCount.Tool", "ToolCount.Calls",

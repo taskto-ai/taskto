@@ -48,6 +48,8 @@
         "denied": "Denied",
         "expired": "Not answered in time",
         "unavailable": "Refused: nobody to ask",
+        "busy": "Refused: too many waiting",
+        "busyHelp": "Refused: too many waiting counts calls that needed approval while the owner already had as many questions waiting as are allowed. The call did not run and no new question was made.",
         "unavailableHelp": "Refused: nobody to ask counts calls that needed approval while nobody was there to answer, such as a routine, a helper agent or an agent a person connected themselves. The call did not run and nothing waits for an answer later.",
         "classes": {
           "write": "Write",

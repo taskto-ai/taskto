@@ -64,6 +64,7 @@ import (
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/toolapproval"
 	"taskto.ai/taskto/internal/usageinvoices"
 	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/webui"
@@ -430,6 +431,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Knowledge: kb, Search: index, Browser: browsers, Computers: computerFilesOf(pairedComputers),
 		Integrations: integrations.NewStore(sqlDB, key), FileService: integrationSvc, Skills: skillStore, Routines: routineSvc,
 		Gallery: gallerySvc, Gate: sharingGate, RecordStore: recordStore, Policy: policy,
+		Approvals: toolapproval.NewStore(sqlDB, nil), Activity: activity,
 	})
 	enableCLITools(cfg, cliAccounts, tools)
 	activateNodeTools(cliAccounts, pairedComputers, tools, key)

@@ -107,6 +107,7 @@ export type AgentactivityApprovalCount = {
   denied: number
   expired: number
   unavailable: number
+  busy: number
 }
 
 export type AgentactivityDay = {
