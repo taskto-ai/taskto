@@ -71,6 +71,7 @@
     "session_not_found": "Sessão não encontrada: ela pode já ter sido encerrada.",
     "session_current": "Esta é a sessão que você está usando: saia da conta.",
     "token_expiry_invalid": "A expiração precisa ser um momento no futuro.",
+    "token_expiry_over_limit": "Este servidor limita por quanto tempo um token de acesso pode durar: escolha uma expiração dentro do limite de {max_days} dias.",
     "too_many_tokens": "Você pode ter no máximo {max} tokens de acesso em um espaço de trabalho: revogue um primeiro.",
     "agent_profile_name_invalid": "Comece com uma letra minúscula. Use de 2 a 40 letras minúsculas, números ou hífens.",
     "agent_profile_name_taken": "Já existe um agente aqui com esse nome curto.",

@@ -2938,6 +2938,11 @@ export type TokenCreated = {
   token: string
 }
 
+export type TokenList = {
+  tokens: Token[] | null
+  max_days: number | null
+}
+
 export type TurnMetrics = {
   first_entry: number
   last_entry: number

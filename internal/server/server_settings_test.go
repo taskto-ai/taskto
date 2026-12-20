@@ -92,6 +92,7 @@ func settingsStackFull(t *testing.T, args []string, mutate func([]serversettings
 			if bindAccounts {
 				consumers.Accounts = accounts
 				consumers.Grace = accounts
+				consumers.Tokens = accounts
 			}
 			svc.BindLive(consumers)
 		}

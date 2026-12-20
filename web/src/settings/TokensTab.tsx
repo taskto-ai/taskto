@@ -1,5 +1,5 @@
 import { type FormEvent, useId, useState } from 'react'
-import { api, type Token, type TokenCreated, ws } from '../api'
+import { api, type Token, type TokenCreated, type TokenList, ws } from '../api'
 import { type Key, type T, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Badge } from '../ui/Badge'
@@ -28,6 +28,14 @@ const EXPIRY: { days: number | null; label: Key }[] = [
   { days: null, label: 'settings.tokens.expiry.never' },
 ]
 
+type ExpiryOption = { days: number | null; label: Key | null }
+
+function expiryOptions(maxDays: number | null): ExpiryOption[] {
+  if (maxDays === null) return EXPIRY
+  const within = EXPIRY.filter((x) => x.days !== null && x.days <= maxDays)
+  return within.some((x) => x.days === maxDays) ? within : [...within, { days: maxDays, label: null }]
+}
+
 export function TokensTab({
   workspace,
   workspaceName,
@@ -38,7 +46,9 @@ export function TokensTab({
   workspaceName: string
 }) {
   const base = `${ws(workspace)}/tokens`
-  const tokens = useLoad(() => api<{ tokens: Token[] }>(base).then((r) => r.tokens), [base])
+  const list = useLoad(() => api<TokenList>(base), [base])
+  const tokens = { ...list, data: list.data ? (list.data.tokens ?? []) : undefined }
+  const maxDays = list.data?.max_days ?? null
   const [made, setMade] = useState<Made | null>(null)
   const [creating, setCreating] = useState<'general' | 'assistant' | null>(null)
   const [editing, setEditing] = useState<Token | null>(null)
@@ -215,6 +225,7 @@ export function TokensTab({
           open
           admin={admin}
           scoped={creating === 'assistant'}
+          maxDays={maxDays}
           base={base}
           onClose={() => setCreating(null)}
           onCreated={(token) => {
@@ -239,6 +250,7 @@ function expiry(t: T, at: string | null): string {
 function CreateToken({
   admin,
   scoped,
+  maxDays,
   open,
   base,
   onClose,
@@ -246,6 +258,7 @@ function CreateToken({
 }: {
   admin: boolean
   scoped: boolean
+  maxDays: number | null
   open: boolean
   base: string
   onClose: () => void
@@ -253,7 +266,9 @@ function CreateToken({
 }) {
   const [grant, setGrant] = useState(restricted)
   const [name, setName] = useState('')
-  const [days, setDays] = useState('90')
+  const f = useFormat()
+  const options = expiryOptions(maxDays)
+  const [days, setDays] = useState(String(maxDays === null ? 90 : Math.min(90, maxDays)))
   const [readConversations, setReadConversations] = useState(false)
   const [auditRead, setAuditRead] = useState(false)
   const action = useAction()
@@ -265,7 +280,9 @@ function CreateToken({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (action.busy) return
-    const expires_at = days ? new Date(Date.now() + Number(days) * 86_400_000).toISOString() : undefined
+    const expires_at = days
+      ? new Date(Date.now() + Number(days) * 86_400_000 - (Number(days) === maxDays ? 60_000 : 0)).toISOString()
+      : undefined
     let made: Made | undefined
     const ok = await action.run(async () => {
       made = await api<Made>(base, {
@@ -312,11 +329,20 @@ function CreateToken({
             data-autofocus
           />
         </Field>
-        <Field label={t('settings.tokens.expiresLabel')} hint={t('settings.tokens.expiryHint')}>
+        <Field
+          label={t('settings.tokens.expiresLabel')}
+          hint={
+            maxDays === null ? t('settings.tokens.expiryHint') : t('settings.tokens.expiryLimit', { count: maxDays })
+          }
+        >
           <Select value={days} onChange={(e) => setDays(e.target.value)}>
-            {EXPIRY.map((x) => (
-              <option key={x.label} value={x.days ?? ''}>
-                {t(x.label)}
+            {options.map((x) => (
+              <option key={x.days ?? 'never'} value={x.days ?? ''}>
+                {x.label
+                  ? t(x.label)
+                  : t('settings.tokens.expiry.within', {
+                      days: f.number(x.days ?? 0, { style: 'unit', unit: 'day', unitDisplay: 'long' }),
+                    })}
               </option>
             ))}
           </Select>

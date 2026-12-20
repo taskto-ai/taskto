@@ -71,6 +71,7 @@
     "session_not_found": "Session not found: it may have been signed out already.",
     "session_current": "That is the session you are using: sign out instead.",
     "token_expiry_invalid": "The expiry must be a time in the future.",
+    "token_expiry_over_limit": "This server limits how long an access token may last: choose an expiry within its {max_days}-day limit.",
     "too_many_tokens": "You can have at most {max} access tokens in a workspace: revoke one first.",
     "agent_profile_name_invalid": "Start with a lowercase letter. Use 2 to 40 lowercase letters, digits or hyphens.",
     "agent_profile_name_taken": "An agent here already uses this short name.",

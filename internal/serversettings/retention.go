@@ -17,6 +17,7 @@ const (
 	UnitAppRecords  = "app_records"
 	UnitAccounts    = "accounts"
 	UnitSessions    = "sessions"
+	UnitTokens      = "access_tokens"
 
 	forever = time.Duration(math.MaxInt64)
 	day     = 24 * time.Hour
@@ -69,6 +70,9 @@ var retentionRules = []retentionRule{
 	{name: "session_idle_timeout", unit: UnitSessions,
 		keep:  func(c config.Config) time.Duration { return keepOrForever(c.SessionIdleTimeout()) },
 		count: auth.CountSessionsIdleSince},
+	{name: "access_token_max_days", unit: UnitTokens,
+		keep:  func(c config.Config) time.Duration { return keepOrForever(c.AccessTokenMaxAge()) },
+		count: auth.CountAccessTokensBefore},
 }
 
 type Removal struct {

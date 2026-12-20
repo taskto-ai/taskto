@@ -45,6 +45,7 @@ const (
 	CodeTimeZoneInvalid      Code = "time_zone_invalid"
 	CodeTokenNotFound        Code = "token_not_found"
 	CodeTokenExpiryInvalid   Code = "token_expiry_invalid"
+	CodeTokenExpiryOverLimit Code = "token_expiry_over_limit"
 	CodeTooManyTokens        Code = "too_many_tokens"
 
 	CodeCurrentPasswordRequired Code = "current_password_required"

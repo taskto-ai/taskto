@@ -137,6 +137,7 @@
         "account_deletion_days": "Days a deleted account is kept",
         "session_lifetime": "Session lifetime (minutes)",
         "session_idle_timeout": "Session idle timeout (minutes)",
+        "access_token_max_days": "Longest access token lifetime (days)",
         "search_vector_cache": "Search vector cache",
         "dictation_local": "Local dictation model",
         "dictation_cache": "Dictation model cache",
@@ -165,6 +166,7 @@
       "daysHint": "A number of days, or off to keep them for ever.",
       "lifetimeHint": "A number of minutes, from 60 to 43200 (30 days). Lowering it ends the sessions older than the new value.",
       "idleHint": "A number of minutes, from 15 to 43200, or off for no limit. Lowering it ends the sessions unused for longer than the new value. Use is recorded about once a minute.",
+      "tokenCapHint": "A number of days, from 1 to 365, or off for no limit. Setting or lowering it ends the access tokens older than the new value.",
       "graceHint": "A number of days, from 1 to 365. It applies to deletions asked for after the save: accounts already waiting keep their date.",
       "raiseOnly": "It can only be raised here: a lower value would move versioned files out of git. Only the host can lower it.",
       "proveHint": "This setting protects the server, so confirm it is you.",
@@ -200,13 +202,16 @@
         "removeTitle": "Keep records for a shorter time?",
         "accountsTitle": "Erase deleted accounts sooner?",
         "sessionsTitle": "Sign people out sooner?",
+        "tokensTitle": "End older access tokens?",
+        "tokensNote": "These tokens stop working when you save, and their owners make new ones with an expiry inside the limit. Sign-in sessions are not affected.",
         "sessionsNote": "These sessions end when you save, and their owners sign in again. Access tokens are not affected.",
         "removeConfirm": "Shorten and save",
         "removalNote": "These items can’t be brought back. This cleanup covers items already older than the new limit when you save.",
         "cleanup": {
           "audit_events": "Audit log cleanup runs hourly.",
           "app_records": "Deleted app record cleanup runs every 10 minutes.",
-          "sessions": "People using them are asked to sign in again."
+          "sessions": "People using them are asked to sign in again.",
+          "access_tokens": "Agents and scripts using them are refused."
         },
         "accounts": "The new period applies to accounts deleted from now on. Accounts already waiting keep their erase date.",
         "removed": {
@@ -215,7 +220,9 @@
           "app_records_one": "Up to {count} deleted app record would be removed.",
           "app_records_other": "Up to {count} deleted app records would be removed.",
           "sessions_one": "{count} session would end.",
-          "sessions_other": "{count} sessions would end."
+          "sessions_other": "{count} sessions would end.",
+          "access_tokens_one": "{count} access token would end.",
+          "access_tokens_other": "{count} access tokens would end."
         }
       },
       "mailPassword": {
@@ -373,6 +380,7 @@
         "record_page_size": "The most saved records one list returns at a time, from {min} to {max} (default {records}).",
         "search_vector_cache": "Memory reserved for the search-by-meaning cache (default {size}). Off disables the cache, so searches read from disk.",
         "session_lifetime": "How long a sign-in lasts from the moment it was made, whatever its use (default {minutes} minutes, 30 days). Lowering it signs out the older sessions at once; it never lengthens one. Access tokens are not sessions.",
+        "access_token_max_days": "The longest an access token may last from the day it is made, in days (default off, no limit). While it is set, a token with no expiry or a later one is refused, and an older token stops working. Setting or lowering it ends the older tokens; it never revives one.",
         "session_idle_timeout": "How long a sign-in may go unused before it ends (default off). Lowering it signs out the sessions idle for longer at once. Access tokens are not sessions.",
         "audit_retention": "How long audit events are kept (default {days} days); off keeps them indefinitely. Shortening it permanently removes older events at cleanup.",
         "app_deleted_retention": "How long deleted app records can be restored (default {days} days); off keeps them indefinitely. Cleanup permanently removes expired records and their history.",

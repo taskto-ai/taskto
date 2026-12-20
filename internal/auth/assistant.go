@@ -108,7 +108,7 @@ func (c AssistantClient) Check(ctx context.Context, tx *sql.Tx) error {
  AND t.id=? AND t.workspace_id=? AND t.user_id=? AND t.scope_revision=? AND t.read_conversations=?
  AND t.assistant IS ? AND (coalesce(json_extract(t.assistant,'$.open'),'') <> 'automatic' OR EXISTS
  (SELECT 1 FROM memberships m WHERE m.workspace_id=t.workspace_id AND m.user_id=t.user_id AND m.role='admin')))`,
-		stamp(c.Accounts.now()), t.ID, t.WorkspaceID, c.User, t.ScopeRevision, t.ReadConversations, t.Assistant).Scan(&allowed)
+		append(c.Accounts.liveTokenArgs(c.Accounts.now()), t.ID, t.WorkspaceID, c.User, t.ScopeRevision, t.ReadConversations, t.Assistant)...).Scan(&allowed)
 	if err != nil {
 		return err
 	}

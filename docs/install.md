@@ -842,7 +842,7 @@ had not finished when the server stopped is resumed when it starts again (files 
 model chosen by the host or left at its default is downloaded on first use, as before. A model with no build
 for the server's platform can be chosen and is listed as unavailable, with the platform.
 
-**Lowering a retention does remove data, so it asks first.** (A shorter `session_lifetime` or `session_idle_timeout` asks the same way and ends sessions instead: [Session lifetime and idle timeout](#session-lifetime-and-idle-timeout).) A shorter `audit_retention`,
+**Lowering a retention does remove data, so it asks first.** (A shorter `session_lifetime` or `session_idle_timeout` asks the same way and ends sessions instead: [Session lifetime and idle timeout](#session-lifetime-and-idle-timeout); a shorter `access_token_max_days` ends access tokens: [Access token lifetime](#access-token-lifetime).) A shorter `audit_retention`,
 `app_deleted_retention` or `account_deletion_days` (`off` is the longest; a clear counts by its default)
 is saved only with the receipt of a preview of that exact change
 ([`POST …/server-settings/impact`](api.md#post-apiworkspacesworkspaceserver-settingsimpact)), which says how
@@ -1405,6 +1405,20 @@ A refused session's cookie is inert and the person signs in again. Connections t
 **How precise the idle timeout is.** The server does not write to the database on every request: a session's last use is recorded on a request at least a minute after the one before. A session is therefore ended up to a minute earlier than the timeout counted from its last request, and the smallest timeout is 15 minutes. The lifetime is exact.
 
 **Lowering either value ends sessions, so it asks first**, as the retentions do: the screen shows how many sessions the change would end (a count, never a name) and Shorten and save sends the preview's receipt with the save ([api.md](api.md#shorter-retentions-and-sessions)). The server counts again when it saves and refuses a receipt for another change, another operator, a value that changed since, or a count that has grown (`server_setting_confirmation_required`). Raising a value, or turning the idle timeout off, needs none. The sessions the change ends are deleted in the same transaction as the save, and the change is recorded as the audit event `session_policy_changed` with the old and the new value ([audit.md](audit.md)).
+
+## Access token lifetime
+
+An access token has the expiry its owner gave it, or none. The operator can cap that for the whole server, in Server admin → Sign-in or with the host's setting (`-access-token-max-days`, [configuration.md](configuration.md)): `access_token_max_days`, from 1 to 365, or `off` (the default, and today's behaviour).
+
+While it is set:
+
+- **Making a token** with no expiry, or one later than the cap from now, is refused with `400` `token_expiry_over_limit` (and the cap in days). The server never shortens an expiry to fit: the person chooses a shorter one. This holds for every way a token is made, an assistant's approval over OAuth included (it asks for 30 days, so a cap under 30 days refuses it).
+- **Using a token** older than the cap, counted from its creation, is refused with `401` `token_invalid` on the API and on `/mcp`, whatever expiry it was given. A token within the cap works as before.
+- The web app's token form offers only the expiries within the cap and says what the limit is.
+
+A token the cap has ended is not a session and not an expiry the owner chose: it is gone, and the owner makes a new one. Raising or removing the cap never brings an ended token back.
+
+**Lowering the cap ends tokens, so it asks first**, as the retentions and the session policy do: the screen shows how many tokens the change would end (a count, never a name or an owner), and Shorten and save sends the preview's receipt with the save ([api.md](api.md#shorter-retentions-and-sessions)). Setting a cap from `off` counts as lowering it. The server counts again when it saves and refuses a receipt for another change, another operator, a value that changed since, or a count that has grown (`server_setting_confirmation_required`). Raising the cap, or turning it off, needs none. The tokens it ends are deleted in the same transaction as the save, and the change is recorded as the audit event `server_setting_changed` with the old and the new value ([audit.md](audit.md)); the tokens' owners are not notified, and a person's own sessions are not affected.
 
 ## Deleted records of apps
 

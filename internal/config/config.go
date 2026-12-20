@@ -108,6 +108,8 @@ type Config struct {
 	SessionLifetimeMinutes    int
 	SessionIdleTimeoutMinutes int
 
+	AccessTokenMaxDays int
+
 	ConfigFile  string
 	ShowVersion bool
 
@@ -737,6 +739,28 @@ var settings = []setting{
 		},
 	},
 	{
+		flag: "access-token-max-days", env: "TASKTO_ACCESS_TOKEN_MAX_DAYS", key: "access_token_max_days",
+		usage: "days an access token may last from its creation, from 1 to 365, or off for no cap (default off)",
+		get: func(c Config) string {
+			if c.AccessTokenMaxDays == 0 {
+				return "off"
+			}
+			return strconv.Itoa(c.AccessTokenMaxDays)
+		},
+		set: func(c *Config, v string) error {
+			if v == "off" {
+				c.AccessTokenMaxDays = 0
+				return nil
+			}
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 1 || n > MaxAccessTokenMaxDays {
+				return fmt.Errorf("want a number of days from 1 to %d, or off, got %q", MaxAccessTokenMaxDays, v)
+			}
+			c.AccessTokenMaxDays = n
+			return nil
+		},
+	},
+	{
 		flag: "push-contact", env: "TASKTO_PUSH_CONTACT", key: "push_contact",
 		usage: "how browsers' push services can reach you, a mailto: or https: URL (default https://taskto.ai)",
 		get:   func(c Config) string { return c.PushContact },
@@ -825,6 +849,12 @@ func (c Config) SessionLifetime() time.Duration {
 		return MaxSessionMinutes * time.Minute
 	}
 	return time.Duration(c.SessionLifetimeMinutes) * time.Minute
+}
+
+const MaxAccessTokenMaxDays = 365
+
+func (c Config) AccessTokenMaxAge() time.Duration {
+	return time.Duration(c.AccessTokenMaxDays) * 24 * time.Hour
 }
 
 func (c Config) SessionIdleTimeout() time.Duration {
