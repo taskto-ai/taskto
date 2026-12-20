@@ -39,7 +39,9 @@ change.
 - **Backups.** A backup made before a deletion still holds the data until your backup retention removes
   it, and a restore brings back accounts purged after it ([install.md](install.md#privacy-and-account-deletion)).
   The server cannot delete backups ([install.md](install.md#backups-the-server-cant-delete)), and no retention
-  setting shortens them.
+  setting shortens them. A [legal hold](#legal-holds) does not reach them either: it does not keep a backup
+  longer, and a restore brings back the holds as the backup had them, not as they are now
+  ([install.md](install.md#legal-holds-and-retention-windows)).
 - **Git history of shared spaces.** The purge replaces a person's name and address in the commits of
   every shared space (`internal/knowledge/rewrite.go`, `AnonymizeAuthorsNoting`); what they wrote stays.
   A document deleted from a shared space stays in its history until an admin removes old versions
@@ -76,9 +78,10 @@ change.
 
 These are facts of the code today, kept here so a privacy notice does not promise more.
 
-1. **No code deletes a workspace or a shared space.** There is no route or command that does; the cascades in
-   the schema show what would go, and the `workspace` and `space` rows say so. The audit log's note that
-   events go with a deleted workspace ([audit.md](audit.md#retention)) is the schema's rule only.
+1. **No code deletes a workspace.** There is no route or command that does; the cascades in
+   the schema show what would go, and the `workspace` rows say so. The audit log's note that
+   events go with a deleted workspace ([audit.md](audit.md#retention)) is the schema's rule only. A shared space
+   is deleted only by the admin's request and the [purge](#space--removed-with-their-space) that follows it.
 2. **Agent usage is pruned on a schedule and when the next usage is recorded.** `agent_usage_daily` and
    `agent_usage_turns` rows older than 400 days are removed hourly in batches (`internal/usage/retain.go`,
    started by `cmd/taskto`), whether or not their person records anything more; recording still prunes that
@@ -101,6 +104,52 @@ These are facts of the code today, kept here so a privacy notice does not promis
    sealed token (`internal/publish/collections.go`); the row, with its title, filter and view count, stays
    until its collection or space is removed. `integration_shared_secrets` is never deleted by any code: its
    rows are keyed fingerprints that must never be forgotten, so it is kept for ever.
+
+## What a legal hold and a retention window reach
+
+This is the statement to build a privacy notice or a matter's instructions on. The sections below it say how.
+
+**A retention window** says how long the server keeps something before its own sweep removes it. It deletes; it
+never keeps. The server has these windows: the audit log (`audit_retention`, 365 days by default), deleted records
+of apps and of the record store (`app_deleted_retention`, 90 days by default), and the account's grace period
+(`account_deletion_days`, 14 days by default, at most 365). The first two can be `off`, which keeps for ever.
+
+- **Per-space windows.** An admin can give a shared space a window for its deleted records that is shorter than the
+  server's, never longer ([API](api.md#space-retention)). The window is stored and shown; the cleanups don't read it
+  yet, so today the server's window is the one applied. Say nothing more in a notice until they do.
+- **Documents have no window.** Nothing removes a document, a folder or a file's versions on a schedule. History
+  leaves only by an admin's removal of old versions, and an unversioned file's bytes leave with its deletion.
+- **Backups are not reached.** No window shortens a backup.
+
+**A legal hold** stops the server's own deletion of what it covers and does nothing else: it grants no access, shows
+nothing to anyone who couldn't see it, and doesn't stop anyone from changing or soft-deleting. A workspace admin
+places it on a shared space (by id and generation) or on a range of the workspace's audit log, and releases it.
+
+- **A held shared space keeps:** its deleted records of apps and of the record store, with their history, past the
+  window, and a record's history past the cap of 500 versions; the photo files of its records; the old versions of
+  its files and the bytes of its unversioned files, because an admin's removal of old versions, a change that makes a
+  versioned file unversioned, and the deletion of an unversioned file or of a folder holding one are refused
+  (`legal_hold_in_force`, `409`), as is erasing a record collection's field; and the space itself, because a request
+  to delete it is refused and a purge that is under way stops before its next batch.
+- **A held audit range keeps:** the workspace's events inside the range, past the audit retention. Events with no
+  workspace are never held.
+- **What it refuses is deletion that can't be undone.** Edits, soft deletes, moves, restores, archiving a space, and
+  removing a member still work. A change replaces what was there: a card's earlier text, for one, is not kept.
+- **What it doesn't reach:**
+  - **Backups.** It doesn't keep a backup longer or shorter, and a restore brings back the holds as of the backup
+    ([install.md](install.md#legal-holds-and-retention-windows)).
+  - **Private spaces and conversations.** They can't be held: a hold is a tool over the workspace's content, and what
+    a person keeps for themselves stays theirs. A conversation's trash expiry and a private space's purge run as
+    they always do.
+  - **A person's account deletion.** The purge still removes the person's private data and still replaces their name
+    and address in the commits of a held space and in the audit log, which a hold doesn't stop.
+  - **What's listed as not held below:** the outbox's effects and operations, unfinished uploads, notifications,
+    integration events and messages, skills, the copy of a publication's text (a revoke deletes it), the search
+    index, and the usage counters.
+  - **The operator.** A hold guards against the product's own deletion. Whoever controls the host, the database or
+    the data directory can still change them.
+- **A hold's own record** is the `legal_holds` row, which nothing deletes. Its placement and release are audit events
+  like any other and age out with the audit retention unless a held range covers them.
 
 ## Legal holds
 
