@@ -52,11 +52,11 @@ func TestAReadInProgressWritesNothingOfAConversationThatLostItsID(t *testing.T) 
 			e.rt.mu.Unlock()
 			e.shareWith(admin, ws, conv.ID, reader)
 			var once sync.Once
-			e.rt.onRead = func(got string) {
+			e.rt.setOnRead(func(got string) {
 				if got == readOf(op) {
 					once.Do(func() { e.replaceConversation(conv.ID, ws, other, reader) })
 				}
-			}
+			})
 			rec := reader.do(http.MethodGet, path(ws, fmt.Sprintf("/%d/%s", conv.ID, op)), nil)
 			if rec.Code != http.StatusNotFound || decode[apiError](t, rec).Code != "conversation_not_found" {
 				t.Fatalf("a read of a conversation that lost its ID = %d %s", rec.Code, rec.Body.String())

@@ -181,13 +181,13 @@ func TestASendUsesTheEffortAsItIsWhenTheMessageIsAdmitted(t *testing.T) {
 	conv := owner.create(ws, nil)
 	owner.expect(http.StatusOK, http.MethodPatch, path(ws, fmt.Sprintf("/%d", conv.ID)), map[string]any{"effort": "low"})
 
-	e.rt.onRead = func(op string) {
+	e.rt.setOnRead(func(op string) {
 		if op == "model" {
 			if _, err := e.db.Exec(`UPDATE conversations SET effort = 'high' WHERE id = ?`, conv.ID); err != nil {
 				t.Error(err)
 			}
 		}
-	}
+	})
 	owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/messages", conv.ID)), map[string]any{"content": "hi"})
 
 	e.rt.mu.Lock()
@@ -249,14 +249,14 @@ func TestAContinueUsesTheEffortAtItsAdmission(t *testing.T) {
 	owner, ws := e.setup()
 	conv := owner.create(ws, nil)
 	e.setEffort(conv.ID, "low")
-	e.rt.onRead = func(op string) {
+	e.rt.setOnRead(func(op string) {
 		if op == "model" {
 			e.setEffort(conv.ID, "high")
 		}
-	}
+	})
 	owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", conv.ID)), e.continueBody("script", "script-1", 7))
-	e.rt.onRead = nil
-	e.rt.onContinue = func() { e.setEffort(conv.ID, "medium") }
+	e.rt.setOnRead(nil)
+	e.rt.setOnContinue(func() { e.setEffort(conv.ID, "medium") })
 	owner.expect(http.StatusAccepted, http.MethodPost, path(ws, fmt.Sprintf("/%d/continue", conv.ID)), e.continueBody("script", "script-1", 8))
 
 	e.rt.mu.Lock()
@@ -274,13 +274,13 @@ func TestAServerStartedTurnUsesTheEffortAtItsAdmission(t *testing.T) {
 	e := newEnv(t, false)
 	owner, workspace := e.setup()
 	st := Start{Workspace: workspace, User: owner.id, Origin: Origin{Kind: "app", Key: "app-effect:effort", SpaceID: 3, AppID: 5}, Title: "Report", Prompt: "Go."}
-	e.rt.onRead = func(op string) {
+	e.rt.setOnRead(func(op string) {
 		if op == "model" {
 			if _, err := e.db.Exec(`UPDATE conversations SET effort = 'high'`); err != nil {
 				t.Error(err)
 			}
 		}
-	}
+	})
 	e.rt.onSubmit = func() {
 		if _, err := e.db.Exec(`UPDATE conversations SET effort = 'low'`); err != nil {
 			t.Error(err)

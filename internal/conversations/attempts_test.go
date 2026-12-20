@@ -479,7 +479,7 @@ func TestAGracefulShutdownDrainsAnUncertainContinueWithoutAnError(t *testing.T) 
 	reached := make(chan struct{})
 	a.rt.mu.Lock()
 	a.rt.stallContinue = true
-	a.rt.onContinue = func() { close(reached) }
+	a.rt.setOnContinue(func() { close(reached) })
 	a.rt.mu.Unlock()
 	tracker := drain.New()
 	srv := &http.Server{Handler: tracker.Handler(a.h), ReadHeaderTimeout: 5 * time.Second}

@@ -67,13 +67,13 @@ func TestAReadInProgressWritesNothingAfterAccessEnds(t *testing.T) {
 			e.rt.mu.Unlock()
 			e.shareWith(owner, ws, conv.ID, reader)
 			var once sync.Once
-			e.rt.onRead = func(got string) {
+			e.rt.setOnRead(func(got string) {
 				if got == readOf(op) {
 					once.Do(func() {
 						admin.expect(http.StatusNoContent, http.MethodDelete, fmt.Sprintf("/api/workspaces/%d/members/%d", ws, reader.id), nil)
 					})
 				}
-			}
+			})
 			rec := reader.do(http.MethodGet, path(ws, fmt.Sprintf("/%d/%s", conv.ID, op)), nil)
 			if rec.Code != http.StatusNotFound || rec.Body.Len() == 0 || decode[apiError](t, rec).Code != "conversation_not_found" {
 				t.Fatalf("a read that outlived the viewer's access = %d %s", rec.Code, rec.Body.String())

@@ -218,7 +218,7 @@ func TestRoutineWaitRechecksItsClaimBeforeSendingAndWhenRefused(t *testing.T) {
 			r := newRoutineWait(t)
 			r.arm()
 			r.rt.continueErr = &agentrt.StatusError{Code: http.StatusBadRequest, Message: "unknown model", Reason: "unknown_model"}
-			r.rt.onContinue = func() {
+			r.rt.setOnContinue(func() {
 				r.exec(`DELETE FROM scheduled_jobs WHERE kind='conversation.continue'`)
 				if tc == "claim lost" {
 					r.exec(`DELETE FROM scheduled_jobs WHERE kind='conversation.limit'`)
@@ -229,7 +229,7 @@ func TestRoutineWaitRechecksItsClaimBeforeSendingAndWhenRefused(t *testing.T) {
 						t.Error(err)
 					}
 				}
-			}
+			})
 			r.wake()
 			if n := r.countRows(`SELECT count(*) FROM continue_attempts WHERE conversation_id=? AND state='admitted'`, r.id); n != 0 {
 				t.Fatal("the runtime admitted a refused continuation")

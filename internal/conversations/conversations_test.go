@@ -61,6 +61,7 @@ type fakeRuntime struct {
 	stallSend     bool
 	stallPutBack  bool
 	onEntries     func()
+	hooks         sync.Mutex
 	onContinue    func()
 	onRead        func(op string)
 	onMessages    func(conv int64)
@@ -246,8 +247,8 @@ func (f *fakeRuntime) Continue(ctx context.Context, conv int64, attempt string, 
 		f.continueEfforts = append(f.continueEfforts, *body.Effort)
 		f.mu.Unlock()
 	}
-	if f.onContinue != nil {
-		f.onContinue()
+	if hook := f.continueHook(); hook != nil {
+		hook()
 	}
 	if f.stallContinue {
 		<-ctx.Done()
@@ -385,9 +386,30 @@ func (f *fakeRuntime) Note(ctx context.Context, conv int64, n agentrt.NoteInput)
 }
 
 func (f *fakeRuntime) read(op string) {
-	if f.onRead != nil {
-		f.onRead(op)
+	f.hooks.Lock()
+	hook := f.onRead
+	f.hooks.Unlock()
+	if hook != nil {
+		hook(op)
 	}
+}
+
+func (f *fakeRuntime) setOnRead(hook func(op string)) {
+	f.hooks.Lock()
+	f.onRead = hook
+	f.hooks.Unlock()
+}
+
+func (f *fakeRuntime) continueHook() func() {
+	f.hooks.Lock()
+	defer f.hooks.Unlock()
+	return f.onContinue
+}
+
+func (f *fakeRuntime) setOnContinue(hook func()) {
+	f.hooks.Lock()
+	f.onContinue = hook
+	f.hooks.Unlock()
 }
 
 func (f *fakeRuntime) Messages(_ context.Context, conv int64) ([]agentrt.Message, error) {
