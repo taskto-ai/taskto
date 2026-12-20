@@ -258,7 +258,74 @@ reads, with the same fields and the same filters (`from`, `to`, `action`, `actor
   `curl -sS -H "Authorization: Bearer $TOKEN" "$URL/api/workspaces/1/audit/export?after=$LAST"`
   and the `X-Audit-Last-Id` trailer, or the `id` of the last line). Keep the token in the job's
   secret store; revoke it in the settings tab when the job is retired. taskto.ai pushes nothing to
-  a third party itself.
+  a third party itself. See also [Forwarding to a SIEM](#forwarding-to-a-siem).
+
+## Forwarding to a SIEM
+
+taskto.ai pushes nothing to a third party and has no connector for any collector. Two ways
+get the events to one, and both give the fields of the [export](#exporting-the-log) and nothing
+more:
+
+- **Pull.** A job on a timer calls the export route with an `audit:read` token and keeps the last
+  `id` it stored (above). It reads one workspace's events, within the rate limit above.
+- **Standard output.** With `-audit-log-stdout` (`TASKTO_AUDIT_LOG_STDOUT=true`, off by default;
+  [configuration.md](configuration.md)) the server also writes every event, as it is recorded, as
+  one JSON line on its standard output, for a log shipper that already reads the container's
+  output. It covers every workspace, and the events of no workspace (logins, password changes)
+  that no workspace's export has. The setting is read when the server starts.
+
+A line is the export's line with one key added in front, `"msg":"audit"`, which tells it from
+any other line on the output. No time or level key is added: `at` is the event's time.
+
+```json
+{"msg":"audit","id":412,"at":"2026-12-20T14:03:11.482Z","workspace_id":1,"actor_id":3,"actor_deleted":false,"actor_kind":"user","action":"invite_created","target_type":"invite","target_id":9,"target_deleted":false,"target_created_at":"2026-12-20T14:03:11.480Z","details":{"email":"new@example.com","role":"member"},"client_addr":"203.0.113.7","actor":{"name":"Ada","email":"ada@example.com"},"target_user":null,"target_name":null}
+```
+
+- **After the commit.** A line is written only for an event whose transaction committed. The
+  server watches its own database connections for new audit rows; when a transaction commits it
+  reads each new row back and writes it, so a row that is rolled back, to the end or to a
+  savepoint, never produces a line. Lines of one commit are in the order of their ids; two commits
+  that finish together can be written in either order, so a collector orders by `id` and doesn't
+  expect sorted lines.
+- **A mirror, not the record.** The log in the database is the record. After a crash right after
+  a commit, or while the shipper is not running, a line can be missing, and the export has the
+  event. A row that the retention sweep or an account's deletion removes before its line is
+  written gets none. When the server can't read a new row back it says so in its error log, with
+  the event's id and no content.
+- **What a line holds.** What the log holds, which never includes a secret ([What is never
+  recorded](#what-is-never-recorded)), and, as the export does, the actor's name and email while
+  they are members of the event's workspace. Treat the collector as you treat the log: restrict
+  who reads it and set its retention under the data protection rules that apply to you.
+- **A log shipper, for example.** Any shipper that reads a container's output and parses JSON
+  works; this is one configuration, not an endorsement of a product, and not tested against a
+  particular version. With Vector, keeping only the audit lines from the container's standard
+  output and sending them to a collector over HTTP:
+
+  ```toml
+  [sources.taskto]
+  type = "docker_logs"
+  include_containers = ["taskto"]
+
+  [transforms.audit]
+  type = "remap"
+  inputs = ["taskto"]
+  drop_on_error = true
+  drop_on_abort = true
+  source = '''
+  if .stream != "stdout" { abort }
+  . = object!(parse_json!(string!(.message)))
+  if .msg != "audit" { abort }
+  del(.msg)
+  '''
+
+  [sinks.collector]
+  type = "http"
+  inputs = ["audit"]
+  uri = "https://collector.example.com/ingest"
+  encoding.codec = "json"
+  ```
+
+  Keep the collector's credential in the shipper's own secret store.
 
 ## Deleted accounts
 

@@ -69,6 +69,7 @@ export const SETTING_NAMES = [
   'update_request_dir',
   'capacity_report_dir',
   'insecure_cookies',
+  'audit_log_stdout',
   'config',
 ] as const
 
@@ -135,6 +136,7 @@ export const SETTING_GROUP_OF: Readonly<Record<(typeof SETTING_NAMES)[number], (
   update_request_dir: 'setup',
   capacity_report_dir: 'setup',
   insecure_cookies: 'setup',
+  audit_log_stdout: 'setup',
   config: 'setup',
 }
 
@@ -200,5 +202,6 @@ export const SCREEN_SETTING_NAMES: readonly (typeof SETTING_NAMES)[number][] = [
   'update_request_dir',
   'capacity_report_dir',
   'insecure_cookies',
+  'audit_log_stdout',
   'config',
 ]

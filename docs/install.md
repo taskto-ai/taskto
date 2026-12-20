@@ -237,6 +237,146 @@ A proxy on the host reaching a published port shows up with the address of Docke
 gateway, which can be shared with other local traffic; prefer running the proxy in the
 Compose project, as the bundled Caddy does.
 
+### Restricting access by client address
+
+The server has no allowlist of client addresses of its own: a reverse proxy in front of it
+refuses every other address before a request reaches the server. This limits who can reach the
+login page, the admin routes or the `/mcp` endpoint; it comes on top of sign-in and the audit
+log and replaces neither. The proxy must decide on the address of the connection it accepted,
+never on one a client can write (an `X-Forwarded-For` that arrives from outside your proxy is not
+one).
+
+The examples allow `203.0.113.0/24` and `198.51.100.7`; write your own.
+
+**The whole site.** Everything is refused except the callers that cannot be on your network: a
+payment provider's webhooks (`/hooks/*`) and a directory's SCIM client (`/scim/v2/*`). Leave out
+the paths of a feature you don't use. Public links (`/p/*`) are read by people outside, and so
+are the web app's files they load, so with public links on, restrict the admin routes (next)
+instead.
+
+Caddy (`deploy/Caddyfile`, inside the site block, before `reverse_proxy`):
+
+```caddyfile
+@outside {
+	not remote_ip 203.0.113.0/24 198.51.100.7
+	not path /hooks/* /scim/v2/*
+}
+respond @outside "Forbidden" 403
+```
+
+nginx (inside `server`, replacing the `location /` of [Another reverse
+proxy](#another-reverse-proxy)):
+
+```nginx
+location ~ ^/(hooks|scim/v2)/ {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+location / {
+    allow 203.0.113.0/24;
+    allow 198.51.100.7;
+    deny all;
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_buffering off;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 1h;
+}
+```
+
+**The admin routes only.** Everyone can sign in and work from anywhere, and the routes that
+admins use answer only your addresses. A workspace's routes start with `/api/workspaces/{id}/`
+and the admin ones continue with a name. The names below are the admin screens of this version:
+a later version's new admin route is not on the list until you add it, which the whole-site form
+above has no need to.
+
+Caddy:
+
+```caddyfile
+@admin {
+	path_regexp ^/api/workspaces/[^/]+/(audit|server-settings|members|invites|agent-policy|agent-activity|budgets|usage-prices|usage-invoices|integrations|updates|backup|capacity|mail|diagnostics|workspace-directory|two-factor-requirement|scim|directory)(/|$)
+	not remote_ip 203.0.113.0/24 198.51.100.7
+}
+respond @admin "Forbidden" 403
+```
+
+nginx (before the generic `location /`):
+
+```nginx
+location ~ "^/api/workspaces/[^/]+/(audit|server-settings|members|invites|agent-policy|agent-activity|budgets|usage-prices|usage-invoices|integrations|updates|backup|capacity|mail|diagnostics|workspace-directory|two-factor-requirement|scim|directory)(/|$)" {
+    allow 203.0.113.0/24;
+    allow 198.51.100.7;
+    deny all;
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+}
+```
+
+A server with [organizations](architecture.md#organizations) also has the organization admins'
+routes under `/api/organization/`; list them the same way.
+
+**`/mcp` and access tokens.** A token works from wherever its holder is, so restrict where
+agents may connect from. For the `/mcp` endpoint alone (the CLI turns' `/cli-mcp` is on a
+listener of its own, never behind this proxy):
+
+```caddyfile
+@mcp {
+	path /mcp /mcp/*
+	not remote_ip 198.51.100.7
+}
+respond @mcp "Forbidden" 403
+```
+
+```nginx
+location /mcp {
+    allow 198.51.100.7;
+    deny all;
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_buffering off;
+    proxy_http_version 1.1;
+    proxy_read_timeout 1h;
+}
+```
+
+The same tokens also open other routes (the REST API, the audit export's `audit:read` token), so
+to bind tokens to an address everywhere, use the whole-site form.
+
+**Which address the proxy sees.**
+
+- Caddy's `remote_ip` and nginx's `allow` read the address of the connection. If another proxy
+  or a CDN is in front of yours, tell yours to believe it, for that proxy's own addresses only
+  (Caddy's `trusted_proxies` global option; nginx's `set_real_ip_from` and
+  `real_ip_header X-Forwarded-For`).
+- A container reached through a published port can show the client as Docker's gateway address
+  (see above). Test a rule from an address it should refuse, and read the proxy's access log,
+  before relying on it.
+- The server's own `TASKTO_TRUSTED_PROXIES` (above) is a separate setting: it makes the client
+  address in the login limits and the audit log right, and does not make this restriction work.
+  Set both.
+- IPv6 clients have addresses of their own: list them, or the proxy refuses them.
+
+**If you lock yourself out.** The restriction is only in the proxy's configuration; nothing is
+locked in the data.
+
+1. Reach the host (SSH or its console) from an address it allows.
+2. Correct or remove the rule in the proxy's configuration (for the bundled Caddy,
+   `deploy/Caddyfile`) and reload it: `docker compose exec caddy caddy reload --config
+   /etc/caddy/Caddyfile`, or `nginx -t && nginx -s reload`.
+3. To work meanwhile, skip the proxy: `compose.yaml` publishes the server on `127.0.0.1:8080` of
+   the host only, so `ssh -L 8080:127.0.0.1:8080 <host>` and `http://localhost:8080` on your own
+   computer reach it directly. Browsers treat `localhost` as secure, so the sign-in cookie works.
+
+Keep a second allowed address (a VPN or a fixed office address), so one change of address is not
+a lock-out, and test a change from an allowed and from a refused address before you close your
+session on the host.
+
 ### Webhooks from payment providers
 
 A payment provider (Stripe) tells the server about a payment by calling an address of the
@@ -486,6 +626,7 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Server admin → Updates and backups, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
 | `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Server admin → Updates and backups) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
 | `capacity_report_dir` | `-capacity-report-dir`, `TASKTO_CAPACITY_REPORT_DIR` | The directory where the host's collector writes `report.json`, which Server admin → Capacity reads for the update archives, their filesystem and Docker's images, an absolute path. The server only reads it, and only a regular file owned by root, at most 4096 bytes, never through a link ([capacity report](#capacity-report)). The Compose install sets it to the read-only `/capacity-report` mount; empty, those figures say they are not measured. |
+| `audit_log_stdout` | `-audit-log-stdout`, `TASKTO_AUDIT_LOG_STDOUT` | Also writes every audit event to the server's standard output as one JSON line, with the fields of the [audit export](audit.md#exporting-the-log) and nothing more, for a log shipper ([audit.md](audit.md#forwarding-to-a-siem)). Off by default; read at start, never changed from the settings screen. |
 
 **The password comes from a file, or is saved on the server.** A password file is read when the
 server starts, kept only in memory, and is never logged, never returned by the API (the settings
