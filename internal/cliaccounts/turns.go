@@ -438,7 +438,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		return nil, errNeedsConsent
 	}
 	if acct.node == 0 && !cli.NeedsContainer() {
-		if spec.Tools, err = s.toolsFor(ctx, id, p); err != nil {
+		if spec.Tools, err = s.toolsFor(ctx, id, p, perms); err != nil {
 			return nil, err
 		}
 	}

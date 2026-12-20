@@ -27,6 +27,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/mcpserver"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/toolapproval"
 )
 
 func newToolsEnv(t *testing.T) *turnEnv {
@@ -46,7 +47,7 @@ func newToolsEnvWith(t *testing.T) (*turnEnv, *agenttools.Service) {
 	e.disk = newComputerDisk(t, e.owner.id, e.ws)
 	tools := agenttools.New(agenttools.Options{
 		Computers: e.disk, Policy: agentpolicy.New(e.db),
-		DB: e.db, Key: key, Access: spaces, Boards: boards.New(e.db, spaces), Apps: apps.New(e.db, spaces),
+		DB: e.db, Key: key, Approvals: toolapproval.NewStore(e.db, nil), Access: spaces, Boards: boards.New(e.db, spaces), Apps: apps.New(e.db, spaces),
 		Knowledge: knowledge.New(filepath.Join(t.TempDir(), "data"), knowledge.Options{}),
 	})
 	var readOnly []string
@@ -55,7 +56,11 @@ func newToolsEnvWith(t *testing.T) (*turnEnv, *agenttools.Service) {
 			readOnly = append(readOnly, d.Name)
 		}
 	}
-	e.svc.SetTools(Tools{Handler: mcpserver.ForTurns("test", e.svc.ToolsCaller, tools, false), ReadOnly: readOnly})
+	byClass := map[string][]string{}
+	for _, class := range agentpolicy.ApprovableClasses() {
+		byClass[class] = agenttools.ApprovalAsked(agenttools.Class(class), false)
+	}
+	e.svc.SetTools(Tools{Handler: mcpserver.ForTurns("test", e.svc.ToolsCaller, tools, false), ReadOnly: readOnly, ByClass: byClass})
 	return e, tools
 }
 
@@ -204,7 +209,7 @@ func TestToolsTokenRefusals(t *testing.T) {
 	claims := toolsClaims{User: e.owner.id, Identity: e.acct(e.owner.id).Identity, Workspace: e.ws, Conversation: conv, Turn: id}
 
 	good := mint(claims)
-	if c, status := caller(good); status != http.StatusOK || !reflect.DeepEqual(c, agenttools.Caller{Workspace: e.ws, User: e.owner.id, Conversation: conv}) {
+	if c, status := caller(good); status != http.StatusOK || !reflect.DeepEqual(c, agenttools.Caller{Workspace: e.ws, User: e.owner.id, Conversation: conv, CLITurn: true}) {
 		t.Fatalf("a running turn's token: %d %+v", status, c)
 	}
 

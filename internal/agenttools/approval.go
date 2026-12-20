@@ -28,7 +28,7 @@ func toolApprovalRequired(class Class, id string) *Refusal {
 	return &Refusal{
 		Status:  http.StatusConflict,
 		Code:    apierr.CodeAgentToolApproval,
-		Message: "this workspace's agent policy requires the owner's approval for " + string(class) + " tools: the question is waiting for them, and nothing was done",
+		Message: "this workspace's agent policy requires the owner's approval for " + string(class) + " tools: the question is waiting for them, and nothing was done: once they have answered, call again with the same arguments",
 		Params:  apierr.Params{"id": id, "class": string(class)},
 	}
 }
@@ -80,7 +80,7 @@ func (s *Service) countApproval(ctx context.Context, c Caller, class Class, even
 }
 
 func (s *Service) interactiveChat(ctx context.Context, c Caller) (bool, error) {
-	if !c.Chat || c.Conversation < 1 || c.Token != "" || c.OnComputer || c.CLI || c.Assistant != nil || c.Last != nil || s.approvals == nil || s.o.DB == nil {
+	if (!c.Chat && !c.CLITurn) || c.Conversation < 1 || c.Token != "" || c.OnComputer || c.CLI || c.Assistant != nil || c.Last != nil || s.approvals == nil || s.o.DB == nil {
 		return false, nil
 	}
 	var chat bool

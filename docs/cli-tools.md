@@ -150,7 +150,11 @@ cover taskto's tools, with no setting of their own:
   directory does, and so does `browser_help` ([the hand-over](#the-browsers-hand-over)). Every
   other tool (`write_doc`, `create_card`, `browser_open`, …) asks the owner, with the tool and
   its arguments.
-- **`allow_all`**: nothing asks.
+- **`allow_all`**: nothing asks, except a tool of a class the workspace's agent policy makes mandatory
+  (`approval_classes`): the server asks the owner of those itself, `allow_all` or not, and the hook leaves them to it so the
+  owner sees one question ([agent-policy.md](agent-policy.md#cli-turns-and-paired-computers)). The turn's spec carries the
+  names of those tools (`server_asks`); the hook never grants by it, because the endpoint refuses a call with no live approval
+  whatever the hook said.
 - `read_doc` on an image returns it as an MCP `image` content beside a text content of its details
   ([agent-tools.md](agent-tools.md#images-from-tools)); it is how a CLI turn sees a picture the user attached.
 - `list_skills` and `read_skill` are read-only, so they run without asking. A skill's text is
