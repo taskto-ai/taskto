@@ -207,6 +207,8 @@ const (
 
 	AgentPolicyChanged      = "agent_policy_changed"
 	AgentPolicyGroupChanged = "agent_policy_group_changed"
+
+	AgentToolApprovalAnswered = "agent_tool_approval_answered"
 )
 
 const (
