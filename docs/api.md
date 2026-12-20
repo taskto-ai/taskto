@@ -8515,6 +8515,7 @@ read refuses. The denied spaces are not enforced yet.
 {
   "version": 3,
   "denied_classes": ["destructive", "computer"],
+  "approval_classes": ["write"],
   "allowed_models": ["team/fast"],
   "deny_personal_providers": true,
   "deny_personal_cli_logins": false,
@@ -8523,6 +8524,10 @@ read refuses. The denied spaces are not enforced yet.
   "updated_at": "2026-12-18T10:00:00.000Z"
 }
 ```
+
+`approval_classes` are the tool classes whose calls need the conversation owner's approval (`write`, `destructive`,
+`external`, `browser` or `computer`, never `read`); a class that is also in `denied_classes` is denied. No surface asks
+for approval yet, so each refuses such a call with `agent_approval_unavailable` (below).
 
 A workspace with no policy answers `version` 0, empty lists, both switches off, `allow_all` `owner_may` and a null
 `updated_at`. `denied_spaces` lists the spaces that still exist with the generation they had when they were denied.
@@ -8551,7 +8556,8 @@ client read: `0` when there was no policy. The lists are sorted and made unique.
 - Otherwise the version goes up by one and the change is [audited](audit.md) (`agent_policy_changed`) in the same
   transaction, which reads the caller's admin role again, so an admin demoted after the request began changes
   nothing: `403 admin_only`.
-- `400` `agent_policy_invalid` has the `reason` as a parameter: `missing_field`, `version`, `unknown_class`, `model`
+- `400` `agent_policy_invalid` has the `reason` as a parameter: `missing_field`, `version`, `unknown_class`, `approval_class` (a class
+  in `approval_classes` that isn't `write`, `destructive`, `external`, `browser` or `computer`), `model`
   (empty, not UTF-8, over 256 UTF-16 code units or with control characters: the rule of a provider account's model
   ids, `providers.ValidModelID`, which `Admit` applies too), `too_many_models` (over 200), `allow_all` (not
   `owner_may` or `never`), `too_many_spaces` (over 200), `space` (not a shared space of this workspace, which also
@@ -8573,6 +8579,11 @@ What the policy refuses when an agent acts is answered with these codes, each tr
 - `403` `agent_tool_denied`, with the `class` as a parameter: a tool call whose class the policy denies, through the agent's
   tools, an access token's `/mcp`, a CLI turn's tools, a paired computer's tools or an assistant's token. The call runs
   nothing. A policy that can't be read is `500` and runs nothing.
+- `403` `agent_approval_unavailable`, with the `class` as a parameter: a tool call whose class is in the policy's
+  `approval_classes`, made through a surface that can't ask the owner for approval, which is every surface for now (the
+  agent's tools, `/mcp` with an access token or an assistant's, a CLI turn's tools, a paired computer's tools and a
+  delegated child's `write_doc`). The call runs nothing and writes nothing. `ask_question`, `request_secret` and the
+  `read` class are never refused with it.
 - `403` `agent_allow_all_denied`: `PATCH …/conversations/{conversation}` with `"cli_permissions": "allow_all"` in a workspace
   whose `allow_all` is `never`.
 - `agent_antigravity_denied` (no HTTP status): not an HTTP status but the `code` of a notice event of a CLI turn, since Antigravity can run

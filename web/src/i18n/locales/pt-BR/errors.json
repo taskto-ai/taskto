@@ -129,6 +129,7 @@
       "missing_field": "falta uma configuração",
       "version": "a versão não é válida",
       "unknown_class": "uma classe de ferramenta não existe no agente",
+      "approval_class": "uma classe que exige aprovação não é uma das que podem pedi-la",
       "model": "o nome de um modelo está vazio, é longo demais ou tem caracteres de controle",
       "too_many_models": "a lista de modelos é longa demais",
       "allow_all": "o limite de permitir tudo não é uma das opções",
@@ -143,6 +144,7 @@
       "personal_cli_denied": "o espaço de trabalho não permite um agente de programação na conta pessoal de quem o usa"
     },
     "agent_tool_denied": "A política de agentes deste espaço de trabalho não permite ferramentas da classe {class}.",
+    "agent_approval_unavailable": "A política de agentes deste espaço de trabalho exige aprovação para ferramentas da classe {class}, e esta forma de chamá-las não consegue pedir essa aprovação, então nada foi feito.",
     "agent_allow_all_denied": "A política de agentes deste espaço de trabalho não deixa ninguém permitir tudo numa conversa: o agente pergunta antes de agir.",
     "agent_antigravity_denied": "O Antigravity não consegue perguntar antes de agir, e a política de agentes deste espaço de trabalho não deixa ninguém permitir tudo, então ele não pode rodar aqui.",
     "record_collection_not_found": "Essa coleção não existe mais, ou você não tem acesso a ela.",

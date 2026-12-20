@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -25,7 +27,7 @@ func (e *turnEnv) policy(workspace int64, change func(u *agentpolicy.Update)) {
 		e.t.Fatal(err)
 	}
 	u := agentpolicy.Update{
-		Version: &current.Version, DeniedClasses: &current.DeniedClasses, AllowedModels: &current.AllowedModels,
+		Version: &current.Version, DeniedClasses: &current.DeniedClasses, ApprovalClasses: &current.ApprovalClasses, AllowedModels: &current.AllowedModels,
 		DenyPersonalProviders: &current.DenyPersonalProviders, DenyPersonalCLILogins: &current.DenyPersonalCLILogins,
 		AllowAll: &current.AllowAll, DeniedSpaces: &current.DeniedSpaces,
 	}
@@ -318,6 +320,32 @@ func TestAComputersAdmissionCapsAllowEverythingByThePolicy(t *testing.T) {
 	policytest.Put(t, policy, c.ws, c.owner.id, nil, "never")
 	if got := admission(); got != "ask" {
 		t.Fatalf("under a never policy: %q", got)
+	}
+}
+
+func TestAClassThatNeedsApprovalIsRefusedOnAComputerBeforeAnyQuestionOrRun(t *testing.T) {
+	c := newComputerTools(t)
+	policy := policytest.Recording(c.db)
+	c.svc.SetPolicy(policy)
+	admit := c.admit(c.token, c.n.id)
+	call := diskWrite(c.n.id, "plan.md")
+	policytest.PutApprovals(t, policy, c.ws, c.owner.id, nil, []string{"computer"}, "owner_may")
+	w := c.post(admit, call)
+	if ran(w) || !strings.Contains(w.Body.String(), string(apierr.CodeAgentApprovalUnavailable)) {
+		t.Fatalf("a class needing approval on a computer: %d %s", w.Code, w.Body)
+	}
+	if code, id := structured(w); code == string(apierr.CodeNodeToolApproval) || id != "" {
+		t.Fatalf("the owner was asked about a call this surface can't approve: %d %s", w.Code, w.Body)
+	}
+	if n := c.count(`SELECT count(*) FROM node_tool_approvals`); n != 0 {
+		t.Fatalf("a refused call left %d approval rows", n)
+	}
+	if _, err := os.Stat(filepath.Join(c.disk.dir, "plan.md")); err == nil {
+		t.Fatal("the write ran")
+	}
+	policytest.PutApprovals(t, policy, c.ws, c.owner.id, nil, nil, "owner_may")
+	if w := c.post(admit, call); strings.Contains(w.Body.String(), string(apierr.CodeAgentApprovalUnavailable)) {
+		t.Fatalf("after the requirement was lifted: %d %s", w.Code, w.Body)
 	}
 }
 

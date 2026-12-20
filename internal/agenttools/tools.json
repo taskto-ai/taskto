@@ -5,6 +5,7 @@
     "read_only": false,
     "class": "write",
     "no_token": true,
+    "no_approval": true,
     "input_schema": {
       "type": "object",
       "properties": {
@@ -3968,6 +3969,7 @@
     "conversation_only": true,
     "no_token": true,
     "no_mcp": true,
+    "no_approval": true,
     "input_schema": {
       "type": "object",
       "properties": {

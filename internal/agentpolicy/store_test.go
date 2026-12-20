@@ -106,7 +106,7 @@ func update(version int64, mod func(*Policy)) Update {
 	if mod != nil {
 		mod(&p)
 	}
-	return Update{Version: &version, DeniedClasses: &p.DeniedClasses, AllowedModels: &p.AllowedModels,
+	return Update{Version: &version, DeniedClasses: &p.DeniedClasses, ApprovalClasses: &p.ApprovalClasses, AllowedModels: &p.AllowedModels,
 		DenyPersonalProviders: &p.DenyPersonalProviders, DenyPersonalCLILogins: &p.DenyPersonalCLILogins, AllowAll: &p.AllowAll, DeniedSpaces: &p.DeniedSpaces}
 }
 
