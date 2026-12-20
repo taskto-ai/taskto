@@ -64,6 +64,8 @@ const (
 	ConversationRestored       = "conversation_restored"
 	ConversationHeldPartsShown = "conversation_held_parts_shown"
 
+	ConversationPermissionsChanged = "conversation_permissions_changed"
+
 	DocumentVersionsRemoved = "document_versions_removed"
 	RecordFieldErased       = "record_field_erased"
 
