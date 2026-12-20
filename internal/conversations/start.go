@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/agentrt"
 )
 
@@ -22,19 +23,21 @@ type Origin struct {
 }
 
 type Start struct {
-	Workspace int64
-	User      int64
-	Origin    Origin
-	Title     string
-	Model     agentrt.ModelRef
-	Prompt    string
-	Tools     bool
-	Private   bool
-	effort    string
-	round     int64
-	fromOwner bool
-	delegated bool
-	Guard     func(ctx context.Context, tx *sql.Tx) error
+	Workspace      int64
+	User           int64
+	AgentProfileID int64
+	Origin         Origin
+	Title          string
+	Model          agentrt.ModelRef
+	Prompt         string
+	Tools          bool
+	Private        bool
+	parentID       int64
+	effort         string
+	round          int64
+	fromOwner      bool
+	delegated      bool
+	Guard          func(ctx context.Context, tx *sql.Tx) error
 }
 
 type Started struct {
@@ -239,6 +242,11 @@ func (s *Service) claimOrigin(ctx context.Context, st Start) (Conversation, Runt
 	if err != nil && !missing {
 		return Conversation{}, nil, err
 	}
+	if missing && st.AgentProfileID != 0 {
+		if err := agentprofiles.CheckSelection(ctx, s.db, st.Workspace, st.User, st.AgentProfileID); err != nil {
+			return Conversation{}, nil, err
+		}
+	}
 	rt, err := s.startRuntime(ctx)
 	if err != nil {
 		return Conversation{}, nil, err
@@ -418,6 +426,15 @@ func (s *Service) insertClaimed(ctx context.Context, st Start, agentID int64) (C
 		VALUES ((SELECT id FROM next_conversation), ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, '')) ON CONFLICT (origin) DO NOTHING RETURNING `+columns,
 		st.Workspace, st.User, agentID, st.Title, st.Origin.Key, st.Origin.Kind, nullableID(st.Origin.SpaceID),
 		nullableID(st.Origin.AppID), nullableID(st.Origin.RoutineID), st.effort))
+	if err != nil {
+		return Conversation{}, err
+	}
+	switch {
+	case st.AgentProfileID != 0:
+		err = agentprofiles.Capture(ctx, tx, st.Workspace, st.User, c.ID, st.AgentProfileID)
+	case st.parentID != 0:
+		err = inheritAgent(ctx, tx, st.parentID, c.ID)
+	}
 	if err != nil {
 		return Conversation{}, err
 	}

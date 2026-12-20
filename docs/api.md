@@ -9745,7 +9745,13 @@ without querying the agent runtime for live state.
 
 ### `POST /api/workspaces/{workspace}/conversations`
 
-Creates one: `{}`, or with `"title"` and `"model"`. Without a model it runs on the first model
+Creates one with optional `title`, `model` and `agent_id`. Omit `agent_id` for the standard
+assistant. A missing, disabled or inaccessible profile returns `404 agent_profile_not_found`.
+The server saves a snapshot of the chosen profile in the same transaction as the conversation.
+Subsequent messages and conversation edits cannot change it. A private child inherits that
+snapshot. A guest's copy of a shared chat starts with the standard assistant.
+
+The model is independent of the profile. Without a model it runs on the first model
 the caller can run, as `GET …/models` lists it for them: an operator's provider or a CLI worker
 first, then a workspace's or their own account; with none, on the agent runtime's default (the
 first model of the operator's providers or of a CLI worker), or with no model, until one is chosen. A `500` when the caller's models can't be read, with nothing created. `201` with the
@@ -9753,7 +9759,13 @@ conversation; `400` for a bad title or model.
 
 ### `GET /api/workspaces/{workspace}/conversations/{conversation}`
 
-The conversation. For its owner, when its `title` is empty, it also has the `excerpt` described
+When the owner chose a profile, the conversation and its list entry include an `agent`
+object with `name`, `title`, `icon`, `scope`, the original `space_id` for a team profile and
+`id` while the saved profile exists. Only this detail route adds `instructions`, `skills_mode`
+and `skill_ids` to that object. Editing, disabling or deleting the profile leaves the
+captured guidance intact. Viewers and participants never receive the object.
+
+For its owner, when its `title` is empty, the conversation also has the `excerpt` described
 under [the list](#get-apiworkspacesworkspaceconversations), read in the same way under a budget of
 2 seconds and left out when the read fails or is slow, and for everyone else, and for a conversation
 with a title, it has none.
