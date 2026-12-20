@@ -300,6 +300,7 @@ func TestSharedSearchCursorStopsAtTheLastConversationSearched(t *testing.T) {
 		t.Fatalf("first page %+v, want the cursor at %d (oldest of the batch is %d)", first, newest, oldest)
 	}
 	slow.Store(false)
+	e.svc.sharedWait = sharedSearchWait
 	next := reader.sharedPage(ws, map[string]any{"q": "needle", "before": first.NextBefore})
 	if len(next.Results) != 1 || next.Results[0].ConversationID != second || next.Incomplete {
 		t.Fatalf("next page %+v, want the match in %d", next, second)

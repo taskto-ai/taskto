@@ -8490,6 +8490,28 @@ amount ([audit log](audit.md)); a refused request records nothing.
 Admins. Removes a cap (a person with none falls back to the default) and answers `200` with the new overview,
 audited the same way. Removing a cap that isn't there changes and records nothing.
 
+### `GET /api/workspaces/{workspace}/budgets/groups`
+
+Admins. The workspace's SCIM directory groups ([scim.md](scim.md)), at most `scimgroups.MaxGroups` of them,
+by name: `id`, `name`, `members` (the count) and `cap` (the group's monthly cap, null when it has none), and the
+`currency` of the workspace's price table (empty until it has one). `no-store`. Stored only: admission, alerts
+and every person's `effective_cap` still read only the person's and the workspace's caps ([budgets.md](budgets.md#group-caps)).
+
+```json
+{"currency": "USD", "groups": [{"id": 3, "name": "Sales", "members": 12, "cap": "20"}]}
+```
+
+### `PUT /api/workspaces/{workspace}/budgets/groups/{group}` and `DELETE /api/workspaces/{workspace}/budgets/groups/{group}`
+
+Admins. `PUT` body `{"amount": "20"}` sets the group's cap, which is meant to apply to each of its people (`0` to
+`1000000`, at most 6 decimals, the same parser and `400 budget_cap_invalid` as a person's cap; there is no `unlimited` for a
+group, and the exemption stays per person); `DELETE` removes it. Both answer `200` with the list above.
+`404 scim_group_not_found` for a group that doesn't exist or belongs to another workspace (the same answer for both),
+`409 budget_no_prices` until the workspace has a price table, `403 admin_only` for a member (the role is read again in the
+write's transaction), `token_refused` for an access token. Audited as `usage_group_budget_changed` in the same transaction
+(target: the SCIM group; details `currency` and `cleared` only, never the amount or the group's name); a refused request, and
+removing a cap that isn't there, record nothing. Deleting the group through SCIM, or the workspace, removes its cap.
+
 ### `GET /api/workspaces/{workspace}/budgets/me`
 
 Any member, only their own numbers: the cap that applies (`cap`, null when none), `spent`, `remaining`

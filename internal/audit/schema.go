@@ -310,6 +310,8 @@ var schemas = map[string]map[string]kind{
 	UsageBudgetChanged:  {"workspace_default": boolean, "currency": currencyCode, "cleared": boolean, "unlimited": boolean},
 	UsageInvoiceChanged: {"month": invoiceMonth, "currency": currencyCode, "cleared": boolean},
 
+	UsageGroupBudgetChanged: {"currency": currencyCode, "cleared": boolean},
+
 	OrganizationCreated:          {},
 	OrganizationWorkspaceAdded:   {},
 	OrganizationWorkspaceRemoved: {},

@@ -165,6 +165,8 @@ const (
 	UsageBudgetChanged  = "usage_budget_changed"
 	UsageInvoiceChanged = "usage_invoice_changed"
 
+	UsageGroupBudgetChanged = "usage_group_budget_changed"
+
 	OrganizationCreated          = "organization_created"
 	OrganizationWorkspaceAdded   = "organization_workspace_added"
 	OrganizationWorkspaceRemoved = "organization_workspace_removed"

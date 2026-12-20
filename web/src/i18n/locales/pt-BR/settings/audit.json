@@ -146,6 +146,7 @@
         "routine_admin_set": "Rotina ativada ou desativada por um administrador",
         "usage_prices_changed": "Tabela de preços dos modelos alterada",
         "usage_budget_changed": "Limite mensal de gastos alterado",
+        "usage_group_budget_changed": "Limite de gastos de um grupo alterado",
         "usage_invoice_changed": "Fatura do provedor registrada ou removida",
         "organization_created": "Organização criada",
         "organization_workspace_added": "Espaço de trabalho adicionado à organização",
