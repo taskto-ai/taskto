@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import {
   ApiError,
   type AuditRetentionPreview,
@@ -37,7 +37,8 @@ function useAuditHolds(workspace: number) {
     () => api<LegalHoldList>(`${legalHoldsPath(workspace)}?state=in_force`).then((r) => r.holds),
     [workspace],
   )
-  return (holds.data ?? []).some((h) => h.kind === 'audit_range')
+  if (holds.data === undefined) return null
+  return holds.data.some((h) => h.kind === 'audit_range')
 }
 
 export function AuditRetention({ workspace }: { workspace: number }) {
@@ -83,7 +84,7 @@ function Days({ days }: { days: number | null }) {
   )
 }
 
-function Facts({ setting, held }: { setting: AuditRetentionReply; held: boolean }) {
+function Facts({ setting, held }: { setting: AuditRetentionReply; held: boolean | null }) {
   const t = useT()
   const f = useFormat()
   const unused =
@@ -142,7 +143,7 @@ function ChangeDialog({
 }: {
   workspace: number
   setting: AuditRetentionReply
-  held: boolean
+  held: boolean | null
   onStale: () => void
   onClose: () => void
   onDone: () => void
@@ -172,15 +173,25 @@ function ChangeDialog({
   const unchanged = mode === 'days' ? valid && parsed === setting.keep_days : setting.keep_days === null
   const wantsDays = mode === 'days' && !valid
   const below = Number.isInteger(parsed) && parsed < MIN_DAYS
+  const notShorter = Number.isInteger(parsed) && parsed >= MIN_DAYS && parsed <= MAX_DAYS && parsed > longest
 
   const preview = async (asked: number) => {
     const got = await api<AuditRetentionPreview>(`${url}/preview`, { method: 'POST', body: { keep_days: asked } })
     setPreviewed({ days: asked, preview: got })
     return got
   }
+  const dropPreview = () => {
+    setPreviewed(null)
+    reauth.clear()
+  }
   const runPreview = async () => {
     setRefreshed(false)
     await action.run(() => preview(parsed))
+  }
+  const previewOnEnter = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || !asks || current || action.busy) return
+    e.preventDefault()
+    if (valid) void runPreview()
   }
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -199,7 +210,7 @@ function ChangeDialog({
           await preview(days)
           setRefreshed(true)
         } else if (error instanceof ApiError && error.code === CHANGED) {
-          setPreviewed(null)
+          dropPreview()
           onStale()
         }
         throw error
@@ -247,14 +258,14 @@ function ChangeDialog({
             value={mode}
             onChange={(e) => {
               setMode(e.target.value === 'days' ? 'days' : 'server')
-              setPreviewed(null)
+              dropPreview()
             }}
           >
             <option value="server">{t('settings.audit.retention.modeServer')}</option>
             {canShorten && <option value="days">{t('settings.audit.retention.modeDays')}</option>}
           </Select>
         </Field>
-        {!canShorten && <Notice tone="neutral">{t('settings.audit.retention.noRoom')}</Notice>}
+        {!canShorten && <Notice tone="neutral">{t('settings.audit.retention.noRoom', { min: MIN_DAYS })}</Notice>}
         {mode === 'days' && (
           <Field
             label={t('settings.audit.retention.daysLabel')}
@@ -267,7 +278,9 @@ function ChangeDialog({
               text !== '' && !valid
                 ? below
                   ? t('errors.audit_retention_floor')
-                  : t('errors.audit_retention_keep')
+                  : notShorter
+                    ? t('errors.audit_retention_not_shorter')
+                    : t('errors.audit_retention_keep')
                 : undefined
             }
             required
@@ -278,8 +291,9 @@ function ChangeDialog({
               value={text}
               onChange={(e) => {
                 setText(e.target.value)
-                setPreviewed(null)
+                dropPreview()
               }}
+              onKeyDown={previewOnEnter}
               autoComplete="off"
             />
           </Field>
@@ -297,7 +311,11 @@ function ChangeDialog({
                   : t('settings.audit.retention.previewSome', { count: current.preview.receipt.count })}
               </p>
               <p className="settings-muted">
-                {held ? t('settings.audit.retention.previewHeld') : t('settings.audit.retention.previewBound')}
+                {held === null
+                  ? t('settings.audit.retention.previewUnknown')
+                  : held
+                    ? t('settings.audit.retention.previewHeld')
+                    : t('settings.audit.retention.previewBound')}
               </p>
             </section>
           )}

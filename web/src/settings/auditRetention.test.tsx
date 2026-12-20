@@ -190,13 +190,58 @@ test('days under the floor, not shorter than the server’s or not whole numbers
   }
   typeDays(dialog, '29')
   expect(within(dialog).getByText(/A workspace keeps its audit events for at least 30 days/)).toBeTruthy()
-  typeDays(dialog, '90')
-  expect(within(dialog).getByText('Give the days as a whole number from 30 to 36500.')).toBeTruthy()
+  for (const same of ['90', '120', '36500']) {
+    typeDays(dialog, same)
+    expect(within(dialog).getByText(/can only keep its audit events for less time than the server does/)).toBeTruthy()
+  }
+  for (const bad of ['35.5', 'abc', '-40', '36501']) {
+    typeDays(dialog, bad)
+    expect(within(dialog).getByText('Give the days as a whole number from 30 to 36500.')).toBeTruthy()
+  }
   typeDays(dialog, '30')
   expect(preview.disabled).toBe(false)
   typeDays(dialog, '89')
   expect(preview.disabled).toBe(false)
   expect(previews(calls)).toHaveLength(0)
+})
+
+test('enter in the days field previews when a preview is needed and does nothing while the days are not valid', async () => {
+  const calls = server(setting(), { [`POST ${URL}/preview`]: { body: receipt(6) } })
+  const dialog = await open()
+  const field = within(dialog).getByLabelText(/^Days/)
+  typeDays(dialog, '9')
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(previews(calls)).toHaveLength(0)
+  typeDays(dialog, '30')
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(await within(dialog).findByText(/^6 audit events/)).toBeTruthy()
+  expect(previews(calls)).toHaveLength(1)
+  expect(previews(calls)[0]?.body).toEqual({ keep_days: 30 })
+  fireEvent.keyDown(field, { key: 'Enter' })
+  expect(previews(calls)).toHaveLength(1)
+  expect(writes(calls)).toHaveLength(0)
+})
+
+test('days changed after a preview drop the password, and enter in the days field sends no write', async () => {
+  const calls = server(setting({ version: 1 }), {
+    [`POST ${URL}/preview`]: { body: receipt(6) },
+    [`PUT ${URL}`]: { body: setting({ keep_days: 31, effective_keep_days: 31, version: 2 }) },
+  })
+  const dialog = await open()
+  typeDays(dialog, '30')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Preview what it removes' }))
+  await within(dialog).findByText(/^6 audit events/)
+  typePassword(dialog)
+  typeDays(dialog, '31')
+  expect(within(dialog).queryByLabelText(/Your password/)).toBeNull()
+  const form = dialog.querySelector('form') as HTMLFormElement
+  fireEvent.submit(form)
+  fireEvent.keyDown(within(dialog).getByLabelText(/^Days/), { key: 'Enter' })
+  await within(dialog).findByText(/^6 audit events/)
+  expect(previews(calls).map((c) => c.body)).toEqual([{ keep_days: 30 }, { keep_days: 31 }])
+  expect(writes(calls)).toHaveLength(0)
+  expect((within(dialog).getByLabelText(/Your password/) as HTMLInputElement).value).toBe('')
+  expect((within(dialog).getByRole('button', { name: 'Shorten and save' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
 test('with the server keeping for ever any number from the floor to the limit can be chosen', async () => {
@@ -255,8 +300,39 @@ test('with no window of its own there is nothing to clear', async () => {
 test('a server value that leaves no room for the floor offers only to follow the server', async () => {
   server(setting({ server_keep_days: 30, effective_keep_days: 30 }))
   const dialog = await open()
-  expect(within(dialog).getByText(/leaves no shorter window of at least 30 days/)).toBeTruthy()
+  expect(
+    within(dialog).getByText('The server’s value leaves no shorter window of at least 30 days to choose.'),
+  ).toBeTruthy()
   expect(within(dialog).queryByRole('option', { name: 'For a shorter time' })).toBeNull()
+})
+
+test('the preview names no hold as absent while the holds are not known, and not when they failed to load', async () => {
+  let release: (v: { body: object }) => void = () => {}
+  const gate = new Promise<{ body: object }>((resolve) => {
+    release = resolve
+  })
+  server(setting(), { [`POST ${URL}/preview`]: { body: receipt(2) }, [`GET ${HOLDS}`]: () => gate })
+  let dialog = await open()
+  typeDays(dialog, '30')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Preview what it removes' }))
+  await within(dialog).findByText(/^2 audit events/)
+  expect(within(dialog).getByText(/could not be read yet/)).toBeTruthy()
+  expect(within(dialog).queryByText(/If a hold is placed on a range/)).toBeNull()
+  release({ body: { holds: [] } })
+  await waitFor(() => expect(within(dialog).getByText(/If a hold is placed on a range/)).toBeTruthy())
+  cleanup()
+
+  server(setting(), {
+    [`POST ${URL}/preview`]: { body: receipt(2) },
+    [`GET ${HOLDS}`]: { status: 500, body: { error: 'down' } },
+  })
+  dialog = await open()
+  typeDays(dialog, '30')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Preview what it removes' }))
+  await within(dialog).findByText(/^2 audit events/)
+  await act(async () => {})
+  expect(within(dialog).getByText(/could not be read yet/)).toBeTruthy()
+  expect(within(dialog).queryByText(/If a hold is placed on a range/)).toBeNull()
 })
 
 test('a count that grew is shown again and nothing is saved until it is confirmed again', async () => {
