@@ -185,3 +185,65 @@ func TestTheOrphanSweepLeavesAHeldSpacesUnknownFilesAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestTheFirstPurgeAfterAReleaseTakesOnlyWhatIsBeforeTheBoundAndEndsIt(t *testing.T) {
+	w := newWorld(t)
+	s := w.shared
+	a := w.editable(w.alice, s)
+	older := w.deleteExpense(s, a, "older")
+	newer := w.deleteExpense(s, a, "newer")
+	w.sql(`UPDATE records SET deleted_at = '2020-01-01T00:00:00.000Z' WHERE id = ?`, older)
+	w.sql(`UPDATE records SET deleted_at = '2020-03-01T00:00:00.000Z' WHERE id = ?`, newer)
+	hold := w.holdSpace(s, 0)
+	w.releaseHold(hold)
+	w.sql(`INSERT INTO legal_hold_releases (hold_id, workspace_id, as_of, deleted_before)
+		SELECT id, workspace_id, released_at, '2020-02-01T00:00:00.000Z' FROM legal_holds WHERE id = ?`, hold)
+
+	w.at(day(91))
+	if n := w.purge(); n != 1 {
+		t.Fatalf("the first purge removed %d, want only the record before the bound", n)
+	}
+	if w.count(`SELECT count(*) FROM records WHERE id = ?`, newer) != 1 || w.count(`SELECT count(*) FROM records WHERE id = ?`, older) != 0 {
+		t.Fatal("the first purge didn't stop at the bound")
+	}
+	if w.count(`SELECT count(*) FROM legal_hold_releases WHERE ended_at IS NOT NULL`) != 1 {
+		t.Fatal("a purge that ran to its end didn't end the release")
+	}
+	if n := w.purge(); n != 1 {
+		t.Fatalf("the next purge removed %d", n)
+	}
+}
+
+func TestAPurgeThatRanToItsEndLeavesAnAuditHoldsPendingReleaseUnended(t *testing.T) {
+	w := newWorld(t)
+	s := w.shared
+	a := w.editable(w.alice, s)
+	w.deleteExpense(s, a, "old")
+	var audit, space int64
+	if err := w.e.db.QueryRow(`INSERT INTO legal_holds (workspace_id, kind, range_from)
+		SELECT workspace_id, 'audit_range', '2020-01-01T00:00:00.000Z' FROM spaces WHERE id = ? RETURNING id`, s.ID).Scan(&audit); err != nil {
+		t.Fatal(err)
+	}
+	space = w.holdSpace(s, 0)
+	for _, id := range []int64{audit, space} {
+		w.releaseHold(id)
+		w.sql(`INSERT INTO legal_hold_releases (hold_id, workspace_id, as_of, deleted_before)
+			SELECT id, workspace_id, released_at, '2020-02-01T00:00:00.000Z' FROM legal_holds WHERE id = ?`, id)
+	}
+
+	w.at(day(91))
+	w.purge()
+	if w.count(`SELECT count(*) FROM legal_hold_releases WHERE hold_id = ? AND ended_at IS NOT NULL`, space) != 1 {
+		t.Fatal("the purge didn't end the space hold's release")
+	}
+	if w.count(`SELECT count(*) FROM legal_hold_releases WHERE hold_id = ? AND ended_at IS NULL`, audit) != 1 {
+		t.Fatal("a deleted-record purge ended an audit hold's release")
+	}
+}
+
+func (w *world) sql(q string, args ...any) {
+	w.e.t.Helper()
+	if _, err := w.e.db.Exec(q, args...); err != nil {
+		w.e.t.Fatal(err)
+	}
+}

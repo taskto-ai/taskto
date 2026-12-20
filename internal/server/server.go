@@ -21,6 +21,7 @@ import (
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apitypes"
 	"taskto.ai/taskto/internal/apps"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/budgets"
@@ -160,13 +161,15 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	prices.Routes(mux, accounts)
 	budgets.New(sqlDB, prices).Routes(mux, accounts)
 	usageinvoices.New(sqlDB, prices).Routes(mux, accounts)
-	holds := legalholds.New(sqlDB)
+	serverKeep := retention.Fixed(apps.DefaultDeletedRetention)
+	auditKeep := retention.Fixed(audit.DefaultRetention)
+	if opts.ServerSettings != nil {
+		serverKeep = opts.ServerSettings.Policy("app_deleted_retention")
+		auditKeep = opts.ServerSettings.Policy("audit_retention")
+	}
+	holds := legalholds.New(sqlDB, legalholds.Sweeps{Key: opts.Auth.Key, Audit: auditKeep, Apps: serverKeep})
 	holds.Routes(mux, accounts)
 	if opts.Auth.Key != nil {
-		serverKeep := retention.Fixed(apps.DefaultDeletedRetention)
-		if opts.ServerSettings != nil {
-			serverKeep = opts.ServerSettings.Policy("app_deleted_retention")
-		}
 		spaceretention.New(sqlDB, opts.Auth.Key, serverKeep).Routes(mux, accounts)
 	}
 	desks := desk.New(sqlDB)

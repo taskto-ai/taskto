@@ -50,6 +50,7 @@ func TestOnlyAnAdminSessionReadsPlacesOrReleasesAHold(t *testing.T) {
 		{http.MethodGet, "", nil},
 		{http.MethodPost, "", placed},
 		{http.MethodPost, "/1/release", map[string]any{"password": fakePassword}},
+		{http.MethodPost, "/1/release-preview", map[string]any{}},
 	}
 	for _, c := range calls {
 		s.refused(s.bob.cookie, c.method, s.holdsPath(s.one, c.tail), c.body, http.StatusForbidden, "admin_only")
@@ -228,4 +229,50 @@ func TestAPlacedHoldRefusesRemovingHistoryAndAReleaseAllowsItAgain(t *testing.T)
 	if code, reply := s.browser(s.alice.cookie, http.MethodDelete, docs+"/history/notes.md", removal); code != http.StatusOK {
 		t.Fatalf("removal after the release = %d %v", code, reply)
 	}
+}
+
+func TestReleasingAHoldThatWouldLetEventsGoNeedsTheReceiptOfItsPreview(t *testing.T) {
+	s := holdsStack(t)
+	for i := 0; i < 3; i++ {
+		s.exec(`INSERT INTO audit_events (at, workspace_id, action) VALUES ('2020-06-01T00:00:00.000Z', ?, 'logout')`, s.one)
+	}
+	code, held := s.browser(s.alice.cookie, http.MethodPost, s.holdsPath(s.one, ""),
+		map[string]any{"kind": "audit_range", "from": "2020-01-01T00:00:00.000Z", "to": "2021-01-01T00:00:00.000Z", "label": "Case 12", "password": fakePassword})
+	if code != http.StatusCreated {
+		t.Fatalf("place = %d %v", code, held)
+	}
+	hold := fmt.Sprintf("/%d", id(held["id"]))
+	release := s.holdsPath(s.one, hold+"/release")
+
+	code, reply := s.browser(s.alice.cookie, http.MethodPost, release, map[string]any{"password": fakePassword})
+	params, _ := reply["params"].(map[string]any)
+	if code != http.StatusConflict || reply["code"] != "legal_hold_release_confirmation_required" || id(params["audit_events"]) != 3 {
+		t.Fatalf("release without a receipt = %d %v", code, reply)
+	}
+	if s.scalar(`SELECT count(*) FROM legal_holds WHERE released_at IS NOT NULL`) != 0 || s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'legal_hold_released'`) != 0 {
+		t.Fatal("a refused release changed something")
+	}
+
+	code, preview := s.browser(s.alice.cookie, http.MethodPost, s.holdsPath(s.one, hold+"/release-preview"), map[string]any{})
+	receipt, _ := preview["receipt"].(map[string]any)
+	counts, _ := receipt["counts"].(map[string]any)
+	if code != http.StatusOK || id(preview["hold_id"]) != id(held["id"]) || id(counts["audit_events"]) != 3 || receipt["receipt"] == "" {
+		t.Fatalf("preview = %d %v", code, preview)
+	}
+	if strings.Contains(fmt.Sprint(preview), "Case") {
+		t.Fatalf("the preview names the label: %v", preview)
+	}
+	s.refused(s.bob.cookie, http.MethodPost, release, map[string]any{"password": fakePassword, "receipt": receipt}, http.StatusForbidden, "admin_only")
+
+	code, released := s.browser(s.alice.cookie, http.MethodPost, release, map[string]any{"password": fakePassword, "receipt": receipt})
+	if code != http.StatusOK || released["released_at"] == nil {
+		t.Fatalf("release with the receipt = %d %v", code, released)
+	}
+	var details string
+	if err := s.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'legal_hold_released'`).Scan(&details); err != nil ||
+		details != `{"audit_events":3,"deleted_records":0,"history_rows":0,"kind":"audit_range"}` {
+		t.Fatalf("details = %s, %v", details, err)
+	}
+	s.refused(s.alice.cookie, http.MethodPost, release, map[string]any{"password": fakePassword, "receipt": receipt}, http.StatusConflict, "legal_hold_released")
+	s.refused(s.alice.cookie, http.MethodPost, s.holdsPath(s.one, hold+"/release-preview"), map[string]any{}, http.StatusConflict, "legal_hold_released")
 }
