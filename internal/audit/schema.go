@@ -90,6 +90,7 @@ var (
 	spaceRoles           = oneOf("editor", "viewer")
 	conversationRoles    = oneOf("viewer", "participant")
 	modes                = oneOf("own_else_shared", "own", "shared")
+	scanModes            = oneOf("off", "warn", "block")
 	clis                 = oneOf("claude", "codex", "grok")
 	personalCLIs         = oneOf("opencode", "antigravity")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
@@ -202,6 +203,7 @@ var schemas = map[string]map[string]kind{
 	AppGalleryRefreshed:   {"sequence": number},
 
 	ServerSettingChanged: {"setting": settingName, "sealed": boolean, "from": settingValue, "to": settingValue, "widened": boolean},
+	SessionPolicyChanged: {"setting": oneOf("session_lifetime", "session_idle_timeout"), "from": settingValue, "to": settingValue},
 	SSOProviderSaved:     {"provider": ssoProvider, "created": boolean, "secret_replaced": boolean},
 	SSOProviderRemoved:   {"provider": ssoProvider},
 
@@ -317,6 +319,8 @@ var schemas = map[string]map[string]kind{
 
 	LegalHoldPlaced:   {"kind": legalHoldKinds},
 	LegalHoldReleased: {"kind": legalHoldKinds},
+
+	UploadScanChanged: {"from": scanModes, "to": scanModes},
 
 	UsageGroupBudgetChanged: {"currency": currencyCode, "cleared": boolean},
 

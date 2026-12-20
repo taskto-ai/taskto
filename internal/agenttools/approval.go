@@ -122,6 +122,8 @@ func (s *Service) askOwner(ctx context.Context, c *Caller, name string, class Cl
 		return nil, err
 	}
 	if !chat {
+		s.countApproval(ctx, *c, class, (*agentactivity.Service).ApprovalUnavailable)
+		s.noteRoutineRefusal(ctx, *c, class)
 		return nil, approvalUnavailable(class)
 	}
 	if err := s.beforeAsking(ctx, *c, name, args); err != nil {
@@ -172,5 +174,14 @@ func (s *Service) askOwner(ctx context.Context, c *Caller, name string, class Cl
 			s.countApproval(ctx, *c, class, (*agentactivity.Service).ApprovalAsked)
 		}
 		return nil, toolApprovalRequired(class, q.ID)
+	}
+}
+
+func (s *Service) noteRoutineRefusal(ctx context.Context, c Caller, class Class) {
+	if s.o.Routines == nil || c.Conversation < 1 || c.Token != "" || c.Assistant != nil {
+		return
+	}
+	if err := s.o.Routines.NoteApprovalRefused(context.WithoutCancel(ctx), c.Workspace, c.User, c.Conversation, string(class)); err != nil {
+		slog.WarnContext(ctx, "agent tools: recording a routine run's refused approval failed", "class", class, "err", err)
 	}
 }

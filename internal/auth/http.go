@@ -94,8 +94,8 @@ func (s *Service) writeMe(w http.ResponseWriter, r *http.Request, status int, u 
 
 func (s *Service) sessionPublicID(ctx context.Context, token string) (string, error) {
 	var id string
-	err := s.db.QueryRowContext(ctx, `SELECT public_id FROM sessions WHERE token_hash = ? AND expires_at > ?`,
-		hashToken(token), stamp(s.now())).Scan(&id)
+	err := s.db.QueryRowContext(ctx, `SELECT s.public_id FROM sessions s WHERE s.token_hash = ? AND s.expires_at > ?`+sessionInPolicy,
+		append([]any{hashToken(token), stamp(s.now())}, s.policyArgs(s.now())...)...).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

@@ -1040,3 +1040,50 @@ test('a refusal of the settings read under a new login is not shown in the old e
   expect(only(calls, 'PATCH')).toEqual([])
   expect(row.textContent).not.toContain('Only the people who run this server')
 })
+
+test('a shorter session lifetime says how many sessions would end and sends the preview’s receipt with the save', async () => {
+  const calls = fakeFetch({
+    [get]: { body: { settings: [setting({ name: 'session_lifetime', group: 'signin', value: '43200' })] } },
+    [impact]: preview({
+      removals: [{ setting: 'session_lifetime', unit: 'sessions', count: 3 }],
+      receipts: [{ setting: 'session_lifetime', count: 3, receipt: 'r-life' }],
+    }),
+    [patch]: { body: { settings: [setting({ name: 'session_lifetime', group: 'signin', value: '120' })] } },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('Session lifetime (minutes)')
+  const row = edit('session_lifetime')
+  typeInto(row, 'Session lifetime (minutes)', '120')
+  save(row)
+  const dialog = await screen.findByRole('alertdialog')
+  expect(dialog.textContent).toContain('Sign people out sooner?')
+  expect(dialog.textContent).toContain('3 sessions would end. People using them are asked to sign in again.')
+  expect(dialog.textContent).toContain('Access tokens are not affected.')
+  expect(dialog.textContent).not.toContain('can’t be brought back')
+  expect(only(calls, 'PATCH')).toEqual([])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Shorten and save' }))
+  await screen.findByText('Saved. It is in use now.')
+  expect(only(calls, 'PATCH')).toEqual([
+    {
+      changes: [{ name: 'session_lifetime', value: '120', expected: '43200' }],
+      receipts: [{ setting: 'session_lifetime', count: 3, receipt: 'r-life' }],
+    },
+  ])
+})
+
+test('the session settings show their values as days, hours or minutes, and off', async () => {
+  fakeFetch({
+    [get]: {
+      body: {
+        settings: [
+          setting({ name: 'session_lifetime', group: 'signin', value: '43200' }),
+          setting({ name: 'session_idle_timeout', group: 'signin', value: 'off' }),
+        ],
+      },
+    },
+  })
+  render(<ServerTab workspace={1} groups={SETTING_GROUPS} />)
+  await screen.findByText('Session lifetime (minutes)')
+  expect(rowOf('session_lifetime').textContent).toContain('30 days')
+  expect(rowOf('session_idle_timeout').textContent).toContain('Off')
+})

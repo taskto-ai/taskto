@@ -110,6 +110,7 @@ const (
 	AppGalleryRefreshed   = "app_gallery_refreshed"
 
 	ServerSettingChanged = "server_setting_changed"
+	SessionPolicyChanged = "session_policy_changed"
 	SSOProviderSaved     = "sso_provider_saved"
 	SSOProviderRemoved   = "sso_provider_removed"
 
@@ -169,6 +170,8 @@ const (
 
 	LegalHoldPlaced   = "legal_hold_placed"
 	LegalHoldReleased = "legal_hold_released"
+
+	UploadScanChanged = "upload_scan_changed"
 
 	UsageGroupBudgetChanged = "usage_group_budget_changed"
 

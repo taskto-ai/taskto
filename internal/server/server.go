@@ -54,9 +54,11 @@ import (
 	"taskto.ai/taskto/internal/scim"
 	"taskto.ai/taskto/internal/scimgroups"
 	"taskto.ai/taskto/internal/search"
+	"taskto.ai/taskto/internal/secretscan"
 	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/uploadscan"
 	"taskto.ai/taskto/internal/usageinvoices"
 	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/vault"
@@ -336,6 +338,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux.Handle("/", web)
 	if kb != nil {
 		kb.SetAudit(sqlDB)
+		uploadScan := uploadscan.New(sqlDB)
+		kb.SetUploadScan(func(ctx context.Context, sp access.Space) (secretscan.Mode, error) {
+			return uploadScan.Mode(ctx, sp.WorkspaceID)
+		})
+		uploadScan.Routes(mux, accounts)
 		private := agentprivate.New(sqlDB, spaces)
 		kb.SetPathMarks(private)
 		private.Routes(mux, spaces)
