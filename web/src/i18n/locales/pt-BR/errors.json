@@ -70,6 +70,7 @@
     "session_current": "Esta é a sessão que você está usando: saia da conta.",
     "token_expiry_invalid": "A expiração precisa ser um momento no futuro.",
     "too_many_tokens": "Você pode ter no máximo {max} tokens de acesso em um espaço de trabalho: revogue um primeiro.",
+    "agent_profile_not_found": "Este agente está indisponível. Escolha outro agente.",
     "skill_not_found": "Essa habilidade não existe mais: pode ter sido excluída. Recarregue a lista.",
     "skill_name_invalid": "O nome de uma habilidade começa com uma letra minúscula e tem de 2 a 40 letras minúsculas, dígitos e hífens.",
     "vault_provider_unavailable": "Não foi possível ler o campo do 1Password. Confira a conta de serviço, a referência e a configuração do servidor. Nada foi salvo.",

@@ -602,6 +602,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `vault_name_taken` | 409 | You already have a personal key with this name in this workspace. |
 | `credential_in_message` | 400 | A message or note holds what looks certainly like a credential (a provider's key, a private key's header, a signed token, a bearer or basic header, or a long labeled secret). Nothing was sent: save the value as a personal key and refer to its name. |
 | `credential_in_query` | 400 | A search query holds what looks certainly like a credential: it is neither run nor sent to an embeddings model. |
+| `agent_profile_not_found` | 404 | The agent is missing, hidden or unavailable for selection. |
 | `skill_not_found` | 404 | No such skill of this owner (a person's own, a space's or the workspace's): another owner's skill, or one of another workspace, is the same `404`. |
 | `skill_name_invalid` | 400 | A skill's `name` isn't a lowercase letter followed by 1 to 39 lowercase letters, digits or hyphens. |
 | `skill_name_taken` | 409 | The owner has a skill of that name already. |

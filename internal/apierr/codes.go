@@ -607,6 +607,8 @@ const (
 	CodeCredentialInMessage Code = "credential_in_message"
 	CodeCredentialInQuery   Code = "credential_in_query"
 
+	CodeAgentProfileNotFound Code = "agent_profile_not_found"
+
 	CodeSkillNotFound          Code = "skill_not_found"
 	CodeSkillNameInvalid       Code = "skill_name_invalid"
 	CodeSkillNameTaken         Code = "skill_name_taken"
