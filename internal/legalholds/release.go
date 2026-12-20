@@ -72,7 +72,7 @@ func (s *Service) Preview(ctx context.Context, workspace, actor, id int64) (Rele
 		return ReleasePreview{}, apierr.New(http.StatusConflict, apierr.CodeLegalHoldReleased, "this legal hold was released already")
 	}
 	if s.sweeps.Key == nil {
-		return ReleasePreview{}, errors.New("legal holds: a release preview needs the server key")
+		return ReleasePreview{}, apierr.New(http.StatusServiceUnavailable, apierr.CodeLegalHoldReleaseUnavailable, "a legal hold release can't be previewed on this server")
 	}
 	counts, _, err := s.counts(ctx, tx, workspace, held, s.now())
 	if err != nil {
@@ -90,7 +90,7 @@ func (s *Service) counts(ctx context.Context, q retention.Querier, workspace int
 		}
 		var n int64
 		err = q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events e
-			WHERE e.workspace_id = ? AND e.at >= ? AND (? IS NULL OR e.at < ?) AND e.at < ? AND NOT `+retention.AuditEventHeldExcept,
+			WHERE e.workspace_id = ? AND e.at >= ? AND (? IS NULL OR e.at < ?) AND e.at < ? AND NOT `+retention.AuditEventInForceExcept,
 			workspace, *h.From, h.To, h.To, retention.Stamp(cutoff), h.ID).Scan(&n)
 		return Counts{AuditEvents: n}, cutoff, err
 	case KindSpace:
@@ -98,7 +98,7 @@ func (s *Service) counts(ctx context.Context, q retention.Querier, workspace int
 		err := q.QueryRowContext(ctx, `SELECT count(*) FROM record_history hh
 			JOIN records r ON r.id = hh.record_id JOIN record_collections c ON c.id = hh.collection_id
 			WHERE c.space_id = ? AND c.space_generation = ? AND r.version > ? AND hh.version <= r.version - ?
-			AND NOT `+retention.SpaceRecordHeldExcept,
+			AND NOT `+retention.SpaceRecordInForceExcept,
 			*h.SpaceID, *h.SpaceGeneration, recordstore.MaxRevisions, recordstore.MaxRevisions, h.ID).Scan(&out.HistoryRows)
 		if err != nil {
 			return Counts{}, time.Time{}, err
@@ -109,7 +109,7 @@ func (s *Service) counts(ctx context.Context, q retention.Querier, workspace int
 		}
 		err = q.QueryRowContext(ctx, `SELECT count(*) FROM records r JOIN record_collections c ON c.id = r.collection_id
 			WHERE c.space_id = ? AND c.space_generation = ? AND r.deleted_at IS NOT NULL AND r.deleted_at < ?
-			AND NOT `+retention.SpaceRecordHeldExcept,
+			AND NOT `+retention.SpaceRecordInForceExcept,
 			*h.SpaceID, *h.SpaceGeneration, retention.Stamp(cutoff), h.ID).Scan(&out.DeletedRecords)
 		return out, cutoff, err
 	}

@@ -324,6 +324,114 @@ func TestASweepThatStoppedBeforeItsEndResumesWithTheSameBoundAfterARestart(t *te
 	}
 }
 
+func TestAnAuditSweepThatRanToItsEndLeavesASpaceHoldsPendingReleaseUnended(t *testing.T) {
+	w := newWorld(t)
+	audit := w.place(w.ws, w.ann, w.auditHold())
+	space := w.place(w.ws, w.ann, Input{Kind: KindSpace, SpaceID: &w.team, SpaceGeneration: &w.teamGen})
+	for _, id := range []int64{audit.ID, space.ID} {
+		if _, err := w.releaseWith(w.ws, w.ann, id, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w.pending() != 2 {
+		t.Fatalf("%d pending releases, want both", w.pending())
+	}
+	w.sweep(sweptAt)
+	if w.scalar(`SELECT count(*) FROM legal_hold_releases WHERE hold_id = ? AND ended_at IS NOT NULL`, audit.ID) != 1 {
+		t.Fatal("the audit sweep didn't end the audit hold's release")
+	}
+	if w.scalar(`SELECT count(*) FROM legal_hold_releases WHERE hold_id = ? AND ended_at IS NULL`, space.ID) != 1 {
+		t.Fatal("an audit sweep ended a space hold's release")
+	}
+}
+
+func TestOverlappingAuditHoldsReleasedInTurnLetTheSweepsRemoveNoMoreThanTheLastReceiptCounted(t *testing.T) {
+	w := newWorld(t)
+	first := w.place(w.ws, w.ann, w.auditHold())
+	second := w.place(w.ws, w.ann, w.auditHold())
+	firstRelease := w.now
+	w.event(w.ws, firstRelease.Add(-40*day), 1)
+	w.event(w.ws, firstRelease.Add(-28*day), 2)
+
+	if _, err := w.releaseWith(w.ws, w.ann, first.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	w.now = firstRelease.Add(3 * day)
+	p := w.previewOf(w.ann, second.ID)
+	if p.Receipt.Counts.AuditEvents != 3 {
+		t.Fatalf("the last hold's preview counted %d: the first hold's pending bound must not hide what ages out before the second release", p.Receipt.Counts.AuditEvents)
+	}
+	if _, err := w.releaseWith(w.ws, w.ann, second.ID, &p.Receipt); err != nil {
+		t.Fatal(err)
+	}
+
+	removed := w.sweep(w.now.Add(time.Hour)) + w.sweep(w.now.Add(time.Hour))
+	if removed != p.Receipt.Counts.AuditEvents || w.logouts() != 0 {
+		t.Fatalf("the sweeps removed %d, %d left: the receipt counted %d", removed, w.logouts(), p.Receipt.Counts.AuditEvents)
+	}
+}
+
+func TestOverlappingSpaceHoldsReleasedInTurnLetThePurgeRemoveNoMoreThanTheLastReceiptCounted(t *testing.T) {
+	w := newWorld(t)
+	c := w.collection(w.team, w.teamGen)
+	input := Input{Kind: KindSpace, SpaceID: &w.team, SpaceGeneration: &w.teamGen}
+	first := w.place(w.ws, w.ann, input)
+	second := w.place(w.ws, w.ann, input)
+	firstRelease := w.now
+	w.deleted(c, firstRelease.Add(-100*day), 1)
+	w.deleted(c, firstRelease.Add(-88*day), 2)
+
+	if _, err := w.releaseWith(w.ws, w.ann, first.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	w.now = firstRelease.Add(3 * day)
+	p := w.previewOf(w.ann, second.ID)
+	if p.Receipt.Counts.DeletedRecords != 3 {
+		t.Fatalf("the last hold's preview counted %d deleted records: the first hold's pending bound must not hide what ages out before the second release", p.Receipt.Counts.DeletedRecords)
+	}
+	if _, err := w.releaseWith(w.ws, w.ann, second.ID, &p.Receipt); err != nil {
+		t.Fatal(err)
+	}
+
+	removed := int64(w.purge())
+	if err := retention.EndReleases(context.Background(), w.db, retention.KindSpaceHold, w.now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	removed += int64(w.purge())
+	if removed != p.Receipt.Counts.DeletedRecords || w.records() != 0 {
+		t.Fatalf("the purges removed %d, %d left: the receipt counted %d", removed, w.records(), p.Receipt.Counts.DeletedRecords)
+	}
+}
+
+func TestAReceiptIsBoundToTheHoldsPlacementTimeAndGeneration(t *testing.T) {
+	w := newWorld(t)
+	h := w.place(w.ws, w.ann, Input{Kind: KindSpace, SpaceID: &w.team, SpaceGeneration: &w.teamGen})
+	counts := Counts{DeletedRecords: 3}
+	r := w.svc.issue(w.ann, w.ws, h, counts)
+	if !w.svc.receiptHolds(w.ann, w.ws, h, &r, counts) {
+		t.Fatal("a receipt doesn't hold for the hold it was issued for")
+	}
+	placed := h
+	placed.PlacedAt = "2026-01-01T00:00:00.000Z"
+	if w.svc.receiptHolds(w.ann, w.ws, placed, &r, counts) {
+		t.Fatal("a receipt holds for a hold placed at another time")
+	}
+	generation := *h.SpaceGeneration + 1
+	regenerated := h
+	regenerated.SpaceGeneration = &generation
+	if w.svc.receiptHolds(w.ann, w.ws, regenerated, &r, counts) {
+		t.Fatal("a receipt holds for a hold on another generation of the space")
+	}
+}
+
+func TestAPreviewWithoutTheServerKeyIsUnavailable(t *testing.T) {
+	w := newWorld(t)
+	h := w.place(w.ws, w.ann, w.auditHold())
+	keyless := New(w.db, Sweeps{Audit: w.policy(&w.audit), Apps: w.policy(&w.apps)}).WithClock(func() time.Time { return w.now })
+	_, err := keyless.Preview(context.Background(), w.ws, w.ann, h.ID)
+	wantCode(t, err, apierr.CodeLegalHoldReleaseUnavailable)
+}
+
 func TestASweepThatBeganBeforeTheReleaseDoesNotEndIt(t *testing.T) {
 	w := newWorld(t)
 	h := w.place(w.ws, w.ann, w.auditHold())

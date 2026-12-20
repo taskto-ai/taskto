@@ -214,6 +214,33 @@ func TestTheFirstPurgeAfterAReleaseTakesOnlyWhatIsBeforeTheBoundAndEndsIt(t *tes
 	}
 }
 
+func TestAPurgeThatRanToItsEndLeavesAnAuditHoldsPendingReleaseUnended(t *testing.T) {
+	w := newWorld(t)
+	s := w.shared
+	a := w.editable(w.alice, s)
+	w.deleteExpense(s, a, "old")
+	var audit, space int64
+	if err := w.e.db.QueryRow(`INSERT INTO legal_holds (workspace_id, kind, range_from)
+		SELECT workspace_id, 'audit_range', '2020-01-01T00:00:00.000Z' FROM spaces WHERE id = ? RETURNING id`, s.ID).Scan(&audit); err != nil {
+		t.Fatal(err)
+	}
+	space = w.holdSpace(s, 0)
+	for _, id := range []int64{audit, space} {
+		w.releaseHold(id)
+		w.sql(`INSERT INTO legal_hold_releases (hold_id, workspace_id, as_of, deleted_before)
+			SELECT id, workspace_id, released_at, '2020-02-01T00:00:00.000Z' FROM legal_holds WHERE id = ?`, id)
+	}
+
+	w.at(day(91))
+	w.purge()
+	if w.count(`SELECT count(*) FROM legal_hold_releases WHERE hold_id = ? AND ended_at IS NOT NULL`, space) != 1 {
+		t.Fatal("the purge didn't end the space hold's release")
+	}
+	if w.count(`SELECT count(*) FROM legal_hold_releases WHERE hold_id = ? AND ended_at IS NULL`, audit) != 1 {
+		t.Fatal("a deleted-record purge ended an audit hold's release")
+	}
+}
+
 func (w *world) sql(q string, args ...any) {
 	w.e.t.Helper()
 	if _, err := w.e.db.Exec(q, args...); err != nil {

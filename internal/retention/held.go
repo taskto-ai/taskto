@@ -20,8 +20,8 @@ const (
 
 	SpaceRecordHeld = `(` + SpaceHeldCollection + ` OR ` + spaceReleasedHead + spaceReleasedTail + `)`
 
-	SpaceRecordHeldExcept = `(EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.kind = 'space' AND lh.released_at IS NULL AND lh.id <> ?
-		AND lh.space_id = c.space_id AND lh.space_generation = c.space_generation) OR ` + spaceReleasedHead + spaceReleasedTail + `)`
+	SpaceRecordInForceExcept = `EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.kind = 'space' AND lh.released_at IS NULL AND lh.id <> ?
+		AND lh.space_id = c.space_id AND lh.space_generation = c.space_generation)`
 
 	auditCovers = `lh.kind = 'audit_range' AND lh.workspace_id = e.workspace_id AND e.at >= lh.range_from
 		AND (lh.range_to IS NULL OR e.at < lh.range_to)`
@@ -30,7 +30,7 @@ const (
 
 	AuditEventHeld = `(EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND ` + auditCovers + `) OR ` + auditReleased + `)`
 
-	AuditEventHeldExcept = `(EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND lh.id <> ? AND ` + auditCovers + `) OR ` + auditReleased + `)`
+	AuditEventInForceExcept = `EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND lh.id <> ? AND ` + auditCovers + `)`
 )
 
 func SpaceIsHeld(ctx context.Context, q Counter, spaceID, generation int64) (bool, error) {

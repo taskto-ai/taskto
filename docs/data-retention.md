@@ -126,7 +126,10 @@ minus the window then in force (a space's own shorter window counts). `retention
 sweep (`retention.EndReleases`) has run to its end and sets `ended_at`; the first sweep thus removes at most what the
 receipt counted, a sweep that stopped before its end resumes with the same bound, and the next one takes the rest. The
 orphan sweep of photo files and the cap on a record's history are not bounded by it: the first reads the disk, the
-second runs only when a record is written. Private spaces and conversations are never held.
+second runs only when a record is written. A preview counts against the holds still in force only, never against
+another hold's pending bound: that bound ends with the first sweep after it, so counting what it shields could undercount what the next
+release lets go. Counting too much is safe, so overlapping holds released in turn are bounded by the last release's count.
+Private spaces and conversations are never held.
 Not held, and said so: the outbox's effects and operations, unfinished uploads, notifications, integration events
 and messages, skills, and the search index (see the rows above).
 

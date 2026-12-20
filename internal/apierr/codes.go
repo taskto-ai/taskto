@@ -729,6 +729,7 @@ const (
 	CodeLegalHoldLimit                       Code = "legal_hold_limit"
 	CodeLegalHoldInForce                     Code = "legal_hold_in_force"
 	CodeLegalHoldReleaseConfirmationRequired Code = "legal_hold_release_confirmation_required"
+	CodeLegalHoldReleaseUnavailable          Code = "legal_hold_release_unavailable"
 
 	CodeSpaceRetentionKeep                 Code = "space_retention_keep"
 	CodeSpaceRetentionNotShorter           Code = "space_retention_not_shorter"

@@ -668,6 +668,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `record_collection_changed` | 409 | The collection's `version` is not the stored one; `current` holds the stored collection when the caller may read it. |
 | `record_collection_forbidden` | 403 | The caller may not declare, change or erase in this collection (writers of the space declare a space's; an app's `builder` an app's; the space's managers or the app's `data_manager` erase). |
 | `legal_hold_release_confirmation_required` | 409 | Releasing a legal hold would let the next sweeps remove records and the request carried no valid receipt of its [preview](#post-apiworkspacesworkspacelegal-holdsholdrelease-preview), or what would be removed has grown since. `params` has the current counts. Nothing was released. |
+| `legal_hold_release_unavailable` | 503 | The server has no server key, so a release can't be previewed (a release that needs a receipt is refused with `legal_hold_release_confirmation_required`). |
 | `legal_hold_in_force` | 409 | The shared space is under a legal hold in force, so what would destroy what it holds (its old versions, an unversioned file's bytes, a record collection's field values) is refused until the hold is released. |
 | `record_not_found` | 404 | The collection has no record of that id that the caller may see: missing, deleted or another person's in an `own` scope give the same answer. |
 | `record_conflict` | 409 | The record's `version` is not the stored one; `current` holds the record as the caller may see it. |
@@ -8793,8 +8794,10 @@ here). Answers `200`:
 {"hold_id": 7, "receipt": {"counts": {"audit_events": 120, "deleted_records": 0, "history_rows": 0}, "receipt": "9f2c…"}}
 ```
 
-The counts are what the hold keeps now and nothing else keeps, as the sweeps would take it under the retention in force
-(a space's own shorter window counts for a space):
+The counts are what the hold keeps now and no other hold in force keeps, as the sweeps would take it under the retention
+in force (a space's own shorter window counts for a space). Another hold's pending bound from an earlier release is not
+subtracted, since it ends with the first sweep after it, so a release is never undercounted. A server with no
+server key answers `503` `legal_hold_release_unavailable`:
 
 - `audit_events`, for a hold on a range: events in the range older than the audit retention, not covered by another hold
   in force.
