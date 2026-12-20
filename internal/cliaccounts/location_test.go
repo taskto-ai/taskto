@@ -1010,10 +1010,16 @@ func TestAConversationDoesNotResumeAnOlderAccountAfterTheLatestOneMoved(t *testi
 	if err := e.svc.useSession(ctx, conv, a.pin(), "on-a"); err != nil {
 		t.Fatal(err)
 	}
+	if err := e.svc.recordSkills(ctx, conv, a.pin(), "on-a", ""); err != nil {
+		t.Fatal(err)
+	}
 	if spec := run(); !spec.Resume || spec.Session != "on-a" {
 		t.Fatalf("with only A's session the turn did not resume it: %+v", spec)
 	}
 	if err := e.svc.useSession(ctx, conv, b.pin(), "on-b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.recordSkills(ctx, conv, b.pin(), "on-b", ""); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, e.owner.patch("claude-2", map[string]any{"node_id": node}), http.StatusOK)
