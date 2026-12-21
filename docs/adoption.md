@@ -30,7 +30,9 @@ fails when one has no sentence in that notice, in both languages.
 
 An honest limit: a workspace admin can already read each group's members (Settings → Members) and each member's agent
 activity by name. A smallest group size therefore does not stop an admin who combines those views. It keeps a report
-that is shown or shared beyond the admin from naming anyone.
+that is shown or shared beyond the admin from naming anyone. Two overlapping ranges can also be subtracted to read the
+figures of a day that a request for that one day would suppress; the rule bounds who a figure can name, not how finely
+an admin can slice time.
 
 ## The settings
 

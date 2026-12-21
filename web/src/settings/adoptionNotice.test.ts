@@ -7,8 +7,8 @@ import ptBR from '../i18n/locales/pt-BR/settings/agentActivity.json'
 const notice: Record<string, { en: string; ptBR: string }> = {
   people: { en: 'how many people there are', ptBR: 'quantas pessoas há' },
   usedAgent: { en: 'how many used the agent', ptBR: 'quantas usaram o agente' },
-  replies: { en: 'how many replies', ptBR: 'quantas respostas' },
-  tokens: { en: 'replies and tokens that took', ptBR: 'respostas e tokens isso gastou' },
+  replies: { en: 'how many replies and tokens', ptBR: 'quantas respostas e tokens' },
+  tokens: { en: 'tokens that took', ptBR: 'tokens isso gastou' },
   timeSaved: { en: 'an estimate of the time it saved', ptBR: 'uma estimativa do tempo que poupou' },
   conversations: { en: 'how many conversations,', ptBR: 'quantas conversas,' },
   apps: { en: 'conversations, apps and', ptBR: 'conversas, apps e' },
@@ -55,9 +55,16 @@ test('every figure of the adoption report has a sentence in the members’ notic
 })
 
 test('the notice says each topic in both languages, and keeps the sentence that says what admins never see', () => {
+  const added = (body: string, marker: string) => {
+    const at = body.indexOf(marker)
+    expect(at, `the added sentence starts with ${marker}`).toBeGreaterThan(0)
+    return body.slice(at)
+  }
+  const enAdded = added(en.settings.agentActivity.notice.body, 'Admins also see totals')
+  const ptAdded = added(ptBR.settings.agentActivity.notice.body, 'Também vê totais')
   for (const topic of new Set(Object.values(figureNotice))) {
-    expect(en.settings.agentActivity.notice.body, `en: ${topic}`).toContain(notice[topic].en)
-    expect(ptBR.settings.agentActivity.notice.body, `pt-BR: ${topic}`).toContain(notice[topic].ptBR)
+    expect(enAdded, `en: ${topic}`).toContain(notice[topic].en)
+    expect(ptAdded, `pt-BR: ${topic}`).toContain(notice[topic].ptBR)
   }
   expect(en.settings.agentActivity.notice.body).toContain('They never see your conversations, prompts or replies.')
   expect(en.settings.agentActivity.notice.body).toContain('never for one person')

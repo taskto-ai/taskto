@@ -304,3 +304,32 @@ func TestASeededOverviewsJSONHoldsNoSeededNameEmailTitleOrSuppressedGroupName(t 
 		t.Fatalf("a shown group's name is missing from %s", body)
 	}
 }
+
+func TestJoiningTwoReadersThatDisagreeIsAnErrorAndNotAReport(t *testing.T) {
+	who := str("Team")
+	figures := &Figures{}
+	made := &MadeFigures{}
+	base := func() (Report, MadeReport) {
+		return Report{From: span, To: day, MinGroup: 5, Workspace: figures, Groups: []Group{{Position: 1, Status: StatusShown, Name: who, Figures: figures}}},
+			MadeReport{From: span, To: day, MinGroup: 5, Workspace: made, Conversations: &Started{}, Groups: []MadeGroup{{Position: 1, Status: StatusShown, Name: who, Figures: made}}}
+	}
+	if _, err := join(base()); err != nil {
+		t.Fatalf("matching readers: %v", err)
+	}
+	cases := map[string]func(*Report, *MadeReport){
+		"a different number of groups": func(_ *Report, m *MadeReport) { m.Groups = nil },
+		"a different position":         func(_ *Report, m *MadeReport) { m.Groups[0].Position = 2 },
+		"a different group status":     func(_ *Report, m *MadeReport) { m.Groups[0].Status = StatusSuppressed },
+		"a different suppression":      func(_ *Report, m *MadeReport) { m.Suppressed = true },
+		"no made workspace":            func(_ *Report, m *MadeReport) { m.Workspace = nil },
+		"no conversations":             func(_ *Report, m *MadeReport) { m.Conversations = nil },
+		"no usage workspace":           func(r *Report, _ *MadeReport) { r.Workspace = nil },
+	}
+	for name, change := range cases {
+		r, m := base()
+		change(&r, &m)
+		if got, err := join(r, m); !errors.Is(err, errGroupsDiffer) || !reflect.DeepEqual(got, Overview{}) {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+}

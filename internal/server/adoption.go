@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -20,10 +22,24 @@ func adoptionRoutes(mux *http.ServeMux, accounts *auth.Service, svc *adoption.Se
 	mux.Handle("POST /api/workspaces/{workspace}/adoption/report", accounts.RequireAdmin(adoptionPostReport(svc)))
 }
 
+func readAdoptionRange(w http.ResponseWriter, r *http.Request) (adoption.RangeInput, bool) {
+	var in adoption.RangeInput
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, adoptionSettingsBody))
+	if err != nil {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		return in, false
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return in, true
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	return in, apierr.ReadJSON(w, r, &in, adoptionSettingsBody)
+}
+
 func adoptionPostReport(svc *adoption.Service) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var in adoption.RangeInput
-		if !apierr.ReadJSON(w, r, &in, adoptionSettingsBody) {
+		in, ok := readAdoptionRange(w, r)
+		if !ok {
 			return
 		}
 		u, _ := auth.UserFrom(r.Context())

@@ -3,6 +3,7 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -256,5 +257,32 @@ func TestAReadOfTheAdoptionReportIsRefusedAsAGetAndWritesNothing(t *testing.T) {
 	rec := s.request(http.MethodGet, s.adoptionReportPath(s.one), nil, sameOrigin(s.alice.cookie))
 	if rec.Code != http.StatusNotFound || s.adoptionViews() != 0 {
 		t.Fatalf("GET = %d, %d events", rec.Code, s.adoptionViews())
+	}
+}
+
+func TestAnEmptyBodyOpensTheAdoptionReportWithTheDefaultRange(t *testing.T) {
+	s := newStack(t)
+	asJSON := func(r *http.Request) { r.Header.Set("Content-Type", "application/json") }
+	for _, body := range []string{"", " \n"} {
+		req := httptest.NewRequest(http.MethodPost, s.adoptionReportPath(s.one), strings.NewReader(body))
+		sameOrigin(s.alice.cookie)(req)
+		asJSON(req)
+		rec := httptest.NewRecorder()
+		s.h.ServeHTTP(rec, req)
+		got := decode(rec)
+		if rec.Code != http.StatusOK || got["from"] != daysAgo(29) || got["to"] != daysAgo(0) {
+			t.Fatalf("empty body %q = %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	if s.adoptionViews() != 2 {
+		t.Fatalf("%d events, want two", s.adoptionViews())
+	}
+	req := httptest.NewRequest(http.MethodPost, s.adoptionReportPath(s.one), strings.NewReader("{"))
+	sameOrigin(s.alice.cookie)(req)
+	asJSON(req)
+	rec := httptest.NewRecorder()
+	s.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || decode(rec)["code"] != "invalid_json" || s.adoptionViews() != 2 {
+		t.Fatalf("broken body = %d %s", rec.Code, rec.Body)
 	}
 }
