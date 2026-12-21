@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -36,7 +37,6 @@ func (w *world) csvRows(file ExportFile) [][]string {
 func TestTheJSONExportIsTheReportThePageShowsFigureForFigure(t *testing.T) {
 	w := newWorld(t)
 	_, admin := w.seeded()
-	w.minutesPerTurn(7)
 	in := RangeInput{From: str(span), To: str(day)}
 	page, err := w.view(admin, in)
 	if err != nil {
@@ -53,15 +53,16 @@ func TestTheJSONExportIsTheReportThePageShowsFigureForFigure(t *testing.T) {
 	if !reflect.DeepEqual(got, page) || file.ContentType != "application/json" || file.Name != "adoption-report-"+span+"_"+day+".json" {
 		t.Fatalf("export = %s %q\npage = %+v", file.Body, file.Name, page)
 	}
-	if got.Workspace.Usage.Estimate == nil || got.Workspace.Usage.Estimate.Basis != BasisEstimate {
-		t.Fatalf("the estimate lost its basis: %+v", got.Workspace.Usage.Estimate)
+	for _, word := range []string{"estimate", "minutes", "saved"} {
+		if strings.Contains(string(file.Body), word) {
+			t.Fatalf("the export mentions %q: %s", word, file.Body)
+		}
 	}
 }
 
 func TestTheCSVExportHasClosedColumnsAndEveryFigureOfThePage(t *testing.T) {
 	w := newWorld(t)
 	_, admin := w.seeded()
-	w.minutesPerTurn(7)
 	in := RangeInput{From: str(span), To: str(day)}
 	page, err := w.view(admin, in)
 	if err != nil {
@@ -74,6 +75,9 @@ func TestTheCSVExportHasClosedColumnsAndEveryFigureOfThePage(t *testing.T) {
 	rows := w.csvRows(file)
 	if !reflect.DeepEqual(rows[0], csvHeader) || !strings.HasPrefix(file.ContentType, "text/csv") || file.Name != "adoption-report-"+span+"_"+day+".csv" {
 		t.Fatalf("header = %v, type %q, name %q", rows[0], file.ContentType, file.Name)
+	}
+	if want := []string{"from", "to", "scope", "position", "group", "metric", "status", "value"}; !reflect.DeepEqual(rows[0], want) {
+		t.Fatalf("header = %v, want %v", rows[0], want)
 	}
 	type key struct{ scope, position, group, metric string }
 	seen := map[key][]string{}
@@ -111,19 +115,17 @@ func TestTheCSVExportHasClosedColumnsAndEveryFigureOfThePage(t *testing.T) {
 	check("group", "1", *g.Name, "members", g.Usage.Members)
 	check("group", "1", *g.Name, "turns", g.Usage.Turns)
 	check("group", "1", *g.Name, "apps_by_agent", g.Created.Apps.ByAgent)
-	est := seen[key{"workspace", "", "", "estimate_minutes"}]
-	if est == nil || est[8] != "estimate" || est[7] != strconv.FormatInt(u.Estimate.Minutes, 10) || est[9] != "false" {
-		t.Fatalf("estimate row = %v", est)
-	}
-	if per := seen[key{"workspace", "", "", "estimate_minutes_per_turn"}]; per == nil || per[7] != "7" || per[8] != "estimate" {
-		t.Fatalf("minutes per turn row = %v", per)
+	for k, r := range seen {
+		if strings.Contains(k.metric, "estimate") || strings.Contains(k.metric, "minutes") || slices.Contains(r, "estimate") {
+			t.Fatalf("a row of the time-saved estimate: %v", r)
+		}
 	}
 }
 
 func TestASuppressedFigureAndGroupAreTheTextSuppressedAndNeverEmptyOrZero(t *testing.T) {
 	w := newWorld(t)
 	_, admin := w.seeded()
-	w.exec(`INSERT INTO adoption_settings (workspace_id, min_group_size, minutes_per_turn, version) VALUES (?, 11, NULL, 1)`, w.ws)
+	w.exec(`INSERT INTO adoption_settings (workspace_id, min_group_size, version) VALUES (?, 11, 1)`, w.ws)
 	for _, format := range []string{"csv", "json"} {
 		file, err := w.export(admin, format, RangeInput{From: str(span), To: str(day)})
 		if err != nil {

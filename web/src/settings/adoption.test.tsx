@@ -40,15 +40,13 @@ function usage(over: Partial<AdoptionFigures> = {}): AdoptionFigures {
   }
 }
 
-const estimate = { basis: 'estimate' as const, minutes_per_turn: 5, turns: 1200, minutes: 6000, at_least: false }
-
 const report: AdoptionReport = {
   from: '2026-11-22',
   to: '2026-12-21',
   min_group: 5,
   suppressed: false,
   workspace: {
-    usage: usage({ estimate }),
+    usage: usage(),
     created: { apps: made(9, 6, 3), cards: made(120, 80, 40) },
     conversations: { total: shown(300), manual: shown(250), app: shown(30), routine: shown(20) },
   },
@@ -61,7 +59,6 @@ const report: AdoptionReport = {
         members: shown(12),
         agent_users: shown(8),
         turns: shown(400),
-        estimate: { ...estimate, turns: 400, minutes: 2000 },
       }),
       created: { apps: made(2, 1, 1), cards: made(30, 20, 10) },
     },
@@ -89,7 +86,7 @@ const open = () =>
   )
 const route = (body: AdoptionReport = report) => ({ 'POST /api/workspaces/1/adoption/report': { body } })
 
-const savedSettings = { min_group_size: 5, minutes_per_turn: 5, version: 1 }
+const savedSettings = { min_group_size: 5, version: 1 }
 
 function fake(routes: Parameters<typeof fakeFetch>[0]) {
   const all = fakeFetch({ 'GET /api/workspaces/1/adoption/settings': { body: savedSettings }, ...routes })
@@ -162,48 +159,20 @@ test('a suppressed figure and a suppressed group read fewer than the workspace�
     within(row)
       .getAllByRole('cell')
       .map((c) => c.textContent),
-  ).toEqual(['Fewer than 5', 'Fewer than 5', 'Fewer than 5', 'Fewer than 5', 'Fewer than 5', 'Fewer than 5'])
+  ).toEqual(['Fewer than 5', 'Fewer than 5', 'Fewer than 5', 'Fewer than 5', 'Fewer than 5'])
   expect(within(row).queryByText('0')).toBeNull()
   const sales = within(table.getByRole('rowheader', { name: 'Sales' }).closest('tr') as HTMLElement)
-  expect(sales.getAllByRole('cell').map((c) => c.textContent)).toEqual([
-    '12',
-    '8',
-    '400',
-    '2',
-    '30',
-    'About 2,000 minutes',
-  ])
+  expect(sales.getAllByRole('cell').map((c) => c.textContent)).toEqual(['12', '8', '400', '2', '30'])
 })
 
-test('the estimate is labelled as not measured with the minutes per reply it used', async () => {
-  fake(route())
-  open()
-  expect(await screen.findByText('About 6,000 minutes')).toBeTruthy()
-  expect(screen.getAllByText('Estimate, not measured').length).toBeGreaterThan(0)
-  expect(screen.getByText(/1,200 replies at 5 minutes each/)).toBeTruthy()
-  expect(screen.getByRole('columnheader', { name: 'Time saved (estimate, not measured)' })).toBeTruthy()
-})
-
-test('an estimate that stopped at the largest number reads at least', async () => {
+test('the page shows no time saved and no estimate, whatever the reply carries', async () => {
   const w = report.workspace as NonNullable<AdoptionReport['workspace']>
-  fake(route({ ...report, workspace: { ...w, usage: usage({ estimate: { ...estimate, at_least: true } }) } }))
+  const extra = { estimate: { basis: 'estimate', minutes_per_turn: 5, turns: 1200, minutes: 6000, at_least: false } }
+  fake(route({ ...report, workspace: { ...w, usage: { ...usage(), ...extra } as AdoptionFigures } }))
   open()
-  expect(await screen.findByText('At least 6,000 minutes')).toBeTruthy()
-})
-
-test('with no minutes per reply set there is no estimate label and the page says how to set it', async () => {
-  const w = report.workspace as NonNullable<AdoptionReport['workspace']>
-  fake(
-    route({
-      ...report,
-      workspace: { ...w, usage: usage() },
-      groups: [{ ...report.groups[0], usage: usage({ members: shown(12) }) }],
-    }),
-  )
-  open()
-  expect(await screen.findByText(/no minutes per reply are set/)).toBeTruthy()
-  expect(screen.queryByText('Estimate, not measured')).toBeNull()
-  expect(screen.queryByText(/minutes each/)).toBeNull()
+  await screen.findByText('Members', { selector: 'dt' })
+  const text = document.body.textContent ?? ''
+  for (const word of ['Time saved', 'estimate', 'Estimate', '6,000', 'minutes']) expect(text).not.toContain(word)
   expect(screen.queryByRole('columnheader', { name: /Time saved/ })).toBeNull()
 })
 
@@ -332,7 +301,7 @@ test('the report region is busy while it loads and not after', async () => {
   expect(document.querySelector('[aria-busy="false"]')).not.toBeNull()
 })
 
-test('a hostile reply cannot make a suppressed group show a name, a figure or an estimate, nor a group with hidden replies show its estimate', async () => {
+test('a hostile reply cannot make a suppressed group show a name or a figure, nor a group with hidden replies show its replies', async () => {
   const w = report.workspace as NonNullable<AdoptionReport['workspace']>
   const leaky = {
     position: 2,
@@ -341,7 +310,6 @@ test('a hostile reply cannot make a suppressed group show a name, a figure or an
     usage: usage({
       members: shown(31337),
       turns: shown(77777),
-      estimate: { ...estimate, turns: 77777, minutes: 88888 },
     }),
     created: { apps: made(31337, 1, 1), cards: made(31337, 1, 1) },
   }
@@ -349,14 +317,14 @@ test('a hostile reply cannot make a suppressed group show a name, a figure or an
     position: 1,
     status: 'shown' as const,
     name: 'Turnless',
-    usage: usage({ turns: hidden, estimate: { ...estimate, turns: 4444, minutes: 44444 } }),
+    usage: usage({ turns: hidden }),
     created: { apps: made(2, 1, 1), cards: made(30, 20, 10) },
   }
   fake(route({ ...report, workspace: w, groups: [report.groups[0], turnless, leaky] }))
   open()
   const table = within(await screen.findByRole('table', { name: 'Directory groups' }))
   const row = (name: string | RegExp) => within(table.getByRole('rowheader', { name }).closest('tr') as HTMLElement)
-  const fewer = Array(6).fill('Fewer than 5')
+  const fewer = Array(5).fill('Fewer than 5')
   expect(
     row('A group with fewer than 5 people')
       .getAllByRole('cell')
@@ -366,20 +334,10 @@ test('a hostile reply cannot make a suppressed group show a name, a figure or an
     row('Turnless')
       .getAllByRole('cell')
       .map((c) => c.textContent)
-      .at(-1),
+      .at(2),
   ).toBe('Fewer than 5')
   const text = document.body.textContent ?? ''
-  for (const leak of ['Leaky', '31,337', '77,777', '88,888', '44,444']) expect(text).not.toContain(leak)
-})
-
-test('a workspace whose replies are hidden has no time saved section even when the reply carries an estimate', async () => {
-  const w = report.workspace as NonNullable<AdoptionReport['workspace']>
-  fake(route({ ...report, workspace: { ...w, usage: usage({ turns: hidden, estimate }) } }))
-  open()
-  await screen.findByText('Members', { selector: 'dt' })
-  expect(screen.queryByText('Time saved')).toBeNull()
-  expect(screen.queryByText('Estimate, not measured')).toBeNull()
-  expect(screen.queryByText(/About 6,000 minutes/)).toBeNull()
+  for (const leak of ['Leaky', '31,337', '77,777']) expect(text).not.toContain(leak)
 })
 
 test('a shown group with no name is called an unnamed group, not a small one', async () => {
@@ -419,8 +377,6 @@ test('the screen is in Portuguese for a Portuguese reader', async () => {
   open()
   expect(await screen.findByRole('heading', { name: 'Adoção', level: 1 })).toBeTruthy()
   expect((await screen.findAllByText('Menos de 5')).length).toBeGreaterThan(0)
-  expect(screen.getAllByText('Estimativa, não medido').length).toBeGreaterThan(0)
-  expect(screen.getByText('Cerca de 6.000 minutos')).toBeTruthy()
 })
 
 test('a member is sent away from the adoption page and nothing about it is requested', async () => {

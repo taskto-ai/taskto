@@ -29,7 +29,7 @@ const report: AdoptionReport = {
 
 const SETTINGS = '/api/workspaces/1/adoption/settings'
 const REPORT = '/api/workspaces/1/adoption/report'
-const initial: AdoptionSettings = { min_group_size: 5, minutes_per_turn: 5, version: 3 }
+const initial: AdoptionSettings = { min_group_size: 5, version: 3 }
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
@@ -53,20 +53,18 @@ const open = () =>
 const puts = (calls: Call[]) => calls.filter((c) => c.method === 'PUT')
 const reports = (calls: Call[]) => calls.filter((c) => c.path === REPORT)
 const groupField = () => screen.findByRole('spinbutton', { name: 'Smallest group shown' }) as Promise<HTMLInputElement>
-const minutesField = () => screen.getByRole('spinbutton', { name: 'Minutes saved per reply' }) as HTMLInputElement
 const save = () => screen.getByRole('button', { name: 'Save settings' }) as HTMLButtonElement
 const type = (field: HTMLInputElement, value: string) => fireEvent.change(field, { target: { value } })
 
-test('the form shows the saved values, says what a lower number would reveal and that the minutes are an estimate', async () => {
+test('the form shows the saved value, says what a lower number would reveal and asks for no minutes saved', async () => {
   fakeFetch({ [`GET ${SETTINGS}`]: { body: initial }, [`POST ${REPORT}`]: { body: report } })
   open()
   const group = await groupField()
   expect(group.value).toBe('5')
-  expect(minutesField().value).toBe('5')
+  expect(group.min).toBe('5')
   expect(screen.getByText(/a lower one would reveal what a team of two did/)).toBeTruthy()
-  expect(
-    screen.getByText(/your own estimate of the minutes one agent reply saves, not something measured/),
-  ).toBeTruthy()
+  expect(screen.getAllByRole('spinbutton')).toHaveLength(1)
+  expect(screen.queryByText(/minutes/i)).toBeNull()
   expect(save().disabled).toBe(true)
   expect(screen.getByText('No changes to save')).toBeTruthy()
 })
@@ -74,67 +72,39 @@ test('the form shows the saved values, says what a lower number would reveal and
 test('a saved change sends the version it read, shows the saved values and reloads the report once', async () => {
   const calls = fakeFetch({
     [`GET ${SETTINGS}`]: { body: initial },
-    [`PUT ${SETTINGS}`]: { body: { min_group_size: 8, minutes_per_turn: 12, version: 4 } },
+    [`PUT ${SETTINGS}`]: { body: { min_group_size: 8, version: 4 } },
     [`POST ${REPORT}`]: { body: report },
   })
   open()
   const group = await groupField()
   await waitFor(() => expect(reports(calls).length).toBe(1))
   type(group, '8')
-  type(minutesField(), '12')
   fireEvent.click(save())
   await waitFor(() => expect(puts(calls).length).toBe(1))
-  expect(puts(calls)[0].body).toEqual({ min_group_size: 8, minutes_per_turn: 12, version: 3 })
+  expect(puts(calls)[0].body).toEqual({ min_group_size: 8, version: 3 })
   expect(await screen.findByText('Adoption settings saved')).toBeTruthy()
   await waitFor(() => expect(reports(calls).length).toBe(2))
   expect(reports(calls).every((c) => c.method === 'POST')).toBe(true)
   expect(((await groupField()) as HTMLInputElement).value).toBe('8')
-  expect(minutesField().value).toBe('12')
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
   expect(reports(calls).length).toBe(2)
   expect(calls.filter((c) => c.path === SETTINGS && c.method === 'GET').length).toBe(1)
-})
-
-test('clearing the minutes sends null, not zero', async () => {
-  const calls = fakeFetch({
-    [`GET ${SETTINGS}`]: { body: initial },
-    [`PUT ${SETTINGS}`]: { body: { min_group_size: 5, minutes_per_turn: null, version: 4 } },
-    [`POST ${REPORT}`]: { body: report },
-  })
-  open()
-  await groupField()
-  type(minutesField(), '')
-  fireEvent.click(save())
-  await waitFor(() => expect(puts(calls).length).toBe(1))
-  expect(puts(calls)[0].body).toEqual({ min_group_size: 5, minutes_per_turn: null, version: 3 })
-  await waitFor(() => expect(minutesField().value).toBe(''))
 })
 
 test('a group size below the floor is refused in the form and sends nothing', async () => {
   const calls = fakeFetch({ [`GET ${SETTINGS}`]: { body: initial }, [`POST ${REPORT}`]: { body: report } })
   open()
   const group = await groupField()
-  type(group, '2')
-  expect(await screen.findByText('Enter a whole number from 3 to 1,000.')).toBeTruthy()
-  expect(save().disabled).toBe(true)
-  fireEvent.submit(group.closest('form') as HTMLFormElement)
+  for (const value of ['2', '3', '4']) {
+    type(group, value)
+    expect(await screen.findByText('Enter a whole number from 5 to 1,000.')).toBeTruthy()
+    expect(save().disabled).toBe(true)
+    fireEvent.submit(group.closest('form') as HTMLFormElement)
+  }
   type(group, '1001')
   fireEvent.submit(group.closest('form') as HTMLFormElement)
   type(group, '4.5')
   fireEvent.submit(group.closest('form') as HTMLFormElement)
-  await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-  expect(puts(calls)).toEqual([])
-})
-
-test('minutes outside 1 to 240 are refused in the form and sends nothing', async () => {
-  const calls = fakeFetch({ [`GET ${SETTINGS}`]: { body: initial }, [`POST ${REPORT}`]: { body: report } })
-  open()
-  const group = await groupField()
-  for (const value of ['0', '241', '-3', '1.5']) {
-    type(minutesField(), value)
-    expect(await screen.findByText('Leave this empty or enter a whole number from 1 to 240.')).toBeTruthy()
-    fireEvent.submit(group.closest('form') as HTMLFormElement)
-  }
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
   expect(puts(calls)).toEqual([])
 })
@@ -149,7 +119,7 @@ test('a value the server refuses shows its translated message and keeps what was
   const group = await groupField()
   type(group, '9')
   fireEvent.click(save())
-  expect(await screen.findByText(/The smallest group shown is from 3 to 1,000 people/)).toBeTruthy()
+  expect(await screen.findByText(/The smallest group shown is from 5 to 1,000 people/)).toBeTruthy()
   expect(group.value).toBe('9')
 })
 
@@ -169,7 +139,7 @@ test.each([
 })
 
 test('a stale version reloads the settings, says so and sends nothing more', async () => {
-  const current: AdoptionSettings = { min_group_size: 7, minutes_per_turn: null, version: 4 }
+  const current: AdoptionSettings = { min_group_size: 7, version: 4 }
   const calls = fakeFetch({
     [`GET ${SETTINGS}`]: { body: initial },
     [`PUT ${SETTINGS}`]: {
@@ -186,7 +156,6 @@ test('a stale version reloads the settings, says so and sends nothing more', asy
   await waitFor(() =>
     expect((screen.getByRole('spinbutton', { name: 'Smallest group shown' }) as HTMLInputElement).value).toBe('7'),
   )
-  expect(minutesField().value).toBe('')
   expect(puts(calls).length).toBe(1)
   expect(reports(calls).length).toBe(1)
   expect(save().disabled).toBe(true)
@@ -214,7 +183,7 @@ test('a double click on Save sends one request', async () => {
     [`GET ${SETTINGS}`]: { body: initial },
     [`PUT ${SETTINGS}`]: async () => {
       await gate
-      return { body: { min_group_size: 6, minutes_per_turn: 5, version: 4 } }
+      return { body: { min_group_size: 6, version: 4 } }
     },
     [`POST ${REPORT}`]: { body: report },
   })
@@ -234,7 +203,6 @@ test('the form is in Portuguese for a Portuguese reader', async () => {
   await act(() => setPreferences({ user: 'pt-BR' }))
   open()
   expect(await screen.findByRole('spinbutton', { name: 'Menor grupo exibido' })).toBeTruthy()
-  expect(screen.getByRole('spinbutton', { name: 'Minutos poupados por resposta' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Salvar configurações' })).toBeTruthy()
 })
 

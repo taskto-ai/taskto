@@ -2,7 +2,6 @@ import { useState } from 'react'
 import {
   type AdoptionExportFormat,
   type AdoptionFigure,
-  type AdoptionFigures,
   type AdoptionOverviewGroup,
   type AdoptionReport,
   adoptionExportPath,
@@ -144,7 +143,6 @@ function Report({ report, workspace }: { report: AdoptionReport; workspace: numb
       ) : (
         <>
           <Figures report={report} />
-          <Estimate usage={report.workspace.usage} />
           <Groups groups={report.groups} minGroup={report.min_group} workspace={workspace} />
         </>
       )}
@@ -199,35 +197,6 @@ function Figures({ report }: { report: AdoptionReport }) {
   )
 }
 
-function Estimate({ usage }: { usage: AdoptionFigures }) {
-  const t = useT()
-  const f = useFormat()
-  if (usage.turns.status !== 'shown') return null
-  const estimate = usage.estimate
-  return (
-    <Section title={t('settings.adoption.estimate.title')}>
-      {estimate ? (
-        <div className="adoption-estimate">
-          <p className="adoption-estimate-value">
-            {t(estimate.at_least ? 'settings.adoption.estimate.atLeast' : 'settings.adoption.estimate.value', {
-              count: estimate.minutes,
-            })}
-            <span className="adoption-estimate-label">{t('settings.adoption.estimate.label')}</span>
-          </p>
-          <p className="settings-muted">
-            {t('settings.adoption.estimate.basis', {
-              turns: f.number(estimate.turns),
-              minutes: f.number(estimate.minutes_per_turn),
-            })}
-          </p>
-        </div>
-      ) : (
-        <p className="settings-muted">{t('settings.adoption.estimate.unset')}</p>
-      )}
-    </Section>
-  )
-}
-
 function Groups({
   groups,
   minGroup,
@@ -241,9 +210,6 @@ function Groups({
   const text = useFigureText(minGroup)
   const f = useFormat()
   const n = f.number(minGroup)
-  const shownEstimate = (g: AdoptionOverviewGroup) =>
-    g.status === 'shown' && g.usage?.turns.status === 'shown' ? g.usage.estimate : undefined
-  const withEstimate = groups.some((g) => shownEstimate(g) !== undefined)
   const cell = (pick: (g: AdoptionOverviewGroup) => AdoptionFigure | undefined) => (g: AdoptionOverviewGroup) =>
     text(g.status === 'shown' ? pick(g) : undefined)
   const columns: Column<AdoptionOverviewGroup>[] = [
@@ -287,19 +253,6 @@ function Groups({
       cell: cell((g) => g.created?.cards.total),
     },
   ]
-  if (withEstimate)
-    columns.push({
-      key: 'estimate',
-      header: t('settings.adoption.estimate.columnLabel'),
-      numeric: true,
-      cell: (g) => {
-        const e = shownEstimate(g)
-        if (e === undefined) return text(undefined)
-        return t(e.at_least ? 'settings.adoption.estimate.atLeast' : 'settings.adoption.estimate.value', {
-          count: e.minutes,
-        })
-      },
-    })
   return (
     <Section title={t('settings.adoption.groups.title')} help={t('settings.adoption.groups.help')}>
       {groups.length === 0 ? (

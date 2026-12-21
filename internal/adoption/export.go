@@ -23,7 +23,7 @@ const (
 
 var ErrFormat = errors.New("the export format is json or csv")
 
-var csvHeader = []string{"from", "to", "scope", "position", "group", "metric", "status", "value", "basis", "at_least"}
+var csvHeader = []string{"from", "to", "scope", "position", "group", "metric", "status", "value"}
 
 type ExportInput struct {
 	RangeInput
@@ -118,12 +118,12 @@ type csvRows struct {
 	rows     [][]string
 }
 
-func (c *csvRows) add(scope string, position int, group, metric string, status Status, value, basis, atLeast string) {
+func (c *csvRows) add(scope string, position int, group, metric string, status Status, value string) {
 	pos := ""
 	if position > 0 {
 		pos = strconv.Itoa(position)
 	}
-	c.rows = append(c.rows, []string{c.from, c.to, scope, pos, guardCell(group), metric, string(status), value, basis, atLeast})
+	c.rows = append(c.rows, []string{c.from, c.to, scope, pos, guardCell(group), metric, string(status), value})
 }
 
 func (c *csvRows) figure(scope string, position int, group, metric string, f Figure) {
@@ -131,7 +131,7 @@ func (c *csvRows) figure(scope string, position int, group, metric string, f Fig
 	if f.Status == StatusShown && f.Value != nil {
 		value = strconv.FormatInt(*f.Value, 10)
 	}
-	c.add(scope, position, group, metric, f.Status, value, "", "")
+	c.add(scope, position, group, metric, f.Status, value)
 }
 
 func (c *csvRows) usage(scope string, position int, group string, u Figures) {
@@ -140,10 +140,6 @@ func (c *csvRows) usage(scope string, position int, group string, u Figures) {
 	c.figure(scope, position, group, "turns", u.Turns)
 	c.figure(scope, position, group, "input_tokens", u.InputTokens)
 	c.figure(scope, position, group, "output_tokens", u.OutputTokens)
-	if e := u.Estimate; e != nil {
-		c.add(scope, position, group, "estimate_minutes", StatusShown, strconv.FormatInt(e.Minutes, 10), string(e.Basis), strconv.FormatBool(e.AtLeast))
-		c.add(scope, position, group, "estimate_minutes_per_turn", StatusShown, strconv.FormatInt(e.MinutesPerTurn, 10), string(e.Basis), "")
-	}
 }
 
 func (c *csvRows) created(scope string, position int, group string, m MadeFigures) {
@@ -157,9 +153,9 @@ func (c *csvRows) created(scope string, position int, group string, m MadeFigure
 
 func csvOf(o Overview) ([]byte, error) {
 	c := &csvRows{from: o.From, to: o.To}
-	c.add("report", 0, "", "min_group", StatusShown, strconv.FormatInt(o.MinGroup, 10), "", "")
+	c.add("report", 0, "", "min_group", StatusShown, strconv.FormatInt(o.MinGroup, 10))
 	if w := o.Workspace; w == nil {
-		c.add("workspace", 0, "", "workspace", StatusSuppressed, string(StatusSuppressed), "", "")
+		c.add("workspace", 0, "", "workspace", StatusSuppressed, string(StatusSuppressed))
 	} else {
 		c.usage("workspace", 0, "", w.Usage)
 		c.created("workspace", 0, "", w.Created)
@@ -170,7 +166,7 @@ func csvOf(o Overview) ([]byte, error) {
 	}
 	for _, g := range o.Groups {
 		if g.Status != StatusShown || g.Usage == nil || g.Created == nil {
-			c.add("group", g.Position, "", "group", StatusSuppressed, string(StatusSuppressed), "", "")
+			c.add("group", g.Position, "", "group", StatusSuppressed, string(StatusSuppressed))
 			continue
 		}
 		name := ""

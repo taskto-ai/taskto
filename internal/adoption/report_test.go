@@ -183,8 +183,10 @@ func TestAGroupBelowTheMinimumIsSuppressedWithNoNameAndAnIndexIntoTheCurrentList
 	if strings.Contains(string(body), "Four Of Us") {
 		t.Fatalf("a suppressed group's name is in %s", body)
 	}
-	if r = w.usage(4); r.Groups[0].Status != StatusShown || *r.Groups[0].Name != "Four Of Us" {
-		t.Fatalf("the same group at N=4 = %+v", r.Groups[0])
+	for _, asked := range []int64{3, 4} {
+		if r = w.usage(asked); r.MinGroup != 5 || r.Groups[0].Status != StatusSuppressed || r.Groups[0].Name != nil {
+			t.Fatalf("the same group when %d is asked = %+v", asked, r)
+		}
 	}
 }
 
@@ -209,15 +211,15 @@ func TestTheWholeReportIsSuppressedBelowTheMinimumAndHidesTheMemberCount(t *test
 
 func TestTheMinimumCannotBeSetBelowTheFloor(t *testing.T) {
 	w := newWorld(t)
-	w.people(2)
-	for _, asked := range []int64{-5, 0, 1, 2} {
-		if r := w.usage(asked); !r.Suppressed || r.MinGroup != MinGroupFloor {
+	w.people(4)
+	for _, asked := range []int64{-5, 0, 1, 2, 3, 4} {
+		if r := w.usage(asked); !r.Suppressed || r.MinGroup != MinGroupFloor || MinGroupFloor != 5 {
 			t.Fatalf("asked %d: %+v", asked, r)
 		}
 	}
 	w.people(1)
-	if r := w.usage(1); r.Suppressed || r.Workspace == nil {
-		t.Fatalf("three members at the floor = %+v", r)
+	if r := w.usage(3); r.Suppressed || r.Workspace == nil || r.MinGroup != 5 {
+		t.Fatalf("five members at the floor = %+v", r)
 	}
 }
 
@@ -428,7 +430,7 @@ func TestATokenCountNoEngineReportedStaysUnknownNeverZero(t *testing.T) {
 
 func TestATurnAtTheUTCDayBoundaryFallsOnTheDayItsInstantIsIn(t *testing.T) {
 	w := newWorld(t)
-	all := w.people(12)
+	all := w.people(16)
 	record := func(user int64, at time.Time, turn string) {
 		t.Helper()
 		err := usage.Record(context.Background(), w.db, usage.Entry{User: user, Workspace: w.ws, Source: usage.SourceCLI, Engine: "claude", Input: 1, Output: 1, At: at, Turn: turn, Turns: 1})
@@ -436,16 +438,16 @@ func TestATurnAtTheUTCDayBoundaryFallsOnTheDayItsInstantIsIn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for i, u := range ids(0, 3, all) {
+	for i, u := range ids(0, 5, all) {
 		record(u, time.Date(2026, 12, 16, 23, 59, 59, 0, time.UTC), fmt.Sprintf("late-%d", i))
 	}
-	for i, u := range ids(3, 6, all) {
+	for i, u := range ids(5, 10, all) {
 		record(u, time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC), fmt.Sprintf("early-%d", i))
 	}
-	first := w.usageIn("2026-12-16", "2026-12-16", 3)
-	second := w.usageIn("2026-12-17", "2026-12-17", 3)
-	both := w.usageIn("2026-12-16", "2026-12-17", 3)
-	if value(t, first.Workspace.AgentUsers) != 3 || value(t, second.Workspace.AgentUsers) != 3 || value(t, both.Workspace.AgentUsers) != 6 {
+	first := w.usageIn("2026-12-16", "2026-12-16", 5)
+	second := w.usageIn("2026-12-17", "2026-12-17", 5)
+	both := w.usageIn("2026-12-16", "2026-12-17", 5)
+	if value(t, first.Workspace.AgentUsers) != 5 || value(t, second.Workspace.AgentUsers) != 5 || value(t, both.Workspace.AgentUsers) != 10 {
 		t.Fatalf("first %+v second %+v both %+v", first.Workspace, second.Workspace, both.Workspace)
 	}
 }
@@ -510,7 +512,6 @@ func TestTheReplyHoldsOnlyCountsLabelsAndGroupNames(t *testing.T) {
 	allowed := []string{
 		"Report.From", "Report.To", "Report.MinGroup", "Report.Suppressed", "Report.Workspace", "Report.Groups",
 		"Figures.Members", "Figures.AgentUsers", "Figures.Turns", "Figures.InputTokens", "Figures.OutputTokens",
-		"Figures.Estimate", "Estimate.Basis", "Estimate.MinutesPerTurn", "Estimate.Turns", "Estimate.Minutes", "Estimate.AtLeast",
 		"Figure.Status", "Figure.Value",
 		"Group.Position", "Group.Status", "Group.Name", "Group.Figures",
 	}

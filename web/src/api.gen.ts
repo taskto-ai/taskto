@@ -29,14 +29,6 @@ export type AdminRoutineList = {
   routines: AdminRoutine[]
 }
 
-export type AdoptionEstimate = {
-  basis: string
-  minutes_per_turn: number
-  turns: number
-  minutes: number
-  at_least: boolean
-}
-
 export type AdoptionFigure = {
   status: string
   value: number | null
@@ -48,7 +40,6 @@ export type AdoptionFigures = {
   turns: AdoptionFigure
   input_tokens: AdoptionFigure
   output_tokens: AdoptionFigure
-  estimate?: AdoptionEstimate
 }
 
 export type AdoptionMade = {
@@ -87,7 +78,6 @@ export type AdoptionReport = {
 
 export type AdoptionSettings = {
   min_group_size: number
-  minutes_per_turn: number | null
   version: number
 }
 

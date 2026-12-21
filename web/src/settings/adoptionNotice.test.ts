@@ -9,7 +9,6 @@ const notice: Record<string, { en: string; ptBR: string }> = {
   usedAgent: { en: 'how many used the agent', ptBR: 'quantas usaram o agente' },
   replies: { en: 'how many replies and tokens', ptBR: 'quantas respostas e tokens' },
   tokens: { en: 'tokens that took', ptBR: 'tokens isso gastou' },
-  timeSaved: { en: 'an estimate of the time it saved', ptBR: 'uma estimativa do tempo que poupou' },
   conversations: { en: 'how many conversations,', ptBR: 'quantas conversas,' },
   apps: { en: 'conversations, apps and', ptBR: 'conversas, apps e' },
   cards: { en: 'cards were created', ptBR: 'cartões foram criados' },
@@ -23,7 +22,6 @@ const figureNotice: Record<string, string> = {
   turns: 'replies',
   input_tokens: 'tokens',
   output_tokens: 'tokens',
-  estimate: 'timeSaved',
   conversations: 'conversations',
   apps: 'apps',
   cards: 'cards',
@@ -39,7 +37,7 @@ function reportFigureNames(): string[] {
   const names = new Set<string>()
   for (const file of ['report.go', 'created.go']) {
     const src = readFileSync(resolve(__dirname, '../../../internal/adoption', file), 'utf8')
-    for (const m of src.matchAll(/^\t\w+\s+(?:Figure|\*?Estimate|Made|\*Started)\s+`json:"([a-z_]+)(?:,omitempty)?"/gm))
+    for (const m of src.matchAll(/^\t\w+\s+(?:Figure|Made|\*Started)\s+`json:"([a-z_]+)(?:,omitempty)?"/gm))
       names.add(m[1])
   }
   return [...names]
@@ -47,9 +45,7 @@ function reportFigureNames(): string[] {
 
 test('every figure of the adoption report has a sentence in the members’ notice', () => {
   const names = reportFigureNames()
-  expect(names).toEqual(
-    expect.arrayContaining(['members', 'estimate', 'apps', 'cards', 'conversations', 'by_agent', 'routine']),
-  )
+  expect(names).toEqual(expect.arrayContaining(['members', 'apps', 'cards', 'conversations', 'by_agent', 'routine']))
   for (const name of names) expect(figureNotice[name], `the figure ${name} has no notice entry`).toBeTruthy()
   for (const topic of Object.values(figureNotice)) expect(notice[topic], `the notice topic ${topic}`).toBeTruthy()
 })
@@ -68,4 +64,6 @@ test('the notice says each topic in both languages, and keeps the sentence that 
   }
   expect(en.settings.agentActivity.notice.body).toContain('They never see your conversations, prompts or replies.')
   expect(en.settings.agentActivity.notice.body).toContain('never for one person')
+  for (const word of ['estimate', 'saved', 'minutes']) expect(enAdded, `en: ${word}`).not.toContain(word)
+  for (const word of ['estimativa', 'poupou', 'minutos']) expect(ptAdded, `pt-BR: ${word}`).not.toContain(word)
 })

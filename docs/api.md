@@ -692,7 +692,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `budget_cap_invalid` | 400 | A cap isn't plain decimal text from `0` to `1000000` with at most 6 decimals. |
 | `budget_member_unknown` | 404 | A cap names a person who isn't a member of the workspace. |
 | `usage_range_invalid` | 400 | `from` and `to` of an estimate aren't months (`YYYY-MM`), `from` is after `to`, or they are more than 13 months apart. |
-| `adoption_settings_invalid` | 400 | The smallest group size isn't a whole number from 3 to 1000, the minutes per turn aren't `null` or a whole number from 1 to 240, or a field of the body is missing. |
+| `adoption_settings_invalid` | 400 | The smallest group size isn't a whole number from 5 to 1000, or a field of the body is missing. |
 | `adoption_settings_changed` | 409 | The `version` sent isn't the settings' current one; the reply carries `current`. |
 | `adoption_range` | 400 | `from` and `to` of the adoption report aren't UTC days (`YYYY-MM-DD`), `from` is after `to`, they cover more than 92 days, or `from` is before the last 400 days; the parameters are `max` (92) and `retention` (400). |
 | `adoption_export_format` | 400 | the adoption report's export was asked for with no `format`, or one that is not `json` or `csv`. |
@@ -9047,30 +9047,30 @@ recorded then). Audited the same way, with `cleared` set.
 
 ## Adoption settings
 
-A workspace has two settings for the [adoption report](adoption.md): the smallest group the report shows as a
-number and the minutes one agent turn is taken to save. Both routes are for the workspace's admins, with a browser
+A workspace has one setting for the [adoption report](adoption.md): the smallest group the report shows as a
+number. Both routes are for the workspace's admins, with a browser
 session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
 workspace_not_found` for someone outside the workspace. Replies are never cached. The [report](#post-apiworkspacesworkspaceadoptionreport) reads them.
 
 ### `GET /api/workspaces/{workspace}/adoption/settings`
 
 ```json
-{"min_group_size": 5, "minutes_per_turn": null, "version": 0}
+{"min_group_size": 5, "version": 0}
 ```
 
-A workspace that never saved them has the defaults, `5` and no minutes, at `version` `0`; a read writes nothing.
-`minutes_per_turn` is `null` until an admin chooses a value.
+A workspace that never saved it has the default, `5`, at `version` `0`; a read writes nothing. A value saved below `5`
+before the floor was raised reads `5`.
 
 ### `PUT /api/workspaces/{workspace}/adoption/settings`
 
-Body `{"min_group_size": 8, "minutes_per_turn": 6, "version": 0}`, all three required: the whole setting is replaced,
-`minutes_per_turn: null` unsets the minutes, and `version` is the one read. `min_group_size` is a whole number from
-`3` to `1000` (never below `3`, which no setting can lower) and `minutes_per_turn` is `null` or a whole number from
-`1` to `240`; anything else is `400 adoption_settings_invalid` and nothing is saved. A `version` that is not the
+Body `{"min_group_size": 8, "version": 0}`, both required: `version` is the one read. `min_group_size` is a whole
+number from `5` to `1000` (never below `5`, which no setting can lower); anything else is `400
+adoption_settings_invalid`, an unknown field (such as the removed `minutes_per_turn`) is `400 invalid_json`, and
+nothing is saved. A `version` that is not the
 current one is `409 adoption_settings_changed` with `{"error", "code", "current"}`, the settings as they are now.
 It answers `200` with the saved settings and the next `version`. A request that changes nothing answers `200` with
 the current settings, keeps the version and records nothing. A change is audited as `adoption_settings_changed` in
-the same transaction, with the group size and whether minutes are set, never the minutes ([audit log](audit.md)); a
+the same transaction, with the new group size only ([audit log](audit.md)); a
 refused request records nothing.
 
 ## Adoption report
@@ -9087,7 +9087,7 @@ Body `{"from": "2026-11-23", "to": "2026-12-21"}`: UTC days, both optional. `to`
 before `to`, so `{}` is the last 30 days. The range covers at most 92 days and starts no earlier than 400 days back;
 anything else is `400 adoption_range` with the parameters `max` and `retention`, and records nothing.
 
-The workspace's settings (the [smallest group and the minutes per turn](#adoption-settings)) and every figure are read
+The workspace's setting (the [smallest group](#adoption-settings)) and every figure are read
 in one snapshot, after the admin role is read again in that same transaction; the event is then recorded in a write
 transaction of its own, before the reply is sent, which checks the role once more. Nothing is returned to an admin who
 lost the role in between.
@@ -9104,8 +9104,7 @@ lost the role in between.
       "agent_users": {"status": "shown", "value": 17},
       "turns": {"status": "shown", "value": 604},
       "input_tokens": {"status": "shown", "value": 1830000},
-      "output_tokens": {"status": "unreported", "value": null},
-      "estimate": {"basis": "estimate", "minutes_per_turn": 6, "turns": 604, "minutes": 3624, "at_least": false}
+      "output_tokens": {"status": "unreported", "value": null}
     },
     "created": {
       "apps": {"total": {"status": "shown", "value": 9}, "by_agent": {"status": "shown", "value": 6}, "by_person": {"status": "shown", "value": 3}},
@@ -9128,8 +9127,7 @@ lost the role in between.
 `workspace` is `null` and `suppressed` is `true` when the workspace has fewer people than the smallest group, and
 `groups` is then an empty list. A group under the smallest size is listed with `status` `suppressed`, no name and no
 figures; a figure whose own count, or whose complement in its group, is under it is `{"status": "suppressed",
-"value": null}` and never a number or zero. `estimate` is present only when the admin set the minutes per turn and the
-turns are shown, and it always carries `basis: "estimate"`. A figure's `status` is `shown`, `suppressed` or, for token
+"value": null}` and never a number or zero. There is no estimate of time saved. A figure's `status` is `shown`, `suppressed` or, for token
 counts an engine did not report, `unreported`. `conversations` is a workspace figure only: there is no breakdown of
 conversations by group. The reply holds no user id, name, email, conversation id, title or document path.
 
@@ -9147,7 +9145,7 @@ token_refused` for an access token, `404 workspace_not_found` for someone outsid
 It answers `200` with the file: `Content-Type` `application/json` or `text/csv; charset=utf-8`, `Content-Disposition:
 attachment; filename=adoption-report-<from>_<to>.<format>` (two days and the format, no group or workspace name),
 `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. The JSON is the report's reply above. The CSV has the
-header `from,to,scope,position,group,metric,status,value,basis,at_least` and one row per figure; a figure that is not
+header `from,to,scope,position,group,metric,status,value` and one row per figure; a figure that is not
 shown has the text `suppressed` (or `unreported`) in `value`, never an empty cell or `0`, and a group name that could be
 read as a spreadsheet formula starts with `'`.
 

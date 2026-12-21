@@ -321,7 +321,7 @@ var schemas = map[string]map[string]kind{
 	UsageBudgetChanged:  {"workspace_default": boolean, "currency": currencyCode, "cleared": boolean, "unlimited": boolean},
 	UsageInvoiceChanged: {"month": invoiceMonth, "currency": currencyCode, "cleared": boolean},
 
-	AdoptionSettingsChanged: {"min_group_size": number, "minutes_per_turn_set": boolean},
+	AdoptionSettingsChanged: {"min_group_size": number},
 	AdoptionReportViewed:    {"days": number},
 	AdoptionReportExported:  {"format": oneOf("json", "csv"), "days": number},
 

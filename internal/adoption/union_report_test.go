@@ -100,30 +100,30 @@ func TestAParentWithDisjointChildrenDoesNotLeaveOnePersonToSubtraction(t *testin
 
 func TestAnIntersectionGroupDoesNotLeaveTwoPeopleToSubtraction(t *testing.T) {
 	w := newWorld(t)
-	all := w.people(16)
-	w.group("East", ids(0, 9, all))
-	w.group("Middle", ids(5, 14, all))
-	w.group("Both", ids(5, 9, all))
-	r := w.usage(3)
+	all := w.people(26)
+	w.group("East", ids(0, 16, all))
+	w.group("Middle", ids(8, 24, all))
+	w.group("Both", ids(8, 16, all))
+	r := w.usage(5)
 	wantSuppressed(t, "the first group's member count", r.Groups[0].Figures.Members)
-	if value(t, r.Groups[1].Figures.Members) != 9 || value(t, r.Groups[2].Figures.Members) != 4 {
+	if value(t, r.Groups[1].Figures.Members) != 16 || value(t, r.Groups[2].Figures.Members) != 8 {
 		t.Fatalf("groups = %+v %+v", r.Groups[1].Figures, r.Groups[2].Figures)
 	}
 }
 
 func TestAParentWithDisjointChildrenDoesNotLeaveOneAgentUserToSubtraction(t *testing.T) {
 	w := newWorld(t)
-	all := w.people(30)
-	w.turns(w.ws, ids(0, 4, all), day, "cli", 2, 3, 4)
-	w.turns(w.ws, ids(8, 12, all), day, "cli", 2, 3, 4)
-	w.turns(w.ws, ids(16, 17, all), day, "cli", 2, 3, 4)
-	w.turns(w.ws, ids(20, 26, all), day, "cli", 2, 3, 4)
-	w.group("Parent", ids(0, 17, all))
-	w.group("First child", ids(0, 8, all))
-	w.group("Second child", ids(8, 16, all))
-	r := w.usage(3)
+	all := w.people(50)
+	w.turns(w.ws, ids(0, 6, all), day, "cli", 2, 3, 4)
+	w.turns(w.ws, ids(12, 18, all), day, "cli", 2, 3, 4)
+	w.turns(w.ws, ids(24, 25, all), day, "cli", 2, 3, 4)
+	w.turns(w.ws, ids(30, 38, all), day, "cli", 2, 3, 4)
+	w.group("Parent", ids(0, 25, all))
+	w.group("First child", ids(0, 12, all))
+	w.group("Second child", ids(12, 24, all))
+	r := w.usage(5)
 	wantSuppressed(t, "the parent's agent users", r.Groups[0].Figures.AgentUsers)
-	if value(t, r.Groups[1].Figures.AgentUsers) != 4 || value(t, r.Groups[2].Figures.AgentUsers) != 4 {
+	if value(t, r.Groups[1].Figures.AgentUsers) != 6 || value(t, r.Groups[2].Figures.AgentUsers) != 6 {
 		t.Fatalf("children = %+v %+v", r.Groups[1].Figures, r.Groups[2].Figures)
 	}
 }
@@ -133,9 +133,9 @@ func TestASeededReportLeavesNoFewPeopleToAnySumOfShownFigures(t *testing.T) {
 	leaked := 0
 	for run := 0; run < 40; run++ {
 		w := newWorld(t)
-		n := 8 + rng.Intn(24)
+		n := 12 + rng.Intn(36)
 		all := w.people(n)
-		limit := int64(3 + rng.Intn(3))
+		limit := int64(5 + rng.Intn(3))
 		agents := map[int64]bool{}
 		for _, id := range all {
 			if rng.Intn(2) == 0 {

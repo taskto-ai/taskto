@@ -87,17 +87,6 @@
           "definition": "Conversations a routine started."
         }
       },
-      "estimate": {
-        "title": "Time saved",
-        "label": "Estimate, not measured",
-        "value_one": "About {count} minute",
-        "value_other": "About {count} minutes",
-        "atLeast_one": "At least {count} minute",
-        "atLeast_other": "At least {count} minutes",
-        "basis": "{turns} replies at {minutes} minutes each. The minutes per reply is a number an admin chose; nothing measured how long anything took.",
-        "unset": "No estimate is shown because no minutes per reply are set for this workspace. Set the minutes one agent reply is taken to save in the adoption settings to see one.",
-        "columnLabel": "Time saved (estimate, not measured)"
-      },
       "groups": {
         "title": "Directory groups",
         "help": "Each group is a group from your directory. A group with too few people is listed without a name or figures.",
@@ -115,16 +104,11 @@
       },
       "settings": {
         "title": "Adoption settings",
-        "help": "Two numbers an admin chooses for this workspace. They change what this page shows, and nothing else.",
+        "help": "A number an admin chooses for this workspace. It changes what this page shows, and nothing else.",
         "minGroup": {
           "label": "Smallest group shown",
-          "hint": "A group, and any figure about it, needs at least this many people before a number is shown, from {min} to {max}; it is 5 until you change it. Below it the page says “fewer than” this number, because a lower one would reveal what a team of two did.",
+          "hint": "A group, and any figure about it, needs at least this many people before a number is shown, from {min} to {max}; it is {min} until you raise it. Below it the page says “fewer than” this number, because a lower one would reveal what a team of two did.",
           "error": "Enter a whole number from {min} to {max}."
-        },
-        "minutes": {
-          "label": "Minutes saved per reply",
-          "hint": "Optional, from {min} to {max}. It is your own estimate of the minutes one agent reply saves, not something measured, and the page labels it that way. Leave it empty to show no time saved.",
-          "error": "Leave this empty or enter a whole number from {min} to {max}."
         },
         "save": "Save settings",
         "saved": "Adoption settings saved"

@@ -6,7 +6,7 @@ func TestTheMinimumIsNeverBelowTheFloor(t *testing.T) {
 	for _, tc := range []struct {
 		asked int64
 		want  int64
-	}{{-1, 3}, {0, 3}, {2, 3}, {3, 3}, {4, 4}, {5, 5}, {50, 50}} {
+	}{{-1, 5}, {0, 5}, {2, 5}, {3, 5}, {4, 5}, {5, 5}, {6, 6}, {50, 50}} {
 		if got := EffectiveMin(tc.asked); got != tc.want {
 			t.Errorf("EffectiveMin(%d) = %d, want %d", tc.asked, got, tc.want)
 		}

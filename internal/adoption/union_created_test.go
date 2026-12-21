@@ -32,16 +32,16 @@ func TestAParentWithDisjointChildrenDoesNotLeaveOneMakerToSubtractionInCreated(t
 	for _, k := range madeKinds {
 		t.Run(k.name, func(t *testing.T) {
 			w := newWorld(t)
-			all := w.people(30)
+			all := w.people(50)
 			s := w.shelf(w.ws, all[0])
-			w.group("Parent", ids(0, 17, all))
-			w.group("First child", ids(0, 8, all))
-			w.group("Second child", ids(8, 16, all))
-			k.both(w, s, ids(0, 4, all), 2, 1)
-			k.both(w, s, ids(8, 12, all), 2, 1)
-			k.both(w, s, ids(16, 17, all), 7, 5)
-			k.both(w, s, ids(20, 24, all), 2, 1)
-			r := w.made(3)
+			w.group("Parent", ids(0, 25, all))
+			w.group("First child", ids(0, 12, all))
+			w.group("Second child", ids(12, 24, all))
+			k.both(w, s, ids(0, 6, all), 2, 1)
+			k.both(w, s, ids(12, 18, all), 2, 1)
+			k.both(w, s, ids(24, 25, all), 7, 5)
+			k.both(w, s, ids(30, 36, all), 2, 1)
+			r := w.made(5)
 			if r.Suppressed || r.Workspace == nil || len(r.Groups) != 3 {
 				t.Fatalf("report = %+v", r)
 			}
@@ -58,7 +58,7 @@ func TestAParentWithDisjointChildrenDoesNotLeaveOneMakerToSubtractionInCreated(t
 			}
 			for c := 1; c <= 2; c++ {
 				got := madeFamilies(k.of(r.Groups[c].Figures))
-				want := [3]int64{12, 4, 8}
+				want := [3]int64{18, 6, 12}
 				for i := range got {
 					if value(t, got[i]) != want[i] {
 						t.Fatalf("child %d %s = %+v, want %d", c, madeFamilyNames[i], got[i], want[i])
@@ -73,16 +73,16 @@ func TestAnIntersectionGroupDoesNotLeaveTwoMakersToSubtractionInCreated(t *testi
 	for _, k := range madeKinds {
 		t.Run(k.name, func(t *testing.T) {
 			w := newWorld(t)
-			all := w.people(20)
+			all := w.people(32)
 			s := w.shelf(w.ws, all[0])
-			w.group("East", ids(0, 12, all))
-			w.group("Middle", ids(6, 18, all))
-			w.group("Both", ids(6, 12, all))
-			k.both(w, s, ids(0, 3, all), 2, 1)
-			k.both(w, s, ids(6, 9, all), 2, 1)
-			k.both(w, s, ids(12, 15, all), 2, 1)
-			k.both(w, s, ids(18, 20, all), 5, 2)
-			r := w.made(3)
+			w.group("East", ids(0, 20, all))
+			w.group("Middle", ids(10, 30, all))
+			w.group("Both", ids(10, 20, all))
+			k.both(w, s, ids(0, 5, all), 2, 1)
+			k.both(w, s, ids(10, 15, all), 2, 1)
+			k.both(w, s, ids(20, 25, all), 2, 1)
+			k.both(w, s, ids(30, 32, all), 5, 2)
+			r := w.made(5)
 			if r.Suppressed || r.Workspace == nil || len(r.Groups) != 3 {
 				t.Fatalf("report = %+v", r)
 			}
@@ -92,7 +92,7 @@ func TestAnIntersectionGroupDoesNotLeaveTwoMakersToSubtractionInCreated(t *testi
 			for i, f := range madeFamilies(k.of(r.Groups[0].Figures)) {
 				wantSuppressed(t, "the first group's "+madeFamilyNames[i], f)
 			}
-			for g, want := range map[int][3]int64{1: {18, 6, 12}, 2: {9, 3, 6}} {
+			for g, want := range map[int][3]int64{1: {30, 10, 20}, 2: {15, 5, 10}} {
 				got := madeFamilies(k.of(r.Groups[g].Figures))
 				for i := range got {
 					if value(t, got[i]) != want[i] {
@@ -121,10 +121,10 @@ func TestASeededCreatedReportLeavesNoFewMakersToAnySumOfShownFigures(t *testing.
 	checked := 0
 	for run := 0; run < 60; run++ {
 		w := newWorld(t)
-		n := 36 + rng.Intn(25)
+		n := 50 + rng.Intn(31)
 		all := w.people(n)
 		s := w.shelf(w.ws, all[0])
-		limit := int64(3 + rng.Intn(2))
+		limit := int64(5 + rng.Intn(2))
 		makers := [3]map[int64]bool{{}, {}, {}}
 		kind := madeKinds[rng.Intn(len(madeKinds))]
 		density := 2 + rng.Intn(2)
