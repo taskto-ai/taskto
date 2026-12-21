@@ -241,7 +241,11 @@ func (p *Purger) load(ctx context.Context, q interface {
 func (t purgeRow) pending() bool { return t.state == StateRequested || t.state == StatePurging }
 
 func (p *Purger) backupBlock(requestedAt string) string {
-	st, ok, err := backup.ReadStatus(p.o.DataDir)
+	return BackupGate(p.o.DataDir, requestedAt)
+}
+
+func BackupGate(dataDir, requestedAt string) string {
+	st, ok, err := backup.ReadStatus(dataDir)
 	switch {
 	case err != nil:
 		return BlockedBackupUnreadable
@@ -474,21 +478,25 @@ func (p *Purger) batch(ctx context.Context, t purgeRow, b batchStep) (int64, err
 		if err := p.held(ctx, tx, t); err != nil {
 			return err
 		}
-		var exists bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM spaces WHERE id = ? AND generation = ?)`, t.space, t.generation).Scan(&exists); err != nil {
-			return err
-		}
-		if !exists {
-			return nil
-		}
-		res, err := tx.ExecContext(ctx, b.query, t.space, p.o.Batch)
-		if err != nil {
-			return err
-		}
-		n, err = res.RowsAffected()
+		n, err = p.deleteBatch(ctx, tx, t.asSpace(), b)
 		return err
 	})
 	return n, err
+}
+
+func (p *Purger) deleteBatch(ctx context.Context, tx *sql.Tx, sp access.Space, b batchStep) (int64, error) {
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM spaces WHERE id = ? AND generation = ?)`, sp.ID, sp.Generation).Scan(&exists); err != nil {
+		return 0, err
+	}
+	if !exists {
+		return 0, nil
+	}
+	res, err := tx.ExecContext(ctx, b.query, sp.ID, p.o.Batch)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 var counted = []struct{ name, query string }{
@@ -514,42 +522,47 @@ func (p *Purger) finish(ctx context.Context, t purgeRow) error {
 		if err := p.held(ctx, tx, t); err != nil {
 			return err
 		}
-		var exists bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM spaces WHERE id = ? AND generation = ?)`, t.space, t.generation).Scan(&exists); err != nil {
+		return deleteSpaceRows(ctx, tx, t.asSpace(), true)
+	})
+}
+
+func deleteSpaceRows(ctx context.Context, tx *sql.Tx, sp access.Space, audited bool) error {
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM spaces WHERE id = ? AND generation = ?)`, sp.ID, sp.Generation).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return nil
+	}
+	if audited {
+		details := audit.Details{}
+		for _, c := range counted {
+			var n int64
+			if err := tx.QueryRowContext(ctx, c.query, sp.ID).Scan(&n); err != nil {
+				return err
+			}
+			details[c.name] = n
+		}
+		if err := audit.Record(ctx, tx, audit.Event{
+			Workspace: sp.WorkspaceID, Action: audit.SpaceDeleted, TargetType: audit.TargetSpace, Target: sp.ID, Details: details,
+		}); err != nil {
 			return err
 		}
-		if exists {
-			details := audit.Details{}
-			for _, c := range counted {
-				var n int64
-				if err := tx.QueryRowContext(ctx, c.query, t.space).Scan(&n); err != nil {
-					return err
-				}
-				details[c.name] = n
-			}
-			if err := audit.Record(ctx, tx, audit.Event{
-				Workspace: t.workspace, Action: audit.SpaceDeleted, TargetType: audit.TargetSpace, Target: t.space, Details: details,
-			}); err != nil {
-				return err
-			}
-			for _, q := range []string{
-				`DELETE FROM assistant_batch_items WHERE space_id = ?`,
-				`DELETE FROM purge_anonymized WHERE space_id = ?`,
-				`DELETE FROM conversation_agents WHERE scope = 'space' AND space_id = ?`,
-			} {
-				if _, err := tx.ExecContext(ctx, q, t.space); err != nil {
-					return err
-				}
-			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM cli_file_copies WHERE space_id = ? AND generation = ?`, t.space, t.generation); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM spaces WHERE id = ? AND generation = ?`, t.space, t.generation); err != nil {
-				return err
-			}
+	}
+	for _, q := range []string{
+		`DELETE FROM assistant_batch_items WHERE space_id = ?`,
+		`DELETE FROM purge_anonymized WHERE space_id = ?`,
+		`DELETE FROM conversation_agents WHERE scope = 'space' AND space_id = ?`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, sp.ID); err != nil {
+			return err
 		}
-		return nil
-	})
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM cli_file_copies WHERE space_id = ? AND generation = ?`, sp.ID, sp.Generation); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM spaces WHERE id = ? AND generation = ?`, sp.ID, sp.Generation)
+	return err
 }
 
 func (p *Purger) markPurged(ctx context.Context, t purgeRow) error {

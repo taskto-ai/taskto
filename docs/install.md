@@ -1662,10 +1662,18 @@ works in it. The grace period is the same as for a shared space: 30 days unless 
 request keeps the date it was given). The operator can cancel until the purge starts, which restores the workspace as it
 was. A legal hold in force anywhere in the workspace refuses the request.
 
-This release records the request, suspends the workspace and removes nothing: the purge that deletes the workspace's
-spaces and rows comes in a later release, and will start only after the grace period, never under a legal hold and only
-once a backup that finished after the request has succeeded. The request and the cancel are audited in the setup
-workspace's log, since the deleted workspace's own log goes with it.
+After the grace period a scheduled job purges the workspace ([API](api.md#the-purge-of-a-deleted-workspace)): every shared
+and private space (files, search index, boards, apps and records, and the rest, as for a shared space), the workspace's
+directory under `<data>/workspaces/`, and then the workspace itself with everything it owned (memberships, invitations,
+policies, integrations and their sealed secrets, budgets, prices, usage, SCIM and directory settings, the legal holds' ledger
+and its audit events). It starts only once a backup that **started and finished after** the request has succeeded, read from
+the [backup schedule](#backups)'s status, and never while any legal hold is in force in the workspace: set up the backup
+schedule before the operator needs this, because with none the purge waits (the request's `purge_blocked` says why). From
+the moment it starts, the cancel is refused. A hold placed while it runs stops it before its next batch, and it resumes by
+itself when the hold is released. Members' accounts are never deleted by it (a person with no workspace left is left to the
+account rules), and the workspace the server was set up with can't be purged. The request, the cancel and the end are audited
+in the setup workspace's log, since the deleted workspace's own log goes with it; the workspace is in the backup taken before
+the purge, so a restore of that backup brings it back.
 
 ## Backups
 

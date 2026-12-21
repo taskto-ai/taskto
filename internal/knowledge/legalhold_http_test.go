@@ -75,7 +75,7 @@ func TestHTTPLegalHoldRefusesHistoryRemovalAndFolderDeletionWithUnversionedFiles
 	rec := w.alice.do(http.MethodGet, spacePath(w.team, "/docs/folder/song.mp3?raw=true"), nil)
 	expect(t, rec, http.StatusOK)
 
-	if _, err := w.e.db.Exec(`UPDATE legal_holds SET released_at = '2026-12-21T00:00:00.000Z', released_by = ? WHERE id = ?`, w.owner.id, holdID); err != nil {
+	if _, err := w.e.db.Exec(`UPDATE legal_holds SET released_at = created_at, released_by = ? WHERE id = ?`, w.owner.id, holdID); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, w.owner.do(http.MethodDelete, history, map[string]string{"base_version": v.Version}), http.StatusOK)

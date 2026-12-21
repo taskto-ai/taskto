@@ -62,6 +62,8 @@ const request = (extra: Partial<WorkspaceDeletion> = {}): WorkspaceDeletion => (
   purge_after: pending.purge_after,
   cancelled_at: null,
   cancelled_by: null,
+  purge_blocked: null,
+  purge_checked_at: null,
   ...extra,
 })
 

@@ -203,6 +203,7 @@
         "space_deleted": "Espaço compartilhado excluído",
         "workspace_deletion_requested": "Exclusão do espaço de trabalho solicitada",
         "workspace_deletion_cancelled": "Exclusão do espaço de trabalho cancelada",
+        "workspace_purged": "Espaço de trabalho excluído",
         "space_retention_changed": "Retenção do espaço alterada",
         "audit_retention_changed": "Retenção da auditoria alterada"
       },
@@ -381,7 +382,9 @@
         "role_withdrawn": "Funções de administrador retiradas",
         "skipped_manual": "Participações manuais deixadas como estão",
         "members_added": "Membros adicionados",
-        "members_removed": "Membros removidos"
+        "members_removed": "Membros removidos",
+        "invites": "Convites excluídos",
+        "integrations": "Integrações excluídas"
       },
       "values": {
         "allow": "Permitida",
