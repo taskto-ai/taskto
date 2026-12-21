@@ -1522,6 +1522,10 @@ statement and [the API](api.md#legal-holds) the routes; this is the short form.
   account's grace period. A shared space can be given a shorter window for its deleted records
   ([API](api.md#space-retention)); the deleted-record cleanup applies the shorter of the two. Workspace admins set it
   in Settings → Shared spaces → Manage → Deleted records, which previews the count first and asks for their password.
+  A workspace can likewise keep its audit events for fewer days than the server does, never fewer than 30
+  ([API](api.md#audit-retention)): admins set it in Settings → Audit log → Retention, which previews the count first and
+  asks for their password, says that changes to the setting and legal hold events follow the server's value only, and
+  says that a legal hold on a range of the log wins.
 - **Documents have no retention window.** Nothing removes a document or its history on a schedule. An admin's removal
   of old versions does, and a legal hold refuses it.
 - **A legal hold stops the server's own deletion of what it covers.** A workspace admin places it on a shared space or
@@ -1666,7 +1670,15 @@ and its audit events). It starts only once a backup that **started and finished 
 the [backup schedule](#backups)'s status, and never while any legal hold is in force in the workspace: set up the backup
 schedule before the operator needs this, because with none the purge waits (the request's `purge_blocked` says why). From
 the moment it starts, the cancel is refused. A hold placed while it runs stops it before its next batch, and it resumes by
-itself when the hold is released. Members' accounts are never deleted by it (a person with no workspace left is left to the
+itself when the hold is released. Its steps outside the database (the agent runtime's copies of the conversations and the
+providers file the agent reads) are retried until they succeed, and a runtime that is down delays them and not the purge.
+A turn running on a member's paired computer, or a child turn not yet aborted, keeps the purge waiting (`cleanups_pending`)
+until the computer confirms it stopped or the abort is sent. If a computer never comes back, ask its owner to remove it (unpair it) in
+Settings → Computers: the purge then stops waiting for it (the server can't stop a process still running there; the
+computer's credential is revoked). The CLI's own session files in the members' CLI homes are not removed, as when a
+conversation is deleted.
+While the request is pending, SCIM, the directory pull, the organization's admins' membership writes and an app's scheduled
+actions stop for that workspace, so nothing new accumulates in it. Members' accounts are never deleted by it (a person with no workspace left is left to the
 account rules), and the workspace the server was set up with can't be purged. The request, the cancel and the end are audited
 in the setup workspace's log, since the deleted workspace's own log goes with it; the workspace is in the backup taken before
 the purge, so a restore of that backup brings it back.

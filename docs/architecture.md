@@ -398,6 +398,14 @@ A server has at most one organization (`organizations`, migration 0312, a unique
 
 The Go benchmarks (`make bench`) and how to read, record and not over-read them are in [benchmarks](benchmarks.md).
 
+## Starter packs
+
+A starter pack is a closed, versioned JSON file in the binary that lists a shared space with boards and a
+glossary, workspace skills and references to bundled app templates, in English and Brazilian Portuguese. The
+parser (`internal/starterpacks`) refuses unknown fields and anything outside the limits, and checks skills, the
+glossary and template references with the validators the rest of the server uses. It holds no secret, link,
+address, person or record, and nothing in the server applies a pack yet ([starter packs](starter-packs.md)).
+
 ## Scheduled work
 
 Timed work for people (a card's due-date reminder, an app's scheduled

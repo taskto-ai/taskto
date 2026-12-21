@@ -97,6 +97,10 @@ func (s *Service) record(ctx context.Context, q execer, userID int64, kind, targ
 	return err
 }
 
+func (s *Service) RecordWorkspaceProviders(ctx context.Context, tx *sql.Tx, workspace int64) error {
+	return s.record(ctx, tx, 0, cleanProviders, "feed:ws"+strconv.FormatInt(workspace, 10))
+}
+
 type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
