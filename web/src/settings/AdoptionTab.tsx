@@ -21,6 +21,7 @@ import './Adoption.css'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 
 const RANGES = [30, 90] as const
+const DEFAULT_RANGE = 30
 const DAY = 86_400_000
 
 type Row = { key: string; label: Key; definition: Key; figure: AdoptionFigure }
@@ -41,6 +42,7 @@ export function AdoptionTab({ workspace }: { workspace: number }) {
   const clock = useClock()
   const [range, setRange] = useState<(typeof RANGES)[number]>(30)
   const report = useLoad(() => {
+    if (range === DEFAULT_RANGE) return api<AdoptionReport>(adoptionReportPath(workspace), { method: 'POST' })
     const from = new Date(clock.now() - (range - 1) * DAY).toISOString().slice(0, 10)
     return api<AdoptionReport>(adoptionReportPath(workspace), { method: 'POST', body: { from } })
   }, [workspace, range])
@@ -65,8 +67,10 @@ export function AdoptionTab({ workspace }: { workspace: number }) {
           ))}
         </Select>
       </Field>
-      {data === undefined && !report.error && <Loading lines={4} />}
-      {data && <Report report={data} workspace={workspace} />}
+      <div aria-busy={report.loading === true}>
+        {data === undefined && !report.error && <Loading lines={4} />}
+        {data && <Report report={data} workspace={workspace} />}
+      </div>
     </SettingsTab>
   )
 }
@@ -146,6 +150,7 @@ function Figures({ report }: { report: AdoptionReport }) {
 function Estimate({ usage }: { usage: AdoptionFigures }) {
   const t = useT()
   const f = useFormat()
+  if (usage.turns.status !== 'shown') return null
   const estimate = usage.estimate
   return (
     <Section title={t('settings.adoption.estimate.title')}>
@@ -165,7 +170,7 @@ function Estimate({ usage }: { usage: AdoptionFigures }) {
           </p>
         </div>
       ) : (
-        usage.turns.status === 'shown' && <p className="settings-muted">{t('settings.adoption.estimate.unset')}</p>
+        <p className="settings-muted">{t('settings.adoption.estimate.unset')}</p>
       )}
     </Section>
   )
@@ -184,7 +189,9 @@ function Groups({
   const text = useFigureText(minGroup)
   const f = useFormat()
   const n = f.number(minGroup)
-  const withEstimate = groups.some((g) => g.usage?.estimate !== undefined)
+  const shownEstimate = (g: AdoptionOverviewGroup) =>
+    g.status === 'shown' && g.usage?.turns.status === 'shown' ? g.usage.estimate : undefined
+  const withEstimate = groups.some((g) => shownEstimate(g) !== undefined)
   const cell = (pick: (g: AdoptionOverviewGroup) => AdoptionFigure | undefined) => (g: AdoptionOverviewGroup) =>
     text(g.status === 'shown' ? pick(g) : undefined)
   const columns: Column<AdoptionOverviewGroup>[] = [
@@ -192,7 +199,10 @@ function Groups({
       key: 'group',
       header: t('settings.adoption.groups.group'),
       rowHeader: true,
-      cell: (g) => (g.status === 'shown' && g.name !== null ? g.name : t('settings.adoption.groups.hidden', { n })),
+      cell: (g) => {
+        if (g.status !== 'shown') return t('settings.adoption.groups.hidden', { n })
+        return g.name ?? t('settings.adoption.groups.unnamed')
+      },
     },
     {
       key: 'members',
@@ -231,7 +241,7 @@ function Groups({
       header: t('settings.adoption.estimate.columnLabel'),
       numeric: true,
       cell: (g) => {
-        const e = g.usage?.estimate
+        const e = shownEstimate(g)
         if (e === undefined) return text(undefined)
         return t(e.at_least ? 'settings.adoption.estimate.atLeast' : 'settings.adoption.estimate.value', {
           count: e.minutes,

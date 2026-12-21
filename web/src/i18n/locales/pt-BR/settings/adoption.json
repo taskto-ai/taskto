@@ -104,6 +104,7 @@
         "goToMembers": "Ver os grupos na página Membros",
         "group": "Grupo",
         "hidden": "Um grupo com menos de {n} pessoas",
+        "unnamed": "Grupo sem nome",
         "members": "Membros",
         "agentUsers": "Pessoas que usaram o agente",
         "turns": "Respostas",

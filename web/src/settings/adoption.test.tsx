@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { AdoptionFigure, AdoptionFigures, AdoptionReport, Me, Workspace } from '../api'
+import { type Clock, ClockContext, systemClock } from '../clock'
 import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
 import { SettingsPage } from './SettingsPage'
@@ -78,7 +79,14 @@ afterEach(async () => {
   await act(() => setPreferences({ user: null }))
 })
 
-const open = () => render(<SettingsPage me={me} workspace={admin} tab="adoption" />)
+const today = Date.parse('2026-12-21T23:30:00Z')
+const fixedClock: Clock = { ...systemClock, now: () => today }
+const open = () =>
+  render(
+    <ClockContext.Provider value={fixedClock}>
+      <SettingsPage me={me} workspace={admin} tab="adoption" />
+    </ClockContext.Provider>,
+  )
 const route = (body: AdoptionReport = report) => ({ 'POST /api/workspaces/1/adoption/report': { body } })
 
 test('every workspace figure shows its definition under its number', async () => {
@@ -103,7 +111,7 @@ test('every workspace figure shows its definition under its number', async () =>
   expect(calls.length).toBe(1)
   expect(calls[0].method).toBe('POST')
   expect(calls[0].path).toBe('/api/workspaces/1/adoption/report')
-  expect(calls[0].body).toEqual({ from: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
+  expect(calls[0].body).toBeUndefined()
 })
 
 test('a token figure the engine did not report is said so and is not zero', async () => {
@@ -232,21 +240,141 @@ test('the page says what it never shows', async () => {
   expect(await screen.findByText(/never shows names, conversations, prompts or replies/)).toBeTruthy()
 })
 
-test('another period asks the server once more, and a refresh once more, and nothing else does', async () => {
+test('the 30-day choice sends no body and the 90-day choice asks from today minus 89 UTC days; a refresh asks once more and nothing else does', async () => {
   const calls = fakeFetch(route())
   open()
   await screen.findByText('Members', { selector: 'dt' })
   expect(calls.length).toBe(1)
+  expect(calls[0].body).toBeUndefined()
   fireEvent.change(screen.getByRole('combobox', { name: 'Period' }), { target: { value: '90' } })
   await waitFor(() => expect(calls.length).toBe(2))
-  expect(calls[1].body).not.toEqual(calls[0].body)
+  expect(calls[1].body).toEqual({ from: '2026-09-23' })
   await screen.findByText('Members', { selector: 'dt' })
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
   await waitFor(() => expect(calls.length).toBe(3))
+  expect(calls[2].body).toEqual({ from: '2026-09-23' })
   fireEvent(window, new Event('focus'))
   fireEvent(document, new Event('visibilitychange'))
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
   expect(calls.length).toBe(3)
+})
+
+test('Refresh is disabled while the report loads, so a double click makes one request', async () => {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const calls = fakeFetch({
+    'POST /api/workspaces/1/adoption/report': async () => {
+      await gate
+      return { body: report }
+    },
+  })
+  open()
+  const refresh = screen.getByRole('button', { name: 'Refresh' }) as HTMLButtonElement
+  expect(refresh.disabled).toBe(true)
+  fireEvent.click(refresh)
+  fireEvent.click(refresh)
+  release()
+  await screen.findByText('Members', { selector: 'dt' })
+  expect(calls.length).toBe(1)
+  const again = screen.getByRole('button', { name: 'Refresh' })
+  fireEvent.click(again)
+  fireEvent.click(again)
+  await waitFor(() => expect(calls.length).toBe(2))
+  await screen.findByText('Members', { selector: 'dt' })
+  expect(calls.length).toBe(2)
+})
+
+test('a 30-day reply that arrives after the 90-day choice is never shown', async () => {
+  let late!: (answer: { body: AdoptionReport }) => void
+  const slow = new Promise<{ body: AdoptionReport }>((resolve) => {
+    late = resolve
+  })
+  const named = (name: string): AdoptionReport => ({
+    ...report,
+    groups: [{ ...report.groups[0], name }],
+  })
+  fakeFetch({
+    'POST /api/workspaces/1/adoption/report': (call) =>
+      call.body === undefined ? slow : { body: named('NinetyDayTeam') },
+  })
+  open()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Period' }), { target: { value: '90' } })
+  expect(await screen.findByText('NinetyDayTeam')).toBeTruthy()
+  await act(async () => {
+    late({ body: named('ThirtyDayTeam') })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  expect(screen.getByText('NinetyDayTeam')).toBeTruthy()
+  expect(screen.queryByText('ThirtyDayTeam')).toBeNull()
+})
+
+test('the report region is busy while it loads and not after', async () => {
+  fakeFetch(route())
+  open()
+  expect(document.querySelector('[aria-busy="true"]')).not.toBeNull()
+  await screen.findByText('Members', { selector: 'dt' })
+  await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull())
+  expect(document.querySelector('[aria-busy="false"]')).not.toBeNull()
+})
+
+test('a hostile reply cannot make a suppressed group show a name, a figure or an estimate, nor a group with hidden replies show its estimate', async () => {
+  const w = report.workspace as NonNullable<AdoptionReport['workspace']>
+  const leaky = {
+    position: 2,
+    status: 'suppressed' as const,
+    name: 'Leaky Team',
+    usage: usage({
+      members: shown(31337),
+      turns: shown(77777),
+      estimate: { ...estimate, turns: 77777, minutes: 88888 },
+    }),
+    created: { apps: made(31337, 1, 1), cards: made(31337, 1, 1) },
+  }
+  const turnless = {
+    position: 1,
+    status: 'shown' as const,
+    name: 'Turnless',
+    usage: usage({ turns: hidden, estimate: { ...estimate, turns: 4444, minutes: 44444 } }),
+    created: { apps: made(2, 1, 1), cards: made(30, 20, 10) },
+  }
+  fakeFetch(route({ ...report, workspace: w, groups: [report.groups[0], turnless, leaky] }))
+  open()
+  const table = within(await screen.findByRole('table', { name: 'Directory groups' }))
+  const row = (name: string | RegExp) => within(table.getByRole('rowheader', { name }).closest('tr') as HTMLElement)
+  const fewer = Array(6).fill('Fewer than 5')
+  expect(
+    row('A group with fewer than 5 people')
+      .getAllByRole('cell')
+      .map((c) => c.textContent),
+  ).toEqual(fewer)
+  expect(
+    row('Turnless')
+      .getAllByRole('cell')
+      .map((c) => c.textContent)
+      .at(-1),
+  ).toBe('Fewer than 5')
+  const text = document.body.textContent ?? ''
+  for (const leak of ['Leaky', '31,337', '77,777', '88,888', '44,444']) expect(text).not.toContain(leak)
+})
+
+test('a workspace whose replies are hidden has no time saved section even when the reply carries an estimate', async () => {
+  const w = report.workspace as NonNullable<AdoptionReport['workspace']>
+  fakeFetch(route({ ...report, workspace: { ...w, usage: usage({ turns: hidden, estimate }) } }))
+  open()
+  await screen.findByText('Members', { selector: 'dt' })
+  expect(screen.queryByText('Time saved')).toBeNull()
+  expect(screen.queryByText('Estimate, not measured')).toBeNull()
+  expect(screen.queryByText(/About 6,000 minutes/)).toBeNull()
+})
+
+test('a shown group with no name is called an unnamed group, not a small one', async () => {
+  fakeFetch(route({ ...report, groups: [{ ...report.groups[0], name: null }] }))
+  open()
+  const table = within(await screen.findByRole('table', { name: 'Directory groups' }))
+  expect(table.getByRole('rowheader', { name: 'Unnamed group' })).toBeTruthy()
+  expect(table.queryByText('A group with fewer than 5 people')).toBeNull()
 })
 
 test.each([

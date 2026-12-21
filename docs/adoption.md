@@ -259,7 +259,9 @@ Settings → Workspace admin → Adoption (`web/src/settings/AdoptionTab.tsx`) s
 A member sees no link to it, and opening its address sends them to their own Settings with nothing requested.
 
 - The page asks the route once when it opens, once for each choice of period (the last 30 or 90 days) and once for each
-  press of Refresh. It never asks again on focus, on a timer or on a render, because each request is one audited view.
+  press of Refresh. It never asks again on focus, on a timer or on a render, because each request is one audited view. A
+  development build runs effects twice, so it records two views on open; a production build records one. The 30-day
+  choice sends no body, so the server's own clock picks the days.
 - Each workspace figure is a name, its number and its definition under it, in the words of this page. A figure that is
   `suppressed` reads "fewer than N" with the report's own `min_group`, a token figure that was `unreported` reads "not
   reported", and neither is ever a blank or a zero. A workspace under the minimum shows one statement saying so and no
