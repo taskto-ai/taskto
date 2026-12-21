@@ -326,10 +326,14 @@ func (o Owner) details(name string, fields []string) audit.Details {
 }
 
 func (s *Store) Create(ctx context.Context, o Owner, actor int64, in Input) (Skill, error) {
-	return s.create(ctx, o, actor, in, nil)
+	return s.create(ctx, o, actor, in, nil, nil)
 }
 
-func (s *Store) create(ctx context.Context, o Owner, actor int64, in Input, guard func(*sql.Tx) error) (Skill, error) {
+func (s *Store) CreateAnd(ctx context.Context, o Owner, actor int64, in Input, after func(*sql.Tx, Skill) error) (Skill, error) {
+	return s.create(ctx, o, actor, in, nil, after)
+}
+
+func (s *Store) create(ctx context.Context, o Owner, actor int64, in Input, guard func(*sql.Tx) error, after func(*sql.Tx, Skill) error) (Skill, error) {
 	in, verr := in.normalized()
 	if verr != nil {
 		return Skill{}, verr
@@ -373,15 +377,20 @@ func (s *Store) create(ctx context.Context, o Owner, actor int64, in Input, guar
 		if created, err = scan(tx.QueryRowContext(ctx, `SELECT `+columns+` FROM skills WHERE id = ?`, id)); err != nil {
 			return err
 		}
-		if !o.audited() {
+		if o.audited() {
+			details := o.details(in.Name, nil)
+			if strings.HasPrefix(in.Origin, "gallery:") {
+				details["origin_gallery"] = true
+			}
+			if err := audit.Record(ctx, tx, audit.Event{Workspace: o.WorkspaceID, Actor: actor, Action: audit.SkillCreated,
+				TargetType: audit.TargetSkill, Target: id, Details: details}); err != nil {
+				return err
+			}
+		}
+		if after == nil {
 			return nil
 		}
-		details := o.details(in.Name, nil)
-		if strings.HasPrefix(in.Origin, "gallery:") {
-			details["origin_gallery"] = true
-		}
-		return audit.Record(ctx, tx, audit.Event{Workspace: o.WorkspaceID, Actor: actor, Action: audit.SkillCreated,
-			TargetType: audit.TargetSkill, Target: id, Details: details})
+		return after(tx, created)
 	})
 	return created, err
 }
