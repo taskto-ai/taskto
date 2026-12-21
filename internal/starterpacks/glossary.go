@@ -234,7 +234,7 @@ func (s *Service) endOrphans(ctx context.Context, tx *sql.Tx, workspace int64, o
 
 func (s *Service) endOrphan(ctx context.Context, tx *sql.Tx, workspace, id int64) error {
 	var pack, locale string
-	var version, spaces, boards int
+	var version, spaces, boards, made int
 	var by sql.NullInt64
 	err := tx.QueryRowContext(ctx, `SELECT pack_id, pack_version, locale, applied_by, spaces, boards FROM starter_pack_applications
 		WHERE id = ? AND workspace_id = ? AND state = 'running'`, id, workspace).Scan(&pack, &version, &locale, &by, &spaces, &boards)
@@ -244,15 +244,18 @@ func (s *Service) endOrphan(ctx context.Context, tx *sql.Tx, workspace, id int64
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE starter_pack_applications SET state = 'finished', finished_at = ? WHERE id = ?`, s.now().UTC().Format(timeFormat), id); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM starter_pack_items WHERE application_id = ? AND kind = 'app'`, id).Scan(&made); err != nil {
 		return err
 	}
-	if spaces+boards == 0 {
+	if _, err := tx.ExecContext(ctx, `UPDATE starter_pack_applications SET state = 'finished', finished_at = ?, apps = ? WHERE id = ?`, s.now().UTC().Format(timeFormat), made, id); err != nil {
+		return err
+	}
+	if spaces+boards+made == 0 {
 		return nil
 	}
 	return audit.Record(audit.WithActor(ctx, by.Int64), tx, audit.Event{Workspace: workspace, Actor: by.Int64, Action: audit.StarterPackApplied,
 		TargetType: audit.TargetWorkspace, Target: workspace, Details: audit.Details{
 			"pack": pack, "pack_version": version, "locale": locale,
-			"created": spaces + boards, "applied_before": 0, "skipped": 0, "refused": 0,
+			"created": spaces + boards + made, "applied_before": 0, "skipped": 0, "refused": 0,
 		}})
 }

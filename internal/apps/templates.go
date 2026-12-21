@@ -189,6 +189,8 @@ func checkTemplateRoles(list string, roles []access.AppRole) error {
 	return nil
 }
 
+func (t Template) Info() TemplateInfo { return t.info() }
+
 func (t Template) info() TemplateInfo {
 	info := TemplateInfo{
 		ID: t.ID, Version: t.Version, Name: t.Name, Icon: t.icon, Description: t.Description, RecommendedSpace: t.RecommendedSpace,
@@ -261,10 +263,26 @@ func (s *Service) installBundledTemplate(ctx context.Context, sp access.Space, a
 	if t == nil {
 		return App{}, &statusError{http.StatusNotFound, apierr.CodeAppTemplateNotFound, "no such template", nil}
 	}
-	return s.installTemplate(ctx, sp, a, *t, in, nil)
+	return s.installTemplate(ctx, sp, a, *t, in, nil, nil)
 }
 
-func (s *Service) installTemplate(ctx context.Context, sp access.Space, a Actor, t Template, in Install, gallery *GalleryFile) (App, error) {
+func (s *Service) InstallBundled(ctx context.Context, sp access.Space, userID int64, id string, version int, in Install, within CreatedHook) (App, error) {
+	if err := may(sp, access.Write); err != nil {
+		return App{}, err
+	}
+	all, err := Templates()
+	if err != nil {
+		return App{}, err
+	}
+	for _, t := range all {
+		if t.ID == id && t.Version == version {
+			return s.installTemplate(ctx, sp, Actor{UserID: userID}, t, in, nil, within)
+		}
+	}
+	return App{}, &statusError{http.StatusNotFound, apierr.CodeAppTemplateNotFound, "no such template", nil}
+}
+
+func (s *Service) installTemplate(ctx context.Context, sp access.Space, a Actor, t Template, in Install, gallery *GalleryFile, within CreatedHook) (App, error) {
 	if err := may(sp, access.Write); err != nil {
 		return App{}, err
 	}
@@ -300,7 +318,7 @@ func (s *Service) installTemplate(ctx context.Context, sp access.Space, a Actor,
 	if gallery != nil {
 		kind = "gallery"
 	}
-	return s.createAppWith(ctx, sp, a, NewApp{Name: name, Icon: t.icon, Definition: def}, grants, fmt.Sprintf("%s:%s@%d", kind, t.ID, t.Version), gallery)
+	return s.createAppWith(ctx, sp, a, NewApp{Name: name, Icon: t.icon, Definition: def}, grants, fmt.Sprintf("%s:%s@%d", kind, t.ID, t.Version), gallery, within)
 }
 
 func (s *Service) chooseBoard(ctx context.Context, sp access.Space, a Actor, ref BoardRef) error {
@@ -421,7 +439,7 @@ func (s *Service) clearForeignTargets(ctx context.Context, workspaceID int64, a 
 }
 
 func (s *Service) createWithRoles(ctx context.Context, sp access.Space, a Actor, na NewApp, grants []access.AppGrant) (App, error) {
-	return s.createAppWith(ctx, sp, a, na, grants, "", nil)
+	return s.createAppWith(ctx, sp, a, na, grants, "", nil, nil)
 }
 
 func unsetError(actions []string) error {

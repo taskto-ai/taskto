@@ -459,10 +459,12 @@ type NewApp struct {
 }
 
 func (s *Service) createApp(ctx context.Context, sp access.Space, a Actor, na NewApp) (App, error) {
-	return s.createAppWith(ctx, sp, a, na, nil, "", nil)
+	return s.createAppWith(ctx, sp, a, na, nil, "", nil, nil)
 }
 
-func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, na NewApp, grants []access.AppGrant, origin string, gallery *GalleryFile) (App, error) {
+type CreatedHook func(ctx context.Context, tx *sql.Tx, appID int64) error
+
+func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, na NewApp, grants []access.AppGrant, origin string, gallery *GalleryFile, within CreatedHook) (App, error) {
 	if err := may(sp, access.Write); err != nil {
 		return App{}, err
 	}
@@ -520,6 +522,11 @@ func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, n
 				if _, err := tx.ExecContext(ctx, `INSERT INTO app_roles (app_id, user_id, role) VALUES (?, ?, ?)`, id, g.UserID, r); err != nil {
 					return err
 				}
+			}
+		}
+		if within != nil {
+			if err := within(ctx, tx, id); err != nil {
+				return err
 			}
 		}
 		created, err = app(ctx, tx, sp.ID, id)

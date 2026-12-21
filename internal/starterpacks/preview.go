@@ -31,14 +31,21 @@ type Quota interface {
 	Check(ctx context.Context, q quota.Queryer, sp access.Space, adding int64) error
 }
 
+type Apps interface {
+	InstallBundled(ctx context.Context, sp access.Space, userID int64, id string, version int, in apps.Install, within apps.CreatedHook) (apps.App, error)
+}
+
 type Service struct {
 	db     *sql.DB
 	access *access.Checker
 	docs   Docs
 	quota  Quota
 	boards Boards
+	apps   Apps
 	pack   func(id string) (Pack, bool, error)
-	now    func() time.Time
+
+	templates func() ([]apps.Template, error)
+	now       func() time.Time
 
 	mu      sync.Mutex
 	running map[int64]bool
@@ -49,7 +56,12 @@ type Service struct {
 }
 
 func NewService(db *sql.DB, checker *access.Checker, docs Docs, quota Quota, boards Boards) *Service {
-	return &Service{db: db, access: checker, docs: docs, quota: quota, boards: boards, pack: Get, now: time.Now, running: map[int64]bool{}}
+	return &Service{db: db, access: checker, docs: docs, quota: quota, boards: boards, pack: Get, templates: apps.Templates, now: time.Now, running: map[int64]bool{}}
+}
+
+func (s *Service) WithApps(a Apps) *Service {
+	s.apps = a
+	return s
 }
 
 func (s *Service) WithClock(now func() time.Time) *Service {
@@ -104,7 +116,7 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, caller, workspace int64,
 	if !slices.Contains(Locales, locale) {
 		return Plan{}, nil, apierr.New(http.StatusBadRequest, apierr.CodeStarterPackLocale, "a pack is previewed in one of its languages")
 	}
-	templates, err := apps.Templates()
+	templates, err := s.templates()
 	if err != nil {
 		return Plan{}, nil, err
 	}
@@ -205,10 +217,13 @@ func (p *preview) taken(ctx context.Context, it *Item) (bool, State, error) {
 		return p.exists(ctx, StateNameInUse, `SELECT EXISTS (SELECT 1 FROM spaces WHERE workspace_id = ? AND kind = 'shared' AND name = ? COLLATE NOCASE)`, p.workspace, it.Name)
 	case KindSkill:
 		return p.exists(ctx, StateSkippedExists, `SELECT EXISTS (SELECT 1 FROM skills WHERE workspace_id = ? AND scope = 'workspace' AND name = ?)`, p.workspace, it.Name)
-	case KindBoard, KindGlossary:
+	case KindBoard, KindGlossary, KindApp:
 		space, live, err := p.parent(ctx, it)
 		if err != nil || !live {
 			return false, "", err
+		}
+		if it.Kind == KindApp {
+			return p.exists(ctx, StateNameInUse, `SELECT EXISTS (SELECT 1 FROM apps WHERE space_id = ? AND archived_at IS NULL AND name = ? COLLATE NOCASE)`, space.object, it.Name)
 		}
 		if it.Kind == KindBoard {
 			return p.exists(ctx, StateNameInUse, `SELECT EXISTS (SELECT 1 FROM boards WHERE space_id = ? AND kind = 'team' AND name = ? COLLATE NOCASE)`, space.object, it.Name)
