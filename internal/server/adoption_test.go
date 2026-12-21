@@ -3,7 +3,9 @@ package server
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 )
 
 func (s *stack) adoptionPath(ws int64) string {
@@ -130,5 +132,129 @@ func TestTheAdoptionSettingsRefuseWhatIsBelowTheFloorOrStale(t *testing.T) {
 	}
 	if s.adoptionAudits() != 1 || s.scalar(`SELECT min_group_size FROM adoption_settings`) != 7 {
 		t.Fatal("a stale save changed the settings or recorded an event")
+	}
+}
+
+func (s *stack) adoptionReportPath(ws int64) string {
+	return fmt.Sprintf("/api/workspaces/%d/adoption/report", ws)
+}
+
+func (s *stack) adoptionViews() int64 {
+	return s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'adoption_report_viewed'`)
+}
+
+func daysAgo(n int) string {
+	return time.Now().UTC().AddDate(0, 0, -n).Format("2006-01-02")
+}
+
+func TestOnlyAnAdminSessionOpensTheAdoptionReportAndARefusalRecordsNothing(t *testing.T) {
+	s := newStack(t)
+	token, _ := s.newToken(s.alice.cookie, s.one, "agent")
+	s.refused(s.bob.cookie, http.MethodPost, s.adoptionReportPath(s.one), map[string]any{}, http.StatusForbidden, "admin_only")
+	s.refused("", http.MethodPost, s.adoptionReportPath(s.one), map[string]any{}, http.StatusUnauthorized, "not_logged_in")
+	s.refused(s.bob.cookie, http.MethodPost, s.adoptionReportPath(s.two), map[string]any{}, http.StatusNotFound, "workspace_not_found")
+	if code, reply := s.api(token, http.MethodPost, s.adoptionReportPath(s.one), map[string]any{}); code != http.StatusForbidden || reply["code"] != "token_refused" {
+		t.Fatalf("a token reached the report: %d %v", code, reply)
+	}
+	if s.adoptionViews() != 0 {
+		t.Fatal("a refused request recorded an event")
+	}
+}
+
+func TestTheAdminOfAnotherWorkspaceOnlyCannotOpenTheAdoptionReport(t *testing.T) {
+	s := newStack(t)
+	code, inv := s.browser(s.alice.cookie, http.MethodPost, fmt.Sprintf("/api/workspaces/%d/invites", s.two), map[string]any{"email": "rae@example.com"})
+	if code != http.StatusCreated {
+		t.Fatalf("invite = %d %v", code, inv)
+	}
+	rec := s.request(http.MethodPost, "/api/invites/accept", map[string]any{"token": inv["token"], "name": "Rae", "password": fakePassword}, sameOrigin(""))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
+	}
+	rae := sessionCookie(rec)
+	s.exec(`UPDATE memberships SET role = 'admin' WHERE workspace_id = ? AND user_id = ?`, s.two, id(decode(rec)["user"].(map[string]any)["id"]))
+	s.refused(rae, http.MethodPost, s.adoptionReportPath(s.one), map[string]any{}, http.StatusNotFound, "workspace_not_found")
+	if s.adoptionViews() != 0 {
+		t.Fatal("a refused request recorded an event")
+	}
+	if code, own := s.browser(rae, http.MethodPost, s.adoptionReportPath(s.two), map[string]any{}); code != http.StatusOK || own["suppressed"] != true {
+		t.Fatalf("their own workspace = %d %v", code, own)
+	}
+	if s.adoptionViews() != 1 || s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'adoption_report_viewed' AND workspace_id = ?`, s.two) != 1 {
+		t.Fatal("the view was not recorded in their workspace's log")
+	}
+}
+
+func TestAnAdminOpensTheAdoptionReportAndEachViewIsOneEventWithNoFigure(t *testing.T) {
+	s := newStack(t)
+	rec := s.request(http.MethodPost, s.adoptionReportPath(s.one), map[string]any{}, sameOrigin(s.alice.cookie))
+	got := decode(rec)
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-store" || got["from"] != daysAgo(29) || got["to"] != daysAgo(0) ||
+		got["min_group"] != float64(5) || got["suppressed"] != true || got["workspace"] != nil {
+		t.Fatalf("default = %d %v", rec.Code, got)
+	}
+	if groups, ok := got["groups"].([]any); !ok || len(groups) != 0 {
+		t.Fatalf("groups = %v", got["groups"])
+	}
+	if s.adoptionViews() != 1 {
+		t.Fatalf("%d events, want one", s.adoptionViews())
+	}
+	var details string
+	if err := s.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'adoption_report_viewed'`).Scan(&details); err != nil {
+		t.Fatal(err)
+	}
+	if held := decodedDetails(t, details); len(held) != 1 || held["days"] != float64(30) {
+		t.Fatalf("the audit row holds more than the length of the range: %s", details)
+	}
+	from, to := daysAgo(9), daysAgo(0)
+	if code, body := s.browser(s.alice.cookie, http.MethodPost, s.adoptionReportPath(s.one), map[string]any{"from": from, "to": to}); code != http.StatusOK || body["from"] != from || body["to"] != to {
+		t.Fatalf("range = %d %v", code, body)
+	}
+	if s.adoptionViews() != 2 {
+		t.Fatalf("%d events, want two", s.adoptionViews())
+	}
+	if err := s.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'adoption_report_viewed' ORDER BY id DESC LIMIT 1`).Scan(&details); err != nil || details != `{"days":10}` || strings.Contains(details, from) {
+		t.Fatalf("details = %s, %v", details, err)
+	}
+}
+
+func TestTheAdoptionReportRefusesARangeOutsideTheLimitsAndRecordsNothing(t *testing.T) {
+	s := newStack(t)
+	bad := []map[string]any{
+		{"from": daysAgo(92), "to": daysAgo(0)},
+		{"from": daysAgo(401), "to": daysAgo(400)},
+		{"from": daysAgo(1), "to": daysAgo(2)},
+		{"from": "yesterday", "to": daysAgo(0)},
+		{"from": ""},
+		{"to": "2026-12-21 10:00"},
+	}
+	for _, body := range bad {
+		code, reply := s.browser(s.alice.cookie, http.MethodPost, s.adoptionReportPath(s.one), body)
+		params, _ := reply["params"].(map[string]any)
+		if code != http.StatusBadRequest || reply["code"] != "adoption_range" || params["max"] != float64(92) || params["retention"] != float64(400) {
+			t.Errorf("%v = %d %v", body, code, reply)
+		}
+	}
+	for _, body := range []map[string]any{{"from": 5}, {"extra": 1}} {
+		s.refused(s.alice.cookie, http.MethodPost, s.adoptionReportPath(s.one), body, http.StatusBadRequest, "invalid_json")
+	}
+	if s.adoptionViews() != 0 {
+		t.Fatal("a refused range recorded an event")
+	}
+	for _, body := range []map[string]any{{"from": daysAgo(91), "to": daysAgo(0)}, {"from": daysAgo(400), "to": daysAgo(400)}} {
+		if code, reply := s.browser(s.alice.cookie, http.MethodPost, s.adoptionReportPath(s.one), body); code != http.StatusOK {
+			t.Errorf("%v = %d %v", body, code, reply)
+		}
+	}
+	if s.adoptionViews() != 2 {
+		t.Fatalf("%d events, want two", s.adoptionViews())
+	}
+}
+
+func TestAReadOfTheAdoptionReportIsRefusedAsAGetAndWritesNothing(t *testing.T) {
+	s := newStack(t)
+	rec := s.request(http.MethodGet, s.adoptionReportPath(s.one), nil, sameOrigin(s.alice.cookie))
+	if rec.Code != http.StatusNotFound || s.adoptionViews() != 0 {
+		t.Fatalf("GET = %d, %d events", rec.Code, s.adoptionViews())
 	}
 }

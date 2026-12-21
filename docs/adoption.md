@@ -6,9 +6,31 @@ table that holds a person, and nothing it computes leaves the server: `internal/
 imports no `internal/egress`, `internal/mail`, `internal/notifications`, `net/http` or
 `net/smtp`, directly or through another taskto package, and a test fails when it does.
 
-This page describes the settings and the readers, `adoption.Service.Usage` and
-`adoption.Service.Created`, which have no route yet. The admin route and the page come after
-them and will be described here.
+This page describes the settings, the readers, `adoption.Service.Usage` and `adoption.Service.Created`, and the
+admin route that joins them, `adoption.Service.View`. The page that shows the report comes after the route and
+will be described here.
+
+## Who sees it
+
+Only the admins of the workspace, with a browser session: `POST /api/workspaces/{workspace}/adoption/report`
+([API](api.md#adoption-report)). A member, a person outside the workspace, the admin of another workspace and an
+access token are refused, and nothing is recorded for a refusal. The role is read again inside the transaction that
+reads the figures and once more inside the one that records the view, so an admin who lost the role in between gets no
+report.
+
+Every view is recorded in the workspace's [audit log](audit.md) as `adoption_report_viewed`, with the number of days of
+the range and nothing else: never a date, a figure or a group, and never a person, because the report names none. The
+route is a `POST` because that record is a write and a `GET` never writes. Opening the report is recorded and the
+by-name [agent activity](api.md#agent-activity) is recorded too, as `agent_activity_viewed`, so the two reads follow one rule.
+
+Every member is told what admins see, in their own Settings → AI and voice
+([install guide](install.md#privacy-and-account-deletion)): the report's totals for the workspace and for each
+directory group of at least the smallest size, never for one person there. A test lists each figure of the reply and
+fails when one has no sentence in that notice, in both languages.
+
+An honest limit: a workspace admin can already read each group's members (Settings → Members) and each member's agent
+activity by name. A smallest group size therefore does not stop an admin who combines those views. It keeps a report
+that is shown or shared beyond the admin from naming anyone.
 
 ## The settings
 
@@ -213,6 +235,12 @@ emails and the name of a suppressed group.
 | `workspace`, `groups[].figures` | `apps` and `cards`, each with `total`, `by_agent` and `by_person` figures; `null` when suppressed |
 | `conversations` | `total`, `manual`, `app` and `routine` figures; `null` when suppressed |
 
+`View` answers one `Overview`: `from`, `to`, `min_group` and `suppressed` as above, `workspace` (`usage` as `workspace`
+above, `created` and `conversations` as `Created`'s) and `groups[]` with `position`, `status`, `name`, `usage` and `created`
+(`null` when suppressed). The groups of the two readers are read in one snapshot, so a position means the same group in
+both. It reads the smallest group size and the minutes per turn from the workspace's settings in that snapshot, and
+defaults the range to the last 30 days.
+
 A figure is `{status, value}` with `status` one of `shown` (a number in `value`), `suppressed` or
 `unreported` (token figures only), and `value` `null` otherwise.
 
@@ -221,5 +249,5 @@ A figure is `{status, value}` with `status` one of `shown` (a number in `value`)
 The reader takes a workspace id and never a user id, and reads that workspace's rows only: another
 workspace's rows for the same people change no number. It reads in one read-only transaction. The
 range starts no earlier than 400 days back (the retention of the usage table) and covers at most
-92 days, as the activity view's does; anything else is `adoption.ErrRange`. Who may ask, and the
-admin role, belong to the route.
+92 days, as the activity view's does; anything else is `adoption.ErrRange`. `Usage` and `Created` leave who may ask
+to their caller; `View` checks the admin role itself.

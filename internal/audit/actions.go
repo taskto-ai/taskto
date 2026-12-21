@@ -169,6 +169,7 @@ const (
 	UsageInvoiceChanged = "usage_invoice_changed"
 
 	AdoptionSettingsChanged = "adoption_settings_changed"
+	AdoptionReportViewed    = "adoption_report_viewed"
 
 	LegalHoldPlaced   = "legal_hold_placed"
 	LegalHoldReleased = "legal_hold_released"

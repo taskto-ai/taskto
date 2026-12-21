@@ -96,6 +96,29 @@ export type Contract = [
   Is<Check<Gen.UsageInvoiceReport, Api.UsageInvoiceReport>>,
   Is<Check<Gen.AdoptionSettings, Api.AdoptionSettings>>,
   Is<Check<Gen.AdoptionSettingsChanged, Api.AdoptionSettingsChanged>>,
+  Is<
+    Check<
+      Gen.AdoptionReport,
+      Api.AdoptionReport,
+      | 'workspace.usage.members.status'
+      | 'workspace.usage.agent_users.status'
+      | 'workspace.usage.turns.status'
+      | 'workspace.usage.input_tokens.status'
+      | 'workspace.usage.output_tokens.status'
+      | 'workspace.usage.estimate.basis'
+      | 'workspace.created.apps.total.status'
+      | 'workspace.created.apps.by_agent.status'
+      | 'workspace.created.apps.by_person.status'
+      | 'workspace.created.cards.total.status'
+      | 'workspace.created.cards.by_agent.status'
+      | 'workspace.created.cards.by_person.status'
+      | 'workspace.conversations.total.status'
+      | 'workspace.conversations.manual.status'
+      | 'workspace.conversations.app.status'
+      | 'workspace.conversations.routine.status'
+      | 'groups[].status'
+    >
+  >,
   Is<Check<Gen.UploadScanSetting, Api.UploadScanSetting, 'mode'>>,
   Is<Check<Gen.SecretscanFinding, Api.SecretFinding>>,
   Is<Check<Gen.UsageInvoiceRow, Api.UsageInvoiceRow>>,

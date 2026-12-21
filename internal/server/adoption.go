@@ -17,6 +17,24 @@ func adoptionRoutes(mux *http.ServeMux, accounts *auth.Service, svc *adoption.Se
 	const path = "/api/workspaces/{workspace}/adoption/settings"
 	mux.Handle("GET "+path, accounts.RequireAdmin(adoptionGetSettings(svc)))
 	mux.Handle("PUT "+path, accounts.RequireAdmin(adoptionPutSettings(svc)))
+	mux.Handle("POST /api/workspaces/{workspace}/adoption/report", accounts.RequireAdmin(adoptionPostReport(svc)))
+}
+
+func adoptionPostReport(svc *adoption.Service) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in adoption.RangeInput
+		if !apierr.ReadJSON(w, r, &in, adoptionSettingsBody) {
+			return
+		}
+		u, _ := auth.UserFrom(r.Context())
+		m, _ := auth.MembershipFrom(r.Context())
+		out, err := svc.View(r.Context(), m.WorkspaceID, u.ID, in)
+		if err != nil {
+			adoptionFail(w, r, err)
+			return
+		}
+		writeAdoptionJSON(w, http.StatusOK, out)
+	})
 }
 
 func writeAdoptionJSON(w http.ResponseWriter, status int, v any) {
@@ -60,6 +78,9 @@ func adoptionFail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, adoption.ErrNotAdmin):
 		apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+	case errors.Is(err, adoption.ErrRange):
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeAdoptionRange, err.Error(),
+			apierr.Params{"max": adoption.MaxRangeDays, "retention": adoption.RetentionDays})
 	case errors.Is(err, adoption.ErrInvalid):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeAdoptionSettingsInvalid, err.Error())
 	case errors.As(err, &changed):
@@ -68,7 +89,7 @@ func adoptionFail(w http.ResponseWriter, r *http.Request, err error) {
 		})
 	default:
 		if r.Context().Err() == nil {
-			slog.Error("adoption settings: request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+			slog.Error("adoption: request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 		}
 		apierr.Internal(w)
 	}
