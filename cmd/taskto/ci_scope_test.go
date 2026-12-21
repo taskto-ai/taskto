@@ -56,6 +56,8 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 		{"a macOS test", []string{"internal/nodes/user_darwin_test.go"}, "golint"},
 		{"a fixture with a platform suffix", []string{"internal/nodes/testdata/a_windows.go"}, "go golint windows isolation service"},
 		{"the load harness", []string{"internal/loadtest/run.go"}, "go golint agent"},
+		{"the smoke limits", []string{"cmd/taskto-load/smoke-limits.json"}, "go golint agent"},
+		{"the nightly smoke workflow", []string{".github/workflows/load-smoke.yml"}, all},
 		{"the load harness's test", []string{"internal/loadtest/loadtest_test.go"}, "go golint agent"},
 		{"the load tool's main", []string{"cmd/taskto-load/main.go"}, "go golint agent"},
 		{"the load harness and the server", []string{"internal/loadtest/run.go", "internal/boards/cards.go"}, goBuilt},

@@ -1,0 +1,65 @@
+# A small load run every night, so a regression in contention, search or chat shows up the
+# day it merges (docs/load-testing.md#the-nightly-smoke). It is a regression signal, never a
+# source of sizing numbers: a shared runner's CPU, disk and network vary from night to night.
+#
+# It is not a required check and has no pull_request or push trigger, so it never blocks a pull
+# request or the merge queue, and a failure only turns this run red: nothing opens an issue.
+# It reads the repository and uploads the results file as an artifact, and sends nothing else
+# out of the runner. The server it measures, the fake model and the fake embeddings endpoint
+# all listen on loopback.
+#
+# The hosted runner's user has passwordless sudo, which the server refuses to start the agent
+# runtime beside, so the run passes the development switch the web end to end tests use; the
+# fake model runs nothing as that user.
+name: Load smoke
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Nightly smoke load (GitHub-hosted)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install pnpm
+        run: npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")"
+      - run: pnpm install --frozen-lockfile
+      - name: Build the agent runtime
+        run: pnpm --filter @taskto/agent build
+      # The documents mix at 1 and 8 clients, chat with the fake model and the real agent
+      # runtime (ramp, streams, restart with SIGTERM and SIGKILL), and one 1000-passage rung of
+      # the search ladder with the access checks. The server is built without the web app.
+      - name: Smoke load
+        run: >-
+          make load LOAD_ARGS="-profile smoke -clients 1,8
+          -chat -chat-levels 1,5,10 -agent-entry agent/dist/index.js
+          -search -search-rungs 1000 -search-catchup 50
+          -server-flag=-unsafe-privileged-agents"
+      - name: Check the limits
+        if: ${{ !cancelled() && hashFiles('bin/load/results-smoke.json') != '' }}
+        run: bin/load/taskto-load check -results bin/load/results-smoke.json -limits cmd/taskto-load/smoke-limits.json
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: load-smoke-results
+          path: bin/load/results-smoke.json
+          if-no-files-found: ignore
+          retention-days: 30

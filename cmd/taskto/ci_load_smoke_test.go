@@ -1,0 +1,102 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func TestLoadSmokeWorkflowIsNightlyAdvisoryAndReadOnly(t *testing.T) {
+	t.Parallel()
+	text := readRepoFile(t, ".github/workflows/load-smoke.yml")
+	for _, want := range []string{
+		"name: Load smoke",
+		"  schedule:",
+		"  workflow_dispatch:",
+		"runs-on: ubuntu-24.04",
+		"timeout-minutes:",
+		"permissions:\n  contents: read\n",
+		"retention-days: 30",
+		"make load LOAD_ARGS=",
+		"-profile smoke",
+		"-chat ",
+		"-search ",
+		"taskto-load check",
+		"cmd/taskto-load/smoke-limits.json",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("load-smoke.yml lacks %q", want)
+		}
+	}
+	for _, banned := range []string{"self-hosted", "issues:", "pull-requests:", "id-token", "secrets.", "contents: write", "gh issue", "gh api"} {
+		if strings.Contains(text, banned) {
+			t.Errorf("load-smoke.yml contains %q: the smoke run is advisory, reads the repository only and opens nothing", banned)
+		}
+	}
+	for _, trigger := range []string{"pull_request", "pull_request_target", "push", "merge_group", "workflow_run", "issues"} {
+		if regexp.MustCompile(`(?m)^  ` + trigger + `:`).MatchString(text) {
+			t.Errorf("load-smoke.yml is triggered by %s: it must only be scheduled or started by hand, so it can never block a merge", trigger)
+		}
+	}
+	if got := strings.Count(text, "permissions:"); got != 1 {
+		t.Errorf("load-smoke.yml has %d permissions blocks, want the one workflow-level contents: read", got)
+	}
+}
+
+func TestLoadSmokeWorkflowPinsEveryActionByCommit(t *testing.T) {
+	t.Parallel()
+	pinned := regexp.MustCompile(`^\s*-?\s*uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$`)
+	uses := 0
+	for _, line := range strings.Split(readRepoFile(t, ".github/workflows/load-smoke.yml"), "\n") {
+		if !strings.Contains(line, "uses:") || strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		uses++
+		if !pinned.MatchString(line) {
+			t.Errorf("an action is not pinned by commit with its tag in the comment: %q", line)
+		}
+	}
+	if uses == 0 {
+		t.Error("load-smoke.yml uses no action")
+	}
+}
+
+func TestLoadSmokeWorkflowUsesTheSameActionPinsAsCI(t *testing.T) {
+	t.Parallel()
+	ci := readRepoFile(t, ".github/workflows/ci.yml")
+	use := regexp.MustCompile(`uses: ([\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+)`)
+	for _, m := range use.FindAllStringSubmatch(readRepoFile(t, ".github/workflows/load-smoke.yml"), -1) {
+		if !strings.Contains(ci, m[1]) {
+			t.Errorf("load-smoke.yml pins %q, which ci.yml does not: bump them together", m[1])
+		}
+	}
+}
+
+func TestNoWorkflowRunsOnASelfHostedRunner(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "*.yml"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no workflows found: %v", err)
+	}
+	runner := regexp.MustCompile(`(?m)^\s*runs-on:.*self-hosted`)
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if runner.Match(raw) {
+			t.Errorf("%s runs on a self-hosted runner: fork pull requests would run there", file)
+		}
+	}
+}
+
+func TestLoadSmokeIsNotPartOfTheGateOrTheReleaseChecks(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{".github/workflows/ci.yml", ".github/workflows/release.yml", "deploy/taskto-update.sh"} {
+		if strings.Contains(readRepoFile(t, file), "load-smoke") {
+			t.Errorf("%s reads the smoke load, which is advisory and must never block a merge, a release or an update", file)
+		}
+	}
+}

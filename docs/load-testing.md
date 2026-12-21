@@ -39,7 +39,7 @@ make load LOAD_ARGS="-profile small -clients 1,8"   # LOAD_ARGS passes the tool'
 
 Flags (`taskto-load -h` lists them): `-profile`, `-seed`, `-clients` (default `1,8,32,128`),
 `-duration` (per level, default by profile), `-write-ratio` (default `0.2`), `-ready-timeout`,
-`-search`, `-large`, `-search-catchup`, `-out`, `-bin`, `-commit` (lowercase hexadecimal, 7 to 64 digits; anything else is refused),
+`-search`, `-large`, `-search-rungs` (the ladder's rungs in passages, rising, the first at least 100: `-search-rungs 1000` is one rung; refused with `-large`), `-search-catchup`, `-out`, `-bin`, `-commit` (lowercase hexadecimal, 7 to 64 digits; anything else is refused),
 `-chat` with its `-chat-*` flags and `-agent-entry` (see Chat below),
 `-webhook-events` (0 by default, which leaves the webhook backlog out; see Scenarios),
 `-webhook-send-timeout` (how long the sending may take, default twice the paced time plus five
@@ -333,10 +333,72 @@ The file has no free text: strings are closed codes, the profile name, the hardw
 flag names, the commit as hexadecimal digits, and every string is limited to letters, digits and
 a few separators. No document, name, address, path or flag value is in it.
 
+## The nightly smoke
+
+`.github/workflows/load-smoke.yml` runs a small load every night (03:17 UTC) and on demand
+(`workflow_dispatch`) on a GitHub-hosted `ubuntu-24.04` runner, so a regression in contention,
+search or chat shows up the day it merges. It has no `pull_request`, `push` or `merge_group`
+trigger, so it is not a required check and never blocks a pull request, the merge queue, a
+release or an update; a failure turns that run red and opens nothing. It has `contents: read`
+and no secret, it uses no self-hosted runner, and it sends nothing out of the runner but its
+artifact.
+
+What it runs, with the server built without the web app and the agent runtime built for chat:
+
+```sh
+make load LOAD_ARGS="-profile smoke -clients 1,8 \
+  -chat -chat-levels 1,5,10 -agent-entry agent/dist/index.js \
+  -search -search-rungs 1000 -search-catchup 50 \
+  -server-flag=-unsafe-privileged-agents"
+bin/load/taskto-load check -results bin/load/results-smoke.json -limits cmd/taskto-load/smoke-limits.json
+```
+
+That is the documents mix at 1 and 8 clients, chat with the fake model and the real agent
+runtime (the ramp, the streams and the restart with `SIGTERM` and `SIGKILL`), and one rung of
+the search ladder with the access checks and a member removed mid-run, a few minutes in all. The
+hosted runner's user has passwordless sudo, which the server refuses to start the agent runtime
+beside, so the run passes `-unsafe-privileged-agents`, the development switch the web end to end
+tests use; the fake model runs nothing as that user. Run it on your own machine only if it is
+thrown away: the same command works with `-server-flag=-unsafe-privileged-agents` left out where
+the user cannot become root.
+
+The artifact `load-smoke-results` (30 days) is the results file of that run, `format` 1, as
+described under Reading the results. Open the run's page on GitHub, download the artifact and read
+`scenarios[].levels[].ops.<op>.p99_us`, `scenarios[].chat.restarts[]` and `isolation`. A run that
+failed before it wrote a file has no artifact; its log says why.
+
+### The limits
+
+`taskto-load check` reads the results and `cmd/taskto-load/smoke-limits.json` and prints each
+broken limit as a closed code, one per line, then exits non-zero. A field that is missing from the
+results is a broken limit, never a pass. The rules, and the code each breaks:
+
+| Rule | Code |
+|---|---|
+| a probe user's cross-user attempt succeeded (documents probe, search access or removal check, a removed reader's stream) | `isolation_probe_succeeded` |
+| the probe made no attempt or no denial; the probe saw an unexpected answer | `isolation_not_run`, `isolation_unexpected` |
+| a turn lost or answered twice by a restart, a restart that did not recover, a retry that made a second submission, or no restart at all | `turn_lost`, `turn_doubled`, `restart_not_recovered`, `restarts_missing` |
+| a webhook event lost or stored twice (when the backlog ran) | `event_lost`, `event_doubled` |
+| SQLite busy returns after the busy timeout during a chat level, or no figure for them | `busy_after_timeout`, `busy_not_measured` |
+| the share of failed operations over all levels above `max_error_rate`, or no operation at all | `error_rate_exceeded`, `no_operations` |
+| the highest level's 99th percentile of an op above its `max_p99_us` bound, or the op never measured | `p99_exceeded`, `p99_not_measured` |
+| a required scenario missing, or a scenario that did not run to its end | `scenario_missing`, `scenario_failed` |
+| the streams check (cap of 16, the loss of access ending a stream) broken or left out | `stream_check_failed`, `streams_missing` |
+| the results are not format 1, or the server did not start | `results_format`, `server_not_started` |
+
+**The bounds are provisional.** The isolation, lost and doubled, and busy rules are zeroes and
+stay that way. The error rate and the p99 bounds are generous values chosen before any nightly
+run existed, so that only a large regression fails; the file says `"provisional": true`, and
+they are to be tightened from the first nightly runs on this runner class, each with the run it
+came from. Until then a red run on a bound is a reason to read the artifact, not proof of a
+regression.
+
 ## What a shared runner can and cannot say
 
 A GitHub-hosted runner or any shared machine has neighbours: its CPU, disk and network
 vary from run to run, so its numbers are regression signals (did a change make writes twice as
 slow?), never a capacity claim. Sizing figures come from runs on named hardware with the
 hardware block in the file, repeated, with the seed and commit recorded. The `smoke` profile
-checks that the harness and the server still work together, and its numbers mean nothing else.
+checks that the harness and the server still work together, and its numbers mean nothing else:
+the nightly smoke's figures are never quoted as sizing, in the docs, a pull request or a
+conversation.

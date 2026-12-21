@@ -38,7 +38,48 @@ func main() {
 	}
 }
 
+func parseRungs(spec string) ([]int, error) {
+	var rungs []int
+	for _, part := range strings.Split(spec, ",") {
+		n, err := strconv.Atoi(strings.TrimSpace(part))
+		if err != nil || n < 1 {
+			return nil, fmt.Errorf("-search-rungs: %q is not a number of passages", part)
+		}
+		rungs = append(rungs, n)
+	}
+	return rungs, nil
+}
+
+func check(args []string) error {
+	fs := flag.NewFlagSet("taskto-load check", flag.ContinueOnError)
+	resultsPath := fs.String("results", "bin/load/results-smoke.json", "the results file of a run")
+	limitsPath := fs.String("limits", "cmd/taskto-load/smoke-limits.json", "the limits file")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	limits, err := loadtest.ReadLimits(*limitsPath)
+	if err != nil {
+		return err
+	}
+	results, err := loadtest.ReadResults(*resultsPath)
+	if err != nil {
+		return err
+	}
+	violations := loadtest.CheckLimits(results, limits)
+	if len(violations) == 0 {
+		fmt.Fprintf(os.Stderr, "limits held (provisional: %t)\n", limits.Provisional)
+		return nil
+	}
+	for _, v := range violations {
+		fmt.Fprintln(os.Stderr, "limit broken:", v)
+	}
+	return fmt.Errorf("%d limits broken", len(violations))
+}
+
 func run(args []string) error {
+	if len(args) > 0 && args[0] == "check" {
+		return check(args[1:])
+	}
 	fs := flag.NewFlagSet("taskto-load", flag.ContinueOnError)
 	profile := fs.String("profile", "smoke", "data size: "+strings.Join(loadtest.ProfileNames(), ", "))
 	seed := fs.Uint64("seed", 1, "seed of the synthetic data")
@@ -64,6 +105,7 @@ func run(args []string) error {
 	agentEntry := fs.String("agent-entry", "", "with -chat: the built agent runtime, agent/dist/index.js")
 	search := fs.Bool("search", false, "search scenarios: the corpus ladder of 1k, 10k and 100k passages with full-text latency at 1, 8 and 32 queries, and the access check at every level")
 	large := fs.Bool("large", false, "with -search: add the 1M rung")
+	rungsSpec := fs.String("search-rungs", "", "with -search: the corpus ladder's rungs in passages, rising, the first at least 100 (default 1000,10000,100000)")
 	catchUp := fs.Int("search-catchup", 0, "with -search: commits written for the catch-up time of each rung (default 200)")
 	webhookEvents := fs.Int("webhook-events", 0, "webhook backlog scenario: signed events sent through one integration at the route's real limits (10000 is the scenario, 100000 a long manual run; 0 leaves it out)")
 	webhookSendTimeout := fs.Duration("webhook-send-timeout", 0, "webhook backlog scenario: the longest the sending may take before the run fails with send_timed_out (default: twice the paced time plus 5 minutes)")
@@ -98,11 +140,20 @@ func run(args []string) error {
 		AgentEntry: *agentEntry, Chat: chatConfig,
 		WebhookEvents: *webhookEvents, WebhookSendTimeout: *webhookSendTimeout,
 	}
-	if !*search && (*large || *catchUp != 0) {
-		return fmt.Errorf("-large and -search-catchup are only for -search")
+	if !*search && (*large || *catchUp != 0 || *rungsSpec != "") {
+		return fmt.Errorf("-large, -search-rungs and -search-catchup are only for -search")
+	}
+	if *large && *rungsSpec != "" {
+		return fmt.Errorf("-large and -search-rungs name the ladder twice")
 	}
 	if *search {
-		cfg.Search = loadtest.SearchConfig{Rungs: loadtest.Ladder(*large), CatchUp: *catchUp}
+		rungs := loadtest.Ladder(*large)
+		if *rungsSpec != "" {
+			if rungs, err = parseRungs(*rungsSpec); err != nil {
+				return err
+			}
+		}
+		cfg.Search = loadtest.SearchConfig{Rungs: rungs, CatchUp: *catchUp}
 	}
 	if err := cfg.Validate(); err != nil {
 		return err
