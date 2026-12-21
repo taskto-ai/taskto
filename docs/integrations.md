@@ -676,6 +676,22 @@ label they read, the scopes, a state of `active` or `refresh_failed`) and a row 
   (`integration_provider_refused` or `integration_provider_unreachable`) and leaves the
   connection as it was. An error never carries a token, the client secret or what the provider
   said.
+- A file source that answers `401` to a file request (Google Drive or Microsoft Graph refusing the
+  access token itself, never Microsoft's signed download link, which carries no token) doesn't end
+  the connection at once, since the refresh token may still be good (a clock that drifted, a
+  token that ran out during a long read). The request takes the connection's lock: if the stored
+  token is still the refused one, it renews it once (a managed connection through the broker);
+  if another request or a reconnect has already replaced it, it uses that one, so requests
+  refused at the same time renew once between them. It then tries the call once more. Only a
+  second `401`, or a refused renewal, ends the connection (`refresh_failed`, and
+  `integration_connection_expired`, `409`, from then on, on the Files routes and the agent's
+  file tools alike, with nothing served), and a request renews at most once. Only the very
+  token that was refused is ended: a connection made again while the request ran is kept, and
+  that request answers `files_not_connected`. A `403` (a file unshared, or Drive's per-user rate
+  limit), a `404` (a file deleted), a `429`, a `5xx`, a body cut short or a page that isn't whole
+  JSON end only that request (`integration_provider_refused`, or `files_item_not_found` for a
+  `404`): no part of what arrived is served, nothing is kept to serve instead, and the
+  connection stays as it was.
 - A connection ends with what made it possible: the person's account deletion (the purge deletes
   the user, which deletes the rows), leaving the workspace (a trigger, whatever code ends the
   membership), the integration's removal, and the admin's change of the client: a new client id, a

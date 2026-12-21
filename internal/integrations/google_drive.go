@@ -54,6 +54,9 @@ func (d driveReader) get(ctx context.Context, path string, values url.Values, li
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, errFileNotFound
 	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, errFileTokenRefused
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, errFileRefused
 	}
