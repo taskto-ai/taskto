@@ -8349,10 +8349,13 @@ sent anywhere, there is no listener of its own, and a restart resets every count
     backup is late), and the last run's `last_duration_seconds`, `last_bytes` and `last_added_bytes`,
     each `null` until the schedule has recorded it. **`worst_case_loss_seconds`** is the most work a
     restore could lose if the server were lost right now, worked out on the server as
-    `due_by - last_success + last_duration`: what is written just after a backup starts is safe only
-    once the next one has succeeded, which the schedule promises by `due_by` (the next night plus the
-    retry window plus one hour), and the snapshot is of the moment the run began, so the last run's
-    duration is added (left out, a lower bound, when it is `null`). It is `null` before a first success.
+    `max(now, due_by) - last_success + last_duration`: what is written just after a backup starts is
+    safe only once the next one has succeeded, which the schedule promises by `due_by` (the next night
+    plus the retry window plus one hour), and the snapshot is of the moment the run began, so the last
+    run's duration is added (left out, a lower bound, when it is `null`). Once the backup is late
+    (`now` is past `due_by`) the window is measured to `now` and grows with every read, since what was
+    written since the last success is unprotected until a backup succeeds. It is `null` before a first
+    success or when the schedule has no `due_by`.
   - `host` is the host sampler's last hour, at most 240 samples 15 seconds apart: `cpu_percent`
     (`null` for a sample with no earlier one to compare), memory used and total in bytes and the
     one-minute load. `samples` is empty where the sampler can't read the host's memory, load and CPU
