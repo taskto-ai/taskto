@@ -314,3 +314,11 @@ A shared Kanban tracks tasks by status, with an owner name, due date, priority a
 ### Daily report
 
 Members can read everyone's reports and create and edit their own. Each report records a date, name, completed work, next steps, blockers and an optional mood. The report list, count and Home screen widget show the viewer's current day (their browser's time zone; UTC when it reports none). The chart shows the last 14 days, ending today. In a private space, only its owner has access.
+
+## Installed by a starter pack
+
+A [starter pack](starter-packs.md#applying-the-apps) installs a bundled template the same way the install route does, as an independent draft
+with no records, and changes nothing about it: only the template's own roles are given, a board the template needs is the pack's own,
+nothing is published, approved or bound, and installing it by hand later still makes a second app. The pack only remembers, by the app's id, that
+it made the app, so applying the pack again never installs it twice, even when the app was renamed, and never again when it was archived.
+A template with no roles, an integration slot or a data source cannot be installed by a pack.

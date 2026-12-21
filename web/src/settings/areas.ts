@@ -48,6 +48,7 @@ export type Tab =
   | 'budgets'
   | 'agent-policy'
   | 'agent-activity'
+  | 'adoption'
   | 'workspaces'
   | 'organization'
   | 'organization-members'
@@ -262,6 +263,7 @@ export const TABS: readonly TabInfo[] = [
     group: 'settings.groups.features',
     parent: 'agent-policy',
   },
+  { tab: 'adoption', label: 'settings.tabs.adoption', area: 'admin', group: 'settings.groups.features' },
   { tab: 'integrations', label: 'settings.tabs.integrations', area: 'admin', group: 'settings.groups.integrations' },
   {
     tab: 'integration-approvals',

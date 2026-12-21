@@ -191,6 +191,11 @@ func (e *chatEnv) streams(ctx context.Context) *StreamsResult {
 	return res
 }
 
+const (
+	capReleaseWait = 5 * time.Second
+	capReleasePoll = 50 * time.Millisecond
+)
+
 func (e *chatEnv) streamCap(ctx context.Context, res *StreamsResult) {
 	users, err := e.users(ctx, 1, "Chat Cap")
 	if err != nil {
@@ -222,10 +227,18 @@ func (e *chatEnv) streamCap(ctx context.Context, res *StreamsResult) {
 		return
 	}
 	open[0].Close()
-	again, _ := users[0].Client.Watch(ctx, path, func(StreamEvent) {})
-	if again != nil {
-		res.CapReopened = true
-		open = append(open, again)
+	deadline := time.Now().Add(capReleaseWait)
+	for {
+		again, reply := users[0].Client.Watch(ctx, path, func(StreamEvent) {})
+		if again != nil {
+			res.CapReopened = true
+			open = append(open, again)
+			return
+		}
+		if reply.Code != "too_many_streams" || time.Now().After(deadline) || ctx.Err() != nil {
+			return
+		}
+		time.Sleep(capReleasePoll)
 	}
 }
 

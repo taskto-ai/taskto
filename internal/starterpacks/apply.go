@@ -41,7 +41,7 @@ type Result struct {
 }
 
 func (s *Service) supportedNow(k Kind) bool {
-	return k == KindSpace || k == KindBoard || k == KindGlossary || k == KindSkill && s.skills != nil
+	return k == KindSpace || k == KindBoard || k == KindGlossary || (k == KindSkill && s.skills != nil) || (k == KindApp && s.apps != nil)
 }
 
 func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, locale string, selected []string, digest string) (Result, error) {
@@ -84,6 +84,7 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 		return Result{}, err
 	}
 	var writes []itemWrite
+	var installs []appInstall
 	for _, it := range plan.Items {
 		if it.State != StateCreate || !s.supportedNow(it.Kind) {
 			result.add(s.unsupported(it))
@@ -91,6 +92,11 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 		}
 		if it.Kind == KindGlossary || it.Kind == KindSkill {
 			writes = append(writes, itemWrite{at: len(result.Items), item: it, space: p.ledger[it.Parent]})
+			result.add(it)
+			continue
+		}
+		if it.Kind == KindApp {
+			installs = append(installs, s.appInstall(len(result.Items), it, p.ledger))
 			result.add(it)
 			continue
 		}
@@ -110,7 +116,7 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 		it.State = StateCreated
 		result.add(it)
 	}
-	if len(writes) == 0 {
+	if len(writes)+len(installs) == 0 {
 		if err := s.finish(ctx, tx, application, caller, workspace, &result); err != nil {
 			return Result{}, err
 		}
@@ -142,16 +148,24 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 			}
 		}
 	}
+	for _, w := range installs {
+		result.Items[w.at] = s.installApp(ctx, caller, workspace, application, plan.PackID, w)
+		if s.afterWrite != nil {
+			if err := s.afterWrite(w.item); err != nil {
+				return Result{}, err
+			}
+		}
+	}
 	return result, s.settle(ctx, caller, workspace, application, writes, &result)
 }
 
 func (s *Service) finish(ctx context.Context, tx *sql.Tx, application, caller, workspace int64, result *Result) error {
 	result.tally()
-	if _, err := tx.ExecContext(ctx, `UPDATE starter_pack_applications SET state = 'finished', finished_at = ?, spaces = ?, boards = ?, glossaries = ?, skills = ? WHERE id = ?`,
-		s.now().UTC().Format(timeFormat), result.made(KindSpace), result.made(KindBoard), result.made(KindGlossary), result.made(KindSkill), application); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE starter_pack_applications SET state = 'finished', finished_at = ?, spaces = ?, boards = ?, glossaries = ?, skills = ?, apps = ? WHERE id = ?`,
+		s.now().UTC().Format(timeFormat), result.made(KindSpace), result.made(KindBoard), result.made(KindGlossary), result.made(KindSkill), result.made(KindApp), application); err != nil {
 		return err
 	}
-	if result.made(KindSpace)+result.made(KindBoard)+result.made(KindGlossary)+result.made(KindSkill) == 0 {
+	if result.made(KindSpace)+result.made(KindBoard)+result.made(KindGlossary)+result.made(KindSkill)+result.made(KindApp) == 0 {
 		return nil
 	}
 	return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: caller, Action: audit.StarterPackApplied,

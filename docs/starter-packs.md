@@ -4,7 +4,7 @@ A starter pack is a ready-made set of things for a new team's workspace: a share
 board and a starter glossary, workspace skills and a few of the [bundled app templates](templates.md).
 Packs come with the server, in the program itself. This page is about the pack's **format** and
 its loader (`internal/starterpacks`), and the [ledger and the preview](#the-ledger-and-the-preview).
-Only spaces, boards, glossaries and workspace skills are applied so far, by `Service.Apply` (a Go API: there is no route and no screen yet), and the preview writes nothing. Applying
+Only spaces, boards, glossaries, workspace skills and apps are applied so far, by `Service.Apply` (a Go API: there is no route and no screen yet), and the preview writes nothing. Applying
 one is built on this package later, and reads packs only through it.
 
 ## What a pack contains
@@ -98,7 +98,7 @@ show as it was a moment before or after the rest. An apply decides again under t
 | `applied` | the ledger has it and the object still exists |
 | `removed` | the ledger has it and the object is archived or gone; it is not offered again |
 | `not_selected` | not chosen |
-| `name_in_use` | a shared space or a board of the same name exists; never selected for the admin |
+| `name_in_use` | a shared space, a board or an app of the same name exists; an apply never makes the item, selected or not |
 | `skipped_exists` | a workspace skill of the same name or a `glossary.md` exists; never overwritten (the one exception is a glossary a crashed apply wrote, which shows as `create` and is adopted, [below](#applying-the-glossary)) |
 | `refused` | selected, and an apply could not make it, with a `reason` |
 
@@ -110,7 +110,7 @@ A refusal's reason is `not_writable` (the admin cannot write the space the item 
 `limit` (the workspace's skills are at their cap), `quota` (the glossary would go over the storage quota), `write_refused` (the knowledge base refused the glossary when it was written: the upload secret scan or a size limit, with the error `code`),
 `write_failed` (the write failed for a reason the server did not expect, such as a disk error or a storage figure it could not measure; the `code` says which when there is one, the apply still finishes and the admin can apply again),
 `workspace_closing` (the workspace has a deletion pending, so every item is refused),
-`template_missing` or `needs_item`. A board needs its space and an app its space and the pack's board for
+`template_missing`, `template_not_allowed`, `template_without_roles`, `needs_board` or `needs_item`. A board needs its space and an app its space and the pack's board for
 it, each selected or applied; the item lists them in `missing`. The reply is `starterpacks.Plan`
 (`internal/apitypes`), with a `digest` of the whole plan.
 
@@ -137,7 +137,7 @@ anything that exists and never deleting:
   and is not what makes the apply safe.
 - The apply holds the database's write lock for its whole run, including the plan's read of the knowledge store's git
   metadata (whether a space has a `glossary.md`), so another write waits for it.
-- App items are refused with the reason `not_supported_yet` until the card that applies them, and so are skill items when the service has no skills store. The glossary and the skills do not
+- An app item is refused `not_supported_yet` when the service has no apps service, and a skill item when it has no skills store (see [the apps](#applying-the-apps) and [the skills](#applying-skills)). The glossary and the skills do not
   fit this shape (it is written to git, which cannot share the database transaction) and has [its own protocol](#applying-the-glossary).
   Spaces and boards do not use the application row's `running` state: it is `running` only inside the open transaction, so no other
   reader ever sees it.
@@ -147,7 +147,7 @@ anything that exists and never deleting:
   same transaction, as `Apply` does.
 
 The `starter_pack_applications` row is `running` while the transaction works and `finished`, with the counts of spaces and
-boards, when it commits (the glossaries and skills are counted when they are written). One `starter_pack_applied` audit event is written in that transaction: the pack's id and version,
+boards, when it commits (the glossaries, skills and apps are counted when they are written). One `starter_pack_applied` audit event is written in that transaction: the pack's id and version,
 the language and the counts `created`, `applied_before`, `skipped` and `refused`, never a name or text. `skipped` includes the items that were not selected. An apply that makes
 nothing, or is refused, writes no event (and no application row, except that an apply that only meant to write a glossary leaves a finished row with zero counts). The reply is `starterpacks.Result`: the counts and
 each item's `state` (`created`, or the preview's states) and `reason`.
@@ -188,6 +188,39 @@ healed the same way: the retry finds no file and writes it once.
 The glossary applies only to a shared space that the pack made or one already in the ledger, and that the admin may write. The preview
 lists a glossary's `terms`, which are what dictation will use. Once the ledger row exists the item is `applied`, or `removed` when the file or
 the space is gone later, and an apply never writes it again; to start over the admin edits the file as any document.
+
+## Applying the apps
+
+An app item installs one [bundled template](templates.md) into the pack's space as a **draft**, with the code of the
+template install itself (`apps.Service.InstallBundled`, the path of the install route and the agent's tool), never a copy of it. Like the glossary it
+cannot share the claim's transaction, because the apps' service writes in its own, so it follows the same claim and write, after the
+claim commits; unlike the glossary it needs no adoption step, because the app and its ledger row are written in **one transaction**: the ledger row
+is inserted by a hook the install runs inside its own write (`apps.CreatedHook`), after the app row and its roles, so a crash or a refusal
+leaves both or neither, and a retry installs the app once.
+
+- **What the apply checks again, inside that transaction.** That the caller is still an enabled admin of the workspace, that the workspace
+  is not closing, that the space is still the shared space of the same generation and not archived, that the board a template uses is still the
+  pack's live board, and that the item has no ledger row yet (another apply made it first: the item is `applied`). The install itself checks the admin's write access to the space.
+- **What the app gets.** Only what the install gives a template by hand: the roles of the template (`roles.installer` for the applying admin,
+  `roles.members` as the space's default), nothing for anyone else. A template with no `roles` would leave a shared space's app open to
+  every writer of the space, so it is refused at preview and apply with `template_without_roles` and never widened; `InstallBundled` itself
+  refuses a template with no roles, an integration slot or a data source, so no caller can get around the plan. The app has no live release,
+  records, attachments, approvals or schedules; publishing it stays the person's own step.
+- **Templates a bundled pack can install.** A template that declares an integration slot or a data source is refused with
+  `template_not_allowed` even when a pack names it (the loader refuses it too), so an apply never needs an admin's approval and binds no integration.
+- **Without an apps service** an app item is refused `not_supported_yet` and no claim is made for it.
+- **The board.** A template that makes cards on a board (`needs_board` in the app's [template list](templates.md)) takes the pack's board its item
+  names, as the board the install chooses: the board's id from the ledger and the pack's space. The board item must be selected or applied
+  (`needs_item` otherwise), and a template that needs one while the pack names none is refused `needs_board`.
+- **Name in use.** An app of the same name (any case, not archived) in the space that the pack did not make is `name_in_use`: the apply
+  never makes the pack's app next to it, whether or not the admin selected it, and the rest of the apply goes on. The admin who does want a second
+  app of that name installs the template by hand, as the [install dialog](templates.md) always allowed. The name is the template's own.
+- **Idempotence.** An app with a ledger row is `applied`, even when it was renamed, and `removed` (not made again) when it was archived or deleted.
+- **What the preview shows.** The item's `app` is the template's summary (`apps.TemplateInfo`: name, description, captures, widgets and
+  `needs_board`) and, for a shared space, the `roles` the template gives, so the admin sees who would get access before applying.
+- A failure is a per-item refusal that does not fail the apply: `not_writable`, `workspace_closing`, `limit` (the space has the most apps it
+  may), `write_refused` (the install refused the definition or the board) or `write_failed` (anything else), and the apply still finishes.
+  The audit event counts the apps in `created`, and the application row's `apps` column holds the count.
 
 ## Applying skills
 

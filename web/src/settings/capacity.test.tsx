@@ -8,6 +8,7 @@ import { setPreferences } from '../i18n'
 import { forgetLogin, rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, endSession, resetSession } from '../session'
 import { fakeFetch } from '../test/fakes'
+import { loadReport } from './capacityLoadFixtures'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
@@ -21,6 +22,7 @@ const me: Me = {
 const admin: Workspace = { id: 1, name: 'Home', role: 'admin' }
 const member: Workspace = { id: 1, name: 'Home', role: 'member' }
 const path = '/api/workspaces/1/capacity'
+const loadPath = `${path}/load`
 const at = '2026-12-10T08:30:00Z'
 
 afterEach(() => {
@@ -74,7 +76,7 @@ const panel = (title: string) => {
 }
 
 function show(body: CapacityReport, clock: Clock = manualClock(Date.parse(collectedAt) + 60e3).clock) {
-  const calls = fakeFetch({ [`GET ${path}`]: { body } })
+  const calls = fakeFetch({ [`GET ${path}`]: { body }, [`GET ${loadPath}`]: { body: loadReport() } })
   render(
     <ClockContext.Provider value={clock}>
       <SettingsPage me={me} workspace={admin} area="server" tab="capacity" />
@@ -157,6 +159,7 @@ test('a category of the workspace that failed says not available, never zero', a
 test('refresh asks again and shows the new figures, and an error replaces them', async () => {
   let n = 0
   const calls = fakeFetch({
+    [`GET ${loadPath}`]: { body: loadReport() },
     [`GET ${path}`]: () => {
       n += 1
       if (n === 3) return { status: 500, body: { error: 'the server failed', code: 'internal' } }
@@ -197,6 +200,7 @@ test('refresh is off while a measurement is on its way, so it asks once', async 
   })
   let n = 0
   const calls = fakeFetch({
+    [`GET ${loadPath}`]: { body: loadReport() },
     [`GET ${path}`]: async () => {
       n += 1
       if (n === 2) await held
@@ -240,6 +244,7 @@ for (const [what, change] of Object.entries(changes)) {
     })
     let n = 0
     fakeFetch({
+      [`GET ${loadPath}`]: { body: loadReport() },
       [`GET ${path}`]: async () => {
         n += 1
         if (n === 1) {

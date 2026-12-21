@@ -10,6 +10,7 @@ import (
 
 	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/hostmetrics"
+	"taskto.ai/taskto/internal/loadstats"
 )
 
 func TestBackupGaugesDeriveTheWorstCaseLossWindowFromTheStatus(t *testing.T) {
@@ -46,6 +47,63 @@ func TestBackupGaugesLeaveWhatIsUnknownNullAndCallALateOneLate(t *testing.T) {
 	never := FromStatus(backup.Status{}, now)
 	if never.LastSuccessAgeSeconds != nil || never.DueInSeconds != nil || never.WorstCaseLossSeconds != nil {
 		t.Fatalf("%+v", never)
+	}
+}
+
+func TestBackupWorstCaseLossWindowOfALateBackupGrowsWithTheClock(t *testing.T) {
+	duration := 90.0
+	st := backup.Status{
+		LastSuccess:         now.Add(-48 * time.Hour),
+		DueBy:               now.Add(-time.Hour),
+		LastDurationSeconds: &duration,
+	}
+	got := FromStatus(st, now)
+	if want := int64(48*3600 + 90); *got.WorstCaseLossSeconds != want {
+		t.Fatalf("worst case %d, want %d", *got.WorstCaseLossSeconds, want)
+	}
+	later := FromStatus(st, now.Add(5*time.Hour))
+	if want := int64(53*3600 + 90); *later.WorstCaseLossSeconds != want {
+		t.Fatalf("worst case %d, want %d", *later.WorstCaseLossSeconds, want)
+	}
+	if *later.WorstCaseLossSeconds <= *got.WorstCaseLossSeconds {
+		t.Fatal("a late backup's window did not grow")
+	}
+}
+
+func TestBackupWorstCaseLossWindowOfAnOnTimeBackupIsFixedUntilItIsDue(t *testing.T) {
+	st := backup.Status{LastSuccess: now.Add(-6 * time.Hour), DueBy: now.Add(19 * time.Hour)}
+	early := FromStatus(st, now)
+	nearly := FromStatus(st, now.Add(18*time.Hour))
+	atDue := FromStatus(st, st.DueBy)
+	for _, got := range []loadstats.Backup{early, nearly, atDue} {
+		if *got.WorstCaseLossSeconds != 25*3600 {
+			t.Fatalf("worst case %d, want %d", *got.WorstCaseLossSeconds, 25*3600)
+		}
+	}
+}
+
+func TestBackupWorstCaseLossWindowIsALowerBoundWhenTheLastDurationIsUnknown(t *testing.T) {
+	late := FromStatus(backup.Status{LastSuccess: now.Add(-30 * time.Hour), DueBy: now.Add(-time.Minute)}, now)
+	if late.LastDurationSeconds != nil || *late.WorstCaseLossSeconds != 30*3600 {
+		t.Fatalf("%+v", late)
+	}
+	onTime := FromStatus(backup.Status{LastSuccess: now.Add(-6 * time.Hour), DueBy: now.Add(19 * time.Hour)}, now)
+	if onTime.LastDurationSeconds != nil || *onTime.WorstCaseLossSeconds != 25*3600 {
+		t.Fatalf("%+v", onTime)
+	}
+}
+
+func TestBackupWorstCaseLossWindowIsNullWithoutASuccessOrASchedule(t *testing.T) {
+	if got := FromStatus(backup.Status{DueBy: now.Add(-time.Hour)}, now); got.WorstCaseLossSeconds != nil {
+		t.Fatalf("a window with no success: %+v", got)
+	}
+	if got := FromStatus(backup.Status{LastSuccess: now.Add(-time.Hour)}, now); got.WorstCaseLossSeconds != nil {
+		t.Fatalf("a window with no due time: %+v", got)
+	}
+	dir := t.TempDir()
+	got, err := Backup(dir)(context.Background(), now)
+	if err != nil || got.WorstCaseLossSeconds != nil {
+		t.Fatalf("%+v %v", got, err)
 	}
 }
 

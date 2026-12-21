@@ -38,6 +38,7 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 		goBuilt = "go e2e golint race windows agent isolation service network install backup"
 		webOnly = "web e2e"
 		goWeb   = "go web"
+		harness = "go golint agent backup"
 		shared  = "go web e2e"
 	)
 	cases := []struct {
@@ -55,11 +56,11 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 		{"a Windows test", []string{"cmd/taskto/main_windows_test.go"}, "windows"},
 		{"a macOS test", []string{"internal/nodes/user_darwin_test.go"}, "golint"},
 		{"a fixture with a platform suffix", []string{"internal/nodes/testdata/a_windows.go"}, "go golint windows isolation service"},
-		{"the load harness", []string{"internal/loadtest/run.go"}, "go golint agent"},
-		{"the smoke limits", []string{"cmd/taskto-load/smoke-limits.json"}, "go golint agent"},
+		{"the load harness", []string{"internal/loadtest/run.go"}, harness},
+		{"the smoke limits", []string{"cmd/taskto-load/smoke-limits.json"}, harness},
 		{"the nightly smoke workflow", []string{".github/workflows/load-smoke.yml"}, all},
-		{"the load harness's test", []string{"internal/loadtest/loadtest_test.go"}, "go golint agent"},
-		{"the load tool's main", []string{"cmd/taskto-load/main.go"}, "go golint agent"},
+		{"the load harness's test", []string{"internal/loadtest/loadtest_test.go"}, harness},
+		{"the load tool's main", []string{"cmd/taskto-load/main.go"}, harness},
 		{"the load harness and the server", []string{"internal/loadtest/run.go", "internal/boards/cards.go"}, goBuilt},
 		{"a CLI account test", []string{"internal/cliaccounts/turns_test.go"}, "go golint race agent"},
 		{"a node fixture", []string{"internal/nodes/testdata/sample"}, "go golint windows isolation service"},

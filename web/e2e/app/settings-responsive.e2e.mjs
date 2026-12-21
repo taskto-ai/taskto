@@ -154,8 +154,10 @@ scenario(
       if (compact) assert.ok(b.y >= a.y + a.height - 1)
       if (width >= 1920) {
         assert.ok(Math.abs(a.y - b.y) < 1, 'the disk and workspace figures share the first row')
-        const report = await page.locator('.capacity-overview').boundingBox()
-        assert.ok(report.width <= 1040.5, `the report is ${report.width}px wide`)
+        for (const overview of await page.locator('.capacity-overview').all()) {
+          const report = await overview.boundingBox()
+          assert.ok(report.width <= 1040.5, `the report is ${report.width}px wide`)
+        }
       }
       const host = page.getByRole('heading', { name: 'Updates, images and backups' })
       await host.scrollIntoViewIfNeeded()

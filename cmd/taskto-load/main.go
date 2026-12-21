@@ -81,6 +81,9 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "check" {
 		return check(args[1:])
 	}
+	if len(args) > 0 && args[0] == "recovery" {
+		return runRecovery(args[1:])
+	}
 	fs := flag.NewFlagSet("taskto-load", flag.ContinueOnError)
 	profile := fs.String("profile", "smoke", "data size: "+strings.Join(loadtest.ProfileNames(), ", "))
 	seed := fs.Uint64("seed", 1, "seed of the synthetic data")
