@@ -6,8 +6,9 @@ table that holds a person, and nothing it computes leaves the server: `internal/
 imports no `internal/egress`, `internal/mail`, `internal/notifications`, `net/http` or
 `net/smtp`, directly or through another taskto package, and a test fails when it does.
 
-This page describes the reader, `adoption.Service.Usage`, which has no route yet. The
-admin route, the page and the settings come after it and will be described here.
+This page describes the readers, `adoption.Service.Usage` and `adoption.Service.Created`, which
+have no route yet. The admin route, the page and the settings come after them and will be
+described here.
 
 ## What is counted
 
@@ -72,6 +73,43 @@ name ([agent-policy.md](agent-policy.md#activity)). The rule keeps a report that
 exported or shown to a sponsor from naming anyone; it does not stop an admin who combines it with
 what they already see.
 
+## What people made
+
+`Created(ctx, workspace, from, to, minGroup)` counts what members made in the same range, from
+columns that already exist, in the same kind of read-only transaction, with the same range rule
+and the same minimum. It adds no table, no index and no migration: it reads one workspace's
+apps, cards and conversations, so a read of 92 days scans those rows, which an admin's occasional,
+audited read can afford.
+
+| Figure | Definition |
+|---|---|
+| Apps | Apps of **shared** spaces whose `created_at` falls on a day of the range, split into made by the agent (`created_by_agent`) and made by a person. A private space's apps are never counted. An app moved to a shared space counts there, on its original creation day. An archived app is still counted; a deleted app is gone, so the figure is "created and still there, plus archived". |
+| Cards | Cards on **team boards of shared spaces**, by `created_at`, split the same way. A personal board lives in a private space and is never counted. An archived card is counted; a deleted card is gone. |
+| Conversations started | Conversations of the workspace by `created_at`, by origin: `manual` (no origin), `app` and `routine`, and a total. A `child` conversation is the agent's own work inside a chat and is not counted. Only the `conversations` row is read (its owner, origin and time), never an entry, a title or a transcript. A trashed conversation is still counted until it is purged. Workspace level only: a conversation is private to its owner, so there is no group figure. |
+
+Documents are not counted in this version: no counter exists, and the knowledge store's commit
+hook gives a path and a version, not whether the file is new.
+
+A day is the UTC day of `created_at`. Another workspace's rows change no number.
+
+### Groups and the small-group rule for what people made
+
+Apps and cards are also counted by group: a group's figure is what its current members created
+(`created_by`), an item counted once for each group its creator belongs to and once in the
+workspace. An item whose creator is no longer a member, or whose account is gone (`created_by`
+is `NULL`), counts in the workspace figure only.
+
+The rule is the one above, with the people who made something in place of the agent users: a
+figure is a number only if the members who made at least one such item and the members who made
+none are both at least N, in the workspace and, for a group, also in the people outside the group
+and in a group's parent minus it. A count of items follows its makers, because a sum over one
+or two people is theirs. So a workspace where nobody made an app shows no number, not zero.
+
+Each family of figures (an item's total with its by-agent and by-person parts, and a
+conversation total with its three origins) is also guarded against subtraction: the parts are
+shown only when every part passes, and otherwise only the total is, so one hidden part is never
+the total minus the others, and parts are never shown without their total.
+
 ## Reply
 
 The reply holds counts, closed labels and a shown group's name, never a person: a test lists
@@ -85,6 +123,13 @@ emails and the name of a suppressed group.
 | `suppressed` | `true` when the workspace has fewer than N members |
 | `workspace` | the figures, or `null` when suppressed |
 | `groups[]` | `position` (an index into this report's list), `status` (`shown` or `suppressed`), `name` and `figures` (`null` when suppressed) |
+
+`Created` answers a `MadeReport` with `from`, `to`, `min_group` and `suppressed` as above, and:
+
+| Field | Meaning |
+|---|---|
+| `workspace`, `groups[].figures` | `apps` and `cards`, each with `total`, `by_agent` and `by_person` figures; `null` when suppressed |
+| `conversations` | `total`, `manual`, `app` and `routine` figures; `null` when suppressed |
 
 A figure is `{status, value}` with `status` one of `shown` (a number in `value`), `suppressed` or
 `unreported` (token figures only), and `value` `null` otherwise.
