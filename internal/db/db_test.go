@@ -912,3 +912,25 @@ func TestAppAttachmentsKeepTheirAppFieldAndUploader(t *testing.T) {
 		t.Fatal("an unattributed attachment was given an uploader")
 	}
 }
+
+func TestSchemaVersionsReportTheDatabaseAndTheBinary(t *testing.T) {
+	ctx := context.Background()
+	d, err := Open(ctx, filepath.Join(t.TempDir(), FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	have, want, err := SchemaVersions(ctx, d)
+	if err != nil || have == 0 || have != want {
+		t.Fatalf("SchemaVersions = %d, %d, %v; want equal and non-zero", have, want, err)
+	}
+	if _, err := d.Exec(`INSERT INTO schema_migrations (version, name, checksum) VALUES (?, 'future', 'x')`, want+1); err != nil {
+		t.Fatal(err)
+	}
+	if have, want, err = SchemaVersions(ctx, d); err != nil || have != want+1 {
+		t.Fatalf("SchemaVersions after a newer migration = %d, %d, %v", have, want, err)
+	}
+}

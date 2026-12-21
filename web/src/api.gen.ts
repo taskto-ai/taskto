@@ -3021,6 +3021,32 @@ export type SpeechStatus = {
   local_size_bytes: number
 }
 
+export type StarterPackPlan = {
+  pack_id: string
+  pack_version: number
+  locale: string
+  name: string
+  description: string
+  items: StarterpacksItem[]
+}
+
+export type StarterpacksItem = {
+  key: string
+  kind: string
+  parent?: string
+  name: string
+  title?: string
+  description?: string
+  body?: string
+  template?: string
+  template_version?: number
+  state: string
+  reason?: string
+  selected: boolean
+  needs: string[]
+  missing: string[]
+}
+
 export type StoredRecord = {
   id: number
   data: Record<string, unknown> | null
@@ -3418,4 +3444,6 @@ export type WorkspacedirectoryEntry = {
 export type WorkspacedirectoryPendingDeletion = {
   state: string
   purge_after: string
+  purge_blocked: string | null
+  purge_checked_at: string | null
 }

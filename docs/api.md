@@ -8240,7 +8240,8 @@ anything: it is one read of the `workspaces`, `memberships` and `spaces` tables,
     {"id": 1, "name": "One", "created_at": "2026-12-01T09:00:00.000Z", "is_setup": true, "members": 12,
      "shared_spaces": 4, "deletion": null},
     {"id": 2, "name": "Finance", "created_at": "2026-12-10T14:30:00.000Z", "is_setup": false, "members": 3,
-     "shared_spaces": 1, "deletion": {"state": "requested", "purge_after": "2027-01-19T09:00:00.000Z"}}
+     "shared_spaces": 1, "deletion": {"state": "purging", "purge_after": "2027-01-19T09:00:00.000Z",
+     "purge_blocked": "backup_pending", "purge_checked_at": "2027-01-19T09:15:00.000Z"}}
   ]
 }
 ```
@@ -8251,8 +8252,10 @@ The workspaces come oldest first and each has exactly seven fields: `id` (the nu
 meant), `is_setup` (the workspace the server was set up with, which can't be deleted), `members` (its memberships,
 admins and disabled accounts included), `shared_spaces` (its shared spaces, archived ones included; private spaces
 are never counted) and `deletion`, which is `null` unless a deletion of this very workspace is `requested` or
-`purging` (the same definition of suspended as everywhere), and then holds only its `state` and `purge_after`. Who
-asked and when is `GET …/deletion`. There is no member name or address, no space name, no content and no way to open a
+`purging` (the same definition of suspended as everywhere), and then holds only its `state`, `purge_after` and what the
+purge job found at its last pass, `purge_blocked` (one of [the closed list](#the-purge-of-a-deleted-workspace), or `null`
+while nothing holds the purge back) and `purge_checked_at` (`null` before the first pass), the same two values `GET …/deletion`
+has. Who asked and when is `GET …/deletion`. There is no member name or address, no space name, no content and no way to open a
 workspace from the list: an operator who is not a member of a workspace still reads nothing of it, and every
 `/api/workspaces/{workspace}/…` route of that workspace stays `404` for them. A workspace created or emptied while a
 request runs shows as that statement saw it. `workspaces` is `[]`, never `null`, when there are none.
@@ -9238,7 +9241,8 @@ checks the same gates as [a shared space's purge](#the-purge-of-a-deleted-shared
 `cleanups_pending`, `setup_workspace`, `purge_failed`, or `null` while nothing holds the purge back, and `purge_checked_at` is
 the time of the last pass. Both are only read: they are set by the job, never by a route. `purge_failed` means a pass failed
 for a reason none of the others names (the server's log has it); the job keeps trying, and the value goes when a pass goes on.
-The web app shows none of these reasons yet.
+Server admin → Workspaces shows the reason in plain words, translated, with the time of the last pass, beside the workspace's
+status (and the same two values are in the [workspace directory](#get-apiworkspacesworkspaceworkspace-directory)).
 
 The purge removes every shared and private space of the workspace through the shared-space purge (batches of rows, the
 conversations' working folders on a CLI worker, the space's git, LFS and upload files, set aside before the rows go and
@@ -11827,3 +11831,22 @@ copy and accepts older clients that omit the revision. The reply is 201 with the
 For `scope: "folder"`, send `space_id`, `revision` and `folder` (relative path or
 an empty string for the root). This creates a document in a writable space and no
 activation. Existing documents, hidden paths and attachment paths are refused.
+
+## Starter packs
+
+The routes that list, preview and apply a [starter pack](starter-packs.md) are not mounted yet. What exists
+is the read-only preview in `internal/starterpacks` and the shape of its reply, `StarterPackPlan`: the pack's `pack_id`,
+`pack_version`, `locale`, `name` and `description` in that language, and `items`, one per space, board, glossary
+(`<space key>:glossary`), app and skill of the pack, in the pack's order. An item has its `key`, `kind`
+(`space`, `board`, `glossary`, `skill`, `app`), `parent` (the key of its space), its text in the chosen language
+(`name`, `title`, `description`, `body`, and `template` with `template_version` for an app), its `state`
+(`create`, `applied`, `removed`, `not_selected`, `name_in_use`, `skipped_exists`, `refused`), a `reason` when it is refused
+(`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `needs_item`), `selected`, `needs` (the keys it
+depends on) and `missing` (the ones of them that are neither selected nor applied).
+
+A preview is for a workspace admin only (`403 admin_only` for anyone else, checked again in the preview's read transaction) and writes
+nothing: no row, no file and no audit event. Every database fact of the plan comes from that one transaction; whether a space
+has a `glossary.md` (`skipped_exists`, and a glossary's `applied` or `removed`) is read from the knowledge base's store at that
+moment and is not part of its snapshot. Its errors are `starter_pack_not_found` (`404`) for an id the server doesn't bundle,
+`starter_pack_locale` (`400`) for a language other than `en` and `pt-BR`, and `starter_pack_item` (`400`) for a selected key that is not an
+item of the pack.

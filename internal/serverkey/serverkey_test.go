@@ -170,3 +170,32 @@ func TestMAC(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadExistingNeverCreatesAKey(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := LoadExisting(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("LoadExisting of an empty directory = %v, want not exist", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, FileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("LoadExisting made a key: %v", err)
+	}
+	made := load(t, dir)
+	sealed, err := made.Seal([]byte(fakeValue), []byte("ad"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	read, err := LoadExisting(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := read.Try(sealed, []byte("ad")); !p.Found || !p.Opened {
+		t.Fatalf("Try = %+v, want opened", p)
+	}
+	if p := read.Try(sealed, []byte("other")); !p.Found || p.Opened {
+		t.Fatalf("Try with another binding = %+v, want unreadable", p)
+	}
+	var none *Key
+	if p := none.Try(sealed, []byte("ad")); !p.Found || p.Opened {
+		t.Fatalf("Try with no key = %+v, want unreadable", p)
+	}
+}

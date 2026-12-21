@@ -774,4 +774,8 @@ const (
 	CodeAgentSpaceDenied         Code = "agent_space_denied"
 	CodeAgentAllowAllDenied      Code = "agent_allow_all_denied"
 	CodeAgentAntigravityDenied   Code = "agent_antigravity_denied"
+
+	CodeStarterPackNotFound Code = "starter_pack_not_found"
+	CodeStarterPackLocale   Code = "starter_pack_locale"
+	CodeStarterPackItem     Code = "starter_pack_item"
 )
