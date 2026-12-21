@@ -253,6 +253,7 @@ func Roots() []Root {
 		root[agentpolicy.Changed]("AgentPolicyChanged"),
 		root[adoption.Settings]("AdoptionSettings"),
 		root[adoption.SettingsChanged]("AdoptionSettingsChanged"),
+		root[adoption.Overview]("AdoptionReport"),
 		root[agentpolicy.SpaceChoices]("AgentPolicySpaces"),
 		root[agentpolicy.GroupList]("AgentPolicyGroups"),
 		root[agentpolicy.GroupModels]("AgentPolicyGroup"),

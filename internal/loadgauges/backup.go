@@ -44,7 +44,11 @@ func FromStatus(st backup.Status, now time.Time) loadstats.Backup {
 		out.DueInSeconds = &due
 	}
 	if !st.LastSuccess.IsZero() && !st.DueBy.IsZero() {
-		loss := seconds(st.DueBy.Sub(st.LastSuccess))
+		covered := st.DueBy
+		if now.After(covered) {
+			covered = now
+		}
+		loss := seconds(covered.Sub(st.LastSuccess))
 		if st.LastDurationSeconds != nil {
 			loss += int64(*st.LastDurationSeconds)
 		}

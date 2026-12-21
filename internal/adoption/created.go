@@ -157,12 +157,15 @@ func (s *Service) Created(ctx context.Context, workspace int64, from, to string,
 	if err := s.checkRange(from, to); err != nil {
 		return MadeReport{}, err
 	}
-	limit := EffectiveMin(minGroup)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return MadeReport{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	return createdIn(ctx, tx, workspace, from, to, EffectiveMin(minGroup))
+}
+
+func createdIn(ctx context.Context, tx *sql.Tx, workspace int64, from, to string, limit int64) (MadeReport, error) {
 	members, err := readMembers(ctx, tx, workspace)
 	if err != nil {
 		return MadeReport{}, err

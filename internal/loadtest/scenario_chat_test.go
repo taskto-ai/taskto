@@ -274,7 +274,7 @@ func TestServerRestartKeepsTheDataDirectoryAndTheAddress(t *testing.T) {
 	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	server, err := StartServer(context.Background(), script, []string{"-flag"})
+	server, err := StartServer(context.Background(), StartOptions{Bin: script, Flags: []string{"-flag"}})
 	if err != nil {
 		t.Fatal(err)
 	}

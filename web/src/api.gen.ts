@@ -29,6 +29,62 @@ export type AdminRoutineList = {
   routines: AdminRoutine[]
 }
 
+export type AdoptionEstimate = {
+  basis: string
+  minutes_per_turn: number
+  turns: number
+  minutes: number
+  at_least: boolean
+}
+
+export type AdoptionFigure = {
+  status: string
+  value: number | null
+}
+
+export type AdoptionFigures = {
+  members: AdoptionFigure
+  agent_users: AdoptionFigure
+  turns: AdoptionFigure
+  input_tokens: AdoptionFigure
+  output_tokens: AdoptionFigure
+  estimate?: AdoptionEstimate
+}
+
+export type AdoptionMade = {
+  total: AdoptionFigure
+  by_agent: AdoptionFigure
+  by_person: AdoptionFigure
+}
+
+export type AdoptionMadeFigures = {
+  apps: AdoptionMade
+  cards: AdoptionMade
+}
+
+export type AdoptionOverviewFigures = {
+  usage: AdoptionFigures
+  created: AdoptionMadeFigures
+  conversations: AdoptionStarted
+}
+
+export type AdoptionOverviewGroup = {
+  position: number
+  status: string
+  name: string | null
+  usage: AdoptionFigures | null
+  created: AdoptionMadeFigures | null
+}
+
+export type AdoptionReport = {
+  from: string
+  to: string
+  min_group: number
+  suppressed: boolean
+  workspace: AdoptionOverviewFigures | null
+  groups: AdoptionOverviewGroup[]
+}
+
 export type AdoptionSettings = {
   min_group_size: number
   minutes_per_turn: number | null
@@ -39,6 +95,13 @@ export type AdoptionSettingsChanged = {
   error: string
   code: string
   current: AdoptionSettings
+}
+
+export type AdoptionStarted = {
+  total: AdoptionFigure
+  manual: AdoptionFigure
+  app: AdoptionFigure
+  routine: AdoptionFigure
 }
 
 export type AgentActivity = {
