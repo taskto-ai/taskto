@@ -3,7 +3,6 @@ package loadstats
 import (
 	"bufio"
 	"encoding/json"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -264,54 +263,6 @@ func TestLatencyIsComparedWithTheBoundsInNanoseconds(t *testing.T) {
 	}
 	if counts[5] != 0 || counts[10] != 1 {
 		t.Fatalf("5.9 ms was counted as %+v", counts)
-	}
-}
-
-type readerFromWriter struct {
-	http.ResponseWriter
-	read int64
-}
-
-func (w *readerFromWriter) ReadFrom(src io.Reader) (int64, error) {
-	n, err := io.Copy(io.Discard, src)
-	w.read += n
-	return n, err
-}
-
-func TestTheRecorderKeepsTheSendfilePathOfTheUnderlyingWriter(t *testing.T) {
-	s := New(nil)
-	under := &readerFromWriter{ResponseWriter: httptest.NewRecorder()}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /file", func(w http.ResponseWriter, _ *http.Request) {
-		rf, ok := w.(io.ReaderFrom)
-		if !ok {
-			t.Error("the writer cannot read from a source")
-			return
-		}
-		if _, err := rf.ReadFrom(strings.NewReader("0123456789")); err != nil {
-			t.Error(err)
-		}
-	})
-	s.Handler(mux).ServeHTTP(under, httptest.NewRequest(http.MethodGet, "/file", nil))
-	if under.read != 10 {
-		t.Fatalf("the underlying ReadFrom read %d bytes", under.read)
-	}
-	if find(t, s.Report(), "GET /file").Classes.Success != 1 {
-		t.Fatalf("%+v", s.Report().Routes)
-	}
-}
-
-func TestTheRecorderCopiesWhenTheUnderlyingWriterHasNoReadFrom(t *testing.T) {
-	s := New(nil)
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /file", func(w http.ResponseWriter, _ *http.Request) {
-		if _, err := w.(io.ReaderFrom).ReadFrom(strings.NewReader("abc")); err != nil {
-			t.Error(err)
-		}
-	})
-	rec := serve(s, mux, http.MethodGet, "/file")
-	if rec.Body.String() != "abc" || find(t, s.Report(), "GET /file").Classes.Success != 1 {
-		t.Fatalf("%q %+v", rec.Body.String(), s.Report().Routes)
 	}
 }
 
