@@ -181,8 +181,11 @@ make load LOAD_ARGS="-profile small -chat -agent-entry agent/dist/index.js"
   `leaked_events` counts what its stream still received more than half a second later (it must be
   `0`), `lost_stream_ended` and `lost_denied` that the stream ended and the conversation answers
   `404`, and `lost_during_turn` that the loss happened at least a second before the turn ended,
-  without which the check proves nothing (use a turn of at least two seconds,
-  `-chat-events` × `-chat-delay`). A user with 16 streams open then opens a 17th:
+  without which the check proves nothing (the run refuses a turn, `-chat-events` × `-chat-delay`,
+  of less than three seconds, 30 events of 100 ms by default, while the streams or the restart are on:
+  turn them off with `-chat-viewers 0` and an empty `-chat-restart`). The viewers' first event is the
+  assistant's first output, as in the ramp, and a viewer that saw none records the time it waited
+  with the code `timeout`. A user with 16 streams open then opens a 17th:
   `cap_opened` must be `16`, `cap_code` `too_many_streams`, and `cap_reopened` that closing one
   frees a place. A broken guarantee fails the run after the results are written.
 - **Restart (B4).** `-chat-restart` (default `term,kill`; empty leaves it out) runs the restart once
@@ -195,7 +198,13 @@ make load LOAD_ARGS="-profile small -chat -agent-entry agent/dist/index.js"
   which must answer the same submission (`retry_new_submission` must be `0`), and the fake model's
   counts say what ran: `turns_started` (a turn the stop interrupted may start again, as
   `turns_restarted`), `turns_completed` and `repeated_turns`, the turns it finished more than once,
-  which must be `0`. The isolation probe is paused while the server is down.
+  which must be `0`. The isolation probe is paused only while the server is down and starts again as
+  soon as it is ready. The restart proves what it claims or fails the run, after the results are
+  written: `recovered` (the server came back), `replied` equal to the conversations with no
+  `unanswered` or `unsettled` one (a conversation lost for good is `unsettled`),
+  `in_flight_at_stop` above zero (the turns the fake model had started and not finished when the stop
+  was sent) and `wait_expired` false (the half of the replies had started before the 90 second wait
+  ended).
 
 The isolation probe also tries a conversation of its own owner throughout: the outsider's read of
 it, of its messages and of its event stream must all be refused. The first run's numbers are the

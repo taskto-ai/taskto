@@ -56,7 +56,7 @@ func run(args []string) error {
 	commit := fs.String("commit", "", "the commit the server was built from, lowercase hexadecimal, for the results (default: this tool's own)")
 	chat := fs.Bool("chat", false, "chat scenarios: concurrent turns, streams and the server's restart, through a fake model and the real agent runtime (needs -agent-entry and Node.js 22)")
 	chatLevels := fs.String("chat-levels", "1,5,10,25,50,100", "with -chat: conversations sending a turn at once, per level")
-	chatEvents := fs.Int("chat-events", 20, "with -chat: events the fake model streams in each reply")
+	chatEvents := fs.Int("chat-events", 30, "with -chat: events the fake model streams in each reply")
 	chatDelay := fs.Duration("chat-delay", 100*time.Millisecond, "with -chat: the fake model's pause before each event")
 	chatViewers := fs.Int("chat-viewers", 2, "with -chat: passive readers streaming each of 10 shared conversations (0 leaves the streams scenario out)")
 	chatReaders := fs.Int("chat-readers", 4, "with -chat: readers each of those conversations is shared with, at least the viewers")

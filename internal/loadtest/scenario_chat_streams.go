@@ -27,11 +27,31 @@ func (wt *watcher) on(ev StreamEvent) {
 		}
 		return
 	}
-	if ev.Type == "ops" && wt.armed.Load() {
+	if ev.Type == "ops" && wt.armed.Load() && assistantOutput(ev.Data) {
 		select {
 		case wt.first <- ev.At:
 		default:
 		}
+	}
+}
+
+func awaitFirst(ctx context.Context, first <-chan time.Time, turnsDone <-chan struct{}) bool {
+	select {
+	case <-first:
+		return true
+	case <-turnsDone:
+		return false
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func viewerFirstEvent(wt *watcher, started time.Time) Op {
+	select {
+	case at := <-wt.first:
+		return Op{Kind: "viewer_first_event", Elapsed: at.Sub(started), Status: 200}
+	default:
+		return Op{Kind: "viewer_first_event", Elapsed: time.Since(started), Code: "timeout"}
 	}
 }
 
@@ -105,14 +125,16 @@ func (e *chatEnv) streams(ctx context.Context) *StreamsResult {
 	}
 	var (
 		wg         sync.WaitGroup
+		turns      sync.WaitGroup
+		turnsDone  = make(chan struct{})
 		started    = time.Now()
 		settledAt  atomic.Int64
 		unsharedAt atomic.Int64
 	)
 	for c := range convs {
-		wg.Add(1)
+		turns.Add(1)
 		go func() {
-			defer wg.Done()
+			defer turns.Done()
 			reply, submission := e.send(ctx, convs[c], e.marker("b2", c))
 			if reply.OK() {
 				e.settle(ctx, convs[c], submission, turnTimeout)
@@ -122,15 +144,12 @@ func (e *chatEnv) streams(ctx context.Context) *StreamsResult {
 			}
 		}()
 	}
+	go func() { turns.Wait(); close(turnsDone) }()
 	if lostStream != nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			select {
-			case <-lost.first:
-			case <-time.After(turnTimeout):
-				return
-			case <-ctx.Done():
+			if !awaitFirst(ctx, lost.first, turnsDone) {
 				return
 			}
 			reply := convs[0].user.Client.Do(ctx, "DELETE", e.w.path("/conversations/", convs[0].id, "/members/", e.readers[0].ID), nil, nil)
@@ -148,6 +167,7 @@ func (e *chatEnv) streams(ctx context.Context) *StreamsResult {
 			res.LostDenied = after.Status == 404
 		}()
 	}
+	turns.Wait()
 	wg.Wait()
 	time.Sleep(accessLossGrace)
 	var firsts []Op
@@ -160,7 +180,7 @@ func (e *chatEnv) streams(ctx context.Context) *StreamsResult {
 			case at := <-wt.first:
 				firsts = append(firsts, Op{Kind: "viewer_first_event", Elapsed: at.Sub(started), Status: 200})
 			default:
-				firsts = append(firsts, Op{Kind: "viewer_first_event", Code: "timeout"})
+				firsts = append(firsts, Op{Kind: "viewer_first_event", Elapsed: time.Since(started), Code: "timeout"})
 			}
 		}
 	}
@@ -261,16 +281,24 @@ func (e *chatEnv) restart(ctx context.Context, signal string) RestartResult {
 			}
 		}()
 	}
-	for deadline := time.Now().Add(settleTimeout); ctx.Err() == nil && time.Now().Before(deadline); time.Sleep(25 * time.Millisecond) {
+	for deadline := time.Now().Add(settleTimeout); ; time.Sleep(25 * time.Millisecond) {
 		if started, _, _, _ := e.turnCounts(label); started >= n/2 {
 			break
 		}
+		if ctx.Err() != nil || !time.Now().Before(deadline) {
+			res.WaitExpired = true
+			break
+		}
 	}
+	resume := func() {}
 	if e.w.Probe != nil {
 		e.w.Probe.Pause()
-		defer e.w.Probe.Resume()
+		resume = sync.OnceFunc(e.w.Probe.Resume)
+		defer resume()
 	}
 	began := time.Now()
+	started, completed, _, _ := e.turnCounts(label)
+	res.InFlight = started - completed
 	err := e.server.Restart(ctx, signal == "kill")
 	wg.Wait()
 	if err == nil {
@@ -280,6 +308,8 @@ func (e *chatEnv) restart(ctx context.Context, signal string) RestartResult {
 		res.Unsettled = n
 		return res
 	}
+	resume()
+	res.Recovered = true
 	res.RecoveryMS = time.Since(began).Milliseconds()
 	states := make([]string, n)
 	acked := make([]bool, n)

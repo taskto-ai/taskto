@@ -25,15 +25,19 @@ const (
 	settleTimeout        = 90 * time.Second
 	settlePoll           = 200 * time.Millisecond
 	accessLossGrace      = 500 * time.Millisecond
+	minStreamTurn        = 3 * time.Second
 	minNodeMajor         = 22
 )
 
 var (
-	ErrChatSetup    = errors.New("the chat scenarios could not be set up")
-	ErrStreamCap    = errors.New("the per-user stream cap did not hold")
-	ErrStreamLeak   = errors.New("a reader who lost access still received events")
-	ErrAccessLoss   = errors.New("the access loss did not happen during a turn, so it proves nothing")
-	ErrTurnRepeated = errors.New("a turn ran twice or a retried request made a new turn")
+	ErrChatSetup      = errors.New("the chat scenarios could not be set up")
+	ErrStreamCap      = errors.New("the per-user stream cap did not hold")
+	ErrStreamLeak     = errors.New("a reader who lost access still received events")
+	ErrAccessLoss     = errors.New("the access loss did not happen during a turn, so it proves nothing")
+	ErrTurnRepeated   = errors.New("a turn ran twice or a retried request made a new turn")
+	ErrNotSettled     = errors.New("a conversation was not answered after the server's restart")
+	ErrNotRestarted   = errors.New("the server did not come back after it was stopped")
+	ErrNotInterrupted = errors.New("the stop did not interrupt a turn, so the restart proves nothing")
 )
 
 type ChatConfig struct {
@@ -78,6 +82,9 @@ type RestartResult struct {
 	Replied            int    `json:"replied"`
 	Unanswered         int    `json:"unanswered"`
 	Unsettled          int    `json:"unsettled"`
+	Recovered          bool   `json:"recovered"`
+	InFlight           int    `json:"in_flight_at_stop"`
+	WaitExpired        bool   `json:"wait_expired"`
 	TurnsStarted       int    `json:"turns_started"`
 	TurnsCompleted     int    `json:"turns_completed"`
 	TurnsRestarted     int    `json:"turns_restarted"`
@@ -113,10 +120,23 @@ func (r *ChatResult) Err() error {
 			errs = append(errs, ErrAccessLoss)
 		}
 	}
+	add := func(err error) {
+		if !slices.Contains(errs, err) {
+			errs = append(errs, err)
+		}
+	}
 	for _, restart := range r.Restarts {
+		if !restart.Recovered {
+			add(ErrNotRestarted)
+		}
+		if restart.Unsettled > 0 || restart.Unanswered > 0 || restart.Replied != restart.Conversations {
+			add(ErrNotSettled)
+		}
+		if restart.InFlight <= 0 || restart.WaitExpired {
+			add(ErrNotInterrupted)
+		}
 		if restart.RepeatedTurns > 0 || restart.RetryNewSubmission > 0 {
-			errs = append(errs, ErrTurnRepeated)
-			break
+			add(ErrTurnRepeated)
 		}
 	}
 	return errors.Join(errs...)
@@ -156,6 +176,9 @@ func (c Config) validateChat() error {
 		if signal != "term" && signal != "kill" {
 			return errors.New("-chat-restart: term, kill, or both separated by a comma")
 		}
+	}
+	if (chat.Viewers > 0 || len(chat.Restarts) > 0) && time.Duration(chat.Events)*chat.Delay < minStreamTurn {
+		return fmt.Errorf("-chat-events × -chat-delay is a turn of less than %s, too short for the streams and the restart: lengthen it, or leave them out with -chat-viewers 0 and an empty -chat-restart", minStreamTurn)
 	}
 	return nil
 }

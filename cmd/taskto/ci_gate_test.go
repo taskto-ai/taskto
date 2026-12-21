@@ -398,6 +398,7 @@ case "$*" in
   *"-test.skip="*) part=rest; echo "${2#*=}" > "$RUNNER_TEMP/rest" ;;
   *"./internal/agentrt/"*) part=sidecar ;;
   *"./internal/conversations/"*) part=conversations ;;
+  *"./internal/loadtest/"*) part=loadtest ;;
   *"./cmd/taskto/"*) part=server ;;
   *) exit 2 ;;
 esac
@@ -409,7 +410,7 @@ echo "$part" >> "$RUNNER_TEMP/calls"
 		parts []string
 	}{
 		{"go test -race (CLI accounts)", []string{"first", "rest"}},
-		{"Agent integration tests", []string{"conversations", "server", "sidecar"}},
+		{"Agent integration tests", []string{"conversations", "loadtest", "server", "sidecar"}},
 	} {
 		script := workflowStep(t, ".github/workflows/ci.yml", suite.step)
 		for _, fail := range append(suite.parts, "") {
