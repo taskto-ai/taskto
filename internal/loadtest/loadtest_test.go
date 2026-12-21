@@ -465,8 +465,8 @@ func TestHardwareFieldsMatchWhatMakeBenchRecords(t *testing.T) {
 		}
 	}
 	for _, key := range []string{"cpu", "memory", "os"} {
-		if fields[key] != bench[key] {
-			t.Errorf("%s: results %v, make bench %q", key, fields[key], bench[key])
+		if fields[key] != CleanText(bench[key]) {
+			t.Errorf("%s: results %v, make bench %q, which the results keep as %q", key, fields[key], bench[key], CleanText(bench[key]))
 		}
 	}
 	if got := fmt.Sprint(fields["cpus"]); got != bench["cpus"] {
