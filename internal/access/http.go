@@ -269,13 +269,21 @@ func validRole(w http.ResponseWriter, role Role) bool {
 }
 
 func spaceName(w http.ResponseWriter, s string) (string, bool) {
-	s = strings.TrimSpace(s)
-	if n := utf8.RuneCountInString(s); n < 1 || n > maxNameLen {
-		apierr.Write(w, http.StatusBadRequest, apierr.CodeSpaceNameLength,
-			fmt.Sprintf("a space name of 1 to %d characters is required", maxNameLen), apierr.Params{"max": maxNameLen})
+	name, err := validSpaceName(s)
+	if err != nil {
+		apierr.WriteError(w, err)
 		return "", false
 	}
-	return s, true
+	return name, true
+}
+
+func validSpaceName(s string) (string, *apierr.Error) {
+	s = strings.TrimSpace(s)
+	if n := utf8.RuneCountInString(s); n < 1 || n > maxNameLen {
+		return "", apierr.New(http.StatusBadRequest, apierr.CodeSpaceNameLength,
+			fmt.Sprintf("a space name of 1 to %d characters is required", maxNameLen), apierr.Params{"max": maxNameLen})
+	}
+	return s, nil
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {

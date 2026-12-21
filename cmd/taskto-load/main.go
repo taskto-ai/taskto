@@ -57,6 +57,8 @@ func run(args []string) error {
 	search := fs.Bool("search", false, "search scenarios: the corpus ladder of 1k, 10k and 100k passages with full-text latency at 1, 8 and 32 queries, and the access check at every level")
 	large := fs.Bool("large", false, "with -search: add the 1M rung")
 	catchUp := fs.Int("search-catchup", 0, "with -search: commits written for the catch-up time of each rung (default 200)")
+	webhookEvents := fs.Int("webhook-events", 0, "webhook backlog scenario: signed events sent through one integration at the route's real limits (10000 is the scenario, 100000 a long manual run; 0 leaves it out)")
+	webhookSendTimeout := fs.Duration("webhook-send-timeout", 0, "webhook backlog scenario: the longest the sending may take before the run fails with send_timed_out (default: twice the paced time plus 5 minutes)")
 	var serverFlags listFlag
 	fs.Var(&serverFlags, "server-flag", "an extra flag for the server it starts, such as -search-vector-cache=64; repeatable; only its name is recorded in the results")
 	if err := fs.Parse(args); err != nil {
@@ -74,6 +76,7 @@ func run(args []string) error {
 		Profile: p, Seed: *seed, URL: *url, CredentialsFile: *credentials, Workspace: *workspace,
 		AllowSyntheticWrites: *allowWrites, ConfirmTarget: *confirm, Bin: *bin, ServerFlags: serverFlags,
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
+		WebhookEvents: *webhookEvents, WebhookSendTimeout: *webhookSendTimeout,
 	}
 	if !*search && (*large || *catchUp != 0) {
 		return fmt.Errorf("-large and -search-catchup are only for -search")

@@ -44,23 +44,36 @@ func (c *Checker) write(ctx context.Context, fn func(*sql.Tx) error) (err error)
 
 func (c *Checker) createShared(ctx context.Context, workspaceID, creatorID int64, name string) (int64, error) {
 	var id int64
-	err := c.write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', ?)`,
-			workspaceID, name)
-		if err != nil {
-			return err
-		}
-		if id, err = res.LastInsertId(); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, ?)`,
-			id, creatorID, RoleEditor); err != nil {
-			return err
-		}
-		return audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Actor: creatorID, Action: audit.SpaceCreated,
-			TargetType: audit.TargetSpace, Target: id})
+	err := c.write(ctx, func(tx *sql.Tx) (err error) {
+		id, _, err = c.CreateSharedTx(ctx, tx, workspaceID, creatorID, name)
+		return err
 	})
 	return id, err
+}
+
+func (c *Checker) CreateSharedTx(ctx context.Context, tx *sql.Tx, workspaceID, creatorID int64, name string) (id, generation int64, err error) {
+	name, nameErr := validSpaceName(name)
+	if nameErr != nil {
+		return 0, 0, nameErr
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', ?)`,
+		workspaceID, name)
+	if err != nil {
+		return 0, 0, err
+	}
+	if id, err = res.LastInsertId(); err != nil {
+		return 0, 0, err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, ?)`,
+		id, creatorID, RoleEditor); err != nil {
+		return 0, 0, err
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT generation FROM spaces WHERE id = ?`, id).Scan(&generation); err != nil {
+		return 0, 0, err
+	}
+	err = audit.Record(ctx, tx, audit.Event{Workspace: workspaceID, Actor: creatorID, Action: audit.SpaceCreated,
+		TargetType: audit.TargetSpace, Target: id})
+	return id, generation, err
 }
 
 func (c *Checker) updateShared(ctx context.Context, workspaceID, spaceID int64, name *string, archived, offline *bool) error {
