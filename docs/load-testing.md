@@ -394,7 +394,8 @@ The file is JSON, `format` 1:
   as `<MiB> MiB`, `os` as the system, kernel and architecture, `go` as the Go version with its
   system and architecture, and `commit`; the harness records no `+dirty` mark, and a value it
   can't read is `unknown`) ([docs/benchmarks.md](benchmarks.md)), then the kind of disk (on
-  Linux, whether any block device is rotational; `unknown` elsewhere), the median and 99th
+  Linux, whether any block device is rotational, leaving out loop, RAM, zram and optical drives,
+  such as the empty virtual CD-ROM a cloud VM has; `unknown` elsewhere), the median and 99th
   percentile of 64 `fsync` calls in the server's data directory (or the temporary directory
   when targeting a server), the container's cgroup limits, the Node version, the server's
   version and the settings that differ from the defaults (flag names only). `hardware_of` says
