@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const launchdLabel = "ai.taskto.node"
@@ -139,7 +140,29 @@ func (b launchdBackend) start(out io.Writer) error {
 	if _, err := b.tool("launchctl", "bootstrap", b.domain(), b.plist); err != nil {
 		return err
 	}
-	_, err := b.tool("launchctl", "kickstart", "-k", b.target())
+	return retryKickstart(func() error {
+		_, err := b.tool("launchctl", "kickstart", "-k", b.target())
+		return err
+	})
+}
+
+const kickstartAttempts = 20
+
+var kickstartPause = 250 * time.Millisecond
+
+func kickstartRefusedForNow(err error) bool {
+	text := err.Error()
+	return strings.Contains(text, "Could not kickstart service") && strings.Contains(text, "Operation not permitted")
+}
+
+func retryKickstart(kickstart func() error) error {
+	var err error
+	for range kickstartAttempts {
+		if err = kickstart(); err == nil || !kickstartRefusedForNow(err) {
+			return err
+		}
+		time.Sleep(kickstartPause)
+	}
 	return err
 }
 
