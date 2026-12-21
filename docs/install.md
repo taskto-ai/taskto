@@ -2758,7 +2758,10 @@ same path). `compose.yaml` mounts that directory into the server **read-only** a
 (`TASKTO_RESTORE_DRILL_DIR`), in a directory of its own, apart from the updater's and the capacity
 report's. The server never runs the drill, Docker or restic; `deploy/safety-check.sh` fails an
 install where the server mounts it any other way, where another service mounts it, or where it is,
-holds or is inside the updater's or the capacity report's directory. The format, the states (current,
+holds or is inside the updater's or the capacity report's directory. A host that has never run a drill
+has no such directory: the mount asks for it explicitly (`create_host_path`), so Docker makes it as
+root's, mode 755, and the server starts; the drill later writes into it as root. The same holds for the
+capacity report's directory. The format, the states (current,
 stale after 45 days, missing, invalid, unavailable) and every rule of the reader are in
 [restore-drill-report.md](restore-drill-report.md). The drill is optional: without it the panel says
 no drill was recorded.

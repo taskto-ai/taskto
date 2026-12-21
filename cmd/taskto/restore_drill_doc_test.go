@@ -39,8 +39,11 @@ func TestRestoreDrillDocumentationHasAValidExampleAndEveryField(t *testing.T) {
 func TestComposeMountsTheRestoreDrillDirectoryReadOnlyAndOnlyInTheServer(t *testing.T) {
 	t.Parallel()
 	compose := readRepoFile(t, "compose.yaml")
-	if strings.Count(compose, "target: /restore-drill\n        read_only: true") != 1 {
-		t.Error("the server doesn't mount the restore drill directory read-only, once")
+	if strings.Count(compose, "target: /restore-drill\n        read_only: true\n        bind:\n          create_host_path: true\n") != 1 {
+		t.Error("the server doesn't mount the restore drill directory read-only, once, with Docker making it when it is missing")
+	}
+	if strings.Count(compose, "target: /capacity-report\n        read_only: true\n        bind:\n          create_host_path: true\n") != 1 {
+		t.Error("the server doesn't mount the capacity report directory read-only, once, with Docker making it when it is missing")
 	}
 	if !strings.Contains(compose, "TASKTO_RESTORE_DRILL_DIR: /restore-drill") {
 		t.Error("the server isn't told where the restore drill directory is")
