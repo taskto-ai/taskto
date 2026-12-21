@@ -182,7 +182,7 @@ func (r *recoveryRun) execute(ctx context.Context, results *RecoveryResults) err
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	srv, err := StartServerIn(ctx, r.cfg.Bin, dir, nil)
+	srv, err := StartServerIn(ctx, StartOptions{Bin: r.cfg.Bin}, dir)
 	if err != nil {
 		return err
 	}

@@ -691,6 +691,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `usage_range_invalid` | 400 | `from` and `to` of an estimate aren't months (`YYYY-MM`), `from` is after `to`, or they are more than 13 months apart. |
 | `adoption_settings_invalid` | 400 | The smallest group size isn't a whole number from 3 to 1000, the minutes per turn aren't `null` or a whole number from 1 to 240, or a field of the body is missing. |
 | `adoption_settings_changed` | 409 | The `version` sent isn't the settings' current one; the reply carries `current`. |
+| `adoption_range` | 400 | `from` and `to` of the adoption report aren't UTC days (`YYYY-MM-DD`), `from` is after `to`, they cover more than 92 days, or `from` is before the last 400 days; the parameters are `max` (92) and `retention` (400). |
 | `usage_invoice_range` | 400 | `from` and `to` of the invoice report aren't months (`YYYY-MM`), `from` is after `to`, they are more than 12 months apart, or one is in the future or older than the usage that is kept (400 days). |
 | `usage_invoice_month` | 400 | The month of an invoice isn't `YYYY-MM`, is in the future or is older than the usage that is kept. |
 | `usage_invoice_engine` | 400 | The engine of an invoice is empty, longer than 64 characters, has a line break or has spaces around it. |
@@ -8257,7 +8258,25 @@ sent anywhere, there is no listener of its own, and a restart resets every count
       ]
     }
   ],
-  "sqlite": {"busy_returns": 0}
+  "sqlite": {"busy_returns": 0},
+  "gauges": {
+    "queues": {
+      "jobs": [{"kind": "card.due-reminder", "pending": 12, "running": 0, "overdue": 0, "oldest_due_seconds": 0}],
+      "jobs_truncated": false,
+      "app_effects": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0, "truncated": false},
+      "integration_events": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0, "truncated": false},
+      "integration_messages": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0, "truncated": false}
+    },
+    "turns": {"running": 2, "queued": 0},
+    "cli_turns": {"running": 1, "waiting": 0, "max_turns": 8, "max_turns_per_person": 3, "busiest_person": 1},
+    "streams": {"open": 9, "topics": 4, "refused": 0, "max_per_person": 16},
+    "browsers": {"running": 1, "max": 4},
+    "backup": {"health": "ok", "interval_seconds": 86400, "retry_window_seconds": 7200,
+      "last_success_age_seconds": 21600, "due_in_seconds": 68400, "last_duration_seconds": 90.5,
+      "last_bytes": 5242880, "last_added_bytes": 1048576, "worst_case_loss_seconds": 90090},
+    "host": {"samples": [{"at": "2026-12-20T09:29:45Z", "cpu_percent": 12.5, "mem_used_bytes": 4294967296,
+      "mem_total_bytes": 8589934592, "load1": 0.5}]}
+  }
 }
 ```
 
@@ -8290,6 +8309,54 @@ sent anywhere, there is no listener of its own, and a restart resets every count
   a write transaction: `BenchmarkTransactionPlain` and `BenchmarkTransactionCounted` in `internal/db`
   measure it, and `BenchmarkHandlerPlain` and `BenchmarkHandlerWrapped` in `internal/loadstats` measure
   the HTTP counting.
+- `gauges` is what the server holds at the moment of the read, each part read on its own and only from
+  what the server already keeps: nothing is sampled, stored or started for it, except that the first
+  read starts the host sampler (`internal/hostmetrics`), which the Capacity view and the apps' host
+  data source use too. A part that can't be read is `null` (`unavailable`) and never `0`; a figure that
+  is measured and zero is `0`. Every part is a count, a duration, a size or a time: no name, id, path,
+  kind of a person's work or content is in it, and the only labels are the scheduler's registered job
+  kinds. The route does the reads with a three second limit and answers the rest of the report whatever
+  a part does.
+  - `queues.jobs` has one entry per kind the server registered with the scheduler, sorted by kind
+    (a row of a kind this server doesn't know is not shown): `pending` and `running` jobs, `overdue`
+    (pending jobs whose time or next try has passed, and running jobs whose lease has ended) and
+    `oldest_due_seconds`, how long the oldest overdue one has waited, the scheduler's lease lag
+    (`0` with nothing overdue). The pending jobs are read, soonest due first, up to 10,000 through
+    the partial index `scheduled_jobs_pending_due`, so the read never walks the table; with more than
+    that `jobs_truncated` is `true` and the pending counts are the soonest 10,001 (a lower bound), the
+    overdue ones included first. `app_effects` (the apps' outbox), `integration_events` and
+    `integration_messages` have the same four figures for their one queue, from their `*_due` indexes
+    (`app_effects_due`, `integration_events_due`, `integration_messages_due`); a running row is
+    overdue when its lease ended. Each of the three is read with the same bound: its rows, soonest
+    next try first, up to 10,000 per state, so a longer queue is `truncated: true` and its counts are
+    a lower bound (10,001 at most per state). A timestamp that can't be read makes the whole `queues`
+    part `null`.
+  - `turns` is the conversations' per-conversation gate: `running` turns (and the changes that hold a
+    conversation alone) and `queued`, the ones waiting behind them.
+  - `cli_turns` is the CLI worker's occupancy against its caps, `max_turns` in all and
+    `max_turns_per_person` (8 and 3 on the server's own worker): `running` and `waiting` turns and
+    `busiest_person`, the most turns one person has running. It is `null` when the worker runs in
+    another process (`-cli-workers container`) or CLI workers are off, since the server then keeps no such
+    figure (the container mode's figures are a follow-up). `browsers` (`running` agent browsers against `max`, the `-browser-max` cap) is `null` the
+    same way and when the agent browser is off.
+  - `streams` is the live hub only (whiteboards, cursors, presence), not the conversations' own event
+    streams, which have their own cap and are not counted here yet: `open` streams across `topics`, `refused` since start (the
+    `too_many_streams` answers, which a restart resets) and the cap per person.
+  - `backup` is read from the nightly schedule's `status.json`, as the Updates and backups screen is:
+    `health` (`none` when no schedule has reported, `pending`, `ok`, `failing` or `late`),
+    `interval_seconds` (one day, since the schedule runs once a night) and `retry_window_seconds`
+    (retries times the retry interval), both `null` when no schedule has reported, `last_success_age_seconds`, `due_in_seconds` (negative once the
+    backup is late), and the last run's `last_duration_seconds`, `last_bytes` and `last_added_bytes`,
+    each `null` until the schedule has recorded it. **`worst_case_loss_seconds`** is the most work a
+    restore could lose if the server were lost right now, worked out on the server as
+    `due_by - last_success + last_duration`: what is written just after a backup starts is safe only
+    once the next one has succeeded, which the schedule promises by `due_by` (the next night plus the
+    retry window plus one hour), and the snapshot is of the moment the run began, so the last run's
+    duration is added (left out, a lower bound, when it is `null`). It is `null` before a first success.
+  - `host` is the host sampler's last hour, at most 240 samples 15 seconds apart: `cpu_percent`
+    (`null` for a sample with no earlier one to compare), memory used and total in bytes and the
+    one-minute load. `samples` is empty where the sampler can't read the host's memory, load and CPU
+    (not Linux) and `host` is `null` when it can read nothing at all, not even the data disk.
 
 ### `GET /api/workspaces/{workspace}/workspace-directory`
 
@@ -8836,7 +8903,7 @@ recorded then). Audited the same way, with `cleared` set.
 A workspace has two settings for the [adoption report](adoption.md): the smallest group the report shows as a
 number and the minutes one agent turn is taken to save. Both routes are for the workspace's admins, with a browser
 session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
-workspace_not_found` for someone outside the workspace. Replies are never cached. Nothing reads the settings yet.
+workspace_not_found` for someone outside the workspace. Replies are never cached. The [report](#post-apiworkspacesworkspaceadoptionreport) reads them.
 
 ### `GET /api/workspaces/{workspace}/adoption/settings`
 
@@ -8858,6 +8925,69 @@ It answers `200` with the saved settings and the next `version`. A request that 
 the current settings, keeps the version and records nothing. A change is audited as `adoption_settings_changed` in
 the same transaction, with the group size and whether minutes are set, never the minutes ([audit log](audit.md)); a
 refused request records nothing.
+
+## Adoption report
+
+### `POST /api/workspaces/{workspace}/adoption/report`
+
+How many of the workspace's people use the agent, and what they made, for the workspace and for each of its SCIM
+directory groups, in counts that name no one ([what is counted and what is never shown](adoption.md)). It is a `POST`
+and not a `GET` because every view is [audited](audit.md) and a `GET` writes nothing. For the workspace's admins,
+with a browser session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token,
+`404 workspace_not_found` for someone outside the workspace. The reply is never cached.
+
+Body `{"from": "2026-11-23", "to": "2026-12-21"}`: UTC days, both optional. `to` defaults to today and `from` to 29 days
+before `to`, so `{}` is the last 30 days. The range covers at most 92 days and starts no earlier than 400 days back;
+anything else is `400 adoption_range` with the parameters `max` and `retention`, and records nothing.
+
+The workspace's settings (the [smallest group and the minutes per turn](#adoption-settings)) and every figure are read
+in one snapshot, after the admin role is read again in that same transaction; the event is then recorded in a write
+transaction of its own, before the reply is sent, which checks the role once more. Nothing is returned to an admin who
+lost the role in between.
+
+```json
+{
+  "from": "2026-11-23",
+  "to": "2026-12-21",
+  "min_group": 5,
+  "suppressed": false,
+  "workspace": {
+    "usage": {
+      "members": {"status": "shown", "value": 42},
+      "agent_users": {"status": "shown", "value": 17},
+      "turns": {"status": "shown", "value": 604},
+      "input_tokens": {"status": "shown", "value": 1830000},
+      "output_tokens": {"status": "unreported", "value": null},
+      "estimate": {"basis": "estimate", "minutes_per_turn": 6, "turns": 604, "minutes": 3624, "at_least": false}
+    },
+    "created": {
+      "apps": {"total": {"status": "shown", "value": 9}, "by_agent": {"status": "shown", "value": 6}, "by_person": {"status": "shown", "value": 3}},
+      "cards": {"total": {"status": "shown", "value": 120}, "by_agent": {"status": "suppressed", "value": null}, "by_person": {"status": "suppressed", "value": null}}
+    },
+    "conversations": {
+      "total": {"status": "shown", "value": 211},
+      "manual": {"status": "shown", "value": 190},
+      "app": {"status": "shown", "value": 12},
+      "routine": {"status": "shown", "value": 9}
+    }
+  },
+  "groups": [
+    {"position": 1, "status": "shown", "name": "Support", "usage": {"members": {"status": "shown", "value": 12}, "...": "..."}, "created": {"apps": {"...": "..."}, "cards": {"...": "..."}}},
+    {"position": 2, "status": "suppressed", "name": null, "usage": null, "created": null}
+  ]
+}
+```
+
+`workspace` is `null` and `suppressed` is `true` when the workspace has fewer people than the smallest group, and
+`groups` is then an empty list. A group under the smallest size is listed with `status` `suppressed`, no name and no
+figures; a figure whose own count, or whose complement in its group, is under it is `{"status": "suppressed",
+"value": null}` and never a number or zero. `estimate` is present only when the admin set the minutes per turn and the
+turns are shown, and it always carries `basis: "estimate"`. A figure's `status` is `shown`, `suppressed` or, for token
+counts an engine did not report, `unreported`. `conversations` is a workspace figure only: there is no breakdown of
+conversations by group. The reply holds no user id, name, email, conversation id, title or document path.
+
+The view is audited as `adoption_report_viewed` with the number of days of the range and nothing else (never a date, a
+figure or a group); a refused request, including a bad range, records none.
 
 ## Legal holds
 
@@ -11906,7 +12036,7 @@ is the read-only preview in `internal/starterpacks` and the shape of its reply, 
 (`space`, `board`, `glossary`, `skill`, `app`), `parent` (the key of its space), its text in the chosen language
 (`name`, `title`, `description`, `body`, and `template` with `template_version` for an app), its `state`
 (`create`, `applied`, `removed`, `not_selected`, `name_in_use`, `skipped_exists`, `refused`), a `reason` when it is refused
-(`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `needs_item`, `write_refused`), `terms` (for a glossary, the terms dictation will use), `selected`, `needs` (the keys it
+(`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `needs_item`, `write_refused`), `starts_disabled` (for a skill, always true: it is made disabled), `terms` (for a glossary, the terms dictation will use), `selected`, `needs` (the keys it
 depends on) and `missing` (the ones of them that are neither selected nor applied).
 
 A preview is for a workspace admin only (`403 admin_only` for anyone else, checked again in the preview's read transaction) and writes
@@ -11920,7 +12050,7 @@ The reply also carries `digest`, a SHA-256 of the plan. Applying, which is a Go 
 the digest the admin saw and refuses a plan that changed since with `starter_pack_changed` (`409`, nothing written), except when every item the
 admin selected is by now applied. It makes the `create` spaces and boards and answers `StarterPackResult`: `pack_id`, `pack_version`, `locale`,
 the counts `created`, `applied_before`, `skipped` and `refused`, and `items` (`key`, `kind`, `state`: `created` or the plan's states, and `reason`).
-A skill or app item is refused with the reason `not_supported_yet`. A glossary is written to the space's `glossary.md` through the knowledge base
+An app item is refused with the reason `not_supported_yet`. A workspace skill is created after that transaction through the skills store (its admin check and `skill_created` event), disabled and with the origin `pack:<id>@<version>`, which the plan's item says with `starts_disabled`; its item is `created`, `skipped_exists` (a skill of that name exists in the workspace; never changed), or `refused` with `limit` and the code `too_many_skills` when the workspace is at its cap, `write_refused` or `write_failed`. A glossary is written to the space's `glossary.md` through the knowledge base
 after the transaction that made the spaces and boards, never over an existing file (the item is then `skipped_exists`) and subject to the upload
 secret scan and the storage quota; its item is `created` (with `secret_findings`, each a `kind` and a `line`, when the scan is on `warn` and found something), `adopted` (a crashed apply's own write, found again and recorded without writing; see
 [starter packs](starter-packs.md#applying-the-glossary)), `skipped_exists`, or `refused` with a `reason` (`not_writable`, `quota`, `workspace_closing`, `write_refused` or, for a failure the server did not expect, `write_failed`) and the error `code` where there is one. The admin role and the workspace's state are read again right before the write. One

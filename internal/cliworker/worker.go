@@ -61,6 +61,7 @@ type Worker struct {
 	terminalSerial       int
 	logins               map[loginKey]*Login
 	running              int
+	waiters              int
 	paused               bool
 	perUser              map[string]int
 	activeOpenCode       map[openCodeSlot]bool
@@ -540,6 +541,9 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 	for {
 		w.mu.Lock()
 		if err := ctx.Err(); err != nil {
+			if waiting {
+				w.waiters--
+			}
 			w.mu.Unlock()
 			return err
 		}
@@ -547,6 +551,9 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 		if w.running < w.cfg.MaxTurns && w.perUser[t.acct.id] < w.cfg.MaxTurnsPerUser &&
 			(!openCodeTurn || !w.activeOpenCode[key]) {
 			w.running++
+			if waiting {
+				w.waiters--
+			}
 			w.perUser[t.acct.id]++
 			if openCodeTurn {
 				if w.activeOpenCode == nil {
@@ -558,17 +565,42 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 			return nil
 		}
 		freed := w.freed
-		w.mu.Unlock()
-		if !waiting {
+		first := !waiting
+		if first {
+			w.waiters++
 			waiting = true
+		}
+		w.mu.Unlock()
+		if first {
 			t.emit(Event{Type: EventNotice, Text: "waiting for another turn to finish"})
 		}
 		select {
 		case <-freed:
 		case <-ctx.Done():
+			w.mu.Lock()
+			w.waiters--
+			w.mu.Unlock()
 			return ctx.Err()
 		}
 	}
+}
+
+type Occupancy struct {
+	Running       int
+	Waiting       int
+	MaxTurns      int
+	MaxPerUser    int
+	BusiestPerson int
+}
+
+func (w *Worker) Occupancy() Occupancy {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	busiest := 0
+	for _, n := range w.perUser {
+		busiest = max(busiest, n)
+	}
+	return Occupancy{Running: w.running, Waiting: w.waiters, MaxTurns: w.cfg.MaxTurns, MaxPerUser: w.cfg.MaxTurnsPerUser, BusiestPerson: busiest}
 }
 
 func (w *Worker) release(t *Turn) {

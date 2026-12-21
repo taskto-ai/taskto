@@ -33,6 +33,18 @@ type Service struct {
 	comps   Computers
 }
 
+func (s *Service) Occupancy() (running, limit int, ok bool) {
+	if s == nil {
+		return 0, 0, false
+	}
+	m, ok := s.b.(interface{ Occupancy() (int, int) })
+	if !ok {
+		return 0, 0, false
+	}
+	running, limit = m.Occupancy()
+	return running, limit, true
+}
+
 func New(b browser.Browsers, usable func(ctx context.Context, user int64) error, account func(ctx context.Context, user int64) (cliowner.Account, error)) *Service {
 	return &Service{b: b, usable: usable, account: account}
 }

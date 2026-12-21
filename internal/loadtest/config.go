@@ -38,8 +38,27 @@ func (c Config) Validate() error {
 	if c.Commit != "" && !commitPattern.MatchString(c.Commit) {
 		return errors.New("-commit: a lowercase hexadecimal commit id of 7 to 64 digits")
 	}
-	if _, err := ServerFlagNames(c.ServerFlags); err != nil {
+	names, err := ServerFlagNames(c.ServerFlags)
+	if err != nil {
 		return err
+	}
+	switch c.Scenario {
+	case "", ScenarioDocuments:
+		if c.DisposableHost {
+			return errors.New("-disposable-host is only for -scenario cli_caps")
+		}
+	case ScenarioCLICaps:
+		if len(c.Search.Rungs) > 0 {
+			return errors.New("-search is not for -scenario cli_caps")
+		}
+		if c.Chat.Enabled {
+			return errors.New("-chat is not for -scenario cli_caps: it starts a server of its own with its own agent runtime")
+		}
+		if err := c.validateCLICaps(names); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("-scenario: %s or %s", ScenarioDocuments, ScenarioCLICaps)
 	}
 	if err := c.validateChat(); err != nil {
 		return err

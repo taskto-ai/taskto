@@ -29,6 +29,62 @@ export type AdminRoutineList = {
   routines: AdminRoutine[]
 }
 
+export type AdoptionEstimate = {
+  basis: string
+  minutes_per_turn: number
+  turns: number
+  minutes: number
+  at_least: boolean
+}
+
+export type AdoptionFigure = {
+  status: string
+  value: number | null
+}
+
+export type AdoptionFigures = {
+  members: AdoptionFigure
+  agent_users: AdoptionFigure
+  turns: AdoptionFigure
+  input_tokens: AdoptionFigure
+  output_tokens: AdoptionFigure
+  estimate?: AdoptionEstimate
+}
+
+export type AdoptionMade = {
+  total: AdoptionFigure
+  by_agent: AdoptionFigure
+  by_person: AdoptionFigure
+}
+
+export type AdoptionMadeFigures = {
+  apps: AdoptionMade
+  cards: AdoptionMade
+}
+
+export type AdoptionOverviewFigures = {
+  usage: AdoptionFigures
+  created: AdoptionMadeFigures
+  conversations: AdoptionStarted
+}
+
+export type AdoptionOverviewGroup = {
+  position: number
+  status: string
+  name: string | null
+  usage: AdoptionFigures | null
+  created: AdoptionMadeFigures | null
+}
+
+export type AdoptionReport = {
+  from: string
+  to: string
+  min_group: number
+  suppressed: boolean
+  workspace: AdoptionOverviewFigures | null
+  groups: AdoptionOverviewGroup[]
+}
+
 export type AdoptionSettings = {
   min_group_size: number
   minutes_per_turn: number | null
@@ -39,6 +95,13 @@ export type AdoptionSettingsChanged = {
   error: string
   code: string
   current: AdoptionSettings
+}
+
+export type AdoptionStarted = {
+  total: AdoptionFigure
+  manual: AdoptionFigure
+  app: AdoptionFigure
+  routine: AdoptionFigure
 }
 
 export type AgentActivity = {
@@ -2020,11 +2083,37 @@ export type LoadReport = {
   classes: LoadstatsClasses
   routes: LoadstatsRoute[]
   sqlite: LoadstatsSQLite
+  gauges: LoadstatsGauges
+}
+
+export type LoadstatsBackup = {
+  health: string
+  interval_seconds: number | null
+  retry_window_seconds: number | null
+  last_success_age_seconds: number | null
+  due_in_seconds: number | null
+  last_duration_seconds: number | null
+  last_bytes: number | null
+  last_added_bytes: number | null
+  worst_case_loss_seconds: number | null
+}
+
+export type LoadstatsBrowsers = {
+  running: number
+  max: number
 }
 
 export type LoadstatsBucket = {
   up_to_millis: number | null
   count: number
+}
+
+export type LoadstatsCLITurns = {
+  running: number
+  waiting: number
+  max_turns: number
+  max_turns_per_person: number
+  busiest_person: number
 }
 
 export type LoadstatsClasses = {
@@ -2033,6 +2122,52 @@ export type LoadstatsClasses = {
   redirect: number
   client_error: number
   server_error: number
+}
+
+export type LoadstatsGauges = {
+  queues: LoadstatsQueues | null
+  turns: LoadstatsTurns | null
+  cli_turns: LoadstatsCLITurns | null
+  streams: LoadstatsStreams | null
+  browsers: LoadstatsBrowsers | null
+  backup: LoadstatsBackup | null
+  host: LoadstatsHost | null
+}
+
+export type LoadstatsHost = {
+  samples: LoadstatsHostSample[]
+}
+
+export type LoadstatsHostSample = {
+  at: string
+  cpu_percent: number | null
+  mem_used_bytes: number
+  mem_total_bytes: number
+  load1: number
+}
+
+export type LoadstatsJobQueue = {
+  kind: string
+  pending: number
+  running: number
+  overdue: number
+  oldest_due_seconds: number
+}
+
+export type LoadstatsQueue = {
+  pending: number
+  running: number
+  overdue: number
+  oldest_due_seconds: number
+  truncated: boolean
+}
+
+export type LoadstatsQueues = {
+  jobs: LoadstatsJobQueue[]
+  jobs_truncated: boolean
+  app_effects: LoadstatsQueue
+  integration_events: LoadstatsQueue
+  integration_messages: LoadstatsQueue
 }
 
 export type LoadstatsRoute = {
@@ -2045,6 +2180,18 @@ export type LoadstatsRoute = {
 
 export type LoadstatsSQLite = {
   busy_returns: number
+}
+
+export type LoadstatsStreams = {
+  open: number
+  topics: number
+  refused: number
+  max_per_person: number
+}
+
+export type LoadstatsTurns = {
+  running: number
+  queued: number
 }
 
 export type LocalmodelInfo = {
@@ -3086,6 +3233,7 @@ export type StarterpacksItem = {
   description?: string
   body?: string
   terms?: string[]
+  starts_disabled?: boolean
   template?: string
   template_version?: number
   state: string

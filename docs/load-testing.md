@@ -1,7 +1,10 @@
 # Load testing
 
-`taskto-load` measures a taskto server from outside. It drives the HTTP API only (no Go
-package of the server is imported, and the server never links it), starts a server of its
+`taskto-load` measures a taskto server from outside. It drives the HTTP API only: the
+load code imports no Go package of the server, and the server never links it. The one
+exception is the fake CLI of `-scenario cli_caps`, which runs in-process from the tool's own
+binary on unix, so `cmd/taskto-load` links `internal/cliworker` and what that needs, kept to an
+explicit list by a test in `cmd/taskto-load`. It starts a server of its
 own or targets one it is given, fills it with synthetic data, runs scenarios and writes a
 results file that anyone can repeat with `make load`.
 
@@ -40,12 +43,14 @@ make load LOAD_ARGS="-profile small -clients 1,8"   # LOAD_ARGS passes the tool'
 Flags (`taskto-load -h` lists them): `-profile`, `-seed`, `-clients` (default `1,8,32,128`),
 `-duration` (per level, default by profile), `-write-ratio` (default `0.2`), `-ready-timeout`,
 `-search`, `-large`, `-search-catchup`, `-out`, `-bin`, `-commit` (lowercase hexadecimal, 7 to 64 digits; anything else is refused),
-`-chat` with its `-chat-*` flags and `-agent-entry` (see Chat below),
+`-chat` with its `-chat-*` flags (see Chat below), `-agent-entry` (the built agent runtime, one flag for `-chat` and for `-scenario cli_caps`),
 `-webhook-events` (0 by default, which leaves the webhook backlog out; see Scenarios),
 `-webhook-send-timeout` (how long the sending may take, default twice the paced time plus five
 minutes) and `-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
 `-addr`, `-data-dir` and `-insecure-cookies` are the tool's and refused). The results record a
-server flag by its name only, never its value.
+server flag by its name only, never its value. `-scenario` picks `documents` (the default) or
+`cli_caps`, which takes `-disposable-host` and `-agent-entry` (see the scenario below) and starts a server
+of its own. It refuses `-url`, `-webhook-events`, `-search` and `-chat`.
 
 ### Targeting a server that is already running
 
@@ -90,6 +95,43 @@ for the level's duration, each a member of the plan's users. A client either wri
 Markdown document to a space it edits or reads one of the documents it can read, chosen at
 random, with `-write-ratio` writes. A document write takes the space's lock and makes a git
 commit, so this level measures how writes to the knowledge base and its database contend.
+
+**CLI turn caps** (acceptance test B3, `-scenario cli_caps`): 20 synthetic users connect a fake
+Claude Code account each, and every user starts 4 conversations. The first user's 4 turns start at
+once on an otherwise idle server, which exercises the cap of 3 turns per CLI account
+(`cliworker.Worker.acquire`); then the other 19 users' 76 turns start at once, which exercises the
+cap of 8 running turns on the server. The fake CLI is the tool's own binary run under the name
+`claude` (`internal/cliworker/clitest`, unix only, never linked into the server), sleeps 2.5 s per
+turn and records, in a directory of its own, how many fake turns were running when it started and
+how many of them were on the same account. The run passes when no more than 8 ran at once and no
+more than 3 on one account, when both caps were actually reached (a run that never queued proves
+nothing), and when every accepted turn completed. A turn ends as `completed` when its prompt
+comes back in an assistant message; as `failed` as soon as its conversation's `cli_turn` tool
+result is marked as an error (the server's own marker, read from the conversation's entries,
+never guessed from the text of a message, since a queued turn's "waiting for another turn to
+finish" notice is also an assistant message); and as `lost` when neither has happened after 3
+minutes. A `failed` turn fails the run with the code `turn_failed`, kept apart from the caps
+verdict, and a `lost` turn fails it too. A send the API refuses with a closed 4xx code is
+`refused`, with the code in `refused_codes`; any other send that is not accepted (a 5xx, a 4xx
+with no code, a network error) is `send_failed`, with its code in `send_failed_codes`, and fails
+the run with `send_failed`. After the run the gauge is checked: no gauge file at all, or a
+running file left behind by a killed turn (`gauge_stale`), fails it with the cause named.
+
+This scenario needs the agent runtime (Node and `agent/dist/index.js`, built with
+`pnpm --filter @taskto/agent build`) and starts the server with `-agent`, `-agent-entry` and
+`-cli-workers local-unsafe`. **Warning:** in `local-unsafe` every user's CLI runs as the server's
+own operating-system user and can read other users' CLI logins and the server's data, `server.key`
+included. The scenario therefore runs only when the tool is given `-disposable-host`, which says the
+machine is thrown away after the run; without it the tool prints a line saying the scenario is
+skipped and starts nothing. Neither the install nor the Compose files ever set `local-unsafe`. A
+host with passwordless `sudo` makes the server refuse to start agents; on a disposable host add
+`-server-flag=-unsafe-privileged-agents`, the development switch, only there. The profile needs at
+least 20 users (`small` or larger), and `-clients` and `-duration` are refused.
+
+```sh
+bin/load/taskto-load -bin bin/load/taskto -scenario cli_caps -disposable-host \
+  -agent-entry agent/dist/index.js -profile small
+```
 
 **Webhook backlog** (acceptance test D1, events; off unless `-webhook-events N` is given):
 the run makes one Stripe integration in the workspace with the fake provider's test key and a
@@ -327,6 +369,11 @@ The file is JSON, `format` 1:
   `sidecar_rss_peak_kib` and `busy_returns`), `streams` and `restarts`, with counts, durations and
   closed codes only (the fake model's counts are summed, never listed per turn). `setup_failure` is a closed code (`fake_model`, `provider`, `users`,
   `probe_conversation`).
+- `scenarios[].cli_caps` (the CLI caps scenario only): `users`, `turns`, `accepted`, `refused` and
+  `refused_codes`, `send_failed` and `send_failed_codes`, `completed`, `failed`, `lost`, `turn_ms`, `peak_running` and `peak_per_account`
+  as the fake CLIs saw them, and the caps they are held to (`max_running`, `max_per_account`). Its
+  level has `send` (the request that starts a turn) and `turn` (from the request to its answer) in
+  the same latency fields as above.
 - `isolation`: the probe's `attempts`, `denied`, `violations` and `unexpected`.
 
 The file has no free text: strings are closed codes, the profile name, the hardware block and

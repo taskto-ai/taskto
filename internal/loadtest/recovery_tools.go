@@ -263,7 +263,7 @@ func (r *recoveryRun) recoverFrom(ctx context.Context, label, snapshot string, b
 		return rec, fmt.Errorf("restore: %w", err)
 	}
 	step = time.Now()
-	srv, err := StartServerIn(ctx, r.cfg.Bin, dir, nil)
+	srv, err := StartServerIn(ctx, StartOptions{Bin: r.cfg.Bin}, dir)
 	if err != nil {
 		return rec, err
 	}

@@ -36,6 +36,8 @@ type Config struct {
 	ProbeTimeout         time.Duration
 	Out                  string
 	Commit               string
+	Scenario             string
+	DisposableHost       bool
 	AgentEntry           string
 	Chat                 ChatConfig
 	Search               SearchConfig
@@ -128,6 +130,19 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	serverFlags, pathPrefix := cfg.withChatFlags(cfg.serverFlags()), ""
+	if cfg.Scenario == ScenarioCLICaps {
+		if reason := cfg.cliCapsSkip(); reason != "" {
+			fmt.Fprintln(log, reason)
+			return nil, nil
+		}
+		fakes, cleanup, err := prepareFakeCLI()
+		if err != nil {
+			return nil, err
+		}
+		defer cleanup()
+		serverFlags, pathPrefix = cfg.cliCapsServerFlags(), fakes
+	}
 	if cfg.Chat.Enabled {
 		if err := cfg.chatPrerequisites(); err != nil {
 			return nil, err
@@ -141,7 +156,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	)
 	if cfg.URL == "" {
 		var err error
-		if server, err = StartServer(ctx, cfg.Bin, cfg.withChatFlags(cfg.serverFlags())); err != nil {
+		if server, err = StartServer(ctx, StartOptions{Bin: cfg.Bin, Flags: serverFlags, PathPrefix: pathPrefix}); err != nil {
 			var failed *StartError
 			if errors.As(err, &failed) {
 				results.Server.StartFailure = failed.Reason
@@ -154,7 +169,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 		defer server.Stop()
 		base, probe = server.Base, server.DataDir()
 		results.Server.Started = true
-		results.Server.AgentRuntime = cfg.Chat.Enabled
+		results.Server.AgentRuntime = cfg.Chat.Enabled || cfg.Scenario == ScenarioCLICaps
 		fmt.Fprintf(log, "started a server on %s\n", base)
 	}
 	admin, err := NewClient(base, cfg.URL != "")
@@ -173,7 +188,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	}
 	settings := []string(nil)
 	if server != nil {
-		settings = serverSettings(cfg.withChatFlags(cfg.serverFlags()))
+		settings = serverSettings(serverFlags)
 	}
 	results.Hardware = ReadHardware(probe, version, cfg.Commit, settings)
 	results.Hardware.HardwareOf = hardwareOfServer
@@ -204,13 +219,20 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	wg.Add(2)
 	go func() { defer wg.Done(); world.Probe.Run(runCtx) }()
 	go func() { defer wg.Done(); results.Server.RSSPeakKiB = samplePeakRSS(runCtx, server) }()
-	results.Scenarios = append(results.Scenarios, RunDocuments(ctx, world, cfg.Clients, cfg.Duration, cfg.WriteRatio, cfg.Seed))
+	var scenarioErr error
 	var backlog *EventsResult
-	if cfg.WebhookEvents > 0 && ctx.Err() == nil {
-		fmt.Fprintf(log, "webhook backlog: %d events through one integration at the route's limits\n", cfg.WebhookEvents)
-		scenario := RunWebhookBacklog(ctx, admin, workspace, cfg.webhookBacklog())
-		backlog = scenario.Events
+	if cfg.Scenario == ScenarioCLICaps {
+		var scenario ScenarioResult
+		scenario, scenarioErr = RunCLICaps(ctx, world, server.DataDir())
 		results.Scenarios = append(results.Scenarios, scenario)
+	} else {
+		results.Scenarios = append(results.Scenarios, RunDocuments(ctx, world, cfg.Clients, cfg.Duration, cfg.WriteRatio, cfg.Seed))
+		if cfg.WebhookEvents > 0 && ctx.Err() == nil {
+			fmt.Fprintf(log, "webhook backlog: %d events through one integration at the route's limits\n", cfg.WebhookEvents)
+			scenario := RunWebhookBacklog(ctx, admin, workspace, cfg.webhookBacklog())
+			backlog = scenario.Events
+			results.Scenarios = append(results.Scenarios, scenario)
+		}
 	}
 	var chat *ChatResult
 	if cfg.Chat.Enabled && ctx.Err() == nil {
@@ -239,7 +261,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := WriteResults(cfg.Out, results); err != nil {
 		return results, err
 	}
-	if err := errors.Join(results.Isolation.Err(), ctx.Err(), backlog.Err(), chat.Err(), search.Err()); err != nil {
+	if err := errors.Join(scenarioErr, results.Isolation.Err(), ctx.Err(), backlog.Err(), chat.Err(), search.Err()); err != nil {
 		return results, err
 	}
 	return results, nil
