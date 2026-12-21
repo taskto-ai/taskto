@@ -403,10 +403,17 @@ func TestRunAgainstTheRealServer(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "results.json")
 	results, err := Run(context.Background(), Config{
 		Profile: profile, Seed: 3, Bin: bin, Clients: []int{1, 4}, Duration: 400 * time.Millisecond,
-		WriteRatio: 0.5, ReadyTimeout: time.Minute, Out: out,
+		WriteRatio: 0.5, ReadyTimeout: time.Minute, Out: out, WebhookEvents: 250, WebhookInterval: 2 * time.Millisecond,
 	}, os.Stderr)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(results.Scenarios) != 2 || results.Scenarios[1].Name != "webhook_events" {
+		t.Fatalf("scenarios: %+v", results.Scenarios)
+	}
+	if events := results.Scenarios[1].Events; !events.ExactlyOnce || events.Stored != 250 || events.Accepted != 250 || events.NotAccepted != 0 ||
+		events.Failed != 0 || events.States["ignored"] != 250 || len(events.States) != 1 || !events.IntegrationGone {
+		t.Fatalf("webhook backlog: %+v", events)
 	}
 	if results.Isolation.Attempts == 0 || results.Isolation.Denied == 0 || results.Isolation.Violations != 0 || results.Isolation.Unexpected != 0 {
 		t.Fatalf("isolation: %+v", results.Isolation)
