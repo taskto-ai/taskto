@@ -9077,7 +9077,7 @@ resumes where it stopped. The request itself stays as a ledger row.
 ## Deleting a workspace
 
 The server's operator can ask to delete a whole workspace. A request **suspends** the workspace and records the date from
-which a purge may start; the purge itself is a later change. All routes are for the server's operator (an admin of the
+which a purge may start; [the purge](#the-purge-of-a-deleted-workspace) deletes it after that. All routes are for the server's operator (an admin of the
 setup workspace, as for the other server admin routes) with a browser session, not an access token, and the operator needs
 no membership in the workspace named in the path: they may request, read and cancel the deletion of any workspace on the
 server except the setup workspace. `403 operator_only` for anyone else, including an admin of that workspace and an
@@ -9109,8 +9109,11 @@ A reply is the request:
 ```json
 {"id": 2, "workspace_id": 7, "workspace_created_at": "2026-11-02T08:15:30.123Z", "state": "requested",
  "requested_at": "2026-12-20T09:00:00.000Z", "requested_by": {"id": 1, "name": "Ann"},
- "purge_after": "2027-01-19T09:00:00.000Z", "cancelled_at": null, "cancelled_by": null}
+ "purge_after": "2027-01-19T09:00:00.000Z", "cancelled_at": null, "cancelled_by": null,
+ "purge_blocked": null, "purge_checked_at": null}
 ```
+
+`purge_blocked` and `purge_checked_at` say what the purge waits for ([below](#the-purge-of-a-deleted-workspace)).
 
 `state` is `requested`, `cancelled`, `purging` or `purged`, with the same moves as [a shared space's](#deleting-a-shared-space),
 and the schema refuses the move to `purging` before `purge_after`. `purge_after` is the request time plus the grace period,
@@ -9143,6 +9146,40 @@ the cancel records who did. A legal hold doesn't stop a cancel.
 The errors of these routes: `workspace_suspended` (`403`), `workspace_deletion_not_found` (`404`), `workspace_deletion_pending`
 (`409`), `workspace_deletion_name` (`400`), `workspace_deletion_identity` (`409`), `workspace_deletion_held` (`409`),
 `workspace_deletion_setup` (`409`) and `workspace_deletion_purging` (`409`).
+
+### The purge of a deleted workspace
+
+After the grace period a scheduled server job (`workspace.purge`, armed for an operator of the setup workspace and kept when
+that operator leaves any workspace; a job with no operator to arm it for waits and logs it once) deletes the workspace. It
+checks the same gates as [a shared space's purge](#the-purge-of-a-deleted-shared-space), for the whole workspace:
+
+- **Not before `purge_after`.** An earlier pass changes nothing (the schema refuses the move to `purging` too).
+- **Only after a backup.** The request moves to `purging` only when the [backup schedule](install.md#backups)'s status says a
+  backup **started after `requested_at` and finished successfully**. With no schedule, an unreadable status, or no such backup,
+  `purge_blocked` is `no_backup_schedule`, `backup_unreadable` or `backup_pending`. This claim is the point of no return: from
+  then on a cancel answers `409 workspace_deletion_purging`.
+- **Never under a legal hold.** Any hold in force in the workspace (a space's or an audit range) keeps the purge from starting
+  and, checked again in every batch's own transaction, stops a running purge before its next batch (`purge_blocked`:
+  `legal_hold`). The request stays `purging` until the hold is released, then the purge resumes by itself. Holds of other
+  workspaces are ignored.
+- **Never the setup workspace.** A ledger row that names it, however it got there, is refused at the claim and in every batch
+  (`purge_blocked`: `setup_workspace`) and removes nothing.
+
+`purge_blocked` is one of `legal_hold`, `no_backup_schedule`, `backup_pending`, `backup_unreadable`, `files_not_removed`,
+`cleanups_pending`, `setup_workspace`, `purge_failed`, or `null` while nothing holds the purge back, and `purge_checked_at` is
+the time of the last pass. Both are only read: they are set by the job, never by a route. `purge_failed` means a pass failed
+for a reason none of the others names (the server's log has it); the job keeps trying, and the value goes when a pass goes on.
+The web app shows none of these reasons yet.
+
+The purge removes every shared and private space of the workspace through the shared-space purge (batches of rows, the
+conversations' working folders on a CLI worker, the space's git, LFS and upload files, set aside before the rows go and
+dropped after), then the workspace's directory, and then, in one transaction, records the audit event `workspace_purged`,
+moves the request to `purged` (with `purged_at`) and deletes the workspace row (only if no space of the workspace is left: one
+made by a request that was in flight when the deletion was requested is purged by the next pass first), whose cascade removes the rest of what the
+workspace owned: members' memberships (not their accounts), invitations, policies, integrations and their sealed secrets,
+budgets, prices, usage, SCIM and directory settings, the legal holds' ledger, the workspace's own audit retention window and the workspace's own audit events. The ledger
+row stays, `purged`. A crash or a failure in any step resumes: each batch is idempotent and the job tries again. Members'
+accounts, their sessions, other workspaces and the setup workspace's audit log (which holds the event) are untouched.
 
 ## Upload secret scanning
 

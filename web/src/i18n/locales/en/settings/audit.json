@@ -202,6 +202,7 @@
         "space_deleted": "Shared space deleted",
         "workspace_deletion_requested": "Workspace deletion requested",
         "workspace_deletion_cancelled": "Workspace deletion cancelled",
+        "workspace_purged": "Workspace deleted",
         "space_retention_changed": "Space retention changed",
         "audit_retention_changed": "Audit retention changed"
       },
@@ -380,7 +381,9 @@
         "role_withdrawn": "Admin roles withdrawn",
         "skipped_manual": "Manual memberships left alone",
         "members_added": "Members added",
-        "members_removed": "Members removed"
+        "members_removed": "Members removed",
+        "invites": "Invites deleted",
+        "integrations": "Integrations deleted"
       },
       "values": {
         "allow": "Allowed",

@@ -17,7 +17,7 @@ Every table has exactly one row below, under the class that says how its rows go
 - `account`: removed when the account is purged, by the schema's cascade from `users`.
 - `conversation`: removed with the conversation they belong to.
 - `space`: removed with the space they belong to. A private space goes with its owner's purge.
-- `workspace`: removed with the workspace, by the schema's cascade.
+- `workspace`: removed with the workspace, by the schema's cascade when the purge of a deleted workspace deletes its row.
 - `sweep`: removed by a retention sweep or an expiry, with a window.
 - `manual`: removed only by an operator or admin's own action.
 - `derived`: an index or queue that follows the content it was made from.
@@ -78,11 +78,14 @@ change.
 
 These are facts of the code today, kept here so a privacy notice does not promise more.
 
-1. **No code deletes a workspace yet.** The server's operator can ask for a workspace's deletion, which suspends it
-   ([API](api.md#deleting-a-workspace)), but the purge that removes it is a later change, so no route or command
-   deletes one; the cascades in the schema show what would go, and the `workspace` rows say so. The audit log's note
-   that events go with a deleted workspace ([audit.md](audit.md#retention)) is the schema's rule only. A shared space
-   is deleted only by the admin's request and the [purge](#space--removed-with-their-space) that follows it.
+1. **A workspace is deleted only by the operator's request and the purge that follows it.** The server's operator asks
+   ([API](api.md#deleting-a-workspace)), which suspends the workspace; after the grace period, a newer successful backup and
+   with no legal hold in force, the purge ([API](api.md#the-purge-of-a-deleted-workspace)) removes its spaces through the
+   shared-space purge, its directory, and then the workspace row, whose cascade removes the `workspace` rows below. The
+   setup workspace is never purged. The audit log's note that events go with a deleted workspace
+   ([audit.md](audit.md#retention)) holds: the workspace's own events go with it, and the purge records one event in the
+   setup workspace's log. A shared space is deleted by the admin's request and the [purge](#space--removed-with-their-space)
+   that follows it.
 2. **Agent usage is pruned on a schedule and when the next usage is recorded.** `agent_usage_daily` and
    `agent_usage_turns` rows older than 400 days are removed hourly in batches (`internal/usage/retain.go`,
    started by `cmd/taskto`), whether or not their person records anything more; recording still prunes that
@@ -356,7 +359,7 @@ What stays after the purge, on purpose, and why (a test walks every table with a
 
 ### `workspace` — removed with their workspace
 
-Settings and records of a workspace. No code deletes a workspace, so these go only by an admin's own change or by the schema's cascade.
+Settings and records of a workspace. They go by an admin's own change, or by the schema's cascade when the purge of a deleted workspace ([API](api.md#the-purge-of-a-deleted-workspace)) deletes the workspace row.
 
 | Table | Holds | Deletion path |
 |---|---|---|
@@ -389,7 +392,7 @@ Settings and records of a workspace. No code deletes a workspace, so these go on
 | `workspace_audit_retention` | a workspace's own window for its audit events, shorter than the server's (days, version, who and when) | `internal/auditretention/retention.go` sets and clears it, never deletes it (triggers refuse a replace and a delete); cascade from the workspace; the admin who changed it is cleared by the account purge. Schema: `internal/db/migrations/0359_workspace_audit_retention.sql`. |
 | `workspace_audit_retention_passes` | up to which version of a workspace's audit window a sweep ran to its end, to bound the first sweep under a new window; no personal data | `internal/retention/workspaces.go` raises it once an audit sweep ran to its end, never deletes it (triggers refuse a replace, a delete and a step back); cascade from the workspace. Schema: `internal/db/migrations/0359_workspace_audit_retention.sql`. |
 | `workspace_keys` | a workspace's shared tool keys, sealed | `internal/vault/shared.go` on an admin's delete; cascade from the workspace. Schema: `internal/db/migrations/0210_workspace_keys.sql`. |
-| `workspaces` | the workspace itself | no code deletes a workspace yet (searched for `DELETE FROM workspaces`; the operator's request is `workspace_deletions`, whose purge is a later change); only the schema's cascades describe what would go. Schema: `internal/db/migrations/0002_accounts.sql`. |
+| `workspaces` | the workspace itself | `internal/workspacedeletion/purge.go` deletes it in the transaction that records the purge, after the operator's request, the grace period, a newer successful backup and with no legal hold in force; never the setup workspace. Schema: `internal/db/migrations/0002_accounts.sql`. |
 
 ### `sweep` — removed by a sweep or an expiry
 
@@ -483,7 +486,7 @@ No personal data, or a counter that must never go back; the reason is in each ro
 | `schema_migrations` | the migrations applied, with checksums; no personal data | nothing deletes it. Schema: `internal/db/migrations/0001_instance.sql`. |
 | `space_generations` | the counter that gives each space a generation; no personal data | nothing deletes it (triggers forbid lowering it). Schema: `internal/db/migrations/0061_space_generation.sql`. |
 | `user_ids` | every user id ever issued, so an id is never given twice; no personal data | nothing deletes it. Schema: `internal/db/migrations/0050_account_deletion.sql`. |
-| `workspace_deletions` | the operator's requests to delete a whole workspace (the workspace by id and creation time, who asked, when, the date a purge may start, and its state: requested, then cancelled, or purging and purged); while one is requested or purging the workspace is suspended. It names the workspace without a foreign key, so the row outlives it; the operator who asked or cancelled is cleared by the account purge and nothing else of a person is in it | `internal/workspacedeletion/workspacedeletion.go` requests and cancels and never deletes; a trigger refuses a delete while the workspace exists. Schema: `internal/db/migrations/0358_workspace_deletions.sql`. |
+| `workspace_deletions` | the operator's requests to delete a whole workspace (the workspace by id and creation time, who asked, when, the date a purge may start, and its state: requested, then cancelled, or purging and purged, and what the purge waits for); while one is requested or purging the workspace is suspended. It names the workspace without a foreign key, so the row outlives it; the operator who asked or cancelled is cleared by the account purge and nothing else of a person is in it | `internal/workspacedeletion/workspacedeletion.go` requests and cancels and `internal/workspacedeletion/purge.go` moves it to purging and purged and records what the purge waits for (`purge_blocked`, migration 0360); nothing deletes it, and a trigger refuses a delete while the workspace exists. Schema: `internal/db/migrations/0358_workspace_deletions.sql`, `0360_workspace_purge.sql`. |
 
 ## Adding a table
 
