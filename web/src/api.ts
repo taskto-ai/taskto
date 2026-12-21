@@ -1680,6 +1680,8 @@ export const budgetsPath = (workspace: number) => `${ws(workspace)}/budgets`
 export type WorkspaceDirectoryDeletion = {
   state: SpaceDeletionState
   purge_after: string
+  purge_blocked: string | null
+  purge_checked_at: string | null
 }
 export type WorkspaceDirectoryEntry = {
   id: number
