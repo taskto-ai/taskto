@@ -270,7 +270,7 @@ func TestReleasingAHoldThatWouldLetEventsGoNeedsTheReceiptOfItsPreview(t *testin
 	}
 	var details string
 	if err := s.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'legal_hold_released'`).Scan(&details); err != nil ||
-		details != `{"audit_events":3,"deleted_records":0,"history_rows":0,"kind":"audit_range"}` {
+		details != `{"audit_events":3,"deleted_records":0,"history_rows":0,"kind":"audit_range","publication_copies":0}` {
 		t.Fatalf("details = %s, %v", details, err)
 	}
 	s.refused(s.alice.cookie, http.MethodPost, release, map[string]any{"password": fakePassword, "receipt": receipt}, http.StatusConflict, "legal_hold_released")

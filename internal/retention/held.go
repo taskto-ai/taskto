@@ -28,13 +28,21 @@ const (
 	auditReleased = `EXISTS (SELECT 1 FROM legal_hold_releases lr JOIN legal_holds lh ON lh.id = lr.hold_id
 		WHERE lr.ended_at IS NULL AND e.at >= lr.deleted_before AND ` + auditCovers + `)`
 
-	AuditEventHeld = `(EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND ` + auditCovers + `) OR ` + auditReleased + `)`
+	auditOwnEvent   = `e.target_type = 'legal_hold' AND lh.id = e.target_id AND lh.workspace_id = e.workspace_id`
+	auditOwnInForce = `(e.target_type = 'legal_hold' AND EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND ` + auditOwnEvent + `))`
+
+	AuditEventHeld = `(EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND ` + auditCovers + `) OR ` + auditReleased + ` OR ` + auditOwnInForce + `)`
 
 	AuditEventExempt = `(e.action = 'audit_retention_changed' OR e.action GLOB 'legal_hold_*')`
 
-	AuditEventInForce = `EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND ` + auditCovers + `)`
+	AuditEventInForce = `(EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND ` + auditCovers + `) OR ` + auditOwnInForce + `)`
 
-	AuditEventInForceExcept = `EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND lh.id <> ? AND ` + auditCovers + `)`
+	AuditEventInForceExcept = `EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.released_at IS NULL AND lh.id <> ? AND ((` + auditCovers + `) OR (` + auditOwnEvent + `)))`
+
+	AuditEventOfHold = `(e.target_type = 'legal_hold' AND e.target_id = ?)`
+
+	PublicationCopyHeld = `EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.kind = 'space' AND lh.released_at IS NULL
+		AND lh.workspace_id = p.workspace_id AND lh.space_id = p.space_id AND lh.space_generation = p.space_generation)`
 )
 
 func SpaceIsHeld(ctx context.Context, q Counter, spaceID, generation int64) (bool, error) {

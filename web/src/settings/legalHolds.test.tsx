@@ -51,7 +51,10 @@ const range = (extra: Partial<LegalHold> = {}) =>
 
 const preview = (counts: Partial<LegalHoldReleasePreview['receipt']['counts']> = {}): LegalHoldReleasePreview => ({
   hold_id: 7,
-  receipt: { counts: { audit_events: 0, deleted_records: 0, history_rows: 0, ...counts }, receipt: 'mac-1' },
+  receipt: {
+    counts: { audit_events: 0, deleted_records: 0, history_rows: 0, publication_copies: 0, ...counts },
+    receipt: 'mac-1',
+  },
 })
 
 function server(holds: LegalHold[], routes: Record<string, object> = {}) {
@@ -264,13 +267,16 @@ async function openRelease() {
 
 test('releasing shows what the cleanups may remove and sends the receipt with the password', async () => {
   const calls = server([hold()], {
-    [`POST ${BASE}/7/release-preview`]: { body: preview({ deleted_records: 3, history_rows: 1 }) },
+    [`POST ${BASE}/7/release-preview`]: {
+      body: preview({ deleted_records: 3, history_rows: 1, publication_copies: 2, audit_events: 1 }),
+    },
     [`POST ${BASE}/7/release`]: { body: hold({ released_at: '2026-12-21T10:00:00.000Z' }) },
   })
   const dialog = await openRelease()
   expect(await within(dialog).findByText('3 deleted records, with their history')).toBeTruthy()
   expect(within(dialog).getByText('1 record history row beyond the cap')).toBeTruthy()
-  expect(within(dialog).queryByText(/audit log event/)).toBeNull()
+  expect(within(dialog).getByText('2 copies of withdrawn publications, removed with the release')).toBeTruthy()
+  expect(within(dialog).getByText('1 audit log event older than the audit retention')).toBeTruthy()
   const confirm = within(dialog).getByRole('button', { name: 'Release hold' }) as HTMLButtonElement
   expect(confirm.disabled).toBe(true)
 
@@ -280,7 +286,10 @@ test('releasing shows what the cleanups may remove and sends the receipt with th
 
   await waitFor(() =>
     expect(posts(calls).find((c) => c.path.endsWith('/release'))?.body).toEqual({
-      receipt: { counts: { audit_events: 0, deleted_records: 3, history_rows: 1 }, receipt: 'mac-1' },
+      receipt: {
+        counts: { audit_events: 1, deleted_records: 3, history_rows: 1, publication_copies: 2 },
+        receipt: 'mac-1',
+      },
       password: 'secret',
       code: '',
     }),
@@ -301,6 +310,7 @@ test('a range release counts audit events, and a release that lets nothing go sa
   server([hold()], { [`POST ${BASE}/7/release-preview`]: { body: preview() } })
   const dialog = await openRelease()
   expect(await within(dialog).findByText('Releasing this hold lets no cleanup remove anything right now.')).toBeTruthy()
+  expect(within(dialog).queryByText(/audit log event/)).toBeNull()
 })
 
 test('when what would be removed has grown, the refusal is shown and the preview is counted again', async () => {

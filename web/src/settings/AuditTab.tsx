@@ -347,6 +347,7 @@ export const AUDIT_DETAILS = [
   'audit_events',
   'deleted_records',
   'history_rows',
+  'publication_copies',
   'month',
   'unlimited',
   'models',

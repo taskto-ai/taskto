@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/recordstore"
+	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -489,6 +490,9 @@ func mustAdmin(ctx context.Context, tx *sql.Tx, workspace, actor int64, otherwis
 	return nil
 }
 
+const dropUnheldSnapshot = `DELETE FROM publication_snapshots WHERE publication_id = ?
+	AND NOT EXISTS (SELECT 1 FROM publications p WHERE p.id = publication_snapshots.publication_id AND ` + retention.PublicationCopyHeld + `)`
+
 func (s *Service) revoke(ctx context.Context, tx *sql.Tx, actor, workspace int64, scope string, args ...any) error {
 	p, err := scan(tx.QueryRowContext(ctx, `UPDATE publications SET revoked_at = `+now+`, revoked_by = ?, token_sealed = NULL
 		WHERE workspace_id = ? AND revoked_at IS NULL AND `+scope+` RETURNING `+columns,
@@ -499,7 +503,7 @@ func (s *Service) revoke(ctx context.Context, tx *sql.Tx, actor, workspace int64
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM publication_snapshots WHERE publication_id = ?`, p.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, dropUnheldSnapshot, p.ID); err != nil {
 		return err
 	}
 	return s.record(ctx, tx, actor, audit.PublicationRevoked, p, workspace)

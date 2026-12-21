@@ -51,6 +51,8 @@
       "countRecords_other": "{count} deleted records, with their history",
       "countHistory_one": "{count} record history row beyond the cap",
       "countHistory_other": "{count} record history rows beyond the cap",
+      "countCopies_one": "{count} copy of a withdrawn publication, removed with the release",
+      "countCopies_other": "{count} copies of withdrawn publications, removed with the release",
       "countAudit_one": "{count} audit log event older than the audit retention",
       "countAudit_other": "{count} audit log events older than the audit retention",
       "spaceNoteTitle": "Under legal hold",

@@ -127,7 +127,9 @@ answer is the same `404 publication_not_found`. A valid workspace link instead a
 
 Withdrawing a link (`DELETE …/publications/{id}`, or an admin's `DELETE
 /api/workspaces/{workspace}/publications/{id}`) sets `revoked_at`, deletes the snapshot and the
-sealed link and keeps the row, so the audit log can still point at it. It takes effect at the
+sealed link and keeps the row, so the audit log can still point at it. In a shared space under a
+[legal hold](data-retention.md#legal-holds) the snapshot is kept, read by nothing, until the last
+hold on the space is released, and the release removes it. It takes effect at the
 next read. Seeing the link again (`GET …/publications/{id}`) is for the person who published it or a
 workspace admin, and is decided in the same read snapshot that opens the sealed copy, so a person
 demoted a moment before does not get it. A document can have one live link at a time; withdrawing it and publishing again makes

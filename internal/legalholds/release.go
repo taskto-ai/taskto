@@ -23,19 +23,23 @@ const (
 )
 
 type Counts struct {
-	AuditEvents    int64 `json:"audit_events"`
-	DeletedRecords int64 `json:"deleted_records"`
-	HistoryRows    int64 `json:"history_rows"`
+	AuditEvents       int64 `json:"audit_events"`
+	DeletedRecords    int64 `json:"deleted_records"`
+	HistoryRows       int64 `json:"history_rows"`
+	PublicationCopies int64 `json:"publication_copies"`
 }
 
-func (c Counts) Any() bool { return c.AuditEvents > 0 || c.DeletedRecords > 0 || c.HistoryRows > 0 }
+func (c Counts) Any() bool {
+	return c.AuditEvents > 0 || c.DeletedRecords > 0 || c.HistoryRows > 0 || c.PublicationCopies > 0
+}
 
 func (c Counts) Within(limit Counts) bool {
-	return c.AuditEvents <= limit.AuditEvents && c.DeletedRecords <= limit.DeletedRecords && c.HistoryRows <= limit.HistoryRows
+	return c.AuditEvents <= limit.AuditEvents && c.DeletedRecords <= limit.DeletedRecords && c.HistoryRows <= limit.HistoryRows &&
+		c.PublicationCopies <= limit.PublicationCopies
 }
 
 func (c Counts) valid() bool {
-	return c.AuditEvents >= 0 && c.DeletedRecords >= 0 && c.HistoryRows >= 0
+	return c.AuditEvents >= 0 && c.DeletedRecords >= 0 && c.HistoryRows >= 0 && c.PublicationCopies >= 0
 }
 
 type Receipt struct {
@@ -80,30 +84,55 @@ func (s *Service) Preview(ctx context.Context, workspace, actor, id int64) (Rele
 	return ReleasePreview{HoldID: id, Receipt: s.issue(actor, workspace, held, counts)}, nil
 }
 
+func (s *Service) auditEvents(ctx context.Context, q retention.Querier, workspace int64, h Hold, now time.Time) (int64, time.Time, error) {
+	cutoffs, err := s.auditCutoffs(ctx, q, workspace, now)
+	if err != nil {
+		return 0, time.Time{}, err
+	}
+	cutoff, ok := cutoffs.ForWorkspace(workspace)
+	if !ok {
+		return 0, time.Time{}, nil
+	}
+	var exempt, from any
+	if server, on := cutoffs.ServerCutoff(); on {
+		exempt = retention.Stamp(server)
+	}
+	if h.Kind == KindAuditRange {
+		from = *h.From
+	}
+	var n int64
+	err = q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events e
+		WHERE e.workspace_id = ? AND e.at < ? AND (NOT `+retention.AuditEventExempt+` OR e.at < ?)
+		AND ((? IS NOT NULL AND e.at >= ? AND (? IS NULL OR e.at < ?)) OR `+retention.AuditEventOfHold+`)
+		AND NOT `+retention.AuditEventInForceExcept,
+		workspace, retention.Stamp(cutoff), exempt, from, from, h.To, h.To, h.ID, h.ID).Scan(&n)
+	return n, cutoff, err
+}
+
+const keptPublicationCopies = `SELECT n.publication_id FROM publication_snapshots n JOIN publications p ON p.id = n.publication_id
+	WHERE p.workspace_id = ? AND p.space_id = ? AND p.space_generation = ? AND p.revoked_at IS NOT NULL`
+
+const dropKeptPublicationCopies = `DELETE FROM publication_snapshots WHERE publication_id IN (` + keptPublicationCopies + `
+	AND NOT ` + retention.PublicationCopyHeld + `)`
+
 func (s *Service) counts(ctx context.Context, q retention.Querier, workspace int64, h Hold, now time.Time) (Counts, time.Time, error) {
+	events, auditCutoff, err := s.auditEvents(ctx, q, workspace, h, now)
+	if err != nil {
+		return Counts{}, time.Time{}, err
+	}
 	switch h.Kind {
 	case KindAuditRange:
-		cutoffs, err := s.auditCutoffs(ctx, q, workspace, now)
+		return Counts{AuditEvents: events}, auditCutoff, nil
+	case KindSpace:
+		out := Counts{AuditEvents: events}
+		err := q.QueryRowContext(ctx, `SELECT count(*) FROM (`+keptPublicationCopies+`
+			AND NOT EXISTS (SELECT 1 FROM legal_holds lh WHERE lh.kind = 'space' AND lh.released_at IS NULL AND lh.id <> ?
+				AND lh.workspace_id = p.workspace_id AND lh.space_id = p.space_id AND lh.space_generation = p.space_generation))`,
+			workspace, *h.SpaceID, *h.SpaceGeneration, h.ID).Scan(&out.PublicationCopies)
 		if err != nil {
 			return Counts{}, time.Time{}, err
 		}
-		cutoff, ok := cutoffs.ForWorkspace(workspace)
-		if !ok {
-			return Counts{}, time.Time{}, nil
-		}
-		var exempt any
-		if server, on := cutoffs.ServerCutoff(); on {
-			exempt = retention.Stamp(server)
-		}
-		var n int64
-		err = q.QueryRowContext(ctx, `SELECT count(*) FROM audit_events e
-			WHERE e.workspace_id = ? AND e.at >= ? AND (? IS NULL OR e.at < ?) AND e.at < ?
-			AND (NOT `+retention.AuditEventExempt+` OR e.at < ?) AND NOT `+retention.AuditEventInForceExcept,
-			workspace, *h.From, h.To, h.To, retention.Stamp(cutoff), exempt, h.ID).Scan(&n)
-		return Counts{AuditEvents: n}, cutoff, err
-	case KindSpace:
-		var out Counts
-		err := q.QueryRowContext(ctx, `SELECT count(*) FROM record_history hh
+		err = q.QueryRowContext(ctx, `SELECT count(*) FROM record_history hh
 			JOIN records r ON r.id = hh.record_id JOIN record_collections c ON c.id = hh.collection_id
 			WHERE c.space_id = ? AND c.space_generation = ? AND r.version > ? AND hh.version <= r.version - ?
 			AND NOT `+retention.SpaceRecordInForceExcept,
@@ -164,6 +193,14 @@ func (s *Service) cutoff(ctx context.Context, q retention.Querier, workspace int
 	return at, ok, nil
 }
 
+func dropPublicationCopies(ctx context.Context, tx *sql.Tx, workspace int64, h Hold) error {
+	if h.Kind != KindSpace {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, dropKeptPublicationCopies, workspace, *h.SpaceID, *h.SpaceGeneration)
+	return err
+}
+
 func (s *Service) recordRelease(ctx context.Context, tx *sql.Tx, workspace, id int64, asOf string, cutoff time.Time) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO legal_hold_releases (hold_id, workspace_id, as_of, deleted_before) VALUES (?, ?, ?, ?)`,
 		id, workspace, asOf, retention.Stamp(cutoff))
@@ -179,6 +216,7 @@ func (s *Service) mac(actor, workspace int64, h Hold, c Counts) []byte {
 	for _, field := range []string{
 		strconv.FormatInt(actor, 10), strconv.FormatInt(workspace, 10), strconv.FormatInt(h.ID, 10), h.Kind, h.PlacedAt, generation, "in_force",
 		strconv.FormatInt(c.AuditEvents, 10), strconv.FormatInt(c.DeletedRecords, 10), strconv.FormatInt(c.HistoryRows, 10),
+		strconv.FormatInt(c.PublicationCopies, 10),
 	} {
 		msg = binary.AppendUvarint(msg, uint64(len(field)))
 		msg = append(msg, field...)
@@ -204,5 +242,5 @@ func (s *Service) receiptHolds(actor, workspace int64, h Hold, r *Receipt, curre
 func confirmationRequired(c Counts) error {
 	return apierr.New(http.StatusConflict, apierr.CodeLegalHoldReleaseConfirmationRequired,
 		"releasing this legal hold lets the next sweeps remove records, so it needs the preview first",
-		apierr.Params{"audit_events": c.AuditEvents, "deleted_records": c.DeletedRecords, "history_rows": c.HistoryRows})
+		apierr.Params{"audit_events": c.AuditEvents, "deleted_records": c.DeletedRecords, "history_rows": c.HistoryRows, "publication_copies": c.PublicationCopies})
 }

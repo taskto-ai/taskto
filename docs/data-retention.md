@@ -144,7 +144,10 @@ places it on a shared space (by id and generation) or on a range of the workspac
   its files and the bytes of its unversioned files, because an admin's removal of old versions, a change that makes a
   versioned file unversioned, and the deletion of an unversioned file or of a folder holding one are refused
   (`legal_hold_in_force`, `409`), as is erasing a record collection's field; and the space itself, because a request
-  to delete it is refused and a purge that is under way stops before its next batch.
+  to delete it is refused and a purge that is under way stops before its next batch. It also keeps the copy of what a
+  withdrawn publication of the space showed: withdrawing still ends the page at once, but the stored copy (the
+  `publication_snapshots` row: the text, files and assets as published) stays until the last hold on the space is
+  released, and that release removes it in its own transaction, counted by its receipt.
 - **A held audit range keeps:** the workspace's events inside the range, past the audit retention. Events with no
   workspace are never held.
 - **What it refuses is deletion that can't be undone.** Edits, soft deletes, moves, restores, archiving a space, and
@@ -161,12 +164,17 @@ places it on a shared space (by id and generation) or on a range of the workspac
     stay), so the purge's `account_purged` event counts the held spaces it rewrote, `held_spaces_rewritten`, in the
     workspace of each, a workspace the person had left getting only that count ([audit.md](audit.md)).
   - **What's listed as not held below:** the outbox's effects and operations, unfinished uploads, notifications,
-    integration events and messages, skills, the copy of a publication's text (a revoke deletes it), the search
-    index, and the usage counters.
+    integration events and messages, skills, the copy of a live publication that its publisher updates (an update
+    still replaces it), the search index, and the usage counters.
   - **The operator.** A hold guards against the product's own deletion. Whoever controls the host, the database or
     the data directory can still change them.
-- **A hold's own record** is the `legal_holds` row, which nothing deletes. Its placement and release are audit events
-  like any other and age out with the audit retention unless a held range covers them.
+- **A hold's own record** is the `legal_holds` row, which nothing deletes, and its own audit events: every event whose
+  target is the hold (today `legal_hold_placed`; a preview records none) is kept past the audit retention while the hold
+  is in force. Once it is released, its events, `legal_hold_released` included, follow the server's audit retention like
+  any other `legal_hold_*` event, unless a held range covers them.
+- **Nobody is told.** TaskTo does not notify the people whose content a hold covers. Whether and how to tell them is
+  the operator's call, made outside the product
+  ([what the operator is responsible for](install.md#what-the-operator-is-responsible-for)).
 
 ## Legal holds
 
@@ -178,8 +186,13 @@ fragments in `internal/retention/held.go`, which every sweep below uses, never a
   space that later gets the same id back inherits nothing. The apps' and the record store's deleted-record sweep
   (and the counts a receipt uses), the record history cap and the photo files of a held space's records skip it.
 - `retention.AuditEventHeld` is true for an event inside the half-open range `[from, to)` (the start included,
-  the end excluded, an open end meaning to the present) of a hold of the event's workspace. The audit sweep and its
-  count skip it; an event with no workspace is never held.
+  the end excluded, an open end meaning to the present) of a hold of the event's workspace, and for an event whose
+  target is a hold in force of its own workspace (the hold's own record). The audit sweep and its counts skip it; an
+  event with no workspace is never held.
+- `retention.PublicationCopyHeld` is true for a publication of a space held by its id and `Generation`: a withdraw
+  (`internal/publish/store.go`) keeps its `publication_snapshots` row then, and the release of the last hold on the
+  space deletes the kept copies in the release's own transaction, after the receipt check, so what it removes is
+  exactly what the receipt counted (`publication_copies`); a hold still in force on the space keeps them.
 - `retention.SpaceIsHeld` asks the same for one space: the orphan sweep of app files and the erasure of a record
   collection's field (`legal_hold_in_force`, `409`) ask it.
 
@@ -190,7 +203,9 @@ and writes a `legal_hold_releases` row with the time before which what the hold 
 minus the window then in force, which for a space is its effective cutoff, the very one the deleted-record sweep cuts at (`retention.Cutoffs.ForSpace`: the shorter of the server's and the space's window, a window's pending first pass cut at the moment it was confirmed), so what the receipt counts, the bound and the first sweep agree. `retention.SpaceRecordHeld` and
 `retention.AuditEventHeld` also hold what such a row still bounds, until the audit sweep or the deleted-record
 sweep (`retention.EndReleases`, which the space-window pass ends as the server's does) has run to its end and sets `ended_at`; the first sweep thus removes at most what the
-receipt counted, a sweep that stopped before its end resumes with the same bound, and the next one takes the rest. The
+receipt counted, a sweep that stopped before its end resumes with the same bound, and the next one takes the rest. A
+released hold's own events are not bounded by its row: the preview counts the ones older than the retention, and the
+next audit sweep takes them by the window. The
 orphan sweep of photo files and the cap on a record's history are not bounded by it: the first reads the disk, the
 second runs only when a record is written. A preview counts against the holds still in force only, never against
 another hold's pending bound: that bound ends with the first sweep after it, so counting what it shields could undercount what the next
@@ -353,8 +368,8 @@ What stays after the purge, on purpose, and why (a test walks every table with a
 | `integration_spaces` | which spaces an integration may be used in (allower cleared with the account) | `internal/integrations/store.go`; cascade from the space and the integration. Schema: `internal/db/migrations/0047_integrations.sql`. |
 | `publication_domains` | custom domains of a published page | `internal/publish/domain.go`; cascade from the publication. Schema: `internal/db/migrations/0261_publication_options.sql`. |
 | `publication_form_notices` | rate marks of a published form's notices | `internal/publish/form.go`; cascade from the publication. Schema: `internal/db/migrations/0118_public_form_daily_cap.sql`. |
-| `publication_snapshots` | the text, files and assets of a published page | `internal/publish/store.go` when withdrawn; cascade from the publication. Schema: `internal/db/migrations/0080_publications.sql`. |
-| `publications` | published links (token hashed and sealed, publisher cleared with the account) | cascade from the space; a withdrawn one keeps its row with `revoked_at` and loses its snapshot (`internal/publish/store.go`). Schema: `internal/db/migrations/0080_publications.sql`. |
+| `publication_snapshots` | the text, files and assets of a published page | `internal/publish/store.go` when withdrawn, except in a space under a [legal hold](#legal-holds), where the release of the last hold deletes it (`internal/legalholds/release.go`); cascade from the publication. Schema: `internal/db/migrations/0080_publications.sql`. |
+| `publications` | published links (token hashed and sealed, publisher cleared with the account) | cascade from the space; a withdrawn one keeps its row with `revoked_at` and loses its snapshot (`internal/publish/store.go`), kept until the release in a held space. Schema: `internal/db/migrations/0080_publications.sql`. |
 | `record_collection_history` | history of a collection's declaration (actor cleared) | cascade from the collection. Schema: `internal/db/migrations/0146_record_collections.sql`. |
 | `record_collections` | record-store collections (creator cleared) | cascade from the space and the app. Schema: `internal/db/migrations/0146_record_collections.sql`. |
 | `search_embedding_consent` | a space's consent to send text to an embeddings endpoint (giver cleared) | `internal/search/embed.go`; cascade from the space and the provider account. Schema: `internal/db/migrations/0007_search.sql`. |
@@ -416,7 +431,7 @@ Rows with a window. The window and the file that applies it are in each row.
 | `agent_usage_turns` | ids of turns already counted, so a turn counts once | `internal/usage/retain.go` `Sweep`, same schedule and window as `agent_usage_daily`; cascades with the account. |
 | `app_effects` | the outbox of an app's effects (payload, result) | `internal/apps/outbox.go` `purge`: done effects after 30 days, any after 90; a purged person's pending and running effects in `internal/accountdeletion/accountdeletion.go`. |
 | `app_operations` | the receipts of record operations, which make a retried write safe | `internal/apps/outbox.go` `purge`, 30 days and no effect still hangs on it. |
-| `audit_events` | the audit log: who did what to what, with the client address | `internal/audit/audit.go` `Sweep` by the retention (365 days by default, `off` allowed, or the shorter window of its workspace, `workspace_audit_retention`; events inside an in-force audit-range [legal hold](#legal-holds) of their workspace are skipped); `internal/audit/erase.go` clears the actor and the address of a purged account; cascade from the workspace. |
+| `audit_events` | the audit log: who did what to what, with the client address | `internal/audit/audit.go` `Sweep` by the retention (365 days by default, `off` allowed, or the shorter window of its workspace, `workspace_audit_retention`; events inside an in-force audit-range [legal hold](#legal-holds) of their workspace, and a hold's own events while it is in force, are skipped); `internal/audit/erase.go` clears the actor and the address of a purged account; cascade from the workspace. |
 | `email_deliveries` | the send state of each notification email | `internal/notifications/push.go` `purge`, 7 days; cascade from the notification. |
 | `integration_event_notices` | a notice owed to admins about a failed event | `internal/integrations/events.go` `sendEventNotices` removes a notice once it is sent; cascade from the event. |
 | `integration_events` | webhook events from payment providers (no raw body kept) | `internal/integrations/events.go` `purgeEvents`: applied or ignored after 30 days, failed after 90; cascade from the integration. |

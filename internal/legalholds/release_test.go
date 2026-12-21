@@ -118,7 +118,7 @@ func TestAReleaseThatWouldLetAuditEventsGoNeedsAPreviewReceipt(t *testing.T) {
 	}
 	var details string
 	if err := w.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'legal_hold_released'`).Scan(&details); err != nil ||
-		details != `{"audit_events":3,"deleted_records":0,"history_rows":0,"kind":"audit_range"}` {
+		details != `{"audit_events":3,"deleted_records":0,"history_rows":0,"kind":"audit_range","publication_copies":0}` {
 		t.Fatalf("details = %s, %v", details, err)
 	}
 	if strings.Contains(details, "Case") {

@@ -2089,6 +2089,7 @@ export type LegalholdsCounts = {
   audit_events: number
   deleted_records: number
   history_rows: number
+  publication_copies: number
 }
 
 export type LegalholdsPerson = {

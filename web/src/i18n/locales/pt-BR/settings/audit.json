@@ -330,6 +330,7 @@
         "audit_events": "Eventos de auditoria liberados",
         "deleted_records": "Registros excluídos liberados",
         "history_rows": "Linhas de histórico liberadas",
+        "publication_copies": "Cópias de publicações retiradas removidas",
         "month": "Mês",
         "unlimited": "Isento do limite padrão",
         "freed_bytes": "Bytes liberados",

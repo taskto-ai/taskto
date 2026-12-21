@@ -2687,7 +2687,8 @@ a removal while the update ran ends the link and the update is refused.
 
 ### `DELETE /api/workspaces/{workspace}/spaces/{space}/publications/{id}`
 
-Write access: any writer of the space, not only the publisher, and for a form not only someone who can view its app, so that a link can always be shut. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once.
+Write access: any writer of the space, not only the publisher, and for a form not only someone who can view its app, so that a link can always be shut. Withdraws the link and deletes its snapshot: `204`, then the link is `404` at once. In a space under a
+[legal hold](#legal-holds) in force the snapshot is kept, read by nothing, until the last hold on the space is released.
 It works while public links are off.
 
 ### `GET /api/workspaces/{workspace}/publications`
@@ -2703,7 +2704,7 @@ A form whose app the admin can't view (the admin isn't in the space, or has no r
 
 Admins. Withdraws any live publication of a shared space of the workspace: `204`; `404
 publication_not_found` for another workspace's, a private space's or a withdrawn one. The role is
-checked again in the transaction.
+checked again in the transaction. As above, a held space keeps the snapshot until its last hold is released.
 
 ### `GET /api/public/p/{token}`
 
@@ -9161,7 +9162,10 @@ id and its generation (the number no space has twice, so a later space that gets
 of the workspace's audit log. It grants no access and shows nothing to anyone who couldn't see it before. The server's
 sweeps skip what an in-force hold covers ([data retention](data-retention.md#legal-holds)): the audit log's sweep, the
 deleted-record sweeps of apps and the record store with their counts, the record history cap and the orphan sweep of
-apps' photo files. Erasing a record collection's field in a held space is refused with `409 legal_hold_in_force`, and
+apps' photo files. While a hold is in force, the audit sweep also keeps the hold's own events (those whose target is the
+hold), and withdrawing a publication of a held space ends the link at once but keeps its stored copy until the release
+(see [`DELETE …/publications/{id}`](#delete-apiworkspacesworkspacespacesspacepublicationsid)). The server notifies
+nobody whose content a hold covers; that is the operator's call. Erasing a record collection's field in a held space is refused with `409 legal_hold_in_force`, and
 the knowledge base refuses what would destroy a held space's history or an unversioned file's bytes (see [Legal holds
 and the knowledge base](#legal-holds-and-the-knowledge-base)), and so does [a request to delete a shared space](#deleting-a-shared-space). Every route is for the workspace's admins, with a
 browser session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
@@ -9231,7 +9235,7 @@ those counts needs; nothing is written. Admins only, a browser session only (the
 here). Answers `200`:
 
 ```json
-{"hold_id": 7, "receipt": {"counts": {"audit_events": 120, "deleted_records": 0, "history_rows": 0}, "receipt": "9f2c…"}}
+{"hold_id": 7, "receipt": {"counts": {"audit_events": 120, "deleted_records": 0, "history_rows": 0, "publication_copies": 0}, "receipt": "9f2c…"}}
 ```
 
 The counts are what the hold keeps now and no other hold in force keeps, as the sweeps would take it under the retention
@@ -9239,12 +9243,15 @@ in force (a space's own shorter window counts for a space). Another hold's pendi
 subtracted, since it ends with the first sweep after it, so a release is never undercounted. A server with no
 server key answers `503` `legal_hold_release_unavailable`:
 
-- `audit_events`, for a hold on a range: events in the range older than the audit retention, not covered by another hold
-  in force.
+- `audit_events`: for a hold on a range, events in the range older than the audit retention; for any hold, its own
+  events (whose target is the hold) older than the server's audit retention, which the hold kept; each counted once,
+  not covered by another hold in force.
 - `deleted_records`, for a hold on a space: records of the space deleted before the deleted-record retention, apps' and
   the record store's, not covered by another hold in force.
 - `history_rows`, for a hold on a space: record history rows beyond the cap (500 versions) that the next write of their
   record would remove. The orphan sweep of photo files reads the disk, not the database, and is not counted.
+- `publication_copies`, for a hold on a space: the stored copies of the space's withdrawn publications that the hold
+  kept and no other hold in force keeps. Unlike the others, they are removed by the release itself.
 
 `404` `legal_hold_not_found` for a hold that isn't this workspace's, `409` `legal_hold_released` for one released
 already. The receipt is a keyed MAC of a purpose of its own (no other receipt works here, and this one works nowhere
@@ -9266,9 +9273,11 @@ The first sweep after a release is bounded like the first sweep after a shorter 
 release's moment minus the window that applied then. Until a sweep of its kind (the audit log's, or the deleted-record
 sweep) has run to its end, what the hold covered and is newer than that stays held, so the first sweep removes at most
 what the receipt counted. The next sweep takes the rest by the window alone. A sweep that stops before its end, as at a
-restart, resumes with the same bound. When the retention is off, nothing is removable and no bound is written.
+restart, resumes with the same bound. When the retention is off, nothing is removable and no bound is written. The
+release of the last hold in force on a space deletes, in its own transaction, the copies of the space's withdrawn
+publications that the holds kept, which are what `publication_copies` counted.
 
-Audited as `legal_hold_released` in the same transaction, with the kind and the three counts and never the label
+Audited as `legal_hold_released` in the same transaction, with the kind and the four counts and never the label
 ([audit log](audit.md)); a refused release records nothing.
 
 ## Space retention
