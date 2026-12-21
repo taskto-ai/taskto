@@ -38,6 +38,14 @@ const (
 	CodeErrorRate          = "error_rate_exceeded"
 	CodeP99NotMeasured     = "p99_not_measured"
 	CodeP99Exceeded        = "p99_exceeded"
+
+	CodeRecoveryNotRun       = "recovery_not_run"
+	CodeRecoveryFailed       = "recovery_failed"
+	CodeRecoveryNoHardware   = "recovery_hardware_missing"
+	CodeRecoveryDataTooSmall = "recovery_data_too_small"
+	CodeRecoveryBackupSlow   = "recovery_backup_slow"
+	CodeRecoveryRestoreSlow  = "recovery_restore_slow"
+	CodeRecoveryHealthySlow  = "recovery_healthy_slow"
 )
 
 type Limits struct {
@@ -48,6 +56,14 @@ type Limits struct {
 	RequiredRestarts  []string         `json:"required_restarts"`
 	MaxErrorRate      *float64         `json:"max_error_rate"`
 	MaxP99US          map[string]int64 `json:"max_p99_us"`
+	Recovery          *RecoveryLimits  `json:"recovery,omitempty"`
+}
+
+type RecoveryLimits struct {
+	MinDataBytes int64 `json:"min_data_bytes"`
+	MaxBackupMS  int64 `json:"max_backup_ms"`
+	MaxRestoreMS int64 `json:"max_restore_ms"`
+	MaxHealthyMS int64 `json:"max_healthy_ms"`
 }
 
 type Violation struct {
@@ -76,6 +92,9 @@ func (l Limits) Validate() error {
 		return fmt.Errorf("%w: required_restarts lists term, kill or both", ErrLimitsInvalid)
 	case len(l.MaxP99US) == 0:
 		return fmt.Errorf("%w: max_p99_us is empty", ErrLimitsInvalid)
+	}
+	if r := l.Recovery; r != nil && (r.MinDataBytes <= 0 || r.MaxBackupMS <= 0 || r.MaxRestoreMS <= 0 || r.MaxHealthyMS <= 0) {
+		return fmt.Errorf("%w: recovery needs positive min_data_bytes, max_backup_ms, max_restore_ms and max_healthy_ms", ErrLimitsInvalid)
 	}
 	for key, bound := range l.MaxP99US {
 		if scenario, op, ok := strings.Cut(key, "/"); !ok || scenario == "" || op == "" || bound <= 0 {
@@ -334,4 +353,48 @@ func (c *limitCheck) p99(byName map[string]ScenarioResult, limits Limits) {
 			c.add(CodeP99Exceeded, key)
 		}
 	}
+}
+
+func ReadRecoveryResults(path string) (*RecoveryResults, error) {
+	raw, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		return nil, err
+	}
+	var results RecoveryResults
+	if err := json.Unmarshal(raw, &results); err != nil {
+		return nil, fmt.Errorf("the recovery results file is not valid JSON: %w", err)
+	}
+	return &results, nil
+}
+
+func CheckRecoveryLimits(results *RecoveryResults, limits Limits) []Violation {
+	c := &limitCheck{seen: map[string]bool{}}
+	if err := limits.Validate(); err != nil || limits.Recovery == nil {
+		c.add(CodeLimitsInvalid, "")
+		return c.found
+	}
+	if results == nil || results.Format != RecoveryFormat || results.Skipped != "" || results.Backup == nil || results.Restore == nil || results.Data == nil {
+		c.add(CodeRecoveryNotRun, "")
+		return c.found
+	}
+	for _, failure := range results.Failures {
+		c.add(CodeRecoveryFailed, failure)
+	}
+	want := limits.Recovery
+	if results.Hardware == nil || results.Hardware.CPU == "" || results.Hardware.CPUs == 0 {
+		c.add(CodeRecoveryNoHardware, "")
+	}
+	if results.Data.Bytes < want.MinDataBytes || results.Data.Documents == 0 || results.Data.Spaces == 0 {
+		c.add(CodeRecoveryDataTooSmall, "")
+	}
+	if results.Backup.WallMS <= 0 || results.Backup.WallMS > want.MaxBackupMS {
+		c.add(CodeRecoveryBackupSlow, "")
+	}
+	if results.Restore.RestoreMS <= 0 || results.Restore.RestoreMS > want.MaxRestoreMS {
+		c.add(CodeRecoveryRestoreSlow, "")
+	}
+	if results.Restore.HealthyMS <= 0 || results.Restore.HealthyMS > want.MaxHealthyMS {
+		c.add(CodeRecoveryHealthySlow, "")
+	}
+	return c.found
 }
