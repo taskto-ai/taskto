@@ -236,11 +236,16 @@ jobs:
           [ -n "$packages" ] || { echo "::error::SLOW_GO_PACKAGES matches no package"; exit 1; }
           mapfile -t targets <<< "$packages"
           go test -timeout 9m -json "${targets[@]}" > go-test.json
+      # Only the packages that have a benchmark, each with its own 3-minute limit (they run
+      # together, so the step takes 3 minutes at most): with the go test step's 9-minute
+      # limit that is 12 minutes of the job's 15, and the tests' compiled binaries are cached.
       - name: Benchmarks, once
         run: |
-          packages=$(go list ./... | grep -E "$SLOW_GO_PACKAGES")
+          set -o pipefail
+          packages=$(git grep -l '^func Benchmark' -- '*_test.go' | xargs -r -n1 dirname | sort -u | sed 's|^|./|' | xargs -r go list | grep -E "$SLOW_GO_PACKAGES" || true)
+          [ -n "$packages" ] || { echo "no benchmark in these packages"; exit 0; }
           mapfile -t targets <<< "$packages"
-          go test -run '^$' -bench . -benchtime=1x -timeout 6m "${targets[@]}"
+          go test -run '^$' -bench . -benchtime=1x -timeout 3m "${targets[@]}"
       - name: Test results
         if: ${{ !cancelled() }}
         run: |
@@ -295,11 +300,16 @@ jobs:
           [ -n "$packages" ] || { echo "::error::every package is in SLOW_GO_PACKAGES"; exit 1; }
           mapfile -t targets <<< "$packages"
           go test -timeout 6m -json "${targets[@]}" > go-test.json
+      # Only the packages that have a benchmark, each with its own 3-minute limit (they run
+      # together, so the step takes 3 minutes at most): with the go test step's 6-minute
+      # limit that is 9 minutes of the job's 15, and the tests' compiled binaries are cached.
       - name: Benchmarks, once
         run: |
-          packages=$(go list ./... | grep -vE "$SLOW_GO_PACKAGES")
+          set -o pipefail
+          packages=$(git grep -l '^func Benchmark' -- '*_test.go' | xargs -r -n1 dirname | sort -u | sed 's|^|./|' | xargs -r go list | grep -vE "$SLOW_GO_PACKAGES" || true)
+          [ -n "$packages" ] || { echo "no benchmark in these packages"; exit 0; }
           mapfile -t targets <<< "$packages"
-          go test -run '^$' -bench . -benchtime=1x -timeout 6m "${targets[@]}"
+          go test -run '^$' -bench . -benchtime=1x -timeout 3m "${targets[@]}"
       - name: Test results
         if: ${{ !cancelled() }}
         run: |

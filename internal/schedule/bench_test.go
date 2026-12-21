@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -51,7 +52,8 @@ func benchSeeded(b *testing.B, jobs int) *Service {
 func drain(ctx context.Context, b *testing.B, workers int, step func(context.Context) (bool, error)) int64 {
 	b.Helper()
 	var done atomic.Int64
-	var failure atomic.Value
+	var mu sync.Mutex
+	var failures []error
 	var wg sync.WaitGroup
 	for range workers {
 		wg.Add(1)
@@ -60,7 +62,9 @@ func drain(ctx context.Context, b *testing.B, workers int, step func(context.Con
 			for {
 				ok, err := step(ctx)
 				if err != nil {
-					failure.Store(err)
+					mu.Lock()
+					failures = append(failures, err)
+					mu.Unlock()
 					return
 				}
 				if !ok {
@@ -71,7 +75,7 @@ func drain(ctx context.Context, b *testing.B, workers int, step func(context.Con
 		}()
 	}
 	wg.Wait()
-	if err, _ := failure.Load().(error); err != nil {
+	if err := errors.Join(failures...); err != nil {
 		b.Fatal(err)
 	}
 	return done.Load()

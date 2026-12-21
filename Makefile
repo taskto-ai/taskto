@@ -32,8 +32,11 @@ fmt:
 	$(PNPM) run format
 
 # Every Go benchmark (docs/benchmarks.md), after the hardware block that names the machine.
-# BENCH_ARGS replaces the flags (`make bench BENCH_ARGS="-run '^$$' -bench Contention -benchtime=5x"`)
-# and BENCH_PACKAGES the packages. Never in the check target: only a run on named hardware is a size.
+# BENCH_ARGS replaces the flags and BENCH_PACKAGES the packages, for example
+# `make bench BENCH_ARGS='-run ^$$ -bench WriteContention -benchtime=5x'`: write the dollar sign
+# doubled and the value in single quotes, since Make turns $$ into $ and a shell would turn it
+# into its process number inside double quotes. Never in the check target: only a run on named
+# hardware is a size.
 bench:
 	@.github/scripts/bench-env.sh
 	go test $(BENCH_ARGS) $(BENCH_PACKAGES)

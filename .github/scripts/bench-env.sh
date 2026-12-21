@@ -17,6 +17,7 @@ Darwin)
 Linux)
 	cpu=$(sed -n 's/^model name[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo 2>/dev/null | head -n 1)
 	[ -n "$cpu" ] || cpu=$(sed -n 's/^Model[[:space:]]*:[[:space:]]*//p' /proc/cpuinfo 2>/dev/null | head -n 1)
+	[ -n "$cpu" ] || cpu=$(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -n 1)
 	[ -n "$cpu" ] || cpu=unknown
 	cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo unknown)
 	kib=$(sed -n 's/^MemTotal:[[:space:]]*\([0-9]*\) kB.*/\1/p' /proc/meminfo 2>/dev/null | head -n 1)

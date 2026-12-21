@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,7 +27,7 @@ func percentile(sorted []time.Duration, p float64) time.Duration {
 	if len(sorted) == 0 {
 		return 0
 	}
-	rank := int(p/100*float64(len(sorted)) + 0.999999999)
+	rank := int(math.Ceil(p * float64(len(sorted)) / 100))
 	return sorted[min(max(rank, 1), len(sorted))-1]
 }
 
@@ -51,6 +52,25 @@ func benchDB(b *testing.B) (*sql.DB, string) {
 		b.Fatal(err)
 	}
 	return sqlDB, path
+}
+
+func warmPool(ctx context.Context, b *testing.B, sqlDB *sql.DB, size int) {
+	b.Helper()
+	sqlDB.SetMaxIdleConns(size)
+	sqlDB.SetMaxOpenConns(size)
+	conns := make([]*sql.Conn, 0, size)
+	for range size {
+		conn, err := sqlDB.Conn(ctx)
+		if err != nil {
+			b.Fatal(err)
+		}
+		conns = append(conns, conn)
+	}
+	for _, conn := range conns {
+		if err := conn.Close(); err != nil {
+			b.Fatal(err)
+		}
+	}
 }
 
 type contention struct {
@@ -108,6 +128,7 @@ func BenchmarkWriteContention(b *testing.B) {
 	for _, writers := range []int{1, 8, 32, 128} {
 		b.Run(fmt.Sprintf("writers=%d", writers), func(b *testing.B) {
 			sqlDB, _ := benchDB(b)
+			warmPool(b.Context(), b, sqlDB, writers)
 			var seq atomic.Int64
 			var all []time.Duration
 			var busy int
@@ -124,7 +145,7 @@ func BenchmarkWriteContention(b *testing.B) {
 			b.ReportMetric(float64(len(all))/b.Elapsed().Seconds(), "ops/s")
 			b.ReportMetric(float64(percentile(all, 50).Microseconds())/1000, "p50-ms")
 			b.ReportMetric(float64(percentile(all, 99).Microseconds())/1000, "p99-ms")
-			b.ReportMetric(float64(busy), "busy")
+			b.ReportMetric(float64(busy)/float64(b.N), "busy/round")
 		})
 	}
 }
@@ -245,6 +266,31 @@ func seededImage(b *testing.B, rows int) []byte {
 	return image
 }
 
+func replaceFile(b *testing.B, root *os.Root, image []byte) {
+	b.Helper()
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := root.Remove(db.FileName + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			b.Fatal(err)
+		}
+	}
+	if image != nil {
+		if err := root.WriteFile(db.FileName, image, 0o600); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func benchRoot(b *testing.B) (*os.Root, string) {
+	b.Helper()
+	dir := b.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = root.Close() })
+	return root, filepath.Join(dir, db.FileName)
+}
+
 func openAndMigrate(ctx context.Context, b *testing.B, path string) {
 	b.Helper()
 	sqlDB, err := db.Open(ctx, path)
@@ -263,9 +309,10 @@ func openAndMigrate(ctx context.Context, b *testing.B, path string) {
 
 func BenchmarkOpenAndMigrate(b *testing.B) {
 	b.Run("fresh", func(b *testing.B) {
+		root, path := benchRoot(b)
 		for b.Loop() {
 			b.StopTimer()
-			path := filepath.Join(b.TempDir(), db.FileName)
+			replaceFile(b, root, nil)
 			b.StartTimer()
 			openAndMigrate(b.Context(), b, path)
 		}
@@ -273,20 +320,12 @@ func BenchmarkOpenAndMigrate(b *testing.B) {
 	for _, rows := range []int{1_000, 100_000} {
 		b.Run(fmt.Sprintf("rows=%d", rows), func(b *testing.B) {
 			image := seededImage(b, rows)
+			root, path := benchRoot(b)
 			for b.Loop() {
 				b.StopTimer()
-				dir := b.TempDir()
-				root, err := os.OpenRoot(dir)
-				if err != nil {
-					b.Fatal(err)
-				}
-				err = root.WriteFile(db.FileName, image, 0o600)
-				_ = root.Close()
-				if err != nil {
-					b.Fatal(err)
-				}
+				replaceFile(b, root, image)
 				b.StartTimer()
-				openAndMigrate(b.Context(), b, filepath.Join(dir, db.FileName))
+				openAndMigrate(b.Context(), b, path)
 			}
 			b.ReportMetric(float64(len(image))/(1<<20), "db-MiB")
 		})
