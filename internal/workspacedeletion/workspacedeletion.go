@@ -37,6 +37,8 @@ type Deletion struct {
 	PurgeAfter         string  `json:"purge_after"`
 	CancelledAt        *string `json:"cancelled_at"`
 	CancelledBy        *Person `json:"cancelled_by"`
+	PurgeBlocked       *string `json:"purge_blocked"`
+	PurgeCheckedAt     *string `json:"purge_checked_at"`
 }
 
 type Request struct {
@@ -79,7 +81,7 @@ type querier interface {
 }
 
 const selectDeletion = `SELECT d.id, d.workspace_id, d.workspace_created_at, d.state, d.requested_at, d.requested_by, ru.name,
-		d.purge_after, d.cancelled_at, d.cancelled_by, cu.name
+		d.purge_after, d.cancelled_at, d.cancelled_by, cu.name, d.purge_blocked, d.purge_checked_at
 	FROM workspace_deletions d
 	LEFT JOIN users ru ON ru.id = d.requested_by
 	LEFT JOIN users cu ON cu.id = d.cancelled_by`
@@ -89,7 +91,7 @@ func scan(row *sql.Row) (Deletion, error) {
 	var requestedBy, cancelledBy sql.NullInt64
 	var requestedName, cancelledName sql.NullString
 	if err := row.Scan(&d.ID, &d.WorkspaceID, &d.WorkspaceCreatedAt, &d.State, &d.RequestedAt, &requestedBy, &requestedName,
-		&d.PurgeAfter, &d.CancelledAt, &cancelledBy, &cancelledName); err != nil {
+		&d.PurgeAfter, &d.CancelledAt, &cancelledBy, &cancelledName, &d.PurgeBlocked, &d.PurgeCheckedAt); err != nil {
 		return Deletion{}, err
 	}
 	if requestedBy.Valid {
