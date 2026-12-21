@@ -838,6 +838,7 @@
     "starter_pack_not_found": "There is no starter pack with this id.",
     "starter_pack_locale": "A starter pack is previewed in English or Brazilian Portuguese.",
     "starter_pack_item": "This item isn’t part of the starter pack. Reload and choose again.",
+    "starter_pack_changed": "The workspace changed since this pack was previewed. Preview it again before applying.",
     "space_retention_keep": "Give the days as a whole number from 1 to 36500.",
     "space_retention_not_shorter": "A shared space can only keep deleted records for less time than the server does. Choose fewer days than the server’s value, or clear the setting to follow the server.",
     "space_retention_changed": "This setting was changed somewhere else since you opened it. Nothing was saved. Open it again and make your change on what it is now.",
