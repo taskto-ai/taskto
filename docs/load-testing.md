@@ -46,11 +46,12 @@ Flags (`taskto-load -h` lists them): `-profile`, `-seed`, `-clients` (default `1
 `-chat` with its `-chat-*` flags (see Chat below), `-agent-entry` (the built agent runtime, one flag for `-chat` and for `-scenario cli_caps`),
 `-webhook-events` (0 by default, which leaves the webhook backlog out; see Scenarios),
 `-webhook-send-timeout` (how long the sending may take, default twice the paced time plus five
-minutes) and `-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
+minutes), `-inbound-messages` (0 by default, which leaves the inbound message backlog out; see
+Scenarios) and `-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
 `-addr`, `-data-dir` and `-insecure-cookies` are the tool's and refused). The results record a
 server flag by its name only, never its value. `-scenario` picks `documents` (the default) or
 `cli_caps`, which takes `-disposable-host` and `-agent-entry` (see the scenario below) and starts a server
-of its own. It refuses `-url`, `-webhook-events`, `-search` and `-chat`.
+of its own. It refuses `-url`, `-webhook-events`, `-inbound-messages`, `-search` and `-chat`.
 
 ### Targeting a server that is already running
 
@@ -158,7 +159,7 @@ workspace, with its events, for an admin to remove.
 
 A server the tool starts gets `-public-url=http://127.0.0.1` unless `-server-flag` sets one
 (`-public-url` or `-public-url=…`, compared by its exact name), because the hook's address comes
-from the integration's `webhook_url`. That holds for every run with `-webhook-events` above 0,
+from the integration's `webhook_url`. That holds for every run with `-webhook-events` or `-inbound-messages` above 0,
 so the documents levels of such a run also run against a server whose public URL is loopback
 (it changes the links the server writes, not what the levels measure). With `-url`, a server
 with no public URL ends the scenario with `failure: no_public_url`.
@@ -179,6 +180,44 @@ neither accepted nor left unanswered (`unknown`), nothing is still `pending` or 
 the server stored anyway is `unanswered`, not `unknown`, and still counts in `not_accepted`.
 Any of them fails the run with a non-zero exit code after the results are written.
 
+**Inbound message backlog** (acceptance test D1, messages; off unless `-inbound-messages N` is given):
+the run makes a real messages integration, a WhatsApp one (`meta`) that needs no provider and
+no network: its access token is a made-up string, its webhook secret and phone number id are new for
+every run, and the tool only signs bodies with that secret (`X-Hub-Signature-256`). It creates a
+shared space and an app in it that declares a `messages` slot (the sender's address and the text go
+into two fields of its collection), asks for the slot's approval, approves it as the admin with the
+space allowed, and publishes the app, all through the API an admin uses. Then it sends `N` messages
+through `POST /hooks/{public_id}` as WhatsApp deliveries of 50, each message a new provider message
+id from a sender whose number is its own index. The pacing is the webhook backlog's: one post every
+111 ms (540 a minute, under the route's 600), every 20th delivery sent twice as a provider that
+delivers at least once does, a `429` waited out and the same delivery sent again, an unanswered post
+sent again up to 20 tries, and the same send deadline. 10,000 messages are 200 deliveries and take
+about half a minute to send; the drain is the message worker's. 10,000 is the scenario's size
+(`make load LOAD_ARGS="-inbound-messages 10000"`); a larger number is a manual run.
+
+No HTTP read of the message queue exists, so the app's records are the count. Each is read back
+through the app's records query, 200 to a page, and its sender's number gives the message's index.
+The tool polls the load route (`GET …/capacity/load`) every second, up to 30 minutes, until the
+`integration_messages` queue has nothing pending or running, then checks: every message was
+accepted (`not_accepted`, the requested messages minus those in a delivery answered `2xx`),
+every accepted message is one record (`missing`, `repeated`), no record is of a message that was
+neither accepted nor left unanswered (`unknown`), and the queue ended empty (`undrained`). A message
+that ended `failed` or `ignored` is a record that is not there, so it is `missing`. The replayed
+deliveries prove the other half: the second copy adds no row. Any of them fails the run with a
+non-zero exit code after the results are written. The load route's gauges give the queue's
+`queue_peak_pending`, `queue_peak_running`, `queue_peak_overdue` and the longest an overdue
+message waited (`lease_lag_max_seconds`, the queue's `oldest_due_seconds`), sampled every second
+(`gauge_samples`; `queue_truncated` says the gauge's scan limit made a peak a lower bound), and
+`busy_returns`, the SQLite busy returns counted between the start and the end of the scenario.
+The number of retries of a message is not readable without a queue read, so `retries` is always in
+`not_measured`; `lease_lag` and `busy_errors` are added when the route or its queue gauge is
+missing, and their figures are then not measurements.
+
+When the scenario ends the tool removes the integration. An integration that an approved app uses
+cannot be removed (the approval keeps it), so the tool switches it off instead and says so
+(`integration_removed` false, `integration_disabled` true); the app and its space stay in the
+workspace, with the messages' records, for an admin to remove. A server the tool starts gets a loopback public URL as for the webhook backlog.
+
 **Chat** (`-chat`, acceptance tests B1, B2 and B4): concurrent conversations through the real agent
 runtime with a fake model, so no provider, key or CLI login is involved. The tool starts a fake
 OpenAI-compatible model on a loopback port of its own (`fakemodel.go`: a scripted reply of
@@ -195,7 +234,7 @@ listening is that refusal, or any other start failure.
 backlog run beside a sidecar too, and their numbers are not those of a server without one. The
 results say so (`server.agent_runtime`, and `-agent` and `-agent-entry` in the settings' flag
 names). When one run's scenarios share a server they run in a fixed order: documents, then the
-webhook backlog, then chat, then the search ladder.
+webhook backlog, then the inbound message backlog, then chat, then the search ladder.
 
 ```sh
 make load LOAD_ARGS="-profile small -chat -agent-entry agent/dist/index.js"
@@ -252,7 +291,7 @@ The isolation probe also tries a conversation of its own owner throughout: the o
 it, of its messages and of its event stream must all be refused. The first run's numbers are the
 baseline for the pass lines, which are not set here.
 
-**Search ladder and access** (acceptance tests C1 and C2, `-search`, after the documents mix, the webhook backlog and chat, and
+**Search ladder and access** (acceptance tests C1 and C2, `-search`, after the documents mix, the webhook backlog, the inbound message backlog and chat, and
 with the isolation probe running beside it): the scenario makes its own 100 synthetic spaces, a
 probe user for each ten of them (so each probe user reads exactly 10 and none reads another's),
 and fills the ladder of 1k, 10k and 100k passages (a passage is one indexed Markdown document of
@@ -294,7 +333,7 @@ a reply that is not `200` is `removal_check_failed`. The failure codes are `leak
 non-zero. `index_surplus` of each rung is how many documents the index held beyond the ones the
 scenario wrote, counted when no writer runs (information, not a failure).
 
-The scenario runs after the documents mix, the webhook backlog and chat and leaves its 100 spaces, its probe users and its
+The scenario runs after the documents mix, the webhook backlog, the inbound message backlog and chat and leaves its 100 spaces, its probe users and its
 corpus on the server, so on a server that is kept (`-url`) it is the last thing a run does; the
 fake endpoint is gone when it ends, so at its end it turns semantic search off again (every
 space's consent, the workspace's embeddings setting and the provider account, through the same
@@ -361,6 +400,17 @@ The file is JSON, `format` 1:
   `integration_create_failed`, `integration_name_taken`, `integration_webhook_secret_reused`,
   `send_timed_out`, `events_not_accepted`, `events_list_failed`, `drain_timed_out`) when it did
   not run to its end.
+- `scenarios[]` named `inbound_messages`: `levels[0].ops.message_post` is the posts' count, errors
+  and latency, and `messages` holds `requested`, `batch_size`, `deliveries`, `accepted` and
+  `not_accepted` (in messages), `unanswered`, `duplicate_deliveries`, `rate_limited`, `records`,
+  `missing`, `repeated`, `unknown`, `undrained`, `exactly_once` (true only with every count above
+  at zero and no `failure`), `send_ms`, `drain_ms`, `drain_after_send_ms`, `gauge_samples`,
+  `queue_peak_pending`, `queue_peak_running`, `queue_peak_overdue`, `lease_lag_max_seconds`,
+  `queue_truncated`, `busy_returns` (null when the route is not readable), `not_measured`,
+  `integration_removed`, `integration_disabled`, `posts_per_minute_cap` and a `failure` code
+  (`no_public_url`, `integration_create_failed`, `integration_name_taken`,
+  `integration_webhook_secret_reused`, `messages_setup_failed`, `send_timed_out`,
+  `messages_not_accepted`, `records_list_failed`, `drain_timed_out`) when it did not run to its end.
 - `server`: whether the tool started it, `start_failure` (a closed reason, only when it did not
   start), the peak resident memory in KiB it sampled every half
   second (only for a server it started), and the numeric fields of the operator's load route,

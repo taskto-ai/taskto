@@ -48,6 +48,9 @@ func (c Config) Validate() error {
 			return errors.New("-disposable-host is only for -scenario cli_caps")
 		}
 	case ScenarioCLICaps:
+		if c.InboundMessages > 0 {
+			return errors.New("-inbound-messages is not for -scenario cli_caps")
+		}
 		if len(c.Search.Rungs) > 0 {
 			return errors.New("-search is not for -scenario cli_caps")
 		}
@@ -68,6 +71,9 @@ func (c Config) Validate() error {
 	}
 	if c.WebhookEvents < 0 || c.WebhookEvents > maxEventsRequest {
 		return fmt.Errorf("-webhook-events: from 0 to %d", maxEventsRequest)
+	}
+	if c.InboundMessages < 0 || c.InboundMessages > maxEventsRequest {
+		return fmt.Errorf("-inbound-messages: from 0 to %d", maxEventsRequest)
 	}
 	if c.WebhookSendTimeout < 0 {
 		return errors.New("-webhook-send-timeout: zero for the default, or a positive duration")

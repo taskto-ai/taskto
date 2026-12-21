@@ -70,6 +70,7 @@ func run(args []string) error {
 	catchUp := fs.Int("search-catchup", 0, "with -search: commits written for the catch-up time of each rung (default 200)")
 	webhookEvents := fs.Int("webhook-events", 0, "webhook backlog scenario: signed events sent through one integration at the route's real limits (10000 is the scenario, 100000 a long manual run; 0 leaves it out)")
 	webhookSendTimeout := fs.Duration("webhook-send-timeout", 0, "webhook backlog scenario: the longest the sending may take before the run fails with send_timed_out (default: twice the paced time plus 5 minutes)")
+	inboundMessages := fs.Int("inbound-messages", 0, "inbound message backlog scenario: signed WhatsApp deliveries of 50 messages through one integration into an app, counted against the app's records (10000 is the scenario, a larger number a long manual run; 0 leaves it out)")
 	var serverFlags listFlag
 	fs.Var(&serverFlags, "server-flag", "an extra flag for the server it starts, such as -search-vector-cache=64; repeatable; only its name is recorded in the results")
 	if err := fs.Parse(args); err != nil {
@@ -108,6 +109,7 @@ func run(args []string) error {
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
 		Scenario: *scenario, DisposableHost: *disposable, AgentEntry: *agentEntry, Chat: chatConfig,
 		WebhookEvents: *webhookEvents, WebhookSendTimeout: *webhookSendTimeout,
+		InboundMessages: *inboundMessages,
 	}
 	if !*search && (*large || *catchUp != 0) {
 		return fmt.Errorf("-large and -search-catchup are only for -search")
