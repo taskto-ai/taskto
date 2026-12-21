@@ -223,10 +223,13 @@ test.each(REASONS)('the reason %s is in Brazilian Portuguese too', async (code, 
   expect(within(row).getByText(/Última verificação em .*2027/)).toBeTruthy()
 })
 
-test('a code this version does not know is shown as an unknown reason', async () => {
-  server({ ...pending, purge_blocked: 'from_the_future', purge_checked_at: '2027-01-19T09:15:00.000Z' })
-  expect(await screen.findByText(/^Waiting: a reason this version of the app doesn’t know/)).toBeTruthy()
-})
+test.each(['from_the_future', 'constructor', 'toString'])(
+  'a code this version does not know, %s, is shown as an unknown reason',
+  async (code) => {
+    server({ ...pending, purge_blocked: code, purge_checked_at: '2027-01-19T09:15:00.000Z' })
+    expect(await screen.findByText(/^Waiting: a reason this version of the app doesn’t know/)).toBeTruthy()
+  },
+)
 
 test('with nothing holding the purge back no reason is shown, and the last check still is', async () => {
   server({ ...pending, state: 'purging', purge_checked_at: '2027-01-19T09:15:00.000Z' })
