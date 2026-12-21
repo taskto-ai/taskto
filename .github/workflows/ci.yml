@@ -731,7 +731,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.backup != 'false') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -765,6 +765,9 @@ jobs:
       # checks its status, and that it stops early and leaves nothing behind when the backup
       # host is down, restores into a server that starts, and prunes as the backup host does.
       - run: TASKTO_BACKUP_IT=1 go test -timeout 8m -count=1 -v -run TestAppendOnlyBackupAndRestore ./cmd/taskto/
+      # The load harness's recovery scenarios (docs/load-testing.md): a real server and the real
+      # restic with a small data set: backup figures, restore with verify, the kill -9 counter check.
+      - run: go test -timeout 5m -count=1 -v -run TestRecoveryAgainstTheRealServerAndRestic ./internal/loadtest/
 
   gitleaks:
     name: Secret scan
