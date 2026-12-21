@@ -1,7 +1,10 @@
 # Load testing
 
-`taskto-load` measures a taskto server from outside. It drives the HTTP API only (no Go
-package of the server is imported, and the server never links it), starts a server of its
+`taskto-load` measures a taskto server from outside. It drives the HTTP API only: the
+load code imports no Go package of the server, and the server never links it. The one
+exception is the fake CLI of `-scenario cli_caps`, which runs in-process from the tool's own
+binary on unix, so `cmd/taskto-load` links `internal/cliworker` and what that needs, kept to an
+explicit list by a test in `cmd/taskto-load`. It starts a server of its
 own or targets one it is given, fills it with synthetic data, runs scenarios and writes a
 results file that anyone can repeat with `make load`.
 
@@ -98,10 +101,17 @@ cap of 8 running turns on the server. The fake CLI is the tool's own binary run 
 turn and records, in a directory of its own, how many fake turns were running when it started and
 how many of them were on the same account. The run passes when no more than 8 ran at once and no
 more than 3 on one account, when both caps were actually reached (a run that never queued proves
-nothing), and when no accepted turn was lost: each ends as `completed`, as `failed` (its
-conversation shows the server's refusal; counted and reported, not a loss) or, when nothing ever
-came back within 3 minutes, as `lost`, which fails the run. A turn the API refuses at the send is
-`refused`, with its closed code in `refused_codes`.
+nothing), and when every accepted turn completed. A turn ends as `completed` when its prompt
+comes back in an assistant message; as `failed` as soon as its conversation's `cli_turn` tool
+result is marked as an error (the server's own marker, read from the conversation's entries,
+never guessed from the text of a message, since a queued turn's "waiting for another turn to
+finish" notice is also an assistant message); and as `lost` when neither has happened after 3
+minutes. A `failed` turn fails the run with the code `turn_failed`, kept apart from the caps
+verdict, and a `lost` turn fails it too. A send the API refuses with a closed 4xx code is
+`refused`, with the code in `refused_codes`; any other send that is not accepted (a 5xx, a 4xx
+with no code, a network error) is `send_failed`, with its code in `send_failed_codes`, and fails
+the run with `send_failed`. After the run the gauge is checked: no gauge file at all, or a
+running file left behind by a killed turn (`gauge_stale`), fails it with the cause named.
 
 This scenario needs the agent runtime (Node and `agent/dist/index.js`, built with
 `pnpm --filter @taskto/agent build`) and starts the server with `-agent`, `-agent-entry` and
@@ -112,7 +122,7 @@ machine is thrown away after the run; without it the tool prints a line saying t
 skipped and starts nothing. Neither the install nor the Compose files ever set `local-unsafe`. A
 host with passwordless `sudo` makes the server refuse to start agents; on a disposable host add
 `-server-flag=-unsafe-privileged-agents`, the development switch, only there. The profile needs at
-least 20 users (`small` or larger), and `-clients` and `-duration` do not apply.
+least 20 users (`small` or larger), and `-clients` and `-duration` are refused.
 
 ```sh
 bin/load/taskto-load -bin bin/load/taskto -scenario cli_caps -disposable-host \
@@ -160,7 +170,7 @@ The file is JSON, `format` 1:
   second (only for a server it started), and the numeric fields of the operator's load route,
   `GET /api/workspaces/{workspace}/capacity/load`, when the server has one.
 - `scenarios[].cli_caps` (the CLI caps scenario only): `users`, `turns`, `accepted`, `refused` and
-  `refused_codes`, `completed`, `failed`, `lost`, `turn_ms`, `peak_running` and `peak_per_account`
+  `refused_codes`, `send_failed` and `send_failed_codes`, `completed`, `failed`, `lost`, `turn_ms`, `peak_running` and `peak_per_account`
   as the fake CLIs saw them, and the caps they are held to (`max_running`, `max_per_account`). Its
   level has `send` (the request that starts a turn) and `turn` (from the request to its answer) in
   the same latency fields as above.

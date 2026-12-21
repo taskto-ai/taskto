@@ -122,7 +122,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	)
 	if cfg.URL == "" {
 		var err error
-		if server, err = StartServer(ctx, cfg.Bin, serverFlags, pathPrefix); err != nil {
+		if server, err = StartServer(ctx, StartOptions{Bin: cfg.Bin, Flags: serverFlags, PathPrefix: pathPrefix}); err != nil {
 			var failed *StartError
 			if errors.As(err, &failed) {
 				results.Server.StartFailure = failed.Reason

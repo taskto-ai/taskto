@@ -201,7 +201,7 @@ func TestCredentialsFileMustBePrivate(t *testing.T) {
 }
 
 func TestStartFailureIsAClosedReason(t *testing.T) {
-	_, err := StartServer(context.Background(), filepath.Join(t.TempDir(), "missing"), nil, "")
+	_, err := StartServer(context.Background(), StartOptions{Bin: filepath.Join(t.TempDir(), "missing")})
 	var failed *StartError
 	if !errors.As(err, &failed) || failed.Reason != "binary_missing" {
 		t.Fatalf("err %v", err)

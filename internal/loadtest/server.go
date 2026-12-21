@@ -44,21 +44,27 @@ func (e *StartError) Error() string {
 	return "the server could not be started"
 }
 
-func StartServer(ctx context.Context, bin string, extra []string, pathPrefix string) (*Server, error) {
-	if _, err := os.Stat(bin); err != nil {
+type StartOptions struct {
+	Bin        string
+	Flags      []string
+	PathPrefix string
+}
+
+func StartServer(ctx context.Context, opts StartOptions) (*Server, error) {
+	if _, err := os.Stat(opts.Bin); err != nil {
 		return nil, &StartError{Reason: "binary_missing"}
 	}
 	dir, err := os.MkdirTemp("", "taskto-load-")
 	if err != nil {
 		return nil, err
 	}
-	args := append([]string{"-addr", "127.0.0.1:0", "-data-dir", filepath.Join(dir, "data"), "-insecure-cookies"}, extra...)
-	cmd := exec.CommandContext(ctx, bin, args...)
+	args := append([]string{"-addr", "127.0.0.1:0", "-data-dir", filepath.Join(dir, "data"), "-insecure-cookies"}, opts.Flags...)
+	cmd := exec.CommandContext(ctx, opts.Bin, args...)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 15 * time.Second
 	path := os.Getenv("PATH")
-	if pathPrefix != "" {
-		path = pathPrefix + string(os.PathListSeparator) + path
+	if opts.PathPrefix != "" {
+		path = opts.PathPrefix + string(os.PathListSeparator) + path
 	}
 	cmd.Env = []string{"PATH=" + path, "HOME=" + dir}
 	stderr, err := cmd.StderrPipe()

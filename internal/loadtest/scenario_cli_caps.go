@@ -28,6 +28,12 @@ const (
 	cliCapsLoginTimeout  = 30 * time.Second
 	fakeLoginCode        = "fake-code-0000"
 	GaugePeakPrefix      = "peak-"
+	GaugeRunPrefix       = "run-"
+	FakeCLIName          = "claude"
+	cliCapsCLITool       = "cli_turn"
+	codeTurnFailed       = "turn_failed"
+	codeTurnLost         = "timeout"
+	codeSendUnexpected   = "unexpected_status"
 )
 
 var cliCapsOwnedFlags = []string{"-agent", "-agent-entry", "-cli-workers"}
@@ -38,6 +44,8 @@ type CLICapsResult struct {
 	Accepted       int            `json:"accepted"`
 	Refused        int            `json:"refused"`
 	RefusedCodes   map[string]int `json:"refused_codes"`
+	SendFailed     int            `json:"send_failed"`
+	SendFailedCode map[string]int `json:"send_failed_codes"`
 	Completed      int            `json:"completed"`
 	Failed         int            `json:"failed"`
 	Lost           int            `json:"lost"`
@@ -51,6 +59,9 @@ type CLICapsResult struct {
 func (c Config) validateCLICaps(flagNames []string) error {
 	if c.URL != "" {
 		return errors.New("-scenario cli_caps starts a server of its own: it can't target -url")
+	}
+	if len(c.Clients) > 0 || c.Duration != 0 {
+		return errors.New("-clients and -duration do not apply to -scenario cli_caps")
 	}
 	if !c.DisposableHost {
 		return nil
@@ -93,7 +104,7 @@ func prepareFakeCLI() (string, func(), error) {
 		return "", nil, err
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
-	if err := os.Symlink(exe, filepath.Join(dir, "claude")); err != nil {
+	if err := os.Symlink(exe, filepath.Join(dir, FakeCLIName)); err != nil {
 		cleanup()
 		return "", nil, err
 	}
@@ -151,28 +162,43 @@ func configureFakeCLIs(dataDir, gaugeDir string, accounts int) error {
 	return nil
 }
 
-func readGauge(dir string) (running, perAccount int, err error) {
+type gaugeReading struct {
+	running    int
+	perAccount int
+	stale      int
+}
+
+func readGauge(dir string) (gaugeReading, error) {
+	var reading gaugeReading
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return 0, 0, err
+		return reading, err
 	}
 	defer root.Close()
 	files, err := fs.Glob(root.FS(), GaugePeakPrefix+"*")
 	if err != nil {
-		return 0, 0, err
+		return reading, err
+	}
+	if len(files) == 0 {
+		return reading, errors.New("no fake CLI wrote a gauge file: none started a turn, or the gauge directory could not be written")
 	}
 	for _, file := range files {
 		raw, err := root.ReadFile(file)
 		if err != nil {
-			return 0, 0, err
+			return reading, err
 		}
 		var all, own int
 		if _, err := fmt.Sscanf(string(raw), "%d %d", &all, &own); err != nil {
-			return 0, 0, errors.New("a gauge file of the fake CLI is malformed")
+			return reading, errors.New("a gauge file of the fake CLI is malformed")
 		}
-		running, perAccount = max(running, all), max(perAccount, own)
+		reading.running, reading.perAccount = max(reading.running, all), max(reading.perAccount, own)
 	}
-	return running, perAccount, nil
+	left, err := fs.Glob(root.FS(), GaugeRunPrefix+"*")
+	if err != nil {
+		return reading, err
+	}
+	reading.stale = len(left)
+	return reading, nil
 }
 
 func (r CLICapsResult) Err() error {
@@ -180,7 +206,7 @@ func (r CLICapsResult) Err() error {
 	if r.Lost > 0 {
 		problems = append(problems, fmt.Sprintf("%d turns were lost", r.Lost))
 	}
-	if r.Accepted+r.Refused != r.Turns || r.Completed+r.Failed+r.Lost != r.Accepted {
+	if r.Accepted+r.Refused+r.SendFailed != r.Turns || r.Completed+r.Failed+r.Lost != r.Accepted {
 		problems = append(problems, "the turns do not add up")
 	}
 	if r.PeakRunning > r.MaxRunning || r.PeakPerAccount > r.MaxPerAccount {
@@ -195,6 +221,20 @@ func (r CLICapsResult) Err() error {
 	return nil
 }
 
+func (r CLICapsResult) TurnsErr() error {
+	var problems []string
+	if r.Failed > 0 {
+		problems = append(problems, fmt.Sprintf("%s: %d accepted turns ended with an error", codeTurnFailed, r.Failed))
+	}
+	if r.SendFailed > 0 {
+		problems = append(problems, fmt.Sprintf("send_failed: %d turns could not be sent", r.SendFailed))
+	}
+	if len(problems) > 0 {
+		return errors.New("cli_caps: " + strings.Join(problems, "; "))
+	}
+	return nil
+}
+
 type capsTurn struct {
 	user   *Actor
 	conv   int64
@@ -202,60 +242,108 @@ type capsTurn struct {
 }
 
 type capsOutcome struct {
-	send     Op
-	refused  bool
-	answered bool
-	failed   bool
-	turn     Op
+	send       Op
+	refused    bool
+	sendFailed bool
+	answered   bool
+	failed     bool
+	turn       Op
 }
 
-func (w *World) transcript(ctx context.Context, c *Client, conv int64, prompt string) (answered, replied bool) {
-	var messages struct {
-		Messages []struct {
-			Role string `json:"role"`
-			Text string `json:"text"`
-		} `json:"messages"`
-	}
-	if reply := c.Do(ctx, "GET", w.path("/conversations/", conv, "/messages"), nil, &messages); !reply.OK() {
-		return false, false
-	}
-	for _, m := range messages.Messages {
-		if m.Role == "assistant" && m.Text != "" {
-			replied = true
-			answered = answered || strings.Contains(m.Text, prompt)
+type transcriptMessage struct {
+	Role string `json:"role"`
+	Text string `json:"text"`
+}
+
+type transcriptEntry struct {
+	Model []struct {
+		Role     string `json:"role"`
+		ToolName string `json:"toolName"`
+		IsError  bool   `json:"isError"`
+	} `json:"model"`
+}
+
+func answeredIn(messages []transcriptMessage, prompt string) bool {
+	for _, m := range messages {
+		if m.Role == "assistant" && strings.Contains(m.Text, prompt) {
+			return true
 		}
 	}
-	return answered, replied
+	return false
 }
 
-func (w *World) driveTurn(ctx context.Context, t capsTurn, start <-chan struct{}) capsOutcome {
+func failedIn(entries []transcriptEntry) bool {
+	for _, e := range entries {
+		for _, m := range e.Model {
+			if m.Role == "toolResult" && m.ToolName == cliCapsCLITool && m.IsError {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (w *World) turnState(ctx context.Context, c *Client, conv int64, prompt string) (answered, failed bool) {
+	var messages struct {
+		Messages []transcriptMessage `json:"messages"`
+	}
+	if reply := c.Do(ctx, "GET", w.path("/conversations/", conv, "/messages"), nil, &messages); reply.OK() && answeredIn(messages.Messages, prompt) {
+		return true, false
+	}
+	var page struct {
+		Entries []transcriptEntry `json:"entries"`
+	}
+	if reply := c.Do(ctx, "GET", w.path("/conversations/", conv, "/entries?limit=100"), nil, &page); reply.OK() {
+		return false, failedIn(page.Entries)
+	}
+	return false, false
+}
+
+func refusal(reply Reply) bool {
+	return reply.Status >= 400 && reply.Status < 500 && !strings.HasPrefix(reply.Code, "http_") && reply.Code != ""
+}
+
+func (w *World) driveTurn(ctx context.Context, t capsTurn, start <-chan struct{}, wait time.Duration) capsOutcome {
 	<-start
 	reply := t.user.Client.Do(ctx, "POST", w.path("/conversations/", t.conv, "/messages"), map[string]string{"content": t.prompt}, nil)
 	out := capsOutcome{send: Op{Kind: "send", Elapsed: reply.Elapsed, Status: reply.Status, Code: reply.Code}}
-	if reply.Status != 202 {
+	switch {
+	case reply.Status == 202:
+	case refusal(reply):
 		out.refused = true
+		return out
+	default:
+		out.sendFailed = true
+		if reply.Code == "" {
+			out.send.Code = codeSendUnexpected
+		}
 		return out
 	}
 	began := time.Now()
-	answerCtx, cancel := context.WithTimeout(ctx, cliCapsAnswerTimeout)
+	answerCtx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	for {
-		if answered, _ := w.transcript(answerCtx, t.user.Client, t.conv, t.prompt); answered {
+		answered, failed := w.turnState(answerCtx, t.user.Client, t.conv, t.prompt)
+		switch {
+		case answered:
 			out.answered = true
 			out.turn = Op{Kind: "turn", Elapsed: time.Since(began), Status: 200}
+			return out
+		case failed:
+			out.failed = true
+			out.turn = Op{Kind: "turn", Elapsed: time.Since(began), Code: codeTurnFailed}
 			return out
 		}
 		select {
 		case <-answerCtx.Done():
-			_, out.failed = w.transcript(ctx, t.user.Client, t.conv, t.prompt)
-			out.turn = Op{Kind: "turn", Elapsed: time.Since(began), Code: "timeout"}
+			out.turn = Op{Kind: "turn", Elapsed: time.Since(began), Code: codeTurnLost}
 			return out
 		case <-time.After(400 * time.Millisecond):
 		}
 	}
 }
 
-func (w *World) driveTurns(ctx context.Context, turns []capsTurn) []capsOutcome {
+func (w *World) driveTurns(ctx context.Context, turns []capsTurn, wait time.Duration) []capsOutcome {
 	outcomes := make([]capsOutcome, len(turns))
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -263,7 +351,7 @@ func (w *World) driveTurns(ctx context.Context, turns []capsTurn) []capsOutcome 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			outcomes[i] = w.driveTurn(ctx, t, start)
+			outcomes[i] = w.driveTurn(ctx, t, start, wait)
 		}()
 	}
 	close(start)
@@ -305,10 +393,12 @@ func RunCLICaps(ctx context.Context, w *World, dataDir string) (ScenarioResult, 
 		return result, err
 	}
 	began := time.Now()
-	outcomes := append(w.driveTurns(ctx, turns[:cliCapsTurnsPerUser]), w.driveTurns(ctx, turns[cliCapsTurnsPerUser:])...)
+	first := w.driveTurns(ctx, turns[:cliCapsTurnsPerUser], cliCapsAnswerTimeout)
+	rest := w.driveTurns(ctx, turns[cliCapsTurnsPerUser:], cliCapsAnswerTimeout)
+	outcomes := append(first, rest...)
 	elapsed := time.Since(began)
 
-	caps := CLICapsResult{Users: len(users), Turns: len(turns), RefusedCodes: map[string]int{}, TurnMS: cliCapsTurnMS, MaxRunning: cliCapsMaxRunning, MaxPerAccount: cliCapsMaxPerAccount}
+	caps := CLICapsResult{Users: len(users), Turns: len(turns), RefusedCodes: map[string]int{}, SendFailedCode: map[string]int{}, TurnMS: cliCapsTurnMS, MaxRunning: cliCapsMaxRunning, MaxPerAccount: cliCapsMaxPerAccount}
 	var sends, answers []Op
 	for _, o := range outcomes {
 		sends = append(sends, o.send)
@@ -316,6 +406,9 @@ func RunCLICaps(ctx context.Context, w *World, dataDir string) (ScenarioResult, 
 		case o.refused:
 			caps.Refused++
 			caps.RefusedCodes[CleanCode(o.send.Code)]++
+		case o.sendFailed:
+			caps.SendFailed++
+			caps.SendFailedCode[CleanCode(o.send.Code)]++
 		case o.answered:
 			caps.Accepted++
 			caps.Completed++
@@ -330,8 +423,10 @@ func RunCLICaps(ctx context.Context, w *World, dataDir string) (ScenarioResult, 
 			answers = append(answers, o.turn)
 		}
 	}
-	if caps.PeakRunning, caps.PeakPerAccount, err = readGauge(gauge); err != nil {
-		return result, err
+	reading, gaugeErr := readGauge(gauge)
+	caps.PeakRunning, caps.PeakPerAccount = reading.running, reading.perAccount
+	if gaugeErr == nil && reading.stale > 0 {
+		gaugeErr = fmt.Errorf("gauge_stale: %d fake turns left their running file behind, which would inflate the peaks", reading.stale)
 	}
 	level := LevelResult{Clients: len(turns), DurationMS: elapsed.Milliseconds(), Ops: map[string]OpStats{"send": Summarize(sends, elapsed)}}
 	if len(answers) > 0 {
@@ -339,5 +434,5 @@ func RunCLICaps(ctx context.Context, w *World, dataDir string) (ScenarioResult, 
 	}
 	result.Levels = []LevelResult{level}
 	result.CLICaps = &caps
-	return result, caps.Err()
+	return result, errors.Join(caps.Err(), caps.TurnsErr(), gaugeErr)
 }

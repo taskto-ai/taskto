@@ -67,9 +67,17 @@ func run(args []string) error {
 	if !ok {
 		return fmt.Errorf("-profile: unknown %q", *profile)
 	}
-	levels, err := parseLevels(*clients)
-	if err != nil {
-		return err
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	var levels []int
+	if *scenario != loadtest.ScenarioCLICaps || set["clients"] {
+		var err error
+		if levels, err = parseLevels(*clients); err != nil {
+			return err
+		}
+	}
+	if *scenario == loadtest.ScenarioCLICaps && !set["duration"] {
+		*duration = 0
 	}
 	cfg := loadtest.Config{
 		Profile: p, Seed: *seed, URL: *url, CredentialsFile: *credentials, Workspace: *workspace,
@@ -80,7 +88,7 @@ func run(args []string) error {
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
-	if cfg.Duration == 0 {
+	if cfg.Duration == 0 && cfg.Scenario != loadtest.ScenarioCLICaps {
 		cfg.Duration = p.LevelDuration
 	}
 	if cfg.Out == "" {

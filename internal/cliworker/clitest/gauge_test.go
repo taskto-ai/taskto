@@ -28,8 +28,14 @@ func peaks(t *testing.T, dir string) []string {
 
 func TestGaugeCountsRunningTurnsAndThoseOfTheSameAccount(t *testing.T) {
 	dir := t.TempDir()
-	first := (&fake{config: "/accounts/a"}).gauge(dir)
-	second := (&fake{config: "/accounts/b"}).gauge(dir)
+	first, err := (&fake{config: "/accounts/a"}).gauge(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := (&fake{config: "/accounts/b"}).gauge(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got := strings.Join(peaks(t, dir), ","); got != "1 1,2 1" && got != "2 1,1 1" {
 		t.Fatalf("peaks %q", got)
 	}
@@ -39,4 +45,12 @@ func TestGaugeCountsRunningTurnsAndThoseOfTheSameAccount(t *testing.T) {
 	if err != nil || len(running) != 0 {
 		t.Fatalf("running %v, err %v", running, err)
 	}
+}
+
+func TestGaugeReportsWhatItCannotWrite(t *testing.T) {
+	release, err := (&fake{config: "/accounts/a"}).gauge(filepath.Join(t.TempDir(), "missing"))
+	if err == nil {
+		t.Fatal("a gauge in a directory that is not there reported nothing")
+	}
+	release()
 }

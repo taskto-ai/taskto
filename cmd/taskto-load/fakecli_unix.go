@@ -2,6 +2,16 @@
 
 package main
 
-import "taskto.ai/taskto/internal/cliworker/clitest"
+import (
+	"os"
+	"path/filepath"
 
-func serveAsFakeCLI() { clitest.Main() }
+	"taskto.ai/taskto/internal/cliworker/clitest"
+	"taskto.ai/taskto/internal/loadtest"
+)
+
+func serveAsFakeCLI() {
+	if filepath.Base(os.Args[0]) == loadtest.FakeCLIName {
+		clitest.Main()
+	}
+}
