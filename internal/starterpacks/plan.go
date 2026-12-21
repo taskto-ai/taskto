@@ -46,25 +46,29 @@ const (
 	ReasonNotSupportedYet  Reason = "not_supported_yet"
 	ReasonWriteRefused     Reason = "write_refused"
 	ReasonWriteFailed      Reason = "write_failed"
+	ReasonTemplateNotSafe  Reason = "template_not_allowed"
+	ReasonTemplateNoRoles  Reason = "template_without_roles"
+	ReasonNeedsBoard       Reason = "needs_board"
 )
 
 type Item struct {
-	Key             string   `json:"key"`
-	Kind            Kind     `json:"kind"`
-	Parent          string   `json:"parent,omitempty"`
-	Name            string   `json:"name"`
-	Title           string   `json:"title,omitempty"`
-	Description     string   `json:"description,omitempty"`
-	Body            string   `json:"body,omitempty"`
-	Terms           []string `json:"terms,omitempty"`
-	StartsDisabled  bool     `json:"starts_disabled,omitempty"`
-	Template        string   `json:"template,omitempty"`
-	TemplateVersion int      `json:"template_version,omitempty"`
-	State           State    `json:"state"`
-	Reason          Reason   `json:"reason,omitempty"`
-	Selected        bool     `json:"selected"`
-	Needs           []string `json:"needs" apitypes:"nonnull"`
-	Missing         []string `json:"missing" apitypes:"nonnull"`
+	Key             string             `json:"key"`
+	Kind            Kind               `json:"kind"`
+	Parent          string             `json:"parent,omitempty"`
+	Name            string             `json:"name"`
+	Title           string             `json:"title,omitempty"`
+	Description     string             `json:"description,omitempty"`
+	Body            string             `json:"body,omitempty"`
+	Terms           []string           `json:"terms,omitempty"`
+	StartsDisabled  bool               `json:"starts_disabled,omitempty"`
+	Template        string             `json:"template,omitempty"`
+	TemplateVersion int                `json:"template_version,omitempty"`
+	App             *apps.TemplateInfo `json:"app,omitempty"`
+	State           State              `json:"state"`
+	Reason          Reason             `json:"reason,omitempty"`
+	Selected        bool               `json:"selected"`
+	Needs           []string           `json:"needs" apitypes:"nonnull"`
+	Missing         []string           `json:"missing" apitypes:"nonnull"`
 }
 
 type Plan struct {
@@ -111,6 +115,9 @@ func (p Pack) items(locale string, templates []apps.Template) []Item {
 			it.Template, it.TemplateVersion = a.Template, a.TemplateVersion
 			if t, ok := findTemplate(templates, a); ok {
 				it.Name, it.Description = t.Name, t.Description
+				info := t.Info()
+				it.App = &info
+				it.State, it.Reason = refuseTemplate(t, info, a)
 			} else {
 				it.State, it.Reason = StateRefused, ReasonTemplateMissing
 			}
@@ -139,4 +146,16 @@ func findTemplate(templates []apps.Template, a App) (apps.Template, bool) {
 		}
 	}
 	return apps.Template{}, false
+}
+
+func refuseTemplate(t apps.Template, info apps.TemplateInfo, a App) (State, Reason) {
+	switch {
+	case len(t.Definition.Integrations) > 0 || len(t.Definition.DataSources) > 0:
+		return StateRefused, ReasonTemplateNotSafe
+	case t.Roles == nil:
+		return StateRefused, ReasonTemplateNoRoles
+	case info.NeedsBoard && a.Board == "":
+		return StateRefused, ReasonNeedsBoard
+	}
+	return "", ""
 }

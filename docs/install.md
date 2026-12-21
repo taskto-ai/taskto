@@ -1405,9 +1405,34 @@ activity in that workspace ([api.md](api.md#agent-activity)): the turns and toke
 each tool was called, how many calls a policy rule refused, and whether the member's routines are on or paused.
 It is counts and names of tools and rules only, never a conversation's title, prompt or reply, a tool's
 arguments, a document, or a conversation's id, and a member's own conversations stay readable by that
-member alone. Each time an admin opens this view, the workspace's [audit log](audit.md) records that they did, and for how many days, never at whom. Admins also see totals, with no name, for the workspace and for each SCIM directory group of at least the smallest size they set (default 5, never below 3): how many people there are and how many used the agent, the turns and tokens, an estimate of the time saved when the admin gave minutes per turn, and how many conversations, apps and cards were created and by whom or how ([adoption report](adoption.md)); each view is recorded as `adoption_report_viewed`. The web app tells every member all of this itself, in their own Settings → AI and voice. The view reads figures the server already keeps for accounting, kept 400 days and removed with the
-account. Tell your members this in your own privacy notice: it is monitoring of a person's work, which some
-countries and works councils regulate.
+member alone. Each time an admin opens this view, the workspace's [audit log](audit.md) records that they did, and for how many days, never at whom.
+
+Admins also see an [adoption report](adoption.md), with no name in it: for the workspace and for each SCIM directory
+group of at least the smallest size they set (default 5, never below 3), how many people there are and how many
+used the agent, the turns and tokens, an estimate of the time saved when the admin gave minutes per turn, and how many
+conversations, apps and cards were created and by whom or how. A smaller group, and a figure that would name or
+isolate a few people, is shown as "fewer than" and never as a number or a zero. The threshold keeps a report that is
+shared beyond the admin from naming anyone; it does not stop an admin who also reads each group's members and each
+member's activity by name from combining them ([adoption](adoption.md#who-sees-it) says so). Each opening of the report is recorded as
+`adoption_report_viewed`, with the number of days and nothing else. Nothing in the report leaves the server, and
+there is no export.
+
+The web app tells every member all of this itself, in their own Settings → AI and voice. Both views read figures the
+server already keeps for accounting, kept 400 days and removed with the account.
+
+**For your own privacy notice.** Tell your members, in your own words, that:
+
+- workspace admins can see each member's daily agent counts by name, and that the activity view records that it was
+  opened but not whom it was about;
+- admins can also see totals for the workspace and for each directory group of at least the smallest size, with
+  no name, what those totals hold (people and agent users, turns and tokens, an estimate of time saved from a
+  number the admin chose, and what people created), and the smallest group size you set;
+- none of it holds a conversation, prompt, reply, document or file name, and nothing is sent out of the server;
+- the figures are kept 400 days, and a person's rows are removed when their account is deleted.
+
+This is monitoring of a person's work, which some countries and works councils regulate, and the product does not
+decide for you whether a notice, a consultation or an agreement is needed where you operate. Nothing here says
+the product is compliant with any law.
 
 **Grace period.** The account is switched off at once and kept for `-account-deletion-days`
 (`TASKTO_ACCOUNT_DELETION_DAYS`, `account_deletion_days`; default 14, at most 365). During it an

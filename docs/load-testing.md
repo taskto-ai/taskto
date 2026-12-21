@@ -290,7 +290,8 @@ make load LOAD_ARGS="-profile small -chat -agent-entry agent/dist/index.js"
   assistant's first output, as in the ramp, and a viewer that saw none records the time it waited
   with the code `timeout`. A user with 16 streams open then opens a 17th:
   `cap_opened` must be `16`, `cap_code` `too_many_streams`, and `cap_reopened` that closing one
-  frees a place. A broken guarantee fails the run after the results are written.
+  frees a place (the server frees it when it sees the connection close, so the tool tries again
+  every 50 ms for up to 5 seconds while the answer is still `too_many_streams`). A broken guarantee fails the run after the results are written.
 - **Restart (B4).** `-chat-restart` (default `term,kill`; empty leaves it out) runs the restart once
   for each signal: 25 conversations send a turn, and when half of the fake model's replies have
   started the server is stopped with `SIGTERM` (the drain) or `SIGKILL` and started again on the
@@ -455,6 +456,82 @@ The file is JSON, `format` 1:
 The file has no free text: strings are closed codes, the profile name, the hardware block and
 flag names, the commit as hexadecimal digits, and every string is limited to letters, digits and
 a few separators. No document, name, address, path or flag value is in it.
+
+## Backup and restore
+
+`taskto-load recovery` (or `make load-recovery`) measures backup and restore with the real `restic`,
+the nightly schedule's own command (`taskto backup-schedule -now`) and `taskto restore -verify`.
+It skips with one line, and exits `0`, when `restic` is not installed. It uses a server it starts
+on a temporary directory and a restic repository of its own in another temporary directory, and
+removes both. `-repo` and `-repo-password-file` name a repository you made for the run instead:
+it must already exist and hold no snapshot (never the one a server backs up to). The tool sends
+it `version` and `snapshots` to look, the backups themselves (`taskto backup-schedule -now` adds
+snapshots, and first reads the repository's `cat config`), and `dump` of a
+snapshot by the snapshot's own id; it never initialises, forgets, prunes or removes anything in it. The restored servers run with an
+environment of nothing but `PATH` and a `HOME`, so no provider, no repository password and no
+`server.key` of the host reaches them: what they hold is what the archive held.
+
+Flags: `-data-gib` (default `1`; the 10 and 50 GiB runs are started by a person, on named
+hardware), `-clients` (default `8`) and `-duration` (default `5s`) for the documents mix that runs
+beside the backup, `-rpo-tail` (default `2s`), `-seed`, `-bin`, `-out`
+(`bin/load/results-recovery.json`), `-commit`, `-restic`.
+
+Size and disk: the run writes `-data-gib` through the API with a few clients, so it is slow, and the
+10 and 50 GiB runs take hours; start them on purpose. A run needs about four times `-data-gib` free
+in the temporary directory (`TMPDIR`): the server's data, the repository, the fetched archive
+and the restored copy; the repository is about the size of the data, since the random `.zip` files
+do not compress. The archive of each restore is deleted as
+soon as the restore has used it (the quiet snapshot's once, after both restore guards),
+and each restored directory when its server stops.
+
+The data is written through the API: about 70% large files (4 MiB of random bytes, `.zip`, so
+they are unversioned and live in Git LFS), 25% Markdown documents of 64 to 512 KiB (git) and 5%
+board cards of 8 KiB (the database), spread over the smoke profile's spaces.
+
+- **F1, backup.** A backup of the quiet server: the wall time, restic's own seconds, bytes processed
+  and bytes added, the size of the data directory and of the repository. Then the documents mix runs
+  once alone (`baseline`) and once while a second backup runs (`during`): the chat scenarios of the
+  harness are not there yet, so the documents mix stands for chat. A backup that fails with
+  "changed while it was backed up: try again" is tried again after 2 seconds, up to `backupTries`
+  (5) attempts in all; any other failure is not retried. `under_load_wall_ms` is the whole time
+  from the first attempt's start to the last attempt's end, pauses included, `under_load_attempts`
+  the number of attempts and `under_load_last_attempt_ms` the time of the last one alone. A backup
+  that still changed after every attempt is the finding `f1_backup_changed_under_load`; one that
+  failed in any other way is the failure `f1_backup_failed_under_load`.
+- **F2, restore.** The quiet snapshot is fetched with `restic dump` into a file and restored into an
+  empty directory with `taskto restore -verify -require-sealed`, then a server starts on it:
+  `fetch_ms`, `restore_ms` (the extraction), `verify_ms`, `start_ms` (until `/healthz/ready`),
+  `serve_ms` (the owner's first login), the running sums `verified_ms` and `healthy_ms`, and `total_ms`.
+  `verify_steps` is the verification's result per step. Also checked, and a failure of the run:
+  a restore of a truncated archive is refused (the program exits with a status and its report does
+  not say `ok`, or the report's `extract` step failed: a missing program or a directory that could
+  not be made is not a refusal) and leaves no `taskto.db` behind, and a restore into a directory that
+  is not empty is refused in the same way and leaves it as it was.
+- **F3, RPO.** One writer changes a counter in a document (git) and in a card (the database) in a
+  loop, about every 15 milliseconds, and notes the time of each acknowledged write. A backup runs while it writes, the tool waits
+  `-rpo-tail`, `kill -9`s the server and restores. `restored` is the card's counter, `git_restored`
+  the document's (`-1` when it can't be read), `loss_ms` how long before the kill the restored
+  counter was written, and `backup_start_to_kill_ms` the bound. `loss_ms` is truncated to whole
+  milliseconds and is `0` when nothing was restored or the restored counter is newer than the last
+  acknowledged write. The run fails when anything acknowledged before the backup started is missing
+  (`f3_loss_beyond_last_backup`), and with `f3_writer_stopped` when nothing was acknowledged before the
+  backup or no write was acknowledged between the backup's start and the kill, since the bound
+  would then prove nothing; `writer_exit` is why the writer ended (`cancelled`, `document_write_failed`
+  or `card_write_failed`). A document counter that reads back lower than what was acknowledged before
+  the backup, or not at all, is the finding `f3_document_counter_behind`.
+- **F4, RTO.** The same restore, timed from the kill ("node lost") to the first read of the restored
+  data: `fetch_ms`, `restore_ms`, `verify_ms`, `start_ms`, `serve_ms` and `total_ms`. It has no detection time,
+  and the temporary repository is local, so the fetch is only meaningful with `-repo` on another host.
+
+`failures` lists what failed the run (`f1_backup_failed_under_load`, `f2_not_verified`,
+`f2_restore_guard`, `f3_writer_stopped`, `f3_loss_beyond_last_backup`, `f4_not_verified` and
+`f4_step_failed_<step>` for any failed step of the restored backup's verification, such as
+`integrity`, `repositories` or `large_objects`) and `findings` what was seen without failing it. A
+backup taken while the server writes stages each space's git repository and large files before it
+archives them, so a snapshot taken under writes verifies like a quiet one, and a document counter
+may not read back, while the database, copied with `VACUUM INTO`, stays consistent: the quiet snapshot of
+F2 verifies, and the card's counter is the figure the RPO check rests on. Failure injection
+(the repository unreachable for three nights, a full disk) is not part of this run.
 
 ## What a shared runner can and cannot say
 

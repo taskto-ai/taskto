@@ -323,7 +323,9 @@ func serverCounters(ctx context.Context, admin *Client, workspace int64) map[str
 	return counters
 }
 
-func WriteResults(path string, results *Results) error {
+func WriteResults(path string, results *Results) error { return WriteJSON(path, results) }
+
+func WriteJSON(path string, results any) error {
 	raw, err := json.MarshalIndent(results, "", "  ")
 	if err != nil {
 		return err

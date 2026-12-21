@@ -1,0 +1,87 @@
+@layer screens {
+  .adoption {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .adoption > .settings-section {
+    align-content: start;
+    border-block-start: var(--line-thin) solid var(--color-border);
+    padding-block-start: var(--space-4);
+  }
+
+  .adoption-range {
+    max-inline-size: 16rem;
+  }
+
+  .adoption-figures {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    margin: 0;
+  }
+
+  .adoption-figure {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    padding-block-end: var(--space-3);
+    border-block-end: var(--line-thin) solid var(--color-border);
+  }
+
+  .adoption-figure > dt {
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .adoption-figure > dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .adoption-value {
+    font: var(--type-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+  }
+
+  .adoption-figure[data-status="suppressed"] > .adoption-value,
+  .adoption-figure[data-status="unreported"] > .adoption-value {
+    color: var(--color-text-muted);
+  }
+
+  .adoption-definition {
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .adoption-estimate {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .adoption-estimate-value {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    font: var(--type-ui);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+  }
+
+  .adoption-estimate-label {
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  @container settings-content (min-width: 54rem) {
+    .adoption-figures {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--space-6);
+    }
+  }
+}

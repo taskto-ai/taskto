@@ -8360,6 +8360,23 @@ sent anywhere, there is no listener of its own, and a restart resets every count
     (`null` for a sample with no earlier one to compare), memory used and total in bytes and the
     one-minute load. `samples` is empty where the sampler can't read the host's memory, load and CPU
     (not Linux) and `host` is `null` when it can read nothing at all, not even the data disk.
+- Server admin → Capacity shows this reply in four panels beside the disk figures, with its own request and a
+  Refresh button that reads both again (`web/src/settings/CapacityLoad.tsx`). **Load** has the requests, the
+  rate over the time counted, in-flight requests, server errors and busy returns, and the routes grouped by the
+  part of the API after `/api/workspaces/{workspace}/` (or after `/api/`), busiest first (the eight busiest
+  are shown), with the bucket the 95th percentile falls in and the average. The labels of requests that were
+  refused before the router (`csrf`, `account`, `gateway` and `unmatched`) are not areas: they are listed apart
+  under "Refused before the API" with a name and a line of explanation each, outside the cut of eight, and any
+  other label with no `/` in it is listed there as it is. **Queues** has the four queues and each scheduler kind
+  that has anything waiting, running or overdue; for a `truncated` queue the waiting and overdue counts are
+  shown as `at least` (the running count and the oldest wait are not capped), and a queue with nothing overdue
+  says so instead of a wait of zero. **Chats** has the turns, the CLI worker's and the browsers' use of their
+  caps and the live streams with the refused count (none of the caps can be zero: the server replaces a zero
+  with its default). **Recovery** has the backup's status, last success, duration, size, worst-case loss
+  window (`at least` when the last run's duration is not known) and next attempt. A `null` part is shown as not
+  available and never as `0`, and an answer is marked old, on every figure, five minutes after the page
+  received it, by the page's own clock and never by the server's `now`, until it is refreshed. The host
+  sampler's samples are not shown yet.
 
 ### `GET /api/workspaces/{workspace}/workspace-directory`
 
@@ -12039,7 +12056,7 @@ is the read-only preview in `internal/starterpacks` and the shape of its reply, 
 (`space`, `board`, `glossary`, `skill`, `app`), `parent` (the key of its space), its text in the chosen language
 (`name`, `title`, `description`, `body`, and `template` with `template_version` for an app), its `state`
 (`create`, `applied`, `removed`, `not_selected`, `name_in_use`, `skipped_exists`, `refused`), a `reason` when it is refused
-(`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `needs_item`, `write_refused`), `starts_disabled` (for a skill, always true: it is made disabled), `terms` (for a glossary, the terms dictation will use), `selected`, `needs` (the keys it
+(`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `template_not_allowed`, `template_without_roles`, `needs_board`, `needs_item`, `write_refused`), `app` (for an app, the template's summary and its `roles`), `starts_disabled` (for a skill, always true: it is made disabled), `terms` (for a glossary, the terms dictation will use), `selected`, `needs` (the keys it
 depends on) and `missing` (the ones of them that are neither selected nor applied).
 
 A preview is for a workspace admin only (`403 admin_only` for anyone else, checked again in the preview's read transaction) and writes
@@ -12053,7 +12070,7 @@ The reply also carries `digest`, a SHA-256 of the plan. Applying, which is a Go 
 the digest the admin saw and refuses a plan that changed since with `starter_pack_changed` (`409`, nothing written), except when every item the
 admin selected is by now applied. It makes the `create` spaces and boards and answers `StarterPackResult`: `pack_id`, `pack_version`, `locale`,
 the counts `created`, `applied_before`, `skipped` and `refused`, and `items` (`key`, `kind`, `state`: `created` or the plan's states, and `reason`).
-An app item is refused with the reason `not_supported_yet`. A workspace skill is created after that transaction through the skills store (its admin check and `skill_created` event), disabled and with the origin `pack:<id>@<version>`, which the plan's item says with `starts_disabled`; its item is `created`, `skipped_exists` (a skill of that name exists in the workspace; never changed), or `refused` with `limit` and the code `too_many_skills` when the workspace is at its cap, `write_refused` or `write_failed`. A glossary is written to the space's `glossary.md` through the knowledge base
+An app is installed as a draft from its bundled template after the claim, with its ledger row in the install's own transaction (see [starter packs](starter-packs.md#applying-the-apps)): no records, approval, integration binding or live release, and only the template's roles; its item is `created`, `applied`, `name_in_use` or `refused` with a `reason` (`not_writable`, `workspace_closing`, `limit`, `write_refused`, `write_failed`). A workspace skill is created after that transaction through the skills store (its admin check and `skill_created` event), disabled and with the origin `pack:<id>@<version>`, which the plan's item says with `starts_disabled`; its item is `created`, `skipped_exists` (a skill of that name exists in the workspace; never changed), or `refused` with `limit` and the code `too_many_skills` when the workspace is at its cap, `write_refused` or `write_failed`. An app or a skill item is refused with the reason `not_supported_yet` when the service has no apps service or no skills store. A glossary is written to the space's `glossary.md` through the knowledge base
 after the transaction that made the spaces and boards, never over an existing file (the item is then `skipped_exists`) and subject to the upload
 secret scan and the storage quota; its item is `created` (with `secret_findings`, each a `kind` and a `line`, when the scan is on `warn` and found something), `adopted` (a crashed apply's own write, found again and recorded without writing; see
 [starter packs](starter-packs.md#applying-the-glossary)), `skipped_exists`, or `refused` with a `reason` (`not_writable`, `quota`, `workspace_closing`, `write_refused` or, for a failure the server did not expect, `write_failed`) and the error `code` where there is one. The admin role and the workspace's state are read again right before the write. One

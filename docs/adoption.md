@@ -6,9 +6,14 @@ table that holds a person, and nothing it computes leaves the server: `internal/
 imports no `internal/egress`, `internal/mail`, `internal/notifications`, `net/http` or
 `net/smtp`, directly or through another taskto package, and a test fails when it does.
 
-This page describes the settings, the readers, `adoption.Service.Usage` and `adoption.Service.Created`, and the
-admin route that joins them, `adoption.Service.View`. The page that shows the report comes after the route and
-will be described here.
+This page describes the settings, the readers, `adoption.Service.Usage` and `adoption.Service.Created`, the
+admin route that joins them, `adoption.Service.View`, and [the page that shows the report](#the-page).
+
+The report is a count of activity, not a measure of productivity, quality, effort or working time. It says
+nothing about any one person, and nothing in the product ranks or scores a person, a group or a team by it.
+Whether such reporting is allowed, and what an employer must tell its people, depends on the country and the
+workplace; this page states what the software does and makes no claim that using it satisfies any law or agreement
+([audit, notice and privacy guidance](install.md#privacy-and-account-deletion)).
 
 ## Who sees it
 
@@ -191,6 +196,73 @@ conversation total with its three origins) is also guarded against subtraction: 
 shown only when every part passes, and otherwise only the total is, so one hidden part is never
 the total minus the others, and parts are never shown without their total.
 
+## What is not counted
+
+- **Documents.** No counter of documents created exists, and the knowledge store's commit hook gives a path and a
+  version, not whether the file is new. The report does not show documents, their paths, names or sizes, and not which
+  file anyone read.
+- **Tool use.** The report holds no tool-call count, refusal count, approval count or routine state. Those are
+  in the by-name [agent activity](api.md#agent-activity) view, which is a different thing. The turns and tokens the
+  report does hold are the usage table's, and a coding agent's own built-in tools are not counted anywhere (a turn
+  is counted, the tools the CLI ran inside it are not).
+- **Private spaces.** A person's private space is never a group or a row, and its apps and cards are never counted.
+  Two things reach the report from a person's private work, as counts that name no one: their turns and tokens,
+  which the usage table keeps for the person whatever the chat, and the existence of their conversations in the
+  workspace-level count of conversations started. No conversation's title, text or id, and no document, is read.
+- **Sign-ins.** "Active" means agent user. Who signed in, and when, is not read.
+- **People or groups.** No per-person figure, ranking, sort or filter by person, and no "ungrouped" row. A group
+  that is too small, or a figure that would give a small group away by subtraction, is `suppressed`, not zero.
+- **Dictation, speech and the search index's embeddings.** Their usage rows are not turns of an agent.
+- **Another workspace, or the organization.** One workspace per read; an organization admin has no read of it.
+- **Time actually saved, quality or cost.** Nothing measures how long anything took; there is no cost in currency.
+
+## Retention
+
+The report writes no figure. It reads what the server already keeps, so it adds no retention of its own:
+
+- The turns and tokens are the rows of `agent_usage_daily`, removed after **400 days** by an hourly sweep and with the
+  account ([data retention](data-retention.md)). That is also why a range may not start before the last 400 days. The
+  retention is fixed, not an operator setting, and a legal hold does not keep these rows longer.
+- Apps, cards and conversations are read from their own tables and last as long as they do: a deleted app or card is
+  gone, and a deleted account's conversations are purged with it.
+- The two settings (`adoption_settings`: two numbers, no person) go with the workspace.
+- Each view of the report is an audit event and follows the audit log's retention ([audit log](audit.md#retention)).
+
+Nothing leaves the server: the report is not sent to the project, to a provider, by email or by a notification, and
+there is no export in this version. A person who copies the figures from the screen or the API reply is outside the
+product.
+
+## Reading an estimate
+
+- **Agent users** is the members with a counted turn, not everyone who tried the agent: someone who only dictates,
+  or whose turns the server did not account for, is not counted.
+- **Turns** is answers, not tasks. One long job may be one turn; a few quick questions may be many.
+- **The time-saved estimate** is the turns times the minutes per turn the admin chose, labelled `estimate`. It
+  is as good as that one number. Change the minutes and every estimate moves with it. With no number set there is no
+  estimate, and a value of zero is never shown in its place.
+- **Suppressed** means the report will not say, because a number would name or isolate a few people. It does not mean
+  zero or "nobody". A report of a workspace under the smallest size says only that it is under it.
+- **A day is a UTC day.** A person's evening in another time zone may be on the next day.
+- A figure that fails by one person (a group of 4 at a minimum of 5, a workspace where 4 used the agent) shows
+  nothing; raising the minimum hides more, never less.
+
+## Telling your members
+
+Every member sees, in their own Settings → AI and voice, what admins see. The sentence about this report reads,
+in English:
+
+> Admins also see totals for the workspace and for each directory group of at least the minimum size, never for one
+> person here: how many people there are and how many used the agent, how many replies and tokens that took, an
+> estimate of the time it saved, and how many conversations, apps and cards were created, whether the agent or a
+> person made them and how each conversation started.
+
+It follows the sentences about the by-name activity view, and the Portuguese text says the same. It is fixed text that
+reads nothing from the server, and a test fails when a figure of the report has no sentence in it. The operator, who
+is the employer in most installs, writes their own privacy notice ([install guide](install.md#privacy-and-account-deletion)):
+say that the report exists, who reads it (the workspace's admins), what it holds (counts by workspace and by directory
+group, no names), the smallest group size, that the retention is 400 days, and that each opening is logged. The product
+does not say whether a notice, a consultation or an agreement is required where you are.
+
 ## Time saved: an estimate, never a measurement
 
 When an admin has set the minutes per turn ([settings](#the-settings)), the figures of the workspace and of a
@@ -253,3 +325,25 @@ workspace's rows for the same people change no number. It reads in one read-only
 range starts no earlier than 400 days back (the retention of the usage table) and covers at most
 92 days, as the activity view's does; anything else is `adoption.ErrRange`. `Usage` and `Created` leave who may ask
 to their caller; `View` checks the admin role itself.
+
+## The page
+
+Settings → Workspace admin → Adoption (`web/src/settings/AdoptionTab.tsx`) shows the report to the workspace's admins.
+A member sees no link to it, and opening its address sends them to their own Settings with nothing requested.
+
+- The page asks the route once when it opens, once for each choice of period (the last 30 or 90 days) and once for each
+  press of Refresh. It never asks again on focus, on a timer or on a render, because each request is one audited view. A
+  development build runs effects twice, so it records two views on open; a production build records one. The 30-day
+  choice sends no body, so the server's own clock picks the days.
+- Each workspace figure is a name, its number and its definition under it, in the words of this page. A figure that is
+  `suppressed` reads "fewer than N" with the report's own `min_group`, a token figure that was `unreported` reads "not
+  reported", and neither is ever a blank or a zero. A workspace under the minimum shows one statement saying so and no
+  figure.
+- The time-saved estimate is shown only when the reply has one, always with "Estimate, not measured" and the minutes per
+  turn it used. When the reply has none and the replies are shown, the page says no minutes per reply are set and where
+  they are set, never zero.
+- The groups are a table: a group's name, members, agent users, replies, apps and cards made, and the estimate when a
+  shown group has one. A group below the minimum is a row with no name and "fewer than N" in each cell. A workspace
+  with no groups says groups come from the directory and links to the Members page, with nothing to create here.
+- The page prints only the typed fields of the reply and says it never shows names, conversations, prompts or replies.
+  It has no per-person column, sort or filter.

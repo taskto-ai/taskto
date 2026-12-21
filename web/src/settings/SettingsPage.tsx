@@ -7,6 +7,7 @@ import { SECTION_LABEL } from '../shell/nav'
 import { GroupLabel } from '../ui/GroupLabel'
 import { Select } from '../ui/Select'
 import { AboutTab, ServerStatusTab } from './AboutTab'
+import { AdoptionTab } from './AdoptionTab'
 import { AgentActivityTab } from './AgentActivityTab'
 import { AgentPolicyTab } from './AgentPolicyTab'
 import { AgentsTab } from './AgentsTab'
@@ -268,6 +269,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <AgentPolicyTab workspace={workspace.id} />
     case 'agent-activity':
       return <AgentActivityTab workspace={workspace.id} />
+    case 'adoption':
+      return <AdoptionTab workspace={workspace.id} />
     case 'storage':
       return <StorageTab workspace={workspace.id} scope={scope} admin={workspace.role === 'admin'} />
     case 'providers':

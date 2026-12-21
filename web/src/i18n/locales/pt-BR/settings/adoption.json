@@ -1,0 +1,116 @@
+{
+  "settings": {
+    "adoption": {
+      "help": "Quantas pessoas usam o agente e o que elas criam, em números que não identificam ninguém.",
+      "refresh": "Atualizar",
+      "never": "Esta página nunca mostra nomes, conversas, instruções ou respostas, e não tem número de uma pessoa só.",
+      "fewer": "Menos de {n}",
+      "unreported": "Não informado",
+      "window": "{from} a {to}",
+      "range": {
+        "label": "Período",
+        "days_one": "Último {count} dia",
+        "days_other": "Últimos {count} dias",
+        "days_many": "Últimos {count} dias"
+      },
+      "suppressed": {
+        "title": "Pessoas de menos para informar",
+        "body": "Este espaço de trabalho tem menos de {n} membros, então nenhum número é mostrado, nem quantos membros há."
+      },
+      "workspace": {
+        "title": "Este espaço de trabalho",
+        "help": "Cada número é do período acima. Um número só aparece quando há pessoas suficientes por trás dele e fora dele; do contrário, o número diz “menos de {n}”."
+      },
+      "figures": {
+        "members": {
+          "label": "Membros",
+          "definition": "Pessoas com participação atual e ativa neste espaço de trabalho. Quem saiu ou teve a conta desativada não é contado."
+        },
+        "agentUsers": {
+          "label": "Pessoas que usaram o agente",
+          "definition": "Membros com pelo menos uma resposta do agente neste período. Ditado, respostas faladas e busca não contam, nem entradas no sistema: aqui “ativo” quer dizer que usou o agente."
+        },
+        "turns": {
+          "label": "Respostas",
+          "definition": "Respostas do agente a uma mensagem, contadas uma vez cada. Não são tarefas concluídas, tempo medido ou resultados conferidos."
+        },
+        "inputTokens": {
+          "label": "Tokens de entrada",
+          "definition": "Tokens enviados ao modelo nessas respostas. “Não informado” quer dizer que o mecanismo não disse, nunca zero."
+        },
+        "outputTokens": {
+          "label": "Tokens de saída",
+          "definition": "Tokens que o modelo escreveu nessas respostas. “Não informado” quer dizer que o mecanismo não disse, nunca zero."
+        },
+        "apps": {
+          "label": "Apps criados",
+          "definition": "Apps criados em espaços compartilhados neste período e ainda existentes. Os apps do espaço Meu de uma pessoa nunca são contados."
+        },
+        "appsByAgent": {
+          "label": "Apps criados pelo agente",
+          "definition": "Desses apps, os que o agente criou."
+        },
+        "appsByPerson": {
+          "label": "Apps criados por pessoas",
+          "definition": "Desses apps, os que uma pessoa criou."
+        },
+        "cards": {
+          "label": "Cartões criados",
+          "definition": "Cartões criados em quadros de equipe de espaços compartilhados neste período e ainda existentes. Quadros pessoais nunca são contados."
+        },
+        "cardsByAgent": {
+          "label": "Cartões criados pelo agente",
+          "definition": "Desses cartões, os que o agente criou."
+        },
+        "cardsByPerson": {
+          "label": "Cartões criados por pessoas",
+          "definition": "Desses cartões, os que uma pessoa criou."
+        },
+        "conversations": {
+          "label": "Conversas iniciadas",
+          "definition": "Conversas iniciadas neste período, sem as conversas auxiliares do próprio agente. Só se conta que existem, nunca o que dizem."
+        },
+        "manual": {
+          "label": "Iniciadas no chat",
+          "definition": "Conversas que uma pessoa iniciou no chat."
+        },
+        "app": {
+          "label": "Iniciadas por um app",
+          "definition": "Conversas que um app iniciou."
+        },
+        "routine": {
+          "label": "Iniciadas por uma rotina",
+          "definition": "Conversas que uma rotina iniciou."
+        }
+      },
+      "estimate": {
+        "title": "Tempo poupado",
+        "label": "Estimativa, não medido",
+        "value_one": "Cerca de {count} minuto",
+        "value_other": "Cerca de {count} minutos",
+        "value_many": "Cerca de {count} minutos",
+        "atLeast_one": "Pelo menos {count} minuto",
+        "atLeast_other": "Pelo menos {count} minutos",
+        "atLeast_many": "Pelo menos {count} minutos",
+        "basis": "{turns} respostas a {minutes} minutos cada. Os minutos por resposta são um número que uma pessoa administradora escolheu; nada mediu quanto tempo algo levou.",
+        "unset": "Nenhuma estimativa é mostrada porque este espaço de trabalho não tem minutos por resposta definidos. Defina nas configurações de adoção quantos minutos uma resposta do agente poupa para ver uma.",
+        "columnLabel": "Tempo poupado (estimativa, não medido)"
+      },
+      "groups": {
+        "title": "Grupos do diretório",
+        "help": "Cada grupo é um grupo do seu diretório. Um grupo com pessoas de menos aparece sem nome e sem números.",
+        "none": "Nenhum grupo do diretório",
+        "noneHelp": "Os grupos vêm do seu diretório, então não há nada para criar aqui.",
+        "goToMembers": "Ver os grupos na página Membros",
+        "group": "Grupo",
+        "hidden": "Um grupo com menos de {n} pessoas",
+        "unnamed": "Grupo sem nome",
+        "members": "Membros",
+        "agentUsers": "Pessoas que usaram o agente",
+        "turns": "Respostas",
+        "apps": "Apps criados",
+        "cards": "Cartões criados"
+      }
+    }
+  }
+}
