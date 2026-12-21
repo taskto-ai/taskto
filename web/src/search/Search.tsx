@@ -88,6 +88,7 @@ const NOTICES: Record<string, Key> = {
   no_consent: 'search.notice.no_consent',
   pending: 'search.notice.pending',
   behind: 'search.notice.behind',
+  corpus_full: 'search.notice.corpus_full',
 }
 
 export function noticeText(t: T, page: Pick<SearchPage, 'notice' | 'notices'>): string | undefined {

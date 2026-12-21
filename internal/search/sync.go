@@ -129,6 +129,7 @@ func (x *Index) sync(ctx context.Context, sp access.Space, limit int) (string, e
 		return "", errLargeSync
 	}
 	embed := false
+	var skipped int
 	for i, first := 0, true; first || i < len(todo); first = false {
 		var docs []doc
 		size := 0
@@ -155,11 +156,19 @@ func (x *Index) sync(ctx context.Context, sp access.Space, limit int) (string, e
 					return err
 				}
 			}
+			corpus, err := x.corpusRoom(ctx, tx)
+			if err != nil {
+				return err
+			}
 			for _, d := range docs {
+				if !corpus.admits(have[d.path].id != 0, d) {
+					continue
+				}
 				if err := writeDoc(ctx, tx, sp.ID, have[d.path], d); err != nil {
 					return err
 				}
 			}
+			skipped += corpus.skipped
 			if !last {
 				return nil
 			}
@@ -167,9 +176,9 @@ func (x *Index) sync(ctx context.Context, sp access.Space, limit int) (string, e
 				_, err := tx.ExecContext(ctx, `DELETE FROM search_spaces WHERE space_id = ?`, sp.ID)
 				return err
 			}
-			_, err := tx.ExecContext(ctx, `INSERT INTO search_spaces (space_id, commit_id) VALUES (?, ?)
-				ON CONFLICT (space_id) DO UPDATE SET commit_id = excluded.commit_id, partial = 0, indexed_at = excluded.indexed_at`,
-				sp.ID, diff.Head)
+			_, err = tx.ExecContext(ctx, `INSERT INTO search_spaces (space_id, commit_id, partial) VALUES (?, ?, ?)
+				ON CONFLICT (space_id) DO UPDATE SET commit_id = excluded.commit_id, partial = excluded.partial, indexed_at = excluded.indexed_at`,
+				sp.ID, diff.Head, skipped > 0)
 			return err
 		})
 		var written []int64
@@ -185,6 +194,9 @@ func (x *Index) sync(ctx context.Context, sp access.Space, limit int) (string, e
 	}
 	if embed {
 		wake(x.embedWake)
+	}
+	if skipped > 0 {
+		return diff.Head, &CorpusFullError{Limit: int(x.maxDocuments.Load()), Skipped: skipped}
 	}
 	return diff.Head, nil
 }

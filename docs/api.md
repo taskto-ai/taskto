@@ -415,6 +415,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `agent_not_ready` | 503 | The agent runtime is starting or restarting; `Retry-After` says when to try again. |
 | `model_unknown` | 400 | The caller may not use that model, or it isn't configured. |
 | `too_many_streams` | 429 | The caller has `max` event streams open (conversations and live resources count separately): close one first. |
+| `instance_streams_full` | 429 | The server's `max_open_streams` limit is reached: that many live streams (conversations and live resources together, every person's) are open, so a new one is refused until one closes; open streams are never closed by the limit. The per-person `too_many_streams` is checked first and stays. |
+| `instance_turns_busy` | 429 | The server's `max_concurrent_turns` limit is reached: that many agent turns (the built-in agent's and the coding agents', every person's) are running, so a new turn is refused before anything is sent and nothing is recorded; running turns are never stopped. Try again in a moment. |
 | `whiteboard_invalid` | 400 | The content or an operation isn't a valid whiteboard (a wrong version, an unknown shape type or colour, a property that can't be changed, a malformed shape). |
 | `whiteboard_limit` | 413 | A whiteboard would go over its limits: 2000 shapes, 64 KiB of text in all, 1 MiB as a file. |
 | `whiteboard_rate_limited` | 429 | One person sent more than 120 batches of operations in 10 seconds. |
@@ -3393,7 +3395,9 @@ is `400`; one that isn't `application/json` is `415`; one from another origin is
   catching up.
 - `notices`: what `notice` says, as codes, for a client to say in its own language:
   `embeddings_off`, `embeddings_failed`, `egress_refused`, `no_consent`, `pending` (with
-  `count`, the documents still being embedded) and `behind` (the index is catching up),
+  `count`, the documents still being embedded), `behind` (the index is catching up) and
+  `corpus_full` (the server's `search_max_documents` limit is reached, so some documents are
+  left out of the index and can't be found; a search never fails for it),
   in the order `notice` says them; present when `notice` is.
 - `next_offset`: present when there are more results.
 
@@ -7784,6 +7788,17 @@ one of them left behind is `server_setting_invalid` `combination`, and one the h
 
 Nothing of this applies before the next start: the server builds its client addresses, provider
 connections, integration traffic and gallery once.
+
+**Instance limits.** `max_concurrent_turns`, `max_open_streams` and `search_max_documents` (a whole number from 1 to
+100000000, or `off`, the default: no limit, today's behaviour) are live settings, the first two in the agents group and
+the third in the storage group, changed by the operator's browser session only (an access token is `token_refused`)
+and by no one when the host pins them. Each counts for the whole server, never per person, and only narrows: none grants
+access or lifts a quota, a budget or a policy, and the per-person caps stay. A change needs no preview or receipt, since
+none of them ends or removes anything: lowering one never stops a running turn, closes an open stream or removes an
+indexed document, it only refuses what comes after. A save records one `server_setting_changed` event (`setting`,
+`from`, `to`; none for a refused request, and a value outside 1 to 100000000 or `off` is `400`
+`server_setting_invalid` `rejected`). The refusals are `429 instance_turns_busy` and `429 instance_streams_full`
+([errors](#error-codes)), and the search notice `corpus_full` ([search](#post-apiworkspacesworkspacesearch)).
 
 **Access token cap.** `access_token_max_days` (1 to 365, or `off`, the default) is a live setting of the sign-in group,
 changed by the operator only. Making it shorter (a lower number, or a number from `off`; a clear counts by its

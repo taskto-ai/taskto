@@ -36,6 +36,8 @@ type Turn struct {
 	Engine    string
 	Model     string
 	Funding   usage.Funding
+
+	Continuation bool
 }
 
 type Gate interface {
@@ -64,10 +66,35 @@ type Reservation struct {
 	user      int64
 	token     string
 	released  atomic.Bool
+	slot      func()
+}
+
+func (r *Reservation) WithSlot(release func()) *Reservation {
+	if r == nil {
+		r = &Reservation{}
+	}
+	r.slot = release
+	return r
+}
+
+func (r *Reservation) EndTurn() {
+	if r != nil {
+		r.endSlot()
+	}
+}
+
+func (r *Reservation) endSlot() {
+	if r.slot != nil {
+		r.slot()
+	}
 }
 
 func (r *Reservation) Release(ctx context.Context) {
 	if r == nil || !r.released.CompareAndSwap(false, true) {
+		return
+	}
+	r.endSlot()
+	if r.s == nil {
 		return
 	}
 	if _, err := r.s.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM usage_budget_reservations WHERE id = ? AND workspace_id = ? AND user_id = ? AND token = ?`,
@@ -79,6 +106,10 @@ func (r *Reservation) Release(ctx context.Context) {
 
 func (r *Reservation) Unknown(ctx context.Context) {
 	if r == nil || r.released.Load() {
+		return
+	}
+	r.endSlot()
+	if r.s == nil {
 		return
 	}
 	ctx = context.WithoutCancel(ctx)

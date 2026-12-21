@@ -47,6 +47,10 @@ export function useValueWords(): (s: ServerSetting) => string | null {
         return t(s.name === 'access_token_max_days' ? 'settings.server.value.off' : 'settings.server.value.forever')
       if (/^\d+$/.test(s.value)) return f.number(Number(s.value), { style: 'unit', unit: 'day', unitDisplay: 'long' })
     }
+    if (kind === 'count') {
+      if (s.value === 'off') return t('settings.server.value.noLimit')
+      if (/^\d+$/.test(s.value)) return f.number(Number(s.value))
+    }
     if (kind === 'minutes') {
       if (s.value === 'off') return t('settings.server.value.off')
       if (/^\d+$/.test(s.value)) {

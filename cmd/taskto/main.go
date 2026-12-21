@@ -44,6 +44,7 @@ import (
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/gallery"
 	"taskto.ai/taskto/internal/hostmetrics"
+	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
@@ -356,11 +357,16 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := kb.Recover(ctx); err != nil {
 		return err
 	}
+	turnLimit := instancelimits.NewCounter(instancelimits.Turns)
+	turnLimit.SetLimit(cfg.MaxConcurrentTurns)
+	streamLimit := instancelimits.NewCounter(instancelimits.Streams)
+	streamLimit.SetLimit(cfg.MaxOpenStreams)
 	index := search.New(sqlDB, kb, store, search.Options{
 		HTTPClient:  egressOf(cfg).Workspace.Client(search.EmbedTimeout),
 		VectorCache: cfg.SearchVectorCache,
 		Startup:     func(err error) { ready.Done(readiness.SearchSync, err) },
 	})
+	index.SetMaxDocuments(cfg.SearchMaxDocuments)
 	stopSearch := index.Start(ctx)
 	defer stopSearch()
 
@@ -457,7 +463,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	policy := agentpolicy.New(sqlDB).WithRecorder(activity)
 	skillStore.WithPolicy(policy)
 	cliAccounts.SetPolicy(policy)
-	spendCaps := budgets.New(sqlDB, usageprices.New(sqlDB))
+	spendCaps := budgets.LimitTurns(budgets.New(sqlDB, usageprices.New(sqlDB)), turnLimit)
 	cliAccounts.SetBudgets(spendCaps)
 	recordStore := newRecordStore(sqlDB, spaces, quotas, recordstore.Limits{RecordBytes: cfg.RecordMaxKiB << 10, PageSize: cfg.RecordPageSize})
 	var jobTools agenttools.JobTools
@@ -526,6 +532,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs, AIUsage: cliAccounts.AIUsageSource()}).WithHost(hostSampler.Source(), auth.OperatorCheck(sqlDB)))
 	convs.SetPublicURL(cfg.PublicURL)
 	liveHub := live.New(live.Config{})
+	liveHub.UseInstanceLimit(streamLimit)
+	convs.UseInstanceStreamLimit(streamLimit)
 	wireLoadSources(load, loadSourceParts{
 		db: sqlDB, dataDir: cfg.DataDir, jobs: scheduler, convs: convs, cli: cliAccounts, hub: liveHub, browsers: browsers, host: hostSampler,
 	})
@@ -692,6 +700,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			consumers := liveConsumers
 			consumers.Knowledge, consumers.Quota, consumers.Notifications, consumers.Accounts, consumers.Grace = kb, quotas, notifier, svc, svc
 			consumers.Sessions, consumers.Tokens = svc, svc
+			consumers.Turns, consumers.Streams, consumers.Search = turnLimit, streamLimit, index
 			notifier.SetTokenCap(svc.AccessTokenMaxAge)
 			settings.BindLive(consumers)
 		},

@@ -62,6 +62,7 @@ const SWITCHES: readonly string[] = [
 ]
 
 const NUMBERS: readonly string[] = ['smtp_port']
+const COUNTS: readonly string[] = ['max_concurrent_turns', 'max_open_streams', 'search_max_documents']
 
 export const CHOICES: Readonly<Record<string, readonly string[]>> = {
   smtp_security: ['starttls', 'tls', 'none'],
@@ -105,7 +106,7 @@ export const MODEL_CHOICES: Readonly<Record<string, readonly string[]>> = {
   speech_local: ['supertonic'],
 }
 
-export type ValueKind = 'size' | 'days' | 'minutes' | 'switch' | 'number' | 'choice' | 'model' | 'text'
+export type ValueKind = 'size' | 'days' | 'minutes' | 'count' | 'switch' | 'number' | 'choice' | 'model' | 'text'
 
 export const valueKind = (name: string): ValueKind =>
   name in MODEL_CHOICES
@@ -118,11 +119,13 @@ export const valueKind = (name: string): ValueKind =>
           ? 'days'
           : MINUTES.includes(name)
             ? 'minutes'
-            : SWITCHES.includes(name)
-              ? 'switch'
-              : NUMBERS.includes(name)
-                ? 'number'
-                : 'text'
+            : COUNTS.includes(name)
+              ? 'count'
+              : SWITCHES.includes(name)
+                ? 'switch'
+                : NUMBERS.includes(name)
+                  ? 'number'
+                  : 'text'
 
 export const COMPANIONS: Readonly<Record<string, readonly string[]>> = {
   smtp_host: ['smtp_from'],

@@ -113,6 +113,10 @@ type Config struct {
 
 	AccessTokenMaxDays int
 
+	MaxConcurrentTurns int
+	MaxOpenStreams     int
+	SearchMaxDocuments int
+
 	ConfigFile  string
 	ShowVersion bool
 
@@ -788,6 +792,24 @@ var settings = []setting{
 		},
 	},
 	{
+		flag: "max-concurrent-turns", env: "TASKTO_MAX_CONCURRENT_TURNS", key: "max_concurrent_turns",
+		usage: "agent turns this server runs at once, from 1 to 100000, or off for no limit (default off); a turn over it is refused with 429 and running turns are never cut",
+		get:   offOrCountGet(func(c Config) int { return c.MaxConcurrentTurns }),
+		set:   offOrCountSet(func(c *Config) *int { return &c.MaxConcurrentTurns }),
+	},
+	{
+		flag: "max-open-streams", env: "TASKTO_MAX_OPEN_STREAMS", key: "max_open_streams",
+		usage: "live event streams this server keeps open at once, from 1 to 100000, or off for no limit (default off); a stream over it is refused with 429 and open streams are never closed",
+		get:   offOrCountGet(func(c Config) int { return c.MaxOpenStreams }),
+		set:   offOrCountSet(func(c *Config) *int { return &c.MaxOpenStreams }),
+	},
+	{
+		flag: "search-max-documents", env: "TASKTO_SEARCH_MAX_DOCUMENTS", key: "search_max_documents",
+		usage: "documents the search index holds, from 1 to 100000000, or off for no limit (default off); past it new documents are left out of the index, never removed from it",
+		get:   offOrCountGet(func(c Config) int { return c.SearchMaxDocuments }),
+		set:   offOrCountSet(func(c *Config) *int { return &c.SearchMaxDocuments }),
+	},
+	{
 		flag: "push-contact", env: "TASKTO_PUSH_CONTACT", key: "push_contact",
 		usage: "how browsers' push services can reach you, a mailto: or https: URL (default https://taskto.ai)",
 		get:   func(c Config) string { return c.PushContact },
@@ -1016,6 +1038,32 @@ var sizeUnits = []struct {
 	suffix string
 	bytes  int64
 }{{"GiB", 1 << 30}, {"MiB", 1 << 20}, {"KiB", 1 << 10}}
+
+const MaxInstanceCount = 100_000_000
+
+func offOrCountGet(field func(Config) int) func(Config) string {
+	return func(c Config) string {
+		if n := field(c); n != 0 {
+			return strconv.Itoa(n)
+		}
+		return "off"
+	}
+}
+
+func offOrCountSet(field func(*Config) *int) func(*Config, string) error {
+	return func(c *Config, v string) error {
+		if v == "off" {
+			*field(c) = 0
+			return nil
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > MaxInstanceCount {
+			return fmt.Errorf("want a number from 1 to %d, or off, got %q", MaxInstanceCount, v)
+		}
+		*field(c) = n
+		return nil
+	}
+}
 
 func boundedGet(field func(Config) int, def int) func(Config) string {
 	return func(c Config) string {

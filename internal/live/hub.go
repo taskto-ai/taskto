@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"taskto.ai/taskto/internal/instancelimits"
 )
 
 const (
@@ -66,6 +68,8 @@ type Hub struct {
 	all     map[*subscriber]struct{}
 	perUser map[int64]int
 	refused int64
+
+	instance *instancelimits.Counter
 }
 
 type Counts struct {
@@ -96,6 +100,7 @@ type subscriber struct {
 	onRevoke func()
 	who      json.RawMessage
 	present  bool
+	slot     func()
 }
 
 func New(cfg Config) *Hub {
@@ -127,6 +132,12 @@ func (h *Hub) UseSessions(watch func(r *http.Request, every time.Duration) (cont
 
 func (h *Hub) MaxStreams() int { return h.cfg.MaxStreams }
 
+func (h *Hub) UseInstanceLimit(c *instancelimits.Counter) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.instance = c
+}
+
 func (h *Hub) Subscribe(ctx context.Context, topic Topic, user int64) (<-chan Event, <-chan struct{}, func(), error) {
 	s, err := h.subscribe(topic, user, nil, nil)
 	if err != nil {
@@ -146,12 +157,17 @@ func (h *Hub) subscribe(topic Topic, user int64, who json.RawMessage, onRevoke f
 		h.refused++
 		return nil, ErrTooManyStreams
 	}
+	slot, err := h.instance.Acquire()
+	if err != nil {
+		h.refused++
+		return nil, err
+	}
 	ts := h.topics[topic]
 	if ts == nil {
 		ts = &topicState{subs: map[*subscriber]struct{}{}}
 		h.topics[topic] = ts
 	}
-	s := &subscriber{user: user, topic: topic, ch: make(chan Event, h.cfg.Buffer), revoked: make(chan struct{}), onRevoke: onRevoke, who: who}
+	s := &subscriber{user: user, topic: topic, ch: make(chan Event, h.cfg.Buffer), revoked: make(chan struct{}), onRevoke: onRevoke, who: who, slot: slot}
 	ts.subs[s] = struct{}{}
 	h.all[s] = struct{}{}
 	h.perUser[user]++
@@ -297,6 +313,7 @@ func (h *Hub) release(s *subscriber) {
 		return
 	}
 	s.released = true
+	s.slot()
 	delete(h.all, s)
 	if h.perUser[s.user]--; h.perUser[s.user] <= 0 {
 		delete(h.perUser, s.user)

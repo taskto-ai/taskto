@@ -320,6 +320,8 @@ const (
 	CodeModelUnknown                   Code = "model_unknown"
 	CodeTooManyStreams                 Code = "too_many_streams"
 	CodeLiveClosed                     Code = "live_closed"
+	CodeInstanceTurnsBusy              Code = "instance_turns_busy"
+	CodeInstanceStreamsFull            Code = "instance_streams_full"
 	CodeCLIPermissionNotFound          Code = "cli_permission_not_found"
 
 	CodeBrowserOff            Code = "browser_off"

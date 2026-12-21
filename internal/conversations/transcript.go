@@ -125,6 +125,7 @@ func (s *Service) entryCursor(ctx context.Context, rt Runtime, agentID int64) (i
 
 func (s *Service) markWhenSettled(rt Runtime, p Principal, engine string, sub int64, held *budgets.Reservation) {
 	s.goBackground(func() {
+		defer held.EndTurn()
 		ctx, cancel := context.WithTimeout(s.closing, settleWait)
 		defer cancel()
 		if _, err := rt.Wait(ctx, sub); err != nil {

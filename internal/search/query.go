@@ -82,6 +82,7 @@ const (
 	NoticeNoConsent = "no_consent"
 	NoticePending   = "pending"
 	NoticeBehind    = "behind"
+	NoticeCorpus    = "corpus_full"
 )
 
 func (r *Results) note(n Notice, text string) {
@@ -107,6 +108,7 @@ const (
 	noticeFailed    = "The embeddings model didn't answer, so these are full-text results only."
 	noticeRefused   = "The server's egress policy doesn't allow the embeddings model's endpoint, so these are full-text results only."
 	noticeBehind    = "The index is catching up with recent changes: some results may be missing or out of date."
+	noticeCorpus    = "The server's search index is full, so some documents are not searchable: ask the server's operator to raise its limit."
 	noticeNoConsent = "Semantic search is off for these spaces until one of their members turns it on for this workspace's embeddings model. These are full-text results."
 	noticePending   = "%d documents are still being embedded; until they are, only their text is searched."
 )
@@ -177,7 +179,7 @@ func (x *Index) searchIndex(ctx context.Context, workspaceID int64, spaces []acc
 	}
 	names := map[int64]string{}
 	scope := []scopeEntry{}
-	behind := false
+	behind, corpusFull := false, false
 	for _, sp := range spaces {
 		if sp.WorkspaceID != workspaceID || !sp.Access.Allows(access.Read) {
 			continue
@@ -186,7 +188,10 @@ func (x *Index) searchIndex(ctx context.Context, workspaceID int64, spaces []acc
 		if ctx.Err() != nil {
 			return Results{}, ctx.Err()
 		}
-		if err != nil {
+		if _, full := asCorpusFull(err); full {
+			corpusFull = true
+			synced = true
+		} else if err != nil {
 			x.log.Error("search: syncing a space before a search; its results may be behind", "space", sp.ID, "err", err)
 		}
 		behind = behind || !synced
@@ -313,6 +318,10 @@ func (x *Index) searchIndex(ctx context.Context, workspaceID int64, spaces []acc
 	if behind {
 		res.Notice = strings.TrimSpace(noticeBehind + " " + res.Notice)
 		res.Notices = append([]Notice{{Code: NoticeBehind}}, res.Notices...)
+	}
+	if corpusFull {
+		res.Notice = strings.TrimSpace(noticeCorpus + " " + res.Notice)
+		res.Notices = append([]Notice{{Code: NoticeCorpus}}, res.Notices...)
 	}
 	return res, nil
 }

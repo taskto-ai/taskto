@@ -56,7 +56,8 @@
       "pending_one": "{count} documento ainda está sendo preparado para a busca por significado; seu texto já pode ser buscado.",
       "pending_other": "{count} documentos ainda estão sendo preparados para a busca por significado; seus textos já podem ser buscados.",
       "pending_many": "{count} documentos ainda estão sendo preparados para a busca por significado; seus textos já podem ser buscados.",
-      "behind": "O índice está se atualizando com as mudanças recentes: alguns resultados podem faltar ou estar desatualizados."
+      "behind": "O índice está se atualizando com as mudanças recentes: alguns resultados podem faltar ou estar desatualizados.",
+      "corpus_full": "O índice de busca está cheio, então alguns documentos não podem ser buscados. Peça a quem administra este servidor para aumentar o limite."
     }
   }
 }

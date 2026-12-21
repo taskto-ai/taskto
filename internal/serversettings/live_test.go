@@ -213,7 +213,9 @@ func TestEverySettingSwitchedOnIsPinnedByTheHostWhateverTheSource(t *testing.T) 
 		"audit_retention": {"-audit-retention", "30"}, "session_lifetime": {"-session-lifetime", "120"},
 		"session_idle_timeout": {"-session-idle-timeout", "30"}, "access_token_max_days": {"-access-token-max-days", "30"},
 		"app_deleted_retention": {"-app-deleted-retention", "30"},
-		"public_url":            {"-public-url", "https://taskto.example.org"}, "smtp_port": {"-smtp-port", "2525"},
+		"max_concurrent_turns":  {"-max-concurrent-turns", "30"}, "max_open_streams": {"-max-open-streams", "30"},
+		"search_max_documents": {"-search-max-documents", "30"},
+		"public_url":           {"-public-url", "https://taskto.example.org"}, "smtp_port": {"-smtp-port", "2525"},
 		"smtp_security": {"-smtp-security", "tls"}, "smtp_from": {"-smtp-from", "taskto@example.org"},
 		"smtp_egress": {"-smtp-egress", "public"}, "smtp_host": {"-smtp-host", "mail.example.org"}, "smtp_username": {"-smtp-username", "taskto"},
 	}
