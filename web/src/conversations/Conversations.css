@@ -1850,6 +1850,10 @@
       padding-block-end: calc(var(--space-2) + env(safe-area-inset-bottom));
     }
 
+    .ui-chat-notices:not(:empty) ~ .ui-chat-transcript {
+      padding-block: 0;
+    }
+
     .ui-chat-question .ui-chat-output {
       max-block-size: 2lh;
     }
