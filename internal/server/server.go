@@ -387,14 +387,18 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		kb.SetPathMarks(private)
 		private.Routes(mux, spaces)
 	}
-	routes := expectAccount(spaces, load.Handler(mux))
+	routes := loadstats.Layer(loadstats.Account, func(next http.Handler) http.Handler {
+		return expectAccount(spaces, next)
+	}, loadstats.Router(mux))
 	if kb != nil && opts.Auth.Key != nil {
 		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService).WithRecords(records)
 		if opts.PublishClock != nil {
 			published.WithClock(opts.PublishClock)
 		}
 		published.Routes(mux, accounts, spaces, web)
-		routes = published.Gateway(routes, web)
+		routes = loadstats.Layer(loadstats.Gateway, func(next http.Handler) http.Handler {
+			return published.Gateway(next, web)
+		}, routes)
 		if opts.PublishReady != nil {
 			opts.PublishReady(published)
 		}
@@ -412,7 +416,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		pins.Routes(mux)
 	}
 
-	return versionHeader(version, accounts.ClientAddr(auth.CSRF(routes, slices.Concat(knowledge.RawBodyRoutes, apps.RawBodyRoutes, auth.RawBodyRoutes)...))), nil
+	rawBody := slices.Concat(knowledge.RawBodyRoutes, apps.RawBodyRoutes, auth.RawBodyRoutes)
+	guarded := loadstats.Layer(loadstats.CSRF, func(next http.Handler) http.Handler {
+		return auth.CSRF(next, rawBody...)
+	}, routes)
+	return load.Handler(versionHeader(version, accounts.ClientAddr(guarded))), nil
 }
 
 const versionHeaderName = "X-Taskto-Version"

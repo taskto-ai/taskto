@@ -2,6 +2,7 @@ package loadstats
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -294,5 +295,95 @@ func BenchmarkHandlerPlain(b *testing.B) {
 
 func BenchmarkHandlerWrapped(b *testing.B) {
 	s := New(nil)
-	benchHandler(b, s.Handler)
+	benchHandler(b, func(h http.Handler) http.Handler {
+		layered := Layer(CSRF, func(next http.Handler) http.Handler { return next }, Router(h))
+		return s.Handler(layered)
+	})
+}
+
+func refuse(code int) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("X-Refuse") != "" {
+				w.WriteHeader(code)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+type copyKey struct{}
+
+func copying(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), copyKey{}, 1)))
+	})
+}
+
+func chain(s *Stats, mux *http.ServeMux) http.Handler {
+	routed := Layer(Account, copying, Router(mux))
+	return s.Handler(Layer(CSRF, refuse(http.StatusForbidden), Layer(Gateway, refuse(http.StatusNotFound), routed)))
+}
+
+func TestARefusingLayerIsCountedUnderItsFixedLabel(t *testing.T) {
+	s := New(nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/things/{id}", func(http.ResponseWriter, *http.Request) {})
+	h := chain(s, mux)
+	req := httptest.NewRequest(http.MethodGet, "/api/things/4417?token=sekret", nil)
+	req.Header.Set("X-Refuse", "1")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	r := s.Report()
+	if len(r.Routes) != 1 || find(t, r, CSRF).Classes.ClientError != 1 {
+		t.Fatalf("%+v", r.Routes)
+	}
+	raw, _ := json.Marshal(r)
+	for _, secret := range []string{"4417", "sekret", "/api/things"} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("%q of the request is in the report: %s", secret, raw)
+		}
+	}
+}
+
+func TestARoutedRequestIsCountedOnceUnderItsPatternThroughLayersThatCopyIt(t *testing.T) {
+	s := New(nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/things/{id}", func(http.ResponseWriter, *http.Request) {})
+	h := chain(s, mux)
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/things/4417", nil))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/nowhere", nil))
+	r := s.Report()
+	if r.Requests != 2 || len(r.Routes) != 2 {
+		t.Fatalf("%+v", r.Routes)
+	}
+	if find(t, r, "GET /api/things/{id}").Requests != 1 || find(t, r, Unmatched).Requests != 1 {
+		t.Fatalf("%+v", r.Routes)
+	}
+}
+
+func TestALayerAnswersOutsideAnyCountWhenNoCounterWrapsIt(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ok", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	h := Layer(CSRF, refuse(http.StatusForbidden), Router(mux))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ok", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "ok" {
+		t.Fatalf("%d %q", rec.Code, rec.Body)
+	}
+}
+
+func TestAPanicInARefusingLayerIsCountedAsAServerError(t *testing.T) {
+	s := New(nil)
+	boom := func(http.Handler) http.Handler {
+		return http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("layer failed") })
+	}
+	h := s.Handler(Layer(Account, boom, http.NotFoundHandler()))
+	func() {
+		defer func() { _ = recover() }()
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
+	}()
+	if c := find(t, s.Report(), Account).Classes; c.ServerError != 1 {
+		t.Fatalf("%+v", c)
+	}
 }

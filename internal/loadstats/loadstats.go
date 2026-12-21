@@ -2,6 +2,7 @@ package loadstats
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"net"
 	"net/http"
@@ -11,7 +12,12 @@ import (
 	"time"
 )
 
-const Unmatched = "unmatched"
+const (
+	Unmatched = "unmatched"
+	CSRF      = "csrf"
+	Account   = "account"
+	Gateway   = "gateway"
+)
 
 var BucketBoundsMillis = [...]int64{5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000}
 
@@ -57,11 +63,14 @@ func (s *Stats) route(pattern string) *route {
 	return r
 }
 
+type scopeKey struct{}
+
 func (s *Stats) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.inFlight.Add(1)
 		start := s.now()
-		rec := &recorder{ResponseWriter: w}
+		rec := &recorder{ResponseWriter: w, Context: r.Context()}
+		inner := r.WithContext(rec)
 		defer func() {
 			failure := recover()
 			s.inFlight.Add(-1)
@@ -69,20 +78,49 @@ func (s *Stats) Handler(next http.Handler) http.Handler {
 			if failure != nil {
 				status = http.StatusInternalServerError
 			}
-			s.observe(r.Pattern, status, s.now().Sub(start))
+			s.observe(rec.label(inner), status, s.now().Sub(start))
 			if failure != nil {
 				panic(failure)
 			}
 		}()
-		next.ServeHTTP(rec, r)
+		next.ServeHTTP(rec, inner)
 	})
 }
 
-func (s *Stats) observe(pattern string, status int, elapsed time.Duration) {
-	if pattern == "" {
-		pattern = Unmatched
-	}
-	rt := s.route(pattern)
+func scope(r *http.Request) *recorder {
+	rec, _ := r.Context().Value(scopeKey{}).(*recorder)
+	return rec
+}
+
+func Router(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := scope(r)
+		if rec == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		defer func() { rec.pattern = r.Pattern }()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func Layer(name string, wrap func(http.Handler) http.Handler, next http.Handler) http.Handler {
+	inner := wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if rec := scope(r); rec != nil {
+			rec.layer = ""
+		}
+		next.ServeHTTP(w, r)
+	}))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if rec := scope(r); rec != nil {
+			rec.layer = name
+		}
+		inner.ServeHTTP(w, r)
+	})
+}
+
+func (s *Stats) observe(label string, status int, elapsed time.Duration) {
+	rt := s.route(label)
 	idx := status/100 - 1
 	if idx < 0 || idx >= classes {
 		idx = classes - 1
@@ -101,7 +139,29 @@ func (s *Stats) observe(pattern string, status int, elapsed time.Duration) {
 
 type recorder struct {
 	http.ResponseWriter
-	status int
+	context.Context
+	status  int
+	pattern string
+	layer   string
+}
+
+func (r *recorder) Value(key any) any {
+	if key == (scopeKey{}) {
+		return r
+	}
+	return r.Context.Value(key)
+}
+
+func (r *recorder) label(routed *http.Request) string {
+	switch {
+	case r.pattern != "":
+		return r.pattern
+	case routed.Pattern != "":
+		return routed.Pattern
+	case r.layer != "":
+		return r.layer
+	}
+	return Unmatched
 }
 
 func (r *recorder) code() int {
