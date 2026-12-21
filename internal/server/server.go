@@ -66,6 +66,7 @@ import (
 	"taskto.ai/taskto/internal/spacedeletion"
 	"taskto.ai/taskto/internal/spaceretention"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/starterpacks"
 	"taskto.ai/taskto/internal/uploadscan"
 	"taskto.ai/taskto/internal/usageinvoices"
 	"taskto.ai/taskto/internal/usageprices"
@@ -308,6 +309,14 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	skillStore.Routes(mux, accounts, spaces)
 	skillStore.ReviewRoutes(mux, accounts, opts.Auth.Key)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
+	if kb != nil {
+		var packQuota starterpacks.Quota
+		if opts.Quota != nil {
+			packQuota = opts.Quota
+		}
+		packs := starterpacks.NewService(sqlDB, spaces, kb, packQuota, boardSvc).WithSkills(skillStore).WithApps(appsService)
+		mountStarterPacks(mux, accounts, packs, time.Now)
+	}
 	records := opts.Records
 	if records == nil {
 		records = recordstore.New(sqlDB, spaces).WithQuota(opts.Quota)

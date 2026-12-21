@@ -4,8 +4,8 @@ A starter pack is a ready-made set of things for a new team's workspace: a share
 board and a starter glossary, workspace skills and a few of the [bundled app templates](templates.md).
 Packs come with the server, in the program itself. This page is about the pack's **format** and
 its loader (`internal/starterpacks`), and the [ledger and the preview](#the-ledger-and-the-preview).
-Only spaces, boards, glossaries, workspace skills and apps are applied so far, by `Service.Apply` (a Go API: there is no route and no screen yet), and the preview writes nothing. Applying
-one is built on this package later, and reads packs only through it.
+Spaces, boards, glossaries, workspace skills and apps are applied by `Service.Apply`, and the preview writes nothing. A workspace admin lists, previews and applies a pack
+through [three routes](#the-admin-routes); there is no screen yet.
 
 ## What a pack contains
 
@@ -246,3 +246,27 @@ next preview shows it as `applied`, or `removed` once deleted, and never makes i
 workspace skill. A person's own skills and the skills of a space are never touched, and a skill of the same name in one of those
 scopes is not a clash. A crash between the claim and the write leaves a `running` application, which the next apply ends as for the
 glossary; a skill already made then has its ledger row and shows as `applied`.
+
+## The admin routes
+
+Three routes under `/api/workspaces/{workspace}/starter-packs` ([the API](api.md#starter-packs)) are for a workspace admin with a browser session
+only: a member gets `admin_only`, an access token `token_refused` and a person outside the workspace `workspace_not_found`. They are mounted
+with the real skills store and apps service, so every kind of item applies on a running server.
+
+- **List** (`GET`): the bundled packs in the admin's language, each with its counts and, for every item, only its key, kind and whether the
+  workspace's ledger has it, so a screen can say "applied" without a preview. It holds no text of an item, no name or id of anything the
+  workspace made, and nothing of another workspace's ledger.
+- **Preview** (`POST …/{pack}/preview`): the plan of [the preview](#the-ledger-and-the-preview) for the language and the keys the admin
+  selected. It is a POST because it carries a body; it writes nothing and is not audited.
+- **Apply** (`POST …/{pack}/apply`): the same selection with the `digest` of the plan the admin saw. A plan that changed is `starter_pack_changed`
+  and nothing is written. One apply runs in a workspace at a time: a second one that arrives meanwhile, such as a double click, is
+  `starter_pack_busy` and writes nothing, and the next request finds the first one's items applied. Applying twice makes nothing twice.
+- **Limits.** Each POST takes at most 16 KiB of JSON, and an admin may send 60 previews and 20 applies a minute (`starter_pack_rate_limited`,
+  with `Retry-After`).
+- **Codes.** Every refusal reason of an item (`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `needs_item`,
+  `not_supported_yet`, `write_refused`, `write_failed`, `template_not_allowed`, `template_without_roles`, `needs_board`) has a code
+  `starter_pack_<reason>` that the web app translates in English and Brazilian Portuguese, next to `starter_pack_busy` and
+  `starter_pack_rate_limited`.
+
+The replies are fixed structs and a test lists their fields, so a field that could carry a person's text or the id of another workspace
+cannot be added without changing it.
