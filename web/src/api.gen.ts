@@ -3358,6 +3358,8 @@ export type WorkspaceDeletion = {
   purge_after: string
   cancelled_at: string | null
   cancelled_by: WorkspacedeletionPerson | null
+  purge_blocked: string | null
+  purge_checked_at: string | null
 }
 
 export type WorkspaceDirectory = {

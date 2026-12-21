@@ -39,7 +39,7 @@ func TestAnAgentCannotDeleteAnUnversionedFileInAHeldSpace(t *testing.T) {
 		t.Fatalf("the file after the refusals: %v", err)
 	}
 
-	w.exec(`UPDATE legal_holds SET released_at = '2026-12-21T00:00:00.000Z', released_by = ? WHERE id = ?`, w.alice, hold)
+	w.exec(`UPDATE legal_holds SET released_at = created_at, released_by = ? WHERE id = ?`, w.alice, hold)
 	code, out = w.call(w.aliceConv, "delete_doc", map[string]any{"space_id": w.shared, "path": "clip.mp4", "base_version": version})
 	if code != http.StatusBadRequest || !strings.Contains(out["error"].(string), "unversioned") {
 		t.Fatalf("after the release the agent's own rule applies: %d %v", code, out)
