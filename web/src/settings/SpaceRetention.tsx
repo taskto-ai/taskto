@@ -36,7 +36,8 @@ export function SpaceRetention({ workspace, space, name }: { workspace: number; 
   const t = useT()
   const [changing, setChanging] = useState(false)
   const current = useLoad(() => api<SpaceRetentionReply>(spaceRetentionPath(workspace, space)), [workspace, space])
-  const held = useSpaceHolds(workspace, space) > 0
+  const count = useSpaceHolds(workspace, space)
+  const held = count === null ? null : count > 0
   const setting = current.data
 
   return (
@@ -77,7 +78,7 @@ function Days({ days }: { days: number | null }) {
   )
 }
 
-function Facts({ setting, held }: { setting: SpaceRetentionReply; held: boolean }) {
+function Facts({ setting, held }: { setting: SpaceRetentionReply; held: boolean | null }) {
   const t = useT()
   const f = useFormat()
   const unused =
@@ -135,7 +136,7 @@ function ChangeDialog({
   space: number
   name: string
   setting: SpaceRetentionReply
-  held: boolean
+  held: boolean | null
   onStale: () => void
   onClose: () => void
   onDone: () => void
@@ -290,7 +291,11 @@ function ChangeDialog({
                   : t('settings.spaces.retention.previewSome', { count: current.preview.receipt.count })}
               </p>
               <p className="settings-muted">
-                {held ? t('settings.spaces.retention.previewHeld') : t('settings.spaces.retention.previewBound')}
+                {held === null
+                  ? t('settings.spaces.retention.previewUnknown')
+                  : held
+                    ? t('settings.spaces.retention.previewHeld')
+                    : t('settings.spaces.retention.previewBound')}
               </p>
             </section>
           )}

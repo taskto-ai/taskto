@@ -126,6 +126,7 @@
         "previewSome_other": "{count} registros excluídos deste espaço, de seus apps e de suas coleções, são mais antigos que essa janela e seriam removidos de vez, com o histórico, na próxima limpeza.",
         "previewBound": "A contagem inclui todos os registros excluídos do espaço, inclusive os que você não pode ler. Se uma retenção legal for aplicada ao espaço, ela os mantém até ser liberada.",
         "previewHeld": "A contagem inclui todos os registros excluídos do espaço, inclusive os que você não pode ler. Há uma retenção legal em vigor neste espaço, então nenhum deles é removido até ela ser liberada.",
+        "previewUnknown": "A contagem inclui todos os registros excluídos do espaço, inclusive os que você não pode ler. Ainda não foi possível ler se há uma retenção legal em vigor neste espaço, então o que ela mantém não é mostrado aqui.",
         "grown": "O número mudou desde a última vez que você olhou. Ele aparece de novo abaixo: confira antes de confirmar.",
         "confirmShorten": "Encurtar e salvar",
         "save": "Salvar",

@@ -359,6 +359,51 @@ test('the preview says a hold is in force only when one is', async () => {
   expect(within(dialog).queryByText(/is in force on this space/)).toBeNull()
 })
 
+test('the preview names no hold as absent while the holds are not known, and not when they failed to load', async () => {
+  let release: (v: { body: object }) => void = () => {}
+  const gate = new Promise<{ body: object }>((resolve) => {
+    release = resolve
+  })
+  server(setting(), { [`POST ${URL}/preview`]: { body: receipt(2) }, [`GET ${HOLDS}`]: () => gate })
+  let dialog = await open()
+  typeDays(dialog, '30')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Preview what it removes' }))
+  await within(dialog).findByText(/^2 deleted records/)
+  expect(within(dialog).getByText(/could not be read yet/)).toBeTruthy()
+  expect(within(dialog).queryByText(/If a legal hold is placed on the space/)).toBeNull()
+  expect(within(dialog).queryByText(/so none of them is removed/)).toBeNull()
+  release({ body: { holds: [] } })
+  await waitFor(() => expect(within(dialog).getByText(/If a legal hold is placed on the space/)).toBeTruthy())
+  expect(within(dialog).queryByText(/could not be read yet/)).toBeNull()
+  cleanup()
+
+  server(setting(), {
+    [`POST ${URL}/preview`]: { body: receipt(2) },
+    [`GET ${HOLDS}`]: { status: 500, body: { error: 'down' } },
+  })
+  dialog = await open()
+  typeDays(dialog, '30')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Preview what it removes' }))
+  await within(dialog).findByText(/^2 deleted records/)
+  await act(async () => {})
+  expect(within(dialog).getByText(/could not be read yet/)).toBeTruthy()
+  expect(within(dialog).queryByText(/If a legal hold is placed on the space/)).toBeNull()
+})
+
+test('the preview names no hold as absent when the spaces list failed to load', async () => {
+  server(setting(), {
+    [`POST ${URL}/preview`]: { body: receipt(2) },
+    [`GET ${SPACES}`]: { status: 500, body: { error: 'down' } },
+  })
+  const dialog = await open()
+  typeDays(dialog, '30')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Preview what it removes' }))
+  await within(dialog).findByText(/^2 deleted records/)
+  await act(async () => {})
+  expect(within(dialog).getByText(/could not be read yet/)).toBeTruthy()
+  expect(within(dialog).queryByText(/If a legal hold is placed on the space/)).toBeNull()
+})
+
 test('the preview’s result is announced from a region that stays mounted, and focus moves to it', async () => {
   server(setting(), { [`POST ${URL}/preview`]: { body: receipt(4) } })
   const dialog = await open()
