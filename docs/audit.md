@@ -444,6 +444,13 @@ and the workspace's, and events with no workspace follow the server's. The first
 removes only the events older than it at the moment it was confirmed, a restart resumes with the same bound, and a
 legal hold wins over a window as over the server's value. The change is an event, `audit_retention_changed`.
 
+Admins set the window in Settings → Audit log → Retention (`web/src/settings/AuditRetention.tsx`): the screen shows
+the server's value, the workspace's own, the one that applies and who set it; the days field runs from 30 to one day
+under the server's value (to 36500 when the server's is `off`); the preview, with its count, comes before a shorter
+window can be confirmed with the password (and the code, with two-factor); a count that grew or a window changed
+elsewhere is shown or read again before anything is saved; and a note says that holds win while a hold on a range of
+the log is in force.
+
 A window is never shorter than 30 days (`400` `audit_retention_floor` below it), and two kinds of event never follow it:
 `audit_retention_changed` and every `legal_hold_*` event (`legal_hold_placed`, `legal_hold_released`) are removed by the
 server's retention only, so a workspace admin can't erase the record of a window change or of a hold by shortening the
