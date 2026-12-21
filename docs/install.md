@@ -1399,7 +1399,9 @@ TaskTo is open-source software that you run yourself. Whoever runs an install, t
 usually the employer), is responsible for the legal side of running it. That includes:
 
 - telling your staff what the product records about them and what admins can see, and when to tell them
-  ([below](#privacy-and-account-deletion) lists the facts to say);
+  ([below](#privacy-and-account-deletion) lists the facts to say about the agent activity view and the adoption
+  report; the [audit log](audit.md#what-is-recorded) records other actions with the person who made them and
+  their client address, which admins read too);
 - consulting a works council or other staff representation where that applies;
 - deciding whether a data protection impact assessment or another assessment is needed, and making it;
 - writing your privacy notice and any other notice you have to give;
@@ -1407,7 +1409,8 @@ usually the employer), is responsible for the legal side of running it. That inc
 - the controller and processor roles of your organisation, of anyone who runs the install for you, and of the
   providers you connect (model providers, mail, push, single sign-on);
 - whether to place a [legal hold](#legal-holds-and-retention-windows), and whether to tell the people whose content
-  it covers: TaskTo does not tell them.
+  it covers: TaskTo does not notify them when a hold is placed or released, though a person learns of a hold when
+  it refuses something they try, such as deleting a held file.
 
 What TaskTo does is document what it collects, where it keeps it and when it deletes it
 ([Data retention and deletion](data-retention.md)), and give you the switches to decide with: retention windows,
