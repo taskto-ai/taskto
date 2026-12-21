@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"taskto.ai/taskto/internal/apps"
+	"taskto.ai/taskto/internal/dictation"
 )
 
 type Kind string
@@ -24,6 +25,7 @@ type State string
 const (
 	StateCreate        State = "create"
 	StateCreated       State = "created"
+	StateAdopted       State = "adopted"
 	StateApplied       State = "applied"
 	StateRemoved       State = "removed"
 	StateNotSelected   State = "not_selected"
@@ -42,6 +44,7 @@ const (
 	ReasonTemplateMissing  Reason = "template_missing"
 	ReasonNeedsItem        Reason = "needs_item"
 	ReasonNotSupportedYet  Reason = "not_supported_yet"
+	ReasonWriteRefused     Reason = "write_refused"
 )
 
 type Item struct {
@@ -52,6 +55,7 @@ type Item struct {
 	Title           string   `json:"title,omitempty"`
 	Description     string   `json:"description,omitempty"`
 	Body            string   `json:"body,omitempty"`
+	Terms           []string `json:"terms,omitempty"`
 	Template        string   `json:"template,omitempty"`
 	TemplateVersion int      `json:"template_version,omitempty"`
 	State           State    `json:"state"`
@@ -93,6 +97,7 @@ func (p Pack) items(locale string, templates []apps.Template) []Item {
 			body, _ := sp.Glossary.In(locale)
 			g := newItem(GlossaryKey(sp.Key), KindGlossary, sp.Key, "glossary.md", sp.Key)
 			g.Body = body
+			g.Terms = dictation.ParseGlossary([]byte(body))
 			items = append(items, g)
 		}
 		for _, a := range sp.Apps {

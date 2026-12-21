@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"time"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
@@ -18,10 +19,11 @@ type Boards interface {
 }
 
 type ItemResult struct {
-	Key    string `json:"key"`
-	Kind   Kind   `json:"kind"`
-	State  State  `json:"state"`
-	Reason Reason `json:"reason,omitempty"`
+	Key    string      `json:"key"`
+	Kind   Kind        `json:"kind"`
+	State  State       `json:"state"`
+	Reason Reason      `json:"reason,omitempty"`
+	Code   apierr.Code `json:"code,omitempty"`
 }
 
 type Result struct {
@@ -35,7 +37,7 @@ type Result struct {
 	Items         []ItemResult `json:"items" apitypes:"nonnull"`
 }
 
-func supportedNow(k Kind) bool { return k == KindSpace || k == KindBoard }
+func supportedNow(k Kind) bool { return k == KindSpace || k == KindBoard || k == KindGlossary }
 
 func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, locale string, selected []string, digest string) (Result, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -59,8 +61,9 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 	}
 	if making == 0 {
 		for _, it := range plan.Items {
-			result.add(it.Key, it.Kind, unsupported(it))
+			result.add(unsupported(it))
 		}
+		result.tally()
 		return result, nil
 	}
 	started := s.now().UTC().Format(timeFormat)
@@ -69,10 +72,15 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 		VALUES (?, ?, ?, ?, ?, 'running', ?) RETURNING id`, workspace, plan.PackID, plan.PackVersion, plan.Locale, caller, started).Scan(&application); err != nil {
 		return Result{}, err
 	}
-	var made [2]int
+	var writes []glossaryWrite
 	for _, it := range plan.Items {
 		if it.State != StateCreate || !supportedNow(it.Kind) {
-			result.add(it.Key, it.Kind, unsupported(it))
+			result.add(unsupported(it))
+			continue
+		}
+		if it.Kind == KindGlossary {
+			writes = append(writes, glossaryWrite{at: len(result.Items), item: it, space: p.ledger[it.Parent]})
+			result.add(it)
 			continue
 		}
 		entry, err := p.create(ctx, it, caller)
@@ -84,35 +92,68 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 				return Result{}, err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO starter_pack_items (workspace_id, pack_id, item_key, kind, object_id, object_generation, application_id, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, workspace, plan.PackID, it.Key, string(it.Kind), entry.object, entry.generation, application, s.now().UTC().Format(timeFormat)); err != nil {
+		if err := insertItem(ctx, tx, workspace, plan.PackID, it.Key, application, entry, s.now()); err != nil {
 			return Result{}, err
 		}
 		p.ledger[it.Key] = entry
-		if it.Kind == KindSpace {
-			made[0]++
-		} else {
-			made[1]++
-		}
 		it.State = StateCreated
-		result.add(it.Key, it.Kind, it)
+		result.add(it)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE starter_pack_applications SET state = 'finished', finished_at = ?, spaces = ?, boards = ? WHERE id = ?`,
-		s.now().UTC().Format(timeFormat), made[0], made[1], application); err != nil {
+	if len(writes) == 0 {
+		if err := s.finish(ctx, tx, application, caller, workspace, &result); err != nil {
+			return Result{}, err
+		}
+		return result, tx.Commit()
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE starter_pack_applications SET spaces = ?, boards = ? WHERE id = ?`,
+		result.made(KindSpace), result.made(KindBoard), application); err != nil {
 		return Result{}, err
 	}
-	err = audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: caller, Action: audit.StarterPackApplied,
+	s.hold(application, true)
+	defer s.hold(application, false)
+	if err := tx.Commit(); err != nil {
+		return Result{}, err
+	}
+	if s.afterCommit != nil {
+		if err := s.afterCommit(); err != nil {
+			return Result{}, err
+		}
+	}
+	for _, w := range writes {
+		out, err := s.writeGlossary(ctx, caller, workspace, w, p.orphans)
+		if err != nil {
+			return Result{}, err
+		}
+		result.Items[w.at] = out
+		if s.afterWrite != nil {
+			if err := s.afterWrite(w.item); err != nil {
+				return Result{}, err
+			}
+		}
+	}
+	return result, s.settle(ctx, caller, workspace, application, writes, p.orphans, &result)
+}
+
+func (s *Service) finish(ctx context.Context, tx *sql.Tx, application, caller, workspace int64, result *Result) error {
+	result.tally()
+	if _, err := tx.ExecContext(ctx, `UPDATE starter_pack_applications SET state = 'finished', finished_at = ?, spaces = ?, boards = ?, glossaries = ? WHERE id = ?`,
+		s.now().UTC().Format(timeFormat), result.made(KindSpace), result.made(KindBoard), result.made(KindGlossary), application); err != nil {
+		return err
+	}
+	if result.made(KindSpace)+result.made(KindBoard)+result.made(KindGlossary) == 0 {
+		return nil
+	}
+	return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: caller, Action: audit.StarterPackApplied,
 		TargetType: audit.TargetWorkspace, Target: workspace, Details: audit.Details{
 			"pack": result.PackID, "pack_version": result.PackVersion, "locale": result.Locale,
 			"created": result.Created, "applied_before": result.AppliedBefore, "skipped": result.Skipped, "refused": result.Refused,
 		}})
-	if err != nil {
-		return Result{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return Result{}, err
-	}
-	return result, nil
+}
+
+func insertItem(ctx context.Context, tx *sql.Tx, workspace int64, pack, key string, application int64, e ledgerEntry, at time.Time) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO starter_pack_items (workspace_id, pack_id, item_key, kind, object_id, object_generation, application_id, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, workspace, pack, key, string(e.kind), e.object, e.generation, application, at.UTC().Format(timeFormat))
+	return err
 }
 
 func settled(plan Plan, selected []string) bool {
@@ -138,18 +179,34 @@ func unsupported(it Item) Item {
 	return it
 }
 
-func (r *Result) add(key string, kind Kind, it Item) {
-	r.Items = append(r.Items, ItemResult{Key: key, Kind: kind, State: it.State, Reason: it.Reason})
-	switch it.State {
-	case StateCreated:
-		r.Created++
-	case StateApplied, StateRemoved:
-		r.AppliedBefore++
-	case StateRefused:
-		r.Refused++
-	default:
-		r.Skipped++
+func (r *Result) add(it Item) {
+	r.Items = append(r.Items, ItemResult{Key: it.Key, Kind: it.Kind, State: it.State, Reason: it.Reason})
+}
+
+func (r *Result) tally() {
+	r.Created, r.AppliedBefore, r.Skipped, r.Refused = 0, 0, 0, 0
+	for _, it := range r.Items {
+		switch it.State {
+		case StateCreated:
+			r.Created++
+		case StateApplied, StateRemoved, StateAdopted:
+			r.AppliedBefore++
+		case StateRefused:
+			r.Refused++
+		default:
+			r.Skipped++
+		}
 	}
+}
+
+func (r Result) made(kind Kind) int {
+	n := 0
+	for _, it := range r.Items {
+		if it.Kind == kind && (it.State == StateCreated || it.State == StateAdopted) {
+			n++
+		}
+	}
+	return n
 }
 
 func (p *preview) create(ctx context.Context, it Item, caller int64) (ledgerEntry, error) {

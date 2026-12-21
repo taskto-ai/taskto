@@ -4,7 +4,7 @@ A starter pack is a ready-made set of things for a new team's workspace: a share
 board and a starter glossary, workspace skills and a few of the [bundled app templates](templates.md).
 Packs come with the server, in the program itself. This page is about the pack's **format** and
 its loader (`internal/starterpacks`), and the [ledger and the preview](#the-ledger-and-the-preview).
-Only spaces and boards are applied so far, by `Service.Apply` (a Go API: there is no route and no screen yet), and the preview writes nothing. Applying
+Only spaces, boards and glossaries are applied so far, by `Service.Apply` (a Go API: there is no route and no screen yet), and the preview writes nothing. Applying
 one is built on this package later, and reads packs only through it.
 
 ## What a pack contains
@@ -99,11 +99,11 @@ show as it was a moment before or after the rest. An apply decides again under t
 | `removed` | the ledger has it and the object is archived or gone; it is not offered again |
 | `not_selected` | not chosen |
 | `name_in_use` | a shared space or a board of the same name exists; never selected for the admin |
-| `skipped_exists` | a workspace skill of the same name or a `glossary.md` exists; never overwritten |
+| `skipped_exists` | a workspace skill of the same name or a `glossary.md` exists; never overwritten (the one exception is a glossary a crashed apply wrote, which shows as `create` and is adopted, [below](#applying-the-glossary)) |
 | `refused` | selected, and an apply could not make it, with a `reason` |
 
 A refusal's reason is `not_writable` (the admin cannot write the space the item goes in, or it is archived),
-`limit` (the workspace's skills are at their cap), `quota` (the glossary would go over the storage quota),
+`limit` (the workspace's skills are at their cap), `quota` (the glossary would go over the storage quota), `write_refused` (the knowledge base refused the glossary when it was written: the upload secret scan or a size limit, with the error `code`),
 `workspace_closing` (the workspace has a deletion pending, so every item is refused),
 `template_missing` or `needs_item`. A board needs its space and an app its space and the pack's board for
 it, each selected or applied; the item lists them in `missing`. The reply is `starterpacks.Plan`
@@ -132,11 +132,10 @@ anything that exists and never deleting:
   and is not what makes the apply safe.
 - The apply holds the database's write lock for its whole run, including the plan's read of the knowledge store's git
   metadata (whether a space has a `glossary.md`), so another write waits for it.
-- Glossary, skill and app items are refused with the reason `not_supported_yet` until the cards that apply them. The
-  glossary is the one that will not fit this shape: it is written to git through `knowledge.Store.Apply`, which cannot share
-  the database transaction, so its apply needs claiming and adopting (or an equivalent) with the `running` state of the
-  application row. Spaces and boards do not use that state yet: their application row is `running` only inside the open
-  transaction, so no other reader ever sees it.
+- Skill and app items are refused with the reason `not_supported_yet` until the cards that apply them. The glossary does not
+  fit this shape (it is written to git, which cannot share the database transaction) and has [its own protocol](#applying-the-glossary).
+  Spaces and boards do not use the application row's `running` state: it is `running` only inside the open transaction, so no other
+  reader ever sees it.
 - `CreateSharedTx` applies the create-space route's name rule itself (trimmed, 1 to 100 characters, `space_name_length`), so
   every caller stores the same trimmed name and `name_in_use` compares trimmed text; the loader trims the pack's names
   for the same reason. It does not check the caller's role: the caller must have checked the admin role again in the
@@ -145,5 +144,34 @@ anything that exists and never deleting:
 The `starter_pack_applications` row is `running` while the transaction works and `finished`, with the counts of spaces and
 boards, when it commits. One `starter_pack_applied` audit event is written in that transaction: the pack's id and version,
 the language and the counts `created`, `applied_before`, `skipped` and `refused`, never a name or text. `skipped` includes the items that were not selected. An apply that makes
-nothing, or is refused, writes no application row and no event. The reply is `starterpacks.Result`: the counts and
+nothing, or is refused, writes no event (and no application row, except that an apply that only meant to write a glossary leaves a finished row with zero counts). The reply is `starterpacks.Result`: the counts and
 each item's `state` (`created`, or the preview's states) and `reason`.
+
+## Applying the glossary
+
+A space's `glossary.md` is a document in the space's git repository, so it cannot be written in the apply's database transaction.
+The apply therefore uses claim, write and adopt, and only the knowledge base ever writes the repository:
+
+1. **Claim.** The first transaction creates the spaces and boards and their ledger rows as above, but leaves the
+   `starter_pack_applications` row `running` and commits it. That committed row is the claim; the glossary's own ledger row does not exist yet.
+2. **Write.** After the commit, for each selected glossary, the server checks again that the admin may write that shared space
+   (not archived, the space's generation unchanged, never a private space) and calls `knowledge.Store.Put` with an empty base,
+   as the applying admin, with the fixed commit message `Add the starter glossary` (no free text). `Put` decides under the space's
+   write lock and refuses a path that exists, so the pack never overwrites a glossary and never leaves a `glossary (2).md`; it also runs
+   the workspace's upload secret scan and the storage quota. A refusal is reported as `refused` with the reason (`quota`,
+   `not_writable` or `write_refused`) and the error `code`; an existing file is `skipped_exists`.
+3. **Settle.** A second transaction inserts the glossary's ledger row (the space's id and generation), ends the claim by finishing
+   the application row, and records the one `starter_pack_applied` event.
+
+A crash between the commit of the write and the second transaction leaves the file and a `running` application with no ledger row. The next
+apply of the same pack and language, by any admin, **adopts** the file (the item is `adopted`, nothing is written, and the same
+second transaction records it) only when all three hold: such an unfinished application exists, no apply of this server process is still
+holding it (one server process uses a data directory, so a `running` row nobody holds is a crashed one), and the file is byte for byte the pack's text
+in that language. The preview shows that case as `create`. In every other case, a glossary that exists is left alone
+and reported `skipped_exists`, including a file that equals the pack's text with no unfinished application. The adopting apply also
+finishes the crashed application and records its event, with the counts of what it made. A crash before the write is
+healed the same way: the retry finds no file and writes it once.
+
+The glossary applies only to a shared space that the pack made or one already in the ledger, and that the admin may write. The preview
+lists a glossary's `terms`, which are what dictation will use. Once the ledger row exists the item is `applied`, or `removed` when the file or
+the space is gone later, and an apply never writes it again; to start over the admin edits the file as any document.

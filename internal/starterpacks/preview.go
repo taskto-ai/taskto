@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
 	"taskto.ai/taskto/internal/access"
@@ -22,6 +23,8 @@ const GlossaryFile = "glossary.md"
 
 type Docs interface {
 	Metadata(ctx context.Context, sp access.Space, name string) (knowledge.Entry, error)
+	ReadText(ctx context.Context, sp access.Space, name, at string, maxSize int64) (knowledge.Doc, error)
+	Put(ctx context.Context, sp access.Space, name string, content []byte, base string, by knowledge.Author, message string) (knowledge.Result, error)
 }
 
 type Quota interface {
@@ -37,11 +40,16 @@ type Service struct {
 	pack   func(id string) (Pack, bool, error)
 	now    func() time.Time
 
+	mu      sync.Mutex
+	running map[int64]bool
+
 	afterObject func(Item) error
+	afterCommit func() error
+	afterWrite  func(Item) error
 }
 
 func NewService(db *sql.DB, checker *access.Checker, docs Docs, quota Quota, boards Boards) *Service {
-	return &Service{db: db, access: checker, docs: docs, quota: quota, boards: boards, pack: Get, now: time.Now}
+	return &Service{db: db, access: checker, docs: docs, quota: quota, boards: boards, pack: Get, now: time.Now, running: map[int64]bool{}}
 }
 
 func (s *Service) WithClock(now func() time.Time) *Service {
@@ -64,6 +72,7 @@ type preview struct {
 	byKey     map[string]*Item
 	writable  map[string]bool
 	skillsNow int
+	orphans   []int64
 }
 
 func (s *Service) Preview(ctx context.Context, caller, workspace int64, packID, locale string, selected []string) (Plan, error) {
@@ -127,6 +136,9 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, caller, workspace int64,
 		return plan, p, nil
 	}
 	if p.ledger, err = loadLedger(ctx, tx, workspace, pack.ID); err != nil {
+		return Plan{}, nil, err
+	}
+	if p.orphans, err = s.orphans(ctx, tx, workspace, pack.ID, locale); err != nil {
 		return Plan{}, nil, err
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM skills WHERE workspace_id = ? AND scope = 'workspace'`, workspace).Scan(&p.skillsNow); err != nil {
@@ -200,7 +212,11 @@ func (p *preview) taken(ctx context.Context, it *Item) (bool, State, error) {
 			return p.exists(ctx, StateNameInUse, `SELECT EXISTS (SELECT 1 FROM boards WHERE space_id = ? AND kind = 'team' AND name = ? COLLATE NOCASE)`, space.object, it.Name)
 		}
 		taken, err := p.hasGlossary(ctx, space)
-		return taken, StateSkippedExists, err
+		if err != nil || !taken || len(p.orphans) == 0 {
+			return taken, StateSkippedExists, err
+		}
+		own, err := sameText(ctx, p.docs, glossarySpace(p.workspace, space), it.Body)
+		return !own, StateSkippedExists, err
 	}
 	return false, "", nil
 }
@@ -279,8 +295,7 @@ func (p *preview) mayWrite(ctx context.Context, space int64) (bool, error) {
 }
 
 func (p *preview) hasGlossary(ctx context.Context, space ledgerEntry) (bool, error) {
-	sp := access.Space{ID: space.object, WorkspaceID: p.workspace, Kind: access.Shared, Generation: space.generation.Int64}
-	_, err := p.docs.Metadata(ctx, sp, GlossaryFile)
+	_, err := p.docs.Metadata(ctx, glossarySpace(p.workspace, space), GlossaryFile)
 	if errors.Is(err, knowledge.ErrNotFound) || errors.Is(err, access.ErrNotFound) {
 		return false, nil
 	}

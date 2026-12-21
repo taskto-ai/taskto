@@ -228,6 +228,10 @@ terms of up to 60 characters each. Then:
      change the case of a term under 4 letters is left alone, so a term like "Go" doesn't
      capitalize every "go".
 
+A new workspace can start with a glossary: applying a [starter pack](starter-packs.md) writes its `glossary.md` into a shared space it makes (or one
+already in the pack's ledger), only when the space has none, and the admin sees the terms first. It is an ordinary document from then on: an
+admin edits or deletes it like any other, and applying the pack again never overwrites or recreates it.
+
 Glossary terms are **not** sent to a hosted API, and that stays so (the project's choice:
 local first). The knowledge base's other features send a space's text out only with the consent of
 that space's owner or an editor (search's embeddings); a glossary prompt would need the same.
