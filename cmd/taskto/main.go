@@ -526,6 +526,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	appSvc.WithSources(datasource.For(datasource.Services{Quota: quotas, Conversations: convs, AIUsage: cliAccounts.AIUsageSource()}).WithHost(hostSampler.Source(), auth.OperatorCheck(sqlDB)))
 	convs.SetPublicURL(cfg.PublicURL)
 	liveHub := live.New(live.Config{})
+	wireLoadSources(load, loadSourceParts{
+		db: sqlDB, dataDir: cfg.DataDir, jobs: scheduler, convs: convs, cli: cliAccounts, hub: liveHub, browsers: browsers, host: hostSampler,
+	})
 	convs.SetCapabilities(tools.Capability)
 	convs.SetChildCapabilities(tools.ChildCapability)
 	tools.SetConversations(convs)

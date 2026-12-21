@@ -8257,7 +8257,25 @@ sent anywhere, there is no listener of its own, and a restart resets every count
       ]
     }
   ],
-  "sqlite": {"busy_returns": 0}
+  "sqlite": {"busy_returns": 0},
+  "gauges": {
+    "queues": {
+      "jobs": [{"kind": "card.due-reminder", "pending": 12, "running": 0, "overdue": 0, "oldest_due_seconds": 0}],
+      "jobs_truncated": false,
+      "app_effects": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0, "truncated": false},
+      "integration_events": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0, "truncated": false},
+      "integration_messages": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0, "truncated": false}
+    },
+    "turns": {"running": 2, "queued": 0},
+    "cli_turns": {"running": 1, "waiting": 0, "max_turns": 8, "max_turns_per_person": 3, "busiest_person": 1},
+    "streams": {"open": 9, "topics": 4, "refused": 0, "max_per_person": 16},
+    "browsers": {"running": 1, "max": 4},
+    "backup": {"health": "ok", "interval_seconds": 86400, "retry_window_seconds": 7200,
+      "last_success_age_seconds": 21600, "due_in_seconds": 68400, "last_duration_seconds": 90.5,
+      "last_bytes": 5242880, "last_added_bytes": 1048576, "worst_case_loss_seconds": 90090},
+    "host": {"samples": [{"at": "2026-12-20T09:29:45Z", "cpu_percent": 12.5, "mem_used_bytes": 4294967296,
+      "mem_total_bytes": 8589934592, "load1": 0.5}]}
+  }
 }
 ```
 
@@ -8290,6 +8308,54 @@ sent anywhere, there is no listener of its own, and a restart resets every count
   a write transaction: `BenchmarkTransactionPlain` and `BenchmarkTransactionCounted` in `internal/db`
   measure it, and `BenchmarkHandlerPlain` and `BenchmarkHandlerWrapped` in `internal/loadstats` measure
   the HTTP counting.
+- `gauges` is what the server holds at the moment of the read, each part read on its own and only from
+  what the server already keeps: nothing is sampled, stored or started for it, except that the first
+  read starts the host sampler (`internal/hostmetrics`), which the Capacity view and the apps' host
+  data source use too. A part that can't be read is `null` (`unavailable`) and never `0`; a figure that
+  is measured and zero is `0`. Every part is a count, a duration, a size or a time: no name, id, path,
+  kind of a person's work or content is in it, and the only labels are the scheduler's registered job
+  kinds. The route does the reads with a three second limit and answers the rest of the report whatever
+  a part does.
+  - `queues.jobs` has one entry per kind the server registered with the scheduler, sorted by kind
+    (a row of a kind this server doesn't know is not shown): `pending` and `running` jobs, `overdue`
+    (pending jobs whose time or next try has passed, and running jobs whose lease has ended) and
+    `oldest_due_seconds`, how long the oldest overdue one has waited, the scheduler's lease lag
+    (`0` with nothing overdue). The pending jobs are read, soonest due first, up to 10,000 through
+    the partial index `scheduled_jobs_pending_due`, so the read never walks the table; with more than
+    that `jobs_truncated` is `true` and the pending counts are the soonest 10,001 (a lower bound), the
+    overdue ones included first. `app_effects` (the apps' outbox), `integration_events` and
+    `integration_messages` have the same four figures for their one queue, from their `*_due` indexes
+    (`app_effects_due`, `integration_events_due`, `integration_messages_due`); a running row is
+    overdue when its lease ended. Each of the three is read with the same bound: its rows, soonest
+    next try first, up to 10,000 per state, so a longer queue is `truncated: true` and its counts are
+    a lower bound (10,001 at most per state). A timestamp that can't be read makes the whole `queues`
+    part `null`.
+  - `turns` is the conversations' per-conversation gate: `running` turns (and the changes that hold a
+    conversation alone) and `queued`, the ones waiting behind them.
+  - `cli_turns` is the CLI worker's occupancy against its caps, `max_turns` in all and
+    `max_turns_per_person` (8 and 3 on the server's own worker): `running` and `waiting` turns and
+    `busiest_person`, the most turns one person has running. It is `null` when the worker runs in
+    another process (`-cli-workers container`) or CLI workers are off, since the server then keeps no such
+    figure (the container mode's figures are a follow-up). `browsers` (`running` agent browsers against `max`, the `-browser-max` cap) is `null` the
+    same way and when the agent browser is off.
+  - `streams` is the live hub only (whiteboards, cursors, presence), not the conversations' own event
+    streams, which have their own cap and are not counted here yet: `open` streams across `topics`, `refused` since start (the
+    `too_many_streams` answers, which a restart resets) and the cap per person.
+  - `backup` is read from the nightly schedule's `status.json`, as the Updates and backups screen is:
+    `health` (`none` when no schedule has reported, `pending`, `ok`, `failing` or `late`),
+    `interval_seconds` (one day, since the schedule runs once a night) and `retry_window_seconds`
+    (retries times the retry interval), both `null` when no schedule has reported, `last_success_age_seconds`, `due_in_seconds` (negative once the
+    backup is late), and the last run's `last_duration_seconds`, `last_bytes` and `last_added_bytes`,
+    each `null` until the schedule has recorded it. **`worst_case_loss_seconds`** is the most work a
+    restore could lose if the server were lost right now, worked out on the server as
+    `due_by - last_success + last_duration`: what is written just after a backup starts is safe only
+    once the next one has succeeded, which the schedule promises by `due_by` (the next night plus the
+    retry window plus one hour), and the snapshot is of the moment the run began, so the last run's
+    duration is added (left out, a lower bound, when it is `null`). It is `null` before a first success.
+  - `host` is the host sampler's last hour, at most 240 samples 15 seconds apart: `cpu_percent`
+    (`null` for a sample with no earlier one to compare), memory used and total in bytes and the
+    one-minute load. `samples` is empty where the sampler can't read the host's memory, load and CPU
+    (not Linux) and `host` is `null` when it can read nothing at all, not even the data disk.
 
 ### `GET /api/workspaces/{workspace}/workspace-directory`
 
@@ -11906,7 +11972,7 @@ is the read-only preview in `internal/starterpacks` and the shape of its reply, 
 (`space`, `board`, `glossary`, `skill`, `app`), `parent` (the key of its space), its text in the chosen language
 (`name`, `title`, `description`, `body`, and `template` with `template_version` for an app), its `state`
 (`create`, `applied`, `removed`, `not_selected`, `name_in_use`, `skipped_exists`, `refused`), a `reason` when it is refused
-(`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `needs_item`, `write_refused`), `terms` (for a glossary, the terms dictation will use), `selected`, `needs` (the keys it
+(`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `needs_item`, `write_refused`), `starts_disabled` (for a skill, always true: it is made disabled), `terms` (for a glossary, the terms dictation will use), `selected`, `needs` (the keys it
 depends on) and `missing` (the ones of them that are neither selected nor applied).
 
 A preview is for a workspace admin only (`403 admin_only` for anyone else, checked again in the preview's read transaction) and writes
@@ -11920,7 +11986,7 @@ The reply also carries `digest`, a SHA-256 of the plan. Applying, which is a Go 
 the digest the admin saw and refuses a plan that changed since with `starter_pack_changed` (`409`, nothing written), except when every item the
 admin selected is by now applied. It makes the `create` spaces and boards and answers `StarterPackResult`: `pack_id`, `pack_version`, `locale`,
 the counts `created`, `applied_before`, `skipped` and `refused`, and `items` (`key`, `kind`, `state`: `created` or the plan's states, and `reason`).
-A skill or app item is refused with the reason `not_supported_yet`. A glossary is written to the space's `glossary.md` through the knowledge base
+An app item is refused with the reason `not_supported_yet`. A workspace skill is created after that transaction through the skills store (its admin check and `skill_created` event), disabled and with the origin `pack:<id>@<version>`, which the plan's item says with `starts_disabled`; its item is `created`, `skipped_exists` (a skill of that name exists in the workspace; never changed), or `refused` with `limit` and the code `too_many_skills` when the workspace is at its cap, `write_refused` or `write_failed`. A glossary is written to the space's `glossary.md` through the knowledge base
 after the transaction that made the spaces and boards, never over an existing file (the item is then `skipped_exists`) and subject to the upload
 secret scan and the storage quota; its item is `created` (with `secret_findings`, each a `kind` and a `line`, when the scan is on `warn` and found something), `adopted` (a crashed apply's own write, found again and recorded without writing; see
 [starter packs](starter-packs.md#applying-the-glossary)), `skipped_exists`, or `refused` with a `reason` (`not_writable`, `quota`, `workspace_closing`, `write_refused` or, for a failure the server did not expect, `write_failed`) and the error `code` where there is one. The admin role and the workspace's state are read again right before the write. One

@@ -30,6 +30,7 @@ type Stats struct {
 	busy     atomic.Int64
 	mu       sync.RWMutex
 	routes   map[string]*route
+	sources  Sources
 }
 
 func New(now func() time.Time) *Stats {
@@ -170,6 +171,7 @@ type Report struct {
 	Classes  Classes   `json:"classes"`
 	Routes   []Route   `json:"routes" apitypes:"nonnull"`
 	SQLite   SQLite    `json:"sqlite"`
+	Gauges   Gauges    `json:"gauges"`
 }
 
 func (s *Stats) Report() Report {

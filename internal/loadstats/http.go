@@ -13,8 +13,10 @@ func (s *Stats) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	mux.Handle("GET /api/workspaces/{workspace}/capacity/load", accounts.RequireOperator(http.HandlerFunc(s.handle)))
 }
 
-func (s *Stats) handle(w http.ResponseWriter, _ *http.Request) {
-	body, err := json.Marshal(s.Report())
+func (s *Stats) handle(w http.ResponseWriter, r *http.Request) {
+	report := s.Report()
+	report.Gauges = s.Gauges(r.Context())
+	body, err := json.Marshal(report)
 	if err != nil {
 		slog.Error("loadstats: encode response", "err", err)
 		apierr.Internal(w)
