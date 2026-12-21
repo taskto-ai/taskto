@@ -8292,11 +8292,13 @@ sent anywhere, there is no listener of its own, and a restart resets every count
   live events, the browser's view) counts when it closes, and while it runs it is in `in_flight` only;
   the counts add up (`requests` is the sum of the classes, and of each route's buckets) when no request
   is in the middle of being counted.
-- Only requests that reach the router are counted. A request refused before it (the CSRF guard's `403`,
-  the refusal of a request whose session is not the account the page expects, and the traffic of the
-  published pages' gateway, which answers the requests it claims itself, before the router) is not in
-  `requests`, `classes` or `routes`, because the counting wraps the router and these run outside it. A
-  follow-up counts them.
+- Every request that reaches the server's handler is counted, once, because the counting is the outermost handler (a request the connection drain refuses with `503` before it, and a connection that fails before a request is read, are not). A
+  request the router never reached has no pattern, so it is counted under the fixed label of the layer
+  that answered it: `csrf` (the CSRF guard's `403` and `415`), `account` (the refusal of a request whose
+  session is not the account the page expects, or has no login to compare), `gateway` (the traffic the
+  published pages' gateway answers itself) or `unmatched` (nothing claimed it). A request such a layer
+  lets through is counted under its route pattern and never under the layer's label. The labels are
+  constants of the server's code, never a path, host, query, user or token.
 - `latency_millis` is a histogram with fixed upper bounds of 5, 10, 25, 50, 100, 250, 500, 1000, 2500,
   5000 and 10000 ms and a last bucket with `up_to_millis` `null` for anything slower; each bucket
   counts the requests that took at most its bound and more than the one before (not cumulative), so
