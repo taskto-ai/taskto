@@ -66,6 +66,7 @@ import (
 	"taskto.ai/taskto/internal/spacedeletion"
 	"taskto.ai/taskto/internal/spaceretention"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/starterpacks"
 	"taskto.ai/taskto/internal/uploadscan"
 	"taskto.ai/taskto/internal/usageinvoices"
 	"taskto.ai/taskto/internal/usageprices"
@@ -308,6 +309,14 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	skillStore.Routes(mux, accounts, spaces)
 	skillStore.ReviewRoutes(mux, accounts, opts.Auth.Key)
 	gallery.SkillRoutes(mux, accounts, spaces, skillStore, opts.Gallery)
+	if kb != nil {
+		var packQuota starterpacks.Quota
+		if opts.Quota != nil {
+			packQuota = opts.Quota
+		}
+		packs := starterpacks.NewService(sqlDB, spaces, kb, packQuota, boardSvc).WithSkills(skillStore).WithApps(appsService)
+		mountStarterPacks(mux, accounts, packs, time.Now)
+	}
 	records := opts.Records
 	if records == nil {
 		records = recordstore.New(sqlDB, spaces).WithQuota(opts.Quota)
@@ -389,14 +398,18 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		kb.SetPathMarks(private)
 		private.Routes(mux, spaces)
 	}
-	routes := expectAccount(spaces, load.Handler(mux))
+	routes := loadstats.Layer(loadstats.Account, func(next http.Handler) http.Handler {
+		return expectAccount(spaces, next)
+	}, loadstats.Router(mux))
 	if kb != nil && opts.Auth.Key != nil {
 		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService).WithRecords(records)
 		if opts.PublishClock != nil {
 			published.WithClock(opts.PublishClock)
 		}
 		published.Routes(mux, accounts, spaces, web)
-		routes = published.Gateway(routes, web)
+		routes = loadstats.Layer(loadstats.Gateway, func(next http.Handler) http.Handler {
+			return published.Gateway(next, web)
+		}, routes)
 		if opts.PublishReady != nil {
 			opts.PublishReady(published)
 		}
@@ -414,7 +427,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		pins.Routes(mux)
 	}
 
-	return versionHeader(version, accounts.ClientAddr(auth.CSRF(routes, slices.Concat(knowledge.RawBodyRoutes, apps.RawBodyRoutes, auth.RawBodyRoutes)...))), nil
+	rawBody := slices.Concat(knowledge.RawBodyRoutes, apps.RawBodyRoutes, auth.RawBodyRoutes)
+	guarded := loadstats.Layer(loadstats.CSRF, func(next http.Handler) http.Handler {
+		return auth.CSRF(next, rawBody...)
+	}, routes)
+	return load.Handler(versionHeader(version, accounts.ClientAddr(guarded))), nil
 }
 
 const versionHeaderName = "X-Taskto-Version"

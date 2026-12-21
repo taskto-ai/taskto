@@ -130,6 +130,7 @@ type RecoveryResults struct {
 	Guards        *RestoreGuards `json:"f2_guards,omitempty"`
 	RPO           *RPOResult     `json:"f3_rpo,omitempty"`
 	RTO           *Recovery      `json:"f4_rto,omitempty"`
+	Faults        *FaultResults  `json:"f5_faults,omitempty"`
 	Failures      []string       `json:"failures"`
 	Findings      []string       `json:"findings"`
 }
@@ -251,7 +252,7 @@ func (r *recoveryRun) execute(ctx context.Context, results *RecoveryResults) err
 	}
 	failures, findings := rpoVerdicts(rpo)
 	results.Failures, results.Findings = append(results.Failures, failures...), append(results.Findings, findings...)
-	return nil
+	return r.injectFaults(ctx, results)
 }
 
 func ms(d time.Duration) int64 { return d.Milliseconds() }

@@ -18,6 +18,7 @@ import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { type Column, Table } from '../ui/Table'
 import './Adoption.css'
+import { AdoptionSettingsPanel } from './AdoptionSettingsPanel'
 import { Alert, Loading, Section, SettingsTab } from './parts'
 
 const RANGES = [30, 90] as const
@@ -71,6 +72,7 @@ export function AdoptionTab({ workspace }: { workspace: number }) {
         {data === undefined && !report.error && <Loading lines={4} />}
         {data && <Report report={data} workspace={workspace} />}
       </div>
+      <AdoptionSettingsPanel key={workspace} workspace={workspace} onSaved={report.reload} />
     </SettingsTab>
   )
 }
