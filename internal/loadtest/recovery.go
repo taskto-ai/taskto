@@ -6,17 +6,43 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
 
 const (
-	RecoveryFormat = 1
-	mixWriteRatio  = 0.2
+	RecoveryFormat   = 1
+	mixWriteRatio    = 0.2
+	backupRetryPause = 2 * time.Second
 )
+
+var stepsFailingUnderWrites = map[string]bool{"repositories": true, "large_objects": true}
+
+func stepFailed(result string) bool { return result == "fail" || result == "unreadable" }
+
+func stepVerdicts(prefix string, rec *Recovery) (failures, findings []string) {
+	if rec == nil {
+		return nil, nil
+	}
+	for _, code := range slices.Sorted(maps.Keys(rec.Steps)) {
+		switch {
+		case !stepFailed(rec.Steps[code]):
+		case stepsFailingUnderWrites[code]:
+			findings = append(findings, prefix+"_backup_under_writes_failed_"+code)
+		default:
+			failures = append(failures, prefix+"_step_failed_"+code)
+		}
+	}
+	if !rec.Verified && len(failures) == 0 && len(findings) == 0 {
+		failures = append(failures, prefix+"_not_verified")
+	}
+	return failures, findings
+}
 
 type RecoveryConfig struct {
 	Bin, Restic, Repo, RepoPasswordFile, Out, Commit string
@@ -48,22 +74,24 @@ type BulkCounts struct {
 }
 
 type BackupFigures struct {
-	DataBytes       int64       `json:"data_bytes"`
-	WallMS          int64       `json:"wall_ms"`
-	ResticSeconds   *float64    `json:"restic_seconds"`
-	ArchiveBytes    *int64      `json:"archive_bytes"`
-	AddedBytes      *int64      `json:"added_bytes"`
-	RepositoryBytes *int64      `json:"repository_bytes"`
-	LoadedWallMS    int64       `json:"under_load_wall_ms"`
-	LoadedAttempts  int         `json:"under_load_attempts"`
-	Baseline        LevelResult `json:"baseline"`
-	During          LevelResult `json:"during"`
+	DataBytes           int64       `json:"data_bytes"`
+	WallMS              int64       `json:"wall_ms"`
+	ResticSeconds       *float64    `json:"restic_seconds"`
+	ArchiveBytes        *int64      `json:"archive_bytes"`
+	AddedBytes          *int64      `json:"added_bytes"`
+	RepositoryBytes     *int64      `json:"repository_bytes"`
+	LoadedWallMS        int64       `json:"under_load_wall_ms"`
+	LoadedAttempts      int         `json:"under_load_attempts"`
+	LoadedLastAttemptMS int64       `json:"under_load_last_attempt_ms"`
+	Baseline            LevelResult `json:"baseline"`
+	During              LevelResult `json:"during"`
 }
 
 type RestoreGuards struct {
-	TruncatedRefused  bool `json:"truncated_archive_refused"`
-	NonEmptyRefused   bool `json:"non_empty_directory_refused"`
-	NonEmptyUntouched bool `json:"non_empty_directory_untouched"`
+	TruncatedRefused        bool `json:"truncated_archive_refused"`
+	TruncatedLeftNoDatabase bool `json:"truncated_archive_left_no_database"`
+	NonEmptyRefused         bool `json:"non_empty_directory_refused"`
+	NonEmptyUntouched       bool `json:"non_empty_directory_untouched"`
 }
 
 type Recovery struct {
@@ -80,16 +108,17 @@ type Recovery struct {
 }
 
 type RPOResult struct {
-	BackupAttempts      int   `json:"backup_attempts"`
-	AckedBeforeBackup   int   `json:"acked_before_backup"`
-	AckedAtKill         int   `json:"acked_at_kill"`
-	Restored            int   `json:"restored"`
-	GitRestored         int   `json:"git_restored"`
-	LostWrites          int   `json:"lost_writes"`
-	LossMS              int64 `json:"loss_ms"`
-	BackupStartToKillMS int64 `json:"backup_start_to_kill_ms"`
-	BackupEndToKillMS   int64 `json:"backup_end_to_kill_ms"`
-	WithinBound         bool  `json:"within_bound"`
+	BackupAttempts      int    `json:"backup_attempts"`
+	AckedBeforeBackup   int    `json:"acked_before_backup"`
+	AckedAtKill         int    `json:"acked_at_kill"`
+	Restored            int    `json:"restored"`
+	GitRestored         int    `json:"git_restored"`
+	LostWrites          int    `json:"lost_writes"`
+	LossMS              int64  `json:"loss_ms"`
+	BackupStartToKillMS int64  `json:"backup_start_to_kill_ms"`
+	BackupEndToKillMS   int64  `json:"backup_end_to_kill_ms"`
+	WithinBound         bool   `json:"within_bound"`
+	WriterExit          string `json:"writer_exit"`
 }
 
 type RecoveryResults struct {
@@ -112,14 +141,15 @@ type RecoveryResults struct {
 }
 
 type recoveryRun struct {
-	cfg       RecoveryConfig
-	log       io.Writer
-	root      string
-	restic    string
-	resticEnv []string
-	bareEnv   []string
-	email     string
-	password  string
+	cfg        RecoveryConfig
+	log        io.Writer
+	root       string
+	restic     string
+	resticEnv  []string
+	retryPause time.Duration
+	bareEnv    []string
+	email      string
+	password   string
 }
 
 func bareEnvironment(home string) []string {
@@ -142,7 +172,7 @@ func RunRecovery(ctx context.Context, cfg RecoveryConfig, log io.Writer) (*Recov
 		return nil, err
 	}
 	defer os.RemoveAll(root)
-	run := &recoveryRun{cfg: cfg, log: log, root: root, restic: resticPath, bareEnv: bareEnvironment(root)}
+	run := &recoveryRun{cfg: cfg, log: log, root: root, restic: resticPath, bareEnv: bareEnvironment(root), retryPause: backupRetryPause}
 	execErr := run.execute(ctx, results)
 	if len(results.Failures) > 0 {
 		execErr = errors.Join(execErr, fmt.Errorf("recovery checks failed: %s", strings.Join(results.Failures, ", ")))
@@ -197,7 +227,7 @@ func (r *recoveryRun) execute(ctx context.Context, results *RecoveryResults) err
 		return err
 	}
 	fmt.Fprintln(r.log, "F2: restoring into an empty directory")
-	rec, err := r.recoverFrom(ctx, "f2", snapshot, time.Now(), nil)
+	rec, err := r.recoverFrom(ctx, "f2", snapshot, time.Now(), true, nil)
 	results.Restore = &rec
 	if err != nil {
 		return err
@@ -205,28 +235,29 @@ func (r *recoveryRun) execute(ctx context.Context, results *RecoveryResults) err
 	if !rec.Verified {
 		results.Failures = append(results.Failures, "f2_not_verified")
 	}
-	guards, err := r.restoreGuards(ctx, snapshot)
+	archive, err := r.archivePath("f2")
+	if err != nil {
+		return err
+	}
+	guards, err := r.restoreGuards(ctx, archive)
+	_ = os.Remove(archive)
 	results.Guards = &guards
 	if err != nil {
 		return err
 	}
-	if !guards.TruncatedRefused || !guards.NonEmptyRefused || !guards.NonEmptyUntouched {
+	if !guards.TruncatedRefused || !guards.TruncatedLeftNoDatabase || !guards.NonEmptyRefused || !guards.NonEmptyUntouched {
 		results.Failures = append(results.Failures, "f2_restore_guard")
 	}
 	fmt.Fprintln(r.log, "F3 and F4: a counter, a backup, kill -9, restore")
 	rpo, rto, err := r.rpoAndRTO(ctx, world, srv)
 	results.RPO, results.RTO = rpo, rto
+	failures, findings := stepVerdicts("f4", rto)
+	results.Failures, results.Findings = append(results.Failures, failures...), append(results.Findings, findings...)
 	if err != nil {
 		return err
 	}
-	if !rpo.WithinBound {
-		results.Failures = append(results.Failures, "f3_loss_beyond_last_backup")
-	}
-	for code, result := range rto.Steps {
-		if result == "fail" {
-			results.Findings = append(results.Findings, "f4_backup_under_writes_failed_"+code)
-		}
-	}
+	failures, findings = rpoVerdicts(rpo)
+	results.Failures, results.Findings = append(results.Failures, failures...), append(results.Findings, findings...)
 	return nil
 }
 

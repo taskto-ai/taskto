@@ -98,7 +98,13 @@ type counterRun struct {
 	docVersion         string
 	acked              atomic.Int64
 	times              []time.Time
+	exit               string
 }
+
+const (
+	counterPace     = 15 * time.Millisecond
+	writerCancelled = "cancelled"
+)
 
 const counterPath = "rpo/counter.md"
 
@@ -119,8 +125,15 @@ func (w *World) startCounter(ctx context.Context, space int64) (*counterRun, err
 	return c, nil
 }
 
-func (w *World) writeCounter(ctx context.Context, c *counterRun) {
-	for n := 1; ctx.Err() == nil; n++ {
+func writerExit(ctx context.Context, code string) string {
+	if ctx.Err() != nil {
+		return writerCancelled
+	}
+	return code
+}
+
+func (w *World) writeCounter(ctx context.Context, c *counterRun) string {
+	for n := 1; ; n++ {
 		var doc struct {
 			Doc struct {
 				Version string `json:"version"`
@@ -128,7 +141,7 @@ func (w *World) writeCounter(ctx context.Context, c *counterRun) {
 		}
 		body := map[string]string{"content": strconv.Itoa(n), "base_version": c.docVersion}
 		if reply := w.Admin.Do(ctx, "PUT", w.path("/spaces/", c.space, "/docs/", counterPath), body, &doc); !reply.OK() {
-			return
+			return writerExit(ctx, "document_write_failed")
 		}
 		c.docVersion = doc.Doc.Version
 		var card struct {
@@ -136,11 +149,14 @@ func (w *World) writeCounter(ctx context.Context, c *counterRun) {
 		}
 		path := w.path("/spaces/", c.space, "/boards/", c.board, "/cards/", c.card)
 		if reply := w.Admin.Do(ctx, "PATCH", path, map[string]any{"version": c.version, "body": strconv.Itoa(n)}, &card); !reply.OK() {
-			return
+			return writerExit(ctx, "card_write_failed")
 		}
 		c.version = card.Version
 		c.times = append(c.times, time.Now())
 		c.acked.Add(1)
+		if sleepCtx(ctx, counterPace) != nil {
+			return writerCancelled
+		}
 	}
 }
 
@@ -174,15 +190,15 @@ func (r *recoveryRun) rpoAndRTO(ctx context.Context, w *World, srv *Server) (*RP
 	}
 	writerCtx, stopWriter := context.WithCancel(ctx)
 	done := make(chan struct{})
-	go func() { defer close(done); w.writeCounter(writerCtx, c) }()
+	go func() { defer close(done); c.exit = w.writeCounter(writerCtx, c) }()
 	defer func() { stopWriter(); <-done }()
 	if err := sleepCtx(ctx, time.Second); err != nil {
 		return nil, nil, err
 	}
 	rpo := &RPOResult{}
 	var backupStart time.Time
-	st, attempts, err := r.backupRetrying(ctx, srv.DataDir(), func() { rpo.AckedBeforeBackup, backupStart = int(c.acked.Load()), time.Now() })
-	rpo.BackupAttempts = attempts
+	st, tries, err := r.backupRetrying(ctx, srv.DataDir(), func() { rpo.AckedBeforeBackup, backupStart = int(c.acked.Load()), time.Now() })
+	rpo.BackupAttempts = tries.Count
 	if err != nil {
 		return rpo, nil, err
 	}
@@ -194,9 +210,9 @@ func (r *recoveryRun) rpoAndRTO(ctx context.Context, w *World, srv *Server) (*RP
 	killed := time.Now()
 	stopWriter()
 	<-done
-	rpo.AckedAtKill = len(c.times)
+	rpo.AckedAtKill, rpo.WriterExit = len(c.times), c.exit
 	rpo.BackupStartToKillMS, rpo.BackupEndToKillMS = ms(killed.Sub(backupStart)), ms(killed.Sub(backupEnd))
-	rto, err := r.recoverFrom(ctx, "f4", st.LastSnapshot, killed, func(ctx context.Context, client *Client, workspace int64) (err error) {
+	rto, err := r.recoverFrom(ctx, "f4", st.LastSnapshot, killed, false, func(ctx context.Context, client *Client, workspace int64) (err error) {
 		rpo.Restored, rpo.GitRestored, err = w.readCounters(ctx, client, workspace, c)
 		return err
 	})
@@ -209,6 +225,26 @@ func (r *recoveryRun) rpoAndRTO(ctx context.Context, w *World, srv *Server) (*RP
 	}
 	rpo.WithinBound = rpo.Restored >= rpo.AckedBeforeBackup
 	return rpo, &rto, nil
+}
+
+func (p RPOResult) writerAdvanced() bool {
+	return p.AckedBeforeBackup > 0 && p.AckedAtKill > p.AckedBeforeBackup
+}
+
+func rpoVerdicts(p *RPOResult) (failures, findings []string) {
+	if p == nil {
+		return nil, nil
+	}
+	if !p.writerAdvanced() {
+		failures = append(failures, "f3_writer_stopped")
+	}
+	if !p.WithinBound {
+		failures = append(failures, "f3_loss_beyond_last_backup")
+	}
+	if p.GitRestored < p.AckedBeforeBackup {
+		findings = append(findings, "f3_document_counter_behind")
+	}
+	return failures, findings
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {

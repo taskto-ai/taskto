@@ -5,10 +5,13 @@ package loadtest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +33,158 @@ func recoveryRunWith(t *testing.T, restic string, cfg RecoveryConfig) *recoveryR
 	t.Helper()
 	root := t.TempDir()
 	return &recoveryRun{cfg: cfg, log: io.Discard, root: root, restic: restic, bareEnv: bareEnvironment(root)}
+}
+
+func fakeBackupBinary(t *testing.T, failures int, message string) (program, count string) {
+	t.Helper()
+	dir := t.TempDir()
+	count = filepath.Join(dir, "count")
+	program = filepath.Join(dir, "taskto")
+	script := "#!/bin/sh\nfor a in \"$@\"; do last=\"$prev\"; prev=\"$a\"; if [ \"$last\" = -data-dir ]; then data=\"$a\"; fi; done\n" +
+		"n=$(cat '" + count + "' 2>/dev/null || echo 0)\nn=$((n+1))\necho $n > '" + count + "'\n" +
+		"if [ $n -le " + strconv.Itoa(failures) + " ]; then echo '" + message + "' >&2; exit 1; fi\n" +
+		"mkdir -p \"$data/backup-schedule\"\necho '{\"last_snapshot\":\"snap\"}' > \"$data/backup-schedule/status.json\"\n"
+	if err := os.WriteFile(program, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return program, count
+}
+
+func backupAttemptsOf(t *testing.T, count string) int {
+	t.Helper()
+	raw, err := os.ReadFile(count)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestABackupIsRetriedOnlyWhenAFileChangedWhileItWasBackedUp(t *testing.T) {
+	cases := []struct {
+		name         string
+		failures     int
+		message      string
+		wantAttempts int
+		wantChanged  bool
+		wantErr      bool
+	}{
+		{"changed twice, then saved", 2, "x.git changed while it was backed up: try again", 3, false, false},
+		{"changed every time", 99, "x.git changed while it was backed up: try again", backupTries, true, true},
+		{"another error is not retried", 99, "the repository is locked", 1, false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bin, count := fakeBackupBinary(t, tc.failures, tc.message)
+			r := recoveryRunWith(t, "restic", RecoveryConfig{Bin: bin})
+			st, tries, err := r.backupRetrying(context.Background(), t.TempDir(), func() {})
+			if (err != nil) != tc.wantErr || errors.Is(err, errBackupChanged) != tc.wantChanged {
+				t.Fatalf("err %v", err)
+			}
+			if tries.Count != tc.wantAttempts || backupAttemptsOf(t, count) != tc.wantAttempts {
+				t.Fatalf("attempts %+v, ran %d, want %d", tries, backupAttemptsOf(t, count), tc.wantAttempts)
+			}
+			if !tc.wantErr && st.LastSnapshot != "snap" {
+				t.Fatalf("status %+v", st)
+			}
+		})
+	}
+}
+
+func TestAFailedStepOfTheRestoredBackupFailsTheRunUnlessItIsAKnownGitStep(t *testing.T) {
+	steps := func(failed ...string) *Recovery {
+		rec := &Recovery{Steps: map[string]string{"integrity": "pass", "row_counts": "pass", "repositories": "pass", "large_objects": "pass"}}
+		for _, code := range failed {
+			rec.Steps[code] = "fail"
+		}
+		return rec
+	}
+	for _, tc := range []struct {
+		name            string
+		rec             *Recovery
+		failures, finds []string
+	}{
+		{"all pass", withVerified(steps(), true), nil, nil},
+		{"integrity", withVerified(steps("integrity"), false), []string{"f4_step_failed_integrity"}, nil},
+		{"row counts", withVerified(steps("row_counts"), false), []string{"f4_step_failed_row_counts"}, nil},
+		{"sealed values unreadable", withVerified(&Recovery{Steps: map[string]string{"sealed_values": "unreadable"}}, false), []string{"f4_step_failed_sealed_values"}, nil},
+		{"git steps only", withVerified(steps("repositories", "large_objects"), false), nil, []string{"f4_backup_under_writes_failed_large_objects", "f4_backup_under_writes_failed_repositories"}},
+		{"git step and integrity", withVerified(steps("repositories", "integrity"), false), []string{"f4_step_failed_integrity"}, []string{"f4_backup_under_writes_failed_repositories"}},
+		{"not verified with no failed step", withVerified(steps(), false), []string{"f4_not_verified"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			failures, finds := stepVerdicts("f4", tc.rec)
+			if !slices.Equal(failures, tc.failures) || !slices.Equal(finds, tc.finds) {
+				t.Fatalf("failures %v, findings %v", failures, finds)
+			}
+		})
+	}
+	if failures, finds := stepVerdicts("f4", nil); failures != nil || finds != nil {
+		t.Fatal("no recovery, some verdicts")
+	}
+}
+
+func withVerified(rec *Recovery, verified bool) *Recovery {
+	rec.Verified = verified
+	return rec
+}
+
+func TestTheRPOCheckNeedsAWriterThatKeptWritingAcrossTheBackup(t *testing.T) {
+	good := RPOResult{AckedBeforeBackup: 10, AckedAtKill: 40, Restored: 30, GitRestored: 30, WithinBound: true}
+	for _, tc := range []struct {
+		name            string
+		change          func(*RPOResult)
+		failures, finds []string
+	}{
+		{"healthy", func(*RPOResult) {}, nil, nil},
+		{"nothing acknowledged before the backup", func(p *RPOResult) { p.AckedBeforeBackup, p.Restored = 0, 0 }, []string{"f3_writer_stopped"}, []string(nil)},
+		{"no growth after the backup started", func(p *RPOResult) { p.AckedAtKill = p.AckedBeforeBackup }, []string{"f3_writer_stopped"}, nil},
+		{"loss beyond the backup", func(p *RPOResult) { p.WithinBound = false }, []string{"f3_loss_beyond_last_backup"}, nil},
+		{"document counter behind", func(p *RPOResult) { p.GitRestored = 3 }, nil, []string{"f3_document_counter_behind"}},
+		{"document counter unreadable", func(p *RPOResult) { p.GitRestored = -1 }, nil, []string{"f3_document_counter_behind"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := good
+			tc.change(&p)
+			failures, finds := rpoVerdicts(&p)
+			if !slices.Equal(failures, tc.failures) || !slices.Equal(finds, tc.finds) {
+				t.Fatalf("failures %v, findings %v", failures, finds)
+			}
+		})
+	}
+}
+
+func TestOnlyAnExitedRestoreWithAFailedReportCountsAsARefusal(t *testing.T) {
+	exited := exec.Command("sh", "-c", "exit 3").Run()
+	var exit *exec.ExitError
+	if !errors.As(exited, &exit) {
+		t.Fatalf("err %v", exited)
+	}
+	failedExtract := verifyReport{Steps: []struct {
+		Code       string `json:"code"`
+		Result     string `json:"result"`
+		DurationMS int64  `json:"duration_ms"`
+	}{{Code: "extract", Result: "fail"}}}
+	for _, tc := range []struct {
+		name string
+		rep  verifyReport
+		err  error
+		want bool
+	}{
+		{"exit status and no ok report", verifyReport{}, exited, true},
+		{"exit status but an ok report", verifyReport{OK: true}, exited, false},
+		{"missing binary", verifyReport{}, &exec.Error{Name: "taskto", Err: exec.ErrNotFound}, false},
+		{"directory not made", verifyReport{}, os.ErrPermission, false},
+		{"no error and no report", verifyReport{}, nil, false},
+		{"extract step failed", failedExtract, nil, true},
+	} {
+		if got := refusedRestore(tc.rep, tc.err); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
 }
 
 func TestPlanBulkFollowsTheMixAndTheSeed(t *testing.T) {
@@ -75,7 +230,14 @@ func TestRecoveryConfigPairsTheRepositoryWithItsPassword(t *testing.T) {
 func TestRecoverySkipsWithAClearLineWhenResticIsMissing(t *testing.T) {
 	var log strings.Builder
 	out := filepath.Join(t.TempDir(), "results.json")
-	results, err := RunRecovery(context.Background(), RecoveryConfig{Restic: "no-such-restic-program", Clients: 1, Out: out}, &log)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	if deadline, ok := t.Deadline(); ok {
+		var cancelDeadline context.CancelFunc
+		ctx, cancelDeadline = context.WithDeadline(ctx, deadline.Add(-20*time.Second))
+		t.Cleanup(cancelDeadline)
+	}
+	results, err := RunRecovery(ctx, RecoveryConfig{Restic: "no-such-restic-program", Clients: 1, Out: out}, &log)
 	if err != nil || results.Skipped != "restic_missing" || !strings.Contains(log.String(), "restic is not installed") {
 		t.Fatalf("err %v, results %+v, log %q", err, results, log.String())
 	}
@@ -122,7 +284,14 @@ func TestRecoveryAgainstTheRealServerAndRestic(t *testing.T) {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	out := filepath.Join(t.TempDir(), "results.json")
-	results, err := RunRecovery(context.Background(), RecoveryConfig{
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	if deadline, ok := t.Deadline(); ok {
+		var cancelDeadline context.CancelFunc
+		ctx, cancelDeadline = context.WithDeadline(ctx, deadline.Add(-20*time.Second))
+		t.Cleanup(cancelDeadline)
+	}
+	results, err := RunRecovery(ctx, RecoveryConfig{
 		Bin: bin, DataBytes: 6 << 20, Seed: 3, Clients: 2, Duration: 300 * time.Millisecond, RPOTail: 500 * time.Millisecond,
 		ReadyTimeout: time.Minute, Out: out,
 	}, os.Stderr)
@@ -146,10 +315,13 @@ func TestRecoveryAgainstTheRealServerAndRestic(t *testing.T) {
 	if !results.RTO.Verified && len(results.Findings) == 0 {
 		t.Errorf("a snapshot taken under writes failed its verification and no finding says so: %+v", results.RTO)
 	}
+	if results.RPO.WriterExit != writerCancelled || results.Backup.LoadedLastAttemptMS <= 0 || results.Backup.LoadedWallMS < results.Backup.LoadedLastAttemptMS {
+		t.Errorf("writer %q, backup %+v", results.RPO.WriterExit, results.Backup)
+	}
 	if results.RPO.AckedBeforeBackup == 0 || !results.RPO.WithinBound || results.RPO.Restored < results.RPO.AckedBeforeBackup {
 		t.Fatalf("rpo %+v", results.RPO)
 	}
-	if g := results.Guards; !g.TruncatedRefused || !g.NonEmptyRefused || !g.NonEmptyUntouched {
+	if g := results.Guards; !g.TruncatedRefused || !g.TruncatedLeftNoDatabase || !g.NonEmptyRefused || !g.NonEmptyUntouched {
 		t.Fatalf("guards %+v", g)
 	}
 	if len(results.Failures) != 0 {

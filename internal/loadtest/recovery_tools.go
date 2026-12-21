@@ -38,10 +38,14 @@ func readBackupStatus(dataDir string) (backupStatus, error) {
 }
 
 func (r *recoveryRun) command(ctx context.Context, env []string, stdout io.Writer, name string, args ...string) error {
+	return r.commandStderr(ctx, env, stdout, r.log, name, args...)
+}
+
+func (r *recoveryRun) commandStderr(ctx context.Context, env []string, stdout, stderr io.Writer, name string, args ...string) error {
 	c := exec.CommandContext(ctx, name, args...)
 	c.Env = env
 	c.Stdout = stdout
-	c.Stderr = r.log
+	c.Stderr = stderr
 	return c.Run()
 }
 
@@ -93,9 +97,20 @@ func (r *recoveryRun) prepareRepo(ctx context.Context, results *RecoveryResults)
 	return nil
 }
 
+const databaseFile = "taskto.db"
+
+const changedWhileBackedUp = "changed while it was backed up"
+
+var errBackupChanged = errors.New("a file changed while it was backed up")
+
 func (r *recoveryRun) backupNow(ctx context.Context, env []string, resticProgram, dataDir string, wait time.Duration) error {
-	return r.command(ctx, env, io.Discard, r.cfg.Bin, "backup-schedule", "-now", "-retries", "0", "-check-timeout", wait.String(),
-		"-restic", resticProgram, "-data-dir", dataDir)
+	var stderr bytes.Buffer
+	err := r.commandStderr(ctx, env, io.Discard, io.MultiWriter(r.log, &stderr), r.cfg.Bin, "backup-schedule", "-now", "-retries", "0",
+		"-check-timeout", wait.String(), "-restic", resticProgram, "-data-dir", dataDir)
+	if err != nil && strings.Contains(stderr.String(), changedWhileBackedUp) {
+		return fmt.Errorf("%w: %w", errBackupChanged, err)
+	}
+	return err
 }
 
 func (r *recoveryRun) backup(ctx context.Context, dataDir string) (backupStatus, error) {
@@ -105,18 +120,38 @@ func (r *recoveryRun) backup(ctx context.Context, dataDir string) (backupStatus,
 	return readBackupStatus(dataDir)
 }
 
-const backupTries = 3
+const backupTries = 5
 
-func (r *recoveryRun) backupRetrying(ctx context.Context, dataDir string, onStart func()) (backupStatus, int, error) {
-	var err error
-	for attempt := 1; attempt <= backupTries && ctx.Err() == nil; attempt++ {
+type backupAttempts struct {
+	Count  int
+	LastMS int64
+}
+
+func (r *recoveryRun) backupRetrying(ctx context.Context, dataDir string, onStart func()) (backupStatus, backupAttempts, error) {
+	var (
+		err   error
+		tries backupAttempts
+	)
+	for tries.Count < backupTries && ctx.Err() == nil {
+		if tries.Count > 0 {
+			if err := sleepCtx(ctx, r.retryPause); err != nil {
+				return backupStatus{}, tries, err
+			}
+		}
+		tries.Count++
 		onStart()
+		start := time.Now()
 		var st backupStatus
-		if st, err = r.backup(ctx, dataDir); err == nil {
-			return st, attempt, nil
+		st, err = r.backup(ctx, dataDir)
+		tries.LastMS = ms(time.Since(start))
+		if err == nil {
+			return st, tries, nil
+		}
+		if !errors.Is(err, errBackupChanged) {
+			break
 		}
 	}
-	return backupStatus{}, backupTries, err
+	return backupStatus{}, tries, err
 }
 
 func (r *recoveryRun) backupFigures(ctx context.Context, w *World, srv *Server, results *RecoveryResults) (string, error) {
@@ -141,12 +176,15 @@ func (r *recoveryRun) backupFigures(ctx context.Context, w *World, srv *Server, 
 		during <- runDocumentLevel(mixCtx, w, access, r.cfg.Clients, time.Hour, mixWriteRatio, r.cfg.Seed+1)
 	}()
 	start = time.Now()
-	_, figures.LoadedAttempts, err = r.backupRetrying(ctx, srv.DataDir(), func() { start = time.Now() })
-	figures.LoadedWallMS = ms(time.Since(start))
+	_, tries, err := r.backupRetrying(ctx, srv.DataDir(), func() {})
+	figures.LoadedWallMS, figures.LoadedAttempts, figures.LoadedLastAttemptMS = ms(time.Since(start)), tries.Count, tries.LastMS
 	stopMix()
 	figures.During = <-during
-	if err != nil {
-		results.Findings = append(results.Findings, "f1_backup_failed_under_load")
+	switch {
+	case errors.Is(err, errBackupChanged):
+		results.Findings = append(results.Findings, "f1_backup_changed_under_load")
+	case err != nil:
+		results.Failures = append(results.Failures, "f1_backup_failed_under_load")
 	}
 	return quiet.LastSnapshot, nil
 }
@@ -184,19 +222,34 @@ func (r *recoveryRun) restore(ctx context.Context, dir, archive string) (verifyR
 	return rep, wall, err
 }
 
-func (r *recoveryRun) recoverFrom(ctx context.Context, label, snapshot string, begin time.Time, serve func(context.Context, *Client, int64) error) (Recovery, error) {
+func (r *recoveryRun) archivePath(label string) (string, error) {
+	dir := filepath.Join(r.root, "archives")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, label+".tar"), nil
+}
+
+func (r *recoveryRun) recoverFrom(ctx context.Context, label, snapshot string, begin time.Time, keepArchive bool, serve func(context.Context, *Client, int64) error) (Recovery, error) {
 	rec := Recovery{Steps: map[string]string{}}
 	dir := filepath.Join(r.root, label)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return rec, err
 	}
-	archive := filepath.Join(dir, "taskto.tar")
+	archive, err := r.archivePath(label)
+	if err != nil {
+		return rec, err
+	}
 	step := time.Now()
 	if err := r.fetch(ctx, snapshot, archive); err != nil {
+		_ = os.Remove(archive)
 		return rec, fmt.Errorf("fetch: %w", err)
 	}
 	rec.FetchMS = ms(time.Since(step))
 	rep, wall, err := r.restore(ctx, dir, archive)
+	if !keepArchive {
+		_ = os.Remove(archive)
+	}
 	for _, s := range rep.Steps {
 		rec.Steps[CleanCode(s.Code)] = CleanCode(s.Result)
 		if s.Code == "extract" {
@@ -252,14 +305,24 @@ func dirBytes(root string) int64 {
 	return total
 }
 
-func (r *recoveryRun) restoreGuards(ctx context.Context, snapshot string) (RestoreGuards, error) {
+func refusedRestore(rep verifyReport, err error) bool {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && !rep.OK {
+		return true
+	}
+	for _, s := range rep.Steps {
+		if s.Code == "extract" && s.Result == "fail" {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *recoveryRun) restoreGuards(ctx context.Context, archive string) (RestoreGuards, error) {
 	var g RestoreGuards
 	dir := filepath.Join(r.root, "guards")
-	archive := filepath.Join(dir, "taskto.tar")
+	defer os.RemoveAll(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return g, err
-	}
-	if err := r.fetch(ctx, snapshot, archive); err != nil {
 		return g, err
 	}
 	info, err := os.Stat(archive)
@@ -270,8 +333,12 @@ func (r *recoveryRun) restoreGuards(ctx context.Context, snapshot string) (Resto
 	if err := copyPrefix(archive, truncated, info.Size()/2); err != nil {
 		return g, err
 	}
-	_, _, err = r.restore(ctx, filepath.Join(dir, "truncated"), truncated)
-	g.TruncatedRefused = err != nil
+	truncatedDir := filepath.Join(dir, "truncated")
+	rep, _, err := r.restore(ctx, truncatedDir, truncated)
+	g.TruncatedRefused = refusedRestore(rep, err)
+	_, statErr := os.Stat(filepath.Join(truncatedDir, "data", databaseFile))
+	g.TruncatedLeftNoDatabase = errors.Is(statErr, fs.ErrNotExist)
+	_ = os.Remove(truncated)
 	stray := filepath.Join(dir, "occupied", "data", "stray")
 	if err := os.MkdirAll(filepath.Dir(stray), 0o700); err != nil {
 		return g, err
@@ -279,8 +346,8 @@ func (r *recoveryRun) restoreGuards(ctx context.Context, snapshot string) (Resto
 	if err := os.WriteFile(stray, []byte("kept"), 0o600); err != nil {
 		return g, err
 	}
-	_, _, err = r.restore(ctx, filepath.Join(dir, "occupied"), archive)
-	g.NonEmptyRefused = err != nil
+	rep, _, err = r.restore(ctx, filepath.Join(dir, "occupied"), archive)
+	g.NonEmptyRefused = refusedRestore(rep, err)
 	entries, _ := os.ReadDir(filepath.Dir(stray))
 	kept, _ := os.ReadFile(stray)
 	g.NonEmptyUntouched = len(entries) == 1 && string(kept) == "kept"
