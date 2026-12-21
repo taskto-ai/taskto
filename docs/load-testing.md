@@ -137,7 +137,7 @@ neither accepted nor left unanswered (`unknown`), nothing is still `pending` or 
 the server stored anyway is `unanswered`, not `unknown`, and still counts in `not_accepted`.
 Any of them fails the run with a non-zero exit code after the results are written.
 
-**Chat** (`-chat`, acceptance test B1): concurrent conversations through the real agent
+**Chat** (`-chat`, acceptance tests B1, B2 and B4): concurrent conversations through the real agent
 runtime with a fake model, so no provider, key or CLI login is involved. The tool starts a fake
 OpenAI-compatible model on a loopback port of its own (`fakemodel.go`: a scripted reply of
 `-chat-events` events, each after `-chat-delay`, and no secret: the account's key is a fixed fake
@@ -175,10 +175,39 @@ make load LOAD_ARGS="-profile small -chat -agent-entry agent/dist/index.js"
   on one server, and each starts with the conversations, data and memory the earlier levels left.
   A failed operation, a timeout included, counts in the percentiles at the time it took, so a
   level with errors is not read from its percentiles alone.
+- **Streams (B2).** Ten conversations are shared with `-chat-readers` readers, of whom
+  `-chat-viewers` open a stream on each and watch one turn pass (`stream_open`,
+  `viewer_first_event`). The first reader of the first conversation then loses access mid-turn:
+  `leaked_events` counts what its stream still received more than half a second later (it must be
+  `0`), `lost_stream_ended` and `lost_denied` that the stream ended and the conversation answers
+  `404`, and `lost_during_turn` that the loss happened at least a second before the turn ended,
+  without which the check proves nothing (the run refuses a turn, `-chat-events` × `-chat-delay`,
+  of less than three seconds, 30 events of 100 ms by default, while the streams or the restart are on:
+  turn them off with `-chat-viewers 0` and an empty `-chat-restart`). The viewers' first event is the
+  assistant's first output, as in the ramp, and a viewer that saw none records the time it waited
+  with the code `timeout`. A user with 16 streams open then opens a 17th:
+  `cap_opened` must be `16`, `cap_code` `too_many_streams`, and `cap_reopened` that closing one
+  frees a place. A broken guarantee fails the run after the results are written.
+- **Restart (B4).** `-chat-restart` (default `term,kill`; empty leaves it out) runs the restart once
+  for each signal: 25 conversations send a turn, and when half of the fake model's replies have
+  started the server is stopped with `SIGTERM` (the drain) or `SIGKILL` and started again on the
+  same data directory and port. `recovery_ms` is the time from the stop to `/healthz/ready`. Every
+  turn whose send was not acknowledged is sent again with its request id, and then every
+  conversation's submission is polled up to 90 seconds: `replied`, `unanswered` (a terminal state
+  with no answer) and `unsettled`. Every request is then sent a third time with the same request id,
+  which must answer the same submission (`retry_new_submission` must be `0`), and the fake model's
+  counts say what ran: `turns_started` (a turn the stop interrupted may start again, as
+  `turns_restarted`), `turns_completed` and `repeated_turns`, the turns it finished more than once,
+  which must be `0`. The isolation probe is paused only while the server is down and starts again as
+  soon as it is ready. The restart proves what it claims or fails the run, after the results are
+  written: `recovered` (the server came back), `replied` equal to the conversations with no
+  `unanswered` or `unsettled` one (a conversation lost for good is `unsettled`),
+  `in_flight_at_stop` above zero (the turns the fake model had started and not finished when the stop
+  was sent) and `wait_expired` false (the half of the replies had started before the 90 second wait
+  ended).
 
 The isolation probe also tries a conversation of its own owner throughout: the outsider's read of
-it, of its messages and of its event stream must all be refused. Streams, the per-user stream cap and
-the server's restart are not in this scenario yet. The first run's numbers are the
+it, of its messages and of its event stream must all be refused. The first run's numbers are the
 baseline for the pass lines, which are not set here.
 
 **Search ladder and access** (acceptance tests C1 and C2, `-search`, after the documents mix, the webhook backlog and chat, and
@@ -295,7 +324,8 @@ The file is JSON, `format` 1:
   second (only for a server it started), and the numeric fields of the operator's load route,
   `GET /api/workspaces/{workspace}/capacity/load`, when the server has one.
 - `scenarios[].chat` (with `-chat`): `levels` (the ops above, plus `server_rss_peak_kib`,
-  `sidecar_rss_peak_kib` and `busy_returns`), with counts, durations and closed codes only. `setup_failure` is a closed code (`fake_model`, `provider`, `users`,
+  `sidecar_rss_peak_kib` and `busy_returns`), `streams` and `restarts`, with counts, durations and
+  closed codes only (the fake model's counts are summed, never listed per turn). `setup_failure` is a closed code (`fake_model`, `provider`, `users`,
   `probe_conversation`).
 - `isolation`: the probe's `attempts`, `denied`, `violations` and `unexpected`.
 

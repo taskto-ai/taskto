@@ -38,7 +38,7 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 		goBuilt = "go e2e golint race windows agent isolation service network install backup"
 		webOnly = "web e2e"
 		goWeb   = "go web"
-		harness = "go golint backup"
+		harness = "go golint agent backup"
 		shared  = "go web e2e"
 	)
 	cases := []struct {
