@@ -1,0 +1,117 @@
+package starterpacks
+
+import "taskto.ai/taskto/internal/apps"
+
+type Kind string
+
+const (
+	KindSpace    Kind = "space"
+	KindBoard    Kind = "board"
+	KindGlossary Kind = "glossary"
+	KindSkill    Kind = "skill"
+	KindApp      Kind = "app"
+)
+
+type State string
+
+const (
+	StateCreate        State = "create"
+	StateApplied       State = "applied"
+	StateRemoved       State = "removed"
+	StateNotSelected   State = "not_selected"
+	StateNameInUse     State = "name_in_use"
+	StateSkippedExists State = "skipped_exists"
+	StateRefused       State = "refused"
+)
+
+type Reason string
+
+const (
+	ReasonNotWritable      Reason = "not_writable"
+	ReasonLimit            Reason = "limit"
+	ReasonQuota            Reason = "quota"
+	ReasonWorkspaceClosing Reason = "workspace_closing"
+	ReasonTemplateMissing  Reason = "template_missing"
+	ReasonNeedsItem        Reason = "needs_item"
+)
+
+type Item struct {
+	Key             string   `json:"key"`
+	Kind            Kind     `json:"kind"`
+	Parent          string   `json:"parent,omitempty"`
+	Name            string   `json:"name"`
+	Title           string   `json:"title,omitempty"`
+	Description     string   `json:"description,omitempty"`
+	Body            string   `json:"body,omitempty"`
+	Template        string   `json:"template,omitempty"`
+	TemplateVersion int      `json:"template_version,omitempty"`
+	State           State    `json:"state"`
+	Reason          Reason   `json:"reason,omitempty"`
+	Selected        bool     `json:"selected"`
+	Needs           []string `json:"needs" apitypes:"nonnull"`
+	Missing         []string `json:"missing" apitypes:"nonnull"`
+}
+
+type Plan struct {
+	PackID      string `json:"pack_id"`
+	PackVersion int    `json:"pack_version"`
+	Locale      string `json:"locale"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Items       []Item `json:"items" apitypes:"nonnull"`
+}
+
+func GlossaryKey(space string) string { return space + ":glossary" }
+
+func (p Pack) items(locale string, templates []apps.Template) []Item {
+	var items []Item
+	for _, sp := range p.Spaces {
+		name, _ := sp.Name.In(locale)
+		items = append(items, newItem(sp.Key, KindSpace, "", name))
+		for _, b := range sp.Boards {
+			name, _ := b.Name.In(locale)
+			items = append(items, newItem(b.Key, KindBoard, sp.Key, name, sp.Key))
+		}
+		if sp.Glossary != nil {
+			body, _ := sp.Glossary.In(locale)
+			g := newItem(GlossaryKey(sp.Key), KindGlossary, sp.Key, "glossary.md", sp.Key)
+			g.Body = body
+			items = append(items, g)
+		}
+		for _, a := range sp.Apps {
+			needs := []string{sp.Key}
+			if a.Board != "" {
+				needs = append(needs, a.Board)
+			}
+			it := newItem(a.Key, KindApp, sp.Key, a.Template, needs...)
+			it.Template, it.TemplateVersion = a.Template, a.TemplateVersion
+			if t, ok := findTemplate(templates, a); ok {
+				it.Name, it.Description = t.Name, t.Description
+			} else {
+				it.State, it.Reason = StateRefused, ReasonTemplateMissing
+			}
+			items = append(items, it)
+		}
+	}
+	for _, sk := range p.Skills {
+		it := newItem(sk.Key, KindSkill, "", sk.Name)
+		it.Title, _ = sk.Title.In(locale)
+		it.Description, _ = sk.Description.In(locale)
+		it.Body, _ = sk.Body.In(locale)
+		items = append(items, it)
+	}
+	return items
+}
+
+func newItem(key string, kind Kind, parent, name string, needs ...string) Item {
+	return Item{Key: key, Kind: kind, Parent: parent, Name: name, Needs: append([]string{}, needs...), Missing: []string{}}
+}
+
+func findTemplate(templates []apps.Template, a App) (apps.Template, bool) {
+	for _, t := range templates {
+		if t.ID == a.Template && t.Version == a.TemplateVersion {
+			return t, true
+		}
+	}
+	return apps.Template{}, false
+}
