@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/privcheck"
 )
 
 func chatConfig() Config {
@@ -200,6 +202,20 @@ func TestServerRestartKeepsTheDataDirectoryAndTheAddress(t *testing.T) {
 	}
 	defer server.Stop()
 	base, first := server.Base, server.pid()
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				_, _ = server.Base, server.Version
+			}
+		}
+	}()
+	defer func() { close(stop); <-done }()
 	for _, kill := range []bool{false, true} {
 		if err := server.Restart(context.Background(), kill); err != nil {
 			t.Fatal(err)
@@ -257,8 +273,8 @@ func TestChatRampAgainstTheRealServer(t *testing.T) {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	var flags []string
-	if exec.Command("sudo", "-n", "true").Run() == nil {
-		flags = []string{"-unsafe-privileged-agents"}
+	if len(privcheck.Process{}.Problems(context.Background())) > 0 {
+		flags = []string{"-" + privcheck.OverrideFlag}
 	}
 	profile, _ := LookupProfile("smoke")
 	profile.DocsPerSpace = 2
@@ -278,11 +294,46 @@ func TestChatRampAgainstTheRealServer(t *testing.T) {
 		if level.Ops["completion"].Count != level.Clients || level.Ops["completion"].Errors != 0 || level.Ops["first_event"].Errors != 0 {
 			t.Errorf("level %d: %+v", level.Clients, level.Ops)
 		}
+		if first := level.Ops["first_event"]; first.P50US < (20 * time.Millisecond).Microseconds() {
+			t.Errorf("level %d: the first event came in %d us, before the model's own delay", level.Clients, first.P50US)
+		}
 		if level.SidecarRSSPeakKiB == 0 {
 			t.Errorf("level %d: no sidecar memory", level.Clients)
 		}
 	}
+	if !results.Server.AgentRuntime {
+		t.Error("the results don't say the server ran with the agent runtime")
+	}
 	if results.Isolation.Attempts == 0 || results.Isolation.Violations != 0 || results.Isolation.Unexpected != 0 {
 		t.Fatalf("isolation: %+v", results.Isolation)
+	}
+}
+
+func TestAssistantOutputIsTheModelsFirstOpAndNotTheUsersEcho(t *testing.T) {
+	echo := `{"type":"ops","ops":[["p",["entries"],0,0,[{"kind":"taskto.input","model":[{"role":"user","content":"Answer load-turn-a-l1-0 briefly."}]}]]]}`
+	attempt := `{"type":"ops","ops":[["s",["docs","pi.live","generation"],{"attempt":1}]]}`
+	output := `{"type":"ops","ops":[["s",["docs","pi.live","generation","message"],{"role":"assistant","content":[{"type":"text","text":"word "}]}]]}`
+	if assistantOutput(echo) || assistantOutput(attempt) || !assistantOutput(output) {
+		t.Fatal("the first event is not the assistant's first op")
+	}
+}
+
+func TestKillGivesUpOnAProcessThatDoesNotExit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the process is sleep")
+	}
+	cmd := exec.Command("sleep", "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Wait() }()
+	old := killWait
+	killWait = 50 * time.Millisecond
+	defer func() { killWait = old }()
+	server := &Server{cmd: cmd, exited: make(chan struct{})}
+	began := time.Now()
+	server.Kill()
+	if time.Since(began) > 5*time.Second {
+		t.Fatal("Kill waited for a process that never reported exiting")
 	}
 }

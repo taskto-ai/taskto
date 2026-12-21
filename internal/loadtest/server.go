@@ -126,9 +126,14 @@ func (s *Server) Stop() {
 	_ = os.RemoveAll(s.dir)
 }
 
+var killWait = 15 * time.Second
+
 func (s *Server) Kill() {
 	_ = s.cmd.Process.Kill()
-	<-s.exited
+	select {
+	case <-s.exited:
+	case <-time.After(killWait):
+	}
 }
 
 func (s *Server) Dir() string { return s.dir }
@@ -186,7 +191,7 @@ func (s *Server) Restart(ctx context.Context, kill bool) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cmd, s.exited, s.Base, s.Version = next.cmd, next.exited, next.Base, next.Version
+	s.cmd, s.exited = next.cmd, next.exited
 	return nil
 }
 

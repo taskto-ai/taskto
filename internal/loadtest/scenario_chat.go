@@ -259,6 +259,10 @@ func (e *chatEnv) settle(ctx context.Context, c chatConv, submission int64, budg
 	}
 }
 
+func assistantOutput(data string) bool {
+	return strings.Contains(data, `["docs","pi.live","generation","message"],{"role":"assistant"`)
+}
+
 func completionOp(state string, elapsed time.Duration) Op {
 	op := Op{Kind: "completion", Elapsed: elapsed, Status: 200}
 	if state != "ready" {
@@ -278,7 +282,7 @@ func (e *chatEnv) streamedTurn(ctx context.Context, c chatConv, marker string, g
 			case opened <- struct{}{}:
 			default:
 			}
-		case ev.Type == "ops" && armed.Load():
+		case ev.Type == "ops" && armed.Load() && assistantOutput(ev.Data):
 			select {
 			case first <- ev.At:
 			default:

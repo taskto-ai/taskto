@@ -59,6 +59,8 @@ func run(args []string) error {
 	chatEvents := fs.Int("chat-events", 20, "with -chat: events the fake model streams in each reply")
 	chatDelay := fs.Duration("chat-delay", 100*time.Millisecond, "with -chat: the fake model's pause before each event")
 	agentEntry := fs.String("agent-entry", "", "with -chat: the built agent runtime, agent/dist/index.js")
+	webhookEvents := fs.Int("webhook-events", 0, "webhook backlog scenario: signed events sent through one integration at the route's real limits (10000 is the scenario, 100000 a long manual run; 0 leaves it out)")
+	webhookSendTimeout := fs.Duration("webhook-send-timeout", 0, "webhook backlog scenario: the longest the sending may take before the run fails with send_timed_out (default: twice the paced time plus 5 minutes)")
 	var serverFlags listFlag
 	fs.Var(&serverFlags, "server-flag", "an extra flag for the server it starts, such as -search-vector-cache=64; repeatable; only its name is recorded in the results")
 	if err := fs.Parse(args); err != nil {
@@ -85,6 +87,7 @@ func run(args []string) error {
 		AllowSyntheticWrites: *allowWrites, ConfirmTarget: *confirm, Bin: *bin, ServerFlags: serverFlags,
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
 		AgentEntry: *agentEntry, Chat: chatConfig,
+		WebhookEvents: *webhookEvents, WebhookSendTimeout: *webhookSendTimeout,
 	}
 	if err := cfg.Validate(); err != nil {
 		return err
