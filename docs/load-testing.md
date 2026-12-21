@@ -40,7 +40,9 @@ make load LOAD_ARGS="-profile small -clients 1,8"   # LOAD_ARGS passes the tool'
 Flags (`taskto-load -h` lists them): `-profile`, `-seed`, `-clients` (default `1,8,32,128`),
 `-duration` (per level, default by profile), `-write-ratio` (default `0.2`), `-ready-timeout`,
 `-out`, `-bin`, `-commit` (lowercase hexadecimal, 7 to 64 digits; anything else is refused) and
-`-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
+`-webhook-events` (0 by default, which leaves the webhook backlog out; see Scenarios),
+`-webhook-send-timeout` (how long the sending may take, default twice the paced time plus five
+minutes) and `-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
 `-addr`, `-data-dir` and `-insecure-cookies` are the tool's and refused). The results record a
 server flag by its name only, never its value.
 
@@ -88,6 +90,52 @@ Markdown document to a space it edits or reads one of the documents it can read,
 random, with `-write-ratio` writes. A document write takes the space's lock and makes a git
 commit, so this level measures how writes to the knowledge base and its database contend.
 
+**Webhook backlog** (acceptance test D1, events; off unless `-webhook-events N` is given):
+the run makes one Stripe integration in the workspace with the fake provider's test key and a
+webhook secret of its own (`internal/integrations/testprovider`; CI never calls a real provider,
+and the tool, not the server, links it), then sends `N` signed `checkout.session.completed` events
+through `POST /hooks/{public_id}`. Each event is a new provider event whose amount is its
+number, so it can be told apart in the list. The route allows 600 requests a minute per client
+address and per integration, and the tool keeps to it: it posts every 111 ms (540 a minute),
+sends every 100th event twice, as a provider that delivers at least once does, and on a `429`
+waits the `Retry-After` and sends the same event again. It does not spoof forwarded addresses
+and a server it starts is not given `-trusted-proxies`, so the drain is slow and honest:
+10,000 events take about 19 minutes and 100,000 about 3 hours. 10,000 is the scenario's size
+(`make load LOAD_ARGS="-webhook-events 10000"`); 100,000 is a long manual run, never part of
+the default. The events refer to no payment of any app, so the event worker ends each as
+`ignored` (`integration_event_ref_unknown`), which measures taking, leasing and ending events,
+not an app's records.
+
+The integration's name and webhook secret are new for every run (no two integrations may share a
+secret, so a fixed one would make the second run against the same workspace fail with
+`integration_name_taken` or `integration_webhook_secret_reused`, which are the scenario's
+`failure` codes if they happen anyway), and the tool removes the integration when the scenario
+ends, `integration_removed` saying whether it did; one it could not remove stays in the
+workspace, with its events, for an admin to remove.
+
+A server the tool starts gets `-public-url=http://127.0.0.1` unless `-server-flag` sets one
+(`-public-url` or `-public-url=…`, compared by its exact name), because the hook's address comes
+from the integration's `webhook_url`. That holds for every run with `-webhook-events` above 0,
+so the documents levels of such a run also run against a server whose public URL is loopback
+(it changes the links the server writes, not what the levels measure). With `-url`, a server
+with no public URL ends the scenario with `failure: no_public_url`.
+
+A post whose answer never came (a timeout or a closed connection) is sent again, the same event,
+which the server stores once, up to 20 tries, like a `429`. The sending has a deadline
+(`-webhook-send-timeout`): a route that keeps rate limiting the address cannot hold the run, which
+ends the sending with `failure: send_timed_out`.
+
+When the last event is sent, the tool polls `GET …/integrations/{id}/events?state=pending` and
+`running` every second, up to 30 minutes, then lists every event of the integration (100 per
+page) and checks it against the provider's own delivery log, the `testprovider` sender's
+record of what was answered `2xx`: every event was accepted (`not_accepted`, the requested events
+minus the accepted ones; an event refused, rate limited out of its 20 tries or never answered
+counts), every accepted event is stored once (`missing`, `repeated`), nothing is stored that was
+neither accepted nor left unanswered (`unknown`), nothing is still `pending` or `running`
+(`undrained`) and no event ended `failed` (`failed`). An event whose answer never came and that
+the server stored anyway is `unanswered`, not `unknown`, and still counts in `not_accepted`.
+Any of them fails the run with a non-zero exit code after the results are written.
+
 ## Isolation probe
 
 A refusal proves something only if the data exists, so before the scenarios start the probe's
@@ -110,20 +158,41 @@ the run is not counted.
 
 The file is JSON, `format` 1:
 
-- `hardware`: CPU model and count, memory, the kind of disk (on Linux, whether any block device
-  is rotational; `unknown` elsewhere), the median and 99th percentile of 64 `fsync` calls in
-  the server's data directory (or the temporary directory when targeting a server), OS and
-  kernel, the container's cgroup limits, Go and Node versions, the server's version, the
-  commit and the settings that differ from the defaults (flag names only). `hardware_of` says whose
-  machine the block describes: `server_and_generator` when the tool started the server on the same
-  machine, `load_generator` with `-url`, where the server's own hardware is not measured. A number
-  is quoted with this block, and one that needs named hardware names it and who ran it.
+- `hardware`: the six fields `make bench` prints, under the same names (`cpu`, `cpus`, `memory`
+  as `<MiB> MiB`, `os` as the system, kernel and architecture, `go` as the Go version with its
+  system and architecture, and `commit`; the harness records no `+dirty` mark, and a value it
+  can't read is `unknown`) ([docs/benchmarks.md](benchmarks.md)), then the kind of disk (on
+  Linux, whether any block device is rotational; `unknown` elsewhere), the median and 99th
+  percentile of 64 `fsync` calls in the server's data directory (or the temporary directory
+  when targeting a server), the container's cgroup limits, the Node version, the server's
+  version and the settings that differ from the defaults (flag names only). `hardware_of` says
+  whose machine the block describes: `server_and_generator` when the tool started the server on
+  the same machine, `load_generator` with `-url`, where the server's own hardware is not
+  measured. A number is quoted with this block, and one that needs named hardware names it and
+  who ran it. A test runs the bench script and fails when the results lack one of its fields or
+  differ in the value of `cpu`, `cpus`, `memory` or `os`.
 - `readiness`: how long the tool waited and the `failed` names.
 - `data`: how many users, spaces and documents were made.
 - `scenarios[].levels[]`: for each client level, `ops.read` and `ops.write` with `count`,
   `errors`, `error_codes` (the API's closed codes, `http_<status>` for a reply without one,
   and `timeout`, `network` or `canceled` for none), `p50_us`, `p95_us`, `p99_us`, `max_us` in
   microseconds, and `per_second`. Latency counts every request, failed ones included.
+- `scenarios[]` named `webhook_events`: `levels[0].ops.webhook_post` is the posts' count, errors
+  (`webhook_rate_limited` counts the `429`s) and latency, and `events` holds `requested`,
+  `accepted` (events answered `2xx`), `not_accepted`, `unanswered`, `duplicates_sent`,
+  `rate_limited`, `stored`, `states` (a count per event state), `missing`, `repeated`, `unknown`,
+  `undrained`, `failed`, `exactly_once` (true only with every count above at zero and no
+  `failure`), `integration_removed`,
+  `send_ms`, `drain_ms` (from the first post until nothing is pending or running),
+  `drain_after_send_ms`, the retries from each event's `attempts` (`retried_events`,
+  `extra_attempts`, `max_attempts`), `process_p50_us`, `process_p95_us` and `process_max_us`
+  (from received to processed; a time that does not parse is counted in `latency_unparsed`, and
+  when none parses, `process_latency` is in `not_measured` and the three are not a measurement),
+  `posts_per_minute_cap` and `not_measured`: `lease_lag` and `busy_errors` are listed there until
+  the operator's load route reports them, and a `failure` code (`no_public_url`,
+  `integration_create_failed`, `integration_name_taken`, `integration_webhook_secret_reused`,
+  `send_timed_out`, `events_not_accepted`, `events_list_failed`, `drain_timed_out`) when it did
+  not run to its end.
 - `server`: whether the tool started it, `start_failure` (a closed reason, only when it did not
   start), the peak resident memory in KiB it sampled every half
   second (only for a server it started), and the numeric fields of the operator's load route,

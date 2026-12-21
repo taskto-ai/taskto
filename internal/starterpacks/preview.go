@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -32,11 +33,20 @@ type Service struct {
 	access *access.Checker
 	docs   Docs
 	quota  Quota
+	boards Boards
 	pack   func(id string) (Pack, bool, error)
+	now    func() time.Time
+
+	afterObject func(Item) error
 }
 
-func NewService(db *sql.DB, checker *access.Checker, docs Docs, quota Quota) *Service {
-	return &Service{db: db, access: checker, docs: docs, quota: quota, pack: Get}
+func NewService(db *sql.DB, checker *access.Checker, docs Docs, quota Quota, boards Boards) *Service {
+	return &Service{db: db, access: checker, docs: docs, quota: quota, boards: boards, pack: Get, now: time.Now}
+}
+
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
+	return s
 }
 
 type ledgerEntry struct {
@@ -62,26 +72,31 @@ func (s *Service) Preview(ctx context.Context, caller, workspace int64, packID, 
 		return Plan{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	plan, _, err := s.plan(ctx, tx, caller, workspace, packID, locale, selected)
+	return plan, err
+}
+
+func (s *Service) plan(ctx context.Context, tx *sql.Tx, caller, workspace int64, packID, locale string, selected []string) (Plan, *preview, error) {
 	role, member, err := auth.MemberRole(ctx, tx, workspace, caller)
 	if err != nil {
-		return Plan{}, err
+		return Plan{}, nil, err
 	}
 	if !member || role != auth.RoleAdmin {
-		return Plan{}, apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+		return Plan{}, nil, apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 	}
 	pack, found, err := s.pack(packID)
 	if err != nil {
-		return Plan{}, err
+		return Plan{}, nil, err
 	}
 	if !found {
-		return Plan{}, apierr.New(http.StatusNotFound, apierr.CodeStarterPackNotFound, "there is no such starter pack")
+		return Plan{}, nil, apierr.New(http.StatusNotFound, apierr.CodeStarterPackNotFound, "there is no such starter pack")
 	}
 	if !slices.Contains(Locales, locale) {
-		return Plan{}, apierr.New(http.StatusBadRequest, apierr.CodeStarterPackLocale, "a pack is previewed in one of its languages")
+		return Plan{}, nil, apierr.New(http.StatusBadRequest, apierr.CodeStarterPackLocale, "a pack is previewed in one of its languages")
 	}
 	templates, err := apps.Templates()
 	if err != nil {
-		return Plan{}, err
+		return Plan{}, nil, err
 	}
 	items := pack.items(locale, templates)
 	known := map[string]bool{}
@@ -90,7 +105,7 @@ func (s *Service) Preview(ctx context.Context, caller, workspace int64, packID, 
 	}
 	for _, k := range selected {
 		if !known[k] {
-			return Plan{}, apierr.New(http.StatusBadRequest, apierr.CodeStarterPackItem, "this item is not in the pack")
+			return Plan{}, nil, apierr.New(http.StatusBadRequest, apierr.CodeStarterPackItem, "this item is not in the pack")
 		}
 	}
 	name, _ := pack.Name.In(locale)
@@ -98,7 +113,7 @@ func (s *Service) Preview(ctx context.Context, caller, workspace int64, packID, 
 	plan := Plan{PackID: pack.ID, PackVersion: pack.Version, Locale: locale, Name: name, Description: description, Items: items}
 	closing, err := suspension.Is(ctx, tx, workspace)
 	if err != nil {
-		return Plan{}, err
+		return Plan{}, nil, err
 	}
 	p := &preview{Service: s, tx: tx, caller: caller, workspace: workspace, byKey: map[string]*Item{}, writable: map[string]bool{}}
 	for i := range plan.Items {
@@ -108,13 +123,14 @@ func (s *Service) Preview(ctx context.Context, caller, workspace int64, packID, 
 		for i := range plan.Items {
 			plan.Items[i].State, plan.Items[i].Reason = StateRefused, ReasonWorkspaceClosing
 		}
-		return plan, nil
+		plan.Digest = plan.digest()
+		return plan, p, nil
 	}
 	if p.ledger, err = loadLedger(ctx, tx, workspace, pack.ID); err != nil {
-		return Plan{}, err
+		return Plan{}, nil, err
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM skills WHERE workspace_id = ? AND scope = 'workspace'`, workspace).Scan(&p.skillsNow); err != nil {
-		return Plan{}, err
+		return Plan{}, nil, err
 	}
 	chosen := map[string]bool{}
 	for _, k := range selected {
@@ -122,10 +138,11 @@ func (s *Service) Preview(ctx context.Context, caller, workspace int64, packID, 
 	}
 	for i := range plan.Items {
 		if err := p.decide(ctx, &plan.Items[i], chosen[plan.Items[i].Key]); err != nil {
-			return Plan{}, err
+			return Plan{}, nil, err
 		}
 	}
-	return plan, nil
+	plan.Digest = plan.digest()
+	return plan, p, nil
 }
 
 func (p *preview) decide(ctx context.Context, it *Item, chosen bool) error {

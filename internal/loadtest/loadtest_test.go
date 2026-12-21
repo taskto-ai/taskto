@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -401,10 +403,17 @@ func TestRunAgainstTheRealServer(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "results.json")
 	results, err := Run(context.Background(), Config{
 		Profile: profile, Seed: 3, Bin: bin, Clients: []int{1, 4}, Duration: 400 * time.Millisecond,
-		WriteRatio: 0.5, ReadyTimeout: time.Minute, Out: out,
+		WriteRatio: 0.5, ReadyTimeout: time.Minute, Out: out, WebhookEvents: 250, WebhookInterval: 2 * time.Millisecond,
 	}, os.Stderr)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(results.Scenarios) != 2 || results.Scenarios[1].Name != "webhook_events" {
+		t.Fatalf("scenarios: %+v", results.Scenarios)
+	}
+	if events := results.Scenarios[1].Events; !events.ExactlyOnce || events.Stored != 250 || events.Accepted != 250 || events.NotAccepted != 0 ||
+		events.Failed != 0 || events.States["ignored"] != 250 || len(events.States) != 1 || !events.IntegrationGone {
+		t.Fatalf("webhook backlog: %+v", events)
 	}
 	if results.Isolation.Attempts == 0 || results.Isolation.Denied == 0 || results.Isolation.Violations != 0 || results.Isolation.Unexpected != 0 {
 		t.Fatalf("isolation: %+v", results.Isolation)
@@ -422,5 +431,48 @@ func TestRunAgainstTheRealServer(t *testing.T) {
 	}
 	if _, err := os.Stat(out); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestHardwareFieldsMatchWhatMakeBenchRecords(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("bench-env.sh is a shell script")
+	}
+	out, err := exec.Command("sh", "../../.github/scripts/bench-env.sh").Output()
+	if err != nil {
+		t.Skipf("bench-env.sh doesn't run here: %v", err)
+	}
+	bench := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		if key, value, ok := strings.Cut(strings.TrimSpace(line), ":"); ok && value != "" {
+			bench[key] = strings.TrimSpace(value)
+		}
+	}
+	if len(bench) != 6 {
+		t.Fatalf("bench-env.sh printed %v", bench)
+	}
+	raw, err := json.Marshal(ReadHardware(t.TempDir(), "dev", "", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	for key := range bench {
+		if _, ok := fields[key]; !ok {
+			t.Errorf("the results' hardware has no %q, which make bench records", key)
+		}
+	}
+	for _, key := range []string{"cpu", "memory", "os"} {
+		if fields[key] != bench[key] {
+			t.Errorf("%s: results %v, make bench %q", key, fields[key], bench[key])
+		}
+	}
+	if got := fmt.Sprint(fields["cpus"]); got != bench["cpus"] {
+		t.Errorf("cpus: results %s, make bench %q", got, bench["cpus"])
+	}
+	if goVersion, _ := fields["go"].(string); !strings.HasPrefix(goVersion, "go") || !strings.Contains(goVersion, " ") {
+		t.Errorf("go: %q is not the form of `go version` without its prefix", goVersion)
 	}
 }

@@ -14,23 +14,24 @@ import (
 )
 
 type Hardware struct {
-	CPUModel        string   `json:"cpu_model"`
-	CPUCount        int      `json:"cpu_count"`
-	MemoryBytes     int64    `json:"memory_bytes"`
+	CPU             string   `json:"cpu"`
+	CPUs            int      `json:"cpus"`
+	Memory          string   `json:"memory"`
 	DiskKind        string   `json:"disk_kind"`
 	FsyncP50US      int64    `json:"fsync_p50_us"`
 	FsyncP99US      int64    `json:"fsync_p99_us"`
 	OS              string   `json:"os"`
-	Kernel          string   `json:"kernel"`
 	CgroupMemoryMax string   `json:"cgroup_memory_max"`
 	CgroupCPUMax    string   `json:"cgroup_cpu_max"`
-	GoVersion       string   `json:"go_version"`
+	Go              string   `json:"go"`
 	NodeVersion     string   `json:"node_version"`
 	TasktoVersion   string   `json:"taskto_version"`
 	Commit          string   `json:"commit"`
 	Settings        []string `json:"settings_differing_from_default"`
 	HardwareOf      string   `json:"hardware_of"`
 }
+
+const unknown = "unknown"
 
 const (
 	hardwareOfServer    = "server_and_generator"
@@ -39,13 +40,15 @@ const (
 
 func ReadHardware(probeDir, tasktoVersion, commit string, settings []string) Hardware {
 	h := Hardware{
-		CPUCount:      runtime.NumCPU(),
-		OS:            runtime.GOOS + "/" + runtime.GOARCH,
-		GoVersion:     runtime.Version(),
+		CPUs:          runtime.NumCPU(),
+		OS:            systemName(),
+		Go:            runtime.Version() + " " + runtime.GOOS + "/" + runtime.GOARCH,
+		CPU:           unknown,
+		Memory:        unknown,
 		TasktoVersion: CleanText(tasktoVersion),
 		Commit:        closedCommit(commit),
 		Settings:      []string{},
-		DiskKind:      "unknown",
+		DiskKind:      unknown,
 	}
 	if h.Commit == "" {
 		h.Commit = buildCommit()
@@ -53,20 +56,38 @@ func ReadHardware(probeDir, tasktoVersion, commit string, settings []string) Har
 	for _, s := range settings {
 		h.Settings = append(h.Settings, closedFlagName(s))
 	}
-	h.Kernel = CleanText(command("uname", "-r"))
 	h.NodeVersion = CleanText(command("node", "--version"))
+	var memory int64
 	switch runtime.GOOS {
 	case "linux":
-		h.CPUModel, h.MemoryBytes = linuxCPUAndMemory()
+		h.CPU, memory = linuxCPUAndMemory()
 		h.DiskKind = linuxDiskKind()
 		h.CgroupMemoryMax = CleanText(readTrim("/sys/fs/cgroup/memory.max"))
 		h.CgroupCPUMax = CleanText(readTrim("/sys/fs/cgroup/cpu.max"))
 	case "darwin":
-		h.CPUModel = CleanText(command("sysctl", "-n", "machdep.cpu.brand_string"))
-		h.MemoryBytes, _ = strconv.ParseInt(command("sysctl", "-n", "hw.memsize"), 10, 64)
+		h.CPU = CleanText(command("sysctl", "-n", "machdep.cpu.brand_string"))
+		memory, _ = strconv.ParseInt(command("sysctl", "-n", "hw.memsize"), 10, 64)
+	}
+	if h.CPU == "" {
+		h.CPU = unknown
+	}
+	if memory > 0 {
+		h.Memory = strconv.FormatInt(memory/(1<<20), 10) + " MiB"
 	}
 	h.FsyncP50US, h.FsyncP99US = fsyncProbe(probeDir)
 	return h
+}
+
+func systemName() string {
+	fields := make([]string, 0, 3)
+	for _, args := range [][]string{{"-s"}, {"-r"}, {"-m"}} {
+		field := CleanText(command("uname", args...))
+		if field == "" {
+			return unknown
+		}
+		fields = append(fields, field)
+	}
+	return strings.Join(fields, " ")
 }
 
 func closedCommit(commit string) string {
@@ -135,7 +156,7 @@ func linuxCPUAndMemory() (string, int64) {
 
 func linuxDiskKind() string {
 	flags, _ := filepath.Glob("/sys/block/*/queue/rotational")
-	kind := "unknown"
+	kind := unknown
 	for _, path := range flags {
 		name := filepath.Base(filepath.Dir(filepath.Dir(path)))
 		if strings.HasPrefix(name, "loop") || strings.HasPrefix(name, "ram") {

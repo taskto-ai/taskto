@@ -689,6 +689,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `budget_cap_invalid` | 400 | A cap isn't plain decimal text from `0` to `1000000` with at most 6 decimals. |
 | `budget_member_unknown` | 404 | A cap names a person who isn't a member of the workspace. |
 | `usage_range_invalid` | 400 | `from` and `to` of an estimate aren't months (`YYYY-MM`), `from` is after `to`, or they are more than 13 months apart. |
+| `adoption_settings_invalid` | 400 | The smallest group size isn't a whole number from 3 to 1000, the minutes per turn aren't `null` or a whole number from 1 to 240, or a field of the body is missing. |
+| `adoption_settings_changed` | 409 | The `version` sent isn't the settings' current one; the reply carries `current`. |
 | `usage_invoice_range` | 400 | `from` and `to` of the invoice report aren't months (`YYYY-MM`), `from` is after `to`, they are more than 12 months apart, or one is in the future or older than the usage that is kept (400 days). |
 | `usage_invoice_month` | 400 | The month of an invoice isn't `YYYY-MM`, is in the future or is older than the usage that is kept. |
 | `usage_invoice_engine` | 400 | The engine of an invoice is empty, longer than 64 characters, has a line break or has spaces around it. |
@@ -8224,6 +8226,68 @@ the time it was measured, and is never to be shown as current.
     passes an hour, the page shows it as `stale` (every figure marked old, no archive-disk warning)
     without asking again, and a refresh gives the server's own answer.
 
+### `GET /api/workspaces/{workspace}/capacity/load`
+
+[Operators](#operators) only (an admin of a workspace someone made later gets `403` `operator_only`, a
+member `403` `admin_only`, an outsider `404`, no login `401`), with a browser session: an access token, an
+operator's too, is `403` `token_refused`. The reply is never cached (`Cache-Control: no-store`). It is the
+server's own load since it started, kept in memory by `internal/loadstats`: nothing is stored, nothing is
+sent anywhere, there is no listener of its own, and a restart resets every counter.
+
+```json
+{
+  "since": "2026-12-20T09:00:00Z",
+  "now": "2026-12-20T09:30:00Z",
+  "in_flight": 3,
+  "requests": 1204,
+  "classes": {"informational": 2, "success": 1180, "redirect": 0, "client_error": 21, "server_error": 1},
+  "routes": [
+    {
+      "route": "GET /api/workspaces/{workspace}/tokens",
+      "requests": 40,
+      "classes": {"informational": 0, "success": 40, "redirect": 0, "client_error": 0, "server_error": 0},
+      "total_millis": 212,
+      "latency_millis": [
+        {"up_to_millis": 5, "count": 31},
+        {"up_to_millis": 10, "count": 6},
+        {"up_to_millis": null, "count": 0}
+      ]
+    }
+  ],
+  "sqlite": {"busy_returns": 0}
+}
+```
+
+- `routes` has one entry per route pattern of the server's router (`r.Pattern`, as registered, with
+  its `{workspace}` placeholders unfilled), sorted by pattern; a request no route claimed is counted
+  under the catch-all pattern that answered it. No path, query, header, user, workspace, address,
+  prompt or token is ever in a label or a line: a test sends a request carrying each and checks that
+  none is in the reply, and another lists the reply's fields and fails on any that is not a count, a
+  duration, a time or a route pattern.
+- `classes` count the final status by class (`informational` includes a `101` upgrade); `requests` is
+  their sum. A handler that panics is counted as a `server_error` whatever it had written, and the
+  panic then goes on to the server's own recovery. A request is counted when it ends, so a stream (the
+  live events, the browser's view) counts when it closes, and while it runs it is in `in_flight` only;
+  the counts add up (`requests` is the sum of the classes, and of each route's buckets) when no request
+  is in the middle of being counted.
+- Only requests that reach the router are counted. A request refused before it (the CSRF guard's `403`,
+  the refusal of a request whose session is not the account the page expects, and the traffic of the
+  published pages' gateway, which answers the requests it claims itself, before the router) is not in
+  `requests`, `classes` or `routes`, because the counting wraps the router and these run outside it. A
+  follow-up counts them.
+- `latency_millis` is a histogram with fixed upper bounds of 5, 10, 25, 50, 100, 250, 500, 1000, 2500,
+  5000 and 10000 ms and a last bucket with `up_to_millis` `null` for anything slower; each bucket
+  counts the requests that took at most its bound and more than the one before (not cumulative), so
+  the counts add up to `requests`. `total_millis` is the whole time spent on the route.
+- `sqlite.busy_returns` counts the times the database returned `SQLITE_BUSY` or `SQLITE_LOCKED` to the
+  server after its five second busy wait (`internal/db.OpenCounted`, a connector around the driver that
+  looks at the error of a statement, a prepared statement, a begin and a commit and keeps no query
+  text). A busy error that comes from stepping through rows (`rows.Next`) or from opening a connection
+  (`Connect`) is not counted, so the figure is a lower bound. The wrapper's cost is inside the noise of
+  a write transaction: `BenchmarkTransactionPlain` and `BenchmarkTransactionCounted` in `internal/db`
+  measure it, and `BenchmarkHandlerPlain` and `BenchmarkHandlerWrapped` in `internal/loadstats` measure
+  the HTTP counting.
+
 ### `GET /api/workspaces/{workspace}/workspace-directory`
 
 [Operators](#operators) only (an admin of a workspace someone made later gets `403` `operator_only`, a
@@ -8763,6 +8827,34 @@ without the amount or the engine ([audit log](audit.md)); a refused request reco
 
 Removes the invoice and answers `204`; `404 usage_invoice_not_found` when there is none (nothing is
 recorded then). Audited the same way, with `cleared` set.
+
+## Adoption settings
+
+A workspace has two settings for the [adoption report](adoption.md): the smallest group the report shows as a
+number and the minutes one agent turn is taken to save. Both routes are for the workspace's admins, with a browser
+session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
+workspace_not_found` for someone outside the workspace. Replies are never cached. Nothing reads the settings yet.
+
+### `GET /api/workspaces/{workspace}/adoption/settings`
+
+```json
+{"min_group_size": 5, "minutes_per_turn": null, "version": 0}
+```
+
+A workspace that never saved them has the defaults, `5` and no minutes, at `version` `0`; a read writes nothing.
+`minutes_per_turn` is `null` until an admin chooses a value.
+
+### `PUT /api/workspaces/{workspace}/adoption/settings`
+
+Body `{"min_group_size": 8, "minutes_per_turn": 6, "version": 0}`, all three required: the whole setting is replaced,
+`minutes_per_turn: null` unsets the minutes, and `version` is the one read. `min_group_size` is a whole number from
+`3` to `1000` (never below `3`, which no setting can lower) and `minutes_per_turn` is `null` or a whole number from
+`1` to `240`; anything else is `400 adoption_settings_invalid` and nothing is saved. A `version` that is not the
+current one is `409 adoption_settings_changed` with `{"error", "code", "current"}`, the settings as they are now.
+It answers `200` with the saved settings and the next `version`. A request that changes nothing answers `200` with
+the current settings, keeps the version and records nothing. A change is audited as `adoption_settings_changed` in
+the same transaction, with the group size and whether minutes are set, never the minutes ([audit log](audit.md)); a
+refused request records nothing.
 
 ## Legal holds
 
@@ -11820,3 +11912,9 @@ has a `glossary.md` (`skipped_exists`, and a glossary's `applied` or `removed`) 
 moment and is not part of its snapshot. Its errors are `starter_pack_not_found` (`404`) for an id the server doesn't bundle,
 `starter_pack_locale` (`400`) for a language other than `en` and `pt-BR`, and `starter_pack_item` (`400`) for a selected key that is not an
 item of the pack.
+
+The reply also carries `digest`, a SHA-256 of the plan. Applying, which is a Go API (`starterpacks.Service.Apply`) with no route yet, takes
+the digest the admin saw and refuses a plan that changed since with `starter_pack_changed` (`409`, nothing written), except when every item the
+admin selected is by now applied. It makes the `create` spaces and boards and answers `StarterPackResult`: `pack_id`, `pack_version`, `locale`,
+the counts `created`, `applied_before`, `skipped` and `refused`, and `items` (`key`, `kind`, `state`: `created` or the plan's states, and `reason`).
+A glossary, skill or app item is refused with the reason `not_supported_yet`. One `starter_pack_applied` event is audited with the counts only.

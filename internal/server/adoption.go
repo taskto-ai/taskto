@@ -1,0 +1,75 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"taskto.ai/taskto/internal/adoption"
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/auth"
+)
+
+const adoptionSettingsBody = 1 << 10
+
+func adoptionRoutes(mux *http.ServeMux, accounts *auth.Service, svc *adoption.Service) {
+	const path = "/api/workspaces/{workspace}/adoption/settings"
+	mux.Handle("GET "+path, accounts.RequireAdmin(adoptionGetSettings(svc)))
+	mux.Handle("PUT "+path, accounts.RequireAdmin(adoptionPutSettings(svc)))
+}
+
+func writeAdoptionJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func adoptionGetSettings(svc *adoption.Service) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m, _ := auth.MembershipFrom(r.Context())
+		out, err := svc.Settings(r.Context(), m.WorkspaceID)
+		if err != nil {
+			adoptionFail(w, r, err)
+			return
+		}
+		writeAdoptionJSON(w, http.StatusOK, out)
+	})
+}
+
+func adoptionPutSettings(svc *adoption.Service) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in adoption.SettingsInput
+		if !apierr.ReadJSON(w, r, &in, adoptionSettingsBody) {
+			return
+		}
+		u, _ := auth.UserFrom(r.Context())
+		m, _ := auth.MembershipFrom(r.Context())
+		out, err := svc.SetSettings(r.Context(), m.WorkspaceID, u.ID, in)
+		if err != nil {
+			adoptionFail(w, r, err)
+			return
+		}
+		writeAdoptionJSON(w, http.StatusOK, out)
+	})
+}
+
+func adoptionFail(w http.ResponseWriter, r *http.Request, err error) {
+	var changed *adoption.ChangedError
+	switch {
+	case errors.Is(err, adoption.ErrNotAdmin):
+		apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
+	case errors.Is(err, adoption.ErrInvalid):
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeAdoptionSettingsInvalid, err.Error())
+	case errors.As(err, &changed):
+		writeAdoptionJSON(w, http.StatusConflict, adoption.SettingsChanged{
+			Error: "the adoption settings changed since you opened them", Code: string(apierr.CodeAdoptionSettingsChanged), Current: changed.Current,
+		})
+	default:
+		if r.Context().Err() == nil {
+			slog.Error("adoption settings: request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+		}
+		apierr.Internal(w)
+	}
+}

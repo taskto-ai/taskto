@@ -136,6 +136,8 @@
     "routine_call_limit": "This routine used all its agent calls for the last 24 hours. Try again later.",
     "agent_activity_range": "Choose a start day that is not after the end day, covering at most {max} days and none before the last {retention} days.",
     "agent_policy_changed": "Someone changed the agent policy since you opened it: review the current policy and try again.",
+    "adoption_settings_changed": "Someone changed the adoption settings since you opened them: review the current values and try again.",
+    "adoption_settings_invalid": "The smallest group shown is from 3 to 1,000 people, and the minutes saved per turn are left empty or from 1 to 240.",
     "agent_policy_invalid": "This agent policy can’t be saved: {reason}.",
     "agent_policy_invalid_reason": {
       "missing_field": "a setting is missing",
@@ -836,6 +838,7 @@
     "starter_pack_not_found": "There is no starter pack with this id.",
     "starter_pack_locale": "A starter pack is previewed in English or Brazilian Portuguese.",
     "starter_pack_item": "This item isn’t part of the starter pack. Reload and choose again.",
+    "starter_pack_changed": "The workspace changed since this pack was previewed. Preview it again before applying.",
     "space_retention_keep": "Give the days as a whole number from 1 to 36500.",
     "space_retention_not_shorter": "A shared space can only keep deleted records for less time than the server does. Choose fewer days than the server’s value, or clear the setting to follow the server.",
     "space_retention_changed": "This setting was changed somewhere else since you opened it. Nothing was saved. Open it again and make your change on what it is now.",

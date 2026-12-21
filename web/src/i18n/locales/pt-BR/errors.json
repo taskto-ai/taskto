@@ -136,6 +136,8 @@
     "routine_call_limit": "Esta rotina usou todas as chamadas ao agente das últimas 24 horas. Tente de novo mais tarde.",
     "agent_activity_range": "Escolha um dia inicial que não seja depois do dia final, abrangendo no máximo {max} dias e nenhum anterior aos últimos {retention} dias.",
     "agent_policy_changed": "Alguém alterou a política de agentes desde que você a abriu: revise a política atual e tente de novo.",
+    "adoption_settings_changed": "Alguém alterou as configurações de adoção desde que você as abriu: revise os valores atuais e tente de novo.",
+    "adoption_settings_invalid": "O menor grupo exibido tem de 3 a 1.000 pessoas, e os minutos economizados por interação ficam vazios ou de 1 a 240.",
     "agent_policy_invalid": "Não foi possível salvar esta política de agentes: {reason}.",
     "agent_policy_invalid_reason": {
       "missing_field": "falta uma configuração",
@@ -836,6 +838,7 @@
     "starter_pack_not_found": "Não há um pacote inicial com este id.",
     "starter_pack_locale": "Um pacote inicial é visto em inglês ou em português do Brasil.",
     "starter_pack_item": "Este item não faz parte do pacote inicial. Recarregue e escolha de novo.",
+    "starter_pack_changed": "O espaço de trabalho mudou desde que este pacote foi visto. Veja o pacote de novo antes de aplicar.",
     "space_retention_keep": "Informe os dias como um número inteiro de 1 a 36500.",
     "space_retention_not_shorter": "Um espaço compartilhado só pode manter registros excluídos por menos tempo que o servidor, nunca por mais. Escolha menos dias que o valor do servidor ou limpe a configuração para seguir o servidor.",
     "space_retention_changed": "Esta configuração foi alterada em outro lugar depois que você a abriu. Nada foi salvo. Abra de novo e faça a sua alteração sobre o que é agora.",
