@@ -278,3 +278,85 @@ func TestLimitsRefuseWhatCouldNotFail(t *testing.T) {
 		t.Errorf("an empty limits value passed or reported %v", got)
 	}
 }
+
+func recoveryLimits() Limits {
+	l := testLimits()
+	l.Recovery = &RecoveryLimits{MinDataBytes: 1000, MaxBackupMS: 5000, MaxRestoreMS: 4000, MaxHealthyMS: 9000}
+	return l
+}
+
+func passingRecovery() *RecoveryResults {
+	return &RecoveryResults{
+		Format:   RecoveryFormat,
+		Hardware: &Hardware{CPU: "cpu", CPUs: 4},
+		Data:     &BulkCounts{Spaces: 3, Documents: 5, LargeFiles: 9, Cards: 2, Bytes: 2000},
+		Backup:   &BackupFigures{WallMS: 4000},
+		Restore:  &Recovery{RestoreMS: 3000, HealthyMS: 8000},
+		Failures: []string{},
+	}
+}
+
+func TestARecoveryRunInsideTheLimitsPasses(t *testing.T) {
+	if got := CheckRecoveryLimits(passingRecovery(), recoveryLimits()); len(got) != 0 {
+		t.Fatalf("a passing recovery run failed: %v", got)
+	}
+}
+
+func TestEachBrokenRecoveryLimitFailsWithItsOwnCode(t *testing.T) {
+	cases := map[string]struct {
+		change func(*RecoveryResults)
+		code   string
+		detail string
+	}{
+		"no results":         {func(r *RecoveryResults) { *r = RecoveryResults{} }, CodeRecoveryNotRun, ""},
+		"skipped":            {func(r *RecoveryResults) { r.Skipped = "restic_missing" }, CodeRecoveryNotRun, ""},
+		"no backup figures":  {func(r *RecoveryResults) { r.Backup = nil }, CodeRecoveryNotRun, ""},
+		"no restore figures": {func(r *RecoveryResults) { r.Restore = nil }, CodeRecoveryNotRun, ""},
+		"another format":     {func(r *RecoveryResults) { r.Format = 2 }, CodeRecoveryNotRun, ""},
+		"a failed check":     {func(r *RecoveryResults) { r.Failures = []string{"f2_not_verified"} }, CodeRecoveryFailed, "f2_not_verified"},
+		"no hardware":        {func(r *RecoveryResults) { r.Hardware = nil }, CodeRecoveryNoHardware, ""},
+		"too little data":    {func(r *RecoveryResults) { r.Data.Bytes = 999 }, CodeRecoveryDataTooSmall, ""},
+		"no documents":       {func(r *RecoveryResults) { r.Data.Documents = 0 }, CodeRecoveryDataTooSmall, ""},
+		"no spaces":          {func(r *RecoveryResults) { r.Data.Spaces = 0 }, CodeRecoveryDataTooSmall, ""},
+		"slow backup":        {func(r *RecoveryResults) { r.Backup.WallMS = 5001 }, CodeRecoveryBackupSlow, ""},
+		"backup not timed":   {func(r *RecoveryResults) { r.Backup.WallMS = 0 }, CodeRecoveryBackupSlow, ""},
+		"slow restore":       {func(r *RecoveryResults) { r.Restore.RestoreMS = 4001 }, CodeRecoveryRestoreSlow, ""},
+		"restore not timed":  {func(r *RecoveryResults) { r.Restore.RestoreMS = 0 }, CodeRecoveryRestoreSlow, ""},
+		"slow to healthy":    {func(r *RecoveryResults) { r.Restore.HealthyMS = 9001 }, CodeRecoveryHealthySlow, ""},
+		"never healthy":      {func(r *RecoveryResults) { r.Restore.HealthyMS = 0 }, CodeRecoveryHealthySlow, ""},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			results := passingRecovery()
+			tc.change(results)
+			got := CheckRecoveryLimits(results, recoveryLimits())
+			if len(got) != 1 || got[0].Code != tc.code || got[0].Detail != tc.detail {
+				t.Fatalf("got %v, want %s %s", got, tc.code, tc.detail)
+			}
+		})
+	}
+	if got := CheckRecoveryLimits(nil, recoveryLimits()); !slices.Equal(codesOf(got), []string{CodeRecoveryNotRun}) {
+		t.Fatalf("nil results: %v", got)
+	}
+}
+
+func TestRecoveryLimitsNeedEveryBound(t *testing.T) {
+	for name, change := range map[string]func(*RecoveryLimits){
+		"data":    func(r *RecoveryLimits) { r.MinDataBytes = 0 },
+		"backup":  func(r *RecoveryLimits) { r.MaxBackupMS = 0 },
+		"restore": func(r *RecoveryLimits) { r.MaxRestoreMS = -1 },
+		"healthy": func(r *RecoveryLimits) { r.MaxHealthyMS = 0 },
+	} {
+		l := recoveryLimits()
+		change(l.Recovery)
+		if err := l.Validate(); !errors.Is(err, ErrLimitsInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if got := CheckRecoveryLimits(passingRecovery(), l); !slices.Equal(codesOf(got), []string{CodeLimitsInvalid}) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	if got := CheckRecoveryLimits(passingRecovery(), testLimits()); !slices.Equal(codesOf(got), []string{CodeLimitsInvalid}) {
+		t.Errorf("limits with no recovery section: %v", got)
+	}
+}

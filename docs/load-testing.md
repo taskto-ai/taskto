@@ -474,7 +474,9 @@ make load LOAD_ARGS="-profile smoke -clients 1,8 \
   -chat -chat-levels 1,5,10 -chat-restart term,kill -agent-entry agent/dist/index.js \
   -search -search-rungs 1000 -search-catchup 50 \
   -server-flag=-unsafe-privileged-agents"
-bin/load/taskto-load check -results bin/load/results-smoke.json -limits cmd/taskto-load/smoke-limits.json
+make load-recovery LOAD_ARGS="-data-gib 0.25 -out bin/load/results-recovery.json"
+bin/load/taskto-load check -results bin/load/results-smoke.json \
+  -recovery bin/load/results-recovery.json -limits cmd/taskto-load/smoke-limits.json
 ```
 
 That is the documents mix at 1 and 8 clients, chat with the fake model and the real agent
@@ -486,9 +488,22 @@ tests use; the fake model runs nothing as that user. Run it on your own machine 
 thrown away: the same command works with `-server-flag=-unsafe-privileged-agents` left out where
 the user cannot become root.
 
-The artifact `load-smoke-results` (30 days) is the results file of that run, `format` 1, as
-described under Reading the results. Open the run's page on GitHub, download the artifact and read
-`scenarios[].levels[].ops.<op>.p99_us`, `scenarios[].chat.restarts[]` and `isolation`. A run that
+Then the restore scenario ([Backup and restore](#backup-and-restore)) runs on a synthetic data set
+of 256 MiB (`-data-gib 0.25`) with the real `restic`, a release binary the workflow downloads and
+checks against the sha256 sum it pins, the same version and sums as the CI job "Append-only backup
+and restore". It writes its own results file, `results-recovery.json`, with the hardware block of
+the runner and, for the nightly run, the figures the limits bound: `data` (`spaces`, `documents`,
+`large_files`, `cards` and `bytes`), `f1_backup.wall_ms` (the time of the backup of the quiet
+server), `f2_restore.restore_ms` (writing the archive into an empty directory) and
+`f2_restore.healthy_ms` (the fetch, the restore with verify and the start until `/healthz/ready`,
+summed). The scenario is not a sizing profile: a hosted runner's disk and CPU vary, its restic
+repository is on the same machine, so its fetch says nothing about a backup host, and the data set is small.
+Its figures are a regression signal and nothing else.
+
+The artifact `load-smoke-results` (30 days) holds the results file of the smoke run, `format` 1, as
+described under Reading the results, and `results-recovery.json`. Open the run's page on GitHub, download the artifact and read
+`scenarios[].levels[].ops.<op>.p99_us`, `scenarios[].chat.restarts[]` and `isolation`, and in the
+recovery file `data`, `f1_backup`, `f2_restore`, `f4_rto` and `hardware`. A run that
 failed before it wrote a file has no artifact; its log says why.
 
 ### The limits
@@ -510,12 +525,18 @@ results is a broken limit, never a pass. The rules, and the code each breaks:
 | the streams check (cap of 16, the loss of access ending a stream) broken or left out | `stream_check_failed`, `streams_missing` |
 | the results are not format 1, or the server did not start | `results_format`, `server_not_started` |
 | the limits file is invalid (a rule that could not fail) | `limits_invalid` |
+| `-recovery` is not given or its file is not a finished run of the recovery scenario (skipped without `restic`, another format, no backup or restore figures), when the limits file has a `recovery` section | `recovery_not_run` |
+| a check the recovery scenario itself failed (`f2_not_verified`, `f3_loss_beyond_last_backup` and the others of `failures`) | `recovery_failed`, with the check as its detail |
+| the recovery file has no hardware block, or the data set is under `min_data_bytes` (or has no document or no space) | `recovery_hardware_missing`, `recovery_data_too_small` |
+| the backup's `wall_ms` is zero or over `max_backup_ms`, the restore's `restore_ms` zero or over `max_restore_ms`, its `healthy_ms` zero or over `max_healthy_ms` | `recovery_backup_slow`, `recovery_restore_slow`, `recovery_healthy_slow` |
 
 **The bounds are provisional.** The isolation, lost and doubled, and busy rules are zeroes and
 stay that way. The error rate and the p99 bounds are generous values chosen before any nightly
 run existed, so that only a large regression fails; the file says `"provisional": true`, and
 they are to be tightened from the first nightly runs on this runner class, each with the run it
-came from. Until then a red run on a bound is a reason to read the artifact, not proof of a
+came from. The `recovery` section is provisional in the same way: its bounds (a data set of at
+least 200 MiB, a backup of at most 10 minutes, a restore of at most 5 and a time to healthy of at
+most 15) are generous values chosen before any nightly recovery run existed. Until then a red run on a bound is a reason to read the artifact, not proof of a
 regression.
 
 ## Backup and restore

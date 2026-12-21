@@ -55,6 +55,7 @@ func check(args []string) error {
 	fs := flag.NewFlagSet("taskto-load check", flag.ContinueOnError)
 	resultsPath := fs.String("results", "bin/load/results-smoke.json", "the results file of a run")
 	limitsPath := fs.String("limits", "cmd/taskto-load/smoke-limits.json", "the limits file")
+	recoveryPath := fs.String("recovery", "", "the results file of taskto-load recovery, checked against the limits file's recovery bounds (required when the limits file has them)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -67,6 +68,13 @@ func check(args []string) error {
 		return err
 	}
 	violations := loadtest.CheckLimits(results, limits)
+	if limits.Recovery != nil {
+		recovery, err := loadtest.ReadRecoveryResults(*recoveryPath)
+		if err != nil && *recoveryPath != "" {
+			return err
+		}
+		violations = append(violations, loadtest.CheckRecoveryLimits(recovery, limits)...)
+	}
 	if len(violations) == 0 {
 		fmt.Fprintf(os.Stderr, "limits held (provisional: %t)\n", limits.Provisional)
 		return nil

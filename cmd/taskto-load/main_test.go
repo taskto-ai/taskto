@@ -73,6 +73,16 @@ func TestTheSmokeLimitsFileIsValid(t *testing.T) {
 	}
 }
 
+func TestTheSmokeLimitsFileBoundsTheRecoveryRun(t *testing.T) {
+	limits, err := loadtest.ReadLimits("smoke-limits.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if limits.Recovery == nil {
+		t.Fatal("the smoke limits have no recovery bounds")
+	}
+}
+
 func writeJSON(t *testing.T, name string, v any) string {
 	t.Helper()
 	raw, err := json.Marshal(v)
@@ -127,5 +137,41 @@ func TestCLICapsRefusesTheSearchLadderAndItsRungs(t *testing.T) {
 		if err := run(args); err == nil {
 			t.Errorf("%v: accepted", args)
 		}
+	}
+}
+
+func TestCheckRequiresAndReadsTheRecoveryResults(t *testing.T) {
+	rate := 0.5
+	limits := writeJSON(t, "limits.json", loadtest.Limits{
+		Format: loadtest.LimitsFormat, RequiredScenarios: []string{"documents_mix"}, RequiredRestarts: []string{"term"}, MaxErrorRate: &rate,
+		MaxP99US: map[string]int64{"documents_mix/read": 1000},
+		Recovery: &loadtest.RecoveryLimits{MinDataBytes: 100, MaxBackupMS: 1000, MaxRestoreMS: 1000, MaxHealthyMS: 2000},
+	})
+	smoke := writeJSON(t, "results.json", loadtest.Results{
+		Format: loadtest.ResultsFormat, Server: loadtest.ServerResult{Started: true},
+		Isolation: loadtest.IsolationResult{Attempts: 4, Denied: 4},
+		Scenarios: []loadtest.ScenarioResult{{Name: "documents_mix", Levels: []loadtest.LevelResult{
+			{Clients: 1, Ops: map[string]loadtest.OpStats{"read": {Count: 10, P99US: 5}}},
+		}}},
+	})
+	recovery := func(healthy int64) string {
+		return writeJSON(t, "recovery.json", loadtest.RecoveryResults{
+			Format: loadtest.RecoveryFormat, Hardware: &loadtest.Hardware{CPU: "cpu", CPUs: 2}, Failures: []string{},
+			Data:    &loadtest.BulkCounts{Spaces: 1, Documents: 1, Bytes: 200},
+			Backup:  &loadtest.BackupFigures{WallMS: 500},
+			Restore: &loadtest.Recovery{RestoreMS: 400, HealthyMS: healthy},
+		})
+	}
+	if err := run([]string{"check", "-limits", limits, "-results", smoke, "-recovery", recovery(1500)}); err != nil {
+		t.Fatalf("a recovery run inside the limits: %v", err)
+	}
+	if err := run([]string{"check", "-limits", limits, "-results", smoke, "-recovery", recovery(2500)}); err == nil || !strings.Contains(err.Error(), "1 limits broken") {
+		t.Fatalf("a slow recovery: %v", err)
+	}
+	if err := run([]string{"check", "-limits", limits, "-results", smoke}); err == nil || !strings.Contains(err.Error(), "1 limits broken") {
+		t.Fatalf("no recovery results given: %v", err)
+	}
+	if err := run([]string{"check", "-limits", limits, "-results", smoke, "-recovery", filepath.Join(t.TempDir(), "none.json")}); err == nil {
+		t.Fatal("a missing recovery file passed")
 	}
 }

@@ -53,7 +53,7 @@ func (w *World) FillBulk(ctx context.Context, target int64, seed uint64) (BulkCo
 		board                     created
 	)
 	counts := func() BulkCounts {
-		return BulkCounts{LargeFiles: int(large.Load()), Documents: int(docs.Load()), Cards: int(cards.Load()), Bytes: bytes.Load()}
+		return BulkCounts{Spaces: len(w.Spaces), LargeFiles: int(large.Load()), Documents: int(docs.Load()), Cards: int(cards.Load()), Bytes: bytes.Load()}
 	}
 	for _, t := range tasks {
 		if t.kind == "card" {
