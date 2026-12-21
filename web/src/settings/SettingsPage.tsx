@@ -59,6 +59,7 @@ import { SessionsTab } from './SessionsTab'
 import { FilterBox, FilterResults, useFilterEscape } from './SettingsFilter'
 import { SkillsTab } from './SkillsTab'
 import { SpacesTab } from './SpacesTab'
+import { StarterPacksTab } from './StarterPacksTab'
 import { StorageTab } from './StorageTab'
 import { TokensTab } from './TokensTab'
 import { VoiceTab } from './VoiceTab'
@@ -263,6 +264,8 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
       return <AuditTab workspace={workspace.id} />
     case 'legal-holds':
       return <LegalHoldsTab workspace={workspace.id} />
+    case 'starter-packs':
+      return <StarterPacksTab workspace={workspace.id} />
     case 'routines':
       return <RoutinesTab workspace={workspace.id} />
     case 'agent-policy':

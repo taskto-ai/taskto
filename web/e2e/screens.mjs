@@ -269,6 +269,7 @@ export const SETTINGS_HEADINGS = {
   'admin/legal-holds': 'Legal holds',
   'admin/routines': 'Routines',
   'admin/export': 'Workspace export',
+  'admin/starter-packs': 'Starter packs',
   'admin/providers': 'This workspace’s AI services',
   'admin/cli-accounts': 'This workspace’s coding agents',
   'admin/skills': 'This workspace’s skills',
