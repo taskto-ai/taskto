@@ -29,6 +29,18 @@ export type AdminRoutineList = {
   routines: AdminRoutine[]
 }
 
+export type AdoptionSettings = {
+  min_group_size: number
+  minutes_per_turn: number | null
+  version: number
+}
+
+export type AdoptionSettingsChanged = {
+  error: string
+  code: string
+  current: AdoptionSettings
+}
+
 export type AgentActivity = {
   from: string
   to: string
@@ -1998,6 +2010,41 @@ export type LegalholdsReceipt = {
 
 export type LimitWaitStatus = {
   at: string
+}
+
+export type LoadReport = {
+  since: string
+  now: string
+  in_flight: number
+  requests: number
+  classes: LoadstatsClasses
+  routes: LoadstatsRoute[]
+  sqlite: LoadstatsSQLite
+}
+
+export type LoadstatsBucket = {
+  up_to_millis: number | null
+  count: number
+}
+
+export type LoadstatsClasses = {
+  informational: number
+  success: number
+  redirect: number
+  client_error: number
+  server_error: number
+}
+
+export type LoadstatsRoute = {
+  route: string
+  requests: number
+  classes: LoadstatsClasses
+  total_millis: number
+  latency_millis: LoadstatsBucket[]
+}
+
+export type LoadstatsSQLite = {
+  busy_returns: number
 }
 
 export type LocalmodelInfo = {
