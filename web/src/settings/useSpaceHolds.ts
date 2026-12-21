@@ -11,9 +11,7 @@ export function useSpaceHolds(workspace: number, space: number) {
     [workspace],
   )
   const generation = choices.data?.find((s) => s.id === space)?.generation
-  if (generation === undefined) return 0
-  return (
-    holds.data?.filter((h) => h.kind === 'space' && h.space_id === space && h.space_generation === generation).length ??
-    0
-  )
+  if (generation === undefined || holds.data === undefined) return null
+  return holds.data.filter((h) => h.kind === 'space' && h.space_id === space && h.space_generation === generation)
+    .length
 }

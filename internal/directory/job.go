@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/schedule"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 var errTimedOut = errors.New("directory: the pull ran past the scheduler's time limit")
@@ -62,7 +63,11 @@ func (s *Service) live(j schedule.Job, connectionID string) func(context.Context
 			j.WorkspaceID, connectionID).Scan(&same); err != nil {
 			return err
 		}
-		if !holds || !same {
+		suspended, err := suspension.Is(ctx, tx, j.WorkspaceID)
+		if err != nil {
+			return err
+		}
+		if !holds || !same || suspended {
 			return errNotLive
 		}
 		return nil

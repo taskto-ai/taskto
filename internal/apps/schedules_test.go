@@ -972,3 +972,42 @@ func TestAReceiptOfTheOccurrenceSettlesItWithoutPlanningTheRecordAgain(t *testin
 		t.Fatalf("job = %+v, want the next day planned", next)
 	}
 }
+
+func (s *sched) syncSchedules(a App, runner int64) error {
+	s.e.t.Helper()
+	ctx := context.Background()
+	tx, err := s.e.db.BeginTx(ctx, nil)
+	if err != nil {
+		s.e.t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.e.s.syncSchedules(ctx, tx, a.ID, runner, false); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func TestPlanningASuspendedWorkspacesScheduleNeitherMakesNorCancelsItsJob(t *testing.T) {
+	s := newSched(t)
+	a := s.create(s.alice, s.shared, s.definition())
+	before := s.mustJob(a, s.alice.id)
+	s.exec(`UPDATE workspaces SET is_setup = 0 WHERE id = (SELECT workspace_id FROM spaces WHERE id = ?)`, s.shared.ID)
+	s.exec(`INSERT INTO workspace_deletions (workspace_id, workspace_created_at, requested_at, purge_after)
+		SELECT w.id, w.created_at, '2030-01-01T00:00:00.000Z', '2030-01-31T00:00:00.000Z' FROM workspaces w JOIN spaces sp ON sp.workspace_id = w.id WHERE sp.id = ?`, s.shared.ID)
+	if err := s.syncSchedules(a, s.alice.id); err != nil {
+		t.Fatal(err)
+	}
+	if after := s.mustJob(a, s.alice.id); after.ID != before.ID || after.Revision != before.Revision {
+		t.Fatalf("the job was replaced: %+v then %+v", before, after)
+	}
+	s.exec(`DELETE FROM scheduled_jobs`)
+	if err := s.syncSchedules(a, s.alice.id); err != nil {
+		t.Fatal(err)
+	}
+	s.noJob(a, s.alice.id)
+	s.exec(`UPDATE workspace_deletions SET state = 'cancelled', cancelled_at = '2030-01-02T00:00:00.000Z'`)
+	if err := s.syncSchedules(a, s.alice.id); err != nil {
+		t.Fatal(err)
+	}
+	s.mustJob(a, s.alice.id)
+}

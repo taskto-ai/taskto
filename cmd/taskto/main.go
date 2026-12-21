@@ -71,6 +71,7 @@ import (
 	"taskto.ai/taskto/internal/usageprices"
 	"taskto.ai/taskto/internal/webui"
 	"taskto.ai/taskto/internal/whiteboard"
+	"taskto.ai/taskto/internal/workspacedeletion"
 )
 
 var version = "dev"
@@ -437,6 +438,12 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if err := spacePurges.Attach(); err != nil {
 		return err
 	}
+	workspacePurges := workspacedeletion.NewPurger(workspacedeletion.PurgeOptions{
+		DB: sqlDB, DataDir: cfg.DataDir, Scheduler: scheduler, Spaces: spacePurges, Cleanups: deletions,
+	})
+	if err := workspacePurges.Attach(); err != nil {
+		return err
+	}
 	skillStore := skills.New(sqlDB, spaces).WithKnowledge(kb)
 	routineSvc := routines.New(sqlDB)
 	sharingGate := conversations.NewGate()
@@ -725,6 +732,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}
 	maintenance.run(func(ctx context.Context) { deletions.Maintain(ctx, 10*time.Minute) })
 	maintenance.run(func(ctx context.Context) { spacePurges.Maintain(ctx, 10*time.Minute) })
+	maintenance.run(func(ctx context.Context) { workspacePurges.Maintain(ctx, 10*time.Minute) })
 
 	inflight := drain.New()
 	srv := &http.Server{

@@ -840,3 +840,28 @@ func TestARestoreRefusesTheTokenRevokedAfterTheBackup(t *testing.T) {
 		t.Errorf("the restore's audit event: %d, %v", revokedEvents, err)
 	}
 }
+
+func TestTheSCIMSurfaceRefusesAWorkspaceWhoseDeletionIsRequestedAndWorksAgainAfterTheCancel(t *testing.T) {
+	s := newSCIMStack(t)
+	token := s.issue(s.alice.cookie, s.two)
+	if rec := s.config(s.two, token); rec.Code != http.StatusOK {
+		t.Fatalf("before the request: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := s.db.Exec(`INSERT INTO workspace_deletions (workspace_id, workspace_created_at, requested_at, purge_after)
+		SELECT id, created_at, '2030-01-01T00:00:00.000Z', '2030-01-31T00:00:00.000Z' FROM workspaces WHERE id = ?`, s.two); err != nil {
+		t.Fatal(err)
+	}
+	rec := s.config(s.two, token)
+	if rec.Code != http.StatusForbidden || s.detail(rec) != "workspace_suspended" {
+		t.Fatalf("while suspended: %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.config(s.two, token+"x"); rec.Code != http.StatusUnauthorized || s.detail(rec) != "scim_token_required" {
+		t.Fatalf("a wrong token on a suspended workspace says nothing about it: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := s.db.Exec(`UPDATE workspace_deletions SET state = 'cancelled', cancelled_at = '2030-01-02T00:00:00.000Z' WHERE workspace_id = ?`, s.two); err != nil {
+		t.Fatal(err)
+	}
+	if rec := s.config(s.two, token); rec.Code != http.StatusOK {
+		t.Fatalf("after the cancel: %d %s", rec.Code, rec.Body)
+	}
+}
