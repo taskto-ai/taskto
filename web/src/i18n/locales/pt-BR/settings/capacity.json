@@ -61,6 +61,93 @@
           "title": "Pouco espaço para os arquivos de atualização",
           "text": "Só {available} ({share}) de {total} estão disponíveis no disco dos arquivos de atualização. Este aviso aparece quando {threshold} ou menos está disponível. Ele não prevê quando o disco vai encher."
         }
+      },
+      "load": {
+        "title": "Carga",
+        "help": "O que o servidor atendeu desde que iniciou, mantido na memória e zerado por uma reinicialização. Nada sai do servidor.",
+        "old": "Antigo",
+        "stale": {
+          "title": "Estes valores estão antigos",
+          "text": "O servidor os mediu pela última vez em {time}. Atualize para lê-los de novo."
+        },
+        "since": "Contando desde {time}.",
+        "requests": "Requisições",
+        "rate": "Taxa de requisições",
+        "perSecond": "{rate} por segundo",
+        "inFlight": "Em andamento agora",
+        "serverErrors": "Erros do servidor",
+        "busy": "Erros de banco ocupado",
+        "busyHelp": "Vezes em que o banco de dados continuou ocupado depois da espera de cinco segundos do servidor. Alguns erros de ocupado não são contados, então o valor é um limite inferior.",
+        "latency": "Latência",
+        "average": "Média",
+        "within": "95% em até {time}",
+        "over": "95% acima de {time}",
+        "groups": {
+          "title": "Por área",
+          "none": "Nenhuma requisição ainda.",
+          "more": "Outras áreas não mostradas: {count}.",
+          "help": "Rotas agrupadas pela parte da API a que pertencem, das mais usadas às menos usadas. A latência vem de faixas de tempo fixas, então é a faixa em que 95% das requisições terminaram."
+        }
+      },
+      "queues": {
+        "title": "Filas",
+        "help": "Trabalho esperando o servidor executar. Atrasado é o que passou da hora ou está em execução com a concessão vencida; a espera mais longa é há quanto tempo o item atrasado mais antigo aguarda.",
+        "unavailable": "O servidor não conseguiu ler suas filas. Nenhum valor é mostrado, e isso não significa que estejam vazias.",
+        "effects": "Efeitos de ações de apps",
+        "events": "Eventos de integrações",
+        "messages": "Mensagens de integrações",
+        "pending": "Esperando",
+        "running": "Em execução",
+        "overdue": "Atrasados",
+        "oldest": "Espera mais longa",
+        "atLeast": "pelo menos {count}",
+        "truncated": "Uma fila longa é contada até um limite, então seus valores são limites inferiores.",
+        "jobs": {
+          "title": "Tarefas agendadas",
+          "none": "Nenhuma tarefa agendada está esperando ou em execução.",
+          "more": "Outros tipos não mostrados: {count}."
+        }
+      },
+      "chats": {
+        "title": "Conversas",
+        "help": "Os turnos do agente e os fluxos ao vivo que o servidor mantém agora.",
+        "running": "Turnos em execução",
+        "queued": "Turnos na fila",
+        "cliRunning": "Turnos de agentes de código em execução",
+        "cliWaiting": "Turnos de agentes de código esperando",
+        "busiest": "Mais turnos de uma pessoa",
+        "browsers": "Navegadores do agente em execução",
+        "streams": "Fluxos ao vivo abertos",
+        "topics": "Tópicos ao vivo",
+        "refused": "Fluxos recusados",
+        "perPerson": "Fluxos permitidos por pessoa",
+        "of": "{value} de {max}",
+        "streamsHelp": "Os fluxos ao vivo são quadros brancos, cursores e presença. Os fluxos recusados são contados desde que o servidor iniciou. Os fluxos das conversas ainda não são contados aqui.",
+        "cliHelp": "Os valores de agentes de código e de navegador não estão disponíveis quando os workers de CLI rodam em outro processo ou estão desligados."
+      },
+      "recovery": {
+        "title": "Recuperação",
+        "help": "O que uma restauração poderia trazer de volta, a partir da agenda de backup noturno.",
+        "unavailable": "O servidor não conseguiu ler o estado do backup. Nenhum valor é mostrado, e isso não significa que os backups estejam funcionando.",
+        "none": "Nenhuma agenda de backup informou nada ainda, então não há de onde restaurar por aqui.",
+        "status": "Estado do backup",
+        "health": {
+          "none": "Sem agenda",
+          "pending": "Esperando o primeiro backup",
+          "ok": "Em dia",
+          "failing": "Falhando",
+          "late": "Atrasado"
+        },
+        "lastSuccess": "Último backup bem-sucedido",
+        "lastSuccessValue": "{time} (há {age})",
+        "duration": "O último backup levou",
+        "size": "Tamanho do último backup",
+        "added": "Acrescentado pelo último backup",
+        "loss": "Janela de perda no pior caso",
+        "lossHelp": "Se o servidor fosse perdido agora, uma restauração poderia perder até este tanto de trabalho. É um limite inferior enquanto a duração do último backup não é conhecida.",
+        "next": "Próxima tentativa",
+        "nextValue": "{time} (em {wait})",
+        "lateBy": "Atrasado em {late}"
       }
     }
   }

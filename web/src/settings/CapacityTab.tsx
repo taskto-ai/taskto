@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { api, type CapacityFigure, type CapacityReport, capacityPath } from '../api'
+import { api, type CapacityFigure, type CapacityReport, capacityLoadPath, capacityPath, type LoadReport } from '../api'
 import { useClock } from '../clock'
 import { type T, useFormat, useT } from '../i18n'
 import { installGuide, useRunningVersion } from '../installGuide'
@@ -11,7 +10,9 @@ import { Meter } from '../ui/Meter'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import './Capacity.css'
+import { ChatsPanel, LoadNotice, LoadPanel, QueuesPanel, RecoveryPanel } from './CapacityLoad'
 import { hostStaleAt, settleHost } from './capacityFreshness'
+import { isLoadStale, loadStaleAt, useWakeAt } from './capacityLoadFigures'
 import { Alert, Facts, Loading, Section, SettingsTab } from './parts'
 
 export function CapacityTab({ workspace }: { workspace: number }) {
@@ -21,28 +22,29 @@ export function CapacityTab({ workspace }: { workspace: number }) {
     const answer = await api<CapacityReport>(capacityPath(workspace))
     return mine() ? answer : null
   }, [workspace])
+  const load = useLoad(async () => {
+    const mine = sameLogin()
+    const answer = await api<LoadReport>(capacityLoadPath(workspace))
+    return mine() ? answer : null
+  }, [workspace])
   const clock = useClock()
-  const [, setWoken] = useState(0)
   const loaded = report.error ? undefined : (report.data ?? undefined)
-  const staleAt = loaded ? hostStaleAt(loaded.host) : null
-  useEffect(() => {
-    if (staleAt === null) return
-    let cancel = () => {}
-    const arm = () => {
-      const wait = staleAt - clock.now() + 1
-      if (wait > 0) cancel = clock.after(wait, arm)
-      else setWoken((n) => n + 1)
-    }
-    arm()
-    return () => cancel()
-  }, [clock, staleAt])
+  const loadedLoad = load.error ? undefined : (load.data ?? undefined)
+  useWakeAt(clock, loaded ? hostStaleAt(loaded.host) : null)
+  useWakeAt(clock, loadedLoad ? loadStaleAt(loadedLoad) : null)
   const r = loaded ? settleHost(loaded, clock.now()) : undefined
   return (
     <SettingsTab
       title={t('settings.tabs.capacity')}
       help={t('settings.capacity.intro')}
       actions={
-        <Button disabled={report.loading} onClick={report.reload}>
+        <Button
+          disabled={report.loading || load.loading}
+          onClick={() => {
+            report.reload()
+            load.reload()
+          }}
+        >
           {t('settings.capacity.refresh')}
         </Button>
       }
@@ -56,7 +58,24 @@ export function CapacityTab({ workspace }: { workspace: number }) {
           <HostFigures report={r} />
         </div>
       )}
+      <Alert error={load.error} />
+      {load.data === undefined && !load.error && <Loading lines={4} />}
+      {loadedLoad && <LoadFigures load={loadedLoad} stale={isLoadStale(loadedLoad, clock.now())} />}
     </SettingsTab>
+  )
+}
+
+function LoadFigures({ load, stale }: { load: LoadReport; stale: boolean }) {
+  return (
+    <>
+      <LoadNotice report={load} stale={stale} />
+      <div className="capacity-overview">
+        <LoadPanel report={load} stale={stale} />
+        <QueuesPanel queues={load.gauges.queues} stale={stale} />
+        <ChatsPanel gauges={load.gauges} stale={stale} />
+        <RecoveryPanel backup={load.gauges.backup} now={load.now} stale={stale} />
+      </div>
+    </>
   )
 }
 

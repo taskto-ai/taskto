@@ -41,6 +41,56 @@
     color: var(--color-text-muted);
   }
 
+  .capacity-subtitle {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .capacity-groups {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .capacity-groups > li {
+    display: grid;
+    gap: var(--space-1);
+    padding-block: var(--space-2);
+    border-block-end: var(--line-thin) solid var(--color-border);
+    min-inline-size: 0;
+  }
+
+  .capacity-groups code,
+  .capacity-name {
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
+
+  .capacity-inline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin: 0;
+  }
+
+  .capacity-inline > div {
+    display: grid;
+    gap: 0;
+    min-inline-size: 0;
+  }
+
+  .capacity-inline dt {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  .capacity-inline dd {
+    margin: 0;
+  }
+
   @container settings-content (min-width: 54rem) {
     .capacity-overview {
       grid-template-columns: repeat(2, minmax(0, 1fr));

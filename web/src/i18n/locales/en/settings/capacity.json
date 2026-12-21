@@ -60,6 +60,93 @@
           "title": "Low space for update archives",
           "text": "Only {available} ({share}) of {total} is available on the disk of the update archives. This warning appears when {threshold} or less is available. It doesn’t predict when the disk will fill."
         }
+      },
+      "load": {
+        "title": "Load",
+        "help": "What the server has handled since it started, kept in memory and reset by a restart. Nothing leaves the server.",
+        "old": "Old",
+        "stale": {
+          "title": "These figures are old",
+          "text": "The server last measured them {time}. Refresh to read them again."
+        },
+        "since": "Counting since {time}.",
+        "requests": "Requests",
+        "rate": "Request rate",
+        "perSecond": "{rate} per second",
+        "inFlight": "In flight now",
+        "serverErrors": "Server errors",
+        "busy": "Database busy errors",
+        "busyHelp": "Times the database stayed busy after the server’s five-second wait. Some busy errors aren’t counted, so the figure is a lower bound.",
+        "latency": "Latency",
+        "average": "Average",
+        "within": "95% within {time}",
+        "over": "95% over {time}",
+        "groups": {
+          "title": "By area",
+          "none": "No requests yet.",
+          "more": "More areas not shown: {count}.",
+          "help": "Routes grouped by the part of the API they belong to, busiest first. Latency comes from fixed time buckets, so it is the bucket that 95% of requests finished in."
+        }
+      },
+      "queues": {
+        "title": "Queues",
+        "help": "Work waiting for the server to run. Overdue work is past its time, or running with an expired lease; the oldest wait is how long the oldest overdue item has waited.",
+        "unavailable": "The server couldn’t read its queues. No figure is shown, and that doesn’t mean they are empty.",
+        "effects": "Effects of app actions",
+        "events": "Integration events",
+        "messages": "Integration messages",
+        "pending": "Waiting",
+        "running": "Running",
+        "overdue": "Overdue",
+        "oldest": "Oldest wait",
+        "atLeast": "at least {count}",
+        "truncated": "A long queue is counted up to a limit, so its figures are lower bounds.",
+        "jobs": {
+          "title": "Scheduled jobs",
+          "none": "No scheduled job is waiting or running.",
+          "more": "More kinds not shown: {count}."
+        }
+      },
+      "chats": {
+        "title": "Chats",
+        "help": "The agent’s turns and the live streams the server holds right now.",
+        "running": "Turns running",
+        "queued": "Turns queued",
+        "cliRunning": "Coding agent turns running",
+        "cliWaiting": "Coding agent turns waiting",
+        "busiest": "Most turns by one person",
+        "browsers": "Agent browsers running",
+        "streams": "Live streams open",
+        "topics": "Live topics",
+        "refused": "Streams refused",
+        "perPerson": "Streams allowed per person",
+        "of": "{value} of {max}",
+        "streamsHelp": "Live streams are whiteboards, cursors and presence. Refused streams are counted since the server started. Chat streams aren’t counted here yet.",
+        "cliHelp": "Coding agent and browser figures aren’t available when the CLI workers run in another process or are off."
+      },
+      "recovery": {
+        "title": "Recovery",
+        "help": "What a restore could bring back, from the nightly backup schedule.",
+        "unavailable": "The server couldn’t read the backup status. No figure is shown, and that doesn’t mean backups are working.",
+        "none": "No backup schedule has reported yet, so there is nothing to restore from here.",
+        "status": "Backup status",
+        "health": {
+          "none": "No schedule",
+          "pending": "Waiting for the first backup",
+          "ok": "Up to date",
+          "failing": "Failing",
+          "late": "Late"
+        },
+        "lastSuccess": "Last successful backup",
+        "lastSuccessValue": "{time} ({age} ago)",
+        "duration": "Last backup took",
+        "size": "Size of the last backup",
+        "added": "Added by the last backup",
+        "loss": "Worst-case loss window",
+        "lossHelp": "If the server were lost right now, a restore could lose up to this much work. It is a lower bound while the last backup’s duration isn’t known.",
+        "next": "Next attempt",
+        "nextValue": "{time} (in {wait})",
+        "lateBy": "Late by {late}"
       }
     }
   }

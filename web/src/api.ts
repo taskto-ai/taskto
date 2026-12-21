@@ -1532,6 +1532,14 @@ export type CapacityReport = {
   host: CapacityHost
 }
 export const capacityPath = (workspace: number) => `${ws(workspace)}/capacity`
+export const capacityLoadPath = (workspace: number) => `${ws(workspace)}/capacity/load`
+
+export type LoadReport = Gen.LoadReport
+export type LoadRoute = Gen.LoadstatsRoute
+export type LoadBucket = Gen.LoadstatsBucket
+export type LoadQueue = Gen.LoadstatsQueue
+export type LoadQueues = Gen.LoadstatsQueues
+export type LoadBackup = Gen.LoadstatsBackup
 
 export type UsagePrice = {
   engine: string
