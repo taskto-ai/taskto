@@ -8270,7 +8270,7 @@ sent anywhere, there is no listener of its own, and a restart resets every count
   live events, the browser's view) counts when it closes, and while it runs it is in `in_flight` only;
   the counts add up (`requests` is the sum of the classes, and of each route's buckets) when no request
   is in the middle of being counted.
-- Every request the server receives is counted, once, because the counting is the outermost handler. A
+- Every request that reaches the server's handler is counted, once, because the counting is the outermost handler (a request the connection drain refuses with `503` before it, and a connection that fails before a request is read, are not). A
   request the router never reached has no pattern, so it is counted under the fixed label of the layer
   that answered it: `csrf` (the CSRF guard's `403` and `415`), `account` (the refusal of a request whose
   session is not the account the page expects, or has no login to compare), `gateway` (the traffic the

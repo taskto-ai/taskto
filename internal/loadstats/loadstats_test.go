@@ -373,6 +373,26 @@ func TestALayerAnswersOutsideAnyCountWhenNoCounterWrapsIt(t *testing.T) {
 	}
 }
 
+func TestALayerThatDropsTheRecorderFromTheContextStillCountsTheRequestOnceUnderAFixedLabel(t *testing.T) {
+	s := New(nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/things/{id}", func(http.ResponseWriter, *http.Request) {})
+	fresh := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(context.Background()))
+		})
+	}
+	h := s.Handler(Layer(CSRF, fresh, Router(mux)))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/things/4417", nil))
+	r := s.Report()
+	if r.Requests != 1 || len(r.Routes) != 1 || find(t, r, CSRF).Requests != 1 {
+		t.Fatalf("%+v", r.Routes)
+	}
+	if scope(httptest.NewRequest(http.MethodGet, "/", nil)) != nil {
+		t.Fatal("a request nobody wrapped has a recorder")
+	}
+}
+
 func TestAPanicInARefusingLayerIsCountedAsAServerError(t *testing.T) {
 	s := New(nil)
 	boom := func(http.Handler) http.Handler {
