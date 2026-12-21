@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/readiness"
 )
 
 const (
@@ -38,15 +39,21 @@ func allSpaces(db *sql.DB) func(ctx context.Context) ([]access.Space, error) {
 	}
 }
 
-func startKnowledgeWarmUp(ctx context.Context, kb *knowledge.Store, list func(context.Context) ([]access.Space, error), wait time.Duration) (stop func() error) {
+func startKnowledgeWarmUp(ctx context.Context, kb *knowledge.Store, list func(context.Context) ([]access.Space, error), wait time.Duration, ready *readiness.Tracker, retry readiness.Retry) (stop func() error) {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		err := kb.WarmAll(ctx, knowledge.WarmUp{Spaces: list, RetryEvery: warmUpRetryEvery, Rounds: warmUpRounds})
-		if err != nil && ctx.Err() == nil {
+		err := retry.Do(ctx, func(ctx context.Context) error {
+			return kb.WarmAll(ctx, knowledge.WarmUp{Spaces: list, RetryEvery: warmUpRetryEvery, Rounds: warmUpRounds})
+		})
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
 			slog.Warn("counting the spaces' storage at start failed; each space is counted at its first change or read", "err", err)
 		}
+		ready.Done(readiness.KnowledgeCounters, err)
 	}()
 	var once sync.Once
 	return func() (result error) {
@@ -62,6 +69,17 @@ func startKnowledgeWarmUp(ctx context.Context, kb *knowledge.Store, list func(co
 		})
 		return result
 	}
+}
+
+func recoverWhiteboards(ctx context.Context, recoverBoards func(context.Context) error, ready *readiness.Tracker, retry readiness.Retry) {
+	err := retry.Do(ctx, recoverBoards)
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		slog.Warn("recovering the whiteboards with unsaved changes at start failed; each board is recovered when it is opened", "err", err)
+	}
+	ready.Done(readiness.WhiteboardRecovery, err)
 }
 
 type maintenance struct {

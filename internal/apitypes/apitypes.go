@@ -56,10 +56,19 @@ import (
 )
 
 type Health struct {
-	Status   string `json:"status"`
-	Version  string `json:"version"`
-	Database string `json:"database"`
-	Agent    string `json:"agent"`
+	Status   string   `json:"status"`
+	Version  string   `json:"version"`
+	Database string   `json:"database"`
+	Agent    string   `json:"agent"`
+	Ready    bool     `json:"ready"`
+	Warming  []string `json:"warming" apitypes:"nonnull"`
+	Failed   []string `json:"failed" apitypes:"nonnull"`
+}
+
+type Readiness struct {
+	Ready   bool     `json:"ready"`
+	Warming []string `json:"warming" apitypes:"nonnull"`
+	Failed  []string `json:"failed" apitypes:"nonnull"`
 }
 
 type ServerDiagnostics struct {
@@ -106,6 +115,7 @@ func Roots() []Root {
 		root[ExportStarted]("ExportStarted"),
 		root[access.AppRolePreview]("AppRolePreview"),
 		root[Health]("Health"),
+		root[Readiness]("Readiness"),
 		root[ServerDiagnostics]("ServerDiagnostics"),
 		root[speech.Status]("SpeechStatus"),
 		root[dictation.StatusReply]("DictationStatus"),

@@ -813,6 +813,31 @@ function BackupsPanel({ backups, version }: { backups: Loaded<BackupStatus>; ver
                   ? `${f.dateTime(b.last_success)} (${f.relative(b.last_success)})`
                   : t('settings.about.backups.never'),
               },
+              ...(b.last_success
+                ? [
+                    {
+                      key: 'duration',
+                      term: t('settings.about.backups.duration'),
+                      value:
+                        b.last_duration_seconds === undefined
+                          ? t('settings.about.backups.unknown')
+                          : f.duration(b.last_duration_seconds * 1000),
+                    },
+                    {
+                      key: 'size',
+                      term: t('settings.about.backups.size'),
+                      value: b.last_bytes === undefined ? t('settings.about.backups.unknown') : f.bytes(b.last_bytes),
+                    },
+                    {
+                      key: 'added',
+                      term: t('settings.about.backups.added'),
+                      value:
+                        b.last_added_bytes === undefined
+                          ? t('settings.about.backups.unknown')
+                          : f.bytes(b.last_added_bytes),
+                    },
+                  ]
+                : []),
               ...(b.last_snapshot
                 ? [
                     {

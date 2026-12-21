@@ -34,6 +34,7 @@ type fakeRunner struct {
 	checks    []time.Time
 	backups   []time.Time
 	onBackup  func()
+	result    Saved
 }
 
 func (r *fakeRunner) Check(ctx context.Context) error {
@@ -44,32 +45,34 @@ func (r *fakeRunner) Check(ctx context.Context) error {
 	return nil
 }
 
-func (r *fakeRunner) Backup(ctx context.Context) (string, error) {
+func (r *fakeRunner) Backup(ctx context.Context) (Saved, error) {
 	r.backups = append(r.backups, r.clock.now())
 	if r.onBackup != nil {
 		r.onBackup()
 	}
 	staging, err := os.MkdirTemp(r.dir, tmpPrefix)
 	if err != nil {
-		return "", err
+		return Saved{}, err
 	}
 	if err := os.WriteFile(filepath.Join(staging, "snapshot.db"), []byte("x"), 0o600); err != nil {
-		return "", err
+		return Saved{}, err
 	}
 	lock, err := lockfile.Lock(filepath.Join(staging, lockName))
 	if err != nil {
-		return "", err
+		return Saved{}, err
 	}
 	defer lock.Close()
 	r.clock.t = r.clock.t.Add(5 * time.Minute)
 	if r.failing > 0 {
 		r.failing--
-		return "", errors.New("restic backup: Fatal: unable to save snapshot (exit status 1)")
+		return Saved{}, errors.New("restic backup: Fatal: unable to save snapshot (exit status 1)")
 	}
 	if err := os.RemoveAll(staging); err != nil {
-		return "", err
+		return Saved{}, err
 	}
-	return "0123abcd", nil
+	res := r.result
+	res.SnapshotID = "0123abcd"
+	return res, nil
 }
 
 var quiet = slog.New(slog.DiscardHandler)

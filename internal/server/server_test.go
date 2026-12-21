@@ -5,9 +5,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -19,6 +21,7 @@ import (
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/readiness"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
 )
@@ -56,12 +59,12 @@ func get(h http.Handler, target string) *httptest.ResponseRecorder {
 	return rec
 }
 
-func healthBody(t *testing.T, rec *httptest.ResponseRecorder) map[string]string {
+func healthBody(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 	t.Helper()
 	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
 		t.Fatalf("Content-Type = %q, want application/json", ct)
 	}
-	var body map[string]string
+	var body map[string]any
 	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}
@@ -267,5 +270,125 @@ func TestPagesAndAssetsCarryNoVersionHeader(t *testing.T) {
 		if got := get(h, target).Header().Get(versionHeaderName); got != "" {
 			t.Errorf("%s: %s = %q, want none", target, versionHeaderName, got)
 		}
+	}
+}
+
+func readyReply(t *testing.T, h http.Handler) (*httptest.ResponseRecorder, map[string]any) {
+	t.Helper()
+	rec := get(h, "/healthz/ready")
+	var body map[string]any
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	return rec, body
+}
+
+func TestReadyAnswers503UntilEveryStartTaskFinishedThenAlways200(t *testing.T) {
+	sqlDB := openDB(t)
+	tracker := readiness.New(nil, readiness.StartTasks()...)
+	h := newHandler(t, sqlDB, Options{Ready: tracker})
+
+	rec, body := readyReply(t, h)
+	if rec.Code != http.StatusServiceUnavailable || body["ready"] != false {
+		t.Fatalf("at start: %d %v", rec.Code, body)
+	}
+	if got, want := body["warming"], []any{"knowledge_counters", "search_sync", "whiteboard_recovery"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("warming = %v, want %v", got, want)
+	}
+	health := healthBody(t, get(h, "/healthz"))
+	if health["status"] != "ok" || health["ready"] != false || len(health["warming"].([]any)) != 3 {
+		t.Fatalf("/healthz while warming = %v, want status ok, not ready, three warming", health)
+	}
+
+	tracker.Done(readiness.KnowledgeCounters, nil)
+	tracker.Done(readiness.SearchSync, nil)
+	if rec, body = readyReply(t, h); rec.Code != http.StatusServiceUnavailable || !reflect.DeepEqual(body["warming"], []any{"whiteboard_recovery"}) {
+		t.Fatalf("with one task left: %d %v", rec.Code, body)
+	}
+
+	tracker.Done(readiness.WhiteboardRecovery, nil)
+	for range 3 {
+		if rec, body = readyReply(t, h); rec.Code != http.StatusOK || body["ready"] != true || len(body["warming"].([]any)) != 0 || len(body["failed"].([]any)) != 0 {
+			t.Fatalf("after every task: %d %v", rec.Code, body)
+		}
+	}
+	if health = healthBody(t, get(h, "/healthz")); health["ready"] != true {
+		t.Fatalf("/healthz after warm-up = %v", health)
+	}
+}
+
+func TestReadyReportsAFailedTaskAndIsReady(t *testing.T) {
+	tracker := readiness.New(nil, readiness.StartTasks()...)
+	tracker.Done(readiness.KnowledgeCounters, nil)
+	tracker.Done(readiness.SearchSync, errors.New("secret path /data/spaces/7 failed"))
+	tracker.Done(readiness.WhiteboardRecovery, nil)
+	h := newHandler(t, openDB(t), Options{Ready: tracker})
+	rec, body := readyReply(t, h)
+	if rec.Code != http.StatusOK || body["ready"] != true || !reflect.DeepEqual(body["failed"], []any{"search_sync"}) || len(body["warming"].([]any)) != 0 {
+		t.Fatalf("a failed task: %d %v", rec.Code, body)
+	}
+	if strings.Contains(rec.Body.String(), "/data") || strings.Contains(rec.Body.String(), "secret") {
+		t.Fatalf("the readiness reply carries error text: %s", rec.Body.String())
+	}
+}
+
+func TestReadyIsAnonymousNoStoreAndClosedWords(t *testing.T) {
+	tracker := readiness.New(nil, readiness.StartTasks()...)
+	h := newHandler(t, openDB(t), Options{Ready: tracker})
+	rec, body := readyReply(t, h)
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("Cache-Control = %q", cc)
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("Content-Type = %q", ct)
+	}
+	if len(body) != 3 {
+		t.Fatalf("fields = %v, want ready, warming and failed only", body)
+	}
+	closed := map[string]bool{"knowledge_counters": true, "search_sync": true, "whiteboard_recovery": true}
+	for _, key := range []string{"warming", "failed"} {
+		for _, w := range body[key].([]any) {
+			if !closed[w.(string)] {
+				t.Fatalf("%s names %q outside the closed list", key, w)
+			}
+		}
+	}
+	post := httptest.NewRecorder()
+	h.ServeHTTP(post, httptest.NewRequest(http.MethodPost, "/healthz/ready", nil))
+	if post.Code == http.StatusOK {
+		t.Fatalf("POST /healthz/ready = %d", post.Code)
+	}
+}
+
+func TestReadyWritesNothing(t *testing.T) {
+	sqlDB := openDB(t)
+	h := newHandler(t, sqlDB, Options{Ready: readiness.New(nil, readiness.StartTasks()...)})
+	var before, after int64
+	if err := sqlDB.QueryRow(`PRAGMA data_version`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	get(h, "/healthz/ready")
+	get(h, "/healthz")
+	if err := sqlDB.QueryRow(`PRAGMA data_version`).Scan(&after); err != nil || before != after {
+		t.Fatalf("data_version %d -> %d (%v)", before, after, err)
+	}
+}
+
+func TestHealthzIsReadyWithNoTracker(t *testing.T) {
+	h := newHandler(t, openDB(t), Options{})
+	if body := healthBody(t, get(h, "/healthz")); body["ready"] != true || len(body["warming"].([]any)) != 0 {
+		t.Fatalf("body = %v", body)
+	}
+	if rec, body := readyReply(t, h); rec.Code != http.StatusOK || body["ready"] != true {
+		t.Fatalf("/healthz/ready with no tracker: %d %v", rec.Code, body)
+	}
+}
+
+func TestHealthzWithTheDatabaseDownIsNotReady(t *testing.T) {
+	sqlDB := openDB(t)
+	h := newHandler(t, sqlDB, Options{})
+	_ = sqlDB.Close()
+	if body := healthBody(t, get(h, "/healthz")); body["ready"] != false {
+		t.Fatalf("body = %v", body)
 	}
 }

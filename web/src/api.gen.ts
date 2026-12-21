@@ -1777,6 +1777,9 @@ export type Health = {
   version: string
   database: string
   agent: string
+  ready: boolean
+  warming: string[]
+  failed: string[]
 }
 
 export type HomeItem = {
@@ -2356,6 +2359,12 @@ export type PublishSnapshotFile = {
   name: string
   type: string
   data: string
+}
+
+export type Readiness = {
+  ready: boolean
+  warming: string[]
+  failed: string[]
 }
 
 export type RecentConversations = {

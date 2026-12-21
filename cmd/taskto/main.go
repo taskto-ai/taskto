@@ -55,6 +55,7 @@ import (
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/readiness"
 	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
@@ -203,6 +204,8 @@ type agentRuntime struct {
 }
 
 func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (result error) {
+	ready := readiness.New(nil, readiness.StartTasks()...)
+	ready.OnReady(func(after time.Duration) { slog.Info("taskto ready", "after_ms", after.Milliseconds()) })
 	stuck := &shutdownReport{}
 	defer func() { result = errors.Join(result, stuck.err()) }()
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
@@ -354,6 +357,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	index := search.New(sqlDB, kb, store, search.Options{
 		HTTPClient:  egressOf(cfg).Workspace.Client(search.EmbedTimeout),
 		VectorCache: cfg.SearchVectorCache,
+		Startup:     func(err error) { ready.Done(readiness.SearchSync, err) },
 	})
 	stopSearch := index.Start(ctx)
 	defer stopSearch()
@@ -375,7 +379,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB, browserComputers, browserRoutes)
 	defer stopBrowsers()
 
-	stopWarmUp := startKnowledgeWarmUp(ctx, kb, allSpaces(sqlDB), warmUpWait)
+	stopWarmUp := startKnowledgeWarmUp(ctx, kb, allSpaces(sqlDB), warmUpWait, ready, readiness.Retry{})
 	defer func() { stuck.note("the knowledge base's storage count", stopWarmUp()) }()
 
 	spaces := access.New(sqlDB, nil)
@@ -693,6 +697,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Auth:              authOpts,
 		DataDir:           cfg.DataDir,
 		AgentState:        agent.state,
+		Ready:             ready,
 		Providers:         providerSvc,
 		Search:            index,
 		Conversations:     convs,
@@ -717,7 +722,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		Mail:              mailer,
 		WhiteboardsReady: func(svc *whiteboard.Service) {
 			whiteboards = svc
-			maintenance.run(svc.Recover)
+			maintenance.run(func(ctx context.Context) {
+				recoverWhiteboards(ctx, svc.Recover, ready, readiness.Retry{})
+			})
 		},
 		AppsReady: func(svc *apps.Service) {
 			deletions.SetApps(svc)

@@ -1418,6 +1418,9 @@ export type BackupStatus = {
   retry_every_seconds?: number
   last_success?: string
   last_snapshot?: string
+  last_duration_seconds?: number
+  last_bytes?: number
+  last_added_bytes?: number
   last_attempt?: string
   last_error?: string
   last_error_at?: string

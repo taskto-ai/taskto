@@ -307,14 +307,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # The CLI accounts' code starts watchers, turns and helper processes that share the
-  # service's state with the requests that make them; the race detector is where an
-  # unsynchronized access between them shows. The conversations package runs here too: its
-  # list fills previews and live state from two goroutines. Only these two packages. It is a
-  # job of its own so it runs beside the Go tests: after them in one job, the two together
-  # went past the job's limit and this step was cancelled. The CLI accounts' package alone has
-  # taken up to about ten minutes under the race detector on a slow runner and conversations
-  # about five, so the job's limit is well above both.
+  # Run both race suites alongside the other Go jobs and each other. CLI accounts
+  # shares state between requests and watchers. Conversations fills previews and
+  # live state concurrently. Both must pass whenever the race checks are selected.
   go-race:
     name: Go race (CLI accounts)
     needs: changes
@@ -339,6 +334,18 @@ jobs:
           "$RUNNER_TEMP/accounts.test" -test.timeout=20m -test.skip="$split" || status=1
           wait "$first" || status=1
           exit "$status"
+
+  go-race-chat:
+    name: Go race (conversations)
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.race != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
       - name: go test -race (conversations)
         run: go test -race -timeout=15m ./internal/conversations/
 
@@ -403,7 +410,7 @@ jobs:
   # match the plan, including the race detector and the Windows matrix.
   go-gate:
     name: Go (test, build)
-    needs: [changes, go, go-rest, go-race, go-windows]
+    needs: [changes, go, go-rest, go-race, go-race-chat, go-windows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -417,6 +424,7 @@ jobs:
           GO_RESULT: ${{ needs.go.result }}
           REST_RESULT: ${{ needs.go-rest.result }}
           RACE_RESULT: ${{ needs.go-race.result }}
+          CHAT_RACE_RESULT: ${{ needs.go-race-chat.result }}
           WINDOWS_RESULT: ${{ needs.go-windows.result }}
         run: |
           check() {
@@ -430,6 +438,7 @@ jobs:
           check go "$GO_NEEDED" "$GO_RESULT"
           check go-rest "$GO_NEEDED" "$REST_RESULT"
           check go-race "$RACE_NEEDED" "$RACE_RESULT"
+          check go-race-chat "$RACE_NEEDED" "$CHAT_RACE_RESULT"
           check go-windows "$WINDOWS_NEEDED" "$WINDOWS_RESULT"
 
   js:

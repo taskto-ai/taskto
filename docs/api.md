@@ -7573,6 +7573,9 @@ an access token); other admins get `403` `operator_only`. The status, error incl
   "retry_every_seconds": 3600,
   "last_success": "2026-03-09T03:16:40Z",
   "last_snapshot": "0123abcd…",
+  "last_duration_seconds": 312.4,
+  "last_bytes": 5368709120,
+  "last_added_bytes": 1048576,
   "last_attempt": "2026-03-10T04:15:00Z",
   "last_error": "the repository didn't answer, so nothing was backed up: …",
   "last_error_at": "2026-03-10T04:17:00Z",
@@ -7586,6 +7589,11 @@ an access token); other admins get `403` `operator_only`. The status, error incl
 `at` is the nightly time in UTC. `failures` counts the failed backups for `night`, the
 scheduled time they were for. A success doesn't clear `last_error`: it is current only if
 `last_error_at` is after `last_success`. With `health` `none`, the other fields are absent.
+`last_duration_seconds` (how long restic took), `last_bytes` (what it read) and `last_added_bytes` (the new data it
+stored) are those of the last success only, read from restic's `summary` line, and a failed attempt leaves them as
+they were. A figure restic didn't report exactly (missing, negative, fractional bytes, over 2^53−1) and every figure of a
+success from before they were kept are absent: unknown, never `0`. They are counts and seconds only, with no name or
+path. [`GET /healthz/backup`](#get-healthzbackup) doesn't carry them.
 A user or a URL's password in an error is replaced by `***`.
 
 ### `GET /api/workspaces/{workspace}/cli-worker`
@@ -8367,6 +8375,37 @@ disabled, or whose workspace is no longer in the organization) is refused at acc
 anything else: an org admin reads no space, document, board, app or conversation of a workspace without a
 membership of the space, every `/api/workspaces/{workspace}/…` route of a workspace they aren't in stays `404`, and
 being an org admin changes what they read in their own workspaces by nothing.
+
+### `GET /healthz`
+
+No login, for the container's healthcheck, the updater and a proxy that only needs to know the process is alive:
+`200` while the database answers, `503` when it doesn't. The agent runtime doesn't change the status. Besides the
+version, the database and the agent runtime's state (`off`, `starting`, `ready` or `stopped`), it says whether the
+server has finished its start-up work (`ready`, `warming`, `failed`; see [`GET /healthz/ready`](#get-healthzready)),
+which never changes the status code:
+
+```json
+{"status": "ok", "version": "v1.2.3", "database": "ok", "agent": "ready", "ready": false, "warming": ["knowledge_counters"], "failed": []}
+```
+
+### `GET /healthz/ready`
+
+No login, `no-store`, read-only, for a proxy or a script that must not send people to a server that is still
+starting. `503` until every start-up task has finished, then `200` for as long as the process runs. A task that fails
+is tried again a few times (three attempts, one second apart and then two) before it counts as finished.
+The body is the same closed words everywhere, never a space, path, count or error text:
+
+```json
+{"ready": false, "warming": ["search_sync", "whiteboard_recovery"], "failed": []}
+```
+
+`warming` and `failed` list tasks from a closed set: `knowledge_counters` (the storage counters of every space,
+`Store.WarmAll`), `search_sync` (the search index catching up with the knowledge base, boards, app records and
+conversations) and `whiteboard_recovery` (boards that still had an operations log). A task that still fails
+after its attempts moves from `warming` to `failed`: it is finished, so it no longer holds `ready` back and the reply is
+`200` with the task named in `failed` for as long as the process runs (the reason is in the server's log). A space
+removed while the search index catches up counts as done. A task that is stopped by shutdown stays in `warming`. The server answers requests the whole time: `ready` is about whether the start-up work has had its turn, not about whether it can serve; a non-empty `failed`
+means a figure or a search result may be incomplete until that work is done another way.
 
 ### `GET /healthz/backup`
 

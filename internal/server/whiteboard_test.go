@@ -1196,7 +1196,9 @@ func TestABoardThatStillHasALogIsSavedAtStart(t *testing.T) {
 		saved = append(saved, p)
 		mu.Unlock()
 	}})
-	restarted.Recover(context.Background())
+	if err := restarted.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	mu.Lock()
 	names, only := append([]string{}, saved...), len(saved) == 1 && saved[0] == path
 	mu.Unlock()
@@ -1230,7 +1232,9 @@ func TestABoardInAnArchivedSpaceIsLeftAloneAtStart(t *testing.T) {
 	restarted := whiteboard.New(w.sqlDB, w.kb, w.hub, w.checker, whiteboard.Options{AfterSnapshotPut: func(string) {
 		saved.Store(true)
 	}})
-	restarted.Recover(context.Background())
+	if err := restarted.Recover(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	if saved.Load() {
 		t.Fatal("a board of an archived space was saved at start")
 	}

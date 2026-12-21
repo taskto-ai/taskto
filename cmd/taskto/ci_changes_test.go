@@ -169,6 +169,7 @@ func TestCIChangedEveryRequiredCheckRunsInFullWhenThePathsJobDidNotSucceed(t *te
 		"go":                "go",
 		"go-rest":           "go",
 		"go-race":           "race",
+		"go-race-chat":      "race",
 		"go-windows":        "windows",
 		"js":                "web",
 		"web-e2e":           "e2e",
