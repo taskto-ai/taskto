@@ -54,6 +54,9 @@ func run(args []string) error {
 	ready := fs.Duration("ready-timeout", 5*time.Minute, "how long to wait for /healthz/ready")
 	out := fs.String("out", "", "results file (default: bin/load/results-<profile>.json)")
 	commit := fs.String("commit", "", "the commit the server was built from, lowercase hexadecimal, for the results (default: this tool's own)")
+	search := fs.Bool("search", false, "search scenarios: the corpus ladder of 1k, 10k and 100k passages with full-text latency at 1, 8 and 32 queries, and the access check at every level")
+	large := fs.Bool("large", false, "with -search: add the 1M rung")
+	catchUp := fs.Int("search-catchup", 0, "with -search: commits written for the catch-up time of each rung (default 200)")
 	var serverFlags listFlag
 	fs.Var(&serverFlags, "server-flag", "an extra flag for the server it starts, such as -search-vector-cache=64; repeatable; only its name is recorded in the results")
 	if err := fs.Parse(args); err != nil {
@@ -71,6 +74,12 @@ func run(args []string) error {
 		Profile: p, Seed: *seed, URL: *url, CredentialsFile: *credentials, Workspace: *workspace,
 		AllowSyntheticWrites: *allowWrites, ConfirmTarget: *confirm, Bin: *bin, ServerFlags: serverFlags,
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
+	}
+	if !*search && (*large || *catchUp != 0) {
+		return fmt.Errorf("-large and -search-catchup are only for -search")
+	}
+	if *search {
+		cfg.Search = loadtest.SearchConfig{Rungs: loadtest.Ladder(*large), CatchUp: *catchUp}
 	}
 	if err := cfg.Validate(); err != nil {
 		return err

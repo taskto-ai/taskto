@@ -26,6 +26,9 @@ linters:
       - path: '^internal/loadtest/(generate|scenario_documents)\.go$'
         linters: [gosec]
         text: 'G404'
+      - path: '^internal/loadtest/(scenario_search|search_semantic)\.go$'
+        linters: [gosec]
+        text: 'G404'
       - path: '^internal/loadtest/hardware\.go$'
         linters: [gosec]
         text: 'G204|G304'

@@ -39,7 +39,7 @@ make load LOAD_ARGS="-profile small -clients 1,8"   # LOAD_ARGS passes the tool'
 
 Flags (`taskto-load -h` lists them): `-profile`, `-seed`, `-clients` (default `1,8,32,128`),
 `-duration` (per level, default by profile), `-write-ratio` (default `0.2`), `-ready-timeout`,
-`-out`, `-bin`, `-commit` (lowercase hexadecimal, 7 to 64 digits; anything else is refused) and
+`-search`, `-large`, `-search-catchup`, `-out`, `-bin`, `-commit` (lowercase hexadecimal, 7 to 64 digits; anything else is refused) and
 `-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
 `-addr`, `-data-dir` and `-insecure-cookies` are the tool's and refused). The results record a
 server flag by its name only, never its value.
@@ -87,6 +87,39 @@ for the level's duration, each a member of the plan's users. A client either wri
 Markdown document to a space it edits or reads one of the documents it can read, chosen at
 random, with `-write-ratio` writes. A document write takes the space's lock and makes a git
 commit, so this level measures how writes to the knowledge base and its database contend.
+
+**Search ladder and access** (acceptance tests C1 and C2, `-search`, after the documents mix and
+with the isolation probe running beside it): the scenario makes its own 100 synthetic spaces, a
+probe user for each ten of them (so each probe user reads exactly 10 and none reads another's),
+and fills the ladder of 1k, 10k and 100k passages (a passage is one indexed Markdown document of
+about a kilobyte; `-large` adds 1M), a rung at a time, spread over the spaces. Per rung it
+records the fill time, the index build time (from the first write until the index holds every
+document, read from `GET …/search/settings`), the full-text latency at 1, 8 and 32 concurrent
+queries with a writer committing in the background (`search`, `search_marker`, `search_denied`
+and, with semantic search on, `search_hybrid`), and the catch-up time of `-search-catchup`
+commits (default 200). At the top rung the tool starts an offline fake embeddings endpoint on
+loopback, adds it as the workspace's embeddings model, and every space but the last consents to
+exactly that endpoint (the scenario checks the consent names it); the last space holds a sentinel
+word, and the run fails with `embedded_without_consent` if that word ever reaches the endpoint.
+`semantic` records the server's resident memory before and after the vectors are loaded, next to
+the `-search-vector-cache` it was started with (`vector_cache_cap_bytes`, 0 for the default, -1
+for off; pass it as `-server-flag=-search-vector-cache=64MiB`), the embedding requests and
+inputs, and the time to embed. With `-url` the endpoint is on the generator's loopback and the
+server cannot reach it, so `semantic.status` is `skipped_external_server`.
+
+Every query is checked: each result's space must be one of the 10 its user reads, a marker word
+of a space the user does not read must find nothing, and a marker word of a space the user reads
+must find something, so a check that cannot fail fails the run (`inert`, `control_failed`). Mid-run
+in the last level, an extra user is removed from one of its spaces and then searches again: the
+space's marker finds nothing, none of the pages that follow holds a result of it, a hybrid search
+carries no pending count, and a search scoped to the space is refused. The failure codes are
+`leak`, `control_failed`, `inert`, `removal_not_run`, `removal_control_failed`, `removal_leak`,
+`embedded_without_consent`, `consent_endpoint_mismatch`, `semantic_setup_failed`, `index_timed_out`,
+`fill_failed` and `setup_failed`; the run writes its results and exits non-zero. The in-package
+benchmarks of `internal/search` ([docs/benchmarks.md](benchmarks.md)) measure the same ladder
+without HTTP; this measures it through the server's routes, sessions and access checks. The
+corpus of 100k takes minutes to fill and 1M much longer: run it on named hardware, never on a
+shared runner.
 
 ## Isolation probe
 
