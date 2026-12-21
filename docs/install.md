@@ -1962,6 +1962,9 @@ own, as the server's user, with restic on its `PATH` and the two `RESTIC_*_FILE`
 above (a systemd unit with `Restart=always`). `taskto backup-schedule -h` lists its flags,
 which the `TASKTO_BACKUP_*` variables set too.
 
+How much a night's schedule can lose, and how long a restore takes, is on
+[sizing](sizing.md#recovery-how-much-can-be-lost-and-how-long-a-restore-takes).
+
 #### 3. Removing old snapshots, on the backup host only
 
 ```sh
