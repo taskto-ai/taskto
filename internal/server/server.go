@@ -42,6 +42,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/legalholds"
 	"taskto.ai/taskto/internal/live"
+	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/mail"
 	"taskto.ai/taskto/internal/managedcred"
 	"taskto.ai/taskto/internal/mcpserver"
@@ -121,6 +122,7 @@ type Options struct {
 	CapacityReportDir string
 	CapacityOwner     uint32
 	CapacityClock     func() time.Time
+	Load              *loadstats.Stats
 }
 
 func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
@@ -143,6 +145,11 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux.Handle("POST /api/workspaces/{workspace}/updates/request", accounts.RequireOperator(updateRequest(version, opts.UpdateStatusDir, opts.UpdateRequestDir, sqlDB, time.Now)))
 	hostChecklistRoutes(mux, accounts, sqlDB)
 	capacityRoutes(mux, accounts, opts)
+	load := opts.Load
+	if load == nil {
+		load = loadstats.New(nil)
+	}
+	load.Routes(mux, accounts)
 	workspacedirectory.New(sqlDB).Routes(mux, accounts)
 	auditRoutes(mux, accounts, sqlDB)
 	mux.Handle("GET /api/workspaces/{workspace}/diagnostics", accounts.RequireOperator(diagnostics(sqlDB, opts.BackupDataDir, opts.AgentState)))
@@ -380,7 +387,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		kb.SetPathMarks(private)
 		private.Routes(mux, spaces)
 	}
-	routes := expectAccount(spaces, mux)
+	routes := expectAccount(spaces, load.Handler(mux))
 	if kb != nil && opts.Auth.Key != nil {
 		published := publish.New(sqlDB, spaces, kb, opts.Auth.Key, opts.Auth.PublicURL).WithForms(appsService).WithRecords(records)
 		if opts.PublishClock != nil {

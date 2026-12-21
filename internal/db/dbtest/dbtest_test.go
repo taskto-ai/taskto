@@ -166,6 +166,22 @@ func TestMigrateRestoresADatabaseOpenedWithHooks(t *testing.T) {
 	}
 }
 
+func TestMigrateRestoresADatabaseOpenedCounted(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.OpenCounted(ctx, filepath.Join(t.TempDir(), db.FileName), func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	if _, err := dbtest.Migrate(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	again, err := db.Migrate(ctx, d)
+	if err != nil || len(again) != 0 {
+		t.Fatalf("applied %v, err %v", again, err)
+	}
+}
+
 func installation(t *testing.T, d *sql.DB) string {
 	t.Helper()
 	var id string
