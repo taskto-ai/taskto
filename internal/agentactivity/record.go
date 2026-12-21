@@ -30,6 +30,13 @@ const (
 	kindApprovalExpired     = "approval_expired"
 	kindApprovalUnavailable = "approval_unavailable"
 	kindApprovalBusy        = "approval_busy"
+
+	kindFilePrefix = "file_"
+)
+
+var (
+	fileUses    = []string{"list", "search", "read", "send"}
+	fileSources = []string{"google_drive", "microsoft_files"}
 )
 
 var errInvalid = errors.New("agentactivity: invalid counter")
@@ -96,6 +103,13 @@ func (s *Service) ApprovalUnavailable(ctx context.Context, workspace, user int64
 
 func (s *Service) ApprovalBusy(ctx context.Context, workspace, user int64, class string) error {
 	return s.approval(ctx, workspace, user, kindApprovalBusy, class)
+}
+
+func (s *Service) CloudFile(ctx context.Context, workspace, user int64, use, source string) error {
+	if !slices.Contains(fileUses, use) || !slices.Contains(fileSources, source) {
+		return errInvalid
+	}
+	return s.count(ctx, workspace, user, kindFilePrefix+use, source)
 }
 
 func (s *Service) approval(ctx context.Context, workspace, user int64, kind, class string) error {

@@ -1999,6 +1999,34 @@ still appear in your conversation list.
 Before rolling back to a version without the Files pane, remove Files tabs from
 saved desk layouts. Those versions reject saved layouts containing the Files route.
 
+### What admins see of cloud file use
+
+The workspace's admins see, in Workspace admin → Agent activity, how many times each member
+reached a cloud file source, per day and per source (Google Drive, or OneDrive and SharePoint),
+by what they did: listed a folder, searched, read a file or sent one to a chat. It is counted the
+same way whether the member used the Files pane, the agent in their own conversation or their own
+agent through [MCP](mcp.md), and members are told so in their own AI settings. Admins never see
+which files, folders, references or search words, and never the text.
+
+Each use is counted once, by the server, after the provider answered and the caller's connection
+and access were checked again (`internal/integrations/files_count.go`): a folder listed or a search
+made through `GET …/items` and `GET …/items/search`, or through the `search_files` tool, a file read
+through `GET …/items/{id}/content` or the `read_file` tool (a PDF the agent is told to ask for as
+text counts, since its metadata was read), and a file sent to a chat through `POST …/items/{id}/send`
+once the conversation accepted the message. A call that was refused or failed counts nothing: a
+member without a connection, an integration not allowed in a space they read, a connection that
+changed mid-call, a file the provider doesn't show the caller, a file the agent can't read as text,
+a send the conversation refused. `list_file_sources` reads no file and is not counted. The agent's
+`read_file` of a sent file is a read of its own, so a file sent and then read by the agent counts
+one send and one read.
+
+The counts are rows of `agent_activity_daily` (migration 0365: kinds `file_list`, `file_search`,
+`file_read` and `file_send`, named by the provider, `google_drive` or `microsoft_files`, which the
+table checks), never [audit](audit.md) events: they are numbers per person and day like the agent's
+tool calls, kept 400 days and removed with the account or the workspace
+([agent-policy.md](agent-policy.md#activity)). A failure to count is logged with the use and the
+provider only and never changes the reply.
+
 ### Inbound email body normalization
 
 The email parser keeps the first eligible plain-text part. If the message has no

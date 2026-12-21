@@ -352,6 +352,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		if opts.Conversations != nil {
 			opts.Integrations.SetChatSender(opts.Conversations)
 		}
+		opts.Integrations.SetFileCounter(activity)
 		opts.Integrations.Routes(mux, accounts, spaces)
 		opts.Integrations.HookRoutes(mux)
 	}

@@ -406,7 +406,7 @@ Rows with a window. The window and the file that applies it are in each row.
 
 | Table | Holds | Deletion path |
 |---|---|---|
-| `agent_activity_daily` | per-person daily tool-call and policy-refusal counters | `internal/agentactivity/record.go` `Sweep`, 400 days; also cascades with the account and the workspace. |
+| `agent_activity_daily` | per-person daily counters of tool calls, policy refusals, approvals and cloud file uses (by provider only) | `internal/agentactivity/record.go` `Sweep`, 400 days; also cascades with the account and the workspace. |
 | `agent_tool_approvals` | a person's tool-call approval requests (tool name, argument hash, short summary) | `internal/toolapproval/store.go` `pruneQuery` by expiry; also cascades with the account, the conversation and the workspace. |
 | `agent_usage_daily` | daily token counts by person, workspace, engine and model | `internal/usage/retain.go` `Sweep` hourly, in batches, for rows older than 400 days; `recordTxAt` in `internal/usage/usage.go` also prunes the recording person's own; cascades with the account. |
 | `agent_usage_turns` | ids of turns already counted, so a turn counts once | `internal/usage/retain.go` `Sweep`, same schedule and window as `agent_usage_daily`; cascades with the account. |

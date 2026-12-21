@@ -46,6 +46,7 @@ type ChatSender interface {
 type Service struct {
 	imapCheck        func(context.Context, string, string, string, string, string) imapCheckResult
 	chat             ChatSender
+	fileCounter      atomic.Pointer[fileCounterHolder]
 	store            *Store
 	spaces           *access.Checker
 	publicURL        string

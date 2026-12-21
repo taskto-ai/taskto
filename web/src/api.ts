@@ -1469,6 +1469,7 @@ export type OffboardingReport = Gen.OffboardingReport
 export type OffboardingAppSchedule = Gen.OffboardingAppSchedule
 export const offboardingPath = (workspace: number, member: number) =>
   `${ws(workspace)}/members/${member}/offboarding/view`
+export type AgentActivityCloudFileCount = Gen.AgentactivityCloudFileCount
 export const AGENT_TOOL_CLASSES = ['read', 'write', 'destructive', 'external', 'browser', 'computer'] as const
 export const AGENT_APPROVAL_CLASSES = ['write', 'destructive', 'external', 'browser', 'computer'] as const
 

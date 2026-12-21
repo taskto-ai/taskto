@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   type AgentActivity,
   type AgentActivityApprovalCount,
+  type AgentActivityCloudFileCount,
   type AgentActivityDay,
   type AgentActivityMember,
   agentActivityViewPath,
@@ -71,6 +72,24 @@ const approvalsOf = (days: AgentActivityDay[]) => {
   return byClass
 }
 
+const CLOUD_FILE_SOURCES = ['google_drive', 'microsoft_files'] as const
+
+const cloudFilesOf = (days: AgentActivityDay[]) => {
+  const bySource = new Map<string, AgentActivityCloudFileCount>()
+  for (const d of days)
+    for (const c of d.cloud_files) {
+      const sum = bySource.get(c.source) ?? { source: c.source, listed: 0, searched: 0, read: 0, sent: 0 }
+      bySource.set(c.source, {
+        ...sum,
+        listed: sum.listed + c.listed,
+        searched: sum.searched + c.searched,
+        read: sum.read + c.read,
+        sent: sum.sent + c.sent,
+      })
+    }
+  return bySource
+}
+
 const countOf = (counts: Map<string, number>) => [...counts.values()].reduce((a, b) => a + b, 0)
 
 const byCount = (compare: (a: string, b: string) => number) => (a: Count, b: Count) =>
@@ -134,6 +153,9 @@ function Report({ report }: { report: AgentActivity }) {
       </Section>
       <Section title={t('settings.agentActivity.approvals.title')} help={t('settings.agentActivity.approvals.help')}>
         <Approvals members={active} />
+      </Section>
+      <Section title={t('settings.agentActivity.cloudFiles.title')} help={t('settings.agentActivity.cloudFiles.help')}>
+        <CloudFiles members={active} />
       </Section>
       <Section title={t('settings.agentActivity.tools.title')} help={t('settings.agentActivity.tools.help')}>
         <ToolsTable days={everyone} />
@@ -285,6 +307,46 @@ function Approvals({ members }: { members: AgentActivityMember[] }) {
         rowKey={(r) => r.key}
       />
     </>
+  )
+}
+
+type CloudFileRow = AgentActivityCloudFileCount & { key: string; member: string }
+
+function CloudFiles({ members }: { members: AgentActivityMember[] }) {
+  const t = useT()
+  const f = useFormat()
+  const rows: CloudFileRow[] = members.flatMap((m) =>
+    CLOUD_FILE_SOURCES.flatMap((source) => {
+      const c = cloudFilesOf(m.days).get(source)
+      return c ? [{ ...c, key: `${m.id}:${source}`, member: m.name }] : []
+    }),
+  )
+  if (rows.length === 0) return <EmptyState title={t('settings.agentActivity.cloudFiles.none')} />
+  const number = (pick: (r: CloudFileRow) => number) => (r: CloudFileRow) => f.number(pick(r))
+  const columns: Column<CloudFileRow>[] = [
+    { key: 'member', header: t('settings.agentActivity.members.name'), rowHeader: true, cell: (r) => r.member },
+    {
+      key: 'source',
+      header: t('settings.agentActivity.cloudFiles.source'),
+      cell: (r) => t(`settings.agentActivity.cloudFiles.sources.${r.source}` as Key),
+    },
+    {
+      key: 'listed',
+      header: t('settings.agentActivity.cloudFiles.listed'),
+      numeric: true,
+      cell: number((r) => r.listed),
+    },
+    {
+      key: 'searched',
+      header: t('settings.agentActivity.cloudFiles.searched'),
+      numeric: true,
+      cell: number((r) => r.searched),
+    },
+    { key: 'read', header: t('settings.agentActivity.cloudFiles.read'), numeric: true, cell: number((r) => r.read) },
+    { key: 'sent', header: t('settings.agentActivity.cloudFiles.sent'), numeric: true, cell: number((r) => r.sent) },
+  ]
+  return (
+    <Table caption={t('settings.agentActivity.cloudFiles.title')} columns={columns} rows={rows} rowKey={(r) => r.key} />
   )
 }
 

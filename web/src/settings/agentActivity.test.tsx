@@ -32,6 +32,7 @@ function day(over: Partial<AgentActivity['members'][number]['days'][number]> = {
     tools: [],
     denials: [],
     approvals: [],
+    cloud_files: [],
     ...over,
   }
 }
@@ -54,6 +55,7 @@ const report: AgentActivity = {
           tools: [{ tool: 'read_doc', calls: 7 }],
           denials: [{ rule: 'tool_class_denied', count: 2 }],
           approvals: [{ class: 'write', asked: 3, allowed: 2, denied: 1, expired: 0, unavailable: 4, busy: 6 }],
+          cloud_files: [{ source: 'google_drive', listed: 2, searched: 3, read: 4, sent: 1 }],
         }),
         day({
           day: '2026-12-18',
@@ -63,6 +65,10 @@ const report: AgentActivity = {
           tools: [{ tool: 'read_doc', calls: 1 }],
           denials: [{ rule: 'model_not_allowed', count: 1 }],
           approvals: [{ class: 'write', asked: 1, allowed: 0, denied: 0, expired: 1, unavailable: 0, busy: 1 }],
+          cloud_files: [
+            { source: 'google_drive', listed: 0, searched: 1, read: 1, sent: 0 },
+            { source: 'microsoft_files', listed: 1, searched: 0, read: 2, sent: 0 },
+          ],
         }),
       ],
     },
@@ -133,6 +139,35 @@ test('approvals are counted by member and kind of tool, and the unavailable ones
   ).toEqual(['Write', '4', '2', '1', '1', '4', '7'])
   expect(within(rows[0]).getByRole('rowheader').textContent).toBe('Ana')
   expect(screen.getByText(/while nobody was there to answer/)).toBeTruthy()
+})
+
+test('cloud file use is counted by member and source, with the sources’ names and no file', async () => {
+  fakeFetch(route())
+  open()
+  const table = within(await screen.findByRole('table', { name: 'Cloud files' }))
+  expect(table.getByRole('columnheader', { name: 'Files read' })).toBeTruthy()
+  expect(table.getByRole('columnheader', { name: 'Sent to a chat' })).toBeTruthy()
+  const rows = table.getAllByRole('row').slice(1)
+  expect(
+    rows.map((r) =>
+      within(r)
+        .getAllByRole('cell')
+        .map((c) => c.textContent),
+    ),
+  ).toEqual([
+    ['Google Drive', '2', '4', '5', '1'],
+    ['OneDrive and SharePoint', '1', '0', '2', '0'],
+  ])
+  expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['Ana', 'Ana'])
+})
+
+test('a period with no cloud file use says so', async () => {
+  fakeFetch(
+    route({ ...report, members: [{ id: 1, name: 'Ana', routines: none, pending_approvals: 0, days: [day()] }] }),
+  )
+  open()
+  expect(await screen.findByText('Nobody used a cloud file source in this period.')).toBeTruthy()
+  expect(screen.queryByRole('table', { name: 'Cloud files' })).toBeNull()
 })
 
 test('a period with no approvals says so', async () => {
@@ -225,6 +260,9 @@ test('the screen is in Portuguese for a Portuguese reader', async () => {
   const approvals = within(await screen.findByRole('table', { name: 'Aprovações' }))
   expect(approvals.getByRole('columnheader', { name: 'Recusadas: ninguém para perguntar' })).toBeTruthy()
   expect(approvals.getByText('Escrita')).toBeTruthy()
+  const files = within(await screen.findByRole('table', { name: 'Arquivos na nuvem' }))
+  expect(files.getByRole('columnheader', { name: 'Arquivos lidos' })).toBeTruthy()
+  expect(files.getByText('OneDrive e SharePoint')).toBeTruthy()
 })
 
 test('a member is sent away from the activity and nothing about it is requested', async () => {
@@ -251,6 +289,8 @@ test('a member is told in their own AI settings what the admins see of their age
   expect(text).toContain('tokens')
   expect(text).toContain('tools')
   expect(text).toContain('refused')
+  expect(text).toContain('read or sent files from each cloud file source')
+  expect(text).toContain('never which files')
   expect(text).toContain('never see your conversations, prompts or replies')
 })
 

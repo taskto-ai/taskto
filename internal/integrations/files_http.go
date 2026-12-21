@@ -177,7 +177,11 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 			return
 		}
 		message := fmt.Sprintf("Read the file at taskto file ref drive:%d:%s and tell me about it.", id, r.PathValue("id"))
-		s.chat.SendOwned(w, r, send.ConversationID, message, send.RequestID)
+		sent := &statusWriter{ResponseWriter: w}
+		s.chat.SendOwned(sent, r, send.ConversationID, message, send.RequestID)
+		if sent.succeeded() {
+			s.countFile(r.Context(), workspace, user, reader.ID(), FileUseSend)
+		}
 		return
 	}
 	if action != "content" {
@@ -185,9 +189,15 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 			fileError(w, r, errFileRefused)
 			return
 		}
+		use := FileUseList
+		if action == "search" {
+			use = FileUseSearch
+		}
+		s.countFile(r.Context(), workspace, user, reader.ID(), use)
 		writeJSON(w, http.StatusOK, list)
 		return
 	}
+	s.countFile(r.Context(), workspace, user, reader.ID(), FileUseRead)
 	disposition := "attachment"
 	switch contentType {
 	case "image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf":
