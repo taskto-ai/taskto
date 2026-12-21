@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -89,7 +87,7 @@ func (w *world) funded(user any, workspace int64, day, source, engine, funding s
 
 func (w *world) report(from, to string) Report {
 	w.t.Helper()
-	r, err := w.svc.Report(context.Background(), w.ws, w.ann, from, to)
+	r, err := w.svc.View(context.Background(), w.ws, w.ann, from, to)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -393,12 +391,12 @@ func TestOnlyAnAdminOfTheWorkspaceReadsAReport(t *testing.T) {
 		"no user":               {w.ws, 0},
 		"an admin of the other": {w.other, w.ann},
 	} {
-		if _, err := w.svc.Report(ctx, c.ws, c.user, "2026-12-01", "2026-12-18"); !errors.Is(err, ErrNotAdmin) {
+		if _, err := w.svc.View(ctx, c.ws, c.user, "2026-12-01", "2026-12-18"); !errors.Is(err, ErrNotAdmin) {
 			t.Errorf("%s = %v", name, err)
 		}
 	}
 	w.exec(`UPDATE users SET disabled_at = '2026-12-01T00:00:00.000Z' WHERE id = ?`, w.ann)
-	if _, err := w.svc.Report(ctx, w.ws, w.ann, "2026-12-01", "2026-12-18"); !errors.Is(err, ErrNotAdmin) {
+	if _, err := w.svc.View(ctx, w.ws, w.ann, "2026-12-01", "2026-12-18"); !errors.Is(err, ErrNotAdmin) {
 		t.Errorf("a disabled admin = %v", err)
 	}
 }
@@ -406,36 +404,35 @@ func TestOnlyAnAdminOfTheWorkspaceReadsAReport(t *testing.T) {
 func TestTheDateRangeIsBounded(t *testing.T) {
 	w := newWorld(t)
 	for _, c := range []struct {
-		query    string
+		req      viewRequest
 		from, to string
 		bad      bool
 	}{
-		{"", "2026-11-19", "2026-12-18", false},
-		{"to=2026-06-30", "2026-06-01", "2026-06-30", false},
-		{"from=2026-12-01", "2026-12-01", "2026-12-18", false},
-		{"from=2026-09-18&to=2026-12-18", "2026-09-18", "2026-12-18", false},
-		{"from=2026-09-17&to=2026-12-18", "", "", true},
-		{"from=2025-11-13&to=2025-11-13", "2025-11-13", "2025-11-13", false},
-		{"from=2025-11-12&to=2025-11-12", "", "", true},
-		{"from=2026-12-18&to=2026-12-17", "", "", true},
-		{"from=2026-12-18&to=2026-12-18", "2026-12-18", "2026-12-18", false},
-		{"from=yesterday", "", "", true},
-		{"to=2026-13-01", "", "", true},
-		{"from=2026-1-1", "", "", true},
-		{"from=2026-12-01T00:00:00Z", "", "", true},
-		{"from=2026-01-01", "", "", true},
+		{viewRequest{}, "2026-11-19", "2026-12-18", false},
+		{viewRequest{From: "", To: "2026-06-30"}, "2026-06-01", "2026-06-30", false},
+		{viewRequest{From: "2026-12-01", To: ""}, "2026-12-01", "2026-12-18", false},
+		{viewRequest{From: "2026-09-18", To: "2026-12-18"}, "2026-09-18", "2026-12-18", false},
+		{viewRequest{From: "2026-09-17", To: "2026-12-18"}, "", "", true},
+		{viewRequest{From: "2025-11-13", To: "2025-11-13"}, "2025-11-13", "2025-11-13", false},
+		{viewRequest{From: "2025-11-12", To: "2025-11-12"}, "", "", true},
+		{viewRequest{From: "2026-12-18", To: "2026-12-17"}, "", "", true},
+		{viewRequest{From: "2026-12-18", To: "2026-12-18"}, "2026-12-18", "2026-12-18", false},
+		{viewRequest{From: "yesterday", To: ""}, "", "", true},
+		{viewRequest{From: "", To: "2026-13-01"}, "", "", true},
+		{viewRequest{From: "2026-1-1", To: ""}, "", "", true},
+		{viewRequest{From: "2026-12-01T00:00:00Z", To: ""}, "", "", true},
+		{viewRequest{From: "2026-01-01", To: ""}, "", "", true},
 	} {
-		req := httptest.NewRequest(http.MethodGet, "/x?"+c.query, nil)
-		from, to, err := w.svc.dayRange(req)
+		from, to, err := w.svc.dayRange(c.req)
 		if c.bad {
 			var api *apierr.Error
 			if !errors.As(err, &api) || api.Code != apierr.CodeAgentActivityRange {
-				t.Errorf("%q = %q %q %v", c.query, from, to, err)
+				t.Errorf("%+v = %q %q %v", c.req, from, to, err)
 			}
 			continue
 		}
 		if err != nil || from != c.from || to != c.to {
-			t.Errorf("%q = %q %q %v, want %q %q", c.query, from, to, err, c.from, c.to)
+			t.Errorf("%+v = %q %q %v, want %q %q", c.req, from, to, err, c.from, c.to)
 		}
 	}
 }
@@ -473,5 +470,37 @@ func TestTheReplyHoldsOnlyMetadataFields(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(found, want) {
 		t.Fatalf("the reply's fields changed: add a field only if it is a count, a name of a person or a closed code, never content\nhave %v\nallowed %v", found, want)
+	}
+}
+
+func TestAViewRecordsOneEventWithTheNumberOfDaysAndARefusedViewRecordsNone(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	count := func() int64 {
+		return w.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_activity_viewed'`)
+	}
+	if count() != 0 {
+		t.Fatalf("%d events before any view", count())
+	}
+	if _, err := w.svc.View(ctx, w.ws, w.ann, "2026-12-01", "2026-12-18"); err != nil {
+		t.Fatal(err)
+	}
+	var details string
+	var actor, target int64
+	if err := w.db.QueryRow(`SELECT details, actor_id, target_id FROM audit_events WHERE action = 'agent_activity_viewed'`).Scan(&details, &actor, &target); err != nil {
+		t.Fatal(err)
+	}
+	if details != `{"days":18}` || actor != w.ann || target != w.ws {
+		t.Fatalf("event = %s actor %d target %d", details, actor, target)
+	}
+	for name, c := range map[string]struct{ ws, user int64 }{
+		"a member": {w.ws, w.bob}, "a stranger": {w.ws, 9999}, "an admin of another workspace": {w.other, w.ann},
+	} {
+		if _, err := w.svc.View(ctx, c.ws, c.user, "2026-12-01", "2026-12-18"); !errors.Is(err, ErrNotAdmin) {
+			t.Errorf("%s = %v", name, err)
+		}
+	}
+	if got := count(); got != 1 {
+		t.Fatalf("%d events after refused views", got)
 	}
 }

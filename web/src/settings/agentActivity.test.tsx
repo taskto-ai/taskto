@@ -89,7 +89,7 @@ afterEach(async () => {
 })
 
 const open = () => render(<SettingsPage me={me} workspace={admin} tab="agent-activity" />)
-const route = (body: AgentActivity = report) => ({ 'GET /api/workspaces/1/agent-activity': { body } })
+const route = (body: AgentActivity = report) => ({ 'POST /api/workspaces/1/agent-activity/view': { body } })
 
 test('an admin sees each member by name with their counts, and refusals by rule', async () => {
   const calls = fakeFetch(route())
@@ -113,7 +113,9 @@ test('an admin sees each member by name with their counts, and refusals by rule'
   expect(refused.getByText('The model wasn’t on the list')).toBeTruthy()
   const tools = within(screen.getByRole('table', { name: 'Tools used' }))
   expect(tools.getByText('read_doc').closest('tr')?.textContent).toContain('8')
-  expect(calls[0].path).toMatch(/^\/api\/workspaces\/1\/agent-activity\?from=\d{4}-\d{2}-\d{2}$/)
+  expect(calls[0].method).toBe('POST')
+  expect(calls[0].path).toBe('/api/workspaces/1/agent-activity/view')
+  expect(calls[0].body).toEqual({ from: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
 })
 
 test('approvals are counted by member and kind of tool, and the unavailable ones are said in plain words', async () => {
@@ -200,12 +202,12 @@ test('another period asks the server again with another start day', async () => 
   await screen.findByRole('table', { name: 'Members' })
   fireEvent.change(screen.getByRole('combobox', { name: 'Period' }), { target: { value: '7' } })
   await waitFor(() => expect(calls.length).toBe(2))
-  expect(calls[1].path).not.toBe(calls[0].path)
-  expect(calls[1].path).toMatch(/\?from=\d{4}-\d{2}-\d{2}$/)
+  expect(calls[1].body).not.toEqual(calls[0].body)
+  expect(calls[1].body).toEqual({ from: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) })
 })
 
 test('a failed read is shown as a message', async () => {
-  fakeFetch({ 'GET /api/workspaces/1/agent-activity': { status: 500, body: { error: 'x', code: 'internal' } } })
+  fakeFetch({ 'POST /api/workspaces/1/agent-activity/view': { status: 500, body: { error: 'x', code: 'internal' } } })
   open()
   await waitFor(() =>
     expect(screen.getAllByRole('alert').length + document.querySelectorAll('.ui-notice').length).toBeGreaterThan(0),

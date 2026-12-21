@@ -9,7 +9,7 @@ import (
 
 func TestTheReplyListsAreNeverNil(t *testing.T) {
 	w := newWorld(t)
-	empty, err := w.svc.Report(context.Background(), w.ws, w.ann, "2026-12-01", "2026-12-18")
+	empty, err := w.svc.View(context.Background(), w.ws, w.ann, "2026-12-01", "2026-12-18")
 	if err != nil {
 		t.Fatal(err)
 	}
