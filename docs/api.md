@@ -689,6 +689,8 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `budget_cap_invalid` | 400 | A cap isn't plain decimal text from `0` to `1000000` with at most 6 decimals. |
 | `budget_member_unknown` | 404 | A cap names a person who isn't a member of the workspace. |
 | `usage_range_invalid` | 400 | `from` and `to` of an estimate aren't months (`YYYY-MM`), `from` is after `to`, or they are more than 13 months apart. |
+| `adoption_settings_invalid` | 400 | The smallest group size isn't a whole number from 3 to 1000, the minutes per turn aren't `null` or a whole number from 1 to 240, or a field of the body is missing. |
+| `adoption_settings_changed` | 409 | The `version` sent isn't the settings' current one; the reply carries `current`. |
 | `usage_invoice_range` | 400 | `from` and `to` of the invoice report aren't months (`YYYY-MM`), `from` is after `to`, they are more than 12 months apart, or one is in the future or older than the usage that is kept (400 days). |
 | `usage_invoice_month` | 400 | The month of an invoice isn't `YYYY-MM`, is in the future or is older than the usage that is kept. |
 | `usage_invoice_engine` | 400 | The engine of an invoice is empty, longer than 64 characters, has a line break or has spaces around it. |
@@ -8825,6 +8827,34 @@ without the amount or the engine ([audit log](audit.md)); a refused request reco
 
 Removes the invoice and answers `204`; `404 usage_invoice_not_found` when there is none (nothing is
 recorded then). Audited the same way, with `cleared` set.
+
+## Adoption settings
+
+A workspace has two settings for the [adoption report](adoption.md): the smallest group the report shows as a
+number and the minutes one agent turn is taken to save. Both routes are for the workspace's admins, with a browser
+session (not an access token): `403 admin_only` for a member, `403 token_refused` for an access token, `404
+workspace_not_found` for someone outside the workspace. Replies are never cached. Nothing reads the settings yet.
+
+### `GET /api/workspaces/{workspace}/adoption/settings`
+
+```json
+{"min_group_size": 5, "minutes_per_turn": null, "version": 0}
+```
+
+A workspace that never saved them has the defaults, `5` and no minutes, at `version` `0`; a read writes nothing.
+`minutes_per_turn` is `null` until an admin chooses a value.
+
+### `PUT /api/workspaces/{workspace}/adoption/settings`
+
+Body `{"min_group_size": 8, "minutes_per_turn": 6, "version": 0}`, all three required: the whole setting is replaced,
+`minutes_per_turn: null` unsets the minutes, and `version` is the one read. `min_group_size` is a whole number from
+`3` to `1000` (never below `3`, which no setting can lower) and `minutes_per_turn` is `null` or a whole number from
+`1` to `240`; anything else is `400 adoption_settings_invalid` and nothing is saved. A `version` that is not the
+current one is `409 adoption_settings_changed` with `{"error", "code", "current"}`, the settings as they are now.
+It answers `200` with the saved settings and the next `version`. A request that changes nothing answers `200` with
+the current settings, keeps the version and records nothing. A change is audited as `adoption_settings_changed` in
+the same transaction, with the group size and whether minutes are set, never the minutes ([audit log](audit.md)); a
+refused request records nothing.
 
 ## Legal holds
 

@@ -6,6 +6,7 @@ import (
 	"reflect"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/adoption"
 	"taskto.ai/taskto/internal/agentactivity"
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentpolicy"
@@ -250,6 +251,8 @@ func Roots() []Root {
 		root[desk.DeskChanged]("DeskChanged"),
 		root[agentpolicy.Policy]("AgentPolicy"),
 		root[agentpolicy.Changed]("AgentPolicyChanged"),
+		root[adoption.Settings]("AdoptionSettings"),
+		root[adoption.SettingsChanged]("AdoptionSettingsChanged"),
 		root[agentpolicy.SpaceChoices]("AgentPolicySpaces"),
 		root[agentpolicy.GroupList]("AgentPolicyGroups"),
 		root[agentpolicy.GroupModels]("AgentPolicyGroup"),

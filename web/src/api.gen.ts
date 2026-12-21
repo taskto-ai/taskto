@@ -29,6 +29,18 @@ export type AdminRoutineList = {
   routines: AdminRoutine[]
 }
 
+export type AdoptionSettings = {
+  min_group_size: number
+  minutes_per_turn: number | null
+  version: number
+}
+
+export type AdoptionSettingsChanged = {
+  error: string
+  code: string
+  current: AdoptionSettings
+}
+
 export type AgentActivity = {
   from: string
   to: string
