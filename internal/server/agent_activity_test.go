@@ -126,6 +126,10 @@ func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testin
 		s.refused(s.alice.cookie, http.MethodPost, s.agentActivityPath(s.one), body, http.StatusBadRequest, "agent_activity_range")
 	}
 	s.refused(s.alice.cookie, http.MethodPost, s.agentActivityPath(s.one), map[string]any{"since": "2026-12-01"}, http.StatusBadRequest, "invalid_json")
+	path := s.agentActivityPath(s.one)
+	s.rawRefused(s.alice.cookie, http.MethodPost, path, "{", http.StatusBadRequest, "invalid_json")
+	s.rawRefused(s.alice.cookie, http.MethodPost, path, `{"from":"2026-12-01"} {}`, http.StatusBadRequest, "invalid_json")
+	s.rawRefused(s.alice.cookie, http.MethodPost, path, `{"from":"`+strings.Repeat("x", 2048)+`"}`, http.StatusBadRequest, "invalid_json")
 	if got := s.viewedEvents(); got != before {
 		t.Fatalf("%d audit events after refused ranges, %d before", got, before)
 	}
@@ -172,6 +176,17 @@ func TestOpeningTheAgentActivityRecordsOneEventWithTheNumberOfDaysOnly(t *testin
 	}
 	if got := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_activity_viewed' AND details = '{"days":30}'`); got != 1 {
 		t.Fatalf("the default range is not 30 days")
+	}
+	for _, raw := range []string{"", " \n"} {
+		if code, reply := s.rawBrowser(s.alice.cookie, http.MethodPost, s.agentActivityPath(s.one), raw); code != http.StatusOK || reply["to"] == nil {
+			t.Fatalf("an empty body %q = %d %v", raw, code, reply)
+		}
+	}
+	if got := s.viewedEvents(); got != 4 {
+		t.Fatalf("%d events after two empty-body views", got)
+	}
+	if got := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_activity_viewed' AND details = '{"days":30}'`); got != 3 {
+		t.Fatalf("%d default-range events after empty bodies", got)
 	}
 	code, list := s.browser(s.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/audit", s.one), nil)
 	if code != http.StatusOK || !strings.Contains(fmt.Sprint(list), "agent_activity_viewed") {

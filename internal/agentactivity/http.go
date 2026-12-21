@@ -1,8 +1,10 @@
 package agentactivity
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -51,11 +53,25 @@ func (s *Service) dayRange(req viewRequest) (from, to string, err error) {
 	return start.Format(dayFormat), end.Format(dayFormat), nil
 }
 
+func readViewRequest(w http.ResponseWriter, r *http.Request) (viewRequest, bool) {
+	var req viewRequest
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+		return req, false
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return req, true
+	}
+	r.Body = io.NopCloser(bytes.NewReader(raw))
+	return req, apierr.ReadJSON(w, r, &req, maxBody)
+}
+
 func (s *Service) handleView(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFrom(r.Context())
 	m, _ := auth.MembershipFrom(r.Context())
-	var req viewRequest
-	if !apierr.ReadJSON(w, r, &req, maxBody) {
+	req, ok := readViewRequest(w, r)
+	if !ok {
 		return
 	}
 	from, to, err := s.dayRange(req)

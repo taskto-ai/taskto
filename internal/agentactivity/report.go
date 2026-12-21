@@ -112,15 +112,6 @@ func (b *builder) day(user int64, day string) *dayBuild {
 	return d
 }
 
-func (s *Service) Report(ctx context.Context, workspace, admin int64, from, to string) (Report, error) {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return Report{}, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	return s.read(ctx, tx, workspace, admin, from, to)
-}
-
 func (s *Service) View(ctx context.Context, workspace, admin int64, from, to string) (Report, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

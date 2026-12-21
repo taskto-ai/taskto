@@ -410,7 +410,9 @@ The code makes the details narrow, so a future change can't leak by accident:
 
 An admin's open of the members' daily agent activity ([api.md](api.md#agent-activity)) is an
 `agent_activity_viewed` event with the number of days of the range and nothing else, so the log shows who looked and
-for how long a period, never at whom or at what. The view is a `POST` for that reason: a `GET` writes nothing.
+for how long a period, never at whom or at what. The view is a `POST` for that reason: a `GET` writes nothing. Like
+other events these follow the workspace's audit retention ([Retention](#retention)), so a shorter window or server
+retention also removes them: the log shows who looked only for as long as it keeps its events.
 
 ## Retention
 

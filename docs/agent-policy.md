@@ -626,6 +626,8 @@ Admins can read what the agents of each member did, per day, through `POST
 /api/workspaces/{workspace}/agent-activity/view` ([api.md](api.md#agent-activity)), by the member's name; each open
 is [audited](audit.md) as `agent_activity_viewed` with the number of days of the range and nothing else, in the
 transaction that reads the figures, so a read that failed leaves no event and an event is never left without its read.
+The event follows the workspace's [audit retention](audit.md#retention) like any other, so a shorter window also
+removes it. The request's body is optional: an empty one is the last 30 days.
 It is built
 from four things the server keeps and nothing else:
 

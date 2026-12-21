@@ -9368,9 +9368,9 @@ nothing.
 
 ### `POST /api/workspaces/{workspace}/agent-activity/view`
 
-Body: `{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` (UTC days, both inclusive), either or both left out, or `{}`. Without
-them the range is the last 30 days ending today; with only `to`, the 30 days ending then; with only `from`, from then
-until today. A field other than these two is `400 invalid_json`. Each accepted request reads the figures and records
+Body: `{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` (UTC days, both inclusive), either or both left out, `{}`, or no body
+at all (an empty one is no range given). Without them the range is the last 30 days ending today; with only `to`, the 30 days ending then; with only `from`, from then
+until today. A field other than these two, a body that is not one JSON object and a body over 1 KiB are `400 invalid_json`. Each accepted request reads the figures and records
 one `agent_activity_viewed` event in the same transaction, with the number of days of the range as its only detail
 (never the dates, a member or a figure); a refused request (not an admin, an access token, a stranger, a bad range or
 body) records nothing. The web app asks once for each period it shows and again when the admin refreshes. The range is at most

@@ -87,7 +87,7 @@ func (w *world) funded(user any, workspace int64, day, source, engine, funding s
 
 func (w *world) report(from, to string) Report {
 	w.t.Helper()
-	r, err := w.svc.Report(context.Background(), w.ws, w.ann, from, to)
+	r, err := w.svc.View(context.Background(), w.ws, w.ann, from, to)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -391,12 +391,12 @@ func TestOnlyAnAdminOfTheWorkspaceReadsAReport(t *testing.T) {
 		"no user":               {w.ws, 0},
 		"an admin of the other": {w.other, w.ann},
 	} {
-		if _, err := w.svc.Report(ctx, c.ws, c.user, "2026-12-01", "2026-12-18"); !errors.Is(err, ErrNotAdmin) {
+		if _, err := w.svc.View(ctx, c.ws, c.user, "2026-12-01", "2026-12-18"); !errors.Is(err, ErrNotAdmin) {
 			t.Errorf("%s = %v", name, err)
 		}
 	}
 	w.exec(`UPDATE users SET disabled_at = '2026-12-01T00:00:00.000Z' WHERE id = ?`, w.ann)
-	if _, err := w.svc.Report(ctx, w.ws, w.ann, "2026-12-01", "2026-12-18"); !errors.Is(err, ErrNotAdmin) {
+	if _, err := w.svc.View(ctx, w.ws, w.ann, "2026-12-01", "2026-12-18"); !errors.Is(err, ErrNotAdmin) {
 		t.Errorf("a disabled admin = %v", err)
 	}
 }
@@ -473,14 +473,14 @@ func TestTheReplyHoldsOnlyMetadataFields(t *testing.T) {
 	}
 }
 
-func TestAViewRecordsOneEventWithTheNumberOfDaysAndAReadOnlyReportRecordsNone(t *testing.T) {
+func TestAViewRecordsOneEventWithTheNumberOfDaysAndARefusedViewRecordsNone(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	count := func() int64 {
 		return w.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_activity_viewed'`)
 	}
-	if _, err := w.svc.Report(ctx, w.ws, w.ann, "2026-12-01", "2026-12-18"); err != nil || count() != 0 {
-		t.Fatalf("a report recorded %d events: %v", count(), err)
+	if count() != 0 {
+		t.Fatalf("%d events before any view", count())
 	}
 	if _, err := w.svc.View(ctx, w.ws, w.ann, "2026-12-01", "2026-12-18"); err != nil {
 		t.Fatal(err)
