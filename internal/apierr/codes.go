@@ -708,6 +708,7 @@ const (
 
 	CodeAdoptionSettingsChanged Code = "adoption_settings_changed"
 	CodeAdoptionSettingsInvalid Code = "adoption_settings_invalid"
+	CodeAdoptionRange           Code = "adoption_range"
 
 	CodeAgentPolicyChanged Code = "agent_policy_changed"
 	CodeAgentPolicyInvalid Code = "agent_policy_invalid"

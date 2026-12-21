@@ -70,7 +70,7 @@
       "privacy": "Os membros são avisados, nas próprias configurações de IA e voz, de que quem administra vê essas contagens e nunca as conversas, os pedidos nem as respostas.",
       "notice": {
         "title": "O que as pessoas administradoras do seu espaço de trabalho veem",
-        "body": "Quem administra este espaço de trabalho vê, por dia, quantas respostas os seus agentes deram, quantos tokens usaram, quantas vezes chamaram ferramentas e quantas chamadas os limites de agentes do espaço de trabalho recusaram e quantas vezes um agente pediu a sua aprovação para um tipo de ferramenta. Nunca vê as suas conversas, os seus pedidos nem as respostas."
+        "body": "Quem administra este espaço de trabalho vê, por dia, quantas respostas os seus agentes deram, quantos tokens usaram, quantas vezes chamaram ferramentas e quantas chamadas os limites de agentes do espaço de trabalho recusaram e quantas vezes um agente pediu a sua aprovação para um tipo de ferramenta. Nunca vê as suas conversas, os seus pedidos nem as respostas. Também vê totais do espaço de trabalho e de cada grupo do diretório com ao menos o tamanho mínimo, nunca de uma pessoa aqui: quantas pessoas há e quantas usaram o agente, quantas respostas e tokens isso gastou, uma estimativa do tempo que poupou e quantas conversas, apps e cartões foram criados, se o agente ou uma pessoa os criou e como cada conversa começou."
       }
     }
   }
