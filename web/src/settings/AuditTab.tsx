@@ -9,6 +9,7 @@ import { Input } from '../ui/Input'
 import { Panel } from '../ui/Panel'
 import { Select } from '../ui/Select'
 import { Table } from '../ui/Table'
+import { AuditRetention } from './AuditRetention'
 import { Alert, FormActions, Loading, SettingsTab, useAction } from './parts'
 
 export const AUDIT_ACTIONS = [
@@ -415,6 +416,7 @@ export function AuditTab({ workspace }: { workspace: number }) {
 
   return (
     <SettingsTab title={t('settings.audit.title')} help={t('settings.help.audit')}>
+      <AuditRetention workspace={workspace} />
       <Panel plain>
         <details
           className="settings-audit-filters"

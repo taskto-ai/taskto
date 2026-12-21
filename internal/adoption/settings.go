@@ -9,8 +9,6 @@ import (
 )
 
 const (
-	DefaultMinGroup   = 5
-	MinGroupFloor     = 3
 	MaxMinGroup       = 1000
 	MinMinutesPerTurn = 1
 	MaxMinutesPerTurn = 240
