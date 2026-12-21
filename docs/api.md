@@ -11753,3 +11753,20 @@ copy and accepts older clients that omit the revision. The reply is 201 with the
 For `scope: "folder"`, send `space_id`, `revision` and `folder` (relative path or
 an empty string for the root). This creates a document in a writable space and no
 activation. Existing documents, hidden paths and attachment paths are refused.
+
+## Starter packs
+
+The routes that list, preview and apply a [starter pack](starter-packs.md) are not mounted yet. What exists
+is the read-only preview in `internal/starterpacks` and the shape of its reply, `StarterPackPlan`: the pack's `pack_id`,
+`pack_version`, `locale`, `name` and `description` in that language, and `items`, one per space, board, glossary
+(`<space key>:glossary`), app and skill of the pack, in the pack's order. An item has its `key`, `kind`
+(`space`, `board`, `glossary`, `skill`, `app`), `parent` (the key of its space), its text in the chosen language
+(`name`, `title`, `description`, `body`, and `template` with `template_version` for an app), its `state`
+(`create`, `applied`, `removed`, `not_selected`, `name_in_use`, `skipped_exists`, `refused`), a `reason` when it is refused
+(`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `needs_item`), `selected`, `needs` (the keys it
+depends on) and `missing` (the ones of them that are neither selected nor applied).
+
+A preview is for a workspace admin only (`403 admin_only` for anyone else, checked again in the preview's snapshot) and writes
+nothing: no row, no file and no audit event. Its errors are `starter_pack_not_found` (`404`) for an id the server doesn't bundle,
+`starter_pack_locale` (`400`) for a language other than `en` and `pt-BR`, and `starter_pack_item` (`400`) for a selected key that is not an
+item of the pack.
