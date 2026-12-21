@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 
 	"taskto.ai/taskto/internal/adoption"
@@ -20,6 +21,7 @@ func adoptionRoutes(mux *http.ServeMux, accounts *auth.Service, svc *adoption.Se
 	mux.Handle("GET "+path, accounts.RequireAdmin(adoptionGetSettings(svc)))
 	mux.Handle("PUT "+path, accounts.RequireAdmin(adoptionPutSettings(svc)))
 	mux.Handle("POST /api/workspaces/{workspace}/adoption/report", accounts.RequireAdmin(adoptionPostReport(svc)))
+	mux.Handle("POST /api/workspaces/{workspace}/adoption/report/export", accounts.RequireAdmin(adoptionPostExport(svc)))
 }
 
 func readAdoptionRange(w http.ResponseWriter, r *http.Request) (adoption.RangeInput, bool) {
@@ -50,6 +52,27 @@ func adoptionPostReport(svc *adoption.Service) http.Handler {
 			return
 		}
 		writeAdoptionJSON(w, http.StatusOK, out)
+	})
+}
+
+func adoptionPostExport(svc *adoption.Service) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in adoption.ExportInput
+		if !apierr.ReadJSON(w, r, &in, adoptionSettingsBody) {
+			return
+		}
+		u, _ := auth.UserFrom(r.Context())
+		m, _ := auth.MembershipFrom(r.Context())
+		file, err := svc.Export(r.Context(), m.WorkspaceID, u.ID, in)
+		if err != nil {
+			adoptionFail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", file.ContentType)
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(file.Body)
 	})
 }
 
@@ -97,6 +120,8 @@ func adoptionFail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, adoption.ErrRange):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeAdoptionRange, err.Error(),
 			apierr.Params{"max": adoption.MaxRangeDays, "retention": adoption.RetentionDays})
+	case errors.Is(err, adoption.ErrFormat):
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeAdoptionExportFormat, err.Error())
 	case errors.Is(err, adoption.ErrInvalid):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeAdoptionSettingsInvalid, err.Error())
 	case errors.As(err, &changed):

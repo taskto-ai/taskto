@@ -322,6 +322,7 @@ var schemas = map[string]map[string]kind{
 
 	AdoptionSettingsChanged: {"min_group_size": number, "minutes_per_turn_set": boolean},
 	AdoptionReportViewed:    {"days": number},
+	AdoptionReportExported:  {"format": oneOf("json", "csv"), "days": number},
 
 	LegalHoldPlaced:   {"kind": legalHoldKinds},
 	LegalHoldReleased: {"kind": legalHoldKinds, "audit_events": number, "deleted_records": number, "history_rows": number},

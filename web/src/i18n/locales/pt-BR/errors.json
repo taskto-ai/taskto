@@ -138,6 +138,7 @@
     "agent_policy_changed": "Alguém alterou a política de agentes desde que você a abriu: revise a política atual e tente de novo.",
     "adoption_settings_changed": "Alguém alterou as configurações de adoção desde que você as abriu: revise os valores atuais e tente de novo.",
     "adoption_range": "Escolha dias com o primeiro não depois do último, cobrindo no máximo {max} dias e nenhum anterior aos últimos {retention}.",
+    "adoption_export_format": "Escolha JSON ou CSV para o download.",
     "adoption_settings_invalid": "O menor grupo exibido tem de 3 a 1.000 pessoas, e os minutos economizados por interação ficam vazios ou de 1 a 240.",
     "agent_policy_invalid": "Não foi possível salvar esta política de agentes: {reason}.",
     "agent_policy_invalid_reason": {

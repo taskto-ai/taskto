@@ -1,15 +1,20 @@
 import { useState } from 'react'
 import {
+  type AdoptionExportFormat,
   type AdoptionFigure,
   type AdoptionFigures,
   type AdoptionOverviewGroup,
   type AdoptionReport,
+  adoptionExportPath,
   adoptionReportPath,
   api,
+  apiBytesResponse,
+  errorText,
 } from '../api'
 import { useClock } from '../clock'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
+import { useMounted } from '../mounted'
 import { Link, routePath } from '../router'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -38,27 +43,71 @@ function useFigureText(minGroup: number) {
   }
 }
 
+function savedName(disposition: string | null, format: AdoptionExportFormat): string {
+  return /filename="?([\w.-]+)"?/.exec(disposition ?? '')?.[1] ?? `adoption-report.${format}`
+}
+
 export function AdoptionTab({ workspace }: { workspace: number }) {
   const t = useT()
   const clock = useClock()
+  const mounted = useMounted()
   const [range, setRange] = useState<(typeof RANGES)[number]>(30)
-  const report = useLoad(() => {
-    if (range === DEFAULT_RANGE) return api<AdoptionReport>(adoptionReportPath(workspace), { method: 'POST' })
-    const from = new Date(clock.now() - (range - 1) * DAY).toISOString().slice(0, 10)
-    return api<AdoptionReport>(adoptionReportPath(workspace), { method: 'POST', body: { from } })
-  }, [workspace, range])
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState<string | null>(null)
+  const rangeBody = () =>
+    range === DEFAULT_RANGE ? undefined : { from: new Date(clock.now() - (range - 1) * DAY).toISOString().slice(0, 10) }
+  const report = useLoad(
+    () => api<AdoptionReport>(adoptionReportPath(workspace), { method: 'POST', body: rangeBody() }),
+    [workspace, range],
+  )
   const data = report.error ? undefined : report.data
+  const download = async (format: AdoptionExportFormat) => {
+    setExporting(true)
+    setExportError(null)
+    try {
+      const res = await apiBytesResponse(adoptionExportPath(workspace), {
+        method: 'POST',
+        body: { ...rangeBody(), format },
+      })
+      const blob = await res.blob()
+      if (!mounted.current) return
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = savedName(res.headers.get('Content-Disposition'), format)
+      document.body.append(link)
+      try {
+        link.click()
+      } finally {
+        link.remove()
+        window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      }
+    } catch (e) {
+      if (mounted.current) setExportError(errorText(e))
+    } finally {
+      if (mounted.current) setExporting(false)
+    }
+  }
   return (
     <SettingsTab
       title={t('settings.tabs.adoption')}
       help={t('settings.adoption.help')}
       actions={
-        <Button disabled={report.loading} onClick={report.reload}>
-          {t('settings.adoption.refresh')}
-        </Button>
+        <>
+          <Button disabled={report.loading} onClick={report.reload}>
+            {t('settings.adoption.refresh')}
+          </Button>
+          <Button disabled={exporting} onClick={() => void download('csv')}>
+            {t('settings.adoption.export.csv')}
+          </Button>
+          <Button disabled={exporting} onClick={() => void download('json')}>
+            {t('settings.adoption.export.json')}
+          </Button>
+        </>
       }
     >
       <Alert error={report.error} />
+      <Alert error={exportError} />
       <Field label={t('settings.adoption.range.label')} className="adoption-range">
         <Select value={String(range)} onChange={(e) => setRange(Number(e.target.value) as (typeof RANGES)[number])}>
           {RANGES.map((days) => (
@@ -68,6 +117,7 @@ export function AdoptionTab({ workspace }: { workspace: number }) {
           ))}
         </Select>
       </Field>
+      <p className="settings-muted">{t('settings.adoption.export.help')}</p>
       <div aria-busy={report.loading === true}>
         {data === undefined && !report.error && <Loading lines={4} />}
         {data && <Report report={data} workspace={workspace} />}

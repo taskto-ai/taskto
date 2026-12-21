@@ -228,9 +228,9 @@ The report writes no figure. It reads what the server already keeps, so it adds 
 - The two settings (`adoption_settings`: two numbers, no person) go with the workspace.
 - Each view of the report is an audit event and follows the audit log's retention ([audit log](audit.md#retention)).
 
-Nothing leaves the server: the report is not sent to the project, to a provider, by email or by a notification, and
-there is no export in this version. A person who copies the figures from the screen or the API reply is outside the
-product.
+Nothing leaves the server: the report is not sent to the project, to a provider, by email or by a notification. An
+admin can [download it](#the-download) and a person who copies the figures from the screen, the API reply or the
+downloaded file is outside the product.
 
 ## Reading an estimate
 
@@ -317,6 +317,35 @@ defaults the range to the last 30 days.
 
 A figure is `{status, value}` with `status` one of `shown` (a number in `value`), `suppressed` or
 `unreported` (token figures only), and `value` `null` otherwise.
+
+## The download
+
+An admin can take the report off the page as a file: `POST /api/workspaces/{workspace}/adoption/report/export`
+([API](api.md#post-apiworkspacesworkspaceadoptionreportexport)), for the same period the page shows, as JSON or CSV. It is for the same people
+as the report (the workspace's admins, with a browser session) and shows exactly what the page shows, because it is
+the same reader: `Service.Export` reads the admin role, the settings, `Usage` and `Created` through the same
+`overviewIn` that `View` uses, in the one write transaction that then records the event, so the file and the audit row
+are both made or neither. There is no second copy of the small-group rule and no figure the page does not show.
+
+- **JSON** is the report's own reply (the `Overview`), indented. A figure that is not shown keeps `status` `suppressed`
+  or `unreported` and `value` `null`.
+- **CSV** is one row per figure, with a header row of closed names: `from`, `to`, `scope` (`report`, `workspace` or
+  `group`), `position` (a group's index in the report, empty otherwise), `group` (the name of a shown group, empty
+  otherwise), `metric` (a closed list: `min_group`, `members`, `agent_users`, `turns`, `input_tokens`, `output_tokens`,
+  `estimate_minutes`, `estimate_minutes_per_turn`, `apps_total`, `apps_by_agent`, `apps_by_person`, `cards_total`,
+  `cards_by_agent`, `cards_by_person`, `conversations_total`, `conversations_manual`, `conversations_app`,
+  `conversations_routine`; `workspace` and `group` for a whole workspace or group that is suppressed), `status`,
+  `value`, `basis` and `at_least`. A figure that is not shown has the text `suppressed` (or `unreported`, for a token
+  count an engine did not say) in `value`, never an empty cell and never `0`; a suppressed group is one row with no
+  name. An estimate is two rows with `basis` `estimate`, and `at_least` says whether it stopped at the largest number.
+  A group's name is written as text: a name that starts with `=`, `+`, `-`, `@`, a tab or a carriage return (after any
+  spaces) gets a leading `'`, so a spreadsheet never reads it as a formula.
+- The file's name is `adoption-report-<from>_<to>.<format>`: two days and the format, never a group's or the
+  workspace's name.
+
+Each download is recorded as `adoption_report_exported` with the `format` and the number of `days`, never a date, a
+figure or a group ([audit log](audit.md)); a refused request records nothing. A download is a copy outside the
+product, so it is an admin's decision to take and to keep.
 
 ## Scope and range
 

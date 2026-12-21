@@ -170,6 +170,7 @@ const (
 
 	AdoptionSettingsChanged = "adoption_settings_changed"
 	AdoptionReportViewed    = "adoption_report_viewed"
+	AdoptionReportExported  = "adoption_report_exported"
 
 	LegalHoldPlaced   = "legal_hold_placed"
 	LegalHoldReleased = "legal_hold_released"

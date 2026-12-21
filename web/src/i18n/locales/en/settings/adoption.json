@@ -3,6 +3,11 @@
     "adoption": {
       "help": "How many people use the agent and what they make, in numbers that name no one.",
       "refresh": "Refresh",
+      "export": {
+        "json": "Download JSON",
+        "csv": "Download CSV",
+        "help": "The file holds the figures on this page for this period, with the same “fewer than” rule, and no names except the shown groups’. Each download is recorded in the audit log."
+      },
       "never": "This page never shows names, conversations, prompts or replies, and has no figure for one person.",
       "fewer": "Fewer than {n}",
       "unreported": "Not reported",

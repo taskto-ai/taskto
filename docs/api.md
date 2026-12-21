@@ -692,6 +692,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `adoption_settings_invalid` | 400 | The smallest group size isn't a whole number from 3 to 1000, the minutes per turn aren't `null` or a whole number from 1 to 240, or a field of the body is missing. |
 | `adoption_settings_changed` | 409 | The `version` sent isn't the settings' current one; the reply carries `current`. |
 | `adoption_range` | 400 | `from` and `to` of the adoption report aren't UTC days (`YYYY-MM-DD`), `from` is after `to`, they cover more than 92 days, or `from` is before the last 400 days; the parameters are `max` (92) and `retention` (400). |
+| `adoption_export_format` | 400 | the adoption report's export was asked for with no `format`, or one that is not `json` or `csv`. |
 | `usage_invoice_range` | 400 | `from` and `to` of the invoice report aren't months (`YYYY-MM`), `from` is after `to`, they are more than 12 months apart, or one is in the future or older than the usage that is kept (400 days). |
 | `usage_invoice_month` | 400 | The month of an invoice isn't `YYYY-MM`, is in the future or is older than the usage that is kept. |
 | `usage_invoice_engine` | 400 | The engine of an invoice is empty, longer than 64 characters, has a line break or has spaces around it. |
@@ -9033,6 +9034,25 @@ conversations by group. The reply holds no user id, name, email, conversation id
 
 The view is audited as `adoption_report_viewed` with the number of days of the range and nothing else (never a date, a
 figure or a group); a refused request, including a bad range, records none.
+
+### `POST /api/workspaces/{workspace}/adoption/report/export`
+
+The same report as a file, [exactly what the page shows](adoption.md#the-download). Body
+`{"format": "json", "from": "2026-11-23", "to": "2026-12-21"}`: `format` is `json` or `csv` and required (anything else
+is `400 adoption_export_format`), `from` and `to` are as for the report, with the same range rules (`400 adoption_range`).
+For the workspace's admins, with a browser session (not an access token): `403 admin_only` for a member, `403
+token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
+
+It answers `200` with the file: `Content-Type` `application/json` or `text/csv; charset=utf-8`, `Content-Disposition:
+attachment; filename=adoption-report-<from>_<to>.<format>` (two days and the format, no group or workspace name),
+`Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. The JSON is the report's reply above. The CSV has the
+header `from,to,scope,position,group,metric,status,value,basis,at_least` and one row per figure; a figure that is not
+shown has the text `suppressed` (or `unreported`) in `value`, never an empty cell or `0`, and a group name that could be
+read as a spreadsheet formula starts with `'`.
+
+The admin role is read again in the one write transaction that reads the figures and records `adoption_report_exported`
+with the `format` and the number of `days`, never a date, a figure or a group; the event is recorded only when the file
+was made, and a refused request records none.
 
 ## Legal holds
 
