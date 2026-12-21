@@ -130,6 +130,31 @@ conversation total with its three origins) is also guarded against subtraction: 
 shown only when every part passes, and otherwise only the total is, so one hidden part is never
 the total minus the others, and parts are never shown without their total.
 
+## Time saved: an estimate, never a measurement
+
+When an admin has set the minutes per turn ([settings](#the-settings)), the figures of the workspace and of a
+shown group carry an `estimate`: the figure's turns times that number. It is labelled as an estimate in
+the reply (`basis` is always `estimate`, the one member of a closed list) and wherever the report is shown.
+
+- A **turn** is one answer of the agent to one message, counted once, from the usage table's `turns` of
+  source `cli` or `agent` (the agent users' turns above). It is not a task finished, a time measured or a
+  result checked.
+- The **minutes per turn** is the admin's own number. There is no default: with it unset the `estimate`
+  field is absent from the reply, not zero. Nothing measures how long anything took, and the product does not
+  say the estimate is true; it says what the admin's number gives.
+- The `estimate` holds `basis`, `minutes_per_turn` and `turns` (the numbers it came from) and `minutes`, in
+  whole minutes with integer arithmetic. If the product would pass the largest 64-bit number, `minutes` stops
+  there; the usage counters saturate the same way. `at_least` is `true` when either number saturated, so the
+  figure reads as "at least". The partial flags of the usage table are about token counts, which the estimate
+  does not use.
+- A figure whose turns are `suppressed` has no estimate, never a smaller one: the estimate is built only
+  where the turns are shown as a number, by the same decision, including the guards that look at the groups
+  together, so a hidden turn count can't be worked out from a shown estimate. The whole workspace under the
+  minimum has none either.
+- No field outside the `estimate` is named `saved`, `minutes` or `hours`, and nothing in the product ranks
+  or scores a person, a group or a team by an estimate: it is a figure about the workspace and its shown
+  groups, never about a person.
+
 ## Reply
 
 The reply holds counts, closed labels and a shown group's name, never a person: a test lists
@@ -141,7 +166,7 @@ emails and the name of a suppressed group.
 | `from`, `to` | the UTC days asked for |
 | `min_group` | the minimum used, never below 3 |
 | `suppressed` | `true` when the workspace has fewer than N members |
-| `workspace` | the figures, or `null` when suppressed |
+| `workspace` | the figures, or `null` when suppressed; with the minutes per turn set and the turns shown, an `estimate` (`basis`, `minutes_per_turn`, `turns`, `minutes`, `at_least`) beside them, otherwise no such field |
 | `groups[]` | `position` (an index into this report's list), `status` (`shown` or `suppressed`), `name` and `figures` (`null` when suppressed) |
 
 `Created` answers a `MadeReport` with `from`, `to`, `min_group` and `suppressed` as above, and:
