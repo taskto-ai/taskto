@@ -74,6 +74,7 @@
     "token_expiry_invalid": "A expiração precisa ser um momento no futuro.",
     "token_expiry_over_limit": "Este servidor limita por quanto tempo um token de acesso pode durar: escolha uma expiração dentro do limite de {max_days} dias.",
     "too_many_tokens": "Você pode ter no máximo {max} tokens de acesso em um espaço de trabalho: revogue um primeiro.",
+    "token_file_tools_off": "Este token de acesso não pode usar seus arquivos na nuvem: ative-os para ele em Configurações → Tokens de acesso.",
     "agent_profile_name_invalid": "Comece com uma letra minúscula. Use de 2 a 40 letras minúsculas, números ou hífens.",
     "agent_profile_name_taken": "Já existe um agente aqui com esse nome curto.",
     "agent_profile_title_length": "Insira um título de 1 a 100 caracteres em uma linha.",

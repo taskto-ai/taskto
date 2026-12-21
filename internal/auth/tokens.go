@@ -32,15 +32,18 @@ type Token struct {
 	LastUsedAt        *string         `json:"last_used_at"`
 	ReadConversations bool            `json:"read_conversations"`
 	AuditRead         bool            `json:"audit_read"`
+	FileTools         bool            `json:"file_tools"`
 	ScopeRevision     string          `json:"scope_revision"`
 }
 
 func TokenAgent(name string) string { return name + " (access token)" }
 
 var (
-	ErrTokenInvalid   = errors.New("the access token is unknown, revoked or expired")
-	errAuditReadAdmin = errors.New("only a workspace admin can make an access token with the audit:read scope")
-	errTooManyTokens  = fmt.Errorf("a member can have at most %d access tokens in a workspace: revoke one first", maxTokens)
+	ErrTokenInvalid      = errors.New("the access token is unknown, revoked or expired")
+	errAuditReadAdmin    = errors.New("only a workspace admin can make an access token with the audit:read scope")
+	errFileToolsPlain    = "only a plain access token can use the cloud file tools: an audit:read token or an assistant's token never has them"
+	errFileToolsNotPlain = errors.New(errFileToolsPlain)
+	errTooManyTokens     = fmt.Errorf("a member can have at most %d access tokens in a workspace: revoke one first", maxTokens)
 )
 
 const errTokensRefused = "access tokens can't be used here: this needs a login in the browser"
@@ -118,10 +121,10 @@ func (s *Service) LookupToken(ctx context.Context, raw string) (User, Token, err
 	var u User
 	var t Token
 	err := s.db.QueryRowContext(ctx, `
-		SELECT t.id, t.workspace_id, t.name, t.created_at, t.expires_at, t.last_used_at, t.read_conversations, t.audit_read, t.scope_revision, t.assistant, u.id, u.email, u.name
+		SELECT t.id, t.workspace_id, t.name, t.created_at, t.expires_at, t.last_used_at, t.read_conversations, t.audit_read, t.file_tools, t.scope_revision, t.assistant, u.id, u.email, u.name
 		`+liveToken+` AND t.token_hash = ?`,
 		append(s.liveTokenArgs(now), hashToken(raw))...).
-		Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.ReadConversations, &t.AuditRead, &t.ScopeRevision, &t.Assistant, &u.ID, &u.Email, &u.Name)
+		Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.ReadConversations, &t.AuditRead, &t.FileTools, &t.ScopeRevision, &t.Assistant, &u.ID, &u.Email, &u.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, Token{}, ErrTokenInvalid
 	}
@@ -221,6 +224,7 @@ func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		ExpiresAt         *string         `json:"expires_at"`
 		ReadConversations bool            `json:"read_conversations"`
 		AuditRead         bool            `json:"audit_read"`
+		FileTools         *bool           `json:"file_tools"`
 	}
 	if !readJSON(w, r, &req) || !req.Assistant.valid(w) {
 		return
@@ -228,6 +232,15 @@ func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 	if req.AuditRead && (req.ReadConversations || req.Assistant != nil) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "an audit:read token holds no other scope")
 		return
+	}
+	plain := !req.AuditRead && req.Assistant == nil
+	fileTools := plain
+	if req.FileTools != nil {
+		if *req.FileTools && !plain {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, errFileToolsPlain)
+			return
+		}
+		fileTools = *req.FileTools
 	}
 	name := strings.TrimSpace(req.Name)
 	if !validName(name) {
@@ -245,7 +258,7 @@ func (s *Service) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		e := stamp(at)
 		expires = &e
 	}
-	t, token, err := s.createToken(r.Context(), m.WorkspaceID, u.ID, name, expires, req.ReadConversations, req.AuditRead, req.Assistant)
+	t, token, err := s.createToken(r.Context(), m.WorkspaceID, u.ID, name, expires, tokenScopes{readConversations: req.ReadConversations, auditRead: req.AuditRead, fileTools: fileTools}, req.Assistant)
 	if err != nil {
 		tokenCreationError(w, r, err)
 		return
@@ -318,18 +331,24 @@ func (s *Service) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Service) createToken(ctx context.Context, workspaceID, userID int64, name string, expires *string, readConversations, auditRead bool, grant *AssistantGrant) (Token, string, error) {
-	secret, _ := newToken()
-	return s.issueToken(ctx, workspaceID, userID, name, expires, readConversations, auditRead, grant, AccessTokenPrefix+secret)
+type tokenScopes struct {
+	readConversations, auditRead, fileTools bool
 }
 
-func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, name string, expires *string, readConversations, auditRead bool, grant *AssistantGrant, token string) (Token, string, error) {
+func (s *Service) createToken(ctx context.Context, workspaceID, userID int64, name string, expires *string, scopes tokenScopes, grant *AssistantGrant) (Token, string, error) {
+	secret, _ := newToken()
+	return s.issueToken(ctx, workspaceID, userID, name, expires, scopes, grant, AccessTokenPrefix+secret)
+}
+
+func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, name string, expires *string, scopes tokenScopes, grant *AssistantGrant, token string) (Token, string, error) {
+	readConversations, auditRead := scopes.readConversations, scopes.auditRead
+	fileTools := scopes.fileTools && !auditRead && grant == nil
 	now := s.now()
 	if err := s.checkTokenExpiry(expires, now); err != nil {
 		return Token{}, "", err
 	}
 	t := Token{Assistant: grant, WorkspaceID: workspaceID, Name: name, CreatedAt: stamp(now), ExpiresAt: expires,
-		ReadConversations: readConversations, AuditRead: auditRead, ScopeRevision: newPublicID()}
+		ReadConversations: readConversations, AuditRead: auditRead, FileTools: fileTools, ScopeRevision: newPublicID()}
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		if err := grant.authorize(ctx, tx, workspaceID, userID); err != nil {
 			return err
@@ -356,8 +375,8 @@ func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, nam
 			return errTooManyTokens
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO access_tokens (user_id, workspace_id, name, token_hash, created_at, expires_at, read_conversations, audit_read, scope_revision, assistant)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, userID, workspaceID, name, hashToken(token), t.CreatedAt, expires, t.ReadConversations, t.AuditRead, t.ScopeRevision, grant)
+			INSERT INTO access_tokens (user_id, workspace_id, name, token_hash, created_at, expires_at, read_conversations, audit_read, file_tools, scope_revision, assistant)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, userID, workspaceID, name, hashToken(token), t.CreatedAt, expires, t.ReadConversations, t.AuditRead, t.FileTools, t.ScopeRevision, grant)
 		if err != nil {
 			return err
 		}
@@ -366,6 +385,7 @@ func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, nam
 		}
 		d := grant.details(readConversations)
 		d["expires"] = expires != nil
+		d["file_tools"] = fileTools
 		if auditRead {
 			d["audit_read"] = true
 		}
@@ -380,7 +400,7 @@ func (s *Service) issueToken(ctx context.Context, workspaceID, userID int64, nam
 
 func (s *Service) tokensOf(ctx context.Context, workspaceID, userID int64) ([]Token, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, workspace_id, name, created_at, expires_at, last_used_at, read_conversations, audit_read, scope_revision, assistant
+		SELECT id, workspace_id, name, created_at, expires_at, last_used_at, read_conversations, audit_read, file_tools, scope_revision, assistant
 		FROM access_tokens WHERE workspace_id = ? AND user_id = ? AND created_at > ? ORDER BY id`, workspaceID, userID, s.liveTokenArgs(s.now())[1])
 	if err != nil {
 		return nil, err
@@ -389,7 +409,7 @@ func (s *Service) tokensOf(ctx context.Context, workspaceID, userID int64) ([]To
 	all := []Token{}
 	for rows.Next() {
 		var t Token
-		if err := rows.Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.ReadConversations, &t.AuditRead, &t.ScopeRevision, &t.Assistant); err != nil {
+		if err := rows.Scan(&t.ID, &t.WorkspaceID, &t.Name, &t.CreatedAt, &t.ExpiresAt, &t.LastUsedAt, &t.ReadConversations, &t.AuditRead, &t.FileTools, &t.ScopeRevision, &t.Assistant); err != nil {
 			return nil, err
 		}
 		all = append(all, t)
@@ -408,6 +428,7 @@ func (s *Service) handleTokenScope(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Assistant         *AssistantGrant `json:"assistant"`
 		ReadConversations *bool           `json:"read_conversations"`
+		FileTools         *bool           `json:"file_tools"`
 		ScopeRevision     string          `json:"scope_revision"`
 	}
 	if !readJSON(w, r, &req) || !req.Assistant.valid(w) {
@@ -417,25 +438,47 @@ func (s *Service) handleTokenScope(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "read_conversations and scope_revision are required")
 		return
 	}
+	if req.Assistant != nil && req.FileTools != nil && *req.FileTools {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, errFileToolsPlain)
+		return
+	}
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		if err := req.Assistant.authorize(ctx, tx, m.WorkspaceID, u.ID); err != nil {
 			return err
 		}
-		var created string
-		var grant *AssistantGrant
-		err := tx.QueryRowContext(ctx, `
-			UPDATE access_tokens SET read_conversations = ?, scope_revision = ?, assistant=coalesce(?,assistant)
-			WHERE id = ? AND workspace_id = ? AND user_id = ? AND scope_revision = ? AND audit_read = 0
-			RETURNING created_at, assistant`, *req.ReadConversations, newPublicID(), req.Assistant, id, m.WorkspaceID, u.ID, req.ScopeRevision).Scan(&created, &grant)
+		var assistant bool
+		err := tx.QueryRowContext(ctx, `SELECT assistant IS NOT NULL FROM access_tokens
+			WHERE id = ? AND workspace_id = ? AND user_id = ? AND scope_revision = ? AND audit_read = 0`,
+			id, m.WorkspaceID, u.ID, req.ScopeRevision).Scan(&assistant)
 		if err != nil {
 			return err
 		}
+		if assistant && req.FileTools != nil && *req.FileTools {
+			return errFileToolsNotPlain
+		}
+		var created string
+		var grant *AssistantGrant
+		var fileTools bool
+		err = tx.QueryRowContext(ctx, `
+			UPDATE access_tokens SET read_conversations = ?, scope_revision = ?, assistant = coalesce(?, assistant),
+			  file_tools = CASE WHEN ? IS NULL AND assistant IS NULL THEN coalesce(?, file_tools) ELSE 0 END
+			WHERE id = ? AND workspace_id = ? AND user_id = ? AND scope_revision = ? AND audit_read = 0
+			RETURNING created_at, assistant, file_tools`, *req.ReadConversations, newPublicID(), req.Assistant, req.Assistant, req.FileTools,
+			id, m.WorkspaceID, u.ID, req.ScopeRevision).Scan(&created, &grant, &fileTools)
+		if err != nil {
+			return err
+		}
+		d := grant.details(*req.ReadConversations)
+		d["file_tools"] = fileTools
 		return audit.Record(ctx, tx, audit.Event{Workspace: m.WorkspaceID, Action: audit.AccessTokenScopeChanged,
-			TargetType: audit.TargetAccessToken, Target: id, TargetCreated: created,
-			Details: grant.details(*req.ReadConversations)})
+			TargetType: audit.TargetAccessToken, Target: id, TargetCreated: created, Details: d})
 	})
 	if errors.Is(err, errAssistantAdmin) {
 		apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, err.Error())
+		return
+	}
+	if errors.Is(err, errFileToolsNotPlain) {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, errFileToolsPlain)
 		return
 	}
 	if errors.Is(err, sql.ErrNoRows) {

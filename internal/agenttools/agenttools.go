@@ -306,6 +306,7 @@ type Caller struct {
 	OnComputer       bool
 	Computer         int64
 	CLI              bool
+	FileToolsOff     bool
 	Chat             bool
 	CLITurn          bool
 	Approved         bool
@@ -492,6 +493,9 @@ func (s *Service) Call(ctx context.Context, c Caller, name string, args json.Raw
 }
 
 func (s *Service) CallContent(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
+	if c.FileToolsOff && IsFileTool(name) {
+		return Content{}, fileToolsOffRefusal
+	}
 	class, needsApproval, err := s.admitTool(ctx, c, name)
 	if err != nil {
 		return Content{}, s.refusal(ctx, name, err)
@@ -511,6 +515,13 @@ func (s *Service) CallContent(ctx context.Context, c Caller, name string, args j
 		return Content{}, s.refusal(ctx, name, err)
 	}
 	return content, nil
+}
+
+var fileToolsOffRefusal = &Refusal{Status: http.StatusForbidden, Code: apierr.CodeTokenFileToolsOff,
+	Message: "this access token can't use the cloud file tools: its owner turned them off in Settings → Access tokens"}
+
+func IsFileTool(name string) bool {
+	return name == "list_file_sources" || conversations.IsFileSourceTool(name)
 }
 
 func (s *Service) dispatch(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {

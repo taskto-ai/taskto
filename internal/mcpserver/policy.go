@@ -26,7 +26,7 @@ func hideDenied(tools *agenttools.Service, resolve callerFunc) mcp.Middleware {
 			if c, err := resolve(ctx, listProbe, nil); err == nil {
 				if denied, err := tools.DeniedClasses(ctx, c.Workspace); err == nil {
 					for _, tool := range listed.Tools {
-						if !slices.Contains(denied, advertisedClass(tool)) {
+						if !slices.Contains(denied, advertisedClass(tool)) && (!c.FileToolsOff || !agenttools.IsFileTool(tool.Name)) {
 							kept = append(kept, tool)
 						}
 					}

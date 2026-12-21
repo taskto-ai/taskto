@@ -274,6 +274,7 @@
         "required": "Obrigatória",
         "read_conversations": "Ler conversas",
         "audit_read": "Permissão de auditoria",
+        "file_tools": "Ferramentas de arquivos na nuvem",
         "events": "Eventos exportados",
         "first_at": "Primeiro evento",
         "last_at": "Último evento",

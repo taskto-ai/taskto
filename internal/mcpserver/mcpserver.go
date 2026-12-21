@@ -200,7 +200,7 @@ func authenticated(accounts *auth.Service, next http.Handler) http.Handler {
 			writeError(w, http.StatusForbidden, "this workspace requires two-factor sign-in: the token's owner must turn it on first")
 			return
 		}
-		c := agenttools.Caller{Workspace: t.WorkspaceID, User: u.ID, Token: t.Name, CLI: r.Header.Get(ViaHeader) == ViaCLI}
+		c := agenttools.Caller{Workspace: t.WorkspaceID, User: u.ID, Token: t.Name, CLI: r.Header.Get(ViaHeader) == ViaCLI, FileToolsOff: !t.FileTools}
 		if t.Assistant == nil {
 			accounts.RecordTokenUse(r.Context(), u, &t, raw)
 		}

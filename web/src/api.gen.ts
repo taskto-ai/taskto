@@ -3351,6 +3351,7 @@ export type Token = {
   last_used_at: string | null
   read_conversations: boolean
   audit_read: boolean
+  file_tools: boolean
   scope_revision: string
 }
 
@@ -3364,6 +3365,7 @@ export type TokenCreated = {
   last_used_at: string | null
   read_conversations: boolean
   audit_read: boolean
+  file_tools: boolean
   scope_revision: string
   token: string
 }
