@@ -38,6 +38,7 @@ import sessionsMessages from './sessions.json'
 import sharedCliMessages from './sharedCli.json'
 import skillsMessages from './skills.json'
 import spacesMessages from './spaces.json'
+import starterPacksMessages from './starterPacks.json'
 import statusMessages from './status.json'
 import storageMessages from './storage.json'
 import switchingMessages from './switching.json'
@@ -88,6 +89,7 @@ export default merge(
   sharedCliMessages,
   skillsMessages,
   spacesMessages,
+  starterPacksMessages,
   statusMessages,
   storageMessages,
   switchingMessages,

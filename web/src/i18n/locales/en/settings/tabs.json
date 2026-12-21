@@ -45,7 +45,8 @@
       "adoption": "Adoption",
       "agentPolicySubtab": "Policy",
       "agentActivitySubtab": "Activity",
-      "budgets": "Spending limits"
+      "budgets": "Spending limits",
+      "starterPacks": "Starter packs"
     }
   }
 }

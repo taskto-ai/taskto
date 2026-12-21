@@ -45,6 +45,7 @@ const workspaceTabs = [
   'legal-holds',
   'routines',
   'export',
+  'starter-packs',
   'providers',
   'cli-accounts',
   'skills',
