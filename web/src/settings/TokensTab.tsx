@@ -88,6 +88,28 @@ export function TokensTab({
     tokens.reload()
   }
 
+  const changeFiles = async (token: Token, enabled: boolean) => {
+    if (enabled) {
+      const yes = await confirm({
+        title: t('settings.tokens.allowFilesQuestion', { name: token.name }),
+        description: t('settings.tokens.fileToolsHint'),
+        confirmLabel: t('settings.tokens.allowFiles'),
+      })
+      if (!yes) return
+    }
+    await action.run(() =>
+      api(`${base}/${token.id}`, {
+        method: 'PATCH',
+        body: {
+          read_conversations: token.read_conversations,
+          file_tools: enabled,
+          scope_revision: token.scope_revision,
+        },
+      }),
+    )
+    tokens.reload()
+  }
+
   const held = made !== null
   const createButton = (
     <Button variant="primary" icon="plus" disabled={held} onClick={() => setCreating('general')}>
@@ -200,6 +222,18 @@ export function TokensTab({
                         disabled={expired || action.busy || tokens.loading}
                         onChange={(event) => changeReads(token, event.target.checked)}
                       />
+                      {!token.assistant && (
+                        <Switch
+                          label={t('settings.tokens.fileTools')}
+                          aria-label={t('common.labelFor', {
+                            label: t('settings.tokens.fileTools'),
+                            name: token.name,
+                          })}
+                          checked={token.file_tools}
+                          disabled={expired || action.busy || tokens.loading}
+                          onChange={(event) => changeFiles(token, event.target.checked)}
+                        />
+                      )}
                       <Button
                         size="sm"
                         disabled={expired || action.busy || tokens.loading}
@@ -271,6 +305,8 @@ function CreateToken({
   const [days, setDays] = useState(String(maxDays === null ? 90 : Math.min(90, maxDays)))
   const [readConversations, setReadConversations] = useState(false)
   const [auditRead, setAuditRead] = useState(false)
+  const [fileTools, setFileTools] = useState(true)
+  const plain = !scoped && !auditRead
   const action = useAction()
   const t = useT()
   const formId = useId()
@@ -293,6 +329,7 @@ function CreateToken({
           assistant: scoped ? grant : undefined,
           read_conversations: readConversations || undefined,
           audit_read: auditRead || undefined,
+          file_tools: plain && !fileTools ? false : undefined,
         },
       })
     })
@@ -354,6 +391,17 @@ function CreateToken({
           onChange={(event) => setReadConversations(event.target.checked)}
         />
         <p className="settings-muted">{t('settings.tokens.readConversationsHint')}</p>
+        {!scoped && (
+          <>
+            <Switch
+              label={t('settings.tokens.fileTools')}
+              checked={plain && fileTools}
+              disabled={!plain}
+              onChange={(event) => setFileTools(event.target.checked)}
+            />
+            <p className="settings-muted">{t('settings.tokens.fileToolsHint')}</p>
+          </>
+        )}
         {admin && !scoped && (
           <>
             <Switch

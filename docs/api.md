@@ -1719,7 +1719,7 @@ The caller's tokens in the workspace, oldest first, expired ones included, witho
 tokens themselves:
 
 ```json
-{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…", "read_conversations": false, "audit_read": false, "scope_revision": "…"}]}
+{"tokens": [{"id": 3, "workspace_id": 1, "name": "laptop: Claude Code", "created_at": "…", "expires_at": null, "last_used_at": "…", "read_conversations": false, "audit_read": false, "file_tools": true, "scope_revision": "…"}]}
 ```
 
 `last_used_at` is updated at most once a minute; `null` if never used. The reply also has
@@ -1744,12 +1744,20 @@ too. With no cap, nothing changes.
 The optional boolean `audit_read` defaults to false. A token made with it has the `audit:read`
 scope: it may call [the audit export](#get-apiworkspacesworkspaceauditexport) of its workspace and nothing else (every other route,
 MCP included, answers `403 token_refused`), and it is only for an admin (`403 admin_only` to a
-member; `400 bad_request` together with `read_conversations` or `assistant`). Its scope can't be
+member; `400 bad_request` together with `read_conversations`, `assistant` or `"file_tools": true`). Its scope can't be
 changed afterwards, and it stops working while its owner is not an admin of the workspace.
 
 The optional boolean `read_conversations` defaults to false. When enabled it grants
 [conversation reads over MCP](mcp.md#conversation-reads) for the token owner's
 conversations in this workspace. The REST conversation and search routes still require a session.
+
+The optional boolean `file_tools` defaults to true, as tokens made before it existed have it, so
+an agent keeps what it could do. With it false the token has no
+[cloud file tools over MCP](mcp.md#cloud-file-tools) (`list_file_sources`, `search_files`,
+`read_file`): they aren't listed and a call is refused with `token_file_tools_off`. With it true they
+still use only the token owner's own connection. Only a plain token has them: an `audit:read` token
+or an `assistant` one is made with `false`, and `"file_tools": true` with either is `400 bad_request`.
+The creation's `access_token_created` event records `file_tools`.
 
 For a restricted MCP client include an `assistant` object on creation or scope change.
 For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false}`.
@@ -1766,6 +1774,12 @@ latest token list. Only the token owner can make this change. A successful updat
 returns `204` and replaces the revision. Refresh the list before the next change.
 A missing field returns `400`. A stale revision, a revoked token or a token outside
 the caller's account or workspace returns `404 token_not_found`.
+
+The optional boolean `file_tools` turns the token's [cloud file tools](mcp.md#cloud-file-tools) on
+or off; left out, it stays as it is. An assistant's token always has it false (`"file_tools": true`
+together with `assistant` is `400 bad_request`, and making a general token an assistant's turns it
+off). Each accepted change records `access_token_scope_changed` in the same transaction, with
+`read_conversations` and `file_tools` as they are after it; a refused change records nothing.
 
 ### `DELETE /api/workspaces/{workspace}/tokens/{token}`
 

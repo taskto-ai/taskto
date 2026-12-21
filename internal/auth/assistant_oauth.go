@@ -186,7 +186,7 @@ func (o *assistantOAuth) consent(decide bool) http.Handler {
 			user, _ := UserFrom(r.Context())
 			code, hash := newToken()
 			expires := stamp(o.s.now().Add(30 * 24 * time.Hour))
-			token, _, err := o.s.issueToken(r.Context(), m.WorkspaceID, user.ID, strings.TrimSpace(reg.Name), &expires, req.Read, false, req.Grant, o.bearer(code))
+			token, _, err := o.s.issueToken(r.Context(), m.WorkspaceID, user.ID, strings.TrimSpace(reg.Name), &expires, tokenScopes{readConversations: req.Read}, req.Grant, o.bearer(code))
 			if err != nil {
 				tokenCreationError(w, r, err)
 				return

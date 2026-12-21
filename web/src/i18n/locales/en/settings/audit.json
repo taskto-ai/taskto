@@ -273,6 +273,7 @@
         "required": "Required",
         "read_conversations": "Read conversations",
         "audit_read": "Audit log scope",
+        "file_tools": "Cloud file tools",
         "events": "Events exported",
         "first_at": "First event",
         "last_at": "Last event",

@@ -271,6 +271,7 @@ export const AUDIT_DETAILS = [
   'required',
   'read_conversations',
   'audit_read',
+  'file_tools',
   'events',
   'first_at',
   'last_at',

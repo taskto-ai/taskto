@@ -43,8 +43,21 @@ token stops working at the cap from its creation however it was made. `GET /api/
 was last used, and `DELETE /api/workspaces/1/tokens/{id}` revokes one at once. Leaving the
 workspace ends your tokens there. See [api.md](api.md#tokens).
 
-Workspace tokens, including existing tokens, can use the read-only Drive tools through the token
-owner's connected account wherever their current workspace access allows it. Revocation blocks new
+### Cloud file tools
+
+A token can use the read-only cloud file tools (`list_file_sources`, `search_files` and
+`read_file`, for Google Drive and Microsoft files) only through **its own owner's** connected
+account, wherever the owner's current workspace access allows it: never another member's or an
+admin's connection, even when the owner has none and a colleague has one. `list_file_sources`
+lists the owner's own connections, and `search_files` or `read_file` with an integration the owner
+hasn't connected is refused with `files_not_connected`.
+
+**Settings → Access tokens → Use my cloud files via MCP** is on by default, for new tokens and for
+tokens made before the option existed, so nothing an agent did before stops working. Turn it off,
+when you make the token or later, for a client that shouldn't see your cloud files: the three
+tools then leave `tools/list`, and a call to one is refused with `token_file_tools_off` without
+reaching the provider. The change applies from the client's next request. An `audit:read` token and
+an assistant's token never have these tools, whatever the switch says. Revocation blocks new
 requests. A request already authenticated can finish.
 
 ### Conversation reads
@@ -188,6 +201,8 @@ Changes are yours, marked with the token:
 - **Not your account.** A token can't log in, accept invites, manage members, spaces,
   provider accounts or search settings, use the REST conversation API, or make or revoke tokens:
   those routes answer `403` to a request carrying one ([api.md](api.md#access-tokens)).
+- **Your own cloud files only.** The cloud file tools use the token owner's own connection and
+  nobody else's, and the owner can turn them off for the token ([cloud file tools](#cloud-file-tools)).
 - **Not the audit scope.** A token made with the `audit:read` scope ([api.md](api.md#post-apiworkspacesworkspacetokens)) is for the audit export alone: `/mcp` refuses it with `403`, and it holds no tool access.
 - **Not from web pages.** `/mcp` refuses requests a browser marks as cross-origin, and
   never reads a cookie.

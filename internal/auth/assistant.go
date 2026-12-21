@@ -105,10 +105,10 @@ func (c AssistantClient) Check(ctx context.Context, tx *sql.Tx) error {
 	t := c.Token
 	var allowed bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 `+liveToken+`
- AND t.id=? AND t.workspace_id=? AND t.user_id=? AND t.scope_revision=? AND t.read_conversations=?
+ AND t.id=? AND t.workspace_id=? AND t.user_id=? AND t.scope_revision=? AND t.read_conversations=? AND t.file_tools=?
  AND t.assistant IS ? AND (coalesce(json_extract(t.assistant,'$.open'),'') <> 'automatic' OR EXISTS
  (SELECT 1 FROM memberships m WHERE m.workspace_id=t.workspace_id AND m.user_id=t.user_id AND m.role='admin')))`,
-		append(c.Accounts.liveTokenArgs(c.Accounts.now()), t.ID, t.WorkspaceID, c.User, t.ScopeRevision, t.ReadConversations, t.Assistant)...).Scan(&allowed)
+		append(c.Accounts.liveTokenArgs(c.Accounts.now()), t.ID, t.WorkspaceID, c.User, t.ScopeRevision, t.ReadConversations, t.FileTools, t.Assistant)...).Scan(&allowed)
 	if err != nil {
 		return err
 	}
