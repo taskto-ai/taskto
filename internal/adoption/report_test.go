@@ -510,6 +510,7 @@ func TestTheReplyHoldsOnlyCountsLabelsAndGroupNames(t *testing.T) {
 	allowed := []string{
 		"Report.From", "Report.To", "Report.MinGroup", "Report.Suppressed", "Report.Workspace", "Report.Groups",
 		"Figures.Members", "Figures.AgentUsers", "Figures.Turns", "Figures.InputTokens", "Figures.OutputTokens",
+		"Figures.Estimate", "Estimate.Basis", "Estimate.MinutesPerTurn", "Estimate.Turns", "Estimate.Minutes", "Estimate.AtLeast",
 		"Figure.Status", "Figure.Value",
 		"Group.Position", "Group.Status", "Group.Name", "Group.Figures",
 	}

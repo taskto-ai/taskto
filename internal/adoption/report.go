@@ -16,11 +16,12 @@ const (
 var ErrRange = errors.New("the dates must be days, the start not after the end, covering at most 92 days and none before the last 400")
 
 type Figures struct {
-	Members      Figure `json:"members"`
-	AgentUsers   Figure `json:"agent_users"`
-	Turns        Figure `json:"turns"`
-	InputTokens  Figure `json:"input_tokens"`
-	OutputTokens Figure `json:"output_tokens"`
+	Members      Figure    `json:"members"`
+	AgentUsers   Figure    `json:"agent_users"`
+	Turns        Figure    `json:"turns"`
+	InputTokens  Figure    `json:"input_tokens"`
+	OutputTokens Figure    `json:"output_tokens"`
+	Estimate     *Estimate `json:"estimate,omitempty"`
 }
 
 type Group struct {
@@ -86,6 +87,11 @@ func (s *Service) Usage(ctx context.Context, workspace int64, from, to string, m
 		report.Suppressed = true
 		return report, nil
 	}
+	settings, err := readSettings(ctx, tx, workspace)
+	if err != nil {
+		return Report{}, err
+	}
+	minutes := settings.MinutesPerTurn
 	agents, err := readAgentUsers(ctx, tx, workspace, from, to)
 	if err != nil {
 		return Report{}, err
@@ -95,7 +101,7 @@ func (s *Service) Usage(ctx context.Context, workspace int64, from, to string, m
 		return Report{}, err
 	}
 	whole := tallyOf(members, agents)
-	report.Workspace = figures(whole, true, SplitShown(whole.agents, whole.members, limit))
+	report.Workspace = figures(whole, true, SplitShown(whole.agents, whole.members, limit), minutes)
 	tallies := make([]tally, len(groups))
 	agentsShown := make([]bool, len(groups))
 	for i, g := range groups {
@@ -114,7 +120,7 @@ func (s *Service) Usage(ctx context.Context, workspace int64, from, to string, m
 	membersShown := membersShownOf(groups, whole.members, limit)
 	guardAtoms(members, groups, agents, whole, limit, membersShown, agentsShown)
 	for i, g := range groups {
-		report.Groups = append(report.Groups, groupOf(i+1, g, tallies[i], membersShown[i], agentsShown[i], limit))
+		report.Groups = append(report.Groups, groupOf(i+1, g, tallies[i], membersShown[i], agentsShown[i], limit, minutes))
 	}
 	return report, nil
 }
@@ -156,12 +162,12 @@ func membersShownOf(groups []directoryGroup, workspaceMembers, limit int64) []bo
 	return shown
 }
 
-func groupOf(position int, g directoryGroup, t tally, membersShown, agentsShown bool, limit int64) Group {
+func groupOf(position int, g directoryGroup, t tally, membersShown, agentsShown bool, limit int64, minutes *int64) Group {
 	if !GroupShown(t.members, limit) {
 		return Group{Position: position, Status: StatusSuppressed}
 	}
 	name := g.name
-	return Group{Position: position, Status: StatusShown, Name: &name, Figures: figures(t, membersShown, agentsShown)}
+	return Group{Position: position, Status: StatusShown, Name: &name, Figures: figures(t, membersShown, agentsShown, minutes)}
 }
 
 func strictSubset(inner, outer []int64) bool {
@@ -194,8 +200,9 @@ func differenceTally(outer, inner []int64, agents map[int64]*person) tally {
 	return tallyOf(rest, agents)
 }
 
-func figures(t tally, membersShown, agentsShown bool) *Figures {
+func figures(t tally, membersShown, agentsShown bool, minutes *int64) *Figures {
 	return &Figures{
+		Estimate:     estimateOf(agentsShown, t.turns, minutes),
 		Members:      gated(membersShown, t.members),
 		AgentUsers:   gated(agentsShown, t.agents),
 		Turns:        gated(agentsShown, t.turns),
