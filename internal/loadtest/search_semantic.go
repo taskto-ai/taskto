@@ -66,11 +66,17 @@ func (f *fakeEmbeddings) handle(w http.ResponseWriter, r *http.Request) {
 	f.requests.Add(1)
 	f.inputs.Add(int64(len(in.Input)))
 	data := make([]embedItem, len(in.Input))
+	held := false
 	for i, text := range in.Input {
 		if strings.Contains(text, searchSentinel) {
 			f.sentinels.Add(1)
 		}
+		held = held || strings.Contains(text, searchHold)
 		data[i] = embedItem{Index: i, Embedding: fakeVector(text)}
+	}
+	if held {
+		http.Error(w, "held", http.StatusServiceUnavailable)
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"data": data, "usage": map[string]int{"prompt_tokens": len(in.Input)}})
@@ -132,6 +138,7 @@ func (s *searchRun) semantic(ctx context.Context) {
 		s.semanticFailed(sem, reply.Code)
 		return
 	}
+	s.account = account.ID
 	settings := map[string]any{"embeddings": map[string]any{"account": account.ID, "model": searchModel}}
 	if reply := s.w.Admin.Do(ctx, "PUT", s.w.path("/search/settings"), settings, nil); !reply.OK() {
 		s.semanticFailed(sem, reply.Code)
@@ -173,7 +180,24 @@ func (s *searchRun) consent(ctx context.Context, sem *SearchSemantic, space int6
 		return false
 	}
 	sem.Consented++
+	s.consented = append(s.consented, space)
 	return true
+}
+
+func (s *searchRun) stopSemantic(ctx context.Context) {
+	if s.account == 0 || ctx.Err() != nil {
+		return
+	}
+	ok := true
+	for _, space := range s.consented {
+		path := s.w.path("/spaces/", space, "/search/embedding")
+		ok = s.w.Admin.Do(ctx, "PUT", path, map[string]any{"enabled": false}, nil).OK() && ok
+	}
+	ok = s.w.Admin.Do(ctx, "PUT", s.w.path("/search/settings"), map[string]any{"embeddings": nil}, nil).OK() && ok
+	ok = s.w.Admin.Do(ctx, "DELETE", s.w.path("/providers/", s.account), nil, nil).OK() && ok
+	if !ok {
+		s.fail("semantic_teardown_failed")
+	}
 }
 
 func (s *searchRun) closeSemantic() {
@@ -187,6 +211,10 @@ func (s *searchRun) closeFake() {
 	}
 	if sem.Status == "measured" {
 		sem.RSSAfterKiB = s.env.RSS()
+	}
+	sem.RSSMeasured = sem.RSSBeforeKiB > 0 && sem.RSSAfterKiB > 0
+	if !sem.RSSMeasured {
+		sem.RSSBeforeKiB, sem.RSSAfterKiB = 0, 0
 	}
 	sem.Requests, sem.Inputs = fake.requests.Load(), fake.inputs.Load()
 	if fake.sentinels.Load() > 0 {

@@ -30,6 +30,14 @@ const (
 	searchHybridQueries   = 40
 	searchModel           = "load-embed"
 	searchSentinel        = "lsnoconsentx"
+	searchHold            = "lsholdx"
+	searchFollowUp        = "term0x"
+	searchModeHybrid      = "hybrid"
+	searchNoticePending   = "pending"
+	searchFollowPages     = 2
+	searchPendingPolls    = 40
+	searchPendingEvery    = 250 * time.Millisecond
+	searchErrorPercent    = 1
 )
 
 var (
@@ -77,7 +85,10 @@ func (c SearchConfig) Validate() error {
 	if len(c.Rungs) == 0 {
 		return nil
 	}
-	if c.Spaces < 0 || c.Readable < 0 || c.CatchUp < 0 || c.CatchUp > 100_000 {
+	if c.Spaces < 0 || c.Readable < 0 {
+		return errors.New("-search: the spaces and the readable ones can't be negative")
+	}
+	if c.CatchUp < 0 || c.CatchUp > 100_000 {
 		return errors.New("-search-catchup: from 0 to 100000 commits")
 	}
 	if c.spaces()%c.readable() != 0 || c.spaces() < 2*c.readable() {
@@ -110,11 +121,14 @@ type SearchRung struct {
 	IndexBuildMS   int64         `json:"index_build_ms"`
 	CatchUpCommits int           `json:"catch_up_commits"`
 	CatchUpMS      int64         `json:"catch_up_ms"`
+	IndexSurplus   int           `json:"index_surplus"`
 	Levels         []LevelResult `json:"levels"`
 }
 
 type SearchAccess struct {
 	Queries        int64 `json:"queries"`
+	FailedQueries  int64 `json:"failed_queries"`
+	HybridReplies  int64 `json:"hybrid_replies"`
 	ResultsChecked int64 `json:"results_checked"`
 	Denied         int64 `json:"denied_queries"`
 	Controls       int64 `json:"control_queries"`
@@ -123,10 +137,14 @@ type SearchAccess struct {
 }
 
 type SearchRemoval struct {
-	Ran          bool `json:"ran"`
-	BeforeHits   int  `json:"before_hits"`
-	Leaks        int  `json:"leaks"`
-	ScopedStatus int  `json:"scoped_status"`
+	Ran            bool `json:"ran"`
+	BeforeHits     int  `json:"before_hits"`
+	FollowUpBefore int  `json:"follow_up_before"`
+	PendingBefore  int  `json:"pending_before"`
+	HybridAfter    int  `json:"hybrid_after"`
+	CheckErrors    int  `json:"check_errors"`
+	Leaks          int  `json:"leaks"`
+	ScopedStatus   int  `json:"scoped_status"`
 }
 
 type SearchSemantic struct {
@@ -137,8 +155,9 @@ type SearchSemantic struct {
 	Requests      int64  `json:"embedding_requests"`
 	Inputs        int64  `json:"embedding_inputs"`
 	CacheCapBytes int64  `json:"vector_cache_cap_bytes"`
-	RSSBeforeKiB  int64  `json:"rss_before_kib"`
-	RSSAfterKiB   int64  `json:"rss_after_kib"`
+	RSSMeasured   bool   `json:"rss_measured"`
+	RSSBeforeKiB  int64  `json:"rss_before_kib,omitempty"`
+	RSSAfterKiB   int64  `json:"rss_after_kib,omitempty"`
 }
 
 type SearchResult struct {
@@ -163,11 +182,22 @@ type searchPage struct {
 	Results []struct {
 		SpaceID int64 `json:"space_id"`
 	} `json:"results"`
-	NextOffset *int `json:"next_offset"`
+	Mode       string `json:"mode"`
+	NextOffset *int   `json:"next_offset"`
 	Notices    []struct {
 		Code  string `json:"code"`
 		Count int    `json:"count"`
 	} `json:"notices"`
+}
+
+func (p searchPage) pending() int {
+	n := 0
+	for _, notice := range p.Notices {
+		if notice.Code == searchNoticePending {
+			n += notice.Count
+		}
+	}
+	return n
 }
 
 func (p searchPage) fromSpace(id int64) int {
@@ -195,8 +225,13 @@ type searchRun struct {
 	baseline  int
 	failOnce  sync.Once
 	fake      *fakeEmbeddings
-	closeOnce sync.Once
-	tally     struct{ queries, checked, denied, controls, controlsFailed, violations atomic.Int64 }
+	account   int64
+	consented []int64
+	surplus   int
+
+	pendingPolls int
+	closeOnce    sync.Once
+	tally        struct{ queries, failed, hybrid, checked, denied, controls, controlsFailed, violations atomic.Int64 }
 }
 
 func (s *searchRun) fail(code string) {
@@ -272,7 +307,9 @@ func (s *searchRun) awaitIndexed(ctx context.Context, noPending bool) error {
 	deadline := time.Now().Add(searchIndexTimeout)
 	for {
 		st, err := s.state(ctx)
-		if err == nil && st.Documents >= s.baseline+int(s.written.Load()) && (!noPending || st.Pending == 0) {
+		expected := s.baseline + int(s.written.Load())
+		if err == nil && st.Documents >= expected && (!noPending || st.Pending == 0) {
+			s.surplus = st.Documents - expected
 			return nil
 		}
 		if time.Now().After(deadline) {
@@ -355,6 +392,33 @@ func (s *searchRun) query(ctx context.Context, c *Client, q string, post bool, o
 	return c.Do(ctx, "GET", path, nil, &page), page
 }
 
+func (s *searchRun) tallyPage(user int, page searchPage) {
+	for _, res := range page.Results {
+		s.tally.checked.Add(1)
+		if !s.allowed[user][res.SpaceID] {
+			s.tally.violations.Add(1)
+		}
+	}
+}
+
+func (s *searchRun) follow(ctx context.Context, user int, q string, post bool, page searchPage) {
+	for range searchFollowPages {
+		if page.NextOffset == nil {
+			return
+		}
+		reply, next := s.query(ctx, s.users[user].Client, q, post, *page.NextOffset)
+		if ctx.Err() != nil && reply.Status == 0 {
+			return
+		}
+		if !reply.OK() {
+			s.tally.failed.Add(1)
+			return
+		}
+		s.tallyPage(user, next)
+		page = next
+	}
+}
+
 func (s *searchRun) one(ctx context.Context, r *rand.Rand, user int) Op {
 	readable := s.cfg.readable()
 	kind, q := "search", searchWord(r)
@@ -376,14 +440,18 @@ func (s *searchRun) one(ctx context.Context, r *rand.Rand, user int) Op {
 		return Op{Kind: kind}
 	}
 	s.tally.queries.Add(1)
+	if !reply.OK() {
+		s.tally.failed.Add(1)
+	}
 	if denied {
 		s.tally.denied.Add(1)
 	}
-	for _, res := range page.Results {
-		s.tally.checked.Add(1)
-		if !s.allowed[user][res.SpaceID] {
-			s.tally.violations.Add(1)
-		}
+	if post && page.Mode == searchModeHybrid {
+		s.tally.hybrid.Add(1)
+	}
+	s.tallyPage(user, page)
+	if reply.OK() && r.IntN(4) == 0 {
+		s.follow(ctx, user, q, post, page)
 	}
 	if control {
 		s.tally.controls.Add(1)
@@ -468,8 +536,18 @@ func (s *searchRun) removeMidRun(ctx, levelCtx context.Context) {
 	rem := &s.result.Removal
 	c, space := s.removed.Client, s.spaces[0]
 	marker := spaceMarker(0)
+	hybrid := s.hybrid.Load()
+	if reply := s.w.putDoc(ctx, s.w.Admin, space, "load-search/control.md", controlDocument(hybrid)); !reply.OK() {
+		s.fail("removal_control_failed")
+		return
+	}
+	s.written.Add(1)
 	_, before := s.query(ctx, c, marker, false, 0)
 	rem.BeforeHits = before.fromSpace(space)
+	rem.FollowUpBefore = s.followUpHits(ctx, c, space)
+	if hybrid {
+		rem.PendingBefore = s.awaitPending(ctx, c)
+	}
 	if reply := s.w.Admin.Do(ctx, "DELETE", s.w.path("/spaces/", space, "/members/", s.removed.ID), nil, nil); !reply.OK() {
 		s.fail("removal_failed")
 		return
@@ -479,14 +557,18 @@ func (s *searchRun) removeMidRun(ctx, levelCtx context.Context) {
 		for page, offset := 0, 0; page < searchPagesChecked; page++ {
 			reply, got := s.query(ctx, c, q, post, offset)
 			if !reply.OK() {
+				rem.CheckErrors++
 				return
 			}
 			rem.Leaks += got.fromSpace(space)
 			if !post && q == marker && (len(got.Results) > 0 || got.NextOffset != nil) {
 				rem.Leaks++
 			}
-			for _, n := range got.Notices {
-				if post && q == marker && n.Code == "pending" && n.Count > 0 {
+			if post {
+				if got.Mode == searchModeHybrid {
+					rem.HybridAfter++
+				}
+				if got.pending() > 0 {
 					rem.Leaks++
 				}
 			}
@@ -497,12 +579,59 @@ func (s *searchRun) removeMidRun(ctx, levelCtx context.Context) {
 		}
 	}
 	check(false, marker)
-	check(false, "term0x")
-	if s.hybrid.Load() {
+	check(false, searchFollowUp)
+	if hybrid {
 		check(true, marker)
-		check(true, "term0x")
+		check(true, searchFollowUp)
 	}
-	rem.ScopedStatus = c.Do(ctx, "GET", s.w.path("/spaces/", space, "/search?q=term0x"), nil, nil).Status
+	rem.ScopedStatus = c.Do(ctx, "GET", s.w.path("/spaces/", space, "/search?q="+searchFollowUp), nil, nil).Status
+}
+
+func controlDocument(hold bool) string {
+	var b strings.Builder
+	b.WriteString("# " + spaceMarker(0) + "\n\n")
+	for range 5 {
+		b.WriteString(searchFollowUp + " ")
+	}
+	if hold {
+		b.WriteString("\n" + searchHold + "\n")
+	}
+	return b.String()
+}
+
+func (s *searchRun) followUpHits(ctx context.Context, c *Client, space int64) int {
+	hits := 0
+	for page, offset := 0, 0; page < searchPagesChecked; page++ {
+		reply, got := s.query(ctx, c, searchFollowUp, false, offset)
+		if !reply.OK() {
+			return hits
+		}
+		hits += got.fromSpace(space)
+		if got.NextOffset == nil {
+			return hits
+		}
+		offset = *got.NextOffset
+	}
+	return hits
+}
+
+func (s *searchRun) awaitPending(ctx context.Context, c *Client) int {
+	polls := searchPendingPolls
+	if s.pendingPolls > 0 {
+		polls = s.pendingPolls
+	}
+	for range polls {
+		reply, page := s.query(ctx, c, spaceMarker(0), true, 0)
+		if reply.OK() && page.Mode == searchModeHybrid && page.pending() > 0 {
+			return page.pending()
+		}
+		select {
+		case <-ctx.Done():
+			return 0
+		case <-time.After(searchPendingEvery):
+		}
+	}
+	return 0
 }
 
 func RunSearch(ctx context.Context, admin *Client, workspace int64, cfg SearchConfig, env SearchEnv) ScenarioResult {
@@ -510,6 +639,7 @@ func RunSearch(ctx context.Context, admin *Client, workspace int64, cfg SearchCo
 	s.result = &SearchResult{Spaces: len(s.spaces), Readable: cfg.readable(), Probes: len(s.spaces) / cfg.readable()}
 	out := ScenarioResult{Name: "search_ladder", Search: s.result}
 	defer s.closeSemantic()
+	defer s.stopSemantic(ctx)
 	if err := s.setup(ctx, admin, workspace); err != nil {
 		s.fail("setup_failed")
 		return out
@@ -558,6 +688,7 @@ func RunSearch(ctx context.Context, admin *Client, workspace int64, cfg SearchCo
 			return out
 		}
 		rung.CatchUpMS = time.Since(start).Milliseconds()
+		rung.IndexSurplus = s.surplus
 		s.result.Rungs = append(s.result.Rungs, rung)
 	}
 	s.closeSemantic()
@@ -569,18 +700,27 @@ func (s *searchRun) finish(ctx context.Context) {
 	a := &s.result.Access
 	a.Queries, a.ResultsChecked, a.Denied = s.tally.queries.Load(), s.tally.checked.Load(), s.tally.denied.Load()
 	a.Controls, a.ControlsFailed, a.Violations = s.tally.controls.Load(), s.tally.controlsFailed.Load(), s.tally.violations.Load()
+	a.FailedQueries, a.HybridReplies = s.tally.failed.Load(), s.tally.hybrid.Load()
 	rem := s.result.Removal
+	hybrid := s.hybrid.Load()
+	semanticMeasured := s.result.Semantic != nil && s.result.Semantic.Status == "measured"
 	switch {
 	case ctx.Err() != nil:
 	case a.Violations > 0:
 		s.fail("leak")
 	case a.ControlsFailed > 0:
 		s.fail("control_failed")
+	case a.FailedQueries*100 > a.Queries*searchErrorPercent:
+		s.fail("search_errors")
+	case semanticMeasured && a.HybridReplies == 0:
+		s.fail("semantic_inert")
 	case a.ResultsChecked == 0 || a.Denied == 0 || a.Controls == 0:
 		s.fail("inert")
 	case !rem.Ran:
 		s.fail("removal_not_run")
-	case rem.BeforeHits == 0:
+	case rem.CheckErrors > 0:
+		s.fail("removal_check_failed")
+	case rem.BeforeHits == 0 || rem.FollowUpBefore == 0 || (hybrid && (rem.PendingBefore == 0 || rem.HybridAfter == 0)):
 		s.fail("removal_control_failed")
 	case rem.Leaks > 0 || (rem.ScopedStatus != http.StatusForbidden && rem.ScopedStatus != http.StatusNotFound):
 		s.fail("removal_leak")
