@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"net"
+	"net/http"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -9,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/browser"
 	"taskto.ai/taskto/internal/cliaccounts"
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
@@ -89,6 +93,11 @@ func TestLoadSourcesReadTheLiveObjectsAndLeaveWhatIsNotInThisProcessUnavailable(
 		t.Fatalf("streams %+v %v", streams, err)
 	}
 
+	convStreams, err := src.ConversationStreams(ctx, now)
+	if err != nil || convStreams.Open != 0 || convStreams.BusiestPerson != 0 || convStreams.MaxPerPerson != 16 {
+		t.Fatalf("conversation streams %+v %v", convStreams, err)
+	}
+
 	browsers, err := src.Browsers(ctx, now)
 	if err != nil || browsers.Running != 0 || browsers.Max != 5 {
 		t.Fatalf("browsers %+v %v", browsers, err)
@@ -119,10 +128,85 @@ func TestWireLoadSourcesGivesTheLoadRouteItsGauges(t *testing.T) {
 	}
 	wireLoadSources(load, loadParts(t))
 	g := load.Gauges(context.Background())
-	if g.Turns == nil || g.Streams == nil || g.Queues == nil || g.Browsers == nil || g.Backup == nil {
+	if g.Turns == nil || g.Streams == nil || g.ConversationStreams == nil || g.Queues == nil || g.Browsers == nil || g.Backup == nil {
 		t.Fatalf("gauges after wiring: %+v", g)
 	}
 	if g.CLITurns != nil || g.Host != nil {
 		t.Fatalf("figures that are not in this process were reported: %+v", g)
+	}
+}
+
+func fakeWorkerSocket(t *testing.T, handler http.Handler) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "lw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "w.sock")
+	ln, err := new(net.ListenConfig).Listen(context.Background(), "unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return socket
+}
+
+func containerParts(t *testing.T, socket string) loadSourceParts {
+	t.Helper()
+	p := loadParts(t)
+	p.cli = cliaccounts.New(nil, cliaccounts.Container, cliaccounts.RemoteWorker(cliworker.NewRemote(socket)))
+	p.browsers = agentbrowser.New(browser.NewRemote(socket), nil, nil)
+	return p
+}
+
+func TestLoadSourcesReadTheCLIWorkerAcrossItsSocketInContainerMode(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /occupancy", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"running":2,"waiting":1,"max_turns":8,"max_per_user":3,"busiest_person":2}`))
+	})
+	mux.HandleFunc("GET /browser/occupancy", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"running":1,"max":4}`))
+	})
+	src := loadSources(containerParts(t, fakeWorkerSocket(t, mux)))
+	ctx := context.Background()
+	now := time.Now()
+
+	cli, err := src.CLITurns(ctx, now)
+	want := loadstats.CLITurns{Running: 2, Waiting: 1, MaxTurns: 8, MaxTurnsPerPerson: 3, BusiestPerson: 2}
+	if err != nil || cli != want {
+		t.Fatalf("cli turns %+v %v", cli, err)
+	}
+	browsers, err := src.Browsers(ctx, now)
+	if err != nil || browsers != (loadstats.Browsers{Running: 1, Max: 4}) {
+		t.Fatalf("browsers %+v %v", browsers, err)
+	}
+}
+
+func TestLoadGaugesOfAWorkerThatFailsAreNullAndNeverZero(t *testing.T) {
+	fail := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "down", http.StatusInternalServerError) })
+	garbled := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":-3}`)) })
+	slow := make(chan struct{})
+	t.Cleanup(func() { close(slow) })
+	hung := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-slow })
+	for name, socket := range map[string]string{
+		"an error":  fakeWorkerSocket(t, fail),
+		"nonsense":  fakeWorkerSocket(t, garbled),
+		"no answer": fakeWorkerSocket(t, hung),
+		"no socket": filepath.Join(t.TempDir(), "none.sock"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			load := loadstats.New(nil)
+			wireLoadSources(load, containerParts(t, socket))
+			g := load.Gauges(context.Background())
+			if g.CLITurns != nil || g.Browsers != nil {
+				t.Fatalf("a worker that failed was reported as a figure: %+v %+v", g.CLITurns, g.Browsers)
+			}
+			if g.Turns == nil || g.ConversationStreams == nil {
+				t.Fatalf("the figures of this process were lost: %+v", g)
+			}
+		})
 	}
 }

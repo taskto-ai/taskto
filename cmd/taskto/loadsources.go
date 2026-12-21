@@ -18,6 +18,8 @@ import (
 
 var errNotInThisProcess = errors.New("the figure is not kept in this process")
 
+var errNoWorker = errors.New("there is no CLI worker or agent browser to read")
+
 type loadSourceParts struct {
 	db       *sql.DB
 	dataDir  string
@@ -50,10 +52,13 @@ func loadSources(p loadSourceParts) loadstats.Sources {
 			}
 			return loadstats.Turns{Running: c.Holding, Queued: c.Waiting}, nil
 		},
-		CLITurns: func(context.Context, time.Time) (loadstats.CLITurns, error) {
-			o, ok := p.cli.TurnOccupancy()
+		CLITurns: func(ctx context.Context, _ time.Time) (loadstats.CLITurns, error) {
+			o, ok, err := p.cli.TurnOccupancy(ctx)
+			if err != nil {
+				return loadstats.CLITurns{}, err
+			}
 			if !ok {
-				return loadstats.CLITurns{}, errNotInThisProcess
+				return loadstats.CLITurns{}, errNoWorker
 			}
 			return loadstats.CLITurns{
 				Running: int64(o.Running), Waiting: int64(o.Waiting), MaxTurns: int64(o.MaxTurns),
@@ -64,10 +69,17 @@ func loadSources(p loadSourceParts) loadstats.Sources {
 			c := p.hub.Counts()
 			return loadstats.Streams{Open: c.Open, Topics: c.Topics, Refused: c.Refused, MaxPerPerson: c.MaxPerUser}, nil
 		},
-		Browsers: func(context.Context, time.Time) (loadstats.Browsers, error) {
-			running, limit, ok := p.browsers.Occupancy()
+		ConversationStreams: func(context.Context, time.Time) (loadstats.ConversationStreams, error) {
+			c := p.convs.StreamCounts()
+			return loadstats.ConversationStreams{Open: c.Open, BusiestPerson: c.BusiestPerson, MaxPerPerson: c.MaxPerPerson}, nil
+		},
+		Browsers: func(ctx context.Context, _ time.Time) (loadstats.Browsers, error) {
+			running, limit, ok, err := p.browsers.Occupancy(ctx)
+			if err != nil {
+				return loadstats.Browsers{}, err
+			}
 			if !ok {
-				return loadstats.Browsers{}, errNotInThisProcess
+				return loadstats.Browsers{}, errNoWorker
 			}
 			return loadstats.Browsers{Running: int64(running), Max: int64(limit)}, nil
 		},

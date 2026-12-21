@@ -88,6 +88,9 @@ func (w *Worker) Handler() http.Handler {
 		}
 		reply(rw, out)
 	})
+	mux.HandleFunc("GET /occupancy", func(rw http.ResponseWriter, _ *http.Request) {
+		reply(rw, w.Occupancy())
+	})
 	mux.HandleFunc("POST /logins", func(rw http.ResponseWriter, r *http.Request) {
 		var req struct {
 			User int64 `json:"user"`

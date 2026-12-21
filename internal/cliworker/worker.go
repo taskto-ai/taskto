@@ -586,11 +586,11 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 }
 
 type Occupancy struct {
-	Running       int
-	Waiting       int
-	MaxTurns      int
-	MaxPerUser    int
-	BusiestPerson int
+	Running       int `json:"running"`
+	Waiting       int `json:"waiting"`
+	MaxTurns      int `json:"max_turns"`
+	MaxPerUser    int `json:"max_per_user"`
+	BusiestPerson int `json:"busiest_person"`
 }
 
 func (w *Worker) Occupancy() Occupancy {

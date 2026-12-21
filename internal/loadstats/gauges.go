@@ -52,6 +52,12 @@ type Streams struct {
 	MaxPerPerson int64 `json:"max_per_person"`
 }
 
+type ConversationStreams struct {
+	Open          int64 `json:"open"`
+	BusiestPerson int64 `json:"busiest_person"`
+	MaxPerPerson  int64 `json:"max_per_person"`
+}
+
 type Browsers struct {
 	Running int64 `json:"running"`
 	Max     int64 `json:"max"`
@@ -82,23 +88,25 @@ type Host struct {
 }
 
 type Gauges struct {
-	Queues   *Queues   `json:"queues"`
-	Turns    *Turns    `json:"turns"`
-	CLITurns *CLITurns `json:"cli_turns"`
-	Streams  *Streams  `json:"streams"`
-	Browsers *Browsers `json:"browsers"`
-	Backup   *Backup   `json:"backup"`
-	Host     *Host     `json:"host"`
+	Queues              *Queues              `json:"queues"`
+	Turns               *Turns               `json:"turns"`
+	CLITurns            *CLITurns            `json:"cli_turns"`
+	Streams             *Streams             `json:"streams"`
+	ConversationStreams *ConversationStreams `json:"conversation_streams"`
+	Browsers            *Browsers            `json:"browsers"`
+	Backup              *Backup              `json:"backup"`
+	Host                *Host                `json:"host"`
 }
 
 type Sources struct {
-	Queues   func(ctx context.Context, now time.Time) (Queues, error)
-	Turns    func(ctx context.Context, now time.Time) (Turns, error)
-	CLITurns func(ctx context.Context, now time.Time) (CLITurns, error)
-	Streams  func(ctx context.Context, now time.Time) (Streams, error)
-	Browsers func(ctx context.Context, now time.Time) (Browsers, error)
-	Backup   func(ctx context.Context, now time.Time) (Backup, error)
-	Host     func(ctx context.Context, now time.Time) (Host, error)
+	Queues              func(ctx context.Context, now time.Time) (Queues, error)
+	Turns               func(ctx context.Context, now time.Time) (Turns, error)
+	CLITurns            func(ctx context.Context, now time.Time) (CLITurns, error)
+	Streams             func(ctx context.Context, now time.Time) (Streams, error)
+	ConversationStreams func(ctx context.Context, now time.Time) (ConversationStreams, error)
+	Browsers            func(ctx context.Context, now time.Time) (Browsers, error)
+	Backup              func(ctx context.Context, now time.Time) (Backup, error)
+	Host                func(ctx context.Context, now time.Time) (Host, error)
 }
 
 func (s *Stats) SetSources(src Sources) {
@@ -127,12 +135,13 @@ func (s *Stats) Gauges(ctx context.Context) Gauges {
 	defer cancel()
 	now := s.now()
 	return Gauges{
-		Queues:   read(ctx, "queues", now, src.Queues),
-		Turns:    read(ctx, "turns", now, src.Turns),
-		CLITurns: read(ctx, "cli_turns", now, src.CLITurns),
-		Streams:  read(ctx, "streams", now, src.Streams),
-		Browsers: read(ctx, "browsers", now, src.Browsers),
-		Backup:   read(ctx, "backup", now, src.Backup),
-		Host:     read(ctx, "host", now, src.Host),
+		Queues:              read(ctx, "queues", now, src.Queues),
+		Turns:               read(ctx, "turns", now, src.Turns),
+		CLITurns:            read(ctx, "cli_turns", now, src.CLITurns),
+		Streams:             read(ctx, "streams", now, src.Streams),
+		ConversationStreams: read(ctx, "conversation_streams", now, src.ConversationStreams),
+		Browsers:            read(ctx, "browsers", now, src.Browsers),
+		Backup:              read(ctx, "backup", now, src.Backup),
+		Host:                read(ctx, "host", now, src.Host),
 	}
 }

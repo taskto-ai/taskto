@@ -120,7 +120,7 @@ func TestLoadReplyHoldsOnlyTheAllowedFields(t *testing.T) {
 		"since": true, "now": true, "in_flight": true, "requests": true, "classes": true, "routes": true, "sqlite": true,
 		"informational": true, "success": true, "redirect": true, "client_error": true, "server_error": true,
 		"route": true, "total_millis": true, "latency_millis": true, "up_to_millis": true, "count": true, "busy_returns": true,
-		"gauges": true, "queues": true, "turns": true, "cli_turns": true, "streams": true, "browsers": true, "backup": true, "host": true,
+		"gauges": true, "queues": true, "turns": true, "cli_turns": true, "streams": true, "conversation_streams": true, "browsers": true, "backup": true, "host": true,
 		"jobs": true, "jobs_truncated": true, "app_effects": true, "integration_events": true, "integration_messages": true,
 		"kind": true, "truncated": true, "pending": true, "running": true, "overdue": true, "oldest_due_seconds": true,
 		"queued": true, "waiting": true, "max_turns": true, "max_turns_per_person": true, "busiest_person": true,
@@ -172,7 +172,7 @@ func TestLoadGaugesReachOnlyTheOperatorsBrowserSession(t *testing.T) {
 	if turns["running"] != float64(3) || turns["queued"] != float64(2) {
 		t.Errorf("turns = %v", gauges["turns"])
 	}
-	for _, unavailable := range []string{"streams", "queues", "cli_turns", "browsers", "backup", "host"} {
+	for _, unavailable := range []string{"streams", "conversation_streams", "queues", "cli_turns", "browsers", "backup", "host"} {
 		if v, present := gauges[unavailable]; !present || v != nil {
 			t.Errorf("%s = %v, want null (unavailable), never zero", unavailable, v)
 		}

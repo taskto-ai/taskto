@@ -8269,6 +8269,7 @@ sent anywhere, there is no listener of its own, and a restart resets every count
     "turns": {"running": 2, "queued": 0},
     "cli_turns": {"running": 1, "waiting": 0, "max_turns": 8, "max_turns_per_person": 3, "busiest_person": 1},
     "streams": {"open": 9, "topics": 4, "refused": 0, "max_per_person": 16},
+    "conversation_streams": {"open": 3, "busiest_person": 2, "max_per_person": 16},
     "browsers": {"running": 1, "max": 4},
     "backup": {"health": "ok", "interval_seconds": 86400, "retry_window_seconds": 7200,
       "last_success_age_seconds": 21600, "due_in_seconds": 68400, "last_duration_seconds": 90.5,
@@ -8334,13 +8335,23 @@ sent anywhere, there is no listener of its own, and a restart resets every count
     conversation alone) and `queued`, the ones waiting behind them.
   - `cli_turns` is the CLI worker's occupancy against its caps, `max_turns` in all and
     `max_turns_per_person` (8 and 3 on the server's own worker): `running` and `waiting` turns and
-    `busiest_person`, the most turns one person has running. It is `null` when the worker runs in
-    another process (`-cli-workers container`) or CLI workers are off, since the server then keeps no such
-    figure (the container mode's figures are a follow-up). `browsers` (`running` agent browsers against `max`, the `-browser-max` cap) is `null` the
-    same way and when the agent browser is off.
-  - `streams` is the live hub only (whiteboards, cursors, presence), not the conversations' own event
-    streams, which have their own cap and are not counted here yet: `open` streams across `topics`, `refused` since start (the
-    `too_many_streams` answers, which a restart resets) and the cap per person.
+    `busiest_person`, the most turns one person has running. With `-cli-workers local` the server reads
+    its own worker; with `-cli-workers container` it asks the worker process for the same five counts,
+    `GET /occupancy` on the worker's socket (the owner-only socket is the route's authentication, as for
+    the worker's other routes; the reply is those counts and nothing else, and the server refuses a reply
+    with another field, a negative or fractional count or a non-JSON body), with a one second limit. It
+    is `null` when CLI workers are off, and in container mode when the worker doesn't answer in time,
+    answers with an error or sends a reply that isn't five counts: a worker that can't be asked is
+    unknown, never `0`. `browsers` (`running` agent browsers against `max`, the `-browser-max` cap) is
+    read the same way (`GET /browser/occupancy` on the worker, two counts, the same limit and checks) and
+    is `null` when the agent browser is off or the worker can't be asked.
+  - `streams` is the live hub only (whiteboards, cursors, presence): `open` streams across `topics`,
+    `refused` since start (the `too_many_streams` answers, which a restart resets) and the cap per person.
+    The conversations' own event streams have their own cap and are `conversation_streams`.
+  - `conversation_streams` is the conversations' own event streams (`GET …/conversations/{conversation}/events`,
+    including a shared conversation's viewers): `open` streams, `busiest_person`, the most one person has
+    open, and `max_per_person`, the cap that answers `too_many_streams` (16). No person or conversation
+    is named.
   - `backup` is read from the nightly schedule's `status.json`, as the Updates and backups screen is:
     `health` (`none` when no schedule has reported, `pending`, `ok`, `failing` or `late`),
     `interval_seconds` (one day, since the schedule runs once a night) and `retry_window_seconds`

@@ -107,6 +107,10 @@ func NewHandler(m *Manager) http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	mux.HandleFunc("GET /browser/occupancy", func(w http.ResponseWriter, _ *http.Request) {
+		running, limit := m.Occupancy()
+		reply(w, Occupancy{Running: running, Max: limit})
+	})
 	mux.HandleFunc("GET /browser/route", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, map[string]bool{"route": m.RouteAvailable()})
 	})

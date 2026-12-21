@@ -2061,11 +2061,18 @@ export type LoadstatsClasses = {
   server_error: number
 }
 
+export type LoadstatsConversationStreams = {
+  open: number
+  busiest_person: number
+  max_per_person: number
+}
+
 export type LoadstatsGauges = {
   queues: LoadstatsQueues | null
   turns: LoadstatsTurns | null
   cli_turns: LoadstatsCLITurns | null
   streams: LoadstatsStreams | null
+  conversation_streams: LoadstatsConversationStreams | null
   browsers: LoadstatsBrowsers | null
   backup: LoadstatsBackup | null
   host: LoadstatsHost | null

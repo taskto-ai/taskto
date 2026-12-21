@@ -33,16 +33,21 @@ type Service struct {
 	comps   Computers
 }
 
-func (s *Service) Occupancy() (running, limit int, ok bool) {
+func (s *Service) Occupancy(ctx context.Context) (running, limit int, ok bool, err error) {
 	if s == nil {
-		return 0, 0, false
+		return 0, 0, false, nil
 	}
-	m, ok := s.b.(interface{ Occupancy() (int, int) })
-	if !ok {
-		return 0, 0, false
+	switch b := s.b.(type) {
+	case interface{ Occupancy() (int, int) }:
+		running, limit = b.Occupancy()
+		return running, limit, true, nil
+	case interface {
+		Occupancy(context.Context) (int, int, error)
+	}:
+		running, limit, err = b.Occupancy(ctx)
+		return running, limit, true, err
 	}
-	running, limit = m.Occupancy()
-	return running, limit, true
+	return 0, 0, false, nil
 }
 
 func New(b browser.Browsers, usable func(ctx context.Context, user int64) error, account func(ctx context.Context, user int64) (cliowner.Account, error)) *Service {
