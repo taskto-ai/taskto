@@ -37,6 +37,9 @@ function failing(over: Partial<BackupStatus> = {}): BackupStatus {
     retry_every_seconds: 3600,
     last_success: ago(30),
     last_snapshot: '0123abcd4567ef89',
+    last_duration_seconds: 312,
+    last_bytes: 5_000_000_000,
+    last_added_bytes: 2_000_000,
     last_attempt: ago(1),
     last_error: 'the repository didn’t answer, so nothing was backed up: connection refused',
     last_error_at: ago(1),
@@ -61,10 +64,33 @@ test('admins see when the last backup succeeded, the error since, and the schedu
   ).toBeTruthy()
   expect(screen.getByText(/connection refused/).tagName).toBe('CODE')
   expect(screen.getByText('0123abcd')).toBeTruthy()
+  expect(screen.getByText('5m 12s')).toBeTruthy()
+  expect(screen.getByText('5 GB')).toBeTruthy()
+  expect(screen.getByText('2 MB')).toBeTruthy()
   expect(
     screen.getByText(/Every night at 03:15 UTC\. A failed night is tried again up to 6 times, every 60 minutes\./),
   ).toBeTruthy()
   expect(screen.queryByText(/has been running/)).toBeNull()
+})
+
+test('a success from before the figures were kept says unknown, never zero', async () => {
+  fakeFetch({
+    ...noUpdater,
+    'GET /api/workspaces/1/backup': {
+      body: failing({
+        health: 'ok',
+        last_error: undefined,
+        last_error_at: undefined,
+        last_duration_seconds: undefined,
+        last_bytes: undefined,
+        last_added_bytes: undefined,
+      }),
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  expect(await screen.findByText('How long the last backup took')).toBeTruthy()
+  expect(screen.getAllByText('Unknown')).toHaveLength(3)
+  expect(screen.queryByText(/^0 /)).toBeNull()
 })
 
 test('a missed night is an alert; a later success hides an old error; a running backup says so', async () => {

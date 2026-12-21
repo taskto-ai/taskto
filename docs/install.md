@@ -1850,13 +1850,17 @@ docker compose run --rm -T backup-schedule -now   # one backup now, recorded lik
 - **The marker.** The schedule keeps how it went in the data volume, in
   `backup-schedule/status.json`: the last success, the last error, the night's failures, the
   next backup and when a success is due. Retries go by it, so a restart neither forgets a
-  failed night nor retries it sooner. A backup leaves it out.
+  failed night nor retries it sooner. A backup leaves it out. It also keeps how long the last
+  success took and how much it read and added (`last_duration_seconds`, `last_bytes`,
+  `last_added_bytes`, from restic's summary), so the length of your backup window is a number you
+  can read; a figure restic didn't report, or a status written before they were kept, shows as unknown, and a failed
+  attempt keeps the last success's.
 - **When the backup host is down**, restic would retry for many minutes. The schedule first
   checks that the repository answers (`restic cat config`, two minutes at most), and only
   then starts the backup, so an outage writes nothing to the server's disk. What a backup
   that was killed left in the data volume (its databases' copies, in `.backup-*`) is
   removed after the failure, and by the next backup.
-- **Seeing it.** Admins see the last successful backup, the last error and the next backup
+- **Seeing it.** Admins see the last successful backup with its duration and size, the last error and the next backup
   in **Server admin → Updates and backups**. Monitoring asks `https://<domain>/healthz/backup`: `200` while
   backups are on time, `503` once a night is missed (no success by an hour after its last
   retry was due) or when no schedule runs ([api.md](api.md#backups)). It says when, never

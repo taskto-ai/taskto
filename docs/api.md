@@ -7573,6 +7573,9 @@ an access token); other admins get `403` `operator_only`. The status, error incl
   "retry_every_seconds": 3600,
   "last_success": "2026-03-09T03:16:40Z",
   "last_snapshot": "0123abcd…",
+  "last_duration_seconds": 312.4,
+  "last_bytes": 5368709120,
+  "last_added_bytes": 1048576,
   "last_attempt": "2026-03-10T04:15:00Z",
   "last_error": "the repository didn't answer, so nothing was backed up: …",
   "last_error_at": "2026-03-10T04:17:00Z",
@@ -7586,6 +7589,11 @@ an access token); other admins get `403` `operator_only`. The status, error incl
 `at` is the nightly time in UTC. `failures` counts the failed backups for `night`, the
 scheduled time they were for. A success doesn't clear `last_error`: it is current only if
 `last_error_at` is after `last_success`. With `health` `none`, the other fields are absent.
+`last_duration_seconds` (how long restic took), `last_bytes` (what it read) and `last_added_bytes` (the new data it
+stored) are those of the last success only, read from restic's `summary` line, and a failed attempt leaves them as
+they were. A figure restic didn't report exactly (missing, negative, fractional bytes, over 2^53−1) and every figure of a
+success from before they were kept are absent: unknown, never `0`. They are counts and seconds only, with no name or
+path. [`GET /healthz/backup`](#get-healthzbackup) doesn't carry them.
 A user or a URL's password in an error is replaced by `***`.
 
 ### `GET /api/workspaces/{workspace}/cli-worker`
