@@ -329,7 +329,7 @@ func (w *world) cascadeOnly() []string {
 }
 
 var cascadeOnlyOnPurpose = []string{
-	"agent_policies", "agent_policy_group_models", "cli_accounts", "cli_expiry", "cli_member_modes", "cli_shared_accounts",
+	"adoption_settings", "agent_policies", "agent_policy_group_models", "cli_accounts", "cli_expiry", "cli_member_modes", "cli_shared_accounts",
 	"cli_switch_queue", "cli_workspace_modes", "conversation_child_aborts", "desks", "dictation_settings", "directory_connections",
 	"dismissed_releases", "gallery_reviews", "gallery_votes", "home_built_ins", "integration_connection_tokens",
 	"integration_connections", "integration_cursors", "integration_mailbox_refusals", "integration_secrets", "integrations",
