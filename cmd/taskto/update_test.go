@@ -1367,47 +1367,60 @@ func TestReleaseWorkflowTagStepStopsWhenTheTagExists(t *testing.T) {
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
 	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(`{"en":"Faster."}`)))
 	for _, tc := range []struct {
-		name     string
-		refuse   bool
-		wantFail bool
-	}{{"the tag is new", false, false}, {"the API says the reference exists", true, true}} {
+		name      string
+		refuse    string
+		wantCalls int
+		wantError string
+	}{
+		{"the tag is new", "", 2, ""},
+		{"the API says the reference exists", "refs", 2, "::error::can't create the tag v1.2.3"},
+		{"the API refuses the tag object", "tags", 1, "::error::can't create the tag object of v1.2.3: HTTP 500"},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "a directory")
 			if err := os.Mkdir(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
 			log := filepath.Join(dir, "gh-calls")
-			stub := "#!/bin/sh\nprintf '%s\\036' \"$*\" >>\"$GH_CALLS_LOG\"\ncase \"$*\" in\n*git/tags*) echo " + strings.Repeat("b", 40) + " ;;\n*) if [ -n \"$REFUSE\" ]; then echo 'HTTP 422: Reference already exists' >&2; exit 1; fi ;;\nesac\n"
+			stub := `#!/bin/sh
+printf '%s\036' "$*" >>"$GH_CALLS_LOG"
+case "$REFUSE:$4" in
+tags:*/git/tags) echo 'HTTP 500' >&2; exit 1 ;;
+refs:*/git/refs) echo 'HTTP 422: Reference already exists' >&2; exit 1 ;;
+*/git/tags) echo ` + strings.Repeat("b", 40) + ` ;;
+esac
+`
 			if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(stub), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			cmd := exec.Command("bash", "-e", "-c", step)
 			cmd.Dir = root
 			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "GH_CALLS_LOG="+log, "GH_REPO=o/r", "VERSION=v1.2.3", "CHANGELOG=Faster.", "GITHUB_SHA="+strings.Repeat("a", 40))
-			if tc.refuse {
-				cmd.Env = append(cmd.Env, "REFUSE=1")
-			}
+			cmd.Env = append(cmd.Env, "REFUSE="+tc.refuse)
 			out, err := cmd.CombinedOutput()
-			if (err != nil) != tc.wantFail {
-				t.Fatalf("err = %v, want failure %v\n%s", err, tc.wantFail, out)
+			if wantFail := tc.wantError != ""; (err != nil) != wantFail {
+				t.Errorf("err = %v, want failure %v\n%s", err, wantFail, out)
+			}
+			if tc.wantError != "" && !strings.Contains(string(out), tc.wantError) {
+				t.Errorf("output = %q, want %q", out, tc.wantError)
 			}
 			b, _ := os.ReadFile(log)
 			calls := strings.Split(strings.TrimSuffix(string(b), "\x1e"), "\x1e")
-			if len(calls) != 2 {
-				t.Fatalf("gh was called %d times: %q", len(calls), b)
+			if len(calls) != tc.wantCalls {
+				t.Fatalf("gh was called %d times, want %d: %q", len(calls), tc.wantCalls, b)
 			}
 			for _, want := range []string{"api --method POST repos/o/r/git/tags", "tag=v1.2.3", "object=" + strings.Repeat("a", 40), "type=commit", "message=v1.2.3\n\ntaskto-highlights-sha256: " + digest} {
 				if !strings.Contains(calls[0], want) {
 					t.Errorf("gh was called with %q, want %q", calls[0], want)
 				}
 			}
+			if tc.wantCalls == 1 {
+				return
+			}
 			for _, want := range []string{"api --method POST repos/o/r/git/refs", "ref=refs/tags/v1.2.3", "sha=" + strings.Repeat("b", 40)} {
 				if !strings.Contains(calls[1], want) {
 					t.Errorf("gh was called with %q, want %q", calls[1], want)
 				}
-			}
-			if tc.wantFail && !strings.Contains(string(out), "::error::can't create the tag v1.2.3") {
-				t.Errorf("the failure isn't reported: %s", out)
 			}
 		})
 	}
