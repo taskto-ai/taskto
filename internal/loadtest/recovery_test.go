@@ -315,7 +315,7 @@ func TestRecoveryAgainstTheRealServerAndRestic(t *testing.T) {
 	if !results.RTO.Verified {
 		t.Errorf("the snapshot taken under writes did not verify: %+v", results.RTO)
 	}
-	if results.RPO.WriterExit != writerCancelled || results.Backup.LoadedLastAttemptMS <= 0 || results.Backup.LoadedWallMS < results.Backup.LoadedLastAttemptMS {
+	if exit := results.RPO.WriterExit; (exit != writerCancelled && exit != writerKilled) || results.Backup.LoadedLastAttemptMS <= 0 || results.Backup.LoadedWallMS < results.Backup.LoadedLastAttemptMS {
 		t.Errorf("writer %q, backup %+v", results.RPO.WriterExit, results.Backup)
 	}
 	if results.RPO.AckedBeforeBackup == 0 || !results.RPO.WithinBound || results.RPO.Restored < results.RPO.AckedBeforeBackup {

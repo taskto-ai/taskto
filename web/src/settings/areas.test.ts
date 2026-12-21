@@ -54,6 +54,7 @@ const MAP: readonly [Area, string, string][] = [
   ['admin', 'legal-holds', 'settings.groups.workspace'],
   ['admin', 'routines', 'settings.groups.workspace'],
   ['admin', 'export', 'settings.groups.workspace'],
+  ['admin', 'starter-packs', 'settings.groups.workspace'],
   ['admin', 'providers', 'settings.groups.features'],
   ['admin', 'cli-accounts', 'settings.groups.features'],
   ['admin', 'skills', 'settings.groups.features'],

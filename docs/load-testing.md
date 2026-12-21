@@ -501,8 +501,13 @@ board cards of 8 KiB (the database), spread over the smoke profile's spaces.
   acknowledged write. The run fails when anything acknowledged before the backup started is missing
   (`f3_loss_beyond_last_backup`), and with `f3_writer_stopped` when nothing was acknowledged before the
   backup or no write was acknowledged between the backup's start and the kill, since the bound
-  would then prove nothing; `writer_exit` is why the writer ended (`cancelled`, `document_write_failed`
-  or `card_write_failed`). A document counter that reads back lower than what was acknowledged before
+  would then prove nothing; `writer_exit` is why the writer ended: `cancelled` (the tool stopped it),
+  `server_killed` (a request in flight when the tool killed the server was cut off; a request the
+  server answered with a refusal after the kill is still a failure), or
+  `document_write_failed_<code>` and `card_write_failed_<code>`, a write that failed with the reply's
+  code from a closed list (`doc_changed`, `doc_exists`, `doc_deleted`, `doc_path_taken`, `card_changed`,
+  `network`, `timeout`, `decode`, `request`, `canceled`, `http_<status>` for a reply with no code) or `other`; the recovery test
+  accepts only the first two. A document counter that reads back lower than what was acknowledged before
   the backup, or not at all, is the finding `f3_document_counter_behind`.
 - **F4, RTO.** The same restore, timed from the kill ("node lost") to the first read of the restored
   data: `fetch_ms`, `restore_ms`, `verify_ms`, `start_ms`, `serve_ms` and `total_ms`. It has no detection time,

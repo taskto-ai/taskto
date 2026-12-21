@@ -5,7 +5,7 @@ board and a starter glossary, workspace skills and a few of the [bundled app tem
 Packs come with the server, in the program itself. This page is about the pack's **format** and
 its loader (`internal/starterpacks`), and the [ledger and the preview](#the-ledger-and-the-preview).
 Spaces, boards, glossaries, workspace skills and apps are applied by `Service.Apply`, and the preview writes nothing. A workspace admin lists, previews and applies a pack
-through [three routes](#the-admin-routes); there is no screen yet.
+through [three routes](#the-admin-routes) and [a screen](#the-screen).
 
 ## What a pack contains
 
@@ -270,3 +270,25 @@ with the real skills store and apps service, so every kind of item applies on a 
 
 The replies are fixed structs and a test lists their fields, so a field that could carry a person's text or the id of another workspace
 cannot be added without changing it.
+
+## The screen
+
+Settings → Workspace and people → Starter packs (`web/src/settings/StarterPacksTab.tsx`, admins only: the entry is not in the
+member's Settings and the routes refuse a member) lists each bundled pack with what it holds and how many of its items are applied.
+Choosing a pack opens a dialog (`StarterPackDialog.tsx`):
+
+- It starts in the admin's language and offers English and Brazilian Portuguese. The text on screen is the text that is created, so
+  changing the language previews the pack again with the same choices.
+- Every item is a checkbox with its own label (kind and name) in a list, in the pack's order, with its state in plain words, the space
+  it goes in, and its full text: a skill's title, description and whole body, a glossary's terms, an app's description and the access
+  its template gives. Nothing is selected at first.
+- Choosing an item chooses the items it needs (a board or glossary its space, an app its space and its board), each with the line
+  "Selected together because … needs it", and clearing a space clears what needs it. An item that is applied, removed, already exists or has a name
+  in use cannot be chosen, and a refused one says why.
+- Apply sends the chosen keys with the `digest` of the plan on screen and stays unavailable while the plan loads or when no item would be
+  created. A `starter_pack_changed` or `starter_pack_busy` answer shows its translated message and previews again.
+- The result replaces the list: a status line with the counts (announced to a screen reader), a link to each space, board, glossary and app it made
+  (the space is found by name among the admin's spaces), a link to Skills when skills were made, a link to add people to the new space,
+  and what was skipped with the reason. Focus moves to the result's heading.
+
+`web/e2e/app/starter-packs.e2e.mjs` runs it in a real browser, by keyboard, and checks what the server holds before and after.
