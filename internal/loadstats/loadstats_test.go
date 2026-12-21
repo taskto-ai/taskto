@@ -113,6 +113,7 @@ func TestNothingOfTheRequestButItsPatternReachesTheReport(t *testing.T) {
 	}
 	find(t, r, "GET /api/workspaces/{workspace}/spaces/{space}/docs/{path...}")
 	find(t, r, Unmatched)
+	r.Since, r.Now = time.Time{}, time.Time{}
 	raw, err := json.Marshal(r)
 	if err != nil {
 		t.Fatal(err)
