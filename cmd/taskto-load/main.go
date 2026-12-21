@@ -57,6 +57,11 @@ func run(args []string) error {
 	ready := fs.Duration("ready-timeout", 5*time.Minute, "how long to wait for /healthz/ready")
 	out := fs.String("out", "", "results file (default: bin/load/results-<profile>.json)")
 	commit := fs.String("commit", "", "the commit the server was built from, lowercase hexadecimal, for the results (default: this tool's own)")
+	chat := fs.Bool("chat", false, "chat scenarios: concurrent turns through a fake model and the real agent runtime (needs -agent-entry and Node.js 22)")
+	chatLevels := fs.String("chat-levels", "1,5,10,25,50,100", "with -chat: conversations sending a turn at once, per level")
+	chatEvents := fs.Int("chat-events", 20, "with -chat: events the fake model streams in each reply")
+	chatDelay := fs.Duration("chat-delay", 100*time.Millisecond, "with -chat: the fake model's pause before each event")
+	agentEntry := fs.String("agent-entry", "", "with -chat: the built agent runtime, agent/dist/index.js")
 	search := fs.Bool("search", false, "search scenarios: the corpus ladder of 1k, 10k and 100k passages with full-text latency at 1, 8 and 32 queries, and the access check at every level")
 	large := fs.Bool("large", false, "with -search: add the 1M rung")
 	catchUp := fs.Int("search-catchup", 0, "with -search: commits written for the catch-up time of each rung (default 200)")
@@ -75,10 +80,19 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	var chatConfig loadtest.ChatConfig
+	if *chat {
+		chatLevelList, err := parseLevels(*chatLevels)
+		if err != nil {
+			return fmt.Errorf("-chat-levels: %w", err)
+		}
+		chatConfig = loadtest.ChatConfig{Enabled: true, Levels: chatLevelList, Events: *chatEvents, Delay: *chatDelay}
+	}
 	cfg := loadtest.Config{
 		Profile: p, Seed: *seed, URL: *url, CredentialsFile: *credentials, Workspace: *workspace,
 		AllowSyntheticWrites: *allowWrites, ConfirmTarget: *confirm, Bin: *bin, ServerFlags: serverFlags,
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
+		AgentEntry: *agentEntry, Chat: chatConfig,
 		WebhookEvents: *webhookEvents, WebhookSendTimeout: *webhookSendTimeout,
 	}
 	if !*search && (*large || *catchUp != 0) {
