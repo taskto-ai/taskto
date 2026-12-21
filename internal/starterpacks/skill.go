@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 
+	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/skills"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 func skillOrigin(pack string, version int) string {
@@ -28,6 +30,13 @@ func (s *Service) writeSkill(ctx context.Context, caller, workspace, application
 	in := skills.Input{Name: w.item.Name, Title: w.item.Title, Description: w.item.Description, Body: w.item.Body, Enabled: &disabled, Origin: skillOrigin(pack, version)}
 	owner := skills.Owner{Scope: skills.ScopeWorkspace, WorkspaceID: workspace}
 	_, err = s.skills.CreateAnd(ctx, owner, caller, in, func(tx *sql.Tx, sk skills.Skill) error {
+		closing, err := suspension.Is(ctx, tx, workspace)
+		if err != nil {
+			return err
+		}
+		if closing {
+			return access.ErrSuspended
+		}
 		entry := ledgerEntry{kind: KindSkill, object: sk.ID}
 		if err := insertItem(ctx, tx, workspace, pack, w.item.Key, application, entry, s.now()); err != nil {
 			return err
@@ -54,7 +63,7 @@ func (s *Service) skillRefusal(ctx context.Context, out ItemResult, workspace in
 		case apierr.CodeTooManySkills:
 			out.Reason, out.Code = ReasonLimit, refusal.Code
 			return out
-		case apierr.CodeAdminOnly:
+		case apierr.CodeAdminOnly, apierr.CodeWorkspaceNotFound:
 			return out
 		}
 	}

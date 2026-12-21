@@ -58,8 +58,8 @@ func NewService(db *sql.DB, checker *access.Checker, docs Docs, quota Quota, boa
 	return &Service{db: db, access: checker, docs: docs, quota: quota, boards: boards, pack: Get, now: time.Now, running: map[int64]bool{}}
 }
 
-func (s *Service) WithSkills(skills Skills) *Service {
-	s.skills = skills
+func (s *Service) WithSkills(store Skills) *Service {
+	s.skills = store
 	return s
 }
 

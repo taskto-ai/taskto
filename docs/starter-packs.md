@@ -199,7 +199,7 @@ workspace skill has. The apply therefore claims first, as for the glossary, and 
    workspace and that the workspace is not closing (otherwise the item is refused `not_writable` or `workspace_closing`).
 2. **Create.** `CreateAnd` runs in one transaction: the store checks the admin role again, the name's length and text rules,
    the cap of 200 skills for the workspace scope and the name's uniqueness, inserts the skill, records `skill_created` (scope and
-   name only, never the title or the text), and calls the apply's `after` function with the new skill's id. That function inserts the
+   name only, never the title or the text), and calls the apply's `after` function with the new skill's id. That function first reads the workspace's suspension again in the same transaction (a workspace with a deletion pending refuses with `workspace_closing`, and the skill, its event and its row roll back together), then inserts the
    skill's `starter_pack_items` row in the same transaction, so there is no moment with a skill and no row, or a row and no skill.
 3. **Result.** A name taken in between is `skipped_exists` and the existing skill is never changed; a full scope is `refused` with the
    reason `limit` and the code `too_many_skills`; a text the store refuses is `refused` with `write_refused` and its code; another
@@ -213,4 +213,3 @@ next preview shows it as `applied`, or `removed` once deleted, and never makes i
 workspace skill. A person's own skills and the skills of a space are never touched, and a skill of the same name in one of those
 scopes is not a clash. A crash between the claim and the write leaves a `running` application, which the next apply ends as for the
 glossary; a skill already made then has its ledger row and shows as `applied`.
-

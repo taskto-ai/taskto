@@ -458,3 +458,106 @@ func TestASkillNameTakenAfterThePreviewIsSkippedAndNeverReplaced(t *testing.T) {
 		t.Errorf("a ledger row for a skill the pack did not make")
 	}
 }
+
+type beforeCreate struct {
+	Skills
+	do func()
+}
+
+func (b beforeCreate) CreateAnd(ctx context.Context, o skills.Owner, actor int64, in skills.Input, after func(*sql.Tx, skills.Skill) error) (skills.Skill, error) {
+	b.do()
+	return b.Skills.CreateAnd(ctx, o, actor, in, after)
+}
+
+func TestSkillIsRefusedWhenTheWorkspaceIsSuspendedBeforeTheStoreWrites(t *testing.T) {
+	w := newWorld(t)
+	store := w.withSkills()
+	w.svc.WithSkills(beforeCreate{Skills: store, do: func() {
+		w.exec(`INSERT OR IGNORE INTO workspace_deletions (workspace_id, workspace_created_at, requested_at, purge_after)
+			SELECT id, created_at, '2030-01-01T00:00:00.000Z', '2030-01-31T00:00:00.000Z' FROM workspaces WHERE id = ?`, w.ws)
+	}})
+	r := w.mustRun(w.ann, w.ws, packSkills...)
+	for _, k := range packSkills {
+		if got := r.state(t, k); got.State != StateRefused || got.Reason != ReasonWorkspaceClosing {
+			t.Errorf("%s = %+v", k, got)
+		}
+	}
+	if w.workspaceSkills(w.ws) != 0 || w.skillRows() != 0 || len(w.auditRows(audit.SkillCreated)) != 0 || w.running() != 0 {
+		t.Errorf("%d skills, %d rows, %d events, %d running", w.workspaceSkills(w.ws), w.skillRows(), len(w.auditRows(audit.SkillCreated)), w.running())
+	}
+}
+
+func TestSkillIsRefusedWhenTheAdminIsDisabledBeforeTheStoreWrites(t *testing.T) {
+	w := newWorld(t)
+	store := w.withSkills()
+	w.svc.WithSkills(beforeCreate{Skills: store, do: func() {
+		w.exec(`UPDATE users SET disabled_at = '2026-12-20T10:00:00.000Z' WHERE id = ?`, w.ann)
+	}})
+	r := w.mustRun(w.ann, w.ws, packSkills...)
+	for _, k := range packSkills {
+		if got := r.state(t, k); got.State != StateRefused || got.Reason != ReasonNotWritable {
+			t.Errorf("%s = %+v", k, got)
+		}
+	}
+	if w.workspaceSkills(w.ws) != 0 || w.skillRows() != 0 || len(w.auditRows(audit.SkillCreated)) != 0 {
+		t.Errorf("a disabled admin made a skill")
+	}
+}
+
+func TestACrashAfterSomeSkillsLeavesAnApplicationTheNextApplyEndsWithTheirCount(t *testing.T) {
+	w := newWorld(t)
+	w.withSkills()
+	dan := w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('dan@example.com', 'Dan', 'x') RETURNING id`)
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, w.ws, dan)
+	boom := errors.New("crash after two skills")
+	w.svc.afterWrite = func(it Item) error {
+		if it.Key == "weekly-update" {
+			return boom
+		}
+		return nil
+	}
+	if _, err := w.run(w.ann, w.ws, packSkills...); !errors.Is(err, boom) {
+		t.Fatalf("error = %v", err)
+	}
+	if w.running() != 1 || w.skillRows() != 2 || len(w.auditRows(audit.StarterPackApplied)) != 0 {
+		t.Fatalf("%d running, %d ledger rows", w.running(), w.skillRows())
+	}
+	w.svc.afterWrite = nil
+	r := w.mustRun(dan, w.ws, packSkills...)
+	if r.Created != 1 || w.running() != 0 || w.skillRows() != 3 {
+		t.Fatalf("retry = %+v, %d running, %d rows", r, w.running(), w.skillRows())
+	}
+	if n := w.scalar(`SELECT count(*) FROM starter_pack_applications WHERE state = 'finished' AND applied_by = ? AND skills = 2`, w.ann); n != 1 {
+		t.Errorf("the ended application does not count its 2 skills")
+	}
+	byActor := map[int64]float64{}
+	for _, row := range w.auditRows(audit.StarterPackApplied) {
+		byActor[row["actor"].(int64)] = w.detail(row, "created")
+	}
+	if len(byActor) != 2 || byActor[w.ann] != 2 || byActor[dan] != 1 {
+		t.Errorf("events by actor = %v", byActor)
+	}
+}
+
+func TestASecondApplyOfTheSameSkillAtTheSameTimeIsSkippedNotRepeated(t *testing.T) {
+	w := newWorld(t)
+	w.withSkills()
+	dan := w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('dan@example.com', 'Dan', 'x') RETURNING id`)
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, w.ws, dan)
+	var first Result
+	w.svc.afterCommit = func() error {
+		w.svc.afterCommit = nil
+		first = w.mustRun(dan, w.ws, "meeting-notes")
+		return nil
+	}
+	second := w.mustRun(w.ann, w.ws, "meeting-notes")
+	if got := first.state(t, "meeting-notes"); got.State != StateCreated {
+		t.Fatalf("first = %+v", got)
+	}
+	if got := second.state(t, "meeting-notes"); got.State != StateSkippedExists || second.Created != 0 {
+		t.Errorf("second = %+v", second)
+	}
+	if w.workspaceSkills(w.ws) != 1 || w.skillRows() != 1 || len(w.auditRows(audit.SkillCreated)) != 1 {
+		t.Errorf("%d skills, %d rows", w.workspaceSkills(w.ws), w.skillRows())
+	}
+}
