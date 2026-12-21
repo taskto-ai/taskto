@@ -182,6 +182,7 @@ function UploadForm({
         <Field label={t('knowledge.uploadForm.file')}>
           <FileDrop
             data-autofocus
+            disabled={busy}
             files={file ? [file] : []}
             onFiles={([chosen]) => {
               setFile(chosen)

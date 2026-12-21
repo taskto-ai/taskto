@@ -50,7 +50,7 @@ test('a chosen file is passed on, the input is emptied so the same file can be c
   expect(list.textContent).toContain('2 kB')
 })
 
-test('a drop gives every file to a multiple drop and only the first to a single one', () => {
+test('a drop passes every file on, single or multiple, so the caller says when there are too many', () => {
   const many = vi.fn()
   const one = vi.fn()
   render(
@@ -63,7 +63,7 @@ test('a drop gives every file to a multiple drop and only the first to a single 
   fireEvent.drop(screen.getByRole('button', { name: 'Many' }), { dataTransfer: { files } })
   fireEvent.drop(screen.getByRole('button', { name: 'One' }), { dataTransfer: { files } })
   expect(many).toHaveBeenCalledWith(files)
-  expect(one).toHaveBeenCalledWith([files[0]])
+  expect(one).toHaveBeenCalledWith(files)
 })
 
 test('a drag of files marks the zone until it leaves or drops, and a busy or disabled zone takes nothing', () => {

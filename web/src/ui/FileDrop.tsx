@@ -66,7 +66,7 @@ export function FileDrop({
   const field = useFieldControl({ id, 'aria-describedby': describedBy })
   const blocked = disabled || loading
   const take = (list: File[]) => {
-    if (list.length) onFiles(multiple ? list : list.slice(0, 1))
+    if (list.length) onFiles(list)
   }
   const drop = useFileDrop(take, blocked)
   const shownHint = hint === undefined ? t(multiple ? 'ui.fileDrop.dropMany' : 'ui.fileDrop.drop') : hint
