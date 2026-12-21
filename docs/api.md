@@ -11805,7 +11805,9 @@ is the read-only preview in `internal/starterpacks` and the shape of its reply, 
 (`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `needs_item`), `selected`, `needs` (the keys it
 depends on) and `missing` (the ones of them that are neither selected nor applied).
 
-A preview is for a workspace admin only (`403 admin_only` for anyone else, checked again in the preview's snapshot) and writes
-nothing: no row, no file and no audit event. Its errors are `starter_pack_not_found` (`404`) for an id the server doesn't bundle,
+A preview is for a workspace admin only (`403 admin_only` for anyone else, checked again in the preview's read transaction) and writes
+nothing: no row, no file and no audit event. Every database fact of the plan comes from that one transaction; whether a space
+has a `glossary.md` (`skipped_exists`, and a glossary's `applied` or `removed`) is read from the knowledge base's store at that
+moment and is not part of its snapshot. Its errors are `starter_pack_not_found` (`404`) for an id the server doesn't bundle,
 `starter_pack_locale` (`400`) for a language other than `en` and `pt-BR`, and `starter_pack_item` (`400`) for a selected key that is not an
 item of the pack.

@@ -44,6 +44,7 @@ func (q fakeQuota) Check(context.Context, quota.Queryer, access.Space, int64) er
 type world struct {
 	t     *testing.T
 	db    *sql.DB
+	hooks *db.Hooks
 	svc   *Service
 	docs  *fakeDocs
 	ws    int64
@@ -56,7 +57,8 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	t.Helper()
 	ctx := context.Background()
-	d, err := db.Open(ctx, filepath.Join(t.TempDir(), db.FileName))
+	hooks := &db.Hooks{}
+	d, err := db.OpenHooked(ctx, filepath.Join(t.TempDir(), db.FileName), hooks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +66,7 @@ func newWorld(t *testing.T) *world {
 	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, db: d, docs: &fakeDocs{glossary: map[int64]bool{}}}
+	w := &world{t: t, db: d, hooks: hooks, docs: &fakeDocs{glossary: map[int64]bool{}}}
 	w.svc = NewService(d, access.New(d, nil), w.docs, nil)
 	w.ann = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('ann@example.com', 'Ann', 'x') RETURNING id`)
 	w.bob = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)
@@ -218,19 +220,22 @@ func listFiles(t *testing.T, dir string) []string {
 	return out
 }
 
-type failingTransport struct{ t *testing.T }
-
-func (f failingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	f.t.Errorf("a preview called out to %s", r.URL)
-	return nil, errors.New("no outbound calls")
+func TestPreviewReadsTheRoleInsideItsTransaction(t *testing.T) {
+	w := newWorld(t)
+	w.hooks.BeforeBegin(func() {
+		w.exec(`UPDATE memberships SET role = 'member' WHERE workspace_id = ? AND user_id = ?`, w.ws, w.ann)
+	})
+	_, err := w.svc.Preview(context.Background(), w.ann, w.ws, "team-basics", LocaleEN, nil)
+	wantCode(t, err, http.StatusForbidden, apierr.CodeAdminOnly)
 }
 
-func TestPreviewMakesNoOutboundCall(t *testing.T) {
+func TestPreviewReadsAnAccountDisabledAfterTheCallersCheck(t *testing.T) {
 	w := newWorld(t)
-	old := http.DefaultTransport
-	http.DefaultTransport = failingTransport{t}
-	t.Cleanup(func() { http.DefaultTransport = old })
-	w.preview(w.ann, w.ws, "team", "team-tasks", "meeting-notes")
+	w.hooks.BeforeBegin(func() {
+		w.exec(`UPDATE users SET disabled_at = '2026-12-20T10:00:00.000Z' WHERE id = ?`, w.ann)
+	})
+	_, err := w.svc.Preview(context.Background(), w.ann, w.ws, "team-basics", LocaleEN, nil)
+	wantCode(t, err, http.StatusForbidden, apierr.CodeAdminOnly)
 }
 
 func TestPreviewIsAdminOnly(t *testing.T) {
@@ -333,6 +338,23 @@ func TestPreviewFlagsANameInUseAndDoesNotSelectIt(t *testing.T) {
 	plan = w.preview(w.ann, w.ws, "team-tasks", "team:glossary")
 	wantState(t, plan, "team-tasks", StateNameInUse, "")
 	wantState(t, plan, "team:glossary", StateSkippedExists, "")
+}
+
+func TestPreviewRefusesAnAppWhoseBoardNameIsInUse(t *testing.T) {
+	w := newWorld(t)
+	boarded := bundled(t, "team-basics")
+	boarded.Spaces[0].Apps[0].Board = "team-tasks"
+	w.svc.pack = func(string) (Pack, bool, error) { return boarded, true, nil }
+	space, gen := w.space(w.ws, "Team", w.ann)
+	app := w.apply(w.ws, "team-basics", LocaleEN)
+	w.record(w.ws, app, "team", KindSpace, space, gen)
+	w.board(space, "Team tasks")
+	plan := w.preview(w.ann, w.ws, "team-tasks", "app-team-tasks")
+	wantState(t, plan, "team-tasks", StateNameInUse, "")
+	wantState(t, plan, "app-team-tasks", StateRefused, ReasonNeedsItem)
+	if got := plan.item(t, "app-team-tasks").Missing; fmt.Sprint(got) != "[team-tasks]" {
+		t.Errorf("missing = %v", got)
+	}
 }
 
 func TestPreviewRefusesWhatTheAdminCannotWrite(t *testing.T) {
@@ -465,6 +487,25 @@ func TestTheLedgerRefusesWhatItMustNotHold(t *testing.T) {
 		if _, err := w.db.Exec(fmt.Sprintf(q, ws, app)); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
+	}
+	if _, err := w.db.Exec(`INSERT OR REPLACE INTO starter_pack_items (workspace_id, pack_id, item_key, kind, object_id, object_generation, application_id, created_at)
+		VALUES (?, 'team-basics', 'team', 'space', 9, 1, ?, '2026-12-20T09:00:01.000Z')`, w.ws, app); err == nil {
+		t.Error("a ledger row was replaced by INSERT OR REPLACE")
+	}
+	if got := w.scalar(`SELECT object_id FROM starter_pack_items WHERE item_key = 'team'`); got != space {
+		t.Errorf("the replaced row now names object %d", got)
+	}
+	if _, err := w.db.Exec(`INSERT OR REPLACE INTO starter_pack_applications (id, workspace_id, pack_id, pack_version, locale, applied_by, state, started_at, spaces)
+		VALUES (?, ?, 'team-basics', 1, 'pt-BR', ?, 'running', '2026-12-21T09:00:00.000Z', 0)`, app, w.ws, w.ann); err == nil {
+		t.Error("a finished application was replaced by INSERT OR REPLACE")
+	}
+	finished := w.apply(w.ws, "team-basics", LocaleEN)
+	if _, err := w.db.Exec(`INSERT OR REPLACE INTO starter_pack_applications (id, workspace_id, pack_id, pack_version, locale, applied_by, state, started_at, finished_at)
+		VALUES (?, ?, 'team-basics', 1, 'en', ?, 'finished', '2026-12-21T09:00:00.000Z', '2026-12-21T09:00:01.000Z')`, finished, w.ws, w.ann); err == nil {
+		t.Error("a finished application with no items was replaced by INSERT OR REPLACE")
+	}
+	if got := w.scalar(`SELECT count(*) FROM starter_pack_applications WHERE id = ? AND started_at = '2026-12-20T09:00:00.000Z'`, finished); got != 1 {
+		t.Error("the finished application was rewritten")
 	}
 	if _, err := w.db.Exec(`DELETE FROM starter_pack_items`); err == nil {
 		t.Error("a ledger row was deleted while its workspace exists")

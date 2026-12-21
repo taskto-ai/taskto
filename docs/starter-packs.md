@@ -84,10 +84,13 @@ it is in). Nothing names an object by a foreign key, so an object that is archiv
 leaves its row and the item is never made again. A glossary's item key is `<space key>:glossary`, since a
 glossary has no key of its own.
 
-`Service.Preview` is what an apply will be built on. It reads in one snapshot, checks again in it that the caller
-is an enabled admin of the workspace, and returns a plan of every item of the pack with its text in the chosen
+`Service.Preview` is what an apply will be built on. It reads the database in one read transaction, checks again in
+it that the caller is an enabled admin of the workspace, and returns a plan of every item of the pack with its text in the chosen
 language, so the admin sees what would be made. It writes no row, no file and no audit event, and sends
-nothing outside the server. Nothing is selected unless the admin names it. Each item's state:
+nothing outside the server (the package imports no outbound client, and a test checks it). Nothing is selected unless the
+admin names it. Whether a space already has a `glossary.md` is not in the database: it is read from the knowledge
+base's store at that moment, outside the transaction's snapshot, so a glossary written or removed while the preview runs can
+show as it was a moment before or after the rest. An apply decides again under the space's write lock. Each item's state:
 
 | State | Meaning |
 |---|---|

@@ -53,6 +53,15 @@ BEGIN
     SELECT RAISE(ABORT, 'an item of a starter pack belongs to an application of the same workspace and pack');
 END;
 
+CREATE TRIGGER starter_pack_items_not_replaced BEFORE INSERT ON starter_pack_items
+WHEN EXISTS (
+    SELECT 1 FROM starter_pack_items
+    WHERE workspace_id = NEW.workspace_id AND pack_id = NEW.pack_id AND item_key = NEW.item_key
+)
+BEGIN
+    SELECT RAISE(ABORT, 'a ledger row of a starter pack is never replaced');
+END;
+
 CREATE TRIGGER starter_pack_items_immutable BEFORE UPDATE ON starter_pack_items
 BEGIN
     SELECT RAISE(ABORT, 'a ledger row of a starter pack is never changed');
@@ -62,6 +71,12 @@ CREATE TRIGGER starter_pack_items_kept BEFORE DELETE ON starter_pack_items
 WHEN EXISTS (SELECT 1 FROM workspaces WHERE id = OLD.workspace_id)
 BEGIN
     SELECT RAISE(ABORT, 'a ledger row of a starter pack goes only with its workspace');
+END;
+
+CREATE TRIGGER starter_pack_applications_not_replaced BEFORE INSERT ON starter_pack_applications
+WHEN NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM starter_pack_applications WHERE id = NEW.id)
+BEGIN
+    SELECT RAISE(ABORT, 'an application of a starter pack is never replaced');
 END;
 
 CREATE TRIGGER starter_pack_applications_identity BEFORE UPDATE ON starter_pack_applications
