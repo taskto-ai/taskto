@@ -72,12 +72,15 @@ func (s *Service) Usage(ctx context.Context, workspace int64, from, to string, m
 	if err := s.checkRange(from, to); err != nil {
 		return Report{}, err
 	}
-	limit := EffectiveMin(minGroup)
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return Report{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	return usageIn(ctx, tx, workspace, from, to, EffectiveMin(minGroup))
+}
+
+func usageIn(ctx context.Context, tx *sql.Tx, workspace int64, from, to string, limit int64) (Report, error) {
 	members, err := readMembers(ctx, tx, workspace)
 	if err != nil {
 		return Report{}, err

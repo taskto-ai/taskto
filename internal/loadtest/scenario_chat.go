@@ -145,8 +145,8 @@ func (r *ChatResult) Err() error {
 func (c Config) validateChat() error {
 	chat := c.Chat
 	if !chat.Enabled {
-		if c.AgentEntry != "" {
-			return errors.New("-agent-entry is only for -chat")
+		if c.AgentEntry != "" && c.Scenario != ScenarioCLICaps {
+			return errors.New("-agent-entry is only for -chat or -scenario cli_caps")
 		}
 		return nil
 	}

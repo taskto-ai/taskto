@@ -115,6 +115,7 @@ export const AUDIT_ACTIONS = [
   'usage_group_budget_changed',
   'usage_invoice_changed',
   'adoption_settings_changed',
+  'adoption_report_viewed',
   'upload_scan_changed',
   'organization_created',
   'organization_workspace_added',

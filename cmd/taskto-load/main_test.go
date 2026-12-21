@@ -117,3 +117,15 @@ func TestCheckPassesAndFailsOnTheResultsFile(t *testing.T) {
 		t.Fatal("a missing limits file passed")
 	}
 }
+
+func TestCLICapsRefusesTheSearchLadderAndItsRungs(t *testing.T) {
+	for _, args := range [][]string{
+		{"-scenario", "cli_caps", "-search"},
+		{"-scenario", "cli_caps", "-search", "-search-rungs=1000"},
+		{"-scenario", "cli_caps", "-search-rungs=1000"},
+	} {
+		if err := run(args); err == nil {
+			t.Errorf("%v: accepted", args)
+		}
+	}
+}
