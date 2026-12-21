@@ -186,3 +186,21 @@ func apply(ctx context.Context, sqlDB *sql.DB, m migration) (ran bool, err error
 	}
 	return true, tx.Commit()
 }
+
+func SchemaVersions(ctx context.Context, sqlDB *sql.DB) (database, binary int, err error) {
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		return 0, 0, err
+	}
+	all, err := load(sub)
+	if err != nil {
+		return 0, 0, err
+	}
+	if len(all) > 0 {
+		binary = all[len(all)-1].version
+	}
+	if err := sqlDB.QueryRowContext(ctx, `SELECT coalesce(max(version), 0) FROM schema_migrations`).Scan(&database); err != nil {
+		return 0, binary, fmt.Errorf("read schema_migrations: %w", err)
+	}
+	return database, binary, nil
+}

@@ -784,3 +784,48 @@ func TestRestoreReadsABackupFromBeforeSCIMAndDirectorySync(t *testing.T) {
 		t.Fatalf("Restore: %v", err)
 	}
 }
+
+func trailerOf(t *testing.T, archive []byte) []byte {
+	t.Helper()
+	tr := tar.NewReader(bytes.NewReader(archive))
+	for {
+		hdr, err := tr.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hdr.Name == endName {
+			raw, err := io.ReadAll(tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+	}
+}
+
+func TestTheTrailerCarriesTheRowCountsOfEveryDatabase(t *testing.T) {
+	f := newFixture(t)
+	archive, res := backupWith(t, f.dir, Options{Uncompressed: true})
+	raw := trailerOf(t, archive.Bytes())
+	var trailer end
+	if err := json.Unmarshal(raw, &trailer); err != nil {
+		t.Fatal(err)
+	}
+	if got := trailer.Tables[db.FileName]["users"]; got != 1 {
+		t.Fatalf("users counted as %d in %s", got, raw)
+	}
+	for _, name := range res.Databases {
+		if _, ok := trailer.Tables[name]; !ok {
+			t.Fatalf("no row counts for %s in %s", name, raw)
+		}
+	}
+	var older struct {
+		Entries int `json:"entries"`
+	}
+	if err := json.Unmarshal(raw, &older); err != nil || older.Entries != trailer.Entries {
+		t.Fatalf("a reader that only knows the entry count reads %+v, %v", older, err)
+	}
+	if _, err := Restore(context.Background(), bytes.NewReader(archive.Bytes()), filepath.Join(t.TempDir(), "restored")); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+}

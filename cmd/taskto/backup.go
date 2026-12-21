@@ -13,11 +13,12 @@ import (
 
 	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/restoreverify"
 )
 
 const (
 	backupUsage  = "usage: taskto backup [-config file] [-data-dir dir] [-uncompressed] FILE|-"
-	restoreUsage = "usage: taskto restore [-config file] [-data-dir dir] FILE|-"
+	restoreUsage = "usage: taskto restore [-config file] [-data-dir dir] [-verify [-report FILE] [-sample N] [-require-sealed]] FILE|-"
 )
 
 func commandConfig(name, usage string, args []string, getenv func(string) string, stderr io.Writer, extra func(*flag.FlagSet)) (config.Config, string, error) {
@@ -166,10 +167,36 @@ func copyExclusive(dir *os.Root, src, dst string) (err error) {
 	return out.Sync()
 }
 
+type verifyFlags struct {
+	verify        bool
+	report        string
+	sample        int
+	requireSealed bool
+}
+
 func runRestore(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stderr io.Writer) error {
-	cfg, in, err := commandConfig("restore", restoreUsage, args, getenv, stderr, nil)
+	var vf verifyFlags
+	cfg, in, err := commandConfig("restore", restoreUsage, args, getenv, stderr, func(fs *flag.FlagSet) {
+		fs.BoolVar(&vf.verify, "verify", false, "check the restored data (integrity, row counts, a sample of spaces, sealed values) and time each step")
+		fs.StringVar(&vf.report, "report", "", "with -verify, write the JSON report to this new file instead of standard error")
+		fs.IntVar(&vf.sample, "sample", restoreverify.DefaultSample, "with -verify, how many spaces' repositories to check")
+		fs.BoolVar(&vf.requireSealed, "require-sealed", false, "with -verify, exit non-zero when a sealed value does not open with the restored server.key")
+	})
 	if err != nil {
 		return err
+	}
+	if !vf.verify && (vf.report != "" || vf.requireSealed || vf.sample != restoreverify.DefaultSample) {
+		return errors.New("-report, -sample and -require-sealed need -verify")
+	}
+	if vf.sample < 1 {
+		return errors.New("-sample wants at least 1")
+	}
+	if vf.report != "" {
+		if _, err := os.Lstat(vf.report); err == nil {
+			return fmt.Errorf("%s already exists", vf.report)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	r := stdin
 	if in != "-" {
@@ -180,7 +207,17 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 		defer f.Close()
 		r = f
 	}
-	m, err := backup.Restore(ctx, r, cfg.DataDir)
+	var verifier *restoreverify.Verifier
+	var after backup.After
+	if vf.verify {
+		verifier = restoreverify.New(restoreverify.Options{Sample: vf.sample, RequireSealed: vf.requireSealed})
+		after = verifier.Hook()
+	}
+	m, err := backup.RestoreWith(ctx, r, cfg.DataDir, after)
+	var verifyErr error
+	if verifier != nil {
+		verifyErr = reportVerify(verifier, vf.report, stderr)
+	}
 	if err != nil {
 		return err
 	}
@@ -188,6 +225,47 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 		m.Created.Format("2006-01-02 15:04:05 UTC"), m.Version, cfg.DataDir)
 	if m.Version != version {
 		fmt.Fprintf(stderr, "taskto restore: this binary is version %s; on start it brings an older database up to date, and refuses one from a newer version\n", version)
+	}
+	return verifyErr
+}
+
+func reportVerify(v *restoreverify.Verifier, reportFile string, stderr io.Writer) error {
+	rep, ran := v.Report()
+	if !ran {
+		return nil
+	}
+	if err := writeReport(rep, reportFile, stderr); err != nil {
+		return err
+	}
+	for _, s := range rep.Steps {
+		fmt.Fprintf(stderr, "taskto restore: verify %s: %s (%d ms)\n", s.Code, s.Result, s.DurationMS)
+	}
+	if s, ok := rep.Step(restoreverify.CodeSealedValues); ok && s.Result == restoreverify.Unreadable {
+		fmt.Fprintln(stderr, "taskto restore: verify: some sealed values do not open with the restored server.key, so those provider keys, integration secrets and tokens are unreadable until they are set again or the matching server.key is put back")
+	}
+	if s, ok := rep.Step(restoreverify.CodeRowCounts); ok && s.Result == restoreverify.Skipped {
+		fmt.Fprintln(stderr, "taskto restore: verify: the row counts were not compared, because this backup carries none")
+	}
+	if !rep.OK {
+		return errors.New("the restored data did not pass the verification")
+	}
+	return nil
+}
+
+func writeReport(rep restoreverify.Report, file string, stderr io.Writer) error {
+	if file == "" {
+		return rep.Write(stderr)
+	}
+	f, err := os.OpenFile(filepath.Clean(file), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return fmt.Errorf("write the report: %w", err)
+	}
+	err = rep.Write(f)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("write the report: %w", err)
 	}
 	return nil
 }

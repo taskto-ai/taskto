@@ -50,8 +50,19 @@ type Manifest struct {
 }
 
 type end struct {
-	Entries int `json:"entries"`
+	Entries int                         `json:"entries"`
+	Tables  map[string]map[string]int64 `json:"tables"`
 }
+
+type Extracted struct {
+	DataDir   string
+	Manifest  Manifest
+	Databases []string
+	Tables    map[string]map[string]int64
+	Extract   time.Duration
+}
+
+type After func(ctx context.Context, e Extracted) error
 
 type Options struct {
 	Uncompressed bool
@@ -91,6 +102,7 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 	}
 	tw := tar.NewWriter(gz)
 	entries := 0
+	tables := map[string]map[string]int64{}
 	manifest, err := json.MarshalIndent(res.Manifest, "", "  ")
 	if err != nil {
 		return res, err
@@ -155,6 +167,7 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 			if err := snapshot(ctx, p, snap); err != nil {
 				return fmt.Errorf("back up the database %s: %w", name, err)
 			}
+			counts, countErr := countRows(ctx, snap)
 			err := addFile(tw, name, snap, d)
 			if rmErr := os.Remove(snap); err == nil {
 				err = rmErr
@@ -164,6 +177,9 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 			}
 			entries++
 			res.Databases = append(res.Databases, name)
+			if countErr == nil {
+				tables[name] = counts
+			}
 			return nil
 		}
 		if err := addFile(tw, name, p, d); err != nil {
@@ -176,7 +192,7 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 	if err != nil {
 		return res, err
 	}
-	trailer, err := json.Marshal(end{Entries: entries})
+	trailer, err := json.Marshal(end{Entries: entries, Tables: tables})
 	if err != nil {
 		return res, err
 	}
@@ -318,6 +334,10 @@ func addFile(tw *tar.Writer, name, src string, d fs.DirEntry) error {
 }
 
 func Restore(ctx context.Context, r io.Reader, dataDir string) (Manifest, error) {
+	return RestoreWith(ctx, r, dataDir, nil)
+}
+
+func RestoreWith(ctx context.Context, r io.Reader, dataDir string, after After) (Manifest, error) {
 	var m Manifest
 	if err := emptyDir(dataDir); err != nil {
 		return m, err
@@ -330,7 +350,7 @@ func Restore(ctx context.Context, r io.Reader, dataDir string) (Manifest, error)
 	if err := emptyDir(dataDir); err != nil {
 		return m, err
 	}
-	m, err = restore(ctx, r, dataDir)
+	m, err = restore(ctx, r, dataDir, after)
 	if err != nil {
 		if clearErr := clearDir(dataDir); clearErr != nil {
 			err = errors.Join(err, fmt.Errorf("remove what the failed restore wrote: %w", clearErr))
@@ -353,8 +373,9 @@ func clearDir(dir string) error {
 	return errors.Join(errs...)
 }
 
-func restore(ctx context.Context, r io.Reader, dataDir string) (Manifest, error) {
+func restore(ctx context.Context, r io.Reader, dataDir string, after After) (Manifest, error) {
 	var m Manifest
+	started := time.Now()
 	root, err := os.OpenRoot(dataDir)
 	if err != nil {
 		return m, err
@@ -386,6 +407,7 @@ func restore(ctx context.Context, r io.Reader, dataDir string) (Manifest, error)
 	}
 
 	var databases []string
+	var tables map[string]map[string]int64
 	read, ended := 0, false
 	for {
 		if err := ctx.Err(); err != nil {
@@ -409,6 +431,7 @@ func restore(ctx context.Context, r io.Reader, dataDir string) (Manifest, error)
 			if e.Entries != read {
 				return m, fmt.Errorf("the backup is damaged: its end counts %d entries, but %d came before it", e.Entries, read)
 			}
+			tables = e.Tables
 			ended = true
 			continue
 		}
@@ -446,9 +469,15 @@ func restore(ctx context.Context, r io.Reader, dataDir string) (Manifest, error)
 		}
 	}
 
+	extract := time.Since(started)
 	for _, name := range databases {
 		if err := check(ctx, filepath.Join(dataDir, filepath.FromSlash(name))); err != nil {
 			return m, fmt.Errorf("restored database %s: %w", name, err)
+		}
+	}
+	if after != nil {
+		if err := after(ctx, Extracted{DataDir: dataDir, Manifest: m, Databases: databases, Tables: tables, Extract: extract}); err != nil {
+			return m, err
 		}
 	}
 	if slices.Contains(databases, db.FileName) {
@@ -592,4 +621,46 @@ func check(ctx context.Context, p string) error {
 		return fmt.Errorf("integrity check: %s", result)
 	}
 	return nil
+}
+
+func countRows(ctx context.Context, p string) (map[string]int64, error) {
+	sqlDB, err := open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer sqlDB.Close()
+	names, err := TableNames(ctx, sqlDB)
+	if err != nil {
+		return nil, err
+	}
+	counts := make(map[string]int64, len(names))
+	for _, name := range names {
+		var n int64
+		if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM `+QuoteIdent(name)).Scan(&n); err != nil {
+			return nil, err
+		}
+		counts[name] = n
+	}
+	return counts, nil
+}
+
+func TableNames(ctx context.Context, sqlDB *sql.DB) ([]string, error) {
+	rows, err := sqlDB.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\' ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
+}
+
+func QuoteIdent(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }

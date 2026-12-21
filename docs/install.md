@@ -1712,7 +1712,10 @@ the purge, so a restore of that backup brings it back.
 - so is `cache/`, which holds only what can be downloaded again (the dictation models);
 - the archive is a tar, gzipped unless you pass `-uncompressed`. Its first entry is a
   manifest (`taskto-backup.json`, the version and the time) and its last counts the
-  entries, so a restore refuses an archive that was cut short.
+  entries, so a restore refuses an archive that was cut short; that last entry also holds
+  the number of rows of every table of each database as the snapshot had them, which
+  `taskto restore -verify` compares ([Restore](#restore)), and an older restore, which
+  reads only the entry count, reads such an archive as before.
 
 Only the data volume is backed up. Other volumes are left out: Caddy's certificates and
 Ollama's models can be made again, and the CLI worker's `cli-homes` (container mode) holds
@@ -2045,6 +2048,38 @@ server first: restore takes the data directory's lock, so it refuses a directory
 runs on, and a server started on the directory before the restore is done is refused. A
 restore that fails removes what it wrote, so the directory is empty for the next try.
 
+**Check what was restored: `-verify`.** `taskto restore -verify [-report FILE] [-sample N] [-require-sealed] FILE|-`
+restores and then checks the data, still holding the data directory's lock and before the steps
+below change the database, and times each step. It is read-only on the restored data.
+
+| Step code | What it checks |
+|---|---|
+| `extract` | the time to write the archive's files (the restore's own work) |
+| `integrity` | `PRAGMA integrity_check` of every database, all of its lines |
+| `foreign_keys` | `PRAGMA foreign_key_check` of every database finds nothing |
+| `schema_version` | the database's newest migration isn't newer than this binary's |
+| `sealed_values` | `server.key` opens one sealed value of each family that has one (provider keys, integration secrets, single sign-on secrets, SCIM tokens); the counts say how many opened and how many are unreadable |
+| `row_counts` | every table of every database has the row count the backup recorded; `skipped` for an archive made before the counts existed |
+| `repositories` | for a sample of spaces (20, or `-sample N`, spread over all of them): the repository opens, `HEAD` resolves, and every blob's content hashes to its object id |
+| `large_objects` | for the same spaces: every Git LFS pointer in `HEAD` has its object in the space's storage, with the pointer's size and SHA-256 |
+| `search_index` | the full-text index opens and a term of an indexed document finds it; `skipped` when the index is empty |
+
+The report is JSON on standard error, or in the new file `-report FILE` (owner-only; an existing file
+is refused before anything is restored). It has the format, `ok`, the total and each step's code,
+result (`pass`, `fail`, `skipped` or `unreadable`), duration in milliseconds and counts; it never
+holds a name, path, address or content. The command exits non-zero when a check fails, and leaves the
+restored data in place so you can look at it. A server key that isn't the backup's is not a failed
+check by itself: the step says `unreadable`, the command says that the provider keys, integration
+secrets and tokens must be set again (or the matching `server.key` put back), and it exits non-zero
+only with `-require-sealed`.
+
+What it proves is that the files came back whole and the data agrees with itself and with the backup:
+no database is damaged or newer than the binary, nothing was lost from a table, the sampled repositories
+and large files are intact, search works and the key matches. It doesn't prove that every space is
+intact (only the sample), that the content is what people expect, that the CLI homes, the agent
+runtime's data or Docker volumes outside the data directory are present, or that the server serves
+traffic: start one on the restored directory for that (the drill below does).
+
 **Everyone signs in again after a restore.** A server ends a login by deleting its row, so a
 backup made before that still holds it, and a restore could bring back a session that was signed
 out, revoked by a password change, or a browser's that kept its cookie. So `taskto restore` empties
@@ -2128,8 +2163,9 @@ Outside Docker: `taskto restore -data-dir /var/lib/taskto-new FILE`, or
 `restic dump latest /taskto.tar | taskto restore -data-dir /var/lib/taskto-new -`, then
 point the server at the new directory.
 
-**Practise it.** On any machine with the binary (not production), restore into a scratch
-directory and start a server on it: `taskto -data-dir /tmp/drill -addr 127.0.0.1:8099`.
+**Practise it.** On any machine with the binary (not production), restore with `-verify` into a
+scratch directory (`taskto restore -verify -data-dir /tmp/drill FILE`; its step times are the
+figures for how long your restore takes) and start a server on it: `taskto -data-dir /tmp/drill -addr 127.0.0.1:8099`.
 Sign in, look at a few spaces, stop it and delete the directory. The project's own test of
 this setup (`TASKTO_BACKUP_IT=1 go test -run TestAppendOnlyBackupAndRestore ./cmd/taskto/`,
 with restic and rest-server installed) does the same with real restic and rest-server:
