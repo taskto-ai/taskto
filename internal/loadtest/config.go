@@ -48,11 +48,17 @@ func (c Config) Validate() error {
 			return errors.New("-disposable-host and -agent-entry are only for -scenario cli_caps")
 		}
 	case ScenarioCLICaps:
+		if len(c.Search.Rungs) > 0 {
+			return errors.New("-search is not for -scenario cli_caps")
+		}
 		if err := c.validateCLICaps(names); err != nil {
 			return err
 		}
 	default:
 		return fmt.Errorf("-scenario: %s or %s", ScenarioDocuments, ScenarioCLICaps)
+	}
+	if err := c.Search.Validate(); err != nil {
+		return err
 	}
 	if c.WebhookEvents < 0 || c.WebhookEvents > maxEventsRequest {
 		return fmt.Errorf("-webhook-events: from 0 to %d", maxEventsRequest)

@@ -298,14 +298,15 @@ func TestAPersonInTwoGroupsIsCountedInBoth(t *testing.T) {
 	s := w.shelf(w.ws, all[0])
 	w.group("One", ids(0, 20, all))
 	w.group("Two", ids(10, 30, all))
-	w.apps(s, ids(0, 6, all), 0, 1)
-	w.apps(s, ids(10, 16, all), 0, 1)
-	w.apps(s, ids(20, 26, all), 0, 1)
+	w.apps(s, ids(0, 5, all), 0, 1)
+	w.apps(s, ids(10, 15, all), 0, 1)
+	w.apps(s, ids(20, 25, all), 0, 1)
+	w.apps(s, ids(30, 35, all), 0, 1)
 	r := w.made(5)
-	if value(t, r.Workspace.Apps.Total) != 18 {
+	if value(t, r.Workspace.Apps.Total) != 20 {
 		t.Fatalf("workspace = %+v", r.Workspace.Apps)
 	}
-	if value(t, r.Groups[0].Figures.Apps.Total) != 12 || value(t, r.Groups[1].Figures.Apps.Total) != 12 {
+	if value(t, r.Groups[0].Figures.Apps.Total) != 10 || value(t, r.Groups[1].Figures.Apps.Total) != 10 {
 		t.Fatalf("groups = %+v", r.Groups)
 	}
 }

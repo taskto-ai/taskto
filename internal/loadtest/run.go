@@ -39,6 +39,7 @@ type Config struct {
 	Scenario             string
 	DisposableHost       bool
 	AgentEntry           string
+	Search               SearchConfig
 	WebhookEvents        int
 	WebhookInterval      time.Duration
 	WebhookSendTimeout   time.Duration
@@ -225,6 +226,17 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 			results.Scenarios = append(results.Scenarios, scenario)
 		}
 	}
+	var search *SearchResult
+	if len(cfg.Search.Rungs) > 0 && ctx.Err() == nil {
+		fmt.Fprintf(log, "search: ladder of %d rungs over %d spaces\n", len(cfg.Search.Rungs), cfg.Search.spaces())
+		env := SearchEnv{Seed: cfg.Seed, Duration: cfg.Duration, LocalServer: server != nil, ServerFlags: cfg.serverFlags()}
+		if server != nil {
+			env.RSS = server.RSSKiB
+		}
+		scenario := RunSearch(ctx, admin, workspace, cfg.Search, env)
+		search = scenario.Search
+		results.Scenarios = append(results.Scenarios, scenario)
+	}
 	stop()
 	wg.Wait()
 	world.Probe.Round(ctx)
@@ -234,7 +246,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := WriteResults(cfg.Out, results); err != nil {
 		return results, err
 	}
-	if err := errors.Join(scenarioErr, results.Isolation.Err(), ctx.Err(), backlog.Err()); err != nil {
+	if err := errors.Join(scenarioErr, results.Isolation.Err(), ctx.Err(), backlog.Err(), search.Err()); err != nil {
 		return results, err
 	}
 	return results, nil

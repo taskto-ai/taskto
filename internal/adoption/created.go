@@ -229,6 +229,10 @@ type madeGates struct {
 func gatesOf(m madeCounts, members []int64, groups []directoryGroup, limit int64) madeGates {
 	parts := [3]*counts{m.total, m.agent, m.person}
 	out := madeGates{groups: make([][3]bool, len(groups))}
+	lists := make([][]int64, len(groups))
+	for i, g := range groups {
+		lists[i] = g.members
+	}
 	for k, c := range parts {
 		wsMakers := c.makers(members)
 		wholeCount := int64(len(members))
@@ -241,10 +245,19 @@ func gatesOf(m madeCounts, members []int64, groups []directoryGroup, limit int64
 		for i := range groups {
 			for j := range groups {
 				if shown[i] && shown[j] && i != j && strictSubset(groups[j].members, groups[i].members) &&
-					!SplitShown(c.makers(without(groups[i].members, groups[j].members)), int64(len(groups[i].members)-len(groups[j].members)), limit) {
+					!SplitShown(c.makers(difference(groups[i].members, groups[j].members)), int64(len(groups[i].members)-len(groups[j].members)), limit) {
 					shown[j] = false
 				}
 			}
+		}
+		if out.workspace[k] {
+			makers := make(map[int64]bool, len(members))
+			for _, id := range members {
+				if c.users[id] > 0 {
+					makers[id] = true
+				}
+			}
+			GuardAtoms(Split, members, lists, shown, makers, limit)
 		}
 		for i := range groups {
 			out.groups[i][k] = shown[i]
@@ -253,7 +266,7 @@ func gatesOf(m madeCounts, members []int64, groups []directoryGroup, limit int64
 	return out
 }
 
-func without(outer, inner []int64) []int64 {
+func difference(outer, inner []int64) []int64 {
 	skip := make(map[int64]bool, len(inner))
 	for _, id := range inner {
 		skip[id] = true
