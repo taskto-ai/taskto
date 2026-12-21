@@ -1465,7 +1465,7 @@ export const AGENT_TOOL_CLASSES = ['read', 'write', 'destructive', 'external', '
 export const AGENT_APPROVAL_CLASSES = ['write', 'destructive', 'external', 'browser', 'computer'] as const
 
 export const agentPolicyPath = (workspace: number) => `${ws(workspace)}/agent-policy`
-export const agentActivityPath = (workspace: number) => `${ws(workspace)}/agent-activity`
+export const agentActivityViewPath = (workspace: number) => `${ws(workspace)}/agent-activity/view`
 
 export type LegalHold = Gen.LegalHold
 export type LegalHoldList = Gen.LegalHoldList

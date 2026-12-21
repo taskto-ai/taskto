@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/usage"
 )
@@ -116,6 +118,48 @@ func (s *Service) Report(ctx context.Context, workspace, admin int64, from, to s
 		return Report{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	return s.read(ctx, tx, workspace, admin, from, to)
+}
+
+func (s *Service) View(ctx context.Context, workspace, admin int64, from, to string) (Report, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Report{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	report, err := s.read(ctx, tx, workspace, admin, from, to)
+	if err != nil {
+		return Report{}, err
+	}
+	days, err := daysBetween(from, to)
+	if err != nil {
+		return Report{}, err
+	}
+	if err := audit.Record(ctx, tx, audit.Event{
+		Workspace: workspace, Actor: admin, Action: audit.AgentActivityViewed,
+		TargetType: audit.TargetWorkspace, Target: workspace, Details: audit.Details{"days": days},
+	}); err != nil {
+		return Report{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Report{}, err
+	}
+	return report, nil
+}
+
+func daysBetween(from, to string) (int, error) {
+	start, err := time.Parse(dayFormat, from)
+	if err != nil {
+		return 0, err
+	}
+	end, err := time.Parse(dayFormat, to)
+	if err != nil {
+		return 0, err
+	}
+	return int(end.Sub(start)/(24*time.Hour)) + 1, nil
+}
+
+func (s *Service) read(ctx context.Context, tx *sql.Tx, workspace, admin int64, from, to string) (Report, error) {
 	role, member, err := auth.MemberRole(ctx, tx, workspace, admin)
 	if err != nil {
 		return Report{}, err

@@ -622,8 +622,11 @@ be read, the call is refused (nothing is allowed on a guess).
 
 ## Activity
 
-Admins can read what the agents of each member did, per day, through `GET
-/api/workspaces/{workspace}/agent-activity` ([api.md](api.md#agent-activity)), by the member's name. It is built
+Admins can read what the agents of each member did, per day, through `POST
+/api/workspaces/{workspace}/agent-activity/view` ([api.md](api.md#agent-activity)), by the member's name; each open
+is [audited](audit.md) as `agent_activity_viewed` with the number of days of the range and nothing else, in the
+transaction that reads the figures, so a read that failed leaves no event and an event is never left without its read.
+It is built
 from four things the server keeps and nothing else:
 
 - `agent_usage_daily` (`internal/usage`): turns, tokens and engine per person and day.

@@ -8,23 +8,33 @@ import (
 	"testing"
 )
 
-func (s *stack) agentActivityPath(ws int64, query string) string {
-	return fmt.Sprintf("/api/workspaces/%d/agent-activity%s", ws, query)
+func (s *stack) agentActivityPath(ws int64) string {
+	return fmt.Sprintf("/api/workspaces/%d/agent-activity/view", ws)
+}
+
+func (s *stack) viewedEvents() int64 {
+	return s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_activity_viewed'`)
 }
 
 func TestOnlyAWorkspaceAdminSessionReadsAgentActivity(t *testing.T) {
 	s := newStack(t)
-	path := s.agentActivityPath(s.one, "")
+	path := s.agentActivityPath(s.one)
 	for _, cookie := range []string{s.bob.cookie, s.carol.cookie} {
-		s.refused(cookie, http.MethodGet, path, nil, http.StatusForbidden, "admin_only")
+		s.refused(cookie, http.MethodPost, path, map[string]any{}, http.StatusForbidden, "admin_only")
 	}
-	s.refused("", http.MethodGet, path, nil, http.StatusUnauthorized, "not_logged_in")
-	s.refused(s.bob.cookie, http.MethodGet, s.agentActivityPath(s.two, ""), nil, http.StatusNotFound, "workspace_not_found")
-	s.refused(s.alice.cookie, http.MethodGet, s.agentActivityPath(99999, ""), nil, http.StatusNotFound, "workspace_not_found")
+	s.refused("", http.MethodPost, path, map[string]any{}, http.StatusUnauthorized, "not_logged_in")
+	s.refused(s.bob.cookie, http.MethodPost, s.agentActivityPath(s.two), map[string]any{}, http.StatusNotFound, "workspace_not_found")
+	s.refused(s.alice.cookie, http.MethodPost, s.agentActivityPath(99999), map[string]any{}, http.StatusNotFound, "workspace_not_found")
 
 	token, _ := s.newToken(s.alice.cookie, s.one, "agent")
-	if code, reply := s.api(token, http.MethodGet, path, nil); code != http.StatusForbidden || reply["code"] != "token_refused" {
+	if code, reply := s.api(token, http.MethodPost, path, map[string]any{}); code != http.StatusForbidden || reply["code"] != "token_refused" {
 		t.Fatalf("a token read the activity: %d %v", code, reply)
+	}
+	if code, _ := s.browser(s.alice.cookie, http.MethodGet, path, nil); code == http.StatusOK {
+		t.Fatalf("a GET of the view = %d", code)
+	}
+	if got := s.viewedEvents(); got != 0 {
+		t.Fatalf("%d audit events for refused requests", got)
 	}
 }
 
@@ -47,7 +57,7 @@ func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testin
 		VALUES (?, ?, ?, ?, '{}', 'always', '2026-12-01T00:00:00.000Z', 'admin')`, s.one, s.carol.id, marker+" title", marker+" prompt")
 	s.exec(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 9100, ?)`, s.one, s.carol.id, marker+" conversation")
 
-	code, reply := s.browser(s.alice.cookie, http.MethodGet, s.agentActivityPath(s.one, "?from=2026-12-01&to=2026-12-18"), nil)
+	code, reply := s.browser(s.alice.cookie, http.MethodPost, s.agentActivityPath(s.one), map[string]any{"from": "2026-12-01", "to": "2026-12-18"})
 	if code != http.StatusOK {
 		t.Fatalf("status %d %v", code, reply)
 	}
@@ -97,7 +107,7 @@ func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testin
 		t.Fatalf("routines = %v", routines)
 	}
 
-	code, other := s.browser(s.alice.cookie, http.MethodGet, s.agentActivityPath(s.two, "?from=2026-12-01&to=2026-12-18"), nil)
+	code, other := s.browser(s.alice.cookie, http.MethodPost, s.agentActivityPath(s.two), map[string]any{"from": "2026-12-01", "to": "2026-12-18"})
 	if code != http.StatusOK {
 		t.Fatalf("an admin of the other workspace = %d %v", code, other)
 	}
@@ -107,10 +117,64 @@ func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testin
 			t.Fatalf("the other workspace's report holds %q: %s", leak, otherRaw)
 		}
 	}
-	for _, query := range []string{"?from=2026-01-01&to=2026-12-18", "?from=2026-12-18&to=2026-12-01", "?from=today"} {
-		s.refused(s.alice.cookie, http.MethodGet, s.agentActivityPath(s.one, query), nil, http.StatusBadRequest, "agent_activity_range")
+	before := s.viewedEvents()
+	for _, body := range []map[string]any{
+		{"from": "2026-01-01", "to": "2026-12-18"},
+		{"from": "2026-12-18", "to": "2026-12-01"},
+		{"from": "today"},
+	} {
+		s.refused(s.alice.cookie, http.MethodPost, s.agentActivityPath(s.one), body, http.StatusBadRequest, "agent_activity_range")
 	}
-	if got := s.scalar(`SELECT count(*) FROM audit_events WHERE action LIKE 'agent_activity%'`); got != 0 {
-		t.Fatalf("%d audit events for a read", got)
+	s.refused(s.alice.cookie, http.MethodPost, s.agentActivityPath(s.one), map[string]any{"since": "2026-12-01"}, http.StatusBadRequest, "invalid_json")
+	if got := s.viewedEvents(); got != before {
+		t.Fatalf("%d audit events after refused ranges, %d before", got, before)
+	}
+}
+
+func TestOpeningTheAgentActivityRecordsOneEventWithTheNumberOfDaysOnly(t *testing.T) {
+	s := newStack(t)
+	const marker = "MARKER-3c1d-never-in-an-event"
+	s.exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, turns)
+		VALUES (?, ?, '2026-12-17', 'agent', 'pi', '', '', 4321, 8765, 2)`, s.carol.id, s.one)
+	s.exec(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, 9100, ?)`, s.one, s.carol.id, marker)
+	if got := s.viewedEvents(); got != 0 {
+		t.Fatalf("%d events before any view", got)
+	}
+	code, reply := s.browser(s.alice.cookie, http.MethodPost, s.agentActivityPath(s.one), map[string]any{"from": "2026-12-01", "to": "2026-12-18"})
+	if code != http.StatusOK || reply["from"] != "2026-12-01" {
+		t.Fatalf("view = %d %v", code, reply)
+	}
+	if got := s.viewedEvents(); got != 1 {
+		t.Fatalf("%d events after one view", got)
+	}
+	var actor, target int64
+	var targetType, details string
+	if err := s.db.QueryRow(`SELECT actor_id, target_type, target_id, details FROM audit_events WHERE action = 'agent_activity_viewed'`).Scan(&actor, &targetType, &target, &details); err != nil {
+		t.Fatal(err)
+	}
+	if actor != s.alice.id || targetType != "workspace" || target != s.one || details != `{"days":18}` {
+		t.Fatalf("event = actor %d, %s %d, %s", actor, targetType, target, details)
+	}
+	var row string
+	if err := s.db.QueryRow(`SELECT json_object('d', details, 'c', client_addr, 't', target_type) FROM audit_events WHERE action = 'agent_activity_viewed'`).Scan(&row); err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{marker, "4321", "8765", "Carol", "carol", "2026-12-01", "2026-12-18"} {
+		if strings.Contains(row, leak) {
+			t.Fatalf("the event holds %q: %s", leak, row)
+		}
+	}
+	if code, _ := s.browser(s.alice.cookie, http.MethodPost, s.agentActivityPath(s.one), map[string]any{}); code != http.StatusOK {
+		t.Fatalf("default range = %d", code)
+	}
+	if got := s.viewedEvents(); got != 2 {
+		t.Fatalf("%d events after two views", got)
+	}
+	if got := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_activity_viewed' AND details = '{"days":30}'`); got != 1 {
+		t.Fatalf("the default range is not 30 days")
+	}
+	code, list := s.browser(s.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/audit", s.one), nil)
+	if code != http.StatusOK || !strings.Contains(fmt.Sprint(list), "agent_activity_viewed") {
+		t.Fatalf("the admin's audit log does not list the view: %d %v", code, list)
 	}
 }

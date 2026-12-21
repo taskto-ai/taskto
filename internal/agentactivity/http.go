@@ -14,28 +14,33 @@ import (
 const (
 	MaxRangeDays     = 92
 	DefaultRangeDays = 30
+	maxBody          = 1 << 10
 )
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
-	mux.Handle("GET /api/workspaces/{workspace}/agent-activity", accounts.RequireAdmin(http.HandlerFunc(s.handleGet)))
+	mux.Handle("POST /api/workspaces/{workspace}/agent-activity/view", accounts.RequireAdmin(http.HandlerFunc(s.handleView)))
 }
 
 func rangeError() *apierr.Error {
 	return apierr.New(http.StatusBadRequest, apierr.CodeAgentActivityRange, "the dates must be days, the start not after the end, covering at most 92 days and none before the last 400", apierr.Params{"max": MaxRangeDays, "retention": retentionDays})
 }
 
-func (s *Service) dayRange(r *http.Request) (from, to string, err error) {
+type viewRequest struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+func (s *Service) dayRange(req viewRequest) (from, to string, err error) {
 	today := s.now().UTC().Truncate(24 * time.Hour)
 	end, start := today, today.AddDate(0, 0, -(DefaultRangeDays-1))
-	query := r.URL.Query()
-	if v := query.Get("to"); v != "" {
-		if end, err = time.Parse(dayFormat, v); err != nil {
+	if req.To != "" {
+		if end, err = time.Parse(dayFormat, req.To); err != nil {
 			return "", "", rangeError()
 		}
 		start = end.AddDate(0, 0, -(DefaultRangeDays - 1))
 	}
-	if v := query.Get("from"); v != "" {
-		if start, err = time.Parse(dayFormat, v); err != nil {
+	if req.From != "" {
+		if start, err = time.Parse(dayFormat, req.From); err != nil {
 			return "", "", rangeError()
 		}
 	}
@@ -46,15 +51,19 @@ func (s *Service) dayRange(r *http.Request) (from, to string, err error) {
 	return start.Format(dayFormat), end.Format(dayFormat), nil
 }
 
-func (s *Service) handleGet(w http.ResponseWriter, r *http.Request) {
+func (s *Service) handleView(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFrom(r.Context())
 	m, _ := auth.MembershipFrom(r.Context())
-	from, to, err := s.dayRange(r)
+	var req viewRequest
+	if !apierr.ReadJSON(w, r, &req, maxBody) {
+		return
+	}
+	from, to, err := s.dayRange(req)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	report, err := s.Report(r.Context(), m.WorkspaceID, u.ID, from, to)
+	report, err := s.View(r.Context(), m.WorkspaceID, u.ID, from, to)
 	if err != nil {
 		fail(w, r, err)
 		return

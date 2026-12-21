@@ -9363,12 +9363,17 @@ title, prompt or reply, a tool's arguments, a conversation's id or a secret. Mem
 name: this is a decision of the product, which tells members that their admins see it (the install guide's privacy
 section). The route is for the workspace's admins with a browser session (not an access token): `403 admin_only`
 for a member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
-Replies are never cached, and a read records no [audit](audit.md) event.
+Replies are never cached. Opening the view is recorded in the [audit](audit.md) log, so it is a `POST`: a `GET` writes
+nothing.
 
-### `GET /api/workspaces/{workspace}/agent-activity`
+### `POST /api/workspaces/{workspace}/agent-activity/view`
 
-Query: `from` and `to`, days as `YYYY-MM-DD` (UTC), both inclusive. Without them the range is the last 30 days
-ending today; with only `to`, the 30 days ending then; with only `from`, from then until today. The range is at most
+Body: `{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` (UTC days, both inclusive), either or both left out, or `{}`. Without
+them the range is the last 30 days ending today; with only `to`, the 30 days ending then; with only `from`, from then
+until today. A field other than these two is `400 invalid_json`. Each accepted request reads the figures and records
+one `agent_activity_viewed` event in the same transaction, with the number of days of the range as its only detail
+(never the dates, a member or a figure); a refused request (not an admin, an access token, a stranger, a bad range or
+body) records nothing. The web app asks once for each period it shows and again when the admin refreshes. The range is at most
 92 days long (both ends counted) and starts no earlier than 400 days ago, the time the counters are kept: a day that
 isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` `agent_activity_range` (parameters
 `max` and `retention`). A refused call is counted in memory and saved within 5 seconds
