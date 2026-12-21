@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -26,6 +27,10 @@ type backupStatus struct {
 	LastError    string    `json:"last_error"`
 	Failures     int       `json:"failures"`
 	DueBy        time.Time `json:"due_by"`
+
+	At                string `json:"at"`
+	Retries           int    `json:"retries"`
+	RetryEverySeconds int64  `json:"retry_every_seconds"`
 }
 
 func readBackupStatus(dataDir string) (backupStatus, error) {
@@ -103,10 +108,14 @@ const changedWhileBackedUp = "changed while it was backed up"
 
 var errBackupChanged = errors.New("a file changed while it was backed up")
 
+func scheduleArgs(retries int, wait time.Duration, resticProgram, dataDir string) []string {
+	return []string{"backup-schedule", "-now", "-retries", strconv.Itoa(retries), "-retry-every", time.Hour.String(),
+		"-check-timeout", wait.String(), "-restic", resticProgram, "-data-dir", dataDir}
+}
+
 func (r *recoveryRun) backupNow(ctx context.Context, env []string, resticProgram, dataDir string, wait time.Duration) error {
 	var stderr bytes.Buffer
-	err := r.commandStderr(ctx, env, io.Discard, io.MultiWriter(r.log, &stderr), r.cfg.Bin, "backup-schedule", "-now", "-retries", "0",
-		"-check-timeout", wait.String(), "-restic", resticProgram, "-data-dir", dataDir)
+	err := r.commandStderr(ctx, env, io.Discard, io.MultiWriter(r.log, &stderr), r.cfg.Bin, scheduleArgs(0, wait, resticProgram, dataDir)...)
 	if err != nil && strings.Contains(stderr.String(), changedWhileBackedUp) {
 		return fmt.Errorf("%w: %w", errBackupChanged, err)
 	}

@@ -3210,6 +3210,11 @@ export type SpeechStatus = {
   local_size_bytes: number
 }
 
+export type StarterPackList = {
+  locale: string
+  packs: StarterpacksPackSummary[]
+}
+
 export type StarterPackPlan = {
   pack_id: string
   pack_version: number
@@ -3229,6 +3234,14 @@ export type StarterPackResult = {
   skipped: number
   refused: number
   items: StarterpacksItemResult[]
+}
+
+export type StarterpacksCounts = {
+  spaces: number
+  boards: number
+  glossaries: number
+  skills: number
+  apps: number
 }
 
 export type StarterpacksItem = {
@@ -3258,6 +3271,21 @@ export type StarterpacksItemResult = {
   reason?: string
   code?: string
   secret_findings?: SecretscanFinding[]
+}
+
+export type StarterpacksListedItem = {
+  key: string
+  kind: string
+  applied: boolean
+}
+
+export type StarterpacksPackSummary = {
+  id: string
+  version: number
+  name: string
+  description: string
+  counts: StarterpacksCounts
+  items: StarterpacksListedItem[]
 }
 
 export type StoredRecord = {
