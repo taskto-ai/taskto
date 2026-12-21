@@ -921,7 +921,11 @@ func stopGroup(cmd *exec.Cmd, exited <-chan struct{}, wait, grace time.Duration,
 }
 
 func reapWholeGroup(pgid int, grace time.Duration) {
-	if groupStateOf(pgid) != groupLive {
+	switch groupStateOf(pgid) {
+	case groupGone:
+		return
+	case groupUnknown:
+		waitGroupGone(pgid, grace)
 		return
 	}
 	_ = sendSignal(pgid, sigTerm)
