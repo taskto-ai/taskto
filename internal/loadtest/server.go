@@ -3,7 +3,6 @@ package loadtest
 import (
 	"bufio"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -31,9 +30,23 @@ var (
 	setupTokenRe = regexp.MustCompile(`setup_token=([A-Za-z0-9_-]{43})`)
 )
 
+type StartError struct{ Reason string }
+
+func (e *StartError) Error() string {
+	switch e.Reason {
+	case "binary_missing":
+		return "the server binary is not there: build it with make load or pass -bin"
+	case "exited_before_listening":
+		return "the server exited before it was listening"
+	case "not_listening_in_time":
+		return "the server was not listening after a minute"
+	}
+	return "the server could not be started"
+}
+
 func StartServer(ctx context.Context, bin string, extra []string) (*Server, error) {
 	if _, err := os.Stat(bin); err != nil {
-		return nil, fmt.Errorf("the server binary %s is not there: build it with make load or pass -bin", bin)
+		return nil, &StartError{Reason: "binary_missing"}
 	}
 	dir, err := os.MkdirTemp("", "taskto-load-")
 	if err != nil {
@@ -43,19 +56,15 @@ func StartServer(ctx context.Context, bin string, extra []string) (*Server, erro
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 15 * time.Second
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "TASKTO_") {
-			cmd.Env = append(cmd.Env, kv)
-		}
-	}
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		_ = os.RemoveAll(dir)
-		return nil, err
+		return nil, &StartError{Reason: "start_failed"}
 	}
 	if err := cmd.Start(); err != nil {
 		_ = os.RemoveAll(dir)
-		return nil, err
+		return nil, &StartError{Reason: "start_failed"}
 	}
 	s := &Server{cmd: cmd, dir: dir, exited: make(chan struct{})}
 	found := make(chan struct{})
@@ -88,10 +97,10 @@ func StartServer(ctx context.Context, bin string, extra []string) (*Server, erro
 		return s, nil
 	case <-s.exited:
 		s.Stop()
-		return nil, errors.New("the server exited before it was listening")
+		return nil, &StartError{Reason: "exited_before_listening"}
 	case <-time.After(time.Minute):
 		s.Stop()
-		return nil, errors.New("the server was not listening after a minute")
+		return nil, &StartError{Reason: "not_listening_in_time"}
 	}
 }
 

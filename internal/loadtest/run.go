@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -21,14 +22,19 @@ type Config struct {
 	Seed            uint64
 	URL             string
 	CredentialsFile string
-	Bin             string
-	ServerFlags     []string
-	Clients         []int
-	Duration        time.Duration
-	WriteRatio      float64
-	ReadyTimeout    time.Duration
-	Out             string
-	Commit          string
+	Workspace       int64
+
+	AllowSyntheticWrites bool
+	ConfirmTarget        string
+	Bin                  string
+	ServerFlags          []string
+	Clients              []int
+	Duration             time.Duration
+	WriteRatio           float64
+	ReadyTimeout         time.Duration
+	ProbeTimeout         time.Duration
+	Out                  string
+	Commit               string
 }
 
 type DataCounts struct {
@@ -38,9 +44,10 @@ type DataCounts struct {
 }
 
 type ServerResult struct {
-	Started    bool             `json:"started"`
-	RSSPeakKiB int64            `json:"rss_peak_kib"`
-	Counters   map[string]int64 `json:"counters"`
+	Started      bool             `json:"started"`
+	StartFailure string           `json:"start_failure,omitempty"`
+	RSSPeakKiB   int64            `json:"rss_peak_kib"`
+	Counters     map[string]int64 `json:"counters"`
 }
 
 type Results struct {
@@ -56,14 +63,19 @@ type Results struct {
 	Isolation IsolationResult  `json:"isolation"`
 }
 
-var ErrIsolation = errors.New("a probe user reached data it must not reach")
-
 func readCredentials(path string) (string, string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", "", err
 	}
 	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", "", err
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+		return "", "", errors.New("the credentials file is readable by group or others: chmod 600 it")
+	}
 	scanner := bufio.NewScanner(f)
 	var lines []string
 	for scanner.Scan() {
@@ -78,11 +90,14 @@ func readCredentials(path string) (string, string, error) {
 }
 
 func serverSettings(flags []string) []string {
-	settings := []string{"-insecure-cookies"}
-	return append(settings, flags...)
+	names, _ := ServerFlagNames(flags)
+	return append([]string{"-insecure-cookies"}, names...)
 }
 
 func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
 	results := &Results{Format: ResultsFormat, Profile: cfg.Profile.Name, Seed: cfg.Seed, StartedAt: time.Now().UTC().Format(time.RFC3339)}
 	var (
 		server *Server
@@ -92,7 +107,14 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if cfg.URL == "" {
 		var err error
 		if server, err = StartServer(ctx, cfg.Bin, cfg.ServerFlags); err != nil {
-			return nil, err
+			var failed *StartError
+			if errors.As(err, &failed) {
+				results.Server.StartFailure = failed.Reason
+				if werr := WriteResults(cfg.Out, results); werr != nil {
+					return results, errors.Join(err, werr)
+				}
+			}
+			return results, err
 		}
 		defer server.Stop()
 		base, probe = server.Base, server.DataDir()
@@ -118,6 +140,10 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 		settings = serverSettings(cfg.ServerFlags)
 	}
 	results.Hardware = ReadHardware(probe, version, cfg.Commit, settings)
+	results.Hardware.HardwareOf = hardwareOfServer
+	if server == nil {
+		results.Hardware.HardwareOf = hardwareOfGenerator
+	}
 
 	workspace, err := authenticate(ctx, cfg, server, admin)
 	if err != nil {
@@ -130,6 +156,9 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 		return nil, err
 	}
 	if err := SetupProbe(ctx, world); err != nil {
+		return nil, err
+	}
+	if err := world.Probe.AwaitControls(ctx, cfg.ProbeTimeout); err != nil {
 		return nil, err
 	}
 	results.Data = DataCounts{Users: len(plan.Users), Spaces: len(plan.Spaces), Documents: world.Docs}
@@ -149,8 +178,8 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := WriteResults(cfg.Out, results); err != nil {
 		return results, err
 	}
-	if results.Isolation.Violations > 0 {
-		return results, ErrIsolation
+	if err := results.Isolation.Err(); err != nil {
+		return results, err
 	}
 	return results, ctx.Err()
 }
@@ -161,13 +190,13 @@ func authenticate(ctx context.Context, cfg Config, server *Server, admin *Client
 		if err != nil {
 			return 0, err
 		}
-		return Login(ctx, admin, email, password)
+		return Login(ctx, admin, email, password, cfg.Workspace)
 	}
 	email, password, err := SetupOwner(ctx, admin, server.SetupToken)
 	if err != nil {
 		return 0, err
 	}
-	return Login(ctx, admin, email, password)
+	return Login(ctx, admin, email, password, 0)
 }
 
 func samplePeakRSS(ctx context.Context, server *Server) int64 {

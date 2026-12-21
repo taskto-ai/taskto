@@ -3,6 +3,7 @@ package loadtest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -100,9 +101,15 @@ func TestResultsHoldNoFreeText(t *testing.T) {
 	if got := CleanCode("jane@example.com failed"); got != "other" {
 		t.Fatalf("an error text became the code %q", got)
 	}
+	names, err := ServerFlagNames([]string{"-search-vector-cache=/Users/jane/secret", "--agent"})
+	if err != nil || len(names) != 2 || names[0] != "-search-vector-cache" || names[1] != "-agent" {
+		t.Fatalf("names %v, err %v", names, err)
+	}
+	hardware := ReadHardware(t.TempDir(), "dev", "/tmp/not-a-commit", append(names, "-x=/etc/passwd", "jane@example.com"))
 	results := &Results{
 		Format:   ResultsFormat,
-		Hardware: ReadHardware(t.TempDir(), "dev", "abc123", []string{"-x=" + "a@b.c"}),
+		Hardware: hardware,
+		Server:   ServerResult{StartFailure: (&StartError{Reason: "exited_before_listening"}).Reason},
 		Scenarios: []ScenarioResult{{Name: "documents_mix", Levels: []LevelResult{{Clients: 1, Ops: map[string]OpStats{
 			"read": Summarize([]Op{{Kind: "read", Status: 500, Code: CleanCode("bob@example.com")}}, time.Second),
 		}}}}},
@@ -111,8 +118,96 @@ func TestResultsHoldNoFreeText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.ContainsAny(string(raw), "@") || strings.Contains(string(raw), "bob") {
-		t.Fatalf("an address reached the results: %s", raw)
+	for _, free := range []string{"@", "bob", "jane", "secret", "/Users", "passwd", "/tmp", "not-a-commit"} {
+		if strings.Contains(string(raw), free) {
+			t.Fatalf("%q reached the results: %s", free, raw)
+		}
+	}
+	for _, field := range append([]string{hardware.Commit}, hardware.Settings...) {
+		if strings.ContainsAny(field, "/=@ ") {
+			t.Fatalf("free text in %q", field)
+		}
+	}
+	if hardware.Settings[2] != "other" || hardware.Settings[3] != "other" {
+		t.Fatalf("settings %v", hardware.Settings)
+	}
+}
+
+func TestServerFlagsRefuseWhatTheToolOwns(t *testing.T) {
+	for _, flag := range []string{"-addr=0.0.0.0:80", "-data-dir=/x", "-insecure-cookies", "--addr=:1", "search", "-Bad", "---x", "-"} {
+		if _, err := ServerFlagNames([]string{flag}); err == nil {
+			t.Errorf("%q was accepted", flag)
+		}
+	}
+}
+
+func TestConfigRefusesWhatIsNotHexAsACommit(t *testing.T) {
+	for _, commit := range []string{"/tmp/x", "ABCDEF1", "abc", "abcdef1 ", "abcdefg"} {
+		if err := (Config{Commit: commit}).Validate(); err == nil {
+			t.Errorf("commit %q was accepted", commit)
+		}
+	}
+	if err := (Config{Commit: "0123456789ab"}).Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestURLModeNeedsEveryGuard(t *testing.T) {
+	ok := Config{URL: "http://127.0.0.1:8080", CredentialsFile: "c", Workspace: 1, AllowSyntheticWrites: true}
+	if err := ok.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, mutate := range map[string]func(*Config){
+		"no credentials":          func(c *Config) { c.CredentialsFile = "" },
+		"no workspace":            func(c *Config) { c.Workspace = 0 },
+		"no allow":                func(c *Config) { c.AllowSyntheticWrites = false },
+		"server flag":             func(c *Config) { c.ServerFlags = []string{"-agent"} },
+		"bad scheme":              func(c *Config) { c.URL = "ftp://127.0.0.1" },
+		"remote, no confirmation": func(c *Config) { c.URL = "https://example.com:8443" },
+		"remote, wrong confirmation": func(c *Config) {
+			c.URL, c.ConfirmTarget = "https://example.com:8443", "example.com"
+		},
+	} {
+		c := ok
+		mutate(&c)
+		if err := c.Validate(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	remote := ok
+	remote.URL, remote.ConfirmTarget = "https://example.com:8443", "example.com:8443"
+	if err := remote.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := (Config{CredentialsFile: "c"}).Validate(); err == nil {
+		t.Fatal("-credentials-file without -url was accepted")
+	}
+}
+
+func TestCredentialsFileMustBePrivate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "credentials")
+	if err := os.WriteFile(path, []byte("a@load.invalid\nsecret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if email, password, err := readCredentials(path); err != nil || email != "a@load.invalid" || password != "secret" {
+		t.Fatalf("%q %q %v", email, password, err)
+	}
+	if err := os.Chmod(path, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := readCredentials(path); err == nil {
+		t.Fatal("a credentials file readable by its group was accepted")
+	}
+}
+
+func TestStartFailureIsAClosedReason(t *testing.T) {
+	_, err := StartServer(context.Background(), filepath.Join(t.TempDir(), "missing"), nil)
+	var failed *StartError
+	if !errors.As(err, &failed) || failed.Reason != "binary_missing" {
+		t.Fatalf("err %v", err)
+	}
+	if strings.Contains(err.Error(), t.TempDir()) {
+		t.Fatalf("the error holds a path: %v", err)
 	}
 }
 
@@ -197,8 +292,79 @@ func TestProbeAcceptsRefusals(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 	})
 	p.Round(context.Background())
-	if got := p.Result(); got.Violations != 0 || got.Attempts < 8 {
+	if got := p.Result(); got.Violations != 0 || got.Unexpected != 0 || got.Attempts < 8 || got.Denied != got.Attempts || got.Err() != nil {
 		t.Fatalf("a server that refuses everything gave %+v", got)
+	}
+}
+
+func TestProbeCountsAnythingButARefusalAsUnexpected(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusInternalServerError, http.StatusUnauthorized} {
+		p := probeAgainst(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(status) })
+		p.Round(context.Background())
+		got := p.Result()
+		if got.Denied != 0 || got.Unexpected == 0 || !errors.Is(got.Err(), ErrIsolationUnexpected) {
+			t.Fatalf("status %d gave %+v", status, got)
+		}
+	}
+	srv := httptest.NewServer(http.NotFoundHandler())
+	c, _ := NewClient(srv.URL, false)
+	srv.Close()
+	p := &Probe{World: &World{Admin: c, Workspace: 1}, Outsider: &Actor{Client: c}, Shared: 2, Private: 3}
+	p.Round(context.Background())
+	if got := p.Result(); got.Unexpected == 0 || got.Err() == nil {
+		t.Fatalf("a server that is down gave %+v", got)
+	}
+}
+
+func TestProbeThatMadeNoAttemptFails(t *testing.T) {
+	if err := (IsolationResult{}).Err(); !errors.Is(err, ErrIsolationInert) {
+		t.Fatalf("err %v", err)
+	}
+	if err := (IsolationResult{Attempts: 3, Violations: 1}).Err(); !errors.Is(err, ErrIsolation) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestProbeIgnoresAttemptsCutOffByShutdown(t *testing.T) {
+	p := probeAgainst(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) })
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	p.Round(ctx)
+	if got := p.Result(); got.Attempts != 0 || got.Unexpected != 0 {
+		t.Fatalf("a canceled round counted: %+v", got)
+	}
+}
+
+func TestAwaitControlsWaitsForTheIndexAndGivesUp(t *testing.T) {
+	var searches atomic.Int32
+	handler := func(ready int32) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if strings.HasSuffix(r.URL.Path, "/search") {
+				if searches.Add(1) < ready {
+					_, _ = w.Write([]byte(`{"results":[]}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"results":[{"space_id":2}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}
+	p := probeAgainst(t, handler(3))
+	p.Owner = &Actor{Client: p.Outsider.Client}
+	if err := p.AwaitControls(context.Background(), 10*time.Second); err != nil || searches.Load() < 3 {
+		t.Fatalf("err %v after %d searches", err, searches.Load())
+	}
+	never := probeAgainst(t, handler(1<<30))
+	never.Owner = &Actor{Client: never.Outsider.Client}
+	if err := never.AwaitControls(context.Background(), 600*time.Millisecond); !errors.Is(err, ErrProbeControls) {
+		t.Fatalf("err %v", err)
+	}
+	missing := probeAgainst(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) })
+	missing.Owner = &Actor{Client: missing.Outsider.Client}
+	if err := missing.AwaitControls(context.Background(), 600*time.Millisecond); !errors.Is(err, ErrProbeControls) {
+		t.Fatalf("err %v", err)
 	}
 }
 
@@ -240,7 +406,7 @@ func TestRunAgainstTheRealServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if results.Isolation.Attempts == 0 || results.Isolation.Violations != 0 {
+	if results.Isolation.Attempts == 0 || results.Isolation.Denied == 0 || results.Isolation.Violations != 0 || results.Isolation.Unexpected != 0 {
 		t.Fatalf("isolation: %+v", results.Isolation)
 	}
 	levels := results.Scenarios[0].Levels

@@ -3,9 +3,11 @@ package loadtest
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 )
 
@@ -37,6 +39,13 @@ type me struct {
 type created struct {
 	ID    int64  `json:"id"`
 	Token string `json:"token"`
+}
+
+func syntheticName(name string) string {
+	if strings.HasPrefix(name, "Load") {
+		return name
+	}
+	return "Load " + name
 }
 
 func randomHex(n int) string {
@@ -93,17 +102,17 @@ func SetupOwner(ctx context.Context, admin *Client, token string) (string, strin
 	return email, password, nil
 }
 
-func Login(ctx context.Context, admin *Client, email, password string) (int64, error) {
+func Login(ctx context.Context, admin *Client, email, password string, workspace int64) (int64, error) {
 	var owner me
 	if reply := admin.Do(ctx, "POST", "/api/login", map[string]string{"email": email, "password": password}, &owner); !reply.OK() {
 		return 0, reply.Err("login")
 	}
 	for _, w := range owner.Workspaces {
-		if w.Role == "admin" {
+		if w.Role == "admin" && (workspace == 0 || w.ID == workspace) {
 			return w.ID, nil
 		}
 	}
-	return 0, errors.New("the credential is not an admin of any workspace")
+	return 0, errors.New("the credential is not an admin of the workspace")
 }
 
 func (w *World) path(parts ...any) string {
@@ -113,12 +122,12 @@ func (w *World) path(parts ...any) string {
 func (w *World) addUser(ctx context.Context, name string) (*Actor, error) {
 	email := "load-" + randomHex(6) + "@load.invalid"
 	var invite created
-	if reply := w.Admin.Do(ctx, "POST", w.path("/invites"), map[string]string{"email": email, "role": "member"}, &invite); !reply.OK() {
+	if reply := w.Admin.Do(ctx, "POST", w.path("/invites"), map[string]any{"email": email, "role": "member", "send_email": false}, &invite); !reply.OK() {
 		return nil, reply.Err("invite")
 	}
 	client := w.Admin.Fork()
 	var joined me
-	body := map[string]string{"token": invite.Token, "name": name, "password": randomHex(16)}
+	body := map[string]string{"token": invite.Token, "name": syntheticName(name), "password": randomHex(16)}
 	if reply := client.Do(ctx, "POST", "/api/invites/accept", body, &joined); !reply.OK() {
 		return nil, reply.Err("accept")
 	}
@@ -127,7 +136,7 @@ func (w *World) addUser(ctx context.Context, name string) (*Actor, error) {
 
 func (w *World) addSpace(ctx context.Context, name string) (int64, error) {
 	var space created
-	if reply := w.Admin.Do(ctx, "POST", w.path("/spaces"), map[string]string{"name": name}, &space); !reply.OK() {
+	if reply := w.Admin.Do(ctx, "POST", w.path("/spaces"), map[string]string{"name": syntheticName(name)}, &space); !reply.OK() {
 		return 0, reply.Err("space")
 	}
 	return space.ID, nil
@@ -143,6 +152,10 @@ func (w *World) addMember(ctx context.Context, space, user int64, role string) e
 
 func (w *World) putDoc(ctx context.Context, c *Client, space int64, path, content string) Reply {
 	return c.Do(ctx, "PUT", w.path("/spaces/", space, "/docs/", path), map[string]string{"content": content}, nil)
+}
+
+func (w *World) putFile(ctx context.Context, c *Client, space int64, path string, content []byte) Reply {
+	return c.Do(ctx, "PUT", w.path("/spaces/", space, "/docs/", path), map[string]string{"content_base64": base64.StdEncoding.EncodeToString(content)}, nil)
 }
 
 func Populate(ctx context.Context, admin *Client, workspace int64, plan Plan, seed uint64) (*World, error) {
@@ -172,7 +185,7 @@ func Populate(ctx context.Context, admin *Client, workspace int64, plan Plan, se
 		}
 		for _, b := range sp.Boards {
 			var board created
-			if reply := admin.Do(ctx, "POST", w.path("/spaces/", id, "/boards"), map[string]string{"name": b.Name}, &board); !reply.OK() {
+			if reply := admin.Do(ctx, "POST", w.path("/spaces/", id, "/boards"), map[string]string{"name": syntheticName(b.Name)}, &board); !reply.OK() {
 				return reply.Err("board")
 			}
 			for _, title := range b.Cards {

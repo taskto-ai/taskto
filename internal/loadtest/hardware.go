@@ -29,7 +29,13 @@ type Hardware struct {
 	TasktoVersion   string   `json:"taskto_version"`
 	Commit          string   `json:"commit"`
 	Settings        []string `json:"settings_differing_from_default"`
+	HardwareOf      string   `json:"hardware_of"`
 }
+
+const (
+	hardwareOfServer    = "server_and_generator"
+	hardwareOfGenerator = "load_generator"
+)
 
 func ReadHardware(probeDir, tasktoVersion, commit string, settings []string) Hardware {
 	h := Hardware{
@@ -37,7 +43,7 @@ func ReadHardware(probeDir, tasktoVersion, commit string, settings []string) Har
 		OS:            runtime.GOOS + "/" + runtime.GOARCH,
 		GoVersion:     runtime.Version(),
 		TasktoVersion: CleanText(tasktoVersion),
-		Commit:        CleanText(commit),
+		Commit:        closedCommit(commit),
 		Settings:      []string{},
 		DiskKind:      "unknown",
 	}
@@ -45,7 +51,7 @@ func ReadHardware(probeDir, tasktoVersion, commit string, settings []string) Har
 		h.Commit = buildCommit()
 	}
 	for _, s := range settings {
-		h.Settings = append(h.Settings, CleanText(s))
+		h.Settings = append(h.Settings, closedFlagName(s))
 	}
 	h.Kernel = CleanText(command("uname", "-r"))
 	h.NodeVersion = CleanText(command("node", "--version"))
@@ -63,6 +69,20 @@ func ReadHardware(probeDir, tasktoVersion, commit string, settings []string) Har
 	return h
 }
 
+func closedCommit(commit string) string {
+	if commitPattern.MatchString(commit) {
+		return commit
+	}
+	return ""
+}
+
+func closedFlagName(name string) string {
+	if flagNamePattern.MatchString(name) {
+		return name
+	}
+	return "other"
+}
+
 func buildCommit() string {
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
@@ -70,7 +90,7 @@ func buildCommit() string {
 	}
 	for _, s := range info.Settings {
 		if s.Key == "vcs.revision" {
-			return CleanText(s.Value[:min(12, len(s.Value))])
+			return closedCommit(s.Value[:min(12, len(s.Value))])
 		}
 	}
 	return ""

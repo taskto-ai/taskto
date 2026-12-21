@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -44,16 +43,19 @@ func run(args []string) error {
 	profile := fs.String("profile", "smoke", "data size: "+strings.Join(loadtest.ProfileNames(), ", "))
 	seed := fs.Uint64("seed", 1, "seed of the synthetic data")
 	url := fs.String("url", "", "target an existing server instead of starting one")
-	credentials := fs.String("credentials-file", "", "with -url: a file with an admin's email on the first line and password on the second")
+	credentials := fs.String("credentials-file", "", "with -url: a file with an admin's email on the first line and password on the second, readable by its owner only")
+	workspace := fs.Int64("workspace", 0, "with -url: the id of the workspace to fill")
+	allowWrites := fs.Bool("allow-synthetic-writes", false, "with -url: allow the run to create synthetic users, spaces and documents on that server")
+	confirm := fs.String("confirm-target", "", "with -url off loopback: the URL's host and port, typed again")
 	bin := fs.String("bin", "bin/taskto", "the server binary to start")
 	clients := fs.String("clients", "1,8,32,128", "concurrent clients per level")
 	duration := fs.Duration("duration", 0, "time per level (default: the profile's)")
 	ratio := fs.Float64("write-ratio", 0.2, "share of writes in the documents mix")
 	ready := fs.Duration("ready-timeout", 5*time.Minute, "how long to wait for /healthz/ready")
 	out := fs.String("out", "", "results file (default: bin/load/results-<profile>.json)")
-	commit := fs.String("commit", "", "the commit the server was built from, for the results (default: this tool's own)")
+	commit := fs.String("commit", "", "the commit the server was built from, lowercase hexadecimal, for the results (default: this tool's own)")
 	var serverFlags listFlag
-	fs.Var(&serverFlags, "server-flag", "an extra flag for the server it starts, such as -search-vector-cache=64; repeatable")
+	fs.Var(&serverFlags, "server-flag", "an extra flag for the server it starts, such as -search-vector-cache=64; repeatable; only its name is recorded in the results")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -65,15 +67,13 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	if *url != "" && *credentials == "" {
-		return errors.New("-url needs -credentials-file")
-	}
-	if *url == "" && *credentials != "" {
-		return errors.New("-credentials-file is only for -url")
-	}
 	cfg := loadtest.Config{
-		Profile: p, Seed: *seed, URL: *url, CredentialsFile: *credentials, Bin: *bin, ServerFlags: serverFlags,
+		Profile: p, Seed: *seed, URL: *url, CredentialsFile: *credentials, Workspace: *workspace,
+		AllowSyntheticWrites: *allowWrites, ConfirmTarget: *confirm, Bin: *bin, ServerFlags: serverFlags,
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
+	}
+	if err := cfg.Validate(); err != nil {
+		return err
 	}
 	if cfg.Duration == 0 {
 		cfg.Duration = p.LevelDuration
