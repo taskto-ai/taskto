@@ -281,6 +281,7 @@ export const SETTINGS_HEADINGS = {
   'admin/storage': 'This workspace’s storage',
   'admin/agent-policy': 'Agent policy',
   'admin/agent-activity': 'Agent activity',
+  'admin/adoption': 'Adoption',
   'admin/integrations': 'Outside services',
   'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Service activity',

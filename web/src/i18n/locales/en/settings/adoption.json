@@ -1,0 +1,113 @@
+{
+  "settings": {
+    "adoption": {
+      "help": "How many people use the agent and what they make, in numbers that name no one.",
+      "refresh": "Refresh",
+      "never": "This page never shows names, conversations, prompts or replies, and has no figure for one person.",
+      "fewer": "Fewer than {n}",
+      "unreported": "Not reported",
+      "window": "{from} to {to}",
+      "range": {
+        "label": "Period",
+        "days_one": "Last {count} day",
+        "days_other": "Last {count} days"
+      },
+      "suppressed": {
+        "title": "Too few people to report",
+        "body": "This workspace has fewer than {n} members, so no figure is shown, not even how many members there are."
+      },
+      "workspace": {
+        "title": "This workspace",
+        "help": "Each figure is for the period above. A number appears only when enough people are behind it and enough are outside it, and otherwise the figure says “fewer than {n}”."
+      },
+      "figures": {
+        "members": {
+          "label": "Members",
+          "definition": "People with a current, enabled membership of this workspace. People who left or whose account is disabled are not counted."
+        },
+        "agentUsers": {
+          "label": "Agent users",
+          "definition": "Members who got at least one reply from the agent in this period. Dictation, spoken replies and search do not count, and neither do sign-ins: “active” here means agent user."
+        },
+        "turns": {
+          "label": "Replies",
+          "definition": "Answers of the agent to a message, counted once each. Not tasks finished, time measured or results checked."
+        },
+        "inputTokens": {
+          "label": "Input tokens",
+          "definition": "Tokens sent to the model for those replies. “Not reported” means the engine did not say, never zero."
+        },
+        "outputTokens": {
+          "label": "Output tokens",
+          "definition": "Tokens the model wrote for those replies. “Not reported” means the engine did not say, never zero."
+        },
+        "apps": {
+          "label": "Apps made",
+          "definition": "Apps created in shared spaces in this period and still there. Apps in a person’s own Mine space are never counted."
+        },
+        "appsByAgent": {
+          "label": "Apps made by the agent",
+          "definition": "Of those apps, the ones the agent made."
+        },
+        "appsByPerson": {
+          "label": "Apps made by people",
+          "definition": "Of those apps, the ones a person made."
+        },
+        "cards": {
+          "label": "Cards made",
+          "definition": "Cards created on team boards of shared spaces in this period and still there. Personal boards are never counted."
+        },
+        "cardsByAgent": {
+          "label": "Cards made by the agent",
+          "definition": "Of those cards, the ones the agent made."
+        },
+        "cardsByPerson": {
+          "label": "Cards made by people",
+          "definition": "Of those cards, the ones a person made."
+        },
+        "conversations": {
+          "label": "Conversations started",
+          "definition": "Conversations started in this period, without the agent’s own helper conversations. Only that they exist is counted, never what they say."
+        },
+        "manual": {
+          "label": "Started in the chat",
+          "definition": "Conversations a person started in the chat."
+        },
+        "app": {
+          "label": "Started by an app",
+          "definition": "Conversations an app started."
+        },
+        "routine": {
+          "label": "Started by a routine",
+          "definition": "Conversations a routine started."
+        }
+      },
+      "estimate": {
+        "title": "Time saved",
+        "label": "Estimate, not measured",
+        "value_one": "About {count} minute",
+        "value_other": "About {count} minutes",
+        "atLeast_one": "At least {count} minute",
+        "atLeast_other": "At least {count} minutes",
+        "basis": "{turns} replies at {minutes} minutes each. The minutes per reply is a number an admin chose; nothing measured how long anything took.",
+        "unset": "No estimate is shown because no minutes per reply are set for this workspace. Set the minutes one agent reply is taken to save in the adoption settings to see one.",
+        "columnLabel": "Time saved (estimate, not measured)"
+      },
+      "groups": {
+        "title": "Directory groups",
+        "help": "Each group is a group from your directory. A group with too few people is listed without a name or figures.",
+        "none": "No directory groups",
+        "noneHelp": "Groups come from your directory, so there is nothing to create here.",
+        "goToMembers": "See the groups on the Members page",
+        "group": "Group",
+        "hidden": "A group with fewer than {n} people",
+        "unnamed": "Unnamed group",
+        "members": "Members",
+        "agentUsers": "Agent users",
+        "turns": "Replies",
+        "apps": "Apps made",
+        "cards": "Cards made"
+      }
+    }
+  }
+}

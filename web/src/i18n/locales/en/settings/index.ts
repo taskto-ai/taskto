@@ -1,6 +1,7 @@
 import { merge } from '../../../merge'
 import aboutMessages from './about.json'
 import actionsMessages from './actions.json'
+import adoptionMessages from './adoption.json'
 import agentActivityMessages from './agentActivity.json'
 import agentPolicyMessages from './agentPolicy.json'
 import agentsMessages from './agents.json'
@@ -50,6 +51,7 @@ import workspaceDirectoryMessages from './workspaceDirectory.json'
 export default merge(
   aboutMessages,
   actionsMessages,
+  adoptionMessages,
   agentActivityMessages,
   agentPolicyMessages,
   agentsMessages,

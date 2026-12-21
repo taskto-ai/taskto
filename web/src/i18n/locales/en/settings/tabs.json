@@ -42,6 +42,7 @@
       "legalHolds": "Legal holds",
       "agentPolicy": "Agent policy",
       "agentActivity": "Agent activity",
+      "adoption": "Adoption",
       "agentPolicySubtab": "Policy",
       "agentActivitySubtab": "Activity",
       "budgets": "Spending limits"
