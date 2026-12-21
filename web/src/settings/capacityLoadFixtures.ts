@@ -68,6 +68,7 @@ export function loadReport(over: Partial<LoadReport> = {}): LoadReport {
       turns: { running: 2, queued: 1 },
       cli_turns: { running: 1, waiting: 0, max_turns: 8, max_turns_per_person: 3, busiest_person: 1 },
       streams: { open: 9, topics: 4, refused: 6, max_per_person: 16 },
+      conversation_streams: { open: 3, busiest_person: 2, max_per_person: 16 },
       browsers: { running: 1, max: 4 },
       backup: backup(),
       host: { samples: [] },

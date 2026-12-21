@@ -172,6 +172,11 @@ func waitEnded(t *testing.T, c io.Reader) {
 
 func serveRemote(t *testing.T, m *Manager) *Remote {
 	t.Helper()
+	return serveRemoteHandler(t, NewHandler(m))
+}
+
+func serveRemoteHandler(t *testing.T, h http.Handler) *Remote {
+	t.Helper()
 	dir, err := os.MkdirTemp("", "w")
 	if err != nil {
 		t.Fatal(err)
@@ -182,7 +187,7 @@ func serveRemote(t *testing.T, m *Manager) *Remote {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: NewHandler(m), ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	return NewRemote(sock)

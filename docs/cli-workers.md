@@ -1102,6 +1102,18 @@ characters, valid UTF-8, with no control character but a line break or a tab. A 
 client of a paired computer's node) answers `ErrPrecheckUnsupported`: the node serves no such route, so a
 check never runs on a person's computer and the routine runs without it.
 
+### The occupancy op
+
+`GET /occupancy` on the worker's socket answers the operator's load view
+([docs/api.md](api.md#get-apiworkspacesworkspacecapacityload)) in container mode: `running` and `waiting`
+turns, `max_turns`, `max_per_user` and `busiest_person`, the most turns one person has running. They are
+counts and nothing else, never an id, name or path. The route has no authentication of its own: like every
+route of the worker it is served only on the owner-only socket, so reaching it takes the server's identity.
+The browsers' side is `GET /browser/occupancy` (`running` and `max`). The server's clients
+(`Remote.Occupancy`, `browser.Remote.Occupancy`) wait one second, read at most 1 KiB, refuse a reply with a field missing, null or added, a count that isn't a
+whole non-negative number, or anything after the object, and report any failure as unavailable (`null` on the load route),
+never as zero.
+
 ## Logins
 
 Each CLI's own login command, run by the worker as the user, in the user's config directory.

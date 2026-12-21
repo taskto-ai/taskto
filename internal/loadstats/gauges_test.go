@@ -22,6 +22,9 @@ func TestAGaugeThatFailsOrHasNoSourceIsNullAndTheOthersAreKept(t *testing.T) {
 		},
 		Streams:  func(context.Context, time.Time) (Streams, error) { return Streams{}, errors.New("the hub is gone") },
 		Browsers: func(context.Context, time.Time) (Browsers, error) { return Browsers{Running: 0, Max: 4}, nil },
+		ConversationStreams: func(context.Context, time.Time) (ConversationStreams, error) {
+			return ConversationStreams{Open: 0, BusiestPerson: 0, MaxPerPerson: 16}, nil
+		},
 	})
 	g := s.Gauges(context.Background())
 	if g.Turns == nil || g.Turns.Running != 2 || g.Turns.Queued != 1 {
@@ -40,7 +43,7 @@ func TestAGaugeThatFailsOrHasNoSourceIsNullAndTheOthersAreKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"streams":null`, `"queues":null`, `"browsers":{"running":0,"max":4}`} {
+	for _, want := range []string{`"streams":null`, `"queues":null`, `"browsers":{"running":0,"max":4}`, `"conversation_streams":{"open":0,"busiest_person":0,"max_per_person":16}`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("%s is not in %s", want, raw)
 		}

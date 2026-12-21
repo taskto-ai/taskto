@@ -101,3 +101,19 @@ func TestTheCLIWorkerRefusesAControlSocketInTheHomeConnectionsPlaceBeforeAnythin
 		}
 	}
 }
+
+func TestTheWorkersApiSocketIsOwnerOnlySoItsLoadRouteNeedsTheServersIdentity(t *testing.T) {
+	path := filepath.Join(shortDir(t), "run", "w.sock")
+	ln, err := listenOwnerOnly(path, os.Getuid(), os.Getgid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Type() != os.ModeSocket || info.Mode().Perm() != 0o600 {
+		t.Fatalf("the worker's socket is %v", info.Mode())
+	}
+}
