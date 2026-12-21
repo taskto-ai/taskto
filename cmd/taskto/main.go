@@ -47,6 +47,7 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/live"
+	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/lockfile"
 	"taskto.ai/taskto/internal/nodejobs"
 	"taskto.ai/taskto/internal/nodes"
@@ -242,7 +243,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		_ = lock.Close()
 	}()
 	dbPath := filepath.Join(cfg.DataDir, db.FileName)
-	sqlDB, err := db.Open(ctx, dbPath)
+	load := loadstats.New(nil)
+	sqlDB, err := db.OpenCounted(ctx, dbPath, load.Busy)
 	if err != nil {
 		return err
 	}
@@ -677,6 +679,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	liveConsumers := serversettings.Consumers{Dictation: dictationSvc, Speech: speechSvc}
 	settings.ResumeSaved(ctx, liveConsumers)
 	handler, err := server.New(version, sqlDB, server.Options{
+		Load:             load,
 		SpaceDeleteGrace: cfg.SpaceDeletionGrace(),
 		PublishReady:     func(svc *publish.Service) { maintenance.run(svc.Maintain); maintenance.run(svc.MaintainDomains) },
 		AccountsReady: func(svc *auth.Service) {

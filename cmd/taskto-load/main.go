@@ -58,6 +58,8 @@ func run(args []string) error {
 	scenario := fs.String("scenario", loadtest.ScenarioDocuments, "the scenario: "+loadtest.ScenarioDocuments+", or "+loadtest.ScenarioCLICaps+" (needs -disposable-host and -agent-entry)")
 	disposable := fs.Bool("disposable-host", false, "cli_caps: this machine is thrown away after the run; the scenario runs the server with -cli-workers local-unsafe, where every user's CLI can read the server's data, and is skipped without this flag")
 	agentEntry := fs.String("agent-entry", "", "cli_caps: the built agent runtime, agent/dist/index.js")
+	webhookEvents := fs.Int("webhook-events", 0, "webhook backlog scenario: signed events sent through one integration at the route's real limits (10000 is the scenario, 100000 a long manual run; 0 leaves it out)")
+	webhookSendTimeout := fs.Duration("webhook-send-timeout", 0, "webhook backlog scenario: the longest the sending may take before the run fails with send_timed_out (default: twice the paced time plus 5 minutes)")
 	var serverFlags listFlag
 	fs.Var(&serverFlags, "server-flag", "an extra flag for the server it starts, such as -search-vector-cache=64; repeatable; only its name is recorded in the results")
 	if err := fs.Parse(args); err != nil {
@@ -84,6 +86,7 @@ func run(args []string) error {
 		AllowSyntheticWrites: *allowWrites, ConfirmTarget: *confirm, Bin: *bin, ServerFlags: serverFlags,
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
 		Scenario: *scenario, DisposableHost: *disposable, AgentEntry: *agentEntry,
+		WebhookEvents: *webhookEvents, WebhookSendTimeout: *webhookSendTimeout,
 	}
 	if err := cfg.Validate(); err != nil {
 		return err

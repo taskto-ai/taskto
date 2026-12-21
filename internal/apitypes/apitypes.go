@@ -6,6 +6,7 @@ import (
 	"reflect"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/adoption"
 	"taskto.ai/taskto/internal/agentactivity"
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentpolicy"
@@ -30,6 +31,7 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/legalholds"
+	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/providers"
@@ -249,6 +251,8 @@ func Roots() []Root {
 		root[desk.DeskChanged]("DeskChanged"),
 		root[agentpolicy.Policy]("AgentPolicy"),
 		root[agentpolicy.Changed]("AgentPolicyChanged"),
+		root[adoption.Settings]("AdoptionSettings"),
+		root[adoption.SettingsChanged]("AdoptionSettingsChanged"),
 		root[agentpolicy.SpaceChoices]("AgentPolicySpaces"),
 		root[agentpolicy.GroupList]("AgentPolicyGroups"),
 		root[agentpolicy.GroupModels]("AgentPolicyGroup"),
@@ -347,6 +351,7 @@ func Roots() []Root {
 		root[updatestatus.Requested]("UpdateRequested"),
 		root[HostChecklist]("HostChecklist"),
 		root[capacity.Report]("CapacityReport"),
+		root[loadstats.Report]("LoadReport"),
 		root[workspacedirectory.Directory]("WorkspaceDirectory"),
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
 		root[ReleaseNotes]("ReleaseNotes"),
@@ -370,5 +375,6 @@ func Roots() []Root {
 		root[auditretention.Preview]("AuditRetentionPreview"),
 		root[uploadscan.Setting]("UploadScanSetting"),
 		root[starterpacks.Plan]("StarterPackPlan"),
+		root[starterpacks.Result]("StarterPackResult"),
 	}
 }

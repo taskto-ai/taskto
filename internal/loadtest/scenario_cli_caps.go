@@ -60,6 +60,9 @@ func (c Config) validateCLICaps(flagNames []string) error {
 	if c.URL != "" {
 		return errors.New("-scenario cli_caps starts a server of its own: it can't target -url")
 	}
+	if c.WebhookEvents > 0 {
+		return errors.New("-webhook-events does not apply to -scenario cli_caps")
+	}
 	if len(c.Clients) > 0 || c.Duration != 0 {
 		return errors.New("-clients and -duration do not apply to -scenario cli_caps")
 	}
@@ -91,7 +94,7 @@ func (c Config) cliCapsSkip() string {
 }
 
 func (c Config) cliCapsServerFlags() []string {
-	return append(slices.Clone(c.ServerFlags), "-agent", "-agent-entry="+c.AgentEntry, "-cli-workers=local-unsafe")
+	return append(slices.Clone(c.serverFlags()), "-agent", "-agent-entry="+c.AgentEntry, "-cli-workers=local-unsafe")
 }
 
 func prepareFakeCLI() (string, func(), error) {

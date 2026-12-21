@@ -31,6 +31,8 @@ func TestCLICapsNeedsWhatItRunsOn(t *testing.T) {
 		"another scenario":    capsConfig(func(c *Config) { c.Scenario = "other" }),
 		"clients":             capsConfig(func(c *Config) { c.Clients = []int{8} }),
 		"a duration":          capsConfig(func(c *Config) { c.Duration = time.Minute }),
+		"webhook events":      capsConfig(func(c *Config) { c.WebhookEvents = 100 }),
+		"webhook events on a host that is not disposable": capsConfig(func(c *Config) { c.DisposableHost, c.AgentEntry, c.WebhookEvents = false, "", 100 }),
 	} {
 		if err := cfg.Validate(); err == nil {
 			t.Errorf("%s: accepted", name)

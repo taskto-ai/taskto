@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,31 @@ type Config struct {
 	Scenario             string
 	DisposableHost       bool
 	AgentEntry           string
+	WebhookEvents        int
+	WebhookInterval      time.Duration
+	WebhookSendTimeout   time.Duration
+}
+
+const loopbackPublicURL = "-public-url=http://127.0.0.1"
+
+func setsPublicURL(flag string) bool {
+	name, _, _ := strings.Cut(strings.TrimLeft(flag, "-"), "=")
+	return name == "public-url"
+}
+
+func (c Config) serverFlags() []string {
+	if c.WebhookEvents == 0 || slices.ContainsFunc(c.ServerFlags, setsPublicURL) {
+		return c.ServerFlags
+	}
+	return append([]string{loopbackPublicURL}, c.ServerFlags...)
+}
+
+func (c Config) webhookBacklog() WebhookBacklog {
+	interval := c.WebhookInterval
+	if interval == 0 {
+		interval = defaultHookInterval
+	}
+	return WebhookBacklog{Events: c.WebhookEvents, Interval: interval, SendTimeout: c.WebhookSendTimeout, Seed: c.Seed}
 }
 
 type DataCounts struct {
@@ -101,7 +127,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	serverFlags, pathPrefix := cfg.ServerFlags, ""
+	serverFlags, pathPrefix := cfg.serverFlags(), ""
 	if cfg.Scenario == ScenarioCLICaps {
 		if reason := cfg.cliCapsSkip(); reason != "" {
 			fmt.Fprintln(log, reason)
@@ -185,12 +211,19 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	go func() { defer wg.Done(); world.Probe.Run(runCtx) }()
 	go func() { defer wg.Done(); results.Server.RSSPeakKiB = samplePeakRSS(runCtx, server) }()
 	var scenarioErr error
+	var backlog *EventsResult
 	if cfg.Scenario == ScenarioCLICaps {
 		var scenario ScenarioResult
 		scenario, scenarioErr = RunCLICaps(ctx, world, server.DataDir())
 		results.Scenarios = append(results.Scenarios, scenario)
 	} else {
 		results.Scenarios = append(results.Scenarios, RunDocuments(ctx, world, cfg.Clients, cfg.Duration, cfg.WriteRatio, cfg.Seed))
+		if cfg.WebhookEvents > 0 && ctx.Err() == nil {
+			fmt.Fprintf(log, "webhook backlog: %d events through one integration at the route's limits\n", cfg.WebhookEvents)
+			scenario := RunWebhookBacklog(ctx, admin, workspace, cfg.webhookBacklog())
+			backlog = scenario.Events
+			results.Scenarios = append(results.Scenarios, scenario)
+		}
 	}
 	stop()
 	wg.Wait()
@@ -201,10 +234,10 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := WriteResults(cfg.Out, results); err != nil {
 		return results, err
 	}
-	if err := errors.Join(scenarioErr, results.Isolation.Err()); err != nil {
+	if err := errors.Join(scenarioErr, results.Isolation.Err(), ctx.Err(), backlog.Err()); err != nil {
 		return results, err
 	}
-	return results, ctx.Err()
+	return results, nil
 }
 
 func authenticate(ctx context.Context, cfg Config, server *Server, admin *Client) (int64, error) {

@@ -168,6 +168,8 @@ const (
 	UsageBudgetChanged  = "usage_budget_changed"
 	UsageInvoiceChanged = "usage_invoice_changed"
 
+	AdoptionSettingsChanged = "adoption_settings_changed"
+
 	LegalHoldPlaced   = "legal_hold_placed"
 	LegalHoldReleased = "legal_hold_released"
 
@@ -219,6 +221,8 @@ const (
 	AgentActivityViewed     = "agent_activity_viewed"
 
 	AgentToolApprovalAnswered = "agent_tool_approval_answered"
+
+	StarterPackApplied = "starter_pack_applied"
 )
 
 const (
