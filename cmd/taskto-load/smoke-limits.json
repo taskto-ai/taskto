@@ -13,5 +13,11 @@
     "chat/first_event": 30000000,
     "chat/completion": 90000000,
     "search_ladder/search": 10000000
+  },
+  "recovery": {
+    "min_data_bytes": 209715200,
+    "max_backup_ms": 600000,
+    "max_restore_ms": 300000,
+    "max_healthy_ms": 900000
   }
 }

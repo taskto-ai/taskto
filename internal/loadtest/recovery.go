@@ -61,6 +61,7 @@ func (c RecoveryConfig) Validate() error {
 }
 
 type BulkCounts struct {
+	Spaces     int   `json:"spaces"`
 	LargeFiles int   `json:"large_files"`
 	Documents  int   `json:"documents"`
 	Cards      int   `json:"cards"`

@@ -60,6 +60,38 @@ func TestLoadSmokeWorkflowRunsEveryRestartTheLimitsRequire(t *testing.T) {
 	}
 }
 
+func TestLoadSmokeWorkflowRunsTheRestoreScenarioAndChecksItsLimits(t *testing.T) {
+	t.Parallel()
+	text := readRepoFile(t, ".github/workflows/load-smoke.yml")
+	for _, want := range []string{
+		"name: Install restic",
+		"sha256sum -c -",
+		"make load-recovery LOAD_ARGS=",
+		"-out bin/load/results-recovery.json",
+		"-recovery bin/load/results-recovery.json",
+		"bin/load/results-recovery.json\n",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("load-smoke.yml lacks %q", want)
+		}
+	}
+	ci := readRepoFile(t, ".github/workflows/ci.yml")
+	for _, pin := range regexp.MustCompile(`restic_sha=[0-9a-f]{64}`).FindAllString(text, -1) {
+		if !strings.Contains(ci, pin) {
+			t.Errorf("load-smoke.yml pins %q, which ci.yml does not: bump them together", pin)
+		}
+	}
+	if !strings.Contains(text, "restic/releases/download/v0.19.1/") || !strings.Contains(ci, "restic/releases/download/v0.19.1/") {
+		t.Error("load-smoke.yml and ci.yml do not download the same restic version")
+	}
+	var limits struct {
+		Recovery *struct{} `json:"recovery"`
+	}
+	if err := json.Unmarshal([]byte(readRepoFile(t, "cmd/taskto-load/smoke-limits.json")), &limits); err != nil || limits.Recovery == nil {
+		t.Errorf("smoke-limits.json has no recovery bounds: %v", err)
+	}
+}
+
 func TestLoadSmokeWorkflowPinsEveryActionByCommit(t *testing.T) {
 	t.Parallel()
 	pinned := regexp.MustCompile(`^\s*-?\s*uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$`)
