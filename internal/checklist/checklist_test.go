@@ -88,6 +88,15 @@ func (w *world) service(opts Options) *Service {
 	return New(w.db, opts)
 }
 
+func (w *world) application(ws int64, state string) int64 {
+	if state == "finished" {
+		return w.scalar(`INSERT INTO starter_pack_applications (workspace_id, pack_id, pack_version, locale, applied_by, state, started_at, finished_at)
+			VALUES (?, 'team-basics', 1, 'en', ?, 'finished', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:01.000Z') RETURNING id`, ws, w.ann)
+	}
+	return w.scalar(`INSERT INTO starter_pack_applications (workspace_id, pack_id, pack_version, locale, applied_by, state, started_at)
+		VALUES (?, 'team-basics', 1, 'en', ?, 'running', '2026-12-01T00:00:00.000Z') RETURNING id`, ws, w.ann)
+}
+
 func (w *world) model() { w.ready[w.ws] = true }
 
 func (w *world) view(svc *Service, ws, user int64) map[Item]State {
@@ -124,7 +133,7 @@ func TestANewTeamWorkspaceHasEveryStepToDo(t *testing.T) {
 		if want := map[bool]State{true: Done, false: Todo}[e.ID == Invite]; e.State != want {
 			t.Fatalf("%s = %s", e.ID, e.State)
 		}
-		if e.Optional != (e.ID == Email || e.ID == Backups) {
+		if e.Optional != (e.ID == Pack || e.ID == Email || e.ID == Backups) {
 			t.Fatalf("%s optional = %v", e.ID, e.Optional)
 		}
 	}
@@ -417,7 +426,7 @@ func TestATeamWorkspaceKeepsEveryStepRequired(t *testing.T) {
 		t.Fatalf("the space and app steps are open in a team: %+v", v)
 	}
 	for _, e := range v.Items {
-		if e.Optional != (e.ID == Email || e.ID == Backups) {
+		if e.Optional != (e.ID == Pack || e.ID == Email || e.ID == Backups) {
 			t.Fatalf("%s optional = %v in a team workspace", e.ID, e.Optional)
 		}
 	}
@@ -557,5 +566,94 @@ func TestASoloWorkspacesEarlierSkipsAndDismissalAreKept(t *testing.T) {
 	}
 	if got := w.view(svc, w.ws, w.ann); got[Invite] != Skipped || got[Provider] != Skipped || got[Space] != Todo {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestChecklistPackStepIsDerivedFromTheLedger(t *testing.T) {
+	w := newWorld(t)
+	svc := w.service(Options{})
+	if got := w.view(svc, w.ws, w.ann)[Pack]; got != Todo {
+		t.Fatalf("before any apply: %s", got)
+	}
+	id := w.application(w.ws, "running")
+	if got := w.view(svc, w.ws, w.ann)[Pack]; got != Todo {
+		t.Fatalf("an apply that is still running is not done: %s", got)
+	}
+	w.exec(`UPDATE starter_pack_applications SET state = 'finished', finished_at = '2026-12-01T00:00:01.000Z' WHERE id = ?`, id)
+	if got := w.view(svc, w.ws, w.ann)[Pack]; got != Done {
+		t.Fatalf("after a finished apply: %s", got)
+	}
+	w.exec(`DELETE FROM workspaces WHERE id = ?`, w.ws)
+	if n := w.scalar(`SELECT COUNT(*) FROM starter_pack_applications`); n != 0 {
+		t.Fatalf("the ledger outlived its workspace: %d", n)
+	}
+	again := w.workspace("Again", w.ann)
+	if got := w.view(svc, again, w.ann)[Pack]; got != Todo {
+		t.Fatalf("a workspace with an empty ledger: %s", got)
+	}
+}
+
+func TestChecklistPackStepIgnoresAnotherWorkspacesLedger(t *testing.T) {
+	w := newWorld(t)
+	svc := w.service(Options{})
+	other := w.workspace("Other", w.user("o@example.com"))
+	w.application(other, "finished")
+	if got := w.view(svc, w.ws, w.ann)[Pack]; got != Todo {
+		t.Fatalf("another workspace's finished apply made this one %s", got)
+	}
+	if got := w.view(svc, other, w.ann)[Pack]; got != Done {
+		t.Fatalf("the workspace that applied: %s", got)
+	}
+}
+
+func TestChecklistPackStepIsOptionalAndNeverBlocksComplete(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	svc := w.service(Options{})
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.ws, w.user("b@example.com"))
+	w.model()
+	space := w.sharedSpace(w.ws)
+	w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, space, w.ann)
+	w.app(space)
+	v, err := svc.View(ctx, w.ws, w.ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.Complete {
+		t.Fatalf("a pack that was never applied holds the checklist open: %+v", v)
+	}
+	for _, e := range v.Items {
+		if e.ID == Pack && (e.State != Todo || !e.Optional) {
+			t.Fatalf("the pack step: %+v", e)
+		}
+	}
+	solo := newWorld(t)
+	sv, err := solo.service(Options{}).View(ctx, solo.ws, solo.ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range sv.Items {
+		if e.ID == Pack && !e.Optional {
+			t.Fatalf("the pack step is required in a solo workspace: %+v", e)
+		}
+	}
+}
+
+func TestChecklistPackStepCanBeSkippedAndDoneBeatsSkipped(t *testing.T) {
+	w := newWorld(t)
+	svc := w.service(Options{})
+	ctx := context.Background()
+	if err := svc.Skip(ctx, w.ws, w.ann, Pack, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.view(svc, w.ws, w.ann)[Pack]; got != Skipped {
+		t.Fatalf("skipped: %s", got)
+	}
+	w.application(w.ws, "finished")
+	if got := w.view(svc, w.ws, w.ann)[Pack]; got != Done {
+		t.Fatalf("done beats skipped: %s", got)
+	}
+	if item, err := Parse("starter_pack"); err != nil || item != Pack {
+		t.Fatalf("parse: %v %v", item, err)
 	}
 }

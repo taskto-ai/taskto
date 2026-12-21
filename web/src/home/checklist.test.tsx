@@ -29,6 +29,7 @@ const list = (over: Partial<Checklist> = {}): Checklist => ({
     { id: 'provider', state: 'done', optional: false },
     { id: 'space', state: 'todo', optional: false },
     { id: 'app', state: 'todo', optional: false },
+    { id: 'starter_pack', state: 'todo', optional: true },
     { id: 'email', state: 'todo', optional: true },
     { id: 'backups', state: 'todo', optional: true },
   ],
@@ -72,7 +73,7 @@ test('an admin sees the required steps first and the optional ones under their o
     'Create a shared space',
     'Install an app template',
   ])
-  expect(titles(optional)).toEqual(['Set up email', 'Set up backups'])
+  expect(titles(optional)).toEqual(['Start from a starter pack', 'Set up email', 'Set up backups'])
   expect(within(panel).queryByText('Optional, not counted')).toBeNull()
 
   const steps = within(panel).getAllByRole('listitem')
@@ -80,19 +81,20 @@ test('an admin sees the required steps first and the optional ones under their o
   expect(link('Invite people')).toBe('/w/1/admin/members')
   expect(link('Create a space')).toBe('/w/1/admin/spaces')
   expect(link('Browse templates')).toBe('/w/1/apps/templates')
+  expect(link('See starter packs')).toBe('/w/1/admin/starter-packs')
   expect(link('See email and address')).toBe('/w/1/server/email')
   expect(link('See the backups')).toBe('/w/1/server/status')
   await waitFor(() => {
     const guide = (step: HTMLElement) => within(step).getByRole('link', { name: 'install guide' }).getAttribute('href')
-    expect(guide(steps[4])).toContain('/blob/v1.2.3/docs/install.md#email')
-    expect(guide(steps[5])).toContain('/blob/v1.2.3/docs/install.md#backups')
+    expect(guide(steps[5])).toContain('/blob/v1.2.3/docs/install.md#email')
+    expect(guide(steps[6])).toContain('/blob/v1.2.3/docs/install.md#backups')
   })
   expect(within(steps[1]).queryByRole('link')).toBeNull()
   expect(within(steps[1]).queryByRole('button')).toBeNull()
   expect(within(steps[1]).getByText('Done')).toBeTruthy()
   expect(within(panel).getByRole('link', { name: 'Invite people' }).className).toContain('ui-button-primary')
   expect(within(panel).getByRole('link', { name: 'Create a space' }).className).not.toContain('ui-button-primary')
-  for (const step of [steps[4], steps[5]]) {
+  for (const step of [steps[4], steps[5], steps[6]]) {
     expect(within(step).getByRole('button', { name: /^Skip: / })).toBeTruthy()
     expect(within(step).queryByText('Optional')).toBeNull()
   }
@@ -164,7 +166,7 @@ test('an operator keeps optional steps after required setup, until they are skip
   render(<Shell me={{ ...admin, is_operator: true }} onLogout={() => {}} />)
   const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
   expect(within(panel).getByRole('status').textContent).toBe('Setup is complete')
-  expect(within(panel).getAllByText('To do')).toHaveLength(2)
+  expect(within(panel).getAllByText('To do')).toHaveLength(3)
   expect(within(panel).getAllByRole('list')).toHaveLength(2)
   expect(within(panel).getByRole('link', { name: 'See the backups' }).getAttribute('href')).toBe('/w/1/server/status')
   fireEvent.click(within(panel).getByRole('button', { name: 'Skip: Set up email' }))
@@ -172,6 +174,64 @@ test('an operator keeps optional steps after required setup, until they are skip
   fireEvent.click(within(panel).getByRole('button', { name: 'Skip: Set up backups' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull())
   expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(2)
+})
+
+test('the starter pack step opens the screen, is skipped on its own and is done once a pack was applied', async () => {
+  let state: 'todo' | 'skipped' | 'done' = 'todo'
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/checklist': () => ({
+      body: list({ items: list().items.map((i) => (i.id === 'starter_pack' ? { ...i, state } : i)) }),
+    }),
+    'PUT /api/workspaces/1/checklist/skipped/starter_pack': () => {
+      state = 'skipped'
+      return { status: 204 }
+    },
+  })
+  render(<Shell me={admin} onLogout={() => {}} />)
+  const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
+  const step = within(panel).getByText('Start from a starter pack').closest('li') as HTMLElement
+  expect(within(step).getByText(/^A ready-made space, board, glossary, skills and apps/)).toBeTruthy()
+  expect(within(step).getByRole('link', { name: 'See starter packs' }).getAttribute('href')).toBe(
+    '/w/1/admin/starter-packs',
+  )
+  fireEvent.click(within(step).getByRole('button', { name: 'Skip: Start from a starter pack' }))
+  await within(step).findByRole('button', { name: 'Undo skip: Start from a starter pack' })
+  expect(within(step).getByText('Skipped')).toBeTruthy()
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual([
+    '/api/workspaces/1/checklist/skipped/starter_pack',
+  ])
+  cleanup()
+
+  state = 'done'
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/checklist': {
+      body: list({ items: list().items.map((i) => (i.id === 'starter_pack' ? { ...i, state } : i)) }),
+    },
+  })
+  render(<Shell me={admin} onLogout={() => {}} />)
+  const done = (await screen.findByText('Start from a starter pack')).closest('li') as HTMLElement
+  expect(within(done).getByText('Done')).toBeTruthy()
+  expect(within(done).queryByRole('link')).toBeNull()
+  expect(within(done).queryByRole('button')).toBeNull()
+})
+
+test('a starter pack step still to do never keeps a complete checklist on Home', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/home': { body: emptyHome },
+    'GET /api/workspaces/1/checklist': {
+      body: list({
+        complete: true,
+        items: list()
+          .items.filter((i) => i.id !== 'email' && i.id !== 'backups')
+          .map((i) => ({ ...i, state: i.optional ? 'todo' : 'done' })),
+      }),
+    },
+  })
+  render(<Shell me={admin} onLogout={() => {}} />)
+  await screen.findByRole('button', { name: 'Add to Home' })
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Set up your workspace' })).toBeNull())
 })
 
 const solo = (provider: 'todo' | 'done'): Checklist => ({
@@ -447,7 +507,7 @@ test('a list that can’t be loaded again says so under what is shown', async ()
   fireEvent.click(within(panel).getByRole('button', { name: 'Skip: Invite your team' }))
   const alert = await within(panel).findByRole('alert')
   expect(alert.textContent).not.toBe('')
-  expect(within(panel).getAllByRole('listitem')).toHaveLength(6)
+  expect(within(panel).getAllByRole('listitem')).toHaveLength(7)
 })
 
 const withWidget = {
@@ -702,7 +762,7 @@ test('with widgets on Home the checklist shows its title and required count, and
 
   fireEvent.click(toggle)
   expect(within(panel).getByRole('button', { name: 'Hide steps' }).getAttribute('aria-expanded')).toBe('true')
-  expect(within(panel).getAllByRole('listitem')).toHaveLength(6)
+  expect(within(panel).getAllByRole('listitem')).toHaveLength(7)
   fireEvent.click(within(panel).getByRole('button', { name: 'Hide steps' }))
   expect(within(panel).queryByRole('list')).toBeNull()
 })
@@ -715,6 +775,6 @@ test('with nothing on Home yet the checklist shows every step and has no Show st
   render(<Shell me={admin} onLogout={() => {}} />)
   const panel = await screen.findByRole('region', { name: 'Set up your workspace' })
   await within(panel).findAllByRole('list')
-  expect(within(panel).getAllByRole('listitem')).toHaveLength(6)
+  expect(within(panel).getAllByRole('listitem')).toHaveLength(7)
   expect(within(panel).queryByRole('button', { name: /steps$/ })).toBeNull()
 })

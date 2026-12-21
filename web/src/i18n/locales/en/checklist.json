@@ -43,6 +43,11 @@
         "text": "Start from a ready-made app, such as an expense tracker, and make it yours.",
         "action": "Browse templates"
       },
+      "starter_pack": {
+        "title": "Start from a starter pack",
+        "text": "A ready-made space, board, glossary, skills and apps for a new team. You choose each item and read it first.",
+        "action": "See starter packs"
+      },
       "email": {
         "title": "Set up email",
         "text": "Lets the server email invites and password-reset links. It is set on the server: see the <link>install guide</link>.",

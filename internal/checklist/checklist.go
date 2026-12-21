@@ -23,13 +23,14 @@ const (
 	Provider Item = "provider"
 	Space    Item = "space"
 	App      Item = "app"
+	Pack     Item = "starter_pack"
 	Email    Item = "email"
 	Backups  Item = "backups"
 )
 
-var Items = []Item{Invite, Provider, Space, App, Email, Backups}
+var Items = []Item{Invite, Provider, Space, App, Pack, Email, Backups}
 
-func (i Item) optional() bool { return i == Email || i == Backups }
+func (i Item) optional() bool { return i == Pack || i == Email || i == Backups }
 
 func (i Item) team() bool { return i == Invite || i == Space || i == App }
 
@@ -108,7 +109,7 @@ func (s *Service) View(ctx context.Context, workspaceID, userID int64) (View, er
 }
 
 func (s *Service) done(ctx context.Context, workspaceID, userID int64) (map[Item]bool, bool, error) {
-	var invite, solo, space, app bool
+	var invite, solo, space, app, pack bool
 	err := s.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM memberships WHERE workspace_id = ?1) > 1
 			OR EXISTS (SELECT 1 FROM invites WHERE workspace_id = ?1
@@ -119,12 +120,13 @@ func (s *Service) done(ctx context.Context, workspaceID, userID int64) (map[Item
 			WHERE sp.workspace_id = ?1 AND a.archived_at IS NULL AND sp.archived_at IS NULL
 			  AND (sp.owner_id = ?2
 			    OR (sp.kind = 'shared'
-			        AND EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = sp.id AND m.user_id = ?2))))`,
-		workspaceID, userID, time.Now().UTC().Format(inviteTimeFormat)).Scan(&invite, &solo, &space, &app)
+			        AND EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = sp.id AND m.user_id = ?2)))),
+		EXISTS (SELECT 1 FROM starter_pack_applications WHERE workspace_id = ?1 AND state = 'finished')`,
+		workspaceID, userID, time.Now().UTC().Format(inviteTimeFormat)).Scan(&invite, &solo, &space, &app, &pack)
 	if err != nil {
 		return nil, false, err
 	}
-	done := map[Item]bool{Invite: invite, Space: space, App: app}
+	done := map[Item]bool{Invite: invite, Space: space, App: app, Pack: pack}
 	if s.opts.Models != nil {
 		ok, err := s.opts.Models(ctx, workspaceID, userID)
 		done[Provider] = ok && err == nil

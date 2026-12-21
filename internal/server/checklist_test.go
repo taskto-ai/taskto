@@ -20,7 +20,7 @@ func steps(t *testing.T, body map[string]any) map[string]string {
 		m := it.(map[string]any)
 		out[m["id"].(string)], _ = m["state"].(string)
 	}
-	if len(out) != 6 {
+	if len(out) != 7 {
 		t.Fatalf("the checklist's steps: %v", body)
 	}
 	return out
@@ -33,7 +33,7 @@ func TestChecklistIsWorkedOutFromWhatExists(t *testing.T) {
 		t.Fatalf("one: %d %v", code, body)
 	}
 	got := steps(t, body)
-	want := map[string]string{"invite": "done", "provider": "todo", "space": "done", "app": "todo", "email": "done", "backups": "todo"}
+	want := map[string]string{"invite": "done", "provider": "todo", "space": "done", "app": "todo", "starter_pack": "todo", "email": "done", "backups": "todo"}
 	for k, v := range want {
 		if got[k] != v {
 			t.Fatalf("one: %s = %s, want %s (%v)", k, got[k], v, got)
@@ -44,7 +44,7 @@ func TestChecklistIsWorkedOutFromWhatExists(t *testing.T) {
 		t.Fatalf("two: %d %v", code, body)
 	}
 	got = steps(t, body)
-	for k, v := range map[string]string{"invite": "todo", "provider": "todo", "space": "todo", "app": "todo", "email": "done", "backups": "todo"} {
+	for k, v := range map[string]string{"invite": "todo", "provider": "todo", "space": "todo", "app": "todo", "starter_pack": "todo", "email": "done", "backups": "todo"} {
 		if got[k] != v {
 			t.Fatalf("two: %s = %s, want %s (%v)", k, got[k], v, got)
 		}
@@ -98,6 +98,61 @@ func TestChecklistDismissAndSkipAreAdminOnly(t *testing.T) {
 	}
 	if n := s.scalar(`SELECT (SELECT COUNT(*) FROM setup_checklist_dismissed) + (SELECT COUNT(*) FROM setup_checklist_skipped)`); n != 0 {
 		t.Fatalf("%d marks were made by people who may not", n)
+	}
+}
+
+func TestChecklistPackStepSkipAndDismissAreAdminOnly(t *testing.T) {
+	s := newStack(t)
+	for _, c := range []struct{ method, tail string }{
+		{http.MethodPut, "/skipped/starter_pack"},
+		{http.MethodDelete, "/skipped/starter_pack"},
+		{http.MethodPut, "/dismissed"},
+	} {
+		code, body := s.browser(s.bob.cookie, c.method, checklistPath(s.one, c.tail), nil)
+		if code != http.StatusForbidden || body["code"] != "admin_only" {
+			t.Fatalf("member %s %s: %d %v", c.method, c.tail, code, body)
+		}
+		code, body = s.browser(s.bob.cookie, c.method, checklistPath(s.two, c.tail), nil)
+		if code != http.StatusNotFound || body["code"] != "workspace_not_found" {
+			t.Fatalf("outsider %s %s: %d %v", c.method, c.tail, code, body)
+		}
+	}
+	if n := s.scalar(`SELECT (SELECT COUNT(*) FROM setup_checklist_dismissed) + (SELECT COUNT(*) FROM setup_checklist_skipped)`); n != 0 {
+		t.Fatalf("%d marks were made by people who may not", n)
+	}
+	if code, body := s.browser(s.alice.cookie, http.MethodPut, checklistPath(s.one, "/skipped/starter_pack"), nil); code != http.StatusNoContent {
+		t.Fatalf("admin skip: %d %v", code, body)
+	}
+	_, body := s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.one, ""), nil)
+	if got := steps(t, body); got["starter_pack"] != "skipped" {
+		t.Fatalf("skipped: %v", got)
+	}
+	_, body = s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.two, ""), nil)
+	if got := steps(t, body); got["starter_pack"] != "todo" {
+		t.Fatalf("a skip of workspace one marked workspace two: %v", got)
+	}
+	if code, _ := s.browser(s.alice.cookie, http.MethodDelete, checklistPath(s.one, "/skipped/starter_pack"), nil); code != http.StatusNoContent {
+		t.Fatalf("unskip: %d", code)
+	}
+}
+
+func TestChecklistPackStepIsDoneByApplyingAPackThroughTheRoutes(t *testing.T) {
+	s := newStack(t)
+	keys := s.packItems(t)
+	_, body := s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.two, ""), nil)
+	if got := steps(t, body); got["starter_pack"] != "todo" {
+		t.Fatalf("before: %v", got)
+	}
+	if code, body := s.packApply(s.alice.cookie, s.two, keys, s.packDigest(s.two, keys)); code != http.StatusOK {
+		t.Fatalf("apply = %d %v", code, body)
+	}
+	_, body = s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.two, ""), nil)
+	if got := steps(t, body); got["starter_pack"] != "done" {
+		t.Fatalf("after an apply: %v", got)
+	}
+	_, body = s.browser(s.alice.cookie, http.MethodGet, checklistPath(s.one, ""), nil)
+	if got := steps(t, body); got["starter_pack"] != "todo" {
+		t.Fatalf("another workspace's apply marked workspace one: %v", got)
 	}
 }
 
@@ -178,7 +233,7 @@ func TestChecklistListsServerStepsOnlyForOperators(t *testing.T) {
 	for _, it := range items {
 		ids = append(ids, it.(map[string]any)["id"].(string))
 	}
-	if fmt.Sprint(ids) != "[invite provider space app]" {
+	if fmt.Sprint(ids) != "[invite provider space app starter_pack]" {
 		t.Fatalf("bob's steps = %v, want only the workspace's own", ids)
 	}
 	if body["complete"] != false {
@@ -205,7 +260,7 @@ func TestChecklistAnOperatorsOptionalStepsCanBeSkippedAndStayListed(t *testing.T
 	items, _ := body["items"].([]any)
 	for _, it := range items {
 		m := it.(map[string]any)
-		if want := m["id"] == "email" || m["id"] == "backups"; m["optional"] != want {
+		if want := m["id"] == "starter_pack" || m["id"] == "email" || m["id"] == "backups"; m["optional"] != want {
 			t.Fatalf("%v optional = %v", m["id"], m["optional"])
 		}
 	}
