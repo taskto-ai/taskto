@@ -14,7 +14,7 @@ type person struct {
 	output *int64
 }
 
-type group struct {
+type directoryGroup struct {
 	name    string
 	members []int64
 }
@@ -38,7 +38,7 @@ func readMembers(ctx context.Context, tx *sql.Tx, workspace int64) ([]int64, err
 	return members, rows.Err()
 }
 
-func readGroups(ctx context.Context, tx *sql.Tx, workspace int64) ([]group, error) {
+func readGroups(ctx context.Context, tx *sql.Tx, workspace int64) ([]directoryGroup, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT g.id, g.display_name, gm.user_id FROM scim_groups g
 		LEFT JOIN scim_group_members gm ON gm.group_id = g.id AND gm.user_id IN (`+currentMembers+`)
 		WHERE g.workspace_id = ? ORDER BY g.id`, workspace, workspace)
@@ -46,7 +46,7 @@ func readGroups(ctx context.Context, tx *sql.Tx, workspace int64) ([]group, erro
 		return nil, err
 	}
 	defer rows.Close()
-	var groups []group
+	var groups []directoryGroup
 	last := int64(-1)
 	for rows.Next() {
 		var id int64
@@ -56,7 +56,7 @@ func readGroups(ctx context.Context, tx *sql.Tx, workspace int64) ([]group, erro
 			return nil, err
 		}
 		if id != last {
-			groups = append(groups, group{name: name})
+			groups = append(groups, directoryGroup{name: name})
 			last = id
 		}
 		if user.Valid {

@@ -67,7 +67,7 @@ func (s *Service) checkRange(from, to string) error {
 	return nil
 }
 
-func (s *Service) Usage(ctx context.Context, workspace int64, from, to string, minGroup int) (Report, error) {
+func (s *Service) Usage(ctx context.Context, workspace int64, from, to string, minGroup int64) (Report, error) {
 	if err := s.checkRange(from, to); err != nil {
 		return Report{}, err
 	}
@@ -95,7 +95,7 @@ func (s *Service) Usage(ctx context.Context, workspace int64, from, to string, m
 		return Report{}, err
 	}
 	whole := tallyOf(members, agents)
-	report.Workspace = figures(whole, SplitShown(whole.agents, whole.members, limit))
+	report.Workspace = figures(whole, true, SplitShown(whole.agents, whole.members, limit))
 	tallies := make([]tally, len(groups))
 	agentsShown := make([]bool, len(groups))
 	for i, g := range groups {
@@ -111,18 +111,35 @@ func (s *Service) Usage(ctx context.Context, workspace int64, from, to string, m
 			}
 		}
 	}
+	membersShown := membersShownOf(groups, whole.members, limit)
 	for i, g := range groups {
-		report.Groups = append(report.Groups, groupOf(i+1, g, tallies[i], agentsShown[i], limit))
+		report.Groups = append(report.Groups, groupOf(i+1, g, tallies[i], membersShown[i], agentsShown[i], limit))
 	}
 	return report, nil
 }
 
-func groupOf(position int, g group, t tally, agentsShown bool, limit int64) Group {
+func membersShownOf(groups []directoryGroup, workspaceMembers, limit int64) []bool {
+	shown := make([]bool, len(groups))
+	for i, g := range groups {
+		shown[i] = !LeavesFew(workspaceMembers, int64(len(g.members)), limit)
+	}
+	for i := range groups {
+		for j := range groups {
+			if i != j && strictSubset(groups[j].members, groups[i].members) &&
+				LeavesFew(int64(len(groups[i].members)), int64(len(groups[j].members)), limit) {
+				shown[j] = false
+			}
+		}
+	}
+	return shown
+}
+
+func groupOf(position int, g directoryGroup, t tally, membersShown, agentsShown bool, limit int64) Group {
 	if !GroupShown(t.members, limit) {
 		return Group{Position: position, Status: StatusSuppressed}
 	}
 	name := g.name
-	return Group{Position: position, Status: StatusShown, Name: &name, Figures: figures(t, agentsShown)}
+	return Group{Position: position, Status: StatusShown, Name: &name, Figures: figures(t, membersShown, agentsShown)}
 }
 
 func strictSubset(inner, outer []int64) bool {
@@ -155,9 +172,9 @@ func differenceTally(outer, inner []int64, agents map[int64]*person) tally {
 	return tallyOf(rest, agents)
 }
 
-func figures(t tally, agentsShown bool) *Figures {
+func figures(t tally, membersShown, agentsShown bool) *Figures {
 	return &Figures{
-		Members:      number(t.members),
+		Members:      gated(membersShown, t.members),
 		AgentUsers:   gated(agentsShown, t.agents),
 		Turns:        gated(agentsShown, t.turns),
 		InputTokens:  gatedTokens(agentsShown, t.input),

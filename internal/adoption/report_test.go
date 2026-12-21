@@ -99,12 +99,12 @@ func (w *world) turns(workspace int64, users []int64, d, source string, turns in
 	}
 }
 
-func (w *world) usage(limit int) Report {
+func (w *world) usage(limit int64) Report {
 	w.t.Helper()
 	return w.usageIn(span, day, limit)
 }
 
-func (w *world) usageIn(from, to string, limit int) Report {
+func (w *world) usageIn(from, to string, limit int64) Report {
 	w.t.Helper()
 	r, err := w.svc.Usage(context.Background(), w.ws, from, to, limit)
 	if err != nil {
@@ -163,7 +163,7 @@ func TestAWorkspaceWithNoGroupsGetsItsFiguresAndNoGroupList(t *testing.T) {
 	}
 }
 
-func TestAGroupBelowTheMinimumIsSuppressedWithNoNameAndAStablePosition(t *testing.T) {
+func TestAGroupBelowTheMinimumIsSuppressedWithNoNameAndAnIndexIntoTheCurrentList(t *testing.T) {
 	w := newWorld(t)
 	all := w.people(12)
 	w.group("Four Of Us", ids(0, 4, all))
@@ -210,7 +210,7 @@ func TestTheWholeReportIsSuppressedBelowTheMinimumAndHidesTheMemberCount(t *test
 func TestTheMinimumCannotBeSetBelowTheFloor(t *testing.T) {
 	w := newWorld(t)
 	w.people(2)
-	for _, asked := range []int{-5, 0, 1, 2} {
+	for _, asked := range []int64{-5, 0, 1, 2} {
 		if r := w.usage(asked); !r.Suppressed || r.MinGroup != MinGroupFloor {
 			t.Fatalf("asked %d: %+v", asked, r)
 		}
@@ -241,7 +241,7 @@ func TestAnAgentFigureNeedsBothSidesOfTheSplitAtTheMinimum(t *testing.T) {
 }
 
 func TestNoShownFigureGivesASuppressedOneBySubtractionFromAShownTotal(t *testing.T) {
-	for _, limit := range []int{4, 5} {
+	for _, limit := range []int64{4, 5} {
 		w := newWorld(t)
 		all := w.people(12)
 		w.turns(w.ws, ids(0, 6, all), day, "cli", 1, 1, 1)
@@ -256,10 +256,64 @@ func TestNoShownFigureGivesASuppressedOneBySubtractionFromAShownTotal(t *testing
 			}
 			outside := value(t, total.Members) - value(t, g.Figures.Members)
 			outsideAgents := value(t, total.AgentUsers) - value(t, g.Figures.AgentUsers)
-			if outside != 0 && (outsideAgents < int64(limit) || outside-outsideAgents < int64(limit)) {
+			if outside != 0 && (outsideAgents < limit || outside-outsideAgents < limit) {
 				t.Fatalf("N=%d: the total minus group %d leaves %d agent users of %d people", limit, g.Position, outsideAgents, outside)
 			}
 		}
+	}
+}
+
+func TestAGroupsMemberCountIsHeldBackWhenTheWorkspaceMinusItIsSmall(t *testing.T) {
+	for _, tc := range []struct {
+		people, group int
+		shown         bool
+	}{{7, 5, false}, {9, 5, false}, {10, 5, true}, {5, 5, true}, {8, 5, false}, {12, 5, true}} {
+		w := newWorld(t)
+		all := w.people(tc.people)
+		w.group("Held", ids(0, tc.group, all))
+		r := w.usage(5)
+		if r.Workspace == nil || value(t, r.Workspace.Members) != int64(tc.people) {
+			t.Fatalf("%d people: workspace = %+v", tc.people, r.Workspace)
+		}
+		g := r.Groups[0]
+		if g.Status != StatusShown || g.Figures == nil {
+			t.Fatalf("%d people, group of %d: group = %+v", tc.people, tc.group, g)
+		}
+		if tc.shown {
+			if value(t, g.Figures.Members) != int64(tc.group) {
+				t.Fatalf("%d people, group of %d: members = %+v", tc.people, tc.group, g.Figures.Members)
+			}
+			continue
+		}
+		wantSuppressed(t, "the group's member count", g.Figures.Members)
+		body, _ := json.Marshal(r)
+		if strings.Contains(string(body), fmt.Sprintf(`"value":%d`, tc.group)) {
+			t.Fatalf("%d people, group of %d: the group's count is in %s", tc.people, tc.group, body)
+		}
+	}
+}
+
+func TestASubgroupsMemberCountIsHeldBackWhenItsParentMinusItIsSmall(t *testing.T) {
+	for _, tc := range []struct {
+		child int
+		shown bool
+	}{{18, false}, {16, false}, {15, true}, {12, true}, {20, true}} {
+		w := newWorld(t)
+		all := w.people(60)
+		w.group("Parent", ids(0, 20, all))
+		w.group("Child", ids(0, tc.child, all))
+		r := w.usage(5)
+		parent, child := r.Groups[0], r.Groups[1]
+		if value(t, parent.Figures.Members) != 20 {
+			t.Fatalf("child %d: parent = %+v", tc.child, parent.Figures)
+		}
+		if tc.shown {
+			if value(t, child.Figures.Members) != int64(tc.child) {
+				t.Fatalf("child %d: members = %+v", tc.child, child.Figures.Members)
+			}
+			continue
+		}
+		wantSuppressed(t, "the subgroup's member count", child.Figures.Members)
 	}
 }
 

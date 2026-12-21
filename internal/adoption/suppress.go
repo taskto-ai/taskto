@@ -18,11 +18,16 @@ type Figure struct {
 	Value  *int64 `json:"value"`
 }
 
-func EffectiveMin(n int) int64 {
+func EffectiveMin(n int64) int64 {
 	if n < MinGroupFloor {
 		return MinGroupFloor
 	}
-	return int64(n)
+	return n
+}
+
+func LeavesFew(whole, own, limit int64) bool {
+	rest := whole - own
+	return rest > 0 && rest < limit
 }
 
 func GroupShown(members, limit int64) bool {

@@ -43,8 +43,10 @@ caller can weaken it. The report says the value it used (`min_group`). Let N be 
 - A workspace with fewer than N members gets a report with `suppressed: true`, no figures and no
   groups, so not even its member count is shown.
 - A group with fewer than N members is returned as `status: "suppressed"` with its position (its
-  place in the workspace's groups by creation) and no name and no figures. A shown group's name is
-  its directory name.
+  place in the current report's list, ordered by the group's creation) and no name and no figures.
+  A shown group's name is its directory name. A position is only an index into the list of the
+  report it came in: deleting a group moves every later one up, so a position is not an identity
+  and means nothing in another report.
 - A figure is a number only if it and its complement are both at least N. For the agent users of a
   workspace or a group: the agent users and the members who are not agent users. The group's
   turns and tokens follow the agent users' figure, because a sum over one or two people is theirs.
@@ -54,8 +56,13 @@ caller can weaken it. The report says the value it used (`min_group`). Let N be 
   workspace's figures minus the group's never leave fewer than N agent users or non-users. A group
   that is entirely the workspace skips this.
 - When one shown group is a strict subset of another, the subset's agent figures are suppressed if
-  the difference (the larger group's people who are not in the subset) fails the same test. Its
-  member count stays.
+  the difference (the larger group's people who are not in the subset) fails the same test.
+- A group's member count is a figure too. It is suppressed when the people outside the group are
+  few but not none: the workspace's member count minus the group's, or the member count of a group
+  that strictly contains it minus the group's, is between 1 and N−1. So a workspace of 7 with a
+  group of 5 at N=5 shows no group member count (it would give away the 2 people outside), and
+  neither does a group of 18 inside one of 20. A group that is the whole workspace, or the whole
+  of its parent, leaves no one outside and keeps its count.
 - There is no "ungrouped" row and no remainder.
 
 An honest limit: this guards each figure against subtraction from the workspace total and
@@ -77,7 +84,7 @@ emails and the name of a suppressed group.
 | `min_group` | the minimum used, never below 3 |
 | `suppressed` | `true` when the workspace has fewer than N members |
 | `workspace` | the figures, or `null` when suppressed |
-| `groups[]` | `position`, `status` (`shown` or `suppressed`), `name` and `figures` (`null` when suppressed) |
+| `groups[]` | `position` (an index into this report's list), `status` (`shown` or `suppressed`), `name` and `figures` (`null` when suppressed) |
 
 A figure is `{status, value}` with `status` one of `shown` (a number in `value`), `suppressed` or
 `unreported` (token figures only), and `value` `null` otherwise.
