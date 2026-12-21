@@ -454,8 +454,36 @@ board cards of 8 KiB (the database), spread over the smoke profile's spaces.
 backup taken while the server writes stages each space's git repository and large files before it
 archives them, so a snapshot taken under writes verifies like a quiet one, and a document counter
 may not read back, while the database, copied with `VACUUM INTO`, stays consistent: the quiet snapshot of
-F2 verifies, and the card's counter is the figure the RPO check rests on. Failure injection
-(the repository unreachable for three nights, a full disk) is not part of this run.
+F2 verifies, and the card's counter is the figure the RPO check rests on.
+
+- **F5, failure injection.** Two faults, on a server and a restic repository of their own made in
+  the run's temporary directory (never the one named by `-repo`), each with one object in
+  `f5_faults` and one closed `result` code (`pass` or the first check that failed).
+  - `unreachable_repository`: the nightly schedule's own command (`backup-schedule -now`, six
+    retries an hour apart) saves once, then runs on three nights against a repository that does not
+    exist, so the repository check fails and nothing is backed up. The run does not wait: before
+    each later night it moves every time of `status.json` back by 24 hours, and around the first
+    night's `due_by` back by the time left, so the real server reads the clock past it.
+    Checked: `due_by` is the night of the last success plus a day, the retries and an hour
+    (`due_by_as_documented`); `/healthz/backup` says `failing` after the first failure and still
+    before `due_by`, `late` with status `503` just after it and again after the third night; every
+    night failed with an error recorded and the last success is never moved. Codes:
+    `due_by_not_documented`, `not_failing_after_failure`, `not_failing_before_due_by`,
+    `not_late_at_due_by`, `night_not_failed`, `success_lost`, `error_not_recorded`,
+    `not_late_after_nights`, and `baseline_failed` or `status_unreadable` when the run could not
+    start.
+  - `disk_full`: a limit on the size of a file the process may write (`ulimit -f`, on Unix, so the
+    disk is never filled) stops a scheduled backup, `taskto backup -` to a file and `taskto backup`
+    to a named file part way. Checked: the attempt fails with an error recorded and `failing`
+    health, the status keeps the last success and snapshot, the repository gains no snapshot, the
+    partial stream is refused by `taskto restore -verify` and leaves no `taskto.db`, and the
+    file target leaves nothing behind. Codes: `attempt_succeeded`, `success_replaced`,
+    `error_not_recorded`, `snapshot_added`, `health_not_failing`, `partial_accepted`,
+    `partial_left_database`, `partial_file_left`, `limit_not_reached` (the limit did not stop the
+    write: a failure to inject) and `unsupported` (Windows, or a shell that cannot set the limit;
+    not a failure).
+
+  Each failed code is `f5_unreachable_<code>` or `f5_disk_full_<code>` in `failures`.
 
 ## What a shared runner can and cannot say
 
