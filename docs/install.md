@@ -1393,6 +1393,28 @@ a workspace's admin can still pick a hosted API in Settings.
   file are readable only by the server's user) and removed when the job ends. The process reads
   that file. The reply is not on the command line of that process, or of any process it starts.
 
+## What the operator is responsible for
+
+TaskTo is open-source software that you run yourself. Whoever runs an install, the operator (in a company,
+usually the employer), is responsible for the legal side of running it. That includes:
+
+- telling your staff what the product records about them and what admins can see, and when to tell them
+  ([below](#privacy-and-account-deletion) lists the facts to say);
+- consulting a works council or other staff representation where that applies;
+- deciding whether a data protection impact assessment or another assessment is needed, and making it;
+- writing your privacy notice and any other notice you have to give;
+- choosing the purposes you keep and use the data for, and keeping to them;
+- the controller and processor roles of your organisation, of anyone who runs the install for you, and of the
+  providers you connect (model providers, mail, push, single sign-on);
+- whether to place a [legal hold](#legal-holds-and-retention-windows), and whether to tell the people whose content
+  it covers: TaskTo does not tell them.
+
+What TaskTo does is document what it collects, where it keeps it and when it deletes it
+([Data retention and deletion](data-retention.md)), and give you the switches to decide with: retention windows,
+legal holds, the [agent policy](agent-policy.md), the adoption report's smallest group size. It gives no legal
+advice, does not decide for you whether a law or an agreement applies where you operate, and claims no
+certification and no compliance with any law or standard.
+
 ## Privacy and account deletion
 
 A person can delete their own account, and only they can ([api.md](api.md#deleting-an-account)):
@@ -1434,7 +1456,7 @@ server already keeps for accounting, kept 400 days and removed with the account.
 
 This is monitoring of a person's work, which some countries and works councils regulate, and the product does not
 decide for you whether a notice, a consultation or an agreement is needed where you operate. Nothing here says
-the product is compliant with any law.
+the product is compliant with any law ([what the operator is responsible for](#what-the-operator-is-responsible-for)).
 
 **Grace period.** The account is switched off at once and kept for `-account-deletion-days`
 (`TASKTO_ACCOUNT_DELETION_DAYS`, `account_deletion_days`; default 14, at most 365). During it an
