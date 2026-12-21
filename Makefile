@@ -1,4 +1,4 @@
-.PHONY: check lint fmt bench build load load-recovery dev-server dev-web install agent-it dictation-e2e browser-handover-e2e web-e2e screens
+.PHONY: check pre-push rebased lint-ci lint fmt bench build load load-recovery dev-server dev-web install agent-it dictation-e2e browser-handover-e2e web-e2e screens
 
 PNPM ?= pnpm
 BENCH_ARGS ?= -run '^$$' -bench . -benchmem
@@ -19,6 +19,31 @@ check: lint
 	$(PNPM) --filter @taskto/web run css
 	$(PNPM) run build
 	$(PNPM) run test
+
+# Run before every push (AGENTS.md, CONTRIBUTING.md): refuses a branch that doesn't contain
+# origin/main's head, then runs `make check` and the Lint job's steps it leaves out. The
+# separate jobs a change selects (`make agent-it`, `make web-e2e`, the root and Docker jobs)
+# are run apart.
+pre-push: rebased check lint-ci
+
+rebased:
+	git fetch --quiet origin main
+	@git merge-base --is-ancestor origin/main HEAD || { echo "The branch is behind origin/main: run git rebase origin/main, then make pre-push again." >&2; exit 1; }
+
+# The Lint job's steps beyond `make lint`. The linter is built for this machine first, since
+# `go tool` with GOOS set would build it for the target. ShellCheck runs CI's own command,
+# read from the workflow, so its list of scripts is kept in one place.
+lint-ci:
+	go build -modfile=tools/go.mod -o bin/golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+	GOOS=darwin GOARCH=arm64 bin/golangci-lint run ./...
+	GOOS=windows GOARCH=amd64 bin/golangci-lint run ./...
+	GOOS=darwin GOARCH=arm64 go build ./...
+	GOOS=darwin GOARCH=arm64 go vet -structtag=false ./...
+	GOOS=windows GOARCH=amd64 go build ./...
+	GOOS=windows GOARCH=amd64 go vet -structtag=false ./...
+	go run .github/scripts/refguard.go
+	$$(sed -n 's/^ *run: \(shellcheck .*\)$$/\1/p' .github/workflows/ci.yml)
+	gitleaks git --no-banner --redact --config .gitleaks.toml --log-opts="origin/main..HEAD" .
 
 # Go: golangci-lint (go vet, staticcheck, errcheck, gosec, ..., and gofmt/goimports).
 # TypeScript: Biome (lint and format).

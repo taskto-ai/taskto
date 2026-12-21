@@ -1,8 +1,6 @@
 # Contributing to taskto.ai
 
 Thanks for helping. Bug reports, fixes, docs, translations and features are all welcome.
-For anything larger than a fix, open an issue first so we can agree on the approach before
-you spend time on it.
 
 By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report security
 issues privately, as [SECURITY.md](SECURITY.md) says, never in a public issue.
@@ -31,6 +29,7 @@ first account with it.
 | Target | What it does |
 |---|---|
 | `make check` | what CI runs: lint, `go test ./...`, the translation and stylesheet checks, the web and agent builds and their tests |
+| `make pre-push` | before every push: refuses a branch behind `origin/main`, then `make check` and CI's other lint steps (macOS and Windows lint and vet, the reference scan, ShellCheck, gitleaks on the branch's commits) |
 | `make lint` | golangci-lint (Go) and Biome (TypeScript) |
 | `make fmt` | format Go and TypeScript, and apply the linters' safe fixes |
 | `make build` | the web app and the agent, then `bin/taskto` with the web app embedded |
@@ -39,17 +38,15 @@ first account with it.
 | `make dictation-e2e` | dictation in a real Chromium with the real local model (~700 MB, ~11 min); not run by CI |
 | `make browser-handover-e2e` | the agent browser's hand-over with a real model on an OpenAI-compatible gateway, in Docker; not run by CI |
 
-Run `make check` before you push. CI also runs tests that need root or Docker (the CLI
-workers' isolation, the worker's network, backups, the agent browser) and a secret scan;
-`.github/workflows/` has how each one runs, if you want to run one locally.
+Before every push, rebase on the latest `main` and run `make pre-push` (see "Sending a
+change"). CI also runs tests that need root or Docker (the CLI workers' isolation, the
+worker's network, backups, the agent browser); `.github/workflows/` has how each one runs,
+so you can run the ones your change selects locally.
 
 ## Sending a change
 
 1. Fork the repository and branch from `main`.
-2. Keep the change small and about one thing. Several small pull requests are easier to
-   review than one large one; when work is large, split it into pull requests that each
-   stand on `main` and keep it working: the schema and storage first, then the routes, then
-   the screens; or one behaviour at a time behind code nothing calls yet.
+2. Keep each pull request about one thing. There is no size limit.
 3. Say in the description which rules the change keeps and which test fails when each
    rule's guard is removed (the template's "Rules this PR keeps"). Reviewers check the
    change against those rules.
@@ -60,11 +57,24 @@ workers' isolation, the worker's network, backups, the agent browser) and a secr
    - schema changes are new migrations, never edits to a merged one;
    - no secrets in the repository, an agent's environment or a log.
 5. Add or update tests, and the docs the change touches (`docs/api.md` for the API).
-6. Open a pull request against `main`:
+6. Before every push, rebase on the latest `main` and run CI's checks locally, so CI isn't
+   run again and again for what a local run finds:
+   ```sh
+   git fetch origin && git rebase origin/main
+   make pre-push
+   ```
+   `make pre-push` refuses a branch that doesn't contain `origin/main`'s head, then runs
+   `make check` and the Lint job's steps `make check` leaves out: golangci-lint and vet for
+   macOS and Windows, the reference scan, ShellCheck with CI's own command, and gitleaks on
+   the branch's commits. Also run the separate jobs your change selects (see "Which checks
+   run" below): `make agent-it` for the agent runtime, `make web-e2e` for the web app or the
+   server, and the root and Docker jobs in `.github/workflows/ci.yml` for what they cover.
+   Push only when they pass, and run them again after a rebase that brought in new commits.
+7. Open a pull request against `main`:
    - a conventional title: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`;
    - a description that says what changed, why, and how you checked it;
    - a reason for any new dependency: we keep them few.
-7. Get one independent review (a maintainer or CodeRabbit) by default. Check each finding
+8. Get one independent review (a maintainer or CodeRabbit) by default. Check each finding
    against the code, fix it or reply with a reason, and resolve the thread once answered.
    Verify fixes with relevant checks; ask for targeted follow-up where correctness remains
    uncertain. Another full review is needed only for substantial changes after review or

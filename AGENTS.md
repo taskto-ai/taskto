@@ -231,7 +231,18 @@ installed).
 ## Workflow
 
 - `main` is protected: every change goes through a pull request with green CI.
-- Small PRs with conventional titles (`feat:`, `fix:`, `docs:`, `chore:`), squash-merged.
+- PRs with conventional titles (`feat:`, `fix:`, `docs:`, `chore:`), squash-merged. There is
+  no size limit.
+- **Before every push, rebase on the latest `main` and run CI's checks locally**, so a run on
+  GitHub is not spent finding what a local run would have:
+  `git fetch origin && git rebase origin/main`, then `make pre-push`, which refuses a branch
+  behind `origin/main` and runs `make check` with the Lint job's steps that `make check`
+  leaves out (golangci-lint and vet for macOS and Windows, the reference scan, ShellCheck and
+  gitleaks on the branch's commits). Also run the separate jobs the change selects
+  (CONTRIBUTING.md, "Which checks run"): `make agent-it` for the agent runtime,
+  `make web-e2e` for the web app or the server, and the root and Docker jobs of
+  `.github/workflows/ci.yml` for what they cover. Push only when they pass; after a rebase
+  that brought in new commits, run them again.
 - The description lists the rules the change keeps, each with the test that fails when its
   guard is removed (the PR template's "Rules this PR keeps"); reviews check against them.
 - A PR description says what changed, why, and how it was checked.
