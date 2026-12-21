@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,25 @@ type Config struct {
 	ProbeTimeout         time.Duration
 	Out                  string
 	Commit               string
+	WebhookEvents        int
+	WebhookInterval      time.Duration
+}
+
+const loopbackPublicURL = "-public-url=http://127.0.0.1"
+
+func (c Config) serverFlags() []string {
+	if c.WebhookEvents == 0 || slices.ContainsFunc(c.ServerFlags, func(f string) bool { return strings.HasPrefix(strings.TrimLeft(f, "-"), "public-url") }) {
+		return c.ServerFlags
+	}
+	return append([]string{loopbackPublicURL}, c.ServerFlags...)
+}
+
+func (c Config) webhookBacklog() WebhookBacklog {
+	interval := c.WebhookInterval
+	if interval == 0 {
+		interval = defaultHookInterval
+	}
+	return WebhookBacklog{Events: c.WebhookEvents, Interval: interval, Seed: c.Seed}
 }
 
 type DataCounts struct {
@@ -106,7 +126,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	)
 	if cfg.URL == "" {
 		var err error
-		if server, err = StartServer(ctx, cfg.Bin, cfg.ServerFlags); err != nil {
+		if server, err = StartServer(ctx, cfg.Bin, cfg.serverFlags()); err != nil {
 			var failed *StartError
 			if errors.As(err, &failed) {
 				results.Server.StartFailure = failed.Reason
@@ -137,7 +157,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	}
 	settings := []string(nil)
 	if server != nil {
-		settings = serverSettings(cfg.ServerFlags)
+		settings = serverSettings(cfg.serverFlags())
 	}
 	results.Hardware = ReadHardware(probe, version, cfg.Commit, settings)
 	results.Hardware.HardwareOf = hardwareOfServer
@@ -169,6 +189,13 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	go func() { defer wg.Done(); world.Probe.Run(runCtx) }()
 	go func() { defer wg.Done(); results.Server.RSSPeakKiB = samplePeakRSS(runCtx, server) }()
 	results.Scenarios = append(results.Scenarios, RunDocuments(ctx, world, cfg.Clients, cfg.Duration, cfg.WriteRatio, cfg.Seed))
+	var backlog *EventsResult
+	if cfg.WebhookEvents > 0 && ctx.Err() == nil {
+		fmt.Fprintf(log, "webhook backlog: %d events through one integration at the route's limits\n", cfg.WebhookEvents)
+		scenario := RunWebhookBacklog(ctx, admin, workspace, cfg.webhookBacklog())
+		backlog = scenario.Events
+		results.Scenarios = append(results.Scenarios, scenario)
+	}
 	stop()
 	wg.Wait()
 	world.Probe.Round(ctx)
@@ -181,7 +208,10 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := results.Isolation.Err(); err != nil {
 		return results, err
 	}
-	return results, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return results, err
+	}
+	return results, backlog.Err()
 }
 
 func authenticate(ctx context.Context, cfg Config, server *Server, admin *Client) (int64, error) {

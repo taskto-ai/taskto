@@ -54,6 +54,7 @@ func run(args []string) error {
 	ready := fs.Duration("ready-timeout", 5*time.Minute, "how long to wait for /healthz/ready")
 	out := fs.String("out", "", "results file (default: bin/load/results-<profile>.json)")
 	commit := fs.String("commit", "", "the commit the server was built from, lowercase hexadecimal, for the results (default: this tool's own)")
+	webhookEvents := fs.Int("webhook-events", 0, "webhook backlog scenario: signed events sent through one integration at the route's real limits (10000 is the scenario, 100000 a long manual run; 0 leaves it out)")
 	var serverFlags listFlag
 	fs.Var(&serverFlags, "server-flag", "an extra flag for the server it starts, such as -search-vector-cache=64; repeatable; only its name is recorded in the results")
 	if err := fs.Parse(args); err != nil {
@@ -71,6 +72,7 @@ func run(args []string) error {
 		Profile: p, Seed: *seed, URL: *url, CredentialsFile: *credentials, Workspace: *workspace,
 		AllowSyntheticWrites: *allowWrites, ConfirmTarget: *confirm, Bin: *bin, ServerFlags: serverFlags,
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
+		WebhookEvents: *webhookEvents,
 	}
 	if err := cfg.Validate(); err != nil {
 		return err

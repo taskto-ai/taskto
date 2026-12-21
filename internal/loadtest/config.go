@@ -41,6 +41,9 @@ func (c Config) Validate() error {
 	if _, err := ServerFlagNames(c.ServerFlags); err != nil {
 		return err
 	}
+	if c.WebhookEvents < 0 || c.WebhookEvents > maxEventsRequest {
+		return fmt.Errorf("-webhook-events: from 0 to %d", maxEventsRequest)
+	}
 	if c.URL == "" {
 		if c.CredentialsFile != "" || c.Workspace != 0 || c.AllowSyntheticWrites || c.ConfirmTarget != "" {
 			return errors.New("-credentials-file, -workspace, -allow-synthetic-writes and -confirm-target are only for -url")
