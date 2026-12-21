@@ -12051,8 +12051,28 @@ activation. Existing documents, hidden paths and attachment paths are refused.
 
 ## Starter packs
 
-The routes that list, preview and apply a [starter pack](starter-packs.md) are not mounted yet. What exists
-is the read-only preview in `internal/starterpacks` and the shape of its reply, `StarterPackPlan`: the pack's `pack_id`,
+Three routes list, preview and apply a [starter pack](starter-packs.md), all for a workspace admin with a browser session
+(`403 admin_only` for a member, `403 token_refused` for an access token, `404 workspace_not_found` for a workspace the caller is not in), and
+every reply is `no-store`:
+
+| Route | What it does |
+|---|---|
+| `GET /api/workspaces/{workspace}/starter-packs?locale=en` | The bundled packs in that language (`en`, the default, or `pt-BR`; `400 starter_pack_locale` for any other): the reply is `StarterPackList`, `locale` and `packs`, each with `id`, `version`, `name`, `description`, `counts` (`spaces`, `boards`, `glossaries`, `skills`, `apps`) and `items`, each only a `key`, a `kind` and `applied`, true when the workspace's ledger has a row for that item. It holds no text of an item and writes nothing. |
+| `POST /api/workspaces/{workspace}/starter-packs/{pack}/preview` | Body `{"locale", "selected"}`, `selected` being the item keys the admin chose (none by default). Answers `StarterPackPlan` below. It is a POST only because it carries a body: it writes no row, no file and no audit event. |
+| `POST /api/workspaces/{workspace}/starter-packs/{pack}/apply` | Body `{"locale", "selected", "digest"}`, the `digest` being the one of the plan the admin saw. Answers `StarterPackResult` below. Audited once, in the apply's transaction, and not at all when it makes nothing or is refused. |
+
+An unknown pack is `404 starter_pack_not_found`. The two POSTs take a JSON body of at most 16 KiB (`400 invalid_json`, unknown
+fields refused) and are limited per admin: 60 previews and 20 applies a minute, then `429` with `starter_pack_rate_limited` and a `Retry-After`.
+Only one apply runs in a workspace at a time: a second one that arrives meanwhile (a double click, or two admins) is `409` with `starter_pack_busy` and
+nothing written, and a retry finds the first one's items `applied`, since an apply is idempotent through the ledger.
+
+A refused item says why in its `reason`, and each reason has an error code of the same name that the web app translates as
+`errors.starter_pack_<reason>`: `starter_pack_not_writable`, `starter_pack_limit`, `starter_pack_quota`, `starter_pack_workspace_closing`,
+`starter_pack_template_missing`, `starter_pack_needs_item`, `starter_pack_not_supported_yet`, `starter_pack_write_refused`,
+`starter_pack_write_failed`, `starter_pack_template_not_allowed`, `starter_pack_template_without_roles` and `starter_pack_needs_board`.
+None is sent as an HTTP error: they are the `reason` of an item of a `200` reply.
+
+The plan is `StarterPackPlan`: the pack's `pack_id`,
 `pack_version`, `locale`, `name` and `description` in that language, and `items`, one per space, board, glossary
 (`<space key>:glossary`), app and skill of the pack, in the pack's order. An item has its `key`, `kind`
 (`space`, `board`, `glossary`, `skill`, `app`), `parent` (the key of its space), its text in the chosen language
@@ -12068,7 +12088,7 @@ moment and is not part of its snapshot. Its errors are `starter_pack_not_found` 
 `starter_pack_locale` (`400`) for a language other than `en` and `pt-BR`, and `starter_pack_item` (`400`) for a selected key that is not an
 item of the pack.
 
-The reply also carries `digest`, a SHA-256 of the plan. Applying, which is a Go API (`starterpacks.Service.Apply`) with no route yet, takes
+The reply also carries `digest`, a SHA-256 of the plan. Applying takes
 the digest the admin saw and refuses a plan that changed since with `starter_pack_changed` (`409`, nothing written), except when every item the
 admin selected is by now applied. It makes the `create` spaces and boards and answers `StarterPackResult`: `pack_id`, `pack_version`, `locale`,
 the counts `created`, `applied_before`, `skipped` and `refused`, and `items` (`key`, `kind`, `state`: `created` or the plan's states, and `reason`).
