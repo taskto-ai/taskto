@@ -21,27 +21,21 @@ const (
 	backupRetryPause = 2 * time.Second
 )
 
-var stepsFailingUnderWrites = map[string]bool{"repositories": true, "large_objects": true}
-
 func stepFailed(result string) bool { return result == "fail" || result == "unreadable" }
 
-func stepVerdicts(prefix string, rec *Recovery) (failures, findings []string) {
+func stepVerdicts(prefix string, rec *Recovery) (failures []string) {
 	if rec == nil {
-		return nil, nil
+		return nil
 	}
 	for _, code := range slices.Sorted(maps.Keys(rec.Steps)) {
-		switch {
-		case !stepFailed(rec.Steps[code]):
-		case stepsFailingUnderWrites[code]:
-			findings = append(findings, prefix+"_backup_under_writes_failed_"+code)
-		default:
+		if stepFailed(rec.Steps[code]) {
 			failures = append(failures, prefix+"_step_failed_"+code)
 		}
 	}
-	if !rec.Verified && len(failures) == 0 && len(findings) == 0 {
+	if !rec.Verified && len(failures) == 0 {
 		failures = append(failures, prefix+"_not_verified")
 	}
-	return failures, findings
+	return failures
 }
 
 type RecoveryConfig struct {
@@ -251,12 +245,11 @@ func (r *recoveryRun) execute(ctx context.Context, results *RecoveryResults) err
 	fmt.Fprintln(r.log, "F3 and F4: a counter, a backup, kill -9, restore")
 	rpo, rto, err := r.rpoAndRTO(ctx, world, srv)
 	results.RPO, results.RTO = rpo, rto
-	failures, findings := stepVerdicts("f4", rto)
-	results.Failures, results.Findings = append(results.Failures, failures...), append(results.Findings, findings...)
+	results.Failures = append(results.Failures, stepVerdicts("f4", rto)...)
 	if err != nil {
 		return err
 	}
-	failures, findings = rpoVerdicts(rpo)
+	failures, findings := rpoVerdicts(rpo)
 	results.Failures, results.Findings = append(results.Failures, failures...), append(results.Findings, findings...)
 	return nil
 }

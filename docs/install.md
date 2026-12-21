@@ -1705,6 +1705,53 @@ the purge, so a restore of that backup brings it back.
   bytes are in each space's `workspaces/<id>/spaces/<id>/.git/lfs/objects/`,
   [api.md](api.md#unversioned-files)), and the CLI homes of `-cli-workers local` under
   `cli/`;
+- each space's repository (`.git`) is copied so that writes never wait and a restore always
+  verifies, even while people save, upload and remove old versions. The backup reads the
+  space's references first (the loose ones, then `packed-refs`, so a reference packed
+  meanwhile isn't lost; `.lock` and `.tmp` files are ignored, and a half-written one is read
+  again), then pins every Git object and unversioned file's bytes in a staged copy inside the
+  data directory (`.backup-*`, removed at the end of the backup, whether it worked or not), so
+  a file the server removes later (the bytes of a replaced large file, objects dropped by
+  taking old versions out of history) can't leave the copy. It then checks the staged copy
+  alone: it has the `main` branch if the live repository has it, every commit, tree and blob
+  that any of its references reaches exists (blobs by their presence, not their content), and
+  every unversioned file the head names has its bytes. A file that was listed and was gone
+  when it was pinned counts as a change too. When any of that fails, the space is staged
+  again, with a short wait between tries, up to 30 times and for at most three minutes,
+  before the backup fails with "try again". Reading a file that fails with an input/output
+  error is not a change: the backup fails with that error at once. The check walks the whole
+  history once per try (about three seconds for 6,000 commits on a laptop; trees and blobs
+  shared by commits are checked once), so a space with a very long history lengthens the backup.
+  A copy is therefore the space as of a moment during the backup, and the databases are as of
+  their own moment: the search index and the whiteboards' operation log live in the database, so
+  they are as consistent with it as the snapshot is, and a whiteboard replays its log over the
+  document it finds;
+- the copy says what it leaves out and what it can't mend. `.git/lfs/tmp` (uploads in progress)
+  is left out, and so are the journal of a history rewrite that is under way (`taskto-rewrite`)
+  and its temporary file: the journal only lets the server finish deleting objects that no
+  reference reaches, and the copy is checked from its references alone, so a copy taken
+  mid-rewrite is either the history before it or the one after it, may hold objects nothing
+  reaches, and verifies without the journal. A repository that is already damaged (the live
+  repository itself fails the same check twice with its references unchanged between the
+  reads, so it isn't just being written) is still backed up as it is, because a damaged copy is
+  better than none: `taskto backup` says which repository on standard error, and when the
+  nightly schedule ran it, the status (Settings > About, and `damaged_repositories` in the
+  backup status) names it until a later backup finds none; if the status can't be written, the
+  backup fails instead of leaving the status to say there are none. A repository that is damaged
+  and also keeps being written changes its references between the two reads, so it is never
+  decided to be damaged: it is staged again until the three minutes are over, and the backup
+  fails with "try again" instead of reporting it. A space removed while the backup ran
+  (a purge, or a space set aside) is left out, and `taskto backup` says so;
+- a file that is removed after the backup listed it fails the backup, as every other
+  inconsistency does, except a temporary file of a space (a name ending in `.tmp` or `.lock`,
+  starting with `tmp_`, or `.git/taskto-pending`), the files of a space that was removed
+  meanwhile, and nothing else: a vanished `server.key`, database or any other file is an error;
+- where the filesystem can't hard-link (another filesystem, some network and FUSE mounts), the
+  repository's objects and unversioned files are copied into the staged copy instead, one
+  space at a time, so the data directory needs free room for the largest space's objects and
+  large files on top of the backup's other temporary files, and each new try copies them again.
+  The backup checks that room before it copies, and fails at once, saying how much it needs,
+  when it isn't there; `taskto backup` says how many files were linked and how many copied;
 - the agent's socket and the server's lock file (`taskto.lock`) are left out, and so are
   symbolic links (it says which);
 - so are `agent/providers.json` and `agent/keys/`, which the server writes afresh from the

@@ -38,7 +38,7 @@ func writeFile(path string, raw []byte) error {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(temp, path)
+		err = replaceFile(temp, path)
 	}
 	if err != nil {
 		_ = os.Remove(temp)

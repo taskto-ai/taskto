@@ -94,7 +94,7 @@ func TestABackupIsRetriedOnlyWhenAFileChangedWhileItWasBackedUp(t *testing.T) {
 	}
 }
 
-func TestAFailedStepOfTheRestoredBackupFailsTheRunUnlessItIsAKnownGitStep(t *testing.T) {
+func TestEveryFailedStepOfTheRestoredBackupFailsTheRun(t *testing.T) {
 	steps := func(failed ...string) *Recovery {
 		rec := &Recovery{Steps: map[string]string{"integrity": "pass", "row_counts": "pass", "repositories": "pass", "large_objects": "pass"}}
 		for _, code := range failed {
@@ -103,26 +103,26 @@ func TestAFailedStepOfTheRestoredBackupFailsTheRunUnlessItIsAKnownGitStep(t *tes
 		return rec
 	}
 	for _, tc := range []struct {
-		name            string
-		rec             *Recovery
-		failures, finds []string
+		name     string
+		rec      *Recovery
+		failures []string
 	}{
-		{"all pass", withVerified(steps(), true), nil, nil},
-		{"integrity", withVerified(steps("integrity"), false), []string{"f4_step_failed_integrity"}, nil},
-		{"row counts", withVerified(steps("row_counts"), false), []string{"f4_step_failed_row_counts"}, nil},
-		{"sealed values unreadable", withVerified(&Recovery{Steps: map[string]string{"sealed_values": "unreadable"}}, false), []string{"f4_step_failed_sealed_values"}, nil},
-		{"git steps only", withVerified(steps("repositories", "large_objects"), false), nil, []string{"f4_backup_under_writes_failed_large_objects", "f4_backup_under_writes_failed_repositories"}},
-		{"git step and integrity", withVerified(steps("repositories", "integrity"), false), []string{"f4_step_failed_integrity"}, []string{"f4_backup_under_writes_failed_repositories"}},
-		{"not verified with no failed step", withVerified(steps(), false), []string{"f4_not_verified"}, nil},
+		{"all pass", withVerified(steps(), true), nil},
+		{"integrity", withVerified(steps("integrity"), false), []string{"f4_step_failed_integrity"}},
+		{"row counts", withVerified(steps("row_counts"), false), []string{"f4_step_failed_row_counts"}},
+		{"sealed values unreadable", withVerified(&Recovery{Steps: map[string]string{"sealed_values": "unreadable"}}, false), []string{"f4_step_failed_sealed_values"}},
+		{"git steps", withVerified(steps("repositories", "large_objects"), false), []string{"f4_step_failed_large_objects", "f4_step_failed_repositories"}},
+		{"git step and integrity", withVerified(steps("repositories", "integrity"), false), []string{"f4_step_failed_integrity", "f4_step_failed_repositories"}},
+		{"not verified with no failed step", withVerified(steps(), false), []string{"f4_not_verified"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			failures, finds := stepVerdicts("f4", tc.rec)
-			if !slices.Equal(failures, tc.failures) || !slices.Equal(finds, tc.finds) {
-				t.Fatalf("failures %v, findings %v", failures, finds)
+			failures := stepVerdicts("f4", tc.rec)
+			if !slices.Equal(failures, tc.failures) {
+				t.Fatalf("failures %v", failures)
 			}
 		})
 	}
-	if failures, finds := stepVerdicts("f4", nil); failures != nil || finds != nil {
+	if failures := stepVerdicts("f4", nil); failures != nil {
 		t.Fatal("no recovery, some verdicts")
 	}
 }
@@ -312,8 +312,8 @@ func TestRecoveryAgainstTheRealServerAndRestic(t *testing.T) {
 	if !results.Restore.Verified {
 		t.Errorf("the quiet snapshot did not verify: %+v", results.Restore)
 	}
-	if !results.RTO.Verified && len(results.Findings) == 0 {
-		t.Errorf("a snapshot taken under writes failed its verification and no finding says so: %+v", results.RTO)
+	if !results.RTO.Verified {
+		t.Errorf("the snapshot taken under writes did not verify: %+v", results.RTO)
 	}
 	if results.RPO.WriterExit != writerCancelled || results.Backup.LoadedLastAttemptMS <= 0 || results.Backup.LoadedWallMS < results.Backup.LoadedLastAttemptMS {
 		t.Errorf("writer %q, backup %+v", results.RPO.WriterExit, results.Backup)

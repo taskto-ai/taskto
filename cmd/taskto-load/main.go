@@ -57,6 +57,9 @@ func run(args []string) error {
 	ready := fs.Duration("ready-timeout", 5*time.Minute, "how long to wait for /healthz/ready")
 	out := fs.String("out", "", "results file (default: bin/load/results-<profile>.json)")
 	commit := fs.String("commit", "", "the commit the server was built from, lowercase hexadecimal, for the results (default: this tool's own)")
+	search := fs.Bool("search", false, "search scenarios: the corpus ladder of 1k, 10k and 100k passages with full-text latency at 1, 8 and 32 queries, and the access check at every level")
+	large := fs.Bool("large", false, "with -search: add the 1M rung")
+	catchUp := fs.Int("search-catchup", 0, "with -search: commits written for the catch-up time of each rung (default 200)")
 	webhookEvents := fs.Int("webhook-events", 0, "webhook backlog scenario: signed events sent through one integration at the route's real limits (10000 is the scenario, 100000 a long manual run; 0 leaves it out)")
 	webhookSendTimeout := fs.Duration("webhook-send-timeout", 0, "webhook backlog scenario: the longest the sending may take before the run fails with send_timed_out (default: twice the paced time plus 5 minutes)")
 	var serverFlags listFlag
@@ -77,6 +80,12 @@ func run(args []string) error {
 		AllowSyntheticWrites: *allowWrites, ConfirmTarget: *confirm, Bin: *bin, ServerFlags: serverFlags,
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
 		WebhookEvents: *webhookEvents, WebhookSendTimeout: *webhookSendTimeout,
+	}
+	if !*search && (*large || *catchUp != 0) {
+		return fmt.Errorf("-large and -search-catchup are only for -search")
+	}
+	if *search {
+		cfg.Search = loadtest.SearchConfig{Rungs: loadtest.Ladder(*large), CatchUp: *catchUp}
 	}
 	if err := cfg.Validate(); err != nil {
 		return err
