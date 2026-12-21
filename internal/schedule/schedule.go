@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/db"
 )
 
 type Kind string
@@ -66,6 +67,7 @@ const (
 	backoffBase        = 5 * time.Second
 	backoffMax         = 5 * time.Minute
 	holdDelay          = time.Minute
+	busyDelay          = backoffBase
 	keepFinished       = 7 * 24 * time.Hour
 	tidyEvery          = time.Hour
 	maxErrorLen        = 300
@@ -937,6 +939,8 @@ func (s *Service) fail(ctx context.Context, j Job, cause error) error {
 	switch {
 	case errors.Is(cause, ErrOwnerDisabled), errors.Is(cause, access.ErrDisabled):
 		return s.hold(ctx, j)
+	case db.IsBusy(cause):
+		return s.waitOutBusy(ctx, j, cause)
 	case errors.Is(cause, ErrAccessLost):
 		slog.Info("schedule: job's owner lost access", "job", j.ID, "kind", j.Kind)
 		return s.end(ctx, j, "access lost")
@@ -954,6 +958,16 @@ func (s *Service) fail(ctx context.Context, j Job, cause error) error {
 		_, err := tx.ExecContext(ctx, `
 			UPDATE scheduled_jobs SET state = 'pending', retry_at = ?, lease_until = NULL, last_error = ?, updated_at = ?
 			WHERE id = ?`, stamp(t.Add(wait)), reason, stamp(t), j.ID)
+		return err
+	})
+}
+
+func (s *Service) waitOutBusy(ctx context.Context, j Job, cause error) error {
+	slog.Warn("schedule: the database was busy; trying the job again", "job", j.ID, "kind", j.Kind, "err", cause)
+	return s.settle(ctx, j, func(tx *sql.Tx, t time.Time) error {
+		_, err := tx.ExecContext(ctx, `
+			UPDATE scheduled_jobs SET state = 'pending', retry_at = ?, attempts = max(attempts - 1, 0), lease_until = NULL, updated_at = ?
+			WHERE id = ?`, stamp(t.Add(busyDelay)), stamp(t), j.ID)
 		return err
 	})
 }

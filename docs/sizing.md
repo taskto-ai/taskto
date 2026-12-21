@@ -44,6 +44,24 @@ numbers: count the turns and streams of your busiest normal hour (the load tool'
 figures, [load-testing.md](load-testing.md)) and set the limit a little above them, so it only ever
 refuses a burst.
 
+## When the database is busy
+
+SQLite has one writer at a time. A write that can't take the write lock within the five second wait
+(`_busy_timeout=5000`, unchanged) used to fail with a generic `500 internal`. It now answers
+`503 busy_retry` with `Retry-After: 2`, and the web app says the server is busy and to try again. The
+failed request changed nothing: a transaction that had begun is rolled back, and only the wait for the
+lock ends in this answer. A request whose own context ended (a closed browser tab) is answered as before,
+and a request that never met a busy return keeps `internal`. The mark is per request and is never cleared, so an `internal` failure after a busy return the handler had dealt with also answers `busy_retry`.
+
+The scheduler treats a busy error as transient: the job goes back to pending after five seconds and the
+try doesn't count against its limit, so it is never recorded as a failure. The other workers already retry.
+
+`sqlite.busy_returns` in the Capacity view's load report counts every busy return, so it also counts the
+requests that answered `busy_retry` ([api.md](api.md#get-apiworkspacesworkspacecapacityload)).
+
+A bound on the database's connection pool and a shorter wait budget are not set yet: both wait for the
+measured runs of the load tool ([load-testing.md](load-testing.md)) and are not part of this answer.
+
 ## Recovery: how much can be lost, and how long a restore takes
 
 Two questions an operator asks before trusting a server with real work: how much recent work is gone

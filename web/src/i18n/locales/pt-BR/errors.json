@@ -4,6 +4,7 @@
     "http": "Algo inesperado aconteceu (erro {status}). Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
     "network": "Não foi possível falar com o servidor. Confira sua conexão. Se você estava salvando algo, confira se deu certo antes de tentar de novo.",
     "internal": "Algo deu errado no servidor. Se você estava salvando, confira se deu certo antes de tentar de novo. Se o problema continuar, avise quem cuida deste servidor.",
+    "busy_retry": "O servidor está ocupado agora e não conseguiu concluir. Nada foi alterado. Espere um instante e tente de novo.",
     "server_unavailable": "O servidor respondeu, mas o serviço está indisponível. Ele pode estar reiniciando. Aguarde um pouco; se você estava salvando, confira se deu certo antes de tentar de novo.",
     "request_timed_out": "A solicitação demorou demais. Se você estava salvando, confira se deu certo antes de tentar de novo.",
     "too_many_requests": "Muitas solicitações. Aguarde um pouco e tente de novo.",

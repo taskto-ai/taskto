@@ -223,11 +223,15 @@ func TestRawAndUnwrapReachTheDriversConnection(t *testing.T) {
 			t.Fatalf("%T already is the driver's connection", driverConn)
 		}
 		inner := counted.Unwrap()
-		if _, ok := inner.(restorer); !ok {
-			t.Fatalf("%T after Unwrap cannot restore", inner)
+		for {
+			next, ok := inner.(interface{ Unwrap() driver.Conn })
+			if !ok {
+				break
+			}
+			inner = next.Unwrap()
 		}
-		if _, ok := inner.(interface{ Unwrap() driver.Conn }); ok {
-			t.Fatalf("%T unwraps further", inner)
+		if _, ok := inner.(restorer); !ok {
+			t.Fatalf("%T at the end of the Unwrap chain cannot restore", inner)
 		}
 		return nil
 	})

@@ -75,6 +75,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | Code | Status | When |
 |---|---|---|
 | `internal` | 500 | Something failed on the server; the log has the details. |
+| `busy_retry` | 503 | A write could not take the database's write lock within its five second wait (`SQLITE_BUSY` or `SQLITE_LOCKED`), so the request failed instead of waiting longer. The reply has `Retry-After: 2`. A transaction that had begun was rolled back, so nothing of the request was kept and it is safe to send again. It replaces `internal` for such a failure, decided once for every route by a wrapper around the response (`internal/server/busy.go`): a request whose own context ended answers as before, and a request that never met a busy return keeps `internal`. The mark is per request and is never cleared, so an `internal` failure after a busy return the handler had dealt with also answers `busy_retry`. |
 | `bad_request` | 400 | A request the web app never sends (a wrong enum, a missing field); `error` says what. |
 | `invalid_json` | 400 | The body isn't one JSON object of the route's fields (`null`, an array or a scalar is refused), or is over its size. |
 | `not_found` | 404 | What the path names doesn't exist, or isn't the caller's to see. |
@@ -8335,7 +8336,7 @@ sent anywhere, there is no listener of its own, and a restart resets every count
 - `sqlite.busy_returns` counts the times the database returned `SQLITE_BUSY` or `SQLITE_LOCKED` to the
   server after its five second busy wait (`internal/db.OpenCounted`, a connector around the driver that
   looks at the error of a statement, a prepared statement, a begin and a commit and keeps no query
-  text). A busy error that comes from stepping through rows (`rows.Next`) or from opening a connection
+  text; each `busy_retry` answer follows a busy return counted here). A busy error that comes from stepping through rows (`rows.Next`) or from opening a connection
   (`Connect`) is not counted, so the figure is a lower bound. The wrapper's cost is inside the noise of
   a write transaction: `BenchmarkTransactionPlain` and `BenchmarkTransactionCounted` in `internal/db`
   measure it, and `BenchmarkHandlerPlain` and `BenchmarkHandlerWrapped` in `internal/loadstats` measure
