@@ -155,11 +155,15 @@ func linuxCPUAndMemory() (string, int64) {
 }
 
 func linuxDiskKind() string {
-	flags, _ := filepath.Glob("/sys/block/*/queue/rotational")
+	return diskKindIn("/sys/block")
+}
+
+func diskKindIn(blockDir string) string {
+	flags, _ := filepath.Glob(filepath.Join(blockDir, "*", "queue", "rotational"))
 	kind := unknown
 	for _, path := range flags {
 		name := filepath.Base(filepath.Dir(filepath.Dir(path)))
-		if strings.HasPrefix(name, "loop") || strings.HasPrefix(name, "ram") {
+		if !storageDevice(name) {
 			continue
 		}
 		if readTrim(path) == "1" {
@@ -168,6 +172,15 @@ func linuxDiskKind() string {
 		kind = "non_rotational"
 	}
 	return kind
+}
+
+func storageDevice(name string) bool {
+	for _, prefix := range []string{"loop", "ram", "sr", "zram"} {
+		if strings.HasPrefix(name, prefix) {
+			return false
+		}
+	}
+	return true
 }
 
 func fsyncProbe(dir string) (int64, int64) {
