@@ -75,20 +75,16 @@ func fileAgentError(err error) error {
 	}
 }
 
-func (s *Service) fileReader(ctx context.Context, workspace, integration, user int64) (FilesProvider, *Client, string, *connectionSource, []byte, error) {
+func (s *Service) fileReader(ctx context.Context, workspace, integration, user int64) (FilesProvider, *Client, *fileCall, error) {
 	rec, err := s.fileAccess(ctx, workspace, integration, user, 0, 0, nil)
 	if err != nil {
-		return nil, nil, "", nil, nil, fileAgentError(err)
+		return nil, nil, nil, fileAgentError(err)
 	}
-	source, err := s.connectionTokenSource(ctx, workspace, integration, user)
+	call, err := s.newFileCall(ctx, workspace, integration, user)
 	if err != nil {
-		return nil, nil, "", nil, nil, fileAgentError(err)
+		return nil, nil, nil, fileAgentError(err)
 	}
-	token, sealed, err := source.tokenWithSeal()
-	if err != nil {
-		return nil, nil, "", nil, nil, fileAgentError(err)
-	}
-	return filesProvider(rec.Provider), s.Client(Lookup(rec.Provider), rec.Settings, s.clientOpts...), token.AccessToken, source, sealed, nil
+	return filesProvider(rec.Provider), s.Client(Lookup(rec.Provider), rec.Settings, s.clientOpts...), call, nil
 }
 
 func (s *Service) SearchFiles(ctx context.Context, workspace, integration, user int64, query, page string) (FileList, error) {
@@ -99,15 +95,19 @@ func (s *Service) SearchFilesScope(ctx context.Context, workspace, integration, 
 	if len(page) > filesSearchPageLimit(scope) {
 		return FileList{}, fileAgentError(errFileRefused)
 	}
-	reader, client, token, source, sealed, err := s.fileReader(ctx, workspace, integration, user)
+	reader, client, call, err := s.fileReader(ctx, workspace, integration, user)
 	if err != nil {
 		return FileList{}, err
 	}
-	list, err := searchFiles(ctx, reader, client, token, query, scope, page)
+	var list FileList
+	err = call.do(ctx, func(token string) (e error) {
+		list, e = searchFiles(ctx, reader, client, token, query, scope, page)
+		return e
+	})
 	if err != nil {
 		return FileList{}, fileAgentError(err)
 	}
-	if _, err = s.fileAccess(ctx, workspace, integration, user, 0, source.id, sealed); err != nil {
+	if _, err = s.fileAccess(ctx, workspace, integration, user, 0, call.source.id, call.sealed); err != nil {
 		return FileList{}, fileAgentError(err)
 	}
 	return list, nil
@@ -119,26 +119,34 @@ func (s *Service) ReadFile(ctx context.Context, workspace, integration, user int
 }
 
 func (s *Service) ReadFileSourced(ctx context.Context, workspace, integration, user int64, id string) (FileRead, error) {
-	reader, client, token, source, sealed, err := s.fileReader(ctx, workspace, integration, user)
+	reader, client, call, err := s.fileReader(ctx, workspace, integration, user)
 	if err != nil {
 		return FileRead{}, err
 	}
-	meta, err := reader.Item(ctx, client, token, id)
+	var meta FileItem
+	err = call.do(ctx, func(token string) (e error) {
+		meta, e = reader.Item(ctx, client, token, id)
+		return e
+	})
 	if err != nil {
 		return FileRead{}, fileAgentError(err)
 	}
 	if meta.MimeType == "application/pdf" || meta.MimeType == "application/vnd.google-apps.presentation" {
-		rec, err := s.fileAccess(ctx, workspace, integration, user, 0, source.id, sealed)
+		rec, err := s.fileAccess(ctx, workspace, integration, user, 0, call.source.id, call.sealed)
 		if err != nil {
 			return FileRead{}, fileAgentError(err)
 		}
 		return FileRead{Text: "This file is a PDF: ask the person to export it as text.", FileProvenance: s.provenance(rec, meta)}, nil
 	}
-	content, err := reader.Content(ctx, client, token, id, 200<<10)
+	var content FileContent
+	err = call.do(ctx, func(token string) (e error) {
+		content, e = reader.Content(ctx, client, token, id, 200<<10)
+		return e
+	})
 	if err != nil {
 		return FileRead{}, fileAgentError(err)
 	}
-	rec, err := s.fileAccess(ctx, workspace, integration, user, 0, source.id, sealed)
+	rec, err := s.fileAccess(ctx, workspace, integration, user, 0, call.source.id, call.sealed)
 	if err != nil {
 		return FileRead{}, fileAgentError(err)
 	}

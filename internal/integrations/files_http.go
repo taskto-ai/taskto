@@ -125,12 +125,12 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		fileError(w, r, err)
 		return
 	}
-	source, err := s.connectionTokenSource(r.Context(), workspace, id, user)
-	if err != nil {
-		fileError(w, r, err)
+	query := r.URL.Query().Get("q")
+	if action == "search" && (!utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200) {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "query must be 1 to 200 characters")
 		return
 	}
-	token, sealed, err := source.tokenWithSeal()
+	call, err := s.newFileCall(r.Context(), workspace, id, user)
 	if err != nil {
 		fileError(w, r, err)
 		return
@@ -140,39 +140,34 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 	var list FileList
 	var content []byte
 	var contentType, name string
-	switch action {
-	case "list":
-		folder := r.URL.Query().Get("folder")
-		page := r.URL.Query().Get("page")
-		if len(page) > maxFilesPageBytes {
-			err = errFileRefused
-		} else {
-			list, err = reader.List(r.Context(), client, token.AccessToken, folder, page)
+	err = call.do(r.Context(), func(token string) (err error) {
+		switch action {
+		case "list":
+			page := r.URL.Query().Get("page")
+			if len(page) > maxFilesPageBytes {
+				return errFileRefused
+			}
+			list, err = reader.List(r.Context(), client, token, r.URL.Query().Get("folder"), page)
+		case "search":
+			list, err = searchFiles(r.Context(), reader, client, token, query, r.URL.Query().Get("scope"), r.URL.Query().Get("page"))
+		case "send":
+			var item FileItem
+			item, err = reader.Item(r.Context(), client, token, r.PathValue("id"))
+			if err == nil && (item.Kind == "folder" || item.ID == "root") {
+				err = errFileRefused
+			}
+		case "content":
+			var result FileContent
+			result, err = reader.Content(r.Context(), client, token, r.PathValue("id"), fileContentLimit)
+			name, content, contentType = result.Item.Name, result.Data, result.MimeType
 		}
-	case "search":
-		query := r.URL.Query().Get("q")
-		if !utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200 {
-			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "query must be 1 to 200 characters")
-			return
-		}
-		page := r.URL.Query().Get("page")
-		list, err = searchFiles(r.Context(), reader, client, token.AccessToken, query, r.URL.Query().Get("scope"), page)
-	case "send":
-		var item FileItem
-		item, err = reader.Item(r.Context(), client, token.AccessToken, r.PathValue("id"))
-		if err == nil && (item.Kind == "folder" || item.ID == "root") {
-			err = errFileRefused
-		}
-	case "content":
-		var result FileContent
-		result, err = reader.Content(r.Context(), client, token.AccessToken, r.PathValue("id"), fileContentLimit)
-		name, content, contentType = result.Item.Name, result.Data, result.MimeType
-	}
+		return err
+	})
 	if err != nil {
 		fileError(w, r, err)
 		return
 	}
-	if _, err = s.fileAccess(r.Context(), workspace, id, user, session, source.id, sealed); err != nil {
+	if _, err = s.fileAccess(r.Context(), workspace, id, user, session, call.source.id, call.sealed); err != nil {
 		fileError(w, r, err)
 		return
 	}

@@ -120,6 +120,9 @@ func (g graphReader) get(ctx context.Context, path string, values url.Values, li
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, errFileNotFound
 	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, errFileTokenRefused
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, errFileRefused
 	}
@@ -322,6 +325,9 @@ func (g graphReader) content(ctx context.Context, id string, limit int64, downlo
 	resp.Body.Close()
 	if resp.StatusCode == http.StatusNotFound {
 		return FileContent{}, errFileNotFound
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return FileContent{}, errFileTokenRefused
 	}
 	if resp.StatusCode != http.StatusFound || len(resp.Header.Values("Location")) != 1 {
 		return FileContent{}, errFileRefused

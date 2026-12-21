@@ -298,16 +298,20 @@ func (src *connectionSource) tokenWithSeal() (*oauth2.Token, []byte, error) {
 	if tok.Expiry.IsZero() || tok.Expiry.After(s.now().Add(tokenSkew)) {
 		return tok, c.sealed, nil
 	}
+	return s.renew(ctx, c, src.user, tok, held)
+}
+
+func (s *Service) renew(ctx context.Context, c connection, user int64, tok *oauth2.Token, held sealedToken) (*oauth2.Token, []byte, error) {
 	if held.Managed {
 		if !s.managedRenewable(held) {
 			return nil, nil, errConnectionExpired
 		}
-		return s.refreshManaged(ctx, c, src.user, held)
+		return s.refreshManaged(ctx, c, user, held)
 	}
 	if tok.RefreshToken == "" {
-		return nil, nil, s.refreshFailed(ctx, c, src.user, false)
+		return nil, nil, s.refreshFailed(ctx, c, user, false)
 	}
-	return s.refresh(ctx, c, src.user, tok)
+	return s.refresh(ctx, c, user, tok)
 }
 
 func (s *Store) storedOAuthToken(c connection, user int64) (*oauth2.Token, sealedToken, error) {
