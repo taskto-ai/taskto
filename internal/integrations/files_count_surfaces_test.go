@@ -25,6 +25,7 @@ import (
 const (
 	ownerToken = auth.AccessTokenPrefix + "probe-token-of-the-owner"
 	otherToken = auth.AccessTokenPrefix + "probe-token-of-the-other"
+	offToken   = auth.AccessTokenPrefix + "probe-token-without-file-tools"
 )
 
 func mcpCall(t *testing.T, h http.Handler, token, name string, args map[string]any) (bool, string) {
@@ -70,11 +71,12 @@ func TestAnAgentToolAndAnMCPCallCountACloudFileOnceAndARefusedOneNever(t *testin
 	f := integrations.NewCountsFixture(t)
 	ctx := t.Context()
 	for _, tk := range []struct {
-		raw  string
-		user int64
-	}{{ownerToken, f.Owner}, {otherToken, f.Other}} {
+		raw   string
+		user  int64
+		files int
+	}{{ownerToken, f.Owner, 1}, {otherToken, f.Other, 1}, {offToken, f.Owner, 0}} {
 		sum := sha256.Sum256([]byte(tk.raw))
-		if _, err := f.DB.Exec(`INSERT INTO access_tokens (user_id, workspace_id, name, token_hash) VALUES (?, ?, 'agent', ?)`, tk.user, f.Workspace, hex.EncodeToString(sum[:])); err != nil {
+		if _, err := f.DB.Exec(`INSERT INTO access_tokens (user_id, workspace_id, name, token_hash, file_tools) VALUES (?, ?, 'agent', ?, ?)`, tk.user, f.Workspace, hex.EncodeToString(sum[:]), tk.files); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -164,6 +166,17 @@ func TestAnAgentToolAndAnMCPCallCountACloudFileOnceAndARefusedOneNever(t *testin
 	}
 	if refused, _ := mcpCall(t, endpoint, otherToken, "search_files", search); !refused {
 		t.Fatal("another member's token searched the owner's source")
+	}
+	for _, call := range []struct {
+		tool string
+		args map[string]any
+	}{{"search_files", search}, {"read_file", read}} {
+		if refused, text := mcpCall(t, endpoint, offToken, call.tool, call.args); !refused || strings.Contains(text, integrations.ProbeContent) {
+			t.Fatalf("a token with the file tools off ran %s: %s", call.tool, text)
+		}
+		if _, err := tools.Call(ctx, agenttools.Caller{Workspace: f.Workspace, User: f.Owner, FileToolsOff: true}, call.tool, asJSON(call.args)); err == nil {
+			t.Fatalf("a caller with the file tools off ran %s", call.tool)
+		}
 	}
 	expect("the refused calls")
 
