@@ -52,7 +52,7 @@ func ownerOnlyPolicyOf(name string, args json.RawMessage) *ownerOnlyPolicy {
 	return nil
 }
 
-func (s *Service) callOwnerOnly(ctx context.Context, c Caller, name string, args json.RawMessage, policy *ownerOnlyPolicy) (Content, error) {
+func (s *Service) callOwnerOnly(ctx context.Context, c Caller, name string, args json.RawMessage, policy *ownerOnlyPolicy, granted Rechecker) (Content, error) {
 	ctx, release, err := s.holdSharing(ctx, c.Conversation)
 	if err != nil {
 		return Content{}, err
@@ -67,17 +67,27 @@ func (s *Service) callOwnerOnly(ctx context.Context, c Caller, name string, args
 	if err != nil {
 		return Content{}, err
 	}
-	if err := s.commitOwnerOnly(ctx, k, policy, reads.list); err != nil {
+	if err := s.commitOwnerOnly(ctx, k, policy); err != nil {
 		return Content{}, s.refusal(ctx, name, err)
+	}
+	if err := recheck(ctx, granted); err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	recorded, err := conversations.RecordFileReads(ctx, s.o.DB, conversations.Principal{Conversation: c.Conversation, Workspace: c.Workspace, User: c.User}, reads.list...)
+	if err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	if !recorded {
+		return Content{}, s.refusal(ctx, name, policy.refusal)
 	}
 	return content, nil
 }
 
-func (s *Service) commitOwnerOnly(ctx context.Context, c *call, policy *ownerOnlyPolicy, reads []conversations.ConversationFileRead) error {
+func (s *Service) commitOwnerOnly(ctx context.Context, c *call, policy *ownerOnlyPolicy) error {
 	if !policy.marks {
 		return s.stillPrivate(ctx, c, policy.refusal)
 	}
-	marked, err := conversations.MarkOwnerOnly(ctx, s.o.DB, conversations.Principal{Conversation: c.Conversation, Workspace: c.Workspace, User: c.User}, reads...)
+	marked, err := conversations.MarkOwnerOnly(ctx, s.o.DB, conversations.Principal{Conversation: c.Conversation, Workspace: c.Workspace, User: c.User})
 	if err != nil {
 		return err
 	}
@@ -180,12 +190,13 @@ func (s *Service) readFile(ctx context.Context, c *call, args json.RawMessage) (
 	}
 	var content string
 	var provenance *integrations.FileProvenance
+	var hasText bool
 	if sourced, ok := s.o.FileService.(sourcedFileTools); ok {
 		read, err := sourced.ReadFileSourced(ctx, c.Workspace, id, c.User, parts[2])
 		if err != nil {
 			return nil, err
 		}
-		content, provenance = read.Text, &read.FileProvenance
+		content, provenance, hasText = read.Text, &read.FileProvenance, read.HasText
 	} else if content, err = s.o.FileService.ReadFile(ctx, c.Workspace, id, c.User, parts[2]); err != nil {
 		return nil, err
 	}
@@ -199,7 +210,9 @@ func (s *Service) readFile(ctx context.Context, c *call, args json.RawMessage) (
 	}
 	if provenance != nil {
 		out["ref"], out["source"], out["modifiedAt"], out["retrievedAt"] = provenance.Ref, provenance.Source, provenance.ModifiedAt, provenance.RetrievedAt
-		noteFileRead(ctx, *provenance)
+		if hasText {
+			noteFileRead(ctx, *provenance)
+		}
 	}
 	return out, nil
 }

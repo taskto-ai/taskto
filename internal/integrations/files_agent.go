@@ -148,5 +148,5 @@ func (s *Service) ReadFileSourced(ctx context.Context, workspace, integration, u
 	if !strings.HasPrefix(content.MimeType, "text/") || !utf8.Valid(content.Data) {
 		return FileRead{}, fileAgentError(errFileRefused)
 	}
-	return FileRead{Text: string(content.Data), FileProvenance: s.provenance(rec, content.Item)}, nil
+	return FileRead{Text: string(content.Data), HasText: true, FileProvenance: s.provenance(rec, content.Item)}, nil
 }

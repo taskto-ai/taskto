@@ -29,7 +29,8 @@ type SourcedFileList struct {
 }
 
 type FileRead struct {
-	Text string
+	Text    string
+	HasText bool
 	FileProvenance
 }
 

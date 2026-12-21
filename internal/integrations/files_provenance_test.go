@@ -61,6 +61,8 @@ func TestSearchResultCarriesRefModifiedAndRetrievedAt(t *testing.T) {
 			fmt.Fprint(w, "text")
 		case strings.HasSuffix(r.URL.Path, "/dated"):
 			fmt.Fprint(w, `{"id":"dated","name":"Plan.txt","mimeType":"text/plain","modifiedTime":"2026-03-04T05:06:07.890Z"}`)
+		case strings.HasSuffix(r.URL.Path, "/slides"):
+			fmt.Fprint(w, `{"id":"slides","name":"Deck","mimeType":"application/vnd.google-apps.presentation","modifiedTime":"2026-03-04T05:06:07.890Z"}`)
 		case strings.HasSuffix(r.URL.Path, "/undated"):
 			fmt.Fprint(w, `{"id":"undated","name":"Note.txt","mimeType":"text/plain"}`)
 		default:
@@ -91,7 +93,7 @@ func TestSearchResultCarriesRefModifiedAndRetrievedAt(t *testing.T) {
 		expectProvenance(t, "search "+item.ID, item.FileProvenance, FileRef(integration, item.ID), source, want[item.ID], retrieved)
 	}
 	read, err := e.svc.ReadFileSourced(ctx, ws, integration, owner.id, "dated")
-	if err != nil || read.Text != "text" {
+	if err != nil || read.Text != "text" || !read.HasText {
 		t.Fatalf("read = %+v, %v", read, err)
 	}
 	expectProvenance(t, "read dated", read.FileProvenance, FileRef(integration, "dated"), source, &modified, retrieved)
@@ -100,6 +102,11 @@ func TestSearchResultCarriesRefModifiedAndRetrievedAt(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectProvenance(t, "read undated", read.FileProvenance, FileRef(integration, "undated"), source, nil, retrieved)
+	read, err = e.svc.ReadFileSourced(ctx, ws, integration, owner.id, "slides")
+	if err != nil || read.HasText || strings.Contains(read.Text, "Deck") {
+		t.Fatalf("a presentation's read = %+v, %v: it returned no text of the file", read, err)
+	}
+	expectProvenance(t, "read slides", read.FileProvenance, FileRef(integration, "slides"), source, &modified, retrieved)
 	other := e.invite(owner, ws, "other@example.com", "member")
 	if _, err := e.svc.SearchFilesSourced(ctx, ws, integration, other.id, "plan", "", ""); err == nil {
 		t.Fatal("a member with no connection searched the owner's files")
@@ -163,7 +170,7 @@ func TestMicrosoftResultsCarryProvenance(t *testing.T) {
 	expectProvenance(t, "search dated", list.Items[0].FileProvenance, FileRef(in.ID, graphItemID("library", "item")), source, &modified, retrieved)
 	expectProvenance(t, "search bare", list.Items[1].FileProvenance, FileRef(in.ID, graphItemID("library", "bare")), source, nil, retrieved)
 	read, err := e.svc.ReadFileSourced(ctx, ws, in.ID, owner.id, graphItemID("library", "item"))
-	if err != nil || read.Text != "hello" {
+	if err != nil || read.Text != "hello" || !read.HasText {
 		t.Fatalf("read = %+v, %v", read, err)
 	}
 	expectProvenance(t, "read dated", read.FileProvenance, FileRef(in.ID, graphItemID("library", "item")), source, &modified, retrieved)

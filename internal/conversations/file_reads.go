@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+
+	"taskto.ai/taskto/internal/db"
 )
 
 const maxFileReads = 1000
@@ -19,23 +21,49 @@ type ConversationFileReads struct {
 	Reads []ConversationFileRead `json:"reads"`
 }
 
-func recordFileReads(ctx context.Context, tx *sql.Tx, conversation int64, reads []ConversationFileRead) error {
+func RecordFileReads(ctx context.Context, sqlDB *sql.DB, p Principal, reads ...ConversationFileRead) (bool, error) {
 	if len(reads) == 0 {
-		return nil
+		return true, nil
 	}
-	for _, r := range reads {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO conversation_file_reads (conversation_id, ref, source, modified_at, retrieved_at)
-			VALUES (?1, ?2, ?3, ?4, ?5)
-			ON CONFLICT (conversation_id, ref) DO UPDATE SET source = excluded.source, modified_at = excluded.modified_at,
-				retrieved_at = max(retrieved_at, excluded.retrieved_at)`,
-			conversation, r.Ref, r.Source, r.ModifiedAt, r.RetrievedAt); err != nil {
+	var recorded bool
+	err := db.Durable(ctx, sqlDB, func(ctx context.Context, conn *sql.Conn) error {
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
 			return err
 		}
-	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM conversation_file_reads WHERE conversation_id = ?1 AND ref NOT IN (
-		SELECT ref FROM conversation_file_reads WHERE conversation_id = ?1 ORDER BY retrieved_at DESC, ref LIMIT ?2)`,
-		conversation, maxFileReads)
-	return err
+		defer func() { _ = tx.Rollback() }()
+		var held bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations
+			WHERE id = ?1 AND workspace_id = ?2 AND owner_id = ?3 AND owner_only_content = 1
+			AND trashed_at IS NULL AND archived_at IS NULL AND tools_held = 0
+			AND NOT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?1)
+			AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+			            WHERE m.workspace_id = ?2 AND m.user_id = ?3 AND u.disabled_at IS NULL))`,
+			p.Conversation, p.Workspace, p.User).Scan(&held); err != nil || !held {
+			return err
+		}
+		for _, r := range reads {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO conversation_file_reads (conversation_id, ref, source, modified_at, retrieved_at)
+				VALUES (?1, ?2, ?3, ?4, ?5)
+				ON CONFLICT (conversation_id, ref) DO UPDATE SET source = excluded.source, modified_at = excluded.modified_at,
+					retrieved_at = excluded.retrieved_at
+				WHERE excluded.retrieved_at >= conversation_file_reads.retrieved_at`,
+				p.Conversation, r.Ref, r.Source, r.ModifiedAt, r.RetrievedAt); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM conversation_file_reads WHERE conversation_id = ?1 AND ref NOT IN (
+			SELECT ref FROM conversation_file_reads WHERE conversation_id = ?1 ORDER BY retrieved_at DESC, ref LIMIT ?2)`,
+			p.Conversation, maxFileReads); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		recorded = true
+		return nil
+	})
+	return recorded, err
 }
 
 func (s *Service) FileReads(ctx context.Context, workspace, owner, conversation int64) ([]ConversationFileRead, error) {

@@ -10,15 +10,10 @@ import (
 
 var errOwnerOnlyContent = errors.New("conversation holds content only its owner may read")
 
-func MarkOwnerOnly(ctx context.Context, sqlDB *sql.DB, p Principal, reads ...ConversationFileRead) (bool, error) {
+func MarkOwnerOnly(ctx context.Context, sqlDB *sql.DB, p Principal) (bool, error) {
 	var marked bool
 	err := db.Durable(ctx, sqlDB, func(ctx context.Context, conn *sql.Conn) error {
-		tx, err := conn.BeginTx(ctx, nil)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = tx.Rollback() }()
-		res, err := tx.ExecContext(ctx, `UPDATE conversations SET owner_only_content = 1
+		res, err := conn.ExecContext(ctx, `UPDATE conversations SET owner_only_content = 1
 			WHERE id = ?1 AND workspace_id = ?2 AND owner_id = ?3
 			AND trashed_at IS NULL AND archived_at IS NULL AND tools_held = 0
 			AND NOT EXISTS (SELECT 1 FROM conversation_members WHERE conversation_id = ?1)
@@ -29,20 +24,8 @@ func MarkOwnerOnly(ctx context.Context, sqlDB *sql.DB, p Principal, reads ...Con
 			return err
 		}
 		n, err := res.RowsAffected()
-		if err != nil {
-			return err
-		}
-		if n != 1 {
-			return nil
-		}
-		if err := recordFileReads(ctx, tx, p.Conversation, reads); err != nil {
-			return err
-		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
-		marked = true
-		return nil
+		marked = n == 1
+		return err
 	})
 	return marked, err
 }

@@ -1958,18 +1958,23 @@ something that isn't an RFC 3339 time: never a made-up value) and `retrievedAt` 
 the answer). The tool descriptions ask the agent to cite the ref and the source in an answer that uses
 the text.
 
-A conversation records which files its agent read with `read_file`: the ref, the source, the modified
-time and the retrieval time, never the file's name, text or link
-(`conversation_file_reads`, at most 1,000 per conversation, the oldest dropped). The server writes the
-rows in the same transaction that marks the conversation as holding owner-only content, after the
-provider answered, so a read that is refused (by the source, because someone else can read the
-conversation, or because the mark can't be written) records nothing and returns no text; a read that
-can't be recorded is refused. A search records nothing, and a read with no conversation (an access
-token's `/mcp` call) carries the same fields and records nothing. The agent has no tool that writes the
+A conversation records which files its agent read with `read_file` and got text from (a PDF or a
+presentation, which returns only a request to export it, is not listed): the ref, the source, the
+modified time and the retrieval time, never the file's name, text or link (`conversation_file_reads`,
+at most 1,000 per conversation, the oldest dropped). The server writes the row after the read has
+marked the conversation as holding owner-only content and, when the workspace policy makes the call
+need the owner's approval, after that approval has been checked again, and only while the conversation
+is still its owner's alone (not shared, archived, trashed or held), so a read that is refused at any of
+those steps records nothing and returns no text, and a read whose row can't be written is refused (the
+conversation stays marked). When the same file is read again, the row keeps the newest read's source,
+modified time and retrieval time, even if an older read finishes later. A search records nothing, and a
+read with no conversation (an access token's `/mcp` call) carries the same fields and records nothing. The agent has no tool that writes the
 list. Only the conversation's owner reads it, through
 [`GET …/conversations/{conversation}/file-reads`](api.md#get-apiworkspacesworkspaceconversationsconversationfile-reads)
 and the conversation's **Cloud sources** menu item; the rows go with the conversation (its deletion, the
-trash expiry, the account purge and the workspace purge, through the conversation's cascade).
+trash expiry and the account purge through the conversation's cascade; the workspace purge removes them
+in batches of their own before it removes the conversations, so no batch of conversations cascades to an
+unbounded number of rows).
 
 The Files pane creates a new conversation and sends the file reference in separate
 requests. If you leave the workspace after creation, the empty conversation can

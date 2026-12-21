@@ -1,9 +1,11 @@
 -- The cloud files a conversation's agent read through read_file, for its owner: the file's reference
 -- (drive:<integration>:<id>), the source's display name at the time of the read, the modified time the
 -- provider reported (NULL when it reported none) and when the server last retrieved it. Metadata only:
--- never a file's name, text or link. A row is written by the server in the transaction that marks the
--- conversation as holding owner-only content (internal/conversations, MarkOwnerOnly), after the provider
--- answered, so the agent never writes one, and it goes with its conversation.
+-- never a file's name, text or link. A row is written by the server (internal/conversations,
+-- RecordFileReads) only for a read that returned the file's text, after the conversation was marked as
+-- holding owner-only content and any approval of the call was checked again, and only while the
+-- conversation is still its owner's alone; a newer read's metadata is never replaced by an older one's.
+-- The agent never writes one, and a row goes with its conversation.
 CREATE TABLE conversation_file_reads (
     conversation_id INTEGER NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
     ref             TEXT NOT NULL CHECK (length(ref) BETWEEN 1 AND 1024),

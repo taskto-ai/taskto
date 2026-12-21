@@ -410,6 +410,7 @@ func deleteByKey(table, key, where string) string {
 const inWorkspaceNotifications = "notification_id IN (SELECT id FROM notifications WHERE workspace_id = @workspace)"
 
 var batches = []batchStep{
+	{"conversation_file_reads", []string{deleteByKey("conversation_file_reads", "conversation_id, ref", "conversation_id IN (SELECT id FROM conversations WHERE workspace_id = @workspace)")}},
 	{"conversations", []string{
 		conversationCleanups + ` WHERE id IN (SELECT id FROM conversations WHERE workspace_id = @workspace ORDER BY id LIMIT @limit)
 			ON CONFLICT (kind, target) DO NOTHING`,

@@ -313,6 +313,27 @@ func TestACountOfWhatEveryPassRemovedIsInTheAuditEvent(t *testing.T) {
 	}
 }
 
+func TestACloudFileReadListIsRemovedInBatchesOfItsOwnBeforeItsConversations(t *testing.T) {
+	w := newWorld(t, options{batch: 1, slice: time.Nanosecond})
+	reads := w.scalar(`SELECT count(*) FROM conversation_file_reads WHERE conversation_id IN (SELECT id FROM conversations WHERE workspace_id = ?)`, w.target)
+	if reads == 0 {
+		t.Fatal("the target has no read to remove: the test proves nothing")
+	}
+	w.requestTarget()
+	w.backupAt(w.now)
+	for range 200 {
+		if w.purge() == workspacedeletion.OutcomePurged {
+			break
+		}
+	}
+	if w.state() != workspacedeletion.StatePurged {
+		t.Fatalf("state = %s", w.state())
+	}
+	if got := w.scalar(`SELECT coalesce(json_extract(purge_removed, '$.conversation_file_reads'), 0) FROM workspace_deletions WHERE workspace_id = ?`, w.target); got != reads {
+		t.Fatalf("%d reads removed by their own batches, want %d: the rest went in a conversation's cascade", got, reads)
+	}
+}
+
 func (w *world) cascadeOnly() []string {
 	w.t.Helper()
 	keys := w.foreignKeys()
@@ -362,6 +383,7 @@ func TestEveryBatchedTableIsEmptyForTheWorkspaceBeforeItsRowIsDeleted(t *testing
 	w.backupAt(w.now)
 	type check struct{ table, from, where string }
 	checks := []check{
+		{"conversation_file_reads", "conversation_file_reads", "conversation_id IN (SELECT id FROM conversations WHERE workspace_id = ?1)"},
 		{"conversations", "conversations", "workspace_id = ?1"},
 		{"email_deliveries", "email_deliveries", "notification_id IN (SELECT id FROM notifications WHERE workspace_id = ?1)"},
 		{"push_deliveries", "push_deliveries", "notification_id IN (SELECT id FROM notifications WHERE workspace_id = ?1)"},

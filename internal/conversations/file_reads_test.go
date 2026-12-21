@@ -3,8 +3,11 @@ package conversations
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"taskto.ai/taskto/internal/auth"
 )
 
 func cloudRead(ref, retrieved string, modified *string) ConversationFileRead {
@@ -25,17 +28,24 @@ func (c citationEnv) storedReads(conv Conversation) int {
 	return n
 }
 
+func (c citationEnv) principal(conv Conversation) Principal {
+	return Principal{Conversation: conv.ID, Workspace: conv.WorkspaceID, User: c.owner.id}
+}
+
+func (c citationEnv) recordReads(conv Conversation, reads ...ConversationFileRead) {
+	c.t.Helper()
+	if recorded, err := RecordFileReads(c.t.Context(), c.db, c.principal(conv), reads...); err != nil || !recorded {
+		c.t.Fatalf("recording %+v = %v, %v", reads, recorded, err)
+	}
+}
+
 func TestTheOwnerSeesTheCloudFilesTheConversationRead(t *testing.T) {
 	c := newCitationEnv(t)
 	current := c.owner.create(c.ws, nil)
+	c.mark(current)
 	modified := "2026-03-04T05:06:07.000Z"
-	p := Principal{Conversation: current.ID, Workspace: current.WorkspaceID, User: c.owner.id}
-	if marked, err := MarkOwnerOnly(t.Context(), c.db, p, cloudRead("drive:7:a", "2026-03-05T00:00:00.000Z", &modified)); err != nil || !marked {
-		t.Fatalf("mark = %v, %v", marked, err)
-	}
-	if marked, err := MarkOwnerOnly(t.Context(), c.db, p, cloudRead("drive:7:b", "2026-03-06T00:00:00.000Z", nil), cloudRead("drive:7:a", "2026-03-07T00:00:00.000Z", &modified)); err != nil || !marked {
-		t.Fatalf("mark = %v, %v", marked, err)
-	}
+	c.recordReads(current, cloudRead("drive:7:a", "2026-03-05T00:00:00.000Z", &modified))
+	c.recordReads(current, cloudRead("drive:7:b", "2026-03-06T00:00:00.000Z", nil), cloudRead("drive:7:a", "2026-03-07T00:00:00.000Z", &modified))
 	got := c.fileReads(current)
 	if len(got) != 2 || got[0].Ref != "drive:7:a" || got[0].RetrievedAt != "2026-03-07T00:00:00.000Z" || got[0].ModifiedAt == nil || *got[0].ModifiedAt != modified ||
 		got[1].Ref != "drive:7:b" || got[1].ModifiedAt != nil || got[1].Source != "Team Drive" {
@@ -47,29 +57,55 @@ func TestTheOwnerSeesTheCloudFilesTheConversationRead(t *testing.T) {
 	}
 }
 
+func TestAnOlderReadThatCommitsLaterKeepsTheNewerReadsMetadata(t *testing.T) {
+	c := newCitationEnv(t)
+	current := c.owner.create(c.ws, nil)
+	c.mark(current)
+	newer, older := "2026-03-06T00:00:00.000Z", "2026-03-01T00:00:00.000Z"
+	c.recordReads(current, ConversationFileRead{Ref: "drive:7:a", Source: "Renamed Drive", ModifiedAt: &newer, RetrievedAt: "2026-03-07T00:00:00.000Z"})
+	c.recordReads(current, ConversationFileRead{Ref: "drive:7:a", Source: "Team Drive", ModifiedAt: &older, RetrievedAt: "2026-03-02T00:00:00.000Z"})
+	got := c.fileReads(current)
+	if len(got) != 1 || got[0].Source != "Renamed Drive" || got[0].ModifiedAt == nil || *got[0].ModifiedAt != newer || got[0].RetrievedAt != "2026-03-07T00:00:00.000Z" {
+		t.Fatalf("reads = %+v: the older read overwrote the newer one", got)
+	}
+}
+
 func TestNoOneButTheOwnerSeesTheCloudFilesAConversationRead(t *testing.T) {
 	c := newCitationEnv(t)
 	viewer := c.invite(c.owner, c.ws, "viewer@example.com")
+	participant := c.invite(c.owner, c.ws, "participant@example.com")
 	outsider := c.invite(c.owner, c.ws, "outsider@example.com")
 	current := c.owner.create(c.ws, nil)
 	c.mark(current)
-	if _, err := c.db.Exec(`INSERT INTO conversation_file_reads (conversation_id, ref, source, retrieved_at) VALUES (?, 'drive:7:secret', 'Team Drive', '2026-03-05T00:00:00.000Z')`, current.ID); err != nil {
-		t.Fatal(err)
-	}
+	c.recordReads(current, cloudRead("drive:7:secret", "2026-03-05T00:00:00.000Z", nil))
 	if _, err := c.db.Exec(`UPDATE conversations SET owner_only_content = 0 WHERE id = ?`, current.ID); err != nil {
 		t.Fatal(err)
 	}
 	c.addViewer(current, viewer)
+	if _, err := c.db.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'participant', ?)`, current.ID, participant.id, c.owner.id); err != nil {
+		t.Fatal(err)
+	}
 	reads := path(c.ws, fmt.Sprintf("/%d/file-reads", current.ID))
 	for who, tc := range map[string]struct {
 		as     *client
 		status int
 		code   string
-	}{"the viewer": {viewer, http.StatusForbidden, "conversation_read_only"}, "another member": {outsider, http.StatusNotFound, "conversation_not_found"}} {
+	}{
+		"the viewer":      {viewer, http.StatusForbidden, "conversation_read_only"},
+		"the participant": {participant, http.StatusForbidden, "conversation_read_only"},
+		"another member":  {outsider, http.StatusNotFound, "conversation_not_found"},
+	} {
 		rec := tc.as.expect(tc.status, http.MethodGet, reads, nil)
 		if got := decode[apiError](t, rec).Code; got != tc.code || strings.Contains(rec.Body.String(), "drive:7") {
 			t.Fatalf("%s: %s", who, rec.Body.String())
 		}
+	}
+	req := httptest.NewRequest(http.MethodGet, reads, nil)
+	req.Header.Set("Authorization", "Bearer "+auth.AccessTokenPrefix+"unused")
+	rec := httptest.NewRecorder()
+	c.h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || decode[apiError](t, rec).Code != "token_refused" || strings.Contains(rec.Body.String(), "drive:7") {
+		t.Fatalf("an access token: %d %s", rec.Code, rec.Body.String())
 	}
 	other := c.owner.create(c.ws, nil)
 	if got := c.fileReads(other); len(got) != 0 {
@@ -77,43 +113,64 @@ func TestNoOneButTheOwnerSeesTheCloudFilesAConversationRead(t *testing.T) {
 	}
 }
 
-func TestNoReadIsRecordedWhenTheMarkIsRefused(t *testing.T) {
-	c := newCitationEnv(t)
-	reader := c.invite(c.owner, c.ws, "reader@example.com")
-	current := c.owner.create(c.ws, nil)
-	c.addViewer(current, reader)
-	if marked, err := MarkOwnerOnly(t.Context(), c.db, Principal{Conversation: current.ID, Workspace: current.WorkspaceID, User: c.owner.id}, cloudRead("drive:7:a", "2026-03-05T00:00:00.000Z", nil)); err != nil || marked {
-		t.Fatalf("mark = %v, %v", marked, err)
-	}
-	if n := c.storedReads(current); n != 0 {
-		t.Fatalf("%d reads recorded for a conversation others can read", n)
+func TestNoReadIsRecordedForAConversationThatIsNotTheOwnersAlone(t *testing.T) {
+	read := cloudRead("drive:7:a", "2026-03-05T00:00:00.000Z", nil)
+	for name, prepare := range map[string]func(c citationEnv, conv Conversation){
+		"unmarked": func(citationEnv, Conversation) {},
+		"shared": func(c citationEnv, conv Conversation) {
+			c.mark(conv)
+			if _, err := c.db.Exec(`UPDATE conversations SET owner_only_content = 0 WHERE id = ?`, conv.ID); err != nil {
+				c.t.Fatal(err)
+			}
+			c.addViewer(conv, c.invite(c.owner, c.ws, "reader@example.com"))
+			if _, err := c.db.Exec(`UPDATE conversations SET owner_only_content = 1 WHERE id = ?`, conv.ID); err != nil {
+				c.t.Fatal(err)
+			}
+		},
+		"archived": func(c citationEnv, conv Conversation) {
+			c.mark(conv)
+			if _, err := c.db.Exec(`UPDATE conversations SET archived_at = '2026-03-05T00:00:00.000Z' WHERE id = ?`, conv.ID); err != nil {
+				c.t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newCitationEnv(t)
+			current := c.owner.create(c.ws, nil)
+			prepare(c, current)
+			if recorded, err := RecordFileReads(t.Context(), c.db, c.principal(current), read); err != nil || recorded {
+				t.Fatalf("record = %v, %v", recorded, err)
+			}
+			if n := c.storedReads(current); n != 0 {
+				t.Fatalf("%d reads recorded", n)
+			}
+		})
 	}
 }
 
-func TestAReadThatCannotBeRecordedLeavesTheConversationUnmarked(t *testing.T) {
+func TestAReadTheTableRefusesIsAnErrorAndRecordsNothing(t *testing.T) {
 	c := newCitationEnv(t)
 	current := c.owner.create(c.ws, nil)
-	bad := ConversationFileRead{Ref: "drive:7:a", Source: "", RetrievedAt: "2026-03-05T00:00:00.000Z"}
-	if _, err := MarkOwnerOnly(t.Context(), c.db, Principal{Conversation: current.ID, Workspace: current.WorkspaceID, User: c.owner.id}, bad); err == nil {
+	c.mark(current)
+	good := cloudRead("drive:7:a", "2026-03-05T00:00:00.000Z", nil)
+	bad := ConversationFileRead{Ref: "drive:7:b", Source: "", RetrievedAt: "2026-03-05T00:00:00.000Z"}
+	if _, err := RecordFileReads(t.Context(), c.db, c.principal(current), good, bad); err == nil {
 		t.Fatal("a read the table refuses was accepted")
 	}
-	var marked bool
-	if err := c.db.QueryRow(`SELECT owner_only_content = 1 FROM conversations WHERE id = ?`, current.ID).Scan(&marked); err != nil || marked {
-		t.Fatalf("marked = %v, %v: the mark committed without its reads", marked, err)
+	if n := c.storedReads(current); n != 0 {
+		t.Fatalf("%d reads recorded from a refused batch", n)
 	}
 }
 
 func TestAConversationKeepsAtMostItsNewestReads(t *testing.T) {
 	c := newCitationEnv(t)
 	current := c.owner.create(c.ws, nil)
-	p := Principal{Conversation: current.ID, Workspace: current.WorkspaceID, User: c.owner.id}
+	c.mark(current)
 	reads := make([]ConversationFileRead, 0, maxFileReads+5)
 	for i := range maxFileReads + 5 {
 		reads = append(reads, cloudRead(fmt.Sprintf("drive:7:f%04d", i), fmt.Sprintf("2026-03-05T00:%02d:%02d.000Z", i/60%60, i%60), nil))
 	}
-	if _, err := MarkOwnerOnly(t.Context(), c.db, p, reads...); err != nil {
-		t.Fatal(err)
-	}
+	c.recordReads(current, reads...)
 	if n := c.storedReads(current); n != maxFileReads {
 		t.Fatalf("%d reads kept, want %d", n, maxFileReads)
 	}
@@ -126,9 +183,8 @@ func TestAConversationKeepsAtMostItsNewestReads(t *testing.T) {
 func TestReadsGoWithTheirConversationAndItsOwner(t *testing.T) {
 	c := newCitationEnv(t)
 	current := c.owner.create(c.ws, nil)
-	if _, err := MarkOwnerOnly(t.Context(), c.db, Principal{Conversation: current.ID, Workspace: current.WorkspaceID, User: c.owner.id}, cloudRead("drive:7:a", "2026-03-05T00:00:00.000Z", nil)); err != nil {
-		t.Fatal(err)
-	}
+	c.mark(current)
+	c.recordReads(current, cloudRead("drive:7:a", "2026-03-05T00:00:00.000Z", nil))
 	if n := c.storedReads(current); n != 1 {
 		t.Fatalf("%d reads stored", n)
 	}

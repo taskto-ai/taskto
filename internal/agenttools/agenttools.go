@@ -512,11 +512,22 @@ func (s *Service) CallContent(ctx context.Context, c Caller, name string, args j
 	if err != nil {
 		return Content{}, s.refusal(ctx, name, err)
 	}
-	content, err := s.dispatch(ctx, c, name, args)
+	return s.dispatchGranted(ctx, c, name, args, granted)
+}
+
+func (s *Service) dispatch(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
+	return s.dispatchGranted(ctx, c, name, args, nil)
+}
+
+func (s *Service) dispatchGranted(ctx context.Context, c Caller, name string, args json.RawMessage, granted Rechecker) (Content, error) {
+	if policy := ownerOnlyPolicyOf(name, args); policy != nil && c.Conversation != 0 && c.Assistant == nil {
+		return s.callOwnerOnly(ctx, c, name, args, policy, granted)
+	}
+	content, err := s.callContent(ctx, c, name, args)
 	if err != nil {
 		return Content{}, err
 	}
-	if err := granted.Recheck(ctx); err != nil {
+	if err := recheck(ctx, granted); err != nil {
 		return Content{}, s.refusal(ctx, name, err)
 	}
 	return content, nil
@@ -529,11 +540,11 @@ func IsFileTool(name string) bool {
 	return name == "list_file_sources" || conversations.IsFileSourceTool(name)
 }
 
-func (s *Service) dispatch(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {
-	if policy := ownerOnlyPolicyOf(name, args); policy != nil && c.Conversation != 0 && c.Assistant == nil {
-		return s.callOwnerOnly(ctx, c, name, args, policy)
+func recheck(ctx context.Context, granted Rechecker) error {
+	if granted == nil {
+		return nil
 	}
-	return s.callContent(ctx, c, name, args)
+	return granted.Recheck(ctx)
 }
 
 func (s *Service) callContent(ctx context.Context, c Caller, name string, args json.RawMessage) (Content, error) {

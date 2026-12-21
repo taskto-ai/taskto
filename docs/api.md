@@ -11251,8 +11251,8 @@ newest first:
 
 `modified_at` is `null` when the provider reported no modified time. A row holds the reference, the
 source's display name at the time of the read and the two times only, never the file's name, text or
-link. The server writes it with the conversation's owner-only mark when a read succeeds; nothing,
-the agent included, writes it otherwise ([integrations.md](integrations.md#provenance-of-what-the-agent-read)).
+link. The server writes it when a read that returned the file's text is delivered, after the
+conversation's owner-only mark and any approval check; nothing, the agent included, writes it otherwise ([integrations.md](integrations.md#provenance-of-what-the-agent-read)).
 
 #### `POST /api/workspaces/{workspace}/conversations/{conversation}/held-parts`
 

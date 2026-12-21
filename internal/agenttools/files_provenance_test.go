@@ -16,6 +16,8 @@ var probeModified = "2026-03-04T05:06:07.000Z"
 type sourcedProbe struct {
 	fileToolsProbe
 	refuse bool
+	noText bool
+	during func()
 }
 
 func (p *sourcedProbe) provenance(integration int64, id string, modified *string) integrations.FileProvenance {
@@ -35,7 +37,13 @@ func (p *sourcedProbe) ReadFileSourced(_ context.Context, workspace, integration
 	if p.refuse {
 		return integrations.FileRead{}, errNotFound
 	}
-	return integrations.FileRead{Text: "hello", FileProvenance: p.provenance(integration, id, nil)}, nil
+	if p.during != nil {
+		p.during()
+	}
+	if p.noText {
+		return integrations.FileRead{Text: "This file is a PDF: ask the person to export it as text.", FileProvenance: p.provenance(integration, "canonical", nil)}, nil
+	}
+	return integrations.FileRead{Text: "hello", HasText: true, FileProvenance: p.provenance(integration, "canonical", nil)}, nil
 }
 
 func (w *world) recordedReads(conv int64) []string {
@@ -60,13 +68,13 @@ func TestReadFileCarriesItsProvenanceAndTheConversationRecordsIt(t *testing.T) {
 	w := newWorld(t)
 	w.tools.o.FileService = &sourcedProbe{}
 	out := w.ok(w.aliceConv, "read_file", map[string]any{"ref": "drive:7:abc"})
-	if out["content"] != "hello" || out["ref"] != "drive:7:abc" || out["source"] != "Team Drive" || out["retrievedAt"] != probeRetrieved {
+	if out["content"] != "hello" || out["ref"] != "drive:7:canonical" || out["source"] != "Team Drive" || out["retrievedAt"] != probeRetrieved {
 		t.Fatalf("read = %v", out)
 	}
 	if v, present := out["modifiedAt"]; !present || v != nil {
 		t.Fatalf("modifiedAt = %v (present %v), want null", v, present)
 	}
-	if got := w.recordedReads(w.aliceConv); len(got) != 1 || got[0] != "drive:7:abc|Team Drive|null|"+probeRetrieved {
+	if got := w.recordedReads(w.aliceConv); len(got) != 1 || got[0] != "drive:7:canonical|Team Drive|null|"+probeRetrieved {
 		t.Fatalf("recorded = %v", got)
 	}
 	if got := w.recordedReads(w.bobConv); len(got) != 0 {
@@ -132,10 +140,55 @@ func TestAFileReadWithNoConversationCarriesProvenanceAndRecordsNothing(t *testin
 		t.Fatal(err)
 	}
 	var out map[string]any
-	if err := json.Unmarshal(got, &out); err != nil || out["ref"] != "drive:7:abc" || out["source"] != "Team Drive" {
+	if err := json.Unmarshal(got, &out); err != nil || out["ref"] != "drive:7:canonical" || out["source"] != "Team Drive" {
 		t.Fatalf("read = %s, %v", got, err)
 	}
 	if n := w.insert(`SELECT count(*) FROM conversation_file_reads`); n != 0 {
 		t.Fatalf("%d reads recorded with no conversation", n)
+	}
+}
+
+func TestAReadThatReturnedNoTextIsNotListed(t *testing.T) {
+	w := newWorld(t)
+	w.tools.o.FileService = &sourcedProbe{noText: true}
+	out := w.ok(w.aliceConv, "read_file", map[string]any{"ref": "drive:7:abc"})
+	if out["ref"] != "drive:7:canonical" || out["source"] != "Team Drive" {
+		t.Fatalf("read = %v", out)
+	}
+	if reads := w.recordedReads(w.aliceConv); len(reads) != 0 {
+		t.Fatalf("a read that returned no text was listed: %v", reads)
+	}
+}
+
+func TestAReadWhoseApprovalEndedBeforeItWasDeliveredIsNotListed(t *testing.T) {
+	w := newWorld(t)
+	w.require("external")
+	probe := &sourcedProbe{}
+	w.tools.o.FileService = probe
+	args := json.RawMessage(`{"ref":"drive:7:abc"}`)
+	w.allowed(w.aliceChat(), "read_file", args)
+	probe.during = func() { w.exec(`DELETE FROM agent_tool_approvals WHERE conversation_id = ?`, w.aliceConv) }
+	if err := w.invoke(w.aliceChat(), "read_file", args); err == nil {
+		t.Fatal("a read whose approval ended while it ran was delivered")
+	}
+	if probe.readID != "abc" {
+		t.Fatalf("the read never reached the source: %+v", probe)
+	}
+	if reads := w.recordedReads(w.aliceConv); len(reads) != 0 {
+		t.Fatalf("a read that was refused after its approval ended was listed: %v", reads)
+	}
+}
+
+func TestAnApprovedReadIsListed(t *testing.T) {
+	w := newWorld(t)
+	w.require("external")
+	w.tools.o.FileService = &sourcedProbe{}
+	args := json.RawMessage(`{"ref":"drive:7:abc"}`)
+	w.allowed(w.aliceChat(), "read_file", args)
+	if err := w.invoke(w.aliceChat(), "read_file", args); err != nil {
+		t.Fatal(err)
+	}
+	if reads := w.recordedReads(w.aliceConv); len(reads) != 1 {
+		t.Fatalf("an approved read was not listed: %v", reads)
 	}
 }

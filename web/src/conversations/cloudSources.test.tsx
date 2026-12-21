@@ -39,5 +39,5 @@ test('the owner sees each cloud file the conversation read by its reference, sou
 test('a conversation that read no cloud file says so', async () => {
   fakeFetch({ [`GET ${url}/file-reads`]: { body: { reads: [] } } })
   render(<CloudSourcesDialog url={url} open onClose={() => {}} />)
-  expect(await screen.findByText("The agent hasn't read a cloud file in this conversation.")).toBeTruthy()
+  expect(await screen.findByText('The agent hasn’t read a cloud file in this conversation.')).toBeTruthy()
 })
