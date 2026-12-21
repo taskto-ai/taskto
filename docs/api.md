@@ -8300,7 +8300,8 @@ anything: it is one read of the `workspaces`, `memberships` and `spaces` tables,
     {"id": 1, "name": "One", "created_at": "2026-12-01T09:00:00.000Z", "is_setup": true, "members": 12,
      "shared_spaces": 4, "deletion": null},
     {"id": 2, "name": "Finance", "created_at": "2026-12-10T14:30:00.000Z", "is_setup": false, "members": 3,
-     "shared_spaces": 1, "deletion": {"state": "requested", "purge_after": "2027-01-19T09:00:00.000Z"}}
+     "shared_spaces": 1, "deletion": {"state": "purging", "purge_after": "2027-01-19T09:00:00.000Z",
+     "purge_blocked": "backup_pending", "purge_checked_at": "2027-01-19T09:15:00.000Z"}}
   ]
 }
 ```
@@ -8311,8 +8312,10 @@ The workspaces come oldest first and each has exactly seven fields: `id` (the nu
 meant), `is_setup` (the workspace the server was set up with, which can't be deleted), `members` (its memberships,
 admins and disabled accounts included), `shared_spaces` (its shared spaces, archived ones included; private spaces
 are never counted) and `deletion`, which is `null` unless a deletion of this very workspace is `requested` or
-`purging` (the same definition of suspended as everywhere), and then holds only its `state` and `purge_after`. Who
-asked and when is `GET …/deletion`. There is no member name or address, no space name, no content and no way to open a
+`purging` (the same definition of suspended as everywhere), and then holds only its `state`, `purge_after` and what the
+purge job found at its last pass, `purge_blocked` (one of [the closed list](#the-purge-of-a-deleted-workspace), or `null`
+while nothing holds the purge back) and `purge_checked_at` (`null` before the first pass), the same two values `GET …/deletion`
+has. Who asked and when is `GET …/deletion`. There is no member name or address, no space name, no content and no way to open a
 workspace from the list: an operator who is not a member of a workspace still reads nothing of it, and every
 `/api/workspaces/{workspace}/…` route of that workspace stays `404` for them. A workspace created or emptied while a
 request runs shows as that statement saw it. `workspaces` is `[]`, never `null`, when there are none.
@@ -9270,7 +9273,8 @@ checks the same gates as [a shared space's purge](#the-purge-of-a-deleted-shared
 `cleanups_pending`, `setup_workspace`, `purge_failed`, or `null` while nothing holds the purge back, and `purge_checked_at` is
 the time of the last pass. Both are only read: they are set by the job, never by a route. `purge_failed` means a pass failed
 for a reason none of the others names (the server's log has it); the job keeps trying, and the value goes when a pass goes on.
-The web app shows none of these reasons yet.
+Server admin → Workspaces shows the reason in plain words, translated, with the time of the last pass, beside the workspace's
+status (and the same two values are in the [workspace directory](#get-apiworkspacesworkspaceworkspace-directory)).
 
 The purge removes every shared and private space of the workspace through the shared-space purge (batches of rows, the
 conversations' working folders on a CLI worker, the space's git, LFS and upload files, set aside before the rows go and

@@ -172,8 +172,13 @@ func TestWorkspaceDirectoryShowsAPendingDeletionAndNothingOfACancelledOne(t *tes
 	}
 	requested := s.requestWorkspaceDeletion()
 	got := byName()["Two"]["deletion"].(map[string]any)
-	if len(got) != 2 || got["state"] != "requested" || got["purge_after"] != requested["purge_after"] {
-		t.Fatalf("pending deletion %v, want state requested and purge_after %v", got, requested["purge_after"])
+	if len(got) != 4 || got["state"] != "requested" || got["purge_after"] != requested["purge_after"] || got["purge_blocked"] != nil || got["purge_checked_at"] != nil {
+		t.Fatalf("pending deletion %v, want state requested, purge_after %v and no purge reason", got, requested["purge_after"])
+	}
+	s.exec(`UPDATE workspace_deletions SET purge_blocked = 'backup_pending', purge_checked_at = '2027-01-20T02:15:00.000Z' WHERE workspace_id = ?`, s.two)
+	got = byName()["Two"]["deletion"].(map[string]any)
+	if got["purge_blocked"] != "backup_pending" || got["purge_checked_at"] != "2027-01-20T02:15:00.000Z" {
+		t.Fatalf("pending deletion %v, want the reason of the last pass", got)
 	}
 	if byName()["One"]["deletion"] != nil {
 		t.Fatal("the setup workspace shows a deletion")
