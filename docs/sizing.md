@@ -135,8 +135,8 @@ A recovery is more than the restore command. In order, and with who owns each pa
 | Fetch | reading the snapshot out of the backup repository (`fetch_ms`) | depends on size and the link to the backup host |
 | Restore | writing the archive's files into an empty data directory (`restore_ms`, step `extract`) | depends on size and disk |
 | Verify | `taskto restore -verify`: integrity, row counts, sampled repositories and large files, search, key (`verify_ms`) | depends on size and disk |
-| Start | the server on the restored directory until it is ready (`start_ms`, or `healthy_ms` in the drill) | not measured on named hardware |
-| First read | the owner signs in and reads (`serve_ms`) | not measured on named hardware |
+| Start | the server on the restored directory until it is ready (`start_ms`, or `healthy_ms` in the drill) | 2–5 s for 1 GiB of data on the two measured profiles ([results](sizing/results/README.md)) |
+| First read | the owner signs in and reads (`serve_ms`) | about 0.15 s on the two measured profiles ([results](sizing/results/README.md)) |
 | After the restore | the steps below | a person's time |
 
 The load harness times the restore parts together as F2 and, from the kill to the first read of the
@@ -187,11 +187,15 @@ service stops after three hours: a larger server than that needs those limits ra
 can pass. Without the host's drill, `taskto restore -verify` into a scratch directory prints the step
 times ([install.md](install.md#restore)).
 
-### Not yet measured on named hardware
+### Measured on named hardware
 
-No backup duration, restore time or data size is measured here on any named hardware. The runs the
-load tool names for that, 10 GiB and 50 GiB, are started by a person on a described machine and
-repeated ([load-testing.md](load-testing.md#backup-and-restore)), and none has been recorded. When
-they are, they go in a tested-profile table on this page, each row with its hardware block, seed,
-commit and the number of repeats. Until then every RTO and backup-duration figure for your server is
-the one your own drill gives you.
+Two rented VMs have been measured at one commit, each twice: profile A with 2 vCPU, 4 GiB and network
+block storage, and profile B with 4 dedicated vCPU, 16 GiB and local NVMe. The raw files and a
+summary are in [sizing/results/](sizing/results/README.md). For 1 GiB of synthetic data, with the
+repository on the same machine, a backup took 17–21 s on A and 8 s on B, and from the kill to the first
+read of the restored data 68–79 s on A and 16 s on B. Those are the figures of that data size on that
+hardware, with no backup host across a network and no time to notice or to get a machine.
+
+Not yet measured: the 10 GiB and 50 GiB runs, which the load tool names for a person to start on a
+described machine ([load-testing.md](load-testing.md#backup-and-restore)). Until they are, a larger
+server's RTO and backup duration are the ones its own drill gives.
