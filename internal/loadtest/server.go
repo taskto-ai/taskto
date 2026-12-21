@@ -44,7 +44,7 @@ func (e *StartError) Error() string {
 	return "the server could not be started"
 }
 
-func StartServer(ctx context.Context, bin string, extra []string) (*Server, error) {
+func StartServer(ctx context.Context, bin string, extra []string, pathPrefix string) (*Server, error) {
 	if _, err := os.Stat(bin); err != nil {
 		return nil, &StartError{Reason: "binary_missing"}
 	}
@@ -56,7 +56,11 @@ func StartServer(ctx context.Context, bin string, extra []string) (*Server, erro
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 15 * time.Second
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}
+	path := os.Getenv("PATH")
+	if pathPrefix != "" {
+		path = pathPrefix + string(os.PathListSeparator) + path
+	}
+	cmd.Env = []string{"PATH=" + path, "HOME=" + dir}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		_ = os.RemoveAll(dir)

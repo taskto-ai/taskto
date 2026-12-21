@@ -16,8 +16,9 @@ type LevelResult struct {
 }
 
 type ScenarioResult struct {
-	Name   string        `json:"name"`
-	Levels []LevelResult `json:"levels"`
+	Name    string         `json:"name"`
+	Levels  []LevelResult  `json:"levels"`
+	CLICaps *CLICapsResult `json:"cli_caps,omitempty"`
 }
 
 type readTarget struct {

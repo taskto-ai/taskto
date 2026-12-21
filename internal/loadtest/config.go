@@ -38,8 +38,21 @@ func (c Config) Validate() error {
 	if c.Commit != "" && !commitPattern.MatchString(c.Commit) {
 		return errors.New("-commit: a lowercase hexadecimal commit id of 7 to 64 digits")
 	}
-	if _, err := ServerFlagNames(c.ServerFlags); err != nil {
+	names, err := ServerFlagNames(c.ServerFlags)
+	if err != nil {
 		return err
+	}
+	switch c.Scenario {
+	case "", ScenarioDocuments:
+		if c.DisposableHost || c.AgentEntry != "" {
+			return errors.New("-disposable-host and -agent-entry are only for -scenario cli_caps")
+		}
+	case ScenarioCLICaps:
+		if err := c.validateCLICaps(names); err != nil {
+			return err
+		}
+	default:
+		return fmt.Errorf("-scenario: %s or %s", ScenarioDocuments, ScenarioCLICaps)
 	}
 	if c.URL == "" {
 		if c.CredentialsFile != "" || c.Workspace != 0 || c.AllowSyntheticWrites || c.ConfirmTarget != "" {

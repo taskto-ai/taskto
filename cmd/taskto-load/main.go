@@ -32,6 +32,7 @@ func parseLevels(spec string) ([]int, error) {
 }
 
 func main() {
+	serveAsFakeCLI()
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "taskto-load:", err)
 		os.Exit(1)
@@ -54,6 +55,9 @@ func run(args []string) error {
 	ready := fs.Duration("ready-timeout", 5*time.Minute, "how long to wait for /healthz/ready")
 	out := fs.String("out", "", "results file (default: bin/load/results-<profile>.json)")
 	commit := fs.String("commit", "", "the commit the server was built from, lowercase hexadecimal, for the results (default: this tool's own)")
+	scenario := fs.String("scenario", loadtest.ScenarioDocuments, "the scenario: "+loadtest.ScenarioDocuments+", or "+loadtest.ScenarioCLICaps+" (needs -disposable-host and -agent-entry)")
+	disposable := fs.Bool("disposable-host", false, "cli_caps: this machine is thrown away after the run; the scenario runs the server with -cli-workers local-unsafe, where every user's CLI can read the server's data, and is skipped without this flag")
+	agentEntry := fs.String("agent-entry", "", "cli_caps: the built agent runtime, agent/dist/index.js")
 	var serverFlags listFlag
 	fs.Var(&serverFlags, "server-flag", "an extra flag for the server it starts, such as -search-vector-cache=64; repeatable; only its name is recorded in the results")
 	if err := fs.Parse(args); err != nil {
@@ -71,6 +75,7 @@ func run(args []string) error {
 		Profile: p, Seed: *seed, URL: *url, CredentialsFile: *credentials, Workspace: *workspace,
 		AllowSyntheticWrites: *allowWrites, ConfirmTarget: *confirm, Bin: *bin, ServerFlags: serverFlags,
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
+		Scenario: *scenario, DisposableHost: *disposable, AgentEntry: *agentEntry,
 	}
 	if err := cfg.Validate(); err != nil {
 		return err

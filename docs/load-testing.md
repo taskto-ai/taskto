@@ -42,7 +42,8 @@ Flags (`taskto-load -h` lists them): `-profile`, `-seed`, `-clients` (default `1
 `-out`, `-bin`, `-commit` (lowercase hexadecimal, 7 to 64 digits; anything else is refused) and
 `-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
 `-addr`, `-data-dir` and `-insecure-cookies` are the tool's and refused). The results record a
-server flag by its name only, never its value.
+server flag by its name only, never its value. `-scenario` picks `documents` (the default) or
+`cli_caps`, which takes `-disposable-host` and `-agent-entry` (see the scenario below).
 
 ### Targeting a server that is already running
 
@@ -88,6 +89,36 @@ Markdown document to a space it edits or reads one of the documents it can read,
 random, with `-write-ratio` writes. A document write takes the space's lock and makes a git
 commit, so this level measures how writes to the knowledge base and its database contend.
 
+**CLI turn caps** (acceptance test B3, `-scenario cli_caps`): 20 synthetic users connect a fake
+Claude Code account each, and every user starts 4 conversations. The first user's 4 turns start at
+once on an otherwise idle server, which exercises the cap of 3 turns per CLI account
+(`cliworker.Worker.acquire`); then the other 19 users' 76 turns start at once, which exercises the
+cap of 8 running turns on the server. The fake CLI is the tool's own binary run under the name
+`claude` (`internal/cliworker/clitest`, unix only, never linked into the server), sleeps 2.5 s per
+turn and records, in a directory of its own, how many fake turns were running when it started and
+how many of them were on the same account. The run passes when no more than 8 ran at once and no
+more than 3 on one account, when both caps were actually reached (a run that never queued proves
+nothing), and when no accepted turn was lost: each ends as `completed`, as `failed` (its
+conversation shows the server's refusal; counted and reported, not a loss) or, when nothing ever
+came back within 3 minutes, as `lost`, which fails the run. A turn the API refuses at the send is
+`refused`, with its closed code in `refused_codes`.
+
+This scenario needs the agent runtime (Node and `agent/dist/index.js`, built with
+`pnpm --filter @taskto/agent build`) and starts the server with `-agent`, `-agent-entry` and
+`-cli-workers local-unsafe`. **Warning:** in `local-unsafe` every user's CLI runs as the server's
+own operating-system user and can read other users' CLI logins and the server's data, `server.key`
+included. The scenario therefore runs only when the tool is given `-disposable-host`, which says the
+machine is thrown away after the run; without it the tool prints a line saying the scenario is
+skipped and starts nothing. Neither the install nor the Compose files ever set `local-unsafe`. A
+host with passwordless `sudo` makes the server refuse to start agents; on a disposable host add
+`-server-flag=-unsafe-privileged-agents`, the development switch, only there. The profile needs at
+least 20 users (`small` or larger), and `-clients` and `-duration` do not apply.
+
+```sh
+bin/load/taskto-load -bin bin/load/taskto -scenario cli_caps -disposable-host \
+  -agent-entry agent/dist/index.js -profile small
+```
+
 ## Isolation probe
 
 A refusal proves something only if the data exists, so before the scenarios start the probe's
@@ -128,6 +159,11 @@ The file is JSON, `format` 1:
   start), the peak resident memory in KiB it sampled every half
   second (only for a server it started), and the numeric fields of the operator's load route,
   `GET /api/workspaces/{workspace}/capacity/load`, when the server has one.
+- `scenarios[].cli_caps` (the CLI caps scenario only): `users`, `turns`, `accepted`, `refused` and
+  `refused_codes`, `completed`, `failed`, `lost`, `turn_ms`, `peak_running` and `peak_per_account`
+  as the fake CLIs saw them, and the caps they are held to (`max_running`, `max_per_account`). Its
+  level has `send` (the request that starts a turn) and `turn` (from the request to its answer) in
+  the same latency fields as above.
 - `isolation`: the probe's `attempts`, `denied`, `violations` and `unexpected`.
 
 The file has no free text: strings are closed codes, the profile name, the hardware block and

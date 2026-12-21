@@ -55,6 +55,7 @@ type Scenario struct {
 	Tool             *ToolUse  `json:"tool,omitempty"`
 	Probes           []string  `json:"probes,omitempty"`
 	RecordsDir       string    `json:"records_dir,omitempty"`
+	GaugeDir         string    `json:"gauge_dir,omitempty"`
 	MCP              []MCPCall `json:"mcp,omitempty"`
 }
 
@@ -565,6 +566,9 @@ func (f *fake) streamTurn(prompt, session string, resume bool) int {
 	prompts, err := f.session(session, !resume)
 	f.sessionMissing = err != nil && resume
 	f.record(prompt)
+	if f.scenario.GaugeDir != "" {
+		defer f.gauge(f.scenario.GaugeDir)()
+	}
 	if err != nil {
 		f.emit(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "result": err.Error(), "session_id": session})
 		return 1

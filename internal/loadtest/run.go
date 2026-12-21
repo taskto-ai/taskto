@@ -35,6 +35,9 @@ type Config struct {
 	ProbeTimeout         time.Duration
 	Out                  string
 	Commit               string
+	Scenario             string
+	DisposableHost       bool
+	AgentEntry           string
 }
 
 type DataCounts struct {
@@ -98,6 +101,19 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	serverFlags, pathPrefix := cfg.ServerFlags, ""
+	if cfg.Scenario == ScenarioCLICaps {
+		if reason := cfg.cliCapsSkip(); reason != "" {
+			fmt.Fprintln(log, reason)
+			return nil, nil
+		}
+		fakes, cleanup, err := prepareFakeCLI()
+		if err != nil {
+			return nil, err
+		}
+		defer cleanup()
+		serverFlags, pathPrefix = cfg.cliCapsServerFlags(), fakes
+	}
 	results := &Results{Format: ResultsFormat, Profile: cfg.Profile.Name, Seed: cfg.Seed, StartedAt: time.Now().UTC().Format(time.RFC3339)}
 	var (
 		server *Server
@@ -106,7 +122,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	)
 	if cfg.URL == "" {
 		var err error
-		if server, err = StartServer(ctx, cfg.Bin, cfg.ServerFlags); err != nil {
+		if server, err = StartServer(ctx, cfg.Bin, serverFlags, pathPrefix); err != nil {
 			var failed *StartError
 			if errors.As(err, &failed) {
 				results.Server.StartFailure = failed.Reason
@@ -137,7 +153,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	}
 	settings := []string(nil)
 	if server != nil {
-		settings = serverSettings(cfg.ServerFlags)
+		settings = serverSettings(serverFlags)
 	}
 	results.Hardware = ReadHardware(probe, version, cfg.Commit, settings)
 	results.Hardware.HardwareOf = hardwareOfServer
@@ -168,7 +184,14 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	wg.Add(2)
 	go func() { defer wg.Done(); world.Probe.Run(runCtx) }()
 	go func() { defer wg.Done(); results.Server.RSSPeakKiB = samplePeakRSS(runCtx, server) }()
-	results.Scenarios = append(results.Scenarios, RunDocuments(ctx, world, cfg.Clients, cfg.Duration, cfg.WriteRatio, cfg.Seed))
+	var scenarioErr error
+	if cfg.Scenario == ScenarioCLICaps {
+		var scenario ScenarioResult
+		scenario, scenarioErr = RunCLICaps(ctx, world, server.DataDir())
+		results.Scenarios = append(results.Scenarios, scenario)
+	} else {
+		results.Scenarios = append(results.Scenarios, RunDocuments(ctx, world, cfg.Clients, cfg.Duration, cfg.WriteRatio, cfg.Seed))
+	}
 	stop()
 	wg.Wait()
 	world.Probe.Round(ctx)
@@ -178,7 +201,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := WriteResults(cfg.Out, results); err != nil {
 		return results, err
 	}
-	if err := results.Isolation.Err(); err != nil {
+	if err := errors.Join(scenarioErr, results.Isolation.Err()); err != nil {
 		return results, err
 	}
 	return results, ctx.Err()
