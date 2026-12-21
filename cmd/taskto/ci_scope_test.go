@@ -55,6 +55,10 @@ func TestCIScopeSelectsTheChecksAChangeCanReach(t *testing.T) {
 		{"a Windows test", []string{"cmd/taskto/main_windows_test.go"}, "windows"},
 		{"a macOS test", []string{"internal/nodes/user_darwin_test.go"}, "golint"},
 		{"a fixture with a platform suffix", []string{"internal/nodes/testdata/a_windows.go"}, "go golint windows isolation service"},
+		{"the load harness", []string{"internal/loadtest/run.go"}, "go golint"},
+		{"the load harness's test", []string{"internal/loadtest/loadtest_test.go"}, "go golint"},
+		{"the load tool's main", []string{"cmd/taskto-load/main.go"}, "go golint"},
+		{"the load harness and the server", []string{"internal/loadtest/run.go", "internal/boards/cards.go"}, goBuilt},
 		{"a CLI account test", []string{"internal/cliaccounts/turns_test.go"}, "go golint race agent"},
 		{"a node fixture", []string{"internal/nodes/testdata/sample"}, "go golint windows isolation service"},
 		{"a CLI worker test", []string{"internal/cliworker/isolation_test.go"}, "go golint windows isolation"},
@@ -192,6 +196,9 @@ func TestCIScopeRunsTheEndToEndTestsForEveryFileTheServerIsBuiltFrom(t *testing.
 				return
 			}
 			if strings.HasSuffix(path, "_darwin.go") || strings.HasSuffix(path, "_windows.go") {
+				return
+			}
+			if strings.HasPrefix(path, "internal/loadtest/") || strings.HasPrefix(path, "cmd/taskto-load/") {
 				return
 			}
 			if strings.Contains(path, "/testdata/") && !embedded.files[path] {

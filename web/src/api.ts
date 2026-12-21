@@ -1628,6 +1628,9 @@ export type UsageInvoiceRow = {
 export type UsageInvoiceReport = { currency: string; from: string; to: string; rows: UsageInvoiceRow[] }
 export type UsageInvoiceChange = { amount: string }
 export const usageInvoicesPath = (workspace: number) => `${ws(workspace)}/usage-invoices`
+export type AdoptionSettings = { min_group_size: number; minutes_per_turn: number | null; version: number }
+export type AdoptionSettingsChanged = { error: string; code: string; current: AdoptionSettings }
+export const adoptionSettingsPath = (workspace: number) => `${ws(workspace)}/adoption/settings`
 export type UploadScanMode = 'off' | 'warn' | 'block'
 export type UploadScanSetting = { mode: UploadScanMode; kinds: string[] | null }
 export type SecretFinding = { kind: string; line: number }
