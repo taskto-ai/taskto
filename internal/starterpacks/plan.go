@@ -1,6 +1,13 @@
 package starterpacks
 
-import "taskto.ai/taskto/internal/apps"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
+
+	"taskto.ai/taskto/internal/apps"
+)
 
 type Kind string
 
@@ -16,6 +23,7 @@ type State string
 
 const (
 	StateCreate        State = "create"
+	StateCreated       State = "created"
 	StateApplied       State = "applied"
 	StateRemoved       State = "removed"
 	StateNotSelected   State = "not_selected"
@@ -33,6 +41,7 @@ const (
 	ReasonWorkspaceClosing Reason = "workspace_closing"
 	ReasonTemplateMissing  Reason = "template_missing"
 	ReasonNeedsItem        Reason = "needs_item"
+	ReasonNotSupportedYet  Reason = "not_supported_yet"
 )
 
 type Item struct {
@@ -59,6 +68,14 @@ type Plan struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Items       []Item `json:"items" apitypes:"nonnull"`
+	Digest      string `json:"digest"`
+}
+
+func (p Plan) digest() string {
+	p.Digest = ""
+	raw, _ := json.Marshal(p)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
 func GlossaryKey(space string) string { return space + ":glossary" }
@@ -67,10 +84,10 @@ func (p Pack) items(locale string, templates []apps.Template) []Item {
 	var items []Item
 	for _, sp := range p.Spaces {
 		name, _ := sp.Name.In(locale)
-		items = append(items, newItem(sp.Key, KindSpace, "", name))
+		items = append(items, newItem(sp.Key, KindSpace, "", strings.TrimSpace(name)))
 		for _, b := range sp.Boards {
 			name, _ := b.Name.In(locale)
-			items = append(items, newItem(b.Key, KindBoard, sp.Key, name, sp.Key))
+			items = append(items, newItem(b.Key, KindBoard, sp.Key, strings.TrimSpace(name), sp.Key))
 		}
 		if sp.Glossary != nil {
 			body, _ := sp.Glossary.In(locale)

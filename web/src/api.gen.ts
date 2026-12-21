@@ -29,6 +29,18 @@ export type AdminRoutineList = {
   routines: AdminRoutine[]
 }
 
+export type AdoptionSettings = {
+  min_group_size: number
+  minutes_per_turn: number | null
+  version: number
+}
+
+export type AdoptionSettingsChanged = {
+  error: string
+  code: string
+  current: AdoptionSettings
+}
+
 export type AgentActivity = {
   from: string
   to: string
@@ -3051,6 +3063,18 @@ export type StarterPackPlan = {
   name: string
   description: string
   items: StarterpacksItem[]
+  digest: string
+}
+
+export type StarterPackResult = {
+  pack_id: string
+  pack_version: number
+  locale: string
+  created: number
+  applied_before: number
+  skipped: number
+  refused: number
+  items: StarterpacksItemResult[]
 }
 
 export type StarterpacksItem = {
@@ -3068,6 +3092,13 @@ export type StarterpacksItem = {
   selected: boolean
   needs: string[]
   missing: string[]
+}
+
+export type StarterpacksItemResult = {
+  key: string
+  kind: string
+  state: string
+  reason?: string
 }
 
 export type StoredRecord = {

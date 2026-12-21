@@ -6,9 +6,25 @@ table that holds a person, and nothing it computes leaves the server: `internal/
 imports no `internal/egress`, `internal/mail`, `internal/notifications`, `net/http` or
 `net/smtp`, directly or through another taskto package, and a test fails when it does.
 
-This page describes the readers, `adoption.Service.Usage` and `adoption.Service.Created`, which
-have no route yet. The admin route, the page and the settings come after them and will be
-described here.
+This page describes the settings and the readers, `adoption.Service.Usage` and
+`adoption.Service.Created`, which have no route yet. The admin route and the page come after
+them and will be described here.
+
+## The settings
+
+Two settings belong to a workspace and are changed by its admins ([API](api.md#adoption-settings)). Neither names a
+person, and a change is audited as `adoption_settings_changed` ([audit log](audit.md)).
+
+| Setting | Meaning | Default | Range |
+|---|---|---|---|
+| Smallest group size | The number of people a group, and each figure about it, needs before the report shows a number. Below it the report shows "fewer than N" and no count. | 5 | 3 to 1000 |
+| Minutes per turn | How many minutes one agent turn is taken to save, for the time-saved estimate. It is an estimate the admin chooses, not a measurement, and the report labels it so. | unset | 1 to 240 |
+
+The floor of 3 is fixed in the code (`adoption.MinGroupFloor`) and in the table's check, so no setting, request or
+database edit can lower it. With the minutes unset the report shows no time-saved figure at all, not zero.
+
+A workspace that never saved them has the defaults and `version` `0`; reading them writes nothing. A save is checked
+against the `version` that was read, so two admins editing at once never overwrite each other silently.
 
 ## What is counted
 
@@ -65,10 +81,36 @@ caller can weaken it. The report says the value it used (`min_group`). Let N be 
   neither does a group of 18 inside one of 20. A group that is the whole workspace, or the whole
   of its parent, leaves no one outside and keeps its count.
 - There is no "ungrouped" row and no remainder.
+- The shown groups are also guarded as a whole, by atoms. Within one figure family, group the
+  workspace's people by which shown groups they belong to; people in none of them are an atom
+  too. Every shown figure is a sum of atoms, whether the groups are disjoint, one contains
+  another, or two overlap and a third is their intersection, so no sum or difference of shown
+  figures can tell apart the people of a single atom. An atom is therefore held to the group
+  rule itself: it offends when it has anyone at all but fewer than N people, or, for an agent
+  figure, when it has fewer than N agent users or fewer than N who are not. So 30 members in a
+  parent of 17 with two disjoint children of 8 would give away the one person in the parent
+  alone (17 − 8 − 8), and 16 members in two groups of 9 that share 4 would give away the two
+  in neither (16 − 9 − 9 + 4), at N = 3. While any atom offends, the guard hides one shown
+  group's figure and works the atoms out again, since hiding a group merges atoms. It picks the
+  smallest offending atom, then the largest shown group that touches it (for the people in no
+  group, a group that stands alone), and the lowest position on a tie, so the result does not
+  depend on the order the groups are read in. The group stays listed by name. The members figure
+  and the agent figures are checked separately, each over the groups whose figure of that kind is
+  shown, and the cost is a few passes over the people, not a search: 200 groups over 3000 people
+  take milliseconds. `suppress.go`'s `GuardAtoms` is the one helper, called with the family
+  (`Counted`, or `Split` with the people who have the property). The usage report calls it with
+  the agent users as the property, and `Created` with the members who made at least one such
+  item (see below). The pair and parent rules above stay: they
+  decide which of two figures goes first (the subgroup's, not the parent's), and they apply even
+  when the other figure is not shown.
 
-An honest limit: this guards each figure against subtraction from the workspace total and
-between a group and a group it contains. It does not guard sums of several groups, and workspace
-admins can already read each group's members (Settings, Members) and each member's activity by
+This rule is stricter than needed in some overlaps and fails closed. Two groups that share only a
+few people hide a figure even where no sum of the shown figures could isolate them, because the
+check asks that every atom be large, not that a particular sum be. It can hide more, never less,
+than a sum that isolates someone.
+
+An honest limit: this guards against any sum or difference of the shown figures, with or without the
+workspace total, that would isolate fewer than N people. Workspace admins can already read each group's members (Settings, Members) and each member's activity by
 name ([agent-policy.md](agent-policy.md#activity)). The rule keeps a report that is shared,
 exported or shown to a sponsor from naming anyone; it does not stop an admin who combines it with
 what they already see.
@@ -109,10 +151,46 @@ none are both at least N, in the workspace and, for a group, also in the people 
 and in a group's parent minus it. A count of items follows its makers, because a sum over one
 or two people is theirs. So a workspace where nobody made an app shows no number, not zero.
 
+The groups of apps and cards are guarded as a whole by the same atoms. For each kind, `Created`
+applies `GuardAtoms(Split, …)` once to each of the total, by agent and by person figures, with
+the members who made at least one item counted in that figure as the people who have the
+property, and only when that family's workspace figure is shown. The guard runs after the pair
+and parent rules, on the groups they left shown, so it only hides more figures and never shows
+one they hid. So a parent of 17 with two disjoint children of 8 shows no figure of its own, since
+subtracting the children would give the one person in the parent alone (17 − 8 − 8), and of two
+groups of 9 that share 4, with a group of those 4, one big group's figure is hidden, since the
+two people in none of them would be left (16 − 9 − 9 + 4). A group is still listed by name when a figure is hidden. The conversations' figures are
+workspace-level only, so they have no group to guard.
+
 Each family of figures (an item's total with its by-agent and by-person parts, and a
 conversation total with its three origins) is also guarded against subtraction: the parts are
 shown only when every part passes, and otherwise only the total is, so one hidden part is never
 the total minus the others, and parts are never shown without their total.
+
+## Time saved: an estimate, never a measurement
+
+When an admin has set the minutes per turn ([settings](#the-settings)), the figures of the workspace and of a
+shown group carry an `estimate`: the figure's turns times that number. It is labelled as an estimate in
+the reply (`basis` is always `estimate`, the one member of a closed list) and wherever the report is shown.
+
+- A **turn** is one answer of the agent to one message, counted once, from the usage table's `turns` of
+  source `cli` or `agent` (the agent users' turns above). It is not a task finished, a time measured or a
+  result checked.
+- The **minutes per turn** is the admin's own number. There is no default: with it unset the `estimate`
+  field is absent from the reply, not zero. Nothing measures how long anything took, and the product does not
+  say the estimate is true; it says what the admin's number gives.
+- The `estimate` holds `basis`, `minutes_per_turn` and `turns` (the numbers it came from) and `minutes`, in
+  whole minutes with integer arithmetic. If the product would pass the largest 64-bit number, `minutes` stops
+  there; the usage counters saturate the same way. `at_least` is `true` when either number saturated, so the
+  figure reads as "at least". The partial flags of the usage table are about token counts, which the estimate
+  does not use.
+- A figure whose turns are `suppressed` has no estimate, never a smaller one: the estimate is built only
+  where the turns are shown as a number, by the same decision, including the guards that look at the groups
+  together, so a hidden turn count can't be worked out from a shown estimate. The whole workspace under the
+  minimum has none either.
+- No field outside the `estimate` is named `saved`, `minutes` or `hours`, and nothing in the product ranks
+  or scores a person, a group or a team by an estimate: it is a figure about the workspace and its shown
+  groups, never about a person.
 
 ## Reply
 
@@ -125,7 +203,7 @@ emails and the name of a suppressed group.
 | `from`, `to` | the UTC days asked for |
 | `min_group` | the minimum used, never below 3 |
 | `suppressed` | `true` when the workspace has fewer than N members |
-| `workspace` | the figures, or `null` when suppressed |
+| `workspace` | the figures, or `null` when suppressed; with the minutes per turn set and the turns shown, an `estimate` (`basis`, `minutes_per_turn`, `turns`, `minutes`, `at_least`) beside them, otherwise no such field |
 | `groups[]` | `position` (an index into this report's list), `status` (`shown` or `suppressed`), `name` and `figures` (`null` when suppressed) |
 
 `Created` answers a `MadeReport` with `from`, `to`, `min_group` and `suppressed` as above, and:

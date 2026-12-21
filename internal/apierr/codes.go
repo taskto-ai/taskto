@@ -706,6 +706,9 @@ const (
 	CodeUsageInvoiceLimit    Code = "usage_invoice_limit"
 	CodeUsageInvoiceNotFound Code = "usage_invoice_not_found"
 
+	CodeAdoptionSettingsChanged Code = "adoption_settings_changed"
+	CodeAdoptionSettingsInvalid Code = "adoption_settings_invalid"
+
 	CodeAgentPolicyChanged Code = "agent_policy_changed"
 	CodeAgentPolicyInvalid Code = "agent_policy_invalid"
 
@@ -775,4 +778,5 @@ const (
 	CodeStarterPackNotFound Code = "starter_pack_not_found"
 	CodeStarterPackLocale   Code = "starter_pack_locale"
 	CodeStarterPackItem     Code = "starter_pack_item"
+	CodeStarterPackChanged  Code = "starter_pack_changed"
 )

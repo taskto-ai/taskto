@@ -39,8 +39,10 @@ make load LOAD_ARGS="-profile small -clients 1,8"   # LOAD_ARGS passes the tool'
 
 Flags (`taskto-load -h` lists them): `-profile`, `-seed`, `-clients` (default `1,8,32,128`),
 `-duration` (per level, default by profile), `-write-ratio` (default `0.2`), `-ready-timeout`,
-`-out`, `-bin`, `-commit` (lowercase hexadecimal, 7 to 64 digits; anything else is refused) and
-`-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
+`-search`, `-large`, `-search-catchup`, `-out`, `-bin`, `-commit` (lowercase hexadecimal, 7 to 64 digits; anything else is refused),
+`-webhook-events` (0 by default, which leaves the webhook backlog out; see Scenarios),
+`-webhook-send-timeout` (how long the sending may take, default twice the paced time plus five
+minutes) and `-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
 `-addr`, `-data-dir` and `-insecure-cookies` are the tool's and refused). The results record a
 server flag by its name only, never its value.
 
@@ -88,6 +90,104 @@ Markdown document to a space it edits or reads one of the documents it can read,
 random, with `-write-ratio` writes. A document write takes the space's lock and makes a git
 commit, so this level measures how writes to the knowledge base and its database contend.
 
+**Webhook backlog** (acceptance test D1, events; off unless `-webhook-events N` is given):
+the run makes one Stripe integration in the workspace with the fake provider's test key and a
+webhook secret of its own (`internal/integrations/testprovider`; CI never calls a real provider,
+and the tool, not the server, links it), then sends `N` signed `checkout.session.completed` events
+through `POST /hooks/{public_id}`. Each event is a new provider event whose amount is its
+number, so it can be told apart in the list. The route allows 600 requests a minute per client
+address and per integration, and the tool keeps to it: it posts every 111 ms (540 a minute),
+sends every 100th event twice, as a provider that delivers at least once does, and on a `429`
+waits the `Retry-After` and sends the same event again. It does not spoof forwarded addresses
+and a server it starts is not given `-trusted-proxies`, so the drain is slow and honest:
+10,000 events take about 19 minutes and 100,000 about 3 hours. 10,000 is the scenario's size
+(`make load LOAD_ARGS="-webhook-events 10000"`); 100,000 is a long manual run, never part of
+the default. The events refer to no payment of any app, so the event worker ends each as
+`ignored` (`integration_event_ref_unknown`), which measures taking, leasing and ending events,
+not an app's records.
+
+The integration's name and webhook secret are new for every run (no two integrations may share a
+secret, so a fixed one would make the second run against the same workspace fail with
+`integration_name_taken` or `integration_webhook_secret_reused`, which are the scenario's
+`failure` codes if they happen anyway), and the tool removes the integration when the scenario
+ends, `integration_removed` saying whether it did; one it could not remove stays in the
+workspace, with its events, for an admin to remove.
+
+A server the tool starts gets `-public-url=http://127.0.0.1` unless `-server-flag` sets one
+(`-public-url` or `-public-url=…`, compared by its exact name), because the hook's address comes
+from the integration's `webhook_url`. That holds for every run with `-webhook-events` above 0,
+so the documents levels of such a run also run against a server whose public URL is loopback
+(it changes the links the server writes, not what the levels measure). With `-url`, a server
+with no public URL ends the scenario with `failure: no_public_url`.
+
+A post whose answer never came (a timeout or a closed connection) is sent again, the same event,
+which the server stores once, up to 20 tries, like a `429`. The sending has a deadline
+(`-webhook-send-timeout`): a route that keeps rate limiting the address cannot hold the run, which
+ends the sending with `failure: send_timed_out`.
+
+When the last event is sent, the tool polls `GET …/integrations/{id}/events?state=pending` and
+`running` every second, up to 30 minutes, then lists every event of the integration (100 per
+page) and checks it against the provider's own delivery log, the `testprovider` sender's
+record of what was answered `2xx`: every event was accepted (`not_accepted`, the requested events
+minus the accepted ones; an event refused, rate limited out of its 20 tries or never answered
+counts), every accepted event is stored once (`missing`, `repeated`), nothing is stored that was
+neither accepted nor left unanswered (`unknown`), nothing is still `pending` or `running`
+(`undrained`) and no event ended `failed` (`failed`). An event whose answer never came and that
+the server stored anyway is `unanswered`, not `unknown`, and still counts in `not_accepted`.
+Any of them fails the run with a non-zero exit code after the results are written.
+
+**Search ladder and access** (acceptance tests C1 and C2, `-search`, after the documents mix and the webhook backlog, and
+with the isolation probe running beside it): the scenario makes its own 100 synthetic spaces, a
+probe user for each ten of them (so each probe user reads exactly 10 and none reads another's),
+and fills the ladder of 1k, 10k and 100k passages (a passage is one indexed Markdown document of
+about a kilobyte; `-large` adds 1M), a rung at a time, spread over the spaces. Per rung it
+records the fill time, the index build time (from the first write until the index holds every
+document, read from `GET …/search/settings`), the full-text latency at 1, 8 and 32 concurrent
+queries with a writer committing in the background (`search`, `search_marker`, `search_denied`
+and, with semantic search on, `search_hybrid`), and the catch-up time of `-search-catchup`
+commits (default 200). At the top rung the tool starts an offline fake embeddings endpoint on
+loopback, adds it as the workspace's embeddings model, and every space but the last consents to
+exactly that endpoint (the scenario checks the consent names it); the last space holds a sentinel
+word, and the run fails with `embedded_without_consent` if that word ever reaches the endpoint.
+`semantic` records the server's resident memory before and after the vectors are loaded, next to
+the `-search-vector-cache` it was started with (`vector_cache_cap_bytes`, 0 for the default, -1
+for off; pass it as `-server-flag=-search-vector-cache=64MiB`), the embedding requests and
+inputs, and the time to embed. `semantic.rss_measured` is `false`, and the two readings are left
+out, when the server's resident memory could not be read (`ps` failed), never reported as 0. With
+`-url` the endpoint is on the generator's loopback and the server cannot reach it, so
+`semantic.status` is `skipped_external_server`.
+
+Every query is checked, and one in four also follows its `next_offset` for two more pages: each
+result's space must be one of the 10 its user reads, a marker word of a space the user does not
+read must find nothing, and a marker word of a space the user reads must find something, so a
+check that cannot fail fails the run (`inert`, `control_failed`). A run where more than 1% of the
+queries fail is `search_errors`, and one where the semantic phase counted no reply of mode
+`hybrid` is `semantic_inert`. Mid-run in the last level, an extra user is removed from one of its
+spaces and then searches again. Before the removal the scenario writes a control document into
+that space (the marker word, and the common word `term0x` five times), and with semantic search
+on, one that the fake endpoint refuses to embed, so the space has a pending document: the removed
+user's hybrid search must show a pending count of 1 or more and the `term0x` search must find the
+space's results, or the run fails with `removal_control_failed`. After the removal the space's
+marker finds nothing, none of the pages that follow holds a result of it, no full-text or hybrid
+reply carries a pending count (and some are hybrid), and a search scoped to the space is refused;
+a reply that is not `200` is `removal_check_failed`. The failure codes are `leak`, `control_failed`,
+`search_errors`, `semantic_inert`, `inert`, `removal_not_run`, `removal_failed`,
+`removal_control_failed`, `removal_check_failed`, `removal_leak`, `embedded_without_consent`,
+`consent_endpoint_mismatch`, `semantic_setup_failed`, `semantic_teardown_failed`,
+`index_timed_out`, `fill_failed` and `setup_failed`; the run writes its results and exits
+non-zero. `index_surplus` of each rung is how many documents the index held beyond the ones the
+scenario wrote, counted when no writer runs (information, not a failure).
+
+The scenario runs after the documents mix and the webhook backlog and leaves its 100 spaces, its probe users and its
+corpus on the server, so on a server that is kept (`-url`) it is the last thing a run does; the
+fake endpoint is gone when it ends, so at its end it turns semantic search off again (every
+space's consent, the workspace's embeddings setting and the provider account, through the same
+routes), and a later scenario never meets an endpoint that is not there. The in-package
+benchmarks of `internal/search` ([docs/benchmarks.md](benchmarks.md)) measure the same ladder
+without HTTP; this measures it through the server's routes, sessions and access checks. The
+corpus of 100k takes minutes to fill and 1M much longer: run it on named hardware, never on a
+shared runner.
+
 ## Isolation probe
 
 A refusal proves something only if the data exists, so before the scenarios start the probe's
@@ -129,6 +229,22 @@ The file is JSON, `format` 1:
   `errors`, `error_codes` (the API's closed codes, `http_<status>` for a reply without one,
   and `timeout`, `network` or `canceled` for none), `p50_us`, `p95_us`, `p99_us`, `max_us` in
   microseconds, and `per_second`. Latency counts every request, failed ones included.
+- `scenarios[]` named `webhook_events`: `levels[0].ops.webhook_post` is the posts' count, errors
+  (`webhook_rate_limited` counts the `429`s) and latency, and `events` holds `requested`,
+  `accepted` (events answered `2xx`), `not_accepted`, `unanswered`, `duplicates_sent`,
+  `rate_limited`, `stored`, `states` (a count per event state), `missing`, `repeated`, `unknown`,
+  `undrained`, `failed`, `exactly_once` (true only with every count above at zero and no
+  `failure`), `integration_removed`,
+  `send_ms`, `drain_ms` (from the first post until nothing is pending or running),
+  `drain_after_send_ms`, the retries from each event's `attempts` (`retried_events`,
+  `extra_attempts`, `max_attempts`), `process_p50_us`, `process_p95_us` and `process_max_us`
+  (from received to processed; a time that does not parse is counted in `latency_unparsed`, and
+  when none parses, `process_latency` is in `not_measured` and the three are not a measurement),
+  `posts_per_minute_cap` and `not_measured`: `lease_lag` and `busy_errors` are listed there until
+  the operator's load route reports them, and a `failure` code (`no_public_url`,
+  `integration_create_failed`, `integration_name_taken`, `integration_webhook_secret_reused`,
+  `send_timed_out`, `events_not_accepted`, `events_list_failed`, `drain_timed_out`) when it did
+  not run to its end.
 - `server`: whether the tool started it, `start_failure` (a closed reason, only when it did not
   start), the peak resident memory in KiB it sampled every half
   second (only for a server it started), and the numeric fields of the operator's load route,
