@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -48,7 +49,7 @@ func probes(integration int64) map[string]string {
 	}
 }
 
-func countingDrive(t *testing.T) *httptest.Server {
+func countingDrive(t *testing.T, duringRead *atomic.Pointer[func()]) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer owner-token" {
@@ -62,6 +63,9 @@ func countingDrive(t *testing.T) *httptest.Server {
 		case r.URL.Path == "/drive/v3/files":
 			fmt.Fprintf(w, `{"files":[{"id":%q,"name":%q,"mimeType":"image/png"}]}`, probeImageID, probeImageName)
 		case r.URL.Path == "/drive/v3/files/"+probeFileID && media:
+			if hook := duringRead.Load(); hook != nil {
+				(*hook)()
+			}
 			fmt.Fprint(w, probeContent)
 		case r.URL.Path == "/drive/v3/files/"+probeFileID:
 			fmt.Fprintf(w, `{"id":%q,"name":%q,"mimeType":"text/plain"}`, probeFileID, probeFileName)
@@ -83,11 +87,13 @@ type countsWorld struct {
 	ws, integration int64
 	activity        *agentactivity.Service
 	chat            *fakeChatSender
+	duringRead      *atomic.Pointer[func()]
 }
 
 func newCountsWorld(t *testing.T) *countsWorld {
 	t.Helper()
-	srv := countingDrive(t)
+	duringRead := &atomic.Pointer[func()]{}
+	srv := countingDrive(t, duringRead)
 	policy := egress.MustParse("127.0.0.1")
 	e := newEnvWith(t, Options{PublicURL: "https://work.example", Egress: &policy, ClientOptions: []ClientOption{WithTestEndpoint(strings.TrimPrefix(srv.URL, "http://"))}})
 	owner, ws := e.setup()
@@ -96,7 +102,7 @@ func newCountsWorld(t *testing.T) *countsWorld {
 	shared := e.sharedSpace(owner, ws, "Shared")
 	expect(t, owner.do(http.MethodPost, wsPath(ws, fmt.Sprintf("spaces/%d/members", shared)), map[string]any{"user_id": other.id, "role": "viewer"}), http.StatusNoContent)
 	expect(t, owner.do(http.MethodPut, wsPath(ws, fmt.Sprintf("integrations/%d/spaces", integration)), map[string]any{"spaces": []int64{shared}}), http.StatusOK)
-	w := &countsWorld{e: e, owner: owner, other: other, ws: ws, integration: integration, activity: agentactivity.New(e.db), chat: &fakeChatSender{}}
+	w := &countsWorld{e: e, owner: owner, other: other, ws: ws, integration: integration, activity: agentactivity.New(e.db), chat: &fakeChatSender{}, duringRead: duringRead}
 	e.svc.SetFileCounter(w.activity)
 	e.svc.SetChatSender(w.chat)
 	w.connect(owner, "owner-token")

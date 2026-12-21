@@ -2013,7 +2013,10 @@ agent through [MCP](mcp.md), and members are told so in their own AI settings. A
 which files, folders, references or search words, and never the text.
 
 Each use is counted once, by the server, after the provider answered and the caller's connection
-and access were checked again (`internal/integrations/files_count.go`): a folder listed or a search
+and access were checked again (`internal/integrations/files_count.go`); for an agent tool or an MCP
+call, only once `agenttools` delivers the result, after its own checks that follow the provider's
+answer (the conversation still its owner's alone, the read recorded in its list, an approval's
+recheck), so a call those refuse counts nothing: a folder listed or a search
 made through `POST …/items` and `POST …/items/search`, or through the `search_files` tool, a file
 read through `POST …/items/{id}/content` or the `read_file` tool (a PDF the agent is told to ask for
 as text counts, since its metadata was read), and a file sent to a chat through

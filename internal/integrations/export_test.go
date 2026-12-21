@@ -12,6 +12,7 @@ type CountsFixture struct {
 	Counts                               func(user int64) map[string]int64
 	Probes                               map[string]string
 	Logs                                 func() string
+	DuringRead                           func(func())
 }
 
 func NewCountsFixture(t *testing.T) CountsFixture {
@@ -19,6 +20,13 @@ func NewCountsFixture(t *testing.T) CountsFixture {
 	return CountsFixture{
 		Svc: w.e.svc, DB: w.e.db, Workspace: w.ws, Owner: w.owner.id, Other: w.other.id, Integration: w.integration,
 		Counts: w.counts, Probes: probes(w.integration), Logs: w.e.logs.String,
+		DuringRead: func(hook func()) {
+			if hook == nil {
+				w.duringRead.Store(nil)
+				return
+			}
+			w.duringRead.Store(&hook)
+		},
 	}
 }
 

@@ -80,8 +80,8 @@ func TestAnAgentToolAndAnMCPCallCountACloudFileOnceAndARefusedOneNever(t *testin
 			t.Fatal(err)
 		}
 	}
-	var conv, sharedConv int64
-	for _, id := range []*int64{&conv, &sharedConv} {
+	var conv, sharedConv, racedConv int64
+	for _, id := range []*int64{&conv, &sharedConv, &racedConv} {
 		if err := f.DB.QueryRow(`INSERT INTO conversations (workspace_id, owner_id, agent_id) VALUES (?, ?, 9000 + (SELECT count(*) FROM conversations)) RETURNING id`, f.Workspace, f.Owner).Scan(id); err != nil {
 			t.Fatal(err)
 		}
@@ -177,6 +177,16 @@ func TestAnAgentToolAndAnMCPCallCountACloudFileOnceAndARefusedOneNever(t *testin
 		if _, err := tools.Call(ctx, agenttools.Caller{Workspace: f.Workspace, User: f.Owner, FileToolsOff: true}, call.tool, asJSON(call.args)); err == nil {
 			t.Fatalf("a caller with the file tools off ran %s", call.tool)
 		}
+	}
+	f.DuringRead(func() {
+		if _, err := f.DB.Exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')`, racedConv, f.Other); err != nil {
+			t.Error(err)
+		}
+	})
+	out, err = tools.Call(ctx, agenttools.Caller{Workspace: f.Workspace, User: f.Owner, Conversation: racedConv}, "read_file", asJSON(read))
+	f.DuringRead(nil)
+	if err == nil || strings.Contains(string(out), integrations.ProbeContent) {
+		t.Fatalf("a read whose conversation was shared while the provider answered = %s, %v", out, err)
 	}
 	expect("the refused calls")
 

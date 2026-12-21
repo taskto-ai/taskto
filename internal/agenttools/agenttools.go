@@ -520,6 +520,16 @@ func (s *Service) dispatch(ctx context.Context, c Caller, name string, args json
 }
 
 func (s *Service) dispatchGranted(ctx context.Context, c Caller, name string, args json.RawMessage, granted Rechecker) (Content, error) {
+	ctx, uses := integrations.DeferFileCounts(ctx)
+	content, err := s.dispatchChecked(ctx, c, name, args, granted)
+	if err != nil {
+		return Content{}, err
+	}
+	uses.Commit()
+	return content, nil
+}
+
+func (s *Service) dispatchChecked(ctx context.Context, c Caller, name string, args json.RawMessage, granted Rechecker) (Content, error) {
 	if policy := ownerOnlyPolicyOf(name, args); policy != nil && c.Conversation != 0 && c.Assistant == nil {
 		return s.callOwnerOnly(ctx, c, name, args, policy, granted)
 	}
