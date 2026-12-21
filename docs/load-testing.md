@@ -43,12 +43,14 @@ make load LOAD_ARGS="-profile small -clients 1,8"   # LOAD_ARGS passes the tool'
 Flags (`taskto-load -h` lists them): `-profile`, `-seed`, `-clients` (default `1,8,32,128`),
 `-duration` (per level, default by profile), `-write-ratio` (default `0.2`), `-ready-timeout`,
 `-search`, `-large`, `-search-catchup`, `-out`, `-bin`, `-commit` (lowercase hexadecimal, 7 to 64 digits; anything else is refused),
+`-chat` with its `-chat-*` flags (see Chat below), `-agent-entry` (the built agent runtime, one flag for `-chat` and for `-scenario cli_caps`),
 `-webhook-events` (0 by default, which leaves the webhook backlog out; see Scenarios),
 `-webhook-send-timeout` (how long the sending may take, default twice the paced time plus five
 minutes) and `-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
 `-addr`, `-data-dir` and `-insecure-cookies` are the tool's and refused). The results record a
 server flag by its name only, never its value. `-scenario` picks `documents` (the default) or
-`cli_caps`, which takes `-disposable-host` and `-agent-entry` (see the scenario below). It refuses `-webhook-events`.
+`cli_caps`, which takes `-disposable-host` and `-agent-entry` (see the scenario below) and starts a server
+of its own. It refuses `-url`, `-webhook-events`, `-search` and `-chat`.
 
 ### Targeting a server that is already running
 
@@ -177,7 +179,51 @@ neither accepted nor left unanswered (`unknown`), nothing is still `pending` or 
 the server stored anyway is `unanswered`, not `unknown`, and still counts in `not_accepted`.
 Any of them fails the run with a non-zero exit code after the results are written.
 
-**Search ladder and access** (acceptance tests C1 and C2, `-search`, after the documents mix and the webhook backlog, and
+**Chat** (`-chat`, acceptance test B1): concurrent conversations through the real agent
+runtime with a fake model, so no provider, key or CLI login is involved. The tool starts a fake
+OpenAI-compatible model on a loopback port of its own (`fakemodel.go`: a scripted reply of
+`-chat-events` events, each after `-chat-delay`, and no secret: the account's key is a fixed fake
+string), adds it as the workspace's provider account, and starts the server with `-agent` and
+`-agent-entry`. It needs Node.js 22 or newer and the built agent runtime
+(`pnpm --filter @taskto/agent build`, then `-agent-entry agent/dist/index.js`); without either the
+run stops before it starts a server and says which is missing. The sidecar refuses to start beside a
+user who can become root, which a developer machine often is: on a machine that is thrown away or
+used only for this, add `-server-flag=-unsafe-privileged-agents`; a server that exits before it is
+listening is that refusal, or any other start failure.
+
+`-chat` starts the whole server with the agent runtime, so the documents scenario and the webhook
+backlog run beside a sidecar too, and their numbers are not those of a server without one. The
+results say so (`server.agent_runtime`, and `-agent` and `-agent-entry` in the settings' flag
+names). When one run's scenarios share a server they run in a fixed order: documents, then the
+webhook backlog, then chat, then the search ladder.
+
+```sh
+make load LOAD_ARGS="-profile small -chat -agent-entry agent/dist/index.js"
+```
+
+- **Ramp (B1).** For each level of `-chat-levels` (default `1,5,10,25,50,100`), that many
+  conversations are made, spread over users who own at most 12 each (the stream cap is 16), each
+  user opens the conversation's event stream, and when every stream is open all of them send one
+  turn at once. The ops are `create`, `stream`, `send`, `first_event` (from the send to the first
+  event on the stream) and `completion` (from the send to the answer, polled every 200 ms through
+  the submission's reply status, so its resolution is that interval; a turn with no answer is the
+  code `no_reply`, one not finished in two minutes `timeout`). Each level also records the peak
+  resident memory of the server and, apart, of its children (the agent sidecar), sampled every
+  250 ms, and `busy_returns`, the SQLite busy returns the load route counted during the level
+  (`null` when the server has no such route, never zero). The first event is the assistant's
+  first output on the stream, never the echo of the user's own message. The 200 ms polling of the
+  reply status is itself load, one request per conversation five times a second, and is part of
+  what the server carries while it is measured. The ramp is cumulative: the levels run in order
+  on one server, and each starts with the conversations, data and memory the earlier levels left.
+  A failed operation, a timeout included, counts in the percentiles at the time it took, so a
+  level with errors is not read from its percentiles alone.
+
+The isolation probe also tries a conversation of its own owner throughout: the outsider's read of
+it, of its messages and of its event stream must all be refused. Streams, the per-user stream cap and
+the server's restart are not in this scenario yet. The first run's numbers are the
+baseline for the pass lines, which are not set here.
+
+**Search ladder and access** (acceptance tests C1 and C2, `-search`, after the documents mix, the webhook backlog and chat, and
 with the isolation probe running beside it): the scenario makes its own 100 synthetic spaces, a
 probe user for each ten of them (so each probe user reads exactly 10 and none reads another's),
 and fills the ladder of 1k, 10k and 100k passages (a passage is one indexed Markdown document of
@@ -219,7 +265,7 @@ a reply that is not `200` is `removal_check_failed`. The failure codes are `leak
 non-zero. `index_surplus` of each rung is how many documents the index held beyond the ones the
 scenario wrote, counted when no writer runs (information, not a failure).
 
-The scenario runs after the documents mix and the webhook backlog and leaves its 100 spaces, its probe users and its
+The scenario runs after the documents mix, the webhook backlog and chat and leaves its 100 spaces, its probe users and its
 corpus on the server, so on a server that is kept (`-url`) it is the last thing a run does; the
 fake endpoint is gone when it ends, so at its end it turns semantic search off again (every
 space's consent, the workspace's embeddings setting and the provider account, through the same
@@ -290,6 +336,9 @@ The file is JSON, `format` 1:
   start), the peak resident memory in KiB it sampled every half
   second (only for a server it started), and the numeric fields of the operator's load route,
   `GET /api/workspaces/{workspace}/capacity/load`, when the server has one.
+- `scenarios[].chat` (with `-chat`): `levels` (the ops above, plus `server_rss_peak_kib`,
+  `sidecar_rss_peak_kib` and `busy_returns`), with counts, durations and closed codes only. `setup_failure` is a closed code (`fake_model`, `provider`, `users`,
+  `probe_conversation`).
 - `scenarios[].cli_caps` (the CLI caps scenario only): `users`, `turns`, `accepted`, `refused` and
   `refused_codes`, `send_failed` and `send_failed_codes`, `completed`, `failed`, `lost`, `turn_ms`, `peak_running` and `peak_per_account`
   as the fake CLIs saw them, and the caps they are held to (`max_running`, `max_per_account`). Its

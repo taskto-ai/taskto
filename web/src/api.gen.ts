@@ -3085,6 +3085,7 @@ export type StarterpacksItem = {
   title?: string
   description?: string
   body?: string
+  terms?: string[]
   template?: string
   template_version?: number
   state: string
@@ -3099,6 +3100,8 @@ export type StarterpacksItemResult = {
   kind: string
   state: string
   reason?: string
+  code?: string
+  secret_findings?: SecretscanFinding[]
 }
 
 export type StoredRecord = {

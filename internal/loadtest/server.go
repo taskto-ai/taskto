@@ -9,8 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -19,9 +21,11 @@ type Server struct {
 	Base       string
 	Version    string
 	SetupToken string
+	mu         sync.Mutex
 	cmd        *exec.Cmd
 	dir        string
 	exited     chan struct{}
+	opts       StartOptions
 }
 
 var (
@@ -58,6 +62,10 @@ func StartServer(ctx context.Context, opts StartOptions) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	return StartServerIn(ctx, opts, dir)
+}
+
+func StartServerIn(ctx context.Context, opts StartOptions, dir string) (*Server, error) {
 	args := append([]string{"-addr", "127.0.0.1:0", "-data-dir", filepath.Join(dir, "data"), "-insecure-cookies"}, opts.Flags...)
 	cmd := exec.CommandContext(ctx, opts.Bin, args...)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
@@ -76,7 +84,7 @@ func StartServer(ctx context.Context, opts StartOptions) (*Server, error) {
 		_ = os.RemoveAll(dir)
 		return nil, &StartError{Reason: "start_failed"}
 	}
-	s := &Server{cmd: cmd, dir: dir, exited: make(chan struct{})}
+	s := &Server{cmd: cmd, dir: dir, exited: make(chan struct{}), opts: opts}
 	found := make(chan struct{})
 	go func() {
 		defer close(s.exited)
@@ -127,17 +135,73 @@ func (s *Server) Stop() {
 	_ = os.RemoveAll(s.dir)
 }
 
+var killWait = 15 * time.Second
+
+func (s *Server) Kill() {
+	_ = s.cmd.Process.Kill()
+	select {
+	case <-s.exited:
+	case <-time.After(killWait):
+	}
+}
+
+func (s *Server) Dir() string { return s.dir }
+
 func (s *Server) DataDir() string { return filepath.Join(s.dir, "data") }
 
-func (s *Server) RSSKiB() int64 {
+func (s *Server) pid() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cmd.Process.Pid
+}
+
+func psOutput(args ...string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "ps", "-o", "rss=", "-p", strconv.Itoa(s.cmd.Process.Pid)).Output()
+	out, err := exec.CommandContext(ctx, "ps", args...).Output()
 	if err != nil {
-		return 0
+		return ""
 	}
-	n, _ := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	return string(out)
+}
+
+func (s *Server) RSSKiB() int64 {
+	n, _ := strconv.ParseInt(strings.TrimSpace(psOutput("-o", "rss=", "-p", strconv.Itoa(s.pid()))), 10, 64)
 	return n
+}
+
+func (s *Server) ChildrenRSSKiB() int64 {
+	pid := strconv.Itoa(s.pid())
+	var total int64
+	for _, line := range strings.Split(psOutput("-axo", "ppid=,rss="), "\n") {
+		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == pid {
+			n, _ := strconv.ParseInt(fields[1], 10, 64)
+			total += n
+		}
+	}
+	return total
+}
+
+func (s *Server) Restart(ctx context.Context, kill bool) error {
+	port := strings.TrimPrefix(s.Base, "http://")
+	if kill {
+		s.Kill()
+	} else {
+		_ = s.cmd.Process.Signal(syscall.SIGTERM)
+		select {
+		case <-s.exited:
+		case <-time.After(30 * time.Second):
+			s.Kill()
+		}
+	}
+	next, err := StartServerIn(ctx, StartOptions{Bin: s.opts.Bin, Flags: append(slices.Clone(s.opts.Flags), "-addr", port), PathPrefix: s.opts.PathPrefix}, s.dir)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cmd, s.exited = next.cmd, next.exited
+	return nil
 }
 
 type Readiness struct {

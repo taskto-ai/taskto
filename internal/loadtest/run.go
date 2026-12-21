@@ -39,6 +39,7 @@ type Config struct {
 	Scenario             string
 	DisposableHost       bool
 	AgentEntry           string
+	Chat                 ChatConfig
 	Search               SearchConfig
 	WebhookEvents        int
 	WebhookInterval      time.Duration
@@ -76,6 +77,7 @@ type DataCounts struct {
 type ServerResult struct {
 	Started      bool             `json:"started"`
 	StartFailure string           `json:"start_failure,omitempty"`
+	AgentRuntime bool             `json:"agent_runtime"`
 	RSSPeakKiB   int64            `json:"rss_peak_kib"`
 	Counters     map[string]int64 `json:"counters"`
 }
@@ -128,7 +130,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	serverFlags, pathPrefix := cfg.serverFlags(), ""
+	serverFlags, pathPrefix := cfg.withChatFlags(cfg.serverFlags()), ""
 	if cfg.Scenario == ScenarioCLICaps {
 		if reason := cfg.cliCapsSkip(); reason != "" {
 			fmt.Fprintln(log, reason)
@@ -140,6 +142,11 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 		}
 		defer cleanup()
 		serverFlags, pathPrefix = cfg.cliCapsServerFlags(), fakes
+	}
+	if cfg.Chat.Enabled {
+		if err := cfg.chatPrerequisites(); err != nil {
+			return nil, err
+		}
 	}
 	results := &Results{Format: ResultsFormat, Profile: cfg.Profile.Name, Seed: cfg.Seed, StartedAt: time.Now().UTC().Format(time.RFC3339)}
 	var (
@@ -162,6 +169,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 		defer server.Stop()
 		base, probe = server.Base, server.DataDir()
 		results.Server.Started = true
+		results.Server.AgentRuntime = cfg.Chat.Enabled
 		fmt.Fprintf(log, "started a server on %s\n", base)
 	}
 	admin, err := NewClient(base, cfg.URL != "")
@@ -226,6 +234,13 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 			results.Scenarios = append(results.Scenarios, scenario)
 		}
 	}
+	var chat *ChatResult
+	if cfg.Chat.Enabled && ctx.Err() == nil {
+		fmt.Fprintf(log, "chat: %v conversations at once\n", cfg.Chat.Levels)
+		scenario := RunChat(ctx, world, server, cfg)
+		chat = scenario.Chat
+		results.Scenarios = append(results.Scenarios, scenario)
+	}
 	var search *SearchResult
 	if len(cfg.Search.Rungs) > 0 && ctx.Err() == nil {
 		fmt.Fprintf(log, "search: ladder of %d rungs over %d spaces\n", len(cfg.Search.Rungs), cfg.Search.spaces())
@@ -246,7 +261,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := WriteResults(cfg.Out, results); err != nil {
 		return results, err
 	}
-	if err := errors.Join(scenarioErr, results.Isolation.Err(), ctx.Err(), backlog.Err(), search.Err()); err != nil {
+	if err := errors.Join(scenarioErr, results.Isolation.Err(), ctx.Err(), backlog.Err(), chat.Err(), search.Err()); err != nil {
 		return results, err
 	}
 	return results, nil

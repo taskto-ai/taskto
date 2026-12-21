@@ -41,6 +41,7 @@
         "noResult": "Last attempt started {time}. No result was reported.",
         "reported": "Backup report: {time} ({age}).",
         "reportUnknown": "The age of this backup report is unknown.",
+        "damaged": "The last backup saved these repositories as they are, because they were already damaged: they may not restore completely.",
         "refresh": "Check backup status again",
         "lastSuccess": "Last successful backup",
         "never": "Never",

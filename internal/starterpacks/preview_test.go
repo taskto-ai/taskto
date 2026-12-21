@@ -22,7 +22,26 @@ import (
 
 type fakeDocs struct {
 	glossary map[int64]bool
+	texts    map[int64]string
 	asked    int
+	puts     int
+}
+
+func (d *fakeDocs) ReadText(_ context.Context, sp access.Space, name, _ string, _ int64) (knowledge.Doc, error) {
+	if name == GlossaryFile && d.glossary[sp.ID] {
+		return knowledge.Doc{Content: []byte(d.texts[sp.ID])}, nil
+	}
+	return knowledge.Doc{}, knowledge.ErrNotFound
+}
+
+func (d *fakeDocs) Put(_ context.Context, sp access.Space, _ string, content []byte, _ string, _ knowledge.Author, _ string) (knowledge.Result, error) {
+	d.puts++
+	if d.glossary[sp.ID] {
+		return knowledge.Result{}, knowledge.ErrConflict
+	}
+	d.glossary[sp.ID] = true
+	d.texts[sp.ID] = string(content)
+	return knowledge.Result{}, nil
 }
 
 func (d *fakeDocs) Metadata(_ context.Context, sp access.Space, name string) (knowledge.Entry, error) {
@@ -67,7 +86,7 @@ func newWorld(t *testing.T) *world {
 	if _, err := dbtest.Migrate(ctx, d); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, db: d, hooks: hooks, docs: &fakeDocs{glossary: map[int64]bool{}}}
+	w := &world{t: t, db: d, hooks: hooks, docs: &fakeDocs{glossary: map[int64]bool{}, texts: map[int64]string{}}}
 	checker := access.New(d, nil)
 	w.svc = NewService(d, checker, w.docs, nil, boards.New(d, checker))
 	w.ann = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('ann@example.com', 'Ann', 'x') RETURNING id`)
@@ -211,7 +230,7 @@ func listFiles(t *testing.T, dir string) []string {
 	t.Helper()
 	var out []string
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err == nil {
+		if err == nil && !d.IsDir() {
 			out = append(out, p)
 		}
 		return err
