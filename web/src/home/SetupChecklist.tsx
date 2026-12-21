@@ -26,6 +26,8 @@ function stepPath(workspace: number, step: ChecklistStep): string {
       return routePath({ workspace, section: 'admin', item: 'spaces' })
     case 'app':
       return templatesPath(workspace)
+    case 'starter_pack':
+      return routePath({ workspace, section: 'admin', item: 'starter-packs' })
     case 'email':
       return routePath({ workspace, section: 'server', item: 'email' })
     case 'backups':

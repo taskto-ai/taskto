@@ -48,18 +48,50 @@ already has are reused, not copied:
 
 ## What a pack never contains
 
-Written for a security questionnaire; it is a description of this feature, not a certification.
+Written for a security questionnaire; it is a description of this feature, not a certification, and it
+makes no claim that a third party has audited it.
 
-- The format has no field that can hold a secret, token, key, password, link, host name, email
-  address, user id, role, member, webhook, integration binding, approval, record, photo or
-  conversation, and a test lists the fields so a new one has to be reviewed. A file with any other
-  field is refused as a whole.
-- Every string of a pack is scanned by `internal/secretscan` and refused when it holds a link or an email
-  address.
-- Packs are in the binary: nothing is fetched, no file path is read, and there is no catalog. Reading
-  a pack sends nothing outside the server.
-- A pack file holds no member, role or person, and its apps are only the templates' definitions. Installing a bundled template in a shared space grants the template's usual app roles, exactly as installing it by hand does; the pack adds no others.
+A pack file holds, and applying one creates, **only** these kinds of thing: shared spaces (a name), boards
+(a name, in a pack's space), a starter `glossary.md` (Markdown text), workspace skills (name, title,
+description and text, created disabled) and draft apps from bundled templates. It never holds, and an
+apply never makes:
+
+| Never | What holds that line |
+|---|---|
+| a secret, token, password, provider key or API key | the format has no field for one; every string is scanned by `internal/secretscan` |
+| an integration binding or approval, a webhook, a data source approval | a template that declares an integration slot or a data source is refused at load and at apply; the installed app has no live release and no approval |
+| a record, a photo, an attachment | an app is installed as a draft with no records; the format has no field for data |
+| an email address, a link, a host name, a user id | every string is refused when it holds a link or an email address; no id of a person is in the format |
+| a member, a role, an invitation, a group | a space has only the applying admin; an app gets only its template's own roles, exactly as installing it by hand does |
+| a conversation, a routine, a budget, a policy | the format has no field for one |
+
+Besides the closed list:
+
+- A file with any field outside the format is refused as a whole.
+- Packs are in the binary: nothing is fetched, no file path is read, and there is no catalog. Previewing
+  or applying a pack sends nothing outside the server.
+- Nothing that exists is overwritten or deleted: an existing glossary, skill, space, board or app of the
+  same name is left alone and reported.
 - Skill names are unique in a pack, since a workspace's skills are unique by name.
+- The ledger (`starter_pack_applications`, `starter_pack_items`) holds ids, keys and counts only, and the audit
+  event of an apply holds the pack's id and version, the language and counts, never a name or text.
+
+### How it was checked
+
+Each line is a test that fails when its guard is removed.
+
+| Claim | Tests |
+|---|---|
+| the format holds nothing else, and a bundled pack has no secret-like field | `TestPackFileRejectsUnknownFields`, `TestPackContainsNoSecretLikeFields`, `TestTheBundledPackAddsNoPeopleRolesOrRecords`, `TestStarterPackRepliesHaveOnlyTheClosedFields` |
+| no integration, data source or role beyond the template's | `TestPackRefusesATemplateWithAnIntegrationOrDataSlot`, `TestPackAppsAreDraftsWithNoApprovalOrBinding`, `TestAnAppWithAnIntegrationOrADataSourceIsRefusedAtApply`, `TestAppRolesAreOnlyTheTemplates`, `TestATemplateWithNoRolesIsRefusedNotWidened` |
+| a space has only the applying admin | `TestASpaceMadeByAPackHasOnlyTheAdmin` |
+| a preview writes nothing | `TestPreviewWritesNothing`, `TestPreviewRouteWritesNothingAndAuditsNothing` |
+| applying twice makes nothing twice, and nothing is overwritten | `TestApplyIsIdempotent`, `TestApplyRouteIsIdempotent`, `TestApplyNeverOverwritesAGlossary`, `TestApplyNeverOverwritesASkill`, `TestAppNameInUseIsReportedAndNotBlocked` |
+| only a workspace admin, only in their own workspace | `TestStarterPackRoutesAreAdminOnly`, `TestApplyIsAdminOnly`, `TestApplyNeverCrossesWorkspaces`, `TestPreviewNeverCrossesWorkspaces`, `TestStarterPackListNeverShowsAnotherWorkspacesLedger` |
+| audited once, with counts only, and a refused apply audits nothing | `TestApplyAuditsOnceAndARefusedApplyAuditsNone`, `TestApplyRouteAuditsOnceAndARefusedApplyAuditsNone`, `TestAuditEventHoldsOnlyCounts` |
+| nothing is sent outside the server | `TestThePackageMakesNoOutboundCall` |
+| the ledger holds only what it may and keeps a removed item removed | `TestTheLedgerRefusesWhatItMustNotHold`, `TestLedgerSurvivesAGlossaryBeingEditedOrDeleted` |
+| the checklist step comes from the ledger of the workspace asking | `TestChecklistPackStepIsDerivedFromTheLedger`, `TestChecklistPackStepIgnoresAnotherWorkspacesLedger`, `TestChecklistPackStepIsOptionalAndNeverBlocksComplete`, `TestChecklistPackStepSkipAndDismissAreAdminOnly` |
 
 ## Adding a bundled pack
 
@@ -270,6 +302,16 @@ with the real skills store and apps service, so every kind of item applies on a 
 
 The replies are fixed structs and a test lists their fields, so a field that could carry a person's text or the id of another workspace
 cannot be added without changing it.
+
+## The setup checklist step
+
+The first-run [setup checklist](api.md#setup-checklist) on an admin's Home has an optional step, `starter_pack`
+("Start from a starter pack"), that links to Settings → Starter packs. It is never ticked by hand: it is done when
+the workspace's ledger has at least one finished application (`starter_pack_applications.state = 'finished'`), read
+as a yes or no for that workspace only, so another workspace's ledger, an apply still running and a preview never
+count. It is optional: it never holds the checklist open, in a team or a solo workspace, and an admin may skip it or
+dismiss the whole list like any other step (the skip is stored per workspace, and a step that is done shows as done
+even if it was skipped). The checklist reads no name, id or text of anything a pack made.
 
 ## The screen
 

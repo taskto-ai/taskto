@@ -9771,10 +9771,11 @@ is whether the checklist was dismissed and which steps were skipped as not apply
 | `provider` | the admin who asks can run a model now: the same decision as `ready` in [`GET /models`](#get-apiworkspacesworkspacemodels) (an operator's provider with models, a shared or own account with models, a free or signed-in CLI the person can use); a provider account that is configured but offers nothing runnable, a CLI that needs a sign-in and a failed check don't count |
 | `space` | the workspace has a shared space that isn't archived |
 | `app` | an app that isn't archived is in a shared space of the workspace that the caller is a member of, or in the caller's own private space (apps in spaces the caller can't read, and other people's private apps, are never counted) |
+| `starter_pack` | the workspace's [starter packs](starter-packs.md) ledger has a finished application (an apply still running doesn't count, and another workspace's ledger never does); optional |
 | `email` | the server can send email ([Outgoing email](#outgoing-email)); optional |
 | `backups` | the server's scheduled backups have a status ([Backups](#backups)); optional |
 
-In a workspace with a single member, `invite`, `space` and `app` are `optional`: they are still listed,
+`starter_pack` is always `optional`: it is listed and can be skipped, and it never holds the checklist open. In a workspace with a single member, `invite`, `space` and `app` are `optional`: they are still listed,
 still actionable and can still be skipped, but they don't hold the checklist open, so a solo admin with a
 runnable model is `complete`. As soon as the workspace has a second member they are required again, as
 they are in every team workspace; skips and a dismissal are kept either way.
@@ -9794,6 +9795,7 @@ workspace_not_found` for someone outside the workspace.
     {"id": "provider", "state": "done", "optional": false},
     {"id": "space", "state": "skipped", "optional": false},
     {"id": "app", "state": "todo", "optional": false},
+    {"id": "starter_pack", "state": "todo", "optional": true},
     {"id": "email", "state": "todo", "optional": true},
     {"id": "backups", "state": "done", "optional": true}
   ]
@@ -9807,7 +9809,7 @@ operator's `email` or `backups` step is still `todo`; once `complete` is true an
 `skipped`, it is gone (a solo workspace's optional team steps don't keep it).
 
 `email` and `backups` belong to the whole server, so only [operators](#operators) get them in `items`:
-for the admin of a workspace someone else created, the list is the first four.
+for the admin of a workspace someone else created, the list is the first five.
 
 ### `PUT /api/workspaces/{workspace}/checklist/dismissed`, `DELETE …`
 

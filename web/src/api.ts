@@ -696,7 +696,7 @@ export type HomeView = {
   limits: { widgets: number; pins: number }
 }
 
-export type ChecklistStep = 'invite' | 'provider' | 'space' | 'app' | 'email' | 'backups'
+export type ChecklistStep = 'invite' | 'provider' | 'space' | 'app' | 'starter_pack' | 'email' | 'backups'
 export type Checklist = {
   dismissed: boolean
   complete: boolean

@@ -44,6 +44,11 @@
         "text": "Comece de um app pronto, como um controle de despesas, e adapte ao seu jeito.",
         "action": "Ver os modelos"
       },
+      "starter_pack": {
+        "title": "Comece com um pacote inicial",
+        "text": "Um espaço, quadro, glossário, skills e apps prontos para uma equipe nova. Você escolhe cada item e lê antes.",
+        "action": "Ver os pacotes iniciais"
+      },
       "email": {
         "title": "Configure o e-mail",
         "text": "Permite ao servidor enviar convites e links de redefinição de senha. É configurado no servidor: veja o <link>guia de instalação</link>.",
