@@ -12,6 +12,7 @@ import { MenuItem, MenuLink, MoreMenu } from '../ui/Menu'
 import { Notice } from '../ui/Notice'
 import { Skeleton } from '../ui/Skeleton'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
+import { CloudSourcesDialog } from './CloudSources'
 import type { ModelProvider } from './ModelPicker'
 import { ownerAgent, SavedAgent } from './SavedAgent'
 import { ShareDialog } from './ShareDialog'
@@ -76,6 +77,7 @@ export function ConversationHead({
   const archived = Boolean(conversation?.archived_at)
   const reader = Boolean(conversation) && conversation?.role !== 'owner'
   const [sharing, setSharing] = useState(false)
+  const [sources, setSources] = useState(false)
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
@@ -229,6 +231,11 @@ export function ConversationHead({
                 {archived ? t('conversations.unarchive') : t('conversations.archive')}
               </MenuItem>
             )}
+            {conversation && !reader && (
+              <MenuItem icon="file" onSelect={() => setSources(true)}>
+                {t('conversations.cloudSources.open')}
+              </MenuItem>
+            )}
             {showBuild && buildHref && (
               <MenuLink icon="apps" href={buildHref}>
                 {t(resumeBuilder ? 'apps.builder.continue' : 'apps.builder.buildHere')}
@@ -243,6 +250,9 @@ export function ConversationHead({
         ) : null}
       </div>
       {error && <Notice tone="danger">{error}</Notice>}
+      {conversation && !reader && sources && (
+        <CloudSourcesDialog url={url} open={sources} onClose={() => setSources(false)} />
+      )}
       {conversation && !reader && sharing && (
         <ShareDialog
           workspace={workspace}

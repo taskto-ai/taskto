@@ -84,6 +84,11 @@ type scopedFileTools interface {
 	SearchFilesScope(context.Context, int64, int64, int64, string, string, string) (integrations.FileList, error)
 }
 
+type sourcedFileTools interface {
+	SearchFilesSourced(context.Context, int64, int64, int64, string, string, string) (integrations.SourcedFileList, error)
+	ReadFileSourced(context.Context, int64, int64, int64, string) (integrations.FileRead, error)
+}
+
 type BrowserTools interface {
 	Call(ctx context.Context, workspace, user, conversation int64, name string, args json.RawMessage) (any, error)
 }

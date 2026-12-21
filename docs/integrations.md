@@ -1948,6 +1948,29 @@ again, a separate act; it does not let anyone else read the conversation, which 
 while it holds this content; and a copy made before the upgrade, held from its first entry for want of
 a source to compare with, has the same choice, since its owner can read all of it.
 
+#### Provenance of what the agent read
+
+Every result of the agent's `search_files` and `read_file` tools, for Google Drive and for Microsoft
+files alike, carries where it came from: its `ref` (`drive:<integration>:<id>`, built from the id the
+provider returned), `source` (the integration's display name), `modifiedAt` (the file's modified time
+as the provider reported it, in UTC with milliseconds, or `null` when the provider reported none or
+something that isn't an RFC 3339 time: never a made-up value) and `retrievedAt` (when the server got
+the answer). The tool descriptions ask the agent to cite the ref and the source in an answer that uses
+the text.
+
+A conversation records which files its agent read with `read_file`: the ref, the source, the modified
+time and the retrieval time, never the file's name, text or link
+(`conversation_file_reads`, at most 1,000 per conversation, the oldest dropped). The server writes the
+rows in the same transaction that marks the conversation as holding owner-only content, after the
+provider answered, so a read that is refused (by the source, because someone else can read the
+conversation, or because the mark can't be written) records nothing and returns no text; a read that
+can't be recorded is refused. A search records nothing, and a read with no conversation (an access
+token's `/mcp` call) carries the same fields and records nothing. The agent has no tool that writes the
+list. Only the conversation's owner reads it, through
+[`GET …/conversations/{conversation}/file-reads`](api.md#get-apiworkspacesworkspaceconversationsconversationfile-reads)
+and the conversation's **Cloud sources** menu item; the rows go with the conversation (its deletion, the
+trash expiry, the account purge and the workspace purge, through the conversation's cascade).
+
 The Files pane creates a new conversation and sends the file reference in separate
 requests. If you leave the workspace after creation, the empty conversation can
 still appear in your conversation list.

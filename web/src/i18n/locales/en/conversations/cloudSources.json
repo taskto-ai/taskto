@@ -1,0 +1,14 @@
+{
+  "conversations": {
+    "cloudSources": {
+      "open": "Cloud sources",
+      "title": "Cloud files this conversation read",
+      "description": "Only you see this list. It names each file by its reference and source, never its text.",
+      "empty": "The agent hasn't read a cloud file in this conversation.",
+      "label": "Cloud files read",
+      "modified": "Modified {when}",
+      "modifiedUnknown": "Modified time not reported",
+      "retrieved": "Read {when}"
+    }
+  }
+}

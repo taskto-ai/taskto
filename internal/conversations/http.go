@@ -57,6 +57,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("POST "+base+"/{conversation}/children/answer", member(s.handleChildQuestion("answer")))
 	mux.Handle("POST "+base+"/{conversation}/children/stop", member(s.handleChildQuestion("stop")))
 	mux.Handle("GET "+base+"/{conversation}/children", member(s.handleChildren))
+	mux.Handle("GET "+base+"/{conversation}/file-reads", member(s.handleFileReads))
 	mux.Handle("GET "+base+"/{conversation}/messages", member(s.handleMessages))
 	mux.Handle("GET "+base+"/{conversation}/submissions/{submission}/reply", member(s.handleSubmissionReply))
 	mux.Handle("GET "+base+"/{conversation}/model", member(s.handleModel))

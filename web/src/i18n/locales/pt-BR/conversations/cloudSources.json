@@ -1,0 +1,14 @@
+{
+  "conversations": {
+    "cloudSources": {
+      "open": "Fontes na nuvem",
+      "title": "Arquivos na nuvem que esta conversa leu",
+      "description": "Só você vê esta lista. Ela identifica cada arquivo pela referência e pela fonte, nunca pelo texto.",
+      "empty": "O agente ainda não leu nenhum arquivo na nuvem nesta conversa.",
+      "label": "Arquivos na nuvem lidos",
+      "modified": "Modificado em {when}",
+      "modifiedUnknown": "Data de modificação não informada",
+      "retrieved": "Lido em {when}"
+    }
+  }
+}

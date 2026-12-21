@@ -3327,7 +3327,7 @@
   },
   {
     "name": "search_files",
-    "description": "Search the caller’s connected files. File references are drive:<integration>:<id>. An optional provider-specific scope selects a search container; for Microsoft files use a configured library folder ID. Pass next as page with the same query and scope.",
+    "description": "Search the caller’s connected files. File references are drive:<integration>:<id>. Each item carries its ref, the source’s name, modifiedAt as the provider reported it (null when it reported none) and retrievedAt. An optional provider-specific scope selects a search container; for Microsoft files use a configured library folder ID. Pass next as page with the same query and scope.",
     "read_only": true,
     "class": "external",
     "input_schema": {
@@ -3356,7 +3356,7 @@
   },
   {
     "name": "read_file",
-    "description": "Read text from a file reference returned by search_files.",
+    "description": "Read text from a file reference returned by search_files. The result carries the ref, the source’s name, modifiedAt (null when the provider reported none) and retrievedAt: cite the ref and the source in an answer that uses the text.",
     "read_only": true,
     "class": "external",
     "input_schema": {
