@@ -27,13 +27,14 @@ import {
   openInTab,
   openTab,
   resize,
+  shownGroup,
   splitGroup,
   tabCount,
 } from './layout'
 import { useDeskMoves } from './moves'
 import { NarrowDesk } from './NarrowDesk'
 import { setBesideHandler, setTabHandler } from './open'
-import { DeskPages, Pane, shownTab, type Titles, tabTitle } from './Pane'
+import { DeskPages, newPanels, Pane, type PanelRegistry, shownTab, type Titles, tabTitle } from './Pane'
 import { usePaneView } from './paneView'
 import { Resizer } from './Resizer'
 import { SELECTED_TAB } from './TabStrip'
@@ -101,7 +102,11 @@ function DeskView({
   useDeskItems(workspace.id, desk, layout, ready && !!name)
   const box = useRef<HTMLDivElement>(null)
   const [barMenu, setBarMenu] = useState<HTMLElement | null>(null)
-  const panels = useRef(new Map<string, HTMLElement>())
+  const [registry] = useState(newPanels)
+  const panels = useRef<PanelRegistry>(registry)
+  const parking = useCallback((el: HTMLElement | null) => {
+    panels.current.parking = el
+  }, [])
   const focusedBar = useRef<string | null>(null)
   useLayoutEffect(() => {
     const key = focusedBar.current
@@ -266,21 +271,41 @@ function DeskView({
   }
   if (!layout.root) return null
   const switcher = { workspace: workspace.id, desk, name, copy, rename, choose }
-  if (narrow) {
-    return (
-      <NarrowDesk
-        layout={layout}
+  const pages = (
+    <>
+      <DeskPages
+        groups={narrow ? [shownGroup(layout)] : groupsOf(layout)}
+        visibleGroups={narrow ? [shownGroup(layout)] : groupsOf(view.visible)}
         me={me}
         workspace={workspace}
-        titles={titles}
+        desk={desk}
+        focus={layout.focus}
         setTitle={setTitle}
         change={change}
         failed={failed}
-        barSlot={barSlot}
-        switcher={switcher}
-        desksOpen={desksOpen}
-        onDesksClose={onDesksClose}
+        panels={panels}
+        narrow={narrow}
       />
+      <div ref={parking} hidden />
+    </>
+  )
+  if (narrow) {
+    return (
+      <>
+        <NarrowDesk
+          layout={layout}
+          me={me}
+          workspace={workspace}
+          titles={titles}
+          change={change}
+          barSlot={barSlot}
+          switcher={switcher}
+          desksOpen={desksOpen}
+          onDesksClose={onDesksClose}
+          panels={panels}
+        />
+        {pages}
+      </>
     )
   }
   const grid = gridOf(view.visible)
@@ -384,37 +409,28 @@ function DeskView({
     </div>
   )
   return (
-    <div className="desk-root">
-      <DeskControls {...switcher} target={chrome ? barMenu : deskSlot} tabs={chrome ? undefined : tabActions} />
-      {chrome && (
-        <div className="desk-bar">
-          <span ref={setBarMenu} className="desk-bar-menu" />
-          {taught && <DeskTip user={me.user.id} onDismiss={(hadFocus) => hadFocus && focusShownTab()} />}
-        </div>
-      )}
-      <div className="desk-work">
-        {board}
-        {collapsed && (
-          <div className="desk-collapsed">
-            <Button variant="ghost" icon="chevron-updown" onClick={() => view.act(collapsed.group, 'restore')}>
-              {t('desk.expandPane', { title: tabTitle(t, titles, collapsed.active, shownTab(collapsed).path) })}
-            </Button>
+    <>
+      <div className="desk-root">
+        <DeskControls {...switcher} target={chrome ? barMenu : deskSlot} tabs={chrome ? undefined : tabActions} />
+        {chrome && (
+          <div className="desk-bar">
+            <span ref={setBarMenu} className="desk-bar-menu" />
+            {taught && <DeskTip user={me.user.id} onDismiss={(hadFocus) => hadFocus && focusShownTab()} />}
           </div>
         )}
+        <div className="desk-work">
+          {board}
+          {collapsed && (
+            <div className="desk-collapsed">
+              <Button variant="ghost" icon="chevron-updown" onClick={() => view.act(collapsed.group, 'restore')}>
+                {t('desk.expandPane', { title: tabTitle(t, titles, collapsed.active, shownTab(collapsed).path) })}
+              </Button>
+            </div>
+          )}
+        </div>
       </div>
-      <DeskPages
-        groups={groups}
-        visibleGroups={groupsOf(view.visible)}
-        me={me}
-        workspace={workspace}
-        desk={desk}
-        focus={layout.focus}
-        setTitle={setTitle}
-        change={change}
-        failed={failed}
-        panels={panels}
-      />
-    </div>
+      {pages}
+    </>
   )
 }
 

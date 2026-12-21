@@ -936,7 +936,10 @@ On a wide screen (over 56.25rem) the shell's main area is a desk (`web/src/desk/
 panes side by side, each with a row of tabs, each tab any page of the app. Tablet and phone draw
 one page at a time (see "Phone and tablet" below); a screen that crosses the breakpoint asks every
 page's leave guard before the shell changes between the two, and keeps what it shows while a page
-holds unsaved work; the change is made, without asking again, as soon as no page holds any. The layout is the person's own, saved per workspace through
+holds unsaved work; the change is made, without asking again, as soon as no page holds any. The shown
+page is never remounted by the change: a page is drawn once into a host element of its own (`HeldPage` in `desk/Pane.tsx`), which the wide desk's pane
+and the narrow desk's panel both take as their slot, parking it in between (`usePanelSlot`, with `moveBefore` where the browser has it, so an open dialog, a typed
+draft and the focus stay), so a dialog open at 901 px is the same dialog at 899 px and back; the wide desk's other panes' pages are the ones that leave. The layout is the person's own, saved per workspace through
 the desks API ([api.md](api.md#desks)), so it comes back on reload and on another computer.
 
 - **The tree.** `layout.ts` holds the layout (a split of `row`s and `column`s, whose rows follow

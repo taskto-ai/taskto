@@ -14,15 +14,24 @@ import { ptBR } from '../test/locales'
 import { resetToasts } from '../ui/Toast'
 import { SAVE_DELAY_MS } from './useDesk'
 
-const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null }))
+const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null, mounts: {} as Record<string, number> }))
 
 vi.mock('../shell/SectionPage', async () => {
   const { useBeforeLeave } = await import('../router')
+  const { useEffect } = await import('react')
   return {
     Loading: () => null,
     SectionPage: ({ route }: { route: { section: string } }) => {
       useBeforeLeave(guards.ask)
-      return <div data-testid="page">{route.section}</div>
+      useEffect(() => {
+        guards.mounts[route.section] = (guards.mounts[route.section] ?? 0) + 1
+      }, [route.section])
+      return (
+        <div data-testid="page">
+          {route.section}
+          <input aria-label={`draft ${route.section}`} />
+        </div>
+      )
     },
   }
 })
@@ -123,6 +132,7 @@ async function wait(ms: number) {
 
 beforeEach(() => {
   guards.ask = null
+  guards.mounts = {}
   beginSession(1)
   localStorage.clear()
   resetToasts()
@@ -515,4 +525,21 @@ test('crossing the breakpoint keeps the desk, and a wide screen finds the panes 
   )
   expect(calls.filter((c) => c.method === 'GET' && c.path.endsWith('/desks/main'))).toHaveLength(1)
   expect(screen.getByRole('tab', { name: 'Boards', selected: true })).toBeTruthy()
+})
+
+test('crossing the breakpoint both ways keeps the focused page mounted with what was typed in it', async () => {
+  const resize = stubScreen()
+  await mount(two)
+  const draft = () => screen.getByRole('textbox', { name: 'draft conversations' }) as HTMLInputElement
+  fireEvent.change(draft(), { target: { value: 'half a sentence' } })
+  const input = draft()
+  const crossings = [{ wide: true }, { wide: false }, { wide: true }, { wide: false }]
+  for (const next of crossings) {
+    resize(next)
+    await act(async () => {})
+    expect(draft()).toBe(input)
+    expect(draft().value).toBe('half a sentence')
+    expect(input.isConnected).toBe(true)
+    expect(guards.mounts.conversations).toBe(1)
+  }
 })

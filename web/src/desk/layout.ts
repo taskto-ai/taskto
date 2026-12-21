@@ -39,6 +39,11 @@ export function groupsOf(l: Layout): GroupNode[] {
   return l.root ? walk(l.root) : []
 }
 
+export function shownGroup(l: Layout): GroupNode {
+  const groups = groupsOf(l)
+  return groups.find((g) => g.group === l.focus) ?? groups[0]
+}
+
 export function tabCount(l: Layout): number {
   return groupsOf(l).reduce((sum, g) => sum + g.tabs.length, 0)
 }
