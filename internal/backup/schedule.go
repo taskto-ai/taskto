@@ -102,7 +102,7 @@ func later(a, b time.Time) time.Time {
 
 type Runner interface {
 	Check(ctx context.Context) error
-	Backup(ctx context.Context) (string, error)
+	Backup(ctx context.Context) (Saved, error)
 }
 
 var ErrBusy = errors.New("another scheduled backup of this data directory is running")
@@ -258,13 +258,14 @@ func (s *Scheduler) Attempt(ctx context.Context) (Status, error) {
 	}
 	s.log().Info("backup: starting")
 
-	id, err := s.run(ctx)
+	res, err := s.run(ctx)
 	end := s.clock()
 	st.ReportedAt = end
 	if err == nil {
-		st.LastSuccess, st.LastSnapshot = end, id
+		st.LastSuccess, st.LastSnapshot = end, res.SnapshotID
+		st.LastDurationSeconds, st.LastBytes, st.LastAddedBytes = res.DurationSeconds, res.Bytes, res.AddedBytes
 		st.Night, st.Failures = time.Time{}, 0
-		s.log().Info("backup: saved", "snapshot", id)
+		s.log().Info("backup: saved", "snapshot", res.SnapshotID)
 	} else {
 		if night := s.Schedule.night(start); !st.Night.Equal(night) {
 			st.Night, st.Failures = night, 0
@@ -284,7 +285,7 @@ func (s *Scheduler) Attempt(ctx context.Context) (Status, error) {
 	return st, err
 }
 
-func (s *Scheduler) run(ctx context.Context) (string, error) {
+func (s *Scheduler) run(ctx context.Context) (Saved, error) {
 	cctx, cancel := context.WithTimeout(ctx, s.Schedule.CheckTimeout)
 	err := s.Runner.Check(cctx)
 	timedOut := errors.Is(cctx.Err(), context.DeadlineExceeded)
@@ -292,22 +293,22 @@ func (s *Scheduler) run(ctx context.Context) (string, error) {
 	switch {
 	case err == nil:
 	case timedOut:
-		return "", fmt.Errorf("the repository didn't answer within %s, so nothing was backed up: %w", s.Schedule.CheckTimeout, err)
+		return Saved{}, fmt.Errorf("the repository didn't answer within %s, so nothing was backed up: %w", s.Schedule.CheckTimeout, err)
 	default:
-		return "", fmt.Errorf("the repository didn't answer, so nothing was backed up: %w", err)
+		return Saved{}, fmt.Errorf("the repository didn't answer, so nothing was backed up: %w", err)
 	}
 	bctx, cancel := context.WithTimeout(ctx, s.Schedule.Timeout)
 	defer cancel()
-	id, err := s.Runner.Backup(bctx)
+	res, err := s.Runner.Backup(bctx)
 	switch {
 	case err == nil:
-		return id, nil
+		return res, nil
 	case ctx.Err() != nil:
-		return "", fmt.Errorf("stopped before the backup finished: %w", err)
+		return Saved{}, fmt.Errorf("stopped before the backup finished: %w", err)
 	case errors.Is(bctx.Err(), context.DeadlineExceeded):
-		return "", fmt.Errorf("the backup took longer than %s: %w", s.Schedule.Timeout, err)
+		return Saved{}, fmt.Errorf("the backup took longer than %s: %w", s.Schedule.Timeout, err)
 	}
-	return "", err
+	return Saved{}, err
 }
 
 var userinfo = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^/\s@]*@`)

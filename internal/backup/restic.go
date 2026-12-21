@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,21 +34,61 @@ func (r Restic) Check(ctx context.Context) error {
 	return r.run(ctx, nil, "cat", "config")
 }
 
-func (r Restic) Backup(ctx context.Context) (string, error) {
-	var id string
+type Saved struct {
+	SnapshotID      string
+	DurationSeconds *float64
+	Bytes           *int64
+	AddedBytes      *int64
+}
+
+const maxExactNumber = 1<<53 - 1
+
+func exactBytes(raw json.RawMessage) *int64 {
+	n, err := strconv.ParseInt(string(raw), 10, 64)
+	if err != nil || n < 0 || n > maxExactNumber {
+		return nil
+	}
+	return &n
+}
+
+func seconds(raw json.RawMessage) *float64 {
+	n, err := strconv.ParseFloat(string(raw), 64)
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
+		return nil
+	}
+	return &n
+}
+
+func parseSummary(line []byte) (Saved, bool) {
+	var m struct {
+		MessageType    string          `json:"message_type"`
+		SnapshotID     string          `json:"snapshot_id"`
+		TotalDuration  json.RawMessage `json:"total_duration"`
+		BytesProcessed json.RawMessage `json:"total_bytes_processed"`
+		DataAdded      json.RawMessage `json:"data_added"`
+	}
+	if json.Unmarshal(line, &m) != nil || m.MessageType != "summary" {
+		return Saved{}, false
+	}
+	return Saved{
+		SnapshotID:      m.SnapshotID,
+		DurationSeconds: seconds(m.TotalDuration),
+		Bytes:           exactBytes(m.BytesProcessed),
+		AddedBytes:      exactBytes(m.DataAdded),
+	}, true
+}
+
+func (r Restic) Backup(ctx context.Context) (Saved, error) {
+	var res Saved
 	err := r.run(ctx, func(line []byte) {
-		var m struct {
-			MessageType string `json:"message_type"`
-			SnapshotID  string `json:"snapshot_id"`
-		}
-		if json.Unmarshal(line, &m) == nil && m.MessageType == "summary" {
-			id = m.SnapshotID
+		if parsed, ok := parseSummary(line); ok {
+			res = parsed
 		}
 	}, BackupArgs(r.Taskto, r.DataDir)...)
-	if err == nil && id == "" {
+	if err == nil && res.SnapshotID == "" {
 		err = errors.New("restic backup: no snapshot in its summary")
 	}
-	return id, err
+	return res, err
 }
 
 const waitDelay = 30 * time.Second

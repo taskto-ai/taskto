@@ -30,11 +30,16 @@ type Status struct {
 
 	LastSuccess  time.Time `json:"last_success,omitzero"`
 	LastSnapshot string    `json:"last_snapshot,omitempty"`
-	LastAttempt  time.Time `json:"last_attempt,omitzero"`
-	LastError    string    `json:"last_error,omitempty"`
-	LastErrorAt  time.Time `json:"last_error_at,omitzero"`
-	Night        time.Time `json:"night,omitzero"`
-	Failures     int       `json:"failures,omitempty"`
+
+	LastDurationSeconds *float64 `json:"last_duration_seconds,omitempty"`
+	LastBytes           *int64   `json:"last_bytes,omitempty"`
+	LastAddedBytes      *int64   `json:"last_added_bytes,omitempty"`
+
+	LastAttempt time.Time `json:"last_attempt,omitzero"`
+	LastError   string    `json:"last_error,omitempty"`
+	LastErrorAt time.Time `json:"last_error_at,omitzero"`
+	Night       time.Time `json:"night,omitzero"`
+	Failures    int       `json:"failures,omitempty"`
 
 	NextAttempt time.Time `json:"next_attempt,omitzero"`
 	DueBy       time.Time `json:"due_by,omitzero"`
