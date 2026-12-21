@@ -71,44 +71,49 @@ func spacesJSON(t testing.TB, spaces ...access.Space) string {
 }
 
 func BenchmarkNearest(b *testing.B) {
-	for _, n := range []int{20_000, 100_000, 200_000} {
-		w := newWorld(b)
-		account := w.setModel()
-		key := Embeddings{Account: account, Model: fakeModel}.key()
-		w.fillVectors(w.team, key, n, 4, benchDims, 1)
-		in := spacesJSON(b, w.team)
-		q := randomVector(rand.New(rand.NewPCG(2, 2)), benchDims)
-		idx := w.e.idx
-		name := fmt.Sprintf("%dk", n/1000)
-		b.Run("brute/"+name, func(b *testing.B) {
-			for b.Loop() {
-				found, err := idx.nearestBrute(ctx, in, w.rank(key), q)
-				if err != nil {
-					b.Fatal(err)
-				}
-				rank(found, hybridDepth)
-			}
-		})
-		b.Run("cached/"+name, func(b *testing.B) {
-			if _, err := idx.nearest(ctx, w.ws, in, w.rank(key), q, hybridDepth); err != nil {
-				b.Fatal(err)
-			}
-			for b.Loop() {
-				if _, err := idx.nearest(ctx, w.ws, in, w.rank(key), q, hybridDepth); err != nil {
-					b.Fatal(err)
-				}
-			}
-		})
-		b.Run("reload/"+name, func(b *testing.B) {
-			for b.Loop() {
-				idx.vectors.changedSpace(w.team.ID)
-				if _, err := idx.nearest(ctx, w.ws, in, w.rank(key), q, hybridDepth); err != nil {
-					b.Fatal(err)
-				}
-			}
-		})
-		if used := idx.vectors.used; used > 0 {
-			b.Logf("%s: the cache holds %d MiB", name, used>>20)
+	for _, r := range ladder {
+		if r.skipped(b, "passages") {
+			continue
 		}
+		b.Run("passages="+r.name, func(b *testing.B) {
+			w := newWorld(b)
+			account := w.setModel()
+			key := Embeddings{Account: account, Model: fakeModel}.key()
+			w.fillVectors(w.team, key, r.n, 4, benchDims, 1)
+			in := spacesJSON(b, w.team)
+			q := randomVector(rand.New(rand.NewPCG(2, 2)), benchDims)
+			idx := w.e.idx
+			b.Run("brute", func(b *testing.B) {
+				for b.Loop() {
+					found, err := idx.nearestBrute(b.Context(), in, w.rank(key), q)
+					if err != nil {
+						b.Fatal(err)
+					}
+					rank(found, hybridDepth)
+				}
+				benchLeaves.Add(1)
+			})
+			b.Run("cached", func(b *testing.B) {
+				if _, err := idx.nearest(b.Context(), w.ws, in, w.rank(key), q, hybridDepth); err != nil {
+					b.Fatal(err)
+				}
+				for b.Loop() {
+					if _, err := idx.nearest(b.Context(), w.ws, in, w.rank(key), q, hybridDepth); err != nil {
+						b.Fatal(err)
+					}
+				}
+				benchLeaves.Add(1)
+			})
+			b.Run("reload", func(b *testing.B) {
+				for b.Loop() {
+					idx.vectors.changedSpace(w.team.ID)
+					if _, err := idx.nearest(b.Context(), w.ws, in, w.rank(key), q, hybridDepth); err != nil {
+						b.Fatal(err)
+					}
+				}
+				b.ReportMetric(float64(idx.vectors.used>>20), "cache-MiB")
+				benchLeaves.Add(1)
+			})
+		})
 	}
 }

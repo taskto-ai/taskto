@@ -318,6 +318,8 @@ var schemas = map[string]map[string]kind{
 	UsageBudgetChanged:  {"workspace_default": boolean, "currency": currencyCode, "cleared": boolean, "unlimited": boolean},
 	UsageInvoiceChanged: {"month": invoiceMonth, "currency": currencyCode, "cleared": boolean},
 
+	AdoptionSettingsChanged: {"min_group_size": number, "minutes_per_turn_set": boolean},
+
 	LegalHoldPlaced:   {"kind": legalHoldKinds},
 	LegalHoldReleased: {"kind": legalHoldKinds, "audit_events": number, "deleted_records": number, "history_rows": number},
 
