@@ -3243,6 +3243,7 @@ export type StarterpacksItem = {
   starts_disabled?: boolean
   template?: string
   template_version?: number
+  app?: AppTemplate
   state: string
   reason?: string
   selected: boolean

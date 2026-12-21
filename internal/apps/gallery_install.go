@@ -60,7 +60,7 @@ func (s *Service) installGallery(ctx context.Context, sp access.Space, a Actor, 
 	if err != nil {
 		return App{}, err
 	}
-	return s.installTemplate(ctx, sp, a, t, in, &file)
+	return s.installTemplate(ctx, sp, a, t, in, &file, nil)
 }
 
 func (s *Service) handleGalleryInstall(w http.ResponseWriter, r *http.Request) {

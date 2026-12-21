@@ -66,6 +66,7 @@ const MAP: readonly [Area, string, string][] = [
   ['admin', 'storage', 'settings.groups.features'],
   ['admin', 'agent-policy', 'settings.groups.features'],
   ['admin', 'agent-activity', 'settings.groups.features'],
+  ['admin', 'adoption', 'settings.groups.features'],
   ['admin', 'integrations', 'settings.groups.integrations'],
   ['admin', 'integration-approvals', 'settings.groups.integrations'],
   ['admin', 'integration-events', 'settings.groups.integrations'],

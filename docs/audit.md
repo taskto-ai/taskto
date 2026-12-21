@@ -417,6 +417,17 @@ for how long a period, never at whom or at what. The view is a `POST` for that r
 other events these follow the workspace's audit retention ([Retention](#retention)), so a shorter window or server
 retention also removes them: the log shows who looked only for as long as it keeps its events.
 
+An admin's open of the [adoption report](adoption.md) is an `adoption_report_viewed` event, by the same rule: the
+number of days of the range, never a date, a figure or a group, recorded in a write transaction of its own before the
+reply is sent, and none for a refused request. The two views are recorded for the same reason, so the log shows that an
+admin looked at what the workspace's agents did, and for how long a period. They differ in what they read: the activity
+view names each member, and the adoption report names no one. An event cannot say at whom an admin looked, because the
+adoption report has no such person and the activity event leaves the member out on purpose.
+
+What stays unrecorded is the reading of the audit log itself (see [Reading the log](#reading-the-log)) and the reading of
+the adoption settings, which are recorded when they change (`adoption_settings_changed`) and not when they are read.
+Only the two views of agent use above are recorded on a read, because they are the ones that report on what members did.
+
 ## Retention
 
 Events older than the retention are deleted by a sweep that runs when the server starts and

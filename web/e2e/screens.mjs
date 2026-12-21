@@ -281,6 +281,7 @@ export const SETTINGS_HEADINGS = {
   'admin/storage': 'This workspace’s storage',
   'admin/agent-policy': 'Agent policy',
   'admin/agent-activity': 'Agent activity',
+  'admin/adoption': 'Adoption',
   'admin/integrations': 'Outside services',
   'admin/integration-approvals': 'App requests',
   'admin/integration-events': 'Service activity',
@@ -662,6 +663,115 @@ export const SCREENS = [
     },
     ready: (s) => [heading(s, 'Capacity'), text(s, 'The host report is old')],
   },
+  ...[
+    ['server-capacity-load', 'Load'],
+    ['server-capacity-recovery', 'Chats'],
+  ].map(([name, from]) => ({
+    name,
+    phase: 'seeded',
+    show: async (s) => {
+      await s.page.route('**/api/workspaces/*/capacity/load', async (route) => {
+        const now = new Date()
+        const classes = (success, serverError = 0) => ({
+          informational: 0,
+          success,
+          redirect: 0,
+          client_error: 0,
+          server_error: serverError,
+        })
+        const latency = (counts) =>
+          [5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, null].map((up_to_millis, i) => ({
+            up_to_millis,
+            count: counts[i] ?? 0,
+          }))
+        const queue = (pending, overdue, oldest) => ({
+          pending,
+          running: 0,
+          overdue,
+          oldest_due_seconds: oldest,
+          truncated: false,
+        })
+        await route.fulfill({
+          json: {
+            since: new Date(now.getTime() - 6 * 3600e3).toISOString(),
+            now: now.toISOString(),
+            in_flight: 4,
+            requests: 18240,
+            classes: classes(18200, 3),
+            routes: [
+              {
+                route: 'GET /api/me',
+                requests: 9000,
+                classes: classes(9000),
+                total_millis: 27000,
+                latency_millis: latency([6000, 2500, 400, 100]),
+              },
+              {
+                route: 'GET /api/workspaces/{workspace}/boards',
+                requests: 5240,
+                classes: classes(5237, 3),
+                total_millis: 262000,
+                latency_millis: latency([1000, 1500, 1500, 800, 300, 100, 40]),
+              },
+              {
+                route: 'POST /api/workspaces/{workspace}/conversations',
+                requests: 4000,
+                classes: classes(4000),
+                total_millis: 1200000,
+                latency_millis: latency([0, 0, 0, 200, 800, 1500, 1000, 400, 100]),
+              },
+              {
+                route: 'csrf',
+                requests: 12,
+                classes: { informational: 0, success: 0, redirect: 0, client_error: 12, server_error: 0 },
+                total_millis: 24,
+                latency_millis: latency([12]),
+              },
+              {
+                route: 'unmatched',
+                requests: 30,
+                classes: { informational: 0, success: 0, redirect: 0, client_error: 30, server_error: 0 },
+                total_millis: 60,
+                latency_millis: latency([30]),
+              },
+            ],
+            sqlite: { busy_returns: 2 },
+            gauges: {
+              queues: {
+                jobs: [
+                  { kind: 'card.due-reminder', pending: 12, running: 1, overdue: 4, oldest_due_seconds: 95 },
+                  { kind: 'directory.sync', pending: 1, running: 0, overdue: 0, oldest_due_seconds: 0 },
+                ],
+                jobs_truncated: false,
+                app_effects: queue(5, 0, 0),
+                integration_events: queue(7, 2, 600),
+                integration_messages: queue(0, 0, 0),
+              },
+              turns: { running: 3, queued: 1 },
+              cli_turns: null,
+              streams: { open: 9, topics: 4, refused: 6, max_per_person: 16 },
+              browsers: null,
+              backup: {
+                health: 'ok',
+                interval_seconds: 86400,
+                retry_window_seconds: 7200,
+                last_success_age_seconds: 21600,
+                due_in_seconds: 68400,
+                last_duration_seconds: 90.5,
+                last_bytes: 5242880,
+                last_added_bytes: 1048576,
+                worst_case_loss_seconds: 90090,
+              },
+              host: { samples: [] },
+            },
+          },
+        })
+      })
+      await s.go(s.path('server', 'capacity'))
+    },
+    ready: (s) => [heading(s, 'Capacity'), heading(s, 'Recovery'), text(s, 'Worst-case loss window')],
+    beforeCapture: (s) => heading(s, from).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' })),
+  })),
   {
     name: 'knowledge',
     phase: 'seeded',
