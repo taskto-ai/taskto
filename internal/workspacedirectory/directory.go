@@ -12,8 +12,10 @@ import (
 )
 
 type PendingDeletion struct {
-	State      string `json:"state"`
-	PurgeAfter string `json:"purge_after"`
+	State          string  `json:"state"`
+	PurgeAfter     string  `json:"purge_after"`
+	PurgeBlocked   *string `json:"purge_blocked"`
+	PurgeCheckedAt *string `json:"purge_checked_at"`
 }
 
 type Entry struct {
@@ -46,7 +48,7 @@ func (s *Service) List(ctx context.Context) (Directory, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT w.id, w.name, w.created_at, w.is_setup,
 		(SELECT count(*) FROM memberships m WHERE m.workspace_id = w.id),
 		(SELECT count(*) FROM spaces sp WHERE sp.workspace_id = w.id AND sp.kind = 'shared'),
-		d.state, d.purge_after
+		d.state, d.purge_after, d.purge_blocked, d.purge_checked_at
 		FROM workspaces w
 		LEFT JOIN workspace_deletions d ON d.workspace_id = w.id AND d.workspace_created_at = w.created_at
 			AND d.state IN ('requested', 'purging')
@@ -58,12 +60,18 @@ func (s *Service) List(ctx context.Context) (Directory, error) {
 	out := Directory{Workspaces: []Entry{}}
 	for rows.Next() {
 		var e Entry
-		var state, purgeAfter sql.NullString
-		if err := rows.Scan(&e.ID, &e.Name, &e.CreatedAt, &e.IsSetup, &e.Members, &e.SharedSpaces, &state, &purgeAfter); err != nil {
+		var state, purgeAfter, blocked, checked sql.NullString
+		if err := rows.Scan(&e.ID, &e.Name, &e.CreatedAt, &e.IsSetup, &e.Members, &e.SharedSpaces, &state, &purgeAfter, &blocked, &checked); err != nil {
 			return Directory{}, err
 		}
 		if state.Valid {
 			e.Deletion = &PendingDeletion{State: state.String, PurgeAfter: purgeAfter.String}
+			if blocked.Valid {
+				e.Deletion.PurgeBlocked = &blocked.String
+			}
+			if checked.Valid {
+				e.Deletion.PurgeCheckedAt = &checked.String
+			}
 		}
 		out.Workspaces = append(out.Workspaces, e)
 	}
