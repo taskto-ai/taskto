@@ -82,7 +82,7 @@ linters:
         linters: [gosec]
         text: 'G702'
         source: 'cmd := exec\.Command\(exe, "sleeper", pidFile\)'
-      - path: '^internal/nodejobs/(cgroup_linux|engine|files|lock_unix|output|supervise)\.go$'
+      - path: '^internal/nodejobs/(cgroup_linux|engine|files|lock_unix|output|replace_other|replace_windows|supervise)\.go$'
         linters: [gosec]
         text: 'G304|G703'
       - path: '^internal/nodejobs/proc_windows\.go$'
