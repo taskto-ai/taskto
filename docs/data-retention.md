@@ -8,7 +8,9 @@ the [deleted records of apps](install.md#deleted-records-of-apps) and the [backu
 are described where they are made; this page is the one list of all of them.
 
 This page states what the code does and says "unverified" where a claim could not be checked in code.
-It is not a statement of compliance with any law, and the windows are the defaults of this version.
+It is not a statement of compliance with any law, and the windows are the defaults of this version. What to tell
+people, and the rest of the legal side of running an install, is the operator's
+([what the operator is responsible for](install.md#what-the-operator-is-responsible-for)).
 
 ## How to read the inventory
 

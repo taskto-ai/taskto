@@ -13,7 +13,8 @@ The report is a count of activity, not a measure of productivity, quality, effor
 nothing about any one person, and nothing in the product ranks or scores a person, a group or a team by it.
 Whether such reporting is allowed, and what an employer must tell its people, depends on the country and the
 workplace; this page states what the software does and makes no claim that using it satisfies any law or agreement
-([audit, notice and privacy guidance](install.md#privacy-and-account-deletion)).
+([audit, notice and privacy guidance](install.md#privacy-and-account-deletion)). That decision is the operator's
+([what the operator is responsible for](install.md#what-the-operator-is-responsible-for)).
 
 ## Who sees it
 

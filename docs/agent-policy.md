@@ -688,6 +688,9 @@ without `Coalescing`, which is what the tests and `server.New` without an `Activ
 once. The per-user rate limit of `internal/ratelimit` was not chosen, since it would drop counts, and an activity
 view that undercounts exactly when a client is hammering is the one that matters.
 
+What to tell members about this view, and whether anything more is needed where you operate, is the operator's to
+decide ([what the operator is responsible for](install.md#what-the-operator-is-responsible-for)).
+
 ## In the web app
 
 Workspace admin → Agent policy has two pages, both for the workspace's admins only (a member's address for either
