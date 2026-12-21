@@ -1705,6 +1705,13 @@ that worker: [privacy and account deletion](install.md#privacy-and-account-delet
 event says how many are waiting (`cleanups_pending`), and the server doesn't log the purge as complete
 until none is.
 
+**A legal hold doesn't stop the purge.** No step waits for one: the person's private spaces and
+conversations go, and their name and address are replaced in a held shared space's history, in
+comments' mentions and in the audit log, as anywhere else. The rewrite changes a held space's commit
+ids (the files' versions stay), so `account_purged` counts the held spaces it rewrote,
+`held_spaces_rewritten`, in each workspace that has one, a workspace the person had left included
+([data retention](data-retention.md#what-a-legal-hold-and-a-retention-window-reach)).
+
 A purge job is only a reminder to look: what decides when an account is purged is the request in
 force, read when the purge starts, and a job that runs before that request's deadline (left over from
 a request that was cancelled and made again) is moved to the deadline and deletes nothing. Each

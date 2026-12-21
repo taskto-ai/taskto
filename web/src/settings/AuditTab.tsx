@@ -282,6 +282,7 @@ export const AUDIT_DETAILS = [
   'folder',
   'freed_bytes',
   'from',
+  'held_spaces_rewritten',
   'integration_id',
   'kept',
   'kind',
