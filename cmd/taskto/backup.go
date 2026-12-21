@@ -13,11 +13,12 @@ import (
 
 	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/restoreverify"
 )
 
 const (
 	backupUsage  = "usage: taskto backup [-config file] [-data-dir dir] [-uncompressed] FILE|-"
-	restoreUsage = "usage: taskto restore [-config file] [-data-dir dir] FILE|-"
+	restoreUsage = "usage: taskto restore [-config file] [-data-dir dir] [-verify [-report FILE] [-sample N] [-require-sealed]] FILE|-"
 )
 
 func commandConfig(name, usage string, args []string, getenv func(string) string, stderr io.Writer, extra func(*flag.FlagSet)) (config.Config, string, error) {
@@ -166,21 +167,58 @@ func copyExclusive(dir *os.Root, src, dst string) (err error) {
 	return out.Sync()
 }
 
+type verifyFlags struct {
+	verify        bool
+	report        string
+	sample        int
+	requireSealed bool
+}
+
 func runRestore(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stderr io.Writer) error {
-	cfg, in, err := commandConfig("restore", restoreUsage, args, getenv, stderr, nil)
+	var vf verifyFlags
+	cfg, in, err := commandConfig("restore", restoreUsage, args, getenv, stderr, func(fs *flag.FlagSet) {
+		fs.BoolVar(&vf.verify, "verify", false, "check the restored data (integrity, row counts, a sample of spaces, sealed values) and time each step")
+		fs.StringVar(&vf.report, "report", "", "with -verify, write the JSON report to this new file instead of standard error")
+		fs.IntVar(&vf.sample, "sample", restoreverify.DefaultSample, "with -verify, how many spaces' repositories to check")
+		fs.BoolVar(&vf.requireSealed, "require-sealed", false, "with -verify, exit non-zero when a sealed value does not open with the restored server.key")
+	})
 	if err != nil {
 		return err
+	}
+	if !vf.verify && (vf.report != "" || vf.requireSealed || vf.sample != restoreverify.DefaultSample) {
+		return errors.New("-report, -sample and -require-sealed need -verify")
+	}
+	if vf.sample < 1 {
+		return errors.New("-sample wants at least 1")
+	}
+	var reportOut *os.File
+	if vf.report != "" {
+		if reportOut, err = createReport(vf.report, cfg.DataDir); err != nil {
+			return err
+		}
+		defer reportOut.Close()
 	}
 	r := stdin
 	if in != "-" {
 		f, err := os.Open(in)
 		if err != nil {
+			discardReport(reportOut)
 			return err
 		}
 		defer f.Close()
 		r = f
 	}
-	m, err := backup.Restore(ctx, r, cfg.DataDir)
+	var verifier *restoreverify.Verifier
+	var after backup.After
+	if vf.verify {
+		verifier = restoreverify.New(restoreverify.Options{Sample: vf.sample, RequireSealed: vf.requireSealed})
+		after = verifier.Hook()
+	}
+	m, err := backup.RestoreWith(ctx, r, cfg.DataDir, after)
+	var verifyErr error
+	if verifier != nil {
+		verifyErr = reportVerify(verifier, reportOut, stderr)
+	}
 	if err != nil {
 		return err
 	}
@@ -189,7 +227,98 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 	if m.Version != version {
 		fmt.Fprintf(stderr, "taskto restore: this binary is version %s; on start it brings an older database up to date, and refuses one from a newer version\n", version)
 	}
-	return nil
+	return verifyErr
+}
+
+func reportVerify(v *restoreverify.Verifier, reportOut *os.File, stderr io.Writer) error {
+	rep, ran := v.Report()
+	if !ran {
+		discardReport(reportOut)
+		return nil
+	}
+	for _, s := range rep.Steps {
+		fmt.Fprintf(stderr, "taskto restore: verify %s: %s (%d ms)\n", s.Code, s.Result, s.DurationMS)
+	}
+	if s, ok := rep.Step(restoreverify.CodeSealedValues); ok && s.Result == restoreverify.Unreadable {
+		fmt.Fprintln(stderr, "taskto restore: verify: some sealed values do not open with the restored server.key, so those provider keys, integration secrets and tokens are unreadable until they are set again or the matching server.key is put back")
+	}
+	if s, ok := rep.Step(restoreverify.CodeRowCounts); ok && s.Result == restoreverify.Skipped {
+		fmt.Fprintln(stderr, "taskto restore: verify: the row counts were not compared for every database, because this backup does not carry them")
+	}
+	var reportErr error
+	if reportOut == nil {
+		reportErr = rep.Write(stderr)
+	} else if err := rep.Write(reportOut); err != nil {
+		reportErr = fmt.Errorf("write the report: %w", err)
+	} else if err := reportOut.Sync(); err != nil {
+		reportErr = fmt.Errorf("write the report: %w", err)
+	}
+	if reportErr != nil {
+		fmt.Fprintf(stderr, "taskto restore: verify: %v\n", reportErr)
+	}
+	if !rep.OK {
+		return errors.Join(errors.New("the restored data did not pass the verification"), reportErr)
+	}
+	return reportErr
+}
+
+func discardReport(f *os.File) {
+	if f != nil {
+		_ = os.Remove(f.Name())
+	}
+}
+
+func createReport(file, dataDir string) (*os.File, error) {
+	abs, err := filepath.Abs(file)
+	if err != nil {
+		return nil, err
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(abs))
+	if err != nil {
+		return nil, fmt.Errorf("the report's directory: %w", err)
+	}
+	data, err := resolveExisting(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	target := filepath.Clean(filepath.Join(parent, filepath.Base(abs)))
+	if rel, err := filepath.Rel(data, target); err == nil && filepath.IsLocal(rel) {
+		return nil, fmt.Errorf("%s is inside the data directory: write the report somewhere else", file)
+	}
+	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return nil, fmt.Errorf("%s already exists", file)
+		}
+		return nil, fmt.Errorf("create the report: %w", err)
+	}
+	return f, nil
+}
+
+func resolveExisting(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	var rest []string
+	for cur := abs; ; {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			for i := len(rest) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, rest[i])
+			}
+			return resolved, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		next := filepath.Dir(cur)
+		if next == cur {
+			return abs, nil
+		}
+		rest = append(rest, filepath.Base(cur))
+		cur = next
+	}
 }
 
 func isTerminal(w io.Writer) bool {
