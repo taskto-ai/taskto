@@ -29,6 +29,7 @@ import { Select } from '../ui/Select'
 import { Table } from '../ui/Table'
 import { toast } from '../ui/Toast'
 import { DirectoryPanel } from './DirectoryPanel'
+import { OffboardingReport } from './OffboardingReport'
 import { Alert, CopyField, day, Loading, Section, SettingsTab, useAction } from './parts'
 import { ScimGroupsPanel } from './ScimGroups'
 import { ScimTokenPanel } from './ScimToken'
@@ -124,7 +125,12 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
   const askDisable = async (m: Member) => {
     const yes = await confirm({
       title: t('common.labelFor', { label: t('settings.members.disable'), name: m.name }),
-      body: t('settings.members.disableQuestion', { name: m.name }),
+      body: (
+        <>
+          <p className="ui-confirm-text">{t('settings.members.disableQuestion', { name: m.name })}</p>
+          <OffboardingReport workspace={workspace} member={m.id} action="disable" />
+        </>
+      ),
       confirmLabel: t('settings.members.disableConfirm'),
       tone: 'danger',
     })
@@ -151,7 +157,12 @@ export function MembersTab({ workspace, me, operator = false }: { workspace: num
   const askRemove = async (m: Member) => {
     const yes = await confirm({
       title: t('settings.members.removeQuestion', { name: m.name }),
-      body: t('settings.members.removeHelp', { name: m.name }),
+      body: (
+        <>
+          <p className="ui-confirm-text">{t('settings.members.removeHelp', { name: m.name })}</p>
+          <OffboardingReport workspace={workspace} member={m.id} action="remove" />
+        </>
+      ),
       confirmLabel: t('settings.members.removeConfirm'),
       tone: 'danger',
     })

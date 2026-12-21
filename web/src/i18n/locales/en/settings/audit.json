@@ -171,6 +171,7 @@
         "directory_disconnected": "Directory sync disconnected",
         "agent_policy_changed": "Agent policy changed",
         "agent_activity_viewed": "Agent activity opened",
+        "offboarding_report_viewed": "Offboarding report opened",
         "agent_tool_approval_answered": "Agent tool call answered",
         "starter_pack_applied": "Starter pack applied",
         "agent_policy_group_changed": "Group model list changed",

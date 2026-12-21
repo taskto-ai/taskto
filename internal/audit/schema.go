@@ -364,6 +364,7 @@ var schemas = map[string]map[string]kind{
 	},
 	AgentPolicyGroupChanged: {"models": number, "cleared": boolean},
 	AgentActivityViewed:     {"days": number},
+	OffboardingReportViewed: {},
 	AgentToolApprovalAnswered: {
 		"class":    oneOf("write", "destructive", "external", "browser", "computer"),
 		"tool":     matching("tool name", toolNameRe, 64),

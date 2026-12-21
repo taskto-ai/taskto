@@ -1,0 +1,36 @@
+@layer screens {
+  .offboarding {
+    display: grid;
+    gap: var(--space-2);
+    margin-block-start: var(--space-3);
+  }
+
+  .offboarding-title {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .offboarding-list {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .offboarding-item {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .offboarding-item-title {
+    font-weight: 500;
+  }
+
+  .offboarding-item-effect,
+  .offboarding-item-names {
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+}

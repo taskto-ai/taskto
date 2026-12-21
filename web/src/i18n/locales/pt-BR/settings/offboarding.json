@@ -1,0 +1,83 @@
+{
+  "settings": {
+    "offboarding": {
+      "heading": {
+        "remove": "O que para quando a pessoa é removida",
+        "disable": "O que muda enquanto a conta está desativada"
+      },
+      "nothing": "Nada desta pessoa neste espaço de trabalho roda sozinho ou está compartilhado com outras pessoas.",
+      "metadataOnly": "Somente nomes e contagens: nenhum prompt, conversa ou token é mostrado.",
+      "paused": "{name} (pausada)",
+      "personalSpace": "o espaço pessoal da pessoa",
+      "scheduleIn": "{app}: {schedule}, em {space}",
+      "unreadableSchedule": "Um app que você não pode abrir, em {space}",
+      "cliCount": "{cli}: {count}",
+      "items": {
+        "routines_one": "{count} rotina",
+        "routines_other": "{count} rotinas",
+        "routines_many": "{count} rotinas",
+        "appSchedules_one": "{count} agendamento de app executado pela pessoa",
+        "appSchedules_other": "{count} agendamentos de apps executados pela pessoa",
+        "appSchedules_many": "{count} agendamentos de apps executados pela pessoa",
+        "accessTokens_one": "{count} token de acesso",
+        "accessTokens_other": "{count} tokens de acesso",
+        "accessTokens_many": "{count} tokens de acesso",
+        "connections_one": "{count} conexão com uma integração",
+        "connections_other": "{count} conexões com integrações",
+        "connections_many": "{count} conexões com integrações",
+        "sharedByThem_one": "{count} conversa que a pessoa compartilha",
+        "sharedByThem_other": "{count} conversas que a pessoa compartilha",
+        "sharedByThem_many": "{count} conversas que a pessoa compartilha",
+        "sharedWithThem_one": "{count} conversa compartilhada com a pessoa",
+        "sharedWithThem_other": "{count} conversas compartilhadas com a pessoa",
+        "sharedWithThem_many": "{count} conversas compartilhadas com a pessoa",
+        "computers_one": "{count} computador pareado",
+        "computers_other": "{count} computadores pareados",
+        "computers_many": "{count} computadores pareados",
+        "reminders_one": "{count} lembrete",
+        "reminders_other": "{count} lembretes",
+        "reminders_many": "{count} lembretes",
+        "skills_one": "{count} habilidade pessoal",
+        "skills_other": "{count} habilidades pessoais",
+        "skills_many": "{count} habilidades pessoais",
+        "agentProfiles_one": "{count} agente pessoal",
+        "agentProfiles_other": "{count} agentes pessoais",
+        "agentProfiles_many": "{count} agentes pessoais",
+        "cliAccounts_one": "{count} conta de agente de programação",
+        "cliAccounts_other": "{count} contas de agentes de programação",
+        "cliAccounts_many": "{count} contas de agentes de programação",
+        "providerAccounts_one": "{count} serviço de IA pessoal",
+        "providerAccounts_other": "{count} serviços de IA pessoais",
+        "providerAccounts_many": "{count} serviços de IA pessoais"
+      },
+      "remove": {
+        "routines": "Excluídas com as execuções. Ninguém assume essas rotinas.",
+        "appSchedules": "Deixam de rodar. Voltam quando outra pessoa publica o app, e passam a rodar como essa pessoa.",
+        "accessTokens": "Excluídos, inclusive os tokens de assistentes ({assistants}).",
+        "connections": "Removidas: os agentes da pessoa não acessam mais esses serviços.",
+        "sharedByThem": "As pessoas com quem foram compartilhadas ({readers}) não podem mais abri-las.",
+        "sharedWithThem": "A pessoa sai dessas conversas.",
+        "computers": "Deixam de funcionar neste espaço de trabalho.",
+        "reminders": "Cancelados.",
+        "skills": "Excluídas.",
+        "agentProfiles": "Excluídos.",
+        "cliAccounts": "Continuam na conta da pessoa e não são mais usadas aqui.",
+        "providerAccounts": "Continuam na conta da pessoa e não são mais usados aqui."
+      },
+      "disable": {
+        "routines": "Ficam esperando. Uma execução pendente roda uma vez quando a conta é ativada de novo.",
+        "appSchedules": "Ficam esperando e voltam a rodar quando a conta é ativada.",
+        "accessTokens": "Recusados enquanto a conta está desativada, e mantidos.",
+        "connections": "Mantidas, e sem uso enquanto a conta está desativada.",
+        "sharedByThem": "As pessoas com quem foram compartilhadas ({readers}) não podem abri-las enquanto a conta está desativada.",
+        "sharedWithThem": "A pessoa não pode abri-las enquanto a conta está desativada.",
+        "computers": "Todos os computadores da pessoa ficam desconectados até a conta ser ativada de novo, em todos os espaços de trabalho.",
+        "reminders": "Ficam esperando até a conta ser ativada de novo.",
+        "skills": "Mantidas.",
+        "agentProfiles": "Mantidos.",
+        "cliAccounts": "Recusadas em todos os espaços de trabalho, e mantidas.",
+        "providerAccounts": "Sem uso em todos os espaços de trabalho, e mantidos."
+      }
+    }
+  }
+}

@@ -26,6 +26,7 @@ import invoicesMessages from './invoices.json'
 import keysMessages from './keys.json'
 import legalHoldsMessages from './legalHolds.json'
 import membersMessages from './members.json'
+import offboardingMessages from './offboarding.json'
 import organizationMessages from './organization.json'
 import passwordMessages from './password.json'
 import pricesMessages from './prices.json'
@@ -77,6 +78,7 @@ export default merge(
   keysMessages,
   legalHoldsMessages,
   membersMessages,
+  offboardingMessages,
   organizationMessages,
   passwordMessages,
   pricesMessages,

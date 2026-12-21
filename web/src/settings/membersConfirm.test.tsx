@@ -71,7 +71,7 @@ test.each([
   expect(within(dialog).getByText(consequence)).toBeTruthy()
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
-  expect(calls.filter((c) => c.method === method)).toHaveLength(0)
+  expect(calls.filter((c) => c.method === method && !c.path.endsWith('/offboarding/view'))).toHaveLength(0)
 })
 
 test('confirming a role change keeps keyboard focus on the role selector while the request runs and after', async () => {

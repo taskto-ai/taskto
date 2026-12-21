@@ -172,6 +172,7 @@
         "directory_disconnected": "Sincronização do diretório desconectada",
         "agent_policy_changed": "Política de agentes alterada",
         "agent_activity_viewed": "Atividade dos agentes aberta",
+        "offboarding_report_viewed": "Relatório de saída de membro aberto",
         "agent_tool_approval_answered": "Chamada de ferramenta do agente respondida",
         "starter_pack_applied": "Pacote inicial aplicado",
         "agent_policy_group_changed": "Lista de modelos do grupo alterada",

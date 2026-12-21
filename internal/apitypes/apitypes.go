@@ -34,6 +34,7 @@ import (
 	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/offboarding"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/recordstore"
@@ -258,6 +259,7 @@ func Roots() []Root {
 		root[agentpolicy.GroupList]("AgentPolicyGroups"),
 		root[agentpolicy.GroupModels]("AgentPolicyGroup"),
 		root[agentactivity.Report]("AgentActivity"),
+		root[offboarding.Report]("OffboardingReport"),
 		root[desk.NewDesk]("NewDesk"),
 		root[desk.DeskRename]("DeskRename"),
 		root[desk.DeskOrder]("DeskOrder"),

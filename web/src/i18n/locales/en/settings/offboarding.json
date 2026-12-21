@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "offboarding": {
+      "heading": {
+        "remove": "What stops when they are removed",
+        "disable": "What changes while the account is off"
+      },
+      "nothing": "Nothing of theirs in this workspace runs on its own or is shared with others.",
+      "metadataOnly": "Names and counts only: no prompt, conversation or token is shown.",
+      "paused": "{name} (paused)",
+      "personalSpace": "their personal space",
+      "scheduleIn": "{app}: {schedule}, in {space}",
+      "unreadableSchedule": "An app you can’t open, in {space}",
+      "cliCount": "{cli}: {count}",
+      "items": {
+        "routines_one": "{count} routine",
+        "routines_other": "{count} routines",
+        "appSchedules_one": "{count} app schedule they run",
+        "appSchedules_other": "{count} app schedules they run",
+        "accessTokens_one": "{count} access token",
+        "accessTokens_other": "{count} access tokens",
+        "connections_one": "{count} connection to an integration",
+        "connections_other": "{count} connections to integrations",
+        "sharedByThem_one": "{count} conversation they share",
+        "sharedByThem_other": "{count} conversations they share",
+        "sharedWithThem_one": "{count} conversation shared with them",
+        "sharedWithThem_other": "{count} conversations shared with them",
+        "computers_one": "{count} paired computer",
+        "computers_other": "{count} paired computers",
+        "reminders_one": "{count} reminder",
+        "reminders_other": "{count} reminders",
+        "skills_one": "{count} personal skill",
+        "skills_other": "{count} personal skills",
+        "agentProfiles_one": "{count} personal agent",
+        "agentProfiles_other": "{count} personal agents",
+        "cliAccounts_one": "{count} coding agent account",
+        "cliAccounts_other": "{count} coding agent accounts",
+        "providerAccounts_one": "{count} personal AI service",
+        "providerAccounts_other": "{count} personal AI services"
+      },
+      "remove": {
+        "routines": "Deleted with their runs. Nobody takes them over.",
+        "appSchedules": "Stop running. They start again when someone else publishes the app, and then run as that person.",
+        "accessTokens": "Deleted, assistants’ tokens too ({assistants}).",
+        "connections": "Removed: their agents can no longer reach these services.",
+        "sharedByThem": "The people they shared them with ({readers}) can no longer open them.",
+        "sharedWithThem": "They are taken off these conversations.",
+        "computers": "Stop working for this workspace.",
+        "reminders": "Cancelled.",
+        "skills": "Deleted.",
+        "agentProfiles": "Deleted.",
+        "cliAccounts": "Stay with their account and are no longer used here.",
+        "providerAccounts": "Stay with their account and are no longer used here."
+      },
+      "disable": {
+        "routines": "Wait. One that was due runs once when the account is enabled again.",
+        "appSchedules": "Wait, and run again when the account is enabled.",
+        "accessTokens": "Refused while the account is off, and kept.",
+        "connections": "Kept, and unused while the account is off.",
+        "sharedByThem": "The people they shared them with ({readers}) can’t open them while the account is off.",
+        "sharedWithThem": "They can’t open them while the account is off.",
+        "computers": "Every one of their computers is disconnected until the account is enabled again, in every workspace.",
+        "reminders": "Wait until the account is enabled again.",
+        "skills": "Kept.",
+        "agentProfiles": "Kept.",
+        "cliAccounts": "Refused in every workspace, and kept.",
+        "providerAccounts": "Unused in every workspace, and kept."
+      }
+    }
+  }
+}
