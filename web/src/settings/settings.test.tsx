@@ -208,6 +208,7 @@ test('members see only the Settings area, an admin tab of theirs going to its fi
     ['Audit log', '/w/1/admin/audit'],
     ['Routines', '/w/1/admin/routines'],
     ['Workspace export', '/w/1/admin/export'],
+    ['Starter packs', '/w/1/admin/starter-packs'],
     ['AI and voice', '/w/1/admin/providers'],
     ['This workspace’s search', '/w/1/admin/search'],
     ['This workspace’s storage', '/w/1/admin/storage'],

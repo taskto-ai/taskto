@@ -53,6 +53,7 @@ export type Tab =
   | 'organization'
   | 'organization-members'
   | 'export'
+  | 'starter-packs'
   | SettingGroup
 
 export const twins: Partial<Record<Tab, { mine: Key; workspace: Key; mineHelp: Key; workspaceHelp: Key }>> = {
@@ -209,6 +210,12 @@ export const TABS: readonly TabInfo[] = [
   },
   { tab: 'routines', label: 'settings.tabs.routines', area: 'admin', group: 'settings.groups.workspace' },
   { tab: 'export', label: 'settings.tabs.export', area: 'admin', group: 'settings.groups.workspace' },
+  {
+    tab: 'starter-packs',
+    label: 'settings.tabs.starterPacks',
+    area: 'admin',
+    group: 'settings.groups.workspace',
+  },
   { tab: 'providers', label: 'settings.scope.workspaceProviders', area: 'admin', group: 'settings.groups.features' },
   {
     tab: 'cli-accounts',
