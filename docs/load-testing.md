@@ -143,14 +143,19 @@ the run is not counted.
 
 The file is JSON, `format` 1:
 
-- `hardware`: CPU model and count, memory, the kind of disk (on Linux, whether any block device
-  is rotational; `unknown` elsewhere), the median and 99th percentile of 64 `fsync` calls in
-  the server's data directory (or the temporary directory when targeting a server), OS and
-  kernel, the container's cgroup limits, Go and Node versions, the server's version, the
-  commit and the settings that differ from the defaults (flag names only). `hardware_of` says whose
-  machine the block describes: `server_and_generator` when the tool started the server on the same
-  machine, `load_generator` with `-url`, where the server's own hardware is not measured. A number
-  is quoted with this block, and one that needs named hardware names it and who ran it.
+- `hardware`: the six fields `make bench` prints, under the same names (`cpu`, `cpus`, `memory`
+  as `<MiB> MiB`, `os` as the system, kernel and architecture, `go` as the Go version with its
+  system and architecture, and `commit`; the harness records no `+dirty` mark, and a value it
+  can't read is `unknown`) ([docs/benchmarks.md](benchmarks.md)), then the kind of disk (on
+  Linux, whether any block device is rotational; `unknown` elsewhere), the median and 99th
+  percentile of 64 `fsync` calls in the server's data directory (or the temporary directory
+  when targeting a server), the container's cgroup limits, the Node version, the server's
+  version and the settings that differ from the defaults (flag names only). `hardware_of` says
+  whose machine the block describes: `server_and_generator` when the tool started the server on
+  the same machine, `load_generator` with `-url`, where the server's own hardware is not
+  measured. A number is quoted with this block, and one that needs named hardware names it and
+  who ran it. A test runs the bench script and fails when the results lack one of its fields or
+  differ in the value of `cpu`, `cpus`, `memory` or `os`.
 - `readiness`: how long the tool waited and the `failed` names.
 - `data`: how many users, spaces and documents were made.
 - `scenarios[].levels[]`: for each client level, `ops.read` and `ops.write` with `count`,
