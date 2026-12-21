@@ -44,6 +44,7 @@ import (
 	"taskto.ai/taskto/internal/spacedeletion"
 	"taskto.ai/taskto/internal/spaceretention"
 	"taskto.ai/taskto/internal/speech"
+	"taskto.ai/taskto/internal/starterpacks"
 	"taskto.ai/taskto/internal/updatestatus"
 	"taskto.ai/taskto/internal/uploadscan"
 	"taskto.ai/taskto/internal/usageinvoices"
@@ -368,5 +369,6 @@ func Roots() []Root {
 		root[auditretention.Window]("AuditRetention"),
 		root[auditretention.Preview]("AuditRetentionPreview"),
 		root[uploadscan.Setting]("UploadScanSetting"),
+		root[starterpacks.Plan]("StarterPackPlan"),
 	}
 }

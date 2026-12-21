@@ -404,7 +404,7 @@ A starter pack is a closed, versioned JSON file in the binary that lists a share
 glossary, workspace skills and references to bundled app templates, in English and Brazilian Portuguese. The
 parser (`internal/starterpacks`) refuses unknown fields and anything outside the limits, and checks skills, the
 glossary and template references with the validators the rest of the server uses. It holds no secret, link,
-address, person or record, and nothing in the server applies a pack yet ([starter packs](starter-packs.md)).
+address, person or record, and nothing in the server applies a pack yet: the ledger of applied packs and the read-only preview of what an apply would do are in place ([starter packs](starter-packs.md#the-ledger-and-the-preview)).
 
 ## Scheduled work
 

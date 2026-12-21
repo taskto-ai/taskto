@@ -3,10 +3,9 @@
 A starter pack is a ready-made set of things for a new team's workspace: a shared space with a
 board and a starter glossary, workspace skills and a few of the [bundled app templates](templates.md).
 Packs come with the server, in the program itself. This page is about the pack's **format** and
-its loader (`internal/starterpacks`). Nothing applies a pack yet: there is no route, no table and
-no screen, so a pack is data that is read and checked and does nothing else. Applying one, with a
-preview of what it would make and a record of what it made, is built on this package later, and
-reads packs only through it.
+its loader (`internal/starterpacks`), and the [ledger and the preview](#the-ledger-and-the-preview).
+Nothing applies a pack yet: there is no route and no screen, and the preview writes nothing. Applying
+one is built on this package later, and reads packs only through it.
 
 ## What a pack contains
 
@@ -74,3 +73,38 @@ Written for a security questionnaire; it is a description of this feature, not a
 A generic default for a small team, not tied to a business: a shared space (Team) with a Team tasks
 board and a starter glossary of a few common words, the three workspace skills (meeting notes, weekly
 update and plain language) and the Team tasks, Daily report and Equipment checkout templates.
+
+## The ledger and the preview
+
+Two tables record what a pack made, by ids and keys only (no name, text or glossary term; a
+[retention](data-retention.md) row each): `starter_pack_applications` (one row per apply: the pack, its version,
+the language, who applied, when, whether it is running or finished, and counts) and `starter_pack_items`
+(one row per workspace, pack and item key: the kind and the id of the object, with the generation of the space
+it is in). Nothing names an object by a foreign key, so an object that is archived or deleted afterwards
+leaves its row and the item is never made again. A glossary's item key is `<space key>:glossary`, since a
+glossary has no key of its own.
+
+`Service.Preview` is what an apply will be built on. It reads the database in one read transaction, checks again in
+it that the caller is an enabled admin of the workspace, and returns a plan of every item of the pack with its text in the chosen
+language, so the admin sees what would be made. It writes no row, no file and no audit event, and sends
+nothing outside the server (the package imports no outbound client, and a test checks it). Nothing is selected unless the
+admin names it. Whether a space already has a `glossary.md` is not in the database: it is read from the knowledge
+base's store at that moment, outside the transaction's snapshot, so a glossary written or removed while the preview runs can
+show as it was a moment before or after the rest. An apply decides again under the space's write lock. Each item's state:
+
+| State | Meaning |
+|---|---|
+| `create` | selected, and an apply would make it |
+| `applied` | the ledger has it and the object still exists |
+| `removed` | the ledger has it and the object is archived or gone; it is not offered again |
+| `not_selected` | not chosen |
+| `name_in_use` | a shared space or a board of the same name exists; never selected for the admin |
+| `skipped_exists` | a workspace skill of the same name or a `glossary.md` exists; never overwritten |
+| `refused` | selected, and an apply could not make it, with a `reason` |
+
+A refusal's reason is `not_writable` (the admin cannot write the space the item goes in, or it is archived),
+`limit` (the workspace's skills are at their cap), `quota` (the glossary would go over the storage quota),
+`workspace_closing` (the workspace has a deletion pending, so every item is refused),
+`template_missing` or `needs_item`. A board needs its space and an app its space and the pack's board for
+it, each selected or applied; the item lists them in `missing`. The reply is `starterpacks.Plan`
+(`internal/apitypes`).
