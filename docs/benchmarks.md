@@ -37,10 +37,11 @@ Write the dollar sign of `^$` doubled and put the value in single quotes: Make t
 BENCH_ARGS=…` prints the command it would run, to check the flags.
 
 A benchmark builds its own database under `b.TempDir()`, filled with synthetic rows (a test
-runs each of the database's, the scheduler's, the index's, the live hub's and the conversations'
-with the temporary directory and the working directory empty and fails when anything is left behind). The open benchmark keeps one
-directory and replaces its file outside the timer, so a long run doesn't fill the disk. It never reads a data directory, and
-the results hold counts and durations, never content.
+runs each of the database's, the scheduler's, the index's, the live hub's and the
+conversations' with the temporary directory and the working directory empty, and fails when
+anything is left behind or a sub-benchmark did not finish). The open benchmark keeps one
+directory and replaces its file outside the timer, so a long run doesn't fill the disk. It
+never reads a data directory, and the results hold counts and durations, never content.
 
 ## What there is
 
@@ -50,12 +51,12 @@ the results hold counts and durations, never content.
 | `internal/db` `BenchmarkWALWithLongReader` | 4 writers, 500 transactions each, with and without a read transaction held open from before the writes | `wal-KiB` and `wal-frames` when the writes end, `checkpointed-frames` of a passive checkpoint then, `wal-KiB-after` the reader ended and a truncating checkpoint ran, `ops/s` |
 | `internal/db` `BenchmarkOpenAndMigrate` | `db.Open` and `db.Migrate`: `fresh` applies every migration to an empty file; `rows=N` opens a migrated file whose `users` table holds N rows | ns/op is the time to open, `db-MiB` the file's size |
 | `internal/schedule` `BenchmarkClaim` | 2000 due jobs drained by 1 and 4 workers on one database: `claim` is the lease-fenced claim alone, `run` the whole turn of a job (claim, a handler that returns, the settle) | `jobs/s` |
-| `internal/search` `BenchmarkFullText` | the full-text query (ranked, with snippets, filtered to the caller's spaces) over 1k, 10k and 100k synthetic passages (1M with `TASKTO_BENCH_LARGE=1`), with 1, 8 and 32 queries in flight and a background writer adding a passage every 5 ms; 256 queries per round | `queries/s`, `p50-ms`, `p95-ms`, `p99-ms` of one query, `writes/s` of the background writer |
-| `internal/search` `BenchmarkNearest` | vector search over the same ladder (768 dimensions, 4 vectors per document): `brute` reads every vector from the database, `cached` is a search with the vectors in memory, `reload` drops them first | ns/op, `cache-MiB` the vector cache holds after `reload` |
+| `internal/search` `BenchmarkFullText` | the full-text query (ranked, with snippets, filtered to the caller's spaces) over 1k, 10k and 100k synthetic passages (1M with `TASKTO_BENCH_LARGE=1`), with 1, 8 and 32 queries in flight, each level on a new space, and a background writer adding a passage every 5 ms; 256 queries per round | `queries/s`, `p50-ms`, `p95-ms`, `p99-ms` of one query |
+| `internal/search` `BenchmarkNearest` | vector search over the same ladder (its names and sizes are new, see below) (768 dimensions, 4 vectors per document): `brute` reads every vector from the database, `cached` is a search with the vectors in memory, `reload` drops them first | ns/op, `cache-MiB` the vector cache holds after `reload` |
 | `internal/search` `BenchmarkIndexBuild` | `Sync` of a space of 100 or 1k Markdown files (10k with `TASKTO_BENCH_LARGE=1`) committed to its repository, with the index of the space emptied before each round | `docs/s` |
 | `internal/search` `BenchmarkCatchUp` | `Sync` of a space of 1k files already indexed after 10 or 100 more commits of one file each | `commits/s` |
 | `internal/live` `BenchmarkFanOut` | 200 events published to one topic with 1, 100 and 1000 subscribers that each read their queue | `events/s` delivered over all subscribers, `published/s`, `p50-ms` and `p99-ms` from the publish to the subscriber's read |
-| `internal/live` `BenchmarkSlowSubscriber` | 100 reading subscribers and one that never reads, with a queue of 64 and 256 events published one at a time, each awaited by the readers | `events/s` and `p99-ms` of the readers, `resyncs/round`: the slow subscriber is dropped with a `resync` and its queue closed, the readers get every event and no `resync` |
+| `internal/live` `BenchmarkSlowSubscriber` | 100 subscribers that read and one that never does, on a queue of 64 events; 256 events are published one at a time and the readers get each before the next. The benchmark fails unless the one that never reads is dropped with a `resync` and its queue closed, and every reader gets all 256 events and no `resync` | `events/s` and `p99-ms` of the readers |
 | `internal/live` `BenchmarkSubscriberMemory` | the heap per subscriber of 1000 subscribers with a queue of 64: just subscribed, with the queue full, and after the overflow that drops it (its queue is kept until the reader lets go of it) | `B/idle-subscriber`, `B/full-queue-subscriber`, `B/dropped-subscriber` |
 | `internal/conversations` `BenchmarkList` | `list` of an owner's conversations (a tenth of the table) and `reach` of one, on one database of 1k or 10k conversations of 10 owners | ns/op, `rows` listed |
 | `internal/conversations` `BenchmarkAppend` | the write that marks a conversation updated when an entry is appended (the agent runtime keeps the entry itself), 1 and 8 appenders, 512 per round, 1k and 10k conversations | `appends/s`, `p50-ms`, `p99-ms` |
@@ -64,14 +65,17 @@ the results hold counts and durations, never content.
 
 ## The large steps
 
-A step that takes minutes or gigabytes (1M passages of the full-text and vector ladders, the index build of 10k files) runs only with `TASKTO_BENCH_LARGE=1`; without it the benchmark prints `skipped <name>: set TASKTO_BENCH_LARGE=1 to run it` and goes on. The 1M vector step needs about 3 GiB of free space in the temporary directory and about as much memory for the vector cache.
+A step that takes minutes or gigabytes (1M passages of the full-text and vector ladders, the
+index build of 10k files) runs only with `TASKTO_BENCH_LARGE=1`; without it the benchmark
+prints `skipped <name>: set TASKTO_BENCH_LARGE=1 to run it` and goes on. The 1M vector step
+needs about 3 GiB of free space in the temporary directory and about as much memory for the
+vector cache.
 
 ```sh
 TASKTO_BENCH_LARGE=1 make bench BENCH_PACKAGES=./internal/search BENCH_ARGS='-run ^$$ -bench FullText -benchtime=1x'
 ```
 
 ## Reading a result
-
 
 - `ns/op` of the contention benchmark is the time of a whole round, not of one transaction;
   read `ops/s` and the percentiles. `p99-ms` against `p50-ms` is the queue in front of the
@@ -96,8 +100,11 @@ TASKTO_BENCH_LARGE=1 make bench BENCH_PACKAGES=./internal/search BENCH_ARGS='-ru
   or two, chosen from a skewed vocabulary, so the larger steps rank many matches. `p99-ms`
   against `p50-ms` at 32 queries in flight is the queue for the database's connections and
   the machine's cores, with the writer adding passages beside it.
-- The vector search's `cached` figure is a search with the vectors of a space in memory; `reload` is
-  the first search after a change to the space, which reads them again.
+- The vector search's `cached` figure is a search with the vectors of a space in memory;
+  `reload` is the first search after a change to the space, which reads them again.
+  `BenchmarkNearest` was renamed and its sizes changed (it ran 20k, 100k and 200k vectors as
+  `brute/20k` and so on; it now runs `passages=1k`, `10k` and `100k` as `passages=N/brute`,
+  `cached` and `reload`), so numbers from before can't be compared with `benchstat`.
 - A subscriber's queue of the live hub is allocated when it subscribes, so `B/idle-subscriber`
   is mostly the queue's slots and stays the same with the queue full: the queued events of a
   topic share one copy of their data.

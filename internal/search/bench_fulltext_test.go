@@ -179,12 +179,14 @@ func runQueries(b *testing.B, conc, total int, fn func(i int) error) []time.Dura
 	return slices.Concat(lat...)
 }
 
-var writerRuns atomic.Int64
+var (
+	writerRuns  atomic.Int64
+	benchLeaves atomic.Int64
+)
 
 type background struct {
-	writes atomic.Int64
-	err    atomic.Pointer[error]
-	stop   func()
+	err  atomic.Pointer[error]
+	stop func()
 }
 
 func startWriter(b *testing.B, x *Index, spaceID int64, first int) *background {
@@ -216,7 +218,6 @@ func startWriter(b *testing.B, x *Index, spaceID int64, first int) *background {
 				}
 				return
 			}
-			bg.writes.Add(1)
 		}
 	})
 	bg.stop = func() {
@@ -243,36 +244,34 @@ func BenchmarkFullText(b *testing.B) {
 		}
 		b.Run("passages="+r.name, func(b *testing.B) {
 			w := newWorld(b)
-			sp := w.team
-			seedPassages(b, w.e.db, sp.ID, r.n)
-			in := spacesJSON(b, sp)
 			idx := w.e.idx
 			queries := benchQueries(benchRound)
-			search := func(i int) error {
-				_, err := idx.fullText(b.Context(), in, matchExpr(queries[i%len(queries)]), 20, 0, true)
-				return err
-			}
-			found, err := idx.fullText(b.Context(), in, matchExpr(queries[0]), 20, 0, true)
-			if err != nil || len(found) == 0 {
-				b.Fatalf("the first query found %d passages: %v", len(found), err)
-			}
 			for _, conc := range []int{1, 8, 32} {
 				b.Run(fmt.Sprintf("concurrency=%d", conc), func(b *testing.B) {
+					sp := w.createShared(fmt.Sprintf("Corpus %d", conc))
+					seedPassages(b, w.e.db, sp.ID, r.n)
+					in := spacesJSON(b, sp)
+					search := func(i int) error {
+						_, err := idx.fullText(b.Context(), in, matchExpr(queries[i%len(queries)]), 20, 0, true)
+						return err
+					}
+					found, err := idx.fullText(b.Context(), in, matchExpr(queries[0]), 20, 0, true)
+					if err != nil || len(found) == 0 {
+						b.Fatalf("the first query found %d passages: %v", len(found), err)
+					}
 					warmConns(b, idx.db, conc+1)
 					bg := startWriter(b, idx, sp.ID, r.n)
 					runQueries(b, conc, 4*conc, search)
 					var lat []time.Duration
-					before := bg.writes.Load()
 					for b.Loop() {
 						lat = append(lat, runQueries(b, conc, benchRound, search)...)
 					}
-					writes := bg.writes.Load() - before
 					bg.stop()
 					if err := bg.err.Load(); err != nil {
 						b.Fatal(*err)
 					}
 					reportLatencies(b, lat, "queries")
-					b.ReportMetric(float64(writes)/b.Elapsed().Seconds(), "writes/s")
+					benchLeaves.Add(1)
 				})
 			}
 		})
@@ -333,6 +332,7 @@ func BenchmarkIndexBuild(b *testing.B) {
 				b.Fatalf("%d documents are indexed, want %d", got, r.n)
 			}
 			b.ReportMetric(float64(r.n*b.N)/b.Elapsed().Seconds(), "docs/s")
+			benchLeaves.Add(1)
 		})
 	}
 }
@@ -366,6 +366,7 @@ func BenchmarkCatchUp(b *testing.B) {
 				b.Fatalf("%d documents are indexed, want %d", got, want)
 			}
 			b.ReportMetric(float64(commits*b.N)/b.Elapsed().Seconds(), "commits/s")
+			benchLeaves.Add(1)
 		})
 	}
 }

@@ -20,6 +20,8 @@ const (
 	benchSlowAfter = 64
 )
 
+var benchLeaves atomic.Int64
+
 var benchTopic = Topic{Kind: "bench", SpaceID: 1, Generation: 1, ResourceID: 1}
 
 func percentile(sorted []time.Duration, p float64) time.Duration {
@@ -51,7 +53,7 @@ func subscribeAll(b *testing.B, h *Hub, n int, firstUser int64) []*listener {
 	return out
 }
 
-func (l *listener) drain(want int, delivered *atomic.Int64) {
+func (l *listener) drain(want int, delivered chan<- struct{}) {
 	l.got = make([]time.Duration, 0, want)
 	for ev := range l.events {
 		switch ev.Type {
@@ -65,7 +67,7 @@ func (l *listener) drain(want int, delivered *atomic.Int64) {
 			}
 			l.got = append(l.got, time.Duration(time.Now().UnixNano()-sent))
 			l.last = ev.Seq
-			delivered.Add(1)
+			delivered <- struct{}{}
 		}
 	}
 }
@@ -78,14 +80,15 @@ func publishStamped(b *testing.B, h *Hub) {
 	}
 }
 
-func awaitDelivered(b *testing.B, delivered *atomic.Int64, want int64) {
+func awaitDelivered(b *testing.B, delivered <-chan struct{}, want int) {
 	b.Helper()
-	deadline := time.Now().Add(time.Minute)
-	for delivered.Load() < want {
-		if time.Now().After(deadline) {
-			b.Fatalf("%d of %d events were delivered after a minute", delivered.Load(), want)
+	timeout := time.After(time.Minute)
+	for got := range want {
+		select {
+		case <-delivered:
+		case <-timeout:
+			b.Fatalf("%d of %d events were delivered after a minute", got, want)
 		}
-		runtime.Gosched()
 	}
 }
 
@@ -99,16 +102,16 @@ func BenchmarkFanOut(b *testing.B) {
 			for b.Loop() {
 				b.StopTimer()
 				listeners := subscribeAll(b, h, subs, 1)
-				var delivered atomic.Int64
+				delivered := make(chan struct{}, subs*benchEvents)
 				var wg sync.WaitGroup
 				for _, l := range listeners {
-					wg.Go(func() { l.drain(benchEvents, &delivered) })
+					wg.Go(func() { l.drain(benchEvents, delivered) })
 				}
 				b.StartTimer()
 				for range benchEvents {
 					publishStamped(b, h)
 				}
-				awaitDelivered(b, &delivered, int64(subs*benchEvents))
+				awaitDelivered(b, delivered, subs*benchEvents)
 				b.StopTimer()
 				for _, l := range listeners {
 					l.stop()
@@ -125,6 +128,7 @@ func BenchmarkFanOut(b *testing.B) {
 			b.ReportMetric(float64(benchEvents*b.N)/b.Elapsed().Seconds(), "published/s")
 			b.ReportMetric(float64(percentile(lat, 50).Microseconds())/1000, "p50-ms")
 			b.ReportMetric(float64(percentile(lat, 99).Microseconds())/1000, "p99-ms")
+			benchLeaves.Add(1)
 		})
 	}
 }
@@ -134,7 +138,7 @@ func BenchmarkSlowSubscriber(b *testing.B) {
 	h := New(Config{Buffer: benchSlowAfter})
 	b.Cleanup(h.EndStreams)
 	var lat []time.Duration
-	var deliveries, resyncs int64
+	var deliveries int64
 	for b.Loop() {
 		b.StopTimer()
 		slow, _, stopSlow, err := h.Subscribe(b.Context(), benchTopic, 1)
@@ -142,21 +146,20 @@ func BenchmarkSlowSubscriber(b *testing.B) {
 			b.Fatal(err)
 		}
 		listeners := subscribeAll(b, h, healthy, 2)
-		var delivered atomic.Int64
+		delivered := make(chan struct{}, healthy*events)
 		var wg sync.WaitGroup
 		for _, l := range listeners {
-			wg.Go(func() { l.drain(events, &delivered) })
+			wg.Go(func() { l.drain(events, delivered) })
 		}
 		b.StartTimer()
-		for i := range events {
+		for range events {
 			publishStamped(b, h)
-			awaitDelivered(b, &delivered, int64(healthy*(i+1)))
+			awaitDelivered(b, delivered, healthy)
 		}
 		b.StopTimer()
 		if !endedWithResync(slow) {
 			b.Fatal("the subscriber that never read was not dropped with a resync")
 		}
-		resyncs++
 		stopSlow()
 		for _, l := range listeners {
 			l.stop()
@@ -174,7 +177,7 @@ func BenchmarkSlowSubscriber(b *testing.B) {
 	slices.Sort(lat)
 	b.ReportMetric(float64(deliveries)/b.Elapsed().Seconds(), "events/s")
 	b.ReportMetric(float64(percentile(lat, 99).Microseconds())/1000, "p99-ms")
-	b.ReportMetric(float64(resyncs)/float64(b.N), "resyncs/round")
+	benchLeaves.Add(1)
 }
 
 func endedWithResync(events <-chan Event) bool {
@@ -247,4 +250,5 @@ func BenchmarkSubscriberMemory(b *testing.B) {
 	b.ReportMetric(idle/float64(b.N), "B/idle-subscriber")
 	b.ReportMetric(full/float64(b.N), "B/full-queue-subscriber")
 	b.ReportMetric(dropped/float64(b.N), "B/dropped-subscriber")
+	benchLeaves.Add(1)
 }

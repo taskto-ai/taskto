@@ -24,6 +24,8 @@ const (
 	benchTextBytes = 400
 )
 
+var benchLeaves atomic.Int64
+
 var (
 	benchSizes    = []int{1_000, 10_000}
 	benchMessages = []int{100, 1_000, 10_000}
@@ -101,6 +103,7 @@ func BenchmarkList(b *testing.B) {
 					}
 				}
 				b.ReportMetric(float64(len(own)), "rows")
+				benchLeaves.Add(1)
 			})
 			b.Run("reach", func(b *testing.B) {
 				id := own[len(own)/2].ID
@@ -109,6 +112,7 @@ func BenchmarkList(b *testing.B) {
 						b.Fatal(err)
 					}
 				}
+				benchLeaves.Add(1)
 			})
 		})
 	}
@@ -149,6 +153,9 @@ func BenchmarkAppend(b *testing.B) {
 				b.ReportMetric(float64(len(all))/b.Elapsed().Seconds(), "appends/s")
 				b.ReportMetric(float64(benchPercentile(all, 50).Microseconds())/1000, "p50-ms")
 				b.ReportMetric(float64(benchPercentile(all, 99).Microseconds())/1000, "p99-ms")
+				if !b.Failed() {
+					benchLeaves.Add(1)
+				}
 			})
 		}
 	}
@@ -175,6 +182,7 @@ func BenchmarkTranscript(b *testing.B) {
 				size = len(text)
 			}
 			b.ReportMetric(float64(size)/1024, "transcript-KiB")
+			benchLeaves.Add(1)
 		})
 	}
 }

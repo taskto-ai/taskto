@@ -1,12 +1,14 @@
 package search
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/knowledge"
@@ -16,7 +18,8 @@ const (
 	isolationSpaces   = 100
 	isolationReadable = 10
 	isolationDocs     = 3
-	isolationRounds   = 6
+	isolationRounds   = 2
+	isolationWrites   = 3
 )
 
 type crowd struct {
@@ -86,9 +89,11 @@ func (c *crowd) check(res Results, allowed map[int64]bool, wantAtLeast int) erro
 
 func TestEverySearchResultIsFromASpaceTheCallerReadsAtEveryConcurrency(t *testing.T) {
 	c := newCrowd(t)
+	t.Run("a scope entry of any generation names only its own space", c.checkScopeEntriesOfAnyGeneration)
 	for _, conc := range []int{1, 8, 32} {
 		t.Run(fmt.Sprintf("concurrency=%d", conc), func(t *testing.T) {
 			var stop atomic.Bool
+			var written atomic.Int64
 			var writes sync.WaitGroup
 			errs := make(chan error, 2*conc+1)
 			writes.Go(func() {
@@ -99,14 +104,19 @@ func TestEverySearchResultIsFromASpaceTheCallerReadsAtEveryConcurrency(t *testin
 					}
 					if err := c.put(sp, fmt.Sprintf("late%d", conc), i*isolationDocs); err != nil {
 						errs <- err
+						stop.Store(true)
 						return
 					}
+					written.Add(1)
 				}
 			})
+			for written.Load() == 0 && !stop.Load() {
+				time.Sleep(time.Millisecond)
+			}
 			var wg sync.WaitGroup
 			for range conc {
 				wg.Go(func() {
-					for range isolationRounds {
+					for round := 0; (round < isolationRounds || written.Load() < isolationWrites) && !stop.Load(); round++ {
 						res, err := c.search(c.reader)
 						if err == nil {
 							err = c.check(res, c.readable, isolationReadable*isolationDocs)
@@ -130,6 +140,9 @@ func TestEverySearchResultIsFromASpaceTheCallerReadsAtEveryConcurrency(t *testin
 			close(errs)
 			for err := range errs {
 				t.Error(err)
+			}
+			if got := written.Load(); got < isolationWrites {
+				t.Errorf("the writer committed %d times while the searches ran, want at least %d", got, isolationWrites)
 			}
 		})
 	}
@@ -170,5 +183,33 @@ func TestASpaceLostWhileTheCrowdSearchesReleasesNoneOfItsResults(t *testing.T) {
 	}
 	if err := c.check(again, c.readable, (isolationReadable-1)*isolationDocs); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func (c *crowd) checkScopeEntriesOfAnyGeneration(t *testing.T) {
+	t.Helper()
+	entries := []scopeEntry{}
+	for _, sp := range c.spaces {
+		if c.readable[sp.ID] {
+			entries = append(entries, scopeEntry{ID: sp.ID, Workspace: sp.WorkspaceID})
+		}
+	}
+	raw, err := json.Marshal(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, err := c.w.e.idx.fullText(ctx, string(raw), matchExpr("ledger"), MaxLimit, 0, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[int64]bool{}
+	for _, h := range found {
+		if !c.readable[h.space] {
+			t.Fatalf("a hit in space %d, which no scope entry names", h.space)
+		}
+		seen[h.space] = true
+	}
+	if len(seen) != isolationReadable || len(found) != isolationReadable*isolationDocs {
+		t.Fatalf("%d hits in %d spaces, want %d in %d", len(found), len(seen), isolationReadable*isolationDocs, isolationReadable)
 	}
 }

@@ -91,6 +91,7 @@ func BenchmarkNearest(b *testing.B) {
 					}
 					rank(found, hybridDepth)
 				}
+				benchLeaves.Add(1)
 			})
 			b.Run("cached", func(b *testing.B) {
 				if _, err := idx.nearest(b.Context(), w.ws, in, w.rank(key), q, hybridDepth); err != nil {
@@ -101,6 +102,7 @@ func BenchmarkNearest(b *testing.B) {
 						b.Fatal(err)
 					}
 				}
+				benchLeaves.Add(1)
 			})
 			b.Run("reload", func(b *testing.B) {
 				for b.Loop() {
@@ -110,6 +112,7 @@ func BenchmarkNearest(b *testing.B) {
 					}
 				}
 				b.ReportMetric(float64(idx.vectors.used>>20), "cache-MiB")
+				benchLeaves.Add(1)
 			})
 		})
 	}
