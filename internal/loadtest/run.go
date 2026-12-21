@@ -44,6 +44,7 @@ type Config struct {
 	WebhookEvents        int
 	WebhookInterval      time.Duration
 	WebhookSendTimeout   time.Duration
+	InboundMessages      int
 }
 
 const loopbackPublicURL = "-public-url=http://127.0.0.1"
@@ -54,7 +55,7 @@ func setsPublicURL(flag string) bool {
 }
 
 func (c Config) serverFlags() []string {
-	if c.WebhookEvents == 0 || slices.ContainsFunc(c.ServerFlags, setsPublicURL) {
+	if c.WebhookEvents == 0 && c.InboundMessages == 0 || slices.ContainsFunc(c.ServerFlags, setsPublicURL) {
 		return c.ServerFlags
 	}
 	return append([]string{loopbackPublicURL}, c.ServerFlags...)
@@ -66,6 +67,10 @@ func (c Config) webhookBacklog() WebhookBacklog {
 		interval = defaultHookInterval
 	}
 	return WebhookBacklog{Events: c.WebhookEvents, Interval: interval, SendTimeout: c.WebhookSendTimeout, Seed: c.Seed}
+}
+
+func (c Config) messageBacklog() MessageBacklog {
+	return MessageBacklog{Messages: c.InboundMessages, Interval: defaultHookInterval, Seed: c.Seed}
 }
 
 type DataCounts struct {
@@ -221,6 +226,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	go func() { defer wg.Done(); results.Server.RSSPeakKiB = samplePeakRSS(runCtx, server) }()
 	var scenarioErr error
 	var backlog *EventsResult
+	var messages *MessagesResult
 	if cfg.Scenario == ScenarioCLICaps {
 		var scenario ScenarioResult
 		scenario, scenarioErr = RunCLICaps(ctx, world, server.DataDir())
@@ -231,6 +237,12 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 			fmt.Fprintf(log, "webhook backlog: %d events through one integration at the route's limits\n", cfg.WebhookEvents)
 			scenario := RunWebhookBacklog(ctx, admin, workspace, cfg.webhookBacklog())
 			backlog = scenario.Events
+			results.Scenarios = append(results.Scenarios, scenario)
+		}
+		if cfg.InboundMessages > 0 && ctx.Err() == nil {
+			fmt.Fprintf(log, "inbound messages: %d messages through one integration into an app at the route's limits\n", cfg.InboundMessages)
+			scenario := RunMessageBacklog(ctx, admin, workspace, cfg.messageBacklog())
+			messages = scenario.Messages
 			results.Scenarios = append(results.Scenarios, scenario)
 		}
 	}
@@ -261,7 +273,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := WriteResults(cfg.Out, results); err != nil {
 		return results, err
 	}
-	if err := errors.Join(scenarioErr, results.Isolation.Err(), ctx.Err(), backlog.Err(), chat.Err(), search.Err()); err != nil {
+	if err := errors.Join(scenarioErr, results.Isolation.Err(), ctx.Err(), backlog.Err(), messages.Err(), chat.Err(), search.Err()); err != nil {
 		return results, err
 	}
 	return results, nil
