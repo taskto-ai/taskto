@@ -123,12 +123,27 @@ anything that exists and never deleting:
 - A board is made by `boards.Service.CreateBoardTx` in a space the admin can write, with the board's own checks.
 - Each object's `starter_pack_items` row is inserted in the same transaction, so there is no moment with an object and no
   row, or a row and no object: a crash or a refusal in the middle rolls the whole apply back and a retry makes each item once.
-  Two admins applying at once serialize on the database's write lock; the second finds the first's ledger rows and
-  reports `applied`.
-- Glossary, skill and app items are refused with the reason `not_supported_yet` until the cards that apply them.
+  This holds for spaces and boards only, because both are rows of the SQLite database and nothing else: a shared space's
+  directory is made lazily by `access.OpenRoot` when a file is first written, not by the apply. So these two kinds need no
+  claim or adoption step.
+- Two admins applying at once are serialized by SQLite's `BEGIN IMMEDIATE` (`_txlock=immediate` on the connection), with the
+  plan read inside that transaction: the second apply starts after the first has committed, runs its preview again, finds the
+  first's ledger rows and reports `applied`. The ledger's unique key (workspace, pack and item key) is defense in depth
+  and is not what makes the apply safe.
+- The apply holds the database's write lock for its whole run, including the plan's read of the knowledge store's git
+  metadata (whether a space has a `glossary.md`), so another write waits for it.
+- Glossary, skill and app items are refused with the reason `not_supported_yet` until the cards that apply them. The
+  glossary is the one that will not fit this shape: it is written to git through `knowledge.Store.Apply`, which cannot share
+  the database transaction, so its apply needs claiming and adopting (or an equivalent) with the `running` state of the
+  application row. Spaces and boards do not use that state yet: their application row is `running` only inside the open
+  transaction, so no other reader ever sees it.
+- `CreateSharedTx` applies the create-space route's name rule itself (trimmed, 1 to 100 characters, `space_name_length`), so
+  every caller stores the same trimmed name and `name_in_use` compares trimmed text; the loader trims the pack's names
+  for the same reason. It does not check the caller's role: the caller must have checked the admin role again in the
+  same transaction, as `Apply` does.
 
 The `starter_pack_applications` row is `running` while the transaction works and `finished`, with the counts of spaces and
 boards, when it commits. One `starter_pack_applied` audit event is written in that transaction: the pack's id and version,
-the language and the counts `created`, `applied_before`, `skipped` and `refused`, never a name or text. An apply that makes
+the language and the counts `created`, `applied_before`, `skipped` and `refused`, never a name or text. `skipped` includes the items that were not selected. An apply that makes
 nothing, or is refused, writes no application row and no event. The reply is `starterpacks.Result`: the counts and
 each item's `state` (`created`, or the preview's states) and `reason`.

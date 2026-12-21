@@ -52,6 +52,10 @@ func (c *Checker) createShared(ctx context.Context, workspaceID, creatorID int64
 }
 
 func (c *Checker) CreateSharedTx(ctx context.Context, tx *sql.Tx, workspaceID, creatorID int64, name string) (id, generation int64, err error) {
+	name, nameErr := validSpaceName(name)
+	if nameErr != nil {
+		return 0, 0, nameErr
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO spaces (workspace_id, kind, name) VALUES (?, 'shared', ?)`,
 		workspaceID, name)
 	if err != nil {

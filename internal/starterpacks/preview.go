@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -34,12 +35,18 @@ type Service struct {
 	quota  Quota
 	boards Boards
 	pack   func(id string) (Pack, bool, error)
+	now    func() time.Time
 
 	afterObject func(Item) error
 }
 
 func NewService(db *sql.DB, checker *access.Checker, docs Docs, quota Quota, boards Boards) *Service {
-	return &Service{db: db, access: checker, docs: docs, quota: quota, boards: boards, pack: Get}
+	return &Service{db: db, access: checker, docs: docs, quota: quota, boards: boards, pack: Get, now: time.Now}
+}
+
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
+	return s
 }
 
 type ledgerEntry struct {

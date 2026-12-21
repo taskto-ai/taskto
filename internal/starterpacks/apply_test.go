@@ -8,6 +8,7 @@ import (
 	"sort"
 	"sync"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -127,7 +128,7 @@ func TestApplyAfterTheObjectWasArchivedCreatesNothing(t *testing.T) {
 	w.same(before)
 }
 
-func TestApplyAfterACrashBetweenObjectAndLedgerAdoptsOrReportsNeverDuplicates(t *testing.T) {
+func TestApplyCrashBetweenObjectAndLedgerRollsBackAndRetryMakesEachOnce(t *testing.T) {
 	for _, stage := range spaceAndBoard {
 		t.Run(stage, func(t *testing.T) {
 			w := newWorld(t)
@@ -253,9 +254,8 @@ func TestApplyNeverCrossesWorkspaces(t *testing.T) {
 	if n := w.scalar(`SELECT count(*) FROM starter_pack_items WHERE workspace_id = ?`, w.other); n != 0 {
 		t.Fatalf("%d ledger rows in the other workspace", n)
 	}
-	if _, err := w.svc.Apply(context.Background(), w.carl, w.ws, "team-basics", LocaleEN, nil, ""); err == nil {
-		t.Fatal("an admin of another workspace applied here")
-	}
+	_, err := w.svc.Apply(context.Background(), w.carl, w.ws, "team-basics", LocaleEN, nil, "")
+	wantCode(t, err, http.StatusForbidden, apierr.CodeAdminOnly)
 	r := w.mustRun(w.carl, w.other, "team", "team-tasks")
 	if r.Created != 2 {
 		t.Fatalf("the other workspace's own apply = %+v", r)
@@ -434,4 +434,56 @@ func TestApplyOfAClosingWorkspaceWritesNothing(t *testing.T) {
 		t.Fatalf("result = %+v", r)
 	}
 	w.same(before)
+}
+
+func TestApplyStoresTheTrimmedNamesItsPlanCompares(t *testing.T) {
+	w := newWorld(t)
+	w.svc.pack = func(string) (Pack, bool, error) {
+		pack, _, err := Get("team-basics")
+		if err != nil {
+			return Pack{}, false, err
+		}
+		padded := pack
+		padded.Spaces = append([]Space(nil), pack.Spaces...)
+		sp := padded.Spaces[0]
+		sp.Name = Text{EN: "  Team  ", PTBR: "  Equipe  "}
+		sp.Boards = []Board{{Key: sp.Boards[0].Key, Name: Text{EN: " Team tasks ", PTBR: " Tarefas "}}}
+		padded.Spaces[0] = sp
+		return padded, true, nil
+	}
+	plan := w.preview(w.ann, w.ws, spaceAndBoard...)
+	for _, it := range plan.Items {
+		if it.Kind == KindSpace && it.Name != "Team" || it.Kind == KindBoard && it.Name != "Team tasks" {
+			t.Errorf("item %s has the name %q", it.Key, it.Name)
+		}
+	}
+	w.mustRun(w.ann, w.ws, spaceAndBoard...)
+	if n := w.scalar(`SELECT count(*) FROM spaces WHERE name = 'Team' AND kind = 'shared'`); n != 1 {
+		t.Errorf("%d spaces named Team", n)
+	}
+	if n := w.scalar(`SELECT count(*) FROM boards WHERE name = 'Team tasks' AND kind = 'team'`); n != 1 {
+		t.Errorf("%d boards named Team tasks", n)
+	}
+	again := w.preview(w.ann, w.ws, spaceAndBoard...)
+	for _, it := range again.Items {
+		if it.Kind == KindSpace || it.Kind == KindBoard {
+			if it.State != StateApplied {
+				t.Errorf("item %s is %s after an apply", it.Key, it.State)
+			}
+		}
+	}
+}
+
+func TestApplyStampsItsRowsWithTheServiceClock(t *testing.T) {
+	w := newWorld(t)
+	at := time.Date(2026, 12, 20, 10, 30, 0, 0, time.UTC)
+	w.svc.WithClock(func() time.Time { return at })
+	w.mustRun(w.ann, w.ws, spaceAndBoard...)
+	want := "2026-12-20T10:30:00.000Z"
+	if n := w.scalar(`SELECT count(*) FROM starter_pack_applications WHERE started_at = ? AND finished_at = ?`, want, want); n != 1 {
+		t.Errorf("%d applications stamped %s", n, want)
+	}
+	if n := w.scalar(`SELECT count(*) FROM starter_pack_items WHERE created_at = ?`, want); n != 2 {
+		t.Errorf("%d ledger rows stamped %s", n, want)
+	}
 }

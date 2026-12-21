@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"time"
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
@@ -64,7 +63,7 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 		}
 		return result, nil
 	}
-	started := time.Now().UTC().Format(timeFormat)
+	started := s.now().UTC().Format(timeFormat)
 	var application int64
 	if err := tx.QueryRowContext(ctx, `INSERT INTO starter_pack_applications (workspace_id, pack_id, pack_version, locale, applied_by, state, started_at)
 		VALUES (?, ?, ?, ?, ?, 'running', ?) RETURNING id`, workspace, plan.PackID, plan.PackVersion, plan.Locale, caller, started).Scan(&application); err != nil {
@@ -86,7 +85,7 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO starter_pack_items (workspace_id, pack_id, item_key, kind, object_id, object_generation, application_id, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, workspace, plan.PackID, it.Key, string(it.Kind), entry.object, entry.generation, application, time.Now().UTC().Format(timeFormat)); err != nil {
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, workspace, plan.PackID, it.Key, string(it.Kind), entry.object, entry.generation, application, s.now().UTC().Format(timeFormat)); err != nil {
 			return Result{}, err
 		}
 		p.ledger[it.Key] = entry
@@ -99,7 +98,7 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 		result.add(it.Key, it.Kind, it)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE starter_pack_applications SET state = 'finished', finished_at = ?, spaces = ?, boards = ? WHERE id = ?`,
-		time.Now().UTC().Format(timeFormat), made[0], made[1], application); err != nil {
+		s.now().UTC().Format(timeFormat), made[0], made[1], application); err != nil {
 		return Result{}, err
 	}
 	err = audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: caller, Action: audit.StarterPackApplied,

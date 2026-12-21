@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"strings"
 
 	"taskto.ai/taskto/internal/apps"
 )
@@ -83,10 +84,10 @@ func (p Pack) items(locale string, templates []apps.Template) []Item {
 	var items []Item
 	for _, sp := range p.Spaces {
 		name, _ := sp.Name.In(locale)
-		items = append(items, newItem(sp.Key, KindSpace, "", name))
+		items = append(items, newItem(sp.Key, KindSpace, "", strings.TrimSpace(name)))
 		for _, b := range sp.Boards {
 			name, _ := b.Name.In(locale)
-			items = append(items, newItem(b.Key, KindBoard, sp.Key, name, sp.Key))
+			items = append(items, newItem(b.Key, KindBoard, sp.Key, strings.TrimSpace(name), sp.Key))
 		}
 		if sp.Glossary != nil {
 			body, _ := sp.Glossary.In(locale)
