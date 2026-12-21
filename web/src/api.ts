@@ -1426,6 +1426,7 @@ export type BackupStatus = {
   last_error_at?: string
   next_attempt?: string
   due_by?: string
+  damaged_repositories?: string[]
 }
 
 export const backupPath = (workspace: number) => `${ws(workspace)}/backup`

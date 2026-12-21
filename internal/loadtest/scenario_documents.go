@@ -18,6 +18,7 @@ type LevelResult struct {
 type ScenarioResult struct {
 	Name   string        `json:"name"`
 	Levels []LevelResult `json:"levels"`
+	Chat   *ChatResult   `json:"chat,omitempty"`
 	Search *SearchResult `json:"search,omitempty"`
 	Events *EventsResult `json:"events,omitempty"`
 }

@@ -102,6 +102,15 @@ async function open(s, { width, height = 800 }) {
   }
 }
 
+const scrolledUp = (transcript) =>
+  transcript.evaluate(
+    (el) =>
+      new Promise((resolve) => {
+        el.addEventListener('scroll', resolve, { once: true })
+        el.scrollTop = 0
+      }),
+  )
+
 const shape = (page) =>
   page.evaluate(() => {
     const rect = (selector) => document.querySelector(selector)?.getBoundingClientRect()
@@ -235,9 +244,7 @@ for (const [width, touch] of [
       await feed.emit(streaming(paragraphs(8)))
       assert.equal(await cue.count(), 0, 'a reader who is following sees no button')
 
-      await transcript.evaluate((el) => {
-        el.scrollTop = 0
-      })
+      await scrolledUp(transcript)
       await page.waitForTimeout(100)
       assert.equal(await cue.count(), 0, 'scrolling up alone is not new text')
 
@@ -287,9 +294,7 @@ scenario(
     const transcript = page.locator('.ui-chat-transcript')
     const cue = page.getByRole('button', { name: 'New text below' })
     await feed.emit(streaming(paragraphs(8)))
-    await transcript.evaluate((el) => {
-      el.scrollTop = 0
-    })
+    await scrolledUp(transcript)
     await feed.emit(idle(paragraphs(12)))
     await cue.waitFor()
     await transcript.evaluate((el) => {
