@@ -20,11 +20,12 @@ const (
 	CodeRepositories  Code = "repositories"
 	CodeLargeObjects  Code = "large_objects"
 	CodeSearchIndex   Code = "search_index"
+	CodeRemovalsLog   Code = "removals_log"
 )
 
 var Codes = []Code{
 	CodeExtract, CodeIntegrity, CodeForeignKeys, CodeSchemaVersion, CodeSealedValues,
-	CodeRowCounts, CodeRepositories, CodeLargeObjects, CodeSearchIndex,
+	CodeRowCounts, CodeRepositories, CodeLargeObjects, CodeSearchIndex, CodeRemovalsLog,
 }
 
 type Result string

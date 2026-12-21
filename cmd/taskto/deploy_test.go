@@ -333,7 +333,7 @@ func TestInstallRunbookStaysSafe(t *testing.T) {
 		}
 	}
 	drill := readRepoFile(t, "deploy/taskto-restore-drill.sh")
-	for _, want := range []string{"dump latest /taskto.tar", "--network none", "restore -verify -require-sealed -"} {
+	for _, want := range []string{"dump latest /taskto.tar", "--network none", "restore -verify -require-sealed \"${removals_flag[@]}\" -"} {
 		if !strings.Contains(drill, want) {
 			t.Errorf("deploy/taskto-restore-drill.sh doesn't have %q", want)
 		}

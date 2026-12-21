@@ -59,6 +59,7 @@ import (
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/readiness"
 	"taskto.ai/taskto/internal/recordstore"
+	"taskto.ai/taskto/internal/removals"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
@@ -245,7 +246,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}()
 	dbPath := filepath.Join(cfg.DataDir, db.FileName)
 	load := loadstats.New(nil)
-	sqlDB, err := db.OpenCounted(ctx, dbPath, load.Busy)
+	if err := removalsLogOutside(cfg); err != nil {
+		return err
+	}
+	recorder := removals.NewRecorder()
+	sqlDB, err := db.OpenServer(ctx, dbPath, load.Busy, recorder.BeforeCommit)
 	if err != nil {
 		return err
 	}
@@ -255,6 +260,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			return
 		}
 		_ = sqlDB.Close()
+		_ = recorder.Close()
 	}()
 	applied, err := db.Migrate(ctx, sqlDB)
 	if err != nil {
@@ -280,6 +286,19 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
+	if err := startRemovals(ctx, cfg, sqlDB, recorder, settings.GraceReader()); err != nil {
+		return err
+	}
+	removalsCtx, stopRemovals := context.WithCancel(ctx)
+	removalsDone := make(chan struct{})
+	go func() {
+		defer close(removalsDone)
+		recorder.Maintain(removalsCtx, sqlDB, time.Now)
+	}()
+	defer func() {
+		stopRemovals()
+		<-removalsDone
+	}()
 	if cfg.SSOProviders == "" {
 		if ssoProviders, err = settings.RowProviders(ctx, cfg); err != nil {
 			return err

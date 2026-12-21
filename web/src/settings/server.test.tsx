@@ -226,6 +226,7 @@ const WORDS: Record<string, string> = {
   update_request_dir: 'Not set',
   capacity_report_dir: 'Not set',
   restore_drill_dir: 'Not set',
+  removals_log_dir: 'Not set',
 }
 
 test('every setting the server says has no fixed value has its own word, never an empty cell', async () => {

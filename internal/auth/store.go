@@ -565,12 +565,16 @@ type leftWorkspace struct {
 }
 
 func leaveWorkspace(ctx context.Context, tx *sql.Tx, workspaceID, userID int64) (leftWorkspace, error) {
+	return leave(ctx, tx, workspaceID, userID, true)
+}
+
+func leave(ctx context.Context, tx *sql.Tx, workspaceID, userID int64, keepAnAdmin bool) (leftWorkspace, error) {
 	var left leftWorkspace
 	var err error
 	if left.role, err = roleIn(ctx, tx, workspaceID, userID); err != nil {
 		return left, err
 	}
-	if left.role == RoleAdmin {
+	if left.role == RoleAdmin && keepAnAdmin {
 		if err := checkNotLastAdmin(ctx, tx, workspaceID, userID); err != nil {
 			return left, err
 		}

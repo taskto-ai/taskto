@@ -45,6 +45,10 @@
 #                        report directory, with /restore-drill as the server's mount, and it is
 #                        also a place apart from the capacity report directory
 #
+# The removals log (docs/install.md#the-removals-log) is the server's alone: TASKTO_REMOVALS_LOG_DIR
+# is /removals-log, and what the server has there is exactly one named volume, writable, that is not
+# the data volume a restore replaces, mounted once; no other service mounts that volume.
+#
 # Host paths are compared as the kernel reaches them: each path a container mounts (a bind
 # mount, a named volume's `device`, a file-backed config or secret) and the two above are
 # resolved first (`realpath -m`: symbolic links followed, `.` and `..` worked out, a part that
@@ -233,6 +237,12 @@ volume_device() {
 	o=$(d volume inspect --format '{{json .Options}}' "$1") || return 1
 	jq -r '.device // ""' <<<"$o"
 }
+# removals_volume_ok NAME DATA: NAME, the volume the server has at /removals-log (empty when what it
+# has there isn't exactly one writable named volume), is one, and isn't the data volume DATA.
+removals_volume_ok() {
+	[ -n "$1" ] && [ "$1" != "$2" ] ||
+		fail "the server's /removals-log isn't one writable named volume of its own, apart from the data volume"
+}
 
 
 if [ "$mode" = static ]; then
@@ -343,6 +353,21 @@ if [ "$mode" = static ]; then
 	only_server_dir "capacity report" "$capacity" <<<"$others"
 	only_server_dir "restore drill report" "$drill" <<<"$others"
 
+	# The removals log: a volume of its own, the server's alone, writable, never the data volume.
+	t taskto '.services.taskto.environment.TASKTO_REMOVALS_LOG_DIR == "/removals-log"' ||
+		fail "the server's removals log isn't at /removals-log (TASKTO_REMOVALS_LOG_DIR)"
+	rv=$(jq -r '. as $c | def at: . == "/removals-log" or startswith("/removals-log/");
+		[.services.taskto.volumes[]? | select((.target // "") | at)] as $m
+		| [(.services.taskto.configs // [])[]?, (.services.taskto.secrets // [])[]? | select((.target // "") | at)] as $f
+		| if ($m | length) == 1 and ($f | length) == 0 and $m[0].target == "/removals-log" and $m[0].type == "volume" and ($m[0].read_only // false) == false
+		  then ($c.volumes[$m[0].source // ""].name // $m[0].source // "") else "" end' <<<"$cfg") ||
+		fail "can't read the server's /removals-log mount"
+	removals_volume_ok "$rv" "$dv"
+	jq -e --arg v "$rv" '. as $c | [.services.taskto.volumes[]? | select(.type == "volume" and (($c.volumes[.source // ""].name // .source) == $v))] | length == 1' <<<"$cfg" >/dev/null ||
+		fail "the server mounts the removals log's volume more than once"
+	jq -e --arg v "$rv" '. as $c | [.services | to_entries[] | select(.key != "taskto") | .value.volumes[]? | select(.type == "volume" and (($c.volumes[.source // ""].name // .source) == $v))] | length == 0' <<<"$cfg" >/dev/null ||
+		fail "a service other than the server has the removals log's volume mounted"
+
 	# The worker is on one network, its own, which the server isn't on, and the firewall's bridge.
 	t cli-worker '(.services[$s].networks // {default: null}) | length == 1' || fail "the worker isn't on one network only"
 	net=$(jq -r '(.services["cli-worker"].networks // {default: null}) | keys[0]' <<<"$cfg")
@@ -420,6 +445,15 @@ for dest in /capacity-report /restore-drill; do
 	report_mount_ok "$label" "$dest" "$rdir" < <(jq -c --arg dest "$dest" '.[0].Mounts[]? | select(.Destination == $dest or (.Destination | startswith($dest + "/"))) | {d: .Destination, t: .Type, ro: (.RW == false), p: (.Source // "")}' <<<"$si")
 done
 
+# The removals log, as in the static check.
+grep -qx 'TASKTO_REMOVALS_LOG_DIR=/removals-log' <<<"$senv" || fail "the server's removals log isn't at /removals-log (TASKTO_REMOVALS_LOG_DIR)"
+rv=$(jq -r '[.[0].Mounts[]? | select(.Destination == "/removals-log" or (.Destination | startswith("/removals-log/")))]
+	| if length == 1 and .[0].Destination == "/removals-log" and .[0].Type == "volume" and .[0].RW == true then .[0].Name // "" else "" end' <<<"$si") ||
+	fail "can't read the server's /removals-log mount"
+removals_volume_ok "$rv" "$dv"
+jq -e --arg v "$rv" '[.[0].Mounts[]? | select(.Type == "volume" and .Name == $v)] | length == 1' <<<"$si" >/dev/null ||
+	fail "the server mounts the removals log's volume more than once"
+
 # Inspect what every other container actually mounts, including stopped containers which
 # could be started later. Named volumes retain their Docker options independently of Compose.
 containers=$(c ps -aq) || fail "can't list the project's containers"
@@ -436,6 +470,8 @@ while IFS= read -r id; do
 	only_server_requests <<<"$others"
 	only_server_dir "capacity report" "$capacity" <<<"$others"
 	only_server_dir "restore drill report" "$drill" <<<"$others"
+	jq -e --arg v "$rv" '[.[0].Mounts[]? | select(.Type == "volume" and .Name == $v)] | length == 0' <<<"$i" >/dev/null ||
+		fail "a service other than the server has the removals log's volume mounted"
 done <<<"$containers"
 
 # The worker is on one network, its own, which the server isn't on, and the firewall's bridge.

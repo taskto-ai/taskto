@@ -812,7 +812,9 @@ so the two can't drift: the server runs as 65532; both containers have `cap_drop
 exactly `SETUID`, `SETGID`, `CHOWN` and `KILL`; the worker has no setuid program, doesn't see
 the server's data, has no host path or Docker socket, and is on its own network (the
 firewall's bridge) only; no development switch and no secret is in either environment; and
-the server's own environment has `TASKTO_CLI_WORKERS=container`.
+the server's own environment has `TASKTO_CLI_WORKERS=container`; and the server's
+[removals log](../docs/install.md#the-removals-log) is at `/removals-log`, a named volume of its
+own (`taskto_removals-log`, writable, never the data volume) that no other service mounts.
 
 **Run**: nothing to change.
 
@@ -1312,6 +1314,9 @@ open with the restored `server.key`, each step timed) in a container with **no n
 on it with no network and no agent runtime, checks that it is healthy and holds the owner's account, and
 removes everything it made, also when a step fails. The drill container is given no production secret and
 never sees the live data; what it makes is named `taskto-restore-drill-<run>`, and it removes only that.
+The restore container also reads the install's [removals log](../docs/install.md#the-removals-log)
+(the volume `taskto_removals-log`, mounted read-only) and makes the removals after the snapshot
+again, as a real restore does; it never writes the log.
 It writes the result as numbers and one result code to
 `/var/lib/taskto-restore-drill/report/drill.json`, a directory of its own (root's, with every directory
 above it root's and nobody else's to write), which `compose.yaml` mounts into the server **read-only** so
@@ -1522,6 +1527,13 @@ the one that failed (a failed release isn't tried again by itself, but a newer o
    EOF
    ```
 
+   The restore reads the [removals log](../docs/install.md#the-removals-log) from the
+   `taskto_removals-log` volume, which the rollback leaves alone (never remove or empty it), and
+   makes again the removals made after the backup. A version from before the log doesn't read it;
+   the next upgrade's first start does. If the restore refuses with a `removals_log_*` code,
+   [docs/install.md](../docs/install.md#restore) says what each means; add `-without-removals-log`
+   after `restore` only if you accept that the people removed since the backup come back.
+
    The data you replaced is kept in a `<volume>_rolled_back_*` volume; remove it once
    you are sure. (`docker compose down` removes the containers the updater left stopped, and
    step 9's `docker compose up -d` makes them again with the Compose file's restart policies,
@@ -1593,4 +1605,7 @@ Steps 15 and 17 set them up and prove a restore. After that:
   also defines `vm`), then from its `files=` line through its `# The files are in place.`
   line (not the rest of it, whose backup would be of the empty server); and follow [docs/install.md](../docs/install.md#restore),
   "From the restic repository", in `/srv/taskto`, naming the snapshot by its ID from
-  `snapshots` rather than `latest`. Then run steps 9 to 18.
+  `snapshots` rather than `latest`. The new VM has no [removals log](../docs/install.md#the-removals-log),
+  so the restore needs `-without-removals-log` after `restore`, and the members removed, accounts
+  disabled and deletions asked for after that snapshot are back: remove them again before you
+  let people in. Then run steps 9 to 18.

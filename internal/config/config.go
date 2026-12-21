@@ -36,6 +36,7 @@ type Config struct {
 	UpdateRequestDir        string
 	CapacityReportDir       string
 	RestoreDrillDir         string
+	RemovalsLogDir          string
 	InsecureCookies         bool
 	AuditLogStdout          bool
 	TrustedProxies          string
@@ -247,6 +248,18 @@ var settings = []setting{
 				return errors.New("want an absolute path")
 			}
 			c.RestoreDrillDir = v
+			return nil
+		},
+	},
+	{
+		flag: "removals-log-dir", env: "TASKTO_REMOVALS_LOG_DIR", key: "removals_log_dir",
+		usage: "the directory, outside the data directory, of the removals log that taskto restore replays (writable; an absolute path; empty is off)",
+		get:   func(c Config) string { return c.RemovalsLogDir },
+		set: func(c *Config, v string) error {
+			if v != "" && !filepath.IsAbs(v) {
+				return errors.New("want an absolute path")
+			}
+			c.RemovalsLogDir = v
 			return nil
 		},
 	},

@@ -613,6 +613,7 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Server admin → Updates and backups, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
 | `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Server admin → Updates and backups) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
 | `restore_drill_dir` | `-restore-drill-dir`, `TASKTO_RESTORE_DRILL_DIR` | The directory where the host's restore drill writes `drill.json`, whose last result Server admin → Capacity shows in the Recovery panel, an absolute path. The server only reads it, and only a regular file owned by root, at most 4096 bytes, never through a link ([restore drill report](#restore-drill-report)). The Compose install sets it to the read-only `/restore-drill` mount; empty, the panel says no drill was recorded. |
+| `removals_log_dir` | `-removals-log-dir`, `TASKTO_REMOVALS_LOG_DIR` | The directory of the [removals log](#the-removals-log), an absolute path outside the data directory: the members removed, accounts disabled and deletions asked for, written before the change counts, which `taskto restore` makes again in an older backup. The Compose install sets it to `/removals-log`, the server's own volume `taskto_removals-log`; empty, there is no log and a restore needs `-without-removals-log`. |
 | `capacity_report_dir` | `-capacity-report-dir`, `TASKTO_CAPACITY_REPORT_DIR` | The directory where the host's collector writes `report.json`, which Server admin → Capacity reads for the update archives, their filesystem and Docker's images, an absolute path. The server only reads it, and only a regular file owned by root, at most 4096 bytes, never through a link ([capacity report](#capacity-report)). The Compose install sets it to the read-only `/capacity-report` mount; empty, those figures say they are not measured. |
 | `audit_log_stdout` | `-audit-log-stdout`, `TASKTO_AUDIT_LOG_STDOUT` | Also writes every audit event to the server's standard output as one JSON line, with the fields of the [audit export](audit.md#exporting-the-log) and nothing more, for a log shipper ([audit.md](audit.md#forwarding-to-a-siem)). Off by default; read at start, never changed from the settings screen. |
 
@@ -2171,6 +2172,7 @@ below change the database, and times each step. It is read-only on the restored 
 | `repositories` | for a sample of spaces (20, or `-sample N`, spread over all of them): the repository opens, `HEAD` resolves, and every blob's content hashes to its object id; a space whose directory is missing fails when the search index holds documents of it, and is `absent` when nothing is indexed |
 | `large_objects` | for the same spaces: every Git LFS pointer in `HEAD` has its object in the space's storage, with the pointer's size and SHA-256 |
 | `search_index` | the full-text index opens and a term of an indexed document finds it; `skipped` when the index is empty or an older schema has no index |
+| `removals_log` | the [removals log](#the-removals-log) was read and the removals it holds after the backup were made again; its counts are `log` (1 when a log was read, 0 with `-without-removals-log`), `records`, `after_backup`, `applied`, `unchanged` and `skipped`; `skipped` with `-without-removals-log` and when the log no longer reached the backup |
 
 The report is JSON on standard error, or in the new file `-report FILE`. The file is created, owner-only
 and never replacing anything (`O_EXCL`, so an existing file or a symbolic link is refused), before
@@ -2201,6 +2203,27 @@ What a restore leaves is the account's state as of the backup, which holds no re
 invitations (they expire, and accepting one needs the address's own account), and the password
 and two-factor codes, which are as the backup had them (a person who changed them since changes
 them again).
+
+**Removals made after the backup are made again.** A backup holds the members, accounts and
+shared-space memberships as they were when it was made, so a member removed, an account disabled or
+an account deletion asked for after it would come back with it. The server writes each of those to
+the [removals log](#the-removals-log), outside the data directory, before the change counts, and
+`taskto restore` reads it before it writes anything and makes every removal after the backup again,
+through the server's own code, in the restored database: the member is removed again, the account
+disabled again, the deletion asked for again (and an account that was purged is due for its purge at
+once). A removal of something the backup never had is skipped, and one that is already so is
+counted as unchanged, so a second restore of the same backup does the same. Each workspace's audit
+log gets one `removals_replayed` event, with no actor and counts only, and the command prints the
+counts, never a name or an address.
+
+Without a log it can read (no directory configured, no file, a file it can't read, a log of another
+installation, or one whose oldest records were dropped after the backup: the codes
+`removals_log_missing`, `removals_log_invalid`, `removals_log_other_installation` and
+`removals_log_too_short`), the restore refuses with the code and restores nothing. Pass
+`-without-removals-log` to restore anyway: the people removed after the backup are back, so remove
+them again by hand. A restore that takes the flag records `restore_without_removals_log`, with the
+code, in each workspace's audit log. A log that no longer reaches the backup is still replayed, as far
+as it goes, with the flag.
 
 **Provisioning credentials are issued again after a restore.** An admin revokes a workspace's SCIM
 token, or disconnects its Google directory, by deleting the row, so a backup made before that still
@@ -2246,11 +2269,16 @@ worker container, keep `cli` among them (or add `--profile cli`), or the server 
 that isn't there, and the CLIs and the agent browser answer `cli_worker_not_ready` until it starts.
 
 ```sh
-docker compose down                       # stops the server; the volume stays
+docker compose down                       # stops the server; the volumes stay (never add -v)
 docker volume rm taskto_data              # the data you are replacing: be sure, or keep it (below)
 docker compose run --rm -T taskto restore - < taskto-20260102-030405.tar.gz
 docker compose up -d
 ```
+
+Remove only `taskto_data`, never `taskto_removals-log`: the restore reads the removals log from it
+(the `taskto` service mounts it, with `TASKTO_REMOVALS_LOG_DIR`). On a new machine, which has no
+log, add `-without-removals-log` after `restore` and remove again by hand whoever was removed
+after the backup.
 
 From the restic repository: take the snapshot out first, then replace the data with it. On
 a new machine, put `backup/` back first (from your password manager); the server's user is
@@ -2270,18 +2298,69 @@ rm taskto-restore.tar                     # it holds everything, unencrypted
 To keep the current data aside instead of removing it, copy the volume first
 (`docker run --rm -v taskto_data:/from -v taskto_old:/to alpine cp -a /from/. /to/`).
 
-Outside Docker: `taskto restore -data-dir /var/lib/taskto-new FILE`, or
-`restic dump latest /taskto.tar | taskto restore -data-dir /var/lib/taskto-new -`, then
-point the server at the new directory.
+Outside Docker: `taskto restore -data-dir /var/lib/taskto-new -removals-log-dir /var/lib/taskto-removals FILE`, or
+`restic dump latest /taskto.tar | taskto restore -data-dir /var/lib/taskto-new -removals-log-dir /var/lib/taskto-removals -`, then
+point the server at the new directory (with the same `removals_log_dir`). A server with no
+removals log configured needs `-without-removals-log` instead.
 
 **Practise it.** On any machine with the binary (not production), restore with `-verify` into a
-scratch directory (`taskto restore -verify -data-dir /tmp/drill FILE`; its step times are the
+scratch directory (`taskto restore -verify -data-dir /tmp/drill -without-removals-log FILE`, or
+`-removals-log-dir` with a copy of the log; its step times are the
 figures for how long your restore takes) and start a server on it: `taskto -data-dir /tmp/drill -addr 127.0.0.1:8099`.
 Sign in, look at a few spaces, stop it and delete the directory. The project's own test of
 this setup (`TASKTO_BACKUP_IT=1 go test -run TestAppendOnlyBackupAndRestore ./cmd/taskto/`,
 with restic and rest-server installed) does the same with real restic and rest-server:
 the server's user is refused when it deletes, the backup host's prune works, and the
 latest snapshot restores into a server that starts.
+
+### The removals log
+
+A backup can't hold what happened after it, and a restore that brought back a removed member, a
+disabled account or an account whose deletion was asked for would give access back to someone who
+lost it. The server keeps a log of those removals outside the data directory, and `taskto restore`
+makes them again ([above](#restore)).
+
+**What it holds.** One line per removal, of a closed list of kinds: `member_removed` (by an admin,
+SCIM, the directory sync, an org admin or the member leaving), `space_member_removed` (a shared
+space's member removed, by hand or by a directory group), `account_disabled`,
+`account_deletion_requested` and `account_purged`. Each line has only numbers and a code: the log's
+position, the kind, the workspace's and the account's ids, the space's id and the membership's or
+space's generation (so a later membership with the same ids is never touched), and the time in UTC.
+Never a name, an address, a token or a reason. The file starts with the installation's id, so a log
+of another server is refused. Access tokens, SCIM tokens and directory connections aren't in it: a
+restore ends all of them anyway.
+
+**When it is written.** In the transaction of the change itself, a trigger keeps the removal, and
+the commit writes it to the log and syncs the file (`fsync`) before the transaction commits; a log
+that can't be written fails the change, so no removal counts as done without its line. A crash
+between the two can leave a line for a change that never committed: a restore then makes that
+removal, which only removes access. The log's position is the database's own counter, which the
+backup holds, so a restore replays exactly the lines after its backup. At start the server checks
+the log against its database: it makes the lines the database is missing (a database put back by
+hand), refuses a log of another installation or one that no longer reaches the database, and
+starts a new log when the database is ahead of it.
+
+**Where.** `removals_log_dir` (`-removals-log-dir`, `TASKTO_REMOVALS_LOG_DIR`, never changeable from
+the screen), an absolute path outside the data directory and not holding it; the server makes it,
+owner-only, with `removals.log` in it. In the Compose install it is the volume `taskto_removals-log`,
+mounted read-write at `/removals-log` into the server only, apart from the data volume a restore
+replaces; the backup job, the updater and the restore drill never write it, and
+`deploy/safety-check.sh` refuses any other mount of it. With no setting there is no log (a binary
+run by hand, a development server): the server says so at start, and a restore needs
+`-without-removals-log`.
+
+**How long.** Once a day the server drops the lines older than 400 days, longer than the backups
+are kept (90 days by default), and the file then says from which position it holds every line; a
+restore of a backup older than that is refused as `removals_log_too_short`. A file over 256 MiB is
+refused as `removals_log_invalid`. Removing the volume, or the file, loses it: the next start
+begins a new log, and a restore of a backup made before that needs `-without-removals-log`.
+
+**A server that refuses to start over it** says which code: `removals_log_other_installation` (the
+log is another server's: point `removals_log_dir` at this one's), `removals_log_too_short` (the
+database is older than the log reaches, as when one was put back by hand from an old copy) or
+`removals_log_invalid` (the file is damaged). Restore with `taskto restore` instead, which handles
+the first two, or, to accept that the removals the log can't give back are lost, move `removals.log`
+aside: the server then begins a new one.
 
 ## Conversations out of step with the agent runtime
 

@@ -227,6 +227,9 @@ const (
 	AgentToolApprovalAnswered = "agent_tool_approval_answered"
 
 	StarterPackApplied = "starter_pack_applied"
+
+	RemovalsReplayed          = "removals_replayed"
+	RestoreWithoutRemovalsLog = "restore_without_removals_log"
 )
 
 const (

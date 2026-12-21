@@ -158,6 +158,19 @@ func (v *Verifier) run(ctx context.Context, e backup.Extracted) error {
 		return searchIndex(ctx, server)
 	})
 
+	v.settle()
+	return ctx.Err()
+}
+
+func (v *Verifier) Record(code Code, result Result, took time.Duration, counts map[string]int64) {
+	if !v.ran {
+		return
+	}
+	v.add(Step{Code: code, Result: result, DurationMS: millis(took), Counts: counts})
+	v.settle()
+}
+
+func (v *Verifier) settle() {
 	v.report.OK = v.report.Failed() == 0
 	if v.opts.RequireSealed {
 		if s, ok := v.report.Step(CodeSealedValues); ok && s.Result == Unreadable {
@@ -169,7 +182,6 @@ func (v *Verifier) run(ctx context.Context, e backup.Extracted) error {
 		total += s.DurationMS
 	}
 	v.report.TotalMS = total
-	return ctx.Err()
 }
 
 func (v *Verifier) add(s Step) { v.report.Steps = append(v.report.Steps, s) }

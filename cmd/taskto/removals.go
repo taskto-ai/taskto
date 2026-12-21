@@ -1,0 +1,176 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/backup"
+	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/removals"
+	"taskto.ai/taskto/internal/restoreverify"
+	"taskto.ai/taskto/internal/retention"
+	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/serversettings"
+)
+
+func removalsLogOutside(cfg config.Config) error {
+	if cfg.RemovalsLogDir == "" {
+		return nil
+	}
+	data, err := resolveExisting(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	logDir, err := resolveExisting(cfg.RemovalsLogDir)
+	if err != nil {
+		return err
+	}
+	for _, pair := range [][2]string{{data, logDir}, {logDir, data}} {
+		if rel, err := filepath.Rel(pair[0], pair[1]); err == nil && filepath.IsLocal(rel) {
+			return errors.New("removals_log_dir must be outside the data directory, and not hold it: a restore replaces the data directory and must find the log as it was")
+		}
+	}
+	return nil
+}
+
+func replayAppliers(sqlDB *sql.DB, cfg config.Config, grace retention.GraceReader) (removals.Appliers, func()) {
+	accounts := auth.New(sqlDB, auth.Options{AccountDeletionGrace: time.Duration(cfg.AccountDeletionDays) * 24 * time.Hour})
+	if grace != nil {
+		accounts.SetAccountDeletionGraceReader(grace)
+	}
+	stop := func() { _ = accounts.Shutdown(context.Background()) }
+	return removals.Appliers{Accounts: accounts, Spaces: access.New(sqlDB, nil)}, stop
+}
+
+func startRemovals(ctx context.Context, cfg config.Config, sqlDB *sql.DB, recorder *removals.Recorder, grace retention.GraceReader) error {
+	appliers, stop := replayAppliers(sqlDB, cfg, grace)
+	defer stop()
+	res, err := recorder.Start(ctx, sqlDB, cfg.RemovalsLogDir, appliers)
+	if err != nil {
+		if p, ok := removals.ProblemOf(err); ok {
+			return fmt.Errorf("the removals log (%s): %s: %w (docs/install.md#the-removals-log)", cfg.RemovalsLogDir, p, err)
+		}
+		return fmt.Errorf("the removals log (%s): %w", cfg.RemovalsLogDir, err)
+	}
+	if cfg.RemovalsLogDir == "" {
+		slog.Info("removals log: off; a restore needs -without-removals-log (docs/install.md#the-removals-log)")
+		return nil
+	}
+	if res.After > 0 {
+		slog.Warn("removals log: re-applied removals this database didn't have", "records", res.After,
+			"applied", res.Applied, "unchanged", res.Unchanged, "skipped", res.Skipped)
+	}
+	return nil
+}
+
+type restoreRemovals struct {
+	cfg      config.Config
+	contents removals.Contents
+	readErr  error
+	accept   bool
+	res      removals.Result
+	without  removals.Problem
+	short    bool
+	ran      bool
+}
+
+func newRestoreRemovals(cfg config.Config, accept bool) (*restoreRemovals, error) {
+	r := &restoreRemovals{cfg: cfg, accept: accept}
+	r.contents, r.readErr = removals.Read(cfg.RemovalsLogDir)
+	if r.readErr == nil {
+		return r, nil
+	}
+	p, _ := removals.ProblemOf(r.readErr)
+	if !accept {
+		return nil, fmt.Errorf("%s: %w; nothing was restored. Restore with the removals log the server writes (removals_log_dir), or pass -without-removals-log to accept that members removed, disabled or deleted after the backup come back (docs/install.md#the-removals-log)", p, r.readErr)
+	}
+	r.without = p
+	return r, nil
+}
+
+func (r *restoreRemovals) apply(ctx context.Context, e backup.Extracted) error {
+	if !slices.Contains(e.Databases, db.FileName) {
+		return nil
+	}
+	r.ran = true
+	sqlDB, err := db.Open(ctx, filepath.Join(e.DataDir, db.FileName))
+	if err != nil {
+		return err
+	}
+	defer sqlDB.Close()
+	if r.without != "" {
+		return removals.RecordWithoutLog(ctx, sqlDB, r.without)
+	}
+	if _, err := db.Migrate(ctx, sqlDB); err != nil {
+		return fmt.Errorf("bring the restored database up to date to replay the removals log: %w", err)
+	}
+	appliers, stop := replayAppliers(sqlDB, r.cfg, restoredGrace(sqlDB, r.cfg, e.DataDir))
+	defer stop()
+	r.res, err = removals.Replay(ctx, sqlDB, r.contents, appliers, r.accept)
+	p, isProblem := removals.ProblemOf(err)
+	switch {
+	case err == nil && r.res.Short:
+		r.short = true
+		return removals.RecordWithoutLog(ctx, sqlDB, removals.ProblemTooShort)
+	case err == nil:
+		return nil
+	case isProblem && r.accept:
+		r.without, r.res = p, removals.Result{}
+		return removals.RecordWithoutLog(ctx, sqlDB, p)
+	case isProblem:
+		return fmt.Errorf("%s: %w; nothing was restored. Pass -without-removals-log to restore anyway (docs/install.md#the-removals-log)", p, err)
+	}
+	return fmt.Errorf("replay the removals log: %w", err)
+}
+
+func restoredGrace(sqlDB *sql.DB, cfg config.Config, dataDir string) retention.GraceReader {
+	key, err := serverkey.LoadExisting(dataDir)
+	if err != nil {
+		return nil
+	}
+	settings, err := serversettings.New(sqlDB, key, cfg, serversettings.Options{})
+	if err != nil {
+		return nil
+	}
+	return settings.GraceReader()
+}
+
+func (r *restoreRemovals) report(stderr io.Writer) {
+	if !r.ran {
+		return
+	}
+	if r.without != "" {
+		fmt.Fprintf(stderr, "taskto restore: removals log: %s: restored without replaying it, as -without-removals-log asks; recorded in each workspace's audit log\n", r.without)
+		return
+	}
+	fmt.Fprintf(stderr, "taskto restore: removals log: %d records after the backup: %d re-applied, %d already so, %d skipped (not in the backup)\n",
+		r.res.After, r.res.Applied, r.res.Unchanged, r.res.Skipped)
+	if r.short {
+		fmt.Fprintf(stderr, "taskto restore: removals log: %s: it no longer holds every removal made after this backup; what it held was re-applied, as -without-removals-log allows; recorded in each workspace's audit log\n", removals.ProblemTooShort)
+	}
+}
+
+func (r *restoreRemovals) step() (restoreverify.Result, map[string]int64) {
+	if !r.ran {
+		return restoreverify.Skipped, nil
+	}
+	if r.without != "" {
+		return restoreverify.Skipped, map[string]int64{"log": 0}
+	}
+	result := restoreverify.Pass
+	if r.short {
+		result = restoreverify.Skipped
+	}
+	return result, map[string]int64{"log": 1, "records": int64(r.res.Records), "after_backup": int64(r.res.After),
+		"applied": int64(r.res.Applied), "unchanged": int64(r.res.Unchanged), "skipped": int64(r.res.Skipped)}
+}

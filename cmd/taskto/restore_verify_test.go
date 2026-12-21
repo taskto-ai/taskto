@@ -76,7 +76,7 @@ func TestRestoreVerifyWritesAReportAndTimesEveryStep(t *testing.T) {
 	restored := filepath.Join(t.TempDir(), "restored")
 	report := filepath.Join(t.TempDir(), "report.json")
 	var stderr bytes.Buffer
-	if err := runRestore(context.Background(), []string{"-data-dir", restored, "-verify", "-report", report, archive}, env, nil, &stderr); err != nil {
+	if err := runRestore(context.Background(), []string{"-without-removals-log", "-data-dir", restored, "-verify", "-report", report, archive}, env, nil, &stderr); err != nil {
 		t.Fatalf("taskto restore -verify: %v\n%s", err, &stderr)
 	}
 	info, err := os.Stat(report)
@@ -110,7 +110,7 @@ func TestRestoreVerifyWritesAReportAndTimesEveryStep(t *testing.T) {
 func TestRestoreVerifyPrintsTheReportOnStandardErrorWithoutAFile(t *testing.T) {
 	archive, env := archiveOfDir(t, verifyDataDir(t))
 	var stderr bytes.Buffer
-	if err := runRestore(context.Background(), []string{"-data-dir", filepath.Join(t.TempDir(), "r"), "-verify", archive}, env, nil, &stderr); err != nil {
+	if err := runRestore(context.Background(), []string{"-without-removals-log", "-data-dir", filepath.Join(t.TempDir(), "r"), "-verify", archive}, env, nil, &stderr); err != nil {
 		t.Fatalf("%v\n%s", err, &stderr)
 	}
 	if !strings.Contains(stderr.String(), `"format": 1`) || !strings.Contains(stderr.String(), `"steps"`) {
@@ -123,7 +123,7 @@ func TestRestoreVerifyWithAnotherKeyFailsOnlyWhenSealedValuesAreRequired(t *test
 	swapKey(t, dir)
 	archive, env := archiveOfDir(t, dir)
 	var stderr bytes.Buffer
-	if err := runRestore(context.Background(), []string{"-data-dir", filepath.Join(t.TempDir(), "a"), "-verify", archive}, env, nil, &stderr); err != nil {
+	if err := runRestore(context.Background(), []string{"-without-removals-log", "-data-dir", filepath.Join(t.TempDir(), "a"), "-verify", archive}, env, nil, &stderr); err != nil {
 		t.Fatalf("restore -verify with another key = %v, want success\n%s", err, &stderr)
 	}
 	if !strings.Contains(stderr.String(), "do not open with the restored server.key") {
@@ -132,7 +132,7 @@ func TestRestoreVerifyWithAnotherKeyFailsOnlyWhenSealedValuesAreRequired(t *test
 	stderr.Reset()
 	required := filepath.Join(t.TempDir(), "b")
 	report := filepath.Join(t.TempDir(), "report.json")
-	err := runRestore(context.Background(), []string{"-data-dir", required, "-verify", "-require-sealed", "-report", report, archive}, env, nil, &stderr)
+	err := runRestore(context.Background(), []string{"-without-removals-log", "-data-dir", required, "-verify", "-require-sealed", "-report", report, archive}, env, nil, &stderr)
 	if err == nil {
 		t.Fatalf("restore -verify -require-sealed with another key succeeded\n%s", &stderr)
 	}
@@ -172,7 +172,7 @@ func TestRestoreVerifyRefusesAnExistingReportAndANonEmptyDirectoryBeforeTouching
 	}
 	restored := filepath.Join(t.TempDir(), "restored")
 	var stderr bytes.Buffer
-	if err := runRestore(context.Background(), []string{"-data-dir", restored, "-verify", "-report", report, archive}, env, nil, &stderr); err == nil {
+	if err := runRestore(context.Background(), []string{"-without-removals-log", "-data-dir", restored, "-verify", "-report", report, archive}, env, nil, &stderr); err == nil {
 		t.Fatal("restore over an existing report succeeded")
 	}
 	if got, _ := os.ReadFile(report); string(got) != "keep" {
@@ -187,7 +187,7 @@ func TestRestoreVerifyRefusesAnExistingReportAndANonEmptyDirectoryBeforeTouching
 		t.Fatal(err)
 	}
 	fresh := filepath.Join(t.TempDir(), "fresh.json")
-	if err := runRestore(context.Background(), []string{"-data-dir", busy, "-verify", "-report", fresh, archive}, env, nil, &stderr); err == nil {
+	if err := runRestore(context.Background(), []string{"-without-removals-log", "-data-dir", busy, "-verify", "-report", fresh, archive}, env, nil, &stderr); err == nil {
 		t.Fatal("restore -verify into a directory with data succeeded")
 	}
 	if _, err := os.Stat(fresh); err == nil {
@@ -199,7 +199,7 @@ func refusedBeforeRestoring(t *testing.T, restored, report string) {
 	t.Helper()
 	archive, env := archiveOfDir(t, verifyDataDir(t))
 	var stderr bytes.Buffer
-	err := runRestore(context.Background(), []string{"-data-dir", restored, "-verify", "-report", report, archive}, env, nil, &stderr)
+	err := runRestore(context.Background(), []string{"-without-removals-log", "-data-dir", restored, "-verify", "-report", report, archive}, env, nil, &stderr)
 	if err == nil {
 		t.Fatalf("restore -verify -report %s succeeded\n%s", report, &stderr)
 	}
@@ -284,7 +284,7 @@ func TestRestoreVerifyStillPrintsTheStepsWhenTheReportCannotBeWritten(t *testing
 	if err := reportVerify(v, closed, &stderr); err == nil {
 		t.Fatal("a report that cannot be written reported success")
 	}
-	for _, code := range restoreverify.Codes {
+	for _, code := range restoreverify.Codes[:len(restoreverify.Codes)-1] {
 		if !strings.Contains(stderr.String(), "verify "+string(code)+":") {
 			t.Fatalf("no line for %s in\n%s", code, &stderr)
 		}
