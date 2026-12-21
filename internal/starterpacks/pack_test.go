@@ -89,6 +89,54 @@ func TestPackRejectsAMissingLocaleOrDuplicateKey(t *testing.T) {
 	}
 }
 
+func TestPackRejectsTwoSkillsWithOneName(t *testing.T) {
+	if mutate(t, func(p *Pack) { p.Skills[1].Name = p.Skills[0].Name }) == nil {
+		t.Error("two skills with one name were accepted")
+	}
+}
+
+func TestPackRejectsControlCharactersInGlossaryAndSkillBodies(t *testing.T) {
+	cases := map[string]func(*Pack){
+		"an escape in a glossary":         func(p *Pack) { p.Spaces[0].Glossary.EN += "\n- Stand\x1bup\n" },
+		"a bell in a pt-BR glossary":      func(p *Pack) { p.Spaces[0].Glossary.PTBR += "\a" },
+		"a backspace in a skill body":     func(p *Pack) { p.Skills[0].Body.EN += "\b" },
+		"an escape in a pt-BR skill body": func(p *Pack) { p.Skills[0].Body.PTBR += "\x1b[31m" },
+	}
+	for name, f := range cases {
+		if mutate(t, f) == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	if err := mutate(t, func(p *Pack) { p.Skills[0].Body.EN += "\n\tindented\r\n" }); err != nil {
+		t.Errorf("a line break and a tab in a skill body are refused: %v", err)
+	}
+}
+
+func TestPacksReturnsCopiesOfNestedData(t *testing.T) {
+	first, err := Packs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := first[0]
+	p.Spaces[0].Boards[0].Name.EN = "changed"
+	p.Spaces[0].Apps[0].Key = "changed"
+	p.Spaces[0].Glossary.EN = "changed"
+	p.Skills[0].Name = "changed"
+	second, err := Packs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := second[0]
+	if q.Spaces[0].Boards[0].Name.EN == "changed" || q.Spaces[0].Apps[0].Key == "changed" ||
+		q.Spaces[0].Glossary.EN == "changed" || q.Skills[0].Name == "changed" {
+		t.Error("a change to a returned pack reached the next Packs()")
+	}
+	got, _, _ := Get(p.ID)
+	if !reflect.DeepEqual(got, q) {
+		t.Error("Get differs from Packs after a caller's change")
+	}
+}
+
 func TestPackRejectsADanglingReference(t *testing.T) {
 	cases := map[string]func(*Pack){
 		"an app naming a board that is not in the pack": func(p *Pack) { p.Spaces[0].Apps[0].Board = "nowhere" },
@@ -130,6 +178,7 @@ func TestPackRejectsAnythingOverTheLimits(t *testing.T) {
 			for i := 0; i < 18; i++ {
 				s := p.Skills[0]
 				s.Key = "k" + string(rune('a'+i))
+				s.Name = "skill-" + string(rune('a'+i))
 				p.Skills = append(p.Skills, s)
 			}
 		},

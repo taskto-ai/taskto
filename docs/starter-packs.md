@@ -35,7 +35,7 @@ An app's `board` names a board of **its own space** in the same pack.
 A pack is read like an app template (`apps.ParseTemplate`): unknown fields, a second JSON value after
 the first, a file over 512 KiB, an unknown `format_version`, a missing language, a duplicate or badly
 formed key, a board that is not in the app's space, more items than the limits above, and any text that
-is not valid text, with a control character or over its length. The checks the rest of the server
+is not valid text, with a control character (a line break and a tab are allowed in a glossary and a skill's body) or over its length. The checks the rest of the server
 already has are reused, not copied:
 
 - A skill passes `skills.ValidateInput` in each language, so its name, title, description and body
@@ -59,7 +59,8 @@ Written for a security questionnaire; it is a description of this feature, not a
   address.
 - Packs are in the binary: nothing is fetched, no file path is read, and there is no catalog. Reading
   a pack sends nothing outside the server.
-- A pack adds no member and no role, and its apps are only the templates' definitions.
+- A pack file holds no member, role or person, and its apps are only the templates' definitions. Installing a bundled template in a shared space grants the template's usual app roles, exactly as installing it by hand does; the pack adds no others.
+- Skill names are unique in a pack, since a workspace's skills are unique by name.
 
 ## Adding a bundled pack
 

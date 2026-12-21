@@ -22,7 +22,27 @@ func Packs() ([]Pack, error) {
 	if loadErr != nil {
 		return nil, loadErr
 	}
-	return slices.Clone(loaded), nil
+	out := make([]Pack, len(loaded))
+	for i, p := range loaded {
+		out[i] = p.clone()
+	}
+	return out, nil
+}
+
+func (p Pack) clone() Pack {
+	p.Skills = slices.Clone(p.Skills)
+	spaces := make([]Space, len(p.Spaces))
+	for i, sp := range p.Spaces {
+		sp.Boards = slices.Clone(sp.Boards)
+		sp.Apps = slices.Clone(sp.Apps)
+		if sp.Glossary != nil {
+			g := *sp.Glossary
+			sp.Glossary = &g
+		}
+		spaces[i] = sp
+	}
+	p.Spaces = spaces
+	return p
 }
 
 func Get(id string) (Pack, bool, error) {

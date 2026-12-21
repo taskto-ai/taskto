@@ -155,10 +155,15 @@ func (p Pack) check() error {
 			return err
 		}
 	}
+	names := map[string]int{}
 	for i, sk := range p.Skills {
 		if err := checkSkill(i, sk, claim); err != nil {
 			return err
 		}
+		if prev, ok := names[sk.Name]; ok {
+			return fmt.Errorf("skills[%d]: the name %q is already used by skills[%d]", i, sk.Name, prev)
+		}
+		names[sk.Name] = i
 	}
 	return p.checkStrings()
 }
@@ -230,8 +235,17 @@ func checkSkill(i int, sk Skill, claim func(key, path string) error) error {
 		if err := skills.ValidateInput(skills.Input{Name: sk.Name, Title: title, Description: description, Body: body}); err != nil {
 			return fmt.Errorf("%s (%s): %w", path, locale, err)
 		}
+		if hasControl(body) {
+			return fmt.Errorf("%s (%s): the body has a control character", path, locale)
+		}
 	}
 	return nil
+}
+
+func hasControl(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t'
+	})
 }
 
 func checkText(path string, t Text, maxRunes int) error {
@@ -258,6 +272,9 @@ func checkGlossary(path string, t Text) error {
 		}
 		if len(md) > MaxGlossaryBytes || !utf8.ValidString(md) || strings.ContainsRune(md, 0) {
 			return fmt.Errorf("%s: the %s text is over %d KiB or not valid text", path, locale, MaxGlossaryBytes/1024)
+		}
+		if hasControl(md) {
+			return fmt.Errorf("%s: the %s text has a control character", path, locale)
 		}
 		if strings.Contains(md, "```") || strings.Contains(md, "~~~") || strings.HasPrefix(strings.TrimSpace(md), "---") {
 			return fmt.Errorf("%s: the %s text has a code fence or front matter", path, locale)
