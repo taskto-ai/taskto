@@ -110,6 +110,22 @@
         "turns": "Respostas",
         "apps": "Apps criados",
         "cards": "Cartões criados"
+      },
+      "settings": {
+        "title": "Configurações de adoção",
+        "help": "Dois números que uma pessoa administradora escolhe para este espaço de trabalho. Eles mudam o que esta página mostra, e nada mais.",
+        "minGroup": {
+          "label": "Menor grupo exibido",
+          "hint": "Um grupo, e qualquer número sobre ele, precisa de pelo menos essa quantidade de pessoas para que um número seja mostrado, de {min} a {max}; são 5 até você mudar. Abaixo disso a página diz “menos de” esse número, porque um valor menor revelaria o que uma equipe de duas pessoas fez.",
+          "error": "Informe um número inteiro de {min} a {max}."
+        },
+        "minutes": {
+          "label": "Minutos poupados por resposta",
+          "hint": "Opcional, de {min} a {max}. É a sua própria estimativa de quantos minutos uma resposta do agente poupa, não algo medido, e a página o identifica assim. Deixe vazio para não mostrar tempo poupado.",
+          "error": "Deixe vazio ou informe um número inteiro de {min} a {max}."
+        },
+        "save": "Salvar configurações",
+        "saved": "Configurações de adoção salvas"
       }
     }
   }

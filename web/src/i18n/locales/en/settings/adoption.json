@@ -107,6 +107,22 @@
         "turns": "Replies",
         "apps": "Apps made",
         "cards": "Cards made"
+      },
+      "settings": {
+        "title": "Adoption settings",
+        "help": "Two numbers an admin chooses for this workspace. They change what this page shows, and nothing else.",
+        "minGroup": {
+          "label": "Smallest group shown",
+          "hint": "A group, and any figure about it, needs at least this many people before a number is shown, from {min} to {max}; it is 5 until you change it. Below it the page says “fewer than” this number, because a lower one would reveal what a team of two did.",
+          "error": "Enter a whole number from {min} to {max}."
+        },
+        "minutes": {
+          "label": "Minutes saved per reply",
+          "hint": "Optional, from {min} to {max}. It is your own estimate of the minutes one agent reply saves, not something measured, and the page labels it that way. Leave it empty to show no time saved.",
+          "error": "Leave this empty or enter a whole number from {min} to {max}."
+        },
+        "save": "Save settings",
+        "saved": "Adoption settings saved"
       }
     }
   }
