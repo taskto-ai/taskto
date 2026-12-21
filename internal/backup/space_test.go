@@ -124,13 +124,18 @@ func TestLiveBackupsOfBusySpacesRestoreAndVerify(t *testing.T) {
 				time.Sleep(25 * time.Millisecond)
 			}
 		}
-		archive, err := backupBytes(dir)
+		var buf bytes.Buffer
+		res, err := Create(context.Background(), dir, "test", &buf, Options{Uncompressed: true})
 		afterRefs = nil
 		stop.Store(true)
 		wg.Wait()
 		if err != nil {
 			t.Fatal(err)
 		}
+		if len(res.Damaged) != 0 {
+			t.Fatalf("round %d: busy but sound repositories were reported damaged: %v", round, res.Damaged)
+		}
+		archive := buf.Bytes()
 		t.Run(fmt.Sprintf("round %d", round), func(t *testing.T) { restoreAndCheck(t, archive, spaces) })
 	}
 	if attempts.Load() <= firsts.Load() {

@@ -82,6 +82,45 @@ func TestPinRefusesAPackThatWasListedAndThenRemoved(t *testing.T) {
 	}
 }
 
+func TestPinRefusesAPackRemovedBeforeItIsCopiedWhereLinksAreNotPossible(t *testing.T) {
+	resetSeams(t)
+	dir := t.TempDir()
+	b := newBusySpaces(t, dir, 1)[0]
+	pack := plantPack(t, b, dir)
+	beforeLink = func(src string) error {
+		if src == pack {
+			return os.Remove(pack)
+		}
+		return nil
+	}
+	linkFile = func(string, string) error { return syscall.EXDEV }
+	p := &pinner{ctx: context.Background(), tmp: t.TempDir()}
+	err := p.pin(filepath.Join(b.sp.Dir(dir), ".git"), filepath.Join(t.TempDir(), ".git"))
+	if !errors.Is(err, knowledge.ErrCopyUnsafe) {
+		t.Fatalf("pin = %v, want ErrCopyUnsafe", err)
+	}
+}
+
+func TestBackupStagesAgainWhenAPackIsRemovedBeforeItIsCopiedWhereLinksAreNotPossible(t *testing.T) {
+	resetSeams(t)
+	dir := t.TempDir()
+	spaces := newBusySpaces(t, dir, 1)
+	pack := plantPack(t, spaces[0], dir)
+	var attempts atomic.Int64
+	afterRefs = func(string) { attempts.Add(1) }
+	beforeLink = func(src string) error {
+		if src == pack {
+			return os.Remove(pack)
+		}
+		return nil
+	}
+	linkFile = func(string, string) error { return syscall.EXDEV }
+	restoreAndCheck(t, backupNow(t, dir), spaces)
+	if attempts.Load() != 2 {
+		t.Fatalf("staged %d times, want 2", attempts.Load())
+	}
+}
+
 func TestBackupStagesAgainWhenAPackIsRemovedAfterItWasListed(t *testing.T) {
 	resetSeams(t)
 	dir := t.TempDir()
@@ -294,6 +333,51 @@ func TestARepositoryThatChangesWhileItIsCheckedIsNotDamaged(t *testing.T) {
 	}
 }
 
+func TestARepositoryThatFailsTheCheckOnlyOnceIsNotDamaged(t *testing.T) {
+	resetSeams(t)
+	dir := t.TempDir()
+	b := newBusySpaces(t, dir, 1)[0]
+	b.put("notes.md", []byte("second notes"))
+	live := filepath.Join(b.sp.Dir(dir), ".git")
+	repo, err := git.PlainOpen(b.sp.Dir(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := repo.Head()
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit, err := repo.CommitObject(head.Hash())
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := commit.ParentHashes[0]
+	object := filepath.Join(live, "objects", parent.String()[:2], parent.String()[2:])
+	content, err := os.ReadFile(object)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(object); err != nil {
+		t.Fatal(err)
+	}
+	damagedPause = time.Millisecond
+	var checks int
+	duringDamagedCheck = func(string) {
+		checks++
+		if checks == 2 {
+			if err := os.WriteFile(object, content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if got, err := isDamaged(context.Background(), live); err != nil || got {
+		t.Fatalf("isDamaged = %v, %v, want false when the second check passes", got, err)
+	}
+	if checks != 2 {
+		t.Fatalf("checked %d times, want 2", checks)
+	}
+}
+
 func TestVanishedFilesFailTheBackupExceptTemporaryOnesInASpace(t *testing.T) {
 	resetSeams(t)
 	dir := t.TempDir()
@@ -306,6 +390,7 @@ func TestVanishedFilesFailTheBackupExceptTemporaryOnesInASpace(t *testing.T) {
 		"workspaces/1/spaces/1/notes-copy.md":       false,
 		"workspaces/1/spaces/1/.git/config.lock":    true,
 		"workspaces/1/spaces/1/.git/taskto-pending": true,
+		"workspaces/1/spaces/1/taskto-pending":      false,
 		"workspaces/1/spaces/1/.taskto-1234.tmp":    true,
 		"workspaces/1/spaces/1/.git/tmp_obj_1":      true,
 	}

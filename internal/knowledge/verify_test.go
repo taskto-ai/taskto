@@ -141,6 +141,37 @@ func TestCheckCopyRefusesACopyMissingABlobOfTheHead(t *testing.T) {
 	wantErr(t, CheckCopy(ctx, cp, sp.Dir(dataDir)), ErrCopyUnsafe)
 }
 
+func TestCheckCopyRefusesACopyMissingATreeOfASubfolder(t *testing.T) {
+	dataDir, sp := busyRepository(t)
+	cp := copyOf(t, dataDir, sp)
+	tree, err := commitsOf(t, cp)[0].Tree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry, err := tree.FindEntry("plans")
+	if err != nil {
+		t.Fatal(err)
+	}
+	removeObject(t, cp, entry.Hash)
+	wantErr(t, CheckCopy(ctx, cp, sp.Dir(dataDir)), ErrCopyUnsafe)
+}
+
+func TestCheckCopyRefusesACopyMissingABlobInASubfolderOfAnOldVersion(t *testing.T) {
+	dataDir, sp := busyRepository(t)
+	cp := copyOf(t, dataDir, sp)
+	commits := commitsOf(t, cp)
+	tree, err := commits[len(commits)-2].Tree()
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := tree.File("plans/q1.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	removeObject(t, cp, file.Hash)
+	wantErr(t, CheckCopy(ctx, cp, sp.Dir(dataDir)), ErrCopyUnsafe)
+}
+
 func TestCheckLargeObjectsCountsAMissingBlobOfTheHeadAsBad(t *testing.T) {
 	dataDir, sp := busyRepository(t)
 	tree, err := commitsOf(t, sp.Dir(dataDir))[0].Tree()

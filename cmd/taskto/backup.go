@@ -88,14 +88,15 @@ func runBackup(ctx context.Context, args []string, getenv func(string) string, s
 	for _, p := range res.Damaged {
 		fmt.Fprintf(stderr, "taskto backup: warning: the repository %s is damaged: it was backed up as it is\n", p)
 	}
-	if err := backup.WriteWarnings(cfg.DataDir, backup.Warnings{Created: res.Created, Damaged: res.Damaged}); err != nil {
-		fmt.Fprintf(stderr, "taskto backup: couldn't record the warnings in the backup status: %v\n", err)
-	}
+	warningsErr := backup.WriteWarnings(cfg.DataDir, backup.Warnings{Created: res.Created, Damaged: res.Damaged})
 	if st := res.Staging; st.Copied > 0 || st.Linked > 0 {
 		fmt.Fprintf(stderr, "taskto backup: repositories staged with %d hard links and %d copies (%d bytes)\n", st.Linked, st.Copied, st.CopiedBytes)
 	}
 	fmt.Fprintf(stderr, "taskto backup: %s: %d databases (%s) and %d other files\n",
 		cfg.DataDir, len(res.Databases), strings.Join(res.Databases, ", "), res.Files)
+	if warningsErr != nil {
+		return fmt.Errorf("the backup was written but its warnings couldn't be recorded in the backup status: %w", warningsErr)
+	}
 	return nil
 }
 

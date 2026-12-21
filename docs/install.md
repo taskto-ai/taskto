@@ -1736,7 +1736,11 @@ the purge, so a restore of that backup brings it back.
   reads, so it isn't just being written) is still backed up as it is, because a damaged copy is
   better than none: `taskto backup` says which repository on standard error, and when the
   nightly schedule ran it, the status (Settings > About, and `damaged_repositories` in the
-  backup status) names it until a later backup finds none. A space removed while the backup ran
+  backup status) names it until a later backup finds none; if the status can't be written, the
+  backup fails instead of leaving the status to say there are none. A repository that is damaged
+  and also keeps being written changes its references between the two reads, so it is never
+  decided to be damaged: it is staged again until the three minutes are over, and the backup
+  fails with "try again" instead of reporting it. A space removed while the backup ran
   (a purge, or a space set aside) is left out, and `taskto backup` says so;
 - a file that is removed after the backup listed it fails the backup, as every other
   inconsistency does, except a temporary file of a space (a name ending in `.tmp` or `.lock`,

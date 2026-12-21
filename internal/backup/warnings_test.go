@@ -2,6 +2,7 @@ package backup
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -53,5 +54,31 @@ func TestTheStatusDropsTheDamagedRepositoriesOnceABackupFindsNone(t *testing.T) 
 	}
 	if got := readStatus(t, s.DataDir).DamagedRepositories; len(got) != 0 {
 		t.Fatalf("damaged = %v, want none", got)
+	}
+}
+
+func TestReadWarningsKeepsOnlyRepositoryNamesAndCapsTheirNumber(t *testing.T) {
+	dir := t.TempDir()
+	damaged := []string{"server.key", "../../etc/passwd", "workspaces/1/spaces/2/.git", "workspaces/x/spaces/2/.git", "workspaces/1/spaces/2/.git/objects", "a\nforged line"}
+	for i := range 1500 {
+		damaged = append(damaged, fmt.Sprintf("workspaces/1/spaces/%d/.git", i+10))
+	}
+	if err := WriteWarnings(dir, Warnings{Created: time.Now(), Damaged: damaged}); err != nil {
+		t.Fatal(err)
+	}
+	w, ok := readWarnings(dir)
+	if !ok {
+		t.Fatal("the warnings weren't read")
+	}
+	if len(w.Damaged) != maxWarnings {
+		t.Fatalf("kept %d names, want %d", len(w.Damaged), maxWarnings)
+	}
+	if w.Damaged[0] != "workspaces/1/spaces/2/.git" || w.Damaged[1] != "workspaces/1/spaces/10/.git" {
+		t.Fatalf("kept %v, want the repository names only, in order", w.Damaged[:2])
+	}
+	for _, name := range w.Damaged {
+		if !spaceGit.MatchString(name) {
+			t.Fatalf("kept %q", name)
+		}
 	}
 }

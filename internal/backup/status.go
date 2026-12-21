@@ -67,6 +67,16 @@ func readWarnings(dataDir string) (Warnings, bool) {
 	if json.NewDecoder(io.LimitReader(f, maxStatusSize)).Decode(&w) != nil {
 		return Warnings{}, false
 	}
+	damaged := make([]string, 0, min(len(w.Damaged), maxWarnings))
+	for _, name := range w.Damaged {
+		if len(damaged) == maxWarnings {
+			break
+		}
+		if spaceGit.MatchString(name) {
+			damaged = append(damaged, name)
+		}
+	}
+	w.Damaged = damaged
 	return w, true
 }
 
@@ -92,7 +102,10 @@ func (s Status) Health(now time.Time) Health {
 	return HealthOK
 }
 
-const maxStatusSize = 1 << 20
+const (
+	maxStatusSize = 1 << 20
+	maxWarnings   = 1000
+)
 
 func ReadStatus(dataDir string) (s Status, ok bool, err error) {
 	f, err := os.Open(StatusPath(dataDir))
