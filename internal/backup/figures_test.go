@@ -50,6 +50,7 @@ func TestAFigureThatIsMissingOrNotExactIsUnknownNeverZero(t *testing.T) {
 		"fractional bytes":   `{"message_type":"summary","snapshot_id":"0123abcd","total_duration":1,"total_bytes_processed":1.5,"data_added":2e3}`,
 		"beyond exact":       `{"message_type":"summary","snapshot_id":"0123abcd","total_duration":1,"total_bytes_processed":9007199254740992,"data_added":99999999999999999999}`,
 		"overflowing number": `{"message_type":"summary","snapshot_id":"0123abcd","total_duration":1e999}`,
+		"beyond a year":      `{"message_type":"summary","snapshot_id":"0123abcd","total_duration":1e300}`,
 	}
 	for name, line := range cases {
 		res, err := fakeRestic(t, line+"\n").Backup(context.Background())
@@ -65,6 +66,17 @@ func TestAFigureThatIsMissingOrNotExactIsUnknownNeverZero(t *testing.T) {
 		if res.DurationSeconds != nil || res.Bytes != nil || res.AddedBytes != nil {
 			t.Errorf("%s: figures = %v, %v, %v, want unknown", name, res.DurationSeconds, res.Bytes, res.AddedBytes)
 		}
+	}
+}
+
+func TestLinesThatAreNotJSONNeverStopTheSummaryBeingRead(t *testing.T) {
+	r := fakeRestic(t, `using parent snapshot 0011aabb
+{"message_type":"status","percent_do
+{"message_type":"summary","snapshot_id":"0123abcd","total_duration":3,"total_bytes_processed":10,"data_added":1}
+`)
+	res, err := r.Backup(context.Background())
+	if err != nil || res.SnapshotID != "0123abcd" || res.DurationSeconds == nil || *res.DurationSeconds != 3 {
+		t.Fatalf("result = %+v, %v", res, err)
 	}
 }
 

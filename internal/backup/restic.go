@@ -43,6 +43,8 @@ type Saved struct {
 
 const maxExactNumber = 1<<53 - 1
 
+const maxDurationSeconds = 366 * 24 * 60 * 60
+
 func exactBytes(raw json.RawMessage) *int64 {
 	n, err := strconv.ParseInt(string(raw), 10, 64)
 	if err != nil || n < 0 || n > maxExactNumber {
@@ -53,7 +55,7 @@ func exactBytes(raw json.RawMessage) *int64 {
 
 func seconds(raw json.RawMessage) *float64 {
 	n, err := strconv.ParseFloat(string(raw), 64)
-	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 || n > maxDurationSeconds {
 		return nil
 	}
 	return &n
