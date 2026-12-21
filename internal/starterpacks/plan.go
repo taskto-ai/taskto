@@ -1,6 +1,12 @@
 package starterpacks
 
-import "taskto.ai/taskto/internal/apps"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+
+	"taskto.ai/taskto/internal/apps"
+)
 
 type Kind string
 
@@ -16,6 +22,7 @@ type State string
 
 const (
 	StateCreate        State = "create"
+	StateCreated       State = "created"
 	StateApplied       State = "applied"
 	StateRemoved       State = "removed"
 	StateNotSelected   State = "not_selected"
@@ -33,6 +40,7 @@ const (
 	ReasonWorkspaceClosing Reason = "workspace_closing"
 	ReasonTemplateMissing  Reason = "template_missing"
 	ReasonNeedsItem        Reason = "needs_item"
+	ReasonNotSupportedYet  Reason = "not_supported_yet"
 )
 
 type Item struct {
@@ -59,6 +67,14 @@ type Plan struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Items       []Item `json:"items" apitypes:"nonnull"`
+	Digest      string `json:"digest"`
+}
+
+func (p Plan) digest() string {
+	p.Digest = ""
+	raw, _ := json.Marshal(p)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
 
 func GlossaryKey(space string) string { return space + ":glossary" }

@@ -67,7 +67,7 @@ var kept = map[string]struct {
 		"legalholds/nonnull_test.go", []string{"TestLegalHoldListsAreNeverNil"},
 	},
 	"taskto.ai/taskto/internal/starterpacks": {
-		"starterpacks/nonnull_test.go", []string{"TestPlanListsAreNeverNil"},
+		"starterpacks/nonnull_test.go", []string{"TestPlanListsAreNeverNil", "TestResultListsAreNeverNil"},
 	},
 	"taskto.ai/taskto/internal/usageinvoices": {
 		"usageinvoices/nonnull_test.go", []string{"TestInvoiceReportListsAreNeverNil"},

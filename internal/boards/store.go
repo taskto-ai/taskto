@@ -144,6 +144,26 @@ func (s *Service) getBoard(ctx context.Context, sp access.Space, boardID int64) 
 }
 
 func (s *Service) createBoard(ctx context.Context, sp access.Space, a Actor, name string) (Board, error) {
+	var b Board
+	err := s.write(ctx, func(tx *sql.Tx) (err error) {
+		b, err = createBoardIn(ctx, tx, sp, a, name)
+		return err
+	})
+	return b, err
+}
+
+func (s *Service) CreateBoardTx(ctx context.Context, tx *sql.Tx, a Actor, spaceID int64, name string) (Board, error) {
+	sp, err := s.access.CheckTx(ctx, tx, a.UserID, spaceID)
+	if errors.Is(err, access.ErrNotFound) {
+		return Board{}, ErrNotFound
+	}
+	if err != nil {
+		return Board{}, err
+	}
+	return createBoardIn(ctx, tx, sp, a, name)
+}
+
+func createBoardIn(ctx context.Context, tx *sql.Tx, sp access.Space, a Actor, name string) (Board, error) {
 	if err := may(sp, access.Write); err != nil {
 		return Board{}, err
 	}
@@ -154,7 +174,7 @@ func (s *Service) createBoard(ctx context.Context, sp access.Space, a Actor, nam
 	if sp.Kind != access.Shared {
 		return Board{}, invalid("a private space has one board, its personal board")
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO boards (space_id, kind, name, created_by, updated_by) VALUES (?, 'team', ?, ?, ?)`,
+	res, err := tx.ExecContext(ctx, `INSERT INTO boards (space_id, kind, name, created_by, updated_by) VALUES (?, 'team', ?, ?, ?)`,
 		sp.ID, name, a.UserID, a.UserID)
 	if err != nil {
 		return Board{}, err
@@ -163,7 +183,7 @@ func (s *Service) createBoard(ctx context.Context, sp access.Space, a Actor, nam
 	if err != nil {
 		return Board{}, err
 	}
-	return board(ctx, s.db, sp.ID, id)
+	return board(ctx, tx, sp.ID, id)
 }
 
 type BoardChanges struct {

@@ -775,4 +775,5 @@ const (
 	CodeStarterPackNotFound Code = "starter_pack_not_found"
 	CodeStarterPackLocale   Code = "starter_pack_locale"
 	CodeStarterPackItem     Code = "starter_pack_item"
+	CodeStarterPackChanged  Code = "starter_pack_changed"
 )

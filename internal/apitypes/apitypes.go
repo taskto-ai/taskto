@@ -370,5 +370,6 @@ func Roots() []Root {
 		root[auditretention.Preview]("AuditRetentionPreview"),
 		root[uploadscan.Setting]("UploadScanSetting"),
 		root[starterpacks.Plan]("StarterPackPlan"),
+		root[starterpacks.Result]("StarterPackResult"),
 	}
 }

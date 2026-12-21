@@ -19,6 +19,7 @@ var (
 	hostRe        = regexp.MustCompile(`^[A-Za-z0-9._:\[\]-]{1,255}$`)
 	toolNameRe    = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 	skillNameRe   = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
+	packIDRe      = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 	ssoProviderRe = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 
 	settingNameRe  = regexp.MustCompile(`^[a-z][a-z0-9_]{1,39}$`)
@@ -79,6 +80,7 @@ var (
 		return nil, fmt.Errorf("a %T isn't a whole number", v)
 	}}
 	skillName   = matching("skill name", skillNameRe, 40)
+	packID      = matching("pack id", packIDRe, 40)
 	tag         = matching("tag", tagRe, 35)
 	ssoProvider = matching("provider id", ssoProviderRe, 32)
 	host        = matching("host", hostRe, 255)
@@ -329,6 +331,8 @@ var schemas = map[string]map[string]kind{
 	SpaceDeletionCancelled: {},
 	SpaceDeleted: {"boards": number, "apps": number, "collections": number, "skills": number, "pins": number,
 		"publications": number, "whiteboards": number, "members": number},
+
+	StarterPackApplied: {"pack": packID, "pack_version": number, "locale": oneOf("en", "pt-BR"), "created": number, "applied_before": number, "skipped": number, "refused": number},
 
 	WorkspaceDeletionRequested: {},
 	WorkspaceDeletionCancelled: {},

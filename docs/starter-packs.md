@@ -4,7 +4,7 @@ A starter pack is a ready-made set of things for a new team's workspace: a share
 board and a starter glossary, workspace skills and a few of the [bundled app templates](templates.md).
 Packs come with the server, in the program itself. This page is about the pack's **format** and
 its loader (`internal/starterpacks`), and the [ledger and the preview](#the-ledger-and-the-preview).
-Nothing applies a pack yet: there is no route and no screen, and the preview writes nothing. Applying
+Only spaces and boards are applied so far, by `Service.Apply` (a Go API: there is no route and no screen yet), and the preview writes nothing. Applying
 one is built on this package later, and reads packs only through it.
 
 ## What a pack contains
@@ -107,4 +107,28 @@ A refusal's reason is `not_writable` (the admin cannot write the space the item 
 `workspace_closing` (the workspace has a deletion pending, so every item is refused),
 `template_missing` or `needs_item`. A board needs its space and an app its space and the pack's board for
 it, each selected or applied; the item lists them in `missing`. The reply is `starterpacks.Plan`
-(`internal/apitypes`).
+(`internal/apitypes`), with a `digest` of the whole plan.
+
+## Applying spaces and boards
+
+`Service.Apply(caller, workspace, pack, locale, selected, digest)` runs in one write transaction. It checks again that the
+caller is an enabled admin, runs the preview again inside the transaction and compares its `digest` with the one the admin saw:
+a plan that differs is `409 starter_pack_changed` and nothing is written. The one exception is a plan in which every
+item the admin selected is by now `applied` or `removed` (another admin applied it first, or this is a repeat): the apply
+reports those items as applied and writes nothing. Otherwise each `create` item is made in the pack's order, never over
+anything that exists and never deleting:
+
+- A space is made by `access.Checker.CreateSharedTx`, the code of the create-space route, with its `space_created` event. It has
+  one member, the applying admin, as editor; no member, role or app role is added.
+- A board is made by `boards.Service.CreateBoardTx` in a space the admin can write, with the board's own checks.
+- Each object's `starter_pack_items` row is inserted in the same transaction, so there is no moment with an object and no
+  row, or a row and no object: a crash or a refusal in the middle rolls the whole apply back and a retry makes each item once.
+  Two admins applying at once serialize on the database's write lock; the second finds the first's ledger rows and
+  reports `applied`.
+- Glossary, skill and app items are refused with the reason `not_supported_yet` until the cards that apply them.
+
+The `starter_pack_applications` row is `running` while the transaction works and `finished`, with the counts of spaces and
+boards, when it commits. One `starter_pack_applied` audit event is written in that transaction: the pack's id and version,
+the language and the counts `created`, `applied_before`, `skipped` and `refused`, never a name or text. An apply that makes
+nothing, or is refused, writes no application row and no event. The reply is `starterpacks.Result`: the counts and
+each item's `state` (`created`, or the preview's states) and `reason`.
