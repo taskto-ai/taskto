@@ -3,6 +3,7 @@ package routines
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -23,6 +25,7 @@ type fakeStarter struct {
 	submitted int
 	agents    int64
 	startErr  error
+	slots     *instancelimits.Counter
 	off       bool
 	onStart   func(conversations.Start)
 	cancel    context.CancelFunc
@@ -90,6 +93,13 @@ func (f *fakeStarter) Start(ctx context.Context, st conversations.Start) (conver
 	if !ok {
 		if err := f.guarded(ctx, st); err != nil {
 			return conversations.Started{}, err
+		}
+		if f.slots != nil {
+			release, err := f.slots.Acquire()
+			if err != nil {
+				return conversations.Started{}, fmt.Errorf("reserving the turn: %w", err)
+			}
+			defer release()
 		}
 		id := f.w.linkedConversation(st.Origin.Key)
 		if id == 0 {

@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/usageprices"
@@ -71,6 +72,10 @@ func (rt *assistantRuntime) Entries(context.Context, int64, int64, int) (json.Ra
 func (rt *assistantRuntime) Abort(_ context.Context, id int64) error { rt.aborted = id; return nil }
 
 func assistantStack(t *testing.T) (*stack, *assistantRuntime) {
+	return assistantStackLimited(t, nil)
+}
+
+func assistantStackLimited(t *testing.T, turns *instancelimits.Counter) (*stack, *assistantRuntime) {
 	rt := &assistantRuntime{}
 	s := newStackDB(t, func(o *Options, db *sql.DB) {
 		svc := conversations.New(db, func(context.Context) (conversations.Runtime, error) {
@@ -81,7 +86,7 @@ func assistantStack(t *testing.T) (*stack, *assistantRuntime) {
 		})
 		svc.SetCapabilities(func(int64, int64) string { return "must-not-pass" })
 		svc.SetPolicy(policytest.Recording(db))
-		svc.SetBudgets(budgets.New(db, usageprices.New(db)))
+		svc.SetBudgets(budgets.LimitTurns(budgets.New(db, usageprices.New(db)), turns))
 		o.Conversations = svc
 		o.Tools.SetConversations(svc)
 		o.Search.SetConversations(svc)

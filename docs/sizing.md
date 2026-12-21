@@ -15,7 +15,7 @@ as they are, and a limit only narrows: it grants no access and lifts no quota, b
 
 | Setting | What it counts | A request over it | Suggested value |
 |---|---|---|---|
-| `max_concurrent_turns` | agent turns running at once, the built-in agent's and the coding agents' together | `429 instance_turns_busy`, before anything is sent | not yet measured |
+| `max_concurrent_turns` | agent turns running at once, the built-in agent's and the coding agents' together | `429 instance_turns_busy`, before anything is sent; a routine run and an app's agent turn wait and start when a slot frees, never failing or counting toward the routine breaker, and a tool that starts a turn is refused with the same code | not yet measured |
 | `max_open_streams` | open live streams at once, the conversations' and the live resources' (whiteboards, presence) together | `429 instance_streams_full` | not yet measured |
 | `search_max_documents` | documents in the search index | the document is left out of the index and a search says `corpus_full` | not yet measured |
 

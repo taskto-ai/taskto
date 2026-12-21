@@ -28,6 +28,7 @@ import (
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/gallery"
+	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/quota"
@@ -639,6 +640,9 @@ func (s *Service) refusal(ctx context.Context, name string, err error) error {
 			unit = "second"
 		}
 		return &Refusal{Status: http.StatusTooManyRequests, Message: fmt.Sprintf("too many actions run with access tokens just now: try again in %d %s", seconds, unit)}
+	case instanceFull(err) != nil:
+		coded = instanceFull(err).API()
+		return &Refusal{Status: coded.Status, Message: coded.Msg, Code: coded.Code, Params: coded.Params}
 	case errors.As(err, &coded):
 		return &Refusal{Status: coded.Status, Message: coded.Msg, Code: coded.Code, Params: coded.Params}
 	case errors.Is(err, knowledge.ErrTooLarge), errors.Is(err, knowledge.ErrRepoFull):
@@ -656,6 +660,11 @@ func (s *Service) refusal(ctx context.Context, name string, err error) error {
 		slog.ErrorContext(ctx, "agent tools: call failed", "tool", name, "err", err)
 		return &Refusal{Status: http.StatusInternalServerError, Message: "internal error"}
 	}
+}
+
+func instanceFull(err error) *instancelimits.FullError {
+	full, _ := instancelimits.AsFull(err)
+	return full
 }
 
 func (s *Service) fail(w http.ResponseWriter, r *http.Request, name string, err error) {

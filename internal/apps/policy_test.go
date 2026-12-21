@@ -10,6 +10,7 @@ import (
 	"taskto.ai/taskto/internal/agentpolicy/policytest"
 	"taskto.ai/taskto/internal/apierr"
 	spendcap "taskto.ai/taskto/internal/budgets"
+	"taskto.ai/taskto/internal/instancelimits"
 )
 
 func (w *world) allowOnly(workspace int64, models ...string) {
@@ -121,5 +122,40 @@ func TestAnAppTurnRefusedByTheMonthlyCapIsFailedWithTheCodeAndReleasesItsPlace(t
 	}
 	if a.turnRows() != 0 {
 		t.Fatalf("%d rows left by a refusal that sent nothing", a.turnRows())
+	}
+}
+
+func TestAnAppTurnOnAFullInstanceWaitsKeepsItsPlaceFreeAndRunsOnceASlotFrees(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "x")
+	a.turns.failNext(&instancelimits.FullError{Resource: instancelimits.Turns, Limit: 3})
+	a.work()
+	e := a.entry()
+	if e.State != StatePending || e.Code != string(apierr.CodeInstanceTurnsBusy) || e.Attempts != 0 {
+		t.Fatalf("entry = %+v", e)
+	}
+	if a.turnRows() != 0 {
+		t.Fatalf("%d rows left by a turn that did not start", a.turnRows())
+	}
+	a.later(2 * agentWait)
+	a.work()
+	a.settle()
+	if e := a.entry(); e.State != StateDone || a.turns.conversations() != 1 {
+		t.Fatalf("entry = %+v, %d conversations", e, a.turns.conversations())
+	}
+}
+
+func TestAnAppTurnOnAFullInstanceNeverRunsOutOfAttempts(t *testing.T) {
+	a := newAgentFX(t)
+	a.allow(a.alice)
+	a.add(a.alice, "x")
+	for i := 0; i < maxAttempts+2; i++ {
+		a.turns.failNext(&instancelimits.FullError{Resource: instancelimits.Turns, Limit: 3})
+		a.work()
+		a.later(2 * agentWait)
+	}
+	if e := a.entry(); e.State != StatePending || e.Code != string(apierr.CodeInstanceTurnsBusy) || e.Attempts != 0 {
+		t.Fatalf("entry = %+v", e)
 	}
 }
