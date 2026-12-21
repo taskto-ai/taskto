@@ -105,7 +105,9 @@ data_dir = "/var/lib/taskto"
 `GET /healthz` reports the version, whether the database answers, and the agent runtime's
 state (`agent`: `off`, `starting`, `ready` or `stopped`). It returns 503 when the database
 doesn't answer; the agent runtime doesn't change the status, because the server works
-without it.
+without it. `ready`, `warming` and `failed` in the same reply, and `GET /healthz/ready`, say whether the
+start-up work (storage counters, search sync, whiteboard recovery) has finished, and which task still failed after its retries
+([api.md](api.md#get-healthzready)).
 
 ## The agent runtime
 

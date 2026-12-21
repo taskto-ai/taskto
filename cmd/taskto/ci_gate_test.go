@@ -44,7 +44,7 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 	gate := workflowJobLines(t, workflow, "go-gate")
 	for _, want := range []string{
 		"    name: Go (test, build)",
-		"    needs: [changes, go, go-rest, go-race, go-windows]",
+		"    needs: [changes, go, go-rest, go-race, go-race-chat, go-windows]",
 		"          CHANGES: ${{ needs.changes.result }}",
 		"          GO_NEEDED: ${{ needs.changes.outputs.go }}",
 		"          RACE_NEEDED: ${{ needs.changes.outputs.race }}",
@@ -52,6 +52,7 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 		"          GO_RESULT: ${{ needs.go.result }}",
 		"          REST_RESULT: ${{ needs.go-rest.result }}",
 		"          RACE_RESULT: ${{ needs.go-race.result }}",
+		"          CHAT_RACE_RESULT: ${{ needs.go-race-chat.result }}",
 		"          WINDOWS_RESULT: ${{ needs.go-windows.result }}",
 		"    if: ${{ always() }}",
 	} {
@@ -67,6 +68,9 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 	}
 	if !has(workflowJobLines(t, workflow, "go-race"), "      - name: go test -race (CLI accounts)") {
 		t.Error("the go-race job doesn't run the CLI accounts race step")
+	}
+	if !has(workflowJobLines(t, workflow, "go-race-chat"), "        run: go test -race -timeout=15m ./internal/conversations/") {
+		t.Error("the conversations job doesn't run its race tests")
 	}
 	windows := workflowJobLines(t, workflow, "go-windows")
 	for _, want := range []string{
@@ -133,6 +137,7 @@ func TestGoGateRequiresExactlyTheSelectedJobsToPass(t *testing.T) {
 			}
 		}
 		plan["REST_RESULT"] = plan["GO_RESULT"]
+		plan["CHAT_RACE_RESULT"] = plan["RACE_RESULT"]
 		check := func(key, value string, want bool) {
 			t.Helper()
 			cmd := exec.Command("bash", "-e", "-c", script)

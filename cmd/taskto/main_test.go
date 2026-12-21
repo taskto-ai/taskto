@@ -114,7 +114,7 @@ func TestRunStartsServesAndStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var body map[string]string
+	var body map[string]any
 	err = json.NewDecoder(resp.Body).Decode(&body)
 	_ = resp.Body.Close()
 	if err != nil || resp.StatusCode != http.StatusOK || body["database"] != "ok" || body["agent"] != "off" {

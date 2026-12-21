@@ -235,7 +235,7 @@ func TestPendingApprovalsAreAMembersOwnLiveRowsOfThisWorkspaceOnly(t *testing.T)
 
 func (w *world) reportOf(workspace, admin int64, from, to string) Report {
 	w.t.Helper()
-	r, err := w.svc.Report(context.Background(), workspace, admin, from, to)
+	r, err := w.svc.View(context.Background(), workspace, admin, from, to)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestAMemberReadsNoApprovalCounts(t *testing.T) {
 	if err := w.svc.ApprovalAsked(ctx, w.ws, w.bob, "write"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.svc.Report(ctx, w.ws, w.bob, "2026-12-01", "2026-12-18"); !errors.Is(err, ErrNotAdmin) {
+	if _, err := w.svc.View(ctx, w.ws, w.bob, "2026-12-01", "2026-12-18"); !errors.Is(err, ErrNotAdmin) {
 		t.Fatalf("a member's read = %v", err)
 	}
 }

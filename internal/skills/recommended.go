@@ -64,6 +64,10 @@ var packs = map[string][]Recommendation{
 	},
 }
 
+func RecommendedPack(locale string) []Recommendation {
+	return append([]Recommendation(nil), packs[locale]...)
+}
+
 const recommendedPrefix = "recommended:"
 
 func recommendation(locale, name string) (Input, bool) {

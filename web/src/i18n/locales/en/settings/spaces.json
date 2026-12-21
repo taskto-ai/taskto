@@ -124,6 +124,7 @@
         "previewSome_other": "{count} deleted records of this space, of its apps and its collections, are older than that window and would be removed for good, with their history, by the next cleanup.",
         "previewBound": "The count includes every deleted record of the space, also those you can’t read. If a legal hold is placed on the space, it keeps them until it is released.",
         "previewHeld": "The count includes every deleted record of the space, also those you can’t read. A legal hold is in force on this space, so none of them is removed until it is released.",
+        "previewUnknown": "The count includes every deleted record of the space, also those you can’t read. Whether a legal hold is in force on this space could not be read yet, so what it keeps is not shown here.",
         "grown": "The number changed since you last looked. It is shown again below: review it before you confirm.",
         "confirmShorten": "Shorten and save",
         "save": "Save",

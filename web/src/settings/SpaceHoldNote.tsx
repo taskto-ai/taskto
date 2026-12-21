@@ -6,7 +6,7 @@ import { useSpaceHolds } from './useSpaceHolds'
 export function SpaceHoldNote({ workspace, space }: { workspace: number; space: number }) {
   const t = useT()
   const count = useSpaceHolds(workspace, space)
-  if (count === 0) return null
+  if (!count) return null
   return (
     <Notice tone="warning" title={t('settings.legalHolds.spaceNoteTitle')}>
       <p>{t('settings.legalHolds.spaceNoteBody', { count })}</p>

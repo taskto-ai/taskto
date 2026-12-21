@@ -7575,6 +7575,9 @@ an access token); other admins get `403` `operator_only`. The status, error incl
   "retry_every_seconds": 3600,
   "last_success": "2026-03-09T03:16:40Z",
   "last_snapshot": "0123abcd…",
+  "last_duration_seconds": 312.4,
+  "last_bytes": 5368709120,
+  "last_added_bytes": 1048576,
   "last_attempt": "2026-03-10T04:15:00Z",
   "last_error": "the repository didn't answer, so nothing was backed up: …",
   "last_error_at": "2026-03-10T04:17:00Z",
@@ -7588,6 +7591,11 @@ an access token); other admins get `403` `operator_only`. The status, error incl
 `at` is the nightly time in UTC. `failures` counts the failed backups for `night`, the
 scheduled time they were for. A success doesn't clear `last_error`: it is current only if
 `last_error_at` is after `last_success`. With `health` `none`, the other fields are absent.
+`last_duration_seconds` (how long restic took), `last_bytes` (what it read) and `last_added_bytes` (the new data it
+stored) are those of the last success only, read from restic's `summary` line, and a failed attempt leaves them as
+they were. A figure restic didn't report exactly (missing, negative, fractional bytes, over 2^53−1) and every figure of a
+success from before they were kept are absent: unknown, never `0`. They are counts and seconds only, with no name or
+path. [`GET /healthz/backup`](#get-healthzbackup) doesn't carry them.
 A user or a URL's password in an error is replaced by `***`.
 
 ### `GET /api/workspaces/{workspace}/cli-worker`
@@ -8369,6 +8377,37 @@ disabled, or whose workspace is no longer in the organization) is refused at acc
 anything else: an org admin reads no space, document, board, app or conversation of a workspace without a
 membership of the space, every `/api/workspaces/{workspace}/…` route of a workspace they aren't in stays `404`, and
 being an org admin changes what they read in their own workspaces by nothing.
+
+### `GET /healthz`
+
+No login, for the container's healthcheck, the updater and a proxy that only needs to know the process is alive:
+`200` while the database answers, `503` when it doesn't. The agent runtime doesn't change the status. Besides the
+version, the database and the agent runtime's state (`off`, `starting`, `ready` or `stopped`), it says whether the
+server has finished its start-up work (`ready`, `warming`, `failed`; see [`GET /healthz/ready`](#get-healthzready)),
+which never changes the status code:
+
+```json
+{"status": "ok", "version": "v1.2.3", "database": "ok", "agent": "ready", "ready": false, "warming": ["knowledge_counters"], "failed": []}
+```
+
+### `GET /healthz/ready`
+
+No login, `no-store`, read-only, for a proxy or a script that must not send people to a server that is still
+starting. `503` until every start-up task has finished, then `200` for as long as the process runs. A task that fails
+is tried again a few times (three attempts, one second apart and then two) before it counts as finished.
+The body is the same closed words everywhere, never a space, path, count or error text:
+
+```json
+{"ready": false, "warming": ["search_sync", "whiteboard_recovery"], "failed": []}
+```
+
+`warming` and `failed` list tasks from a closed set: `knowledge_counters` (the storage counters of every space,
+`Store.WarmAll`), `search_sync` (the search index catching up with the knowledge base, boards, app records and
+conversations) and `whiteboard_recovery` (boards that still had an operations log). A task that still fails
+after its attempts moves from `warming` to `failed`: it is finished, so it no longer holds `ready` back and the reply is
+`200` with the task named in `failed` for as long as the process runs (the reason is in the server's log). A space
+removed while the search index catches up counts as done. A task that is stopped by shutdown stays in `warming`. The server answers requests the whole time: `ready` is about whether the start-up work has had its turn, not about whether it can serve; a non-empty `failed`
+means a figure or a search result may be incomplete until that work is done another way.
 
 ### `GET /healthz/backup`
 
@@ -9203,13 +9242,36 @@ The web app shows none of these reasons yet.
 
 The purge removes every shared and private space of the workspace through the shared-space purge (batches of rows, the
 conversations' working folders on a CLI worker, the space's git, LFS and upload files, set aside before the rows go and
-dropped after), then the workspace's directory, and then, in one transaction, records the audit event `workspace_purged`,
-moves the request to `purged` (with `purged_at`) and deletes the workspace row (only if no space of the workspace is left: one
-made by a request that was in flight when the deletion was requested is purged by the next pass first), whose cascade removes the rest of what the
-workspace owned: members' memberships (not their accounts), invitations, policies, integrations and their sealed secrets,
-budgets, prices, usage, SCIM and directory settings, the legal holds' ledger, the workspace's own audit retention window and the workspace's own audit events. The ledger
-row stays, `purged`. A crash or a failure in any step resumes: each batch is idempotent and the job tries again. Members'
-accounts, their sessions, other workspaces and the setup workspace's audit log (which holds the event) are untouched.
+dropped after). It then removes the workspace's own large tables in batches, each batch checking the request, the
+workspace's identity, the setup workspace and the legal holds again in its own transaction: the conversations, the
+notifications and their email and push deliveries, the usage counters, the agent activity counters, the routines' runs and
+agent calls, the SCIM users, the access tokens, the usage budgets and their reservations and alerts, the integrations' events
+and messages and the audit events. What is left to the final delete's cascade is only what is the size of a configuration
+(memberships, invitations, policies, integrations and their secrets, the SCIM groups, prices and the like). Each
+conversation's agent runtime copy is recorded for removal in the batch that deletes the conversation, and removed after the
+batches by the same retried steps as [an account's purge](#deleting-an-account); an agent runtime that is down delays that
+step and not the purge. The CLI's own session files in the members' CLI homes are not removed, as when a conversation is
+deleted. Two things outside the database keep the workspace (`purge_blocked`: `cleanups_pending`) until they are done: a
+turn of the workspace on a member's paired computer that has not been confirmed stopped, and a child turn that was running
+when its conversation was deleted and whose abort has not been sent. A computer that never comes back therefore holds the
+purge, and there is no operator action that releases it: its owner removes it (`DELETE /api/me/nodes/{node}`, Settings → Computers: [unpairing](paired-computers.md)), which stops the
+purge waiting for that computer's turns (the CLI process on the computer, if it is still running, is not stopped by the
+server; the computer's credential is revoked). The workspace's directory goes next, and then, in
+one transaction, the purge records the audit event `workspace_purged`, queues the agent's providers file to be written
+again without the workspace's provider accounts, moves the request to `purged` (with `purged_at`) and deletes the workspace
+row (only if no space of the workspace is left: one made by a request that was in flight when the deletion was requested is
+purged by the next pass first), whose cascade removes the rest of what the workspace owned: members' memberships (not their accounts), invitations,
+policies, integrations and their sealed secrets, budgets, prices, usage, SCIM and directory settings, the legal holds'
+ledger, the workspace's own audit retention window and what is left of the workspace's own audit events. The ledger row stays, `purged`. A crash or a failure in any
+step resumes: each batch is idempotent and the job tries again. Members' accounts, their sessions, other workspaces and
+the setup workspace's audit log (which holds the event) are untouched.
+
+While the workspace is suspended (requested or purging) the writers that act without a person in a request stop or are
+refused, so nothing new starts to grow in it: SCIM answers `403 workspace_suspended` in the SCIM error shape (after the
+token is checked), a directory pull stops at its next check, the organization's admins' membership writes and every other
+way of adding a member are refused, and an app's scheduled actions are neither planned nor cancelled. A payment provider's
+webhook or poll for an integration of the workspace is still applied, because the cascade removes what it writes and a
+payment that arrives during a request that is then cancelled belongs in the records.
 
 ## Upload secret scanning
 
@@ -9393,12 +9455,17 @@ title, prompt or reply, a tool's arguments, a conversation's id or a secret. Mem
 name: this is a decision of the product, which tells members that their admins see it (the install guide's privacy
 section). The route is for the workspace's admins with a browser session (not an access token): `403 admin_only`
 for a member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
-Replies are never cached, and a read records no [audit](audit.md) event.
+Replies are never cached. Opening the view is recorded in the [audit](audit.md) log, so it is a `POST`: a `GET` writes
+nothing.
 
-### `GET /api/workspaces/{workspace}/agent-activity`
+### `POST /api/workspaces/{workspace}/agent-activity/view`
 
-Query: `from` and `to`, days as `YYYY-MM-DD` (UTC), both inclusive. Without them the range is the last 30 days
-ending today; with only `to`, the 30 days ending then; with only `from`, from then until today. The range is at most
+Body: `{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` (UTC days, both inclusive), either or both left out, `{}`, or no body
+at all (an empty one is no range given). Without them the range is the last 30 days ending today; with only `to`, the 30 days ending then; with only `from`, from then
+until today. A field other than these two, a body that is not one JSON object and a body over 1 KiB are `400 invalid_json`. Each accepted request reads the figures and records
+one `agent_activity_viewed` event in the same transaction, with the number of days of the range as its only detail
+(never the dates, a member or a figure); a refused request (not an admin, an access token, a stranger, a bad range or
+body) records nothing. The web app asks once for each period it shows and again when the admin refreshes. The range is at most
 92 days long (both ends counted) and starts no earlier than 400 days ago, the time the counters are kept: a day that
 isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` `agent_activity_range` (parameters
 `max` and `retention`). A refused call is counted in memory and saved within 5 seconds

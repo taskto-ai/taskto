@@ -125,3 +125,23 @@ func TestDisabledOnATransactionReadsTheTransactionsOwnWrites(t *testing.T) {
 		t.Fatalf("Disabled inside the transaction that disabled the account = %v, %v, want true", off, err)
 	}
 }
+
+func TestCheckMemberTxOfASuspendedWorkspaceIsSuspendedForItsMembersAndNotFoundForOutsiders(t *testing.T) {
+	w := newWorld(t)
+	if _, err := w.memberTx(w.stranger.id, w.otherShared.ID); err != nil {
+		t.Fatalf("before the request: %v", err)
+	}
+	if _, err := w.e.db.Exec(`INSERT INTO workspace_deletions (workspace_id, workspace_created_at, requested_at, purge_after)
+		SELECT id, created_at, '2030-01-01T00:00:00.000Z', '2030-01-31T00:00:00.000Z' FROM workspaces WHERE id = ?`, w.other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.memberTx(w.stranger.id, w.otherShared.ID); !errors.Is(err, ErrSuspended) {
+		t.Fatalf("a member of a suspended workspace: %v, want ErrSuspended", err)
+	}
+	if _, err := w.memberTx(w.alice.id, w.otherShared.ID); !errors.Is(err, ErrNotFound) || errors.Is(err, ErrSuspended) {
+		t.Fatalf("an outsider: %v, want a plain ErrNotFound", err)
+	}
+	if _, err := w.memberTx(w.alice.id, w.shared.ID); err != nil {
+		t.Fatalf("another workspace: %v", err)
+	}
+}
