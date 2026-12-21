@@ -12,6 +12,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
@@ -67,7 +68,8 @@ func newWorld(t *testing.T) *world {
 		t.Fatal(err)
 	}
 	w := &world{t: t, db: d, hooks: hooks, docs: &fakeDocs{glossary: map[int64]bool{}}}
-	w.svc = NewService(d, access.New(d, nil), w.docs, nil)
+	checker := access.New(d, nil)
+	w.svc = NewService(d, checker, w.docs, nil, boards.New(d, checker))
 	w.ann = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('ann@example.com', 'Ann', 'x') RETURNING id`)
 	w.bob = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)
 	w.carl = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('carl@example.com', 'Carl', 'x') RETURNING id`)
