@@ -13,3 +13,13 @@ overrides:
   dompurify: ^3.5.0
   # The PDF renderer runs in the browser and uses its built-in Canvas.
   "pdfjs-dist>@napi-rs/canvas": "-"
+
+# GHSA-mrhx-c7xc-m3w5 is in zod 4's array schema ($ZodArray in zod/v4/core).
+# zod@3.25.76 is here only through @a2ui and zod-to-json-schema, which import
+# "zod" (the v3 API) and "zod/v3"; neither loads zod/v4. Every @a2ui release
+# still requires zod ^3.25.76, and forcing zod 4 breaks the A2UI catalog.
+# The agent's own zod is 4.6.7, which is patched. Remove this when @a2ui
+# moves to zod 4.
+auditConfig:
+  ignoreGhsas:
+    - GHSA-mrhx-c7xc-m3w5
