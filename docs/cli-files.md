@@ -318,7 +318,7 @@ their CLI sessions); what is saved back is.
 
 ## Slices
 
-Each a pull request under the size limit, with the tests that fail without its guard:
+Each a pull request, with the tests that fail without its guard:
 
 1. **Private marks**: the migration, the routes to set and clear one (the owner in My files,
    any member in a shared space, with its audit event), moves and
