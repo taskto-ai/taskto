@@ -64,9 +64,23 @@ caller can weaken it. The report says the value it used (`min_group`). Let N be 
   neither does a group of 18 inside one of 20. A group that is the whole workspace, or the whole
   of its parent, leaves no one outside and keeps its count.
 - There is no "ungrouped" row and no remainder.
+- The shown groups are also guarded as a sum. Take any set of shown groups that share no member:
+  the workspace's figure minus theirs is the figure of everyone outside them. When that is
+  anyone at all but fewer than N people, or, for an agent figure, when the people outside have
+  fewer than N agent users or fewer than N who are not, the figure is held back. So 30 members in
+  a group of 14 and one of 15 would give away the one person in neither (30 − 14 − 15), and the
+  larger group's figure is suppressed (the group is still listed by name; the tie goes to the
+  earlier group). This is checked separately for the members figure and for the agent figures,
+  each over the groups whose figure of that kind is shown, and again after each group it holds
+  back until nothing is left to find. A search that would take too long gives up and holds back
+  the largest group's figure, never lets one through. `suppress.go`'s `GuardUnion` is the one
+  helper, so a reader that counts something else by group calls it with its own people (the
+  members who made at least one item in place of the agent users).
 
-An honest limit: this guards each figure against subtraction from the workspace total and
-between a group and a group it contains. It does not guard sums of several groups, and workspace
+An honest limit: this guards each figure against subtraction from the workspace total, between a
+group and a group it contains, and across any set of groups that share no member. It does not
+guard combinations that need an overlap added back (a person in two of the groups is counted in
+both), and workspace
 admins can already read each group's members (Settings, Members) and each member's activity by
 name ([agent-policy.md](agent-policy.md#activity)). The rule keeps a report that is shared,
 exported or shown to a sponsor from naming anyone; it does not stop an admin who combines it with
