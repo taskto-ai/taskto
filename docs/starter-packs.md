@@ -4,7 +4,7 @@ A starter pack is a ready-made set of things for a new team's workspace: a share
 board and a starter glossary, workspace skills and a few of the [bundled app templates](templates.md).
 Packs come with the server, in the program itself. This page is about the pack's **format** and
 its loader (`internal/starterpacks`), and the [ledger and the preview](#the-ledger-and-the-preview).
-Only spaces, boards, glossaries and apps are applied so far, by `Service.Apply` (a Go API: there is no route and no screen yet), and the preview writes nothing. Applying
+Only spaces, boards, glossaries, workspace skills and apps are applied so far, by `Service.Apply` (a Go API: there is no route and no screen yet), and the preview writes nothing. Applying
 one is built on this package later, and reads packs only through it.
 
 ## What a pack contains
@@ -137,7 +137,7 @@ anything that exists and never deleting:
   and is not what makes the apply safe.
 - The apply holds the database's write lock for its whole run, including the plan's read of the knowledge store's git
   metadata (whether a space has a `glossary.md`), so another write waits for it.
-- A skill item is refused with the reason `not_supported_yet` until the card that applies it. An app has [its own steps](#applying-the-apps). The glossary does not
+- An app item is refused `not_supported_yet` when the service has no apps service, and a skill item when it has no skills store (see [the apps](#applying-the-apps) and [the skills](#applying-skills)). The glossary and the skills do not
   fit this shape (it is written to git, which cannot share the database transaction) and has [its own protocol](#applying-the-glossary).
   Spaces and boards do not use the application row's `running` state: it is `running` only inside the open transaction, so no other
   reader ever sees it.
@@ -147,7 +147,7 @@ anything that exists and never deleting:
   same transaction, as `Apply` does.
 
 The `starter_pack_applications` row is `running` while the transaction works and `finished`, with the counts of spaces and
-boards, when it commits. One `starter_pack_applied` audit event is written in that transaction: the pack's id and version,
+boards, when it commits (the glossaries, skills and apps are counted when they are written). One `starter_pack_applied` audit event is written in that transaction: the pack's id and version,
 the language and the counts `created`, `applied_before`, `skipped` and `refused`, never a name or text. `skipped` includes the items that were not selected. An apply that makes
 nothing, or is refused, writes no event (and no application row, except that an apply that only meant to write a glossary leaves a finished row with zero counts). The reply is `starterpacks.Result`: the counts and
 each item's `state` (`created`, or the preview's states) and `reason`.
@@ -221,3 +221,28 @@ leaves both or neither, and a retry installs the app once.
 - A failure is a per-item refusal that does not fail the apply: `not_writable`, `workspace_closing`, `limit` (the space has the most apps it
   may), `write_refused` (the install refused the definition or the board) or `write_failed` (anything else), and the apply still finishes.
   The audit event counts the apps in `created`, and the application row's `apps` column holds the count.
+
+## Applying skills
+
+A workspace skill is a row of the SQLite database, but it is made by the skills store (`skills.Store.CreateAnd`) and not in
+the apply's own transaction, so that the store's own checks and its `skill_created` audit event are the ones every other
+workspace skill has. The apply therefore claims first, as for the glossary, and writes each skill after the claim commits:
+
+1. **Check.** In a short read-only transaction the server checks again that the caller is still an enabled admin of the
+   workspace and that the workspace is not closing (otherwise the item is refused `not_writable` or `workspace_closing`).
+2. **Create.** `CreateAnd` runs in one transaction: the store checks the admin role again, the name's length and text rules,
+   the cap of 200 skills for the workspace scope and the name's uniqueness, inserts the skill, records `skill_created` (scope and
+   name only, never the title or the text), and calls the apply's `after` function with the new skill's id. That function first reads the workspace's suspension again in the same transaction (a workspace with a deletion pending refuses with `workspace_closing`, and the skill, its event and its row roll back together), then inserts the
+   skill's `starter_pack_items` row in the same transaction, so there is no moment with a skill and no row, or a row and no skill.
+3. **Result.** A name taken in between is `skipped_exists` and the existing skill is never changed; a full scope is `refused` with the
+   reason `limit` and the code `too_many_skills`; a text the store refuses is `refused` with `write_refused` and its code; another
+   failure is `write_failed`. The other items still run. A ledger row found afterwards (another admin applied the same item first)
+   is reported `applied`.
+
+A skill the pack made is created **disabled**, and the preview says so (`starts_disabled`), because an enabled workspace skill changes
+what the agent does for every member: the admin reads each skill in the preview, applies, and turns the ones they want on in
+Settings. Its origin is `pack:<id>@<version>`. It is an ordinary skill after that: the admin can edit, disable or delete it, and the
+next preview shows it as `applied`, or `removed` once deleted, and never makes it again. The agent policy applies to it as to any
+workspace skill. A person's own skills and the skills of a space are never touched, and a skill of the same name in one of those
+scopes is not a clash. A crash between the claim and the write leaves a `running` application, which the next apply ends as for the
+glossary; a skill already made then has its ledger row and shows as `applied`.

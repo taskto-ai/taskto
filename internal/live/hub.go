@@ -65,6 +65,20 @@ type Hub struct {
 	topics  map[Topic]*topicState
 	all     map[*subscriber]struct{}
 	perUser map[int64]int
+	refused int64
+}
+
+type Counts struct {
+	Open       int64
+	Topics     int64
+	Refused    int64
+	MaxPerUser int64
+}
+
+func (h *Hub) Counts() Counts {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return Counts{Open: int64(len(h.all)), Topics: int64(len(h.topics)), Refused: h.refused, MaxPerUser: int64(h.cfg.MaxStreams)}
 }
 
 type topicState struct {
@@ -129,6 +143,7 @@ func (h *Hub) subscribe(topic Topic, user int64, who json.RawMessage, onRevoke f
 		return nil, ErrClosed
 	}
 	if h.perUser[user] >= h.cfg.MaxStreams {
+		h.refused++
 		return nil, ErrTooManyStreams
 	}
 	ts := h.topics[topic]

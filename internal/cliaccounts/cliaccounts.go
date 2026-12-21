@@ -300,6 +300,21 @@ func New(sqlDB *sql.DB, mode Mode, worker Worker) *Service {
 	return s
 }
 
+func (s *Service) TurnOccupancy() (cliworker.Occupancy, bool) {
+	if s == nil || s.worker == nil {
+		return cliworker.Occupancy{}, false
+	}
+	aw, ok := s.worker.(accountWorker)
+	if !ok {
+		return cliworker.Occupancy{}, false
+	}
+	local, ok := aw.w.(interface{ Occupancy() cliworker.Occupancy })
+	if !ok {
+		return cliworker.Occupancy{}, false
+	}
+	return local.Occupancy(), true
+}
+
 func (s *Service) Mode() string {
 	if s.mode == Off {
 		return "off"

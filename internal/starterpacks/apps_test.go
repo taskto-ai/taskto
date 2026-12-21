@@ -731,3 +731,41 @@ func TestAppsAreRefusedAsNotSupportedWhileNoAppsServiceIsSet(t *testing.T) {
 	w.mustRun(w.ann, w.ws, appsOnly...)
 	w.same(before)
 }
+
+func TestAnEndedApplicationCountsItsSkillsAndItsApps(t *testing.T) {
+	w := newWorld(t)
+	w.withApps()
+	w.withSkills()
+	dan := w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('dan@example.com', 'Dan', 'x') RETURNING id`)
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, w.ws, dan)
+	selected := append([]string{"meeting-notes", "plain-language"}, withApps...)
+	boom := errors.New("crash after the first app")
+	w.svc.afterWrite = func(it Item) error {
+		if it.Key == teamApp {
+			return boom
+		}
+		return nil
+	}
+	if _, err := w.run(w.ann, w.ws, selected...); !errors.Is(err, boom) {
+		t.Fatalf("err = %v", err)
+	}
+	w.svc.afterWrite = nil
+	if w.running() != 1 || w.skillRows() != 2 || w.appRows() != 1 {
+		t.Fatalf("%d running, %d skill rows, %d app rows", w.running(), w.skillRows(), w.appRows())
+	}
+	w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, w.spaceID(), dan)
+	r := w.mustRun(dan, w.ws, selected...)
+	if r.Created != 2 || w.running() != 0 || w.apps() != 3 {
+		t.Fatalf("retry = %+v, %d running, %d apps", r, w.running(), w.apps())
+	}
+	if n := w.scalar(`SELECT count(*) FROM starter_pack_applications WHERE state = 'finished' AND applied_by = ? AND skills = 2 AND apps = 1`, w.ann); n != 1 {
+		t.Error("the ended application does not count its 2 skills and its app")
+	}
+	byActor := map[int64]float64{}
+	for _, row := range w.auditRows("starter_pack_applied") {
+		byActor[row["actor"].(int64)] = w.detail(row, "created")
+	}
+	if len(byActor) != 2 || byActor[w.ann] != 4 || byActor[dan] != 2 {
+		t.Errorf("events by actor = %v, want the space, 2 skills and an app for the ended one, 2 apps for the retry", byActor)
+	}
+}

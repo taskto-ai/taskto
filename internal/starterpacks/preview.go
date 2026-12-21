@@ -35,6 +35,10 @@ type Apps interface {
 	InstallBundled(ctx context.Context, sp access.Space, userID int64, id string, version int, in apps.Install, within apps.CreatedHook) (apps.App, error)
 }
 
+type Skills interface {
+	CreateAnd(ctx context.Context, o skills.Owner, actor int64, in skills.Input, after func(*sql.Tx, skills.Skill) error) (skills.Skill, error)
+}
+
 type Service struct {
 	db     *sql.DB
 	access *access.Checker
@@ -42,6 +46,7 @@ type Service struct {
 	quota  Quota
 	boards Boards
 	apps   Apps
+	skills Skills
 	pack   func(id string) (Pack, bool, error)
 
 	templates func() ([]apps.Template, error)
@@ -54,6 +59,7 @@ type Service struct {
 	afterCommit func() error
 	afterWrite  func(Item) error
 	inInstall   func(context.Context, *sql.Tx, Item) error
+	afterSkill  func(Item) error
 }
 
 func NewService(db *sql.DB, checker *access.Checker, docs Docs, quota Quota, boards Boards) *Service {
@@ -62,6 +68,11 @@ func NewService(db *sql.DB, checker *access.Checker, docs Docs, quota Quota, boa
 
 func (s *Service) WithApps(a Apps) *Service {
 	s.apps = a
+	return s
+}
+
+func (s *Service) WithSkills(store Skills) *Service {
+	s.skills = store
 	return s
 }
 

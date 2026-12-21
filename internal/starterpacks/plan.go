@@ -60,6 +60,7 @@ type Item struct {
 	Description     string             `json:"description,omitempty"`
 	Body            string             `json:"body,omitempty"`
 	Terms           []string           `json:"terms,omitempty"`
+	StartsDisabled  bool               `json:"starts_disabled,omitempty"`
 	Template        string             `json:"template,omitempty"`
 	TemplateVersion int                `json:"template_version,omitempty"`
 	App             *apps.TemplateInfo `json:"app,omitempty"`
@@ -128,6 +129,7 @@ func (p Pack) items(locale string, templates []apps.Template) []Item {
 		it.Title, _ = sk.Title.In(locale)
 		it.Description, _ = sk.Description.In(locale)
 		it.Body, _ = sk.Body.In(locale)
+		it.StartsDisabled = true
 		items = append(items, it)
 	}
 	return items

@@ -21,7 +21,7 @@ import (
 func chatConfig() Config {
 	return Config{
 		AgentEntry: "agent/dist/index.js",
-		Chat:       ChatConfig{Enabled: true, Levels: []int{1, 5}, Events: 20, Delay: time.Millisecond},
+		Chat:       ChatConfig{Enabled: true, Levels: []int{1, 5}, Events: 30, Delay: 100 * time.Millisecond, Viewers: 2, Readers: 4, Restarts: []string{"term", "kill"}},
 	}
 }
 
@@ -30,13 +30,19 @@ func TestChatConfigRefusesWhatItCannotRun(t *testing.T) {
 		t.Fatalf("a valid chat config: %v", err)
 	}
 	cases := map[string]func(*Config){
-		"no agent runtime":    func(c *Config) { c.AgentEntry = "" },
-		"with -url":           func(c *Config) { c.URL = "http://127.0.0.1:1" },
-		"no levels":           func(c *Config) { c.Chat.Levels = nil },
-		"too many convs":      func(c *Config) { c.Chat.Levels = []int{201} },
-		"no events":           func(c *Config) { c.Chat.Events = 0 },
-		"a long pause":        func(c *Config) { c.Chat.Delay = time.Minute },
-		"entry without -chat": func(c *Config) { c.Chat = ChatConfig{} },
+		"no agent runtime":                 func(c *Config) { c.AgentEntry = "" },
+		"with -url":                        func(c *Config) { c.URL = "http://127.0.0.1:1" },
+		"no levels":                        func(c *Config) { c.Chat.Levels = nil },
+		"too many convs":                   func(c *Config) { c.Chat.Levels = []int{201} },
+		"no events":                        func(c *Config) { c.Chat.Events = 0 },
+		"a long pause":                     func(c *Config) { c.Chat.Delay = time.Minute },
+		"fewer readers":                    func(c *Config) { c.Chat.Readers = 1 },
+		"another signal":                   func(c *Config) { c.Chat.Restarts = []string{"hup"} },
+		"entry without -chat":              func(c *Config) { c.Chat = ChatConfig{} },
+		"too many viewers":                 func(c *Config) { c.Chat.Viewers, c.Chat.Readers = 33, 40 },
+		"too many readers":                 func(c *Config) { c.Chat.Readers = 65 },
+		"negative viewer pool":             func(c *Config) { c.Chat.Viewers = -1 },
+		"a turn too short for the streams": func(c *Config) { c.Chat.Delay = time.Millisecond },
 	}
 	for name, mutate := range cases {
 		cfg := chatConfig()
@@ -86,6 +92,78 @@ func TestChatStartsTheServerWithTheAgentOnly(t *testing.T) {
 	cfg.Chat.Enabled = true
 	if names, err := ServerFlagNames(cfg.withChatFlags(nil)); err != nil || strings.Join(names, " ") != "-agent -agent-entry" {
 		t.Fatalf("names %v, err %v", names, err)
+	}
+}
+
+func TestChatResultFailsOnEachBrokenGuarantee(t *testing.T) {
+	good := func() *ChatResult {
+		return &ChatResult{
+			Streams:  &StreamsResult{CapOpened: streamCap, CapCode: "too_many_streams", CapReopened: true, LostDuringTurn: true, LostStreamEnded: true, LostDenied: true},
+			Restarts: []RestartResult{{Signal: "term", Conversations: 25, Replied: 25, Recovered: true, InFlight: 12}},
+		}
+	}
+	if err := good().Err(); err != nil {
+		t.Fatalf("a good result: %v", err)
+	}
+	if err := (*ChatResult)(nil).Err(); err != nil {
+		t.Fatalf("no chat: %v", err)
+	}
+	cases := map[string]struct {
+		mutate func(*ChatResult)
+		want   error
+	}{
+		"setup":           {func(r *ChatResult) { r.SetupFailure = "provider" }, ErrChatSetup},
+		"cap not held":    {func(r *ChatResult) { r.Streams.CapOpened = streamCap + 1 }, ErrStreamCap},
+		"cap code":        {func(r *ChatResult) { r.Streams.CapCode = "other" }, ErrStreamCap},
+		"cap not freed":   {func(r *ChatResult) { r.Streams.CapReopened = false }, ErrStreamCap},
+		"leak":            {func(r *ChatResult) { r.Streams.LeakedEvents = 1 }, ErrStreamLeak},
+		"lost not denied": {func(r *ChatResult) { r.Streams.LostDenied = false }, ErrStreamLeak},
+		"stream kept":     {func(r *ChatResult) { r.Streams.LostStreamEnded = false }, ErrStreamLeak},
+		"vacuous loss":    {func(r *ChatResult) { r.Streams.LostDuringTurn = false }, ErrAccessLoss},
+		"repeated turn":   {func(r *ChatResult) { r.Restarts[0].RepeatedTurns = 1 }, ErrTurnRepeated},
+		"retry made turn": {func(r *ChatResult) { r.Restarts[0].RetryNewSubmission = 1 }, ErrTurnRepeated},
+		"unsettled":       {func(r *ChatResult) { r.Restarts[0].Unsettled = 1; r.Restarts[0].Replied = 24 }, ErrNotSettled},
+		"unanswered":      {func(r *ChatResult) { r.Restarts[0].Unanswered = 1; r.Restarts[0].Replied = 24 }, ErrNotSettled},
+		"lost one":        {func(r *ChatResult) { r.Restarts[0].Replied = 24 }, ErrNotSettled},
+		"never came back": {func(r *ChatResult) { r.Restarts[0].Recovered = false }, ErrNotRestarted},
+		"nothing running": {func(r *ChatResult) { r.Restarts[0].InFlight = 0 }, ErrNotInterrupted},
+		"wait expired":    {func(r *ChatResult) { r.Restarts[0].WaitExpired = true }, ErrNotInterrupted},
+	}
+	for name, c := range cases {
+		r := good()
+		c.mutate(r)
+		if err := r.Err(); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+	}
+}
+
+func TestWatcherCountsEventsAfterTheAccessWasLost(t *testing.T) {
+	wt := newWatcher()
+	wt.armed.Store(true)
+	lost := time.Now()
+	wt.on(StreamEvent{Type: "ops", At: lost.Add(-time.Second), Data: userEcho})
+	select {
+	case <-wt.first:
+		t.Fatal("the echo of the user's message was taken for the first event")
+	default:
+	}
+	wt.on(StreamEvent{Type: "ops", At: lost.Add(-time.Second), Data: assistantOp})
+	select {
+	case <-wt.first:
+	default:
+		t.Fatal("the first event was not noted")
+	}
+	wt.lostAt.Store(lost.UnixNano())
+	wt.on(StreamEvent{Type: "ops", At: lost.Add(accessLossGrace / 2)})
+	wt.on(StreamEvent{Type: "end", At: lost.Add(time.Hour)})
+	if wt.leaked.Load() != 0 {
+		t.Fatalf("events inside the grace or the end event counted: %d", wt.leaked.Load())
+	}
+	wt.on(StreamEvent{Type: "ops", At: lost.Add(2 * accessLossGrace)})
+	wt.on(StreamEvent{Type: "value", At: lost.Add(2 * accessLossGrace)})
+	if wt.leaked.Load() != 2 {
+		t.Fatalf("leaked %d, want 2", wt.leaked.Load())
 	}
 }
 
@@ -248,15 +326,48 @@ func TestProbeIgnoresAttemptsWhileTheServerRestarts(t *testing.T) {
 	}
 }
 
-func TestChatResultFailsOnASetupFailureOnly(t *testing.T) {
-	if err := (&ChatResult{Levels: []ChatLevel{}}).Err(); err != nil {
-		t.Fatalf("a good result: %v", err)
+func TestChatStreamsAndRestartsAgainstTheRealServer(t *testing.T) {
+	if os.Getenv("TASKTO_AGENT_IT") != "1" {
+		t.Skip("set TASKTO_AGENT_IT=1 to run the agent sidecar integration tests")
 	}
-	if err := (*ChatResult)(nil).Err(); err != nil {
-		t.Fatalf("no chat: %v", err)
+	entry, err := filepath.Abs("../../agent/dist/index.js")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := (&ChatResult{SetupFailure: "provider"}).Err(); !errors.Is(err, ErrChatSetup) {
-		t.Fatalf("a setup failure: %v", err)
+	bin := filepath.Join(t.TempDir(), "taskto")
+	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/taskto").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	var flags []string
+	if len(privcheck.Process{}.Problems(context.Background())) > 0 {
+		flags = []string{"-" + privcheck.OverrideFlag}
+	}
+	profile, _ := LookupProfile("smoke")
+	profile.DocsPerSpace = 2
+	results, err := Run(context.Background(), Config{
+		Profile: profile, Seed: 5, Bin: bin, ServerFlags: flags, Clients: []int{1}, Duration: 200 * time.Millisecond,
+		ReadyTimeout: time.Minute, Out: filepath.Join(t.TempDir(), "results.json"), AgentEntry: entry,
+		Chat: ChatConfig{Enabled: true, Levels: []int{1, 3}, Events: 60, Delay: 50 * time.Millisecond, Viewers: 1, Readers: 2, Restarts: []string{"term", "kill"}},
+	}, os.Stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat := results.Scenarios[1].Chat
+	if len(chat.Levels) != 2 || chat.Streams == nil || len(chat.Restarts) != 2 {
+		t.Fatalf("chat: %+v", chat)
+	}
+	for _, level := range chat.Levels {
+		if level.Ops["completion"].Count != level.Clients || level.Ops["completion"].Errors != 0 || level.Ops["first_event"].Errors != 0 {
+			t.Errorf("level %d: %+v", level.Clients, level.Ops)
+		}
+	}
+	for _, restart := range chat.Restarts {
+		if !restart.Recovered || restart.InFlight == 0 || restart.WaitExpired || restart.Unsettled != 0 || restart.RepeatedTurns != 0 || restart.TurnsCompleted < restart.Conversations {
+			t.Errorf("%s restart: %+v", restart.Signal, restart)
+		}
+	}
+	if results.Isolation.Attempts == 0 || results.Isolation.Violations != 0 || results.Isolation.Unexpected != 0 {
+		t.Fatalf("isolation: %+v", results.Isolation)
 	}
 }
 
@@ -309,11 +420,14 @@ func TestChatRampAgainstTheRealServer(t *testing.T) {
 	}
 }
 
+const (
+	userEcho    = `{"type":"ops","ops":[["p",["entries"],0,0,[{"kind":"taskto.input","model":[{"role":"user","content":"Answer load-turn-a-l1-0 briefly."}]}]]]}`
+	assistantOp = `{"type":"ops","ops":[["s",["docs","pi.live","generation","message"],{"role":"assistant","content":[{"type":"text","text":"word "}]}]]}`
+)
+
 func TestAssistantOutputIsTheModelsFirstOpAndNotTheUsersEcho(t *testing.T) {
-	echo := `{"type":"ops","ops":[["p",["entries"],0,0,[{"kind":"taskto.input","model":[{"role":"user","content":"Answer load-turn-a-l1-0 briefly."}]}]]]}`
 	attempt := `{"type":"ops","ops":[["s",["docs","pi.live","generation"],{"attempt":1}]]}`
-	output := `{"type":"ops","ops":[["s",["docs","pi.live","generation","message"],{"role":"assistant","content":[{"type":"text","text":"word "}]}]]}`
-	if assistantOutput(echo) || assistantOutput(attempt) || !assistantOutput(output) {
+	if assistantOutput(userEcho) || assistantOutput(attempt) || !assistantOutput(assistantOp) {
 		t.Fatal("the first event is not the assistant's first op")
 	}
 }
@@ -335,5 +449,40 @@ func TestKillGivesUpOnAProcessThatDoesNotExit(t *testing.T) {
 	server.Kill()
 	if time.Since(began) > 5*time.Second {
 		t.Fatal("Kill waited for a process that never reported exiting")
+	}
+}
+
+func TestViewerWithNoEventRecordsHowLongItWaited(t *testing.T) {
+	wt := newWatcher()
+	op := viewerFirstEvent(wt, time.Now().Add(-3*time.Second))
+	if op.Code != "timeout" || op.Elapsed < 3*time.Second {
+		t.Fatalf("a viewer that saw nothing: %+v", op)
+	}
+	wt.armed.Store(true)
+	at := time.Now()
+	wt.on(StreamEvent{Type: "ops", At: at, Data: assistantOp})
+	if op := viewerFirstEvent(wt, at.Add(-time.Second)); op.Code != "" || op.Elapsed != time.Second {
+		t.Fatalf("a viewer that saw the model's first op: %+v", op)
+	}
+}
+
+func TestAwaitingTheFirstEventEndsWhenTheTurnsAreOver(t *testing.T) {
+	never := make(chan time.Time)
+	done := make(chan struct{})
+	close(done)
+	finished := make(chan bool)
+	go func() { finished <- awaitFirst(context.Background(), never, done) }()
+	select {
+	case got := <-finished:
+		if got {
+			t.Fatal("an event that never came was reported")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the wait for the first event outlived the turns")
+	}
+	arrived := make(chan time.Time, 1)
+	arrived <- time.Now()
+	if !awaitFirst(context.Background(), arrived, make(chan struct{})) {
+		t.Fatal("the first event was not reported")
 	}
 }

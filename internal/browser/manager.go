@@ -438,6 +438,12 @@ func (c *liveConn) Close() error {
 	return c.ReadWriteCloser.Close()
 }
 
+func (m *Manager) Occupancy() (running, limit int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.sessions), m.cfg.Max
+}
+
 func (m *Manager) Close() {
 	m.mu.Lock()
 	if m.closed {
