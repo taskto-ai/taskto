@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/adoption"
 	"taskto.ai/taskto/internal/agentactivity"
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentpolicy"
@@ -142,6 +143,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	capacityRoutes(mux, accounts, opts)
 	workspacedirectory.New(sqlDB).Routes(mux, accounts)
 	auditRoutes(mux, accounts, sqlDB)
+	adoptionRoutes(mux, accounts, adoption.New(sqlDB))
 	mux.Handle("GET /api/workspaces/{workspace}/diagnostics", accounts.RequireOperator(diagnostics(sqlDB, opts.BackupDataDir, opts.AgentState)))
 	if opts.ServerSettings != nil {
 		serversettings.Routes(mux, accounts, opts.ServerSettings)
