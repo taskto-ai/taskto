@@ -24,7 +24,9 @@ hardware:
 ```
 
 The block holds those six lines and nothing else: no host name, address, user or path. It
-comes from `.github/scripts/bench-env.sh`.
+comes from `.github/scripts/bench-env.sh`. The load harness's results carry the same six
+fields under the same names in their `hardware` block ([docs/load-testing.md](load-testing.md)),
+so a figure from either is quoted with the same block.
 
 `BENCH_ARGS` replaces the flags and `BENCH_PACKAGES` the packages (default `./...`):
 
