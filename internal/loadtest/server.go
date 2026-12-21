@@ -25,8 +25,7 @@ type Server struct {
 	cmd        *exec.Cmd
 	dir        string
 	exited     chan struct{}
-	bin        string
-	flags      []string
+	opts       StartOptions
 }
 
 var (
@@ -49,23 +48,33 @@ func (e *StartError) Error() string {
 	return "the server could not be started"
 }
 
-func StartServer(ctx context.Context, bin string, extra []string) (*Server, error) {
-	if _, err := os.Stat(bin); err != nil {
+type StartOptions struct {
+	Bin        string
+	Flags      []string
+	PathPrefix string
+}
+
+func StartServer(ctx context.Context, opts StartOptions) (*Server, error) {
+	if _, err := os.Stat(opts.Bin); err != nil {
 		return nil, &StartError{Reason: "binary_missing"}
 	}
 	dir, err := os.MkdirTemp("", "taskto-load-")
 	if err != nil {
 		return nil, err
 	}
-	return StartServerIn(ctx, bin, dir, extra)
+	return StartServerIn(ctx, opts, dir)
 }
 
-func StartServerIn(ctx context.Context, bin, dir string, extra []string) (*Server, error) {
-	args := append([]string{"-addr", "127.0.0.1:0", "-data-dir", filepath.Join(dir, "data"), "-insecure-cookies"}, extra...)
-	cmd := exec.CommandContext(ctx, bin, args...)
+func StartServerIn(ctx context.Context, opts StartOptions, dir string) (*Server, error) {
+	args := append([]string{"-addr", "127.0.0.1:0", "-data-dir", filepath.Join(dir, "data"), "-insecure-cookies"}, opts.Flags...)
+	cmd := exec.CommandContext(ctx, opts.Bin, args...)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 15 * time.Second
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}
+	path := os.Getenv("PATH")
+	if opts.PathPrefix != "" {
+		path = opts.PathPrefix + string(os.PathListSeparator) + path
+	}
+	cmd.Env = []string{"PATH=" + path, "HOME=" + dir}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		_ = os.RemoveAll(dir)
@@ -75,7 +84,7 @@ func StartServerIn(ctx context.Context, bin, dir string, extra []string) (*Serve
 		_ = os.RemoveAll(dir)
 		return nil, &StartError{Reason: "start_failed"}
 	}
-	s := &Server{cmd: cmd, dir: dir, exited: make(chan struct{}), bin: bin, flags: extra}
+	s := &Server{cmd: cmd, dir: dir, exited: make(chan struct{}), opts: opts}
 	found := make(chan struct{})
 	go func() {
 		defer close(s.exited)
@@ -185,7 +194,7 @@ func (s *Server) Restart(ctx context.Context, kill bool) error {
 			s.Kill()
 		}
 	}
-	next, err := StartServerIn(ctx, s.bin, s.dir, append(slices.Clone(s.flags), "-addr", port))
+	next, err := StartServerIn(ctx, StartOptions{Bin: s.opts.Bin, Flags: append(slices.Clone(s.opts.Flags), "-addr", port), PathPrefix: s.opts.PathPrefix}, s.dir)
 	if err != nil {
 		return err
 	}

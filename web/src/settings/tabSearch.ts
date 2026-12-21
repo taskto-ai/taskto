@@ -33,6 +33,7 @@ const HELP: Partial<Record<Tab, Key>> = {
   prices: 'settings.prices.intro',
   'agent-policy': 'settings.agentPolicy.help',
   'agent-activity': 'settings.agentActivity.help',
+  adoption: 'settings.adoption.help',
   integrations: 'settings.help.integrations',
   'integration-approvals': 'settings.approvals.intro',
   'integration-events': 'settings.events.intro',

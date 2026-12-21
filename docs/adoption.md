@@ -6,9 +6,8 @@ table that holds a person, and nothing it computes leaves the server: `internal/
 imports no `internal/egress`, `internal/mail`, `internal/notifications`, `net/http` or
 `net/smtp`, directly or through another taskto package, and a test fails when it does.
 
-This page describes the settings, the readers, `adoption.Service.Usage` and `adoption.Service.Created`, and the
-admin route that joins them, `adoption.Service.View`. The report is read through that route
-([API](api.md#adoption-report)); the web app has no page for it yet.
+This page describes the settings, the readers, `adoption.Service.Usage` and `adoption.Service.Created`, the
+admin route that joins them, `adoption.Service.View`, and [the page that shows the report](#the-page).
 
 The report is a count of activity, not a measure of productivity, quality, effort or working time. It says
 nothing about any one person, and nothing in the product ranks or scores a person, a group or a team by it.
@@ -326,3 +325,25 @@ workspace's rows for the same people change no number. It reads in one read-only
 range starts no earlier than 400 days back (the retention of the usage table) and covers at most
 92 days, as the activity view's does; anything else is `adoption.ErrRange`. `Usage` and `Created` leave who may ask
 to their caller; `View` checks the admin role itself.
+
+## The page
+
+Settings → Workspace admin → Adoption (`web/src/settings/AdoptionTab.tsx`) shows the report to the workspace's admins.
+A member sees no link to it, and opening its address sends them to their own Settings with nothing requested.
+
+- The page asks the route once when it opens, once for each choice of period (the last 30 or 90 days) and once for each
+  press of Refresh. It never asks again on focus, on a timer or on a render, because each request is one audited view. A
+  development build runs effects twice, so it records two views on open; a production build records one. The 30-day
+  choice sends no body, so the server's own clock picks the days.
+- Each workspace figure is a name, its number and its definition under it, in the words of this page. A figure that is
+  `suppressed` reads "fewer than N" with the report's own `min_group`, a token figure that was `unreported` reads "not
+  reported", and neither is ever a blank or a zero. A workspace under the minimum shows one statement saying so and no
+  figure.
+- The time-saved estimate is shown only when the reply has one, always with "Estimate, not measured" and the minutes per
+  turn it used. When the reply has none and the replies are shown, the page says no minutes per reply are set and where
+  they are set, never zero.
+- The groups are a table: a group's name, members, agent users, replies, apps and cards made, and the estimate when a
+  shown group has one. A group below the minimum is a row with no name and "fewer than N" in each cell. A workspace
+  with no groups says groups come from the directory and links to the Members page, with nothing to create here.
+- The page prints only the typed fields of the reply and says it never shows names, conversations, prompts or replies.
+  It has no per-person column, sort or filter.
