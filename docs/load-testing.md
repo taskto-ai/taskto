@@ -88,7 +88,7 @@ Markdown document to a space it edits or reads one of the documents it can read,
 random, with `-write-ratio` writes. A document write takes the space's lock and makes a git
 commit, so this level measures how writes to the knowledge base and its database contend.
 
-**Chat** (`-chat`, acceptance test B1): concurrent conversations through the real agent
+**Chat** (`-chat`, acceptance tests B1, B2 and B4): concurrent conversations through the real agent
 runtime with a fake model, so no provider, key or CLI login is involved. The tool starts a fake
 OpenAI-compatible model on a loopback port of its own (`fakemodel.go`: a scripted reply of
 `-chat-events` events, each after `-chat-delay`, and no secret: the account's key is a fixed fake
@@ -114,10 +114,30 @@ make load LOAD_ARGS="-profile small -chat -agent-entry agent/dist/index.js"
   resident memory of the server and, apart, of its children (the agent sidecar), sampled every
   250 ms, and `busy_returns`, the SQLite busy returns the load route counted during the level
   (`null` when the server has no such route, never zero).
+- **Streams (B2).** Ten conversations are shared with `-chat-readers` readers, of whom
+  `-chat-viewers` open a stream on each and watch one turn pass (`stream_open`,
+  `viewer_first_event`). The first reader of the first conversation then loses access mid-turn:
+  `leaked_events` counts what its stream still received more than half a second later (it must be
+  `0`), `lost_stream_ended` and `lost_denied` that the stream ended and the conversation answers
+  `404`, and `lost_during_turn` that the loss happened at least a second before the turn ended,
+  without which the check proves nothing (use a turn of at least two seconds,
+  `-chat-events` × `-chat-delay`). A user with 16 streams open then opens a 17th:
+  `cap_opened` must be `16`, `cap_code` `too_many_streams`, and `cap_reopened` that closing one
+  frees a place. A broken guarantee fails the run after the results are written.
+- **Restart (B4).** `-chat-restart` (default `term,kill`; empty leaves it out) runs the restart once
+  for each signal: 25 conversations send a turn, and when half of the fake model's replies have
+  started the server is stopped with `SIGTERM` (the drain) or `SIGKILL` and started again on the
+  same data directory and port. `recovery_ms` is the time from the stop to `/healthz/ready`. Every
+  turn whose send was not acknowledged is sent again with its request id, and then every
+  conversation's submission is polled up to 90 seconds: `replied`, `unanswered` (a terminal state
+  with no answer) and `unsettled`. Every request is then sent a third time with the same request id,
+  which must answer the same submission (`retry_new_submission` must be `0`), and the fake model's
+  counts say what ran: `turns_started` (a turn the stop interrupted may start again, as
+  `turns_restarted`), `turns_completed` and `repeated_turns`, the turns it finished more than once,
+  which must be `0`. The isolation probe is paused while the server is down.
 
 The isolation probe also tries a conversation of its own owner throughout: the outsider's read of
-it, of its messages and of its event stream must all be refused. Streams, the per-user stream cap and
-the server's restart are not in this scenario yet. The first run's numbers are the
+it, of its messages and of its event stream must all be refused. The first run's numbers are the
 baseline for the pass lines, which are not set here.
 
 ## Isolation probe
@@ -166,7 +186,8 @@ The file is JSON, `format` 1:
   second (only for a server it started), and the numeric fields of the operator's load route,
   `GET /api/workspaces/{workspace}/capacity/load`, when the server has one.
 - `scenarios[].chat` (with `-chat`): `levels` (the ops above, plus `server_rss_peak_kib`,
-  `sidecar_rss_peak_kib` and `busy_returns`), with counts, durations and closed codes only. `setup_failure` is a closed code (`fake_model`, `provider`, `users`,
+  `sidecar_rss_peak_kib` and `busy_returns`), `streams` and `restarts`, with counts, durations and
+  closed codes only (the fake model's counts are summed, never listed per turn). `setup_failure` is a closed code (`fake_model`, `provider`, `users`,
   `probe_conversation`).
 - `isolation`: the probe's `attempts`, `denied`, `violations` and `unexpected`.
 

@@ -178,7 +178,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	results.Scenarios = append(results.Scenarios, RunDocuments(ctx, world, cfg.Clients, cfg.Duration, cfg.WriteRatio, cfg.Seed))
 	var chat *ChatResult
 	if cfg.Chat.Enabled && ctx.Err() == nil {
-		fmt.Fprintf(log, "chat: %v conversations at once\n", cfg.Chat.Levels)
+		fmt.Fprintf(log, "chat: %v conversations at once, then streams and restarts\n", cfg.Chat.Levels)
 		scenario := RunChat(ctx, world, server, cfg)
 		chat = scenario.Chat
 		results.Scenarios = append(results.Scenarios, scenario)
