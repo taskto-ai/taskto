@@ -4,6 +4,7 @@ package nodes
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -472,7 +473,7 @@ func uninstallNote(forget bool) string {
 
 func removeCredential(dir *os.File) (func(), error) {
 	credentials := gateCredentials{dir}
-	unlock, err := credentials.lock()
+	unlock, err := lockWithin(context.Background(), credentials, pairLockWait)
 	if err != nil {
 		return nil, err
 	}

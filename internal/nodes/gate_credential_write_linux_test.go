@@ -287,6 +287,7 @@ func TestAStatErrorIsNeverReadAsAnAbsentCredential(t *testing.T) {
 }
 
 func TestTheLockIsHeldFromTheCheckThroughTheSave(t *testing.T) {
+	withoutPairLockWait(t)
 	state, dir := stateDir(t)
 	other, err := os.Open(dir)
 	if err != nil {
@@ -348,6 +349,7 @@ func TestTheLockFileIsNeverVisibleWithAModeTheNextRequestCannotOpen(t *testing.T
 }
 
 func TestTheLockIsStillHeldWhileTheCredentialFileIsBeingSaved(t *testing.T) {
+	withoutPairLockWait(t)
 	state, dir := stateDir(t)
 	other, err := os.Open(dir)
 	if err != nil {
@@ -388,6 +390,7 @@ func TestACredentialWhoseFileCannotBeSyncedIsNotKeptAndLeavesNoTemporaryFile(t *
 }
 
 func TestTwoRequestsMakingTheFirstLockAtOnceLeaveOneBusyAndNoneFailed(t *testing.T) {
+	withoutPairLockWait(t)
 	_, dir := stateDir(t)
 	var arrived sync.WaitGroup
 	arrived.Add(2)
