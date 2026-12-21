@@ -1,0 +1,189 @@
+{
+  "format": 1,
+  "kind": "recovery",
+  "seed": 1,
+  "started_at": "2026-12-21T23:08:06Z",
+  "hardware": {
+    "cpu": "AMD EPYC-Rome Processor",
+    "cpus": 2,
+    "memory": "3819 MiB",
+    "disk_kind": "non_rotational",
+    "fsync_p50_us": 6829,
+    "fsync_p99_us": 14276,
+    "os": "Linux 6.8.0-155-generic x86_64",
+    "cgroup_memory_max": "",
+    "cgroup_cpu_max": "",
+    "go": "go1.27.4 linux/amd64",
+    "node_version": "v22.24.0",
+    "taskto_version": "dev",
+    "commit": "1f0fe6edfe0e",
+    "settings_differing_from_default": [],
+    "hardware_of": "server_and_generator"
+  },
+  "restic_version": "restic 0.19.1 compiled with go1.26.4 on linux/amd64",
+  "repository": "temporary",
+  "data": {
+    "spaces": 3,
+    "large_files": 180,
+    "documents": 914,
+    "cards": 6554,
+    "bytes": 1073741823
+  },
+  "f1_backup": {
+    "data_bytes": 1799127709,
+    "wall_ms": 16630,
+    "restic_seconds": 15.833035739,
+    "archive_bytes": 1456860672,
+    "added_bytes": 1456965828,
+    "repository_bytes": 963882894,
+    "under_load_wall_ms": 27015,
+    "under_load_attempts": 1,
+    "under_load_last_attempt_ms": 27015,
+    "baseline": {
+      "clients": 8,
+      "duration_ms": 5002,
+      "ops": {
+        "read": {
+          "count": 775,
+          "errors": 0,
+          "error_codes": {},
+          "p50_us": 3934,
+          "p95_us": 189361,
+          "p99_us": 351684,
+          "max_us": 494370,
+          "per_second": 154.92
+        },
+        "write": {
+          "count": 193,
+          "errors": 0,
+          "error_codes": {},
+          "p50_us": 12459,
+          "p95_us": 264141,
+          "p99_us": 469050,
+          "max_us": 542617,
+          "per_second": 38.58
+        }
+      }
+    },
+    "during": {
+      "clients": 8,
+      "duration_ms": 27019,
+      "ops": {
+        "read": {
+          "count": 2483,
+          "errors": 0,
+          "error_codes": {},
+          "p50_us": 11430,
+          "p95_us": 292407,
+          "p99_us": 452552,
+          "max_us": 1251085,
+          "per_second": 91.9
+        },
+        "write": {
+          "count": 606,
+          "errors": 19,
+          "error_codes": {
+            "doc_exists": 19
+          },
+          "p50_us": 42693,
+          "p95_us": 381329,
+          "p99_us": 645322,
+          "max_us": 1531403,
+          "per_second": 22.43
+        }
+      }
+    }
+  },
+  "f2_restore": {
+    "fetch_ms": 4887,
+    "restore_ms": 12087,
+    "verify_ms": 45831,
+    "start_ms": 4890,
+    "serve_ms": 151,
+    "verified_ms": 62805,
+    "healthy_ms": 67695,
+    "total_ms": 67848,
+    "verified": true,
+    "verify_steps": {
+      "extract": "pass",
+      "foreign_keys": "pass",
+      "integrity": "pass",
+      "large_objects": "pass",
+      "repositories": "pass",
+      "row_counts": "pass",
+      "schema_version": "pass",
+      "sealed_values": "skipped",
+      "search_index": "pass"
+    }
+  },
+  "f2_guards": {
+    "truncated_archive_refused": true,
+    "truncated_archive_left_no_database": true,
+    "non_empty_directory_refused": true,
+    "non_empty_directory_untouched": true
+  },
+  "f3_rpo": {
+    "backup_attempts": 1,
+    "acked_before_backup": 35,
+    "acked_at_kill": 633,
+    "restored": 88,
+    "git_restored": 317,
+    "lost_writes": 545,
+    "loss_ms": 23368,
+    "backup_start_to_kill_ms": 25126,
+    "backup_end_to_kill_ms": 2012,
+    "within_bound": true,
+    "writer_exit": "server_killed"
+  },
+  "f4_rto": {
+    "fetch_ms": 5812,
+    "restore_ms": 12683,
+    "verify_ms": 57788,
+    "start_ms": 6960,
+    "serve_ms": 256,
+    "verified_ms": 76283,
+    "healthy_ms": 83243,
+    "total_ms": 83554,
+    "verified": true,
+    "verify_steps": {
+      "extract": "pass",
+      "foreign_keys": "pass",
+      "integrity": "pass",
+      "large_objects": "pass",
+      "repositories": "pass",
+      "row_counts": "pass",
+      "schema_version": "pass",
+      "sealed_values": "skipped",
+      "search_index": "pass"
+    }
+  },
+  "f5_faults": {
+    "unreachable_repository": {
+      "nights": 3,
+      "failed_nights": 3,
+      "due_by_as_documented": true,
+      "health_after_first_failure": "failing",
+      "health_before_due_by": "failing",
+      "health_after_due_by": "late",
+      "http_after_due_by": 503,
+      "health_after_nights": "late",
+      "http_after_nights": 503,
+      "last_success_kept": true,
+      "error_recorded": true,
+      "result": "pass"
+    },
+    "disk_full": {
+      "attempt_failed": true,
+      "last_success_kept": true,
+      "error_recorded": true,
+      "snapshots_unchanged": true,
+      "health_after": "failing",
+      "partial_archive_refused": true,
+      "partial_archive_left_no_database": true,
+      "file_target_left_nothing": true,
+      "result": "pass"
+    }
+  },
+  "failures": [],
+  "findings": []
+}

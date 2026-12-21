@@ -652,6 +652,59 @@ F2 verifies, and the card's counter is the figure the RPO check rests on.
 
   Each failed code is `f5_unreachable_<code>` or `f5_disk_full_<code>` in `failures`.
 
+## Running on named hardware
+
+Sizing figures come from machines rented for the run and deleted after it, never from a person's own
+machines, a lab host or CI's runners. The results so far, with what they say and don't say, are in
+[sizing/results/](sizing/results/README.md).
+
+**The profiles.** A: 2 vCPU and 4 GiB, with the data directory on network block storage (a cloud
+volume attached to the VM). B: 4 dedicated vCPU and 16 GiB, with local NVMe. Ubuntu 24.04 on x86_64
+for both, and nothing else running on them.
+
+**Set up each machine.**
+
+1. Create the VM with an SSH key made for these VMs only, and a firewall that lets in SSH from the
+   operator's address and nothing else. For A, attach the volume and use it for the run's directory.
+2. As root: install `git`, `make`, `build-essential` and `jq`, the Go version of `go.mod`, Node 22.19 or
+   later, and restic 0.17 or later. The distribution's restic may be older (Ubuntu 24.04 has 0.16),
+   so take the release binary and check its SHA-256 against the sum `.github/workflows/load-smoke.yml`
+   pins.
+3. Create an unprivileged user for the run, with no `sudo`: the server refuses to start the agent
+   runtime beside passwordless `sudo`.
+4. A cloud VM may have an empty virtual CD-ROM. The harness leaves optical drives out of the disk
+   kind, so nothing needs doing.
+5. As that user: clone the repository, check out the commit to measure, run `pnpm install` and
+   `pnpm --filter @taskto/agent build`, then build `bin/load/taskto` and `bin/load/taskto-load` as
+   `make load` does. Set `TMPDIR` to a directory on the disk being measured (the volume on A), since the
+   tool puts the server's data there.
+
+**Run.** At one commit, at least twice on each profile, one after the other and never two at once on a
+machine:
+
+```sh
+bin/load/taskto-load -bin bin/load/taskto -commit <commit> -profile medium \
+  -chat -agent-entry agent/dist/index.js -search -webhook-events 10000 -inbound-messages 10000 \
+  -out profile-<P>-run<N>-main.json
+bin/load/taskto-load -bin bin/load/taskto -commit <commit> -profile small \
+  -scenario cli_caps -disposable-host -agent-entry agent/dist/index.js \
+  -out profile-<P>-run<N>-cli-caps.json
+bin/load/taskto-load recovery -bin bin/load/taskto -commit <commit> -data-gib 1 \
+  -out profile-<P>-run<N>-recovery.json
+```
+
+Run them detached from the SSH session (`setsid nohup`), since one pass of the three takes one and a
+half to two hours. Each command exits non-zero when its run failed a check, and its last line says
+which: read that line, not only the file. Empty the temporary directory between commands.
+
+**Copy off and check.** Copy the results files to the operator's machine and check that none holds an
+address, a host name or a path of the VM: the hardware block holds none, and a file that does is not
+committed. Commit the files under `docs/sizing/results/<date>/`, with a summary in that directory's
+`README.md`: the machines, the commands, the figures and what degraded first.
+
+**Destroy.** Delete the VMs, the volume, the firewall and the key at the provider, and check that the
+project holds nothing.
+
 ## What a shared runner can and cannot say
 
 A GitHub-hosted runner or any shared machine has neighbours: its CPU, disk and network

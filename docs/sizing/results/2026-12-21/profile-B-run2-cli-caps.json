@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "profile": "small",
+  "seed": 1,
+  "started_at": "2026-12-21T22:21:27Z",
+  "hardware": {
+    "cpu": "AMD EPYC-Milan Processor",
+    "cpus": 4,
+    "memory": "15610 MiB",
+    "disk_kind": "non_rotational",
+    "fsync_p50_us": 874,
+    "fsync_p99_us": 3399,
+    "os": "Linux 6.8.0-155-generic x86_64",
+    "cgroup_memory_max": "",
+    "cgroup_cpu_max": "",
+    "go": "go1.27.4 linux/amd64",
+    "node_version": "v22.24.0",
+    "taskto_version": "dev",
+    "commit": "1f0fe6edfe0e",
+    "settings_differing_from_default": [
+      "-insecure-cookies",
+      "-agent",
+      "-agent-entry",
+      "-cli-workers"
+    ],
+    "hardware_of": "server_and_generator"
+  },
+  "readiness": {
+    "waited_ms": 202,
+    "failed": []
+  },
+  "server": {
+    "started": true,
+    "agent_runtime": true,
+    "rss_peak_kib": 370156,
+    "counters": {
+      "in_flight": 1,
+      "requests": 5742
+    }
+  },
+  "data": {
+    "users": 20,
+    "spaces": 10,
+    "documents": 500
+  },
+  "scenarios": [
+    {
+      "name": "cli_caps",
+      "levels": [
+        {
+          "clients": 80,
+          "duration_ms": 46628,
+          "ops": {
+            "send": {
+              "count": 80,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 3011296,
+              "p95_us": 7287562,
+              "p99_us": 8621642,
+              "max_us": 8621642,
+              "per_second": 1.72
+            },
+            "turn": {
+              "count": 80,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 26156268,
+              "p95_us": 35550368,
+              "p99_us": 38285398,
+              "max_us": 38285398,
+              "per_second": 1.72
+            }
+          }
+        }
+      ],
+      "cli_caps": {
+        "users": 20,
+        "turns": 80,
+        "accepted": 80,
+        "refused": 0,
+        "refused_codes": {},
+        "send_failed": 0,
+        "send_failed_codes": {},
+        "completed": 80,
+        "failed": 0,
+        "lost": 0,
+        "turn_ms": 2500,
+        "peak_running": 8,
+        "peak_per_account": 3,
+        "max_running": 8,
+        "max_per_account": 3
+      }
+    }
+  ],
+  "isolation": {
+    "attempts": 2272,
+    "denied": 2272,
+    "violations": 0,
+    "unexpected": 0
+  }
+}

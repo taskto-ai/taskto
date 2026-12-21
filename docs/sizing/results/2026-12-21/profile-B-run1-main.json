@@ -1,0 +1,1132 @@
+{
+  "format": 1,
+  "profile": "medium",
+  "seed": 1,
+  "started_at": "2026-12-21T19:39:18Z",
+  "hardware": {
+    "cpu": "AMD EPYC-Milan Processor",
+    "cpus": 4,
+    "memory": "15610 MiB",
+    "disk_kind": "non_rotational",
+    "fsync_p50_us": 1013,
+    "fsync_p99_us": 4196,
+    "os": "Linux 6.8.0-155-generic x86_64",
+    "cgroup_memory_max": "",
+    "cgroup_cpu_max": "",
+    "go": "go1.27.4 linux/amd64",
+    "node_version": "v22.24.0",
+    "taskto_version": "dev",
+    "commit": "1f0fe6edfe0e",
+    "settings_differing_from_default": [
+      "-insecure-cookies",
+      "-public-url",
+      "-agent",
+      "-agent-entry"
+    ],
+    "hardware_of": "server_and_generator"
+  },
+  "readiness": {
+    "waited_ms": 1,
+    "failed": []
+  },
+  "server": {
+    "started": true,
+    "agent_runtime": true,
+    "rss_peak_kib": 596092,
+    "counters": {
+      "in_flight": 1,
+      "requests": 631505
+    }
+  },
+  "data": {
+    "users": 50,
+    "spaces": 100,
+    "documents": 50000
+  },
+  "scenarios": [
+    {
+      "name": "documents_mix",
+      "levels": [
+        {
+          "clients": 1,
+          "duration_ms": 20001,
+          "ops": {
+            "read": {
+              "count": 6952,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 1080,
+              "p95_us": 2080,
+              "p99_us": 11787,
+              "max_us": 38544,
+              "per_second": 347.58
+            },
+            "write": {
+              "count": 1681,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 5517,
+              "p95_us": 9059,
+              "p99_us": 19609,
+              "max_us": 41672,
+              "per_second": 84.04
+            }
+          }
+        },
+        {
+          "clients": 8,
+          "duration_ms": 20001,
+          "ops": {
+            "read": {
+              "count": 8588,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 1771,
+              "p95_us": 86848,
+              "p99_us": 156291,
+              "max_us": 300816,
+              "per_second": 429.36
+            },
+            "write": {
+              "count": 2068,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 7739,
+              "p95_us": 102087,
+              "p99_us": 169598,
+              "max_us": 215703,
+              "per_second": 103.39
+            }
+          }
+        },
+        {
+          "clients": 32,
+          "duration_ms": 20001,
+          "ops": {
+            "read": {
+              "count": 7116,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 3251,
+              "p95_us": 373818,
+              "p99_us": 674816,
+              "max_us": 1308028,
+              "per_second": 355.78
+            },
+            "write": {
+              "count": 1750,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 8859,
+              "p95_us": 407402,
+              "p99_us": 781418,
+              "max_us": 1426488,
+              "per_second": 87.49
+            }
+          }
+        },
+        {
+          "clients": 128,
+          "duration_ms": 20003,
+          "ops": {
+            "read": {
+              "count": 3400,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 11455,
+              "p95_us": 2506435,
+              "p99_us": 3642175,
+              "max_us": 6601653,
+              "per_second": 169.97
+            },
+            "write": {
+              "count": 835,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 81207,
+              "p95_us": 3029153,
+              "p99_us": 4888441,
+              "max_us": 6050607,
+              "per_second": 41.74
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "webhook_events",
+      "levels": [
+        {
+          "clients": 1,
+          "duration_ms": 1122224,
+          "ops": {
+            "webhook_post": {
+              "count": 10100,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 3096,
+              "p95_us": 3616,
+              "p99_us": 10487,
+              "max_us": 89461,
+              "per_second": 9
+            }
+          }
+        }
+      ],
+      "events": {
+        "requested": 10000,
+        "accepted": 10000,
+        "not_accepted": 0,
+        "unanswered": 0,
+        "duplicates_sent": 100,
+        "rate_limited": 0,
+        "stored": 10000,
+        "states": {
+          "ignored": 10000
+        },
+        "missing": 0,
+        "repeated": 0,
+        "unknown": 0,
+        "undrained": 0,
+        "failed": 0,
+        "exactly_once": true,
+        "send_ms": 1122224,
+        "drain_ms": 1122276,
+        "drain_after_send_ms": 51,
+        "retried_events": 0,
+        "extra_attempts": 0,
+        "max_attempts": 1,
+        "process_p50_us": 2000,
+        "process_p95_us": 3000,
+        "process_max_us": 93000,
+        "latency_unparsed": 0,
+        "not_measured": [
+          "lease_lag",
+          "busy_errors"
+        ],
+        "integration_removed": true,
+        "posts_per_minute_cap": 540
+      }
+    },
+    {
+      "name": "inbound_messages",
+      "levels": [
+        {
+          "clients": 1,
+          "duration_ms": 28798,
+          "ops": {
+            "message_post": {
+              "count": 210,
+              "errors": 0,
+              "error_codes": {},
+              "p50_us": 15574,
+              "p95_us": 234337,
+              "p99_us": 842211,
+              "max_us": 1040482,
+              "per_second": 7.29
+            }
+          }
+        }
+      ],
+      "messages": {
+        "requested": 10000,
+        "batch_size": 50,
+        "deliveries": 200,
+        "accepted": 10000,
+        "not_accepted": 0,
+        "unanswered": 0,
+        "duplicate_deliveries": 10,
+        "rate_limited": 0,
+        "records": 10000,
+        "missing": 0,
+        "repeated": 0,
+        "unknown": 0,
+        "undrained": 0,
+        "exactly_once": true,
+        "send_ms": 28798,
+        "drain_ms": 38838,
+        "drain_after_send_ms": 10040,
+        "index_after_drain_ms": 51,
+        "gauge_samples": 52,
+        "queue_peak_pending": 2566,
+        "queue_peak_running": 1,
+        "queue_peak_overdue": 2566,
+        "lease_lag_max_seconds": 9,
+        "queue_truncated": false,
+        "busy_returns": 0,
+        "not_measured": [
+          "retries"
+        ],
+        "integration_removed": false,
+        "integration_disabled": true,
+        "posts_per_minute_cap": 540
+      }
+    },
+    {
+      "name": "chat",
+      "levels": null,
+      "chat": {
+        "events_per_turn": 30,
+        "event_delay_ms": 100,
+        "levels": [
+          {
+            "clients": 1,
+            "duration_ms": 3228,
+            "ops": {
+              "completion": {
+                "count": 1,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 3217850,
+                "p95_us": 3217850,
+                "p99_us": 3217850,
+                "max_us": 3217850,
+                "per_second": 0.31
+              },
+              "create": {
+                "count": 1,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 5768,
+                "p95_us": 5768,
+                "p99_us": 5768,
+                "max_us": 5768,
+                "per_second": 0.31
+              },
+              "first_event": {
+                "count": 1,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 328054,
+                "p95_us": 328054,
+                "p99_us": 328054,
+                "max_us": 328054,
+                "per_second": 0.31
+              },
+              "send": {
+                "count": 1,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 16737,
+                "p95_us": 16737,
+                "p99_us": 16737,
+                "max_us": 16737,
+                "per_second": 0.31
+              }
+            },
+            "server_rss_peak_kib": 520356,
+            "sidecar_rss_peak_kib": 106024,
+            "busy_returns": 0
+          },
+          {
+            "clients": 5,
+            "duration_ms": 3358,
+            "ops": {
+              "completion": {
+                "count": 5,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 3179024,
+                "p95_us": 3250515,
+                "p99_us": 3250515,
+                "max_us": 3250515,
+                "per_second": 1.49
+              },
+              "create": {
+                "count": 5,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 78679,
+                "p95_us": 103763,
+                "p99_us": 103763,
+                "max_us": 103763,
+                "per_second": 1.49
+              },
+              "first_event": {
+                "count": 5,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 292693,
+                "p95_us": 310140,
+                "p99_us": 310140,
+                "max_us": 310140,
+                "per_second": 1.49
+              },
+              "send": {
+                "count": 5,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 63167,
+                "p95_us": 91969,
+                "p99_us": 91969,
+                "max_us": 91969,
+                "per_second": 1.49
+              }
+            },
+            "server_rss_peak_kib": 532896,
+            "sidecar_rss_peak_kib": 121476,
+            "busy_returns": 0
+          },
+          {
+            "clients": 10,
+            "duration_ms": 3816,
+            "ops": {
+              "completion": {
+                "count": 10,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 3277087,
+                "p95_us": 3491922,
+                "p99_us": 3491922,
+                "max_us": 3491922,
+                "per_second": 2.62
+              },
+              "create": {
+                "count": 10,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 136780,
+                "p95_us": 312412,
+                "p99_us": 312412,
+                "max_us": 312412,
+                "per_second": 2.62
+              },
+              "first_event": {
+                "count": 10,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 379938,
+                "p95_us": 483253,
+                "p99_us": 483253,
+                "max_us": 483253,
+                "per_second": 2.62
+              },
+              "send": {
+                "count": 10,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 144665,
+                "p95_us": 260695,
+                "p99_us": 260695,
+                "max_us": 260695,
+                "per_second": 2.62
+              }
+            },
+            "server_rss_peak_kib": 558472,
+            "sidecar_rss_peak_kib": 148076,
+            "busy_returns": 0
+          },
+          {
+            "clients": 25,
+            "duration_ms": 5316,
+            "ops": {
+              "completion": {
+                "count": 25,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 3794462,
+                "p95_us": 3994447,
+                "p99_us": 3999795,
+                "max_us": 3999795,
+                "per_second": 4.7
+              },
+              "create": {
+                "count": 25,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 890201,
+                "p95_us": 1270601,
+                "p99_us": 1295586,
+                "max_us": 1295586,
+                "per_second": 4.7
+              },
+              "first_event": {
+                "count": 25,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 852788,
+                "p95_us": 1074328,
+                "p99_us": 1081800,
+                "max_us": 1081800,
+                "per_second": 4.7
+              },
+              "send": {
+                "count": 25,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 706609,
+                "p95_us": 834129,
+                "p99_us": 858486,
+                "max_us": 858486,
+                "per_second": 4.7
+              }
+            },
+            "server_rss_peak_kib": 597392,
+            "sidecar_rss_peak_kib": 167884,
+            "busy_returns": 0
+          },
+          {
+            "clients": 50,
+            "duration_ms": 8854,
+            "ops": {
+              "completion": {
+                "count": 50,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 5096290,
+                "p95_us": 6267778,
+                "p99_us": 6664215,
+                "max_us": 6664215,
+                "per_second": 5.65
+              },
+              "create": {
+                "count": 50,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 1702384,
+                "p95_us": 2074679,
+                "p99_us": 2153336,
+                "max_us": 2153336,
+                "per_second": 5.65
+              },
+              "first_event": {
+                "count": 50,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 2224990,
+                "p95_us": 3414525,
+                "p99_us": 3691572,
+                "max_us": 3691572,
+                "per_second": 5.65
+              },
+              "send": {
+                "count": 50,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 1982976,
+                "p95_us": 3176718,
+                "p99_us": 3670804,
+                "max_us": 3670804,
+                "per_second": 5.65
+              }
+            },
+            "server_rss_peak_kib": 309256,
+            "sidecar_rss_peak_kib": 194776,
+            "busy_returns": 0
+          },
+          {
+            "clients": 100,
+            "duration_ms": 14584,
+            "ops": {
+              "completion": {
+                "count": 100,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 7539655,
+                "p95_us": 9152350,
+                "p99_us": 10315476,
+                "max_us": 11098708,
+                "per_second": 6.86
+              },
+              "create": {
+                "count": 100,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 2312895,
+                "p95_us": 3270994,
+                "p99_us": 3374383,
+                "max_us": 3390376,
+                "per_second": 6.86
+              },
+              "first_event": {
+                "count": 100,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 3600736,
+                "p95_us": 6267426,
+                "p99_us": 7374609,
+                "max_us": 8091183,
+                "per_second": 6.86
+              },
+              "send": {
+                "count": 100,
+                "errors": 0,
+                "error_codes": {},
+                "p50_us": 3667788,
+                "p95_us": 6090181,
+                "p99_us": 7221101,
+                "max_us": 8148233,
+                "per_second": 6.86
+              }
+            },
+            "server_rss_peak_kib": 380456,
+            "sidecar_rss_peak_kib": 279920,
+            "busy_returns": 0
+          }
+        ],
+        "streams": {
+          "conversations": 10,
+          "viewers": 2,
+          "readers": 4,
+          "stream_open": {
+            "count": 20,
+            "errors": 0,
+            "error_codes": {},
+            "p50_us": 224635,
+            "p95_us": 550872,
+            "p99_us": 582530,
+            "max_us": 582530,
+            "per_second": 20
+          },
+          "viewer_first_event": {
+            "count": 19,
+            "errors": 0,
+            "error_codes": {},
+            "p50_us": 524908,
+            "p95_us": 810712,
+            "p99_us": 810712,
+            "max_us": 810712,
+            "per_second": 4.53
+          },
+          "cap_opened": 16,
+          "cap_code": "too_many_streams",
+          "cap_reopened": true,
+          "lost_during_turn": true,
+          "lost_stream_ended": true,
+          "lost_denied": true,
+          "leaked_events": 0,
+          "failures": []
+        },
+        "restarts": [
+          {
+            "signal": "term",
+            "conversations": 25,
+            "acknowledged": 25,
+            "resent": 0,
+            "recovery_ms": 2404,
+            "replied": 25,
+            "unanswered": 0,
+            "unsettled": 0,
+            "recovered": true,
+            "in_flight_at_stop": 12,
+            "wait_expired": false,
+            "turns_started": 50,
+            "turns_completed": 25,
+            "turns_restarted": 25,
+            "repeated_turns": 0,
+            "retry_new_submission": 0
+          },
+          {
+            "signal": "kill",
+            "conversations": 25,
+            "acknowledged": 12,
+            "resent": 13,
+            "recovery_ms": 1780,
+            "replied": 25,
+            "unanswered": 0,
+            "unsettled": 0,
+            "recovered": true,
+            "in_flight_at_stop": 12,
+            "wait_expired": false,
+            "turns_started": 39,
+            "turns_completed": 25,
+            "turns_restarted": 14,
+            "repeated_turns": 0,
+            "retry_new_submission": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "search_ladder",
+      "levels": null,
+      "search": {
+        "spaces": 100,
+        "readable_spaces": 10,
+        "probe_users": 10,
+        "rungs": [
+          {
+            "passages": 1000,
+            "fill_ms": 3122,
+            "index_build_ms": 3914,
+            "catch_up_commits": 200,
+            "catch_up_ms": 1344,
+            "index_surplus": 0,
+            "levels": [
+              {
+                "clients": 1,
+                "duration_ms": 20000,
+                "ops": {
+                  "search": {
+                    "count": 2309,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 6421,
+                    "p95_us": 12585,
+                    "p99_us": 24716,
+                    "max_us": 33283,
+                    "per_second": 115.45
+                  },
+                  "search_denied": {
+                    "count": 123,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 6105,
+                    "p95_us": 13379,
+                    "p99_us": 22321,
+                    "max_us": 23827,
+                    "per_second": 6.15
+                  },
+                  "search_marker": {
+                    "count": 284,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 6391,
+                    "p95_us": 10414,
+                    "p99_us": 20836,
+                    "max_us": 26975,
+                    "per_second": 14.2
+                  },
+                  "write": {
+                    "count": 766,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 3493,
+                    "p95_us": 17601,
+                    "p99_us": 19801,
+                    "max_us": 41878,
+                    "per_second": 38.3
+                  }
+                }
+              },
+              {
+                "clients": 8,
+                "duration_ms": 20001,
+                "ops": {
+                  "search": {
+                    "count": 2532,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 18024,
+                    "p95_us": 182218,
+                    "p99_us": 289780,
+                    "max_us": 513820,
+                    "per_second": 126.59
+                  },
+                  "search_denied": {
+                    "count": 146,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 16905,
+                    "p95_us": 172242,
+                    "p99_us": 217475,
+                    "max_us": 335905,
+                    "per_second": 7.3
+                  },
+                  "search_marker": {
+                    "count": 299,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 17247,
+                    "p95_us": 152271,
+                    "p99_us": 296506,
+                    "max_us": 331020,
+                    "per_second": 14.95
+                  },
+                  "write": {
+                    "count": 259,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 71676,
+                    "p95_us": 172763,
+                    "p99_us": 197131,
+                    "max_us": 252993,
+                    "per_second": 12.95
+                  }
+                }
+              },
+              {
+                "clients": 32,
+                "duration_ms": 20001,
+                "ops": {
+                  "search": {
+                    "count": 923,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 473320,
+                    "p95_us": 1345900,
+                    "p99_us": 1720810,
+                    "max_us": 2980243,
+                    "per_second": 46.15
+                  },
+                  "search_denied": {
+                    "count": 50,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 517068,
+                    "p95_us": 1829661,
+                    "p99_us": 2274887,
+                    "max_us": 2274887,
+                    "per_second": 2.5
+                  },
+                  "search_marker": {
+                    "count": 110,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 462660,
+                    "p95_us": 1339225,
+                    "p99_us": 1708367,
+                    "max_us": 1821866,
+                    "per_second": 5.5
+                  },
+                  "write": {
+                    "count": 166,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 8081,
+                    "p95_us": 438183,
+                    "p99_us": 794968,
+                    "max_us": 1086105,
+                    "per_second": 8.3
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "passages": 10000,
+            "fill_ms": 21684,
+            "index_build_ms": 27187,
+            "catch_up_commits": 200,
+            "catch_up_ms": 1480,
+            "index_surplus": 2,
+            "levels": [
+              {
+                "clients": 1,
+                "duration_ms": 20000,
+                "ops": {
+                  "search": {
+                    "count": 1384,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 8465,
+                    "p95_us": 18498,
+                    "p99_us": 31151,
+                    "max_us": 81180,
+                    "per_second": 69.2
+                  },
+                  "search_denied": {
+                    "count": 72,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 6670,
+                    "p95_us": 16549,
+                    "p99_us": 21663,
+                    "max_us": 21663,
+                    "per_second": 3.6
+                  },
+                  "search_marker": {
+                    "count": 170,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 7636,
+                    "p95_us": 13891,
+                    "p99_us": 20076,
+                    "max_us": 27440,
+                    "per_second": 8.5
+                  },
+                  "write": {
+                    "count": 725,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 4714,
+                    "p95_us": 19562,
+                    "p99_us": 22586,
+                    "max_us": 63867,
+                    "per_second": 36.25
+                  }
+                }
+              },
+              {
+                "clients": 8,
+                "duration_ms": 20000,
+                "ops": {
+                  "search": {
+                    "count": 1877,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 26900,
+                    "p95_us": 197841,
+                    "p99_us": 297168,
+                    "max_us": 591603,
+                    "per_second": 93.85
+                  },
+                  "search_denied": {
+                    "count": 96,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 17700,
+                    "p95_us": 200281,
+                    "p99_us": 298258,
+                    "max_us": 298258,
+                    "per_second": 4.8
+                  },
+                  "search_marker": {
+                    "count": 210,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 22197,
+                    "p95_us": 144717,
+                    "p99_us": 278705,
+                    "max_us": 366465,
+                    "per_second": 10.5
+                  },
+                  "write": {
+                    "count": 248,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 79095,
+                    "p95_us": 174883,
+                    "p99_us": 208208,
+                    "max_us": 307657,
+                    "per_second": 12.4
+                  }
+                }
+              },
+              {
+                "clients": 32,
+                "duration_ms": 20001,
+                "ops": {
+                  "search": {
+                    "count": 815,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 445399,
+                    "p95_us": 1395365,
+                    "p99_us": 1929164,
+                    "max_us": 2285866,
+                    "per_second": 40.75
+                  },
+                  "search_denied": {
+                    "count": 48,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 485257,
+                    "p95_us": 1151971,
+                    "p99_us": 1601457,
+                    "max_us": 1601457,
+                    "per_second": 2.4
+                  },
+                  "search_marker": {
+                    "count": 88,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 539516,
+                    "p95_us": 1495414,
+                    "p99_us": 2007493,
+                    "max_us": 2007493,
+                    "per_second": 4.4
+                  },
+                  "write": {
+                    "count": 131,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 10010,
+                    "p95_us": 498005,
+                    "p99_us": 861995,
+                    "max_us": 887740,
+                    "per_second": 6.55
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "passages": 100000,
+            "fill_ms": 328241,
+            "index_build_ms": 420773,
+            "catch_up_commits": 200,
+            "catch_up_ms": 2140,
+            "index_surplus": 4,
+            "levels": [
+              {
+                "clients": 1,
+                "duration_ms": 20000,
+                "ops": {
+                  "search": {
+                    "count": 439,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 18911,
+                    "p95_us": 83408,
+                    "p99_us": 97600,
+                    "max_us": 142215,
+                    "per_second": 21.95
+                  },
+                  "search_denied": {
+                    "count": 27,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 6387,
+                    "p95_us": 20791,
+                    "p99_us": 21423,
+                    "max_us": 21423,
+                    "per_second": 1.35
+                  },
+                  "search_marker": {
+                    "count": 67,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 10258,
+                    "p95_us": 27357,
+                    "p99_us": 35234,
+                    "max_us": 35234,
+                    "per_second": 3.35
+                  },
+                  "write": {
+                    "count": 597,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 10518,
+                    "p95_us": 27391,
+                    "p99_us": 45187,
+                    "max_us": 80586,
+                    "per_second": 29.85
+                  }
+                }
+              },
+              {
+                "clients": 8,
+                "duration_ms": 20001,
+                "ops": {
+                  "search": {
+                    "count": 811,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 82477,
+                    "p95_us": 312995,
+                    "p99_us": 390952,
+                    "max_us": 469671,
+                    "per_second": 40.55
+                  },
+                  "search_denied": {
+                    "count": 35,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 23483,
+                    "p95_us": 162331,
+                    "p99_us": 273456,
+                    "max_us": 273456,
+                    "per_second": 1.75
+                  },
+                  "search_marker": {
+                    "count": 100,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 43942,
+                    "p95_us": 210610,
+                    "p99_us": 231990,
+                    "max_us": 241241,
+                    "per_second": 5
+                  },
+                  "write": {
+                    "count": 341,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 14878,
+                    "p95_us": 96866,
+                    "p99_us": 165378,
+                    "max_us": 226205,
+                    "per_second": 17.05
+                  }
+                }
+              },
+              {
+                "clients": 32,
+                "duration_ms": 20310,
+                "ops": {
+                  "search": {
+                    "count": 554,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 594794,
+                    "p95_us": 1944470,
+                    "p99_us": 2996726,
+                    "max_us": 3232149,
+                    "per_second": 27.28
+                  },
+                  "search_denied": {
+                    "count": 34,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 422117,
+                    "p95_us": 2178348,
+                    "p99_us": 2707751,
+                    "max_us": 2707751,
+                    "per_second": 1.67
+                  },
+                  "search_marker": {
+                    "count": 60,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 434848,
+                    "p95_us": 1798766,
+                    "p99_us": 2786517,
+                    "max_us": 2786517,
+                    "per_second": 2.95
+                  },
+                  "write": {
+                    "count": 98,
+                    "errors": 0,
+                    "error_codes": {},
+                    "p50_us": 20650,
+                    "p95_us": 717232,
+                    "p99_us": 1114217,
+                    "max_us": 1114217,
+                    "per_second": 4.83
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "access": {
+          "queries": 13663,
+          "failed_queries": 0,
+          "hybrid_replies": 0,
+          "results_checked": 210630,
+          "denied_queries": 631,
+          "control_queries": 1388,
+          "controls_failed": 0,
+          "violations": 0
+        },
+        "removal": {
+          "ran": true,
+          "before_hits": 20,
+          "follow_up_before": 11,
+          "pending_before": 0,
+          "hybrid_after": 0,
+          "check_errors": 0,
+          "leaks": 0,
+          "scoped_status": 404
+        },
+        "semantic": {
+          "status": "",
+          "consented_spaces": 99,
+          "embed_ms": 0,
+          "embedding_requests": 79513,
+          "embedding_inputs": 79513,
+          "vector_cache_cap_bytes": 0,
+          "rss_measured": false
+        },
+        "failure": "index_timed_out"
+      }
+    }
+  ],
+  "isolation": {
+    "attempts": 658248,
+    "denied": 658248,
+    "violations": 0,
+    "unexpected": 0
+  }
+}
