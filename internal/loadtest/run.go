@@ -169,7 +169,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 		defer server.Stop()
 		base, probe = server.Base, server.DataDir()
 		results.Server.Started = true
-		results.Server.AgentRuntime = cfg.Chat.Enabled
+		results.Server.AgentRuntime = cfg.Chat.Enabled || cfg.Scenario == ScenarioCLICaps
 		fmt.Fprintf(log, "started a server on %s\n", base)
 	}
 	admin, err := NewClient(base, cfg.URL != "")
