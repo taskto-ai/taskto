@@ -530,14 +530,17 @@ results is a broken limit, never a pass. The rules, and the code each breaks:
 | the recovery file has no hardware block, or the data set is under `min_data_bytes` (or has no document or no space) | `recovery_hardware_missing`, `recovery_data_too_small` |
 | the backup's `wall_ms` is zero or over `max_backup_ms`, the restore's `restore_ms` zero or over `max_restore_ms`, its `healthy_ms` zero or over `max_healthy_ms` | `recovery_backup_slow`, `recovery_restore_slow`, `recovery_healthy_slow` |
 
-**The bounds are provisional.** The isolation, lost and doubled, and busy rules are zeroes and
-stay that way. The error rate and the p99 bounds are generous values chosen before any nightly
-run existed, so that only a large regression fails; the file says `"provisional": true`, and
-they are to be tightened from the first nightly runs on this runner class, each with the run it
-came from. The `recovery` section is provisional in the same way: its bounds (a data set of at
-least 200 MiB, a backup of at most 10 minutes, a restore of at most 5 and a time to healthy of at
-most 15) are generous values chosen before any nightly recovery run existed. Until then a red run on a bound is a reason to read the artifact, not proof of a
-regression.
+**The p99 bounds come from three runs; the file stays provisional for the recovery section.** The
+isolation, lost and doubled, and busy rules are zeroes and stay that way. The error rate is 1% (the
+first three runs on this runner class had no failed operation), and each `max_p99_us` bound is about
+five times the worst 99th percentile of that op over the first three runs on this runner class (the
+first run dispatched after the smoke merged and two more on the same day): documents read 1 s and
+write 1.25 s, chat create 1 s, send 1.25 s, first event 2.5 s and completion 15 s (the fake model's
+reply takes about 3 s of it), and search 10 s (worst 1.9 s at 8 clients). The `recovery` section is
+still provisional: its bounds (a data set of at least 200 MiB, a backup of at most 10 minutes, a
+restore of at most 5 and a time to healthy of at most 15) were chosen from a single run, so the file
+says `"provisional": true` until three nightly recovery runs set them the same way. A red run on a
+recovery bound is a reason to read the artifact, not proof of a regression.
 
 ## Backup and restore
 
