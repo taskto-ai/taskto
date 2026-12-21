@@ -123,8 +123,11 @@ scenario('agent policy: a member has neither screen and the API refuses them', a
       assert.equal(await theirs.getByRole('heading', { name: /^Agent (policy|activity)$/ }).count(), 0)
     }
 
-    for (const path of ['/api/workspaces/1/agent-policy', '/api/workspaces/1/agent-activity']) {
-      const res = await bob.request.fetch(path)
+    for (const [path, method] of [
+      ['/api/workspaces/1/agent-policy', 'GET'],
+      ['/api/workspaces/1/agent-activity/view', 'POST'],
+    ]) {
+      const res = await bob.request.fetch(path, method === 'POST' ? { method, data: {} } : {})
       assert.equal(res.status(), 403, path)
       assert.equal((await res.json()).code, 'admin_only')
     }
