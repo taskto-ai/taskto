@@ -82,10 +82,9 @@ caller can weaken it. The report says the value it used (`min_group`). Let N be 
   and the agent figures are checked separately, each over the groups whose figure of that kind is
   shown, and the cost is a few passes over the people, not a search: 200 groups over 3000 people
   take milliseconds. `suppress.go`'s `GuardAtoms` is the one helper, called with the family
-  (`Counted`, or `Split` with the people who have the property), so a reader that counts
-  something else by group calls it with its own people (the members who made at least one item
-  in place of the agent users, once each for the total, by agent and by person figures, and only
-  when that family's workspace figure is shown). The pair and parent rules above stay: they
+  (`Counted`, or `Split` with the people who have the property). The usage report calls it with
+  the agent users as the property, and `Created` with the members who made at least one such
+  item (see below). The pair and parent rules above stay: they
   decide which of two figures goes first (the subgroup's, not the parent's), and they apply even
   when the other figure is not shown.
 
@@ -135,6 +134,17 @@ figure is a number only if the members who made at least one such item and the m
 none are both at least N, in the workspace and, for a group, also in the people outside the group
 and in a group's parent minus it. A count of items follows its makers, because a sum over one
 or two people is theirs. So a workspace where nobody made an app shows no number, not zero.
+
+The groups of apps and cards are guarded as a whole by the same atoms. For each kind, `Created`
+applies `GuardAtoms(Split, …)` once to each of the total, by agent and by person figures, with
+the members who made at least one item counted in that figure as the people who have the
+property, and only when that family's workspace figure is shown. The guard runs after the pair
+and parent rules, on the groups they left shown, so it only hides more figures and never shows
+one they hid. So a parent of 17 with two disjoint children of 8 shows no figure of its own, since
+subtracting the children would give the one person in the parent alone (17 − 8 − 8), and of two
+groups of 9 that share 4, with a group of those 4, one big group's figure is hidden, since the
+two people in none of them would be left (16 − 9 − 9 + 4). A group is still listed by name when a figure is hidden. The conversations' figures are
+workspace-level only, so they have no group to guard.
 
 Each family of figures (an item's total with its by-agent and by-person parts, and a
 conversation total with its three origins) is also guarded against subtraction: the parts are
