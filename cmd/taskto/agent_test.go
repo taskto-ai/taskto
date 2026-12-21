@@ -32,7 +32,9 @@ func TestMain(m *testing.M) {
 	if os.Getenv("TASKTO_FAKE_SIDECAR") == "1" {
 		os.Exit(fakeSidecar())
 	}
-	os.Exit(m.Run())
+	code := m.Run()
+	removeBuiltTaskto()
+	os.Exit(code)
 }
 
 func fakeSidecar() int {

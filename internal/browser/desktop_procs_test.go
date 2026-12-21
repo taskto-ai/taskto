@@ -1085,6 +1085,30 @@ func TestRecordAndLockUseTheCheckedDirectory(t *testing.T) {
 	}
 }
 
+func TestAStopWaitsOutAGroupThatAnswersNotPermittedWhileItEnds(t *testing.T) {
+	h, m := procHost(t)
+	if err := m.Start(context.Background(), acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	old := sendSignal
+	var probes atomic.Int32
+	setSeam(t, &sendSignal, func(pgid int, sig signal) error {
+		if sig == 0 && probes.Add(1) <= 3 {
+			return syscall.EPERM
+		}
+		return old(pgid, sig)
+	})
+	if err := m.Stop(context.Background(), acct(1), Personal); err != nil {
+		t.Fatal(err)
+	}
+	if hasRecord(h, Personal) {
+		t.Fatal("the record was left behind because the ending group answered not permitted")
+	}
+	if got := probes.Load(); got < 4 {
+		t.Fatalf("the group was probed %d times, so the stop never waited for it", got)
+	}
+}
+
 func TestChromePathWithAnEqualsSignIsRefused(t *testing.T) {
 	h, m := procHost(t)
 	dir := resolved(t, t.TempDir())
