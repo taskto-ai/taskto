@@ -1477,6 +1477,10 @@ export type SpaceRetention = Gen.SpaceRetention
 export type SpaceRetentionPreview = Gen.SpaceRetentionPreview
 export type SpaceRetentionReceipt = Gen.SpaceretentionReceipt
 export const spaceRetentionPath = (workspace: number, space: number) => `${ws(workspace)}/spaces/${space}/retention`
+export type AuditRetention = Gen.AuditRetention
+export type AuditRetentionPreview = Gen.AuditRetentionPreview
+export type AuditRetentionReceipt = Gen.AuditretentionReceipt
+export const auditRetentionPath = (workspace: number) => `${ws(workspace)}/audit-retention`
 
 export type CapacityState = 'measured' | 'stale' | 'unavailable' | 'not_measured'
 export type CapacityFigure = {
