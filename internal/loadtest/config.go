@@ -41,6 +41,9 @@ func (c Config) Validate() error {
 	if _, err := ServerFlagNames(c.ServerFlags); err != nil {
 		return err
 	}
+	if err := c.validateChat(); err != nil {
+		return err
+	}
 	if err := c.Search.Validate(); err != nil {
 		return err
 	}
