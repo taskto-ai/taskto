@@ -526,7 +526,7 @@ func (s *Service) begin(ctx context.Context, job schedule.Job, r Routine, run ru
 		return nil, string(apierr.CodeRoutineBudgetHit), nil
 	case errors.Is(err, conversations.ErrRuntimeOff):
 		return nil, string(apierr.CodeRoutineAgentUnavailable), nil
-	case errors.Is(err, conversations.ErrRuntimeDown):
+	case errors.Is(err, conversations.ErrRuntimeDown), isInstanceFull(err):
 		return nil, "", nil
 	}
 	slog.Warn("routines: a run could not be started", "routine", r.ID, "run", run.ID, "err", err)

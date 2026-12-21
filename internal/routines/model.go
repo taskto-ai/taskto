@@ -8,6 +8,7 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/budgets"
+	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/providers"
 )
 
@@ -16,6 +17,11 @@ func (s *Service) SetPolicy(a agentpolicy.Admitter) { s.policy = a }
 func isBudgetExceeded(err error) bool {
 	_, exceeded := budgets.AsExceeded(err)
 	return exceeded
+}
+
+func isInstanceFull(err error) bool {
+	_, full := instancelimits.AsFull(err)
+	return full
 }
 
 func isDenied(err error) bool {

@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	spendcap "taskto.ai/taskto/internal/budgets"
+	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/quota"
 )
@@ -152,7 +153,7 @@ func (s *Service) runAgent(ctx context.Context, e effectRow) (map[string]any, er
 		Prompt: e.payload.Prompt,
 	})
 	if err != nil {
-		if errors.Is(err, ErrAgentModelUnknown) || errors.Is(err, ErrAgentNotMember) || isPolicyDenied(err) || isBudgetExceeded(err) {
+		if errors.Is(err, ErrAgentModelUnknown) || errors.Is(err, ErrAgentNotMember) || isPolicyDenied(err) || isBudgetExceeded(err) || isInstanceFull(err) {
 			if rerr := s.releaseAgentTurn(ctx, e.id); rerr != nil {
 				return nil, rerr
 			}
@@ -215,6 +216,9 @@ func agentStartError(err error) error {
 		return refuse(apierr.CodeBudgetExceeded, apierr.Params{"cap": exceeded.Cap, "currency": exceeded.Currency, "resets": exceeded.Resets})
 	case errors.Is(err, ErrAgentNotMember):
 		return refuse(apierr.CodeAppEffectAppAccess)
+	case isInstanceFull(err):
+		full, _ := instancelimits.AsFull(err)
+		return &effectError{code: apierr.CodeInstanceTurnsBusy, wait: agentWait, params: apierr.Params{"max": full.Limit}}
 	}
 	return err
 }
@@ -434,6 +438,11 @@ func (s *Service) writeAgentReply(ctx context.Context, e effectRow, a agentAdmis
 func isBudgetExceeded(err error) bool {
 	_, exceeded := spendcap.AsExceeded(err)
 	return exceeded
+}
+
+func isInstanceFull(err error) bool {
+	_, full := instancelimits.AsFull(err)
+	return full
 }
 
 func isPolicyDenied(err error) bool {

@@ -125,6 +125,9 @@ func (s *Service) assistantAction(name string) tool {
 		if exceeded, ok := budgets.AsExceeded(err); ok {
 			return nil, budgetRefusal(exceeded)
 		}
+		if instanceFull(err) != nil {
+			return nil, err
+		}
 		if err != nil {
 			return nil, errInvalid("conversation request unavailable or refused")
 		}
