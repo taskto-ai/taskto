@@ -54,6 +54,11 @@ func run(args []string) error {
 	ready := fs.Duration("ready-timeout", 5*time.Minute, "how long to wait for /healthz/ready")
 	out := fs.String("out", "", "results file (default: bin/load/results-<profile>.json)")
 	commit := fs.String("commit", "", "the commit the server was built from, lowercase hexadecimal, for the results (default: this tool's own)")
+	chat := fs.Bool("chat", false, "chat scenarios: concurrent turns through a fake model and the real agent runtime (needs -agent-entry and Node.js 22)")
+	chatLevels := fs.String("chat-levels", "1,5,10,25,50,100", "with -chat: conversations sending a turn at once, per level")
+	chatEvents := fs.Int("chat-events", 20, "with -chat: events the fake model streams in each reply")
+	chatDelay := fs.Duration("chat-delay", 100*time.Millisecond, "with -chat: the fake model's pause before each event")
+	agentEntry := fs.String("agent-entry", "", "with -chat: the built agent runtime, agent/dist/index.js")
 	var serverFlags listFlag
 	fs.Var(&serverFlags, "server-flag", "an extra flag for the server it starts, such as -search-vector-cache=64; repeatable; only its name is recorded in the results")
 	if err := fs.Parse(args); err != nil {
@@ -67,10 +72,19 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	var chatConfig loadtest.ChatConfig
+	if *chat {
+		chatLevelList, err := parseLevels(*chatLevels)
+		if err != nil {
+			return fmt.Errorf("-chat-levels: %w", err)
+		}
+		chatConfig = loadtest.ChatConfig{Enabled: true, Levels: chatLevelList, Events: *chatEvents, Delay: *chatDelay}
+	}
 	cfg := loadtest.Config{
 		Profile: p, Seed: *seed, URL: *url, CredentialsFile: *credentials, Workspace: *workspace,
 		AllowSyntheticWrites: *allowWrites, ConfirmTarget: *confirm, Bin: *bin, ServerFlags: serverFlags,
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
+		AgentEntry: *agentEntry, Chat: chatConfig,
 	}
 	if err := cfg.Validate(); err != nil {
 		return err

@@ -25,16 +25,18 @@ var (
 )
 
 type Probe struct {
-	World      *World
-	Outsider   *Actor
-	Owner      *Actor
-	Shared     int64
-	Private    int64
-	Other      int64
-	attempts   atomic.Int64
-	denied     atomic.Int64
-	violations atomic.Int64
-	unexpected atomic.Int64
+	World        *World
+	Outsider     *Actor
+	Owner        *Actor
+	Shared       int64
+	Private      int64
+	Other        int64
+	Conversation atomic.Int64
+	paused       atomic.Bool
+	attempts     atomic.Int64
+	denied       atomic.Int64
+	violations   atomic.Int64
+	unexpected   atomic.Int64
 }
 
 type IsolationResult struct {
@@ -140,7 +142,7 @@ type searchReply struct {
 }
 
 func (p *Probe) attempt(ctx context.Context, reply Reply) {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || p.paused.Load() {
 		return
 	}
 	p.attempts.Add(1)
@@ -166,6 +168,11 @@ func (p *Probe) Round(ctx context.Context) {
 		p.attempt(ctx, c.Do(ctx, "GET", w.path("/spaces/", p.Other, "/docs"), nil, nil))
 	}
 	p.attempt(ctx, Reply{Status: c.OpenStatus(ctx, w.path("/spaces/", p.Shared, "/whiteboards/", probeBoardPath, "/live"))})
+	if id := p.Conversation.Load(); id != 0 {
+		p.attempt(ctx, c.Do(ctx, "GET", w.path("/conversations/", id), nil, nil))
+		p.attempt(ctx, c.Do(ctx, "GET", w.path("/conversations/", id, "/messages"), nil, nil))
+		p.attempt(ctx, Reply{Status: c.OpenStatus(ctx, w.path("/conversations/", id, "/events"))})
+	}
 	var found searchReply
 	reply := c.Do(ctx, "GET", w.path("/search", query), nil, &found)
 	switch {
@@ -178,6 +185,10 @@ func (p *Probe) Round(ctx context.Context) {
 		p.attempt(ctx, Reply{Status: http.StatusNotFound})
 	}
 }
+
+func (p *Probe) Pause() { p.paused.Store(true) }
+
+func (p *Probe) Resume() { p.paused.Store(false) }
 
 func (p *Probe) Run(ctx context.Context) {
 	for ctx.Err() == nil {

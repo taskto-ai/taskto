@@ -35,6 +35,8 @@ type Config struct {
 	ProbeTimeout         time.Duration
 	Out                  string
 	Commit               string
+	AgentEntry           string
+	Chat                 ChatConfig
 }
 
 type DataCounts struct {
@@ -98,6 +100,11 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	if cfg.Chat.Enabled {
+		if err := cfg.chatPrerequisites(); err != nil {
+			return nil, err
+		}
+	}
 	results := &Results{Format: ResultsFormat, Profile: cfg.Profile.Name, Seed: cfg.Seed, StartedAt: time.Now().UTC().Format(time.RFC3339)}
 	var (
 		server *Server
@@ -106,7 +113,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	)
 	if cfg.URL == "" {
 		var err error
-		if server, err = StartServer(ctx, cfg.Bin, cfg.ServerFlags); err != nil {
+		if server, err = StartServer(ctx, cfg.Bin, cfg.withChatFlags(cfg.ServerFlags)); err != nil {
 			var failed *StartError
 			if errors.As(err, &failed) {
 				results.Server.StartFailure = failed.Reason
@@ -137,7 +144,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	}
 	settings := []string(nil)
 	if server != nil {
-		settings = serverSettings(cfg.ServerFlags)
+		settings = serverSettings(cfg.withChatFlags(cfg.ServerFlags))
 	}
 	results.Hardware = ReadHardware(probe, version, cfg.Commit, settings)
 	results.Hardware.HardwareOf = hardwareOfServer
@@ -169,6 +176,13 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	go func() { defer wg.Done(); world.Probe.Run(runCtx) }()
 	go func() { defer wg.Done(); results.Server.RSSPeakKiB = samplePeakRSS(runCtx, server) }()
 	results.Scenarios = append(results.Scenarios, RunDocuments(ctx, world, cfg.Clients, cfg.Duration, cfg.WriteRatio, cfg.Seed))
+	var chat *ChatResult
+	if cfg.Chat.Enabled && ctx.Err() == nil {
+		fmt.Fprintf(log, "chat: %v conversations at once\n", cfg.Chat.Levels)
+		scenario := RunChat(ctx, world, server, cfg)
+		chat = scenario.Chat
+		results.Scenarios = append(results.Scenarios, scenario)
+	}
 	stop()
 	wg.Wait()
 	world.Probe.Round(ctx)
@@ -181,7 +195,10 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := results.Isolation.Err(); err != nil {
 		return results, err
 	}
-	return results, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return results, err
+	}
+	return results, chat.Err()
 }
 
 func authenticate(ctx context.Context, cfg Config, server *Server, admin *Client) (int64, error) {

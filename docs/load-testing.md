@@ -40,7 +40,7 @@ make load LOAD_ARGS="-profile small -clients 1,8"   # LOAD_ARGS passes the tool'
 Flags (`taskto-load -h` lists them): `-profile`, `-seed`, `-clients` (default `1,8,32,128`),
 `-duration` (per level, default by profile), `-write-ratio` (default `0.2`), `-ready-timeout`,
 `-out`, `-bin`, `-commit` (lowercase hexadecimal, 7 to 64 digits; anything else is refused) and
-`-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
+`-chat` with its `-chat-*` flags and `-agent-entry` (see Chat below), and `-server-flag` (an extra flag for the server it starts, repeatable, as `-name` or `-name=value`;
 `-addr`, `-data-dir` and `-insecure-cookies` are the tool's and refused). The results record a
 server flag by its name only, never its value.
 
@@ -88,6 +88,38 @@ Markdown document to a space it edits or reads one of the documents it can read,
 random, with `-write-ratio` writes. A document write takes the space's lock and makes a git
 commit, so this level measures how writes to the knowledge base and its database contend.
 
+**Chat** (`-chat`, acceptance test B1): concurrent conversations through the real agent
+runtime with a fake model, so no provider, key or CLI login is involved. The tool starts a fake
+OpenAI-compatible model on a loopback port of its own (`fakemodel.go`: a scripted reply of
+`-chat-events` events, each after `-chat-delay`, and no secret: the account's key is a fixed fake
+string), adds it as the workspace's provider account, and starts the server with `-agent` and
+`-agent-entry`. It needs Node.js 22 or newer and the built agent runtime
+(`pnpm --filter @taskto/agent build`, then `-agent-entry agent/dist/index.js`); without either the
+run stops before it starts a server and says which is missing. The sidecar refuses to start beside a
+user who can become root, which a developer machine often is: on a machine that is thrown away or
+used only for this, add `-server-flag=-unsafe-privileged-agents`; a server that exits before it is
+listening is that refusal, or any other start failure.
+
+```sh
+make load LOAD_ARGS="-profile small -chat -agent-entry agent/dist/index.js"
+```
+
+- **Ramp (B1).** For each level of `-chat-levels` (default `1,5,10,25,50,100`), that many
+  conversations are made, spread over users who own at most 12 each (the stream cap is 16), each
+  user opens the conversation's event stream, and when every stream is open all of them send one
+  turn at once. The ops are `create`, `stream`, `send`, `first_event` (from the send to the first
+  event on the stream) and `completion` (from the send to the answer, polled every 200 ms through
+  the submission's reply status, so its resolution is that interval; a turn with no answer is the
+  code `no_reply`, one not finished in two minutes `timeout`). Each level also records the peak
+  resident memory of the server and, apart, of its children (the agent sidecar), sampled every
+  250 ms, and `busy_returns`, the SQLite busy returns the load route counted during the level
+  (`null` when the server has no such route, never zero).
+
+The isolation probe also tries a conversation of its own owner throughout: the outsider's read of
+it, of its messages and of its event stream must all be refused. Streams, the per-user stream cap and
+the server's restart are not in this scenario yet. The first run's numbers are the
+baseline for the pass lines, which are not set here.
+
 ## Isolation probe
 
 A refusal proves something only if the data exists, so before the scenarios start the probe's
@@ -133,6 +165,9 @@ The file is JSON, `format` 1:
   start), the peak resident memory in KiB it sampled every half
   second (only for a server it started), and the numeric fields of the operator's load route,
   `GET /api/workspaces/{workspace}/capacity/load`, when the server has one.
+- `scenarios[].chat` (with `-chat`): `levels` (the ops above, plus `server_rss_peak_kib`,
+  `sidecar_rss_peak_kib` and `busy_returns`), with counts, durations and closed codes only. `setup_failure` is a closed code (`fake_model`, `provider`, `users`,
+  `probe_conversation`).
 - `isolation`: the probe's `attempts`, `denied`, `violations` and `unexpected`.
 
 The file has no free text: strings are closed codes, the profile name, the hardware block and
