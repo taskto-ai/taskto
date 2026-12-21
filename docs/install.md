@@ -1405,7 +1405,7 @@ activity in that workspace ([api.md](api.md#agent-activity)): the turns and toke
 each tool was called, how many calls a policy rule refused, and whether the member's routines are on or paused.
 It is counts and names of tools and rules only, never a conversation's title, prompt or reply, a tool's
 arguments, a document, or a conversation's id, and a member's own conversations stay readable by that
-member alone. Each time an admin opens this view, the workspace's [audit log](audit.md) records that they did, and for how many days, never at whom. The web app tells every member this itself, in their own Settings → AI and voice. The view reads figures the server already keeps for accounting, kept 400 days and removed with the
+member alone. Each time an admin opens this view, the workspace's [audit log](audit.md) records that they did, and for how many days, never at whom. Admins also see totals, with no name, for the workspace and for each SCIM directory group of at least the smallest size they set (default 5, never below 3): how many people there are and how many used the agent, the turns and tokens, an estimate of the time saved when the admin gave minutes per turn, and how many conversations, apps and cards were created and by whom or how ([adoption report](adoption.md)); each view is recorded as `adoption_report_viewed`. The web app tells every member all of this itself, in their own Settings → AI and voice. The view reads figures the server already keeps for accounting, kept 400 days and removed with the
 account. Tell your members this in your own privacy notice: it is monitoring of a person's work, which some
 countries and works councils regulate.
 

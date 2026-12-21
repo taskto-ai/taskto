@@ -1632,6 +1632,52 @@ export const usageInvoicesPath = (workspace: number) => `${ws(workspace)}/usage-
 export type AdoptionSettings = { min_group_size: number; minutes_per_turn: number | null; version: number }
 export type AdoptionSettingsChanged = { error: string; code: string; current: AdoptionSettings }
 export const adoptionSettingsPath = (workspace: number) => `${ws(workspace)}/adoption/settings`
+export type AdoptionFigureStatus = 'shown' | 'suppressed' | 'unreported'
+export type AdoptionFigure = { status: AdoptionFigureStatus; value: number | null }
+export type AdoptionEstimate = {
+  basis: 'estimate'
+  minutes_per_turn: number
+  turns: number
+  minutes: number
+  at_least: boolean
+}
+export type AdoptionFigures = {
+  members: AdoptionFigure
+  agent_users: AdoptionFigure
+  turns: AdoptionFigure
+  input_tokens: AdoptionFigure
+  output_tokens: AdoptionFigure
+  estimate?: AdoptionEstimate
+}
+export type AdoptionMade = { total: AdoptionFigure; by_agent: AdoptionFigure; by_person: AdoptionFigure }
+export type AdoptionMadeFigures = { apps: AdoptionMade; cards: AdoptionMade }
+export type AdoptionStarted = {
+  total: AdoptionFigure
+  manual: AdoptionFigure
+  app: AdoptionFigure
+  routine: AdoptionFigure
+}
+export type AdoptionOverviewFigures = {
+  usage: AdoptionFigures
+  created: AdoptionMadeFigures
+  conversations: AdoptionStarted
+}
+export type AdoptionOverviewGroup = {
+  position: number
+  status: 'shown' | 'suppressed'
+  name: string | null
+  usage: AdoptionFigures | null
+  created: AdoptionMadeFigures | null
+}
+export type AdoptionReport = {
+  from: string
+  to: string
+  min_group: number
+  suppressed: boolean
+  workspace: AdoptionOverviewFigures | null
+  groups: AdoptionOverviewGroup[]
+}
+export const adoptionReportPath = (workspace: number) => `${ws(workspace)}/adoption/report`
 export type UploadScanMode = 'off' | 'warn' | 'block'
 export type UploadScanSetting = { mode: UploadScanMode; kinds: string[] | null }
 export type SecretFinding = { kind: string; line: number }

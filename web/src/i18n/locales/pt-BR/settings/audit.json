@@ -150,6 +150,7 @@
         "usage_group_budget_changed": "Limite de gastos de um grupo alterado",
         "usage_invoice_changed": "Fatura do provedor registrada ou removida",
         "adoption_settings_changed": "Configurações de adoção alteradas",
+        "adoption_report_viewed": "Relatório de adoção aberto",
         "upload_scan_changed": "Verificação de segredos em envios alterada",
         "organization_created": "Organização criada",
         "organization_workspace_added": "Espaço de trabalho adicionado à organização",
