@@ -9173,13 +9173,36 @@ The web app shows none of these reasons yet.
 
 The purge removes every shared and private space of the workspace through the shared-space purge (batches of rows, the
 conversations' working folders on a CLI worker, the space's git, LFS and upload files, set aside before the rows go and
-dropped after), then the workspace's directory, and then, in one transaction, records the audit event `workspace_purged`,
-moves the request to `purged` (with `purged_at`) and deletes the workspace row (only if no space of the workspace is left: one
-made by a request that was in flight when the deletion was requested is purged by the next pass first), whose cascade removes the rest of what the
-workspace owned: members' memberships (not their accounts), invitations, policies, integrations and their sealed secrets,
-budgets, prices, usage, SCIM and directory settings, the legal holds' ledger, the workspace's own audit retention window and the workspace's own audit events. The ledger
-row stays, `purged`. A crash or a failure in any step resumes: each batch is idempotent and the job tries again. Members'
-accounts, their sessions, other workspaces and the setup workspace's audit log (which holds the event) are untouched.
+dropped after). It then removes the workspace's own large tables in batches, each batch checking the request, the
+workspace's identity, the setup workspace and the legal holds again in its own transaction: the conversations, the
+notifications and their email and push deliveries, the usage counters, the agent activity counters, the routines' runs and
+agent calls, the SCIM users, the access tokens, the usage budgets and their reservations and alerts, the integrations' events
+and messages and the audit events. What is left to the final delete's cascade is only what is the size of a configuration
+(memberships, invitations, policies, integrations and their secrets, the SCIM groups, prices and the like). Each
+conversation's agent runtime copy is recorded for removal in the batch that deletes the conversation, and removed after the
+batches by the same retried steps as [an account's purge](#deleting-an-account); an agent runtime that is down delays that
+step and not the purge. The CLI's own session files in the members' CLI homes are not removed, as when a conversation is
+deleted. Two things outside the database keep the workspace (`purge_blocked`: `cleanups_pending`) until they are done: a
+turn of the workspace on a member's paired computer that has not been confirmed stopped, and a child turn that was running
+when its conversation was deleted and whose abort has not been sent. A computer that never comes back therefore holds the
+purge, and there is no operator action that releases it: its owner removes it (`DELETE /api/me/nodes/{node}`, Settings → Computers: [unpairing](paired-computers.md)), which stops the
+purge waiting for that computer's turns (the CLI process on the computer, if it is still running, is not stopped by the
+server; the computer's credential is revoked). The workspace's directory goes next, and then, in
+one transaction, the purge records the audit event `workspace_purged`, queues the agent's providers file to be written
+again without the workspace's provider accounts, moves the request to `purged` (with `purged_at`) and deletes the workspace
+row (only if no space of the workspace is left: one made by a request that was in flight when the deletion was requested is
+purged by the next pass first), whose cascade removes the rest of what the workspace owned: members' memberships (not their accounts), invitations,
+policies, integrations and their sealed secrets, budgets, prices, usage, SCIM and directory settings, the legal holds'
+ledger, the workspace's own audit retention window and what is left of the workspace's own audit events. The ledger row stays, `purged`. A crash or a failure in any
+step resumes: each batch is idempotent and the job tries again. Members' accounts, their sessions, other workspaces and
+the setup workspace's audit log (which holds the event) are untouched.
+
+While the workspace is suspended (requested or purging) the writers that act without a person in a request stop or are
+refused, so nothing new starts to grow in it: SCIM answers `403 workspace_suspended` in the SCIM error shape (after the
+token is checked), a directory pull stops at its next check, the organization's admins' membership writes and every other
+way of adding a member are refused, and an app's scheduled actions are neither planned nor cancelled. A payment provider's
+webhook or poll for an integration of the workspace is still applied, because the cascade removes what it writes and a
+payment that arrives during a request that is then cancelled belongs in the records.
 
 ## Upload secret scanning
 

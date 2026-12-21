@@ -9,6 +9,7 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 type orgActingKey struct{}
@@ -67,6 +68,11 @@ func ensureActorMayManage(ctx context.Context, tx *sql.Tx, workspaceID int64) er
 	}
 	if !ok {
 		return errNoWorkspace
+	}
+	if suspended, err := suspension.Is(ctx, tx, workspaceID); err != nil {
+		return err
+	} else if suspended {
+		return errWorkspaceSuspended
 	}
 	return nil
 }

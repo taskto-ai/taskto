@@ -8,12 +8,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/accountdeletion"
+	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/backup"
+	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
@@ -54,6 +59,43 @@ func (f *folders) ReleaseSpace(_ context.Context, space, _ int64) error {
 	return nil
 }
 
+type sidecar struct {
+	mu      sync.Mutex
+	retired []int64
+	purged  []int64
+	down    error
+}
+
+func (f *sidecar) Conversations(context.Context) ([]agentrt.ConversationInfo, error) { return nil, nil }
+
+func (f *sidecar) RetireConversation(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down != nil {
+		return f.down
+	}
+	f.retired = append(f.retired, id)
+	return nil
+}
+
+func (f *sidecar) PurgeConversation(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down != nil {
+		return f.down
+	}
+	f.purged = append(f.purged, id)
+	return nil
+}
+
+func (f *sidecar) purgedIDs() []int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := slices.Clone(f.purged)
+	slices.Sort(out)
+	return out
+}
+
 type world struct {
 	t        *testing.T
 	db       *sql.DB
@@ -61,6 +103,8 @@ type world struct {
 	now      time.Time
 	kb       *files
 	folders  *folders
+	agent    *sidecar
+	cleanups *accountdeletion.Service
 	hooks    *hooks
 	purger   *workspacedeletion.Purger
 	svc      *workspacedeletion.Service
@@ -134,8 +178,13 @@ func newWorld(t *testing.T, o options) *world {
 	spaces := spacedeletion.NewPurger(spacedeletion.PurgeOptions{
 		DB: d, DataDir: dir, Scheduler: w.sched, Knowledge: w.kb, WorkingFolders: w.folders, Clock: clock, Batch: o.batch, Slice: o.slice,
 	})
+	w.agent = &sidecar{}
+	w.cleanups = accountdeletion.New(accountdeletion.Options{
+		DB: d, DataDir: dir, Scheduler: w.sched, Clock: clock,
+		Agent: func(context.Context) (conversations.Purger, error) { return w.agent, nil },
+	})
 	w.purger = workspacedeletion.NewPurger(workspacedeletion.PurgeOptions{
-		DB: d, DataDir: dir, Scheduler: w.sched, Spaces: spaces, Clock: clock, Batch: o.batch, Slice: o.slice,
+		DB: d, DataDir: dir, Scheduler: w.sched, Spaces: spaces, Cleanups: w.cleanups, Clock: clock, Batch: o.batch, Slice: o.slice,
 		RemoveAll: func(path string) error {
 			err := os.RemoveAll(path)
 			if w.hooks.afterFiles != nil {
@@ -168,6 +217,8 @@ func newWorld(t *testing.T, o options) *world {
 	w.files(w.keep)
 	w.integration(w.target, w.teamOne, "aa")
 	w.integration(w.other, w.keep, "bb")
+	w.workspaceRows(w.target, 100)
+	w.workspaceRows(w.other, 200)
 	for _, ws := range []int64{w.target, w.other} {
 		w.exec(`INSERT INTO workspace_audit_retention (workspace_id, keep_days, version, updated_at, updated_by) VALUES (?, 60, 1, ?, ?)`, ws, stamp(w.now), w.alice)
 		w.exec(`INSERT INTO workspace_audit_retention_passes (workspace_id, finished_version) VALUES (?, 1)`, ws)
@@ -238,6 +289,38 @@ func (w *world) integration(workspace, space int64, tag string) {
 		fmt.Sprintf("%032s", tag), integration, app, record)
 	w.exec(`INSERT INTO app_integration_approvals (app_id, slot, kind, contract_hash, contract, integration_id, status, decided_at)
 		VALUES (?, 'pay', 'payment', ?, '{}', ?, 'approved', ?)`, app, fmt.Sprintf("%064s", tag), integration, stamp(w.now))
+}
+
+func (w *world) workspaceRows(ws, agentBase int64) {
+	w.t.Helper()
+	w.exec(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, ?, 'one'), (?, ?, ?, 'two')`,
+		ws, w.bob, agentBase+1, ws, w.carol, agentBase+2)
+	w.exec(`INSERT INTO notifications (user_id, workspace_id, kind) VALUES (?, ?, 'card_assigned'), (?, ?, 'card_assigned')`, w.bob, ws, w.carol, ws)
+	w.exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, turns) VALUES (?, ?, '2026-12-01', 'cli', 'claude', 'm', 3)`, w.bob, ws)
+	w.exec(`INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES (?, ?, '2026-12-01', 'tool', 'read', 2)`, w.bob, ws)
+	w.exec(`INSERT INTO invites (workspace_id, token_hash, email, role, created_by, expires_at) VALUES (?, ?, ?, 'member', ?, '2027-01-01T00:00:00.000Z')`,
+		ws, fmt.Sprintf("hash-%d", ws), fmt.Sprintf("new%d@example.com", ws), w.bob)
+	w.exec(`INSERT INTO scim_groups (workspace_id, display_name) VALUES (?, 'Everyone')`, ws)
+	w.exec(`INSERT INTO usage_price_versions (workspace_id, version, currency, effective_from) VALUES (?, 1, 'USD', '2026-12-01')`, ws)
+	w.exec(`INSERT INTO usage_prices (workspace_id, version, engine, model, input_micro) VALUES (?, 1, 'claude', 'm', 5)`, ws)
+	w.exec(`INSERT INTO provider_accounts (workspace_id, name, display_name, kind, base_url, models) VALUES (?, 'main', 'Main', 'openai-compatible', 'https://models.example.test/v1', '[]')`, ws)
+	w.exec(`INSERT INTO skills (workspace_id, scope, name, title, description, body) VALUES (?, 'workspace', 'skill', 'Skill', 'd', 'b')`, ws)
+	w.exec(`INSERT INTO setup_checklist_dismissed (workspace_id, dismissed_by) VALUES (?, ?)`, ws, w.bob)
+	w.exec(`INSERT INTO cli_workspace_modes (workspace_id, default_mode) VALUES (?, 'own')`, ws)
+	w.exec(`INSERT INTO desks (user_id, workspace_id, layout) VALUES (?, ?, '{}')`, w.bob, ws)
+	w.exec(`INSERT INTO access_tokens (user_id, workspace_id, name, token_hash) VALUES (?, ?, 'laptop', ?)`, w.bob, ws, fmt.Sprintf("token-%d", ws))
+	routine := w.scalar(`INSERT INTO routines (workspace_id, owner_id, title, prompt, calendar, notify) VALUES (?, ?, 'Daily', 'Do it', '{}', 'always') RETURNING id`, ws, w.bob)
+	w.exec(`INSERT INTO routine_runs (routine_id, occurrence, state) VALUES (?, ?, 'done')`, routine, fmt.Sprintf("occ-%d", ws))
+	w.exec(`INSERT INTO routine_agent_calls (routine_id, run_id, at) VALUES (?, ?, '2026-12-01T00:00:00.000Z')`, routine, ws)
+	w.exec(`INSERT INTO scim_users (workspace_id, user_id, issuer, external_id) VALUES (?, ?, 'https://idp.example.test', ?)`, ws, w.bob, fmt.Sprintf("ext-%d", ws))
+	w.exec(`INSERT INTO usage_budgets (workspace_id, user_id, cap_micro) VALUES (?, ?, 5), (?, NULL, 9)`, ws, w.bob, ws)
+	w.exec(`INSERT INTO usage_budget_alerts (workspace_id, user_id, month, threshold) VALUES (?, ?, '2026-12', 80)`, ws, w.bob)
+	w.exec(`INSERT INTO usage_budget_reservations (workspace_id, user_id, amount, expires_at) VALUES (?, ?, 1, '2027-01-01T00:00:00.000Z')`, ws, w.bob)
+	w.exec(`INSERT INTO usage_group_budgets (group_id, workspace_id, cap_micro) SELECT id, workspace_id, 3 FROM scim_groups WHERE workspace_id = ?`, ws)
+	session := w.scalar(`INSERT INTO sessions (token_hash, public_id, user_id, expires_at) VALUES (?, ?, ?, '2027-01-01T00:00:00.000Z') RETURNING id`, fmt.Sprintf("session-%d", ws), fmt.Sprintf("public-%d", ws), w.bob)
+	subscription := w.scalar(`INSERT INTO push_subscriptions (user_id, session_id, endpoint, p256dh, auth_sealed) VALUES (?, ?, ?, x'01', x'01') RETURNING id`, w.bob, session, fmt.Sprintf("https://push.example.test/%d", ws))
+	w.exec(`INSERT INTO email_deliveries (notification_id, next_attempt_at, updated_at) SELECT id, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z' FROM notifications WHERE workspace_id = ?`, ws)
+	w.exec(`INSERT INTO push_deliveries (notification_id, subscription_id, next_attempt_at, updated_at) SELECT id, ?, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z' FROM notifications WHERE workspace_id = ?`, subscription, ws)
 }
 
 func (w *world) files(space int64) {
@@ -722,6 +805,65 @@ func TestFilesThatCannotBeRemovedAreRetriedAndKeepTheWorkspace(t *testing.T) {
 	w.assertGone()
 }
 
+func TestAHoldPlacedInsideABatchStopsTheNextBatchOfEveryHeavyTable(t *testing.T) {
+	for _, table := range []string{"conversations", "notifications", "audit_events", "agent_usage_daily"} {
+		t.Run(table, func(t *testing.T) {
+			w := newWorld(t, options{batch: 1})
+			w.requestTarget()
+			w.backupAt(w.now)
+			w.exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, turns) VALUES (?, ?, '2026-12-02', 'cli', 'claude', 'm', 1)`, w.bob, w.target)
+			w.exec(fmt.Sprintf(`CREATE TRIGGER hold_inside_%[1]s AFTER DELETE ON %[1]s
+				WHEN OLD.workspace_id = %[2]d AND NOT EXISTS (SELECT 1 FROM legal_holds WHERE workspace_id = %[2]d)
+				BEGIN
+					INSERT INTO legal_holds (workspace_id, kind, range_from, placed_by, created_at)
+					VALUES (%[2]d, 'audit_range', '2026-01-01T00:00:00.000Z', %[3]d, '%[4]s');
+				END`, table, w.target, w.alice, stamp(w.now)))
+			before := w.scalar(fmt.Sprintf(`SELECT count(*) FROM %s WHERE workspace_id = ?`, table), w.target)
+			out, err := w.purger.Purge(context.Background(), w.deletion)
+			if err != nil || out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedLegalHold {
+				t.Fatalf("outcome %v, err %v, blocked %q", out, err, w.blocked())
+			}
+			if after := w.scalar(fmt.Sprintf(`SELECT count(*) FROM %s WHERE workspace_id = ?`, table), w.target); after != before-1 {
+				t.Fatalf("%d rows of %s before, %d after: the batch after the hold ran", before, table, after)
+			}
+			if w.scalar(`SELECT count(*) FROM workspaces WHERE id = ?`, w.target) != 1 {
+				t.Fatal("the workspace was deleted under a hold")
+			}
+		})
+	}
+}
+
+func TestATurnStillRunningOnAPairedComputerKeepsTheWorkspaceUntilItIsConfirmedEnded(t *testing.T) {
+	w := newWorld(t, options{})
+	w.requestTarget()
+	w.backupAt(w.now)
+	w.exec(`INSERT INTO nodes (user_id, identity, credential_hash, name, os, version, address, phrase, expires_at)
+		VALUES (?, 'id', x'01', 'n', 'linux', '1', 'a', 'p', 0)`, w.alice)
+	node := w.scalar(`SELECT id FROM nodes`)
+	w.exec(`DROP TRIGGER node_turns_admit`)
+	w.exec(`DROP TRIGGER node_turns_pin`)
+	w.exec(`INSERT INTO node_turns (execution, turn_id, node_id, user_id, workspace_id, conversation_id, account_id, generation, cli, slot, started_at, deadline_at, tools_nonce)
+		VALUES ('t1', 't1', ?, ?, ?, 1, 1, 1, 'claude', 1, 1, 100000, 'nonce-nonce-nonce-nonce')`, node, w.alice, w.target)
+	out, err := w.purger.Purge(context.Background(), w.deletion)
+	if err != nil || out != workspacedeletion.OutcomeBlocked || w.blocked() != workspacedeletion.BlockedCleanupsPending {
+		t.Fatalf("outcome %v, err %v, blocked %q", out, err, w.blocked())
+	}
+	if w.scalar(`SELECT count(*) FROM workspaces WHERE id = ?`, w.target) != 1 {
+		t.Fatal("the workspace was deleted under a running turn")
+	}
+	if w.text(`SELECT end_kind FROM node_turns WHERE execution = 't1'`) != "revoked" {
+		t.Fatal("the removal of the workspace did not end the turn")
+	}
+	w.exec(`UPDATE node_turns SET stop_confirmed_at = ended_at WHERE execution = 't1'`)
+	if out := w.purge(); out != workspacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if w.scalar(`SELECT count(*) FROM node_turns WHERE workspace_id = ?`, w.target) != 0 {
+		t.Fatal("a turn of the workspace is left")
+	}
+	w.assertGone()
+}
+
 func TestAPurgeRemovesTheWorkspaceAndLeavesTheLedgerTheOtherWorkspacesAndTheAccounts(t *testing.T) {
 	w := newWorld(t, options{})
 	w.requestTarget()
@@ -760,7 +902,7 @@ func TestAPurgeRemovesTheWorkspaceAndLeavesTheLedgerTheOtherWorkspacesAndTheAcco
 	if err := json.Unmarshal([]byte(details), &counts); err != nil {
 		t.Fatal(err)
 	}
-	if counts["members"] != 2 || counts["audit_events"] != 2 || counts["integrations"] != 1 || counts["conversations"] != 0 {
+	if counts["members"] != 2 || counts["audit_events"] != 2 || counts["integrations"] != 1 || counts["conversations"] != 2 || counts["invites"] != 1 {
 		t.Fatalf("details = %v", counts)
 	}
 	if w.scalar(`SELECT count(*) FROM audit_events WHERE workspace_id = ? AND action = 'workspace_purged'`, w.setup) != 1 {
