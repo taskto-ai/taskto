@@ -98,7 +98,7 @@ show as it was a moment before or after the rest. An apply decides again under t
 | `applied` | the ledger has it and the object still exists |
 | `removed` | the ledger has it and the object is archived or gone; it is not offered again |
 | `not_selected` | not chosen |
-| `name_in_use` | a shared space or a board of the same name exists; never selected for the admin |
+| `name_in_use` | a shared space, a board or an app of the same name exists; an apply never makes the item, selected or not |
 | `skipped_exists` | a workspace skill of the same name or a `glossary.md` exists; never overwritten (the one exception is a glossary a crashed apply wrote, which shows as `create` and is adopted, [below](#applying-the-glossary)) |
 | `refused` | selected, and an apply could not make it, with a `reason` |
 
@@ -199,19 +199,22 @@ is inserted by a hook the install runs inside its own write (`apps.CreatedHook`)
 leaves both or neither, and a retry installs the app once.
 
 - **What the apply checks again, inside that transaction.** That the caller is still an enabled admin of the workspace, that the workspace
-  is not closing, that the space is still the shared space of the same generation and not archived, and that the item has no ledger row
-  yet (another apply made it first: the item is `applied`). The install itself checks the admin's write access to the space.
+  is not closing, that the space is still the shared space of the same generation and not archived, that the board a template uses is still the
+  pack's live board, and that the item has no ledger row yet (another apply made it first: the item is `applied`). The install itself checks the admin's write access to the space.
 - **What the app gets.** Only what the install gives a template by hand: the roles of the template (`roles.installer` for the applying admin,
   `roles.members` as the space's default), nothing for anyone else. A template with no `roles` would leave a shared space's app open to
-  every writer of the space, so it is refused at preview and apply with `template_without_roles` and never widened. The app has no live release,
+  every writer of the space, so it is refused at preview and apply with `template_without_roles` and never widened; `InstallBundled` itself
+  refuses a template with no roles, an integration slot or a data source, so no caller can get around the plan. The app has no live release,
   records, attachments, approvals or schedules; publishing it stays the person's own step.
 - **Templates a bundled pack can install.** A template that declares an integration slot or a data source is refused with
   `template_not_allowed` even when a pack names it (the loader refuses it too), so an apply never needs an admin's approval and binds no integration.
+- **Without an apps service** an app item is refused `not_supported_yet` and no claim is made for it.
 - **The board.** A template that makes cards on a board (`needs_board` in the app's [template list](templates.md)) takes the pack's board its item
   names, as the board the install chooses: the board's id from the ledger and the pack's space. The board item must be selected or applied
   (`needs_item` otherwise), and a template that needs one while the pack names none is refused `needs_board`.
-- **Name in use.** An app of the same name (any case, not archived) in the space that the pack did not make is `name_in_use`, never selected
-  for the admin and never blocking the rest. The name is the template's own.
+- **Name in use.** An app of the same name (any case, not archived) in the space that the pack did not make is `name_in_use`: the apply
+  never makes the pack's app next to it, whether or not the admin selected it, and the rest of the apply goes on. The admin who does want a second
+  app of that name installs the template by hand, as the [install dialog](templates.md) always allowed. The name is the template's own.
 - **Idempotence.** An app with a ledger row is `applied`, even when it was renamed, and `removed` (not made again) when it was archived or deleted.
 - **What the preview shows.** The item's `app` is the template's summary (`apps.TemplateInfo`: name, description, captures, widgets and
   `needs_board`) and, for a shared space, the `roles` the template gives, so the admin sees who would get access before applying.

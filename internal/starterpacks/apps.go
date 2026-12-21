@@ -37,10 +37,6 @@ func (s *Service) appInstall(at int, it Item, ledger map[string]ledgerEntry) app
 
 func (s *Service) installApp(ctx context.Context, caller, workspace, application int64, pack string, w appInstall) ItemResult {
 	out := ItemResult{Key: w.item.Key, Kind: KindApp, State: StateRefused, Reason: ReasonNotWritable}
-	if s.apps == nil {
-		out.Reason = ReasonNotSupportedYet
-		return out
-	}
 	reason, err := s.mayStillWrite(ctx, caller, workspace)
 	if err != nil {
 		return refuseApp(out, err)
@@ -80,6 +76,11 @@ func (s *Service) installApp(ctx context.Context, caller, workspace, application
 }
 
 func (s *Service) ledgerApp(ctx context.Context, tx *sql.Tx, caller, workspace, application int64, pack string, w appInstall, entry ledgerEntry) error {
+	if s.inInstall != nil {
+		if err := s.inInstall(ctx, tx, w.item); err != nil {
+			return err
+		}
+	}
 	role, member, err := auth.MemberRole(ctx, tx, workspace, caller)
 	if err != nil {
 		return err
@@ -101,6 +102,17 @@ func (s *Service) ledgerApp(ctx context.Context, tx *sql.Tx, caller, workspace, 
 	}
 	if !live {
 		return errSpaceChanged
+	}
+	if w.board != nil {
+		var boardLive bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM boards b JOIN spaces s ON s.id = b.space_id
+			WHERE b.id = ? AND b.kind = 'team' AND b.archived_at IS NULL AND s.id = ? AND s.workspace_id = ? AND s.generation = ? AND s.archived_at IS NULL)`,
+			w.board.object, w.space.object, workspace, w.space.generation.Int64).Scan(&boardLive); err != nil {
+			return err
+		}
+		if !boardLive {
+			return errSpaceChanged
+		}
 	}
 	var held bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM starter_pack_items WHERE workspace_id = ? AND pack_id = ? AND item_key = ?)`,

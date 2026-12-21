@@ -53,6 +53,7 @@ type Service struct {
 	afterObject func(Item) error
 	afterCommit func() error
 	afterWrite  func(Item) error
+	inInstall   func(context.Context, *sql.Tx, Item) error
 }
 
 func NewService(db *sql.DB, checker *access.Checker, docs Docs, quota Quota, boards Boards) *Service {

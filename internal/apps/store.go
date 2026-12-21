@@ -143,6 +143,7 @@ const (
 )
 
 type Service struct {
+	templates        func() ([]Template, error)
 	gallery          GallerySource
 	db               *sql.DB
 	access           *access.Checker

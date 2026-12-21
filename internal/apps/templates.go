@@ -266,16 +266,28 @@ func (s *Service) installBundledTemplate(ctx context.Context, sp access.Space, a
 	return s.installTemplate(ctx, sp, a, *t, in, nil, nil)
 }
 
+func (s *Service) WithTemplates(list func() ([]Template, error)) *Service {
+	s.templates = list
+	return s
+}
+
 func (s *Service) InstallBundled(ctx context.Context, sp access.Space, userID int64, id string, version int, in Install, within CreatedHook) (App, error) {
 	if err := may(sp, access.Write); err != nil {
 		return App{}, err
 	}
-	all, err := Templates()
+	list := Templates
+	if s.templates != nil {
+		list = s.templates
+	}
+	all, err := list()
 	if err != nil {
 		return App{}, err
 	}
 	for _, t := range all {
 		if t.ID == id && t.Version == version {
+			if t.Roles == nil || len(t.Definition.Integrations) > 0 || len(t.Definition.DataSources) > 0 {
+				return App{}, invalidf("only a template with roles and no integration or data source is installed this way")
+			}
 			return s.installTemplate(ctx, sp, Actor{UserID: userID}, t, in, nil, within)
 		}
 	}

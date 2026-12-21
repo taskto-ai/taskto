@@ -40,8 +40,8 @@ type Result struct {
 	Items         []ItemResult `json:"items" apitypes:"nonnull"`
 }
 
-func supportedNow(k Kind) bool {
-	return k == KindSpace || k == KindBoard || k == KindGlossary || k == KindApp
+func (s *Service) supportedNow(k Kind) bool {
+	return k == KindSpace || k == KindBoard || k == KindGlossary || (k == KindApp && s.apps != nil)
 }
 
 func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, locale string, selected []string, digest string) (Result, error) {
@@ -60,13 +60,13 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 	result := Result{PackID: plan.PackID, PackVersion: plan.PackVersion, Locale: plan.Locale, Items: make([]ItemResult, 0, len(plan.Items))}
 	making := 0
 	for _, it := range plan.Items {
-		if it.State == StateCreate && supportedNow(it.Kind) {
+		if it.State == StateCreate && s.supportedNow(it.Kind) {
 			making++
 		}
 	}
 	if making == 0 {
 		for _, it := range plan.Items {
-			result.add(unsupported(it))
+			result.add(s.unsupported(it))
 		}
 		result.tally()
 		if err := s.endOrphans(ctx, tx, workspace, p.orphans); err != nil {
@@ -86,8 +86,8 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 	var writes []glossaryWrite
 	var installs []appInstall
 	for _, it := range plan.Items {
-		if it.State != StateCreate || !supportedNow(it.Kind) {
-			result.add(unsupported(it))
+		if it.State != StateCreate || !s.supportedNow(it.Kind) {
+			result.add(s.unsupported(it))
 			continue
 		}
 		if it.Kind == KindGlossary {
@@ -146,6 +146,11 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 	}
 	for _, w := range installs {
 		result.Items[w.at] = s.installApp(ctx, caller, workspace, application, plan.PackID, w)
+		if s.afterWrite != nil {
+			if err := s.afterWrite(w.item); err != nil {
+				return Result{}, err
+			}
+		}
 	}
 	return result, s.settle(ctx, caller, workspace, application, writes, &result)
 }
@@ -188,8 +193,8 @@ func settled(plan Plan, selected []string) bool {
 	return true
 }
 
-func unsupported(it Item) Item {
-	if it.State == StateCreate && !supportedNow(it.Kind) {
+func (s *Service) unsupported(it Item) Item {
+	if it.State == StateCreate && !s.supportedNow(it.Kind) {
 		it.State, it.Reason = StateRefused, ReasonNotSupportedYet
 	}
 	return it

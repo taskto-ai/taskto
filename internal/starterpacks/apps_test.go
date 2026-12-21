@@ -12,6 +12,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/apps"
+	"taskto.ai/taskto/internal/boards"
 )
 
 var (
@@ -446,7 +447,7 @@ func TestAnAppIsRefusedWhenTheWorkspaceIsSuspendedAfterTheClaim(t *testing.T) {
 	}
 }
 
-func TestAnAppIsNotInstalledInASpaceOfAnotherGenerationAfterTheClaim(t *testing.T) {
+func TestAnAppIsNotInstalledInASpaceArchivedAfterTheClaim(t *testing.T) {
 	w := newWorld(t)
 	w.withApps()
 	w.svc.afterCommit = func() error {
@@ -494,4 +495,239 @@ func TestTheAuditEventCountsTheApps(t *testing.T) {
 			t.Errorf("the event holds %q", key)
 		}
 	}
+}
+
+func (w *world) inInstall(stmt string, args ...any) {
+	w.t.Helper()
+	w.svc.inInstall = func(ctx context.Context, tx *sql.Tx, _ Item) error {
+		_, err := tx.ExecContext(ctx, stmt, args...)
+		return err
+	}
+}
+
+func (w *world) noAppLeft(r Result, reason Reason) {
+	w.t.Helper()
+	got := r.state(w.t, teamApp)
+	if got.State != StateRefused || got.Reason != reason {
+		w.t.Errorf("app = %+v, want refused %s", got, reason)
+	}
+	if w.apps() != 0 || w.appRows() != 0 || w.running() != 0 {
+		w.t.Errorf("%d apps, %d ledger rows, %d running", w.apps(), w.appRows(), w.running())
+	}
+}
+
+func TestTheInstallsOwnTransactionRechecksTheAdminRole(t *testing.T) {
+	w := newWorld(t)
+	w.withApps()
+	w.inInstall(`UPDATE memberships SET role = 'member' WHERE workspace_id = ? AND user_id = ?`, w.ws, w.ann)
+	w.noAppLeft(w.mustRun(w.ann, w.ws, withApps...), ReasonNotWritable)
+}
+
+func TestTheInstallsOwnTransactionRechecksTheWorkspaceIsNotClosing(t *testing.T) {
+	w := newWorld(t)
+	w.withApps()
+	w.inInstall(`INSERT INTO workspace_deletions (workspace_id, workspace_created_at, requested_at, purge_after)
+		SELECT id, created_at, '2030-01-01T00:00:00.000Z', '2030-01-31T00:00:00.000Z' FROM workspaces WHERE id = ?`, w.ws)
+	w.noAppLeft(w.mustRun(w.ann, w.ws, withApps...), ReasonWorkspaceClosing)
+}
+
+func TestTheInstallsOwnTransactionRechecksTheSpaceIsTheOneThePackMade(t *testing.T) {
+	w := newWorld(t)
+	w.withApps()
+	w.svc.inInstall = func(ctx context.Context, tx *sql.Tx, _ Item) error {
+		if _, err := tx.ExecContext(ctx, `DROP TRIGGER spaces_fixed_generation`); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE spaces SET generation = generation + 1000 WHERE workspace_id = ? AND kind = 'shared'`, w.ws)
+		return err
+	}
+	w.noAppLeft(w.mustRun(w.ann, w.ws, withApps...), ReasonNotWritable)
+}
+
+func TestTheInstallsOwnTransactionRechecksTheSpaceIsNotArchived(t *testing.T) {
+	w := newWorld(t)
+	w.withApps()
+	w.inInstall(`UPDATE spaces SET archived_at = '2026-12-20T10:00:00.000Z' WHERE workspace_id = ? AND kind = 'shared'`, w.ws)
+	w.noAppLeft(w.mustRun(w.ann, w.ws, withApps...), ReasonNotWritable)
+}
+
+func TestTheInstallsOwnTransactionRechecksTheItemHasNoLedgerRowYet(t *testing.T) {
+	w := newWorld(t)
+	w.withApps()
+	w.svc.inInstall = func(ctx context.Context, tx *sql.Tx, it Item) error {
+		if it.Key != teamApp {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO starter_pack_items (workspace_id, pack_id, item_key, kind, object_id, object_generation, application_id, created_at)
+			SELECT ?, 'team-basics', ?, 'app', 4242, generation, (SELECT max(id) FROM starter_pack_applications), '2026-12-20T09:00:01.000Z'
+			FROM spaces WHERE workspace_id = ? AND kind = 'shared'`, w.ws, teamApp, w.ws)
+		return err
+	}
+	r := w.mustRun(w.ann, w.ws, withApps...)
+	if got := r.state(t, teamApp); got.State != StateApplied {
+		t.Errorf("app = %+v", got)
+	}
+	if n := w.scalar(`SELECT count(*) FROM apps WHERE name = 'Team tasks'`); n != 0 {
+		t.Errorf("%d apps of an item another apply made first", n)
+	}
+}
+
+func realBoardService(t *testing.T, w *world) *apps.Service {
+	t.Helper()
+	s := apps.New(w.db, w.svc.access).
+		WithPlatform(apps.Platform{Boards: boards.New(w.db, w.svc.access)}).
+		WithTemplates(boardTemplates(t))
+	w.svc.WithApps(s)
+	w.svc.templates = boardTemplates(t)
+	w.svc.pack = func(string) (Pack, bool, error) { return packWith(t, "inspection", 3, "team-tasks"), true, nil }
+	return s
+}
+
+func TestARealInstallPutsThePacksBoardInTheDraftsEffectTargets(t *testing.T) {
+	w := newWorld(t)
+	realBoardService(t, w)
+	r := w.mustRun(w.ann, w.ws, "team", "team-tasks", "app-one")
+	if r.state(t, "app-one").State != StateCreated {
+		t.Fatalf("result = %+v", r)
+	}
+	space := w.spaceID()
+	board := w.scalar(`SELECT object_id FROM starter_pack_items WHERE workspace_id = ? AND item_key = 'team-tasks'`, w.ws)
+	var raw string
+	if err := w.db.QueryRow(`SELECT definition FROM apps WHERE space_id = ?`, space).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var def apps.Definition
+	if err := json.Unmarshal([]byte(raw), &def); err != nil {
+		t.Fatal(err)
+	}
+	targets := 0
+	for _, action := range def.Actions {
+		for _, e := range action.Effects {
+			if e.SpaceID == 0 && e.BoardID == 0 {
+				continue
+			}
+			targets++
+			if e.SpaceID != space || e.BoardID != board {
+				t.Errorf("effect targets space %d board %d, want the pack's %d and %d", e.SpaceID, e.BoardID, space, board)
+			}
+		}
+	}
+	if targets == 0 {
+		t.Error("no effect has a target")
+	}
+	if n := w.scalar(`SELECT count(*) FROM apps WHERE live_release IS NOT NULL`); n != 0 {
+		t.Errorf("%d published apps", n)
+	}
+}
+
+func TestARealInstallRefusesABoardArchivedAfterTheClaim(t *testing.T) {
+	w := newWorld(t)
+	realBoardService(t, w)
+	w.svc.afterCommit = func() error {
+		w.exec(`UPDATE boards SET archived_at = '2026-12-20T10:00:00.000Z' WHERE kind = 'team'`)
+		return nil
+	}
+	r := w.mustRun(w.ann, w.ws, "team", "team-tasks", "app-one")
+	if got := r.state(t, "app-one"); got.State != StateRefused || got.Reason != ReasonWriteRefused {
+		t.Errorf("app = %+v", got)
+	}
+	if w.apps() != 0 || w.appRows() != 0 {
+		t.Errorf("%d apps, %d rows", w.apps(), w.appRows())
+	}
+}
+
+func TestTheInstallsOwnTransactionRechecksTheBoardIsStillThere(t *testing.T) {
+	w := newWorld(t)
+	realBoardService(t, w)
+	w.inInstall(`UPDATE boards SET archived_at = '2026-12-20T10:00:00.000Z' WHERE kind = 'team'`)
+	r := w.mustRun(w.ann, w.ws, "team", "team-tasks", "app-one")
+	if got := r.state(t, "app-one"); got.State != StateRefused || got.Reason != ReasonNotWritable {
+		t.Errorf("app = %+v", got)
+	}
+	if w.apps() != 0 || w.appRows() != 0 {
+		t.Errorf("%d apps, %d rows", w.apps(), w.appRows())
+	}
+}
+
+func TestTheRealInstallRefusesATemplateWithNoRolesAnIntegrationOrADataSource(t *testing.T) {
+	w := newWorld(t)
+	s := w.withApps()
+	w.mustRun(w.ann, w.ws, "team")
+	sp := w.access(w.spaceID())
+	templates, _ := apps.Templates()
+	for _, tmpl := range templates {
+		if tmpl.Roles != nil && len(tmpl.Definition.Integrations) == 0 && len(tmpl.Definition.DataSources) == 0 {
+			continue
+		}
+		_, err := s.InstallBundled(context.Background(), sp, w.ann, tmpl.ID, tmpl.Version, apps.Install{}, nil)
+		if !errors.Is(err, apps.ErrInvalid) {
+			t.Errorf("%s: err = %v", tmpl.ID, err)
+		}
+	}
+	if w.apps() != 0 {
+		t.Errorf("%d apps", w.apps())
+	}
+}
+
+func TestAnAppIsRefusedWhenTheAdminIsDisabledAfterTheClaim(t *testing.T) {
+	w := newWorld(t)
+	w.withApps()
+	w.svc.afterCommit = func() error {
+		w.exec(`UPDATE users SET disabled_at = '2026-12-20T10:00:00.000Z' WHERE id = ?`, w.ann)
+		return nil
+	}
+	r := w.mustRun(w.ann, w.ws, withApps...)
+	if got := r.state(t, teamApp); got.State != StateRefused {
+		t.Errorf("app = %+v", got)
+	}
+	if w.apps() != 0 || w.appRows() != 0 {
+		t.Errorf("%d apps, %d rows", w.apps(), w.appRows())
+	}
+}
+
+func TestACrashAfterSomeAppsWereInstalledIsEndedWithTheirCount(t *testing.T) {
+	w := newWorld(t)
+	w.withApps()
+	boom := errors.New("crash after the first app")
+	w.svc.afterWrite = func(it Item) error {
+		if it.Key == teamApp {
+			return boom
+		}
+		return nil
+	}
+	if _, err := w.run(w.ann, w.ws, withApps...); !errors.Is(err, boom) {
+		t.Fatalf("err = %v", err)
+	}
+	w.svc.afterWrite = nil
+	if w.apps() != 1 || w.appRows() != 1 || w.running() != 1 {
+		t.Fatalf("%d apps, %d rows, %d running", w.apps(), w.appRows(), w.running())
+	}
+	r := w.mustRun(w.ann, w.ws, withApps...)
+	if r.Created != 2 || r.state(t, teamApp).State != StateApplied || w.apps() != 3 || w.appRows() != 3 || w.running() != 0 {
+		t.Fatalf("result = %+v, %d apps", r, w.apps())
+	}
+	var created []float64
+	for _, row := range w.auditRows("starter_pack_applied") {
+		created = append(created, w.detail(row, "created"))
+	}
+	if !slices.Equal(created, []float64{2, 2}) {
+		t.Errorf("created counts = %v, want the ended application's space and app, then this apply's two apps", created)
+	}
+	if n := w.scalar(`SELECT apps FROM starter_pack_applications WHERE state = 'finished' ORDER BY id LIMIT 1`); n != 1 {
+		t.Errorf("the ended application counts %d apps", n)
+	}
+}
+
+func TestAppsAreRefusedAsNotSupportedWhileNoAppsServiceIsSet(t *testing.T) {
+	w := newWorld(t)
+	r := w.mustRun(w.ann, w.ws, withApps...)
+	if got := r.state(t, teamApp); got.State != StateRefused || got.Reason != ReasonNotSupportedYet {
+		t.Errorf("app = %+v", got)
+	}
+	if r.state(t, "team").State != StateCreated || w.apps() != 0 || w.appRows() != 0 {
+		t.Errorf("result = %+v", r)
+	}
+	before := w.tables()
+	w.mustRun(w.ann, w.ws, appsOnly...)
+	w.same(before)
 }
