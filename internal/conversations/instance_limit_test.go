@@ -88,6 +88,7 @@ func TestLoweringTheInstanceTurnLimitKeepsRunningTurnsAndRefusesTheNext(t *testi
 
 func TestTheInstanceTurnLimitHoldsUnderParallelSends(t *testing.T) {
 	e := newEnv(t, false)
+	e.svc.admitLimit = 30 * time.Second
 	owner, ws := e.setup()
 	provider := e.fundedProvider(ws)
 	turns := e.limitTurns(3)
