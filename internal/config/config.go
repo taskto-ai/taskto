@@ -35,6 +35,7 @@ type Config struct {
 	UpdateStatusDir         string
 	UpdateRequestDir        string
 	CapacityReportDir       string
+	RestoreDrillDir         string
 	InsecureCookies         bool
 	AuditLogStdout          bool
 	TrustedProxies          string
@@ -230,6 +231,18 @@ var settings = []setting{
 				return errors.New("want an absolute path")
 			}
 			c.CapacityReportDir = v
+			return nil
+		},
+	},
+	{
+		flag: "restore-drill-dir", env: "TASKTO_RESTORE_DRILL_DIR", key: "restore_drill_dir",
+		usage: "the directory where the host's restore drill writes drill.json, whose last result admins see in Server admin > Capacity (read-only; an absolute path)",
+		get:   func(c Config) string { return c.RestoreDrillDir },
+		set: func(c *Config, v string) error {
+			if v != "" && !filepath.IsAbs(v) {
+				return errors.New("want an absolute path")
+			}
+			c.RestoreDrillDir = v
 			return nil
 		},
 	},

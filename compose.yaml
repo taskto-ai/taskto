@@ -55,10 +55,24 @@ services:
         source: ${TASKTO_CAPACITY_REPORT_SOURCE:-/var/lib/taskto-capacity/report}
         target: /capacity-report
         read_only: true
+        bind:
+          create_host_path: true
+      # The last restore drill's result (docs/capacity-report.md#the-restore-drill-report): one small
+      # file of numbers that the host's restore drill writes, read-only here, in a directory of its
+      # own. The server never runs the drill, Docker or restic; deploy/safety-check.sh allows
+      # exactly this path, read-only, and no other service gets it. A host that has never run a
+      # drill has no such directory: Docker makes it, as root's, 755, so the server starts anyway.
+      - type: bind
+        source: ${TASKTO_RESTORE_DRILL_SOURCE:-/var/lib/taskto-restore-drill/report}
+        target: /restore-drill
+        read_only: true
+        bind:
+          create_host_path: true
     environment:
       TASKTO_UPDATE_STATUS_DIR: /update-status
       TASKTO_UPDATE_REQUEST_DIR: /update-request
       TASKTO_CAPACITY_REPORT_DIR: /capacity-report
+      TASKTO_RESTORE_DRILL_DIR: /restore-drill
       # Caddy's address on this project's network (below): the only proxy whose
       # X-Forwarded-For the server believes, for the login limits.
       TASKTO_TRUSTED_PROXIES: 172.29.80.10

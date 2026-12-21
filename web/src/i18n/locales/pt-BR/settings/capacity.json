@@ -168,7 +168,24 @@
         "next": "Próxima tentativa",
         "nextValue": "{time} (em {wait})",
         "lateBy": "Atrasado em {late}",
-        "atLeast": "pelo menos {time}"
+        "atLeast": "pelo menos {time}",
+        "drill": {
+          "label": "Último teste de restauração",
+          "none": "Nenhum teste registrado",
+          "invalid": "O relatório do teste não pode ser usado",
+          "value": "{time}, levou {duration}",
+          "help": "Um teste restaura o backup mais recente em uma cópia temporária no host, verifica e remove a cópia. É opcional e o host o executa.",
+          "result": {
+            "passed": "Passou",
+            "no_snapshot": "Nenhum backup encontrado",
+            "restore_failed": "A restauração falhou",
+            "verify_failed": "A verificação falhou",
+            "not_healthy": "O servidor não iniciou",
+            "no_owner": "Sem conta de dono",
+            "cleanup_failed": "A limpeza falhou",
+            "interrupted": "Interrompido"
+          }
+        }
       }
     }
   }

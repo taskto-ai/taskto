@@ -612,6 +612,7 @@ the payer sees a blank page), and `POST /hooks/*` once webhooks are used.
 | `app_gallery_egress` | `-app-gallery-egress`, `TASKTO_APP_GALLERY_EGRESS` | Where the gallery's fetches may go: `public` (the default, and what an empty value means), `any`, or a list as for [provider accounts](#where-provider-accounts-may-connect). Redirects are never followed. Needs `app_gallery_url`. |
 | `update_status_dir` | `-update-status-dir`, `TASKTO_UPDATE_STATUS_DIR` | The directory where the host's updater writes the status admins see in Server admin → Updates and backups, an absolute path. The server only reads it. The Compose install sets it to the read-only mount of the updater's `public` directory ([automatic updates](#automatic-updates)); empty, the page says no updater is shown. |
 | `update_request_dir` | `-update-request-dir`, `TASKTO_UPDATE_REQUEST_DIR` | The directory where Update now (Server admin → Updates and backups) puts its request for the host's updater to take, an absolute path. The one place of the updater's that the server writes: the Compose install mounts the updater's `request` directory there, read-write ([Update now](#update-now)); empty, the button says it is unavailable. |
+| `restore_drill_dir` | `-restore-drill-dir`, `TASKTO_RESTORE_DRILL_DIR` | The directory where the host's restore drill writes `drill.json`, whose last result Server admin → Capacity shows in the Recovery panel, an absolute path. The server only reads it, and only a regular file owned by root, at most 4096 bytes, never through a link ([restore drill report](#restore-drill-report)). The Compose install sets it to the read-only `/restore-drill` mount; empty, the panel says no drill was recorded. |
 | `capacity_report_dir` | `-capacity-report-dir`, `TASKTO_CAPACITY_REPORT_DIR` | The directory where the host's collector writes `report.json`, which Server admin → Capacity reads for the update archives, their filesystem and Docker's images, an absolute path. The server only reads it, and only a regular file owned by root, at most 4096 bytes, never through a link ([capacity report](#capacity-report)). The Compose install sets it to the read-only `/capacity-report` mount; empty, those figures say they are not measured. |
 | `audit_log_stdout` | `-audit-log-stdout`, `TASKTO_AUDIT_LOG_STDOUT` | Also writes every audit event to the server's standard output as one JSON line, with the fields of the [audit export](audit.md#exporting-the-log) and nothing more, for a log shipper ([audit.md](audit.md#forwarding-to-a-siem)). Off by default; read at start, never changed from the settings screen. |
 
@@ -2770,6 +2771,25 @@ Install or update it with **runbook step 16, run again** (its "The capacity repo
 set up before this release has no collector, and the server shows nothing from it until it is
 installed. The step needs no Docker socket in the server; the only new thing in the server's
 environment is `TASKTO_CAPACITY_REPORT_DIR`, which `compose.yaml` sets to the read-only mount.
+
+### Restore drill report
+
+Server admin → Capacity shows, in its Recovery panel, when a restore of the backup was last proven and
+how long it took. The server cannot do that itself (it has no Docker and no access to the backup
+repository), so the **host** runs the drill (runbook step 17) and leaves one small file of numbers,
+`drill.json`, in `/var/lib/taskto-restore-drill/report` (`TASKTO_RESTORE_DRILL_REPORT` in
+`/etc/taskto/install.env` moves the directory, with `TASKTO_RESTORE_DRILL_SOURCE` in `.env` set to the
+same path). `compose.yaml` mounts that directory into the server **read-only** at `/restore-drill`
+(`TASKTO_RESTORE_DRILL_DIR`), in a directory of its own, apart from the updater's and the capacity
+report's. The server never runs the drill, Docker or restic; `deploy/safety-check.sh` fails an
+install where the server mounts it any other way, where another service mounts it, or where it is,
+holds or is inside the updater's or the capacity report's directory. A host that has never run a drill
+has no such directory: the mount asks for it explicitly (`create_host_path`), so Docker makes it as
+root's, mode 755, and the server starts; the drill later writes into it as root. The same holds for the
+capacity report's directory. The format, the states (current,
+stale after 45 days, missing, invalid, unavailable) and every rule of the reader are in
+[restore-drill-report.md](restore-drill-report.md). The drill is optional: without it the panel says
+no drill was recorded.
 
 ## When an update fails
 

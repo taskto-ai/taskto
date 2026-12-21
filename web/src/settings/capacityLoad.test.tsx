@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { CapacityReport, LoadReport, Me, Workspace } from '../api'
+import type { CapacityReport, CapacityRestoreDrill, LoadReport, Me, Workspace } from '../api'
 import { type Clock, ClockContext } from '../clock'
 import { setPreferences } from '../i18n'
 import { resetSession } from '../session'
@@ -42,6 +42,14 @@ const disk: CapacityReport = {
     archive_filesystem: { total: notMeasured, available: notMeasured, low_space: false },
     images: notMeasured,
     backup_host: notMeasured,
+    restore_drill: {
+      state: 'missing',
+      collected_at: null,
+      result: null,
+      duration_ms: null,
+      snapshot_age_seconds: null,
+      bytes: null,
+    },
   },
 }
 
@@ -75,8 +83,15 @@ function manualClock(start: number) {
   return { clock, advance }
 }
 
-function show(body: LoadReport, clock: Clock = manualClock(Date.parse(loadNow) + 1000).clock) {
-  const calls = fakeFetch({ [`GET ${path}`]: { body: disk }, [`GET ${loadPath}`]: { body } })
+function show(
+  body: LoadReport,
+  clock: Clock = manualClock(Date.parse(loadNow) + 1000).clock,
+  drill: CapacityRestoreDrill = disk.host.restore_drill,
+) {
+  const calls = fakeFetch({
+    [`GET ${path}`]: { body: { ...disk, host: { ...disk.host, restore_drill: drill } } },
+    [`GET ${loadPath}`]: { body },
+  })
   render(
     <ClockContext.Provider value={clock}>
       <SettingsPage me={me} workspace={admin} area="server" tab="capacity" />
@@ -246,6 +261,50 @@ test('recovery shows the last backup, its duration and size, the loss window and
   expect(value(recovery, 'Added by the last backup')).toBe('1 MB')
   expect(value(recovery, 'Worst-case loss window')).toBe('25h 1m')
   expect(value(recovery, 'Next attempt')).toMatch(/\(in 19h 0m\)$/)
+})
+
+const passedDrill: CapacityRestoreDrill = {
+  state: 'current',
+  collected_at: '2026-12-20T03:00:00Z',
+  result: 'passed',
+  duration_ms: 125000,
+  snapshot_age_seconds: 3600,
+  bytes: 5000000,
+}
+
+test('recovery says no drill was recorded when the host has no drill report', async () => {
+  show(loadReport())
+  await screen.findByRole('heading', { name: 'Recovery' })
+  expect(value(panel('Recovery'), 'Last restore drill')).toBe('No drill recorded')
+})
+
+test('recovery shows the last drill with its time, total duration and result', async () => {
+  show(loadReport(), undefined, passedDrill)
+  await screen.findByRole('heading', { name: 'Recovery' })
+  const drill = value(panel('Recovery'), 'Last restore drill')
+  expect(drill).toMatch(/^Passed /)
+  expect(drill).toMatch(/, took 2m 5s$/)
+})
+
+test('a failed drill is shown as its failure and an old one is marked old', async () => {
+  show(loadReport(), undefined, { ...passedDrill, state: 'stale', result: 'verify_failed' })
+  await screen.findByRole('heading', { name: 'Recovery' })
+  const drill = value(panel('Recovery'), 'Last restore drill')
+  expect(drill).toMatch(/^Check failed /)
+  expect(drill).toMatch(/Old$/)
+})
+
+test('an unusable drill report is said to be unusable and never shown as a result', async () => {
+  show(loadReport(), undefined, {
+    state: 'invalid',
+    collected_at: null,
+    result: null,
+    duration_ms: null,
+    snapshot_age_seconds: null,
+    bytes: null,
+  })
+  await screen.findByRole('heading', { name: 'Recovery' })
+  expect(value(panel('Recovery'), 'Last restore drill')).toBe('The drill report can’t be used')
 })
 
 test('a backup that is late says by how much, and unknown figures are not zero', async () => {

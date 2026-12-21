@@ -28,23 +28,9 @@ func (r *Reader) Read(ctx context.Context, now time.Time) Result {
 	if r == nil || r.dir == "" {
 		return Result{State: StateMissing}
 	}
-	if ctx.Err() != nil {
-		return Result{State: StateUnavailable}
-	}
-	data, err := readFile(r.dir, FileName, r.owner)
-	switch {
-	case err == nil:
-	case errors.Is(err, fs.ErrNotExist):
-		return Result{State: StateMissing}
-	case errors.Is(err, errOwner), errors.Is(err, errNotRegular), errors.Is(err, errTooLarge):
-		slog.Warn("capacity: the host report is refused")
-		return Result{State: StateInvalid}
-	default:
-		slog.Warn("capacity: the host report cannot be read")
-		return Result{State: StateUnavailable}
-	}
-	if ctx.Err() != nil {
-		return Result{State: StateUnavailable}
+	data, state := fetch(ctx, r.dir, FileName, r.owner)
+	if state != StateCurrent {
+		return Result{State: state}
 	}
 	report, err := Parse(data)
 	if err != nil {
@@ -52,6 +38,28 @@ func (r *Reader) Read(ctx context.Context, now time.Time) Result {
 		return Result{State: StateInvalid}
 	}
 	return Classify(report, now)
+}
+
+func fetch(ctx context.Context, dir, name string, owner uint32) ([]byte, State) {
+	if ctx.Err() != nil {
+		return nil, StateUnavailable
+	}
+	data, err := readFile(dir, name, owner)
+	switch {
+	case err == nil:
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, StateMissing
+	case errors.Is(err, errOwner), errors.Is(err, errNotRegular), errors.Is(err, errTooLarge):
+		slog.Warn("capacity: a host report is refused", "file", name)
+		return nil, StateInvalid
+	default:
+		slog.Warn("capacity: a host report cannot be read", "file", name)
+		return nil, StateUnavailable
+	}
+	if ctx.Err() != nil {
+		return nil, StateUnavailable
+	}
+	return data, StateCurrent
 }
 
 func readLimited(f io.Reader) ([]byte, error) {

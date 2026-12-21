@@ -1549,6 +1549,23 @@ export type CapacityArchiveFilesystem = {
   available: CapacityFigure
   low_space: boolean
 }
+export type CapacityRestoreDrillResult =
+  | 'passed'
+  | 'no_snapshot'
+  | 'restore_failed'
+  | 'verify_failed'
+  | 'not_healthy'
+  | 'no_owner'
+  | 'cleanup_failed'
+  | 'interrupted'
+export type CapacityRestoreDrill = {
+  state: CapacityHostReportState
+  collected_at: string | null
+  result: CapacityRestoreDrillResult | null
+  duration_ms: number | null
+  snapshot_age_seconds: number | null
+  bytes: number | null
+}
 export type CapacityHost = {
   report: CapacityHostReport
   update_archives: CapacityFigure
@@ -1556,6 +1573,7 @@ export type CapacityHost = {
   archive_filesystem: CapacityArchiveFilesystem
   images: CapacityFigure
   backup_host: CapacityFigure
+  restore_drill: CapacityRestoreDrill
 }
 export type CapacityReport = {
   warning_percent: number

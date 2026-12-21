@@ -21,6 +21,7 @@ func (s *Service) hostFigures(ctx context.Context) Host {
 		ArchiveFilesystem:  ArchiveFilesystem{Total: notMeasured(), Available: notMeasured()},
 		Images:             notMeasured(),
 		BackupHost:         notMeasured(),
+		RestoreDrill:       s.restoreDrill(ctx),
 	}
 	switch result.State {
 	case hostreport.StateCurrent, hostreport.StateStale:

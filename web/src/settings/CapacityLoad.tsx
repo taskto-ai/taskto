@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react'
-import type { LoadBackup, LoadQueue, LoadQueues, LoadReport } from '../api'
+import type {
+  CapacityRestoreDrill,
+  CapacityRestoreDrillResult,
+  LoadBackup,
+  LoadQueue,
+  LoadQueues,
+  LoadReport,
+} from '../api'
 import { type Format, type T, useFormat, useT } from '../i18n'
 import { Badge } from '../ui/Badge'
 import { Notice } from '../ui/Notice'
@@ -353,7 +360,65 @@ function Health({ health }: { health: string }) {
   }
 }
 
-export function RecoveryPanel({ backup, now, stale }: { backup: LoadBackup | null; now: string; stale: boolean }) {
+function DrillResult({ result }: { result: CapacityRestoreDrillResult | null }) {
+  const t = useT()
+  if (result === null) return null
+  const label = {
+    passed: t('settings.capacity.recovery.drill.result.passed'),
+    no_snapshot: t('settings.capacity.recovery.drill.result.no_snapshot'),
+    restore_failed: t('settings.capacity.recovery.drill.result.restore_failed'),
+    verify_failed: t('settings.capacity.recovery.drill.result.verify_failed'),
+    not_healthy: t('settings.capacity.recovery.drill.result.not_healthy'),
+    no_owner: t('settings.capacity.recovery.drill.result.no_owner'),
+    cleanup_failed: t('settings.capacity.recovery.drill.result.cleanup_failed'),
+    interrupted: t('settings.capacity.recovery.drill.result.interrupted'),
+  }[result]
+  return <Badge tone={result === 'passed' ? 'success' : 'danger'}>{label}</Badge>
+}
+
+function DrillValue({ drill }: { drill: CapacityRestoreDrill }) {
+  const t = useT()
+  const f = useFormat()
+  switch (drill.state) {
+    case 'missing':
+      return <span className="capacity-amount">{t('settings.capacity.recovery.drill.none')}</span>
+    case 'invalid':
+      return <span className="capacity-unavailable">{t('settings.capacity.recovery.drill.invalid')}</span>
+    case 'current':
+    case 'stale':
+      break
+    default:
+      return <span className="capacity-unavailable">{t('settings.capacity.unavailable')}</span>
+  }
+  if (!drill.collected_at) return <span className="capacity-unavailable">{t('settings.capacity.unavailable')}</span>
+  const time = f.dateTime(drill.collected_at)
+  return (
+    <span className="capacity-amount">
+      <DrillResult result={drill.result} />{' '}
+      {drill.duration_ms === null
+        ? time
+        : t('settings.capacity.recovery.drill.value', { time, duration: f.duration(drill.duration_ms) })}
+      {drill.state === 'stale' && (
+        <>
+          <VisuallyHidden>{', '}</VisuallyHidden>
+          <Badge tone="warning">{t('settings.capacity.load.old')}</Badge>
+        </>
+      )}
+    </span>
+  )
+}
+
+export function RecoveryPanel({
+  backup,
+  drill,
+  now,
+  stale,
+}: {
+  backup: LoadBackup | null
+  drill: CapacityRestoreDrill | undefined
+  now: string
+  stale: boolean
+}) {
   const t = useT()
   const f = useFormat()
   const at = Date.parse(now)
@@ -422,6 +487,20 @@ export function RecoveryPanel({ backup, now, stale }: { backup: LoadBackup | nul
               ]}
             />
             <p className="settings-muted">{t('settings.capacity.recovery.lossHelp')}</p>
+          </>
+        )}
+        {drill && (
+          <>
+            <Facts
+              items={[
+                {
+                  key: 'drill',
+                  term: t('settings.capacity.recovery.drill.label'),
+                  value: <DrillValue drill={drill} />,
+                },
+              ]}
+            />
+            <p className="settings-muted">{t('settings.capacity.recovery.drill.help')}</p>
           </>
         )}
       </Panel>

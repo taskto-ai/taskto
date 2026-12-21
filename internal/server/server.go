@@ -123,6 +123,7 @@ type Options struct {
 	UpdateRequestDir  string
 	CapacityReportDir string
 	CapacityOwner     uint32
+	RestoreDrillDir   string
 	CapacityClock     func() time.Time
 	Load              *loadstats.Stats
 }

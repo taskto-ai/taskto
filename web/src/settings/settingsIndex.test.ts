@@ -12,6 +12,7 @@ const BEFORE_THE_INDEX_WAS_GENERATED: Readonly<Record<string, string>> = {
   update_status_dir: 'setup',
   update_request_dir: 'setup',
   capacity_report_dir: 'setup',
+  restore_drill_dir: 'setup',
   insecure_cookies: 'setup',
   audit_log_stdout: 'setup',
   trusted_proxies: 'network',

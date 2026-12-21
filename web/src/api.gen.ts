@@ -1191,6 +1191,7 @@ export type CapacityHost = {
   archive_filesystem: CapacityArchiveFilesystem
   images: CapacityFigure
   backup_host: CapacityFigure
+  restore_drill: CapacityRestoreDrill
 }
 
 export type CapacityHostReport = {
@@ -1211,6 +1212,15 @@ export type CapacityReport = {
   filesystem: CapacityFilesystem
   library: CapacityLibrary
   host: CapacityHost
+}
+
+export type CapacityRestoreDrill = {
+  state: string
+  collected_at: string | null
+  result: string | null
+  duration_ms: number | null
+  snapshot_age_seconds: number | null
+  bytes: number | null
 }
 
 export type Card = {

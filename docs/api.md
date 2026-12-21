@@ -8164,7 +8164,8 @@ amount of work and ends when the caller goes away.
       "low_space": false
     },
     "images": {"state": "measured", "bytes": 4186000000, "count": null, "measured_at": "2026-12-10T08:20:00Z"},
-    "backup_host": {"state": "not_measured", "bytes": null, "count": null, "measured_at": null}
+    "backup_host": {"state": "not_measured", "bytes": null, "count": null, "measured_at": null},
+    "restore_drill": {"state": "missing", "collected_at": null, "result": null, "duration_ms": null, "snapshot_age_seconds": null, "bytes": null}
   }
 }
 ```
@@ -8225,6 +8226,17 @@ the time it was measured, and is never to be shown as current.
   - With `missing` every figure is `not_measured`; with `invalid` or `unavailable` they are
     `unavailable`; with `stale` they are `stale`; a part the report left out is `unavailable`, never
     `0`. `backup_host` is always `not_measured`: the server reads nothing about the backup host.
+  - `restore_drill` is the last restore drill the host recorded, read from `drill.json` in
+    `TASKTO_RESTORE_DRILL_DIR` (the format and the reader's rules are in
+    [restore-drill-report.md](restore-drill-report.md)); it is read on its own, so it is `missing`
+    while the report is `current` and the other way round. `state` is `current`, `stale` (valid, more
+    than 45 days old), `missing` (no directory set, or no file), `invalid` (the file breaks a rule, is
+    not root's or not a regular file, or is dated more than five minutes ahead of the server's clock)
+    or `unavailable` (the server could not read it). With `current` or `stale` it has `collected_at`,
+    `result` (one of `passed`, `no_snapshot`, `restore_failed`, `verify_failed`, `not_healthy`,
+    `no_owner`, `cleanup_failed`, `interrupted`), `duration_ms` (the sum of the steps the drill
+    recorded, `null` when it recorded none), `snapshot_age_seconds` and `bytes` (`null` when not
+    recorded, never `0`); otherwise they are all `null`. No path, file or error text is in it.
   - The answer is a measurement of one moment. The web app keeps what it was given while the page is
     open, so it works out the hour itself from `collected_at` and its own clock: when a `current` report
     passes an hour, the page shows it as `stale` (every figure marked old, no archive-disk warning)
