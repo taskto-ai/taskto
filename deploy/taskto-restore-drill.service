@@ -1,0 +1,18 @@
+# Installed by deploy/INSTALL.md (step 17, "The restore drill"). Started by hand or by
+# taskto-restore-drill.timer, which is optional. Runs deploy/taskto-restore-drill.sh: it restores
+# the latest backup snapshot into a scratch volume with no network, checks it, starts a server on
+# it, removes everything it made, and writes the result, as numbers, to the drill report directory
+# the server reads (read-only). It never touches the live data and never needs the server to be up.
+[Unit]
+Description=taskto.ai: restore the latest backup into a scratch copy and check it
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/taskto-restore-drill
+# A drill reads the whole snapshot out of the repository and restores it: hours on a large one.
+TimeoutStartSec=3h
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes

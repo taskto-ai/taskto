@@ -2791,6 +2791,29 @@ stale after 45 days, missing, invalid, unavailable) and every rule of the reader
 [restore-drill-report.md](restore-drill-report.md). The drill is optional: without it the panel says
 no drill was recorded.
 
+The drill is `/usr/local/sbin/taskto-restore-drill` (`deploy/taskto-restore-drill.sh`, installed by
+runbook step 17), run as root on the host. It fetches the latest snapshot into a staging directory of
+its own (`TASKTO_RESTORE_DRILL_WORK` in `/etc/taskto/install.env`, default
+`/var/lib/taskto-restore-drill/work`, root's, mode 700, emptied at the end), restores it into a scratch
+volume with `taskto restore -verify -require-sealed` in a container with no network, starts a server on
+the copy (no network, no agent runtime, no variable but `TASKTO_AGENT=false`), checks that it is healthy
+and has an owner, and removes everything it made, named `taskto-restore-drill-<run>` and labelled
+`ai.taskto.restore-drill`; a run that was killed leaves such things behind, and the next run removes
+those, and only those. It never mounts the report directory into a container: it writes `drill.json`
+itself afterwards, in the way the capacity collector writes `report.json`, and refuses to run when the
+report or staging directory, or one above it, isn't root's or can be written by others. It exits 0 only
+for a drill that passed. It needs the disk of the archive and of one more copy of the data.
+
+Run it by hand with `sudo taskto-restore-drill`, and turn on the monthly run (the first of the month at
+about 03:30, with up to an hour's delay; the server calls a report old after 45 days) with:
+
+```sh
+sudo systemctl enable --now taskto-restore-drill.timer
+```
+
+`systemctl list-timers taskto-restore-drill.timer` shows the next run and `journalctl -u
+taskto-restore-drill` its lines. `sudo systemctl disable --now taskto-restore-drill.timer` turns it off.
+
 ## When an update fails
 
 What happens depends on one fact: did the **new server start**? A new server may have run

@@ -326,10 +326,16 @@ func TestInstallRunbookStaysSafe(t *testing.T) {
 		t.Error("deploy/INSTALL.md doesn't tell the owner to change the generated password")
 	}
 	for _, want := range []string{"## Step 15: backups", "## Step 17: the restore drill", "profiles=$profiles,backup-schedule",
-		"backup-schedule -now", "-X DELETE", "dump latest /taskto.tar", "--network none", "restore -",
+		"backup-schedule -now", "-X DELETE",
 		"RESTIC_TLS_CLIENT_CERT: /run/taskto-backup/client.pem", "$cert -X DELETE"} {
 		if !strings.Contains(runbook, want) {
 			t.Errorf("deploy/INSTALL.md's backups don't have %q", want)
+		}
+	}
+	drill := readRepoFile(t, "deploy/taskto-restore-drill.sh")
+	for _, want := range []string{"dump latest /taskto.tar", "--network none", "restore -verify -require-sealed -"} {
+		if !strings.Contains(drill, want) {
+			t.Errorf("deploy/taskto-restore-drill.sh doesn't have %q", want)
 		}
 	}
 	for _, never := range []string{"backup forget", "restic forget", "forget --", "Backups (optional)", `cat "$TASKTO_BACKUP_DIR`, "cat backup/", "cat /srv/taskto/backup/"} {

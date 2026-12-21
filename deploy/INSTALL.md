@@ -1303,63 +1303,88 @@ taskto-update --to vX.Y.Z`. What the updater leaves to a person, and what to do 
 
 ## Step 17: the restore drill
 
-A backup is known good only once it has been restored. This takes the latest snapshot out
-of the repository into a scratch volume, checks the restored data with `taskto restore -verify`
-(every database's integrity and foreign keys, its row counts against the ones the backup
-recorded, a sample of spaces' repositories and large files, the search index, and that the
-sealed secrets open with the restored `server.key`, each step timed), starts a server on it
-with no network, checks it holds the owner's account, and removes it all, also when a step
-fails. It needs free disk for one more copy of the data. Do it again every few months, and after any change to the backup host.
+A backup is known good only once it has been restored. The drill is a script on the host,
+`taskto-restore-drill` ([docs/restore-drill-report.md](../docs/restore-drill-report.md)): it takes the
+latest snapshot out of the repository, restores it into a scratch volume with `taskto restore -verify
+-require-sealed` (every database's integrity and foreign keys, its row counts against the ones the backup
+recorded, a sample of spaces' repositories and large files, the search index, and that the sealed secrets
+open with the restored `server.key`, each step timed) in a container with **no network**, starts a server
+on it with no network and no agent runtime, checks that it is healthy and holds the owner's account, and
+removes everything it made, also when a step fails. The drill container is given no production secret and
+never sees the live data; what it makes is named `taskto-restore-drill-<run>`, and it removes only that.
+It writes the result as numbers and one result code to
+`/var/lib/taskto-restore-drill/report/drill.json`, a directory of its own (root's, with every directory
+above it root's and nobody else's to write), which `compose.yaml` mounts into the server **read-only** so
+Server admin → Capacity can show it; the script writes it after the containers have ended, never through
+one, and `deploy/safety-check.sh` fails an install where any container but the server mounts it. A moved
+directory (`TASKTO_RESTORE_DRILL_REPORT` in `/etc/taskto/install.env`, with
+`TASKTO_RESTORE_DRILL_SOURCE` in `/srv/taskto/.env` the same) works the same. It needs free disk for the
+archive and for one more copy of the data. The monthly timer (`taskto-restore-drill.timer`) is optional and
+is installed here and left off; [docs/install.md](../docs/install.md#restore-drill-report) says how to turn
+it on. Run it again after any change to the backup host.
 
 **Run**:
 
 ```sh
 . ~/.config/taskto-install.env
-vm <<'EOF'
+if ! git cat-file -e "${TASKTO_VERSION}:deploy/taskto-restore-drill.sh" 2>/dev/null; then
+  echo "SKIP: $TASKTO_VERSION has no deploy/taskto-restore-drill.sh: run the drill by hand as docs/install.md describes"
+else
+  (
+  set -e
+  d=$(mktemp -d) || exit 1
+  trap 'rm -rf "$d"' EXIT
+  for f in taskto-restore-drill.sh taskto-restore-drill.service taskto-restore-drill.timer; do
+    git show "${TASKTO_VERSION}:deploy/$f" > "$d/$f" || exit 1
+    [ -s "$d/$f" ] || { echo "FAIL: deploy/$f of $TASKTO_VERSION is empty"; exit 1; }
+  done
+  ssh -o BatchMode=yes "$TASKTO_SSH" "sudo -n sh -c 'cat > /usr/local/sbin/taskto-restore-drill.new && chmod 755 /usr/local/sbin/taskto-restore-drill.new && mv /usr/local/sbin/taskto-restore-drill.new /usr/local/sbin/taskto-restore-drill'" < "$d/taskto-restore-drill.sh" || exit 1
+  for u in taskto-restore-drill.service taskto-restore-drill.timer; do
+    ssh -o BatchMode=yes "$TASKTO_SSH" "sudo -n sh -c 'cat > /etc/systemd/system/$u.new && chmod 644 /etc/systemd/system/$u.new && mv /etc/systemd/system/$u.new /etc/systemd/system/$u'" < "$d/$u" || exit 1
+  done
+  ) && vm <<'EOF'
 . /etc/taskto/install.env
+systemctl daemon-reload
 [ "${TASKTO_BACKUPS:-}" = on ] || { echo "backups are off: no drill"; exit 0; }
-cd /srv/taskto
-fail() { echo "FAIL: $*"; exit 1; }
-drill=taskto-restore-drill
-image="$TASKTO_REGISTRY/taskto:$TASKTO_VERSION"
-report=
-cleanup() { docker rm -f "$drill" >/dev/null 2>&1 || true; docker volume rm "$drill" >/dev/null 2>&1 || true; [ -z "$report" ] || rm -f "$report"; }
-cleanup
-trap cleanup EXIT
-report=$(mktemp)
-snap=$(docker compose run --rm -T backup snapshots --latest 1 --json </dev/null | jq -r '.[-1] | "\(.short_id) of \(.time)"')
-# From the repository straight into the scratch volume: the archive never lands on disk.
-# -verify prints a line per step and one JSON report on standard error, and exits non-zero
-# when a check fails: the lines are shown here, and the whole report as well on a failure.
-docker compose run --rm -T backup dump latest /taskto.tar </dev/null \
-  | docker run --rm -i --network none -v "$drill":/data "$image" restore -verify -require-sealed - 2>"$report" \
-  || { cat "$report"; fail "the restore or its verification failed"; }
-grep '^taskto restore: verify' "$report"
-# A server on it, cut off from everything: no network, no agent runtime.
-docker run -d --name "$drill" --network none -e TASKTO_AGENT=false -v "$drill":/data "$image" >/dev/null
-timeout 180 bash -c "until [ \"\$(docker inspect -f '{{.State.Health.Status}}' $drill)\" = healthy ]; do sleep 3; done" \
-  || fail "the restored server isn't healthy: $(docker logs --tail 20 "$drill" 2>&1)"
-ask() { docker exec "$drill" /nodejs/bin/node -e "fetch('http://127.0.0.1:8080$1').then(r => r.text()).then(console.log, () => process.exit(1))"; }
-ask /healthz
-[ "$(ask /api/setup | jq -r .needed)" = false ] || fail "the restored server has no owner: the snapshot is empty"
-echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) restored and verified snapshot $snap into a server that started" > /etc/taskto/restore-drill
-cat /etc/taskto/restore-drill
+# The drill's own lines say what it did; it exits non-zero for any result but passed.
+/usr/local/sbin/taskto-restore-drill || { echo "FAIL: the drill didn't pass: the lines above say why, and drill.json has its result code"; exit 1; }
 EOF
+fi
 ```
 
-**Check**: the drill passed today, and left nothing behind.
+**Check**: the script is this version's, the drill passed today, `drill.json` is the format's and root's, and
+nothing of the drill is left.
 
 ```sh
 . ~/.config/taskto-install.env
-vm <<'EOF'
+if ! git cat-file -e "${TASKTO_VERSION}:deploy/taskto-restore-drill.sh" 2>/dev/null; then
+  echo "OK (skipped: $TASKTO_VERSION has no restore drill script)"
+else
+(
+[ "$(git show "${TASKTO_VERSION}:deploy/taskto-restore-drill.sh" | shasum -a 256 | cut -c1-64)" = "$(ssh -o BatchMode=yes "$TASKTO_SSH" sha256sum /usr/local/sbin/taskto-restore-drill | cut -c1-64)" ] \
+  || { echo "FAIL: /usr/local/sbin/taskto-restore-drill differs from $TASKTO_VERSION's"; exit 1; }
+) && vm <<'EOF'
 . /etc/taskto/install.env
 fail() { echo "FAIL: $*"; exit 1; }
 if [ "${TASKTO_BACKUPS:-}" != on ]; then echo OK; exit 0; fi
-[ -n "$(find /etc/taskto/restore-drill -mmin -1440 2>/dev/null)" ] || fail "no restore drill in the last day"
-docker ps -a --format '{{.Names}}' | grep -qx taskto-restore-drill && fail "the drill's server is left"
-docker volume ls -q | grep -qx taskto-restore-drill && fail "the drill's volume is left"
+dir=${TASKTO_RESTORE_DRILL_REPORT:-/var/lib/taskto-restore-drill/report}
+[ "$(stat -c %u "$dir")" = 0 ] && [ ! -L "$dir" ] && [ $((8#$(stat -c %a "$dir") & 8#022)) -eq 0 ] || fail "$dir isn't a directory of root's that only root can write"
+[ "$(stat -c %u "$dir/drill.json")" = 0 ] && [ ! -L "$dir/drill.json" ] || fail "$dir/drill.json isn't a file of root's"
+jq -e --argjson now "$(date +%s)" '
+  def n: type == "number" and . == floor and . >= 0 and . <= 9007199254740991;
+  keys - ["version","collected","result","snapshot_age_seconds","fetch_ms","restore_ms","verify_ms","healthy_ms","bytes"] == []
+  and .version == 1 and (.collected | type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))
+  and (.result | IN("passed","no_snapshot","restore_failed","verify_failed","not_healthy","no_owner","cleanup_failed","interrupted"))
+  and ([.snapshot_age_seconds, .fetch_ms, .restore_ms, .verify_ms, .healthy_ms, .bytes] | map(select(. != null)) | all(n))
+  and (.result != "passed" or ([.snapshot_age_seconds, .fetch_ms, .restore_ms, .verify_ms, .healthy_ms, .bytes] | all(. != null)))' "$dir/drill.json" >/dev/null \
+  || fail "$dir/drill.json isn't a report of the format in docs/restore-drill-report.md"
+jq -e --argjson now "$(date +%s)" '.result == "passed" and ((.collected | fromdateiso8601) > $now - 86400) and ((.collected | fromdateiso8601) < $now + 300)' "$dir/drill.json" >/dev/null \
+  || fail "$dir/drill.json doesn't record a drill that passed in the last day"
+docker ps -a --format '{{.Names}}' | grep -q '^taskto-restore-drill-' && fail "a container of the drill is left"
+docker volume ls -q | grep -q '^taskto-restore-drill-' && fail "a volume of the drill is left"
 echo OK
 EOF
+fi
 ```
 
 ## Step 18: report
@@ -1557,7 +1582,7 @@ Steps 15 and 17 set them up and prove a restore. After that:
   with the others (the updater does, or step 7), and restarts the schedule on it (the updater's
   `docker compose up`, or step 9). The updater's own backups in `/var/backups/taskto` are
   never the nightly ones, and it never touches those.
-- Run the drill (step 17) every few months.
+- Run the drill (step 17) every month: turn its timer on ([docs/install.md](../docs/install.md#restore-drill-report)), or run it by hand every few months.
 - Only the backup host's prune job (`deploy/backup-host/`) deletes snapshots; nothing on
   the VM can ([docs/install.md](../docs/install.md#3-removing-old-snapshots-on-the-backup-host-only)).
 - To move the backups' time, change `TASKTO_BACKUP_AT` and run steps 0, 1, 6 and 9.
