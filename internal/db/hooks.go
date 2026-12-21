@@ -4,11 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"fmt"
 	"strings"
 	"sync"
-
-	"modernc.org/sqlite"
 )
 
 type Hooks struct {
@@ -69,20 +66,9 @@ func (h *Hooks) takeQuery(query string) func() {
 }
 
 func OpenHooked(ctx context.Context, path string, h *Hooks) (*sql.DB, error) {
-	dsn, err := dsn(path)
-	if err != nil {
-		return nil, err
-	}
-	inner, err := sqlite.NewConnector(dsn)
-	if err != nil {
-		return nil, fmt.Errorf("open database %s: %w", path, err)
-	}
-	sqlDB := sql.OpenDB(hookedConnector{inner, h})
-	if err := sqlDB.PingContext(ctx); err != nil {
-		_ = sqlDB.Close()
-		return nil, fmt.Errorf("open database %s: %w", path, err)
-	}
-	return sqlDB, nil
+	return openWatched(ctx, path, defaultTxWatch(), func(inner driver.Connector) driver.Connector {
+		return hookedConnector{inner, h}
+	})
 }
 
 type hookedConnector struct {
