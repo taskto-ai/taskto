@@ -20,6 +20,7 @@ type settingsWorld struct {
 	ann    int64
 	bob    int64
 	exiled int64
+	rival  int64
 }
 
 func newSettingsWorld(t *testing.T) *settingsWorld {
@@ -37,12 +38,14 @@ func newSettingsWorld(t *testing.T) *settingsWorld {
 	w.ann = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('ann@example.com', 'Ann', 'x') RETURNING id`)
 	w.bob = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)
 	w.exiled = w.scalar(`INSERT INTO users (email, name, password_hash, disabled_at) VALUES ('eve@example.com', 'Eve', 'x', '2026-01-01T00:00:00.000Z') RETURNING id`)
+	w.rival = w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('rae@example.com', 'Rae', 'x') RETURNING id`)
 	w.ws = w.scalar(`INSERT INTO workspaces (name) VALUES ('One') RETURNING id`)
 	w.other = w.scalar(`INSERT INTO workspaces (name) VALUES ('Two') RETURNING id`)
 	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, w.ws, w.ann)
 	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.ws, w.bob)
 	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, w.ws, w.exiled)
 	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, w.other, w.ann)
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, w.other, w.rival)
 	return w
 }
 
@@ -188,6 +191,9 @@ func TestOnlyAnEnabledAdminOfTheWorkspaceChangesItsSettings(t *testing.T) {
 		if _, err := w.svc.SetSettings(ctx, w.ws, actor, input(9, nil, 0)); !errors.Is(err, ErrNotAdmin) {
 			t.Errorf("%s: err = %v", name, err)
 		}
+	}
+	if _, err := w.svc.SetSettings(ctx, w.ws, w.rival, input(9, nil, 0)); !errors.Is(err, ErrNotAdmin) {
+		t.Errorf("the admin of another workspace only: err = %v", err)
 	}
 	if _, err := w.svc.SetSettings(ctx, w.other, w.bob, input(9, nil, 0)); !errors.Is(err, ErrNotAdmin) {
 		t.Errorf("a member of another workspace: err = %v", err)

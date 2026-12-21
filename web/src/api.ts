@@ -1622,7 +1622,6 @@ export type UsageInvoiceReport = { currency: string; from: string; to: string; r
 export type UsageInvoiceChange = { amount: string }
 export const usageInvoicesPath = (workspace: number) => `${ws(workspace)}/usage-invoices`
 export type AdoptionSettings = { min_group_size: number; minutes_per_turn: number | null; version: number }
-export type AdoptionSettingsChange = { min_group_size: number; minutes_per_turn: number | null; version: number }
 export type AdoptionSettingsChanged = { error: string; code: string; current: AdoptionSettings }
 export const adoptionSettingsPath = (workspace: number) => `${ws(workspace)}/adoption/settings`
 export type UploadScanMode = 'off' | 'warn' | 'block'

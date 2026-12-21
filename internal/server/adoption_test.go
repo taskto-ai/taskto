@@ -35,6 +35,36 @@ func TestOnlyAnAdminSessionReadsOrChangesTheAdoptionSettings(t *testing.T) {
 	}
 }
 
+func TestTheAdminOfAnotherWorkspaceOnlyCannotReadOrChangeTheAdoptionSettings(t *testing.T) {
+	s := newStack(t)
+	code, inv := s.browser(s.alice.cookie, http.MethodPost, fmt.Sprintf("/api/workspaces/%d/invites", s.two), map[string]any{"email": "rae@example.com"})
+	if code != http.StatusCreated {
+		t.Fatalf("invite = %d %v", code, inv)
+	}
+	rec := s.request(http.MethodPost, "/api/invites/accept", map[string]any{"token": inv["token"], "name": "Rae", "password": fakePassword}, sameOrigin(""))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
+	}
+	rae := sessionCookie(rec)
+	raeID := id(decode(rec)["user"].(map[string]any)["id"])
+	s.exec(`UPDATE memberships SET role = 'admin' WHERE workspace_id = ? AND user_id = ?`, s.two, raeID)
+	if s.scalar(`SELECT count(*) FROM memberships WHERE user_id = ? AND workspace_id = ?`, raeID, s.one) != 0 {
+		t.Fatal("the other workspace's admin is a member of the first")
+	}
+	body := map[string]any{"min_group_size": 9, "minutes_per_turn": 5, "version": 0}
+	s.refused(rae, http.MethodPut, s.adoptionPath(s.one), body, http.StatusNotFound, "workspace_not_found")
+	s.refused(rae, http.MethodGet, s.adoptionPath(s.one), nil, http.StatusNotFound, "workspace_not_found")
+	if s.scalar(`SELECT count(*) FROM adoption_settings`) != 0 || s.adoptionAudits() != 0 {
+		t.Fatal("a refused request left a row or an audit event")
+	}
+	if code, own := s.browser(rae, http.MethodPut, s.adoptionPath(s.two), body); code != http.StatusOK || own["version"] != float64(1) {
+		t.Fatalf("their own workspace = %d %v", code, own)
+	}
+	if s.scalar(`SELECT count(*) FROM adoption_settings WHERE workspace_id = ?`, s.one) != 0 {
+		t.Fatal("the first workspace gained a row")
+	}
+}
+
 func TestAnAdminReadsAndChangesTheirOwnWorkspacesAdoptionSettingsOnly(t *testing.T) {
 	s := newStack(t)
 	rec := s.request(http.MethodGet, s.adoptionPath(s.one), nil, sameOrigin(s.alice.cookie))
