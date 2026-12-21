@@ -355,6 +355,7 @@ var schemas = map[string]map[string]kind{
 		"deny_personal_providers": boolean, "deny_personal_cli_logins": boolean, "allow_all": oneOf("owner_may", "never"),
 	},
 	AgentPolicyGroupChanged: {"models": number, "cleared": boolean},
+	AgentActivityViewed:     {"days": number},
 	AgentToolApprovalAnswered: {
 		"class":    oneOf("write", "destructive", "external", "browser", "computer"),
 		"tool":     matching("tool name", toolNameRe, 64),

@@ -42,6 +42,17 @@ curl http://127.0.0.1:8080/healthz
 
 `agent` is `starting` for a moment, then `ready`. The first build takes a few minutes.
 
+`/healthz` answers as soon as the database does: it says the process is alive. After a restart the
+server still counts each space's storage, catches the search index up and finishes unsaved whiteboards
+in the background. `ready` in the same reply is `true` once all of that has finished its first pass, and
+`warming` names what is left (`knowledge_counters`, `search_sync`, `whiteboard_recovery`). A proxy or a
+script that should wait for a complete server asks `GET /healthz/ready` instead: `503` while anything is
+warming, `200` after, with no login and nothing but those closed words in the body. It is
+optional: the Compose healthcheck, the updater and the runbook keep asking `/healthz`, whose status code
+doesn't depend on it. A task that fails is tried again a few times; if it still fails it is listed in `failed` (and the
+server logs why) and no longer holds `ready` back, so a failed task never keeps the install out of service. Read
+`failed` in the same replies and the log when it is not empty.
+
 Compose reads settings for itself from a `.env` file next to `compose.yaml`. Name the
 version you run there; it tags the image and is what `/healthz` reports:
 
@@ -1394,7 +1405,7 @@ activity in that workspace ([api.md](api.md#agent-activity)): the turns and toke
 each tool was called, how many calls a policy rule refused, and whether the member's routines are on or paused.
 It is counts and names of tools and rules only, never a conversation's title, prompt or reply, a tool's
 arguments, a document, or a conversation's id, and a member's own conversations stay readable by that
-member alone. The web app tells every member this itself, in their own Settings → AI and voice. The view reads figures the server already keeps for accounting, kept 400 days and removed with the
+member alone. Each time an admin opens this view, the workspace's [audit log](audit.md) records that they did, and for how many days, never at whom. The web app tells every member this itself, in their own Settings → AI and voice. The view reads figures the server already keeps for accounting, kept 400 days and removed with the
 account. Tell your members this in your own privacy notice: it is monitoring of a person's work, which some
 countries and works councils regulate.
 
@@ -1850,13 +1861,17 @@ docker compose run --rm -T backup-schedule -now   # one backup now, recorded lik
 - **The marker.** The schedule keeps how it went in the data volume, in
   `backup-schedule/status.json`: the last success, the last error, the night's failures, the
   next backup and when a success is due. Retries go by it, so a restart neither forgets a
-  failed night nor retries it sooner. A backup leaves it out.
+  failed night nor retries it sooner. A backup leaves it out. It also keeps how long the last
+  success took and how much it read and added (`last_duration_seconds`, `last_bytes`,
+  `last_added_bytes`, from restic's summary), so the length of your backup window is a number you
+  can read; a figure restic didn't report, or a status written before they were kept, shows as unknown, and a failed
+  attempt keeps the last success's.
 - **When the backup host is down**, restic would retry for many minutes. The schedule first
   checks that the repository answers (`restic cat config`, two minutes at most), and only
   then starts the backup, so an outage writes nothing to the server's disk. What a backup
   that was killed left in the data volume (its databases' copies, in `.backup-*`) is
   removed after the failure, and by the next backup.
-- **Seeing it.** Admins see the last successful backup, the last error and the next backup
+- **Seeing it.** Admins see the last successful backup with its duration and size, the last error and the next backup
   in **Server admin → Updates and backups**. Monitoring asks `https://<domain>/healthz/backup`: `200` while
   backups are on time, `503` once a night is missed (no success by an hour after its last
   retry was due) or when no schedule runs ([api.md](api.md#backups)). It says when, never
@@ -2706,7 +2721,8 @@ images' `digests`, and `last_change`, the last run that changed or tried to chan
 Each run's one-line summary is in the journal: `journalctl -u taskto-update`. The unit fails
 (and `systemctl status taskto-update` shows it) when a run failed, rolled back, stopped, or is
 blocked. Admins don't see it in the web app yet; the server doesn't read the host's files.
-Point monitoring at `/healthz`, which reports the version, and at the unit.
+Point monitoring at `/healthz`, which reports the version, and at the unit. `/healthz/ready` is for a proxy that
+should wait for the start-up work to finish; the updater doesn't use it.
 
 **By hand.** `taskto-update --to` is the same steps for a version you choose. To go back to an
 older version yourself, follow [Upgrade and rollback](#upgrade-and-rollback) with the backup

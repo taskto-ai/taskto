@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/readiness"
 )
 
 var by = knowledge.Author{Name: "Owner", Email: "owner@example.com"}
@@ -1067,5 +1068,82 @@ func TestWriteCancelledAfterItsLastStatementIsRolledBack(t *testing.T) {
 	var n int
 	if err := e.idx.db.QueryRow(`SELECT count(*) FROM workspaces WHERE name = 'Late'`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("workspaces = %d, %v; want the write rolled back", n, err)
+	}
+}
+
+func TestStartupReportsOnceWhenTheFirstPassEnds(t *testing.T) {
+	w := newWorld(t)
+	results := make(chan error, 4)
+	w.e.idx.startup = func(err error) { results <- err }
+	stop := w.e.idx.Start(ctx)
+	defer stop()
+	select {
+	case err := <-results:
+		if err != nil {
+			t.Fatalf("the first pass reported %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the first pass never reported")
+	}
+	must[knowledge.Result](t)(w.e.kb.Put(ctx, w.team, "later.md", []byte("later"), "", by, ""))
+	select {
+	case err := <-results:
+		t.Fatalf("a later sync reported again: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+func noSleep(slept *[]time.Duration) func(context.Context, time.Duration) error {
+	return func(_ context.Context, d time.Duration) error {
+		*slept = append(*slept, d)
+		return nil
+	}
+}
+
+func TestStartupRetriesAFailedFirstPassThenReportsTheFailure(t *testing.T) {
+	w := newWorld(t)
+	results := make(chan error, 4)
+	var slept []time.Duration
+	w.e.idx.startup = func(err error) { results <- err }
+	w.e.idx.retry = readiness.Retry{Attempts: 3, Backoff: time.Second, Sleep: noSleep(&slept)}
+	if err := w.e.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stop := w.e.idx.Start(ctx)
+	defer stop()
+	select {
+	case err := <-results:
+		if err == nil {
+			t.Fatal("a first pass over a closed database reported success")
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the first pass never reported")
+	}
+	if len(slept) != 2 || slept[0] != time.Second || slept[1] != 2*time.Second {
+		t.Fatalf("waits between attempts = %v, want 1s then 2s", slept)
+	}
+}
+
+func TestASpaceRemovedBetweenTheListingAndItsSyncCountsAsDone(t *testing.T) {
+	w := newWorld(t)
+	gone := w.generationOf(w.createShared("Gone"))
+	w.put(w.owner, w.team, "a.md", "a kumquat")
+	w.put(w.owner, gone, "b.md", "another kumquat")
+	removed := false
+	w.e.idx.onBatch = func(int, int) {
+		if removed {
+			return
+		}
+		removed = true
+		if err := w.e.idx.Knowledge().RemoveSpace(gone); err != nil {
+			t.Error(err)
+		}
+		w.exec(`DELETE FROM spaces WHERE id = ?`, gone.ID)
+	}
+	if err := w.e.idx.syncAll(ctx); err != nil {
+		t.Fatalf("a first pass with a space removed in the middle: %v", err)
+	}
+	if !removed {
+		t.Fatal("fixture: no sync ran")
 	}
 }

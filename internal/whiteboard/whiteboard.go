@@ -550,13 +550,13 @@ func (s *Service) Close(ctx context.Context) {
 	}
 }
 
-func (s *Service) Recover(ctx context.Context) {
+func (s *Service) Recover(ctx context.Context) error {
 	rows, err := s.db.QueryContext(ctx, `SELECT w.space_id, s.workspace_id, w.generation, w.path
 		FROM whiteboards w JOIN spaces s ON s.id = w.space_id AND s.generation = w.generation
 		WHERE w.seq > w.committed_seq AND s.archived_at IS NULL ORDER BY w.id`)
 	if err != nil {
 		slog.Error("whiteboard: finding boards with unsaved changes at start", "err", err)
-		return
+		return err
 	}
 	type unsaved struct {
 		sp   access.Space
@@ -568,14 +568,14 @@ func (s *Service) Recover(ctx context.Context) {
 		if err := rows.Scan(&u.sp.ID, &u.sp.WorkspaceID, &u.sp.Generation, &u.path); err != nil {
 			_ = rows.Close()
 			slog.Error("whiteboard: finding boards with unsaved changes at start", "err", err)
-			return
+			return err
 		}
 		u.sp.Access = access.Read
 		due = append(due, u)
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		slog.Error("whiteboard: finding boards with unsaved changes at start", "err", err)
-		return
+		return err
 	}
 	for _, u := range due {
 		b, err := s.board(ctx, u.sp, u.path)
@@ -585,6 +585,7 @@ func (s *Service) Recover(ctx context.Context) {
 		}
 		s.flush(ctx, b)
 	}
+	return nil
 }
 
 func (s *Service) stillThere(ctx context.Context, b *board) error {

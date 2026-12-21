@@ -4,7 +4,7 @@ import {
   type AgentActivityApprovalCount,
   type AgentActivityDay,
   type AgentActivityMember,
-  agentActivityPath,
+  agentActivityViewPath,
   api,
 } from '../api'
 import { useClock } from '../clock'
@@ -82,7 +82,7 @@ export function AgentActivityTab({ workspace }: { workspace: number }) {
   const [range, setRange] = useState<(typeof RANGES)[number]>(30)
   const report = useLoad(() => {
     const from = new Date(clock.now() - (range - 1) * DAY).toISOString().slice(0, 10)
-    return api<AgentActivity>(`${agentActivityPath(workspace)}?from=${from}`)
+    return api<AgentActivity>(agentActivityViewPath(workspace), { method: 'POST', body: { from } })
   }, [workspace, range])
   const data = report.error ? undefined : report.data
   return (
