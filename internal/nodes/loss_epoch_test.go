@@ -180,7 +180,7 @@ func TestALossOfAnotherPersonOrComputerLeavesAPublishedTunnelAlone(t *testing.T)
 }
 
 func TestAStaleConnectNeverEvictsTheTunnelItWouldReplace(t *testing.T) {
-	e := newTunnelEnv(t)
+	e := newTunnelEnv(t, envOptions{tweak: func(s *Service) { s.poll = time.Hour; s.health = time.Minute }})
 	var broken atomic.Bool
 	old := e.upHealthy(1, e.node.NodeID, e.node.Credential, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if broken.Load() {
@@ -204,7 +204,7 @@ func TestAStaleConnectNeverEvictsTheTunnelItWouldReplace(t *testing.T) {
 }
 
 func TestAConnectThatReadTheLossCountsBeforeALossIsToldNotFoundBeforeItIsToldTheComputerIsBusy(t *testing.T) {
-	e := newTunnelEnv(t)
+	e := newTunnelEnv(t, envOptions{tweak: func(s *Service) { s.poll = time.Hour; s.health = time.Minute }})
 	live := e.upHealthy(1, e.node.NodeID, e.node.Credential, healthy())
 	p := e.pauseAt("authenticated")
 	got := e.postAsync(e.node.Credential)
@@ -358,7 +358,7 @@ func TestAConnectAnsweredAfterTheLossHookHasRunIsRefused(t *testing.T) {
 }
 
 func TestALossIsSeenAtOnceByEveryReaderOfTheTunnelAndCachedClients(t *testing.T) {
-	e := newTunnelEnv(t)
+	e := newTunnelEnv(t, envOptions{tweak: func(s *Service) { s.poll = time.Hour; s.health = time.Minute }})
 	var asked atomic.Int64
 	n := e.upHealthy(1, e.node.NodeID, e.node.Credential, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked.Add(1)

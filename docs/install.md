@@ -1532,6 +1532,10 @@ statement and [the API](api.md#legal-holds) the routes; this is the short form.
   account's grace period. A shared space can be given a shorter window for its deleted records
   ([API](api.md#space-retention)); the deleted-record cleanup applies the shorter of the two. Workspace admins set it
   in Settings → Shared spaces → Manage → Deleted records, which previews the count first and asks for their password.
+  A workspace can likewise keep its audit events for fewer days than the server does, never fewer than 30
+  ([API](api.md#audit-retention)): admins set it in Settings → Audit log → Retention, which previews the count first and
+  asks for their password, says that changes to the setting and legal hold events follow the server's value only, and
+  says that a legal hold on a range of the log wins.
 - **Documents have no retention window.** Nothing removes a document or its history on a schedule. An admin's removal
   of old versions does, and a legal hold refuses it.
 - **A legal hold stops the server's own deletion of what it covers.** A workspace admin places it on a shared space or
