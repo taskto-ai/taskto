@@ -1486,6 +1486,38 @@ export type AuditRetentionPreview = Gen.AuditRetentionPreview
 export type AuditRetentionReceipt = Gen.AuditretentionReceipt
 export const auditRetentionPath = (workspace: number) => `${ws(workspace)}/audit-retention`
 
+export type StarterPackLocale = 'en' | 'pt-BR'
+export type StarterPackList = Gen.StarterPackList
+export type StarterPackSummary = Gen.StarterpacksPackSummary
+export type StarterPackListedItem = Gen.StarterpacksListedItem
+export type StarterPackPlan = Gen.StarterPackPlan
+export type StarterPackItem = Gen.StarterpacksItem
+export type StarterPackResult = Gen.StarterPackResult
+export type StarterPackItemResult = Gen.StarterpacksItemResult
+
+export const starterPacksPath = (workspace: number) => `${ws(workspace)}/starter-packs`
+
+export const listStarterPacks = (workspace: number, locale: StarterPackLocale) =>
+  api<StarterPackList>(`${starterPacksPath(workspace)}?locale=${encodeURIComponent(locale)}`)
+
+export const previewStarterPack = (workspace: number, pack: string, locale: StarterPackLocale, selected: string[]) =>
+  api<StarterPackPlan>(`${starterPacksPath(workspace)}/${encodeURIComponent(pack)}/preview`, {
+    method: 'POST',
+    body: { locale, selected },
+  })
+
+export const applyStarterPack = (
+  workspace: number,
+  pack: string,
+  locale: StarterPackLocale,
+  selected: string[],
+  digest: string,
+) =>
+  api<StarterPackResult>(`${starterPacksPath(workspace)}/${encodeURIComponent(pack)}/apply`, {
+    method: 'POST',
+    body: { locale, selected, digest },
+  })
+
 export type CapacityState = 'measured' | 'stale' | 'unavailable' | 'not_measured'
 export type CapacityFigure = {
   state: CapacityState
