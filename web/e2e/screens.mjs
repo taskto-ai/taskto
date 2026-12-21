@@ -719,6 +719,20 @@ export const SCREENS = [
                 total_millis: 1200000,
                 latency_millis: latency([0, 0, 0, 200, 800, 1500, 1000, 400, 100]),
               },
+              {
+                route: 'csrf',
+                requests: 12,
+                classes: { informational: 0, success: 0, redirect: 0, client_error: 12, server_error: 0 },
+                total_millis: 24,
+                latency_millis: latency([12]),
+              },
+              {
+                route: 'unmatched',
+                requests: 30,
+                classes: { informational: 0, success: 0, redirect: 0, client_error: 30, server_error: 0 },
+                total_millis: 60,
+                latency_millis: latency([30]),
+              },
             ],
             sqlite: { busy_returns: 2 },
             gauges: {
