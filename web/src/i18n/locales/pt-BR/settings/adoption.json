@@ -3,6 +3,11 @@
     "adoption": {
       "help": "Quantas pessoas usam o agente e o que elas criam, em números que não identificam ninguém.",
       "refresh": "Atualizar",
+      "export": {
+        "json": "Baixar JSON",
+        "csv": "Baixar CSV",
+        "help": "O arquivo traz os números desta página para este período, com a mesma regra de “menos de”, e nenhum nome além dos dos grupos exibidos. Cada download fica registrado no registro de auditoria."
+      },
       "never": "Esta página nunca mostra nomes, conversas, instruções ou respostas, e não tem número de uma pessoa só.",
       "fewer": "Menos de {n}",
       "unreported": "Não informado",

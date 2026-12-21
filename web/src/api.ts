@@ -1736,6 +1736,8 @@ export type AdoptionReport = {
   groups: AdoptionOverviewGroup[]
 }
 export const adoptionReportPath = (workspace: number) => `${ws(workspace)}/adoption/report`
+export const adoptionExportPath = (workspace: number) => `${ws(workspace)}/adoption/report/export`
+export type AdoptionExportFormat = 'json' | 'csv'
 export type UploadScanMode = 'off' | 'warn' | 'block'
 export type UploadScanSetting = { mode: UploadScanMode; kinds: string[] | null }
 export type SecretFinding = { kind: string; line: number }

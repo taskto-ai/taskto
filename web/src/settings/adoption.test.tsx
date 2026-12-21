@@ -431,3 +431,74 @@ test('a member is sent away from the adoption page and nothing about it is reque
   expect(screen.queryByRole('link', { name: 'Adoption' })).toBeNull()
   expect(calls.filter((c) => c.path.includes('adoption'))).toEqual([])
 })
+
+function stubDownload() {
+  const create = vi.fn(() => 'blob:adoption-test')
+  const revoke = vi.fn()
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = create
+      static revokeObjectURL = revoke
+    },
+  )
+  const names: string[] = []
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    names.push(this.download)
+  })
+  return { create, names, click }
+}
+
+const exportRoute = (disposition: string) => ({
+  'POST /api/workspaces/1/adoption/report/export': { body: report, headers: { 'Content-Disposition': disposition } },
+})
+
+test('Download CSV asks for the shown period and saves the file under the server’s name', async () => {
+  const download = stubDownload()
+  const calls = fake({
+    ...route(),
+    ...exportRoute('attachment; filename=adoption-report-2026-11-22_2026-12-21.csv'),
+  })
+  open()
+  await screen.findByText('Members', { selector: 'dt' })
+  fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }))
+  await waitFor(() => expect(download.names).toEqual(['adoption-report-2026-11-22_2026-12-21.csv']))
+  expect(calls.map((c) => c.path)).toEqual([
+    '/api/workspaces/1/adoption/report',
+    '/api/workspaces/1/adoption/report/export',
+  ])
+  expect(calls[1].body).toEqual({ format: 'csv' })
+  expect(download.create).toHaveBeenCalledTimes(1)
+  expect(screen.getByText(/Each download is recorded in the audit log/)).toBeTruthy()
+})
+
+test('Download JSON after the 90-day choice asks for the same days the page shows', async () => {
+  const download = stubDownload()
+  const calls = fake({ ...route(), ...exportRoute('attachment; filename=adoption-report-2026-09-23_2026-12-21.json') })
+  open()
+  await screen.findByText('Members', { selector: 'dt' })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Period' }), { target: { value: '90' } })
+  await waitFor(() => expect(calls.length).toBe(2))
+  await screen.findByText('Members', { selector: 'dt' })
+  fireEvent.click(screen.getByRole('button', { name: 'Download JSON' }))
+  await waitFor(() => expect(download.names).toEqual(['adoption-report-2026-09-23_2026-12-21.json']))
+  expect(calls[2].path).toBe('/api/workspaces/1/adoption/report/export')
+  expect(calls[2].body).toEqual({ from: '2026-09-23', format: 'json' })
+})
+
+test('a refused download says why and saves nothing', async () => {
+  const download = stubDownload()
+  fake({
+    ...route(),
+    'POST /api/workspaces/1/adoption/report/export': {
+      status: 403,
+      body: { error: 'only a workspace admin can do this', code: 'admin_only' },
+    },
+  })
+  open()
+  await screen.findByText('Members', { selector: 'dt' })
+  fireEvent.click(screen.getByRole('button', { name: 'Download CSV' }))
+  expect(await screen.findByText('Only a workspace admin can do this.')).toBeTruthy()
+  expect(download.create).not.toHaveBeenCalled()
+  expect(download.names).toEqual([])
+})

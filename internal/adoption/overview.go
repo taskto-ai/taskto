@@ -81,6 +81,10 @@ func (s *Service) readOverview(ctx context.Context, workspace, actor int64, from
 		return Overview{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	return overviewIn(ctx, tx, workspace, actor, from, to)
+}
+
+func overviewIn(ctx context.Context, tx *sql.Tx, workspace, actor int64, from, to string) (Overview, error) {
 	if err := stillAdmin(ctx, tx, workspace, actor); err != nil {
 		return Overview{}, err
 	}
@@ -119,13 +123,9 @@ func join(usage Report, made MadeReport) (Overview, error) {
 }
 
 func (s *Service) recordView(ctx context.Context, workspace, actor int64, from, to string) error {
-	start, err := time.Parse(dayFormat, from)
+	days, err := rangeDays(from, to)
 	if err != nil {
-		return ErrRange
-	}
-	end, err := time.Parse(dayFormat, to)
-	if err != nil {
-		return ErrRange
+		return err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -135,7 +135,6 @@ func (s *Service) recordView(ctx context.Context, workspace, actor int64, from, 
 	if err := stillAdmin(ctx, tx, workspace, actor); err != nil {
 		return err
 	}
-	days := int64(end.Sub(start)/(24*time.Hour)) + 1
 	if err := audit.Record(ctx, tx, audit.Event{
 		Workspace: workspace, Actor: actor, Action: audit.AdoptionReportViewed, TargetType: audit.TargetWorkspace, Target: workspace,
 		Details: audit.Details{"days": days},

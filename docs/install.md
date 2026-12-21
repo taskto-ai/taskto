@@ -1415,8 +1415,9 @@ conversations, apps and cards were created and by whom or how. A smaller group, 
 isolate a few people, is shown as "fewer than" and never as a number or a zero. The threshold keeps a report that is
 shared beyond the admin from naming anyone; it does not stop an admin who also reads each group's members and each
 member's activity by name from combining them ([adoption](adoption.md#who-sees-it) says so). Each opening of the report is recorded as
-`adoption_report_viewed`, with the number of days and nothing else. Nothing in the report leaves the server, and
-there is no export.
+`adoption_report_viewed`, with the number of days and nothing else. Nothing in the report is sent anywhere by
+the server. An admin can download the same figures as a JSON or CSV file for the period on the page, with the same
+"fewer than" rule, and each download is recorded as `adoption_report_exported`, with the format and the number of days.
 
 The web app tells every member all of this itself, in their own Settings → AI and voice. Both views read figures the
 server already keeps for accounting, kept 400 days and removed with the account.
