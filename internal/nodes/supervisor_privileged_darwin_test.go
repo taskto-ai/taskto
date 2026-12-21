@@ -205,7 +205,10 @@ func TestPrivilegedTheNodeInThePersonsSessionIsBoundToTheInstalledProgramAndNoth
 		if _, err := runLaunchctl("bootstrap", s.job.domain, other); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := runLaunchctl("kickstart", "-k", s.job.target); err != nil {
+		if err := retryKickstart(func() error {
+			_, err := runLaunchctl("kickstart", "-k", s.job.target)
+			return err
+		}); err != nil {
 			t.Fatal(err)
 		}
 		state := waitRunning(t, s)
