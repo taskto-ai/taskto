@@ -114,6 +114,8 @@ type Service struct {
 
 	sched           *schedule.Service
 	childAccess     *access.Checker
+	childLook       time.Duration
+	childSettle     time.Duration
 	childCapability func(int64, int64, int64) string
 	policy          agentpolicy.Gate
 	budget          budgets.Gate

@@ -130,6 +130,7 @@ func (f *childEnv) enable() {
 	if err := f.svc.EnableChildren(f.t.Context(), sch, spaces); err != nil {
 		f.t.Fatal(err)
 	}
+	f.svc.childSettle = 0
 }
 
 func (f *childEnv) exec(query string, args ...any) {

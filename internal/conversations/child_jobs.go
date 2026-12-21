@@ -12,13 +12,19 @@ import (
 	"taskto.ai/taskto/internal/schedule"
 )
 
-const childrenKind schedule.Kind = "conversation.children"
+const (
+	childrenKind schedule.Kind = "conversation.children"
+	childLook                  = 250 * time.Millisecond
+	childSettle                = 3 * time.Second
+	childRetry                 = 5 * time.Second
+)
 
 func (s *Service) EnableChildren(ctx context.Context, sch *schedule.Service, spaces *access.Checker) error {
 	if err := sch.RegisterServer(childrenKind, s.runChildren); err != nil {
 		return err
 	}
 	s.sched, s.childAccess = sch, spaces
+	s.childLook, s.childSettle = childLook, childSettle
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -49,7 +55,10 @@ func childrenKey(workspace int64) string { return strconv.FormatInt(workspace, 1
 func (s *Service) armChildren(ctx context.Context, tx *sql.Tx, user, ws int64) error {
 	key := childrenKey(ws)
 	old, err := s.sched.Find(ctx, tx, user, childrenKind, key)
-	if err == nil && (old.State == schedule.StatePending || old.State == schedule.StateRunning) {
+	if err == nil && old.State == schedule.StateRunning {
+		return nil
+	}
+	if err == nil && old.State == schedule.StatePending && !old.RunAt.After(s.sched.Now()) {
 		return nil
 	}
 	if err != nil && !errors.Is(err, schedule.ErrNotFound) {
@@ -59,9 +68,76 @@ func (s *Service) armChildren(ctx context.Context, tx *sql.Tx, user, ws int64) e
 	return err
 }
 
+func (s *Service) childProgress(ctx context.Context, j schedule.Job) (fingerprint string, busy bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT
+	coalesce((SELECT group_concat(id||':'||state||':'||round||':'||waiting||':'||(question<>''), ',') FROM (SELECT id,state,round,waiting,question FROM conversation_children
+			WHERE owner_id=?1 AND workspace_id=?2 AND (`+childOpen+` OR delegation IN (SELECT id FROM conversation_delegations WHERE joined=0)) ORDER BY id)), '')
+	||'|'||coalesce((SELECT group_concat(id||':'||closed, ',') FROM (SELECT d.id,d.closed FROM conversation_delegations d JOIN conversations c ON c.id=d.parent_id
+			WHERE c.owner_id=?1 AND c.workspace_id=?2 AND d.joined=0 ORDER BY d.id)), ''),
+	EXISTS(SELECT 1 FROM conversation_children WHERE owner_id=?1 AND workspace_id=?2 AND waiting=0 AND `+childOpen+`)
+		OR EXISTS(SELECT 1 FROM conversation_child_aborts WHERE owner_id=?1 AND workspace_id=?2)`, j.UserID, j.WorkspaceID).Scan(&fingerprint, &busy)
+	return fingerprint, busy, err
+}
+
+func (s *Service) lookAgain(ctx context.Context, j schedule.Job, last *string, moved *time.Time) (bool, error) {
+	if s.childSettle <= 0 {
+		return false, nil
+	}
+	fingerprint, busy, err := s.childProgress(ctx, j)
+	if err != nil {
+		return false, err
+	}
+	changed := fingerprint != *last
+	if changed {
+		*last, *moved = fingerprint, time.Now()
+	}
+	if !busy && !changed || time.Since(*moved) >= s.childSettle {
+		return false, nil
+	}
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < 10*time.Second {
+		return false, nil
+	}
+	timer := time.NewTimer(s.childLook)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false, nil
+	case <-timer.C:
+		return true, nil
+	}
+}
+
 func (s *Service) runChildren(ctx context.Context, j schedule.Job) error {
+	last, moved := "", time.Now()
+	for {
+		if err := s.passChildren(ctx, j); err != nil || ctx.Err() != nil {
+			return dropLost(err)
+		}
+		again, err := s.lookAgain(ctx, j, &last, &moved)
+		if err != nil {
+			return err
+		}
+		if !again {
+			break
+		}
+	}
+	return dropLost(s.underClaim(ctx, j, func(tx *sql.Tx) error {
+		var more bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (`+pendingChildren+`) WHERE owner_id = ? AND workspace_id = ?)`, j.UserID, j.WorkspaceID).Scan(&more); err != nil {
+			return err
+		}
+		if !more {
+			return s.cancelJob(ctx, tx, j)
+		}
+		j.RunAt = s.sched.Now().Add(childRetry)
+		_, err := s.sched.Reschedule(ctx, tx, j)
+		return err
+	}))
+}
+
+func (s *Service) passChildren(ctx context.Context, j schedule.Job) error {
 	if err := s.cleanupChildren(ctx, j); err != nil {
-		return dropLost(err)
+		return err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id FROM conversation_children WHERE owner_id = ? AND workspace_id = ? AND `+childOpen+`
 		ORDER BY failures, state = 'queued', id`, j.UserID, j.WorkspaceID)
@@ -85,24 +161,10 @@ func (s *Service) runChildren(ctx context.Context, j schedule.Job) error {
 			break
 		}
 		if err := s.stepChild(ctx, j, id); errors.Is(err, schedule.ErrClaimLost) || ctx.Err() != nil {
-			return dropLost(err)
-		}
-	}
-	if err := s.finishDelegations(ctx, j); err != nil {
-		return dropLost(err)
-	}
-	return dropLost(s.underClaim(ctx, j, func(tx *sql.Tx) error {
-		var more bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (`+pendingChildren+`) WHERE owner_id = ? AND workspace_id = ?)`, j.UserID, j.WorkspaceID).Scan(&more); err != nil {
 			return err
 		}
-		if !more {
-			return s.cancelJob(ctx, tx, j)
-		}
-		j.RunAt = s.sched.Now().Add(5 * time.Second)
-		_, err := s.sched.Reschedule(ctx, tx, j)
-		return err
-	}))
+	}
+	return s.finishDelegations(ctx, j)
 }
 
 type childRun struct {
