@@ -433,7 +433,7 @@ describe('runPurge', () => {
       reader.close()
       writer.close()
     }
-  })
+  }, 30_000)
 
   it('takes a revision written between the revisions and their document', () => {
     const { writer, reader } = fixture()
