@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# A stand-in for `docker`, for restore_drill_test.go: it records every call in $FAKE_DIR/calls (one
+# line each) and keeps the containers and volumes it was asked to make in $FAKE_DIR/containers and
+# $FAKE_DIR/volumes, so the test can tell what is left. Files in $FAKE_DIR steer it:
+#   fail            extended regular expressions: a call whose line matches one of them fails
+#   snapshots       what `compose run backup snapshots` prints (default: one snapshot an hour old is
+#                   the test's to write; without the file the repository answers [])
+#   dump-empty      the dump prints nothing
+#   restore-fail    the restore fails before any verification line; verify-fail: after them
+#   unhealthy       the restored server never becomes healthy
+#   needed          what /api/setup says of "needed" (default false)
+#   size            what the size container prints (default 4096)
+#   rm-stuck        extended regular expressions: a container whose name matches one stays after `rm -f`
+#   labelled        containers that carry the drill's label (those the fake made, and any the test
+#                   put there); vlabelled: the same for volumes
+#   restore-stdin   the number of bytes the restore container read on its standard input
+set -u
+d=$FAKE_DIR
+LABEL=ai.taskto.restore-drill
+echo "$*" >>"$d/calls"
+line="$*"
+if [ -s "$d/fail" ] && grep -qE -f "$d/fail" <<<"$line"; then
+	echo "fake docker: $line fails" >&2
+	exit 1
+fi
+touch "$d/containers" "$d/volumes" "$d/labelled" "$d/vlabelled"
+
+has() { grep -qxF -- "$1" "$2"; }
+drop() {
+	grep -vxF -- "$1" "$2" >"$2.new" || true
+	cat "$2.new" >"$2"
+	rm -f "$2.new"
+}
+argafter() {
+	local want=$1 prev=""
+	shift
+	for a in "$@"; do
+		[ "$prev" != "$want" ] || {
+			echo "$a"
+			return
+		}
+		prev=$a
+	done
+}
+labelled() {
+	local prev=""
+	for a in "$@"; do
+		[ "$prev" != --label ] || [[ $a != "$LABEL="* ]] || return 0
+		prev=$a
+	done
+	return 1
+}
+
+case "$1" in
+compose)
+	case "$line" in
+	*" snapshots "*)
+		if [ -s "$d/snapshots" ]; then cat "$d/snapshots"; else echo '[]'; fi
+		;;
+	*" dump "*)
+		[ -e "$d/dump-empty" ] || printf 'ARCHIVE-OF-THE-LATEST-SNAPSHOT'
+		;;
+	esac
+	;;
+volume)
+	case "$2" in
+	create)
+		n=${*: -1}
+		echo "$n" >>"$d/volumes"
+		! labelled "$@" || echo "$n" >>"$d/vlabelled"
+		echo "$n"
+		;;
+	rm) drop "${*: -1}" "$d/volumes" ;;
+	inspect) has "${*: -1}" "$d/volumes" || exit 1 ;;
+	ls) grep -xF -f "$d/vlabelled" "$d/volumes" || true ;;
+	esac
+	;;
+container)
+	[ "$2" != inspect ] || has "${*: -1}" "$d/containers" || exit 1
+	;;
+rm)
+	n=${*: -1}
+	if [ -s "$d/rm-stuck" ] && grep -qE -f "$d/rm-stuck" <<<"$n"; then exit 0; fi
+	drop "$n" "$d/containers"
+	drop "$n" "$d/labelled"
+	;;
+ps)
+	grep -xF -f "$d/labelled" "$d/containers" || true
+	;;
+logs) echo "server log line" ;;
+inspect)
+	has "${*: -1}" "$d/containers" || exit 1
+	if [ -e "$d/unhealthy" ]; then
+		echo starting
+	else
+		n=$(cat "$d/health-polls" 2>/dev/null || echo 0)
+		echo $((n + 1)) >"$d/health-polls"
+		if [ "$n" -ge 1 ]; then echo healthy; else echo starting; fi
+	fi
+	;;
+exec)
+	case "$line" in
+	*"/healthz"*) echo '{"status":"ok"}' ;;
+	*"/api/setup"*) echo "{\"needed\":$(cat "$d/needed" 2>/dev/null || echo false)}" ;;
+	esac
+	;;
+run)
+	name=$(argafter --name "$@")
+	case "$line" in
+	*" restore -verify "*)
+		wc -c | tr -d ' ' >"$d/restore-stdin"
+		sleep 0.1
+		if [ -e "$d/restore-fail" ]; then
+			echo "taskto restore: the archive is damaged" >&2
+			exit 1
+		fi
+		{
+			echo "taskto restore: verify extract: pass (2 ms)"
+			echo "taskto restore: verify integrity: pass (3 ms)"
+			if [ -e "$d/verify-fail" ]; then
+				echo "taskto restore: verify row_counts: fail (1 ms)"
+				printf '{\n  "format": 1,\n  "ok": false,\n  "total_ms": 6,\n  "steps": []\n}\n'
+				exit 1
+			fi
+			printf '{\n  "format": 1,\n  "ok": true,\n  "total_ms": 5,\n  "steps": []\n}\n'
+			echo "taskto restore: restored the backup of 2026-12-20 03:00:00 UTC (version dev) into /data"
+		} >&2
+		;;
+	*"--entrypoint"*)
+		cat "$d/size" 2>/dev/null || echo 4096
+		;;
+	*" -d "*)
+		echo "$name" >>"$d/containers"
+		! labelled "$@" || echo "$name" >>"$d/labelled"
+		echo "id-$name"
+		;;
+	esac
+	;;
+esac
+exit 0

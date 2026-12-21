@@ -1,0 +1,15 @@
+# Installed by deploy/INSTALL.md (step 17, "The restore drill"), and optional: the runbook installs
+# it and leaves it off; docs/install.md says how to turn it on. Once a month, at night, with a delay
+# of up to an hour so a fleet doesn't restore at once. The server calls a drill report old once it is
+# 45 days old (docs/restore-drill-report.md): a timer that stops shows as old there.
+[Unit]
+Description=taskto.ai: run the restore drill once a month
+
+[Timer]
+OnCalendar=*-*-01 03:30:00
+RandomizedDelaySec=1h
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

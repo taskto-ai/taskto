@@ -9,8 +9,9 @@ page is the format of that file and the rules both sides keep. The runbook is
 [capacity-report.md](capacity-report.md).
 
 The report is optional. A host without a drill, or one whose file is old or damaged, shows "no drill
-recorded" or the state of the file, and nothing else changes. The producer (the host's drill script)
-is not part of this version yet: until it is, nothing writes the file and the panel says so.
+recorded" or the state of the file, and nothing else changes. The producer is the host's drill script,
+`deploy/taskto-restore-drill.sh` (installed as `/usr/local/sbin/taskto-restore-drill`, with
+`taskto-restore-drill.service` and an optional monthly `taskto-restore-drill.timer`).
 
 ## The two sides
 
@@ -50,7 +51,12 @@ version, a time and one result code from a closed list.
 | `healthy_ms` | integer, optional | Time until the restored server was healthy. |
 | `bytes` | integer, optional | The restored data's size. |
 
-A step the drill did not reach is left out, never zero. A `passed` drill has every optional field:
+A step the drill did not reach is left out, never zero. The script fetches the snapshot into a file of
+its own first, so `fetch_ms` is the repository read alone, `restore_ms` the restore without its
+verification, and `verify_ms` the verification's own total; `healthy_ms` runs from starting the restored
+server to its answer about the owner, and `bytes` is the size of the regular files restored. A
+repository whose snapshots can't be listed, or a snapshot that can't be fetched, is `restore_failed`;
+only a repository that answers with no snapshot is `no_snapshot`. A `passed` drill has every optional field:
 a pass without one is invalid. The total duration the server shows is the sum of the four
 durations that are there.
 
