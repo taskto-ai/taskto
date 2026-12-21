@@ -778,7 +778,12 @@ test('requesting and cancelling a workspace deletion update the switcher and the
   }
   let suspended = false
   const created = '2026-12-10T12:00:00.000Z'
-  const pending = { state: 'requested', purge_after: '2027-01-19T09:00:00.000Z' }
+  const pending = {
+    state: 'requested',
+    purge_after: '2027-01-19T09:00:00.000Z',
+    purge_blocked: null,
+    purge_checked_at: null,
+  }
   const record = {
     id: 9,
     workspace_id: 2,

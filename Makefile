@@ -1,6 +1,8 @@
-.PHONY: check lint fmt build load dev-server dev-web install agent-it dictation-e2e browser-handover-e2e web-e2e screens
+.PHONY: check lint fmt bench build load dev-server dev-web install agent-it dictation-e2e browser-handover-e2e web-e2e screens
 
 PNPM ?= pnpm
+BENCH_ARGS ?= -run '^$$' -bench . -benchmem
+BENCH_PACKAGES ?= ./...
 # golangci-lint is pinned in tools/go.mod, apart from the app's dependencies.
 GOLANGCI_LINT = go tool -modfile=tools/go.mod golangci-lint
 
@@ -28,6 +30,16 @@ lint:
 fmt:
 	$(GOLANGCI_LINT) fmt ./...
 	$(PNPM) run format
+
+# Every Go benchmark (docs/benchmarks.md), after the hardware block that names the machine.
+# BENCH_ARGS replaces the flags and BENCH_PACKAGES the packages, for example
+# `make bench BENCH_ARGS='-run ^$$ -bench WriteContention -benchtime=5x'`: write the dollar sign
+# doubled and the value in single quotes, since Make turns $$ into $ and a shell would turn it
+# into its process number inside double quotes. Never in the check target: only a run on named
+# hardware is a size.
+bench:
+	@.github/scripts/bench-env.sh
+	go test $(BENCH_ARGS) $(BENCH_PACKAGES)
 
 # Integration tests against the real agent sidecar (scripted model, fake OpenAI-compatible
 # server), the providers file the server feeds it, and the server binary running it.
