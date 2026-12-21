@@ -193,17 +193,26 @@ id from a sender whose number is its own index. The pacing is the webhook backlo
 delivers at least once does, a `429` waited out and the same delivery sent again, an unanswered post
 sent again up to 20 tries, and the same send deadline. 10,000 messages are 200 deliveries and take
 about half a minute to send; the drain is the message worker's. 10,000 is the scenario's size
-(`make load LOAD_ARGS="-inbound-messages 10000"`); a larger number is a manual run.
+(`make load LOAD_ARGS="-inbound-messages 10000"`); a larger number is a manual run. The first posts
+may meet the last `429`s of a webhook backlog that ran just before it from the same address, which
+the pacing waits out like any other.
 
 No HTTP read of the message queue exists, so the app's records are the count. Each is read back
-through the app's records query, 200 to a page, and its sender's number gives the message's index.
+through the app's records query, 200 to a page, and its sender's number gives the message's index;
+the query's `total` must equal the number of records read, or the run fails with
+`records_total_mismatch`.
 The tool polls the load route (`GET …/capacity/load`) every second, up to 30 minutes, until the
-`integration_messages` queue has nothing pending or running, then checks: every message was
+`integration_messages` queue has nothing pending or running (a sample that cannot be read is
+tried again, never taken for an empty queue, and `undrained` comes from the last sample that was
+read; with the route but no queue gauge the count of records stands in), then checks: every message was
 accepted (`not_accepted`, the requested messages minus those in a delivery answered `2xx`),
 every accepted message is one record (`missing`, `repeated`), no record is of a message that was
 neither accepted nor left unanswered (`unknown`), and the queue ended empty (`undrained`). A message
 that ended `failed` or `ignored` is a record that is not there, so it is `missing`. The replayed
-deliveries prove the other half: the second copy adds no row. Any of them fails the run with a
+deliveries prove the queue's own de-duplication on `(integration_id, provider_message_id)`: the
+second copy adds no row. They do not test the app writer's idempotency by message id, which
+a retry of a half-done message exercises and this scenario does not force. A drain that does not
+finish is `drain_timed_out`. Any of them fails the run with a
 non-zero exit code after the results are written. The load route's gauges give the queue's
 `queue_peak_pending`, `queue_peak_running`, `queue_peak_overdue` and the longest an overdue
 message waited (`lease_lag_max_seconds`, the queue's `oldest_due_seconds`), sampled every second
@@ -211,7 +220,20 @@ message waited (`lease_lag_max_seconds`, the queue's `oldest_due_seconds`), samp
 `busy_returns`, the SQLite busy returns counted between the start and the end of the scenario.
 The number of retries of a message is not readable without a queue read, so `retries` is always in
 `not_measured`; `lease_lag` and `busy_errors` are added when the route or its queue gauge is
-missing, and their figures are then not measurements.
+missing, and their figures are then not measurements. The queue gauge is the server's, not the
+scenario's: on a server that is kept (`-url`) other messages integrations of any workspace add to
+the drain and to the peaks.
+
+The app's records are also queued for the search index (`search_record_queue`). That index is
+filled by the same loop as the documents' (`syncLoop` runs a space's document sync and then the
+records' sync in one goroutine) and writes through the same lock, so 10,000 fresh records would
+make a search ladder that ran next measure its build and catch-up times against a busy index.
+The documents count and `pending` of `GET …/search/settings`, and so `index_surplus`, count
+documents only and would not show it. So after the drain the scenario polls the space's record
+search (`GET …/spaces/{space}/search/records?q=load&limit=1`) every second until its reply is not
+`incomplete`, which means the records' queue holds nothing for that space; a poll syncs a bounded
+number of records itself, so the wait includes work the poll starts. `index_after_drain_ms` is
+how long that took, and not finishing in the drain's 30 minutes is `records_index_timed_out`.
 
 When the scenario ends the tool removes the integration. An integration that an approved app uses
 cannot be removed (the approval keeps it), so the tool switches it off instead and says so
@@ -331,7 +353,9 @@ a reply that is not `200` is `removal_check_failed`. The failure codes are `leak
 `consent_endpoint_mismatch`, `semantic_setup_failed`, `semantic_teardown_failed`,
 `index_timed_out`, `fill_failed` and `setup_failed`; the run writes its results and exits
 non-zero. `index_surplus` of each rung is how many documents the index held beyond the ones the
-scenario wrote, counted when no writer runs (information, not a failure).
+scenario wrote, counted when no writer runs (information, not a failure). The count is of
+documents: the inbound message backlog's app records are indexed by the same loop, so that
+scenario waits for them to be indexed before it ends and the ladder starts with an idle index.
 
 The scenario runs after the documents mix, the webhook backlog, the inbound message backlog and chat and leaves its 100 spaces, its probe users and its
 corpus on the server, so on a server that is kept (`-url`) it is the last thing a run does; the
@@ -410,7 +434,9 @@ The file is JSON, `format` 1:
   `integration_removed`, `integration_disabled`, `posts_per_minute_cap` and a `failure` code
   (`no_public_url`, `integration_create_failed`, `integration_name_taken`,
   `integration_webhook_secret_reused`, `messages_setup_failed`, `send_timed_out`,
-  `messages_not_accepted`, `records_list_failed`, `drain_timed_out`) when it did not run to its end.
+  `messages_not_accepted`, `records_list_failed`, `records_total_mismatch`, `drain_timed_out`,
+  `records_index_timed_out`) when it did not run to its end; `index_after_drain_ms` is the wait for
+  the records' search index.
 - `server`: whether the tool started it, `start_failure` (a closed reason, only when it did not
   start), the peak resident memory in KiB it sampled every half
   second (only for a server it started), and the numeric fields of the operator's load route,

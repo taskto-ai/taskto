@@ -48,6 +48,12 @@ type fakeInbox struct {
 	removed       int
 	disabled      int
 	reads         int64
+	loadFailFirst int
+	loadCalls     int
+	countReads    int
+	totalOff      int
+	notIndexed    int
+	searches      int
 }
 
 func (f *fakeInbox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +91,13 @@ func (f *fakeInbox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.hook(w, r)
 	case r.Method == "GET" && path == "/spaces/4/apps/9/records/query":
 		f.list(w, r)
+	case r.Method == "GET" && path == "/spaces/4/search/records":
+		f.searches++
+		incomplete := f.notIndexed > 0
+		if incomplete {
+			f.notIndexed--
+		}
+		_, _ = fmt.Fprintf(w, `{"results":[],"incomplete":%t}`, incomplete)
 	case r.Method == "GET" && path == "/capacity/load":
 		f.load(w)
 	case r.Method == "DELETE" && path == "/integrations/7":
@@ -194,7 +207,10 @@ func (f *fakeInbox) list(w http.ResponseWriter, r *http.Request) {
 		Records    []map[string]any `json:"records"`
 		NextCursor *string          `json:"next_cursor"`
 		Total      int              `json:"total"`
-	}{Records: []map[string]any{}, Total: len(f.senders)}
+	}{Records: []map[string]any{}, Total: len(f.senders) + f.totalOff}
+	if limit == 1 {
+		f.countReads++
+	}
 	for _, sender := range f.senders[min(offset, end):end] {
 		page.Records = append(page.Records, map[string]any{"data": map[string]string{"sender": sender, "body": "x"}})
 	}
@@ -208,6 +224,11 @@ func (f *fakeInbox) list(w http.ResponseWriter, r *http.Request) {
 func (f *fakeInbox) load(w http.ResponseWriter) {
 	if f.noLoad {
 		http.NotFound(w, nil)
+		return
+	}
+	f.loadCalls++
+	if f.loadCalls <= f.loadFailFirst {
+		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 	f.reads += 2
@@ -274,19 +295,62 @@ func TestMessagesReportTheQueueGaugesAndTheBusyReturns(t *testing.T) {
 }
 
 func TestMessagesWithoutTheLoadRouteAreCountedByTheirRecordsAndSayWhatIsNotMeasured(t *testing.T) {
-	for name, f := range map[string]*fakeInbox{"no route": {noLoad: true}, "no queue gauge": {noQueues: true}} {
-		t.Run(name, func(t *testing.T) {
-			m := inboxAgainst(t, f, MessageBacklog{Messages: 60}).Messages
-			if err := m.Err(); err != nil {
-				t.Fatalf("%v: %+v", err, m)
-			}
-			if !slices.Contains(m.NotMeasured, notMeasuredLeaseLag) || m.LeaseLagMaxSeconds != 0 || m.GaugeSamples != 0 {
-				t.Fatalf("%+v", m)
-			}
-			if name == "no route" && (m.BusyReturns != nil || !slices.Contains(m.NotMeasured, notMeasuredBusyErrors)) {
-				t.Fatalf("%+v", m)
-			}
-		})
+	m := inboxAgainst(t, &fakeInbox{noQueues: true}, MessageBacklog{Messages: 60}).Messages
+	if err := m.Err(); err != nil {
+		t.Fatalf("%v: %+v", err, m)
+	}
+	if !slices.Contains(m.NotMeasured, notMeasuredLeaseLag) || m.LeaseLagMaxSeconds != 0 || m.GaugeSamples != 0 || m.BusyReturns == nil {
+		t.Fatalf("%+v", m)
+	}
+}
+
+func TestMessagesWithoutTheLoadRouteNeverCountAsDrained(t *testing.T) {
+	m := inboxAgainst(t, &fakeInbox{noLoad: true}, MessageBacklog{Messages: 60, DrainTimeout: 60 * time.Millisecond}).Messages
+	if m.Failure != failureDrainTimedOut || m.ExactlyOnce || m.Err() == nil {
+		t.Fatalf("%+v", m)
+	}
+	if m.BusyReturns != nil || !slices.Contains(m.NotMeasured, notMeasuredBusyErrors) || !slices.Contains(m.NotMeasured, notMeasuredLeaseLag) {
+		t.Fatalf("%+v", m)
+	}
+}
+
+func TestMessagesRetryAFailedGaugeSampleInsteadOfCountingRecords(t *testing.T) {
+	f := &fakeInbox{loadFailFirst: 4}
+	m := inboxAgainst(t, f, MessageBacklog{Messages: 60}).Messages
+	if err := m.Err(); err != nil {
+		t.Fatalf("%v: %+v", err, m)
+	}
+	if f.countReads != 0 || f.loadCalls <= f.loadFailFirst {
+		t.Fatalf("count reads %d, load calls %d", f.countReads, f.loadCalls)
+	}
+}
+
+func TestMessagesFailWhenTheRecordsTotalIsNotWhatWasRead(t *testing.T) {
+	m := inboxAgainst(t, &fakeInbox{totalOff: 2}, MessageBacklog{Messages: 60}).Messages
+	if m.Failure != failureTotalMismatch || m.ExactlyOnce || m.Err() == nil {
+		t.Fatalf("%+v", m)
+	}
+}
+
+func TestMessagesFailWhenTheRecordsCannotBeListed(t *testing.T) {
+	m := inboxAgainst(t, &fakeInbox{failStep: "/records/query"}, MessageBacklog{Messages: 60}).Messages
+	if m.Failure != failureRecordsList || m.ExactlyOnce || m.Err() == nil {
+		t.Fatalf("%+v", m)
+	}
+}
+
+func TestMessagesWaitForTheirRecordsToBeIndexedBeforeEnding(t *testing.T) {
+	f := &fakeInbox{notIndexed: 3}
+	m := inboxAgainst(t, f, MessageBacklog{Messages: 60}).Messages
+	if err := m.Err(); err != nil {
+		t.Fatalf("%v: %+v", err, m)
+	}
+	if f.searches != 4 || f.notIndexed != 0 {
+		t.Fatalf("searches %d, left %d", f.searches, f.notIndexed)
+	}
+	stuck := inboxAgainst(t, &fakeInbox{notIndexed: 1 << 20}, MessageBacklog{Messages: 60, DrainTimeout: 60 * time.Millisecond}).Messages
+	if stuck.Failure != failureNotIndexed || stuck.ExactlyOnce || stuck.Err() == nil {
+		t.Fatalf("%+v", stuck)
 	}
 }
 
@@ -314,7 +378,7 @@ func TestMessagesFailOnALostMessageAndOnARepeatedOne(t *testing.T) {
 
 func TestMessagesFailWhenTheQueueNeverDrains(t *testing.T) {
 	stuck := inboxAgainst(t, &fakeInbox{pendingPolls: 1 << 20}, MessageBacklog{Messages: 10, DrainTimeout: 60 * time.Millisecond}).Messages
-	if stuck.Undrained == 0 || stuck.ExactlyOnce || stuck.Err() == nil {
+	if stuck.Undrained == 0 || stuck.Failure != failureDrainTimedOut || stuck.ExactlyOnce || stuck.Err() == nil {
 		t.Fatalf("%+v", stuck)
 	}
 	short := inboxAgainst(t, &fakeInbox{noQueues: true, dropIndex: 3}, MessageBacklog{Messages: 10, DrainTimeout: 60 * time.Millisecond}).Messages

@@ -33,6 +33,8 @@ const (
 	failureMessagesSetup = "messages_setup_failed"
 	failureRecordsList   = "records_list_failed"
 	failureMessagesLost  = "messages_not_accepted"
+	failureTotalMismatch = "records_total_mismatch"
+	failureNotIndexed    = "records_index_timed_out"
 	notMeasuredRetries   = "retries"
 )
 
@@ -75,6 +77,7 @@ type MessagesResult struct {
 	SendMS              int64    `json:"send_ms"`
 	DrainMS             int64    `json:"drain_ms"`
 	DrainAfterSendMS    int64    `json:"drain_after_send_ms"`
+	IndexAfterDrainMS   int64    `json:"index_after_drain_ms"`
 	GaugeSamples        int      `json:"gauge_samples"`
 	QueuePeakPending    int64    `json:"queue_peak_pending"`
 	QueuePeakRunning    int64    `json:"queue_peak_running"`
@@ -113,6 +116,7 @@ type messageTarget struct {
 	secret      string
 	phone       string
 	records     string
+	search      string
 }
 
 type loadSample struct {
@@ -365,6 +369,7 @@ func publishMessageApp(ctx context.Context, admin *Client, workspace int64, t *m
 	}
 	path := fmt.Sprintf("%s/%d", apps, app.ID)
 	t.records = path + "/records/query"
+	t.search = fmt.Sprintf("/api/workspaces/%d/spaces/%d/search/records", workspace, space.ID)
 	var status struct {
 		Slots []struct {
 			ContractHash string `json:"contract_hash"`
@@ -519,10 +524,9 @@ func countRecords(ctx context.Context, admin *Client, path string) (int, error) 
 	return page.Total, nil
 }
 
-func listMessageRecords(ctx context.Context, admin *Client, path string) ([]hookEventView, error) {
-	var all []hookEventView
+func listMessageRecords(ctx context.Context, admin *Client, path string) (indexes []int64, total int, err error) {
 	cursor := ""
-	for {
+	for first := true; ; first = false {
 		query := path + "?limit=" + strconv.Itoa(messagesPage)
 		if cursor != "" {
 			query += "&cursor=" + url.QueryEscape(cursor)
@@ -532,9 +536,13 @@ func listMessageRecords(ctx context.Context, admin *Client, path string) ([]hook
 				Data map[string]any `json:"data"`
 			} `json:"records"`
 			NextCursor *string `json:"next_cursor"`
+			Total      int     `json:"total"`
 		}
 		if reply := admin.Do(ctx, "GET", query, nil, &page); !reply.OK() {
-			return nil, reply.Err("records")
+			return nil, 0, reply.Err("records")
+		}
+		if first {
+			total = page.Total
 		}
 		for _, r := range page.Records {
 			sender, _ := r.Data[messageSenderField].(string)
@@ -542,10 +550,10 @@ func listMessageRecords(ctx context.Context, admin *Client, path string) ([]hook
 			if !ok {
 				index = -1
 			}
-			all = append(all, hookEventView{AmountMinor: index})
+			indexes = append(indexes, index)
 		}
 		if page.NextCursor == nil || *page.NextCursor == "" {
-			return all, nil
+			return indexes, total, nil
 		}
 		cursor = *page.NextCursor
 	}
@@ -559,10 +567,25 @@ func awaitMessageDrain(ctx context.Context, admin *Client, workspace int64, t me
 		switch {
 		case sample.queues && sample.pending+sample.running == 0:
 			return true
-		case !sample.queues:
+		case sample.read && !sample.queues:
 			if total, err := countRecords(ctx, admin, t.records); err == nil && total >= expected {
 				return true
 			}
+		}
+		if time.Now().After(deadline) || !sleep(ctx, every) {
+			return false
+		}
+	}
+}
+
+func awaitRecordsIndexed(ctx context.Context, admin *Client, t messageTarget, every, limit time.Duration) bool {
+	deadline := time.Now().Add(limit)
+	for {
+		var found struct {
+			Incomplete bool `json:"incomplete"`
+		}
+		if admin.Do(ctx, "GET", t.search+"?limit=1&q=load", nil, &found).OK() && !found.Incomplete {
+			return true
 		}
 		if time.Now().After(deadline) || !sleep(ctx, every) {
 			return false
@@ -623,15 +646,24 @@ func RunMessageBacklog(ctx context.Context, admin *Client, workspace int64, b Me
 	gauges.observe(readLoadSample(ctx, admin, workspace))
 	gauges.summarize(res)
 
-	stored, err := listMessageRecords(ctx, admin, target.records)
+	stored, total, err := listMessageRecords(ctx, admin, target.records)
 	if err != nil {
 		res.fail(failureRecordsList)
 		return result
 	}
 	res.Records = len(stored)
-	res.Missing, res.Repeated, res.Unknown = CheckExactlyOnce(run.accepted, run.unanswered, stored)
-	if !drained && res.Undrained == 0 {
+	res.Missing, res.Repeated, res.Unknown = checkIndexesExactlyOnce(run.accepted, run.unanswered, stored)
+	if total != len(stored) {
+		res.fail(failureTotalMismatch)
+	}
+	if !drained {
 		res.fail(failureDrainTimedOut)
+	} else {
+		indexStart := time.Now()
+		if !awaitRecordsIndexed(ctx, admin, target, b.PollEvery, b.DrainTimeout) {
+			res.fail(failureNotIndexed)
+		}
+		res.IndexAfterDrainMS = time.Since(indexStart).Milliseconds()
 	}
 	if res.NotAccepted > 0 {
 		res.fail(failureMessagesLost)

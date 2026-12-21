@@ -121,20 +121,28 @@ type hookEventList struct {
 }
 
 func CheckExactlyOnce(accepted map[int64]int, unanswered map[int64]bool, stored []hookEventView) (missing, repeated, unknown int) {
-	seen := map[int64]int{}
+	indexes := make([]int64, 0, len(stored))
 	for _, ev := range stored {
-		seen[ev.AmountMinor]++
+		indexes = append(indexes, ev.AmountMinor)
 	}
-	for amount := range accepted {
-		switch n := seen[amount]; {
+	return checkIndexesExactlyOnce(accepted, unanswered, indexes)
+}
+
+func checkIndexesExactlyOnce(accepted map[int64]int, unanswered map[int64]bool, stored []int64) (missing, repeated, unknown int) {
+	seen := map[int64]int{}
+	for _, index := range stored {
+		seen[index]++
+	}
+	for index := range accepted {
+		switch n := seen[index]; {
 		case n == 0:
 			missing++
 		case n > 1:
 			repeated++
 		}
 	}
-	for amount := range seen {
-		if _, ok := accepted[amount]; !ok && !unanswered[amount] {
+	for index := range seen {
+		if _, ok := accepted[index]; !ok && !unanswered[index] {
 			unknown++
 		}
 	}
