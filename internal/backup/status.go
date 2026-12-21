@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	StatusDir  = "backup-schedule"
-	StatusName = "status.json"
-	lockName   = "lock"
+	StatusDir    = "backup-schedule"
+	StatusName   = "status.json"
+	WarningsName = "warnings.json"
+	lockName     = "lock"
 )
 
 func StatusPath(dataDir string) string {
@@ -43,6 +44,30 @@ type Status struct {
 
 	NextAttempt time.Time `json:"next_attempt,omitzero"`
 	DueBy       time.Time `json:"due_by,omitzero"`
+
+	DamagedRepositories []string `json:"damaged_repositories,omitempty"`
+}
+
+type Warnings struct {
+	Created time.Time `json:"created"`
+	Damaged []string  `json:"damaged_repositories"`
+}
+
+func WriteWarnings(dataDir string, w Warnings) error {
+	return writeJSON(dataDir, WarningsName, w)
+}
+
+func readWarnings(dataDir string) (Warnings, bool) {
+	f, err := os.Open(filepath.Clean(filepath.Join(dataDir, StatusDir, WarningsName)))
+	if err != nil {
+		return Warnings{}, false
+	}
+	defer f.Close()
+	var w Warnings
+	if json.NewDecoder(io.LimitReader(f, maxStatusSize)).Decode(&w) != nil {
+		return Warnings{}, false
+	}
+	return w, true
 }
 
 type Health string
@@ -85,11 +110,15 @@ func ReadStatus(dataDir string) (s Status, ok bool, err error) {
 }
 
 func writeStatus(dataDir string, s Status) error {
+	return writeJSON(dataDir, StatusName, s)
+}
+
+func writeJSON(dataDir, name string, v any) error {
 	dir := filepath.Join(dataDir, StatusDir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(s, "", "  ")
+	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -105,5 +134,5 @@ func writeStatus(dataDir string, s Status) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), StatusPath(dataDir))
+	return os.Rename(f.Name(), filepath.Join(dir, name))
 }

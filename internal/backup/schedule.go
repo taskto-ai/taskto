@@ -265,6 +265,10 @@ func (s *Scheduler) Attempt(ctx context.Context) (Status, error) {
 		st.LastSuccess, st.LastSnapshot = end, res.SnapshotID
 		st.LastDurationSeconds, st.LastBytes, st.LastAddedBytes = res.DurationSeconds, res.Bytes, res.AddedBytes
 		st.Night, st.Failures = time.Time{}, 0
+		st.DamagedRepositories = nil
+		if w, ok := readWarnings(s.DataDir); ok && !w.Created.Before(start.Truncate(time.Second)) {
+			st.DamagedRepositories = w.Damaged
+		}
 		s.log().Info("backup: saved", "snapshot", res.SnapshotID)
 	} else {
 		if night := s.Schedule.night(start); !st.Night.Equal(night) {

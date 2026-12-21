@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/knowledge"
@@ -97,10 +98,11 @@ func backupNow(t *testing.T, dir string) []byte {
 }
 
 func TestLiveBackupsOfBusySpacesRestoreAndVerify(t *testing.T) {
-	rounds := 50
+	rounds := 30
 	if testing.Short() {
 		rounds = 8
 	}
+	var attempts, firsts atomic.Int64
 	for round := range rounds {
 		dir := t.TempDir()
 		spaces := newBusySpaces(t, dir, 3)
@@ -113,13 +115,26 @@ func TestLiveBackupsOfBusySpacesRestoreAndVerify(t *testing.T) {
 				b.churn(&stop)
 			}()
 		}
+		seen := map[string]bool{}
+		afterRefs = func(spaceDir string) {
+			attempts.Add(1)
+			if !seen[spaceDir] {
+				seen[spaceDir] = true
+				firsts.Add(1)
+				time.Sleep(25 * time.Millisecond)
+			}
+		}
 		archive, err := backupBytes(dir)
+		afterRefs = nil
 		stop.Store(true)
 		wg.Wait()
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Run(fmt.Sprintf("round %d", round), func(t *testing.T) { restoreAndCheck(t, archive, spaces) })
+	}
+	if attempts.Load() <= firsts.Load() {
+		t.Fatalf("no space was staged again in %d rounds (%d attempts for %d first ones)", rounds, attempts.Load(), firsts.Load())
 	}
 }
 

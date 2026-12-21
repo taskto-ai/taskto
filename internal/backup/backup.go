@@ -33,6 +33,8 @@ const (
 
 const tmpPrefix = ".backup-"
 
+var beforeAdd func(name string)
+
 var derived = []string{"agent/providers.json", "agent/keys"}
 
 const cacheDir = "cache"
@@ -73,6 +75,9 @@ type Result struct {
 	Databases []string
 	Files     int
 	Skipped   []string
+	Damaged   []string
+	Vanished  []string
+	Staging   Staging
 }
 
 func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Options) (Result, error) {
@@ -153,17 +158,27 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 		}
 		switch t := d.Type(); {
 		case t.IsDir():
-			entries++
-			if err := tw.WriteHeader(&tar.Header{Name: name + "/", Mode: 0o700, Typeflag: tar.TypeDir, ModTime: modTime(d)}); err != nil {
-				return err
-			}
-			if !spaceGit.MatchString(name) {
+			if spaceGit.MatchString(name) {
+				out, err := copyRepository(ctx, tw, tmp, dataDir, name, d)
+				if err != nil {
+					return err
+				}
+				if out.vanished {
+					res.Vanished = append(res.Vanished, name)
+					return filepath.SkipDir
+				}
+				entries += out.entries
+				res.Files += out.files
+				res.Staging.Linked += out.staging.Linked
+				res.Staging.Copied += out.staging.Copied
+				res.Staging.CopiedBytes += out.staging.CopiedBytes
+				if out.damaged {
+					res.Damaged = append(res.Damaged, name)
+				}
 				return nil
 			}
-			n, f, err := copyRepository(ctx, tw, tmp, dataDir, name)
-			entries += n
-			res.Files += f
-			return err
+			entries++
+			return tw.WriteHeader(&tar.Header{Name: name + "/", Mode: 0o700, Typeflag: tar.TypeDir, ModTime: modTime(d)})
 		case t&fs.ModeSocket != 0:
 			return nil
 		case !t.IsRegular():
@@ -203,7 +218,10 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 		if inRepository(name) {
 			add = addLive
 		}
-		if err := add(tw, name, p, d); errors.Is(err, fs.ErrNotExist) {
+		if beforeAdd != nil {
+			beforeAdd(name)
+		}
+		if err := add(tw, name, p, d); errors.Is(err, fs.ErrNotExist) && (volatile(name) || inVanished(res.Vanished, name)) {
 			return nil
 		} else if err != nil {
 			return err
@@ -229,6 +247,15 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 		return res, err
 	}
 	return res, gz.Close()
+}
+
+func inVanished(vanished []string, name string) bool {
+	for _, v := range vanished {
+		if strings.HasPrefix(name, path.Dir(v)+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 const staleAge = time.Hour

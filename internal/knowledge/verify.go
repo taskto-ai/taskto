@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"syscall"
 
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/cache"
@@ -179,7 +180,7 @@ func (r *repo) eachPointer(ctx context.Context, tree *object.Tree, fn func(point
 		}
 		_, entry, err := walker.Next()
 		if errors.Is(err, io.EOF) {
-			return false, nil
+			return broken, nil
 		}
 		if err != nil {
 			return true, nil
@@ -188,10 +189,18 @@ func (r *repo) eachPointer(ctx context.Context, tree *object.Tree, fn func(point
 			continue
 		}
 		size, err := r.st.EncodedObjectSize(entry.Hash)
+		if errors.Is(err, plumbing.ErrObjectNotFound) {
+			broken = true
+			continue
+		}
 		if err != nil || size > maxPointerSize {
 			continue
 		}
 		content, err := r.blobBytes(entry.Hash)
+		if errors.Is(err, plumbing.ErrObjectNotFound) {
+			broken = true
+			continue
+		}
 		if err != nil {
 			continue
 		}
@@ -212,7 +221,34 @@ func (r *repo) largeObjectMatches(p pointer) bool {
 	return err == nil && n == p.size && hex.EncodeToString(sum.Sum(nil)) == p.oid
 }
 
-var ErrCopyUnsafe = errors.New("knowledge: the copy of a repository doesn't hold what its head names")
+var ErrCopyUnsafe = errors.New("knowledge: the copy of a repository doesn't hold what its references name")
+
+func copyProblem(what string, err error) error {
+	var errno syscall.Errno
+	if errors.As(err, &errno) && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	return fmt.Errorf("%w: %s: %w", ErrCopyUnsafe, what, err)
+}
+
+func liveHasMain(liveDir string) (bool, error) {
+	live, err := openAt(liveDir)
+	if err != nil {
+		return false, err
+	}
+	if live == nil {
+		return false, fmt.Errorf("%w: the repository is gone", ErrCopyUnsafe)
+	}
+	defer live.close()
+	_, err = live.st.Reference(branch)
+	switch {
+	case errors.Is(err, plumbing.ErrReferenceNotFound):
+		return false, nil
+	case err != nil:
+		return false, copyProblem("the live head can't be read", err)
+	}
+	return true, nil
+}
 
 func CheckCopy(ctx context.Context, copyDir, liveDir string) error {
 	c, err := openAt(copyDir)
@@ -223,16 +259,25 @@ func CheckCopy(ctx context.Context, copyDir, liveDir string) error {
 		return fmt.Errorf("%w: it has no repository", ErrCopyUnsafe)
 	}
 	defer c.close()
-	head, err := c.head()
+	liveMain, err := liveHasMain(liveDir)
 	if err != nil {
-		return fmt.Errorf("%w: its head can't be read: %w", ErrCopyUnsafe, err)
+		return err
 	}
-	if head == nil {
+	head, err := c.head()
+	switch {
+	case err != nil:
+		return copyProblem("its head can't be read", err)
+	case head == nil && liveMain:
+		return fmt.Errorf("%w: it has no main branch", ErrCopyUnsafe)
+	case head == nil:
 		return nil
+	}
+	if err := c.checkReachable(ctx); err != nil {
+		return err
 	}
 	tree, err := head.Tree()
 	if err != nil {
-		return fmt.Errorf("%w: its head's tree is missing: %w", ErrCopyUnsafe, err)
+		return copyProblem("its head's tree is missing", err)
 	}
 	missing := 0
 	broken, err := c.eachPointer(ctx, tree, func(p pointer) {
@@ -246,32 +291,84 @@ func CheckCopy(ctx context.Context, copyDir, liveDir string) error {
 	if broken || missing > 0 {
 		return fmt.Errorf("%w: %d large files' bytes are missing", ErrCopyUnsafe, missing)
 	}
-	return keepsHistory(ctx, head.Hash, liveDir)
+	return nil
 }
 
-func keepsHistory(ctx context.Context, was plumbing.Hash, liveDir string) error {
-	live, err := openAt(liveDir)
+func (r *repo) referenceTips() ([]plumbing.Hash, error) {
+	iter, err := r.st.IterReferences()
+	if err != nil {
+		return nil, copyProblem("its references can't be listed", err)
+	}
+	defer iter.Close()
+	var tips []plumbing.Hash
+	err = iter.ForEach(func(ref *plumbing.Reference) error {
+		if ref.Type() == plumbing.HashReference {
+			tips = append(tips, ref.Hash())
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, copyProblem("its references can't be read", err)
+	}
+	return tips, nil
+}
+
+func (r *repo) checkReachable(ctx context.Context) error {
+	stack, err := r.referenceTips()
 	if err != nil {
 		return err
 	}
-	if live == nil {
-		return fmt.Errorf("%w: the repository is gone", ErrCopyUnsafe)
-	}
-	defer live.close()
-	now, err := live.head()
-	if err != nil {
-		return fmt.Errorf("%w: the live head can't be read: %w", ErrCopyUnsafe, err)
-	}
-	old, err := object.GetCommit(live.st, was)
-	if now == nil || err != nil {
-		return fmt.Errorf("%w: its head is no longer in the repository", ErrCopyUnsafe)
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	ok, err := old.IsAncestor(now)
-	if err != nil || !ok {
-		return fmt.Errorf("%w: the history was rewritten meanwhile", ErrCopyUnsafe)
+	seen := map[plumbing.Hash]struct{}{}
+	blobs := map[plumbing.Hash]struct{}{}
+	for len(stack) > 0 {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		h := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if _, ok := seen[h]; ok {
+			continue
+		}
+		seen[h] = struct{}{}
+		obj, err := r.st.EncodedObject(plumbing.AnyObject, h)
+		if err != nil {
+			return copyProblem("object "+h.String(), err)
+		}
+		switch obj.Type() {
+		case plumbing.CommitObject:
+			commit, err := object.DecodeCommit(r.st, obj)
+			if err != nil {
+				return copyProblem("commit "+h.String(), err)
+			}
+			stack = append(stack, commit.TreeHash)
+			stack = append(stack, commit.ParentHashes...)
+		case plumbing.TagObject:
+			tag, err := object.DecodeTag(r.st, obj)
+			if err != nil {
+				return copyProblem("tag "+h.String(), err)
+			}
+			stack = append(stack, tag.Target)
+		case plumbing.TreeObject:
+			tree, err := object.DecodeTree(r.st, obj)
+			if err != nil {
+				return copyProblem("tree "+h.String(), err)
+			}
+			for _, e := range tree.Entries {
+				switch e.Mode {
+				case filemode.Submodule:
+				case filemode.Dir:
+					stack = append(stack, e.Hash)
+				default:
+					if _, ok := blobs[e.Hash]; ok {
+						continue
+					}
+					blobs[e.Hash] = struct{}{}
+					if err := r.st.HasEncodedObject(e.Hash); err != nil {
+						return copyProblem("blob "+e.Hash.String(), err)
+					}
+				}
+			}
+		}
 	}
 	return nil
 }

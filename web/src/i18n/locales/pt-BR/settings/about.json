@@ -41,6 +41,7 @@
         "noResult": "A última tentativa começou em {time}. Nenhum resultado foi informado.",
         "reported": "Relatório de backup: {time} ({age}).",
         "reportUnknown": "A idade deste relatório de backup é desconhecida.",
+        "damaged": "O último backup guardou estes repositórios como estão, porque já estavam danificados: talvez não sejam restaurados por completo.",
         "refresh": "Verificar o estado do backup novamente",
         "lastSuccess": "Último backup bem-sucedido",
         "never": "Nunca",
