@@ -106,6 +106,24 @@ func TestOnlyTheOwnerTurnsATokensFileToolsOffAndEachChangeIsAudited(t *testing.T
 		t.Fatalf("audit = %+v %v", rows, err)
 	}
 
+	code, chat := s.browser(s.alice.cookie, http.MethodPost, fmt.Sprintf("/api/workspaces/%d/tokens", s.one), map[string]any{"name": "chat", "assistant": map[string]any{"open": "ask"}})
+	if code != http.StatusCreated {
+		t.Fatalf("assistant token = %d %v", code, chat)
+	}
+	chatPath := fmt.Sprintf("/api/workspaces/%d/tokens/%d", s.one, id(chat["id"]))
+	if code, body := s.browser(s.alice.cookie, http.MethodPatch, chatPath, map[string]any{
+		"scope_revision": chat["scope_revision"], "read_conversations": false, "file_tools": true,
+	}); code != http.StatusBadRequest || body["code"] != "bad_request" {
+		t.Fatalf("the file tools on an assistant's token = %d %v", code, body)
+	}
+	if changes() != 1 || s.scalar(`SELECT file_tools FROM access_tokens WHERE id = ?`, id(chat["id"])) != 0 ||
+		s.scalar(`SELECT count(*) FROM access_tokens WHERE id = ? AND scope_revision = ?`, id(chat["id"]), chat["scope_revision"]) != 1 {
+		t.Fatal("a refused change on an assistant's token was recorded or applied")
+	}
+	if code, _ := s.browser(s.alice.cookie, http.MethodDelete, chatPath, nil); code != http.StatusNoContent {
+		t.Fatalf("revoke = %d", code)
+	}
+
 	_, list := s.browser(s.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/tokens", s.one), nil)
 	tokens, _ := list["tokens"].([]any)
 	if len(tokens) != 1 || tokens[0].(map[string]any)["file_tools"] != false {

@@ -1776,9 +1776,10 @@ A missing field returns `400`. A stale revision, a revoked token or a token outs
 the caller's account or workspace returns `404 token_not_found`.
 
 The optional boolean `file_tools` turns the token's [cloud file tools](mcp.md#cloud-file-tools) on
-or off; left out, it stays as it is. An assistant's token always has it false (`"file_tools": true`
-together with `assistant` is `400 bad_request`, and making a general token an assistant's turns it
-off). Each accepted change records `access_token_scope_changed` in the same transaction, with
+or off; left out, it stays as it is. An assistant's token always has it false: `"file_tools": true`
+together with `assistant`, or for a token that is already an assistant's, is `400 bad_request`
+and changes and records nothing, and making a general token an assistant's turns it off. The
+database refuses any update that would leave the scope on an assistant's or `audit:read` token. Each accepted change records `access_token_scope_changed` in the same transaction, with
 `read_conversations` and `file_tools` as they are after it; a refused change records nothing.
 
 ### `DELETE /api/workspaces/{workspace}/tokens/{token}`

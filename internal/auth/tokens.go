@@ -39,10 +39,11 @@ type Token struct {
 func TokenAgent(name string) string { return name + " (access token)" }
 
 var (
-	ErrTokenInvalid   = errors.New("the access token is unknown, revoked or expired")
-	errAuditReadAdmin = errors.New("only a workspace admin can make an access token with the audit:read scope")
-	errFileToolsPlain = "only a plain access token can use the cloud file tools: an audit:read token or an assistant's token never has them"
-	errTooManyTokens  = fmt.Errorf("a member can have at most %d access tokens in a workspace: revoke one first", maxTokens)
+	ErrTokenInvalid      = errors.New("the access token is unknown, revoked or expired")
+	errAuditReadAdmin    = errors.New("only a workspace admin can make an access token with the audit:read scope")
+	errFileToolsPlain    = "only a plain access token can use the cloud file tools: an audit:read token or an assistant's token never has them"
+	errFileToolsNotPlain = errors.New(errFileToolsPlain)
+	errTooManyTokens     = fmt.Errorf("a member can have at most %d access tokens in a workspace: revoke one first", maxTokens)
 )
 
 const errTokensRefused = "access tokens can't be used here: this needs a login in the browser"
@@ -445,10 +446,20 @@ func (s *Service) handleTokenScope(w http.ResponseWriter, r *http.Request) {
 		if err := req.Assistant.authorize(ctx, tx, m.WorkspaceID, u.ID); err != nil {
 			return err
 		}
+		var assistant bool
+		err := tx.QueryRowContext(ctx, `SELECT assistant IS NOT NULL FROM access_tokens
+			WHERE id = ? AND workspace_id = ? AND user_id = ? AND scope_revision = ? AND audit_read = 0`,
+			id, m.WorkspaceID, u.ID, req.ScopeRevision).Scan(&assistant)
+		if err != nil {
+			return err
+		}
+		if assistant && req.FileTools != nil && *req.FileTools {
+			return errFileToolsNotPlain
+		}
 		var created string
 		var grant *AssistantGrant
 		var fileTools bool
-		err := tx.QueryRowContext(ctx, `
+		err = tx.QueryRowContext(ctx, `
 			UPDATE access_tokens SET read_conversations = ?, scope_revision = ?, assistant = coalesce(?, assistant),
 			  file_tools = CASE WHEN ? IS NULL AND assistant IS NULL THEN coalesce(?, file_tools) ELSE 0 END
 			WHERE id = ? AND workspace_id = ? AND user_id = ? AND scope_revision = ? AND audit_read = 0
@@ -464,6 +475,10 @@ func (s *Service) handleTokenScope(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, errAssistantAdmin) {
 		apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, err.Error())
+		return
+	}
+	if errors.Is(err, errFileToolsNotPlain) {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, errFileToolsPlain)
 		return
 	}
 	if errors.Is(err, sql.ErrNoRows) {

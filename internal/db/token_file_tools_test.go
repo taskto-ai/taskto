@@ -2,6 +2,7 @@ package db
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -44,17 +45,32 @@ func TestOnlyAPlainTokenKeepsTheFileToolsAndExistingOnesKeepThem(t *testing.T) {
 	for _, query := range []string{
 		`INSERT INTO access_tokens (workspace_id, user_id, name, token_hash, audit_read, file_tools) VALUES (1, 1, 'new audit', 'na', 1, 1)`,
 		`INSERT INTO access_tokens (workspace_id, user_id, name, token_hash, assistant, file_tools) VALUES (1, 1, 'new assistant', 'ns', '{"open":"ask"}', 1)`,
-		`UPDATE access_tokens SET file_tools = 1 WHERE name = 'audit'`,
-		`UPDATE access_tokens SET assistant = '{"open":"blocked"}' WHERE name = 'plain'`,
 	} {
 		if _, err := sqlDB.ExecContext(ctx, query); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"new audit", "new assistant", "audit", "plain"} {
+	for _, name := range []string{"new audit", "new assistant"} {
 		if fileTools(name) != 0 {
 			t.Errorf("%s holds the file tools", name)
 		}
+	}
+	for _, query := range []string{
+		`UPDATE access_tokens SET file_tools = 1 WHERE name = 'audit'`,
+		`UPDATE access_tokens SET file_tools = 1 WHERE name = 'assistant'`,
+		`UPDATE access_tokens SET assistant = '{"open":"blocked"}' WHERE name = 'plain'`,
+	} {
+		if _, err := sqlDB.ExecContext(ctx, query); err == nil || !strings.Contains(err.Error(), "plain access token") {
+			t.Errorf("%s: %v, want a refusal", query, err)
+		}
+	}
+	for name, want := range map[string]int{"audit": 0, "assistant": 0, "plain": 1} {
+		if fileTools(name) != want {
+			t.Errorf("a refused update changed %s's file_tools", name)
+		}
+	}
+	if _, err := sqlDB.ExecContext(ctx, `UPDATE access_tokens SET assistant = '{"open":"blocked"}', file_tools = 0 WHERE name = 'plain'`); err != nil || fileTools("plain") != 0 {
+		t.Fatalf("making a plain token an assistant's with the file tools off: %v", err)
 	}
 	if _, err := sqlDB.ExecContext(ctx, `UPDATE access_tokens SET file_tools = 0 WHERE name = 'reads'`); err != nil || fileTools("reads") != 0 {
 		t.Fatalf("turning a plain token's file tools off: %v", err)
