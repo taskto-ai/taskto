@@ -3,6 +3,7 @@ package adoption
 import (
 	"context"
 	"database/sql"
+	"time"
 )
 
 type Made struct {
@@ -43,28 +44,26 @@ type MadeReport struct {
 const (
 	appsMade = `SELECT a.created_by, a.created_by_agent, COUNT(*) FROM apps a
 		JOIN spaces s ON s.id = a.space_id AND s.kind = 'shared'
-		WHERE s.workspace_id = ? AND substr(a.created_at, 1, 10) BETWEEN ? AND ?
+		WHERE s.workspace_id = ? AND a.created_at >= ? AND a.created_at < ?
 		GROUP BY a.created_by, a.created_by_agent`
 	cardsMade = `SELECT c.created_by, c.created_by_agent, COUNT(*) FROM cards c
-		JOIN boards b ON b.id = c.board_id AND b.kind = 'team'
+		JOIN boards b ON b.id = c.board_id
 		JOIN spaces s ON s.id = b.space_id AND s.kind = 'shared'
-		WHERE s.workspace_id = ? AND substr(c.created_at, 1, 10) BETWEEN ? AND ?
+		WHERE s.workspace_id = ? AND c.created_at >= ? AND c.created_at < ?
 		GROUP BY c.created_by, c.created_by_agent`
 	conversationsStarted = `SELECT owner_id, COALESCE(origin_kind, 'manual'), COUNT(*) FROM conversations
 		WHERE workspace_id = ? AND (origin_kind IS NULL OR origin_kind IN ('app', 'routine'))
-		AND substr(created_at, 1, 10) BETWEEN ? AND ?
+		AND created_at >= ? AND created_at < ?
 		GROUP BY owner_id, 2`
 )
 
 type counts struct {
-	all   int64
 	users map[int64]int64
 }
 
 func newCounts() *counts { return &counts{users: map[int64]int64{}} }
 
 func (c *counts) add(user sql.NullInt64, n int64, isMember map[int64]bool) {
-	c.all = saturate(c.all, n)
 	if user.Valid && isMember[user.Int64] {
 		c.users[user.Int64] = saturate(c.users[user.Int64], n)
 	}
@@ -88,13 +87,21 @@ func (c *counts) sum(users []int64) int64 {
 	return n
 }
 
+func dayAfter(day string) string {
+	t, err := time.Parse(dayFormat, day)
+	if err != nil {
+		return day
+	}
+	return t.AddDate(0, 0, 1).Format(dayFormat)
+}
+
 type madeCounts struct {
 	total, agent, person *counts
 }
 
 func readMade(ctx context.Context, tx *sql.Tx, query string, workspace int64, from, to string, isMember map[int64]bool) (madeCounts, error) {
 	out := madeCounts{total: newCounts(), agent: newCounts(), person: newCounts()}
-	rows, err := tx.QueryContext(ctx, query, workspace, from, to)
+	rows, err := tx.QueryContext(ctx, query, workspace, from, dayAfter(to))
 	if err != nil {
 		return out, err
 	}
@@ -121,7 +128,7 @@ type startedCounts struct {
 
 func readStarted(ctx context.Context, tx *sql.Tx, workspace int64, from, to string, isMember map[int64]bool) (startedCounts, error) {
 	out := startedCounts{total: newCounts(), manual: newCounts(), app: newCounts(), routine: newCounts()}
-	rows, err := tx.QueryContext(ctx, conversationsStarted, workspace, from, to)
+	rows, err := tx.QueryContext(ctx, conversationsStarted, workspace, from, dayAfter(to))
 	if err != nil {
 		return out, err
 	}
@@ -189,8 +196,8 @@ func (s *Service) Created(ctx context.Context, workspace int64, from, to string,
 	appGates := gatesOf(apps, members, groups, limit)
 	cardGates := gatesOf(cards, members, groups, limit)
 	report.Workspace = &MadeFigures{
-		Apps:  madeOf(apps, appGates.workspace, func(c *counts) int64 { return c.all }),
-		Cards: madeOf(cards, cardGates.workspace, func(c *counts) int64 { return c.all }),
+		Apps:  madeOf(apps, appGates.workspace, func(c *counts) int64 { return c.sum(members) }),
+		Cards: madeOf(cards, cardGates.workspace, func(c *counts) int64 { return c.sum(members) }),
 	}
 	report.Conversations = startedOf(started, members, whole, limit)
 	for i, g := range groups {
@@ -271,7 +278,7 @@ func startedOf(s startedCounts, members []int64, whole, limit int64) *Started {
 	values := make([]int64, len(parts))
 	for i, c := range parts {
 		ok[i] = SplitShown(c.makers(members), whole, limit)
-		values[i] = c.all
+		values[i] = c.sum(members)
 	}
 	f := family(ok, values)
 	return &Started{Total: f[0], Manual: f[1], App: f[2], Routine: f[3]}

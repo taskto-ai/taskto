@@ -218,7 +218,7 @@ func TestAnotherWorkspacesRowsNeverChangeANumber(t *testing.T) {
 	}
 }
 
-func TestACreatorWhoLeftOrWasDeletedCountsInTheWorkspaceTotalOnly(t *testing.T) {
+func TestACreatorWhoLeftOrWasDeletedIsNotCountedAnywhere(t *testing.T) {
 	w := newWorld(t)
 	all := w.people(40)
 	s := w.shelf(w.ws, all[0])
@@ -229,11 +229,66 @@ func TestACreatorWhoLeftOrWasDeletedCountsInTheWorkspaceTotalOnly(t *testing.T) 
 	w.app(s.shared, 0, 0, noon)
 	w.exec(`DELETE FROM memberships WHERE user_id = ?`, all[39])
 	r := w.made(5)
-	if value(t, r.Workspace.Apps.Total) != 14 {
+	if value(t, r.Workspace.Apps.Total) != 12 {
 		t.Fatalf("workspace = %+v", r.Workspace.Apps)
 	}
 	if value(t, r.Groups[0].Figures.Apps.Total) != 6 {
 		t.Fatalf("group = %+v", r.Groups[0].Figures.Apps)
+	}
+}
+
+func wholeMembershipGroupWithOneOutsideCreator(t *testing.T, outside func(w *world, person int64)) MadeReport {
+	t.Helper()
+	w := newWorld(t)
+	all := w.people(21)
+	s := w.shelf(w.ws, all[0])
+	w.group("Everyone", ids(0, 20, all))
+	w.apps(s, ids(0, 8, all), 0, 1)
+	w.cards(s, ids(0, 8, all), 0, 1)
+	w.app(s.shared, all[20], 0, noon)
+	w.card(s.board, all[20], 0, noon)
+	outside(w, all[20])
+	return w.made(5)
+}
+
+func requireTheWorkspaceFigureEqualsTheWholeMembershipGroups(t *testing.T, r MadeReport) {
+	t.Helper()
+	if r.Workspace == nil || len(r.Groups) != 1 || r.Groups[0].Figures == nil {
+		t.Fatalf("report = %+v", r)
+	}
+	ws, g := r.Workspace, r.Groups[0].Figures
+	if value(t, ws.Apps.Total) != 8 || value(t, g.Apps.Total) != 8 || value(t, ws.Cards.Total) != 8 || value(t, g.Cards.Total) != 8 {
+		t.Fatalf("workspace = %+v group = %+v", ws, g)
+	}
+}
+
+func TestAGroupThatIsTheWholeMembershipRevealsNothingOfADepartedCreator(t *testing.T) {
+	r := wholeMembershipGroupWithOneOutsideCreator(t, func(w *world, person int64) {
+		w.exec(`DELETE FROM memberships WHERE user_id = ?`, person)
+	})
+	requireTheWorkspaceFigureEqualsTheWholeMembershipGroups(t, r)
+}
+
+func TestAGroupThatIsTheWholeMembershipRevealsNothingOfADisabledCreator(t *testing.T) {
+	r := wholeMembershipGroupWithOneOutsideCreator(t, func(w *world, person int64) {
+		w.exec(`UPDATE users SET disabled_at = '2026-12-17T00:00:00Z' WHERE id = ?`, person)
+	})
+	requireTheWorkspaceFigureEqualsTheWholeMembershipGroups(t, r)
+}
+
+func TestAConversationOfADepartedOrDisabledOwnerIsNotCounted(t *testing.T) {
+	w := newWorld(t)
+	all := w.people(22)
+	for _, u := range ids(0, 8, all) {
+		w.conversation(w.ws, u, "", noon)
+	}
+	w.conversation(w.ws, all[20], "app", noon)
+	w.conversation(w.ws, all[21], "routine", noon)
+	w.exec(`DELETE FROM memberships WHERE user_id = ?`, all[20])
+	w.exec(`UPDATE users SET disabled_at = '2026-12-17T00:00:00Z' WHERE id = ?`, all[21])
+	r := w.made(5)
+	if value(t, r.Conversations.Total) != 8 {
+		t.Fatalf("conversations = %+v", r.Conversations)
 	}
 }
 

@@ -78,13 +78,13 @@ what they already see.
 `Created(ctx, workspace, from, to, minGroup)` counts what members made in the same range, from
 columns that already exist, in the same kind of read-only transaction, with the same range rule
 and the same minimum. It adds no table, no index and no migration: it reads one workspace's
-apps, cards and conversations, so a read of 92 days scans those rows, which an admin's occasional,
-audited read can afford.
+apps, cards and conversations, so a read of 92 days scans those rows, which an admin's occasional
+read can afford.
 
 | Figure | Definition |
 |---|---|
-| Apps | Apps of **shared** spaces whose `created_at` falls on a day of the range, split into made by the agent (`created_by_agent`) and made by a person. A private space's apps are never counted. An app moved to a shared space counts there, on its original creation day. An archived app is still counted; a deleted app is gone, so the figure is "created and still there, plus archived". |
-| Cards | Cards on **team boards of shared spaces**, by `created_at`, split the same way. A personal board lives in a private space and is never counted. An archived card is counted; a deleted card is gone. |
+| Apps | Apps of **shared** spaces whose `created_at` falls on a day of the range, split into made by the agent (`created_by_agent`) and made by a person. A private space's apps are never counted. An app moved to a shared space counts there, on its original creation day. An app in an archived space and an archived app are still counted; a deleted app is gone, so the figure is "created and still there, plus archived". |
+| Cards | Cards on **team boards of shared spaces**, by `created_at`, split the same way. A personal board lives in a private space and is never counted. A card in an archived space and an archived card are counted; a deleted card is gone. |
 | Conversations started | Conversations of the workspace by `created_at`, by origin: `manual` (no origin), `app` and `routine`, and a total. A `child` conversation is the agent's own work inside a chat and is not counted. Only the `conversations` row is read (its owner, origin and time), never an entry, a title or a transcript. A trashed conversation is still counted until it is purged. Workspace level only: a conversation is private to its owner, so there is no group figure. |
 
 Documents are not counted in this version: no counter exists, and the knowledge store's commit
@@ -96,8 +96,12 @@ A day is the UTC day of `created_at`. Another workspace's rows change no number.
 
 Apps and cards are also counted by group: a group's figure is what its current members created
 (`created_by`), an item counted once for each group its creator belongs to and once in the
-workspace. An item whose creator is no longer a member, or whose account is gone (`created_by`
-is `NULL`), counts in the workspace figure only.
+workspace. The workspace figure counts the items of current, enabled members only, as the usage
+report's does. An item whose creator left the workspace, is disabled, or whose account is gone
+(`created_by` is `NULL`) is counted nowhere, so it can't be told apart from the rest: if it were in
+the workspace figure alone, a group that is the whole membership would give its difference away.
+A person who is re-enabled or who rejoins brings their items back. The same holds for the
+conversations' figures, by owner.
 
 The rule is the one above, with the people who made something in place of the agent users: a
 figure is a number only if the members who made at least one such item and the members who made
