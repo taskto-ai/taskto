@@ -4,7 +4,15 @@ import { type Format, type T, useFormat, useT } from '../i18n'
 import { Badge } from '../ui/Badge'
 import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
-import { groupRoutes, percentile, requestsPerSecond, slowestBound } from './capacityLoadFigures'
+import { VisuallyHidden } from '../ui/VisuallyHidden'
+import {
+  groupRoutes,
+  percentile,
+  type RefusedLabel,
+  type RouteGroup,
+  requestsPerSecond,
+  slowestBound,
+} from './capacityLoadFigures'
 import { Facts, Section } from './parts'
 
 const GROUPS_SHOWN = 8
@@ -20,7 +28,12 @@ function Reading({ value, stale }: { value: ReactNode | null | undefined; stale:
   return (
     <span className="capacity-amount">
       {value}
-      {stale && <Badge tone="warning">{t('settings.capacity.load.old')}</Badge>}
+      {stale && (
+        <>
+          <VisuallyHidden>{', '}</VisuallyHidden>
+          <Badge tone="warning">{t('settings.capacity.load.old')}</Badge>
+        </>
+      )}
     </span>
   )
 }
@@ -64,14 +77,71 @@ function count(f: Format, value: number | null | undefined): string | null {
   return value === null || value === undefined ? null : f.number(value)
 }
 
-export function LoadNotice({ report, stale }: { report: LoadReport; stale: boolean }) {
+export function LoadNotice({ receivedAt, stale }: { receivedAt: number; stale: boolean }) {
   const t = useT()
   const f = useFormat()
   if (!stale) return null
   return (
     <Notice tone="warning" title={t('settings.capacity.load.stale.title')}>
-      {t('settings.capacity.load.stale.text', { time: f.dateTime(report.now) })}
+      {t('settings.capacity.load.stale.text', { time: f.dateTime(receivedAt) })}
     </Notice>
+  )
+}
+
+function refusedText(t: T, label: RefusedLabel): { name: string; text: string } {
+  switch (label) {
+    case 'csrf':
+      return {
+        name: t('settings.capacity.load.groups.refused.csrf.name'),
+        text: t('settings.capacity.load.groups.refused.csrf.text'),
+      }
+    case 'account':
+      return {
+        name: t('settings.capacity.load.groups.refused.account.name'),
+        text: t('settings.capacity.load.groups.refused.account.text'),
+      }
+    case 'gateway':
+      return {
+        name: t('settings.capacity.load.groups.refused.gateway.name'),
+        text: t('settings.capacity.load.groups.refused.gateway.text'),
+      }
+    case 'unmatched':
+      return {
+        name: t('settings.capacity.load.groups.refused.unmatched.name'),
+        text: t('settings.capacity.load.groups.refused.unmatched.text'),
+      }
+  }
+}
+
+function GroupRow({ group, name, note, stale }: { group: RouteGroup; name: ReactNode; note?: string; stale: boolean }) {
+  const t = useT()
+  const f = useFormat()
+  const p95 = percentile(group.buckets, 0.95)
+  const slowest = slowestBound(group.buckets)
+  const latency =
+    p95 === null
+      ? null
+      : p95.upToMillis === null
+        ? t('settings.capacity.load.over', { time: slowest === null ? '' : millis(f, slowest) })
+        : t('settings.capacity.load.within', { time: millis(f, p95.upToMillis) })
+  return (
+    <li>
+      {name}
+      <Inline
+        stale={stale}
+        items={[
+          { key: 'requests', label: t('settings.capacity.load.requests'), value: count(f, group.requests) },
+          { key: 'latency', label: t('settings.capacity.load.latency'), value: latency },
+          {
+            key: 'average',
+            label: t('settings.capacity.load.average'),
+            value: group.requests > 0 ? millis(f, group.totalMillis / group.requests) : null,
+          },
+          { key: 'errors', label: t('settings.capacity.load.serverErrors'), value: count(f, group.serverErrors) },
+        ]}
+      />
+      {note && <span className="settings-muted">{note}</span>}
+    </li>
   )
 }
 
@@ -79,8 +149,8 @@ export function LoadPanel({ report, stale }: { report: LoadReport; stale: boolea
   const t = useT()
   const f = useFormat()
   const rate = requestsPerSecond(report)
-  const groups = groupRoutes(report.routes)
-  const shown = groups.slice(0, GROUPS_SHOWN)
+  const { areas, refused, otherLabels } = groupRoutes(report.routes)
+  const shown = areas.slice(0, GROUPS_SHOWN)
   const perSecond = (n: number) => f.number(n, { maximumFractionDigits: n < 10 ? 2 : 1 })
   return (
     <Section title={t('settings.capacity.load.title')} help={t('settings.capacity.load.help')}>
@@ -110,59 +180,56 @@ export function LoadPanel({ report, stale }: { report: LoadReport; stale: boolea
           <p className="settings-muted">{t('settings.capacity.load.groups.none')}</p>
         ) : (
           <ul className="capacity-groups">
-            {shown.map((g) => {
-              const p95 = percentile(g.buckets, 0.95)
-              const slowest = slowestBound(g.buckets)
-              const latency =
-                p95 === null
-                  ? null
-                  : p95.upToMillis === null
-                    ? t('settings.capacity.load.over', { time: slowest === null ? '' : millis(f, slowest) })
-                    : t('settings.capacity.load.within', { time: millis(f, p95.upToMillis) })
-              return (
-                <li key={g.name}>
-                  <code>{g.name}</code>
-                  <Inline
-                    stale={stale}
-                    items={[
-                      { key: 'requests', label: t('settings.capacity.load.requests'), value: count(f, g.requests) },
-                      { key: 'latency', label: t('settings.capacity.load.latency'), value: latency },
-                      {
-                        key: 'average',
-                        label: t('settings.capacity.load.average'),
-                        value: g.requests > 0 ? millis(f, g.totalMillis / g.requests) : null,
-                      },
-                      {
-                        key: 'errors',
-                        label: t('settings.capacity.load.serverErrors'),
-                        value: count(f, g.serverErrors),
-                      },
-                    ]}
-                  />
-                </li>
-              )
-            })}
+            {shown.map((g) => (
+              <GroupRow key={g.name} group={g} name={<code>{g.name}</code>} stale={stale} />
+            ))}
           </ul>
         )}
-        {groups.length > shown.length && (
+        {areas.length > shown.length && (
           <p className="settings-muted">
-            {t('settings.capacity.load.groups.more', { count: f.number(groups.length - shown.length) })}
+            {t('settings.capacity.load.groups.more', { count: f.number(areas.length - shown.length) })}
           </p>
         )}
         <p className="settings-muted">{t('settings.capacity.load.groups.help')}</p>
+        {(refused.length > 0 || otherLabels.length > 0) && (
+          <>
+            <h3 className="capacity-subtitle">{t('settings.capacity.load.groups.refused.title')}</h3>
+            <ul className="capacity-groups">
+              {refused.map((g) => {
+                const text = refusedText(t, g.name as RefusedLabel)
+                return (
+                  <GroupRow
+                    key={g.name}
+                    group={g}
+                    name={<span className="capacity-name">{text.name}</span>}
+                    note={text.text}
+                    stale={stale}
+                  />
+                )
+              })}
+              {otherLabels.map((g) => (
+                <GroupRow key={g.name} group={g} name={<code>{g.name}</code>} stale={stale} />
+              ))}
+            </ul>
+          </>
+        )}
       </Panel>
     </Section>
   )
 }
 
 function queueItems(t: T, f: Format, q: LoadQueue): Item[] {
-  const n = (value: number) =>
+  const capped = (value: number) =>
     q.truncated ? t('settings.capacity.queues.atLeast', { count: f.number(value) }) : f.number(value)
   return [
-    { key: 'pending', label: t('settings.capacity.queues.pending'), value: n(q.pending) },
-    { key: 'running', label: t('settings.capacity.queues.running'), value: n(q.running) },
-    { key: 'overdue', label: t('settings.capacity.queues.overdue'), value: n(q.overdue) },
-    { key: 'oldest', label: t('settings.capacity.queues.oldest'), value: seconds(f, q.oldest_due_seconds) },
+    { key: 'pending', label: t('settings.capacity.queues.pending'), value: capped(q.pending) },
+    { key: 'running', label: t('settings.capacity.queues.running'), value: f.number(q.running) },
+    { key: 'overdue', label: t('settings.capacity.queues.overdue'), value: capped(q.overdue) },
+    {
+      key: 'oldest',
+      label: t('settings.capacity.queues.oldest'),
+      value: q.overdue === 0 ? t('settings.capacity.queues.noneOverdue') : seconds(f, q.oldest_due_seconds),
+    },
   ]
 }
 
@@ -307,6 +374,13 @@ export function RecoveryPanel({ backup, now, stale }: { backup: LoadBackup | nul
             wait: f.duration(due * 1000),
           })
         : t('settings.capacity.recovery.lateBy', { late: f.duration(-due * 1000) })
+  const lossTime = seconds(f, backup?.worst_case_loss_seconds)
+  const loss =
+    lossTime === null
+      ? null
+      : backup?.last_duration_seconds === null
+        ? t('settings.capacity.recovery.atLeast', { time: lossTime })
+        : lossTime
   return (
     <Section title={t('settings.capacity.recovery.title')} help={t('settings.capacity.recovery.help')}>
       <Panel plain className="settings-panel-body">
@@ -342,7 +416,7 @@ export function RecoveryPanel({ backup, now, stale }: { backup: LoadBackup | nul
                 {
                   key: 'loss',
                   label: t('settings.capacity.recovery.loss'),
-                  value: seconds(f, backup.worst_case_loss_seconds),
+                  value: loss,
                 },
                 { key: 'next', label: t('settings.capacity.recovery.next'), value: next },
               ]}

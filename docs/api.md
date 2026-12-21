@@ -8359,13 +8359,20 @@ sent anywhere, there is no listener of its own, and a restart resets every count
 - Server admin → Capacity shows this reply in four panels beside the disk figures, with its own request and a
   Refresh button that reads both again (`web/src/settings/CapacityLoad.tsx`). **Load** has the requests, the
   rate over the time counted, in-flight requests, server errors and busy returns, and the routes grouped by the
-  part of the API after `/api/workspaces/{workspace}/` (or after `/api/`), busiest first, with the bucket the
-  95th percentile falls in and the average; **Queues** the four queues and each scheduler kind that has
-  anything waiting, running or overdue, with `at least` for a `truncated` queue; **Chats** the turns, the CLI
-  worker's and the browsers' use of their caps and the live streams with the refused count; **Recovery** the
-  backup's status, last success, duration, size, worst-case loss window and next attempt. A `null` part is
-  shown as not available and never as `0`, and a reply the page has held for five minutes is marked old, on
-  every figure, by the page's own clock until it is refreshed. The host sampler's samples are not shown yet.
+  part of the API after `/api/workspaces/{workspace}/` (or after `/api/`), busiest first (the eight busiest
+  are shown), with the bucket the 95th percentile falls in and the average. The labels of requests that were
+  refused before the router (`csrf`, `account`, `gateway` and `unmatched`) are not areas: they are listed apart
+  under "Refused before the API" with a name and a line of explanation each, outside the cut of eight, and any
+  other label with no `/` in it is listed there as it is. **Queues** has the four queues and each scheduler kind
+  that has anything waiting, running or overdue; for a `truncated` queue the waiting and overdue counts are
+  shown as `at least` (the running count and the oldest wait are not capped), and a queue with nothing overdue
+  says so instead of a wait of zero. **Chats** has the turns, the CLI worker's and the browsers' use of their
+  caps and the live streams with the refused count (none of the caps can be zero: the server replaces a zero
+  with its default). **Recovery** has the backup's status, last success, duration, size, worst-case loss
+  window (`at least` when the last run's duration is not known) and next attempt. A `null` part is shown as not
+  available and never as `0`, and an answer is marked old, on every figure, five minutes after the page
+  received it, by the page's own clock and never by the server's `now`, until it is refreshed. The host
+  sampler's samples are not shown yet.
 
 ### `GET /api/workspaces/{workspace}/workspace-directory`
 

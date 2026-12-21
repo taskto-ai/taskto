@@ -4,14 +4,12 @@ import type { Clock } from '../clock'
 
 const LOAD_STALE_AFTER_MS = 5 * 60 * 1000
 
-export function loadStaleAt(report: LoadReport): number | null {
-  const at = Date.parse(report.now)
-  return Number.isNaN(at) ? null : at + LOAD_STALE_AFTER_MS
+export function loadStaleAt(receivedAt: number): number {
+  return receivedAt + LOAD_STALE_AFTER_MS
 }
 
-export function isLoadStale(report: LoadReport, now: number): boolean {
-  const staleAt = loadStaleAt(report)
-  return staleAt !== null && now > staleAt
+export function isLoadStale(receivedAt: number, now: number): boolean {
+  return now > loadStaleAt(receivedAt)
 }
 
 export function useWakeAt(clock: Clock, at: number | null) {
@@ -37,6 +35,17 @@ export type RouteGroup = {
   buckets: LoadBucket[]
 }
 
+export const REFUSED_LABELS = ['csrf', 'account', 'gateway', 'unmatched'] as const
+export type RefusedLabel = (typeof REFUSED_LABELS)[number]
+
+export function refusedLabel(pattern: string): RefusedLabel | null {
+  return REFUSED_LABELS.find((label) => label === pattern) ?? null
+}
+
+export function isBareLabel(pattern: string): boolean {
+  return !pattern.includes('/') && !pattern.includes(' ')
+}
+
 export function routeGroupName(pattern: string): string {
   const path = pattern.includes(' ') ? pattern.slice(pattern.indexOf(' ') + 1) : pattern
   const segments = path.split('/').filter(Boolean)
@@ -50,21 +59,40 @@ export function routeGroupName(pattern: string): string {
   return segments[0] ?? '/'
 }
 
-export function groupRoutes(routes: LoadRoute[]): RouteGroup[] {
-  const groups = new Map<string, RouteGroup>()
+function addTo(groups: Map<string, RouteGroup>, name: string, route: LoadRoute) {
+  const group = groups.get(name) ?? { name, requests: 0, serverErrors: 0, totalMillis: 0, buckets: [] }
+  group.requests += route.requests
+  group.serverErrors += route.classes.server_error
+  group.totalMillis += route.total_millis
+  group.buckets = route.latency_millis.map((b, i) => ({
+    up_to_millis: b.up_to_millis,
+    count: b.count + (group.buckets[i]?.count ?? 0),
+  }))
+  groups.set(name, group)
+}
+
+const busiestFirst = (a: RouteGroup, b: RouteGroup) => b.requests - a.requests || a.name.localeCompare(b.name)
+
+export type RouteGroups = {
+  areas: RouteGroup[]
+  refused: RouteGroup[]
+  otherLabels: RouteGroup[]
+}
+
+export function groupRoutes(routes: LoadRoute[]): RouteGroups {
+  const areas = new Map<string, RouteGroup>()
+  const refused = new Map<string, RouteGroup>()
+  const others = new Map<string, RouteGroup>()
   for (const route of routes) {
-    const name = routeGroupName(route.route)
-    const group = groups.get(name) ?? { name, requests: 0, serverErrors: 0, totalMillis: 0, buckets: [] }
-    group.requests += route.requests
-    group.serverErrors += route.classes.server_error
-    group.totalMillis += route.total_millis
-    group.buckets = route.latency_millis.map((b, i) => ({
-      up_to_millis: b.up_to_millis,
-      count: b.count + (group.buckets[i]?.count ?? 0),
-    }))
-    groups.set(name, group)
+    if (refusedLabel(route.route)) addTo(refused, route.route, route)
+    else if (isBareLabel(route.route)) addTo(others, route.route, route)
+    else addTo(areas, routeGroupName(route.route), route)
   }
-  return [...groups.values()].sort((a, b) => b.requests - a.requests || a.name.localeCompare(b.name))
+  return {
+    areas: [...areas.values()].sort(busiestFirst),
+    refused: REFUSED_LABELS.flatMap((label) => refused.get(label) ?? []),
+    otherLabels: [...others.values()].sort(busiestFirst),
+  }
 }
 
 export type Percentile = { upToMillis: number | null }

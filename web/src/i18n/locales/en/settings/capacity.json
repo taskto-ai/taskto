@@ -67,7 +67,7 @@
         "old": "Old",
         "stale": {
           "title": "These figures are old",
-          "text": "The server last measured them {time}. Refresh to read them again."
+          "text": "These figures were read {time}. Refresh to read them again."
         },
         "since": "Counting since {time}.",
         "requests": "Requests",
@@ -85,7 +85,26 @@
           "title": "By area",
           "none": "No requests yet.",
           "more": "More areas not shown: {count}.",
-          "help": "Routes grouped by the part of the API they belong to, busiest first. Latency comes from fixed time buckets, so it is the bucket that 95% of requests finished in."
+          "help": "Routes grouped by the part of the API they belong to, busiest first. Latency comes from fixed time buckets, so it is the bucket that 95% of requests finished in.",
+          "refused": {
+            "title": "Refused before the API",
+            "csrf": {
+              "name": "Blocked by the request check",
+              "text": "Requests the cross-site request guard refused before any route saw them."
+            },
+            "account": {
+              "name": "Signed in as another account",
+              "text": "Requests whose session isn’t the account the page expects, or that had no login to compare."
+            },
+            "gateway": {
+              "name": "Published pages",
+              "text": "Traffic the published pages’ gateway answered itself, before the API."
+            },
+            "unmatched": {
+              "name": "No route",
+              "text": "Requests no route claimed, such as an unknown address."
+            }
+          }
         }
       },
       "queues": {
@@ -100,12 +119,13 @@
         "overdue": "Overdue",
         "oldest": "Oldest wait",
         "atLeast": "at least {count}",
-        "truncated": "A long queue is counted up to a limit, so its figures are lower bounds.",
+        "truncated": "A long queue is counted up to a limit, so its waiting and overdue figures are lower bounds.",
         "jobs": {
           "title": "Scheduled jobs",
           "none": "No scheduled job is waiting or running.",
           "more": "More kinds not shown: {count}."
-        }
+        },
+        "noneOverdue": "None overdue"
       },
       "chats": {
         "title": "Chats",
@@ -143,10 +163,11 @@
         "size": "Size of the last backup",
         "added": "Added by the last backup",
         "loss": "Worst-case loss window",
-        "lossHelp": "If the server were lost right now, a restore could lose up to this much work. It is a lower bound while the last backup’s duration isn’t known.",
+        "lossHelp": "If the server were lost right now, a restore could lose up to this much work.",
         "next": "Next attempt",
         "nextValue": "{time} (in {wait})",
-        "lateBy": "Late by {late}"
+        "lateBy": "Late by {late}",
+        "atLeast": "at least {time}"
       }
     }
   }

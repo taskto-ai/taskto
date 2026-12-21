@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest'
 import {
   groupRoutes,
+  isBareLabel,
   isLoadStale,
   loadStaleAt,
   percentile,
+  refusedLabel,
   requestsPerSecond,
   routeGroupName,
   slowestBound,
@@ -17,22 +19,51 @@ test('a route pattern is grouped by the part of the API it belongs to', () => {
   expect(routeGroupName('POST /api/auth/login')).toBe('auth')
   expect(routeGroupName('POST /hooks/{public_id}')).toBe('hooks')
   expect(routeGroupName('GET /')).toBe('/')
-  expect(routeGroupName('unmatched')).toBe('unmatched')
+})
+
+test('the closed refused labels are recognised and any other bare label is told apart from a route', () => {
+  for (const label of ['csrf', 'account', 'gateway', 'unmatched']) expect(refusedLabel(label)).toBe(label)
+  expect(refusedLabel('GET /api/csrf')).toBeNull()
+  expect(refusedLabel('other')).toBeNull()
+  expect(isBareLabel('other')).toBe(true)
+  expect(isBareLabel('GET /')).toBe(false)
+  expect(isBareLabel('/api/me')).toBe(false)
 })
 
 test('groups add up their routes and come busiest first', () => {
-  const groups = groupRoutes([
+  const { areas } = groupRoutes([
     route('GET /api/workspaces/{workspace}/tokens', 30),
     route('POST /api/workspaces/{workspace}/tokens', 10, { total_millis: 400 }),
     route('GET /api/me', 60),
   ])
-  expect(groups.map((g) => [g.name, g.requests])).toEqual([
+  expect(areas.map((g) => [g.name, g.requests])).toEqual([
     ['me', 60],
     ['tokens', 40],
   ])
-  expect(groups[1].totalMillis).toBe(30 * 8 + 400)
-  expect(groups[1].buckets[0].count).toBe(40)
-  expect(groups[1].buckets[2].up_to_millis).toBeNull()
+  expect(areas[1].totalMillis).toBe(30 * 8 + 400)
+  expect(areas[1].buckets[0].count).toBe(40)
+  expect(areas[1].buckets[2].up_to_millis).toBeNull()
+})
+
+test('refused labels and unknown bare labels are kept out of the API areas, even when an area has the same name', () => {
+  const { areas, refused, otherLabels } = groupRoutes([
+    route('unmatched', 3),
+    route('csrf', 5),
+    route('GET /api/workspaces/{workspace}/csrf', 7),
+    route('GET /api/me', 60),
+    route('mystery', 2),
+    route('account', 1),
+  ])
+  expect(areas.map((g) => [g.name, g.requests])).toEqual([
+    ['me', 60],
+    ['csrf', 7],
+  ])
+  expect(refused.map((g) => [g.name, g.requests])).toEqual([
+    ['csrf', 5],
+    ['account', 1],
+    ['unmatched', 3],
+  ])
+  expect(otherLabels.map((g) => [g.name, g.requests])).toEqual([['mystery', 2]])
 })
 
 test('the percentile is the upper bound of the bucket that holds it, or the open bucket', () => {
@@ -53,10 +84,9 @@ test('the request rate is requests over the time counted, and unknown for under 
   expect(requestsPerSecond(loadReport({ since: loadNow }))).toBeNull()
 })
 
-test('a load answer is old five minutes after the server read it', () => {
-  const at = Date.parse(loadNow)
-  const report = loadReport()
-  expect(loadStaleAt(report)).toBe(at + 5 * 60 * 1000)
-  expect(isLoadStale(report, at + 5 * 60 * 1000)).toBe(false)
-  expect(isLoadStale(report, at + 5 * 60 * 1000 + 1)).toBe(true)
+test('a load answer is old five minutes after the page received it, whatever the server’s clock says', () => {
+  const received = Date.parse('2030-01-01T00:00:00Z')
+  expect(loadStaleAt(received)).toBe(received + 5 * 60 * 1000)
+  expect(isLoadStale(received, received + 5 * 60 * 1000)).toBe(false)
+  expect(isLoadStale(received, received + 5 * 60 * 1000 + 1)).toBe(true)
 })

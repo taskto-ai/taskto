@@ -144,19 +144,53 @@ test('queues show depth and the oldest wait per queue and per busy job kind, and
   expect(queues.queryByText('idle.kind')).toBeNull()
 })
 
-test('a queue read up to its limit says at least', async () => {
+test('a queue with nothing overdue says none overdue instead of a zero wait', async () => {
+  show(loadReport())
+  await screen.findByRole('heading', { name: 'Queues' })
+  const queues = panel('Queues')
+  for (const name of ['Effects of app actions', 'Integration messages']) {
+    const li = queues.getByText(name).closest('li') as HTMLElement
+    expect(within(li).getByText('Oldest wait').nextElementSibling?.textContent).toBe('None overdue')
+  }
+  const job = queues.getByText('card.due-reminder').closest('li') as HTMLElement
+  expect(within(job).getByText('Oldest wait').nextElementSibling?.textContent).not.toBe('None overdue')
+  expect(queues.queryByText('0s')).toBeNull()
+})
+
+test('a queue read up to its limit says at least for what was capped, and not for what was counted whole', async () => {
   const report = loadReport()
   const queues = report.gauges.queues
   if (!queues) throw new Error('fixture has queues')
   show({
     ...report,
-    gauges: { ...report.gauges, queues: { ...queues, app_effects: queue({ pending: 10001, truncated: true }) } },
+    gauges: {
+      ...report.gauges,
+      queues: {
+        ...queues,
+        app_effects: queue({ pending: 10001, running: 3, overdue: 9000, oldest_due_seconds: 70, truncated: true }),
+      },
+    },
   })
   await screen.findByRole('heading', { name: 'Queues' })
   const queuesPanel = panel('Queues')
   const effects = queuesPanel.getByText('Effects of app actions').closest('li') as HTMLElement
   expect(within(effects).getByText('Waiting').nextElementSibling?.textContent).toBe('at least 10,001')
+  expect(within(effects).getByText('Running').nextElementSibling?.textContent).toBe('3')
+  expect(within(effects).getByText('Overdue').nextElementSibling?.textContent).toBe('at least 9,000')
+  expect(within(effects).getByText('Oldest wait').nextElementSibling?.textContent).toBe('1m 10s')
   expect(queuesPanel.getByText(/lower bounds/)).toBeTruthy()
+})
+
+test('job kinds read up to their limit say at least too', async () => {
+  const report = loadReport()
+  const queues = report.gauges.queues
+  if (!queues) throw new Error('fixture has queues')
+  show({ ...report, gauges: { ...report.gauges, queues: { ...queues, jobs_truncated: true } } })
+  await screen.findByRole('heading', { name: 'Queues' })
+  const job = panel('Queues').getByText('card.due-reminder').closest('li') as HTMLElement
+  expect(within(job).getByText('Waiting').nextElementSibling?.textContent).toBe('at least 12')
+  expect(within(job).getByText('Running').nextElementSibling?.textContent).toBe('1')
+  expect(within(job).getByText('Overdue').nextElementSibling?.textContent).toBe('at least 4')
 })
 
 test('queues that could not be read are not shown as empty', async () => {
@@ -265,6 +299,42 @@ test('before a first backup there is no last success and no loss window, only no
   }
 })
 
+test('a loss window worked out without the last backup’s duration says at least', async () => {
+  const report = loadReport()
+  show({
+    ...report,
+    gauges: { ...report.gauges, backup: backup({ last_duration_seconds: null, worst_case_loss_seconds: 3600 }) },
+  })
+  await screen.findByRole('heading', { name: 'Recovery' })
+  const recovery = panel('Recovery')
+  expect(value(recovery, 'Worst-case loss window')).toBe('at least 1h 0m')
+  expect(value(recovery, 'Last backup took')).toBe('Not available')
+})
+
+test('a loss window with a known duration is shown whole', async () => {
+  show(loadReport())
+  await screen.findByRole('heading', { name: 'Recovery' })
+  expect(value(panel('Recovery'), 'Worst-case loss window')).not.toMatch(/at least/)
+})
+
+test.each([
+  ['failing', 'Failing'],
+  ['pending', 'Waiting for the first backup'],
+  ['none', 'No schedule'],
+  ['something-new', 'Not available'],
+])('the backup status %s is shown as %s', async (health, text) => {
+  const report = loadReport()
+  show({ ...report, gauges: { ...report.gauges, backup: backup({ health }) } })
+  await screen.findByRole('heading', { name: 'Recovery' })
+  expect(value(panel('Recovery'), 'Backup status')).toBe(text)
+})
+
+test('a server counted for under a second has no request rate yet, and it is not zero', async () => {
+  show(loadReport({ since: loadNow }))
+  await screen.findByRole('heading', { name: 'Load' })
+  expect(value(panel('Load'), 'Request rate')).toBe('Not available')
+})
+
 test('a backup status that could not be read shows no figure', async () => {
   const report = loadReport()
   show({ ...report, gauges: { ...report.gauges, backup: null } })
@@ -274,17 +344,21 @@ test('a backup status that could not be read shows no figure', async () => {
   expect(recovery.queryByText('Worst-case loss window')).toBeNull()
 })
 
-test('an answer left open for five minutes is marked old on every figure, and refresh asks again', async () => {
+test('an answer is marked old five minutes after the page got it, on every panel, and refresh asks again', async () => {
   const { clock, advance } = manualClock(Date.parse(loadNow) + 5 * 60e3)
   const calls = show(loadReport(), clock)
   await screen.findByRole('heading', { name: 'Load' })
+  act(() => advance(5 * 60e3))
   expect(screen.queryByText('These figures are old')).toBeNull()
   expect(screen.queryAllByText('Old')).toHaveLength(0)
 
   act(() => advance(1))
   expect(await screen.findByText('These figures are old')).toBeTruthy()
-  expect(value(panel('Chats'), 'Turns running')).toMatch(/^2Old$/)
+  expect(value(panel('Chats'), 'Turns running')).toBe('2, Old')
   expect(value(panel('Recovery'), 'Last backup took')).toMatch(/Old$/)
+  const events = panel('Queues').getByText('Integration events').closest('li') as HTMLElement
+  expect(within(events).getByText('Waiting').nextElementSibling?.textContent).toBe('7, Old')
+  expect(value(panel('Load'), 'Requests')).toBe('100, Old')
   expect(calls.filter((c) => c.path === loadPath)).toHaveLength(1)
 
   const refresh = screen.getByRole('button', { name: 'Refresh' })
@@ -292,6 +366,73 @@ test('an answer left open for five minutes is marked old on every figure, and re
   fireEvent.click(refresh)
   await waitFor(() => expect(calls.filter((c) => c.path === loadPath)).toHaveLength(2))
   expect(calls.filter((c) => c.path === path)).toHaveLength(2)
+  await waitFor(() => expect(screen.queryByText('These figures are old')).toBeNull())
+  expect(screen.queryAllByText('Old')).toHaveLength(0)
+})
+
+test('a server clock years apart from the browser’s does not make a fresh answer old', async () => {
+  const { clock } = manualClock(Date.parse(loadNow) + 3 * 365 * 86400e3)
+  show(loadReport(), clock)
+  await screen.findByRole('heading', { name: 'Load' })
+  expect(screen.queryByText('These figures are old')).toBeNull()
+  expect(screen.queryAllByText('Old')).toHaveLength(0)
+  expect(value(panel('Chats'), 'Turns running')).toBe('2')
+})
+
+test('a server clock far ahead of the browser’s does not keep an answer fresh either', async () => {
+  const { clock, advance } = manualClock(Date.parse(loadNow) - 3 * 365 * 86400e3)
+  show(loadReport(), clock)
+  await screen.findByRole('heading', { name: 'Load' })
+  act(() => advance(5 * 60e3 + 1))
+  expect(await screen.findByText('These figures are old')).toBeTruthy()
+})
+
+const refusedLabels: [string, string, RegExp][] = [
+  ['csrf', 'Blocked by the request check', /cross-site request guard refused/],
+  ['account', 'Signed in as another account', /isn’t the account the page expects/],
+  ['gateway', 'Published pages', /gateway answered itself/],
+  ['unmatched', 'No route', /no route claimed/],
+]
+
+test.each(refusedLabels)(
+  'the %s label is shown apart as “%s”, with its explanation, and not as an area',
+  async (label, name, text) => {
+    show(loadReport({ routes: [route('GET /api/me', 60), route(label, 4)] }))
+    await screen.findByRole('heading', { name: 'Load' })
+    const load = panel('Load')
+    expect(load.getByRole('heading', { name: 'Refused before the API' })).toBeTruthy()
+    const row = load.getByText(name).closest('li') as HTMLElement
+    expect(within(row).getByText('Requests').nextElementSibling?.textContent).toBe('4')
+    expect(within(row).getByText(text)).toBeTruthy()
+    expect(load.queryByText(label)).toBeNull()
+    expect(load.getAllByRole('listitem').filter((li) => li.querySelector('code')?.textContent === label)).toEqual([])
+  },
+)
+
+test('refused labels are not cut with the busiest areas and an area of the same name is not merged with them', async () => {
+  const areas = Array.from({ length: 9 }, (_, i) => route(`GET /api/workspaces/{workspace}/area${i}`, 100 - i))
+  show(
+    loadReport({
+      routes: [...areas, route('GET /api/workspaces/{workspace}/csrf', 150), route('csrf', 1), route('mystery', 2)],
+      requests: 1000,
+    }),
+  )
+  await screen.findByRole('heading', { name: 'Load' })
+  const load = panel('Load')
+  expect(load.getByText('More areas not shown: 2.')).toBeTruthy()
+  const refused = load.getByText('Blocked by the request check').closest('li') as HTMLElement
+  expect(within(refused).getByText('Requests').nextElementSibling?.textContent).toBe('1')
+  const unknown = load.getByText('mystery').closest('li') as HTMLElement
+  expect(within(unknown).getByText('Requests').nextElementSibling?.textContent).toBe('2')
+  const named = load.getAllByRole('listitem').map((li) => li.querySelector('code')?.textContent)
+  expect(named).not.toContain('area8')
+  expect(named).toContain('csrf')
+})
+
+test('with nothing refused there is no refused list', async () => {
+  show(loadReport())
+  await screen.findByRole('heading', { name: 'Load' })
+  expect(screen.queryByRole('heading', { name: 'Refused before the API' })).toBeNull()
 })
 
 test('a failed load keeps the disk figures and shows the error without any load figure', async () => {

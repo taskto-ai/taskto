@@ -22,16 +22,16 @@ export function CapacityTab({ workspace }: { workspace: number }) {
     const answer = await api<CapacityReport>(capacityPath(workspace))
     return mine() ? answer : null
   }, [workspace])
+  const clock = useClock()
   const load = useLoad(async () => {
     const mine = sameLogin()
     const answer = await api<LoadReport>(capacityLoadPath(workspace))
-    return mine() ? answer : null
-  }, [workspace])
-  const clock = useClock()
+    return mine() ? { report: answer, receivedAt: clock.now() } : null
+  }, [workspace, clock])
   const loaded = report.error ? undefined : (report.data ?? undefined)
   const loadedLoad = load.error ? undefined : (load.data ?? undefined)
   useWakeAt(clock, loaded ? hostStaleAt(loaded.host) : null)
-  useWakeAt(clock, loadedLoad ? loadStaleAt(loadedLoad) : null)
+  useWakeAt(clock, loadedLoad ? loadStaleAt(loadedLoad.receivedAt) : null)
   const r = loaded ? settleHost(loaded, clock.now()) : undefined
   return (
     <SettingsTab
@@ -60,15 +60,21 @@ export function CapacityTab({ workspace }: { workspace: number }) {
       )}
       <Alert error={load.error} />
       {load.data === undefined && !load.error && <Loading lines={4} />}
-      {loadedLoad && <LoadFigures load={loadedLoad} stale={isLoadStale(loadedLoad, clock.now())} />}
+      {loadedLoad && (
+        <LoadFigures
+          load={loadedLoad.report}
+          receivedAt={loadedLoad.receivedAt}
+          stale={isLoadStale(loadedLoad.receivedAt, clock.now())}
+        />
+      )}
     </SettingsTab>
   )
 }
 
-function LoadFigures({ load, stale }: { load: LoadReport; stale: boolean }) {
+function LoadFigures({ load, receivedAt, stale }: { load: LoadReport; receivedAt: number; stale: boolean }) {
   return (
     <>
-      <LoadNotice report={load} stale={stale} />
+      <LoadNotice receivedAt={receivedAt} stale={stale} />
       <div className="capacity-overview">
         <LoadPanel report={load} stale={stale} />
         <QueuesPanel queues={load.gauges.queues} stale={stale} />

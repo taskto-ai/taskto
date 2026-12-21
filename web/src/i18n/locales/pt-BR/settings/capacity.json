@@ -68,7 +68,7 @@
         "old": "Antigo",
         "stale": {
           "title": "Estes valores estão antigos",
-          "text": "O servidor os mediu pela última vez em {time}. Atualize para lê-los de novo."
+          "text": "Estes valores foram lidos em {time}. Atualize para lê-los de novo."
         },
         "since": "Contando desde {time}.",
         "requests": "Requisições",
@@ -86,7 +86,26 @@
           "title": "Por área",
           "none": "Nenhuma requisição ainda.",
           "more": "Outras áreas não mostradas: {count}.",
-          "help": "Rotas agrupadas pela parte da API a que pertencem, das mais usadas às menos usadas. A latência vem de faixas de tempo fixas, então é a faixa em que 95% das requisições terminaram."
+          "help": "Rotas agrupadas pela parte da API a que pertencem, das mais usadas às menos usadas. A latência vem de faixas de tempo fixas, então é a faixa em que 95% das requisições terminaram.",
+          "refused": {
+            "title": "Recusadas antes da API",
+            "csrf": {
+              "name": "Bloqueadas pela verificação de requisições",
+              "text": "Requisições que a proteção contra requisições entre sites recusou antes que qualquer rota as visse."
+            },
+            "account": {
+              "name": "Conectadas como outra conta",
+              "text": "Requisições cuja sessão não é a conta que a página espera, ou que não tinham login para comparar."
+            },
+            "gateway": {
+              "name": "Páginas publicadas",
+              "text": "Tráfego que o gateway das páginas publicadas respondeu por conta própria, antes da API."
+            },
+            "unmatched": {
+              "name": "Sem rota",
+              "text": "Requisições que nenhuma rota reivindicou, como um endereço desconhecido."
+            }
+          }
         }
       },
       "queues": {
@@ -101,12 +120,13 @@
         "overdue": "Atrasados",
         "oldest": "Espera mais longa",
         "atLeast": "pelo menos {count}",
-        "truncated": "Uma fila longa é contada até um limite, então seus valores são limites inferiores.",
+        "truncated": "Uma fila longa é contada até um limite, então seus valores de esperando e atrasados são limites inferiores.",
         "jobs": {
           "title": "Tarefas agendadas",
           "none": "Nenhuma tarefa agendada está esperando ou em execução.",
           "more": "Outros tipos não mostrados: {count}."
-        }
+        },
+        "noneOverdue": "Nenhum atrasado"
       },
       "chats": {
         "title": "Conversas",
@@ -144,10 +164,11 @@
         "size": "Tamanho do último backup",
         "added": "Acrescentado pelo último backup",
         "loss": "Janela de perda no pior caso",
-        "lossHelp": "Se o servidor fosse perdido agora, uma restauração poderia perder até este tanto de trabalho. É um limite inferior enquanto a duração do último backup não é conhecida.",
+        "lossHelp": "Se o servidor fosse perdido agora, uma restauração poderia perder até este tanto de trabalho.",
         "next": "Próxima tentativa",
         "nextValue": "{time} (em {wait})",
-        "lateBy": "Atrasado em {late}"
+        "lateBy": "Atrasado em {late}",
+        "atLeast": "pelo menos {time}"
       }
     }
   }
