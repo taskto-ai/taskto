@@ -8263,9 +8263,16 @@ sent anywhere, there is no listener of its own, and a restart resets every count
   none is in the reply, and another lists the reply's fields and fails on any that is not a count, a
   duration, a time or a route pattern.
 - `classes` count the final status by class (`informational` includes a `101` upgrade); `requests` is
-  their sum. A handler that panics is counted with the status it had written, or `200`. A request is
-  counted when it ends, so a stream (the live events, the browser's view) counts when it closes, and
-  while it runs it is in `in_flight` only.
+  their sum. A handler that panics is counted as a `server_error` whatever it had written, and the
+  panic then goes on to the server's own recovery. A request is counted when it ends, so a stream (the
+  live events, the browser's view) counts when it closes, and while it runs it is in `in_flight` only;
+  the counts add up (`requests` is the sum of the classes, and of each route's buckets) when no request
+  is in the middle of being counted.
+- Only requests that reach the router are counted. A request refused before it (the CSRF guard's `403`,
+  the refusal of a request whose session is not the account the page expects, and the traffic of the
+  published pages' gateway, which answers the requests it claims itself, before the router) is not in
+  `requests`, `classes` or `routes`, because the counting wraps the router and these run outside it. A
+  follow-up counts them.
 - `latency_millis` is a histogram with fixed upper bounds of 5, 10, 25, 50, 100, 250, 500, 1000, 2500,
   5000 and 10000 ms and a last bucket with `up_to_millis` `null` for anything slower; each bucket
   counts the requests that took at most its bound and more than the one before (not cumulative), so
@@ -8273,8 +8280,11 @@ sent anywhere, there is no listener of its own, and a restart resets every count
 - `sqlite.busy_returns` counts the times the database returned `SQLITE_BUSY` or `SQLITE_LOCKED` to the
   server after its five second busy wait (`internal/db.OpenCounted`, a connector around the driver that
   looks at the error of a statement, a prepared statement, a begin and a commit and keeps no query
-  text). The wrapper's cost is inside the noise of a write transaction: `BenchmarkTransactionPlain`
-  and `BenchmarkTransactionCounted` in `internal/db` measure it.
+  text). A busy error that comes from stepping through rows (`rows.Next`) or from opening a connection
+  (`Connect`) is not counted, so the figure is a lower bound. The wrapper's cost is inside the noise of
+  a write transaction: `BenchmarkTransactionPlain` and `BenchmarkTransactionCounted` in `internal/db`
+  measure it, and `BenchmarkHandlerPlain` and `BenchmarkHandlerWrapped` in `internal/loadstats` measure
+  the HTTP counting.
 
 ### `GET /api/workspaces/{workspace}/workspace-directory`
 

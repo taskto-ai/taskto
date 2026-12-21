@@ -3,6 +3,7 @@ package loadstats
 import (
 	"bufio"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"sort"
@@ -63,8 +64,16 @@ func (s *Stats) Handler(next http.Handler) http.Handler {
 		start := s.now()
 		rec := &recorder{ResponseWriter: w}
 		defer func() {
+			failure := recover()
 			s.inFlight.Add(-1)
-			s.observe(r.Pattern, rec.code(), s.now().Sub(start))
+			status := rec.code()
+			if failure != nil {
+				status = http.StatusInternalServerError
+			}
+			s.observe(r.Pattern, status, s.now().Sub(start))
+			if failure != nil {
+				panic(failure)
+			}
 		}()
 		next.ServeHTTP(rec, r)
 	})
@@ -80,10 +89,9 @@ func (s *Stats) observe(pattern string, status int, elapsed time.Duration) {
 		idx = classes - 1
 	}
 	rt.byClass[idx].Add(1)
-	ms := elapsed.Milliseconds()
 	b := len(BucketBoundsMillis)
 	for i, bound := range BucketBoundsMillis {
-		if ms <= bound {
+		if elapsed <= time.Duration(bound)*time.Millisecond {
 			b = i
 			break
 		}
@@ -116,6 +124,16 @@ func (r *recorder) Write(p []byte) (int, error) {
 		r.status = http.StatusOK
 	}
 	return r.ResponseWriter.Write(p)
+}
+
+func (r *recorder) ReadFrom(src io.Reader) (int64, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	if rf, ok := r.ResponseWriter.(io.ReaderFrom); ok {
+		return rf.ReadFrom(src)
+	}
+	return io.Copy(struct{ io.Writer }{r.ResponseWriter}, src)
 }
 
 func (r *recorder) Flush() {

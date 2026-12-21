@@ -3,6 +3,7 @@ package loadstats
 import (
 	"bufio"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -208,4 +209,139 @@ func TestStreamingAndUpgradesStillWorkThroughTheRecorder(t *testing.T) {
 	if find(t, r, "GET /stream").Classes.Success != 1 || find(t, r, "GET /upgrade").Classes.Informational != 1 {
 		t.Fatalf("%+v", r.Routes)
 	}
+}
+
+func TestAPanickingHandlerIsCountedAsAServerErrorAndPanicsOn(t *testing.T) {
+	s := New(nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /boom", func(http.ResponseWriter, *http.Request) { panic("the handler failed") })
+	var got any
+	func() {
+		defer func() { got = recover() }()
+		serve(s, mux, http.MethodGet, "/boom")
+	}()
+	if got != "the handler failed" {
+		t.Fatalf("the panic value was %v", got)
+	}
+	r := s.Report()
+	if c := find(t, r, "GET /boom").Classes; c.ServerError != 1 || c.Success != 0 {
+		t.Fatalf("%+v", c)
+	}
+	if r.InFlight != 0 {
+		t.Fatalf("in flight = %d", r.InFlight)
+	}
+}
+
+func TestAPanicAfterAStatusWasWrittenIsStillAServerError(t *testing.T) {
+	s := New(nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /late", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		panic("late")
+	})
+	func() {
+		defer func() { _ = recover() }()
+		serve(s, mux, http.MethodGet, "/late")
+	}()
+	if c := find(t, s.Report(), "GET /late").Classes; c.ServerError != 1 || c.Success != 0 {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestLatencyIsComparedWithTheBoundsInNanoseconds(t *testing.T) {
+	clock := &tick{at: time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)}
+	s := New(clock.now)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /edge", func(http.ResponseWriter, *http.Request) {
+		clock.advance(5*time.Millisecond + 900*time.Microsecond)
+	})
+	serve(s, mux, http.MethodGet, "/edge")
+	counts := map[int64]int64{}
+	for _, b := range find(t, s.Report(), "GET /edge").LatencyMillis {
+		if b.UpToMillis != nil {
+			counts[*b.UpToMillis] = b.Count
+		}
+	}
+	if counts[5] != 0 || counts[10] != 1 {
+		t.Fatalf("5.9 ms was counted as %+v", counts)
+	}
+}
+
+type readerFromWriter struct {
+	http.ResponseWriter
+	read int64
+}
+
+func (w *readerFromWriter) ReadFrom(src io.Reader) (int64, error) {
+	n, err := io.Copy(io.Discard, src)
+	w.read += n
+	return n, err
+}
+
+func TestTheRecorderKeepsTheSendfilePathOfTheUnderlyingWriter(t *testing.T) {
+	s := New(nil)
+	under := &readerFromWriter{ResponseWriter: httptest.NewRecorder()}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /file", func(w http.ResponseWriter, _ *http.Request) {
+		rf, ok := w.(io.ReaderFrom)
+		if !ok {
+			t.Error("the writer cannot read from a source")
+			return
+		}
+		if _, err := rf.ReadFrom(strings.NewReader("0123456789")); err != nil {
+			t.Error(err)
+		}
+	})
+	s.Handler(mux).ServeHTTP(under, httptest.NewRequest(http.MethodGet, "/file", nil))
+	if under.read != 10 {
+		t.Fatalf("the underlying ReadFrom read %d bytes", under.read)
+	}
+	if find(t, s.Report(), "GET /file").Classes.Success != 1 {
+		t.Fatalf("%+v", s.Report().Routes)
+	}
+}
+
+func TestTheRecorderCopiesWhenTheUnderlyingWriterHasNoReadFrom(t *testing.T) {
+	s := New(nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /file", func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := w.(io.ReaderFrom).ReadFrom(strings.NewReader("abc")); err != nil {
+			t.Error(err)
+		}
+	})
+	rec := serve(s, mux, http.MethodGet, "/file")
+	if rec.Body.String() != "abc" || find(t, s.Report(), "GET /file").Classes.Success != 1 {
+		t.Fatalf("%q %+v", rec.Body.String(), s.Report().Routes)
+	}
+}
+
+type discard struct{ header http.Header }
+
+func (d *discard) Header() http.Header         { return d.header }
+func (d *discard) Write(p []byte) (int, error) { return len(p), nil }
+func (d *discard) WriteHeader(int)             {}
+
+func benchHandler(b *testing.B, wrap func(http.Handler) http.Handler) {
+	b.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/workspaces/{workspace}/things/{thing}", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	})
+	h := wrap(mux)
+	req := httptest.NewRequest(http.MethodGet, "/api/workspaces/1/things/2", nil)
+	w := &discard{header: http.Header{}}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		h.ServeHTTP(w, req)
+	}
+}
+
+func BenchmarkHandlerPlain(b *testing.B) {
+	benchHandler(b, func(h http.Handler) http.Handler { return h })
+}
+
+func BenchmarkHandlerWrapped(b *testing.B) {
+	s := New(nil)
+	benchHandler(b, s.Handler)
 }
