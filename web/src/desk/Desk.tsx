@@ -104,6 +104,12 @@ function DeskView({
   const [barMenu, setBarMenu] = useState<HTMLElement | null>(null)
   const [registry] = useState(newPanels)
   const panels = useRef<PanelRegistry>(registry)
+  const lastNarrow = useRef(narrow)
+  panels.current.swapping = lastNarrow.current !== narrow
+  useLayoutEffect(() => {
+    lastNarrow.current = narrow
+    panels.current.swapping = false
+  }, [narrow])
   const parking = useCallback((el: HTMLElement | null) => {
     panels.current.parking = el
   }, [])

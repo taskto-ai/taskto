@@ -76,11 +76,27 @@ scenario(
         ],
       },
     ]
-    await page.route(`**/api/workspaces/1/conversations/${conversation.id}/events`, (route) =>
-      route.fulfill({
-        contentType: 'text/event-stream',
-        body: `data: ${JSON.stringify({ type: 'value', value: { entries, docs: { 'pi.live': {} } } })}\n\n`,
-      }),
+    await page.addInitScript(
+      ([path, value]) => {
+        const Real = window.EventSource
+        class Open {
+          constructor(url) {
+            this.url = url
+            this.readyState = 1
+            setTimeout(() => {
+              this.onopen?.(new Event('open'))
+              this.onmessage?.({ data: JSON.stringify({ type: 'value', value }) })
+            }, 0)
+          }
+          close() {
+            this.readyState = 2
+          }
+        }
+        window.EventSource = function EventSource(url, init) {
+          return String(url).includes(path) ? new Open(url) : new Real(url, init)
+        }
+      },
+      [`/conversations/${conversation.id}/events`, { entries, docs: { 'pi.live': {} } }],
     )
     await page.evaluate(
       ([id, spaceId, conversationCreatedAt]) => {

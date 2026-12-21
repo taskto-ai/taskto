@@ -55,12 +55,13 @@ export interface PanelRegistry {
   slots: Map<string, HTMLElement>
   hosts: Map<string, HTMLElement>
   parking: HTMLElement | null
+  swapping: boolean
 }
 
 export type Panels = RefObject<PanelRegistry>
 
 export function newPanels(): PanelRegistry {
-  return { slots: new Map(), hosts: new Map(), parking: null }
+  return { slots: new Map(), hosts: new Map(), parking: null, swapping: false }
 }
 
 function placePage(slot: HTMLElement, el: HTMLElement) {
@@ -82,9 +83,9 @@ export function usePanelSlot(panels: Panels, groupId: string) {
       const host = registry.hosts.get(groupId)
       if (host) placePage(el, host)
       return () => {
-        const { slots, parking } = panelsRef.current.current
+        const { slots, parking, swapping } = panelsRef.current.current
         if (slots.get(groupId) === el) slots.delete(groupId)
-        if (parking)
+        if (parking && swapping)
           for (const page of el.querySelectorAll<HTMLElement>(':scope > .desk-page')) placePage(parking, page)
       }
     },
