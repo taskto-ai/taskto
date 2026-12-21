@@ -139,9 +139,14 @@ func (w *countsWorld) raw(c *client, method, path, contentType, body string) *ht
 
 func (w *countsWorld) counts(user int64) map[string]int64 {
 	w.e.t.Helper()
-	rows, err := w.e.db.Query(`SELECT kind, name, count FROM agent_activity_daily WHERE user_id = ? AND kind LIKE 'file\_%' ESCAPE '\'`, user)
+	return fileCountsOf(w.e.t, w.e.db, user)
+}
+
+func fileCountsOf(t *testing.T, db *sql.DB, user int64) map[string]int64 {
+	t.Helper()
+	rows, err := db.Query(`SELECT kind, name, count FROM agent_activity_daily WHERE user_id = ? AND kind LIKE 'file\_%' ESCAPE '\'`, user)
 	if err != nil {
-		w.e.t.Fatal(err)
+		t.Fatal(err)
 	}
 	defer rows.Close()
 	out := map[string]int64{}
@@ -149,12 +154,12 @@ func (w *countsWorld) counts(user int64) map[string]int64 {
 		var kind, name string
 		var n int64
 		if err := rows.Scan(&kind, &name, &n); err != nil {
-			w.e.t.Fatal(err)
+			t.Fatal(err)
 		}
 		out[kind+":"+name] = n
 	}
 	if err := rows.Err(); err != nil {
-		w.e.t.Fatal(err)
+		t.Fatal(err)
 	}
 	return out
 }
