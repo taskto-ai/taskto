@@ -4,14 +4,14 @@
   "required_scenarios": ["documents_mix", "chat", "search_ladder"],
   "require_streams": true,
   "required_restarts": ["term", "kill"],
-  "max_error_rate": 0.02,
+  "max_error_rate": 0.01,
   "max_p99_us": {
-    "documents_mix/read": 5000000,
-    "documents_mix/write": 15000000,
-    "chat/create": 10000000,
-    "chat/send": 10000000,
-    "chat/first_event": 30000000,
-    "chat/completion": 90000000,
+    "documents_mix/read": 1000000,
+    "documents_mix/write": 1250000,
+    "chat/create": 1000000,
+    "chat/send": 1250000,
+    "chat/first_event": 2500000,
+    "chat/completion": 15000000,
     "search_ladder/search": 10000000
   },
   "recovery": {

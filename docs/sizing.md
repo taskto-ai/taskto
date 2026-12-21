@@ -126,12 +126,14 @@ restored data, as F4 (`fetch_ms`, `restore_ms`, `verify_ms`, `start_ms`, `serve_
 [load-testing.md](load-testing.md#backup-and-restore)). Its F4 has no detection time, and its temporary
 repository is on the same machine, so its fetch says nothing about a backup host.
 
-**Measured figures: none yet.** The nightly load smoke on a GitHub-hosted runner does not run the
-recovery scenario: its command is the documents mix, chat and one search rung ([load-testing.md](load-testing.md#the-nightly-smoke)),
-and its results file holds no restore time. The CI job that does run the recovery scenario on a
-hosted runner uses a data set of a few megabytes and asserts the result without recording the times. So
-no restore time from any runner is in this page, and none may be read from it. A hosted runner would
-not be a sizing profile in any case ([load-testing.md](load-testing.md#what-a-shared-runner-can-and-cannot-say)).
+**Measured figures: a GitHub-hosted runner only, not a sizing profile.** The nightly load smoke runs
+the recovery scenario after its load ([load-testing.md](load-testing.md#the-nightly-smoke)) on a 256 MiB
+synthetic data set (3 spaces, 228 documents) on a hosted runner with 4 CPUs, and keeps the figures in its
+`results-recovery.json`. Its first run measured a backup of 4.0 s, a restore of 0.6 s and a healthy server
+4.6 s after the restore started. The backup repository is on the same machine, the disk is a hosted
+runner's and the data set is small, so these figures say a regression happened and nothing about your
+server's RTO; a hosted runner is not a sizing profile
+([load-testing.md](load-testing.md#what-a-shared-runner-can-and-cannot-say)).
 
 **What a restore brings back and changes.** After the restore the operator, not the restore, finishes
 the recovery:
