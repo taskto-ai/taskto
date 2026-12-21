@@ -94,7 +94,7 @@
             },
             "account": {
               "name": "Signed in as another account",
-              "text": "Requests whose session isn’t the account the page expects, or that had no login to compare."
+              "text": "Requests whose session isn’t the account the page expects, or that had no signed-in account to compare."
             },
             "gateway": {
               "name": "Published pages",
@@ -129,12 +129,12 @@
       },
       "chats": {
         "title": "Chats",
-        "help": "The agent’s turns and the live streams the server holds right now.",
-        "running": "Turns running",
-        "queued": "Turns queued",
-        "cliRunning": "Coding agent turns running",
-        "cliWaiting": "Coding agent turns waiting",
-        "busiest": "Most turns by one person",
+        "help": "The agent’s replies and the live streams the server holds right now.",
+        "running": "Replies running",
+        "queued": "Replies queued",
+        "cliRunning": "Coding agent replies running",
+        "cliWaiting": "Coding agent replies waiting",
+        "busiest": "Most replies by one person",
         "browsers": "Agent browsers running",
         "streams": "Live streams open",
         "topics": "Live topics",

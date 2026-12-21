@@ -71,8 +71,8 @@
           "text": "Estes valores foram lidos em {time}. Atualize para lê-los de novo."
         },
         "since": "Contando desde {time}.",
-        "requests": "Requisições",
-        "rate": "Taxa de requisições",
+        "requests": "Pedidos",
+        "rate": "Taxa de pedidos",
         "perSecond": "{rate} por segundo",
         "inFlight": "Em andamento agora",
         "serverErrors": "Erros do servidor",
@@ -84,18 +84,18 @@
         "over": "95% acima de {time}",
         "groups": {
           "title": "Por área",
-          "none": "Nenhuma requisição ainda.",
+          "none": "Nenhum pedido ainda.",
           "more": "Outras áreas não mostradas: {count}.",
-          "help": "Rotas agrupadas pela parte da API a que pertencem, das mais usadas às menos usadas. A latência vem de faixas de tempo fixas, então é a faixa em que 95% das requisições terminaram.",
+          "help": "Rotas agrupadas pela parte da API a que pertencem, das mais usadas às menos usadas. A latência vem de faixas de tempo fixas, então é a faixa em que 95% dos pedidos terminaram.",
           "refused": {
             "title": "Recusadas antes da API",
             "csrf": {
-              "name": "Bloqueadas pela verificação de requisições",
-              "text": "Requisições que a proteção contra requisições entre sites recusou antes que qualquer rota as visse."
+              "name": "Bloqueados pela verificação de pedidos",
+              "text": "Pedidos que a proteção contra pedidos entre sites recusou antes que qualquer rota os visse."
             },
             "account": {
-              "name": "Conectadas como outra conta",
-              "text": "Requisições cuja sessão não é a conta que a página espera, ou que não tinham login para comparar."
+              "name": "Com a sessão de outra conta",
+              "text": "Pedidos cuja sessão não é a conta que a página espera, ou que não tinham sessão para comparar."
             },
             "gateway": {
               "name": "Páginas publicadas",
@@ -103,7 +103,7 @@
             },
             "unmatched": {
               "name": "Sem rota",
-              "text": "Requisições que nenhuma rota reivindicou, como um endereço desconhecido."
+              "text": "Pedidos que nenhuma rota reivindicou, como um endereço desconhecido."
             }
           }
         }
@@ -130,12 +130,12 @@
       },
       "chats": {
         "title": "Conversas",
-        "help": "Os turnos do agente e os fluxos ao vivo que o servidor mantém agora.",
-        "running": "Turnos em execução",
-        "queued": "Turnos na fila",
-        "cliRunning": "Turnos de agentes de código em execução",
-        "cliWaiting": "Turnos de agentes de código esperando",
-        "busiest": "Mais turnos de uma pessoa",
+        "help": "As respostas do agente e os fluxos ao vivo que o servidor mantém agora.",
+        "running": "Respostas em execução",
+        "queued": "Respostas na fila",
+        "cliRunning": "Respostas de agentes de programa em execução",
+        "cliWaiting": "Respostas de agentes de programa esperando",
+        "busiest": "Mais respostas de uma pessoa",
         "browsers": "Navegadores do agente em execução",
         "streams": "Fluxos ao vivo abertos",
         "topics": "Tópicos ao vivo",
@@ -143,7 +143,7 @@
         "perPerson": "Fluxos permitidos por pessoa",
         "of": "{value} de {max}",
         "streamsHelp": "Os fluxos ao vivo são quadros brancos, cursores e presença. Os fluxos recusados são contados desde que o servidor iniciou. Os fluxos das conversas ainda não são contados aqui.",
-        "cliHelp": "Os valores de agentes de código e de navegador não estão disponíveis quando os workers de CLI rodam em outro processo ou estão desligados."
+        "cliHelp": "Os valores dos agentes de programa e do navegador não estão disponíveis quando os workers de CLI rodam em outro processo ou estão desativados."
       },
       "recovery": {
         "title": "Recuperação",

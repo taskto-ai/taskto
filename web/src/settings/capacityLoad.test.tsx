@@ -207,10 +207,10 @@ test('chats show turns, streams and refused streams against their caps', async (
   show(loadReport())
   await screen.findByRole('heading', { name: 'Chats' })
   const chats = panel('Chats')
-  expect(value(chats, 'Turns running')).toBe('2')
-  expect(value(chats, 'Turns queued')).toBe('1')
-  expect(value(chats, 'Coding agent turns running')).toBe('1 of 8')
-  expect(value(chats, 'Most turns by one person')).toBe('1 of 3')
+  expect(value(chats, 'Replies running')).toBe('2')
+  expect(value(chats, 'Replies queued')).toBe('1')
+  expect(value(chats, 'Coding agent replies running')).toBe('1 of 8')
+  expect(value(chats, 'Most replies by one person')).toBe('1 of 3')
   expect(value(chats, 'Agent browsers running')).toBe('1 of 4')
   expect(value(chats, 'Live streams open')).toBe('9')
   expect(value(chats, 'Streams refused')).toBe('6')
@@ -223,10 +223,10 @@ test('a gauge the server could not read says not available and never zero', asyn
   await screen.findByRole('heading', { name: 'Chats' })
   const chats = panel('Chats')
   for (const label of [
-    'Turns running',
-    'Turns queued',
-    'Coding agent turns running',
-    'Coding agent turns waiting',
+    'Replies running',
+    'Replies queued',
+    'Coding agent replies running',
+    'Coding agent replies waiting',
     'Agent browsers running',
     'Live streams open',
     'Streams refused',
@@ -354,7 +354,7 @@ test('an answer is marked old five minutes after the page got it, on every panel
 
   act(() => advance(1))
   expect(await screen.findByText('These figures are old')).toBeTruthy()
-  expect(value(panel('Chats'), 'Turns running')).toBe('2, Old')
+  expect(value(panel('Chats'), 'Replies running')).toBe('2, Old')
   expect(value(panel('Recovery'), 'Last backup took')).toMatch(/Old$/)
   const events = panel('Queues').getByText('Integration events').closest('li') as HTMLElement
   expect(within(events).getByText('Waiting').nextElementSibling?.textContent).toBe('7, Old')
@@ -376,7 +376,7 @@ test('a server clock years apart from the browser’s does not make a fresh answ
   await screen.findByRole('heading', { name: 'Load' })
   expect(screen.queryByText('These figures are old')).toBeNull()
   expect(screen.queryAllByText('Old')).toHaveLength(0)
-  expect(value(panel('Chats'), 'Turns running')).toBe('2')
+  expect(value(panel('Chats'), 'Replies running')).toBe('2')
 })
 
 test('a server clock far ahead of the browser’s does not keep an answer fresh either', async () => {
