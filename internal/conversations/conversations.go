@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/budgets"
+	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/schedule"
@@ -119,6 +120,7 @@ type Service struct {
 	childCapability func(int64, int64, int64) string
 	policy          agentpolicy.Gate
 	budget          budgets.Gate
+	instanceStreams *instancelimits.Counter
 
 	postLimiter *ratelimit.Limiter
 	gate        *Gate
@@ -139,21 +141,34 @@ func New(sqlDB *sql.DB, agent Agent) *Service {
 	}
 }
 
-func (s *Service) openStream(user int64) (func(), bool) {
+func (s *Service) UseInstanceStreamLimit(c *instancelimits.Counter) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.instanceStreams = c
+}
+
+func (s *Service) openStream(user int64) (func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.streams[user] >= s.maxStreams {
-		return nil, false
+		return nil, errUserStreams
+	}
+	slot, err := s.instanceStreams.Acquire()
+	if err != nil {
+		return nil, err
 	}
 	s.streams[user]++
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		slot()
 		if s.streams[user]--; s.streams[user] <= 0 {
 			delete(s.streams, user)
 		}
-	}, true
+	}, nil
 }
+
+var errUserStreams = errors.New("conversations: too many open event streams for this person")
 
 type guard struct {
 	held  chan struct{}

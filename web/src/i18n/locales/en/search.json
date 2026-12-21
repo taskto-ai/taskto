@@ -55,7 +55,8 @@
       "no_consent": "Search by meaning is off in some spaces, so those results match words only.",
       "pending_one": "{count} document is still being prepared for search by meaning; its text can still be searched.",
       "pending_other": "{count} documents are still being prepared for search by meaning; their text can still be searched.",
-      "behind": "The index is catching up with recent changes: some results may be missing or out of date."
+      "behind": "The index is catching up with recent changes: some results may be missing or out of date.",
+      "corpus_full": "The search index is full, so some documents cannot be searched. Ask whoever runs this server to raise its limit."
     }
   }
 }

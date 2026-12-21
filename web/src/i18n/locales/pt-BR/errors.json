@@ -383,6 +383,8 @@
     "agent_not_ready": "O agente está iniciando: tente de novo daqui a pouco.",
     "model_unknown": "Esse modelo não está disponível para você.",
     "too_many_streams": "Você está com {max} conexões ao vivo abertas ao mesmo tempo: feche uma primeiro.",
+    "instance_turns_busy": "Este servidor já está preparando {max} respostas do agente ao mesmo tempo, que é o limite. Tente de novo em instantes.",
+    "instance_streams_full": "Este servidor já tem {max} conexões ao vivo abertas, que é o limite. Tente de novo em instantes.",
     "whiteboard_invalid": "Esse quadro branco não é válido.",
     "whiteboard_limit": "O quadro branco passou dos limites: 2000 formas, 64 KiB de texto ou 1 MiB.",
     "whiteboard_rate_limited": "Você está alterando o quadro branco rápido demais: espere um instante.",

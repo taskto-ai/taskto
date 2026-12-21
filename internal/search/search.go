@@ -49,6 +49,7 @@ type Index struct {
 	conversationSyncLimit                                                  int
 	conversationPassLimit                                                  int
 	conversations                                                          atomic.Pointer[ConversationSource]
+	maxDocuments                                                           atomic.Int64
 
 	locks    sync.Map
 	syncWait time.Duration
@@ -127,13 +128,21 @@ func (x *Index) syncLoop(ctx context.Context) {
 		x.dirtyMu.Unlock()
 		for _, sp := range dirty {
 			if _, err := x.Sync(ctx, sp); err != nil && ctx.Err() == nil {
-				x.log.Error("search: syncing a space", "space", sp.ID, "err", err)
+				x.logSync(sp.ID, err)
 			}
 		}
 		if err := x.syncRecords(ctx, ""); err != nil && ctx.Err() == nil {
 			x.log.Error("search: indexing app records", "err", err)
 		}
 	}
+}
+
+func (x *Index) logSync(space int64, err error) {
+	if _, full := asCorpusFull(err); full {
+		x.log.Warn("search: a space has documents left out of the index", "space", space, "err", err)
+		return
+	}
+	x.log.Error("search: syncing a space", "space", space, "err", err)
 }
 
 func (x *Index) startupPass(ctx context.Context) {
@@ -184,6 +193,10 @@ func (x *Index) syncAll(ctx context.Context) error {
 				return ctx.Err()
 			}
 			if errors.Is(err, access.ErrNotFound) {
+				continue
+			}
+			if _, full := asCorpusFull(err); full {
+				x.logSync(sp.ID, err)
 				continue
 			}
 			errs = append(errs, err)

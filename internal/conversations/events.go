@@ -12,6 +12,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/instancelimits"
 )
 
 var interrupted = []byte(`{"type":"end","kind":"interrupted"}`)
@@ -119,8 +120,12 @@ func (s *Service) handleEvents(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "log in first")
 		return
 	}
-	closeStream, ok := s.openStream(user)
-	if !ok {
+	closeStream, err := s.openStream(user)
+	if full, ok := instancelimits.AsFull(err); ok {
+		apierr.WriteError(w, full.API())
+		return
+	}
+	if err != nil {
 		apierr.Write(w, http.StatusTooManyRequests, apierr.CodeTooManyStreams,
 			fmt.Sprintf("too many open event streams (at most %d per user): close one first", s.maxStreams), apierr.Params{"max": s.maxStreams})
 		return

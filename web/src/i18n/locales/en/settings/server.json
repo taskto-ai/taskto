@@ -50,7 +50,8 @@
         "notSet": "Not set",
         "on": "On",
         "off": "Off",
-        "forever": "Kept for ever"
+        "forever": "Kept for ever",
+        "noLimit": "No limit"
       },
       "words": {
         "unlimited": "Unlimited",
@@ -141,6 +142,9 @@
         "session_lifetime": "Session lifetime (minutes)",
         "session_idle_timeout": "Session idle timeout (minutes)",
         "access_token_max_days": "Longest access token lifetime (days)",
+        "max_concurrent_turns": "Agent turns at once",
+        "max_open_streams": "Open live streams at once",
+        "search_max_documents": "Documents in the search index",
         "search_vector_cache": "Search vector cache",
         "dictation_local": "Local dictation model",
         "dictation_cache": "Dictation model cache",
@@ -170,6 +174,7 @@
       "lifetimeHint": "A number of minutes, from 60 to 43200 (30 days). Lowering it ends the sessions older than the new value.",
       "idleHint": "A number of minutes, from 15 to 43200, or off for no limit. Lowering it ends the sessions unused for longer than the new value. Use is recorded about once a minute.",
       "tokenCapHint": "A number of days, from 1 to 365, or off for no limit. Setting or lowering it ends the access tokens older than the new value.",
+      "countHint": "A whole number, 1 or more, or off for no limit. Changing it never stops work that is already running.",
       "graceHint": "A number of days, from 1 to 365. It applies to deletions asked for after the save: accounts already waiting keep their date.",
       "raiseOnly": "It can only be raised here: a lower value would move versioned files out of git. Only the host can lower it.",
       "proveHint": "This setting protects the server, so confirm it is you.",
@@ -387,6 +392,9 @@
         "search_vector_cache": "Memory reserved for the search-by-meaning cache (default {size}). Off disables the cache, so searches read from disk.",
         "session_lifetime": "How long a sign-in lasts from the moment it was made, whatever its use (default {minutes} minutes, 30 days). Lowering it signs out the older sessions at once; it never lengthens one. Access tokens are not sessions.",
         "access_token_max_days": "The longest an access token may last from the day it is made, in days (default off, no limit). While it is set, a token with no expiry or a later one is refused, and an older token stops working. Setting or lowering it ends the older tokens; it never revives one.",
+        "max_concurrent_turns": "The most agent turns this whole server runs at once, built-in agent and coding agents together (default off, no limit). A turn over it is refused for a moment with a message to try again; a turn already running is never stopped, and the limits per person and per coding-agent account stay.",
+        "max_open_streams": "The most live connections (conversations, whiteboards, presence) this whole server keeps open at once, for everyone together (default off, no limit). A new one over it is refused with a message to try again; an open one is never closed, and the limit of 16 per person stays.",
+        "search_max_documents": "The most documents the search index holds (default off, no limit). Past it, new documents are left out of the index and searches say so; documents already indexed are kept, and edits to them still apply. Lowering it removes nothing.",
         "session_idle_timeout": "How long a sign-in may go unused before it ends (default off). Lowering it signs out the sessions idle for longer at once. Access tokens are not sessions.",
         "audit_retention": "How long audit events are kept (default {days} days); off keeps them indefinitely. Shortening it permanently removes older events at cleanup.",
         "app_deleted_retention": "How long deleted app records can be restored (default {days} days); off keeps them indefinitely. Cleanup permanently removes expired records and their history.",

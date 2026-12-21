@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/instancelimits"
 )
 
 type Recheck func(ctx context.Context) error
@@ -58,6 +59,9 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request, topic Topic, user in
 		apierr.Write(w, http.StatusTooManyRequests, apierr.CodeTooManyStreams,
 			fmt.Sprintf("too many open event streams (at most %d per user): close one first", h.cfg.MaxStreams),
 			apierr.Params{"max": h.cfg.MaxStreams})
+		return
+	case instanceFull(err) != nil:
+		apierr.WriteError(w, instanceFull(err).API())
 		return
 	case errors.Is(err, ErrClosed):
 		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeLiveClosed, "the server is shutting down")
@@ -214,4 +218,9 @@ func (e *eventWriter) close() {
 	defer e.abortMu.Unlock()
 	e.finished = true
 	_ = e.rc.SetWriteDeadline(time.Time{})
+}
+
+func instanceFull(err error) *instancelimits.FullError {
+	full, _ := instancelimits.AsFull(err)
+	return full
 }

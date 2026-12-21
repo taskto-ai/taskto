@@ -227,6 +227,7 @@ func (s *Service) lose(ctx context.Context, a attempt) error {
 }
 
 func (s *Service) settle(ctx context.Context, rt Runtime, a attempt) error {
+	defer a.reservation.EndTurn()
 	if _, err := rt.Wait(ctx, a.submission); err != nil {
 		return err
 	}

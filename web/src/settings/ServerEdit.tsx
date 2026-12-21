@@ -148,6 +148,7 @@ function Control({
     m.secret ? t('settings.server.secretHint') : null,
     kind === 'size' ? (parsed !== null ? sizeText(parsed) : t('settings.server.sizeHint')) : null,
     kind === 'days' ? t(DAYS_HINTS[m.name] ?? 'settings.server.daysHint') : null,
+    kind === 'count' ? t('settings.server.countHint') : null,
     kind === 'minutes'
       ? t(m.name === 'session_idle_timeout' ? 'settings.server.idleHint' : 'settings.server.lifetimeHint')
       : null,
@@ -172,7 +173,9 @@ function Control({
         <Input
           type={m.secret ? 'password' : kind === 'number' ? 'number' : 'text'}
           inputMode={
-            kind === 'number' || kind === 'minutes' || m.name === 'account_deletion_days' ? 'numeric' : undefined
+            kind === 'number' || kind === 'minutes' || kind === 'count' || m.name === 'account_deletion_days'
+              ? 'numeric'
+              : undefined
           }
           value={draft}
           readOnly={frozen}

@@ -10,6 +10,7 @@ import (
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/budgets"
+	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/providers"
 )
 
@@ -106,6 +107,10 @@ func writeModelRefusal(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	if exceeded, ok := budgets.AsExceeded(err); ok {
 		apierr.WriteError(w, exceeded.API())
+		return
+	}
+	if full, ok := instancelimits.AsFull(err); ok {
+		apierr.WriteError(w, full.API())
 		return
 	}
 	if errors.Is(err, ErrModelUnknown) {

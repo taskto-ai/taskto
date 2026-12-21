@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/usage"
 )
@@ -291,6 +292,10 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 	if err != nil {
 		if exceeded, ok := budgets.AsExceeded(err); ok {
 			apierr.WriteError(w, exceeded.API())
+			return
+		}
+		if full, ok := instancelimits.AsFull(err); ok {
+			apierr.WriteError(w, full.API())
 			return
 		}
 		serverError(w, r, err)
@@ -949,7 +954,7 @@ func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversat
 		slog.WarnContext(ctx, "cli turn: not switching, the model was not left as this turn found it", "conversation", p.Conversation, "err", err)
 		return nil, ""
 	}
-	reserved, err := s.reserveTurn(ctx, p, next, req.CLI, req.Model)
+	reserved, err := s.reserveContinuation(ctx, p, next, req.CLI, req.Model)
 	if err != nil {
 		if _, exceeded := budgets.AsExceeded(err); exceeded {
 			slog.InfoContext(ctx, "cli turn: not switching, the monthly spending cap is reached", "conversation", p.Conversation)
@@ -999,7 +1004,7 @@ func (s *Service) reserveFound(ctx context.Context, p conversations.Principal, r
 	if !ok {
 		return nil, true
 	}
-	reserved, err := s.reserveTurn(ctx, p, c, req.CLI, req.Model)
+	reserved, err := s.reserveContinuation(ctx, p, c, req.CLI, req.Model)
 	if err == nil {
 		return reserved, true
 	}

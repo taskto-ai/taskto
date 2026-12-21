@@ -19,6 +19,9 @@ type Consumers struct {
 	Accounts      interface{ SetWorkspaceCreation(string) }
 	Sessions      interface{ SetSessionPolicy(auth.SessionPolicy) }
 	Tokens        interface{ SetAccessTokenMaxAge(time.Duration) }
+	Turns         interface{ SetLimit(int) }
+	Streams       interface{ SetLimit(int) }
+	Search        interface{ SetMaxDocuments(int) }
 	Dictation     localmodel.Selector
 	Speech        localmodel.Selector
 	Grace         interface {
@@ -61,6 +64,15 @@ func (s *Service) BindLive(c Consumers) {
 		}
 		if c.Tokens != nil {
 			c.Tokens.SetAccessTokenMaxAge(cfg.AccessTokenMaxAge())
+		}
+		if c.Turns != nil {
+			c.Turns.SetLimit(cfg.MaxConcurrentTurns)
+		}
+		if c.Streams != nil {
+			c.Streams.SetLimit(cfg.MaxOpenStreams)
+		}
+		if c.Search != nil {
+			c.Search.SetMaxDocuments(cfg.SearchMaxDocuments)
 		}
 		if c.Dictation != nil {
 			c.Dictation.SetLocal(cfg.LocalDictation())
