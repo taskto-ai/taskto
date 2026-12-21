@@ -52,6 +52,10 @@ func StartServer(ctx context.Context, bin string, extra []string) (*Server, erro
 	if err != nil {
 		return nil, err
 	}
+	return StartServerIn(ctx, bin, dir, extra)
+}
+
+func StartServerIn(ctx context.Context, bin, dir string, extra []string) (*Server, error) {
 	args := append([]string{"-addr", "127.0.0.1:0", "-data-dir", filepath.Join(dir, "data"), "-insecure-cookies"}, extra...)
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
@@ -116,6 +120,13 @@ func (s *Server) Stop() {
 	}
 	_ = os.RemoveAll(s.dir)
 }
+
+func (s *Server) Kill() {
+	_ = s.cmd.Process.Kill()
+	<-s.exited
+}
+
+func (s *Server) Dir() string { return s.dir }
 
 func (s *Server) DataDir() string { return filepath.Join(s.dir, "data") }
 

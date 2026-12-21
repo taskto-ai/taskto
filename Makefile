@@ -1,4 +1,4 @@
-.PHONY: check lint fmt bench build load dev-server dev-web install agent-it dictation-e2e browser-handover-e2e web-e2e screens
+.PHONY: check lint fmt bench build load load-recovery dev-server dev-web install agent-it dictation-e2e browser-handover-e2e web-e2e screens
 
 PNPM ?= pnpm
 BENCH_ARGS ?= -run '^$$' -bench . -benchmem
@@ -99,6 +99,14 @@ load:
 	go build -o bin/load/taskto ./cmd/taskto
 	go build -o bin/load/taskto-load ./cmd/taskto-load
 	bin/load/taskto-load -bin bin/load/taskto -commit "$$(git rev-parse --short=12 HEAD)" $(LOAD_ARGS)
+
+# The recovery scenarios (docs/load-testing.md#backup-and-restore): backup size and time, restore
+# with verify, the RPO check and the RTO, with the real restic and a repository of its own in a
+# temporary directory: `make load-recovery LOAD_ARGS="-data-gib 10"`. It skips with a line without restic.
+load-recovery:
+	go build -o bin/load/taskto ./cmd/taskto
+	go build -o bin/load/taskto-load ./cmd/taskto-load
+	bin/load/taskto-load recovery -bin bin/load/taskto -commit "$$(git rev-parse --short=12 HEAD)" $(LOAD_ARGS)
 
 # With the agent runtime, so it needs Node and the agent's dependencies (make install).
 dev-server:
