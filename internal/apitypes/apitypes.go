@@ -30,6 +30,7 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/legalholds"
+	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/providers"
@@ -346,6 +347,7 @@ func Roots() []Root {
 		root[updatestatus.Requested]("UpdateRequested"),
 		root[HostChecklist]("HostChecklist"),
 		root[capacity.Report]("CapacityReport"),
+		root[loadstats.Report]("LoadReport"),
 		root[workspacedirectory.Directory]("WorkspaceDirectory"),
 		root[cliaccounts.WorkerStatus]("CLIWorkerStatus"),
 		root[ReleaseNotes]("ReleaseNotes"),

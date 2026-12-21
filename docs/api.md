@@ -8224,6 +8224,58 @@ the time it was measured, and is never to be shown as current.
     passes an hour, the page shows it as `stale` (every figure marked old, no archive-disk warning)
     without asking again, and a refresh gives the server's own answer.
 
+### `GET /api/workspaces/{workspace}/capacity/load`
+
+[Operators](#operators) only (an admin of a workspace someone made later gets `403` `operator_only`, a
+member `403` `admin_only`, an outsider `404`, no login `401`), with a browser session: an access token, an
+operator's too, is `403` `token_refused`. The reply is never cached (`Cache-Control: no-store`). It is the
+server's own load since it started, kept in memory by `internal/loadstats`: nothing is stored, nothing is
+sent anywhere, there is no listener of its own, and a restart resets every counter.
+
+```json
+{
+  "since": "2026-12-20T09:00:00Z",
+  "now": "2026-12-20T09:30:00Z",
+  "in_flight": 3,
+  "requests": 1204,
+  "classes": {"informational": 2, "success": 1180, "redirect": 0, "client_error": 21, "server_error": 1},
+  "routes": [
+    {
+      "route": "GET /api/workspaces/{workspace}/tokens",
+      "requests": 40,
+      "classes": {"informational": 0, "success": 40, "redirect": 0, "client_error": 0, "server_error": 0},
+      "total_millis": 212,
+      "latency_millis": [
+        {"up_to_millis": 5, "count": 31},
+        {"up_to_millis": 10, "count": 6},
+        {"up_to_millis": null, "count": 0}
+      ]
+    }
+  ],
+  "sqlite": {"busy_returns": 0}
+}
+```
+
+- `routes` has one entry per route pattern of the server's router (`r.Pattern`, as registered, with
+  its `{workspace}` placeholders unfilled), sorted by pattern; a request no route claimed is counted
+  under the catch-all pattern that answered it. No path, query, header, user, workspace, address,
+  prompt or token is ever in a label or a line: a test sends a request carrying each and checks that
+  none is in the reply, and another lists the reply's fields and fails on any that is not a count, a
+  duration, a time or a route pattern.
+- `classes` count the final status by class (`informational` includes a `101` upgrade); `requests` is
+  their sum. A handler that panics is counted with the status it had written, or `200`. A request is
+  counted when it ends, so a stream (the live events, the browser's view) counts when it closes, and
+  while it runs it is in `in_flight` only.
+- `latency_millis` is a histogram with fixed upper bounds of 5, 10, 25, 50, 100, 250, 500, 1000, 2500,
+  5000 and 10000 ms and a last bucket with `up_to_millis` `null` for anything slower; each bucket
+  counts the requests that took at most its bound and more than the one before (not cumulative), so
+  the counts add up to `requests`. `total_millis` is the whole time spent on the route.
+- `sqlite.busy_returns` counts the times the database returned `SQLITE_BUSY` or `SQLITE_LOCKED` to the
+  server after its five second busy wait (`internal/db.OpenCounted`, a connector around the driver that
+  looks at the error of a statement, a prepared statement, a begin and a commit and keeps no query
+  text). The wrapper's cost is inside the noise of a write transaction: `BenchmarkTransactionPlain`
+  and `BenchmarkTransactionCounted` in `internal/db` measure it.
+
 ### `GET /api/workspaces/{workspace}/workspace-directory`
 
 [Operators](#operators) only (an admin of a workspace someone made later gets `403` `operator_only`, a
