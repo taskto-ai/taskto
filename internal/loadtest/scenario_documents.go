@@ -16,12 +16,13 @@ type LevelResult struct {
 }
 
 type ScenarioResult struct {
-	Name    string         `json:"name"`
-	Levels  []LevelResult  `json:"levels"`
-	Chat    *ChatResult    `json:"chat,omitempty"`
-	Search  *SearchResult  `json:"search,omitempty"`
-	Events  *EventsResult  `json:"events,omitempty"`
-	CLICaps *CLICapsResult `json:"cli_caps,omitempty"`
+	Name     string          `json:"name"`
+	Levels   []LevelResult   `json:"levels"`
+	Chat     *ChatResult     `json:"chat,omitempty"`
+	Search   *SearchResult   `json:"search,omitempty"`
+	Events   *EventsResult   `json:"events,omitempty"`
+	Messages *MessagesResult `json:"messages,omitempty"`
+	CLICaps  *CLICapsResult  `json:"cli_caps,omitempty"`
 }
 
 type readTarget struct {
