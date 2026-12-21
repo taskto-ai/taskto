@@ -89,8 +89,21 @@ const open = () =>
   )
 const route = (body: AdoptionReport = report) => ({ 'POST /api/workspaces/1/adoption/report': { body } })
 
+const savedSettings = { min_group_size: 5, minutes_per_turn: 5, version: 1 }
+
+function fake(routes: Parameters<typeof fakeFetch>[0]) {
+  const all = fakeFetch({ 'GET /api/workspaces/1/adoption/settings': { body: savedSettings }, ...routes })
+  return new Proxy(all, {
+    get: (target, key) =>
+      Reflect.get(
+        target.filter((c) => c.method === 'POST'),
+        key,
+      ),
+  })
+}
+
 test('every workspace figure shows its definition under its number', async () => {
-  const calls = fakeFetch(route())
+  const calls = fake(route())
   open()
   expect(await screen.findByRole('heading', { name: 'Adoption', level: 1 })).toBeTruthy()
   const figures = await screen.findByText('Members', { selector: 'dt' })
@@ -115,7 +128,7 @@ test('every workspace figure shows its definition under its number', async () =>
 })
 
 test('a token figure the engine did not report is said so and is not zero', async () => {
-  fakeFetch(route())
+  fake(route())
   open()
   const output = within(
     (await screen.findByText('Output tokens', { selector: 'dt' })).closest('.adoption-figure') as HTMLElement,
@@ -125,7 +138,7 @@ test('a token figure the engine did not report is said so and is not zero', asyn
 })
 
 test('a suppressed figure and a suppressed group read fewer than the workspace’s minimum and never a number or zero', async () => {
-  fakeFetch(
+  fake(
     route({
       ...report,
       workspace: {
@@ -163,7 +176,7 @@ test('a suppressed figure and a suppressed group read fewer than the workspace�
 })
 
 test('the estimate is labelled as not measured with the minutes per reply it used', async () => {
-  fakeFetch(route())
+  fake(route())
   open()
   expect(await screen.findByText('About 6,000 minutes')).toBeTruthy()
   expect(screen.getAllByText('Estimate, not measured').length).toBeGreaterThan(0)
@@ -173,14 +186,14 @@ test('the estimate is labelled as not measured with the minutes per reply it use
 
 test('an estimate that stopped at the largest number reads at least', async () => {
   const w = report.workspace as NonNullable<AdoptionReport['workspace']>
-  fakeFetch(route({ ...report, workspace: { ...w, usage: usage({ estimate: { ...estimate, at_least: true } }) } }))
+  fake(route({ ...report, workspace: { ...w, usage: usage({ estimate: { ...estimate, at_least: true } }) } }))
   open()
   expect(await screen.findByText('At least 6,000 minutes')).toBeTruthy()
 })
 
 test('with no minutes per reply set there is no estimate label and the page says how to set it', async () => {
   const w = report.workspace as NonNullable<AdoptionReport['workspace']>
-  fakeFetch(
+  fake(
     route({
       ...report,
       workspace: { ...w, usage: usage() },
@@ -195,7 +208,7 @@ test('with no minutes per reply set there is no estimate label and the page says
 })
 
 test('a workspace with no directory groups says groups come from the directory and links to Members', async () => {
-  fakeFetch(route({ ...report, groups: [] }))
+  fake(route({ ...report, groups: [] }))
   open()
   expect(await screen.findByText('No directory groups')).toBeTruthy()
   expect(screen.getByText(/Groups come from your directory/)).toBeTruthy()
@@ -206,7 +219,7 @@ test('a workspace with no directory groups says groups come from the directory a
 })
 
 test('a workspace under the minimum shows no figure and says so', async () => {
-  fakeFetch(route({ ...report, suppressed: true, workspace: null, groups: [] }))
+  fake(route({ ...report, suppressed: true, workspace: null, groups: [] }))
   open()
   expect(await screen.findByText('Too few people to report')).toBeTruthy()
   expect(screen.getByText(/fewer than 5 members/)).toBeTruthy()
@@ -225,7 +238,7 @@ test('the page prints only the typed fields, so a seeded name in an unexpected f
     },
     groups: [{ ...report.groups[1], members: ['Seeded Person'], user_id: 77, title: 'Seeded title' }],
   }
-  fakeFetch(route(seeded as AdoptionReport))
+  fake(route(seeded as AdoptionReport))
   open()
   await screen.findByText('Members', { selector: 'dt' })
   expect(document.body.textContent).not.toContain('Seeded')
@@ -235,13 +248,13 @@ test('the page prints only the typed fields, so a seeded name in an unexpected f
 })
 
 test('the page says what it never shows', async () => {
-  fakeFetch(route())
+  fake(route())
   open()
   expect(await screen.findByText(/never shows names, conversations, prompts or replies/)).toBeTruthy()
 })
 
 test('the 30-day choice sends no body and the 90-day choice asks from today minus 89 UTC days; a refresh asks once more and nothing else does', async () => {
-  const calls = fakeFetch(route())
+  const calls = fake(route())
   open()
   await screen.findByText('Members', { selector: 'dt' })
   expect(calls.length).toBe(1)
@@ -264,7 +277,7 @@ test('Refresh is disabled while the report loads, so a double click makes one re
   const gate = new Promise<void>((resolve) => {
     release = resolve
   })
-  const calls = fakeFetch({
+  const calls = fake({
     'POST /api/workspaces/1/adoption/report': async () => {
       await gate
       return { body: report }
@@ -295,7 +308,7 @@ test('a 30-day reply that arrives after the 90-day choice is never shown', async
     ...report,
     groups: [{ ...report.groups[0], name }],
   })
-  fakeFetch({
+  fake({
     'POST /api/workspaces/1/adoption/report': (call) =>
       call.body === undefined ? slow : { body: named('NinetyDayTeam') },
   })
@@ -311,7 +324,7 @@ test('a 30-day reply that arrives after the 90-day choice is never shown', async
 })
 
 test('the report region is busy while it loads and not after', async () => {
-  fakeFetch(route())
+  fake(route())
   open()
   expect(document.querySelector('[aria-busy="true"]')).not.toBeNull()
   await screen.findByText('Members', { selector: 'dt' })
@@ -339,7 +352,7 @@ test('a hostile reply cannot make a suppressed group show a name, a figure or an
     usage: usage({ turns: hidden, estimate: { ...estimate, turns: 4444, minutes: 44444 } }),
     created: { apps: made(2, 1, 1), cards: made(30, 20, 10) },
   }
-  fakeFetch(route({ ...report, workspace: w, groups: [report.groups[0], turnless, leaky] }))
+  fake(route({ ...report, workspace: w, groups: [report.groups[0], turnless, leaky] }))
   open()
   const table = within(await screen.findByRole('table', { name: 'Directory groups' }))
   const row = (name: string | RegExp) => within(table.getByRole('rowheader', { name }).closest('tr') as HTMLElement)
@@ -361,7 +374,7 @@ test('a hostile reply cannot make a suppressed group show a name, a figure or an
 
 test('a workspace whose replies are hidden has no time saved section even when the reply carries an estimate', async () => {
   const w = report.workspace as NonNullable<AdoptionReport['workspace']>
-  fakeFetch(route({ ...report, workspace: { ...w, usage: usage({ turns: hidden, estimate }) } }))
+  fake(route({ ...report, workspace: { ...w, usage: usage({ turns: hidden, estimate }) } }))
   open()
   await screen.findByText('Members', { selector: 'dt' })
   expect(screen.queryByText('Time saved')).toBeNull()
@@ -370,7 +383,7 @@ test('a workspace whose replies are hidden has no time saved section even when t
 })
 
 test('a shown group with no name is called an unnamed group, not a small one', async () => {
-  fakeFetch(route({ ...report, groups: [{ ...report.groups[0], name: null }] }))
+  fake(route({ ...report, groups: [{ ...report.groups[0], name: null }] }))
   open()
   const table = within(await screen.findByRole('table', { name: 'Directory groups' }))
   expect(table.getByRole('rowheader', { name: 'Unnamed group' })).toBeTruthy()
@@ -387,21 +400,21 @@ test.each([
     { max: 92, retention: 400 },
   ],
 ])('the refusal %s is shown in words and no figure is drawn', async (code, text, status, params) => {
-  fakeFetch({ 'POST /api/workspaces/1/adoption/report': { status, body: { error: 'x', code, params } } })
+  fake({ 'POST /api/workspaces/1/adoption/report': { status, body: { error: 'x', code, params } } })
   open()
   expect(await screen.findByText(text)).toBeTruthy()
   expect(screen.queryByText('Members', { selector: 'dt' })).toBeNull()
 })
 
 test('a failed read is shown as a message', async () => {
-  fakeFetch({ 'POST /api/workspaces/1/adoption/report': { status: 500, body: { error: 'x', code: 'internal' } } })
+  fake({ 'POST /api/workspaces/1/adoption/report': { status: 500, body: { error: 'x', code: 'internal' } } })
   open()
   await waitFor(() => expect(document.querySelectorAll('.ui-notice').length).toBeGreaterThan(0))
   expect(screen.queryByText('Members', { selector: 'dt' })).toBeNull()
 })
 
 test('the screen is in Portuguese for a Portuguese reader', async () => {
-  fakeFetch(route())
+  fake(route())
   await act(() => setPreferences({ user: 'pt-BR' }))
   open()
   expect(await screen.findByRole('heading', { name: 'Adoção', level: 1 })).toBeTruthy()

@@ -274,3 +274,11 @@ A member sees no link to it, and opening its address sends them to their own Set
   with no groups says groups come from the directory and links to the Members page, with nothing to create here.
 - The page prints only the typed fields of the reply and says it never shows names, conversations, prompts or replies.
   It has no per-person column, sort or filter.
+- Below the report, an admin's form for the two [settings](#the-settings) (`web/src/settings/AdoptionSettingsPanel.tsx`),
+  read and saved through `GET` and `PUT …/adoption/settings`. The smallest group size says that a lower number would
+  reveal what a team of two did, and the minutes per reply say they are the admin's own estimate and not measured, and
+  that leaving them empty shows no time saved. A value outside the allowed range is refused in the form and sends
+  nothing, a save that changes nothing sends nothing, and a refusal from the server is shown in words. The save carries
+  the `version` the form read: when someone else saved first, the form shows their values and says so instead of
+  overwriting them. After a save the page asks for the report once more, so the figures follow the new numbers in one
+  audited view.
