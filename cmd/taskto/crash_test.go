@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,20 +23,10 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/lockfile"
 )
-
-func buildTaskto(t *testing.T, dir string) string {
-	t.Helper()
-	bin := filepath.Join(dir, "taskto")
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	if out, err := exec.CommandContext(ctx, "go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
-	return bin
-}
 
 func isolatedEnv(t *testing.T) []string {
 	t.Helper()
@@ -45,6 +37,7 @@ func startTaskto(t *testing.T, bin, dataDir string) (*serverProcess, string) {
 	t.Helper()
 	s := &serverProcess{cmd: exec.Command(bin, "-addr", "127.0.0.1:0", "-data-dir", dataDir, "-insecure-cookies"), output: &lockedBuffer{}}
 	s.cmd.Env = isolatedEnv(t)
+	s.cmd.WaitDelay = pipeDelay
 	s.cmd.Stdout = s.output
 	s.cmd.Stderr = s.output
 	if err := s.cmd.Start(); err != nil {
@@ -76,9 +69,30 @@ func runTaskto(t *testing.T, bin string, stdin io.Reader, args ...string) (strin
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Env = isolatedEnv(t)
+	cmd.WaitDelay = pipeDelay
 	cmd.Stdin = stdin
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+const (
+	pipeDelay   = 10 * time.Second
+	exitTimeout = 30 * time.Second
+)
+
+func waitProcess(t *testing.T, cmd *exec.Cmd) error {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(exitTimeout):
+		_ = cmd.Process.Kill()
+		err := <-done
+		t.Fatalf("process %d did not exit within %s and was killed (%v)", cmd.Process.Pid, exitTimeout, err)
+		return nil
+	}
 }
 
 func stopTaskto(t *testing.T, s *serverProcess) {
@@ -86,8 +100,44 @@ func stopTaskto(t *testing.T, s *serverProcess) {
 	if err := s.cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.cmd.Wait(); err != nil {
+	if err := waitProcess(t, s.cmd); err != nil {
 		t.Fatalf("server after SIGTERM: %v\n%s", err, s.output.String())
+	}
+}
+
+var errorLine = regexp.MustCompile(`(?m)^\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}(\.\d+)? ERROR `)
+
+func copyTree(t *testing.T, from, to string) {
+	t.Helper()
+	root, err := os.OpenRoot(from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	files := root.FS()
+	err = fs.WalkDir(files, ".", func(rel string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(to, filepath.FromSlash(rel))
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.IsDir():
+			return os.MkdirAll(target, 0o700)
+		case info.Mode().IsRegular():
+			raw, err := fs.ReadFile(files, rel)
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(target, raw, info.Mode().Perm())
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -186,7 +236,7 @@ func personalBoardPath(t *testing.T, c *mountedClient, workspace int64) string {
 
 func TestAServerKilledMidWriteLeavesAnIntactDatabaseAndStartsAgain(t *testing.T) {
 	dir := shortDataDir(t)
-	bin := buildTaskto(t, dir)
+	bin := taskToBinary(t)
 	dataDir := filepath.Join(dir, "data")
 
 	first, addr := startTaskto(t, bin, dataDir)
@@ -207,14 +257,19 @@ func TestAServerKilledMidWriteLeavesAnIntactDatabaseAndStartsAgain(t *testing.T)
 	if err := first.cmd.Process.Signal(syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
-	_ = first.cmd.Wait()
+	_ = waitProcess(t, first.cmd)
 	wait()
+	if !strings.Contains(first.output.String(), "applied migration") {
+		t.Fatalf("the first start did not log a migration, so the restart check below proves nothing:\n%s", first.output.String())
+	}
 	acked := slices.Clone(writers.titles)
 	if len(acked) < int(writers.target) {
 		t.Fatalf("%d acknowledged writes, want at least %d", len(acked), writers.target)
 	}
 
-	database, err := db.Open(context.Background(), filepath.Join(dataDir, db.FileName))
+	crashed := filepath.Join(dir, "crashed")
+	copyTree(t, dataDir, crashed)
+	database, err := db.Open(context.Background(), filepath.Join(crashed, db.FileName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +313,7 @@ func TestAServerKilledMidWriteLeavesAnIntactDatabaseAndStartsAgain(t *testing.T)
 
 	second, addr := startTaskto(t, bin, dataDir)
 	out := second.output.String()
-	if strings.Contains(out, "applied migration") || strings.Contains(out, " ERROR ") {
+	if strings.Contains(out, "applied migration") || errorLine.MatchString(out) {
 		t.Fatalf("the restart migrated again or logged an error:\n%s", out)
 	}
 	if getHealthz(t, addr)["database"] != "ok" {
@@ -270,9 +325,9 @@ func TestAServerKilledMidWriteLeavesAnIntactDatabaseAndStartsAgain(t *testing.T)
 	stopTaskto(t, second)
 }
 
-func TestACommandOnALiveDataDirectoryIsRefusedNamingTheServerAndTheServerKeepsServing(t *testing.T) {
+func TestASecondServerAndAgentCompactOnALiveDataDirectoryAreRefusedNamingTheServerAndTheServerKeepsServing(t *testing.T) {
 	dir := shortDataDir(t)
-	bin := buildTaskto(t, dir)
+	bin := taskToBinary(t)
 	dataDir := filepath.Join(dir, "data")
 	server, addr := startTaskto(t, bin, dataDir)
 	holder := fmt.Sprintf("in use by another taskto process (pid %d)", server.cmd.Process.Pid)
@@ -289,7 +344,7 @@ func TestACommandOnALiveDataDirectoryIsRefusedNamingTheServerAndTheServerKeepsSe
 	}
 	out, err := runTaskto(t, bin, bytes.NewReader(nil), "restore", "-data-dir", dataDir, "-")
 	if err == nil || !strings.Contains(out, "isn't empty") {
-		t.Fatalf("restore into a live data directory = %v\n%s", err, out)
+		t.Fatalf("restore into a data directory that has a server's files = %v\n%s, want the refusal of a directory that isn't empty", err, out)
 	}
 
 	if getHealthz(t, addr)["database"] != "ok" {
@@ -303,7 +358,7 @@ func TestACommandOnALiveDataDirectoryIsRefusedNamingTheServerAndTheServerKeepsSe
 
 func TestACommandThatHoldsTheLockRefusesAServerAndWritesNothingAndTheLockEndsWithIt(t *testing.T) {
 	dir := shortDataDir(t)
-	bin := buildTaskto(t, dir)
+	bin := taskToBinary(t)
 	dataDir := filepath.Join(dir, "data")
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -311,6 +366,7 @@ func TestACommandThatHoldsTheLockRefusesAServerAndWritesNothingAndTheLockEndsWit
 
 	restore := exec.Command(bin, "restore", "-data-dir", dataDir, "-")
 	restore.Env = isolatedEnv(t)
+	restore.WaitDelay = pipeDelay
 	hold, err := restore.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -336,8 +392,9 @@ func TestACommandThatHoldsTheLockRefusesAServerAndWritesNothingAndTheLockEndsWit
 	for _, args := range [][]string{
 		{"-addr", "127.0.0.1:0", "-data-dir", dataDir},
 		{"agent-compact", "-data-dir", dataDir},
+		{"restore", "-data-dir", dataDir, "-"},
 	} {
-		out, err := runTaskto(t, bin, nil, args...)
+		out, err := runTaskto(t, bin, bytes.NewReader(nil), args...)
 		if err == nil || !strings.Contains(out, holder) {
 			t.Fatalf("taskto %v while a restore runs = %v\n%s\nwant a refusal containing %q", args, err, out, holder)
 		}
@@ -349,12 +406,53 @@ func TestACommandThatHoldsTheLockRefusesAServerAndWritesNothingAndTheLockEndsWit
 	if err := hold.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := restore.Wait(); err == nil {
+	if err := waitProcess(t, restore); err == nil {
 		t.Fatalf("a restore of an empty archive succeeded:\n%s", restoreOut.String())
 	}
 	server, addr := startTaskto(t, bin, dataDir)
 	if getHealthz(t, addr)["database"] != "ok" {
 		t.Fatal("the server is not healthy after the restore released the directory")
+	}
+	stopTaskto(t, server)
+}
+
+const fakeResticScript = `#!/bin/sh
+case "$1" in
+cat) exit 0 ;;
+backup) echo '{"message_type":"summary","snapshot_id":"abc12345","total_duration":0.1,"total_bytes_processed":10,"data_added":10}'; exit 0 ;;
+esac
+exit 1
+`
+
+func TestBackupScheduleRunsBesideALiveServerAndTakesNoDataDirectoryLock(t *testing.T) {
+	dir := shortDataDir(t)
+	bin := taskToBinary(t)
+	dataDir := filepath.Join(dir, "data")
+	server, addr := startTaskto(t, bin, dataDir)
+	lockPath := filepath.Join(dataDir, lockfile.DataDirName)
+	held, err := os.ReadFile(lockPath)
+	if err != nil || strings.TrimSpace(string(held)) != strconv.Itoa(server.cmd.Process.Pid) {
+		t.Fatalf("lock file = %q, %v; want the server's pid %d", held, err, server.cmd.Process.Pid)
+	}
+	restic := filepath.Join(dir, "restic")
+	if err := os.WriteFile(restic, []byte(fakeResticScript), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	before := entryNames(t, dataDir)
+
+	out, err := runTaskto(t, bin, nil, "backup-schedule", "-now", "-data-dir", dataDir, "-restic", restic)
+	if err != nil || !strings.Contains(out, "saved snapshot abc12345") || strings.Contains(out, "in use by another taskto process") {
+		t.Fatalf("backup-schedule beside a live server = %v\n%s", err, out)
+	}
+	if after, _ := os.ReadFile(lockPath); strings.TrimSpace(string(after)) != strconv.Itoa(server.cmd.Process.Pid) {
+		t.Fatalf("the data directory's lock is %q after backup-schedule, want the server's pid", after)
+	}
+	want := slices.Sorted(slices.Values(append(slices.Clone(before), backup.StatusDir)))
+	if after := entryNames(t, dataDir); !slices.Equal(after, want) {
+		t.Fatalf("backup-schedule changed the data directory beyond its status: %v, then %v", before, after)
+	}
+	if getHealthz(t, addr)["database"] != "ok" {
+		t.Fatal("the server stopped serving while backup-schedule ran")
 	}
 	stopTaskto(t, server)
 }

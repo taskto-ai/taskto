@@ -125,53 +125,72 @@ func TestTwoServicesOnOneDatabaseRunEachDueJobOnce(t *testing.T) {
 	}
 }
 
-func TestAStaleHoldersResultAndWriteAreDroppedWhenAnotherServiceTookTheLease(t *testing.T) {
+func TestAStaleHoldersResultAndWriteAreDroppedWhileAnotherServiceStillHoldsTheLease(t *testing.T) {
 	w := newPair(t)
 	w.ledger()
-	entered, release := make(chan Job, 1), make(chan struct{})
+	staleIn, staleRelease := make(chan Job, 1), make(chan struct{})
 	var staleErr error
 	a := New(w.db, w.access, Options{Clock: w.clock.now})
 	if err := a.Register(remind, func(ctx context.Context, j Job) error {
-		entered <- j
-		<-release
+		staleIn <- j
+		<-staleRelease
 		staleErr = w.writeUnderClaim(ctx, a, j, "a")
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
+	currentIn, currentRelease := make(chan struct{}, 1), make(chan struct{})
+	var currentErr error
 	b := New(w.db, w.access, Options{Clock: w.clock.now})
-	if err := b.Register(remind, func(ctx context.Context, j Job) error { return w.writeUnderClaim(ctx, b, j, "b") }); err != nil {
+	if err := b.Register(remind, func(ctx context.Context, j Job) error {
+		currentIn <- struct{}{}
+		<-currentRelease
+		currentErr = w.writeUnderClaim(ctx, b, j, "b")
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	w.schedule(w.job("card:7", 0))
 
-	ranA := make(chan struct{})
+	staleDone, currentDone := make(chan struct{}), make(chan struct{})
 	go func() {
-		defer close(ranA)
+		defer close(staleDone)
 		a.RunDue(context.Background())
 	}()
-	first := <-entered
-
+	first := <-staleIn
 	w.clock.advance(defaultLease)
-	b.RunDue(context.Background())
-	if got := w.written(); len(got) != 1 || got[first.Occurrence()] != 1 {
-		t.Fatalf("the service that took the lease wrote %v", got)
-	}
+	go func() {
+		defer close(currentDone)
+		b.RunDue(context.Background())
+	}()
+	<-currentIn
 
-	close(release)
-	<-ranA
+	close(staleRelease)
+	<-staleDone
 	if !errors.Is(staleErr, ErrClaimLost) {
 		t.Fatalf("the stale holder's guarded write = %v, want ErrClaimLost", staleErr)
 	}
+	if got := w.written(); len(got) != 0 {
+		t.Fatalf("the stale holder wrote %v while another service held a live lease", got)
+	}
+	if j := w.find(w.alice, "card:7"); j.State != StateRunning || j.Attempts != 2 {
+		t.Fatalf("job %+v: the stale holder's result changed a job another service still runs", j)
+	}
+
+	close(currentRelease)
+	<-currentDone
+	if currentErr != nil {
+		t.Fatalf("the current holder's guarded write = %v", currentErr)
+	}
 	if got := w.written(); len(got) != 1 || got[first.Occurrence()] != 1 {
-		t.Fatalf("after the stale holder returned the ledger is %v: a job wrote twice", got)
+		t.Fatalf("the ledger is %v: a job wrote twice or not at all", got)
 	}
 	var who string
 	if err := w.db.QueryRow(`SELECT who FROM ledger`).Scan(&who); err != nil || who != "b" {
 		t.Fatalf("the write is %q's, %v; want the current holder's", who, err)
 	}
 	if state, attempts := w.state("card:7"); state != StateDone || attempts != 2 {
-		t.Fatalf("job = %s after %d tries: the stale holder's result changed it", state, attempts)
+		t.Fatalf("job = %s after %d tries", state, attempts)
 	}
 }
 

@@ -31,6 +31,7 @@ func (w *runWorld) terminal(routine int64) bool {
 func TestARunOpenAtARestartReachesATerminalStateAndItsOriginKeyStopsASecondRun(t *testing.T) {
 	w := newRunWorld(t)
 	r := w.create(w.ann, "Restarted mid-run")
+	occurrence := w.runJob(r, w.ann)
 	started := w.startedRun(r)
 	if len(w.st.starts) != 1 || w.st.submitted != 1 {
 		t.Fatalf("starts=%d submitted=%d before the restart", len(w.st.starts), w.st.submitted)
@@ -57,11 +58,17 @@ func TestARunOpenAtARestartReachesATerminalStateAndItsOriginKeyStopsASecondRun(t
 		t.Fatalf("run = %+v, stops %d: a run that never settled must be stopped and ended", got, len(w.st.stops))
 	}
 
-	first := w.runJob(r, w.ann)
+	leaseBefore := w.scalar(`SELECT lease FROM scheduled_jobs WHERE dedupe_key = ?`, runKey(r.ID))
 	w.exec(`UPDATE scheduled_jobs SET state = 'pending', run_at = ?, revision = ? WHERE dedupe_key = ?`,
-		first.RunAt.UTC().Format("2006-01-02T15:04:05.000Z"), first.Revision, runKey(r.ID))
+		occurrence.RunAt.UTC().Format("2006-01-02T15:04:05.000Z"), occurrence.Revision, runKey(r.ID))
 	w.runDue()
+	if leaseAfter := w.scalar(`SELECT lease FROM scheduled_jobs WHERE dedupe_key = ?`, runKey(r.ID)); leaseAfter == leaseBefore {
+		t.Fatal("the replayed occurrence was never claimed, so the test proved nothing")
+	}
 	if len(w.st.starts) != 1 || w.st.submitted != 1 || w.runCount(r.ID) != 1 {
 		t.Fatalf("after the replay: starts=%d submitted=%d runs=%d, want 1 of each", len(w.st.starts), w.st.submitted, w.runCount(r.ID))
+	}
+	if got := w.onlyRun(r.ID); got.state != RunFailed {
+		t.Fatalf("the replay changed the run to %+v", got)
 	}
 }
