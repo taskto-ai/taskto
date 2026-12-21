@@ -11239,6 +11239,21 @@ The binding keeps the conversation private even if the skill is disabled later.
 The server checks again when the owner tries to share the conversation.
 Other conversation members cannot use this route.
 
+#### `GET /api/workspaces/{workspace}/conversations/{conversation}/file-reads`
+
+Owner only (a reader or a participant is `403 conversation_read_only`, someone it isn't shared with
+`404 conversation_not_found`), `no-store`. The cloud files the conversation's agent read with `read_file`,
+newest first:
+
+```json
+{"reads": [{"ref": "drive:7:1AbC", "source": "Team Drive", "modified_at": "2026-03-04T05:06:07.000Z", "retrieved_at": "2026-03-05T06:07:08.000Z"}]}
+```
+
+`modified_at` is `null` when the provider reported no modified time. A row holds the reference, the
+source's display name at the time of the read and the two times only, never the file's name, text or
+link. The server writes it when a read that returned the file's text is delivered, after the
+conversation's owner-only mark and any approval check; nothing, the agent included, writes it otherwise ([integrations.md](integrations.md#provenance-of-what-the-agent-read)).
+
 #### `POST /api/workspaces/{workspace}/conversations/{conversation}/held-parts`
 
 Owner only (a reader or a participant is `403 conversation_read_only`, someone it isn't shared with

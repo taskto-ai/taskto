@@ -52,12 +52,13 @@ func ownerOnlyPolicyOf(name string, args json.RawMessage) *ownerOnlyPolicy {
 	return nil
 }
 
-func (s *Service) callOwnerOnly(ctx context.Context, c Caller, name string, args json.RawMessage, policy *ownerOnlyPolicy) (Content, error) {
+func (s *Service) callOwnerOnly(ctx context.Context, c Caller, name string, args json.RawMessage, policy *ownerOnlyPolicy, granted Rechecker) (Content, error) {
 	ctx, release, err := s.holdSharing(ctx, c.Conversation)
 	if err != nil {
 		return Content{}, err
 	}
 	defer release()
+	ctx, reads := withFileReads(ctx)
 	k := &call{Caller: c}
 	if err := s.stillPrivate(ctx, k, policy.refusal); err != nil {
 		return Content{}, s.refusal(ctx, name, err)
@@ -68,6 +69,16 @@ func (s *Service) callOwnerOnly(ctx context.Context, c Caller, name string, args
 	}
 	if err := s.commitOwnerOnly(ctx, k, policy); err != nil {
 		return Content{}, s.refusal(ctx, name, err)
+	}
+	if err := recheck(ctx, granted); err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	recorded, err := conversations.RecordFileReads(ctx, s.o.DB, conversations.Principal{Conversation: c.Conversation, Workspace: c.Workspace, User: c.User}, reads.list...)
+	if err != nil {
+		return Content{}, s.refusal(ctx, name, err)
+	}
+	if !recorded {
+		return Content{}, s.refusal(ctx, name, policy.refusal)
 	}
 	return content, nil
 }
@@ -128,6 +139,13 @@ func (s *Service) searchFiles(ctx context.Context, c *call, args json.RawMessage
 		}
 		a.Integration = sources[0].ID
 	}
+	if sourced, ok := s.o.FileService.(sourcedFileTools); ok {
+		result, err := sourced.SearchFilesSourced(ctx, c.Workspace, a.Integration, c.User, a.Query, a.Scope, a.Page)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"items": result.Items, "next": result.Next}, nil
+	}
 	var result integrations.FileList
 	var err error
 	if a.Scope == "" {
@@ -170,8 +188,16 @@ func (s *Service) readFile(ctx context.Context, c *call, args json.RawMessage) (
 	if err != nil || id <= 0 || strconv.FormatInt(id, 10) != parts[1] {
 		return nil, invalidf("invalid file reference")
 	}
-	content, err := s.o.FileService.ReadFile(ctx, c.Workspace, id, c.User, parts[2])
-	if err != nil {
+	var content string
+	var provenance *integrations.FileProvenance
+	var hasText bool
+	if sourced, ok := s.o.FileService.(sourcedFileTools); ok {
+		read, err := sourced.ReadFileSourced(ctx, c.Workspace, id, c.User, parts[2])
+		if err != nil {
+			return nil, err
+		}
+		content, provenance, hasText = read.Text, &read.FileProvenance, read.HasText
+	} else if content, err = s.o.FileService.ReadFile(ctx, c.Workspace, id, c.User, parts[2]); err != nil {
 		return nil, err
 	}
 	if a.Offset < 0 || a.Offset > len(content) || (a.Offset < len(content) && !utf8.RuneStart(content[a.Offset])) {
@@ -182,5 +208,28 @@ func (s *Service) readFile(ctx context.Context, c *call, args json.RawMessage) (
 	if more {
 		out["next_offset"] = a.Offset + len(part)
 	}
+	if provenance != nil {
+		out["ref"], out["source"], out["modifiedAt"], out["retrievedAt"] = provenance.Ref, provenance.Source, provenance.ModifiedAt, provenance.RetrievedAt
+		if hasText {
+			noteFileRead(ctx, *provenance)
+		}
+	}
 	return out, nil
+}
+
+type fileReadsKey struct{}
+
+type fileReads struct {
+	list []conversations.ConversationFileRead
+}
+
+func withFileReads(ctx context.Context) (context.Context, *fileReads) {
+	reads := &fileReads{}
+	return context.WithValue(ctx, fileReadsKey{}, reads), reads
+}
+
+func noteFileRead(ctx context.Context, p integrations.FileProvenance) {
+	if reads, ok := ctx.Value(fileReadsKey{}).(*fileReads); ok {
+		reads.list = append(reads.list, conversations.ConversationFileRead{Ref: p.Ref, Source: p.Source, ModifiedAt: p.ModifiedAt, RetrievedAt: p.RetrievedAt})
+	}
 }

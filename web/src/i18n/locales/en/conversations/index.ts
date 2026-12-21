@@ -6,6 +6,7 @@ import approvalMessages from './approval.json'
 import attachMessages from './attach.json'
 import changesMessages from './changes.json'
 import childrenMessages from './children.json'
+import cloudSourcesMessages from './cloudSources.json'
 import commonMessages from './common.json'
 import composerMessages from './composer.json'
 import contextMessages from './context.json'
@@ -45,6 +46,7 @@ export default merge(
   attachMessages,
   changesMessages,
   childrenMessages,
+  cloudSourcesMessages,
   commonMessages,
   composerMessages,
   contextMessages,

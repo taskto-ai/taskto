@@ -176,6 +176,8 @@ func Roots() []Root {
 		root[conversations.Conversation]("Conversation"),
 		root[conversations.ConversationDetail]("ConversationDetail"),
 		root[conversations.Family]("ConversationFamily"),
+		root[conversations.ConversationFileReads]("ConversationFileReads"),
+		root[conversations.ConversationFileRead]("ConversationFileRead"),
 		root[conversations.ConversationListItem]("ConversationListItem"),
 		root[conversations.RecentConversations]("RecentConversations"),
 		root[conversations.SharedSearchPage]("SharedSearchPage"),

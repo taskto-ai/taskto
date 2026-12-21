@@ -114,32 +114,39 @@ func (s *Service) SearchFilesScope(ctx context.Context, workspace, integration, 
 }
 
 func (s *Service) ReadFile(ctx context.Context, workspace, integration, user int64, id string) (string, error) {
+	read, err := s.ReadFileSourced(ctx, workspace, integration, user, id)
+	return read.Text, err
+}
+
+func (s *Service) ReadFileSourced(ctx context.Context, workspace, integration, user int64, id string) (FileRead, error) {
 	reader, client, token, source, sealed, err := s.fileReader(ctx, workspace, integration, user)
 	if err != nil {
-		return "", err
+		return FileRead{}, err
 	}
 	meta, err := reader.Item(ctx, client, token, id)
 	if err != nil {
-		return "", fileAgentError(err)
+		return FileRead{}, fileAgentError(err)
 	}
 	if meta.MimeType == "application/pdf" || meta.MimeType == "application/vnd.google-apps.presentation" {
-		if _, err = s.fileAccess(ctx, workspace, integration, user, 0, source.id, sealed); err != nil {
-			return "", fileAgentError(err)
+		rec, err := s.fileAccess(ctx, workspace, integration, user, 0, source.id, sealed)
+		if err != nil {
+			return FileRead{}, fileAgentError(err)
 		}
-		return "This file is a PDF: ask the person to export it as text.", nil
+		return FileRead{Text: "This file is a PDF: ask the person to export it as text.", FileProvenance: s.provenance(rec, meta)}, nil
 	}
 	content, err := reader.Content(ctx, client, token, id, 200<<10)
 	if err != nil {
-		return "", fileAgentError(err)
+		return FileRead{}, fileAgentError(err)
 	}
-	if _, err = s.fileAccess(ctx, workspace, integration, user, 0, source.id, sealed); err != nil {
-		return "", fileAgentError(err)
+	rec, err := s.fileAccess(ctx, workspace, integration, user, 0, source.id, sealed)
+	if err != nil {
+		return FileRead{}, fileAgentError(err)
 	}
 	if content.MimeType == "application/pdf" {
-		return "This file is a PDF: ask the person to export it as text.", nil
+		return FileRead{Text: "This file is a PDF: ask the person to export it as text.", FileProvenance: s.provenance(rec, content.Item)}, nil
 	}
 	if !strings.HasPrefix(content.MimeType, "text/") || !utf8.Valid(content.Data) {
-		return "", fileAgentError(errFileRefused)
+		return FileRead{}, fileAgentError(errFileRefused)
 	}
-	return string(content.Data), nil
+	return FileRead{Text: string(content.Data), HasText: true, FileProvenance: s.provenance(rec, content.Item)}, nil
 }

@@ -1442,6 +1442,17 @@ export type ConversationFamily = {
   children: ConversationsChildStatus[] | null
 }
 
+export type ConversationFileRead = {
+  ref: string
+  source: string
+  modified_at: string | null
+  retrieved_at: string
+}
+
+export type ConversationFileReads = {
+  reads: ConversationFileRead[] | null
+}
+
 export type ConversationListItem = {
   parent_id?: number
   agent?: ConversationsConversationAgent

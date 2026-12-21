@@ -295,6 +295,7 @@ func (w *world) workspaceRows(ws, agentBase int64) {
 	w.t.Helper()
 	w.exec(`INSERT INTO conversations (workspace_id, owner_id, agent_id, title) VALUES (?, ?, ?, 'one'), (?, ?, ?, 'two')`,
 		ws, w.bob, agentBase+1, ws, w.carol, agentBase+2)
+	w.exec(`INSERT INTO conversation_file_reads (conversation_id, ref, source, retrieved_at) SELECT id, 'drive:1:' || id, 'Drive', '2026-12-01T00:00:00.000Z' FROM conversations WHERE workspace_id = ?`, ws)
 	w.exec(`INSERT INTO notifications (user_id, workspace_id, kind) VALUES (?, ?, 'card_assigned'), (?, ?, 'card_assigned')`, w.bob, ws, w.carol, ws)
 	w.exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, turns) VALUES (?, ?, '2026-12-01', 'cli', 'claude', 'm', 3)`, w.bob, ws)
 	w.exec(`INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES (?, ?, '2026-12-01', 'tool', 'read', 2)`, w.bob, ws)
