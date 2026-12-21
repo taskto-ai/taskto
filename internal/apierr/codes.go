@@ -2,6 +2,7 @@ package apierr
 
 const (
 	CodeInternal     Code = "internal"
+	CodeBusyRetry    Code = "busy_retry"
 	CodeBadRequest   Code = "bad_request"
 	CodeInvalidJSON  Code = "invalid_json"
 	CodeNotFound     Code = "not_found"

@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"modernc.org/sqlite"
 )
@@ -23,7 +25,16 @@ var pragmas = url.Values{
 }
 
 func Open(ctx context.Context, path string) (*sql.DB, error) {
-	return openWatched(ctx, path, defaultTxWatch(), func(c driver.Connector) driver.Connector { return c })
+	return openWatched(ctx, path, defaultTxWatch(), countedWrap(nil))
+}
+
+func OpenWithBusyWait(ctx context.Context, path string, wait time.Duration) (*sql.DB, error) {
+	d, err := dsn(path)
+	if err != nil {
+		return nil, err
+	}
+	d = strings.Replace(d, "_busy_timeout=5000", "_busy_timeout="+strconv.FormatInt(wait.Milliseconds(), 10), 1)
+	return openDSN(ctx, path, d, defaultTxWatch(), countedWrap(nil))
 }
 
 func openWatched(ctx context.Context, path string, watch txWatch, wrap func(driver.Connector) driver.Connector) (*sql.DB, error) {
@@ -31,6 +42,10 @@ func openWatched(ctx context.Context, path string, watch txWatch, wrap func(driv
 	if err != nil {
 		return nil, err
 	}
+	return openDSN(ctx, path, dsn, watch, wrap)
+}
+
+func openDSN(ctx context.Context, path, dsn string, watch txWatch, wrap func(driver.Connector) driver.Connector) (*sql.DB, error) {
 	inner, err := sqlite.NewConnector(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open database %s: %w", path, err)

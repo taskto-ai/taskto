@@ -432,7 +432,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	guarded := loadstats.Layer(loadstats.CSRF, func(next http.Handler) http.Handler {
 		return auth.CSRF(next, rawBody...)
 	}, routes)
-	return load.Handler(versionHeader(version, accounts.ClientAddr(guarded))), nil
+	return load.Handler(busyRetry(versionHeader(version, accounts.ClientAddr(guarded)))), nil
 }
 
 const versionHeaderName = "X-Taskto-Version"

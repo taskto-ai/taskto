@@ -4,6 +4,7 @@
     "http": "Something unexpected happened (error {status}). If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
     "network": "Can’t reach the server. Check your connection. If you were saving something, check whether it went through before trying again.",
     "internal": "Something went wrong on the server. If you were saving, check whether it went through before trying again. If it keeps happening, tell whoever runs this server.",
+    "busy_retry": "The server is busy right now and could not finish that. Nothing was changed. Wait a moment and try again.",
     "server_unavailable": "The server answered, but the service is unavailable. It may be restarting. Wait a moment; if you were saving, check whether it went through before trying again.",
     "request_timed_out": "The request took too long. If you were saving, check whether it went through before trying again.",
     "too_many_requests": "Too many requests. Wait a moment and try again.",

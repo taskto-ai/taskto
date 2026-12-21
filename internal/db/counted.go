@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"fmt"
 
 	"modernc.org/sqlite"
 )
@@ -16,27 +15,21 @@ const (
 )
 
 func OpenCounted(ctx context.Context, path string, onBusy func()) (*sql.DB, error) {
-	dsn, err := dsn(path)
-	if err != nil {
-		return nil, err
-	}
-	return openCounted(ctx, path, dsn, onBusy)
+	return openWatched(ctx, path, defaultTxWatch(), countedWrap(onBusy))
 }
 
 func openCounted(ctx context.Context, path, dsn string, onBusy func()) (*sql.DB, error) {
-	inner, err := sqlite.NewConnector(dsn)
-	if err != nil {
-		return nil, fmt.Errorf("open database %s: %w", path, err)
-	}
-	sqlDB := sql.OpenDB(countedConnector{inner, onBusy})
-	if err := sqlDB.PingContext(ctx); err != nil {
-		_ = sqlDB.Close()
-		return nil, fmt.Errorf("open database %s: %w", path, err)
-	}
-	return sqlDB, nil
+	return openDSN(ctx, path, dsn, defaultTxWatch(), countedWrap(onBusy))
 }
 
-func isBusy(err error) bool {
+func countedWrap(onBusy func()) func(driver.Connector) driver.Connector {
+	return func(inner driver.Connector) driver.Connector { return countedConnector{inner, onBusy} }
+}
+
+func IsBusy(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
 	var e *sqlite.Error
 	if !errors.As(err, &e) {
 		return false
@@ -63,9 +56,12 @@ type countedConn struct {
 	onBusy func()
 }
 
-func (c *countedConn) note(err error) error {
-	if err != nil && isBusy(err) {
-		c.onBusy()
+func (c *countedConn) note(ctx context.Context, err error) error {
+	if IsBusy(err) {
+		if c.onBusy != nil {
+			c.onBusy()
+		}
+		markBusy(ctx)
 	}
 	return err
 }
@@ -75,25 +71,25 @@ func (c *countedConn) Unwrap() driver.Conn { return c.Conn }
 func (c *countedConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
 	tx, err := c.Conn.(driver.ConnBeginTx).BeginTx(ctx, opts)
 	if err != nil {
-		return nil, c.note(err)
+		return nil, c.note(ctx, err)
 	}
-	return &countedTx{tx, c}, nil
+	return &countedTx{tx, c, ctx}, nil
 }
 
 func (c *countedConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	res, err := c.Conn.(driver.ExecerContext).ExecContext(ctx, query, args)
-	return res, c.note(err)
+	return res, c.note(ctx, err)
 }
 
 func (c *countedConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	rows, err := c.Conn.(driver.QueryerContext).QueryContext(ctx, query, args)
-	return rows, c.note(err)
+	return rows, c.note(ctx, err)
 }
 
 func (c *countedConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
 	stmt, err := c.Conn.(driver.ConnPrepareContext).PrepareContext(ctx, query)
 	if err != nil {
-		return nil, c.note(err)
+		return nil, c.note(ctx, err)
 	}
 	return &countedStmt{stmt, c}, nil
 }
@@ -111,9 +107,10 @@ func (c *countedConn) IsValid() bool { return c.Conn.(driver.Validator).IsValid(
 type countedTx struct {
 	driver.Tx
 	conn *countedConn
+	ctx  context.Context
 }
 
-func (t *countedTx) Commit() error { return t.conn.note(t.Tx.Commit()) }
+func (t *countedTx) Commit() error { return t.conn.note(t.ctx, t.Tx.Commit()) }
 
 type countedStmt struct {
 	driver.Stmt
@@ -122,10 +119,10 @@ type countedStmt struct {
 
 func (s *countedStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
 	res, err := s.Stmt.(driver.StmtExecContext).ExecContext(ctx, args)
-	return res, s.conn.note(err)
+	return res, s.conn.note(ctx, err)
 }
 
 func (s *countedStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
 	rows, err := s.Stmt.(driver.StmtQueryContext).QueryContext(ctx, args)
-	return rows, s.conn.note(err)
+	return rows, s.conn.note(ctx, err)
 }
