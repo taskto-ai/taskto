@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
 )
@@ -606,5 +607,59 @@ func TestRetriedDelegatedSendAfterALostReplyMarksTheConversationUpdated(t *testi
 	f.delegateRequest(202, "R")
 	if completed() != 1 {
 		t.Fatal("a replay that was already recorded changed the conversation")
+	}
+}
+
+func (f *childEnv) askedQuestion() (a, agent int64) {
+	f.t.Helper()
+	f.delegate()
+	a, b := f.open("a"), f.open("b")
+	f.tick()
+	agent = f.expect(a, "running")
+	var child int64
+	if err := f.db.QueryRow("SELECT id FROM conversations WHERE agent_id=?", agent).Scan(&child); err != nil {
+		f.t.Fatal(err)
+	}
+	p, err := PrincipalOf(f.t.Context(), f.db, child)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if err := f.svc.AskParent(f.t.Context(), p, ChildQuestion{Text: "Which?", Options: []string{"Blue", "Red"}}); err != nil {
+		f.t.Fatal(err)
+	}
+	f.finish(agent)
+	f.finish(f.expect(b, "running"))
+	f.finish(f.p.AgentConversation)
+	f.tick()
+	if status := f.family().Children[0]; status.State != "needs_you" || status.Joined {
+		f.t.Fatal(status)
+	}
+	return a, agent
+}
+
+func TestDelegationAnswerRunsWithoutWaitingForTheNextCycle(t *testing.T) {
+	f := newChildEnv(t)
+	a, agent := f.askedQuestion()
+	f.owner.expect(204, "POST", f.endpoint("children/answer"), ChildAction{ID: a, Round: 1, Text: "Blue"})
+	f.svc.sched.RunDue(t.Context())
+	f.expect(a, "running")
+	if inputs := f.rt.inputs[agent]; len(inputs) != 2 || inputs[1].Content != "Blue" {
+		t.Fatal(inputs)
+	}
+}
+
+func TestDelegationJoinsInOnePassOnceTheAnswerIsSent(t *testing.T) {
+	f := newChildEnv(t)
+	a, _ := f.askedQuestion()
+	f.svc.childSettle, f.svc.childLook = 5*time.Second, time.Millisecond
+	f.owner.expect(204, "POST", f.endpoint("children/answer"), ChildAction{ID: a, Round: 1, Text: "Blue"})
+	f.svc.sched.RunDue(t.Context())
+	if f.count("SELECT count(*) FROM conversation_delegations WHERE joined=1") != 1 {
+		t.Fatal(f.family().Children)
+	}
+	for _, c := range f.family().Children {
+		if !c.Joined || c.State != "done" {
+			t.Fatal(c)
+		}
 	}
 }
