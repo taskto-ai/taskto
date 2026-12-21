@@ -9,6 +9,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 )
 
@@ -30,7 +31,7 @@ type Report struct {
 	ProviderAccounts int           `json:"provider_accounts"`
 	Connections      []Connection  `json:"connections" apitypes:"nonnull"`
 	Conversations    Conversations `json:"conversations"`
-	Computers        int           `json:"computers"`
+	Computers        Computers     `json:"computers"`
 	Skills           int           `json:"skills"`
 	AgentProfiles    int           `json:"agent_profiles"`
 	Reminders        int           `json:"reminders"`
@@ -64,9 +65,13 @@ type AccessTokens struct {
 }
 
 type CLIAccounts struct {
-	CLI        string `json:"cli"`
-	Count      int    `json:"count"`
-	OnComputer int    `json:"on_computer"`
+	CLI   string `json:"cli"`
+	Count int    `json:"count"`
+}
+
+type Computers struct {
+	Granted int `json:"granted"`
+	Paired  int `json:"paired"`
 }
 
 type Connection struct {
@@ -101,12 +106,29 @@ type queryer interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-func (s *Service) Report(ctx context.Context, workspace, admin, user int64) (Report, error) {
-	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+func (s *Service) View(ctx context.Context, workspace, admin, user int64) (Report, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Report{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	r, err := s.read(ctx, tx, workspace, admin, user)
+	if err != nil {
+		return Report{}, err
+	}
+	if err := audit.Record(ctx, tx, audit.Event{
+		Workspace: workspace, Actor: admin, Action: audit.OffboardingReportViewed,
+		TargetType: audit.TargetUser, Target: user,
+	}); err != nil {
+		return Report{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Report{}, err
+	}
+	return r, nil
+}
+
+func (s *Service) read(ctx context.Context, tx *sql.Tx, workspace, admin, user int64) (Report, error) {
 	role, member, err := auth.MemberRole(ctx, tx, workspace, admin)
 	if err != nil {
 		return Report{}, err
@@ -175,21 +197,21 @@ func (s *Service) appSchedules(admin int64) func(context.Context, *sql.Tx, *Repo
 		if err != nil {
 			return err
 		}
-		reads := map[int64]bool{}
+		views := map[int64]map[int64]access.AppAccess{}
 		r.AppSchedules = []AppSchedule{}
 		for _, v := range found {
 			item := AppSchedule{SpaceID: v.space, Paused: v.paused}
 			if v.shared {
 				item.SpaceName = &v.spaceName
 			}
-			read, seen := reads[v.space]
+			apps, seen := views[v.space]
 			if !seen {
-				if read, err = s.adminReads(ctx, tx, admin, v.space); err != nil {
+				if apps, err = s.appsAdminViews(ctx, tx, admin, v.space); err != nil {
 					return err
 				}
-				reads[v.space] = read
+				views[v.space] = apps
 			}
-			if read {
+			if apps[v.app].View {
 				item.AppID, item.AppName, item.Schedule = &v.app, &v.appName, &v.name
 			}
 			r.AppSchedules = append(r.AppSchedules, item)
@@ -198,15 +220,16 @@ func (s *Service) appSchedules(admin int64) func(context.Context, *sql.Tx, *Repo
 	}
 }
 
-func (s *Service) adminReads(ctx context.Context, tx *sql.Tx, admin, space int64) (bool, error) {
-	sp, err := s.access.CheckTx(ctx, tx, admin, space)
-	if errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrDisabled) {
-		return false, nil
+func (s *Service) appsAdminViews(ctx context.Context, tx *sql.Tx, admin, space int64) (map[int64]access.AppAccess, error) {
+	on := s.access.On(tx)
+	sp, err := on.CheckTx(ctx, tx, admin, space)
+	if errors.Is(err, access.ErrNotFound) {
+		return nil, nil
 	}
-	if err != nil {
-		return false, err
+	if err != nil || !sp.Access.Allows(access.Read) {
+		return nil, err
 	}
-	return sp.Access.Allows(access.Read), nil
+	return on.AppsIn(ctx, admin, sp)
 }
 
 func (s *Service) tokens(ctx context.Context, tx *sql.Tx, r *Report, workspace, user int64) error {
@@ -217,10 +240,10 @@ func (s *Service) tokens(ctx context.Context, tx *sql.Tx, r *Report, workspace, 
 
 func cliAccounts(ctx context.Context, tx *sql.Tx, r *Report, _, user int64) error {
 	r.CLIAccounts = []CLIAccounts{}
-	return each(ctx, tx, `SELECT cli, count(*), count(node_id) FROM cli_accounts
+	return each(ctx, tx, `SELECT cli, count(*) FROM cli_accounts
 		WHERE user_id = ? AND shared_account_id IS NULL GROUP BY cli ORDER BY cli`, []any{user}, func(rows *sql.Rows) error {
 		var v CLIAccounts
-		if err := rows.Scan(&v.CLI, &v.Count, &v.OnComputer); err != nil {
+		if err := rows.Scan(&v.CLI, &v.Count); err != nil {
 			return err
 		}
 		r.CLIAccounts = append(r.CLIAccounts, v)
@@ -233,12 +256,13 @@ func counts(ctx context.Context, tx *sql.Tx, r *Report, workspace, user int64) e
 		(SELECT count(*) FROM provider_accounts WHERE user_id = ?1),
 		(SELECT count(*) FROM node_workspaces g JOIN nodes n ON n.id = g.node_id
 			WHERE g.workspace_id = ?2 AND g.user_id = ?1 AND n.removed_at IS NULL),
+		(SELECT count(*) FROM nodes WHERE user_id = ?1 AND confirmed_at IS NOT NULL AND removed_at IS NULL),
 		(SELECT count(*) FROM skills WHERE scope = 'user' AND workspace_id = ?2 AND user_id = ?1),
 		(SELECT count(*) FROM agent_profiles WHERE scope = 'user' AND workspace_id = ?2 AND user_id = ?1),
 		(SELECT count(*) FROM scheduled_jobs WHERE workspace_id = ?2 AND user_id = ?1
 			AND state IN ('pending', 'running') AND kind IN (?3, ?4, ?5))`,
 		append([]any{user, workspace}, reminderKinds...)...).
-		Scan(&r.ProviderAccounts, &r.Computers, &r.Skills, &r.AgentProfiles, &r.Reminders)
+		Scan(&r.ProviderAccounts, &r.Computers.Granted, &r.Computers.Paired, &r.Skills, &r.AgentProfiles, &r.Reminders)
 }
 
 func connections(ctx context.Context, tx *sql.Tx, r *Report, workspace, user int64) error {

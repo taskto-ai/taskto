@@ -9,35 +9,45 @@ import (
 )
 
 func offboardingPath(ws, user int64) string {
-	return fmt.Sprintf("/api/workspaces/%d/members/%d/offboarding", ws, user)
+	return fmt.Sprintf("/api/workspaces/%d/members/%d/offboarding/view", ws, user)
 }
 
-func (s *stack) writes() int64 {
-	return s.scalar(`SELECT (SELECT count(*) FROM audit_events) + (SELECT count(*) FROM routines) + (SELECT count(*) FROM access_tokens)`)
+func (s *stack) offboardingViews() int64 {
+	return s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'offboarding_report_viewed'`)
 }
 
 func TestOnlyAnAdminSessionReadsTheOffboardingReportOfAMemberOfThatWorkspace(t *testing.T) {
 	s := newStack(t)
 	token, _ := s.newToken(s.alice.cookie, s.one, "agent")
-	before := s.writes()
 	path := offboardingPath(s.one, s.carol.id)
 
-	s.refused(s.bob.cookie, http.MethodGet, path, nil, http.StatusForbidden, "admin_only")
-	s.refused("", http.MethodGet, path, nil, http.StatusUnauthorized, "not_logged_in")
-	if code, reply := s.api(token, http.MethodGet, path, nil); code != http.StatusForbidden || reply["code"] != "token_refused" {
+	s.refused(s.bob.cookie, http.MethodPost, path, map[string]any{}, http.StatusForbidden, "admin_only")
+	s.refused("", http.MethodPost, path, map[string]any{}, http.StatusUnauthorized, "not_logged_in")
+	if code, reply := s.api(token, http.MethodPost, path, map[string]any{}); code != http.StatusForbidden || reply["code"] != "token_refused" {
 		t.Fatalf("a token read the report: %d %v", code, reply)
 	}
-	s.refused(s.bob.cookie, http.MethodGet, offboardingPath(s.two, s.alice.id), nil, http.StatusNotFound, "workspace_not_found")
-	s.refused(s.alice.cookie, http.MethodGet, offboardingPath(s.two, s.carol.id), nil, http.StatusNotFound, "member_not_found")
-	s.refused(s.alice.cookie, http.MethodGet, offboardingPath(s.one, 99999), nil, http.StatusNotFound, "member_not_found")
-	s.refused(s.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/members/x/offboarding", s.one), nil, http.StatusNotFound, "member_not_found")
+	s.refused(s.bob.cookie, http.MethodPost, offboardingPath(s.two, s.alice.id), map[string]any{}, http.StatusNotFound, "workspace_not_found")
+	s.refused(s.alice.cookie, http.MethodPost, offboardingPath(s.two, s.carol.id), map[string]any{}, http.StatusNotFound, "member_not_found")
+	s.refused(s.alice.cookie, http.MethodPost, offboardingPath(s.one, 99999), map[string]any{}, http.StatusNotFound, "member_not_found")
+	s.refused(s.alice.cookie, http.MethodPost, fmt.Sprintf("/api/workspaces/%d/members/x/offboarding/view", s.one), map[string]any{}, http.StatusNotFound, "member_not_found")
 
-	code, reply := s.browser(s.alice.cookie, http.MethodGet, path, nil)
+	s.rawRefused(s.alice.cookie, http.MethodPost, path, `{"x":1}`, http.StatusBadRequest, "invalid_json")
+	if code, _ := s.browser(s.alice.cookie, http.MethodGet, path, nil); code == http.StatusOK {
+		t.Fatalf("a GET of the report = %d", code)
+	}
+	if got := s.offboardingViews(); got != 0 {
+		t.Fatalf("%d audit events for refused requests", got)
+	}
+
+	code, reply := s.browser(s.alice.cookie, http.MethodPost, path, map[string]any{})
 	if code != http.StatusOK || reply["member"].(map[string]any)["name"] != "Carol" {
 		t.Fatalf("an admin's read = %d %v", code, reply)
 	}
-	if got := s.writes(); got != before {
-		t.Fatalf("reading the report wrote: %d rows before, %d after", before, got)
+	if got := s.offboardingViews(); got != 1 {
+		t.Fatalf("%d audit events after one view", got)
+	}
+	if target := s.scalar(`SELECT target_id FROM audit_events WHERE action = 'offboarding_report_viewed'`); target != s.carol.id {
+		t.Fatalf("the event names %d", target)
 	}
 }
 
@@ -52,7 +62,7 @@ func TestTheOffboardingReportNamesARoutineAndHoldsNoPromptConversationOrToken(t 
 	s.exec(`INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'viewer')`, conv, s.bob.id)
 	secret, _ := s.newToken(s.carol.cookie, s.one, "laptop")
 
-	code, reply := s.browser(s.alice.cookie, http.MethodGet, offboardingPath(s.one, s.carol.id), nil)
+	code, reply := s.browser(s.alice.cookie, http.MethodPost, offboardingPath(s.one, s.carol.id), nil)
 	if code != http.StatusOK {
 		t.Fatalf("status %d %v", code, reply)
 	}

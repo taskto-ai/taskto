@@ -152,6 +152,7 @@ export const AUDIT_ACTIONS = [
   'directory_disconnected',
   'agent_policy_changed',
   'agent_activity_viewed',
+  'offboarding_report_viewed',
   'agent_policy_group_changed',
   'agent_tool_approval_answered',
   'starter_pack_applied',

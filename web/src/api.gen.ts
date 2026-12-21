@@ -2374,7 +2374,11 @@ export type OffboardingAppSchedule = {
 export type OffboardingCLIAccounts = {
   cli: string
   count: number
-  on_computer: number
+}
+
+export type OffboardingComputers = {
+  granted: number
+  paired: number
 }
 
 export type OffboardingConnection = {
@@ -2405,7 +2409,7 @@ export type OffboardingReport = {
   provider_accounts: number
   connections: OffboardingConnection[]
   conversations: OffboardingConversations
-  computers: number
+  computers: OffboardingComputers
   skills: number
   agent_profiles: number
   reminders: number

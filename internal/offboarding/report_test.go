@@ -85,7 +85,7 @@ func (w *world) private(user, workspace int64) int64 {
 
 func (w *world) report(user int64) Report {
 	w.t.Helper()
-	r, err := w.svc.Report(context.Background(), w.ws, w.ann, user)
+	r, err := w.svc.View(context.Background(), w.ws, w.ann, user)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func (w *world) report(user int64) Report {
 	return r
 }
 
-func (w *world) schedule(space int64, app, name string, paused bool) {
+func (w *world) schedule(space int64, app, name string, paused bool) int64 {
 	w.t.Helper()
 	id := w.scalar(`INSERT INTO apps (space_id, name, definition) VALUES (?, ?, '{}') RETURNING id`, space, app)
 	var at any
@@ -101,6 +101,11 @@ func (w *world) schedule(space int64, app, name string, paused bool) {
 		at = "2026-12-01T00:00:00.000Z"
 	}
 	w.exec(`INSERT INTO app_schedules (app_id, name, runner_id, calendar, paused_at) VALUES (?, ?, ?, '{}', ?)`, id, name, w.bob, at)
+	return id
+}
+
+func (w *world) viewed() int64 {
+	return w.scalar(`SELECT count(*) FROM audit_events WHERE action = 'offboarding_report_viewed'`)
 }
 
 func (w *world) everything(user, workspace int64) {
@@ -148,7 +153,8 @@ func TestTheReplyHoldsOnlyMetadataFields(t *testing.T) {
 		"Routine.ID", "Routine.Title", "Routine.Paused",
 		"AppSchedule.SpaceID", "AppSchedule.SpaceName", "AppSchedule.AppID", "AppSchedule.AppName", "AppSchedule.Schedule", "AppSchedule.Paused",
 		"AccessTokens.Count", "AccessTokens.Assistants",
-		"CLIAccounts.CLI", "CLIAccounts.Count", "CLIAccounts.OnComputer",
+		"CLIAccounts.CLI", "CLIAccounts.Count",
+		"Computers.Granted", "Computers.Paired",
 		"Connection.IntegrationID", "Connection.Name", "Connection.Provider",
 		"Conversations.SharedByThem", "Conversations.Readers", "Conversations.SharedWithThem",
 	}
@@ -263,21 +269,21 @@ func TestAnotherWorkspacesObjectsAreNotInTheReport(t *testing.T) {
 func TestOnlyAnAdminReadsTheReportOfAMemberOfTheirWorkspace(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
-	if _, err := w.svc.Report(ctx, w.ws, w.bob, w.cy); !errors.Is(err, ErrNotAdmin) {
+	if _, err := w.svc.View(ctx, w.ws, w.bob, w.cy); !errors.Is(err, ErrNotAdmin) {
 		t.Fatalf("a member's read = %v", err)
 	}
 	outsider := w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('dee@example.com', 'Dee', 'x') RETURNING id`)
 	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.other, outsider)
 	for _, user := range []int64{outsider, 99999} {
-		if _, err := w.svc.Report(ctx, w.ws, w.ann, user); !errors.Is(err, ErrMemberMissing) {
+		if _, err := w.svc.View(ctx, w.ws, w.ann, user); !errors.Is(err, ErrMemberMissing) {
 			t.Fatalf("a user not in the workspace = %v", err)
 		}
 	}
-	if _, err := w.svc.Report(ctx, w.other, w.ann, w.bob); !errors.Is(err, ErrNotAdmin) {
+	if _, err := w.svc.View(ctx, w.other, w.ann, w.bob); !errors.Is(err, ErrNotAdmin) {
 		t.Fatalf("another workspace = %v", err)
 	}
 	w.exec(`UPDATE users SET disabled_at = '2026-12-01T00:00:00.000Z' WHERE id = ?`, w.ann)
-	if _, err := w.svc.Report(ctx, w.ws, w.ann, w.bob); !errors.Is(err, ErrNotAdmin) {
+	if _, err := w.svc.View(ctx, w.ws, w.ann, w.bob); !errors.Is(err, ErrNotAdmin) {
 		t.Fatalf("a disabled admin = %v", err)
 	}
 }
@@ -289,5 +295,89 @@ func TestADisabledMembersReportSaysSo(t *testing.T) {
 	r := w.report(w.bob)
 	if !r.Member.Disabled || len(r.Routines) != 2 || r.AccessTokens.Count != 2 {
 		t.Fatalf("a disabled member's report = %+v", r)
+	}
+}
+
+func TestAnAppRestrictedByItsRolesIsNotNamedToAnAdminWithoutOne(t *testing.T) {
+	w := newWorld(t)
+	restricted := w.schedule(w.shared, "Salary review", "monthly", false)
+	w.exec(`INSERT INTO app_roles (app_id, user_id, role) VALUES (?, ?, 'builder')`, restricted, w.bob)
+	open := w.schedule(w.shared, "Stand-up", "daily", false)
+	r := w.report(w.bob)
+	if len(r.AppSchedules) != 2 {
+		t.Fatalf("schedules = %+v", r.AppSchedules)
+	}
+	for _, s := range r.AppSchedules {
+		if s.SpaceName == nil || *s.SpaceName != "Team" {
+			t.Fatalf("the shared space isn't named: %+v", s)
+		}
+		raw, _ := json.Marshal(s)
+		if strings.Contains(string(raw), "Salary review") || strings.Contains(string(raw), "monthly") {
+			t.Fatalf("an app the admin has no role in is named: %s", raw)
+		}
+	}
+	named := 0
+	for _, s := range r.AppSchedules {
+		if s.AppID != nil && *s.AppID == open && *s.AppName == "Stand-up" {
+			named++
+		}
+	}
+	if named != 1 {
+		t.Fatalf("the open app isn't named: %+v", r.AppSchedules)
+	}
+}
+
+func TestOpeningTheReportRecordsOneEventWithTheMemberAndNothingElse(t *testing.T) {
+	w := newWorld(t)
+	w.everything(w.bob, w.ws)
+	w.report(w.bob)
+	if got := w.viewed(); got != 1 {
+		t.Fatalf("%d events after one view", got)
+	}
+	var actor, target int64
+	var targetType, details string
+	if err := w.db.QueryRow(`SELECT actor_id, target_type, target_id, details FROM audit_events WHERE action = 'offboarding_report_viewed'`).
+		Scan(&actor, &targetType, &target, &details); err != nil {
+		t.Fatal(err)
+	}
+	if actor != w.ann || targetType != "user" || target != w.bob || (details != "{}" && details != "") {
+		t.Fatalf("event = actor %d, %s %d, %q", actor, targetType, target, details)
+	}
+	if strings.Contains(details, marker) {
+		t.Fatalf("the event holds content: %s", details)
+	}
+}
+
+func TestARefusedReportRecordsNothing(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	outsider := w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('eve@example.com', 'Eve', 'x') RETURNING id`)
+	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.other, outsider)
+	for _, c := range []struct{ admin, user int64 }{{w.bob, w.cy}, {w.ann, outsider}, {w.ann, 99999}} {
+		if _, err := w.svc.View(ctx, w.ws, c.admin, c.user); err == nil {
+			t.Fatalf("%+v was allowed", c)
+		}
+	}
+	if got := w.viewed(); got != 0 {
+		t.Fatalf("%d events for refused requests", got)
+	}
+}
+
+func TestDisablingCountsEveryPairedComputerAndRemovingOnlyThoseOfThisWorkspace(t *testing.T) {
+	w := newWorld(t)
+	node := func(confirmed bool) int64 {
+		var at any
+		if confirmed {
+			at = 1
+		}
+		return w.scalar(`INSERT INTO nodes (user_id, identity, credential_hash, name, os, version, address, phrase, expires_at, confirmed_at)
+			VALUES (?, 'id', randomblob(16), 'laptop', 'linux', '1', 'a', 'p', 9999999999999, ?) RETURNING id`, w.bob, at)
+	}
+	here := node(true)
+	node(true)
+	node(false)
+	w.exec(`INSERT INTO node_workspaces (node_id, workspace_id, user_id) VALUES (?, ?, ?)`, here, w.ws, w.bob)
+	if c := w.report(w.bob).Computers; c != (Computers{Granted: 1, Paired: 2}) {
+		t.Fatalf("computers = %+v", c)
 	}
 }

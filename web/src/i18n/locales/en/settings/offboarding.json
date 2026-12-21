@@ -59,7 +59,7 @@
         "connections": "Kept, and unused while the account is off.",
         "sharedByThem": "The people they shared them with ({readers}) can’t open them while the account is off.",
         "sharedWithThem": "They can’t open them while the account is off.",
-        "computers": "Disconnected until the account is enabled again.",
+        "computers": "Every one of their computers is disconnected until the account is enabled again, in every workspace.",
         "reminders": "Wait until the account is enabled again.",
         "skills": "Kept.",
         "agentProfiles": "Kept.",

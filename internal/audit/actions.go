@@ -221,6 +221,7 @@ const (
 	AgentPolicyChanged      = "agent_policy_changed"
 	AgentPolicyGroupChanged = "agent_policy_group_changed"
 	AgentActivityViewed     = "agent_activity_viewed"
+	OffboardingReportViewed = "offboarding_report_viewed"
 
 	AgentToolApprovalAnswered = "agent_tool_approval_answered"
 

@@ -71,7 +71,7 @@
         "connections": "Mantidas, e sem uso enquanto a conta está desativada.",
         "sharedByThem": "As pessoas com quem foram compartilhadas ({readers}) não podem abri-las enquanto a conta está desativada.",
         "sharedWithThem": "A pessoa não pode abri-las enquanto a conta está desativada.",
-        "computers": "Desconectados até a conta ser ativada de novo.",
+        "computers": "Todos os computadores da pessoa ficam desconectados até a conta ser ativada de novo, em todos os espaços de trabalho.",
         "reminders": "Ficam esperando até a conta ser ativada de novo.",
         "skills": "Mantidas.",
         "agentProfiles": "Mantidos.",

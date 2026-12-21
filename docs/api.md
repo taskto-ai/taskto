@@ -1543,15 +1543,16 @@ over to someone else: a routine, a connection or a login is never moved to anoth
 | Coding agent accounts (CLI logins) and personal AI services | Kept with the account, which may belong to other workspaces, and no longer used here. | Refused in every workspace, and kept. |
 | Their private space | Kept, closed: nobody can open it until they join again. | Kept. |
 
-#### `GET /api/workspaces/{workspace}/members/{user}/offboarding`
+#### `POST /api/workspaces/{workspace}/members/{user}/offboarding/view`
 
 An admin's report of what of a member's would stop or wait, to read before removing or disabling
-them (the members screen shows it in both questions). Admin only, a browser session only (an access
-token is `403 token_refused`); the admin role is read again in the report's read-only transaction.
-`404 member_not_found` when the user isn't a member of this workspace, whatever other workspace
-they are in. It writes nothing and is not recorded in the audit log: it lists what the members
-screen and the routines admin list already show an admin, and what the member's removal or
-disabling then records. `Cache-Control: no-store`.
+them (the members screen shows it in both questions). A `POST` because opening it is
+[audited](audit.md): the admin role is read again in the transaction that reads the figures, which
+records `offboarding_report_viewed` with the member as its target and no details. Admin only, a
+browser session only (an access token is `403 token_refused`). The body is empty or `{}`
+(`400 invalid_json` otherwise). `404 member_not_found` when the user isn't a member of this
+workspace, whatever other workspace they are in. A refused request records nothing.
+`Cache-Control: no-store`.
 
 ```json
 {
@@ -1562,11 +1563,11 @@ disabling then records. `Cache-Control: no-store`.
     {"space_id": 9, "space_name": null, "app_id": null, "app_name": null, "schedule": null, "paused": false}
   ],
   "access_tokens": {"count": 2, "assistants": 1},
-  "cli_accounts": [{"cli": "claude", "count": 1, "on_computer": 0}],
+  "cli_accounts": [{"cli": "claude", "count": 1}],
   "provider_accounts": 1,
   "connections": [{"integration_id": 5, "name": "Company Drive", "provider": "google_drive"}],
   "conversations": {"shared_by_them": 1, "readers": 2, "shared_with_them": 0},
-  "computers": 1,
+  "computers": {"granted": 1, "paired": 2},
   "skills": 0,
   "agent_profiles": 0,
   "reminders": 3
@@ -1575,11 +1576,14 @@ disabling then records. `Cache-Control: no-store`.
 
 Names and counts only, of this workspace: a routine's title, never its prompt or check command; an
 integration's name, never the account it is connected to; conversations as counts, never a title or
-text; tokens and logins as counts, never a name, value or key. An app schedule names its app and
-schedule only when the admin can read the app's space, and its space only when it is a shared one;
-`null` otherwise. Expired tokens and archived apps aren't counted. `cli_accounts` and
-`provider_accounts` are the person's own, which belong to the account and not to a workspace;
-workspace shared accounts aren't counted.
+text; tokens and logins as counts, never a name, value or key. An app schedule names its space when
+it is a shared one (`null` for the member's private space), and its app and schedule only when the
+admin may view that app: they read its space and, for an app that has roles, hold one that lets
+them see it, the rule that hides an app from the apps list; `null` otherwise. Expired tokens and
+archived apps aren't counted. `computers.granted` is the paired computers the member lets this
+workspace use, which removing them ends; `computers.paired` is every paired computer of the account,
+which disabling it disconnects. `cli_accounts` and `provider_accounts` are the person's own, which
+belong to the account and not to a workspace; workspace shared accounts aren't counted.
 
 ### Deleting an account
 

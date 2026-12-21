@@ -15,7 +15,7 @@ const empty: OffboardingReport = {
   provider_accounts: 0,
   connections: [],
   conversations: { shared_by_them: 0, readers: 0, shared_with_them: 0 },
-  computers: 0,
+  computers: { granted: 0, paired: 0 },
   skills: 0,
   agent_profiles: 0,
   reminders: 0,
@@ -34,7 +34,11 @@ const full: OffboardingReport = {
   access_tokens: { count: 1200, assistants: 1 },
   connections: [{ integration_id: 6, name: 'Company Drive', provider: 'google_drive' }],
   conversations: { shared_by_them: 2, readers: 3, shared_with_them: 0 },
-  cli_accounts: [{ cli: 'claude', count: 2, on_computer: 0 }],
+  cli_accounts: [
+    { cli: 'claude', count: 2 },
+    { cli: 'codex', count: 1 },
+  ],
+  computers: { granted: 1, paired: 3 },
 }
 
 beforeEach(async () => {
@@ -58,7 +62,7 @@ async function ask(label: string, report: OffboardingReport) {
     'GET /api/workspaces/1/invites': { body: { invites: [] } },
     'GET /api/login/methods': { body: { password: true } },
     'GET /api/workspaces/1/mail': { body: {} },
-    'GET /api/workspaces/1/members/2/offboarding': { body: report },
+    'POST /api/workspaces/1/members/2/offboarding/view': { body: report },
     'POST /api/workspaces/1/members/2/disable': { body: {} },
     'DELETE /api/workspaces/1/members/2': { body: {} },
   })
@@ -74,15 +78,17 @@ test('removing a member first shows what of theirs stops, by name and count', as
   const report = await within(dialog).findByRole('region', { name: 'What stops when they are removed' })
   expect(within(report).getByText('2 routines')).toBeTruthy()
   expect(within(report).getByText('Deleted with their runs. Nobody takes them over.')).toBeTruthy()
-  expect(within(report).getByText('Weekly digest, Inbox sweep (paused)')).toBeTruthy()
+  expect(within(report).getByText('Weekly digest and Inbox sweep (paused)')).toBeTruthy()
   expect(
-    within(report).getByText('Stand-up: daily, in Team, An app you can’t open, in their personal space'),
+    within(report).getByText('Stand-up: daily, in Team and An app you can’t open, in their personal space'),
   ).toBeTruthy()
   expect(within(report).getByText('1,200 access tokens')).toBeTruthy()
   expect(within(report).getByText('Deleted, assistants’ tokens too (1).')).toBeTruthy()
   expect(within(report).getByText('Company Drive')).toBeTruthy()
   expect(within(report).getByText('The people they shared them with (3) can no longer open them.')).toBeTruthy()
   expect(within(report).queryByText(/shared with them/)).toBeNull()
+  expect(within(report).getByText('1 paired computer')).toBeTruthy()
+  expect(within(report).getByText('Claude Code: 2 and Codex: 1')).toBeTruthy()
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Remove member' }))
   await waitFor(() => expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1))
@@ -93,6 +99,7 @@ test('disabling a member says what waits instead of what is deleted', async () =
   const report = await within(dialog).findByRole('region', { name: 'What changes while the account is off' })
   expect(within(report).getByText('Wait. One that was due runs once when the account is enabled again.')).toBeTruthy()
   expect(within(report).getByText('Refused in every workspace, and kept.')).toBeTruthy()
+  expect(within(report).getByText('3 paired computers')).toBeTruthy()
   expect(within(report).queryByText(/Deleted/)).toBeNull()
 })
 
