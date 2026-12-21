@@ -7596,6 +7596,9 @@ stored) are those of the last success only, read from restic's `summary` line, a
 they were. A figure restic didn't report exactly (missing, negative, fractional bytes, over 2^53−1) and every figure of a
 success from before they were kept are absent: unknown, never `0`. They are counts and seconds only, with no name or
 path. [`GET /healthz/backup`](#get-healthzbackup) doesn't carry them.
+`damaged_repositories`, when present, lists the space repositories (`workspaces/<id>/spaces/<id>/.git`) that the last
+successful backup found already damaged and saved as they were ([install.md](install.md#backups)); it is absent when it
+found none.
 A user or a URL's password in an error is replaced by `***`.
 
 ### `GET /api/workspaces/{workspace}/cli-worker`
