@@ -2357,6 +2357,66 @@ export type NotificationsTarget = {
   item?: string
 }
 
+export type OffboardingAccessTokens = {
+  count: number
+  assistants: number
+}
+
+export type OffboardingAppSchedule = {
+  space_id: number
+  space_name: string | null
+  app_id: number | null
+  app_name: string | null
+  schedule: string | null
+  paused: boolean
+}
+
+export type OffboardingCLIAccounts = {
+  cli: string
+  count: number
+  on_computer: number
+}
+
+export type OffboardingConnection = {
+  integration_id: number
+  name: string
+  provider: string
+}
+
+export type OffboardingConversations = {
+  shared_by_them: number
+  readers: number
+  shared_with_them: number
+}
+
+export type OffboardingMember = {
+  id: number
+  name: string
+  role: string
+  disabled: boolean
+}
+
+export type OffboardingReport = {
+  member: OffboardingMember
+  routines: OffboardingRoutine[]
+  app_schedules: OffboardingAppSchedule[]
+  access_tokens: OffboardingAccessTokens
+  cli_accounts: OffboardingCLIAccounts[]
+  provider_accounts: number
+  connections: OffboardingConnection[]
+  conversations: OffboardingConversations
+  computers: number
+  skills: number
+  agent_profiles: number
+  reminders: number
+}
+
+export type OffboardingRoutine = {
+  id: number
+  title: string
+  paused: boolean
+}
+
 export type OfflineApp = {
   app_id: number
   space_id: number

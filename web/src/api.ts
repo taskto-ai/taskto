@@ -1465,6 +1465,9 @@ export type AgentActivity = Gen.AgentActivity
 export type AgentActivityMember = Gen.AgentactivityMember
 export type AgentActivityDay = Gen.AgentactivityDay
 export type AgentActivityApprovalCount = Gen.AgentactivityApprovalCount
+export type OffboardingReport = Gen.OffboardingReport
+export type OffboardingAppSchedule = Gen.OffboardingAppSchedule
+export const offboardingPath = (workspace: number, member: number) => `${ws(workspace)}/members/${member}/offboarding`
 export const AGENT_TOOL_CLASSES = ['read', 'write', 'destructive', 'external', 'browser', 'computer'] as const
 export const AGENT_APPROVAL_CLASSES = ['write', 'destructive', 'external', 'browser', 'computer'] as const
 

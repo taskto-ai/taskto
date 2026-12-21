@@ -1524,6 +1524,63 @@ A request an admin sent just before being disabled changes nothing either: the w
 integrations, the decisions on apps' integration requests)
 read the admin's account again in their transaction and answer `403 account_disabled`.
 
+### What stops when a member leaves or is disabled
+
+What a person set going runs as that person, so it ends or waits with them. Nothing is handed
+over to someone else: a routine, a connection or a login is never moved to another account.
+
+| What of theirs | Removed from the workspace | Disabled |
+|---|---|---|
+| Routines | Deleted with their runs (a trigger on `memberships`). | Wait; an occurrence that was due runs once when the account is enabled again. |
+| App schedules they run (they published the app, or rolled it back, last) | Their jobs are dropped and the schedules stop. Whoever publishes the app next runs them. | Wait; they run again when the account is enabled. |
+| Access tokens, assistants' tokens among them | Deleted, each recorded as `access_token_revoked` with `cascade`. | Refused (`401 token_invalid`) and kept. |
+| Connections to the workspace's integrations | Deleted with their sealed tokens. | Kept, unused while the account is off. |
+| Conversations they own and shared | Kept, and nobody can open them: a conversation is read only while its owner is a member. | Nobody can open them while the account is off. |
+| Conversations shared with them | They are taken off each, recorded as `conversation_unshared`. | They can't open them. |
+| Paired computers they let this workspace use | The grant ends; a computer granted to no other workspace is disconnected. | Every computer of the account is disconnected. |
+| Card and app record reminders | Cancelled. | Wait. |
+| Personal skills and agents | Deleted. | Kept. |
+| Coding agent accounts (CLI logins) and personal AI services | Kept with the account, which may belong to other workspaces, and no longer used here. | Refused in every workspace, and kept. |
+| Their private space | Kept, closed: nobody can open it until they join again. | Kept. |
+
+#### `GET /api/workspaces/{workspace}/members/{user}/offboarding`
+
+An admin's report of what of a member's would stop or wait, to read before removing or disabling
+them (the members screen shows it in both questions). Admin only, a browser session only (an access
+token is `403 token_refused`); the admin role is read again in the report's read-only transaction.
+`404 member_not_found` when the user isn't a member of this workspace, whatever other workspace
+they are in. It writes nothing and is not recorded in the audit log: it lists what the members
+screen and the routines admin list already show an admin, and what the member's removal or
+disabling then records. `Cache-Control: no-store`.
+
+```json
+{
+  "member": {"id": 2, "name": "Member", "role": "member", "disabled": false},
+  "routines": [{"id": 4, "title": "Weekly digest", "paused": false}],
+  "app_schedules": [
+    {"space_id": 3, "space_name": "Team", "app_id": 7, "app_name": "Stand-up", "schedule": "daily", "paused": false},
+    {"space_id": 9, "space_name": null, "app_id": null, "app_name": null, "schedule": null, "paused": false}
+  ],
+  "access_tokens": {"count": 2, "assistants": 1},
+  "cli_accounts": [{"cli": "claude", "count": 1, "on_computer": 0}],
+  "provider_accounts": 1,
+  "connections": [{"integration_id": 5, "name": "Company Drive", "provider": "google_drive"}],
+  "conversations": {"shared_by_them": 1, "readers": 2, "shared_with_them": 0},
+  "computers": 1,
+  "skills": 0,
+  "agent_profiles": 0,
+  "reminders": 3
+}
+```
+
+Names and counts only, of this workspace: a routine's title, never its prompt or check command; an
+integration's name, never the account it is connected to; conversations as counts, never a title or
+text; tokens and logins as counts, never a name, value or key. An app schedule names its app and
+schedule only when the admin can read the app's space, and its space only when it is a shared one;
+`null` otherwise. Expired tokens and archived apps aren't counted. `cli_accounts` and
+`provider_accounts` are the person's own, which belong to the account and not to a workspace;
+workspace shared accounts aren't counted.
+
 ### Deleting an account
 
 A person can delete their own account, and only they can: not an admin, and not the operator (who
