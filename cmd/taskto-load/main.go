@@ -57,10 +57,13 @@ func run(args []string) error {
 	commit := fs.String("commit", "", "the commit the server was built from, lowercase hexadecimal, for the results (default: this tool's own)")
 	scenario := fs.String("scenario", loadtest.ScenarioDocuments, "the scenario: "+loadtest.ScenarioDocuments+", or "+loadtest.ScenarioCLICaps+" (needs -disposable-host and -agent-entry, and starts a server of its own)")
 	disposable := fs.Bool("disposable-host", false, "cli_caps: this machine is thrown away after the run; the scenario runs the server with -cli-workers local-unsafe, where every user's CLI can read the server's data, and is skipped without this flag")
-	chat := fs.Bool("chat", false, "chat scenarios: concurrent turns through a fake model and the real agent runtime (needs -agent-entry and Node.js 22)")
+	chat := fs.Bool("chat", false, "chat scenarios: concurrent turns, streams and the server's restart, through a fake model and the real agent runtime (needs -agent-entry and Node.js 22)")
 	chatLevels := fs.String("chat-levels", "1,5,10,25,50,100", "with -chat: conversations sending a turn at once, per level")
-	chatEvents := fs.Int("chat-events", 20, "with -chat: events the fake model streams in each reply")
+	chatEvents := fs.Int("chat-events", 30, "with -chat: events the fake model streams in each reply")
 	chatDelay := fs.Duration("chat-delay", 100*time.Millisecond, "with -chat: the fake model's pause before each event")
+	chatViewers := fs.Int("chat-viewers", 2, "with -chat: passive readers streaming each of 10 shared conversations (0 leaves the streams scenario out)")
+	chatReaders := fs.Int("chat-readers", 4, "with -chat: readers each of those conversations is shared with, at least the viewers")
+	chatRestart := fs.String("chat-restart", "term,kill", "with -chat: stop the server during a burst of turns with these signals, in order: term, kill, or both (empty leaves the restart out)")
 	agentEntry := fs.String("agent-entry", "", "with -chat or -scenario cli_caps: the built agent runtime, agent/dist/index.js")
 	search := fs.Bool("search", false, "search scenarios: the corpus ladder of 1k, 10k and 100k passages with full-text latency at 1, 8 and 32 queries, and the access check at every level")
 	large := fs.Bool("large", false, "with -search: add the 1M rung")
@@ -94,7 +97,10 @@ func run(args []string) error {
 		if err != nil {
 			return fmt.Errorf("-chat-levels: %w", err)
 		}
-		chatConfig = loadtest.ChatConfig{Enabled: true, Levels: chatLevelList, Events: *chatEvents, Delay: *chatDelay}
+		chatConfig = loadtest.ChatConfig{Enabled: true, Levels: chatLevelList, Events: *chatEvents, Delay: *chatDelay, Viewers: *chatViewers, Readers: *chatReaders}
+		if *chatRestart != "" {
+			chatConfig.Restarts = strings.Split(*chatRestart, ",")
+		}
 	}
 	cfg := loadtest.Config{
 		Profile: p, Seed: *seed, URL: *url, CredentialsFile: *credentials, Workspace: *workspace,

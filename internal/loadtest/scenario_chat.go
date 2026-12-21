@@ -17,19 +17,37 @@ import (
 )
 
 const (
-	streamsPerUser = 12
-	turnTimeout    = 2 * time.Minute
-	settlePoll     = 200 * time.Millisecond
-	minNodeMajor   = 22
+	streamsPerUser       = 12
+	streamCap            = 16
+	streamConversations  = 10
+	restartConversations = 25
+	turnTimeout          = 2 * time.Minute
+	settleTimeout        = 90 * time.Second
+	settlePoll           = 200 * time.Millisecond
+	accessLossGrace      = 500 * time.Millisecond
+	minStreamTurn        = 3 * time.Second
+	minNodeMajor         = 22
 )
 
-var ErrChatSetup = errors.New("the chat scenarios could not be set up")
+var (
+	ErrChatSetup      = errors.New("the chat scenarios could not be set up")
+	ErrStreamCap      = errors.New("the per-user stream cap did not hold")
+	ErrStreamLeak     = errors.New("a reader who lost access still received events")
+	ErrAccessLoss     = errors.New("the access loss did not happen during a turn, so it proves nothing")
+	ErrTurnRepeated   = errors.New("a turn ran twice or a retried request made a new turn")
+	ErrNotSettled     = errors.New("a conversation was not answered after the server's restart")
+	ErrNotRestarted   = errors.New("the server did not come back after it was stopped")
+	ErrNotInterrupted = errors.New("the stop did not interrupt a turn, so the restart proves nothing")
+)
 
 type ChatConfig struct {
-	Enabled bool
-	Levels  []int
-	Events  int
-	Delay   time.Duration
+	Enabled  bool
+	Levels   []int
+	Events   int
+	Delay    time.Duration
+	Viewers  int
+	Readers  int
+	Restarts []string
 }
 
 type ChatLevel struct {
@@ -39,18 +57,89 @@ type ChatLevel struct {
 	BusyReturns       *int64 `json:"busy_returns"`
 }
 
+type StreamsResult struct {
+	Conversations    int      `json:"conversations"`
+	Viewers          int      `json:"viewers"`
+	Readers          int      `json:"readers"`
+	StreamOpen       OpStats  `json:"stream_open"`
+	ViewerFirstEvent OpStats  `json:"viewer_first_event"`
+	CapOpened        int      `json:"cap_opened"`
+	CapCode          string   `json:"cap_code"`
+	CapReopened      bool     `json:"cap_reopened"`
+	LostDuringTurn   bool     `json:"lost_during_turn"`
+	LostStreamEnded  bool     `json:"lost_stream_ended"`
+	LostDenied       bool     `json:"lost_denied"`
+	LeakedEvents     int      `json:"leaked_events"`
+	Failures         []string `json:"failures"`
+}
+
+type RestartResult struct {
+	Signal             string `json:"signal"`
+	Conversations      int    `json:"conversations"`
+	Acknowledged       int    `json:"acknowledged"`
+	Resent             int    `json:"resent"`
+	RecoveryMS         int64  `json:"recovery_ms"`
+	Replied            int    `json:"replied"`
+	Unanswered         int    `json:"unanswered"`
+	Unsettled          int    `json:"unsettled"`
+	Recovered          bool   `json:"recovered"`
+	InFlight           int    `json:"in_flight_at_stop"`
+	WaitExpired        bool   `json:"wait_expired"`
+	TurnsStarted       int    `json:"turns_started"`
+	TurnsCompleted     int    `json:"turns_completed"`
+	TurnsRestarted     int    `json:"turns_restarted"`
+	RepeatedTurns      int    `json:"repeated_turns"`
+	RetryNewSubmission int    `json:"retry_new_submission"`
+}
+
 type ChatResult struct {
-	Events       int         `json:"events_per_turn"`
-	DelayMS      int64       `json:"event_delay_ms"`
-	SetupFailure string      `json:"setup_failure,omitempty"`
-	Levels       []ChatLevel `json:"levels"`
+	Events       int             `json:"events_per_turn"`
+	DelayMS      int64           `json:"event_delay_ms"`
+	SetupFailure string          `json:"setup_failure,omitempty"`
+	Levels       []ChatLevel     `json:"levels"`
+	Streams      *StreamsResult  `json:"streams,omitempty"`
+	Restarts     []RestartResult `json:"restarts,omitempty"`
 }
 
 func (r *ChatResult) Err() error {
-	if r != nil && r.SetupFailure != "" {
-		return ErrChatSetup
+	if r == nil {
+		return nil
 	}
-	return nil
+	var errs []error
+	if r.SetupFailure != "" {
+		errs = append(errs, ErrChatSetup)
+	}
+	if s := r.Streams; s != nil {
+		if s.CapOpened != streamCap || s.CapCode != "too_many_streams" || !s.CapReopened {
+			errs = append(errs, ErrStreamCap)
+		}
+		if s.LeakedEvents > 0 || !s.LostDenied || !s.LostStreamEnded {
+			errs = append(errs, ErrStreamLeak)
+		}
+		if !s.LostDuringTurn {
+			errs = append(errs, ErrAccessLoss)
+		}
+	}
+	add := func(err error) {
+		if !slices.Contains(errs, err) {
+			errs = append(errs, err)
+		}
+	}
+	for _, restart := range r.Restarts {
+		if !restart.Recovered {
+			add(ErrNotRestarted)
+		}
+		if restart.Unsettled > 0 || restart.Unanswered > 0 || restart.Replied != restart.Conversations {
+			add(ErrNotSettled)
+		}
+		if restart.InFlight <= 0 || restart.WaitExpired {
+			add(ErrNotInterrupted)
+		}
+		if restart.RepeatedTurns > 0 || restart.RetryNewSubmission > 0 {
+			add(ErrTurnRepeated)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (c Config) validateChat() error {
@@ -62,7 +151,7 @@ func (c Config) validateChat() error {
 		return nil
 	}
 	if c.URL != "" {
-		return errors.New("-chat starts its own server with the agent runtime, so it can't be used with -url")
+		return errors.New("-chat starts its own server: it restarts it and needs the agent runtime, so it can't be used with -url")
 	}
 	if c.AgentEntry == "" {
 		return errors.New("-chat needs -agent-entry, the built agent runtime (agent/dist/index.js)")
@@ -80,6 +169,16 @@ func (c Config) validateChat() error {
 		return errors.New("-chat-events: from 1 to 1000")
 	case chat.Delay < 0 || chat.Delay > 10*time.Second:
 		return errors.New("-chat-delay: from 0 to 10s")
+	case chat.Viewers < 0 || chat.Viewers > 32 || chat.Readers < chat.Viewers || chat.Readers > 64:
+		return errors.New("-chat-viewers: from 0 to 32, and -chat-readers from the viewers up to 64")
+	}
+	for _, signal := range chat.Restarts {
+		if signal != "term" && signal != "kill" {
+			return errors.New("-chat-restart: term, kill, or both separated by a comma")
+		}
+	}
+	if (chat.Viewers > 0 || len(chat.Restarts) > 0) && time.Duration(chat.Events)*chat.Delay < minStreamTurn {
+		return fmt.Errorf("-chat-events × -chat-delay is a turn of less than %s, too short for the streams and the restart: lengthen it, or leave them out with -chat-viewers 0 and an empty -chat-restart", minStreamTurn)
 	}
 	return nil
 }
@@ -123,6 +222,7 @@ type chatEnv struct {
 	cfg      Config
 	provider string
 	owners   []*Actor
+	readers  []*Actor
 	run      string
 }
 
@@ -173,6 +273,14 @@ func RunChat(ctx context.Context, w *World, server *Server, cfg Config) Scenario
 		}
 		chat.Levels = append(chat.Levels, e.level(ctx, n))
 	}
+	if cfg.Chat.Viewers > 0 && ctx.Err() == nil {
+		chat.Streams = e.streams(ctx)
+	}
+	for _, signal := range cfg.Chat.Restarts {
+		if ctx.Err() == nil {
+			chat.Restarts = append(chat.Restarts, e.restart(ctx, signal))
+		}
+	}
 	return result
 }
 
@@ -197,8 +305,15 @@ func (e *chatEnv) setup(ctx context.Context) string {
 		return "provider"
 	}
 	e.provider = account.Provider
+	most := slices.Max(e.cfg.Chat.Levels)
+	if len(e.cfg.Chat.Restarts) > 0 {
+		most = max(most, restartConversations)
+	}
 	var err error
-	if e.owners, err = e.users(ctx, (slices.Max(e.cfg.Chat.Levels)+streamsPerUser-1)/streamsPerUser, "Chat Owner"); err != nil {
+	if e.owners, err = e.users(ctx, (most+streamsPerUser-1)/streamsPerUser, "Chat Owner"); err != nil {
+		return "users"
+	}
+	if e.readers, err = e.users(ctx, e.cfg.Chat.Readers, "Chat Reader"); err != nil {
 		return "users"
 	}
 	probe := e.w.Probe
