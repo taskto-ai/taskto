@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/readiness"
 )
 
 var warmAuthor = knowledge.Author{Name: "Alice", Email: "alice@example.com"}
@@ -69,7 +70,7 @@ func TestAfterARestartCapacityIsMeasuredOnceTheWarmUpHasRun(t *testing.T) {
 		t.Fatalf("a restarted server had counters before anything counted: %+v", got)
 	}
 
-	stop := startKnowledgeWarmUp(ctx, restarted, allSpaces(sqlDB), time.Minute)
+	stop := startKnowledgeWarmUp(ctx, restarted, allSpaces(sqlDB), time.Minute, nil)
 	deadline := time.Now().Add(30 * time.Second)
 	var got quota.Totals
 	for {
@@ -106,7 +107,7 @@ func TestStoppingDuringTheWarmUpEndsIt(t *testing.T) {
 		close(ended)
 		return nil, ctx.Err()
 	}
-	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 10*time.Second)
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 10*time.Second, nil)
 	<-started
 	if err := stop(); err != nil {
 		t.Fatalf("stop = %v", err)
@@ -127,7 +128,7 @@ func TestAWarmUpThatDoesNotEndIsReportedAsBusy(t *testing.T) {
 		<-release
 		return nil, nil
 	}
-	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 20*time.Millisecond)
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 20*time.Millisecond, nil)
 	<-started
 	if err := stop(); !errors.Is(err, drain.ErrBusy) {
 		t.Fatalf("stop = %v, want drain.ErrBusy", err)
@@ -187,12 +188,49 @@ func TestStoppingTheWarmUpTwiceReportsABusyWarmUpOnce(t *testing.T) {
 		<-release
 		return nil, nil
 	}
-	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 20*time.Millisecond)
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 20*time.Millisecond, nil)
 	<-started
 	if err := stop(); !errors.Is(err, drain.ErrBusy) {
 		t.Fatalf("first stop = %v, want drain.ErrBusy", err)
 	}
 	if err := stop(); err != nil {
 		t.Fatalf("second stop = %v, want nil", err)
+	}
+}
+
+func TestTheWarmUpReportsToTheReadinessTracker(t *testing.T) {
+	ok := readiness.New(nil, readiness.KnowledgeCounters)
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), func(context.Context) ([]access.Space, error) { return nil, nil }, 10*time.Second, ok)
+	waitFor(t, "the warm-up to finish", func() bool { return ok.Status().Ready })
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+
+	failing := readiness.New(nil, readiness.KnowledgeCounters)
+	stop = startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), func(context.Context) ([]access.Space, error) { return nil, errors.New("listing failed") }, 10*time.Second, failing)
+	waitFor(t, "the failed warm-up to be reported", func() bool { return len(failing.Status().Failed) == 1 })
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if got := failing.Status(); got.Ready || len(got.Warming) != 0 || got.Failed[0] != readiness.KnowledgeCounters {
+		t.Fatalf("status = %+v, want failed and not ready", got)
+	}
+}
+
+func TestStoppingTheWarmUpLeavesItWarmingNotFailed(t *testing.T) {
+	tracker := readiness.New(nil, readiness.KnowledgeCounters)
+	started := make(chan struct{})
+	list := func(ctx context.Context) ([]access.Space, error) {
+		close(started)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 10*time.Second, tracker)
+	<-started
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if got := tracker.Status(); got.Ready || len(got.Failed) != 0 || len(got.Warming) != 1 {
+		t.Fatalf("status = %+v", got)
 	}
 }

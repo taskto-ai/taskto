@@ -22,6 +22,7 @@ type Options struct {
 	HTTPClient  *http.Client
 	Logger      *slog.Logger
 	VectorCache int64
+	Startup     func(error)
 }
 
 type Index struct {
@@ -32,6 +33,7 @@ type Index struct {
 	log       *slog.Logger
 	now       func() time.Time
 	vectors   *vectorCache
+	startup   func(error)
 
 	batchFiles, batchBytes                                                 int
 	onBatch                                                                func(files, bytes int)
@@ -58,7 +60,7 @@ type Index struct {
 
 func New(sqlDB *sql.DB, kb *knowledge.Store, prov *providers.Store, opts Options) *Index {
 	x := &Index{
-		db: sqlDB, kb: kb, providers: prov, client: opts.HTTPClient, log: opts.Logger, now: time.Now,
+		db: sqlDB, kb: kb, providers: prov, client: opts.HTTPClient, log: opts.Logger, now: time.Now, startup: opts.Startup,
 		vectors:    newVectorCache(opts.VectorCache),
 		batchFiles: syncBatch, batchBytes: syncBatchBytes, syncWait: searchSyncWait, recordSyncLimit: recordSyncMax, conversationSyncLimit: conversationSyncMax, conversationPassLimit: conversationPassMax,
 		dirty:    map[dirtyKey]access.Space{},
@@ -107,24 +109,7 @@ func (x *Index) Start(ctx context.Context) (stop func()) {
 }
 
 func (x *Index) syncLoop(ctx context.Context) {
-	if err := x.syncAll(ctx); err != nil && ctx.Err() == nil {
-		x.log.Error("search: catching up at startup", "err", err)
-	}
-	if err := x.queueCards(ctx); err != nil && ctx.Err() == nil {
-		x.log.Error("search: queueing cards at startup", "err", err)
-	}
-	if err := x.syncCards(ctx, ""); err != nil && ctx.Err() == nil {
-		x.log.Error("search: indexing cards at startup", "err", err)
-	}
-	if err := x.queueRecords(ctx); err != nil && ctx.Err() == nil {
-		x.log.Error("search: queueing app records at startup", "err", err)
-	}
-	if err := x.syncRecords(ctx, ""); err != nil && ctx.Err() == nil {
-		x.log.Error("search: indexing app records at startup", "err", err)
-	}
-	if err := x.queueConversations(ctx); err != nil && ctx.Err() == nil {
-		x.log.Error("search: queueing conversations at startup", "err", err)
-	}
+	x.startupPass(ctx)
 	tick := time.NewTicker(sweepEvery)
 	defer tick.Stop()
 	for {
@@ -146,6 +131,25 @@ func (x *Index) syncLoop(ctx context.Context) {
 		if err := x.syncRecords(ctx, ""); err != nil && ctx.Err() == nil {
 			x.log.Error("search: indexing app records", "err", err)
 		}
+	}
+}
+
+func (x *Index) startupPass(ctx context.Context) {
+	var failed error
+	step := func(what string, err error) {
+		if err != nil && ctx.Err() == nil {
+			x.log.Error("search: "+what+" at startup", "err", err)
+			failed = errors.Join(failed, err)
+		}
+	}
+	step("catching up", x.syncAll(ctx))
+	step("queueing cards", x.queueCards(ctx))
+	step("indexing cards", x.syncCards(ctx, ""))
+	step("queueing app records", x.queueRecords(ctx))
+	step("indexing app records", x.syncRecords(ctx, ""))
+	step("queueing conversations", x.queueConversations(ctx))
+	if x.startup != nil && ctx.Err() == nil {
+		x.startup(failed)
 	}
 }
 

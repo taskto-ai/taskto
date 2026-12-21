@@ -100,7 +100,7 @@ func fakeAgentConfig(t *testing.T) config.Config {
 	return cfg
 }
 
-func getHealthz(t *testing.T, addr string) map[string]string {
+func getHealthz(t *testing.T, addr string) map[string]any {
 	t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://"+addr+"/healthz", nil)
 	if err != nil {
@@ -111,7 +111,7 @@ func getHealthz(t *testing.T, addr string) map[string]string {
 		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	var body map[string]string
+	var body map[string]any
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil || resp.StatusCode != http.StatusOK {
 		t.Fatalf("healthz = %d %v (%v), want 200", resp.StatusCode, body, err)
 	}

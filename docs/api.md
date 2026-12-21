@@ -8368,6 +8368,35 @@ anything else: an org admin reads no space, document, board, app or conversation
 membership of the space, every `/api/workspaces/{workspace}/…` route of a workspace they aren't in stays `404`, and
 being an org admin changes what they read in their own workspaces by nothing.
 
+### `GET /healthz`
+
+No login, for the container's healthcheck, the updater and a proxy that only needs to know the process is alive:
+`200` while the database answers, `503` when it doesn't. The agent runtime doesn't change the status. Besides the
+version, the database and the agent runtime's state (`off`, `starting`, `ready` or `stopped`), it says whether the
+server has finished its start-up work (`ready`, `warming`, `failed`; see [`GET /healthz/ready`](#get-healthzready)),
+which never changes the status code:
+
+```json
+{"status": "ok", "version": "v1.2.3", "database": "ok", "agent": "ready", "ready": false, "warming": ["knowledge_counters"], "failed": []}
+```
+
+### `GET /healthz/ready`
+
+No login, `no-store`, read-only, for a proxy or a script that must not send people to a server that is still
+starting. `503` until every start-up task has finished its first pass, then `200` for as long as the process runs.
+The body is the same closed words everywhere, never a space, path, count or error text:
+
+```json
+{"ready": false, "warming": ["search_sync", "whiteboard_recovery"], "failed": []}
+```
+
+`warming` and `failed` list tasks from a closed set: `knowledge_counters` (the storage counters of every space,
+`Store.WarmAll`), `search_sync` (the search index catching up with the knowledge base, boards, app records and
+conversations) and `whiteboard_recovery` (boards that still had an operations log). A task that ends with an error
+moves from `warming` to `failed` and the server never reports `ready` for that process; the reason is in the server's
+log. The server answers requests the whole time: `ready` is about whether first-run figures and search results are
+complete, not about whether it can serve.
+
 ### `GET /healthz/backup`
 
 No login, for outside monitoring: `200` while backups are on time (`ok`, `pending`,

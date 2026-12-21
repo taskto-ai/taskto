@@ -1069,3 +1069,44 @@ func TestWriteCancelledAfterItsLastStatementIsRolledBack(t *testing.T) {
 		t.Fatalf("workspaces = %d, %v; want the write rolled back", n, err)
 	}
 }
+
+func TestStartupReportsOnceWhenTheFirstPassEnds(t *testing.T) {
+	w := newWorld(t)
+	results := make(chan error, 4)
+	w.e.idx.startup = func(err error) { results <- err }
+	stop := w.e.idx.Start(ctx)
+	defer stop()
+	select {
+	case err := <-results:
+		if err != nil {
+			t.Fatalf("the first pass reported %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the first pass never reported")
+	}
+	must[knowledge.Result](t)(w.e.kb.Put(ctx, w.team, "later.md", []byte("later"), "", by, ""))
+	select {
+	case err := <-results:
+		t.Fatalf("a later sync reported again: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+func TestStartupReportsAFailedFirstPass(t *testing.T) {
+	w := newWorld(t)
+	results := make(chan error, 4)
+	w.e.idx.startup = func(err error) { results <- err }
+	if err := w.e.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stop := w.e.idx.Start(ctx)
+	defer stop()
+	select {
+	case err := <-results:
+		if err == nil {
+			t.Fatal("a first pass over a closed database reported success")
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the first pass never reported")
+	}
+}
