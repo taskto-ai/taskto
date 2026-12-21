@@ -347,7 +347,7 @@ What it runs, with the server built without the web app and the agent runtime bu
 
 ```sh
 make load LOAD_ARGS="-profile smoke -clients 1,8 \
-  -chat -chat-levels 1,5,10 -agent-entry agent/dist/index.js \
+  -chat -chat-levels 1,5,10 -chat-restart term,kill -agent-entry agent/dist/index.js \
   -search -search-rungs 1000 -search-catchup 50 \
   -server-flag=-unsafe-privileged-agents"
 bin/load/taskto-load check -results bin/load/results-smoke.json -limits cmd/taskto-load/smoke-limits.json
@@ -377,14 +377,15 @@ results is a broken limit, never a pass. The rules, and the code each breaks:
 |---|---|
 | a probe user's cross-user attempt succeeded (documents probe, search access or removal check, a removed reader's stream) | `isolation_probe_succeeded` |
 | the probe made no attempt or no denial; the probe saw an unexpected answer | `isolation_not_run`, `isolation_unexpected` |
-| a turn lost or answered twice by a restart, a restart that did not recover, a retry that made a second submission, or no restart at all | `turn_lost`, `turn_doubled`, `restart_not_recovered`, `restarts_missing` |
+| a turn lost or answered twice by a restart, a restart that did not recover, a retry that made a second submission, or a restart kind the limits require (`term`, `kill`) that did not run | `turn_lost`, `turn_doubled`, `restart_not_recovered`, `restarts_missing` |
 | a webhook event lost or stored twice (when the backlog ran) | `event_lost`, `event_doubled` |
 | SQLite busy returns after the busy timeout during a chat level, or no figure for them | `busy_after_timeout`, `busy_not_measured` |
 | the share of failed operations over all levels above `max_error_rate`, or no operation at all | `error_rate_exceeded`, `no_operations` |
-| the highest level's 99th percentile of an op above its `max_p99_us` bound, or the op never measured | `p99_exceeded`, `p99_not_measured` |
+| the worst 99th percentile of an op over all its levels (chat levels and search rungs included) above its `max_p99_us` bound, or the op never measured | `p99_exceeded`, `p99_not_measured` |
 | a required scenario missing, or a scenario that did not run to its end | `scenario_missing`, `scenario_failed` |
 | the streams check (cap of 16, the loss of access ending a stream) broken or left out | `stream_check_failed`, `streams_missing` |
 | the results are not format 1, or the server did not start | `results_format`, `server_not_started` |
+| the limits file is invalid (a rule that could not fail) | `limits_invalid` |
 
 **The bounds are provisional.** The isolation, lost and doubled, and busy rules are zeroes and
 stay that way. The error rate and the p99 bounds are generous values chosen before any nightly

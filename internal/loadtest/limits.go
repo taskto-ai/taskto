@@ -14,6 +14,7 @@ import (
 const LimitsFormat = 1
 
 const (
+	CodeLimitsInvalid      = "limits_invalid"
 	CodeResultsFormat      = "results_format"
 	CodeServerNotStarted   = "server_not_started"
 	CodeScenarioMissing    = "scenario_missing"
@@ -44,7 +45,7 @@ type Limits struct {
 	Provisional       bool             `json:"provisional"`
 	RequiredScenarios []string         `json:"required_scenarios"`
 	RequireStreams    bool             `json:"require_streams"`
-	RequireRestarts   bool             `json:"require_restarts"`
+	RequiredRestarts  []string         `json:"required_restarts"`
 	MaxErrorRate      *float64         `json:"max_error_rate"`
 	MaxP99US          map[string]int64 `json:"max_p99_us"`
 }
@@ -71,6 +72,8 @@ func (l Limits) Validate() error {
 		return fmt.Errorf("%w: required_scenarios is empty", ErrLimitsInvalid)
 	case l.MaxErrorRate == nil || *l.MaxErrorRate < 0 || *l.MaxErrorRate > 1:
 		return fmt.Errorf("%w: max_error_rate must be a number from 0 to 1", ErrLimitsInvalid)
+	case len(l.RequiredRestarts) == 0 || slices.ContainsFunc(l.RequiredRestarts, func(r string) bool { return r != "term" && r != "kill" }):
+		return fmt.Errorf("%w: required_restarts lists term, kill or both", ErrLimitsInvalid)
 	case len(l.MaxP99US) == 0:
 		return fmt.Errorf("%w: max_p99_us is empty", ErrLimitsInvalid)
 	}
@@ -147,7 +150,7 @@ func (c *limitCheck) add(code, detail string) {
 func CheckLimits(results *Results, limits Limits) []Violation {
 	c := &limitCheck{seen: map[string]bool{}}
 	if err := limits.Validate(); err != nil {
-		c.add("limits_invalid", "")
+		c.add(CodeLimitsInvalid, "")
 		return c.found
 	}
 	if results == nil {
@@ -245,7 +248,7 @@ func (c *limitCheck) chat(chat *ChatResult, limits Limits) {
 		}
 	}
 	c.streams(chat.Streams, limits.RequireStreams)
-	c.restarts(chat.Restarts, limits.RequireRestarts)
+	c.restarts(chat.Restarts, limits.RequiredRestarts)
 }
 
 func (c *limitCheck) streams(s *StreamsResult, required bool) {
@@ -258,15 +261,17 @@ func (c *limitCheck) streams(s *StreamsResult, required bool) {
 	if s.LeakedEvents > 0 {
 		c.add(CodeIsolationSucceeded, "stream")
 	}
-	if len(s.Failures) > 0 || s.CapOpened != 16 || s.CapCode != "too_many_streams" || !s.CapReopened ||
+	if len(s.Failures) > 0 || s.CapOpened != streamCap || s.CapCode != "too_many_streams" || !s.CapReopened ||
 		!s.LostDuringTurn || !s.LostStreamEnded || !s.LostDenied {
 		c.add(CodeStreamCheckFailed, "")
 	}
 }
 
-func (c *limitCheck) restarts(restarts []RestartResult, required bool) {
-	if len(restarts) == 0 && required {
-		c.add(CodeRestartsMissing, "")
+func (c *limitCheck) restarts(restarts []RestartResult, required []string) {
+	for _, signal := range required {
+		if !slices.ContainsFunc(restarts, func(r RestartResult) bool { return r.Signal == signal }) {
+			c.add(CodeRestartsMissing, signal)
+		}
 	}
 	for _, r := range restarts {
 		if !r.Recovered {

@@ -3,7 +3,7 @@
   "provisional": true,
   "required_scenarios": ["documents_mix", "chat", "search_ladder"],
   "require_streams": true,
-  "require_restarts": true,
+  "required_restarts": ["term", "kill"],
   "max_error_rate": 0.02,
   "max_p99_us": {
     "documents_mix/read": 5000000,

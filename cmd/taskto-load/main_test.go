@@ -60,6 +60,12 @@ func TestTheSmokeLimitsFileIsValid(t *testing.T) {
 	if !limits.Provisional {
 		t.Error("the smoke limits are provisional until the first nightly runs set them")
 	}
+	if !limits.RequireStreams {
+		t.Error("the smoke limits no longer require the streams check")
+	}
+	if !slices.Equal(limits.RequiredRestarts, []string{"term", "kill"}) {
+		t.Errorf("the smoke limits require restarts %v, want term and kill", limits.RequiredRestarts)
+	}
 	for _, name := range []string{"documents_mix", "chat", "search_ladder"} {
 		if !slices.Contains(limits.RequiredScenarios, name) {
 			t.Errorf("the smoke limits do not require %s", name)
@@ -83,7 +89,7 @@ func writeJSON(t *testing.T, name string, v any) string {
 func TestCheckPassesAndFailsOnTheResultsFile(t *testing.T) {
 	rate := 0.5
 	limits := writeJSON(t, "limits.json", loadtest.Limits{
-		Format: loadtest.LimitsFormat, RequiredScenarios: []string{"documents_mix"}, MaxErrorRate: &rate,
+		Format: loadtest.LimitsFormat, RequiredScenarios: []string{"documents_mix"}, RequiredRestarts: []string{"term"}, MaxErrorRate: &rate,
 		MaxP99US: map[string]int64{"documents_mix/read": 1000},
 	})
 	results := func(p99 int64, violations int64) string {

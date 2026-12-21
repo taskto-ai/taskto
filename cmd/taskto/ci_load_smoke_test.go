@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -42,6 +43,20 @@ func TestLoadSmokeWorkflowIsNightlyAdvisoryAndReadOnly(t *testing.T) {
 	}
 	if got := strings.Count(text, "permissions:"); got != 1 {
 		t.Errorf("load-smoke.yml has %d permissions blocks, want the one workflow-level contents: read", got)
+	}
+}
+
+func TestLoadSmokeWorkflowRunsEveryRestartTheLimitsRequire(t *testing.T) {
+	t.Parallel()
+	var limits struct {
+		RequiredRestarts []string `json:"required_restarts"`
+	}
+	if err := json.Unmarshal([]byte(readRepoFile(t, "cmd/taskto-load/smoke-limits.json")), &limits); err != nil {
+		t.Fatal(err)
+	}
+	want := "-chat-restart " + strings.Join(limits.RequiredRestarts, ",")
+	if len(limits.RequiredRestarts) == 0 || !strings.Contains(readRepoFile(t, ".github/workflows/load-smoke.yml"), want) {
+		t.Errorf("load-smoke.yml does not pass %q, so a run could not meet the limits' required restarts", want)
 	}
 }
 

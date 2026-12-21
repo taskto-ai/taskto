@@ -17,7 +17,7 @@ func testLimits() Limits {
 		Provisional:       true,
 		RequiredScenarios: []string{"documents_mix", "chat", "search_ladder"},
 		RequireStreams:    true,
-		RequireRestarts:   true,
+		RequiredRestarts:  []string{"term", "kill"},
 		MaxErrorRate:      &rate,
 		MaxP99US: map[string]int64{
 			"documents_mix/read":   1000,
@@ -96,7 +96,9 @@ func TestEachBrokenLimitFailsWithItsOwnCode(t *testing.T) {
 		"streams missing":           {func(r *Results) { r.Scenarios[1].Chat.Streams = nil }, CodeStreamsMissing, ""},
 		"the stream cap broken":     {func(r *Results) { r.Scenarios[1].Chat.Streams.CapOpened = 17 }, CodeStreamCheckFailed, ""},
 		"a stream failure":          {func(r *Results) { r.Scenarios[1].Chat.Streams.Failures = []string{"lost"} }, CodeStreamCheckFailed, ""},
-		"restarts missing":          {func(r *Results) { r.Scenarios[1].Chat.Restarts = nil }, CodeRestartsMissing, ""},
+		"restarts missing":          {func(r *Results) { r.Scenarios[1].Chat.Restarts = nil }, CodeRestartsMissing, "term"},
+		"the kill restart missing":  {func(r *Results) { r.Scenarios[1].Chat.Restarts = r.Scenarios[1].Chat.Restarts[:1] }, CodeRestartsMissing, "kill"},
+		"the term restart missing":  {func(r *Results) { r.Scenarios[1].Chat.Restarts = r.Scenarios[1].Chat.Restarts[1:] }, CodeRestartsMissing, "term"},
 		"no recovery":               {func(r *Results) { r.Scenarios[1].Chat.Restarts[1].Recovered = false }, CodeRestartNotBack, "kill"},
 		"a doubled turn":            {func(r *Results) { r.Scenarios[1].Chat.Restarts[0].RepeatedTurns = 1 }, CodeTurnDoubled, "term"},
 		"a retry made a submission": {func(r *Results) { r.Scenarios[1].Chat.Restarts[0].RetryNewSubmission = 1 }, CodeTurnDoubled, "term"},
@@ -249,21 +251,23 @@ func TestEveryViolationIsReportedOnce(t *testing.T) {
 }
 
 func TestLimitsRefuseWhatCouldNotFail(t *testing.T) {
-	good := `{"format":1,"provisional":true,"required_scenarios":["a"],"max_error_rate":0.1,"max_p99_us":{"a/b":5}}`
+	good := `{"format":1,"provisional":true,"required_scenarios":["a"],"required_restarts":["term"],"max_error_rate":0.1,"max_p99_us":{"a/b":5}}`
 	if _, err := ParseLimits([]byte(good)); err != nil {
 		t.Fatalf("a valid file: %v", err)
 	}
 	for name, raw := range map[string]string{
 		"not JSON":              `{`,
-		"a field nobody knows":  `{"format":1,"required_scenarios":["a"],"max_error_rate":0.1,"max_p99_us":{"a/b":5},"max_p98_us":{}}`,
-		"another format":        `{"format":2,"required_scenarios":["a"],"max_error_rate":0.1,"max_p99_us":{"a/b":5}}`,
+		"a field nobody knows":  `{"format":1,"required_scenarios":["a"],"required_restarts":["term"],"max_error_rate":0.1,"max_p99_us":{"a/b":5},"max_p98_us":{}}`,
+		"another format":        `{"format":2,"required_scenarios":["a"],"required_restarts":["term"],"max_error_rate":0.1,"max_p99_us":{"a/b":5}}`,
+		"no restarts":           `{"format":1,"required_scenarios":["a"],"max_error_rate":0.1,"max_p99_us":{"a/b":5}}`,
+		"an unknown restart":    `{"format":1,"required_scenarios":["a"],"required_restarts":["hup"],"max_error_rate":0.1,"max_p99_us":{"a/b":5}}`,
 		"no scenarios":          `{"format":1,"max_error_rate":0.1,"max_p99_us":{"a/b":5}}`,
 		"no error rate":         `{"format":1,"required_scenarios":["a"],"max_p99_us":{"a/b":5}}`,
 		"an error rate over 1":  `{"format":1,"required_scenarios":["a"],"max_error_rate":1.5,"max_p99_us":{"a/b":5}}`,
 		"a negative error rate": `{"format":1,"required_scenarios":["a"],"max_error_rate":-0.1,"max_p99_us":{"a/b":5}}`,
-		"no p99 bounds":         `{"format":1,"required_scenarios":["a"],"max_error_rate":0.1}`,
-		"a key without an op":   `{"format":1,"required_scenarios":["a"],"max_error_rate":0.1,"max_p99_us":{"a":5}}`,
-		"a zero bound":          `{"format":1,"required_scenarios":["a"],"max_error_rate":0.1,"max_p99_us":{"a/b":0}}`,
+		"no p99 bounds":         `{"format":1,"required_scenarios":["a"],"required_restarts":["term"],"max_error_rate":0.1}`,
+		"a key without an op":   `{"format":1,"required_scenarios":["a"],"required_restarts":["term"],"max_error_rate":0.1,"max_p99_us":{"a":5}}`,
+		"a zero bound":          `{"format":1,"required_scenarios":["a"],"required_restarts":["term"],"max_error_rate":0.1,"max_p99_us":{"a/b":0}}`,
 		"two values":            good + good,
 	} {
 		if _, err := ParseLimits([]byte(raw)); !errors.Is(err, ErrLimitsInvalid) {
