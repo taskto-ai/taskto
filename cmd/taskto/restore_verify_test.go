@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/restoreverify"
@@ -191,5 +192,101 @@ func TestRestoreVerifyRefusesAnExistingReportAndANonEmptyDirectoryBeforeTouching
 	}
 	if _, err := os.Stat(fresh); err == nil {
 		t.Fatal("a report was written for a refused restore")
+	}
+}
+
+func refusedBeforeRestoring(t *testing.T, restored, report string) {
+	t.Helper()
+	archive, env := archiveOfDir(t, verifyDataDir(t))
+	var stderr bytes.Buffer
+	err := runRestore(context.Background(), []string{"-data-dir", restored, "-verify", "-report", report, archive}, env, nil, &stderr)
+	if err == nil {
+		t.Fatalf("restore -verify -report %s succeeded\n%s", report, &stderr)
+	}
+	if _, statErr := os.Stat(filepath.Join(restored, db.FileName)); statErr == nil {
+		t.Fatalf("restore -verify -report %s restored before refusing: %v", report, err)
+	}
+}
+
+func TestRestoreVerifyRefusesAReportInAMissingDirectoryBeforeRestoring(t *testing.T) {
+	restored := filepath.Join(t.TempDir(), "restored")
+	refusedBeforeRestoring(t, restored, filepath.Join(t.TempDir(), "missing", "report.json"))
+}
+
+func TestRestoreVerifyRefusesAReportThatIsASymlink(t *testing.T) {
+	base := t.TempDir()
+	target := filepath.Join(base, "target.json")
+	if err := os.WriteFile(target, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(base, "link.json")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("no symlinks: %v", err)
+	}
+	refusedBeforeRestoring(t, filepath.Join(t.TempDir(), "restored"), link)
+	if got, _ := os.ReadFile(target); string(got) != "keep" {
+		t.Fatalf("the link's target was changed: %q", got)
+	}
+	dangling := filepath.Join(base, "dangling.json")
+	if err := os.Symlink(filepath.Join(base, "nowhere.json"), dangling); err != nil {
+		t.Fatal(err)
+	}
+	refusedBeforeRestoring(t, filepath.Join(t.TempDir(), "restored2"), dangling)
+	if _, err := os.Lstat(filepath.Join(base, "nowhere.json")); err == nil {
+		t.Fatal("a report was created through a dangling link")
+	}
+}
+
+func TestRestoreVerifyRefusesAReportInsideTheDataDirectory(t *testing.T) {
+	restored := filepath.Join(t.TempDir(), "restored")
+	if err := os.MkdirAll(filepath.Join(restored, "sub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	refusedBeforeRestoring(t, restored, filepath.Join(restored, "report.json"))
+	refusedBeforeRestoring(t, restored, filepath.Join(restored, "sub", "report.json"))
+	if entries, _ := os.ReadDir(filepath.Join(restored, "sub")); len(entries) != 0 {
+		t.Fatalf("a report was left in the data directory: %v", entries)
+	}
+
+	absent := filepath.Join(t.TempDir(), "absent")
+	refusedBeforeRestoring(t, absent, filepath.Join(absent, "report.json"))
+
+	outside := t.TempDir()
+	through := filepath.Join(outside, "through")
+	if err := os.Symlink(restored, through); err != nil {
+		t.Skipf("no symlinks: %v", err)
+	}
+	refusedBeforeRestoring(t, restored, filepath.Join(through, "report.json"))
+	if _, err := os.Lstat(filepath.Join(restored, "report.json")); err == nil {
+		t.Fatal("a report was created in the data directory through a link")
+	}
+}
+
+func TestRestoreVerifyStillPrintsTheStepsWhenTheReportCannotBeWritten(t *testing.T) {
+	archive, _ := archiveOfDir(t, verifyDataDir(t))
+	v := restoreverify.New(restoreverify.Options{})
+	f, err := os.Open(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := backup.RestoreWith(context.Background(), f, filepath.Join(t.TempDir(), "r"), v.Hook()); err != nil {
+		t.Fatal(err)
+	}
+	closed, err := os.Create(filepath.Join(t.TempDir(), "report.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := closed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	if err := reportVerify(v, closed, &stderr); err == nil {
+		t.Fatal("a report that cannot be written reported success")
+	}
+	for _, code := range restoreverify.Codes {
+		if !strings.Contains(stderr.String(), "verify "+string(code)+":") {
+			t.Fatalf("no line for %s in\n%s", code, &stderr)
+		}
 	}
 }

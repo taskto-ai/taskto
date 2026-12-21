@@ -1713,7 +1713,9 @@ the purge, so a restore of that backup brings it back.
 - the archive is a tar, gzipped unless you pass `-uncompressed`. Its first entry is a
   manifest (`taskto-backup.json`, the version and the time) and its last counts the
   entries, so a restore refuses an archive that was cut short; that last entry also holds
-  the number of rows of every table of each database as the snapshot had them, which
+  the number of rows of every table of each database as the snapshot had them (the backup
+  runs one `count(*)` per table on its snapshot, and fails if a database can't be counted, so an
+  archive never silently lacks a database's counts), which
   `taskto restore -verify` compares ([Restore](#restore)), and an older restore, which
   reads only the entry count, reads such an archive as before.
 
@@ -2058,14 +2060,17 @@ below change the database, and times each step. It is read-only on the restored 
 | `integrity` | `PRAGMA integrity_check` of every database, all of its lines |
 | `foreign_keys` | `PRAGMA foreign_key_check` of every database finds nothing |
 | `schema_version` | the database's newest migration isn't newer than this binary's |
-| `sealed_values` | `server.key` opens one sealed value of each family that has one (provider keys, integration secrets, single sign-on secrets, SCIM tokens); the counts say how many opened and how many are unreadable |
-| `row_counts` | every table of every database has the row count the backup recorded; `skipped` for an archive made before the counts existed |
-| `repositories` | for a sample of spaces (20, or `-sample N`, spread over all of them): the repository opens, `HEAD` resolves, and every blob's content hashes to its object id |
+| `sealed_values` | `server.key` opens one sealed value (the first by id) of each of four families that has one: provider keys, integration secrets, single sign-on secrets and SCIM tokens; every other sealed value is not probed. The counts say how many opened, how many are unreadable and how many families have no value (a family whose table an older schema lacks counts as having none) |
+| `row_counts` | every table of every database has the row count the backup recorded; `skipped` for an archive made before the counts existed and for one whose counts leave out a database (`uncounted_databases`), never `pass` |
+| `repositories` | for a sample of spaces (20, or `-sample N`, spread over all of them): the repository opens, `HEAD` resolves, and every blob's content hashes to its object id; a space whose directory is missing fails when the search index holds documents of it, and is `absent` when nothing is indexed |
 | `large_objects` | for the same spaces: every Git LFS pointer in `HEAD` has its object in the space's storage, with the pointer's size and SHA-256 |
-| `search_index` | the full-text index opens and a term of an indexed document finds it; `skipped` when the index is empty |
+| `search_index` | the full-text index opens and a term of an indexed document finds it; `skipped` when the index is empty or an older schema has no index |
 
-The report is JSON on standard error, or in the new file `-report FILE` (owner-only; an existing file
-is refused before anything is restored). It has the format, `ok`, the total and each step's code,
+The report is JSON on standard error, or in the new file `-report FILE`. The file is created, owner-only
+and never replacing anything (`O_EXCL`, so an existing file or a symbolic link is refused), before
+anything is restored: a missing directory, an existing file, a link or a path inside the data directory
+(compared after the links of its directory are resolved) is refused and nothing is restored. If the
+report can't be written at the end, the step lines are still printed and the command fails. It has the format, `ok`, the total and each step's code,
 result (`pass`, `fail`, `skipped` or `unreadable`), duration in milliseconds and counts; it never
 holds a name, path, address or content. The command exits non-zero when a check fails, and leaves the
 restored data in place so you can look at it. A server key that isn't the backup's is not a failed

@@ -167,8 +167,12 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 			if err := snapshot(ctx, p, snap); err != nil {
 				return fmt.Errorf("back up the database %s: %w", name, err)
 			}
-			counts, countErr := countRows(ctx, snap)
-			err := addFile(tw, name, snap, d)
+			counts, err := countDatabaseRows(ctx, snap)
+			if err != nil {
+				_ = os.Remove(snap)
+				return fmt.Errorf("count the rows of the database %s: %w", name, err)
+			}
+			err = addFile(tw, name, snap, d)
 			if rmErr := os.Remove(snap); err == nil {
 				err = rmErr
 			}
@@ -177,9 +181,7 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 			}
 			entries++
 			res.Databases = append(res.Databases, name)
-			if countErr == nil {
-				tables[name] = counts
-			}
+			tables[name] = counts
 			return nil
 		}
 		if err := addFile(tw, name, p, d); err != nil {
@@ -622,6 +624,8 @@ func check(ctx context.Context, p string) error {
 	}
 	return nil
 }
+
+var countDatabaseRows = countRows
 
 func countRows(ctx context.Context, p string) (map[string]int64, error) {
 	sqlDB, err := open(p)

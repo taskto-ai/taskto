@@ -119,6 +119,8 @@ func (v *Verifier) run(ctx context.Context, e backup.Extracted) error {
 			switch {
 			case err != nil:
 				c["failed"]++
+			case !check.Present && hasIndexedDocuments(ctx, server, sp.id):
+				c["missing"]++
 			case !check.Present:
 				c["absent"]++
 			default:
@@ -130,7 +132,7 @@ func (v *Verifier) run(ctx context.Context, e backup.Extracted) error {
 				}
 			}
 		}
-		return passIf(c["failed"]+c["bad_blobs"]+c["bad_heads"] == 0), c
+		return passIf(c["failed"]+c["missing"]+c["bad_blobs"]+c["bad_heads"] == 0), c
 	})
 	v.timed(CodeLargeObjects, func() (Result, map[string]int64) {
 		if server == nil {
@@ -240,6 +242,8 @@ func (v *Verifier) sealed(ctx context.Context, dataDir string, server *sql.DB) (
 	for _, probe := range probes {
 		p, err := probe(ctx, server, key)
 		switch {
+		case noSuchTable(err):
+			absent++
 		case err != nil:
 			unreadable++
 		case !p.Found:
@@ -261,13 +265,14 @@ func (v *Verifier) sealed(ctx context.Context, dataDir string, server *sql.DB) (
 }
 
 func compareCounts(ctx context.Context, want map[string]map[string]int64, names []string, dbs []*sql.DB, opened bool) (Result, map[string]int64) {
-	c := map[string]int64{"tables": 0, "mismatched": 0}
+	c := map[string]int64{"tables": 0, "mismatched": 0, "uncounted_databases": 0}
 	if !opened {
 		c["mismatched"]++
 	}
 	for i, name := range names {
 		expected, ok := want[name]
 		if !ok {
+			c["uncounted_databases"]++
 			continue
 		}
 		tables, err := backup.TableNames(ctx, dbs[i])
@@ -288,7 +293,29 @@ func compareCounts(ctx context.Context, want map[string]map[string]int64, names 
 			}
 		}
 	}
-	return passIf(c["mismatched"] == 0), c
+	switch {
+	case c["mismatched"] > 0:
+		return Fail, c
+	case c["uncounted_databases"] > 0:
+		return Skipped, c
+	}
+	return Pass, c
+}
+
+func noSuchTable(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "no such table")
+}
+
+func hasIndexedDocuments(ctx context.Context, server *sql.DB, space int64) bool {
+	var one int
+	err := server.QueryRowContext(ctx, `SELECT 1 FROM search_docs WHERE space_id = ? LIMIT 1`, space).Scan(&one)
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, sql.ErrNoRows), noSuchTable(err):
+		return false
+	}
+	return true
 }
 
 type spaceRef struct{ workspace, id int64 }
@@ -323,6 +350,9 @@ func searchIndex(ctx context.Context, server *sql.DB) (Result, map[string]int64)
 	err := server.QueryRowContext(ctx, `SELECT rowid, title, path FROM search_fts ORDER BY rowid LIMIT 1`).Scan(&rowid, &title, &path)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Skipped, map[string]int64{"indexed": 0}
+	}
+	if noSuchTable(err) {
+		return Skipped, map[string]int64{"indexed": 0, "absent": 1}
 	}
 	if err != nil {
 		return Fail, map[string]int64{"opened": 0}

@@ -191,17 +191,18 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 	if vf.sample < 1 {
 		return errors.New("-sample wants at least 1")
 	}
+	var reportOut *os.File
 	if vf.report != "" {
-		if _, err := os.Lstat(vf.report); err == nil {
-			return fmt.Errorf("%s already exists", vf.report)
-		} else if !errors.Is(err, fs.ErrNotExist) {
+		if reportOut, err = createReport(vf.report, cfg.DataDir); err != nil {
 			return err
 		}
+		defer reportOut.Close()
 	}
 	r := stdin
 	if in != "-" {
 		f, err := os.Open(in)
 		if err != nil {
+			discardReport(reportOut)
 			return err
 		}
 		defer f.Close()
@@ -216,7 +217,7 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 	m, err := backup.RestoreWith(ctx, r, cfg.DataDir, after)
 	var verifyErr error
 	if verifier != nil {
-		verifyErr = reportVerify(verifier, vf.report, stderr)
+		verifyErr = reportVerify(verifier, reportOut, stderr)
 	}
 	if err != nil {
 		return err
@@ -229,13 +230,11 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 	return verifyErr
 }
 
-func reportVerify(v *restoreverify.Verifier, reportFile string, stderr io.Writer) error {
+func reportVerify(v *restoreverify.Verifier, reportOut *os.File, stderr io.Writer) error {
 	rep, ran := v.Report()
 	if !ran {
+		discardReport(reportOut)
 		return nil
-	}
-	if err := writeReport(rep, reportFile, stderr); err != nil {
-		return err
 	}
 	for _, s := range rep.Steps {
 		fmt.Fprintf(stderr, "taskto restore: verify %s: %s (%d ms)\n", s.Code, s.Result, s.DurationMS)
@@ -244,30 +243,82 @@ func reportVerify(v *restoreverify.Verifier, reportFile string, stderr io.Writer
 		fmt.Fprintln(stderr, "taskto restore: verify: some sealed values do not open with the restored server.key, so those provider keys, integration secrets and tokens are unreadable until they are set again or the matching server.key is put back")
 	}
 	if s, ok := rep.Step(restoreverify.CodeRowCounts); ok && s.Result == restoreverify.Skipped {
-		fmt.Fprintln(stderr, "taskto restore: verify: the row counts were not compared, because this backup carries none")
+		fmt.Fprintln(stderr, "taskto restore: verify: the row counts were not compared for every database, because this backup does not carry them")
+	}
+	var reportErr error
+	if reportOut == nil {
+		reportErr = rep.Write(stderr)
+	} else if err := rep.Write(reportOut); err != nil {
+		reportErr = fmt.Errorf("write the report: %w", err)
+	} else if err := reportOut.Sync(); err != nil {
+		reportErr = fmt.Errorf("write the report: %w", err)
+	}
+	if reportErr != nil {
+		fmt.Fprintf(stderr, "taskto restore: verify: %v\n", reportErr)
 	}
 	if !rep.OK {
-		return errors.New("the restored data did not pass the verification")
+		return errors.Join(errors.New("the restored data did not pass the verification"), reportErr)
 	}
-	return nil
+	return reportErr
 }
 
-func writeReport(rep restoreverify.Report, file string, stderr io.Writer) error {
-	if file == "" {
-		return rep.Write(stderr)
+func discardReport(f *os.File) {
+	if f != nil {
+		_ = os.Remove(f.Name())
 	}
-	f, err := os.OpenFile(filepath.Clean(file), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+}
+
+func createReport(file, dataDir string) (*os.File, error) {
+	abs, err := filepath.Abs(file)
 	if err != nil {
-		return fmt.Errorf("write the report: %w", err)
+		return nil, err
 	}
-	err = rep.Write(f)
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(abs))
 	if err != nil {
-		return fmt.Errorf("write the report: %w", err)
+		return nil, fmt.Errorf("the report's directory: %w", err)
 	}
-	return nil
+	data, err := resolveExisting(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	target := filepath.Clean(filepath.Join(parent, filepath.Base(abs)))
+	if rel, err := filepath.Rel(data, target); err == nil && filepath.IsLocal(rel) {
+		return nil, fmt.Errorf("%s is inside the data directory: write the report somewhere else", file)
+	}
+	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return nil, fmt.Errorf("%s already exists", file)
+		}
+		return nil, fmt.Errorf("create the report: %w", err)
+	}
+	return f, nil
+}
+
+func resolveExisting(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	var rest []string
+	for cur := abs; ; {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			for i := len(rest) - 1; i >= 0; i-- {
+				resolved = filepath.Join(resolved, rest[i])
+			}
+			return resolved, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		next := filepath.Dir(cur)
+		if next == cur {
+			return abs, nil
+		}
+		rest = append(rest, filepath.Base(cur))
+		cur = next
+	}
 }
 
 func isTerminal(w io.Writer) bool {

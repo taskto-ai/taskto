@@ -496,14 +496,170 @@ func TestAnEmptyIndexSkipsTheSearchStep(t *testing.T) {
 	}
 }
 
-func TestAMissingSearchIndexFailsTheSearchStep(t *testing.T) {
+func TestADroppedSearchIndexSkipsTheSearchStepAndFailsTheRowCounts(t *testing.T) {
 	w := newWorld(t)
 	archive := tamper(t, w.archive(t), serverDatabase(func(t *testing.T, content []byte) []byte {
 		return editDatabase(t, content, `DROP TABLE search_fts`)
 	}, t))
 	rep, _ := restore(t, archive, Options{})
-	if got := result(t, rep, CodeSearchIndex); got != Fail {
+	if got := result(t, rep, CodeSearchIndex); got != Skipped {
 		t.Fatalf("search = %s", got)
+	}
+	onlyFailing(t, rep, CodeRowCounts)
+}
+
+func TestADatabaseMissingFromTheRecordedCountsIsSkippedNeverPassed(t *testing.T) {
+	w := newWorld(t)
+	archive := tamper(t, w.archive(t), func(name string, content []byte) []byte {
+		if !strings.HasSuffix(name, "backup-end.json") {
+			return content
+		}
+		var trailer struct {
+			Entries int                         `json:"entries"`
+			Tables  map[string]map[string]int64 `json:"tables"`
+		}
+		if err := json.Unmarshal(content, &trailer); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := trailer.Tables[db.FileName]; !ok {
+			t.Fatalf("no counts for %s in %s", db.FileName, content)
+		}
+		delete(trailer.Tables, db.FileName)
+		if trailer.Tables == nil {
+			trailer.Tables = map[string]map[string]int64{}
+		}
+		out, err := json.Marshal(trailer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	})
+	rep, _ := restore(t, archive, Options{})
+	step, _ := rep.Step(CodeRowCounts)
+	if step.Result != Skipped || step.Counts["uncounted_databases"] != 1 || step.Counts["mismatched"] != 0 {
+		t.Fatalf("row counts %+v", step)
+	}
+	if !rep.OK {
+		t.Fatalf("report %+v", rep.Steps)
+	}
+}
+
+func TestAMismatchOutranksAnUncountedDatabase(t *testing.T) {
+	want := map[string]map[string]int64{"present.db": {"t": 5}}
+	ctx := context.Background()
+	p := filepath.Join(t.TempDir(), "present.db")
+	d, err := sql.Open("sqlite", "file:"+p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.Exec(`CREATE TABLE t (id INTEGER PRIMARY KEY)`); err != nil {
+		t.Fatal(err)
+	}
+	got, counts := compareCounts(ctx, want, []string{"present.db", "other.db"}, []*sql.DB{d, d}, true)
+	if got != Fail || counts["mismatched"] != 1 || counts["uncounted_databases"] != 1 {
+		t.Fatalf("result %s counts %v", got, counts)
+	}
+}
+
+func TestAnArchiveFromAnOlderSchemaIsAbsentNotUnreadableOrFailed(t *testing.T) {
+	w := newWorld(t)
+	for _, q := range []string{
+		`DROP TABLE scim_tokens`,
+		`DROP TABLE integration_secrets`,
+		`DROP TABLE sso_providers`,
+		`DROP TABLE search_fts`,
+		`DROP TABLE search_docs`,
+	} {
+		w.exec(q)
+	}
+	rep, _ := restore(t, w.archive(t), Options{RequireSealed: true})
+	if !rep.OK {
+		t.Fatalf("report %+v", rep.Steps)
+	}
+	sealed, _ := rep.Step(CodeSealedValues)
+	if sealed.Result != Pass || sealed.Counts["opened"] != 1 || sealed.Counts["unreadable"] != 0 || sealed.Counts["families_without_values"] != 3 {
+		t.Fatalf("sealed step %+v", sealed)
+	}
+	if got := result(t, rep, CodeSearchIndex); got != Skipped {
+		t.Fatalf("search = %s", got)
+	}
+}
+
+func TestAnOlderSchemaWithNoSealedTablesSkipsTheSealedStep(t *testing.T) {
+	w := newWorld(t)
+	for _, q := range []string{
+		`DROP TABLE scim_tokens`,
+		`DROP TABLE integration_secrets`,
+		`DROP TABLE sso_providers`,
+		`DELETE FROM provider_accounts`,
+	} {
+		w.exec(q)
+	}
+	rep, _ := restore(t, w.archive(t), Options{RequireSealed: true})
+	if !rep.OK {
+		t.Fatalf("report %+v", rep.Steps)
+	}
+	if got := result(t, rep, CodeSealedValues); got != Skipped {
+		t.Fatalf("sealed = %s", got)
+	}
+}
+
+func TestASpaceWithIndexedDocumentsButNoDirectoryFailsTheRepositoriesStep(t *testing.T) {
+	w := newWorld(t)
+	if err := os.RemoveAll(access.SpaceDir(w.dir, workspaceID, spaceID)); err != nil {
+		t.Fatal(err)
+	}
+	rep, _ := restore(t, w.archive(t), Options{})
+	onlyFailing(t, rep, CodeRepositories)
+	step, _ := rep.Step(CodeRepositories)
+	if step.Counts["missing"] != 1 || step.Counts["absent"] != 0 {
+		t.Fatalf("repositories %+v", step)
+	}
+}
+
+func TestASpaceWithNothingIndexedAndNoDirectoryStaysAbsent(t *testing.T) {
+	w := newWorld(t)
+	if err := os.RemoveAll(access.SpaceDir(w.dir, workspaceID, spaceID)); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`DELETE FROM search_docs`)
+	rep, _ := restore(t, w.archive(t), Options{})
+	if !rep.OK {
+		t.Fatalf("report %+v", rep.Steps)
+	}
+	step, _ := rep.Step(CodeRepositories)
+	if step.Result != Pass || step.Counts["absent"] != 1 || step.Counts["missing"] != 0 {
+		t.Fatalf("repositories %+v", step)
+	}
+}
+
+func TestAWriteThroughTheVerifiersConnectionIsRefused(t *testing.T) {
+	w := newWorld(t)
+	if err := w.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ro, err := openReadOnly(filepath.Join(w.dir, db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ro.Close()
+	var users int
+	if err := ro.QueryRow(`SELECT count(*) FROM users`).Scan(&users); err != nil || users != 1 {
+		t.Fatalf("read = %d, %v", users, err)
+	}
+	for _, q := range []string{
+		`INSERT INTO users (email, name, password_hash) VALUES ('x@example.com', 'X', 'x')`,
+		`DELETE FROM users`,
+		`CREATE TABLE verifier_scratch (id INTEGER)`,
+		`PRAGMA user_version = 7`,
+	} {
+		if _, err := ro.Exec(q); err == nil {
+			t.Fatalf("%s was accepted on the read-only connection", q)
+		}
+	}
+	if err := ro.QueryRow(`SELECT count(*) FROM users`).Scan(&users); err != nil || users != 1 {
+		t.Fatalf("after the refused writes users = %d, %v", users, err)
 	}
 }
 

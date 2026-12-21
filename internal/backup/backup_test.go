@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -827,5 +828,28 @@ func TestTheTrailerCarriesTheRowCountsOfEveryDatabase(t *testing.T) {
 	}
 	if _, err := Restore(context.Background(), bytes.NewReader(archive.Bytes()), filepath.Join(t.TempDir(), "restored")); err != nil {
 		t.Fatalf("Restore: %v", err)
+	}
+}
+
+func TestABackupFailsWhenTheRowsOfADatabaseCannotBeCounted(t *testing.T) {
+	f := newFixture(t)
+	failing := errors.New("count failed")
+	counted := 0
+	previous := countDatabaseRows
+	countDatabaseRows = func(ctx context.Context, p string) (map[string]int64, error) {
+		counted++
+		return nil, failing
+	}
+	t.Cleanup(func() { countDatabaseRows = previous })
+	var buf bytes.Buffer
+	_, err := Create(context.Background(), f.dir, "v-test", &buf, Options{Uncompressed: true})
+	if !errors.Is(err, failing) {
+		t.Fatalf("Create = %v, want the counting error", err)
+	}
+	if counted == 0 {
+		t.Fatal("the rows were not counted")
+	}
+	if leftovers, _ := filepath.Glob(filepath.Join(f.dir, tmpPrefix+"*")); len(leftovers) > 0 {
+		t.Fatalf("the working directory was left behind: %v", leftovers)
 	}
 }
