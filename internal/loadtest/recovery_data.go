@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math/rand/v2"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -99,12 +100,28 @@ type counterRun struct {
 	acked              atomic.Int64
 	times              []time.Time
 	exit               string
+	killed             atomic.Bool
 }
 
 const (
 	counterPace     = 15 * time.Millisecond
 	writerCancelled = "cancelled"
+	writerKilled    = "server_killed"
 )
+
+var counterReplyCodes = map[string]bool{
+	"doc_exists": true, "doc_changed": true, "doc_deleted": true, "doc_path_taken": true, "card_changed": true,
+	"network": true, "timeout": true, "decode": true, "request": true, "canceled": true,
+}
+
+var httpStatusCode = regexp.MustCompile(`^http_[1-5][0-9][0-9]$`)
+
+func counterReplyCode(reply Reply) string {
+	if counterReplyCodes[reply.Code] || httpStatusCode.MatchString(reply.Code) {
+		return reply.Code
+	}
+	return "other"
+}
 
 const counterPath = "rpo/counter.md"
 
@@ -125,11 +142,14 @@ func (w *World) startCounter(ctx context.Context, space int64) (*counterRun, err
 	return c, nil
 }
 
-func writerExit(ctx context.Context, code string) string {
-	if ctx.Err() != nil {
+func (c *counterRun) failed(ctx context.Context, what string, reply Reply) string {
+	switch {
+	case ctx.Err() != nil:
 		return writerCancelled
+	case reply.Status == 0 && c.killed.Load():
+		return writerKilled
 	}
-	return code
+	return what + "_write_failed_" + counterReplyCode(reply)
 }
 
 func (w *World) writeCounter(ctx context.Context, c *counterRun) string {
@@ -141,7 +161,7 @@ func (w *World) writeCounter(ctx context.Context, c *counterRun) string {
 		}
 		body := map[string]string{"content": strconv.Itoa(n), "base_version": c.docVersion}
 		if reply := w.Admin.Do(ctx, "PUT", w.path("/spaces/", c.space, "/docs/", counterPath), body, &doc); !reply.OK() {
-			return writerExit(ctx, "document_write_failed")
+			return c.failed(ctx, "document", reply)
 		}
 		c.docVersion = doc.Doc.Version
 		var card struct {
@@ -149,7 +169,7 @@ func (w *World) writeCounter(ctx context.Context, c *counterRun) string {
 		}
 		path := w.path("/spaces/", c.space, "/boards/", c.board, "/cards/", c.card)
 		if reply := w.Admin.Do(ctx, "PATCH", path, map[string]any{"version": c.version, "body": strconv.Itoa(n)}, &card); !reply.OK() {
-			return writerExit(ctx, "card_write_failed")
+			return c.failed(ctx, "card", reply)
 		}
 		c.version = card.Version
 		c.times = append(c.times, time.Now())
@@ -206,6 +226,7 @@ func (r *recoveryRun) rpoAndRTO(ctx context.Context, w *World, srv *Server) (*RP
 	if err := sleepCtx(ctx, r.cfg.RPOTail); err != nil {
 		return rpo, nil, err
 	}
+	c.killed.Store(true)
 	srv.Kill()
 	killed := time.Now()
 	stopWriter()
