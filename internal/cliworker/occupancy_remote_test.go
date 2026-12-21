@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,6 +78,24 @@ func TestRemoteOccupancyIsAnErrorForAnythingButWholeCounts(t *testing.T) {
 		},
 		"a fraction": func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"running":1.5,"waiting":0,"max_turns":8,"max_per_user":3,"busiest_person":1}`))
+		},
+		"an empty object": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) },
+		"null":            func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`null`)) },
+		"a null field": func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"running":null,"waiting":0,"max_turns":8,"max_per_user":3,"busiest_person":1}`))
+		},
+		"a missing field": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":3}`)) },
+		"trailing garbage": func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"running":1,"waiting":0,"max_turns":8,"max_per_user":3,"busiest_person":1} x`))
+		},
+		"a second object": func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"running":1,"waiting":0,"max_turns":8,"max_per_user":3,"busiest_person":1}{}`))
+		},
+		"an exponent": func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"running":1e2,"waiting":0,"max_turns":8,"max_per_user":3,"busiest_person":1}`))
+		},
+		"an oversized body": func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"running":1,"waiting":0,"max_turns":8,"max_per_user":3,"busiest_person":1}` + strings.Repeat(" ", 4096)))
 		},
 		"a string": func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"running":"1","waiting":0,"max_turns":8,"max_per_user":3,"busiest_person":1}`))

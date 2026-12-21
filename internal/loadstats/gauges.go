@@ -3,6 +3,7 @@ package loadstats
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 )
 
@@ -134,14 +135,27 @@ func (s *Stats) Gauges(ctx context.Context) Gauges {
 	ctx, cancel := context.WithTimeout(ctx, gaugeTimeout)
 	defer cancel()
 	now := s.now()
-	return Gauges{
+	var cli *CLITurns
+	var browsers *Browsers
+	var workers sync.WaitGroup
+	workers.Add(2)
+	go func() {
+		defer workers.Done()
+		cli = read(ctx, "cli_turns", now, src.CLITurns)
+	}()
+	go func() {
+		defer workers.Done()
+		browsers = read(ctx, "browsers", now, src.Browsers)
+	}()
+	g := Gauges{
 		Queues:              read(ctx, "queues", now, src.Queues),
 		Turns:               read(ctx, "turns", now, src.Turns),
-		CLITurns:            read(ctx, "cli_turns", now, src.CLITurns),
 		Streams:             read(ctx, "streams", now, src.Streams),
 		ConversationStreams: read(ctx, "conversation_streams", now, src.ConversationStreams),
-		Browsers:            read(ctx, "browsers", now, src.Browsers),
 		Backup:              read(ctx, "backup", now, src.Backup),
 		Host:                read(ctx, "host", now, src.Host),
 	}
+	workers.Wait()
+	g.CLITurns, g.Browsers = cli, browsers
+	return g
 }

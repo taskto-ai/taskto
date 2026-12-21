@@ -1110,8 +1110,8 @@ turns, `max_turns`, `max_per_user` and `busiest_person`, the most turns one pers
 counts and nothing else, never an id, name or path. The route has no authentication of its own: like every
 route of the worker it is served only on the owner-only socket, so reaching it takes the server's identity.
 The browsers' side is `GET /browser/occupancy` (`running` and `max`). The server's clients
-(`Remote.Occupancy`, `browser.Remote.Occupancy`) wait one second, refuse a reply with another field, a
-negative count or a body that isn't JSON, and report any failure as unavailable (`null` on the load route),
+(`Remote.Occupancy`, `browser.Remote.Occupancy`) wait one second, read at most 1 KiB, refuse a reply with a field missing, null or added, a count that isn't a
+whole non-negative number, or anything after the object, and report any failure as unavailable (`null` on the load route),
 never as zero.
 
 ## Logins

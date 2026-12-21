@@ -210,3 +210,19 @@ func TestLoadGaugesOfAWorkerThatFailsAreNullAndNeverZero(t *testing.T) {
 		})
 	}
 }
+
+func TestAHungWorkerDelaysTheLoadGaugesByOneReadNotTwo(t *testing.T) {
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	hung := fakeWorkerSocket(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	load := loadstats.New(nil)
+	wireLoadSources(load, containerParts(t, hung))
+	start := time.Now()
+	g := load.Gauges(context.Background())
+	if g.CLITurns != nil || g.Browsers != nil {
+		t.Fatalf("a hung worker was reported as a figure: %+v %+v", g.CLITurns, g.Browsers)
+	}
+	if took := time.Since(start); took > 1500*time.Millisecond {
+		t.Fatalf("the two worker reads ran one after the other: %v", took)
+	}
+}

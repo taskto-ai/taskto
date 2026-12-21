@@ -8338,8 +8338,8 @@ sent anywhere, there is no listener of its own, and a restart resets every count
     `busiest_person`, the most turns one person has running. With `-cli-workers local` the server reads
     its own worker; with `-cli-workers container` it asks the worker process for the same five counts,
     `GET /occupancy` on the worker's socket (the owner-only socket is the route's authentication, as for
-    the worker's other routes; the reply is those counts and nothing else, and the server refuses a reply
-    with another field, a negative or fractional count or a non-JSON body), with a one second limit. It
+    the worker's other routes; the reply is those five counts and nothing else, and the server refuses a reply with a field missing, null or
+    added, a count that is negative, fractional or not a bare number, anything after the object, or a body over 1 KiB), with a one second limit. It
     is `null` when CLI workers are off, and in container mode when the worker doesn't answer in time,
     answers with an error or sends a reply that isn't five counts: a worker that can't be asked is
     unknown, never `0`. `browsers` (`running` agent browsers against `max`, the `-browser-max` cap) is

@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -37,11 +38,21 @@ func TestRemoteOccupancyReadsTheWorkersBrowsers(t *testing.T) {
 
 func TestRemoteOccupancyIsAnErrorForAnythingButWholeCounts(t *testing.T) {
 	for name, h := range map[string]http.HandlerFunc{
-		"an error status": func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusInternalServerError) },
-		"not json":        func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) },
-		"an extra field":  func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":1,"max":4,"user":7}`)) },
-		"a negative":      func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":-1,"max":4}`)) },
-		"a fraction":      func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":1,"max":4.5}`)) },
+		"an error status":  func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "no", http.StatusInternalServerError) },
+		"not json":         func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<html>")) },
+		"an extra field":   func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":1,"max":4,"user":7}`)) },
+		"a negative":       func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":-1,"max":4}`)) },
+		"an empty object":  func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{}`)) },
+		"null":             func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`null`)) },
+		"a null field":     func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":null,"max":4}`)) },
+		"a missing field":  func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":3}`)) },
+		"trailing garbage": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":1,"max":4} x`)) },
+		"a second object":  func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":1,"max":4}{}`)) },
+		"an exponent":      func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":1e2,"max":4}`)) },
+		"an oversized body": func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"running":1,"max":4}` + strings.Repeat(" ", 4096)))
+		},
+		"a fraction": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"running":1,"max":4.5}`)) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := fakeBrowserWorker(t, h)
