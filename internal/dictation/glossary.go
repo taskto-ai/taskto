@@ -85,6 +85,10 @@ func termOf(item string) string {
 	return item
 }
 
+func GlossaryTerms(ctx context.Context, c *access.Checker, docs Docs, userID, workspaceID int64) []string {
+	return glossary(ctx, c, docs, userID, workspaceID)
+}
+
 func glossary(ctx context.Context, c *access.Checker, docs Docs, userID, workspaceID int64) []string {
 	spaces, err := c.Readable(ctx, userID, workspaceID)
 	if err != nil {

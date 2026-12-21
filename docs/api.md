@@ -11919,6 +11919,6 @@ admin selected is by now applied. It makes the `create` spaces and boards and an
 the counts `created`, `applied_before`, `skipped` and `refused`, and `items` (`key`, `kind`, `state`: `created` or the plan's states, and `reason`).
 A skill or app item is refused with the reason `not_supported_yet`. A glossary is written to the space's `glossary.md` through the knowledge base
 after the transaction that made the spaces and boards, never over an existing file (the item is then `skipped_exists`) and subject to the upload
-secret scan and the storage quota; its item is `created`, `adopted` (a crashed apply's own write, found again and recorded without writing; see
-[starter packs](starter-packs.md#applying-the-glossary)), `skipped_exists`, or `refused` with a `reason` and the knowledge base's error `code`. One
-`starter_pack_applied` event is audited with the counts only.
+secret scan and the storage quota; its item is `created` (with `secret_findings`, each a `kind` and a `line`, when the scan is on `warn` and found something), `adopted` (a crashed apply's own write, found again and recorded without writing; see
+[starter packs](starter-packs.md#applying-the-glossary)), `skipped_exists`, or `refused` with a `reason` (`not_writable`, `quota`, `workspace_closing`, `write_refused` or, for a failure the server did not expect, `write_failed`) and the error `code` where there is one. The admin role and the workspace's state are read again right before the write. One
+`starter_pack_applied` event is audited with the counts only, and an apply that made nothing audits none; an unfinished application of a crashed apply is ended, and its event recorded, by the next apply of the workspace.

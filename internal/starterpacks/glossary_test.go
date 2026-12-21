@@ -370,17 +370,7 @@ func TestStarterGlossaryTermsReachDictation(t *testing.T) {
 	space := w.spaceOf("team")
 	w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'viewer')`, space.ID, w.bob)
 	termsOf := func(user int64) []string {
-		spaces, err := w.svc.access.Readable(context.Background(), user, w.ws)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var terms []string
-		for _, sp := range spaces {
-			if doc, err := s.Read(context.Background(), sp, GlossaryFile, ""); err == nil {
-				terms = append(terms, dictation.ParseGlossary(doc.Content)...)
-			}
-		}
-		return terms
+		return dictation.GlossaryTerms(context.Background(), w.svc.access, s, user, w.ws)
 	}
 	want := dictation.ParseGlossary([]byte(glossaryText(t, LocaleEN)))
 	if len(want) == 0 {

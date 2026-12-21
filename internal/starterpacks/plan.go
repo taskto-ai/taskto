@@ -45,6 +45,7 @@ const (
 	ReasonNeedsItem        Reason = "needs_item"
 	ReasonNotSupportedYet  Reason = "not_supported_yet"
 	ReasonWriteRefused     Reason = "write_refused"
+	ReasonWriteFailed      Reason = "write_failed"
 )
 
 type Item struct {

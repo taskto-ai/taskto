@@ -102,8 +102,13 @@ show as it was a moment before or after the rest. An apply decides again under t
 | `skipped_exists` | a workspace skill of the same name or a `glossary.md` exists; never overwritten (the one exception is a glossary a crashed apply wrote, which shows as `create` and is adopted, [below](#applying-the-glossary)) |
 | `refused` | selected, and an apply could not make it, with a `reason` |
 
+An apply's result adds two states: `created` (the apply made it) and `adopted` (a glossary a crashed apply wrote, found again and
+recorded without writing, [below](#applying-the-glossary)). An item of a result may also carry `code` (the error code behind a refusal)
+and, for a glossary written while the workspace's upload secret scan is on `warn`, `secret_findings` (the kind and line of each finding, never the matched text).
+
 A refusal's reason is `not_writable` (the admin cannot write the space the item goes in, or it is archived),
 `limit` (the workspace's skills are at their cap), `quota` (the glossary would go over the storage quota), `write_refused` (the knowledge base refused the glossary when it was written: the upload secret scan or a size limit, with the error `code`),
+`write_failed` (the write failed for a reason the server did not expect, such as a disk error or a storage figure it could not measure; the `code` says which when there is one, the apply still finishes and the admin can apply again),
 `workspace_closing` (the workspace has a deletion pending, so every item is refused),
 `template_missing` or `needs_item`. A board needs its space and an app its space and the pack's board for
 it, each selected or applied; the item lists them in `missing`. The reply is `starterpacks.Plan`
@@ -154,12 +159,15 @@ The apply therefore uses claim, write and adopt, and only the knowledge base eve
 
 1. **Claim.** The first transaction creates the spaces and boards and their ledger rows as above, but leaves the
    `starter_pack_applications` row `running` and commits it. That committed row is the claim; the glossary's own ledger row does not exist yet.
-2. **Write.** After the commit, for each selected glossary, the server checks again that the admin may write that shared space
-   (not archived, the space's generation unchanged, never a private space) and calls `knowledge.Store.Put` with an empty base,
+2. **Write.** After the commit, for each selected glossary, the server checks again, in a short read-only transaction, that the caller is
+   still an enabled admin of the workspace and that the workspace is not closing (otherwise the item is refused `not_writable` or
+   `workspace_closing`), and that the admin may write that shared space
+   (not archived, the space's generation unchanged, never a private space), and calls `knowledge.Store.Put` with an empty base,
    as the applying admin, with the fixed commit message `Add the starter glossary` (no free text). `Put` decides under the space's
    write lock and refuses a path that exists, so the pack never overwrites a glossary and never leaves a `glossary (2).md`; it also runs
    the workspace's upload secret scan and the storage quota. A refusal is reported as `refused` with the reason (`quota`,
-   `not_writable` or `write_refused`) and the error `code`; an existing file is `skipped_exists`.
+   `not_writable`, `write_refused` or `write_failed`) and the error `code` where there is one, and an error the server did not expect is reported
+   the same way and never fails the request, so the next step always runs; an existing file is `skipped_exists`.
 3. **Settle.** A second transaction inserts the glossary's ledger row (the space's id and generation), ends the claim by finishing
    the application row, and records the one `starter_pack_applied` event.
 
@@ -168,8 +176,13 @@ apply of the same pack and language, by any admin, **adopts** the file (the item
 second transaction records it) only when all three hold: such an unfinished application exists, no apply of this server process is still
 holding it (one server process uses a data directory, so a `running` row nobody holds is a crashed one), and the file is byte for byte the pack's text
 in that language. The preview shows that case as `create`. In every other case, a glossary that exists is left alone
-and reported `skipped_exists`, including a file that equals the pack's text with no unfinished application. The adopting apply also
-finishes the crashed application and records its event, with the counts of what it made. A crash before the write is
+and reported `skipped_exists`, including a file that equals the pack's text with no unfinished application.
+
+Every apply of a workspace that is not refused starts by ending the workspace's unfinished applications that no apply of this process holds,
+of any pack and language, in the transaction that claims or finishes it, and records each one's `starter_pack_applied` event with the
+counts of what it made (as the admin who applied it, or with no actor when that account has been purged). This holds when the retry selects
+other items, no glossary or nothing to create. Only an unfinished application of the same pack and language lets a glossary be adopted, so
+a glossary whose crashed application a different pack's apply ended first is reported `skipped_exists` and left alone. A crash before the write is
 healed the same way: the retry finds no file and writes it once.
 
 The glossary applies only to a shared space that the pack made or one already in the ledger, and that the admin may write. The preview

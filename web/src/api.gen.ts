@@ -3101,6 +3101,7 @@ export type StarterpacksItemResult = {
   state: string
   reason?: string
   code?: string
+  secret_findings?: SecretscanFinding[]
 }
 
 export type StoredRecord = {

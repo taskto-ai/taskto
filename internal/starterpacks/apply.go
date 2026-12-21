@@ -10,6 +10,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/boards"
+	"taskto.ai/taskto/internal/secretscan"
 )
 
 const timeFormat = "2006-01-02T15:04:05.000Z"
@@ -24,6 +25,8 @@ type ItemResult struct {
 	State  State       `json:"state"`
 	Reason Reason      `json:"reason,omitempty"`
 	Code   apierr.Code `json:"code,omitempty"`
+
+	SecretFindings []secretscan.Finding `json:"secret_findings,omitempty"`
 }
 
 type Result struct {
@@ -64,12 +67,18 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 			result.add(unsupported(it))
 		}
 		result.tally()
-		return result, nil
+		if err := s.endOrphans(ctx, tx, workspace, p.orphans); err != nil {
+			return Result{}, err
+		}
+		return result, tx.Commit()
 	}
 	started := s.now().UTC().Format(timeFormat)
 	var application int64
 	if err := tx.QueryRowContext(ctx, `INSERT INTO starter_pack_applications (workspace_id, pack_id, pack_version, locale, applied_by, state, started_at)
 		VALUES (?, ?, ?, ?, ?, 'running', ?) RETURNING id`, workspace, plan.PackID, plan.PackVersion, plan.Locale, caller, started).Scan(&application); err != nil {
+		return Result{}, err
+	}
+	if err := s.endOrphans(ctx, tx, workspace, p.orphans); err != nil {
 		return Result{}, err
 	}
 	var writes []glossaryWrite
@@ -120,18 +129,14 @@ func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, lo
 		}
 	}
 	for _, w := range writes {
-		out, err := s.writeGlossary(ctx, caller, workspace, w, p.orphans)
-		if err != nil {
-			return Result{}, err
-		}
-		result.Items[w.at] = out
+		result.Items[w.at] = s.writeGlossary(ctx, caller, workspace, w, p.adopt)
 		if s.afterWrite != nil {
 			if err := s.afterWrite(w.item); err != nil {
 				return Result{}, err
 			}
 		}
 	}
-	return result, s.settle(ctx, caller, workspace, application, writes, p.orphans, &result)
+	return result, s.settle(ctx, caller, workspace, application, writes, &result)
 }
 
 func (s *Service) finish(ctx context.Context, tx *sql.Tx, application, caller, workspace int64, result *Result) error {

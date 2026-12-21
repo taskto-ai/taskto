@@ -72,7 +72,8 @@ type preview struct {
 	byKey     map[string]*Item
 	writable  map[string]bool
 	skillsNow int
-	orphans   []int64
+	orphans   []orphan
+	adopt     bool
 }
 
 func (s *Service) Preview(ctx context.Context, caller, workspace int64, packID, locale string, selected []string) (Plan, error) {
@@ -138,9 +139,10 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, caller, workspace int64,
 	if p.ledger, err = loadLedger(ctx, tx, workspace, pack.ID); err != nil {
 		return Plan{}, nil, err
 	}
-	if p.orphans, err = s.orphans(ctx, tx, workspace, pack.ID, locale); err != nil {
+	if p.orphans, err = s.orphans(ctx, tx, workspace); err != nil {
 		return Plan{}, nil, err
 	}
+	p.adopt = adoptable(p.orphans, pack.ID, locale)
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM skills WHERE workspace_id = ? AND scope = 'workspace'`, workspace).Scan(&p.skillsNow); err != nil {
 		return Plan{}, nil, err
 	}
@@ -212,7 +214,7 @@ func (p *preview) taken(ctx context.Context, it *Item) (bool, State, error) {
 			return p.exists(ctx, StateNameInUse, `SELECT EXISTS (SELECT 1 FROM boards WHERE space_id = ? AND kind = 'team' AND name = ? COLLATE NOCASE)`, space.object, it.Name)
 		}
 		taken, err := p.hasGlossary(ctx, space)
-		if err != nil || !taken || len(p.orphans) == 0 {
+		if err != nil || !taken || !p.adopt {
 			return taken, StateSkippedExists, err
 		}
 		own, err := sameText(ctx, p.docs, glossarySpace(p.workspace, space), it.Body)

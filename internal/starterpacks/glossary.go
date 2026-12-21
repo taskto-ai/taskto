@@ -8,8 +8,10 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/suspension"
 )
 
 const (
@@ -37,26 +39,40 @@ func (s *Service) hold(application int64, on bool) {
 	delete(s.running, application)
 }
 
-func (s *Service) orphans(ctx context.Context, tx *sql.Tx, workspace int64, pack, locale string) ([]int64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM starter_pack_applications WHERE workspace_id = ? AND pack_id = ? AND locale = ? AND state = 'running' ORDER BY id`,
-		workspace, pack, locale)
+type orphan struct {
+	id     int64
+	pack   string
+	locale string
+}
+
+func (s *Service) orphans(ctx context.Context, tx *sql.Tx, workspace int64) ([]orphan, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, pack_id, locale FROM starter_pack_applications WHERE workspace_id = ? AND state = 'running' ORDER BY id`, workspace)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var ids []int64
+	var out []orphan
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var o orphan
+		if err := rows.Scan(&o.id, &o.pack, &o.locale); err != nil {
 			return nil, err
 		}
-		if !s.running[id] {
-			ids = append(ids, id)
+		if !s.running[o.id] {
+			out = append(out, o)
 		}
 	}
-	return ids, rows.Err()
+	return out, rows.Err()
+}
+
+func adoptable(orphans []orphan, pack, locale string) bool {
+	for _, o := range orphans {
+		if o.pack == pack && o.locale == locale {
+			return true
+		}
+	}
+	return false
 }
 
 func sameText(ctx context.Context, docs Docs, sp access.Space, body string) (bool, error) {
@@ -70,58 +86,88 @@ func sameText(ctx context.Context, docs Docs, sp access.Space, body string) (boo
 	return string(doc.Content) == body, nil
 }
 
-func (s *Service) writeGlossary(ctx context.Context, caller, workspace int64, w glossaryWrite, orphans []int64) (ItemResult, error) {
+func (s *Service) mayStillWrite(ctx context.Context, caller, workspace int64) (Reason, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback() }()
+	role, member, err := auth.MemberRole(ctx, tx, workspace, caller)
+	if err != nil {
+		return "", err
+	}
+	if !member || role != auth.RoleAdmin {
+		return ReasonNotWritable, nil
+	}
+	closing, err := suspension.Is(ctx, tx, workspace)
+	if err != nil {
+		return "", err
+	}
+	if closing {
+		return ReasonWorkspaceClosing, nil
+	}
+	return "", nil
+}
+
+func (s *Service) writeGlossary(ctx context.Context, caller, workspace int64, w glossaryWrite, adopt bool) ItemResult {
 	out := ItemResult{Key: w.item.Key, Kind: KindGlossary, State: StateRefused, Reason: ReasonNotWritable}
+	reason, err := s.mayStillWrite(ctx, caller, workspace)
+	if err != nil {
+		return refuse(out, err)
+	}
+	if reason != "" {
+		out.Reason = reason
+		return out
+	}
 	sp, err := s.access.Check(ctx, caller, w.space.object)
 	if errors.Is(err, access.ErrNotFound) {
-		return out, nil
+		return out
 	}
 	if err != nil {
-		return out, err
+		return refuse(out, err)
 	}
 	if sp.WorkspaceID != workspace || sp.Kind != access.Shared || sp.Generation != w.space.generation.Int64 || sp.ArchivedAt != nil || !sp.Access.Allows(access.Write) {
-		return out, nil
+		return out
 	}
 	var by knowledge.Author
 	if err := s.db.QueryRowContext(ctx, `SELECT name, email FROM users WHERE id = ?`, caller).Scan(&by.Name, &by.Email); err != nil {
-		return out, err
+		return refuse(out, err)
 	}
-	out.State, out.Reason = StateCreated, ""
-	_, err = s.docs.Put(ctx, sp, GlossaryFile, []byte(w.item.Body), "", by, GlossaryMessage)
+	res, err := s.docs.Put(ctx, sp, GlossaryFile, []byte(w.item.Body), "", by, GlossaryMessage)
 	switch {
 	case err == nil:
-		return out, nil
+		out.State, out.Reason, out.SecretFindings = StateCreated, "", res.SecretFindings
+		return out
 	case errors.Is(err, knowledge.ErrConflict):
 		same, err := sameText(ctx, s.docs, sp, w.item.Body)
 		if err != nil {
-			return out, err
+			return refuse(out, err)
 		}
-		out.State = StateSkippedExists
-		if same && len(orphans) > 0 {
+		out.State, out.Reason = StateSkippedExists, ""
+		if same && adopt {
 			out.State = StateAdopted
 		}
-		return out, nil
+		return out
 	}
-	return refused(out, err)
+	return refuse(out, err)
 }
 
-func refused(out ItemResult, err error) (ItemResult, error) {
-	if errors.Is(err, quota.ErrUnavailable) {
-		return out, err
-	}
+func refuse(out ItemResult, err error) ItemResult {
 	out.State = StateRefused
 	switch {
 	case errors.Is(err, quota.ErrExceeded):
 		out.Reason = ReasonQuota
+	case errors.Is(err, access.ErrSuspended):
+		out.Reason = ReasonWorkspaceClosing
 	case errors.Is(err, knowledge.ErrReadOnly), errors.Is(err, access.ErrNotFound):
 		out.Reason = ReasonNotWritable
 	case errors.Is(err, knowledge.ErrSecretFound), errors.Is(err, knowledge.ErrTooLarge), errors.Is(err, knowledge.ErrRepoFull), errors.Is(err, knowledge.ErrInvalid):
 		out.Reason = ReasonWriteRefused
 	default:
-		return out, err
+		out.Reason = ReasonWriteFailed
 	}
 	out.Code = refusalCode(err)
-	return out, nil
+	return out
 }
 
 func refusalCode(err error) apierr.Code {
@@ -129,6 +175,8 @@ func refusalCode(err error) apierr.Code {
 		return refusal.Code
 	}
 	switch {
+	case errors.Is(err, access.ErrDisabled):
+		return ""
 	case errors.Is(err, knowledge.ErrSecretFound):
 		return apierr.CodeUploadSecretFound
 	case errors.Is(err, knowledge.ErrTooLarge):
@@ -140,10 +188,10 @@ func refusalCode(err error) apierr.Code {
 	case errors.Is(err, access.ErrNotFound):
 		return apierr.CodeSpaceNotFound
 	}
-	return apierr.CodeBadRequest
+	return ""
 }
 
-func (s *Service) settle(ctx context.Context, caller, workspace, application int64, writes []glossaryWrite, orphans []int64, result *Result) error {
+func (s *Service) settle(ctx context.Context, caller, workspace, application int64, writes []glossaryWrite, result *Result) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -169,15 +217,19 @@ func (s *Service) settle(ctx context.Context, caller, workspace, application int
 			return err
 		}
 	}
-	for _, id := range orphans {
-		if err := s.endOrphan(ctx, tx, workspace, id); err != nil {
-			return err
-		}
-	}
 	if err := s.finish(ctx, tx, application, caller, workspace, result); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s *Service) endOrphans(ctx context.Context, tx *sql.Tx, workspace int64, orphans []orphan) error {
+	for _, o := range orphans {
+		if err := s.endOrphan(ctx, tx, workspace, o.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) endOrphan(ctx context.Context, tx *sql.Tx, workspace, id int64) error {
@@ -198,7 +250,7 @@ func (s *Service) endOrphan(ctx context.Context, tx *sql.Tx, workspace, id int64
 	if spaces+boards == 0 {
 		return nil
 	}
-	return audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: by.Int64, Action: audit.StarterPackApplied,
+	return audit.Record(audit.WithActor(ctx, by.Int64), tx, audit.Event{Workspace: workspace, Actor: by.Int64, Action: audit.StarterPackApplied,
 		TargetType: audit.TargetWorkspace, Target: workspace, Details: audit.Details{
 			"pack": pack, "pack_version": version, "locale": locale,
 			"created": spaces + boards, "applied_before": 0, "skipped": 0, "refused": 0,
