@@ -14,6 +14,7 @@ import (
 type StreamEvent struct {
 	Type string
 	At   time.Time
+	Data string
 }
 
 type Stream struct {
@@ -71,7 +72,7 @@ func (s *Stream) pump(resp *http.Response, on func(StreamEvent)) {
 			Type string `json:"type"`
 		}
 		if json.Unmarshal([]byte(data), &event) == nil {
-			on(StreamEvent{Type: event.Type, At: time.Now()})
+			on(StreamEvent{Type: event.Type, At: time.Now(), Data: data})
 		}
 	}
 }

@@ -11912,3 +11912,9 @@ has a `glossary.md` (`skipped_exists`, and a glossary's `applied` or `removed`) 
 moment and is not part of its snapshot. Its errors are `starter_pack_not_found` (`404`) for an id the server doesn't bundle,
 `starter_pack_locale` (`400`) for a language other than `en` and `pt-BR`, and `starter_pack_item` (`400`) for a selected key that is not an
 item of the pack.
+
+The reply also carries `digest`, a SHA-256 of the plan. Applying, which is a Go API (`starterpacks.Service.Apply`) with no route yet, takes
+the digest the admin saw and refuses a plan that changed since with `starter_pack_changed` (`409`, nothing written), except when every item the
+admin selected is by now applied. It makes the `create` spaces and boards and answers `StarterPackResult`: `pack_id`, `pack_version`, `locale`,
+the counts `created`, `applied_before`, `skipped` and `refused`, and `items` (`key`, `kind`, `state`: `created` or the plan's states, and `reason`).
+A glossary, skill or app item is refused with the reason `not_supported_yet`. One `starter_pack_applied` event is audited with the counts only.

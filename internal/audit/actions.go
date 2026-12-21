@@ -221,6 +221,8 @@ const (
 	AgentActivityViewed     = "agent_activity_viewed"
 
 	AgentToolApprovalAnswered = "agent_tool_approval_answered"
+
+	StarterPackApplied = "starter_pack_applied"
 )
 
 const (

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +38,31 @@ type Config struct {
 	Commit               string
 	AgentEntry           string
 	Chat                 ChatConfig
+	WebhookEvents        int
+	WebhookInterval      time.Duration
+	WebhookSendTimeout   time.Duration
+}
+
+const loopbackPublicURL = "-public-url=http://127.0.0.1"
+
+func setsPublicURL(flag string) bool {
+	name, _, _ := strings.Cut(strings.TrimLeft(flag, "-"), "=")
+	return name == "public-url"
+}
+
+func (c Config) serverFlags() []string {
+	if c.WebhookEvents == 0 || slices.ContainsFunc(c.ServerFlags, setsPublicURL) {
+		return c.ServerFlags
+	}
+	return append([]string{loopbackPublicURL}, c.ServerFlags...)
+}
+
+func (c Config) webhookBacklog() WebhookBacklog {
+	interval := c.WebhookInterval
+	if interval == 0 {
+		interval = defaultHookInterval
+	}
+	return WebhookBacklog{Events: c.WebhookEvents, Interval: interval, SendTimeout: c.WebhookSendTimeout, Seed: c.Seed}
 }
 
 type DataCounts struct {
@@ -48,6 +74,7 @@ type DataCounts struct {
 type ServerResult struct {
 	Started      bool             `json:"started"`
 	StartFailure string           `json:"start_failure,omitempty"`
+	AgentRuntime bool             `json:"agent_runtime"`
 	RSSPeakKiB   int64            `json:"rss_peak_kib"`
 	Counters     map[string]int64 `json:"counters"`
 }
@@ -113,7 +140,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	)
 	if cfg.URL == "" {
 		var err error
-		if server, err = StartServer(ctx, cfg.Bin, cfg.withChatFlags(cfg.ServerFlags)); err != nil {
+		if server, err = StartServer(ctx, cfg.Bin, cfg.withChatFlags(cfg.serverFlags())); err != nil {
 			var failed *StartError
 			if errors.As(err, &failed) {
 				results.Server.StartFailure = failed.Reason
@@ -126,6 +153,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 		defer server.Stop()
 		base, probe = server.Base, server.DataDir()
 		results.Server.Started = true
+		results.Server.AgentRuntime = cfg.Chat.Enabled
 		fmt.Fprintf(log, "started a server on %s\n", base)
 	}
 	admin, err := NewClient(base, cfg.URL != "")
@@ -144,7 +172,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	}
 	settings := []string(nil)
 	if server != nil {
-		settings = serverSettings(cfg.withChatFlags(cfg.ServerFlags))
+		settings = serverSettings(cfg.withChatFlags(cfg.serverFlags()))
 	}
 	results.Hardware = ReadHardware(probe, version, cfg.Commit, settings)
 	results.Hardware.HardwareOf = hardwareOfServer
@@ -176,6 +204,13 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	go func() { defer wg.Done(); world.Probe.Run(runCtx) }()
 	go func() { defer wg.Done(); results.Server.RSSPeakKiB = samplePeakRSS(runCtx, server) }()
 	results.Scenarios = append(results.Scenarios, RunDocuments(ctx, world, cfg.Clients, cfg.Duration, cfg.WriteRatio, cfg.Seed))
+	var backlog *EventsResult
+	if cfg.WebhookEvents > 0 && ctx.Err() == nil {
+		fmt.Fprintf(log, "webhook backlog: %d events through one integration at the route's limits\n", cfg.WebhookEvents)
+		scenario := RunWebhookBacklog(ctx, admin, workspace, cfg.webhookBacklog())
+		backlog = scenario.Events
+		results.Scenarios = append(results.Scenarios, scenario)
+	}
 	var chat *ChatResult
 	if cfg.Chat.Enabled && ctx.Err() == nil {
 		fmt.Fprintf(log, "chat: %v conversations at once, then streams and restarts\n", cfg.Chat.Levels)
@@ -198,7 +233,7 @@ func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
 	if err := ctx.Err(); err != nil {
 		return results, err
 	}
-	return results, chat.Err()
+	return results, errors.Join(backlog.Err(), chat.Err())
 }
 
 func authenticate(ctx context.Context, cfg Config, server *Server, admin *Client) (int64, error) {

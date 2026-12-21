@@ -1,0 +1,166 @@
+package starterpacks
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"net/http"
+
+	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/boards"
+)
+
+const timeFormat = "2006-01-02T15:04:05.000Z"
+
+type Boards interface {
+	CreateBoardTx(ctx context.Context, tx *sql.Tx, a boards.Actor, spaceID int64, name string) (boards.Board, error)
+}
+
+type ItemResult struct {
+	Key    string `json:"key"`
+	Kind   Kind   `json:"kind"`
+	State  State  `json:"state"`
+	Reason Reason `json:"reason,omitempty"`
+}
+
+type Result struct {
+	PackID        string       `json:"pack_id"`
+	PackVersion   int          `json:"pack_version"`
+	Locale        string       `json:"locale"`
+	Created       int          `json:"created"`
+	AppliedBefore int          `json:"applied_before"`
+	Skipped       int          `json:"skipped"`
+	Refused       int          `json:"refused"`
+	Items         []ItemResult `json:"items" apitypes:"nonnull"`
+}
+
+func supportedNow(k Kind) bool { return k == KindSpace || k == KindBoard }
+
+func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, locale string, selected []string, digest string) (Result, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Result{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	plan, p, err := s.plan(ctx, tx, caller, workspace, packID, locale, selected)
+	if err != nil {
+		return Result{}, err
+	}
+	if plan.Digest != digest && !settled(plan, selected) {
+		return Result{}, apierr.New(http.StatusConflict, apierr.CodeStarterPackChanged, "the pack's plan changed since it was previewed")
+	}
+	result := Result{PackID: plan.PackID, PackVersion: plan.PackVersion, Locale: plan.Locale, Items: make([]ItemResult, 0, len(plan.Items))}
+	making := 0
+	for _, it := range plan.Items {
+		if it.State == StateCreate && supportedNow(it.Kind) {
+			making++
+		}
+	}
+	if making == 0 {
+		for _, it := range plan.Items {
+			result.add(it.Key, it.Kind, unsupported(it))
+		}
+		return result, nil
+	}
+	started := s.now().UTC().Format(timeFormat)
+	var application int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO starter_pack_applications (workspace_id, pack_id, pack_version, locale, applied_by, state, started_at)
+		VALUES (?, ?, ?, ?, ?, 'running', ?) RETURNING id`, workspace, plan.PackID, plan.PackVersion, plan.Locale, caller, started).Scan(&application); err != nil {
+		return Result{}, err
+	}
+	var made [2]int
+	for _, it := range plan.Items {
+		if it.State != StateCreate || !supportedNow(it.Kind) {
+			result.add(it.Key, it.Kind, unsupported(it))
+			continue
+		}
+		entry, err := p.create(ctx, it, caller)
+		if err != nil {
+			return Result{}, err
+		}
+		if s.afterObject != nil {
+			if err := s.afterObject(it); err != nil {
+				return Result{}, err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO starter_pack_items (workspace_id, pack_id, item_key, kind, object_id, object_generation, application_id, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, workspace, plan.PackID, it.Key, string(it.Kind), entry.object, entry.generation, application, s.now().UTC().Format(timeFormat)); err != nil {
+			return Result{}, err
+		}
+		p.ledger[it.Key] = entry
+		if it.Kind == KindSpace {
+			made[0]++
+		} else {
+			made[1]++
+		}
+		it.State = StateCreated
+		result.add(it.Key, it.Kind, it)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE starter_pack_applications SET state = 'finished', finished_at = ?, spaces = ?, boards = ? WHERE id = ?`,
+		s.now().UTC().Format(timeFormat), made[0], made[1], application); err != nil {
+		return Result{}, err
+	}
+	err = audit.Record(ctx, tx, audit.Event{Workspace: workspace, Actor: caller, Action: audit.StarterPackApplied,
+		TargetType: audit.TargetWorkspace, Target: workspace, Details: audit.Details{
+			"pack": result.PackID, "pack_version": result.PackVersion, "locale": result.Locale,
+			"created": result.Created, "applied_before": result.AppliedBefore, "skipped": result.Skipped, "refused": result.Refused,
+		}})
+	if err != nil {
+		return Result{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Result{}, err
+	}
+	return result, nil
+}
+
+func settled(plan Plan, selected []string) bool {
+	chosen := map[string]bool{}
+	for _, k := range selected {
+		chosen[k] = true
+	}
+	for _, it := range plan.Items {
+		if it.State == StateCreate {
+			return false
+		}
+		if chosen[it.Key] && it.State != StateApplied && it.State != StateRemoved {
+			return false
+		}
+	}
+	return true
+}
+
+func unsupported(it Item) Item {
+	if it.State == StateCreate && !supportedNow(it.Kind) {
+		it.State, it.Reason = StateRefused, ReasonNotSupportedYet
+	}
+	return it
+}
+
+func (r *Result) add(key string, kind Kind, it Item) {
+	r.Items = append(r.Items, ItemResult{Key: key, Kind: kind, State: it.State, Reason: it.Reason})
+	switch it.State {
+	case StateCreated:
+		r.Created++
+	case StateApplied, StateRemoved:
+		r.AppliedBefore++
+	case StateRefused:
+		r.Refused++
+	default:
+		r.Skipped++
+	}
+}
+
+func (p *preview) create(ctx context.Context, it Item, caller int64) (ledgerEntry, error) {
+	if it.Kind == KindSpace {
+		id, generation, err := p.access.CreateSharedTx(ctx, p.tx, p.workspace, caller, it.Name)
+		return ledgerEntry{kind: KindSpace, object: id, generation: sql.NullInt64{Int64: generation, Valid: true}}, err
+	}
+	parent, ok := p.ledger[it.Parent]
+	if !ok || parent.kind != KindSpace {
+		return ledgerEntry{}, errors.New("a board's space is not in the ledger")
+	}
+	b, err := p.boards.CreateBoardTx(ctx, p.tx, boards.Actor{UserID: caller}, parent.object, it.Name)
+	return ledgerEntry{kind: KindBoard, object: b.ID, generation: parent.generation}, err
+}
