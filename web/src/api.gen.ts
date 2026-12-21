@@ -2020,11 +2020,37 @@ export type LoadReport = {
   classes: LoadstatsClasses
   routes: LoadstatsRoute[]
   sqlite: LoadstatsSQLite
+  gauges: LoadstatsGauges
+}
+
+export type LoadstatsBackup = {
+  health: string
+  interval_seconds: number | null
+  retry_window_seconds: number | null
+  last_success_age_seconds: number | null
+  due_in_seconds: number | null
+  last_duration_seconds: number | null
+  last_bytes: number | null
+  last_added_bytes: number | null
+  worst_case_loss_seconds: number | null
+}
+
+export type LoadstatsBrowsers = {
+  running: number
+  max: number
 }
 
 export type LoadstatsBucket = {
   up_to_millis: number | null
   count: number
+}
+
+export type LoadstatsCLITurns = {
+  running: number
+  waiting: number
+  max_turns: number
+  max_turns_per_person: number
+  busiest_person: number
 }
 
 export type LoadstatsClasses = {
@@ -2033,6 +2059,52 @@ export type LoadstatsClasses = {
   redirect: number
   client_error: number
   server_error: number
+}
+
+export type LoadstatsGauges = {
+  queues: LoadstatsQueues | null
+  turns: LoadstatsTurns | null
+  cli_turns: LoadstatsCLITurns | null
+  streams: LoadstatsStreams | null
+  browsers: LoadstatsBrowsers | null
+  backup: LoadstatsBackup | null
+  host: LoadstatsHost | null
+}
+
+export type LoadstatsHost = {
+  samples: LoadstatsHostSample[]
+}
+
+export type LoadstatsHostSample = {
+  at: string
+  cpu_percent: number | null
+  mem_used_bytes: number
+  mem_total_bytes: number
+  load1: number
+}
+
+export type LoadstatsJobQueue = {
+  kind: string
+  pending: number
+  running: number
+  overdue: number
+  oldest_due_seconds: number
+}
+
+export type LoadstatsQueue = {
+  pending: number
+  running: number
+  overdue: number
+  oldest_due_seconds: number
+  truncated: boolean
+}
+
+export type LoadstatsQueues = {
+  jobs: LoadstatsJobQueue[]
+  jobs_truncated: boolean
+  app_effects: LoadstatsQueue
+  integration_events: LoadstatsQueue
+  integration_messages: LoadstatsQueue
 }
 
 export type LoadstatsRoute = {
@@ -2045,6 +2117,18 @@ export type LoadstatsRoute = {
 
 export type LoadstatsSQLite = {
   busy_returns: number
+}
+
+export type LoadstatsStreams = {
+  open: number
+  topics: number
+  refused: number
+  max_per_person: number
+}
+
+export type LoadstatsTurns = {
+  running: number
+  queued: number
 }
 
 export type LocalmodelInfo = {

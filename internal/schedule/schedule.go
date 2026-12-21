@@ -210,6 +210,17 @@ func (s *Service) RegisterReserved(kind Kind, h Handler) error {
 	return nil
 }
 
+func (s *Service) Kinds() []Kind {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]Kind, 0, len(s.handlers))
+	for k := range s.handlers {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
 func (s *Service) isServer(kind Kind) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
