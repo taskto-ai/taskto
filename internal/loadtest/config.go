@@ -1,0 +1,70 @@
+package loadtest
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+)
+
+var (
+	commitPattern   = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+	flagNamePattern = regexp.MustCompile(`^-[a-z][a-z0-9-]{0,63}$`)
+	ownedFlags      = map[string]bool{"-addr": true, "-data-dir": true, "-insecure-cookies": true}
+)
+
+func ServerFlagNames(flags []string) ([]string, error) {
+	names := []string{}
+	for _, flag := range flags {
+		trimmed := strings.TrimLeft(flag, "-")
+		if dashes := len(flag) - len(trimmed); dashes < 1 || dashes > 2 {
+			return nil, errors.New("-server-flag: each entry is -name or -name=value")
+		}
+		name, _, _ := strings.Cut(trimmed, "=")
+		name = "-" + name
+		if !flagNamePattern.MatchString(name) {
+			return nil, errors.New("-server-flag: each entry is -name or -name=value")
+		}
+		if ownedFlags[name] {
+			return nil, fmt.Errorf("-server-flag: %s is set by the tool", name)
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+func (c Config) Validate() error {
+	if c.Commit != "" && !commitPattern.MatchString(c.Commit) {
+		return errors.New("-commit: a lowercase hexadecimal commit id of 7 to 64 digits")
+	}
+	if _, err := ServerFlagNames(c.ServerFlags); err != nil {
+		return err
+	}
+	if c.URL == "" {
+		if c.CredentialsFile != "" || c.Workspace != 0 || c.AllowSyntheticWrites || c.ConfirmTarget != "" {
+			return errors.New("-credentials-file, -workspace, -allow-synthetic-writes and -confirm-target are only for -url")
+		}
+		return nil
+	}
+	if len(c.ServerFlags) > 0 {
+		return errors.New("-server-flag is only for a server the tool starts")
+	}
+	if c.CredentialsFile == "" {
+		return errors.New("-url needs -credentials-file")
+	}
+	if c.Workspace <= 0 {
+		return errors.New("-url needs -workspace, the id of the workspace to fill")
+	}
+	if !c.AllowSyntheticWrites {
+		return errors.New("-url needs -allow-synthetic-writes: the run creates users, spaces and documents on that server")
+	}
+	u, err := url.Parse(c.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return errors.New("-url: an http or https URL")
+	}
+	if !isLoopback(u.Hostname()) && c.ConfirmTarget != u.Host {
+		return fmt.Errorf("-url is not on loopback: -confirm-target must be the URL's host and port, %s", u.Host)
+	}
+	return nil
+}

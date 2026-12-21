@@ -8,13 +8,14 @@ import (
 	"time"
 )
 
-func TestTheServerDoesNotLinkTheTestProvider(t *testing.T) {
+func TestTheServerDoesNotLinkTheTestProviderOrTheLoadHarness(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go tool isn't installed")
 	}
 	for _, fake := range []string{
 		"taskto.ai/taskto/internal/integrations/testprovider",
 		"taskto.ai/taskto/internal/directory/testgoogle",
+		"taskto.ai/taskto/internal/loadtest",
 	} {
 		t.Run(fake[strings.LastIndex(fake, "/")+1:], func(t *testing.T) { checkNotLinked(t, fake) })
 	}

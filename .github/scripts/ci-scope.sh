@@ -94,6 +94,10 @@ while IFS= read -r path; do
     .golangci.yml)
       golint=true
       ;;
+    internal/loadtest/* | cmd/taskto-load/*)
+      go=true
+      golint=true
+      ;;
     internal/apierr/codes.go | internal/auth/locale.go | internal/audit/schema.go | internal/serversettings/registry.go | internal/apps/data_sources.go | internal/apps/templates/* | internal/agenttools/tools.json | internal/mail/locales/*)
       server
       web=true
