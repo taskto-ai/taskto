@@ -409,7 +409,8 @@ func TestRunAgainstTheRealServer(t *testing.T) {
 	if len(results.Scenarios) != 2 || results.Scenarios[1].Name != "webhook_events" {
 		t.Fatalf("scenarios: %+v", results.Scenarios)
 	}
-	if events := results.Scenarios[1].Events; !events.ExactlyOnce || events.Stored != 250 || events.Accepted != 250 {
+	if events := results.Scenarios[1].Events; !events.ExactlyOnce || events.Stored != 250 || events.Accepted != 250 || events.NotAccepted != 0 ||
+		events.Failed != 0 || events.States["ignored"] != 250 || len(events.States) != 1 || !events.IntegrationGone {
 		t.Fatalf("webhook backlog: %+v", events)
 	}
 	if results.Isolation.Attempts == 0 || results.Isolation.Denied == 0 || results.Isolation.Violations != 0 || results.Isolation.Unexpected != 0 {

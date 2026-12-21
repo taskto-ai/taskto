@@ -38,12 +38,18 @@ type Config struct {
 	Commit               string
 	WebhookEvents        int
 	WebhookInterval      time.Duration
+	WebhookSendTimeout   time.Duration
 }
 
 const loopbackPublicURL = "-public-url=http://127.0.0.1"
 
+func setsPublicURL(flag string) bool {
+	name, _, _ := strings.Cut(strings.TrimLeft(flag, "-"), "=")
+	return name == "public-url"
+}
+
 func (c Config) serverFlags() []string {
-	if c.WebhookEvents == 0 || slices.ContainsFunc(c.ServerFlags, func(f string) bool { return strings.HasPrefix(strings.TrimLeft(f, "-"), "public-url") }) {
+	if c.WebhookEvents == 0 || slices.ContainsFunc(c.ServerFlags, setsPublicURL) {
 		return c.ServerFlags
 	}
 	return append([]string{loopbackPublicURL}, c.ServerFlags...)
@@ -54,7 +60,7 @@ func (c Config) webhookBacklog() WebhookBacklog {
 	if interval == 0 {
 		interval = defaultHookInterval
 	}
-	return WebhookBacklog{Events: c.WebhookEvents, Interval: interval, Seed: c.Seed}
+	return WebhookBacklog{Events: c.WebhookEvents, Interval: interval, SendTimeout: c.WebhookSendTimeout, Seed: c.Seed}
 }
 
 type DataCounts struct {

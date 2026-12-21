@@ -55,6 +55,7 @@ func run(args []string) error {
 	out := fs.String("out", "", "results file (default: bin/load/results-<profile>.json)")
 	commit := fs.String("commit", "", "the commit the server was built from, lowercase hexadecimal, for the results (default: this tool's own)")
 	webhookEvents := fs.Int("webhook-events", 0, "webhook backlog scenario: signed events sent through one integration at the route's real limits (10000 is the scenario, 100000 a long manual run; 0 leaves it out)")
+	webhookSendTimeout := fs.Duration("webhook-send-timeout", 0, "webhook backlog scenario: the longest the sending may take before the run fails with send_timed_out (default: twice the paced time plus 5 minutes)")
 	var serverFlags listFlag
 	fs.Var(&serverFlags, "server-flag", "an extra flag for the server it starts, such as -search-vector-cache=64; repeatable; only its name is recorded in the results")
 	if err := fs.Parse(args); err != nil {
@@ -72,7 +73,7 @@ func run(args []string) error {
 		Profile: p, Seed: *seed, URL: *url, CredentialsFile: *credentials, Workspace: *workspace,
 		AllowSyntheticWrites: *allowWrites, ConfirmTarget: *confirm, Bin: *bin, ServerFlags: serverFlags,
 		Clients: levels, Duration: *duration, WriteRatio: *ratio, ReadyTimeout: *ready, Out: *out, Commit: *commit,
-		WebhookEvents: *webhookEvents,
+		WebhookEvents: *webhookEvents, WebhookSendTimeout: *webhookSendTimeout,
 	}
 	if err := cfg.Validate(); err != nil {
 		return err

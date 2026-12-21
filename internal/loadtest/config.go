@@ -44,6 +44,9 @@ func (c Config) Validate() error {
 	if c.WebhookEvents < 0 || c.WebhookEvents > maxEventsRequest {
 		return fmt.Errorf("-webhook-events: from 0 to %d", maxEventsRequest)
 	}
+	if c.WebhookSendTimeout < 0 {
+		return errors.New("-webhook-send-timeout: zero for the default, or a positive duration")
+	}
 	if c.URL == "" {
 		if c.CredentialsFile != "" || c.Workspace != 0 || c.AllowSyntheticWrites || c.ConfirmTarget != "" {
 			return errors.New("-credentials-file, -workspace, -allow-synthetic-writes and -confirm-target are only for -url")
