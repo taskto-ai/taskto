@@ -1304,9 +1304,12 @@ taskto-update --to vX.Y.Z`. What the updater leaves to a person, and what to do 
 ## Step 17: the restore drill
 
 A backup is known good only once it has been restored. This takes the latest snapshot out
-of the repository into a scratch volume, starts a server on it with no network, checks it
-holds the owner's account, and removes it all. It needs free disk for one more copy of the
-data. Do it again every few months, and after any change to the backup host.
+of the repository into a scratch volume, checks the restored data with `taskto restore -verify`
+(every database's integrity and foreign keys, its row counts against the ones the backup
+recorded, a sample of spaces' repositories and large files, the search index, and that the
+sealed secrets open with the restored `server.key`, each step timed), starts a server on it
+with no network, checks it holds the owner's account, and removes it all, also when a step
+fails. It needs free disk for one more copy of the data. Do it again every few months, and after any change to the backup host.
 
 **Run**:
 
@@ -1319,13 +1322,19 @@ cd /srv/taskto
 fail() { echo "FAIL: $*"; exit 1; }
 drill=taskto-restore-drill
 image="$TASKTO_REGISTRY/taskto:$TASKTO_VERSION"
-cleanup() { docker rm -f "$drill" >/dev/null 2>&1 || true; docker volume rm "$drill" >/dev/null 2>&1 || true; }
+report=
+cleanup() { docker rm -f "$drill" >/dev/null 2>&1 || true; docker volume rm "$drill" >/dev/null 2>&1 || true; [ -z "$report" ] || rm -f "$report"; }
 cleanup
 trap cleanup EXIT
+report=$(mktemp)
 snap=$(docker compose run --rm -T backup snapshots --latest 1 --json </dev/null | jq -r '.[-1] | "\(.short_id) of \(.time)"')
 # From the repository straight into the scratch volume: the archive never lands on disk.
+# -verify prints a line per step and one JSON report on standard error, and exits non-zero
+# when a check fails: the lines are shown here, and the whole report as well on a failure.
 docker compose run --rm -T backup dump latest /taskto.tar </dev/null \
-  | docker run --rm -i --network none -v "$drill":/data "$image" restore -
+  | docker run --rm -i --network none -v "$drill":/data "$image" restore -verify -require-sealed - 2>"$report" \
+  || { cat "$report"; fail "the restore or its verification failed"; }
+grep '^taskto restore: verify' "$report"
 # A server on it, cut off from everything: no network, no agent runtime.
 docker run -d --name "$drill" --network none -e TASKTO_AGENT=false -v "$drill":/data "$image" >/dev/null
 timeout 180 bash -c "until [ \"\$(docker inspect -f '{{.State.Health.Status}}' $drill)\" = healthy ]; do sleep 3; done" \
@@ -1333,7 +1342,7 @@ timeout 180 bash -c "until [ \"\$(docker inspect -f '{{.State.Health.Status}}' $
 ask() { docker exec "$drill" /nodejs/bin/node -e "fetch('http://127.0.0.1:8080$1').then(r => r.text()).then(console.log, () => process.exit(1))"; }
 ask /healthz
 [ "$(ask /api/setup | jq -r .needed)" = false ] || fail "the restored server has no owner: the snapshot is empty"
-echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) restored snapshot $snap into a server that started" > /etc/taskto/restore-drill
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) restored and verified snapshot $snap into a server that started" > /etc/taskto/restore-drill
 cat /etc/taskto/restore-drill
 EOF
 ```
@@ -1484,7 +1493,7 @@ the one that failed (a failed release isn't tried again by itself, but a newer o
    docker compose down
    docker run --rm </dev/null --mount "$DATA" -v "$KEPT":/to alpine cp -a /data/. /to/
    docker run --rm </dev/null --mount "$DATA" alpine find /data -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-   docker compose run --rm --no-deps -T taskto restore - < "$BACKUP"
+   docker compose run --rm --no-deps -T taskto restore -verify - < "$BACKUP"
    EOF
    ```
 

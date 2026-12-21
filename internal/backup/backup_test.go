@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -782,5 +783,73 @@ func TestRestoreReadsABackupFromBeforeSCIMAndDirectorySync(t *testing.T) {
 	dst := filepath.Join(t.TempDir(), "restored")
 	if _, err := Restore(context.Background(), archive, dst); err != nil {
 		t.Fatalf("Restore: %v", err)
+	}
+}
+
+func trailerOf(t *testing.T, archive []byte) []byte {
+	t.Helper()
+	tr := tar.NewReader(bytes.NewReader(archive))
+	for {
+		hdr, err := tr.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hdr.Name == endName {
+			raw, err := io.ReadAll(tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+	}
+}
+
+func TestTheTrailerCarriesTheRowCountsOfEveryDatabase(t *testing.T) {
+	f := newFixture(t)
+	archive, res := backupWith(t, f.dir, Options{Uncompressed: true})
+	raw := trailerOf(t, archive.Bytes())
+	var trailer end
+	if err := json.Unmarshal(raw, &trailer); err != nil {
+		t.Fatal(err)
+	}
+	if got := trailer.Tables[db.FileName]["users"]; got != 1 {
+		t.Fatalf("users counted as %d in %s", got, raw)
+	}
+	for _, name := range res.Databases {
+		if _, ok := trailer.Tables[name]; !ok {
+			t.Fatalf("no row counts for %s in %s", name, raw)
+		}
+	}
+	var older struct {
+		Entries int `json:"entries"`
+	}
+	if err := json.Unmarshal(raw, &older); err != nil || older.Entries != trailer.Entries {
+		t.Fatalf("a reader that only knows the entry count reads %+v, %v", older, err)
+	}
+	if _, err := Restore(context.Background(), bytes.NewReader(archive.Bytes()), filepath.Join(t.TempDir(), "restored")); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+}
+
+func TestABackupFailsWhenTheRowsOfADatabaseCannotBeCounted(t *testing.T) {
+	f := newFixture(t)
+	failing := errors.New("count failed")
+	counted := 0
+	previous := countDatabaseRows
+	countDatabaseRows = func(ctx context.Context, p string) (map[string]int64, error) {
+		counted++
+		return nil, failing
+	}
+	t.Cleanup(func() { countDatabaseRows = previous })
+	var buf bytes.Buffer
+	_, err := Create(context.Background(), f.dir, "v-test", &buf, Options{Uncompressed: true})
+	if !errors.Is(err, failing) {
+		t.Fatalf("Create = %v, want the counting error", err)
+	}
+	if counted == 0 {
+		t.Fatal("the rows were not counted")
+	}
+	if leftovers, _ := filepath.Glob(filepath.Join(f.dir, tmpPrefix+"*")); len(leftovers) > 0 {
+		t.Fatalf("the working directory was left behind: %v", leftovers)
 	}
 }

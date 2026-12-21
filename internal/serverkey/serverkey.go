@@ -39,6 +39,14 @@ func Load(dataDir string) (*Key, error) {
 	return newKey(raw)
 }
 
+func LoadExisting(dataDir string) (*Key, error) {
+	raw, err := read(filepath.Join(dataDir, FileName))
+	if err != nil {
+		return nil, err
+	}
+	return newKey(raw)
+}
+
 func newKey(raw []byte) (*Key, error) {
 	block, err := aes.NewCipher(raw)
 	if err != nil {
@@ -128,4 +136,17 @@ func (k *Key) Open(sealed, ad []byte) ([]byte, error) {
 		return nil, ErrOpen
 	}
 	return plain, nil
+}
+
+type Probe struct {
+	Found  bool
+	Opened bool
+}
+
+func (k *Key) Try(sealed, ad []byte) Probe {
+	if k == nil {
+		return Probe{Found: true}
+	}
+	_, err := k.Open(sealed, ad)
+	return Probe{Found: true, Opened: err == nil}
 }
