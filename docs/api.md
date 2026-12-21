@@ -8254,7 +8254,25 @@ sent anywhere, there is no listener of its own, and a restart resets every count
       ]
     }
   ],
-  "sqlite": {"busy_returns": 0}
+  "sqlite": {"busy_returns": 0},
+  "gauges": {
+    "queues": {
+      "jobs": [{"kind": "card.due-reminder", "pending": 12, "running": 0, "overdue": 0, "oldest_due_seconds": 0}],
+      "jobs_truncated": false,
+      "app_effects": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0},
+      "integration_events": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0},
+      "integration_messages": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0}
+    },
+    "turns": {"running": 2, "queued": 0},
+    "cli_turns": {"running": 1, "waiting": 0, "max_turns": 8, "max_turns_per_person": 3, "busiest_person": 1},
+    "streams": {"open": 9, "topics": 4, "refused": 0, "max_per_person": 16},
+    "browsers": {"running": 1, "max": 4},
+    "backup": {"health": "ok", "interval_seconds": 86400, "retry_window_seconds": 7200,
+      "last_success_age_seconds": 21600, "due_in_seconds": 68400, "last_duration_seconds": 90.5,
+      "last_bytes": 5242880, "last_added_bytes": 1048576, "worst_case_loss_seconds": 90090},
+    "host": {"samples": [{"at": "2026-12-20T09:29:45Z", "cpu_percent": 12.5, "mem_used_bytes": 4294967296,
+      "mem_total_bytes": 8589934592, "load1": 0.5}]}
+  }
 }
 ```
 
@@ -8287,7 +8305,49 @@ sent anywhere, there is no listener of its own, and a restart resets every count
   a write transaction: `BenchmarkTransactionPlain` and `BenchmarkTransactionCounted` in `internal/db`
   measure it, and `BenchmarkHandlerPlain` and `BenchmarkHandlerWrapped` in `internal/loadstats` measure
   the HTTP counting.
-
+- `gauges` is what the server holds at the moment of the read, each part read on its own and only from
+  what the server already keeps: nothing is sampled, stored or started for it, except that the first
+  read starts the host sampler (`internal/hostmetrics`), which the Capacity view and the apps' host
+  data source use too. A part that can't be read is `null` (`unavailable`) and never `0`; a figure that
+  is measured and zero is `0`. Every part is a count, a duration, a size or a time: no name, id, path,
+  kind of a person's work or content is in it, and the only labels are the scheduler's registered job
+  kinds. The route does the reads with a three second limit and answers the rest of the report whatever
+  a part does.
+  - `queues.jobs` has one entry per kind the server registered with the scheduler, sorted by kind
+    (a row of a kind this server doesn't know is not shown): `pending` and `running` jobs, `overdue`
+    (pending jobs whose time or next try has passed, and running jobs whose lease has ended) and
+    `oldest_due_seconds`, how long the oldest overdue one has waited, the scheduler's lease lag
+    (`0` with nothing overdue). The pending jobs are read, soonest due first, up to 10,000 through
+    the partial index `scheduled_jobs_pending_due`, so the read never walks the table; with more than
+    that `jobs_truncated` is `true` and the pending counts are the soonest 10,001 (a lower bound), the
+    overdue ones included first. `app_effects` (the apps' outbox), `integration_events` and
+    `integration_messages` have the same four figures for their one queue, from their `*_due` indexes
+    (`app_effects_due`, `integration_events_due`, `integration_messages_due`); a running row is
+    overdue when its lease ended.
+  - `turns` is the conversations' per-conversation gate: `running` turns (and the changes that hold a
+    conversation alone) and `queued`, the ones waiting behind them.
+  - `cli_turns` is the CLI worker's occupancy against its caps, `max_turns` in all and
+    `max_turns_per_person` (8 and 3 on the server's own worker): `running` and `waiting` turns and
+    `busiest_person`, the most turns one person has running. It is `null` when the worker runs in
+    another process (`-cli-workers container`) or CLI workers are off, since the server then keeps no such
+    figure. `browsers` (`running` agent browsers against `max`, the `-browser-max` cap) is `null` the
+    same way and when the agent browser is off.
+  - `streams` is the live hub: `open` streams across `topics`, `refused` since start (the
+    `too_many_streams` answers, which a restart resets) and the cap per person.
+  - `backup` is read from the nightly schedule's `status.json`, as the Updates and backups screen is:
+    `health` (`none` when no schedule has reported, `pending`, `ok`, `failing` or `late`),
+    `interval_seconds` (always one day, since the schedule runs once a night), `retry_window_seconds`
+    (retries times the retry interval), `last_success_age_seconds`, `due_in_seconds` (negative once the
+    backup is late), and the last run's `last_duration_seconds`, `last_bytes` and `last_added_bytes`,
+    each `null` until the schedule has recorded it. **`worst_case_loss_seconds`** is the most work a
+    restore could lose if the server were lost right now, worked out on the server as
+    `due_by - last_success + last_duration`: what is written just after a backup starts is safe only
+    once the next one has succeeded, which the schedule promises by `due_by` (the next night plus the
+    retry window plus one hour), and the snapshot is of the moment the run began, so the last run's
+    duration is added (left out, a lower bound, when it is `null`). It is `null` before a first success.
+  - `host` is the host sampler's last hour, at most 240 samples 15 seconds apart: `cpu_percent`
+    (`null` for a sample with no earlier one to compare), memory used and total in bytes and the
+    one-minute load. It is `null` where the host has nothing to read (not Linux).
 ### `GET /api/workspaces/{workspace}/workspace-directory`
 
 [Operators](#operators) only (an admin of a workspace someone made later gets `403` `operator_only`, a

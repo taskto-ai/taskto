@@ -10,8 +10,24 @@ import (
 const gateHolds = 1 << 20
 
 type Gate struct {
-	mu    sync.Mutex
-	slots map[int64]*gateSlot
+	mu      sync.Mutex
+	slots   map[int64]*gateSlot
+	holding int64
+	waiting int64
+}
+
+type GateCounts struct {
+	Holding int64
+	Waiting int64
+}
+
+func (g *Gate) Counts() (GateCounts, bool) {
+	if g == nil {
+		return GateCounts{}, false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return GateCounts{Holding: g.holding, Waiting: g.waiting}, true
 }
 
 type gateSlot struct {
@@ -40,6 +56,7 @@ func (g *Gate) hold(ctx context.Context, conversation int64, weight int64) (func
 		g.slots[conversation] = slot
 	}
 	slot.users++
+	g.waiting++
 	g.mu.Unlock()
 	leave := func() {
 		g.mu.Lock()
@@ -48,12 +65,22 @@ func (g *Gate) hold(ctx context.Context, conversation int64, weight int64) (func
 			delete(g.slots, conversation)
 		}
 	}
-	if err := slot.sem.Acquire(ctx, weight); err != nil {
+	err := slot.sem.Acquire(ctx, weight)
+	g.mu.Lock()
+	g.waiting--
+	if err == nil {
+		g.holding++
+	}
+	g.mu.Unlock()
+	if err != nil {
 		leave()
 		return nil, err
 	}
 	return func() {
 		slot.sem.Release(weight)
+		g.mu.Lock()
+		g.holding--
+		g.mu.Unlock()
 		leave()
 	}, nil
 }

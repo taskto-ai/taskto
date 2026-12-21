@@ -1,0 +1,73 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"taskto.ai/taskto/internal/agentbrowser"
+	"taskto.ai/taskto/internal/cliaccounts"
+	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/hostmetrics"
+	"taskto.ai/taskto/internal/live"
+	"taskto.ai/taskto/internal/loadgauges"
+	"taskto.ai/taskto/internal/loadstats"
+	"taskto.ai/taskto/internal/schedule"
+)
+
+var errNotInThisProcess = errors.New("the figure is not kept in this process")
+
+type loadSourceParts struct {
+	db       *sql.DB
+	dataDir  string
+	jobs     *schedule.Service
+	convs    *conversations.Service
+	cli      *cliaccounts.Service
+	hub      *live.Hub
+	browsers *agentbrowser.Service
+	host     *hostmetrics.Sampler
+}
+
+func loadSources(p loadSourceParts) loadstats.Sources {
+	return loadstats.Sources{
+		Queues: loadgauges.Queues(p.db, func() []string {
+			kinds := p.jobs.Kinds()
+			names := make([]string, len(kinds))
+			for i, k := range kinds {
+				names[i] = string(k)
+			}
+			return names
+		}),
+		Turns: func(context.Context, time.Time) (loadstats.Turns, error) {
+			c, ok := p.convs.Gate().Counts()
+			if !ok {
+				return loadstats.Turns{}, errNotInThisProcess
+			}
+			return loadstats.Turns{Running: c.Holding, Queued: c.Waiting}, nil
+		},
+		CLITurns: func(context.Context, time.Time) (loadstats.CLITurns, error) {
+			o, ok := p.cli.TurnOccupancy()
+			if !ok {
+				return loadstats.CLITurns{}, errNotInThisProcess
+			}
+			return loadstats.CLITurns{
+				Running: int64(o.Running), Waiting: int64(o.Waiting), MaxTurns: int64(o.MaxTurns),
+				MaxTurnsPerPerson: int64(o.MaxPerUser), BusiestPerson: int64(o.BusiestPerson),
+			}, nil
+		},
+		Streams: func(context.Context, time.Time) (loadstats.Streams, error) {
+			c := p.hub.Counts()
+			return loadstats.Streams{Open: c.Open, Topics: c.Topics, Refused: c.Refused, MaxPerPerson: c.MaxPerUser}, nil
+		},
+		Browsers: func(context.Context, time.Time) (loadstats.Browsers, error) {
+			running, limit, ok := p.browsers.Occupancy()
+			if !ok {
+				return loadstats.Browsers{}, errNotInThisProcess
+			}
+			return loadstats.Browsers{Running: int64(running), Max: int64(limit)}, nil
+		},
+		Backup: loadgauges.Backup(p.dataDir),
+		Host:   loadgauges.Host(p.host.Source()),
+	}
+}

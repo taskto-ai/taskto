@@ -61,6 +61,7 @@ type Worker struct {
 	terminalSerial       int
 	logins               map[loginKey]*Login
 	running              int
+	waiters              int
 	paused               bool
 	perUser              map[string]int
 	activeOpenCode       map[openCodeSlot]bool
@@ -558,6 +559,10 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 			return nil
 		}
 		freed := w.freed
+		if !waiting {
+			w.waiters++
+			defer w.stopWaiting()
+		}
 		w.mu.Unlock()
 		if !waiting {
 			waiting = true
@@ -569,6 +574,30 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 			return ctx.Err()
 		}
 	}
+}
+
+func (w *Worker) stopWaiting() {
+	w.mu.Lock()
+	w.waiters--
+	w.mu.Unlock()
+}
+
+type Occupancy struct {
+	Running       int
+	Waiting       int
+	MaxTurns      int
+	MaxPerUser    int
+	BusiestPerson int
+}
+
+func (w *Worker) Occupancy() Occupancy {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	busiest := 0
+	for _, n := range w.perUser {
+		busiest = max(busiest, n)
+	}
+	return Occupancy{Running: w.running, Waiting: w.waiters, MaxTurns: w.cfg.MaxTurns, MaxPerUser: w.cfg.MaxTurnsPerUser, BusiestPerson: busiest}
 }
 
 func (w *Worker) release(t *Turn) {
