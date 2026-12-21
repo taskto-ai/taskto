@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { parseRoute, usePath } from '../router'
-import { fakeFetch } from '../test/fakes'
+import { type Call, fakeFetch } from '../test/fakes'
 import { FilesPage } from './FilesPage'
 
 afterEach(() => {
@@ -35,10 +35,17 @@ const item = (id: string, name: string, kind: string) => ({
   webURL: '',
 })
 
+type Answer = { status?: number; body?: unknown }
+const byBody = (answers: Record<string, Answer | (() => Answer)>) => (call: Call) => {
+  const answer = answers[JSON.stringify(call.body)]
+  if (answer === undefined) return { status: 404, body: { error: 'not found' } }
+  return typeof answer === 'function' ? answer() : answer
+}
+
 test('points a disconnected member to Connections settings', async () => {
   fakeFetch({
     ...sources,
-    [`GET ${base}/files/7/items`]: { status: 404, body: { code: 'files_not_connected', error: 'not found' } },
+    [`POST ${base}/files/7/items`]: { status: 404, body: { code: 'files_not_connected', error: 'not found' } },
   })
   await openSource('Drive')
   expect((await screen.findByRole('link', { name: 'Connect Google Drive' })).getAttribute('href')).toBe(
@@ -55,14 +62,18 @@ test('browses folders, pages and searches, and sends a reference with the same r
   })
   const calls = fakeFetch({
     ...sources,
-    [`GET ${base}/files/7/items?folder=root`]: { body: { items: [item('folder', 'Projects', 'folder')], next: '' } },
-    [`GET ${base}/files/7/items?folder=folder`]: { body: { items: [item('a', 'Plan', 'doc')], next: 'next' } },
-    [`GET ${base}/files/7/items?folder=folder&page=next`]: () =>
-      ++pageAttempts === 1
-        ? { status: 503, body: { error: 'page unavailable' } }
-        : { body: { items: [item('b', 'Notes', 'doc')], next: '' } },
-    [`GET ${base}/files/7/items/search?q=plan`]: { body: { items: [item('a', 'Plan', 'doc')], next: '' } },
-    [`GET ${base}/files/7/items/a/content`]: { body: {} },
+    [`POST ${base}/files/7/items`]: byBody({
+      '{"folder":"root"}': { body: { items: [item('folder', 'Projects', 'folder')], next: '' } },
+      '{"folder":"folder"}': { body: { items: [item('a', 'Plan', 'doc')], next: 'next' } },
+      '{"folder":"folder","page":"next"}': () =>
+        ++pageAttempts === 1
+          ? { status: 503, body: { error: 'page unavailable' } }
+          : { body: { items: [item('b', 'Notes', 'doc')], next: '' } },
+    }),
+    [`POST ${base}/files/7/items/search`]: byBody({
+      '{"q":"plan"}': { body: { items: [item('a', 'Plan', 'doc')], next: '' } },
+    }),
+    [`POST ${base}/files/7/items/a/content`]: { body: {} },
     [`GET ${base}/conversations`]: {
       body: {
         conversations: [
@@ -89,7 +100,11 @@ test('browses folders, pages and searches, and sends a reference with the same r
   expect(pageAttempts).toBe(2)
   fireEvent.change(screen.getByLabelText('Search files'), { target: { value: 'plan' } })
   fireEvent.click(screen.getByRole('button', { name: 'Search files' }))
-  await waitFor(() => expect(calls.some((c) => c.path.endsWith('/search?q=plan'))).toBe(true))
+  await waitFor(() =>
+    expect(
+      calls.some((c) => c.method === 'POST' && c.path.endsWith('/search') && (c.body as { q?: string }).q === 'plan'),
+    ).toBe(true),
+  )
   fireEvent.click(await screen.findByRole('button', { name: 'Plan' }))
   await screen.findByRole('option', { name: 'Work' })
   expect(screen.queryByRole('option', { name: 'My files' })).toBeNull()
@@ -107,18 +122,22 @@ test('browses folders, pages and searches, and sends a reference with the same r
   const sends = calls.filter((c) => c.path.endsWith('/send'))
   expect(sends).toHaveLength(2)
   expect(sends[0].body).toEqual(sends[1].body)
+  const reads = calls.filter((c) => c.path.includes('/files/7/items'))
+  expect(reads.filter((c) => c.method === 'GET')).toEqual([])
+  expect(reads.find((c) => c.path.endsWith('/a/content'))?.body).toEqual({})
 })
 
 test('renders text as text and aborts preview when it closes', async () => {
   fakeFetch({
     ...sources,
-    [`GET ${base}/files/7/items`]: { body: { items: [item('a', 'Plan', 'doc')], next: '' } },
+    [`POST ${base}/files/7/items`]: { body: { items: [item('a', 'Plan', 'doc')], next: '' } },
     [`GET ${base}/conversations`]: { body: { conversations: [] } },
   })
   const fallback = globalThis.fetch
   let signal: AbortSignal | null | undefined
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input).endsWith('/items/a/content')) {
+      expect(init?.method).toBe('POST')
       signal = init?.signal
       return Promise.resolve(
         new Response('<img src=x onerror=alert(1)>', { headers: { 'Content-Type': 'text/plain' } }),
@@ -144,19 +163,17 @@ test('browses OneDrive and searches within a SharePoint library', async () => {
         ],
       },
     },
-    [`GET ${base}/files/7/items?folder=`]: {
-      body: { items: [item('my-files', 'My files', 'folder'), item('sites', 'Sites', 'folder')], next: '' },
-    },
-    [`GET ${base}/files/7/items?folder=my-files`]: {
-      body: { items: [item('own', 'OneDrive plan', 'doc')], next: '' },
-    },
-    [`GET ${base}/files/7/items?folder=sites`]: {
-      body: { items: [item('drive:YWJj', 'Library', 'folder')], next: '' },
-    },
-    [`GET ${base}/files/7/items?folder=drive%3AYWJj`]: { body: { items: [], next: '' } },
-    [`GET ${base}/files/7/items/search?q=plan&scope=drive%3AYWJj`]: {
-      body: { items: [item('result', 'Plan', 'doc')], next: '' },
-    },
+    [`POST ${base}/files/7/items`]: byBody({
+      '{"folder":""}': {
+        body: { items: [item('my-files', 'My files', 'folder'), item('sites', 'Sites', 'folder')], next: '' },
+      },
+      '{"folder":"my-files"}': { body: { items: [item('own', 'OneDrive plan', 'doc')], next: '' } },
+      '{"folder":"sites"}': { body: { items: [item('drive:YWJj', 'Library', 'folder')], next: '' } },
+      '{"folder":"drive:YWJj"}': { body: { items: [], next: '' } },
+    }),
+    [`POST ${base}/files/7/items/search`]: byBody({
+      '{"q":"plan","scope":"drive:YWJj"}': { body: { items: [item('result', 'Plan', 'doc')], next: '' } },
+    }),
   })
   await openSource('Microsoft')
   fireEvent.click(await screen.findByRole('button', { name: 'OneDrive' }))
@@ -167,7 +184,9 @@ test('browses OneDrive and searches within a SharePoint library', async () => {
   fireEvent.change(screen.getByLabelText('Search files'), { target: { value: 'plan' } })
   fireEvent.click(screen.getByRole('button', { name: 'Search files' }))
   expect(await screen.findByRole('button', { name: 'Plan' })).toBeTruthy()
-  expect(calls.some((c) => c.path.endsWith('/search?q=plan&scope=drive%3AYWJj'))).toBe(true)
+  expect(
+    calls.some((c) => c.path.endsWith('/search') && JSON.stringify(c.body) === '{"q":"plan","scope":"drive:YWJj"}'),
+  ).toBe(true)
 })
 
 test('My Files keeps connected sources and restores a provider folder from its address', async () => {
@@ -176,8 +195,10 @@ test('My Files keeps connected sources and restores a provider folder from its a
     [`GET ${base}/spaces/2/integrations`]: {
       body: { integrations: [{ id: 7, display_name: 'Drive', kind: 'files', status: 'active' }] },
     },
-    [`GET ${base}/files/7/items?folder=root`]: { body: { items: [item('folder', 'Projects', 'folder')], next: '' } },
-    [`GET ${base}/files/7/items?folder=folder`]: { body: { items: [item('a', 'Plan', 'doc')], next: '' } },
+    [`POST ${base}/files/7/items`]: byBody({
+      '{"folder":"root"}': { body: { items: [item('folder', 'Projects', 'folder')], next: '' } },
+      '{"folder":"folder"}': { body: { items: [item('a', 'Plan', 'doc')], next: '' } },
+    }),
   })
   window.history.replaceState(null, '', '/w/1/files')
   const view = render(<RoutedFiles />)

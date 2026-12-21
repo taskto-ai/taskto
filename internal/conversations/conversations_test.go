@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -736,6 +737,7 @@ type env struct {
 	h   http.Handler
 
 	runnable []providers.Choice
+	owned    []bool
 }
 
 func newEnv(t *testing.T, off bool) *env {
@@ -771,7 +773,7 @@ func newEnv(t *testing.T, off bool) *env {
 	e.svc.Routes(mux, a)
 	mux.Handle("POST /api/workspaces/{workspace}/test-owned/{conversation}", a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.ParseInt(r.PathValue("conversation"), 10, 64)
-		e.svc.SendOwned(w, r, id, "file reference", r.URL.Query().Get("request_id"))
+		e.owned = append(e.owned, e.svc.SendOwned(w, r, id, "file reference", r.URL.Query().Get("request_id")))
 	})))
 	e.h = auth.CSRF(mux)
 	return e
@@ -1416,6 +1418,9 @@ func TestSendOwnedRefusesAnotherPersonsConversation(t *testing.T) {
 	retry := decode[SendReply](t, owner.expect(http.StatusAccepted, http.MethodPost, route, nil))
 	if first.SubmissionID == 0 || first.SubmissionID != retry.SubmissionID {
 		t.Fatalf("first submission = %d, retry = %d", first.SubmissionID, retry.SubmissionID)
+	}
+	if want := []bool{false, false, false, true, false}; !slices.Equal(e.owned, want) {
+		t.Fatalf("SendOwned said a new submission was made = %v, want %v: only the first send of a request id makes one", e.owned, want)
 	}
 }
 

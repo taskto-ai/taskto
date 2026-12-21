@@ -3,7 +3,6 @@ package integrations
 import (
 	"context"
 	"log/slog"
-	"net/http"
 )
 
 const (
@@ -32,26 +31,3 @@ func (s *Service) countFile(ctx context.Context, workspace, user int64, source, 
 		slog.WarnContext(ctx, "integrations: counting a cloud file use failed", "use", use, "source", source, "err", err)
 	}
 }
-
-type statusWriter struct {
-	http.ResponseWriter
-	status int
-}
-
-func (w *statusWriter) WriteHeader(status int) {
-	if w.status == 0 {
-		w.status = status
-	}
-	w.ResponseWriter.WriteHeader(status)
-}
-
-func (w *statusWriter) Write(b []byte) (int, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	return w.ResponseWriter.Write(b)
-}
-
-func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
-func (w *statusWriter) succeeded() bool { return w.status >= 200 && w.status < 300 }

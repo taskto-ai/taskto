@@ -40,7 +40,7 @@ type ManagedRefresher interface {
 }
 
 type ChatSender interface {
-	SendOwned(http.ResponseWriter, *http.Request, int64, string, string)
+	SendOwned(http.ResponseWriter, *http.Request, int64, string, string) bool
 }
 
 type Service struct {
@@ -110,7 +110,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service, spaces *access.Che
 	admin := func(h http.HandlerFunc) http.Handler { return a.RequireAdmin(h) }
 	const files = "/api/workspaces/{workspace}/files/{integration}/items"
 	for _, route := range []struct{ path, action string }{{files, "list"}, {files + "/search", "search"}, {files + "/{id}/content", "content"}} {
-		mux.Handle("GET "+route.path, a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mux.Handle("POST "+route.path, a.RequireMember(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			s.fileRoute(w, r, a, route.action)
 		})))
 	}

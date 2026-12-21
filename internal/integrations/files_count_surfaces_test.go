@@ -127,6 +127,22 @@ func TestAnAgentToolAndAnMCPCallCountACloudFileOnceAndARefusedOneNever(t *testin
 	}
 	want["file_search:google_drive"] = 2
 	expect("the MCP search")
+	var paged struct {
+		Next string `json:"next"`
+	}
+	out, err = tools.Call(ctx, owner, "search_files", asJSON(search))
+	if err != nil || json.Unmarshal(out, &paged) != nil || paged.Next == "" {
+		t.Fatalf("a search with more pages = %s, %v", out, err)
+	}
+	want["file_search:google_drive"] = 3
+	next := map[string]any{"integration": f.Integration, "query": integrations.ProbeQuery, "page": paged.Next}
+	if _, err := tools.Call(ctx, owner, "search_files", asJSON(next)); err != nil {
+		t.Fatal(err)
+	}
+	if refused, text := mcpCall(t, endpoint, ownerToken, "search_files", next); refused {
+		t.Fatalf("MCP next page = %s", text)
+	}
+	expect("the next pages of a search")
 	if refused, text := mcpCall(t, endpoint, ownerToken, "read_file", read); refused || !strings.Contains(text, integrations.ProbeContent) {
 		t.Fatalf("MCP read = %v %s", refused, text)
 	}

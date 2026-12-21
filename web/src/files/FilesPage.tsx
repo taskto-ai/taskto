@@ -177,10 +177,12 @@ function Browser({
   useEffect(() => {
     const controller = new AbortController()
     setError(null)
-    const params = new URLSearchParams(query ? { q: query, ...(scope ? { scope } : {}) } : { folder })
-    if (page) params.set('page', page.token)
+    const body = {
+      ...(query ? { q: query, ...(scope ? { scope } : {}) } : { folder }),
+      ...(page ? { page: page.token } : {}),
+    }
     setLoadingPage(page !== null)
-    void api<FileList>(`${base}${query ? '/search' : ''}?${params}`, { signal: controller.signal })
+    void api<FileList>(`${base}${query ? '/search' : ''}`, { method: 'POST', body, signal: controller.signal })
       .then((data) => {
         if (!controller.signal.aborted)
           setList((old) => (page && old ? { ...data, items: [...old.items, ...data.items] } : data))
@@ -335,7 +337,11 @@ function Preview({
   useEffect(() => {
     const controller = new AbortController()
     let url: string | undefined
-    void apiBytesResponse(`${base}/${encodeURIComponent(item.id)}/content`, { signal: controller.signal })
+    void apiBytesResponse(`${base}/${encodeURIComponent(item.id)}/content`, {
+      method: 'POST',
+      body: {},
+      signal: controller.signal,
+    })
       .then(async (response) => {
         const type = (response.headers.get('content-type') ?? '').split(';')[0].toLowerCase()
         if (type === 'application/pdf' || ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(type)) {

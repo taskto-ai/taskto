@@ -500,15 +500,19 @@ func (s *Service) allowAllAdmitted(w http.ResponseWriter, r *http.Request, works
 
 var whenBusy = map[string]string{"": "", "follow_up": "followUp", "steer": "steer"}
 
-func (s *Service) SendOwned(w http.ResponseWriter, r *http.Request, conversation int64, content, requestID string) {
+type sendCreatedKey struct{}
+
+type sendCreated struct{ created bool }
+
+func (s *Service) SendOwned(w http.ResponseWriter, r *http.Request, conversation int64, content, requestID string) bool {
 	r.SetPathValue("conversation", strconv.FormatInt(conversation, 10))
 	c, ok := s.conversationInPath(w, r)
 	if !ok {
-		return
+		return false
 	}
 	if c.Role != RoleOwner {
 		apierr.Write(w, http.StatusNotFound, apierr.CodeConversationNotFound, errNotFound.Error())
-		return
+		return false
 	}
 	body, err := json.Marshal(struct {
 		Content   string `json:"content"`
@@ -516,10 +520,13 @@ func (s *Service) SendOwned(w http.ResponseWriter, r *http.Request, conversation
 	}{Content: content, RequestID: requestID})
 	if err != nil {
 		serverError(w, r, err)
-		return
+		return false
 	}
+	outcome := &sendCreated{}
+	r = r.WithContext(context.WithValue(r.Context(), sendCreatedKey{}, outcome))
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	s.handleSend(w, r)
+	return outcome.created
 }
 
 func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
@@ -864,6 +871,9 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	s.markWhenSettled(rt, Principal{Conversation: c.ID, AgentConversation: c.agentID, Workspace: c.WorkspaceID, User: c.Owner.ID}, model.Provider, sub, reserved)
 	reply.SubmissionID = sub
+	if outcome, ok := r.Context().Value(sendCreatedKey{}).(*sendCreated); ok {
+		outcome.created = created
+	}
 	writeJSON(w, http.StatusAccepted, reply)
 }
 

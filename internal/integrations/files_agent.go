@@ -110,7 +110,9 @@ func (s *Service) SearchFilesScope(ctx context.Context, workspace, integration, 
 	if _, err = s.fileAccess(ctx, workspace, integration, user, 0, call.source.id, call.sealed); err != nil {
 		return FileList{}, fileAgentError(err)
 	}
-	s.countFile(ctx, workspace, user, reader.ID(), FileUseSearch)
+	if page == "" {
+		s.countFile(ctx, workspace, user, reader.ID(), FileUseSearch)
+	}
 	return list, nil
 }
 

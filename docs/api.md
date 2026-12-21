@@ -11771,6 +11771,18 @@ client that leaves one event unread for a minute is disconnected. Events are pas
 a time, so a slow client slows the agent runtime's stream, which merges the changes it
 holds back rather than queueing them.
 
+## List, search and preview cloud files
+
+A browser session lists, searches and previews a connected file source's items with
+`POST /api/workspaces/{workspace}/files/{integration}/items` (body `{"folder": "…", "page": "…"}`,
+folder default `root`), `POST …/items/search` (body `{"q": "…", "scope": "…", "page": "…"}`, a
+query of 1–200 characters) and `POST …/items/{id}/content` (body `{}`; the reply is the file's
+bytes). They are POSTs because each use is counted for the workspace's admins
+([integrations.md](integrations.md#what-admins-see-of-cloud-file-use)), and a GET writes nothing;
+the CSRF guard refuses one without `Content-Type: application/json`, and a GET on these paths is
+`405`. A list or search returns `next` when there is more, sent back as `page`; only the request
+with no `page` is counted.
+
 ## Send a Google Drive file to chat
 
 `POST /api/workspaces/{workspace}/files/{integration}/items/{id}/send` accepts

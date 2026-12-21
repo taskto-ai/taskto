@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +29,7 @@ const (
 	probeImageName   = "Probe Margin Chart.png"
 	probeMissingID   = "probeMissingIdGone"
 	probeProviderMsg = "probe provider detail text"
+	probeNextPage    = "probeNextPageToken"
 )
 
 func probes(integration int64) map[string]string {
@@ -43,6 +43,7 @@ func probes(integration int64) map[string]string {
 		"image name":       probeImageName,
 		"missing id":       probeMissingID,
 		"provider message": probeProviderMsg,
+		"page token":       probeNextPage,
 		"file ref":         fmt.Sprintf("drive:%d:%s", integration, probeFileID),
 	}
 }
@@ -56,8 +57,10 @@ func countingDrive(t *testing.T) *httptest.Server {
 		}
 		media := r.URL.Query().Get("alt") == "media"
 		switch {
+		case r.URL.Path == "/drive/v3/files" && r.URL.Query().Get("pageToken") == "":
+			fmt.Fprintf(w, `{"files":[{"id":%q,"name":%q,"mimeType":"text/plain"}],"nextPageToken":%q}`, probeFileID, probeFileName, probeNextPage)
 		case r.URL.Path == "/drive/v3/files":
-			fmt.Fprintf(w, `{"files":[{"id":%q,"name":%q,"mimeType":"text/plain"},{"id":%q,"name":%q,"mimeType":"image/png"}]}`, probeFileID, probeFileName, probeImageID, probeImageName)
+			fmt.Fprintf(w, `{"files":[{"id":%q,"name":%q,"mimeType":"image/png"}]}`, probeImageID, probeImageName)
 		case r.URL.Path == "/drive/v3/files/"+probeFileID && media:
 			fmt.Fprint(w, probeContent)
 		case r.URL.Path == "/drive/v3/files/"+probeFileID:
@@ -113,6 +116,19 @@ func (w *countsWorld) connect(user *client, token string) {
 
 func (w *countsWorld) files(rest string) string {
 	return wsPath(w.ws, fmt.Sprintf("files/%d/items%s", w.integration, rest))
+}
+
+func (w *countsWorld) raw(c *client, method, path, contentType, body string) *httptest.ResponseRecorder {
+	w.e.t.Helper()
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	if contentType != "" {
+		r.Header.Set("Content-Type", contentType)
+	}
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.AddCookie(c.cookie)
+	rec := httptest.NewRecorder()
+	w.e.h.ServeHTTP(rec, r)
+	return rec
 }
 
 func (w *countsWorld) counts(user int64) map[string]int64 {
@@ -200,30 +216,58 @@ func (w *countsWorld) everyRowHoldsNone(secrets map[string]string) {
 func TestFileReadAuditHasCountsOnly(t *testing.T) {
 	w := newCountsWorld(t)
 	ctx := context.Background()
+	empty := map[string]any{}
 
-	expect(t, w.owner.do(http.MethodGet, w.files("?folder="+probeFolderID), nil), http.StatusOK)
-	search := url.Values{"q": {probeQuery}}
-	expect(t, w.owner.do(http.MethodGet, w.files("/search?"+search.Encode()), nil), http.StatusOK)
-	content := w.owner.do(http.MethodGet, w.files("/"+probeFileID+"/content"), nil)
+	list := w.owner.do(http.MethodPost, w.files(""), map[string]any{"folder": probeFolderID})
+	expect(t, list, http.StatusOK)
+	expect(t, w.owner.do(http.MethodPost, w.files(""), map[string]any{"folder": probeFolderID, "page": decode[FileList](t, list).Next}), http.StatusOK)
+	search := map[string]any{"q": probeQuery}
+	first := w.owner.do(http.MethodPost, w.files("/search"), search)
+	expect(t, first, http.StatusOK)
+	expect(t, w.owner.do(http.MethodPost, w.files("/search"), map[string]any{"q": probeQuery, "page": decode[FileList](t, first).Next}), http.StatusOK)
+	content := w.owner.do(http.MethodPost, w.files("/"+probeFileID+"/content"), empty)
 	expect(t, content, http.StatusOK)
 	if content.Body.String() != probeContent {
 		t.Fatalf("content = %q", content.Body.String())
 	}
-	expect(t, w.owner.do(http.MethodPost, w.files("/"+probeFileID+"/send"), map[string]any{"conversation_id": 1}), http.StatusAccepted)
+	send := map[string]any{"conversation_id": 1, "request_id": "drive-send-probe"}
+	expect(t, w.owner.do(http.MethodPost, w.files("/"+probeFileID+"/send"), send), http.StatusAccepted)
+	expect(t, w.owner.do(http.MethodPost, w.files("/"+probeFileID+"/send"), send), http.StatusAccepted)
+	if w.chat.calls != 2 {
+		t.Fatalf("the retried send reached the chat %d times", w.chat.calls)
+	}
 	w.expectCounts(w.owner.id, map[string]int64{"file_list:google_drive": 1, "file_search:google_drive": 1, "file_read:google_drive": 1, "file_send:google_drive": 1})
 
-	if _, err := w.e.svc.SearchFiles(ctx, w.ws, w.integration, w.owner.id, probeQuery, ""); err != nil {
+	result, err := w.e.svc.SearchFiles(ctx, w.ws, w.integration, w.owner.id, probeQuery, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.e.svc.SearchFiles(ctx, w.ws, w.integration, w.owner.id, probeQuery, result.Next); err != nil {
 		t.Fatal(err)
 	}
 	read, err := w.e.svc.ReadFile(ctx, w.ws, w.integration, w.owner.id, probeFileID)
 	if err != nil || read != probeContent {
 		t.Fatalf("read = %q, %v", read, err)
 	}
-	w.expectCounts(w.owner.id, map[string]int64{"file_list:google_drive": 1, "file_search:google_drive": 2, "file_read:google_drive": 2, "file_send:google_drive": 1})
+	counted := map[string]int64{"file_list:google_drive": 1, "file_search:google_drive": 2, "file_read:google_drive": 2, "file_send:google_drive": 1}
+	w.expectCounts(w.owner.id, counted)
+
+	for _, route := range []string{w.files("?folder=" + probeFolderID), w.files("/search?q=probe"), w.files("/" + probeFileID + "/content")} {
+		if rec := w.raw(w.owner, http.MethodGet, route, "", ""); rec.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("GET %s = %d, want 405", route, rec.Code)
+		}
+		if rec := w.raw(w.owner, http.MethodPost, strings.SplitN(route, "?", 2)[0], "text/plain", `{"q":"probe"}`); rec.Code < 400 {
+			t.Fatalf("a POST to %s that isn't JSON = %d, want a refusal", route, rec.Code)
+		}
+	}
+	if rec := w.raw(w.owner, http.MethodPost, w.files("/"+probeFileID+"/content"), "", ""); rec.Code < 400 {
+		t.Fatalf("a POST with no body or type = %d", rec.Code)
+	}
+	w.expectCounts(w.owner.id, counted)
 
 	w.e.svc.SetChatSender(refusingChat{})
 	expectCode(t, w.owner.do(http.MethodPost, w.files("/"+probeFileID+"/send"), map[string]any{"conversation_id": 99}), http.StatusNotFound, "conversation_not_found")
-	expectCode(t, w.owner.do(http.MethodGet, w.files("/"+probeMissingID+"/content"), nil), http.StatusNotFound, "files_item_not_found")
+	expectCode(t, w.owner.do(http.MethodPost, w.files("/"+probeMissingID+"/content"), empty), http.StatusNotFound, "files_item_not_found")
 	expectCode(t, w.owner.do(http.MethodPost, w.files("/"+probeMissingID+"/send"), map[string]any{"conversation_id": 1}), http.StatusNotFound, "files_item_not_found")
 	if _, err := w.e.svc.ReadFile(ctx, w.ws, w.integration, w.owner.id, probeMissingID); err == nil {
 		t.Fatal("a missing file was read")
@@ -234,7 +278,7 @@ func TestFileReadAuditHasCountsOnly(t *testing.T) {
 	if _, err := w.e.svc.SearchFiles(ctx, w.ws, w.integration, w.owner.id, "", ""); err == nil {
 		t.Fatal("an empty query searched")
 	}
-	expectCode(t, w.other.do(http.MethodGet, w.files("/"+probeFileID+"/content"), nil), http.StatusNotFound, "files_not_connected")
+	expectCode(t, w.other.do(http.MethodPost, w.files("/"+probeFileID+"/content"), empty), http.StatusNotFound, "files_not_connected")
 	if _, err := w.e.svc.ReadFile(ctx, w.ws, w.integration, w.other.id, probeFileID); err == nil {
 		t.Fatal("an unconnected member read a file")
 	}
@@ -242,8 +286,8 @@ func TestFileReadAuditHasCountsOnly(t *testing.T) {
 	if _, err := w.e.svc.ReadFile(ctx, w.ws, w.integration, w.other.id, probeFileID); err == nil {
 		t.Fatal("another member's connection read the owner's file")
 	}
-	expectCode(t, w.other.do(http.MethodGet, w.files("/search?"+search.Encode()), nil), http.StatusNotFound, "files_item_not_found")
-	w.expectCounts(w.owner.id, map[string]int64{"file_list:google_drive": 1, "file_search:google_drive": 2, "file_read:google_drive": 2, "file_send:google_drive": 1})
+	expectCode(t, w.other.do(http.MethodPost, w.files("/search"), search), http.StatusNotFound, "files_item_not_found")
+	w.expectCounts(w.owner.id, counted)
 	w.expectCounts(w.other.id, map[string]int64{})
 
 	report, err := w.activity.View(ctx, w.ws, w.owner.id, time.Now().UTC().Format("2006-01-02"), time.Now().UTC().Format("2006-01-02"))
@@ -266,10 +310,11 @@ func TestFileReadAuditHasCountsOnly(t *testing.T) {
 
 type refusingChat struct{}
 
-func (refusingChat) SendOwned(w http.ResponseWriter, _ *http.Request, _ int64, _, _ string) {
+func (refusingChat) SendOwned(w http.ResponseWriter, _ *http.Request, _ int64, _, _ string) bool {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusNotFound)
 	_, _ = w.Write([]byte(`{"error":"conversation not found","code":"conversation_not_found"}`))
+	return false
 }
 
 func TestAMicrosoftFileUseIsCountedUnderItsOwnSource(t *testing.T) {
@@ -309,7 +354,7 @@ func TestAMicrosoftFileUseIsCountedUnderItsOwnSource(t *testing.T) {
 	e.svc.SetFileCounter(w.activity)
 	w.connect(owner, "owner-token")
 	ctx := context.Background()
-	expect(t, owner.do(http.MethodGet, w.files("?folder=sites"), nil), http.StatusOK)
+	expect(t, owner.do(http.MethodPost, w.files(""), map[string]any{"folder": "sites"}), http.StatusOK)
 	if _, err := e.svc.SearchFiles(ctx, ws, in.ID, owner.id, probeQuery, ""); err != nil {
 		t.Fatal(err)
 	}

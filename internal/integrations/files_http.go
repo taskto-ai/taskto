@@ -28,6 +28,13 @@ type FileItem struct {
 	ModifiedAt string `json:"modifiedAt"`
 	WebURL     string `json:"webURL"`
 }
+type FileReadRequest struct {
+	Folder string `json:"folder,omitempty"`
+	Query  string `json:"q,omitempty"`
+	Scope  string `json:"scope,omitempty"`
+	Page   string `json:"page,omitempty"`
+}
+
 type FileSendRequest struct {
 	ConversationID int64  `json:"conversation_id"`
 	RequestID      string `json:"request_id,omitempty"`
@@ -110,6 +117,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		return
 	}
 	var send FileSendRequest
+	var read FileReadRequest
 	if action == "send" {
 		if !readJSON(w, r, &send) {
 			return
@@ -118,6 +126,8 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 			apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid conversation_id")
 			return
 		}
+	} else if !readJSON(w, r, &read) {
+		return
 	}
 	workspace, user := workspaceOf(r), actorOf(r)
 	rec, err := s.fileAccess(r.Context(), workspace, id, user, session, 0, nil)
@@ -125,7 +135,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		fileError(w, r, err)
 		return
 	}
-	query := r.URL.Query().Get("q")
+	query := read.Query
 	if action == "search" && (!utf8.ValidString(query) || utf8.RuneCountInString(query) < 1 || utf8.RuneCountInString(query) > 200) {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "query must be 1 to 200 characters")
 		return
@@ -143,13 +153,12 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 	err = call.do(r.Context(), func(token string) (err error) {
 		switch action {
 		case "list":
-			page := r.URL.Query().Get("page")
-			if len(page) > maxFilesPageBytes {
+			if len(read.Page) > maxFilesPageBytes {
 				return errFileRefused
 			}
-			list, err = reader.List(r.Context(), client, token, r.URL.Query().Get("folder"), page)
+			list, err = reader.List(r.Context(), client, token, read.Folder, read.Page)
 		case "search":
-			list, err = searchFiles(r.Context(), reader, client, token, query, r.URL.Query().Get("scope"), r.URL.Query().Get("page"))
+			list, err = searchFiles(r.Context(), reader, client, token, query, read.Scope, read.Page)
 		case "send":
 			var item FileItem
 			item, err = reader.Item(r.Context(), client, token, r.PathValue("id"))
@@ -177,9 +186,7 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 			return
 		}
 		message := fmt.Sprintf("Read the file at taskto file ref drive:%d:%s and tell me about it.", id, r.PathValue("id"))
-		sent := &statusWriter{ResponseWriter: w}
-		s.chat.SendOwned(sent, r, send.ConversationID, message, send.RequestID)
-		if sent.succeeded() {
+		if s.chat.SendOwned(w, r, send.ConversationID, message, send.RequestID) {
 			s.countFile(r.Context(), workspace, user, reader.ID(), FileUseSend)
 		}
 		return
@@ -193,7 +200,9 @@ func (s *Service) fileRoute(w http.ResponseWriter, r *http.Request, accounts *au
 		if action == "search" {
 			use = FileUseSearch
 		}
-		s.countFile(r.Context(), workspace, user, reader.ID(), use)
+		if read.Page == "" {
+			s.countFile(r.Context(), workspace, user, reader.ID(), use)
+		}
 		writeJSON(w, http.StatusOK, list)
 		return
 	}

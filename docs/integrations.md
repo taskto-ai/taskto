@@ -1896,11 +1896,15 @@ account. For managed sign-in TaskTo records the Drive read permission. A workspa
 app may also record the identity and email permissions. Other members cannot see your grants.
 
 A member with a connected Google Drive account can list, search and preview files through
-`GET /api/workspaces/{workspace}/files/{integration}/items`, `GET …/items/search?q=…`,
-and `GET …/items/{id}/content`. These routes require a browser session and an integration
-allowed in a space the member can read; they use only that member's connection. A list
-accepts `folder` (default `root`) and `page`; search accepts a query of 1–200 characters
-and an optional `page`. Results include a continuation token in `next`. If the connection changes
+`POST /api/workspaces/{workspace}/files/{integration}/items`, `POST …/items/search`
+and `POST …/items/{id}/content`, each with a JSON body. They are POSTs, not GETs, because each
+use is counted for the workspace's admins (see below) and a GET writes nothing: the CSRF guard
+refuses a request without `Content-Type: application/json`, so another site can't make a
+member's browser count a use. These routes require a browser session and an integration
+allowed in a space the member can read; they use only that member's connection. A list's
+body is `{"folder": "…", "page": "…"}` (folder default `root`); a search's is
+`{"q": "…", "scope": "…", "page": "…"}` with a query of 1–200 characters; a preview's is `{}`.
+Results include a continuation token in `next`, sent back as `page`. If the connection changes
 while a request is fetching results, retry the request with the current connection.
 
 Previews are limited to 10 MiB. Google documents, spreadsheets and presentations are
@@ -2010,10 +2014,13 @@ which files, folders, references or search words, and never the text.
 
 Each use is counted once, by the server, after the provider answered and the caller's connection
 and access were checked again (`internal/integrations/files_count.go`): a folder listed or a search
-made through `GET …/items` and `GET …/items/search`, or through the `search_files` tool, a file read
-through `GET …/items/{id}/content` or the `read_file` tool (a PDF the agent is told to ask for as
-text counts, since its metadata was read), and a file sent to a chat through `POST …/items/{id}/send`
-once the conversation accepted the message. A call that was refused or failed counts nothing: a
+made through `POST …/items` and `POST …/items/search`, or through the `search_files` tool, a file
+read through `POST …/items/{id}/content` or the `read_file` tool (a PDF the agent is told to ask for
+as text counts, since its metadata was read), and a file sent to a chat through
+`POST …/items/{id}/send` once the conversation accepted the message. Only the first page of a list
+or a search counts, the request with no `page`: the next pages are the same use. A send retried
+with the same `request_id` that the conversation answers as the submission it already holds counts
+once. A call that was refused or failed counts nothing: a
 member without a connection, an integration not allowed in a space they read, a connection that
 changed mid-call, a file the provider doesn't show the caller, a file the agent can't read as text,
 a send the conversation refused. `list_file_sources` reads no file and is not counted. The agent's
