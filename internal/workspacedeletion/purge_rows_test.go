@@ -337,7 +337,7 @@ var cascadeOnlyOnPurpose = []string{
 	"notification_email_settings", "organization_workspaces", "personal_keys", "provider_accounts", "provider_listed_models",
 	"routines", "scim_group_members", "scim_group_roles", "scim_groups", "scim_role_grants", "scim_role_holds", "scim_tokens",
 	"search_settings", "setup_checklist_dismissed", "setup_checklist_skipped", "space_deletions", "speech_settings",
-	"usage_invoices", "usage_price_versions", "usage_prices", "workspace_audit_retention", "workspace_audit_retention_passes",
+	"starter_pack_applications", "starter_pack_items", "usage_invoices", "usage_price_versions", "usage_prices", "workspace_audit_retention", "workspace_audit_retention_passes",
 	"workspace_key_users", "workspace_keys",
 }
 

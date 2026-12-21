@@ -740,10 +740,11 @@ func TestEveryTableKeyedBySpaceIsEitherPurgedOrKeptOnPurpose(t *testing.T) {
 }
 
 var spaceColumns = map[string]string{
-	"conversations.origin_space_id":  "the space a conversation was started in is conversation content; it is kept as a bare number that no space matches again, since a removed space's ID is never read as a generation-less reference",
-	"agent_policies.denied_spaces":   "a deny-only list: a purged space's entry denies nothing and stays in the policy until an admin saves it again",
-	"gallery_apps.recommended_space": "a name the gallery catalog recommends for installs, not a reference to a space of this server",
-	"notifications.ref":              "refers by content: a notification is a reference that is rendered from what the reader may read when it is read, so a purged space renders nothing",
+	"conversations.origin_space_id":    "the space a conversation was started in is conversation content; it is kept as a bare number that no space matches again, since a removed space's ID is never read as a generation-less reference",
+	"agent_policies.denied_spaces":     "a deny-only list: a purged space's entry denies nothing and stays in the policy until an admin saves it again",
+	"gallery_apps.recommended_space":   "a name the gallery catalog recommends for installs, not a reference to a space of this server",
+	"starter_pack_applications.spaces": "a count of the spaces an apply made, not a reference to a space",
+	"notifications.ref":                "refers by content: a notification is a reference that is rendered from what the reader may read when it is read, so a purged space renders nothing",
 }
 
 func (w *world) names(q string) []string {
