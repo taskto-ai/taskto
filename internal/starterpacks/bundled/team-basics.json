@@ -1,0 +1,102 @@
+{
+  "format_version": 1,
+  "id": "team-basics",
+  "version": 1,
+  "name": {
+    "en": "Team basics",
+    "pt-BR": "Básico para equipes"
+  },
+  "description": {
+    "en": "A shared space with a task board and a starter glossary, three skills for everyday writing and three simple apps. It adds no people, roles or records.",
+    "pt-BR": "Um espaço compartilhado com quadro de tarefas e glossário inicial, três habilidades para a escrita do dia a dia e três apps simples. Não acrescenta pessoas, papéis nem registros."
+  },
+  "spaces": [
+    {
+      "key": "team",
+      "name": {
+        "en": "Team",
+        "pt-BR": "Equipe"
+      },
+      "boards": [
+        {
+          "key": "team-tasks",
+          "name": {
+            "en": "Team tasks",
+            "pt-BR": "Tarefas da equipe"
+          }
+        }
+      ],
+      "glossary": {
+        "en": "Terms the team uses, so that dictation spells them as written. Add one term per list item; text outside a list item is a note and is never used as a term.\n\n- Standup\n- Retrospective\n- Blocker\n- Handoff\n- Milestone\n",
+        "pt-BR": "Termos que a equipe usa, para que o ditado os escreva como estão aqui. Acrescente um termo por item de lista; o texto fora de um item de lista é uma nota e nunca vira termo.\n\n- Daily\n- Retrospectiva\n- Impedimento\n- Passagem de bastão\n- Marco\n"
+      },
+      "apps": [
+        {
+          "key": "app-team-tasks",
+          "template": "team-tasks",
+          "template_version": 2
+        },
+        {
+          "key": "app-daily-report",
+          "template": "daily-report",
+          "template_version": 2
+        },
+        {
+          "key": "app-equipment-checkout",
+          "template": "equipment-checkout",
+          "template_version": 3
+        }
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "body": {
+        "en": "Use only the notes supplied in the conversation. Group the result under Decisions, Next steps and Open questions. Include an owner and a due date for each step when stated. Mark missing details as unknown. Keep proposals separate from decisions. Reply in the conversation without changing documents or creating tasks.",
+        "pt-BR": "Use apenas as anotações fornecidas na conversa. Organize o resultado em Decisões, Próximos passos e Questões em aberto. Inclua o responsável e o prazo de cada passo quando constarem nas notas. Indique quando faltarem dados. Separe propostas de decisões. Responda na conversa sem alterar documentos ou criar tarefas."
+      },
+      "description": {
+        "en": "Turn a transcript or rough notes into decisions, next steps and open questions.",
+        "pt-BR": "Organize transcrições ou anotações em decisões, próximos passos e questões em aberto."
+      },
+      "key": "meeting-notes",
+      "name": "taskto-meeting-notes",
+      "title": {
+        "en": "Meeting notes",
+        "pt-BR": "Ata de reunião"
+      }
+    },
+    {
+      "body": {
+        "en": "Work from the progress notes in the conversation. Start with one sentence on the most important outcome. Group the remaining points by completed work, blockers and next week. Identify what help is needed and from whom only when the notes say so. Return a draft in the conversation and leave sending to the person.",
+        "pt-BR": "Use as anotações sobre o andamento do trabalho fornecidas na conversa. Comece com uma frase sobre o resultado mais importante. Agrupe os demais pontos em trabalho concluído, impedimentos e próxima semana. Indique a ajuda necessária e quem pode ajudar apenas se isso constar nas notas. Apresente o rascunho na conversa e deixe o envio para a pessoa."
+      },
+      "description": {
+        "en": "Draft a short team update from the progress notes you provide.",
+        "pt-BR": "Prepare um resumo para a equipe com base nas suas anotações sobre o andamento do trabalho."
+      },
+      "key": "weekly-update",
+      "name": "taskto-weekly-update",
+      "title": {
+        "en": "Weekly update",
+        "pt-BR": "Resumo semanal"
+      }
+    },
+    {
+      "body": {
+        "en": "Rewrite the supplied draft in the same language. Lead with the main point. Use short sentences, explain necessary jargon and keep names, dates, numbers, caveats and commitments intact. Flag ambiguous details separately. Return the revised text here without editing any files.",
+        "pt-BR": "Reescreva o rascunho fornecido no mesmo idioma. Comece pelo ponto principal. Use frases curtas, explique termos técnicos necessários e preserve nomes, datas, números, ressalvas e compromissos. Destaque ambiguidades à parte. Apresente a revisão na conversa sem editar arquivos."
+      },
+      "description": {
+        "en": "Make a draft easier to read while preserving its meaning and details.",
+        "pt-BR": "Simplifique a leitura de um rascunho sem perder o sentido ou os detalhes."
+      },
+      "key": "plain-language",
+      "name": "taskto-plain-language",
+      "title": {
+        "en": "Plain language",
+        "pt-BR": "Linguagem simples"
+      }
+    }
+  ]
+}
