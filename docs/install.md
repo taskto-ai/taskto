@@ -42,6 +42,17 @@ curl http://127.0.0.1:8080/healthz
 
 `agent` is `starting` for a moment, then `ready`. The first build takes a few minutes.
 
+`/healthz` answers as soon as the database does: it says the process is alive. After a restart the
+server still counts each space's storage, catches the search index up and finishes unsaved whiteboards
+in the background. `ready` in the same reply is `true` once all of that has finished its first pass, and
+`warming` names what is left (`knowledge_counters`, `search_sync`, `whiteboard_recovery`). A proxy or a
+script that should wait for a complete server asks `GET /healthz/ready` instead: `503` while anything is
+warming, `200` after, with no login and nothing but those closed words in the body. It is
+optional: the Compose healthcheck, the updater and the runbook keep asking `/healthz`, whose status code
+doesn't depend on it. A task that fails is tried again a few times; if it still fails it is listed in `failed` (and the
+server logs why) and no longer holds `ready` back, so a failed task never keeps the install out of service. Read
+`failed` in the same replies and the log when it is not empty.
+
 Compose reads settings for itself from a `.env` file next to `compose.yaml`. Name the
 version you run there; it tags the image and is what `/healthz` reports:
 
@@ -2710,7 +2721,8 @@ images' `digests`, and `last_change`, the last run that changed or tried to chan
 Each run's one-line summary is in the journal: `journalctl -u taskto-update`. The unit fails
 (and `systemctl status taskto-update` shows it) when a run failed, rolled back, stopped, or is
 blocked. Admins don't see it in the web app yet; the server doesn't read the host's files.
-Point monitoring at `/healthz`, which reports the version, and at the unit.
+Point monitoring at `/healthz`, which reports the version, and at the unit. `/healthz/ready` is for a proxy that
+should wait for the start-up work to finish; the updater doesn't use it.
 
 **By hand.** `taskto-update --to` is the same steps for a version you choose. To go back to an
 older version yourself, follow [Upgrade and rollback](#upgrade-and-rollback) with the backup

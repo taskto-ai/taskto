@@ -50,6 +50,7 @@ import (
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/publish"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/readiness"
 	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/routines"
@@ -78,6 +79,7 @@ type Options struct {
 	WebUI             fs.FS
 	Auth              auth.Options
 	AgentState        func() string
+	Ready             *readiness.Tracker
 	DataDir           string
 	Knowledge         knowledge.Options
 	Providers         *providers.Service
@@ -123,7 +125,8 @@ type Options struct {
 
 func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	mux := http.NewServeMux()
-	mux.Handle("GET /healthz", healthz(version, sqlDB, opts.AgentState))
+	mux.Handle("GET /healthz", healthz(version, sqlDB, opts.AgentState, opts.Ready))
+	mux.Handle("GET /healthz/ready", readyz(opts.Ready))
 	mux.Handle("GET /healthz/backup", backupHealth(opts.BackupDataDir))
 	opts.Auth.Mail = opts.Mail
 	opts.Auth.Computers = opts.Nodes != nil
@@ -427,7 +430,7 @@ func expectAccount(spaces *access.Checker, next http.Handler) http.Handler {
 	})
 }
 
-func healthz(version string, sqlDB *sql.DB, agentState func() string) http.Handler {
+func healthz(version string, sqlDB *sql.DB, agentState func() string, tracker *readiness.Tracker) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
@@ -441,11 +444,42 @@ func healthz(version string, sqlDB *sql.DB, agentState func() string) http.Handl
 		if agentState != nil {
 			agent = agentState()
 		}
+		ready := readinessReply(tracker)
+		ready.Ready = ready.Ready && code == http.StatusOK
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(code)
-		_ = json.NewEncoder(w).Encode(apitypes.Health{Status: status, Version: version, Database: database, Agent: agent})
+		_ = json.NewEncoder(w).Encode(apitypes.Health{
+			Status: status, Version: version, Database: database, Agent: agent,
+			Ready: ready.Ready, Warming: ready.Warming, Failed: ready.Failed,
+		})
 	})
+}
+
+func readyz(tracker *readiness.Tracker) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reply := readinessReply(tracker)
+		code := http.StatusOK
+		if !reply.Ready {
+			code = http.StatusServiceUnavailable
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(reply)
+	})
+}
+
+func readinessReply(tracker *readiness.Tracker) apitypes.Readiness {
+	st := tracker.Status()
+	reply := apitypes.Readiness{Ready: st.Ready, Warming: []string{}, Failed: []string{}}
+	for _, task := range st.Warming {
+		reply.Warming = append(reply.Warming, string(task))
+	}
+	for _, task := range st.Failed {
+		reply.Failed = append(reply.Failed, string(task))
+	}
+	return reply
 }
 
 func providerKinds(provider string) []string {

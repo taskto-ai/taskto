@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/drain"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/readiness"
 )
 
 var warmAuthor = knowledge.Author{Name: "Alice", Email: "alice@example.com"}
@@ -69,7 +71,7 @@ func TestAfterARestartCapacityIsMeasuredOnceTheWarmUpHasRun(t *testing.T) {
 		t.Fatalf("a restarted server had counters before anything counted: %+v", got)
 	}
 
-	stop := startKnowledgeWarmUp(ctx, restarted, allSpaces(sqlDB), time.Minute)
+	stop := startKnowledgeWarmUp(ctx, restarted, allSpaces(sqlDB), time.Minute, nil, readiness.Retry{})
 	deadline := time.Now().Add(30 * time.Second)
 	var got quota.Totals
 	for {
@@ -106,7 +108,7 @@ func TestStoppingDuringTheWarmUpEndsIt(t *testing.T) {
 		close(ended)
 		return nil, ctx.Err()
 	}
-	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 10*time.Second)
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 10*time.Second, nil, readiness.Retry{})
 	<-started
 	if err := stop(); err != nil {
 		t.Fatalf("stop = %v", err)
@@ -127,7 +129,7 @@ func TestAWarmUpThatDoesNotEndIsReportedAsBusy(t *testing.T) {
 		<-release
 		return nil, nil
 	}
-	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 20*time.Millisecond)
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 20*time.Millisecond, nil, readiness.Retry{})
 	<-started
 	if err := stop(); !errors.Is(err, drain.ErrBusy) {
 		t.Fatalf("stop = %v, want drain.ErrBusy", err)
@@ -187,12 +189,134 @@ func TestStoppingTheWarmUpTwiceReportsABusyWarmUpOnce(t *testing.T) {
 		<-release
 		return nil, nil
 	}
-	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 20*time.Millisecond)
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 20*time.Millisecond, nil, readiness.Retry{})
 	<-started
 	if err := stop(); !errors.Is(err, drain.ErrBusy) {
 		t.Fatalf("first stop = %v, want drain.ErrBusy", err)
 	}
 	if err := stop(); err != nil {
 		t.Fatalf("second stop = %v, want nil", err)
+	}
+}
+
+func instantRetry(slept *[]time.Duration) readiness.Retry {
+	return readiness.Retry{Attempts: 3, Backoff: time.Second, Sleep: func(_ context.Context, d time.Duration) error {
+		*slept = append(*slept, d)
+		return nil
+	}}
+}
+
+func TestTheWarmUpReportsToTheReadinessTracker(t *testing.T) {
+	ok := readiness.New(nil, readiness.KnowledgeCounters)
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), func(context.Context) ([]access.Space, error) { return nil, nil }, 10*time.Second, ok, readiness.Retry{})
+	waitFor(t, "the warm-up to finish", func() bool { return ok.Status().Ready })
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAFailingWarmUpIsRetriedThenReportedFailedAndDoesNotKeepTheInstallUnready(t *testing.T) {
+	var slept []time.Duration
+	attempts := 0
+	failing := readiness.New(nil, readiness.KnowledgeCounters)
+	list := func(context.Context) ([]access.Space, error) {
+		attempts++
+		return nil, errors.New("listing failed")
+	}
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 10*time.Second, failing, instantRetry(&slept))
+	waitFor(t, "the failed warm-up to be reported", func() bool { return len(failing.Status().Failed) == 1 })
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if got := failing.Status(); !got.Ready || len(got.Warming) != 0 || got.Failed[0] != readiness.KnowledgeCounters {
+		t.Fatalf("status = %+v, want failed and ready", got)
+	}
+	if attempts != 3 || len(slept) != 2 {
+		t.Fatalf("attempts = %d, waits = %v, want 3 attempts", attempts, slept)
+	}
+}
+
+func TestAWarmUpThatSucceedsOnARetryIsNotFailed(t *testing.T) {
+	var slept []time.Duration
+	attempts := 0
+	tracker := readiness.New(nil, readiness.KnowledgeCounters)
+	list := func(context.Context) ([]access.Space, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, errors.New("listing failed")
+		}
+		return nil, nil
+	}
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 10*time.Second, tracker, instantRetry(&slept))
+	waitFor(t, "the warm-up to finish", func() bool { return tracker.Status().Ready })
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if got := tracker.Status(); len(got.Failed) != 0 {
+		t.Fatalf("status = %+v", got)
+	}
+}
+
+func TestAWhiteboardRecoveryErrorIsRetriedThenReportedFailed(t *testing.T) {
+	var slept []time.Duration
+	attempts := 0
+	tracker := readiness.New(nil, readiness.WhiteboardRecovery)
+	recoverBoards := func(context.Context) error {
+		attempts++
+		return errors.New("finding the boards failed")
+	}
+	recoverWhiteboards(context.Background(), recoverBoards, tracker, instantRetry(&slept))
+	got := tracker.Status()
+	if !got.Ready || len(got.Warming) != 0 || !reflect.DeepEqual(got.Failed, []readiness.Task{readiness.WhiteboardRecovery}) {
+		t.Fatalf("status = %+v, want whiteboard_recovery failed and ready", got)
+	}
+	if attempts != 3 || len(slept) != 2 {
+		t.Fatalf("attempts = %d, waits = %v, want 3 attempts", attempts, slept)
+	}
+}
+
+func TestAWhiteboardRecoveryThatSucceedsOnARetryIsNotFailed(t *testing.T) {
+	var slept []time.Duration
+	attempts := 0
+	tracker := readiness.New(nil, readiness.WhiteboardRecovery)
+	recoverWhiteboards(context.Background(), func(context.Context) error {
+		attempts++
+		if attempts < 2 {
+			return errors.New("once")
+		}
+		return nil
+	}, tracker, instantRetry(&slept))
+	if got := tracker.Status(); !got.Ready || len(got.Failed) != 0 {
+		t.Fatalf("status = %+v", got)
+	}
+}
+
+func TestAStoppedWhiteboardRecoveryStaysWarming(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	tracker := readiness.New(nil, readiness.WhiteboardRecovery)
+	recoverWhiteboards(ctx, func(context.Context) error {
+		cancel()
+		return ctx.Err()
+	}, tracker, readiness.Retry{})
+	if got := tracker.Status(); got.Ready || len(got.Failed) != 0 || len(got.Warming) != 1 {
+		t.Fatalf("status = %+v", got)
+	}
+}
+
+func TestStoppingTheWarmUpLeavesItWarmingNotFailed(t *testing.T) {
+	tracker := readiness.New(nil, readiness.KnowledgeCounters)
+	started := make(chan struct{})
+	list := func(ctx context.Context) ([]access.Space, error) {
+		close(started)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	stop := startKnowledgeWarmUp(context.Background(), knowledge.New(t.TempDir(), knowledge.Options{}), list, 10*time.Second, tracker, readiness.Retry{})
+	<-started
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if got := tracker.Status(); got.Ready || len(got.Failed) != 0 || len(got.Warming) != 1 {
+		t.Fatalf("status = %+v", got)
 	}
 }
