@@ -35,28 +35,30 @@ func TestAPairOfGroupsThatLeavesFiveOutsideKeepsBothCounts(t *testing.T) {
 	}
 }
 
-func TestAnOverlappingGroupDoesNotLiftTheGuardOnTwoThatLeaveOneOutside(t *testing.T) {
+func TestAStraddlingGroupKeepsOnlyWhatNoSumOfShownFiguresCanIsolate(t *testing.T) {
 	w := newWorld(t)
 	all := w.people(30)
 	w.group("Fourteen", ids(0, 14, all))
 	w.group("Fifteen", ids(14, 29, all))
 	w.group("Straddle", ids(10, 18, all))
 	r := w.usage(5)
-	wantSuppressed(t, "the larger of the pair", r.Groups[1].Figures.Members)
-	if value(t, r.Groups[0].Figures.Members) != 14 || value(t, r.Groups[2].Figures.Members) != 8 {
-		t.Fatalf("groups = %+v %+v", r.Groups[0].Figures, r.Groups[2].Figures)
+	wantSuppressed(t, "the first group", r.Groups[0].Figures.Members)
+	wantSuppressed(t, "the second group", r.Groups[1].Figures.Members)
+	if value(t, r.Groups[2].Figures.Members) != 8 {
+		t.Fatalf("straddle = %+v", r.Groups[2].Figures)
 	}
 }
 
-func TestOverlappingGroupsThatCannotBeAddedTogetherAreBothKept(t *testing.T) {
+func TestOverlappingGroupsThatLeaveOnePersonOutsideHideTheLargerOne(t *testing.T) {
 	w := newWorld(t)
 	all := w.people(30)
 	w.group("Low", ids(0, 16, all))
 	w.group("High", ids(10, 29, all))
 	r := w.usage(5)
-	if value(t, r.Groups[0].Figures.Members) != 16 || value(t, r.Groups[1].Figures.Members) != 19 {
-		t.Fatalf("groups = %+v %+v", r.Groups[0].Figures, r.Groups[1].Figures)
+	if value(t, r.Groups[0].Figures.Members) != 16 {
+		t.Fatalf("low = %+v", r.Groups[0].Figures)
 	}
+	wantSuppressed(t, "the larger group", r.Groups[1].Figures.Members)
 }
 
 func TestAPairOfGroupsThatLeavesOneNonAgentOutsideHidesTheLargerOnesAgentFigures(t *testing.T) {
@@ -80,8 +82,55 @@ func TestAPairOfGroupsThatLeavesOneNonAgentOutsideHidesTheLargerOnesAgentFigures
 	wantSuppressed(t, "output tokens", big.OutputTokens)
 }
 
-func TestASeededReportLeavesNoFewPeopleToASubtractionOfShownGroups(t *testing.T) {
+func TestAParentWithDisjointChildrenDoesNotLeaveOnePersonToSubtraction(t *testing.T) {
+	w := newWorld(t)
+	all := w.people(30)
+	w.group("Parent", ids(0, 17, all))
+	w.group("First child", ids(0, 8, all))
+	w.group("Second child", ids(8, 16, all))
+	r := w.usage(5)
+	wantSuppressed(t, "the parent's member count", r.Groups[0].Figures.Members)
+	if r.Groups[0].Status != StatusShown || r.Groups[0].Name == nil {
+		t.Fatalf("the parent is still listed by name: %+v", r.Groups[0])
+	}
+	if value(t, r.Groups[1].Figures.Members) != 8 || value(t, r.Groups[2].Figures.Members) != 8 {
+		t.Fatalf("children = %+v %+v", r.Groups[1].Figures, r.Groups[2].Figures)
+	}
+}
+
+func TestAnIntersectionGroupDoesNotLeaveTwoPeopleToSubtraction(t *testing.T) {
+	w := newWorld(t)
+	all := w.people(16)
+	w.group("East", ids(0, 9, all))
+	w.group("Middle", ids(5, 14, all))
+	w.group("Both", ids(5, 9, all))
+	r := w.usage(3)
+	wantSuppressed(t, "the first group's member count", r.Groups[0].Figures.Members)
+	if value(t, r.Groups[1].Figures.Members) != 9 || value(t, r.Groups[2].Figures.Members) != 4 {
+		t.Fatalf("groups = %+v %+v", r.Groups[1].Figures, r.Groups[2].Figures)
+	}
+}
+
+func TestAParentWithDisjointChildrenDoesNotLeaveOneAgentUserToSubtraction(t *testing.T) {
+	w := newWorld(t)
+	all := w.people(30)
+	w.turns(w.ws, ids(0, 4, all), day, "cli", 2, 3, 4)
+	w.turns(w.ws, ids(8, 12, all), day, "cli", 2, 3, 4)
+	w.turns(w.ws, ids(16, 17, all), day, "cli", 2, 3, 4)
+	w.turns(w.ws, ids(20, 26, all), day, "cli", 2, 3, 4)
+	w.group("Parent", ids(0, 17, all))
+	w.group("First child", ids(0, 8, all))
+	w.group("Second child", ids(8, 16, all))
+	r := w.usage(3)
+	wantSuppressed(t, "the parent's agent users", r.Groups[0].Figures.AgentUsers)
+	if value(t, r.Groups[1].Figures.AgentUsers) != 4 || value(t, r.Groups[2].Figures.AgentUsers) != 4 {
+		t.Fatalf("children = %+v %+v", r.Groups[1].Figures, r.Groups[2].Figures)
+	}
+}
+
+func TestASeededReportLeavesNoFewPeopleToAnySumOfShownFigures(t *testing.T) {
 	rng := rand.New(rand.NewSource(1681))
+	leaked := 0
 	for run := 0; run < 40; run++ {
 		w := newWorld(t)
 		n := 8 + rng.Intn(24)
@@ -94,22 +143,14 @@ func TestASeededReportLeavesNoFewPeopleToASubtractionOfShownGroups(t *testing.T)
 				w.turns(w.ws, []int64{id}, day, "cli", 1, 1, 1)
 			}
 		}
-		var sets [][]int64
-		for g := 0; g < 2+rng.Intn(4); g++ {
-			var members []int64
-			if rng.Intn(3) == 0 {
-				for _, id := range all {
-					if rng.Intn(3) == 0 {
-						members = append(members, id)
-					}
-				}
-			} else {
-				start := rng.Intn(n)
-				end := start + 1 + rng.Intn(n-start)
-				members = append(members, all[start:end]...)
+		sets, _ := randomFamily(rng, int64(n), 2+rng.Intn(4))
+		for g, members := range sets {
+			ofAll := make([]int64, len(members))
+			for i, m := range members {
+				ofAll[i] = all[m]
 			}
-			w.group(fmt.Sprintf("Seeded Group %d", g), members)
-			sets = append(sets, members)
+			sets[g] = ofAll
+			w.group(fmt.Sprintf("Seeded Group %d", g), ofAll)
 		}
 		r := w.usage(limit)
 		if r.Suppressed {
@@ -124,13 +165,17 @@ func TestASeededReportLeavesNoFewPeopleToASubtractionOfShownGroups(t *testing.T)
 			membersShown[i] = g.Figures.Members.Status == StatusShown
 			agentsShown[i] = g.Figures.AgentUsers.Status == StatusShown
 		}
-		if rest, kept, bad := isolatedBySubtraction(all, sets, membersShown, nil, limit); bad {
-			t.Fatalf("run %d, N=%d: shown member counts %v leave %d people (%d)", run, limit, membersShown, rest, kept)
+		if combo, bad := leakingCombination(all, sets, membersShown, nil, limit); bad {
+			t.Fatalf("run %d, N=%d: shown member counts %v, the combination %v isolates a few people", run, limit, membersShown, combo)
 		}
 		if r.Workspace.AgentUsers.Status == StatusShown {
-			if rest, kept, bad := isolatedBySubtraction(all, sets, agentsShown, agents, limit); bad {
-				t.Fatalf("run %d, N=%d: shown agent figures %v leave %d people with %d agent users", run, limit, agentsShown, rest, kept)
+			if combo, bad := leakingCombination(all, sets, agentsShown, agents, limit); bad {
+				t.Fatalf("run %d, N=%d: shown agent figures %v, the combination %v isolates a few people", run, limit, agentsShown, combo)
 			}
 		}
+		leaked++
+	}
+	if leaked == 0 {
+		t.Fatal("every seeded report was suppressed whole, so nothing was checked")
 	}
 }

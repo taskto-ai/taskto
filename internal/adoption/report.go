@@ -112,21 +112,21 @@ func (s *Service) Usage(ctx context.Context, workspace int64, from, to string, m
 		}
 	}
 	membersShown := membersShownOf(groups, whole.members, limit)
-	guardUnions(members, groups, agents, whole, limit, membersShown, agentsShown)
+	guardAtoms(members, groups, agents, whole, limit, membersShown, agentsShown)
 	for i, g := range groups {
 		report.Groups = append(report.Groups, groupOf(i+1, g, tallies[i], membersShown[i], agentsShown[i], limit))
 	}
 	return report, nil
 }
 
-func guardUnions(members []int64, groups []directoryGroup, agents map[int64]*person, whole tally, limit int64, membersShown, agentsShown []bool) {
+func guardAtoms(members []int64, groups []directoryGroup, agents map[int64]*person, whole tally, limit int64, membersShown, agentsShown []bool) {
 	lists := make([][]int64, len(groups))
 	candidates := make([]bool, len(groups))
 	for i, g := range groups {
 		lists[i] = g.members
 		candidates[i] = membersShown[i] && GroupShown(int64(len(g.members)), limit)
 	}
-	GuardUnion(members, lists, candidates, nil, limit)
+	GuardAtoms(Counted, members, lists, candidates, nil, limit)
 	copy(membersShown, candidates)
 	if !SplitShown(whole.agents, whole.members, limit) {
 		return
@@ -137,7 +137,7 @@ func guardUnions(members []int64, groups []directoryGroup, agents map[int64]*per
 			users[id] = true
 		}
 	}
-	GuardUnion(members, lists, agentsShown, users, limit)
+	GuardAtoms(Split, members, lists, agentsShown, users, limit)
 }
 
 func membersShownOf(groups []directoryGroup, workspaceMembers, limit int64) []bool {

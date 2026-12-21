@@ -343,14 +343,14 @@ func TestAPersonInTwoGroupsCountsInBothAndOnceInTheWorkspace(t *testing.T) {
 	w := newWorld(t)
 	all := w.people(20)
 	w.turns(w.ws, ids(0, 10, all), day, "cli", 1, 1, 1)
-	w.group("A", ids(0, 10, all), ids(10, 12, all))
-	w.group("B", ids(0, 10, all), ids(12, 14, all))
+	w.group("A", ids(0, 5, all), ids(5, 10, all))
+	w.group("B", ids(0, 5, all), ids(10, 15, all))
 	r := w.usage(5)
 	if value(t, r.Workspace.AgentUsers) != 10 || value(t, r.Workspace.Members) != 20 {
 		t.Fatalf("workspace = %+v", r.Workspace)
 	}
 	for _, g := range r.Groups {
-		if value(t, g.Figures.Members) != 12 {
+		if value(t, g.Figures.Members) != 10 {
 			t.Fatalf("group %d = %+v", g.Position, g.Figures)
 		}
 	}
