@@ -229,7 +229,8 @@ make load LOAD_ARGS="-profile small -chat -agent-entry agent/dist/index.js"
   assistant's first output, as in the ramp, and a viewer that saw none records the time it waited
   with the code `timeout`. A user with 16 streams open then opens a 17th:
   `cap_opened` must be `16`, `cap_code` `too_many_streams`, and `cap_reopened` that closing one
-  frees a place. A broken guarantee fails the run after the results are written.
+  frees a place (the server frees it when it sees the connection close, so the tool tries again
+  every 50 ms for up to 5 seconds while the answer is still `too_many_streams`). A broken guarantee fails the run after the results are written.
 - **Restart (B4).** `-chat-restart` (default `term,kill`; empty leaves it out) runs the restart once
   for each signal: 25 conversations send a turn, and when half of the fake model's replies have
   started the server is stopped with `SIGTERM` (the drain) or `SIGKILL` and started again on the
