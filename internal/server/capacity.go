@@ -21,5 +21,9 @@ func capacityRoutes(mux *http.ServeMux, accounts *auth.Service, opts Options) {
 	if opts.CapacityReportDir != "" {
 		host = hostreport.New(opts.CapacityReportDir, opts.CapacityOwner)
 	}
-	capacity.New(disk, library, host, opts.CapacityClock).Routes(mux, accounts)
+	var drill capacity.DrillSource
+	if opts.RestoreDrillDir != "" {
+		drill = hostreport.NewDrillReader(opts.RestoreDrillDir, opts.CapacityOwner)
+	}
+	capacity.New(disk, library, host, opts.CapacityClock).WithRestoreDrill(drill).Routes(mux, accounts)
 }

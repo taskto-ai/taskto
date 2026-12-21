@@ -167,7 +167,24 @@
         "next": "Next attempt",
         "nextValue": "{time} (in {wait})",
         "lateBy": "Late by {late}",
-        "atLeast": "at least {time}"
+        "atLeast": "at least {time}",
+        "drill": {
+          "label": "Last restore drill",
+          "none": "No drill recorded",
+          "invalid": "The drill report can’t be used",
+          "value": "{time}, took {duration}",
+          "help": "A drill restores the latest backup into a scratch copy on the host, checks it and removes it. It is optional and the host runs it.",
+          "result": {
+            "passed": "Passed",
+            "no_snapshot": "No backup found",
+            "restore_failed": "Restore failed",
+            "verify_failed": "Check failed",
+            "not_healthy": "Server didn’t start",
+            "no_owner": "No owner account",
+            "cleanup_failed": "Cleanup failed",
+            "interrupted": "Interrupted"
+          }
+        }
       }
     }
   }

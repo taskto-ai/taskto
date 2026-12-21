@@ -723,6 +723,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		UpdateStatusDir:   cfg.UpdateStatusDir,
 		UpdateRequestDir:  cfg.UpdateRequestDir,
 		CapacityReportDir: cfg.CapacityReportDir,
+		RestoreDrillDir:   cfg.RestoreDrillDir,
 		Quota:             quotas,
 		HostMetrics:       hostSampler,
 		Mail:              mailer,

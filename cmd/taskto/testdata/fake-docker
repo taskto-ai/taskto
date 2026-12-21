@@ -28,7 +28,7 @@
 #             is root, insecure, nomode, netadmin, suid, workerdata, extrabind (the server also
 #             mounts the host path in extra-bind, "PATH true|false" for writable), updaterstate (the server
 #             mounts the updater's whole state, read-write; capacitywrite: the capacity report's
-#             directory, read-write; capacitysource: /capacity-report is another directory) or updaterwrite (its public status
+#             directory, read-write; capacitysource: /capacity-report is another directory; drillwrite and drillsource: the same for /restore-drill) or updaterwrite (its public status
 #             directory, read-write) or updatervolume (a named volume binding the state), updatervolumetwice (the public
 #             directory's volume, once read-only and once writable))
 #   upfail-after-start  a version whose `compose start` starts it and then fails
@@ -160,6 +160,9 @@ container() {
 		mounts=$(jq -c --arg src "${TASKTO_UPDATE_REQUEST:-${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}/request}" '. + [{Type: "bind", Source: $src, Destination: "/update-request", RW: true}]' <<<"$mounts")
 		# The host's capacity report, read-only, as compose.yaml mounts it.
 		mounts=$(jq -c --arg src "${TASKTO_CAPACITY_REPORT:-/var/lib/taskto-capacity/report}" '. + [{Type: "bind", Source: $src, Destination: "/capacity-report", RW: false}]' <<<"$mounts")
+		mounts=$(jq -c --arg src "${TASKTO_RESTORE_DRILL_REPORT:-/var/lib/taskto-restore-drill/report}" '. + [{Type: "bind", Source: $src, Destination: "/restore-drill", RW: false}]' <<<"$mounts")
+		mutated drillsource && mounts=$(jq -c '(.[] | select(.Destination == "/restore-drill") | .Source) = "/unrelated-drill-directory"' <<<"$mounts")
+		mutated drillwrite && mounts=$(jq -c '(.[] | select(.Destination == "/restore-drill") | .RW) = true' <<<"$mounts")
 		mutated capacitysource && mounts=$(jq -c '(.[] | select(.Destination == "/capacity-report") | .Source) = "/unrelated-capacity-directory"' <<<"$mounts")
 		mutated capacitywrite && mounts=$(jq -c '(.[] | select(.Destination == "/capacity-report") | .RW) = true' <<<"$mounts")
 		mutated updaterwrite && mounts=$(jq -c '(.[] | select(.Destination == "/update-status") | .RW) = true' <<<"$mounts")
@@ -201,7 +204,7 @@ config_json() {
 	case " $profs " in *" backup "*) backup=1 ;; esac
 	case " $profs " in *" backup-schedule "*) schedule=1 ;; esac
 	cvol=$(cat "$d/config-volname" 2>/dev/null || echo "$vol")
-	out=$(jq -cn --arg v "$ver" --arg vol "$cvol" --arg caddy "$CADDY_REF" --argjson https "$https" --argjson backup "$backup" --argjson schedule "$schedule" --arg state "${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}" --arg pub "${TASKTO_UPDATE_PUBLIC:-${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}/public}" --arg req "${TASKTO_UPDATE_REQUEST:-${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}/request}" --arg cap "${TASKTO_CAPACITY_REPORT:-/var/lib/taskto-capacity/report}" '
+	out=$(jq -cn --arg v "$ver" --arg vol "$cvol" --arg caddy "$CADDY_REF" --argjson https "$https" --argjson backup "$backup" --argjson schedule "$schedule" --arg state "${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}" --arg pub "${TASKTO_UPDATE_PUBLIC:-${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}/public}" --arg req "${TASKTO_UPDATE_REQUEST:-${TASKTO_UPDATE_STATE:-/var/lib/taskto-update}/request}" --arg cap "${TASKTO_CAPACITY_REPORT:-/var/lib/taskto-capacity/report}" --arg drill "${TASKTO_RESTORE_DRILL_REPORT:-/var/lib/taskto-restore-drill/report}" '
 		"ghcr.io/taskto-ai/" as $p
 		| {type: "volume", source: "data", target: "/data", volume: {}} as $data
 		| {type: "bind", source: "/srv/taskto/backup", target: "/run/taskto-backup", read_only: true} as $keys
@@ -212,7 +215,8 @@ config_json() {
 		              volumes: [$data, {type: "volume", source: "cli-run", target: "/run/taskto-cli", volume: {}},
 		                        {type: "bind", source: $pub, target: "/update-status", read_only: true},
 			                        {type: "bind", source: $req, target: "/update-request"},
-		                        {type: "bind", source: $cap, target: "/capacity-report", read_only: true}],
+		                        {type: "bind", source: $cap, target: "/capacity-report", read_only: true},
+		                        {type: "bind", source: $drill, target: "/restore-drill", read_only: true}],
 		              networks: {default: null}},
 		     "cli-worker": {image: ($p + "taskto-cli-worker:" + $v), cap_drop: ["ALL"], cap_add: ["SETUID", "SETGID", "CHOWN", "KILL"],
 		              security_opt: ["no-new-privileges:true"],

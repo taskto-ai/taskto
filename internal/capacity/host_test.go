@@ -188,7 +188,7 @@ func TestTheHostReplyCarriesOnlyTypedFiguresAndNoText(t *testing.T) {
 			}
 		case string:
 			allowed := map[string]bool{
-				"current": true, "measured": true, "not_measured": true,
+				"current": true, "measured": true, "not_measured": true, "missing": true,
 			}
 			if !allowed[v] && !strings.HasSuffix(path, "collected_at") && !strings.HasSuffix(path, "measured_at") {
 				t.Errorf("text at %s: %q", path, v)

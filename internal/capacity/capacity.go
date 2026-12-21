@@ -67,6 +67,7 @@ type Host struct {
 	ArchiveFilesystem  ArchiveFilesystem `json:"archive_filesystem"`
 	Images             Figure            `json:"images"`
 	BackupHost         Figure            `json:"backup_host"`
+	RestoreDrill       RestoreDrill      `json:"restore_drill"`
 }
 
 type Report struct {
@@ -92,6 +93,7 @@ type Service struct {
 	disk  Disk
 	quota Workspace
 	host  HostSource
+	drill DrillSource
 	now   func() time.Time
 }
 

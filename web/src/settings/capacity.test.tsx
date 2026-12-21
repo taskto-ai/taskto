@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import type { CapacityFigure, CapacityHost, CapacityReport, Me, Workspace } from '../api'
+import type { CapacityFigure, CapacityHost, CapacityReport, CapacityRestoreDrill, Me, Workspace } from '../api'
 import { type Clock, ClockContext } from '../clock'
 import { setPreferences } from '../i18n'
 import { forgetLogin, rememberLogin } from '../offline/pendingSignOut'
@@ -38,6 +38,15 @@ const measured = (bytes: number): CapacityFigure => ({ state: 'measured', bytes,
 const unavailable: CapacityFigure = { state: 'unavailable', bytes: null, count: null, measured_at: null }
 const notMeasured: CapacityFigure = { state: 'not_measured', bytes: null, count: null, measured_at: null }
 
+const noDrill: CapacityRestoreDrill = {
+  state: 'missing',
+  collected_at: null,
+  result: null,
+  duration_ms: null,
+  snapshot_age_seconds: null,
+  bytes: null,
+}
+
 const noReport: CapacityHost = {
   report: { state: 'missing', collected_at: null },
   update_archives: notMeasured,
@@ -45,6 +54,7 @@ const noReport: CapacityHost = {
   archive_filesystem: { total: notMeasured, available: notMeasured, low_space: false },
   images: notMeasured,
   backup_host: notMeasured,
+  restore_drill: noDrill,
 }
 
 function report(over: Partial<CapacityReport> = {}): CapacityReport {
@@ -299,6 +309,7 @@ function hostWith(
     },
     images: hostFigure(4186e6, null, figureState),
     backup_host: notMeasured,
+    restore_drill: noDrill,
   }
 }
 

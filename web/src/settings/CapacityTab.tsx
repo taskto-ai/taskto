@@ -1,4 +1,12 @@
-import { api, type CapacityFigure, type CapacityReport, capacityLoadPath, capacityPath, type LoadReport } from '../api'
+import {
+  api,
+  type CapacityFigure,
+  type CapacityReport,
+  type CapacityRestoreDrill,
+  capacityLoadPath,
+  capacityPath,
+  type LoadReport,
+} from '../api'
 import { useClock } from '../clock'
 import { type T, useFormat, useT } from '../i18n'
 import { installGuide, useRunningVersion } from '../installGuide'
@@ -63,6 +71,7 @@ export function CapacityTab({ workspace }: { workspace: number }) {
       {loadedLoad && (
         <LoadFigures
           load={loadedLoad.report}
+          drill={r?.host.restore_drill}
           receivedAt={loadedLoad.receivedAt}
           stale={isLoadStale(loadedLoad.receivedAt, clock.now())}
         />
@@ -71,7 +80,17 @@ export function CapacityTab({ workspace }: { workspace: number }) {
   )
 }
 
-function LoadFigures({ load, receivedAt, stale }: { load: LoadReport; receivedAt: number; stale: boolean }) {
+function LoadFigures({
+  load,
+  drill,
+  receivedAt,
+  stale,
+}: {
+  load: LoadReport
+  drill: CapacityRestoreDrill | undefined
+  receivedAt: number
+  stale: boolean
+}) {
   return (
     <>
       <LoadNotice receivedAt={receivedAt} stale={stale} />
@@ -79,7 +98,7 @@ function LoadFigures({ load, receivedAt, stale }: { load: LoadReport; receivedAt
         <LoadPanel report={load} stale={stale} />
         <QueuesPanel queues={load.gauges.queues} stale={stale} />
         <ChatsPanel gauges={load.gauges} stale={stale} />
-        <RecoveryPanel backup={load.gauges.backup} now={load.now} stale={stale} />
+        <RecoveryPanel backup={load.gauges.backup} drill={drill} now={load.now} stale={stale} />
       </div>
     </>
   )
