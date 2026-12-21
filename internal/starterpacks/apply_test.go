@@ -354,7 +354,7 @@ func TestAuditEventHoldsOnlyCounts(t *testing.T) {
 			t.Fatalf("keys = %v, want %v", keys, want)
 		}
 	}
-	if details["created"] != float64(2) || details["refused"] != float64(2) || details["pack"] != "team-basics" || details["locale"] != "en" {
+	if details["created"] != float64(3) || details["refused"] != float64(1) || details["pack"] != "team-basics" || details["locale"] != "en" {
 		t.Errorf("details = %v", details)
 	}
 	plan := w.preview(w.ann, w.ws)

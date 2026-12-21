@@ -117,6 +117,25 @@ test('a missed night is an alert; a later success hides an old error; a running 
   expect(screen.queryByText('Backups are on time.')).toBeNull()
 })
 
+test('a backup that saved damaged repositories as they are says which, and is not silent', async () => {
+  fakeFetch({
+    ...noUpdater,
+    'GET /api/workspaces/1/backup': {
+      body: failing({
+        health: 'ok',
+        last_success: ago(0.5),
+        last_attempt: ago(0.6),
+        last_error_at: ago(30),
+        reported_at: ago(0.5),
+        damaged_repositories: ['workspaces/1/spaces/2/.git'],
+      }),
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  expect(await screen.findByText(/saved these repositories as they are/)).toBeTruthy()
+  expect(screen.getByText('workspaces/1/spaces/2/.git')).toBeTruthy()
+})
+
 test('a server without scheduled backups shows versioned setup guidance in the admin language', async () => {
   fakeFetch({
     ...noUpdater,

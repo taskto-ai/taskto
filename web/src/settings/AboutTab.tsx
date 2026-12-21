@@ -898,6 +898,11 @@ function BackupsPanel({ backups, version }: { backups: Loaded<BackupStatus>; ver
         </Notice>
       )}
       {scheduled && !b.reported_at && <Notice tone="warning">{t('settings.about.backups.reportUnknown')}</Notice>}
+      {b?.damaged_repositories && b.damaged_repositories.length > 0 && (
+        <Notice tone="warning">
+          {t('settings.about.backups.damaged')} <code>{b.damaged_repositories.join(', ')}</code>
+        </Notice>
+      )}
       {stale && <Notice tone="warning">{t('settings.status.outdated')}</Notice>}
       {scheduled && !b.next_attempt && <p className="settings-muted">{t('settings.status.noNext')}</p>}
       {failedSince && b.last_error_at && (
