@@ -11906,7 +11906,7 @@ is the read-only preview in `internal/starterpacks` and the shape of its reply, 
 (`space`, `board`, `glossary`, `skill`, `app`), `parent` (the key of its space), its text in the chosen language
 (`name`, `title`, `description`, `body`, and `template` with `template_version` for an app), its `state`
 (`create`, `applied`, `removed`, `not_selected`, `name_in_use`, `skipped_exists`, `refused`), a `reason` when it is refused
-(`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `needs_item`, `write_refused`), `terms` (for a glossary, the terms dictation will use), `selected`, `needs` (the keys it
+(`not_writable`, `limit`, `quota`, `workspace_closing`, `template_missing`, `needs_item`, `write_refused`), `starts_disabled` (for a skill, always true: it is made disabled), `terms` (for a glossary, the terms dictation will use), `selected`, `needs` (the keys it
 depends on) and `missing` (the ones of them that are neither selected nor applied).
 
 A preview is for a workspace admin only (`403 admin_only` for anyone else, checked again in the preview's read transaction) and writes
@@ -11920,7 +11920,7 @@ The reply also carries `digest`, a SHA-256 of the plan. Applying, which is a Go 
 the digest the admin saw and refuses a plan that changed since with `starter_pack_changed` (`409`, nothing written), except when every item the
 admin selected is by now applied. It makes the `create` spaces and boards and answers `StarterPackResult`: `pack_id`, `pack_version`, `locale`,
 the counts `created`, `applied_before`, `skipped` and `refused`, and `items` (`key`, `kind`, `state`: `created` or the plan's states, and `reason`).
-A skill or app item is refused with the reason `not_supported_yet`. A glossary is written to the space's `glossary.md` through the knowledge base
+An app item is refused with the reason `not_supported_yet`. A workspace skill is created after that transaction through the skills store (its admin check and `skill_created` event), disabled and with the origin `pack:<id>@<version>`, which the plan's item says with `starts_disabled`; its item is `created`, `skipped_exists` (a skill of that name exists in the workspace; never changed), or `refused` with `limit` and the code `too_many_skills` when the workspace is at its cap, `write_refused` or `write_failed`. A glossary is written to the space's `glossary.md` through the knowledge base
 after the transaction that made the spaces and boards, never over an existing file (the item is then `skipped_exists`) and subject to the upload
 secret scan and the storage quota; its item is `created` (with `secret_findings`, each a `kind` and a `line`, when the scan is on `warn` and found something), `adopted` (a crashed apply's own write, found again and recorded without writing; see
 [starter packs](starter-packs.md#applying-the-glossary)), `skipped_exists`, or `refused` with a `reason` (`not_writable`, `quota`, `workspace_closing`, `write_refused` or, for a failure the server did not expect, `write_failed`) and the error `code` where there is one. The admin role and the workspace's state are read again right before the write. One

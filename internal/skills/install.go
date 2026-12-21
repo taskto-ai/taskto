@@ -75,7 +75,7 @@ func (s *Store) Install(ctx context.Context, o Owner, user, replace int64, r Rel
 				suffix := "-" + strconv.Itoa(n)
 				in.Name = strings.TrimRight(r.Name[:min(len(r.Name), 40-len(suffix))], "-") + suffix
 			}
-			sk, err := s.create(ctx, o, user, in, r.Check)
+			sk, err := s.create(ctx, o, user, in, r.Check, nil)
 			var ae *apierr.Error
 			if !errors.As(err, &ae) || ae.Code != apierr.CodeSkillNameTaken {
 				return sk, err

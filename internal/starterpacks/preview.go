@@ -31,12 +31,17 @@ type Quota interface {
 	Check(ctx context.Context, q quota.Queryer, sp access.Space, adding int64) error
 }
 
+type Skills interface {
+	CreateAnd(ctx context.Context, o skills.Owner, actor int64, in skills.Input, after func(*sql.Tx, skills.Skill) error) (skills.Skill, error)
+}
+
 type Service struct {
 	db     *sql.DB
 	access *access.Checker
 	docs   Docs
 	quota  Quota
 	boards Boards
+	skills Skills
 	pack   func(id string) (Pack, bool, error)
 	now    func() time.Time
 
@@ -46,10 +51,16 @@ type Service struct {
 	afterObject func(Item) error
 	afterCommit func() error
 	afterWrite  func(Item) error
+	afterSkill  func(Item) error
 }
 
 func NewService(db *sql.DB, checker *access.Checker, docs Docs, quota Quota, boards Boards) *Service {
 	return &Service{db: db, access: checker, docs: docs, quota: quota, boards: boards, pack: Get, now: time.Now, running: map[int64]bool{}}
+}
+
+func (s *Service) WithSkills(skills Skills) *Service {
+	s.skills = skills
+	return s
 }
 
 func (s *Service) WithClock(now func() time.Time) *Service {
