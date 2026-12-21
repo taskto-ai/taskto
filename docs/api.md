@@ -8383,7 +8383,8 @@ which never changes the status code:
 ### `GET /healthz/ready`
 
 No login, `no-store`, read-only, for a proxy or a script that must not send people to a server that is still
-starting. `503` until every start-up task has finished its first pass, then `200` for as long as the process runs.
+starting. `503` until every start-up task has finished, then `200` for as long as the process runs. A task that fails
+is tried again a few times (three attempts, one second apart and then two) before it counts as finished.
 The body is the same closed words everywhere, never a space, path, count or error text:
 
 ```json
@@ -8392,10 +8393,11 @@ The body is the same closed words everywhere, never a space, path, count or erro
 
 `warming` and `failed` list tasks from a closed set: `knowledge_counters` (the storage counters of every space,
 `Store.WarmAll`), `search_sync` (the search index catching up with the knowledge base, boards, app records and
-conversations) and `whiteboard_recovery` (boards that still had an operations log). A task that ends with an error
-moves from `warming` to `failed` and the server never reports `ready` for that process; the reason is in the server's
-log. The server answers requests the whole time: `ready` is about whether first-run figures and search results are
-complete, not about whether it can serve.
+conversations) and `whiteboard_recovery` (boards that still had an operations log). A task that still fails
+after its attempts moves from `warming` to `failed`: it is finished, so it no longer holds `ready` back and the reply is
+`200` with the task named in `failed` for as long as the process runs (the reason is in the server's log). A space
+removed while the search index catches up counts as done. A task that is stopped by shutdown stays in `warming`. The server answers requests the whole time: `ready` is about whether the start-up work has had its turn, not about whether it can serve; a non-empty `failed`
+means a figure or a search result may be incomplete until that work is done another way.
 
 ### `GET /healthz/backup`
 

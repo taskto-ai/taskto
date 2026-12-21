@@ -14,6 +14,7 @@ import (
 	"taskto.ai/taskto/internal/egress"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/providers"
+	"taskto.ai/taskto/internal/readiness"
 )
 
 const EmbedTimeout = 2 * time.Minute
@@ -34,6 +35,7 @@ type Index struct {
 	now       func() time.Time
 	vectors   *vectorCache
 	startup   func(error)
+	retry     readiness.Retry
 
 	batchFiles, batchBytes                                                 int
 	onBatch                                                                func(files, bytes int)
@@ -135,6 +137,13 @@ func (x *Index) syncLoop(ctx context.Context) {
 }
 
 func (x *Index) startupPass(ctx context.Context) {
+	failed := x.retry.Do(ctx, x.startupAttempt)
+	if x.startup != nil && ctx.Err() == nil {
+		x.startup(failed)
+	}
+}
+
+func (x *Index) startupAttempt(ctx context.Context) error {
 	var failed error
 	step := func(what string, err error) {
 		if err != nil && ctx.Err() == nil {
@@ -148,9 +157,7 @@ func (x *Index) startupPass(ctx context.Context) {
 	step("queueing app records", x.queueRecords(ctx))
 	step("indexing app records", x.syncRecords(ctx, ""))
 	step("queueing conversations", x.queueConversations(ctx))
-	if x.startup != nil && ctx.Err() == nil {
-		x.startup(failed)
-	}
+	return failed
 }
 
 func (x *Index) syncAll(ctx context.Context) error {
@@ -175,6 +182,9 @@ func (x *Index) syncAll(ctx context.Context) error {
 		if _, err := x.Sync(ctx, sp); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
+			}
+			if errors.Is(err, access.ErrNotFound) {
+				continue
 			}
 			errs = append(errs, err)
 		}

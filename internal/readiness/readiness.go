@@ -1,9 +1,55 @@
 package readiness
 
 import (
+	"context"
 	"sync"
 	"time"
 )
+
+const (
+	DefaultAttempts = 3
+	DefaultBackoff  = time.Second
+)
+
+type Retry struct {
+	Attempts int
+	Backoff  time.Duration
+	Sleep    func(ctx context.Context, d time.Duration) error
+}
+
+func (r Retry) Do(ctx context.Context, fn func(ctx context.Context) error) error {
+	attempts, backoff, sleep := r.Attempts, r.Backoff, r.Sleep
+	if attempts < 1 {
+		attempts = DefaultAttempts
+	}
+	if backoff <= 0 {
+		backoff = DefaultBackoff
+	}
+	if sleep == nil {
+		sleep = wait
+	}
+	var err error
+	for attempt := 1; ; attempt++ {
+		if err = fn(ctx); err == nil || ctx.Err() != nil || attempt >= attempts {
+			return err
+		}
+		if sleepErr := sleep(ctx, backoff); sleepErr != nil {
+			return err
+		}
+		backoff *= 2
+	}
+}
+
+func wait(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
 
 type Task string
 
@@ -65,7 +111,7 @@ func (t *Tracker) Done(task Task, err error) {
 		t.failed[task] = true
 	}
 	var announce func(time.Duration)
-	if len(t.pending) == 0 && len(t.failed) == 0 {
+	if len(t.pending) == 0 {
 		t.readyIn = t.now().Sub(t.started)
 		announce = t.onReady
 	}
@@ -88,7 +134,7 @@ func (t *Tracker) Status() Status {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	s := Status{Ready: len(t.pending) == 0 && len(t.failed) == 0}
+	s := Status{Ready: len(t.pending) == 0}
 	for _, task := range t.order {
 		switch {
 		case t.pending[task]:
@@ -106,7 +152,7 @@ func (t *Tracker) ReadyAfter() (time.Duration, bool) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if len(t.pending) != 0 || len(t.failed) != 0 {
+	if len(t.pending) != 0 {
 		return 0, false
 	}
 	return t.readyIn, true

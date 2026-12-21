@@ -378,7 +378,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	browsers, purgeBrowsers, stopBrowsers := startBrowsers(cfg, cliAccounts, sqlDB, browserComputers, browserRoutes)
 	defer stopBrowsers()
 
-	stopWarmUp := startKnowledgeWarmUp(ctx, kb, allSpaces(sqlDB), warmUpWait, ready)
+	stopWarmUp := startKnowledgeWarmUp(ctx, kb, allSpaces(sqlDB), warmUpWait, ready, readiness.Retry{})
 	defer func() { stuck.note("the knowledge base's storage count", stopWarmUp()) }()
 
 	spaces := access.New(sqlDB, nil)
@@ -716,10 +716,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		WhiteboardsReady: func(svc *whiteboard.Service) {
 			whiteboards = svc
 			maintenance.run(func(ctx context.Context) {
-				err := svc.Recover(ctx)
-				if ctx.Err() == nil {
-					ready.Done(readiness.WhiteboardRecovery, err)
-				}
+				recoverWhiteboards(ctx, svc.Recover, ready, readiness.Retry{})
 			})
 		},
 		AppsReady: func(svc *apps.Service) {

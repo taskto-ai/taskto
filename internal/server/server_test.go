@@ -317,14 +317,14 @@ func TestReadyAnswers503UntilEveryStartTaskFinishedThenAlways200(t *testing.T) {
 	}
 }
 
-func TestReadyReportsAFailedTaskAndIsNotReady(t *testing.T) {
+func TestReadyReportsAFailedTaskAndIsReady(t *testing.T) {
 	tracker := readiness.New(nil, readiness.StartTasks()...)
 	tracker.Done(readiness.KnowledgeCounters, nil)
 	tracker.Done(readiness.SearchSync, errors.New("secret path /data/spaces/7 failed"))
 	tracker.Done(readiness.WhiteboardRecovery, nil)
 	h := newHandler(t, openDB(t), Options{Ready: tracker})
 	rec, body := readyReply(t, h)
-	if rec.Code != http.StatusServiceUnavailable || body["ready"] != false || !reflect.DeepEqual(body["failed"], []any{"search_sync"}) || len(body["warming"].([]any)) != 0 {
+	if rec.Code != http.StatusOK || body["ready"] != true || !reflect.DeepEqual(body["failed"], []any{"search_sync"}) || len(body["warming"].([]any)) != 0 {
 		t.Fatalf("a failed task: %d %v", rec.Code, body)
 	}
 	if strings.Contains(rec.Body.String(), "/data") || strings.Contains(rec.Body.String(), "secret") {

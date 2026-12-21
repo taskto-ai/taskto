@@ -47,10 +47,11 @@ server still counts each space's storage, catches the search index up and finish
 in the background. `ready` in the same reply is `true` once all of that has finished its first pass, and
 `warming` names what is left (`knowledge_counters`, `search_sync`, `whiteboard_recovery`). A proxy or a
 script that should wait for a complete server asks `GET /healthz/ready` instead: `503` while anything is
-warming or failed, `200` after, with no login and nothing but those closed words in the body. It is
+warming, `200` after, with no login and nothing but those closed words in the body. It is
 optional: the Compose healthcheck, the updater and the runbook keep asking `/healthz`, whose status code
-doesn't depend on it. A task that fails stays in `failed` (and the server logs why) until the process
-restarts.
+doesn't depend on it. A task that fails is tried again a few times; if it still fails it is listed in `failed` (and the
+server logs why) and no longer holds `ready` back, so a failed task never keeps the install out of service. Read
+`failed` in the same replies and the log when it is not empty.
 
 Compose reads settings for itself from a `.env` file next to `compose.yaml`. Name the
 version you run there; it tags the image and is what `/healthz` reports:
