@@ -1,4 +1,4 @@
-.PHONY: check lint fmt build dev-server dev-web install agent-it dictation-e2e browser-handover-e2e web-e2e screens
+.PHONY: check lint fmt build load dev-server dev-web install agent-it dictation-e2e browser-handover-e2e web-e2e screens
 
 PNPM ?= pnpm
 # golangci-lint is pinned in tools/go.mod, apart from the app's dependencies.
@@ -78,6 +78,15 @@ build:
 	find internal/webui/dist -mindepth 1 ! -name .gitkeep -delete
 	cp -R web/dist/. internal/webui/dist/
 	go build -o bin/taskto ./cmd/taskto
+
+# The load harness (docs/load-testing.md): builds the server without the web app and the tool into
+# bin/load/, starts that server on a temporary data directory and loopback, fills it with synthetic
+# data and measures. LOAD_ARGS passes the tool's flags, for example
+# `make load LOAD_ARGS="-profile small -clients 1,8"`. Never run by CI against anything but a local server.
+load:
+	go build -o bin/load/taskto ./cmd/taskto
+	go build -o bin/load/taskto-load ./cmd/taskto-load
+	bin/load/taskto-load -bin bin/load/taskto -commit "$$(git rev-parse --short=12 HEAD)" $(LOAD_ARGS)
 
 # With the agent runtime, so it needs Node and the agent's dependencies (make install).
 dev-server:

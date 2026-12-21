@@ -1,0 +1,260 @@
+package loadtest
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestGeneratorIsDeterministic(t *testing.T) {
+	p, _ := LookupProfile("small")
+	a, b := Generate(p, 7), Generate(p, 7)
+	if !reflect.DeepEqual(a, b) {
+		t.Fatal("the same seed gave different plans")
+	}
+	if a.Spaces[0].Docs[0].Body() != b.Spaces[0].Docs[0].Body() {
+		t.Fatal("the same seed gave different document text")
+	}
+	if reflect.DeepEqual(a, Generate(p, 8)) {
+		t.Fatal("another seed gave the same plan")
+	}
+}
+
+func TestGeneratorSizesFollowTheDistribution(t *testing.T) {
+	p, _ := LookupProfile("small")
+	var small, total int
+	for _, space := range Generate(p, 1).Spaces {
+		for _, d := range space.Docs {
+			total++
+			if d.Size < 2048 {
+				small++
+			}
+			if body := d.Body(); len(body) != d.Size {
+				t.Fatalf("a document of %d bytes has %d", d.Size, len(body))
+			}
+		}
+	}
+	if share := float64(small) / float64(total); share < 0.4 || share > 0.8 {
+		t.Fatalf("%.2f of documents are under 2 KiB, want about 0.6", share)
+	}
+}
+
+func TestEveryProfileGivesEveryUserASpaceWithAWriter(t *testing.T) {
+	for _, name := range ProfileNames() {
+		p, _ := LookupProfile(name)
+		plan := Generate(p, 1)
+		editor := make([]bool, len(plan.Users))
+		for _, space := range plan.Spaces {
+			for _, m := range space.Members {
+				editor[m.User] = editor[m.User] || m.Role == "editor"
+			}
+		}
+		for user, ok := range editor {
+			if !ok {
+				t.Fatalf("profile %s: user %d edits no space", name, user)
+			}
+		}
+	}
+}
+
+func TestPercentile(t *testing.T) {
+	var sorted []time.Duration
+	for i := 1; i <= 100; i++ {
+		sorted = append(sorted, time.Duration(i)*time.Millisecond)
+	}
+	for p, want := range map[float64]time.Duration{50: 50, 95: 95, 99: 99, 100: 100, 0: 1} {
+		if got := Percentile(sorted, p); got != want*time.Millisecond {
+			t.Errorf("p%v = %v, want %vms", p, got, want)
+		}
+	}
+	if Percentile(nil, 50) != 0 {
+		t.Error("an empty list has no percentile")
+	}
+}
+
+func TestSummarizeCountsErrorCodes(t *testing.T) {
+	ops := []Op{
+		{Kind: "read", Elapsed: time.Millisecond, Status: 200},
+		{Kind: "read", Elapsed: 3 * time.Millisecond, Status: 507, Code: "quota_user"},
+		{Kind: "read", Elapsed: 2 * time.Millisecond, Status: 0, Code: "timeout"},
+	}
+	stats := Summarize(ops, time.Second)
+	if stats.Count != 3 || stats.Errors != 2 || stats.Codes["quota_user"] != 1 || stats.Codes["timeout"] != 1 {
+		t.Fatalf("stats: %+v", stats)
+	}
+	if stats.P50US != 2000 || stats.MaxUS != 3000 || stats.PerSecond != 3 {
+		t.Fatalf("stats: %+v", stats)
+	}
+}
+
+func TestResultsHoldNoFreeText(t *testing.T) {
+	if got := CleanCode("jane@example.com failed"); got != "other" {
+		t.Fatalf("an error text became the code %q", got)
+	}
+	results := &Results{
+		Format:   ResultsFormat,
+		Hardware: ReadHardware(t.TempDir(), "dev", "abc123", []string{"-x=" + "a@b.c"}),
+		Scenarios: []ScenarioResult{{Name: "documents_mix", Levels: []LevelResult{{Clients: 1, Ops: map[string]OpStats{
+			"read": Summarize([]Op{{Kind: "read", Status: 500, Code: CleanCode("bob@example.com")}}, time.Second),
+		}}}}},
+	}
+	raw, err := json.Marshal(results)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsAny(string(raw), "@") || strings.Contains(string(raw), "bob") {
+		t.Fatalf("an address reached the results: %s", raw)
+	}
+}
+
+func TestClientRefusesAnAddressOffLoopback(t *testing.T) {
+	if _, err := NewClient("http://203.0.113.5:8080", false); err == nil {
+		t.Fatal("a non-loopback address was accepted without -url")
+	}
+	if _, err := NewClient("http://127.0.0.1:8080", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewClient("http://203.0.113.5:8080", true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWaitReadyWaitsAndReportsTheFailedTasks(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if calls.Add(1) < 3 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"ready":false,"warming":["storage_counters"],"failed":[]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ready":true,"warming":[],"failed":["search_sync"]}`))
+	}))
+	defer srv.Close()
+	c, err := NewClient(srv.URL, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready, err := WaitReady(context.Background(), c, 10*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 3 || len(ready.Failed) != 1 || ready.Failed[0] != "search_sync" {
+		t.Fatalf("calls %d, ready %+v", calls.Load(), ready)
+	}
+}
+
+func TestWaitReadyGivesUp(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+	c, _ := NewClient(srv.URL, false)
+	if _, err := WaitReady(context.Background(), c, 300*time.Millisecond); err == nil {
+		t.Fatal("a server that never became ready was accepted")
+	}
+}
+
+func probeAgainst(t *testing.T, handler http.HandlerFunc) *Probe {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	c, err := NewClient(srv.URL, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &World{Admin: c, Workspace: 1}
+	return &Probe{World: w, Outsider: &Actor{Client: c}, Shared: 2, Private: 3, Other: 4}
+}
+
+func TestProbeCountsEveryLeak(t *testing.T) {
+	p := probeAgainst(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"results":[{"space_id":2}]}`))
+	})
+	p.Round(context.Background())
+	if got := p.Result(); got.Violations != got.Attempts || got.Attempts < 8 {
+		t.Fatalf("a server that leaks everything gave %+v", got)
+	}
+}
+
+func TestProbeAcceptsRefusals(t *testing.T) {
+	p := probeAgainst(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/search") && !strings.Contains(r.URL.Path, "/spaces/") {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"results":[]}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	})
+	p.Round(context.Background())
+	if got := p.Result(); got.Violations != 0 || got.Attempts < 8 {
+		t.Fatalf("a server that refuses everything gave %+v", got)
+	}
+}
+
+func TestTheHarnessDrivesTheHTTPAPIOnly(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go tool isn't installed")
+	}
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}}", ".").CombinedOutput()
+	if err != nil {
+		t.Fatalf("go list: %v\n%s", err, out)
+	}
+	for _, dep := range strings.Fields(string(out)) {
+		for _, forbidden := range []string{"internal/server", "internal/db", "internal/knowledge", "internal/auth"} {
+			if strings.HasSuffix(dep, "taskto/"+forbidden) {
+				t.Errorf("the harness imports %s", dep)
+			}
+		}
+	}
+}
+
+func TestRunAgainstTheRealServer(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds and starts the server")
+	}
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go tool isn't installed")
+	}
+	bin := filepath.Join(t.TempDir(), "taskto")
+	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/taskto").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	profile, _ := LookupProfile("smoke")
+	profile.DocsPerSpace = 4
+	out := filepath.Join(t.TempDir(), "results.json")
+	results, err := Run(context.Background(), Config{
+		Profile: profile, Seed: 3, Bin: bin, Clients: []int{1, 4}, Duration: 400 * time.Millisecond,
+		WriteRatio: 0.5, ReadyTimeout: time.Minute, Out: out,
+	}, os.Stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if results.Isolation.Attempts == 0 || results.Isolation.Violations != 0 {
+		t.Fatalf("isolation: %+v", results.Isolation)
+	}
+	levels := results.Scenarios[0].Levels
+	if len(levels) != 2 || levels[1].Clients != 4 || levels[0].Ops["read"].Count == 0 || levels[0].Ops["write"].Count == 0 {
+		t.Fatalf("levels: %+v", levels)
+	}
+	for _, level := range levels {
+		for kind, stats := range level.Ops {
+			if stats.Errors != 0 {
+				t.Errorf("%d clients, %s: %d errors %v", level.Clients, kind, stats.Errors, stats.Codes)
+			}
+		}
+	}
+	if _, err := os.Stat(out); err != nil {
+		t.Fatal(err)
+	}
+}

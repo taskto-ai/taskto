@@ -1,0 +1,211 @@
+package loadtest
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+const ResultsFormat = 1
+
+type Config struct {
+	Profile         Profile
+	Seed            uint64
+	URL             string
+	CredentialsFile string
+	Bin             string
+	ServerFlags     []string
+	Clients         []int
+	Duration        time.Duration
+	WriteRatio      float64
+	ReadyTimeout    time.Duration
+	Out             string
+	Commit          string
+}
+
+type DataCounts struct {
+	Users     int `json:"users"`
+	Spaces    int `json:"spaces"`
+	Documents int `json:"documents"`
+}
+
+type ServerResult struct {
+	Started    bool             `json:"started"`
+	RSSPeakKiB int64            `json:"rss_peak_kib"`
+	Counters   map[string]int64 `json:"counters"`
+}
+
+type Results struct {
+	Format    int              `json:"format"`
+	Profile   string           `json:"profile"`
+	Seed      uint64           `json:"seed"`
+	StartedAt string           `json:"started_at"`
+	Hardware  Hardware         `json:"hardware"`
+	Readiness Readiness        `json:"readiness"`
+	Server    ServerResult     `json:"server"`
+	Data      DataCounts       `json:"data"`
+	Scenarios []ScenarioResult `json:"scenarios"`
+	Isolation IsolationResult  `json:"isolation"`
+}
+
+var ErrIsolation = errors.New("a probe user reached data it must not reach")
+
+func readCredentials(path string) (string, string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", "", err
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	var lines []string
+	for scanner.Scan() {
+		if line := strings.TrimSpace(scanner.Text()); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) != 2 {
+		return "", "", errors.New("the credentials file must hold the email on the first line and the password on the second")
+	}
+	return lines[0], lines[1], nil
+}
+
+func serverSettings(flags []string) []string {
+	settings := []string{"-insecure-cookies"}
+	return append(settings, flags...)
+}
+
+func Run(ctx context.Context, cfg Config, log io.Writer) (*Results, error) {
+	results := &Results{Format: ResultsFormat, Profile: cfg.Profile.Name, Seed: cfg.Seed, StartedAt: time.Now().UTC().Format(time.RFC3339)}
+	var (
+		server *Server
+		base   = cfg.URL
+		probe  = ""
+	)
+	if cfg.URL == "" {
+		var err error
+		if server, err = StartServer(ctx, cfg.Bin, cfg.ServerFlags); err != nil {
+			return nil, err
+		}
+		defer server.Stop()
+		base, probe = server.Base, server.DataDir()
+		results.Server.Started = true
+		fmt.Fprintf(log, "started a server on %s\n", base)
+	}
+	admin, err := NewClient(base, cfg.URL != "")
+	if err != nil {
+		return nil, err
+	}
+	if results.Readiness, err = WaitReady(ctx, admin, cfg.ReadyTimeout); err != nil {
+		return nil, err
+	}
+	if len(results.Readiness.Failed) > 0 {
+		fmt.Fprintf(log, "the server is ready but %d start task(s) failed: %s; the figures may be incomplete\n", len(results.Readiness.Failed), strings.Join(results.Readiness.Failed, ", "))
+	}
+	version := ""
+	if server != nil {
+		version = server.Version
+	}
+	settings := []string(nil)
+	if server != nil {
+		settings = serverSettings(cfg.ServerFlags)
+	}
+	results.Hardware = ReadHardware(probe, version, cfg.Commit, settings)
+
+	workspace, err := authenticate(ctx, cfg, server, admin)
+	if err != nil {
+		return nil, err
+	}
+	plan := Generate(cfg.Profile, cfg.Seed)
+	fmt.Fprintf(log, "filling: %d users, %d spaces\n", len(plan.Users), len(plan.Spaces))
+	world, err := Populate(ctx, admin, workspace, plan, cfg.Seed)
+	if err != nil {
+		return nil, err
+	}
+	if err := SetupProbe(ctx, world); err != nil {
+		return nil, err
+	}
+	results.Data = DataCounts{Users: len(plan.Users), Spaces: len(plan.Spaces), Documents: world.Docs}
+
+	runCtx, stop := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); world.Probe.Run(runCtx) }()
+	go func() { defer wg.Done(); results.Server.RSSPeakKiB = samplePeakRSS(runCtx, server) }()
+	results.Scenarios = append(results.Scenarios, RunDocuments(ctx, world, cfg.Clients, cfg.Duration, cfg.WriteRatio, cfg.Seed))
+	stop()
+	wg.Wait()
+	world.Probe.Round(ctx)
+	results.Isolation = world.Probe.Result()
+	results.Server.Counters = serverCounters(ctx, admin, workspace)
+
+	if err := WriteResults(cfg.Out, results); err != nil {
+		return results, err
+	}
+	if results.Isolation.Violations > 0 {
+		return results, ErrIsolation
+	}
+	return results, ctx.Err()
+}
+
+func authenticate(ctx context.Context, cfg Config, server *Server, admin *Client) (int64, error) {
+	if server == nil {
+		email, password, err := readCredentials(cfg.CredentialsFile)
+		if err != nil {
+			return 0, err
+		}
+		return Login(ctx, admin, email, password)
+	}
+	email, password, err := SetupOwner(ctx, admin, server.SetupToken)
+	if err != nil {
+		return 0, err
+	}
+	return Login(ctx, admin, email, password)
+}
+
+func samplePeakRSS(ctx context.Context, server *Server) int64 {
+	if server == nil {
+		return 0
+	}
+	var peak int64
+	for {
+		peak = max(peak, server.RSSKiB())
+		select {
+		case <-ctx.Done():
+			return peak
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func serverCounters(ctx context.Context, admin *Client, workspace int64) map[string]int64 {
+	counters := map[string]int64{}
+	var body map[string]any
+	if reply := admin.Do(ctx, "GET", fmt.Sprintf("/api/workspaces/%d/capacity/load", workspace), nil, &body); !reply.OK() {
+		return counters
+	}
+	for key, value := range body {
+		if n, ok := value.(float64); ok && codePattern.MatchString(key) {
+			counters[key] = int64(n)
+		}
+	}
+	return counters
+}
+
+func WriteResults(path string, results *Results) error {
+	raw, err := json.MarshalIndent(results, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(raw, '\n'), 0o600)
+}

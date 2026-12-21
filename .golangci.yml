@@ -19,6 +19,19 @@ linters:
     presets:
       - std-error-handling
     rules:
+      # The load harness (internal/loadtest, docs/load-testing.md) makes its synthetic data from a
+      # seeded generator, so the same seed gives the same data (not a secret, so not crypto/rand),
+      # starts the server binary and the system tools the person running it names or that are fixed
+      # here, and reads the credentials file and the system files of the hardware block it is given.
+      - path: '^internal/loadtest/(generate|scenario_documents)\.go$'
+        linters: [gosec]
+        text: 'G404'
+      - path: '^internal/loadtest/(hardware|server)\.go$'
+        linters: [gosec]
+        text: 'G204|G304'
+      - path: '^internal/loadtest/run\.go$'
+        linters: [gosec]
+        text: 'G304'
       # Windows returns the current station and desktop names in a UTF-16 buffer,
       # and allocates the WTS connection state for the caller to free.
       - path: '^internal/browser/display_windows\.go$'
