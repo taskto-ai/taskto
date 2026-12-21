@@ -586,6 +586,34 @@ export const SCREENS = [
     ready: (s) => [heading(s, 'My files')],
   },
   {
+    name: 'my-files-upload',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('files'))
+      await s.page.getByRole('button', { name: 'Upload', exact: true }).first().click()
+    },
+    ready: (s) => [
+      s.page.getByRole('dialog', { name: 'Upload' }),
+      s.page.getByRole('button', { name: /Choose files/ }),
+    ],
+  },
+  {
+    name: 'knowledge-upload',
+    phase: 'seeded',
+    show: async (s) => {
+      await s.go(s.path('knowledge'))
+      await s.page
+        .getByRole('button', { name: /^Create or upload in/ })
+        .first()
+        .click()
+      await s.page.getByRole('menuitem', { name: 'Upload' }).click()
+    },
+    ready: (s) => [
+      s.page.getByRole('dialog', { name: 'Upload a file' }),
+      s.page.getByRole('button', { name: /Choose a file/ }),
+    ],
+  },
+  {
     name: 'shared-space',
     phase: 'seeded',
     show: (s) => s.go(s.path('knowledge', `${s.ids.team}`)),

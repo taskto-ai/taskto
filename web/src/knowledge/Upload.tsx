@@ -5,6 +5,7 @@ import { steps } from '../session'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
+import { FileDrop } from '../ui/FileDrop'
 import { Input } from '../ui/Input'
 import { Notice } from '../ui/Notice'
 import { Spinner } from '../ui/Spinner'
@@ -179,16 +180,15 @@ function UploadForm({
           </div>
         )}
         <Field label={t('knowledge.uploadForm.file')}>
-          <Input
+          <FileDrop
             data-autofocus
-            type="file"
-            className="kb-file-input"
-            onChange={(e) => {
-              const f = e.target.files?.[0] ?? null
-              setFile(f)
+            disabled={busy}
+            files={file ? [file] : []}
+            onFiles={([chosen]) => {
+              setFile(chosen)
               setExists(false)
               setError(null)
-              if (f) setPath(f.name)
+              setPath(chosen.name)
             }}
           />
         </Field>

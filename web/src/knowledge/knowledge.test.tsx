@@ -8,6 +8,7 @@ import { beginSession, endSession } from '../session'
 import { chooseAdd } from '../test/addMenu'
 import { clickWhenEnabled } from '../test/enabled'
 import { fakeFetch } from '../test/fakes'
+import { fileInput } from '../test/ui'
 import { resolveDocLink } from './docs'
 import { KnowledgePage } from './KnowledgePage'
 
@@ -617,7 +618,7 @@ test('uploads a file as bytes, and replaces one only when asked', async () => {
   const upload = async (file: File) => {
     await chooseAdd('Upload')
     const dialog = screen.getByRole('dialog', { name: 'Upload a file' })
-    fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [file] } })
+    fireEvent.change(fileInput(within(dialog).getByLabelText('File')), { target: { files: [file] } })
     expect((within(dialog).getByLabelText('Save as') as HTMLInputElement).value).toBe(file.name)
     await waitFor(() =>
       expect((within(dialog).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
@@ -978,7 +979,7 @@ test('an upload that replaces a file, whose session ends while it reads the curr
   render(<KnowledgePage workspace={1} />)
   await chooseAdd('Upload')
   const dialog = screen.getByRole('dialog', { name: 'Upload a file' })
-  fireEvent.change(within(dialog).getByLabelText('File'), {
+  fireEvent.change(fileInput(within(dialog).getByLabelText('File')), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },
   })
   await waitFor(() =>
@@ -1056,7 +1057,7 @@ test('an upload answered after its session ended opens nothing, though the form 
   render(<KnowledgePage workspace={1} />)
   await chooseAdd('Upload')
   const dialog = screen.getByRole('dialog', { name: 'Upload a file' })
-  fireEvent.change(within(dialog).getByLabelText('File'), {
+  fireEvent.change(fileInput(within(dialog).getByLabelText('File')), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },
   })
   await waitFor(() =>

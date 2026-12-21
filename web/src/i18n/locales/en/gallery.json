@@ -245,6 +245,10 @@
       "menuChoices": "One choice of several, in a named group",
       "switchBoard": "Switch board"
     },
-    "detailsCaption": "Details: facts set apart by spacing, wrapping between them"
+    "detailsCaption": "Details: facts set apart by spacing, wrapping between them",
+    "fileDrop": {
+      "label": "Attachment",
+      "chosen": "With chosen files"
+    }
   }
 }

@@ -5,6 +5,7 @@ import { ConversationView } from '../conversations/ConversationView'
 import { KnowledgePage } from '../knowledge/KnowledgePage'
 import { type Place, PlaceContext } from '../router'
 import { fakeFetch, fakeStreams } from '../test/fakes'
+import { fileInput } from '../test/ui'
 import { FilesPage } from './FilesPage'
 import { personalRoot } from './personalPaths'
 
@@ -148,7 +149,7 @@ test('uploads go into the folder that is open, and a taken name gets a number in
   await screen.findByText('notes.md')
   fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
   const dialog = screen.getByRole('dialog', { name: 'Upload' })
-  fireEvent.change(within(dialog).getByLabelText('File'), {
+  fireEvent.change(fileInput(within(dialog).getByLabelText('File')), {
     target: { files: [new File(['a'], 'a.txt'), new File(['b'], 'b.png', { type: 'image/png' })] },
   })
   await waitFor(() =>
@@ -461,7 +462,7 @@ test('My Files keeps uploads personal even when writable team spaces exist', asy
   fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
   const dialog = screen.getByRole('dialog', { name: 'Upload' })
   expect(within(dialog).queryByLabelText('Destination space')).toBeNull()
-  fireEvent.change(within(dialog).getByLabelText('File'), {
+  fireEvent.change(fileInput(within(dialog).getByLabelText('File')), {
     target: { files: [new File(['a'], 'a.txt')] },
   })
   fireEvent.click(within(dialog).getByRole('button', { name: 'Upload' }))

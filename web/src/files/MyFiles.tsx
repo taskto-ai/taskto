@@ -22,6 +22,7 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
+import { FileDrop } from '../ui/FileDrop'
 import { Icon } from '../ui/Icon'
 import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
@@ -472,7 +473,7 @@ function MultiUpload({ onCancel, onUpload }: { onCancel: () => void; onUpload: (
     >
       <div className="kb-form">
         <Field label={t('knowledge.uploadForm.file')}>
-          <Input type="file" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+          <FileDrop data-autofocus multiple files={files} onFiles={setFiles} />
         </Field>
       </div>
     </Dialog>

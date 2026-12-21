@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from 'r
 import { errorText } from '../api'
 import { useFormat, useT } from '../i18n'
 import { Button, buttonClass } from '../ui/Button'
+import { FileDrop } from '../ui/FileDrop'
 import { Icon } from '../ui/Icon'
 import { IconButton } from '../ui/IconButton'
 import { Meter } from '../ui/Meter'
@@ -120,7 +121,7 @@ export function PhotoField({
     }
   }
 
-  const add = (picked: FileList | null) => {
+  const add = (picked: FileList | File[] | null) => {
     setProblem(null)
     const room = limits.max_files - value.length - pending.filter((p) => !p.failed).length
     const chosen = [...(picked ?? [])]
@@ -241,21 +242,13 @@ export function PhotoField({
             }}
           />
         </label>
-        <label className={buttonClass()} data-disabled={!canAdd || undefined}>
-          <Icon name="folder" size={16} />
-          {t('apps.photos.choose')}
-          <input
-            type="file"
-            className="ui-photo-file"
-            accept={PHOTO_TYPES.join(',')}
-            multiple={limits.max_files > 1}
-            disabled={!canAdd}
-            onChange={(e) => {
-              add(e.target.files)
-              e.target.value = ''
-            }}
-          />
-        </label>
+        <FileDrop
+          title={t('apps.photos.choose')}
+          accept={PHOTO_TYPES.join(',')}
+          multiple={limits.max_files > 1}
+          disabled={!canAdd}
+          onFiles={add}
+        />
       </div>
       <p id={hintId} className="ui-capture-note">
         {!uploads

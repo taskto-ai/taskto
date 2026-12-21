@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
+import { fileInput } from '../test/ui'
 import { AppView } from './AppView'
 import { DEFINITION_VERSION } from './catalog'
 import { type AppFiles, PhotoField, PhotoStrip } from './PhotoInput'
@@ -60,7 +61,8 @@ function Field({
   )
 }
 
-const library = () => screen.getByLabelText('Choose from library') as HTMLInputElement
+const libraryButton = () => screen.getByRole('button', { name: 'Choose from library' }) as HTMLButtonElement
+const library = () => fileInput(libraryButton())
 const camera = () => screen.getByLabelText('Take a photo') as HTMLInputElement
 
 function stubCamera(permission: 'denied' | 'granted' | 'prompt' | 'throws' | 'missing') {
@@ -103,7 +105,7 @@ test('a blocked camera leaves the library working, and says so', async () => {
   render(<Field onValue={added} />)
   await waitFor(() => expect(camera().disabled).toBe(true))
   expect(screen.getByText(/The camera is blocked for this site/)).toBeTruthy()
-  expect(library().disabled).toBe(false)
+  expect(libraryButton().disabled).toBe(false)
 
   fireEvent.change(library(), { target: { files: [picture()] } })
   await waitFor(() => expect(added).toHaveBeenCalledWith([id]))
@@ -221,27 +223,39 @@ test('a file that can never be taken is refused without a request', async () => 
   expect(calls).toHaveLength(0)
 })
 
+test('photos dropped on the library beyond the limit say so, and only the ones that fit are sent', async () => {
+  const calls = fakeFetch({ [`POST ${base}/uploads`]: { status: 201, body: state() } })
+  render(<Field limits={{ max_files: 1, max_bytes: 100 }} />)
+  fireEvent.drop(libraryButton(), {
+    dataTransfer: { files: [picture('cat.png', 8), picture('dog.png', 8)] },
+  })
+  await waitFor(() =>
+    expect(screen.getAllByRole('alert').some((el) => /At most 1 photo/.test(el.textContent ?? ''))).toBe(true),
+  )
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1))
+})
+
 test('a field at its limit takes no more, and a photo can be taken out', async () => {
   const calls = fakeFetch({ [`DELETE ${base}/uploads/${id}`]: { status: 204 } })
   const changed = vi.fn()
   render(<Field limits={{ max_files: 1, max_bytes: 100 }} start={[other]} onValue={changed} />)
-  expect(library().disabled).toBe(true)
+  expect(libraryButton().disabled).toBe(true)
   expect(camera().disabled).toBe(true)
   expect(screen.getAllByText(/At most 1 photo\./).length).toBeGreaterThan(0)
   fireEvent.click(screen.getByRole('button', { name: 'Remove photo 1' }))
   expect(changed).toHaveBeenCalledWith([])
-  expect(library().disabled).toBe(false)
+  expect(libraryButton().disabled).toBe(false)
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0)
 })
 
 test('a preview, or a screen with nowhere to keep photos, uploads nothing', () => {
   fakeFetch({})
   render(<Field field={{ base, uploads: false }} />)
-  expect(library().disabled).toBe(true)
+  expect(libraryButton().disabled).toBe(true)
   expect(screen.getByText(/Photos can’t be uploaded in a preview\./)).toBeTruthy()
   cleanup()
   render(<Field field={null} />)
-  expect(library().disabled).toBe(true)
+  expect(libraryButton().disabled).toBe(true)
   expect(screen.getByText(/Photos can’t be added here\./)).toBeTruthy()
 })
 

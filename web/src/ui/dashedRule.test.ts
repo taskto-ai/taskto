@@ -20,6 +20,7 @@ const dropTargets: Record<string, string[]> = {
     '.kb-droppable[data-dropping], .kb-droppable .ui-row[data-dropping], .kb-droppable .kb-tree-row[data-dropping]',
   ],
   'settings/ProfilePicture.css': ['.profile-picture[data-dragging]'],
+  'ui/FileDrop.css': ['.ui-filedrop[data-dragging]'],
 }
 
 function dashedSelectors(css: string): string[] {

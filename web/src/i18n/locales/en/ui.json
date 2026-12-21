@@ -6,6 +6,13 @@
     "moreActions": "More actions",
     "dismiss": "Dismiss",
     "notifications": "Notifications",
-    "menuButtonName": "{label}:"
+    "menuButtonName": "{label}:",
+    "fileDrop": {
+      "choose": "Choose a file",
+      "chooseMany": "Choose files",
+      "drop": "or drop it here",
+      "dropMany": "or drop them here",
+      "chosen": "Chosen files"
+    }
   }
 }
