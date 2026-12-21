@@ -7,7 +7,6 @@ const src = resolve(__dirname)
 const SHELL_AND_SYNC = [
   'App.tsx',
   'desk/Desk.tsx',
-  'desk/NarrowDesk.tsx',
   'desk/Pane.tsx',
   'notifications/usePushSync.ts',
   'shell/AccountMenu.tsx',

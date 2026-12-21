@@ -51,7 +51,47 @@ export type Titles = Record<string, { path: string; title: string }>
 
 export type ChangeFn = (fn: (l: Layout) => Change) => unknown
 
-export type Panels = RefObject<Map<string, HTMLElement>>
+export interface PanelRegistry {
+  slots: Map<string, HTMLElement>
+  hosts: Map<string, HTMLElement>
+  parking: HTMLElement | null
+  swapping: boolean
+}
+
+export type Panels = RefObject<PanelRegistry>
+
+export function newPanels(): PanelRegistry {
+  return { slots: new Map(), hosts: new Map(), parking: null, swapping: false }
+}
+
+function placePage(slot: HTMLElement, el: HTMLElement) {
+  if (el.parentElement === slot) return
+  const parent = slot as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }
+  const movable = el.isConnected && slot.isConnected && el.getRootNode() === slot.getRootNode()
+  if (movable && typeof parent.moveBefore === 'function') parent.moveBefore(el, null)
+  else slot.appendChild(el)
+}
+
+export function usePanelSlot(panels: Panels, groupId: string) {
+  const panelsRef = useRef(panels)
+  panelsRef.current = panels
+  return useCallback(
+    (el: HTMLElement | null) => {
+      if (!el) return
+      const registry = panelsRef.current.current
+      registry.slots.set(groupId, el)
+      const host = registry.hosts.get(groupId)
+      if (host) placePage(el, host)
+      return () => {
+        const { slots, parking, swapping } = panelsRef.current.current
+        if (slots.get(groupId) === el) slots.delete(groupId)
+        if (parking && swapping)
+          for (const page of el.querySelectorAll<HTMLElement>(':scope > .desk-page')) placePage(parking, page)
+      }
+    },
+    [groupId],
+  )
+}
 
 export function shownTab(group: GroupNode): Tab {
   return group.tabs.find((x) => x.id === group.active) ?? group.tabs[0]
@@ -104,17 +144,8 @@ export function Pane({
   const active = shownTab(group)
   const home = `/w/${workspace.id}/home`
   const titleOf = (id: string, path: string) => tabTitle(t, titles, id, path)
-  const panelsRef = useRef(panels)
-  panelsRef.current = panels
   const groupId = group.group
-  const panelRef = useCallback(
-    (el: HTMLElement | null) => {
-      const map = panelsRef.current.current
-      if (el) map.set(groupId, el)
-      else map.delete(groupId)
-    },
-    [groupId],
-  )
+  const panelRef = usePanelSlot(panels, groupId)
   const sectionRef = useRef<HTMLElement>(null)
   const changeRef = useRef(change)
   changeRef.current = change
@@ -217,6 +248,7 @@ export function DeskPages({
   change,
   failed,
   panels,
+  narrow = false,
 }: {
   groups: GroupNode[]
   visibleGroups: GroupNode[]
@@ -228,6 +260,7 @@ export function DeskPages({
   change: ChangeFn
   failed: ReactNode
   panels: Panels
+  narrow?: boolean
 }) {
   const [changes] = useState(() => new EventTarget())
   const pages = groups.map((group) => {
@@ -255,11 +288,12 @@ export function DeskPages({
         tab={tab}
         route={route}
         conversationNavigation={
-          chat ? { showList: page === listOwner || page === shownOwner, openIds, changes } : undefined
+          chat && !narrow ? { showList: page === listOwner || page === shownOwner, openIds, changes } : undefined
         }
         closable={closable}
         groupId={group.group}
         focused={focus === group.group}
+        narrow={narrow}
         me={me}
         workspace={workspace}
         desk={desk}
@@ -272,14 +306,6 @@ export function DeskPages({
   })
 }
 
-function placePage(slot: HTMLElement, el: HTMLElement) {
-  if (el.parentElement === slot) return
-  const parent = slot as HTMLElement & { moveBefore?: (node: Node, child: Node | null) => void }
-  const movable = el.isConnected && slot.isConnected && el.getRootNode() === slot.getRootNode()
-  if (movable && typeof parent.moveBefore === 'function') parent.moveBefore(el, null)
-  else slot.appendChild(el)
-}
-
 function HeldPage({
   tab,
   route,
@@ -287,6 +313,7 @@ function HeldPage({
   closable,
   groupId,
   focused,
+  narrow,
   me,
   workspace,
   desk,
@@ -301,6 +328,7 @@ function HeldPage({
   closable: boolean
   groupId: string
   focused: boolean
+  narrow: boolean
   me: Me
   workspace: Workspace
   desk: number
@@ -317,33 +345,51 @@ function HeldPage({
   }
   useLayoutEffect(() => {
     const el = host.current
-    const next = panels.current.get(groupId)
-    if (el && next) placePage(next, el)
+    if (!el) return
+    const registry = panels.current
+    registry.hosts.set(groupId, el)
+    const next = registry.slots.get(groupId)
+    if (next) placePage(next, el)
+    return () => {
+      if (registry.hosts.get(groupId) === el) registry.hosts.delete(groupId)
+    }
   }, [groupId, panels])
   useLayoutEffect(() => {
     const el = host.current
     return () => el?.remove()
   }, [])
   const place = useMemo<Place>(
-    () => ({
-      tabKey: tab,
-      id: tab.id,
-      path: tab.path,
-      navigate: (path, opts) =>
-        focused
-          ? navigate(path, opts)
-          : askPlace(tab.id, () => {
-              opts?.onCommit?.()
-              change((l) => navigateTab(l, tab.id, path))
-            }),
-      setTitle: (title) => {
-        if (title !== null) setTitle(tab.id, tab.path, title)
-      },
-      close: closable ? () => closeAndFocus(change, tab.id) : undefined,
-      pane: groupId,
-      desk,
-    }),
-    [tab, focused, change, setTitle, groupId, desk, closable],
+    () =>
+      narrow
+        ? {
+            tabKey: tab,
+            id: tab.id,
+            path: tab.path,
+            navigate,
+            setTitle: (title) => {
+              if (title !== null) setTitle(tab.id, tab.path, title)
+            },
+            desk,
+          }
+        : {
+            tabKey: tab,
+            id: tab.id,
+            path: tab.path,
+            navigate: (path, opts) =>
+              focused
+                ? navigate(path, opts)
+                : askPlace(tab.id, () => {
+                    opts?.onCommit?.()
+                    change((l) => navigateTab(l, tab.id, path))
+                  }),
+            setTitle: (title) => {
+              if (title !== null) setTitle(tab.id, tab.path, title)
+            },
+            close: closable ? () => closeAndFocus(change, tab.id) : undefined,
+            pane: groupId,
+            desk,
+          },
+    [tab, focused, change, setTitle, groupId, desk, closable, narrow],
   )
   const tabId = tab.id
   const side = useMemo<PlaceSide>(

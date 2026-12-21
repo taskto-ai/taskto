@@ -1,12 +1,10 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Me, Workspace } from '../api'
 import { useT } from '../i18n'
 import { PHONE, useMediaQuery, WIDE } from '../media'
-import { askPlace, navigate, type Place, PlaceContext, type PlaceSide, PlaceSideContext, parseRoute } from '../router'
-import { ErrorBoundary } from '../shell/ErrorBoundary'
+import { askPlace, parseRoute } from '../router'
 import { SECTION_ICON } from '../shell/nav'
-import { SectionPage } from '../shell/SectionPage'
 import { Button } from '../ui/Button'
 import { Drawer } from '../ui/Drawer'
 import { Icon } from '../ui/Icon'
@@ -15,33 +13,31 @@ import { Row, Rows } from '../ui/Rows'
 import { DeskDialogs, DeskMenu, type SwitcherArgs, useDeskSwitcher } from './DeskSwitcher'
 import { useDeskTerminal } from './DeskTerminal'
 import { DeskTip } from './DeskTip'
-import { activate, closeTab, groupsOf, type Layout, openInTab, setSide, tabCount } from './layout'
-import { type ChangeFn, type Titles, tabTitle } from './Pane'
+import { activate, closeTab, groupsOf, type Layout, openInTab, shownGroup, tabCount } from './layout'
+import { type ChangeFn, type Panels, type Titles, tabTitle, usePanelSlot } from './Pane'
 
 export function NarrowDesk({
   layout,
   me,
   workspace,
   titles,
-  setTitle,
   change,
-  failed,
   barSlot,
   switcher,
   desksOpen = false,
   onDesksClose,
+  panels,
 }: {
   layout: Layout
   me: Me
   workspace: Workspace
   titles: Titles
-  setTitle: (tab: string, path: string, title: string) => void
   change: ChangeFn
-  failed: ReactNode
   barSlot: HTMLElement | null
   switcher: Omit<SwitcherArgs, 'leaving'>
   desksOpen?: boolean
   onDesksClose?: () => void
+  panels: Panels
 }) {
   const t = useT()
   const terminal = useDeskTerminal()
@@ -62,31 +58,11 @@ export function NarrowDesk({
   }, [])
   const desks = useDeskSwitcher({ ...switcher, leaving: shut })
   const groups = groupsOf(layout)
-  const group = groups.find((g) => g.group === layout.focus) ?? groups[0]
+  const group = shownGroup(layout)
   const active = group.tabs.find((x) => x.id === group.active) ?? group.tabs[0]
-  const route = parseRoute(active.path)
+  const panelRef = usePanelSlot(panels, group.group)
   const count = tabCount(layout)
   const title = tabTitle(t, titles, active.id, active.path)
-  const place = useMemo<Place>(
-    () => ({
-      tabKey: active,
-      id: active.id,
-      path: active.path,
-      navigate,
-      setTitle: (next) => {
-        if (next !== null) setTitle(active.id, active.path, next)
-      },
-      desk: switcher.desk,
-    }),
-    [active, setTitle, switcher.desk],
-  )
-
-  const activeId = active.id
-  const side = useMemo<PlaceSide>(
-    () => ({ side: active.side, setSide: (next) => change((l) => setSide(l, activeId, next)) }),
-    [active.side, activeId, change],
-  )
-
   useEffect(() => {
     if (wide) shut()
   }, [wide, shut])
@@ -155,19 +131,7 @@ export function NarrowDesk({
         inert={open || undefined}
       >
         {terminal.button && <div className="desk-terminal-launch">{terminal.button}</div>}
-        <div className="desk-panel">
-          <PlaceContext.Provider value={place}>
-            <PlaceSideContext.Provider value={side}>
-              <ErrorBoundary fallback={failed} resetKey={active.path}>
-                {route ? (
-                  <SectionPage key={`${active.id}/${route.section}`} route={route} me={me} workspace={workspace} />
-                ) : (
-                  failed
-                )}
-              </ErrorBoundary>
-            </PlaceSideContext.Provider>
-          </PlaceContext.Provider>
-        </div>
+        <div className="desk-panel" ref={panelRef} />
         {terminal.panel}
       </section>
       <Drawer modal open={open} onClose={shut} title={count > 1 ? t('desk.tabs') : t('desk.desks')}>
