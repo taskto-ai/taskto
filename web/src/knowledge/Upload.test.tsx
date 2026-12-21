@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
+import { fileInput } from '../test/ui'
 import { Upload } from './Upload'
 
 afterEach(() => {
@@ -15,7 +16,7 @@ const base = '/api/workspaces/1/spaces/2'
 function upload(file: File) {
   const calls = fakeFetch({ [`PUT ${base}/docs/notes.md`]: { body: { version: 'v1' } } })
   render(<Upload base={base} onDone={() => {}} onChanged={() => {}} onCancel={() => {}} />)
-  fireEvent.change(screen.getByLabelText('File'), { target: { files: [file] } })
+  fireEvent.change(fileInput(screen.getByLabelText('File')), { target: { files: [file] } })
   fireEvent.change(screen.getByLabelText('Save as'), { target: { value: 'notes.md' } })
   fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
   return calls
@@ -43,7 +44,7 @@ test('a Markdown file whose bytes are not UTF-8 still says so, and sends nothing
 
 function pick(name: string) {
   render(<Upload base={base} onDone={() => {}} onChanged={() => {}} onCancel={() => {}} />)
-  fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['text'], name)] } })
+  fireEvent.change(fileInput(screen.getByLabelText('File')), { target: { files: [new File(['text'], name)] } })
   fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
 }
 
@@ -52,7 +53,7 @@ test('a folder at the destination asks for another name and offers no replacemen
     [`PUT ${base}/docs/reports`]: { status: 409, body: { code: 'doc_path_taken', params: { path: 'reports' } } },
   })
   render(<Upload base={base} onDone={() => {}} onChanged={() => {}} onCancel={() => {}} />)
-  fireEvent.change(screen.getByLabelText('File'), { target: { files: [new File(['bytes'], 'plan.pdf')] } })
+  fireEvent.change(fileInput(screen.getByLabelText('File')), { target: { files: [new File(['bytes'], 'plan.pdf')] } })
   fireEvent.change(screen.getByLabelText('Save as'), { target: { value: 'reports' } })
   fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
   const alert = await screen.findByRole('alert')

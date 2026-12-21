@@ -1,0 +1,81 @@
+@layer components {
+  .ui-filedrop {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    min-inline-size: 0;
+    border-radius: var(--radius-md);
+  }
+
+  .ui-filedrop[data-dragging] {
+    outline: var(--line-focus) dashed var(--color-focus);
+    outline-offset: var(--space-1);
+    background: var(--color-accent-soft);
+  }
+
+  .ui-filedrop-zone {
+    justify-content: flex-start;
+    inline-size: 100%;
+    block-size: auto;
+    min-block-size: calc(var(--space-10) * 2);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-bg-sunken);
+    color: var(--color-text);
+    white-space: normal;
+    text-align: start;
+  }
+
+  .ui-filedrop-zone:hover:not(:disabled) {
+    border-color: var(--color-accent-edge);
+    background: var(--color-hover);
+  }
+
+  .ui-filedrop-zone .ui-button-content {
+    gap: var(--space-3);
+  }
+
+  .ui-filedrop-zone .ui-button-label {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .ui-filedrop-title {
+    font: var(--type-ui-strong);
+  }
+
+  .ui-filedrop-hint {
+    font: var(--type-small);
+    color: var(--color-text-muted);
+  }
+
+  .ui-filedrop-files {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ui-filedrop-file {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-inline-size: 0;
+    font: var(--type-small);
+    color: var(--color-text);
+  }
+
+  .ui-filedrop-name {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ui-filedrop-size {
+    flex: none;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+}

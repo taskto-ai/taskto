@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
+import { fileInput } from '../test/ui'
 import { AppView } from './AppView'
 import { DEFINITION_VERSION } from './catalog'
 import { type AppFiles, PhotoField, PhotoStrip } from './PhotoInput'
@@ -60,7 +61,7 @@ function Field({
   )
 }
 
-const library = () => screen.getByLabelText('Choose from library') as HTMLInputElement
+const library = () => fileInput(screen.getByRole('button', { name: 'Choose from library' }))
 const camera = () => screen.getByLabelText('Take a photo') as HTMLInputElement
 
 function stubCamera(permission: 'denied' | 'granted' | 'prompt' | 'throws' | 'missing') {

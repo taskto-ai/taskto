@@ -10,6 +10,7 @@ import { beginSession, endSession } from '../session'
 import { chooseAdd } from '../test/addMenu'
 import { clickWhenEnabled } from '../test/enabled'
 import { fakeFetch } from '../test/fakes'
+import { fileInput } from '../test/ui'
 import { claimDrafts, draftKey, forgetDrafts, readDraft } from '../uiState'
 import { buildTree, type Folder } from './DocList'
 import { KnowledgePage } from './KnowledgePage'
@@ -645,7 +646,7 @@ test('closing the upload dialog leaves the upload going; only its Cancel stops i
   render(<KnowledgePage workspace={1} />)
   await chooseAdd('Upload')
   const dialog = screen.getByRole('dialog', { name: 'Upload a file' })
-  fireEvent.change(within(dialog).getByLabelText('File'), {
+  fireEvent.change(fileInput(within(dialog).getByLabelText('File')), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },
   })
   await waitFor(() =>

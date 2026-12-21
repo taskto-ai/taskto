@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   api,
   errorText,
@@ -19,7 +19,7 @@ import { sameSession } from '../session'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
-import { Input } from '../ui/Input'
+import { FileDrop, useFileDrop } from '../ui/FileDrop'
 import { toast } from '../ui/Toast'
 import { Alert, Section } from './parts'
 import './ProfilePicture.css'
@@ -59,17 +59,13 @@ export function ProfilePicture({
 }) {
   const t = useT()
   const f = useFormat()
-  const label = useId()
-  const hint = useId()
   const area = useRef<HTMLFieldSetElement>(null)
-  const input = useRef<HTMLInputElement>(null)
   const upload = useRef<HTMLButtonElement>(null)
   const saveButton = useRef<HTMLButtonElement>(null)
   const mounted = useMounted()
   const [draft, setDraft] = useState<{ blob: Blob; url: string } | null | undefined>(undefined)
   const [busy, setBusy] = useState<'reading' | 'saving' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [dragging, setDragging] = useState(false)
   const limit = f.bytes(maxBytes)
   const pending = draft !== undefined
   const [leaveDialog, confirmLeave] = useConfirm()
@@ -128,6 +124,8 @@ export function ProfilePicture({
       setBusy(null)
     }
   }
+
+  const drop = useFileDrop((files) => void choose(files[0]), !!busy)
 
   const paste = useEffectEvent((e: ClipboardEvent) => {
     const files = e.clipboardData?.files
@@ -193,54 +191,21 @@ export function ProfilePicture({
           aria-label={t('settings.profile.picture')}
           ref={area}
           className="profile-picture"
-          data-dragging={dragging || undefined}
-          onDragOver={(e) => {
-            if (!e.dataTransfer.types.includes('Files')) return
-            e.preventDefault()
-            e.dataTransfer.dropEffect = busy ? 'none' : 'copy'
-            setDragging(!busy)
-          }}
-          onDragLeave={(e) => {
-            if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) setDragging(false)
-          }}
-          onDrop={(e) => {
-            e.preventDefault()
-            setDragging(false)
-            const file = e.dataTransfer.files[0]
-            if (file) void choose(file)
-          }}
+          data-dragging={drop.dragging || undefined}
+          {...drop.handlers}
         >
           <Avatar className="profile-picture-face" name={name} src={pending ? draft?.url : pictureURL(picture)} />
           <div className="profile-picture-controls">
-            <Input
-              hidden
-              ref={input}
-              aria-label={t('settings.profile.upload')}
-              type="file"
-              accept={types.join(',')}
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (file) void choose(file)
-              }}
-            />
-            <Button
+            <FileDrop
               ref={upload}
-              className="profile-picture-zone"
-              icon="upload"
-              aria-labelledby={label}
-              aria-describedby={hint}
+              droppable={false}
+              accept={types.join(',')}
+              title={t('settings.profile.upload')}
+              hint={t('settings.profile.pictureHint', { limit })}
               loading={busy === 'reading'}
               disabled={busy === 'saving'}
-              onClick={() => input.current?.click()}
-            >
-              <span id={label} className="profile-picture-zone-title">
-                {t('settings.profile.upload')}
-              </span>
-              <span id={hint} className="profile-picture-zone-hint">
-                {t('settings.profile.pictureHint', { limit })}
-              </span>
-            </Button>
+              onFiles={(files) => void choose(files[0])}
+            />
             <div className="profile-picture-foot">
               <p className="settings-muted">{t('settings.profile.pictureOwn')}</p>
               {picture && !pending && (

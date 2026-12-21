@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
+import { fileInput } from '../test/ui'
 import { NewDoc } from './NewDoc'
 import { Upload } from './Upload'
 
@@ -98,7 +99,9 @@ test('upload conflict requires replace and uses the chosen destination version',
   )
   await chooseTeam()
   const dialog = screen.getByRole('dialog')
-  fireEvent.change(within(dialog).getByLabelText('File'), { target: { files: [new File(['x'], 'photo.png')] } })
+  fireEvent.change(fileInput(within(dialog).getByLabelText('File')), {
+    target: { files: [new File(['x'], 'photo.png')] },
+  })
   await waitFor(() =>
     expect((within(dialog).getByRole('button', { name: 'Upload' }) as HTMLButtonElement).disabled).toBe(false),
   )

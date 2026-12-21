@@ -533,10 +533,6 @@
     margin: 0;
   }
 
-  .kb-file-input {
-    padding-block: var(--space-1);
-  }
-
   .kb-sending {
     display: flex;
     align-items: center;

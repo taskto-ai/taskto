@@ -7,6 +7,7 @@ import { beginSession, endSession } from '../session'
 import { chooseAdd } from '../test/addMenu'
 import { clickWhenEnabled } from '../test/enabled'
 import { type Call, fakeFetch } from '../test/fakes'
+import { fileInput } from '../test/ui'
 import { type Guard, useGuard } from './guard'
 import { KnowledgePage } from './KnowledgePage'
 
@@ -495,7 +496,7 @@ test('a move that lands after the person went to another document opens nothing'
 async function startUpload(calls: Call[]) {
   await chooseAdd('Upload')
   const form = screen.getByRole('dialog', { name: 'Upload a file' })
-  fireEvent.change(within(form).getByLabelText('File'), {
+  fireEvent.change(fileInput(within(form).getByLabelText('File')), {
     target: { files: [new File([new Uint8Array([1, 2, 3])], 'logo.png')] },
   })
   await waitFor(() =>

@@ -245,6 +245,10 @@
       "menuChoices": "Uma escolha entre várias, num grupo com nome",
       "switchBoard": "Trocar de quadro"
     },
-    "detailsCaption": "Detalhes: fatos separados por espaço, quebrando entre eles"
+    "detailsCaption": "Detalhes: fatos separados por espaço, quebrando entre eles",
+    "fileDrop": {
+      "label": "Anexo",
+      "chosen": "Com arquivos escolhidos"
+    }
   }
 }

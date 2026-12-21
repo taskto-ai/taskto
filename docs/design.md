@@ -357,7 +357,7 @@ menu's items in `Menu.tsx`, `useConfirm` in `ConfirmDialog.tsx`), its stylesheet
 `@layer components`, and `ui-` class names.
 
 - Controls: `Icon`, `Button` and `ButtonLink`, `IconButton`, `Tooltip`, `Field` with `Input`,
-  `Textarea` and `Select`, `Checkbox`, `Switch`, `SegmentedControl`, `Badge`, `Label` (and
+  `Textarea`, `Select` and `FileDrop` (with `useFileDrop`), `Checkbox`, `Switch`, `SegmentedControl`, `Badge`, `Label` (and
   `labelHue`, the hue a label's name picks), `Avatar`, `AgentDot`, `Skeleton`, `Spinner` and
   `VisuallyHidden`.
 - Structure: `Page`, `PageHeader`, `Heading`, `GroupLabel`, `Details`, `Toolbar`, `Panel`, `Rows` and
@@ -369,8 +369,8 @@ A screen imports each file directly (`../ui/Button`); there is no index file. A 
 a `<button>`, an `<input>`, a `<select>` or a `<textarea>` of its own:
 `web/scripts/controls-check.mjs`, run with css-check (`pnpm --filter @taskto/web run css`), fails on
 one written outside `web/src/ui/`, found by parsing each module. Its `ALLOWED` list names the few
-files that may keep one, how many and why: a file picker, which only `<input type="file">` opens; a
-read-only checkbox in a rendered document; and a board's card, whose whole surface is the button
+files that may keep one, how many and why: the camera of an app's photo field, which only an
+`<input type="file" capture>` opens; a read-only checkbox in a rendered document; and a board's card, whose whole surface is the button
 that opens it.
 
 - **One height per size.** Buttons, fields, selects and segmented controls of one size are one
@@ -528,8 +528,8 @@ and composer have their own scroll arrangements.
   its title in the section style, a line of text and its action sit on the page's own background,
   aligned to the inline start like the content they stand in for, which is what tells it from a
   skeleton (grey shapes) and from a notice (a coloured panel with a tone). The message box, My files,
-  the profile picture editor, board columns and app kanban columns show a dashed outline only while
-  something is dragged over them. `web/src/ui/dashedRule.test.ts` checks this list.
+  the profile picture editor, a `FileDrop`, board columns and app kanban columns show a dashed outline
+  only while something is dragged over them. `web/src/ui/dashedRule.test.ts` checks this list.
   Inside a board's column a card being dragged also shows where it will
   land: a two-pixel line of the accent edge colour above the card it goes before, or below the last
   card, that follows the pointer (above or below the middle of the card under it), is hidden when the

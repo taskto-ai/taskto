@@ -31,41 +31,6 @@
     gap: var(--space-2);
   }
 
-  .profile-picture-zone {
-    justify-content: flex-start;
-    inline-size: 100%;
-    block-size: auto;
-    min-block-size: calc(var(--space-10) * 2);
-    padding: var(--space-3) var(--space-4);
-    background: var(--color-bg-sunken);
-    color: var(--color-text);
-    white-space: normal;
-    text-align: start;
-  }
-
-  .profile-picture-zone:hover:not(:disabled) {
-    border-color: var(--color-accent-edge);
-    background: var(--color-hover);
-  }
-
-  .profile-picture-zone .ui-button-content {
-    gap: var(--space-3);
-  }
-
-  .profile-picture-zone .ui-button-label {
-    display: grid;
-    gap: var(--space-1);
-  }
-
-  .profile-picture-zone-title {
-    font: var(--type-ui-strong);
-  }
-
-  .profile-picture-zone-hint {
-    font: var(--type-small);
-    color: var(--color-text-muted);
-  }
-
   .profile-picture-foot {
     display: flex;
     align-items: center;

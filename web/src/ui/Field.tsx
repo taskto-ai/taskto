@@ -33,7 +33,7 @@ export function Field({ label, hint, error, required = false, id, className, chi
   return (
     <div className={['ui-field', className ?? ''].filter(Boolean).join(' ')} data-invalid={invalid ? '' : undefined}>
       <span className="ui-field-label-row">
-        <label className="ui-field-label" htmlFor={controlId}>
+        <label className="ui-field-label" id={`${controlId}-label`} htmlFor={controlId}>
           {label}
         </label>
         {required && (

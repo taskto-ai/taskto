@@ -14,9 +14,9 @@ export const ALLOWED = new Map([
   [
     'src/apps/PhotoInput.tsx',
     {
-      input: 2,
+      input: 1,
       reason:
-        'the browser\'s file picker (and the camera) opens only from an <input type="file">: it sits unseen over a label drawn as a button, for the keyboard and screen readers',
+        'the camera opens only from an <input type="file" capture>, which iOS refuses to open from a script: it sits unseen over a label drawn as a button, for the keyboard and screen readers; choosing from the library is FileDrop',
     },
   ],
   [
