@@ -220,6 +220,16 @@ Switching a skill off and back on keeps automatic updates. Editing the name, tit
 or instructions makes it your own copy. Subsequent releases leave your edits alone. A skill
 retired from the pack is excluded from the agent and stays in your list for removal or editing.
 
+## From a starter pack
+
+An admin can apply a bundled [starter pack](starter-packs.md#applying-skills) to the workspace, which can add its workspace skills.
+The preview shows each skill's name, title, description and full instructions in the language chosen, and says that it starts
+off. A pack's skill is created **disabled**: an enabled workspace skill changes what the agent does for every member, so the
+admin reads it and turns it on in Workspace admin → Skills. A skill of the same name in the workspace is never replaced or updated, and
+a person's own skill or a space's skill of that name is not a clash. After that the skill is an ordinary one: edit, disable or delete it, and
+the pack does not make it again. The workspace's agent policy applies to it as to any workspace skill. Applying is audited as the usual
+`skill_created` event for each skill and one `starter_pack_applied` event.
+
 ## Installing from the gallery
 
 In Settings → Skills, choose **Browse the gallery**, select where to install, and choose a skill. You can install for yourself or into a shared space you can write; an admin installs for the workspace from Workspace admin → Skills. The result is an enabled copy you can edit. Its origin shows the gallery ID and version.
