@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -32,7 +33,11 @@ type LargeCheck struct {
 }
 
 func openForVerify(dataDir string, workspace, space int64) (*repo, error) {
-	root, err := os.OpenRoot(access.SpaceDir(dataDir, workspace, space))
+	return openAt(access.SpaceDir(dataDir, workspace, space))
+}
+
+func openAt(dir string) (*repo, error) {
+	root, err := os.OpenRoot(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -153,19 +158,31 @@ func CheckLargeObjects(ctx context.Context, dataDir string, workspace, space int
 	if tree == nil {
 		return out, nil
 	}
+	broken, err := r.eachPointer(ctx, tree, func(p pointer) {
+		out.Pointers++
+		if !r.largeObjectMatches(p) {
+			out.Bad++
+		}
+	})
+	if broken {
+		out.Bad++
+	}
+	return out, err
+}
+
+func (r *repo) eachPointer(ctx context.Context, tree *object.Tree, fn func(pointer)) (broken bool, err error) {
 	walker := object.NewTreeWalker(tree, true, nil)
 	defer walker.Close()
 	for {
 		if err := ctx.Err(); err != nil {
-			return out, err
+			return false, err
 		}
 		_, entry, err := walker.Next()
 		if errors.Is(err, io.EOF) {
-			break
+			return false, nil
 		}
 		if err != nil {
-			out.Bad++
-			break
+			return true, nil
 		}
 		if entry.Mode != filemode.Regular && entry.Mode != filemode.Executable {
 			continue
@@ -178,16 +195,10 @@ func CheckLargeObjects(ctx context.Context, dataDir string, workspace, space int
 		if err != nil {
 			continue
 		}
-		p, ok := parsePointer(content)
-		if !ok {
-			continue
-		}
-		out.Pointers++
-		if !r.largeObjectMatches(p) {
-			out.Bad++
+		if p, ok := parsePointer(content); ok {
+			fn(p)
 		}
 	}
-	return out, nil
 }
 
 func (r *repo) largeObjectMatches(p pointer) bool {
@@ -199,4 +210,68 @@ func (r *repo) largeObjectMatches(p pointer) bool {
 	sum := sha256.New()
 	n, err := io.Copy(sum, f)
 	return err == nil && n == p.size && hex.EncodeToString(sum.Sum(nil)) == p.oid
+}
+
+var ErrCopyUnsafe = errors.New("knowledge: the copy of a repository doesn't hold what its head names")
+
+func CheckCopy(ctx context.Context, copyDir, liveDir string) error {
+	c, err := openAt(copyDir)
+	if err != nil {
+		return err
+	}
+	if c == nil {
+		return fmt.Errorf("%w: it has no repository", ErrCopyUnsafe)
+	}
+	defer c.close()
+	head, err := c.head()
+	if err != nil {
+		return fmt.Errorf("%w: its head can't be read: %w", ErrCopyUnsafe, err)
+	}
+	if head == nil {
+		return nil
+	}
+	tree, err := head.Tree()
+	if err != nil {
+		return fmt.Errorf("%w: its head's tree is missing: %w", ErrCopyUnsafe, err)
+	}
+	missing := 0
+	broken, err := c.eachPointer(ctx, tree, func(p pointer) {
+		if _, err := c.root.Stat(objectPath(p.oid)); err != nil {
+			missing++
+		}
+	})
+	if err != nil {
+		return err
+	}
+	if broken || missing > 0 {
+		return fmt.Errorf("%w: %d large files' bytes are missing", ErrCopyUnsafe, missing)
+	}
+	return keepsHistory(ctx, head.Hash, liveDir)
+}
+
+func keepsHistory(ctx context.Context, was plumbing.Hash, liveDir string) error {
+	live, err := openAt(liveDir)
+	if err != nil {
+		return err
+	}
+	if live == nil {
+		return fmt.Errorf("%w: the repository is gone", ErrCopyUnsafe)
+	}
+	defer live.close()
+	now, err := live.head()
+	if err != nil {
+		return fmt.Errorf("%w: the live head can't be read: %w", ErrCopyUnsafe, err)
+	}
+	old, err := object.GetCommit(live.st, was)
+	if now == nil || err != nil {
+		return fmt.Errorf("%w: its head is no longer in the repository", ErrCopyUnsafe)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	ok, err := old.IsAncestor(now)
+	if err != nil || !ok {
+		return fmt.Errorf("%w: the history was rewritten meanwhile", ErrCopyUnsafe)
+	}
+	return nil
 }

@@ -145,10 +145,25 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 			}
 			return nil
 		}
+		if inPinned(name) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		switch t := d.Type(); {
 		case t.IsDir():
 			entries++
-			return tw.WriteHeader(&tar.Header{Name: name + "/", Mode: 0o700, Typeflag: tar.TypeDir, ModTime: modTime(d)})
+			if err := tw.WriteHeader(&tar.Header{Name: name + "/", Mode: 0o700, Typeflag: tar.TypeDir, ModTime: modTime(d)}); err != nil {
+				return err
+			}
+			if !spaceGit.MatchString(name) {
+				return nil
+			}
+			n, f, err := copyRepository(ctx, tw, tmp, dataDir, name)
+			entries += n
+			res.Files += f
+			return err
 		case t&fs.ModeSocket != 0:
 			return nil
 		case !t.IsRegular():
@@ -184,7 +199,13 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 			tables[name] = counts
 			return nil
 		}
-		if err := addFile(tw, name, p, d); err != nil {
+		add := addFile
+		if inRepository(name) {
+			add = addLive
+		}
+		if err := add(tw, name, p, d); errors.Is(err, fs.ErrNotExist) {
+			return nil
+		} else if err != nil {
 			return err
 		}
 		entries++

@@ -1705,6 +1705,18 @@ the purge, so a restore of that backup brings it back.
   bytes are in each space's `workspaces/<id>/spaces/<id>/.git/lfs/objects/`,
   [api.md](api.md#unversioned-files)), and the CLI homes of `-cli-workers local` under
   `cli/`;
+- each space's repository (`.git`) is copied so that writes never wait and a restore always
+  verifies, even while people save, upload and remove old versions: the backup first reads the
+  space's references, then pins every Git object and unversioned file's bytes (a hard link
+  where the filesystem allows it, a copy where it doesn't), so a file the server removes
+  later (the bytes of a replaced large file, objects dropped by taking old versions out of
+  history) can't leave the copy. It then checks the copy holds the head's whole tree and the bytes
+  of every large file it names, and that the live head still descends from the copied one; if
+  not (a history rewrite or a replaced large file got in between), it stages the space again,
+  up to 30 times, before it fails with "try again". A copy is therefore the space as of a moment
+  during the backup, and the databases are as of their own moment: the search index and the
+  whiteboards' operation log live in the database, so they are as consistent with it as the
+  snapshot is, and a whiteboard replays its log over the document it finds. `.git/lfs/tmp` (uploads in progress) is left out;
 - the agent's socket and the server's lock file (`taskto.lock`) are left out, and so are
   symbolic links (it says which);
 - so are `agent/providers.json` and `agent/keys/`, which the server writes afresh from the
