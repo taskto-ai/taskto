@@ -3397,4 +3397,6 @@ export type WorkspacedirectoryEntry = {
 export type WorkspacedirectoryPendingDeletion = {
   state: string
   purge_after: string
+  purge_blocked: string | null
+  purge_checked_at: string | null
 }

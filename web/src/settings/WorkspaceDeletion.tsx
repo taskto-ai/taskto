@@ -18,6 +18,23 @@ import { FormError, useAction } from './parts'
 import { useReauth } from './useReauth'
 import './WorkspaceDeletion.css'
 
+const PURGE_BLOCKED = {
+  legal_hold: 'settings.workspaceDirectory.deletion.purge.blocked.legal_hold',
+  no_backup_schedule: 'settings.workspaceDirectory.deletion.purge.blocked.no_backup_schedule',
+  backup_pending: 'settings.workspaceDirectory.deletion.purge.blocked.backup_pending',
+  backup_unreadable: 'settings.workspaceDirectory.deletion.purge.blocked.backup_unreadable',
+  files_not_removed: 'settings.workspaceDirectory.deletion.purge.blocked.files_not_removed',
+  cleanups_pending: 'settings.workspaceDirectory.deletion.purge.blocked.cleanups_pending',
+  setup_workspace: 'settings.workspaceDirectory.deletion.purge.blocked.setup_workspace',
+  purge_failed: 'settings.workspaceDirectory.deletion.purge.blocked.purge_failed',
+} as const
+
+function purgeBlockedKey(code: string) {
+  return Object.hasOwn(PURGE_BLOCKED, code)
+    ? PURGE_BLOCKED[code as keyof typeof PURGE_BLOCKED]
+    : 'settings.workspaceDirectory.deletion.purge.blocked.unknown'
+}
+
 export function PendingDeletion({ workspace, pending }: { workspace: number; pending: WorkspaceDirectoryDeletion }) {
   const t = useT()
   const f = useFormat()
@@ -41,6 +58,18 @@ export function PendingDeletion({ workspace, pending }: { workspace: number; pen
             name: by.name,
             date: f.dateTime(request.data.requested_at),
           })}
+        </span>
+      )}
+      {pending.purge_blocked && (
+        <span>
+          {t('settings.workspaceDirectory.deletion.purge.waiting', {
+            reason: t(purgeBlockedKey(pending.purge_blocked)),
+          })}
+        </span>
+      )}
+      {pending.purge_checked_at && (
+        <span className="workspace-deletion-muted">
+          {t('settings.workspaceDirectory.deletion.purge.checked', { date: f.dateTime(pending.purge_checked_at) })}
         </span>
       )}
       {request.error && !request.loading && (

@@ -51,7 +51,12 @@ const finance = (deletion: WorkspaceDirectoryEntry['deletion'] = null): Workspac
   shared_spaces: 0,
   deletion,
 })
-const pending = { state: 'requested', purge_after: '2027-01-19T09:00:00.000Z' } as const
+const pending = {
+  state: 'requested',
+  purge_after: '2027-01-19T09:00:00.000Z',
+  purge_blocked: null,
+  purge_checked_at: null,
+} as const
 const request = (extra: Partial<WorkspaceDeletion> = {}): WorkspaceDeletion => ({
   id: 9,
   workspace_id: 2,
@@ -184,6 +189,60 @@ test('a pending request shows its date and who asked, with Cancel and no Delete'
   expect(within(row).queryByRole('button', { name: 'Delete Finance' })).toBeNull()
 })
 
+const REASONS: [string, string, string][] = [
+  ['legal_hold', 'a legal hold is in force in this workspace', 'uma retenção legal em vigor'],
+  ['no_backup_schedule', 'the server has no backup schedule', 'o servidor não tem agendamento de backup'],
+  [
+    'backup_pending',
+    'no scheduled backup has both started after the request',
+    'nenhum backup agendado começou depois do pedido',
+  ],
+  ['backup_unreadable', 'the backup schedule’s status can’t be read', 'não foi possível ler o status do agendamento'],
+  [
+    'files_not_removed',
+    'some of the workspace’s files could not be removed',
+    'alguns arquivos do espaço de trabalho ainda não',
+  ],
+  ['cleanups_pending', 'has not confirmed it stopped', 'ainda não confirmou que parou'],
+  ['setup_workspace', 'workspace the server was set up with', 'com que o servidor foi configurado'],
+  ['purge_failed', 'the last pass failed for another reason', 'a última tentativa falhou por outro motivo'],
+]
+
+test.each(REASONS)('a purge that waits for %s says why, in plain words, and when it was checked', async (code, en) => {
+  server({ ...pending, state: 'purging', purge_blocked: code, purge_checked_at: '2027-01-19T09:15:00.000Z' })
+  const row = (await screen.findByRole('rowheader', { name: 'Finance' })).closest('tr') as HTMLElement
+  expect(await within(row).findByText(new RegExp(`^Waiting: .*${en}`))).toBeTruthy()
+  expect(within(row).getByText(/Last checked .*2027/)).toBeTruthy()
+})
+
+test.each(REASONS)('the reason %s is in Brazilian Portuguese too', async (code, _en, pt) => {
+  setPreferences({ user: 'pt-BR' })
+  server({ ...pending, state: 'purging', purge_blocked: code, purge_checked_at: '2027-01-19T09:15:00.000Z' })
+  const row = (await screen.findByRole('rowheader', { name: 'Finance' })).closest('tr') as HTMLElement
+  expect(await within(row).findByText(new RegExp(`^Em espera: .*${pt}`))).toBeTruthy()
+  expect(within(row).getByText(/Última verificação em .*2027/)).toBeTruthy()
+})
+
+test('a code this version does not know is shown as an unknown reason', async () => {
+  server({ ...pending, purge_blocked: 'from_the_future', purge_checked_at: '2027-01-19T09:15:00.000Z' })
+  expect(await screen.findByText(/^Waiting: a reason this version of the app doesn’t know/)).toBeTruthy()
+})
+
+test('with nothing holding the purge back no reason is shown, and the last check still is', async () => {
+  server({ ...pending, state: 'purging', purge_checked_at: '2027-01-19T09:15:00.000Z' })
+  const row = (await screen.findByRole('rowheader', { name: 'Finance' })).closest('tr') as HTMLElement
+  expect(await within(row).findByText(/Last checked .*2027/)).toBeTruthy()
+  expect(within(row).queryByText(/^Waiting:/)).toBeNull()
+})
+
+test('before the first pass neither a reason nor a check time is shown', async () => {
+  server(pending)
+  const row = (await screen.findByRole('rowheader', { name: 'Finance' })).closest('tr') as HTMLElement
+  expect(await within(row).findByText(/Requested by Ann on/)).toBeTruthy()
+  expect(within(row).queryByText(/^Waiting:/)).toBeNull()
+  expect(within(row).queryByText(/Last checked/)).toBeNull()
+})
+
 test('cancelling asks for the password again, sends it, and the workspace is active again with Delete', async () => {
   const calls = server(pending)
   fireEvent.click(await screen.findByRole('button', { name: 'Cancel deletion of Finance' }))
@@ -225,7 +284,7 @@ test('a wrong password on a cancel is shown translated', async () => {
 })
 
 test('a purge that has started says so and offers neither Cancel nor Delete', async () => {
-  server({ state: 'purging', purge_after: pending.purge_after })
+  server({ ...pending, state: 'purging' })
   expect(await screen.findByText('Being deleted')).toBeTruthy()
   expect(screen.queryByRole('button', { name: /^Cancel deletion of/ })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Delete Finance' })).toBeNull()

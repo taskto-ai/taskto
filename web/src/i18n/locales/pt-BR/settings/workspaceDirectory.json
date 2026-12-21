@@ -34,7 +34,22 @@
         "cancelBody": "O espaço de trabalho volta como estava antes do pedido: os membros entram de novo e o que estava retido volta a rodar.",
         "cancelConfirm": "Cancelar exclusão",
         "keepRequest": "Manter o pedido",
-        "cancelled": "Exclusão de {name} cancelada. O espaço de trabalho foi restaurado."
+        "cancelled": "Exclusão de {name} cancelada. O espaço de trabalho foi restaurado.",
+        "purge": {
+          "waiting": "Em espera: {reason}",
+          "checked": "Última verificação em {date}.",
+          "blocked": {
+            "legal_hold": "há uma retenção legal em vigor neste espaço de trabalho. A exclusão continua quando todas as retenções forem liberadas.",
+            "no_backup_schedule": "o servidor não tem agendamento de backup, então nenhum backup é conhecido.",
+            "backup_pending": "nenhum backup agendado começou depois do pedido e terminou com sucesso ainda.",
+            "backup_unreadable": "não foi possível ler o status do agendamento de backup.",
+            "files_not_removed": "alguns arquivos do espaço de trabalho ainda não puderam ser removidos. A exclusão tenta de novo.",
+            "cleanups_pending": "um computador pareado de um membro, ou uma resposta de agente que estava em andamento, ainda não confirmou que parou. A exclusão continua quando isso acontecer, ou quando o dono remover esse computador.",
+            "setup_workspace": "este é o espaço de trabalho com que o servidor foi configurado, que nunca é excluído.",
+            "purge_failed": "a última tentativa falhou por outro motivo. A exclusão tenta de novo, e o log do servidor tem o detalhe.",
+            "unknown": "um motivo que esta versão do app não conhece."
+          }
+        }
       }
     }
   }

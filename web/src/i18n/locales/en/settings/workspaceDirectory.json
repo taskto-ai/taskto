@@ -34,7 +34,22 @@
         "cancelBody": "The workspace is restored as it was before the request: its members get back in and what was held runs again.",
         "cancelConfirm": "Cancel deletion",
         "keepRequest": "Keep the request",
-        "cancelled": "Deletion of {name} cancelled. The workspace is restored."
+        "cancelled": "Deletion of {name} cancelled. The workspace is restored.",
+        "purge": {
+          "waiting": "Waiting: {reason}",
+          "checked": "Last checked {date}.",
+          "blocked": {
+            "legal_hold": "a legal hold is in force in this workspace. The purge goes on when every hold is released.",
+            "no_backup_schedule": "the server has no backup schedule, so no backup is known.",
+            "backup_pending": "no scheduled backup has both started after the request and finished successfully yet.",
+            "backup_unreadable": "the backup schedule’s status can’t be read.",
+            "files_not_removed": "some of the workspace’s files could not be removed yet. The purge tries again.",
+            "cleanups_pending": "a member’s paired computer, or an agent reply that was running, has not confirmed it stopped. The purge goes on when it does, or when its owner removes that computer.",
+            "setup_workspace": "this is the workspace the server was set up with, which is never deleted.",
+            "purge_failed": "the last pass failed for another reason. The purge tries again, and the server’s log has the detail.",
+            "unknown": "a reason this version of the app doesn’t know."
+          }
+        }
       }
     }
   }
