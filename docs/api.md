@@ -8259,9 +8259,9 @@ sent anywhere, there is no listener of its own, and a restart resets every count
     "queues": {
       "jobs": [{"kind": "card.due-reminder", "pending": 12, "running": 0, "overdue": 0, "oldest_due_seconds": 0}],
       "jobs_truncated": false,
-      "app_effects": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0},
-      "integration_events": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0},
-      "integration_messages": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0}
+      "app_effects": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0, "truncated": false},
+      "integration_events": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0, "truncated": false},
+      "integration_messages": {"pending": 0, "running": 0, "overdue": 0, "oldest_due_seconds": 0, "truncated": false}
     },
     "turns": {"running": 2, "queued": 0},
     "cli_turns": {"running": 1, "waiting": 0, "max_turns": 8, "max_turns_per_person": 3, "busiest_person": 1},
@@ -8323,21 +8323,25 @@ sent anywhere, there is no listener of its own, and a restart resets every count
     overdue ones included first. `app_effects` (the apps' outbox), `integration_events` and
     `integration_messages` have the same four figures for their one queue, from their `*_due` indexes
     (`app_effects_due`, `integration_events_due`, `integration_messages_due`); a running row is
-    overdue when its lease ended.
+    overdue when its lease ended. Each of the three is read with the same bound: its rows, soonest
+    next try first, up to 10,000 per state, so a longer queue is `truncated: true` and its counts are
+    a lower bound (10,001 at most per state). A timestamp that can't be read makes the whole `queues`
+    part `null`.
   - `turns` is the conversations' per-conversation gate: `running` turns (and the changes that hold a
     conversation alone) and `queued`, the ones waiting behind them.
   - `cli_turns` is the CLI worker's occupancy against its caps, `max_turns` in all and
     `max_turns_per_person` (8 and 3 on the server's own worker): `running` and `waiting` turns and
     `busiest_person`, the most turns one person has running. It is `null` when the worker runs in
     another process (`-cli-workers container`) or CLI workers are off, since the server then keeps no such
-    figure. `browsers` (`running` agent browsers against `max`, the `-browser-max` cap) is `null` the
+    figure (the container mode's figures are a follow-up). `browsers` (`running` agent browsers against `max`, the `-browser-max` cap) is `null` the
     same way and when the agent browser is off.
-  - `streams` is the live hub: `open` streams across `topics`, `refused` since start (the
+  - `streams` is the live hub only (whiteboards, cursors, presence), not the conversations' own event
+    streams, which have their own cap and are not counted here yet: `open` streams across `topics`, `refused` since start (the
     `too_many_streams` answers, which a restart resets) and the cap per person.
   - `backup` is read from the nightly schedule's `status.json`, as the Updates and backups screen is:
     `health` (`none` when no schedule has reported, `pending`, `ok`, `failing` or `late`),
-    `interval_seconds` (always one day, since the schedule runs once a night), `retry_window_seconds`
-    (retries times the retry interval), `last_success_age_seconds`, `due_in_seconds` (negative once the
+    `interval_seconds` (one day, since the schedule runs once a night) and `retry_window_seconds`
+    (retries times the retry interval), both `null` when no schedule has reported, `last_success_age_seconds`, `due_in_seconds` (negative once the
     backup is late), and the last run's `last_duration_seconds`, `last_bytes` and `last_added_bytes`,
     each `null` until the schedule has recorded it. **`worst_case_loss_seconds`** is the most work a
     restore could lose if the server were lost right now, worked out on the server as
@@ -8347,7 +8351,9 @@ sent anywhere, there is no listener of its own, and a restart resets every count
     duration is added (left out, a lower bound, when it is `null`). It is `null` before a first success.
   - `host` is the host sampler's last hour, at most 240 samples 15 seconds apart: `cpu_percent`
     (`null` for a sample with no earlier one to compare), memory used and total in bytes and the
-    one-minute load. It is `null` where the host has nothing to read (not Linux).
+    one-minute load. `samples` is empty where the sampler can't read the host's memory, load and CPU
+    (not Linux) and `host` is `null` when it can read nothing at all, not even the data disk.
+
 ### `GET /api/workspaces/{workspace}/workspace-directory`
 
 [Operators](#operators) only (an admin of a workspace someone made later gets `403` `operator_only`, a

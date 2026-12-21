@@ -128,13 +128,16 @@ func TestAQueueLongerThanTheScanLimitIsMarkedTruncated(t *testing.T) {
 	}
 }
 
-func TestEveryQueueReadUsesAnIndexAndNeverScansATable(t *testing.T) {
+func TestEveryQueueReadIsBoundedByALimitAndUsesAnIndex(t *testing.T) {
 	sqlDB := openDB(t)
-	queries := JobQueries()
+	queries := JobQueries()[:1]
 	for _, table := range []string{"app_effects", "integration_events", "integration_messages"} {
-		queries = append(queries, QueueQuery(table))
+		queries = append(queries, QueueQueries(table)...)
 	}
 	for _, q := range queries {
+		if !strings.Contains(q, "LIMIT") {
+			t.Errorf("a read with no limit:\n%s", q)
+		}
 		rows, err := sqlDB.Query("EXPLAIN QUERY PLAN "+q, at(0), JobScanLimit+1)
 		if err != nil {
 			t.Fatalf("%v\n%s", err, q)
@@ -146,11 +149,61 @@ func TestEveryQueueReadUsesAnIndexAndNeverScansATable(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Log(detail)
-			if strings.HasPrefix(detail, "SCAN") && !strings.Contains(detail, "INDEX") && !strings.Contains(detail, "(subquery") {
+			scan := strings.HasPrefix(detail, "SCAN") && !strings.Contains(detail, "(subquery")
+			if scan && !strings.Contains(detail, "INDEX") {
 				t.Errorf("a table scan: %s\n%s", detail, q)
+			}
+			if strings.Contains(detail, "ORDER BY") {
+				t.Errorf("a sort of the whole queue: %s\n%s", detail, q)
 			}
 		}
 		_ = rows.Close()
+	}
+	for _, q := range JobQueries()[1:] {
+		rows, err := sqlDB.Query("EXPLAIN QUERY PLAN "+q, at(0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasPrefix(detail, "SCAN") && !strings.Contains(detail, "INDEX") {
+				t.Errorf("a table scan of the running jobs: %s", detail)
+			}
+		}
+		_ = rows.Close()
+	}
+}
+
+func TestAnOutboxLongerThanTheScanLimitIsMarkedTruncated(t *testing.T) {
+	sqlDB := openDB(t)
+	_, err := sqlDB.Exec(fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d)
+		INSERT INTO integration_messages (integration_id, provider_message_id, source, channel, thread_key, occurred_at, state, next_attempt_at)
+		SELECT 1, 'm' || i, 'webhook', 'email', 't', ?, 'pending', ? FROM n`, QueueScanLimit+20), at(0), at(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Queues(sqlDB, func() []string { return nil })(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := got.IntegrationMessages
+	if !m.Truncated || m.Pending != QueueScanLimit+1 || got.IntegrationEvents.Truncated || got.AppEffects.Truncated {
+		t.Fatalf("%+v %+v %+v", m, got.IntegrationEvents, got.AppEffects)
+	}
+}
+
+func TestATimestampThatCannotBeReadMakesTheQueuesAnErrorNotZeroes(t *testing.T) {
+	sqlDB := openDB(t)
+	if _, err := sqlDB.Exec(`PRAGMA ignore_check_constraints = ON`); err != nil {
+		t.Fatal(err)
+	}
+	event(t, sqlDB, "integration_events", "pending", "00000000000000000000000000", nil)
+	if _, err := Queues(sqlDB, func() []string { return nil })(context.Background(), now); err == nil {
+		t.Fatal("an unreadable timestamp was answered as a figure")
 	}
 }
 

@@ -2,6 +2,7 @@ package loadgauges
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"taskto.ai/taskto/internal/backup"
@@ -18,17 +19,18 @@ func Backup(dataDir string) func(context.Context, time.Time) (loadstats.Backup, 
 			return loadstats.Backup{}, err
 		}
 		if !ok {
-			return loadstats.Backup{Health: string(backup.HealthNone), IntervalSeconds: BackupIntervalSeconds}, nil
+			return loadstats.Backup{Health: string(backup.HealthNone)}, nil
 		}
 		return FromStatus(st, now), nil
 	}
 }
 
 func FromStatus(st backup.Status, now time.Time) loadstats.Backup {
+	interval, retryWindow := BackupIntervalSeconds, int64(st.Retries)*st.RetryEverySeconds
 	out := loadstats.Backup{
 		Health:              string(st.Health(now)),
-		IntervalSeconds:     BackupIntervalSeconds,
-		RetryWindowSeconds:  int64(st.Retries) * st.RetryEverySeconds,
+		IntervalSeconds:     &interval,
+		RetryWindowSeconds:  &retryWindow,
 		LastDurationSeconds: st.LastDurationSeconds,
 		LastBytes:           st.LastBytes,
 		LastAddedBytes:      st.LastAddedBytes,
@@ -53,8 +55,13 @@ func FromStatus(st backup.Status, now time.Time) loadstats.Backup {
 
 func seconds(d time.Duration) int64 { return int64(d / time.Second) }
 
+var errNoSampler = errors.New("there is no host sampler")
+
 func Host(snapshot func(context.Context) (hostmetrics.Snapshot, error)) func(context.Context, time.Time) (loadstats.Host, error) {
 	return func(ctx context.Context, _ time.Time) (loadstats.Host, error) {
+		if snapshot == nil {
+			return loadstats.Host{}, errNoSampler
+		}
 		snap, err := snapshot(ctx)
 		if err != nil {
 			return loadstats.Host{}, err

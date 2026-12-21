@@ -13,6 +13,7 @@ type Queue struct {
 	Running          int64 `json:"running"`
 	Overdue          int64 `json:"overdue"`
 	OldestDueSeconds int64 `json:"oldest_due_seconds"`
+	Truncated        bool  `json:"truncated"`
 }
 
 type JobQueue struct {
@@ -58,8 +59,8 @@ type Browsers struct {
 
 type Backup struct {
 	Health                string   `json:"health"`
-	IntervalSeconds       int64    `json:"interval_seconds"`
-	RetryWindowSeconds    int64    `json:"retry_window_seconds"`
+	IntervalSeconds       *int64   `json:"interval_seconds"`
+	RetryWindowSeconds    *int64   `json:"retry_window_seconds"`
 	LastSuccessAgeSeconds *int64   `json:"last_success_age_seconds"`
 	DueInSeconds          *int64   `json:"due_in_seconds"`
 	LastDurationSeconds   *float64 `json:"last_duration_seconds"`

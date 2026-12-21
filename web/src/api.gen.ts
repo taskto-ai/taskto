@@ -2025,8 +2025,8 @@ export type LoadReport = {
 
 export type LoadstatsBackup = {
   health: string
-  interval_seconds: number
-  retry_window_seconds: number
+  interval_seconds: number | null
+  retry_window_seconds: number | null
   last_success_age_seconds: number | null
   due_in_seconds: number | null
   last_duration_seconds: number | null
@@ -2096,6 +2096,7 @@ export type LoadstatsQueue = {
   running: number
   overdue: number
   oldest_due_seconds: number
+  truncated: boolean
 }
 
 export type LoadstatsQueues = {

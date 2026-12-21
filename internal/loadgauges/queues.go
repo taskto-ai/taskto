@@ -11,17 +11,21 @@ import (
 )
 
 const (
-	timeLayout   = "2006-01-02T15:04:05.000Z"
-	JobScanLimit = 10000
-	pendingJobs  = `SELECT kind, count(*), coalesce(sum(due <= ?1), 0), min(due) FROM (
+	timeLayout     = "2006-01-02T15:04:05.000Z"
+	JobScanLimit   = 10000
+	QueueScanLimit = 10000
+	pendingJobs    = `SELECT kind, count(*), coalesce(sum(due <= ?1), 0), min(due) FROM (
  SELECT kind, coalesce(retry_at, run_at) AS due FROM scheduled_jobs WHERE state = 'pending'
  ORDER BY coalesce(retry_at, run_at), id LIMIT ?2) GROUP BY kind`
 	runningJobs = `SELECT kind, count(*), coalesce(sum(lease_until <= ?1), 0), min(lease_until)
  FROM scheduled_jobs WHERE state = 'running' GROUP BY kind`
-	queueTable = `SELECT state, count(*),
- coalesce(sum(CASE state WHEN 'pending' THEN next_attempt_at <= ?1 ELSE lease_until <= ?1 END), 0),
- min(CASE state WHEN 'pending' THEN next_attempt_at ELSE lease_until END)
- FROM %s WHERE state IN ('pending', 'running') GROUP BY state`
+	pendingQueue = `SELECT count(*), coalesce(sum(due <= ?1), 0), min(due) FROM (
+ SELECT next_attempt_at AS due FROM TABLE WHERE state = 'pending' ORDER BY next_attempt_at LIMIT ?2)`
+	combinedQueue = `SELECT state, count(*), coalesce(sum(due <= ?1), 0), min(due) FROM (
+ SELECT state, CASE state WHEN 'pending' THEN next_attempt_at ELSE lease_until END AS due FROM TABLE
+ WHERE state IN ('pending', 'running') ORDER BY next_attempt_at LIMIT ?2) GROUP BY state`
+	runningQueue = `SELECT count(*), coalesce(sum(due <= ?1), 0), min(due) FROM (
+ SELECT lease_until AS due FROM TABLE WHERE state = 'running' ORDER BY next_attempt_at LIMIT ?2)`
 )
 
 var queueTables = map[string]string{
@@ -30,8 +34,11 @@ var queueTables = map[string]string{
 	"integration_messages": "integration_messages",
 }
 
-func QueueQuery(table string) string {
-	return strings.Replace(queueTable, "%s", table, 1)
+func QueueQueries(table string) []string {
+	if table == "app_effects" {
+		return []string{strings.Replace(combinedQueue, "TABLE", table, 1)}
+	}
+	return []string{strings.Replace(pendingQueue, "TABLE", table, 1), strings.Replace(runningQueue, "TABLE", table, 1)}
 }
 
 func Queues(db *sql.DB, kinds func() []string) func(context.Context, time.Time) (loadstats.Queues, error) {
@@ -82,7 +89,12 @@ func Queues(db *sql.DB, kinds func() []string) func(context.Context, time.Time) 
 				}
 				q.Overdue += overdue
 				if overdue > 0 {
-					q.OldestDueSeconds = max(q.OldestDueSeconds, age(now, oldest))
+					waited, err := age(now, oldest)
+					if err != nil {
+						_ = rows.Close()
+						return loadstats.Queues{}, err
+					}
+					q.OldestDueSeconds = max(q.OldestDueSeconds, waited)
 				}
 			}
 			if err := rows.Close(); err != nil {
@@ -107,17 +119,41 @@ func Queues(db *sql.DB, kinds func() []string) func(context.Context, time.Time) 
 }
 
 func readQueue(ctx context.Context, db *sql.DB, table, stamp string, now time.Time, dst *loadstats.Queue) error {
-	rows, err := db.QueryContext(ctx, QueueQuery(table), stamp)
-	if err != nil {
-		return err
+	for i, q := range QueueQueries(table) {
+		rows, err := db.QueryContext(ctx, q, stamp, QueueScanLimit+1)
+		if err != nil {
+			return err
+		}
+		err = readQueueRows(rows, now, dst, i == 0, table == "app_effects")
+		if closeErr := rows.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return err
+		}
 	}
-	defer func() { _ = rows.Close() }()
+	return nil
+}
+
+func readQueueRows(rows *sql.Rows, now time.Time, dst *loadstats.Queue, first, byState bool) error {
 	for rows.Next() {
-		var state string
+		state := "pending"
 		var count, overdue int64
 		var oldest sql.NullString
-		if err := rows.Scan(&state, &count, &overdue, &oldest); err != nil {
+		var err error
+		if byState {
+			err = rows.Scan(&state, &count, &overdue, &oldest)
+		} else {
+			if !first {
+				state = "running"
+			}
+			err = rows.Scan(&count, &overdue, &oldest)
+		}
+		if err != nil {
 			return err
+		}
+		if count > QueueScanLimit {
+			dst.Truncated = true
 		}
 		if state == "pending" {
 			dst.Pending = count
@@ -126,21 +162,28 @@ func readQueue(ctx context.Context, db *sql.DB, table, stamp string, now time.Ti
 		}
 		dst.Overdue += overdue
 		if overdue > 0 {
-			dst.OldestDueSeconds = max(dst.OldestDueSeconds, age(now, oldest))
+			waited, err := age(now, oldest)
+			if err != nil {
+				return err
+			}
+			dst.OldestDueSeconds = max(dst.OldestDueSeconds, waited)
 		}
 	}
 	return rows.Err()
 }
 
-func age(now time.Time, at sql.NullString) int64 {
+func age(now time.Time, at sql.NullString) (int64, error) {
 	if !at.Valid {
-		return 0
+		return 0, nil
 	}
 	t, err := time.Parse(time.RFC3339Nano, at.String)
-	if err != nil || t.After(now) {
-		return 0
+	if err != nil {
+		return 0, err
 	}
-	return int64(now.Sub(t) / time.Second)
+	if t.After(now) {
+		return 0, nil
+	}
+	return int64(now.Sub(t) / time.Second), nil
 }
 
 func JobQueries() []string { return []string{pendingJobs, runningJobs} }

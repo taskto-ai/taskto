@@ -21,7 +21,7 @@ func TestBackupGaugesDeriveTheWorstCaseLossWindowFromTheStatus(t *testing.T) {
 		LastDurationSeconds: &duration, LastBytes: &size, LastAddedBytes: &added,
 	}
 	got := FromStatus(st, now)
-	if got.Health != "ok" || got.IntervalSeconds != 86400 || got.RetryWindowSeconds != 7200 {
+	if got.Health != "ok" || *got.IntervalSeconds != 86400 || *got.RetryWindowSeconds != 7200 {
 		t.Fatalf("%+v", got)
 	}
 	if *got.LastSuccessAgeSeconds != 6*3600 || *got.DueInSeconds != 19*3600 {
@@ -52,7 +52,7 @@ func TestBackupGaugesLeaveWhatIsUnknownNullAndCallALateOneLate(t *testing.T) {
 func TestBackupGaugeWithNoScheduleIsNoneAndAnUnreadableStatusIsAnError(t *testing.T) {
 	dir := t.TempDir()
 	got, err := Backup(dir)(context.Background(), now)
-	if err != nil || got.Health != "none" || got.LastSuccessAgeSeconds != nil {
+	if err != nil || got.Health != "none" || got.LastSuccessAgeSeconds != nil || got.IntervalSeconds != nil || got.RetryWindowSeconds != nil {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, backup.StatusDir), 0o700); err != nil {
@@ -85,6 +85,9 @@ func TestHostGaugeCarriesNumbersOnlyAndAFailingSamplerIsAnError(t *testing.T) {
 	}
 	if _, err := Host(failing)(context.Background(), now); !errors.Is(err, hostmetrics.ErrNotStarted) {
 		t.Fatalf("err = %v", err)
+	}
+	if _, err := Host(nil)(context.Background(), now); err == nil {
+		t.Fatal("a missing sampler answered")
 	}
 	empty := func(context.Context) (hostmetrics.Snapshot, error) { return hostmetrics.Snapshot{}, nil }
 	if got, _ := Host(empty)(context.Background(), now); got.Samples == nil {

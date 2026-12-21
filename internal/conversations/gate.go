@@ -56,7 +56,12 @@ func (g *Gate) hold(ctx context.Context, conversation int64, weight int64) (func
 		g.slots[conversation] = slot
 	}
 	slot.users++
-	g.waiting++
+	granted := slot.sem.TryAcquire(weight)
+	if granted {
+		g.holding++
+	} else {
+		g.waiting++
+	}
 	g.mu.Unlock()
 	leave := func() {
 		g.mu.Lock()
@@ -65,16 +70,18 @@ func (g *Gate) hold(ctx context.Context, conversation int64, weight int64) (func
 			delete(g.slots, conversation)
 		}
 	}
-	err := slot.sem.Acquire(ctx, weight)
-	g.mu.Lock()
-	g.waiting--
-	if err == nil {
-		g.holding++
-	}
-	g.mu.Unlock()
-	if err != nil {
-		leave()
-		return nil, err
+	if !granted {
+		err := slot.sem.Acquire(ctx, weight)
+		g.mu.Lock()
+		g.waiting--
+		if err == nil {
+			g.holding++
+		}
+		g.mu.Unlock()
+		if err != nil {
+			leave()
+			return nil, err
+		}
 	}
 	return func() {
 		slot.sem.Release(weight)

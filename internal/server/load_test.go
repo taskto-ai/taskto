@@ -122,7 +122,7 @@ func TestLoadReplyHoldsOnlyTheAllowedFields(t *testing.T) {
 		"route": true, "total_millis": true, "latency_millis": true, "up_to_millis": true, "count": true, "busy_returns": true,
 		"gauges": true, "queues": true, "turns": true, "cli_turns": true, "streams": true, "browsers": true, "backup": true, "host": true,
 		"jobs": true, "jobs_truncated": true, "app_effects": true, "integration_events": true, "integration_messages": true,
-		"kind": true, "pending": true, "running": true, "overdue": true, "oldest_due_seconds": true,
+		"kind": true, "truncated": true, "pending": true, "running": true, "overdue": true, "oldest_due_seconds": true,
 		"queued": true, "waiting": true, "max_turns": true, "max_turns_per_person": true, "busiest_person": true,
 		"open": true, "topics": true, "refused": true, "max_per_person": true, "max": true,
 		"health": true, "interval_seconds": true, "retry_window_seconds": true, "last_success_age_seconds": true, "due_in_seconds": true,

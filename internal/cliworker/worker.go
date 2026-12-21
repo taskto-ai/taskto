@@ -541,6 +541,9 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 	for {
 		w.mu.Lock()
 		if err := ctx.Err(); err != nil {
+			if waiting {
+				w.waiters--
+			}
 			w.mu.Unlock()
 			return err
 		}
@@ -548,6 +551,9 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 		if w.running < w.cfg.MaxTurns && w.perUser[t.acct.id] < w.cfg.MaxTurnsPerUser &&
 			(!openCodeTurn || !w.activeOpenCode[key]) {
 			w.running++
+			if waiting {
+				w.waiters--
+			}
 			w.perUser[t.acct.id]++
 			if openCodeTurn {
 				if w.activeOpenCode == nil {
@@ -559,27 +565,24 @@ func (w *Worker) acquire(ctx context.Context, t *Turn) error {
 			return nil
 		}
 		freed := w.freed
-		if !waiting {
+		first := !waiting
+		if first {
 			w.waiters++
-			defer w.stopWaiting()
+			waiting = true
 		}
 		w.mu.Unlock()
-		if !waiting {
-			waiting = true
+		if first {
 			t.emit(Event{Type: EventNotice, Text: "waiting for another turn to finish"})
 		}
 		select {
 		case <-freed:
 		case <-ctx.Done():
+			w.mu.Lock()
+			w.waiters--
+			w.mu.Unlock()
 			return ctx.Err()
 		}
 	}
-}
-
-func (w *Worker) stopWaiting() {
-	w.mu.Lock()
-	w.waiters--
-	w.mu.Unlock()
 }
 
 type Occupancy struct {

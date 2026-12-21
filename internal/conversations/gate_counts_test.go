@@ -23,6 +23,9 @@ func TestGateCountsHoldingAndWaitingTurns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if c, _ := g.Counts(); c != (GateCounts{Holding: 2}) {
+		t.Fatalf("two holds granted at once were counted as queued: %+v", c)
+	}
 	changed := make(chan func())
 	go func() {
 		done, err := g.Change(context.Background(), 1)

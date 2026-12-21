@@ -29,6 +29,10 @@ type loadSourceParts struct {
 	host     *hostmetrics.Sampler
 }
 
+func wireLoadSources(load *loadstats.Stats, p loadSourceParts) {
+	load.SetSources(loadSources(p))
+}
+
 func loadSources(p loadSourceParts) loadstats.Sources {
 	return loadstats.Sources{
 		Queues: loadgauges.Queues(p.db, func() []string {
