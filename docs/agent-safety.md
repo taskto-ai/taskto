@@ -138,7 +138,7 @@ program asks the worker, and the worker asks the user:
   others (`write_doc`, `create_card`, `browser_open`, …) ask the owner, unless they allowed
   everything in the conversation. Claude Code asks about every MCP tool, so the worker answers
   its question about a read-only one at once.
-- **The settings files are ours.** The worker writes them before every run, so a command
+- **The settings files are ours.** The worker writes them before every turn, so a command
   that changed them doesn't change the next turn. Claude Code reads no project or local
   settings (`--setting-sources user`) and only our MCP servers (`--strict-mcp-config`), and
   Codex and Grok run no project hooks (they need a trust we never give), so files the agent

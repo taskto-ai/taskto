@@ -338,7 +338,7 @@ func (w *Worker) runLogin(ctx context.Context, l *Login, bin string) {
 	}()
 	finish := l.finish
 	record := w.loginRecord("login", l.cli, l.slot)
-	cmd, header, err := w.helperCommand(l.acct, helperRequest{Op: "exec", CLI: l.cli, Slot: l.slot, Bin: bin, Args: loginCommand(l.cli), Record: record})
+	cmd, header, err := w.helperCommand(l.acct, helperRequest{Op: "exec", CLI: l.cli, Slot: l.slot, Bin: bin, Args: loginCommand(l.cli), Record: record, KeepTools: true})
 	if err != nil {
 		finish(LoginFailed, "the worker could not start the sign-in")
 		slog.Error("cliworker: login", "cli", l.cli, "err", err)
@@ -605,7 +605,7 @@ func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slo
 	}
 	switch cli {
 	case Claude:
-		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"auth", "status", "--json"}, Record: w.loginRecord("login", cli, slot), Probe: probe})
+		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"auth", "status", "--json"}, Record: w.loginRecord("login", cli, slot), Probe: probe, KeepTools: true})
 		if _, exited := exitCodeOf(err); err != nil && !exited {
 			return AuthStatus{}, err
 		}
@@ -622,7 +622,7 @@ func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slo
 		}
 		return AuthStatus{LoggedIn: st.LoggedIn, Method: st.AuthMethod}, nil
 	case Codex:
-		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "status"}, Record: w.loginRecord("login", cli, slot), Probe: probe})
+		out, errOut, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "status"}, Record: w.loginRecord("login", cli, slot), Probe: probe, KeepTools: true})
 		if err == nil {
 			method := "chatgpt"
 			if strings.Contains(strings.ToLower(string(out)+" "+string(errOut)), "api key") {
@@ -635,7 +635,7 @@ func (w *Worker) statusWith(ctx context.Context, acct account, cli CLI, slot Slo
 		}
 		return AuthStatus{}, err
 	case Antigravity:
-		_, _, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "--status"}, Record: w.loginRecord("login", cli, slot), Probe: probe})
+		_, _, err := w.runQuick(ctx, acct, helperRequest{Op: "exec", CLI: cli, Slot: slot, Bin: bin, Args: []string{"login", "--status"}, Record: w.loginRecord("login", cli, slot), Probe: probe, KeepTools: true})
 		code, exited := exitCodeOf(err)
 		if err == nil {
 			code, exited = 0, true

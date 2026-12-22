@@ -50,6 +50,7 @@ type helperRequest struct {
 	HeldDir      bool              `json:"held_dir,omitempty"`
 	Record       string            `json:"record,omitempty"`
 	Probe        bool              `json:"probe,omitempty"`
+	KeepTools    bool              `json:"keep_tools,omitempty"`
 	HeldBin      bool              `json:"held_bin,omitempty"`
 	ExpiryDir    string            `json:"expiry_dir,omitempty"`
 	Expiry       Expiry            `json:"expiry"`
@@ -184,7 +185,7 @@ func runHelper(stdin *os.File, stdout io.Writer) error {
 		}
 	}
 	if !req.Probe {
-		if err := prepare(req.CLI, req.Slot, dirs, req.Overrides, req.Sandbox, req.Proxy, req.Tools, req.Approve); err != nil {
+		if err := prepare(req.CLI, req.Slot, dirs, req.Overrides, req.Sandbox, req.Proxy, req.Tools, req.KeepTools, req.Approve); err != nil {
 			return fmt.Errorf("writing the CLI's settings: %w", err)
 		}
 	}
