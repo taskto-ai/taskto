@@ -147,7 +147,10 @@ places it on a shared space (by id and generation) or on a range of the workspac
   to delete it is refused and a purge that is under way stops before its next batch. It also keeps the copy of what a
   withdrawn publication of the space showed: withdrawing still ends the page at once, but the stored copy (the
   `publication_snapshots` row: the text, files and assets as published) stays until the last hold on the space is
-  released, and that release removes it in its own transaction, counted by its receipt.
+  released, and that release removes it in its own transaction, counted by its receipt. Each withdrawal while the hold
+  lasts keeps its own copy (at most 1 MiB of text and 12 MiB of files), in the database and outside the storage quota
+  ([quotas.md](quotas.md)), which doesn't count publication copies; nothing caps their number, since a cap would remove what the hold
+  keeps, and every publish and withdraw is in the audit log.
 - **A held audit range keeps:** the workspace's events inside the range, past the audit retention. Events with no
   workspace are never held.
 - **What it refuses is deletion that can't be undone.** Edits, soft deletes, moves, restores, archiving a space, and

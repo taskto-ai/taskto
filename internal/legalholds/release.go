@@ -45,6 +45,12 @@ func (c Counts) valid() bool {
 type Receipt struct {
 	Counts  Counts `json:"counts"`
 	Receipt string `json:"receipt"`
+	shown   *Counts
+}
+
+func (r Receipt) Shown(c Counts) *Receipt {
+	r.shown = &c
+	return &r
 }
 
 type ReleasePreview struct {
@@ -229,7 +235,7 @@ func (s *Service) issue(actor, workspace int64, h Hold, c Counts) Receipt {
 }
 
 func (s *Service) receiptHolds(actor, workspace int64, h Hold, r *Receipt, current Counts) bool {
-	if r == nil || s.sweeps.Key == nil || !r.Counts.valid() || !current.Within(r.Counts) {
+	if r == nil || r.shown == nil || *r.shown != r.Counts || s.sweeps.Key == nil || !r.Counts.valid() || !current.Within(r.Counts) {
 		return false
 	}
 	got, err := hex.DecodeString(r.Receipt)

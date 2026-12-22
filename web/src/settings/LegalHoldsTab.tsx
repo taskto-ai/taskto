@@ -379,7 +379,7 @@ function ReleaseDialog({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!ready) return
-    const body = { receipt, ...reauth.take() }
+    const body = { receipt, shown: receipt.counts, ...reauth.take() }
     let already = false
     const released = await action.run(async () => {
       try {

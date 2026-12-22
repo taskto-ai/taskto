@@ -290,6 +290,7 @@ test('releasing shows what the cleanups may remove and sends the receipt with th
         counts: { audit_events: 1, deleted_records: 3, history_rows: 1, publication_copies: 2 },
         receipt: 'mac-1',
       },
+      shown: { audit_events: 1, deleted_records: 3, history_rows: 1, publication_copies: 2 },
       password: 'secret',
       code: '',
     }),
@@ -384,6 +385,19 @@ test('the screen reads in Portuguese', async () => {
   render(<LegalHoldsTab workspace={1} />)
   expect(await screen.findByRole('table', { name: 'Retenções legais em vigor' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Liberar a retenção de Team' })).toBeTruthy()
+})
+
+test('in Portuguese a release with nothing to count says so in the plural', async () => {
+  await act(() => setPreferences({ user: 'pt-BR' }))
+  server([hold()], {
+    [`POST ${BASE}/7/release-preview`]: { body: preview({ deleted_records: 1, publication_copies: 0 }) },
+  })
+  render(<LegalHoldsTab workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Liberar a retenção de Team' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Liberar a retenção de Team' })
+  expect(await within(dialog).findByText('1 registro apagado, com o histórico')).toBeTruthy()
+  expect(within(dialog).getByText('0 linhas de histórico de registros acima do limite')).toBeTruthy()
+  expect(within(dialog).getByText('0 cópias de publicações retiradas, removidas com a liberação')).toBeTruthy()
 })
 
 test('a held space shows the note, and a space under no hold, or an older generation of its number, shows nothing', async () => {

@@ -49,6 +49,14 @@ func (w *world) previewOf(actor, id int64) ReleasePreview {
 
 func (w *world) releaseWith(ws, actor, id int64, r *Receipt) (Hold, error) {
 	w.t.Helper()
+	if r != nil {
+		r = r.Shown(r.Counts)
+	}
+	return w.releaseAsShown(ws, actor, id, r)
+}
+
+func (w *world) releaseAsShown(ws, actor, id int64, r *Receipt) (Hold, error) {
+	w.t.Helper()
 	return inTx(w, func(tx *sql.Tx) (Hold, error) { return w.svc.ReleaseTx(context.Background(), tx, ws, actor, id, r) })
 }
 
@@ -413,18 +421,18 @@ func TestAReceiptIsBoundToTheHoldsPlacementTimeAndGeneration(t *testing.T) {
 	h := w.place(w.ws, w.ann, Input{Kind: KindSpace, SpaceID: &w.team, SpaceGeneration: &w.teamGen})
 	counts := Counts{DeletedRecords: 3}
 	r := w.svc.issue(w.ann, w.ws, h, counts)
-	if !w.svc.receiptHolds(w.ann, w.ws, h, &r, counts) {
+	if !w.svc.receiptHolds(w.ann, w.ws, h, r.Shown(counts), counts) {
 		t.Fatal("a receipt doesn't hold for the hold it was issued for")
 	}
 	placed := h
 	placed.PlacedAt = "2026-01-01T00:00:00.000Z"
-	if w.svc.receiptHolds(w.ann, w.ws, placed, &r, counts) {
+	if w.svc.receiptHolds(w.ann, w.ws, placed, r.Shown(counts), counts) {
 		t.Fatal("a receipt holds for a hold placed at another time")
 	}
 	generation := *h.SpaceGeneration + 1
 	regenerated := h
 	regenerated.SpaceGeneration = &generation
-	if w.svc.receiptHolds(w.ann, w.ws, regenerated, &r, counts) {
+	if w.svc.receiptHolds(w.ann, w.ws, regenerated, r.Shown(counts), counts) {
 		t.Fatal("a receipt holds for a hold on another generation of the space")
 	}
 }
@@ -598,5 +606,27 @@ func TestDeletingAWorkspaceRemovesItsReleaseRows(t *testing.T) {
 	w.exec(`DELETE FROM workspaces WHERE id = ?`, w.other)
 	if w.scalar(`SELECT count(*) FROM legal_hold_releases`) != 0 {
 		t.Fatal("a release row outlived its workspace")
+	}
+}
+
+func TestAReleaseIsRefusedUnlessTheCountsItShowedAreTheReceipts(t *testing.T) {
+	w := newWorld(t)
+	h := w.place(w.ws, w.ann, w.auditHold())
+	w.event(w.ws, releasedAt.Add(-31*day), 3)
+	p := w.previewOf(w.ann, h.ID)
+	before := w.audited()
+	for name, r := range map[string]*Receipt{
+		"no counts shown":    &p.Receipt,
+		"fewer counts shown": p.Receipt.Shown(Counts{}),
+		"other counts shown": p.Receipt.Shown(Counts{AuditEvents: 3, PublicationCopies: 1}),
+	} {
+		_, err := w.releaseAsShown(w.ws, w.ann, h.ID, r)
+		wantCode(t, err, apierr.CodeLegalHoldReleaseConfirmationRequired)
+		if w.audited() != before || w.logouts() != 3 || w.scalar(`SELECT count(*) FROM legal_holds WHERE released_at IS NOT NULL`) != 0 {
+			t.Fatalf("%s: a refused release changed something", name)
+		}
+	}
+	if _, err := w.releaseAsShown(w.ws, w.ann, h.ID, p.Receipt.Shown(p.Receipt.Counts)); err != nil {
+		t.Fatal(err)
 	}
 }

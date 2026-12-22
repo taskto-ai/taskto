@@ -9260,22 +9260,26 @@ caller's, for this hold, as it was counted. The counts come back with it because
 
 ### `POST /api/workspaces/{workspace}/legal-holds/{hold}/release`
 
-Body: `{"receipt": {"counts": {…}, "receipt": "…"}, "password": "…", "code": "…"}`, as above; `receipt` is the `receipt`
-of the preview, and is needed only when the release would let something be removed. Marks the hold released by the
+Body: `{"receipt": {"counts": {…}, "receipt": "…"}, "shown": {…}, "password": "…", "code": "…"}`, as above; `receipt` is
+the `receipt` of the preview, and is needed only when the release would let something be removed. `shown` is the counts
+the caller showed the admin, every one of the four: a client sends it only when it displayed them, so a client that
+couldn't show a count (such as `publication_copies`, which a dialog loaded before that count existed doesn't show)
+can't confirm what it would remove. Marks the hold released by the
 caller and answers `200` with the hold; `404` `legal_hold_not_found` for a hold that isn't this workspace's, `409`
 `legal_hold_released` for one released already. When any count is above zero, the server counts again in the
 release's own transaction and refuses with `409` `legal_hold_release_confirmation_required` (the current counts in
-`params`, nothing changed) unless the receipt holds for this admin and hold and no count is above the one it carries; a
-count that has shrunk is accepted.
+`params`, nothing changed) unless the receipt holds for this admin and hold, `shown` is equal to its counts, and no
+count is above the one it carries; a count that has shrunk is accepted.
 
 The first sweep after a release is bounded like the first sweep after a shorter retention: the release writes a row
 (`legal_hold_releases`) with the moment of the release and the time before which what the hold covered may go, the
 release's moment minus the window that applied then. Until a sweep of its kind (the audit log's, or the deleted-record
 sweep) has run to its end, what the hold covered and is newer than that stays held, so the first sweep removes at most
 what the receipt counted. The next sweep takes the rest by the window alone. A sweep that stops before its end, as at a
-restart, resumes with the same bound. When the retention is off, nothing is removable and no bound is written. The
-release of the last hold in force on a space deletes, in its own transaction, the copies of the space's withdrawn
-publications that the holds kept, which are what `publication_copies` counted.
+restart, resumes with the same bound. When the retention is off, no sweep removes anything by age and no bound is
+written. Apart from the sweeps, and whatever the retention, the release of the last hold in force on a space deletes, in
+its own transaction, the copies of the space's withdrawn publications that the holds kept, which are what
+`publication_copies` counted.
 
 Audited as `legal_hold_released` in the same transaction, with the kind and the four counts and never the label
 ([audit log](audit.md)); a refused release records nothing.

@@ -294,7 +294,7 @@ func (r *releasing) release(holdID int64, receipt legalholds.Receipt) {
 	if err != nil {
 		r.w.e.t.Fatal(err)
 	}
-	if _, err := r.svc.ReleaseTx(context.Background(), tx, r.w.ws, r.w.owner.id, holdID, &receipt); err != nil {
+	if _, err := r.svc.ReleaseTx(context.Background(), tx, r.w.ws, r.w.owner.id, holdID, receipt.Shown(receipt.Counts)); err != nil {
 		_ = tx.Rollback()
 		r.w.e.t.Fatal(err)
 	}

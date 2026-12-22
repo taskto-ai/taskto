@@ -64,7 +64,7 @@ func TestAWithdrawInAHeldSpaceEndsThePageAndKeepsItsCopyUntilTheReleaseCountedIn
 	if code != http.StatusOK || id(counts["publication_copies"]) != 1 {
 		t.Fatalf("preview = %d %v", code, preview)
 	}
-	if code, released := s.browser(s.alice.cookie, http.MethodPost, release, map[string]any{"password": fakePassword, "receipt": receipt}); code != http.StatusOK {
+	if code, released := s.browser(s.alice.cookie, http.MethodPost, release, map[string]any{"password": fakePassword, "receipt": receipt, "shown": receipt["counts"]}); code != http.StatusOK {
 		t.Fatalf("release = %d %v", code, released)
 	}
 	if s.copies(held) != 0 {
@@ -103,11 +103,36 @@ func TestAnAdminsWithdrawInAHeldSpaceKeepsTheCopyUntilTheLastHoldIsReleased(t *t
 	if code != http.StatusOK {
 		t.Fatalf("preview = %d %v", code, preview)
 	}
-	if code, reply := s.browser(s.alice.cookie, http.MethodPost, release, map[string]any{"password": fakePassword, "receipt": preview["receipt"]}); code != http.StatusOK {
+	if code, reply := s.browser(s.alice.cookie, http.MethodPost, release, map[string]any{"password": fakePassword, "receipt": preview["receipt"], "shown": preview["receipt"].(map[string]any)["counts"]}); code != http.StatusOK {
 		t.Fatalf("releasing the last hold = %d %v", code, reply)
 	}
 	if s.copies(p) != 0 {
 		t.Fatal("the last release left the copy")
 	}
 	s.gone(p.token)
+}
+
+func TestAReleaseThatDidNotShowTheCopiesItWouldDeleteIsRefusedAndDeletesNothing(t *testing.T) {
+	s := newPublishStack(t, publicOrigin)
+	s.put(s.bob.cookie, s.one, s.team, "plans/roadmap.md", "# Roadmap")
+	p := s.mustPublish(s.bob.cookie, s.one, s.team, "plans/roadmap.md")
+	hold := s.placeSpaceHold(s.team)
+	s.withdrawIn(s.bob.cookie, s.team, p)
+
+	code, preview := s.browser(s.alice.cookie, http.MethodPost, s.holdsPath(s.one, fmt.Sprintf("/%d/release-preview", hold)), map[string]any{})
+	if code != http.StatusOK {
+		t.Fatalf("preview = %d %v", code, preview)
+	}
+	receipt := preview["receipt"].(map[string]any)
+	release := s.holdsPath(s.one, fmt.Sprintf("/%d/release", hold))
+	for _, body := range []map[string]any{
+		{"password": fakePassword, "receipt": receipt},
+		{"password": fakePassword, "receipt": receipt, "shown": map[string]any{"audit_events": 0, "deleted_records": 0, "history_rows": 0}},
+	} {
+		s.refused(s.alice.cookie, http.MethodPost, release, body, http.StatusConflict, "legal_hold_release_confirmation_required")
+	}
+	if s.copies(p) != 1 || s.scalar(`SELECT count(*) FROM legal_holds WHERE released_at IS NOT NULL`) != 0 ||
+		s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'legal_hold_released'`) != 0 {
+		t.Fatal("a release that did not show the copies changed something")
+	}
 }
