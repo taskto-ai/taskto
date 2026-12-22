@@ -332,6 +332,7 @@
         "audit_events": "Audit events let go",
         "deleted_records": "Deleted records let go",
         "history_rows": "History rows let go",
+        "publication_copies": "Copies of withdrawn publications removed",
         "month": "Month",
         "unlimited": "Exempt from the default cap",
         "freed_bytes": "Bytes freed",

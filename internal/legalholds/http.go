@@ -23,8 +23,16 @@ type placeRequest struct {
 
 type releaseRequest struct {
 	Receipt  *Receipt `json:"receipt"`
+	Shown    *Counts  `json:"shown"`
 	Password string   `json:"password"`
 	Code     string   `json:"code"`
+}
+
+func (r releaseRequest) confirmation() *Receipt {
+	if r.Receipt == nil || r.Shown == nil {
+		return r.Receipt
+	}
+	return r.Receipt.Shown(*r.Shown)
 }
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
@@ -132,7 +140,7 @@ func (s *Service) handleRelease(accounts *auth.Service) http.HandlerFunc {
 		workspace := workspaceOf(r)
 		var released Hold
 		done, err := accounts.Reauthenticate(w, r, req.Password, req.Code, func(ctx context.Context, tx *sql.Tx, user int64) (err error) {
-			released, err = s.ReleaseTx(ctx, tx, workspace, user, id, req.Receipt)
+			released, err = s.ReleaseTx(ctx, tx, workspace, user, id, req.confirmation())
 			return err
 		})
 		if err != nil {

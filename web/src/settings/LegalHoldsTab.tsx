@@ -322,13 +322,16 @@ function PlaceDialog({
 
 function Counts({ hold, counts }: { hold: LegalHold; counts: LegalHoldReleasePreview['receipt']['counts'] }) {
   const t = useT()
+  const audit = t('settings.legalHolds.countAudit', { count: counts.audit_events })
   const lines =
     hold.kind === 'space'
       ? [
           t('settings.legalHolds.countRecords', { count: counts.deleted_records }),
           t('settings.legalHolds.countHistory', { count: counts.history_rows }),
+          t('settings.legalHolds.countCopies', { count: counts.publication_copies }),
+          ...(counts.audit_events > 0 ? [audit] : []),
         ]
-      : [t('settings.legalHolds.countAudit', { count: counts.audit_events })]
+      : [audit]
   return (
     <ul className="settings-list legal-holds-counts">
       {lines.map((line) => (
@@ -361,7 +364,12 @@ function ReleaseDialog({
     [base],
   )
   const receipt = preview.data?.receipt
-  const total = receipt ? receipt.counts.audit_events + receipt.counts.deleted_records + receipt.counts.history_rows : 0
+  const total = receipt
+    ? receipt.counts.audit_events +
+      receipt.counts.deleted_records +
+      receipt.counts.history_rows +
+      receipt.counts.publication_copies
+    : 0
   const ready = receipt !== undefined && !preview.loading && reauth.ready
 
   const close = () => {
@@ -371,7 +379,7 @@ function ReleaseDialog({
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!ready) return
-    const body = { receipt, ...reauth.take() }
+    const body = { receipt, shown: receipt.counts, ...reauth.take() }
     let already = false
     const released = await action.run(async () => {
       try {

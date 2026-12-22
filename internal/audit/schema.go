@@ -326,7 +326,7 @@ var schemas = map[string]map[string]kind{
 	AdoptionReportExported:  {"format": oneOf("json", "csv"), "days": number},
 
 	LegalHoldPlaced:   {"kind": legalHoldKinds},
-	LegalHoldReleased: {"kind": legalHoldKinds, "audit_events": number, "deleted_records": number, "history_rows": number},
+	LegalHoldReleased: {"kind": legalHoldKinds, "audit_events": number, "deleted_records": number, "history_rows": number, "publication_copies": number},
 
 	SpaceRetentionChanged: {"keep_days": number, "cleared": boolean, "server_shortened": boolean},
 

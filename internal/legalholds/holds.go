@@ -169,9 +169,13 @@ func (s *Service) ReleaseTx(ctx context.Context, tx *sql.Tx, workspace, actor, i
 			return Hold{}, err
 		}
 	}
+	if err := dropPublicationCopies(ctx, tx, workspace, held); err != nil {
+		return Hold{}, err
+	}
 	if err := audit.Record(ctx, tx, audit.Event{
 		Workspace: workspace, Actor: actor, Action: audit.LegalHoldReleased, TargetType: audit.TargetLegalHold, Target: id,
-		Details: audit.Details{"kind": held.Kind, "audit_events": counts.AuditEvents, "deleted_records": counts.DeletedRecords, "history_rows": counts.HistoryRows},
+		Details: audit.Details{"kind": held.Kind, "audit_events": counts.AuditEvents, "deleted_records": counts.DeletedRecords, "history_rows": counts.HistoryRows,
+			"publication_copies": counts.PublicationCopies},
 	}); err != nil {
 		return Hold{}, err
 	}
