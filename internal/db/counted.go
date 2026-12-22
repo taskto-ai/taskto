@@ -23,7 +23,9 @@ func openCounted(ctx context.Context, path, dsn string, onBusy func()) (*sql.DB,
 }
 
 func countedWrap(onBusy func()) func(driver.Connector) driver.Connector {
-	return func(inner driver.Connector) driver.Connector { return countedConnector{inner, onBusy} }
+	return func(inner driver.Connector) driver.Connector {
+		return countedConnector{Connector: inner, onBusy: onBusy}
+	}
 }
 
 func IsBusy(err error) bool {
@@ -41,6 +43,7 @@ func IsBusy(err error) bool {
 type countedConnector struct {
 	driver.Connector
 	onBusy func()
+	before BeforeCommit
 }
 
 func (c countedConnector) Connect(ctx context.Context) (driver.Conn, error) {
@@ -48,12 +51,13 @@ func (c countedConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &countedConn{conn, c.onBusy}, nil
+	return &countedConn{Conn: conn, onBusy: c.onBusy, before: c.before}, nil
 }
 
 type countedConn struct {
 	driver.Conn
 	onBusy func()
+	before BeforeCommit
 }
 
 func (c *countedConn) note(ctx context.Context, err error) error {
@@ -73,7 +77,7 @@ func (c *countedConn) BeginTx(ctx context.Context, opts driver.TxOptions) (drive
 	if err != nil {
 		return nil, c.note(ctx, err)
 	}
-	return &countedTx{tx, c, ctx}, nil
+	return &countedTx{Tx: tx, conn: c, ctx: ctx, readOnly: opts.ReadOnly}, nil
 }
 
 func (c *countedConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
@@ -106,11 +110,17 @@ func (c *countedConn) IsValid() bool { return c.Conn.(driver.Validator).IsValid(
 
 type countedTx struct {
 	driver.Tx
-	conn *countedConn
-	ctx  context.Context
+	conn     *countedConn
+	ctx      context.Context
+	readOnly bool
 }
 
-func (t *countedTx) Commit() error { return t.conn.note(t.ctx, t.Tx.Commit()) }
+func (t *countedTx) Commit() error {
+	if err := t.runBefore(); err != nil {
+		return t.conn.note(t.ctx, err)
+	}
+	return t.conn.note(t.ctx, t.Tx.Commit())
+}
 
 type countedStmt struct {
 	driver.Stmt

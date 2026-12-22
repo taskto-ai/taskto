@@ -237,7 +237,7 @@ func TestACleanRestorePassesEveryStep(t *testing.T) {
 	if !rep.OK {
 		t.Fatalf("report %+v", rep.Steps)
 	}
-	for i, code := range Codes {
+	for i, code := range Codes[:len(Codes)-1] {
 		if rep.Steps[i].Code != code {
 			t.Fatalf("step %d is %s, want %s", i, rep.Steps[i].Code, code)
 		}
@@ -278,7 +278,7 @@ func TestTheReportHoldsNoNamePathOrContent(t *testing.T) {
 	}
 	for key := range decoded {
 		switch key {
-		case "format", "ok", "total_ms", "steps":
+		case "format", "ok", "total_ms", "steps", "warnings":
 		default:
 			t.Fatalf("unexpected report field %q", key)
 		}

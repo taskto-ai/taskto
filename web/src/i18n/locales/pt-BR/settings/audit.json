@@ -212,7 +212,10 @@
         "workspace_deletion_cancelled": "Exclusão do espaço de trabalho cancelada",
         "workspace_purged": "Espaço de trabalho excluído",
         "space_retention_changed": "Retenção do espaço alterada",
-        "audit_retention_changed": "Retenção da auditoria alterada"
+        "audit_retention_changed": "Retenção da auditoria alterada",
+        "removals_replayed": "Remoções reaplicadas após uma restauração",
+        "restore_without_removals_log": "Restaurado sem o registro de remoções",
+        "admin_granted_by_host": "Função de administrador dada na máquina do servidor"
       },
       "targets": {
         "user": "Membro",
@@ -405,7 +408,12 @@
         "members_added": "Membros adicionados",
         "members_removed": "Membros removidos",
         "invites": "Convites excluídos",
-        "integrations": "Integrações excluídas"
+        "integrations": "Integrações excluídas",
+        "space_members_removed": "Participações em espaços compartilhados removidas",
+        "accounts_disabled": "Contas desativadas",
+        "deletions_requested": "Exclusões de conta pedidas",
+        "deletions_delayed": "Exclusões de conta adiadas",
+        "new_member": "Adicionada ao espaço de trabalho"
       },
       "values": {
         "allow": "Permitida",
@@ -492,7 +500,11 @@
         "delete_routine": "Excluir rotina",
         "role": "Função no espaço de trabalho",
         "set": "Definido",
-        "removed": "Removido"
+        "removed": "Removido",
+        "removals_log_missing": "O registro de remoções não existia",
+        "removals_log_invalid": "O registro de remoções não pôde ser lido",
+        "removals_log_too_short": "O registro de remoções não alcançava mais o backup",
+        "removals_log_other_installation": "O registro de remoções era de outra instalação"
       },
       "event": "Evento",
       "when": "Quando",

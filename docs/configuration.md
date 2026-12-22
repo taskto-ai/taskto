@@ -48,6 +48,7 @@ the default.
 | `-update-request-dir` | `TASKTO_UPDATE_REQUEST_DIR` | `update_request_dir` | | where Update now (Server admin → Updates and backups) puts its request for the host's updater to take (writable; an absolute path; [install.md](install.md#update-now)) | never |
 | `-capacity-report-dir` | `TASKTO_CAPACITY_REPORT_DIR` | `capacity_report_dir` | | where the host's collector writes the capacity report that Server admin → Capacity reads (read-only; an absolute path; [install.md](install.md#capacity-report)) | never |
 | `-restore-drill-dir` | `TASKTO_RESTORE_DRILL_DIR` | `restore_drill_dir` | | where the host's restore drill writes `drill.json`, whose last result Server admin → Capacity shows (read-only; an absolute path; [install.md](install.md#restore-drill-report)) | never |
+| `-removals-log-dir` | `TASKTO_REMOVALS_LOG_DIR` | `removals_log_dir` | | the directory of the removals log: every member removed and account disabled or deleted, which `taskto restore` replays so they stay out (writable; an absolute path outside the data directory; empty is off, and then a restore needs `-without-removals-log`; [install.md](install.md#the-removals-log)) | never |
 | `-agent` | `TASKTO_AGENT` | `agent` | `false` | run the agent runtime (see below) | never |
 | `-agent-node` | `TASKTO_AGENT_NODE` | `agent_node` | `node` | Node.js executable for the agent runtime, looked up in `PATH` unless it is a path | never |
 | `-agent-entry` | `TASKTO_AGENT_ENTRY` | `agent_entry` | see below | the agent runtime's entry point | never |

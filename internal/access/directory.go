@@ -67,3 +67,17 @@ func (c *Checker) NotifyDirectoryRemoved(spaceID, userID int64) {
 		h(spaceID, userID)
 	}
 }
+
+func (c *Checker) ReplaySpaceRemovalTx(ctx context.Context, tx *sql.Tx, workspaceID, spaceID, generation, userID int64) (bool, bool, error) {
+	res, err := tx.ExecContext(ctx, `DELETE FROM space_members WHERE space_id = ? AND user_id = ?
+		AND EXISTS (SELECT 1 FROM spaces WHERE id = ? AND workspace_id = ? AND generation = ?)`,
+		spaceID, userID, spaceID, workspaceID, generation)
+	if err != nil {
+		return false, false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return false, false, err
+	}
+	return true, true, nil
+}

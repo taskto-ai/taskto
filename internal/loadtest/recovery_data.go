@@ -203,7 +203,11 @@ func (w *World) readCounters(ctx context.Context, client *Client, workspace int6
 	return database, git, nil
 }
 
-func (r *recoveryRun) rpoAndRTO(ctx context.Context, w *World, srv *Server) (*RPOResult, *Recovery, error) {
+func (r *recoveryRun) rpoAndRTO(ctx context.Context, w *World, srv *Server, removal *RemovalReplay) (*RPOResult, *Recovery, error) {
+	gone, err := w.addUser(ctx, "removed after the backup")
+	if err != nil {
+		return nil, nil, err
+	}
 	c, err := w.startCounter(ctx, w.Spaces[0])
 	if err != nil {
 		return nil, nil, err
@@ -223,6 +227,9 @@ func (r *recoveryRun) rpoAndRTO(ctx context.Context, w *World, srv *Server) (*RP
 		return rpo, nil, err
 	}
 	backupEnd := time.Now()
+	if reply := w.Admin.Do(ctx, "DELETE", w.path("/members/", gone.ID), nil, nil); !reply.OK() {
+		return rpo, nil, reply.Err("remove a member after the backup")
+	}
 	if err := sleepCtx(ctx, r.cfg.RPOTail); err != nil {
 		return rpo, nil, err
 	}
@@ -235,6 +242,10 @@ func (r *recoveryRun) rpoAndRTO(ctx context.Context, w *World, srv *Server) (*RP
 	rpo.BackupStartToKillMS, rpo.BackupEndToKillMS = ms(killed.Sub(backupStart)), ms(killed.Sub(backupEnd))
 	rto, err := r.recoverFrom(ctx, "f4", st.LastSnapshot, killed, false, func(ctx context.Context, client *Client, workspace int64) (err error) {
 		rpo.Restored, rpo.GitRestored, err = w.readCounters(ctx, client, workspace, c)
+		if err != nil {
+			return err
+		}
+		removal.StayedRemoved, err = notAMember(ctx, client, workspace, gone.ID)
 		return err
 	})
 	if err != nil {
@@ -275,4 +286,21 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	case <-time.After(d):
 		return nil
 	}
+}
+
+func notAMember(ctx context.Context, client *Client, workspace, user int64) (bool, error) {
+	var list struct {
+		Members []struct {
+			ID int64 `json:"id"`
+		} `json:"members"`
+	}
+	if reply := client.Do(ctx, "GET", fmt.Sprintf("/api/workspaces/%d/members", workspace), nil, &list); !reply.OK() {
+		return false, reply.Err("members")
+	}
+	for _, m := range list.Members {
+		if m.ID == user {
+			return false, nil
+		}
+	}
+	return true, nil
 }

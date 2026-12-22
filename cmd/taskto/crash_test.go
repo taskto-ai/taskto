@@ -342,7 +342,7 @@ func TestASecondServerAndAgentCompactOnALiveDataDirectoryAreRefusedNamingTheServ
 			t.Fatalf("taskto %v = %v\n%s\nwant a refusal containing %q", args, err, out, holder)
 		}
 	}
-	out, err := runTaskto(t, bin, bytes.NewReader(nil), "restore", "-data-dir", dataDir, "-")
+	out, err := runTaskto(t, bin, bytes.NewReader(nil), "restore", "-without-removals-log", "-data-dir", dataDir, "-")
 	if err == nil || !strings.Contains(out, "isn't empty") {
 		t.Fatalf("restore into a data directory that has a server's files = %v\n%s, want the refusal of a directory that isn't empty", err, out)
 	}
@@ -364,7 +364,7 @@ func TestACommandThatHoldsTheLockRefusesAServerAndWritesNothingAndTheLockEndsWit
 		t.Fatal(err)
 	}
 
-	restore := exec.Command(bin, "restore", "-data-dir", dataDir, "-")
+	restore := exec.Command(bin, "restore", "-without-removals-log", "-data-dir", dataDir, "-")
 	restore.Env = isolatedEnv(t)
 	restore.WaitDelay = pipeDelay
 	hold, err := restore.StdinPipe()
@@ -392,7 +392,7 @@ func TestACommandThatHoldsTheLockRefusesAServerAndWritesNothingAndTheLockEndsWit
 	for _, args := range [][]string{
 		{"-addr", "127.0.0.1:0", "-data-dir", dataDir},
 		{"agent-compact", "-data-dir", dataDir},
-		{"restore", "-data-dir", dataDir, "-"},
+		{"restore", "-without-removals-log", "-data-dir", dataDir, "-"},
 	} {
 		out, err := runTaskto(t, bin, bytes.NewReader(nil), args...)
 		if err == nil || !strings.Contains(out, holder) {

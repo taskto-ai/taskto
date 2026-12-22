@@ -28,7 +28,9 @@
 #             is root, insecure, nomode, netadmin, suid, workerdata, extrabind (the server also
 #             mounts the host path in extra-bind, "PATH true|false" for writable), updaterstate (the server
 #             mounts the updater's whole state, read-write; capacitywrite: the capacity report's
-#             directory, read-write; capacitysource: /capacity-report is another directory; drillwrite and drillsource: the same for /restore-drill) or updaterwrite (its public status
+#             directory, read-write; capacitysource: /capacity-report is another directory; drillwrite and drillsource: the same for /restore-drill;
+#             removalsro, removalsdata, removalsbind, removalsnone, removalstwice: /removals-log read-only, the data volume, a
+#             host path, missing, or its volume mounted a second time) or updaterwrite (its public status
 #             directory, read-write) or updatervolume (a named volume binding the state), updatervolumetwice (the public
 #             directory's volume, once read-only and once writable))
 #   upfail-after-start  a version whose `compose start` starts it and then fails
@@ -144,12 +146,19 @@ container() {
 	case $1 in
 	id-taskto)
 		mutated root && user=0
-		env='["TASKTO_CLI_WORKERS=container","TASKTO_DISABLE_PASSWORD_LOGIN="]'
+		env='["TASKTO_CLI_WORKERS=container","TASKTO_DISABLE_PASSWORD_LOGIN=","TASKTO_REMOVALS_LOG_DIR=/removals-log"]'
 		mutated nomode && env='["TASKTO_CLI_WORKERS=off"]'
 		mutated insecure && env='["TASKTO_CLI_WORKERS=container","TASKTO_INSECURE_COOKIES=true"]'
 		[ ! -e "$d/running-ro" ] || ro=false
 		mounts=$(jq -cn --arg v "$vol" --argjson rw "$ro" '[{Type: "volume", Name: $v, Destination: "/data", RW: $rw}, {Type: "volume", Name: "taskto_cli-run", Destination: "/run/taskto-cli"}]')
 		[ ! -e "$d/nomount" ] || mounts='[{"Type":"volume","Name":"taskto_cli-run","Destination":"/run/taskto-cli"}]'
+		# The removals log, a volume of its own, writable.
+		mounts=$(jq -c '. + [{Type: "volume", Name: "taskto_removals-log", Destination: "/removals-log", RW: true}]' <<<"$mounts")
+		mutated removalsro && mounts=$(jq -c '(.[] | select(.Destination == "/removals-log") | .RW) = false' <<<"$mounts")
+		mutated removalsdata && mounts=$(jq -c --arg v "$vol" '(.[] | select(.Destination == "/removals-log") | .Name) = $v' <<<"$mounts")
+		mutated removalsbind && mounts=$(jq -c '(.[] | select(.Destination == "/removals-log")) |= {Type: "bind", Source: "/srv/removals", Destination: "/removals-log", RW: true}' <<<"$mounts")
+		mutated removalsnone && mounts=$(jq -c 'map(select(.Destination != "/removals-log"))' <<<"$mounts")
+		mutated removalstwice && mounts=$(jq -c '. + [{Type: "volume", Name: "taskto_removals-log", Destination: "/again", RW: false}]' <<<"$mounts")
 		if [ -s "$d/running-subpath" ]; then
 			sub=$(cat "$d/running-subpath")
 			hostmounts=$(jq -cn --arg v "$vol" --arg s "$sub" '[{Type: "volume", Source: $v, Target: "/data", VolumeOptions: {Subpath: $s}}]')
@@ -211,8 +220,9 @@ config_json() {
 		| {name: "taskto",
 		   services: ({
 		     taskto: {image: ($p + "taskto:" + $v), stop_grace_period: "1m30s", cap_drop: ["ALL"], security_opt: ["no-new-privileges:true"],
-		              environment: {TASKTO_CLI_WORKERS: "container", TASKTO_DISABLE_PASSWORD_LOGIN: ""},
-		              volumes: [$data, {type: "volume", source: "cli-run", target: "/run/taskto-cli", volume: {}},
+		              environment: {TASKTO_CLI_WORKERS: "container", TASKTO_DISABLE_PASSWORD_LOGIN: "", TASKTO_REMOVALS_LOG_DIR: "/removals-log"},
+		              volumes: [$data, {type: "volume", source: "removals-log", target: "/removals-log", volume: {}},
+		                        {type: "volume", source: "cli-run", target: "/run/taskto-cli", volume: {}},
 		                        {type: "bind", source: $pub, target: "/update-status", read_only: true},
 			                        {type: "bind", source: $req, target: "/update-request"},
 		                        {type: "bind", source: $cap, target: "/capacity-report", read_only: true},
@@ -231,7 +241,7 @@ config_json() {
 		     + (if $schedule == 1 then {"backup-schedule": {image: ($p + "taskto-backup:" + $v), volumes: [$data, $keys]}} else {} end)),
 		   networks: {default: {name: "taskto_default"},
 		              worker: {name: "taskto_worker", driver_opts: {"com.docker.network.bridge.name": "taskto-worker"}}},
-		   volumes: {data: {name: $vol}, "cli-homes": {name: "taskto_cli-homes"}, "cli-run": {name: "taskto_cli-run"},
+		   volumes: {data: {name: $vol}, "removals-log": {name: "taskto_removals-log"}, "cli-homes": {name: "taskto_cli-homes"}, "cli-run": {name: "taskto_cli-run"},
 		             "caddy-data": {name: "taskto_caddy-data"}, "caddy-config": {name: "taskto_caddy-config"}}}')
 	if [ "$staged" = 1 ] && [ -s "$d/config-edit" ]; then out=$(jq -c -f "$d/config-edit" <<<"$out"); fi
 	if [ "$staged" = 0 ] && [ -s "$d/config-edit-install" ]; then out=$(jq -c -f "$d/config-edit-install" <<<"$out"); fi
@@ -267,6 +277,7 @@ volume)
 			echo "$vol"
 			echo taskto_cli-run
 			echo taskto_cli-homes
+			echo taskto_removals-log
 			echo taskto_statevol
 			echo taskto_publicvol
 			awk '{print $1}' "$d/volume-options" 2>/dev/null

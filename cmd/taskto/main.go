@@ -59,6 +59,7 @@ import (
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/readiness"
 	"taskto.ai/taskto/internal/recordstore"
+	"taskto.ai/taskto/internal/removals"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
@@ -103,7 +104,7 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "password-reset" || os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "records" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup" || os.Args[1] == "oauth-broker") {
+	if len(os.Args) > 1 && (os.Args[1] == "password-reset" || os.Args[1] == "grant-admin" || os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "records" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup" || os.Args[1] == "oauth-broker") {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
 
@@ -165,6 +166,8 @@ func subcommand(name string, args []string) int {
 	switch name {
 	case "password-reset":
 		err = runPasswordReset(ctx, args, os.Getenv, os.Stdout, os.Stderr)
+	case "grant-admin":
+		err = runGrantAdmin(ctx, args, os.Getenv, os.Stdout, os.Stderr)
 	case "node":
 		err = runNodeGate(args)
 	case "backup":
@@ -245,7 +248,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}()
 	dbPath := filepath.Join(cfg.DataDir, db.FileName)
 	load := loadstats.New(nil)
-	sqlDB, err := db.OpenCounted(ctx, dbPath, load.Busy)
+	if err := removalsLogOutside(cfg); err != nil {
+		return err
+	}
+	recorder := removals.NewRecorder()
+	sqlDB, err := db.OpenServer(ctx, dbPath, load.Busy, recorder.BeforeCommit)
 	if err != nil {
 		return err
 	}
@@ -255,6 +262,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 			return
 		}
 		_ = sqlDB.Close()
+		_ = recorder.Close()
 	}()
 	applied, err := db.Migrate(ctx, sqlDB)
 	if err != nil {
@@ -280,6 +288,19 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
+	if err := startRemovals(ctx, cfg, sqlDB, recorder, settings.GraceReader()); err != nil {
+		return err
+	}
+	removalsCtx, stopRemovals := context.WithCancel(ctx)
+	removalsDone := make(chan struct{})
+	go func() {
+		defer close(removalsDone)
+		recorder.Maintain(removalsCtx, sqlDB, time.Now)
+	}()
+	defer func() {
+		stopRemovals()
+		<-removalsDone
+	}()
 	if cfg.SSOProviders == "" {
 		if ssoProviders, err = settings.RowProviders(ctx, cfg); err != nil {
 			return err

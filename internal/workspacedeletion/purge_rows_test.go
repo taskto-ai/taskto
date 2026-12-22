@@ -94,6 +94,7 @@ var removedByCode = map[string]string{
 var keptOnPurpose = map[string]string{
 	"workspace_deletions": "the ledger of the deletion itself",
 	"purge_held_rewrites": "an account purge's own record of a held space it rewrote, by the workspace's creation time, kept until that purge ends",
+	"removals_outbox":     "a queue the server's commit hook empties into the removals log in the transaction that fills it, so the purge's own member removals are recorded there and nothing is left",
 }
 
 func TestEveryTableKeyedByTheWorkspaceIsRemovedByTheCascadeOrByTheCodeOrKeptOnPurpose(t *testing.T) {
@@ -152,7 +153,7 @@ func (w *world) leftovers(workspace int64, spaces []int64) []string {
 	var left []string
 	for _, table := range w.tables() {
 		columns := w.columns(table)
-		if table == "workspace_deletions" {
+		if table == "workspace_deletions" || table == "removals_outbox" {
 			continue
 		}
 		if slices.Contains(columns, "workspace_id") {

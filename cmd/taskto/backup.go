@@ -10,15 +10,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/removals"
 	"taskto.ai/taskto/internal/restoreverify"
 )
 
 const (
 	backupUsage  = "usage: taskto backup [-config file] [-data-dir dir] [-uncompressed] FILE|-"
-	restoreUsage = "usage: taskto restore [-config file] [-data-dir dir] [-verify [-report FILE] [-sample N] [-require-sealed]] FILE|-"
+	restoreUsage = "usage: taskto restore [-config file] [-data-dir dir] [-removals-log-dir dir] [-without-removals-log] [-verify [-report FILE] [-sample N] [-require-sealed]] FILE|-"
 )
 
 func commandConfig(name, usage string, args []string, getenv func(string) string, stderr io.Writer, extra func(*flag.FlagSet)) (config.Config, string, error) {
@@ -185,6 +187,8 @@ type verifyFlags struct {
 	report        string
 	sample        int
 	requireSealed bool
+	logDir        string
+	withoutLog    bool
 }
 
 func runRestore(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stderr io.Writer) error {
@@ -194,15 +198,27 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 		fs.StringVar(&vf.report, "report", "", "with -verify, write the JSON report to this new file instead of standard error")
 		fs.IntVar(&vf.sample, "sample", restoreverify.DefaultSample, "with -verify, how many spaces' repositories to check")
 		fs.BoolVar(&vf.requireSealed, "require-sealed", false, "with -verify, exit non-zero when a sealed value does not open with the restored server.key")
+		fs.StringVar(&vf.logDir, "removals-log-dir", "", "the removals log's directory (env TASKTO_REMOVALS_LOG_DIR; default from the config)")
+		fs.BoolVar(&vf.withoutLog, "without-removals-log", false, "restore even when the removals log can't be read, accepting that members removed, disabled or deleted after the backup come back; recorded in the audit log")
 	})
 	if err != nil {
 		return err
+	}
+	if vf.logDir != "" {
+		if !filepath.IsAbs(vf.logDir) {
+			return errors.New("-removals-log-dir wants an absolute path")
+		}
+		cfg.RemovalsLogDir = vf.logDir
 	}
 	if !vf.verify && (vf.report != "" || vf.requireSealed || vf.sample != restoreverify.DefaultSample) {
 		return errors.New("-report, -sample and -require-sealed need -verify")
 	}
 	if vf.sample < 1 {
 		return errors.New("-sample wants at least 1")
+	}
+	replay, err := newRestoreRemovals(cfg, vf.withoutLog)
+	if err != nil {
+		return fmt.Errorf("taskto restore: %w", err)
 	}
 	var reportOut *os.File
 	if vf.report != "" {
@@ -222,10 +238,26 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 		r = f
 	}
 	var verifier *restoreverify.Verifier
-	var after backup.After
 	if vf.verify {
 		verifier = restoreverify.New(restoreverify.Options{Sample: vf.sample, RequireSealed: vf.requireSealed})
-		after = verifier.Hook()
+	}
+	after := func(ctx context.Context, e backup.Extracted) error {
+		if verifier != nil {
+			if err := verifier.Hook()(ctx, e); err != nil {
+				return err
+			}
+		}
+		started := time.Now()
+		err := replay.apply(ctx, e)
+		if verifier != nil {
+			result, counts := replay.step()
+			if err != nil {
+				result, counts = restoreverify.Fail, nil
+			}
+			verifier.Record(restoreverify.CodeRemovalsLog, result, time.Since(started), counts)
+			verifier.Warn(removals.WarningNoAdmin, int64(replay.res.LeftWithoutAdmin))
+		}
+		return err
 	}
 	m, err := backup.RestoreWith(ctx, r, cfg.DataDir, after)
 	var verifyErr error
@@ -235,6 +267,7 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 	if err != nil {
 		return err
 	}
+	replay.report(stderr)
 	fmt.Fprintf(stderr, "taskto restore: restored the backup of %s (version %s) into %s\n",
 		m.Created.Format("2006-01-02 15:04:05 UTC"), m.Version, cfg.DataDir)
 	if m.Version != version {
@@ -251,6 +284,9 @@ func reportVerify(v *restoreverify.Verifier, reportOut *os.File, stderr io.Write
 	}
 	for _, s := range rep.Steps {
 		fmt.Fprintf(stderr, "taskto restore: verify %s: %s (%d ms)\n", s.Code, s.Result, s.DurationMS)
+	}
+	for _, w := range rep.Warnings {
+		fmt.Fprintf(stderr, "taskto restore: verify warning %s: %d\n", w.Code, w.Count)
 	}
 	if s, ok := rep.Step(restoreverify.CodeSealedValues); ok && s.Result == restoreverify.Unreadable {
 		fmt.Fprintln(stderr, "taskto restore: verify: some sealed values do not open with the restored server.key, so those provider keys, integration secrets and tokens are unreadable until they are set again or the matching server.key is put back")

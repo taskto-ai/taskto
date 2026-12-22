@@ -298,39 +298,9 @@ func (s *Service) requestDeletion(ctx context.Context, tx *sql.Tx, userID int64)
 	}
 	now := s.now()
 	purgeAt := now.Add(grace)
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO account_deletions (user_id, requested_at, purge_at, was_disabled)
-		VALUES (?, ?, ?, ?)`, userID, stamp(now), stamp(purgeAt), disabled); err != nil {
-		return time.Time{}, err
-	}
-	if err := loseUserNodes(ctx, tx, userID); err != nil {
-		return time.Time{}, err
-	}
-	if !disabled {
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = ?, disabled_by = NULL WHERE id = ?`,
-			stamp(now), userID); err != nil {
-			return time.Time{}, err
-		}
-	}
-	ended, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
+	sessions, workspaces, err := s.markDeletion(ctx, tx, userID, disabled, now, purgeAt)
 	if err != nil {
 		return time.Time{}, err
-	}
-	sessions, err := ended.RowsAffected()
-	if err != nil {
-		return time.Time{}, err
-	}
-	if err := s.endSignIns(ctx, tx, userID); err != nil {
-		return time.Time{}, err
-	}
-	workspaces, err := workspaceIDs(ctx, tx, userID)
-	if err != nil {
-		return time.Time{}, err
-	}
-	if s.deletions != nil {
-		if err := s.deletions.SchedulePurge(ctx, tx, userID, workspaces.home, purgeAt); err != nil {
-			return time.Time{}, err
-		}
 	}
 	for _, ws := range workspaces.all {
 		if err := audit.Record(ctx, tx, audit.Event{Workspace: ws, Actor: userID, Action: audit.AccountDeletionRequested,
@@ -340,6 +310,44 @@ func (s *Service) requestDeletion(ctx context.Context, tx *sql.Tx, userID int64)
 		}
 	}
 	return purgeAt, nil
+}
+
+func (s *Service) markDeletion(ctx context.Context, tx *sql.Tx, userID int64, disabled bool, requested, purgeAt time.Time) (int64, userWorkspaces, error) {
+	var workspaces userWorkspaces
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO account_deletions (user_id, requested_at, purge_at, was_disabled)
+		VALUES (?, ?, ?, ?)`, userID, stamp(requested), stamp(purgeAt), disabled); err != nil {
+		return 0, workspaces, err
+	}
+	if err := loseUserNodes(ctx, tx, userID); err != nil {
+		return 0, workspaces, err
+	}
+	if !disabled {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET disabled_at = ?, disabled_by = NULL WHERE id = ?`,
+			stamp(s.now()), userID); err != nil {
+			return 0, workspaces, err
+		}
+	}
+	ended, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
+	if err != nil {
+		return 0, workspaces, err
+	}
+	sessions, err := ended.RowsAffected()
+	if err != nil {
+		return 0, workspaces, err
+	}
+	if err := s.endSignIns(ctx, tx, userID); err != nil {
+		return 0, workspaces, err
+	}
+	if workspaces, err = workspaceIDs(ctx, tx, userID); err != nil {
+		return 0, workspaces, err
+	}
+	if s.deletions != nil {
+		if err := s.deletions.SchedulePurge(ctx, tx, userID, workspaces.home, purgeAt); err != nil {
+			return 0, workspaces, err
+		}
+	}
+	return sessions, workspaces, nil
 }
 
 type userWorkspaces struct {

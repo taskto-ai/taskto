@@ -33,7 +33,7 @@ COPY internal/agenttools/ internal/agenttools/
 ARG VERSION
 RUN VITE_TASKTO_VERSION="$VERSION" pnpm run build \
  && pnpm --filter @taskto/agent deploy --prod --legacy /tmp/agent \
- && mkdir -p /out/data /out/agent && cp -R /tmp/agent/package.json /tmp/agent/node_modules agent/dist /out/agent/
+ && mkdir -p /out/data /out/removals-log /out/agent && cp -R /tmp/agent/package.json /tmp/agent/node_modules agent/dist /out/agent/
 
 # The Go build, cross-compiled for the target platform, with the web app embedded.
 FROM --platform=$BUILDPLATFORM golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d AS go
@@ -125,8 +125,10 @@ FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:6abfcb367ebc291572c774c1
 COPY --from=go /out/taskto /app/bin/taskto
 COPY --from=js /out/agent/ /app/agent/
 # The data directory belongs to the nonroot user, owner-only; a new volume mounted on it
-# starts as a copy of it, with the same owner and mode.
+# starts as a copy of it, with the same owner and mode. So does the removals log's directory
+# (docs/install.md#the-removals-log), a volume of its own in compose.yaml.
 COPY --from=js --chown=65532:65532 --chmod=700 /out/data/ /data/
+COPY --from=js --chown=65532:65532 --chmod=700 /out/removals-log/ /removals-log/
 ENV PATH=/app/bin:/nodejs/bin:/usr/local/bin:/usr/bin:/bin \
     TASKTO_ADDR=0.0.0.0:8080 \
     TASKTO_DATA_DIR=/data \

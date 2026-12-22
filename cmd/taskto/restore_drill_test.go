@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -329,14 +330,16 @@ func TestRestoreDrillGivesTheDrillContainersNoSecretsAndNoNetwork(t *testing.T) 
 		if !strings.Contains(call, "--name taskto-restore-drill-") || !strings.Contains(call, "--label ai.taskto.restore-drill=") {
 			t.Errorf("a container with no per-run name and label: %s", call)
 		}
+		restore := regexp.MustCompile(`--name taskto-restore-drill-[0-9]{14}-[0-9]+-restore `).MatchString(call)
 		for i, a := range args {
 			if strings.HasPrefix(a, "registry.example/") {
 				break
 			}
-			if a == "-e" && args[i+1] != "TASKTO_AGENT=false" {
+			if a == "-e" && args[i+1] != "TASKTO_AGENT=false" && (!restore || args[i+1] != "TASKTO_REMOVALS_LOG_DIR=/removals-log") {
 				t.Errorf("an environment variable in a drill container: %s", args[i+1])
 			}
-			if a == "-v" && !regexp.MustCompile(`^taskto-restore-drill-[0-9]{14}-[0-9]+:/data(:ro)?$`).MatchString(args[i+1]) {
+			if a == "-v" && !regexp.MustCompile(`^taskto-restore-drill-[0-9]{14}-[0-9]+:/data(:ro)?$`).MatchString(args[i+1]) &&
+				(!restore || args[i+1] != "taskto_removals-log:/removals-log:ro") {
 				t.Errorf("a mount that isn't the scratch volume: %s", args[i+1])
 			}
 		}
@@ -565,5 +568,45 @@ func TestRestoreDrillDeployFilesAgree(t *testing.T) {
 	script := readRepoFile(t, "deploy/taskto-restore-drill.sh")
 	if strings.Contains(script, "docker.sock") || strings.Contains(script, "--env-file") || strings.Contains(script, "--privileged") {
 		t.Error("the script reaches for the Docker socket, an environment file or privileges")
+	}
+}
+
+func TestRestoreDrillReplaysTheRemovalsLogReadOnlyOrSaysItHasNone(t *testing.T) {
+	t.Parallel()
+	for _, withLog := range []bool{true, false} {
+		e := newDrillEnv(t)
+		if withLog {
+			e.steer("volumes", "taskto_removals-log\n")
+		}
+		code, out := e.run()
+		if code != 0 {
+			t.Fatalf("with the log %v: exit %d\n%s", withLog, code, out)
+		}
+		if d := e.drill(); d.Result != hostreport.DrillPassed {
+			t.Errorf("with the log %v: result %v, want passed", withLog, d.Result)
+		}
+		var restore string
+		for _, call := range e.calls() {
+			if strings.HasPrefix(call, "run ") && strings.Contains(call, " restore -verify ") {
+				restore = call
+			}
+			if strings.HasPrefix(call, "run ") && !strings.Contains(call, " restore -verify ") && strings.Contains(call, "removals") {
+				t.Errorf("a drill container other than the restore has the removals log: %s", call)
+			}
+			if strings.HasPrefix(call, "volume rm") && strings.Contains(call, "taskto_removals-log") {
+				t.Errorf("the drill removed the removals log: %s", call)
+			}
+		}
+		mounted := strings.Contains(restore, "-v taskto_removals-log:/removals-log:ro -e TASKTO_REMOVALS_LOG_DIR=/removals-log ")
+		flagged := strings.Contains(restore, " -without-removals-log ")
+		if withLog && (!mounted || flagged) {
+			t.Errorf("with the log, the restore = %s", restore)
+		}
+		if !withLog && (mounted || !flagged || !strings.Contains(out, "no removals log volume")) {
+			t.Errorf("without the log, the restore = %s\n%s", restore, out)
+		}
+		if withLog && !slices.Contains(e.lines("volumes"), "taskto_removals-log") {
+			t.Error("the removals log's volume is gone")
+		}
 	}
 }

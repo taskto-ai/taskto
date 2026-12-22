@@ -29,6 +29,12 @@ services:
       - "127.0.0.1:${TASKTO_PORT:-8080}:8080"
     volumes:
       - data:/data
+      # The removals log (docs/install.md#the-removals-log): every member removed, account
+      # disabled or deletion asked for, written before the change counts, so `taskto restore` can
+      # take them away again from an older backup. A volume of its own, apart from the data
+      # volume a restore replaces, mounted into the server only (deploy/safety-check.sh). Never
+      # remove it, and never restore into it.
+      - removals-log:/removals-log
       # The CLI worker's socket (the cli profile): only this container's user can open it.
       - cli-run:/run/taskto-cli
       # What the host's updater says about the automatic updates (docs/install.md#automatic-updates),
@@ -73,6 +79,7 @@ services:
       TASKTO_UPDATE_REQUEST_DIR: /update-request
       TASKTO_CAPACITY_REPORT_DIR: /capacity-report
       TASKTO_RESTORE_DRILL_DIR: /restore-drill
+      TASKTO_REMOVALS_LOG_DIR: /removals-log
       # Caddy's address on this project's network (below): the only proxy whose
       # X-Forwarded-For the server believes, for the login limits.
       TASKTO_TRUSTED_PROXIES: 172.29.80.10
@@ -261,6 +268,7 @@ networks:
 
 volumes:
   data:
+  removals-log:
   cli-homes:
   cli-run:
   caddy-data:

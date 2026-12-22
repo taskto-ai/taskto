@@ -75,6 +75,16 @@ change.
   server logs may hold a person's id; whether any log line holds more: unverified.
 - **The server's key.** `server.key` and everything sealed with it are never deleted by any rule below;
   deleting a row deletes its sealed value.
+- **The removals log.** Outside the data directory, `removals.log` in `-removals-log-dir`
+  ([install.md](install.md#the-removals-log)) holds, for each member removed and each account disabled,
+  whose deletion was requested or that was purged, and each shared-space member removed: the ids (user,
+  workspace, space, the membership's or space's generation), a kind and a UTC time; never a name, an
+  address or a token. A restore replays it so those people stay out. It keeps a record for 400 days
+  (`removals.Keep`, `internal/removals/log.go` `Compact`, run at the server's start and daily), longer than
+  the backups' default retention of 90 days (`TASKTO_BACKUP_KEEP`); the dropped records' highest sequence
+  number stays in the log's header, so a restore of a snapshot older than what the log still holds
+  refuses (`removals_log_too_short`) instead of replaying part of it. An account's purge doesn't remove
+  its records, which are ids only and are what keeps the purged account from coming back.
 
 ## Found while taking the inventory
 
@@ -472,6 +482,7 @@ An index or queue rebuilt from its source. It is removed when its source row is,
 
 | Table | Holds | Deletion path |
 |---|---|---|
+| `removals_outbox` | the removals waiting to be written to the removals log (ids, a kind and a time: a member removed, an account disabled, an account's deletion requested or purged, a shared-space member removed), filled by triggers | the server's commit hook (`internal/removals/outbox.go`, `Recorder.BeforeCommit`) writes the rows to the log and deletes them in the transaction that made them; a row a writer outside the server left is written and deleted at the next start and within 30 seconds after (`internal/removals/start.go`); a restore deletes what its replay made (`internal/removals/replay.go`). Schema: `internal/db/migrations/0371_removals_outbox.sql`. |
 | `search_card_fts` | the words of cards and their comments, for search | `internal/search/cards.go` and the trigger `search_cards_fts_delete`. Schema: `internal/db/migrations/0042_search_cards.sql`. |
 | `search_card_queue` | cards waiting to be indexed | `internal/search/cards.go`; cascade from the card. Schema: `internal/db/migrations/0042_search_cards.sql`. |
 | `search_cards` | which cards are indexed | `internal/search/cards.go`; cascade from the card. Schema: `internal/db/migrations/0042_search_cards.sql`. |

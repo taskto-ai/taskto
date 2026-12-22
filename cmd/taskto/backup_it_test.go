@@ -201,7 +201,7 @@ func TestAppendOnlyBackupAndRestore(t *testing.T) {
 	restored := filepath.Join(dir, "restored")
 	dump := exec.CommandContext(ctx, restic, "dump", "latest", "/taskto.tar")
 	dump.Env = server
-	restore := exec.CommandContext(ctx, bin, "restore", "-data-dir", restored, "-")
+	restore := exec.CommandContext(ctx, bin, "restore", "-without-removals-log", "-data-dir", restored, "-")
 	pipe, err := dump.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

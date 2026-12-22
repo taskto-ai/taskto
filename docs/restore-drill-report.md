@@ -90,4 +90,7 @@ file in the directory, synced, moved into place with one rename, the directory s
 directory that is root's with every directory above it and that nobody else can write), so the server
 sees the old file or the new one, never part of one. It receives no production secret by copy and has
 no network to any provider: the drill restores an archive and starts the server on it with
-`--network none`.
+`--network none`. The restore container alone also gets the install's
+[removals log](install.md#the-removals-log), the volume `taskto_removals-log`, read-only, so the
+restore replays it as a real one would; a host with no such volume is restored with
+`-without-removals-log`, and the drill's output says so.

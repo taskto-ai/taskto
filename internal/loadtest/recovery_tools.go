@@ -216,14 +216,54 @@ type verifyReport struct {
 	} `json:"steps"`
 }
 
+const removalsLogName = "removals.log"
+
+func removalsLogOf(dir string) string { return filepath.Join(dir, "removals-log") }
+
+func serverOptions(bin, dir string) StartOptions {
+	return StartOptions{Bin: bin, Flags: []string{"-removals-log-dir", removalsLogOf(dir)}}
+}
+
+func (r *recoveryRun) startLive(ctx context.Context, dir string) (*Server, error) {
+	if err := os.MkdirAll(removalsLogOf(dir), 0o700); err != nil {
+		return nil, err
+	}
+	r.liveLog = removalsLogOf(dir)
+	return StartServerIn(ctx, serverOptions(r.cfg.Bin, dir), dir)
+}
+
+func (r *recoveryRun) takeOverLog(dir string) error {
+	if r.liveLog == "" {
+		return errors.New("no server of this run has a removals log to restore with")
+	}
+	if err := os.MkdirAll(removalsLogOf(dir), 0o700); err != nil {
+		return err
+	}
+	in, err := os.Open(filepath.Join(r.liveLog, removalsLogName))
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(filepath.Join(removalsLogOf(dir), removalsLogName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	return errors.Join(err, out.Sync(), out.Close())
+}
+
 func (r *recoveryRun) restore(ctx context.Context, dir, archive string) (verifyReport, time.Duration, error) {
 	var rep verifyReport
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return rep, 0, err
 	}
+	if err := r.takeOverLog(dir); err != nil {
+		return rep, 0, fmt.Errorf("the removals log: %w", err)
+	}
 	start := time.Now()
 	err := r.command(ctx, r.bareEnv, io.Discard, r.cfg.Bin, "restore", "-verify", "-require-sealed",
-		"-report", filepath.Join(dir, "report.json"), "-data-dir", filepath.Join(dir, "data"), archive)
+		"-report", filepath.Join(dir, "report.json"), "-removals-log-dir", removalsLogOf(dir),
+		"-data-dir", filepath.Join(dir, "data"), archive)
 	wall := time.Since(start)
 	if raw, readErr := os.ReadFile(filepath.Join(dir, "report.json")); readErr == nil {
 		_ = json.Unmarshal(raw, &rep)
@@ -272,7 +312,7 @@ func (r *recoveryRun) recoverFrom(ctx context.Context, label, snapshot string, b
 		return rec, fmt.Errorf("restore: %w", err)
 	}
 	step = time.Now()
-	srv, err := StartServerIn(ctx, StartOptions{Bin: r.cfg.Bin}, dir)
+	srv, err := StartServerIn(ctx, serverOptions(r.cfg.Bin, dir), dir)
 	if err != nil {
 		return rec, err
 	}

@@ -23,7 +23,10 @@
 #   passed          every step passed and everything it made is gone
 #
 # The drill container gets no production secret: nothing is copied or mounted into it but the
-# restored scratch volume, and its only variable is TASKTO_AGENT=false. It never mounts the drill
+# restored scratch volume, and its only variable is TASKTO_AGENT=false. The restore container also
+# gets the install's removals log (docs/install.md#the-removals-log), the volume
+# taskto_removals-log, read-only, so the restore replays it as a real one would; on an install
+# that has no such volume it restores with -without-removals-log, and says so. It never mounts the drill
 # report directory (deploy/safety-check.sh allows only the server to): this script writes
 # drill.json itself, after every container has ended. It never touches the live data volume or
 # the install's own containers: what it creates is named taskto-restore-drill-RUN (RUN is the time
@@ -71,6 +74,7 @@ DOCKER_TIMEOUT=${TASKTO_RESTORE_DRILL_DOCKER_TIMEOUT:-120}
 POLL=${TASKTO_RESTORE_DRILL_POLL:-3}
 MAX_INT=${TASKTO_RESTORE_DRILL_MAX_INT:-9007199254740991}
 LABEL=ai.taskto.restore-drill
+REMOVALS_VOLUME=taskto_removals-log
 NAME_RE='^taskto-restore-drill-[0-9]{14}-[0-9]+(-restore|-size)?$'
 
 log() { printf 'taskto-restore-drill: %s\n' "$*"; }
@@ -364,9 +368,17 @@ drill() {
 	"$TIMEOUT" "$DOCKER_TIMEOUT" "$DOCKER" volume create --label "$LABEL=$RUN" "$NAME" </dev/null >/dev/null ||
 		{ stop restore_failed "the scratch volume couldn't be made"; return 1; }
 
+	removals_mount=() removals_flag=()
+	if docker_quiet volume inspect "$REMOVALS_VOLUME"; then
+		removals_mount=(-v "$REMOVALS_VOLUME:/removals-log:ro" -e TASKTO_REMOVALS_LOG_DIR=/removals-log)
+	else
+		log "there is no removals log volume ($REMOVALS_VOLUME): the drill restores without it"
+		removals_flag=(-without-removals-log)
+	fi
+
 	t0=$(now_ms)
 	if ! "$TIMEOUT" "$RESTORE_TIMEOUT" "$DOCKER" run --rm -i --name "$NAME-restore" --label "$LABEL=$RUN" --network none \
-		--cap-drop ALL --security-opt no-new-privileges:true -v "$NAME":/data "$IMAGE" restore -verify -require-sealed - <"$archive" 2>"$errlog"; then
+		--cap-drop ALL --security-opt no-new-privileges:true -v "$NAME":/data "${removals_mount[@]}" "$IMAGE" restore -verify -require-sealed "${removals_flag[@]}" - <"$archive" 2>"$errlog"; then
 		sed 's/^/taskto-restore-drill: restore: /' "$errlog" || true
 		if grep -q '^taskto restore: verify ' "$errlog"; then
 			stop verify_failed "taskto restore -verify refused the restored data" || true

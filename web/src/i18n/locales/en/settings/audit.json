@@ -211,7 +211,10 @@
         "workspace_deletion_cancelled": "Workspace deletion cancelled",
         "workspace_purged": "Workspace deleted",
         "space_retention_changed": "Space retention changed",
-        "audit_retention_changed": "Audit retention changed"
+        "audit_retention_changed": "Audit retention changed",
+        "removals_replayed": "Removals re-applied after a restore",
+        "restore_without_removals_log": "Restored without the removals log",
+        "admin_granted_by_host": "Admin role given from the server’s host"
       },
       "targets": {
         "user": "Member",
@@ -404,7 +407,12 @@
         "members_added": "Members added",
         "members_removed": "Members removed",
         "invites": "Invites deleted",
-        "integrations": "Integrations deleted"
+        "integrations": "Integrations deleted",
+        "space_members_removed": "Shared space memberships removed",
+        "accounts_disabled": "Accounts disabled",
+        "deletions_requested": "Account deletions asked for",
+        "deletions_delayed": "Account deletions put off",
+        "new_member": "Added to the workspace"
       },
       "values": {
         "allow": "Allowed",
@@ -491,7 +499,11 @@
         "delete_routine": "Delete routine",
         "role": "Workspace role",
         "set": "Set",
-        "removed": "Removed"
+        "removed": "Removed",
+        "removals_log_missing": "The removals log was missing",
+        "removals_log_invalid": "The removals log could not be read",
+        "removals_log_too_short": "The removals log no longer reached the backup",
+        "removals_log_other_installation": "The removals log was of another installation"
       },
       "event": "Event",
       "when": "When",

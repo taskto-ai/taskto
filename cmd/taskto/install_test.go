@@ -126,14 +126,14 @@ func TestBackupAndRestoreCommands(t *testing.T) {
 		t.Fatalf("taskto backup -: %v", err)
 	}
 	restored := filepath.Join(dir, "restored")
-	if err := runRestore(ctx, []string{"-data-dir", restored, "-"}, env, &piped, &stderr); err != nil {
+	if err := runRestore(ctx, []string{"-without-removals-log", "-data-dir", restored, "-"}, env, &piped, &stderr); err != nil {
 		t.Fatalf("taskto restore -: %v\n%s", err, &stderr)
 	}
-	if err := runRestore(ctx, []string{"-data-dir", restored, archive}, env, nil, &stderr); err == nil {
+	if err := runRestore(ctx, []string{"-without-removals-log", "-data-dir", restored, archive}, env, nil, &stderr); err == nil {
 		t.Fatal("restore into a data directory with data succeeded")
 	}
 	fromFile := filepath.Join(dir, "from-file")
-	if err := runRestore(ctx, []string{"-data-dir", fromFile, archive}, env, nil, &stderr); err != nil {
+	if err := runRestore(ctx, []string{"-without-removals-log", "-data-dir", fromFile, archive}, env, nil, &stderr); err != nil {
 		t.Fatalf("taskto restore FILE: %v", err)
 	}
 
@@ -247,7 +247,7 @@ func TestRestoreDoesNotReviveEndedSessions(t *testing.T) {
 	}
 
 	restored := filepath.Join(dir, "restored")
-	if err := runRestore(ctx, []string{"-data-dir", restored, archive}, env, nil, &stderr); err != nil {
+	if err := runRestore(ctx, []string{"-without-removals-log", "-data-dir", restored, archive}, env, nil, &stderr); err != nil {
 		t.Fatalf("taskto restore: %v\n%s", err, &stderr)
 	}
 	cfg.DataDir = restored

@@ -557,6 +557,13 @@ snapshot by the snapshot's own id; it never initialises, forgets, prunes or remo
 environment of nothing but `PATH` and a `HOME`, so no provider, no repository password and no
 `server.key` of the host reaches them: what they hold is what the archive held.
 
+Every server of the run keeps a [removals log](install.md#the-removals-log) in its own temporary
+directory, beside its data directory and never inside it (`-removals-log-dir`), as an install keeps
+it on a volume of its own. Each restore is given a copy of the log of the server whose snapshot it
+restores, taken at that moment, with `-removals-log-dir`, so it replays what that server removed
+after the snapshot, and the restored server keeps that copy as its own log; two servers never
+write one log. No scenario restores with `-without-removals-log`: every one has a log.
+
 Flags: `-data-gib` (default `1`; the 10 and 50 GiB runs are started by a person, on named
 hardware), `-clients` (default `8`) and `-duration` (default `5s`) for the documents mix that runs
 beside the backup, `-rpo-tail` (default `2s`), `-seed`, `-bin`, `-out`
@@ -613,11 +620,14 @@ board cards of 8 KiB (the database), spread over the smoke profile's spaces.
 - **F4, RTO.** The same restore, timed from the kill ("node lost") to the first read of the restored
   data: `fetch_ms`, `restore_ms`, `verify_ms`, `start_ms`, `serve_ms` and `total_ms`. It has no detection time,
   and the temporary repository is local, so the fetch is only meaningful with `-repo` on another host.
+  A member who joined before the backup is removed by the admin after it, before the kill;
+  `f4_removal.stayed_removed` says the restored server's member list doesn't have them, since the
+  restore replayed the removal from the log, and `f4_removal_came_back` fails the run otherwise.
 
 `failures` lists what failed the run (`f1_backup_failed_under_load`, `f2_not_verified`,
-`f2_restore_guard`, `f3_writer_stopped`, `f3_loss_beyond_last_backup`, `f4_not_verified` and
-`f4_step_failed_<step>` for any failed step of the restored backup's verification, such as
-`integrity`, `repositories` or `large_objects`) and `findings` what was seen without failing it. A
+`f2_restore_guard`, `f3_writer_stopped`, `f3_loss_beyond_last_backup`, `f4_not_verified`,
+`f4_removal_came_back` and `f4_step_failed_<step>` for any failed step of the restored backup's
+verification, such as `integrity`, `repositories`, `large_objects` or `removals_log`) and `findings` what was seen without failing it. A
 backup taken while the server writes stages each space's git repository and large files before it
 archives them, so a snapshot taken under writes verifies like a quiet one, and a document counter
 may not read back, while the database, copied with `VACUUM INTO`, stays consistent: the quiet snapshot of

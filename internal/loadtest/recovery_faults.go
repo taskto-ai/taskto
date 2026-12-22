@@ -233,7 +233,7 @@ func (r *recoveryRun) startFaultRun(ctx context.Context) (*faultRun, error) {
 	if err := f.runRestic(ctx, io.Discard, "init", "--quiet"); err != nil {
 		return nil, err
 	}
-	srv, err := StartServerIn(ctx, StartOptions{Bin: r.cfg.Bin}, dir)
+	srv, err := own.startLive(ctx, dir)
 	if err != nil {
 		return nil, err
 	}

@@ -2,7 +2,7 @@
 # Proves the install starts in both supported Compose configurations, each on clean volumes:
 # the default (`docker compose up -d`, no CLI workers: no worker container is made) and the
 # CLI profile (TASKTO_CLI_WORKERS=container with --profile cli: the worker runs beside the
-# server). In each the server answers /healthz.
+# server). In each the server answers /healthz and keeps its removals log in its own volume.
 #
 #   deploy/install-start-test.sh <taskto built for linux>
 #
@@ -128,6 +128,7 @@ scenario() {
 		sleep 1
 	done
 	pass "$name: the server answers /healthz"
+	if docker exec "$server" test -s /removals-log/removals.log </dev/null; then pass "$name: the server keeps its removals log in its own volume"; else fail "$name: the server has no removals log in /removals-log"; fi
 	workers=$(docker ps -a -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=cli-worker")
 	running=$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=cli-worker")
 }
@@ -141,7 +142,7 @@ inner() {
 FROM $DEBIAN
 COPY taskto /usr/local/bin/taskto
 RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
- && mkdir -m 700 /data && chown 65532:65532 /data \
+ && mkdir -m 700 /data /removals-log && chown 65532:65532 /data /removals-log \
  && mkdir -p /homes /run/taskto-cli && chmod 711 /homes /run/taskto-cli
 EOF
 	cat > test.override.yaml <<EOF
