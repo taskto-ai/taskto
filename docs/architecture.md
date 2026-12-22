@@ -456,6 +456,8 @@ later ones go through. `internal/db` therefore puts a first-come line in front o
   leaves the line at once with the context's error.
 - **Other processes.** The line belongs to one opened database. `taskto backup`, `taskto conversations` and
   any other process on the file still meet the server's writes at SQLite's lock, whose wait is unchanged.
+  While another process holds the lock, only the first write of the line polls for it and the rest wait
+  behind that one, so a process that writes without pause slows all of the server's writes.
 - **The turn always ends** with the transaction, statement or rows that took it, on every error and on a
   panic. The next use of the connection, or its close, is the safety net.
 

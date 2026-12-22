@@ -349,6 +349,85 @@ func TestATurnLeftBehindEndsWithTheNextUseOfItsConnectionOrItsClose(t *testing.T
 	}
 }
 
+func TestTheNextUseOfAConnectionStartsAfresh(t *testing.T) {
+	inner := &fakeConn{}
+	conn := &queuedConn{Conn: inner, queue: &writeQueue{}, wait: time.Second, uses: 1, inTx: true, readOnly: true, shortened: true}
+	if err := conn.ResetSession(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if conn.inTx || conn.readOnly || conn.shortened {
+		t.Fatalf("left behind: in a transaction %v, read-only %v, a shortened wait %v", conn.inTx, conn.readOnly, conn.shortened)
+	}
+	if want := []string{"PRAGMA busy_timeout = 1000"}; !slices.Equal(inner.execs, want) {
+		t.Fatalf("ran %q, want %q", inner.execs, want)
+	}
+}
+
+func TestATurnWhoseWaitCannotBeShortenedIsGivenBack(t *testing.T) {
+	q := &writeQueue{}
+	if _, err := q.take(context.Background(), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	conn := &queuedConn{Conn: &fakeConn{execErr: errors.New("no")}, queue: q, wait: 10 * time.Second}
+	entered := make(chan error, 1)
+	go func() { entered <- conn.enter(context.Background()) }()
+	eventually(t, "the write never waited", func() bool { _, waiting := q.state(); return waiting == 1 })
+	time.Sleep(conn.wait/50 + 10*time.Millisecond)
+	q.give()
+	wantErr(t, "a wait that can't be shortened", <-entered)
+	if taken, _ := q.state(); taken {
+		t.Fatal("the turn is still taken")
+	}
+}
+
+func TestATurnHandedOnIsStillTaken(t *testing.T) {
+	q := &writeQueue{}
+	if _, err := q.take(context.Background(), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	second := make(chan error, 1)
+	go func() { _, err := q.take(context.Background(), 10*time.Second); second <- err }()
+	eventually(t, "the second never waited", func() bool { _, waiting := q.state(); return waiting == 1 })
+	q.give()
+	if err := <-second; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.take(context.Background(), 20*time.Millisecond); !errors.Is(err, errWriteQueue) {
+		t.Fatalf("a third writer took the turn the second still holds: %v", err)
+	}
+}
+
+type turnSpy struct {
+	fakeConn
+	queue *writeQueue
+	held  []bool
+}
+
+func (c *turnSpy) look()           { taken, _ := c.queue.state(); c.held = append(c.held, taken) }
+func (c *turnSpy) Commit() error   { c.look(); return nil }
+func (c *turnSpy) Rollback() error { c.look(); return nil }
+func (c *turnSpy) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) {
+	c.look()
+	return c, nil
+}
+
+func TestATransactionHoldsItsTurnUntilItsEndHasRun(t *testing.T) {
+	for name, end := range map[string]func(driver.Tx) error{"commit": driver.Tx.Commit, "rollback": driver.Tx.Rollback} {
+		q := &writeQueue{}
+		inner := &turnSpy{queue: q}
+		tx, err := (&queuedConn{Conn: inner, queue: q, wait: time.Second}).BeginTx(context.Background(), driver.TxOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := end(tx); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(inner.held, []bool{true, true}) {
+			t.Fatalf("the turn was held at the begin and at the %s: %v", name, inner.held)
+		}
+	}
+}
+
 func TestAConnectionWhoseWaitCannotBeRestoredIsNotUsedAgain(t *testing.T) {
 	conn := &queuedConn{Conn: &fakeConn{execErr: errors.New("no")}, queue: &writeQueue{}, wait: time.Second, uses: 1, shortened: true}
 	conn.leave()
@@ -360,6 +439,7 @@ func TestAConnectionWhoseWaitCannotBeRestoredIsNotUsedAgain(t *testing.T) {
 type fakeConn struct {
 	panics  bool
 	execErr error
+	execs   []string
 }
 
 func (c *fakeConn) call() {
@@ -379,8 +459,9 @@ func (c *fakeConn) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error)
 	c.call()
 	return c, nil
 }
-func (c *fakeConn) ExecContext(context.Context, string, []driver.NamedValue) (driver.Result, error) {
+func (c *fakeConn) ExecContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Result, error) {
 	c.call()
+	c.execs = append(c.execs, query)
 	return driver.ResultNoRows, c.execErr
 }
 

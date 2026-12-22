@@ -2491,8 +2491,8 @@ WARN slow write transaction held=1.342s caller="internal/clifiles.(*Service).inT
 is where in the server's code it began (up to three frames, function and file:line). The line
 holds nothing else: no SQL, no values, no names or IDs. A read-only transaction is never
 logged, and nothing is logged for a transaction shorter than a second, so a healthy server
-writes none. If you see these lines together with `database is locked` errors, the `caller`
-names the code that held the lock; report it with the line.
+writes none. If you see these lines together with `database is busy` or `database is locked`
+errors, the `caller` names the code that held the lock; report it with the line.
 
 ## Stopping the server
 
