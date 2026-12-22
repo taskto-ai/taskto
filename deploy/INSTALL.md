@@ -79,6 +79,12 @@ Images job of the commit's CI run.
 
 ## Step 0: inputs, on your machine
 
+**Before it**, unless `TASKTO_BACKUP_DIR` is `none`: make that directory (mode 700) and write
+the repository's address into its `repository` file (mode 600). The Check below looks for both.
+
+This runbook needs a domain that people reach over HTTPS: it has no mode for a server without
+one.
+
 **Run**: fill in the values, then write the file. It holds no secret.
 
 ```sh
@@ -149,7 +155,7 @@ case "${TASKTO_BACKUP_DIR:-}" in
   none) echo "WARN: no backups: only for an install nobody outside a private network can reach" ;;
   *)
     [ -d "$TASKTO_BACKUP_DIR" ] && [ "$(mode "$TASKTO_BACKUP_DIR")" = 700 ] || fail "$TASKTO_BACKUP_DIR isn't a directory of mode 700"
-    [ -s "$TASKTO_BACKUP_DIR/repository" ] || fail "no repository address in $TASKTO_BACKUP_DIR/repository"
+    [ -s "$TASKTO_BACKUP_DIR/repository" ] || fail "no repository address in $TASKTO_BACKUP_DIR/repository: write it there first (TASKTO_BACKUP_DIR in the table above)"
     for f in repository password client.pem; do
       [ ! -e "$TASKTO_BACKUP_DIR/$f" ] || [ "$(mode "$TASKTO_BACKUP_DIR/$f")" = 600 ] || fail "$TASKTO_BACKUP_DIR/$f isn't mode 600"
     done
@@ -160,7 +166,7 @@ case "${TASKTO_BACKUP_DIR:-}" in
       grep -q '^rest:https://' "$TASKTO_BACKUP_DIR/repository" || fail "a client certificate needs an https:// repository"
     fi
     printf '%s' "${TASKTO_BACKUP_AT:-}" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$' || fail "TASKTO_BACKUP_AT isn't HH:MM"
-    printf '%s' "${TASKTO_BACKUP_EVERY:-}" | grep -Eq '^((1|2|3|4|6|8|12|24)h)?$' || fail "TASKTO_BACKUP_EVERY isn't empty, 1h, 2h, 3h, 4h, 6h, 8h, 12h or 24h"
+    printf '%s\n' "${TASKTO_BACKUP_EVERY:-}" | grep -Eq '^((1|2|3|4|6|8|12|24)h)?$' || fail "TASKTO_BACKUP_EVERY isn't empty, 1h, 2h, 3h, 4h, 6h, 8h, 12h or 24h"
     [ -z "${TASKTO_BACKUP_EVERY:-}" ] || git show "${TASKTO_VERSION}:compose.yaml" | grep -q 'TASKTO_BACKUP_EVERY:' || fail "$TASKTO_VERSION predates TASKTO_BACKUP_EVERY"
     git show "${TASKTO_VERSION}:compose.yaml" | grep -q '^  backup-schedule:' || fail "$TASKTO_VERSION predates the nightly backups"
     ;;
@@ -998,6 +1004,10 @@ EOF
 fi
 ```
 
+The schedule has run since step 9, so if a backup came due before this step gave it the
+password, that failure is on record. Its text stays in `last_error` after the first good
+backup; `status` is what says how the backups are.
+
 If the first backup fails, `docker compose logs backup-schedule` and the error it printed
 say why: most often the backup host's firewall, its TLS certificate, a missing or wrong
 client certificate (`client.pem`, for a backup host that asks for one), or a wrong user or
@@ -1082,6 +1092,10 @@ of the updater's that `compose.yaml` mounts into the server read-write (and that
 argument; the run is the nightly run, with its gates (a hold, `manual-upgrade`, the channel off).
 This step makes that directory, owned by the server's uid (65532), on the same filesystem as
 `/var/lib/taskto-update`.
+
+**The VM itself must reach the public address.** In traefik mode the updater asks for
+`https://<domain>/healthz` from the VM before it changes anything, and leaves the update alone
+when nothing answers: check that the VM resolves the domain and that your proxy accepts it.
 
 **This step is required again on a VM set up before the release that added the update status
 to Server admin → Updates and backups.** The updater is a script of the VM, and its timer runs the copy that is
@@ -1641,16 +1655,7 @@ Steps 15 and 17 set them up and prove a restore. After that:
   the VM can ([docs/install.md](../docs/install.md#3-removing-old-snapshots-on-the-backup-host-only)).
 - To move the backups' time or make them hourly, change `TASKTO_BACKUP_AT` or `TASKTO_BACKUP_EVERY` and
   run steps 0, 1, 6 and 9.
-- To restore after losing the VM: install a new one with the same `TASKTO_BACKUP_DIR` (the
-  repository's address and password, kept off the VM for this) up to step 9. Then, on the
-  VM, `docker compose stop backup-schedule`, so it doesn't back up the new, empty server;
-  copy the files with step 15's Run: its first line, `. ~/.config/taskto-install.env` (which
-  also defines `vm`), then from its `files=` line through its `# The files are in place.`
-  line (not the rest of it, whose backup would be of the empty server); and follow
-  ["Restore on a new machine"](../docs/install.md#restore-on-a-new-machine), in `/srv/taskto`, naming
-  the snapshots by their IDs from `snapshots` rather than `latest`. The
-  [removals log](../docs/install.md#the-removals-log) was on the lost VM, and the lost server's newest
-  snapshot carries a copy: `restore-removals-log -set-aside` puts it in place of the one the new,
-  empty server began. The members removed, accounts disabled and deletions asked for after that last
-  backup are in no copy, so they are back: remove them again before you let people in. Then run steps
-  9 to 18.
+- To recover after losing the VM, follow [docs/recovery.md](../docs/recovery.md): it starts with
+  proof that the old VM is stopped, uses this runbook's steps for the new one without starting an
+  empty server, and restores with the same `TASKTO_BACKUP_DIR` (the repository's address and
+  password, kept off the VM for this). Read its "Before you need it" now.

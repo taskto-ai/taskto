@@ -1759,6 +1759,9 @@ the purge, so a restore of that backup brings it back.
 
 ## Backups
 
+What to do when the machine is gone is in the [recovery runbook](recovery.md). Read its first part
+while everything still works: it says what to keep somewhere else.
+
 `taskto backup` writes a snapshot of the data directory. It runs while the server does:
 
 - every SQLite database (the server's `taskto.db`, the agent's `agent/agent.db`) is copied
@@ -1902,6 +1905,13 @@ echo 'TASKTO_BACKUP_ADDR=<private-address>' >> .env  # where to listen (see belo
 docker compose up -d                                # rest-server on port 8000, append-only
 docker compose exec rest-server create_user taskto  # the server's user; asks for its password
 docker compose restart rest-server                  # so it reads the new user
+```
+
+To set it with no prompt, from a file that holds only the password:
+
+```sh
+docker compose exec -T rest-server htpasswd -iB /data/.htpasswd taskto < password-file
+docker compose restart rest-server
 ```
 
 `--append-only` and `--private-repos` are fixed in that file: each user has its own
@@ -2386,6 +2396,10 @@ point the server at the new directory (with the same `removals_log_dir`). A serv
 removals log configured needs `-without-removals-log` instead.
 
 #### Restore on a new machine
+
+**The server is lost and people are waiting?** Follow the [recovery runbook](recovery.md), which goes
+from proving that the old server is stopped to people working again. This section is the reference for
+its restore step.
 
 When the server's machine is lost, its removals log is lost with it, and the copy in the
 repository takes its place. **Take the log from the newest snapshot, whichever snapshot you

@@ -425,6 +425,26 @@ read of the restored data 76–84 s on A and 18–19 s on B (`f4_rto.total_ms`).
 hardware, with no backup host across a network and no time to notice or to get a machine. They were measured
 before a restore read the [removals log](install.md#the-removals-log), so that step is in none of them.
 
+**A whole recovery on a new machine**, by the [recovery runbook](recovery.md), was practised once, on
+2026-12-22: a rented VM with 4 dedicated vCPU and 16 GB, 2.1 GiB of synthetic data (1 GiB of files and
+2,000 documents), and a backup archive of 2.07 GiB. An agent ran the steps back to back.
+
+| Runbook step | Time |
+|---|---|
+| 1 and 2. Decide, and stop the old server with proof | a few seconds: the old machine had been deleted |
+| 3. Prepare the new machine | 1 min 42 s |
+| 4. Fetch the backup | 2 min 33 s, 144 s of it the transfer, at about 124 Mbit/s |
+| 5. Restore, with `-verify` | 22 s |
+| 6. Start, and check in private | 34 s |
+| 7. Move the address | 53 s |
+| **Until people can work** | **6 min 48 s**, the pauses between steps included |
+| 8. Finish: the first backup, updates and the drill | 4 min 20 s, 143 s of it the drill's own fetch |
+
+The fetch depends on the link to the backup host: with the repository on the same machine it took 47 s.
+Not in these times: noticing, getting a machine (about 30 s there), the time a person needs to decide,
+look around and tell people, and a DNS change. The practice used a stand-in for the reverse proxy, with
+no real domain or certificate.
+
 Not yet measured: the 10 GiB and 50 GiB runs, which the load tool names for a person to start on a
 described machine ([load-testing.md](load-testing.md#backup-and-restore)). Until they are, a larger
 server's RTO and backup duration are the ones its own drill gives.
