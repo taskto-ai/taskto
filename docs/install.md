@@ -1907,6 +1907,13 @@ docker compose exec rest-server create_user taskto  # the server's user; asks fo
 docker compose restart rest-server                  # so it reads the new user
 ```
 
+To set it with no prompt, from a file that holds only the password:
+
+```sh
+docker compose exec -T rest-server htpasswd -iB /data/.htpasswd taskto < password-file
+docker compose restart rest-server
+```
+
 `--append-only` and `--private-repos` are fixed in that file: each user has its own
 repository (`/taskto/` for the user `taskto`) and none can delete. Settings go in a `.env`
 next to it:

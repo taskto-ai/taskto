@@ -79,6 +79,12 @@ Images job of the commit's CI run.
 
 ## Step 0: inputs, on your machine
 
+**Before it**, unless `TASKTO_BACKUP_DIR` is `none`: make that directory (mode 700) and write
+the repository's address into its `repository` file (mode 600). The Check below looks for both.
+
+This runbook needs a domain that people reach over HTTPS: it has no mode for a server without
+one.
+
 **Run**: fill in the values, then write the file. It holds no secret.
 
 ```sh
@@ -998,6 +1004,10 @@ EOF
 fi
 ```
 
+The schedule has run since step 9, so if a backup came due before this step gave it the
+password, that failure is on record. Its text stays in `last_error` after the first good
+backup; `status` is what says how the backups are.
+
 If the first backup fails, `docker compose logs backup-schedule` and the error it printed
 say why: most often the backup host's firewall, its TLS certificate, a missing or wrong
 client certificate (`client.pem`, for a backup host that asks for one), or a wrong user or
@@ -1082,6 +1092,10 @@ of the updater's that `compose.yaml` mounts into the server read-write (and that
 argument; the run is the nightly run, with its gates (a hold, `manual-upgrade`, the channel off).
 This step makes that directory, owned by the server's uid (65532), on the same filesystem as
 `/var/lib/taskto-update`.
+
+**The VM itself must reach the public address.** In traefik mode the updater asks for
+`https://<domain>/healthz` from the VM before it changes anything, and leaves the update alone
+when nothing answers: check that the VM resolves the domain and that your proxy accepts it.
 
 **This step is required again on a VM set up before the release that added the update status
 to Server admin → Updates and backups.** The updater is a script of the VM, and its timer runs the copy that is

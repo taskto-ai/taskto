@@ -184,6 +184,13 @@ docker compose exec rest-server create_user taskto   # the same user; asks for t
 docker compose restart rest-server
 ```
 
+To set it with no prompt, from a file that holds only the password:
+
+```sh
+docker compose exec -T rest-server htpasswd -iB /data/.htpasswd taskto < password-file
+docker compose restart rest-server
+```
+
 Put the new password in the address in `$TASKTO_BACKUP_DIR/repository`, on your machine and in your
 password manager. The repository's own password, in `password`, stays the same. With a bucket instead
 of a backup host, replace the server's key there.
