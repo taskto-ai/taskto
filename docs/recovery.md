@@ -5,7 +5,8 @@ people working again on a new machine, from the backup repository. Follow it in 
 
 It is written for the [step-by-step install](../deploy/INSTALL.md) with
 [backups in an append-only repository](install.md#backups-the-server-cant-delete). To put an older
-backup back on a machine that still works, use [Restore](install.md#restore) instead.
+backup back on a machine that still works, use [Restore](install.md#restore) instead. How long each
+step took in a practice run is in [sizing.md](sizing.md#measured-on-named-hardware).
 
 **The one rule: the old server is stopped, and you have proof, before the new one starts.** Two
 running servers don't share anything: each takes writes the other never sees, and nobody can merge
@@ -56,7 +57,8 @@ that way.
 
 - Everything written since the newest backup began: documents, cards, messages, app records,
   settings, invitations. When that was, on the backup host: `docker compose run --rm prune snapshots`
-  in its directory. With [hourly backups](install.md#every-hour-instead) it is about an hour, with
+  in its directory, which needs the repository's password in `prune/password` there
+  ([how](install.md#3-removing-old-snapshots-on-the-backup-host-only)). With [hourly backups](install.md#every-hour-instead) it is about an hour, with
   nightly ones up to a day. If you can still log in to the old machine, step 2 takes one last backup, and
   then nothing of this is lost.
 - Settings kept on the old machine only, if you have no copy ([above](#before-you-need-it)).
@@ -223,7 +225,8 @@ In `caddy` mode the check of step 2 fails with "resolves to …, which isn't on 
 right: the name still points at the old machine. Go on, and run that check again in step 7, since it
 stops at the first failure and hasn't looked at the ports yet. Any other failure is a real one.
 
-**Check**, on the new machine, as root: nothing of taskto.ai runs, and it has no data yet.
+**Check**, on the new machine, as root: nothing of taskto.ai runs, and it has no data yet. Run it
+before step 4, whose first command creates the empty volumes.
 
 ```sh
 cd /srv/taskto
@@ -258,7 +261,7 @@ set -o pipefail
 umask 077
 mkdir -p /root/recovery
 cd /srv/taskto
-docker compose run --rm backup snapshots
+docker compose run --rm -T backup snapshots </dev/null
 ```
 
 Take the ID of the lost server's newest snapshot, and look at its time: what was written after it is
@@ -267,12 +270,13 @@ room for the archive and the data, about twice the data's size, and once more fo
 
 ```sh
 NEWEST=0123abcd                              # the newest snapshot's ID
-docker compose run --rm -T backup dump "$NEWEST" /taskto.tar > /root/recovery/newest.tar && echo FETCHED
+docker compose run --rm -T backup dump "$NEWEST" /taskto.tar </dev/null > /root/recovery/newest.tar && echo FETCHED
 tar --occurrence=1 -xOf /root/recovery/newest.tar taskto-backup.json; echo
-grep '^TASKTO_VERSION=' .env
+docker compose config --images taskto
 ```
 
-The last two lines are the version that made the backup and the version installed here. The
+The last two lines are the version that made the backup and, after the image's name, the version
+installed here. The
 installed one must be the same or newer. When they are commits, this says so, in a checkout on your
 machine: `git merge-base --is-ancestor <backup's> <installed> && echo OK`. If the installed one is
 older, set `TASKTO_VERSION` to the backup's, and run the install's steps 1, 6, 7 and 8 again.
@@ -296,7 +300,8 @@ docker compose run --rm --no-deps -T taskto restore -verify -require-sealed - < 
   | tee /root/recovery/restore.log && echo RESTORED
 ```
 
-It must end with `RESTORED`. Each step of `-verify` says `pass`, or `skipped` with its reason
+It must end with `RESTORED`. Each step of `-verify` says `pass`, or `skipped` when
+there was nothing to check: for `sealed_values`, the backup holds no such secrets
 ([what each one checks](install.md#restore)).
 
 | What it says | What to do |
@@ -415,7 +420,8 @@ begins at once. When step 14 prints `OK`, people can work.
    and run step 15 of the install. Until it prints `OK`, don't count on the new server's backups.
 2. Remove the unencrypted archives, which also makes room for the drill: keep `restore.log`, then
    `rm -r /root/recovery` on the new machine, and any copy on yours.
-3. Run steps 16 and 17: updates and the restore drill.
+3. Run steps 16 and 17: updates and the restore drill. The drill fetches the whole backup again, so it
+   takes at least as long as step 4 did. People can work meanwhile.
 4. Admins make new SCIM tokens and connect the Google directory again.
 5. Replace the keys the archive held, if anyone else could have read it: the payment providers'
    keys and the model providers' ([why](install.md#backups)).
