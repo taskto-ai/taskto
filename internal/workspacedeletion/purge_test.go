@@ -140,7 +140,9 @@ func (w *world) scalar(q string, args ...any) int64 {
 func (w *world) text(q string, args ...any) string {
 	w.t.Helper()
 	var v sql.NullString
-	if err := w.db.QueryRow(q, args...).Scan(&v); err != nil {
+	var err error
+	dbtest.Apart(func() { err = w.db.QueryRow(q, args...).Scan(&v) })
+	if err != nil {
 		w.t.Fatalf("%s: %v", q, err)
 	}
 	return v.String

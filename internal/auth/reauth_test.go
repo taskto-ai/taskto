@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/ratelimit"
 )
 
@@ -262,7 +263,9 @@ func TestReauthenticateReadsTheSecondFactorAfterWaitingForTheWriteTransaction(t 
 			return
 		}
 		p.e.svc.hook = nil
-		tx, err := p.e.db.BeginTx(t.Context(), nil)
+		var tx *sql.Tx
+		var err error
+		dbtest.Apart(func() { tx, err = p.e.db.BeginTx(t.Context(), nil) })
 		if err != nil {
 			t.Error(err)
 			return

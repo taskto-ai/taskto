@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/db"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 type sessionWriteBlocker struct {
@@ -92,7 +93,8 @@ func busyError(t *testing.T) error {
 		t.Fatal(err)
 	}
 	defer func() { _ = impatient.Close() }()
-	holder, err := impatient.BeginTx(ctx, nil)
+	var holder *sql.Tx
+	dbtest.Apart(func() { holder, err = impatient.BeginTx(ctx, nil) })
 	if err != nil {
 		t.Fatal(err)
 	}

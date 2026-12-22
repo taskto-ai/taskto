@@ -394,6 +394,48 @@ with fixed hosts and a fixed set of operations. A definition has no place for a 
 
 A whiteboard ([whiteboard.md](whiteboard.md)) is the first feature to use it: its stream's `recheck` is `live.RecheckSpace` plus a check that the board's row still exists and its document isn't deleted, so a board whose document was removed ends its streams.
 
+## One database connection at a time
+
+A goroutine that holds a database connection (a transaction, a `sql.Conn` or rows it hasn't closed)
+never takes another from the pool. With a limited pool, enough requests that each hold one connection
+and wait for a second would wait for each other for good. It is also what makes a check worth its
+place in a transaction: a check on another connection reads another moment of the database.
+
+- **Pass the transaction down.** `access.Checker.On(tx)` and `agentpolicy.On(policy, tx)` give the same
+  checks reading through the transaction, and what else is needed inside one takes the transaction or a
+  small query interface (`boards.Service.ListBoardsTx`, `conversations.Service.ReadableIn`,
+  `msgsend.ChannelLister`).
+- **Close rows before asking more.** A list that needs a query per row reads its rows into a slice,
+  closes them, and then asks.
+- **Read first what can't share the transaction.** Admitting a paired computer's change reads the
+  policy and the spaces kept off computers before its write transaction begins, and that transaction
+  checks the call's admission again. The knowledge base is never called inside a transaction: it looks
+  up the space's row in the pool and reads git. A starter pack's plan and a whiteboard's save end their
+  transaction, read the document and begin another that checks what the first one saw.
+
+The build tag `dbguard` enforces it. `internal/db` then notes which goroutine holds each connection, and
+a goroutine that takes a second one ends the test run with exit code 3 and the stacks of both. `make check`
+and CI's two Go test jobs run the tests with the tag, and so do the agent integration tests, for the
+servers they build as well (tests in `cmd/taskto` check that they do). No release or image is built with
+it. The race jobs run without it: the Go test jobs already run the same tests with it, and the race
+detector makes them slow enough as it is.
+
+Code that takes a connection only when the server wires it, or only in one mode, says so with
+`dbguard.WillConnect()` (`internal/db/dbguard`, a package with no dependencies). It does nothing in the
+server's build, and under the tag it ends the run when the goroutine already holds a connection. The
+knowledge base's space check and `cliaccounts.Service.Usable` call it, so a test sees a nested use there
+even when its own setup leaves the check out. A test that acts as somebody else in the middle of a
+transaction does it in `dbtest.Apart`, on a goroutine of its own, as the hooks of `db.OpenHooked` do.
+
+What the guard can't see:
+
+- a nested use that no test reaches;
+- a goroutine that waits for another one which needs a connection;
+- a goroutine that uses a transaction another one began: the connection counts for the one that took it;
+- a `sql.Conn` that the pool opened for a waiting request, until its first use;
+- a database that isn't opened through `internal/db`: some test fixtures of `internal/nodes`,
+  `internal/conversations` and `internal/schedule` open their own.
+
 ## Load testing
 
 `cmd/taskto-load` (with `internal/loadtest`) measures a running server from outside, over its HTTP API only. It is a separate program that the server never links, it uses synthetic users, spaces and content, and its results hold counts, durations and the hardware block, never content. How to run it and read its results is in [load-testing.md](load-testing.md); what it measured on two machines, what it did not test and what gave first are on [sizing.md](sizing.md#tested-profiles).

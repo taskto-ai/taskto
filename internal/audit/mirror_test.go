@@ -255,6 +255,9 @@ func TestMirrorWritesAnEventRolledBackToASavepointOnceAndOnlyTheKeptOne(t *testi
 	if _, err := conn.ExecContext(ctx, `COMMIT`); err != nil {
 		t.Fatal(err)
 	}
+	if err := conn.Close(); err != nil {
+		t.Fatal(err)
+	}
 	audit.Log(m.ctx(), m.db, m.event(3))
 	got := m.lines(t)
 	if len(got) != 2 || got[0]["target_id"] != float64(2) || got[1]["target_id"] != float64(3) {

@@ -243,6 +243,9 @@ func TestAnApprovalsClaimCreationAndPollStandOnTheDispatchStatement(t *testing.T
 			if _, err := askApproval(context.Background(), tx, claims, "write_doc", approvalHash("write_doc", fresh), freshTargets, object, now); !errors.Is(err, errApprovalBusy) {
 				t.Fatalf("a question was created after the loss: %v", err)
 			}
+			if err := tx.Rollback(); err != nil {
+				t.Fatal(err)
+			}
 			if state, err := c.svc.NodeApproval(context.Background(), c.n.id, c.token, allowed); err == nil {
 				t.Fatalf("the poll answered %q after the loss", state)
 			}

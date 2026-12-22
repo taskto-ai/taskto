@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 type fakeTranscripts struct {
@@ -98,7 +99,11 @@ func (w *world) conversation(u *user, workspace int64, title, text string, src *
 func (w *world) agentID(conversation int64) int64 {
 	w.e.t.Helper()
 	var id int64
-	if err := w.e.db.QueryRow(`SELECT agent_id FROM conversations WHERE id = ?`, conversation).Scan(&id); err != nil {
+	var err error
+	dbtest.Apart(func() {
+		err = w.e.db.QueryRow(`SELECT agent_id FROM conversations WHERE id = ?`, conversation).Scan(&id)
+	})
+	if err != nil {
 		w.e.t.Fatal(err)
 	}
 	return id

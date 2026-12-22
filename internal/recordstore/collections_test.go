@@ -73,7 +73,9 @@ func newWorld(t *testing.T) *world {
 func (w *world) scalar(q string, args ...any) int64 {
 	w.t.Helper()
 	var v int64
-	if err := w.db.QueryRow(q, args...).Scan(&v); err != nil {
+	var err error
+	dbtest.Apart(func() { err = w.db.QueryRow(q, args...).Scan(&v) })
+	if err != nil {
 		w.t.Fatal(err)
 	}
 	return v
@@ -81,7 +83,9 @@ func (w *world) scalar(q string, args ...any) int64 {
 
 func (w *world) exec(q string, args ...any) {
 	w.t.Helper()
-	if _, err := w.db.Exec(q, args...); err != nil {
+	var err error
+	dbtest.Apart(func() { _, err = w.db.Exec(q, args...) })
+	if err != nil {
 		w.t.Fatal(err)
 	}
 }

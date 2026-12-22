@@ -60,7 +60,9 @@ func warmPool(ctx context.Context, b *testing.B, sqlDB *sql.DB, size int) {
 	sqlDB.SetMaxOpenConns(size)
 	conns := make([]*sql.Conn, 0, size)
 	for range size {
-		conn, err := sqlDB.Conn(ctx)
+		var conn *sql.Conn
+		var err error
+		dbtest.Apart(func() { conn, err = sqlDB.Conn(ctx) })
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -160,7 +162,11 @@ func walSize(path string) int64 {
 
 func checkpoint(ctx context.Context, b *testing.B, sqlDB *sql.DB, mode string) (busy, logFrames, movedFrames int64) {
 	b.Helper()
-	if err := sqlDB.QueryRowContext(ctx, `PRAGMA wal_checkpoint(`+mode+`)`).Scan(&busy, &logFrames, &movedFrames); err != nil {
+	var err error
+	dbtest.Apart(func() {
+		err = sqlDB.QueryRowContext(ctx, `PRAGMA wal_checkpoint(`+mode+`)`).Scan(&busy, &logFrames, &movedFrames)
+	})
+	if err != nil {
 		b.Fatal(err)
 	}
 	return busy, logFrames, movedFrames

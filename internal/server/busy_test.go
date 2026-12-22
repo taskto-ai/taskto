@@ -33,12 +33,17 @@ func openBusyDB(t *testing.T, wait time.Duration) *sql.DB {
 
 func holdWriteLock(t *testing.T, sqlDB *sql.DB) {
 	t.Helper()
-	holder, err := sqlDB.BeginTx(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
+	var holder *sql.Tx
+	var err error
+	dbtest.Apart(func() {
+		if holder, err = sqlDB.BeginTx(context.Background(), nil); err == nil {
+			_, err = holder.Exec(`INSERT INTO workspaces (name) VALUES ('Held')`)
+		}
+	})
+	if holder != nil {
+		t.Cleanup(func() { _ = holder.Rollback() })
 	}
-	t.Cleanup(func() { _ = holder.Rollback() })
-	if _, err := holder.Exec(`INSERT INTO workspaces (name) VALUES ('Held')`); err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -95,7 +100,9 @@ func TestAWriteThatCannotGetTheDatabaseAnswersBusyRetry(t *testing.T) {
 
 func TestTheRequestWorksAgainOnceTheLockIsFree(t *testing.T) {
 	h, sqlDB, token := busyStack(t, 50*time.Millisecond)
-	holder, err := sqlDB.BeginTx(context.Background(), nil)
+	var holder *sql.Tx
+	var err error
+	dbtest.Apart(func() { holder, err = sqlDB.BeginTx(context.Background(), nil) })
 	if err != nil {
 		t.Fatal(err)
 	}

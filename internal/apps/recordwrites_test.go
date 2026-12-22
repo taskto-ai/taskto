@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/quota"
 )
 
@@ -136,14 +137,19 @@ func TestAReleaseThatDropsAFieldKeepsItsValuesHiddenNotDeleted(t *testing.T) {
 func (w *world) nothingHeld(q *quota.Service) bool {
 	w.e.t.Helper()
 	ctx := context.Background()
-	u, err := q.Usage(ctx, w.ws)
+	var u quota.Report
+	var err error
+	dbtest.Apart(func() { u, err = q.Usage(ctx, w.ws) })
 	if err != nil {
 		w.e.t.Fatal(err)
 	}
 	q.SetLimits(quota.Limits{Workspace: u.Total + 1})
 	defer q.SetLimits(quota.Limits{Workspace: 1 << 40})
-	r, err := q.ReserveDB(ctx, w.shared, 1)
-	r.Release()
+	dbtest.Apart(func() {
+		var r *quota.Reservation
+		r, err = q.ReserveDB(ctx, w.shared, 1)
+		r.Release()
+	})
 	return err == nil
 }
 

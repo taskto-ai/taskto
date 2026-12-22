@@ -23,6 +23,7 @@ var allowedServerPackages = map[string]bool{
 	"internal/access":                    true,
 	"internal/knowledge":                 true,
 	"internal/quota":                     true,
+	"internal/db/dbguard":                true,
 	"internal/secretscan":                true,
 	"internal/whiteboard/shapes":         true,
 	"internal/apierr":                    true,

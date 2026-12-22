@@ -55,6 +55,7 @@ func callerOf(pcs []uintptr) string {
 func skippedFrame(function string) bool {
 	return strings.HasPrefix(function, "database/sql.") ||
 		strings.Contains(function, "timedConn") ||
+		strings.Contains(function, "guardConn") ||
 		strings.HasPrefix(function, "runtime.")
 }
 

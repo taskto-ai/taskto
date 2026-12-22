@@ -10,10 +10,7 @@ import (
 
 func TestIsBusyRecognisesBothCodesThroughWrapping(t *testing.T) {
 	sqlDB := openShortBusy(t, nil)
-	holder, err := sqlDB.BeginTx(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	holder := beginApart(t, sqlDB)
 	defer func() { _ = holder.Rollback() }()
 	_, busyErr := sqlDB.Exec(`INSERT INTO t (v) VALUES ('x')`)
 	if !IsBusy(busyErr) {
@@ -44,15 +41,12 @@ func TestIsBusyNeverMatchesWhatIsNotBusy(t *testing.T) {
 
 func TestAWaitEndedByTheContextIsNotBusy(t *testing.T) {
 	sqlDB := openShortBusy(t, nil, "_busy_timeout=1", "_busy_timeout=5000")
-	holder, err := sqlDB.BeginTx(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	holder := beginApart(t, sqlDB)
 	defer func() { _ = holder.Rollback() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	ctx, mark := WithBusyMark(ctx)
-	_, err = sqlDB.ExecContext(ctx, `INSERT INTO t (v) VALUES ('x')`)
+	_, err := sqlDB.ExecContext(ctx, `INSERT INTO t (v) VALUES ('x')`)
 	if err == nil {
 		t.Fatal("a write beside the open writer succeeded")
 	}
@@ -63,10 +57,7 @@ func TestAWaitEndedByTheContextIsNotBusy(t *testing.T) {
 
 func TestABusyReturnMarksTheContextItWasAskedUnder(t *testing.T) {
 	sqlDB := openShortBusy(t, nil)
-	holder, err := sqlDB.BeginTx(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	holder := beginApart(t, sqlDB)
 	defer func() { _ = holder.Rollback() }()
 	marked, mark := WithBusyMark(context.Background())
 	_, other := WithBusyMark(context.Background())
@@ -102,10 +93,7 @@ func TestOpenWithBusyWaitGivesUpAfterItsWait(t *testing.T) {
 	if _, err := sqlDB.Exec(`CREATE TABLE t (id INTEGER PRIMARY KEY)`); err != nil {
 		t.Fatal(err)
 	}
-	holder, err := sqlDB.BeginTx(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	holder := beginApart(t, sqlDB)
 	defer func() { _ = holder.Rollback() }()
 	start := time.Now()
 	_, err = sqlDB.Exec(`INSERT INTO t DEFAULT VALUES`)

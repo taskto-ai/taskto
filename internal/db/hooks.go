@@ -36,6 +36,15 @@ func (h *Hooks) Observe(fn func(query string)) {
 	h.observe = fn
 }
 
+func aside(fn func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		fn()
+	}()
+	<-done
+}
+
 func (h *Hooks) seen(query string) {
 	h.mu.Lock()
 	fn := h.observe
@@ -93,7 +102,7 @@ func (c *hookedConn) Unwrap() driver.Conn { return c.Conn }
 
 func (c *hookedConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
 	if fn := c.h.takeBegin(); fn != nil {
-		fn()
+		aside(fn)
 	}
 	return c.Conn.(driver.ConnBeginTx).BeginTx(ctx, opts)
 }
@@ -101,7 +110,7 @@ func (c *hookedConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver
 func (c *hookedConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	c.h.seen(query)
 	if fn := c.h.takeQuery(query); fn != nil {
-		fn()
+		aside(fn)
 	}
 	return c.Conn.(driver.ExecerContext).ExecContext(ctx, query, args)
 }
@@ -109,7 +118,7 @@ func (c *hookedConn) ExecContext(ctx context.Context, query string, args []drive
 func (c *hookedConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	c.h.seen(query)
 	if fn := c.h.takeQuery(query); fn != nil {
-		fn()
+		aside(fn)
 	}
 	return c.Conn.(driver.QueryerContext).QueryContext(ctx, query, args)
 }

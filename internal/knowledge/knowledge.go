@@ -24,6 +24,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/db/dbguard"
 	"taskto.ai/taskto/internal/secretscan"
 	"taskto.ai/taskto/internal/whiteboard/shapes"
 )
@@ -281,17 +282,19 @@ func (st *spaceState) refuses(sp access.Space) error {
 }
 
 func (s *Store) rowExists(sp access.Space) error {
-	if s.spaceExists == nil {
-		return nil
-	}
-	ok, err := s.spaceExists(sp)
-	if err != nil {
-		return err
-	}
-	if !ok {
+	ok, err := s.hasRow(sp)
+	if err == nil && !ok {
 		return ErrSpaceRemoved
 	}
-	return nil
+	return err
+}
+
+func (s *Store) hasRow(sp access.Space) (bool, error) {
+	dbguard.WillConnect()
+	if s.spaceExists == nil {
+		return true, nil
+	}
+	return s.spaceExists(sp)
 }
 
 func (st *spaceState) serve(g int64) {

@@ -69,7 +69,9 @@ func (w *world) exec(q string, args ...any) int64 {
 func (w *world) count(q string, args ...any) int {
 	w.t.Helper()
 	var n int
-	if err := w.db.QueryRow(q, args...).Scan(&n); err != nil {
+	var err error
+	dbtest.Apart(func() { err = w.db.QueryRow(q, args...).Scan(&n) })
+	if err != nil {
 		w.t.Fatal(err)
 	}
 	return n

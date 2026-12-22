@@ -28,7 +28,7 @@ first account with it.
 
 | Target | What it does |
 |---|---|
-| `make check` | what CI runs: lint, `go test ./...`, the translation and stylesheet checks, the web and agent builds and their tests |
+| `make check` | what CI runs: lint, `go test -tags dbguard ./...` (the tag ends a test run in which a goroutine takes a second database connection while it holds one, [docs/architecture.md](docs/architecture.md#one-database-connection-at-a-time)), the translation and stylesheet checks, the web and agent builds and their tests |
 | `make pre-push` | before every push: refuses a branch behind `origin/main`, then `make check` and CI's other lint steps (macOS and Windows lint and vet, the reference scan, ShellCheck, gitleaks on the branch's commits) |
 | `make lint` | golangci-lint (Go) and Biome (TypeScript) |
 | `make fmt` | format Go and TypeScript, and apply the linters' safe fixes |

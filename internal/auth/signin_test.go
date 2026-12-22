@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/serverkey"
 )
 
@@ -54,7 +55,9 @@ func (s *ssoEnv) token(b *browser) string {
 func (s *ssoEnv) uidOf(email string) int64 {
 	s.t.Helper()
 	var id int64
-	if err := s.db.QueryRow(`SELECT id FROM users WHERE email = ?`, email).Scan(&id); err != nil {
+	var err error
+	dbtest.Apart(func() { err = s.db.QueryRow(`SELECT id FROM users WHERE email = ?`, email).Scan(&id) })
+	if err != nil {
 		s.t.Fatal(err)
 	}
 	return id

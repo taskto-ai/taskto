@@ -41,7 +41,9 @@ func TestOpenCreatesTheFileWithPragmas(t *testing.T) {
 	ctx := context.Background()
 	var conns []*sql.Conn
 	for range 3 {
-		conn, err := sqlDB.Conn(ctx)
+		var conn *sql.Conn
+		var err error
+		aside(func() { conn, err = sqlDB.Conn(ctx) })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -939,11 +941,11 @@ func TestOpenKeepsTheConnectionsOfABurst(t *testing.T) {
 	sqlDB := open(t, filepath.Join(t.TempDir(), FileName))
 	conns := make([]*sql.Conn, idleConns)
 	for i := range conns {
-		conn, err := sqlDB.Conn(t.Context())
+		var err error
+		aside(func() { conns[i], err = sqlDB.Conn(t.Context()) })
 		if err != nil {
 			t.Fatal(err)
 		}
-		conns[i] = conn
 	}
 	for _, conn := range conns {
 		if err := conn.Close(); err != nil {

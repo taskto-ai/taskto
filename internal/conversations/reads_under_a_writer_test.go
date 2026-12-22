@@ -2,11 +2,13 @@ package conversations
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
 
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 func TestReadsOfChildConversationsDoNotWaitForAWriter(t *testing.T) {
@@ -21,7 +23,9 @@ func TestReadsOfChildConversationsDoNotWaitForAWriter(t *testing.T) {
 	}
 	accounts := auth.New(f.db, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}})
 
-	writer, err := f.db.BeginTx(t.Context(), nil)
+	var writer *sql.Tx
+	var err error
+	dbtest.Apart(func() { writer, err = f.db.BeginTx(t.Context(), nil) })
 	if err != nil {
 		t.Fatal(err)
 	}

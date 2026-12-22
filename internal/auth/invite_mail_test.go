@@ -13,6 +13,7 @@ import (
 
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/audit/audittest"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/mail"
 )
 
@@ -234,7 +235,9 @@ func TestInviteEmailIsInTheRightLanguage(t *testing.T) {
 
 func (e *env) exec(t *testing.T, query string, args ...any) {
 	t.Helper()
-	if _, err := e.db.Exec(query, args...); err != nil {
+	var err error
+	dbtest.Apart(func() { _, err = e.db.Exec(query, args...) })
+	if err != nil {
 		t.Fatal(err)
 	}
 }

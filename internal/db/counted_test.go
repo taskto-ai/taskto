@@ -35,13 +35,21 @@ func openShortBusy(t *testing.T, onBusy func(), swaps ...string) *sql.DB {
 	return sqlDB
 }
 
-func TestABusyReturnIsCountedOncePerRefusal(t *testing.T) {
-	var busy atomic.Int64
-	sqlDB := openShortBusy(t, func() { busy.Add(1) })
-	holder, err := sqlDB.BeginTx(context.Background(), nil)
+func beginApart(t *testing.T, sqlDB *sql.DB) *sql.Tx {
+	t.Helper()
+	var tx *sql.Tx
+	var err error
+	aside(func() { tx, err = sqlDB.BeginTx(context.Background(), nil) })
 	if err != nil {
 		t.Fatal(err)
 	}
+	return tx
+}
+
+func TestABusyReturnIsCountedOncePerRefusal(t *testing.T) {
+	var busy atomic.Int64
+	sqlDB := openShortBusy(t, func() { busy.Add(1) })
+	holder := beginApart(t, sqlDB)
 	defer func() { _ = holder.Rollback() }()
 	if busy.Load() != 0 {
 		t.Fatalf("counted %d before any refusal", busy.Load())
@@ -89,10 +97,7 @@ func busyCode(t *testing.T, err error) int {
 func TestTheSQLiteErrorStillMatchesWithItsBusyCodeThroughACountedDB(t *testing.T) {
 	var busy atomic.Int64
 	sqlDB := openShortBusy(t, func() { busy.Add(1) })
-	holder, err := sqlDB.BeginTx(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	holder := beginApart(t, sqlDB)
 	defer func() { _ = holder.Rollback() }()
 	_, beginErr := sqlDB.BeginTx(context.Background(), nil)
 	if got := busyCode(t, beginErr); got != sqliteBusy {
@@ -130,10 +135,7 @@ func TestAPreparedStatementsBusyReturnIsCounted(t *testing.T) {
 	if busy.Load() != 0 {
 		t.Fatalf("counted %d before any refusal", busy.Load())
 	}
-	holder, err := sqlDB.BeginTx(context.Background(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	holder := beginApart(t, sqlDB)
 	defer func() { _ = holder.Rollback() }()
 	_, execErr := insert.Exec("x")
 	if got := busyCode(t, execErr); got != sqliteBusy {
@@ -157,13 +159,18 @@ func TestAPreparedStatementsBusyReturnIsCounted(t *testing.T) {
 func TestACommitsBusyReturnIsCounted(t *testing.T) {
 	var busy atomic.Int64
 	sqlDB := openShortBusy(t, func() { busy.Add(1) }, "_journal_mode=WAL", "_journal_mode=DELETE", "_txlock=immediate", "_txlock=deferred")
-	reader, err := sqlDB.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		t.Fatal(err)
+	var reader *sql.Tx
+	var err error
+	aside(func() {
+		if reader, err = sqlDB.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true}); err == nil {
+			var n int
+			err = reader.QueryRow(`SELECT count(*) FROM t`).Scan(&n)
+		}
+	})
+	if reader != nil {
+		defer func() { _ = reader.Rollback() }()
 	}
-	defer func() { _ = reader.Rollback() }()
-	var n int
-	if err := reader.QueryRow(`SELECT count(*) FROM t`).Scan(&n); err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
 	writer, err := sqlDB.BeginTx(context.Background(), nil)
