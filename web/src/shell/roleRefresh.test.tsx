@@ -10,6 +10,7 @@ import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster } from '../ui/Toast'
 import { Shell } from './Shell'
+import '../settings/SettingsPage'
 
 const owner = { id: 1, email: 'owner@example.com', name: 'Owner' }
 const asAdmin: Me = {

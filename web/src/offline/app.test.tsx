@@ -14,6 +14,8 @@ import { fakeFetch } from '../test/fakes'
 import { toast } from '../ui/Toast'
 import { deactivate, lastUser, rememberUser, runtimeState } from './runtime'
 import { OfflineStore, type OutboxItem } from './store'
+import '../settings/SettingsPage'
+import './OfflineShell'
 
 const me = {
   user: { id: 7, email: 'pat@example.com', name: 'Pat' },

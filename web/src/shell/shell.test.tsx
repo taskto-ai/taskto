@@ -21,6 +21,8 @@ import { beginSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster, toast } from '../ui/Toast'
 import { Shell } from './Shell'
+import '../i18n/locales/pt-BR'
+import '../settings/SettingsPage'
 
 const me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },

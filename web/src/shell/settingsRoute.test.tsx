@@ -8,6 +8,7 @@ import { navigate } from '../router'
 import { TABS } from '../settings/areas'
 import { fakeFetch } from '../test/fakes'
 import { Shell } from './Shell'
+import '../settings/SettingsPage'
 
 const base: Me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
