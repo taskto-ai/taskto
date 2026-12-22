@@ -193,7 +193,7 @@ func TestTheFileSizeLimitStopsAWriteAndAnUnsettableLimitIsTold(t *testing.T) {
 }
 
 func TestOnlyTheClosedHealthCodesReachTheResults(t *testing.T) {
-	for _, code := range []string{"none", "pending", "ok", "failing", "late", "unknown"} {
+	for _, code := range []string{"none", "pending", "ok", "incomplete", "failing", "late", "unknown"} {
 		if closedHealth(code) != code {
 			t.Errorf("%s changed", code)
 		}

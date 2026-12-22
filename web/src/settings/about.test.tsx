@@ -150,6 +150,27 @@ test('a backup that saved damaged repositories as they are says which, and is no
   expect(screen.getByText('workspaces/1/spaces/2/.git')).toBeTruthy()
 })
 
+test('a backup without a good copy of the removals log is not shown as a success', async () => {
+  fakeFetch({
+    ...noUpdater,
+    'GET /api/workspaces/1/backup': {
+      body: failing({
+        health: 'incomplete',
+        last_success: ago(0.5),
+        last_attempt: ago(0.6),
+        last_error: undefined,
+        last_error_at: undefined,
+        reported_at: ago(0.5),
+        removals_log_problem: 'removals_log_missing',
+      }),
+    },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  expect(await screen.findByText(/not a good copy of the removals log/)).toBeTruthy()
+  expect(screen.getByText('removals_log_missing')).toBeTruthy()
+  expect(screen.queryByText('Backup succeeded')).toBeNull()
+})
+
 test('a server without scheduled backups shows versioned setup guidance in the admin language', async () => {
   fakeFetch({
     ...noUpdater,

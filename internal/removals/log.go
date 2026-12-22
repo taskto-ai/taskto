@@ -30,6 +30,9 @@ const (
 	ProblemTooShort          Problem = "removals_log_too_short"
 	ProblemOtherInstallation Problem = "removals_log_other_installation"
 	ProblemUnwritable        Problem = "removals_log_unwritable"
+	ProblemBehind            Problem = "removals_log_behind"
+	ProblemNotConfigured     Problem = "removals_log_not_configured"
+	ProblemDiverged          Problem = "removals_log_diverged"
 )
 
 type Error struct {

@@ -1395,7 +1395,7 @@ export type DictationStatus = Omit<Gen.DictationStatus, 'local'> & {
 
 export const dictationPath = (workspace: number) => `${ws(workspace)}/dictation`
 
-export type BackupHealth = 'none' | 'pending' | 'ok' | 'failing' | 'late'
+export type BackupHealth = 'none' | 'pending' | 'ok' | 'incomplete' | 'failing' | 'late'
 export type BackupStatus = {
   health: BackupHealth
   reported_at?: string
@@ -1415,6 +1415,7 @@ export type BackupStatus = {
   next_attempt?: string
   due_by?: string
   damaged_repositories?: string[]
+  removals_log_problem?: string
 }
 
 export const backupPath = (workspace: number) => `${ws(workspace)}/backup`

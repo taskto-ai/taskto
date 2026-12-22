@@ -62,12 +62,14 @@ type Extracted struct {
 	Databases []string
 	Tables    map[string]map[string]int64
 	Extract   time.Duration
+	Removals  RemovalsCopy
 }
 
 type After func(ctx context.Context, e Extracted) error
 
 type Options struct {
 	Uncompressed bool
+	Removals     RemovalsSource
 }
 
 type Result struct {
@@ -78,6 +80,9 @@ type Result struct {
 	Damaged   []string
 	Vanished  []string
 	Staging   Staging
+
+	RemovalsCarried bool
+	RemovalsProblem string
 }
 
 func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Options) (Result, error) {
@@ -137,7 +142,7 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 		if name == StatusDir && d.IsDir() {
 			return filepath.SkipDir
 		}
-		if name == manifestName || name == endName {
+		if name == manifestName || name == endName || name == removalsName {
 			res.Skipped = append(res.Skipped, name)
 			if d.IsDir() {
 				return filepath.SkipDir
@@ -203,6 +208,12 @@ func Create(ctx context.Context, dataDir, version string, w io.Writer, opts Opti
 				return fmt.Errorf("count the rows of the database %s: %w", name, err)
 			}
 			err = addFile(tw, name, snap, d)
+			if err == nil && name == db.FileName {
+				res.RemovalsCarried, res.RemovalsProblem, err = addRemovals(ctx, tw, opts.Removals, snap)
+				if res.RemovalsCarried {
+					entries++
+				}
+			}
 			if rmErr := os.Remove(snap); err == nil {
 				err = rmErr
 			}
@@ -423,41 +434,57 @@ func clearDir(dir string) error {
 	return errors.Join(errs...)
 }
 
-func restore(ctx context.Context, r io.Reader, dataDir string, after After) (Manifest, error) {
-	var m Manifest
-	started := time.Now()
-	root, err := os.OpenRoot(dataDir)
-	if err != nil {
-		return m, err
-	}
-	defer root.Close()
+type archive struct {
+	gz  *gzip.Reader
+	tar *tar.Reader
+}
 
+func openArchive(r io.Reader) (archive, Manifest, error) {
+	var a archive
+	var m Manifest
 	br := bufio.NewReader(r)
-	var gz *gzip.Reader
 	src := io.Reader(br)
 	if magic, _ := br.Peek(len(gzipMagic)); bytes.Equal(magic, gzipMagic) {
-		if gz, err = gzip.NewReader(br); err != nil {
-			return m, fmt.Errorf("not a taskto.ai backup: %w", err)
+		gz, err := gzip.NewReader(br)
+		if err != nil {
+			return a, m, fmt.Errorf("not a taskto.ai backup: %w", err)
 		}
-		src = gz
+		a.gz, src = gz, gz
 	}
-	tr := tar.NewReader(src)
-	hdr, err := tr.Next()
+	a.tar = tar.NewReader(src)
+	hdr, err := a.tar.Next()
 	if err != nil || hdr.Name != manifestName {
-		return m, errors.New("not a taskto.ai backup: the manifest is missing")
+		return a, m, errors.New("not a taskto.ai backup: the manifest is missing")
 	}
-	if err := json.NewDecoder(io.LimitReader(tr, 1<<20)).Decode(&m); err != nil {
-		return m, fmt.Errorf("not a taskto.ai backup: %w", err)
+	if err := json.NewDecoder(io.LimitReader(a.tar, 1<<20)).Decode(&m); err != nil {
+		return a, m, fmt.Errorf("not a taskto.ai backup: %w", err)
 	}
 	switch {
 	case m.Format != 1 && m.Format != format:
-		return m, fmt.Errorf("backup format %d isn't supported by this version (it reads formats 1 to %d)", m.Format, format)
-	case m.Format == 1 && gz == nil:
-		return m, errors.New("not a taskto.ai backup: a format 1 backup is gzipped")
+		return a, m, fmt.Errorf("backup format %d isn't supported by this version (it reads formats 1 to %d)", m.Format, format)
+	case m.Format == 1 && a.gz == nil:
+		return a, m, errors.New("not a taskto.ai backup: a format 1 backup is gzipped")
 	}
+	return a, m, nil
+}
+
+func restore(ctx context.Context, r io.Reader, dataDir string, after After) (Manifest, error) {
+	started := time.Now()
+	root, err := os.OpenRoot(dataDir)
+	if err != nil {
+		return Manifest{}, err
+	}
+	defer root.Close()
+
+	a, m, err := openArchive(r)
+	if err != nil {
+		return m, err
+	}
+	gz, tr := a.gz, a.tar
 
 	var databases []string
 	var tables map[string]map[string]int64
+	var removals RemovalsCopy
 	read, ended := 0, false
 	for {
 		if err := ctx.Err(); err != nil {
@@ -489,6 +516,13 @@ func restore(ctx context.Context, r io.Reader, dataDir string, after After) (Man
 		name := strings.TrimSuffix(hdr.Name, "/")
 		if !filepath.IsLocal(name) || path.Clean(name) != name || name == manifestName || name == endName || name == lockfile.DataDirName {
 			return m, fmt.Errorf("the backup has an unexpected path %q", hdr.Name)
+		}
+		if name == removalsName {
+			if hdr.Typeflag != tar.TypeReg {
+				return m, fmt.Errorf("the backup has an unexpected path %q", hdr.Name)
+			}
+			removals = removalsOf(hdr)
+			continue
 		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
@@ -526,7 +560,7 @@ func restore(ctx context.Context, r io.Reader, dataDir string, after After) (Man
 		}
 	}
 	if after != nil {
-		if err := after(ctx, Extracted{DataDir: dataDir, Manifest: m, Databases: databases, Tables: tables, Extract: extract}); err != nil {
+		if err := after(ctx, Extracted{DataDir: dataDir, Manifest: m, Databases: databases, Tables: tables, Extract: extract, Removals: removals}); err != nil {
 			return m, err
 		}
 	}

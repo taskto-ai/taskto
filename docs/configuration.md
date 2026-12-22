@@ -150,7 +150,11 @@ over HTTPS: the session cookie is `Secure`. See [install.md](install.md) and
 snapshot of the data directory while the server runs: SQLite databases through `VACUUM
 INTO`, other files (`server.key`, the spaces) as they are; `-uncompressed` writes a plain
 tar, for restic. `taskto restore [-config file] [-data-dir dir] [-verify [-report FILE] [-sample N] [-require-sealed]] FILE|-` restores one into
-an empty data directory. Both find the data directory as the server does. The install
+an empty data directory. Both find the data directory as the server does, and the
+[removals log](install.md#the-removals-log): a backup carries a copy of it, and
+`taskto restore-removals-log [-config file] [-data-dir dir] [-removals-log-dir dir] [-set-aside] FILE|-`
+puts the copy of a backup in the log's directory, for a
+[restore on a new machine](install.md#restore-on-a-new-machine). The install
 guide sets up backups the server can't delete: restic into an append-only rest-server, or
 a bucket with object lock, with pruning done elsewhere. `taskto backup-schedule` sends one
 there every night, retries a failed night, and keeps the outcome where admins see it

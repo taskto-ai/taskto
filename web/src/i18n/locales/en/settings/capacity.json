@@ -153,6 +153,7 @@
         "health": {
           "none": "No schedule",
           "pending": "Waiting for the first backup",
+          "incomplete": "Without the removals log",
           "ok": "Up to date",
           "failing": "Failing",
           "late": "Late"

@@ -97,6 +97,7 @@ type restoreRemovals struct {
 	without  removals.Problem
 	short    bool
 	ran      bool
+	known    time.Time
 }
 
 func newRestoreRemovals(cfg config.Config, accept bool) (*restoreRemovals, error) {
@@ -107,7 +108,7 @@ func newRestoreRemovals(cfg config.Config, accept bool) (*restoreRemovals, error
 	}
 	p, _ := removals.ProblemOf(r.readErr)
 	if !accept {
-		return nil, fmt.Errorf("%s: %w; nothing was restored. Restore with the removals log the server writes (removals_log_dir), or pass -without-removals-log to accept that members removed, disabled or deleted after the backup come back (docs/install.md#the-removals-log)", p, r.readErr)
+		return nil, fmt.Errorf("%s: %w; nothing was restored. Restore with the removals log the server writes (removals_log_dir), on a new machine put the one your newest backup carries there first (taskto restore-removals-log), or pass -without-removals-log to accept that members removed, disabled or deleted after the backup come back (docs/install.md#the-removals-log)", p, r.readErr)
 	}
 	r.without = p
 	return r, nil
@@ -134,6 +135,12 @@ func (r *restoreRemovals) apply(ctx context.Context, e backup.Extracted) error {
 	}
 	r.res, err = removals.Replay(ctx, sqlDB, r.contents, appliers, r.accept)
 	p, isProblem := removals.ProblemOf(err)
+	if err == nil {
+		r.known, _ = removals.KnownUntil(r.cfg.RemovalsLogDir, r.contents, e.Manifest.Created, e.Removals.Adoption)
+		if r.res.Behind {
+			r.known = e.Manifest.Created
+		}
+	}
 	switch {
 	case err == nil && r.res.Short:
 		r.short = true
@@ -145,6 +152,8 @@ func (r *restoreRemovals) apply(ctx context.Context, e backup.Extracted) error {
 		r.without, r.res = p, removals.Result{}
 		r.res.Delayed, err = removals.RecordWithoutLog(ctx, sqlDB, p, appliers.Delay)
 		return err
+	case p == removals.ProblemOtherInstallation:
+		return fmt.Errorf("%w; nothing was restored. On a new machine this is the log its empty server began: put the one your newest backup carries in its place first (taskto restore-removals-log -set-aside), then restore again. Only when no backup carries one, pass -without-removals-log to accept that members removed, disabled or deleted after the backup come back (docs/install.md#restore-on-a-new-machine)", err)
 	case isProblem:
 		return fmt.Errorf("%s: %w; nothing was restored. Pass -without-removals-log to restore anyway (docs/install.md#the-removals-log)", p, err)
 	}
@@ -174,6 +183,9 @@ func (r *restoreRemovals) report(stderr io.Writer) {
 	}
 	fmt.Fprintf(stderr, "taskto restore: removals log: %d records after the backup: %d re-applied, %d already so, %d skipped (not in the backup), %d undone later (a disable or deletion reversed after it)\n",
 		r.res.After, r.res.Applied, r.res.Unchanged, r.res.Skipped, r.res.Reversed)
+	if !r.known.IsZero() {
+		fmt.Fprintf(stderr, "taskto restore: warning: removals are known only up to %s: the removals log here is a backup's copy, or ends before this backup. A member removed, an account disabled or a deletion asked for after that is back: remove them again (docs/install.md#restore-on-a-new-machine)\n", stamp(r.known))
+	}
 	if n := r.res.LeftWithoutAdmin; n > 0 {
 		fmt.Fprintf(stderr, "taskto restore: warning %s: %d workspaces have no admin left after the replay (ids %s); give one back with taskto grant-admin -workspace ID EMAIL (docs/install.md#the-removals-log)\n",
 			removals.WarningNoAdmin, n, idList(r.res.NoAdmin))

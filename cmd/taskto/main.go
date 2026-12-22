@@ -104,7 +104,7 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "password-reset" || os.Args[1] == "grant-admin" || os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "conversations" || os.Args[1] == "records" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup" || os.Args[1] == "oauth-broker") {
+	if len(os.Args) > 1 && (os.Args[1] == "password-reset" || os.Args[1] == "grant-admin" || os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "restore-removals-log" || os.Args[1] == "conversations" || os.Args[1] == "records" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup" || os.Args[1] == "oauth-broker") {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
 
@@ -176,6 +176,8 @@ func subcommand(name string, args []string) int {
 		err = runBackupSchedule(ctx, args, os.Getenv, os.Stderr)
 	case "restore":
 		err = runRestore(ctx, args, os.Getenv, os.Stdin, os.Stderr)
+	case "restore-removals-log":
+		err = runRestoreRemovalsLog(ctx, args, os.Getenv, os.Stdin, os.Stderr)
 	case "conversations":
 		err = runConversations(ctx, args, os.Getenv, os.Stdout, os.Stderr)
 	case "records":

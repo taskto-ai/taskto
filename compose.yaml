@@ -32,8 +32,8 @@ services:
       # The removals log (docs/install.md#the-removals-log): every member removed, account
       # disabled or deletion asked for, written before the change counts, so `taskto restore` can
       # take them away again from an older backup. A volume of its own, apart from the data
-      # volume a restore replaces, mounted into the server only (deploy/safety-check.sh). Never
-      # remove it, and never restore into it.
+      # volume a restore replaces, mounted into the server, and read-only into the backup job,
+      # which sends a copy with each backup (deploy/safety-check.sh). Never remove it.
       - removals-log:/removals-log
       # The CLI worker's socket (the cli profile): only this container's user can open it.
       - cli-run:/run/taskto-cli
@@ -206,7 +206,11 @@ services:
     volumes:
       - data:/data
       - ./backup:/run/taskto-backup:ro
+      # The removals log, read-only: each backup carries a copy, for a restore on a new machine
+      # (docs/install.md#restore-on-a-new-machine). deploy/safety-check.sh allows exactly this.
+      - removals-log:/removals-log:ro
     environment: &backup-env
+      TASKTO_REMOVALS_LOG_DIR: /removals-log
       RESTIC_REPOSITORY_FILE: /run/taskto-backup/repository
       RESTIC_PASSWORD_FILE: /run/taskto-backup/password
     # restic runs `taskto backup` and stores its output only if it exits cleanly. The host

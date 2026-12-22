@@ -42,6 +42,7 @@
         "reported": "Relatório de backup: {time} ({age}).",
         "reportUnknown": "A idade deste relatório de backup é desconhecida.",
         "damaged": "O último backup guardou estes repositórios como estão, porque já estavam danificados: talvez não sejam restaurados por completo.",
+        "removalsLog": "O último backup guardou os dados, mas não uma cópia boa do registro de remoções. Depois de uma restauração em uma máquina nova, pessoas removidas ou desativadas antes deste backup poderiam voltar a ter acesso. Veja o que conferir em <link>o registro de remoções</link>. Código:",
         "refresh": "Verificar o estado do backup novamente",
         "lastSuccess": "Último backup bem-sucedido",
         "never": "Nunca",

@@ -67,6 +67,7 @@ func runBackup(ctx context.Context, args []string, getenv func(string) string, s
 		return err
 	}
 
+	opts.Removals = removalsSource(cfg)
 	var res backup.Result
 	if out == "-" {
 		if isTerminal(stdout) {
@@ -82,7 +83,7 @@ func runBackup(ctx context.Context, args []string, getenv func(string) string, s
 		}
 	}
 	for _, p := range res.Skipped {
-		fmt.Fprintf(stderr, "taskto backup: skipped %s: not a regular file or directory\n", p)
+		fmt.Fprintf(stderr, "taskto backup: skipped %s: not a regular file or directory, or a name the archive keeps for itself\n", p)
 	}
 	for _, p := range res.Vanished {
 		fmt.Fprintf(stderr, "taskto backup: skipped %s: it was removed while the backup ran\n", p)
@@ -90,7 +91,8 @@ func runBackup(ctx context.Context, args []string, getenv func(string) string, s
 	for _, p := range res.Damaged {
 		fmt.Fprintf(stderr, "taskto backup: warning: the repository %s is damaged: it was backed up as it is\n", p)
 	}
-	warningsErr := backup.WriteWarnings(cfg.DataDir, backup.Warnings{Created: res.Created, Damaged: res.Damaged})
+	reportRemovalsCopy(res, stderr)
+	warningsErr := backup.WriteWarnings(cfg.DataDir, backup.Warnings{Created: res.Created, Damaged: res.Damaged, RemovalsLogProblem: res.RemovalsProblem})
 	if st := res.Staging; st.Copied > 0 || st.Linked > 0 {
 		fmt.Fprintf(stderr, "taskto backup: repositories staged with %d hard links and %d copies (%d bytes)\n", st.Linked, st.Copied, st.CopiedBytes)
 	}
@@ -191,6 +193,17 @@ type verifyFlags struct {
 	withoutLog    bool
 }
 
+func openBackup(in string, stdin io.Reader) (io.ReadCloser, error) {
+	if in == "-" {
+		return io.NopCloser(stdin), nil
+	}
+	f, err := os.Open(in)
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
 func runRestore(ctx context.Context, args []string, getenv func(string) string, stdin io.Reader, stderr io.Writer) error {
 	var vf verifyFlags
 	cfg, in, err := commandConfig("restore", restoreUsage, args, getenv, stderr, func(fs *flag.FlagSet) {
@@ -227,16 +240,12 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 		}
 		defer reportOut.Close()
 	}
-	r := stdin
-	if in != "-" {
-		f, err := os.Open(in)
-		if err != nil {
-			discardReport(reportOut)
-			return err
-		}
-		defer f.Close()
-		r = f
+	r, err := openBackup(in, stdin)
+	if err != nil {
+		discardReport(reportOut)
+		return err
 	}
+	defer r.Close()
 	var verifier *restoreverify.Verifier
 	if vf.verify {
 		verifier = restoreverify.New(restoreverify.Options{Sample: vf.sample, RequireSealed: vf.requireSealed})

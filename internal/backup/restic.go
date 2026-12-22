@@ -23,6 +23,8 @@ type Restic struct {
 	DataDir string
 	Env     []string
 	Log     io.Writer
+
+	RemovalsLogDir string
 }
 
 func BackupArgs(taskto, dataDir string) []string {
@@ -98,6 +100,9 @@ const waitDelay = 30 * time.Second
 func (r Restic) run(ctx context.Context, line func([]byte), args ...string) error {
 	cmd := exec.CommandContext(ctx, r.Path, args...)
 	cmd.Env = r.Env
+	if r.RemovalsLogDir != "" {
+		cmd.Env = append(cmd.Environ(), "TASKTO_REMOVALS_LOG_DIR="+r.RemovalsLogDir)
+	}
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = waitDelay
 	tail := &tailWriter{max: 4096}

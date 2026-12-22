@@ -381,8 +381,9 @@ the recovery:
   admins make or connect them again.
 - **Removals made after the backup are made again from the removals log.** With the log, the members
   removed, accounts disabled and accounts purged after the backup lose their access again. Without it
-  (`-without-removals-log`, which a restore onto a new machine needs when the log was lost with the old
-  one), a purged account is a live one, and those removals have to be made again by hand
+  (`-without-removals-log`), a purged account is a live one, and those removals have to be made again by
+  hand. A new machine takes the copy the newest backup carries, so what is left to do by hand is what was
+  removed after the last backup, at most the data-loss window above
   ([install.md](install.md#the-removals-log), [data-retention.md](data-retention.md#what-deletion-does-not-reach)).
 - **Legal holds are as the backup had them.** A hold placed after the backup is gone and a hold released
   after it is in force again, and the sweeps run when the server starts, so list the holds before you

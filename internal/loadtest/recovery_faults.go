@@ -71,7 +71,7 @@ type FaultResults struct {
 
 func closedHealth(s string) string {
 	switch s {
-	case "none", "pending", "ok", "failing", "late", "unknown":
+	case "none", "pending", "ok", "incomplete", "failing", "late", "unknown":
 		return s
 	}
 	return "other"

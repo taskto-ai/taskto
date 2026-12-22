@@ -213,7 +213,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 	if m.Format != format || m.Version != "v-test" || m.Created.IsZero() {
 		t.Fatalf("manifest = %+v", m)
 	}
-	for _, name := range []string{manifestName, endName} {
+	for _, name := range []string{manifestName, endName, removalsName} {
 		if _, err := os.Stat(filepath.Join(dst, name)); !os.IsNotExist(err) {
 			t.Fatalf("%s was restored into the data directory (%v)", name, err)
 		}
@@ -490,13 +490,13 @@ func TestCreateNeedsADirectory(t *testing.T) {
 
 func TestAFileNamedLikeTheManifestIsSkipped(t *testing.T) {
 	f := newFixture(t)
-	for _, name := range []string{manifestName, endName} {
+	for _, name := range []string{manifestName, endName, removalsName} {
 		if err := os.WriteFile(filepath.Join(f.dir, name), []byte("not ours"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	archive, res := backup(t, f.dir)
-	for _, name := range []string{manifestName, endName} {
+	for _, name := range []string{manifestName, endName, removalsName} {
 		if !slices.Contains(res.Skipped, name) {
 			t.Errorf("skipped = %v, want %s reported", res.Skipped, name)
 		}

@@ -154,6 +154,7 @@
         "health": {
           "none": "Sem agenda",
           "pending": "Esperando o primeiro backup",
+          "incomplete": "Sem o registro de remoções",
           "ok": "Em dia",
           "failing": "Falhando",
           "late": "Atrasado"
