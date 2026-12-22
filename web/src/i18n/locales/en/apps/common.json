@@ -22,6 +22,7 @@
     "offlineNamed": "{name} is switched off on the server.",
     "openInApps": "Open in Apps",
     "openNamedInApps": "Open {name} in Apps",
+    "cutShort": "This screen has more on it than can be shown at once, so some of it is missing.",
     "invalidScreen": "The app sent a screen that can’t be shown: {error}",
     "noDataChanges": "Your role in this app lets you view it, not change its data.",
     "ownRecords": "You see only the records you added.",

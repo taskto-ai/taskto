@@ -1,5 +1,6 @@
 packages:
   - web
+  - web/zod-v3
   - agent
 
 # Install scripts are off unless listed here as true. These come in through pi-ai's
@@ -13,13 +14,16 @@ overrides:
   dompurify: ^3.5.0
   # The PDF renderer runs in the browser and uses its built-in Canvas.
   "pdfjs-dist>@napi-rs/canvas": "-"
+  # A2UI declares zod 4 but is written for the zod 3 API, which zod 4 still ships
+  # as "zod/v3". web/zod-v3 is that API under the name "zod", for A2UI and for the
+  # web app, whose schemas A2UI reads, so only zod 4 is installed. Remove it when an
+  # A2UI release works on zod 4's own API.
+  "@a2ui/web_core>zod": "link:web/zod-v3"
 
-# GHSA-mrhx-c7xc-m3w5 is in zod 4's array schema ($ZodArray in zod/v4/core).
-# zod@3.25.76 is here only through @a2ui and zod-to-json-schema, which import
-# "zod" (the v3 API) and "zod/v3"; neither loads zod/v4. Every @a2ui release
-# still requires zod ^3.25.76, and forcing zod 4 breaks the A2UI catalog.
-# The agent's own zod is 4.6.7, which is patched. Remove this when @a2ui
-# moves to zod 4.
-auditConfig:
-  ignoreGhsas:
-    - GHSA-mrhx-c7xc-m3w5
+# pnpm waits a day before it installs a new release. These exact releases are let
+# through because they move A2UI to the patched zod (GHSA-mrhx-c7xc-m3w5). The
+# list can go once they are a day old.
+minimumReleaseAgeExclude:
+  - "@a2ui/markdown-it@0.2.7"
+  - "@a2ui/react@0.17.2"
+  - "@a2ui/web_core@0.19.0"

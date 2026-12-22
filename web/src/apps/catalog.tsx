@@ -275,7 +275,7 @@ function surfaceComponents(context: {
   return out
 }
 
-const Icon = createComponentImplementation(IconApi, ({ props, context }) => {
+const Icon = createComponentImplementation(IconApi, ({ props, context, accessibilityRef }) => {
   const { name, accessibility } = props as { name?: unknown; accessibility?: { label?: unknown } }
   if (typeof name === 'string') {
     const shown = iconsShowingTheirName(surfaceComponents(context)).has(context.componentModel.id)
@@ -286,6 +286,7 @@ const Icon = createComponentImplementation(IconApi, ({ props, context }) => {
   const label = typeof accessibility?.label === 'string' ? accessibility.label.trim() : ''
   return (
     <svg
+      ref={accessibilityRef}
       className="ui-app-icon"
       viewBox="0 0 24 24"
       fill="currentColor"
@@ -305,14 +306,21 @@ const TextField = basicTextField && {
   schema: (basicTextField.schema as z.AnyZodObject).omit({ validationRegexp: true }),
 }
 
+const basicList = basicCatalog.components.get('List')
+const List = basicList && {
+  ...basicList,
+  schema: (basicList.schema as z.AnyZodObject).omit({ listStyle: true }),
+}
+
 export const appsCatalog = new Catalog(
   APPS_CATALOG_ID,
   '0.9',
   [
     ...[...basicCatalog.components.values()].filter(
-      (c) => !LEFT_OUT.has(c.name) && c.name !== 'TextField' && c.name !== 'Icon',
+      (c) => !LEFT_OUT.has(c.name) && c.name !== 'TextField' && c.name !== 'List' && c.name !== 'Icon',
     ),
     ...(TextField ? [TextField] : []),
+    ...(List ? [List] : []),
     Icon,
     Stat,
     ChartComponent,

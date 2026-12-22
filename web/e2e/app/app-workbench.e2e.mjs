@@ -283,7 +283,7 @@ scenario(
     await page.getByText('Report details', { exact: true }).tap()
     const modal = page.getByRole('dialog')
     await modal.getByRole('textbox', { name: longLabel }).fill('Rail travel')
-    const modalBox = await modal.boundingBox()
+    const modalBox = await modal.locator('.a2ui-modal-content').boundingBox()
     assert.ok(modalBox.x >= 11 && modalBox.x + modalBox.width <= 309 && modalBox.y + modalBox.height <= 265)
     await modal.getByRole('button', { name: 'Close' }).tap()
 
