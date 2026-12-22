@@ -333,18 +333,24 @@ for off; pass it as `-server-flag=-search-vector-cache=64MiB`), the embedding re
 inputs, and the time to embed (`embed_ms`). How far the embeddings job got is
 `pending_at_start` (the documents waiting right after the last consent), `pending_at_end` (those
 still waiting when the wait ended) and `embedded_documents` (the difference), each left out when
-the tool could not read the index's state; when the wait reaches its 45 minutes, `status` is
-`timed_out`, `embed_ms` is the time waited and the run fails with `index_timed_out`, so the three
-say how far it got. The job's speed is bounded by its listing of the waiting documents, which
-reads the whole index each time: with a fake endpoint that answers at once, 100,000 one-passage
-documents took 7 minutes 11 seconds (232 a second, 29% of it listing) on a 16-core workstation
-under a load average of 45 to 75, one listing serving 256 documents; when one served 8, the
-same machine embedded 15 a second at that size, 96% of it listing, which is why the measured runs
-of 2026-12-21 did not finish in 45 minutes. `semantic.rss_measured` is `false`, and the two
-readings are left out, when the server's resident memory could not be read (`ps` failed), never
-reported as 0. With
-`-url` the endpoint is on the generator's loopback and the server cannot reach it, so
-`semantic.status` is `skipped_external_server`.
+the tool could not read the index's state at that moment, never an older reading; when the wait
+reaches its 45 minutes, `status` is `timed_out`, `embed_ms` is the time waited and the run fails
+with `index_timed_out`, so the three say how far it got. `semantic.rss_measured` is `false`, and
+the two readings are left out, when the server's resident memory could not be read (`ps` failed),
+never reported as 0. With `-url` the endpoint is on the generator's loopback and the server cannot
+reach it, so `semantic.status` is `skipped_external_server`.
+
+What to expect of the wait was measured apart from the harness, by a probe that ran the embeddings
+job alone, inside a test process, against a fake endpoint that answers at once, on a 16-core
+workstation shared with other work. With 100,000 one-passage documents waiting it embedded 232 a
+second under a load average of 45 to 75 and 304 a second under one of 19 to 40, so all of them in
+7 minutes 11 seconds and 5 minutes 29 seconds. About 30% of that was listing the waiting
+documents, which reads the whole index each time; a listing serves up to 256 documents. When a
+listing served 8, a 4-minute sample at that size, under a load average of about 67, ran at 15 a
+second, 96% of it listing. That is the likely reason the measured runs of 2026-12-21 did not
+finish in 45 minutes; the ladder has not been run again on those machines, so it is not
+confirmed. The 1M rung of `-large` will probably still run out of time: a listing grows with the
+index and so does the number of them, which is an estimated 3 to 3.5 hours of listing alone.
 
 Every query is checked, and one in four also follows its `next_offset` for two more pages: each
 result's space must be one of the 10 its user reads, a marker word of a space the user does not

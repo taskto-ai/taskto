@@ -160,7 +160,6 @@ func (s *searchRun) awaitEmbedded(ctx context.Context, sem *SearchSemantic) bool
 	if st, err := s.state(ctx); err == nil {
 		sem.PendingStart = &st.Pending
 	}
-	s.lastState = nil
 	err := s.awaitIndexed(ctx, true)
 	if ctx.Err() != nil {
 		return false

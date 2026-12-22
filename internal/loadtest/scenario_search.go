@@ -316,6 +316,7 @@ func (s *searchRun) awaitIndexed(ctx context.Context, noPending bool) error {
 	deadline := time.Now().Add(timeout)
 	for {
 		st, err := s.state(ctx)
+		s.lastState = nil
 		if err == nil {
 			s.lastState = &st
 		}

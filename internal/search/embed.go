@@ -256,10 +256,12 @@ const pendingSQL = `FROM search_docs d
 	AND (d.embed_version IS NOT d.version OR d.embed_key IS NOT ` + keySQL + `)`
 
 const (
-	embedBatch    = 256
-	inputsPerCall = 32
-	retryFirst    = 30 * time.Second
-	retryMax      = time.Hour
+	embedBatch       = 256
+	embedBatchFor    = 10 * time.Second
+	embedBatchFailed = 8
+	inputsPerCall    = 32
+	retryFirst       = 30 * time.Second
+	retryMax         = time.Hour
 )
 
 type pending struct {
@@ -271,9 +273,9 @@ type pending struct {
 }
 
 func (x *Index) embedPending(ctx context.Context) (int, error) {
-	now := x.now().UTC().Format(timeFormat)
+	listed := x.now()
 	rows, err := x.db.QueryContext(ctx, `SELECT d.id, d.space_id, sp.workspace_id, sp.generation, d.version, d.title, d.embed_tries `+pendingSQL+`
-		AND (d.embed_after IS NULL OR d.embed_after <= ?) ORDER BY d.embed_tries, d.id LIMIT ?`, now, embedBatch)
+		AND (d.embed_after IS NULL OR d.embed_after <= ?) ORDER BY d.embed_tries, d.id LIMIT ?`, listed.UTC().Format(timeFormat), embedBatch)
 	if err != nil {
 		return 0, err
 	}
@@ -292,8 +294,13 @@ func (x *Index) embedPending(ctx context.Context) (int, error) {
 	if x.afterPending != nil {
 		x.afterPending()
 	}
-	for _, p := range batch {
+	failed := 0
+	for i, p := range batch {
+		if failed == embedBatchFailed || (i > 0 && x.now().Sub(listed) >= embedBatchFor) {
+			return i, nil
+		}
 		if err := x.embedDoc(ctx, &p); err != nil {
+			failed++
 			if ctx.Err() != nil {
 				return 0, ctx.Err()
 			}

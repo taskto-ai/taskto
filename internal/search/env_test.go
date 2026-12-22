@@ -312,6 +312,7 @@ type fakeEmbeddings struct {
 	mu     sync.Mutex
 	block  chan struct{}
 	inputs []string
+	refuse string
 	usage  any
 }
 
@@ -357,7 +358,12 @@ func newFakeEmbeddings(t testing.TB) *fakeEmbeddings {
 		f.mu.Lock()
 		f.inputs = append(f.inputs, req.Input...)
 		reported := f.usage
+		refused := f.refuse != "" && strings.Contains(strings.Join(req.Input, "\n"), f.refuse)
 		f.mu.Unlock()
+		if refused {
+			http.Error(w, "down", http.StatusServiceUnavailable)
+			return
+		}
 		type item struct {
 			Index     int       `json:"index"`
 			Embedding []float64 `json:"embedding"`

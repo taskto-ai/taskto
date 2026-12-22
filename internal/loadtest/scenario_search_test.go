@@ -508,3 +508,27 @@ func TestSearchLeavesProgressOutWhenTheStateCannotBeRead(t *testing.T) {
 		t.Fatalf("an unread state is reported as %v %v %v", sem.PendingStart, sem.PendingEnd, sem.Embedded)
 	}
 }
+
+func TestSearchLeavesTheEndOutWhenTheServerStopsAnsweringMidWait(t *testing.T) {
+	var reads atomic.Int64
+	admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if reads.Add(1) > 2 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]int{"documents": 1000, "pending": 900})
+	}))
+	t.Cleanup(admin.Close)
+	c, _ := NewClient(admin.URL, false)
+	s := &searchRun{w: &World{Admin: c, Workspace: 1}, result: &SearchResult{}, baseline: 1000, indexTimeout: 600 * time.Millisecond}
+	sem := &SearchSemantic{}
+	if s.awaitEmbedded(context.Background(), sem) || sem.Status != "timed_out" || reads.Load() < 3 {
+		t.Fatalf("%d reads, semantic %+v", reads.Load(), sem)
+	}
+	if sem.PendingStart == nil || *sem.PendingStart != 900 {
+		t.Fatalf("pending at the start: %v", sem.PendingStart)
+	}
+	if sem.PendingEnd != nil || sem.Embedded != nil {
+		t.Fatalf("an old reading is reported as the end: %d waiting, %d embedded", *sem.PendingEnd, *sem.Embedded)
+	}
+}
