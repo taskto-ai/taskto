@@ -9924,7 +9924,7 @@ isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` 
 ### `GET /api/workspaces/{workspace}/agent-activity/settings`
 
 The workspace's by-name switch: `{"by_name": false}`. It is off for every workspace, those that existed before the
-switch (migration 0368) and new ones, until an admin turns it on. A workspace admin's browser session only, like the
+switch (migration 0369) and new ones, until an admin turns it on. A workspace admin's browser session only, like the
 view; the read writes nothing.
 
 ### `PUT /api/workspaces/{workspace}/agent-activity/settings`

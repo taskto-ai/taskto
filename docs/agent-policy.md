@@ -630,7 +630,7 @@ The event follows the workspace's [audit retention](audit.md#retention) like any
 removes it. The request's body is optional: an empty one is the last 30 days.
 
 The view shows members by name only while the workspace's by-name switch is on (`workspaces.agent_activity_by_name`,
-migration 0368). It is off for every workspace, those that existed before it and new ones, until an admin turns it on
+migration 0369). It is off for every workspace, those that existed before it and new ones, until an admin turns it on
 through `PUT …/agent-activity/settings` ([api.md](api.md#put-apiworkspacesworkspaceagent-activitysettings)), confirming
 in the same request that the members were told; turning it on and off is audited as `agent_activity_by_name_changed` in
 the change's transaction. While it is off the reply's `members` is empty and only the workspace's totals are given: the
