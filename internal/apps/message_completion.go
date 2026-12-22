@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/quota"
 )
 
 func (s *Service) completeMessage(ctx context.Context, e effectRow) error {
@@ -14,7 +15,7 @@ func (s *Service) completeMessage(ctx context.Context, e effectRow) error {
 		return refuse(apierr.CodeIntegrationUnavailable)
 	}
 	pin := e.payload.Message
-	return s.write(ctx, func(tx *sql.Tx) error {
+	err := s.write(ctx, func(tx *sql.Tx) error {
 		var id int64
 		var completed int
 		var ended string
@@ -66,4 +67,8 @@ func (s *Service) completeMessage(ctx context.Context, e effectRow) error {
 		}
 		return finish(pin.Grant.SentAtField)
 	})
+	if errors.Is(err, quota.ErrExceeded) {
+		return refuse(apierr.CodeAppEffectQuota)
+	}
+	return err
 }

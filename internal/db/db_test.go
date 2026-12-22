@@ -937,7 +937,7 @@ func TestSchemaVersionsReportTheDatabaseAndTheBinary(t *testing.T) {
 
 func TestOpenKeepsTheConnectionsOfABurst(t *testing.T) {
 	sqlDB := open(t, filepath.Join(t.TempDir(), FileName))
-	conns := make([]*sql.Conn, minIdleConns)
+	conns := make([]*sql.Conn, idleConns)
 	for i := range conns {
 		conn, err := sqlDB.Conn(t.Context())
 		if err != nil {
@@ -950,7 +950,7 @@ func TestOpenKeepsTheConnectionsOfABurst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if s := sqlDB.Stats(); s.Idle != minIdleConns || s.MaxIdleClosed != 0 {
-		t.Fatalf("%d idle connections, %d closed; a burst of %d is kept", s.Idle, s.MaxIdleClosed, minIdleConns)
+	if s := sqlDB.Stats(); s.Idle != idleConns || s.MaxIdleClosed != 0 {
+		t.Fatalf("%d idle connections, %d closed; a burst of %d is kept", s.Idle, s.MaxIdleClosed, idleConns)
 	}
 }

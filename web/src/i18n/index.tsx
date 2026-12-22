@@ -183,11 +183,11 @@ function lookup(catalog: Catalog, key: string): string | undefined {
 const pluralRules = new Map<string, Intl.PluralRules>()
 const numberFormats = new Map<string, Intl.NumberFormat>()
 
-function cached<T>(cache: Map<string, T>, locale: string, make: () => T): T {
-  let value = cache.get(locale)
+function cached<T>(cache: Map<string, T>, key: string, make: () => T): T {
+  let value = cache.get(key)
   if (!value) {
     value = make()
-    cache.set(locale, value)
+    cache.set(key, value)
   }
   return value
 }
@@ -412,11 +412,19 @@ const BYTE_UNITS: [string, number][] = [
 
 const formatCache = new Map<string, Format>()
 
+function zoneOffsets(): string {
+  const year = new Date().getFullYear()
+  return [0, 6].map((month) => new Date(year, month, 1).getTimezoneOffset()).join()
+}
+
+function formatOf(locale: string): Format {
+  return cached(formatCache, `${locale} ${zoneOffsets()}`, () => formats(locale))
+}
+
 export function format(): Format {
-  return cached(formatCache, state.locale, () => formats(state.locale))
+  return formatOf(state.locale)
 }
 
 export function useFormat(): Format {
-  const locale = useLocale()
-  return cached(formatCache, locale, () => formats(locale))
+  return formatOf(useLocale())
 }
