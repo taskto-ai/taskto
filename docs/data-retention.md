@@ -86,7 +86,10 @@ change.
   the backups' default retention of 90 days (`TASKTO_BACKUP_KEEP`); the dropped records' highest sequence
   number stays in the log's header, so a restore of a snapshot older than what the log still holds
   refuses (`removals_log_too_short`) instead of replaying part of it. An account's purge doesn't remove
-  its records, which are ids only and are what keeps the purged account from coming back.
+  its records, which are ids only and are what keeps the purged account from coming back. Each backup
+  carries a copy of the log as it was then (`taskto-removals.log` in the archive,
+  [install.md](install.md#restore-on-a-new-machine)), which goes with its snapshot when the backup host
+  removes it.
 
 ## Found while taking the inventory
 

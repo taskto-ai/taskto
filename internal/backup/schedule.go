@@ -303,11 +303,14 @@ func (s *Scheduler) Attempt(ctx context.Context) (Status, error) {
 		}
 		st.LastDurationSeconds, st.LastBytes, st.LastAddedBytes = res.DurationSeconds, res.Bytes, res.AddedBytes
 		st.Night, st.Failures = time.Time{}, 0
-		st.DamagedRepositories = nil
+		st.DamagedRepositories, st.RemovalsLogProblem = nil, ""
 		if w, ok := readWarnings(s.DataDir); ok && !w.Created.Before(start.Truncate(time.Second)) {
-			st.DamagedRepositories = w.Damaged
+			st.DamagedRepositories, st.RemovalsLogProblem = w.Damaged, w.RemovalsLogProblem
 		}
 		s.log().Info("backup: saved", "snapshot", res.SnapshotID)
+		if st.RemovalsLogProblem != "" {
+			s.log().Warn("backup: the data is saved, but not a good copy of the removals log", "code", st.RemovalsLogProblem)
+		}
 	} else {
 		if night := s.Schedule.night(start); !st.Night.Equal(night) {
 			st.Night, st.Failures = night, 0

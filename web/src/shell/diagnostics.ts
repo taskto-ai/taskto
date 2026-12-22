@@ -32,7 +32,9 @@ export async function diagnosticZip(section: Section, version: string | null, se
     server: server && {
       database_reachable: server.database_reachable === true,
       agent: ['starting', 'ready', 'stopped', 'off'].includes(server.agent) ? server.agent : 'unknown',
-      backup: ['none', 'pending', 'ok', 'failing', 'late'].includes(server.backup) ? server.backup : 'unknown',
+      backup: ['none', 'pending', 'ok', 'incomplete', 'failing', 'late'].includes(server.backup)
+        ? server.backup
+        : 'unknown',
     },
   }
   const { default: JSZip } = await import('jszip')

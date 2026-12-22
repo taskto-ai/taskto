@@ -49,6 +49,7 @@ type Status struct {
 	DueBy       time.Time `json:"due_by,omitzero"`
 
 	DamagedRepositories []string `json:"damaged_repositories,omitempty"`
+	RemovalsLogProblem  string   `json:"removals_log_problem,omitempty"`
 }
 
 func (s Status) Interval() time.Duration {
@@ -66,8 +67,9 @@ func (s Status) CoversSince(t time.Time) bool {
 }
 
 type Warnings struct {
-	Created time.Time `json:"created"`
-	Damaged []string  `json:"damaged_repositories"`
+	Created            time.Time `json:"created"`
+	Damaged            []string  `json:"damaged_repositories"`
+	RemovalsLogProblem string    `json:"removals_log_problem,omitempty"`
 }
 
 func WriteWarnings(dataDir string, w Warnings) error {
@@ -94,17 +96,21 @@ func readWarnings(dataDir string) (Warnings, bool) {
 		}
 	}
 	w.Damaged = damaged
+	if w.RemovalsLogProblem != "" && !removalsProblem.MatchString(w.RemovalsLogProblem) {
+		w.RemovalsLogProblem = removalsUnknown
+	}
 	return w, true
 }
 
 type Health string
 
 const (
-	HealthNone    Health = "none"
-	HealthPending Health = "pending"
-	HealthOK      Health = "ok"
-	HealthFailing Health = "failing"
-	HealthLate    Health = "late"
+	HealthNone       Health = "none"
+	HealthPending    Health = "pending"
+	HealthOK         Health = "ok"
+	HealthIncomplete Health = "incomplete"
+	HealthFailing    Health = "failing"
+	HealthLate       Health = "late"
 )
 
 func (s Status) Health(now time.Time) Health {
@@ -115,6 +121,8 @@ func (s Status) Health(now time.Time) Health {
 		return HealthFailing
 	case s.LastSuccess.IsZero():
 		return HealthPending
+	case s.RemovalsLogProblem != "":
+		return HealthIncomplete
 	}
 	return HealthOK
 }

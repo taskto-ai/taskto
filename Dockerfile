@@ -90,11 +90,13 @@ ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/taskto", "cli-worker"]
 # backup profile (docs/install.md#backups). restic stores each snapshot `taskto backup`
 # makes in an append-only repository; the image's entrypoint is restic's. It runs as the
 # server's user, to read the data volume, and makes a new volume owned by that user, as the
-# server's image does, for a restore into a fresh one. Its taskto is built with -tags
+# server's image does, for a restore into a fresh one; the removals log's directory is there for
+# the same reason, since either container may be the first to mount that volume. Its taskto is built with -tags
 # nospeechlib: the speech loader needs glibc's libdl, which this Alpine image does not have.
 FROM restic/restic:0.19.1@sha256:136600b6ff6843d61d355f7f71f460a166429f35de6fd11b568fece3c9a4d510 AS backup
 COPY --from=go /out/taskto-backup /usr/local/bin/taskto
 COPY --from=js --chown=65532:65532 --chmod=700 /out/data/ /data/
+COPY --from=js --chown=65532:65532 --chmod=700 /out/removals-log/ /removals-log/
 ENV TASKTO_DATA_DIR=/data \
     RESTIC_CACHE_DIR=/tmp/restic-cache
 USER 65532:65532

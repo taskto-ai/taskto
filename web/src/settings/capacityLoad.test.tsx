@@ -378,6 +378,7 @@ test('a loss window with a known duration is shown whole', async () => {
 
 test.each([
   ['failing', 'Failing'],
+  ['incomplete', 'Without the removals log'],
   ['pending', 'Waiting for the first backup'],
   ['none', 'No schedule'],
   ['something-new', 'Not available'],

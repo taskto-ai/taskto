@@ -820,7 +820,8 @@ the server's data, has no host path or Docker socket, and is on its own network 
 firewall's bridge) only; no development switch and no secret is in either environment; and
 the server's own environment has `TASKTO_CLI_WORKERS=container`; and the server's
 [removals log](../docs/install.md#the-removals-log) is at `/removals-log`, a named volume of its
-own (`taskto_removals-log`, writable, never the data volume) that no other service mounts.
+own (`taskto_removals-log`, writable, never the data volume) that no other service mounts, except
+the backup job, once, read-only, at the same place.
 
 **Run**: nothing to change.
 
@@ -1041,7 +1042,7 @@ docker inspect --format '{{.Config.User}} {{json .HostConfig.CapDrop}} {{.HostCo
   | grep -q '^65532:65532 \["ALL"\] true$' || fail "the backup schedule isn't unprivileged"
 h=$(curl -sS http://127.0.0.1:8080/healthz/backup)
 echo "$h"
-[ "$(jq -r .status <<<"$h")" = ok ] || fail "the last backup didn't succeed: docker compose logs backup-schedule"
+[ "$(jq -r .status <<<"$h")" = ok ] || fail "the last backup didn't succeed, or saved the data without its removals log (incomplete): docker compose logs backup-schedule"
 url=$(sed -n 's|^rest:||p' backup/repository | head -1)
 zeros=$(printf '0%.0s' $(seq 64))
 # shellcheck disable=SC2086 # $cert is empty, or two words.
@@ -1645,9 +1646,11 @@ Steps 15 and 17 set them up and prove a restore. After that:
   VM, `docker compose stop backup-schedule`, so it doesn't back up the new, empty server;
   copy the files with step 15's Run: its first line, `. ~/.config/taskto-install.env` (which
   also defines `vm`), then from its `files=` line through its `# The files are in place.`
-  line (not the rest of it, whose backup would be of the empty server); and follow [docs/install.md](../docs/install.md#restore),
-  "From the restic repository", in `/srv/taskto`, naming the snapshot by its ID from
-  `snapshots` rather than `latest`. The new VM has no [removals log](../docs/install.md#the-removals-log),
-  so the restore needs `-without-removals-log` after `restore`, and the members removed, accounts
-  disabled and deletions asked for after that snapshot are back: remove them again before you
-  let people in. The log was on the lost VM, so this is what losing it costs. Then run steps 9 to 18.
+  line (not the rest of it, whose backup would be of the empty server); and follow
+  ["Restore on a new machine"](../docs/install.md#restore-on-a-new-machine), in `/srv/taskto`, naming
+  the snapshots by their IDs from `snapshots` rather than `latest`. The
+  [removals log](../docs/install.md#the-removals-log) was on the lost VM, and the lost server's newest
+  snapshot carries a copy: `restore-removals-log -set-aside` puts it in place of the one the new,
+  empty server began. The members removed, accounts disabled and deletions asked for after that last
+  backup are in no copy, so they are back: remove them again before you let people in. Then run steps
+  9 to 18.

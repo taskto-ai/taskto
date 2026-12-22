@@ -782,7 +782,9 @@ jobs:
       # Backs up a running server through rest-server --append-only, checks the server's user
       # can't delete, runs the nightly schedule's backup (`taskto backup-schedule -now`) and
       # checks its status, and that it stops early and leaves nothing behind when the backup
-      # host is down, restores into a server that starts, and prunes as the backup host does.
+      # host is down, restores into a server that starts, and prunes as the backup host does. A
+      # second test restores on an empty machine from the repository alone: a member removed before
+      # the last backup stays removed, from the newest snapshot and from an older one.
       - run: TASKTO_BACKUP_IT=1 go test -timeout 8m -count=1 -v -run TestAppendOnlyBackupAndRestore ./cmd/taskto/
       # The load harness's recovery scenarios (docs/load-testing.md): a real server and the real
       # restic with a small data set: backup figures, restore with verify, the kill -9 counter check.

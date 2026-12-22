@@ -349,6 +349,8 @@ function Health({ health }: { health: string }) {
       return <Badge tone="success">{t('settings.capacity.recovery.health.ok')}</Badge>
     case 'pending':
       return <Badge tone="info">{t('settings.capacity.recovery.health.pending')}</Badge>
+    case 'incomplete':
+      return <Badge tone="warning">{t('settings.capacity.recovery.health.incomplete')}</Badge>
     case 'failing':
       return <Badge tone="danger">{t('settings.capacity.recovery.health.failing')}</Badge>
     case 'late':

@@ -28,6 +28,9 @@ func (r *Recorder) Start(ctx context.Context, sqlDB *sql.DB, dir string, a Appli
 			return res, err
 		}
 		r.log = l
+		if err := l.adopt(); err != nil {
+			slog.Warn("removals log: couldn't record that the server took over a backup's copy; a restore goes on warning that removals may be missing (docs/install.md#restore-on-a-new-machine)", "err", err)
+		}
 		if c.Last() > counter {
 			if res, err = Replay(ctx, sqlDB, c, a, false); err != nil {
 				return res, err

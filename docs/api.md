@@ -7634,6 +7634,7 @@ backups are the whole server's, not a workspace's. `health` sums it up:
 | `none` | No schedule has run on this server: backups aren't set up |
 | `pending` | The schedule runs, and no backup has finished yet |
 | `ok` | The last backup succeeded, and the next isn't late |
+| `incomplete` | The last backup saved the data, but not a good copy of the [removals log](install.md#the-removals-log): `removals_log_problem` says why |
 | `failing` | The last backup failed, and there is still time before `due_by` |
 | `late` | No backup succeeded by `due_by`: a night, or an interval, was missed |
 
@@ -7652,7 +7653,7 @@ That checkbox starts clear. The browser makes this request only on confirmation
 with the box checked. It requires an operator session and returns, with
 `Cache-Control: no-store`, only `database_reachable` (boolean), `agent`
 (`off`, `starting`, `ready`, `stopped`) and `backup` (`none`, `pending`,
-`ok`, `failing`, `late`). Unknown states return `unknown`.
+`ok`, `incomplete`, `failing`, `late`). Unknown states return `unknown`.
 
 ### `GET /api/workspaces/{workspace}/backup`
 
@@ -7693,6 +7694,10 @@ path. [`GET /healthz/backup`](#get-healthzbackup) doesn't carry them.
 `damaged_repositories`, when present, lists the space repositories (`workspaces/<id>/spaces/<id>/.git`) that the last
 successful backup found already damaged and saved as they were ([install.md](install.md#backups)); it is absent when it
 found none.
+`removals_log_problem`, when present, is the code of what was wrong with the copy of the removals log in the last
+successful backup: `removals_log_not_configured`, `removals_log_missing`, `removals_log_invalid`,
+`removals_log_other_installation`, `removals_log_behind` or `removals_log_too_short`
+([install.md](install.md#every-night-retried-and-watched)), or `removals_log_unknown` for one this version doesn't know.
 A user or a URL's password in an error is replaced by `***`.
 
 ### `GET /api/workspaces/{workspace}/cli-worker`
@@ -8472,7 +8477,7 @@ sent anywhere, there is no listener of its own, and a restart resets every count
     open, and `max_per_person`, the cap that answers `too_many_streams` (16). No person or conversation
     is named.
   - `backup` is read from the backup schedule's `status.json`, as the Updates and backups screen is:
-    `health` (`none` when no schedule has reported, `pending`, `ok`, `failing` or `late`),
+    `health` (`none` when no schedule has reported, `pending`, `ok`, `incomplete`, `failing` or `late`),
     `interval_seconds` (one day for the nightly schedule, or the schedule's own interval) and `retry_window_seconds`
     (retries times the retry interval), both `null` when no schedule has reported, `last_success_age_seconds`, `due_in_seconds` (negative once the
     backup is late), and the last run's `last_duration_seconds`, `last_bytes` and `last_added_bytes`,
@@ -8696,7 +8701,7 @@ means a figure or a search result may be incomplete until that work is done anot
 
 ### `GET /healthz/backup`
 
-No login, for outside monitoring: `200` while backups are on time (`ok`, `pending`,
+No login, for outside monitoring: `200` while backups are on time (`ok`, `pending`, `incomplete`,
 `failing`), `503` when a night or an interval was missed (`late`), no schedule has run (`none`) or the
 status can't be read (`unknown`). It never says why a backup failed, which can name the
 backup host:

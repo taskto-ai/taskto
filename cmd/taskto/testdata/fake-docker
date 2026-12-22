@@ -144,7 +144,7 @@ cimage() {
 	fi
 }
 
-# container ID: `docker inspect`'s JSON for the server or the worker, as the running version is.
+# container ID: `docker inspect`'s JSON for the server, the nightly backup or the worker, as the running version is.
 container() {
 	local user=65532:65532 capadd=null env mounts nets hostmounts='[]' sub ro=true
 	case $1 in
@@ -188,6 +188,12 @@ container() {
 		nets='{"taskto_default":{}}'
 		[ ! -s "$d/server-env" ] || env=$(jq -c --rawfile x "$d/server-env" '. + ($x | split("\n") | map(select(. != "")))' <<<"$env")
 		;;
+	id-backup-schedule)
+		env='["TASKTO_REMOVALS_LOG_DIR=/removals-log"]'
+		mounts=$(jq -cn --arg v "$vol" '[{Type: "volume", Name: $v, Destination: "/data", RW: true}, {Type: "volume", Name: "taskto_removals-log", Destination: "/removals-log", RW: false}]')
+		[ ! -s "$d/backup-mounts" ] || mounts=$(jq -c -f "$d/backup-mounts" <<<"$mounts")
+		nets='{"taskto_default":{}}'
+		;;
 	*)
 		user=root
 		capadd='["CHOWN","KILL","SETGID","SETUID"]'
@@ -201,8 +207,8 @@ container() {
 	if [ "$1" = id-caddy ] && [ -s "$d/caddy-mounts" ]; then
 		mounts=$(jq -c --slurpfile extra "$d/caddy-mounts" '. + $extra[0]' <<<"$mounts")
 	fi
-	jq -cn --arg user "$user" --argjson capadd "$capadd" --argjson env "$env" --argjson mounts "$mounts" --argjson nets "$nets" --argjson hm "$hostmounts" \
-		'[{Config: {User: $user, Env: $env}, HostConfig: {CapDrop: ["ALL"], CapAdd: $capadd, SecurityOpt: ["no-new-privileges:true"], Privileged: false, Mounts: $hm},
+	jq -cn --arg user "$user" --argjson capadd "$capadd" --argjson env "$env" --argjson mounts "$mounts" --argjson nets "$nets" --argjson hm "$hostmounts" --arg service "${1#id-}" \
+		'[{Config: {User: $user, Env: $env, Labels: {"com.docker.compose.service": $service}}, HostConfig: {CapDrop: ["ALL"], CapAdd: $capadd, SecurityOpt: ["no-new-privileges:true"], Privileged: false, Mounts: $hm},
 		   Mounts: $mounts, NetworkSettings: {Networks: $nets}}]'
 }
 
@@ -221,6 +227,7 @@ config_json() {
 		"ghcr.io/taskto-ai/" as $p
 		| {type: "volume", source: "data", target: "/data", volume: {}} as $data
 		| {type: "bind", source: "/srv/taskto/backup", target: "/run/taskto-backup", read_only: true} as $keys
+		| {type: "volume", source: "removals-log", target: "/removals-log", read_only: true, volume: {}} as $removals
 		| {name: "taskto",
 		   services: ({
 		     taskto: {image: ($p + "taskto:" + $v), stop_grace_period: "1m30s", cap_drop: ["ALL"], security_opt: ["no-new-privileges:true"],
@@ -241,8 +248,8 @@ config_json() {
 		                        {type: "volume", source: "caddy-data", target: "/data", volume: {}},
 		                        {type: "volume", source: "caddy-config", target: "/config", volume: {}}],
 		              networks: {default: {ipv4_address: "172.29.80.10"}}}} else {} end)
-		     + (if $backup == 1 then {backup: {image: ($p + "taskto-backup:" + $v), volumes: [$data, $keys]}} else {} end)
-		     + (if $schedule == 1 then {"backup-schedule": {image: ($p + "taskto-backup:" + $v), volumes: [$data, $keys]}} else {} end)),
+		     + (if $backup == 1 then {backup: {image: ($p + "taskto-backup:" + $v), environment: {TASKTO_REMOVALS_LOG_DIR: "/removals-log"}, volumes: [$data, $keys, $removals]}} else {} end)
+		     + (if $schedule == 1 then {"backup-schedule": {image: ($p + "taskto-backup:" + $v), environment: {TASKTO_REMOVALS_LOG_DIR: "/removals-log"}, volumes: [$data, $keys, $removals]}} else {} end)),
 		   networks: {default: {name: "taskto_default"},
 		              worker: {name: "taskto_worker", driver_opts: {"com.docker.network.bridge.name": "taskto-worker"}}},
 		   volumes: {data: {name: $vol}, "removals-log": {name: "taskto_removals-log"}, "cli-homes": {name: "taskto_cli-homes"}, "cli-run": {name: "taskto_cli-run"},

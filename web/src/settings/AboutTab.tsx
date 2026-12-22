@@ -706,6 +706,7 @@ const BACKUP_TONE: Record<BackupStatus['health'], NoticeTone> = {
   none: 'neutral',
   pending: 'info',
   ok: 'success',
+  incomplete: 'warning',
   failing: 'warning',
   late: 'danger',
 }
@@ -764,7 +765,10 @@ function BackupsPanel({ backups, version }: { backups: Loaded<BackupStatus>; ver
   const failedSince = b?.last_error_at && (!b.last_success || Date.parse(b.last_error_at) > Date.parse(b.last_success))
   const scheduled = b && b.health !== 'none'
   const overdue = b?.next_attempt && Date.parse(b.next_attempt) < now
-  const stale = scheduled && !awaiting && (overdue || (b.health === 'ok' && b.due_by && Date.parse(b.due_by) < now))
+  const stale =
+    scheduled &&
+    !awaiting &&
+    (overdue || (['ok', 'incomplete'].includes(b.health) && b.due_by && Date.parse(b.due_by) < now))
   const successful =
     scheduled &&
     b.health === 'ok' &&
@@ -883,7 +887,7 @@ function BackupsPanel({ backups, version }: { backups: Loaded<BackupStatus>; ver
       )}
       <Alert error={backups.error} />
       {!b && !backups.error && <Loading lines={3} />}
-      {b && b.health !== 'ok' && (
+      {b && b.health !== 'ok' && b.health !== 'incomplete' && (
         <Notice tone={BACKUP_TONE[b.health]}>
           {b.health === 'none'
             ? t.rich('settings.about.backups.health.none', { link: installGuide(version, 'backups') })
@@ -901,6 +905,12 @@ function BackupsPanel({ backups, version }: { backups: Loaded<BackupStatus>; ver
       {b?.damaged_repositories && b.damaged_repositories.length > 0 && (
         <Notice tone="warning">
           {t('settings.about.backups.damaged')} <code>{b.damaged_repositories.join(', ')}</code>
+        </Notice>
+      )}
+      {b?.removals_log_problem && (
+        <Notice tone="warning">
+          {t.rich('settings.about.backups.removalsLog', { link: installGuide(version, 'the-removals-log') })}{' '}
+          <code>{b.removals_log_problem}</code>
         </Notice>
       )}
       {stale && <Notice tone="warning">{t('settings.status.outdated')}</Notice>}

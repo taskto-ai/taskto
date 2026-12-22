@@ -42,6 +42,7 @@
         "reported": "Backup report: {time} ({age}).",
         "reportUnknown": "The age of this backup report is unknown.",
         "damaged": "The last backup saved these repositories as they are, because they were already damaged: they may not restore completely.",
+        "removalsLog": "The last backup saved the data, but not a good copy of the removals log. After a restore on a new machine, people removed or disabled before this backup could have access again. See <link>the removals log</link> for what to check. Code:",
         "refresh": "Check backup status again",
         "lastSuccess": "Last successful backup",
         "never": "Never",

@@ -1820,6 +1820,13 @@ the purge, so a restore of that backup brings it back.
 - so are `agent/providers.json` and `agent/keys/`, which the server writes afresh from the
   database at every start and which hold the provider accounts' keys in clear;
 - so is `cache/`, which holds only what can be downloaded again (the dictation models);
+- a copy of the [removals log](#the-removals-log) goes in the archive right after the database
+  (`taskto-removals.log`), when the command knows where the log is (`TASKTO_REMOVALS_LOG_DIR`), so
+  a restore [on a new machine](#restore-on-a-new-machine) can still keep out who was removed. It is
+  read after the database's copy was taken, so it is never older than the database beside it, and
+  only what two reads, a moment apart, agree on is kept, without a line that is half written. A log
+  that can't be read doesn't fail the backup: the data is saved, and the backup says so
+  ([below](#every-night-retried-and-watched));
 - the archive is a tar, gzipped unless you pass `-uncompressed`. Its first entry is a
   manifest (`taskto-backup.json`, the version and the time) and its last counts the
   entries, so a restore refuses an archive that was cut short; that last entry also holds
@@ -1829,7 +1836,7 @@ the purge, so a restore of that backup brings it back.
   `taskto restore -verify` compares ([Restore](#restore)), and an older restore, which
   reads only the entry count, reads such an archive as before.
 
-Only the data volume is backed up. Other volumes are left out: Caddy's certificates and
+Only the data volume and the copy of the removals log are backed up. Other volumes are left out: Caddy's certificates and
 Ollama's models can be made again, and the CLI worker's `cli-homes` (container mode) holds
 the users' CLI logins, which they sign in to again (see [CLI workers](#cli-workers)).
 
@@ -1986,6 +1993,16 @@ docker compose run --rm -T backup-schedule -now   # one backup now, recorded lik
   then starts the backup, so an outage writes nothing to the server's disk. What a backup
   that was killed left in the data volume (its databases' copies, in `.backup-*`) is
   removed after the failure, and by the next backup.
+- **A backup without its removals log.** When the data was saved but not a good copy of the
+  [removals log](#the-removals-log), the backup counts (it isn't tried again, and the next is on
+  time), but it isn't shown as good: the status is `incomplete`, with a code in
+  `removals_log_problem`, on the screen, at `/healthz/backup` (still `200`) and in the job's log,
+  until a backup carries one. The codes: `removals_log_not_configured` (the job isn't told where
+  the log is), `removals_log_missing` (there is no log there: is that the server's directory, and
+  has the server started since?), `removals_log_invalid` (it can't be read),
+  `removals_log_other_installation` (it is another server's), and `removals_log_behind` or
+  `removals_log_too_short` (it doesn't match the database, so the server isn't writing this one; the
+  copy is sent all the same).
 - **Seeing it.** Admins see the last successful backup with its duration and size, the last error and the next backup
   in **Server admin → Updates and backups**. Monitoring asks `https://<domain>/healthz/backup`: `200` while
   backups are on time, `503` once a night is missed (no success by an hour after its last
@@ -2037,8 +2054,9 @@ docker compose logs --tail 5 backup-schedule   # "backup schedule: started", wit
 If you ran `backup-schedule -now` from cron to get this, remove the cron job.
 
 Outside Docker, run `taskto backup-schedule -data-dir /var/lib/taskto` as a service of its
-own, as the server's user, with restic on its `PATH` and the two `RESTIC_*_FILE` variables
-above (a systemd unit with `Restart=always`). `taskto backup-schedule -h` lists its flags,
+own, as the server's user, with restic on its `PATH`, the two `RESTIC_*_FILE` variables
+above and `TASKTO_REMOVALS_LOG_DIR` as the server has it (a systemd unit with `Restart=always`):
+without that last one the job can't find the removals log, and says so on every backup. `taskto backup-schedule -h` lists its flags,
 which the `TASKTO_BACKUP_*` variables set too.
 
 How much a schedule can lose, and how long a restore takes, is on
@@ -2153,7 +2171,9 @@ runs the one repository selected by the backup host's `.env`.
   (`flock -n /run/lock/taskto-backup-prune.lock env TASKTO_BACKUP_USER=taskto-eu docker compose run --rm -T prune`).
 - If a day's work is too much to lose, [back up every hour](#every-hour-instead). Snapshots of
   unchanged data are small.
-- Point your monitoring at `/healthz/backup`, so a missed night pages someone.
+- Point your monitoring at `/healthz/backup`, so a missed backup pages someone, and have it read
+  `status` too: a backup without its [removals log](#the-removals-log) is `incomplete` and still
+  answers `200`.
 - Schedule cleanup on the backup host, weekly, and keep the window long enough to notice a
   takeover (the 90-day default, or longer).
 - Watch that backups arrive, from the backup host, where the server can't silence it. With
@@ -2339,13 +2359,12 @@ docker compose up -d
 ```
 
 Remove only `taskto_data`, never `taskto_removals-log`: the restore reads the removals log from it
-(the `taskto` service mounts it, with `TASKTO_REMOVALS_LOG_DIR`). On a new machine, which has no
-log, add `-without-removals-log` after `restore` and remove again by hand whoever was removed
-after the backup.
+(the `taskto` service mounts it, with `TASKTO_REMOVALS_LOG_DIR`). It is the best log there is, since
+it also holds what was removed after the last backup. A new machine has none: put the backup's copy
+there first ([below](#restore-on-a-new-machine)).
 
 From the restic repository: take the snapshot out first, then replace the data with it. On
-a new machine, put `backup/` back first (from your password manager); the server's user is
-enough, since it can read.
+a new machine, follow [the steps below](#restore-on-a-new-machine) instead.
 
 ```sh
 umask 077
@@ -2366,6 +2385,88 @@ Outside Docker: `taskto restore -data-dir /var/lib/taskto-new -removals-log-dir 
 point the server at the new directory (with the same `removals_log_dir`). A server with no
 removals log configured needs `-without-removals-log` instead.
 
+#### Restore on a new machine
+
+When the server's machine is lost, its removals log is lost with it, and the copy in the
+repository takes its place. **Take the log from the newest snapshot, whichever snapshot you
+restore the data from**: the newest one knows of every removal up to the last backup, an older one
+only of those before it. Put `backup/` back first (from your password manager); the server's user is
+enough, since it can read. If a server already ran on the new machine, stop its backup schedule
+before it backs up (`docker compose stop backup-schedule`), and name the lost server's snapshots by
+their IDs, not `latest`, which may be the new, empty server's.
+
+```sh
+umask 077
+docker compose run --rm backup snapshots                                   # the newest, and the one to restore
+docker compose run --rm -T backup dump NEWEST-ID /taskto.tar > taskto-newest.tar
+docker compose run --rm -T backup dump RESTORE-ID /taskto.tar > taskto-restore.tar   # often the same one
+docker compose down
+docker compose run --rm -T taskto restore-removals-log -set-aside - < taskto-newest.tar
+docker volume rm taskto_data              # the new, empty server's, only once the log is in place
+docker compose run --rm -T taskto restore - < taskto-restore.tar
+docker compose up -d
+rm taskto-newest.tar taskto-restore.tar   # they hold everything, unencrypted
+```
+
+`taskto restore-removals-log` writes only the log directory, needs the server stopped, and never
+loses a better log: one of the same installation that holds as much as the backup's or more is
+kept, and nothing changes. A log of another installation, such as the one the new machine's empty
+server began, or a damaged one, is refused unless you pass `-set-aside`, which keeps it beside as
+`removals.log.aside-<time>`. If it stops with `removals_log_diverged`, stop too, before you remove
+any data: see [When the two logs differ](#when-the-two-logs-differ). Outside Docker, give both commands the server's directories
+(`-removals-log-dir`, `-data-dir`) and the archive's file.
+
+**What the restore can't know.** A person removed, disabled or deleted on the lost server after its
+last backup is in no snapshot and in no log: they are back, and `taskto restore` says so, with the
+time (`removals are known only up to …`). It says the same when the log ends before the backup you
+restore. Once the new server has started on the restored data, the log is its own, and its backups
+say so: restoring one of them has nothing to warn about. A backup the lost server made still warns,
+however late it was made, also when you had set the new server up before, as a rehearsal. Before you let
+people in, check the members, the disabled accounts and the pending deletions against what was
+done after that time, and remove those people again. If you forward the audit log
+([audit.md](audit.md#forwarding-to-a-siem)), its last events list them.
+
+**When the newest snapshot carries no log** (`the backup carries no removals log`), it was made
+while the backups were `incomplete`, or by a version from before backups carried one. Go back from
+the newest snapshot, one at a time, to the newest one that carries a log and take the log from that
+one; still restore the data from the snapshot you chose. When the data is newer than the log, the
+restore says from when on it can't know: check by hand from that time. A log can also
+be carried and incomplete (`restore-removals-log` warns, with `removals_log_behind` or
+`removals_log_too_short`): the backup read a log its server wasn't writing. It is known only up to
+its last record, which the warning names, and not up to the backup. With no log in any snapshot,
+restore with `-without-removals-log` and remove again by hand whoever was removed after the backup.
+
+#### When the two logs differ
+
+`taskto restore-removals-log` stops with `removals_log_diverged`, also with `-set-aside`, when the
+log already there and the backup's are of the same installation and each may hold removals the other
+lacks. It happens when a server was restored without the lost server's log
+(`-without-removals-log`) and has removed people since: both logs then number different removals
+alike, and neither is complete. It also happens when this server began its log again, because the
+old one was lost or ended before the database. The command has changed nothing. Delete neither log,
+and decide first whose data you want.
+
+**This server's data.** Leave its log where it is, and don't take the lost server's: its removals
+have numbers that this server's data already counts as done, so a restore would skip them. Remove
+by hand everyone who was removed, disabled or asked to be deleted on the lost server after the backup
+this server was restored from.
+
+**The lost server's data:**
+
+1. Start the server again if it was running, and note from its audit log
+   (**Workspace admin → Audit log**) who was removed, disabled or asked to be deleted since its log
+   began: since it was restored, or since the log was lost.
+2. Stop it, and move its log aside. In the Compose install:
+
+   ```sh
+   docker compose down
+   docker run --rm -v taskto_removals-log:/log alpine mv /log/removals.log /log/removals.log.differs
+   ```
+
+3. Run `restore-removals-log` again. Once it has put the log in place, remove this server's data
+   (`docker volume rm taskto_data`) and restore a backup that the **lost** server made.
+4. Remove again by hand the people you noted in step 1, before you let people in.
+
 **Practise it.** On any machine with the binary (not production), restore with `-verify` into a
 scratch directory (`taskto restore -verify -data-dir /tmp/drill -without-removals-log FILE`, or
 `-removals-log-dir` with a copy of the log; its step times are the
@@ -2373,8 +2474,9 @@ figures for how long your restore takes) and start a server on it: `taskto -data
 Sign in, look at a few spaces, stop it and delete the directory. The project's own test of
 this setup (`TASKTO_BACKUP_IT=1 go test -run TestAppendOnlyBackupAndRestore ./cmd/taskto/`,
 with restic and rest-server installed) does the same with real restic and rest-server:
-the server's user is refused when it deletes, the backup host's prune works, and the
-latest snapshot restores into a server that starts.
+the server's user is refused when it deletes, the backup host's prune works, the
+latest snapshot restores into a server that starts, and on an empty machine, from the repository
+alone, a member removed before the last backup stays out, also from an older snapshot.
 
 ### The removals log
 
@@ -2449,8 +2551,9 @@ starts a new log when the database is ahead of it.
 the screen), an absolute path outside the data directory and not holding it; the server makes it,
 owner-only, with `removals.log` in it. In the Compose install it is the volume `taskto_removals-log`,
 mounted read-write at `/removals-log` into the server only, apart from the data volume a restore
-replaces; the backup job, the updater and the restore drill never write it, and
-`deploy/safety-check.sh` refuses any other mount of it. It finds the volume by its name, so a bind
+replaces. The backup job mounts it read-only at the same place, to send a copy with each backup; the
+job, the updater and the restore drill never write it, and `deploy/safety-check.sh` refuses any
+other mount of it. It finds the volume by its name, so a bind
 mount of the volume's directory on the host (under Docker's own directory) isn't caught: don't
 make one. With no setting there is no log (a binary
 run by hand, a development server): the server says so at start, and a restore needs
@@ -2464,10 +2567,14 @@ backup older than what it still holds then needs `-without-removals-log`. A file
 which this version never writes, is refused as `removals_log_invalid`. Removing the volume, or the file, loses it: the next start
 begins a new log, and a restore of a backup made before that needs `-without-removals-log`.
 
-**The log is on the server's machine.** It sits beside the data, so losing that machine loses the
-log with it: a restore onto a new machine has no log and needs `-without-removals-log`, and every
-removal after the backup comes back with it. Check the members, the disabled accounts and the
-pending deletions by hand after such a restore.
+**The log is on the server's machine, and a copy is in every backup.** Losing the machine loses the
+log, and the newest backup's copy takes its place
+([Restore on a new machine](#restore-on-a-new-machine)). Each snapshot carries its own copy, so the
+backup host's cleanup, which always keeps the newest snapshot, keeps the newest copy as long as that
+snapshot carries one. Backups that stay `incomplete` for longer than the cleanup's window (90 days
+by default) leave no copy at all, so put an `incomplete` status right when it shows. Only the
+removals made after the last backup that carried the log are lost with the machine, so the backups'
+interval is how much of it you can lose.
 
 **A server that refuses to start over it** says which code: `removals_log_other_installation` (the
 log is another server's: point `removals_log_dir` at this one's), `removals_log_too_short` (the

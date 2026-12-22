@@ -45,9 +45,11 @@
 #                        report directory, with /restore-drill as the server's mount, and it is
 #                        also a place apart from the capacity report directory
 #
-# The removals log (docs/install.md#the-removals-log) is the server's alone: TASKTO_REMOVALS_LOG_DIR
-# is /removals-log, and what the server has there is exactly one named volume, writable, that is not
-# the data volume a restore replaces, mounted once; no other service mounts that volume.
+# The removals log (docs/install.md#the-removals-log) is the server's alone to write:
+# TASKTO_REMOVALS_LOG_DIR is /removals-log, and what the server has there is exactly one named volume,
+# writable, that is not the data volume a restore replaces, mounted once. The backup job (the services
+# backup and backup-schedule, which send a copy with each backup) may mount that volume once,
+# read-only, at /removals-log; no other service mounts it at all.
 #
 # Host paths are compared as the kernel reaches them: each path a container mounts (a bind
 # mount, a named volume's `device`, a file-backed config or secret) and the two above are
@@ -243,6 +245,16 @@ removals_volume_ok() {
 	[ -n "$1" ] && [ "$1" != "$2" ] ||
 		fail "the server's /removals-log isn't one writable named volume of its own, apart from the data volume"
 }
+# removals_readers_ok VOLUME: standard input is every mount of VOLUME by a service other than the
+# server, as {s: service, d: where, ro: read-only}, one container's or one service's or several's.
+removals_readers_ok() {
+	local m
+	m=$(jq -cs .) || fail "can't read the other services' mounts of the removals log's volume $1"
+	jq -e 'all(.[]; .s == "backup" or .s == "backup-schedule")' <<<"$m" >/dev/null ||
+		fail "a service other than the server and the backup job has the removals log's volume mounted"
+	jq -e 'all(.[]; .d == "/removals-log" and .ro == true) and (group_by(.s) | all(.[]; length == 1))' <<<"$m" >/dev/null ||
+		fail "the backup job has the removals log's volume mounted otherwise than once, read-only, at /removals-log"
+}
 
 
 if [ "$mode" = static ]; then
@@ -353,7 +365,7 @@ if [ "$mode" = static ]; then
 	only_server_dir "capacity report" "$capacity" <<<"$others"
 	only_server_dir "restore drill report" "$drill" <<<"$others"
 
-	# The removals log: a volume of its own, the server's alone, writable, never the data volume.
+	# The removals log: a volume of its own, the server's alone to write, never the data volume.
 	t taskto '.services.taskto.environment.TASKTO_REMOVALS_LOG_DIR == "/removals-log"' ||
 		fail "the server's removals log isn't at /removals-log (TASKTO_REMOVALS_LOG_DIR)"
 	rv=$(jq -r '. as $c | def at: . == "/removals-log" or startswith("/removals-log/");
@@ -365,8 +377,16 @@ if [ "$mode" = static ]; then
 	removals_volume_ok "$rv" "$dv"
 	jq -e --arg v "$rv" '. as $c | [.services.taskto.volumes[]? | select(.type == "volume" and (($c.volumes[.source // ""].name // .source) == $v))] | length == 1' <<<"$cfg" >/dev/null ||
 		fail "the server mounts the removals log's volume more than once"
-	jq -e --arg v "$rv" '. as $c | [.services | to_entries[] | select(.key != "taskto") | .value.volumes[]? | select(.type == "volume" and (($c.volumes[.source // ""].name // .source) == $v))] | length == 0' <<<"$cfg" >/dev/null ||
-		fail "a service other than the server has the removals log's volume mounted"
+	# The backup services run only with their profiles, and one started by hand is held to the same
+	# rule: they are read from the settings rendered with both profiles on.
+	bcfg=$(c --profile backup --profile backup-schedule config --format json) || fail "can't render the backup services' Compose settings"
+	readers=$({
+		jq -c 'del(.services.backup, .services["backup-schedule"])' <<<"$cfg"
+		jq -c '.services |= with_entries(select(.key == "backup" or .key == "backup-schedule"))' <<<"$bcfg"
+	} | jq -c --arg v "$rv" '. as $c | .services | to_entries[] | select(.key != "taskto") | .key as $s | .value.volumes[]?
+		| select(.type == "volume" and (($c.volumes[.source // ""].name // .source) == $v)) | {s: $s, d: (.target // ""), ro: (.read_only == true)}') ||
+		fail "can't read the other services' mounts"
+	removals_readers_ok "$rv" <<<"$readers"
 
 	# The worker is on one network, its own, which the server isn't on, and the firewall's bridge.
 	t cli-worker '(.services[$s].networks // {default: null}) | length == 1' || fail "the worker isn't on one network only"
@@ -470,8 +490,10 @@ while IFS= read -r id; do
 	only_server_requests <<<"$others"
 	only_server_dir "capacity report" "$capacity" <<<"$others"
 	only_server_dir "restore drill report" "$drill" <<<"$others"
-	jq -e --arg v "$rv" '[.[0].Mounts[]? | select(.Type == "volume" and .Name == $v)] | length == 0' <<<"$i" >/dev/null ||
-		fail "a service other than the server has the removals log's volume mounted"
+	readers=$(jq -c --arg v "$rv" '.[0] as $i | $i.Mounts[]? | select(.Type == "volume" and .Name == $v)
+		| {s: ($i.Config.Labels["com.docker.compose.service"] // ""), d: .Destination, ro: (.RW == false)}' <<<"$i") ||
+		fail "can't read another service's mounts"
+	removals_readers_ok "$rv" <<<"$readers"
 done <<<"$containers"
 
 # The worker is on one network, its own, which the server isn't on, and the firewall's bridge.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -88,5 +89,40 @@ func TestEveryVolumeTheServerWritesStartsAsTheServersOwnInEveryImageThatRunsIt(t
 				t.Errorf("%s's server image doesn't make %s the server's, mode 700", name, target)
 			}
 		}
+	}
+}
+
+func TestTheBackupJobReadsTheRemovalsLogAndCannotWriteIt(t *testing.T) {
+	var compose struct {
+		Services map[string]struct {
+			Volumes     []any          `yaml:"volumes"`
+			Environment map[string]any `yaml:"environment"`
+		} `yaml:"services"`
+	}
+	if err := yaml.Unmarshal([]byte(readRepoFile(t, "compose.yaml")), &compose); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"backup", "backup-schedule"} {
+		s := compose.Services[name]
+		var mounts []string
+		for _, v := range s.Volumes {
+			if m := fmt.Sprint(v); strings.Contains(m, "removals-log") {
+				mounts = append(mounts, m)
+			}
+		}
+		if !slices.Equal(mounts, []string{"removals-log:/removals-log:ro"}) {
+			t.Errorf("%s mounts the removals log as %v, want it once, read-only", name, mounts)
+		}
+		if got := s.Environment["TASKTO_REMOVALS_LOG_DIR"]; got != "/removals-log" {
+			t.Errorf("%s is told the removals log is at %q", name, got)
+		}
+	}
+	dockerfile := readRepoFile(t, "Dockerfile")
+	image := dockerfile[strings.Index(dockerfile, " AS backup\n"):]
+	if end := strings.Index(image, "\nFROM "); end > 0 {
+		image = image[:end]
+	}
+	if !regexp.MustCompile(`(?m)^COPY --from=\S+ --chown=65532:65532 --chmod=700 \S+/ /removals-log/$`).MatchString(image) {
+		t.Error("the backup image doesn't make /removals-log the server's (65532), mode 700: a backup that runs first would make the volume root's, and the server couldn't write it")
 	}
 }

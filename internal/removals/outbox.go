@@ -130,7 +130,12 @@ func noSuchTable(err error) bool {
 }
 
 func pending(ctx context.Context, q querier) (bool, error) {
-	var found bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM removals_outbox)`).Scan(&found)
+	_, found, err := firstWaiting(ctx, q)
 	return found, err
+}
+
+func firstWaiting(ctx context.Context, q querier) (id int64, found bool, err error) {
+	var first sql.NullInt64
+	err = q.QueryRowContext(ctx, `SELECT min(id) FROM removals_outbox`).Scan(&first)
+	return first.Int64, first.Valid, err
 }

@@ -49,6 +49,8 @@ func TestHealthzBackup(t *testing.T) {
 		LastError: "the repository didn't answer: rest:https://***@backup.example.com:8000/taskto/"}
 	writeBackupStatus(t, dir, backup.Status{LastSuccess: now.Add(-time.Hour), DueBy: now.Add(20 * time.Hour)})
 	check("on time", http.StatusOK, "ok")
+	writeBackupStatus(t, dir, backup.Status{LastSuccess: now.Add(-time.Hour), DueBy: now.Add(20 * time.Hour), RemovalsLogProblem: "removals_log_missing"})
+	check("without its removals log", http.StatusOK, "incomplete")
 	writeBackupStatus(t, dir, failed)
 	check("failing", http.StatusOK, "failing")
 	failed.DueBy = now.Add(-time.Minute)

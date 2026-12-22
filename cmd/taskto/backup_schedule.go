@@ -102,7 +102,7 @@ func runBackupSchedule(ctx context.Context, args []string, getenv func(string) s
 	s := &backup.Scheduler{
 		DataDir:  cfg.DataDir,
 		Schedule: schedule,
-		Runner:   backup.Restic{Path: *restic, Taskto: self, DataDir: cfg.DataDir, Log: stderr},
+		Runner:   backup.Restic{Path: *restic, Taskto: self, DataDir: cfg.DataDir, RemovalsLogDir: cfg.RemovalsLogDir, Log: stderr},
 		Log:      log,
 	}
 	if err := s.Schedule.Validate(); err != nil {
@@ -118,5 +118,8 @@ func runBackupSchedule(ctx context.Context, args []string, getenv func(string) s
 	}
 	fmt.Fprintf(stderr, "taskto backup-schedule: saved snapshot %s; the next backup is at %s\n",
 		st.LastSnapshot, st.NextAttempt.Format("2006-01-02 15:04 UTC"))
+	if st.RemovalsLogProblem != "" {
+		fmt.Fprintf(stderr, "taskto backup-schedule: warning: %s: the data is saved, but not a good copy of the removals log (docs/install.md#the-removals-log)\n", st.RemovalsLogProblem)
+	}
 	return nil
 }

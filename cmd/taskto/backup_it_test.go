@@ -56,6 +56,7 @@ func TestAppendOnlyBackupAndRestore(t *testing.T) {
 	cfg := config.Default()
 	cfg.Addr = "127.0.0.1:0"
 	cfg.DataDir = filepath.Join(dir, "data")
+	cfg.RemovalsLogDir = filepath.Join(dir, "removals")
 	addr, stop := startRun(t, cfg)
 	token := setupTokenLine.FindStringSubmatch(logs.String())
 	if token == nil {
@@ -84,34 +85,9 @@ func TestAppendOnlyBackupAndRestore(t *testing.T) {
 		}
 	}
 
-	repos := filepath.Join(dir, "repos")
-	hash, err := bcrypt.GenerateFromPassword([]byte(itRestPassword), bcrypt.MinCost)
-	if err != nil {
-		t.Fatal(err)
-	}
-	htpasswd := filepath.Join(dir, "htpasswd")
-	if err := os.WriteFile(htpasswd, []byte(itRestUser+":"+string(hash)+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	restAddr := itFreeAddr(t)
-	rs := exec.CommandContext(ctx, restServer, "--path", repos, "--listen", restAddr,
-		"--append-only", "--private-repos", "--htpasswd-file", htpasswd)
-	var rsLog bytes.Buffer
-	rs.Stdout, rs.Stderr = &rsLog, &rsLog
-	if err := rs.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_ = rs.Process.Kill()
-		_ = rs.Wait()
-		if t.Failed() {
-			t.Logf("rest-server:\n%s", &rsLog)
-		}
-	})
-	itWaitListening(t, restAddr)
-
+	restAddr, repos := itRestServer(t, ctx, dir, restServer)
 	repoURL := fmt.Sprintf("http://%s:%s@%s/%s/", itRestUser, itRestPassword, restAddr, itRestUser)
-	server := itResticEnv(dir, "rest:"+repoURL, "TASKTO_DATA_DIR="+cfg.DataDir)
+	server := itResticEnv(dir, "rest:"+repoURL, "TASKTO_DATA_DIR="+cfg.DataDir, "TASKTO_REMOVALS_LOG_DIR="+cfg.RemovalsLogDir)
 	itRun(t, ctx, server, restic, "init")
 	backupArgs := []string{"backup", "--json", "--host=taskto", "--tag=taskto", "--stdin-filename=taskto.tar",
 		"--stdin-from-command", "--", bin, "backup", "-uncompressed", "-"}
@@ -236,6 +212,7 @@ func TestAppendOnlyBackupAndRestore(t *testing.T) {
 	}
 	restoredCfg := cfg
 	restoredCfg.DataDir = restored
+	restoredCfg.RemovalsLogDir = filepath.Join(dir, "restored-removals")
 	addr, stop = startRun(t, restoredCfg)
 	if code := postSetup(t, addr, "x"); code != http.StatusConflict {
 		t.Fatalf("setup on the restored server = %d, want 409: the owner should be there", code)
@@ -254,6 +231,36 @@ func TestAppendOnlyBackupAndRestore(t *testing.T) {
 		t.Fatalf("snapshots after forgetting %s on the backup host = %v, want only %v", ids[0], got, ids[1:])
 	}
 	itRun(t, ctx, host, restic, "check")
+}
+
+func itRestServer(t *testing.T, ctx context.Context, dir, restServer string) (addr, repos string) {
+	t.Helper()
+	repos = filepath.Join(dir, "repos")
+	hash, err := bcrypt.GenerateFromPassword([]byte(itRestPassword), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	htpasswd := filepath.Join(dir, "htpasswd")
+	if err := os.WriteFile(htpasswd, []byte(itRestUser+":"+string(hash)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addr = itFreeAddr(t)
+	rs := exec.CommandContext(ctx, restServer, "--path", repos, "--listen", addr,
+		"--append-only", "--private-repos", "--htpasswd-file", htpasswd)
+	var rsLog bytes.Buffer
+	rs.Stdout, rs.Stderr = &rsLog, &rsLog
+	if err := rs.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = rs.Process.Kill()
+		_ = rs.Wait()
+		if t.Failed() {
+			t.Logf("rest-server:\n%s", &rsLog)
+		}
+	})
+	itWaitListening(t, addr)
+	return addr, repos
 }
 
 func itTool(t *testing.T, env, name string) string {

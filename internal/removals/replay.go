@@ -61,6 +61,7 @@ type Result struct {
 	Delayed          int     `json:"deletions_delayed"`
 	NoAdmin          []int64 `json:"-"`
 	Short            bool
+	Behind           bool
 }
 
 const WarningNoAdmin = "removals_left_no_admin"
@@ -107,10 +108,14 @@ func Replay(ctx context.Context, sqlDB *sql.DB, c Contents, a Appliers, acceptSh
 	if c.Since > counter && !acceptShort {
 		return res, problem(ProblemTooShort, errors.New("the removals log no longer holds every removal made after this backup"))
 	}
+	reached, err := reaches(ctx, tx, c, counter)
+	if err != nil {
+		return res, err
+	}
 	if res, err = apply(ctx, tx, c, counter, a); err != nil {
 		return res, err
 	}
-	res.Short = c.Since > counter
+	res.Short, res.Behind = c.Since > counter, !reached
 	return res, tx.Commit()
 }
 
