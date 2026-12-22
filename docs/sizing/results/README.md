@@ -23,7 +23,7 @@ Each profile ran three commands twice (`run1`, `run2`):
 
 | File | Command | Covers |
 |---|---|---|
-| `profile-<P>-run<N>-main.json` | `-profile medium -chat -search -webhook-events 10000 -inbound-messages 10000` | E1 documents mix, D1 webhook and message backlogs, B1, B2 and B4 chat, C1 and C2 search |
+| `profile-<P>-run<N>-main.json` | `-profile medium -chat -search -webhook-events 10000 -inbound-messages 10000` | E1 documents mix, D1 webhook events and the inbound message backlog, B1, B2 and B4 chat, C1 and C2 search |
 | `profile-<P>-run<N>-cli-caps.json` | `-profile small -scenario cli_caps -disposable-host` | B3 CLI turn caps |
 | `profile-<P>-run<N>-recovery.json` | `recovery -data-gib 1` | F1 to F5 backup, restore, RPO, RTO, faults |
 
@@ -34,12 +34,12 @@ others, which is the file here.
 
 ### What degraded first
 
-On both machines the first thing to give is latency under many concurrent writers, and on profile A
-it is also the database's write lock. At 100 concurrent chat conversations profile A refused 11 and 14
+On both machines the first thing to give is latency under many clients at once, and on profile A
+also refusals with `busy_retry`. At 100 concurrent chat conversations profile A refused 11 and 14
 sends with `busy_retry` (the two runs) and its 95th percentile time to the first event was 12–17 s;
-profile B refused none and was at about 6 s. At 32 concurrent document writers the 99th percentile
-write took 1.5–1.9 s on A and 0.75–0.8 s on B, and at 128 writers 8–10 s on A and about 5 s on B, with
-no errors. Up to 25 conversations both stayed under 3 s to the first event. Profile A also failed CLI
+profile B refused none and was at about 6 s. In the documents mix, where about one
+request in five is a write, the 99th percentile write took 1.5–1.9 s on A and 0.75–0.8 s on B at 32
+clients, and 8–10 s on A and about 5 s on B at 128, with no errors. Up to 25 conversations both stayed under 3 s to the first event. Profile A also failed CLI
 turns under the turn caps (9 and 10 of 80, plus 4 sends refused with `agent_not_ready` or `internal`),
 where B completed all 80 both times. The search ladder's semantic phase did not finish embedding
 100,000 passages within the harness's 45 minutes on either machine (`index_timed_out`); the full-text
@@ -47,9 +47,10 @@ rungs before it completed.
 
 ### The figures
 
-Documents mix, 99th percentile write latency and writes per second (run1 / run2):
+Documents mix, 99th percentile write latency and writes per second (run1 / run2). Each client both
+reads and writes, and 18.6–20.8% of the requests are writes:
 
-| Writers | A p99 | A writes/s | B p99 | B writes/s |
+| Clients | A p99 | A writes/s | B p99 | B writes/s |
 |---|---|---|---|---|
 | 1 | 37 / 39 ms | 41 / 51 | 19 / 19 ms | 84 / 83 |
 | 8 | 398 / 451 ms | 42 / 44 | 169 / 175 ms | 103 / 106 |
@@ -70,34 +71,37 @@ refused with `busy_retry` (run1 / run2):
 | 100 | 12.1 / 17.0 s | 15.0 / 19.8 s | 11 / 14 | 6.3 / 5.9 s | 9.2 / 8.8 s | 0 / 0 |
 
 A turn of the fake model streams for about 3 s, so completion is that plus the wait. Both restarts
-(SIGTERM and SIGKILL) recovered every conversation with no turn run twice, on both machines and both
-runs. The stream cap refused the 17th stream with `too_many_streams`, and no viewer saw an event of a
+(SIGTERM and SIGKILL) recovered every conversation: some turns started again, none finished twice, on both machines and
+both runs. The stream cap refused the 17th stream with `too_many_streams`, and no viewer saw an event of a
 conversation it lost.
 
-Search, full text with a writer in the background: index build time and the 99th percentile query at
-32 concurrent queries (run1 / run2):
+Search, full text with a writer in the background: the time to write and index the documents each rung
+adds (`index_build_ms`, which includes `fill_ms`) and the 99th percentile query at 32 concurrent queries
+(run1 / run2). Each user reads 10 of the ladder's 100 spaces, about a tenth of its passages:
 
-| Passages | A build | A query p99 | B build | B query p99 |
+| Passages | A written and indexed | A query p99 | B written and indexed | B query p99 |
 |---|---|---|---|---|
-| 1,000 | 6 / 6 s | 3.1 / 2.9 s | 3 / 3 s | 1.7 / 1.9 s |
-| 10,000 | 51 / 58 s | 2.7 / 2.2 s | 27 / 26 s | 1.9 / 2.1 s |
-| 100,000 | 981 / 1187 s | 3.7 / 4.0 s | 420 / 409 s | 3.0 / 2.0 s |
+| 1,000 | 7 / 7 s | 3.1 / 2.9 s | 4 / 4 s | 1.7 / 1.9 s |
+| 10,000 | 52 / 58 s | 2.7 / 2.2 s | 27 / 26 s | 1.9 / 2.1 s |
+| 100,000 | 981 / 1187 s | 3.7 / 4.0 s | 421 / 410 s | 3.0 / 2.0 s |
 
 The 100,000 row was measured after the wait for the embeddings had timed out, with embedding still
 pending. No query returned a result from a space its user could not read.
 
-Backlogs: 10,000 webhook events were each stored and ended exactly once, all as `ignored` since they
+Connectors: 10,000 webhook events were each stored and ended exactly once, all as `ignored` since they
 name no payment of an app, and 10,000 inbound messages were each written to an app's record exactly
-once, on both machines and both runs. The webhook backlog's drain time is set by the route's limit of 600 a minute,
-not by the machine.
+once, on both machines and both runs. The webhook events were no backlog: the load tool sent them one
+after another at 9 a second (`posts_per_minute_cap` 540, under the route's limit of 600 a minute), and
+the last ended 35–52 ms after the last delivery. The messages were: the last was written 58 / 85 s after
+the last delivery on A and 10 / 11 s on B.
 
 CLI turn caps (80 turns from 20 users, each fake turn 2.5 s): at most 8 ran at once and at most 3 on
 one account in every run. Profile A completed 71 and 66; profile B completed 80 and 80.
 
 Backup and restore of 1 GiB of synthetic data (a data directory of 1.4–1.8 GiB), with the repository on
-the same machine (run1 / run2). The fetch, restore, verify, start and first read rows are F2's, the
-restore of the quiet snapshot; F4 is the restore of the RPO check's snapshot, taken while a writer ran,
-timed from the kill:
+the same machine (run1 / run2). The fetch, restore, verify, start and first login rows are F2's, the
+restore of the quiet snapshot, which signs the owner in and reads nothing; F4 is the restore of the RPO
+check's snapshot, taken while a writer ran, timed from the kill to the first read:
 
 | | A | B |
 |---|---|---|
@@ -107,12 +111,15 @@ timed from the kill:
 | Restore (extract) | 12.1 / 12.9 s | 2.7 / 2.7 s |
 | Verify | 45.8 / 54.1 s | 8.5 / 8.6 s |
 | Start until ready | 4.9 / 5.2 s | 2.5 / 2.4 s |
-| First read | 0.15 / 0.15 s | 0.14 / 0.14 s |
-| Fetch to first read, the quiet snapshot (F2 `total_ms`) | 67.8 / 78.6 s | 16.0 / 16.0 s |
+| First login | 0.15 / 0.15 s | 0.14 / 0.14 s |
+| Fetch to first login, the quiet snapshot (F2 `total_ms`) | 67.8 / 78.6 s | 16.0 / 16.0 s |
+| Start until ready, in F4 | 7.0 / 6.0 s | 2.4 / 2.3 s |
+| First login and read, in F4 | 0.26 / 0.16 s | 0.14 / 0.10 s |
 | Kill to first read of restored data (F4 `total_ms`) | 83.6 / 76.1 s | 18.7 / 18.1 s |
 | RPO check: loss vs. backup start to kill | 23.4 of 25.1 s / 25.3 of 27.1 s | 8.8 of 10.6 s / 8.8 of 10.5 s |
 
-Every restore guard and fault check passed. The fetch reads a repository on the same disk, so it says
+Every restore guard and fault check passed; the verification's `sealed_values` step was `skipped`,
+since the synthetic data has no sealed value. The fetch reads a repository on the same disk, so it says
 nothing about a backup host across a network.
 
 The server's resident memory peaked at about 600 MiB on both machines.
