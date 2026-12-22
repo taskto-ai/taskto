@@ -11,7 +11,6 @@ import (
 
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
-	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/usage"
 )
 
@@ -79,17 +78,29 @@ type WorkspaceBucket struct {
 	Days []Day `json:"days" apitypes:"nonnull"`
 }
 
+type Totals struct {
+	Routines         RoutineState `json:"routines"`
+	PendingApprovals int64        `json:"pending_approvals"`
+	Days             []Day        `json:"days" apitypes:"nonnull"`
+}
+
 type Report struct {
 	From            string          `json:"from"`
 	To              string          `json:"to"`
 	DenialsRecorded bool            `json:"denials_recorded"`
+	ByName          bool            `json:"by_name"`
 	Members         []Member        `json:"members" apitypes:"nonnull"`
 	Workspace       WorkspaceBucket `json:"workspace"`
+	Totals          Totals          `json:"totals"`
 }
+
+const everyone int64 = -1
 
 type dayBuild struct {
 	Day
 	engines   map[string]bool
+	tools     map[string]int64
+	denials   map[string]int64
 	approvals map[string]*ApprovalCount
 	files     map[string]*CloudFileCount
 }
@@ -125,7 +136,7 @@ func (b *builder) day(user int64, day string) *dayBuild {
 	k := dayKey{user, day}
 	d := b.days[k]
 	if d == nil {
-		d = &dayBuild{Day: Day{Day: day}, engines: map[string]bool{}, approvals: map[string]*ApprovalCount{}, files: map[string]*CloudFileCount{}}
+		d = &dayBuild{Day: Day{Day: day}, engines: map[string]bool{}, tools: map[string]int64{}, denials: map[string]int64{}, approvals: map[string]*ApprovalCount{}, files: map[string]*CloudFileCount{}}
 		b.days[k] = d
 	}
 	return d
@@ -137,7 +148,11 @@ func (s *Service) View(ctx context.Context, workspace, admin int64, from, to str
 		return Report{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	report, err := s.read(ctx, tx, workspace, admin, from, to)
+	byName, err := readByName(ctx, tx, workspace)
+	if err != nil {
+		return Report{}, err
+	}
+	report, err := s.read(ctx, tx, workspace, admin, from, to, byName)
 	if err != nil {
 		return Report{}, err
 	}
@@ -169,13 +184,9 @@ func daysBetween(from, to string) (int, error) {
 	return int(end.Sub(start)/(24*time.Hour)) + 1, nil
 }
 
-func (s *Service) read(ctx context.Context, tx *sql.Tx, workspace, admin int64, from, to string) (Report, error) {
-	role, member, err := auth.MemberRole(ctx, tx, workspace, admin)
-	if err != nil {
+func (s *Service) read(ctx context.Context, tx *sql.Tx, workspace, admin int64, from, to string, byName bool) (Report, error) {
+	if err := requireAdmin(ctx, tx, workspace, admin); err != nil {
 		return Report{}, err
-	}
-	if !member || role != auth.RoleAdmin {
-		return Report{}, ErrNotAdmin
 	}
 	b := &builder{days: map[dayKey]*dayBuild{}}
 	if err := readUsage(ctx, tx, b, workspace, from, to); err != nil {
@@ -184,17 +195,24 @@ func (s *Service) read(ctx context.Context, tx *sql.Tx, workspace, admin int64, 
 	if err := readCounters(ctx, tx, b, workspace, from, to); err != nil {
 		return Report{}, err
 	}
-	members, err := readMembers(ctx, tx, workspace)
-	if err != nil {
+	members := map[int64]*Member{}
+	if byName {
+		var err error
+		if members, err = readMembers(ctx, tx, workspace); err != nil {
+			return Report{}, err
+		}
+	}
+	var totals Totals
+	if err := readRoutines(ctx, tx, members, &totals.Routines, workspace); err != nil {
 		return Report{}, err
 	}
-	if err := readRoutines(ctx, tx, members, workspace); err != nil {
+	if err := readPending(ctx, tx, members, &totals, workspace, s.now().UnixMilli()); err != nil {
 		return Report{}, err
 	}
-	if err := readPending(ctx, tx, members, workspace, s.now().UnixMilli()); err != nil {
-		return Report{}, err
-	}
-	return assemble(b, members, from, to), nil
+	report := assemble(b, members, from, to)
+	report.ByName = byName
+	report.Totals.Routines, report.Totals.PendingApprovals = totals.Routines, totals.PendingApprovals
+	return report, nil
 }
 
 func readUsage(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, from, to string) error {
@@ -211,13 +229,14 @@ func readUsage(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, fro
 		if err := rows.Scan(&user, &day, &source, &engine, &funding, &in, &out, &read, &write, &turns); err != nil {
 			return err
 		}
-		d := b.day(user, day)
-		d.engines[engineLabel(source, engine, usage.Funding(funding))] = true
-		d.Turns = saturate(d.Turns, turns)
-		d.InputTokens = addTokens(d.InputTokens, in)
-		d.OutputTokens = addTokens(d.OutputTokens, out)
-		d.CacheReadTokens = addTokens(d.CacheReadTokens, read)
-		d.CacheWriteTokens = addTokens(d.CacheWriteTokens, write)
+		for _, d := range []*dayBuild{b.day(user, day), b.day(everyone, day)} {
+			d.engines[engineLabel(source, engine, usage.Funding(funding))] = true
+			d.Turns = saturate(d.Turns, turns)
+			d.InputTokens = addTokens(d.InputTokens, in)
+			d.OutputTokens = addTokens(d.OutputTokens, out)
+			d.CacheReadTokens = addTokens(d.CacheReadTokens, read)
+			d.CacheWriteTokens = addTokens(d.CacheWriteTokens, write)
+		}
 	}
 	return rows.Err()
 }
@@ -235,35 +254,49 @@ func readCounters(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, 
 		if err := rows.Scan(&user, &day, &kind, &name, &count); err != nil {
 			return err
 		}
-		d := b.day(user, day)
-		switch kind {
-		case kindTool:
-			d.Tools = append(d.Tools, ToolCount{Tool: name, Calls: count})
-		case kindDenial:
-			d.Denials = append(d.Denials, DenialCount{Rule: name, Count: count})
-		case kindApprovalAsked:
-			d.approval(name).Asked = count
-		case kindApprovalAllowed:
-			d.approval(name).Allowed = count
-		case kindApprovalDenied:
-			d.approval(name).Denied = count
-		case kindApprovalExpired:
-			d.approval(name).Expired = count
-		case kindApprovalUnavailable:
-			d.approval(name).Unavailable = count
-		case kindApprovalBusy:
-			d.approval(name).Busy = count
-		case kindFilePrefix + "list":
-			d.file(name).Listed = count
-		case kindFilePrefix + "search":
-			d.file(name).Searched = count
-		case kindFilePrefix + "read":
-			d.file(name).Read = count
-		case kindFilePrefix + "send":
-			d.file(name).Sent = count
-		}
+		b.day(user, day).count(kind, name, count)
+		b.day(everyone, day).count(kind, name, count)
 	}
 	return rows.Err()
+}
+
+func (d *dayBuild) count(kind, name string, n int64) {
+	switch kind {
+	case kindTool:
+		d.tools[name] = saturate(d.tools[name], n)
+	case kindDenial:
+		d.denials[name] = saturate(d.denials[name], n)
+	case kindApprovalAsked:
+		a := d.approval(name)
+		a.Asked = saturate(a.Asked, n)
+	case kindApprovalAllowed:
+		a := d.approval(name)
+		a.Allowed = saturate(a.Allowed, n)
+	case kindApprovalDenied:
+		a := d.approval(name)
+		a.Denied = saturate(a.Denied, n)
+	case kindApprovalExpired:
+		a := d.approval(name)
+		a.Expired = saturate(a.Expired, n)
+	case kindApprovalUnavailable:
+		a := d.approval(name)
+		a.Unavailable = saturate(a.Unavailable, n)
+	case kindApprovalBusy:
+		a := d.approval(name)
+		a.Busy = saturate(a.Busy, n)
+	case kindFilePrefix + "list":
+		f := d.file(name)
+		f.Listed = saturate(f.Listed, n)
+	case kindFilePrefix + "search":
+		f := d.file(name)
+		f.Searched = saturate(f.Searched, n)
+	case kindFilePrefix + "read":
+		f := d.file(name)
+		f.Read = saturate(f.Read, n)
+	case kindFilePrefix + "send":
+		f := d.file(name)
+		f.Sent = saturate(f.Sent, n)
+	}
 }
 
 func readMembers(ctx context.Context, tx *sql.Tx, workspace int64) (map[int64]*Member, error) {
@@ -283,7 +316,7 @@ func readMembers(ctx context.Context, tx *sql.Tx, workspace int64) (map[int64]*M
 	return members, rows.Err()
 }
 
-func readRoutines(ctx context.Context, tx *sql.Tx, members map[int64]*Member, workspace int64) error {
+func readRoutines(ctx context.Context, tx *sql.Tx, members map[int64]*Member, total *RoutineState, workspace int64) error {
 	rows, err := tx.QueryContext(ctx, `SELECT owner_id, paused_at IS NOT NULL, paused_reason, count(*) FROM routines
 		WHERE workspace_id = ? GROUP BY owner_id, paused_at IS NOT NULL, paused_reason`, workspace)
 	if err != nil {
@@ -297,28 +330,31 @@ func readRoutines(ctx context.Context, tx *sql.Tx, members map[int64]*Member, wo
 		if err := rows.Scan(&owner, &paused, &reason, &n); err != nil {
 			return err
 		}
-		m := members[owner]
-		if m == nil {
-			continue
-		}
-		if !paused {
-			m.Routines.Active += n
-			continue
-		}
-		m.Routines.Paused += n
-		switch reason {
-		case "calls":
-			m.Routines.PausedByCalls += n
-		case "failures":
-			m.Routines.PausedByFailures += n
-		case "admin":
-			m.Routines.PausedByAdmin += n
+		total.add(paused, reason, n)
+		if m := members[owner]; m != nil {
+			m.Routines.add(paused, reason, n)
 		}
 	}
 	return rows.Err()
 }
 
-func readPending(ctx context.Context, tx *sql.Tx, members map[int64]*Member, workspace, now int64) error {
+func (r *RoutineState) add(paused bool, reason string, n int64) {
+	if !paused {
+		r.Active += n
+		return
+	}
+	r.Paused += n
+	switch reason {
+	case "calls":
+		r.PausedByCalls += n
+	case "failures":
+		r.PausedByFailures += n
+	case "admin":
+		r.PausedByAdmin += n
+	}
+}
+
+func readPending(ctx context.Context, tx *sql.Tx, members map[int64]*Member, total *Totals, workspace, now int64) error {
 	rows, err := tx.QueryContext(ctx, `SELECT user_id, count(*) FROM agent_tool_approvals
 		WHERE workspace_id = ? AND state = 'pending' AND expires_at > ? GROUP BY user_id`, workspace, now)
 	if err != nil {
@@ -330,6 +366,7 @@ func readPending(ctx context.Context, tx *sql.Tx, members map[int64]*Member, wor
 		if err := rows.Scan(&user, &n); err != nil {
 			return err
 		}
+		total.PendingApprovals += n
 		if m := members[user]; m != nil {
 			m.PendingApprovals = n
 		}
@@ -338,7 +375,7 @@ func readPending(ctx context.Context, tx *sql.Tx, members map[int64]*Member, wor
 }
 
 func assemble(b *builder, members map[int64]*Member, from, to string) Report {
-	report := Report{From: from, To: to, DenialsRecorded: true, Members: []Member{}, Workspace: WorkspaceBucket{Days: []Day{}}}
+	report := Report{From: from, To: to, DenialsRecorded: true, Members: []Member{}, Workspace: WorkspaceBucket{Days: []Day{}}, Totals: Totals{Days: []Day{}}}
 	keys := make([]dayKey, 0, len(b.days))
 	for k := range b.days {
 		keys = append(keys, k)
@@ -346,6 +383,10 @@ func assemble(b *builder, members map[int64]*Member, from, to string) Report {
 	slices.SortFunc(keys, func(x, y dayKey) int { return strings.Compare(x.day, y.day) })
 	for _, k := range keys {
 		d := b.days[k].finish()
+		if k.user == everyone {
+			report.Totals.Days = append(report.Totals.Days, d)
+			continue
+		}
 		if k.user == 0 {
 			report.Workspace.Days = append(report.Workspace.Days, d)
 			continue
@@ -373,12 +414,14 @@ func (d *dayBuild) finish() Day {
 		out.Engines = append(out.Engines, e)
 	}
 	slices.Sort(out.Engines)
-	if out.Tools == nil {
-		out.Tools = []ToolCount{}
+	out.Tools = make([]ToolCount, 0, len(d.tools))
+	for name, n := range d.tools {
+		out.Tools = append(out.Tools, ToolCount{Tool: name, Calls: n})
 	}
 	slices.SortFunc(out.Tools, func(x, y ToolCount) int { return strings.Compare(x.Tool, y.Tool) })
-	if out.Denials == nil {
-		out.Denials = []DenialCount{}
+	out.Denials = make([]DenialCount, 0, len(d.denials))
+	for name, n := range d.denials {
+		out.Denials = append(out.Denials, DenialCount{Rule: name, Count: n})
 	}
 	slices.SortFunc(out.Denials, func(x, y DenialCount) int { return strings.Compare(x.Rule, y.Rule) })
 	out.Approvals = make([]ApprovalCount, 0, len(d.approvals))

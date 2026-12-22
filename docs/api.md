@@ -9816,8 +9816,12 @@ An MCP client's `tools/list` leaves out the tools of a denied class.
 
 What each member's agents did in a workspace, per day, for its admins: counts and names only, never a conversation's
 title, prompt or reply, a tool's arguments, a conversation's id or a secret. Members are listed by id and display
-name: this is a decision of the product, which tells members that their admins see it (the install guide's privacy
-section). The route is for the workspace's admins with a browser session (not an access token): `403 admin_only`
+name only while the workspace's by-name switch is on ([below](#get-apiworkspacesworkspaceagent-activitysettings)),
+which is off for every workspace until an admin turns it on; while it is off the reply names nobody and holds the
+workspace's totals only. The switch covers this view only. Billing figures per person stay visible to admins whatever it says, since
+spending caps are per person: the [cost estimate](#get-apiworkspacesworkspaceusage-pricesestimate) gives each
+person's estimated cost and priced and unpriced turns, and the [budgets](#get-apiworkspacesworkspacebudgets) list
+gives each person's cap and month's spend. The routes are for the workspace's admins with a browser session (not an access token): `403 admin_only`
 for a member, `403 token_refused` for an access token, `404 workspace_not_found` for someone outside the workspace.
 Replies are never cached. Opening the view is recorded in the [audit](audit.md) log, so it is a `POST`: a `GET` writes
 nothing.
@@ -9840,6 +9844,7 @@ isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` 
   "from": "2026-12-01",
   "to": "2026-12-18",
   "denials_recorded": true,
+  "by_name": true,
   "members": [
     {
       "id": 7,
@@ -9863,11 +9868,20 @@ isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` 
       "pending_approvals": 1
     }
   ],
-  "workspace": {"days": [{"day": "2026-12-17", "turns": 0, "input_tokens": 500, "output_tokens": 0, "cache_read_tokens": null, "cache_write_tokens": null, "engines": ["openai-compatible:workspace"], "tools": [], "denials": [], "approvals": [], "cloud_files": []}]}
+  "workspace": {"days": [{"day": "2026-12-17", "turns": 0, "input_tokens": 500, "output_tokens": 0, "cache_read_tokens": null, "cache_write_tokens": null, "engines": ["openai-compatible:workspace"], "tools": [], "denials": [], "approvals": [], "cloud_files": []}]},
+  "totals": {"routines": {"active": 2, "paused": 1, "paused_by_calls": 0, "paused_by_failures": 1, "paused_by_admin": 0}, "pending_approvals": 1, "days": [{"day": "2026-12-17", "turns": 3, "input_tokens": 1700, "output_tokens": 340, "cache_read_tokens": null, "cache_write_tokens": null, "engines": ["claude:personal", "openai-compatible:workspace"], "tools": [{"tool": "read_doc", "calls": 12}, {"tool": "write_doc", "calls": 2}], "denials": [{"rule": "tool_class_denied", "count": 1}], "approvals": [{"class": "write", "asked": 3, "allowed": 2, "denied": 0, "expired": 0, "unavailable": 1, "busy": 0}], "cloud_files": [{"source": "google_drive", "listed": 2, "searched": 1, "read": 4, "sent": 1}]}]}
 }
 ```
 
-- **Every current member is listed**, ordered by name, with `days` empty when nothing was recorded in the range. A
+- **`by_name`** is the workspace's switch when the figures were read. While it is `false`, **`members` is always
+  empty**: no member's id, name, days, routines, approvals, cloud file counts or questions waiting are in the reply, and `totals` and
+  `workspace` are the only figures.
+- **`totals`** is always there: per day, the sums of every row of this workspace in the range (current members,
+  people who left and the `workspace` bucket), with the same fields as a member's day, the approvals summed per kind
+  of tool; `routines` and `pending_approvals` are the workspace's whole counts now. In a workspace with one person
+  the totals are that person's figures: the switch decides whether the reply names people, not whether a figure can
+  be traced to one.
+- **Every current member is listed** while `by_name` is `true`, ordered by name, with `days` empty when nothing was recorded in the range. A
   member who left the workspace is not listed. A day appears only when something was recorded on it, oldest first.
 - **Tokens are `null` when no figure was reported**, never `0`; a day sums the figures that were reported (a `null`
   one adds nothing), so `null` means none of that day's rows had it. `turns` counts the turns of every kind of
@@ -9900,12 +9914,29 @@ isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` 
   agent's tools or MCP alike ([integrations.md](integrations.md#what-admins-see-of-cloud-file-use)). `source` is
   `google_drive` or `microsoft_files`, never an integration's name, a file, a folder, a reference or a query; only a
   call that succeeded is counted, a source with no count that day is left out, and these are counters with no audit
-  event.
+  event. Per person only while the view by name is on; summed per source into `totals` always.
 - **`routines`** is the member's routines as they are now, not by day: `paused` is every paused one and the
   `paused_by_…` counts say why (a routine the owner paused is in `paused` only).
 - **`workspace`** holds usage that belongs to no person, such as the search index's embeddings job: the workspace's
   own spend, never added to a member.
 - Only this workspace's rows are read. A member's usage in another workspace is not in it.
+
+### `GET /api/workspaces/{workspace}/agent-activity/settings`
+
+The workspace's by-name switch: `{"by_name": false}`. It is off for every workspace, those that existed before the
+switch (migration 0368) and new ones, until an admin turns it on. A workspace admin's browser session only, like the
+view; the read writes nothing.
+
+### `PUT /api/workspaces/{workspace}/agent-activity/settings`
+
+Body: `{"by_name": true, "members_told": true}` or `{"by_name": false}`. Turning it on needs `members_told: true`,
+the admin's confirmation that the workspace's members were told their admins see their agent activity by name;
+without it the request is `400` `agent_activity_members_not_told` and nothing changes. `by_name` must be `true` or
+`false`: a body without it, or with `null`, is `400` `agent_activity_by_name_missing` and changes nothing. Any other field is
+`400 invalid_json`. The admin role is read again in the change's transaction, and a change records one
+`agent_activity_by_name_changed` event in it, with `by_name` and, when turned on, `members_told` as its only details
+(never a figure or a member); a request that changes nothing, or is refused, records none. Each workspace has its
+own switch. Reply: the switch as it is now, `{"by_name": true}`.
 
 ## Setup checklist
 

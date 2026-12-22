@@ -108,8 +108,14 @@ export type AgentActivity = {
   from: string
   to: string
   denials_recorded: boolean
+  by_name: boolean
   members: AgentactivityMember[]
   workspace: AgentactivityWorkspaceBucket
+  totals: AgentactivityTotals
+}
+
+export type AgentActivitySettings = {
+  by_name: boolean
 }
 
 export type AgentPolicy = {
@@ -231,6 +237,12 @@ export type AgentactivityRoutineState = {
 export type AgentactivityToolCount = {
   tool: string
   calls: number
+}
+
+export type AgentactivityTotals = {
+  routines: AgentactivityRoutineState
+  pending_approvals: number
+  days: AgentactivityDay[]
 }
 
 export type AgentactivityWorkspaceBucket = {

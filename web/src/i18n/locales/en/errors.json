@@ -137,6 +137,8 @@
     "routine_running": "This routine is still running. Wait for it to finish.",
     "routine_call_limit": "This routine used all its agent calls for the last 24 hours. Try again later.",
     "agent_activity_range": "Choose a start day that is not after the end day, covering at most {max} days and none before the last {retention} days.",
+    "agent_activity_members_not_told": "Confirm that you told this workspace’s members before showing their agent activity by name.",
+    "agent_activity_by_name_missing": "Say whether members are shown by name: on or off.",
     "agent_policy_changed": "Someone changed the agent policy since you opened it: review the current policy and try again.",
     "adoption_settings_changed": "Someone changed the adoption settings since you opened them: review the current values and try again.",
     "adoption_range": "Choose days with the first not after the last, covering at most {max} days and none older than the last {retention}.",

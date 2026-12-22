@@ -720,7 +720,9 @@ const (
 
 	CodeAgentPolicyModelDenied Code = "agent_policy_model_denied"
 
-	CodeAgentActivityRange Code = "agent_activity_range"
+	CodeAgentActivityRange          Code = "agent_activity_range"
+	CodeAgentActivityMembersNotTold Code = "agent_activity_members_not_told"
+	CodeAgentActivityByNameMissing  Code = "agent_activity_by_name_missing"
 
 	CodeBudgetExceeded      Code = "budget_exceeded"
 	CodeRoutineBudgetHit    Code = "routine_budget_exceeded"

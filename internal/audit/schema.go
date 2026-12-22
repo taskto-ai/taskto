@@ -363,9 +363,10 @@ var schemas = map[string]map[string]kind{
 		"denied_classes": someOf("read", "write", "destructive", "external", "browser", "computer"), "allowed_models": number, "denied_spaces": number,
 		"deny_personal_providers": boolean, "deny_personal_cli_logins": boolean, "allow_all": oneOf("owner_may", "never"),
 	},
-	AgentPolicyGroupChanged: {"models": number, "cleared": boolean},
-	AgentActivityViewed:     {"days": number},
-	OffboardingReportViewed: {},
+	AgentPolicyGroupChanged:    {"models": number, "cleared": boolean},
+	AgentActivityViewed:        {"days": number},
+	AgentActivityByNameChanged: {"by_name": boolean, "members_told": boolean},
+	OffboardingReportViewed:    {},
 	AgentToolApprovalAnswered: {
 		"class":    oneOf("write", "destructive", "external", "browser", "computer"),
 		"tool":     matching("tool name", toolNameRe, 64),

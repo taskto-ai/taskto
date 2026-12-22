@@ -1,8 +1,23 @@
 {
   "settings": {
     "agentActivity": {
-      "help": "Contagens do que os agentes de cada membro fizeram. Nunca títulos, instruções, respostas ou argumentos.",
+      "help": "Contagens do que os agentes deste espaço de trabalho fizeram, por membro só quando a visão por nome está ativada. Nunca títulos, instruções, respostas ou argumentos.",
       "refresh": "Atualizar",
+      "byName": {
+        "title": "Membros por nome",
+        "on": "Esta página mostra a atividade de cada membro por nome.",
+        "off": "Esta página mostra só os totais do espaço de trabalho. Nenhum membro é nomeado até que uma pessoa administradora ative a visão por nome.",
+        "turnOn": "Mostrar membros por nome",
+        "turnOff": "Mostrar só os totais",
+        "confirmTitle": "Mostrar a atividade dos agentes de cada membro por nome?",
+        "confirmBody": "Quem administra este espaço de trabalho verá, para cada membro por nome, as respostas, os tokens, as chamadas de ferramentas, as chamadas recusadas, as aprovações e as rotinas dos agentes dele. Avise os membros antes de ativar.",
+        "told": "Avisei os membros deste espaço de trabalho de que quem administra vê a atividade dos agentes deles por nome.",
+        "confirm": "Ativar"
+      },
+      "totals": {
+        "title": "Totais do espaço de trabalho",
+        "everyone": "Todos"
+      },
       "unknown": "Não medido",
       "range": {
         "label": "Período",
@@ -41,7 +56,7 @@
       },
       "approvals": {
         "title": "Aprovações",
-        "help": "Quantas vezes um agente perguntou ao dono antes de usar um tipo de ferramenta, por membro e tipo. Nunca qual ferramenta, o que ela recebeu nem de qual conversa.",
+        "help": "Quantas vezes um agente perguntou ao dono antes de usar um tipo de ferramenta, por tipo, e por membro quando a visão por nome está ativada. Nunca qual ferramenta, o que ela recebeu nem de qual conversa.",
         "none": "Nenhum agente pediu aprovação neste período.",
         "class": "Tipo de ferramenta",
         "asked": "Perguntadas",
@@ -62,7 +77,7 @@
       },
       "cloudFiles": {
         "title": "Arquivos na nuvem",
-        "help": "Quantas vezes cada membro listou uma pasta, buscou, leu um arquivo ou enviou um para um chat numa fonte de arquivos na nuvem conectada, por fonte, no painel de arquivos ou por um agente. Nunca quais arquivos, pastas ou palavras.",
+        "help": "Quantas vezes os membros deste espaço de trabalho, juntos e por membro quando a visão por nome está ativada, listaram uma pasta, buscaram, leram um arquivo ou enviaram um para um chat numa fonte de arquivos na nuvem conectada, por fonte, no painel de arquivos ou por um agente. Nunca quais arquivos, pastas ou palavras.",
         "none": "Ninguém usou uma fonte de arquivos na nuvem neste período.",
         "source": "Fonte",
         "listed": "Pastas listadas",

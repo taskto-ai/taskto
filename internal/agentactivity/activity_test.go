@@ -54,6 +54,7 @@ func newWorld(t *testing.T) *world {
 	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.ws, w.bob)
 	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'member')`, w.ws, w.cy)
 	w.exec(`INSERT INTO memberships (workspace_id, user_id, role) VALUES (?, ?, 'admin')`, w.other, w.bob)
+	w.exec(`UPDATE workspaces SET agent_activity_by_name = 1`)
 	return w
 }
 
@@ -439,8 +440,8 @@ func TestTheDateRangeIsBounded(t *testing.T) {
 
 func TestTheReplyHoldsOnlyMetadataFields(t *testing.T) {
 	allowed := []string{
-		"Report.From", "Report.To", "Report.DenialsRecorded", "Report.Members", "Report.Workspace",
-		"WorkspaceBucket.Days",
+		"Report.From", "Report.To", "Report.DenialsRecorded", "Report.ByName", "Report.Members", "Report.Workspace", "Report.Totals",
+		"WorkspaceBucket.Days", "Totals.Routines", "Totals.PendingApprovals", "Totals.Days",
 		"Member.ID", "Member.Name", "Member.Routines", "Member.PendingApprovals", "Member.Days",
 		"ApprovalCount.Class", "ApprovalCount.Asked", "ApprovalCount.Allowed", "ApprovalCount.Denied", "ApprovalCount.Expired", "ApprovalCount.Unavailable", "ApprovalCount.Busy",
 		"RoutineState.Active", "RoutineState.Paused", "RoutineState.PausedByCalls", "RoutineState.PausedByFailures", "RoutineState.PausedByAdmin",

@@ -1,8 +1,23 @@
 {
   "settings": {
     "agentActivity": {
-      "help": "Counts of what each member’s agents did. Never titles, prompts, replies or tool arguments.",
+      "help": "Counts of what this workspace’s agents did, by member only when the view by name is on. Never titles, prompts, replies or tool arguments.",
       "refresh": "Refresh",
+      "byName": {
+        "title": "Members by name",
+        "on": "This page shows each member’s activity by name.",
+        "off": "This page shows the workspace’s totals only. No member is named until an admin turns on the view by name.",
+        "turnOn": "Show members by name",
+        "turnOff": "Show totals only",
+        "confirmTitle": "Show each member’s agent activity by name?",
+        "confirmBody": "Admins of this workspace will see, for each member by name, the replies, tokens, tool calls, refused calls, approvals and routines of their agents. Tell your members before you turn this on.",
+        "told": "I have told this workspace’s members that admins see their agent activity by name.",
+        "confirm": "Turn on"
+      },
+      "totals": {
+        "title": "Workspace totals",
+        "everyone": "Everyone"
+      },
       "unknown": "Not measured",
       "range": {
         "label": "Period",
@@ -40,7 +55,7 @@
       },
       "approvals": {
         "title": "Approvals",
-        "help": "How often an agent asked its owner before a kind of tool, by member and kind. Never which tool, what it was given or which conversation.",
+        "help": "How often an agent asked its owner before a kind of tool, by kind, and by member when the view by name is on. Never which tool, what it was given or which conversation.",
         "none": "No agent asked for approval in this period.",
         "class": "Kind of tool",
         "asked": "Asked",
@@ -61,7 +76,7 @@
       },
       "cloudFiles": {
         "title": "Cloud files",
-        "help": "How many times each member listed a folder, searched, read a file or sent one to a chat in a connected cloud file source, by source, in the files pane or through an agent. Never which files, folders or words.",
+        "help": "How many times this workspace’s members, together and by member when the view by name is on, listed a folder, searched, read a file or sent one to a chat in a connected cloud file source, by source, in the files pane or through an agent. Never which files, folders or words.",
         "none": "Nobody used a cloud file source in this period.",
         "source": "Source",
         "listed": "Folders listed",
