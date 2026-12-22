@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { setFocusedPlace, usePath } from '../router'
@@ -9,8 +9,6 @@ import { DeskInSidebar as Desk } from '../test/deskSlot'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts } from '../ui/Toast'
 import { openTabHandler } from './open'
-
-configure({ asyncUtilTimeout: 5000 })
 
 vi.mock('../shell/SectionPage', () => ({
   Loading: () => null,

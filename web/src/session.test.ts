@@ -1,3 +1,4 @@
+import { waitFor } from '@testing-library/react'
 // @vitest-environment jsdom
 
 import { afterEach, expect, test, vi } from 'vitest'
@@ -59,7 +60,7 @@ test('a 401 for a request held across a fresh login of the same account does not
   rememberLogin(7, 'first', 1)
   beginSession(7)
   const slow = api('/api/workspaces/1/desks/main').catch(() => {})
-  await vi.waitFor(() => expect(started).toBe(true))
+  await waitFor(() => expect(started).toBe(true))
   rememberLogin(7, 'second', 2)
   const lost = vi.fn()
   window.addEventListener(SESSION_LOST, lost)
@@ -82,7 +83,7 @@ test("a 401 to a request of the session before doesn't end the next person's", a
   })
   beginSession(7)
   const slow = api('/api/x', { method: 'POST', body: {} }).catch(() => {})
-  await vi.waitFor(() => expect(answer).not.toBeNull())
+  await waitFor(() => expect(answer).not.toBeNull())
   endSession()
   beginSession(8)
   const lost = vi.fn()
@@ -118,7 +119,7 @@ test("a refusal as another account's, answered after the same account signed in 
   })
   beginSession(1)
   const old = api('/api/x', { method: 'POST', body: {} }).catch(() => {})
-  await vi.waitFor(() => expect(answer).not.toBeNull())
+  await waitFor(() => expect(answer).not.toBeNull())
   endSession()
   beginSession(1)
   const changed = vi.fn()

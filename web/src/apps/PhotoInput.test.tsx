@@ -162,15 +162,15 @@ test('an upload that fails is resumed from the server, not started again', async
   render(<Field onValue={added} />)
   fireEvent.change(library(), { target: { files: [picture('cat.png', 8)] } })
 
-  const retry = await screen.findByRole('button', { name: 'Retry uploading cat.png' }, { timeout: 8000 })
+  const retry = await screen.findByRole('button', { name: 'Retry uploading cat.png' })
   expect(screen.getByRole('alert').textContent).toContain('Couldn’t upload cat.png')
   expect(added).not.toHaveBeenCalled()
   fireEvent.click(retry)
-  await waitFor(() => expect(added).toHaveBeenCalledWith([id]), { timeout: 8000 })
+  await waitFor(() => expect(added).toHaveBeenCalledWith([id]))
   expect(creates).toBe(1)
   expect(calls.filter((c) => c.method === 'PUT' && c.path.endsWith('offset=0'))).toHaveLength(1)
   expect(screen.queryByRole('alert')).toBeNull()
-}, 20000)
+})
 
 test('an upload refused for want of storage is not retried, and says so', async () => {
   let puts = 0
@@ -188,7 +188,7 @@ test('an upload refused for want of storage is not retried, and says so', async 
   expect(alert.textContent).toContain('Your personal space has used its storage (10 MiB)')
   expect(puts).toBe(1)
   expect(added).not.toHaveBeenCalled()
-}, 20000)
+})
 
 test('a chunk the server already has is not sent again: the client goes on from the server’s offset', async () => {
   const offsets: string[] = []

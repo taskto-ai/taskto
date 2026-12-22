@@ -1,6 +1,7 @@
 package cliworker
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -193,7 +194,7 @@ func mergeEnv(base, extra []string) []string {
 	return append(out, extra...)
 }
 
-func prepare(cli CLI, slot Slot, dirs Dirs, o Overrides, sandbox string, proxy *Proxy, tools *Tools, approve []string) error {
+func prepare(cli CLI, slot Slot, dirs Dirs, o Overrides, sandbox string, proxy *Proxy, tools *Tools, keepTools bool, approve []string) error {
 	if cli == openCode || cli == Antigravity {
 		return nil
 	}
@@ -203,14 +204,38 @@ func prepare(cli CLI, slot Slot, dirs Dirs, o Overrides, sandbox string, proxy *
 		return err
 	}
 	for _, f := range files {
+		if keepTools && sameButForTools(cli, config, f) {
+			continue
+		}
 		if err := writeFileAtomic(filepath.Join(config, f.name), f.data); err != nil {
 			return err
 		}
 	}
-	if cli == Claude {
+	if cli == Claude && !keepTools {
 		return writeClaudeTools(config, tools)
 	}
 	return nil
+}
+
+func sameButForTools(cli CLI, config string, want configFile) bool {
+	root, err := os.OpenRoot(config)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	have, err := root.ReadFile(want.name)
+	if err != nil {
+		return false
+	}
+	rest, ok := bytes.CutPrefix(have, want.data)
+	return ok && (len(rest) == 0 || cli != Claude && ourTools(cli, string(rest)))
+}
+
+func ourTools(cli CLI, text string) bool {
+	_, after, _ := strings.Cut(text, "\nurl = ")
+	quoted, _, _ := strings.Cut(after, "\n")
+	var url string
+	return json.Unmarshal([]byte(quoted), &url) == nil && text == toolsTOML(cli, &Tools{URL: url})+"\n"
 }
 
 type configFile struct {

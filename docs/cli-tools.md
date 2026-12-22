@@ -128,6 +128,11 @@ settings name the variable, not its value:
 - **`--strict-mcp-config`** is passed on every Claude Code turn, with tools or without: only the
   servers in our file count, never one from the user's settings or a `.mcp.json` a command wrote
   in the working directory. A turn without tools gets no file, and an old one is removed.
+- **A sign-in or a check of the login leaves the tools in place.** The settings are one set of
+  files per account, and either can run while a turn of the same account starts, so neither
+  removes the tools the turn is about to read: Claude Code's file is left alone, and Codex's and
+  Grok Build's `config.toml` is kept when it is exactly what the worker writes, with its tools
+  section or without. Anything else is replaced, and a turn always writes all of it.
 - **Grok Build** reads the settings: with them, the pinned version's (1.0.89) `grok mcp doctor`,
   in a Linux container, expands the header, connects with the token and lists the tools. In a
   turn it names an MCP tool `taskto__<tool>` and may call it through its `use_tool` meta-tool.

@@ -429,7 +429,7 @@ test('while an update runs the page says so, and the failed reads of its restart
       },
     ),
   }
-}, 15000)
+})
 
 test('the first status read after Update now may take longer than the polling interval', async () => {
   let reads = 0

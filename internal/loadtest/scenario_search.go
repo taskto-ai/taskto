@@ -38,6 +38,9 @@ const (
 	searchPendingPolls    = 40
 	searchPendingEvery    = 250 * time.Millisecond
 	searchErrorPercent    = 1
+	searchJudgedQueries   = 300
+	searchJudgedLimit     = 2 * time.Minute
+	searchJudgedEvery     = 5 * time.Millisecond
 )
 
 var (
@@ -503,8 +506,8 @@ func (s *searchRun) writer(ctx context.Context) []Op {
 	return ops
 }
 
-func (s *searchRun) level(ctx context.Context, clients int, during func(context.Context, context.Context)) LevelResult {
-	levelCtx, cancel := context.WithTimeout(ctx, s.env.Duration)
+func (s *searchRun) level(ctx context.Context, clients int, during func(context.Context)) LevelResult {
+	levelCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var (
 		mu  sync.Mutex
@@ -517,11 +520,12 @@ func (s *searchRun) level(ctx context.Context, clients int, during func(context.
 		mu.Unlock()
 	}
 	start := time.Now()
-	wg.Add(1)
+	wg.Add(2)
+	go func() { defer wg.Done(); defer cancel(); s.awaitLevelEnd(ctx, during != nil) }()
 	go func() { defer wg.Done(); collect(s.writer(levelCtx)) }()
 	if during != nil {
 		wg.Add(1)
-		go func() { defer wg.Done(); during(ctx, levelCtx) }()
+		go func() { defer wg.Done(); during(ctx) }()
 	}
 	for i := range clients {
 		wg.Add(1)
@@ -540,9 +544,24 @@ func (s *searchRun) level(ctx context.Context, clients int, during func(context.
 	return res
 }
 
-func (s *searchRun) removeMidRun(ctx, levelCtx context.Context) {
+func (s *searchRun) awaitLevelEnd(ctx context.Context, judged bool) {
+	enough := s.tally.queries.Load() + searchJudgedQueries
+	limit := time.Now().Add(s.env.Duration + searchJudgedLimit)
+	for wait := s.env.Duration; ; wait = searchJudgedEvery {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		if !judged || s.tally.queries.Load() >= enough || time.Now().After(limit) {
+			return
+		}
+	}
+}
+
+func (s *searchRun) removeMidRun(ctx context.Context) {
 	select {
-	case <-levelCtx.Done():
+	case <-ctx.Done():
 		return
 	case <-time.After(s.env.Duration / 2):
 	}
@@ -686,7 +705,7 @@ func RunSearch(ctx context.Context, admin *Client, workspace int64, cfg SearchCo
 			if ctx.Err() != nil {
 				return out
 			}
-			var during func(context.Context, context.Context)
+			var during func(context.Context)
 			if last && j == len(searchLevels)-1 {
 				during = s.removeMidRun
 			}

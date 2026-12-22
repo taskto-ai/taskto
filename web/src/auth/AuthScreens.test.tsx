@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { setPreferences } from '../i18n'
 import { NoWorkspace } from '../shell/NoWorkspace'
@@ -20,7 +20,7 @@ afterEach(async () => {
 
 async function fieldError(label: string) {
   const field = screen.getByLabelText(label)
-  await vi.waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'))
+  await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'))
   const ids = (field.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
   return ids.map((id) => document.getElementById(id)?.textContent ?? '').join(' ')
 }
@@ -60,7 +60,7 @@ test('a button starts the sign-in with the page to come back to, then goes to th
   const assign = stubAssign()
   render(<LoginScreen onDone={() => {}} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }))
-  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.example.com/authorize?state=fake'))
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('https://accounts.example.com/authorize?state=fake'))
   expect(calls.find((c) => c.method === 'POST')).toMatchObject({
     path: '/api/sso/google/start',
     body: { next: '/w/1/boards#card-4' },
@@ -149,7 +149,7 @@ test('an invite offers the providers and comes back to the invite', async () => 
   await screen.findByRole('button', { name: 'Continue with Google' })
   screen.getByLabelText('Your name')
   fireEvent.click(screen.getByRole('button', { name: 'Continue with Authentik' }))
-  await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('https://auth.example.com/authorize?state=fake'))
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('https://auth.example.com/authorize?state=fake'))
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ next: '/invite#fake-invite-token' })
 })
 
@@ -251,7 +251,7 @@ test('a login that asks for a code is not logged in until the code is given', as
 
   fireEvent.change(code, { target: { value: '123456' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
   expect(calls.filter((c) => c.path === '/api/login/two-factor').map((c) => c.body)).toEqual([
     { challenge: 'fake-challenge', code: '000000' },
     { challenge: 'fake-challenge', code: '123456' },
@@ -288,7 +288,7 @@ test('a login without two-factor logs in as before', async () => {
   render(<LoginScreen onDone={onDone} />)
   await screen.findByLabelText('Password')
   fillLogin()
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
 })
 
 const challenged = { two_factor_required: true, challenge: 'fake-challenge', expires_at: 'x' }
@@ -321,7 +321,7 @@ test('a reset link for an account with two-factor sign-in asks for a code and is
   expect(onDone).not.toHaveBeenCalled()
   fireEvent.change(screen.getByLabelText(codeLabel), { target: { value: '123456' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
   expect(calls.filter((c) => c.path === '/api/login/two-factor').map((c) => c.body)).toEqual([
     { challenge: 'fake-challenge', code: '000000' },
     { challenge: 'fake-challenge', code: '123456' },
@@ -350,10 +350,10 @@ test('invitation sign-in clears the password while acceptance is pending', async
   fireEvent.click(await screen.findByRole('button', { name: 'Already have an account? Sign in' }))
   const password = screen.getByLabelText<HTMLInputElement>('Password')
   fillInviteLogin()
-  await vi.waitFor(() => expect(password.value).toBe(''))
+  await waitFor(() => expect(password.value).toBe(''))
   expect(onDone).not.toHaveBeenCalled()
   answer({ body: joined })
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
 })
 
 test('an invite taken with an account that has two-factor sign-in asks for the code, then accepts', async () => {
@@ -380,7 +380,7 @@ test('an invite taken with an account that has two-factor sign-in asks for the c
 
   fireEvent.change(screen.getByLabelText(codeLabel), { target: { value: '123456' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
   expect(calls.filter((c) => c.path === '/api/invites/accept').at(-1)?.body).toEqual({ token: 'fake-invite-token' })
 })
 
@@ -409,7 +409,7 @@ test('an invite whose acceptance fails after the code retries the acceptance onl
   await screen.findByRole('alert')
   expect(onDone).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Join the workspace' }))
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
   expect(calls.filter((c) => c.path === '/api/login/two-factor')).toHaveLength(1)
 })
 
@@ -595,7 +595,7 @@ test('a signed-in person is never told a deletion notice nobody saw', async () =
   fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Owner' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create the account' }))
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalled())
+  await waitFor(() => expect(onDone).toHaveBeenCalled())
   expect(peekDeletion()).toBeNull()
 })
 
@@ -638,11 +638,11 @@ test('the button shows it is working while the login is sent, and a second press
   await screen.findByLabelText('Password')
   fillLogin()
   const button = screen.getByRole('button', { name: /^Sign in/ })
-  await vi.waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'))
+  await waitFor(() => expect(button.getAttribute('aria-busy')).toBe('true'))
   fireEvent.click(button)
   expect(calls.filter((c) => c.path === '/api/login')).toHaveLength(1)
   answer({ body: owner })
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
 })
 
 test('a wrong code is said under the code field, which is marked invalid', async () => {
@@ -705,7 +705,7 @@ test('setup: where the token is found is the fieldâ€™s help, with the log lineâ€
 
   fireEvent.change(token, { target: { value: ' right-token ' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create account and workspace' }))
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith(owner))
   expect(calls.at(-1)?.body).toMatchObject({ setup_token: 'right-token', workspace_name: 'My workspace' })
 })
 
@@ -783,7 +783,7 @@ test('an invite for someone signed in names the account, joins with one button, 
   fireEvent.click(screen.getByRole('button', { name: 'Sign out, to use another account' }))
   expect(onLogout).toHaveBeenCalledOnce()
   fireEvent.click(screen.getByRole('button', { name: 'Join the workspace' }))
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
+  await waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ token: 'fake-invite-token' })
 })
 
@@ -868,11 +868,11 @@ test('after a failed submit the focus goes to the field the error is about, or e
   await screen.findByLabelText('Password')
   fillLogin()
   const alert = await screen.findByRole('alert')
-  await vi.waitFor(() => expect(alert.closest('[tabindex="-1"]')).toBe(document.activeElement))
+  await waitFor(() => expect(alert.closest('[tabindex="-1"]')).toBe(document.activeElement))
 
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Password')))
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Password')))
 })
 
 test('a challenge that ran out is said for the form, which takes the focus: the code field is off', async () => {
@@ -889,7 +889,7 @@ test('a challenge that ran out is said for the form, which takes the focus: the 
   const alert = await screen.findByRole('alert')
   const code = screen.getByLabelText(codeLabel)
   expect(code.getAttribute('aria-invalid')).toBeNull()
-  await vi.waitFor(() => expect(alert.closest('[tabindex="-1"]')).toBe(document.activeElement))
+  await waitFor(() => expect(alert.closest('[tabindex="-1"]')).toBe(document.activeElement))
 })
 
 test('an error about a field goes once that field is edited, and stays while another one is', async () => {
@@ -927,9 +927,9 @@ test('a login submitted twice while the first is on its way sends one request', 
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.submit(formOf('Password'))
   fireEvent.submit(formOf('Password'))
-  await vi.waitFor(() => expect(calls.filter((c) => c.path === '/api/login')).toHaveLength(1))
+  await waitFor(() => expect(calls.filter((c) => c.path === '/api/login')).toHaveLength(1))
   answer({ body: owner })
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce())
+  await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
   expect(calls.filter((c) => c.path === '/api/login')).toHaveLength(1)
 })
 
@@ -943,11 +943,11 @@ test('setup submitted twice while the first is on its way sends one request, and
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.submit(formOf('Setup token'))
   fireEvent.submit(formOf('Setup token'))
-  await vi.waitFor(() => expect(calls.filter((c) => c.path === '/api/setup')).toHaveLength(1))
+  await waitFor(() => expect(calls.filter((c) => c.path === '/api/setup')).toHaveLength(1))
   answer({ status: 403, body: { error: 'wrong token', code: 'setup_token' } })
   await fieldError('Setup token')
   fireEvent.submit(formOf('Setup token'))
-  await vi.waitFor(() => expect(calls.filter((c) => c.path === '/api/setup')).toHaveLength(2))
+  await waitFor(() => expect(calls.filter((c) => c.path === '/api/setup')).toHaveLength(2))
 })
 
 test('a reset link asked for twice while the first is on its way is asked for once', async () => {
@@ -961,7 +961,7 @@ test('a reset link asked for twice while the first is on its way is asked for on
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ana@example.com' } })
   fireEvent.submit(formOf('Email'))
   fireEvent.submit(formOf('Email'))
-  await vi.waitFor(() => expect(calls.filter((c) => c.path === '/api/password-reset/request')).toHaveLength(1))
+  await waitFor(() => expect(calls.filter((c) => c.path === '/api/password-reset/request')).toHaveLength(1))
   answer({ status: 202, body: {} })
   await screen.findByText('Check your email')
   expect(calls.filter((c) => c.path === '/api/password-reset/request')).toHaveLength(1)
@@ -977,7 +977,7 @@ test('after a login answers, a submit while the app is still opening the account
   fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'owner@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
   fireEvent.submit(formOf('Password'))
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalledOnce())
+  await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
   fireEvent.submit(formOf('Password'))
   await new Promise((r) => setTimeout(r))
   expect(calls.filter((c) => c.path === '/api/login')).toHaveLength(1)
@@ -999,9 +999,9 @@ test('a single sign-on start pressed twice before the page draws it, on one prov
     google.click()
     authentik.click()
   })
-  await vi.waitFor(() => expect(calls.filter((c) => c.path.startsWith('/api/sso/'))).toHaveLength(1))
+  await waitFor(() => expect(calls.filter((c) => c.path.startsWith('/api/sso/'))).toHaveLength(1))
   answer({ body: { url: 'https://accounts.example.com/authorize?state=fake' } })
-  await vi.waitFor(() => expect(assign).toHaveBeenCalledOnce())
+  await waitFor(() => expect(assign).toHaveBeenCalledOnce())
   expect(calls.filter((c) => c.path.startsWith('/api/sso/'))).toHaveLength(1)
 })
 
@@ -1103,7 +1103,7 @@ for (const locale of [
       fireEvent.change(screen.getByLabelText(locale.password), { target: { value: 'fake-password-123' } })
       fireEvent.click(screen.getByRole('button', { name: locale.submit }))
       if (outcome === 'joined') {
-        await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
+        await waitFor(() => expect(onDone).toHaveBeenCalledWith(joined, owner))
       } else {
         expect((await screen.findByRole('alert')).textContent).toContain(locale[outcome])
         expect(onDone).not.toHaveBeenCalled()

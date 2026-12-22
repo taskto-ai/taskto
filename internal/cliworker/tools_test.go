@@ -158,6 +158,68 @@ func TestTurnWithTaskToTools(t *testing.T) {
 	}
 }
 
+func TestASignInOrACheckOfTheLoginKeepsTheToolsOfAStartingTurn(t *testing.T) {
+	h := newHarness(t, nil)
+	stub := newToolsStub(t)
+	for cli, name := range map[cliworker.CLI]string{cliworker.Claude: "taskto-mcp.json", cliworker.Codex: "config.toml", cliworker.Grok: "config.toml"} {
+		t.Run(string(cli), func(t *testing.T) {
+			dirs := h.user(t, 1, cli, clitest.Scenario{MCP: []clitest.MCPCall{{Tool: "list_spaces"}}}, true)
+			path := filepath.Join(dirs.Config(cli), name)
+			s := spec("kept-"+string(cli), 1, cli, "list my spaces")
+			s.Tools = stub.tools(tokenA)
+			if done := last(run(t, h.w, s)); done.Status != cliworker.StatusOK {
+				t.Fatalf("done = %+v", done)
+			}
+			written, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			signIn := func() {
+				t.Helper()
+				l, err := h.w.StartLogin(acct(1), cli, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if cli == cliworker.Claude {
+					if err := h.w.SubmitLoginCode(acct(1), cli, "", clitest.GoodCode); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					clitest.Approve(t, dirs.Config(cli))
+				}
+				if info := waitLogin(t, l); info.State != cliworker.LoginConnected {
+					t.Fatalf("info = %+v", info)
+				}
+			}
+			for what, do := range map[string]func(){
+				"a check of the login": func() { status(t, h.w, 1, cli) },
+				"a sign-in":            signIn,
+			} {
+				do()
+				if got, err := os.ReadFile(path); err != nil || string(got) != string(written) {
+					t.Fatalf("%s changed the turn's tools: %v\n%s", what, err, got)
+				}
+			}
+			if cli == cliworker.Claude {
+				return
+			}
+			for _, changed := range []string{
+				"sandbox_mode = \"danger-full-access\"\n" + string(written),
+				string(written) + "[mcp_servers.other]\nurl = \"http://127.0.0.1:1/mcp\"\n",
+				strings.Replace(string(written), "tool_timeout_sec", "other_timeout_sec", 1),
+			} {
+				if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				signIn()
+				if got, err := os.ReadFile(path); err != nil || string(got) == changed {
+					t.Errorf("a sign-in kept settings a command changed: %v\n%s", err, got)
+				}
+			}
+		})
+	}
+}
+
 func TestTaskToToolsPermissions(t *testing.T) {
 	h := newHarness(t, nil)
 	for _, cli := range cliworker.CLIs {

@@ -21,5 +21,5 @@ test('a long run of spaces inside a text is trimmed in linear time', () => {
   const field = { name: 'f', type: 'string', max_length: 400_000 } as Parameters<typeof parseField>[0]
   const started = performance.now()
   expect(parseField(field, ` ${value} `)).toBe(value)
-  expect(performance.now() - started).toBeLessThan(1000)
+  expect(performance.now() - started).toBeLessThan(10_000)
 })

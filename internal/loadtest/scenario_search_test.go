@@ -320,9 +320,22 @@ func TestSearchFailsTheRun(t *testing.T) {
 	}
 }
 
+func TestSearchIsJudgedOnEnoughQueriesHoweverShortItsLevel(t *testing.T) {
+	s := stubbedSearch(t, hybridKit(nil))
+	s.env.Duration = time.Millisecond
+	s.level(context.Background(), 4, s.removeMidRun)
+	s.finish(context.Background())
+	if err := s.result.Err(); err != nil {
+		t.Fatalf("%v: %+v %+v", err, s.result.Access, s.result.Removal)
+	}
+	if s.result.Access.Queries < searchJudgedQueries {
+		t.Fatalf("judged on %d queries, want at least %d", s.result.Access.Queries, searchJudgedQueries)
+	}
+}
+
 func TestSearchFailsWhenTheRemovalNeverRan(t *testing.T) {
 	s := stubbedSearch(t, nil)
-	s.level(context.Background(), 2, nil)
+	s.level(context.Background(), 2, func(context.Context) {})
 	s.finish(context.Background())
 	if s.result.Failure != "removal_not_run" {
 		t.Fatalf("failure %q", s.result.Failure)

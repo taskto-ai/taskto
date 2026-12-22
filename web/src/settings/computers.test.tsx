@@ -201,7 +201,7 @@ test('a computer confirmed elsewhere appears while a pairing is pending', async 
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
   await waitFor(() => expect(sent(calls, 'GET', '/api/me/nodes')).toHaveLength(2))
   listed = [node({ confirmed: true, workspaces: [2] })]
-  await screen.findByText('Studio laptop', {}, { timeout: 7000 })
+  await screen.findByText('Studio laptop')
   expect(screen.getByText(/Serves Team/)).toBeTruthy()
   expect(JSON.stringify([...Object.entries(localStorage), ...Object.entries(sessionStorage)])).not.toContain(CODE)
 })

@@ -21,6 +21,8 @@ import { beginSession } from '../session'
 import { fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster, toast } from '../ui/Toast'
 import { Shell } from './Shell'
+import '../i18n/locales/pt-BR'
+import '../settings/SettingsPage'
 
 const me = {
   user: { id: 1, email: 'owner@example.com', name: 'Owner' },
@@ -1409,7 +1411,7 @@ test('a language save refused after logout writes nothing and says nothing, even
   fireEvent.change(screen.getByLabelText('E-mail'), { target: { value: 'second@example.com' } })
   fireEvent.change(screen.getByLabelText('Senha'), { target: { value: 'their password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Entrar' }))
-  await screen.findByRole('navigation', { name: 'Seções' }, { timeout: 5000 })
+  await screen.findByRole('navigation', { name: 'Seções' })
   const stored = localStorage.getItem('taskto.locale')
 
   await act(async () => refuse())
@@ -1514,7 +1516,7 @@ async function signInSecond() {
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'second@example.com' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'their password' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-  await screen.findByRole('button', { name: /^Account: Second/ }, { timeout: 5000 })
+  await screen.findByRole('button', { name: /^Account: Second/ })
 }
 
 async function firstPersonsToast() {

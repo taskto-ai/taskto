@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { AuditEntry, AuditPage, Me, Workspace } from '../api'
 import { setPreferences } from '../i18n'
@@ -248,7 +248,7 @@ test('a date range is sent as the whole days, from the start of the first to the
   expect(await screen.findByText('Nothing has been recorded yet.')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-03-01' } })
   fireEvent.change(screen.getByLabelText('Until'), { target: { value: '2026-03-02' } })
-  await screen.findByText('No events match these filters.').catch(() => undefined)
+  await waitFor(() => expect(calls.at(-1)?.path).toContain('&to='))
   const last = new URL(calls.at(-1)?.path ?? '', 'http://localhost').searchParams
   expect(last.get('from')).toBe(new Date(2026, 2, 1).toISOString())
   expect(last.get('to')).toBe(new Date(2026, 2, 3).toISOString())
@@ -262,7 +262,7 @@ test('a day in the years 0 to 99 stays in that year, not in the 1900s', async ()
   render(<SettingsPage me={me} workspace={admin} tab="audit" />)
   expect(await screen.findByText('Nothing has been recorded yet.')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('From'), { target: { value: '0050-03-01' } })
-  await screen.findByText('No events match these filters.').catch(() => undefined)
+  await waitFor(() => expect(calls.at(-1)?.path).toContain('&from='))
   const last = new URL(calls.at(-1)?.path ?? '', 'http://localhost').searchParams
   const from = new Date(last.get('from') ?? '')
   expect([from.getFullYear(), from.getMonth(), from.getDate()]).toEqual([50, 2, 1])

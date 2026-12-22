@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Me, Workspace } from '../api'
 import { beginSession, endSession } from '../session'
@@ -38,7 +38,7 @@ for (const ending of ['the person leaves the tab', 'the session ends'] as const)
     const { unmount } = render(<SettingsPage me={me} workspace={admin} area="admin" />)
     fireEvent.change(await screen.findByRole('combobox', { name: 'Default language' }), { target: { value: 'pt-BR' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await vi.waitFor(() => expect(files.release).toHaveLength(1))
+    await waitFor(() => expect(files.release).toHaveLength(1))
     if (ending === 'the person leaves the tab') unmount()
     else endSession()
     await act(async () => files.release.shift()?.())

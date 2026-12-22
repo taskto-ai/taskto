@@ -239,7 +239,7 @@ test('an idle box does not keep asking the server while another download runs', 
   await new Promise((r) => setTimeout(r, 3500))
   expect(calls.filter((c) => c.method === 'GET' && c.path.endsWith('/dictation'))).toHaveLength(1)
   expect(screen.queryByText(/Getting the speech model ready/)).toBeNull()
-}, 10000)
+})
 
 test('a model that is downloading shows its progress while recording, and the recording becomes text', async () => {
   const calls = routes(
@@ -272,11 +272,11 @@ test('the progress line follows the download and goes away when the model is rea
   fireEvent.click(await screen.findByRole('button', { name: 'Dictate into the message box' }))
   await screen.findByText(/ready \(20%\)/)
   current = localStatus('downloading', 0.7)
-  await screen.findByText(/ready \(70%\)/, undefined, { timeout: 6000 })
+  await screen.findByText(/ready \(70%\)/)
   current = localStatus('ready')
-  await waitFor(() => expect(screen.queryByText(/Getting the speech model ready/)).toBeNull(), { timeout: 6000 })
+  await waitFor(() => expect(screen.queryByText(/Getting the speech model ready/)).toBeNull())
   expect(screen.getByRole('button', { name: 'Stop dictation' })).toBeTruthy()
-}, 15000)
+})
 
 test('a model that is ready, or a hosted engine, records at once with no extra step', async () => {
   const ready = routes(() => ({ body: { text: 'x', engine: 'local' } }), localStatus('ready'))

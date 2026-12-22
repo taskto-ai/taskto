@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { beginSession, endSession } from '../session'
 import { AccountChanged } from './AccountChanged'
@@ -101,7 +101,7 @@ test('signing out with unsent records and the database open: Sync now is the foc
   expect(sync.disabled).toBe(false)
   expect(document.activeElement).toBe(sync)
   fireEvent.click(sync)
-  await vi.waitFor(() => expect(onSignOut).toHaveBeenCalledOnce())
+  await waitFor(() => expect(onSignOut).toHaveBeenCalledOnce())
   expect(retry).toHaveBeenCalledOnce()
 })
 
@@ -130,14 +130,14 @@ test('while a sync runs the guard can’t be closed: no close button, and Escape
   render(<LogoutGuard runtime={sync.runtime} count={1} onSignOut={onSignOut} onCancel={onCancel} />)
   const dialog = screen.getByRole('alertdialog', { name: 'Records not sent yet' })
   fireEvent.click(screen.getByRole('button', { name: 'Sync now' }))
-  await vi.waitFor(() => expect(sync.retry).toHaveBeenCalledOnce())
+  await waitFor(() => expect(sync.retry).toHaveBeenCalledOnce())
   expect(within(dialog).queryByRole('button', { name: 'Close' })).toBeNull()
   pressEscape(dialog)
   expect(onCancel).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: /Sync now/ }))
   expect(sync.retry).toHaveBeenCalledOnce()
   await act(async () => sync.finish())
-  await vi.waitFor(() => expect(onSignOut).toHaveBeenCalledOnce())
+  await waitFor(() => expect(onSignOut).toHaveBeenCalledOnce())
   pressEscape(dialog)
   expect(onCancel).toHaveBeenCalledOnce()
 })
@@ -147,7 +147,7 @@ test('a guard that goes away while its sync runs signs nobody out when the sync 
   const sync = pendingSync()
   const { unmount } = render(<LogoutGuard runtime={sync.runtime} count={1} onSignOut={onSignOut} onCancel={() => {}} />)
   fireEvent.click(screen.getByRole('button', { name: 'Sync now' }))
-  await vi.waitFor(() => expect(sync.retry).toHaveBeenCalledOnce())
+  await waitFor(() => expect(sync.retry).toHaveBeenCalledOnce())
   unmount()
   await act(async () => {
     sync.finish()
@@ -162,7 +162,7 @@ test('a guard whose session ends while its sync runs (another account in another
   beginSession(1)
   render(<LogoutGuard runtime={sync.runtime} count={1} onSignOut={onSignOut} onCancel={() => {}} />)
   fireEvent.click(screen.getByRole('button', { name: 'Sync now' }))
-  await vi.waitFor(() => expect(sync.retry).toHaveBeenCalledOnce())
+  await waitFor(() => expect(sync.retry).toHaveBeenCalledOnce())
   endSession()
   await act(async () => {
     sync.finish()
