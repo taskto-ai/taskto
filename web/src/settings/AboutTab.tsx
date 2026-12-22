@@ -755,6 +755,8 @@ function BackupsPanel({ backups, version }: { backups: Loaded<BackupStatus>; ver
     const timer = setTimeout(() => wake((n) => n + 1), deadline - Date.now() + 1)
     return () => clearTimeout(timer)
   }, [deadline])
+  const minutes = (seconds = 0) =>
+    f.number(Math.round(seconds / 60), { style: 'unit', unit: 'minute', unitDisplay: 'long' })
   const attempt = b?.last_attempt
   const unresolved =
     attempt && [b.last_success, b.last_error_at].every((x) => !x || Date.parse(x) < Date.parse(attempt))
@@ -854,15 +856,13 @@ function BackupsPanel({ backups, version }: { backups: Loaded<BackupStatus>; ver
                       term: t('settings.about.backups.schedule'),
                       value: (
                         <>
-                          {t('settings.about.backups.scheduleAt', { at: b.at })}{' '}
+                          {b.every_seconds
+                            ? t('settings.about.backups.scheduleEvery', { at: b.at, every: minutes(b.every_seconds) })
+                            : t('settings.about.backups.scheduleAt', { at: b.at })}{' '}
                           {b.retries
                             ? t('settings.about.backups.retries', {
                                 count: b.retries,
-                                every: f.number(Math.round((b.retry_every_seconds ?? 0) / 60), {
-                                  style: 'unit',
-                                  unit: 'minute',
-                                  unitDisplay: 'long',
-                                }),
+                                every: minutes(b.retry_every_seconds),
                               })
                             : t('settings.about.backups.noRetries')}
                         </>

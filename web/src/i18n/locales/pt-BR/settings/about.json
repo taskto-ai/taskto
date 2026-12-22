@@ -34,7 +34,7 @@
           "none": "Nenhum backup agendado foi informado. Backups noturnos podem manter uma cópia dos dados do servidor em outra máquina caso o disco deste servidor falhe. Veja como configurá-los no <link>guia de instalação</link>.",
           "pending": "O agendamento está rodando, e nenhum backup terminou ainda.",
           "failing": "O último backup falhou. Confira o erro e verifique se a próxima tentativa é bem-sucedida.",
-          "late": "Uma noite ficou sem backup. Nenhum backup foi concluído no prazo. Verifique o agendamento e o host de backup."
+          "late": "Um backup agendado não foi feito. Nenhum backup foi concluído no prazo. Verifique o agendamento e o host de backup."
         },
         "running": "Um backup está rodando desde {time}.",
         "awaiting": "A última tentativa começou em {time}. Ainda não foi informado um resultado.",
@@ -57,10 +57,11 @@
         "nextAttempt": "Próximo backup",
         "schedule": "Agendamento",
         "scheduleAt": "Toda noite às {at} UTC.",
-        "retries_one": "Uma noite que falha é tentada de novo uma vez, {every} depois.",
-        "retries_many": "Uma noite que falha é tentada de novo até {count} vezes, a cada {every}.",
-        "retries_other": "Uma noite que falha é tentada de novo até {count} vezes, a cada {every}.",
-        "noRetries": "Uma noite que falha não é tentada de novo.",
+        "scheduleEvery": "A cada {every}, contando a partir das {at} UTC.",
+        "retries_one": "Um backup que falha é tentado de novo uma vez, {every} depois.",
+        "retries_many": "Um backup que falha é tentado de novo até {count} vezes, a cada {every}.",
+        "retries_other": "Um backup que falha é tentado de novo até {count} vezes, a cada {every}.",
+        "noRetries": "Um backup que falha não é tentado de novo.",
         "retention": "Com o host de backup fornecido, que aceita apenas acréscimos, este servidor só pode adicionar backups. A limpeza ocorre no host de backup se você a agendar. Por padrão, a tarefa mantém os snapshots dos 90 dias anteriores ao mais recente. Em armazenamento compatível com S3, a retenção depende da configuração do bucket e da limpeza."
       },
       "updates": {

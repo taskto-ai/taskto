@@ -148,7 +148,7 @@ func documentedDueBy(st backupStatus) (time.Time, bool) {
 	return night.AddDate(0, 0, 1).Add(grace), true
 }
 
-var statusTimes = []string{"reported_at", "attempt_deadline", "last_success", "last_attempt", "last_error_at", "night", "next_attempt", "due_by"}
+var statusTimes = []string{"reported_at", "attempt_deadline", "last_success", "last_success_started", "last_attempt", "last_error_at", "night", "next_attempt", "due_by"}
 
 func shiftStatus(dataDir string, back time.Duration) error {
 	dir := filepath.Join(dataDir, statusDirectory)

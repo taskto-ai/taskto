@@ -271,7 +271,7 @@ latencies and busy refusals are those of SQLite's own wait.
 
 Two questions an operator asks before trusting a server with real work: how much recent work is gone
 if the machine is lost (the recovery point, RPO), and how long until a restored server answers (the
-recovery time, RTO). This section answers the first from the code of the nightly backup schedule and
+recovery time, RTO). This section answers the first from the code of the backup schedule and
 the second from what a restore consists of, and says plainly which figures have not been measured. It
 describes what the software does with its default settings. It is not a commitment of any loss window
 or recovery time to anyone, and it says nothing about uptime, support or certification.
@@ -302,8 +302,22 @@ last success plus a day plus the retries' span plus an hour (`Schedule.dueBy` an
 | A night's first tries fail and a retry succeeds | the same, plus one hour for each failed try that night (the defaults allow 6) | `Schedule.Retries`, `RetryEvery`, `next` |
 | A night fails every try | `/healthz/backup` first says `503` 31 hours after that night's start time: 24 hours, plus the 6 retries an hour apart, plus 1 hour (`due_by`). Each further failed night adds 24 hours, and the schedule puts no bound on it | `Schedule.dueBy`, `grace` |
 
-The retry span is validated: retries times their spacing may not exceed 20 hours (`maxRetryWindow`),
-so a changed setting moves these figures by that arithmetic and never past it. A night the schedule
+With [hourly backups](install.md#every-hour-instead) (`TASKTO_BACKUP_EVERY=1h`) the same code gives these,
+with that setting's defaults of 3 retries 5 minutes apart and a timeout of 2 hours (`ScheduleEvery`):
+
+| Situation, with `TASKTO_BACKUP_EVERY=1h` | The most that can be lost, counted from when the newest snapshot began | Source |
+|---|---|---|
+| Every hour succeeds the first time | 1 hour plus the length of the backup that was running when the loss happened: a few seconds to half a minute for the 1 GiB measured below | `Schedule.Every` |
+| An hour's first tries fail and a retry succeeds | the same, plus 5 minutes and the length of the failed try for each one (the defaults allow 3) | `Schedule.Retries`, `RetryEvery`, `next` |
+| An hour fails every try | the next hour tries again, so an hour more for each hour that fails. `/healthz/backup` first says `503` 2 hours and 15 minutes after the scheduled time of the last backup that succeeded: 1 hour, plus the 3 retries 5 minutes apart, plus 1 hour (`due_by`) | `Schedule.dueBy`, `grace` |
+| Backups take longer than an hour | each starts when the one before it ends, so up to the length of two backups, which the timeout bounds at 4 hours | `next`, `Timeout` |
+
+These are worked out from the code and its tests with a clock of their own. A day of hourly backups on a
+busy server has not been measured.
+
+The retry span is validated: retries times their spacing may not exceed 20 hours (`maxRetryWindow`), or
+five sixths of the interval when there is one, so a changed setting moves these figures by that arithmetic
+and never past it. A night or an hour the schedule
 did not get to, because the machine was off or the container stopped, is backed up as soon as the
 schedule runs again (`Schedule.next`). The length of your own backups is a number you can read:
 `last_duration_seconds` in `backup-schedule/status.json`, and in Server admin → Updates and backups.
@@ -315,9 +329,8 @@ What the schedule does not cover:
   ([install.md](install.md#every-night-retried-and-watched)).
 - **Data outside the data volume.** Only the data volume is backed up; the proxy's certificates, local
   models and the CLI worker's `cli-homes` are not ([install.md](install.md#backups)).
-- **Backups more often than nightly.** The nightly schedule is the only one this page counts. An
-  operator who cannot lose a day's work can run `backup-schedule -now` from cron more often
-  ([install.md](install.md#for-a-company)); this page makes no figure for that.
+- **Less than an hour.** An hour is the shortest interval the schedule takes. Losing less than that needs
+  another way of copying the data, which taskto.ai doesn't have.
 
 **The pre-upgrade backup is one more restore point, not a second schedule.** Before the updater changes
 a version, it writes `taskto backup -` into the host's `/var/backups/taskto` as

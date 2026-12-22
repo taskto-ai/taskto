@@ -146,7 +146,7 @@
       },
       "recovery": {
         "title": "Recovery",
-        "help": "What a restore could bring back, from the nightly backup schedule.",
+        "help": "What a restore could bring back, from the backup schedule.",
         "unavailable": "The server couldn’t read the backup status. No figure is shown, and that doesn’t mean backups are working.",
         "none": "No backup schedule has reported yet, so there is nothing to restore from here.",
         "status": "Backup status",

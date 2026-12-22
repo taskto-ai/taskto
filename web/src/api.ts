@@ -1401,6 +1401,7 @@ export type BackupStatus = {
   reported_at?: string
   attempt_deadline?: string
   at?: string
+  every_seconds?: number
   retries?: number
   retry_every_seconds?: number
   last_success?: string

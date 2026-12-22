@@ -147,7 +147,7 @@
       },
       "recovery": {
         "title": "Recuperação",
-        "help": "O que uma restauração poderia trazer de volta, a partir da agenda de backup noturno.",
+        "help": "O que uma restauração poderia trazer de volta, a partir da agenda de backup.",
         "unavailable": "O servidor não conseguiu ler o estado do backup. Nenhum valor é mostrado, e isso não significa que os backups estejam funcionando.",
         "none": "Nenhuma agenda de backup informou nada ainda, então não há de onde restaurar por aqui.",
         "status": "Estado do backup",

@@ -36,6 +36,20 @@ func TestBackupGaugesDeriveTheWorstCaseLossWindowFromTheStatus(t *testing.T) {
 	}
 }
 
+func TestBackupGaugesOfAnHourlyScheduleHaveItsIntervalAndItsLoss(t *testing.T) {
+	duration := 30.0
+	got := FromStatus(backup.Status{
+		EverySeconds: 3600, Retries: 3, RetryEverySeconds: 300,
+		LastSuccess: now, DueBy: now.Add(2*time.Hour + 14*time.Minute + 30*time.Second), LastDurationSeconds: &duration,
+	}, now.Add(20*time.Minute))
+	if got.Health != "ok" || *got.IntervalSeconds != 3600 || *got.RetryWindowSeconds != 900 {
+		t.Fatalf("%+v", got)
+	}
+	if want := int64((2*time.Hour + 15*time.Minute) / time.Second); *got.WorstCaseLossSeconds != want {
+		t.Fatalf("worst case %d, want %d", *got.WorstCaseLossSeconds, want)
+	}
+}
+
 func TestBackupGaugesLeaveWhatIsUnknownNullAndCallALateOneLate(t *testing.T) {
 	got := FromStatus(backup.Status{DueBy: now.Add(-time.Hour), LastSuccess: now.Add(-48 * time.Hour)}, now)
 	if got.Health != "late" || *got.DueInSeconds != -3600 {

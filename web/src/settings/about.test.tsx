@@ -68,9 +68,23 @@ test('admins see when the last backup succeeded, the error since, and the schedu
   expect(screen.getByText('5 GB')).toBeTruthy()
   expect(screen.getByText('2 MB')).toBeTruthy()
   expect(
-    screen.getByText(/Every night at 03:15 UTC\. A failed night is tried again up to 6 times, every 60 minutes\./),
+    screen.getByText(/Every night at 03:15 UTC\. A failed backup is tried again up to 6 times, every 60 minutes\./),
   ).toBeTruthy()
   expect(screen.queryByText(/has been running/)).toBeNull()
+})
+
+test('an hourly schedule says how often it runs, not every night', async () => {
+  fakeFetch({
+    ...noUpdater,
+    'GET /api/workspaces/1/backup': { body: failing({ every_seconds: 3600, retries: 3, retry_every_seconds: 300 }) },
+  })
+  render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
+  expect(
+    await screen.findByText(
+      /Every 60 minutes, counted from 03:15 UTC\. A failed backup is tried again up to 3 times, every 5 minutes\./,
+    ),
+  ).toBeTruthy()
+  expect(screen.queryByText(/Every night/)).toBeNull()
 })
 
 test('a success from before the figures were kept says unknown, never zero', async () => {
@@ -96,7 +110,7 @@ test('a success from before the figures were kept says unknown, never zero', asy
 test('a missed night is an alert; a later success hides an old error; a running backup says so', async () => {
   fakeFetch({ ...noUpdater, 'GET /api/workspaces/1/backup': { body: failing({ health: 'late', due_by: ago(1) }) } })
   render(<SettingsPage me={me} workspace={admin} area="server" tab="status" />)
-  expect((await screen.findByRole('alert')).textContent).toMatch(/A night was missed/)
+  expect((await screen.findByRole('alert')).textContent).toMatch(/A scheduled backup was missed/)
   cleanup()
 
   fakeFetch({
@@ -1010,7 +1024,7 @@ test('overlapping host warnings, failure reasons and recovery actions stay outsi
     /This is not the version/,
     /Why: There wasn’t enough free disk/,
     /Update available:/,
-    /A night was missed/,
+    /A scheduled backup was missed/,
     /The backup report is out of date/,
     'Last failure',
     'restore guide',

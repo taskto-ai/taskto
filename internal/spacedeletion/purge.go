@@ -256,7 +256,7 @@ func BackupGate(dataDir, requestedAt string) string {
 	if err != nil {
 		return BlockedBackupUnreadable
 	}
-	if st.LastSuccess.IsZero() || !st.LastAttempt.After(requested) || st.LastSuccess.Before(st.LastAttempt) {
+	if !st.CoversSince(requested) {
 		return BlockedBackupPending
 	}
 	return ""

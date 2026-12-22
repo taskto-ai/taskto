@@ -138,7 +138,7 @@ func TestShiftingTheStatusMovesEveryTimeAndKeepsTheRest(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, statusDirectory), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	raw := `{"at":"03:15","retries":6,"last_success":"2026-03-10T03:16:40.123456789Z","last_bytes":9007199254740991,"failures":2,` +
+	raw := `{"at":"03:15","retries":6,"last_success":"2026-03-10T03:16:40.123456789Z","last_success_started":"2026-03-10T03:15:00Z","last_bytes":9007199254740991,"failures":2,` +
 		`"last_error":"x","due_by":"2026-03-11T10:15:00Z","night":"0001-01-01T00:00:00Z","last_snapshot":"abc"}`
 	path := filepath.Join(dir, statusDirectory, statusFile)
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
@@ -154,6 +154,9 @@ func TestShiftingTheStatusMovesEveryTimeAndKeepsTheRest(t *testing.T) {
 	}
 	if got["last_success"] != "2026-03-08T03:16:40.123456789Z" || got["due_by"] != "2026-03-09T10:15:00Z" {
 		t.Fatalf("times %v %v", got["last_success"], got["due_by"])
+	}
+	if got["last_success_started"] != "2026-03-08T03:15:00Z" {
+		t.Fatalf("the last success's start %v", got["last_success_started"])
 	}
 	if got["night"] != "0001-01-01T00:00:00Z" {
 		t.Fatalf("an unset time moved: %v", got["night"])

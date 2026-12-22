@@ -1153,6 +1153,26 @@ func TestABackupThatStartedBeforeTheRequestDoesNotOpenTheGate(t *testing.T) {
 	}
 }
 
+func TestAnHourlyBackupOpensTheGateWhileTheNextOneRuns(t *testing.T) {
+	w := newWorld(t, time.Minute, 500)
+	w.requestTarget()
+	requested := w.now.Add(-48 * time.Hour)
+	running := backup.Status{LastAttempt: w.now.Add(-time.Minute), LastSuccess: w.now.Add(-2 * time.Minute), At: "02:00", EverySeconds: 3600}
+
+	running.LastSuccessStarted = requested.Add(-time.Minute)
+	w.writeStatus(running)
+	if out := w.purge(); out != spacedeletion.OutcomeBlocked || w.blocked() != spacedeletion.BlockedBackupPending {
+		t.Fatalf("the last success began before the request: %v, %q", out, w.blocked())
+	}
+	w.untouched()
+
+	running.LastSuccessStarted = requested.Add(time.Minute)
+	w.writeStatus(running)
+	if out := w.purge(); out != spacedeletion.OutcomePurged {
+		t.Fatalf("a success that began after the request, with the next backup running: %v, %q", out, w.blocked())
+	}
+}
+
 func TestThePurgeLeavesAnAccountPurgesRecordOfAHeldRewriteOfTheSpace(t *testing.T) {
 	w := newWorld(t, time.Minute, 500)
 	w.requestTarget()

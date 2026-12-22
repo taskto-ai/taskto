@@ -10,8 +10,6 @@ import (
 	"taskto.ai/taskto/internal/loadstats"
 )
 
-const BackupIntervalSeconds = int64(24 * time.Hour / time.Second)
-
 func Backup(dataDir string) func(context.Context, time.Time) (loadstats.Backup, error) {
 	return func(_ context.Context, now time.Time) (loadstats.Backup, error) {
 		st, ok, err := backup.ReadStatus(dataDir)
@@ -26,7 +24,7 @@ func Backup(dataDir string) func(context.Context, time.Time) (loadstats.Backup, 
 }
 
 func FromStatus(st backup.Status, now time.Time) loadstats.Backup {
-	interval, retryWindow := BackupIntervalSeconds, int64(st.Retries)*st.RetryEverySeconds
+	interval, retryWindow := seconds(st.Interval()), int64(st.Retries)*st.RetryEverySeconds
 	out := loadstats.Backup{
 		Health:              string(st.Health(now)),
 		IntervalSeconds:     &interval,

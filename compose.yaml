@@ -228,7 +228,8 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  # The same backup every night, with the backup-schedule profile (docs/install.md#backups):
+  # The same backup every night, or every hour with TASKTO_BACKUP_EVERY=1h, with the
+  # backup-schedule profile (docs/install.md#backups):
   # `taskto backup-schedule` checks that the repository answers, runs the backup above,
   # retries a failed night, and writes how it went into the data volume, where the server
   # shows it to admins (Settings > About) and to monitoring (/healthz/backup).
@@ -241,12 +242,14 @@ services:
     command: []
     environment:
       <<: *backup-env
-      # When, in UTC, how a failed night is retried (every hour, six times), and how long
-      # one backup may take.
+      # When, in UTC, and how often, if not every night (docs/install.md#every-hour-instead).
       TASKTO_BACKUP_AT: ${TASKTO_BACKUP_AT:-03:15}
-      TASKTO_BACKUP_RETRIES: ${TASKTO_BACKUP_RETRIES:-6}
-      TASKTO_BACKUP_RETRY_EVERY: ${TASKTO_BACKUP_RETRY_EVERY:-1h}
-      TASKTO_BACKUP_TIMEOUT: ${TASKTO_BACKUP_TIMEOUT:-4h}
+      TASKTO_BACKUP_EVERY: ${TASKTO_BACKUP_EVERY:-}
+      # How a failed backup is retried, and how long one may take. Empty, they follow the
+      # schedule: every hour, six times, and 4h for a night's.
+      TASKTO_BACKUP_RETRIES: ${TASKTO_BACKUP_RETRIES:-}
+      TASKTO_BACKUP_RETRY_EVERY: ${TASKTO_BACKUP_RETRY_EVERY:-}
+      TASKTO_BACKUP_TIMEOUT: ${TASKTO_BACKUP_TIMEOUT:-}
 
 # A fixed subnet, so Caddy has a known address the server can trust. Other containers get
 # addresses from ip_range, which leaves Caddy's out, so no other container can have it. If

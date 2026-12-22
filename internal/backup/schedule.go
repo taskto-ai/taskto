@@ -16,6 +16,7 @@ import (
 
 type Schedule struct {
 	At           time.Duration
+	Every        time.Duration
 	Retries      int
 	RetryEvery   time.Duration
 	Timeout      time.Duration
@@ -30,16 +31,41 @@ func ParseAt(s string) (time.Duration, error) {
 	return time.Duration(t.Hour())*time.Hour + time.Duration(t.Minute())*time.Minute, nil
 }
 
-const maxRetryWindow = 20 * time.Hour
+const (
+	day            = 24 * time.Hour
+	MinInterval    = time.Hour
+	maxRetryWindow = 20 * time.Hour
+	nightlyTimeout = 4 * time.Hour
+)
+
+func ScheduleEvery(every time.Duration) Schedule {
+	if every == 0 || every == day {
+		return Schedule{Retries: 6, RetryEvery: time.Hour, Timeout: nightlyTimeout}
+	}
+	return Schedule{Every: every, Retries: 3, RetryEvery: every / 12, Timeout: min(2*every, nightlyTimeout)}
+}
+
+func (s Schedule) Interval() time.Duration {
+	if s.Every == 0 {
+		return day
+	}
+	return s.Every
+}
 
 func (s Schedule) Validate() error {
 	switch {
+	case s.Every != 0 && s.Every < MinInterval:
+		return fmt.Errorf("backups every %s are too close together: the shortest interval is %s", s.Every, MinInterval)
+	case s.Every != 0 && (s.Every > day || day%s.Every != 0):
+		return fmt.Errorf("backups can't run every %s: the interval must divide a day evenly, such as 1h, 2h, 6h or 12h", s.Every)
 	case s.At < 0 || s.At >= 24*time.Hour:
 		return errors.New("the time of day must be between 00:00 and 23:59")
 	case s.Retries < 0:
 		return errors.New("retries can't be negative")
 	case s.Retries > 0 && s.RetryEvery < time.Minute:
 		return errors.New("retries must be at least a minute apart")
+	case s.Every != 0 && time.Duration(s.Retries)*s.RetryEvery > s.Every*5/6:
+		return fmt.Errorf("the retries of a backup that runs every %s must end within %s, and %d retries %s apart take longer", s.Every, s.Every*5/6, s.Retries, s.RetryEvery)
 	case time.Duration(s.Retries)*s.RetryEvery > maxRetryWindow:
 		return fmt.Errorf("a night's retries must end within %s", maxRetryWindow)
 	case s.Timeout <= 0 || s.CheckTimeout <= 0:
@@ -50,6 +76,9 @@ func (s Schedule) Validate() error {
 
 func (s Schedule) night(t time.Time) time.Time {
 	t = t.UTC()
+	if s.Every != 0 {
+		return t.Add(-s.At).Truncate(s.Every).Add(s.At)
+	}
 	n := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Add(s.At)
 	if n.After(t) {
 		n = n.AddDate(0, 0, -1)
@@ -63,8 +92,12 @@ func (s Schedule) grace() time.Duration {
 
 func (s Schedule) next(st Status, now time.Time) time.Time {
 	night := s.night(now)
-	if !st.LastSuccess.Before(night) {
-		return night.AddDate(0, 0, 1)
+	covered := st.LastSuccess
+	if s.Every != 0 && !st.LastSuccessStarted.IsZero() {
+		covered = st.LastSuccessStarted
+	}
+	if !covered.Before(night) {
+		return night.Add(s.Interval())
 	}
 	failures := 0
 	if st.Night.Equal(night) {
@@ -74,7 +107,7 @@ func (s Schedule) next(st Status, now time.Time) time.Time {
 	case failures == 0:
 		return now
 	case failures > s.Retries:
-		return night.AddDate(0, 0, 1)
+		return night.Add(s.Interval())
 	}
 	last := st.LastErrorAt
 	if last.IsZero() {
@@ -86,7 +119,7 @@ func (s Schedule) next(st Status, now time.Time) time.Time {
 func (s Schedule) dueBy(st Status, now time.Time) time.Time {
 	switch {
 	case !st.LastSuccess.IsZero():
-		return s.night(st.LastSuccess).AddDate(0, 0, 1).Add(s.grace())
+		return s.night(st.LastSuccess).Add(s.Interval()).Add(s.grace())
 	case !st.DueBy.IsZero():
 		return st.DueBy
 	}
@@ -200,6 +233,7 @@ func (s *Scheduler) read() Status {
 
 func (s *Scheduler) settings(st *Status) {
 	st.At = fmt.Sprintf("%02d:%02d", int(s.Schedule.At.Hours()), int(s.Schedule.At.Minutes())%60)
+	st.EverySeconds = int64(s.Schedule.Every / time.Second)
 	st.Retries = s.Schedule.Retries
 	st.RetryEverySeconds = int64(s.Schedule.RetryEvery / time.Second)
 }
@@ -263,6 +297,10 @@ func (s *Scheduler) Attempt(ctx context.Context) (Status, error) {
 	st.ReportedAt = end
 	if err == nil {
 		st.LastSuccess, st.LastSnapshot = end, res.SnapshotID
+		st.LastSuccessStarted = time.Time{}
+		if s.Schedule.Every != 0 {
+			st.LastSuccessStarted = start
+		}
 		st.LastDurationSeconds, st.LastBytes, st.LastAddedBytes = res.DurationSeconds, res.Bytes, res.AddedBytes
 		st.Night, st.Failures = time.Time{}, 0
 		st.DamagedRepositories = nil

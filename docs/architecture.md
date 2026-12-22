@@ -472,7 +472,7 @@ every connection, and reads and `/healthz` would then wait behind them.
 
 `cmd/taskto-load` (with `internal/loadtest`) measures a running server from outside, over its HTTP API only. It is a separate program that the server never links, it uses synthetic users, spaces and content, and its results hold counts, durations and the hardware block, never content. How to run it and read its results is in [load-testing.md](load-testing.md); what it measured on two machines, what it did not test and what gave first are on [sizing.md](sizing.md#tested-profiles).
 
-What the nightly backup schedule can lose (RPO) and what a restore consists of (RTO) are on [sizing.md](sizing.md#recovery-how-much-can-be-lost-and-how-long-a-restore-takes), from the schedule in `internal/backup/schedule.go` and the load tool's recovery scenarios.
+What the backup schedule can lose (RPO) and what a restore consists of (RTO) are on [sizing.md](sizing.md#recovery-how-much-can-be-lost-and-how-long-a-restore-takes), from the schedule in `internal/backup/schedule.go` and the load tool's recovery scenarios.
 
 ## Estimated model cost
 
