@@ -58,10 +58,12 @@ scenario(
       await page.getByRole('heading', { name: 'Agent activity', level: 1 }).waitFor()
     }
     await refused.waitFor()
-    const row = refused.getByRole('row').filter({ hasText: 'A kind of tool was blocked' })
-    assert.equal(await row.count(), 1)
-    assert.match(await row.innerText(), new RegExp(owner.name))
-    assert.match(await row.innerText(), /\b1\b/)
+    const rows = refused.getByRole('row').filter({ hasText: 'A kind of tool was blocked' })
+    assert.equal(await rows.count(), 2)
+    const everyone = rows.filter({ has: page.getByRole('rowheader', { name: 'Everyone' }) })
+    const theirs = rows.filter({ has: page.getByRole('rowheader', { name: owner.name }) })
+    assert.match(await everyone.innerText(), /\b1\b/)
+    assert.match(await theirs.innerText(), /\b1\b/)
   },
 )
 
