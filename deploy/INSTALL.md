@@ -149,7 +149,7 @@ case "${TASKTO_BACKUP_DIR:-}" in
   none) echo "WARN: no backups: only for an install nobody outside a private network can reach" ;;
   *)
     [ -d "$TASKTO_BACKUP_DIR" ] && [ "$(mode "$TASKTO_BACKUP_DIR")" = 700 ] || fail "$TASKTO_BACKUP_DIR isn't a directory of mode 700"
-    [ -s "$TASKTO_BACKUP_DIR/repository" ] || fail "no repository address in $TASKTO_BACKUP_DIR/repository"
+    [ -s "$TASKTO_BACKUP_DIR/repository" ] || fail "no repository address in $TASKTO_BACKUP_DIR/repository: write it there first (TASKTO_BACKUP_DIR in the table above)"
     for f in repository password client.pem; do
       [ ! -e "$TASKTO_BACKUP_DIR/$f" ] || [ "$(mode "$TASKTO_BACKUP_DIR/$f")" = 600 ] || fail "$TASKTO_BACKUP_DIR/$f isn't mode 600"
     done
@@ -160,7 +160,7 @@ case "${TASKTO_BACKUP_DIR:-}" in
       grep -q '^rest:https://' "$TASKTO_BACKUP_DIR/repository" || fail "a client certificate needs an https:// repository"
     fi
     printf '%s' "${TASKTO_BACKUP_AT:-}" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$' || fail "TASKTO_BACKUP_AT isn't HH:MM"
-    printf '%s' "${TASKTO_BACKUP_EVERY:-}" | grep -Eq '^((1|2|3|4|6|8|12|24)h)?$' || fail "TASKTO_BACKUP_EVERY isn't empty, 1h, 2h, 3h, 4h, 6h, 8h, 12h or 24h"
+    printf '%s\n' "${TASKTO_BACKUP_EVERY:-}" | grep -Eq '^((1|2|3|4|6|8|12|24)h)?$' || fail "TASKTO_BACKUP_EVERY isn't empty, 1h, 2h, 3h, 4h, 6h, 8h, 12h or 24h"
     [ -z "${TASKTO_BACKUP_EVERY:-}" ] || git show "${TASKTO_VERSION}:compose.yaml" | grep -q 'TASKTO_BACKUP_EVERY:' || fail "$TASKTO_VERSION predates TASKTO_BACKUP_EVERY"
     git show "${TASKTO_VERSION}:compose.yaml" | grep -q '^  backup-schedule:' || fail "$TASKTO_VERSION predates the nightly backups"
     ;;

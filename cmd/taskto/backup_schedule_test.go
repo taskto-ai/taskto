@@ -4,7 +4,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -103,12 +105,21 @@ func TestBackupScheduleRefusesAnIntervalThatIsTooShort(t *testing.T) {
 }
 
 func TestTheRunbookAcceptsTheWholeHoursTheScheduleDoes(t *testing.T) {
-	m := regexp.MustCompile(`"\$\{TASKTO_BACKUP_EVERY:-\}" \| grep -Eq '([^']+)'`).FindStringSubmatch(readRepoFile(t, "deploy/INSTALL.md"))
-	if m == nil {
+	check := regexp.MustCompile(`printf '[^']+' "\$\{TASKTO_BACKUP_EVERY:-\}" \| grep -Eq '[^']+'`).FindString(readRepoFile(t, "deploy/INSTALL.md"))
+	if check == "" {
 		t.Fatal("deploy/INSTALL.md doesn't check TASKTO_BACKUP_EVERY")
 	}
-	accepts := regexp.MustCompile(m[1])
-	if !accepts.MatchString("") {
+	accepts := func(value string) bool {
+		cmd := exec.Command("sh", "-c", check)
+		cmd.Env = append(os.Environ(), "TASKTO_BACKUP_EVERY="+value)
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if err != nil && !errors.As(err, &exit) {
+			t.Fatal(err)
+		}
+		return err == nil
+	}
+	if !accepts("") {
 		t.Error("the runbook refuses an empty interval, which is the nightly schedule")
 	}
 	for hours := 0; hours <= 48; hours++ {
@@ -116,7 +127,7 @@ func TestTheRunbookAcceptsTheWholeHoursTheScheduleDoes(t *testing.T) {
 		schedule := backup.ScheduleEvery(every)
 		schedule.CheckTimeout = time.Minute
 		want := hours > 0 && schedule.Validate() == nil
-		if got := accepts.MatchString(strconv.Itoa(hours) + "h"); got != want {
+		if got := accepts(strconv.Itoa(hours) + "h"); got != want {
 			t.Errorf("%dh: the runbook accepts it: %v, the schedule: %v", hours, got, want)
 		}
 	}
