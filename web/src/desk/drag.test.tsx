@@ -58,7 +58,7 @@ const pair = deskWith(
 const lone = deskWith(pane('ga', ['ta', 'conversations'], ['tb', 'knowledge']), pane('gb', ['tc', 'boards']))
 const single = { v: 1, focus: 'ga', root: pane('ga', ['ta', 'conversations'], ['tb', 'knowledge'], ['tc', 'boards']) }
 const crowded = deskWith(
-  pane('ga', ...Array.from({ length: 20 }, (_, i): Spec => [`x${i}`, 'boards'])),
+  pane('ga', ['x0', 'conversations'], ...Array.from({ length: 19 }, (_, i): Spec => [`x${i + 1}`, 'boards'])),
   pane('gb', ['tz', 'apps']),
 )
 

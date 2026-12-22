@@ -14,3 +14,7 @@ func (*Worker) startTerminal(context.Context, account, TerminalSize) (terminalPr
 func resizeTerminal(*os.File, TerminalSize) error {
 	return ErrTerminalDisabled
 }
+
+func sizeOfTerminal(*os.File) (TerminalSize, error) {
+	return TerminalSize{}, ErrTerminalDisabled
+}

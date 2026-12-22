@@ -32,6 +32,19 @@ func resizeTerminal(master *os.File, size TerminalSize) error {
 	})
 }
 
+func sizeOfTerminal(master *os.File) (TerminalSize, error) {
+	var size TerminalSize
+	err := terminalFD(master, func(fd int) error {
+		ws, err := unix.IoctlGetWinsize(fd, unix.TIOCGWINSZ)
+		if err != nil {
+			return err
+		}
+		size = TerminalSize{Cols: ws.Col, Rows: ws.Row}
+		return nil
+	})
+	return size, err
+}
+
 func terminalPeer(master *os.File, uid int) (*os.File, error) {
 	var peer *os.File
 	err := terminalFD(master, func(fd int) error {

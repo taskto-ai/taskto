@@ -41,6 +41,8 @@ function server(initial: 'set' | 'not set') {
   return calls
 }
 
+const revokeButton = () => screen.getByRole('button', { name: 'Revoke token' }) as HTMLButtonElement
+
 const posts = (calls: { method: string; body: unknown }[]) => calls.filter((c) => c.method === 'POST')
 
 test('with no token the panel offers to create one and shows it once, with the address to give the provider', async () => {
@@ -85,13 +87,40 @@ test('revoking asks first, forgets a token that was shown and reads the state ba
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yes, replace it' }))
   expect(((await screen.findByLabelText('SCIM token')) as HTMLInputElement).value).toBe(VALUE)
 
-  fireEvent.click(await screen.findByRole('button', { name: 'Revoke token' }))
+  await waitFor(() => expect(revokeButton().disabled).toBe(false))
+  fireEvent.click(revokeButton())
   fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yes, revoke it' }))
   expect(await screen.findByRole('button', { name: 'Create token' })).toBeTruthy()
   expect(calls.filter((c) => c.method === 'DELETE').map((c) => c.body)).toEqual([{ current: 'bbbbbbbbbbbbbbb1' }])
   expect(screen.queryByLabelText('SCIM token')).toBeNull()
   expect(document.body.textContent).not.toContain(VALUE)
   expect(screen.queryByRole('button', { name: 'Revoke token' })).toBeNull()
+})
+
+test('after a replacement nothing more can be changed until the new token’s state is read', async () => {
+  let reads = 0
+  let answer: (id: string) => void = () => {}
+  const second = new Promise<string>((resolve) => {
+    answer = resolve
+  })
+  const calls = fakeFetch({
+    [`GET ${TOKEN}`]: async () => {
+      reads += 1
+      return { body: { token: 'set', id: reads === 1 ? 'aaaaaaaaaaaaaaaa' : await second } }
+    },
+    [`POST ${TOKEN}`]: { status: 201, body: { token: 'set', value: VALUE } },
+  })
+  render(<ScimTokenPanel workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Replace token' }))
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Yes, replace it' }))
+  await screen.findByLabelText('SCIM token')
+  await waitFor(() => expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2))
+  expect(revokeButton().disabled).toBe(true)
+  expect(screen.getByRole('button', { name: /Replace token/ }).getAttribute('aria-disabled')).toBe('true')
+
+  answer('bbbbbbbbbbbbbbb1')
+  await waitFor(() => expect(revokeButton().disabled).toBe(false))
+  expect(screen.getByRole('button', { name: 'Replace token' }).getAttribute('aria-disabled')).toBeNull()
 })
 
 test('a token another admin changed is not replaced: the refusal is shown and the state is read again', async () => {

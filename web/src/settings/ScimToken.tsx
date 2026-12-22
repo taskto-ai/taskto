@@ -19,6 +19,7 @@ export function ScimTokenPanel({ workspace }: { workspace: number }) {
   const path = `${ws(workspace)}/scim/token`
   const state = useLoad(() => api<ScimTokenStatus>(path), [path])
   const action = useAction()
+  const waiting = action.busy || state.loading
   const [confirmDialog, confirm] = useConfirm()
   const [made, setMade] = useState<string | null>(null)
   const isSet = state.data?.token === 'set'
@@ -79,11 +80,11 @@ export function ScimTokenPanel({ workspace }: { workspace: number }) {
             name={t('settings.members.scim.baseUrl')}
           />
           <div className="settings-actions">
-            <Button variant={isSet ? 'secondary' : 'primary'} loading={action.busy} onClick={issue}>
+            <Button variant={isSet ? 'secondary' : 'primary'} loading={waiting} onClick={issue}>
               {t(isSet ? 'settings.members.scim.replace' : 'settings.members.scim.create')}
             </Button>
             {isSet && (
-              <Button variant="ghost" disabled={action.busy} onClick={revoke}>
+              <Button variant="ghost" disabled={waiting} onClick={revoke}>
                 {t('settings.members.scim.revoke')}
               </Button>
             )}

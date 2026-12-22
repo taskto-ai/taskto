@@ -17,6 +17,7 @@ const (
 	terminalHistory      = 256 << 10
 	terminalProcessLimit = 128
 	terminalChunk        = 32 << 10
+	terminalResizeHold   = 5 * time.Second
 )
 
 var (
@@ -59,6 +60,10 @@ type Terminal struct {
 	changed   chan struct{}
 	idle      time.Duration
 	lastInput time.Time
+
+	sizes     sync.Mutex
+	resized   TerminalSize
+	holdUntil time.Time
 }
 
 func (t *Terminal) ID() string { return t.id }
@@ -228,6 +233,7 @@ func (t *Terminal) run(p terminalProcess) {
 		for {
 			n, err := t.master.Read(buf)
 			if n > 0 {
+				t.holdSize()
 				t.appendOutput(buf[:n])
 			}
 			if err != nil {
@@ -293,7 +299,24 @@ func (t *Terminal) Resize(size TerminalSize) error {
 	if t.ctx.Err() != nil {
 		return io.ErrClosedPipe
 	}
-	return resizeTerminal(t.master, size)
+	t.sizes.Lock()
+	defer t.sizes.Unlock()
+	if err := resizeTerminal(t.master, size); err != nil {
+		return err
+	}
+	t.resized, t.holdUntil = size, time.Now().Add(terminalResizeHold)
+	return nil
+}
+
+func (t *Terminal) holdSize() {
+	t.sizes.Lock()
+	defer t.sizes.Unlock()
+	if !time.Now().Before(t.holdUntil) {
+		return
+	}
+	if size, err := sizeOfTerminal(t.master); err == nil && size != t.resized {
+		_ = resizeTerminal(t.master, t.resized)
+	}
 }
 
 func (t *Terminal) appendOutput(data []byte) {
