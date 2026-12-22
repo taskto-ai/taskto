@@ -659,6 +659,16 @@ from four things the server keeps and nothing else:
   their questions are waiting for an answer now (`pending_approvals`): a count of the person's own `pending` rows in
   `agent_tool_approvals` in this workspace that haven't expired, never a list.
 
+- the use of cloud file sources ([integrations.md](integrations.md#what-admins-see-of-cloud-file-use)), as four more
+  kinds of `agent_activity_daily` row (migration 0365, which rebuilds the table's checks and keeps every row):
+  `file_list`, `file_search`, `file_read` and `file_send`, each named by the source's provider, `google_drive` or
+  `microsoft_files` (the table checks both lists), never an integration's name, a file, a folder, a reference or a
+  query. `agentactivity.Service.CloudFile` takes the workspace, the person, the use and the provider and refuses any
+  other value; `internal/integrations` calls it once a browser route, an agent tool or an MCP call has the
+  provider's answer and the person's connection and access are checked again, so the Files pane, the agent's tools and
+  MCP are counted alike and a refused or failed call is not. They are counters, not audit events: a member's daily
+  activity is numbers by name, and an audit row per file read would make the audit log a reading history.
+
 A test lists every field of the reply and fails when one is added, so a new field is a decision about whether it
 holds content. A refusal is counted by `agentactivity.Service.Denial`, which `agentpolicy.Service` calls through
 `agentpolicy.Refused` at the place that returns the refusal: `agentpolicy.AdmitModel` and `UsableModel` for a model

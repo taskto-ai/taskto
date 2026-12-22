@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -21,13 +20,23 @@ type fakeChatSender struct {
 	calls     int
 	content   string
 	requestID string
+	seen      map[string]bool
 }
 
-func (f *fakeChatSender) SendOwned(w http.ResponseWriter, _ *http.Request, _ int64, content, requestID string) {
+func (f *fakeChatSender) SendOwned(w http.ResponseWriter, _ *http.Request, _ int64, content, requestID string) bool {
 	f.calls++
 	f.content = content
 	f.requestID = requestID
 	w.WriteHeader(http.StatusAccepted)
+	if requestID == "" {
+		return true
+	}
+	if f.seen == nil {
+		f.seen = map[string]bool{}
+	}
+	created := !f.seen[requestID]
+	f.seen[requestID] = true
+	return created
 }
 
 func TestFilesHTTPIsolationAndPreview(t *testing.T) {
@@ -179,32 +188,35 @@ func TestFilesHTTPIsolationAndPreview(t *testing.T) {
 	connect(owner, "owner-token")
 
 	connect(other, "other-token")
-	expectCode(t, other.do(http.MethodGet, path+"/abc/content", nil), http.StatusNotFound, "files_item_not_found")
-	list := owner.do(http.MethodGet, path, nil)
+	expectCode(t, other.do(http.MethodPost, path+"/abc/content", map[string]any{}), http.StatusNotFound, "files_item_not_found")
+	list := owner.do(http.MethodPost, path, map[string]any{})
 	expect(t, list, http.StatusOK)
 	if len(decode[FileList](t, list).Items) != 1 {
 		t.Fatal("missing list")
 	}
 	for _, test := range []struct{ id, disposition, typ string }{{"abc", "inline", "image/png"}, {"svg", "attachment", "application/octet-stream"}} {
-		rec := owner.do(http.MethodGet, path+"/"+test.id+"/content", nil)
+		rec := owner.do(http.MethodPost, path+"/"+test.id+"/content", map[string]any{})
 		expect(t, rec, http.StatusOK)
 		if !strings.HasPrefix(rec.Header().Get("Content-Disposition"), test.disposition) || rec.Header().Get("Content-Type") != test.typ || rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("Content-Security-Policy") != "sandbox" {
 			t.Fatalf("unsafe preview headers: %v", rec.Header())
 		}
 	}
-	search := path + "/search?" + url.Values{"q": {`O'Reilly\x`}}.Encode()
-	expect(t, owner.do(http.MethodGet, search, nil), http.StatusOK)
-	for _, route := range []string{path, search, path + "/abc/content"} {
+	search := map[string]any{"q": `O'Reilly\x`}
+	expect(t, owner.do(http.MethodPost, path+"/search", search), http.StatusOK)
+	for _, route := range []struct {
+		path string
+		body map[string]any
+	}{{path, map[string]any{}}, {path + "/search", search}, {path + "/abc/content", map[string]any{}}} {
 		connect(owner, "owner-token")
 		reconnect := func() { connect(owner, "new-grant-token") }
 		onRequest.Store(&reconnect)
-		expectCode(t, owner.do(http.MethodGet, route, nil), http.StatusNotFound, "files_not_connected")
+		expectCode(t, owner.do(http.MethodPost, route.path, route.body), http.StatusNotFound, "files_not_connected")
 	}
 	connect(owner, "owner-token")
 	removeAccess := func() {
 		expect(t, owner.do(http.MethodPut, spaces, map[string]any{"spaces": []int64{}}), http.StatusOK)
 	}
 	onRequest.Store(&removeAccess)
-	expectCode(t, owner.do(http.MethodGet, path, nil), http.StatusNotFound, "integration_not_found")
-	expectCode(t, other.do(http.MethodGet, path, nil), http.StatusNotFound, "integration_not_found")
+	expectCode(t, owner.do(http.MethodPost, path, map[string]any{}), http.StatusNotFound, "integration_not_found")
+	expectCode(t, other.do(http.MethodPost, path, map[string]any{}), http.StatusNotFound, "integration_not_found")
 }

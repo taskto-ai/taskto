@@ -59,6 +59,20 @@
           "computer": "Computer"
         }
       },
+      "cloudFiles": {
+        "title": "Cloud files",
+        "help": "How many times each member listed a folder, searched, read a file or sent one to a chat in a connected cloud file source, by source, in the files pane or through an agent. Never which files, folders or words.",
+        "none": "Nobody used a cloud file source in this period.",
+        "source": "Source",
+        "listed": "Folders listed",
+        "searched": "Searches",
+        "read": "Files read",
+        "sent": "Sent to a chat",
+        "sources": {
+          "google_drive": "Google Drive",
+          "microsoft_files": "OneDrive and SharePoint"
+        }
+      },
       "tools": {
         "title": "Tools used",
         "help": "How often each tool ran in this period, for everyone together.",
@@ -69,7 +83,7 @@
       "privacy": "Members are told, in their own AI and voice settings, that admins see these counts and never their conversations, prompts or replies.",
       "notice": {
         "title": "What your workspace’s admins see",
-        "body": "Admins of this workspace see, for each day, how many replies your agents gave, how many tokens they used, how many times they called tools and how many calls the workspace’s agent limits refused and how often an agent asked you to approve a kind of tool. They never see your conversations, prompts or replies. Admins also see totals for the workspace and for each directory group of at least the minimum size, never for one person here: how many people there are and how many used the agent, how many replies and tokens that took, an estimate of the time it saved, and how many conversations, apps and cards were created, whether the agent or a person made them and how each conversation started."
+        "body": "Admins of this workspace see, for each day, how many replies your agents gave, how many tokens they used, how many times they called tools and how many calls the workspace’s agent limits refused and how often an agent asked you to approve a kind of tool, and how many times you or your agents listed, searched, read or sent files from each cloud file source, such as Google Drive, never which files. They never see your conversations, prompts or replies. Admins also see totals for the workspace and for each directory group of at least the minimum size, never for one person here: how many people there are and how many used the agent, how many replies and tokens that took, an estimate of the time it saved, and how many conversations, apps and cards were created, whether the agent or a person made them and how each conversation started."
       }
     }
   }

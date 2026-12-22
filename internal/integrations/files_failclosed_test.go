@@ -20,6 +20,7 @@ import (
 
 	"golang.org/x/oauth2"
 
+	"taskto.ai/taskto/internal/agentactivity"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/egress"
@@ -270,6 +271,7 @@ func newCloudWorld(t *testing.T, provider cloudProvider) *cloudWorld {
 	expect(t, owner.do(http.MethodPost, wsPath(ws, fmt.Sprintf("spaces/%d/members", shared)), map[string]any{"user_id": other.id, "role": "viewer"}), http.StatusNoContent)
 	expect(t, owner.do(http.MethodPut, wsPath(ws, fmt.Sprintf("integrations/%d/spaces", in.ID)), map[string]any{"spaces": []int64{shared}}), http.StatusOK)
 	w := &cloudWorld{t: t, e: e, fake: fake, owner: owner, other: other, ws: ws, integration: in.ID, provider: provider}
+	e.svc.SetFileCounter(agentactivity.New(e.db))
 	w.connect(time.Now().Add(time.Hour))
 	return w
 }
@@ -294,6 +296,22 @@ func (w *cloudWorld) connect(expiry time.Time) int64 {
 	return id
 }
 
+func (w *cloudWorld) counts() map[string]int64 {
+	w.t.Helper()
+	return fileCountsOf(w.t, w.e.db, w.owner.id)
+}
+
+func (w *cloudWorld) countsGrew(label string, before map[string]int64, by map[string]int64) {
+	w.t.Helper()
+	after := w.counts()
+	for _, use := range []string{"file_list", "file_search", "file_read", "file_send"} {
+		key := use + ":" + w.provider.name
+		if after[key]-before[key] != by[use] {
+			w.t.Fatalf("%s: %s grew by %d, want %d", label, key, after[key]-before[key], by[use])
+		}
+	}
+}
+
 func (w *cloudWorld) state() string {
 	w.t.Helper()
 	var s string
@@ -311,11 +329,11 @@ func (w *cloudWorld) route(action string) *httptest.ResponseRecorder {
 	w.t.Helper()
 	switch action {
 	case "list":
-		return w.owner.do(http.MethodGet, w.items()+"?"+url.Values{"folder": {w.provider.folder}}.Encode(), nil)
+		return w.owner.do(http.MethodPost, w.items(), map[string]any{"folder": w.provider.folder})
 	case "search":
-		return w.owner.do(http.MethodGet, w.items()+"/search?q=plan", nil)
+		return w.owner.do(http.MethodPost, w.items()+"/search", map[string]any{"q": "plan"})
 	case "content":
-		return w.owner.do(http.MethodGet, w.items()+"/"+url.PathEscape(w.provider.item)+"/content", nil)
+		return w.owner.do(http.MethodPost, w.items()+"/"+url.PathEscape(w.provider.item)+"/content", map[string]any{})
 	case "send":
 		return w.owner.do(http.MethodPost, w.items()+"/"+url.PathEscape(w.provider.item)+"/send", map[string]any{"conversation_id": 1})
 	}
@@ -482,12 +500,14 @@ func TestRevokedGrantEndsRetrieval(t *testing.T) {
 					w.fake.grants = renewal != "its refresh is refused"
 					w.fake.mu.Unlock()
 					w.fake.set(call.mode)
+					before := w.counts()
 					if call.route != "" {
 						refused(t, call.route, w.route(call.route), http.StatusConflict, apierr.CodeIntegrationConnectionExpired)
 					} else {
 						got, err := w.tool(call.tool)
 						refusedTool(t, call.tool, got, err, apierr.CodeIntegrationConnectionExpired)
 					}
+					w.countsGrew("a call refused after its refresh", before, nil)
 					if w.fake.refreshCalls() != 1 {
 						t.Fatalf("%d refreshes for one refused token, want 1", w.fake.refreshCalls())
 					}
@@ -503,8 +523,10 @@ func TestRevokedGrantEndsRetrieval(t *testing.T) {
 			w.readsWhole()
 			w.fake.endAccessToken(true)
 			w.fake.set(cloudUnauthorizedContent)
+			before := w.counts()
 			got, err := w.tool("read_file")
 			refusedTool(t, "read_file renewed at its metadata and refused at the file's bytes", got, err, apierr.CodeIntegrationConnectionExpired)
+			w.countsGrew("a read renewed and then refused", before, nil)
 			if w.fake.refreshCalls() != 1 {
 				t.Fatalf("%d refreshes in one request, want 1", w.fake.refreshCalls())
 			}
@@ -546,6 +568,7 @@ func TestAnAccessTokenTheProviderRefusesIsRenewedOnceAndTheReadGoesOn(t *testing
 			chat := &fakeChatSender{}
 			w.e.svc.SetChatSender(chat)
 			w.readsWhole()
+			renewed := w.counts()
 			for _, action := range cloudCalls {
 				refreshes := w.fake.refreshCalls()
 				w.fake.endAccessToken(true)
@@ -566,11 +589,13 @@ func TestAnAccessTokenTheProviderRefusesIsRenewedOnceAndTheReadGoesOn(t *testing
 			if chat.calls != 1 {
 				t.Fatalf("the send after a renewal reached the chat %d times", chat.calls)
 			}
+			w.countsGrew("calls retried once after a renewal", renewed, map[string]int64{"file_read": 2, "file_list": 1, "file_search": 2, "file_send": 1})
 			w.readsWhole()
 		})
 		t.Run(provider.name+"/at the same time", func(t *testing.T) {
 			w := newCloudWorld(t, provider)
 			w.readsWhole()
+			before := w.counts()
 			w.fake.endAccessToken(true)
 			const readers = 8
 			var arrived atomic.Int32
@@ -607,6 +632,7 @@ func TestAnAccessTokenTheProviderRefusesIsRenewedOnceAndTheReadGoesOn(t *testing
 			if w.fake.refreshCalls() != 1 {
 				t.Fatalf("%d refreshes for %d reads refused at once, want 1", w.fake.refreshCalls(), readers)
 			}
+			w.countsGrew("reads renewed together", before, map[string]int64{"file_read": readers})
 			if w.state() != connectionActive {
 				t.Fatalf("state %s", w.state())
 			}

@@ -50,8 +50,9 @@ scenario('deep provider folders stay browsable and browser Back restores the pre
     route.fulfill({ json: { integrations: [{ id: 777, display_name: 'Drive', kind: 'files', status: 'active' }] } }),
   )
   const longName = '資料😀'.repeat(35)
-  await page.route('**/api/workspaces/1/files/777/items?*', (route) => {
-    const folder = new URL(route.request().url()).searchParams.get('folder')
+  await page.route('**/api/workspaces/1/files/777/items', (route) => {
+    assert.equal(route.request().method(), 'POST')
+    const { folder } = route.request().postDataJSON()
     const items =
       folder === 'root'
         ? [{ id: 'first', name: longName, kind: 'folder', size: null, modifiedAt: '' }]
@@ -73,9 +74,10 @@ scenario('deep provider folders stay browsable and browser Back restores the pre
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
     'base64',
   )
-  await page.route('**/api/workspaces/1/files/777/items/third/content', (route) =>
-    route.fulfill({ contentType: 'image/png', body: png }),
-  )
+  await page.route('**/api/workspaces/1/files/777/items/third/content', (route) => {
+    assert.equal(route.request().method(), 'POST')
+    return route.fulfill({ contentType: 'image/png', body: png })
+  })
   await page.goto('/w/1/files')
   await page.getByRole('link', { name: 'Drive' }).click()
   await page.getByRole('button', { name: longName, exact: true }).click()

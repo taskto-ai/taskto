@@ -185,6 +185,14 @@ export type AgentactivityApprovalCount = {
   busy: number
 }
 
+export type AgentactivityCloudFileCount = {
+  source: string
+  listed: number
+  searched: number
+  read: number
+  sent: number
+}
+
 export type AgentactivityDay = {
   day: string
   turns: number
@@ -196,6 +204,7 @@ export type AgentactivityDay = {
   tools: AgentactivityToolCount[]
   denials: AgentactivityDenialCount[]
   approvals: AgentactivityApprovalCount[]
+  cloud_files: AgentactivityCloudFileCount[]
 }
 
 export type AgentactivityDenialCount = {

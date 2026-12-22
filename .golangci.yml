@@ -492,6 +492,10 @@ linters:
         linters: [gosec]
         text: 'G202'
         source: 'rows, err := s\.db\.QueryContext\(ctx, `SELECT `\+cardColumns\+`'
+      - path: '^internal/integrations/files_count_test\.go$'
+        linters: [gosec]
+        text: 'G202'
+        source: 'r, err := w\.e\.db\.Query\(`SELECT \* FROM "` \+ table \+ `"`\)'
       - path: '^internal/integrations/integrations_test\.go$'
         linters: [gosec]
         text: 'G202'

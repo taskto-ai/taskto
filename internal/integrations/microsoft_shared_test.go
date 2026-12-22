@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -78,7 +77,7 @@ func TestMicrosoftRegisteredSharedFiles(t *testing.T) {
 	}
 	scope := graphContainerID("drive", "library")
 	path := wsPath(ws, fmt.Sprintf("files/%d/items", in.ID))
-	list := owner.do(http.MethodGet, path+"?folder="+scope, nil)
+	list := owner.do(http.MethodPost, path, map[string]any{"folder": scope})
 	expect(t, list, http.StatusOK)
 	items := decode[FileList](t, list).Items
 	if len(items) != 1 || items[0].ID != graphItemID("library", "item") {
@@ -89,15 +88,15 @@ func TestMicrosoftRegisteredSharedFiles(t *testing.T) {
 		t.Fatalf("scoped search = %+v, %v", result, err)
 	}
 	searchPath := path + "/search"
-	searchQuery := url.Values{"q": {"note"}, "scope": {scope}}
-	page := owner.do(http.MethodGet, searchPath+"?"+searchQuery.Encode(), nil)
+	searchQuery := map[string]any{"q": "note", "scope": scope}
+	page := owner.do(http.MethodPost, searchPath, searchQuery)
 	expect(t, page, http.StatusOK)
 	first := decode[FileList](t, page)
 	if len(first.Items) != 1 || len(first.Next) != 2092 {
 		t.Fatalf("scoped HTTP first page = %+v", first)
 	}
-	searchQuery.Set("page", first.Next)
-	page = owner.do(http.MethodGet, searchPath+"?"+searchQuery.Encode(), nil)
+	searchQuery["page"] = first.Next
+	page = owner.do(http.MethodPost, searchPath, searchQuery)
 	expect(t, page, http.StatusOK)
 	if next := decode[FileList](t, page); len(next.Items) != 1 || next.Next != "" {
 		t.Fatalf("scoped HTTP continuation = %+v", next)
@@ -125,5 +124,5 @@ func TestMicrosoftRegisteredSharedFiles(t *testing.T) {
 	if _, err := e.svc.ReadFile(ctx, ws, in.ID, other.id, id); err == nil {
 		t.Fatal("other connection read owner file")
 	}
-	expectCode(t, other.do(http.MethodGet, path+"/"+id+"/content", nil), http.StatusNotFound, "files_item_not_found")
+	expectCode(t, other.do(http.MethodPost, path+"/"+id+"/content", map[string]any{}), http.StatusNotFound, "files_item_not_found")
 }

@@ -37,17 +37,26 @@ type ApprovalCount struct {
 	Busy        int64  `json:"busy"`
 }
 
+type CloudFileCount struct {
+	Source   string `json:"source"`
+	Listed   int64  `json:"listed"`
+	Searched int64  `json:"searched"`
+	Read     int64  `json:"read"`
+	Sent     int64  `json:"sent"`
+}
+
 type Day struct {
-	Day              string          `json:"day"`
-	Turns            int64           `json:"turns"`
-	InputTokens      *int64          `json:"input_tokens"`
-	OutputTokens     *int64          `json:"output_tokens"`
-	CacheReadTokens  *int64          `json:"cache_read_tokens"`
-	CacheWriteTokens *int64          `json:"cache_write_tokens"`
-	Engines          []string        `json:"engines" apitypes:"nonnull"`
-	Tools            []ToolCount     `json:"tools" apitypes:"nonnull"`
-	Denials          []DenialCount   `json:"denials" apitypes:"nonnull"`
-	Approvals        []ApprovalCount `json:"approvals" apitypes:"nonnull"`
+	Day              string           `json:"day"`
+	Turns            int64            `json:"turns"`
+	InputTokens      *int64           `json:"input_tokens"`
+	OutputTokens     *int64           `json:"output_tokens"`
+	CacheReadTokens  *int64           `json:"cache_read_tokens"`
+	CacheWriteTokens *int64           `json:"cache_write_tokens"`
+	Engines          []string         `json:"engines" apitypes:"nonnull"`
+	Tools            []ToolCount      `json:"tools" apitypes:"nonnull"`
+	Denials          []DenialCount    `json:"denials" apitypes:"nonnull"`
+	Approvals        []ApprovalCount  `json:"approvals" apitypes:"nonnull"`
+	CloudFiles       []CloudFileCount `json:"cloud_files" apitypes:"nonnull"`
 }
 
 type RoutineState struct {
@@ -82,6 +91,16 @@ type dayBuild struct {
 	Day
 	engines   map[string]bool
 	approvals map[string]*ApprovalCount
+	files     map[string]*CloudFileCount
+}
+
+func (d *dayBuild) file(source string) *CloudFileCount {
+	f := d.files[source]
+	if f == nil {
+		f = &CloudFileCount{Source: source}
+		d.files[source] = f
+	}
+	return f
 }
 
 func (d *dayBuild) approval(class string) *ApprovalCount {
@@ -106,7 +125,7 @@ func (b *builder) day(user int64, day string) *dayBuild {
 	k := dayKey{user, day}
 	d := b.days[k]
 	if d == nil {
-		d = &dayBuild{Day: Day{Day: day}, engines: map[string]bool{}, approvals: map[string]*ApprovalCount{}}
+		d = &dayBuild{Day: Day{Day: day}, engines: map[string]bool{}, approvals: map[string]*ApprovalCount{}, files: map[string]*CloudFileCount{}}
 		b.days[k] = d
 	}
 	return d
@@ -234,6 +253,14 @@ func readCounters(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, 
 			d.approval(name).Unavailable = count
 		case kindApprovalBusy:
 			d.approval(name).Busy = count
+		case kindFilePrefix + "list":
+			d.file(name).Listed = count
+		case kindFilePrefix + "search":
+			d.file(name).Searched = count
+		case kindFilePrefix + "read":
+			d.file(name).Read = count
+		case kindFilePrefix + "send":
+			d.file(name).Sent = count
 		}
 	}
 	return rows.Err()
@@ -359,6 +386,11 @@ func (d *dayBuild) finish() Day {
 		out.Approvals = append(out.Approvals, *a)
 	}
 	slices.SortFunc(out.Approvals, func(x, y ApprovalCount) int { return strings.Compare(x.Class, y.Class) })
+	out.CloudFiles = make([]CloudFileCount, 0, len(d.files))
+	for _, f := range d.files {
+		out.CloudFiles = append(out.CloudFiles, *f)
+	}
+	slices.SortFunc(out.CloudFiles, func(x, y CloudFileCount) int { return strings.Compare(x.Source, y.Source) })
 	return out
 }
 

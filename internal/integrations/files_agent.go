@@ -110,6 +110,9 @@ func (s *Service) SearchFilesScope(ctx context.Context, workspace, integration, 
 	if _, err = s.fileAccess(ctx, workspace, integration, user, 0, call.source.id, call.sealed); err != nil {
 		return FileList{}, fileAgentError(err)
 	}
+	if page == "" {
+		s.countFile(ctx, workspace, user, reader.ID(), FileUseSearch)
+	}
 	return list, nil
 }
 
@@ -136,6 +139,7 @@ func (s *Service) ReadFileSourced(ctx context.Context, workspace, integration, u
 		if err != nil {
 			return FileRead{}, fileAgentError(err)
 		}
+		s.countFile(ctx, workspace, user, reader.ID(), FileUseRead)
 		return FileRead{Text: "This file is a PDF: ask the person to export it as text.", FileProvenance: s.provenance(rec, meta)}, nil
 	}
 	var content FileContent
@@ -150,11 +154,12 @@ func (s *Service) ReadFileSourced(ctx context.Context, workspace, integration, u
 	if err != nil {
 		return FileRead{}, fileAgentError(err)
 	}
+	if content.MimeType != "application/pdf" && (!strings.HasPrefix(content.MimeType, "text/") || !utf8.Valid(content.Data)) {
+		return FileRead{}, fileAgentError(errFileRefused)
+	}
+	s.countFile(ctx, workspace, user, reader.ID(), FileUseRead)
 	if content.MimeType == "application/pdf" {
 		return FileRead{Text: "This file is a PDF: ask the person to export it as text.", FileProvenance: s.provenance(rec, content.Item)}, nil
-	}
-	if !strings.HasPrefix(content.MimeType, "text/") || !utf8.Valid(content.Data) {
-		return FileRead{}, fileAgentError(errFileRefused)
 	}
 	return FileRead{Text: string(content.Data), HasText: true, FileProvenance: s.provenance(rec, content.Item)}, nil
 }

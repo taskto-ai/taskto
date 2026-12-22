@@ -9848,13 +9848,14 @@ isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` 
           "engines": ["claude:personal", "openai-compatible:workspace"],
           "tools": [{"tool": "read_doc", "calls": 12}, {"tool": "write_doc", "calls": 2}],
           "denials": [{"rule": "tool_class_denied", "count": 1}],
-          "approvals": [{"class": "write", "asked": 3, "allowed": 2, "denied": 0, "expired": 0, "unavailable": 1, "busy": 0}]
+          "approvals": [{"class": "write", "asked": 3, "allowed": 2, "denied": 0, "expired": 0, "unavailable": 1, "busy": 0}],
+          "cloud_files": [{"source": "google_drive", "listed": 2, "searched": 1, "read": 4, "sent": 1}]
         }
       ],
       "pending_approvals": 1
     }
   ],
-  "workspace": {"days": [{"day": "2026-12-17", "turns": 0, "input_tokens": 500, "output_tokens": 0, "cache_read_tokens": null, "cache_write_tokens": null, "engines": ["openai-compatible:workspace"], "tools": [], "denials": [], "approvals": []}]}
+  "workspace": {"days": [{"day": "2026-12-17", "turns": 0, "input_tokens": 500, "output_tokens": 0, "cache_read_tokens": null, "cache_write_tokens": null, "engines": ["openai-compatible:workspace"], "tools": [], "denials": [], "approvals": [], "cloud_files": []}]}
 }
 ```
 
@@ -9886,6 +9887,12 @@ isn't a date, a `from` after `to`, a longer range or an earlier `from` is `400` 
   and a count the server hasn't recorded is `0`, as for `tools`. These are counters like `denials`, with no audit event.
   **`pending_approvals`** is the number of the member's own questions in this workspace that wait for an
   answer now, never a list or a summary, and `0` when none.
+- **`cloud_files`** counts, per source, how many times the member listed a folder (`listed`), searched (`searched`),
+  read a file (`read`) or sent one to a chat (`sent`) in a connected cloud file source, through the Files pane, the
+  agent's tools or MCP alike ([integrations.md](integrations.md#what-admins-see-of-cloud-file-use)). `source` is
+  `google_drive` or `microsoft_files`, never an integration's name, a file, a folder, a reference or a query; only a
+  call that succeeded is counted, a source with no count that day is left out, and these are counters with no audit
+  event.
 - **`routines`** is the member's routines as they are now, not by day: `paused` is every paused one and the
   `paused_by_…` counts say why (a routine the owner paused is in `paused` only).
 - **`workspace`** holds usage that belongs to no person, such as the search index's embeddings job: the workspace's
@@ -11763,6 +11770,18 @@ once, across their conversations: one more is `429`. A stream has no time limit,
 client that leaves one event unread for a minute is disconnected. Events are passed on one at
 a time, so a slow client slows the agent runtime's stream, which merges the changes it
 holds back rather than queueing them.
+
+## List, search and preview cloud files
+
+A browser session lists, searches and previews a connected file source's items with
+`POST /api/workspaces/{workspace}/files/{integration}/items` (body `{"folder": "…", "page": "…"}`,
+folder default `root`), `POST …/items/search` (body `{"q": "…", "scope": "…", "page": "…"}`, a
+query of 1–200 characters) and `POST …/items/{id}/content` (body `{}`; the reply is the file's
+bytes). They are POSTs because each use is counted for the workspace's admins
+([integrations.md](integrations.md#what-admins-see-of-cloud-file-use)), and a GET writes nothing;
+the CSRF guard refuses one without `Content-Type: application/json`, and a GET on these paths is
+`405`. A list or search returns `next` when there is more, sent back as `page`; only the request
+with no `page` is counted.
 
 ## Send a Google Drive file to chat
 
