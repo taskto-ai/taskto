@@ -212,6 +212,7 @@ func (c convs) OthersCanRead(ctx context.Context, id int64) (bool, error) {
 type world struct {
 	t       *testing.T
 	db      *sql.DB
+	hooks   *db.Hooks
 	kb      *knowledge.Store
 	checker *access.Checker
 	fw      *fakeWorker
@@ -232,7 +233,8 @@ var agentIDs int64
 func newWorld(t *testing.T, tweak func(*clifiles.Options)) *world {
 	t.Helper()
 	dir := t.TempDir()
-	sqlDB, err := db.Open(bg, filepath.Join(dir, db.FileName))
+	hooks := &db.Hooks{}
+	sqlDB, err := db.OpenHooked(bg, filepath.Join(dir, db.FileName), hooks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +242,7 @@ func newWorld(t *testing.T, tweak func(*clifiles.Options)) *world {
 	if _, err := dbtest.Migrate(bg, sqlDB); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, db: sqlDB, kb: knowledge.New(dir, knowledge.Options{}), checker: access.New(sqlDB, nil), fw: newFakeWorker(), now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	w := &world{t: t, db: sqlDB, hooks: hooks, kb: knowledge.New(dir, knowledge.Options{}), checker: access.New(sqlDB, nil), fw: newFakeWorker(), now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
 	w.alice = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('alice@example.com', 'Alice', 'x') RETURNING id`)
 	w.bob = w.insert(`INSERT INTO users (email, name, password_hash) VALUES ('bob@example.com', 'Bob', 'x') RETURNING id`)
 	w.ws = w.insert(`INSERT INTO workspaces (name) VALUES ('One') RETURNING id`)

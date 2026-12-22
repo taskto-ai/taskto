@@ -90,8 +90,11 @@ Each of these ran on both machines, twice, and passed unless the next list says 
 - **CLI turns on profile A.** 9 / 10 of the 80 turns failed (`turn_failed`), and in run2 4 sends were
   not accepted (3 `agent_not_ready`, 1 `internal`). The caps held. The results count the failures but
   don't keep their cause (`profile-A-run1-cli-caps.json`, `profile-A-run2-cli-caps.json`). In later
-  runs on 2 CPUs of another machine every failure was a busy database, which a turn's start now waits
-  out for longer ([load-testing.md](load-testing.md#scenarios)). Profile B completed every turn.
+  runs on 2 CPUs of another machine every failure was a busy database. The server has been changed since:
+  a turn's start tries its session write up to three times, writes wait in a line, and a first turn records
+  its folders in one transaction. With all three, six runs in a container with 2 CPUs and 4 GiB on a laptop
+  completed all 80 turns each ([load-testing.md](load-testing.md#scenarios)). Profile A has not been run
+  again, so its figures here are those of the older commit. Profile B completed every turn.
 - **Semantic search at 100,000 passages.** The embedding of the corpus did not finish within the load
   tool's 45 minutes on either machine (`failure: index_timed_out`, `semantic.status` empty), so no
   semantic search was measured at any size (`main`, `search_ladder.semantic`). The full-text figures at
@@ -230,8 +233,12 @@ and a request that never met a busy return keeps `internal`. The mark is per req
 The scheduler treats a busy error as transient: the job goes back to pending after five seconds and the
 try doesn't count against its limit, so it is never recorded as a failure. The other workers already retry.
 
-A CLI turn's start tries its session write up to three times before the turn fails. On 2 vCPU a burst
-of turn starts can still make sends answer `busy_retry` or `agent_not_ready`
+A CLI turn's start tries its session write up to three times before the turn fails, and a conversation's
+first turn records the folders of all its spaces in one transaction, so it waits for the lock once for them
+and not once for each space. On 2 CPUs, 80 turns started by 20 people completed in all of six runs with both
+and the line below; with the line but a transaction for each space, two of six runs lost turns, 8 in all.
+The runs are few and were made on a laptop, so a burst on a small or busy machine can still make sends
+answer `busy_retry` or `agent_not_ready`, or a turn fail
 ([load-testing.md](load-testing.md#scenarios)).
 
 `sqlite.busy_returns` in the Capacity view's load report counts busy returns, those behind
