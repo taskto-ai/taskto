@@ -2,6 +2,7 @@ import { A2uiSurface, type ReactCatalogComponent } from '@a2ui/react/v0_9'
 import { MessageProcessor, STRICT_VALIDATION, type SurfaceModel } from '@a2ui/web_core/v0_9'
 import { setMarkdownRenderer } from '@a2ui/web_core/v0_9/basic_catalog'
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ApiError, type AppEffect, type DefinitionNeeds, DisplayError, errorText } from '../api'
 import { t as translate, useT } from '../i18n'
 import { applyUpdate, useUpdatePrompt } from '../pwa/update'
@@ -15,6 +16,7 @@ import { appsCatalog, unsupportedBy } from './catalog'
 import { confirmedBy } from './confirmList'
 import { escapeText } from './escapeText'
 import { fieldLabels, keepLabelsLinked, markInvalid } from './labels'
+import { useOpenModal } from './openModal'
 import { AppFilesContext } from './PhotoInput'
 import { pollSources, SOURCES_KEY, sourceSlots } from './sourcesPolling'
 import { SubmitCaptures, SubmitCapturesContext } from './submit'
@@ -48,6 +50,7 @@ export function AppView({
   frame?: 'panel' | 'bare'
   onAgentConsentRequired?: () => Promise<boolean>
 }) {
+  const t = useT()
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<{ text: string; n: number } | null>(null)
   const [refusal, setRefusal] = useState<{ n: number; label?: string }>({ n: 0 })
@@ -78,6 +81,8 @@ export function AppView({
   const [section, setSection] = useState<HTMLElement | null>(null)
   const sectionRef = useRef<HTMLElement | null>(null)
   sectionRef.current = section
+  const modal = useOpenModal(section)
+  const [cutShort, setCutShort] = useState(false)
   const captures = useRef(new SubmitCaptures())
   const dictation = transport.files?.uploads ? workspaceOf(transport.files.base) : null
   const [busy, setBusy] = useState(false)
@@ -114,6 +119,16 @@ export function AppView({
     let asked = 0
     let applied = 0
     let confirmed: string[] = []
+    let watched: SurfaceModel<ReactCatalogComponent> | undefined
+    const watchSize = (surface: SurfaceModel<ReactCatalogComponent> | undefined) => {
+      if (surface === watched) return
+      watched = surface
+      setCutShort(false)
+      surface?.onError.subscribe((e) => {
+        if (e.code !== 'MAX_NODES_EXCEEDED') return
+        queueMicrotask(() => live && surface === watched && setCutShort(true))
+      })
+    }
     const ask = () => ++asked
     const apply = (messages: unknown[], at: number) => {
       const current = processor.model.surfacesMap.get(surfaceId)?.dataModel.get(SOURCES_KEY)
@@ -131,7 +146,9 @@ export function AppView({
         processor.processMessages([{ version: 'v0.9', updateDataModel: { surfaceId, path: SOURCES_KEY, value: kept } }])
       }
       applied = Math.max(applied, at)
-      if (live) setSurface(processor.model.surfacesMap.get(surfaceId) ?? null)
+      if (!live) return
+      watchSize(processor.model.surfacesMap.get(surfaceId))
+      setSurface(processor.model.surfacesMap.get(surfaceId) ?? null)
     }
     const withRevision = (action: ActionPayload): ActionPayload => {
       const id = Number((action.context as { id?: unknown } | undefined)?.id)
@@ -267,6 +284,17 @@ export function AppView({
     }
   }
 
+  const errorNotice = error && (
+    <div ref={errorBox} id={errorId} className="ui-app-error" tabIndex={-1}>
+      <Notice tone="danger">{error}</Notice>
+    </div>
+  )
+  const savedNotice = saved && (
+    <Notice key={saved.n} tone="success" live={false}>
+      {saved.text}
+    </Notice>
+  )
+
   if (blocked) return <UpdateRequired label={label} unsupported={unsupported} frame={frame} />
 
   return (
@@ -281,18 +309,21 @@ export function AppView({
         ref={setSection}
       >
         <SurfaceSession key={reloadKey} surfaceId={surfaceId} start={startSurface} />
-        {error && (
-          <div ref={errorBox} id={errorId} className="ui-app-error" tabIndex={-1}>
-            <Notice tone="danger">{error}</Notice>
-          </div>
-        )}
-        <div ref={savedBox} aria-live="polite">
-          {saved && (
-            <Notice key={saved.n} tone="success" live={false}>
-              {saved.text}
-            </Notice>
+        {modal &&
+          createPortal(
+            <>
+              {errorNotice}
+              <div ref={savedBox} aria-live="polite">
+                {savedNotice}
+              </div>
+            </>,
+            modal,
           )}
+        {!modal && errorNotice}
+        <div ref={modal ? undefined : savedBox} aria-live="polite">
+          {!modal && savedNotice}
         </div>
+        {cutShort && <Notice tone="warning">{t('apps.cutShort')}</Notice>}
         <AppFilesContext.Provider value={transport.files ?? null}>
           <SubmitCapturesContext.Provider value={captures.current}>
             {surface ? <A2uiSurface surface={surface} /> : !error && <AppLoading />}

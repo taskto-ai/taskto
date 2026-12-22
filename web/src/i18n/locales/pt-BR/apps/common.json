@@ -23,6 +23,7 @@
     "offlineNamed": "{name} está desativado no servidor.",
     "openInApps": "Abrir em Apps",
     "openNamedInApps": "Abrir {name} em Apps",
+    "cutShort": "Esta tela tem mais conteúdo do que é possível mostrar de uma vez, por isso falta uma parte.",
     "invalidScreen": "O app enviou uma tela que não pode ser mostrada: {error}",
     "noDataChanges": "Sua função neste app permite ver, mas não alterar os dados.",
     "ownRecords": "Você vê apenas os registros que adicionou.",

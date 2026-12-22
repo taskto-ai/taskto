@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "paths": { "zod": ["./zod-v3/index.d.ts"] },
     "target": "ES2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "module": "ESNext",

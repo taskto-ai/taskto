@@ -15,6 +15,7 @@ FROM --platform=$BUILDPLATFORM node:24.22.3-trixie-slim@sha256:af02d57b57719b965
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/package.json web/
+COPY web/zod-v3/ web/zod-v3/
 COPY agent/package.json agent/
 # The pnpm version is the one in package.json's packageManager, the single pin.
 RUN npm install -g --no-fund --no-audit "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" \
