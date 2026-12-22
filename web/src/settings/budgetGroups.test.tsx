@@ -90,7 +90,7 @@ test('a group’s limit is set, changed and removed, and the people’s table re
   await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.path === `${base}/groups/4`)).toBe(true))
   expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ amount: '12.50' })
   await waitFor(() => expect(screen.queryByRole('form', { name: 'Limit for Support' })).toBeNull())
-  expect(calls.filter((c) => c.method === 'GET' && c.path === base).length).toBeGreaterThan(1)
+  await waitFor(() => expect(calls.filter((c) => c.method === 'GET' && c.path === base).length).toBeGreaterThan(1))
 
   fireEvent.click(screen.getByRole('button', { name: 'Change limit for Sales' }))
   const sales = await screen.findByRole('form', { name: 'Limit for Sales' })

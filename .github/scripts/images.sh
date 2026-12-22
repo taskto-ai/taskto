@@ -21,6 +21,7 @@
 #   IMAGE_OWNER     the images' owner (default: the repository's owner), lowercased
 #   PLATFORM        default linux/amd64
 #   REGISTRY_INSECURE  set for a test registry on plain HTTP
+#   PUSH_RETRY_SECONDS  the first pause between two attempts of a push (default 15)
 set -eu
 
 registry="${REGISTRY:-${GITHUB_SERVER_URL#*://}}"
@@ -103,31 +104,47 @@ login_config="$(mktemp -d)"
 export DOCKER_CONFIG="$login_config"
 printf '%s' "$REGISTRY_TOKEN" | docker login "$registry" -u "${REGISTRY_USER:-$owner}" --password-stdin >/dev/null
 
+# ghcr.io now and then refuses a push with "unknown blob" and takes the same one a moment
+# later, so a push gets three attempts. Each looks for the tag first, so a tag that is there
+# is never overwritten, whoever pushed it.
+push_image() {
+	ref="$1"
+	attempt=1
+	while :; do
+		# Present, absent, or an error we must not take for absent (that would overwrite a tag).
+		if out="$(docker manifest inspect ${REGISTRY_INSECURE:+--insecure} "$ref" 2>&1)"; then
+			echo "$ref is already in the registry: tags are immutable, so it isn't pushed again"
+			return
+		fi
+		denied=""
+		case "$out" in
+		*"denied"*) denied=yes ;;
+		esac
+		case "$out" in
+		# A tag the registry doesn't have, or the first image of a name. ghcr.io answers
+		# "denied" for a package that doesn't exist yet. Taking that for absent can't overwrite
+		# a tag: a token that can't read the package can't push to it either.
+		*"manifest unknown"* | *"no such manifest"* | *"not found"* | *"name unknown"* | *"denied"*) ;;
+		*)
+			echo "::error::can't tell whether $ref exists: $out"
+			exit 1
+			;;
+		esac
+		if docker push "$ref"; then
+			digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" | grep -m1 "^${ref%:*}@" || true)"
+			echo "pushed $ref ${digest:+($digest)}"
+			return
+		fi
+		if [ "$attempt" -ge 3 ]; then
+			echo "::error::pushing $ref failed $attempt times${denied:+; the registry had also denied reading it, so check that the token may write this package}"
+			exit 1
+		fi
+		echo "::warning::pushing $ref failed (attempt $attempt of 3), trying again"
+		sleep "$((attempt * ${PUSH_RETRY_SECONDS:-15}))"
+		attempt=$((attempt + 1))
+	done
+}
+
 for entry in $images; do
-	ref="$registry/$owner/${entry%%:*}:$tag"
-	# Present, absent, or an error we must not take for absent (that would overwrite a tag).
-	if out="$(docker manifest inspect ${REGISTRY_INSECURE:+--insecure} "$ref" 2>&1)"; then
-		echo "$ref is already in the registry: tags are immutable, so it isn't pushed again"
-		continue
-	fi
-	denied=""
-	case "$out" in
-	*"denied"*) denied=yes ;;
-	esac
-	case "$out" in
-	# A tag the registry doesn't have, or the first image of a name. ghcr.io answers
-	# "denied" for a package that doesn't exist yet. Taking that for absent can't overwrite
-	# a tag: a token that can't read the package can't push to it either.
-	*"manifest unknown"* | *"no such manifest"* | *"not found"* | *"name unknown"* | *"denied"*) ;;
-	*)
-		echo "::error::can't tell whether $ref exists: $out"
-		exit 1
-		;;
-	esac
-	if ! docker push "$ref"; then
-		echo "::error::pushing $ref failed${denied:+; the registry had also denied reading it, so check that the token may write this package}"
-		exit 1
-	fi
-	digest="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" | grep -m1 "^$registry/$owner/${entry%%:*}@" || true)"
-	echo "pushed $ref ${digest:+($digest)}"
+	push_image "$registry/$owner/${entry%%:*}:$tag"
 done
