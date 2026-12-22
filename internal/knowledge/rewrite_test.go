@@ -424,7 +424,7 @@ func TestRewriteIsIdempotent(t *testing.T) {
 	r := must[Result](t)(s.Put(ctx, sp, "f.bin", []byte("small"), "", alice, ""))
 	must[Result](t)(s.Put(ctx, sp, "f.bin", bytesOf(200, 'x'), r.Doc.Version, alice, ""))
 	before := gitHistory(t, dataDir, sp)
-	err := s.write(sp, 0, false, func(r *repo) error {
+	err := s.write(ctx, sp, 0, false, func(r *repo) error {
 		head, err := r.head()
 		if err != nil {
 			return err

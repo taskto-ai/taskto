@@ -99,7 +99,7 @@ func (s *Store) Apply(ctx context.Context, sp access.Space, ops []Op, by Author,
 	}
 	var commit string
 	if b.pending() {
-		err := s.writeQ(sp, -1, false, true, func(r *repo) error {
+		err := s.writeQ(ctx, sp, -1, false, true, func(r *repo) error {
 			var err error
 			commit, err = b.run(r)
 			return err
@@ -228,7 +228,7 @@ func (b *batch) stage(name string, src io.Reader) (*staged, error) {
 	case IsMarkdown(name):
 		limit = b.s.limits().LargeFileSize
 	}
-	sg, err := b.s.stageIn(b.sp, b.root, name, src, limit)
+	sg, err := b.s.stageIn(b.ctx, b.sp, b.root, name, src, limit)
 	if err != nil {
 		return nil, err
 	}

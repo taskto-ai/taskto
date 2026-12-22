@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -136,6 +137,76 @@ func TestABusyAnswerLeaksNoConnection(t *testing.T) {
 		}
 		if inUse := sqlDB.Stats().InUse; inUse != 1 {
 			t.Fatalf("%d connections in use, want only the lock holder's", inUse)
+		}
+	}
+}
+
+func openIdle(t *testing.T, sqlDB *sql.DB, count int) {
+	t.Helper()
+	sqlDB.SetMaxIdleConns(count)
+	conns := make([]*sql.Conn, count)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	var wg sync.WaitGroup
+	for i := range conns {
+		wg.Go(func() {
+			var err error
+			if conns[i], err = sqlDB.Conn(ctx); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if t.Failed() {
+		t.FailNow()
+	}
+	for _, conn := range conns {
+		if err := conn.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestReadsAndHealthAnswerWhileManyWritersWait(t *testing.T) {
+	const writers = 64
+	h, sqlDB, _ := busyStack(t, 20*time.Second)
+	openIdle(t, sqlDB, writers+3)
+	var holder *sql.Tx
+	var err error
+	dbtest.Apart(func() { holder, err = sqlDB.BeginTx(context.Background(), nil) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	written := make(chan error, writers)
+	for range writers {
+		go func() {
+			_, err := sqlDB.Exec(`INSERT INTO workspaces (name) VALUES ('Waited')`)
+			written <- err
+		}()
+	}
+	for deadline := time.Now().Add(10 * time.Second); sqlDB.Stats().InUse < writers+1; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d connections in use, want the writers' and the holder's", sqlDB.Stats().InUse)
+		}
+	}
+	for _, path := range []string{"/healthz", "/api/setup"} {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx))
+		cancel()
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s = %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+	if len(written) != 0 {
+		t.Error("a writer went through while the lock was held")
+	}
+	if err := holder.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	for range writers {
+		if err := <-written; err != nil {
+			t.Fatal(err)
 		}
 	}
 }

@@ -89,7 +89,7 @@ func (s *Service) WithFiles(dataDir string) *Service {
 }
 
 type SpaceHolder interface {
-	HoldSpace(sp access.Space) (release func(), err error)
+	HoldSpace(ctx context.Context, sp access.Space) (release func(), err error)
 }
 
 func (s *Service) WithSpaceHolder(h SpaceHolder) *Service {
@@ -141,7 +141,7 @@ func (s *Service) filesRootAs(ctx context.Context, spaceID, generation int64) (r
 	sp := access.Space{ID: spaceID, WorkspaceID: workspace, Generation: row}
 	release := func() {}
 	if s.holder != nil {
-		if release, err = s.holder.HoldSpace(sp); err != nil {
+		if release, err = s.holder.HoldSpace(ctx, sp); err != nil {
 			return nil, nil, goneHolderAsNotFound(err)
 		}
 	}

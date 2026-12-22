@@ -653,7 +653,7 @@ func (s *Store) Recover(ctx context.Context) error {
 			if _, err := os.Lstat(filepath.Join(sp.Dir(s.dataDir), filepath.FromSlash(rewriteFile))); err != nil {
 				continue
 			}
-			err = s.write(sp, 0, false, func(*repo) error { return nil })
+			err = s.write(ctx, sp, 0, false, func(*repo) error { return nil })
 			if err != nil && !errors.Is(err, errNoRepo) && !errors.Is(err, ErrRepoFull) {
 				slog.Error("knowledge: finishing a history rewrite", "space", sid, "err", err)
 			}
@@ -685,7 +685,7 @@ func (s *Store) PreviewRemoval(ctx context.Context, sp access.Space, name string
 		return RemovalPreview{}, err
 	}
 	var out RemovalPreview
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		head, err := r.head()
 		if err != nil {
 			return err
@@ -742,7 +742,7 @@ func (s *Store) RemoveOldVersions(ctx context.Context, sp access.Space, name, ba
 		return Removed{}, err
 	}
 	var res Removed
-	err := s.write(sp, -1, false, func(r *repo) error {
+	err := s.write(ctx, sp, -1, false, func(r *repo) error {
 		head, err := r.head()
 		if err != nil {
 			return err
@@ -859,7 +859,7 @@ func (s *Store) AnonymizeAuthorsNoting(ctx context.Context, sp access.Space, ema
 	slices.Sort(plan)
 	sp.Access = access.Write
 	var found bool
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		head, err := r.head()
 		if err != nil || head == nil {
 			return err
@@ -879,7 +879,7 @@ func (s *Store) AnonymizeAuthorsNoting(ctx context.Context, sp access.Space, ema
 		return 0, err
 	}
 	var rewritten int
-	err = s.write(sp, -1, false, func(r *repo) error {
+	err = s.write(ctx, sp, -1, false, func(r *repo) error {
 		if _, err := r.resumeRewrite(sp); err != nil {
 			return fmt.Errorf("finishing a history rewrite that was left half done: %w", err)
 		}
@@ -959,7 +959,7 @@ func (s *Store) RemoveSpace(sp access.Space) error {
 		if st.lastGen.Load() > sp.Generation {
 			return nil
 		}
-		if ok, err := s.hasRow(sp); err != nil || !ok {
+		if ok, err := s.hasRow(context.Background(), sp); err != nil || !ok {
 			return err
 		}
 	}
@@ -984,9 +984,9 @@ func (s *Store) RemoveSpace(sp access.Space) error {
 
 const removingSuffix = ".removing"
 
-func (s *Store) HoldSpace(sp access.Space) (release func(), err error) {
+func (s *Store) HoldSpace(ctx context.Context, sp access.Space) (release func(), err error) {
 	st := s.lockSpace(sp, false, false)
-	if err := s.admit(st, sp); err != nil {
+	if err := s.admit(ctx, st, sp); err != nil {
 		st.mu.RUnlock()
 		return nil, err
 	}

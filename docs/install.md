@@ -2477,8 +2477,9 @@ Outside Docker, add `-data-dir` (or `-config`) as for `taskto backup`.
 
 ## Slow database writes
 
-SQLite lets one write transaction run at a time. Every other write waits for it, up to 5
-seconds (`busy_timeout`), and a write that waits longer fails with `database is locked
+SQLite lets one write transaction run at a time. Every other write waits in line for it, up to 5
+seconds (`busy_timeout`), and a write that waits longer fails with `database is busy: the write waited
+its whole time for its turn`, or, when another process holds the lock, `database is locked
 (SQLITE_BUSY)`. A write transaction that holds the lock for a second or more is therefore worth
 knowing about, so the server logs one line at warn level for each, through its normal log:
 

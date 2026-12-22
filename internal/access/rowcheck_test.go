@@ -2,8 +2,10 @@ package access
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
@@ -36,7 +38,7 @@ func TestSpaceRowCheckTellsTheSameSpaceFromOneThatTookItsID(t *testing.T) {
 	exists := SpaceRowCheck(sqlDB)
 	check := func(s Space, want bool, why string) {
 		t.Helper()
-		got, err := exists(s)
+		got, err := exists(ctx, s)
 		if err != nil || got != want {
 			t.Fatalf("%s: = %v, %v; want %v", why, got, err, want)
 		}
@@ -59,4 +61,27 @@ func TestSpaceRowCheckTellsTheSameSpaceFromOneThatTookItsID(t *testing.T) {
 	}
 	check(old, false, "the space that was, once another has its ID")
 	check(Space{ID: 7, WorkspaceID: 1, Generation: second}, true, "the one that has it")
+}
+
+func TestSpaceRowCheckStopsWaitingForAConnectionWhenItsCallerDoes(t *testing.T) {
+	sqlDB, err := db.Open(context.Background(), filepath.Join(t.TempDir(), db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	sqlDB.SetMaxOpenConns(1)
+	held, err := sqlDB.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	free := time.AfterFunc(10*time.Second, func() { _ = held.Close() })
+	defer free.Stop()
+	dbtest.Apart(func() {
+		request, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		defer cancel()
+		if _, err := SpaceRowCheck(sqlDB)(request, Space{ID: 1}); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("= %v, want the caller's own end", err)
+		}
+	})
+	_ = held.Close()
 }

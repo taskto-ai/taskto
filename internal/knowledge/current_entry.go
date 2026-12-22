@@ -15,7 +15,7 @@ func (s *Store) CurrentEntry(ctx context.Context, sp access.Space, name string) 
 		return Entry{}, err
 	}
 	var entry Entry
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		head, err := r.revision(ctx, "")
 		if err != nil {
 			return err

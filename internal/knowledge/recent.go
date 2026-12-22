@@ -23,7 +23,7 @@ type RecentDocumentList struct {
 
 func (s *Store) RecentDocuments(ctx context.Context, sp access.Space) ([]RecentDocument, error) {
 	docs := []RecentDocument{}
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		r.hide(ctx)
 		head, err := r.head()
 		if err != nil || head == nil {

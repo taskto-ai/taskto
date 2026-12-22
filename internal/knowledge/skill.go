@@ -13,7 +13,7 @@ func (s *Store) SkillText(ctx context.Context, sp access.Space, name string, lim
 		return nil, ErrNotFound
 	}
 	var data []byte
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		r.hide(ctx)
 		head, err := r.revision(ctx, "")
 		if err != nil {

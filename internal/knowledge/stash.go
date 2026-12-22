@@ -1,6 +1,7 @@
 package knowledge
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -18,7 +19,7 @@ func (s *Store) StashSpace(sp access.Space) error {
 		if st.lastGen.Load() > sp.Generation {
 			return nil
 		}
-		if ok, err := s.hasRow(sp); err != nil || !ok {
+		if ok, err := s.hasRow(context.Background(), sp); err != nil || !ok {
 			return err
 		}
 	}

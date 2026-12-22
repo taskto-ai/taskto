@@ -2,6 +2,7 @@ package knowledge
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"math/rand"
@@ -748,7 +749,7 @@ func TestApplyRefusesASpaceOfAnotherGeneration(t *testing.T) {
 	sp.Generation = 1
 	var mu sync.Mutex
 	rows := map[int64]int64{1: 1}
-	s.SetSpaceCheck(func(c access.Space) (bool, error) {
+	s.SetSpaceCheck(func(_ context.Context, c access.Space) (bool, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		created, ok := rows[c.ID]

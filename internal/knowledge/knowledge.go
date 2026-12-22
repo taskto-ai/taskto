@@ -147,7 +147,7 @@ type Store struct {
 
 	duringMeasure func(sp access.Space)
 
-	spaceExists func(sp access.Space) (bool, error)
+	spaceExists func(ctx context.Context, sp access.Space) (bool, error)
 
 	beforeLock func(sp access.Space)
 
@@ -229,7 +229,9 @@ func (s *Store) limits() Options { return *s.opts.Load() }
 
 func (s *Store) MaxFileSize() int64 { return s.limits().MaxFileSize }
 
-func (s *Store) SetSpaceCheck(exists func(sp access.Space) (bool, error)) { s.spaceExists = exists }
+func (s *Store) SetSpaceCheck(exists func(ctx context.Context, sp access.Space) (bool, error)) {
+	s.spaceExists = exists
+}
 
 func (s *Store) SetAudit(x audit.Execer) { s.audit = x }
 
@@ -263,11 +265,11 @@ func (s *Store) markDrop(sp access.Space, from string, keep *Mark) {
 	}
 }
 
-func (s *Store) admit(st *spaceState, sp access.Space) error {
+func (s *Store) admit(ctx context.Context, st *spaceState, sp access.Space) error {
 	if err := st.refuses(sp); err != nil {
 		return err
 	}
-	if err := s.rowExists(sp); err != nil {
+	if err := s.rowExists(ctx, sp); err != nil {
 		return err
 	}
 	st.serve(sp.Generation)
@@ -281,20 +283,24 @@ func (st *spaceState) refuses(sp access.Space) error {
 	return nil
 }
 
-func (s *Store) rowExists(sp access.Space) error {
-	ok, err := s.hasRow(sp)
+func (s *Store) rowExists(ctx context.Context, sp access.Space) error {
+	ok, err := s.hasRow(ctx, sp)
 	if err == nil && !ok {
 		return ErrSpaceRemoved
 	}
 	return err
 }
 
-func (s *Store) hasRow(sp access.Space) (bool, error) {
+const rowCheckLimit = 30 * time.Second
+
+func (s *Store) hasRow(ctx context.Context, sp access.Space) (bool, error) {
 	dbguard.WillConnect()
 	if s.spaceExists == nil {
 		return true, nil
 	}
-	return s.spaceExists(sp)
+	ctx, cancel := context.WithTimeout(ctx, rowCheckLimit)
+	defer cancel()
+	return s.spaceExists(ctx, sp)
 }
 
 func (st *spaceState) serve(g int64) {
@@ -305,13 +311,13 @@ func (st *spaceState) serve(g int64) {
 	}
 }
 
-func (s *Store) refusedIfRemoved(sp access.Space, err error) error {
+func (s *Store) refusedIfRemoved(ctx context.Context, sp access.Space, err error) error {
 	if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	st := s.lockSpace(sp, false, false)
 	defer st.mu.RUnlock()
-	if refused := s.admit(st, sp); refused != nil {
+	if refused := s.admit(ctx, st, sp); refused != nil {
 		return refused
 	}
 	return err
@@ -371,7 +377,7 @@ func (s *Store) ListAt(ctx context.Context, sp access.Space, at, prefix, after s
 		return Page{}, err
 	}
 	var page Page
-	err = s.read(sp, func(r *repo) error {
+	err = s.read(ctx, sp, func(r *repo) error {
 		r.hide(ctx)
 		page, err = r.list(ctx, at, prefix, after, limit)
 		return err
@@ -401,7 +407,7 @@ func (s *Store) readDocument(ctx context.Context, sp access.Space, name, at stri
 	}
 	var doc Doc
 	var identity string
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		r.hide(ctx)
 		c, err := r.revision(ctx, at)
 		if err != nil {
@@ -421,7 +427,7 @@ func (s *Store) ReadText(ctx context.Context, sp access.Space, name, at string, 
 		return Doc{}, err
 	}
 	var doc Doc
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		r.hide(ctx)
 		c, err := r.revision(ctx, at)
 		if err != nil {
@@ -474,25 +480,25 @@ func (s *Store) Put(ctx context.Context, sp access.Space, name string, content [
 	if err != nil {
 		return Result{}, err
 	}
-	res, err := s.putStored(sp, name, content, base, by, message)
+	res, err := s.putStored(ctx, sp, name, content, base, by, message)
 	return withFindings(res, err, found)
 }
 
-func (s *Store) putStored(sp access.Space, name string, content []byte, base string, by Author, message string) (Result, error) {
+func (s *Store) putStored(ctx context.Context, sp access.Space, name string, content []byte, base string, by Author, message string) (Result, error) {
 	if _, isPtr := parsePointer(content); s.unversioned(name, int64(len(content))) || (isPtr && !IsMarkdown(name)) {
-		sg, err := s.stage(sp, name, bytes.NewReader(content), s.limits().MaxFileSize)
+		sg, err := s.stage(ctx, sp, name, bytes.NewReader(content), s.limits().MaxFileSize)
 		if err != nil {
 			return Result{}, err
 		}
 		defer sg.discard()
-		return s.putUnversioned(sp, name, sg, base, by, message)
+		return s.putUnversioned(ctx, sp, name, sg, base, by, message)
 	}
-	return s.put(sp, name, int64(len(content)), base, by, message, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+	return s.put(ctx, sp, name, int64(len(content)), base, by, message, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
 		return r.storeBlob(content)
 	})
 }
 
-func (s *Store) PutIf(_ context.Context, sp access.Space, name string, content []byte, base string, by Author, message string, guard func() error) (Result, error) {
+func (s *Store) PutIf(ctx context.Context, sp access.Space, name string, content []byte, base string, by Author, message string, guard func() error) (Result, error) {
 	if err := s.checkWrite(sp, name, content, by, message); err != nil {
 		return Result{}, err
 	}
@@ -502,7 +508,7 @@ func (s *Store) PutIf(_ context.Context, sp access.Space, name string, content [
 	if !IsMarkdown(name) {
 		return Result{}, fmt.Errorf("%w: a guarded change is for a Markdown document", ErrInvalid)
 	}
-	return s.putCore(sp, name, int64(len(content)), true, base, by, message, guard, nil, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+	return s.putCore(ctx, sp, name, int64(len(content)), true, base, by, message, guard, nil, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
 		return r.storeBlob(content)
 	})
 }
@@ -566,12 +572,12 @@ func (s *Store) putFileGuarded(ctx context.Context, sp access.Space, name string
 		if err != nil {
 			return Result{}, err
 		}
-		res, err := s.putCore(sp, name, int64(len(content)), true, base, by, message, nil, barrier, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+		res, err := s.putCore(ctx, sp, name, int64(len(content)), true, base, by, message, nil, barrier, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
 			return r.storeBlob(content)
 		})
 		return withFindings(res, err, found)
 	}
-	sg, err := s.stage(sp, name, src, lim.MaxFileSize)
+	sg, err := s.stage(ctx, sp, name, src, lim.MaxFileSize)
 	if err != nil {
 		return Result{}, err
 	}
@@ -579,28 +585,28 @@ func (s *Store) putFileGuarded(ctx context.Context, sp access.Space, name string
 	if !s.unversioned(name, sg.ptr.size) {
 		content, err := sg.bytes()
 		if err != nil {
-			return Result{}, s.refusedIfRemoved(sp, err)
+			return Result{}, s.refusedIfRemoved(ctx, sp, err)
 		}
 		if _, isPtr := parsePointer(content); !isPtr {
 			found, err := s.scanUpload(ctx, sp, name, content)
 			if err != nil {
 				return Result{}, err
 			}
-			res, err := s.putCore(sp, name, int64(len(content)), true, base, by, message, nil, barrier, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
+			res, err := s.putCore(ctx, sp, name, int64(len(content)), true, base, by, message, nil, barrier, func(r *repo, _ *object.TreeEntry) (plumbing.Hash, error) {
 				return r.storeBlob(content)
 			})
 			return withFindings(res, err, found)
 		}
 	}
-	return s.putUnversionedIf(sp, name, sg, base, by, message, barrier)
+	return s.putUnversionedIf(ctx, sp, name, sg, base, by, message, barrier)
 }
 
-func (s *Store) putUnversioned(sp access.Space, name string, sg *staged, base string, by Author, message string) (Result, error) {
-	return s.putUnversionedIf(sp, name, sg, base, by, message, nil)
+func (s *Store) putUnversioned(ctx context.Context, sp access.Space, name string, sg *staged, base string, by Author, message string) (Result, error) {
+	return s.putUnversionedIf(ctx, sp, name, sg, base, by, message, nil)
 }
 
-func (s *Store) putUnversionedIf(sp access.Space, name string, sg *staged, base string, by Author, message string, barrier func() (func(), error)) (Result, error) {
-	return s.putCore(sp, name, maxPointerSize, false, base, by, message, nil, barrier, s.unversionedStore(sp, name, sg))
+func (s *Store) putUnversionedIf(ctx context.Context, sp access.Space, name string, sg *staged, base string, by Author, message string, barrier func() (func(), error)) (Result, error) {
+	return s.putCore(ctx, sp, name, maxPointerSize, false, base, by, message, nil, barrier, s.unversionedStore(sp, name, sg))
 }
 
 func (s *Store) unversionedStore(sp access.Space, name string, sg *staged) func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error) {
@@ -639,13 +645,13 @@ func (s *Store) unversionedStore(sp access.Space, name string, sg *staged) func(
 	}
 }
 
-func (s *Store) put(sp access.Space, name string, adding int64, base string, by Author, message string, store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
-	return s.putCore(sp, name, adding, true, base, by, message, nil, nil, store)
+func (s *Store) put(ctx context.Context, sp access.Space, name string, adding int64, base string, by Author, message string, store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
+	return s.putCore(ctx, sp, name, adding, true, base, by, message, nil, nil, store)
 }
 
-func (s *Store) putCore(sp access.Space, name string, adding int64, quotaFirst bool, base string, by Author, message string, guard func() error, barrier func() (func(), error), store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
+func (s *Store) putCore(ctx context.Context, sp access.Space, name string, adding int64, quotaFirst bool, base string, by Author, message string, guard func() error, barrier func() (func(), error), store func(r *repo, cur *object.TreeEntry) (plumbing.Hash, error)) (Result, error) {
 	var res Result
-	err := s.writeQ(sp, adding, quotaFirst, true, func(r *repo) error {
+	err := s.writeQ(ctx, sp, adding, quotaFirst, true, func(r *repo) error {
 		if guard != nil {
 			if err := guard(); err != nil {
 				return err
@@ -723,7 +729,7 @@ func (s *Store) open(ctx context.Context, sp access.Space, name, at, version str
 	}
 	var entry Entry
 	var file File
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		r.hide(ctx)
 		c, err := r.revision(ctx, at)
 		if err != nil {
@@ -789,7 +795,7 @@ func (s *Store) move(ctx context.Context, sp access.Space, from, to, base string
 		return Result{}, errorf(apierr.CodeDocMoveIntoItself, pathParams(from), "%w: can't move %s into itself", ErrInvalid, from)
 	}
 	var res Result
-	err := s.write(sp, 0, false, func(r *repo) error {
+	err := s.write(ctx, sp, 0, false, func(r *repo) error {
 		r.hide(ctx)
 		head, err := r.head()
 		if err != nil {
@@ -902,7 +908,7 @@ func (s *Store) delete(ctx context.Context, sp access.Space, name, base string, 
 		return Result{}, err
 	}
 	var res Result
-	err := s.write(sp, -1, false, func(r *repo) error {
+	err := s.write(ctx, sp, -1, false, func(r *repo) error {
 		r.hide(ctx)
 		head, err := r.head()
 		if err != nil {
@@ -953,7 +959,7 @@ func (s *Store) History(ctx context.Context, sp access.Space, name, before strin
 		return History{}, err
 	}
 	var h History
-	err = s.read(sp, func(r *repo) error {
+	err = s.read(ctx, sp, func(r *repo) error {
 		r.hide(ctx)
 		h, err = r.history(ctx, name, before, limit)
 		return err
@@ -997,7 +1003,7 @@ func (s *Store) restore(ctx context.Context, sp access.Space, name, at, base, de
 		return Result{}, fmt.Errorf("%w: the commit to restore is required", ErrInvalid)
 	}
 	var res Result
-	err := s.write(sp, 0, false, func(r *repo) error {
+	err := s.write(ctx, sp, 0, false, func(r *repo) error {
 		r.hide(ctx)
 		c, err := r.revision(ctx, at)
 		if err != nil {
@@ -1063,13 +1069,13 @@ func (s *Store) restore(ctx context.Context, sp access.Space, name, at, base, de
 	return res, err
 }
 
-func (s *Store) read(sp access.Space, fn func(*repo) error) error {
+func (s *Store) read(ctx context.Context, sp access.Space, fn func(*repo) error) error {
 	if !sp.Access.Allows(access.Read) {
 		return access.ErrNotFound
 	}
 	st := s.lockSpace(sp, false, false)
 	defer st.mu.RUnlock()
-	if err := s.admit(st, sp); err != nil {
+	if err := s.admit(ctx, st, sp); err != nil {
 		return err
 	}
 	r, err := openRepo(s.dataDir, sp, st, false)
@@ -1085,20 +1091,20 @@ func (s *Store) read(sp access.Space, fn func(*repo) error) error {
 
 const changeOverhead = 1 << 10
 
-func (s *Store) write(sp access.Space, adding int64, create bool, fn func(*repo) error) error {
-	return s.writeQ(sp, adding, true, create, fn)
+func (s *Store) write(ctx context.Context, sp access.Space, adding int64, create bool, fn func(*repo) error) error {
+	return s.writeQ(ctx, sp, adding, true, create, fn)
 }
 
-func (s *Store) writeQ(sp access.Space, adding int64, quotaFirst, create bool, fn func(*repo) error) error {
-	err := s.writeLocked(sp, adding, quotaFirst, create, fn)
+func (s *Store) writeQ(ctx context.Context, sp access.Space, adding int64, quotaFirst, create bool, fn func(*repo) error) error {
+	err := s.writeLocked(ctx, sp, adding, quotaFirst, create, fn)
 	s.changed(sp)
 	return err
 }
 
-func (s *Store) writeLocked(sp access.Space, adding int64, quotaFirst, create bool, fn func(*repo) error) error {
+func (s *Store) writeLocked(ctx context.Context, sp access.Space, adding int64, quotaFirst, create bool, fn func(*repo) error) error {
 	st := s.lockSpace(sp, true, true)
 	defer st.mu.Unlock()
-	if err := s.admit(st, sp); err != nil {
+	if err := s.admit(ctx, st, sp); err != nil {
 		return err
 	}
 	r, err := openRepo(s.dataDir, sp, st, create)

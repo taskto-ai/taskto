@@ -14,9 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
-
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
 )
@@ -29,15 +26,6 @@ func percentile(sorted []time.Duration, p float64) time.Duration {
 	}
 	rank := int(math.Ceil(p * float64(len(sorted)) / 100))
 	return sorted[min(max(rank, 1), len(sorted))-1]
-}
-
-func isBusy(err error) bool {
-	var se *sqlite.Error
-	if !errors.As(err, &se) {
-		return false
-	}
-	code := se.Code() & 0xff
-	return code == sqlite3.SQLITE_BUSY || code == sqlite3.SQLITE_LOCKED
 }
 
 func benchDB(b *testing.B) (*sql.DB, string) {
@@ -81,19 +69,44 @@ type contention struct {
 	err       error
 }
 
-func writeOnce(ctx context.Context, sqlDB *sql.DB, email string) error {
+type benchWrite func(ctx context.Context, tx *sql.Tx, n int64) error
+
+func oneUser(ctx context.Context, tx *sql.Tx, n int64) error {
+	_, err := tx.ExecContext(ctx, insertUser, fmt.Sprintf("bench%d@example.com", n), "bench")
+	return err
+}
+
+func threeNotes(ctx context.Context, tx *sql.Tx, n int64) error {
+	for range 3 {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO bench_notes (user_id, body) VALUES (1, ?)`, n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addNotesTable(b *testing.B, sqlDB *sql.DB) {
+	b.Helper()
+	if _, err := sqlDB.Exec(`INSERT INTO users (id, email, name, password_hash) VALUES (1, 'notes@example.com', 'notes', 'x');
+		CREATE TABLE bench_notes (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), body TEXT NOT NULL);
+		CREATE INDEX bench_notes_user ON bench_notes (user_id)`); err != nil {
+		b.Fatal(err)
+	}
+}
+
+func writeOnce(ctx context.Context, sqlDB *sql.DB, write benchWrite, n int64) error {
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, insertUser, email, "bench"); err != nil {
+	if err := write(ctx, tx, n); err != nil {
 		_ = tx.Rollback()
 		return err
 	}
 	return tx.Commit()
 }
 
-func runWriters(ctx context.Context, sqlDB *sql.DB, writers, perWriter int, seq *atomic.Int64) []contention {
+func runWriters(ctx context.Context, sqlDB *sql.DB, writers, perWriter int, write benchWrite, seq *atomic.Int64) []contention {
 	results := make([]contention, writers)
 	var wg sync.WaitGroup
 	start := make(chan struct{})
@@ -105,13 +118,13 @@ func runWriters(ctx context.Context, sqlDB *sql.DB, writers, perWriter int, seq 
 			r.latencies = make([]time.Duration, 0, perWriter)
 			<-start
 			for range perWriter {
-				email := fmt.Sprintf("bench%d@example.com", seq.Add(1))
+				n := seq.Add(1)
 				began := time.Now()
-				err := writeOnce(ctx, sqlDB, email)
+				err := writeOnce(ctx, sqlDB, write, n)
 				switch {
 				case err == nil:
 					r.latencies = append(r.latencies, time.Since(began))
-				case isBusy(err):
+				case db.IsBusy(err):
 					r.busy++
 				default:
 					r.err = err
@@ -125,17 +138,22 @@ func runWriters(ctx context.Context, sqlDB *sql.DB, writers, perWriter int, seq 
 	return results
 }
 
-func BenchmarkWriteContention(b *testing.B) {
+func BenchmarkWriteContention(b *testing.B) { benchContention(b, oneUser) }
+
+func BenchmarkOrdinaryWriteContention(b *testing.B) { benchContention(b, threeNotes) }
+
+func benchContention(b *testing.B, write benchWrite) {
 	const opsPerRound = 512
 	for _, writers := range []int{1, 8, 32, 128} {
 		b.Run(fmt.Sprintf("writers=%d", writers), func(b *testing.B) {
 			sqlDB, _ := benchDB(b)
+			addNotesTable(b, sqlDB)
 			warmPool(b.Context(), b, sqlDB, writers)
 			var seq atomic.Int64
 			var all []time.Duration
 			var busy int
 			for b.Loop() {
-				for _, r := range runWriters(b.Context(), sqlDB, writers, opsPerRound/writers, &seq) {
+				for _, r := range runWriters(b.Context(), sqlDB, writers, opsPerRound/writers, write, &seq) {
 					if r.err != nil {
 						b.Fatal(r.err)
 					}
@@ -186,23 +204,20 @@ func BenchmarkWALWithLongReader(b *testing.B) {
 			for b.Loop() {
 				b.StopTimer()
 				sqlDB, path := benchDB(b)
-				var reader *sql.Conn
+				var reader *sql.Tx
 				if held {
-					conn, err := sqlDB.Conn(b.Context())
+					tx, err := sqlDB.BeginTx(b.Context(), &sql.TxOptions{ReadOnly: true})
 					if err != nil {
 						b.Fatal(err)
 					}
-					reader = conn
-					if _, err := reader.ExecContext(b.Context(), `BEGIN`); err != nil {
-						b.Fatal(err)
-					}
+					reader = tx
 					var n int
 					if err := reader.QueryRowContext(b.Context(), `SELECT count(*) FROM users`).Scan(&n); err != nil {
 						b.Fatal(err)
 					}
 				}
 				b.StartTimer()
-				for _, r := range runWriters(b.Context(), sqlDB, writers, perWriter, &seq) {
+				for _, r := range runWriters(b.Context(), sqlDB, writers, perWriter, oneUser, &seq) {
 					if r.err != nil {
 						b.Fatal(r.err)
 					}
@@ -214,10 +229,7 @@ func BenchmarkWALWithLongReader(b *testing.B) {
 				logFrames += float64(logged)
 				movedFrames += float64(moved)
 				if reader != nil {
-					if _, err := reader.ExecContext(b.Context(), `ROLLBACK`); err != nil {
-						b.Fatal(err)
-					}
-					if err := reader.Close(); err != nil {
+					if err := reader.Rollback(); err != nil {
 						b.Fatal(err)
 					}
 				}

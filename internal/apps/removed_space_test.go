@@ -175,7 +175,7 @@ func TestAChunkWaitsForTheSpaceWithoutHoldingTheDatabase(t *testing.T) {
 	picture := testPNG(t, 64, 48)
 	id := w.start(w.alice, s, a, "photos", len(picture))
 
-	release, err := kb.HoldSpace(s)
+	release, err := kb.HoldSpace(context.Background(), s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestAFinalizeADocumentWriteAndAChunkDoNotWaitOnEachOther(t *testing.T) {
 	picture := testPNG(t, 64, 48)
 	id := w.start(w.alice, s, a, "photos", len(picture))
 
-	finalizing, err := kb.HoldSpace(s)
+	finalizing, err := kb.HoldSpace(context.Background(), s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func TestAFinalizeADocumentWriteAndAChunkDoNotWaitOnEachOther(t *testing.T) {
 
 type holderFunc func(sp access.Space) (func(), error)
 
-func (f holderFunc) HoldSpace(sp access.Space) (func(), error) { return f(sp) }
+func (f holderFunc) HoldSpace(ctx context.Context, sp access.Space) (func(), error) { return f(sp) }
 
 func TestFinalizingANonPictureDoesNotEnterTheSpaceAgain(t *testing.T) {
 	w := newWorld(t)
@@ -300,7 +300,7 @@ func TestFinalizingANonPictureDoesNotEnterTheSpaceAgain(t *testing.T) {
 	var armed atomic.Bool
 	removed := make(chan error, 1)
 	w.e.s.WithSpaceHolder(holderFunc(func(sp access.Space) (func(), error) {
-		release, err := kb.HoldSpace(sp)
+		release, err := kb.HoldSpace(context.Background(), sp)
 		if err == nil && armed.CompareAndSwap(true, false) {
 			go func() { removed <- kb.RemoveSpace(sp) }()
 			spin(t, "the removal to wait for the finalize's hold", removalIsWaiting)
@@ -337,11 +337,11 @@ type recordingHolder struct {
 	order []int64
 }
 
-func (r *recordingHolder) HoldSpace(sp access.Space) (func(), error) {
+func (r *recordingHolder) HoldSpace(ctx context.Context, sp access.Space) (func(), error) {
 	r.mu.Lock()
 	r.order = append(r.order, sp.ID)
 	r.mu.Unlock()
-	return r.Store.HoldSpace(sp)
+	return r.Store.HoldSpace(ctx, sp)
 }
 
 func TestARelocationHoldsItsSpacesInOrderAndNeverMovesToItself(t *testing.T) {
@@ -525,11 +525,11 @@ func TestAChunkWhoseSpaceHoldFailsOnTheDatabaseIsNotNotFound(t *testing.T) {
 	w := newWorld(t)
 	kb := knowledge.New(w.e.dataDir, knowledge.Options{})
 	var failing atomic.Bool
-	kb.SetSpaceCheck(func(sp access.Space) (bool, error) {
+	kb.SetSpaceCheck(func(ctx context.Context, sp access.Space) (bool, error) {
 		if failing.Load() {
 			return false, errors.New("disk I/O error")
 		}
-		return access.SpaceRowCheck(w.e.db)(sp)
+		return access.SpaceRowCheck(w.e.db)(ctx, sp)
 	})
 	w.e.s.WithSpaceHolder(kb)
 	s := w.alicePrivate

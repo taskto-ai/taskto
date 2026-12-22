@@ -62,7 +62,15 @@ func (t *countedTx) runBefore() error {
 		return nil
 	}
 	ctx := context.WithoutCancel(t.ctx)
-	if err := t.conn.before(ctx, TxConn{conn: t.conn.Conn, ctx: ctx}); err != nil {
+	returned := false
+	defer func() {
+		if !returned {
+			_ = t.Rollback()
+		}
+	}()
+	err := t.conn.before(ctx, TxConn{conn: t.conn.Conn, ctx: ctx})
+	returned = true
+	if err != nil {
 		return errors.Join(err, t.Rollback())
 	}
 	return nil

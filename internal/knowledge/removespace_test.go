@@ -2,6 +2,7 @@ package knowledge
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -152,7 +153,7 @@ func TestForgetSpaceLetsALaterSpaceUseTheID(t *testing.T) {
 	if err := s.RemoveSpace(sp); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.HoldSpace(sp); !errors.Is(err, ErrSpaceRemoved) {
+	if _, err := s.HoldSpace(context.Background(), sp); !errors.Is(err, ErrSpaceRemoved) {
 		t.Fatalf("holding a removed space: %v", err)
 	}
 	s.ForgetSpace(sp)
@@ -195,7 +196,7 @@ func TestAWriteThatOutlivesTheForgettingIsRefusedByTheRow(t *testing.T) {
 	sp.Generation = 1
 	var mu sync.Mutex
 	rows := map[int64]int64{1: sp.Generation}
-	s.SetSpaceCheck(func(c access.Space) (bool, error) {
+	s.SetSpaceCheck(func(_ context.Context, c access.Space) (bool, error) {
 		mu.Lock()
 		defer mu.Unlock()
 		created, ok := rows[c.ID]
@@ -244,7 +245,7 @@ func TestRemovingOneSpaceLeavesTheOthersWorking(t *testing.T) {
 	b.WorkspaceID = 2
 	must[Result](t)(s.Put(ctx, a, "a.md", []byte("x"), "", alice, ""))
 	must[Result](t)(s.Put(ctx, b, "b.md", []byte("y"), "", alice, ""))
-	release, err := s.HoldSpace(b)
+	release, err := s.HoldSpace(context.Background(), b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +380,7 @@ func TestStagingAnUploadsFileWaitsForAWriterOfTheSpace(t *testing.T) {
 	st.mu.Lock()
 	done := make(chan error, 1)
 	go func() {
-		sg, f, err := s.openStaged(sp, nil)
+		sg, f, err := s.openStaged(context.Background(), sp, nil)
 		if err == nil {
 			_ = f.Close()
 			sg.discard()
@@ -469,7 +470,9 @@ func TestARemovalForASpaceWhoseRowIsGoneLeavesTheDirectoryAlone(t *testing.T) {
 	must[Result](t)(s.Put(ctx, current, "a.md", []byte("x"), "", alice, ""))
 
 	s = New(dataDir, Options{})
-	s.SetSpaceCheck(func(c access.Space) (bool, error) { return c.Generation == 0 || c.Generation == 2, nil })
+	s.SetSpaceCheck(func(_ context.Context, c access.Space) (bool, error) {
+		return c.Generation == 0 || c.Generation == 2, nil
+	})
 	stale := writable(1)
 	stale.Generation = 1
 	if err := s.RemoveSpace(stale); err != nil {

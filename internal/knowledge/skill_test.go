@@ -13,7 +13,7 @@ func TestSkillTextRejectsLinksAndAliases(t *testing.T) {
 	must[Result](t)(s.Put(ctx, sp, "SKILL.md", []byte("../../other"), "", alice, ""))
 	_, err := s.SkillText(ctx, sp, "skill.md", 200)
 	wantErr(t, err, ErrNotFound)
-	err = s.write(sp, 0, false, func(r *repo) error {
+	err = s.write(ctx, sp, 0, false, func(r *repo) error {
 		head := must[*object.Commit](t)(r.head())
 		e := must[*object.TreeEntry](t)(r.entryAt(head, "SKILL.md"))
 		e.Mode = filemode.Symlink

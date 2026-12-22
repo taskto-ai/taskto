@@ -397,8 +397,9 @@ A whiteboard ([whiteboard.md](whiteboard.md)) is the first feature to use it: it
 ## One database connection at a time
 
 A goroutine that holds a database connection (a transaction, a `sql.Conn` or rows it hasn't closed)
-never takes another from the pool. With a limited pool, enough requests that each hold one connection
-and wait for a second would wait for each other for good. It is also what makes a check worth its
+never takes another from the pool. The pool has no limit, but a goroutine that holds a write
+transaction and writes on a second connection waits for its own turn to end, until its five seconds
+are up ([below](#how-writes-wait)). It is also what makes a check worth its
 place in a transaction: a check on another connection reads another moment of the database.
 
 - **Pass the transaction down.** `access.Checker.On(tx)` and `agentpolicy.On(policy, tx)` give the same
@@ -435,6 +436,35 @@ What the guard can't see:
 - a `sql.Conn` that the pool opened for a waiting request, until its first use;
 - a database that isn't opened through `internal/db`: some test fixtures of `internal/nodes`,
   `internal/conversations` and `internal/schedule` open their own.
+
+## How writes wait
+
+SQLite runs one write transaction at a time. Its own wait for the lock is a poll with growing pauses, up
+to 100 ms, so whoever asks at the right moment gets it: under many writers some wait for seconds while
+later ones go through. `internal/db` therefore puts a first-come line in front of it (`writequeue.go`).
+
+- **What waits.** A write transaction takes its turn before `BEGIN IMMEDIATE` and gives it back at its
+  commit or rollback. A write outside a transaction takes one for the statement, and a write that returns
+  rows (`RETURNING`) keeps it until the last of its rows is closed. Inside a transaction nothing waits again.
+- **What doesn't.** Reads, read-only transactions, `PRAGMA` and pings never wait in the line, so they
+  answer while writers wait. `verbOf` (`verb.go`) tells a read from a write by the statement's own verb, and
+  a verb it doesn't know counts as a write. A write it took for a read would only miss the line: SQLite's
+  lock and its wait are still there.
+- **How long.** Five seconds in all (`_busy_timeout`). A write that waited 100 ms or more in the line leaves
+  SQLite only the rest of its five seconds. A wait that runs out is a busy error like SQLite's own
+  (`db.IsBusy`), so it is counted once and answered with `503 busy_retry`, and a caller whose context ends
+  leaves the line at once with the context's error.
+- **Other processes.** The line belongs to one opened database. `taskto backup`, `taskto conversations` and
+  any other process on the file still meet the server's writes at SQLite's lock, whose wait is unchanged.
+- **The turn always ends** with the transaction, statement or rows that took it, on every error and on a
+  panic. The next use of the connection, or its close, is the safety net.
+
+Two uses are refused with an error, because the line couldn't follow them: a write in a transaction begun
+with `sql.TxOptions{ReadOnly: true}`, which SQLite itself would let through, and a transaction begun with
+the text `BEGIN` or `SAVEPOINT` instead of `BeginTx`. A savepoint inside a transaction is fine.
+
+The connection pool has no limit, and 16 idle connections are kept. A limit would let waiting writers hold
+every connection, and reads and `/healthz` would then wait behind them.
 
 ## Load testing
 
