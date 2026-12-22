@@ -44,6 +44,7 @@ import { IntegrationsTab } from './IntegrationsTab'
 import { KeysTab } from './KeysTab'
 import { LegalHoldsTab } from './LegalHoldsTab'
 import { MembersTab } from './MembersTab'
+import { MyAgentActivityTab } from './MyAgentActivityTab'
 import { NotificationsTab } from './NotificationsTab'
 import { OrganizationMembersTab } from './OrganizationMembersTab'
 import { OrganizationTab } from './OrganizationTab'
@@ -271,7 +272,11 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'agent-policy':
       return <AgentPolicyTab workspace={workspace.id} />
     case 'agent-activity':
-      return <AgentActivityTab workspace={workspace.id} />
+      return scope === 'mine' ? (
+        <MyAgentActivityTab workspace={workspace.id} />
+      ) : (
+        <AgentActivityTab workspace={workspace.id} />
+      )
     case 'adoption':
       return <AdoptionTab workspace={workspace.id} />
     case 'storage':

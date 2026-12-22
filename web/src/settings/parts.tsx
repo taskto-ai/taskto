@@ -145,6 +145,7 @@ function SubNav({ area, tab, workspace }: { area: Area; tab: Tab; workspace: num
 const manageLabel: Partial<Record<Tab, Key>> = {
   search: 'settings.scope.manageSearch',
   storage: 'settings.scope.viewStorage',
+  'agent-activity': 'settings.agentActivity.mine.workspace',
 }
 
 export function SettingsTab({

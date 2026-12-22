@@ -99,6 +99,12 @@ export const twins: Partial<Record<Tab, { mine: Key; workspace: Key; mineHelp: K
     mineHelp: 'settings.scope.budgetsMine',
     workspaceHelp: 'settings.scope.budgetsWorkspace',
   },
+  'agent-activity': {
+    mine: 'settings.agentActivity.mine.title',
+    workspace: 'settings.tabs.agentActivity',
+    mineHelp: 'settings.agentActivity.mine.help',
+    workspaceHelp: 'settings.agentActivity.help',
+  },
   storage: {
     mine: 'settings.scope.yourStorage',
     workspace: 'settings.scope.workspaceStorage',
@@ -183,6 +189,13 @@ export const TABS: readonly TabInfo[] = [
   {
     tab: 'budgets',
     label: 'settings.scope.yourBudgets',
+    area: 'settings',
+    group: 'settings.groups.yourWorkspace',
+    parent: 'providers',
+  },
+  {
+    tab: 'agent-activity',
+    label: 'settings.agentActivity.mine.title',
     area: 'settings',
     group: 'settings.groups.yourWorkspace',
     parent: 'providers',

@@ -259,6 +259,7 @@ export const SETTINGS_HEADINGS = {
   'settings/search': 'Your search',
   'settings/dictation': 'Your dictation',
   'settings/budgets': 'Your spending limit',
+  'settings/agent-activity': 'Your agent activity',
   'settings/storage': 'Your storage',
   'settings/install': 'Install the app',
   'settings/about': 'About',

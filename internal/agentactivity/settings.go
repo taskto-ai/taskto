@@ -76,7 +76,7 @@ func (s *Service) SetSettings(ctx context.Context, workspace, admin int64, in Se
 	if want && !in.MembersTold {
 		return Settings{}, ErrMembersNotTold
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET agent_activity_by_name = ? WHERE id = ?`, want, workspace); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE workspaces SET agent_activity_by_name = ?, agent_activity_notice = agent_activity_notice + 1 WHERE id = ?`, want, workspace); err != nil {
 		return Settings{}, err
 	}
 	details := audit.Details{"by_name": want}

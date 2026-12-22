@@ -20,6 +20,7 @@ import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useChanged } from '../memo'
 import { sameSession, sessionUser } from '../session'
+import { FirstUseNotice } from '../settings/AgentActivityNotice'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -360,6 +361,7 @@ export function ConversationView({
               )}
             </div>
           )}
+          {!readOnly && !archived && !unreadable && <FirstUseNotice workspace={workspace} />}
           <StateNotices status={status} unreadable={unreadable} backHref={backHref} />
           {meta.error && !unreadable && (
             <Notice

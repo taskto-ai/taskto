@@ -23,6 +23,52 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	mux.Handle("POST /api/workspaces/{workspace}/agent-activity/view", accounts.RequireAdmin(http.HandlerFunc(s.handleView)))
 	mux.Handle("GET /api/workspaces/{workspace}/agent-activity/settings", accounts.RequireAdmin(http.HandlerFunc(s.handleSettings)))
 	mux.Handle("PUT /api/workspaces/{workspace}/agent-activity/settings", accounts.RequireAdmin(http.HandlerFunc(s.handleSetSettings)))
+	mux.Handle("GET /api/workspaces/{workspace}/agent-activity/me", accounts.RequireMember(http.HandlerFunc(s.handleMine)))
+	mux.Handle("GET /api/workspaces/{workspace}/agent-activity/notice", accounts.RequireMember(http.HandlerFunc(s.handleNotice)))
+	mux.Handle("POST /api/workspaces/{workspace}/agent-activity/notice", accounts.RequireMember(http.HandlerFunc(s.handleAcknowledge)))
+}
+
+func (s *Service) handleMine(w http.ResponseWriter, r *http.Request) {
+	u, _ := auth.UserFrom(r.Context())
+	m, _ := auth.MembershipFrom(r.Context())
+	q := r.URL.Query()
+	from, to, err := s.dayRange(viewRequest{From: q.Get("from"), To: q.Get("to")})
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	mine, err := s.Mine(r.Context(), m.WorkspaceID, u.ID, from, to)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, mine)
+}
+
+func (s *Service) handleNotice(w http.ResponseWriter, r *http.Request) {
+	u, _ := auth.UserFrom(r.Context())
+	m, _ := auth.MembershipFrom(r.Context())
+	notice, err := s.Notice(r.Context(), m.WorkspaceID, u.ID)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, notice)
+}
+
+func (s *Service) handleAcknowledge(w http.ResponseWriter, r *http.Request) {
+	var in NoticeSeen
+	if !apierr.ReadJSON(w, r, &in, maxBody) {
+		return
+	}
+	u, _ := auth.UserFrom(r.Context())
+	m, _ := auth.MembershipFrom(r.Context())
+	notice, err := s.AcknowledgeNotice(r.Context(), m.WorkspaceID, u.ID, in.Version)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, notice)
 }
 
 func (s *Service) handleSettings(w http.ResponseWriter, r *http.Request) {

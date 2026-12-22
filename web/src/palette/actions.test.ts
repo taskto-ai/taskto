@@ -33,6 +33,7 @@ const personal = [
   'search',
   'dictation',
   'budgets',
+  'agent-activity',
   'storage',
   'install',
   'about',

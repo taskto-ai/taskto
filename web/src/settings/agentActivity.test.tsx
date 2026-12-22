@@ -2,9 +2,10 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { AgentActivity, Me, Workspace } from '../api'
+import type { AgentActivity, AgentActivityMine, AgentActivityNotice, Me, Workspace } from '../api'
 import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
+import { FirstUseNotice } from './AgentActivityNotice'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
@@ -119,7 +120,7 @@ afterEach(async () => {
   await act(() => setPreferences({ user: null }))
 })
 
-const open = () => render(<SettingsPage me={me} workspace={admin} tab="agent-activity" />)
+const open = () => render(<SettingsPage me={me} workspace={admin} area="admin" tab="agent-activity" />)
 const route = (body: AgentActivity = report) => ({ 'POST /api/workspaces/1/agent-activity/view': { body } })
 
 test('an admin sees each member by name with their counts, and refusals by rule', async () => {
@@ -405,13 +406,100 @@ test('a period changed while turning the view off still ends with no names, what
   expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([{ by_name: false }])
 })
 
-test('a member is sent away from the activity and nothing about it is requested', async () => {
-  const calls = fakeFetch(route())
+const notice: AgentActivityNotice = { by_name: false, retention_days: 400, version: 1, due: true }
+const mine: AgentActivityMine = {
+  from: report.from,
+  to: report.to,
+  denials_recorded: true,
+  by_name: true,
+  member: report.members[0],
+}
+const own = {
+  'GET /api/workspaces/1/agent-activity/me': { body: mine },
+  'GET /api/workspaces/1/agent-activity/notice': { body: notice },
+}
+
+test('a member who opens the admins’ activity gets their own page, and only their own counts are requested', async () => {
+  const calls = fakeFetch({ ...route(), ...own })
   window.history.replaceState(null, '', '/w/1/admin/agent-activity')
-  render(<SettingsPage me={me} workspace={member} tab="agent-activity" />)
-  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/profile'))
-  expect(screen.queryByRole('link', { name: 'Agent activity' })).toBeNull()
-  expect(calls.filter((c) => c.path.includes('agent-'))).toEqual([])
+  render(<SettingsPage me={me} workspace={member} area="admin" tab="agent-activity" />)
+  await waitFor(() => expect(window.location.pathname).toBe('/w/1/settings/agent-activity'))
+  expect(await screen.findByRole('heading', { name: 'Your agent activity', level: 1 })).toBeTruthy()
+  const asked = calls.filter((c) => c.path.includes('agent-')).map((c) => `${c.method} ${c.path.split('?')[0]}`)
+  expect([...new Set(asked)].sort()).toEqual(Object.keys(own).sort())
+})
+
+test('a member’s own page shows their counts, tools, refusals, approvals and cloud files', async () => {
+  const calls = fakeFetch(own)
+  render(<SettingsPage me={me} workspace={member} area="settings" tab="agent-activity" />)
+  const counts = within(await screen.findByRole('table', { name: 'Your counts' }))
+  expect(counts.getAllByRole('rowheader').map((c) => c.textContent)).toEqual(['Ana'])
+  expect(counts.getAllByRole('cell').map((c) => c.textContent)).toEqual([
+    '5',
+    '12,500',
+    '3,400',
+    '8',
+    '3',
+    '2',
+    '2 on, 1 paused',
+  ])
+  for (const name of ['Refused calls', 'Approvals', 'Cloud files', 'Tools used'])
+    expect(screen.getByRole('table', { name })).toBeTruthy()
+  expect(within(screen.getByRole('table', { name: 'Tools used' })).getByText('read_doc')).toBeTruthy()
+  expect(screen.queryByText('Everyone')).toBeNull()
+  const read = calls.find((c) => c.path.includes('/me'))
+  expect(read?.path).toMatch(/\?from=\d{4}-\d{2}-\d{2}$/)
+})
+
+test.each([
+  [false, /The view by name is off in this workspace/],
+  [true, /The view by name is on in this workspace/],
+])(
+  'the first-use notice says the view by name is %s, the 400 days and the record of each opening',
+  async (on, text) => {
+    fakeFetch({ 'GET /api/workspaces/1/agent-activity/notice': { body: { ...notice, by_name: on } } })
+    render(<FirstUseNotice workspace={1} />)
+    expect(await screen.findByText(text)).toBeTruthy()
+    expect(screen.getByText(/kept for 400 days/).textContent).toContain('audit log records it')
+    expect(screen.getByRole('link', { name: 'See your own counts' }).getAttribute('href')).toBe(
+      '/w/1/settings/agent-activity',
+    )
+  },
+)
+
+test('confirming the notice sends the version that was shown and hides it', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/agent-activity/notice': { body: { ...notice, version: 3 } },
+    'POST /api/workspaces/1/agent-activity/notice': { body: { ...notice, version: 3, due: false } },
+  })
+  render(<FirstUseNotice workspace={1} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Got it' }))
+  await waitFor(() => expect(screen.queryByText('What your workspace’s admins see')).toBeNull())
+  expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ version: 3 })
+})
+
+test('a switch turned on while the notice is open is shown before it can be confirmed', async () => {
+  let current = notice
+  fakeFetch({
+    'GET /api/workspaces/1/agent-activity/notice': () => ({ body: current }),
+    'POST /api/workspaces/1/agent-activity/notice': () => ({ body: current }),
+  })
+  render(<FirstUseNotice workspace={1} />)
+  const confirm = await screen.findByRole('button', { name: 'Got it' })
+  current = { ...notice, by_name: true, version: 2 }
+  fireEvent.click(confirm)
+  expect(await screen.findByText(/The view by name is on/)).toBeTruthy()
+})
+
+test('a confirmed notice is not shown, and comes back when the switch changed while the page was away', async () => {
+  let current = { ...notice, due: false }
+  const calls = fakeFetch({ 'GET /api/workspaces/1/agent-activity/notice': () => ({ body: current }) })
+  render(<FirstUseNotice workspace={1} />)
+  await waitFor(() => expect(calls.length).toBe(1))
+  expect(screen.queryByText('What your workspace’s admins see')).toBeNull()
+  current = { ...notice, by_name: true, version: 2 }
+  fireEvent(document, new Event('visibilitychange'))
+  expect(await screen.findByText(/The view by name is on/)).toBeTruthy()
 })
 
 const providers = {
@@ -420,26 +508,36 @@ const providers = {
 }
 
 test('a member is told in their own AI settings what the admins see of their agents', async () => {
-  fakeFetch(providers)
+  fakeFetch({ ...providers, ...own })
   window.history.replaceState(null, '', '/w/1/settings/providers')
   render(<SettingsPage me={me} workspace={member} tab="providers" />)
   expect(await screen.findByText('What your workspace’s admins see')).toBeTruthy()
-  const text = screen.getByText(/Admins of this workspace see, for each day/).textContent ?? ''
+  expect(await screen.findByText(/The view by name is off in this workspace/)).toBeTruthy()
+  const text = screen.getByText(/The agent activity view counts, for each day/).textContent ?? ''
   expect(text).toContain('replies your agents gave')
   expect(text).toContain('tokens')
-  expect(text).toContain('tools')
+  expect(text).toContain('called each tool')
   expect(text).toContain('refused')
   expect(text).toContain('read or sent files from each cloud file source')
   expect(text).toContain('never which files')
   expect(text).toContain('never see your conversations, prompts or replies')
 })
 
-test('the notice is in Portuguese for a Portuguese member', async () => {
+test('a notice whose switch can’t be read says so and never guesses', async () => {
   fakeFetch(providers)
+  render(<SettingsPage me={me} workspace={member} tab="providers" />)
+  expect(await screen.findByText(/Whether the view by name is on couldn’t be read/)).toBeTruthy()
+  expect(screen.queryByText(/The view by name is (on|off)/)).toBeNull()
+})
+
+test('the notice is in Portuguese for a Portuguese member', async () => {
+  fakeFetch({ ...providers, ...own })
   await act(() => setPreferences({ user: 'pt-BR' }))
   window.history.replaceState(null, '', '/w/1/settings/providers')
   render(<SettingsPage me={me} workspace={member} tab="providers" />)
   expect(await screen.findByText('O que as pessoas administradoras do seu espaço de trabalho veem')).toBeTruthy()
+  expect(await screen.findByText(/A visão por nome está desativada/)).toBeTruthy()
+  expect(screen.getByText(/guardadas por 400 dias/)).toBeTruthy()
 })
 
 test('the workspace’s own AI services page for an admin does not carry the member notice', async () => {

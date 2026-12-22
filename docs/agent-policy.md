@@ -713,6 +713,23 @@ without `Coalescing`, which is what the tests and `server.New` without an `Activ
 once. The per-user rate limit of `internal/ratelimit` was not chosen, since it would drop counts, and an activity
 view that undercounts exactly when a client is hammering is the one that matters.
 
+**A member's own figures.** Each member reads their own row at any time, the switch on or off, through
+[`GET …/agent-activity/me`](api.md#get-apiworkspacesworkspaceagent-activityme): the same days, tools, refusals, approvals,
+cloud file uses, routines and waiting questions an admin sees for them by name, and nothing of anyone else. Both replies are built by one
+function (`Service.figures`) with the same readers, restricted to one person in the SQL for the member, and a test compares a member's own
+figures with the admins' row for them. It is the person's own data, so reading it records no event, unlike the admins' view.
+
+**The members' notice.** A workspace has a notice number (`workspaces.agent_activity_notice`, migration 0372), which goes up by one in
+the transaction of each real change of the by-name switch, on or off. A membership keeps the number its person last confirmed
+(`memberships.agent_activity_notice_seen`, 0 for none), so the notice is due when the two differ: at the member's first use of the agent, again
+after each change, and also when the switch went on and off again while they were away. Everyone, admins too, is due once after the
+upgrade. Only the current number can be confirmed, so a change made while the notice is open is shown before it can be dismissed. The
+confirmed number goes with the membership: someone who leaves and comes back is told again. Confirming is the person's own choice about
+a notice, changes no access and is not audited. A person who only uses the agent through an access token never opens the
+web app's chat and so isn't shown it there.
+
+A member who leaves keeps their counters for the normal 400 days; nothing is deleted early.
+
 What to tell members about this view, and whether anything more is needed where you operate, is the operator's to
 decide ([what the operator is responsible for](install.md#what-the-operator-is-responsible-for)).
 
@@ -758,10 +775,18 @@ goes to their first settings page, and the routes above refuse them).
   not answered in time and "Refused: nobody to ask", with a line that says what the last one means) and the tools by number of calls. A number the server did not measure
   reads "Not measured", never zero.
 
-Every member is told of the report: their own Settings → AI and voice (the AI services page) opens with a notice that the
-workspace's admins see, per day, the counts of their agents' replies, tokens, tool calls and refused calls, and never
-their conversations, prompts or replies. It is shown to everyone there, in every workspace, admins too, and it is text
-only: it reads nothing from the server. The Activity page's own note says where members are told.
+Every member is told of the report, admins too, in two places. The notice says whether the view by name is on in this workspace, that
+the counts are kept 400 days, that each opening of the view by an admin is recorded in the audit log, that spending is shown by name
+whatever the switch says, and that admins never see conversations, prompts or replies.
+
+- **Where they use the agent**: above the message box of a new chat (Home, Conversations) and in their own conversations, while the notice
+  is due, until they choose **Got it**. It never blocks a message. It is read again when the page is shown again, so a
+  change of the switch reaches an open tab.
+- **In their own Settings → AI and voice**, always: at the top of the AI services page and of **Activity**, with the full list of what is
+  counted. When the switch can't be read the notice says so, never that it is off.
+
+**Settings → AI and voice → Activity** ("Your agent activity") is the member's own page: their own counts for the last 7, 30 or 90 days,
+in the same tables as the admins' page. The Activity page's own note says where members are told.
 
 ## Not covered yet
 

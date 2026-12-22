@@ -1449,18 +1449,23 @@ member's activity by name from combining them ([adoption](adoption.md#who-sees-i
 the server. An admin can download the same figures as a JSON or CSV file for the period on the page, with the same
 "fewer than" rule, and each download is recorded as `adoption_report_exported`, with the format and the number of days.
 
-The web app tells every member all of this itself, in their own Settings → AI and voice. Both views read figures the
+The web app tells every member all of this itself, in their own Settings → AI and voice. It also shows each member a shorter notice
+about the agent activity view where they first use the agent, and again each time the view by name is turned on or off: whether it is on,
+that the counts are kept 400 days and that each opening is recorded. Each member can read their own counts, the ones admins
+can see for them, in Settings → AI and voice → Activity. Both views read figures the
 server already keeps for accounting, kept 400 days and removed with the account.
 
 **For your own privacy notice.** Tell your members, in your own words, that:
 
-- workspace admins can see each member's daily agent counts by name, and that the activity view records that it was
-  opened but not whom it was about;
+- workspace admins can see the workspace's daily agent counts and, only while the view by name is on, each member's by name;
+  whether it is on in their workspace; and that the activity view records that it was opened but not whom it was about;
+- each member can see their own counts, the same ones, at any time;
 - admins can also see totals for the workspace and for each directory group of at least the smallest size, with
   no name, what those totals hold (people and agent users, turns and tokens, and what people created), and the
   smallest group size you set;
 - none of it holds a conversation, prompt, reply, document or file name, and nothing is sent out of the server;
-- the figures are kept 400 days, and a person's rows are removed when their account is deleted.
+- the figures are kept 400 days, and a person's rows stay for that time if they only leave the workspace and are
+  removed when their account is deleted.
 
 This is monitoring of a person's work, which some countries and works councils regulate, and the product does not
 decide for you whether a notice, a consultation or an agreement is needed where you operate. Nothing here says

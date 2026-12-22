@@ -62,7 +62,7 @@ test('the notice says each topic in both languages, and keeps the sentence that 
     expect(enAdded, `en: ${topic}`).toContain(notice[topic].en)
     expect(ptAdded, `pt-BR: ${topic}`).toContain(notice[topic].ptBR)
   }
-  expect(en.settings.agentActivity.notice.body).toContain('They never see your conversations, prompts or replies.')
+  expect(en.settings.agentActivity.notice.body).toContain('Admins never see your conversations, prompts or replies.')
   expect(en.settings.agentActivity.notice.body).toContain('never for one person')
   for (const word of ['estimate', 'saved', 'minutes']) expect(enAdded, `en: ${word}`).not.toContain(word)
   for (const word of ['estimativa', 'poupou', 'minutos']) expect(ptAdded, `pt-BR: ${word}`).not.toContain(word)
