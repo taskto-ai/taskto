@@ -53,21 +53,22 @@ func scanStored(row interface{ Scan(...any) error }) (stored, error) {
 type reader struct {
 	s             *Service
 	access        *access.Checker
+	db            access.Querier
 	userID        int64
 	effectDetails bool
 }
 
 func (s *Service) readerFor(userID int64) *reader {
-	return &reader{s: s, access: s.access, userID: userID}
+	return &reader{s: s, access: s.access, db: s.db, userID: userID}
 }
 
-func (s *Service) readerOn(snap *access.Checker, userID int64) *reader {
-	return &reader{s: s, access: snap, userID: userID}
+func (s *Service) readerIn(tx *sql.Tx, userID int64) *reader {
+	return &reader{s: s, access: s.access.On(tx), db: tx, userID: userID}
 }
 
 func (r *reader) item(ctx context.Context, n stored) (Item, error) {
 	it := Item{ID: n.id, WorkspaceID: n.workspaceID, Read: n.read, CreatedAt: n.createdAt}
-	suspended, err := suspension.Is(ctx, r.s.db, n.workspaceID)
+	suspended, err := suspension.Is(ctx, r.db, n.workspaceID)
 	if err != nil {
 		return Item{}, err
 	}
@@ -92,7 +93,7 @@ func (r *reader) actorName(ctx context.Context, workspace, user int64) (string, 
 		return "", nil
 	}
 	var name string
-	err := r.s.db.QueryRowContext(ctx, `SELECT u.name FROM users u
+	err := r.db.QueryRowContext(ctx, `SELECT u.name FROM users u
 		JOIN memberships m ON m.user_id = u.id AND m.workspace_id = ? WHERE u.id = ?`, workspace, user).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
@@ -220,11 +221,11 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		var name string
 		var err error
 		if n.ref.Message != 0 || n.kind == KindMailboxLoginRefused {
-			err = r.s.db.QueryRowContext(ctx, `SELECT i.display_name FROM integrations i
+			err = r.db.QueryRowContext(ctx, `SELECT i.display_name FROM integrations i
 				JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = ? AND m.role = 'admin'
 				WHERE i.id = ? AND i.workspace_id = ?`, r.userID, n.ref.Integration, n.workspaceID).Scan(&name)
 		} else {
-			err = r.s.db.QueryRowContext(ctx, `SELECT i.display_name FROM integration_events e
+			err = r.db.QueryRowContext(ctx, `SELECT i.display_name FROM integration_events e
 				JOIN integrations i ON i.id = e.integration_id
 				JOIN memberships m ON m.workspace_id = i.workspace_id AND m.user_id = ? AND m.role = 'admin'
 				WHERE e.id = ? AND i.id = ? AND i.workspace_id = ?`, r.userID, n.ref.Event, n.ref.Integration, n.workspaceID).Scan(&name)
@@ -242,7 +243,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		return map[string]string{"integration": name}, target, true, nil
 	case KindRoutineDisabled:
 		var title, reason string
-		err := r.s.db.QueryRowContext(ctx, `SELECT routines.title, routines.paused_reason FROM routines
+		err := r.db.QueryRowContext(ctx, `SELECT routines.title, routines.paused_reason FROM routines
 			JOIN memberships m ON m.workspace_id = routines.workspace_id AND m.user_id = routines.owner_id
 			WHERE routines.id = ? AND routines.owner_id = ? AND routines.workspace_id = ?`,
 			n.ref.Routine, r.userID, n.workspaceID).Scan(&title, &reason)
@@ -260,7 +261,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		params := map[string]string{"percent": strconv.FormatInt(n.ref.Percent, 10)}
 		if n.kind == KindBudgetMemberReached {
 			var name string
-			err := r.s.db.QueryRowContext(ctx, `SELECT u.name FROM memberships admin
+			err := r.db.QueryRowContext(ctx, `SELECT u.name FROM memberships admin
 				JOIN memberships m ON m.workspace_id = admin.workspace_id JOIN users u ON u.id = m.user_id
 				WHERE admin.workspace_id = ? AND admin.user_id = ? AND admin.role = 'admin' AND m.user_id = ?`,
 				n.workspaceID, r.userID, n.ref.User).Scan(&name)
@@ -273,7 +274,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			params["name"] = name
 		} else {
 			var member bool
-			if err := r.s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?)`, n.workspaceID, r.userID).Scan(&member); err != nil || !member {
+			if err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE workspace_id = ? AND user_id = ?)`, n.workspaceID, r.userID).Scan(&member); err != nil || !member {
 				return nil, Target{}, false, err
 			}
 		}
@@ -282,7 +283,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		var title, refused string
 		var note sql.NullString
 		var conversation sql.NullInt64
-		err := r.s.db.QueryRowContext(ctx, `SELECT routines.title, rr.note,
+		err := r.db.QueryRowContext(ctx, `SELECT routines.title, rr.note,
 			CASE WHEN EXISTS (SELECT 1 FROM conversations c WHERE c.id = rr.conversation_id AND c.trashed_at IS NOT NULL) THEN NULL ELSE rr.conversation_id END,
 			CASE WHEN rr.state = 'failed' AND rr.error_code = ? THEN rr.refused_class ELSE '' END
 			FROM routines JOIN routine_runs rr ON rr.routine_id = routines.id
@@ -318,7 +319,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 				WHERE n.id = ? AND n.user_id = ? AND n.confirmed_at IS NOT NULL AND n.removed_at IS NULL`
 			args = []any{n.ref.Conversation, n.workspaceID, n.ref.Node, r.userID}
 		}
-		if err := r.s.db.QueryRowContext(ctx, query, args...).Scan(&name); errors.Is(err, sql.ErrNoRows) {
+		if err := r.db.QueryRowContext(ctx, query, args...).Scan(&name); errors.Is(err, sql.ErrNoRows) {
 			return nil, Target{}, false, nil
 		} else if err != nil {
 			return nil, Target{}, false, err
@@ -333,7 +334,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		if r.s.conversations == nil || (n.kind != KindConversationShared && n.ref.ConversationRuntime <= 0) {
 			return nil, Target{}, false, nil
 		}
-		title, owner, readable, err := r.s.conversations.Readable(ctx, n.workspaceID, r.userID, n.ref.Conversation, n.ref.ConversationRuntime)
+		title, owner, readable, err := r.s.conversations.ReadableIn(ctx, r.db, n.workspaceID, r.userID, n.ref.Conversation, n.ref.ConversationRuntime)
 		if err != nil || !readable {
 			return nil, Target{}, false, err
 		}
@@ -358,7 +359,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 			Target{Section: "apps", Item: strconv.FormatInt(text.Space, 10) + "-" + strconv.FormatInt(n.ref.App, 10)}, true, nil
 	case KindGalleryReviewed:
 		var kind, state string
-		err := r.s.db.QueryRowContext(ctx, `SELECT kind,state FROM gallery_reviews WHERE workspace_id=? AND author=? AND id=? AND state<>'pending'`, n.workspaceID, r.userID, n.ref.Submission).Scan(&kind, &state)
+		err := r.db.QueryRowContext(ctx, `SELECT kind,state FROM gallery_reviews WHERE workspace_id=? AND author=? AND id=? AND state<>'pending'`, n.workspaceID, r.userID, n.ref.Submission).Scan(&kind, &state)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, Target{}, false, nil
 		}
@@ -432,12 +433,12 @@ func (r *reader) heldParts(ctx context.Context, n stored) (map[string]string, Ta
 	if r.s.conversations == nil {
 		return nil, Target{}, false, nil
 	}
-	title, _, readable, err := r.s.conversations.Readable(ctx, n.workspaceID, r.userID, n.ref.Conversation, 0)
+	title, _, readable, err := r.s.conversations.ReadableIn(ctx, r.db, n.workspaceID, r.userID, n.ref.Conversation, 0)
 	if err != nil || !readable {
 		return nil, Target{}, false, err
 	}
 	var pending bool
-	err = r.s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations c
+	err = r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM conversations c
 		WHERE c.id = ?1 AND c.workspace_id = ?2 AND c.owner_id = ?3 AND c.trashed_at IS NULL
 		AND c.owner_only_scan = 0 AND c.reader_hold_from IS NOT NULL AND c.reader_parts_shown_at IS NULL
 		AND EXISTS (SELECT 1 FROM conversation_members m WHERE m.conversation_id = c.id))`,

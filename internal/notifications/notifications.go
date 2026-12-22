@@ -156,7 +156,7 @@ type Options struct {
 }
 
 type ConversationReader interface {
-	Readable(ctx context.Context, workspace, user, conversation, runtimeID int64) (title, owner string, ok bool, err error)
+	ReadableIn(ctx context.Context, q access.Querier, workspace, user, conversation, runtimeID int64) (title, owner string, ok bool, err error)
 }
 
 func (s *Service) SetConversations(c ConversationReader) { s.conversations = c }

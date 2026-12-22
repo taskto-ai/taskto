@@ -87,9 +87,6 @@ func (s *Service) admitNodeCall(ctx context.Context, q conversations.Querier, c 
 	if err != nil {
 		return a, fmt.Errorf("admitting a computer's tool call: %w", err)
 	}
-	if a.permissions == "allow_all" && s.allowAllCapped(ctx, c.Workspace) {
-		a.permissions = "ask"
-	}
 	p, err := conversations.PrincipalOf(ctx, q, c.Conversation)
 	if errors.Is(err, conversations.ErrShared) {
 		return a, errToolsConversation
@@ -98,6 +95,22 @@ func (s *Service) admitNodeCall(ctx context.Context, q conversations.Querier, c 
 		return a, fmt.Errorf("admitting a computer's tool call: %w", err)
 	}
 	a.caller = agenttools.Caller{Workspace: p.Workspace, User: p.User, Conversation: p.Conversation}
+	return a, nil
+}
+
+func (s *Service) admitNodeRead(ctx context.Context, c nodeToolsClaims, now int64) (nodeAdmission, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nodeAdmission{}, err
+	}
+	a, err := s.admitNodeCall(ctx, tx, c, now)
+	_ = tx.Rollback()
+	if err != nil {
+		return a, err
+	}
+	if a.permissions == "allow_all" && s.allowAllCapped(ctx, c.Workspace) {
+		a.permissions = "ask"
+	}
 	return a, nil
 }
 
@@ -132,12 +145,7 @@ func (s *Service) NodeTools(ctx context.Context, node int64, token string) (Node
 		}
 		approval := agenttools.ApprovalOf(ctx)
 		if !mandatory && (def.ReadOnly || approval == "") {
-			tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-			if err != nil {
-				return agenttools.Caller{}, err
-			}
-			a, err := s.admitNodeCall(ctx, tx, c, s.clock().UnixMilli())
-			_ = tx.Rollback()
+			a, err := s.admitNodeRead(ctx, c, s.clock().UnixMilli())
 			if err != nil {
 				s.endRefusedCall(ctx, c, err)
 				return agenttools.Caller{}, err

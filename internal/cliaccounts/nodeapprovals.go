@@ -67,15 +67,8 @@ func (s *Service) refuseKeptOff(ctx context.Context, caller agenttools.Caller, a
 }
 
 func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name string, args json.RawMessage, approval string, mandatory bool) (agenttools.Caller, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	a, err := s.admitNodeRead(ctx, c, s.clock().UnixMilli())
 	if err != nil {
-		return agenttools.Caller{}, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	now := s.clock().UnixMilli()
-	a, err := s.admitNodeCall(ctx, tx, c, now)
-	if err != nil {
-		_ = tx.Rollback()
 		s.endRefusedCall(ctx, c, err)
 		return agenttools.Caller{}, err
 	}
@@ -92,6 +85,17 @@ func (s *Service) admitChange(ctx context.Context, c nodeToolsClaims, name strin
 	}
 	if approval == "" && !s.approvals.Load() {
 		return agenttools.Caller{}, errApprovalOff
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return agenttools.Caller{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	now := s.clock().UnixMilli()
+	if a, err = s.admitNodeCall(ctx, tx, c, now); err != nil {
+		_ = tx.Rollback()
+		s.endRefusedCall(ctx, c, err)
+		return agenttools.Caller{}, err
 	}
 	targets, err := approvalTargets(ctx, tx, args)
 	if err != nil {
@@ -132,6 +136,7 @@ type changeCheck struct {
 }
 
 func (k *changeCheck) Recheck(ctx context.Context) error {
+	capped := k.s.allowAllCapped(ctx, k.c.Workspace)
 	tx, err := k.s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return err
@@ -144,7 +149,7 @@ func (k *changeCheck) Recheck(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if k.approval == "" && a.permissions == "allow_all" {
+	if k.approval == "" && a.permissions == "allow_all" && !capped {
 		return nil
 	}
 	targets, err := approvalTargets(ctx, tx, k.args)

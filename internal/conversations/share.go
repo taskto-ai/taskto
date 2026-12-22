@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/notifications"
@@ -36,7 +37,11 @@ var (
 )
 
 func (s *Service) Readable(ctx context.Context, workspace, user, id, runtimeID int64) (title, owner string, ok bool, err error) {
-	c, err := s.reach(ctx, workspace, user, id)
+	return s.ReadableIn(ctx, s.db, workspace, user, id, runtimeID)
+}
+
+func (s *Service) ReadableIn(ctx context.Context, q access.Querier, workspace, user, id, runtimeID int64) (title, owner string, ok bool, err error) {
+	c, err := reachIn(ctx, q, workspace, user, id)
 	if errors.Is(err, errNotFound) {
 		return "", "", false, nil
 	}

@@ -47,6 +47,7 @@ type hookWorker struct {
 	attached     bool
 	lostReply    bool
 	onStart      func()
+	onCheck      func()
 }
 
 func (h *hookWorker) setInfo(info *cliworker.LoginInfo) {
@@ -57,6 +58,9 @@ func (h *hookWorker) setInfo(info *cliworker.LoginInfo) {
 
 func (h *hookWorker) availabilityMap(ctx context.Context) (map[cliworker.CLI]bool, error) {
 	h.checked.Add(1)
+	if h.onCheck != nil {
+		h.onCheck()
+	}
 	if h.unavailable {
 		return map[cliworker.CLI]bool{}, nil
 	}

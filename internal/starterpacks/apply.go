@@ -45,12 +45,21 @@ func (s *Service) supportedNow(k Kind) bool {
 }
 
 func (s *Service) Apply(ctx context.Context, caller, workspace int64, packID, locale string, selected []string, digest string) (Result, error) {
+	var result Result
+	err := s.withGlossaries(ctx, workspace, func(files glossaryFiles) (err error) {
+		result, err = s.applyWith(ctx, files, caller, workspace, packID, locale, selected, digest)
+		return err
+	})
+	return result, err
+}
+
+func (s *Service) applyWith(ctx context.Context, files glossaryFiles, caller, workspace int64, packID, locale string, selected []string, digest string) (Result, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Result{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	plan, p, err := s.plan(ctx, tx, caller, workspace, packID, locale, selected)
+	plan, p, err := s.plan(ctx, tx, files, caller, workspace, packID, locale, selected)
 	if err != nil {
 		return Result{}, err
 	}

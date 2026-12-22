@@ -18,7 +18,7 @@ const (
 )
 
 func (s *Service) DeniedToolClasses(ctx context.Context, workspace int64) ([]string, error) {
-	p, err := load(ctx, s.db, workspace, false)
+	p, err := load(ctx, s.reader(), workspace, false)
 	if err != nil {
 		return nil, err
 	}
@@ -26,7 +26,7 @@ func (s *Service) DeniedToolClasses(ctx context.Context, workspace int64) ([]str
 }
 
 func (s *Service) DeniedSpaces(ctx context.Context, workspace int64) ([]int64, error) {
-	p, err := load(ctx, s.db, workspace, true)
+	p, err := load(ctx, s.reader(), workspace, true)
 	if err != nil {
 		return nil, err
 	}

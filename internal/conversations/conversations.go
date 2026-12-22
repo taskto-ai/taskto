@@ -347,7 +347,11 @@ func scan(row interface{ Scan(...any) error }) (Conversation, error) {
 }
 
 func (s *Service) reach(ctx context.Context, workspace, user, id int64) (Conversation, error) {
-	c, err := scanReach(s.db.QueryRowContext(ctx, `SELECT `+reachColumns+` `+reachFrom+`
+	return reachIn(ctx, s.db, workspace, user, id)
+}
+
+func reachIn(ctx context.Context, q access.Querier, workspace, user, id int64) (Conversation, error) {
+	c, err := scanReach(q.QueryRowContext(ctx, `SELECT `+reachColumns+` `+reachFrom+`
 		WHERE c.id = ?3 AND `+reachWhere, user, workspace, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Conversation{}, errNotFound

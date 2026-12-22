@@ -492,7 +492,8 @@ func (c *Checker) SetAppGrantsConfirmed(ctx context.Context, actorID, spaceID, a
 		return err
 	}
 	return c.write(ctx, func(tx *sql.Tx) error {
-		sp, err := c.Check(ctx, actorID, spaceID)
+		in := c.On(tx)
+		sp, err := in.Check(ctx, actorID, spaceID)
 		if err != nil {
 			return err
 		}
@@ -504,13 +505,13 @@ func (c *Checker) SetAppGrantsConfirmed(ctx context.Context, actorID, spaceID, a
 		if !exists {
 			return ErrAppNotFound
 		}
-		if now, err := c.App(ctx, actorID, spaceID, appID); err != nil {
+		if now, err := in.App(ctx, actorID, spaceID, appID); err != nil {
 			return err
 		} else if !now.ManageRoles {
 			return ErrGrantForbidden
 		}
 		if confirmation != "" {
-			preview, err := c.On(tx).previewAppGrants(ctx, actorID, spaceID, appID, grants, rows)
+			preview, err := in.previewAppGrants(ctx, actorID, spaceID, appID, grants, rows)
 			if err != nil {
 				return err
 			}
@@ -519,14 +520,14 @@ func (c *Checker) SetAppGrantsConfirmed(ctx context.Context, actorID, spaceID, a
 			}
 		}
 		for id := range seen {
-			if _, err := c.Check(ctx, id, spaceID); errors.Is(err, ErrNotFound) {
+			if _, err := in.Check(ctx, id, spaceID); errors.Is(err, ErrNotFound) {
 				return ErrGrantUnknownUser
 			} else if err != nil {
 				return err
 			}
 		}
 		roles, restricted := resolve(rows, actorID, len(rows) > 0)
-		admin, err := c.administers(ctx, actorID, sp)
+		admin, err := in.administers(ctx, actorID, sp)
 		if err != nil {
 			return err
 		}

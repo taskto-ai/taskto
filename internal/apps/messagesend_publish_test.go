@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -24,7 +25,7 @@ func (c *channelSender) SendMessage(context.Context, msgsend.Request) (msgsend.S
 	return msgsend.Sent{}, errors.New("not used")
 }
 
-func (c *channelSender) ReplyChannels(context.Context, int64, int64, int64) ([]string, error) {
+func (c *channelSender) ReplyChannels(context.Context, *sql.Tx, int64, int64, int64) ([]string, error) {
 	c.asked++
 	return c.channels, c.err
 }

@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -49,7 +50,7 @@ func (r *replySender) SendMessage(_ context.Context, req msgsend.Request) (msgse
 	return msgsend.Sent{ProviderID: fmt.Sprintf("accepted-%d", len(r.requests))}, nil
 }
 
-func (r *replySender) ReplyChannels(context.Context, int64, int64, int64) ([]string, error) {
+func (r *replySender) ReplyChannels(context.Context, *sql.Tx, int64, int64, int64) ([]string, error) {
 	return []string{inbound.ChannelWhatsApp}, nil
 }
 

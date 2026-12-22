@@ -8,23 +8,17 @@ import (
 	"taskto.ai/taskto/internal/inbound"
 )
 
-func (s *Service) ReplyChannels(ctx context.Context, workspaceID, integrationID, spaceID int64) ([]string, error) {
-	var creds Credentials
-	usable := false
-	err := s.store.read(ctx, func(tx *sql.Tx) error {
-		var err error
-		usable, err = s.store.usableIn(ctx, tx, workspaceID, integrationID, spaceID)
-		if err != nil || !usable {
-			return err
-		}
-		creds, err = s.store.openCredentials(ctx, tx, workspaceID, integrationID)
-		return err
-	})
+func (s *Service) ReplyChannels(ctx context.Context, tx *sql.Tx, workspaceID, integrationID, spaceID int64) ([]string, error) {
+	usable, err := s.store.usableIn(ctx, tx, workspaceID, integrationID, spaceID)
+	if err != nil || !usable {
+		return nil, err
+	}
+	creds, err := s.store.openCredentials(ctx, tx, workspaceID, integrationID)
 	var unreadable unreadableError
 	if errors.As(err, &unreadable) {
 		return nil, nil
 	}
-	if err != nil || !usable {
+	if err != nil {
 		return nil, err
 	}
 	if creds.Provider == emailProvider {

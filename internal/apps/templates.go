@@ -3,6 +3,7 @@ package apps
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -347,7 +348,9 @@ func (s *Service) chooseBoard(ctx context.Context, sp access.Space, a Actor, ref
 	if target.WorkspaceID != sp.WorkspaceID {
 		return s.refusedTarget(ref.SpaceID)
 	}
-	return s.targetOfDefinition(ctx, sp.WorkspaceID, a, ref.SpaceID, ref.BoardID, true)
+	return s.read(ctx, func(tx *sql.Tx) error {
+		return s.targetOfDefinition(ctx, tx, sp.WorkspaceID, a, ref.SpaceID, ref.BoardID, true)
+	})
 }
 
 func (s *Service) refusedTarget(spaceID int64) error {
@@ -435,7 +438,9 @@ func (s *Service) clearForeignTargets(ctx context.Context, workspaceID int64, a 
 				continue
 			}
 			write := e.Kind == EffectCreateCard || e.Kind == EffectCreateDocument
-			err := s.targetOfDefinition(ctx, workspaceID, a, e.SpaceID, e.BoardID, write)
+			err := s.read(ctx, func(tx *sql.Tx) error {
+				return s.targetOfDefinition(ctx, tx, workspaceID, a, e.SpaceID, e.BoardID, write)
+			})
 			if err == nil {
 				continue
 			}

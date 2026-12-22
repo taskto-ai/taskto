@@ -374,7 +374,7 @@ type checked struct {
 	refused                         agentpolicy.Reason
 }
 
-func (s *Service) check(ctx context.Context, in Input, workspace, user int64, askPolicy bool) (checked, error) {
+func (s *Service) check(ctx context.Context, tx *sql.Tx, in Input, workspace, user int64, askPolicy bool) (checked, error) {
 	var c checked
 	var err error
 	if c.title, err = cleanTitle(in.Title); err != nil {
@@ -396,7 +396,7 @@ func (s *Service) check(ctx context.Context, in Input, workspace, user int64, as
 		c.notify, err = cleanNotify(in.Notify)
 		return c, err
 	}
-	if err = s.admitModel(ctx, user, workspace, c.model.Provider, c.model.ModelID); err != nil {
+	if err = s.admitModel(ctx, tx, user, workspace, c.model.Provider, c.model.ModelID); err != nil {
 		if denied, ok := agentpolicy.AsDenied(err); ok {
 			c.refused = denied.Reason
 			return c, denied.API()
@@ -419,7 +419,7 @@ func (s *Service) CreatePaused(ctx context.Context, workspace, user int64, in In
 }
 
 func (s *Service) create(ctx context.Context, workspace, user int64, in Input, paused bool) (Routine, error) {
-	c, err := s.check(ctx, in, workspace, user, true)
+	c, err := s.check(ctx, nil, in, workspace, user, true)
 	if err != nil {
 		if c.refused != "" {
 			agentpolicy.Refused(ctx, s.policy, workspace, user, c.refused)
@@ -525,7 +525,7 @@ func (s *Service) update(ctx context.Context, workspace, user, id int64, p Patch
 	if p.Notify != nil {
 		in.Notify = *p.Notify
 	}
-	c, err := s.check(ctx, in, workspace, user, p.Model != nil && *p.Model != current.Model)
+	c, err := s.check(ctx, tx, in, workspace, user, p.Model != nil && *p.Model != current.Model)
 	if err != nil {
 		*refused = c.refused
 		return Routine{}, err

@@ -281,12 +281,12 @@ func TestAnInstagramReplyWhoseAnswerIsLostIsUnknown(t *testing.T) {
 
 func TestAnInstagramOnlyIntegrationRepliesOnInstagramAndOneWithAWhatsAppNumberDoesNot(t *testing.T) {
 	instagramOnly := newReplyRig(t, map[string]string{"instagram_account_id": "67890"})
-	got, err := instagramOnly.svc.ReplyChannels(context.Background(), instagramOnly.ws, instagramOnly.in.ID, instagramOnly.space)
+	got, err := replyChannels(t, instagramOnly.svc, instagramOnly.ws, instagramOnly.in.ID, instagramOnly.space)
 	if err != nil || !slices.Equal(got, []string{inbound.ChannelInstagram}) {
 		t.Fatalf("instagram only: %v %v", got, err)
 	}
 	both := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345", "instagram_account_id": "67890"})
-	got, err = both.svc.ReplyChannels(context.Background(), both.ws, both.in.ID, both.space)
+	got, err = replyChannels(t, both.svc, both.ws, both.in.ID, both.space)
 	if err != nil || !slices.Equal(got, []string{inbound.ChannelWhatsApp}) {
 		t.Fatalf("both: %v %v", got, err)
 	}

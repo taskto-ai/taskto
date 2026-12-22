@@ -16,7 +16,7 @@ import (
 
 func (m *smtpBox) channels(space int64) []string {
 	m.e.t.Helper()
-	got, err := m.e.svc.ReplyChannels(context.Background(), m.ws, m.in.ID, space)
+	got, err := replyChannels(m.e.t, m.e.svc, m.ws, m.in.ID, space)
 	if err != nil {
 		m.e.t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestAMailboxWithCompleteOutgoingSettingsReportsTheEmailChannelAndNothingEls
 	if got := m.channels(m.space + 100); len(got) != 0 {
 		t.Fatalf("a space the mailbox is not allowed in: %v", got)
 	}
-	if got, err := m.e.svc.ReplyChannels(context.Background(), m.ws+100, m.in.ID, m.space); err != nil || len(got) != 0 {
+	if got, err := replyChannels(t, m.e.svc, m.ws+100, m.in.ID, m.space); err != nil || len(got) != 0 {
 		t.Fatalf("another workspace: %v %v", got, err)
 	}
 	if _, err := m.e.db.Exec(`UPDATE integrations SET disabled_at = ? WHERE id = ?`, "2030-01-01T00:00:00.000Z", m.in.ID); err != nil {
@@ -98,7 +98,7 @@ func TestAMailboxWhosePasswordTheServerCannotOpenReportsNoChannelInsteadOfAFailu
 	if _, err := m.e.db.Exec(`UPDATE integration_secrets SET sealed = randomblob(48) WHERE integration_id = ?`, m.in.ID); err != nil {
 		t.Fatal(err)
 	}
-	got, err := m.e.svc.ReplyChannels(context.Background(), m.ws, m.in.ID, m.space)
+	got, err := replyChannels(t, m.e.svc, m.ws, m.in.ID, m.space)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("channels %v, error %v", got, err)
 	}
@@ -106,14 +106,14 @@ func TestAMailboxWhosePasswordTheServerCannotOpenReportsNoChannelInsteadOfAFailu
 
 func TestAWhatsAppIntegrationReportsOnlyWhatsAppAndAMailboxOnlyEmail(t *testing.T) {
 	r := newReplyRig(t, map[string]string{"whatsapp_phone_number_id": "12345"})
-	got, err := r.svc.ReplyChannels(context.Background(), r.ws, r.in.ID, r.space)
+	got, err := replyChannels(t, r.svc, r.ws, r.in.ID, r.space)
 	if err != nil || !slices.Equal(got, []string{inbound.ChannelWhatsApp}) {
 		t.Fatalf("channels %v, error %v", got, err)
 	}
 	if _, err := r.db.Exec(`UPDATE integrations SET settings = json_set(settings, '$.smtp_host', 'smtp.example.com', '$.smtp_port', '587', '$.from_address', 'a@example.com') WHERE id = ?`, r.in.ID); err != nil {
 		t.Fatal(err)
 	}
-	got, err = r.svc.ReplyChannels(context.Background(), r.ws, r.in.ID, r.space)
+	got, err = replyChannels(t, r.svc, r.ws, r.in.ID, r.space)
 	if err != nil || !slices.Equal(got, []string{inbound.ChannelWhatsApp}) {
 		t.Fatalf("a Meta integration with outgoing mail settings: %v, error %v", got, err)
 	}

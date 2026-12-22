@@ -219,9 +219,19 @@ func (s *Service) write(ctx context.Context, fn func(*sql.Tx) error) (err error)
 	return s.quota.Commit(tx, held.held)
 }
 
-func (s *Service) recheck(ctx context.Context, a Actor, ids ...int64) error {
+func (s *Service) read(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return fn(tx)
+}
+
+func (s *Service) recheck(ctx context.Context, tx *sql.Tx, a Actor, ids ...int64) error {
+	in := s.access.On(tx)
 	for _, id := range ids {
-		now, err := s.access.Check(ctx, a.UserID, id)
+		now, err := in.Check(ctx, a.UserID, id)
 		if errors.Is(err, access.ErrNotFound) {
 			return ErrNotFound
 		}
@@ -239,6 +249,10 @@ func (s *Service) appAccess(ctx context.Context, a Actor, spaceID, appID int64) 
 	return appAccessBy(ctx, s.access, a, spaceID, appID)
 }
 
+func (s *Service) appAccessTx(ctx context.Context, tx *sql.Tx, a Actor, spaceID, appID int64) (access.AppAccess, error) {
+	return appAccessBy(ctx, s.access.On(tx), a, spaceID, appID)
+}
+
 func appAccessBy(ctx context.Context, checker *access.Checker, a Actor, spaceID, appID int64) (access.AppAccess, error) {
 	acc, err := checker.App(ctx, a.UserID, spaceID, appID)
 	if errors.Is(err, access.ErrNotFound) || errors.Is(err, access.ErrAppNotFound) {
@@ -250,11 +264,11 @@ func appAccessBy(ctx context.Context, checker *access.Checker, a Actor, spaceID,
 	return acc, err
 }
 
-func (s *Service) recheckApp(ctx context.Context, a Actor, spaceID, appID int64) (access.AppAccess, error) {
-	if err := s.recheck(ctx, a, spaceID); err != nil {
+func (s *Service) recheckApp(ctx context.Context, tx *sql.Tx, a Actor, spaceID, appID int64) (access.AppAccess, error) {
+	if err := s.recheck(ctx, tx, a, spaceID); err != nil {
 		return access.AppAccess{}, err
 	}
-	return s.appAccess(ctx, a, spaceID, appID)
+	return s.appAccessTx(ctx, tx, a, spaceID, appID)
 }
 
 func (s *Service) present(ctx context.Context, a Actor, ap *App) error {
@@ -481,7 +495,7 @@ func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, n
 	if err != nil {
 		return App{}, err
 	}
-	if err := s.checkEffectTargets(ctx, sp.WorkspaceID, a, def); err != nil {
+	if err := s.checkTargets(ctx, sp.WorkspaceID, a, def); err != nil {
 		return App{}, err
 	}
 	raw, err := json.Marshal(def)
@@ -491,7 +505,7 @@ func (s *Service) createAppWith(ctx context.Context, sp access.Space, a Actor, n
 	var id int64
 	var created App
 	err = s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.recheck(ctx, a, sp.ID); err != nil {
+		if err := s.recheck(ctx, tx, a, sp.ID); err != nil {
 			return err
 		}
 		var n int
@@ -582,7 +596,7 @@ func (s *Service) updateApp(ctx context.Context, sp access.Space, a Actor, appID
 		if checked, err = ch.Definition.Check(); err != nil {
 			return App{}, err
 		}
-		if err := s.checkEffectTargets(ctx, sp.WorkspaceID, a, checked); err != nil {
+		if err := s.checkTargets(ctx, sp.WorkspaceID, a, checked); err != nil {
 			return App{}, err
 		}
 		raw, err := json.Marshal(checked)
@@ -600,7 +614,7 @@ func (s *Service) updateApp(ctx context.Context, sp access.Space, a Actor, appID
 	}
 	var updated App
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		acc, err := s.recheckApp(ctx, a, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, tx, a, sp.ID, appID)
 		if err != nil {
 			return err
 		}
@@ -686,14 +700,14 @@ func (s *Service) moveApp(ctx context.Context, sp access.Space, a Actor, appID, 
 	}
 	var moved App
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		acc, err := s.recheckApp(ctx, a, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, tx, a, sp.ID, appID)
 		if err != nil {
 			return err
 		}
 		if err := need(acc, access.CapDesign); err != nil {
 			return err
 		}
-		if err := s.recheck(ctx, a, to.ID); err != nil {
+		if err := s.recheck(ctx, tx, a, to.ID); err != nil {
 			return err
 		}
 		cur, err := app(ctx, tx, sp.ID, appID)
@@ -898,7 +912,7 @@ type changeDone struct {
 func (s *Service) runChange(ctx context.Context, sp access.Space, actor Actor, appID int64, action ClientAction) (changeDone, error) {
 	var out changeDone
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		acc, err := s.recheckApp(ctx, actor, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, tx, actor, sp.ID, appID)
 		if err != nil {
 			return err
 		}

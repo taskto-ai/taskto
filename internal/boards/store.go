@@ -115,10 +115,14 @@ func writableBoard(ctx context.Context, q queryer, spaceID, boardID int64) (Boar
 }
 
 func (s *Service) listBoards(ctx context.Context, sp access.Space, withArchived bool) ([]Board, error) {
+	return listBoardsIn(ctx, s.db, sp, withArchived)
+}
+
+func listBoardsIn(ctx context.Context, q queryer, sp access.Space, withArchived bool) ([]Board, error) {
 	if err := may(sp, access.Read); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+boardColumns+`
+	rows, err := q.QueryContext(ctx, `SELECT `+boardColumns+`
 		WHERE b.space_id = ? AND (? OR b.archived_at IS NULL)
 		ORDER BY b.kind = 'team', b.archived_at IS NOT NULL, b.name, b.id`, sp.ID, withArchived)
 	if err != nil {

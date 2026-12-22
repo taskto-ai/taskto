@@ -340,23 +340,23 @@ func (s *Service) homeView(ctx context.Context, userID, workspaceID int64) (Home
 	return view, nil
 }
 
-func (s *Service) checkNewItem(ctx context.Context, userID, workspaceID int64, in NewHomeItem) (access.Space, access.AppAccess, error) {
+func (s *Service) checkNewItem(ctx context.Context, tx *sql.Tx, userID, workspaceID int64, in NewHomeItem) (access.Space, access.AppAccess, error) {
 	switch {
 	case in.Kind == KindWidget && in.Widget == "", in.Kind == KindPin && in.Widget != "", in.Kind != KindWidget && in.Kind != KindPin:
 		return access.Space{}, access.AppAccess{}, invalidf(`a widget names its widget; a pin has none: {"kind": "widget" or "pin", "space_id", "app_id", "widget"}`)
 	}
-	sp, err := s.access.Check(ctx, userID, in.SpaceID)
+	sp, err := s.access.On(tx).Check(ctx, userID, in.SpaceID)
 	if errors.Is(err, access.ErrNotFound) || (err == nil && sp.WorkspaceID != workspaceID) {
 		return access.Space{}, access.AppAccess{}, ErrNotFound
 	}
 	if err != nil {
 		return access.Space{}, access.AppAccess{}, err
 	}
-	acc, err := s.appAccess(ctx, Actor{UserID: userID}, sp.ID, in.AppID)
+	acc, err := s.appAccessTx(ctx, tx, Actor{UserID: userID}, sp.ID, in.AppID)
 	if err != nil {
 		return access.Space{}, access.AppAccess{}, err
 	}
-	a, err := launchable(ctx, s.db, sp.ID, in.AppID)
+	a, err := launchable(ctx, tx, sp.ID, in.AppID)
 	if err != nil {
 		return access.Space{}, access.AppAccess{}, err
 	}
@@ -372,7 +372,10 @@ func (s *Service) checkNewItem(ctx context.Context, userID, workspaceID int64, i
 }
 
 func (s *Service) addHomeItem(ctx context.Context, userID, workspaceID int64, in NewHomeItem) (HomeItem, error) {
-	if _, _, err := s.checkNewItem(ctx, userID, workspaceID, in); err != nil {
+	if err := s.read(ctx, func(tx *sql.Tx) error {
+		_, _, err := s.checkNewItem(ctx, tx, userID, workspaceID, in)
+		return err
+	}); err != nil {
 		return HomeItem{}, err
 	}
 	limit := MaxHomeWidgets
@@ -381,7 +384,7 @@ func (s *Service) addHomeItem(ctx context.Context, userID, workspaceID int64, in
 	}
 	var id int64
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if _, _, err := s.checkNewItem(ctx, userID, workspaceID, in); err != nil {
+		if _, _, err := s.checkNewItem(ctx, tx, userID, workspaceID, in); err != nil {
 			return err
 		}
 		err := tx.QueryRowContext(ctx, `SELECT id FROM home_items WHERE user_id = ? AND app_id = ? AND kind = ? AND widget = ?`,
@@ -553,14 +556,14 @@ func (s *Service) addDefault(ctx context.Context, sp access.Space, userID int64,
 	}
 	var id int64
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		acc, err := s.recheckApp(ctx, Actor{UserID: userID}, sp.ID, in.AppID)
+		acc, err := s.recheckApp(ctx, tx, Actor{UserID: userID}, sp.ID, in.AppID)
 		if err != nil {
 			return err
 		}
 		if err := need(acc, access.CapPublish); err != nil {
 			return err
 		}
-		if _, _, err := s.checkNewItem(ctx, userID, sp.WorkspaceID, in); err != nil {
+		if _, _, err := s.checkNewItem(ctx, tx, userID, sp.WorkspaceID, in); err != nil {
 			return err
 		}
 		err = tx.QueryRowContext(ctx, `SELECT id FROM home_defaults WHERE app_id = ? AND kind = ? AND widget = ?`, in.AppID, in.Kind, in.Widget).Scan(&id)
@@ -609,7 +612,7 @@ func (s *Service) removeDefault(ctx context.Context, sp access.Space, userID, id
 		if err != nil {
 			return err
 		}
-		acc, err := s.recheckApp(ctx, Actor{UserID: userID}, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, tx, Actor{UserID: userID}, sp.ID, appID)
 		if err != nil {
 			return err
 		}

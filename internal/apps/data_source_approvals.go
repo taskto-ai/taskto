@@ -189,7 +189,7 @@ func (s *Service) requestDataSource(ctx context.Context, sp access.Space, a Acto
 	}
 	var out DataSourceApproval
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		acc, err := s.recheckApp(ctx, a, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, tx, a, sp.ID, appID)
 		if err != nil {
 			return err
 		}
