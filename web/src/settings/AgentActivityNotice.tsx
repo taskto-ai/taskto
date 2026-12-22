@@ -5,6 +5,7 @@ import { useLoad } from '../load'
 import { Link, routePath } from '../router'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
+import './AgentActivity.css'
 import { Alert, useAction } from './parts'
 
 function NoticeFacts({ notice }: { notice: AgentActivityNotice }) {
@@ -26,9 +27,11 @@ export function MemberNotice({ workspace }: { workspace: number }) {
   const notice = useLoad(() => api<AgentActivityNotice>(agentActivityNoticePath(workspace)), [workspace])
   return (
     <Notice tone="neutral" title={t('settings.agentActivity.notice.title')}>
-      {notice.data && <NoticeFacts notice={notice.data} />}
-      {notice.error && !notice.data && <p>{t('settings.agentActivity.notice.unknown')}</p>}
-      <p>{t('settings.agentActivity.notice.body')}</p>
+      <div className="agent-activity-notice">
+        {notice.data && <NoticeFacts notice={notice.data} />}
+        {notice.error && !notice.data && <p>{t('settings.agentActivity.notice.unknown')}</p>}
+        <p>{t('settings.agentActivity.notice.body')}</p>
+      </div>
     </Notice>
   )
 }
@@ -66,13 +69,15 @@ export function FirstUseNotice({ workspace }: { workspace: number }) {
         </Button>
       }
     >
-      <p>{t('settings.agentActivity.notice.short')}</p>
-      <NoticeFacts notice={now} />
-      <p>
-        <Link href={routePath({ workspace, section: 'settings', item: 'agent-activity' })}>
-          {t('settings.agentActivity.notice.own')}
-        </Link>
-      </p>
+      <div className="agent-activity-notice">
+        <p>{t('settings.agentActivity.notice.short')}</p>
+        <NoticeFacts notice={now} />
+        <p>
+          <Link href={routePath({ workspace, section: 'settings', item: 'agent-activity' })}>
+            {t('settings.agentActivity.notice.own')}
+          </Link>
+        </p>
+      </div>
       <Alert error={saving.error} code={saving.code} />
     </Notice>
   )

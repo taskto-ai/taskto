@@ -102,7 +102,7 @@
         "short": "Quem administra este espaço de trabalho pode ver contagens diárias do que os agentes fizeram, como respostas, tokens, chamadas de ferramentas, chamadas recusadas, aprovações e usos de arquivos na nuvem, e quantas rotinas há. Nunca vê as suas conversas, os seus pedidos nem as respostas.",
         "byNameOn": "A visão por nome está ativada neste espaço de trabalho: quem administra vê essas contagens sobre você, por nome.",
         "byNameOff": "A visão por nome está desativada neste espaço de trabalho: quem administra vê essas contagens de todos juntos, não as suas por nome.",
-        "cost": "O custo dos seus agentes e o seu limite de gastos aparecem por nome para quem administra, com a visão ativada ou não.",
+        "cost": "Os seus gastos e o limite deles sempre aparecem por nome para quem administra.",
         "kept": "As contagens são guardadas por {days} dias, mesmo que você saia do espaço de trabalho. Cada vez que uma pessoa administradora abre a visão, o registro de auditoria do espaço de trabalho anota isso.",
         "unknown": "Não foi possível ler se a visão por nome está ativada. Recarregue a página para tentar de novo.",
         "confirm": "Entendi",

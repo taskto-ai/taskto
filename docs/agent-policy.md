@@ -735,8 +735,8 @@ decide ([what the operator is responsible for](install.md#what-the-operator-is-r
 
 ## In the web app
 
-Workspace admin → Agent policy has two pages, both for the workspace's admins only (a member's address for either
-goes to their first settings page, and the routes above refuse them).
+Workspace admin → Agent policy has two pages, both for the workspace's admins only (a member's address for the
+first goes to their first settings page and for the second to their own counts, and the routes above refuse them).
 
 - **Policy** edits the tool classes to block, the list of models (one `service/model` per line, empty for every
   model), the kinds of tool that need the owner's approval every time, the two switches for people's own AI services

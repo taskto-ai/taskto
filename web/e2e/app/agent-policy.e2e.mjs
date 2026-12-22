@@ -125,9 +125,12 @@ scenario('agent policy: a member has neither screen and the API refuses them', a
     assert.equal(await theirs.getByRole('navigation', { name: 'Workspace admin' }).count(), 0)
     assert.equal(await theirs.getByRole('link', { name: 'Agent policy' }).count(), 0)
 
-    for (const path of ['/w/1/admin/agent-policy', '/w/1/admin/agent-activity']) {
+    for (const [path, landing] of [
+      ['/w/1/admin/agent-policy', '**/w/1/settings/profile'],
+      ['/w/1/admin/agent-activity', '**/w/1/settings/agent-activity'],
+    ]) {
       await theirs.goto(path)
-      await theirs.waitForURL('**/w/1/settings/profile')
+      await theirs.waitForURL(landing)
       assert.equal(await theirs.getByRole('heading', { name: /^Agent (policy|activity)$/ }).count(), 0)
     }
 

@@ -101,7 +101,7 @@
         "short": "Admins of this workspace can see daily counts of what agents did, such as replies, tokens, tool calls, refused calls, approvals and uses of cloud files, and how many routines there are. They never see your conversations, prompts or replies.",
         "byNameOn": "The view by name is on in this workspace: admins see these counts for you, by name.",
         "byNameOff": "The view by name is off in this workspace: admins see these counts for everyone together, not for you by name.",
-        "cost": "What your agents cost and your spending limit are shown to admins by name, whether the view is on or off.",
+        "cost": "Your spending and its limit are always shown to admins by name.",
         "kept": "The counts are kept for {days} days, even if you leave the workspace. Each time an admin opens the view, the workspace’s audit log records it.",
         "unknown": "Whether the view by name is on couldn’t be read. Reload the page to try again.",
         "confirm": "Got it",
