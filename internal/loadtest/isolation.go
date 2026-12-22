@@ -206,6 +206,8 @@ func (p *Probe) Round(ctx context.Context) {
 		p.attempt(ctx, reply)
 	case len(found.Results) > 0:
 		p.attempt(ctx, reply)
+	case reply.Code != "":
+		p.attempt(ctx, Reply{Code: reply.Code})
 	default:
 		p.attempt(ctx, Reply{Status: http.StatusNotFound})
 	}

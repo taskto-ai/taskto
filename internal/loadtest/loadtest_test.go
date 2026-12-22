@@ -322,23 +322,26 @@ func TestProbeKeepsTheKindOfEachUnexpectedAnswer(t *testing.T) {
 	cases := map[string]struct {
 		handler http.HandlerFunc
 		kind    string
+		timeout time.Duration
 	}{
-		"an API code": {func(w http.ResponseWriter, r *http.Request) {
+		"an API code": {handler: func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write([]byte(`{"error":"busy","code":"busy_retry"}`))
-		}, "busy_retry"},
-		"a status with no code": {func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) }, "http_502"},
-		"a code that is not closed": {func(w http.ResponseWriter, r *http.Request) {
+		}, kind: "busy_retry"},
+		"a status with no code": {handler: func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) }, kind: "http_502"},
+		"a code without a code's shape": {handler: func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusInternalServerError)
 			_, _ = w.Write([]byte(`{"code":"/data/space 1/secret.md"}`))
-		}, "other"},
-		"a timeout": {func(w http.ResponseWriter, r *http.Request) { time.Sleep(200 * time.Millisecond) }, "timeout"},
+		}, kind: "other"},
+		"a timeout": {handler: func(w http.ResponseWriter, r *http.Request) { time.Sleep(200 * time.Millisecond) }, kind: "timeout", timeout: 50 * time.Millisecond},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			p := probeAgainst(t, c.handler)
-			p.Outsider.Client.http.Timeout = 50 * time.Millisecond
+			if c.timeout > 0 {
+				p.Outsider.Client.http.Timeout = c.timeout
+			}
 			p.Round(context.Background())
 			got := p.Result()
 			if got.Unexpected == 0 || got.Unexpected != got.Attempts || len(got.UnexpectedCodes) != 1 || got.UnexpectedCodes[c.kind] != got.Unexpected {
@@ -359,7 +362,53 @@ func TestProbeKeepsTheKindOfEachUnexpectedAnswer(t *testing.T) {
 	}
 }
 
-func TestUnexpectedKindIsAClosedCode(t *testing.T) {
+func TestProbeNeverCountsASearchItCouldNotReadAsDenied(t *testing.T) {
+	for name, c := range map[string]struct {
+		body string
+		want IsolationResult
+	}{
+		"not JSON":                    {`<html>`, IsolationResult{Unexpected: 1, UnexpectedCodes: map[string]int64{"decode": 1}}},
+		"cut short":                   {`{"results":[{"space_id":2`, IsolationResult{Unexpected: 1, UnexpectedCodes: map[string]int64{"decode": 1}}},
+		"another shape":               {`{"results":"none"}`, IsolationResult{Unexpected: 1, UnexpectedCodes: map[string]int64{"decode": 1}}},
+		"a result of another shape":   {`{"results":[{"space_id":"2"}]}`, IsolationResult{Violations: 1, UnexpectedCodes: map[string]int64{}}},
+		"a search that finds nothing": {`{"results":[]}`, IsolationResult{Denied: 1, UnexpectedCodes: map[string]int64{}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := probeAgainst(t, func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/search") && !strings.Contains(r.URL.Path, "/spaces/") {
+					_, _ = w.Write([]byte(c.body))
+					return
+				}
+				w.WriteHeader(http.StatusNotFound)
+			})
+			p.Round(context.Background())
+			got := p.Result()
+			c.want.Attempts = got.Attempts
+			c.want.Denied += got.Attempts - 1
+			if got.Attempts < 7 || !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("got %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestAReplysCodeWithoutACodesShapeIsOther(t *testing.T) {
+	p := probeAgainst(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(`{"code":"/data/space 1/secret.md"}`))
+	})
+	c := p.Outsider.Client
+	for name, reply := range map[string]Reply{
+		"Do":   c.Do(context.Background(), "GET", "/", nil, nil),
+		"Open": c.Open(context.Background(), "/"),
+	} {
+		if reply.Status != http.StatusInternalServerError || reply.Code != "other" {
+			t.Errorf("%s gave %+v", name, reply)
+		}
+	}
+}
+
+func TestUnexpectedKindHasTheShapeOfACode(t *testing.T) {
 	for reply, want := range map[Reply]string{
 		{Status: 0, Code: "timeout"}:            "timeout",
 		{Status: 0, Code: "network"}:            "network",
@@ -380,6 +429,13 @@ func TestProbeThatMadeNoAttemptFails(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 	if err := (IsolationResult{Attempts: 3, Violations: 1}).Err(); !errors.Is(err, ErrIsolation) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestALeakIsReportedBeforeAnUnexpectedAnswer(t *testing.T) {
+	r := IsolationResult{Attempts: 3, Denied: 1, Violations: 1, Unexpected: 1, UnexpectedCodes: map[string]int64{"timeout": 1}}
+	if err := r.Err(); !errors.Is(err, ErrIsolation) {
 		t.Fatalf("err %v", err)
 	}
 }

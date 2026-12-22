@@ -184,11 +184,11 @@ func TestEachUnexpectedKindFailsWithItsKindAsTheDetail(t *testing.T) {
 		kinds      map[string]int64
 		want       []Violation
 	}{
-		"a timeout":            {1, map[string]int64{"timeout": 1}, []Violation{{Code: CodeIsolationUnexpect, Detail: "timeout"}}},
-		"two kinds":            {3, map[string]int64{"network": 1, "busy_retry": 2}, []Violation{{Code: CodeIsolationUnexpect, Detail: "busy_retry"}, {Code: CodeIsolationUnexpect, Detail: "network"}}},
-		"kinds with no total":  {0, map[string]int64{"http_502": 1}, []Violation{{Code: CodeIsolationUnexpect, Detail: "http_502"}}},
-		"a total with no kind": {1, nil, []Violation{{Code: CodeIsolationUnexpect}}},
-		"a kind not closed":    {1, map[string]int64{"/home/someone/secret text": 1}, []Violation{{Code: CodeIsolationUnexpect, Detail: "other"}}},
+		"a timeout":                     {1, map[string]int64{"timeout": 1}, []Violation{{Code: CodeIsolationUnexpect, Detail: "timeout"}}},
+		"two kinds":                     {3, map[string]int64{"network": 1, "busy_retry": 2}, []Violation{{Code: CodeIsolationUnexpect, Detail: "busy_retry"}, {Code: CodeIsolationUnexpect, Detail: "network"}}},
+		"kinds with no total":           {0, map[string]int64{"http_502": 1}, []Violation{{Code: CodeIsolationUnexpect, Detail: "http_502"}}},
+		"a total with no kind":          {1, nil, []Violation{{Code: CodeIsolationUnexpect}}},
+		"a kind without a code's shape": {1, map[string]int64{"/home/someone/secret text": 1}, []Violation{{Code: CodeIsolationUnexpect, Detail: "other"}}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

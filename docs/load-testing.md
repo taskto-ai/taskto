@@ -381,10 +381,11 @@ the private space repeats cross-user attempts: reading their documents, listing 
 the sentinel word in the space and in the workspace, writing into the space, reading a generated
 space, and opening the whiteboard's live stream. Only `403` and `404` count as denied, and a
 workspace search that finds nothing. A `2xx` reply, or a search that finds the sentinel, is a
-violation. Any other answer, a timeout or a network error is `unexpected`, and its kind is
-counted in `unexpected_codes`. The results are written, and then the run fails with a non-zero exit code on a violation, on any unexpected
-answer, and when the probe made no attempt or no denial at all. An attempt cut off by the end of
-the run is not counted.
+violation. Any other answer, a timeout or a network error is `unexpected`, and so is a workspace
+search answered `2xx` with a body the probe can't read and no result in it: it is never counted as
+denied. The kind of each is counted in `unexpected_codes`. The results are written, and then the
+run fails with a non-zero exit code on a violation, on any unexpected answer, and when the probe
+made no attempt or no denial at all. An attempt cut off by the end of the run is not counted.
 
 ## Reading the results
 
@@ -454,9 +455,12 @@ The file is JSON, `format` 1:
   the same latency fields as above.
 - `isolation`: the probe's `attempts`, `denied`, `violations` and `unexpected`, and
   `unexpected_codes`, the unexpected answers counted by kind the way `error_codes` counts an op's
-  errors: the API's closed code when the reply's body has one, `http_<status>` for a reply
-  without one, and `timeout` or `network` for no reply (a code that is not closed is `other`).
-  It holds no text, path or content of the answer, and is `{}` when there was none.
+  errors: the reply's `code` when its body has one, `http_<status>` for a reply without one,
+  `timeout` or `network` when no reply came or its body was cut off, whatever its status, and
+  `decode` for a workspace search answered `2xx` with a body that can't be read. A `code` is
+  checked for its shape, as in `error_codes`, not against the API's list: one that is not 1 to 64
+  lowercase letters, digits and underscores is `other`. No other text, path or content of the
+  answer is kept, and the object is `{}` when there was no unexpected answer.
 
 The file has no free text: strings are closed codes, the profile name, the hardware block and
 flag names, the commit as hexadecimal digits, and every string is limited to letters, digits and
