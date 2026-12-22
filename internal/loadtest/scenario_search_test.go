@@ -453,3 +453,58 @@ func TestSearchScenarioAgainstTheRealServer(t *testing.T) {
 		t.Fatalf("access %+v removal %+v", res.Access, res.Removal)
 	}
 }
+
+func embeddingStub(t *testing.T, pending []int) *searchRun {
+	t.Helper()
+	var reads atomic.Int64
+	admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := pending[min(int(reads.Add(1))-1, len(pending)-1)]
+		_ = json.NewEncoder(w).Encode(map[string]int{"documents": 1000, "pending": n})
+	}))
+	t.Cleanup(admin.Close)
+	c, _ := NewClient(admin.URL, false)
+	return &searchRun{w: &World{Admin: c, Workspace: 1}, result: &SearchResult{}, baseline: 1000, indexTimeout: 600 * time.Millisecond}
+}
+
+func TestSearchRecordsHowFarEmbeddingGotWhenTheWaitTimesOut(t *testing.T) {
+	s := embeddingStub(t, []int{900, 700, 400})
+	sem := &SearchSemantic{}
+	if s.awaitEmbedded(context.Background(), sem) {
+		t.Fatal("a wait that never saw nothing pending finished")
+	}
+	if s.result.Failure != "index_timed_out" || sem.Status != "timed_out" || sem.EmbedMS < 600 {
+		t.Fatalf("failure %q, semantic %+v", s.result.Failure, sem)
+	}
+	if sem.PendingStart == nil || sem.PendingEnd == nil || sem.Embedded == nil ||
+		*sem.PendingStart != 900 || *sem.PendingEnd != 400 || *sem.Embedded != 500 {
+		t.Fatalf("progress %v %v %v", sem.PendingStart, sem.PendingEnd, sem.Embedded)
+	}
+}
+
+func TestSearchRecordsTheDocumentsEmbeddedWhenTheWaitEnds(t *testing.T) {
+	s := embeddingStub(t, []int{300, 120, 0})
+	sem := &SearchSemantic{}
+	if !s.awaitEmbedded(context.Background(), sem) || s.result.Failure != "" || sem.Status != "" {
+		t.Fatalf("failure %q, semantic %+v", s.result.Failure, sem)
+	}
+	if sem.PendingStart == nil || sem.PendingEnd == nil || sem.Embedded == nil ||
+		*sem.PendingStart != 300 || *sem.PendingEnd != 0 || *sem.Embedded != 300 {
+		t.Fatalf("progress %v %v %v", sem.PendingStart, sem.PendingEnd, sem.Embedded)
+	}
+}
+
+func TestSearchLeavesProgressOutWhenTheStateCannotBeRead(t *testing.T) {
+	admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(admin.Close)
+	c, _ := NewClient(admin.URL, false)
+	s := &searchRun{w: &World{Admin: c, Workspace: 1}, result: &SearchResult{}, indexTimeout: 300 * time.Millisecond}
+	sem := &SearchSemantic{}
+	if s.awaitEmbedded(context.Background(), sem) || sem.Status != "timed_out" {
+		t.Fatalf("semantic %+v", sem)
+	}
+	if sem.PendingStart != nil || sem.PendingEnd != nil || sem.Embedded != nil {
+		t.Fatalf("an unread state is reported as %v %v %v", sem.PendingStart, sem.PendingEnd, sem.Embedded)
+	}
+}

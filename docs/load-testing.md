@@ -330,8 +330,19 @@ word, and the run fails with `embedded_without_consent` if that word ever reache
 `semantic` records the server's resident memory before and after the vectors are loaded, next to
 the `-search-vector-cache` it was started with (`vector_cache_cap_bytes`, 0 for the default, -1
 for off; pass it as `-server-flag=-search-vector-cache=64MiB`), the embedding requests and
-inputs, and the time to embed. `semantic.rss_measured` is `false`, and the two readings are left
-out, when the server's resident memory could not be read (`ps` failed), never reported as 0. With
+inputs, and the time to embed (`embed_ms`). How far the embeddings job got is
+`pending_at_start` (the documents waiting right after the last consent), `pending_at_end` (those
+still waiting when the wait ended) and `embedded_documents` (the difference), each left out when
+the tool could not read the index's state; when the wait reaches its 45 minutes, `status` is
+`timed_out`, `embed_ms` is the time waited and the run fails with `index_timed_out`, so the three
+say how far it got. The job's speed is bounded by its listing of the waiting documents, which
+reads the whole index each time: with a fake endpoint that answers at once, 100,000 one-passage
+documents took 7 minutes 11 seconds (232 a second, 29% of it listing) on a 16-core workstation
+under a load average of 45 to 75, one listing serving 256 documents; when one served 8, the
+same machine embedded 15 a second at that size, 96% of it listing, which is why the measured runs
+of 2026-12-21 did not finish in 45 minutes. `semantic.rss_measured` is `false`, and the two
+readings are left out, when the server's resident memory could not be read (`ps` failed), never
+reported as 0. With
 `-url` the endpoint is on the generator's loopback and the server cannot reach it, so
 `semantic.status` is `skipped_external_server`.
 

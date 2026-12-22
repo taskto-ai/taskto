@@ -154,6 +154,9 @@ type SearchSemantic struct {
 	EmbedMS       int64  `json:"embed_ms"`
 	Requests      int64  `json:"embedding_requests"`
 	Inputs        int64  `json:"embedding_inputs"`
+	PendingStart  *int   `json:"pending_at_start,omitempty"`
+	PendingEnd    *int   `json:"pending_at_end,omitempty"`
+	Embedded      *int   `json:"embedded_documents,omitempty"`
 	CacheCapBytes int64  `json:"vector_cache_cap_bytes"`
 	RSSMeasured   bool   `json:"rss_measured"`
 	RSSBeforeKiB  int64  `json:"rss_before_kib,omitempty"`
@@ -230,6 +233,8 @@ type searchRun struct {
 	surplus   int
 
 	pendingPolls int
+	indexTimeout time.Duration
+	lastState    *indexState
 	closeOnce    sync.Once
 	tally        struct{ queries, failed, hybrid, checked, denied, controls, controlsFailed, violations atomic.Int64 }
 }
@@ -304,9 +309,16 @@ func (s *searchRun) state(ctx context.Context) (indexState, error) {
 }
 
 func (s *searchRun) awaitIndexed(ctx context.Context, noPending bool) error {
-	deadline := time.Now().Add(searchIndexTimeout)
+	timeout := s.indexTimeout
+	if timeout == 0 {
+		timeout = searchIndexTimeout
+	}
+	deadline := time.Now().Add(timeout)
 	for {
 		st, err := s.state(ctx)
+		if err == nil {
+			s.lastState = &st
+		}
 		expected := s.baseline + int(s.written.Load())
 		if err == nil && st.Documents >= expected && (!noPending || st.Pending == 0) {
 			s.surplus = st.Documents - expected

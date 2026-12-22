@@ -256,7 +256,7 @@ const pendingSQL = `FROM search_docs d
 	AND (d.embed_version IS NOT d.version OR d.embed_key IS NOT ` + keySQL + `)`
 
 const (
-	embedBatch    = 8
+	embedBatch    = 256
 	inputsPerCall = 32
 	retryFirst    = 30 * time.Second
 	retryMax      = time.Hour
