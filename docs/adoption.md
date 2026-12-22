@@ -37,8 +37,9 @@ fails when one has no sentence in that notice, in both languages.
 An honest limit: a workspace admin can already read each group's members (Settings → Members) and each member's agent
 activity by name. A smallest group size therefore does not stop an admin who combines those views. It keeps a report
 that is shown or shared beyond the admin from naming anyone. Two overlapping ranges can also be subtracted to read the
-figures of a day that a request for that one day would suppress; the rule bounds who a figure can name, not how finely
-an admin can slice time.
+figures of a day that a request for that one day would suppress, and two reports made at different smallest sizes
+can be compared the same way; the rule bounds who a figure in one report can name, not how finely an admin can slice
+time or change the size.
 
 ## The settings
 
@@ -247,7 +248,11 @@ downloaded file is outside the product.
   zero or "nobody". A report of a workspace under the smallest size says only that it is under it.
 - **A day is a UTC day.** A person's evening in another time zone may be on the next day.
 - A figure that fails by one person (a group of 4 at a minimum of 5, a workspace where 4 used the agent) shows
-  nothing; raising the minimum hides more, never less.
+  nothing. Raising the minimum hides every figure under the new one, but it does not only hide: the guards that look
+  at the groups together consider the shown groups only, so a count that was hidden to protect a group that is now
+  itself hidden can be shown. Each report keeps the rule on its own; two reports made at different minimums, like two
+  overlapping ranges, are not protected from being compared ([an honest limit](#who-sees-it)). The upgrade that
+  raised the floor to 5 is such a change for a workspace that had chosen 3 or 4.
 
 ## Telling your members
 
