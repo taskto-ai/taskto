@@ -157,13 +157,13 @@ there every night, retries a failed night, and keeps the outcome where admins se
 (Server admin → Updates and backups) and monitoring can (`/healthz/backup`). Its settings are flags or
 variables, not lines of the config file:
 
-| Flag | Variable | Default | What |
+| Variable | Flag | Default | What |
 |---|---|---|---|
-| `-at` | `TASKTO_BACKUP_AT` | `03:15` | the time of the nightly backup, `HH:MM` in UTC, and where `-every` counts from |
-| `-every` | `TASKTO_BACKUP_EVERY` | nightly | how often to back up instead: `1h` or more, dividing a day evenly |
-| `-retries` | `TASKTO_BACKUP_RETRIES` | `6`; `3` with `-every` | how many times a failed backup is tried again |
-| `-retry-every` | `TASKTO_BACKUP_RETRY_EVERY` | `1h`; a twelfth of the interval with `-every` | the time between tries |
-| `-timeout` | `TASKTO_BACKUP_TIMEOUT` | `4h`; twice the interval, `4h` at most, with `-every` | how long one backup may take |
+| `TASKTO_BACKUP_AT` | `-at` | `03:15` | the time of the nightly backup, `HH:MM` in UTC, and where `-every` counts from |
+| `TASKTO_BACKUP_EVERY` | `-every` | nightly | how often to back up instead: `1h` or more, dividing a day evenly |
+| `TASKTO_BACKUP_RETRIES` | `-retries` | `6`; `3` with `-every` | how many times a failed backup is tried again |
+| `TASKTO_BACKUP_RETRY_EVERY` | `-retry-every` | `1h`; a twelfth of the interval with `-every` | the time between tries |
+| `TASKTO_BACKUP_TIMEOUT` | `-timeout` | `4h`; twice the interval, `4h` at most, with `-every` | how long one backup may take |
 
 See [install.md](install.md#backups).
 
