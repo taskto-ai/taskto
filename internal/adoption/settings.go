@@ -21,8 +21,9 @@ type Settings struct {
 }
 
 type SettingsInput struct {
-	MinGroupSize *int64 `json:"min_group_size"`
-	Version      *int64 `json:"version"`
+	MinGroupSize          *int64 `json:"min_group_size"`
+	Version               *int64 `json:"version"`
+	IgnoredMinutesPerTurn *int64 `json:"minutes_per_turn"`
 }
 
 type SettingsChanged struct {

@@ -2383,6 +2383,12 @@ saved skill selection. A binary that only knows the profile tables in 0328 refus
 database. Restore the matching pre-upgrade backup for a rollback. Removing the migration
 record would let the older server offer skills the owner excluded.
 
+**The adoption report's floor of 5.** Migration 0370 raises a workspace's smallest group size of
+3 or 4 to 5 and drops the minutes per turn of the removed time-saved estimate, for good. A binary
+that only knows 0369 refuses this database, and going back to it means restoring the matching
+pre-upgrade backup, which brings back the old size and minutes and loses what was written since.
+There is no other way back to the old values.
+
 **CLI sign-ins after the upgrade to account homes.** From the version in which the CLI worker keeps
 each account's files in a home of its own ([Upgrading to account homes](#upgrading-to-account-homes)),
 a container worker no longer hands over a directory it made before: nothing can tell an upgrade

@@ -9065,8 +9065,10 @@ before the floor was raised reads `5`.
 
 Body `{"min_group_size": 8, "version": 0}`, both required: `version` is the one read. `min_group_size` is a whole
 number from `5` to `1000` (never below `5`, which no setting can lower); anything else is `400
-adoption_settings_invalid`, an unknown field (such as the removed `minutes_per_turn`) is `400 invalid_json`, and
-nothing is saved. A `version` that is not the
+adoption_settings_invalid` and nothing is saved. A `minutes_per_turn` field, `null` or a whole number, is accepted
+and ignored, so a form opened before the time-saved estimate was removed still saves its group size: it changes,
+returns and records nothing of its own. Any other unknown field, or a `minutes_per_turn` that is not `null` or a whole
+number, is `400 invalid_json`. A `version` that is not the
 current one is `409 adoption_settings_changed` with `{"error", "code", "current"}`, the settings as they are now.
 It answers `200` with the saved settings and the next `version`. A request that changes nothing answers `200` with
 the current settings, keeps the version and records nothing. A change is audited as `adoption_settings_changed` in

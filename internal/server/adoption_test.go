@@ -103,6 +103,31 @@ func TestAnAdminReadsAndChangesTheirOwnWorkspacesAdoptionSettingsOnly(t *testing
 	}
 }
 
+func TestAPreUpgradeFormsMinutesPerTurnIsIgnoredAndItsSizeStillSaves(t *testing.T) {
+	s := newStack(t)
+	code, saved := s.browser(s.alice.cookie, http.MethodPut, s.adoptionPath(s.one), map[string]any{"min_group_size": 9, "minutes_per_turn": 6, "version": 0})
+	if code != http.StatusOK || saved["min_group_size"] != float64(9) || saved["version"] != float64(1) || len(saved) != 2 {
+		t.Fatalf("put with minutes = %d %v", code, saved)
+	}
+	var details string
+	if err := s.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'adoption_settings_changed'`).Scan(&details); err != nil {
+		t.Fatal(err)
+	}
+	if held := decodedDetails(t, details); len(held) != 1 || held["min_group_size"] != float64(9) {
+		t.Fatalf("the audit row holds more than the size: %s", details)
+	}
+	for _, minutes := range []any{nil, 12} {
+		code, same := s.browser(s.alice.cookie, http.MethodPut, s.adoptionPath(s.one), map[string]any{"min_group_size": 9, "minutes_per_turn": minutes, "version": 1})
+		if code != http.StatusOK || same["version"] != float64(1) || len(same) != 2 || s.adoptionAudits() != 1 {
+			t.Fatalf("minutes %v alone changed something: %d %v, %d events", minutes, code, same, s.adoptionAudits())
+		}
+	}
+	s.refused(s.alice.cookie, http.MethodPut, s.adoptionPath(s.one), map[string]any{"min_group_size": 3, "minutes_per_turn": 6, "version": 1}, http.StatusBadRequest, "adoption_settings_invalid")
+	if s.adoptionAudits() != 1 || s.scalar(`SELECT min_group_size FROM adoption_settings`) != 9 {
+		t.Fatal("a refused save changed the setting or recorded an event")
+	}
+}
+
 func TestTheAdoptionSettingsRefuseWhatIsBelowTheFloorOrStale(t *testing.T) {
 	s := newStack(t)
 	invalid := []map[string]any{
@@ -116,7 +141,7 @@ func TestTheAdoptionSettingsRefuseWhatIsBelowTheFloorOrStale(t *testing.T) {
 	for _, body := range invalid {
 		s.refused(s.alice.cookie, http.MethodPut, s.adoptionPath(s.one), body, http.StatusBadRequest, "adoption_settings_invalid")
 	}
-	for _, body := range []map[string]any{{"min_group_size": 5.5, "version": 0}, {"min_group_size": "5", "version": 0}, {"min_group_size": 5, "version": 0, "extra": 1}, {"min_group_size": 5, "minutes_per_turn": 6, "version": 0}} {
+	for _, body := range []map[string]any{{"min_group_size": 5.5, "version": 0}, {"min_group_size": "5", "version": 0}, {"min_group_size": 5, "version": 0, "extra": 1}, {"min_group_size": 5, "minutes_per_turn": "6", "version": 0}, {"min_group_size": 5, "minutes_per_turn": 6.5, "version": 0}} {
 		s.refused(s.alice.cookie, http.MethodPut, s.adoptionPath(s.one), body, http.StatusBadRequest, "invalid_json")
 	}
 	if s.scalar(`SELECT count(*) FROM adoption_settings`) != 0 || s.adoptionAudits() != 0 {

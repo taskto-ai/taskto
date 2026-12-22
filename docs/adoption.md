@@ -125,8 +125,8 @@ caller can weaken it. The report says the value it used (`min_group`). Let N be 
   rule itself: it offends when it has anyone at all but fewer than N people, or, for an agent
   figure, when it has fewer than N agent users or fewer than N who are not. So 30 members in a
   parent of 17 with two disjoint children of 8 would give away the one person in the parent
-  alone (17 − 8 − 8), and 16 members in two groups of 9 that share 4 would give away the two
-  in neither (16 − 9 − 9 + 4), at N = 3. While any atom offends, the guard hides one shown
+  alone (17 − 8 − 8), and 26 members in two groups of 16 that share 8 would give away the two
+  in neither (26 − 16 − 16 + 8), at N = 5. While any atom offends, the guard hides one shown
   group's figure and works the atoms out again, since hiding a group merges atoms. It picks the
   smallest offending atom, then the largest shown group that touches it (for the people in no
   group, a group that stands alone), and the lowest position on a tie, so the result does not
@@ -192,10 +192,10 @@ applies `GuardAtoms(Split, …)` once to each of the total, by agent and by pers
 the members who made at least one item counted in that figure as the people who have the
 property, and only when that family's workspace figure is shown. The guard runs after the pair
 and parent rules, on the groups they left shown, so it only hides more figures and never shows
-one they hid. So a parent of 17 with two disjoint children of 8 shows no figure of its own, since
-subtracting the children would give the one person in the parent alone (17 − 8 − 8), and of two
-groups of 9 that share 4, with a group of those 4, one big group's figure is hidden, since the
-two people in none of them would be left (16 − 9 − 9 + 4). A group is still listed by name when a figure is hidden. The conversations' figures are
+one they hid. So a parent of 25 with two disjoint children of 12 shows no figure of its own, since
+subtracting the children would give the one person in the parent alone (25 − 12 − 12), and of two
+groups of 20 that share 10, with a group of those 10, one big group's figure is hidden, since the
+two people in none of them would be left (32 − 20 − 20 + 10). A group is still listed by name when a figure is hidden. The conversations' figures are
 workspace-level only, so they have no group to guard.
 
 Each family of figures (an item's total with its by-agent and by-person parts, and a
