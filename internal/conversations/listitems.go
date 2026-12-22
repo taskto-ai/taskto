@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strconv"
 	"strings"
@@ -200,7 +201,7 @@ func (s *Service) fillLive(ctx context.Context, rt Runtime, user int64, item *Co
 }
 
 func (s *Service) nestChildren(ctx context.Context, workspace, user int64, items []ConversationListItem) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return err
 	}

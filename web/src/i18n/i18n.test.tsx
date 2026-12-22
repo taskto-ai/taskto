@@ -209,6 +209,14 @@ describe('browserLocale', () => {
   })
 })
 
+describe('formatters', () => {
+  it('makes the formatters of a language once, however many components ask', () => {
+    const first = renderHook(() => useFormat())
+    const second = renderHook(() => useFormat())
+    expect(second.result.current).toBe(first.result.current)
+  })
+})
+
 describe('wall-clock times', () => {
   const zone = process.env.TZ
   afterEach(() => {

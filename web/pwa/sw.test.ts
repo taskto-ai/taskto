@@ -101,12 +101,17 @@ beforeEach(() => {
   sw = boot()
 })
 
-test('install downloads the whole app, the lazy chunks too, past the HTTP cache', async () => {
+test('install takes the whole app, the lazy chunks too, and only hashed assets from the HTTP cache', async () => {
   await sw.dispatchWait('install')
   const cache = await sw.caches.open('taskto-shell-v1')
   expect([...cache.entries.keys()].sort()).toEqual(PRECACHE)
   expect(sw.fetchCalls.map((c) => c.url).sort()).toEqual(PRECACHE)
-  expect(sw.fetchCalls.every((c) => c.cache === 'reload')).toBe(true)
+  expect(Object.fromEntries(sw.fetchCalls.map((c) => [c.url, c.cache]))).toEqual({
+    '/assets/AppsPage-def456.js': 'default',
+    '/assets/index-abc123.js': 'default',
+    '/icons/icon-192.png': 'reload',
+    '/index.html': 'reload',
+  })
 })
 
 test('install fails, leaving no half cache, when one file cannot be downloaded', async () => {

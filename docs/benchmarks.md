@@ -90,7 +90,8 @@ TASKTO_BENCH_LARGE=1 make bench BENCH_PACKAGES=./internal/search BENCH_ARGS='-ru
   connections by default, so with 32 or 128 writers it would close and reopen connections
   inside the timed work and the latencies would include opening a connection; with the pool
   warmed they measure the wait for the database's one writer lock. This is the benchmark's
-  setting, not the server's: the server's pool has no limit and keeps two idle connections.
+  setting, not the server's: the server's pool has no limit and keeps 16 idle connections, or two
+  for each processor Go uses when that is more, because opening one reads the whole schema again.
 - `wal-KiB` with a reader held is the cost of one long read: the log can't be reset while a
   reader needs an older snapshot, so it grows with the writes and shrinks only after the
   reader ends (`wal-KiB-after` is 0 after a truncating checkpoint).

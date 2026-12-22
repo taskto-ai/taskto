@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 
 	"taskto.ai/taskto/internal/access"
@@ -22,7 +23,7 @@ func (s *Service) ChildScope(ctx context.Context, id int64) (ChildScope, error) 
 	if s.childAccess == nil {
 		return scope, ErrInactive
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return scope, err
 	}

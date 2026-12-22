@@ -934,3 +934,23 @@ func TestSchemaVersionsReportTheDatabaseAndTheBinary(t *testing.T) {
 		t.Fatalf("SchemaVersions after a newer migration = %d, %d, %v", have, want, err)
 	}
 }
+
+func TestOpenKeepsTheConnectionsOfABurst(t *testing.T) {
+	sqlDB := open(t, filepath.Join(t.TempDir(), FileName))
+	conns := make([]*sql.Conn, minIdleConns)
+	for i := range conns {
+		conn, err := sqlDB.Conn(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		conns[i] = conn
+	}
+	for _, conn := range conns {
+		if err := conn.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s := sqlDB.Stats(); s.Idle != minIdleConns || s.MaxIdleClosed != 0 {
+		t.Fatalf("%d idle connections, %d closed; a burst of %d is kept", s.Idle, s.MaxIdleClosed, minIdleConns)
+	}
+}

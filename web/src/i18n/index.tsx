@@ -418,5 +418,5 @@ export function format(): Format {
 
 export function useFormat(): Format {
   const locale = useLocale()
-  return useMemo(() => formats(locale), [locale])
+  return cached(formatCache, locale, () => formats(locale))
 }

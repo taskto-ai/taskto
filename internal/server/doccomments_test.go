@@ -219,3 +219,20 @@ func TestDocumentMentionNotificationsFollowAccessAndIdentity(t *testing.T) {
 		t.Fatalf("stale notification: %d", n)
 	}
 }
+
+func TestDocumentCommentsAreListedWhileAWriterHoldsTheLock(t *testing.T) {
+	s := newStack(t)
+	s.put(s.bob.cookie, s.one, s.team, "a.md", "text")
+	url := fmt.Sprintf("/api/workspaces/%d/spaces/%d/document-comments?path=a.md", s.one, s.team)
+	if code, body := s.browser(s.bob.cookie, http.MethodPost, url, map[string]any{"body": "question"}); code != http.StatusCreated {
+		t.Fatalf("create: %d %v", code, body)
+	}
+	writer, err := s.db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = writer.Rollback() })
+	if code, body := s.browser(s.bob.cookie, http.MethodGet, url, nil); code != http.StatusOK || len(body["threads"].([]any)) != 1 {
+		t.Fatalf("list: %d %v", code, body)
+	}
+}

@@ -52,7 +52,7 @@ func (s *Service) Children(ctx context.Context, p Principal, ids []int64) (Famil
 	if s.childAccess == nil {
 		return f, ErrInactive
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return f, err
 	}

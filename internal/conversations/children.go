@@ -121,7 +121,7 @@ func (s *Service) queueChild(ctx context.Context, p Principal, r ChildRequest) (
 }
 
 func (s *Service) childModelSource(ctx context.Context, p Principal, r ChildRequest, hash [32]byte) (int64, int64, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return 0, 0, err
 	}

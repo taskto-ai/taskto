@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -51,12 +52,17 @@ func openDSN(ctx context.Context, path, dsn string, watch txWatch, wrap func(dri
 		return nil, fmt.Errorf("open database %s: %w", path, err)
 	}
 	sqlDB := sql.OpenDB(timedConnector{Connector: wrap(inner), watch: watch})
+	sqlDB.SetMaxIdleConns(idleConns())
 	if err := sqlDB.PingContext(ctx); err != nil {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("open database %s: %w", path, err)
 	}
 	return sqlDB, nil
 }
+
+const minIdleConns = 16
+
+func idleConns() int { return max(minIdleConns, 2*runtime.GOMAXPROCS(0)) }
 
 func dsn(path string) (string, error) {
 	abs, err := filepath.Abs(path)
