@@ -367,7 +367,17 @@ jobs:
         with:
           go-version-file: go.mod
       - name: go test -race (conversations)
-        run: go test -race -timeout=15m ./internal/conversations/
+        # One process takes about 15 minutes. Split as the CLI accounts are, for the same reason.
+        run: |
+          go test -race -c -o "$RUNNER_TEMP/conversations.test" ./internal/conversations/
+          cd internal/conversations
+          split='^TestA'
+          "$RUNNER_TEMP/conversations.test" -test.timeout=20m -test.run="$split" &
+          first=$!
+          status=0
+          "$RUNNER_TEMP/conversations.test" -test.timeout=20m -test.skip="$split" || status=1
+          wait "$first" || status=1
+          exit "$status"
 
   go-windows:
     name: Windows ${{ matrix.arch }} on ${{ matrix.runner }}

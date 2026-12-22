@@ -69,7 +69,7 @@ func TestGoGateStaysTheRequiredCheckOverEveryGoJob(t *testing.T) {
 	if !has(workflowJobLines(t, workflow, "go-race"), "      - name: go test -race (CLI accounts)") {
 		t.Error("the go-race job doesn't run the CLI accounts race step")
 	}
-	if !has(workflowJobLines(t, workflow, "go-race-chat"), "        run: go test -race -timeout=15m ./internal/conversations/") {
+	if !has(workflowJobLines(t, workflow, "go-race-chat"), "      - name: go test -race (conversations)") {
 		t.Error("the conversations job doesn't run its race tests")
 	}
 	windows := workflowJobLines(t, workflow, "go-windows")
@@ -410,12 +410,13 @@ echo "$part" >> "$RUNNER_TEMP/calls"
 		parts []string
 	}{
 		{"go test -race (CLI accounts)", []string{"first", "rest"}},
+		{"go test -race (conversations)", []string{"first", "rest"}},
 		{"Agent integration tests", []string{"conversations", "loadtest", "server", "sidecar"}},
 	} {
 		script := workflowStep(t, ".github/workflows/ci.yml", suite.step)
 		for _, fail := range append(suite.parts, "") {
 			dir := t.TempDir()
-			for _, name := range []string{"go", "accounts.test"} {
+			for _, name := range []string{"go", "accounts.test", "conversations.test"} {
 				if err := os.WriteFile(filepath.Join(dir, name), []byte(shim), 0o755); err != nil {
 					t.Fatal(err)
 				}
