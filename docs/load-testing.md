@@ -381,10 +381,11 @@ the private space repeats cross-user attempts: reading their documents, listing 
 the sentinel word in the space and in the workspace, writing into the space, reading a generated
 space, and opening the whiteboard's live stream. Only `403` and `404` count as denied, and a
 workspace search that finds nothing. A `2xx` reply, or a search that finds the sentinel, is a
-violation. Any other answer, a timeout or a network error is `unexpected`. The results are
-written, and then the run fails with a non-zero exit code on a violation, on any unexpected
-answer, and when the probe made no attempt or no denial at all. An attempt cut off by the end of
-the run is not counted.
+violation. Any other answer, a timeout or a network error is `unexpected`, and so is a workspace
+search answered `2xx` with a body the probe can't read and no result in it: it is never counted as
+denied. The kind of each is counted in `unexpected_codes`. The results are written, and then the
+run fails with a non-zero exit code on a violation, on any unexpected answer, and when the probe
+made no attempt or no denial at all. An attempt cut off by the end of the run is not counted.
 
 ## Reading the results
 
@@ -452,7 +453,14 @@ The file is JSON, `format` 1:
   as the fake CLIs saw them, and the caps they are held to (`max_running`, `max_per_account`). Its
   level has `send` (the request that starts a turn) and `turn` (from the request to its answer) in
   the same latency fields as above.
-- `isolation`: the probe's `attempts`, `denied`, `violations` and `unexpected`.
+- `isolation`: the probe's `attempts`, `denied`, `violations` and `unexpected`, and
+  `unexpected_codes`, the unexpected answers counted by kind the way `error_codes` counts an op's
+  errors: the reply's `code` when its body has one, `http_<status>` for a reply without one,
+  `timeout` or `network` when no reply came or its body was cut off, whatever its status, and
+  `decode` for a workspace search answered `2xx` with a body that can't be read. A `code` is
+  checked for its shape, as in `error_codes`, not against the API's list: one that is not 1 to 64
+  lowercase letters, digits and underscores is `other`. No other text, path or content of the
+  answer is kept, and the object is `{}` when there was no unexpected answer.
 
 The file has no free text: strings are closed codes, the profile name, the hardware block and
 flag names, the commit as hexadecimal digits, and every string is limited to letters, digits and
@@ -516,7 +524,7 @@ results is a broken limit, never a pass. The rules, and the code each breaks:
 | Rule | Code |
 |---|---|
 | a probe user's cross-user attempt succeeded (documents probe, search access or removal check, a removed reader's stream) | `isolation_probe_succeeded` |
-| the probe made no attempt or no denial; the probe saw an unexpected answer | `isolation_not_run`, `isolation_unexpected` |
+| the probe made no attempt or no denial; the probe saw an unexpected answer (one line per kind of `unexpected_codes`, the kind as its detail; no kind is let through, and a leak beside one still fails with `isolation_probe_succeeded`) | `isolation_not_run`, `isolation_unexpected` |
 | a turn lost or answered twice by a restart, a restart that did not recover, a retry that made a second submission, or a restart kind the limits require (`term`, `kill`) that did not run | `turn_lost`, `turn_doubled`, `restart_not_recovered`, `restarts_missing` |
 | a webhook event lost or stored twice (when the backlog ran) | `event_lost`, `event_doubled` |
 | SQLite busy returns after the busy timeout during a chat level, or no figure for them | `busy_after_timeout`, `busy_not_measured` |

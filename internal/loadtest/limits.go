@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -207,8 +208,13 @@ func (c *limitCheck) isolation(i IsolationResult) {
 	if i.Violations > 0 {
 		c.add(CodeIsolationSucceeded, "probe")
 	}
-	if i.Unexpected > 0 {
+	if i.Unexpected > 0 && len(i.UnexpectedCodes) == 0 {
 		c.add(CodeIsolationUnexpect, "")
+	}
+	for _, kind := range slices.Sorted(maps.Keys(i.UnexpectedCodes)) {
+		if i.Unexpected > 0 || i.UnexpectedCodes[kind] != 0 {
+			c.add(CodeIsolationUnexpect, CleanCode(kind))
+		}
 	}
 }
 
