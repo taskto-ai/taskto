@@ -37,6 +37,7 @@
 #   config-edit         a jq filter applied to the rendered settings of the staged project
 #   config-edit-backup  the same, applied only when a backup profile is on (a render with
 #                       `--profile backup`, as the updater does)
+#   config-edit-override the same, applied only to a render that is given compose.override.yaml
 #   config-edit-install the same, applied to the install's own project instead
 #   server-env          lines: more of the running server's environment (NAME=value)
 #   caddy-mounts        JSON: additional mounts of the running Caddy container
@@ -57,6 +58,7 @@ raw="$*"
 orig=("$@")
 proj=$PWD
 staged=0
+override=0
 pd=""
 profs=""
 CADDY_REF=caddy:2.11.9-alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -66,7 +68,8 @@ if [ "${1:-}" = compose ]; then
 		case $1 in
 		--project-directory) pd=$2 ;;
 		--profile) profs="$profs $2" ;;
-		--project-name | --env-file | -f) ;;
+		--project-name | --env-file) ;;
+		-f) case $2 in */compose.override.yaml) override=1 ;; esac ;;
 		*) break ;;
 		esac
 		shift 2
@@ -94,6 +97,7 @@ if [ -s "$d/kill-on" ] && grep -qE -f "$d/kill-on" <<<"$line"; then
 	[ -n "$pgid" ] || pgid=$(awk '{print $5}' "/proc/$$/stat")
 	kill -KILL -- "-$pgid"
 fi
+export FAKE_OVERRIDE=$override
 last=${*: -1}
 vol=$(cat "$d/volname" 2>/dev/null || echo taskto_data)
 running=$(cat "$d/running" 2>/dev/null || true)
@@ -244,6 +248,7 @@ config_json() {
 		   volumes: {data: {name: $vol}, "removals-log": {name: "taskto_removals-log"}, "cli-homes": {name: "taskto_cli-homes"}, "cli-run": {name: "taskto_cli-run"},
 		             "caddy-data": {name: "taskto_caddy-data"}, "caddy-config": {name: "taskto_caddy-config"}}}')
 	if [ "$staged" = 1 ] && [ -s "$d/config-edit" ]; then out=$(jq -c -f "$d/config-edit" <<<"$out"); fi
+	if [ "$staged" = 1 ] && [ "$override" = 1 ] && [ -s "$d/config-edit-override" ]; then out=$(jq -c -f "$d/config-edit-override" <<<"$out"); fi
 	if [ "$staged" = 0 ] && [ -s "$d/config-edit-install" ]; then out=$(jq -c -f "$d/config-edit-install" <<<"$out"); fi
 	if [ "$staged" = 1 ] && [ -s "$d/config-edit-backup" ] && [ $((backup + schedule)) -gt 0 ]; then out=$(jq -c -f "$d/config-edit-backup" <<<"$out"); fi
 	echo "$out"

@@ -253,6 +253,12 @@ of them (their notes) before running the command.
 A change to `deploy/worker-firewall.sh` needs no marker: the updater sees it itself, skips the
 release and tells the operator to update the firewall by hand (runbook step 8) first.
 
+A new named volume in `compose.yaml` needs no marker either, if it is a plain local one: the
+updater lets the release add it. But servers run the updater they have, and one from before
+it could do that refuses such a release until a person makes the volume
+([deploy/INSTALL.md](../deploy/INSTALL.md#updates)). So tick **manual_upgrade** for the first
+release with the removals log's volume, and put that step in its notes.
+
 ## Migrations only go forward
 
 A released database migration is never edited ([AGENTS.md](../AGENTS.md)), and a server
