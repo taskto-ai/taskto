@@ -15,6 +15,18 @@
     gap: var(--space-2);
   }
 
+  .agent-activity-notice-held {
+    visibility: hidden;
+  }
+
+  @media (pointer: coarse) {
+    .agent-activity-notice-link {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: var(--control-touch);
+    }
+  }
+
   .agent-activity-range {
     max-inline-size: 16rem;
   }

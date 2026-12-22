@@ -329,6 +329,12 @@ func TestAMembersOwnActivityAndNoticeAreTheirSessionsOnly(t *testing.T) {
 		if code != http.StatusOK || reply["retention_days"] != float64(400) {
 			t.Fatalf("notice = %d %v", code, reply)
 		}
+		_, me := s.browser(cookie, http.MethodGet, "/api/me", nil)
+		for _, w := range me["workspaces"].([]any) {
+			if m := w.(map[string]any); m["id"] == float64(s.one) && m["agent_activity_notice_due"] != reply["due"] {
+				t.Fatalf("the account says due = %v and the notice %v", m["agent_activity_notice_due"], reply["due"])
+			}
+		}
 		return reply["due"].(bool)
 	}
 	if !due(s.carol.cookie) {

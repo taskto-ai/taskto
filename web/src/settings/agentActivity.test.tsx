@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { AgentActivity, AgentActivityMine, AgentActivityNotice, Me, Workspace } from '../api'
 import { setPreferences } from '../i18n'
 import { fakeFetch } from '../test/fakes'
-import { FirstUseNotice } from './AgentActivityNotice'
+import { FirstUseNotice, NoticeDue } from './AgentActivityNotice'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
@@ -500,6 +500,34 @@ test('a confirmed notice is not shown, and comes back when the switch changed wh
   current = { ...notice, by_name: true, version: 2 }
   fireEvent(document, new Event('visibilitychange'))
   expect(await screen.findByText(/The view by name is on/)).toBeTruthy()
+})
+
+test('a notice the account says is due has its place before it is read, and nothing to confirm yet', async () => {
+  let answer = () => {}
+  const read = new Promise<{ body: unknown }>((resolve) => {
+    answer = () => resolve({ body: notice })
+  })
+  fakeFetch({
+    'GET /api/workspaces/4/agent-activity/notice': () => read,
+    'POST /api/workspaces/4/agent-activity/notice': { body: { ...notice, due: false } },
+  })
+  const page = (
+    <NoticeDue value={true}>
+      <FirstUseNotice workspace={4} />
+    </NoticeDue>
+  )
+  const { unmount } = render(page)
+  const confirm = screen.getByRole<HTMLButtonElement>('button', { name: 'Got it' })
+  expect(confirm.disabled).toBe(true)
+  expect(screen.getByText(/view by name is/).getAttribute('aria-hidden')).toBe('true')
+  answer()
+  await waitFor(() => expect(confirm.disabled).toBe(false))
+  expect(screen.getByText(/view by name is off/).getAttribute('aria-hidden')).toBeNull()
+  fireEvent.click(confirm)
+  await waitFor(() => expect(screen.queryByText('What your workspace’s admins see')).toBeNull())
+  unmount()
+  render(page)
+  expect(screen.queryByText('What your workspace’s admins see')).toBeNull()
 })
 
 const providers = {

@@ -1013,7 +1013,7 @@ both the login and the account, and takes either answer as a sign-out done.
 ```json
 {
   "user": {"id": 1, "email": "owner@example.com", "name": "Owner", "locale": "pt-BR", "time_zone": "Europe/Lisbon"},
-  "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": "", "suspended": false}],
+  "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": "", "suspended": false, "agent_activity_notice_due": true}],
   "can_create_workspace": true,
   "is_operator": true,
   "is_org_admin": false,
@@ -9965,7 +9965,8 @@ and `400 agent_activity_range`. The read writes nothing and records no event. Re
 
 What the caller has to be told about the view: `{"by_name": false, "retention_days": 400, "version": 1, "due": true}`. `version` goes up
 by one at each change of the by-name switch, and `due` is `true` until the caller has confirmed that version in this workspace. Any
-member's browser session, like `me`; the read writes nothing.
+member's browser session, like `me`; the read writes nothing. `GET /api/me` has the same answer for each workspace as
+`agent_activity_notice_due`, so a page can keep the notice's place before it reads it.
 
 ### `POST /api/workspaces/{workspace}/agent-activity/notice`
 

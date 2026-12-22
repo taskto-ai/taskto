@@ -9,6 +9,7 @@ import { useT } from '../i18n'
 import { KnowledgePage } from '../knowledge/KnowledgePage'
 import { NotificationsPage } from '../notifications/NotificationsPage'
 import type { Route } from '../router'
+import { NoticeDue } from '../settings/AgentActivityNotice'
 import { Page as PageFrame } from '../ui/Page'
 import { PageHeader } from '../ui/PageHeader'
 import { Skeleton } from '../ui/Skeleton'
@@ -18,17 +19,22 @@ const AppsPage = lazy(() => import('../apps/AppsPage').then((m) => ({ default: m
 const HomePage = lazy(() => import('../home/HomePage').then((m) => ({ default: m.HomePage })))
 const SettingsPage = lazy(() => import('../settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 
-export function SectionPage({
-  route,
-  me,
-  workspace,
-  conversationNavigation,
-}: {
+type SectionProps = {
   route: Route
   me: Me
   workspace: Workspace
   conversationNavigation?: DeskConversationNavigation
-}): ReactNode {
+}
+
+export function SectionPage(props: SectionProps) {
+  return (
+    <NoticeDue value={props.workspace.agent_activity_notice_due === true}>
+      <Section {...props} />
+    </NoticeDue>
+  )
+}
+
+function Section({ route, me, workspace, conversationNavigation }: SectionProps): ReactNode {
   const t = useT()
   switch (route.section) {
     case 'home':

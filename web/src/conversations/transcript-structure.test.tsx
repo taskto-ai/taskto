@@ -24,8 +24,8 @@ const conversation = {
   owner: { id: 1, name: 'Ana' },
 }
 
-async function show(props: { embedApps?: boolean } = {}) {
-  fakeFetch({ 'GET /api/workspaces/1/conversations/7': { body: conversation } })
+async function show(props: { embedApps?: boolean } = {}, routes: Parameters<typeof fakeFetch>[0] = {}) {
+  fakeFetch({ 'GET /api/workspaces/1/conversations/7': { body: conversation }, ...routes })
   const { sources, factory } = fakeStreams()
   render(
     <ConversationView
@@ -58,6 +58,31 @@ test("the recorded stream is one message from the person and the agent's reply, 
   expect(within(reply).getByText('echo: Hello there, agent')).toBeTruthy()
   expect(reply.getAttribute('aria-busy')).toBeNull()
   expect(screen.getByRole('status').textContent).toBe('The agent replied.')
+})
+
+test('the members’ notice sits in the thread after the message that was last, and later messages go below it', async () => {
+  const said = (id: number, text: string) => ({ id, kind: 'pi.user', model: [{ role: 'user', content: text }] })
+  const snapshot = (...all: unknown[]) => ({ type: 'value', value: { entries: all, docs: {}, running: false } })
+  const es = await show(
+    {},
+    {
+      'GET /api/workspaces/1/agent-activity/notice': {
+        body: { by_name: true, retention_days: 400, version: 1, due: true },
+      },
+    },
+  )
+  act(() => es.send(snapshot(said(1, 'First'), said(2, 'Second'))))
+  const told = (await screen.findByText('What your workspace’s admins see')).closest('.ui-chat-told') as HTMLElement
+  expect(told.closest('.ui-chat-transcript')).not.toBeNull()
+  expect(document.querySelector('.ui-chat-notices')?.textContent).toBe('')
+  act(() => es.send(snapshot(said(1, 'First'), said(2, 'Second'), said(3, 'Third'))))
+  await waitFor(() => expect(articles()).toHaveLength(3))
+  const after = (el: HTMLElement) =>
+    Boolean(
+      screen.getByText('What your workspace’s admins see').compareDocumentPosition(el) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  expect(articles().map(after)).toEqual([false, false, true])
 })
 
 const entries = [

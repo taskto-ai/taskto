@@ -779,9 +779,11 @@ Every member is told of the report, admins too, in two places. The notice says w
 the counts are kept 400 days, that each opening of the view by an admin is recorded in the audit log, that spending is shown by name
 whatever the switch says, and that admins never see conversations, prompts or replies.
 
-- **Where they use the agent**: above the message box of a new chat (Home, Conversations) and in their own conversations, while the notice
-  is due, until they choose **Got it**. It never blocks a message. It is read again when the page is shown again, so a
-  change of the switch reaches an open tab.
+- **Where they use the agent**: above the message box of a new chat (Home, Conversations) and in the thread of their own conversations,
+  after the message that was last when it came up, so it scrolls with the messages and takes no room from the message box or a question
+  of the agent. It stays until they choose **Got it** and never blocks a message. Its place is kept from the page's first
+  drawing (`agent_activity_notice_due` in `GET /api/me`), and it is read again when the page is shown again, so a change of the switch
+  reaches an open tab.
 - **In their own Settings → AI and voice**, always: at the top of the AI services page and of **Activity**, with the full list of what is
   counted. When the switch can't be read the notice says so, never that it is off.
 

@@ -3748,6 +3748,7 @@ export type Workspace = {
   suspended: boolean
   require_two_factor: boolean
   two_factor_enrolment_required: boolean
+  agent_activity_notice_due: boolean
 }
 
 export type WorkspaceDeletion = {

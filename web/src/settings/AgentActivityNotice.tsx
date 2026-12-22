@@ -1,23 +1,30 @@
-import { useEffect, useState } from 'react'
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
 import { type AgentActivityNotice, agentActivityNoticePath, api } from '../api'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Link, routePath } from '../router'
+import { onSessionChange } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import './AgentActivity.css'
 import { Alert, useAction } from './parts'
 
-function NoticeFacts({ notice }: { notice: AgentActivityNotice }) {
+export const NoticeDue = createContext(false)
+
+const answered = new Map<number, boolean>()
+onSessionChange(() => answered.clear())
+
+function NoticeFacts({ notice }: { notice: AgentActivityNotice | undefined }) {
   const t = useT()
   const f = useFormat()
+  const held = notice ? {} : { className: 'agent-activity-notice-held', 'aria-hidden': true }
   return (
     <>
-      <p>
-        {notice.by_name ? t('settings.agentActivity.notice.byNameOn') : t('settings.agentActivity.notice.byNameOff')}
+      <p {...held}>
+        {notice?.by_name ? t('settings.agentActivity.notice.byNameOn') : t('settings.agentActivity.notice.byNameOff')}
       </p>
       <p>{t('settings.agentActivity.notice.cost')}</p>
-      <p>{t('settings.agentActivity.notice.kept', { days: f.number(notice.retention_days) })}</p>
+      <p {...held}>{t('settings.agentActivity.notice.kept', { days: f.number(notice?.retention_days ?? 0) })}</p>
     </>
   )
 }
@@ -36,9 +43,13 @@ export function MemberNotice({ workspace }: { workspace: number }) {
   )
 }
 
-export function FirstUseNotice({ workspace }: { workspace: number }) {
+export function useFirstUseNotice(workspace: number, enabled = true): ReactNode {
   const t = useT()
-  const notice = useLoad(() => api<AgentActivityNotice>(agentActivityNoticePath(workspace)), [workspace])
+  const expected = useContext(NoticeDue)
+  const notice = useLoad(
+    () => (enabled ? api<AgentActivityNotice>(agentActivityNoticePath(workspace)) : Promise.resolve(undefined)),
+    [workspace, enabled],
+  )
   const [confirmed, setConfirmed] = useState<{ workspace: number; version: number } | null>(null)
   const saving = useAction()
   const { reload } = notice
@@ -50,21 +61,27 @@ export function FirstUseNotice({ workspace }: { workspace: number }) {
     return () => document.removeEventListener('visibilitychange', onReturn)
   }, [reload])
   const now = notice.data
-  if (!now?.due || (confirmed?.workspace === workspace && confirmed.version === now.version)) return null
-  const confirm = () =>
+  useEffect(() => {
+    if (now) answered.set(workspace, now.due)
+  }, [workspace, now])
+  if (!enabled) return null
+  if (!now && (notice.error || !(answered.get(workspace) ?? expected))) return null
+  if (now && (!now.due || (confirmed?.workspace === workspace && confirmed.version === now.version))) return null
+  const confirm = (version: number) =>
     saving.run(async () => {
       const saved = await api<AgentActivityNotice>(agentActivityNoticePath(workspace), {
         method: 'POST',
-        body: { version: now.version },
+        body: { version },
       })
-      if (saved.due) reload()
-      else setConfirmed({ workspace, version: saved.version })
+      if (saved.due) return reload()
+      answered.set(workspace, false)
+      setConfirmed({ workspace, version: saved.version })
     })
   return (
     <Notice
       title={t('settings.agentActivity.notice.title')}
       action={
-        <Button size="sm" loading={saving.busy} onClick={confirm}>
+        <Button size="sm" disabled={!now} loading={saving.busy} onClick={() => now && confirm(now.version)}>
           {t('settings.agentActivity.notice.confirm')}
         </Button>
       }
@@ -73,7 +90,10 @@ export function FirstUseNotice({ workspace }: { workspace: number }) {
         <p>{t('settings.agentActivity.notice.short')}</p>
         <NoticeFacts notice={now} />
         <p>
-          <Link href={routePath({ workspace, section: 'settings', item: 'agent-activity' })}>
+          <Link
+            className="agent-activity-notice-link"
+            href={routePath({ workspace, section: 'settings', item: 'agent-activity' })}
+          >
             {t('settings.agentActivity.notice.own')}
           </Link>
         </p>
@@ -81,4 +101,8 @@ export function FirstUseNotice({ workspace }: { workspace: number }) {
       <Alert error={saving.error} code={saving.code} />
     </Notice>
   )
+}
+
+export function FirstUseNotice({ workspace }: { workspace: number }) {
+  return useFirstUseNotice(workspace)
 }
