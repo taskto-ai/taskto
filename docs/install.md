@@ -2746,8 +2746,13 @@ never over an interrupted or stopped update.
      setting, in this install's Compose settings and in the new ones, for the server and for
      every service of taskto's, the backup services too, which are rendered with their
      profiles on even when they are off. A candidate that mounts the data differently is
-     refused. So is one that would make a volume: every named volume the new settings use must
-     exist already, and an anonymous volume is refused, so `docker compose` never creates one;
+     refused. So is one with an anonymous volume;
+   - every named volume the new settings use exists already, or is one the release adds: its own
+     `compose.yaml` mounts it, it is a plain local volume (not external, no driver options), and
+     this install's present settings don't use it. The run's log names it, and `docker compose
+     create` makes it, empty, at the switch, after the backup; a rollback leaves it. Any other
+     missing volume is refused: one that only `compose.override.yaml` adds or renames (make it
+     first), and one this install already uses, whose data is gone;
    - the new settings, rendered with this install's `.env` and `compose.override.yaml`, run
      only the images it checks (an override that swaps in another image, or an older one of
      taskto's, is refused); all three images are pulled by tag and refused unless their

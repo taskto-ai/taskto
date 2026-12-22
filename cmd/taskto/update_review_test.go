@@ -149,13 +149,75 @@ func TestUpdateRefusesComposeFilesItDoesNotRender(t *testing.T) {
 	}
 }
 
+const addExtraVolume = `.services.taskto.volumes += [{type: "volume", source: "extra", target: "/extra", volume: {}}] | .volumes.extra = {name: "taskto_extra"}`
+
+func TestUpdateToAReleaseThatAddsAVolume(t *testing.T) {
+	t.Parallel()
+	const beforeTheLog = `.services.taskto.volumes |= map(select(.target != "/removals-log")) | del(.volumes["removals-log"]) | del(.services.taskto.environment.TASKTO_REMOVALS_LOG_DIR)`
+	newEnv := func(t *testing.T) *updEnv {
+		e := newUpdEnv(t)
+		e.release(updNew, "", false, false)
+		e.write("fake/config-edit-install", beforeTheLog)
+		e.write("fake/missing-volumes", "taskto_removals-log\n")
+		return e
+	}
+	for name, override := range map[string]bool{"with the release's file alone": false, "with an override": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			if override {
+				e.write("srv/compose.override.yaml", "services: {}\n")
+			}
+			code, out := e.run()
+			if code != 0 {
+				t.Fatalf("exit %d\n%s", code, out)
+			}
+			e.wantStatus("updated", "")
+			if !strings.Contains(out, "adds the volume taskto_removals-log") {
+				t.Errorf("the run doesn't say which volume the release adds\n%s", out)
+			}
+			if e.count(`^volume (create|rm|prune)`) != 0 {
+				t.Error("the updater made or removed a volume itself")
+			}
+			backedUp, made := e.index(`^compose exec .*taskto backup`), e.index(`^compose create `)
+			if backedUp < 0 || made < backedUp {
+				t.Errorf("backup at %d, create at %d: want the backup before the volume is made", backedUp, made)
+			}
+		})
+	}
+	t.Run("a dry run", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		code, out := e.run("--dry-run")
+		if code != 0 || !strings.Contains(out, "adds the volume taskto_removals-log") {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		e.wantNothingStarted()
+		if e.count(`^compose create|^volume (create|rm|prune)`) != 0 {
+			t.Error("a dry run made a volume")
+		}
+	})
+	t.Run("the release's own settings can't be read", func(t *testing.T) {
+		t.Parallel()
+		e := newEnv(t)
+		e.write("srv/compose.override.yaml", "services: {}\n")
+		e.write("fake/config-edit", `if $ENV.FAKE_OVERRIDE == "0" then error("unreadable") else . end`)
+		if code, out := e.run(); code != 1 {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		e.wantStatus("failed", "can't read the volumes of "+updNew+"'s own Compose settings")
+		e.wantUntouched()
+		e.wantNothingStarted()
+	})
+}
+
 func TestUpdateComparesTheWholeDataMountAndCreatesNoVolume(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		edit, editBackup string
-		subpath, ro      bool
-		missing          string
-		reason           string
+		edit, editBackup, editOverride string
+		subpath, ro                    bool
+		missing                        string
+		reason                         string
 	}{
 		"a candidate that mounts a subpath of the volume":  {edit: `.services.taskto.volumes[0].volume.subpath = "other"`, reason: "the /data of taskto is 'taskto_data (subpath other)', not 'taskto_data'"},
 		"a candidate that drops the running subpath":       {subpath: true, reason: "the /data of taskto is 'taskto_data', not 'taskto_data (subpath kept)'"},
@@ -165,9 +227,28 @@ func TestUpdateComparesTheWholeDataMountAndCreatesNoVolume(t *testing.T) {
 		"an inactive nightly backup on a host directory":   {editBackup: `.services["backup-schedule"].volumes[0] = {type: "bind", source: "/srv/x", target: "/data"}`, reason: "the /data of backup-schedule is 'a bind mount'"},
 		"an inactive nightly backup on a temporary volume": {editBackup: `.services["backup-schedule"].volumes[0] = {type: "tmpfs", target: "/data"}`, reason: "the /data of backup-schedule is 'a tmpfs mount'"},
 		"an inactive backup job on a subpath":              {editBackup: `.services.backup.volumes[0].volume.subpath = "x"`, reason: "the /data of backup is 'taskto_data (subpath x)'"},
-		"a candidate that adds a volume that isn't there": {
-			edit:    `.services.taskto.volumes += [{type: "volume", source: "extra", target: "/extra", volume: {}}] | .volumes.extra = {name: "taskto_extra"}`,
-			missing: "taskto_extra", reason: "the volume 'taskto_extra', which doesn't exist",
+		"an override that adds a volume that isn't there": {
+			editOverride: addExtraVolume,
+			missing:      "taskto_extra", reason: "the volume 'taskto_extra', which doesn't exist and isn't the release's own",
+		},
+		"an override that renames the release's new volume": {
+			edit: addExtraVolume, editOverride: `.volumes.extra.name = "elsewhere"`,
+			missing: "elsewhere", reason: "the volume 'elsewhere', which doesn't exist and isn't the release's own",
+		},
+		"an override that gives the release's new volume a device": {
+			edit: addExtraVolume, editOverride: `.volumes.extra.driver_opts = {type: "none", o: "bind", device: "/srv/x"}`,
+			missing: "taskto_extra", reason: "isn't a plain local volume",
+		},
+		"a candidate that adds an external volume that isn't there": {
+			edit:    addExtraVolume + ` | .volumes.extra.external = true`,
+			missing: "taskto_extra", reason: "isn't a plain local volume",
+		},
+		"a candidate that adds a volume of another driver": {
+			edit:    addExtraVolume + ` | .volumes.extra.driver = "nfs"`,
+			missing: "taskto_extra", reason: "isn't a plain local volume",
+		},
+		"a volume of this install that is gone": {
+			missing: "taskto_cli-homes", reason: "this install's Compose settings use the volume 'taskto_cli-homes', which doesn't exist",
 		},
 		"a candidate with an anonymous volume": {edit: `.services.taskto.volumes += [{type: "volume", target: "/scratch", volume: {}}]`, reason: "an anonymous volume"},
 	} {
@@ -180,6 +261,10 @@ func TestUpdateComparesTheWholeDataMountAndCreatesNoVolume(t *testing.T) {
 			}
 			if tc.editBackup != "" {
 				e.write("fake/config-edit-backup", tc.editBackup)
+			}
+			if tc.editOverride != "" {
+				e.write("srv/compose.override.yaml", "services: {}\n")
+				e.write("fake/config-edit-override", tc.editOverride)
 			}
 			if tc.subpath {
 				e.write("fake/running-subpath", "kept")

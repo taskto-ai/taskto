@@ -1429,6 +1429,31 @@ vX.Y.Z` (or a full commit SHA). It does everything below, with the same checks a
 automatic rollback, whatever the hold, the channel and the `manual-upgrade` marker say. It
 refuses an older version than the one running.
 
+**An updater from before it could add a volume** (`grep -q volumes_ok
+/usr/local/sbin/taskto-update` finds nothing) refuses every version that has the
+[removals log](../docs/install.md#the-removals-log), whose volume `taskto_removals-log` it doesn't
+find: Server admin → Updates and backups says the new version's Compose settings couldn't be used
+with this install, and `journalctl -u taskto-update -u taskto-update-request` names the volume. An
+update never replaces the updater itself, so do this once, on the VM: make the volume, empty, as
+Compose would,
+
+```sh
+sudo docker volume create --label com.docker.compose.project=taskto \
+  --label com.docker.compose.volume=removals-log taskto_removals-log
+```
+
+then check and install the version by name, `VERSION` being its tag (`vX.Y.Z`) or, on the `main`
+channel, its full commit SHA:
+
+```sh
+sudo taskto-update --dry-run --to VERSION
+sudo taskto-update --to VERSION
+```
+
+Naming it matters for a release marked `manual-upgrade: true`: **Update now** and `taskto-update`
+with no `--to` skip it, volume or not. Follow the notes of every marked release up to it first. Then
+run step 16 again with the new version, which installs its updater.
+
 **The version the VM runs is the updater's, not your inputs file's.** After an automatic
 update `~/.config/taskto-install.env` is behind: before you run any step again, set its
 `TASKTO_VERSION` to what the VM runs (`ssh "$TASKTO_SSH" grep TASKTO_VERSION

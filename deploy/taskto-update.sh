@@ -1026,18 +1026,40 @@ check_data_volume() {
 		case $mounted in *" $s "*) ;; *) reason="in $2, $s has no /data mount: the backup would not be of the server's data"; return 1 ;; esac
 	done
 }
-# volumes_exist CONFIG: every volume the enabled services mount exists already, and none is
-# anonymous, so that starting the new settings never creates one.
-volumes_exist() {
-	local v names
+# mounted_volumes: the names in Docker of the volumes the services of the settings on standard input mount.
+mounted_volumes() {
+	jq -r '. as $c | [.services[].volumes[]? | select(.type == "volume") | ($c.volumes[.source].name // .source)] | unique[]'
+}
+# release_config: the staged settings as the release alone has them, with no compose.override.yaml.
+release_config() {
+	"$DOCKER" compose --project-directory "$stage" --project-name "$PROJECT" --env-file "$stage/.env" -f "$stage/compose.yaml" config --format json 2>/dev/null
+}
+# volumes_ok CONFIG INSTALLED: none of the volumes the enabled services mount is anonymous, and
+# each exists already or is one the release adds, which `docker compose create` makes, empty, at
+# the switch: the release's own compose.yaml mounts it (not only this install's override), it is
+# a plain local volume (not external, no driver options), and the settings INSTALLED now don't
+# mount it (one they do that is gone is lost data, never to be replaced with an empty one).
+volumes_ok() {
+	local v names installed released=""
 	jq -e '[.services[].volumes[]? | select(.type == "volume" and ((.source // "") == ""))] | length == 0' <<<"$1" >/dev/null ||
 		{ reason="$to's Compose settings have an anonymous volume, which starting them would create"; return 1; }
-	names=$(jq -r '. as $c | [.services[].volumes[]? | select(.type == "volume") | ($c.volumes[.source].name // .source)] | unique[]' <<<"$1") ||
-		{ reason="can't read the volumes of $to's Compose settings"; return 1; }
+	names=$(mounted_volumes <<<"$1") || { reason="can't read the volumes of $to's Compose settings"; return 1; }
+	installed=$(mounted_volumes <<<"$2") || { reason="can't read the volumes of this install's Compose settings"; return 1; }
 	while IFS= read -r v; do
 		[ -n "$v" ] || continue
-		"$DOCKER" volume inspect "$v" >/dev/null 2>&1 ||
-			{ reason="$to's Compose settings use the volume '$v', which doesn't exist: starting them would create it"; return 1; }
+		! "$DOCKER" volume inspect "$v" >/dev/null 2>&1 || continue
+		! grep -qxF -- "$v" <<<"$installed" ||
+			{ reason="this install's Compose settings use the volume '$v', which doesn't exist: starting $to would put an empty one in its place"; return 1; }
+		if [ -z "$released" ]; then
+			released=$(release_config | mounted_volumes) && [ -n "$released" ] ||
+				{ reason="can't read the volumes of $to's own Compose settings"; return 1; }
+		fi
+		grep -qxF -- "$v" <<<"$released" ||
+			{ reason="$to's Compose settings use the volume '$v', which doesn't exist and isn't the release's own: starting them would create it"; return 1; }
+		jq -e --arg v "$v" '[.volumes | to_entries[] | select((.value.name // .key) == $v) | .value]
+			| length == 1 and all(.[]; (.external // false) == false and (.driver // "local") == "local" and (.driver_opts // {}) == {})' <<<"$1" >/dev/null ||
+			{ reason="$to's Compose settings use the volume '$v', which doesn't exist and isn't a plain local volume: starting them would create it"; return 1; }
+		log "$to adds the volume $v: the switch makes it, empty"
 	done <<<"$names"
 }
 
@@ -1088,7 +1110,7 @@ proxy_answers() {
 }
 
 preflight() {
-	local n d img rev ref id out cfg bad info
+	local n d img rev ref id out cfg installed_cfg bad info
 	local -a pargs
 	layout_ok || return 1
 	stage=$(mktemp -d) || return 1
@@ -1117,6 +1139,7 @@ preflight() {
 	# same way in each of taskto's services, those that aren't running included.
 	cfg=$(compose "${pargs[@]}" config --format json 2>/dev/null) || { reason="docker compose config failed"; return 1; }
 	check_data_volume "$cfg" "this install's Compose project" || return 1
+	installed_cfg=$cfg
 	# A broken proxy isn't the update's fault: nothing is changed on top of one.
 	proxy_needs || { reason="the proxy's settings (TASKTO_DOMAIN, TASKTO_LAN_IP) aren't in $ROOT/.env and $INSTALL_ENV: can't check the public address"; return 1; }
 	proxy_answers "$from" || { reason="the public address doesn't answer as $from before the update (the proxy isn't the update's to fix)"; return 1; }
@@ -1135,7 +1158,7 @@ preflight() {
 	# Where the data is, which images run and which volumes are used, in the settings that will be started.
 	out=$(scompose "${pargs[@]}" config --format json 2>/dev/null) || { reason="can't render $to's Compose settings with the backup services"; return 1; }
 	check_data_volume "$out" "$to's Compose settings" || return 1
-	volumes_exist "$cfg" || return 1
+	volumes_ok "$cfg" "$installed_cfg" || return 1
 	bad=$(image_problems "$out") || { reason="can't read the images of $to's Compose settings"; return 1; }
 	[ -z "$bad" ] || { reason="$to's Compose settings run an image that wasn't checked: $(head -n 1 <<<"$bad")"; return 1; }
 	# The three of taskto's are the commit's own (their revision label says so), and are known by their id:
