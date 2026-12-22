@@ -6,6 +6,7 @@ import { ptBR, readLocale } from '../test/locales'
 import {
   browserLocale,
   direction,
+  format,
   type Key,
   LOCALES,
   localeName,
@@ -206,6 +207,31 @@ describe('browserLocale', () => {
     expect(browserLocale()).toBe('')
     browser(['de-1996'])
     expect(browserLocale()).toBe('de')
+  })
+})
+
+describe('formatters', () => {
+  const zone = process.env.TZ
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ
+    else process.env.TZ = zone
+  })
+
+  it('makes the formatters of a language once, however many components ask', () => {
+    const first = renderHook(() => useFormat())
+    const second = renderHook(() => useFormat())
+    expect(second.result.current).toBe(first.result.current)
+  })
+
+  it('shows times in the zone the computer has now, not the one it had when the page opened', () => {
+    const midnight = '2026-01-01T00:00:00Z'
+    process.env.TZ = 'America/New_York'
+    const { result, rerender } = renderHook(() => useFormat())
+    expect(result.current.dateTime(midnight)).toContain('Dec 31, 2025, 7:00')
+    process.env.TZ = 'Asia/Tokyo'
+    rerender()
+    expect(result.current.dateTime(midnight)).toContain('Jan 1, 2026, 9:00')
+    expect(format().time(midnight)).toContain('9:00')
   })
 })
 

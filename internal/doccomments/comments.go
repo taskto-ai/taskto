@@ -83,7 +83,7 @@ func (s *Service) transact(ctx context.Context, actor int64, sp access.Space, pa
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: !mutate})
 	if err != nil {
 		return err
 	}

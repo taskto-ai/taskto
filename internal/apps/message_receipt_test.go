@@ -11,6 +11,7 @@ import (
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/msgsend"
+	"taskto.ai/taskto/internal/quota"
 )
 
 func TestReplyReceiptUsesOriginalDestination(t *testing.T) {
@@ -228,6 +229,26 @@ func TestMessageSnapshotChecksApprovalAndReceipt(t *testing.T) {
 		check(exhausted, StateFailed, apierr.CodeAppEffectGaveUp)
 		if sender.calls != 1 {
 			t.Fatalf("calls after completion = %d", sender.calls)
+		}
+		overQuota := queue("worker-completion-over-quota")
+		if _, err := b.e.db.Exec(`INSERT INTO integration_sends (integration_id, app_id, record_id, effect_id, state, ended_at)
+			VALUES (?, ?, ?, ?, 'sent', '2099-01-01T00:00:00.000Z')`, b.stripe, b.app.ID, receipt.RecordID, overQuota); err != nil {
+			t.Fatal(err)
+		}
+		b.e.s.WithQuota(quota.New(b.e.db, quota.Limits{Workspace: 1}, nil))
+		b.e.s.drain(ctx)
+		check(overQuota, StateFailed, apierr.CodeAppEffectQuota)
+		b.e.s.WithQuota(nil)
+		if _, err := b.e.db.Exec(`UPDATE app_effects SET state = 'pending', next_attempt_at = '2020-01-01T00:00:00.000Z' WHERE id = ?`, overQuota); err != nil {
+			t.Fatal(err)
+		}
+		b.e.s.drain(ctx)
+		check(overQuota, StateDone, "")
+		if sender.calls != 1 {
+			t.Fatalf("calls after a completion over quota = %d", sender.calls)
+		}
+		if _, err := b.e.db.Exec(`DELETE FROM integration_sends WHERE effect_id = ?`, overQuota); err != nil {
+			t.Fatal(err)
 		}
 		b.e.s.platform.Messages = sender
 		id = queue("worker-abandoned")

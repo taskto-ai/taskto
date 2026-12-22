@@ -29,8 +29,10 @@ the lazy-loaded ones too (the apps renderer, the language files, and the Setting
 agent browser's live view, source maps and the worker itself are left out. The fonts' `.woff2`
 files (about 370 kB, [design.md](design.md#fonts)) are in the list, so the app is set in them offline.
 
-- **Install:** downloads every file of the list into one cache, `taskto-shell-<version>`,
-  past the browser's HTTP cache. If any fails, the install fails and nothing is kept: a worker
+- **Install:** puts every file of the list into one cache, `taskto-shell-<version>`. The files
+  under `/assets/` may come from the browser's HTTP cache: their names carry a hash of their
+  content, so an update downloads only the ones that changed. The page, the manifest and the icons
+  keep their names between versions and are always downloaded past it. If any fails, the install fails and nothing is kept: a worker
   that is installed has a *complete* app, so the app counts as ready for offline use only once
   the lazy-loaded renderer is there too.
 - **Files:** a request for a file of the list, or any other under `/assets/`, is answered from

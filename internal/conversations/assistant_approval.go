@@ -69,7 +69,7 @@ func (s *Service) pendingAssistant(ctx context.Context, a auth.AssistantClient, 
 		AssistantPrompt
 		Batch string `json:"batch"`
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return p.AssistantPrompt, false, err
 	}

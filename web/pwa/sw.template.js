@@ -14,12 +14,16 @@ self.addEventListener('install', (event) => {
   event.waitUntil(precache())
 })
 
+function cacheMode(url) {
+  return url.startsWith('/assets/') ? 'default' : 'reload'
+}
+
 async function precache() {
   const cache = await caches.open(CACHE)
   try {
     await Promise.all(
       PRECACHE.map(async (url) => {
-        const response = await fetch(new Request(url, { cache: 'reload', credentials: 'same-origin' }))
+        const response = await fetch(new Request(url, { cache: cacheMode(url), credentials: 'same-origin' }))
         if (!response.ok) throw new Error(`${url}: ${response.status}`)
         await cache.put(url, response)
       }),
