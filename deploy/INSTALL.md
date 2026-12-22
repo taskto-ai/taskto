@@ -55,7 +55,7 @@ here is a secret. The published images are public, so no token is needed to pull
 | `TASKTO_BACKUP_AT` | `03:15` | When the nightly backup starts, `HH:MM` in UTC. |
 | `TASKTO_BACKUP_EVERY` | empty | Back up this often instead of nightly, counted from `TASKTO_BACKUP_AT`: `1h` for every hour ([docs/install.md](../docs/install.md#every-hour-instead)). Empty: every night. |
 | `TASKTO_UPDATE_CHANNEL` | `release` | What the VM updates itself to (step 16, [docs/install.md](../docs/install.md#automatic-updates)): `release`, the newest GitHub Release; `main`, the newest commit whose CI passed; or `off`. |
-| `TASKTO_UPDATE_AT` | `04:30` | When the nightly update starts, `HH:MM` in UTC, spread by up to half an hour. Leave an hour or more after the backup. |
+| `TASKTO_UPDATE_AT` | `04:30` | When the nightly update starts, `HH:MM` in UTC, spread by up to half an hour. Leave an hour or more after the nightly backup. With hourly backups no time is clear of them: an update that stops a running backup only makes it be tried again. |
 | `TASKTO_UPDATE_REPO` | `taskto-ai/taskto` | The GitHub repository the updater reads releases from, `OWNER/NAME`. Change it only for a fork. |
 
 The sizes are for a VM of 4 cores and 12 GB, which leaves the server what it needs: its own
@@ -160,7 +160,7 @@ case "${TASKTO_BACKUP_DIR:-}" in
       grep -q '^rest:https://' "$TASKTO_BACKUP_DIR/repository" || fail "a client certificate needs an https:// repository"
     fi
     printf '%s' "${TASKTO_BACKUP_AT:-}" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$' || fail "TASKTO_BACKUP_AT isn't HH:MM"
-    printf '%s' "${TASKTO_BACKUP_EVERY:-}" | grep -Eq '^([1-9][0-9]*h)?$' || fail "TASKTO_BACKUP_EVERY isn't empty or a number of hours such as 1h"
+    printf '%s' "${TASKTO_BACKUP_EVERY:-}" | grep -Eq '^((1|2|3|4|6|8|12|24)h)?$' || fail "TASKTO_BACKUP_EVERY isn't empty, 1h, 2h, 3h, 4h, 6h, 8h, 12h or 24h"
     [ -z "${TASKTO_BACKUP_EVERY:-}" ] || git show "${TASKTO_VERSION}:compose.yaml" | grep -q 'TASKTO_BACKUP_EVERY:' || fail "$TASKTO_VERSION predates TASKTO_BACKUP_EVERY"
     git show "${TASKTO_VERSION}:compose.yaml" | grep -q '^  backup-schedule:' || fail "$TASKTO_VERSION predates the nightly backups"
     ;;
@@ -1053,7 +1053,8 @@ EOF
 
 Admins also see the last backup, the last error and the next backup in **Settings →
 About**. Point the owner's monitoring at `https://TASKTO_DOMAIN/healthz/backup`: it answers
-`503` once a night is missed ([docs/install.md](../docs/install.md#every-night-retried-and-watched)).
+`503` once a night is missed ([docs/install.md](../docs/install.md#every-night-retried-and-watched)),
+or within hours with `TASKTO_BACKUP_EVERY` ([when](../docs/install.md#every-hour-instead)).
 
 ## Step 16: automatic updates
 
@@ -1630,10 +1631,10 @@ the one that failed (a failed release isn't tried again by itself, but a newer o
 Steps 15 and 17 set them up and prove a restore. After that:
 
 - The schedule runs by itself; admins see how it does in **Server admin → Updates and backups**, and
-  `/healthz/backup` answers `503` once a night is missed. An update pulls the new backup image
+  `/healthz/backup` answers `503` once a night, or with `TASKTO_BACKUP_EVERY` an interval, is missed. An update pulls the new backup image
   with the others (the updater does, or step 7), and restarts the schedule on it (the updater's
   `docker compose up`, or step 9). The updater's own backups in `/var/backups/taskto` are
-  never the nightly ones, and it never touches those.
+  never the scheduled ones, and it never touches those.
 - Run the drill (step 17) every month: turn its timer on ([docs/install.md](../docs/install.md#restore-drill-report)), or run it by hand every few months.
 - Only the backup host's prune job (`deploy/backup-host/`) deletes snapshots; nothing on
   the VM can ([docs/install.md](../docs/install.md#3-removing-old-snapshots-on-the-backup-host-only)).

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -55,12 +56,8 @@ func composeBackupDefaults(t *testing.T) map[string]string {
 }
 
 func TestBackupScheduleSettings(t *testing.T) {
-	with := func(env map[string]string, pairs ...string) map[string]string {
-		for i := 0; i < len(pairs); i += 2 {
-			env[pairs[i]] = pairs[i+1]
-		}
-		return env
-	}
+	hourlyInstall := composeBackupDefaults(t)
+	hourlyInstall["TASKTO_BACKUP_EVERY"] = "1h"
 	for _, c := range []struct {
 		name       string
 		env        map[string]string
@@ -72,7 +69,7 @@ func TestBackupScheduleSettings(t *testing.T) {
 	}{
 		{"nothing set is the nightly schedule", nil, nil, 0, 6, 3600, 4 * time.Hour},
 		{"nothing set in the Compose install is the nightly schedule", composeBackupDefaults(t), nil, 0, 6, 3600, 4 * time.Hour},
-		{"an interval in the Compose install", with(composeBackupDefaults(t), "TASKTO_BACKUP_EVERY", "1h"), nil, 3600, 3, 300, 2 * time.Hour},
+		{"an interval in the Compose install", hourlyInstall, nil, 3600, 3, 300, 2 * time.Hour},
 		{"an interval as a flag", nil, []string{"-every", "2h"}, 7200, 3, 600, 4 * time.Hour},
 		{"a day is the nightly schedule", nil, []string{"-every", "24h"}, 0, 6, 3600, 4 * time.Hour},
 		{"settings of its own beside an interval", map[string]string{"TASKTO_BACKUP_EVERY": "1h", "TASKTO_BACKUP_RETRIES": "1", "TASKTO_BACKUP_TIMEOUT": "30m"}, []string{"-retry-every", "20m"}, 3600, 1, 1200, 30 * time.Minute},
@@ -101,6 +98,26 @@ func TestBackupScheduleRefusesAnIntervalThatIsTooShort(t *testing.T) {
 	} {
 		if _, err := scheduledOnce(t, c.env); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v: %v, want %q", c.env, err, c.want)
+		}
+	}
+}
+
+func TestTheRunbookAcceptsTheWholeHoursTheScheduleDoes(t *testing.T) {
+	m := regexp.MustCompile(`"\$\{TASKTO_BACKUP_EVERY:-\}" \| grep -Eq '([^']+)'`).FindStringSubmatch(readRepoFile(t, "deploy/INSTALL.md"))
+	if m == nil {
+		t.Fatal("deploy/INSTALL.md doesn't check TASKTO_BACKUP_EVERY")
+	}
+	accepts := regexp.MustCompile(m[1])
+	if !accepts.MatchString("") {
+		t.Error("the runbook refuses an empty interval, which is the nightly schedule")
+	}
+	for hours := 0; hours <= 48; hours++ {
+		every := time.Duration(hours) * time.Hour
+		schedule := backup.ScheduleEvery(every)
+		schedule.CheckTimeout = time.Minute
+		want := hours > 0 && schedule.Validate() == nil
+		if got := accepts.MatchString(strconv.Itoa(hours) + "h"); got != want {
+			t.Errorf("%dh: the runbook accepts it: %v, the schedule: %v", hours, got, want)
 		}
 	}
 }

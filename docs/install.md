@@ -2018,7 +2018,13 @@ docker compose logs --tail 5 backup-schedule   # "backup schedule: started", wit
   everything, before you set an hourly interval, or set a longer `TASKTO_BACKUP_TIMEOUT` until it is done.
 - **When it is late.** `/healthz/backup` answers `503` once no backup has succeeded by an hour after the
   next one's last retry was due: with `1h`, 2 hours and 15 minutes after the scheduled time of the last
-  one that succeeded. One missed hour that the next one makes good shows as `failing` and never as `503`.
+  one that succeeded. A backup that ends after the next scheduled time counts from that later time, so if
+  the ones after it fail, the `503` comes an hour later. One missed hour shows as `failing` and not as `503`
+  only if the next hour's backup is done within 15 minutes of its scheduled time: if yours take longer,
+  choose a longer interval.
+- **Turning it on.** The deadline moves to the new interval with the first try. If that one fails, and the
+  last nightly backup is already older than the new deadline allows, `/healthz/backup` answers `503` at
+  once, until a backup succeeds.
 - **On the backup host**, 90 days of hourly backups are about 2,160 snapshots
   ([how long to keep them](#3-removing-old-snapshots-on-the-backup-host-only)).
 - **On the server**, restic keeps its cache in the schedule container's memory (`/tmp`), and each backup adds

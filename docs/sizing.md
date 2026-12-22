@@ -309,7 +309,7 @@ with that setting's defaults of 3 retries 5 minutes apart and a timeout of 2 hou
 |---|---|---|
 | Every hour succeeds the first time | 1 hour plus the length of the backup that was running when the loss happened: a few seconds to half a minute for the 1 GiB measured below | `Schedule.Every` |
 | An hour's first tries fail and a retry succeeds | the same, plus 5 minutes and the length of the failed try for each one (the defaults allow 3) | `Schedule.Retries`, `RetryEvery`, `next` |
-| An hour fails every try | the next hour tries again, so an hour more for each hour that fails. `/healthz/backup` first says `503` 2 hours and 15 minutes after the scheduled time of the last backup that succeeded: 1 hour, plus the 3 retries 5 minutes apart, plus 1 hour (`due_by`) | `Schedule.dueBy`, `grace` |
+| An hour fails every try | the next hour tries again, so an hour more for each hour that fails. `/healthz/backup` first says `503` 2 hours and 15 minutes after the scheduled time of the last backup that succeeded: 1 hour, plus the 3 retries 5 minutes apart, plus 1 hour (`due_by`). If that backup ended after the next scheduled time, it counts from that later time, so the `503` comes an hour later | `Schedule.dueBy`, `grace` |
 | Backups take longer than an hour | each starts when the one before it ends, so up to the length of two backups, which the timeout bounds at 4 hours | `next`, `Timeout` |
 
 These are worked out from the code and its tests with a clock of their own. A day of hourly backups on a

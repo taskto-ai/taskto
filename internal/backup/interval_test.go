@@ -277,6 +277,19 @@ func TestChangingBetweenNightlyAndHourlyFollowsTheNewSetting(t *testing.T) {
 	}
 }
 
+func TestANightlyScheduleTakesAnHourlyBackupThatRanAcrossItsTimeAsTheNights(t *testing.T) {
+	st := Status{LastSuccessStarted: at("2026-03-10T03:10:00Z"), LastSuccess: at("2026-03-10T03:20:00Z")}
+	now := at("2026-03-10T03:30:00Z")
+	if got, want := testSchedule().next(st, now), at("2026-03-11T03:15:00Z"); !got.Equal(want) {
+		t.Fatalf("nightly: next = %v, want %v", got, want)
+	}
+	hourly := ScheduleEvery(time.Hour)
+	hourly.At = testSchedule().At
+	if got := hourly.next(st, now); !got.Equal(now) {
+		t.Fatalf("hourly: next = %v, want now, since the backup began before its slot", got)
+	}
+}
+
 func TestAStatusCoversWhatWasSavedBeforeItsLastSuccessBegan(t *testing.T) {
 	asked := at("2026-03-10T10:00:00Z")
 	for _, c := range []struct {
