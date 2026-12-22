@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agentpolicy/policytest"
+	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
@@ -321,6 +323,51 @@ func TestAComputersAdmissionCapsAllowEverythingByThePolicy(t *testing.T) {
 	policytest.Put(t, policy, c.ws, c.owner.id, nil, "never")
 	if got := admission(); got != "ask" {
 		t.Fatalf("under a never policy: %q", got)
+	}
+}
+
+func TestAComputersLastCheckStopsAllowEverythingThatThePolicyEndedAfterTheAdmission(t *testing.T) {
+	c := newComputerTools(t)
+	policy := agentpolicy.New(c.db)
+	c.svc.SetPolicy(policy)
+	c.allowAll()
+	admit := c.admit(c.token, c.n.id)
+	if w := c.post(admit, c.writeCall("before.md")); !ran(w) {
+		t.Fatalf("before the policy: %d %s", w.Code, w.Body)
+	}
+	changed, _ := c.changeAfterAdmission(admit, 1, func() { policytest.Put(t, policy, c.ws, c.owner.id, nil, "never") })
+	if w := c.post(changed, c.writeCall("after.md")); !c.refusedAfterCheck(w) {
+		t.Fatalf("a never policy set after the admission: %d %s", w.Code, w.Body)
+	}
+	if w := c.post(admit, c.readCall("after.md")); ran(w) {
+		t.Fatalf("the refused write left a document: %s", w.Body)
+	}
+}
+
+func TestAComputersChangeIsAdmittedAgainInTheTransactionThatAsksOrClaims(t *testing.T) {
+	c := newComputerTools(t)
+	admit := c.admit(c.token, c.n.id)
+	call := c.writeCall("shared.md")
+	id := c.allowed(admit, call)
+	gate := c.svc.nodeSpaceGate
+	meanwhile := func(ctx context.Context, caller agenttools.Caller, space int64) error {
+		c.exec(`INSERT INTO conversation_members (conversation_id, user_id, role, added_by) VALUES (?, ?, 'participant', ?)`, c.conv, c.other.id, c.owner.id)
+		return gate(ctx, caller, space)
+	}
+	for name, try := range map[string]func() *httptest.ResponseRecorder{
+		"asking":   func() *httptest.ResponseRecorder { return c.post(admit, c.writeCall("another.md")) },
+		"claiming": func() *httptest.ResponseRecorder { return c.postApproved(admit, call, id) },
+	} {
+		c.exec(`DELETE FROM conversation_members WHERE conversation_id = ?`, c.conv)
+		c.svc.SetNodeSpaceGate(meanwhile)
+		w := try()
+		c.svc.SetNodeSpaceGate(gate)
+		if code, _ := structured(w); ran(w) || code != string(errToolsConversation.Code) {
+			t.Errorf("%s in a conversation shared after the first admission: %d %s", name, w.Code, w.Body)
+		}
+	}
+	if n, state := c.approvalRows(), c.state(id); n != 1 || state != "allowed" {
+		t.Fatalf("%d questions, and the allowed one is %q", n, state)
 	}
 }
 

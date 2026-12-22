@@ -75,15 +75,67 @@ func adoptable(orphans []orphan, pack, locale string) bool {
 	return false
 }
 
-func sameText(ctx context.Context, docs Docs, sp access.Space, body string) (bool, error) {
+func textOf(ctx context.Context, docs Docs, sp access.Space) (string, bool, error) {
 	doc, err := docs.ReadText(ctx, sp, GlossaryFile, "", maxGlossaryRead)
 	if errors.Is(err, knowledge.ErrNotFound) || errors.Is(err, knowledge.ErrInvalid) || errors.Is(err, access.ErrNotFound) {
-		return false, nil
+		return "", false, nil
 	}
-	if err != nil {
-		return false, err
+	return string(doc.Content), err == nil, err
+}
+
+func sameText(ctx context.Context, docs Docs, sp access.Space, body string) (bool, error) {
+	text, readable, err := textOf(ctx, docs, sp)
+	return readable && text == body, err
+}
+
+type glossaryFile struct {
+	exists   bool
+	asked    bool
+	readable bool
+	text     string
+}
+
+type glossaryFiles map[ledgerEntry]glossaryFile
+
+type unreadGlossary struct {
+	space    ledgerEntry
+	withText bool
+}
+
+func (*unreadGlossary) Error() string { return "a space's glossary has not been read yet" }
+
+func (f glossaryFiles) of(space ledgerEntry, withText bool) (glossaryFile, error) {
+	file, known := f[space]
+	if !known || withText && !file.asked {
+		return glossaryFile{}, &unreadGlossary{space, withText}
 	}
-	return string(doc.Content) == body, nil
+	return file, nil
+}
+
+func (s *Service) withGlossaries(ctx context.Context, workspace int64, plan func(files glossaryFiles) error) error {
+	files := glossaryFiles{}
+	for {
+		err := plan(files)
+		unread := (*unreadGlossary)(nil)
+		if !errors.As(err, &unread) {
+			return err
+		}
+		if files[unread.space], err = s.readGlossary(ctx, glossarySpace(workspace, unread.space), unread.withText); err != nil {
+			return err
+		}
+	}
+}
+
+func (s *Service) readGlossary(ctx context.Context, sp access.Space, withText bool) (glossaryFile, error) {
+	_, err := s.docs.Metadata(ctx, sp, GlossaryFile)
+	if errors.Is(err, knowledge.ErrNotFound) || errors.Is(err, access.ErrNotFound) {
+		return glossaryFile{asked: true}, nil
+	}
+	if err != nil || !withText {
+		return glossaryFile{exists: err == nil}, err
+	}
+	text, readable, err := textOf(ctx, s.docs, sp)
+	return glossaryFile{exists: true, asked: true, readable: readable, text: text}, err
 }
 
 func (s *Service) mayStillWrite(ctx context.Context, caller, workspace int64) (Reason, error) {

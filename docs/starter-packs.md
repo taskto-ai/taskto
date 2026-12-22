@@ -121,7 +121,7 @@ it that the caller is an enabled admin of the workspace, and returns a plan of e
 language, so the admin sees what would be made. It writes no row, no file and no audit event, and sends
 nothing outside the server (the package imports no outbound client, and a test checks it). Nothing is selected unless the
 admin names it. Whether a space already has a `glossary.md` is not in the database: it is read from the knowledge
-base's store at that moment, outside the transaction's snapshot, so a glossary written or removed while the preview runs can
+base's store just before the preview's transaction, outside its snapshot, so a glossary written or removed while the preview runs can
 show as it was a moment before or after the rest. An apply decides again under the space's write lock. Each item's state:
 
 | State | Meaning |

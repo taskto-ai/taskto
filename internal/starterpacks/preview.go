@@ -98,19 +98,29 @@ type preview struct {
 	skillsNow int
 	orphans   []orphan
 	adopt     bool
+	files     glossaryFiles
 }
 
 func (s *Service) Preview(ctx context.Context, caller, workspace int64, packID, locale string, selected []string) (Plan, error) {
+	var plan Plan
+	err := s.withGlossaries(ctx, workspace, func(files glossaryFiles) (err error) {
+		plan, err = s.previewWith(ctx, files, caller, workspace, packID, locale, selected)
+		return err
+	})
+	return plan, err
+}
+
+func (s *Service) previewWith(ctx context.Context, files glossaryFiles, caller, workspace int64, packID, locale string, selected []string) (Plan, error) {
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return Plan{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	plan, _, err := s.plan(ctx, tx, caller, workspace, packID, locale, selected)
+	plan, _, err := s.plan(ctx, tx, files, caller, workspace, packID, locale, selected)
 	return plan, err
 }
 
-func (s *Service) plan(ctx context.Context, tx *sql.Tx, caller, workspace int64, packID, locale string, selected []string) (Plan, *preview, error) {
+func (s *Service) plan(ctx context.Context, tx *sql.Tx, files glossaryFiles, caller, workspace int64, packID, locale string, selected []string) (Plan, *preview, error) {
 	role, member, err := auth.MemberRole(ctx, tx, workspace, caller)
 	if err != nil {
 		return Plan{}, nil, err
@@ -149,7 +159,7 @@ func (s *Service) plan(ctx context.Context, tx *sql.Tx, caller, workspace int64,
 	if err != nil {
 		return Plan{}, nil, err
 	}
-	p := &preview{Service: s, tx: tx, caller: caller, workspace: workspace, byKey: map[string]*Item{}, writable: map[string]bool{}}
+	p := &preview{Service: s, tx: tx, files: files, caller: caller, workspace: workspace, byKey: map[string]*Item{}, writable: map[string]bool{}}
 	for i := range plan.Items {
 		p.byKey[plan.Items[i].Key] = &plan.Items[i]
 	}
@@ -240,12 +250,9 @@ func (p *preview) taken(ctx context.Context, it *Item) (bool, State, error) {
 		if it.Kind == KindBoard {
 			return p.exists(ctx, StateNameInUse, `SELECT EXISTS (SELECT 1 FROM boards WHERE space_id = ? AND kind = 'team' AND name = ? COLLATE NOCASE)`, space.object, it.Name)
 		}
-		taken, err := p.hasGlossary(ctx, space)
-		if err != nil || !taken || !p.adopt {
-			return taken, StateSkippedExists, err
-		}
-		own, err := sameText(ctx, p.docs, glossarySpace(p.workspace, space), it.Body)
-		return !own, StateSkippedExists, err
+		file, err := p.files.of(space, p.adopt)
+		own := p.adopt && file.readable && file.text == it.Body
+		return file.exists && !own, StateSkippedExists, err
 	}
 	return false, "", nil
 }
@@ -323,14 +330,6 @@ func (p *preview) mayWrite(ctx context.Context, space int64) (bool, error) {
 	return sp.Access.Allows(access.Write), nil
 }
 
-func (p *preview) hasGlossary(ctx context.Context, space ledgerEntry) (bool, error) {
-	_, err := p.docs.Metadata(ctx, glossarySpace(p.workspace, space), GlossaryFile)
-	if errors.Is(err, knowledge.ErrNotFound) || errors.Is(err, access.ErrNotFound) {
-		return false, nil
-	}
-	return err == nil, err
-}
-
 func (p *preview) live(ctx context.Context, e ledgerEntry) (bool, error) {
 	var live bool
 	var err error
@@ -354,7 +353,8 @@ func (p *preview) live(ctx context.Context, e ledgerEntry) (bool, error) {
 		if live, err = p.live(ctx, space); err != nil || !live {
 			return false, err
 		}
-		return p.hasGlossary(ctx, space)
+		file, err := p.files.of(space, false)
+		return file.exists, err
 	}
 	return live, err
 }

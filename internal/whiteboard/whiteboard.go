@@ -439,19 +439,39 @@ func (b *board) save(ctx context.Context) error {
 	return nil
 }
 
+type unsettled struct {
+	pending string
+	kept    string
+}
+
 func (b *board) intend(ctx context.Context, version string) error {
+	var before *unsettled
+	for {
+		pending, err := b.intendIn(ctx, version, before)
+		if err != nil || pending == "" {
+			return err
+		}
+		doc, err := b.svc.kb.Read(ctx, b.sp, b.key.path, "")
+		if err != nil {
+			return err
+		}
+		before = &unsettled{pending: pending, kept: doc.Version}
+	}
+}
+
+func (b *board) intendIn(ctx context.Context, version string, before *unsettled) (unread string, err error) {
 	tx, err := b.svc.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() { _ = tx.Rollback() }()
 	res, err := tx.ExecContext(ctx, `UPDATE whiteboards SET pending_version = ?, pending_seq = ?
 		WHERE id = ? AND version = ? AND seq = ? AND pending_version = ''`, version, b.seq, b.id, b.version, b.seq)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if n, _ := res.RowsAffected(); n == 1 {
-		return tx.Commit()
+		return "", tx.Commit()
 	}
 	var rowVersion, pending string
 	var rowSeq, pendingSeq int64
@@ -459,36 +479,35 @@ func (b *board) intend(ctx context.Context, version string) error {
 		Scan(&rowVersion, &rowSeq, &pending, &pendingSeq)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && (rowVersion != b.version || rowSeq != b.seq)) {
 		b.evict()
-		return nil
+		return "", nil
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
-	stopped, err := b.reconcile(ctx, tx, pending, pendingSeq)
+	if before == nil || before.pending != pending {
+		return pending, nil
+	}
+	stopped, err := b.reconcile(ctx, tx, *before, pendingSeq)
 	if err != nil || stopped {
-		return err
+		return "", err
 	}
 	res, err = tx.ExecContext(ctx, `UPDATE whiteboards SET pending_version = ?, pending_seq = ?
 		WHERE id = ? AND version = ? AND seq = ?`, version, b.seq, b.id, b.version, b.seq)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		b.evict()
-		return nil
+		return "", nil
 	}
-	return tx.Commit()
+	return "", tx.Commit()
 }
 
-func (b *board) reconcile(ctx context.Context, tx *sql.Tx, pending string, pendingSeq int64) (stopped bool, err error) {
-	doc, err := b.svc.kb.Read(ctx, b.sp, b.key.path, "")
-	if err != nil {
-		return false, err
-	}
-	switch doc.Version {
-	case pending:
+func (b *board) reconcile(ctx context.Context, tx *sql.Tx, before unsettled, pendingSeq int64) (stopped bool, err error) {
+	switch before.kept {
+	case before.pending:
 		res, err := tx.ExecContext(ctx, `UPDATE whiteboards SET version = ?, committed_seq = ?, pending_version = '', pending_seq = 0
-			WHERE id = ? AND version = ? AND seq = ?`, pending, pendingSeq, b.id, b.version, b.seq)
+			WHERE id = ? AND version = ? AND seq = ?`, before.pending, pendingSeq, b.id, b.version, b.seq)
 		if err != nil {
 			return false, err
 		}
@@ -499,7 +518,7 @@ func (b *board) reconcile(ctx context.Context, tx *sql.Tx, pending string, pendi
 		if _, err := tx.ExecContext(ctx, `DELETE FROM whiteboard_ops WHERE board_id = ? AND seq <= ?`, b.id, pendingSeq); err != nil {
 			return false, err
 		}
-		b.version, b.committed = pending, pendingSeq
+		b.version, b.committed = before.pending, pendingSeq
 		return false, nil
 	case b.version:
 		return false, nil

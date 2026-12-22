@@ -344,7 +344,11 @@ type updateRequest struct {
 
 var errNoNode = errors.New("no such computer")
 
-var errAnswered = errors.New("the request was answered")
+type placeChanged struct{ node int64 }
+
+func (e *placeChanged) Error() string {
+	return "the account moved to another place while the request was admitted"
+}
 
 func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int64, a ref) {
 	first, _, err := s.load(r.Context(), user, a)
@@ -384,13 +388,19 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 			return
 		}
 	}
-	if !s.admit(w, r, a, dest) {
-		return
+	var moved bool
+	for {
+		if !s.admit(w, r, a, dest) {
+			return
+		}
+		moved, err = s.update(r.Context(), user, a, req, label, dest)
+		elsewhere := (*placeChanged)(nil)
+		if !errors.As(err, &elsewhere) {
+			break
+		}
+		dest = elsewhere.node
 	}
-	moved, err := s.update(r.Context(), user, a, req, label, func(node int64) bool { return node == dest || s.admit(w, r, a, node) })
 	switch {
-	case errors.Is(err, errAnswered):
-		return
 	case errors.Is(err, errNoNode):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "no such computer")
 		return
@@ -430,7 +440,7 @@ func (s *Service) placedAccount(ctx context.Context, user int64, a ref) (Account
 	return s.nodeView(ctx, user, r.fill(out), r.node)
 }
 
-func (s *Service) update(ctx context.Context, user int64, a ref, req updateRequest, label string, admit func(int64) bool) (bool, error) {
+func (s *Service) update(ctx context.Context, user int64, a ref, req updateRequest, label string, admitted int64) (bool, error) {
 	unlock := s.lockAccount(watchKey{user, a})
 	defer unlock()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -453,8 +463,8 @@ func (s *Service) update(ctx context.Context, user int64, a ref, req updateReque
 			}
 		}
 	}
-	if !admit(target) {
-		return false, errAnswered
+	if target != admitted {
+		return false, &placeChanged{target}
 	}
 	if req.NodeID.set {
 		moved = target != known.node
