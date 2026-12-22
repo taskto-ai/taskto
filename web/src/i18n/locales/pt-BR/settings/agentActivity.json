@@ -1,7 +1,7 @@
 {
   "settings": {
     "agentActivity": {
-      "help": "Contagens do que os agentes deste espaço de trabalho fizeram, por membro só quando a visão por nome está ativada. Nunca títulos, instruções, respostas ou argumentos.",
+      "help": "Contagens dos agentes, por membro só com a visão por nome ativada. Nunca pedidos ou respostas.",
       "refresh": "Atualizar",
       "byName": {
         "title": "Membros por nome",

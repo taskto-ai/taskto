@@ -1,7 +1,7 @@
 {
   "settings": {
     "agentActivity": {
-      "help": "Counts of what this workspace’s agents did, by member only when the view by name is on. Never titles, prompts, replies or tool arguments.",
+      "help": "Counts of what agents did, by member only with the view by name on. Never prompts or replies.",
       "refresh": "Refresh",
       "byName": {
         "title": "Members by name",
