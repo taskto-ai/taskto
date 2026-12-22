@@ -12,21 +12,16 @@ import (
 
 var errPurging = errors.New("a space of the working folder is being purged")
 
-func (s *Service) replaceCopies(ctx context.Context, t Turn, drop, gone []int64, fresh []*spacePlan) error {
-	if len(drop) == 0 && len(gone) == 0 && len(fresh) == 0 {
-		return nil
-	}
-	return s.inTx(ctx, func(tx *sql.Tx) error {
+func (s *Service) beginSend(ctx context.Context, t Turn, drop []int64, fresh []*spacePlan) (copyKey string, err error) {
+	err = s.inTx(ctx, func(tx *sql.Tx) error {
 		if err := refusePurging(ctx, tx, t.Workspace, fresh); err != nil {
 			return err
 		}
 		if err := deleteCopiesTx(ctx, tx, drop); err != nil {
 			return err
 		}
-		for _, id := range gone {
-			if _, err := tx.ExecContext(ctx, `UPDATE cli_file_copies SET ready = 0 WHERE id = ?`, id); err != nil {
-				return err
-			}
+		if err := distrustFolder(ctx, tx, t.Conversation); err != nil {
+			return err
 		}
 		for _, p := range fresh {
 			r := p.row
@@ -35,6 +30,28 @@ func (s *Service) replaceCopies(ctx context.Context, t Turn, drop, gone []int64,
 			}
 			if err := tx.QueryRowContext(ctx, `INSERT INTO cli_file_copies (conversation_id, space_id, generation, folder, base_commit, last_used, node_id)
 				VALUES (?, ?, ?, ?, ?, ?, nullif(?, 0)) RETURNING id`, t.Conversation, r.space, r.generation, r.folder, p.head, s.stamp(), t.Node).Scan(&r.id); err != nil {
+				return err
+			}
+		}
+		return tx.QueryRowContext(ctx, `INSERT INTO cli_copy_keys (conversation_id) VALUES (?)
+			ON CONFLICT (conversation_id) DO UPDATE SET conversation_id = excluded.conversation_id RETURNING copy_key`, t.Conversation).Scan(&copyKey)
+	})
+	return copyKey, err
+}
+
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func distrustFolder(ctx context.Context, db execer, conversation int64) error {
+	_, err := db.ExecContext(ctx, `UPDATE cli_file_copies SET ready = 0 WHERE conversation_id = ? AND ready <> 0`, conversation)
+	return err
+}
+
+func (s *Service) trustAgain(ctx context.Context, rows []*copyRow) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		for _, r := range rows {
+			if _, err := tx.ExecContext(ctx, `UPDATE cli_file_copies SET ready = ? WHERE id = ?`, r.ready, r.id); err != nil {
 				return err
 			}
 		}

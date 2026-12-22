@@ -123,8 +123,22 @@ space and its generation, the commit it was made from, last used), and its manif
 written, the path, version and SHA-256. Nothing the worker says about it is trusted.
 The rows of folders to replace are deleted, and those of new folders added, in one transaction once every
 space has been read, so a start that fails before that keeps the record of what is on the worker. A folder
-sent again for the same space, or for a new space that got the id of a removed one, keeps its name. The row of a folder to remove (its space was left, denied or is
-being purged) stays, marked not ready, until the worker has done what the turn sent: a send and a cleanup
+sent again for the same space, or for a new space that got the id of a removed one, keeps its name.
+
+The same transaction marks every row of the conversation not ready, and only the transaction that records
+the send makes them ready again. A file the manifest lists and the folder lacks is taken for one the agent
+deleted, so a row is never ready while the server itself may have removed files: a send that breaks off, an
+upload that never finishes and a cleanup that removes half the folder all leave rows that aren't ready, whose
+folder is removed and sent again in full and never saved. A release marks them too, right before it asks the
+worker to remove the folder, and takes the mark back only when the worker answers that it is busy, which it
+says before it touches anything (a purge that asks while a turn runs on a paired computer).
+
+The send tells the worker that the conversation already has a folder. If it is gone by then, the worker says
+so instead of making an empty one, and the server forgets the rows and sends everything. A computer whose
+node program is older than this still makes the empty folder.
+
+The row of a folder to remove (its space was left, denied or is
+being purged) stays, not ready, until the worker has done what the turn sent: a send and a cleanup
 that both fail leave it for the next turn, a release or a purge to find, no other space is given its name
 meanwhile, and nothing in it is saved even if the person joins the space again.
 
@@ -231,7 +245,11 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   it was made from, last use) and `cli_file_manifest` the files written (path, the version of the space
   they came from, SHA-256, size, time). A row is made before its files are sent and is `ready` only
   when they are written and the manifest is stored: a crash in between leaves a row whose folder is
-  never saved, only sent again, so files a half-finished send left can't be taken for the agent's.
+  never saved, only sent again, so files a half-finished send left can't be taken for the agent's, and
+  files it removed can't be taken for the agent's deletions. A later turn's send marks the rows it finds
+  not ready first, in the one transaction that also writes the new rows and reads the copy key.
+  `taskto restore` marks every row not ready: the folder on the worker is newer than the restored
+  database, and a document the restore brought back would look deleted.
   A row has no reference to its space, so a removed space leaves it for the next turn to find, and a
   space the owner no longer reads, or of another generation, is never saved.
 - **Prepare** saves the leftover changes first (a failed collect there ends the preparation: the turn
@@ -245,7 +263,11 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   a name the worker would refuse once the folder's name is its first element, and sends only the files
   whose version differs from the manifest, streamed from the space at that same head. A failed send,
   or a manifest that can't be stored after the send, removes the folder and its rows, so a folder is
-  never saved against a manifest that isn't its own. The paths to remove travel in the first line of the
+  never saved against a manifest that isn't its own. If that removal fails too, the rows stay, not ready.
+  The agent's edits of the turn before are in the space by then. What isn't: edits whose save was refused
+  or failed and files the collect skipped (over a limit, links, unreadable), which were only in the folder
+  and which that turn's summary named, and anything an agent
+  writes in a leftover folder during a turn that runs without files. The paths to remove travel in the first line of the
   send, which the worker reads up to 8 MiB; when a space's removals would pass 4 MiB with the rest, that
   space's whole folder is removed and the space is sent in full, with its manifest rebuilt.
 - **Policy.** `Options.Policy` (`agentpolicy.Admitter`) is asked by `permitted` for each shared space
@@ -266,7 +288,12 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   deletion is made; `files_missing` forgets the rows (the folder is sent again) and deletes nothing; any
   other failure keeps the rows and says `collect_failed`, and the save is retried by the next `Prepare`.
   The manifest then takes what the folder holds: the saved version for a save, a move or a restore, and
-  the old base version for a numbered copy, so the next turn sends the newer file over the agent's.
+  the old base version for a numbered copy, so the next turn sends the newer file over the agent's. A
+  deletion that was refused (a space only read, a legal hold) leaves the manifest, so the file is sent
+  again and the deletion is not made later, when nothing refuses it any more. A deletion whose save
+  failed stays in it and is tried again, like an edit. The manifest is stored even when the turn was
+  cancelled, for the spaces saved by then, so a saved deletion isn't made again after the person brings
+  the document back.
 - The summary (`cliworker.FilesSummary`) has what was changed, added, moved, deleted, copied beside,
   kept, restored or refused (with its code), what the worker skipped, what was left out over a limit,
   and, when there is no folder, why (`shared`, `disabled`, `computer`, `failed` or `collect_failed`). It

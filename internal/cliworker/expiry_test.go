@@ -256,6 +256,31 @@ func TestFilesPutNeverTakesOverACopyItDidNotCreate(t *testing.T) {
 	}
 }
 
+func TestFilesPutNeverMakesAnEmptyFolderInPlaceOfOneThatIsGone(t *testing.T) {
+	f := newFiles(t)
+	r := serve(t, f.h)
+	a := acct(1)
+	a.CopyKey = strings.Repeat("a", 32)
+	put := func(adopt bool) error {
+		a.CopyAdopt = adopt
+		_, err := r.FilesPut(t.Context(), a, conv, cliworker.DefaultFileLimits(), nil, tarOf(t, map[string]string{"a.md": "new"}))
+		return err
+	}
+	if err := put(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := put(true); err != nil {
+		t.Fatalf("a folder that is there was refused: %v", err)
+	}
+	if err := os.RemoveAll(f.files); err != nil {
+		t.Fatal(err)
+	}
+	if err := put(true); !errors.Is(err, cliworker.ErrFilesMissing) {
+		t.Fatalf("part of a folder that is gone was sent: %v", err)
+	}
+	checkExpiryFixture(t, f.files, true)
+}
+
 func TestFilesPutStampsAFolderItCreatedAndKeepsItsOwnMarker(t *testing.T) {
 	f := newFiles(t)
 	r := serve(t, f.h)

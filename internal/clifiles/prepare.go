@@ -29,6 +29,7 @@ type folderPlan struct {
 	remove  []string
 	gone    []int64
 	leftOut []cliworker.FilesSkip
+	copyKey string
 }
 
 type spacePlan struct {
@@ -143,16 +144,18 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{}, err
 	}
 	remove := s.withStray(pl.remove, stray)
-	if err := s.o.DB.QueryRowContext(ctx, `INSERT INTO cli_copy_keys (conversation_id) VALUES (?)
-		ON CONFLICT (conversation_id) DO UPDATE SET conversation_id = excluded.conversation_id RETURNING copy_key`, t.Conversation).Scan(&acct.CopyKey); err != nil {
-		return Prepared{}, err
-	}
-	acct.CopyAdopt = len(rows) > 0
+	acct.CopyKey, acct.CopyAdopt = pl.copyKey, len(rows) > 0
 	lim := s.limits()
 	pr, pw := io.Pipe()
 	go func() { _ = pw.CloseWithError(s.writeTar(ctx, pw, pl.spaces)) }()
 	res, err := worker.FilesPut(ctx, acct, t.Conversation, lim, remove, pr)
 	_ = pr.CloseWithError(err)
+	if errors.Is(err, cliworker.ErrFilesMissing) && acct.CopyAdopt {
+		if err := s.forget(ctx, t.Conversation); err != nil {
+			return Prepared{}, err
+		}
+		return s.prepareAgain(ctx, t, summary)
+	}
 	if errors.Is(err, cliworker.ErrFilesForeign) {
 		return Prepared{}, fmt.Errorf("sending the files: %w", err)
 	}
@@ -166,7 +169,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 			if errors.Is(err, errUploadsUnsupported) {
 				s.abandon(ctx, t, worker, acct)
 				s.markNoUploads(t.Node)
-				return s.prepare(ctx, t)
+				return s.prepareAgain(ctx, t, summary)
 			}
 			if err != nil {
 				s.abandon(ctx, t, worker, acct)
@@ -184,22 +187,30 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	return Prepared{Available: true, Summary: summary}, nil
 }
 
+func (s *Service) prepareAgain(ctx context.Context, t Turn, saved cliworker.FilesSummary) (Prepared, error) {
+	p, err := s.prepare(ctx, t)
+	p.Summary.Changes = append(saved.Changes, p.Summary.Changes...)
+	p.Summary.Skipped = append(saved.Skipped, p.Summary.Skipped...)
+	p.Summary.More += saved.More
+	return p, err
+}
+
 func (s *Service) abandon(ctx context.Context, t Turn, worker Worker, acct cliowner.Account) {
 	if _, err := worker.FilesRemove(ctx, acct, t.Conversation); err != nil {
 		slog.WarnContext(ctx, "cli files: a half-written working folder could not be removed", "conversation", t.Conversation, "err", err)
 		return
 	}
-	rows, err := s.rows(ctx, t.Conversation)
-	if err != nil {
-		return
-	}
-	var ids []int64
-	for _, r := range rows {
-		ids = append(ids, r.id)
-	}
-	if err := s.deleteCopies(ctx, ids...); err != nil {
+	if err := s.forget(ctx, t.Conversation); err != nil {
 		slog.WarnContext(ctx, "cli files: rows of a removed working folder were kept", "conversation", t.Conversation, "err", err)
 	}
+}
+
+func (s *Service) forget(ctx context.Context, conversation int64) error {
+	rows, err := s.rows(ctx, conversation)
+	if err != nil {
+		return err
+	}
+	return s.deleteCopies(ctx, ids(rows)...)
 }
 
 func (s *Service) trim(ctx context.Context, t Turn) {
@@ -341,10 +352,11 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 		}
 		plans = append(plans, p)
 	}
-	if err := s.replaceCopies(ctx, t, drop, gone, fresh); err != nil {
+	copyKey, err := s.beginSend(ctx, t, drop, fresh)
+	if err != nil {
 		return folderPlan{}, err
 	}
-	return folderPlan{spaces: plans, remove: remove, gone: gone, leftOut: leftOut}, nil
+	return folderPlan{spaces: plans, remove: remove, gone: gone, leftOut: leftOut, copyKey: copyKey}, nil
 }
 
 func (p *spacePlan) splitLarge(uploads bool, above int64) {

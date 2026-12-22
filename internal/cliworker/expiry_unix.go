@@ -50,7 +50,7 @@ func claimCopy(files *os.Root, key string, adopt bool) error {
 
 func openCopy(conv *os.Root, key string, adopt bool) (*os.Root, func(), error) {
 	for aside := false; ; aside = true {
-		files, err := descend(conv, "files", true, false)
+		files, err := descend(conv, "files", !adopt, false)
 		if err != nil {
 			return nil, nil, err
 		}

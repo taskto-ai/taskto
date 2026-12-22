@@ -694,6 +694,27 @@ func TestRestoreMarksTheCLIWorkersHistoryUnknown(t *testing.T) {
 	}
 }
 
+func TestARestoreDoesNotTrustTheWorkersFoldersItWasMadeWith(t *testing.T) {
+	f := newFixture(t)
+	for _, q := range []string{
+		`INSERT INTO workspaces (name) VALUES ('Home')`,
+		`INSERT INTO conversations (id, workspace_id, owner_id, agent_id) VALUES (1, 1, 1, 1)`,
+		`INSERT INTO cli_file_copies (conversation_id, space_id, generation, folder, base_commit, ready) VALUES (1, 1, 1, 'Team', 'c', 1)`,
+	} {
+		if _, err := f.server.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archive, _ := backup(t, f.dir)
+	server := restoredServer(t, archive)
+	if n := count(t, server, `SELECT count(*) FROM cli_file_copies`); n != 1 {
+		t.Fatalf("%d rows after the restore: the folder on the worker would be forgotten", n)
+	}
+	if n := count(t, server, `SELECT count(*) FROM cli_file_copies WHERE ready <> 0`); n != 0 {
+		t.Fatal("a restored row is ready: what the newer folder on the worker lacks would be deleted from the space")
+	}
+}
+
 func restoredServer(t *testing.T, archive io.Reader) *sql.DB {
 	t.Helper()
 	ctx := context.Background()
