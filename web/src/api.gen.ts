@@ -104,6 +104,21 @@ export type AgentActivity = {
   totals: AgentactivityTotals
 }
 
+export type AgentActivityMine = {
+  from: string
+  to: string
+  denials_recorded: boolean
+  by_name: boolean
+  member: AgentactivityMember
+}
+
+export type AgentActivityNotice = {
+  by_name: boolean
+  retention_days: number
+  version: number
+  due: boolean
+}
+
 export type AgentActivitySettings = {
   by_name: boolean
 }
@@ -3733,6 +3748,7 @@ export type Workspace = {
   suspended: boolean
   require_two_factor: boolean
   two_factor_enrolment_required: boolean
+  agent_activity_notice_due: boolean
 }
 
 export type WorkspaceDeletion = {

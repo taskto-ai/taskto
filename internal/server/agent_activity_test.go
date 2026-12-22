@@ -284,3 +284,73 @@ func TestWhileTheByNameViewIsOffNoMemberIsNamed(t *testing.T) {
 		t.Fatalf("totals = %v", days)
 	}
 }
+
+func TestAMembersOwnActivityAndNoticeAreTheirSessionsOnly(t *testing.T) {
+	s := newStack(t)
+	base := func(ws int64) string { return fmt.Sprintf("/api/workspaces/%d/agent-activity", ws) }
+	const days = "?from=2026-12-01&to=2026-12-18"
+	s.exec(`INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES
+		(?, ?, '2026-12-17', 'tool', 'read_doc', 5), (?, ?, '2026-12-17', 'tool', 'write_doc', 4242), (?, ?, '2026-12-17', 'tool', 'write_doc', 777)`,
+		s.carol.id, s.one, s.bob.id, s.one, s.alice.id, s.one)
+
+	code, reply := s.browser(s.carol.cookie, http.MethodGet, base(s.one)+"/me"+days, nil)
+	raw, _ := json.Marshal(reply)
+	if code != http.StatusOK || reply["member"].(map[string]any)["id"] != float64(s.carol.id) || !strings.Contains(string(raw), `"calls":5`) {
+		t.Fatalf("carol's own activity = %d %s", code, raw)
+	}
+	for _, leak := range []string{"4242", "777", "write_doc"} {
+		if strings.Contains(string(raw), leak) {
+			t.Fatalf("carol's own activity holds %q: %s", leak, raw)
+		}
+	}
+
+	token, _ := s.newToken(s.alice.cookie, s.one, "agent")
+	confirm := map[string]any{"version": 1}
+	for _, route := range []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodGet, "/me", nil}, {http.MethodGet, "/notice", nil}, {http.MethodPost, "/notice", confirm},
+	} {
+		if code, reply := s.api(token, route.method, base(s.one)+route.path, route.body); code != http.StatusForbidden || reply["code"] != "token_refused" {
+			t.Errorf("a token on %s %s = %d %v", route.method, route.path, code, reply)
+		}
+		s.refused("", route.method, base(s.one)+route.path, route.body, http.StatusUnauthorized, "not_logged_in")
+		s.refused(s.bob.cookie, route.method, base(s.two)+route.path, route.body, http.StatusNotFound, "workspace_not_found")
+	}
+	for _, query := range []string{"?from=today", "?from=2026-12-18&to=2026-12-01", "?from=2020-01-01"} {
+		s.refused(s.carol.cookie, http.MethodGet, base(s.one)+"/me"+query, nil, http.StatusBadRequest, "agent_activity_range")
+	}
+	s.refused(s.carol.cookie, http.MethodPost, base(s.one)+"/notice", map[string]any{"version": 1, "user": s.bob.id}, http.StatusBadRequest, "invalid_json")
+
+	due := func(cookie string) bool {
+		t.Helper()
+		code, reply := s.browser(cookie, http.MethodGet, base(s.one)+"/notice", nil)
+		if code != http.StatusOK || reply["retention_days"] != float64(400) {
+			t.Fatalf("notice = %d %v", code, reply)
+		}
+		_, me := s.browser(cookie, http.MethodGet, "/api/me", nil)
+		for _, w := range me["workspaces"].([]any) {
+			if m := w.(map[string]any); m["id"] == float64(s.one) && m["agent_activity_notice_due"] != reply["due"] {
+				t.Fatalf("the account says due = %v and the notice %v", m["agent_activity_notice_due"], reply["due"])
+			}
+		}
+		return reply["due"].(bool)
+	}
+	if !due(s.carol.cookie) {
+		t.Fatal("the notice is not due at first")
+	}
+	if code, reply := s.browser(s.carol.cookie, http.MethodPost, base(s.one)+"/notice", confirm); code != http.StatusOK || reply["due"] != false {
+		t.Fatalf("confirm = %d %v", code, reply)
+	}
+	if due(s.carol.cookie) || !due(s.bob.cookie) {
+		t.Fatal("carol's confirmation is not hers alone")
+	}
+	s.byNameOn(s.one)
+	if !due(s.carol.cookie) {
+		t.Fatal("the notice is not due after the switch changed")
+	}
+	if got := s.viewedEvents(); got != 0 {
+		t.Fatalf("%d view events for members' own reads", got)
+	}
+}

@@ -262,6 +262,8 @@ func Roots() []Root {
 		root[agentpolicy.GroupModels]("AgentPolicyGroup"),
 		root[agentactivity.Report]("AgentActivity"),
 		root[agentactivity.Settings]("AgentActivitySettings"),
+		root[agentactivity.Mine]("AgentActivityMine"),
+		root[agentactivity.Notice]("AgentActivityNotice"),
 		root[offboarding.Report]("OffboardingReport"),
 		root[desk.NewDesk]("NewDesk"),
 		root[desk.DeskRename]("DeskRename"),

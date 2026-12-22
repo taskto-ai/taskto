@@ -10,6 +10,34 @@
     padding-block-start: var(--space-4);
   }
 
+  .agent-activity-notice {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .agent-activity-notice > p {
+    margin: 0;
+  }
+
+  .agent-activity-notice-end {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  .agent-activity-notice-held {
+    visibility: hidden;
+  }
+
+  @media (pointer: coarse) {
+    .agent-activity-notice-link {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: var(--control-touch);
+    }
+  }
+
   .agent-activity-range {
     max-inline-size: 16rem;
   }

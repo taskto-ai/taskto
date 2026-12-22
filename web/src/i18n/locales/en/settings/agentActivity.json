@@ -95,10 +95,27 @@
         "tool": "Tool",
         "calls": "Calls"
       },
-      "privacy": "Members are told, in their own AI and voice settings, that admins see these counts and never their conversations, prompts or replies.",
+      "privacy": "Members are told, when they first use the agent, each time the view by name is turned on or off, and in their own AI and voice settings, that admins see these counts and never their conversations, prompts or replies. Each member can see their own counts there.",
       "notice": {
         "title": "What your workspace’s admins see",
-        "body": "Admins of this workspace see, for each day, how many replies your agents gave, how many tokens they used, how many times they called tools and how many calls the workspace’s agent limits refused and how often an agent asked you to approve a kind of tool, and how many times you or your agents listed, searched, read or sent files from each cloud file source, such as Google Drive, never which files. They never see your conversations, prompts or replies. Admins also see totals for the workspace and for each directory group of at least the minimum size, never for one person here: how many people there are and how many used the agent, how many replies and tokens that took, and how many conversations, apps and cards were created, whether the agent or a person made them and how each conversation started."
+        "short": "Admins of this workspace can see daily counts of what agents did, such as replies, tokens, tool calls, refused calls, approvals and uses of cloud files, and how many routines there are. They never see your conversations, prompts or replies.",
+        "byNameOn": "The view by name is on in this workspace: admins see these counts for you, by name.",
+        "byNameOff": "The view by name is off in this workspace: admins see these counts for everyone together, not for you by name.",
+        "cost": "Your spending and its limit are always shown to admins by name.",
+        "kept": "The counts are kept for {days} days, even if you leave the workspace. Each time an admin opens the view, the workspace’s audit log records it.",
+        "unknown": "Whether the view by name is on couldn’t be read. Reload the page to try again.",
+        "confirm": "Got it",
+        "own": "See your own counts",
+        "body": "The agent activity view counts, for each day, how many replies your agents gave, how many tokens they used, which kinds of AI service they ran on, how many times they called each tool, how many calls the workspace’s agent limits refused, how often an agent asked you to approve a kind of tool and what became of the question, and how many times you or your agents listed, searched, read or sent files from each cloud file source, such as Google Drive, never which files. It also shows how many routines you have on or paused and how many questions wait for your answer. Admins never see your conversations, prompts or replies. Admins also see totals for the workspace and for each directory group of at least the minimum size, never for one person here: how many people there are and how many used the agent, how many replies and tokens that took, and how many conversations, apps and cards were created, whether the agent or a person made them and how each conversation started."
+      },
+      "mine": {
+        "title": "Your agent activity",
+        "help": "Your own counts, the ones admins can see for you while the view by name is on.",
+        "workspace": "See the whole workspace’s agent activity",
+        "counts": "Your counts",
+        "approvals": "How often an agent asked you before a kind of tool, by kind. Never which tool, what it was given or which conversation.",
+        "cloudFiles": "How many times you or your agents listed a folder, searched, read a file or sent one to a chat in a connected cloud file source, by source. Never which files, folders or words.",
+        "tools": "How often each tool ran for you in this period."
       }
     }
   }

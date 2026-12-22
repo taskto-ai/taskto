@@ -27,6 +27,25 @@ import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 const RANGES = [7, 30, 90] as const
 const DAY = 86_400_000
 
+export type Range = (typeof RANGES)[number]
+
+export const firstDay = (now: number, range: Range) => new Date(now - (range - 1) * DAY).toISOString().slice(0, 10)
+
+export function RangeField({ range, onChange }: { range: Range; onChange: (range: Range) => void }) {
+  const t = useT()
+  return (
+    <Field label={t('settings.agentActivity.range.label')} className="agent-activity-range">
+      <Select value={String(range)} onChange={(e) => onChange(Number(e.target.value) as Range)}>
+        {RANGES.map((days) => (
+          <option key={days} value={String(days)}>
+            {t('settings.agentActivity.range.days', { count: days })}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  )
+}
+
 type Count = { key: string; label: string; count: number }
 
 const sum = (values: (number | null)[]): number | null => {
@@ -104,12 +123,12 @@ type Known = { workspace: number; on: boolean }
 export function AgentActivityTab({ workspace }: { workspace: number }) {
   const t = useT()
   const clock = useClock()
-  const [range, setRange] = useState<(typeof RANGES)[number]>(30)
+  const [range, setRange] = useState<Range>(30)
   const [version, setVersion] = useState(0)
   const [known, setKnown] = useState<Known | null>(null)
   const switching = useAction()
   const report = useLoad(async () => {
-    const from = new Date(clock.now() - (range - 1) * DAY).toISOString().slice(0, 10)
+    const from = firstDay(clock.now(), range)
     const read = await api<AgentActivity>(agentActivityViewPath(workspace), { method: 'POST', body: { from } })
     return { workspace, read }
   }, [workspace, range, version])
@@ -137,15 +156,7 @@ export function AgentActivityTab({ workspace }: { workspace: number }) {
       }
     >
       <Alert error={report.error} />
-      <Field label={t('settings.agentActivity.range.label')} className="agent-activity-range">
-        <Select value={String(range)} onChange={(e) => setRange(Number(e.target.value) as (typeof RANGES)[number])}>
-          {RANGES.map((days) => (
-            <option key={days} value={String(days)}>
-              {t('settings.agentActivity.range.days', { count: days })}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      <RangeField range={range} onChange={setRange} />
       {on !== undefined && (
         <ByNameSwitch on={on} busy={switching.busy} error={switching.error} code={switching.code} save={save} />
       )}
@@ -204,7 +215,7 @@ function ByNameSwitch({ on, busy, error, code, save }: SwitchProps) {
   )
 }
 
-const hasActivity = (m: AgentActivityMember) => m.days.length > 0 || m.routines.active + m.routines.paused > 0
+export const hasActivity = (m: AgentActivityMember) => m.days.length > 0 || m.routines.active + m.routines.paused > 0
 
 function Report({ report }: { report: AgentActivity }) {
   const t = useT()
@@ -234,27 +245,48 @@ function Report({ report }: { report: AgentActivity }) {
           <MembersTable members={members} caption={membersTitle} />
         </Section>
       )}
-      <Section title={t('settings.agentActivity.refused.title')} help={t('settings.agentActivity.refused.help')}>
-        {report.denials_recorded ? (
-          <Refused members={rows} />
-        ) : (
-          <Notice tone="neutral">{t('settings.agentActivity.refused.notRecorded')}</Notice>
-        )}
-      </Section>
-      <Section title={t('settings.agentActivity.approvals.title')} help={t('settings.agentActivity.approvals.help')}>
-        <Approvals members={rows} />
-      </Section>
-      <Section title={t('settings.agentActivity.cloudFiles.title')} help={t('settings.agentActivity.cloudFiles.help')}>
-        <CloudFiles members={rows} />
-      </Section>
-      <Section title={t('settings.agentActivity.tools.title')} help={t('settings.agentActivity.tools.help')}>
-        <ToolsTable days={report.totals.days} />
-      </Section>
+      <Figures members={rows} tools={report.totals.days} recorded={report.denials_recorded} />
     </div>
   )
 }
 
-function MembersTable({ members, caption }: { members: AgentActivityMember[]; caption: string }) {
+export function Figures({
+  members,
+  tools,
+  recorded,
+  own = false,
+}: {
+  members: AgentActivityMember[]
+  tools: AgentActivityDay[]
+  recorded: boolean
+  own?: boolean
+}) {
+  const t = useT()
+  const help = (part: 'approvals' | 'cloudFiles' | 'tools') =>
+    own ? t(`settings.agentActivity.mine.${part}`) : t(`settings.agentActivity.${part}.help`)
+  return (
+    <>
+      <Section title={t('settings.agentActivity.refused.title')} help={t('settings.agentActivity.refused.help')}>
+        {recorded ? (
+          <Refused members={members} />
+        ) : (
+          <Notice tone="neutral">{t('settings.agentActivity.refused.notRecorded')}</Notice>
+        )}
+      </Section>
+      <Section title={t('settings.agentActivity.approvals.title')} help={help('approvals')}>
+        <Approvals members={members} />
+      </Section>
+      <Section title={t('settings.agentActivity.cloudFiles.title')} help={help('cloudFiles')}>
+        <CloudFiles members={members} />
+      </Section>
+      <Section title={t('settings.agentActivity.tools.title')} help={help('tools')}>
+        <ToolsTable days={tools} />
+      </Section>
+    </>
+  )
+}
+
+export function MembersTable({ members, caption }: { members: AgentActivityMember[]; caption: string }) {
   const t = useT()
   const f = useFormat()
   const tokens = (value: number | null) => (value === null ? t('settings.agentActivity.unknown') : f.number(value))

@@ -263,6 +263,7 @@ export type Workspace = {
   suspended?: boolean
   require_two_factor?: boolean
   two_factor_enrolment_required?: boolean
+  agent_activity_notice_due?: boolean
 }
 export type Me = {
   has_password: boolean
@@ -1449,6 +1450,8 @@ export type AgentActivityMember = Gen.AgentactivityMember
 export type AgentActivityDay = Gen.AgentactivityDay
 export type AgentActivityApprovalCount = Gen.AgentactivityApprovalCount
 export type AgentActivitySettings = Gen.AgentActivitySettings
+export type AgentActivityMine = Gen.AgentActivityMine
+export type AgentActivityNotice = Gen.AgentActivityNotice
 export type OffboardingReport = Gen.OffboardingReport
 export type OffboardingAppSchedule = Gen.OffboardingAppSchedule
 export const offboardingPath = (workspace: number, member: number) =>
@@ -1460,6 +1463,8 @@ export const AGENT_APPROVAL_CLASSES = ['write', 'destructive', 'external', 'brow
 export const agentPolicyPath = (workspace: number) => `${ws(workspace)}/agent-policy`
 export const agentActivityViewPath = (workspace: number) => `${ws(workspace)}/agent-activity/view`
 export const agentActivitySettingsPath = (workspace: number) => `${ws(workspace)}/agent-activity/settings`
+export const agentActivityMinePath = (workspace: number) => `${ws(workspace)}/agent-activity/me`
+export const agentActivityNoticePath = (workspace: number) => `${ws(workspace)}/agent-activity/notice`
 
 export type LegalHold = Gen.LegalHold
 export type LegalHoldList = Gen.LegalHoldList

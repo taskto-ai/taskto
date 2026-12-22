@@ -16,6 +16,8 @@ import (
 
 var ErrNotAdmin = apierr.New(http.StatusForbidden, apierr.CodeAdminOnly, "only a workspace admin can do this")
 
+var ErrNotMember = apierr.New(http.StatusNotFound, apierr.CodeWorkspaceNotFound, "workspace not found")
+
 type ToolCount struct {
 	Tool  string `json:"tool"`
 	Calls int64  `json:"calls"`
@@ -92,6 +94,14 @@ type Report struct {
 	Members         []Member        `json:"members" apitypes:"nonnull"`
 	Workspace       WorkspaceBucket `json:"workspace"`
 	Totals          Totals          `json:"totals"`
+}
+
+type Mine struct {
+	From            string `json:"from"`
+	To              string `json:"to"`
+	DenialsRecorded bool   `json:"denials_recorded"`
+	ByName          bool   `json:"by_name"`
+	Member          Member `json:"member"`
 }
 
 const everyone int64 = -1
@@ -188,25 +198,53 @@ func (s *Service) read(ctx context.Context, tx *sql.Tx, workspace, admin int64, 
 	if err := requireAdmin(ctx, tx, workspace, admin); err != nil {
 		return Report{}, err
 	}
-	b := &builder{days: map[dayKey]*dayBuild{}}
-	if err := readUsage(ctx, tx, b, workspace, from, to); err != nil {
-		return Report{}, err
-	}
-	if err := readCounters(ctx, tx, b, workspace, from, to); err != nil {
-		return Report{}, err
-	}
 	members := map[int64]*Member{}
 	if byName {
 		var err error
-		if members, err = readMembers(ctx, tx, workspace); err != nil {
+		if members, err = readMembers(ctx, tx, workspace, everyone); err != nil {
 			return Report{}, err
 		}
 	}
-	var totals Totals
-	if err := readRoutines(ctx, tx, members, &totals.Routines, workspace); err != nil {
+	return s.figures(ctx, tx, members, workspace, everyone, from, to, byName)
+}
+
+func (s *Service) Mine(ctx context.Context, workspace, user int64, from, to string) (Mine, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return Mine{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	byName, err := readByName(ctx, tx, workspace)
+	if err != nil {
+		return Mine{}, err
+	}
+	members, err := readMembers(ctx, tx, workspace, user)
+	if err != nil {
+		return Mine{}, err
+	}
+	if members[user] == nil {
+		return Mine{}, ErrNotMember
+	}
+	report, err := s.figures(ctx, tx, members, workspace, user, from, to, byName)
+	if err != nil {
+		return Mine{}, err
+	}
+	return Mine{From: from, To: to, DenialsRecorded: report.DenialsRecorded, ByName: byName, Member: report.Members[0]}, nil
+}
+
+func (s *Service) figures(ctx context.Context, tx *sql.Tx, members map[int64]*Member, workspace, only int64, from, to string, byName bool) (Report, error) {
+	b := &builder{days: map[dayKey]*dayBuild{}}
+	if err := readUsage(ctx, tx, b, workspace, only, from, to); err != nil {
 		return Report{}, err
 	}
-	if err := readPending(ctx, tx, members, &totals, workspace, s.now().UnixMilli()); err != nil {
+	if err := readCounters(ctx, tx, b, workspace, only, from, to); err != nil {
+		return Report{}, err
+	}
+	var totals Totals
+	if err := readRoutines(ctx, tx, members, &totals.Routines, workspace, only); err != nil {
+		return Report{}, err
+	}
+	if err := readPending(ctx, tx, members, &totals, workspace, only, s.now().UnixMilli()); err != nil {
 		return Report{}, err
 	}
 	report := assemble(b, members, from, to)
@@ -215,9 +253,19 @@ func (s *Service) read(ctx context.Context, tx *sql.Tx, workspace, admin int64, 
 	return report, nil
 }
 
-func readUsage(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, from, to string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT ifnull(user_id, 0), day, source, engine, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns
-		FROM agent_usage_daily WHERE workspace_id = ? AND day >= ? AND day <= ?`, workspace, from, to)
+func inDays(query string, workspace, only int64, from, to string) (string, []any) {
+	query += ` WHERE workspace_id = ? AND day >= ? AND day <= ?`
+	args := []any{workspace, from, to}
+	if only == everyone {
+		return query, args
+	}
+	return query + ` AND user_id = ?`, append(args, only)
+}
+
+func readUsage(ctx context.Context, tx *sql.Tx, b *builder, workspace, only int64, from, to string) error {
+	query, args := inDays(`SELECT ifnull(user_id, 0), day, source, engine, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns
+		FROM agent_usage_daily`, workspace, only, from, to)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -241,9 +289,9 @@ func readUsage(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, fro
 	return rows.Err()
 }
 
-func readCounters(ctx context.Context, tx *sql.Tx, b *builder, workspace int64, from, to string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT user_id, day, kind, name, count FROM agent_activity_daily
-		WHERE workspace_id = ? AND day >= ? AND day <= ?`, workspace, from, to)
+func readCounters(ctx context.Context, tx *sql.Tx, b *builder, workspace, only int64, from, to string) error {
+	query, args := inDays(`SELECT user_id, day, kind, name, count FROM agent_activity_daily`, workspace, only, from, to)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -299,8 +347,8 @@ func (d *dayBuild) count(kind, name string, n int64) {
 	}
 }
 
-func readMembers(ctx context.Context, tx *sql.Tx, workspace int64) (map[int64]*Member, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ?`, workspace)
+func readMembers(ctx context.Context, tx *sql.Tx, workspace, only int64) (map[int64]*Member, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.workspace_id = ? AND (? = -1 OR m.user_id = ?)`, workspace, only, only)
 	if err != nil {
 		return nil, err
 	}
@@ -316,9 +364,9 @@ func readMembers(ctx context.Context, tx *sql.Tx, workspace int64) (map[int64]*M
 	return members, rows.Err()
 }
 
-func readRoutines(ctx context.Context, tx *sql.Tx, members map[int64]*Member, total *RoutineState, workspace int64) error {
+func readRoutines(ctx context.Context, tx *sql.Tx, members map[int64]*Member, total *RoutineState, workspace, only int64) error {
 	rows, err := tx.QueryContext(ctx, `SELECT owner_id, paused_at IS NOT NULL, paused_reason, count(*) FROM routines
-		WHERE workspace_id = ? GROUP BY owner_id, paused_at IS NOT NULL, paused_reason`, workspace)
+		WHERE workspace_id = ? AND (? = -1 OR owner_id = ?) GROUP BY owner_id, paused_at IS NOT NULL, paused_reason`, workspace, only, only)
 	if err != nil {
 		return err
 	}
@@ -354,9 +402,9 @@ func (r *RoutineState) add(paused bool, reason string, n int64) {
 	}
 }
 
-func readPending(ctx context.Context, tx *sql.Tx, members map[int64]*Member, total *Totals, workspace, now int64) error {
+func readPending(ctx context.Context, tx *sql.Tx, members map[int64]*Member, total *Totals, workspace, only, now int64) error {
 	rows, err := tx.QueryContext(ctx, `SELECT user_id, count(*) FROM agent_tool_approvals
-		WHERE workspace_id = ? AND state = 'pending' AND expires_at > ? GROUP BY user_id`, workspace, now)
+		WHERE workspace_id = ? AND state = 'pending' AND expires_at > ? AND (? = -1 OR user_id = ?) GROUP BY user_id`, workspace, now, only, only)
 	if err != nil {
 		return err
 	}

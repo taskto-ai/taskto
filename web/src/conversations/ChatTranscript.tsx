@@ -16,6 +16,7 @@ import type { ChatMessage, ToolUse, TurnMetrics } from './transcript'
 import { entryOf, HELD_TURN, placeTurns, type TurnGroup } from './turnGroups'
 
 const FOLLOW_PX = 48
+const FIRST = ''
 
 export function ChatTranscript({
   jobs = [],
@@ -30,6 +31,7 @@ export function ChatTranscript({
   loadingEarlier,
   earlierError,
   footer,
+  notice,
   empty,
   turns = [],
   base,
@@ -51,6 +53,7 @@ export function ChatTranscript({
   loadingEarlier: boolean
   earlierError: string | null
   footer?: ReactNode
+  notice?: ReactNode
   empty?: ReactNode
   turns?: TurnMetrics[]
   base: string
@@ -86,6 +89,12 @@ export function ChatTranscript({
     }
   }
   const last = messages.at(-1)
+  const noticed = started && Boolean(notice)
+  const [noticeAfter, setNoticeAfter] = useState<string | null>(null)
+  if (noticed !== (noticeAfter !== null))
+    setNoticeAfter(noticed ? (messages.findLast((m) => !m.pending)?.key ?? FIRST) : null)
+  const told = noticed && <div className="ui-chat-told">{notice}</div>
+  const toldInPlace = noticeAfter === FIRST || messages.some((m) => m.key === noticeAfter)
   const changes = turnChanges(messages)
   const files = turnFiles(messages)
   const spaces = useLoad(
@@ -138,6 +147,7 @@ export function ChatTranscript({
             {earlierError && <Notice tone="danger">{earlierError}</Notice>}
           </div>
         )}
+        {noticeAfter === FIRST && told}
         {started && messages.length === 0 && empty}
         {messages.map((m) => {
           const place = placed.get(m.key)
@@ -166,10 +176,12 @@ export function ChatTranscript({
                 <ChildResults jobs={groups.get(entryOf(m.key) ?? -1) ?? []} workspace={workspace} />
               )}
               {place?.footer && <TurnFooter group={place.footer} base={base} canRetry={canRetry} onSent={onSent} />}
+              {m.key === noticeAfter && told}
             </Fragment>
           )
         })}
         <ChildResults jobs={groups.get(0) ?? []} workspace={workspace} />
+        {!toldInPlace && told}
         {footer}
         <FollowNewest
           key={JSON.stringify([

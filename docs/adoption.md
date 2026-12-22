@@ -264,8 +264,8 @@ in English:
 > how many conversations, apps and cards were created, whether the agent or a person made them and how each
 > conversation started.
 
-It follows the sentences about the by-name activity view, and the Portuguese text says the same. It is fixed text that
-reads nothing from the server, and a test fails when a figure of the report has no sentence in it. The operator, who
+It follows the sentences about the by-name activity view, and the Portuguese text says the same. This sentence is fixed
+text that reads nothing from the server (the notice's lines about the by-name switch do), and a test fails when a figure of the report has no sentence in it. The operator, who
 is the employer in most installs, writes their own privacy notice ([install guide](install.md#privacy-and-account-deletion)):
 say that the report exists, who reads it (the workspace's admins), what it holds (counts by workspace and by directory
 group, no names), the smallest group size, that the retention is 400 days, and that each opening is logged. The product

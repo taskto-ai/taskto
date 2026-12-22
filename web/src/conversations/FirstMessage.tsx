@@ -5,6 +5,7 @@ import { useLoad } from '../load'
 import { useMounted } from '../mounted'
 import { routePath, useNavigate } from '../router'
 import { SessionEnded, sameLogin } from '../session'
+import { FirstUseNotice } from '../settings/AgentActivityNotice'
 import { Button } from '../ui/Button'
 import { Heading } from '../ui/Heading'
 import { draftKey, readDraftJson, writeDraft } from '../uiState'
@@ -146,6 +147,7 @@ export function FirstMessage({
         {heading}
       </Heading>
       {intro}
+      <FirstUseNotice workspace={workspace} />
       {setupHint && !needsModel && providers.data && (
         <AgentSetupHint workspace={workspace} providers={providers.data} />
       )}

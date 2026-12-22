@@ -125,9 +125,12 @@ scenario('agent policy: a member has neither screen and the API refuses them', a
     assert.equal(await theirs.getByRole('navigation', { name: 'Workspace admin' }).count(), 0)
     assert.equal(await theirs.getByRole('link', { name: 'Agent policy' }).count(), 0)
 
-    for (const path of ['/w/1/admin/agent-policy', '/w/1/admin/agent-activity']) {
+    for (const [path, landing] of [
+      ['/w/1/admin/agent-policy', '**/w/1/settings/profile'],
+      ['/w/1/admin/agent-activity', '**/w/1/settings/agent-activity'],
+    ]) {
       await theirs.goto(path)
-      await theirs.waitForURL('**/w/1/settings/profile')
+      await theirs.waitForURL(landing)
       assert.equal(await theirs.getByRole('heading', { name: /^Agent (policy|activity)$/ }).count(), 0)
     }
 
@@ -146,3 +149,48 @@ scenario('agent policy: a member has neither screen and the API refuses them', a
     await bob.close()
   }
 })
+
+scenario(
+  'agent activity: a member is told at first use and when the view by name changes, and sees their own counts',
+  async (s) => {
+    const { context, browser } = s
+    await setUp(s)
+    const invite = await api(context, 'POST', '/api/workspaces/1/invites', { email: 'bob@example.com', role: 'member' })
+    const bob = await browser.newContext({ baseURL: s.base, viewport: { width: 1280, height: 900 } })
+    try {
+      await api(bob, 'POST', '/api/invites/accept', { token: invite.token, name: 'Bob', password: owner.password })
+      const { token } = await api(bob, 'POST', '/api/workspaces/1/tokens', { name: 'own counts' })
+      await callTool(bob, token, 'list_spaces', {})
+      const theirs = await bob.newPage()
+      const notice = theirs.locator('.ui-notice', { hasText: 'What your workspace’s admins see' })
+      const confirm = notice.getByRole('button', { name: 'Got it' })
+
+      await theirs.goto('/w/1/conversations')
+      await notice.getByText('The view by name is off in this workspace').waitFor()
+      await notice.getByText('kept for 400 days').waitFor()
+      await confirm.click()
+      await notice.waitFor({ state: 'detached' })
+
+      await api(context, 'PUT', '/api/workspaces/1/agent-activity/settings', { by_name: true, members_told: true })
+      await theirs.reload()
+      await notice.getByText('The view by name is on in this workspace').waitFor()
+      await notice.getByRole('link', { name: 'See your own counts' }).click()
+      await theirs.getByRole('heading', { name: 'Your agent activity', level: 1 }).waitFor()
+      const tools = theirs.getByRole('table', { name: 'Tools used' })
+      for (let tries = 0; (await tools.count()) === 0 && tries < 20; tries++) {
+        await theirs.waitForTimeout(1000)
+        await theirs.getByRole('button', { name: 'Refresh' }).click()
+      }
+      await tools.getByText('list_spaces').waitFor()
+      assert.equal(await theirs.getByText(owner.name, { exact: true }).count(), 0)
+      const { member } = await api(bob, 'GET', '/api/workspaces/1/agent-activity/me')
+      const { members } = await api(context, 'POST', '/api/workspaces/1/agent-activity/view', {})
+      assert.deepEqual(
+        member,
+        members.find((m) => m.name === 'Bob'),
+      )
+    } finally {
+      await bob.close()
+    }
+  },
+)

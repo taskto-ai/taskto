@@ -1013,7 +1013,7 @@ both the login and the account, and takes either answer as a sign-out done.
 ```json
 {
   "user": {"id": 1, "email": "owner@example.com", "name": "Owner", "locale": "pt-BR", "time_zone": "Europe/Lisbon"},
-  "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": "", "suspended": false}],
+  "workspaces": [{"id": 1, "name": "Home", "role": "admin", "locale": "", "suspended": false, "agent_activity_notice_due": true}],
   "can_create_workspace": true,
   "is_operator": true,
   "is_org_admin": false,
@@ -9950,7 +9950,29 @@ without it the request is `400` `agent_activity_members_not_told` and nothing ch
 `400 invalid_json`. The admin role is read again in the change's transaction, and a change records one
 `agent_activity_by_name_changed` event in it, with `by_name` and, when turned on, `members_told` as its only details
 (never a figure or a member); a request that changes nothing, or is refused, records none. Each workspace has its
-own switch. Reply: the switch as it is now, `{"by_name": true}`.
+own switch. Reply: the switch as it is now, `{"by_name": true}`. Each change also makes the members'
+[notice](#get-apiworkspacesworkspaceagent-activitynotice) due again.
+
+### `GET /api/workspaces/{workspace}/agent-activity/me`
+
+The caller's own figures in this workspace: what admins see for them while the view by name is on, whether it is on or not. Any
+member's browser session (`403 token_refused` for an access token, `404 workspace_not_found` for someone outside the
+workspace); there is no parameter for another person. `?from=YYYY-MM-DD&to=YYYY-MM-DD` are optional, with the view's defaults, limits
+and `400 agent_activity_range`. The read writes nothing and records no event. Reply: `from`, `to`, `denials_recorded` and
+`by_name` as in the view, and `member`, the caller's own entry with the fields of one of the view's `members`.
+
+### `GET /api/workspaces/{workspace}/agent-activity/notice`
+
+What the caller has to be told about the view: `{"by_name": false, "retention_days": 400, "version": 1, "due": true}`. `version` goes up
+by one at each change of the by-name switch, and `due` is `true` until the caller has confirmed that version in this workspace. Any
+member's browser session, like `me`; the read writes nothing. `GET /api/me` has the same answer for each workspace as
+`agent_activity_notice_due`, so a page can keep the notice's place before it reads it.
+
+### `POST /api/workspaces/{workspace}/agent-activity/notice`
+
+Body: `{"version": 1}`, the version that was shown; any other field is `400 invalid_json`. It records that the caller has seen it, for
+themselves and this workspace only. A version that isn't the current one (the switch changed meanwhile) changes nothing. Reply: the
+notice as it is now, so `due` is still `true` in that case and the client shows it again. Not audited: it changes no access.
 
 ## Setup checklist
 

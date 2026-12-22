@@ -215,7 +215,7 @@ func TestSetup(t *testing.T) {
 
 	got := decode[me](t, owner.do(http.MethodGet, "/api/me", nil))
 	want := me{User: meUser{User: User{ID: got.User.ID, Email: "owner@example.com", Name: "Owner"}},
-		Workspaces:         []Membership{{WorkspaceID: ws, WorkspaceName: "Home", Role: RoleAdmin}},
+		Workspaces:         []Membership{{WorkspaceID: ws, WorkspaceName: "Home", Role: RoleAdmin, AgentActivityNoticeDue: true}},
 		CanCreateWorkspace: true,
 		HasPassword:        true,
 		PasswordLogin:      true,

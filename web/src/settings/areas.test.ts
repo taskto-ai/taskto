@@ -43,6 +43,7 @@ const MAP: readonly [Area, string, string][] = [
   ['settings', 'search', 'settings.groups.yourWorkspace'],
   ['settings', 'dictation', 'settings.groups.yourWorkspace'],
   ['settings', 'budgets', 'settings.groups.yourWorkspace'],
+  ['settings', 'agent-activity', 'settings.groups.yourWorkspace'],
   ['settings', 'storage', 'settings.groups.yourWorkspace'],
   ['settings', 'organization-members', 'settings.groups.yourWorkspace'],
   ['settings', 'install', 'settings.groups.help'],
@@ -150,6 +151,7 @@ test('a name shared by the personal and workspace areas opens the area that was 
     'search',
     'dictation',
     'budgets',
+    'agent-activity',
     'storage',
   ]) {
     expect(findTab(tab, 'settings', areas, person)?.area).toBe('settings')

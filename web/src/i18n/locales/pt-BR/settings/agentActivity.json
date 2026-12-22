@@ -96,10 +96,27 @@
         "tool": "Ferramenta",
         "calls": "Chamadas"
       },
-      "privacy": "Os membros são avisados, nas próprias configurações de IA e voz, de que quem administra vê essas contagens e nunca as conversas, os pedidos nem as respostas.",
+      "privacy": "Os membros são avisados, quando usam o agente pela primeira vez, cada vez que a visão por nome é ativada ou desativada e nas próprias configurações de IA e voz, de que quem administra vê essas contagens e nunca as conversas, os pedidos nem as respostas. Lá, cada membro pode ver as próprias contagens.",
       "notice": {
         "title": "O que as pessoas administradoras do seu espaço de trabalho veem",
-        "body": "Quem administra este espaço de trabalho vê, por dia, quantas respostas os seus agentes deram, quantos tokens usaram, quantas vezes chamaram ferramentas e quantas chamadas os limites de agentes do espaço de trabalho recusaram e quantas vezes um agente pediu a sua aprovação para um tipo de ferramenta, e quantas vezes você ou os seus agentes listaram, buscaram, leram ou enviaram arquivos de cada fonte de arquivos na nuvem, como o Google Drive, nunca quais arquivos. Nunca vê as suas conversas, os seus pedidos nem as respostas. Também vê totais do espaço de trabalho e de cada grupo do diretório com ao menos o tamanho mínimo, nunca de uma pessoa aqui: quantas pessoas há e quantas usaram o agente, quantas respostas e tokens isso gastou e quantas conversas, apps e cartões foram criados, se o agente ou uma pessoa os criou e como cada conversa começou."
+        "short": "Quem administra este espaço de trabalho pode ver contagens diárias do que os agentes fizeram, como respostas, tokens, chamadas de ferramentas, chamadas recusadas, aprovações e usos de arquivos na nuvem, e quantas rotinas há. Nunca vê as suas conversas, os seus pedidos nem as respostas.",
+        "byNameOn": "A visão por nome está ativada neste espaço de trabalho: quem administra vê essas contagens sobre você, por nome.",
+        "byNameOff": "A visão por nome está desativada neste espaço de trabalho: quem administra vê essas contagens de todos juntos, não as suas por nome.",
+        "cost": "Os seus gastos e o limite deles sempre aparecem por nome para quem administra.",
+        "kept": "As contagens são guardadas por {days} dias, mesmo que você saia do espaço de trabalho. Cada vez que uma pessoa administradora abre a visão, o registro de auditoria do espaço de trabalho anota isso.",
+        "unknown": "Não foi possível ler se a visão por nome está ativada. Recarregue a página para tentar de novo.",
+        "confirm": "Entendi",
+        "own": "Ver as suas contagens",
+        "body": "A visão de atividade do agente conta, por dia, quantas respostas os seus agentes deram, quantos tokens usaram, em quais tipos de serviço de IA rodaram, quantas vezes chamaram cada ferramenta, quantas chamadas os limites de agentes do espaço de trabalho recusaram, quantas vezes um agente pediu a sua aprovação para um tipo de ferramenta e o que aconteceu com a pergunta, e quantas vezes você ou os seus agentes listaram, buscaram, leram ou enviaram arquivos de cada fonte de arquivos na nuvem, como o Google Drive, nunca quais arquivos. Também mostra quantas rotinas suas estão ativas ou pausadas e quantas perguntas esperam a sua resposta. Quem administra nunca vê as suas conversas, os seus pedidos nem as respostas. Também vê totais do espaço de trabalho e de cada grupo do diretório com ao menos o tamanho mínimo, nunca de uma pessoa aqui: quantas pessoas há e quantas usaram o agente, quantas respostas e tokens isso gastou e quantas conversas, apps e cartões foram criados, se o agente ou uma pessoa os criou e como cada conversa começou."
+      },
+      "mine": {
+        "title": "Sua atividade do agente",
+        "help": "As suas próprias contagens, as que quem administra pode ver sobre você com a visão por nome ativada.",
+        "workspace": "Ver a atividade do agente de todo o espaço de trabalho",
+        "counts": "Suas contagens",
+        "approvals": "Quantas vezes um agente perguntou a você antes de usar um tipo de ferramenta, por tipo. Nunca qual ferramenta, o que ela recebeu nem de qual conversa.",
+        "cloudFiles": "Quantas vezes você ou os seus agentes listaram uma pasta, buscaram, leram um arquivo ou enviaram um para um chat numa fonte de arquivos na nuvem conectada, por fonte. Nunca quais arquivos, pastas ou palavras.",
+        "tools": "Quantas vezes cada ferramenta rodou para você neste período."
       }
     }
   }

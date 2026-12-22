@@ -41,6 +41,8 @@ type Membership struct {
 
 	RequireTwoFactor  bool `json:"require_two_factor"`
 	EnrolmentRequired bool `json:"two_factor_enrolment_required"`
+
+	AgentActivityNoticeDue bool `json:"agent_activity_notice_due"`
 }
 
 type Member struct {
@@ -181,7 +183,7 @@ func (s *Service) mayCreateIn(ctx context.Context, q interface {
 }
 
 func (s *Service) createWorkspace(ctx context.Context, userID int64, name string) (Membership, error) {
-	m := Membership{WorkspaceName: name, Role: RoleAdmin}
+	m := Membership{WorkspaceName: name, Role: RoleAdmin, AgentActivityNoticeDue: true}
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		mode, err := s.effectiveCreationMode(ctx, tx, userID)
 		if err != nil {
@@ -371,7 +373,8 @@ func (s *Service) endSession(ctx context.Context, token string) error {
 func (s *Service) workspacesOf(ctx context.Context, userID int64) ([]Membership, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT w.id, w.name, m.role, w.locale, w.require_two_factor,
-			EXISTS (SELECT 1 FROM suspended_workspaces sw WHERE sw.id = w.id)
+			EXISTS (SELECT 1 FROM suspended_workspaces sw WHERE sw.id = w.id),
+			m.agent_activity_notice_seen <> w.agent_activity_notice
 		FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
 		WHERE m.user_id = ?
 		ORDER BY w.id`, userID)
@@ -382,7 +385,7 @@ func (s *Service) workspacesOf(ctx context.Context, userID int64) ([]Membership,
 	all := []Membership{}
 	for rows.Next() {
 		var m Membership
-		if err := rows.Scan(&m.WorkspaceID, &m.WorkspaceName, &m.Role, &m.Locale, &m.RequireTwoFactor, &m.Suspended); err != nil {
+		if err := rows.Scan(&m.WorkspaceID, &m.WorkspaceName, &m.Role, &m.Locale, &m.RequireTwoFactor, &m.Suspended, &m.AgentActivityNoticeDue); err != nil {
 			return nil, err
 		}
 		all = append(all, m)

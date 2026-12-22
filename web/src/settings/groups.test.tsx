@@ -191,6 +191,7 @@ const GROUPS: readonly Group[] = [
       ['Agents', 'agent-profiles'],
       ['Dictation', 'dictation'],
       ['Spending limits', 'budgets'],
+      ['Activity', 'agent-activity'],
     ],
   },
   {

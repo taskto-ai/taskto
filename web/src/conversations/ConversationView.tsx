@@ -20,6 +20,7 @@ import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { useChanged } from '../memo'
 import { sameSession, sessionUser } from '../session'
+import { useFirstUseNotice } from '../settings/AgentActivityNotice'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { VisuallyHidden } from '../ui/VisuallyHidden'
@@ -183,6 +184,7 @@ export function ConversationView({
   keepTurns.current = addTurns
   const archived = Boolean(meta.data?.archived_at)
   const readOnly = meta.data?.role !== 'owner'
+  const notice = useFirstUseNotice(workspace, !readOnly && !archived && !unreadable)
   const hideAgent = readOnly || refused || unreadable || meta.data?.id !== id || Boolean(myRole)
   const canPost = meta.data?.role === 'owner' || meta.data?.role === 'participant'
   const unavailableComposer = unreadable && !meta.data
@@ -474,6 +476,7 @@ export function ConversationView({
           showToolInput={meta.data?.role === 'owner'}
           showProviderText={meta.data?.role === 'owner'}
           onSent={changed}
+          notice={notice}
           empty={
             <ConversationStart
               reader={meta.data?.role === 'viewer'}
