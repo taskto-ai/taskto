@@ -52,7 +52,11 @@ type env struct {
 func newEnv(t *testing.T, mode Mode, tune func(*cliworker.Config)) *env {
 	t.Helper()
 	dir := t.TempDir()
-	sqlDB := openData(t, dir)
+	return newEnvOn(t, dir, openData(t, dir), mode, tune)
+}
+
+func newEnvOn(t *testing.T, dir string, sqlDB *sql.DB, mode Mode, tune func(*cliworker.Config)) *env {
+	t.Helper()
 	e := &env{t: t, db: sqlDB, layout: cliworker.Layout{Root: filepath.Join(dir, "cli")}}
 	var worker Worker
 	var err error

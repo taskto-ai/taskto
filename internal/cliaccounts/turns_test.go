@@ -48,7 +48,11 @@ func newTurnEnvWith(t *testing.T, tune func(*cliworker.Config)) *turnEnv {
 
 func newTurnEnvIn(t *testing.T, mode Mode, tune func(*cliworker.Config)) *turnEnv {
 	t.Helper()
-	e := newEnv(t, mode, tune)
+	return turnEnvOf(t, newEnv(t, mode, tune))
+}
+
+func turnEnvOf(t *testing.T, e *env) *turnEnv {
+	t.Helper()
 	e.svc.SetGuidance(conversations.New(e.db, nil))
 	owner, ws := e.setup()
 	other := e.invite(owner, ws, "other@example.com")

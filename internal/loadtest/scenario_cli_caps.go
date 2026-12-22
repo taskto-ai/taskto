@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,7 +35,30 @@ const (
 	codeTurnFailed       = "turn_failed"
 	codeTurnLost         = "timeout"
 	codeSendUnexpected   = "unexpected_status"
+	failureOther         = "other"
 )
+
+var turnFailures = []struct{ text, code string }{
+	{"SQLITE_BUSY", "database_busy"},
+	{"database is locked", "database_busy"},
+	{"the CLI worker refused the turn", "worker_refused"},
+	{"the server is unreachable", "server_unreachable"},
+	{"ended without an answer", "no_answer"},
+	{"internal error", "internal"},
+	{"usage limit", "usage_limit"},
+	{"sign in", "login_required"},
+	{"not available in this conversation yet", "tools_not_ready"},
+	{"turn failed", "cli_failed"},
+}
+
+func turnFailureCode(text string) string {
+	for _, f := range turnFailures {
+		if strings.Contains(text, f.text) {
+			return f.code
+		}
+	}
+	return failureOther
+}
 
 var cliCapsOwnedFlags = []string{"-agent", "-agent-entry", "-cli-workers"}
 
@@ -48,6 +72,7 @@ type CLICapsResult struct {
 	SendFailedCode map[string]int `json:"send_failed_codes"`
 	Completed      int            `json:"completed"`
 	Failed         int            `json:"failed"`
+	FailedCodes    map[string]int `json:"failed_codes"`
 	Lost           int            `json:"lost"`
 	TurnMS         int            `json:"turn_ms"`
 	PeakRunning    int            `json:"peak_running"`
@@ -209,7 +234,7 @@ func (r CLICapsResult) Err() error {
 	if r.Lost > 0 {
 		problems = append(problems, fmt.Sprintf("%d turns were lost", r.Lost))
 	}
-	if r.Accepted+r.Refused+r.SendFailed != r.Turns || r.Completed+r.Failed+r.Lost != r.Accepted {
+	if r.Accepted+r.Refused+r.SendFailed != r.Turns || r.Completed+r.Failed+r.Lost != r.Accepted || codeTotal(r.FailedCodes) != r.Failed {
 		problems = append(problems, "the turns do not add up")
 	}
 	if r.PeakRunning > r.MaxRunning || r.PeakPerAccount > r.MaxPerAccount {
@@ -227,7 +252,7 @@ func (r CLICapsResult) Err() error {
 func (r CLICapsResult) TurnsErr() error {
 	var problems []string
 	if r.Failed > 0 {
-		problems = append(problems, fmt.Sprintf("%s: %d accepted turns ended with an error", codeTurnFailed, r.Failed))
+		problems = append(problems, fmt.Sprintf("%s: %d accepted turns ended with an error (%s)", codeTurnFailed, r.Failed, codeList(r.FailedCodes)))
 	}
 	if r.SendFailed > 0 {
 		problems = append(problems, fmt.Sprintf("send_failed: %d turns could not be sent", r.SendFailed))
@@ -236,6 +261,22 @@ func (r CLICapsResult) TurnsErr() error {
 		return errors.New("cli_caps: " + strings.Join(problems, "; "))
 	}
 	return nil
+}
+
+func codeTotal(counts map[string]int) int {
+	n := 0
+	for _, c := range counts {
+		n += c
+	}
+	return n
+}
+
+func codeList(counts map[string]int) string {
+	parts := make([]string, 0, len(counts))
+	for _, code := range slices.Sorted(maps.Keys(counts)) {
+		parts = append(parts, fmt.Sprintf("%s %d", code, counts[code]))
+	}
+	return strings.Join(parts, ", ")
 }
 
 type capsTurn struct {
@@ -250,6 +291,7 @@ type capsOutcome struct {
 	sendFailed bool
 	answered   bool
 	failed     bool
+	reason     string
 	turn       Op
 }
 
@@ -260,10 +302,27 @@ type transcriptMessage struct {
 
 type transcriptEntry struct {
 	Model []struct {
-		Role     string `json:"role"`
-		ToolName string `json:"toolName"`
-		IsError  bool   `json:"isError"`
+		Role     string          `json:"role"`
+		ToolName string          `json:"toolName"`
+		IsError  bool            `json:"isError"`
+		Content  json.RawMessage `json:"content"`
 	} `json:"model"`
+}
+
+func contentText(raw json.RawMessage) string {
+	var parts []struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &parts) == nil {
+		texts := make([]string, 0, len(parts))
+		for _, p := range parts {
+			texts = append(texts, p.Text)
+		}
+		return strings.Join(texts, "\n")
+	}
+	var text string
+	_ = json.Unmarshal(raw, &text)
+	return text
 }
 
 func answeredIn(messages []transcriptMessage, prompt string) bool {
@@ -275,31 +334,32 @@ func answeredIn(messages []transcriptMessage, prompt string) bool {
 	return false
 }
 
-func failedIn(entries []transcriptEntry) bool {
+func failedIn(entries []transcriptEntry) (string, bool) {
 	for _, e := range entries {
 		for _, m := range e.Model {
 			if m.Role == "toolResult" && m.ToolName == cliCapsCLITool && m.IsError {
-				return true
+				return turnFailureCode(contentText(m.Content)), true
 			}
 		}
 	}
-	return false
+	return "", false
 }
 
-func (w *World) turnState(ctx context.Context, c *Client, conv int64, prompt string) (answered, failed bool) {
+func (w *World) turnState(ctx context.Context, c *Client, conv int64, prompt string) (answered bool, reason string, failed bool) {
 	var messages struct {
 		Messages []transcriptMessage `json:"messages"`
 	}
 	if reply := c.Do(ctx, "GET", w.path("/conversations/", conv, "/messages"), nil, &messages); reply.OK() && answeredIn(messages.Messages, prompt) {
-		return true, false
+		return true, "", false
 	}
 	var page struct {
 		Entries []transcriptEntry `json:"entries"`
 	}
 	if reply := c.Do(ctx, "GET", w.path("/conversations/", conv, "/entries?limit=100"), nil, &page); reply.OK() {
-		return false, failedIn(page.Entries)
+		reason, failed := failedIn(page.Entries)
+		return false, reason, failed
 	}
-	return false, false
+	return false, "", false
 }
 
 func refusal(reply Reply) bool {
@@ -326,14 +386,14 @@ func (w *World) driveTurn(ctx context.Context, t capsTurn, start <-chan struct{}
 	answerCtx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	for {
-		answered, failed := w.turnState(answerCtx, t.user.Client, t.conv, t.prompt)
+		answered, reason, failed := w.turnState(answerCtx, t.user.Client, t.conv, t.prompt)
 		switch {
 		case answered:
 			out.answered = true
 			out.turn = Op{Kind: "turn", Elapsed: time.Since(began), Status: 200}
 			return out
 		case failed:
-			out.failed = true
+			out.failed, out.reason = true, reason
 			out.turn = Op{Kind: "turn", Elapsed: time.Since(began), Code: codeTurnFailed}
 			return out
 		}
@@ -401,7 +461,7 @@ func RunCLICaps(ctx context.Context, w *World, dataDir string) (ScenarioResult, 
 	outcomes := append(first, rest...)
 	elapsed := time.Since(began)
 
-	caps := CLICapsResult{Users: len(users), Turns: len(turns), RefusedCodes: map[string]int{}, SendFailedCode: map[string]int{}, TurnMS: cliCapsTurnMS, MaxRunning: cliCapsMaxRunning, MaxPerAccount: cliCapsMaxPerAccount}
+	caps := CLICapsResult{Users: len(users), Turns: len(turns), RefusedCodes: map[string]int{}, SendFailedCode: map[string]int{}, FailedCodes: map[string]int{}, TurnMS: cliCapsTurnMS, MaxRunning: cliCapsMaxRunning, MaxPerAccount: cliCapsMaxPerAccount}
 	var sends, answers []Op
 	for _, o := range outcomes {
 		sends = append(sends, o.send)
@@ -419,6 +479,7 @@ func RunCLICaps(ctx context.Context, w *World, dataDir string) (ScenarioResult, 
 		case o.failed:
 			caps.Accepted++
 			caps.Failed++
+			caps.FailedCodes[o.reason]++
 			answers = append(answers, o.turn)
 		default:
 			caps.Accepted++

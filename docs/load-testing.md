@@ -112,7 +112,12 @@ result is marked as an error (the server's own marker, read from the conversatio
 never guessed from the text of a message, since a queued turn's "waiting for another turn to
 finish" notice is also an assistant message); and as `lost` when neither has happened after 3
 minutes. A `failed` turn fails the run with the code `turn_failed`, kept apart from the caps
-verdict, and a `lost` turn fails it too. A send the API refuses with a closed 4xx code is
+verdict, and a `lost` turn fails it too. Each failed turn is also counted under a closed reason in
+`failed_codes`, which the tool works out from the text of that tool result and never keeps:
+`database_busy` (the database's write lock was not free in time), `worker_refused` (any other
+refusal of the turn's start), `server_unreachable`, `no_answer`, `internal`, `usage_limit`,
+`login_required`, `tools_not_ready`, `cli_failed` (the CLI itself ended with an error) and `other`
+for a text none of these match; the codes add up to `failed`, or the run fails. A send the API refuses with a closed 4xx code is
 `refused`, with the code in `refused_codes`; any other send that is not accepted (a 5xx, a 4xx
 with no code, a network error) is `send_failed`, with its code in `send_failed_codes`, and fails
 the run with `send_failed`. After the run the gauge is checked: no gauge file at all, or a
@@ -133,6 +138,19 @@ least 20 users (`small` or larger), and `-clients` and `-duration` are refused.
 bin/load/taskto-load -bin bin/load/taskto -scenario cli_caps -disposable-host \
   -agent-entry agent/dist/index.js -profile small
 ```
+
+On 2 vCPU, with the tool on the same machine, this scenario is past what the host can do at once.
+A turn's start copies the user's readable spaces into the conversation's working folder and records
+each file in one write transaction (about 200 rows with `small`). In a diagnosed run these
+transactions held SQLite's one write lock for about half of the burst, since with the CPUs full each
+holds it many times longer than on an idle machine. The write that records the turn's session is
+tried up to three times, each waiting up to the five second busy wait, so a turn fails with
+`database_busy` only when it can't get the lock in any of them (SQLite's wait polls and is no queue,
+so the lock can be free in between and go to another writer). A send can still be refused, which is
+the expected answer to this overload: `busy_retry` when its own write waits more than five seconds
+for the lock, and `agent_not_ready` when the send's 20 seconds to admit a message run out, whether in
+the database or in the agent runtime. Both answer `503` with `Retry-After`, and either fails the run
+as `send_failed`. An `internal` here is a bug, not overload.
 
 **Webhook backlog** (acceptance test D1, events; off unless `-webhook-events N` is given):
 the run makes one Stripe integration in the workspace with the fake provider's test key and a
@@ -466,7 +484,7 @@ The file is JSON, `format` 1:
   closed codes only (the fake model's counts are summed, never listed per turn). `setup_failure` is a closed code (`fake_model`, `provider`, `users`,
   `probe_conversation`).
 - `scenarios[].cli_caps` (the CLI caps scenario only): `users`, `turns`, `accepted`, `refused` and
-  `refused_codes`, `send_failed` and `send_failed_codes`, `completed`, `failed`, `lost`, `turn_ms`, `peak_running` and `peak_per_account`
+  `refused_codes`, `send_failed` and `send_failed_codes`, `completed`, `failed` and `failed_codes`, `lost`, `turn_ms`, `peak_running` and `peak_per_account`
   as the fake CLIs saw them, and the caps they are held to (`max_running`, `max_per_account`). Its
   level has `send` (the request that starts a turn) and `turn` (from the request to its answer) in
   the same latency fields as above.
