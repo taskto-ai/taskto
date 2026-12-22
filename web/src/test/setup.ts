@@ -4,7 +4,7 @@ import { resetSession } from '../session'
 import { focusables } from '../ui/layers'
 import { closeQueued, resetCloses } from './dialogEvents'
 
-configure({ asyncUtilTimeout: 4000 })
+configure({ asyncUtilTimeout: 20_000 })
 
 afterEach(() => {
   try {

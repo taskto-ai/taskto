@@ -571,7 +571,7 @@ test('Sign out, asked about unsent records, Cancel: nothing ended, and a languag
   const portuguese = [...language.options].find((o) => o.textContent === 'Português (Brasil)')
   if (!portuguese) throw new Error('no Portuguese option')
   fireEvent.change(language, { target: { value: portuguese.value } })
-  await vi.waitFor(() => expect(saved).not.toBeNull())
+  await waitFor(() => expect(saved).not.toBeNull())
   const started = sameSession()
   fireEvent.click(screen.getByRole('button', { name: /^(Account|Conta): / }))
   fireEvent.click(screen.getByRole('menuitem', { name: 'Sair' }))

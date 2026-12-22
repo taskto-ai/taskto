@@ -454,17 +454,16 @@ for (const step of ['the logout', 'Back’s question'] as const) {
         newValue: localStorage.getItem('taskto:offline-last'),
       }),
     )
-    const slow = { timeout: 5000 }
-    await screen.findByLabelText('Password', {}, slow)
+    await screen.findByLabelText('Password')
     fail.cleanup = true
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'second@example.com' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'fake-password-123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    await screen.findByRole('button', { name: /^Account: Second/ }, slow)
+    await screen.findByRole('button', { name: /^Account: Second/ })
     expect(pendingOf()).toEqual(['1:s1'])
     fail.cleanup = false
     await act(async () => answer?.())
-    await waitFor(() => expect(pendingOf()).toEqual([]), { timeout: 5000 })
+    await waitFor(() => expect(pendingOf()).toEqual([]))
     expect(screen.getByRole('button', { name: /^Account: Second/ })).toBeTruthy()
     expect(localStorage.getItem('taskto:drafts-of')).toBe('2')
   })

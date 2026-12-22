@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { BrowserPage } from '../browser/BrowserPage'
@@ -11,8 +11,6 @@ import { beginSession } from '../session'
 import { DeskInSidebar as Desk } from '../test/deskSlot'
 import { fakeFetch, fakeStreams } from '../test/fakes'
 import { resetToasts } from '../ui/Toast'
-
-configure({ asyncUtilTimeout: 5000 })
 
 const disconnects = vi.hoisted(() => ({ count: 0 }))
 

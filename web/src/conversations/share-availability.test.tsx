@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { fakeFetch } from '../test/fakes'
 import { ShareDialog } from './ShareDialog'
@@ -25,7 +25,7 @@ for (const attached of [true, false]) {
       expect((select as HTMLSelectElement).disabled).toBe(true)
       expect((screen.getByRole('button', { name: 'Share' }) as HTMLButtonElement).disabled).toBe(true)
     } else {
-      await vi.waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(false))
+      await waitFor(() => expect((select as HTMLSelectElement).disabled).toBe(false))
     }
   })
 }

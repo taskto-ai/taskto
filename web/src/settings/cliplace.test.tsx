@@ -620,20 +620,16 @@ test.each([
     'That isn’t there any more: it may have been removed, or you may not have access to it. Go back and choose again.',
   ],
   ['cli_no_login', 'The sign-in ended on the server. Start it again.'],
-])(
-  'a sign-in that is waiting and then answered with 404 %s shows the matching message',
-  async (code, text) => {
-    fake({
-      'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { login: login() })),
-      'GET /api/me/cli-accounts/claude/login': { status: 404, body: { error: 'x', code } },
-    })
-    open()
-    const claude = await card('Claude Code')
-    expect(await within(claude).findByText(text, {}, { timeout: 6000 })).toBeTruthy()
-    expect(within(claude).queryByLabelText('Signing in to Claude Code')).toBeNull()
-  },
-  10_000,
-)
+])('a sign-in that is waiting and then answered with 404 %s shows the matching message', async (code, text) => {
+  fake({
+    'GET /api/me/cli-accounts': list(account('claude', 'Claude Code', { login: login() })),
+    'GET /api/me/cli-accounts/claude/login': { status: 404, body: { error: 'x', code } },
+  })
+  open()
+  const claude = await card('Claude Code')
+  expect(await within(claude).findByText(text)).toBeTruthy()
+  expect(within(claude).queryByLabelText('Signing in to Claude Code')).toBeNull()
+})
 
 test('an unused slot whose computer is chosen offers no check', async () => {
   fake({ 'GET /api/me/cli-accounts': list(account('claude', 'Claude Code')) })
@@ -855,11 +851,11 @@ test('a sign-in poll error from a computer is not left beside the server button 
   fireEvent.change(picker(claude, 'Claude Code'), { target: { value: '7' } })
   fireEvent.click(within(claude).getByRole('button', { name: 'Connect Claude Code' }))
   const text = 'Your computer is offline: open it and try again.'
-  expect(await within(claude).findByText(text, {}, { timeout: 6000 })).toBeTruthy()
+  expect(await within(claude).findByText(text)).toBeTruthy()
   view.rerender(<CliAccountsTab user={1} />)
   await settle()
   expect(within(claude).queryByText(text)).toBeNull()
-}, 10_000)
+})
 
 test('the place is locked from the moment a sign-in start is sent, so the computer shown is the one it started on', async () => {
   let release: () => void = () => {}

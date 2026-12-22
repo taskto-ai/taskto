@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Me } from '../api'
 import { rememberLogin } from '../offline/pendingSignOut'
@@ -10,8 +10,6 @@ import { DeskInSidebar as Desk, newTab } from '../test/deskSlot'
 import { type Call, fakeFetch } from '../test/fakes'
 import { resetToasts, Toaster } from '../ui/Toast'
 import { SAVE_DELAY_MS } from './useDesk'
-
-configure({ asyncUtilTimeout: 5000 })
 
 const guards = vi.hoisted(() => ({ ask: null as BeforeLeave | null }))
 

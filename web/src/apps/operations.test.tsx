@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import afterAdd from '../../../internal/apps/testdata/expenses.after-add.json'
 import surface from '../../../internal/apps/testdata/expenses.surface.json'
@@ -177,7 +177,7 @@ test("an answer after the person signed out and another signed in never writes t
   await expect(press(transport, { amount: '12.50', note: 'private' })).rejects.toBeTruthy()
   expect(sessionStorage.getItem('taskto:operations:7')).toContain('private')
   const held = press(transport, { amount: '3' }).catch(() => {})
-  await vi.waitFor(() => expect(answer).not.toBe(null))
+  await waitFor(() => expect(answer).not.toBe(null))
   forgetDrafts()
   expect(sessionStorage.getItem('taskto:operations:7')).toBeNull()
   claimDrafts(8)
@@ -199,7 +199,7 @@ test('an answer after the same person signed out and in again never writes the o
   })
   const transport = httpTransport(base, 1)
   const held = press(transport, { amount: '3' }).catch(() => {})
-  await vi.waitFor(() => expect(sessionStorage.getItem('taskto:operations:7')).not.toBeNull())
+  await waitFor(() => expect(sessionStorage.getItem('taskto:operations:7')).not.toBeNull())
   forgetDrafts()
   claimDrafts(7)
   sessionStorage.setItem('taskto:operations:7', JSON.stringify([['new', 'op-of-the-new-sign-in']]))

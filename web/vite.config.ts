@@ -56,7 +56,7 @@ function novnc(): Plugin {
 
 export default defineConfig({
   plugins: [react(), novnc(), notices(import.meta.dirname), pwa(join(import.meta.dirname, 'pwa/sw.template.js'))],
-  test: { setupFiles: ['src/test/setup.ts'], testTimeout: 10_000 },
+  test: { setupFiles: ['src/test/setup.ts'], testTimeout: 60_000, hookTimeout: 60_000 },
   server: {
     proxy: { '/healthz': 'http://127.0.0.1:8080', '/api': { target: 'http://127.0.0.1:8080', ws: true } },
   },

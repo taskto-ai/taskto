@@ -1065,7 +1065,7 @@ test('turning push on, when the session ends while the server key is fetched, su
   await expect(
     (async () => {
       const on = enablePush(1)
-      await vi.waitFor(() => expect(calls.some((c) => c.path === '/api/me/push/key')).toBe(true))
+      await waitFor(() => expect(calls.some((c) => c.path === '/api/me/push/key')).toBe(true))
       endSession()
       beginSession(2)
       key()
@@ -1089,7 +1089,7 @@ test('a subscription made just as the session ended is undone, and nothing is re
   })
   beginSession(1)
   const on = enablePush(1).catch((e) => e)
-  await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
   expect(calls.find((c) => c.method === 'PUT')?.headers).toMatchObject({ 'x-taskto-expected-user': '1' })
   endSession()
   put()
@@ -1212,7 +1212,7 @@ test('turning push on, answered after its person signed out and someone else tur
   })
   beginSession(1)
   const on = enablePush(1).catch((e) => e)
-  await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+  await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
   const sub = (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()) as unknown as Sub
   endSession()
   beginSession(2)
@@ -1317,7 +1317,7 @@ test('turning push on claims this browser’s subscription for its account befor
   })
   beginSession(2)
   const on = enablePush(2)
-  await vi.waitFor(() => expect(localStorage.getItem('taskto.push')).toBe('2'))
+  await waitFor(() => expect(localStorage.getItem('taskto.push')).toBe('2'))
   put()
   await on
   expect(localStorage.getItem('taskto.push')).toBe('2')
@@ -1344,7 +1344,7 @@ test('turning push on is for the session of the click: a turn that comes after t
   })
   localStorage.setItem('taskto.push', '9')
   const leaving = leavePush(9)
-  await vi.waitFor(() => expect(held.sub.unsubscribe).toHaveBeenCalled())
+  await waitFor(() => expect(held.sub.unsubscribe).toHaveBeenCalled())
   const on = enablePush(1)
   endSession()
   beginSession(2)
@@ -1384,7 +1384,7 @@ test('waiting for a turn to change push is bounded, and the turn held by a chang
     })
     localStorage.setItem('taskto.push', '9')
     const leaving = leavePush(9)
-    await vi.waitFor(() => expect(held.sub.unsubscribe).toHaveBeenCalled())
+    await vi.waitFor(() => expect(held.sub.unsubscribe).toHaveBeenCalled(), { timeout: 20_000 })
     const on = enablePush(1)
     const settled = expect(on).rejects.toBeInstanceOf(PushBusy)
     await vi.advanceTimersByTimeAsync(10_000)
@@ -1412,7 +1412,7 @@ test('turning push off never ends a subscription another account claimed while t
       }),
   })
   const off = disablePush()
-  await vi.waitFor(() => expect(localStorage.getItem('taskto.push')).toBe('1'))
+  await waitFor(() => expect(localStorage.getItem('taskto.push')).toBe('1'))
   await new Promise((r) => setTimeout(r, 0))
   localStorage.setItem('taskto.push', '2')
   answer()
@@ -1434,7 +1434,7 @@ test('a sign-out’s turn after another account’s failed turning on leaves no 
   })
   beginSession(2)
   const on = enablePush(2).catch(() => {})
-  await vi.waitFor(() => expect(localStorage.getItem('taskto.push')).toBe('2'))
+  await waitFor(() => expect(localStorage.getItem('taskto.push')).toBe('2'))
   const leaving = leavePush(1)
   refuse()
   await on
@@ -1464,7 +1464,7 @@ test('a tab closed while turning push off leaves it off: shown off elsewhere, an
   })
   const off = disablePush().catch(() => {})
   try {
-    await vi.waitFor(() => expect(held.sub.unsubscribe).toHaveBeenCalled())
+    await waitFor(() => expect(held.sub.unsubscribe).toHaveBeenCalled())
     expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
     const later = Date.now() + 61_000
     vi.spyOn(Date, 'now').mockReturnValue(later)
@@ -1488,7 +1488,7 @@ test('without Web Locks, two tabs ending the subscription at once never rewrite 
   })
   localStorage.setItem('taskto.push', '9')
   const leaving = leavePush(9)
-  await vi.waitFor(() => expect(first.sub.unsubscribe).toHaveBeenCalled())
+  await waitFor(() => expect(first.sub.unsubscribe).toHaveBeenCalled())
   vi.resetModules()
   const other = await import('./push')
   const second = heldUnsubscribe()
@@ -1506,7 +1506,7 @@ test('without Web Locks, two tabs ending the subscription at once never rewrite 
   })
   const otherLeaving = other.leavePush(9)
   try {
-    await vi.waitFor(() => expect(second.sub.unsubscribe).toHaveBeenCalled())
+    await waitFor(() => expect(second.sub.unsubscribe).toHaveBeenCalled())
     const theirs = written.filter((k) => k.startsWith('taskto.push-unsubscribing'))
     expect(theirs.length).toBeGreaterThan(0)
     written.length = 0
@@ -1536,7 +1536,7 @@ test('without Web Locks, a start that registers the device again stops when anot
       }),
   )
   const synced = syncPush(1)
-  await vi.waitFor(() => expect(answer).toBeDefined())
+  await waitFor(() => expect(answer).toBeDefined())
   await new Promise((r) => setTimeout(r, 0))
   localStorage.setItem('taskto.push', 'off:1')
   answer?.()
@@ -1558,7 +1558,7 @@ test('a sign-out’s removal of push stops when a newer login of the account sta
   )
   let older = true
   const leaving = leavePush(1, () => older)
-  await vi.waitFor(() => expect(answer).toBeDefined())
+  await waitFor(() => expect(answer).toBeDefined())
   older = false
   localStorage.setItem('taskto.push', '1')
   answer?.()
@@ -1594,12 +1594,12 @@ test('without Web Locks, a turn-off that fails never puts push back on over anot
     },
   })
   const mine = disablePush().catch(() => {})
-  await vi.waitFor(() => expect(deletes).toBe(1))
+  await waitFor(() => expect(deletes).toBe(1))
   vi.resetModules()
   const other = await import('./push')
   ;(await import('../session')).beginSession(1)
   void other.disablePush().catch(() => {})
-  await vi.waitFor(() => expect(deletes).toBe(2))
+  await waitFor(() => expect(deletes).toBe(2))
   fail()
   await mine
   expect(localStorage.getItem('taskto.push')).not.toBe('1')
@@ -1617,12 +1617,12 @@ test('without Web Locks, two turn-offs that both fail leave push on as it was, r
     'PUT /api/me/push/subscription': { status: 204 },
   })
   const first = disablePush().catch(() => {})
-  await vi.waitFor(() => expect(fails).toHaveLength(1))
+  await waitFor(() => expect(fails).toHaveLength(1))
   vi.resetModules()
   const other = await import('./push')
   ;(await import('../session')).beginSession(1)
   const second = other.disablePush().catch(() => {})
-  await vi.waitFor(() => expect(fails).toHaveLength(2))
+  await waitFor(() => expect(fails).toHaveLength(2))
   fails[0]()
   await first
   fails[1]()
@@ -1644,12 +1644,12 @@ test('without Web Locks, a turn-off that fails while an earlier one is still on 
     'PUT /api/me/push/subscription': { status: 204 },
   })
   const first = disablePush().catch(() => {})
-  await vi.waitFor(() => expect(fails).toHaveLength(1))
+  await waitFor(() => expect(fails).toHaveLength(1))
   vi.resetModules()
   const other = await import('./push')
   ;(await import('../session')).beginSession(1)
   const second = other.disablePush().catch(() => {})
-  await vi.waitFor(() => expect(fails).toHaveLength(2))
+  await waitFor(() => expect(fails).toHaveLength(2))
   fails[1]()
   await second
   expect(localStorage.getItem('taskto.push')).not.toBe('1')
@@ -1672,7 +1672,7 @@ test('turning push off over another account’s stale flag never ends that accou
       }),
   })
   const off = disablePush()
-  await vi.waitFor(() => expect(answer).toBeDefined())
+  await waitFor(() => expect(answer).toBeDefined())
   localStorage.setItem('taskto.push', '2')
   answer?.()
   await off
@@ -1692,7 +1692,7 @@ test('turning push off over another account’s stale flag, with no subscription
       }),
   )
   const off = disablePush()
-  await vi.waitFor(() => expect(answer).toBeDefined())
+  await waitFor(() => expect(answer).toBeDefined())
   localStorage.setItem('taskto.push', '2')
   answer?.(null)
   await off

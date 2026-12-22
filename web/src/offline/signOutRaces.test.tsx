@@ -1888,7 +1888,7 @@ test('a deletion the browser keeps blocked gives the account’s lock up after i
   const lost = OfflineStore.open(7)
   const outcome = vi.fn()
   lost.catch(outcome)
-  await vi.waitFor(() => expect(timers.cleanups).toHaveLength(1))
+  await waitFor(() => expect(timers.cleanups).toHaveLength(1))
   expect(outcome).not.toHaveBeenCalled()
   const other = OfflineStore.open(7)
   for (const over of timers.cleanups.splice(0)) over()

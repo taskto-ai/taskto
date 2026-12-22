@@ -695,13 +695,13 @@ test('two taps on a preview in quick succession each go on from the rows the oth
   const preview = httpTransport(base, 'draft')
   const tap = (name: string) => ({ name, surfaceId: 'app-1', sourceComponentId: 'b', timestamp: 't', context: {} })
   const load = preview.load()
-  await vi.waitFor(() => expect(sent).toHaveLength(1))
+  await waitFor(() => expect(sent).toHaveLength(1))
   answers[0]([{ id: 1, revision: 1, data: {} }])
   await load
 
   const first = preview.act(tap('one'))
   const second = preview.act(tap('two'))
-  await vi.waitFor(() => expect(sent).toHaveLength(2))
+  await waitFor(() => expect(sent).toHaveLength(2))
   await new Promise((r) => setTimeout(r, 20))
   expect(sent).toHaveLength(2)
   const afterOne = [
@@ -710,17 +710,17 @@ test('two taps on a preview in quick succession each go on from the rows the oth
   ]
   answers[1](afterOne)
   await first
-  await vi.waitFor(() => expect(sent).toHaveLength(3))
+  await waitFor(() => expect(sent).toHaveLength(3))
   expect(sent[2]).toMatchObject({ rows: afterOne, action: { name: 'two' } })
   answers[2]([...afterOne, { id: 3, revision: 1, data: { by: 'two' } }])
   await second
 
   const failing = preview.act(tap('three'))
-  await vi.waitFor(() => expect(sent).toHaveLength(4))
+  await waitFor(() => expect(sent).toHaveLength(4))
   const fine = preview.act(tap('four'))
   answers[3]('fail')
   await expect(failing).rejects.toBeTruthy()
-  await vi.waitFor(() => expect(sent).toHaveLength(5))
+  await waitFor(() => expect(sent).toHaveLength(5))
   expect(sent[4]).toMatchObject({
     rows: [...afterOne, { id: 3, revision: 1, data: { by: 'two' } }],
     action: { name: 'four' },

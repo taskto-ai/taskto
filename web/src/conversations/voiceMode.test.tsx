@@ -228,7 +228,7 @@ test('plays the exact submitted reply and reopens the microphone after completio
   await record()
   fireEvent.click(await screen.findByRole('button', { name: 'Add more' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
-  await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'), { timeout: 2500 })
+  await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'))
   expect(calls.filter((c) => c.path.endsWith('/messages'))).toHaveLength(1)
   await act(async () => complete('completed'))
   fireEvent.click(await screen.findByRole('button', { name: 'Finish recording' }))
@@ -471,7 +471,7 @@ test('each state offers its own actions, each with its own name', async () => {
   await waitFor(() => expect(calls.some((c) => c.path.endsWith('/reply'))).toBe(true))
   expect(names()).toEqual(['Stop waiting'])
   ready = true
-  await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'), { timeout: 2500 })
+  await waitFor(() => expect(player.play).toHaveBeenCalledWith('17.2'))
   expect(names()).toEqual(['Stop playback'])
   expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Stop playback' }))
