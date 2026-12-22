@@ -263,23 +263,27 @@ func (s *Service) listEffects(ctx context.Context, sp access.Space, a Actor, app
 		return EffectList{}, err
 	}
 	defer rows.Close()
-	canRead := s.readability(ctx, a.UserID)
+	var listed []effectRow
 	for rows.Next() {
 		e, err := scanEffect(rows)
 		if err != nil {
 			return EffectList{}, err
 		}
-		view, err := s.view(e, a, canRead, live)
-		if err != nil {
-			return EffectList{}, err
-		}
-		out.Effects = append(out.Effects, view)
+		listed = append(listed, e)
 	}
 	if err := rows.Err(); err != nil {
 		return EffectList{}, err
 	}
 	if err := rows.Close(); err != nil {
 		return EffectList{}, err
+	}
+	canRead := s.readability(ctx, a.UserID)
+	for _, e := range listed {
+		view, err := s.view(e, a, canRead, live)
+		if err != nil {
+			return EffectList{}, err
+		}
+		out.Effects = append(out.Effects, view)
 	}
 	for i := range out.Effects {
 		if err := s.effectConversation(ctx, a, &out.Effects[i]); err != nil {
@@ -308,7 +312,7 @@ func (s *Service) retryEffect(ctx context.Context, sp access.Space, a Actor, app
 	}
 	var e effectRow
 	err = s.write(ctx, func(tx *sql.Tx) error {
-		acc, err := s.recheckApp(ctx, a, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, tx, a, sp.ID, appID)
 		if err != nil {
 			return err
 		}
@@ -546,7 +550,11 @@ func (s *Service) effectTargets(ctx context.Context, a Actor, appSpace int64, de
 	return out, nil
 }
 
-func (s *Service) checkEffectTargets(ctx context.Context, workspaceID int64, a Actor, def Definition) error {
+func (s *Service) checkTargets(ctx context.Context, workspaceID int64, a Actor, def Definition) error {
+	return s.read(ctx, func(tx *sql.Tx) error { return s.checkEffectTargets(ctx, tx, workspaceID, a, def) })
+}
+
+func (s *Service) checkEffectTargets(ctx context.Context, tx *sql.Tx, workspaceID int64, a Actor, def Definition) error {
 	type target struct {
 		space, board int64
 		write        bool
@@ -563,7 +571,7 @@ func (s *Service) checkEffectTargets(ctx context.Context, workspaceID int64, a A
 				continue
 			}
 			seen = append(seen, t)
-			if err := s.targetOfDefinition(ctx, workspaceID, a, t.space, t.board, t.write); err != nil {
+			if err := s.targetOfDefinition(ctx, tx, workspaceID, a, t.space, t.board, t.write); err != nil {
 				return err
 			}
 		}
@@ -571,10 +579,10 @@ func (s *Service) checkEffectTargets(ctx context.Context, workspaceID int64, a A
 	return nil
 }
 
-func (s *Service) targetOfDefinition(ctx context.Context, workspaceID int64, a Actor, spaceID, boardID int64, write bool) error {
+func (s *Service) targetOfDefinition(ctx context.Context, tx *sql.Tx, workspaceID int64, a Actor, spaceID, boardID int64, write bool) error {
 	refused := invalidAs(apierr.CodeAppEffectTarget, apierr.Params{"space_id": spaceID},
 		"an effect targets space %d, which you can't %s: choose a space and board you can", spaceID, map[bool]string{true: "write", false: "read"}[write])
-	sp, err := s.access.Check(ctx, a.UserID, spaceID)
+	sp, err := s.access.On(tx).Check(ctx, a.UserID, spaceID)
 	if errors.Is(err, access.ErrNotFound) {
 		return refused
 	}
@@ -587,7 +595,7 @@ func (s *Service) targetOfDefinition(ctx context.Context, workspaceID int64, a A
 	if boardID == 0 || s.platform.Boards == nil {
 		return nil
 	}
-	all, err := s.platform.Boards.ListBoards(ctx, boards.Actor(a), spaceID)
+	all, err := s.platform.Boards.ListBoardsTx(ctx, tx, boards.Actor(a), spaceID)
 	if err != nil {
 		return err
 	}

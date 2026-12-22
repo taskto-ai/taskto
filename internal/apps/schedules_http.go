@@ -27,6 +27,11 @@ type AppSchedules struct {
 	Schedules []AppSchedule `json:"schedules" apitypes:"nonnull"`
 }
 
+type scheduleRunner struct {
+	index  int
+	runner int64
+}
+
 func (s *Service) listSchedules(ctx context.Context, sp access.Space, a Actor, appID int64) (AppSchedules, error) {
 	if err := may(sp, access.Read); err != nil {
 		return AppSchedules{}, err
@@ -54,6 +59,7 @@ func (s *Service) listSchedules(ctx context.Context, sp access.Space, a Actor, a
 		return AppSchedules{}, err
 	}
 	defer rows.Close()
+	var running []scheduleRunner
 	for rows.Next() {
 		var name, runnerName string
 		var runner sql.NullInt64
@@ -75,17 +81,22 @@ func (s *Service) listSchedules(ctx context.Context, sp access.Space, a Actor, a
 		if reviews(acc) {
 			view.Runner = author(runner, runnerName, false, sql.NullString{})
 		}
-		if !paused.Valid && runner.Valid && s.sched != nil {
-			next, err := s.nextScheduledRun(ctx, sp.ID, appID, name, runner.Int64)
-			if err != nil {
-				return AppSchedules{}, err
-			}
-			view.NextRunAt = next
-		}
 		out.Schedules = append(out.Schedules, view)
+		if !paused.Valid && runner.Valid && s.sched != nil {
+			running = append(running, scheduleRunner{index: len(out.Schedules) - 1, runner: runner.Int64})
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return AppSchedules{}, err
+	}
+	if err := rows.Close(); err != nil {
+		return AppSchedules{}, err
+	}
+	for _, r := range running {
+		view := &out.Schedules[r.index]
+		if view.NextRunAt, err = s.nextScheduledRun(ctx, sp.ID, appID, view.Name, r.runner); err != nil {
+			return AppSchedules{}, err
+		}
 	}
 	now, err := s.appAccess(ctx, a, sp.ID, appID)
 	if err != nil {
@@ -116,7 +127,7 @@ func (s *Service) nextScheduledRun(ctx context.Context, spaceID, appID int64, na
 
 func (s *Service) setSchedulePaused(ctx context.Context, sp access.Space, a Actor, appID int64, name string, paused bool) (AppSchedule, error) {
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		acc, err := s.recheckApp(ctx, a, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, tx, a, sp.ID, appID)
 		if err != nil {
 			return err
 		}

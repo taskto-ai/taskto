@@ -227,11 +227,11 @@ func findApproval(rows []approvalRow, slot, hash string) (approvalRow, bool) {
 	return latest, found
 }
 
-func (s *Service) checkApprovals(ctx context.Context, q queryer, appID int64, def Definition) error {
+func (s *Service) checkApprovals(ctx context.Context, tx *sql.Tx, appID int64, def Definition) error {
 	if len(def.Integrations) == 0 {
 		return nil
 	}
-	rows, err := approvalsOf(ctx, q, appID)
+	rows, err := approvalsOf(ctx, tx, appID)
 	if err != nil {
 		return err
 	}
@@ -240,14 +240,14 @@ func (s *Service) checkApprovals(ctx context.Context, q queryer, appID int64, de
 		if !ok || r.status != ApprovalApproved || !r.usable {
 			return unapproved(slot)
 		}
-		if err := s.checkReplyChannel(ctx, def, slot, r); err != nil {
+		if err := s.checkReplyChannel(ctx, tx, def, slot, r); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Service) checkReplyChannel(ctx context.Context, def Definition, slot string, r approvalRow) error {
+func (s *Service) checkReplyChannel(ctx context.Context, tx *sql.Tx, def Definition, slot string, r approvalRow) error {
 	if len(def.contract(slot).Messages) == 0 {
 		return nil
 	}
@@ -257,7 +257,7 @@ func (s *Service) checkReplyChannel(ctx context.Context, def Definition, slot st
 	if !ok || !r.integrationID.Valid {
 		return refused
 	}
-	channels, err := lister.ReplyChannels(ctx, r.workspaceID, r.integrationID.Int64, r.spaceID)
+	channels, err := lister.ReplyChannels(ctx, tx, r.workspaceID, r.integrationID.Int64, r.spaceID)
 	if err != nil {
 		return err
 	}
@@ -382,7 +382,7 @@ func (s *Service) requestApproval(ctx context.Context, sp access.Space, a Actor,
 	}
 	var out IntegrationApproval
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		acc, err := s.recheckApp(ctx, a, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, tx, a, sp.ID, appID)
 		if err != nil {
 			return err
 		}

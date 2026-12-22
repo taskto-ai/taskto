@@ -211,8 +211,8 @@ func loadAttachment(ctx context.Context, q queryer, appID int64, id string) (upl
 	return u, err
 }
 
-func (s *Service) uploader(ctx context.Context, a Actor, spaceID, appID int64) error {
-	acc, err := s.recheckApp(ctx, a, spaceID, appID)
+func (s *Service) uploader(ctx context.Context, tx *sql.Tx, a Actor, spaceID, appID int64) error {
+	acc, err := s.recheckApp(ctx, tx, a, spaceID, appID)
 	if err != nil {
 		return err
 	}
@@ -258,7 +258,7 @@ func (s *Service) createUpload(ctx context.Context, sp access.Space, a Actor, ap
 	var held *quota.Reservation
 	defer func() { held.Release() }()
 	err = s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.uploader(ctx, a, sp.ID, appID); err != nil {
+		if err := s.uploader(ctx, tx, a, sp.ID, appID); err != nil {
 			return err
 		}
 		ap, err := launchable(ctx, tx, sp.ID, appID)
@@ -316,7 +316,7 @@ func (s *Service) uploadState(ctx context.Context, sp access.Space, a Actor, app
 	}
 	var out Attachment
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.uploader(ctx, a, sp.ID, appID); err != nil {
+		if err := s.uploader(ctx, tx, a, sp.ID, appID); err != nil {
 			return err
 		}
 		u, err := ownUpload(ctx, tx, a, appID, id)
@@ -357,7 +357,7 @@ func (s *Service) putChunk(ctx context.Context, sp access.Space, a Actor, appID 
 	}
 	var out Attachment
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.uploader(ctx, a, sp.ID, appID); err != nil {
+		if err := s.uploader(ctx, tx, a, sp.ID, appID); err != nil {
 			return err
 		}
 		if _, err := launchable(ctx, tx, sp.ID, appID); err != nil {
@@ -422,7 +422,7 @@ func (s *Service) finalizeUpload(ctx context.Context, sp access.Space, a Actor, 
 	var u upload
 	var signature bool
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.uploader(ctx, a, sp.ID, appID); err != nil {
+		if err := s.uploader(ctx, tx, a, sp.ID, appID); err != nil {
 			return err
 		}
 		ap, err := launchable(ctx, tx, sp.ID, appID)
@@ -498,7 +498,7 @@ func (s *Service) finalizeUpload(ctx context.Context, sp access.Space, a Actor, 
 	var held *quota.Reservation
 	defer func() { held.Release() }()
 	err = s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.uploader(ctx, a, sp.ID, appID); err != nil {
+		if err := s.uploader(ctx, tx, a, sp.ID, appID); err != nil {
 			return err
 		}
 		var declared int64
@@ -600,7 +600,7 @@ func (s *Service) abandonUpload(ctx context.Context, sp access.Space, a Actor, a
 	defer s.lock(id)()
 	var u upload
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if err := s.uploader(ctx, a, sp.ID, appID); err != nil {
+		if err := s.uploader(ctx, tx, a, sp.ID, appID); err != nil {
 			return err
 		}
 		var err error
@@ -763,7 +763,7 @@ func (s *Service) mayOpenRowFile(ctx context.Context, sp access.Space, a Actor, 
 		}
 		return nil
 	}
-	ok, err := s.restorableBy(ctx, sp, a, appID, creator)
+	ok, err := s.restorable(ctx, sp, a, appID, creator)
 	if err != nil {
 		return err
 	}

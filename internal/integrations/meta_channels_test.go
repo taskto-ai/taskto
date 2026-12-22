@@ -156,7 +156,7 @@ func (r *replyRig) setTokens(access, instagram string) {
 
 func (r *replyRig) channels() []string {
 	r.t.Helper()
-	channels, err := r.svc.ReplyChannels(context.Background(), r.ws, r.in.ID, r.space)
+	channels, err := replyChannels(r.t, r.svc, r.ws, r.in.ID, r.space)
 	if err != nil {
 		r.t.Fatal(err)
 	}

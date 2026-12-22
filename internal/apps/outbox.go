@@ -695,7 +695,20 @@ func (s *Service) authorizeAppOn(ctx context.Context, q queryer, ac *access.Chec
 }
 
 func (s *Service) target(ctx context.Context, userID, spaceID int64, write bool) (access.Space, error) {
-	sp, err := s.access.Check(ctx, userID, spaceID)
+	return targetBy(ctx, s.access, userID, spaceID, write)
+}
+
+func (s *Service) stillAllowed(ctx context.Context, tx *sql.Tx, e effectRow, spaceID int64) error {
+	in := s.access.On(tx)
+	if err := s.authorizeAppOn(ctx, tx, in, e, 0); err != nil {
+		return err
+	}
+	_, err := targetBy(ctx, in, e.userID, spaceID, true)
+	return err
+}
+
+func targetBy(ctx context.Context, checker *access.Checker, userID, spaceID int64, write bool) (access.Space, error) {
+	sp, err := checker.Check(ctx, userID, spaceID)
 	if errors.Is(err, access.ErrDisabled) {
 		return access.Space{}, err
 	}
@@ -751,12 +764,8 @@ func (s *Service) createCard(ctx context.Context, e effectRow) (map[string]any, 
 	}
 	card, err := b.CreateCard(ctx, boards.Actor(e.actor()), p.SpaceID, p.BoardID, boards.NewCard{
 		Title: p.Title, Body: p.Body, Column: boards.Column(p.Column), Docs: p.Docs, Origin: cardOrigin(e.id),
-		Check: func(*sql.Tx) error {
-			if err := s.authorizeApp(ctx, e); err != nil {
-				return err
-			}
-			_, err := s.target(ctx, e.userID, p.SpaceID, true)
-			return err
+		Check: func(tx *sql.Tx) error {
+			return s.stillAllowed(ctx, tx, e, p.SpaceID)
 		},
 		Created: func(tx *sql.Tx, cardID int64) error {
 			if e.name == "" {
@@ -821,10 +830,7 @@ func (s *Service) updateCard(ctx context.Context, e effectRow) (map[string]any, 
 	column := boards.Column(e.payload.Column)
 	result := map[string]any{"workspace_id": sp.WorkspaceID, "space_id": ref.spaceID, "board_id": ref.boardID, "card_id": ref.cardID, "column": e.payload.Column}
 	_, _, err = b.MoveCardIf(ctx, boards.Actor(e.actor()), ref.spaceID, ref.boardID, ref.cardID, column, func(tx *sql.Tx, c boards.Card) (bool, error) {
-		if err := s.authorizeApp(ctx, e); err != nil {
-			return false, err
-		}
-		if _, err := s.target(ctx, e.userID, ref.spaceID, true); err != nil {
+		if err := s.stillAllowed(ctx, tx, e, ref.spaceID); err != nil {
 			return false, err
 		}
 		if c.Column == boards.Archived {

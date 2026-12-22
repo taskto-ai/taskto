@@ -309,7 +309,7 @@ func TestAComputersAdmissionCapsAllowEverythingByThePolicy(t *testing.T) {
 		t.Fatal("the token is not readable")
 	}
 	admission := func() string {
-		a, err := c.svc.admitNodeCall(context.Background(), c.db, claims, c.svc.clock().UnixMilli())
+		a, err := c.svc.admitNodeRead(context.Background(), claims, c.svc.clock().UnixMilli())
 		if err != nil {
 			t.Fatal(err)
 		}

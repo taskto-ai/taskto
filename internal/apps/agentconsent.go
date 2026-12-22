@@ -39,7 +39,7 @@ func plainName(s string, max int) bool {
 		!strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) })
 }
 
-func (s *Service) checkConsentModel(ctx context.Context, sp access.Space, user int64, b agentConsentBody, refused *agentpolicy.Reason) error {
+func (s *Service) checkConsentModel(ctx context.Context, tx *sql.Tx, sp access.Space, user int64, b agentConsentBody, refused *agentpolicy.Reason) error {
 	if !plainName(b.Provider, maxConsentProvider) || !plainName(b.ModelID, maxConsentModel) {
 		return invalidf("provider and model_id are each up to %d and %d characters, with no spaces", maxConsentProvider, maxConsentModel)
 	}
@@ -47,7 +47,7 @@ func (s *Service) checkConsentModel(ctx context.Context, sp access.Space, user i
 		return invalidAs(apierr.CodeAppAgentModelCLI, nil,
 			"an app's agent turns run with nobody to answer a prompt, and a subscription login is for one person's own use: choose a model of a provider account")
 	}
-	err := agentpolicy.ProbeUsableModel(ctx, s.agentPolicy, user, sp.WorkspaceID, b.Provider, b.ModelID)
+	err := agentpolicy.ProbeUsableModel(ctx, agentpolicy.On(s.agentPolicy, tx), user, sp.WorkspaceID, b.Provider, b.ModelID)
 	if errors.Is(err, agentpolicy.ErrModelUnusable) {
 		return invalidAs(apierr.CodeModelUnknown, nil, "that model isn't available to you")
 	}
@@ -87,13 +87,13 @@ func (s *Service) grantAgentConsent(ctx context.Context, sp access.Space, a Acto
 	var out AppAgentConsent
 	var refused agentpolicy.Reason
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		if _, err := s.appAccess(ctx, a, sp.ID, appID); err != nil {
+		if _, err := s.appAccessTx(ctx, tx, a, sp.ID, appID); err != nil {
 			return err
 		}
-		if err := s.recheck(ctx, a, sp.ID); err != nil {
+		if err := s.recheck(ctx, tx, a, sp.ID); err != nil {
 			return err
 		}
-		if err := s.checkConsentModel(ctx, sp, a.UserID, b, &refused); err != nil {
+		if err := s.checkConsentModel(ctx, tx, sp, a.UserID, b, &refused); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `
@@ -121,7 +121,7 @@ func (s *Service) revokeAgentConsent(ctx context.Context, sp access.Space, a Act
 		if err := may(sp, access.Read); err != nil {
 			return err
 		}
-		if _, err := s.appAccess(ctx, a, sp.ID, appID); err != nil {
+		if _, err := s.appAccessTx(ctx, tx, a, sp.ID, appID); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM app_agent_consents WHERE app_id = ? AND user_id = ?`, appID, a.UserID)

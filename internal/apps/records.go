@@ -139,17 +139,17 @@ func (s *Service) recordHistory(ctx context.Context, sp access.Space, a Actor, a
 		FROM ` + recordstore.AppHistoryFrom + ` LEFT JOIN users u ON u.id = h.actor LEFT JOIN publications p ON p.id = h.publication
 		WHERE h.record_id = ? AND c.app_id = ?
 		ORDER BY h.version DESC LIMIT ?`
+	out := History{Record: rec, History: []Version{}}
+	if rec.DeletedAt != nil {
+		if out.Restorable, err = s.restorable(ctx, sp, a, appID, creator); err != nil {
+			return History{}, err
+		}
+	}
 	rows, err := s.db.QueryContext(ctx, versions, id, appID, MaxHistory+1)
 	if err != nil {
 		return History{}, err
 	}
 	defer rows.Close()
-	out := History{Record: rec, History: []Version{}}
-	if rec.DeletedAt != nil {
-		if out.Restorable, err = s.restorableBy(ctx, sp, a, appID, creator); err != nil {
-			return History{}, err
-		}
-	}
 	for rows.Next() {
 		var ver Version
 		var data, name, publicationTitle string
@@ -238,9 +238,17 @@ func refusedRestore(err error) bool {
 		errors.Is(err, ErrOffline) || errors.Is(err, ErrNotPublished)
 }
 
-func (s *Service) restorableBy(ctx context.Context, sp access.Space, a Actor, appID int64, creator sql.NullInt64) (bool, error) {
+func (s *Service) restorable(ctx context.Context, sp access.Space, a Actor, appID int64, creator sql.NullInt64) (ok bool, err error) {
+	err = s.read(ctx, func(tx *sql.Tx) error {
+		ok, err = s.restorableBy(ctx, tx, sp, a, appID, creator)
+		return err
+	})
+	return ok, err
+}
+
+func (s *Service) restorableBy(ctx context.Context, tx *sql.Tx, sp access.Space, a Actor, appID int64, creator sql.NullInt64) (bool, error) {
 	var modify recordaccess.Decision
-	acc, err := s.recheckApp(ctx, a, sp.ID, appID)
+	acc, err := s.recheckApp(ctx, tx, a, sp.ID, appID)
 	if err == nil {
 		modify, err = restoreScope(acc, a.UserID)
 	}
@@ -248,7 +256,7 @@ func (s *Service) restorableBy(ctx context.Context, sp access.Space, a Actor, ap
 		err = ErrNotFound
 	}
 	if err == nil {
-		_, err = restorePublished(ctx, s.db, sp.ID, appID)
+		_, err = restorePublished(ctx, tx, sp.ID, appID)
 	}
 	if refusedRestore(err) {
 		return false, nil
@@ -265,7 +273,7 @@ func (s *Service) restoreRecord(ctx context.Context, sp access.Space, a Actor, a
 	}
 	var restored Record
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		acc, err := s.recheckApp(ctx, a, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, tx, a, sp.ID, appID)
 		if err != nil {
 			return err
 		}

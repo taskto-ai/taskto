@@ -260,10 +260,10 @@ func (s *Service) admitAgentTurn(ctx context.Context, e effectRow) (agentAdmissi
 			adm.state, adm.createdAt = prior.state, prior.createdAt
 			return nil
 		}
-		if err := s.authorizeAppOn(ctx, tx, s.access, e, 0); err != nil {
+		if err := s.authorizeAppOn(ctx, tx, s.access.On(tx), e, 0); err != nil {
 			return err
 		}
-		if reason, err := s.admitAgentSpace(ctx, adm.workspace, adm.space); err != nil {
+		if reason, err := s.admitAgentSpace(ctx, tx, adm.workspace, adm.space); err != nil {
 			adm.refused = reason
 			return err
 		}
@@ -275,7 +275,7 @@ func (s *Service) admitAgentTurn(ctx context.Context, e effectRow) (agentAdmissi
 			found && (prior.provider != consent.Provider || prior.model != consent.ModelID) {
 			return refuse(apierr.CodeAppAgentNoConsent)
 		}
-		switch err := agentpolicy.ProbeUsableModel(ctx, s.agentPolicy, e.userID, adm.workspace, consent.Provider, consent.ModelID); {
+		switch err := agentpolicy.ProbeUsableModel(ctx, agentpolicy.On(s.agentPolicy, tx), e.userID, adm.workspace, consent.Provider, consent.ModelID); {
 		case errors.Is(err, agentpolicy.ErrModelUnusable):
 			return refuse(apierr.CodeAppAgentNoConsent)
 		case err != nil:
@@ -350,11 +350,11 @@ func agentResult(a agentAdmission, e effectRow) map[string]any {
 	return r
 }
 
-func (s *Service) admitAgentSpace(ctx context.Context, workspace, space int64) (agentpolicy.Reason, error) {
+func (s *Service) admitAgentSpace(ctx context.Context, tx *sql.Tx, workspace, space int64) (agentpolicy.Reason, error) {
 	if s.agentPolicy == nil {
 		return "", fmt.Errorf("reading the agent policy: %w", agentpolicy.ErrNoPolicy)
 	}
-	d, err := s.agentPolicy.Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindSpaceAccess, Space: space})
+	d, err := agentpolicy.On(s.agentPolicy, tx).Admit(ctx, agentpolicy.Request{Workspace: workspace, Kind: agentpolicy.KindSpaceAccess, Space: space})
 	if err != nil {
 		return "", fmt.Errorf("reading the agent policy: %w", err)
 	}
@@ -391,7 +391,7 @@ func (s *Service) writeAgentReply(ctx context.Context, e effectRow, a agentAdmis
 		if err := s.authorizeAppOn(ctx, tx, s.access.On(tx), e, a.space); err != nil {
 			return err
 		}
-		reason, err := s.admitAgentSpace(ctx, a.workspace, a.space)
+		reason, err := s.admitAgentSpace(ctx, tx, a.workspace, a.space)
 		if err != nil {
 			refused = reason
 			return err

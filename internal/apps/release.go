@@ -283,7 +283,7 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 	req.Note = strings.TrimSpace(req.Note)
 	var published App
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		acc, err := s.recheckApp(ctx, a, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, tx, a, sp.ID, appID)
 		if err != nil {
 			return err
 		}
@@ -297,7 +297,7 @@ func (s *Service) publishApp(ctx context.Context, sp access.Space, a Actor, appI
 		if unset := cur.draftDef.unsetTargets(); len(unset) > 0 {
 			return unsetError(unset)
 		}
-		if err := s.checkEffectTargets(ctx, sp.WorkspaceID, a, cur.draftDef); err != nil {
+		if err := s.checkEffectTargets(ctx, tx, sp.WorkspaceID, a, cur.draftDef); err != nil {
 			return err
 		}
 		if cur.Version != req.Version {
@@ -390,7 +390,7 @@ func (s *Service) rollbackApp(ctx context.Context, sp access.Space, a Actor, app
 	}
 	var rolled App
 	err := s.write(ctx, func(tx *sql.Tx) error {
-		acc, err := s.recheckApp(ctx, a, sp.ID, appID)
+		acc, err := s.recheckApp(ctx, tx, a, sp.ID, appID)
 		if err != nil {
 			return err
 		}
@@ -411,7 +411,7 @@ func (s *Service) rollbackApp(ctx context.Context, sp access.Space, a Actor, app
 		if cur.Live != nil && cur.Live.Number == target.Number {
 			return ErrReleaseLive
 		}
-		if err := s.checkEffectTargets(ctx, sp.WorkspaceID, a, *target.Definition); err != nil {
+		if err := s.checkEffectTargets(ctx, tx, sp.WorkspaceID, a, *target.Definition); err != nil {
 			return err
 		}
 		if err := s.checkApprovals(ctx, tx, appID, *target.Definition); err != nil {

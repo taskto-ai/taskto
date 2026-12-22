@@ -9,7 +9,11 @@ import (
 )
 
 func (s *Service) space(ctx context.Context, a Actor, spaceID int64) (access.Space, error) {
-	sp, err := s.access.Check(ctx, a.UserID, spaceID)
+	return spaceBy(ctx, s.access, a, spaceID)
+}
+
+func spaceBy(ctx context.Context, checker *access.Checker, a Actor, spaceID int64) (access.Space, error) {
+	sp, err := checker.Check(ctx, a.UserID, spaceID)
 	if errors.Is(err, access.ErrNotFound) {
 		return access.Space{}, ErrNotFound
 	}
@@ -22,6 +26,14 @@ func (s *Service) ListBoards(ctx context.Context, a Actor, spaceID int64) ([]Boa
 		return nil, err
 	}
 	return s.listBoards(ctx, sp, false)
+}
+
+func (s *Service) ListBoardsTx(ctx context.Context, tx *sql.Tx, a Actor, spaceID int64) ([]Board, error) {
+	sp, err := spaceBy(ctx, s.access.On(tx), a, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	return listBoardsIn(ctx, tx, sp, false)
 }
 
 func (s *Service) ListAllBoards(ctx context.Context, a Actor, spaceID int64) ([]Board, error) {

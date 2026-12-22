@@ -30,6 +30,7 @@ type querier interface {
 
 type Service struct {
 	db       *sql.DB
+	reads    *sql.Tx
 	now      func() time.Time
 	recorder Recorder
 }
@@ -41,8 +42,28 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 	return s
 }
 
+func (s *Service) On(tx *sql.Tx) *Service {
+	on := *s
+	on.reads = tx
+	return &on
+}
+
+func On(a Admitter, tx *sql.Tx) Admitter {
+	if s, ok := a.(*Service); ok && s != nil {
+		return s.On(tx)
+	}
+	return a
+}
+
+func (s *Service) reader() querier {
+	if s.reads != nil {
+		return s.reads
+	}
+	return s.db
+}
+
 func (s *Service) Get(ctx context.Context, workspace int64) (Policy, error) {
-	return load(ctx, s.db, workspace, true)
+	return load(ctx, s.reader(), workspace, true)
 }
 
 func (s *Service) Admit(ctx context.Context, req Request) (Decision, error) {
@@ -52,7 +73,7 @@ func (s *Service) Admit(ctx context.Context, req Request) (Decision, error) {
 	if req.Kind == KindModelUse && req.User > 0 {
 		return s.admitModelFor(ctx, req)
 	}
-	p, err := load(ctx, s.db, req.Workspace, req.Kind == KindSpaceAccess)
+	p, err := load(ctx, s.reader(), req.Workspace, req.Kind == KindSpaceAccess)
 	if err != nil {
 		return Decision{}, err
 	}
@@ -60,11 +81,18 @@ func (s *Service) Admit(ctx context.Context, req Request) (Decision, error) {
 }
 
 func (s *Service) admitModelFor(ctx context.Context, req Request) (Decision, error) {
+	if s.reads != nil {
+		return admitModelIn(ctx, s.reads, req)
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return Decision{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	return admitModelIn(ctx, tx, req)
+}
+
+func admitModelIn(ctx context.Context, tx *sql.Tx, req Request) (Decision, error) {
 	p, err := load(ctx, tx, req.Workspace, false)
 	if err != nil {
 		return Decision{}, err

@@ -540,7 +540,7 @@ func (s *Service) digestPlanIn(ctx context.Context, tx *sql.Tx, job schedule.Job
 	if len(found) == 0 {
 		return p, false, nil
 	}
-	reader := s.readerOn(s.access.On(tx), job.UserID)
+	reader := s.readerIn(tx, job.UserID)
 	for _, n := range found {
 		it, err := reader.item(ctx, n)
 		if err != nil {
@@ -826,7 +826,7 @@ func (s *Service) instantEligibleIn(ctx context.Context, tx *sql.Tx, id int64) (
 	if s.betweenReads != nil {
 		s.betweenReads(tx)
 	}
-	it, err := s.readerOn(s.access.On(tx), n.userID).item(ctx, n)
+	it, err := s.readerIn(tx, n.userID).item(ctx, n)
 	if err != nil || it.Kind == KindChanged {
 		return instantTarget{}, false, err
 	}
