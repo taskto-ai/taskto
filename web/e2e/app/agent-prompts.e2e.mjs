@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { scenario, setUp, TOUCH_TARGET } from '../support.mjs'
+import { api, scenario, setUp, TOUCH_TARGET } from '../support.mjs'
 
 const BASE = '/api/workspaces/1/conversations/1'
 const COMMAND = 'go test ./internal/importer/... -run TestDates -count=1 -v -race -timeout 5m -tags integration,slow'
@@ -56,7 +56,65 @@ const browserView = {
   docs: { 'pi.live': {} },
 }
 
-async function mock(page, { view, cli = false, browser = false }) {
+const command = {
+  id: 'q1',
+  turn: 't1',
+  cli: 'claude',
+  tool: 'Bash',
+  input: COMMAND,
+  asked_at: '2026-11-18T10:00:00.000Z',
+}
+
+const longView = {
+  ...browserView,
+  entries: [
+    browserView.entries[0],
+    call('c1', 'browser_help', {
+      tab: 'T1',
+      reason: 'login',
+      message: Array.from({ length: 24 }, (_, i) => `Step ${i + 1}: go on with the sign-in of the bank.`).join('\n'),
+    }),
+  ],
+}
+
+const child = {
+  id: 7,
+  round: 1,
+  title: 'Check the dates of the importer',
+  delegation: 1,
+  conversation: 2,
+  state: 'running',
+  joined: false,
+}
+
+async function mockChild(page) {
+  await page.route(new RegExp(`${BASE}/members$`), (route) => route.fulfill({ json: { members: [] } }))
+  await page.route(new RegExp(`${BASE}/children$`), (route) => route.fulfill({ json: { children: [child] } }))
+  await page.route(/\/api\/workspaces\/1\/conversations(\?.*)?$/, (route) =>
+    route.fulfill({
+      json: {
+        conversations: [
+          { ...meta, running: true, pending_questions: 0, model: null, state_unknown: false },
+          {
+            ...meta,
+            id: 2,
+            parent_id: 1,
+            title: child.title,
+            running: true,
+            pending_questions: 1,
+            model: { provider: 'cli-claude', model_id: 'default' },
+            state_unknown: false,
+          },
+        ],
+      },
+    }),
+  )
+  await page.route(/\/api\/workspaces\/1\/conversations\/2\/cli-permissions$/, (route) =>
+    route.fulfill({ json: { requests: [command] } }),
+  )
+}
+
+async function mock(page, { view, cli = false, browser = false, question = command }) {
   await page.route(new RegExp(`${BASE}$`), (route) => route.fulfill({ json: meta }))
   await page.route(new RegExp(`${BASE}/model$`), (route) =>
     route.fulfill({
@@ -99,18 +157,7 @@ async function mock(page, { view, cli = false, browser = false }) {
   await page.route(new RegExp(`${BASE}/cli-permissions$`), (route) =>
     route.fulfill({
       json: {
-        requests: cli
-          ? [
-              {
-                id: 'q1',
-                turn: 't1',
-                cli: 'claude',
-                tool: 'Bash',
-                input: COMMAND,
-                asked_at: '2026-11-18T10:00:00.000Z',
-              },
-            ]
-          : [],
+        requests: cli ? [question] : [],
       },
     }),
   )
@@ -154,12 +201,39 @@ const inView = (page, locator) =>
     }
   })
 
-for (const [width, height] of [
+const visible = (page, locator) =>
+  locator.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const seen = { top: Math.max(r.top, 0), bottom: Math.min(r.bottom, innerHeight) }
+    for (let up = el.parentElement; up; up = up.parentElement) {
+      if (getComputedStyle(up).overflowY === 'visible') continue
+      const clip = up.getBoundingClientRect()
+      seen.top = Math.max(seen.top, clip.top + up.clientTop)
+      seen.bottom = Math.min(seen.bottom, clip.top + up.clientTop + up.clientHeight)
+    }
+    const hit = (y) => el.contains(document.elementFromPoint(r.left + r.width / 2, y))
+    return {
+      height: Math.max(0, seen.bottom - seen.top),
+      tappable: hit(r.top + 2) && hit(r.top + r.height / 2) && hit(r.bottom - 2),
+    }
+  })
+
+async function seenWhole(page, region, names) {
+  for (const name of names) {
+    const seen = await visible(page, region.getByRole('button', { name }))
+    assert.ok(seen.height >= TOUCH_TARGET - 0.5, `${seen.height}px of ${name} can be seen`)
+    assert.ok(seen.tappable, `${name} is covered`)
+  }
+}
+
+const SCREENS = [
   [390, 844],
   [360, 640],
   [320, 568],
   [844, 390],
-]) {
+]
+
+for (const [width, height] of SCREENS) {
   scenario(
     `at ${width}x${height} a permission question and the sign-in notice leave Allow and Deny in view, 44px high`,
     async (s) => {
@@ -175,6 +249,7 @@ for (const [width, height] of [
         assert.ok(box.start >= 0 && box.end <= box.width, `${name} is at ${box.start}-${box.end} in ${box.width}px`)
         assert.ok(box.height >= TOUCH_TARGET - 0.5, `${name} is ${box.height}px high`)
       }
+      await seenWhole(page, question, ['Allow this request', 'Deny'])
       const doc = await page.evaluate(() => ({ y: scrollY, height: document.documentElement.scrollHeight }))
       assert.equal(doc.y, 0)
       assert.ok(doc.height <= height, `the page is ${doc.height}px tall in ${height}px`)
@@ -192,6 +267,96 @@ for (const [width, height] of [
     { touch: true, contextOptions: { isMobile: true } },
   )
 }
+
+for (const [width, height] of SCREENS) {
+  const phone = { touch: true, contextOptions: { isMobile: true } }
+
+  scenario(
+    `at ${width}x${height} a long command scrolls on its own while Allow and Deny stay whole`,
+    async (s) => {
+      const { page } = s
+      const question = { ...command, input: Array.from({ length: 40 }, (_, i) => `echo step ${i}`).join('\n') }
+      await open(s, { width, height }, { view: cliView, cli: true, question })
+      const region = page.getByRole('region', { name: 'Claude Code asks to use Bash' })
+      await region.waitFor()
+      await seenWhole(page, region, ['Allow this request', 'Deny'])
+      const text = region.locator('.ui-chat-output')
+      assert.ok(await text.evaluate((el) => el.scrollHeight > el.clientHeight && el.clientHeight > 0))
+      await text.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+      await region.locator('summary').focus()
+      assert.ok((await visible(page, region.locator('summary'))).tappable, 'the focused Details is covered')
+      await seenWhole(page, region, ['Allow this request', 'Deny'])
+    },
+    phone,
+  )
+
+  scenario(
+    `at ${width}x${height} the approval of a taskto tool keeps its answers whole`,
+    async (s) => {
+      const { page } = s
+      const question = { ...command, id: 'ta_1', tool: 'write_doc', class: 'write', input: COMMAND.repeat(6) }
+      await open(s, { width, height }, { view: cliView, cli: true, question })
+      const region = page.locator('.ui-chat-question')
+      await region.waitFor()
+      await seenWhole(page, region, [/^Allow/, /^Deny/])
+    },
+    phone,
+  )
+
+  scenario(
+    `at ${width}x${height} a permission question of an agent working for this one keeps its answers whole`,
+    async (s) => {
+      const { page } = s
+      await mockChild(page)
+      await open(s, { width, height }, { view: { entries: [user], docs: { 'pi.live': {} } } })
+      const region = page.getByRole('region', { name: 'Claude Code asks to use Bash' })
+      await region.waitFor()
+      await page.locator('.ui-chat-ask').getByText(child.title).waitFor()
+      await seenWhole(page, region, ['Allow this request', 'Deny'])
+    },
+    phone,
+  )
+
+  scenario(
+    `at ${width}x${height} a long browser hand-over keeps its answers whole, also when the connection is lost`,
+    async (s) => {
+      const { page } = s
+      await open(s, { width, height }, { view: longView, browser: true })
+      const card = page.getByRole('region', { name: 'The agent needs you in the browser' })
+      await card.waitFor()
+      await page.locator('.ui-chat-notices').getByText('Reconnecting').first().waitFor()
+      const answers = ['Take over', 'Done', 'Not now']
+      await seenWhole(page, card, answers)
+      const strip = page.locator('.ui-chat-notices')
+      await strip.evaluate((el) => el.scrollTo(0, 40))
+      await seenWhole(page, card, answers)
+      const below = await strip.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const row = el.querySelector('.ui-browser-actions').getBoundingClientRect()
+        return box.top + el.clientTop + el.clientHeight - row.bottom
+      })
+      assert.ok(below < 1, `${below}px of the text show below the answers`)
+    },
+    phone,
+  )
+}
+
+scenario(
+  'on the narrowest phone the hand-over keeps its answers whole in Portuguese',
+  async (s) => {
+    const { page } = s
+    await setUp(s)
+    await page.evaluate(() => localStorage.setItem('taskto.locale', 'pt-BR'))
+    await api(s.context, 'PATCH', '/api/me', { locale: 'pt-BR' })
+    await page.setViewportSize({ width: 320, height: 568 })
+    await mock(page, { view: longView, browser: true })
+    await page.goto('/w/1/conversations/1')
+    const card = page.locator('.ui-browser-help')
+    await card.waitFor()
+    await seenWhole(page, card, ['Assumir', 'Pronto', 'Agora não'])
+  },
+  { touch: true, contextOptions: { isMobile: true } },
+)
 
 scenario('the permission question keeps Allow primary and Deny quiet on a desktop', async (s) => {
   const { page } = s
