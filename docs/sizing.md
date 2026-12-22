@@ -95,7 +95,10 @@ Each of these ran on both machines, twice, and passed unless the next list says 
   tool's 45 minutes on either machine (`failure: index_timed_out`, `semantic.status` empty), so no
   semantic search was measured at any size (`main`, `search_ladder.semantic`). The full-text figures at
   100,000 passages were taken after that wait gave up, with embedding still pending, so they may be
-  slower than full text alone; the runs don't separate the two.
+  slower than full text alone; the runs don't separate the two. The embeddings job has been changed
+  since: it lists up to 256 waiting documents at a time where it listed 8
+  ([load-testing.md](load-testing.md#scenarios)). The ladder has not been run again on these machines,
+  so whether it now finishes on them is not known.
 - **One unexplained probe answer.** On profile A's run2 one of the 599,187 attempts got an answer that
   was neither the expected refusal nor a leak (`isolation.unexpected: 1`); the file doesn't keep what
   it was (`profile-A-run2-main.json`). The load tool has since been changed to keep the kind of each such
@@ -112,7 +115,7 @@ Each of these ran on both machines, twice, and passed unless the next list says 
   the search's 1,000 documents.
 - More than 1 GiB of data, and many documents together with large repositories: the 10 GiB and 50 GiB
   recovery runs were not made, and the documents and the 1 GiB data set were separate runs.
-- Semantic search at any size (above).
+- Semantic search at any size (above), and the changed embeddings job on either machine.
 - Scenarios at the same time: chat, search, documents and connectors never ran together.
 - A real model or a real CLI: every turn used the load tool's fake model or fake CLI, so a provider's
   latency and limits are in no figure. The CLI turns ran with `-cli-workers local-unsafe`, never in the

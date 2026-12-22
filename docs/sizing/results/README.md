@@ -127,7 +127,8 @@ The server's resident memory peaked at about 600 MiB on both machines.
 ### What these runs do not say
 
 - Nothing about 10 GiB or 50 GiB of data: only 1 GiB was backed up and restored.
-- Nothing about semantic search at 100,000 passages: the phase timed out on both machines.
+- Nothing about semantic search at 100,000 passages: the phase timed out on both machines. The
+  embeddings job has been changed since, and the ladder has not been run again on them.
 - Why profile A's CLI turns failed: the results count the failed turns but do not keep their cause.
 - One answer of the isolation probe on profile A's second run was neither a refusal nor a leak (1 of
   599,187); the results do not keep what it was, which the load tool does since. No probe saw a leak in
