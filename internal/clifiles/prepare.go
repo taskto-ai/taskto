@@ -24,6 +24,13 @@ type Prepared struct {
 	Summary   cliworker.FilesSummary
 }
 
+type folderPlan struct {
+	spaces  []*spacePlan
+	remove  []string
+	gone    []int64
+	leftOut []cliworker.FilesSkip
+}
+
 type spacePlan struct {
 	sp       access.Space
 	row      *copyRow
@@ -89,6 +96,9 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		}
 		return Prepared{}, err
 	}
+	if spaces, err = s.staying(ctx, spaces); err != nil {
+		return Prepared{}, err
+	}
 	var summary cliworker.FilesSummary
 	var stray []string
 	if len(rows) > 0 {
@@ -116,11 +126,23 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{}, err
 	}
 	uploader := s.uploaderOf(worker, t)
-	plans, remove, left, err := s.plan(ctx, t, rows, spaces, uploader != nil)
+	pl, err := s.plan(ctx, t, rows, spaces, uploader != nil)
+	if errors.Is(err, errPurging) {
+		if spaces, err = s.o.Spaces.Readable(ctx, t.User, t.Workspace); err != nil {
+			return Prepared{}, err
+		}
+		if spaces, err = s.permitted(ctx, t.Workspace, spaces); err != nil {
+			return Prepared{}, err
+		}
+		if spaces, err = s.staying(ctx, spaces); err != nil {
+			return Prepared{}, err
+		}
+		pl, err = s.plan(ctx, t, rows, spaces, uploader != nil)
+	}
 	if err != nil {
 		return Prepared{}, err
 	}
-	remove = s.withStray(remove, stray)
+	remove := s.withStray(pl.remove, stray)
 	if err := s.o.DB.QueryRowContext(ctx, `INSERT INTO cli_copy_keys (conversation_id) VALUES (?)
 		ON CONFLICT (conversation_id) DO UPDATE SET conversation_id = excluded.conversation_id RETURNING copy_key`, t.Conversation).Scan(&acct.CopyKey); err != nil {
 		return Prepared{}, err
@@ -128,7 +150,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	acct.CopyAdopt = len(rows) > 0
 	lim := s.limits()
 	pr, pw := io.Pipe()
-	go func() { _ = pw.CloseWithError(s.writeTar(ctx, pw, plans)) }()
+	go func() { _ = pw.CloseWithError(s.writeTar(ctx, pw, pl.spaces)) }()
 	res, err := worker.FilesPut(ctx, acct, t.Conversation, lim, remove, pr)
 	_ = pr.CloseWithError(err)
 	if errors.Is(err, cliworker.ErrFilesForeign) {
@@ -138,7 +160,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		s.abandon(ctx, t, worker, acct)
 		return Prepared{}, fmt.Errorf("sending the files: %w", err)
 	}
-	for _, p := range plans {
+	for _, p := range pl.spaces {
 		for _, rel := range p.large {
 			sent, err := s.uploadFile(ctx, worker, uploader, acct, t.Conversation, p, rel)
 			if errors.Is(err, errUploadsUnsupported) {
@@ -153,11 +175,11 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 			res.Written = append(res.Written, sent)
 		}
 	}
-	if err := s.record(ctx, plans, res); err != nil {
+	if err := s.record(ctx, pl, res); err != nil {
 		s.abandon(ctx, t, worker, acct)
 		return Prepared{}, fmt.Errorf("recording the files: %w", err)
 	}
-	summary.LeftOut = left
+	summary.LeftOut = pl.leftOut
 	s.arm(ctx, t)
 	return Prepared{Available: true, Summary: summary}, nil
 }
@@ -201,28 +223,35 @@ func (s *Service) trim(ctx context.Context, t Turn) {
 	}
 }
 
-func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []access.Space, uploads bool) ([]*spacePlan, []string, []cliworker.FilesSkip, error) {
+func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []access.Space, uploads bool) (folderPlan, error) {
 	byID := map[int64]access.Space{}
 	for _, sp := range spaces {
 		byID[sp.ID] = sp
 	}
 	live := map[int64]*copyRow{}
 	taken := map[string]bool{}
+	replaced := map[int64]string{}
 	var remove []string
-	var drop []int64
+	var drop, gone []int64
 	for _, r := range rows {
-		if sp, ok := byID[r.space]; ok && sp.Generation == r.generation && r.ready {
+		taken[strings.ToLower(r.folder)] = true
+		sp, ok := byID[r.space]
+		if ok && sp.Generation == r.generation && r.ready {
 			live[r.space] = r
-			taken[strings.ToLower(r.folder)] = true
 			continue
 		}
 		remove = append(remove, r.folder)
-		drop = append(drop, r.id)
+		if ok {
+			replaced[r.space] = r.folder
+			drop = append(drop, r.id)
+		} else {
+			gone = append(gone, r.id)
+		}
 	}
 	lim := s.limits()
 	spent := removalCost(remove)
 	var plans, fresh []*spacePlan
-	var left []cliworker.FilesSkip
+	var leftOut []cliworker.FilesSkip
 	var files int
 	var bytes, largeBytes int64
 	uploadMax, above := s.uploadMax(), s.uploadAbove()
@@ -230,25 +259,27 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 		p := &spacePlan{sp: sp, want: map[string]knowledge.Entry{}, manifest: map[string]fileRow{}}
 		var err error
 		if p.head, err = s.o.Knowledge.Head(ctx, sp); err != nil {
-			return nil, nil, nil, err
+			return folderPlan{}, err
 		}
 		if p.row = live[sp.ID]; p.row != nil {
 			if p.manifest, err = s.manifest(ctx, p.row.id); err != nil {
-				return nil, nil, nil, err
+				return folderPlan{}, err
 			}
 		}
 		entries, err := s.listAll(ctx, sp, p.head)
 		if err != nil {
-			return nil, nil, nil, err
+			return folderPlan{}, err
 		}
 		folder := ""
 		if p.row != nil {
 			folder = p.row.folder
 		} else {
-			folder = folderFor(sp, taken)
+			if folder = replaced[sp.ID]; folder == "" {
+				folder = folderFor(sp, taken)
+				remove = append(remove, folder)
+				spent += removalCost([]string{folder})
+			}
 			p.row = &copyRow{space: sp.ID, generation: sp.Generation, folder: folder}
-			remove = append(remove, folder)
-			spent += removalCost([]string{folder})
 		}
 		for _, e := range entries {
 			reason := ""
@@ -264,8 +295,8 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 				reason = string(cliworker.SkipOverTotal)
 			}
 			if reason != "" {
-				if len(left) < maxLeftOut {
-					left = append(left, cliworker.FilesSkip{Space: sp.ID, Path: e.Path, Reason: reason})
+				if len(leftOut) < maxLeftOut {
+					leftOut = append(leftOut, cliworker.FilesSkip{Space: sp.ID, Path: e.Path, Reason: reason})
 				}
 				continue
 			}
@@ -280,15 +311,15 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 				p.puts = append(p.puts, e.Path)
 			}
 		}
-		var gone []string
+		var removed []string
 		for rel := range p.manifest {
 			if _, ok := p.want[rel]; !ok {
 				p.removes = append(p.removes, rel)
-				gone = append(gone, joinPath(folder, rel))
+				removed = append(removed, joinPath(folder, rel))
 			}
 		}
 		slices.Sort(p.removes)
-		if cost := removalCost(gone); len(gone) > 0 && spent+cost > s.o.RemovalBudget {
+		if cost := removalCost(removed); len(removed) > 0 && spent+cost > s.o.RemovalBudget {
 			remove = append(remove, folder)
 			spent += removalCost([]string{folder})
 			p.removes = slices.Sorted(maps.Keys(p.manifest))
@@ -298,11 +329,11 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 			p.splitLarge(uploads, above)
 			for _, rel := range p.large {
 				if _, there := p.manifest[rel]; there {
-					gone = append(gone, joinPath(folder, rel))
+					removed = append(removed, joinPath(folder, rel))
 				}
 			}
-			remove = append(remove, gone...)
-			spent += removalCost(gone)
+			remove = append(remove, removed...)
+			spent += removalCost(removed)
 			slices.Sort(p.puts)
 		}
 		if live[sp.ID] == nil {
@@ -310,10 +341,10 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 		}
 		plans = append(plans, p)
 	}
-	if err := s.replaceCopies(ctx, t.Conversation, t.Node, drop, fresh); err != nil {
-		return nil, nil, nil, err
+	if err := s.replaceCopies(ctx, t, drop, gone, fresh); err != nil {
+		return folderPlan{}, err
 	}
-	return plans, remove, left, nil
+	return folderPlan{spaces: plans, remove: remove, gone: gone, leftOut: leftOut}, nil
 }
 
 func (p *spacePlan) splitLarge(uploads bool, above int64) {
@@ -401,12 +432,12 @@ func (s *Service) writeFile(ctx context.Context, tw *tar.Writer, p *spacePlan, r
 	return err
 }
 
-func (s *Service) record(ctx context.Context, plans []*spacePlan, res cliworker.PutResult) error {
+func (s *Service) record(ctx context.Context, pl folderPlan, res cliworker.PutResult) error {
 	byFolder := map[string]*spacePlan{}
 	changes := map[int64]*change{}
 	base := map[int64]string{}
 	var order []int64
-	for _, p := range plans {
+	for _, p := range pl.spaces {
 		byFolder[p.row.folder] = p
 		changes[p.row.id] = &change{copyID: p.row.id, deletes: p.removes}
 		base[p.row.id] = p.head
@@ -429,7 +460,7 @@ func (s *Service) record(ctx context.Context, plans []*spacePlan, res cliworker.
 	for _, id := range order {
 		all = append(all, *changes[id])
 	}
-	return s.store(ctx, base, all, true)
+	return s.store(ctx, base, all, pl.gone, true)
 }
 
 func removalCost(paths []string) int {

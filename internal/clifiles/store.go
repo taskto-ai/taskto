@@ -81,8 +81,11 @@ type change struct {
 	deletes []string
 }
 
-func (s *Service) store(ctx context.Context, base map[int64]string, changes []change, ready bool) error {
+func (s *Service) store(ctx context.Context, base map[int64]string, changes []change, gone []int64, ready bool) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := deleteCopiesTx(ctx, tx, gone); err != nil {
+			return err
+		}
 		del, err := tx.PrepareContext(ctx, `DELETE FROM cli_file_manifest WHERE copy_id = ? AND path = ?`)
 		if err != nil {
 			return err

@@ -358,7 +358,7 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 		summary.More = len(summary.Changes) - maxChanges
 		summary.Changes = summary.Changes[:maxChanges]
 	}
-	return s.store(ctx, base, changes, false)
+	return s.store(ctx, base, changes, nil, false)
 }
 
 func settle(st *folderState, res knowledge.ApplyResult, summary *cliworker.FilesSummary) change {
@@ -460,14 +460,23 @@ func (s *Service) ReleaseSpace(ctx context.Context, space, generation int64) err
 	}
 	var errs []error
 	for _, id := range conversations {
-		unlock := s.lock(id)
-		err := s.releaseConversation(ctx, id, false)
-		unlock()
-		if err != nil {
+		if err := s.releaseHolding(ctx, id, space, generation); err != nil {
 			errs = append(errs, fmt.Errorf("conversation %d: %w", id, err))
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func (s *Service) releaseHolding(ctx context.Context, conversation, space, generation int64) error {
+	defer s.lock(conversation)()
+	rows, err := s.rows(ctx, conversation)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(rows, func(r *copyRow) bool { return r.space == space && r.generation == generation }) {
+		return nil
+	}
+	return s.releaseConversation(ctx, conversation, false)
 }
 
 func (s *Service) Release(ctx context.Context, conversation int64, save bool) error {

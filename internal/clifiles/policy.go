@@ -6,6 +6,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/spacedeletion"
 )
 
 func (s *Service) denied(ctx context.Context, workspace int64, sp access.Space) (bool, error) {
@@ -33,6 +34,20 @@ func (s *Service) permitted(ctx context.Context, workspace int64, spaces []acces
 			return nil, err
 		}
 		if !denied {
+			out = append(out, sp)
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) staying(ctx context.Context, spaces []access.Space) ([]access.Space, error) {
+	out := make([]access.Space, 0, len(spaces))
+	for _, sp := range spaces {
+		purging, err := spacedeletion.Purging(ctx, s.o.DB, sp.ID, sp.Generation)
+		if err != nil {
+			return nil, err
+		}
+		if !purging {
 			out = append(out, sp)
 		}
 	}
