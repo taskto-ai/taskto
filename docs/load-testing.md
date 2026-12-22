@@ -375,7 +375,9 @@ result's space must be one of the 10 its user reads, a marker word of a space th
 read must find nothing, and a marker word of a space the user reads must find something, so a
 check that cannot fail fails the run (`inert`, `control_failed`). A run where more than 1% of the
 queries fail is `search_errors`, and one where the semantic phase counted no reply of mode
-`hybrid` is `semantic_inert`. Mid-run in the last level, an extra user is removed from one of its
+`hybrid` is `semantic_inert`. So that a slow machine is not judged on too few queries, the last
+level of the last rung goes on past its duration until 300 queries have run in it, for two minutes
+at most; its `duration_ms` says how long it took, and its percentiles are of all of it. Mid-run in the last level, an extra user is removed from one of its
 spaces and then searches again. Before the removal the scenario writes a control document into
 that space (the marker word, and the common word `term0x` five times), and with semantic search
 on, one that the fake endpoint refuses to embed, so the space has a pending document: the removed
