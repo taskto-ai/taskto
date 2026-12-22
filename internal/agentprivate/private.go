@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -70,10 +69,6 @@ func (m Marks) Hidden(path string) bool {
 func Hidden(ctx context.Context, q Querier, sp access.Space, path string) (bool, error) {
 	m, err := Load(ctx, q, sp)
 	return m.Hidden(path), err
-}
-
-func NotFound(path string) error {
-	return fmt.Errorf("%w: %s", knowledge.ErrNotFound, path)
 }
 
 const hookTimeout = 10 * time.Second

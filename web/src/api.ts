@@ -703,16 +703,6 @@ export type Checklist = {
   items: { id: ChecklistStep; state: 'done' | 'todo' | 'skipped'; optional: boolean }[]
 }
 
-export type DeskTab = { id: string; path: string; side?: { collapsed: boolean; width: number } }
-export type DeskLayoutNode = {
-  split?: 'row' | 'column'
-  sizes?: number[]
-  children?: DeskLayoutNode[]
-  group?: string
-  active?: string
-  tabs?: DeskTab[]
-}
-export type DeskLayout = { v: 1; focus: string; root: DeskLayoutNode | null }
 export type Desk = Gen.Desk
 export type DeskSummary = Gen.DeskSummary
 export type DeskList = Gen.DeskList
@@ -757,8 +747,6 @@ export type AvailableApp = {
   can_set_defaults: boolean
   defaults: { id: number; kind: 'widget' | 'pin'; widget?: string }[]
 }
-
-export type RecordSystemAuthor = Gen.AppsSystemAuthor
 
 export type RecordAuthor = Gen.AppsAuthor
 
@@ -1067,8 +1055,6 @@ export type Integration = {
   last_event_at: string | null
 }
 
-export type IntegrationSecretSpec = Gen.IntegrationsSecretSpec
-export type IntegrationSettingSpec = Gen.IntegrationsSettingSpec
 export type IntegrationProvider = Gen.IntegrationsProviderInfo
 
 export type IntegrationRegistry = Gen.IntegrationRegistry
@@ -1441,9 +1427,6 @@ export type UpdateRun = {
   backed_up?: boolean
   requested?: boolean
 }
-export type UpdateRunning = { since: string; to?: string; requested?: boolean }
-export type UpdateRequestRun = { at?: string; finished?: string; result: string; code?: string }
-export type UpdateRequestState = { available: boolean; reason?: string; pending_since?: string }
 export type UpdateStatus = Gen.UpdateReport
 export type UpdateAvailable = {
   version: string
@@ -1481,22 +1464,18 @@ export const agentActivitySettingsPath = (workspace: number) => `${ws(workspace)
 export type LegalHold = Gen.LegalHold
 export type LegalHoldList = Gen.LegalHoldList
 export type LegalHoldReleasePreview = Gen.LegalHoldReleasePreview
-export type LegalHoldReceipt = Gen.LegalholdsReceipt
 
 export const legalHoldsPath = (workspace: number) => `${ws(workspace)}/legal-holds`
 export type SpaceRetention = Gen.SpaceRetention
 export type SpaceRetentionPreview = Gen.SpaceRetentionPreview
-export type SpaceRetentionReceipt = Gen.SpaceretentionReceipt
 export const spaceRetentionPath = (workspace: number, space: number) => `${ws(workspace)}/spaces/${space}/retention`
 export type AuditRetention = Gen.AuditRetention
 export type AuditRetentionPreview = Gen.AuditRetentionPreview
-export type AuditRetentionReceipt = Gen.AuditretentionReceipt
 export const auditRetentionPath = (workspace: number) => `${ws(workspace)}/audit-retention`
 
 export type StarterPackLocale = 'en' | 'pt-BR'
 export type StarterPackList = Gen.StarterPackList
 export type StarterPackSummary = Gen.StarterpacksPackSummary
-export type StarterPackListedItem = Gen.StarterpacksListedItem
 export type StarterPackPlan = Gen.StarterPackPlan
 export type StarterPackItem = Gen.StarterpacksItem
 export type StarterPackResult = Gen.StarterPackResult
@@ -1954,7 +1933,6 @@ export const mailPath = (workspace: number) => `${ws(workspace)}/mail`
 export type Publication = Gen.PublishPublication
 export type PublishRequest = Gen.PublishRequest
 export type PublicationUpdate = Gen.PublicationUpdate
-export type UnlockRequest = { password: string }
 export type PublicationCreated = Gen.PublicationCreated
 export type PublicationList = Gen.PublicationList
 export type WorkspacePublications = {

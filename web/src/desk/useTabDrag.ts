@@ -105,5 +105,3 @@ export function useTabDrag(
     dropOnBody: (e: DragEvent, group: string) => drop(e, targetOf(group, zoneOf(e))),
   }
 }
-
-export type TabDrag = ReturnType<typeof useTabDrag>

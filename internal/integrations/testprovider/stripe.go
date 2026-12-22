@@ -56,8 +56,6 @@ func WithAPIKey(key string) Option {
 
 func WithAnyAPIVersion() Option { return func(s *Stripe) { s.anyVersion = true } }
 
-func WithAccount(id string) Option { return func(s *Stripe) { s.account = id } }
-
 func (s *Stripe) SetAccount(id string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

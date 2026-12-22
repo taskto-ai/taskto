@@ -145,8 +145,6 @@ func (s *Server) Kill() {
 	}
 }
 
-func (s *Server) Dir() string { return s.dir }
-
 func (s *Server) DataDir() string { return filepath.Join(s.dir, "data") }
 
 func (s *Server) pid() int {

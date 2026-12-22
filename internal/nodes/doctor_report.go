@@ -33,10 +33,6 @@ var doctorChecks = []DoctorCheck{
 
 var doctorStates = []DoctorState{DoctorOK, DoctorFailed, DoctorNotChecked, DoctorNeedsAdmin}
 
-func DoctorChecks() []DoctorCheck { return slices.Clone(doctorChecks) }
-
-func DoctorStates() []DoctorState { return slices.Clone(doctorStates) }
-
 const (
 	doctorReplyLimit = 4 << 10
 	doctorWait       = 20 * time.Second

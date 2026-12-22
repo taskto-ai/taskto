@@ -9,7 +9,7 @@ import { Input } from '../ui/Input'
 import { Menu, MenuButton, MenuGroup, MenuItem, MenuLink, MenuList } from '../ui/Menu'
 import { type ModelReason, type ModelState, reasonOf, stateOf } from './modelReadiness'
 
-export { hasModelChoices, hasReadyModel } from './modelReadiness'
+export { hasModelChoices } from './modelReadiness'
 export type { ModelRef }
 export type ModelEntry = {
   id: string

@@ -130,8 +130,6 @@ func (h *Hub) UseSessions(watch func(r *http.Request, every time.Duration) (cont
 	h.cfg.WatchSession = watch
 }
 
-func (h *Hub) MaxStreams() int { return h.cfg.MaxStreams }
-
 func (h *Hub) UseInstanceLimit(c *instancelimits.Counter) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

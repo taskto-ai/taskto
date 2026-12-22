@@ -63,8 +63,6 @@ var heavyTypes = map[string]bool{
 	".gguf": true, ".safetensors": true,
 }
 
-func IsMedia(name string) bool { return MediaType(name) != "" }
-
 func MediaType(name string) string { return mediaTypes[extension(name)] }
 
 var imageTypes = map[string]string{
