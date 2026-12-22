@@ -1440,11 +1440,19 @@ Compose would,
 ```sh
 sudo docker volume create --label com.docker.compose.project=taskto \
   --label com.docker.compose.volume=removals-log taskto_removals-log
-sudo taskto-update --dry-run
 ```
 
-then update (**Update now**, or `sudo taskto-update`), and run step 16 again with the new version,
-which installs its updater.
+then check and install the version by name, `VERSION` being its tag (`vX.Y.Z`) or, on the `main`
+channel, its full commit SHA:
+
+```sh
+sudo taskto-update --dry-run --to VERSION
+sudo taskto-update --to VERSION
+```
+
+Naming it matters for a release marked `manual-upgrade: true`: **Update now** and `taskto-update`
+with no `--to` skip it, volume or not. Follow the notes of every marked release up to it first. Then
+run step 16 again with the new version, which installs its updater.
 
 **The version the VM runs is the updater's, not your inputs file's.** After an automatic
 update `~/.config/taskto-install.env` is behind: before you run any step again, set its
