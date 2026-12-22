@@ -149,13 +149,35 @@ func (s *searchRun) semantic(ctx context.Context) {
 			return
 		}
 	}
+	if s.awaitEmbedded(ctx, sem) {
+		sem.Status = "measured"
+		s.hybrid.Store(true)
+	}
+}
+
+func (s *searchRun) awaitEmbedded(ctx context.Context, sem *SearchSemantic) bool {
 	start := time.Now()
-	if s.awaitIndexed(ctx, true) != nil {
-		return
+	if st, err := s.state(ctx); err == nil {
+		sem.PendingStart = &st.Pending
+	}
+	err := s.awaitIndexed(ctx, true)
+	if ctx.Err() != nil {
+		return false
 	}
 	sem.EmbedMS = time.Since(start).Milliseconds()
-	sem.Status = "measured"
-	s.hybrid.Store(true)
+	if s.lastState != nil {
+		end := s.lastState.Pending
+		sem.PendingEnd = &end
+		if sem.PendingStart != nil {
+			embedded := max(*sem.PendingStart-end, 0)
+			sem.Embedded = &embedded
+		}
+	}
+	if err != nil {
+		sem.Status = "timed_out"
+		return false
+	}
+	return true
 }
 
 func (s *searchRun) consent(ctx context.Context, sem *SearchSemantic, space int64) bool {

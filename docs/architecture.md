@@ -221,7 +221,15 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   commit of `main` it reflects per space and catches up from the diff, after every change
   and before every search. Embeddings are made in the background, and only of spaces whose
   owner or editors consented to that very endpoint, so an admin can't route a space's text
-  elsewhere. A search only ever looks in spaces the caller can read. A whiteboard's text is
+  elsewhere. The job lists up to 256 waiting documents at a time, since finding them reads the
+  whole index, and then embeds them one after another: a request carries passages of one
+  document only (at most 32), and the consent is checked when the document's text is read,
+  again before each further request and once more in the transaction that stores the
+  vectors, so a consent withdrawn mid-list stops the rest of that space's documents in it.
+  It lists again, leaving the rest of the list as it was, once the list is 10 seconds old or 8
+  of its documents have failed: documents that never failed come first in a listing, so an
+  endpoint that is down or slow doesn't hold them behind a long list of retries.
+  A search only ever looks in spaces the caller can read. A whiteboard's text is
   its shapes' words, indexed as the document's text (and embedded under the same consent); a
   whiteboard with no words is indexed by its name alone, like any other file. See
   [api.md](api.md#search). Board cards (title, body, comments) have a full-text index of
