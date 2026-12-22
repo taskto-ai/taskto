@@ -130,4 +130,5 @@ The server's resident memory peaked at about 600 MiB on both machines.
 - Nothing about semantic search at 100,000 passages: the phase timed out on both machines.
 - Why profile A's CLI turns failed: the results count the failed turns but do not keep their cause.
 - One answer of the isolation probe on profile A's second run was neither a refusal nor a leak (1 of
-  599,187); the results do not keep what it was. No probe saw a leak in any run.
+  599,187); the results do not keep what it was, which the load tool does since. No probe saw a leak in
+  any run, but the tool of these runs counted a successful search reply it couldn't read as a refusal.

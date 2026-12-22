@@ -80,8 +80,10 @@ Each of these ran on both machines, twice, and passed unless the next list says 
   passed; the verification's `sealed_values` step was `skipped` in all four files, since the synthetic
   data has no sealed value to open.
 - An outsider trying to read, list, search, write to and stream what is not theirs, while the scenarios
-  of the `main` and `cli-caps` runs ran. No attempt got through; the `main` runs made 609,895 / 599,187
-  on A and 658,248 / 657,609 on B (`isolation`).
+  of the `main` and `cli-caps` runs ran. No attempt was seen to get through; the `main` runs made
+  609,895 / 599,187 on A and 658,248 / 657,609 on B (`isolation`). In these runs the tool counted a
+  successful workspace search whose reply it couldn't read as a refusal, and didn't say how many there
+  were.
 
 ### Failed or not finished in these runs
 
@@ -96,7 +98,8 @@ Each of these ran on both machines, twice, and passed unless the next list says 
   slower than full text alone; the runs don't separate the two.
 - **One unexplained probe answer.** On profile A's run2 one of the 599,187 attempts got an answer that
   was neither the expected refusal nor a leak (`isolation.unexpected: 1`); the file doesn't keep what
-  it was (`profile-A-run2-main.json`).
+  it was (`profile-A-run2-main.json`). The load tool has since been changed to keep the kind of each such
+  answer ([load-testing.md](load-testing.md#isolation-probe)), so a later run would say.
 - **Busy refusals on profile A** at 100 conversations ([below](#what-gave-first)). They are the
   server's designed answer, but 11 / 14 of the 100 messages would have had to be sent again.
 
