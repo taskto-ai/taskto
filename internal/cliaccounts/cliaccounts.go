@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/db/dbguard"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/toolapproval"
@@ -497,6 +498,7 @@ var ErrNoBoundary = errors.New("CLI workers run in local mode on this server, wi
 	"so they are allowed only while the server has a single user; an operator can run the CLI worker container instead (docs/cli-workers.md)")
 
 func (s *Service) Usable(ctx context.Context) error {
+	dbguard.WillConnect()
 	switch s.mode {
 	case Off:
 		return ErrOff

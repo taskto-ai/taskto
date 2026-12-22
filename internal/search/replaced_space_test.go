@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 func (w *world) generationOf(sp access.Space) access.Space {
@@ -25,7 +26,9 @@ func (w *world) generationOf(sp access.Space) access.Space {
 
 func (w *world) exec(query string, args ...any) {
 	w.e.t.Helper()
-	if _, err := w.e.db.Exec(query, args...); err != nil {
+	var err error
+	dbtest.Apart(func() { _, err = w.e.db.Exec(query, args...) })
+	if err != nil {
 		w.e.t.Fatalf("%s: %v", query, err)
 	}
 }

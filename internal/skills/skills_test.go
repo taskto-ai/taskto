@@ -76,7 +76,9 @@ func (w *world) scalar(q string, args ...any) int64 {
 
 func (w *world) exec(q string, args ...any) {
 	w.t.Helper()
-	if _, err := w.db.Exec(q, args...); err != nil {
+	var err error
+	dbtest.Apart(func() { _, err = w.db.Exec(q, args...) })
+	if err != nil {
 		w.t.Fatal(err)
 	}
 }

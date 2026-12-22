@@ -2,6 +2,7 @@ package serversettings
 
 import (
 	"context"
+	"database/sql"
 	"maps"
 	"slices"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 const origin = "https://taskto.example.com"
@@ -437,12 +439,17 @@ func TestTheListSaysHowManyMembersOnlyHaveAPassword(t *testing.T) {
 func TestTheProviderListIsReadWhileAnotherWriteIsOpen(t *testing.T) {
 	w := newSignInWorld(t)
 	w.save(w.s, "a", testSecret)
-	tx, err := w.db.Begin()
-	if err != nil {
-		t.Fatal(err)
+	var tx *sql.Tx
+	var err error
+	dbtest.Apart(func() {
+		if tx, err = w.db.Begin(); err == nil {
+			_, err = tx.Exec(`INSERT INTO user_identities (issuer, subject, user_id) VALUES ('https://a.example.com/', 'sub-open', ?)`, w.member)
+		}
+	})
+	if tx != nil {
+		defer func() { _ = tx.Rollback() }()
 	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`INSERT INTO user_identities (issuer, subject, user_id) VALUES ('https://a.example.com/', 'sub-open', ?)`, w.member); err != nil {
+	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)

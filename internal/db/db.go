@@ -50,7 +50,7 @@ func openDSN(ctx context.Context, path, dsn string, watch txWatch, wrap func(dri
 	if err != nil {
 		return nil, fmt.Errorf("open database %s: %w", path, err)
 	}
-	sqlDB := sql.OpenDB(timedConnector{Connector: wrap(inner), watch: watch})
+	sqlDB := sql.OpenDB(guarded(timedConnector{Connector: wrap(inner), watch: watch}))
 	sqlDB.SetMaxIdleConns(idleConns)
 	if err := sqlDB.PingContext(ctx); err != nil {
 		_ = sqlDB.Close()

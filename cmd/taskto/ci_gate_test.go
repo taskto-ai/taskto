@@ -1,8 +1,10 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -196,6 +198,86 @@ func TestTheTwoGoTestJobsSplitThePackagesByOnePattern(t *testing.T) {
 	joined = strings.Join(workflowJobLines(t, workflow, "go-rest"), "\n")
 	if !strings.Contains(joined, `grep -vE "$SLOW_GO_PACKAGES"`) {
 		t.Error("the go-rest job doesn't run the packages the pattern doesn't match")
+	}
+}
+
+func TestEveryRunOfTheGoTestsHasTheConnectionGuard(t *testing.T) {
+	t.Parallel()
+	const guarded = "go test -tags dbguard "
+	for _, job := range []string{"go", "go-rest"} {
+		runs := 0
+		for _, l := range workflowJobLines(t, ".github/workflows/ci.yml", job) {
+			if !strings.Contains(l, "go test ") || !strings.Contains(l, `-json "${targets[@]}"`) {
+				continue
+			}
+			runs++
+			if !strings.Contains(l, guarded) {
+				t.Errorf("the %s job runs the tests without the guard: %s", job, strings.TrimSpace(l))
+			}
+		}
+		if runs != 1 {
+			t.Errorf("the %s job has %d runs of the tests, want 1", job, runs)
+		}
+	}
+	if !strings.Contains(readRepoFile(t, "Makefile"), "\ncheck: lint\n\t"+guarded+"./...\n") {
+		t.Error("make check runs the tests without the guard")
+	}
+}
+
+func TestTheAgentIntegrationTestsHaveTheConnectionGuard(t *testing.T) {
+	t.Parallel()
+	guarded := false
+	for _, l := range workflowJobLines(t, ".github/workflows/ci.yml", "agent-it") {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "export ") && strings.HasSuffix(l, " GOFLAGS=-tags=dbguard") {
+			guarded = true
+		}
+		if strings.HasPrefix(l, "go test ") && !guarded {
+			t.Errorf("the agent-it job runs tests without the guard: %s", l)
+		}
+	}
+	if !guarded {
+		t.Error("the agent-it job never sets the guard")
+	}
+	if !strings.Contains(readRepoFile(t, "Makefile"), "\nagent-it: export GOFLAGS = -tags=dbguard\n") {
+		t.Error("make agent-it runs the tests without the guard")
+	}
+}
+
+func TestTheConnectionGuardsOwnFilesAreLinted(t *testing.T) {
+	t.Parallel()
+	const run = "golangci-lint run --build-tags dbguard "
+	var linted []string
+	for _, l := range workflowJobLines(t, ".github/workflows/ci.yml", "lint") {
+		if _, packages, found := strings.Cut(l, run); found {
+			linted = strings.Fields(packages)
+		}
+	}
+	if !strings.Contains(readRepoFile(t, "Makefile"), "\n\t$(GOLANGCI_LINT) run --build-tags dbguard "+strings.Join(linted, " ")+"\n") {
+		t.Errorf("make lint doesn't lint what the lint job does with the guard: %v", linted)
+	}
+	root := os.DirFS(filepath.Join("..", ".."))
+	for _, top := range []string{"cmd", "internal"} {
+		err := fs.WalkDir(root, top, func(name string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || path.Ext(name) != ".go" {
+				return err
+			}
+			text, err := fs.ReadFile(root, name)
+			if err != nil || !strings.HasPrefix(string(text), "//go:build dbguard\n") {
+				return err
+			}
+			dir := "./" + path.Dir(name)
+			if !slices.ContainsFunc(linted, func(p string) bool {
+				base, all := strings.CutSuffix(p, "/...")
+				return dir == p || all && (dir == base || strings.HasPrefix(dir, base+"/"))
+			}) {
+				t.Errorf("%s has files that only the guard builds and is not linted with its tag", dir)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

@@ -60,6 +60,12 @@ linters:
       # and write their own test directories and start sleep, like a test does.
       - path: internal/cliworker/clitest/
         linters: [gosec, noctx]
+      # The tests of the connection guard start their own test binary again, by the path the system
+      # gives and with the test's name, because the guard ends the process it stops.
+      - path: '^internal/db/dbtest/nesting\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(t\.Context\(\), exe, "-test\.run="\+pattern\)'
       # httptest requests in tests don't need a context.
       - path: _test\.go
         linters: [noctx]

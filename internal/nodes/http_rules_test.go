@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/db/dbtest"
 )
 
 type fixture struct {
@@ -66,7 +67,7 @@ func newFixtureHooked(t *testing.T, before func(string)) *fixture {
 			r.AddCookie(&http.Cookie{Name: "__Host-taskto_session", Value: fmt.Sprintf("session%d", user), Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		}
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
+		dbtest.Apart(func() { h.ServeHTTP(w, r) })
 		return w
 	}
 	return f

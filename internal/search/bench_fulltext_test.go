@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/access"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/knowledge"
 )
 
@@ -136,7 +137,9 @@ func warmConns(b *testing.B, sqlDB *sql.DB, size int) {
 	sqlDB.SetMaxIdleConns(size)
 	conns := make([]*sql.Conn, 0, size)
 	for range size {
-		conn, err := sqlDB.Conn(b.Context())
+		var conn *sql.Conn
+		var err error
+		dbtest.Apart(func() { conn, err = sqlDB.Conn(b.Context()) })
 		if err != nil {
 			b.Fatal(err)
 		}

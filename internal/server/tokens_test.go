@@ -192,7 +192,9 @@ func (s *stack) createWorkspace(cookie, name string) int64 {
 
 func (s *stack) exec(q string, args ...any) {
 	s.t.Helper()
-	if _, err := s.db.Exec(q, args...); err != nil {
+	var err error
+	dbtest.Apart(func() { _, err = s.db.Exec(q, args...) })
+	if err != nil {
 		s.t.Fatal(err)
 	}
 }
@@ -200,7 +202,9 @@ func (s *stack) exec(q string, args ...any) {
 func (s *stack) scalar(q string, args ...any) int64 {
 	s.t.Helper()
 	var v int64
-	if err := s.db.QueryRow(q, args...).Scan(&v); err != nil {
+	var err error
+	dbtest.Apart(func() { err = s.db.QueryRow(q, args...).Scan(&v) })
+	if err != nil {
 		s.t.Fatal(err)
 	}
 	return v
@@ -248,7 +252,7 @@ func (s *stack) request(method, path string, body any, with ...func(*http.Reques
 		f(r)
 	}
 	rec := httptest.NewRecorder()
-	s.h.ServeHTTP(rec, r)
+	dbtest.Apart(func() { s.h.ServeHTTP(rec, r) })
 	return rec
 }
 

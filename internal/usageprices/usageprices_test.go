@@ -88,6 +88,12 @@ func s(v string) *string { return &v }
 
 func (w *world) usage(u use) {
 	w.t.Helper()
+	if err := w.record(u); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *world) record(u use) error {
 	if u.engine == "" {
 		u.engine = "openai"
 	}
@@ -104,12 +110,13 @@ func (w *world) usage(u use) {
 	if u.noUser {
 		user = nil
 	}
-	w.exec(`INSERT INTO agent_usage_daily
+	_, err := w.db.Exec(`INSERT INTO agent_usage_daily
 		(user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
 		 input_partial, output_partial, cache_read_partial, cache_write_partial, turns)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		user, w.ws, u.day, u.source, u.engine, u.model, u.funding, u.input, u.output, u.cacheR, u.cacheW,
 		u.partial[0], u.partial[1], u.partial[2], u.partial[3], u.turns)
+	return err
 }
 
 func (w *world) put(version int64, effective string, prices ...Price) (Table, error) {
@@ -508,10 +515,15 @@ func TestTheEstimateSeesOneSnapshotOfPricesAndUsage(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	hook := &writesBeforeUsage{querier: tx, write: func() {
-		if _, err := w.put(1, "", Price{Engine: "openai", Model: "gpt-x", Input: s("100")}); err != nil {
-			t.Error(err)
+		var err error
+		dbtest.Apart(func() {
+			if _, err = w.put(1, "", Price{Engine: "openai", Model: "gpt-x", Input: s("100")}); err == nil {
+				err = w.record(use{day: "2026-12-20", model: "gpt-x", input: n(1_000_000), output: n(0)})
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
-		w.usage(use{day: "2026-12-20", model: "gpt-x", input: n(1_000_000), output: n(0)})
 	}}
 	from := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	to := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
@@ -521,6 +533,9 @@ func TestTheEstimateSeesOneSnapshotOfPricesAndUsage(t *testing.T) {
 	}
 	if !hook.once || e.EstimatedCost != "1" || e.PricedRows != 1 || e.Currency != "USD" {
 		t.Fatalf("a write between the reads showed in the estimate: %+v", e)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
 	}
 	if after := w.estimate(); after.EstimatedCost != "101" {
 		t.Fatalf("the committed write is missing from a new estimate: %+v", after)

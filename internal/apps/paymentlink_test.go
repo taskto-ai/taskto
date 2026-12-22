@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
+	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/paylink"
 	"taskto.ai/taskto/internal/quota"
 )
@@ -271,7 +272,9 @@ func TestAnApprovalRevokedBeforeTheEntryRunsStopsIt(t *testing.T) {
 
 func (p *payFX) exec(q string, args ...any) {
 	p.e.t.Helper()
-	if _, err := p.e.db.Exec(q, args...); err != nil {
+	var err error
+	dbtest.Apart(func() { _, err = p.e.db.Exec(q, args...) })
+	if err != nil {
 		p.e.t.Fatal(err)
 	}
 }
@@ -854,7 +857,9 @@ func TestThePreAuthorizationReadsOneSnapshot(t *testing.T) {
 		}
 		changed = true
 		p.exec(`UPDATE space_members SET role = ? WHERE space_id = ? AND user_id = ?`, access.RoleEditor, p.shared.ID, p.alice.id)
-		expect(p.e.t, p.decide(p.owner, p.ws, p.approve, "revoke", nil), http.StatusOK)
+		var revoked *httptest.ResponseRecorder
+		dbtest.Apart(func() { revoked = p.decide(p.owner, p.ws, p.approve, "revoke", nil) })
+		expect(p.e.t, revoked, http.StatusOK)
 	}
 	p.work()
 	if !changed {

@@ -18,14 +18,8 @@ func (s *Store) StashSpace(sp access.Space) error {
 		if st.lastGen.Load() > sp.Generation {
 			return nil
 		}
-		if s.spaceExists != nil {
-			ok, err := s.spaceExists(sp)
-			if err != nil {
-				return err
-			}
-			if !ok {
-				return nil
-			}
+		if ok, err := s.hasRow(sp); err != nil || !ok {
+			return err
 		}
 	}
 	st.serve(sp.Generation)

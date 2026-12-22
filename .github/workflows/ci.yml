@@ -145,6 +145,11 @@ jobs:
       - name: golangci-lint
         if: ${{ needs.changes.result != 'success' || needs.changes.outputs.golint != 'false' }}
         run: go tool -modfile=tools/go.mod golangci-lint run ./...
+      # The files that only the tests' connection guard builds (docs/architecture.md, "One database
+      # connection at a time").
+      - name: golangci-lint for the connection guard
+        if: ${{ needs.changes.result != 'success' || needs.changes.outputs.golint != 'false' }}
+        run: go tool -modfile=tools/go.mod golangci-lint run --build-tags dbguard ./internal/db/... ./internal/knowledge ./internal/cliaccounts
       # The macOS-only files (`_darwin.go`, and the `linux || darwin` ones as macOS builds them)
       # are linted too. The linter is built for the runner first: `go tool` with GOOS=darwin
       # would build it for macOS.
@@ -235,10 +240,11 @@ jobs:
           packages=$(go list ./... | grep -E "$SLOW_GO_PACKAGES")
           [ -n "$packages" ] || { echo "::error::SLOW_GO_PACKAGES matches no package"; exit 1; }
           mapfile -t targets <<< "$packages"
-          go test -timeout 9m -json "${targets[@]}" > go-test.json
+          go test -tags dbguard -timeout 9m -json "${targets[@]}" > go-test.json
       # Only the packages that have a benchmark, each with its own 3-minute limit (they run
       # together, so the step takes 3 minutes at most): with the go test step's 9-minute
-      # limit that is 12 minutes of the job's 15, and the tests' compiled binaries are cached.
+      # limit that is 12 minutes of the job's 15. They run without the tests' dbguard tag, as when
+      # someone measures, so a package that uses the database is compiled again for them.
       - name: Benchmarks, once
         run: |
           set -o pipefail
@@ -299,10 +305,11 @@ jobs:
           packages=$(go list ./... | grep -vE "$SLOW_GO_PACKAGES")
           [ -n "$packages" ] || { echo "::error::every package is in SLOW_GO_PACKAGES"; exit 1; }
           mapfile -t targets <<< "$packages"
-          go test -timeout 6m -json "${targets[@]}" > go-test.json
+          go test -tags dbguard -timeout 6m -json "${targets[@]}" > go-test.json
       # Only the packages that have a benchmark, each with its own 3-minute limit (they run
       # together, so the step takes 3 minutes at most): with the go test step's 6-minute
-      # limit that is 9 minutes of the job's 15, and the tests' compiled binaries are cached.
+      # limit that is 9 minutes of the job's 15. They run without the tests' dbguard tag, as when
+      # someone measures, so a package that uses the database is compiled again for them.
       - name: Benchmarks, once
         run: |
           set -o pipefail
@@ -594,7 +601,9 @@ jobs:
             exit 1
           fi
           its=$(grep -ho '^func Test[A-Za-z0-9_]*' cmd/taskto/*_it_test.go | sed 's/^func //' | paste -sd'|' -)
-          export TASKTO_AGENT_IT=1
+          # GOFLAGS reaches the servers the tests build too, so they run with the connection
+          # guard as well (docs/architecture.md, "One database connection at a time").
+          export TASKTO_AGENT_IT=1 GOFLAGS=-tags=dbguard
           # The sidecar suite and the server tests use separate temporary
           # directories. Overlap them on this runner and check both exits.
           go test -timeout 10m -count=1 -v ./internal/agentrt/ ./internal/providers/ &

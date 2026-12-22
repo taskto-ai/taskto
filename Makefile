@@ -14,7 +14,7 @@ GOLANGCI_LINT = go tool -modfile=tools/go.mod golangci-lint
 # integration tests, and the agent browser's tests against a real Chromium
 # (.github/workflows/browser.yml).
 check: lint
-	go test ./...
+	go test -tags dbguard ./...
 	$(PNPM) --filter @taskto/web run i18n
 	$(PNPM) --filter @taskto/web run css
 	$(PNPM) run build
@@ -47,8 +47,10 @@ lint-ci:
 
 # Go: golangci-lint (go vet, staticcheck, errcheck, gosec, ..., and gofmt/goimports).
 # TypeScript: Biome (lint and format).
+# The second run is for the files that only the tests' connection guard builds.
 lint:
 	$(GOLANGCI_LINT) run ./...
+	$(GOLANGCI_LINT) run --build-tags dbguard ./internal/db/... ./internal/knowledge ./internal/cliaccounts
 	$(PNPM) run lint
 
 # Fix formatting and the fixes the linters can make safely.
@@ -67,7 +69,9 @@ bench:
 	go test $(BENCH_ARGS) $(BENCH_PACKAGES)
 
 # Integration tests against the real agent sidecar (scripted model, fake OpenAI-compatible
-# server), the providers file the server feeds it, and the server binary running it.
+# server), the providers file the server feeds it, and the server binary running it. GOFLAGS
+# reaches the servers these tests build too, so they run with the connection guard as well.
+agent-it: export GOFLAGS = -tags=dbguard
 agent-it:
 	$(PNPM) --filter @taskto/agent build
 	TASKTO_AGENT_IT=1 go test -count=1 ./internal/agentrt/ ./internal/providers/ ./cmd/taskto/
