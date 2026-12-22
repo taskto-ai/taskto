@@ -46,13 +46,18 @@ type Appliers struct {
 }
 
 type Result struct {
-	Records   int `json:"records"`
-	After     int `json:"after_snapshot"`
-	Applied   int `json:"applied"`
-	Unchanged int `json:"unchanged"`
-	Skipped   int `json:"skipped"`
-	Short     bool
+	Records          int     `json:"records"`
+	After            int     `json:"after_snapshot"`
+	Applied          int     `json:"applied"`
+	Unchanged        int     `json:"unchanged"`
+	Skipped          int     `json:"skipped"`
+	Reversed         int     `json:"reversed"`
+	LeftWithoutAdmin int     `json:"left_without_admin"`
+	NoAdmin          []int64 `json:"-"`
+	Short            bool
 }
+
+const WarningNoAdmin = "removals_left_no_admin"
 
 type tally struct {
 	membersRemoved      int64
@@ -111,8 +116,22 @@ func apply(ctx context.Context, tx *sql.Tx, c Contents, counter int64, a Applier
 		}
 		byWorkspace[ws].add(k)
 	}
-	for _, r := range c.After(counter) {
+	after := c.After(counter)
+	reversedAt := lastReversals(after)
+	withAdmin, err := workspacesWithAdmin(ctx, tx)
+	if err != nil {
+		return res, err
+	}
+	for _, r := range after {
 		res.After++
+		if r.Kind.reversal() {
+			res.Unchanged++
+			continue
+		}
+		if undo, ok := reversalOf[r.Kind]; ok && reversedAt[userKind{r.User, undo}] > r.Seq {
+			res.Reversed++
+			continue
+		}
 		workspaces := []int64{r.Workspace}
 		if r.Workspace == 0 {
 			var err error
@@ -136,6 +155,17 @@ func apply(ctx context.Context, tx *sql.Tx, c Contents, counter int64, a Applier
 			res.Skipped++
 		}
 	}
+	stillWithAdmin, err := workspacesWithAdmin(ctx, tx)
+	if err != nil {
+		return res, err
+	}
+	for ws := range withAdmin {
+		if !stillWithAdmin[ws] {
+			res.NoAdmin = append(res.NoAdmin, ws)
+		}
+	}
+	slices.Sort(res.NoAdmin)
+	res.LeftWithoutAdmin = len(res.NoAdmin)
 	if _, err := tx.ExecContext(ctx, `DELETE FROM removals_outbox WHERE id > ?`, counter); err != nil {
 		return res, err
 	}
@@ -173,6 +203,41 @@ func applyOne(ctx context.Context, tx *sql.Tx, r Record, a Appliers) (Outcome, e
 		return outcomeOf(a.Spaces.ReplaySpaceRemovalTx(ctx, tx, r.Workspace, r.Target, r.Generation, r.User))
 	}
 	return Skipped, nil
+}
+
+type userKind struct {
+	user int64
+	kind Kind
+}
+
+func lastReversals(recs []Record) map[userKind]int64 {
+	out := map[userKind]int64{}
+	for _, r := range recs {
+		if r.Kind.reversal() {
+			k := userKind{r.User, r.Kind}
+			out[k] = max(out[k], r.Seq)
+		}
+	}
+	return out
+}
+
+func workspacesWithAdmin(ctx context.Context, tx *sql.Tx) (map[int64]bool, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT DISTINCT m.workspace_id FROM memberships m JOIN users u ON u.id = m.user_id
+		WHERE m.role = 'admin' AND u.disabled_at IS NULL`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 func memberOf(ctx context.Context, tx *sql.Tx, user int64) ([]int64, error) {

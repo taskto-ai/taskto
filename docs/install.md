@@ -2172,14 +2172,16 @@ below change the database, and times each step. It is read-only on the restored 
 | `repositories` | for a sample of spaces (20, or `-sample N`, spread over all of them): the repository opens, `HEAD` resolves, and every blob's content hashes to its object id; a space whose directory is missing fails when the search index holds documents of it, and is `absent` when nothing is indexed |
 | `large_objects` | for the same spaces: every Git LFS pointer in `HEAD` has its object in the space's storage, with the pointer's size and SHA-256 |
 | `search_index` | the full-text index opens and a term of an indexed document finds it; `skipped` when the index is empty or an older schema has no index |
-| `removals_log` | the [removals log](#the-removals-log) was read and the removals it holds after the backup were made again; its counts are `log` (1 when a log was read, 0 with `-without-removals-log`), `records`, `after_backup`, `applied`, `unchanged` and `skipped`; `skipped` with `-without-removals-log` and when the log no longer reached the backup |
+| `removals_log` | the [removals log](#the-removals-log) was read and the removals it holds after the backup were made again; its counts are `log` (1 when a log was read, 0 with `-without-removals-log`), `records`, `after_backup`, `applied`, `unchanged`, `skipped`, `reversed` (a disable or deletion request undone after it, so not made again) and `left_without_admin` (the workspaces the replay left with no admin, also a warning); `skipped` with `-without-removals-log` and when the log no longer reached the backup |
 
 The report is JSON on standard error, or in the new file `-report FILE`. The file is created, owner-only
 and never replacing anything (`O_EXCL`, so an existing file or a symbolic link is refused), before
 anything is restored: a missing directory, an existing file, a link or a path inside the data directory
 (compared after the links of its directory are resolved) is refused and nothing is restored. If the
 report can't be written at the end, the step lines are still printed and the command fails. It has the format, `ok`, the total and each step's code,
-result (`pass`, `fail`, `skipped` or `unreadable`), duration in milliseconds and counts; it never
+result (`pass`, `fail`, `skipped` or `unreadable`), duration in milliseconds and counts, and
+`warnings`, each a closed code with a count that fails nothing: `removals_left_no_admin` (the
+[removals log](#the-removals-log)'s replay left that many workspaces with no admin); it never
 holds a name, path, address or content. The command exits non-zero when a check fails, and leaves the
 restored data in place so you can look at it. A server key that isn't the backup's is not a failed
 check by itself: the step says `unreadable`, the command says that the provider keys, integration
@@ -2323,18 +2325,44 @@ makes them again ([above](#restore)).
 **What it holds.** One line per removal, of a closed list of kinds: `member_removed` (by an admin,
 SCIM, the directory sync, an org admin or the member leaving), `space_member_removed` (a shared
 space's member removed, by hand or by a directory group), `account_disabled`,
-`account_deletion_requested` and `account_purged`. Each line has only numbers and a code: the log's
+`account_deletion_requested` and `account_purged`, and two reversals, `account_enabled` and
+`account_deletion_cancelled`. Each line has only numbers and a code: the log's
 position, the kind, the workspace's and the account's ids, the space's id and the membership's or
 space's generation (so a later membership with the same ids is never touched), and the time in UTC.
 Never a name, an address, a token or a reason. The file starts with the installation's id, so a log
 of another server is refused. Access tokens, SCIM tokens and directory connections aren't in it: a
 restore ends all of them anyway.
 
+**What it doesn't hold.** Only the losses above are logged. A restore brings back, as the backup
+had them: a role lowered after the backup (an admin made a member, a shared space's editor made a
+viewer), an org admin's role withdrawn, a conversation's share ended, and an app's roles changed.
+The log holds the loss of membership and of the account only; those changes are for a person to
+make again after a restore.
+
+**What a replay makes again.** Every removal after the backup, in order, with two rules:
+
+- A reversal grants nothing. An account enabled again, or a deletion cancelled, after the backup
+  only keeps the replay from making the disable, or the deletion request, that came before it; an
+  account the backup holds disabled stays disabled, and a deletion the backup holds pending stays
+  pending, until a person acts. A disable or deletion asked for again after the reversal is made
+  again.
+- A deletion request made again is due the grace period (`-account-deletion-days`) after the
+  replay, never at once, however long ago it was asked for: the operator can still cancel it. An
+  account purged after the backup is purged again at the next start.
+
+A member removed after the backup and invited back later is removed by the replay: a restore loses
+what happened after its backup, including the invitation, and the member is invited again.
+
 **When it is written.** In the transaction of the change itself, a trigger keeps the removal, and
 the commit writes it to the log and syncs the file (`fsync`) before the transaction commits; a log
-that can't be written fails the change, so no removal counts as done without its line. A crash
-between the two can leave a line for a change that never committed: a restore then makes that
-removal, which only removes access. The log's position is the database's own counter, which the
+that can't be written fails the change, so no removal counts as done without its line. A write
+that fails part-way is cut back off the file before the change fails; when that can't be done
+either, the server refuses every later removal (`removals_log_unwritable`, in its log) until it is
+restarted on a log it can write. A crash, or a commit that fails after the line was written, can
+leave a line for a change that never committed: the next start of the server makes that removal
+(it finds the line after its database's position), as does a restore, and it only ever removes
+access. A removal made outside a transaction, which the server's own code doesn't do, waits in the
+database until the next flush, every 30 seconds, and at the latest the next start. The log's position is the database's own counter, which the
 backup holds, so a restore replays exactly the lines after its backup. At start the server checks
 the log against its database: it makes the lines the database is missing (a database put back by
 hand), refuses a log of another installation or one that no longer reaches the database, and
@@ -2345,22 +2373,52 @@ the screen), an absolute path outside the data directory and not holding it; the
 owner-only, with `removals.log` in it. In the Compose install it is the volume `taskto_removals-log`,
 mounted read-write at `/removals-log` into the server only, apart from the data volume a restore
 replaces; the backup job, the updater and the restore drill never write it, and
-`deploy/safety-check.sh` refuses any other mount of it. With no setting there is no log (a binary
+`deploy/safety-check.sh` refuses any other mount of it. It finds the volume by its name, so a bind
+mount of the volume's directory on the host (under Docker's own directory) isn't caught: don't
+make one. With no setting there is no log (a binary
 run by hand, a development server): the server says so at start, and a restore needs
 `-without-removals-log`.
 
 **How long.** Once a day the server drops the lines older than 400 days, longer than the backups
 are kept (90 days by default), and the file then says from which position it holds every line; a
-restore of a backup older than that is refused as `removals_log_too_short`. A file over 256 MiB is
-refused as `removals_log_invalid`. Removing the volume, or the file, loses it: the next start
+restore of a backup older than that is refused as `removals_log_too_short`. The file never grows past 256 MiB: before a line would take
+it there, the server drops its oldest lines, keeping about half, and logs how many; a restore of a
+backup older than what it still holds then needs `-without-removals-log`. A file over 256 MiB,
+which this version never writes, is refused as `removals_log_invalid`. Removing the volume, or the file, loses it: the next start
 begins a new log, and a restore of a backup made before that needs `-without-removals-log`.
+
+**The log is on the server's machine.** It sits beside the data, so losing that machine loses the
+log with it: a restore onto a new machine has no log and needs `-without-removals-log`, and every
+removal after the backup comes back with it. Check the members, the disabled accounts and the
+pending deletions by hand after such a restore.
 
 **A server that refuses to start over it** says which code: `removals_log_other_installation` (the
 log is another server's: point `removals_log_dir` at this one's), `removals_log_too_short` (the
-database is older than the log reaches, as when one was put back by hand from an old copy) or
-`removals_log_invalid` (the file is damaged). Restore with `taskto restore` instead, which handles
+database is older than the log reaches, as when one was put back by hand from an old copy),
+`removals_log_invalid` (the file is damaged) or `removals_log_unwritable` (the server can't create
+or write the directory or the file: they must be the server's own user's, `65532` in the Compose
+install, with the directory `0700`; the server's image makes the volume so, and a directory made
+by hand, or a volume whose files were copied in as root, needs `chown 65532:65532` and `chmod 700`). Restore with `taskto restore` instead, which handles
 the first two, or, to accept that the removals the log can't give back are lost, move `removals.log`
 aside: the server then begins a new one.
+
+**A replay that leaves a workspace with no admin.** A replay removes whoever the log says was
+removed, the last admin of a workspace too: the backup can't know who was made an admin after it.
+`taskto restore` then says `warning removals_left_no_admin: N workspaces ...` with their ids, the
+server logs it the same way when its own start replays the log, and `-verify`'s report lists it
+under `warnings` with the count. When that workspace is the
+server's first one, the server has no operator left. Give an admin back from the host, with the
+server stopped (the command takes the data directory's lock):
+
+```sh
+docker compose run --rm --no-deps taskto grant-admin -workspace 1 owner@example.com
+```
+
+`taskto grant-admin -workspace ID EMAIL` makes an existing account that isn't disabled or being
+deleted an admin of that workspace, adding it as a member when it isn't one, records
+`admin_granted_by_host` in that workspace's audit log, and prints only the address and the id it
+was given. The warning names the workspaces' ids; the server's first workspace, whose admins are
+its operators, is `1`.
 
 ## Conversations out of step with the agent runtime
 
@@ -3041,3 +3099,5 @@ docker compose up -d taskto
 Use the actual browser origin and account email. Outside Compose, stop the server and run `taskto password-reset -data-dir /path/to/data -url https://taskto.example.com person@example.com` as the server's user, then start the server again. If the server uses a config file, add `-config /path/to/config`. Open the printed link privately after the server has restarted. Password sign-in must be enabled for the link to work.
 
 Resetting the password does not remove two-factor authentication. If enabled, enter an authenticator code or an unused recovery code after resetting the password. Recovery when both the authenticator and recovery codes are lost is not covered by this procedure.
+
+When no account is an admin of a workspace any more (for instance after a restore whose [removals log](#the-removals-log) removed the last one), the same host access gives one back: stop the server as above and run `taskto grant-admin -workspace ID EMAIL` (in Compose, `docker compose run --rm --no-deps -T taskto grant-admin -workspace 1 person@example.com`). It makes that existing, enabled account an admin of the workspace, adding it as a member if needed, and records `admin_granted_by_host` in that workspace's audit log. An admin of the server's first workspace is its operator.

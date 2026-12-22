@@ -243,3 +243,37 @@ func TestTheRemovalsLogMustBeOutsideTheDataDirectory(t *testing.T) {
 		t.Fatalf("no log: %v", err)
 	}
 }
+
+func TestAServerThatCannotWriteItsRemovalsLogDoesNotStart(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes any directory")
+	}
+	dir, member := removalsDataDir(t)
+	logDir := filepath.Join(t.TempDir(), "removals-log")
+	if err := os.Mkdir(logDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(logDir, 0o700) })
+	ctx := context.Background()
+	recorder := removals.NewRecorder()
+	d, err := db.OpenServer(ctx, filepath.Join(dir, db.FileName), nil, recorder.BeforeCommit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	cfg := mustConfig(t, dir)
+	cfg.RemovalsLogDir = logDir
+	err = startRemovals(ctx, cfg, d, recorder, nil)
+	if err == nil || !strings.Contains(err.Error(), string(removals.ProblemUnwritable)) || !strings.Contains(err.Error(), "docs/install.md#the-removals-log") {
+		t.Fatalf("start = %v, want %s", err, removals.ProblemUnwritable)
+	}
+	if strings.Count(err.Error(), string(removals.ProblemUnwritable)) != 1 {
+		t.Errorf("the code is repeated: %v", err)
+	}
+	if _, err := d.Exec(`DELETE FROM memberships WHERE user_id = ?`, member); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, d, `SELECT count(*) FROM removals_outbox`); n != 1 {
+		t.Fatalf("a removal made before the log opened was dropped: %d in the outbox", n)
+	}
+}

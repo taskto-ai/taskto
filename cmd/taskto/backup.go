@@ -14,6 +14,7 @@ import (
 
 	"taskto.ai/taskto/internal/backup"
 	"taskto.ai/taskto/internal/config"
+	"taskto.ai/taskto/internal/removals"
 	"taskto.ai/taskto/internal/restoreverify"
 )
 
@@ -254,6 +255,7 @@ func runRestore(ctx context.Context, args []string, getenv func(string) string, 
 				result, counts = restoreverify.Fail, nil
 			}
 			verifier.Record(restoreverify.CodeRemovalsLog, result, time.Since(started), counts)
+			verifier.Warn(removals.WarningNoAdmin, int64(replay.res.LeftWithoutAdmin))
 		}
 		return err
 	}
@@ -282,6 +284,9 @@ func reportVerify(v *restoreverify.Verifier, reportOut *os.File, stderr io.Write
 	}
 	for _, s := range rep.Steps {
 		fmt.Fprintf(stderr, "taskto restore: verify %s: %s (%d ms)\n", s.Code, s.Result, s.DurationMS)
+	}
+	for _, w := range rep.Warnings {
+		fmt.Fprintf(stderr, "taskto restore: verify warning %s: %d\n", w.Code, w.Count)
 	}
 	if s, ok := rep.Step(restoreverify.CodeSealedValues); ok && s.Result == restoreverify.Unreadable {
 		fmt.Fprintln(stderr, "taskto restore: verify: some sealed values do not open with the restored server.key, so those provider keys, integration secrets and tokens are unreadable until they are set again or the matching server.key is put back")

@@ -213,7 +213,8 @@
         "space_retention_changed": "Space retention changed",
         "audit_retention_changed": "Audit retention changed",
         "removals_replayed": "Removals re-applied after a restore",
-        "restore_without_removals_log": "Restored without the removals log"
+        "restore_without_removals_log": "Restored without the removals log",
+        "admin_granted_by_host": "Admin role given from the server’s host"
       },
       "targets": {
         "user": "Member",
@@ -409,7 +410,8 @@
         "integrations": "Integrations deleted",
         "space_members_removed": "Shared space memberships removed",
         "accounts_disabled": "Accounts disabled",
-        "deletions_requested": "Account deletions asked for"
+        "deletions_requested": "Account deletions asked for",
+        "new_member": "Added to the workspace"
       },
       "values": {
         "allow": "Allowed",

@@ -1533,6 +1533,11 @@ the one that failed (a failed release isn't tried again by itself, but a newer o
    the next upgrade's first start does. If the restore refuses with a `removals_log_*` code,
    [docs/install.md](../docs/install.md#restore) says what each means; add `-without-removals-log`
    after `restore` only if you accept that the people removed since the backup come back.
+   If it says `warning removals_left_no_admin`, a workspace has no admin left (the backup's admin
+   was removed after it, and whoever replaced them isn't in the backup); with the server still
+   stopped, give one back with `docker compose run --rm --no-deps taskto grant-admin -workspace ID
+   EMAIL` for an account the backup holds (`-workspace 1` is the server's first workspace, whose
+   admins are its operators), before step 9's `docker compose up -d`.
 
    The data you replaced is kept in a `<volume>_rolled_back_*` volume; remove it once
    you are sure. (`docker compose down` removes the containers the updater left stopped, and
@@ -1608,4 +1613,4 @@ Steps 15 and 17 set them up and prove a restore. After that:
   `snapshots` rather than `latest`. The new VM has no [removals log](../docs/install.md#the-removals-log),
   so the restore needs `-without-removals-log` after `restore`, and the members removed, accounts
   disabled and deletions asked for after that snapshot are back: remove them again before you
-  let people in. Then run steps 9 to 18.
+  let people in. The log was on the lost VM, so this is what losing it costs. Then run steps 9 to 18.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -28,6 +29,7 @@ const (
 	ProblemInvalid           Problem = "removals_log_invalid"
 	ProblemTooShort          Problem = "removals_log_too_short"
 	ProblemOtherInstallation Problem = "removals_log_other_installation"
+	ProblemUnwritable        Problem = "removals_log_unwritable"
 )
 
 type Error struct {
@@ -126,6 +128,9 @@ func parse(raw []byte) (Contents, int, error) {
 		if r.Seq <= h.Since {
 			return Contents{}, 0, fmt.Errorf("line %d: a record the header says was dropped", i+2)
 		}
+		if n := len(c.Records); n > 0 && r.Seq <= c.Records[n-1].Seq {
+			return Contents{}, 0, fmt.Errorf("line %d: a record whose number doesn't follow the one before", i+2)
+		}
 		c.Records = append(c.Records, r)
 	}
 	return c, end, nil
@@ -169,11 +174,21 @@ func writeLine(buf *bytes.Buffer, v any) error {
 	return nil
 }
 
+type logFile interface {
+	io.Writer
+	Sync() error
+	Truncate(size int64) error
+	Close() error
+}
+
 type Log struct {
 	mu       sync.Mutex
 	root     *os.Root
 	dir      *os.File
-	f        *os.File
+	f        logFile
+	size     int64
+	limit    int64
+	broken   error
 	contents Contents
 }
 
@@ -181,6 +196,14 @@ func Open(dir, installation string, counter int64) (*Log, Contents, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, Contents{}, errors.New("the removals log directory isn't an absolute path")
 	}
+	l, c, err := open(dir, installation, counter)
+	if _, closed := ProblemOf(err); err != nil && !closed {
+		return nil, Contents{}, problem(ProblemUnwritable, err)
+	}
+	return l, c, err
+}
+
+func open(dir, installation string, counter int64) (*Log, Contents, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, Contents{}, err
 	}
@@ -188,7 +211,7 @@ func Open(dir, installation string, counter int64) (*Log, Contents, error) {
 	if err != nil {
 		return nil, Contents{}, err
 	}
-	l := &Log{root: root}
+	l := &Log{root: root, limit: maxSize}
 	if l.dir, err = root.Open("."); err != nil {
 		_ = root.Close()
 		return nil, Contents{}, err
@@ -206,6 +229,8 @@ func (l *Log) load(installation string, counter int64) (Contents, error) {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return l.replace(Contents{Installation: installation, Since: counter})
+	case errors.Is(err, fs.ErrPermission):
+		return Contents{}, problem(ProblemUnwritable, err)
 	case err != nil:
 		return Contents{}, problem(ProblemInvalid, err)
 	}
@@ -233,7 +258,7 @@ func (l *Log) load(installation string, counter int64) (Contents, error) {
 			return Contents{}, err
 		}
 	}
-	l.contents = c
+	l.size, l.contents = int64(end), c
 	return c, nil
 }
 
@@ -270,32 +295,106 @@ func (l *Log) replace(c Contents) (Contents, error) {
 	if l.f, err = l.root.OpenFile(FileName, os.O_WRONLY|os.O_APPEND, 0o600); err != nil {
 		return Contents{}, err
 	}
-	l.contents = c
+	l.size, l.contents = int64(len(raw)), c
 	return c, nil
 }
 
 func (l *Log) Append(recs []Record) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.append(recs)
+}
+
+func (l *Log) AppendNumbered(recs []Record) ([]Record, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(recs) == 0 {
+		return nil, nil
+	}
+	base := max(recs[0].Seq-1, l.contents.Last())
+	out := make([]Record, len(recs))
+	for i, r := range recs {
+		r.Seq = base + int64(i) + 1
+		out[i] = r
+	}
+	return out, l.append(out)
+}
+
+func (l *Log) append(recs []Record) error {
 	var buf bytes.Buffer
+	last := l.contents.Last()
 	for _, r := range recs {
 		if err := r.check(); err != nil {
 			return err
 		}
+		if r.Seq <= last {
+			return errors.New("a record whose number doesn't follow the log's last")
+		}
+		last = r.Seq
 		if err := writeLine(&buf, r); err != nil {
 			return err
 		}
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.f == nil {
+	switch {
+	case l.broken != nil:
+		return l.broken
+	case l.f == nil:
 		return errors.New("the removals log is closed")
 	}
+	if l.size+int64(buf.Len()) > l.limit {
+		if err := l.shrink(l.limit/2 - int64(buf.Len())); err != nil {
+			return err
+		}
+	}
 	if _, err := l.f.Write(buf.Bytes()); err != nil {
-		return err
+		return l.undo(err)
 	}
 	if err := l.f.Sync(); err != nil {
+		return l.undo(err)
+	}
+	l.size += int64(buf.Len())
+	l.contents.Records = append(l.contents.Records, recs...)
+	return nil
+}
+
+func (l *Log) undo(cause error) error {
+	err := l.f.Truncate(l.size)
+	if err == nil {
+		err = l.f.Sync()
+	}
+	if err != nil {
+		l.broken = problem(ProblemUnwritable, fmt.Errorf("a failed write could not be taken back, so the log takes no more: %w", errors.Join(cause, err)))
+		slog.Error("removals log: a failed write could not be taken back; every change that removes access is refused until the server restarts with a log it can write (docs/install.md#the-removals-log)", "code", ProblemUnwritable)
+		return l.broken
+	}
+	return cause
+}
+
+func (l *Log) shrink(room int64) error {
+	if room <= 0 {
+		return problem(ProblemUnwritable, errors.New("a batch of removals larger than the log holds"))
+	}
+	c := Contents{Installation: l.contents.Installation, Since: l.contents.Since}
+	kept := l.contents.Records
+	size := int64(0)
+	for i := len(kept) - 1; i >= 0; i-- {
+		line, err := json.Marshal(kept[i])
+		if err != nil {
+			return err
+		}
+		if size+int64(len(line))+1 > room {
+			c.Since = kept[i].Seq
+			kept = kept[i+1:]
+			break
+		}
+		size += int64(len(line)) + 1
+	}
+	c.Records = append([]Record(nil), kept...)
+	dropped := len(l.contents.Records) - len(c.Records)
+	if _, err := l.replace(c); err != nil || dropped == 0 {
 		return err
 	}
-	l.contents.Records = append(l.contents.Records, recs...)
+	slog.Warn("removals log: dropped its oldest records to stay within its size; a restore of a backup older than what it still holds needs -without-removals-log (docs/install.md#the-removals-log)", "records", dropped)
 	return nil
 }
 

@@ -157,6 +157,53 @@ func TestTheRPOCheckNeedsAWriterThatKeptWritingAcrossTheBackup(t *testing.T) {
 	}
 }
 
+func TestARemovalThatCameBackWithTheRestoreFailsTheRun(t *testing.T) {
+	if failures := removalVerdicts(&RemovalReplay{StayedRemoved: true}); failures != nil {
+		t.Fatalf("failures %v", failures)
+	}
+	if failures := removalVerdicts(&RemovalReplay{}); !slices.Equal(failures, []string{"f4_removal_came_back"}) {
+		t.Fatalf("failures %v", failures)
+	}
+}
+
+func TestEveryRestoreIsGivenACopyOfTheLiveServersRemovalsLog(t *testing.T) {
+	dir := t.TempDir()
+	seen := filepath.Join(dir, "seen")
+	bin := filepath.Join(dir, "taskto")
+	script := "#!/bin/sh\nwhile [ $# -gt 0 ]; do if [ \"$1\" = -removals-log-dir ]; then cat \"$2/removals.log\" > '" + seen + "'; fi; shift; done\nexit 1\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	run := recoveryRunWith(t, "", RecoveryConfig{Bin: bin})
+	if _, _, err := run.restore(context.Background(), filepath.Join(run.root, "first"), "archive.tar"); err == nil || !strings.Contains(err.Error(), "removals log") {
+		t.Fatalf("a restore with no server's log ran: %v", err)
+	}
+	run.liveLog = filepath.Join(run.root, "a", "removals-log")
+	if err := os.MkdirAll(run.liveLog, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(run.liveLog, "removals.log"), []byte("the live log\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := run.restore(context.Background(), filepath.Join(run.root, "second"), "archive.tar"); err == nil {
+		t.Fatal("the fake restore succeeded")
+	}
+	if got, err := os.ReadFile(seen); err != nil || string(got) != "the live log\n" {
+		t.Fatalf("the restore saw %q, %v", got, err)
+	}
+	copied := filepath.Join(run.root, "second", "removals-log", "removals.log")
+	if err := os.WriteFile(copied, []byte("the restored server's\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if live, _ := os.ReadFile(filepath.Join(run.liveLog, "removals.log")); string(live) != "the live log\n" {
+		t.Fatalf("the restored copy is the live log: %q", live)
+	}
+	opts := serverOptions(bin, filepath.Join(run.root, "second"))
+	if !slices.Equal(opts.Flags, []string{"-removals-log-dir", filepath.Join(run.root, "second", "removals-log")}) {
+		t.Fatalf("the restored server's flags %v", opts.Flags)
+	}
+}
+
 func TestOnlyAnExitedRestoreWithAFailedReportCountsAsARefusal(t *testing.T) {
 	exited := exec.Command("sh", "-c", "exit 3").Run()
 	var exit *exec.ExitError
@@ -305,7 +352,7 @@ func TestRecoveryAgainstTheRealServerAndRestic(t *testing.T) {
 		t.Fatalf("backup %+v", results.Backup)
 	}
 	for name, rec := range map[string]*Recovery{"f2": results.Restore, "f4": results.RTO} {
-		if rec.Steps["integrity"] != "pass" || rec.Steps["row_counts"] != "pass" || rec.TotalMS < rec.HealthyMS || rec.HealthyMS < rec.VerifiedMS {
+		if rec.Steps["integrity"] != "pass" || rec.Steps["row_counts"] != "pass" || rec.Steps["removals_log"] != "pass" || rec.TotalMS < rec.HealthyMS || rec.HealthyMS < rec.VerifiedMS {
 			t.Errorf("%s: %+v", name, rec)
 		}
 	}
@@ -320,6 +367,9 @@ func TestRecoveryAgainstTheRealServerAndRestic(t *testing.T) {
 	}
 	if results.RPO.AckedBeforeBackup == 0 || !results.RPO.WithinBound || results.RPO.Restored < results.RPO.AckedBeforeBackup {
 		t.Fatalf("rpo %+v", results.RPO)
+	}
+	if results.Removal == nil || !results.Removal.StayedRemoved {
+		t.Fatalf("a member removed after the backup came back with the restore: %+v", results.Removal)
 	}
 	if g := results.Guards; !g.TruncatedRefused || !g.TruncatedLeftNoDatabase || !g.NonEmptyRefused || !g.NonEmptyUntouched {
 		t.Fatalf("guards %+v", g)

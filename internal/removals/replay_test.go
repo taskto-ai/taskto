@@ -5,8 +5,11 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/auth"
@@ -383,5 +386,200 @@ func TestAServerStartedOnAnOlderCopyOfItsDatabaseReplaysTheLogFirst(t *testing.T
 	c := read(t, w.logDir)
 	if len(c.Records) != before+1 || c.Records[len(c.Records)-1].Seq <= c.Records[before-1].Seq {
 		t.Fatalf("a removal after the start continues the log: %+v", c.Records)
+	}
+}
+
+func (w *world) inOneTx(qs ...string) {
+	w.t.Helper()
+	tx, err := w.db.Begin()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	for _, q := range qs {
+		if _, err := tx.Exec(q); err != nil {
+			_ = tx.Rollback()
+			w.t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func replayed(t *testing.T, w *world, snap string, c removals.Contents, a func(*sql.DB) removals.Appliers) (*sql.DB, removals.Result) {
+	t.Helper()
+	restored := openCopy(t, snap)
+	res, err := removals.Replay(w.ctx, restored, c, a(restored), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return restored, res
+}
+
+func TestADeletionCancelledAfterTheBackupIsNotMadeAgainByTheReplay(t *testing.T) {
+	w := newWorld(t)
+	snap := w.snapshot()
+	erin := strconv.FormatInt(w.erin, 10)
+	w.inOneTx(`INSERT INTO account_deletions (user_id, requested_at, purge_at, was_disabled) VALUES (`+erin+`, '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z', 0)`,
+		`UPDATE users SET disabled_at = '2026-12-01T00:00:00.000Z' WHERE id = `+erin)
+	w.inOneTx(`DELETE FROM account_deletions WHERE user_id = `+erin, `UPDATE users SET disabled_at = NULL WHERE id = `+erin)
+	c := read(t, w.logDir)
+	kinds := []removals.Kind{}
+	for _, r := range c.Records {
+		kinds = append(kinds, r.Kind)
+	}
+	if !slices.Equal(kinds, []removals.Kind{removals.AccountDeletionRequested, removals.AccountDisabled, removals.AccountDeletionCancelled, removals.AccountEnabled}) {
+		t.Fatalf("the log holds %v", kinds)
+	}
+	restored, res := replayed(t, w, snap, c, appliers)
+	if res.Applied != 0 || res.Reversed != 2 || res.Unchanged != 2 {
+		t.Fatalf("result %+v", res)
+	}
+	if n := scalar(t, restored, `SELECT count(*) FROM account_deletions WHERE user_id = ?`, w.erin); n != 0 {
+		t.Fatal("a deletion cancelled after the backup is pending again")
+	}
+	if n := scalar(t, restored, `SELECT count(*) FROM users WHERE id = ? AND disabled_at IS NULL`, w.erin); n != 1 {
+		t.Fatal("the account whose deletion was cancelled is disabled")
+	}
+}
+
+func TestADisableUndoneAfterTheBackupIsNotMadeAgainButALaterOneIs(t *testing.T) {
+	w := newWorld(t)
+	snap := w.snapshot()
+	carol, dave := strconv.FormatInt(w.carol, 10), strconv.FormatInt(w.dave, 10)
+	w.remove(`UPDATE users SET disabled_at = '2026-12-01T00:00:00.000Z' WHERE id = ` + carol)
+	w.remove(`UPDATE users SET disabled_at = NULL WHERE id = ` + carol)
+	w.remove(`UPDATE users SET disabled_at = '2026-12-01T00:00:00.000Z' WHERE id = ` + dave)
+	w.remove(`UPDATE users SET disabled_at = NULL WHERE id = ` + dave)
+	w.remove(`UPDATE users SET disabled_at = '2026-12-02T00:00:00.000Z' WHERE id = ` + dave)
+	restored, res := replayed(t, w, snap, read(t, w.logDir), appliers)
+	if res.Applied != 1 || res.Reversed != 2 {
+		t.Fatalf("result %+v", res)
+	}
+	if n := scalar(t, restored, `SELECT count(*) FROM users WHERE id = ? AND disabled_at IS NULL`, w.carol); n != 1 {
+		t.Fatal("an account enabled again after the backup was disabled by the replay")
+	}
+	if n := scalar(t, restored, `SELECT count(*) FROM users WHERE id = ? AND disabled_at IS NOT NULL`, w.dave); n != 1 {
+		t.Fatal("an account disabled again after it was enabled came back enabled")
+	}
+}
+
+func TestAReversalGrantsNothingOnItsOwn(t *testing.T) {
+	w := newWorld(t)
+	w.remove(`UPDATE users SET disabled_at = '2026-12-01T00:00:00.000Z' WHERE id = ?`, w.carol)
+	snap := w.snapshot()
+	w.remove(`UPDATE users SET disabled_at = NULL WHERE id = ?`, w.carol)
+	restored, res := replayed(t, w, snap, read(t, w.logDir), appliers)
+	if res.Applied != 0 || res.Unchanged != 1 {
+		t.Fatalf("result %+v", res)
+	}
+	if n := scalar(t, restored, `SELECT count(*) FROM users WHERE id = ? AND disabled_at IS NOT NULL`, w.carol); n != 1 {
+		t.Fatal("an account disabled in the backup was enabled by the replay")
+	}
+}
+
+func TestAReplayedDeletionRequestIsDueAGraceAfterTheReplayNeverAtOnce(t *testing.T) {
+	w := newWorld(t)
+	snap := w.snapshot()
+	w.removeEveryone()
+	c := read(t, w.logDir)
+	old := time.Now().UTC().AddDate(0, -3, 0).Format("2006-01-02T15:04:05.000Z")
+	for i, r := range c.Records {
+		if r.Kind == removals.AccountDeletionRequested {
+			c.Records[i].At = old
+		}
+	}
+	grace := 30 * 24 * time.Hour
+	before := time.Now()
+	restored, res := replayed(t, w, snap, c, func(d *sql.DB) removals.Appliers {
+		return removals.Appliers{Accounts: auth.New(d, auth.Options{AccountDeletionGrace: grace}), Spaces: access.New(d, nil)}
+	})
+	if res.Applied != 4 {
+		t.Fatalf("result %+v", res)
+	}
+	var purgeAt string
+	if err := restored.QueryRow(`SELECT purge_at FROM account_deletions WHERE user_id = ?`, w.erin).Scan(&purgeAt); err != nil {
+		t.Fatal(err)
+	}
+	at, err := time.Parse(time.RFC3339Nano, purgeAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at.Before(before.Add(grace - time.Minute)) {
+		t.Fatalf("a deletion asked for three months before the replay is due at %s, before the grace from the replay", purgeAt)
+	}
+}
+
+func TestAReplayLeavesASpaceOrMembershipOfAnotherGenerationAlone(t *testing.T) {
+	w := newWorld(t)
+	snap := w.snapshot()
+	space := strconv.FormatInt(w.space, 10)
+	w.remove(`DELETE FROM spaces WHERE id = ` + space)
+	w.exec(`INSERT INTO spaces (id, workspace_id, kind, name) VALUES (?, ?, 'shared', 'Later') RETURNING id`, w.space, w.ws)
+	w.exec(`INSERT INTO space_members (space_id, user_id, role) VALUES (?, ?, 'editor')`, w.space, w.dave)
+	w.remove(`DELETE FROM space_members WHERE space_id = ? AND user_id = ?`, w.space, w.dave)
+	w.remove(`DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, w.ws, w.bob)
+	c := read(t, w.logDir)
+	var spaceRecords int
+	for i, r := range c.Records {
+		switch r.Kind {
+		case removals.SpaceMemberRemoved:
+			spaceRecords++
+		case removals.MemberRemoved:
+			c.Records[i].Generation += 1000
+		}
+	}
+	if spaceRecords != 1 {
+		t.Fatalf("the log holds %+v", c.Records)
+	}
+	restored, res := replayed(t, w, snap, c, appliers)
+	if res.Applied != 0 || res.Skipped != 2 {
+		t.Fatalf("result %+v", res)
+	}
+	if n := scalar(t, restored, `SELECT count(*) FROM space_members WHERE space_id = ? AND user_id = ?`, w.space, w.dave); n != 1 {
+		t.Fatal("a removal from a later space with the same id took a membership of the backup's space")
+	}
+	if n := scalar(t, restored, `SELECT count(*) FROM memberships WHERE workspace_id = ? AND user_id = ?`, w.ws, w.bob); n != 1 {
+		t.Fatal("a removal of another membership of the same person took the backup's")
+	}
+}
+
+func TestRemovalsPendingAtStartWithNoLogFileAreLoggedAfterTheNewHeader(t *testing.T) {
+	w := newWorld(t)
+	if err := w.recorder.Close(); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := db.Open(w.ctx, filepath.Join(w.dir, db.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := inTx(plain, `DELETE FROM memberships WHERE workspace_id = ? AND user_id = ?`, w.ws, w.bob); err != nil {
+		t.Fatal(err)
+	}
+	_ = plain.Close()
+	if n := scalar(t, w.db, `SELECT count(*) FROM removals_outbox`); n != 1 {
+		t.Fatalf("%d pending rows", n)
+	}
+	if err := os.Remove(filepath.Join(w.logDir, removals.FileName)); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		recorder := removals.NewRecorder()
+		server, err := db.OpenServer(w.ctx, filepath.Join(w.dir, db.FileName), nil, recorder.BeforeCommit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := recorder.Start(w.ctx, server, w.logDir, appliers(server)); err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		_ = server.Close()
+		_ = recorder.Close()
+	}
+	c := read(t, w.logDir)
+	if len(c.Records) != 1 || c.Records[0].Kind != removals.MemberRemoved || c.Records[0].Seq <= c.Since {
+		t.Fatalf("the log after a start with a pending removal: %+v", c)
+	}
+	if n, _ := removals.Counter(w.ctx, w.db); n != c.Last() {
+		t.Fatalf("the counter is %d, the log ends at %d", n, c.Last())
 	}
 }

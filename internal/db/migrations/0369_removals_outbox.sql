@@ -5,6 +5,10 @@
 -- log, a file outside the data directory, and makes it durable before the transaction commits,
 -- then deletes them in that same transaction, so a committed database normally has none.
 --
+-- Two kinds are reversals, not removals: an account enabled again and a deletion cancelled. They
+-- grant nothing when replayed; they only keep a replay from making the disable or the deletion
+-- request before them again.
+--
 -- A row holds ids, a kind from a closed list and a time: never a name, an address or a token.
 -- `target` is the shared space of a space membership; `generation` is the generation of the
 -- membership (member_removed) or of the space (space_member_removed), so a replay never touches a
@@ -15,7 +19,8 @@ CREATE TABLE removals_outbox (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     kind         TEXT NOT NULL CHECK (kind IN (
                      'member_removed', 'account_disabled', 'account_deletion_requested',
-                     'account_purged', 'space_member_removed')),
+                     'account_purged', 'space_member_removed',
+                     'account_enabled', 'account_deletion_cancelled')),
     workspace_id INTEGER,
     user_id      INTEGER NOT NULL,
     target       INTEGER,
@@ -45,4 +50,14 @@ CREATE TRIGGER removals_space_member_removed AFTER DELETE ON space_members
 WHEN EXISTS (SELECT 1 FROM spaces WHERE id = OLD.space_id) BEGIN
   INSERT INTO removals_outbox (kind, workspace_id, user_id, target, generation)
   SELECT 'space_member_removed', workspace_id, OLD.user_id, id, generation FROM spaces WHERE id = OLD.space_id;
+END;
+
+CREATE TRIGGER removals_account_enabled AFTER UPDATE OF disabled_at ON users
+WHEN OLD.disabled_at IS NOT NULL AND NEW.disabled_at IS NULL BEGIN
+  INSERT INTO removals_outbox (kind, user_id) VALUES ('account_enabled', NEW.id);
+END;
+
+CREATE TRIGGER removals_account_deletion_cancelled AFTER DELETE ON account_deletions
+WHEN OLD.purge_started_at IS NULL AND EXISTS (SELECT 1 FROM users WHERE id = OLD.user_id) BEGIN
+  INSERT INTO removals_outbox (kind, user_id) VALUES ('account_deletion_cancelled', OLD.user_id);
 END;

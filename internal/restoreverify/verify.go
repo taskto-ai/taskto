@@ -170,6 +170,13 @@ func (v *Verifier) Record(code Code, result Result, took time.Duration, counts m
 	v.settle()
 }
 
+func (v *Verifier) Warn(code string, count int64) {
+	if !v.ran || count <= 0 {
+		return
+	}
+	v.report.Warnings = append(v.report.Warnings, Warning{Code: code, Count: count})
+}
+
 func (v *Verifier) settle() {
 	v.report.OK = v.report.Failed() == 0
 	if v.opts.RequireSealed {

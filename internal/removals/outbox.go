@@ -87,12 +87,19 @@ func (r *Recorder) BeforeCommit(_ context.Context, c db.TxConn) error {
 	if err != nil {
 		return err
 	}
+	through := recs[len(recs)-1].Seq
 	if r.log != nil {
-		if err := r.log.Append(recs); err != nil {
+		numbered, err := r.log.AppendNumbered(recs)
+		if err != nil {
 			return fmt.Errorf("removals: write the removals log: %w", err)
 		}
+		if last := numbered[len(numbered)-1].Seq; last > through {
+			if _, err := c.Exec(`UPDATE sqlite_sequence SET seq = ? WHERE name = 'removals_outbox'`, last); err != nil {
+				return err
+			}
+		}
 	}
-	_, err = c.Exec(`DELETE FROM removals_outbox WHERE id <= ?`, recs[len(recs)-1].Seq)
+	_, err = c.Exec(`DELETE FROM removals_outbox WHERE id <= ?`, through)
 	return err
 }
 

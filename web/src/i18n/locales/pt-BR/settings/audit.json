@@ -214,7 +214,8 @@
         "space_retention_changed": "Retenção do espaço alterada",
         "audit_retention_changed": "Retenção da auditoria alterada",
         "removals_replayed": "Remoções reaplicadas após uma restauração",
-        "restore_without_removals_log": "Restaurado sem o registro de remoções"
+        "restore_without_removals_log": "Restaurado sem o registro de remoções",
+        "admin_granted_by_host": "Função de administrador dada na máquina do servidor"
       },
       "targets": {
         "user": "Membro",
@@ -410,7 +411,8 @@
         "integrations": "Integrações excluídas",
         "space_members_removed": "Participações em espaços compartilhados removidas",
         "accounts_disabled": "Contas desativadas",
-        "deletions_requested": "Exclusões de conta pedidas"
+        "deletions_requested": "Exclusões de conta pedidas",
+        "new_member": "Adicionada ao espaço de trabalho"
       },
       "values": {
         "allow": "Permitida",

@@ -61,7 +61,8 @@ func (t *countedTx) runBefore() error {
 	if t.conn.before == nil || t.readOnly {
 		return nil
 	}
-	if err := t.conn.before(t.ctx, TxConn{conn: t.conn.Conn, ctx: t.ctx}); err != nil {
+	ctx := context.WithoutCancel(t.ctx)
+	if err := t.conn.before(ctx, TxConn{conn: t.conn.Conn, ctx: ctx}); err != nil {
 		return errors.Join(err, t.Rollback())
 	}
 	return nil

@@ -15,9 +15,15 @@ const (
 	AccountDeletionRequested Kind = "account_deletion_requested"
 	AccountPurged            Kind = "account_purged"
 	SpaceMemberRemoved       Kind = "space_member_removed"
+	AccountEnabled           Kind = "account_enabled"
+	AccountDeletionCancelled Kind = "account_deletion_cancelled"
 )
 
-var Kinds = []Kind{MemberRemoved, AccountDisabled, AccountDeletionRequested, AccountPurged, SpaceMemberRemoved}
+var Kinds = []Kind{MemberRemoved, AccountDisabled, AccountDeletionRequested, AccountPurged, SpaceMemberRemoved, AccountEnabled, AccountDeletionCancelled}
+
+var reversalOf = map[Kind]Kind{AccountDisabled: AccountEnabled, AccountDeletionRequested: AccountDeletionCancelled}
+
+func (k Kind) reversal() bool { return k == AccountEnabled || k == AccountDeletionCancelled }
 
 const stampFormat = "2006-01-02T15:04:05.000Z"
 
@@ -55,7 +61,7 @@ func (r Record) check() error {
 		if !scoped || r.Target <= 0 {
 			return errShape
 		}
-	case AccountDisabled, AccountDeletionRequested, AccountPurged:
+	case AccountDisabled, AccountDeletionRequested, AccountPurged, AccountEnabled, AccountDeletionCancelled:
 		if r.Workspace != 0 || r.Target != 0 || r.Generation != 0 {
 			return errShape
 		}

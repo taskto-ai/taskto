@@ -44,11 +44,17 @@ type Step struct {
 	Counts     map[string]int64 `json:"counts,omitempty"`
 }
 
+type Warning struct {
+	Code  string `json:"code"`
+	Count int64  `json:"count"`
+}
+
 type Report struct {
-	Format  int    `json:"format"`
-	OK      bool   `json:"ok"`
-	TotalMS int64  `json:"total_ms"`
-	Steps   []Step `json:"steps"`
+	Format   int       `json:"format"`
+	OK       bool      `json:"ok"`
+	TotalMS  int64     `json:"total_ms"`
+	Steps    []Step    `json:"steps"`
+	Warnings []Warning `json:"warnings,omitempty"`
 }
 
 func (r Report) Step(code Code) (Step, bool) {

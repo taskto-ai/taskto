@@ -192,13 +192,13 @@ inner() {
 		docker tag "$BUSYBOX" "$(cache_tag "$BUSYBOX")"
 		docker save -o /w/images.tar "$(cache_tag "$DEBIAN")" "$(cache_tag "$BUSYBOX")"
 	fi
-	# One image for the server and the worker: the real binary, the server's data directory
-	# its user's, and no setuid program (the worker refuses to start with one).
+	# One image for the server and the worker: the real binary, the server's data directory and
+	# removals log its user's, and no setuid program (the worker refuses to start with one).
 	docker build -q -t taskto-wn -f - /w >/dev/null <<EOF
 FROM $DEBIAN
 COPY taskto /usr/local/bin/taskto
 RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
- && mkdir -m 700 /data && chown 65532:65532 /data \
+ && mkdir -m 700 /data /removals-log && chown 65532:65532 /data /removals-log \
  && mkdir -p /homes /run/taskto-cli && chmod 711 /homes /run/taskto-cli
 EOF
 	cat > test.override.yaml <<EOF

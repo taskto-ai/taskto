@@ -116,6 +116,17 @@ type RPOResult struct {
 	WriterExit          string `json:"writer_exit"`
 }
 
+type RemovalReplay struct {
+	StayedRemoved bool `json:"stayed_removed"`
+}
+
+func removalVerdicts(rem *RemovalReplay) []string {
+	if rem == nil || rem.StayedRemoved {
+		return nil
+	}
+	return []string{"f4_removal_came_back"}
+}
+
 type RecoveryResults struct {
 	Format        int            `json:"format"`
 	Kind          string         `json:"kind"`
@@ -131,6 +142,7 @@ type RecoveryResults struct {
 	Guards        *RestoreGuards `json:"f2_guards,omitempty"`
 	RPO           *RPOResult     `json:"f3_rpo,omitempty"`
 	RTO           *Recovery      `json:"f4_rto,omitempty"`
+	Removal       *RemovalReplay `json:"f4_removal,omitempty"`
 	Faults        *FaultResults  `json:"f5_faults,omitempty"`
 	Failures      []string       `json:"failures"`
 	Findings      []string       `json:"findings"`
@@ -146,6 +158,7 @@ type recoveryRun struct {
 	bareEnv    []string
 	email      string
 	password   string
+	liveLog    string
 }
 
 func bareEnvironment(home string) []string {
@@ -184,7 +197,7 @@ func (r *recoveryRun) execute(ctx context.Context, results *RecoveryResults) err
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	srv, err := StartServerIn(ctx, StartOptions{Bin: r.cfg.Bin}, dir)
+	srv, err := r.startLive(ctx, dir)
 	if err != nil {
 		return err
 	}
@@ -245,12 +258,15 @@ func (r *recoveryRun) execute(ctx context.Context, results *RecoveryResults) err
 		results.Failures = append(results.Failures, "f2_restore_guard")
 	}
 	fmt.Fprintln(r.log, "F3 and F4: a counter, a backup, kill -9, restore")
-	rpo, rto, err := r.rpoAndRTO(ctx, world, srv)
+	removal := &RemovalReplay{}
+	rpo, rto, err := r.rpoAndRTO(ctx, world, srv, removal)
 	results.RPO, results.RTO = rpo, rto
 	results.Failures = append(results.Failures, stepVerdicts("f4", rto)...)
 	if err != nil {
 		return err
 	}
+	results.Removal = removal
+	results.Failures = append(results.Failures, removalVerdicts(removal)...)
 	failures, findings := rpoVerdicts(rpo)
 	results.Failures, results.Findings = append(results.Failures, failures...), append(results.Findings, findings...)
 	return r.injectFaults(ctx, results)

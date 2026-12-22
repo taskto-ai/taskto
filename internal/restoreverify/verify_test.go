@@ -278,7 +278,7 @@ func TestTheReportHoldsNoNamePathOrContent(t *testing.T) {
 	}
 	for key := range decoded {
 		switch key {
-		case "format", "ok", "total_ms", "steps":
+		case "format", "ok", "total_ms", "steps", "warnings":
 		default:
 			t.Fatalf("unexpected report field %q", key)
 		}

@@ -60,7 +60,7 @@ func (s *Service) ReplayDeletionTx(ctx context.Context, tx *sql.Tx, userID int64
 		if err != nil {
 			return false, false, err
 		}
-		purgeAt = requested.Add(grace)
+		purgeAt = s.now().Add(grace)
 	}
 	if _, _, err := s.markDeletion(ctx, tx, userID, disabled, requested, purgeAt); err != nil {
 		return false, false, err

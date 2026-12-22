@@ -339,6 +339,7 @@ var schemas = map[string]map[string]kind{
 
 	RemovalsReplayed:          {"members_removed": number, "space_members_removed": number, "accounts_disabled": number, "deletions_requested": number},
 	RestoreWithoutRemovalsLog: {"reason": oneOf("removals_log_missing", "removals_log_invalid", "removals_log_too_short", "removals_log_other_installation")},
+	AdminGrantedByHost:        {"new_member": boolean},
 	StarterPackApplied:        {"pack": packID, "pack_version": number, "locale": oneOf("en", "pt-BR"), "created": number, "applied_before": number, "skipped": number, "refused": number},
 
 	WorkspaceDeletionRequested: {},

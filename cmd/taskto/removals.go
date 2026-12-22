@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"taskto.ai/taskto/internal/access"
@@ -57,8 +59,8 @@ func startRemovals(ctx context.Context, cfg config.Config, sqlDB *sql.DB, record
 	defer stop()
 	res, err := recorder.Start(ctx, sqlDB, cfg.RemovalsLogDir, appliers)
 	if err != nil {
-		if p, ok := removals.ProblemOf(err); ok {
-			return fmt.Errorf("the removals log (%s): %s: %w (docs/install.md#the-removals-log)", cfg.RemovalsLogDir, p, err)
+		if _, ok := removals.ProblemOf(err); ok {
+			return fmt.Errorf("the removals log (%s): %w (docs/install.md#the-removals-log)", cfg.RemovalsLogDir, err)
 		}
 		return fmt.Errorf("the removals log (%s): %w", cfg.RemovalsLogDir, err)
 	}
@@ -68,7 +70,11 @@ func startRemovals(ctx context.Context, cfg config.Config, sqlDB *sql.DB, record
 	}
 	if res.After > 0 {
 		slog.Warn("removals log: re-applied removals this database didn't have", "records", res.After,
-			"applied", res.Applied, "unchanged", res.Unchanged, "skipped", res.Skipped)
+			"applied", res.Applied, "unchanged", res.Unchanged, "skipped", res.Skipped, "reversed", res.Reversed)
+	}
+	if res.LeftWithoutAdmin > 0 {
+		slog.Error("removals log: the replay left workspaces with no admin; give one back with taskto grant-admin (docs/install.md#the-removals-log)",
+			"code", removals.WarningNoAdmin, "workspaces", res.LeftWithoutAdmin, "ids", idList(res.NoAdmin))
 	}
 	return nil
 }
@@ -153,8 +159,12 @@ func (r *restoreRemovals) report(stderr io.Writer) {
 		fmt.Fprintf(stderr, "taskto restore: removals log: %s: restored without replaying it, as -without-removals-log asks; recorded in each workspace's audit log\n", r.without)
 		return
 	}
-	fmt.Fprintf(stderr, "taskto restore: removals log: %d records after the backup: %d re-applied, %d already so, %d skipped (not in the backup)\n",
-		r.res.After, r.res.Applied, r.res.Unchanged, r.res.Skipped)
+	fmt.Fprintf(stderr, "taskto restore: removals log: %d records after the backup: %d re-applied, %d already so, %d skipped (not in the backup), %d undone later (a disable or deletion reversed after it)\n",
+		r.res.After, r.res.Applied, r.res.Unchanged, r.res.Skipped, r.res.Reversed)
+	if n := r.res.LeftWithoutAdmin; n > 0 {
+		fmt.Fprintf(stderr, "taskto restore: warning %s: %d workspaces have no admin left after the replay (ids %s); give one back with taskto grant-admin -workspace ID EMAIL (docs/install.md#the-removals-log)\n",
+			removals.WarningNoAdmin, n, idList(r.res.NoAdmin))
+	}
 	if r.short {
 		fmt.Fprintf(stderr, "taskto restore: removals log: %s: it no longer holds every removal made after this backup; what it held was re-applied, as -without-removals-log allows; recorded in each workspace's audit log\n", removals.ProblemTooShort)
 	}
@@ -172,5 +182,14 @@ func (r *restoreRemovals) step() (restoreverify.Result, map[string]int64) {
 		result = restoreverify.Skipped
 	}
 	return result, map[string]int64{"log": 1, "records": int64(r.res.Records), "after_backup": int64(r.res.After),
-		"applied": int64(r.res.Applied), "unchanged": int64(r.res.Unchanged), "skipped": int64(r.res.Skipped)}
+		"applied": int64(r.res.Applied), "unchanged": int64(r.res.Unchanged), "skipped": int64(r.res.Skipped),
+		"reversed": int64(r.res.Reversed), "left_without_admin": int64(r.res.LeftWithoutAdmin)}
+}
+
+func idList(ids []int64) string {
+	parts := make([]string, len(ids))
+	for i, id := range ids {
+		parts[i] = strconv.FormatInt(id, 10)
+	}
+	return strings.Join(parts, ", ")
 }
