@@ -133,6 +133,7 @@ func TestCLICapsResultFailsWhenTheCapsBreakOrAreNeverReached(t *testing.T) {
 		"a fourth on one user": func(r *CLICapsResult) { r.PeakPerAccount = 4 },
 		"a lost turn":          func(r *CLICapsResult) { r.Lost, r.Completed = 1, 77 },
 		"a turn not counted":   func(r *CLICapsResult) { r.Refused = 1 },
+		"a failure not coded":  func(r *CLICapsResult) { r.Completed, r.Failed = 77, 1 },
 		"caps never reached":   func(r *CLICapsResult) { r.PeakRunning = 5 },
 		"nothing completed":    func(r *CLICapsResult) { r.Completed, r.Lost = 0, 78 },
 	} {
@@ -145,11 +146,11 @@ func TestCLICapsResultFailsWhenTheCapsBreakOrAreNeverReached(t *testing.T) {
 }
 
 func TestCLICapsResultFailsOnFailedTurnsUnderItsOwnCode(t *testing.T) {
-	r := CLICapsResult{Turns: 80, Accepted: 78, Refused: 2, Completed: 77, Failed: 1, PeakRunning: 8, PeakPerAccount: 3, MaxRunning: 8, MaxPerAccount: 3}
+	r := CLICapsResult{Turns: 80, Accepted: 78, Refused: 2, Completed: 77, Failed: 1, FailedCodes: map[string]int{"database_busy": 1}, PeakRunning: 8, PeakPerAccount: 3, MaxRunning: 8, MaxPerAccount: 3}
 	if err := r.Err(); err != nil {
 		t.Fatalf("the caps verdict mixed in a failed turn: %v", err)
 	}
-	if err := r.TurnsErr(); err == nil || !strings.Contains(err.Error(), "turn_failed") {
+	if err := r.TurnsErr(); err == nil || !strings.Contains(err.Error(), "turn_failed") || !strings.Contains(err.Error(), "database_busy 1") {
 		t.Fatalf("err %v", err)
 	}
 	sends := CLICapsResult{Turns: 80, Accepted: 77, Refused: 2, SendFailed: 1, Completed: 77, PeakRunning: 8, PeakPerAccount: 3, MaxRunning: 8, MaxPerAccount: 3}
@@ -224,6 +225,56 @@ func TestATurnWhoseToolResultIsAnErrorIsFailedAtOnce(t *testing.T) {
 	}
 }
 
+func TestAFailedTurnKeepsItsClosedReasonAndNotItsText(t *testing.T) {
+	entries := `{"entries":[{"kind":"pi.tool","model":[{"role":"toolResult","toolName":"cli_turn","isError":true,"content":[{"type":"text","text":"the CLI worker refused the turn: database is locked (5) (SQLITE_BUSY)"}]}]}]}`
+	out := drive(t, transcriptServer{send: 202, messages: waitingMessages, entries: entries}, time.Minute)
+	if !out.failed || out.reason != "database_busy" {
+		t.Fatalf("outcome %+v", out)
+	}
+}
+
+func TestEveryTurnFailureTextHasItsClosedCode(t *testing.T) {
+	for text, code := range map[string]string{
+		"the CLI worker refused the turn: database is locked (5) (SQLITE_BUSY)":                      "database_busy",
+		"the CLI worker refused the turn: recording: database is locked":                             "database_busy",
+		"the CLI worker refused the turn: SQLITE_BUSY":                                               "database_busy",
+		"the database is busy: try again in a moment":                                                "database_busy",
+		"the CLI worker refused the turn: the account was moved or disconnected":                     "worker_refused",
+		"the server is unreachable right now: try again shortly":                                     "server_unreachable",
+		"the CLI turn ended without an answer":                                                       "no_answer",
+		"internal error":                                                                             "internal",
+		"the account has reached its usage limit":                                                    "usage_limit",
+		"Claude Code needs you to sign in again":                                                     "login_required",
+		"Claude Code wasn't signed in again within a day: sign in, then send your message again":     "login_required",
+		"the CLI worker is not available in this conversation yet: it will be from the next message": "tools_not_ready",
+		"the Claude Code turn failed":                                                                "cli_failed",
+		"something nobody wrote down":                                                                "other",
+		"":                                                                                           "other",
+	} {
+		if got := turnFailureCode(text); got != code {
+			t.Errorf("%q: %s, want %s", text, got, code)
+		}
+	}
+	for _, f := range turnFailures {
+		if got := turnFailureCode(f.text); got != f.code {
+			t.Errorf("%q is shadowed by an earlier entry: %s, want %s", f.text, got, f.code)
+		}
+	}
+}
+
+func TestTheFailureTextIsReadFromTheToolResultsContent(t *testing.T) {
+	for raw, want := range map[string]string{
+		`[{"type":"text","text":"a"},{"type":"text","text":"b"}]`: "a\nb",
+		`"plain"`: "plain",
+		`null`:    "",
+		`{"x":1}`: "",
+	} {
+		if got := contentText(json.RawMessage(raw)); got != want {
+			t.Errorf("%s: %q, want %q", raw, got, want)
+		}
+	}
+}
+
 func TestATurnThatShowsItsPromptCompleted(t *testing.T) {
 	out := drive(t, transcriptServer{send: 202, messages: answeredMessage, entries: waitingEntries}, time.Second)
 	if !out.answered || out.failed || out.turn.Status != 200 {
@@ -268,7 +319,7 @@ func TestANetworkErrorOnSendIsAFailureNotARefusal(t *testing.T) {
 }
 
 func TestCLICapsResultsHoldCountsOnly(t *testing.T) {
-	caps := CLICapsResult{Users: 20, Turns: 80, RefusedCodes: map[string]int{CleanCode("bob@example.com refused"): 2}}
+	caps := CLICapsResult{Users: 20, Turns: 80, RefusedCodes: map[string]int{CleanCode("bob@example.com refused"): 2}, FailedCodes: map[string]int{turnFailureCode("bob@example.com: database is locked"): 1, turnFailureCode("bob@example.com said no"): 1}}
 	raw, err := json.Marshal(ScenarioResult{Name: ScenarioCLICaps, CLICaps: &caps})
 	if err != nil {
 		t.Fatal(err)

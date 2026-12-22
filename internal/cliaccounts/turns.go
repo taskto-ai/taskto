@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/providers"
 	"taskto.ai/taskto/internal/usage"
@@ -490,7 +491,7 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		spec.Session = newUUID()
 	}
 	if spec.Session != "" {
-		if err := s.useSession(ctx, p.Conversation, at, spec.Session); err != nil {
+		if err := whileBusy(ctx, func() error { return s.useSession(ctx, p.Conversation, at, spec.Session) }); err != nil {
 			return nil, err
 		}
 	}
@@ -1643,6 +1644,16 @@ func (s *Service) useSession(ctx context.Context, conversation int64, at pin, se
 			skills_hash = CASE WHEN cli_sessions.generation = excluded.generation AND cli_sessions.session_id = excluded.session_id THEN cli_sessions.skills_hash ELSE '' END,
 			generation = excluded.generation`,
 		conversation, session, conversation, at.account, at.generation)
+	return err
+}
+
+const startBusyTries = 3
+
+func whileBusy(ctx context.Context, write func() error) error {
+	err := write()
+	for try := 1; try < startBusyTries && db.IsBusy(err) && ctx.Err() == nil; try++ {
+		err = write()
+	}
 	return err
 }
 

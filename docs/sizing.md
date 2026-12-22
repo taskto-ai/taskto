@@ -229,6 +229,10 @@ and a request that never met a busy return keeps `internal`. The mark is per req
 The scheduler treats a busy error as transient: the job goes back to pending after five seconds and the
 try doesn't count against its limit, so it is never recorded as a failure. The other workers already retry.
 
+A CLI turn's start tries its session write up to three times before the turn fails. On 2 vCPU a burst
+of turn starts can still make sends answer `busy_retry` or `agent_not_ready`
+([load-testing.md](load-testing.md#scenarios)).
+
 `sqlite.busy_returns` in the Capacity view's load report counts busy returns, those behind
 the `busy_retry` answers included; some aren't counted, so it is a lower bound ([api.md](api.md#get-apiworkspacesworkspacecapacityload)).
 

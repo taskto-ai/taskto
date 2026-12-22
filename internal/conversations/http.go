@@ -705,7 +705,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := s.admitTurnModel(ctx, principalOf(r, c), model); err != nil {
-		writeModelRefusal(w, r, err)
+		admissionRefusal(ctx, w, r, err)
 		return
 	}
 	if switchTo != nil {
@@ -732,13 +732,13 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	}
 	held, err := s.toolsHeld(ctx, c.ID)
 	if err != nil {
-		serverError(w, r, err)
+		admissionError(ctx, w, r, err)
 		return
 	}
 	if !held && s.capability != nil {
 		in.Capability = s.capability(c.ID, c.agentID)
 		if in.DeniedClasses, err = s.deniedToolClasses(ctx, c.WorkspaceID); err != nil {
-			serverError(w, r, err)
+			admissionError(ctx, w, r, err)
 			return
 		}
 	}
@@ -761,13 +761,13 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 	if !others {
 		if err := s.guideInput(ctx, principalOf(r, c), !held && s.capability != nil, &in); err != nil {
 			putBack()
-			serverError(w, r, err)
+			admissionError(ctx, w, r, err)
 			return
 		}
 	}
 	if in.Effort, err = s.effortNow(ctx, c.ID); err != nil {
 		putBack()
-		serverError(w, r, err)
+		admissionError(ctx, w, r, err)
 		return
 	}
 	var fresh bool
@@ -776,7 +776,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 		unlock, err := s.lockChildQueue(ctx, c.ID)
 		if err != nil {
 			putBack()
-			serverError(w, r, err)
+			admissionError(ctx, w, r, err)
 			return
 		}
 		defer unlock()
@@ -810,7 +810,7 @@ func (s *Service) handleSend(w http.ResponseWriter, r *http.Request) {
 			s.dropReservation(context.WithoutCancel(ctx), principalOf(r, c), req.RequestID)
 		}
 		putBack()
-		writeModelRefusal(w, r, err)
+		admissionRefusal(ctx, w, r, err)
 		return
 	}
 	mayRun := false
@@ -1060,7 +1060,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	}
 	held, err := s.reserveTurn(ctx, Principal{Workspace: c.WorkspaceID, User: c.Owner.ID}, model)
 	if err != nil {
-		writeModelRefusal(w, r, err)
+		admissionRefusal(ctx, w, r, err)
 		return
 	}
 	mayRun := false
@@ -1080,11 +1080,7 @@ func (s *Service) handleContinue(w http.ResponseWriter, r *http.Request) {
 	a.reservation = held
 	effort, err := s.effortNow(ctx, c.ID)
 	if err != nil {
-		if ctx.Err() != nil {
-			unavailable(w)
-			return
-		}
-		serverError(w, r, err)
+		admissionError(ctx, w, r, err)
 		return
 	}
 	sub, admitted, err := rt.Continue(ctx, c.agentID, a.id, current.Revision, model, req.AfterEntry, agentrt.WithEffort(effort))
@@ -1353,6 +1349,25 @@ func printableASCII(s string) bool {
 		}
 	}
 	return true
+}
+
+func admissionError(admission context.Context, w http.ResponseWriter, r *http.Request, err error) {
+	if admission.Err() == nil {
+		serverError(w, r, err)
+		return
+	}
+	if r.Context().Err() == nil {
+		slog.WarnContext(r.Context(), "conversations: the time to admit a message ran out before it was sent", "path", r.URL.Path, "err", err)
+		unavailable(w)
+	}
+}
+
+func admissionRefusal(admission context.Context, w http.ResponseWriter, r *http.Request, err error) {
+	if admission.Err() != nil {
+		admissionError(admission, w, r, err)
+		return
+	}
+	writeModelRefusal(w, r, err)
 }
 
 func serverError(w http.ResponseWriter, r *http.Request, err error) {

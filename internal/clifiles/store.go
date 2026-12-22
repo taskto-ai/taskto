@@ -83,16 +83,25 @@ type change struct {
 
 func (s *Service) store(ctx context.Context, base map[int64]string, changes []change, ready bool) error {
 	return s.inTx(ctx, func(tx *sql.Tx) error {
+		del, err := tx.PrepareContext(ctx, `DELETE FROM cli_file_manifest WHERE copy_id = ? AND path = ?`)
+		if err != nil {
+			return err
+		}
+		defer del.Close()
+		put, err := tx.PrepareContext(ctx, `INSERT INTO cli_file_manifest (copy_id, path, version, sha256, size, mtime) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (copy_id, path) DO UPDATE SET version = excluded.version, sha256 = excluded.sha256, size = excluded.size, mtime = excluded.mtime`)
+		if err != nil {
+			return err
+		}
+		defer put.Close()
 		for _, c := range changes {
 			for _, p := range c.deletes {
-				if _, err := tx.ExecContext(ctx, `DELETE FROM cli_file_manifest WHERE copy_id = ? AND path = ?`, c.copyID, p); err != nil {
+				if _, err := del.ExecContext(ctx, c.copyID, p); err != nil {
 					return err
 				}
 			}
 			for _, f := range c.upserts {
-				if _, err := tx.ExecContext(ctx, `INSERT INTO cli_file_manifest (copy_id, path, version, sha256, size, mtime) VALUES (?, ?, ?, ?, ?, ?)
-					ON CONFLICT (copy_id, path) DO UPDATE SET version = excluded.version, sha256 = excluded.sha256, size = excluded.size, mtime = excluded.mtime`,
-					c.copyID, f.path, f.version, f.sha256, f.size, f.mtime); err != nil {
+				if _, err := put.ExecContext(ctx, c.copyID, f.path, f.version, f.sha256, f.size, f.mtime); err != nil {
 					return err
 				}
 			}
