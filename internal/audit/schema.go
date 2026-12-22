@@ -166,6 +166,7 @@ var schemas = map[string]map[string]kind{
 		"private_spaces": number, "conversations": number, "access_grants": number,
 		"cli_accounts": number, "push_subscriptions": number, "documents_anonymized": number,
 		"mentions_anonymized": number, "uploads_removed": number, "cleanups_pending": number,
+		"held_spaces_rewritten": number,
 	},
 
 	AssistantRequestDecided:      {"accepted": boolean, "request_id": number, "action": oneOf("activate_routine", "run_routine", "delete_routine"), "routine_id": number, "conversations": number},

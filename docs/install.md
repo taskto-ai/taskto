@@ -1601,7 +1601,8 @@ statement and [the API](api.md#legal-holds) the routes; this is the short form.
   of an edited card isn't kept.
 - **Private spaces and conversations can't be held.** They are a person's own.
 - **A hold doesn't stop an account's deletion.** The purge still removes the person's private data and replaces their
-  name and address in the commits of a held space and in the audit log.
+  name and address in the commits of a held space and in the audit log. That rewrite changes the held space's commit
+  ids, so the purge's audit event says how many held spaces it rewrote (`held_spaces_rewritten`).
 - **Backups are not reached.** A hold doesn't keep a backup longer, and no window shortens one. Align your
   [backup retention](#backups) with what you promise, since a backup keeps what a purge, a sweep or a deletion removed
   until it is pruned.

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/boards"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/retention"
 	"taskto.ai/taskto/internal/schedule"
 )
 
@@ -290,9 +293,7 @@ func (s *Service) Purge(ctx context.Context, userID int64) error {
 			return err
 		}
 		if _, err := s.o.Knowledge.AnonymizeAuthorsNoting(ctx, sp, []string{acct.email}, func(n int) error {
-			_, err := s.o.DB.ExecContext(ctx, `INSERT INTO purge_anonymized (user_id, space_id, commits) VALUES (?, ?, ?)
-				ON CONFLICT (user_id, space_id) DO UPDATE SET commits = excluded.commits`, userID, sp.ID, n)
-			return err
+			return s.noteRewrite(ctx, userID, sp, n)
 		}); err != nil {
 			anonErrs = append(anonErrs, fmt.Errorf("replacing the account's name in space %d's history: %w", sp.ID, err))
 		}
@@ -323,6 +324,56 @@ func (s *Service) Purge(ctx context.Context, userID int64) error {
 			"conversations", res.Conversations, "documents_anonymized", res.DocumentsAnonymized)
 	}
 	return nil
+}
+
+func (s *Service) noteRewrite(ctx context.Context, userID int64, sp access.Space, commits int) error {
+	return s.write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO purge_anonymized (user_id, space_id, commits) VALUES (?, ?, ?)
+			ON CONFLICT (user_id, space_id) DO UPDATE SET commits = excluded.commits`, userID, sp.ID, commits); err != nil {
+			return err
+		}
+		held, err := retention.SpaceIsHeld(ctx, tx, sp.ID, sp.Generation)
+		if err != nil {
+			return fmt.Errorf("reading the space's legal holds: %w", err)
+		}
+		if !held {
+			_, err := tx.ExecContext(ctx, `DELETE FROM purge_held_rewrites WHERE user_id = ? AND space_id = ? AND space_generation = ?`,
+				userID, sp.ID, sp.Generation)
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO purge_held_rewrites (user_id, space_id, space_generation, workspace_id, workspace_created_at)
+			SELECT ?, ?, ?, id, created_at FROM workspaces WHERE id = ?
+			ON CONFLICT (user_id, space_id, space_generation) DO UPDATE SET
+				workspace_id = excluded.workspace_id, workspace_created_at = excluded.workspace_created_at`,
+			userID, sp.ID, sp.Generation, sp.WorkspaceID)
+		return err
+	})
+}
+
+func (s *Service) heldRewrites(ctx context.Context, tx *sql.Tx, userID int64) (map[int64]int64, bool, error) {
+	var unknown bool
+	if err := tx.QueryRowContext(ctx, `SELECT held_rewrites_unknown FROM account_deletions WHERE user_id = ?`, userID).Scan(&unknown); err != nil {
+		return nil, false, err
+	}
+	if unknown {
+		return nil, false, nil
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT h.workspace_id, count(*) FROM purge_held_rewrites h
+		JOIN workspaces w ON w.id = h.workspace_id AND w.created_at = h.workspace_created_at
+		WHERE h.user_id = ? GROUP BY h.workspace_id ORDER BY h.workspace_id`, userID)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	out := map[int64]int64{}
+	for rows.Next() {
+		var ws, n int64
+		if err := rows.Scan(&ws, &n); err != nil {
+			return nil, false, err
+		}
+		out[ws] = n
+	}
+	return out, true, rows.Err()
 }
 
 func (s *Service) forgetGone(ctx context.Context, spaces []access.Space) {
@@ -409,7 +460,17 @@ func (s *Service) finish(ctx context.Context, userID int64, private []access.Spa
 		if err := rows.Close(); err != nil {
 			return err
 		}
-		if len(workspaces) == 0 {
+		held, known, err := s.heldRewrites(ctx, tx, userID)
+		if err != nil {
+			return err
+		}
+		var formerWorkspaces []int64
+		for _, ws := range slices.Sorted(maps.Keys(held)) {
+			if !slices.Contains(workspaces, ws) {
+				formerWorkspaces = append(formerWorkspaces, ws)
+			}
+		}
+		if len(workspaces) == 0 && len(formerWorkspaces) == 0 {
 			workspaces = []int64{0}
 		}
 		var stranded int
@@ -468,14 +529,21 @@ func (s *Service) finish(ctx context.Context, userID int64, private []access.Spa
 			return err
 		}
 		for _, ws := range workspaces {
-			if err := audit.Record(ctx, tx, audit.Event{Workspace: ws, Action: audit.AccountPurged,
-				TargetType: audit.TargetUser, Target: userID, TargetCreated: acct.created,
-				Details: audit.Details{
-					"private_spaces": res.PrivateSpaces, "conversations": res.Conversations,
-					"access_grants": res.AccessTokens, "cli_accounts": res.CLIAccounts, "push_subscriptions": res.PushSubscriptions,
-					"documents_anonymized": res.DocumentsAnonymized, "mentions_anonymized": res.MentionsAnonymized,
-					"uploads_removed": res.UploadsRemoved, "cleanups_pending": res.CleanupsPending,
-				}}); err != nil {
+			details := audit.Details{
+				"private_spaces": res.PrivateSpaces, "conversations": res.Conversations,
+				"access_grants": res.AccessTokens, "cli_accounts": res.CLIAccounts, "push_subscriptions": res.PushSubscriptions,
+				"documents_anonymized": res.DocumentsAnonymized, "mentions_anonymized": res.MentionsAnonymized,
+				"uploads_removed": res.UploadsRemoved, "cleanups_pending": res.CleanupsPending,
+			}
+			if known {
+				details["held_spaces_rewritten"] = held[ws]
+			}
+			if err := s.recordPurged(ctx, tx, ws, userID, acct, details); err != nil {
+				return err
+			}
+		}
+		for _, ws := range formerWorkspaces {
+			if err := s.recordPurged(ctx, tx, ws, userID, acct, audit.Details{"held_spaces_rewritten": held[ws]}); err != nil {
 				return err
 			}
 		}
@@ -488,6 +556,11 @@ func (s *Service) finish(ctx context.Context, userID int64, private []access.Spa
 		return nil
 	})
 	return err
+}
+
+func (s *Service) recordPurged(ctx context.Context, tx *sql.Tx, ws, userID int64, acct account, details audit.Details) error {
+	return audit.Record(ctx, tx, audit.Event{Workspace: ws, Action: audit.AccountPurged,
+		TargetType: audit.TargetUser, Target: userID, TargetCreated: acct.created, Details: details})
 }
 
 func (s *Service) write(ctx context.Context, fn func(*sql.Tx) error) (err error) {

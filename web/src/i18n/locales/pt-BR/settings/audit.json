@@ -355,6 +355,7 @@
         "uploads_removed": "Envios inacabados removidos",
         "cleanups_pending": "Etapas à espera do agente ou dos CLI workers",
         "mentions_anonymized": "Menções anonimizadas",
+        "held_spaces_rewritten": "Espaços sob retenção legal com histórico reescrito",
         "added": "Espaços adicionados",
         "removed": "Espaços removidos",
         "kept": "Espaços mantidos",

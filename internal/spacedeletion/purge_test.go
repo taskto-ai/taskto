@@ -699,6 +699,7 @@ func TestEveryTableKeyedBySpaceIsEitherPurgedOrKeptOnPurpose(t *testing.T) {
 		"space_deletions":       "the ledger of the deletion itself",
 		"legal_holds":           "the ledger of the holds",
 		"conversation_children": "a conversation's child is conversation content, tied to its generation and retired with its conversation",
+		"purge_held_rewrites":   "an account purge's own record of a held space it rewrote, by the space's generation, kept until that purge ends",
 	}
 	tables := w.names(`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`)
 	for _, table := range tables {
@@ -1149,5 +1150,21 @@ func TestABackupThatStartedBeforeTheRequestDoesNotOpenTheGate(t *testing.T) {
 	w.backupRun(requested.Add(time.Hour), requested.Add(2*time.Hour))
 	if out := w.purge(); out != spacedeletion.OutcomePurged {
 		t.Fatalf("a backup that began after the request: %v", out)
+	}
+}
+
+func TestThePurgeLeavesAnAccountPurgesRecordOfAHeldRewriteOfTheSpace(t *testing.T) {
+	w := newWorld(t, time.Minute, 500)
+	w.requestTarget()
+	w.backupAt(w.now.Add(-time.Minute))
+	gen := w.scalar(`SELECT generation FROM spaces WHERE id = ?`, w.target)
+	w.exec(`INSERT INTO account_deletions (user_id, requested_at, purge_at) VALUES (?, '2026-01-01T00:00:00.000Z', '2026-01-15T00:00:00.000Z')`, w.bob)
+	w.exec(`INSERT INTO purge_held_rewrites (user_id, space_id, space_generation, workspace_id, workspace_created_at)
+		SELECT ?, ?, ?, id, created_at FROM workspaces WHERE id = ?`, w.bob, w.target, gen, w.one)
+	if out := w.purge(); out != spacedeletion.OutcomePurged {
+		t.Fatalf("outcome = %v", out)
+	}
+	if w.scalar(`SELECT count(*) FROM purge_held_rewrites WHERE user_id = ? AND space_id = ?`, w.bob, w.target) != 1 {
+		t.Fatal("the space's purge took the account purge's record of its held rewrite")
 	}
 }

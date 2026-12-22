@@ -354,6 +354,7 @@
         "uploads_removed": "Unfinished uploads removed",
         "cleanups_pending": "Steps waiting for the agent runtime or CLI workers",
         "mentions_anonymized": "Mentions anonymized",
+        "held_spaces_rewritten": "Spaces under a legal hold whose history was rewritten",
         "added": "Spaces added",
         "removed": "Spaces removed",
         "kept": "Spaces kept",

@@ -156,7 +156,10 @@ places it on a shared space (by id and generation) or on a range of the workspac
     a person keeps for themselves stays theirs. A conversation's trash expiry and a private space's purge run as
     they always do.
   - **A person's account deletion.** The purge still removes the person's private data and still replaces their name
-    and address in the commits of a held space and in the audit log, which a hold doesn't stop.
+    and address in the commits of a held space, in comments' mentions and in the audit log, which a hold doesn't stop;
+    no step of the purge waits for a hold. Rewriting a held space's history changes its commit ids (the files' versions
+    stay), so the purge's `account_purged` event counts the held spaces it rewrote, `held_spaces_rewritten`, in the
+    workspace of each, a workspace the person had left getting only that count ([audit.md](audit.md)).
   - **What's listed as not held below:** the outbox's effects and operations, unfinished uploads, notifications,
     integration events and messages, skills, the copy of a publication's text (a revoke deletes it), the search
     index, and the usage counters.
@@ -259,6 +262,7 @@ The purge removes the account (`DELETE FROM users` in `internal/accountdeletion/
 | `provider_accounts` | model provider accounts, a person's or a workspace's (the API key is sealed) | `internal/providers/store.go` on delete; cascade from the account and the workspace; the agent runtime's providers file is rewritten by the purge (see below). Schema: `internal/db/migrations/0004_provider_accounts.sql`. |
 | `provider_listed_models` | the models a provider account lists | `internal/providers/store.go` replaces the list when the account's models are refreshed; cascade from the provider account. Schema: `internal/db/migrations/0128_provider_listed_models.sql`. |
 | `purge_anonymized` | how many commits the purge rewrote per space | cascade from the deletion request. Schema: `internal/db/migrations/0056_purge_totals.sql`. |
+| `purge_held_rewrites` | the shared spaces under a legal hold whose history an account's purge rewrote, by the space's id and generation and the workspace's id and creation time (no name or content) | cascade from the deletion request, so it goes when the purge deletes the account; the purge of a shared space or of a workspace leaves it, and a space or workspace that later has the same id never matches it. Schema: `internal/db/migrations/0368_purge_held_rewrites.sql`. |
 | `push_subscriptions` | a browser's push endpoint and keys, bound to a session | `internal/notifications/push.go` when the session ends or the endpoint is gone; cascade from the account and the session. Schema: `internal/db/migrations/0032_notifications.sql`. |
 | `routine_runs` | each run of a person's routine (error code, note) | `internal/routines/guard.go` and `internal/routines/jobs.go`; cascade from the routine. Schema: `internal/db/migrations/0094_routines.sql`. |
 | `routines` | a person's scheduled prompts | `internal/routines/routines.go` on delete; cascade from the owner and the workspace. Schema: `internal/db/migrations/0094_routines.sql`. |
