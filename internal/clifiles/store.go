@@ -118,14 +118,16 @@ func (s *Service) deleteCopies(ctx context.Context, ids ...int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	return s.inTx(ctx, func(tx *sql.Tx) error {
-		for _, id := range ids {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM cli_file_copies WHERE id = ?`, id); err != nil {
-				return err
-			}
+	return s.inTx(ctx, func(tx *sql.Tx) error { return deleteCopiesTx(ctx, tx, ids) })
+}
+
+func deleteCopiesTx(ctx context.Context, tx *sql.Tx, ids []int64) error {
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM cli_file_copies WHERE id = ?`, id); err != nil {
+			return err
 		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func (s *Service) turnOf(ctx context.Context, conversation int64) (Turn, bool, error) {

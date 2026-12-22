@@ -121,6 +121,8 @@ generation), or that the owner no longer reads, is removed without saving.
 The server keeps a row per working folder and space, `cli_file_copies` (conversation, owner,
 space and its generation, the commit it was made from, last used), and its manifest: for each file
 written, the path, version and SHA-256. Nothing the worker says about it is trusted.
+The rows of folders to replace or remove are deleted, and those of new folders added, in one transaction
+once every space has been read, so a start that fails before that keeps the record of what is on the worker.
 
 1. **Save first.** If the folder exists, its changes are saved (below) before anything else,
    so a turn whose save never happened (a crash, a stop) loses nothing.

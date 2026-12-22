@@ -219,12 +219,9 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 		remove = append(remove, r.folder)
 		drop = append(drop, r.id)
 	}
-	if err := s.deleteCopies(ctx, drop...); err != nil {
-		return nil, nil, nil, err
-	}
 	lim := s.limits()
 	spent := removalCost(remove)
-	var plans []*spacePlan
+	var plans, fresh []*spacePlan
 	var left []cliworker.FilesSkip
 	var files int
 	var bytes, largeBytes int64
@@ -309,11 +306,12 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 			slices.Sort(p.puts)
 		}
 		if live[sp.ID] == nil {
-			if err := s.insertCopy(ctx, t.Conversation, t.Node, p.row, p.head); err != nil {
-				return nil, nil, nil, err
-			}
+			fresh = append(fresh, p)
 		}
 		plans = append(plans, p)
+	}
+	if err := s.replaceCopies(ctx, t.Conversation, t.Node, drop, fresh); err != nil {
+		return nil, nil, nil, err
 	}
 	return plans, remove, left, nil
 }

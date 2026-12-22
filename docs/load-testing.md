@@ -139,18 +139,41 @@ bin/load/taskto-load -bin bin/load/taskto -scenario cli_caps -disposable-host \
   -agent-entry agent/dist/index.js -profile small
 ```
 
-On 2 vCPU, with the tool on the same machine, this scenario is past what the host can do at once.
-A turn's start copies the user's readable spaces into the conversation's working folder and records
-each file in one write transaction (about 200 rows with `small`). In a diagnosed run these
-transactions held SQLite's one write lock for about half of the burst, since with the CPUs full each
-holds it many times longer than on an idle machine. The write that records the turn's session is
-tried up to three times, each waiting up to the five second busy wait, so a turn fails with
-`database_busy` only when it can't get the lock in any of them (each try joins the end of the line
-again, [architecture.md](architecture.md#how-writes-wait); that run was made before there was a line). A send can still be refused, which is
-the expected answer to this overload: `busy_retry` when its own write waits more than five seconds
-for the lock, and `agent_not_ready` when the send's 20 seconds to admit a message run out, whether in
-the database or in the agent runtime. Both answer `503` with `Retry-After`, and either fails the run
-as `send_failed`. An `internal` here is a bug, not overload.
+On 2 vCPU, with the tool on the same machine, this scenario is close to what the host can do at once.
+A turn's start copies the user's readable spaces into the conversation's working folder: one write
+transaction records the folders of all the spaces, and another each file (about 200 rows with `small`).
+With the CPUs full, a transaction can hold SQLite's one write lock many times longer than on an idle
+machine, because the server loses the CPU in the middle of it: in a run diagnosed before writes waited in
+a line, recording the files held the lock for about half of the burst. The server's writes now wait for the
+lock in a first-come line ([architecture.md](architecture.md#how-writes-wait)), each for up to five seconds.
+The write that records the turn's session is tried up to three times and joins the end of the line again
+each time, so it fails the turn with `database_busy` only when it gets no turn in any of them. A working
+folder that can't be recorded in time doesn't fail the turn, which then runs without the folder; this
+scenario doesn't count those. A send can also be refused, which is the expected answer to an overload:
+`busy_retry` when its own write waits more than five seconds for the lock, and `agent_not_ready` when the
+send's 20 seconds to admit a message run out, whether in the database or in the agent runtime. Both answer
+`503` with `Retry-After`, and either fails the run as `send_failed`. An `internal` here is a bug, not
+overload.
+
+What the line and the single transaction for the folders change was measured on 2026-12-22, on a laptop
+(AMD Ryzen 9 5900HS, NVMe disk, Go 1.27.5) and not on a sizing machine: one new container per run, limited
+to 2 CPUs and 4 GiB, with the `small` profile, the three builds taking turns, six runs each. Each run has
+80 turns from 20 people:
+
+| Build | Turns completed, run by run | What the others were |
+|---|---|---|
+| Before the line (`33e074b1`) | 79, 79, 77, 80, 76, 75 | 14 sends not accepted (`busy_retry`), no failed turn |
+| With the line (`38094c3b`) | 79, 73, 80, 80, 80, 80 | 1 send not accepted (`busy_retry`), 7 failed turns (`database_busy`), all in the run with 73 |
+| With the line and one transaction for the folders | 80, 80, 80, 80, 80, 80 | none |
+
+The caps of 8 and 3 held in every run and no turn was lost. A run started only once the machine's load
+average was under 4, but other work ran on it during some runs of every build, the one with 7 failed turns
+among them. In an earlier series on the same day, on the busier machine, the first two builds had five runs
+each: 384 of 400 turns completed before the line (6 failed, 10 sends not accepted) and 395 with it
+(2 failed, 3 not accepted). Six runs are few, and the difference between the last two builds is small and
+comes mostly from one run, so they don't show that a turn can no longer fail this way. What is certain is
+the work saved: a first turn waits for the write lock once to record its folders, where it waited once for
+each space.
 
 **Webhook backlog** (acceptance test D1, events; off unless `-webhook-events N` is given):
 the run makes one Stripe integration in the workspace with the fake provider's test key and a
