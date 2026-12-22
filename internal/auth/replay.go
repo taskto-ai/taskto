@@ -67,3 +67,28 @@ func (s *Service) ReplayDeletionTx(ctx context.Context, tx *sql.Tx, userID int64
 	}
 	return true, true, nil
 }
+
+func (s *Service) DelayDeletionsTx(ctx context.Context, tx *sql.Tx) ([]int64, error) {
+	grace, err := s.graceIn(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	until := stamp(s.now().Add(grace))
+	rows, err := tx.QueryContext(ctx, `
+		UPDATE account_deletions SET purge_at = ?
+		WHERE purge_started_at IS NULL AND purge_at < ?
+		RETURNING user_id`, until, until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var users []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		users = append(users, id)
+	}
+	return users, rows.Err()
+}

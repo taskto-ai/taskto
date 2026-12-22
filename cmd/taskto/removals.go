@@ -45,13 +45,22 @@ func removalsLogOutside(cfg config.Config) error {
 	return nil
 }
 
-func replayAppliers(sqlDB *sql.DB, cfg config.Config, grace retention.GraceReader) (removals.Appliers, func()) {
+func replayAccounts(sqlDB *sql.DB, cfg config.Config, grace retention.GraceReader) (*auth.Service, func()) {
 	accounts := auth.New(sqlDB, auth.Options{AccountDeletionGrace: time.Duration(cfg.AccountDeletionDays) * 24 * time.Hour})
 	if grace != nil {
 		accounts.SetAccountDeletionGraceReader(grace)
 	}
-	stop := func() { _ = accounts.Shutdown(context.Background()) }
+	return accounts, func() { _ = accounts.Shutdown(context.Background()) }
+}
+
+func replayAppliers(sqlDB *sql.DB, cfg config.Config, grace retention.GraceReader) (removals.Appliers, func()) {
+	accounts, stop := replayAccounts(sqlDB, cfg, grace)
 	return removals.Appliers{Accounts: accounts, Spaces: access.New(sqlDB, nil)}, stop
+}
+
+func restoreAppliers(sqlDB *sql.DB, cfg config.Config, grace retention.GraceReader) (removals.Appliers, func()) {
+	accounts, stop := replayAccounts(sqlDB, cfg, grace)
+	return removals.Appliers{Accounts: accounts, Spaces: access.New(sqlDB, nil), Delay: accounts}, stop
 }
 
 func startRemovals(ctx context.Context, cfg config.Config, sqlDB *sql.DB, recorder *removals.Recorder, grace retention.GraceReader) error {
@@ -114,25 +123,28 @@ func (r *restoreRemovals) apply(ctx context.Context, e backup.Extracted) error {
 		return err
 	}
 	defer sqlDB.Close()
-	if r.without != "" {
-		return removals.RecordWithoutLog(ctx, sqlDB, r.without)
-	}
 	if _, err := db.Migrate(ctx, sqlDB); err != nil {
 		return fmt.Errorf("bring the restored database up to date to replay the removals log: %w", err)
 	}
-	appliers, stop := replayAppliers(sqlDB, r.cfg, restoredGrace(sqlDB, r.cfg, e.DataDir))
+	appliers, stop := restoreAppliers(sqlDB, r.cfg, restoredGrace(sqlDB, r.cfg, e.DataDir))
 	defer stop()
+	if r.without != "" {
+		r.res.Delayed, err = removals.RecordWithoutLog(ctx, sqlDB, r.without, appliers.Delay)
+		return err
+	}
 	r.res, err = removals.Replay(ctx, sqlDB, r.contents, appliers, r.accept)
 	p, isProblem := removals.ProblemOf(err)
 	switch {
 	case err == nil && r.res.Short:
 		r.short = true
-		return removals.RecordWithoutLog(ctx, sqlDB, removals.ProblemTooShort)
+		_, err = removals.RecordWithoutLog(ctx, sqlDB, removals.ProblemTooShort, nil)
+		return err
 	case err == nil:
 		return nil
 	case isProblem && r.accept:
 		r.without, r.res = p, removals.Result{}
-		return removals.RecordWithoutLog(ctx, sqlDB, p)
+		r.res.Delayed, err = removals.RecordWithoutLog(ctx, sqlDB, p, appliers.Delay)
+		return err
 	case isProblem:
 		return fmt.Errorf("%s: %w; nothing was restored. Pass -without-removals-log to restore anyway (docs/install.md#the-removals-log)", p, err)
 	}
@@ -155,6 +167,7 @@ func (r *restoreRemovals) report(stderr io.Writer) {
 	if !r.ran {
 		return
 	}
+	defer r.reportDelayed(stderr)
 	if r.without != "" {
 		fmt.Fprintf(stderr, "taskto restore: removals log: %s: restored without replaying it, as -without-removals-log asks; recorded in each workspace's audit log\n", r.without)
 		return
@@ -170,12 +183,18 @@ func (r *restoreRemovals) report(stderr io.Writer) {
 	}
 }
 
+func (r *restoreRemovals) reportDelayed(stderr io.Writer) {
+	if r.res.Delayed > 0 {
+		fmt.Fprintf(stderr, "taskto restore: %d pending account deletions were due before the restore time plus the grace period and now wait until then, so a deletion cancelled after the backup can be cancelled again (docs/install.md#the-removals-log)\n", r.res.Delayed)
+	}
+}
+
 func (r *restoreRemovals) step() (restoreverify.Result, map[string]int64) {
 	if !r.ran {
 		return restoreverify.Skipped, nil
 	}
 	if r.without != "" {
-		return restoreverify.Skipped, map[string]int64{"log": 0}
+		return restoreverify.Skipped, map[string]int64{"log": 0, "deletions_delayed": int64(r.res.Delayed)}
 	}
 	result := restoreverify.Pass
 	if r.short {
@@ -183,7 +202,7 @@ func (r *restoreRemovals) step() (restoreverify.Result, map[string]int64) {
 	}
 	return result, map[string]int64{"log": 1, "records": int64(r.res.Records), "after_backup": int64(r.res.After),
 		"applied": int64(r.res.Applied), "unchanged": int64(r.res.Unchanged), "skipped": int64(r.res.Skipped),
-		"reversed": int64(r.res.Reversed), "left_without_admin": int64(r.res.LeftWithoutAdmin)}
+		"reversed": int64(r.res.Reversed), "left_without_admin": int64(r.res.LeftWithoutAdmin), "deletions_delayed": int64(r.res.Delayed)}
 }
 
 func idList(ids []int64) string {

@@ -212,6 +212,7 @@ export const AUDIT_DETAILS = [
   'space_members_removed',
   'accounts_disabled',
   'deletions_requested',
+  'deletions_delayed',
   'new_member',
   'invites',
   'integrations',

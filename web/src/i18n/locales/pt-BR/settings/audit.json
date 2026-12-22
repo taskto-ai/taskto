@@ -412,6 +412,7 @@
         "space_members_removed": "Participações em espaços compartilhados removidas",
         "accounts_disabled": "Contas desativadas",
         "deletions_requested": "Exclusões de conta pedidas",
+        "deletions_delayed": "Exclusões de conta adiadas",
         "new_member": "Adicionada ao espaço de trabalho"
       },
       "values": {

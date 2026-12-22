@@ -2172,7 +2172,7 @@ below change the database, and times each step. It is read-only on the restored 
 | `repositories` | for a sample of spaces (20, or `-sample N`, spread over all of them): the repository opens, `HEAD` resolves, and every blob's content hashes to its object id; a space whose directory is missing fails when the search index holds documents of it, and is `absent` when nothing is indexed |
 | `large_objects` | for the same spaces: every Git LFS pointer in `HEAD` has its object in the space's storage, with the pointer's size and SHA-256 |
 | `search_index` | the full-text index opens and a term of an indexed document finds it; `skipped` when the index is empty or an older schema has no index |
-| `removals_log` | the [removals log](#the-removals-log) was read and the removals it holds after the backup were made again; its counts are `log` (1 when a log was read, 0 with `-without-removals-log`), `records`, `after_backup`, `applied`, `unchanged`, `skipped`, `reversed` (a disable or deletion request undone after it, so not made again) and `left_without_admin` (the workspaces the replay left with no admin, also a warning); `skipped` with `-without-removals-log` and when the log no longer reached the backup |
+| `removals_log` | the [removals log](#the-removals-log) was read and the removals it holds after the backup were made again; its counts are `log` (1 when a log was read, 0 with `-without-removals-log`), `records`, `after_backup`, `applied`, `unchanged`, `skipped`, `reversed` (a disable or deletion request undone after it, so not made again), `left_without_admin` (the workspaces the replay left with no admin, also a warning) and `deletions_delayed` (the pending deletions put off to the restore time plus the grace period, also counted with `-without-removals-log`); `skipped` with `-without-removals-log` and when the log no longer reached the backup |
 
 The report is JSON on standard error, or in the new file `-report FILE`. The file is created, owner-only
 and never replacing anything (`O_EXCL`, so an existing file or a symbolic link is refused), before
@@ -2349,6 +2349,22 @@ make again after a restore.
 - A deletion request made again is due the grace period (`-account-deletion-days`) after the
   replay, never at once, however long ago it was asked for: the operator can still cancel it. An
   account purged after the backup is purged again at the next start.
+
+**Deletions a restore puts off.** A deletion the backup holds pending may have been cancelled
+after it, and the cancellation only keeps the replay from asking for it again: the backup's own
+request stays, with the backup's purge time, which may have passed. So `taskto restore`, with the
+log or with `-without-removals-log`, moves every pending deletion whose purge hasn't started and is
+due before the restore time plus the grace period to the restore time plus the grace period, in the
+transaction that replays the log (or records the restore without it). It only delays: it cancels
+nothing and gives nothing back, a deletion already due later keeps its time, and a purge already
+started goes on, since part of it can't be undone. The purge job the backup holds may still run at
+its old time; it finds its request not yet due and moves itself to the new time. The operator then
+has the grace period to cancel again by hand ([`DELETE …/account-deletions/{user}`](api.md#delete-apiworkspacesworkspaceaccount-deletionsuser)) what was
+cancelled after the backup. The restore says how many it put off, as a count, and records it as
+`deletions_delayed` in the restore's audit event of each workspace the account is a member of
+(`removals_replayed`, or `restore_without_removals_log`), with no id or name; `-verify`'s
+`removals_log` step counts it too. A server started on a data directory put back by other means than
+`taskto restore` puts nothing off.
 
 A member removed after the backup and invited back later is removed by the replay: a restore loses
 what happened after its backup, including the invitation, and the member is invited again.

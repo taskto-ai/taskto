@@ -40,9 +40,14 @@ func outcomeOf(found, changed bool, err error) (Outcome, error) {
 	return Applied, nil
 }
 
+type Deletions interface {
+	DelayDeletionsTx(ctx context.Context, tx *sql.Tx) ([]int64, error)
+}
+
 type Appliers struct {
 	Accounts Accounts
 	Spaces   Spaces
+	Delay    Deletions
 }
 
 type Result struct {
@@ -53,6 +58,7 @@ type Result struct {
 	Skipped          int     `json:"skipped"`
 	Reversed         int     `json:"reversed"`
 	LeftWithoutAdmin int     `json:"left_without_admin"`
+	Delayed          int     `json:"deletions_delayed"`
 	NoAdmin          []int64 `json:"-"`
 	Short            bool
 }
@@ -64,6 +70,7 @@ type tally struct {
 	spaceMembersRemoved int64
 	accountsDisabled    int64
 	deletionsRequested  int64
+	deletionsDelayed    int64
 }
 
 func (t *tally) add(k Kind) {
@@ -155,6 +162,18 @@ func apply(ctx context.Context, tx *sql.Tx, c Contents, counter int64, a Applier
 			res.Skipped++
 		}
 	}
+	if a.Delay != nil {
+		delayed, err := delayDeletions(ctx, tx, a.Delay, func(ws int64) {
+			if byWorkspace[ws] == nil {
+				byWorkspace[ws] = &tally{}
+			}
+			byWorkspace[ws].deletionsDelayed++
+		})
+		if err != nil {
+			return res, err
+		}
+		res.Delayed = delayed
+	}
 	stillWithAdmin, err := workspacesWithAdmin(ctx, tx)
 	if err != nil {
 		return res, err
@@ -182,6 +201,7 @@ func apply(ctx context.Context, tx *sql.Tx, c Contents, counter int64, a Applier
 		if err := recordIn(ctx, tx, ws, audit.Event{Action: audit.RemovalsReplayed, Details: audit.Details{
 			"members_removed": t.membersRemoved, "space_members_removed": t.spaceMembersRemoved,
 			"accounts_disabled": t.accountsDisabled, "deletions_requested": t.deletionsRequested,
+			"deletions_delayed": t.deletionsDelayed,
 		}}); err != nil {
 			return res, err
 		}
@@ -240,6 +260,32 @@ func workspacesWithAdmin(ctx context.Context, tx *sql.Tx) (map[int64]bool, error
 	return out, rows.Err()
 }
 
+func delayDeletions(ctx context.Context, tx *sql.Tx, d Deletions, count func(ws int64)) (int, error) {
+	users, err := d.DelayDeletionsTx(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	for _, user := range users {
+		workspaces, err := memberOf(ctx, tx, user)
+		if err != nil {
+			return 0, err
+		}
+		if len(workspaces) == 0 {
+			var setup sql.NullInt64
+			if err := tx.QueryRowContext(ctx, `SELECT id FROM workspaces ORDER BY is_setup DESC, id LIMIT 1`).Scan(&setup); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return 0, err
+			}
+			if setup.Valid {
+				workspaces = []int64{setup.Int64}
+			}
+		}
+		for _, ws := range workspaces {
+			count(ws)
+		}
+	}
+	return len(users), nil
+}
+
 func memberOf(ctx context.Context, tx *sql.Tx, user int64) ([]int64, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT workspace_id FROM memberships WHERE user_id = ? ORDER BY workspace_id`, user)
 	if err != nil {
@@ -281,33 +327,43 @@ func recordIn(ctx context.Context, tx *sql.Tx, workspace int64, e audit.Event) e
 	return audit.Record(ctx, tx, e)
 }
 
-func RecordWithoutLog(ctx context.Context, sqlDB *sql.DB, p Problem) error {
+func RecordWithoutLog(ctx context.Context, sqlDB *sql.DB, p Problem, d Deletions) (int, error) {
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	delayedIn := map[int64]int64{}
+	delayed := 0
+	if d != nil {
+		if delayed, err = delayDeletions(ctx, tx, d, func(ws int64) { delayedIn[ws]++ }); err != nil {
+			return 0, err
+		}
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM workspaces ORDER BY id`)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var ids []int64
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
 			_ = rows.Close()
-			return err
+			return 0, err
 		}
 		ids = append(ids, id)
 	}
 	if err := rows.Close(); err != nil {
-		return err
+		return 0, err
 	}
 	for _, ws := range ids {
-		if err := recordIn(ctx, tx, ws, audit.Event{Action: audit.RestoreWithoutRemovalsLog,
-			Details: audit.Details{"reason": string(p)}}); err != nil {
-			return err
+		details := audit.Details{"reason": string(p)}
+		if d != nil {
+			details["deletions_delayed"] = delayedIn[ws]
+		}
+		if err := recordIn(ctx, tx, ws, audit.Event{Action: audit.RestoreWithoutRemovalsLog, Details: details}); err != nil {
+			return 0, err
 		}
 	}
-	return tx.Commit()
+	return delayed, tx.Commit()
 }

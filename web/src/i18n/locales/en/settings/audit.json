@@ -411,6 +411,7 @@
         "space_members_removed": "Shared space memberships removed",
         "accounts_disabled": "Accounts disabled",
         "deletions_requested": "Account deletions asked for",
+        "deletions_delayed": "Account deletions put off",
         "new_member": "Added to the workspace"
       },
       "values": {
