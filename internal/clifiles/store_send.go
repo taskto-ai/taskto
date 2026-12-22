@@ -3,29 +3,66 @@ package clifiles
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
+
+	"taskto.ai/taskto/internal/spacedeletion"
+	"taskto.ai/taskto/internal/suspension"
 )
 
-func (s *Service) replaceCopies(ctx context.Context, conversation, node int64, drop []int64, fresh []*spacePlan) error {
-	if len(drop) == 0 && len(fresh) == 0 {
+var errPurging = errors.New("a space of the working folder is being purged")
+
+func (s *Service) replaceCopies(ctx context.Context, t Turn, drop, gone []int64, fresh []*spacePlan) error {
+	if len(drop) == 0 && len(gone) == 0 && len(fresh) == 0 {
 		return nil
 	}
 	return s.inTx(ctx, func(tx *sql.Tx) error {
+		if err := refusePurging(ctx, tx, t.Workspace, fresh); err != nil {
+			return err
+		}
 		if err := deleteCopiesTx(ctx, tx, drop); err != nil {
 			return err
 		}
+		for _, id := range gone {
+			if _, err := tx.ExecContext(ctx, `UPDATE cli_file_copies SET ready = 0 WHERE id = ?`, id); err != nil {
+				return err
+			}
+		}
 		for _, p := range fresh {
 			r := p.row
-			if _, err := tx.ExecContext(ctx, `DELETE FROM cli_file_copies WHERE conversation_id = ? AND space_id = ?`, conversation, r.space); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM cli_file_copies WHERE conversation_id = ? AND space_id = ?`, t.Conversation, r.space); err != nil {
 				return err
 			}
 			if err := tx.QueryRowContext(ctx, `INSERT INTO cli_file_copies (conversation_id, space_id, generation, folder, base_commit, last_used, node_id)
-				VALUES (?, ?, ?, ?, ?, ?, nullif(?, 0)) RETURNING id`, conversation, r.space, r.generation, r.folder, p.head, s.stamp(), node).Scan(&r.id); err != nil {
+				VALUES (?, ?, ?, ?, ?, ?, nullif(?, 0)) RETURNING id`, t.Conversation, r.space, r.generation, r.folder, p.head, s.stamp(), t.Node).Scan(&r.id); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+func refusePurging(ctx context.Context, tx *sql.Tx, workspace int64, fresh []*spacePlan) error {
+	if len(fresh) == 0 {
+		return nil
+	}
+	suspended, err := suspension.Is(ctx, tx, workspace)
+	if err != nil {
+		return err
+	}
+	if suspended {
+		return errPurging
+	}
+	for _, p := range fresh {
+		purging, err := spacedeletion.Purging(ctx, tx, p.row.space, p.row.generation)
+		if err != nil {
+			return err
+		}
+		if purging {
+			return errPurging
+		}
+	}
+	return nil
 }
 
 func (s *Service) oldestElsewhere(ctx context.Context, user, except int64) ([]int64, error) {

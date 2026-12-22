@@ -121,8 +121,18 @@ generation), or that the owner no longer reads, is removed without saving.
 The server keeps a row per working folder and space, `cli_file_copies` (conversation, owner,
 space and its generation, the commit it was made from, last used), and its manifest: for each file
 written, the path, version and SHA-256. Nothing the worker says about it is trusted.
-The rows of folders to replace or remove are deleted, and those of new folders added, in one transaction
-once every space has been read, so a start that fails before that keeps the record of what is on the worker.
+The rows of folders to replace are deleted, and those of new folders added, in one transaction once every
+space has been read, so a start that fails before that keeps the record of what is on the worker. A folder
+sent again for the same space, or for a new space that got the id of a removed one, keeps its name. The row of a folder to remove (its space was left, denied or is
+being purged) stays, marked not ready, until the worker has done what the turn sent: a send and a cleanup
+that both fail leave it for the next turn, a release or a purge to find, no other space is given its name
+meanwhile, and nothing in it is saved even if the person joins the space again.
+
+A space being purged is left out of the folder. The purge finds the folders to release by these rows, so the
+transaction that adds them asks again whether a space is being purged or the workspace's deletion is pending.
+If so nothing is written and the spaces are read once more. The purge is recorded before it looks for rows, so
+either it finds the row or the turn sees the purge. A turn that removed the space's folder itself while the
+purge waited for it keeps the rest of its folder.
 
 1. **Save first.** If the folder exists, its changes are saved (below) before anything else,
    so a turn whose save never happened (a crash, a stop) loses nothing.
