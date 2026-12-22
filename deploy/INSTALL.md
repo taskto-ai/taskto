@@ -1548,9 +1548,13 @@ the one that failed (a failed release isn't tried again by itself, but a newer o
    docker compose down
    docker run --rm </dev/null --mount "$DATA" -v "$KEPT":/to alpine cp -a /data/. /to/
    docker run --rm </dev/null --mount "$DATA" alpine find /data -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-   docker compose run --rm --no-deps -T taskto restore -verify - < "$BACKUP"
+   docker compose run --rm --no-deps -T taskto restore - < "$BACKUP"
    EOF
    ```
+
+   The command has no `-verify` because 1.0 doesn't know it and would refuse, with the data already
+   emptied. When you go back to 1.1 or later, `restore -verify -` also
+   [checks what was restored](../docs/install.md#restore).
 
    The restore reads the [removals log](../docs/install.md#the-removals-log) from the
    `taskto_removals-log` volume, which the rollback leaves alone (never remove or empty it), and
