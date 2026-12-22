@@ -83,8 +83,6 @@ type SquareOption func(*Square)
 
 func WithSquareClock(c Clock) SquareOption { return func(s *Square) { s.clock = c } }
 
-func WithSquareToken(token string) SquareOption { return func(s *Square) { s.token = token } }
-
 func WithSquarePageSize(n int) SquareOption { return func(s *Square) { s.pageSize = n } }
 
 func NewSquare(t testing.TB, opts ...SquareOption) *Square {

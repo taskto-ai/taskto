@@ -62,11 +62,6 @@ func New(db *sql.DB, spaces *access.Checker, grace time.Duration) *Service {
 	return &Service{db: db, spaces: spaces, grace: grace, now: time.Now}
 }
 
-func (s *Service) WithClock(now func() time.Time) *Service {
-	s.now = now
-	return s
-}
-
 type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }

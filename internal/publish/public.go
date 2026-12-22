@@ -125,10 +125,6 @@ var errPasswordRequired = errors.New("publication: password required")
 
 var errLoginRequired = errors.New("publication: workspace login required")
 
-func (s *Service) Page(ctx context.Context, token string, userID int64) (page PublicPage, id int64, err error) {
-	return s.page(ctx, token, func(context.Context, *sql.Tx) (int64, error) { return userID, nil }, nil)
-}
-
 type publicationVisitor struct {
 	id, space, creator, workspace int64
 	kind, subject, title, mode    string

@@ -332,4 +332,4 @@ export const appsCatalog = new Catalog(
   [...basicCatalog.functions.values()].filter((f) => !LEFT_OUT.has(f.name)),
 )
 
-export { catalogCapabilities, DEFINITION_VERSION, EFFECT_KINDS, unsupportedBy } from './capabilities'
+export { catalogCapabilities, DEFINITION_VERSION, unsupportedBy } from './capabilities'
