@@ -39,7 +39,9 @@ change.
 ## What deletion does not reach
 
 - **Backups.** A backup made before a deletion still holds the data until your backup retention removes
-  it, and a restore brings back accounts purged after it ([install.md](install.md#privacy-and-account-deletion)).
+  it ([install.md](install.md#privacy-and-account-deletion)). A restore with the
+  [removals log](install.md#the-removals-log) purges the accounts purged after the backup again, at the
+  server's next start; only one without it (`-without-removals-log`) brings them back live.
   The server cannot delete backups ([install.md](install.md#backups-the-server-cant-delete)), and no retention
   setting shortens them. A [legal hold](#legal-holds) does not reach them either: it does not keep a backup
   longer, and a restore brings back the holds as the backup had them, not as they are now

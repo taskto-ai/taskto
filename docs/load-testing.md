@@ -144,8 +144,9 @@ A turn's start copies the user's readable spaces into the conversation's working
 each file in one write transaction (about 200 rows with `small`). In a diagnosed run these
 transactions held SQLite's one write lock for about half of the burst, since with the CPUs full each
 holds it many times longer than on an idle machine. The write that records the turn's session is
-tried up to three times, each waiting the five second busy wait, so a turn fails with
-`database_busy` only when the lock stays taken for all of them. A send can still be refused, which is
+tried up to three times, each waiting up to the five second busy wait, so a turn fails with
+`database_busy` only when it can't get the lock in any of them (SQLite's wait polls and is no queue,
+so the lock can be free in between and go to another writer). A send can still be refused, which is
 the expected answer to this overload: `busy_retry` when its own write waits more than five seconds
 for the lock, and `agent_not_ready` when the send's 20 seconds to admit a message run out, whether in
 the database or in the agent runtime. Both answer `503` with `Retry-After`, and either fails the run

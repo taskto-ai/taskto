@@ -1363,11 +1363,9 @@ func admissionError(admission context.Context, w http.ResponseWriter, r *http.Re
 }
 
 func admissionRefusal(admission context.Context, w http.ResponseWriter, r *http.Request, err error) {
-	if admission.Err() != nil {
+	if !answerDefiniteRefusal(w, err) {
 		admissionError(admission, w, r, err)
-		return
 	}
-	writeModelRefusal(w, r, err)
 }
 
 func serverError(w http.ResponseWriter, r *http.Request, err error) {

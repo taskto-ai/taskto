@@ -238,7 +238,6 @@ func TestEveryTurnFailureTextHasItsClosedCode(t *testing.T) {
 		"the CLI worker refused the turn: database is locked (5) (SQLITE_BUSY)":                      "database_busy",
 		"the CLI worker refused the turn: recording: database is locked":                             "database_busy",
 		"the CLI worker refused the turn: SQLITE_BUSY":                                               "database_busy",
-		"the database is busy: try again in a moment":                                                "database_busy",
 		"the CLI worker refused the turn: the account was moved or disconnected":                     "worker_refused",
 		"the server is unreachable right now: try again shortly":                                     "server_unreachable",
 		"the CLI turn ended without an answer":                                                       "no_answer",

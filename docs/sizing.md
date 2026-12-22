@@ -89,8 +89,9 @@ Each of these ran on both machines, twice, and passed unless the next list says 
 
 - **CLI turns on profile A.** 9 / 10 of the 80 turns failed (`turn_failed`), and in run2 4 sends were
   not accepted (3 `agent_not_ready`, 1 `internal`). The caps held. The results count the failures but
-  don't keep their cause, so it is not known yet (`profile-A-run1-cli-caps.json`,
-  `profile-A-run2-cli-caps.json`). Profile B completed every turn.
+  don't keep their cause (`profile-A-run1-cli-caps.json`, `profile-A-run2-cli-caps.json`). In later
+  runs on 2 CPUs of another machine every failure was a busy database, which a turn's start now waits
+  out for longer ([load-testing.md](load-testing.md#scenarios)). Profile B completed every turn.
 - **Semantic search at 100,000 passages.** The embedding of the corpus did not finish within the load
   tool's 45 minutes on either machine (`failure: index_timed_out`, `semantic.status` empty), so no
   semantic search was measured at any size (`main`, `search_ladder.semantic`). The full-text figures at
