@@ -19,6 +19,11 @@ case "$1 $2" in
 	;;
 "push "*)
 	echo "$(basename "$2")" >>"$FAKE/pushes"
+	if [ -e "$FAKE/lands-but-fails" ]; then
+		: >"$FAKE/$(basename "$2")"
+		echo "unknown blob" >&2
+		exit 1
+	fi
 	if [ "$(grep -c "^$(basename "$2")$" "$FAKE/pushes")" -le "$FAIL_FIRST" ]; then
 		echo "unknown blob" >&2
 		exit 1
@@ -82,5 +87,15 @@ func TestAnImageTagInTheRegistryIsNeverPushedAgain(t *testing.T) {
 	}
 	if got := strings.Join(pushes, " "); got != "taskto:abc taskto-cli-worker:abc taskto-oauth-broker:abc" {
 		t.Errorf("pushed %q, want the three images that weren't there", got)
+	}
+}
+
+func TestAnImageTagThatLandedInAFailedPushIsNotPushedAgain(t *testing.T) {
+	out, pushes, err := runImagePush(t, "0", "lands-but-fails")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := strings.Join(pushes, " "); got != "taskto:abc taskto-cli-worker:abc taskto-backup:abc taskto-oauth-broker:abc" {
+		t.Errorf("pushed %q, want each image once", got)
 	}
 }
