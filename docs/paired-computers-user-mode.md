@@ -1034,12 +1034,13 @@ mode and can start today.
   launcher `bin\taskto-keeper.exe` and the Run value (naming the launcher) as `REG_EXPAND_SZ` from a fixed template, and starts the launcher. Uninstall stops it
   through a marker file and the two locks, then removes the value, the credential and the
   programs (and every other file of the state with `--forget`), as the Unix uninstall does.
-- **Not in this slice.** The browser on Windows (slice 5 mounts it), and the CLIs other than Claude Code.
-  `taskto node settings` and `update` came with slice 6. A Windows turn asks for permission through
-  Claude Code's own prompt on its standard input and output. `taskto.exe cli-approve` and
+- **Not in this slice.** The browser on Windows (slice 5 mounts it), and the CLIs other than Claude Code,
+  which came later ([paired-computers-windows.md](paired-computers-windows.md#the-clis-and-the-shell-they-get)).
+  `taskto node settings` and `update` came with slice 6. A Claude Code turn on Windows asks for permission through
+  its own prompt on its standard input and output. `taskto.exe cli-approve` and
   `cli-helper` are dispatched on Windows, and the approval hook's transport is an `AF_UNIX` socket
-  in the private state directory (`internal/cliworker/approve.go`), but no Windows turn installs a
-  hook yet. The turn path refuses Claude's file tools on the node's state
+  in the private state directory (`internal/cliworker/approve.go`), which Codex and
+  Grok Build turns use. The turn path refuses Claude's file tools on the node's state
   directory (outside the conversation's own folder) without asking, and the socket of the
   approval hook, with its folder, gets a private DACL that is set and verified
   (`winsec.Private.Restrict`).
@@ -1199,5 +1200,5 @@ looks for them, under the private state directory. A failed command is a `winpro
 carries the exit status as `ExitCode()` and is also `winproc.ErrLaunch`, so `claude auth status`
 exiting 1 when signed out reads as "not signed in", not as a failure. The session log records
 `login-start`, `login-finished`, `login-failed` and `login-stopped` (codes only, never the link,
-the code or a path). Codex and Grok are not signed in on Windows: a Windows turn runs Claude Code
-only, so the node has no other CLI to report.
+the code or a path). Codex and Grok Build sign in, report their status and sign out in the same way,
+as [paired-computers-windows.md](paired-computers-windows.md#the-clis-and-the-shell-they-get) describes.

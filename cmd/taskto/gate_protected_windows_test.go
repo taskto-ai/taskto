@@ -57,6 +57,26 @@ func TestProtectedInstallIsChosenByItsFlagAndSaysWhatItCosts(t *testing.T) {
 	}
 }
 
+func TestTheProtectedInstallAndDoctorSayTheyRunNoAgentYet(t *testing.T) {
+	failure := errors.New("a check failed")
+	for _, c := range []struct {
+		name    string
+		present bool
+		failure error
+	}{{"install", false, nil}, {"install", false, failure}, {"doctor", true, nil}, {"doctor", true, failure}} {
+		var calls protectedCalls
+		node := calls.node(c.present, c.failure)
+		node.elevated = func() bool { return true }
+		handled, err := node.route([]string{c.name})
+		if !handled || !errors.Is(err, c.failure) || len(calls.steps) != 1 {
+			t.Fatalf("%s: handled %v, err %v, steps %v", c.name, handled, err, calls.steps)
+		}
+		if text := node.out.(*bytes.Buffer).String(); strings.Count(text, protectedLimit+"\n") != 1 {
+			t.Errorf("%s does not say once that it runs no agent: %q", c.name, text)
+		}
+	}
+}
+
 func TestProtectedInstallFailureIsReturned(t *testing.T) {
 	failure := errors.New("refused")
 	var calls protectedCalls
