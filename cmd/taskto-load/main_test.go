@@ -57,8 +57,8 @@ func TestTheSmokeLimitsFileIsValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !limits.Provisional {
-		t.Error("the smoke limits are provisional until the first nightly runs set them")
+	if limits.Provisional {
+		t.Error("the smoke limits are set from measured runs and are no longer provisional")
 	}
 	if !limits.RequireStreams {
 		t.Error("the smoke limits no longer require the streams check")
