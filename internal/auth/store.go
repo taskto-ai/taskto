@@ -183,7 +183,7 @@ func (s *Service) mayCreateIn(ctx context.Context, q interface {
 }
 
 func (s *Service) createWorkspace(ctx context.Context, userID int64, name string) (Membership, error) {
-	m := Membership{WorkspaceName: name, Role: RoleAdmin}
+	m := Membership{WorkspaceName: name, Role: RoleAdmin, AgentActivityNoticeDue: true}
 	err := s.write(ctx, func(tx *sql.Tx) error {
 		mode, err := s.effectiveCreationMode(ctx, tx, userID)
 		if err != nil {
