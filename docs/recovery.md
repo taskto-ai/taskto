@@ -56,7 +56,8 @@ that way.
 
 - Everything written since the newest backup began: documents, cards, messages, app records,
   settings, invitations. When that was, on the backup host: `docker compose run --rm prune snapshots`
-  in its directory. If you can still log in to the old machine, step 2 takes one last backup, and
+  in its directory. With [hourly backups](install.md#every-hour-instead) it is about an hour, with
+  nightly ones up to a day. If you can still log in to the old machine, step 2 takes one last backup, and
   then nothing of this is lost.
 - Settings kept on the old machine only, if you have no copy ([above](#before-you-need-it)).
 - Everyone's sign-in, access tokens, SCIM tokens and Google directory connections. People sign in
@@ -297,7 +298,10 @@ It must end with `RESTORED`. Each step of `-verify` says `pass`, or `skipped` wi
 | `sealed_values` says `unreadable` | The data is whole, but its `server.key` doesn't open the keys it holds. An older snapshot won't help. Run `docker volume rm taskto_data`, restore the same snapshot again without `-require-sealed`, and enter the provider, integration and single sign-on secrets again after the start |
 | `the backup carries no removals log` | It is from before backups carried one, or the log couldn't be read that time. Fetch earlier snapshots until one has it, and use that one for the first command only. If none has, add `-without-removals-log` after `restore`, and remove again by hand whoever was removed since the backup |
 | `warning removals_left_no_admin` | A workspace has no admin left. Give one back now, before the start: [`taskto grant-admin`](install.md#the-removals-log) |
-| the removals log is a copy, as of a time | Expected. Who was removed after that time is in no copy: step 6 |
+| `removals are known only up to` a time | Expected. Who was removed after that time is in no copy: compare the members with your notes from that time on, in step 6 |
+| `restore-removals-log` warns with `removals_log_behind` or `removals_log_too_short` | The backup's copy misses removals. Go on, and in step 6 compare the members from the time it names, or, if it names none, from the time of the backup you restore |
+| `removals_log_other_installation` | A server already ran on this machine. Remove its empty data and log as the end of step 3 says, once you are sure this is the new machine, and run both commands again |
+| `removals_log_diverged` | This machine held a restored copy of your server that has gone on by itself. Stop, and follow [When the two logs differ](install.md#when-the-two-logs-differ): restore a backup the lost server made |
 
 **If a legal hold is missing**, or you aren't sure, stop the clean-ups before the first start. They
 run as soon as the server does, and what they remove is gone for good. Under `taskto`'s `environment`
