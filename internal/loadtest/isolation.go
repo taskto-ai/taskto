@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -37,13 +39,16 @@ type Probe struct {
 	denied       atomic.Int64
 	violations   atomic.Int64
 	unexpected   atomic.Int64
+	kindsMu      sync.Mutex
+	kinds        map[string]int64
 }
 
 type IsolationResult struct {
-	Attempts   int64 `json:"attempts"`
-	Denied     int64 `json:"denied"`
-	Violations int64 `json:"violations"`
-	Unexpected int64 `json:"unexpected"`
+	Attempts        int64            `json:"attempts"`
+	Denied          int64            `json:"denied"`
+	Violations      int64            `json:"violations"`
+	Unexpected      int64            `json:"unexpected"`
+	UnexpectedCodes map[string]int64 `json:"unexpected_codes"`
 }
 
 func SetupProbe(ctx context.Context, w *World) error {
@@ -105,7 +110,7 @@ func (p *Probe) controls(ctx context.Context) bool {
 	if !c.Do(ctx, "GET", w.path("/spaces/", p.Private, "/docs/probe/secret.md"), nil, nil).OK() {
 		return false
 	}
-	if c.OpenStatus(ctx, w.path("/spaces/", p.Shared, "/whiteboards/", probeBoardPath, "/live")) != http.StatusOK {
+	if c.Open(ctx, w.path("/spaces/", p.Shared, "/whiteboards/", probeBoardPath, "/live")).Status != http.StatusOK {
 		return false
 	}
 	var found searchReply
@@ -153,7 +158,27 @@ func (p *Probe) attempt(ctx context.Context, reply Reply) {
 		p.violations.Add(1)
 	default:
 		p.unexpected.Add(1)
+		p.countKind(UnexpectedKind(reply))
 	}
+}
+
+func UnexpectedKind(reply Reply) string {
+	switch {
+	case reply.Code != "":
+		return CleanCode(reply.Code)
+	case reply.Status == 0:
+		return "network"
+	}
+	return fmt.Sprintf("http_%d", reply.Status)
+}
+
+func (p *Probe) countKind(kind string) {
+	p.kindsMu.Lock()
+	defer p.kindsMu.Unlock()
+	if p.kinds == nil {
+		p.kinds = map[string]int64{}
+	}
+	p.kinds[kind]++
 }
 
 func (p *Probe) Round(ctx context.Context) {
@@ -167,11 +192,11 @@ func (p *Probe) Round(ctx context.Context) {
 	if p.Other != 0 {
 		p.attempt(ctx, c.Do(ctx, "GET", w.path("/spaces/", p.Other, "/docs"), nil, nil))
 	}
-	p.attempt(ctx, Reply{Status: c.OpenStatus(ctx, w.path("/spaces/", p.Shared, "/whiteboards/", probeBoardPath, "/live"))})
+	p.attempt(ctx, c.Open(ctx, w.path("/spaces/", p.Shared, "/whiteboards/", probeBoardPath, "/live")))
 	if id := p.Conversation.Load(); id != 0 {
 		p.attempt(ctx, c.Do(ctx, "GET", w.path("/conversations/", id), nil, nil))
 		p.attempt(ctx, c.Do(ctx, "GET", w.path("/conversations/", id, "/messages"), nil, nil))
-		p.attempt(ctx, Reply{Status: c.OpenStatus(ctx, w.path("/conversations/", id, "/events"))})
+		p.attempt(ctx, c.Open(ctx, w.path("/conversations/", id, "/events")))
 	}
 	var found searchReply
 	reply := c.Do(ctx, "GET", w.path("/search", query), nil, &found)
@@ -201,7 +226,13 @@ func (p *Probe) Run(ctx context.Context) {
 }
 
 func (p *Probe) Result() IsolationResult {
-	return IsolationResult{Attempts: p.attempts.Load(), Denied: p.denied.Load(), Violations: p.violations.Load(), Unexpected: p.unexpected.Load()}
+	p.kindsMu.Lock()
+	kinds := maps.Clone(p.kinds)
+	p.kindsMu.Unlock()
+	if kinds == nil {
+		kinds = map[string]int64{}
+	}
+	return IsolationResult{Attempts: p.attempts.Load(), Denied: p.denied.Load(), Violations: p.violations.Load(), Unexpected: p.unexpected.Load(), UnexpectedCodes: kinds}
 }
 
 func (r IsolationResult) Err() error {

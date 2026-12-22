@@ -318,6 +318,63 @@ func TestProbeCountsAnythingButARefusalAsUnexpected(t *testing.T) {
 	}
 }
 
+func TestProbeKeepsTheKindOfEachUnexpectedAnswer(t *testing.T) {
+	cases := map[string]struct {
+		handler http.HandlerFunc
+		kind    string
+	}{
+		"an API code": {func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":"busy","code":"busy_retry"}`))
+		}, "busy_retry"},
+		"a status with no code": {func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) }, "http_502"},
+		"a code that is not closed": {func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"code":"/data/space 1/secret.md"}`))
+		}, "other"},
+		"a timeout": {func(w http.ResponseWriter, r *http.Request) { time.Sleep(200 * time.Millisecond) }, "timeout"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			p := probeAgainst(t, c.handler)
+			p.Outsider.Client.http.Timeout = 50 * time.Millisecond
+			p.Round(context.Background())
+			got := p.Result()
+			if got.Unexpected == 0 || got.Unexpected != got.Attempts || len(got.UnexpectedCodes) != 1 || got.UnexpectedCodes[c.kind] != got.Unexpected {
+				t.Fatalf("want every attempt as %s, got %+v", c.kind, got)
+			}
+		})
+	}
+	srv := httptest.NewServer(http.NotFoundHandler())
+	c, _ := NewClient(srv.URL, false)
+	srv.Close()
+	p := &Probe{World: &World{Admin: c, Workspace: 1}, Outsider: &Actor{Client: c}, Shared: 2, Private: 3}
+	p.Round(context.Background())
+	if got := p.Result(); got.UnexpectedCodes["network"] != got.Unexpected || got.Unexpected == 0 {
+		t.Fatalf("a server that is down gave %+v", got)
+	}
+	if got := probeAgainst(t, http.NotFoundHandler().ServeHTTP).Result(); got.UnexpectedCodes == nil {
+		t.Fatal("a probe with no unexpected answer has no unexpected_codes object")
+	}
+}
+
+func TestUnexpectedKindIsAClosedCode(t *testing.T) {
+	for reply, want := range map[Reply]string{
+		{Status: 0, Code: "timeout"}:            "timeout",
+		{Status: 0, Code: "network"}:            "network",
+		{Status: 0}:                             "network",
+		{Status: 500, Code: "internal"}:         "internal",
+		{Status: 500, Code: "http_500"}:         "http_500",
+		{Status: 302}:                           "http_302",
+		{Status: 500, Code: "a path/with text"}: "other",
+	} {
+		if got := UnexpectedKind(reply); got != want {
+			t.Errorf("%+v: %q, want %q", reply, got, want)
+		}
+	}
+}
+
 func TestProbeThatMadeNoAttemptFails(t *testing.T) {
 	if err := (IsolationResult{}).Err(); !errors.Is(err, ErrIsolationInert) {
 		t.Fatalf("err %v", err)

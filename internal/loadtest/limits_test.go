@@ -178,6 +178,42 @@ func TestNoOperationsIsAFailure(t *testing.T) {
 	}
 }
 
+func TestEachUnexpectedKindFailsWithItsKindAsTheDetail(t *testing.T) {
+	cases := map[string]struct {
+		unexpected int64
+		kinds      map[string]int64
+		want       []Violation
+	}{
+		"a timeout":            {1, map[string]int64{"timeout": 1}, []Violation{{Code: CodeIsolationUnexpect, Detail: "timeout"}}},
+		"two kinds":            {3, map[string]int64{"network": 1, "busy_retry": 2}, []Violation{{Code: CodeIsolationUnexpect, Detail: "busy_retry"}, {Code: CodeIsolationUnexpect, Detail: "network"}}},
+		"kinds with no total":  {0, map[string]int64{"http_502": 1}, []Violation{{Code: CodeIsolationUnexpect, Detail: "http_502"}}},
+		"a total with no kind": {1, nil, []Violation{{Code: CodeIsolationUnexpect}}},
+		"a kind not closed":    {1, map[string]int64{"/home/someone/secret text": 1}, []Violation{{Code: CodeIsolationUnexpect, Detail: "other"}}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			results := passingResults()
+			results.Isolation.Unexpected, results.Isolation.UnexpectedCodes = c.unexpected, c.kinds
+			if got := CheckLimits(results, testLimits()); !slices.Equal(got, c.want) {
+				t.Fatalf("got %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestNoUnexpectedKindHidesALeak(t *testing.T) {
+	for _, kind := range []string{"timeout", "network", "canceled", "http_502", "busy_retry", "other"} {
+		results := passingResults()
+		results.Isolation.Violations = 1
+		results.Isolation.Unexpected = 1
+		results.Isolation.UnexpectedCodes = map[string]int64{kind: 1}
+		got := CheckLimits(results, testLimits())
+		if !slices.Contains(got, Violation{Code: CodeIsolationSucceeded, Detail: "probe"}) || !slices.Contains(got, Violation{Code: CodeIsolationUnexpect, Detail: kind}) {
+			t.Errorf("a leak beside an unexpected %s gave %v", kind, got)
+		}
+	}
+}
+
 func TestAMissingFieldIsAFailureNotAPass(t *testing.T) {
 	got := CheckLimits(&Results{}, testLimits())
 	for _, code := range []string{CodeResultsFormat, CodeServerNotStarted, CodeScenarioMissing, CodeIsolationNotRun, CodeNoOperations, CodeP99NotMeasured} {

@@ -97,33 +97,43 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) Reply
 	}
 	switch {
 	case resp.StatusCode >= 400:
-		var apiErr struct {
-			Code string `json:"code"`
-		}
-		_ = json.Unmarshal(raw, &apiErr)
-		reply.Code = CleanCode(apiErr.Code)
-		if apiErr.Code == "" {
-			reply.Code = fmt.Sprintf("http_%d", resp.StatusCode)
-		}
+		reply.Code = errorCode(resp.StatusCode, raw)
 	case out != nil && json.Unmarshal(raw, out) != nil:
 		reply.Code = "decode"
 	}
 	return reply
 }
 
-func (c *Client) OpenStatus(ctx context.Context, path string) int {
+func errorCode(status int, raw []byte) string {
+	var apiErr struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(raw, &apiErr)
+	if apiErr.Code == "" {
+		return fmt.Sprintf("http_%d", status)
+	}
+	return CleanCode(apiErr.Code)
+}
+
+func (c *Client) Open(ctx context.Context, path string) Reply {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	req, err := c.request(ctx, http.MethodGet, path, nil)
 	if err != nil {
-		return 0
+		return Reply{Code: "request"}
 	}
+	start := time.Now()
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return 0
+		return Reply{Code: networkCode(err), Elapsed: time.Since(start)}
 	}
-	_ = resp.Body.Close()
-	return resp.StatusCode
+	defer resp.Body.Close()
+	reply := Reply{Status: resp.StatusCode, Elapsed: time.Since(start)}
+	if resp.StatusCode >= 400 {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		reply.Code = errorCode(resp.StatusCode, raw)
+	}
+	return reply
 }
 
 func networkCode(err error) string {
