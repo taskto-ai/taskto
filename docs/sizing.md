@@ -5,6 +5,152 @@ a server is protected before it falls over. Suggested values come only from meas
 hardware ([load-testing.md](load-testing.md)); until a value is measured here it says so, and no
 figure on this page is a promise.
 
+## Tested profiles
+
+What one server did on two machines, measured with the load tool at one commit (`1f0fe6edfe0e`) on
+synthetic users and content, each run twice. These are the sizes the runs reached and what happened
+at them. They are not limits the server enforces, not a promise that another machine does the same,
+and not a certification of anything; a size this section doesn't name was not tested. How the runs
+were made and repeated is in [load-testing.md](load-testing.md#running-on-named-hardware).
+
+### The machines
+
+From the `hardware` block of every result file:
+
+| Profile | CPU | Memory | Data directory | fsync p50 |
+|---|---|---|---|---|
+| A | 2 shared vCPU, AMD EPYC-Rome | 3819 MiB | network block storage, a volume of its own | 6.3–11.3 ms |
+| B | 4 dedicated vCPU, AMD EPYC-Milan | 15610 MiB | local NVMe | 0.7–1.0 ms |
+
+Both cloud VMs ran Ubuntu 24.04 (Linux 6.8, x86_64) with no container limits, the server as its
+binary (not the Compose install), the load tool on the same machine and nothing else.
+
+### The table
+
+Each figure is `run1 / run2`. The files are in
+[sizing/results/2026-12-21/](sizing/results/README.md), named `profile-<A|B>-run<1|2>-<kind>.json`;
+the last column gives the kind and the field the figure is read from. The kinds are `main` (the
+`medium` profile with chat, search and both backlogs), `cli-caps` (the `small` profile with the CLI
+turn caps) and `recovery` (1 GiB of data backed up and restored).
+
+| | Tested at | Profile A | Profile B | From |
+|---|---|---|---|---|
+| Users | 50, one workspace | no read of another person's data in 609,895 / 599,187 probe attempts; one answer in run2 was neither a refusal nor a leak (below) | no read of another person's data in 658,248 / 657,609 probe attempts | `main`: `data.users`, `isolation` |
+| Spaces | 100 shared spaces, 10 members each | no search result from a space its user could not read | the same | `main`: `data.spaces`, `search_ladder` `access.violations` |
+| Documents | 50,000, 500 a space, read and written by 1 to 128 clients at once | 99th percentile write 0.40 / 0.45 s at 8 writers, 1.88 / 1.50 s at 32, 8.16 / 9.72 s at 128; no request failed | 0.17 / 0.18 s at 8, 0.78 / 0.75 s at 32, 4.89 / 5.30 s at 128; no request failed | `main`: `documents_mix` |
+| Repository size | 1 GiB of content in 3 spaces (180 large files, 914 documents, 6,554 cards); not combined with the 50,000 documents above | data directory 1.68 / 1.80 GiB; backup 16.6 / 20.5 s; restore from fetch to first read 67.8 / 78.6 s; from the kill to the first read of the restored data 83.6 / 76.1 s | data directory 1.40 / 1.41 GiB; backup 8.3 / 8.3 s; restore 16.0 / 16.0 s; kill to first read 18.7 / 18.1 s | `recovery`: `data`, `f1_backup` `data_bytes` and `wall_ms`, `f2_restore.total_ms`, `f4_rto.total_ms` |
+| Concurrent turns | 100 built-in agent turns at once with a fake model; 80 CLI turns from 20 people with fake CLIs, under the caps of 8 at once and 3 an account | 89 / 86 of 100 turns ran: **11 / 14 sends were refused with `busy_retry`**; 95th percentile to the first event 12.1 / 17.0 s. CLI: the caps held, **71 / 66 of 80 turns completed** | 100 / 100 ran, none refused; 6.3 / 5.9 s to the first event. CLI: the caps held, 80 / 80 completed | `main`: `chat` levels; `cli-caps`: `cli_caps` |
+| Streams | 100 conversation streams open at once, at most 12 a person, and the per-person cap of 16 | all opened; the 17th of one person was refused with `too_many_streams`; a reader who lost access got no further event | the same | `main`: `chat` level 100, `chat.streams` |
+| Search corpus | 100,000 passages, full text, with a writer in the background | index built in 981 / 1187 s; 99th percentile query 3.7 / 4.0 s at 32 queries at once, with the unfinished embedding still pending. **Semantic search did not finish embedding** | built in 421 / 410 s; 3.0 / 2.0 s at 32 queries, the same. **Semantic search did not finish embedding** | `main`: `search_ladder` rungs, `failure` |
+| Connector backlog | 10,000 signed webhook events; 10,000 inbound messages in deliveries of 50 | every event stored and ended once, as `ignored` (it named no payment of an app, so no record changed); every message written to an app's record once, the last 58 / 85 s after the last delivery, queue peak 6,943 / 7,878 waiting | events the same; every message written once, the last 10 / 11 s after the last delivery, queue peak 2,566 / 2,937 | `main`: `webhook_events.events`, `inbound_messages.messages` |
+
+The server's resident memory peaked at 600 / 601 MiB on A and 582 / 585 MiB on B over the `main` run
+(`server.rss_peak_kib`); the agent runtime's at 100 conversations was 238 / 230 MiB on A and
+273 / 279 MiB on B (`sidecar_rss_peak_kib` of the chat's 100 level). The webhook
+backlog took about 19 minutes on both machines because the route's own limit, not the machine, set its
+pace.
+
+### Tested
+
+Each of these ran on both machines, twice, and passed unless the next list says otherwise:
+
+- Reads and writes of documents at 1, 8, 32 and 128 clients on 50,000 documents (`main`,
+  `documents_mix`).
+- Chat at 1, 5, 10, 25, 50 and 100 conversations at once, the per-person stream cap, a reader losing
+  access mid-turn, and the server stopped with `SIGTERM` and with `SIGKILL` mid-turn: every
+  conversation recovered and no turn ran twice (`main`, `chat`).
+- The CLI turn caps of 8 at once and 3 an account under 80 turns from 20 people: they held in every run
+  (`cli-caps`).
+- Full-text search at 1,000, 10,000 and 100,000 passages with a background writer, the index's
+  catch-up, a removal of access mid-run and the access check of every result (`main`, `search_ladder`).
+- Taking in 10,000 webhook events, each stored and ended once, and writing 10,000 inbound messages to an
+  app's records, each once, with replayed deliveries among both (`main`, `webhook_events`,
+  `inbound_messages`).
+- A backup quiet and under writes, a restore with `-verify`, the guards against a truncated archive and
+  a non-empty directory, the recovery point check after `kill -9`, three nights of an unreachable
+  repository and a full disk (`recovery`, `f1_backup` to `f5_faults`; every check passed).
+- Probe users trying other people's reads, searches and streams through the `main` and `cli-caps` runs
+  (`isolation`).
+
+### Failed or not finished in these runs
+
+- **CLI turns on profile A.** 9 / 10 of the 80 turns failed (`turn_failed`), and in run2 4 sends were
+  not accepted (3 `agent_not_ready`, 1 `internal`). The caps held. The results count the failures but
+  don't keep their cause, so it is not known yet (`profile-A-run1-cli-caps.json`,
+  `profile-A-run2-cli-caps.json`). Profile B completed every turn.
+- **Semantic search at 100,000 passages.** The embedding of the corpus did not finish within the load
+  tool's 45 minutes on either machine (`failure: index_timed_out`, `semantic.status` empty), so no
+  semantic search was measured at any size (`main`, `search_ladder.semantic`). The full-text figures at
+  100,000 passages were taken after that wait gave up, with embedding still pending, so they may be
+  slower than full text alone; the runs don't separate the two.
+- **One unexplained probe answer.** On profile A's run2 one of 599,187 probe attempts got an answer
+  that was neither the expected refusal nor a leak (`isolation.unexpected: 1`); the file doesn't keep
+  what it was. No probe read another person's data in any run that had probes (`profile-A-run2-main.json`).
+- **Busy refusals on profile A** at 100 conversations ([below](#what-degrades-first)). They are the
+  server's designed answer and nothing was lost, but 11 / 14 of the 100 messages would have had to be
+  sent again.
+
+### Not tested
+
+- More than 50 people, 100 shared spaces or 50,000 documents on one server, or more than one
+  workspace: the `large` profile was not run.
+- More than 1 GiB of data, and many documents together with large repositories: the 10 GiB and 50 GiB
+  recovery runs were not made, and the documents and the 1 GiB data set were separate runs.
+- Semantic search at any size (above).
+- A real model or a real CLI: every turn used the load tool's fake model or fake CLI, so a provider's
+  latency and limits are in no figure. The CLI turns ran with `-cli-workers local-unsafe`, never in the
+  container worker.
+- The Compose install, a reverse proxy, TLS and a network between people and the server: the server
+  ran as a binary with the load tool beside it.
+- A backup host across a network: the repository was on the same disk, so the fetch figure says
+  nothing about one.
+- Steady load for hours or days: a level of the documents mix or of search ran for about 20 seconds,
+  and a chat level sent one turn per conversation.
+- Webhook events that change a record: every event of the backlog ended `ignored`.
+- Whiteboards and the other live streams, apps and their records, the agent browser, dictation,
+  spoken replies, paired computers, email and push, provisioning and exports under load.
+- Any other hardware: ARM, macOS, spinning disks, less than 4 GiB of memory, container limits.
+
+### What degrades first
+
+1. **Latency under many writers, on both machines, before any error.** The database has one writer at
+   a time ([below](#when-the-database-is-busy)): writes per second stay between 40 and 51 on A and
+   between 83 and 106 on B from 1 to 32 writers, and fall to 24 on A and about 40 on B at 128, while the 99th
+   percentile write grows to 8–10 s on A and about 5 s on B (`documents_mix`). Up to 25 conversations the
+   95th percentile to a turn's first event stayed within 3 s on both machines; at 50 it was 5.0 / 8.3 s on
+   A and 3.4 / 3.0 s on B (`chat` levels).
+2. **The write lock, on profile A.** At 100 conversations at once 11 / 14 sends waited out the five
+   second busy wait and were answered `503 busy_retry`; at 50 none were. B returned none at 100. The
+   machines differ in CPU and in disk, where A's fsync takes about ten times as long, and these runs
+   don't separate the two.
+3. **Queues, on profile A.** The inbound messages' queue reached 6,943 / 7,878 waiting, and the last
+   message was applied 58 / 85 s after the last delivery, against 10 / 11 s on B.
+4. **CLI turns on profile A** failed under the caps, for a cause these results don't keep (above).
+
+Memory was not what gave first: the server stayed near 600 MiB on both machines, including A with its
+4 GiB.
+
+### How the Capacity view shows it
+
+Server admin → Capacity reads the server's own load since it started
+([api.md](api.md#get-apiworkspacesworkspacecapacityload)). For each of the above:
+
+- **Latency.** The Load panel shows each area of the API with the bucket its 95th percentile falls in
+  and its average. The load tool doesn't read the view; the figure of these runs closest to it is
+  the documents' write latency, whose 99th percentile passed 1 s at 32 writers on A and at 128 on B.
+  The counts are since the server started, so a busy hour is mixed with the quiet ones before it.
+- **The write lock.** The Load panel's busy returns (`sqlite.busy_returns`). It counts every busy
+  return, so it is at least the number of `busy_retry` answers: during profile A's 100-conversation
+  level it counted 19 / 26 for the 11 / 14 refused sends (`chat` level 100, `busy_returns`). A figure
+  above zero means the server has met the write lock, as profile A did at 100 conversations.
+- **Turns and streams.** The Chats panel shows the turns running and waiting, the CLI worker's turns
+  against its caps of 8 and 3, and the open streams with the refused count. It shows how many, not how
+  long a first event took, and it doesn't count failed CLI turns.
+- **Backlogs.** The Queues panel shows `integration_events` and `integration_messages` with what is
+  waiting, what is overdue and how long the oldest has waited.
+- **What it doesn't show.** The server's memory (the host's samples are not shown yet), the search
+  index's progress, and semantic search.
+
 ## Per-instance limits
 
 Three settings cap what the whole server does at once. Each is **off by default** (no limit, the
@@ -193,7 +339,7 @@ Two rented VMs have been measured at one commit, each twice: profile A with 2 vC
 block storage, and profile B with 4 dedicated vCPU, 16 GiB and local NVMe. The raw files and a
 summary are in [sizing/results/](sizing/results/README.md). For 1 GiB of synthetic data, with the
 repository on the same machine, a backup took 17–21 s on A and 8 s on B, and from the kill to the first
-read of the restored data 68–79 s on A and 16 s on B. Those are the figures of that data size on that
+read of the restored data 76–84 s on A and 18–19 s on B (`f4_rto.total_ms`). Those are the figures of that data size on that
 hardware, with no backup host across a network and no time to notice or to get a machine.
 
 Not yet measured: the 10 GiB and 50 GiB runs, which the load tool names for a person to start on a

@@ -83,17 +83,21 @@ Search, full text with a writer in the background: index build time and the 99th
 | 10,000 | 51 / 58 s | 2.7 / 2.2 s | 27 / 26 s | 1.9 / 2.1 s |
 | 100,000 | 981 / 1187 s | 3.7 / 4.0 s | 420 / 409 s | 3.0 / 2.0 s |
 
-No query returned a result from a space its user could not read.
+The 100,000 row was measured after the wait for the embeddings had timed out, with embedding still
+pending. No query returned a result from a space its user could not read.
 
-Backlogs: 10,000 webhook events and 10,000 inbound messages were each applied exactly once on both
-machines and both runs. The webhook backlog's drain time is set by the route's limit of 600 a minute,
+Backlogs: 10,000 webhook events were each stored and ended exactly once, all as `ignored` since they
+name no payment of an app, and 10,000 inbound messages were each written to an app's record exactly
+once, on both machines and both runs. The webhook backlog's drain time is set by the route's limit of 600 a minute,
 not by the machine.
 
 CLI turn caps (80 turns from 20 users, each fake turn 2.5 s): at most 8 ran at once and at most 3 on
 one account in every run. Profile A completed 71 and 66; profile B completed 80 and 80.
 
 Backup and restore of 1 GiB of synthetic data (a data directory of 1.4–1.8 GiB), with the repository on
-the same machine (run1 / run2):
+the same machine (run1 / run2). The fetch, restore, verify, start and first read rows are F2's, the
+restore of the quiet snapshot; F4 is the restore of the RPO check's snapshot, taken while a writer ran,
+timed from the kill:
 
 | | A | B |
 |---|---|---|
@@ -104,7 +108,8 @@ the same machine (run1 / run2):
 | Verify | 45.8 / 54.1 s | 8.5 / 8.6 s |
 | Start until ready | 4.9 / 5.2 s | 2.5 / 2.4 s |
 | First read | 0.15 / 0.15 s | 0.14 / 0.14 s |
-| Kill to first read of restored data (F4) | 67.8 / 78.6 s | 16.0 / 16.0 s |
+| Fetch to first read, the quiet snapshot (F2 `total_ms`) | 67.8 / 78.6 s | 16.0 / 16.0 s |
+| Kill to first read of restored data (F4 `total_ms`) | 83.6 / 76.1 s | 18.7 / 18.1 s |
 | RPO check: loss vs. backup start to kill | 23.4 of 25.1 s / 25.3 of 27.1 s | 8.8 of 10.6 s / 8.8 of 10.5 s |
 
 Every restore guard and fault check passed. The fetch reads a repository on the same disk, so it says

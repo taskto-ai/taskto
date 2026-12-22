@@ -7,7 +7,8 @@ minutes. It is the same for one person or a company: a company invites its peopl
 setup.
 
 You need Docker with Compose (v2), and for HTTPS a domain name pointing at the machine with
-ports 80 and 443 open.
+ports 80 and 443 open. What the server did on two measured machines, and what has not been
+tested, is on [sizing](sizing.md#tested-profiles).
 
 > **One server process per data directory.** Exactly one `taskto` server uses a data
 > directory (the `/data` volume) at a time. Agents, scripts and people may read the spaces'

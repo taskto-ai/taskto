@@ -8503,7 +8503,8 @@ sent anywhere, there is no listener of its own, and a restart resets every count
   window (`at least` when the last run's duration is not known) and next attempt. A `null` part is shown as not
   available and never as `0`, and an answer is marked old, on every figure, five minutes after the page
   received it, by the page's own clock and never by the server's `now`, until it is refreshed. The host
-  sampler's samples are not shown yet.
+  sampler's samples are not shown yet. Which of these figures moved first in the measured runs is on
+  [sizing](sizing.md#how-the-capacity-view-shows-it).
 
 ### `GET /api/workspaces/{workspace}/workspace-directory`
 
