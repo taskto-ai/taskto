@@ -46,9 +46,11 @@ type spacePlan struct {
 func (s *Service) Prepare(ctx context.Context, t Turn) Prepared {
 	defer s.lock(t.Conversation)()
 	p, err := s.prepare(ctx, t)
+	s.noteGiven(t.Conversation, err == nil && p.Available)
 	if err != nil {
 		slog.WarnContext(ctx, "cli files: the working folder could not be prepared", "conversation", t.Conversation, "err", err)
-		return Prepared{Summary: cliworker.FilesSummary{Unavailable: unavailableBecause(t, err)}}
+		p.Summary.Unavailable = unavailableBecause(t, err)
+		return Prepared{Summary: p.Summary}
 	}
 	return p
 }
@@ -104,17 +106,17 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	var stray []string
 	if len(rows) > 0 {
 		if summary, err = s.finishLocked(ctx, t, rows, &stray); err != nil {
-			return Prepared{}, err
+			return Prepared{Summary: summary}, err
 		}
 		if summary.Unavailable != "" {
 			return Prepared{Summary: summary}, nil
 		}
 		if rows, err = s.rows(ctx, t.Conversation); err != nil {
-			return Prepared{}, err
+			return Prepared{Summary: summary}, err
 		}
 		if len(rows) > 0 && rows[0].node != t.Node {
 			if err := s.releaseLocked(ctx, t, rows, false); err != nil {
-				return Prepared{}, fmt.Errorf("moving the working folder to another place: %w", err)
+				return Prepared{Summary: summary}, fmt.Errorf("moving the working folder to another place: %w", err)
 			}
 			rows = nil
 		}
@@ -124,24 +126,24 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	}
 	worker, acct, err := s.placeOf(ctx, t.User, t.Workspace, t.Node)
 	if err != nil {
-		return Prepared{}, err
+		return Prepared{Summary: summary}, err
 	}
 	uploader := s.uploaderOf(worker, t)
 	pl, err := s.plan(ctx, t, rows, spaces, uploader != nil)
 	if errors.Is(err, errPurging) {
 		if spaces, err = s.o.Spaces.Readable(ctx, t.User, t.Workspace); err != nil {
-			return Prepared{}, err
+			return Prepared{Summary: summary}, err
 		}
 		if spaces, err = s.permitted(ctx, t.Workspace, spaces); err != nil {
-			return Prepared{}, err
+			return Prepared{Summary: summary}, err
 		}
 		if spaces, err = s.staying(ctx, spaces); err != nil {
-			return Prepared{}, err
+			return Prepared{Summary: summary}, err
 		}
 		pl, err = s.plan(ctx, t, rows, spaces, uploader != nil)
 	}
 	if err != nil {
-		return Prepared{}, err
+		return Prepared{Summary: summary}, err
 	}
 	remove := s.withStray(pl.remove, stray)
 	acct.CopyKey, acct.CopyAdopt = pl.copyKey, len(rows) > 0
@@ -152,17 +154,18 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 	_ = pr.CloseWithError(err)
 	if errors.Is(err, cliworker.ErrFilesMissing) && acct.CopyAdopt {
 		if err := s.forget(ctx, t.Conversation); err != nil {
-			return Prepared{}, err
+			return Prepared{Summary: summary}, err
 		}
 		return s.prepareAgain(ctx, t, summary)
 	}
 	if errors.Is(err, cliworker.ErrFilesForeign) {
-		return Prepared{}, fmt.Errorf("sending the files: %w", err)
+		return Prepared{Summary: summary}, fmt.Errorf("sending the files: %w", err)
 	}
 	if err != nil {
 		s.abandon(ctx, t, worker, acct)
-		return Prepared{}, fmt.Errorf("sending the files: %w", err)
+		return Prepared{Summary: summary}, fmt.Errorf("sending the files: %w", err)
 	}
+	acct.CopyAdopt = true
 	for _, p := range pl.spaces {
 		for _, rel := range p.large {
 			sent, err := s.uploadFile(ctx, worker, uploader, acct, t.Conversation, p, rel)
@@ -173,14 +176,14 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 			}
 			if err != nil {
 				s.abandon(ctx, t, worker, acct)
-				return Prepared{}, fmt.Errorf("sending a large file: %w", err)
+				return Prepared{Summary: summary}, fmt.Errorf("sending a large file: %w", err)
 			}
 			res.Written = append(res.Written, sent)
 		}
 	}
 	if err := s.record(ctx, pl, res); err != nil {
 		s.abandon(ctx, t, worker, acct)
-		return Prepared{}, fmt.Errorf("recording the files: %w", err)
+		return Prepared{Summary: summary}, fmt.Errorf("recording the files: %w", err)
 	}
 	summary.LeftOut = pl.leftOut
 	s.arm(ctx, t)

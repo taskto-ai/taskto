@@ -133,6 +133,9 @@ folder is removed and sent again in full and never saved. A release marks them t
 worker to remove the folder, and takes the mark back only when the worker answers that it is busy, which it
 says before it touches anything (a purge that asks while a turn runs on a paired computer).
 
+A turn whose folder was released or marked while it ran (a purge of one of its spaces releases the whole
+folder and saves nothing) says `failed` in its last summary: what the agent changed in it was not saved.
+
 The send tells the worker that the conversation already has a folder. If it is gone by then, the worker says
 so instead of making an empty one, and the server forgets the rows and sends everything. A computer whose
 node program is older than this still makes the empty folder.
@@ -250,6 +253,9 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   not ready first, in the one transaction that also writes the new rows and reads the copy key.
   `taskto restore` marks every row not ready: the folder on the worker is newer than the restored
   database, and a document the restore brought back would look deleted.
+  Migration 0373 did the same once, for the rows an earlier version left ready after a broken send: an
+  upgrade to it during a turn costs the edits that turn had not saved yet, and so do edits that were still
+  waiting for a computer to come back online or for a disabled account to be enabled.
   A row has no reference to its space, so a removed space leaves it for the next turn to find, and a
   space the owner no longer reads, or of another generation, is never saved.
 - **Prepare** saves the leftover changes first (a failed collect there ends the preparation: the turn
@@ -313,7 +319,8 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   when its last use is 7 days old, and a run that finds no rows cancels the job. The scheduler's handler
   limit is a minute, which a collect and a save of a large folder pass, so the run only starts the
   release (idempotent, under the conversation's lock) on a deadline of its own, the collect limit plus
-  five minutes, and returns; a release that fails is tried again by the next daily run. An archive releases
+  five minutes, and returns; a release that fails is tried again by the next daily run. A release that saves
+  first still removes the folder when a space refuses the save or its save fails. An archive releases
   at once (`conversations.Service.OnArchive`), unless a turn of the conversation is running: then the
   turn's end releases the folder, saving first, instead of finishing it, and the cleanup job stays armed
   until it does. The release of a disabled account's folder is refused: the folder and its rows stay,

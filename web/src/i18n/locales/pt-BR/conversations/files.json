@@ -37,7 +37,7 @@
         "shared": "Seus arquivos não foram enviados: outras pessoas podem ler esta conversa.",
         "disabled": "Seus arquivos não foram usados: sua conta está desativada.",
         "computer": "Seus arquivos não estão disponíveis quando o agente roda em um dos seus computadores.",
-        "failed": "Não foi possível preparar seus arquivos para esta mensagem.",
+        "failed": "Não foi possível preparar ou salvar seus arquivos para esta mensagem.",
         "collect_failed": "Ainda não foi possível salvar alterações de uma resposta anterior. O agente tentará novamente antes da próxima resposta.",
         "unknown": "Seus arquivos não foram usados nesta mensagem."
       },

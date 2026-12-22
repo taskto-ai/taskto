@@ -49,6 +49,8 @@ func distrustFolder(ctx context.Context, db execer, conversation int64) error {
 }
 
 func (s *Service) trustAgain(ctx context.Context, rows []*copyRow) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTime)
+	defer cancel()
 	return s.inTx(ctx, func(tx *sql.Tx) error {
 		for _, r := range rows {
 			if _, err := tx.ExecContext(ctx, `UPDATE cli_file_copies SET ready = ? WHERE id = ?`, r.ready, r.id); err != nil {

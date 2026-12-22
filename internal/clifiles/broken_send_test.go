@@ -13,6 +13,7 @@ import (
 	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/knowledge"
 )
 
@@ -337,18 +338,29 @@ func TestAReleaseRefusedBecauseATurnRunsKeepsThatTurnsEdits(t *testing.T) {
 	w.put(w.alice, w.team, "a.md", "a")
 	w.prepare()
 	w.fw.edit(w.conv, "Team/a.md", "edited while the purge asked")
-	if err := w.svc.ReleaseSpace(bg, w.reports, w.space(w.bob, w.reports).Generation); !errors.Is(err, cliworker.ErrBusy) {
+	ctx, cancel := context.WithCancel(bg)
+	defer cancel()
+	busy.asked = cancel
+	if err := w.svc.ReleaseSpace(ctx, w.reports, w.space(w.bob, w.reports).Generation); !errors.Is(err, cliworker.ErrBusy) {
 		t.Fatalf("release = %v", err)
 	}
-	w.svc.Finish(bg, w.turn())
+	if sum := w.svc.Finish(bg, w.turn()); sum.Unavailable != "" {
+		t.Fatalf("summary = %+v", sum)
+	}
 	if got, _ := w.content(w.alice, w.team, "a.md"); got != "edited while the purge asked" {
 		t.Fatalf("a.md = %q", got)
 	}
 }
 
-type busyWorker struct{ clifiles.Worker }
+type busyWorker struct {
+	clifiles.Worker
+	asked func()
+}
 
-func (busyWorker) FilesRemove(context.Context, cliowner.Account, int64) (bool, error) {
+func (b *busyWorker) FilesRemove(context.Context, cliowner.Account, int64) (bool, error) {
+	if b.asked != nil {
+		b.asked()
+	}
 	return false, cliworker.ErrBusy
 }
 
@@ -381,5 +393,92 @@ func TestADeletionSavedInATurnThatIsCancelledIsNotMadeAgain(t *testing.T) {
 	}
 	if _, there := w.content(w.alice, other, "a.md"); there {
 		t.Fatal("the agent's other deletion was lost")
+	}
+}
+
+func TestAFolderDamagedBeforeTheUpgradeDeletesNoDocument(t *testing.T) {
+	const migration = "0373_cli_folders_sent_again.sql"
+	w := newWorld(t, nil)
+	w.put(w.alice, w.team, "a.md", "a")
+	w.put(w.alice, w.team, "b.md", "b")
+	w.prepare()
+	w.fw.drop(w.conv, "Team/a.md")
+	if n := w.scalar(`SELECT count(*) FROM cli_file_copies c JOIN cli_file_manifest m ON m.copy_id = c.id WHERE c.ready = 1 AND m.path = 'a.md'`); n != 1 {
+		t.Fatalf("%d ready rows list the file the folder lacks", n)
+	}
+	w.exec(`DELETE FROM schema_migrations WHERE name = ?`, migration)
+	if ran, err := db.Migrate(bg, w.db); err != nil || !slices.Equal(ran, []string{migration}) {
+		t.Fatalf("migrated %v, %v", ran, err)
+	}
+	w.nextTurnHas("Team/a.md", "Team/b.md")
+	w.keepsDocs("a.md", "b.md")
+	if last := w.fw.putRemoves[len(w.fw.putRemoves)-1]; !slices.Contains(last, "Team") {
+		t.Fatalf("the damaged folder was not replaced: %v", last)
+	}
+}
+
+func TestAFolderThatVanishesWhileAFirstTurnUploadsDeletesNoDocument(t *testing.T) {
+	w, up := uploadWorld(t)
+	w.put(w.world.alice, w.team, "a.md", "a")
+	w.put(w.world.alice, w.team, "film.zip", bigBody(300, "z"))
+	up.fault = func(op string, _ int) (int, error) {
+		if op == "finish" {
+			w.alice.mu.Lock()
+			delete(w.alice.disk, w.conv)
+			w.alice.mu.Unlock()
+		}
+		return 0, nil
+	}
+	if p := w.svc.Prepare(bg, w.onNode()); p.Available {
+		t.Fatal("the turn got a folder that lost its files while it was sent")
+	}
+	up.fault = nil
+	if sum := w.svc.Finish(bg, w.onNode()); len(sum.Changes) != 0 {
+		t.Fatalf("changes = %+v", sum.Changes)
+	}
+	if p := w.svc.Prepare(bg, w.onNode()); !p.Available || len(p.Summary.Changes) != 0 {
+		t.Fatalf("prepared = %+v", p)
+	}
+	w.keepsDocs("a.md")
+}
+
+func TestATurnWhoseFolderWasReleasedWhileItRanSaysItsFilesWereNotSaved(t *testing.T) {
+	for name, breaks := range map[string]bool{"released": false, "release that broke off": true} {
+		t.Run(name, func(t *testing.T) {
+			w, b := newBreakingWorld(t, 0)
+			w.fw.edit(w.conv, "Team/a.md", "edited while the purge ran")
+			b.removeBreaks = breaks
+			if err := w.svc.ReleaseSpace(bg, w.reports, w.space(w.bob, w.reports).Generation); (err != nil) != breaks {
+				t.Fatalf("release = %v", err)
+			}
+			if sum := w.svc.Finish(bg, w.turn()); sum.Unavailable != clifiles.ReasonFailed {
+				t.Fatalf("the edits were lost and the summary is %+v", sum)
+			}
+		})
+	}
+}
+
+func TestATurnThatNeverGotAFolderIsNotToldItLostOne(t *testing.T) {
+	w, b := newBreakingWorld(t, 1)
+	w.deleteDoc(w.alice, w.team, "old.md")
+	b.sendBreaks, b.removeBreaks = true, true
+	w.prepare()
+	if sum := w.svc.Finish(bg, w.turn()); !sum.Empty() {
+		t.Fatalf("summary = %+v", sum)
+	}
+}
+
+func TestAFailedSendStillNamesWhatTheSaveBeforeItRefused(t *testing.T) {
+	w := newWorld(t, nil)
+	w.put(w.bob, w.reports, "plan.md", "plan")
+	w.prepare()
+	w.fw.edit(w.conv, "Reports/plan.md", "edited in a space only read")
+	w.fw.putErr = errBroken
+	p := w.prepare()
+	if p.Available || p.Summary.Unavailable != clifiles.ReasonFailed {
+		t.Fatalf("prepared = %+v", p)
+	}
+	if c := changeOf(t, p.Summary, "plan.md"); c.Code != clifiles.CodeReadOnly {
+		t.Fatalf("change = %+v", c)
 	}
 }

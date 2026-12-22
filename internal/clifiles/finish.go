@@ -66,14 +66,40 @@ func (l *lazyFile) close() {
 func (s *Service) Finish(ctx context.Context, t Turn) cliworker.FilesSummary {
 	defer s.lock(t.Conversation)()
 	rows, err := s.rows(ctx, t.Conversation)
-	if err != nil || len(rows) == 0 {
-		return failedIf(ctx, t, err)
-	}
-	summary, err := s.finishLocked(ctx, t, rows, new([]string))
 	if err != nil {
 		return failedIf(ctx, t, err)
 	}
+	taken := s.wasGiven(t.Conversation) && (len(rows) == 0 || slices.ContainsFunc(rows, func(r *copyRow) bool { return !r.ready }))
+	var summary cliworker.FilesSummary
+	if len(rows) > 0 {
+		if summary, err = s.finishLocked(ctx, t, rows, new([]string)); err != nil {
+			return failedIf(ctx, t, err)
+		}
+	}
+	if taken && summary.Unavailable == "" {
+		slog.WarnContext(ctx, "cli files: the working folder was released while its turn ran", "conversation", t.Conversation)
+		summary.Unavailable = ReasonFailed
+	}
 	return summary
+}
+
+func (s *Service) noteGiven(conversation int64, given bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !given {
+		delete(s.given, conversation)
+		return
+	}
+	if s.given == nil {
+		s.given = map[int64]bool{}
+	}
+	s.given[conversation] = true
+}
+
+func (s *Service) wasGiven(conversation int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.given[conversation]
 }
 
 func failedIf(ctx context.Context, t Turn, err error) cliworker.FilesSummary {
