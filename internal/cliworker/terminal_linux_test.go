@@ -120,11 +120,13 @@ func TestIsolationTerminalLoginAndReattach(t *testing.T) {
 	if err := term.Resize(resized); err != nil {
 		t.Fatal(err)
 	}
+	sendTerminal(t, term, "PS1='rea''dy> '\n")
+	terminalUntil(t, term, &pos, "ready> ")
 	afterResize, sizeErr := cliworker.MasterSizeForTest(term)
 	if sizeErr != nil || afterResize != resized {
-		t.Fatalf("asked for %+v, the terminal reports %+v right after Resize (%v)", resized, afterResize, sizeErr)
+		t.Fatalf("asked for %+v, the terminal reports %+v at the next prompt (%v)", resized, afterResize, sizeErr)
 	}
-	sendTerminal(t, term, "PS1='ready> '; sh -c 'stty size; exec sleep 60'\n")
+	sendTerminal(t, term, "sh -c 'stty size; exec sleep 60'\n")
 	attached, ok := h.w.TerminalOf(terminalOwner(1), term.ID())
 	if !ok {
 		t.Fatal("lost terminal")
@@ -133,7 +135,7 @@ func TestIsolationTerminalLoginAndReattach(t *testing.T) {
 	tail, err := readTerminalUntil(t.Context(), attached, &pos, "44 120\r\n")
 	if err != nil {
 		atFailure, sizeErr := cliworker.MasterSizeForTest(attached)
-		t.Fatalf("read at %d: %v, waiting for the shell to report %+v: Resize was asked for %+v, the terminal reported %+v right after it and %+v (%v) now, output since the resize %q",
+		t.Fatalf("read at %d: %v, waiting for the shell to report %+v: Resize was asked for %+v, the terminal reported %+v at the next prompt and %+v (%v) now, output since the resize %q",
 			start, err, resized, resized, afterResize, atFailure, sizeErr, tail)
 	}
 	sendTerminal(t, attached, "\x03")

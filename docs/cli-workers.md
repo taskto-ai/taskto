@@ -726,7 +726,7 @@ Closing the shell removes its files.
 
 In the desk, use the terminal icon above a pane. Choose **New terminal** or
 resume one of this login's shells. The short name in the panel identifies the
-shell in the menu. Resizing the pane resizes the PTY. Ctrl+C interrupts a
+shell in the menu. Resizing the pane resizes the PTY, and for five seconds after it the worker puts that size back at each output if something changed it, since a shell that draws its prompt reads the size and writes the old one back. Ctrl+C interrupts a
 foreground job. Paste with Ctrl+V or, on a Mac, Command+V. The terminal
 follows the desk theme and uses WebGL where available.
 
