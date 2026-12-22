@@ -4,8 +4,8 @@
 > Pairing, the tunnel, the gate and its supervisor (`taskto node install`, `uninstall`, `supervise`,
 > `gate`, `doctor`, `pair`, `run`), CLI turns on a computer with the server-enforced approvals,
 > the agent browser on a computer and the home connection are on `main`. It runs on Linux and, as
-> [paired-computers-macos.md](paired-computers-macos.md) describes, on macOS; Windows is planned, and is designed in
-> [paired-computers-windows.md](paired-computers-windows.md). The first install on macOS, Linux and
+> [paired-computers-macos.md](paired-computers-macos.md) describes, on macOS; on Windows it runs in user mode, and the
+> protected install there runs no agent yet ([paired-computers-windows.md](paired-computers-windows.md)). The first install on macOS, Linux and
 > Windows is the **user mode** of [paired-computers-user-mode.md](paired-computers-user-mode.md): a
 > node that runs as the person under a per-user service, with no administrator rights; the gate and
 > supervisor described here become the optional protected install. Sentences below that describe Linux's
@@ -165,8 +165,8 @@ A node can run with no root, as the person's own account. What is built of it:
 - **It is not the CLI worker.** The container worker is the server's own, on a network the
   server's operator controls, as a Unix user the worker creates. A node is on a machine the
   server's operator does not control. The sections below keep that difference in front.
-- **Platforms.** It runs on Linux with systemd and on macOS 14 or later on Apple silicon; Windows is
-  planned. The install, the gate, the supervisor and `taskto node doctor` are Linux code (`*_linux.go`) with
+- **Platforms.** It runs on Linux with systemd and on macOS 14 or later on Apple silicon; what
+  works on Windows is in [paired-computers-windows.md](paired-computers-windows.md). The install, the gate, the supervisor and `taskto node doctor` are Linux code (`*_linux.go`) with
   a macOS counterpart of their own (`*_darwin.go`), described in
   [paired-computers-macos.md](paired-computers-macos.md). It works **only where the person can install
   the gate**: it needs a second OS account and a system service, made once with administrator
@@ -175,8 +175,8 @@ A node can run with no root, as the person's own account. What is built of it:
   without a service manager) the node is **not supported yet**, and `taskto node run` refuses to
   start without the gate (also where the node can't be made undebuggable by its own uid, see
   [The credential's boundary](#the-credentials-boundary-the-gate)). There is no fallback that keeps the credential in a file the person's own
-  account can read. Windows is planned and has its own design note,
-  [paired-computers-windows.md](paired-computers-windows.md).
+  account can read in this install; the user mode, a separate choice, does keep it there
+  ([paired-computers-user-mode.md](paired-computers-user-mode.md#what-is-weaker-than-the-protected-install)).
 
 ## Trust model
 
@@ -1401,8 +1401,8 @@ folder by its id and opens `os.Root` on its path, so a removed folder is refused
   `TestAFileThatAppearsDuringTheCopyIsNotReplaced`). Only where the filesystem has no such rename, the
   copy is made into the final name created exclusively (`O_EXCL`) and removed on a failure
   (`TestWhereNoAtomicRenameExistsTheCopyStillRefusesToReplace`, `TestAFileCreatedWhileLinkingFailsIsNeverReplaced`,
-  `TestAWriteWithoutLinksStillPlacesTheFile`). Windows has no shared folders yet, so no rename
-  of its own is written for it.
+  `TestAWriteWithoutLinksStillPlacesTheFile`). Windows publishes in its own way
+  ([paired-computers-windows.md](paired-computers-windows.md#shared-folders-on-ntfs)).
 - **A commit can be called off.** Every commit carries an attempt id (`X-Taskto-Commit-Attempt`), and
   `POST …/uploads/{id}/abort` with that id marks the attempt: the node checks the attempt and the request's
   context right before the file is published and publishes nothing for a call that ended or was aborted, whether

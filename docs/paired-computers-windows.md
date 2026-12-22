@@ -4,7 +4,15 @@
 > no administrator rights (`taskto node install`, `pair`, `serve`, `unpair`, `uninstall` and
 > `doctor`, and the keeper `taskto-node.exe`; see
 > [paired-computers-user-mode.md](paired-computers-user-mode.md#windows-a-per-user-startup-entry)).
-> CLI turns, sign-in, status and sign-out on Windows are for Claude Code only, and the browser on Windows is the next slice.
+> In user mode, Claude Code, Codex and Grok Build turns, sign-in, status and sign-out, shared folders and
+> the agent browser are wired; the real Codex and Grok Build programs have not been checked on Windows.
+> **The protected install runs no agent yet.** Its node connects, answers health and mounts the shared-folder routes, but it offers no
+> CLI, so no turn runs on it, and it does not serve the browser. `install` and `doctor` say so.
+> `taskto node folder` is refused there, so the only folders it can offer are those a user-mode install
+> left in `node.json` (an uninstall without `--forget` keeps that file), and an offered folder still does
+> nothing until the person shares it on the server. This is
+> deliberate until the checks in [Before the protected install runs a
+> CLI](#before-the-protected-install-runs-a-cli) are done; a person who wants agents on Windows uses user mode.
 > The **protected install** is wired as far as its lifecycle: from an elevated terminal,
 > `taskto node install --protected` makes the hidden `taskto-node` account, the records, the
 > program copy in `%ProgramFiles%` and the `LocalSystem` service `taskto-node`
@@ -144,8 +152,8 @@ process-query right cannot accidentally become a thread right. A volatile key is
 atomically under protected, system-owned registry keys before launch. Tests use a
 temporary user key, a simulated stream of service events and two filtered processes. They
 do not register or start a service. The service entry (`taskto node supervise`) runs the
-session watcher and the control pipe; it starts neither the gate nor the node yet, pending a
-verified gate logon and the gate launch.
+session watcher and the control pipe; it also starts the gate and the node, as the
+status above says.
 
 **A service, not a per-user task.** A scheduled task or a `Run` key that starts `taskto node run` in
 the person's session would work, and would have no gate: the credential would have to be somewhere
@@ -304,8 +312,8 @@ that start. So a kill or a failed start at any point leaves a marker, and the ne
 to a running service. An installed program that cannot report its version does not block the
 update: the version is then unknown, the replacement must still be a release version, and the
 comparison is skipped. The native tests use real temporary files and a simulated
-service. The command stays unavailable until the caller can verify the installed version
-and protected gate state and the service has been tested in a real session.
+service, and the end-to-end test updates a real one on a hosted runner. An update with the node
+running in a person's session has not been tested.
 
 The gate and the node refuse each other
 when their versions differ, as before. The download and its trust: the program is signed with an
@@ -818,8 +826,8 @@ code and time to its private status file. Pairing replies carry a sequence, stat
 confirmation phrase. The ordinary node verifies its token, the pipe server and the exact build
 version before the existing link protocol begins. The gate uses the same outbound tunnel,
 approval relay, account pin and revocation logic as Linux. Native tests exercise the file and
-tunnel paths using a test directory and loopback server. Pairing commands still refuse to run
-until the service can supply the distinct accounts and inherited pairing channels.
+tunnel paths using a test directory and loopback server. Pairing goes from an
+elevated console through the supervisor's control pipe to the gate, as the status above says.
 The native launch-file tests use a temporary owner and a second SID. Reading that file as
 the signed-in person while the real service holds it still needs an interactive test.
 
@@ -836,7 +844,8 @@ The node opens a private directory under the signed-in user's local application 
 locks it for one session before connecting to the gate, and requires the gate's account
 pin before serving health.
 The session mounts the worker's turn, permission and file routes with the same user and identity
-checks as on Linux. The login routes (`POST /logins`, `GET` and `DELETE /logins/{user}/{cli}`, `POST /logins/{user}/{cli}/code`, `GET /status/{user}/{cli}` and `POST /logout`) are mounted. The browser API is mounted with no sites, so
+checks as on Linux. In the protected install the node is given no CLI program, so these routes run no turn
+(see [Before the protected install runs a CLI](#before-the-protected-install-runs-a-cli)). The login routes (`POST /logins`, `GET` and `DELETE /logins/{user}/{cli}`, `POST /logins/{user}/{cli}/code`, `GET /status/{user}/{cli}` and `POST /logout`) are mounted. The browser API is mounted in user mode only, with no sites, so
 the home-network relay is not active. Revocation ends the
 tunnel and prevents new streams. The node stays halted until the supervisor ends it.
 
@@ -846,17 +855,17 @@ first 256 KiB. A write failure at startup or on a connectivity change ends the s
 The log can miss short transitions between observations. A failed log write prevents the
 action or permission reply and ends the session. No name, prompt, tool input, token or
 command output goes in the log. Site logging still depends on browser integration. Tests use
-temporary NTFS state and a loopback server, without activating the Windows command.
+temporary NTFS state and a loopback server.
 
 ## The agent browser
 
-**Implementation status.** The Windows browser API is available for integration tests.
-Pairing and the Windows command remain disabled. A session owner can wrap its existing
-worker handler once with `nodes.NewWindowsBrowserAPI` after the gate supplies the paired
-account. Supply the private node state directory, a locally selected Chrome path (empty
-for discovery) and the locally approved sites. Reuse the handler across reconnects.
-Call its stop function on revocation and on session exit. Stop cancels open relays and
-closes both browsers. The session still needs to wire this in and load local settings.
+**Implementation status.** The user-mode node serves the browser: its session wraps the
+worker's handler with the browser API once the paired account is known, with the private node
+state directory, a discovered Chrome and no approved sites, and keeps the handler across
+reconnects. The browser stops on revocation and on session exit, which cancels open relays and
+closes both browsers. The protected install's node does not mount it. Neither reads a Chrome
+path or a site list from local settings yet, so home internet for the server browser is off on
+Windows.
 
 The personal browser requires an active, nonzero session on `WinSta0\Default`.
 The existing server checks approvals and sends the same handover action that raises
@@ -900,7 +909,7 @@ debugging port, no live view, behind the filter. What changes is how it starts.
 - **Finding Chrome** (`browser.FindChrome`, `trustedChrome`, `chrome.go`): the install locations
   are `%ProgramFiles%\Google\Chrome\Application\chrome.exe`, the 32-bit equivalent under
   `%ProgramFiles(x86)%`, and a per-user install in `%LOCALAPPDATA%\Google\Chrome\Application`.
-  `--chrome <path>` still chooses. A program is trusted when its owner and list pass the
+  There is no `--chrome` flag on Windows yet. A program is trusted when its owner and list pass the
   `owned, not writable` check above, which a per-user install passes as the person's own file.
   Microsoft Edge is a Chromium and an acceptable choice for a person who has no Chrome, but it is not
   searched for by default: its sign-in integration with the person's Microsoft account is the kind of
@@ -938,10 +947,9 @@ debugging port, no live view, behind the filter. What changes is how it starts.
 
 ## The CLIs and the shell they get
 
-**Turn transport under test.** Only a test injects an executable for the stream protocol of
-Claude Code below; Codex and Grok Build use the line protocol of [their section](#the-clis-and-the-shell-they-get).
-The Windows command stays disabled. The test copy speaks a bounded
-subset of Claude Code's stream JSON protocol. The node sends the prompt through stdin,
+**Turn transport.** The user-mode node runs Claude Code over the stream protocol below; Codex and
+Grok Build use the line protocol described later in this section. The tests run a synthetic
+program that speaks a bounded subset of Claude Code's stream JSON protocol. The node sends the prompt through stdin,
 asks the owner about each supported control request, and binds each answer to the original
 tool input. A request for unprompted access is downgraded. Unrecognized control messages,
 repeated requests, oversized permission inputs and malformed replies fail closed.
@@ -957,9 +965,18 @@ access ends the wait. On reconnect the server checks the account generation, acc
 model revision and CLI availability again before preparing files or starting the turn.
 The wait cannot move a turn to another account. It creates no durable queue.
 
-Before enabling any executable, verify the pinned version, its
-login storage and shell, the provider's complete approval coverage and the signed-in
-session lifecycle. The synthetic test establishes none of those properties.
+### Before the protected install runs a CLI
+
+`RunWindowsNode` gives the worker no program, so the protected node offers no CLI. Before it is given
+any, verify on a real Windows computer, for each CLI: the pinned version, its login storage and shell,
+the provider's complete approval coverage, and the signed-in session lifecycle (the service starting
+the node in a person's session, a sign-out, a session change and a restart). The synthetic tests
+establish none of those properties, and a hosted runner cannot: its interactive token is a full
+administrator's, which the node refuses. The accounts are already decided: the node and its CLIs run
+as the signed-in person, with the CLIs' own logins kept in the node's private state. The browser on
+the protected node waits for the same session check.
+
+### How a CLI starts
 
 The helper (`taskto cli-helper`, `internal/cliworker/helper.go`) starts each CLI through the same
 steps on Windows with the Unix pieces replaced: no `Setpgid`, no `execve` (Windows has no `exec`
@@ -1031,8 +1048,9 @@ file protocol as Claude Code, with these differences.
   the account itself, and neither claims to be. The executable check guards against a shim and against
   the file changing between the check and the launch, and it accepts a program the account can replace in
   `.local\bin` for the same reason. What still holds is on the server: its access checks, its refusal of
-  allow-all on a computer, and its own rules for each call. The protected install is the boundary for a
-  person who wants one.
+  allow-all on a computer, and its own rules for each call. The protected install keeps the
+  computer's credential away from the account, but it runs no CLI yet, and its CLIs will run as the
+  person too.
 - *Private files.* The prompt file and the turn's temporary folder are emptied through held handles
   when the turn ends, however it ends, and a cleanup that fails fails the turn with a fixed message.
   The tools relay is started when any offered CLI needs it, so a computer with only Codex or only Grok
@@ -1243,6 +1261,9 @@ The questions as they were asked, with their defaults:
 
 ## Proposed slices
 
+This is the plan as it was written, with notes on what was built; the status at the top of this page
+says what works now.
+
 Each is one pull request, standing on `main`. CI runs on **GitHub-hosted** `windows-latest`
 runners only (never a self-hosted runner); the runner is an elevated administrator and not a
 person's session, so a test that needs anything else makes it itself, as said under
@@ -1251,8 +1272,8 @@ Linux job, so a build break is caught there.
 
 1. **Build and CI for Windows (implemented).** The GitHub-hosted jobs build `./cmd/taskto` and
    vet the command, agent runtime, CLI worker, browser and node packages. The Windows job tests
-   the portable protocol and browser checks and the command refusals. Each `taskto node` command
-   exits with status 1 and `taskto node: paired computers are currently supported only on Linux`.
+   the portable protocol and browser checks and the command refusals. In this slice each `taskto node`
+   command exited with status 1; the later slices made them work.
    The Windows build accepts `-version` and refuses all other work before touching any state.
 2. **`winsec`: owners, lists, private directories, safe opens.** One package for the SID helpers,
    the `private` and `owned, not writable` checks, creating a file or directory private, opening
@@ -1267,7 +1288,7 @@ Linux job, so a build break is caught there.
    and a grandchild are in the job; closing the **node's handle ends them**
    (close the node's handle and show the grandchild is ended; the job is cleanup and no replay test depends on it); a command cannot
    break away; the environment has exactly the closed list. About 650 lines.
-4. **Privilege checks (implemented separately, command still disabled).** The node's own token checks (elevated, elevation type, privileges, groups),
+4. **Privilege checks (implemented separately).** The node's own token checks (elevated, elevation type, privileges, groups),
    the UAC settings read, `internal/privcheck` for Windows. `Ordinary` checks the token alone.
    `CheckNode` also requires a nonzero session and a readable UAC policy that prompts. A filtered
    child on a hosted runner tests token handling only. The signed-in session and machine policy
@@ -1334,7 +1355,7 @@ here.
 
 - **Entry points.** `InstallLocal` and `UninstallLocal` are the only entry points to the native
   operations. They go through the same terminal check and exclusive lock as the recovery engine.
-  No command dispatches to them yet. The terminal's user and the installation stay fixed across
+  `taskto node install` and `uninstall` dispatch to them. The terminal's user and the installation stay fixed across
   every platform call. Removal needs only an elevated administrator, even if the original person
   can no longer sign in.
 - **Messages.** The doctor never prints a string from a record or from the operating system, only

@@ -22,12 +22,15 @@ const (
 	userInstallFlag      = "--user"
 )
 
+const protectedLimit = "taskto node: the protected install on Windows does not run Claude Code, Codex or Grok Build turns or the agent's browser yet; the user-mode install does."
+
 func init() { nodes.WindowsProtectedDoctor = wininstall.Doctor }
 
 var protectedConsent = []string{
 	"taskto node: the protected install runs a service as the local system and a hidden account for the paired computer's credential.",
 	"taskto node: the node runs only while you are signed in, as you, with no administrator rights.",
 	"taskto node: on Windows a program running as an administrator's ordinary token can gain administrator rights without a prompt, so an injected command may do the same when your account is an administrator.",
+	protectedLimit,
 	"taskto node: to run as yourself with no administrator rights instead, run taskto node install --user from a console that is not elevated.",
 }
 
@@ -105,7 +108,9 @@ func (p protectedNode) route(args []string) (bool, error) {
 		if len(args) != 1 {
 			return true, errors.New("usage: taskto node doctor")
 		}
-		return true, p.doctor(p.out)
+		err := p.doctor(p.out)
+		fmt.Fprintln(p.out, protectedLimit)
+		return true, err
 	case "pair":
 		if p.elevated == nil || !p.elevated() {
 			return true, wininstall.ErrPairNeedsAdmin
