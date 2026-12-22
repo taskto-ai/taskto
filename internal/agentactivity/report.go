@@ -253,9 +253,19 @@ func (s *Service) figures(ctx context.Context, tx *sql.Tx, members map[int64]*Me
 	return report, nil
 }
 
+func inDays(query string, workspace, only int64, from, to string) (string, []any) {
+	query += ` WHERE workspace_id = ? AND day >= ? AND day <= ?`
+	args := []any{workspace, from, to}
+	if only == everyone {
+		return query, args
+	}
+	return query + ` AND user_id = ?`, append(args, only)
+}
+
 func readUsage(ctx context.Context, tx *sql.Tx, b *builder, workspace, only int64, from, to string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT ifnull(user_id, 0), day, source, engine, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns
-		FROM agent_usage_daily WHERE workspace_id = ? AND day >= ? AND day <= ? AND (? = -1 OR user_id = ?)`, workspace, from, to, only, only)
+	query, args := inDays(`SELECT ifnull(user_id, 0), day, source, engine, funding, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, turns
+		FROM agent_usage_daily`, workspace, only, from, to)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
@@ -280,8 +290,8 @@ func readUsage(ctx context.Context, tx *sql.Tx, b *builder, workspace, only int6
 }
 
 func readCounters(ctx context.Context, tx *sql.Tx, b *builder, workspace, only int64, from, to string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT user_id, day, kind, name, count FROM agent_activity_daily
-		WHERE workspace_id = ? AND day >= ? AND day <= ? AND (? = -1 OR user_id = ?)`, workspace, from, to, only, only)
+	query, args := inDays(`SELECT user_id, day, kind, name, count FROM agent_activity_daily`, workspace, only, from, to)
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}

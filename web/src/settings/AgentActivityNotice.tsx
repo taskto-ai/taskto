@@ -12,6 +12,7 @@ import { Alert, useAction } from './parts'
 export const NoticeDue = createContext(false)
 
 const answered = new Map<number, boolean>()
+const shown = new Set<() => void>()
 onSessionChange(() => answered.clear())
 
 function NoticeFacts({ notice }: { notice: AgentActivityNotice | undefined }) {
@@ -58,7 +59,11 @@ export function useFirstUseNotice(workspace: number, enabled = true): ReactNode 
       if (!document.hidden) reload()
     }
     document.addEventListener('visibilitychange', onReturn)
-    return () => document.removeEventListener('visibilitychange', onReturn)
+    shown.add(reload)
+    return () => {
+      document.removeEventListener('visibilitychange', onReturn)
+      shown.delete(reload)
+    }
   }, [reload])
   const now = notice.data
   useEffect(() => {
@@ -76,6 +81,7 @@ export function useFirstUseNotice(workspace: number, enabled = true): ReactNode 
       if (saved.due) return reload()
       answered.set(workspace, false)
       setConfirmed({ workspace, version: saved.version })
+      for (const readAgain of shown) if (readAgain !== reload) readAgain()
     })
   return (
     <Notice title={t('settings.agentActivity.notice.title')}>

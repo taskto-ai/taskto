@@ -478,6 +478,28 @@ test('confirming the notice sends the version that was shown and hides it', asyn
   expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ version: 3 })
 })
 
+test('confirming the notice in one pane hides it in the others', async () => {
+  let current = notice
+  fakeFetch({
+    'GET /api/workspaces/1/agent-activity/notice': () => ({ body: current }),
+    'POST /api/workspaces/1/agent-activity/notice': () => {
+      current = { ...notice, due: false }
+      return { body: current }
+    },
+  })
+  render(
+    <>
+      <FirstUseNotice workspace={1} />
+      <FirstUseNotice workspace={1} />
+    </>,
+  )
+  const confirm = await screen.findAllByRole('button', { name: 'Got it' })
+  expect(confirm.length).toBe(2)
+  await waitFor(() => expect((confirm[0] as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(confirm[0])
+  await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Got it' })).toEqual([]))
+})
+
 test('a switch turned on while the notice is open is shown before it can be confirmed', async () => {
   let current = notice
   fakeFetch({
