@@ -143,7 +143,7 @@
     "adoption_settings_changed": "Someone changed the adoption settings since you opened them: review the current values and try again.",
     "adoption_range": "Choose days with the first not after the last, covering at most {max} days and none older than the last {retention}.",
     "adoption_export_format": "Choose JSON or CSV for the download.",
-    "adoption_settings_invalid": "The smallest group shown is from 3 to 1,000 people, and the minutes saved per turn are left empty or from 1 to 240.",
+    "adoption_settings_invalid": "The smallest group shown is from 5 to 1,000 people.",
     "agent_policy_invalid": "This agent policy can’t be saved: {reason}.",
     "agent_policy_invalid_reason": {
       "missing_field": "a setting is missing",

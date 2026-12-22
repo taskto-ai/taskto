@@ -37,23 +37,29 @@ fails when one has no sentence in that notice, in both languages.
 An honest limit: a workspace admin can already read each group's members (Settings → Members) and each member's agent
 activity by name. A smallest group size therefore does not stop an admin who combines those views. It keeps a report
 that is shown or shared beyond the admin from naming anyone. Two overlapping ranges can also be subtracted to read the
-figures of a day that a request for that one day would suppress; the rule bounds who a figure can name, not how finely
-an admin can slice time.
+figures of a day that a request for that one day would suppress, and two reports made at different smallest sizes
+can be compared the same way; the rule bounds who a figure in one report can name, not how finely an admin can slice
+time or change the size.
 
 ## The settings
 
-Two settings belong to a workspace and are changed by its admins ([API](api.md#adoption-settings)). Neither names a
+One setting belongs to a workspace and is changed by its admins ([API](api.md#adoption-settings)). It names no
 person, and a change is audited as `adoption_settings_changed` ([audit log](audit.md)).
 
 | Setting | Meaning | Default | Range |
 |---|---|---|---|
-| Smallest group size | The number of people a group, and each figure about it, needs before the report shows a number. Below it the report shows "fewer than N" and no count. | 5 | 3 to 1000 |
-| Minutes per turn | How many minutes one agent turn is taken to save, for the time-saved estimate. It is an estimate the admin chooses, not a measurement, and the report labels it so. | unset | 1 to 240 |
+| Smallest group size | The number of people a group, and each figure about it, needs before the report shows a number. Below it the report shows "fewer than N" and no count. | 5 | 5 to 1000 |
 
-The floor of 3 is fixed in the code (`adoption.MinGroupFloor`) and in the table's check, so no setting, request or
-database edit can lower it. With the minutes unset the report shows no time-saved figure at all, not zero.
+The floor of 5 is fixed in the code (`adoption.MinGroupFloor`) and in the table's check, so no setting, request or
+database edit can lower it; an admin can only raise it. A workspace that had saved 3 or 4 before the floor was raised
+reads 5: the migration that raised the floor raised those rows too (and their `version`), and the reader also never
+uses less than the floor.
 
-A workspace that never saved them has the defaults and `version` `0`; reading them writes nothing. A save is checked
+The report has no estimate of time saved: nothing measures how long anything took, so the report, its download and
+its settings offer no such figure, and no minutes per turn are stored (the migration that raised the floor dropped
+them).
+
+A workspace that never saved the setting has the default and `version` `0`; reading it writes nothing. A save is checked
 against the `version` that was read, so two admins editing at once never overwrite each other silently.
 
 ## What is counted
@@ -83,8 +89,8 @@ never a group or a row.
 
 ## The small-group rule
 
-The minimum group size defaults to 5 (`adoption.DefaultMinGroup`) and is never below 3
-(`adoption.MinGroupFloor`): a smaller value asked for is raised to 3 inside the reader, so no
+The minimum group size defaults to 5 (`adoption.DefaultMinGroup`) and is never below 5
+(`adoption.MinGroupFloor`): a smaller value asked for is raised to 5 inside the reader, so no
 caller can weaken it. The report says the value it used (`min_group`). Let N be that minimum.
 
 - A workspace with fewer than N members gets a report with `suppressed: true`, no figures and no
@@ -119,8 +125,8 @@ caller can weaken it. The report says the value it used (`min_group`). Let N be 
   rule itself: it offends when it has anyone at all but fewer than N people, or, for an agent
   figure, when it has fewer than N agent users or fewer than N who are not. So 30 members in a
   parent of 17 with two disjoint children of 8 would give away the one person in the parent
-  alone (17 − 8 − 8), and 16 members in two groups of 9 that share 4 would give away the two
-  in neither (16 − 9 − 9 + 4), at N = 3. While any atom offends, the guard hides one shown
+  alone (17 − 8 − 8), and 26 members in two groups of 16 that share 8 would give away the two
+  in neither (26 − 16 − 16 + 8), at N = 5. While any atom offends, the guard hides one shown
   group's figure and works the atoms out again, since hiding a group merges atoms. It picks the
   smallest offending atom, then the largest shown group that touches it (for the people in no
   group, a group that stands alone), and the lowest position on a tie, so the result does not
@@ -186,10 +192,10 @@ applies `GuardAtoms(Split, …)` once to each of the total, by agent and by pers
 the members who made at least one item counted in that figure as the people who have the
 property, and only when that family's workspace figure is shown. The guard runs after the pair
 and parent rules, on the groups they left shown, so it only hides more figures and never shows
-one they hid. So a parent of 17 with two disjoint children of 8 shows no figure of its own, since
-subtracting the children would give the one person in the parent alone (17 − 8 − 8), and of two
-groups of 9 that share 4, with a group of those 4, one big group's figure is hidden, since the
-two people in none of them would be left (16 − 9 − 9 + 4). A group is still listed by name when a figure is hidden. The conversations' figures are
+one they hid. So a parent of 25 with two disjoint children of 12 shows no figure of its own, since
+subtracting the children would give the one person in the parent alone (25 − 12 − 12), and of two
+groups of 20 that share 10, with a group of those 10, one big group's figure is hidden, since the
+two people in none of them would be left (32 − 20 − 20 + 10). A group is still listed by name when a figure is hidden. The conversations' figures are
 workspace-level only, so they have no group to guard.
 
 Each family of figures (an item's total with its by-agent and by-person parts, and a
@@ -226,26 +232,27 @@ The report writes no figure. It reads what the server already keeps, so it adds 
   retention is fixed, not an operator setting, and a legal hold does not keep these rows longer.
 - Apps, cards and conversations are read from their own tables and last as long as they do: a deleted app or card is
   gone, and a deleted account's conversations are purged with it.
-- The two settings (`adoption_settings`: two numbers, no person) go with the workspace.
+- The setting (`adoption_settings`: one number, no person) goes with the workspace.
 - Each view of the report is an audit event and follows the audit log's retention ([audit log](audit.md#retention)).
 
 Nothing leaves the server: the report is not sent to the project, to a provider, by email or by a notification. An
 admin can [download it](#the-download) and a person who copies the figures from the screen, the API reply or the
 downloaded file is outside the product.
 
-## Reading an estimate
+## Reading the figures
 
 - **Agent users** is the members with a counted turn, not everyone who tried the agent: someone who only dictates,
   or whose turns the server did not account for, is not counted.
 - **Turns** is answers, not tasks. One long job may be one turn; a few quick questions may be many.
-- **The time-saved estimate** is the turns times the minutes per turn the admin chose, labelled `estimate`. It
-  is as good as that one number. Change the minutes and every estimate moves with it. With no number set there is no
-  estimate, and a value of zero is never shown in its place.
 - **Suppressed** means the report will not say, because a number would name or isolate a few people. It does not mean
   zero or "nobody". A report of a workspace under the smallest size says only that it is under it.
 - **A day is a UTC day.** A person's evening in another time zone may be on the next day.
 - A figure that fails by one person (a group of 4 at a minimum of 5, a workspace where 4 used the agent) shows
-  nothing; raising the minimum hides more, never less.
+  nothing. Raising the minimum hides every figure under the new one, but it does not only hide: the guards that look
+  at the groups together consider the shown groups only, so a count that was hidden to protect a group that is now
+  itself hidden can be shown. Each report keeps the rule on its own; two reports made at different minimums, like two
+  overlapping ranges, are not protected from being compared ([an honest limit](#who-sees-it)). The upgrade that
+  raised the floor to 5 is such a change for a workspace that had chosen 3 or 4.
 
 ## Telling your members
 
@@ -253,9 +260,9 @@ Every member sees, in their own Settings → AI and voice, what admins see. The 
 in English:
 
 > Admins also see totals for the workspace and for each directory group of at least the minimum size, never for one
-> person here: how many people there are and how many used the agent, how many replies and tokens that took, an
-> estimate of the time it saved, and how many conversations, apps and cards were created, whether the agent or a
-> person made them and how each conversation started.
+> person here: how many people there are and how many used the agent, how many replies and tokens that took, and
+> how many conversations, apps and cards were created, whether the agent or a person made them and how each
+> conversation started.
 
 It follows the sentences about the by-name activity view, and the Portuguese text says the same. It is fixed text that
 reads nothing from the server, and a test fails when a figure of the report has no sentence in it. The operator, who
@@ -263,31 +270,6 @@ is the employer in most installs, writes their own privacy notice ([install guid
 say that the report exists, who reads it (the workspace's admins), what it holds (counts by workspace and by directory
 group, no names), the smallest group size, that the retention is 400 days, and that each opening is logged. The product
 does not say whether a notice, a consultation or an agreement is required where you are.
-
-## Time saved: an estimate, never a measurement
-
-When an admin has set the minutes per turn ([settings](#the-settings)), the figures of the workspace and of a
-shown group carry an `estimate`: the figure's turns times that number. It is labelled as an estimate in
-the reply (`basis` is always `estimate`, the one member of a closed list) and wherever the report is shown.
-
-- A **turn** is one answer of the agent to one message, counted once, from the usage table's `turns` of
-  source `cli` or `agent` (the agent users' turns above). It is not a task finished, a time measured or a
-  result checked.
-- The **minutes per turn** is the admin's own number. There is no default: with it unset the `estimate`
-  field is absent from the reply, not zero. Nothing measures how long anything took, and the product does not
-  say the estimate is true; it says what the admin's number gives.
-- The `estimate` holds `basis`, `minutes_per_turn` and `turns` (the numbers it came from) and `minutes`, in
-  whole minutes with integer arithmetic. If the product would pass the largest 64-bit number, `minutes` stops
-  there; the usage counters saturate the same way. `at_least` is `true` when either number saturated, so the
-  figure reads as "at least". The partial flags of the usage table are about token counts, which the estimate
-  does not use.
-- A figure whose turns are `suppressed` has no estimate, never a smaller one: the estimate is built only
-  where the turns are shown as a number, by the same decision, including the guards that look at the groups
-  together, so a hidden turn count can't be worked out from a shown estimate. The whole workspace under the
-  minimum has none either.
-- No field outside the `estimate` is named `saved`, `minutes` or `hours`, and nothing in the product ranks
-  or scores a person, a group or a team by an estimate: it is a figure about the workspace and its shown
-  groups, never about a person.
 
 ## Reply
 
@@ -298,9 +280,9 @@ emails and the name of a suppressed group.
 | Field | Meaning |
 |---|---|
 | `from`, `to` | the UTC days asked for |
-| `min_group` | the minimum used, never below 3 |
+| `min_group` | the minimum used, never below 5 |
 | `suppressed` | `true` when the workspace has fewer than N members |
-| `workspace` | the figures, or `null` when suppressed; with the minutes per turn set and the turns shown, an `estimate` (`basis`, `minutes_per_turn`, `turns`, `minutes`, `at_least`) beside them, otherwise no such field |
+| `workspace` | the figures, or `null` when suppressed |
 | `groups[]` | `position` (an index into this report's list), `status` (`shown` or `suppressed`), `name` and `figures` (`null` when suppressed) |
 
 `Created` answers a `MadeReport` with `from`, `to`, `min_group` and `suppressed` as above, and:
@@ -313,7 +295,7 @@ emails and the name of a suppressed group.
 `View` answers one `Overview`: `from`, `to`, `min_group` and `suppressed` as above, `workspace` (`usage` as `workspace`
 above, `created` and `conversations` as `Created`'s) and `groups[]` with `position`, `status`, `name`, `usage` and `created`
 (`null` when suppressed). The groups of the two readers are read in one snapshot, so a position means the same group in
-both. It reads the smallest group size and the minutes per turn from the workspace's settings in that snapshot, and
+both. It reads the smallest group size from the workspace's settings in that snapshot, and
 defaults the range to the last 30 days.
 
 A figure is `{status, value}` with `status` one of `shown` (a number in `value`), `suppressed` or
@@ -333,12 +315,12 @@ are both made or neither. There is no second copy of the small-group rule and no
 - **CSV** is one row per figure, with a header row of closed names: `from`, `to`, `scope` (`report`, `workspace` or
   `group`), `position` (a group's index in the report, empty otherwise), `group` (the name of a shown group, empty
   otherwise), `metric` (a closed list: `min_group`, `members`, `agent_users`, `turns`, `input_tokens`, `output_tokens`,
-  `estimate_minutes`, `estimate_minutes_per_turn`, `apps_total`, `apps_by_agent`, `apps_by_person`, `cards_total`,
+  `apps_total`, `apps_by_agent`, `apps_by_person`, `cards_total`,
   `cards_by_agent`, `cards_by_person`, `conversations_total`, `conversations_manual`, `conversations_app`,
-  `conversations_routine`; `workspace` and `group` for a whole workspace or group that is suppressed), `status`,
-  `value`, `basis` and `at_least`. A figure that is not shown has the text `suppressed` (or `unreported`, for a token
+  `conversations_routine`; `workspace` and `group` for a whole workspace or group that is suppressed), `status` and
+  `value`. A figure that is not shown has the text `suppressed` (or `unreported`, for a token
   count an engine did not say) in `value`, never an empty cell and never `0`; a suppressed group is one row with no
-  name. An estimate is two rows with `basis` `estimate`, and `at_least` says whether it stopped at the largest number.
+  name.
   A group's name is written as text: a name that starts with `=`, `+`, `-`, `@`, a tab or a carriage return (after any
   spaces) gets a leading `'`, so a spreadsheet never reads it as a formula.
 - The file's name is `adoption-report-<from>_<to>.<format>`: two days and the format, never a group's or the
@@ -369,19 +351,14 @@ A member sees no link to it, and opening its address sends them to their own Set
   `suppressed` reads "fewer than N" with the report's own `min_group`, a token figure that was `unreported` reads "not
   reported", and neither is ever a blank or a zero. A workspace under the minimum shows one statement saying so and no
   figure.
-- The time-saved estimate is shown only when the reply has one, always with "Estimate, not measured" and the minutes per
-  turn it used. When the reply has none and the replies are shown, the page says no minutes per reply are set and where
-  they are set, never zero.
-- The groups are a table: a group's name, members, agent users, replies, apps and cards made, and the estimate when a
-  shown group has one. A group below the minimum is a row with no name and "fewer than N" in each cell. A workspace
+- The groups are a table: a group's name, members, agent users, replies, apps and cards made. A group below the minimum is a row with no name and "fewer than N" in each cell. A workspace
   with no groups says groups come from the directory and links to the Members page, with nothing to create here.
 - The page prints only the typed fields of the reply and says it never shows names, conversations, prompts or replies.
   It has no per-person column, sort or filter.
-- Below the report, an admin's form for the two [settings](#the-settings) (`web/src/settings/AdoptionSettingsPanel.tsx`),
+- Below the report, an admin's form for the [setting](#the-settings) (`web/src/settings/AdoptionSettingsPanel.tsx`),
   read and saved through `GET` and `PUT …/adoption/settings`. The smallest group size says that a lower number would
-  reveal what a team of two did, and the minutes per reply say they are the admin's own estimate and not measured, and
-  that leaving them empty shows no time saved. A value outside the allowed range is refused in the form and sends
+  reveal what a team of two did. A value outside the allowed range is refused in the form and sends
   nothing, a save that changes nothing sends nothing, and a refusal from the server is shown in words. The save carries
-  the `version` the form read: when someone else saved first, the form shows their values and says so instead of
-  overwriting them. After a save the page asks for the report once more, so the figures follow the new numbers in one
+  the `version` the form read: when someone else saved first, the form shows their value and says so instead of
+  overwriting them. After a save the page asks for the report once more, so the figures follow the new number in one
   audited view.

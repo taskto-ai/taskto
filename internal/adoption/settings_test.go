@@ -75,8 +75,8 @@ func (w *settingsWorld) rows() int64 {
 
 func ptr(n int64) *int64 { return &n }
 
-func input(size int64, minutes *int64, version int64) SettingsInput {
-	return SettingsInput{MinGroupSize: ptr(size), MinutesPerTurn: minutes, Version: ptr(version)}
+func input(size, version int64) SettingsInput {
+	return SettingsInput{MinGroupSize: ptr(size), Version: ptr(version)}
 }
 
 func TestAWorkspaceWithNoRowReadsTheDefaultsAndAReadWritesNothing(t *testing.T) {
@@ -85,7 +85,7 @@ func TestAWorkspaceWithNoRowReadsTheDefaultsAndAReadWritesNothing(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.MinGroupSize != 5 || got.MinutesPerTurn != nil || got.Version != 0 {
+	if got != (Settings{MinGroupSize: 5, Version: 0}) {
 		t.Fatalf("defaults = %+v", got)
 	}
 	if w.rows() != 0 || w.audits() != 0 {
@@ -93,23 +93,23 @@ func TestAWorkspaceWithNoRowReadsTheDefaultsAndAReadWritesNothing(t *testing.T) 
 	}
 }
 
-func TestSavingChangesTheSettingsOnceAndAuditsWithoutTheMinutes(t *testing.T) {
+func TestSavingChangesTheSettingOnceAndAuditsTheSizeOnly(t *testing.T) {
 	w := newSettingsWorld(t)
 	ctx := context.Background()
-	saved, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(8, ptr(37), 0))
+	saved, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(8, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.MinGroupSize != 8 || saved.MinutesPerTurn == nil || *saved.MinutesPerTurn != 37 || saved.Version != 1 {
+	if saved != (Settings{MinGroupSize: 8, Version: 1}) {
 		t.Fatalf("saved = %+v", saved)
 	}
 	again, err := w.svc.Settings(ctx, w.ws)
-	if err != nil || again.MinGroupSize != 8 || *again.MinutesPerTurn != 37 || again.Version != 1 {
+	if err != nil || again != saved {
 		t.Fatalf("read back = %+v, %v", again, err)
 	}
-	cleared, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(8, nil, 1))
-	if err != nil || cleared.MinutesPerTurn != nil || cleared.Version != 2 {
-		t.Fatalf("cleared = %+v, %v", cleared, err)
+	raised, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(9, 1))
+	if err != nil || raised != (Settings{MinGroupSize: 9, Version: 2}) {
+		t.Fatalf("raised = %+v, %v", raised, err)
 	}
 	if w.audits() != 2 {
 		t.Fatalf("%d audit events, want one per change", w.audits())
@@ -118,7 +118,7 @@ func TestSavingChangesTheSettingsOnceAndAuditsWithoutTheMinutes(t *testing.T) {
 	if err := w.db.QueryRow(`SELECT details FROM audit_events WHERE action = 'adoption_settings_changed' ORDER BY id LIMIT 1`).Scan(&details); err != nil {
 		t.Fatal(err)
 	}
-	if details != `{"min_group_size":8,"minutes_per_turn_set":true}` {
+	if details != `{"min_group_size":8}` {
 		t.Fatalf("details = %s", details)
 	}
 }
@@ -127,9 +127,8 @@ func TestAValueBelowTheFloorOrOutOfRangeIsRefusedAndRecordsNothing(t *testing.T)
 	w := newSettingsWorld(t)
 	ctx := context.Background()
 	bad := []SettingsInput{
-		input(2, nil, 0), input(0, nil, 0), input(-5, nil, 0), input(1001, nil, 0),
-		input(5, ptr(0), 0), input(5, ptr(241), 0), input(5, ptr(-1), 0),
-		{MinutesPerTurn: ptr(5), Version: ptr(0)}, {MinGroupSize: ptr(5)}, input(5, nil, -1),
+		input(4, 0), input(3, 0), input(2, 0), input(0, 0), input(-5, 0), input(1001, 0),
+		{Version: ptr(0)}, {MinGroupSize: ptr(5)}, input(5, -1),
 	}
 	for i, in := range bad {
 		if _, err := w.svc.SetSettings(ctx, w.ws, w.ann, in); !errors.Is(err, ErrInvalid) {
@@ -139,7 +138,7 @@ func TestAValueBelowTheFloorOrOutOfRangeIsRefusedAndRecordsNothing(t *testing.T)
 	if w.rows() != 0 || w.audits() != 0 {
 		t.Fatalf("refused values left %d rows and %d audit events", w.rows(), w.audits())
 	}
-	for _, edge := range []SettingsInput{input(3, ptr(1), 0), input(1000, ptr(240), 1)} {
+	for _, edge := range []SettingsInput{input(6, 0), input(1000, 1), input(5, 2)} {
 		if _, err := w.svc.SetSettings(ctx, w.ws, w.ann, edge); err != nil {
 			t.Errorf("edge %+v: %v", edge, err)
 		}
@@ -149,11 +148,11 @@ func TestAValueBelowTheFloorOrOutOfRangeIsRefusedAndRecordsNothing(t *testing.T)
 func TestAStaleVersionIsRefusedWithTheCurrentSettings(t *testing.T) {
 	w := newSettingsWorld(t)
 	ctx := context.Background()
-	if _, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(6, nil, 0)); err != nil {
+	if _, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(6, 0)); err != nil {
 		t.Fatal(err)
 	}
 	before := w.audits()
-	_, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(9, ptr(10), 0))
+	_, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(9, 0))
 	var changed *ChangedError
 	if !errors.As(err, &changed) || changed.Current.MinGroupSize != 6 || changed.Current.Version != 1 {
 		t.Fatalf("err = %v", err)
@@ -161,7 +160,7 @@ func TestAStaleVersionIsRefusedWithTheCurrentSettings(t *testing.T) {
 	if got, _ := w.svc.Settings(ctx, w.ws); got.MinGroupSize != 6 || w.audits() != before {
 		t.Fatalf("a stale save changed %+v or recorded an event", got)
 	}
-	if _, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(6, nil, 5)); !errors.As(err, &changed) {
+	if _, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(6, 5)); !errors.As(err, &changed) {
 		t.Fatalf("a future version = %v", err)
 	}
 }
@@ -169,15 +168,15 @@ func TestAStaleVersionIsRefusedWithTheCurrentSettings(t *testing.T) {
 func TestASaveThatChangesNothingKeepsTheVersionAndRecordsNothing(t *testing.T) {
 	w := newSettingsWorld(t)
 	ctx := context.Background()
-	same, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(5, nil, 0))
+	same, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(5, 0))
 	if err != nil || same.Version != 0 || w.rows() != 0 || w.audits() != 0 {
 		t.Fatalf("a default saved again = %+v, %v, %d rows, %d events", same, err, w.rows(), w.audits())
 	}
-	if _, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(7, ptr(4), 0)); err != nil {
+	if _, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(7, 0)); err != nil {
 		t.Fatal(err)
 	}
 	before := w.audits()
-	same, err = w.svc.SetSettings(ctx, w.ws, w.ann, input(7, ptr(4), 1))
+	same, err = w.svc.SetSettings(ctx, w.ws, w.ann, input(7, 1))
 	if err != nil || same.Version != 1 || w.audits() != before {
 		t.Fatalf("unchanged save = %+v, %v, %d events", same, err, w.audits())
 	}
@@ -188,14 +187,14 @@ func TestOnlyAnEnabledAdminOfTheWorkspaceChangesItsSettings(t *testing.T) {
 	ctx := context.Background()
 	stranger := w.scalar(`INSERT INTO users (email, name, password_hash) VALUES ('sam@example.com', 'Sam', 'x') RETURNING id`)
 	for name, actor := range map[string]int64{"a member": w.bob, "a disabled admin": w.exiled, "a stranger": stranger} {
-		if _, err := w.svc.SetSettings(ctx, w.ws, actor, input(9, nil, 0)); !errors.Is(err, ErrNotAdmin) {
+		if _, err := w.svc.SetSettings(ctx, w.ws, actor, input(9, 0)); !errors.Is(err, ErrNotAdmin) {
 			t.Errorf("%s: err = %v", name, err)
 		}
 	}
-	if _, err := w.svc.SetSettings(ctx, w.ws, w.rival, input(9, nil, 0)); !errors.Is(err, ErrNotAdmin) {
+	if _, err := w.svc.SetSettings(ctx, w.ws, w.rival, input(9, 0)); !errors.Is(err, ErrNotAdmin) {
 		t.Errorf("the admin of another workspace only: err = %v", err)
 	}
-	if _, err := w.svc.SetSettings(ctx, w.other, w.bob, input(9, nil, 0)); !errors.Is(err, ErrNotAdmin) {
+	if _, err := w.svc.SetSettings(ctx, w.other, w.bob, input(9, 0)); !errors.Is(err, ErrNotAdmin) {
 		t.Errorf("a member of another workspace: err = %v", err)
 	}
 	if w.rows() != 0 || w.audits() != 0 {
@@ -206,7 +205,7 @@ func TestOnlyAnEnabledAdminOfTheWorkspaceChangesItsSettings(t *testing.T) {
 func TestSettingsAreOfOneWorkspaceAndGoWithIt(t *testing.T) {
 	w := newSettingsWorld(t)
 	ctx := context.Background()
-	if _, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(12, ptr(3), 0)); err != nil {
+	if _, err := w.svc.SetSettings(ctx, w.ws, w.ann, input(12, 0)); err != nil {
 		t.Fatal(err)
 	}
 	if other, _ := w.svc.Settings(ctx, w.other); other.MinGroupSize != 5 || other.Version != 0 {
@@ -218,19 +217,17 @@ func TestSettingsAreOfOneWorkspaceAndGoWithIt(t *testing.T) {
 	}
 }
 
-func TestTheTableRefusesAGroupSizeBelowTheFloorWhateverTheCode(t *testing.T) {
+func TestTheTableRefusesAGroupSizeBelowTheFloorAndHoldsNoMinutes(t *testing.T) {
 	w := newSettingsWorld(t)
-	for _, size := range []int64{0, 2, 1001} {
+	for _, size := range []int64{0, 2, 3, 4, 1001} {
 		if _, err := w.db.Exec(`INSERT INTO adoption_settings (workspace_id, min_group_size) VALUES (?, ?)`, w.ws, size); err == nil {
 			t.Errorf("a group size of %d was stored", size)
 		}
 	}
-	for _, minutes := range []int64{0, 241} {
-		if _, err := w.db.Exec(`INSERT INTO adoption_settings (workspace_id, minutes_per_turn) VALUES (?, ?)`, w.ws, minutes); err == nil {
-			t.Errorf("%d minutes per turn were stored", minutes)
-		}
+	if _, err := w.db.Exec(`INSERT INTO adoption_settings (workspace_id, minutes_per_turn) VALUES (?, 5)`, w.ws); err == nil {
+		t.Error("the table still holds minutes per turn")
 	}
-	if MinGroupFloor != 3 {
-		t.Fatalf("the floor is %d", MinGroupFloor)
+	if MinGroupFloor != 5 || DefaultMinGroup != 5 {
+		t.Fatalf("the floor is %d and the default %d", MinGroupFloor, DefaultMinGroup)
 	}
 }

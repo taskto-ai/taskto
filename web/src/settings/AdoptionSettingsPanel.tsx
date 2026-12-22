@@ -16,14 +16,13 @@ import { Notice } from '../ui/Notice'
 import { toast } from '../ui/Toast'
 import { Alert, FormActions, Loading, Section, useAction } from './parts'
 
-const MIN_GROUP = { min: 3, max: 1000 }
-const MINUTES_PER_REPLY = { min: 1, max: 240 }
+const MIN_GROUP = { min: 5, max: 1000 }
 
-type Parsed = { ok: true; value: number | null } | { ok: false }
+type Parsed = { ok: true; value: number } | { ok: false }
 
-function whole(text: string, range: { min: number; max: number }, optional: boolean): Parsed {
+function whole(text: string, range: { min: number; max: number }): Parsed {
   const trimmed = text.trim()
-  if (trimmed === '') return optional ? { ok: true, value: null } : { ok: false }
+  if (trimmed === '') return { ok: false }
   if (!/^\d+$/.test(trimmed)) return { ok: false }
   const value = Number(trimmed)
   if (value < range.min || value > range.max) return { ok: false }
@@ -71,21 +70,14 @@ function SettingsForm({
   const f = useFormat()
   const { busy, error, code, run } = useAction()
   const [group, setGroup] = useState(String(settings.min_group_size))
-  const [minutes, setMinutes] = useState(settings.minutes_per_turn === null ? '' : String(settings.minutes_per_turn))
-  const groupValue = whole(group, MIN_GROUP, false)
-  const minutesValue = whole(minutes, MINUTES_PER_REPLY, true)
-  const valid = groupValue.ok && minutesValue.ok
-  const changed =
-    valid && (groupValue.value !== settings.min_group_size || minutesValue.value !== settings.minutes_per_turn)
+  const groupValue = whole(group, MIN_GROUP)
+  const valid = groupValue.ok
+  const changed = groupValue.ok && groupValue.value !== settings.min_group_size
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (busy || !groupValue.ok || !minutesValue.ok || !changed) return
-    const body = {
-      min_group_size: groupValue.value,
-      minutes_per_turn: minutesValue.value,
-      version: settings.version,
-    }
+    if (busy || !groupValue.ok || !changed) return
+    const body = { min_group_size: groupValue.value, version: settings.version }
     const result: { saved: AdoptionSettings | null } = { saved: null }
     const ok = await run(async () => {
       try {
@@ -131,32 +123,6 @@ function SettingsForm({
           value={group}
           disabled={busy}
           onChange={(e) => setGroup(e.target.value)}
-        />
-      </Field>
-      <Field
-        label={t('settings.adoption.settings.minutes.label')}
-        hint={t('settings.adoption.settings.minutes.hint', {
-          min: f.number(MINUTES_PER_REPLY.min),
-          max: f.number(MINUTES_PER_REPLY.max),
-        })}
-        error={
-          minutesValue.ok
-            ? undefined
-            : t('settings.adoption.settings.minutes.error', {
-                min: f.number(MINUTES_PER_REPLY.min),
-                max: f.number(MINUTES_PER_REPLY.max),
-              })
-        }
-      >
-        <Input
-          type="number"
-          inputMode="numeric"
-          min={MINUTES_PER_REPLY.min}
-          max={MINUTES_PER_REPLY.max}
-          step={1}
-          value={minutes}
-          disabled={busy}
-          onChange={(e) => setMinutes(e.target.value)}
         />
       </Field>
       <Alert error={error} code={code} />

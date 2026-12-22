@@ -4,7 +4,7 @@ import "strconv"
 
 const (
 	DefaultMinGroup = 5
-	MinGroupFloor   = 3
+	MinGroupFloor   = 5
 )
 
 type Status string

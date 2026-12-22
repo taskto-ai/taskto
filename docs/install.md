@@ -1437,8 +1437,8 @@ arguments, a document, or a conversation's id, and a member's own conversations 
 member alone. Each time an admin opens this view, the workspace's [audit log](audit.md) records that they did, and for how many days, never at whom.
 
 Admins also see an [adoption report](adoption.md), with no name in it: for the workspace and for each SCIM directory
-group of at least the smallest size they set (default 5, never below 3), how many people there are and how many
-used the agent, the turns and tokens, an estimate of the time saved when the admin gave minutes per turn, and how many
+group of at least the smallest size they set (5 unless they raise it), how many people there are and how many
+used the agent, the turns and tokens, and how many
 conversations, apps and cards were created and by whom or how. A smaller group, and a figure that would name or
 isolate a few people, is shown as "fewer than" and never as a number or a zero. The threshold keeps a report that is
 shared beyond the admin from naming anyone; it does not stop an admin who also reads each group's members and each
@@ -1455,8 +1455,8 @@ server already keeps for accounting, kept 400 days and removed with the account.
 - workspace admins can see each member's daily agent counts by name, and that the activity view records that it was
   opened but not whom it was about;
 - admins can also see totals for the workspace and for each directory group of at least the smallest size, with
-  no name, what those totals hold (people and agent users, turns and tokens, an estimate of time saved from a
-  number the admin chose, and what people created), and the smallest group size you set;
+  no name, what those totals hold (people and agent users, turns and tokens, and what people created), and the
+  smallest group size you set;
 - none of it holds a conversation, prompt, reply, document or file name, and nothing is sent out of the server;
 - the figures are kept 400 days, and a person's rows are removed when their account is deleted.
 
@@ -2382,6 +2382,12 @@ started, it stops and tells you, and the way back is the by-hand one that follow
 saved skill selection. A binary that only knows the profile tables in 0328 refuses this
 database. Restore the matching pre-upgrade backup for a rollback. Removing the migration
 record would let the older server offer skills the owner excluded.
+
+**The adoption report's floor of 5.** Migration 0370 raises a workspace's smallest group size of
+3 or 4 to 5 and drops the minutes per turn of the removed time-saved estimate, for good. A binary
+that only knows 0369 refuses this database, and going back to it means restoring the matching
+pre-upgrade backup, which brings back the old size and minutes and loses what was written since.
+There is no other way back to the old values.
 
 **CLI sign-ins after the upgrade to account homes.** From the version in which the CLI worker keeps
 each account's files in a home of its own ([Upgrading to account homes](#upgrading-to-account-homes)),

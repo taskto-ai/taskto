@@ -88,19 +88,6 @@
           "definition": "Conversas que uma rotina iniciou."
         }
       },
-      "estimate": {
-        "title": "Tempo poupado",
-        "label": "Estimativa, não medido",
-        "value_one": "Cerca de {count} minuto",
-        "value_other": "Cerca de {count} minutos",
-        "value_many": "Cerca de {count} minutos",
-        "atLeast_one": "Pelo menos {count} minuto",
-        "atLeast_other": "Pelo menos {count} minutos",
-        "atLeast_many": "Pelo menos {count} minutos",
-        "basis": "{turns} respostas a {minutes} minutos cada. Os minutos por resposta são um número que uma pessoa administradora escolheu; nada mediu quanto tempo algo levou.",
-        "unset": "Nenhuma estimativa é mostrada porque este espaço de trabalho não tem minutos por resposta definidos. Defina nas configurações de adoção quantos minutos uma resposta do agente poupa para ver uma.",
-        "columnLabel": "Tempo poupado (estimativa, não medido)"
-      },
       "groups": {
         "title": "Grupos do diretório",
         "help": "Cada grupo é um grupo do seu diretório. Um grupo com pessoas de menos aparece sem nome e sem números.",
@@ -118,16 +105,11 @@
       },
       "settings": {
         "title": "Configurações de adoção",
-        "help": "Dois números que uma pessoa administradora escolhe para este espaço de trabalho. Eles mudam o que esta página mostra, e nada mais.",
+        "help": "Um número que uma pessoa administradora escolhe para este espaço de trabalho. Ele muda o que esta página mostra, e nada mais.",
         "minGroup": {
           "label": "Menor grupo exibido",
-          "hint": "Um grupo, e qualquer número sobre ele, precisa de pelo menos essa quantidade de pessoas para que um número seja mostrado, de {min} a {max}; são 5 até você mudar. Abaixo disso a página diz “menos de” esse número, porque um valor menor revelaria o que uma equipe de duas pessoas fez.",
+          "hint": "Um grupo, e qualquer número sobre ele, precisa de pelo menos essa quantidade de pessoas para que um número seja mostrado, de {min} a {max}; são {min} até você aumentar. Abaixo disso a página diz “menos de” esse número, porque um valor menor revelaria o que uma equipe de duas pessoas fez.",
           "error": "Informe um número inteiro de {min} a {max}."
-        },
-        "minutes": {
-          "label": "Minutos poupados por resposta",
-          "hint": "Opcional, de {min} a {max}. É a sua própria estimativa de quantos minutos uma resposta do agente poupa, não algo medido, e a página o identifica assim. Deixe vazio para não mostrar tempo poupado.",
-          "error": "Deixe vazio ou informe um número inteiro de {min} a {max}."
         },
         "save": "Salvar configurações",
         "saved": "Configurações de adoção salvas"

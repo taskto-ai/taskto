@@ -56,28 +56,6 @@
     color: var(--color-text-muted);
   }
 
-  .adoption-estimate {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-  }
-
-  .adoption-estimate-value {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-3);
-    margin: 0;
-    font: var(--type-ui);
-    font-variant-numeric: tabular-nums;
-    color: var(--color-text);
-  }
-
-  .adoption-estimate-label {
-    font: var(--type-small);
-    color: var(--color-text-muted);
-  }
-
   @container settings-content (min-width: 54rem) {
     .adoption-figures {
       grid-template-columns: repeat(2, minmax(0, 1fr));

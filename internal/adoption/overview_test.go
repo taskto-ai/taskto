@@ -51,7 +51,6 @@ func (w *world) seeded() ([]int64, int64) {
 func TestTheOverviewIsTheUsageAndTheCreatedReportsOfOneSnapshotJoinedByGroup(t *testing.T) {
 	w := newWorld(t)
 	_, admin := w.seeded()
-	w.minutesPerTurn(7)
 	got, err := w.view(admin, RangeInput{From: str(span), To: str(day)})
 	if err != nil {
 		t.Fatal(err)
@@ -71,12 +70,9 @@ func TestTheOverviewIsTheUsageAndTheCreatedReportsOfOneSnapshotJoinedByGroup(t *
 	if g := got.Groups[1]; g.Position != 2 || g.Status != StatusSuppressed || g.Name != nil || g.Usage != nil || g.Created != nil {
 		t.Fatalf("the small group = %+v", g)
 	}
-	if got.Workspace.Usage.Estimate == nil || got.Workspace.Usage.Estimate.Basis != BasisEstimate || got.Workspace.Usage.Estimate.Minutes != 140 {
-		t.Fatalf("estimate = %+v", got.Workspace.Usage.Estimate)
-	}
 }
 
-func TestTheWorkspacesOwnSettingsDecideTheMinimumAndTheEstimate(t *testing.T) {
+func TestTheWorkspacesOwnSettingDecidesTheMinimum(t *testing.T) {
 	w := newWorld(t)
 	_, admin := w.seeded()
 	got, err := w.view(admin, RangeInput{From: str(span), To: str(day)})
@@ -87,7 +83,7 @@ func TestTheWorkspacesOwnSettingsDecideTheMinimumAndTheEstimate(t *testing.T) {
 	if got.MinGroup != 5 || strings.Contains(string(body), "estimate") {
 		t.Fatalf("defaults: min %d, body %s", got.MinGroup, body)
 	}
-	w.exec(`INSERT INTO adoption_settings (workspace_id, min_group_size, minutes_per_turn, version) VALUES (?, 11, NULL, 1)`, w.ws)
+	w.exec(`INSERT INTO adoption_settings (workspace_id, min_group_size, version) VALUES (?, 11, 1)`, w.ws)
 	got, err = w.view(admin, RangeInput{From: str(span), To: str(day)})
 	if err != nil {
 		t.Fatal(err)
@@ -253,8 +249,7 @@ func TestTheOverviewReplyHoldsOnlyCountsLabelsAndGroupNames(t *testing.T) {
 		"Overview.From", "Overview.To", "Overview.MinGroup", "Overview.Suppressed", "Overview.Workspace", "Overview.Groups",
 		"OverviewFigures.Usage", "OverviewFigures.Created", "OverviewFigures.Conversations",
 		"OverviewGroup.Position", "OverviewGroup.Status", "OverviewGroup.Name", "OverviewGroup.Usage", "OverviewGroup.Created",
-		"Figures.Members", "Figures.AgentUsers", "Figures.Turns", "Figures.InputTokens", "Figures.OutputTokens", "Figures.Estimate",
-		"Estimate.Basis", "Estimate.MinutesPerTurn", "Estimate.Turns", "Estimate.Minutes", "Estimate.AtLeast",
+		"Figures.Members", "Figures.AgentUsers", "Figures.Turns", "Figures.InputTokens", "Figures.OutputTokens",
 		"MadeFigures.Apps", "MadeFigures.Cards", "Made.Total", "Made.ByAgent", "Made.ByPerson",
 		"Started.Total", "Started.Manual", "Started.App", "Started.Routine",
 		"Figure.Status", "Figure.Value",
