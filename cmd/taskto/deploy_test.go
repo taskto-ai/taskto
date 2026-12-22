@@ -122,7 +122,7 @@ func TestBackupsAreAppendOnly(t *testing.T) {
 	if !strings.Contains(host, "--keep-within=") {
 		t.Error("the backup host's prune job doesn't forget by --keep-within")
 	}
-	for _, unsafe := range []string{"--keep-last", "--keep-hourly", "--keep-daily", "--keep-weekly", "--keep-monthly", "--keep-yearly", "--keep-tag"} {
+	for _, unsafe := range []string{"--keep-last", "--keep-hourly", "--keep-daily", "--keep-weekly", "--keep-monthly", "--keep-yearly", "--keep-tag", "--keep-within-"} {
 		if strings.Contains(host, unsafe) {
 			t.Errorf("the backup host's prune job uses %s, which forged snapshots can game", unsafe)
 		}

@@ -205,7 +205,7 @@ function healthStatuses(s, state) {
     'up-to-date': /^No update found at the last check, /,
     available: 'Update available:',
     failed: 'The last update run failed',
-    'backup-stalled': 'A night was missed',
+    'backup-stalled': 'A scheduled backup was missed',
   }[state]
   return [
     text(s, update),

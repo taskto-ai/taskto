@@ -7634,8 +7634,8 @@ backups are the whole server's, not a workspace's. `health` sums it up:
 | `none` | No schedule has run on this server: backups aren't set up |
 | `pending` | The schedule runs, and no backup has finished yet |
 | `ok` | The last backup succeeded, and the next isn't late |
-| `failing` | The last backup failed, and the night's retries still have time |
-| `late` | No backup succeeded by `due_by`: a night was missed |
+| `failing` | The last backup failed, and there is still time before `due_by` |
+| `late` | No backup succeeded by `due_by`: a night, or an interval, was missed |
 
 ### `GET /api/workspaces/{workspace}/diagnostics`
 
@@ -7680,8 +7680,10 @@ an access token); other admins get `403` `operator_only`. The status, error incl
 }
 ```
 
-`at` is the nightly time in UTC. `failures` counts the failed backups for `night`, the
-scheduled time they were for. A success doesn't clear `last_error`: it is current only if
+`at` is the nightly time in UTC. On a schedule [with an interval](install.md#every-hour-instead),
+`every_seconds` is the interval, counted from `at`, and `last_success_started` is when the last successful
+backup began; a nightly schedule has neither. `failures` counts the failed backups for `night`, the
+scheduled time they were for (of the hour, with an hourly interval). A success doesn't clear `last_error`: it is current only if
 `last_error_at` is after `last_success`. With `health` `none`, the other fields are absent.
 `last_duration_seconds` (how long restic took), `last_bytes` (what it read) and `last_added_bytes` (the new data it
 stored) are those of the last success only, read from restic's `summary` line, and a failed attempt leaves them as
@@ -8469,15 +8471,15 @@ sent anywhere, there is no listener of its own, and a restart resets every count
     including a shared conversation's viewers): `open` streams, `busiest_person`, the most one person has
     open, and `max_per_person`, the cap that answers `too_many_streams` (16). No person or conversation
     is named.
-  - `backup` is read from the nightly schedule's `status.json`, as the Updates and backups screen is:
+  - `backup` is read from the backup schedule's `status.json`, as the Updates and backups screen is:
     `health` (`none` when no schedule has reported, `pending`, `ok`, `failing` or `late`),
-    `interval_seconds` (one day, since the schedule runs once a night) and `retry_window_seconds`
+    `interval_seconds` (one day for the nightly schedule, or the schedule's own interval) and `retry_window_seconds`
     (retries times the retry interval), both `null` when no schedule has reported, `last_success_age_seconds`, `due_in_seconds` (negative once the
     backup is late), and the last run's `last_duration_seconds`, `last_bytes` and `last_added_bytes`,
     each `null` until the schedule has recorded it. **`worst_case_loss_seconds`** is the most work a
     restore could lose if the server were lost right now, worked out on the server as
     `max(now, due_by) - last_success + last_duration`: what is written just after a backup starts is
-    safe only once the next one has succeeded, which the schedule promises by `due_by` (the next night
+    safe only once the next one has succeeded, which the schedule promises by `due_by` (the next scheduled time
     plus the retry window plus one hour), and the snapshot is of the moment the run began, so the last
     run's duration is added (left out, a lower bound, when it is `null`). Once the backup is late
     (`now` is past `due_by`) the window is measured to `now` and grows with every read, since what was
@@ -8695,7 +8697,7 @@ means a figure or a search result may be incomplete until that work is done anot
 ### `GET /healthz/backup`
 
 No login, for outside monitoring: `200` while backups are on time (`ok`, `pending`,
-`failing`), `503` when a night was missed (`late`), no schedule has run (`none`) or the
+`failing`), `503` when a night or an interval was missed (`late`), no schedule has run (`none`) or the
 status can't be read (`unknown`). It never says why a backup failed, which can name the
 backup host:
 
@@ -9496,7 +9498,7 @@ the space is purged):
 |---|---|
 | `legal_hold` | a [legal hold](#legal-holds) in force covers the space (this id and generation) |
 | `no_backup_schedule` | the server has no [backup schedule](install.md#backups) status, so no backup is known |
-| `backup_pending` | no scheduled backup has both started after the request and succeeded: the last success began before the request, or a newer attempt is running or has failed, or none has yet |
+| `backup_pending` | no scheduled backup has both started after the request and succeeded: the last success began before the request, or none has succeeded yet. On a nightly schedule also while a newer attempt is running or has failed; a schedule with an interval says when its last success began, so a newer attempt doesn't matter |
 | `backup_unreadable` | the backup schedule's status file can't be read |
 | `files_not_removed` | the purge has started and the space's files, or the working folders that conversations hold of them, could not be removed; the purge is tried again |
 

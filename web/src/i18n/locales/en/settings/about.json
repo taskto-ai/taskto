@@ -34,7 +34,7 @@
           "none": "No scheduled backup reported. Nightly backups can keep a copy of the server’s data on another machine if this server’s disk fails. See the <link>install guide</link> to set them up.",
           "pending": "The schedule is running, and no backup has finished yet.",
           "failing": "The last backup failed. Check the error and confirm that the next attempt succeeds.",
-          "late": "A night was missed. No backup succeeded by the deadline. Check the schedule and the backup host."
+          "late": "A scheduled backup was missed. No backup succeeded by the deadline. Check the schedule and the backup host."
         },
         "running": "A backup has been running since {time}.",
         "awaiting": "Last attempt started {time}. A result has not been reported yet.",
@@ -57,9 +57,10 @@
         "nextAttempt": "Next backup",
         "schedule": "Schedule",
         "scheduleAt": "Every night at {at} UTC.",
-        "retries_one": "A failed night is tried again once, {every} later.",
-        "retries_other": "A failed night is tried again up to {count} times, every {every}.",
-        "noRetries": "A failed night isn’t tried again.",
+        "scheduleEvery": "Every {every}, counted from {at} UTC.",
+        "retries_one": "A failed backup is tried again once, {every} later.",
+        "retries_other": "A failed backup is tried again up to {count} times, every {every}.",
+        "noRetries": "A failed backup isn’t tried again.",
         "retention": "With the bundled append-only backup host, this server can only add backups. Cleanup runs on the backup host if you schedule it. By default, the cleanup job keeps snapshots within 90 days of the newest snapshot. For S3-compatible storage, retention depends on your bucket and cleanup setup."
       },
       "updates": {

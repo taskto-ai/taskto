@@ -53,8 +53,9 @@ here is a secret. The published images are public, so no token is needed to pull
 | `TASKTO_BROWSER` | `true` | The agent browser ([agent-browser.md](../docs/agent-browser.md)). |
 | `TASKTO_BACKUP_DIR` | `$HOME/.config/taskto-backup` | A directory **on your machine**, mode 700, for the backups (step 15): `repository`, the backup repository's address with its append-only user, `rest:https://<user>:<password>@<backup-host>:8000/<user>/`, from whoever runs the backup host ([docs/install.md](../docs/install.md#backups-the-server-cant-delete)); `password`, the repository's password, which step 15 makes if it isn't there; and, only if the backup host asks for a TLS client certificate, `client.pem`, that certificate and its key in one PEM file, from whoever runs the backup host. All mode 600. `none` only for an install that nobody outside a private network can reach. |
 | `TASKTO_BACKUP_AT` | `03:15` | When the nightly backup starts, `HH:MM` in UTC. |
+| `TASKTO_BACKUP_EVERY` | empty | Back up this often instead of nightly, counted from `TASKTO_BACKUP_AT`: `1h` for every hour ([docs/install.md](../docs/install.md#every-hour-instead)). Empty: every night. |
 | `TASKTO_UPDATE_CHANNEL` | `release` | What the VM updates itself to (step 16, [docs/install.md](../docs/install.md#automatic-updates)): `release`, the newest GitHub Release; `main`, the newest commit whose CI passed; or `off`. |
-| `TASKTO_UPDATE_AT` | `04:30` | When the nightly update starts, `HH:MM` in UTC, spread by up to half an hour. Leave an hour or more after the backup. |
+| `TASKTO_UPDATE_AT` | `04:30` | When the nightly update starts, `HH:MM` in UTC, spread by up to half an hour. Leave an hour or more after the nightly backup. With hourly backups no time is clear of them: an update that stops a running backup only makes it be tried again. |
 | `TASKTO_UPDATE_REPO` | `taskto-ai/taskto` | The GitHub repository the updater reads releases from, `OWNER/NAME`. Change it only for a fork. |
 
 The sizes are for a VM of 4 cores and 12 GB, which leaves the server what it needs: its own
@@ -101,6 +102,7 @@ TASKTO_BROWSER=true
 # Backups (step 15): the directory with the repository's address and password, or none.
 TASKTO_BACKUP_DIR=$HOME/.config/taskto-backup
 TASKTO_BACKUP_AT=03:15
+TASKTO_BACKUP_EVERY=
 # Automatic updates (step 16): release, main or off; and when, in UTC.
 TASKTO_UPDATE_CHANNEL=release
 TASKTO_UPDATE_AT=04:30
@@ -158,6 +160,8 @@ case "${TASKTO_BACKUP_DIR:-}" in
       grep -q '^rest:https://' "$TASKTO_BACKUP_DIR/repository" || fail "a client certificate needs an https:// repository"
     fi
     printf '%s' "${TASKTO_BACKUP_AT:-}" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$' || fail "TASKTO_BACKUP_AT isn't HH:MM"
+    printf '%s' "${TASKTO_BACKUP_EVERY:-}" | grep -Eq '^((1|2|3|4|6|8|12|24)h)?$' || fail "TASKTO_BACKUP_EVERY isn't empty, 1h, 2h, 3h, 4h, 6h, 8h, 12h or 24h"
+    [ -z "${TASKTO_BACKUP_EVERY:-}" ] || git show "${TASKTO_VERSION}:compose.yaml" | grep -q 'TASKTO_BACKUP_EVERY:' || fail "$TASKTO_VERSION predates TASKTO_BACKUP_EVERY"
     git show "${TASKTO_VERSION}:compose.yaml" | grep -q '^  backup-schedule:' || fail "$TASKTO_VERSION predates the nightly backups"
     ;;
 esac
@@ -194,7 +198,7 @@ TASKTO_BACKUPS=on TASKTO_BACKUP_CLIENT_CERT=off
   echo "cat > /etc/taskto/install.env.new <<'VARS'"
   for v in TASKTO_MODE TASKTO_DOMAIN TASKTO_VERSION TASKTO_REGISTRY TASKTO_REGISTRY_USER \
     TASKTO_ADMIN_EMAIL TASKTO_ADMIN_NAME TASKTO_WORKSPACE TASKTO_LAN_IP TASKTO_PROXY_IP \
-    TASKTO_CLI_WORKER_MEMORY TASKTO_CLI_WORKER_CPUS TASKTO_BROWSER TASKTO_BACKUPS TASKTO_BACKUP_AT \
+    TASKTO_CLI_WORKER_MEMORY TASKTO_CLI_WORKER_CPUS TASKTO_BROWSER TASKTO_BACKUPS TASKTO_BACKUP_AT TASKTO_BACKUP_EVERY \
     TASKTO_BACKUP_CLIENT_CERT TASKTO_UPDATE_CHANNEL TASKTO_UPDATE_AT TASKTO_UPDATE_REPO; do
     echo "$v=$(q "$(eval "printf %s \"\${$v:-}\"")")"
   done
@@ -418,6 +422,7 @@ TASKTO_BROWSER=$TASKTO_BROWSER
 TASKTO_CLI_WORKER_MEMORY=$TASKTO_CLI_WORKER_MEMORY
 TASKTO_CLI_WORKER_CPUS=$TASKTO_CLI_WORKER_CPUS
 TASKTO_BACKUP_AT=${TASKTO_BACKUP_AT:-03:15}
+TASKTO_BACKUP_EVERY=${TASKTO_BACKUP_EVERY:-}
 ENV
 {
   echo '# Written by deploy/INSTALL.md (step 6); change the inputs and run the step again.'
@@ -476,6 +481,7 @@ jq -e '.services[].ports[]? | select(.target == 8081)' <<<"$cfg" >/dev/null && f
 if [ "${TASKTO_BACKUPS:-}" = on ]; then
   [ "$(jq -r '.services["backup-schedule"].image' <<<"$cfg")" = "$TASKTO_REGISTRY/taskto-backup:$TASKTO_VERSION" ] || fail "no backup-schedule service with the backup image"
   [ "$(jq -r '.services["backup-schedule"].environment.TASKTO_BACKUP_AT' <<<"$cfg")" = "${TASKTO_BACKUP_AT:-03:15}" ] || fail "the backups' time"
+  [ "$(jq -r '.services["backup-schedule"].environment.TASKTO_BACKUP_EVERY // ""' <<<"$cfg")" = "${TASKTO_BACKUP_EVERY:-}" ] || fail "the backups' interval"
   [ "$(stat -c '%u:%g %a' backup)" = "65532:65532 700" ] || fail "/srv/taskto/backup isn't 65532's, mode 700"
   want=null
   [ "${TASKTO_BACKUP_CLIENT_CERT:-}" = on ] && want=/run/taskto-backup/client.pem
@@ -928,7 +934,7 @@ which you keep in `$TASKTO_BACKUP_DIR/repository`. This step copies it and the r
 password to the VM (`/srv/taskto/backup/`, readable by the backups only) without showing
 them, creates the repository the first time, and runs the first backup. From then on the
 `backup-schedule` service, started in step 9, backs up every night at `TASKTO_BACKUP_AT`
-UTC and retries a failed night hourly, six times.
+UTC and retries a failed night hourly, six times, or as often as `TASKTO_BACKUP_EVERY` says.
 
 **The repository's password and address are kept off the VM.** They are in
 `$TASKTO_BACKUP_DIR` on your machine; the owner puts both in their password manager. Without
@@ -1047,7 +1053,8 @@ EOF
 
 Admins also see the last backup, the last error and the next backup in **Settings →
 About**. Point the owner's monitoring at `https://TASKTO_DOMAIN/healthz/backup`: it answers
-`503` once a night is missed ([docs/install.md](../docs/install.md#every-night-retried-and-watched)).
+`503` once a night is missed ([docs/install.md](../docs/install.md#every-night-retried-and-watched)),
+or within hours with `TASKTO_BACKUP_EVERY` ([when](../docs/install.md#every-hour-instead)).
 
 ## Step 16: automatic updates
 
@@ -1624,14 +1631,15 @@ the one that failed (a failed release isn't tried again by itself, but a newer o
 Steps 15 and 17 set them up and prove a restore. After that:
 
 - The schedule runs by itself; admins see how it does in **Server admin → Updates and backups**, and
-  `/healthz/backup` answers `503` once a night is missed. An update pulls the new backup image
+  `/healthz/backup` answers `503` once a night, or with `TASKTO_BACKUP_EVERY` an interval, is missed. An update pulls the new backup image
   with the others (the updater does, or step 7), and restarts the schedule on it (the updater's
   `docker compose up`, or step 9). The updater's own backups in `/var/backups/taskto` are
-  never the nightly ones, and it never touches those.
+  never the scheduled ones, and it never touches those.
 - Run the drill (step 17) every month: turn its timer on ([docs/install.md](../docs/install.md#restore-drill-report)), or run it by hand every few months.
 - Only the backup host's prune job (`deploy/backup-host/`) deletes snapshots; nothing on
   the VM can ([docs/install.md](../docs/install.md#3-removing-old-snapshots-on-the-backup-host-only)).
-- To move the backups' time, change `TASKTO_BACKUP_AT` and run steps 0, 1, 6 and 9.
+- To move the backups' time or make them hourly, change `TASKTO_BACKUP_AT` or `TASKTO_BACKUP_EVERY` and
+  run steps 0, 1, 6 and 9.
 - To restore after losing the VM: install a new one with the same `TASKTO_BACKUP_DIR` (the
   repository's address and password, kept off the VM for this) up to step 9. Then, on the
   VM, `docker compose stop backup-schedule`, so it doesn't back up the new, empty server;

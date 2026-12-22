@@ -1993,12 +1993,55 @@ docker compose run --rm -T backup-schedule -now   # one backup now, recorded lik
   why: the error stays with the admins. On the server, the file itself:
   `docker compose run --rm --no-deps -T --entrypoint cat backup-schedule /data/backup-schedule/status.json`.
 
+##### Every hour instead
+
+A lost server costs up to a day of work with a nightly backup, and about an hour with an hourly one
+([sizing](sizing.md#how-much-can-be-lost-rpo)). Set the interval in `.env` and start the schedule again:
+
+```sh
+echo 'TASKTO_BACKUP_EVERY=1h' >> .env
+docker compose up -d
+docker compose logs --tail 5 backup-schedule   # "backup schedule: started", with interval=1h0m0s
+```
+
+- **When.** `TASKTO_BACKUP_EVERY` is `1h` or more and must divide a day evenly (`1h`, `2h`, `6h`, `12h`):
+  anything else is refused, with the reason in the schedule's log. The backups count from
+  `TASKTO_BACKUP_AT`, so with `03:15` an hourly one runs at a quarter past every hour. Unset (or `24h`),
+  the schedule is the nightly one above.
+- **Retries and timeout** follow the interval unless you set them: 3 retries, a twelfth of the interval
+  apart (5 minutes for `1h`), and a timeout of twice the interval, 4 hours at most (2 hours for `1h`).
+  The retries must end within five sixths of the interval, so if `.env` has a night's
+  `TASKTO_BACKUP_RETRIES` or `TASKTO_BACKUP_RETRY_EVERY`, remove them. An hour whose retries all fail is
+  tried again at the next hour.
+- **Backups never overlap.** One that outlasts its interval delays the next, which starts as soon as it
+  ends. If yours take most of an hour, choose a longer interval. Make the first backup, which sends
+  everything, before you set an hourly interval, or set a longer `TASKTO_BACKUP_TIMEOUT` until it is done.
+- **When it is late.** `/healthz/backup` answers `503` once no backup has succeeded by an hour after the
+  next one's last retry was due: with `1h`, 2 hours and 15 minutes after the scheduled time of the last
+  one that succeeded. A backup that ends after the next scheduled time counts from that later time, so if
+  the ones after it fail, the `503` comes an hour later. One missed hour shows as `failing` and not as `503`
+  only if the next hour's backup is done within 15 minutes of its scheduled time: if yours take longer,
+  choose a longer interval.
+- **Turning it on.** The deadline moves to the new interval with the first try. If that one fails, and the
+  last nightly backup is already older than the new deadline allows, `/healthz/backup` answers `503` at
+  once, until a backup succeeds.
+- **On the backup host**, 90 days of hourly backups are about 2,160 snapshots
+  ([how long to keep them](#3-removing-old-snapshots-on-the-backup-host-only)).
+- **On the server**, restic keeps its cache in the schedule container's memory (`/tmp`), and each backup adds
+  about 24 KB to it for every GiB of data: with hourly backups about 0.6 MB a day per GiB, so 10 GiB of
+  data take about 170 MB in a month. Starting the container again empties it (`docker compose restart
+  backup-schedule`), as an update does.
+- **Updates.** An update that replaces the backup image stops a backup that is running. It counts as
+  failed and is retried. The updater's own backup before an update is separate and doesn't change.
+
+If you ran `backup-schedule -now` from cron to get this, remove the cron job.
+
 Outside Docker, run `taskto backup-schedule -data-dir /var/lib/taskto` as a service of its
 own, as the server's user, with restic on its `PATH` and the two `RESTIC_*_FILE` variables
 above (a systemd unit with `Restart=always`). `taskto backup-schedule -h` lists its flags,
 which the `TASKTO_BACKUP_*` variables set too.
 
-How much a night's schedule can lose, and how long a restore takes, is on
+How much a schedule can lose, and how long a restore takes, is on
 [sizing](sizing.md#recovery-how-much-can-be-lost-and-how-long-a-restore-takes).
 
 #### 3. Removing old snapshots, on the backup host only
@@ -2019,6 +2062,14 @@ and those rules would then pick the fakes and forget the real ones. With `--keep
 the real ones stay for the whole window, so the window is how long you have to notice a
 takeover. If you suspect one, stop pruning until you have looked.
 
+The same goes for `--keep-within-hourly` and `--keep-within-daily`, which look like the way to thin out
+[hourly backups](#every-hour-instead): they keep the last snapshot of each hour or day, and a fake dated
+a minute before midnight is the last one of its day. So hourly backups are all kept for the whole window.
+That costs little beyond the data that changed: about 24 KB a snapshot for every GiB of data, so about 5%
+more after 90 days. In a test repository of 2,160 hourly snapshots of 64 MiB, on a local disk, removing a
+week of them, listing them and checking the repository took 1 to 2 seconds each. If the disk fills, shorten
+`TASKTO_BACKUP_KEEP`, which also shortens how far back you can restore.
+
 (To keep the server's password off the backup host as well, give the backup host a key of
 its own: `docker compose run --rm prune key add`, then put the new password in
 `prune/password`.)
@@ -2033,7 +2084,9 @@ wait up to six hours for the repository's lock instead of failing at once when a
 holds it. A backup that starts while the prune holds the lock fails at once and the
 schedule retries it, so check both jobs if you see a lock conflict. If you change
 `TASKTO_BACKUP_AT`, `TASKTO_BACKUP_TIMEOUT` or the retries, choose a cleanup time that
-leaves their window clear.
+leaves their window clear. Hourly backups leave no such window: a cleanup that is still running at a
+quarter past fails that hour's backup, whose retries go on for 15 minutes, and the next hour's follows.
+`/healthz/backup` turns `503` only if the cleanup keeps the lock for more than about an hour.
 
 The timer never wakes the machine (`WakeSystem=false`) and has `Persistent=false`, so a
 host that was powered off at 18:00 does not catch up when it boots: the cleanup waits for
@@ -2098,8 +2151,8 @@ runs the one repository selected by the backup host's `.env`.
 - One rest-server can hold several servers' backups: a user per server (`create_user
   taskto-eu`), each with its own repository. Run the prune job per repository
   (`flock -n /run/lock/taskto-backup-prune.lock env TASKTO_BACKUP_USER=taskto-eu docker compose run --rm -T prune`).
-- If a day's work is too much to lose, back up more often as well: `docker compose run
-  --rm -T backup-schedule -now` from cron, hourly. Snapshots of unchanged data are small.
+- If a day's work is too much to lose, [back up every hour](#every-hour-instead). Snapshots of
+  unchanged data are small.
 - Point your monitoring at `/healthz/backup`, so a missed night pages someone.
 - Schedule cleanup on the backup host, weekly, and keep the window long enough to notice a
   takeover (the 90-day default, or longer).
@@ -2110,6 +2163,8 @@ runs the one repository selected by the backup host's `.env`.
   # /etc/cron.daily/taskto-backup-check, on the backup host
   find /srv/restic/taskto/snapshots -type f -mmin -1560 | grep -q . || echo "No taskto.ai backup in 26 hours"
   ```
+
+  With hourly backups, run it hourly and look back three hours: `-mmin -180`.
 
 - Practise a restore every quarter, on a machine that isn't production (below). A
   snapshot is only known good once it has been restored.

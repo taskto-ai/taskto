@@ -321,7 +321,7 @@ describe('ready checks', () => {
     ['up-to-date', /^No update found at the last check, /, 'Backup succeeded'],
     ['available', 'Update available:', 'Backup succeeded'],
     ['failed', 'The last update run failed', 'Backup succeeded'],
-    ['backup-stalled', 'A night was missed', 'The backup report is out of date'],
+    ['backup-stalled', 'A scheduled backup was missed', 'The backup report is out of date'],
   ])('brings both %s messages into view after the final ready check', async (state, first, second) => {
     const screen = SCREENS.find((entry) => entry.name === `server-status-${state}`)
     const events = []

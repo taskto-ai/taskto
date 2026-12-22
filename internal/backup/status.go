@@ -26,11 +26,14 @@ type Status struct {
 	ReportedAt        time.Time `json:"reported_at,omitzero"`
 	AttemptDeadline   time.Time `json:"attempt_deadline,omitzero"`
 	At                string    `json:"at"`
+	EverySeconds      int64     `json:"every_seconds,omitempty"`
 	Retries           int       `json:"retries"`
 	RetryEverySeconds int64     `json:"retry_every_seconds"`
 
 	LastSuccess  time.Time `json:"last_success,omitzero"`
 	LastSnapshot string    `json:"last_snapshot,omitempty"`
+
+	LastSuccessStarted time.Time `json:"last_success_started,omitzero"`
 
 	LastDurationSeconds *float64 `json:"last_duration_seconds,omitempty"`
 	LastBytes           *int64   `json:"last_bytes,omitempty"`
@@ -46,6 +49,20 @@ type Status struct {
 	DueBy       time.Time `json:"due_by,omitzero"`
 
 	DamagedRepositories []string `json:"damaged_repositories,omitempty"`
+}
+
+func (s Status) Interval() time.Duration {
+	if s.EverySeconds == 0 {
+		return day
+	}
+	return time.Duration(s.EverySeconds) * time.Second
+}
+
+func (s Status) CoversSince(t time.Time) bool {
+	if !s.LastSuccessStarted.IsZero() {
+		return s.LastSuccessStarted.After(t)
+	}
+	return !s.LastSuccess.IsZero() && s.LastAttempt.After(t) && !s.LastSuccess.Before(s.LastAttempt)
 }
 
 type Warnings struct {
