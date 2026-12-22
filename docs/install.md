@@ -1426,9 +1426,12 @@ leaves the account, and what it owns, as it is. This is what happens, and what d
 [Data retention and deletion](data-retention.md) lists every table of the database with the rule that
 deletes its rows (with the account, with a space, by a sweep, or never), and what no rule reaches.
 
-**What admins see of agent use.** A workspace's admins can read, by name, each member's daily agent
-activity in that workspace ([api.md](api.md#agent-activity)): the turns and tokens, the engine, how many times
-each tool was called, how many calls a policy rule refused, and whether the member's routines are on or paused.
+**What admins see of agent use.** A workspace's admins can read the daily agent activity of that workspace
+([api.md](api.md#agent-activity)): the workspace's totals always, and each member's by name only once an admin
+has turned on the view by name, which is off until then ([agent-policy.md](agent-policy.md#activity)). The
+figures are the turns and tokens, the engine, how many times
+each tool was called, how many calls a policy rule refused, and whether routines are on or paused. Each member's spending cap and month's estimated cost stay visible to admins
+whatever the switch says ([budgets.md](budgets.md)).
 It is counts and names of tools and rules only, never a conversation's title, prompt or reply, a tool's
 arguments, a document, or a conversation's id, and a member's own conversations stay readable by that
 member alone. Each time an admin opens this view, the workspace's [audit log](audit.md) records that they did, and for how many days, never at whom.

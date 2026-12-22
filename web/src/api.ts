@@ -1465,6 +1465,7 @@ export type AgentActivity = Gen.AgentActivity
 export type AgentActivityMember = Gen.AgentactivityMember
 export type AgentActivityDay = Gen.AgentactivityDay
 export type AgentActivityApprovalCount = Gen.AgentactivityApprovalCount
+export type AgentActivitySettings = Gen.AgentActivitySettings
 export type OffboardingReport = Gen.OffboardingReport
 export type OffboardingAppSchedule = Gen.OffboardingAppSchedule
 export const offboardingPath = (workspace: number, member: number) =>
@@ -1475,6 +1476,7 @@ export const AGENT_APPROVAL_CLASSES = ['write', 'destructive', 'external', 'brow
 
 export const agentPolicyPath = (workspace: number) => `${ws(workspace)}/agent-policy`
 export const agentActivityViewPath = (workspace: number) => `${ws(workspace)}/agent-activity/view`
+export const agentActivitySettingsPath = (workspace: number) => `${ws(workspace)}/agent-activity/settings`
 
 export type LegalHold = Gen.LegalHold
 export type LegalHoldList = Gen.LegalHoldList

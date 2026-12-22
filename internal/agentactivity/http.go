@@ -21,6 +21,40 @@ const (
 
 func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	mux.Handle("POST /api/workspaces/{workspace}/agent-activity/view", accounts.RequireAdmin(http.HandlerFunc(s.handleView)))
+	mux.Handle("GET /api/workspaces/{workspace}/agent-activity/settings", accounts.RequireAdmin(http.HandlerFunc(s.handleSettings)))
+	mux.Handle("PUT /api/workspaces/{workspace}/agent-activity/settings", accounts.RequireAdmin(http.HandlerFunc(s.handleSetSettings)))
+}
+
+func (s *Service) handleSettings(w http.ResponseWriter, r *http.Request) {
+	u, _ := auth.UserFrom(r.Context())
+	m, _ := auth.MembershipFrom(r.Context())
+	settings, err := s.Settings(r.Context(), m.WorkspaceID, u.ID)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, settings)
+}
+
+func (s *Service) handleSetSettings(w http.ResponseWriter, r *http.Request) {
+	var in SettingsInput
+	if !apierr.ReadJSON(w, r, &in, maxBody) {
+		return
+	}
+	u, _ := auth.UserFrom(r.Context())
+	m, _ := auth.MembershipFrom(r.Context())
+	settings, err := s.SetSettings(r.Context(), m.WorkspaceID, u.ID, in)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	writeJSON(w, settings)
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func rangeError() *apierr.Error {
@@ -84,9 +118,7 @@ func (s *Service) handleView(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(report)
+	writeJSON(w, report)
 }
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {

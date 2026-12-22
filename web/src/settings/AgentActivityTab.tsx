@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   type AgentActivity,
   type AgentActivityApprovalCount,
   type AgentActivityCloudFileCount,
   type AgentActivityDay,
   type AgentActivityMember,
+  type AgentActivitySettings,
+  agentActivitySettingsPath,
   agentActivityViewPath,
   api,
 } from '../api'
@@ -12,13 +14,15 @@ import { useClock } from '../clock'
 import { type Key, useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
 import { Button } from '../ui/Button'
+import { Checkbox } from '../ui/Checkbox'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 import { EmptyState } from '../ui/EmptyState'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
 import { type Column, Table } from '../ui/Table'
 import './AgentActivity.css'
-import { Alert, Loading, Section, SettingsTab } from './parts'
+import { Alert, Loading, Section, SettingsTab, useAction } from './parts'
 
 const RANGES = [7, 30, 90] as const
 const DAY = 86_400_000
@@ -95,15 +99,33 @@ const countOf = (counts: Map<string, number>) => [...counts.values()].reduce((a,
 const byCount = (compare: (a: string, b: string) => number) => (a: Count, b: Count) =>
   b.count - a.count || compare(a.label, b.label)
 
+type Known = { workspace: number; on: boolean }
+
 export function AgentActivityTab({ workspace }: { workspace: number }) {
   const t = useT()
   const clock = useClock()
   const [range, setRange] = useState<(typeof RANGES)[number]>(30)
-  const report = useLoad(() => {
+  const [version, setVersion] = useState(0)
+  const [known, setKnown] = useState<Known | null>(null)
+  const switching = useAction()
+  const report = useLoad(async () => {
     const from = new Date(clock.now() - (range - 1) * DAY).toISOString().slice(0, 10)
-    return api<AgentActivity>(agentActivityViewPath(workspace), { method: 'POST', body: { from } })
-  }, [workspace, range])
-  const data = report.error ? undefined : report.data
+    const read = await api<AgentActivity>(agentActivityViewPath(workspace), { method: 'POST', body: { from } })
+    return { workspace, read }
+  }, [workspace, range, version])
+  const loaded = !report.error && report.data?.workspace === workspace ? report.data.read : undefined
+  useEffect(() => {
+    if (loaded) setKnown({ workspace, on: loaded.by_name })
+  }, [loaded, workspace])
+  const on = known?.workspace === workspace ? known.on : loaded?.by_name
+  const shown = loaded && !(loaded.by_name && on === false) ? loaded : undefined
+  const save = (byName: boolean, told: boolean) =>
+    switching.run(async () => {
+      const body = byName ? { by_name: true, members_told: told } : { by_name: false }
+      const saved = await api<AgentActivitySettings>(agentActivitySettingsPath(workspace), { method: 'PUT', body })
+      setKnown({ workspace, on: saved.by_name })
+      setVersion((v) => v + 1)
+    })
   return (
     <SettingsTab
       title={t('settings.tabs.agentActivity')}
@@ -124,47 +146,115 @@ export function AgentActivityTab({ workspace }: { workspace: number }) {
           ))}
         </Select>
       </Field>
-      {data === undefined && !report.error && <Loading lines={4} />}
-      {data && <Report report={data} />}
+      {on !== undefined && (
+        <ByNameSwitch on={on} busy={switching.busy} error={switching.error} code={switching.code} save={save} />
+      )}
+      {shown === undefined && !report.error && <Loading lines={4} />}
+      {shown && <Report report={shown} />}
     </SettingsTab>
   )
 }
 
+type SwitchProps = {
+  on: boolean
+  busy: boolean
+  error: string | null
+  code: string | undefined
+  save: (byName: boolean, told: boolean) => Promise<boolean>
+}
+
+function ByNameSwitch({ on, busy, error, code, save }: SwitchProps) {
+  const t = useT()
+  const [asking, setAsking] = useState(false)
+  const [told, setTold] = useState(false)
+  const close = () => {
+    setAsking(false)
+    setTold(false)
+  }
+  return (
+    <Section
+      title={t('settings.agentActivity.byName.title')}
+      actions={
+        <Button disabled={busy} onClick={() => (on ? save(false, false) : setAsking(true))}>
+          {on ? t('settings.agentActivity.byName.turnOff') : t('settings.agentActivity.byName.turnOn')}
+        </Button>
+      }
+    >
+      <Alert error={error} code={code} />
+      <p className="settings-muted">
+        {on ? t('settings.agentActivity.byName.on') : t('settings.agentActivity.byName.off')}
+      </p>
+      <ConfirmDialog
+        open={asking}
+        title={t('settings.agentActivity.byName.confirmTitle')}
+        description={t('settings.agentActivity.byName.confirmBody')}
+        confirmLabel={t('settings.agentActivity.byName.confirm')}
+        busy={busy}
+        disabled={!told}
+        onConfirm={() => save(true, told).then(close)}
+        onCancel={close}
+      >
+        <Checkbox
+          label={t('settings.agentActivity.byName.told')}
+          checked={told}
+          onChange={(e) => setTold(e.currentTarget.checked)}
+        />
+      </ConfirmDialog>
+    </Section>
+  )
+}
+
+const hasActivity = (m: AgentActivityMember) => m.days.length > 0 || m.routines.active + m.routines.paused > 0
+
 function Report({ report }: { report: AgentActivity }) {
   const t = useT()
-  const everyone = report.members.flatMap((m) => m.days)
-  const active = report.members.filter((m) => m.days.length > 0 || m.routines.active + m.routines.paused > 0)
+  const everyone: AgentActivityMember = {
+    id: 0,
+    name: t('settings.agentActivity.totals.everyone'),
+    routines: report.totals.routines,
+    pending_approvals: report.totals.pending_approvals,
+    days: report.totals.days,
+  }
+  const members = report.by_name ? report.members.filter(hasActivity) : []
+  const rows = [everyone, ...members]
+  const totalsTitle = t('settings.agentActivity.totals.title')
+  const membersTitle = t('settings.agentActivity.members.title')
   return (
     <div className="agent-activity">
       <p className="settings-muted">{t('settings.agentActivity.privacy')}</p>
-      <Section title={t('settings.agentActivity.members.title')}>
-        {active.length === 0 ? (
-          <EmptyState title={t('settings.agentActivity.members.empty')} />
+      <Section title={totalsTitle}>
+        {hasActivity(everyone) ? (
+          <MembersTable members={[everyone]} caption={totalsTitle} />
         ) : (
-          <MembersTable members={active} />
+          <EmptyState title={t('settings.agentActivity.members.empty')} />
         )}
       </Section>
+      {members.length > 0 && (
+        <Section title={membersTitle}>
+          <MembersTable members={members} caption={membersTitle} />
+        </Section>
+      )}
       <Section title={t('settings.agentActivity.refused.title')} help={t('settings.agentActivity.refused.help')}>
         {report.denials_recorded ? (
-          <Refused members={active} />
+          <Refused members={rows} />
         ) : (
           <Notice tone="neutral">{t('settings.agentActivity.refused.notRecorded')}</Notice>
         )}
       </Section>
       <Section title={t('settings.agentActivity.approvals.title')} help={t('settings.agentActivity.approvals.help')}>
-        <Approvals members={active} />
+        <Approvals members={rows} />
       </Section>
       <Section title={t('settings.agentActivity.cloudFiles.title')} help={t('settings.agentActivity.cloudFiles.help')}>
-        <CloudFiles members={active} />
+        <CloudFiles members={rows} />
       </Section>
       <Section title={t('settings.agentActivity.tools.title')} help={t('settings.agentActivity.tools.help')}>
-        <ToolsTable days={everyone} />
+        <ToolsTable days={report.totals.days} />
       </Section>
     </div>
   )
 }
 
-function MembersTable({ members }: { members: AgentActivityMember[] }) {
+function MembersTable({ members, caption }: { members: AgentActivityMember[]; caption: string }) {
   const t = useT()
   const f = useFormat()
   const tokens = (value: number | null) => (value === null ? t('settings.agentActivity.unknown') : f.number(value))
@@ -216,9 +306,7 @@ function MembersTable({ members }: { members: AgentActivityMember[] }) {
         }),
     },
   ]
-  return (
-    <Table caption={t('settings.agentActivity.members.title')} columns={columns} rows={members} rowKey={(m) => m.id} />
-  )
+  return <Table caption={caption} columns={columns} rows={members} rowKey={(m) => m.id} />
 }
 
 function Refused({ members }: { members: AgentActivityMember[] }) {

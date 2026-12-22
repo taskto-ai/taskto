@@ -40,6 +40,8 @@ func TestOnlyAWorkspaceAdminSessionReadsAgentActivity(t *testing.T) {
 
 func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testing.T) {
 	s := newStack(t)
+	s.byNameOn(s.one)
+	s.byNameOn(s.two)
 	day := "2026-12-17"
 	s.exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, turns)
 		VALUES (?, ?, ?, 'agent', 'pi', '', '', 12, 34, 2)`, s.carol.id, s.one, day)
@@ -112,7 +114,7 @@ func TestAnAdminSeesEachMembersActivityOfOnlyThisWorkspaceAndNoContent(t *testin
 		t.Fatalf("an admin of the other workspace = %d %v", code, other)
 	}
 	otherRaw, _ := json.Marshal(other)
-	for _, leak := range []string{marker, "read_doc", "tool_class_denied", `"input_tokens":12`, `"unavailable":3`, `"asked":7`} {
+	for _, leak := range []string{marker, `"calls":5`, "tool_class_denied", `"input_tokens":12`, `"unavailable":3`, `"asked":7`} {
 		if strings.Contains(string(otherRaw), leak) {
 			t.Fatalf("the other workspace's report holds %q: %s", leak, otherRaw)
 		}
@@ -191,5 +193,94 @@ func TestOpeningTheAgentActivityRecordsOneEventWithTheNumberOfDaysOnly(t *testin
 	code, list := s.browser(s.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/audit", s.one), nil)
 	if code != http.StatusOK || !strings.Contains(fmt.Sprint(list), "agent_activity_viewed") {
 		t.Fatalf("the admin's audit log does not list the view: %d %v", code, list)
+	}
+}
+
+func (s *stack) settingsPath(ws int64) string {
+	return fmt.Sprintf("/api/workspaces/%d/agent-activity/settings", ws)
+}
+
+func (s *stack) byNameOn(ws int64) {
+	s.t.Helper()
+	if code, reply := s.browser(s.alice.cookie, http.MethodPut, s.settingsPath(ws), map[string]any{"by_name": true, "members_told": true}); code != http.StatusOK || reply["by_name"] != true {
+		s.t.Fatalf("turning the view on = %d %v", code, reply)
+	}
+}
+
+func (s *stack) byNameEvents() int64 {
+	return s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_activity_by_name_changed'`)
+}
+
+func TestOnlyAnAdminSessionOfThisWorkspaceReadsOrTurnsTheByNameView(t *testing.T) {
+	s := newStack(t)
+	path := s.settingsPath(s.one)
+	on := map[string]any{"by_name": true, "members_told": true}
+	for _, cookie := range []string{s.bob.cookie, s.carol.cookie} {
+		s.refused(cookie, http.MethodGet, path, nil, http.StatusForbidden, "admin_only")
+		s.refused(cookie, http.MethodPut, path, on, http.StatusForbidden, "admin_only")
+	}
+	s.refused("", http.MethodPut, path, on, http.StatusUnauthorized, "not_logged_in")
+	s.refused(s.bob.cookie, http.MethodPut, s.settingsPath(s.two), on, http.StatusNotFound, "workspace_not_found")
+	token, _ := s.newToken(s.alice.cookie, s.one, "agent")
+	if code, reply := s.api(token, http.MethodPut, path, on); code != http.StatusForbidden || reply["code"] != "token_refused" {
+		t.Fatalf("a token turned the view on: %d %v", code, reply)
+	}
+	s.refused(s.alice.cookie, http.MethodPut, path, map[string]any{"by_name": true}, http.StatusBadRequest, "agent_activity_members_not_told")
+	for _, body := range []map[string]any{{}, {"by_name": nil}, {"members_told": true}} {
+		s.refused(s.alice.cookie, http.MethodPut, path, body, http.StatusBadRequest, "agent_activity_by_name_missing")
+	}
+	s.byNameOn(s.two)
+	s.refused(s.alice.cookie, http.MethodPut, s.settingsPath(s.two), map[string]any{}, http.StatusBadRequest, "agent_activity_by_name_missing")
+	if got := s.byNameEvents(); got != 1 {
+		t.Fatalf("%d events: an empty body changed the switch", got)
+	}
+	if code, reply := s.browser(s.alice.cookie, http.MethodPut, s.settingsPath(s.two), map[string]any{"by_name": false}); code != http.StatusOK || reply["by_name"] != false {
+		t.Fatalf("off in two = %d %v", code, reply)
+	}
+	s.refused(s.alice.cookie, http.MethodPut, path, map[string]any{"by_name": true, "members_told": true, "extra": 1}, http.StatusBadRequest, "invalid_json")
+	if got := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_activity_by_name_changed' AND workspace_id = ?`, s.one); got != 0 {
+		t.Fatalf("%d events for refused changes", got)
+	}
+	if code, reply := s.browser(s.alice.cookie, http.MethodGet, path, nil); code != http.StatusOK || reply["by_name"] != false {
+		t.Fatalf("the default = %d %v", code, reply)
+	}
+
+	s.byNameOn(s.one)
+	if code, reply := s.browser(s.alice.cookie, http.MethodGet, s.settingsPath(s.two), nil); code != http.StatusOK || reply["by_name"] != false {
+		t.Fatalf("turning one workspace on turned another on: %d %v", code, reply)
+	}
+	code, list := s.browser(s.alice.cookie, http.MethodGet, fmt.Sprintf("/api/workspaces/%d/audit", s.one), nil)
+	if code != http.StatusOK || !strings.Contains(fmt.Sprint(list), "agent_activity_by_name_changed") {
+		t.Fatalf("the audit log does not list the change: %d %v", code, list)
+	}
+	if code, reply := s.browser(s.alice.cookie, http.MethodPut, path, map[string]any{"by_name": false}); code != http.StatusOK || reply["by_name"] != false {
+		t.Fatalf("off = %d %v", code, reply)
+	}
+	if got := s.scalar(`SELECT count(*) FROM audit_events WHERE action = 'agent_activity_by_name_changed' AND workspace_id = ?`, s.one); got != 2 {
+		t.Fatalf("%d events after on and off", got)
+	}
+}
+
+func TestWhileTheByNameViewIsOffNoMemberIsNamed(t *testing.T) {
+	s := newStack(t)
+	s.exec(`INSERT INTO agent_usage_daily (user_id, workspace_id, day, source, engine, model, funding, input_tokens, output_tokens, turns)
+		VALUES (?, ?, '2026-12-17', 'agent', 'pi', '', '', 12, 34, 2)`, s.carol.id, s.one)
+	s.exec(`INSERT INTO agent_activity_daily (user_id, workspace_id, day, kind, name, count) VALUES (?, ?, '2026-12-17', 'approval_asked', 'write', 7)`, s.carol.id, s.one)
+	code, reply := s.browser(s.alice.cookie, http.MethodPost, s.agentActivityPath(s.one), map[string]any{"from": "2026-12-01", "to": "2026-12-18"})
+	if code != http.StatusOK || reply["by_name"] != false {
+		t.Fatalf("view = %d %v", code, reply)
+	}
+	raw, _ := json.Marshal(reply)
+	for _, leak := range []string{"Carol", "Alice", "Bob", `"name"`, `"id"`} {
+		if strings.Contains(string(raw), leak) {
+			t.Fatalf("an off view holds %q: %s", leak, raw)
+		}
+	}
+	if members := reply["members"].([]any); len(members) != 0 {
+		t.Fatalf("members = %v", members)
+	}
+	days := reply["totals"].(map[string]any)["days"].([]any)
+	if len(days) != 1 || !strings.Contains(fmt.Sprint(days), "asked:7") || days[0].(map[string]any)["turns"] != float64(2) {
+		t.Fatalf("totals = %v", days)
 	}
 }

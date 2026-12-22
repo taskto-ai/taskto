@@ -218,10 +218,11 @@ const (
 	DirectoryConnected    = "directory_connected"
 	DirectoryDisconnected = "directory_disconnected"
 
-	AgentPolicyChanged      = "agent_policy_changed"
-	AgentPolicyGroupChanged = "agent_policy_group_changed"
-	AgentActivityViewed     = "agent_activity_viewed"
-	OffboardingReportViewed = "offboarding_report_viewed"
+	AgentPolicyChanged         = "agent_policy_changed"
+	AgentPolicyGroupChanged    = "agent_policy_group_changed"
+	AgentActivityViewed        = "agent_activity_viewed"
+	AgentActivityByNameChanged = "agent_activity_by_name_changed"
+	OffboardingReportViewed    = "offboarding_report_viewed"
 
 	AgentToolApprovalAnswered = "agent_tool_approval_answered"
 

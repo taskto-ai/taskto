@@ -45,6 +45,12 @@ scenario(
 
     await page.getByRole('navigation', { name: 'Agent policy' }).getByRole('link', { name: 'Activity' }).click()
     await page.getByRole('heading', { name: 'Agent activity', level: 1 }).waitFor()
+    await page.getByRole('button', { name: 'Show members by name' }).click()
+    const dialog = page.getByRole('alertdialog')
+    assert.equal(await dialog.getByRole('button', { name: 'Turn on' }).isDisabled(), true)
+    await dialog.getByRole('checkbox', { name: /I have told this workspace’s members/ }).check()
+    await dialog.getByRole('button', { name: 'Turn on' }).click()
+    await page.getByRole('button', { name: 'Show totals only' }).waitFor()
     const refused = page.getByRole('table', { name: 'Refused calls' })
     for (let tries = 0; (await refused.count()) === 0 && tries < 20; tries++) {
       await page.waitForTimeout(1000)
@@ -52,10 +58,12 @@ scenario(
       await page.getByRole('heading', { name: 'Agent activity', level: 1 }).waitFor()
     }
     await refused.waitFor()
-    const row = refused.getByRole('row').filter({ hasText: 'A kind of tool was blocked' })
-    assert.equal(await row.count(), 1)
-    assert.match(await row.innerText(), new RegExp(owner.name))
-    assert.match(await row.innerText(), /\b1\b/)
+    const rows = refused.getByRole('row').filter({ hasText: 'A kind of tool was blocked' })
+    assert.equal(await rows.count(), 2)
+    const everyone = rows.filter({ has: page.getByRole('rowheader', { name: 'Everyone' }) })
+    const theirs = rows.filter({ has: page.getByRole('rowheader', { name: owner.name }) })
+    assert.match(await everyone.innerText(), /\b1\b/)
+    assert.match(await theirs.innerText(), /\b1\b/)
   },
 )
 
@@ -126,8 +134,11 @@ scenario('agent policy: a member has neither screen and the API refuses them', a
     for (const [path, method] of [
       ['/api/workspaces/1/agent-policy', 'GET'],
       ['/api/workspaces/1/agent-activity/view', 'POST'],
+      ['/api/workspaces/1/agent-activity/settings', 'GET'],
+      ['/api/workspaces/1/agent-activity/settings', 'PUT'],
     ]) {
-      const res = await bob.request.fetch(path, method === 'POST' ? { method, data: {} } : {})
+      const data = method === 'PUT' ? { by_name: true, members_told: true } : {}
+      const res = await bob.request.fetch(path, method === 'GET' ? {} : { method, data })
       assert.equal(res.status(), 403, path)
       assert.equal((await res.json()).code, 'admin_only')
     }

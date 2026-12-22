@@ -622,12 +622,27 @@ be read, the call is refused (nothing is allowed on a guess).
 
 ## Activity
 
-Admins can read what the agents of each member did, per day, through `POST
-/api/workspaces/{workspace}/agent-activity/view` ([api.md](api.md#agent-activity)), by the member's name; each open
+Admins can read what the agents of their workspace did, per day, through `POST
+/api/workspaces/{workspace}/agent-activity/view` ([api.md](api.md#agent-activity)); each open
 is [audited](audit.md) as `agent_activity_viewed` with the number of days of the range and nothing else, in the
 transaction that reads the figures, so a read that failed leaves no event and an event is never left without its read.
 The event follows the workspace's [audit retention](audit.md#retention) like any other, so a shorter window also
 removes it. The request's body is optional: an empty one is the last 30 days.
+
+The view shows members by name only while the workspace's by-name switch is on (`workspaces.agent_activity_by_name`,
+migration 0369). It is off for every workspace, those that existed before it and new ones, until an admin turns it on
+through `PUT …/agent-activity/settings` ([api.md](api.md#put-apiworkspacesworkspaceagent-activitysettings)), confirming
+in the same request that the members were told; turning it on and off is audited as `agent_activity_by_name_changed` in
+the change's transaction. While it is off the reply's `members` is empty and only the workspace's totals are given: the
+turns, tokens, engines, tool calls, refusals and approvals of everyone together per day, and the routines and questions
+waiting as counts. Approval counts are therefore always given as totals, and per person only while the switch is on.
+The switch is checked in the transaction that reads the figures, and a test lists every field of a reply made while
+it is off. The switch covers this view only. Billing figures per person stay visible to admins whatever it says,
+because spending caps are per person: the [cost estimate](api.md#get-apiworkspacesworkspaceusage-pricesestimate)
+gives each person's estimated cost and priced and unpriced turns, and the
+[budgets](api.md#get-apiworkspacesworkspacebudgets) list gives each person's cap and month's spend. Whether a workspace tells its members, and how, is its operator's decision; the switch records that an
+admin said they did.
+
 It is built
 from four things the server keeps and nothing else:
 
@@ -735,7 +750,10 @@ goes to their first settings page, and the routes above refuse them).
   the workspace list, that the lists of several groups add up, and that an empty list says nothing. It works out no person's
   list. A workspace with no groups says they come from the directory and links to the Members page. A group deleted while its
   list is open reloads the list.
-- **Activity** shows the report above for the last 7, 30 or 90 days: each member's replies, tokens, tool calls,
+- **Activity** has the by-name switch at its top: off, it says the page shows the workspace's totals only, and
+  turning it on opens a dialog whose confirm button stays disabled until the admin ticks that the members were told;
+  on, a button turns it off. With the switch off, the page shows the totals and the approvals by kind of tool with no
+  member's name. With it on, it shows the report above for the last 7, 30 or 90 days: each member's replies, tokens, tool calls,
   refusals and routines, the refusals by rule, the approvals by member and kind of tool (asked, allowed, denied,
   not answered in time and "Refused: nobody to ask", with a line that says what the last one means) and the tools by number of calls. A number the server did not measure
   reads "Not measured", never zero.

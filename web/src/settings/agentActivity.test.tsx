@@ -41,6 +41,7 @@ const report: AgentActivity = {
   from: '2026-11-19',
   to: '2026-12-18',
   denials_recorded: true,
+  by_name: true,
   members: [
     {
       id: 1,
@@ -82,7 +83,31 @@ const report: AgentActivity = {
     { id: 3, name: 'Quiet', routines: none, pending_approvals: 0, days: [] },
   ],
   workspace: { days: [] },
+  totals: {
+    routines: { ...none, active: 2, paused: 1 },
+    pending_approvals: 2,
+    days: [
+      day({
+        turns: 7,
+        input_tokens: 12500,
+        output_tokens: 3400,
+        tools: [
+          { tool: 'read_doc', calls: 8 },
+          { tool: 'write_doc', calls: 3 },
+        ],
+        denials: [
+          { rule: 'model_not_allowed', count: 1 },
+          { rule: 'tool_class_denied', count: 2 },
+        ],
+        approvals: [{ class: 'write', asked: 4, allowed: 2, denied: 1, expired: 1, unavailable: 4, busy: 7 }],
+      }),
+    ],
+  },
 }
+
+const nothing = { routines: none, pending_approvals: 0, days: [] }
+
+const off: AgentActivity = { ...report, by_name: false, members: [] }
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/')
@@ -115,8 +140,8 @@ test('an admin sees each member by name with their counts, and refusals by rule'
   expect(members.getByRole('rowheader', { name: 'Bruno' })).toBeTruthy()
   expect(members.queryByRole('rowheader', { name: 'Quiet' })).toBeNull()
   const refused = within(screen.getByRole('table', { name: 'Refused calls' }))
-  expect(refused.getByText('A kind of tool was blocked')).toBeTruthy()
-  expect(refused.getByText('The model wasn’t on the list')).toBeTruthy()
+  expect(refused.getAllByText('A kind of tool was blocked').length).toBe(2)
+  expect(refused.getAllByText('The model wasn’t on the list').length).toBe(2)
   const tools = within(screen.getByRole('table', { name: 'Tools used' }))
   expect(tools.getByText('read_doc').closest('tr')?.textContent).toContain('8')
   expect(calls[0].method).toBe('POST')
@@ -131,13 +156,13 @@ test('approvals are counted by member and kind of tool, and the unavailable ones
   expect(table.getByRole('columnheader', { name: 'Refused: nobody to ask' })).toBeTruthy()
   expect(table.getByRole('columnheader', { name: 'Refused: too many waiting' })).toBeTruthy()
   const rows = table.getAllByRole('row').slice(1)
-  expect(rows.length).toBe(1)
-  expect(
-    within(rows[0])
-      .getAllByRole('cell')
-      .map((c) => c.textContent),
-  ).toEqual(['Write', '4', '2', '1', '1', '4', '7'])
-  expect(within(rows[0]).getByRole('rowheader').textContent).toBe('Ana')
+  expect(rows.map((r) => within(r).getByRole('rowheader').textContent)).toEqual(['Everyone', 'Ana'])
+  for (const row of rows)
+    expect(
+      within(row)
+        .getAllByRole('cell')
+        .map((c) => c.textContent),
+    ).toEqual(['Write', '4', '2', '1', '1', '4', '7'])
   expect(screen.getByText(/while nobody was there to answer/)).toBeTruthy()
 })
 
@@ -172,7 +197,11 @@ test('a period with no cloud file use says so', async () => {
 
 test('a period with no approvals says so', async () => {
   fakeFetch(
-    route({ ...report, members: [{ id: 1, name: 'Ana', routines: none, pending_approvals: 0, days: [day()] }] }),
+    route({
+      ...report,
+      members: [{ id: 1, name: 'Ana', routines: none, pending_approvals: 0, days: [day()] }],
+      totals: { ...nothing, days: [day()] },
+    }),
   )
   open()
   expect(await screen.findByText('No agent asked for approval in this period.')).toBeTruthy()
@@ -199,6 +228,7 @@ test('tools used the same number of times are ordered by the reader’s language
     route({
       ...report,
       members: [{ id: 1, name: 'Ana', routines: none, pending_approvals: 0, days: [day({ turns: 1, tools })] }],
+      totals: { ...nothing, days: [day({ turns: 1, tools })] },
     }),
   )
   open()
@@ -224,7 +254,13 @@ test('a server that records no refusals says so instead of showing none', async 
 })
 
 test('a period with nothing refused and nothing run says so', async () => {
-  fakeFetch(route({ ...report, members: [{ id: 1, name: 'Ana', routines: none, pending_approvals: 0, days: [] }] }))
+  fakeFetch(
+    route({
+      ...report,
+      members: [{ id: 1, name: 'Ana', routines: none, pending_approvals: 0, days: [] }],
+      totals: nothing,
+    }),
+  )
   open()
   expect(await screen.findByText('No agent activity in this period.')).toBeTruthy()
   expect(screen.getByText('Nothing was refused in this period.')).toBeTruthy()
@@ -256,13 +292,117 @@ test('the screen is in Portuguese for a Portuguese reader', async () => {
   open()
   expect(await screen.findByRole('heading', { name: 'Atividade do agente', level: 1 })).toBeTruthy()
   expect(await screen.findByRole('table', { name: 'Membros' })).toBeTruthy()
-  expect(screen.getByText('Um tipo de ferramenta estava bloqueado')).toBeTruthy()
+  expect(screen.getAllByText('Um tipo de ferramenta estava bloqueado').length).toBe(2)
   const approvals = within(await screen.findByRole('table', { name: 'Aprovações' }))
   expect(approvals.getByRole('columnheader', { name: 'Recusadas: ninguém para perguntar' })).toBeTruthy()
-  expect(approvals.getByText('Escrita')).toBeTruthy()
+  expect(approvals.getAllByText('Escrita').length).toBe(2)
   const files = within(await screen.findByRole('table', { name: 'Arquivos na nuvem' }))
   expect(files.getByRole('columnheader', { name: 'Arquivos lidos' })).toBeTruthy()
   expect(files.getByText('OneDrive e SharePoint')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Mostrar só os totais' })).toBeTruthy()
+})
+
+test('while the view by name is off, the page shows the workspace’s totals and names nobody', async () => {
+  fakeFetch(route(off))
+  open()
+  const totals = within(await screen.findByRole('table', { name: 'Workspace totals' }))
+  expect(totals.getByRole('rowheader', { name: 'Everyone' })).toBeTruthy()
+  expect(screen.queryByRole('table', { name: 'Members' })).toBeNull()
+  expect(screen.queryByText('Ana')).toBeNull()
+  const approvals = within(screen.getByRole('table', { name: 'Approvals' }))
+  expect(approvals.getByRole('rowheader').textContent).toBe('Everyone')
+  expect(screen.getByText(/shows the workspace’s totals only/)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Show members by name' })).toBeTruthy()
+})
+
+test('turning the view by name on needs the admin to say the members were told', async () => {
+  const calls = fakeFetch({
+    ...route(off),
+    'PUT /api/workspaces/1/agent-activity/settings': { body: { by_name: true } },
+  })
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Show members by name' }))
+  const dialog = within(await screen.findByRole('alertdialog'))
+  const confirm = dialog.getByRole('button', { name: 'Turn on' }) as HTMLButtonElement
+  expect(confirm.disabled).toBe(true)
+  fireEvent.click(dialog.getByRole('checkbox', { name: /I have told this workspace’s members/ }))
+  expect(confirm.disabled).toBe(false)
+  fireEvent.click(confirm)
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST').length).toBe(2))
+  const put = calls.find((c) => c.method === 'PUT')
+  expect(put?.path).toBe('/api/workspaces/1/agent-activity/settings')
+  expect(put?.body).toEqual({ by_name: true, members_told: true })
+})
+
+test('turning the view by name off asks nothing more and reads the totals again', async () => {
+  const calls = fakeFetch({
+    ...route(),
+    'PUT /api/workspaces/1/agent-activity/settings': { body: { by_name: false } },
+  })
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Show totals only' }))
+  await waitFor(() => expect(calls.filter((c) => c.method === 'POST').length).toBe(2))
+  expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ by_name: false })
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+})
+
+test('with the view by name on, the totals still count people who are no longer members', async () => {
+  fakeFetch(route({ ...report, members: [{ id: 1, name: 'Ana', routines: none, pending_approvals: 0, days: [] }] }))
+  open()
+  const totals = within(await screen.findByRole('table', { name: 'Workspace totals' }))
+  expect(totals.getByRole('rowheader', { name: 'Everyone' })).toBeTruthy()
+  const approvals = within(screen.getByRole('table', { name: 'Approvals' }))
+  expect(approvals.getAllByRole('rowheader').map((c) => c.textContent)).toEqual(['Everyone'])
+  expect(screen.queryByText('No agent asked for approval in this period.')).toBeNull()
+  expect(within(screen.getByRole('table', { name: 'Tools used' })).getByText('read_doc')).toBeTruthy()
+})
+
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  const promise = new Promise<T>((r) => {
+    resolve = r
+  })
+  return { promise, resolve }
+}
+
+test('names disappear as soon as the view is turned off, before the totals are read again', async () => {
+  const later = deferred<{ body: AgentActivity }>()
+  let views = 0
+  fakeFetch({
+    'POST /api/workspaces/1/agent-activity/view': () => (++views === 1 ? { body: report } : later.promise),
+    'PUT /api/workspaces/1/agent-activity/settings': { body: { by_name: false } },
+  })
+  open()
+  await screen.findByRole('table', { name: 'Members' })
+  fireEvent.click(screen.getByRole('button', { name: 'Show totals only' }))
+  await screen.findByRole('button', { name: 'Show members by name' })
+  expect(screen.queryByRole('table', { name: 'Members' })).toBeNull()
+  expect(screen.queryByText('Ana')).toBeNull()
+  later.resolve({ body: off })
+  expect(await screen.findByRole('table', { name: 'Workspace totals' })).toBeTruthy()
+  expect(screen.queryByText('Ana')).toBeNull()
+})
+
+test('a period changed while turning the view off still ends with no names, whatever read answers first', async () => {
+  const saved = deferred<{ body: { by_name: boolean } }>()
+  let views = 0
+  const calls = fakeFetch({
+    'POST /api/workspaces/1/agent-activity/view': () => (++views <= 2 ? { body: report } : { body: off }),
+    'PUT /api/workspaces/1/agent-activity/settings': () => saved.promise,
+  })
+  open()
+  await screen.findByRole('table', { name: 'Members' })
+  fireEvent.click(screen.getByRole('button', { name: 'Show totals only' }))
+  fireEvent.change(screen.getByRole('combobox', { name: 'Period' }), { target: { value: '7' } })
+  await waitFor(() => expect(views).toBe(2))
+  await screen.findByRole('table', { name: 'Members' })
+  saved.resolve({ body: { by_name: false } })
+  await screen.findByRole('button', { name: 'Show members by name' })
+  expect(screen.queryByText('Ana')).toBeNull()
+  await waitFor(() => expect(views).toBe(3))
+  expect(await screen.findByRole('table', { name: 'Workspace totals' })).toBeTruthy()
+  expect(screen.queryByText('Ana')).toBeNull()
+  expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body)).toEqual([{ by_name: false }])
 })
 
 test('a member is sent away from the activity and nothing about it is requested', async () => {

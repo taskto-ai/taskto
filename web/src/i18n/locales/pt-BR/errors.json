@@ -137,6 +137,8 @@
     "routine_running": "Esta rotina ainda está em execução. Espere ela terminar.",
     "routine_call_limit": "Esta rotina usou todas as chamadas ao agente das últimas 24 horas. Tente de novo mais tarde.",
     "agent_activity_range": "Escolha um dia inicial que não seja depois do dia final, abrangendo no máximo {max} dias e nenhum anterior aos últimos {retention} dias.",
+    "agent_activity_members_not_told": "Confirme que você avisou os membros deste espaço de trabalho antes de mostrar a atividade dos agentes deles por nome.",
+    "agent_activity_by_name_missing": "Diga se os membros são mostrados por nome: ativado ou desativado.",
     "agent_policy_changed": "Alguém alterou a política de agentes desde que você a abriu: revise a política atual e tente de novo.",
     "adoption_settings_changed": "Alguém alterou as configurações de adoção desde que você as abriu: revise os valores atuais e tente de novo.",
     "adoption_range": "Escolha dias com o primeiro não depois do último, cobrindo no máximo {max} dias e nenhum anterior aos últimos {retention}.",
