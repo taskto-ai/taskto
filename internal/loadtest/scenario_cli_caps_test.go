@@ -235,20 +235,21 @@ func TestAFailedTurnKeepsItsClosedReasonAndNotItsText(t *testing.T) {
 
 func TestEveryTurnFailureTextHasItsClosedCode(t *testing.T) {
 	for text, code := range map[string]string{
-		"the CLI worker refused the turn: database is locked (5) (SQLITE_BUSY)":                      "database_busy",
-		"the CLI worker refused the turn: recording: database is locked":                             "database_busy",
-		"the CLI worker refused the turn: SQLITE_BUSY":                                               "database_busy",
-		"the CLI worker refused the turn: the account was moved or disconnected":                     "worker_refused",
-		"the server is unreachable right now: try again shortly":                                     "server_unreachable",
-		"the CLI turn ended without an answer":                                                       "no_answer",
-		"internal error":                                                                             "internal",
-		"the account has reached its usage limit":                                                    "usage_limit",
-		"Claude Code needs you to sign in again":                                                     "login_required",
-		"Claude Code wasn't signed in again within a day: sign in, then send your message again":     "login_required",
-		"the CLI worker is not available in this conversation yet: it will be from the next message": "tools_not_ready",
-		"the Claude Code turn failed":                                                                "cli_failed",
-		"something nobody wrote down":                                                                "other",
-		"":                                                                                           "other",
+		"the CLI worker refused the turn: database is locked (5) (SQLITE_BUSY)":                           "database_busy",
+		"the CLI worker refused the turn: recording: database is locked":                                  "database_busy",
+		"the CLI worker refused the turn: database is busy: the write waited its whole time for its turn": "database_busy",
+		"the CLI worker refused the turn: SQLITE_BUSY":                                                    "database_busy",
+		"the CLI worker refused the turn: the account was moved or disconnected":                          "worker_refused",
+		"the server is unreachable right now: try again shortly":                                          "server_unreachable",
+		"the CLI turn ended without an answer":                                                            "no_answer",
+		"internal error":                                                                                  "internal",
+		"the account has reached its usage limit":                                                         "usage_limit",
+		"Claude Code needs you to sign in again":                                                          "login_required",
+		"Claude Code wasn't signed in again within a day: sign in, then send your message again":          "login_required",
+		"the CLI worker is not available in this conversation yet: it will be from the next message":      "tools_not_ready",
+		"the Claude Code turn failed":                                                                     "cli_failed",
+		"something nobody wrote down":                                                                     "other",
+		"":                                                                                                "other",
 	} {
 		if got := turnFailureCode(text); got != code {
 			t.Errorf("%q: %s, want %s", text, got, code)

@@ -17,7 +17,7 @@ func (s *Store) Warm(ctx context.Context, sp access.Space) (done bool, err error
 	if _, _, _, _, kept := s.Kept(sp); kept {
 		return true, nil
 	}
-	if err := s.rowExists(sp); err != nil {
+	if err := s.rowExists(ctx, sp); err != nil {
 		return true, ignoreRemoved(err)
 	}
 	if err := ctx.Err(); err != nil {
@@ -37,7 +37,7 @@ func (s *Store) Warm(ctx context.Context, sp access.Space) (done bool, err error
 	if err := ctx.Err(); err != nil {
 		return true, err
 	}
-	if err := s.rowExists(sp); err != nil {
+	if err := s.rowExists(ctx, sp); err != nil {
 		return true, ignoreRemoved(err)
 	}
 	if err := ctx.Err(); err != nil {

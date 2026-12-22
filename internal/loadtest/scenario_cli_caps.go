@@ -41,6 +41,7 @@ const (
 var turnFailures = []struct{ text, code string }{
 	{"SQLITE_BUSY", "database_busy"},
 	{"database is locked", "database_busy"},
+	{"database is busy", "database_busy"},
 	{"the CLI worker refused the turn", "worker_refused"},
 	{"the server is unreachable", "server_unreachable"},
 	{"ended without an answer", "no_answer"},

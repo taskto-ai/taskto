@@ -32,7 +32,7 @@ func (s *Store) stream(ctx context.Context, sp access.Space, name, at string, li
 	}
 	var entry Entry
 	var rc io.ReadCloser
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		c, err := r.revision(ctx, at)
 		if err != nil {
 			return err

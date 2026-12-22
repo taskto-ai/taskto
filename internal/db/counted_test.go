@@ -46,6 +46,20 @@ func beginApart(t *testing.T, sqlDB *sql.DB) *sql.Tx {
 	return tx
 }
 
+func beginInAnotherProcess(t *testing.T, sqlDB *sql.DB) *sql.Tx {
+	t.Helper()
+	var path string
+	if err := sqlDB.QueryRow(`SELECT file FROM pragma_database_list WHERE name = 'main'`).Scan(&path); err != nil {
+		t.Fatal(err)
+	}
+	other, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = other.Close() })
+	return beginApart(t, other)
+}
+
 func TestABusyReturnIsCountedOncePerRefusal(t *testing.T) {
 	var busy atomic.Int64
 	sqlDB := openShortBusy(t, func() { busy.Add(1) })
@@ -97,7 +111,7 @@ func busyCode(t *testing.T, err error) int {
 func TestTheSQLiteErrorStillMatchesWithItsBusyCodeThroughACountedDB(t *testing.T) {
 	var busy atomic.Int64
 	sqlDB := openShortBusy(t, func() { busy.Add(1) })
-	holder := beginApart(t, sqlDB)
+	holder := beginInAnotherProcess(t, sqlDB)
 	defer func() { _ = holder.Rollback() }()
 	_, beginErr := sqlDB.BeginTx(context.Background(), nil)
 	if got := busyCode(t, beginErr); got != sqliteBusy {
@@ -135,7 +149,7 @@ func TestAPreparedStatementsBusyReturnIsCounted(t *testing.T) {
 	if busy.Load() != 0 {
 		t.Fatalf("counted %d before any refusal", busy.Load())
 	}
-	holder := beginApart(t, sqlDB)
+	holder := beginInAnotherProcess(t, sqlDB)
 	defer func() { _ = holder.Rollback() }()
 	_, execErr := insert.Exec("x")
 	if got := busyCode(t, execErr); got != sqliteBusy {

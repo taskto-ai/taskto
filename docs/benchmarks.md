@@ -50,6 +50,7 @@ never reads a data directory, and the results hold counts and durations, never c
 | Benchmark | What it measures | Reported |
 |---|---|---|
 | `internal/db` `BenchmarkWriteContention` | 1, 8, 32 and 128 goroutines running small immediate transactions (one insert) on a migrated database, 512 transactions per round | `ops/s`, `p50-ms` and `p99-ms` of one transaction from `BEGIN` to commit, `busy/round`: transactions per round that failed with `SQLITE_BUSY` or `SQLITE_LOCKED` after the 5 s timeout, the total over all rounds divided by the number of rounds |
+| `internal/db` `BenchmarkOrdinaryWriteContention` | the same with an ordinary write: three small inserts into a table with one foreign key and one index. Most of the time of the benchmark above goes into compiling its insert into `users`, which few writes have, so read this one for the wait | the same |
 | `internal/db` `BenchmarkWALWithLongReader` | 4 writers, 500 transactions each, with and without a read transaction held open from before the writes | `wal-KiB` and `wal-frames` when the writes end, `checkpointed-frames` of a passive checkpoint then, `wal-KiB-after` the reader ended and a truncating checkpoint ran, `ops/s` |
 | `internal/db` `BenchmarkOpenAndMigrate` | `db.Open` and `db.Migrate`: `fresh` applies every migration to an empty file; `rows=N` opens a migrated file whose `users` table holds N rows | ns/op is the time to open, `db-MiB` the file's size |
 | `internal/schedule` `BenchmarkClaim` | 2000 due jobs drained by 1 and 4 workers on one database: `claim` is the lease-fenced claim alone, `run` the whole turn of a job (claim, a handler that returns, the settle) | `jobs/s` |
@@ -82,16 +83,20 @@ TASKTO_BENCH_LARGE=1 make bench BENCH_PACKAGES=./internal/search BENCH_ARGS='-ru
 - `ns/op` of the contention benchmark is the time of a whole round, not of one transaction;
   read `ops/s` and the percentiles. `p99-ms` against `p50-ms` is the queue in front of the
   database's one writer: with one writer they are close, and they part as writers are added.
-- A non-zero `busy/round` means writers waited longer than `busy_timeout` and the caller saw
-  an error. It counts `SQLITE_LOCKED` as well as `SQLITE_BUSY`, and it is the average over the
-  rounds, not a total of the run. It is what a pool bound or a retry policy has to remove.
+- A non-zero `busy/round` means writers waited longer than `busy_timeout`, in the line for their turn
+  or at SQLite's lock, and the caller saw an error. It counts `SQLITE_LOCKED` as well as
+  `SQLITE_BUSY`, and it is the average over the rounds, not a total of the run. The line is first
+  come, first served ([architecture.md](architecture.md#how-writes-wait)), so it means that the work
+  in front of a write takes longer than `busy_timeout`; shorter write transactions remove it, a
+  limit on the pool doesn't.
 - The contention benchmark sets its own pool to as many connections as writers (idle and open
   limits both) and opens them all before the timer starts. `database/sql` keeps only two idle
   connections by default, so with 32 or 128 writers it would close and reopen connections
   inside the timed work and the latencies would include opening a connection; with the pool
   warmed they measure the wait for the database's one writer lock. This is the benchmark's
-  setting, not the server's: the server's pool has no limit and keeps 16 idle connections,
-  because opening one reads the whole schema again.
+  setting, not the server's: the server's pool keeps 16 idle connections, because opening one reads
+  the whole schema again, and has no limit, because waiting writers would then hold every connection
+  and block the reads.
 - `wal-KiB` with a reader held is the cost of one long read: the log can't be reset while a
   reader needs an older snapshot, so it grows with the writes and shrinks only after the
   reader ends (`wal-KiB-after` is 0 after a truncating checkpoint).

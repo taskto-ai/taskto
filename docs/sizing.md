@@ -221,7 +221,7 @@ refuses a burst.
 ## When the database is busy
 
 SQLite has one writer at a time. A write that can't take the write lock within the five second wait
-(`_busy_timeout=5000`, unchanged) used to fail with a generic `500 internal`. It now answers
+(`_busy_timeout=5000`) used to fail with a generic `500 internal`. It now answers
 `503 busy_retry` with `Retry-After: 2`, and the web app says the server is busy and to try again. The
 failed request changed nothing: a transaction that had begun is rolled back, and only the wait for the
 lock ends in this answer. A request whose own context ended (a closed browser tab) is answered as before,
@@ -237,8 +237,35 @@ of turn starts can still make sends answer `busy_retry` or `agent_not_ready`
 `sqlite.busy_returns` in the Capacity view's load report counts busy returns, those behind
 the `busy_retry` answers included; some aren't counted, so it is a lower bound ([api.md](api.md#get-apiworkspacesworkspacecapacityload)).
 
-A bound on the database's connection pool and a shorter wait budget are not set yet: both wait for the
-measured runs of the load tool ([load-testing.md](load-testing.md)) and are not part of this answer.
+The server's own writes wait in a line, first come, first served, and the five seconds count from the moment
+a write joins it ([architecture.md](architecture.md#how-writes-wait)). Reads don't wait in it.
+What the line changes, for transactions of three small inserts with four readers beside them, as medians of
+three runs of four seconds (the slowest write as the range of the three), with no busy refusal in any run:
+
+| Writers | CPUs | 99th percentile before / with the line | Slowest write before / with the line | Transactions a second before / with the line |
+|---|---|---|---|---|
+| 1 | 16 | 0.13 / 0.13 ms | 8–23 / 8–23 ms | 12,543 / 12,363 |
+| 8 | 16 | 18 / 5 ms | 629–829 / 78–80 ms | 7,474 / 9,369 |
+| 32 | 16 | 104 / 8 ms | 1,430–1,630 / 246–251 ms | 7,300 / 8,885 |
+| 128 | 16 | 629 / 27 ms | 2,721–2,907 / 920–944 ms | 6,586 / 7,101 |
+| 1 | 2 | 0.17 / 0.17 ms | 8–10 / 6–7 ms | 10,325 / 10,152 |
+| 8 | 2 | 33 / 6 ms | 431–1,031 / 85–98 ms | 5,422 / 7,970 |
+| 32 | 2 | 130 / 9 ms | 1,432–1,534 / 256–273 ms | 5,785 / 7,576 |
+| 128 | 2 | 1,035 / 111 ms | 3,080–4,204 / 948–964 ms | 4,489 / 6,007 |
+
+The wait is shared instead of falling on a few, so the median write is slower with the line: 3 ms against
+0.09 ms with 32 writers and 13 ms against 0.09 ms with 128, on 16 CPUs. The slowest write of a run includes the
+opening of its connections. A maintainer ran it on 2026-12-22 on a laptop (AMD Ryzen 9 5900HS, NVMe disk,
+btrfs, Go 1.27.5; the 2 CPU rows with the process held to two of its 16 threads). It compares two builds on one
+machine and is no size for a server; `BenchmarkOrdinaryWriteContention` ([benchmarks.md](benchmarks.md))
+runs the same write.
+
+The database's connection pool has no limit, on purpose: every waiting writer holds a connection, so with a
+limit enough of them would hold all of it, and reads and `/healthz` would wait behind them. The number of
+writers waiting is bounded by the five seconds instead.
+
+The runs under [Tested profiles](#tested-profiles) were made before writes waited in a line, so their write
+latencies and busy refusals are those of SQLite's own wait.
 
 ## Recovery: how much can be lost, and how long a restore takes
 

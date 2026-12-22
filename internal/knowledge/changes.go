@@ -37,9 +37,9 @@ func (s *Store) changed(sp access.Space) {
 	}
 }
 
-func (s *Store) Head(_ context.Context, sp access.Space) (string, error) {
+func (s *Store) Head(ctx context.Context, sp access.Space) (string, error) {
 	var head string
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		c, err := r.head()
 		if c != nil {
 			head = c.Hash.String()
@@ -54,7 +54,7 @@ func (s *Store) Head(_ context.Context, sp access.Space) (string, error) {
 
 func (s *Store) Changes(ctx context.Context, sp access.Space, since string) (Diff, error) {
 	var d Diff
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		head, err := r.head()
 		if err != nil || head == nil {
 			d.Full = true

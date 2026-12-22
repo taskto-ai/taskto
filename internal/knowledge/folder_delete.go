@@ -64,7 +64,7 @@ func (s *Store) PreviewFolderDeletion(ctx context.Context, sp access.Space, name
 		return FolderDeletionPreview{}, err
 	}
 	var preview FolderDeletionPreview
-	err := s.read(sp, func(r *repo) error {
+	err := s.read(ctx, sp, func(r *repo) error {
 		r.hide(ctx)
 		var err error
 		preview, _, err = folderContents(ctx, r, sp, name)
@@ -84,7 +84,7 @@ func (s *Store) DeleteFolder(ctx context.Context, sp access.Space, name, version
 		return Result{}, err
 	}
 	var result Result
-	err := s.write(sp, -1, false, func(r *repo) error {
+	err := s.write(ctx, sp, -1, false, func(r *repo) error {
 		r.hide(ctx)
 		preview, edits, err := folderContents(ctx, r, sp, name)
 		if err != nil {

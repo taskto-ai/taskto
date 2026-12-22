@@ -2477,8 +2477,9 @@ Outside Docker, add `-data-dir` (or `-config`) as for `taskto backup`.
 
 ## Slow database writes
 
-SQLite lets one write transaction run at a time. Every other write waits for it, up to 5
-seconds (`busy_timeout`), and a write that waits longer fails with `database is locked
+SQLite lets one write transaction run at a time. Every other write waits in line for it, up to 5
+seconds (`busy_timeout`), and a write that waits longer fails with `database is busy: the write waited
+its whole time for its turn`, or, when another process holds the lock, `database is locked
 (SQLITE_BUSY)`. A write transaction that holds the lock for a second or more is therefore worth
 knowing about, so the server logs one line at warn level for each, through its normal log:
 
@@ -2490,8 +2491,8 @@ WARN slow write transaction held=1.342s caller="internal/clifiles.(*Service).inT
 is where in the server's code it began (up to three frames, function and file:line). The line
 holds nothing else: no SQL, no values, no names or IDs. A read-only transaction is never
 logged, and nothing is logged for a transaction shorter than a second, so a healthy server
-writes none. If you see these lines together with `database is locked` errors, the `caller`
-names the code that held the lock; report it with the line.
+writes none. If you see these lines together with `database is busy` or `database is locked`
+errors, the `caller` names the code that held the lock; report it with the line.
 
 ## Stopping the server
 

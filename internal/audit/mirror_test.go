@@ -231,31 +231,26 @@ func TestMirrorSkipsATransactionThatRollsBack(t *testing.T) {
 func TestMirrorWritesAnEventRolledBackToASavepointOnceAndOnlyTheKeptOne(t *testing.T) {
 	m := startMirrored(t)
 	ctx := context.Background()
-	conn, err := m.db.Conn(ctx)
+	tx, err := m.db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
-	for _, stmt := range []string{`BEGIN IMMEDIATE`, `SAVEPOINT inner`} {
-		if _, err := conn.ExecContext(ctx, stmt); err != nil {
-			t.Fatal(err)
-		}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SAVEPOINT inner`); err != nil {
+		t.Fatal(err)
 	}
-	if err := audit.Record(m.ctx(), conn, m.event(1)); err != nil {
+	if err := audit.Record(m.ctx(), tx, m.event(1)); err != nil {
 		t.Fatal(err)
 	}
 	settle()
-	if _, err := conn.ExecContext(ctx, `ROLLBACK TO inner`); err != nil {
+	if _, err := tx.ExecContext(ctx, `ROLLBACK TO inner`); err != nil {
 		t.Fatal(err)
 	}
-	if err := audit.Record(m.ctx(), conn, m.event(2)); err != nil {
+	if err := audit.Record(m.ctx(), tx, m.event(2)); err != nil {
 		t.Fatal(err)
 	}
 	settle()
-	if _, err := conn.ExecContext(ctx, `COMMIT`); err != nil {
-		t.Fatal(err)
-	}
-	if err := conn.Close(); err != nil {
+	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	audit.Log(m.ctx(), m.db, m.event(3))

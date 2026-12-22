@@ -231,17 +231,17 @@ type staged struct {
 	ptr  pointer
 }
 
-func (s *Store) stage(sp access.Space, name string, src io.Reader, limit int64) (*staged, error) {
-	return s.stageIn(sp, nil, name, src, limit)
+func (s *Store) stage(ctx context.Context, sp access.Space, name string, src io.Reader, limit int64) (*staged, error) {
+	return s.stageIn(ctx, sp, nil, name, src, limit)
 }
 
-func (s *Store) stageIn(sp access.Space, shared *os.Root, name string, src io.Reader, limit int64) (*staged, error) {
+func (s *Store) stageIn(ctx context.Context, sp access.Space, shared *os.Root, name string, src io.Reader, limit int64) (*staged, error) {
 	if shared == nil {
-		if err := s.ensureRepo(sp); err != nil {
+		if err := s.ensureRepo(ctx, sp); err != nil {
 			return nil, err
 		}
 	}
-	sg, f, err := s.openStaged(sp, shared)
+	sg, f, err := s.openStaged(ctx, sp, shared)
 	if err != nil {
 		return nil, err
 	}
@@ -261,10 +261,10 @@ func (s *Store) stageIn(sp access.Space, shared *os.Root, name string, src io.Re
 	return sg, nil
 }
 
-func (s *Store) openStaged(sp access.Space, shared *os.Root) (*staged, *os.File, error) {
+func (s *Store) openStaged(ctx context.Context, sp access.Space, shared *os.Root) (*staged, *os.File, error) {
 	st := s.lockSpace(sp, false, true)
 	defer st.mu.RUnlock()
-	if err := s.admit(st, sp); err != nil {
+	if err := s.admit(ctx, st, sp); err != nil {
 		return nil, nil, err
 	}
 	sg := &staged{root: shared, tmp: path.Join(tmpDir, "upload-"+randomSuffix())}
@@ -308,10 +308,10 @@ func (r *repo) adopt(sg *staged) error {
 	return r.root.Rename(sg.tmp, dst)
 }
 
-func (s *Store) ensureRepo(sp access.Space) error {
+func (s *Store) ensureRepo(ctx context.Context, sp access.Space) error {
 	st := s.lockSpace(sp, true, false)
 	defer st.mu.Unlock()
-	if err := s.admit(st, sp); err != nil {
+	if err := s.admit(ctx, st, sp); err != nil {
 		return err
 	}
 	r, err := openRepo(s.dataDir, sp, st, true)

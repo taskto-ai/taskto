@@ -67,7 +67,7 @@ func (s *Store) DeletedDocuments(ctx context.Context, sp access.Space, cursor st
 		return DeletedDocumentList{}, err
 	}
 	out := DeletedDocumentList{Documents: []DeletedDocument{}}
-	err = s.read(sp, func(r *repo) error {
+	err = s.read(ctx, sp, func(r *repo) error {
 		r.hide(ctx)
 		head, err := r.head()
 		if err != nil {

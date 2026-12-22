@@ -137,7 +137,7 @@ func TestWarmCountsNothingForASpaceThatWentAwayWhileItCounted(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			restarted := New(dir, Options{LargeFileSize: 150})
 			counted := false
-			restarted.SetSpaceCheck(func(s access.Space) (bool, error) {
+			restarted.SetSpaceCheck(func(_ context.Context, s access.Space) (bool, error) {
 				if counted {
 					return existsAfter(s), nil
 				}
@@ -160,9 +160,9 @@ func TestWarmCountsNothingForASpaceThatIsGoneOrReplaced(t *testing.T) {
 	sp.Generation = 7
 	writtenSpace(t, dir, sp)
 
-	cases := map[string]func(access.Space) (bool, error){
-		"the row is gone":           func(access.Space) (bool, error) { return false, nil },
-		"another generation has it": func(s access.Space) (bool, error) { return s.Generation != 7, nil },
+	cases := map[string]func(context.Context, access.Space) (bool, error){
+		"the row is gone":           func(context.Context, access.Space) (bool, error) { return false, nil },
+		"another generation has it": func(_ context.Context, s access.Space) (bool, error) { return s.Generation != 7, nil },
 	}
 	for name, exists := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -220,7 +220,7 @@ func TestWarmCountsTheSpaceThatReplacedARemovedOne(t *testing.T) {
 	other := New(dir, Options{LargeFileSize: 150})
 	must[Result](t)(other.Put(ctx, replacement, "n.md", []byte("new"), "", alice, ""))
 
-	s.SetSpaceCheck(func(sp access.Space) (bool, error) { return sp.Generation == 4, nil })
+	s.SetSpaceCheck(func(_ context.Context, sp access.Space) (bool, error) { return sp.Generation == 4, nil })
 	if done, err := s.Warm(ctx, replacement); !done || err != nil {
 		t.Fatalf("Warm = %v, %v", done, err)
 	}
@@ -311,7 +311,7 @@ func TestWarmDoesNotStartCountingAfterTheContextEndedDuringAdmission(t *testing.
 	restarted := New(dir, Options{LargeFileSize: 150})
 	warming, cancel := context.WithCancel(ctx)
 	defer cancel()
-	restarted.SetSpaceCheck(func(access.Space) (bool, error) {
+	restarted.SetSpaceCheck(func(_ context.Context, _ access.Space) (bool, error) {
 		cancel()
 		return true, nil
 	})
@@ -333,7 +333,7 @@ func TestWarmDoesNotPublishAfterTheContextEndedWhileItWasCounted(t *testing.T) {
 	warming, cancel := context.WithCancel(ctx)
 	defer cancel()
 	asked := 0
-	restarted.SetSpaceCheck(func(access.Space) (bool, error) {
+	restarted.SetSpaceCheck(func(_ context.Context, _ access.Space) (bool, error) {
 		asked++
 		if asked == 2 {
 			cancel()
@@ -566,7 +566,7 @@ func TestWarmDoesNotWalkASpaceAWriterCountedBeforeItBegan(t *testing.T) {
 	var armed atomic.Bool
 	armed.Store(true)
 	var before uint64
-	s.SetSpaceCheck(func(access.Space) (bool, error) {
+	s.SetSpaceCheck(func(_ context.Context, _ access.Space) (bool, error) {
 		if armed.CompareAndSwap(true, false) {
 			must[Result](t)(s.Put(ctx, sp, "first.md", []byte("first"), "", alice, ""))
 			_, before, _ = s.state(sp.ID).published()
@@ -592,7 +592,7 @@ func TestAStalledRowCheckOfTheWarmUpDoesNotBlockAWriteToTheSpace(t *testing.T) {
 			s := New(dir, Options{LargeFileSize: 150})
 			var checks atomic.Int32
 			inCheck, release := make(chan struct{}), make(chan struct{})
-			s.SetSpaceCheck(func(access.Space) (bool, error) {
+			s.SetSpaceCheck(func(_ context.Context, _ access.Space) (bool, error) {
 				if checks.Add(1) == stalledAt {
 					close(inCheck)
 					<-release
