@@ -195,8 +195,8 @@ func TestPurgeCountsOnlyTheHeldSpacesItRewroteInEachWorkspace(t *testing.T) {
 	if home["documents_anonymized"] != float64(5) {
 		t.Errorf("documents_anonymized = %v, want 5", home["documents_anonymized"])
 	}
-	if got := w.purgedIn(left)["held_spaces_rewritten"]; got != float64(1) {
-		t.Errorf("held_spaces_rewritten in the workspace the person had left = %v, want 1", got)
+	if got := w.purgedIn(left); len(got) != 1 || got["held_spaces_rewritten"] != float64(1) {
+		t.Errorf("the event in the workspace the person had left = %v, want only held_spaces_rewritten = 1", got)
 	}
 	if n := w.count(`SELECT count(*) FROM audit_events WHERE action = 'account_purged' AND workspace_id = ?`, quiet); n != 0 {
 		t.Errorf("a workspace with no history of the person's got %d account_purged events", n)
@@ -259,16 +259,62 @@ func TestAHeldRewriteInAWorkspaceDeletedSinceDoesNotStopThePurge(t *testing.T) {
 	if err := w.svc.Purge(ctx, w.leaver); err == nil {
 		t.Fatal("the stopped rewrite was passed over")
 	}
-	if n := w.count(`SELECT count(*) FROM purge_anonymized WHERE user_id = ? AND held_workspace_id = ?`, w.leaver, gone); n != 1 {
+	if n := w.count(`SELECT count(*) FROM purge_held_rewrites WHERE user_id = ? AND workspace_id = ?`, w.leaver, gone); n != 1 {
 		t.Fatalf("fixture: %d held rewrites noted in the workspace, want 1", n)
 	}
 	w.release(holds, gone, hold)
 	exec(t, w.db, `DELETE FROM workspaces WHERE id = ?`, gone)
+	exec(t, w.db, `UPDATE workspaces SET created_at = '2020-01-01T00:00:00.000Z' WHERE id = ?`, w.ws)
+	replacement := exec(t, w.db, `INSERT INTO workspaces (name, created_at) VALUES ('Replacement', '2030-01-01T00:00:00.000Z')`)
+	if replacement != gone {
+		t.Fatalf("fixture: the new workspace got id %d, not the deleted one's %d", replacement, gone)
+	}
 	kb.stop = false
 	if err := w.svc.Purge(ctx, w.leaver); err != nil {
 		t.Fatalf("a held rewrite in a workspace deleted since stopped the purge: %v", err)
 	}
 	if got := w.purgedIn(w.ws)["held_spaces_rewritten"]; got != float64(0) {
 		t.Fatalf("held_spaces_rewritten = %v, want 0", got)
+	}
+	if n := w.count(`SELECT count(*) FROM audit_events WHERE action = 'account_purged' AND workspace_id = ?`, replacement); n != 0 {
+		t.Fatal("a workspace that reused a deleted one's id got its held rewrite")
+	}
+}
+
+func TestAHeldRewriteIsCountedAfterItsSpaceIsPurgedBeforeTheRetry(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	holds := w.holds()
+	hold := w.holdSpace(holds, w.ws, w.team.ID)
+	kb := &stopsAfterKB{Knowledge: w.kb, stop: true}
+	w.svc.o.Knowledge = kb
+	w.deleteAccount()
+
+	if err := w.svc.Purge(ctx, w.leaver); err == nil {
+		t.Fatal("the stopped rewrite was passed over")
+	}
+	w.release(holds, w.ws, hold)
+	exec(t, w.db, `DELETE FROM purge_anonymized WHERE space_id = ?`, w.team.ID)
+	exec(t, w.db, `DELETE FROM spaces WHERE id = ?`, w.team.ID)
+	kb.stop = false
+	if err := w.svc.Purge(ctx, w.leaver); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.purgedIn(w.ws)["held_spaces_rewritten"]; got != float64(1) {
+		t.Fatalf("held_spaces_rewritten = %v, want 1: the space's purge took the purge's record of its held rewrite", got)
+	}
+}
+
+func TestAPurgeWhoseRewritesPredateTheCountLeavesItOut(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	w.holds()
+	w.deleteAccount()
+	exec(t, w.db, `UPDATE account_deletions SET held_rewrites_unknown = 1 WHERE user_id = ?`, w.leaver)
+	if err := w.svc.Purge(ctx, w.leaver); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := w.purgedIn(w.ws)["held_spaces_rewritten"]; ok {
+		t.Fatalf("held_spaces_rewritten = %v, want it left out as not measured", got)
 	}
 }

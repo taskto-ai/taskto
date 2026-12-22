@@ -1709,8 +1709,9 @@ until none is.
 conversations go, and their name and address are replaced in a held shared space's history, in
 comments' mentions and in the audit log, as anywhere else. The rewrite changes a held space's commit
 ids (the files' versions stay), so `account_purged` counts the held spaces it rewrote,
-`held_spaces_rewritten`, in each workspace that has one, a workspace the person had left included
-([data retention](data-retention.md#what-a-legal-hold-and-a-retention-window-reach)).
+`held_spaces_rewritten`, in each workspace that has one. A workspace the person had left gets the
+event with that count as its only detail; a purge that had rewritten history before the server
+counted it leaves the count out ([data retention](data-retention.md#what-a-legal-hold-and-a-retention-window-reach)).
 
 A purge job is only a reminder to look: what decides when an account is purged is the request in
 force, read when the purge starts, and a job that runs before that request's deadline (left over from

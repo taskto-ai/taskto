@@ -93,6 +93,7 @@ var removedByCode = map[string]string{
 
 var keptOnPurpose = map[string]string{
 	"workspace_deletions": "the ledger of the deletion itself",
+	"purge_held_rewrites": "an account purge's own record of a held space it rewrote, by the workspace's creation time, kept until that purge ends",
 }
 
 func TestEveryTableKeyedByTheWorkspaceIsRemovedByTheCascadeOrByTheCodeOrKeptOnPurpose(t *testing.T) {
