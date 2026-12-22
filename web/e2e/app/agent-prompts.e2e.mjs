@@ -258,3 +258,32 @@ scenario(
   },
   { touch: true, contextOptions: { isMobile: true } },
 )
+
+for (const [width, height] of [
+  [320, 568],
+  [844, 390],
+]) {
+  scenario(
+    `at ${width}x${height} the members' notice scrolls with the thread, with Got it in view and gone once chosen`,
+    async (s) => {
+      const { page } = s
+      await open(s, { width, height }, { view: { entries: [user], docs: {} } })
+      const confirm = page.getByRole('button', { name: 'Got it' })
+      await page.waitForFunction(() => {
+        const button = [...document.querySelectorAll('.ui-chat-told button')].find((el) => !el.disabled)
+        const thread = button?.closest('.ui-chat-transcript').getBoundingClientRect()
+        const box = button?.getBoundingClientRect()
+        return box && box.top >= thread.top && box.bottom <= thread.bottom
+      })
+      const box = await inView(page, confirm)
+      assert.ok(box.height >= TOUCH_TARGET - 0.5, `Got it is ${box.height}px high`)
+      await confirm.tap()
+      await confirm.waitFor({ state: 'detached' })
+      await page.reload()
+      await page.locator('.ui-chat-msg').first().waitFor()
+      await page.waitForLoadState('networkidle')
+      assert.equal(await confirm.count(), 0)
+    },
+    { viewport: { width, height }, touch: true },
+  )
+}

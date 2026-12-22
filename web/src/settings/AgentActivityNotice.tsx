@@ -78,25 +78,21 @@ export function useFirstUseNotice(workspace: number, enabled = true): ReactNode 
       setConfirmed({ workspace, version: saved.version })
     })
   return (
-    <Notice
-      title={t('settings.agentActivity.notice.title')}
-      action={
-        <Button size="sm" disabled={!now} loading={saving.busy} onClick={() => now && confirm(now.version)}>
-          {t('settings.agentActivity.notice.confirm')}
-        </Button>
-      }
-    >
+    <Notice title={t('settings.agentActivity.notice.title')}>
       <div className="agent-activity-notice">
         <p>{t('settings.agentActivity.notice.short')}</p>
         <NoticeFacts notice={now} />
-        <p>
+        <div className="agent-activity-notice-end">
+          <Button size="sm" disabled={!now} loading={saving.busy} onClick={() => now && confirm(now.version)}>
+            {t('settings.agentActivity.notice.confirm')}
+          </Button>
           <Link
             className="agent-activity-notice-link"
             href={routePath({ workspace, section: 'settings', item: 'agent-activity' })}
           >
             {t('settings.agentActivity.notice.own')}
           </Link>
-        </p>
+        </div>
       </div>
       <Alert error={saving.error} code={saving.code} />
     </Notice>
