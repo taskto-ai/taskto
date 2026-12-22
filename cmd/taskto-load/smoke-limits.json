@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "provisional": true,
+  "provisional": false,
   "required_scenarios": ["documents_mix", "chat", "search_ladder"],
   "require_streams": true,
   "required_restarts": ["term", "kill"],
@@ -16,8 +16,8 @@
   },
   "recovery": {
     "min_data_bytes": 209715200,
-    "max_backup_ms": 600000,
-    "max_restore_ms": 300000,
-    "max_healthy_ms": 900000
+    "max_backup_ms": 25000,
+    "max_restore_ms": 3000,
+    "max_healthy_ms": 25000
   }
 }
