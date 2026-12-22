@@ -354,6 +354,24 @@ export function ConversationView({
           modelName={modelLabel(providers.data, model)}
         />
         <div className="ui-chat-notices">
+          {help && !archived && !readOnly && (
+            <HelpCard
+              help={help}
+              conversation={base}
+              canTakeOver={Boolean(browser.data?.enabled)}
+              where={where}
+              takenOver={takeOver}
+              onTakeOver={() => {
+                setBrowserOpen(true)
+                setTakeOver(true)
+                browser.reload()
+              }}
+              onAnswered={() => {
+                setTakeOver(false)
+                onChanged()
+              }}
+            />
+          )}
           {people.length > 1 && meta.data?.id === id && (
             <div className="ui-chat-presence">
               <span>{t('conversations.share.owner', { name: meta.data.owner.name })}</span>
@@ -413,24 +431,6 @@ export function ConversationView({
           )}
           {reconnect && !readOnly && !asking && (
             <ReconnectBanner workspace={workspace} account={reconnect} onConnected={cli.reload} />
-          )}
-          {help && !archived && !readOnly && (
-            <HelpCard
-              help={help}
-              conversation={base}
-              canTakeOver={Boolean(browser.data?.enabled)}
-              where={where}
-              takenOver={takeOver}
-              onTakeOver={() => {
-                setBrowserOpen(true)
-                setTakeOver(true)
-                browser.reload()
-              }}
-              onAnswered={() => {
-                setTakeOver(false)
-                onChanged()
-              }}
-            />
           )}
           {browserOpen && !readOnly && (
             <BrowserPanel

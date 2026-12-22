@@ -249,6 +249,7 @@ export function ChildStrip({
   if (!active && !permissions.length) return null
   return (
     <div className="ui-chat-ask">
+      {permissions}
       {active && (
         <div className="ui-chat-child-heading">
           <strong>
@@ -265,7 +266,6 @@ export function ChildStrip({
       {waiting.map((job) => (
         <Question key={`${job.id}-${job.round}`} job={job} base={base} workspace={workspace} reload={reload} />
       ))}
-      {permissions}
     </div>
   )
 }

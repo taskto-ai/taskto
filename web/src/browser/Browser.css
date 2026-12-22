@@ -67,6 +67,14 @@
     gap: var(--space-2);
   }
 
+  .ui-browser-help .ui-notice-text > .ui-browser-actions:not(:has(~ .ui-browser-reply)) {
+    position: sticky;
+    inset-block-end: calc(-1 * var(--ui-chat-notices-end));
+    margin-block: var(--space-1) calc(-1 * var(--space-2));
+    padding-block: var(--space-2);
+    background: linear-gradient(var(--ui-notice-ground), var(--ui-notice-ground)) var(--color-bg);
+  }
+
   .ui-browser-screen {
     block-size: min(45vh, 460px);
     border-radius: var(--radius-md);
