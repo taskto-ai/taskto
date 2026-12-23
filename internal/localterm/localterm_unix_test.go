@@ -642,6 +642,7 @@ func TestAPageHearsThatTheServerStoppedBeforeCloseReturns(t *testing.T) {
 	page.shows("at-42")
 	w.svc.Close()
 	w.srv.CloseClientConnections()
+	http.DefaultClient.CloseIdleConnections()
 	if e := page.ends(); e.Reason != deskterm.ServerStopped {
 		t.Errorf("%+v", e)
 	}

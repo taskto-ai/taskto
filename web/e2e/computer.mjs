@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 const bin = process.env.TASKTO_WEB_E2E_BIN || fileURLToPath(new URL('../../bin/taskto', import.meta.url))
+const sharedHomeTurn = join(tmpdir(), 'tt-computer-shared-home')
 const unprivileged = ['setpriv', '--no-new-privs', '--inh-caps=-all', '--ambient-caps=-all']
 
 const privateHome = (dir, home) => [
@@ -40,6 +42,18 @@ function runner(home) {
   if (process.env.RUNNER_ENVIRONMENT === 'github-hosted' && works(unprivileged)) return { dir, prefix: unprivileged }
   rmSync(dir, { recursive: true, force: true })
   return { why: 'this system allows no private home folder, and a test never uses the account’s own' }
+}
+
+async function takeSharedHome() {
+  for (const end = Date.now() + 90_000; ; await sleep(200)) {
+    try {
+      mkdirSync(sharedHomeTurn)
+      return
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e
+      assert.ok(Date.now() < end, `another test kept the shared home folder: ${sharedHomeTurn}`)
+    }
+  }
 }
 
 export function startComputer() {
@@ -82,6 +96,7 @@ export function startComputer() {
       writeFileSync(path, script, { flag: 'wx', mode: 0o755 })
       agents.push(path)
     },
+    sharesHome: prefix === unprivileged,
     folder: prefix === unprivileged ? notes : join(home, 'Notes'),
     run,
     logs: () => logs,
@@ -97,7 +112,13 @@ export function startComputer() {
     stop,
     async remove() {
       await stop()
-      if (prefix === unprivileged) run('unpair')
+      if (prefix === unprivileged) {
+        for (const line of run('folder', 'list').split('\n')) {
+          const [id, , , path] = line.split('\t')
+          if (path === notes) run('folder', 'remove', id)
+        }
+        run('unpair')
+      }
       for (const path of agents) rmSync(path, { force: true })
       rmSync(dir, { recursive: true, force: true })
     },
@@ -113,13 +134,18 @@ export async function withComputer(s, flow) {
     s.skip(computer.why)
     return
   }
+  if (computer.sharesHome) await takeSharedHome()
   try {
     await flow(s, computer)
   } catch (e) {
     console.error(`the computer's log:\n${computer.logs()}`)
     throw e
   } finally {
-    await computer.remove()
+    try {
+      await computer.remove()
+    } finally {
+      if (computer.sharesHome) rmdirSync(sharedHomeTurn)
+    }
   }
 }
 
