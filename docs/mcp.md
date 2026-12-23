@@ -172,7 +172,8 @@ is still the live release. `create_app` and
 the app, in the web app ([drafts and releases](api.md#drafts-and-releases)): no tool does either. Read-only tools say so
 (`readOnlyHint`), so a client can call them without asking you each time. Every tool also names its
 class (`read`, `write`, `destructive`, `external`, `browser` or `computer`) in `_meta` as `taskto.ai/class`
-([agent-policy.md](agent-policy.md)); nothing acts on it yet. Results and
+([agent-policy.md](agent-policy.md)): the workspace's agent policy can deny a class, which leaves its tools out of the
+list and refuses a call, or require approval for one, which `/mcp` can't ask for and so refuses. Results and
 refusals are the conversation agent's: a refusal is a tool error (`isError`) saying why
 (`not found`, read-only, a stale version), for the model to act on, ending with its code when it
 has one (`(code: cli_worker_not_ready)`: try again in a moment). Their bounds are the
@@ -302,6 +303,8 @@ the conversation to this assistant: no more messages, stops, renames or waits.
 Opening a batch without ask mode, accepting a batch, renaming and concluding are
 audited as the assistant's actions. Answering a conversation's questions or
 permission prompts, choosing a CLI account and switching CLI are not available.
+[mcp-assistant-tools.md](mcp-assistant-tools.md) is the design for
+these limits: decided, not built. Permission prompts stay with the owner.
 
 While an assistant controls a conversation, the server holds the owner's tools off.
 An owner message while the assistant is busy cannot give that work tools. When the
