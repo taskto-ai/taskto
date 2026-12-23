@@ -291,6 +291,9 @@ agent runtime (Node sidecar) ── Pi Durable: conversations, tasks, documents
   home connection serve their own conversations. The server is the HTTP/2 client over that
   tunnel; a node is less trusted than the CLI worker and gets no secret and no other person's
   data ([paired-computers.md](paired-computers.md)).
+- **Terminal on a person's own computer (design, not built):** a shell for the person, never the agent,
+  on their paired computer or in local mode, and the way forward when a CLI's sign-in fails
+  ([terminal.md](terminal.md)).
 - **Install:** `docker compose up` (Go binary + agent sidecar + optional Ollama); see [install.md](install.md).
 
 ## Previews of uploaded files

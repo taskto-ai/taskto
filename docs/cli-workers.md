@@ -723,6 +723,7 @@ No local, unsafe or paired worker fallback is available. A personal CLI
 account policy is required. This is a temporary offline shell. It cannot log
 in to providers, reach CLI credentials or use an agent's working directory.
 Closing the shell removes its files.
+A terminal on a person's own computer is a separate design, not built ([terminal.md](terminal.md)).
 
 In the desk, use the terminal icon above a pane. Choose **New terminal** or
 resume one of this login's shells. The short name in the panel identifies the
