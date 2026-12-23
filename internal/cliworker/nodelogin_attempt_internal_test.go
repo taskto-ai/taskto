@@ -6,9 +6,12 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"taskto.ai/taskto/internal/cliowner"
 )
 
 var loginStarted = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
@@ -110,5 +113,33 @@ func TestANodePollReplyForAnotherAttemptIsRefused(t *testing.T) {
 	}
 	if _, err := c.NodeLogin(ctx, a, Claude, "2", AttemptOf(loginStarted)); err != nil {
 		t.Errorf("the right attempt: %v", err)
+	}
+}
+
+func TestAReasonThatIsNotOnTheListIsRefused(t *testing.T) {
+	for body, want := range map[string]LoginReason{
+		`{"reason":"cli_refused"}`:                 LoginCLIRefused,
+		`{"reason":""}`:                            "",
+		`{"reason":"the CLI said: secret"}`:        "refused",
+		`{"reason":"cli_refused","message":"raw"}`: "refused",
+	} {
+		c, _ := recordingNode(t, http.StatusOK, body)
+		got, err := c.NodeLoginReason(t.Context(), cliowner.Account{User: 1, Identity: IdentityForTest(1)}, Claude, "", 1)
+		if want == "refused" {
+			if err == nil || got != "" {
+				t.Errorf("%s: %q, %v", body, got, err)
+			}
+			continue
+		}
+		if err != nil || got != want {
+			t.Errorf("%s: %q, %v", body, got, err)
+		}
+	}
+}
+
+func TestAReasonInTheSignInsOwnReplyIsRefused(t *testing.T) {
+	c, _ := recordingNode(t, http.StatusOK, strings.Replace(validLogin, "{", `{"reason":"cli_refused",`, 1))
+	if _, err := c.NodeLogin(t.Context(), nodeAccount(), Claude, "2", AttemptOf(loginStarted)); !errors.Is(err, ErrBadReply) {
+		t.Fatalf("err = %v", err)
 	}
 }

@@ -1242,6 +1242,14 @@ export type TermsCliName = Exclude<CliName, 'opencode'>
 
 export type CliLoginState = 'starting' | 'waiting' | 'connected' | 'failed' | 'expired' | 'cancelled'
 
+export type CliLoginReason =
+  | 'not_started'
+  | 'link_not_recognised'
+  | 'cli_refused'
+  | 'expired'
+  | 'not_signed_in'
+  | 'status_unreadable'
+
 export type CliLogin = {
   cli: CliName
   slot?: string
@@ -1251,6 +1259,7 @@ export type CliLogin = {
   code?: string
   needs_code: boolean
   message?: string
+  reason?: CliLoginReason
   started_at: string
 }
 

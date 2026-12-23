@@ -1,6 +1,6 @@
 # A terminal on a paired computer and in local mode
 
-> **Status: decided, not built.** The owner's choices are at the end
+> **Status: decided. Step 1 of the [plan](#build-steps) is built, the terminal is not.** The owner's choices are at the end
 > ([Decided by the owner](#decided-by-the-owner)). What exists today is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
@@ -138,10 +138,10 @@ points a CLI at taskto's own config folder. This keeps the present answer to the
 
 ## When a sign-in fails
 
-Today a sign-in (`internal/cliworker/login.go`) ends `failed` or `expired`, and Settings offers
-**Try again**. On a computer the message is only "the CLI's sign-in failed", and a link or code the
-server won't show ends the attempt with no reason. If trying again fails the same way, the person is
-stuck. The plan, in order:
+A sign-in (`internal/cliworker/login.go`) can end `failed` or `expired`, and trying again can fail the
+same way. Points 1, 2, 3, 5 and 6 are built, on Linux and macOS
+([Signing in on the computer itself](paired-computers.md#signing-in-on-the-computer-itself)); on
+Windows the command in point 3 is not. Point 4 comes with the terminal. The ways forward, in order:
 
 1. **Say why.** A closed `reason`, translated by the web app: `not_started`, `link_not_recognised`,
    `cli_refused`, `expired`, `not_signed_in` (the CLI finished but its status says no),
@@ -159,9 +159,7 @@ stuck. The plan, in order:
 5. **taskto checks.** After 3 or 4 the server asks the CLI's own status (`GET /status/{user}/{cli}`)
    when the person presses **Check again** or the terminal ends. Only that answer marks the account
    connected, never the exit of the command. A turn that was waiting (`POST /cli/wait`) goes on.
-   Today's check (`handleCheck`, `internal/cliaccounts/http.go`) updates only an account that is
-   already saved, so a first sign-in finished this way needs it to save the account, on the computer
-   the person chose.
+   A first sign-in finished this way is saved by that check, on the computer the person chose.
 6. **Or use another account.** The screen lists the person's other connected accounts and, where the
    workspace allows it, a shared one. The person chooses. Nothing moves by itself unless they turned
    [automatic switching](account-switching.md#automatic-switching) on.
@@ -338,7 +336,7 @@ Each fails when its guard is removed.
 Each is one pull request, in order, with its documentation. Step 1 stands alone. The others
 build on step 2.
 
-1. **Plan B without a terminal.** The closed sign-in reasons, `taskto node login`, the per-account
+1. **Plan B without a terminal (built, the command on Linux and macOS only).** The closed sign-in reasons, `taskto node login`, the per-account
    lock, **Check again** and the other accounts on the failed screen.
    *Accepted when* a sign-in that fails in the web app is finished on the computer and a waiting turn
    goes on.

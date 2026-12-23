@@ -389,6 +389,7 @@ const (
 	CodeCLIAccountRemoving     Code = "cli_account_removing"
 	CodeCLIAccountBusy         Code = "cli_account_busy"
 	CodeCLINoLogin             Code = "cli_no_login"
+	CodeCLILoginInProgress     Code = "cli_login_in_progress"
 	CodeCLILoginCodeInvalid    Code = "cli_login_code_invalid"
 	CodeCLILoginNoCode         Code = "cli_login_no_code"
 	CodeCLILabelInvalid        Code = "cli_label_invalid"

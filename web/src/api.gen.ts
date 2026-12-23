@@ -1350,6 +1350,7 @@ export type CliworkerLoginInfo = {
   needs_code: boolean
   message?: string
   started_at: string
+  reason?: string
 }
 
 export type CliworkerPermissionRequest = {

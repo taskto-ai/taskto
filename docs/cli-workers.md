@@ -1135,6 +1135,10 @@ The UI shows what the command prints.
     pasted), then `connected`, `failed` or `expired`;
   - it is cancelled after 15 minutes or by the user;
   - there is one at a time per user and CLI.
+  A login that ends `failed` or `expired` says why with a word of a closed list
+  ([api.md](api.md#post-apimecli-accountsaccountlogin)); the web app never shows the CLI's words. On a paired computer the person can also
+  finish it there with `taskto node login`
+  ([paired-computers.md](paired-computers.md#signing-in-on-the-computer-itself)).
   The server keeps no copy of the credentials. They stay in the user's home, readable by
   that user's processes only, which is risk 3 of the spike accepted: the login is the
   user's own.

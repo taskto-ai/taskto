@@ -542,6 +542,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_opencode_import_unconfirmed` | 502 | OpenCode's answer to the key's import could not be confirmed. The key was not sent again: check the account, or disconnect it and import again. |
 | `cli_account_forgotten` | 410 | The CLI worker removed this account's files (a purge) and refuses it; after a restore of the server's data it says so until the server has told the worker who is here again, a moment after it starts. |
 | `cli_no_login` | 404 | No sign-in is in progress for this account. |
+| `cli_login_in_progress` | 409 | A sign-in of this account is already running on the computer, started with `taskto node login` or from the web app; nothing was started. |
 | `cli_login_code_invalid` | 400 | A sign-in's code must be 1 to `max` printable characters. |
 | `cli_login_no_code` | 409 | This sign-in doesn't take a code. |
 | `cli_label_invalid` | 400 | A CLI account's name may have up to `max` characters, on one line. |
@@ -10113,6 +10114,21 @@ back with the next route. `state` goes `starting` → `waiting` → `connected`,
 (with a `message`), `expired` (after 15 minutes) or `cancelled`. A login that connects makes
 the account `connected`.
 
+A `failed` or `expired` login has a `reason` from a closed list, which the web app translates;
+it never shows `message`:
+
+| `reason` | When |
+|---|---|
+| `not_started` | the CLI's login couldn't be started |
+| `link_not_recognised` | the CLI gave no link or code that taskto recognises |
+| `cli_refused` | the CLI's login ended with an error |
+| `expired` | it wasn't finished in time |
+| `not_signed_in` | the CLI's login ended well, but its status says it isn't signed in |
+| `status_unreadable` | the CLI's login ended well, but its status couldn't be read |
+
+`reason` is left out when a computer runs a version that doesn't give one (an `expired` login
+always has it). A computer that is offline is not a reason but the error `cli_node_offline`.
+
 #### Waiting for a computer to connect
 
 `GET /api/me/nodes/waits` lists the caller's open waits (conversation, entry, expiry; never the
@@ -10207,6 +10223,15 @@ Cancels the login in progress. `204`.
 Asks the CLI whether its login works (`claude auth status`, `codex login status`, Grok's
 credentials file) and records the answer: `200` with the account, `connected` or, for an
 account that was connected, `reconnect`.
+
+An account that isn't connected yet can be checked on a computer: `{"node_id": 7}`, one of the
+caller's own paired computers, or without it the computer its last login ran on. This is how a
+first sign-in finished with `taskto node login` ([paired-computers.md](paired-computers.md#signing-in-on-the-computer-itself))
+is picked up: only when the CLI there says it is signed in is the account saved, `connected`, on
+that computer. Otherwise nothing is written and the reply is the account, `disconnected`. The
+body is read only for an account that isn't saved. An account that is saved is always checked
+where it runs. The errors are those of starting a login there: `cli_node_offline`,
+`cli_not_on_computer`, `404` for a computer that isn't the caller's.
 
 ### OpenCode accounts
 

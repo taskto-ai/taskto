@@ -28,7 +28,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET "+base+"/{account}/login", me(s.withLogin(s.handleLogin)))
 	mux.Handle("POST "+base+"/{account}/login/code", me(s.withLogin(s.handleCode)))
 	mux.Handle("DELETE "+base+"/{account}/login", me(s.withLogin(s.handleCancel)))
-	mux.Handle("POST "+base+"/{account}/check", me(s.ifOpenCode(s.withOpenCode(s.handleOpenCodeCheck), s.withLogin(s.handleCheck))))
+	mux.Handle("POST "+base+"/{account}/check", me(s.ifOpenCode(s.withOpenCode(s.handleOpenCodeCheck), s.withHandle(s.handleNodeCheck))))
 	mux.Handle("POST "+base+"/{account}/key", me(s.withOpenCode(s.handleOpenCodeKey)))
 	mux.Handle("PATCH "+base+"/{account}", me(s.withHandle(s.handleUpdate)))
 	mux.Handle("DELETE "+base+"/{account}", me(s.withPlacedAccount(s.withAnyAccount(s.handleDisconnect, s.handleOpenCodeDisconnect))))
@@ -309,6 +309,10 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64
 		serverError(w, r, err)
 		return
 	}
+	s.writeAccount(w, r, user, a)
+}
+
+func (s *Service) writeAccount(w http.ResponseWriter, r *http.Request, user int64, a ref) {
 	acct, err := s.account(r.Context(), user, a)
 	if err != nil {
 		serverError(w, r, err)
@@ -337,6 +341,13 @@ func (n *nodeChoice) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+func (n nodeChoice) place() int64 {
+	if n.id == nil {
+		return 0
+	}
+	return max(*n.id, 1)
+}
+
 type updateRequest struct {
 	Label  *string    `json:"label"`
 	NodeID nodeChoice `json:"node_id"`
@@ -360,10 +371,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 	decodeErr := cliworker.DecodeStrict(r.Body, maxBody, &req)
 	dest := first.node
 	if decodeErr == nil && req.NodeID.set {
-		dest = 0
-		if req.NodeID.id != nil {
-			dest = max(*req.NodeID.id, 1)
-		}
+		dest = req.NodeID.place()
 	}
 	if decodeErr == nil && dest != 0 && !a.cli.OnComputer() {
 		writeServerOnly(w, a)
@@ -573,6 +581,8 @@ func workerError(w http.ResponseWriter, r *http.Request, a ref, err error) {
 		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeCLINodeOffline, err.Error())
 	case errors.Is(err, cliworker.ErrNoLogin):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeCLINoLogin, err.Error())
+	case errors.Is(err, cliworker.ErrLoginInProgress):
+		apierr.Write(w, http.StatusConflict, apierr.CodeCLILoginInProgress, err.Error())
 	case errors.Is(err, cliworker.ErrBadCode):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeCLILoginCodeInvalid, err.Error(), apierr.Params{"max": maxLoginCode})
 	case errors.Is(err, cliworker.ErrNoCodeNeeded):

@@ -2,6 +2,7 @@ import { type CliAccount, type CliAccounts, cliAccountFor, cliAccountTitle, cliO
 import { useT } from '../i18n'
 import { Link, routePath } from '../router'
 import { CliLoginFlow } from '../settings/CliAccountsTab'
+import { accountPlace } from '../settings/CliPlace'
 import { Notice } from '../ui/Notice'
 import type { ModelRef } from './ModelPicker'
 
@@ -38,6 +39,8 @@ export function ReconnectBanner({
             account={account.id}
             name={account.name}
             label={t('conversations.reconnect.button')}
+            place={account.node_name ? accountPlace(account) : undefined}
+            workspace={workspace}
             onConnected={onConnected}
           />
         )}

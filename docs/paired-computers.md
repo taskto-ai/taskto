@@ -558,6 +558,7 @@ like the worker's `decodeBody`):
 | `POST /turns`, `GET /turns/{id}`, `GET /turns/{id}/events`, `POST /turns/{id}/stop` | a turn's spec (below), its events, a stop |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
 | `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker; a code, a cancel and (when it names one) a poll carry the sign-in's attempt in the query, so a delayed one cannot reach a newer sign-in of the slot ([cli-workers.md](cli-workers.md#worker-modes)); built, mounted behind the identity check and the operator's `-paired-computers` |
+| `GET /logins/{user}/{cli}/reason` | why the sign-in with that attempt failed, one word of a closed list ([below](#signing-in-on-the-computer-itself)); an older computer answers `404` |
 | `POST /files/{user}/{conversation}/expire` | [Trash cleanup](cli-workers.md#conversation-expiry) of a marked working copy or a matching CLI transcript, with the paired identity and no server-supplied path |
 | `POST /files/{user}/{conversation}/put`, `POST …/collect`, `DELETE /files/{user}/{conversation}` | the person's files in a conversation's working folder: put and remove paths with a tar stream, collect the folder's changes as a tar stream ([cli-files.md](cli-files.md), [below](#the-working-folder-of-files)); the node is the worker's own code run with the conversation's directory held open |
 | `POST /files/{user}/{conversation}/uploads`, `PUT …/uploads/{id}`, `POST …/uploads/{id}/finish` | a large file's resumable upload into the working folder, checked by SHA-256 ([below](#resumable-uploads)) |
@@ -1035,6 +1036,40 @@ shown as for the worker. The first time on a computer the person signs in once m
 everyday login is not read ([open question](#open-questions-for-the-owner)). Claude Code on macOS
 keeps its login in the Keychain; whether a per-directory config gets a Keychain item of its own is
 the same unverified point as [cli-workers.md](cli-workers.md#open-questions) lists.
+
+### Signing in on the computer itself
+
+When a sign-in from the web app fails, the failed screen says why, from a closed list that the web
+app translates ([api.md](api.md#post-apimecli-accountsaccountlogin)), never in the CLI's own words.
+The node answers the reason on a route of its own, `GET /logins/{user}/{cli}/reason`, with the
+attempt it is of, since the other replies are parsed strictly: a computer that doesn't know the
+route answers `404` and the screen says only that the sign-in failed.
+
+The screen then shows one command to copy, `taskto node login <claude|codex|grok> [--account <n>]`,
+for the computer's own terminal app. It runs that CLI's own login, the same fixed command the web
+app starts, with the person's keyboard and screen, in the folder taskto keeps for the account.
+Nothing typed or shown crosses the server.
+
+- It runs as the person and refuses root, a CLI outside the list and an account number outside 1
+  to 9, before it opens the node's state.
+- It runs the program the node itself would run (the same folders, the same check that nobody else
+  can change it), with `no_new_privs` on Linux and an environment built from nothing. `TERM` is the
+  only thing it takes from the terminal, and only when it looks like a terminal's name.
+- It finds the folder from the account the computer is paired with. On a computer that has not
+  stored one yet it says to connect the account in the web app first.
+- **One sign-in of an account at a time.** The node and the command take the same lock, a file per
+  CLI and account number in the node's state (`login-locks/`). The second is told one is in progress
+  (`409 cli_login_in_progress` in the web app). The lock is the operating system's, so it ends with
+  the process that holds it.
+- **The command never says the account is connected.** The person presses **Check again**, the
+  server asks the CLI's own status on that computer, and only a yes connects the account. That also
+  saves an account that was never connected before, on that computer, and a turn that waited for the
+  sign-in goes on.
+- The screen also names the person's other connected accounts and, where the workspace's mode allows
+  it, the shared ones. It moves nothing.
+
+The command runs on Linux and macOS. On Windows the reasons and **Check again** work, the command
+refuses, and the web app doesn't offer it.
 
 **The environment** is built from nothing, as the worker builds it: `PATH`, `HOME`, `LANG`,
 `TMPDIR` (inside the state directory), the CLI's config directory, the switches that turn off

@@ -153,12 +153,26 @@ func (n nodeLogins) StartLogin(user int64, cli cliworker.CLI, slot cliworker.Slo
 func (n nodeLogins) LoginInfo(user int64, cli cliworker.CLI, slot cliworker.Slot) (info cliworker.LoginInfo, ok bool, err error) {
 	err = n.call(user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) (err error) {
 		info, err = r.NodeLogin(ctx, a, cli, slot, cliworker.AttemptOf(n.started))
+		if err == nil {
+			info.Reason = reasonFrom(ctx, r, a, info)
+		}
 		return err
 	})
 	if errors.Is(err, cliworker.ErrNoLogin) || errors.Is(err, cliworker.ErrUnknownAccount) || errors.Is(err, cliworker.ErrNotFound) {
 		return cliworker.LoginInfo{}, false, nil
 	}
 	return info, err == nil, err
+}
+
+func reasonFrom(ctx context.Context, r *cliworker.Remote, a cliowner.Account, info cliworker.LoginInfo) cliworker.LoginReason {
+	if info.State != cliworker.LoginFailed && info.State != cliworker.LoginExpired {
+		return ""
+	}
+	reason, err := r.NodeLoginReason(ctx, a, info.CLI, info.Slot, cliworker.AttemptOf(info.StartedAt))
+	if (err != nil || reason == "") && info.State == cliworker.LoginExpired {
+		return cliworker.LoginTimedOut
+	}
+	return reason
 }
 
 func (n nodeLogins) SubmitLoginCode(user int64, cli cliworker.CLI, slot cliworker.Slot, code string) error {
@@ -311,10 +325,7 @@ func (s *Service) handleStartLogin(w http.ResponseWriter, r *http.Request, user 
 	}
 	dest := first.node
 	if valid && req.NodeID.set {
-		dest = 0
-		if req.NodeID.id != nil {
-			dest = max(*req.NodeID.id, 1)
-		}
+		dest = req.NodeID.place()
 	}
 	if !found {
 		if !s.admit(w, r, a, dest) {
@@ -392,31 +403,127 @@ func (s *Service) connectOnNode(ctx context.Context, user int64, a ref, seen log
 	if node == 0 || s.pinOf(key).attempt != seen.attempt {
 		return false, nil
 	}
-	var res sql.Result
-	var err error
+	n, err := int64(0), error(nil)
 	if target == (pin{}) {
-		res, err = s.db.ExecContext(ctx, `INSERT INTO cli_accounts (user_id, cli, slot, state, auth_method, node_id)
-			SELECT ?, ?, ?, 'connected', ?, ? WHERE EXISTS (SELECT 1 `+liveNodeFrom+`)
-			ON CONFLICT (user_id, cli, slot) DO NOTHING`, user, string(a.cli), a.number(), method, node, node, user)
+		n, err = s.insertOnNode(ctx, user, a, node, method)
 	} else {
-		res, err = s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected', limits=NULL, limits_at=NULL, wait_login=wait_login+1,
-			auth_method = CASE WHEN ? = '' THEN auth_method ELSE ? END,
-			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-			WHERE generation = ? AND EXISTS (SELECT 1 `+liveNodeFrom+`)`,
-			method, method, target.generation, node, user)
+		n, err = s.reconnectOnNode(ctx, user, target, node, method)
 	}
 	if err != nil {
 		return false, err
 	}
-	n, _ := res.RowsAffected()
 	if n > 0 {
-		s.invalidateLimits(key)
-		s.mu.Lock()
-		delete(s.logins, key)
-		s.mu.Unlock()
-		s.notifyChanged()
+		s.connectedOnNode(key)
 	}
 	return n > 0, nil
+}
+
+func (s *Service) reconnectOnNode(ctx context.Context, user int64, target pin, node int64, method string) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE cli_accounts SET state = 'connected', limits=NULL, limits_at=NULL, wait_login=wait_login+1,
+		auth_method = CASE WHEN ? = '' THEN auth_method ELSE ? END,
+		updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+		WHERE generation = ? AND EXISTS (SELECT 1 `+liveNodeFrom+`)`,
+		method, method, target.generation, node, user)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+func (s *Service) handleNodeCheck(w http.ResponseWriter, r *http.Request, user int64, a ref) {
+	_, placed, err := s.load(r.Context(), user, a)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	var req loginStartRequest
+	if !placed {
+		valid := false
+		if req, valid = readLoginStart(w, r); !valid {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeInvalidJSON, "invalid JSON body")
+			return
+		}
+	}
+	t, err := s.loginTarget(r.Context(), user, a)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if !placed && req.NodeID.set {
+		if req.NodeID.id != nil && !a.cli.OnComputer() {
+			writeServerOnly(w, a)
+			return
+		}
+		t = s.targetFor(req.NodeID.place())
+	}
+	if !s.admit(w, r, a, t.node) {
+		return
+	}
+	if placed || t.node == 0 {
+		s.handleCheck(w, r, user, a, t)
+		return
+	}
+	s.checkFirstOnNode(w, r, user, a, t)
+}
+
+func (s *Service) checkFirstOnNode(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget) {
+	before := s.pinOf(watchKey{user, a})
+	st, err := t.api.Status(r.Context(), user, a.cli, a.slot)
+	if err != nil {
+		workerError(w, r, a, err)
+		return
+	}
+	if !st.LoggedIn {
+		acct, err := s.computerAccount(r.Context(), user, a, unsavedAccount(a), t)
+		if err != nil {
+			serverError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, acct)
+		return
+	}
+	if err := s.saveFirstOnNode(r.Context(), user, a, before, t.node, st.Method); err != nil {
+		serverError(w, r, err)
+		return
+	}
+	s.writeAccount(w, r, user, a)
+}
+
+func unsavedAccount(a ref) Account {
+	return Account{ID: a.handle(), CLI: a.cli, Slot: a.number(), Name: a.cli.Name(), State: Disconnected, Limits: []cliworker.Limit{}}
+}
+
+func (s *Service) saveFirstOnNode(ctx context.Context, user int64, a ref, before loginPin, node int64, method string) error {
+	key := watchKey{user, a}
+	unlock := s.lockAccount(key)
+	defer unlock()
+	if s.pinOf(key) != before {
+		return nil
+	}
+	n, err := s.insertOnNode(ctx, user, a, node, method)
+	if err != nil || n == 0 {
+		return err
+	}
+	s.connectedOnNode(key)
+	return nil
+}
+
+func (s *Service) insertOnNode(ctx context.Context, user int64, a ref, node int64, method string) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `INSERT INTO cli_accounts (user_id, cli, slot, state, auth_method, node_id)
+		SELECT ?, ?, ?, 'connected', ?, ? WHERE EXISTS (SELECT 1 `+liveNodeFrom+`)
+		ON CONFLICT (user_id, cli, slot) DO NOTHING`, user, string(a.cli), a.number(), method, node, node, user)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+func (s *Service) connectedOnNode(key watchKey) {
+	s.invalidateLimits(key)
+	s.mu.Lock()
+	delete(s.logins, key)
+	s.mu.Unlock()
+	s.notifyChanged()
 }
 
 func (s *Service) settleNode(ctx context.Context, user int64, a ref, info cliworker.LoginInfo, t loginTarget) error {

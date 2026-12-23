@@ -227,6 +227,14 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(context\.Background\(\), "/bin/sh", "-c", req\.Command\)'
+      # `taskto node login` runs the CLI's own fixed login command for the person at the computer:
+      # the program is the one the node found and checked in its own folders, the arguments come
+      # from a closed list, and the environment is built from nothing
+      # (docs/paired-computers.md#signing-in-on-the-computer-itself).
+      - path: '^internal/cliworker/nodesignin_unix\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), s\.Bin, loginCommand\(s\.CLI\)\.\.\.\)'
       # The CLI helper starts a node's program from the descriptor it opened and checked
       # (internal/cliworker/heldprog_linux.go): the path is the program's own, absolute and clean
       # and refused unless it is a trusted file in a trusted folder, or /proc/self/fd/N of the

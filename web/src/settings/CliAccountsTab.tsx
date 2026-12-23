@@ -34,6 +34,7 @@ import { Notice } from '../ui/Notice'
 import { Panel } from '../ui/Panel'
 import type { Scope } from './areas'
 import { accountPlace, eligibleComputers, type Place, PlaceStatus, placeNodeId, RunsOn, SERVER_PLACE } from './CliPlace'
+import { CliSignInFailed, COMPUTER_OFFLINE, OtherAccounts } from './CliSignInFailed'
 import { OpenCodeCard, OpenCodeKeyForm } from './OpenCodeAccount'
 import { Alert, CopyField, FormActions, Loading, Section, SettingsTab, useAction } from './parts'
 import { SharedCliAccountsPanel } from './SharedCliAccounts'
@@ -146,6 +147,7 @@ function MyCliAccounts({
                   account={list.error ? { ...a, limits: [] } : a}
                   paired={computers && a.cli !== 'antigravity'}
                   computers={places}
+                  workspace={workspace}
                   operator={operator}
                   onChanged={list.reload}
                 />
@@ -155,6 +157,7 @@ function MyCliAccounts({
                   accounts={all.filter((b) => b.cli === a.cli)}
                   paired={computers}
                   computers={places}
+                  workspace={workspace}
                   onChanged={list.reload}
                 />
               )}
@@ -197,11 +200,13 @@ function AddAccount({
   accounts,
   paired,
   computers,
+  workspace,
   onChanged,
 }: {
   accounts: CliAccount[]
   paired: boolean
   computers: ComputerNode[]
+  workspace?: number
   onChanged: () => void
 }) {
   const t = useT()
@@ -252,6 +257,7 @@ function AddAccount({
               label={t('settings.cliAccounts.addAnother')}
               icon="plus"
               place={paired ? (placed ? chosen : SERVER_PLACE) : undefined}
+              workspace={workspace}
               onActive={setSigningIn}
               onConnected={onChanged}
             />
@@ -275,12 +281,14 @@ function AccountCard({
   account: a,
   paired,
   computers,
+  workspace,
   operator,
   onChanged,
 }: {
   account: CliAccount
   paired: boolean
   computers: ComputerNode[]
+  workspace?: number
   operator: boolean
   onChanged: () => void
 }) {
@@ -420,6 +428,7 @@ function AccountCard({
             label={a.state === 'reconnect' ? t('settings.cliAccounts.reconnect') : t('settings.cliAccounts.connect')}
             initial={a.login}
             place={paired ? where : undefined}
+            workspace={workspace}
             onActive={setSigningIn}
             onConnected={onChanged}
           />
@@ -493,6 +502,7 @@ export function CliLoginFlow({
   initial,
   icon,
   place,
+  workspace,
   onActive,
   onConnected,
 }: {
@@ -503,6 +513,7 @@ export function CliLoginFlow({
   initial?: CliLogin | null
   icon?: IconName
   place?: Place
+  workspace?: number
   onActive?: (active: boolean) => void
   onConnected: () => void
 }) {
@@ -515,12 +526,15 @@ export function CliLoginFlow({
   const done = useRef(onConnected)
   done.current = onConnected
 
+  const signedIn = () => {
+    setConnected(true)
+    setLogin(null)
+    done.current()
+  }
   const update = (next: CliLogin) => {
     setLogin(next)
     if (next.state === 'connected') {
-      setConnected(true)
-      setLogin(null)
-      done.current()
+      signedIn()
     } else if (next.state === 'cancelled') {
       setLogin(null)
     }
@@ -624,23 +638,23 @@ export function CliLoginFlow({
             </Button>
           </FormActions>
         )}
+        {offer && action.code === COMPUTER_OFFLINE && <OtherAccounts account={account} workspace={workspace} />}
       </div>
     )
   }
   if (!live(login)) {
     return (
-      <div className="settings-panel-body">
-        <Notice tone="danger">
-          {login.state === 'expired' ? t('settings.cliAccounts.expired') : t('settings.cliAccounts.failed')}
-          {login.state === 'failed' && login.message ? ` ${login.message}` : ''}
-        </Notice>
-        <Alert error={action.error} />
-        <FormActions>
-          <Button loading={action.busy} onClick={start}>
-            {t('app.tryAgain')}
-          </Button>
-        </FormActions>
-      </div>
+      <CliSignInFailed
+        key={place ? placeNodeId(place) : null}
+        login={login}
+        account={account}
+        name={name}
+        place={place}
+        workspace={workspace}
+        action={action}
+        onRetry={start}
+        onSignedIn={signedIn}
+      />
     )
   }
   return (
