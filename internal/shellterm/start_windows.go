@@ -33,6 +33,17 @@ func ordinaryUser() error {
 	return nil
 }
 
+func (c Config) shell() (string, error) {
+	if c.Shell == nil {
+		return c.Account.Shell, nil
+	}
+	program, err := c.Shell()
+	if err == nil && !cleanPath(program) {
+		err = ErrAccount
+	}
+	return program, err
+}
+
 type contained struct {
 	cfg      Config
 	id       string

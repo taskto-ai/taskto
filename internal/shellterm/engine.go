@@ -64,17 +64,6 @@ type Config struct {
 	Check   time.Duration
 }
 
-func (c Config) shell() (string, error) {
-	if c.Shell == nil {
-		return c.Account.Shell, nil
-	}
-	program, err := c.Shell()
-	if err == nil && !cleanPath(program) {
-		err = ErrAccount
-	}
-	return program, err
-}
-
 type round struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
