@@ -28,6 +28,7 @@ type assistantRuntime struct {
 	made, aborted int64
 	inputs        []agentrt.Input
 	onModel       func()
+	onSubmit      func(agentrt.Input)
 	down          bool
 	model         *agentrt.ModelRef
 	submitErr     error
@@ -50,6 +51,9 @@ func (rt *assistantRuntime) Model(context.Context, int64) (agentrt.ModelState, e
 	return agentrt.ModelState{ModelRef: agentrt.ModelRef{Provider: "test", ModelID: "small"}, Revision: 1}, nil
 }
 func (rt *assistantRuntime) Submit(_ context.Context, _ int64, in agentrt.Input) (int64, error) {
+	if rt.onSubmit != nil {
+		rt.onSubmit(in)
+	}
 	if rt.submitErr != nil {
 		return 0, rt.submitErr
 	}
@@ -76,6 +80,10 @@ func assistantStack(t *testing.T) (*stack, *assistantRuntime) {
 }
 
 func assistantStackLimited(t *testing.T, turns *instancelimits.Counter) (*stack, *assistantRuntime) {
+	return assistantStackWith(t, turns, func(*conversations.Service) {})
+}
+
+func assistantStackWith(t *testing.T, turns *instancelimits.Counter, change func(*conversations.Service)) (*stack, *assistantRuntime) {
 	rt := &assistantRuntime{}
 	s := newStackDB(t, func(o *Options, db *sql.DB) {
 		svc := conversations.New(db, func(context.Context) (conversations.Runtime, error) {
@@ -85,8 +93,10 @@ func assistantStackLimited(t *testing.T, turns *instancelimits.Counter) (*stack,
 			return rt, nil
 		})
 		svc.SetCapabilities(func(int64, int64) string { return "must-not-pass" })
+		svc.SetAssistantTurns(o.Tools.AssistantTurn)
 		svc.SetPolicy(policytest.Recording(db))
 		svc.SetBudgets(budgets.LimitTurns(budgets.New(db, usageprices.New(db)), turns))
+		change(svc)
 		o.Conversations = svc
 		o.Tools.SetConversations(svc)
 		o.Search.SetConversations(svc)

@@ -745,3 +745,16 @@ reserved folder. A child without a folder can only ask questions. Each callback
 checks both private identities and the authorized space generation. Only successful
 writes appear in the child’s file list. The CLI, MCP, paired computers, browser,
 skills, permission answers and parent transcript are outside this grant.
+
+### Turns of a connected assistant
+
+A conversation that a connected assistant opened holds the owner's tools off
+(`tools_held`), and its turns get a capability of their own, `ttassist1`, over the
+conversation, the agent runtime's conversation, the token and the revision of its grant.
+The callback socket accepts it only for the tools worked out from the token's grant at that
+call, today `ask_question` alone, and checks before and after the call that the token still
+controls the conversation. The capability of a child or of an owner's conversation is refused
+in its place, and it in theirs. The same message names the tools the sidecar may offer the
+model (`offeredTools`), which only decides what the model sees. The question is kept in
+`assistant_starts`, and one conditional update in the transaction that audits the answer
+claims it, so an answer starts at most one turn ([mcp.md](mcp.md#questions)).

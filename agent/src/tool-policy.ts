@@ -9,7 +9,7 @@ import {
   runEndTask,
   type Tx,
 } from '@earendil-works/pi-durable'
-import { serverToolNamesOfClasses } from './taskto-tools.js'
+import { isServerTool, serverToolNamesOfClasses } from './taskto-tools.js'
 import { isToolClass, TOOL_CLASSES, type ToolClass } from './tool-class.js'
 
 export function validDeniedClasses(value: unknown): value is ToolClass[] {
@@ -21,13 +21,23 @@ export function validDeniedClasses(value: unknown): value is ToolClass[] {
   )
 }
 
+export function validOfferedTools(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.every((name) => typeof name === 'string' && isServerTool(name)) &&
+    new Set(value).size === value.length
+  )
+}
+
+type PendingPolicy = { denied: ToolClass[] | null; offered?: string[] | null }
+
 export const PendingToolPolicy = defineDoc({
   kind: 'taskto.pending-tool-policy',
   version: 1,
   scope: 'conversation',
   history: 'latest',
   fork: 'current',
-  initial: () => ({ denied: null as ToolClass[] | null }),
+  initial: (): PendingPolicy => ({ denied: null }),
   checkpointWhen: () => true,
 })
 
@@ -47,6 +57,29 @@ async function hideClasses(tx: Tx, conversation: ConversationId, denied: readonl
   state.modelTools = { remove: hidden }
 }
 
+async function offerOnly(tx: Tx, conversation: ConversationId, offered: readonly string[]): Promise<void> {
+  const state = await tx.doc(AgentDoc, conversation)
+  const current = state.modelTools
+  if (Array.isArray(current) && sameList(current, offered)) return
+  state.modelTools = [...offered]
+}
+
+export async function writeOfferedTools(
+  tx: Tx,
+  conversation: ConversationId,
+  offered: readonly string[],
+  replyRunning: boolean,
+): Promise<void> {
+  const pending = await tx.doc(PendingToolPolicy, conversation)
+  if (pending.denied !== null) pending.denied = null
+  if (replyRunning) {
+    pending.offered = [...offered]
+    return
+  }
+  if (pending.offered != null) pending.offered = null
+  await offerOnly(tx, conversation, offered)
+}
+
 export async function writeToolPolicy(
   tx: Tx,
   conversation: ConversationId,
@@ -54,6 +87,7 @@ export async function writeToolPolicy(
   replyRunning: boolean,
 ): Promise<void> {
   const pending = await tx.doc(PendingToolPolicy, conversation)
+  if (pending.offered != null) pending.offered = null
   if (replyRunning) {
     pending.denied = [...denied]
     return
@@ -74,6 +108,10 @@ const ApplyPendingToolPolicy = defineTask<Record<string, never>, { phase: 'apply
           await hideClasses(tx, runtime.conversationId, pending.denied)
           pending.denied = null
         }
+        if (pending.offered != null) {
+          await offerOnly(tx, runtime.conversationId, pending.offered)
+          pending.offered = null
+        }
         return { status: 'terminal', outcome: { status: 'completed', result: null } }
       }, context)
     },
@@ -89,7 +127,7 @@ export const ToolPolicyExtension = defineExtension({
     hook(GenerationTask, {
       afterRun: async (_run, api, context) => {
         const pending = await api.snapshot(PendingToolPolicy, api.conversationId, context)
-        if (pending?.denied == null) return undefined
+        if (pending?.denied == null && pending?.offered == null) return undefined
         return { tasks: [runEndTask(ApplyPendingToolPolicy, {})] }
       },
     }),

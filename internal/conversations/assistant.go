@@ -67,7 +67,7 @@ func (s *Service) startAssistant(ctx context.Context, a auth.AssistantClient, p 
 	if err != nil {
 		return AssistantResult{}, err
 	}
-	out, err := s.assistantTurn(ctx, a, rt, id, p.Prompt, true)
+	out, err := s.assistantTurn(ctx, a, rt, id, assistantInput{prompt: p.Prompt, first: true})
 	if err != nil && item > 0 {
 		s.failBatchItem(ctx, item)
 	}
@@ -134,7 +134,7 @@ func (s *Service) releaseUnsent(ctx context.Context, a auth.AssistantClient, id 
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(save, `UPDATE assistant_starts SET state='pending',conversation_id=NULL WHERE conversation_id=? AND token_id=?
+	res, err := tx.ExecContext(save, `UPDATE assistant_starts SET state='pending',conversation_id=NULL,question=NULL,asked_at=NULL WHERE conversation_id=? AND token_id=?
  AND state='starting' AND request IS NOT NULL AND submission IS NULL`, id, a.Token.ID)
 	if err != nil {
 		return
@@ -148,7 +148,7 @@ func (s *Service) releaseUnsent(ctx context.Context, a auth.AssistantClient, id 
 	_ = tx.Commit()
 }
 
-func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, sub int64) error {
+func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, sub, superseded int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -163,6 +163,9 @@ func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, s
 	if _, err = tx.ExecContext(ctx, `UPDATE assistant_starts SET state='started',submission=?,request=NULL WHERE conversation_id=? AND token_id=?`, sub, id, a.Token.ID); err != nil {
 		return err
 	}
+	if err := dropQuestion(ctx, tx, a, id, superseded); err != nil {
+		return err
+	}
 	if ask {
 		err = audit.Record(ctx, tx, audit.Event{Workspace: a.Token.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: a.Token.ID, Details: audit.Details{"accepted": true, "request_id": request}})
 		if err != nil {
@@ -172,7 +175,13 @@ func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, s
 	return tx.Commit()
 }
 
-func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64, prompt string, first bool) (out AssistantResult, err error) {
+type assistantInput struct {
+	prompt  string
+	first   bool
+	answers int64
+}
+
+func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64, turn assistantInput) (out AssistantResult, err error) {
 	release, err := s.gate.Use(ctx, id)
 	if err != nil {
 		return AssistantResult{}, err
@@ -185,11 +194,11 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	defer unlock()
 	sent := false
 	defer func() {
-		if err != nil && first && !sent {
+		if err != nil && turn.first && !sent {
 			s.releaseUnsent(ctx, a, id)
 		}
 	}()
-	p, _, err := s.assistantPrincipal(ctx, a, id, first)
+	p, _, err := s.assistantPrincipal(ctx, a, id, turn.first)
 	if err != nil {
 		return AssistantResult{}, err
 	}
@@ -200,24 +209,46 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	if err := s.usableModel(ctx, p.User, p.Workspace, model.Provider, model.ModelID); err != nil {
 		return AssistantResult{}, err
 	}
-	in := agentrt.Input{Content: prompt, ExpectRevision: &model.Revision}
+	in := agentrt.Input{Content: turn.prompt, ExpectRevision: &model.Revision, OfferedTools: []string{}}
 	if s.userLanguage != nil {
 		in.Language = s.userLanguage(ctx, a.User)
 	}
 	if in.Effort, err = s.effortNow(ctx, id); err != nil {
 		return AssistantResult{}, err
 	}
-	if _, _, err = s.assistantPrincipal(ctx, a, id, first); err != nil {
+	if s.assistantTurns != nil {
+		tools, err := s.assistantTurns(ctx, AssistantTurn{Principal: p, Client: a})
+		if err != nil {
+			return AssistantResult{}, err
+		}
+		if len(tools.Names) > 0 {
+			in.Capability, in.OfferedTools = tools.Capability, tools.Names
+		}
+	}
+	if _, _, err = s.assistantPrincipal(ctx, a, id, turn.first); err != nil {
+		return AssistantResult{}, err
+	}
+	waiting, err := waitingQuestion(ctx, s.db, a, id)
+	if err != nil {
 		return AssistantResult{}, err
 	}
 	held, err := s.reserveTurn(ctx, p, model.ModelRef)
 	if err != nil {
 		return AssistantResult{}, err
 	}
+	if turn.answers != 0 {
+		if waiting, err = s.takeQuestion(ctx, a, id, turn.answers); err != nil {
+			held.Release(ctx)
+			return AssistantResult{}, err
+		}
+	}
 	sub, err := rt.Submit(ctx, p.AgentConversation, in)
 	if err != nil {
 		if definitelyRefused(err) {
 			held.Release(ctx)
+			if turn.answers != 0 {
+				s.putQuestionBack(ctx, a, id, waiting)
+			}
 		} else {
 			held.Unknown(ctx)
 		}
@@ -226,7 +257,7 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	sent = true
 	s.markWhenSettled(rt, p, model.Provider, sub, held)
 	save := context.WithoutCancel(ctx)
-	if err = s.markStarted(save, a, id, sub); err != nil {
+	if err = s.markStarted(save, a, id, sub, waiting.id); err != nil {
 		return AssistantResult{}, err
 	}
 	return AssistantResult{State: "started", Conversation: id}, s.touch(save, id, p.AgentConversation, true)
@@ -245,7 +276,7 @@ func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, n
 		return AssistantResult{}, err
 	}
 	if name == "send_message" {
-		return s.assistantTurn(ctx, a, rt, id, prompt, false)
+		return s.assistantTurn(ctx, a, rt, id, assistantInput{prompt: prompt})
 	}
 	if name == "stop_conversation" {
 		release, err := s.gate.Use(ctx, id)
@@ -267,7 +298,13 @@ func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, n
 	switch name {
 	case "stop_conversation":
 		out.State = "stopped"
-		err = rt.Abort(ctx, p.AgentConversation)
+		var waiting takenQuestion
+		if waiting, err = waitingQuestion(ctx, s.db, a, id); err != nil {
+			return AssistantResult{}, err
+		}
+		if err = rt.Abort(ctx, p.AgentConversation); err == nil {
+			err = dropQuestion(ctx, s.db, a, id, waiting.id)
+		}
 	case "wait_conversation":
 		if seconds == 0 {
 			seconds = 10
@@ -281,6 +318,9 @@ func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, n
 			err = nil
 		} else {
 			out.State = settled.Status
+		}
+		if err == nil {
+			out.State, err = s.orNeedsAnswer(ctx, a, id, out.State)
 		}
 		if err == nil {
 			_, _, err = s.assistantPrincipal(ctx, a, id, false)

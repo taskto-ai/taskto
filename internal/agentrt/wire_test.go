@@ -135,3 +135,15 @@ func TestAContinueSendsTheEffortOnlyWhenGivenOne(t *testing.T) {
 		}
 	}
 }
+
+func TestAnEmptyListOfOfferedToolsIsSentAsOneAndNoListAsNull(t *testing.T) {
+	c, w := serveWire(t)
+	for _, names := range [][]string{nil, {}} {
+		if _, err := c.Submit(context.Background(), 1, Input{Content: "hello", OfferedTools: names}); err != nil {
+			t.Fatal(err)
+		}
+		if sent, ok := w.last()["offeredTools"].([]any); ok != (names != nil) || len(sent) != 0 {
+			t.Fatalf("offered %#v was sent as %v", names, w.last()["offeredTools"])
+		}
+	}
+}

@@ -59,7 +59,7 @@ func (s *Service) scopedTool(ctx context.Context, token, name string, args json.
 		if err := svc.AskParent(ctx, v.Principal, q); err != nil {
 			return Content{}, errInvalid("cannot ask this question")
 		}
-		return Content{JSON: json.RawMessage(`{"waiting":true,"instruction":"End this turn now. The answer will arrive as a new message."}`)}, nil
+		return questionAsked, nil
 	}
 	if name != "read_doc" && name != "write_doc" {
 		return Content{}, errNotFound

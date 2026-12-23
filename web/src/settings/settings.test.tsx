@@ -1708,6 +1708,11 @@ test('a member consents to a restricted assistant with no automatic mode', async
   const skills = dialog.getByRole('switch', { name: 'List and read the skills I can use' }) as HTMLInputElement
   expect(skills.checked).toBe(false)
   fireEvent.click(skills)
+  const questions = dialog.getByRole('switch', {
+    name: 'Answer questions in conversations this assistant opened',
+  }) as HTMLInputElement
+  expect(questions.checked).toBe(false)
+  fireEvent.click(questions)
   fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
   await waitFor(() =>
     expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([
@@ -1722,6 +1727,7 @@ test('a member consents to a restricted assistant with no automatic mode', async
           shared: false,
           routines: false,
           skills: true,
+          questions: true,
         },
       }),
     ]),
@@ -1791,6 +1797,7 @@ test('OAuth shows the server-checked destination and clears permissions when cha
           shared: false,
           change: false,
           skills: false,
+          questions: false,
         },
       },
     ]),

@@ -104,6 +104,7 @@ type Service struct {
 	activity      *agentactivity.Service
 	approvals     approvalStore
 	skillCalls    *ratelimit.Limiter
+	answers       *ratelimit.Limiter
 }
 
 func (s *Service) SetConversations(service *conversations.Service) { s.conversations.Store(service) }
@@ -166,7 +167,7 @@ func Definitions() []Definition {
 
 func New(o Options) *Service {
 	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode),
-		skillCalls: ratelimit.New(assistantSkillCalls, time.Minute, time.Now)}
+		skillCalls: ratelimit.New(assistantSkillCalls, time.Minute, time.Now), answers: ratelimit.New(assistantAnswers, time.Minute, time.Now)}
 	if o.Approvals != nil {
 		s.approvals = o.Approvals
 	}
@@ -390,13 +391,17 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "tools are called with POST")
 		return
 	}
-	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && strings.HasPrefix(token, childPrefix) {
+	if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && (strings.HasPrefix(token, childPrefix) || strings.HasPrefix(token, assistantTurnPrefix)) {
+		call := s.scopedTool
+		if strings.HasPrefix(token, assistantTurnPrefix) {
+			call = s.assistantTurnTool
+		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 		if err != nil {
 			writeError(w, http.StatusRequestEntityTooLarge, "arguments too large")
 			return
 		}
-		out, err := s.scopedTool(r.Context(), token, name, body)
+		out, err := call(r.Context(), token, name, body)
 		if err != nil {
 			s.fail(w, r, name, err)
 			return
@@ -588,7 +593,7 @@ func (s *Service) callContent(ctx context.Context, c Caller, name string, args j
 			}
 		case "activate_routine", "run_routine", "delete_routine":
 			t = s.requestRoutineAction(name)
-		case "open_conversation", "open_conversations", "conversation_request", "send_message", "stop_conversation", "wait_conversation", "wait_conversations", "rename_conversation", "conclude_conversation":
+		case "open_conversation", "open_conversations", "conversation_request", "send_message", "stop_conversation", "wait_conversation", "wait_conversations", "rename_conversation", "conclude_conversation", "read_question", "answer_question":
 			t = s.assistantAction(name)
 		case "list_shared_conversations":
 			t = s.listSharedConversations
