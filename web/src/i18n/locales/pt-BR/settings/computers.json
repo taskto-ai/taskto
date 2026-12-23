@@ -165,6 +165,35 @@
           "lost": "Perdida",
           "failed": "Com falha"
         }
+      },
+      "terminal": {
+        "action": "Terminal",
+        "title": "Terminal em {name}",
+        "help": "Com isto você abre um terminal neste computador a partir da sua mesa. Ele é só seu: o agente não pode abrir, ler nem digitar nele. Ele funciona quando está ativado nos dois lugares.",
+        "atComputer": "No computador",
+        "inSettings": "No taskto.ai",
+        "atComputerHelp": "Isto só muda no próprio {name}, com o comando abaixo. Esta página mostra e não consegue mudar.",
+        "on": "Ativado",
+        "off": "Desativado",
+        "offline": "Offline",
+        "unsupported": "Não disponível",
+        "unknown": "Desconhecido",
+        "consentTitle": "O que significa ativar",
+        "consent": "Quem entrar com a sua conta e souber a sua senha pode digitar comandos em {name} e alcançar tudo o que a sua conta alcança lá.",
+        "consentServer": "O que você digita e vê passa por este servidor. Não é salvo, mas quem controla o servidor poderia ler ou digitar no terminal. Não digite ali senhas de outros serviços.",
+        "consentMac": "Em um Mac, digitar a sua senha depois de “sudo” dá direitos de administração a esse terminal.",
+        "askAgain": "Para ativar, digite sua senha de novo e o código de dois fatores, se você usa um. Desativar não pede senha.",
+        "turnOn": "Ativar",
+        "turnOff": "Desativar",
+        "turnOffHelp": "Desativar encerra todos os terminais abertos em {name}.",
+        "turningOff": "Encerrando os terminais abertos. Isso pode levar 15 segundos.",
+        "list": "Terminais abertos",
+        "none": "Nenhum terminal aberto.",
+        "opened": "Aberto em {time}",
+        "otherSignIn": "Aberto em outra sessão, então aqui você só pode encerrar",
+        "unlisted": "Uma pasta que este computador não lista mais",
+        "end": "Encerrar",
+        "endQuestion": "Encerrar este terminal?"
       }
     }
   }

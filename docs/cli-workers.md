@@ -633,6 +633,58 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   or, for Codex, only if it hadn't yet reported a session. Its `done` text is cut to 64 KiB and
   its events to 20 000, so the server's strict client accepts what the worker made.
 
+### Terminals in local mode
+
+With `-local-terminals` and `-cli-workers local`, the desk's terminal button opens a shell of the
+server's **own** account on the server's **own** machine. It is not a fallback of the
+[isolated terminal](#isolated-terminal-worker), and it confines nothing. The design and the reasons
+are in [terminal.md](terminal.md#local-mode).
+
+- **What it reaches.** Everything the account can, `server.key`, the database and the CLIs' logins
+  included. The folder is only where the shell starts. The desk says so before it opens one and
+  while one is open. The server's secrets are kept out of the shell's environment and command line,
+  not out of its reach as files.
+- **Only at the machine itself.** The server refuses to start with it on unless it listens on a
+  loopback address and has no public URL, a saved one included. Each request must also come from a loopback address, name a
+  loopback `Host`, carry no header of a proxy (`Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `Via`) and,
+  to open or attach, come from the page's own `http` origin. A tunnel that a person makes to the port
+  themselves, such as `ssh -L`, looks like a local browser and can't be told apart.
+- **Only one account.** Every request counts the server's accounts. A second one ends the shells
+  within about a second, and nothing more opens.
+- **The password** is asked at the first terminal after each sign-in, with the two-factor code where
+  that is on. The server remembers it in memory only, so a restart asks again.
+- **The folders** are the home folder and those of `-local-terminal-folders`. The browser sends an id
+  from that list, never a path. A folder that is gone, or that a link replaced, is refused.
+- **Limits.** Four terminals, 30 minutes without typing, 8 hours in all. A shell ends with its
+  sign-in and with the server. Closing the page only detaches, and the same sign-in can attach again.
+- **Records.** `local_terminal_opened` is written before the shell starts, and
+  `local_terminal_ended` after it ([api.md](api.md#local-terminals)). What is typed and shown is
+  neither stored nor logged. A server that is killed writes no ending.
+- **Linux and macOS.** What can outlive a terminal is listed in
+  [terminal.md](terminal.md#transport).
+
+### Signing in from the command line in local mode
+
+`taskto cli-login <claude|codex|grok> [-account n] [-config file] [-data-dir dir]` finishes a sign-in
+that fails from the web app, in the server computer's own terminal app. The failed screen shows it
+with `-cli-workers local`. It is the counterpart of
+[`taskto node login`](paired-computers.md#signing-in-on-the-computer-itself) and runs the same code: that
+CLI's own login, with the person's keyboard and screen, `no_new_privs` on Linux and an environment
+built from nothing, in the folder taskto keeps for the account.
+
+- It finds the data directory as the server does. A terminal doesn't have the server's own variables,
+  so a server started with another folder needs `-data-dir` or `-config` here too. A folder with no
+  server in it is refused.
+- It refuses every other mode, root, and an account that can act as root without a password, as the
+  server does.
+- It works beside the running server, for an account that has been tried from the web app at least
+  once, since that makes the account's folder.
+- **One sign-in of an account at a time.** The command and the server take the same lock
+  (`<data>/login-locks/`), and the second is told one is in progress.
+- **It never says the account is connected.** The person presses **Check again**, and only the CLI's own
+  status connects the account.
+- Linux and macOS.
+
 ### Isolated terminal worker
 
 The terminal-only CLI worker is a separate Linux binary and image
@@ -722,7 +774,8 @@ No local, unsafe or paired worker fallback is available. A personal CLI
 account policy is required. This is a temporary offline shell. It cannot log
 in to providers, reach CLI credentials or use an agent's working directory.
 Closing the shell removes its files.
-A terminal on a person's own computer is a separate design, decided and not built ([terminal.md](terminal.md)).
+A terminal on a person's own computer is separate, with switches of its own
+([paired-computers.md](paired-computers.md#a-terminal-on-the-computer)); nothing falls back to it.
 
 In the desk, use the terminal icon above a pane. Choose **New terminal** or
 resume one of this login's shells. The short name in the panel identifies the
@@ -1135,6 +1188,11 @@ The UI shows what the command prints.
     pasted), then `connected`, `failed` or `expired`;
   - it is cancelled after 15 minutes or by the user;
   - there is one at a time per user and CLI.
+  A login that ends `failed` or `expired` says why with a word of a closed list
+  ([api.md](api.md#post-apimecli-accountsaccountlogin)); the web app never shows the CLI's words. On a paired computer the person can also
+  finish it there with `taskto node login`
+  ([paired-computers.md](paired-computers.md#signing-in-on-the-computer-itself)), and in local mode
+  with `taskto cli-login` ([below](#signing-in-from-the-command-line-in-local-mode)).
   The server keeps no copy of the credentials. They stay in the user's home, readable by
   that user's processes only, which is risk 3 of the spike accepted: the login is the
   user's own.

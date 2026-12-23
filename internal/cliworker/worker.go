@@ -32,6 +32,7 @@ type Config struct {
 	Isolation        *Isolation
 	AdoptLegacy      bool
 	OneServer        bool
+	LoginState       string
 	UnsafePrivileged bool
 	Node             *NodeMode
 	HomeSocket       string

@@ -240,6 +240,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	s.folderRoutes(mux, accounts, manage)
+	s.terminalRoutes(mux, accounts, manage)
 	doctorLimit := ratelimit.New(6, time.Minute, time.Now)
 	mux.Handle("POST /api/me/nodes/{node}/doctor", manage(func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.UserFrom(r.Context())

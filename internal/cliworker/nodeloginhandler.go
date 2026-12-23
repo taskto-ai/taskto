@@ -31,6 +31,12 @@ func linkShowable(raw string) bool {
 }
 
 func showableLogin(i LoginInfo) LoginInfo {
+	i = reasonedLogin(i)
+	i.Reason = ""
+	return i
+}
+
+func reasonedLogin(i LoginInfo) LoginInfo {
 	i.Message = cut(strings.ToValidUTF8(i.Message, ""), nodeMaxLoginMessage)
 	if i.URL != "" && !linkShowable(i.URL) {
 		i.URL = ""
@@ -39,7 +45,7 @@ func showableLogin(i LoginInfo) LoginInfo {
 		i.Code = ""
 	}
 	if i.State == LoginWaiting && (i.URL == "" || (i.CLI != Claude && i.Code == "")) {
-		i.State, i.URL, i.Code, i.Message = LoginFailed, "", "", ""
+		i.State, i.Reason, i.URL, i.Code, i.Message = LoginFailed, LoginLinkNotRecognised, "", "", ""
 	}
 	return i
 }
@@ -83,6 +89,14 @@ func (w *Worker) NodeLogin(a cliowner.Account, cli CLI, slot Slot, attempt int64
 		return LoginInfo{}, err
 	}
 	return showableLogin(l.Info()), nil
+}
+
+func (w *Worker) NodeLoginReason(a cliowner.Account, cli CLI, slot Slot, attempt int64) (LoginReason, error) {
+	l, err := w.nodeLoginOf(a, cli, slot, attempt)
+	if err != nil {
+		return "", err
+	}
+	return reasonedLogin(l.Info()).Reason, nil
 }
 
 func (w *Worker) NodeSubmitLoginCode(a cliowner.Account, cli CLI, slot Slot, attempt int64, code string) error {
@@ -253,6 +267,19 @@ func (s *nodeServer) pollLogin(rw http.ResponseWriter, r *http.Request, _ string
 		return
 	}
 	reply(rw, info)
+}
+
+func (s *nodeServer) loginReason(rw http.ResponseWriter, r *http.Request, _ string) {
+	t, err := s.loginFromPath(r, requiredAttempt)
+	var reason LoginReason
+	if err == nil {
+		reason, err = s.w.NodeLoginReason(t.a, t.cli, t.slot, t.attempt)
+	}
+	if err != nil {
+		refuseNode(rw, err)
+		return
+	}
+	reply(rw, NodeLoginReasonReply{Reason: reason})
 }
 
 func (s *nodeServer) cancelLogin(rw http.ResponseWriter, r *http.Request, _ string) {

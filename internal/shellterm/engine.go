@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -33,6 +32,7 @@ var (
 	ErrEnded      = errors.New("the terminal has ended")
 	ErrFolderGone = errors.New("the starting folder is gone")
 	ErrInput      = errors.New("invalid terminal input length")
+	ErrKind       = errors.New("this computer can't open that kind of terminal")
 	ErrLimit      = errors.New("too many terminals are open on this computer")
 	ErrRoot       = errors.New("refusing to open a terminal as root (docs/agent-safety.md)")
 	ErrStart      = errors.New("the terminal did not start")
@@ -59,6 +59,8 @@ type Config struct {
 	Lang    string
 	TempDir string
 	Scope   string
+	Records string
+	Shell   func() (string, error)
 	Now     func() time.Time
 	Check   time.Duration
 }
@@ -75,9 +77,9 @@ func newRound() *round {
 }
 
 type Engine struct {
-	cfg Config
-	ids func() (uid, euid int)
-	wg  sync.WaitGroup
+	cfg   Config
+	guard func() error
+	wg    sync.WaitGroup
 
 	mu        sync.Mutex
 	closed    bool
@@ -88,14 +90,14 @@ type Engine struct {
 }
 
 func New(cfg Config) (*Engine, error) {
-	if !cleanPath(cfg.Exe) || cfg.Scope != "" && !cleanPath(cfg.Scope) {
-		return nil, errors.New("shellterm: the programs must be absolute paths")
+	if !cleanPath(cfg.Exe) || cfg.Scope != "" && !cleanPath(cfg.Scope) || cfg.Records != "" && !cleanPath(cfg.Records) {
+		return nil, errors.New("shellterm: the programs and the records' folder must be absolute paths")
 	}
 	if !cfg.Account.valid() {
 		return nil, ErrAccount
 	}
-	if !cleanValue(cfg.Path) || !cleanValue(cfg.Lang) || !cleanPath(cfg.TempDir) {
-		return nil, errors.New("shellterm: the shell's path, language and temporary folder must be set")
+	if err := cfg.checkSystem(); err != nil {
+		return nil, err
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -103,11 +105,10 @@ func New(cfg Config) (*Engine, error) {
 	if cfg.Check <= 0 {
 		cfg.Check = checkEvery
 	}
-	ids := func() (int, int) { return os.Getuid(), os.Geteuid() }
-	return &Engine{cfg: cfg, ids: ids, round: newRound(), terminals: map[string]*Terminal{}}, nil
+	return &Engine{cfg: cfg, guard: ordinaryUser, round: newRound(), terminals: map[string]*Terminal{}}, nil
 }
 
-func (e *Engine) Open(ctx context.Context, folder *Folder, size ptyio.Size) (*Terminal, error) {
+func (e *Engine) Open(ctx context.Context, folder *Folder, command Command, size ptyio.Size) (*Terminal, error) {
 	if !size.Valid() {
 		return nil, ptyio.ErrSize
 	}
@@ -123,7 +124,7 @@ func (e *Engine) Open(ctx context.Context, folder *Folder, size ptyio.Size) (*Te
 	defer cancel()
 	defer context.AfterFunc(round.ctx, cancel)()
 	id := newID()
-	p, err := e.start(ctx, id, folder.dir, size)
+	p, err := e.start(ctx, id, folder.dir, command, size)
 	if err != nil {
 		e.release()
 		if round.ctx.Err() != nil {

@@ -1,8 +1,11 @@
 # A terminal on a paired computer and in local mode
 
-> **Status: decided. Build step 2, the shell engine, is built (`internal/shellterm`) and no program
-> uses it yet, so there is no terminal to open; the rest is not built.** The owner's choices are at the end
-> ([Decided by the owner](#decided-by-the-owner)). What exists today is the
+> **Status: decided, being built** in the order of the [build steps](#build-steps). Built so far:
+> the sign-in help (step 1), the shell engine (step 2), for a paired computer its own side
+> ([below](#the-computers-side-as-built), step 3), the server's side (step 4), the web app
+> ([below](#the-web-app-as-built), step 5) and the [sign-in terminal](#when-a-sign-in-fails) (step 6),
+> [local mode](#local-mode) (step 7) and [Windows in user mode](#windows-as-built) (step 8). The owner's choices are at the end
+> ([Decided by the owner](#decided-by-the-owner)). What existed before is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
 
@@ -57,7 +60,7 @@ who doesn't want computers already has `nodes: off`.
 | Where | Offered |
 |---|---|
 | Paired computer, user mode, Linux and macOS | yes |
-| Paired computer, user mode, Windows | yes, in a later step (ConPTY) |
+| Paired computer, user mode, Windows | yes ([as built](#windows-as-built)) |
 | Paired computer, protected install, Linux and macOS | yes. The shell runs in the node's half, as the person, never in the gate or the supervisor |
 | Paired computer, protected install, Windows | no. That install runs no agent or CLI yet ([paired-computers-windows.md](paired-computers-windows.md#before-the-protected-install-runs-a-cli)) |
 | Server in `local` mode | only as [below](#local-mode) |
@@ -97,7 +100,7 @@ shell opens files itself, so they don't apply to it.
 | Linux, protected | The same, and the gate's separate account keeps the node's credential out of reach | The folder |
 | macOS, user mode | The account's permissions. macOS may ask before Documents, Desktop or Downloads are read, for the node program as a whole | The folder. There is no `no_new_privs`: `sudo` works if the person types their password |
 | macOS, protected | The same, and the gate's account protects the credential | The folder, and `sudo` as above |
-| Windows, user mode | The account's access lists; the restricted token of `internal/winproc`, with Administrators disabled; a job object that ends every process | The folder. The job limits processes, not files |
+| Windows, user mode | The account's access lists; the restricted token of `internal/winproc`, with Administrators disabled and every privilege but one removed; a job object that ends every process | The folder. The job limits processes, not files. A program can ask for Windows' own elevation prompt, as anywhere in the session |
 | Server container (today) | Its own Unix user, Landlock, a temporary home, no network | Nothing is claimed beyond [its note](cli-workers.md#isolated-terminal-worker) |
 
 **Why not confine it to the folder anyway.** Landlock could do much of it on Linux, but the shell
@@ -118,7 +121,8 @@ on {computer}."*
 `LOGNAME`, `SHELL`, `PATH`, `LANG`, `TERM` and `TMPDIR`. The shell is the account's own from the
 system's user database, started as a login shell, so the person's own profile runs. The server sends
 a size, a folder id and nothing else that reaches the process: no program, argument, variable or
-path. Descriptors are closed with the helper's sweep (`closeInheritedOnExec`).
+path. Descriptors are closed with the helper's sweep (`closeInheritedOnExec`). On Windows the environment is
+the one Windows makes for the account, and the shell is [one of three](#windows-as-built).
 
 | Data | Where it is | Can the shell read it? |
 |---|---|---|
@@ -139,14 +143,15 @@ points a CLI at taskto's own config folder. This keeps the present answer to the
 
 ## When a sign-in fails
 
-Today a sign-in (`internal/cliworker/login.go`) ends `failed` or `expired`, and Settings offers
-**Try again**. On a computer the message is only "the CLI's sign-in failed", and a link or code the
-server won't show ends the attempt with no reason. If trying again fails the same way, the person is
-stuck. The plan, in order:
+A sign-in (`internal/cliworker/login.go`) can end `failed` or `expired`, and trying again can fail the
+same way. All of these are built, on Linux and macOS
+([Signing in on the computer itself](paired-computers.md#signing-in-on-the-computer-itself)); on
+Windows points 3 and 4 are not. The ways forward, in order:
 
 1. **Say why.** A closed `reason`, translated by the web app: `not_started`, `link_not_recognised`,
    `cli_refused`, `expired`, `not_signed_in` (the CLI finished but its status says no),
-   `status_unreadable`, `computer_offline`. Never the CLI's own output.
+   `status_unreadable`. Never the CLI's own output. A computer that is offline answers with the
+   error `cli_node_offline` instead, which has its own text.
 2. **Try again**, as now: a new attempt, with late answers to the old one refused.
 3. **Sign in on the computer.** Settings shows one command to copy:
    `taskto node login <claude|codex|grok> [--account <n>]`. Run in the computer's own terminal app,
@@ -154,15 +159,13 @@ stuck. The plan, in order:
    server, no taskto terminal has to be on, and a new link address or an extra question doesn't
    matter, because the person sees the CLI itself.
 4. **Sign in in a terminal**, for a person away from the keyboard, when terminals are on for that
-   computer. The desk opens a terminal that runs the same fixed command in place of a shell and
+   computer. The failed screen opens a terminal that runs the same fixed command in place of a shell and
    ends with it. The server sends the CLI's name and the account number, both from closed lists. It
    needs the same switches as the shell.
 5. **taskto checks.** After 3 or 4 the server asks the CLI's own status (`GET /status/{user}/{cli}`)
    when the person presses **Check again** or the terminal ends. Only that answer marks the account
    connected, never the exit of the command. A turn that was waiting (`POST /cli/wait`) goes on.
-   Today's check (`handleCheck`, `internal/cliaccounts/http.go`) updates only an account that is
-   already saved, so a first sign-in finished this way needs it to save the account, on the computer
-   the person chose.
+   A first sign-in finished this way is saved by that check, on the computer the person chose.
 6. **Or use another account.** The screen lists the person's other connected accounts and, where the
    workspace allows it, a shared one. The person chooses. Nothing moves by itself unless they turned
    [automatic switching](account-switching.md#automatic-switching) on.
@@ -178,7 +181,9 @@ the CLI's own interactive login is used, never a command that prints a token for
 screen".
 
 For an account that runs **on the server** in container mode, only steps 1, 2 and 6 apply. The
-container's terminal is offline and stays so.
+container's terminal is offline and stays so. In [local mode](#local-mode) the command of step 3 is
+`taskto cli-login`, and there is no step 4: the failed screen offers a terminal only for an account
+on a paired computer.
 
 ## Only the person, not the agent
 
@@ -202,18 +207,21 @@ the page. The password at the first terminal of a login is what stands in that w
 **Browser to server.** `POST /api/me/nodes/{node}/terminals` opens (CSRF guard, the audit event, and
 the password when this login hasn't given it for this computer), and
 a same-origin WebSocket, `GET …/terminals/{id}/live`, only attaches. The frames are today's:
-`ready`, `output` with an absolute byte offset, `ended`, `gone`, `limit`, `unavailable`; `input`,
-`resize`, `close`. The web side reuses `web/src/desk/TerminalScreen.tsx`.
+`ready`, `output` with an absolute byte offset, `ended` with a closed reason, `gone`; `attach`, `input`,
+`resize`, `close`. A limit or an unavailable computer is a coded refusal of the `POST`, since attaching opens nothing. The web side reuses `web/src/desk/TerminalScreen.tsx`.
 
 **Server to computer.** New routes on the node's closed worker API, behind the paired user and
 identity like the others:
 
 | Route | |
 |---|---|
+| `GET /terminals` | whether the computer's switch is on, and the open terminals (id, kind, age) |
 | `POST /terminals` | `{user, kind, folder, cli, slot, cols, rows}`; `kind` is `shell` or `sign_in` |
 | `GET /terminals/{id}/output?after=` | up to 32 KiB from an absolute offset; waits up to 25 seconds |
 | `POST /terminals/{id}/input` | up to 32 KiB with a sequence number, so a repeat after a lost reply types nothing twice |
 | `POST /terminals/{id}/resize`, `POST /terminals/{id}/close` | |
+| `GET /terminals` | whether terminals are on at the computer, and the open ones (id, kind, age), so the server can close one it doesn't know |
+| `POST /terminals/{id}/renew` | keeps the lease while no page reads the output |
 
 They are short requests, like a turn's events, not one long stream. So the server can check access
 before each one, as `checkedTransport` does for the browser. The server is still the only side that
@@ -250,8 +258,8 @@ jobs](paired-computers-user-mode.md#background-jobs-on-the-node), and a little m
 stays the shell's parent. It sends a hangup, waits up to a second, then kills the shell's session and
 every descendant. On Linux the helper also adopts programs that left their session and lost their
 parent, and the control group is killed too where there is a user service manager; without one the
-terminal still opens. On Windows it will be a kill-on-close job. If the node dies, the helper sees its
-socket close and does the same. The container's `kill(-1)` can't be used: it would end everything the
+terminal still opens. On Windows it is a [kill-on-close job](#windows-as-built), with no helper. If the node dies, the helper sees its
+socket close and does the same; on Windows, the job closes with the node. The container's `kill(-1)` can't be used: it would end everything the
 person is running.
 
 What can survive:
@@ -261,12 +269,139 @@ What can survive:
 | Linux | a program started through another service: `systemd-run --user`, cron, Docker |
 | Linux without a user service manager | also a program that detached itself, if the helper is killed before the terminal ends |
 | macOS | a program that left its session and whose parent has gone, and a program running as root through `sudo` |
+| Windows | a program another part of Windows started when asked: Task Scheduler, WMI (`Win32_Process.Create`), a service, or one the person let through the elevation prompt |
 
 **Never root.** The node refuses root and a passwordless `sudo` or `doas` at start
 (`internal/privcheck`). The helper checks the user again before it starts the shell and sets
 `no_new_privs` on Linux. There is no override. On macOS, a person who types their password at `sudo`
 gets root in that shell. taskto can't prevent that, and the consent text there says so. A person in a
-group that amounts to root, such as Docker's, has that power in the shell too.
+group that amounts to root, such as Docker's, has that power in the shell too. On Windows a node that
+runs elevated doesn't start, and the engine checks its own token and the elevation policy again before
+every shell: it answers `403 root` and opens nothing.
+
+### The computer's side, as built
+
+`internal/nodeterminals` has the routes and the lease, and `internal/nodes/node_terminals.go`
+connects them to the node: in both installs on Linux and macOS, and in user mode on Windows.
+
+**The switch.** `taskto node terminal on`, `off` or `status`, typed on the computer. The node reads
+`node.json` again on every request and every 2 seconds while a shell runs. With the switch off, or
+a file it can't read, it ends every open shell and then answers `403 terminals_off` on every route
+except the list, which says `"on": false`. No route sets the switch.
+
+**One pairing.** The person allows a shell to one server, so a new pairing always starts with
+terminals off, even with the same server and account. `taskto node unpair` and
+`taskto node uninstall` in user mode switch them off, and so does `taskto node pair`. A computer
+removed in Settings has to be unpaired before it can pair again. The protected install's root
+commands don't write the person's files, so there the node does it: the gate sends it a mark of the
+pairing (a SHA-256 of the credential, never the credential) with the paired account. When the mark is
+not the one in the state directory's `pairing` file, the node switches terminals off, then saves the
+mark, and only then serves the routes. If it can't, it runs without terminals. In the protected
+install, turn terminals on after the paired computer has connected once: before that, the first
+connection switches them off again.
+
+**Answers.** Every refusal has a closed `code`:
+
+| Status | Codes |
+|---|---|
+| 400 | `invalid`: another person, an unknown field, a path as folder, an unknown kind, a bad size or number, a sign-in of an unknown CLI or account number or with a folder other than `home` |
+| 403 | `terminals_off`, `root` |
+| 404 | `not_found`, `folder_gone` |
+| 409 | `sequence` (with the last number taken), `cursor`, `limit`, `closed`, `busy` (an update is being installed) |
+| 410 | `ended`, with the reason: `closed`, `exited`, `idle`, `expired` (8 hours), `lost` (its helper died), `lease`, `off`, `no_grant`, `removed` |
+| 500 | `not_started`, `failed` |
+| 501 | `unsupported`; `kind_unsupported`: a sign-in on Windows, or with a program from before the sign-in terminal |
+
+A shell that exited by itself still gives its last output before the `410`. One that was ended does
+not. An ended terminal is kept for a minute at most; then its id is `404`. A node from before this
+step, a protected install on Windows, and one whose terminals could not start answer `404` on the list
+too.
+
+**A sign-in** (`"kind": "sign_in"`, with `cli` and `slot`, a number from 1 to 9) runs the node's own
+program as `taskto node login <cli> --account <slot>` where a shell would run. `shellterm.SignIn` is the
+only way to make that command, from its own closed list, and the engine writes its arguments. The
+environment, limits, record and ending are a shell's. Not [on Windows](#windows-as-built).
+
+**The lease** is renewed by every request that names the terminal, never by the list. **Input**
+numbers start at 1. The same number with the same bytes is answered as the first time and types
+nothing; other bytes, or a skipped number, are refused with `sequence`. `taken` says how many bytes the
+shell took: when a program doesn't read, it is fewer than were sent, and the server sends the rest
+under the next number. A lease that ran out is never revived by a late request.
+
+**The start sweep.** While a shell runs, `<state>/terminals/` holds a small record: process numbers
+with their start times, the control group and the boot. It has no folder, name or content. When the
+node starts it ends what such a record still names, and never a process that only got the same number. On
+Windows the record holds nothing: its name is the job's.
+
+**Updates and sleep.** The node counts an open shell like a running turn, so it does not replace
+itself under one. A shell does not keep the computer awake.
+
+**Going back to an older program.** A program from before this step refuses a `node.json` with a
+`terminal` section, and the node then stays offline. The section is there only while the switch is on:
+`off` removes it and leaves the file as an older program reads it. So run `taskto node terminal off`
+before going back. After the fact, run it with the newer program (`taskto.previous` or a download), or
+delete the `terminal` section by hand. The updater never goes back to an older version by itself.
+
+**How typing feels.** Measured on the link between the server and the computer, with a delay added in
+each direction and 60 keys, one every 200 ms. The way from the browser to the server comes on top.
+
+| Round trip | One key, echoed | Steady typing: median, 95% | Output of a flood |
+|---|---|---|---|
+| 2 ms | 3 ms | 3 ms, 3 ms | 6 MiB/s |
+| 100 ms | 102 ms | 102 ms, 103 ms | 290 KiB/s |
+| 1 s | 1.0 s | 1.6 s, 2.0 s | 31 KiB/s |
+
+A lone key costs one round trip, because a request for output is already waiting on the computer.
+With one input request in flight, keys typed meanwhile go together in the next one, so on a slow link
+steady typing waits up to one round trip more: at 1 s, 60 keys took 13 requests. That is usable for a
+command, and tiring for an editor.
+
+### Windows, as built
+
+Only in user mode, for `taskto node install` or `taskto node serve` run as the person. Windows 10 22H2,
+Windows 11 or Windows Server 2022. The routes, switch, pairing rule, lease and limits are the ones
+above. What differs:
+
+**The shell** is one of three, chosen on the computer: `taskto node terminal on` opens Windows
+PowerShell, `on pwsh` PowerShell 7 and `on cmd` the command prompt. `status` says which. The choice is
+`shell` in the `terminal` section of `node.json`, read at every open, and `off` or a new pairing
+forgets it. The server can't name, see or change it. The program's path comes from Windows itself: the
+system folder, or `Program Files\PowerShell\7`. A program that anybody but Windows or an administrator
+can write, or that is behind a link, is refused, so a PowerShell 7 from the Microsoft Store or in the
+person's own folder doesn't count.
+
+**The environment** is what Windows makes for the account from its own settings. Nothing of the
+node's environment is in it.
+
+**The token** is a restricted copy of the person's: Administrators is there only to deny, and no privilege
+is left but the one to pass through folders.
+
+**The job.** The shell is in a job from its creation, so nothing it starts is outside, not even for a
+moment. Leaving the job is refused, and it ends every process when its last handle closes. The node holds
+that handle, so a node that is killed ends its shells with it. The job has a name with the terminal's id,
+and only the person may open it, to look or to end it, never to loosen it. A name that is already taken
+is refused. If the shell can't be put in its job, no terminal opens.
+
+**The start sweep** opens a job by that name and ends it. That matters only when another program kept
+the job open. There are no process numbers in the record, so a reused number can't be hit.
+
+**The folder** is checked as on the other systems, and held for five seconds while the shell starts, so
+it can't be moved or swapped meanwhile. It must be on a drive of the computer: a network path is
+`folder_gone`.
+
+**The console** is a ConPTY over two pipes with random names that only the person may open. Ctrl+C reaches
+the program in the shell.
+
+**A sign-in** can't be opened: `taskto node login` doesn't exist on Windows. The engine itself refuses the
+command before it opens anything, the route answers `kind_unsupported`, and the web app doesn't offer it.
+
+**The command the web app shows** for the computer's own switch is the full path of the installed program, written
+for PowerShell, which it says.
+
+**What the tests ran on.** The engine and node tests ran on Windows 11, as an ordinary user over SSH and
+in a signed-in desktop session. The engine's also ran from an administrator's console: there the shell is
+refused, and the tests go on with a token that has no administrator's rights. PowerShell 7 was a
+stand-in: the command prompt's program under PowerShell's name and folder.
 
 ## What is recorded
 
@@ -308,7 +443,11 @@ be reached. So the recommended form is only for the person sitting at that machi
 - the secrets are kept out of the environment and the command line. They are **not** kept out of
   reach as files, and the screen says so.
 
-Plan B in local mode is `taskto cli-login <cli>`, the counterpart of `taskto node login`.
+Built as described in [cli-workers.md](cli-workers.md#terminals-in-local-mode). `-cli-workers local`
+has to be set by name: the default that works out to `local` isn't enough.
+
+Plan B in local mode is `taskto cli-login <cli>`, the counterpart of `taskto node login`, built as
+described in [cli-workers.md](cli-workers.md#signing-in-from-the-command-line-in-local-mode).
 
 ## Which rules and decisions this changes
 
@@ -350,7 +489,7 @@ Each fails when its guard is removed.
 Each is one pull request, in order, with its documentation. Step 1 stands alone. The others
 build on step 2.
 
-1. **Plan B without a terminal.** The closed sign-in reasons, `taskto node login`, the per-account
+1. **Plan B without a terminal (built, the command on Linux and macOS only).** The closed sign-in reasons, `taskto node login`, the per-account
    lock, **Check again** and the other accounts on the failed screen.
    *Accepted when* a sign-in that fails in the web app is finished on the computer and a waiting turn
    goes on.
@@ -363,25 +502,26 @@ build on step 2.
    code with `internal/cliworker/terminal.go`.
    *Accepted when* the container terminal's tests pass unchanged and nothing can reach the new code.
    *Tests:* environment, root, descendants, idle, total, folder swapped.
-3. **The computer's side.** `taskto node terminal on|off|status`, the `terminal` section, the
+3. **The computer's side.** *Built*, as [described above](#the-computers-side-as-built). `taskto node terminal on|off|status`, the `terminal` section, the
    `/terminals` routes, the lease, a doctor line.
    *Accepted when* a test server drives a shell through a real tunnel, and `off` ends it.
    *Tests:* the node's refusals, the lease, the stop and no-grant frames, a repeated input, a `yes`
    running beside a turn. A program from before this step refuses a `node.json` with the new
    section; the step says how a rollback is handled.
-4. **The server's side.** `-computer-terminals`, the migration, the switch with the password, open,
+4. **The server's side** (built). `-computer-terminals`, the migration, the switch with the password, open,
    attach and end, the audit events.
    *Accepted when* the cross-user, switch and ending tests above pass against a fake computer.
-5. **The web app.** The switch and its consent in Settings → Computers, the computer and folder
+5. **The web app** (built, [below](#the-web-app-as-built)). The switch and its consent in Settings →
+   Your computers, the computer and folder
    choice in the desk's terminal menu, the line that says what the shell reaches, the open terminals.
    *Accepted when* the flow passes in `make web-e2e` against a real node, in both languages.
-6. **The sign-in terminal.** `kind: sign_in`, offered on the failed screen, with the status check at
+6. **The sign-in terminal** (built, [above](#when-a-sign-in-fails)). `kind: sign_in`, offered on the failed screen, with the status check at
    its end.
    *Accepted when* a fake CLI that asks an unexpected question is signed in from the desk.
    *Tests:* only the fixed command runs; it ends with the command; no shell is left.
-7. **Local mode**, as [above](#local-mode).
+7. **Local mode**, as [above](#local-mode). *Built*, with `taskto cli-login`.
    *Tests:* each start-up refusal, a non-loopback `Host`, a second user ending the shells.
-8. **Windows, user mode**: ConPTY through `golang.org/x/sys/windows`, in the job and with the
+8. **Windows, user mode** (built, as [described above](#windows-as-built)): ConPTY through `golang.org/x/sys/windows`, in the job and with the
    restricted token of `internal/winproc`.
    *Accepted when* the engine's tests pass on the Windows runner.
 
@@ -389,6 +529,37 @@ build on step 2.
 Windows; a terminal for another person or shared to watch; recording or searching output; file
 transfer (shared folders do that); shells that outlive the server or the login; network access or
 sign-in in the container terminal; Antigravity and OpenCode, which don't run on computers.
+
+## The web app, as built
+
+**Settings → Your computers → Terminal** (`web/src/settings/ComputerTerminal.tsx`) shows both
+switches. The computer's own is shown with the command that changes it there, and has no control. The command
+names the program by its full path (`web/src/nodeCommand.ts`, shared with the sign-in help), and where
+the system or the install isn't known it says that `taskto` stands for that computer's program. The
+one in taskto.ai needs the password to turn on, under a notice that says what it means, and nothing to
+turn off. The open terminals are listed with **End**, those of other logins too.
+
+**On the desk**, the terminal menu offers a computer when the server allows terminals on computers. It
+offers this login's own open ones to go back to. The dialog (`web/src/desk/ComputerTerminalDialog.tsx`)
+takes a computer and a folder, says that the folder is only where the shell starts, and asks for the
+password when the server says this login owes it. When a switch is off or the computer is away it names
+that one thing and where to change it, opens nothing, and never picks another computer, not even when the chosen one leaves the list.
+
+**The screen** is `web/src/desk/TerminalScreen.tsx`, the one the container's terminal uses. A caller
+that gives it a `shell` (`DeskShell`: the id, the path to attach to, the name and the texts) gets a
+terminal that is already open, and the screen only attaches. It knows nothing of computers, and
+local mode gives it one too.
+
+- The output is untrusted. It is drawn by xterm.js, never as HTML. A link in it opens nothing, and a
+  request to write the clipboard or change the page's title does nothing.
+- Nothing typed or shown is stored in the browser. The one thing remembered is whether the terminal is
+  read aloud, a preference.
+- A lost connection says that the terminal may still be running and offers **Reconnect** and **End terminal**, which resumes
+  after the last byte. A gap is said, and so is each reason a terminal ended, in the person's language.
+- **Ctrl+Shift+Enter** leaves the terminal for its buttons, since Tab belongs to the shell. On a touch
+  screen a row of keys types Esc, Tab, Ctrl+C and the arrows.
+- **End terminal** asks the server to end it, and the screen closes only when that worked.
+- A change of login closes the screen, also when the same person signs in again in another tab.
 
 ## Decided by the owner
 
@@ -412,7 +583,6 @@ The owner answered on 2026-12-22.
 - Whether each pinned CLI's sign-in works typed by a person in its config folder on each system, and
   whether Claude Code gives a separate Keychain item per config folder on macOS (already open in
   [cli-workers.md](cli-workers.md#open-questions)).
-- ConPTY together with the job, its limits and the restricted token of `internal/winproc`.
+- On Windows: a real PowerShell 7, a program the person elevated from the shell, and Windows 10.
 - How macOS words and remembers its folder questions for a shell started by the node.
-- That a second-long round trip still feels usable with separate input and output requests. Step 3
-  measures it before step 5 is built.
+- How the way from the browser to the server adds to the [measured delays](#the-computers-side-as-built).

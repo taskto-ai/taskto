@@ -65,6 +65,7 @@ import (
 	"taskto.ai/taskto/internal/server"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/serversettings"
+	"taskto.ai/taskto/internal/shellterm"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/spacedeletion"
 	"taskto.ai/taskto/internal/speech"
@@ -90,6 +91,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == cliworker.HelperArg {
 		os.Exit(cliworker.RunHelper())
 	}
+	if len(os.Args) == 2 && os.Args[1] == shellterm.HelperArg {
+		os.Exit(shellterm.RunHelper())
+	}
 	if len(os.Args) > 1 && os.Args[1] == cliworker.ApproveArg {
 		os.Exit(cliworker.RunApprove(os.Args[2:]))
 	}
@@ -103,7 +107,7 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "password-reset" || os.Args[1] == "grant-admin" || os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "restore-removals-log" || os.Args[1] == "conversations" || os.Args[1] == "records" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup" || os.Args[1] == "oauth-broker") {
+	if len(os.Args) > 1 && (os.Args[1] == "password-reset" || os.Args[1] == "grant-admin" || os.Args[1] == "cli-login" || os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "restore-removals-log" || os.Args[1] == "conversations" || os.Args[1] == "records" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup" || os.Args[1] == "oauth-broker") {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
 
@@ -156,7 +160,7 @@ func windowsCommand(args []string) int {
 
 func subcommand(name string, args []string) int {
 	ctx := context.Background()
-	if name != "node" && name != "internal-gate-bootstrap" && name != "internal-node-installer" && name != "internal-node-setup" {
+	if name != "node" && name != "cli-login" && name != "internal-gate-bootstrap" && name != "internal-node-installer" && name != "internal-node-setup" {
 		var stop context.CancelFunc
 		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -167,6 +171,8 @@ func subcommand(name string, args []string) int {
 		err = runPasswordReset(ctx, args, os.Getenv, os.Stdout, os.Stderr)
 	case "grant-admin":
 		err = runGrantAdmin(ctx, args, os.Getenv, os.Stdout, os.Stderr)
+	case "cli-login":
+		err = runCLILogin(ctx, args, os.Getenv, os.Stdout, os.Stderr)
 	case "node":
 		err = runNodeGate(args)
 	case "backup":
@@ -289,6 +295,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
+	if err := refuseSavedPublicURL(ctx, cfg, settings); err != nil {
+		return err
+	}
 	if err := startRemovals(ctx, cfg, sqlDB, recorder, settings.GraceReader()); err != nil {
 		return err
 	}
@@ -397,12 +406,20 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	defer func() { stuck.note("the CLI workers' proxy", stopCLI()) }()
+	localTerminals, stopLocalTerminals, err := startLocalTerminals(ctx, cfg, sqlDB)
+	if err != nil {
+		return err
+	}
+	defer stopLocalTerminals()
 	var pairedComputers *nodes.Service
 	var browserComputers agentbrowser.Computers
 	var browserRoutes agentbrowser.Routes
 	if cfg.PairedComputers {
 		pairedComputers = nodes.New(sqlDB, key)
 		pairedComputers.SetServerVersion(version)
+		if cfg.ComputerTerminals {
+			pairedComputers.EnableTerminals(cfg.InsecureCookies)
+		}
 		browserComputers = pairedComputers
 		browserRoutes = pairedComputers
 	}
@@ -491,6 +508,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	var jobTools agenttools.JobTools
 	if pairedComputers != nil {
 		jobTools = pairedComputers.JobTools()
+		pairedComputers.SetSignIns(cliAccounts)
 	}
 	toolApprovals := toolapproval.NewStore(sqlDB, nil)
 	cliAccounts.SetToolApprovals(toolApprovals)
@@ -733,6 +751,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		CLIAccounts:       cliAccounts,
 		Browser:           browsers,
 		Nodes:             pairedComputers,
+		LocalTerminals:    localTerminals,
 		Dictation:         dictationSvc,
 		Speech:            speechSvc,
 		Integrations:      integrationSvc,
@@ -801,6 +820,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		slog.Error("the listener failed; shutting down", "err", listenErr)
 	case <-ctx.Done():
 	}
+	stopLocalTerminals()
 	var computersErr error
 	err, computersErr = stopServing(inflight, srv, pairedComputers, shutdownGrace, handlerWait)
 	if listenErr == nil {

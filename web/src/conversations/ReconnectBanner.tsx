@@ -2,6 +2,7 @@ import { type CliAccount, type CliAccounts, cliAccountFor, cliAccountTitle, cliO
 import { useT } from '../i18n'
 import { Link, routePath } from '../router'
 import { CliLoginFlow } from '../settings/CliAccountsTab'
+import { accountPlace } from '../settings/CliPlace'
 import { Notice } from '../ui/Notice'
 import type { ModelRef } from './ModelPicker'
 
@@ -27,8 +28,8 @@ export function ReconnectBanner({
   const t = useT()
   return (
     <section className="ui-chat-reconnect" aria-label={t('conversations.reconnect.label', { name: account.name })}>
-      <Notice tone="warning">
-        <p>{t('conversations.reconnect.text', { account: cliAccountTitle(account) })}</p>
+      <Notice tone="warning" live={false}>
+        <p role="status">{t('conversations.reconnect.text', { account: cliAccountTitle(account) })}</p>
         {account.cli === 'opencode' ? (
           <Link href={routePath({ workspace, section: 'settings', item: 'cli-accounts' })}>
             {t('conversations.reconnect.settings')}
@@ -38,6 +39,8 @@ export function ReconnectBanner({
             account={account.id}
             name={account.name}
             label={t('conversations.reconnect.button')}
+            place={account.node_name ? accountPlace(account) : undefined}
+            workspace={workspace}
             onConnected={onConnected}
           />
         )}

@@ -177,8 +177,8 @@ func serveUserMode(parent context.Context, opts NodeOptions, host userHost) erro
 		opts.Idle = probe
 		defer stopUpdater()
 	}
-	return runUserMode(ctx, opts.Sweep, host.tunnel(dir), func(ctx context.Context, link net.Conn, account cliowner.Account) error {
-		opts.Account = account
+	return runUserMode(ctx, opts.Sweep, host.tunnel(dir), func(ctx context.Context, link net.Conn, account cliowner.Account, mark pairingMark) error {
+		opts.Account, opts.pairing = account, mark
 		return opts.serve(ctx, link)
 	})
 }
@@ -202,7 +202,17 @@ func pairUserOn(ctx context.Context, host userHost, server, code, name string, o
 		return err
 	}
 	defer func() { _ = dir.Close() }()
-	return pairUserStore(ctx, gateCredentials{dir}, req, out, redeem)
+	var mark pairingMark
+	marked := func(ctx context.Context, req pairRequest) (pairedNode, error) {
+		node, err := redeem(ctx, req)
+		mark = pairingMarkOf(node.credential)
+		return node, err
+	}
+	if err := pairUserStore(ctx, gateCredentials{dir}, req, out, marked); err != nil {
+		return err
+	}
+	host.adopt(mark)
+	return nil
 }
 
 func UnpairUser(state *NodeState, out func(string)) error {
@@ -231,6 +241,7 @@ func unpairUserOn(host userHost, out func(string)) error {
 			return err
 		}
 	}
+	host.forgetTerminals()
 	out(unpairedMessage)
 	return nil
 }

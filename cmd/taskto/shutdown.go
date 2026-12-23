@@ -17,6 +17,7 @@ var (
 	handlerWait        = defaultHandlerWait
 	conversationsWait  = defaultConversationsWait
 	closeComputers     = closePairedComputers
+	closeTerminals     = (*nodes.Service).CloseTerminals
 	closeConversations = func(ctx context.Context, convs *conversations.Service) error { return convs.Close(ctx) }
 )
 
@@ -67,6 +68,22 @@ func startClosingComputers(svc *nodes.Service) <-chan error {
 	return done
 }
 
+func waitForTerminals(svc *nodes.Service, limit time.Duration) {
+	closed := make(chan struct{})
+	closer := closeTerminals
+	go func() {
+		closer(svc)
+		close(closed)
+	}()
+	timer := time.NewTimer(limit)
+	defer timer.Stop()
+	select {
+	case <-closed:
+	case <-timer.C:
+		slog.Warn("shutdown: terminals on paired computers did not end in time; their pages may not see why")
+	}
+}
+
 func waitForComputers(done <-chan error, deadline time.Time) error {
 	select {
 	case err := <-done:
@@ -87,9 +104,11 @@ func stopServing(inflight *drain.Tracker, srv *http.Server, computers *nodes.Ser
 	if computers == nil {
 		return inflight.Shutdown(srv, grace, wait), nil
 	}
-	deadline := time.Now().Add(grace + wait)
+	started := time.Now()
+	deadline := started.Add(grace + wait)
 	closed := startClosingComputers(computers)
-	serverErr = inflight.Shutdown(srv, grace, wait)
+	waitForTerminals(computers, grace/2)
+	serverErr = inflight.Shutdown(srv, grace-time.Since(started), wait)
 	computersErr = waitForComputers(closed, deadline)
 	return serverErr, computersErr
 }

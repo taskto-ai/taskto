@@ -47,8 +47,9 @@ type activation struct {
 	ended   chan error
 	gate    *gateRun
 
-	workdir   string
-	toolCalls atomic.Int32
+	workdir      string
+	terminalHome string
+	toolCalls    atomic.Int32
 
 	mu     sync.Mutex
 	built  NodeCLIWorker
@@ -67,10 +68,11 @@ func (a *activation) capture(next NodeCLIFactory) NodeCLIFactory {
 }
 
 type activationOptions struct {
-	user     bool
-	grace    time.Duration
-	blocked  *atomic.Bool
-	browsers NodeBrowserFactory
+	user      bool
+	terminals bool
+	grace     time.Duration
+	blocked   *atomic.Bool
+	browsers  NodeBrowserFactory
 }
 
 func newActivation(t *testing.T, scenario clitest.Scenario) *activation {
@@ -122,18 +124,23 @@ func newActivationWith(t *testing.T, scenario clitest.Scenario, o activationOpti
 	config := NodeCLIConfig{State: a.state, WorkDir: a.workdir, Dirs: dirs, grace: o.grace}
 	factory := a.capture(NewNodeCLIFactory(config))
 	if o.user {
-		a.startUser(NodeOptions{CLI: factory, Sweep: config.Sweep, Browsers: o.browsers, Display: func() ([]string, error) { return nil, nil }})
+		opts := NodeOptions{CLI: factory, Sweep: config.Sweep, Browsers: o.browsers, Display: func() ([]string, error) { return nil, nil }}
+		if o.terminals {
+			a.terminalHome = realTempDir(t)
+			opts.Terminals = testTerminals(t, a.host.state, a.terminalHome)
+		}
+		a.startUser(opts)
 	} else {
 		a.gate = startGate(t, always(e.gateRecord()), tunnelIdleLimit, productionTunnelEndpoint())
 		a.gate.tunnel.relay = productionGateRelay(always(e.gateRecord()))
 		go func() {
-			pinned, err := readPinFrame(a.gate.node, pinCompleteWithin)
+			pinned, mark, err := readPinFrame(a.gate.node, pinCompleteWithin)
 			if err != nil {
 				_ = a.gate.node.Close()
 				a.ended <- err
 				return
 			}
-			a.ended <- NodeOptions{Account: pinned, CLI: factory}.serve(t.Context(), a.gate.node)
+			a.ended <- NodeOptions{Account: pinned, pairing: mark, CLI: factory}.serve(t.Context(), a.gate.node)
 		}()
 		a.gate.start()
 	}

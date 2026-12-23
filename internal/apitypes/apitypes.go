@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
+	"taskto.ai/taskto/internal/deskterm"
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/directory"
 	"taskto.ai/taskto/internal/doccomments"
@@ -32,6 +33,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/legalholds"
 	"taskto.ai/taskto/internal/loadstats"
+	"taskto.ai/taskto/internal/localterm"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/offboarding"
@@ -200,6 +202,10 @@ func Roots() []Root {
 		root[cliaccounts.SwitchingState]("SwitchingState"),
 		root[cliaccounts.Account]("CLIAccount"),
 		root[cliaccounts.TerminalList]("TerminalList"),
+		root[localterm.List]("LocalTerminalList"),
+		root[localterm.Folder]("LocalTerminalFolder"),
+		root[localterm.Terminal]("LocalTerminal"),
+		root[localterm.Opened]("LocalTerminalOpened"),
 		root[cliaccounts.TerminalEvent]("TerminalEvent"),
 		root[notifications.Item]("NotificationItem"),
 		root[notifications.List]("NotificationList"),
@@ -285,6 +291,9 @@ func Roots() []Root {
 		root[nodes.NodePairing]("NodePairing"),
 		root[nodes.NodeList]("NodeList"),
 		root[nodes.NodeFolders]("NodeFolders"),
+		root[nodes.ComputerTerminals]("ComputerTerminals"),
+		root[nodes.OpenedTerminal]("OpenedTerminal"),
+		root[deskterm.Event]("DeskTerminalEvent"),
 		root[nodes.Node]("ComputerNode"),
 		root[nodes.NodeDoctor]("ComputerDoctor"),
 		root[nodes.NodeWait]("NodeWait"),

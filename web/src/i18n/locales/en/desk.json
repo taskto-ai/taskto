@@ -17,6 +17,21 @@
     "reconnectTerminal": "Reconnect",
     "terminalGap": "Some earlier output is no longer available.",
     "terminalTemporary": "Temporary home, no network",
+    "localTerminal": {
+      "new": "New terminal…",
+      "name": "Terminal on this computer",
+      "title": "Open a terminal",
+      "home": "Home folder ({path})",
+      "reach": "The folder is only where the terminal starts. It can reach everything your account can on this computer, and that includes this server’s own files: its master key and its database.",
+      "kept": "What you type and see isn’t saved. It ends when you sign out, after 30 minutes without typing, and after 8 hours.",
+      "password": "taskto.ai asks for your password the first time you open a terminal after you sign in.",
+      "about": "Started in {path}. It can reach everything your account can on this computer, this server’s keys and database included.",
+      "detached": "This page lost its connection to the terminal, or you opened it in another tab. It may still be running.",
+      "ended": {
+        "lost": "The terminal stopped unexpectedly.",
+        "another_account": "Ended because this server has a second account now."
+      }
+    },
     "organize": "Desk contents and color",
     "color": "Desk color",
     "blue": "Blue",
@@ -90,6 +105,77 @@
     "closePane": "Close pane",
     "closeOtherPanes": "Close other panes",
     "balance": "Double-click or press Enter to make the two panes equal.",
-    "quickSwitch": "Alt+Shift+Page Up or Page Down switches desks."
+    "quickSwitch": "Alt+Shift+Page Up or Page Down switches desks.",
+    "terminalKeys": "Keys",
+    "keyUp": "Up arrow",
+    "keyLeft": "Left arrow",
+    "keyRight": "Right arrow",
+    "keyDown": "Down arrow",
+    "leaveTerminal": "Press Ctrl+Shift+Enter to leave the terminal with the keyboard.",
+    "terminalScreenReader": "Read the terminal aloud with a screen reader",
+    "terminalTooMuch": "Too much output to read aloud. Move through the lines to read it.",
+    "computerTerminal": {
+      "open": "Terminal on a computer…",
+      "resume": "Resume {id} on {computer}",
+      "name": "Terminal on {computer}",
+      "title": "Open a terminal on your computer",
+      "computer": "Computer",
+      "folder": "Start in",
+      "home": "Home folder",
+      "yourHome": "your home folder",
+      "reach": "This terminal starts in {folder}. It can reach everything your account can on {computer}.",
+      "reachAll": "This terminal can reach everything your account can on {computer}.",
+      "noWall": "The folder is only where it starts, not a limit.",
+      "kept": "What you type and see passes through this server and isn’t saved. The terminal ends when you sign out, after 30 minutes without typing, and after 8 hours.",
+      "password": "taskto.ai asks for your password the first time you open a terminal on each computer after you sign in.",
+      "start": "Open terminal",
+      "asking": "Asking {computer}…",
+      "checkAgain": "Check again",
+      "left": "{computer} can’t be used from here any more. Choose another computer, or close this.",
+      "foldersFailed": "The shared folders of {computer} couldn’t be listed. You can still start in your home folder.",
+      "openSettings": "Open Settings → Your computers",
+      "command": {
+        "on": "the command to turn terminals on",
+        "off": "the command to turn terminals off",
+        "powershell": "Run it in PowerShell.",
+        "program": "Here “taskto” stands for the taskto.ai program installed on {computer}. Type its full path if the command isn’t found."
+      },
+      "noPassword": "This account has no password, so it can’t confirm this. Set a password first, in Settings → Password and two-factor sign-in.",
+      "blocked": {
+        "server": "This server doesn’t allow terminals on computers. The person who runs the server can allow them.",
+        "offline": "{computer} isn’t connected. Check that it is on and online. The terminal never opens on another computer instead.",
+        "unsupported": "{computer} can’t open terminals. Update taskto.ai on it if there is a newer version. Computers with Windows can’t open them yet.",
+        "computer": "Terminals are off at {computer} itself, and they can only be turned on there. On that computer, run this command, then check again.",
+        "settings": "Terminals on {computer} are off in taskto.ai. Turn them on in Settings → Your computers, with your password.",
+        "unknown": "{computer} didn’t say whether it allows terminals. Check again in a moment."
+      },
+      "endWarning": "This stops everything running in the terminal. Your files stay as they are.",
+      "detached": "This page lost its connection to the terminal, or you opened it in another tab. It may still be running on {computer}.",
+      "gone": "This terminal has ended, or you opened it in another sign-in.",
+      "ended": {
+        "exited": "The terminal ended by itself, as it does after the command “exit”.",
+        "closed": "You ended this terminal.",
+        "idle": "Ended after 30 minutes without typing.",
+        "expired": "Ended after 8 hours, the longest a terminal stays open.",
+        "lost": "{computer} stopped answering, or the terminal stopped there unexpectedly.",
+        "off": "Ended because terminals were turned off at {computer}.",
+        "lease": "Ended because {computer} lost its connection to this server for 2 minutes.",
+        "no_grant": "Ended because {computer} no longer works for any workspace.",
+        "removed": "Ended because {computer} was removed from your computers.",
+        "signed_out": "Ended because your sign-in ended.",
+        "turned_off": "Ended because terminals on {computer} were turned off in Settings.",
+        "access_lost": "Ended because you can’t open terminals on {computer} any more: it was removed, it has no workspace left, or terminals were turned off.",
+        "server_stopped": "Ended because the server stopped or restarted.",
+        "failed": "The terminal stopped working on {computer}. Open a new one."
+      },
+      "signIn": {
+        "name": "Sign in to {account} on {computer}",
+        "about": "This terminal runs only the sign-in of {account} on {computer}, and ends with it.",
+        "listed": "Sign-in to {account}",
+        "resume": "Resume the sign-in to {account} on {computer}",
+        "endWarning": "This stops the sign-in. You can start it again.",
+        "exited": "The sign-in command has ended."
+      }
+    }
   }
 }

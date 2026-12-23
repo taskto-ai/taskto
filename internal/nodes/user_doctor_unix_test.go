@@ -95,7 +95,7 @@ func TestDoctorPrintsOneFixedLinePerCheckWithAClosedStatus(t *testing.T) {
 			id, _, _ := strings.Cut(rest, ":")
 			ids = append(ids, id)
 		}
-		want := "kind privileges program service linger state credential tunnel clis chrome display awake update server"
+		want := "kind privileges program service linger state credential tunnel clis chrome display awake update terminal server"
 		if strings.Join(ids, " ") != want {
 			t.Fatalf("checks: %v", ids)
 		}
@@ -110,7 +110,7 @@ func TestDoctorJSONHasTheChecksAndTheTunnelStatus(t *testing.T) {
 			t.Fatal(err)
 		}
 		var report userDoctorReport
-		if err := json.Unmarshal(out.Bytes(), &report); err != nil || !report.OK || len(report.Checks) != 14 {
+		if err := json.Unmarshal(out.Bytes(), &report); err != nil || !report.OK || len(report.Checks) != 15 {
 			t.Fatalf("%v %+v", err, report)
 		}
 		if report.Status.State != StatusCurrent || report.Status.Tunnel != TunnelConnected || false {

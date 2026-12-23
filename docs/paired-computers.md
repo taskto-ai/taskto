@@ -130,7 +130,7 @@ A node can run with no root, as the person's own account. What is built of it:
   template and is a regular file of the person's opened without following a link, no drop-in as the user
   manager reports it (`DropInPaths`, including type-wide ones), enabled and running; `no service` and `disabled by you` are not failures), linger
   (`linger off` is a warning line), the state directory and the credential (on macOS also the access-list check `serve` makes; `not paired` is not a failure),
-  the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (the signed manifest is reachable and this is the newest release; `not checked` when the build pins no signing key, the release can't be reached or a newer one exists, and a failure only for a manifest whose signature or content is refused)
+  the last tunnel state (the JSON holds its code and time, never the server's address), CLIs, Chrome, the display, the keep-awake tool, the update check (the signed manifest is reachable and this is the newest release; `not checked` when the build pins no signing key, the release can't be reached or a newer one exists, and a failure only for a manifest whose signature or content is refused), whether terminals are on (a failure only when `node.json` can't be read)
   and the server. It exits with an error when a check fails.
 - **Doctor in Settings.** The running node answers `GET /doctor` on its closed worker API with the same checks as
   `taskto node doctor` (the user mode's, or the protected install's checks that need no administrator, which say
@@ -433,6 +433,9 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
 | `node_folder_shared` | the person shares a folder of a computer with the agent, asking for the password again (`writable`: yes or no; no label, id or path) | none |
 | `node_folder_unshared` | the person stops sharing a folder | none |
+| `node_terminal_changed` | the person turns the terminal of a computer on, asking for the password again, or off (`on`: yes or no) | none |
+| `node_terminal_opened` | a terminal is opened, recorded before the computer is asked (`kind`: `shell` or `sign_in`, and `cli` for a sign-in) | none |
+| `node_terminal_ended` | it ended, or didn't start (a closed `reason` and whole `minutes`; never what was typed or shown, a folder or the shell's name) | none |
 | `node_options_changed` | an option of the node changes (`home_connection`) | none |
 | `browser_route_changed` | the person sends their server-side browser's traffic through a computer's home connection or back to the server's address (`routed`: yes or no; the target is the computer chosen, or the one left) | none |
 | `browser_location_changed` | the person moves their agent browser to a computer or back to the server (`on_computer`: yes or no; the target is the computer chosen, or the one left) | none |
@@ -558,6 +561,7 @@ like the worker's `decodeBody`):
 | `POST /turns`, `GET /turns/{id}`, `GET /turns/{id}/events`, `POST /turns/{id}/stop` | a turn's spec (below), its events, a stop |
 | `GET /permissions`, `POST /permissions/answer` | the CLI's permission questions, and the owner's answer |
 | `POST /logins`, `GET`/`DELETE /logins/{user}/{cli}`, `POST …/code`, `GET /status/{user}/{cli}`, `POST /logout` | the CLIs' own login flows run on the node, as for the worker; a code, a cancel and (when it names one) a poll carry the sign-in's attempt in the query, so a delayed one cannot reach a newer sign-in of the slot ([cli-workers.md](cli-workers.md#worker-modes)); built, mounted behind the identity check and the operator's `-paired-computers` |
+| `GET /logins/{user}/{cli}/reason` | why the sign-in with that attempt failed, one word of a closed list ([below](#signing-in-on-the-computer-itself)); an older computer answers `404` |
 | `POST /files/{user}/{conversation}/expire` | [Trash cleanup](cli-workers.md#conversation-expiry) of a marked working copy or a matching CLI transcript, with the paired identity and no server-supplied path |
 | `POST /files/{user}/{conversation}/put`, `POST …/collect`, `DELETE /files/{user}/{conversation}` | the person's files in a conversation's working folder: put and remove paths with a tar stream, collect the folder's changes as a tar stream ([cli-files.md](cli-files.md), [below](#the-working-folder-of-files)); the node is the worker's own code run with the conversation's directory held open |
 | `POST /files/{user}/{conversation}/uploads`, `PUT …/uploads/{id}`, `POST …/uploads/{id}/finish` | a large file's resumable upload into the working folder, checked by SHA-256 ([below](#resumable-uploads)) |
@@ -573,11 +577,12 @@ routing bug on the server can never point a node at another person's account.
 **Where the identity comes from.** From the pairing reply only (`user_id` and `identity`,
 [api.md](api.md#post-nodepair)): the gate keeps them as the third and fourth line of its record, the
 credential and the server's address being the first two, and after it has dialed the tunnel and before
-any tunnel byte it writes one fixed 51-byte frame on the link to the node (`taskto-pin`, a version
-byte, the user number as eight bytes, the identity as 32). The node reads it after its
+any tunnel byte it writes one fixed 83-byte frame on the link to the node (`taskto-pin`, a version
+byte, the user number as eight bytes, the identity as 32, and 32 bytes that mark the pairing: a
+SHA-256 of the credential, by which the node knows a new pairing, [terminal.md](terminal.md#the-computers-side-as-built)). The node reads it after its
 acknowledgement, through the same credential-checked reader as the rest of the link, and then
 serves HTTP/2 on the same stream: it checks the first byte with no timer (an idle node waits for the
-gate's tunnel) and the other 50 within 20 seconds, and a frame with another marker or version, a user
+gate's tunnel) and the other 82 within 20 seconds, and a frame with another marker or version, a user
 of zero or a malformed identity ends the node. The node answers `404` to every request that does not
 carry exactly one `X-Taskto-Identity` value equal to the pin (compared in constant time), before
 anything is routed or read. The server sets the header on every request it makes through
@@ -607,7 +612,7 @@ turn, as the owner, checked by `access.Checker` on every call.
 
 | May | May not |
 |---|---|
-| Run `claude`, `codex` and `grok`, as found on its own `PATH` or configured on the node, for the person's own conversations in the workspaces they chose | Run any program the server names for a turn: a turn carries no command, no path and no argument from the server. The one exception is a [background job](paired-computers-user-mode.md#background-jobs-on-the-server), whose command the server sends after the owner allowed it; the computer does not check that itself |
+| Run `claude`, `codex` and `grok`, as found on its own `PATH` or configured on the node, for the person's own conversations in the workspaces they chose | Run any program the server names for a turn: a turn carries no command, no path and no argument from the server. The one exception is a [background job](paired-computers-user-mode.md#background-jobs-on-the-server), whose command the server sends after the owner allowed it; the computer does not check that itself. A second one, only where the person turned it on at the computer, is [a terminal](#a-terminal-on-the-computer): the server names no program or path, but it carries keystrokes to a shell |
 | Keep the CLIs' config and sessions in a directory of its own and a working directory per conversation under the folder the person chose | Read the person's everyday CLI config (`~/.claude` and the like). The worker rewrites hooks and settings before every run, which would clobber it |
 | Run a Chrome with a dedicated profile as the agent's browser | Use the person's everyday Chrome profile (an open question) |
 | Relay the CLI's tool calls to the gate, which sends them to `POST /node/mcp` with the credential; the relay holds the turn's token | Call any `/api` route, `/mcp`, or a tool without a live turn's token; read, copy or hold the credential (it is the gate's, under another account); run a tool that changes something without the owner's Allow |
@@ -1036,6 +1041,66 @@ everyday login is not read ([open question](#open-questions-for-the-owner)). Cla
 keeps its login in the Keychain; whether a per-directory config gets a Keychain item of its own is
 the same unverified point as [cli-workers.md](cli-workers.md#open-questions) lists.
 
+### Signing in on the computer itself
+
+When a sign-in from the web app fails, the failed screen says why, from a closed list that the web
+app translates ([api.md](api.md#post-apimecli-accountsaccountlogin)), never in the CLI's own words.
+The node answers the reason on a route of its own, `GET /logins/{user}/{cli}/reason`, with the
+attempt it is of, since the other replies are parsed strictly: a computer that doesn't know the
+route answers `404` and the screen says only that the sign-in failed.
+
+The screen then shows one command to copy, `taskto node login <claude|codex|grok> [--account <n>]`,
+for the computer's own terminal app. The command shown names the program by its full path, where the
+install put it for that system, since no install adds `taskto` to `PATH`; a node started by hand from
+another folder uses that program instead. It runs that CLI's own login, the same fixed command the web
+app starts, with the person's keyboard and screen, in the folder taskto keeps for the account.
+Nothing typed or shown crosses the server.
+
+- It runs as the person and refuses root, a CLI outside the list and an account number outside 1
+  to 9, before it opens the node's state.
+- It runs the program the node itself would run (the same folders, the same check that nobody else
+  can change it), with `no_new_privs` on Linux and an environment built from nothing. `TERM` is the
+  only thing it takes from the terminal, and only when it looks like a terminal's name.
+- It finds the folder from the account the computer is paired with. On a computer that has not
+  stored one yet it says to connect the account in the web app first.
+- **One sign-in of an account at a time.** The node and the command take the same lock, a file per
+  CLI and account number in the node's state (`login-locks/`). The second is told one is in progress
+  (`409 cli_login_in_progress` in the web app). The lock is the operating system's, so it ends with
+  the process that holds it.
+- **The command never says the account is connected.** The person presses **Check again**, the
+  server asks the CLI's own status on that computer, and only a yes connects the account. That also
+  saves an account that was never connected before, on that computer, and a turn that waited for the
+  sign-in goes on. For Grok Build the status only says that its credentials file exists, so a
+  revoked sign-in that left the file behind can answer yes; the next turn then asks for the sign-in
+  again.
+- The screen also names the person's other connected accounts and, where the workspace's mode allows
+  it, the shared ones. It moves nothing.
+
+#### Signing in in a terminal
+
+A person away from the computer can open the same command from the browser, in a
+[terminal](#a-terminal-on-the-computer) that runs it in place of a shell, on Linux and macOS.
+
+- It is offered where a sign-in on that computer failed, in Settings → CLI accounts and in a
+  conversation that waits for a sign-in, under the command to copy. It isn't offered where the server
+  allows no terminals or the computer can't open them. The page shows it in place. Hiding it leaves
+  it running, and the desk's terminal menu goes back to it, as the same button does while the failed
+  sign-in is still shown. An account disconnected while the terminal ran isn't connected again by it.
+- It needs every switch a shell needs, the one at the computer included, and the same password. It
+  has the same limits, lease and endings. With terminals off, the command above is the way.
+- The server sends the CLI's name and the account's number and nothing else. The computer refuses a
+  name that isn't `claude`, `codex` or `grok` and a number outside 1 to 9, and puts them into a fixed
+  command, `taskto node login <cli> --account <n>`, that its own program runs. There is no shell in
+  that terminal: what is typed goes to the CLI, and the terminal ends with the command.
+- The lock, the check of the program and the folder are the command's, as above. A sign-in that is
+  already in progress is said in the terminal, which then ends.
+- When it ends, the server asks the CLI's own status on that computer once. A computer that is away
+  at that moment isn't asked again: the person presses **Check again**. The page asks too, once, to show the answer:
+  signed in, or still signed out.
+
+The command runs on Linux and macOS. On Windows the reasons and **Check again** work, the command
+refuses, and the web app doesn't offer it.
+
 **The environment** is built from nothing, as the worker builds it: `PATH`, `HOME`, `LANG`,
 `TMPDIR` (inside the state directory), the CLI's config directory, the switches that turn off
 auto-update and telemetry, and `TASKTO_TOOLS_TOKEN` for the turn. The node's credential is never in
@@ -1459,6 +1524,44 @@ the built-in agent, the access tokens' `/mcp` and the container CLI turns neithe
 on `/node/mcp` a call without an allowed question is `409 node_tool_approval_required` and runs nothing, and an Allow is for that one call
 (`TestAWriteToAComputersFolderWaitsForTheOwnersAllowAtTheNodeRoute`, `TestADeniedWriteToAComputersFolderRunsNothing`).
 
+### A terminal on the computer
+
+The person can open a shell on their own computer from a browser ([terminal.md](terminal.md) is the
+design). It is theirs, never the agent's: no tool, MCP endpoint or socket of the agent's reaches it.
+
+**Three switches, all off by default, and each refuses alone:** the operator's `-computer-terminals`,
+read at start; `taskto node terminal on`, typed at the computer, which the server can read and never
+set, and which the computer checks itself; and **Terminal** for the computer in Settings, with the
+password again (`node_terminals`, which goes with the computer and with its last workspace).
+
+**The server's side** is `internal/nodes/terminals.go` (the switch, the routes and the audit events),
+`terminal_client.go` (the strict client of the computer's `/terminals` routes) and `terminal_shell.go`
+(one open shell), over `internal/deskterm`, which holds what any desk terminal shares: who owns it,
+the caps, the pages and the ending. **The web app's side** is in
+[terminal.md](terminal.md#the-web-app-as-built).
+
+- A terminal belongs to a person, a login and a computer. Only that login attaches. The person's
+  other logins see that it is open and can end it. For anyone else it doesn't exist.
+- The password is asked at the first terminal of each login on each computer. What was proved is in memory only.
+- The login and the switch are checked while the shell runs, page open or not, and before what
+  a page types is passed on. A switch turned off and on again is another switch: a shell from before it ends.
+- At most 4 terminals per computer and 8 per person.
+- The computer's answers are untrusted: capped, decoded strictly, with closed words for refusals and
+  reasons. Its output is bytes for the page and nothing else. None of it reaches a log, an error, the
+  audit log or the database.
+- Input is numbered, so a repeat after a lost answer types nothing twice. After 2 minutes with no
+  answer from the computer the terminal is `lost`; by then the computer's own lease has ended the
+  shell.
+- Before each opening the server lists the computer's shells and closes those it doesn't know, such as
+  one left by a server that crashed.
+- When the server stops, the terminals end first and the pages are told why, for at most half of the
+  time that open requests get.
+- It never moves: an offline computer is `node_offline`, never a shell somewhere else.
+
+**Residual.** What is typed and shown passes through the server's memory, passwords included. A server
+that crashes, or whose database refuses writes for 30 seconds on end, records the opening of a terminal
+and not its end.
+
 ### Replies from a node are untrusted
 
 The server parses a node's events and replies as it would a stranger's:
@@ -1747,7 +1850,9 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   effect when the node next starts. On Windows `node.json` is the same strict file, kept as a
   private file under `winsec.Private`, changed under an exclusive handle on `.node.lock`
   (`internal/nodes/node_config_windows.go`), and only `updates` is a key until the node reads
-  more.
+  more. The `folders` and `terminal` sections have commands of their own (`taskto node folder`,
+  `taskto node terminal`) and take effect at once. On Windows the `terminal` section can also name the
+  [shell](terminal.md#windows-as-built).
 - **A killed node leaves no Chrome.** The supervisor stops a node with `SIGKILL`, which runs no hook.
   Chrome ends because the node holds the only write end of its DevTools pipe (nothing else is
   inherited), so Chrome reads end of file and exits with its helpers; on Linux the launched process
@@ -1887,7 +1992,7 @@ computer at most), set in the browser panel with the password again and audited 
 | **A stolen credential** (root on the computer, a backup of the gate's root-only state directory) | Connect as the node when the real one is offline and receive the prompts of turns sent to it | Pair another node; call any `/api` route; call `/node/mcp` without a live node-bound token; connect while the real node is healthy | It is in no file, environment or memory that the person's account or an agent can read; one tunnel per node, with the old one pinged first; last connection shown in Settings; removal ends it; a keyed hash on the server |
 | **A malicious page** (the agent's browser) | Carry a prompt injection to the agent, whose actions then ask; try to reach loopback, the LAN and the intranet; attack Chrome | Reach the person's everyday profile; reach a private address through the filter; (without a sandbox escape) reach their account | Chrome's sandbox **on**; a dedicated profile; the loopback filter with address checks on the real peer; a current Chrome |
 | **A malicious prompt** (in a document, a message, a page, a tool result) | Make the CLI propose actions; do whatever the person's account can, after the person allows a command | Act before the first allowed command; act unprompted if `allow_all` is refused; reach another person's data; reach the credential; write through a taskto tool without the server's question | Prompts; the read-only policy confined to the working folder; `allow_all` refused locally; no root, no `sudo`; token limits; the gate. **No OS boundary to the person's files**: an allowed command is the person |
-| **A compromised server, its operator, or a stolen web session** | Start turns on the node with its own prompt; answer "allow" to questions; read what the person's conversations hold; for a compromised server or its operator, start a background job with a command of its own | With a stolen web session alone, start a job except through an agent's `start_job` call; turn on `allow_all` without the person's flag; reach the node after it is removed or after the tunnel is dropped | A closed list of CLIs and no command line in a turn; the node's local switches; the grace-period stop; the person's choice to pair at all. **Residual:** within those bounds this is remote command execution on the person's computer. The consent text says so; local confirmation of questions is an open question |
+| **A compromised server, its operator, or a stolen web session** | Start turns on the node with its own prompt; answer "allow" to questions; read what the person's conversations hold; for a compromised server or its operator, start a background job with a command of its own; where the terminal is on at the computer and in Settings, type into a shell there (a stolen web session needs the password too, unless that login already gave it) | With a stolen web session alone, start a job except through an agent's `start_job` call, or open a terminal on a computer where it isn't on in both places; turn the computer's own terminal switch on; turn on `allow_all` without the person's flag; reach the node after it is removed or after the tunnel is dropped | A closed list of CLIs and no command line in a turn; the node's local switches; the grace-period stop; the person's choice to pair at all. **Residual:** within those bounds this is remote command execution on the person's computer. The consent text says so; local confirmation of questions is an open question |
 | **Another member** of the same server | Nothing of this person's nodes | See, list, confirm, remove, rename or configure it; run a turn on it; reuse its id | `/api/me/…` scoping; ownership re-checked in `pick` and at every call; ids never given twice; cross-user tests |
 | **Another user or process on the same computer** | Reach the relay's loopback port; see processes | Use the relay without a live turn's token; reach the gate (it has no socket); read the state directory, the approval socket or the gate's state | 0700/0600 modes; the token is the relay's only credential; the gate's one peer is the node the supervisor started |
 | **A process of the person's own uid** (a model's command, an injected prompt's, malware as the person) | Everything the person's account can: read their files, signal and kill the node, start any program, reach the relay with a local token | Take the node's place or attach to the gate; ptrace, inject into or read the memory or descriptors of the running node; read the credential; pair the gate to another server; keep a node it started | **The takeover sequence:** start from an allowed command (the person's uid, like the node); stop the legitimate node; connect to the gate in its place and have the gate open the credential's tunnel. It fails at the first step that needs the gate: it has no socket, its one peer is the socketpair end the supervisor gave the node it started, and the supervisor, which only the root-owned service starts, replaces a killed node with a new one of its own making. Attaching to the *running* node fails too: `PR_SET_DUMPABLE=0` and a hardened runtime without `get-task-allow`. The worst it does is kill the node, which restarts |
@@ -2557,8 +2662,8 @@ node, cut into frames, without parsing them. It drops a tunnel that carries no f
 seconds; a tunnel that ends for any cause, the node's own close included, is closed at both ends
 and the gate dials again, on the same link, after the wait below. The gate ends, and the
 supervisor starts the gate and the node again, only when the link fails or breaks a rule, its
-context ends, or its record's account is no longer the one it pinned (the pin is sent once per
-link, and a record read for a later dial that names another user or identity ends the gate
+context ends, or its record's account, server or credential is no longer the one it pinned (the pin is sent once per
+link, and a record read for a later dial that names another user, identity, server or credential ends the gate
 before any call to the server). The wait is a refusal's: it doubles from one second to a minute
 with jitter, and is measured from the end of the copy, not of the cleanup; it goes back to one
 second only after a tunnel that lived a minute, so a server that accepts and drops at once never
@@ -2597,11 +2702,12 @@ The gate builds the request from those fields and nothing else: `POST <server>/n
 `Authorization: Bearer <credential>` from the record, `X-Taskto-Tools-Token`, for a post with an
 approval `X-Taskto-Approval`, and the JSON content and accept types; no other header, no query
 (`TestTheRelayRequestsAreBuiltFromTypedFieldsOnly`). It reads the record again for every call and
-acts only when the record is paired and names the account **and the origin** that the link
+acts only when the record is paired and names the account, **the origin and the pairing** that the link
 pinned at its first successful dial (`TestTheGateActsOnlyForTheRecordThatMatchesItsPin`); the
 tunnel's dial refuses a record of another account or origin too
 (`TestARecordOnAnotherOriginEndsTheLinkAtTheNextDialBeforeAnyCall`). A credential rewritten on the
-same account and origin is the one used next (`TestACredentialRewrittenOnTheSameOriginIsReadFreshForTheNextCall`).
+same account and origin is another pairing: the call is refused, and the link ends at its next dial and
+starts again with the new one (`TestACredentialRewrittenOnTheSameOriginIsAnotherPairingAndIsNotUsed`).
 The clients are the pairing's own (the egress policy of public and loopback addresses, `http` only
 for loopback, no redirect followed, `TestARedirectIsNotFollowedAndNothingIsSentToItsTarget`,
 `TestTheProductionClientsRefuseADestinationThePolicyDeniesAndReachLoopbackOverHTTP`), the whole

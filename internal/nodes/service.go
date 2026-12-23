@@ -59,6 +59,8 @@ type Service struct {
 	toolCalls   map[int64]int
 	commits     sync.RWMutex
 	version     atomic.Pointer[string]
+	desk        *deskTerminals
+	signIns     SignIns
 
 	mu     sync.Mutex
 	closed bool

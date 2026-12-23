@@ -6,12 +6,11 @@ import (
 	"io"
 	"math"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"taskto.ai/taskto/internal/cliowner"
 )
 
 type spyTunnel struct {
@@ -129,7 +128,7 @@ func (r *gateRig) offer() net.Conn {
 func (r *gateRig) takePin() {
 	r.t.Helper()
 	_ = r.node.SetReadDeadline(time.Now().Add(5 * time.Second))
-	account, err := readPinFrame(r.node, pinCompleteWithin)
+	account, _, err := readPinFrame(r.node, pinCompleteWithin)
 	if err != nil || account != testAccount {
 		r.t.Fatalf("the pin: %+v %v", account, err)
 	}
@@ -339,9 +338,10 @@ func TestLateFramesOfAClosedTunnelReachNobodyAndNeverTheNextTunnel(t *testing.T)
 }
 
 func TestTheGatePinsOnceAndAChangedRecordEndsItBeforeAnyCallToTheServer(t *testing.T) {
-	for name, changed := range map[string]cliowner.Account{
-		"the user":     {User: testAccount.User + 1, Identity: testAccount.Identity},
-		"the identity": {User: testAccount.User, Identity: "ffffffffffffffffffffffffffffffff"},
+	for name, change := range map[string]func(*gateRecord){
+		"the user":     func(r *gateRecord) { r.account.User++ },
+		"the identity": func(r *gateRecord) { r.account.Identity = "ffffffffffffffffffffffffffffffff" },
+		"the pairing":  func(r *gateRecord) { r.credential = strings.Repeat("A", pairCredentialLength) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newGateRig(t, time.Hour, linkLimits{})
@@ -349,7 +349,7 @@ func TestTheGatePinsOnceAndAChangedRecordEndsItBeforeAnyCallToTheServer(t *testi
 			r.records = func() (gateRecord, recordState) {
 				rec := gateRecord{credential: testCredential(), server: "https://taskto.example", account: testAccount}
 				if loads.Add(1) > 1 {
-					rec.account = changed
+					change(&rec)
 				}
 				return rec, recordPaired
 			}
@@ -363,7 +363,7 @@ func TestTheGatePinsOnceAndAChangedRecordEndsItBeforeAnyCallToTheServer(t *testi
 				t.Fatalf("got %v", err)
 			}
 			if r.dialed.Load() != 1 {
-				t.Fatalf("the server was called %d times, one with a record of another account", r.dialed.Load())
+				t.Fatalf("the server was called %d times, one with a changed record", r.dialed.Load())
 			}
 		})
 	}

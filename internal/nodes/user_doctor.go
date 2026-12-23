@@ -33,15 +33,16 @@ var (
 
 type userDoctorHost struct {
 	userServiceHost
-	uid     int
-	reach   func(server string) error
-	now     func() time.Time
-	clis    func() int
-	chrome  func() error
-	display func() error
-	awake   func() bool
-	acl     func() error
-	update  func() error
+	uid      int
+	reach    func(server string) error
+	now      func() time.Time
+	clis     func() int
+	chrome   func() error
+	display  func() error
+	awake    func() bool
+	acl      func() error
+	update   func() error
+	terminal func() (bool, error)
 }
 
 type userDoctorCheck struct {
@@ -312,6 +313,12 @@ func (h userDoctorHost) checks(server string) []userDoctorCheck {
 			return nil
 		}},
 		{id: "update", what: "the signed manifest is reachable and this is the newest release", hint: "not checked: this build pins no signing key, the release can't be reached, or a newer release exists: taskto node update --check says which", run: h.checkUpdate},
+		{id: "terminal", what: h.terminalText(), fix: "repair node.json by hand; until then no terminal opens", run: func() error {
+			if _, err := h.terminals(); err != nil {
+				return errDoctorFailed
+			}
+			return nil
+		}},
 		{id: "server", what: "the server answers through the egress rules", fix: "check the address and this computer's network", hint: "pass --server <url> to check", run: func() error {
 			if server == "" {
 				return errDoctorNotChecked
@@ -319,6 +326,23 @@ func (h userDoctorHost) checks(server string) []userDoctorCheck {
 			return h.reach(server)
 		}},
 	}
+}
+
+func (h userDoctorHost) terminals() (bool, error) {
+	if h.terminal == nil {
+		return false, nil
+	}
+	return h.terminal()
+}
+
+func (h userDoctorHost) terminalText() string {
+	switch on, err := h.terminals(); {
+	case err != nil:
+		return "the switch for terminals can be read"
+	case on:
+		return "terminals are on: you can open a shell here from taskto, and taskto node terminal off ends it"
+	}
+	return "terminals are off: nobody can open a shell here from taskto"
 }
 
 var errUserDoctorTunnel = errors.New("the tunnel is not connected")
@@ -396,7 +420,11 @@ func productionUserDoctorHost(out io.Writer) (userDoctorHost, error) {
 		acl:             func() error { return refuseSharedACL(nodeStatePath(home)) },
 		update:          productionUpdateCheck(NodeVersion),
 		now:             time.Now,
-		clis:            func() int { return len(findNodeCLIs(dirs)) },
+		terminal: func() (bool, error) {
+			settings, _, err := readConfigAt(nodeStatePath(home))
+			return settings.Terminals, err
+		},
+		clis: func() int { return len(findNodeCLIs(dirs)) },
 		chrome: func() error {
 			explicit := ""
 			if settings, found, err := readConfigAt(nodeStatePath(home)); err == nil && found {

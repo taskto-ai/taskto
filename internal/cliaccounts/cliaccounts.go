@@ -638,7 +638,7 @@ func (s *Service) own(ctx context.Context, user int64, cli cliworker.CLI) ([]row
 }
 
 func (s *Service) account(ctx context.Context, user int64, a ref) (Account, error) {
-	out := Account{ID: a.handle(), CLI: a.cli, Slot: a.number(), Name: a.cli.Name(), State: Disconnected, Limits: []cliworker.Limit{}}
+	out := unsavedAccount(a)
 	t, err := s.loginTarget(ctx, user, a)
 	if err != nil {
 		return Account{}, err

@@ -176,7 +176,7 @@ func (d *windowsWork) cliCommand(cli CLI, slot Slot, bin string, args []string) 
 }
 
 func (d *windowsWork) login(ctx context.Context, w *Worker, l *Login, bin string) {
-	defer close(l.done)
+	defer l.close()
 	defer l.cancel()
 	defer func() {
 		select {
@@ -186,13 +186,13 @@ func (d *windowsWork) login(ctx context.Context, w *Worker, l *Login, bin string
 		}
 	}()
 	if d.Record("login-start") != nil {
-		l.finish(LoginFailed, "the worker could not start the sign-in")
+		l.fail(LoginNotStarted, "the worker could not start the sign-in")
 		return
 	}
 	c, err := d.cliCommand(l.cli, l.slot, bin, loginCommand(l.cli))
 	if err != nil {
 		_ = d.Record("login-failed")
-		l.finish(LoginFailed, "the worker could not start the sign-in")
+		l.fail(LoginNotStarted, "the worker could not start the sign-in")
 		return
 	}
 	defer func() { _ = d.policy.RemoveWork(c.Temp, true) }()
@@ -211,16 +211,16 @@ func (d *windowsWork) login(ctx context.Context, w *Worker, l *Login, bin string
 		d.Abort()
 		w.Revoke()
 		_ = d.Record("login-failed")
-		l.finish(LoginFailed, "the CLI's sign-in failed")
+		l.fail(LoginCLIRefused, "the CLI's sign-in failed")
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		_ = d.Record("login-stopped")
-		l.finish(LoginExpired, "the sign-in wasn't finished in time: start again")
+		l.expire()
 	case ctx.Err() != nil:
 		_ = d.Record("login-stopped")
 		l.finish(LoginCancelled, "")
 	case err != nil:
 		_ = d.Record("login-failed")
-		l.finish(LoginFailed, l.lastWords(true))
+		l.fail(LoginCLIRefused, l.lastWords(true))
 	default:
 		w.confirmLogin(ctx, l)
 		if l.Info().State == LoginConnected {

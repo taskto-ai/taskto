@@ -430,6 +430,7 @@ jobs:
         run: |
           go test -count=1 -v ./internal/nodefolders -run '^Test(Windows|AStagingNameThatCannotBeRemoved|WhereLinksFail|ACopyWhoseSourceChanged)'
           go test -count=1 -v ./internal/nodes -run '^TestWindows(Folder|SessionServesSharedFolders)'
+      - run: go vet ./internal/shellterm ./internal/nodeterminals
       - name: Background jobs on the node
         if: runner.os == 'Windows'
         run: go test -count=1 -v ./internal/nodejobs
@@ -689,6 +690,7 @@ jobs:
           sudo -H -u nodeit env "XDG_RUNTIME_DIR=/run/user/$uid" TASKTO_SHELLTERM_SCOPE_IT=1 \
             /tmp/node-user-service/shellterm.test -test.v -test.timeout 2m -test.run '^TestARealScope' 2>&1 | tee /tmp/node-user-service/scope-out
           grep -q -- "--- PASS: TestARealScopeEndsADetachedProgramEvenWhenTheHelperWasKilled" /tmp/node-user-service/scope-out
+          grep -q -- "--- PASS: TestARealScopeLetsTheStartSweepEndADetachedProgram" /tmp/node-user-service/scope-out
       - name: A terminal's helper refuses to run as root
         run: |
           cd /tmp/node-user-service

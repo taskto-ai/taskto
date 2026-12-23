@@ -1,22 +1,39 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal } from '@xterm/xterm'
-import { useEffect, useRef, useState } from 'react'
-import { terminalSocket } from '../api'
-import type { TerminalEvent } from '../api.gen'
+import { type PointerEvent, useEffect, useId, useRef, useState } from 'react'
+import { errorText, liveSocket, terminalSocket } from '../api'
+import type { DeskTerminalEvent, TerminalEvent } from '../api.gen'
 import { useT } from '../i18n'
+import { useMounted } from '../mounted'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { useConfirm } from '../ui/ConfirmDialog'
 import { IconButton } from '../ui/IconButton'
+import { readState, writeState } from '../uiState'
+import { failure } from './deskApi'
 import '@xterm/xterm/css/xterm.css'
+
+const READ_ALOUD = 'taskto:terminal-read-aloud'
+
+export type DeskShell = {
+  id: string
+  live: string
+  name: string
+  about: string
+  end: () => Promise<void>
+  endWarning: string
+  detached: string
+  gone: string
+  endings: Partial<Record<string, string>>
+}
 
 function theme(el: HTMLElement) {
   const { color, backgroundColor } = getComputedStyle(el)
   return { foreground: color, background: backgroundColor, cursor: color, cursorAccent: backgroundColor }
 }
 
-function mount(el: HTMLElement) {
+function mount(el: HTMLElement, leave: () => void) {
   const term = new Terminal({
     theme: theme(el),
     fontFamily: getComputedStyle(el).fontFamily,
@@ -24,6 +41,8 @@ function mount(el: HTMLElement) {
     cursorBlink: true,
     scrollback: 2000,
     minimumContrastRatio: 4.5,
+    screenReaderMode: readState(READ_ALOUD) !== null,
+    linkHandler: { activate: () => {} },
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
@@ -44,6 +63,11 @@ function mount(el: HTMLElement) {
   resize.observe(el)
   fit.fit()
   term.attachCustomKeyEventHandler((event) => {
+    if (event.ctrlKey && event.shiftKey && event.key === 'Enter') {
+      event.preventDefault()
+      if (event.type === 'keydown') leave()
+      return false
+    }
     const paste = event.ctrlKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'v'
     return !paste || /mac|iphone|ipad|ipod/i.test(navigator.platform)
   })
@@ -69,6 +93,19 @@ export function inputPieces(data: string) {
   return parts
 }
 
+const KEYS = [
+  { label: 'Esc', data: '\x1b' },
+  { label: 'Tab', data: '\t' },
+  { label: 'Ctrl+C', data: '\x03' },
+] as const
+const ARROWS = [
+  { label: 'desk.keyLeft', icon: 'chevron-start', letter: 'D' },
+  { label: 'desk.keyUp', icon: 'up', letter: 'A' },
+  { label: 'desk.keyDown', icon: 'down', letter: 'B' },
+  { label: 'desk.keyRight', icon: 'chevron-end', letter: 'C' },
+] as const
+const keepFocus = (event: PointerEvent) => event.preventDefault()
+
 type State = 'connecting' | 'ready' | 'offline' | 'ended' | 'limit' | 'unavailable' | 'gone'
 const messages = {
   connecting: 'desk.terminalConnecting',
@@ -82,63 +119,81 @@ const messages = {
 export default function TerminalScreen({
   workspace,
   initial,
+  shell,
   onDetach,
   onReady,
+  onOver,
 }: {
   workspace: number
   initial: string
+  shell?: DeskShell
   onDetach: () => void
   onReady: () => void
+  onOver?: () => void
 }) {
   const t = useT()
+  const helpId = useId()
   const host = useRef<HTMLDivElement>(null)
+  const terminal = useRef<Terminal>(null)
+  const hideButton = useRef<HTMLButtonElement>(null)
   const [dialog, confirm] = useConfirm()
   const [state, setState] = useState<State>('connecting')
   const [id, setID] = useState(initial)
   const [gap, setGap] = useState(false)
+  const [reason, setReason] = useState<string>()
+  const [aloud, setAloud] = useState(() => readState(READ_ALOUD) !== null)
+  const [ending, setEnding] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const mounted = useMounted()
+  const live = shell?.live
+  const over = useRef(onOver)
+  over.current = onOver
   const reconnect = useRef<() => void>(() => {})
   const close = useRef<() => void>(() => {})
   useEffect(() => {
     if (!host.current) return
-    const { term, dispose } = mount(host.current)
+    const { term, dispose } = mount(host.current, () => hideButton.current?.focus())
+    terminal.current = term
     const mine = sameLogin()
     let current = initial
     let cursor = 0
     let socket: WebSocket | undefined
-    let live = false
+    let attached = false
     let pending = 0
     const send = (body: object) => {
       if (mine() && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(body))
     }
     const dims = () => ({ cols: Math.min(1000, term.cols), rows: Math.min(1000, term.rows) })
     term.onResize(() => {
-      if (live) send({ op: 'resize', ...dims() })
+      if (attached) send({ op: 'resize', ...dims() })
     })
     term.onData((data) => {
-      if (!live) return
+      if (!attached) return
       for (const piece of inputPieces(data)) send({ op: 'input', data: piece })
     })
     const connect = () => {
       if (!mine()) return
-      const ws = terminalSocket(workspace)
+      const ws = live === undefined ? terminalSocket(workspace) : liveSocket(live)
       socket = ws
-      live = false
+      attached = false
       setState('connecting')
       ws.onopen = () => {
-        if (socket === ws) send({ op: current ? 'attach' : 'open', id: current, after: cursor, ...dims() })
+        if (socket !== ws) return
+        if (live === undefined) send({ op: current ? 'attach' : 'open', id: current, after: cursor, ...dims() })
+        else send({ op: 'attach', after: cursor, ...dims() })
       }
       ws.onmessage = ({ data }) => {
         if (socket !== ws || !mine()) return
-        const event: TerminalEvent = JSON.parse(data)
+        const event: TerminalEvent & DeskTerminalEvent = JSON.parse(data)
         if (event.type === 'ready' && event.id) {
-          live = true
+          attached = true
           current = event.id
           setID(current)
           setState('ready')
           send({ op: 'resize', ...dims() })
           term.focus()
           onReady()
-        } else if (event.type === 'output' && live && event.data) {
+        } else if (event.type === 'output' && attached && event.data) {
           const start = event.start ?? 0
           if (start !== cursor) {
             term.reset()
@@ -161,15 +216,17 @@ export default function TerminalScreen({
           event.type === 'ended'
         ) {
           socket = undefined
-          live = false
+          attached = false
+          setReason(event.reason)
           setState(event.type)
           ws.close()
           onReady()
+          if (event.type === 'ended' || event.type === 'gone') over.current?.()
         }
       }
       ws.onclose = () => {
         if (socket !== ws || !mine()) return
-        live = false
+        attached = false
         setState(current ? 'offline' : 'unavailable')
       }
     }
@@ -179,44 +236,122 @@ export default function TerminalScreen({
     return () => {
       const ws = socket
       socket = undefined
+      terminal.current = null
       ws?.close()
       dispose()
     }
-  }, [workspace, initial, onReady])
+  }, [workspace, initial, live, onReady])
+
+  useEffect(() => {
+    if (terminal.current) terminal.current.options.screenReaderMode = aloud
+    writeState(READ_ALOUD, aloud ? 'on' : null)
+  }, [aloud])
+  useEffect(() => {
+    Object.assign(Terminal.strings, { promptLabel: t('desk.terminal'), tooMuchOutput: t('desk.terminalTooMuch') })
+    const textarea = terminal.current?.textarea
+    textarea?.setAttribute('aria-label', shell?.name ?? t('desk.terminal'))
+    textarea?.setAttribute('aria-describedby', helpId)
+  }, [t, shell?.name, helpId])
+
+  const status = () => {
+    if (state === 'ready') return gap ? t('desk.terminalGap') : shell ? '' : t('desk.terminalTemporary')
+    if (state === 'offline' && shell) return shell.detached
+    if (state === 'gone' && shell) return shell.gone
+    const ending = state === 'ended' && reason && Object.hasOwn(shell?.endings ?? {}, reason)
+    return (ending && shell?.endings[reason]) || t(messages[state])
+  }
 
   const end = async () => {
     if (
       await confirm({
         title: t('desk.endTerminal'),
-        body: t('desk.endTerminalWarning'),
+        body: shell?.endWarning ?? t('desk.endTerminalWarning'),
         confirmLabel: t('desk.endTerminal'),
         tone: 'danger',
       })
-    ) {
+    )
+      await finish()
+  }
+  const finish = async () => {
+    if (!shell) {
       close.current()
       onDetach()
+      return
+    }
+    setEnding(true)
+    setProblem(null)
+    try {
+      await shell.end()
+      if (mounted.current) onDetach()
+    } catch (e) {
+      setProblem(failure(e, true, errorText))
+    } finally {
+      setEnding(false)
     }
   }
   return (
-    <section className="desk-terminal" aria-label={t('desk.terminal')}>
+    <section className="desk-terminal" aria-label={shell?.name ?? t('desk.terminal')}>
       <div className="desk-terminal-bar">
-        <span className="desk-terminal-name">
-          {id ? t('desk.terminalName', { id: id.slice(0, 6) }) : t('desk.terminal')}
-        </span>
-        <span role="status">
-          {state !== 'ready' ? t(messages[state]) : gap ? t('desk.terminalGap') : t('desk.terminalTemporary')}
-        </span>
+        <div className="desk-terminal-title">
+          <span className="desk-terminal-name">
+            {shell?.name ?? (id ? t('desk.terminalName', { id: id.slice(0, 6) }) : t('desk.terminal'))}
+          </span>
+          <span role="status">{status()}</span>
+          {problem && (
+            <span role="alert" className="desk-terminal-problem">
+              {problem}
+            </span>
+          )}
+        </div>
         {state === 'offline' && (
           <Button size="sm" onClick={() => reconnect.current()}>
             {t('desk.reconnectTerminal')}
           </Button>
         )}
-        {state === 'ready' && (
-          <IconButton size="sm" label={t('desk.endTerminal')} icon="trash" onClick={() => void end()} />
+        <IconButton
+          size="sm"
+          label={t('desk.terminalScreenReader')}
+          icon="conversations"
+          aria-pressed={aloud}
+          onClick={() => setAloud((on) => !on)}
+        />
+        {(state === 'ready' || (shell && state === 'offline')) && (
+          <IconButton
+            size="sm"
+            label={t('desk.endTerminal')}
+            icon="trash"
+            disabled={ending}
+            onClick={() => void end()}
+          />
         )}
-        <IconButton size="sm" label={t('desk.hideTerminal')} icon="close" onClick={onDetach} />
+        <IconButton ref={hideButton} size="sm" label={t('desk.hideTerminal')} icon="close" onClick={onDetach} />
       </div>
+      <p className="desk-terminal-about" id={helpId}>
+        {shell && <span>{shell.about}</span>} <span className="desk-terminal-leave">{t('desk.leaveTerminal')}</span>
+      </p>
       <div className="desk-terminal-host" dir="ltr" ref={host} />
+      {state === 'ready' && (
+        <fieldset className="desk-terminal-keys" aria-label={t('desk.terminalKeys')} dir="ltr">
+          {KEYS.map(({ label, data }) => (
+            <Button key={label} size="sm" onPointerDown={keepFocus} onClick={() => terminal.current?.input(data)}>
+              {label}
+            </Button>
+          ))}
+          {ARROWS.map(({ label, icon, letter }) => (
+            <IconButton
+              key={label}
+              size="sm"
+              icon={icon}
+              label={t(label)}
+              onPointerDown={keepFocus}
+              onClick={() => {
+                const term = terminal.current
+                term?.input(`\x1b${term.modes.applicationCursorKeysMode ? 'O' : '['}${letter}`)
+              }}
+            />
+          ))}
+        </fieldset>
+      )}
       {dialog}
     </section>
   )

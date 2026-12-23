@@ -1357,6 +1357,7 @@ export type CliworkerLoginInfo = {
   needs_code: boolean
   message?: string
   started_at: string
+  reason?: string
 }
 
 export type CliworkerPermissionRequest = {
@@ -1422,6 +1423,14 @@ export type ComputerNode = {
   last_seen_at: string | null
   last_address: string | null
   doctor: ComputerDoctor | null
+}
+
+export type ComputerTerminals = {
+  enabled: boolean
+  on: boolean
+  computer: string
+  password_needed: boolean
+  terminals: NodesComputerTerminal[]
 }
 
 export type ContinueModels = {
@@ -1687,6 +1696,14 @@ export type DeskTarget = {
   folder?: string
   app?: number
   conversation?: number
+}
+
+export type DeskTerminalEvent = {
+  type: string
+  id?: string
+  start?: number
+  data?: string
+  reason?: string
 }
 
 export type DictationAPIReply = {
@@ -2257,6 +2274,28 @@ export type LoadstatsTurns = {
   queued: number
 }
 
+export type LocalTerminal = {
+  id: string
+  folder: string
+  opened: string
+}
+
+export type LocalTerminalFolder = {
+  id: string
+  path: string
+}
+
+export type LocalTerminalList = {
+  enabled: boolean
+  password_needed: boolean
+  folders: LocalTerminalFolder[] | null
+  terminals: LocalTerminal[] | null
+}
+
+export type LocalTerminalOpened = {
+  id: string
+}
+
 export type LocalmodelInfo = {
   model: string
   size_bytes: number
@@ -2364,6 +2403,15 @@ export type NodeWaitList = {
 export type NodeWaitOffer = {
   node: number
   name: string
+}
+
+export type NodesComputerTerminal = {
+  id: string
+  kind: string
+  folder: string
+  account: string
+  opened_at: string
+  attachable: boolean
 }
 
 export type NodesDoctorLine = {
@@ -2483,6 +2531,10 @@ export type OfflineApp = {
   captured_at: string
   operations: Record<string, number>
   modifiable: number[]
+}
+
+export type OpenedTerminal = {
+  id: string
 }
 
 export type OrganizationAdmin = {

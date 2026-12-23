@@ -111,7 +111,34 @@
         "resets": "Resets {time}",
         "asOf": "As of {time}"
       },
-      "accountLabeled": "{name} ({label})"
+      "accountLabeled": "{name} ({label})",
+      "reason": {
+        "not_started": "The coding agent couldn’t start its sign-in.",
+        "link_not_recognised": "The coding agent gave no sign-in link or code that taskto.ai recognises.",
+        "cli_refused": "The coding agent ended the sign-in without accepting it.",
+        "not_signed_in": "The sign-in ended, but the coding agent says it isn’t signed in.",
+        "status_unreadable": "The sign-in ended, but taskto.ai couldn’t read whether the coding agent is signed in."
+      },
+      "onComputer": {
+        "help": "You can sign in on {name} itself. Open its own terminal app, run this command, and then choose Check again here:",
+        "command": "Command to sign in on the computer",
+        "theCommand": "the command",
+        "update": "{name} runs an older version of taskto.ai. If it doesn’t know this command, update it first.",
+        "stillOut": "{name} still isn’t signed in on {computer}.",
+        "away": "Away from {name}? You can run the same command from here, in a terminal on that computer.",
+        "terminal": "Sign in in a terminal",
+        "start": "Start signing in"
+      },
+      "onServer": {
+        "help": "You can sign in on the server’s own computer. Open its terminal app, run this command, and then choose Check again here:",
+        "data": "If it can’t find the server’s data, add -data-dir and the folder the server uses.",
+        "stillOut": "{name} still isn’t signed in on the server’s computer."
+      },
+      "others": {
+        "title": "Or use another account that already works:",
+        "shared": "{name}, shared by the workspace",
+        "choose": "Nothing changes by itself: you choose what a conversation runs on in that conversation."
+      }
     }
   }
 }

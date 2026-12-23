@@ -17,7 +17,7 @@ func serveNodeWithPin(conn net.Conn) error {
 }
 
 func serveNodeWithPinHook(conn net.Conn, hook func(*NodeLink), limits linkLimits, api http.Handler) error {
-	account, err := readPinFrame(conn, pinCompleteWithin)
+	account, _, err := readPinFrame(conn, pinCompleteWithin)
 	if err != nil {
 		_ = conn.Close()
 		return err
@@ -33,7 +33,7 @@ func writeSlowly(c net.Conn, data []byte, gap time.Duration) {
 }
 
 func TestThePinFrameCarriesExactlyThePairedAccountAndNothingElseIsAccepted(t *testing.T) {
-	good := encodePinFrame(testAccount)
+	good := encodePinFrame(testAccount, testMark)
 	if len(good) != pinFrameLen {
 		t.Fatalf("a frame of %d bytes", len(good))
 	}
@@ -50,38 +50,38 @@ func TestThePinFrameCarriesExactlyThePairedAccountAndNothingElseIsAccepted(t *te
 		"user with the high bit": mutate(func(f []byte) {
 			f[len(pinMarker)+1] = 0x80
 		}),
-		"identity in capitals": mutate(func(f []byte) { f[len(f)-1] = 'F' }),
-		"identity not hex":     mutate(func(f []byte) { f[len(f)-1] = 'g' }),
-		"identity with a zero": mutate(func(f []byte) { f[len(f)-1] = 0 }),
+		"identity in capitals": mutate(func(f []byte) { f[pinMark-1] = 'F' }),
+		"identity not hex":     mutate(func(f []byte) { f[pinMark-1] = 'g' }),
+		"identity with a zero": mutate(func(f []byte) { f[pinMark-1] = 0 }),
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, b := net.Pipe()
 			go func() { _, _ = a.Write(frame) }()
-			if account, err := readPinFrame(b, time.Second); err == nil {
+			if account, _, err := readPinFrame(b, time.Second); err == nil {
 				t.Fatalf("accepted %+v", account)
 			}
 		})
 	}
 	a, b := net.Pipe()
 	go func() { _, _ = a.Write(good) }()
-	if account, err := readPinFrame(b, time.Second); err != nil || account != testAccount {
-		t.Fatalf("the good frame: %+v %v", account, err)
+	if account, mark, err := readPinFrame(b, time.Second); err != nil || account != testAccount || mark != testMark {
+		t.Fatalf("the good frame: %+v %s %v", account, mark, err)
 	}
 }
 
 func TestThePinMayBeLateAndSlowButOnceStartedItMustFinish(t *testing.T) {
-	good := encodePinFrame(testAccount)
+	good := encodePinFrame(testAccount, testMark)
 	t.Run("a late first byte", func(t *testing.T) {
 		a, b := net.Pipe()
 		go func() { time.Sleep(300 * time.Millisecond); _, _ = a.Write(good) }()
-		if account, err := readPinFrame(b, 100*time.Millisecond); err != nil || account != testAccount {
+		if account, _, err := readPinFrame(b, 100*time.Millisecond); err != nil || account != testAccount {
 			t.Fatalf("%+v %v", account, err)
 		}
 	})
 	t.Run("one byte at a time", func(t *testing.T) {
 		a, b := tcpPair(t)
 		go writeSlowly(a, good, time.Millisecond)
-		if account, err := readPinFrame(b, 5*time.Second); err != nil || account != testAccount {
+		if account, _, err := readPinFrame(b, 5*time.Second); err != nil || account != testAccount {
 			t.Fatalf("%+v %v", account, err)
 		}
 	})
@@ -89,21 +89,21 @@ func TestThePinMayBeLateAndSlowButOnceStartedItMustFinish(t *testing.T) {
 		a, b := net.Pipe()
 		go func() { _, _ = a.Write(good[:5]) }()
 		start := time.Now()
-		if _, err := readPinFrame(b, 150*time.Millisecond); err == nil || time.Since(start) > 3*time.Second {
+		if _, _, err := readPinFrame(b, 150*time.Millisecond); err == nil || time.Since(start) > 3*time.Second {
 			t.Fatalf("%v after %v", err, time.Since(start))
 		}
 	})
 	t.Run("a close after part of it", func(t *testing.T) {
 		a, b := net.Pipe()
 		go func() { _, _ = a.Write(good[:5]); _ = a.Close() }()
-		if _, err := readPinFrame(b, time.Second); err == nil {
+		if _, _, err := readPinFrame(b, time.Second); err == nil {
 			t.Fatal("a short frame was accepted")
 		}
 	})
 	t.Run("a close before anything", func(t *testing.T) {
 		a, b := net.Pipe()
 		_ = a.Close()
-		if _, err := readPinFrame(b, time.Second); err == nil {
+		if _, _, err := readPinFrame(b, time.Second); err == nil {
 			t.Fatal("no frame was accepted")
 		}
 	})
@@ -112,7 +112,7 @@ func TestThePinMayBeLateAndSlowButOnceStartedItMustFinish(t *testing.T) {
 func TestThePinIsFollowedDirectlyByTheGatesFrames(t *testing.T) {
 	a, b := tcpPair(t)
 	go func() { _ = serveNodeWithPin(b) }()
-	if _, err := a.Write(encodePinFrame(testAccount)); err != nil {
+	if _, err := a.Write(encodePinFrame(testAccount, testMark)); err != nil {
 		t.Fatal(err)
 	}
 	framed := newGateHarness(t, a).tunnel(1)
@@ -175,7 +175,7 @@ func TestTheNodeServesOnlyForThePairedIdentityOnEveryPath(t *testing.T) {
 func TestTheNodesWorkerIsBehindTheIdentityOverTheLink(t *testing.T) {
 	a, b := tcpPair(t)
 	go func() { _ = serveNodeWithPin(b) }()
-	if _, err := a.Write(encodePinFrame(testAccount)); err != nil {
+	if _, err := a.Write(encodePinFrame(testAccount, testMark)); err != nil {
 		t.Fatal(err)
 	}
 	framed := newGateHarness(t, a).tunnel(1)
@@ -220,7 +220,7 @@ func TestAWorkerWithNoValidPinnedAccountServesNothing(t *testing.T) {
 func TestOptionsAsteriskOverTheLinkIsBehindTheIdentityLikeEveryRequest(t *testing.T) {
 	a, b := tcpPair(t)
 	go func() { _ = serveNodeWithPin(b) }()
-	if _, err := a.Write(encodePinFrame(testAccount)); err != nil {
+	if _, err := a.Write(encodePinFrame(testAccount, testMark)); err != nil {
 		t.Fatal(err)
 	}
 	framed := newGateHarness(t, a).tunnel(1)

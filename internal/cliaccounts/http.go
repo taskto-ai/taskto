@@ -28,7 +28,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 	mux.Handle("GET "+base+"/{account}/login", me(s.withLogin(s.handleLogin)))
 	mux.Handle("POST "+base+"/{account}/login/code", me(s.withLogin(s.handleCode)))
 	mux.Handle("DELETE "+base+"/{account}/login", me(s.withLogin(s.handleCancel)))
-	mux.Handle("POST "+base+"/{account}/check", me(s.ifOpenCode(s.withOpenCode(s.handleOpenCodeCheck), s.withLogin(s.handleCheck))))
+	mux.Handle("POST "+base+"/{account}/check", me(s.ifOpenCode(s.withOpenCode(s.handleOpenCodeCheck), s.withHandle(s.handleNodeCheck))))
 	mux.Handle("POST "+base+"/{account}/key", me(s.withOpenCode(s.handleOpenCodeKey)))
 	mux.Handle("PATCH "+base+"/{account}", me(s.withHandle(s.handleUpdate)))
 	mux.Handle("DELETE "+base+"/{account}", me(s.withPlacedAccount(s.withAnyAccount(s.handleDisconnect, s.handleOpenCodeDisconnect))))
@@ -276,19 +276,26 @@ func (s *Service) handleCancel(w http.ResponseWriter, r *http.Request, user int6
 }
 
 func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget) {
-	key := watchKey{user, a}
-	known, placed, err := s.load(r.Context(), user, a)
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	before := s.settledAt(key)
-	st, err := t.api.Status(r.Context(), user, a.cli, a.slot)
-	if err != nil {
+	if err := s.checkSaved(r.Context(), user, a, t); err != nil {
 		workerError(w, r, a, err)
 		return
 	}
+	s.writeAccount(w, r, user, a)
+}
+
+func (s *Service) checkSaved(ctx context.Context, user int64, a ref, t loginTarget) error {
+	key := watchKey{user, a}
+	known, placed, err := s.load(ctx, user, a)
+	if err != nil {
+		return err
+	}
+	before := s.settledAt(key)
+	st, err := t.api.Status(ctx, user, a.cli, a.slot)
+	if err != nil {
+		return err
+	}
 	unlock := s.lockAccount(key)
+	defer unlock()
 	switch {
 	case !placed || known.node != t.node || (t.node != 0 && (known.pin() != t.seen.row || !s.settledAt(key).Equal(before))):
 	case st.LoggedIn:
@@ -297,18 +304,17 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64
 			event := personalEvent(audit.CLIAccountConnected, user, a)
 			connected = &event
 		}
-		err = s.setConnectedIfKnown(r.Context(), known.pin(), t.node, st.Method, connected)
+		err = s.setConnectedIfKnown(ctx, known.pin(), t.node, st.Method, connected)
 		if err == nil && known.state != Connected {
 			s.invalidateLimits(key)
 		}
 	default:
-		err = s.setReconnect(r.Context(), known.pin())
+		err = s.setReconnect(ctx, known.pin())
 	}
-	unlock()
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
+	return err
+}
+
+func (s *Service) writeAccount(w http.ResponseWriter, r *http.Request, user int64, a ref) {
 	acct, err := s.account(r.Context(), user, a)
 	if err != nil {
 		serverError(w, r, err)
@@ -337,6 +343,13 @@ func (n *nodeChoice) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+func (n nodeChoice) place() int64 {
+	if n.id == nil {
+		return 0
+	}
+	return max(*n.id, 1)
+}
+
 type updateRequest struct {
 	Label  *string    `json:"label"`
 	NodeID nodeChoice `json:"node_id"`
@@ -360,10 +373,7 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request, user int6
 	decodeErr := cliworker.DecodeStrict(r.Body, maxBody, &req)
 	dest := first.node
 	if decodeErr == nil && req.NodeID.set {
-		dest = 0
-		if req.NodeID.id != nil {
-			dest = max(*req.NodeID.id, 1)
-		}
+		dest = req.NodeID.place()
 	}
 	if decodeErr == nil && dest != 0 && !a.cli.OnComputer() {
 		writeServerOnly(w, a)
@@ -573,6 +583,8 @@ func workerError(w http.ResponseWriter, r *http.Request, a ref, err error) {
 		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeCLINodeOffline, err.Error())
 	case errors.Is(err, cliworker.ErrNoLogin):
 		apierr.Write(w, http.StatusNotFound, apierr.CodeCLINoLogin, err.Error())
+	case errors.Is(err, cliworker.ErrLoginInProgress):
+		apierr.Write(w, http.StatusConflict, apierr.CodeCLILoginInProgress, err.Error())
 	case errors.Is(err, cliworker.ErrBadCode):
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeCLILoginCodeInvalid, err.Error(), apierr.Params{"max": maxLoginCode})
 	case errors.Is(err, cliworker.ErrNoCodeNeeded):

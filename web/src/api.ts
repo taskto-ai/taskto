@@ -719,6 +719,9 @@ export type NodeWait = Gen.NodeWait
 export type NodeWaitList = Gen.NodeWaitList
 export type NodeJob = Gen.NodeJob
 export type NodeJobList = Gen.NodeJobList
+export type ComputerTerminals = Gen.ComputerTerminals
+export type ComputerTerminal = Gen.NodesComputerTerminal
+export type OpenedTerminal = Gen.OpenedTerminal
 
 export const NODE_WAIT_HOURS = 24
 
@@ -1242,6 +1245,14 @@ export type TermsCliName = Exclude<CliName, 'opencode'>
 
 export type CliLoginState = 'starting' | 'waiting' | 'connected' | 'failed' | 'expired' | 'cancelled'
 
+export type CliLoginReason =
+  | 'not_started'
+  | 'link_not_recognised'
+  | 'cli_refused'
+  | 'expired'
+  | 'not_signed_in'
+  | 'status_unreadable'
+
 export type CliLogin = {
   cli: CliName
   slot?: string
@@ -1251,6 +1262,7 @@ export type CliLogin = {
   code?: string
   needs_code: boolean
   message?: string
+  reason?: CliLoginReason
   started_at: string
 }
 
@@ -1884,10 +1896,16 @@ export type SettingsReceipt = { setting: string; count: number; receipt: string 
 export type CLIWorkerStatus = Gen.CLIWorkerStatus
 export const terminalsPath = (workspace: number) => `${ws(workspace)}/terminals`
 export function terminalSocket(workspace: number): WebSocket {
-  const url = new URL(`${terminalsPath(workspace)}/live`, window.location.href)
+  return liveSocket(`${terminalsPath(workspace)}/live`)
+}
+export function liveSocket(path: string): WebSocket {
+  const url = new URL(path, window.location.href)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   return new WebSocket(url)
 }
+export const computerPath = (node: number) => `/api/me/nodes/${node}`
+export const computerTerminalsPath = (node: number) => `${computerPath(node)}/terminals`
+export const LOCAL_TERMINALS = '/api/me/local-terminals'
 export const cliWorkerPath = (workspace: number) => `${ws(workspace)}/cli-worker`
 export const updateRequestPath = (workspace: number) => `${ws(workspace)}/updates/request`
 

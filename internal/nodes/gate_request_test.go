@@ -314,7 +314,7 @@ func TestTheRealNodeLinkIsRefusedEveryOperationByTheRealGateAndNothingLeavesIt(t
 	r.offer()
 	r.start()
 	_ = r.node.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if account, err := readPinFrame(r.node, pinCompleteWithin); err != nil || account != testAccount {
+	if account, _, err := readPinFrame(r.node, pinCompleteWithin); err != nil || account != testAccount {
 		t.Fatalf("the pin: %+v %v", account, err)
 	}
 	_ = r.node.SetReadDeadline(time.Time{})

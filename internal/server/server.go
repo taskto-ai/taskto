@@ -44,6 +44,7 @@ import (
 	"taskto.ai/taskto/internal/legalholds"
 	"taskto.ai/taskto/internal/live"
 	"taskto.ai/taskto/internal/loadstats"
+	"taskto.ai/taskto/internal/localterm"
 	"taskto.ai/taskto/internal/mail"
 	"taskto.ai/taskto/internal/managedcred"
 	"taskto.ai/taskto/internal/mcpserver"
@@ -102,6 +103,7 @@ type Options struct {
 	ServerSettings    *serversettings.Service
 	Browser           *agentbrowser.Service
 	Nodes             *nodes.Service
+	LocalTerminals    *localterm.Service
 	Notifications     *notifications.Service
 	Routines          *routines.Service
 	Activity          *agentactivity.Service
@@ -362,6 +364,7 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 	if opts.Browser != nil {
 		opts.Browser.Routes(mux, accounts)
 	}
+	opts.LocalTerminals.Routes(mux, accounts)
 	if opts.Nodes != nil {
 		if !opts.Nodes.UsesDB(sqlDB) {
 			return nil, errors.New("nodes service uses another database")

@@ -12,7 +12,7 @@ func NewFolderSource(state *NodeState) nodefolders.Source {
 	}
 }
 
-func changeNodeFolders(state *NodeState, change func(*NodeSettings) error) error {
+func changeNodeSettings(state *NodeState, change func(*NodeSettings) error) error {
 	unlock, err := lockNodeConfig(state)
 	if err != nil {
 		return err
@@ -30,7 +30,7 @@ func changeNodeFolders(state *NodeState, change func(*NodeSettings) error) error
 
 func AddNodeFolder(state *NodeState, path, label string, write bool) (nodefolders.Folder, error) {
 	var added nodefolders.Folder
-	err := changeNodeFolders(state, func(settings *NodeSettings) (err error) {
+	err := changeNodeSettings(state, func(settings *NodeSettings) (err error) {
 		added, err = newNodeFolder(settings, nodefolders.NewPathGuard(state.Path), state.Path, path, label, write)
 		return err
 	})
@@ -38,7 +38,7 @@ func AddNodeFolder(state *NodeState, path, label string, write bool) (nodefolder
 }
 
 func RemoveNodeFolder(state *NodeState, id string) error {
-	return changeNodeFolders(state, func(settings *NodeSettings) error { return dropNodeFolder(settings, id) })
+	return changeNodeSettings(state, func(settings *NodeSettings) error { return dropNodeFolder(settings, id) })
 }
 
 func ListNodeFolders(state *NodeState) ([]nodefolders.Folder, error) {

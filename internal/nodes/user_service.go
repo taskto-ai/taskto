@@ -448,6 +448,13 @@ func uninstallUserOn(h userServiceHost, forget bool) error {
 			}
 			return err
 		}},
+		{"switch terminals off", func() error {
+			if err := clearNodeTerminals(state.Root); err != nil {
+				_, err = fmt.Fprintln(h.out, "Terminals could not be switched off; the next pairing switches them off:", err)
+				return err
+			}
+			return nil
+		}},
 		{"remove the copy of the program", h.removeProgram},
 	}
 	if forget && !keepAll {

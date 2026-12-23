@@ -123,7 +123,7 @@ func TestWindowsGateSessionStopsOnRevocation(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { done <- s.serve(ctx, node, "gone") }()
-	if _, err := peer.Write(encodePinFrame(testAccount)); err != nil {
+	if _, err := peer.Write(encodePinFrame(testAccount, testMark)); err != nil {
 		t.Fatal(err)
 	}
 	w := linkWriter{conn: peer, limit: 5 * time.Second}

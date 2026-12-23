@@ -23,7 +23,7 @@ var errUserPairRequest = errors.New("the server address, the pairing code or the
 
 const userInstall = "user"
 
-func runUserMode(parent context.Context, sweep func() error, tunnel gateTunnel, node func(context.Context, net.Conn, cliowner.Account) error) error {
+func runUserMode(parent context.Context, sweep func() error, tunnel gateTunnel, node func(context.Context, net.Conn, cliowner.Account, pairingMark) error) error {
 	if sweep != nil {
 		if err := sweep(); err != nil {
 			return fmt.Errorf("stop what an earlier run left: %w", err)
@@ -52,13 +52,13 @@ func runUserMode(parent context.Context, sweep func() error, tunnel gateTunnel, 
 	return errors.Join(ignoreCanceled(first), ignoreCanceled(second))
 }
 
-func serveUserNode(ctx context.Context, link net.Conn, node func(context.Context, net.Conn, cliowner.Account) error) error {
-	account, err := readPinFrame(link, pinCompleteWithin)
+func serveUserNode(ctx context.Context, link net.Conn, node func(context.Context, net.Conn, cliowner.Account, pairingMark) error) error {
+	account, mark, err := readPinFrame(link, pinCompleteWithin)
 	if err != nil {
 		_ = link.Close()
 		return fmt.Errorf("read the paired account: %w", err)
 	}
-	return node(ctx, link, account)
+	return node(ctx, link, account, mark)
 }
 
 func ignoreCanceled(err error) error {

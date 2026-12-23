@@ -76,7 +76,7 @@ linters:
       - path: '^internal/winproc/(job_windows|start_windows_test)\.go$'
         linters: [gosec]
         text: 'G103'
-        source: '(set|query)JobInformation\(job, windows\.JobObject(ExtendedLimitInformation|BasicUIRestrictions), unsafe\.Pointer\(&(info|ui)\), unsafe\.Sizeof\((info|ui)\)\)'
+        source: '(Set|query)JobInformation\(job, windows\.JobObject(ExtendedLimitInformation|BasicUIRestrictions), unsafe\.Pointer\(&(info|ui)\), unsafe\.Sizeof\((info|ui)\)\)'
       - path: '^internal/winproc/start_windows\.go$'
         linters: [gosec]
         text: 'G103'
@@ -119,12 +119,21 @@ linters:
       # argument, or the same through systemd-run in a scope named after an id it made, and asks
       # getent for the account of its own user id. The files of a scope are below the cgroup mount,
       # in a directory whose name was checked against the terminal's own scope. The name of a
-      # terminal's device on macOS has no wrapper: the buffer is passed by address
+      # terminal's device on macOS has no wrapper: the buffer is passed by address. On Windows the
+      # job's name, limits and handle and the console's are passed by address, and tests start themselves again
       # (internal/shellterm, internal/ptyio).
       - path: '^internal/shellterm/start_unix\.go$'
         linters: [gosec]
         text: 'G204|G702'
         source: 'cmd := exec\.CommandContext\(context\.Background\(\), e\.cfg\.(Exe, HelperArg\)|Scope, "--user", "--scope",)'
+      - path: '^internal/shellterm/(job|start)_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: '(create|open)JobObject\.Call\(|SetJobInformation\(job, windows\.JobObjectExtendedLimitInformation, unsafe\.Pointer\(&info\), unsafe\.Sizeof\(info\)\)|attrs\.Update\((windows\.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE|jobListAttribute), '
+      - path: '^internal/shellterm/(main|shell)_windows_test\.go$'
+        linters: [gosec]
+        text: 'G103|G702'
+        source: 'openJobObject\.Call\(right, 0, |query\.Call\(uintptr\(job\), |cmd := exec\.Command(Context)?\((t\.Context\(\), )?testProgram\(\), '
       - path: '^internal/shellterm/account_linux\.go$'
         linters: [gosec]
         text: 'G204'
@@ -257,6 +266,14 @@ linters:
         linters: [gosec]
         text: 'G204'
         source: 'cmd := exec\.CommandContext\(context\.Background\(\), "/bin/sh", "-c", req\.Command\)'
+      # `taskto node login` runs the CLI's own fixed login command for the person at the computer:
+      # the program is the one the node found and checked in its own folders, the arguments come
+      # from a closed list, and the environment is built from nothing
+      # (docs/paired-computers.md#signing-in-on-the-computer-itself).
+      - path: '^internal/cliworker/nodesignin_unix\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), s\.Bin, loginCommand\(s\.CLI\)\.\.\.\)'
       # The CLI helper starts a node's program from the descriptor it opened and checked
       # (internal/cliworker/heldprog_linux.go): the path is the program's own, absolute and clean
       # and refused unless it is a trusted file in a trusted folder, or /proc/self/fd/N of the

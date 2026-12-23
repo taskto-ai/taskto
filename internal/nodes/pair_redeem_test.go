@@ -349,6 +349,8 @@ func TestRedeemSendsNothingForARequestThatIsNotValid(t *testing.T) {
 
 var testAccount = cliowner.Account{User: 7, Identity: strings.Repeat("0a1b2c3d", 4)}
 
+var testMark = pairingMarkOf("a pairing of the tests")
+
 func TestRedeemRefusesAReplyWithoutThePairedAccount(t *testing.T) {
 	full := func() map[string]any {
 		return map[string]any{"node_id": 7, "credential": testCredential(), "phrase": "amber moon river", "user_id": testAccount.User, "identity": testAccount.Identity}

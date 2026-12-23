@@ -55,12 +55,15 @@ type Config struct {
 
 	CLIWorkers             string
 	Terminals              bool
+	LocalTerminals         bool
+	LocalTerminalFolders   string
 	CLIWorkerSocket        string
 	UnsafePrivilegedAgents bool
 	CLIProxyListen         string
 	CLIProxyURL            string
 	Browser                bool
 	PairedComputers        bool
+	ComputerTerminals      bool
 	BrowserChromium        string
 
 	KBMaxFileSize         int64
@@ -490,6 +493,24 @@ var settings = []setting{
 		set:   setBool(func(c *Config) *bool { return &c.Terminals }),
 	},
 	{
+		flag: "local-terminals", env: "TASKTO_LOCAL_TERMINALS", key: "local_terminals", isBool: true,
+		usage: "let the one person of this server open a shell of this server's own account from a browser on this same machine (requires -cli-workers local, a loopback -addr and no -public-url)",
+		get:   func(c Config) string { return strconv.FormatBool(c.LocalTerminals) },
+		set:   setBool(func(c *Config) *bool { return &c.LocalTerminals }),
+	},
+	{
+		flag: "local-terminal-folders", env: "TASKTO_LOCAL_TERMINAL_FOLDERS", key: "local_terminal_folders",
+		usage: "folders a local terminal may start in besides the home folder: comma-separated absolute paths",
+		get:   func(c Config) string { return c.LocalTerminalFolders },
+		set: func(c *Config, v string) error {
+			if _, err := ParseLocalTerminalFolders(v); err != nil {
+				return err
+			}
+			c.LocalTerminalFolders = v
+			return nil
+		},
+	},
+	{
 		flag: "cli-worker-socket", env: "TASKTO_CLI_WORKER_SOCKET", key: "cli_worker_socket",
 		usage: "the CLI worker's socket, with -cli-workers container",
 		get:   func(c Config) string { return c.CLIWorkerSocket },
@@ -518,6 +539,12 @@ var settings = []setting{
 		usage: "let members pair their own computers to this server (serves /node/pair, /node/connect, /node/tunnel and Settings > Computers; off by default; the reverse proxy must pass WebSocket upgrades on /node/tunnel)",
 		get:   func(c Config) string { return strconv.FormatBool(c.PairedComputers) },
 		set:   setBool(func(c *Config) *bool { return &c.PairedComputers }),
+	},
+	{
+		flag: "computer-terminals", env: "TASKTO_COMPUTER_TERMINALS", key: "computer_terminals", isBool: true,
+		usage: "let people open a terminal on their own paired computer, where its owner turned that on at the computer and in Settings (off by default; requires -paired-computers)",
+		get:   func(c Config) string { return strconv.FormatBool(c.ComputerTerminals) },
+		set:   setBool(func(c *Config) *bool { return &c.ComputerTerminals }),
 	},
 	{
 		flag: "browser-chromium", env: "TASKTO_BROWSER_CHROMIUM", key: "browser_chromium",
@@ -1214,6 +1241,12 @@ func Validate(cfg *Config) error {
 	}
 	if cfg.Terminals && (cfg.CLIWorkers != "container" || cfg.UnsafePrivilegedAgents) {
 		return errors.New("config: -terminals needs -cli-workers container without the unsafe override")
+	}
+	if cfg.ComputerTerminals && !cfg.PairedComputers {
+		return errors.New("config: -computer-terminals needs -paired-computers")
+	}
+	if err := validateLocalTerminals(cfg); err != nil {
+		return err
 	}
 	if cfg.CLIWorkers == "container" && cfg.CLIWorkerSocket == "" {
 		return errors.New("config: -cli-workers container needs -cli-worker-socket")

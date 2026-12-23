@@ -279,3 +279,9 @@ func (w *Worker) RevokedForTest() bool {
 	defer w.mu.Unlock()
 	return w.revoked
 }
+
+func SetLoginTimeoutForTest(d time.Duration) func() {
+	old := loginTimeout
+	loginTimeout = d
+	return func() { loginTimeout = old }
+}

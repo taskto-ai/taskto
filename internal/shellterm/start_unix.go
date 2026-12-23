@@ -37,18 +37,33 @@ func (c Config) environment() []string {
 	}
 }
 
-func (e *Engine) start(ctx context.Context, id string, dir *os.File, size ptyio.Size) (*process, error) {
-	if err := refuseRoot(e.ids()); err != nil {
+type tty struct{ *os.File }
+
+func (t tty) resize(size ptyio.Size) error { return ptyio.Resize(t.File, size) }
+
+func (t tty) settle(want ptyio.Size, until, now time.Time) { ptyio.Settle(t.File, want, until, now) }
+
+func ordinaryUser() error { return refuseRoot(os.Getuid(), os.Geteuid()) }
+
+func (c Config) checkSystem() error {
+	if !cleanValue(c.Path) || !cleanValue(c.Lang) || !cleanPath(c.TempDir) {
+		return errors.New("shellterm: the shell's path, language and temporary folder must be set")
+	}
+	return nil
+}
+
+func (e *Engine) start(ctx context.Context, id string, dir *os.File, command Command, size ptyio.Size) (*process, error) {
+	if err := e.guard(); err != nil {
 		return nil, err
 	}
 	if e.cfg.Scope != "" {
-		p, err := e.launch(ctx, id, dir, size, true)
+		p, err := e.launch(ctx, id, dir, command, size, true)
 		if !errors.Is(err, errNoHelper) || ctx.Err() != nil {
 			return p, err
 		}
 		slog.Warn("shellterm: the terminal starts without a control group of its own")
 	}
-	p, err := e.launch(ctx, id, dir, size, false)
+	p, err := e.launch(ctx, id, dir, command, size, false)
 	if errors.Is(err, errNoHelper) {
 		return nil, ErrStart
 	}
@@ -72,6 +87,7 @@ func (e *Engine) helper(id string, scoped bool) *exec.Cmd {
 }
 
 type launched struct {
+	cfg     Config
 	id      string
 	control *os.File
 	cmd     *exec.Cmd
@@ -81,20 +97,20 @@ type launched struct {
 	shell   answer
 }
 
-func (e *Engine) launch(ctx context.Context, id string, dir *os.File, size ptyio.Size, scoped bool) (*process, error) {
+func (e *Engine) launch(ctx context.Context, id string, dir *os.File, command Command, size ptyio.Size, scoped bool) (*process, error) {
 	master, err := ptyio.OpenMaster()
 	if err != nil {
 		return nil, ErrStart
 	}
-	l, err := e.launchOn(ctx, master, id, dir, size, scoped)
+	l, err := e.launchOn(ctx, master, id, dir, command, size, scoped)
 	if err != nil {
 		_ = master.Close()
 		return nil, err
 	}
-	return &process{master: master, exited: l.exited, end: l.end}, nil
+	return &process{screen: tty{master}, exited: l.exited, end: l.end}, nil
 }
 
-func (e *Engine) launchOn(ctx context.Context, master *os.File, id string, dir *os.File, size ptyio.Size, scoped bool) (*launched, error) {
+func (e *Engine) launchOn(ctx context.Context, master *os.File, id string, dir *os.File, command Command, size ptyio.Size, scoped bool) (*launched, error) {
 	peer, err := ptyio.OpenPeer(master)
 	if err != nil {
 		return nil, ErrStart
@@ -117,12 +133,12 @@ func (e *Engine) launchOn(ctx context.Context, master *os.File, id string, dir *
 		_ = control.Close()
 		return nil, errNoHelper
 	}
-	l := &launched{id: id, control: control, cmd: cmd, exited: make(chan struct{})}
+	l := &launched{cfg: e.cfg, id: id, control: control, cmd: cmd, exited: make(chan struct{})}
 	go func() {
 		_ = cmd.Wait()
 		close(l.exited)
 	}()
-	if err := l.handshake(ctx, e.shell()); err != nil {
+	if err := l.handshake(ctx, e.request(command)); err != nil {
 		if !l.ready {
 			_ = cmd.Process.Kill()
 		}
@@ -132,7 +148,10 @@ func (e *Engine) launchOn(ctx context.Context, master *os.File, id string, dir *
 	return l, nil
 }
 
-func (e *Engine) shell() request {
+func (e *Engine) request(command Command) request {
+	if args := command.args(); args != nil {
+		return request{Program: e.cfg.Exe, Argv: append([]string{filepath.Base(e.cfg.Exe)}, args...), Env: e.cfg.environment()}
+	}
 	shell := e.cfg.Account.Shell
 	return request{Program: shell, Argv: []string{"-" + filepath.Base(shell)}, Env: e.cfg.environment()}
 }
@@ -154,6 +173,9 @@ func (l *launched) handshake(ctx context.Context, req request) error {
 		return err
 	}
 	l.cgroup = ready.Cgroup
+	if l.keep() != nil {
+		return ErrStart
+	}
 	if json.NewEncoder(l.control).Encode(req) != nil || readLine(l.control, &l.shell) != nil {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -166,10 +188,19 @@ func (l *launched) handshake(ctx context.Context, req request) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if l.shell.Shell <= 1 {
+	if l.shell.Shell <= 1 || l.keep() != nil {
 		return ErrStart
 	}
 	return nil
+}
+
+func (l *launched) keep() error {
+	helper := l.cmd.Process.Pid
+	return l.cfg.keep(l.id, record{
+		Boot: bootID(), Cgroup: l.cgroup,
+		Helper: helper, HelperStart: startOf(helper),
+		Shell: l.shell.Shell, ShellStart: l.shell.Start,
+	})
 }
 
 func (a answer) refusal() error {
@@ -203,6 +234,8 @@ func (l *launched) end() bool {
 	}
 	if err := errors.Join(left, killScope(l.id, l.cgroup)); err != nil {
 		slog.Error("shellterm: a terminal's programs could not all be ended")
+	} else {
+		l.cfg.drop(l.id)
 	}
 	return code == exitEnded || code == exitSurvivors
 }

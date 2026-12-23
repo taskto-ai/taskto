@@ -64,7 +64,9 @@ the enforcement, and the list is only what the model is told.
   variables a CLI gets, and checks that nothing of the server's environment reaches it.
 - In `container` mode the worker can't see the server's data directory, `server.key`, the
   database or the sidecar's socket. In `local` mode it can, which is why `local` is allowed
-  only with one user.
+  only with one user. The same holds for the person's own shell there, `-local-terminals`
+  ([cli-workers.md](cli-workers.md#terminals-in-local-mode)): its environment holds no secret, and it
+  can read those files. No agent tool opens, reads or types into it.
 - **Secrets are used, never handed over.** When an agent needs to act with a secret (a model
   provider's key, a workspace integration token), the server does it with a tool that it
   runs for the conversation's owner, checking their access on every call. This is how the

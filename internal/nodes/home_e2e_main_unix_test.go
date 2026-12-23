@@ -16,6 +16,7 @@ import (
 
 	"taskto.ai/taskto/internal/cliworker/clitest"
 	"taskto.ai/taskto/internal/nodejobs"
+	"taskto.ai/taskto/internal/shellterm"
 )
 
 const e2eClientArg = "home-e2e-client"
@@ -24,8 +25,14 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == e2eClientArg {
 		os.Exit(runE2EClient())
 	}
+	if len(os.Args) == 2 && os.Args[1] == shellterm.HelperArg {
+		os.Exit(shellterm.RunHelper())
+	}
 	if len(os.Args) == 3 && os.Args[1] == nodejobs.SuperviseArg {
 		os.Exit(nodejobs.Supervise(os.Args[2], recordedAwake(os.Args[2]).Hold))
+	}
+	if len(os.Args) == 6 && os.Args[1] == "node" && os.Args[2] == "login" {
+		os.Exit(runTestSignIn(os.Args[3:]))
 	}
 	clitest.Main()
 	os.Exit(m.Run())

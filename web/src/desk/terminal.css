@@ -15,7 +15,6 @@
   }
 
   .desk-terminal-bar {
-    flex-wrap: wrap;
     padding-block: var(--space-1);
   }
 
@@ -24,8 +23,22 @@
     font: var(--type-ui-strong);
   }
 
-  .desk-terminal-bar [role="status"] {
-    flex: 1 1 auto;
+  .desk-terminal-title {
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-2);
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .desk-terminal-problem {
+    color: var(--color-danger);
+  }
+
+  .desk-terminal-launcher {
+    display: contents;
   }
 
   .desk-terminal {
@@ -46,5 +59,63 @@
     background: var(--color-surface);
     color: var(--color-text);
     font: var(--type-code);
+  }
+
+  .desk-terminal-about {
+    max-inline-size: none;
+    margin: 0;
+    padding: 0 var(--space-2) var(--space-1);
+    background: var(--color-bg-sunken);
+    font: var(--type-caption);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .desk-terminal-keys {
+    display: none;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin: 0;
+    border: 0;
+    padding: var(--space-1) var(--space-2);
+    background: var(--color-bg-sunken);
+  }
+
+  @media (pointer: coarse) {
+    .desk-terminal-keys {
+      display: flex;
+    }
+
+    .desk-terminal-leave {
+      display: none;
+    }
+  }
+
+  .desk-terminal-bar [aria-pressed="true"] {
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  .desk-terminal-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .desk-terminal-form p {
+    margin: 0;
+  }
+
+  .desk-terminal-command {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin-block-start: var(--space-2);
+  }
+
+  .desk-terminal-command code {
+    font: var(--type-code);
+    overflow-wrap: anywhere;
   }
 }

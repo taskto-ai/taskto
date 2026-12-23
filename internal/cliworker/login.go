@@ -35,15 +35,16 @@ func (s LoginState) Final() bool {
 }
 
 type LoginInfo struct {
-	CLI        CLI        `json:"cli"`
-	Slot       Slot       `json:"slot,omitempty"`
-	State      LoginState `json:"state"`
-	URL        string     `json:"url,omitempty"`
-	URLTrusted bool       `json:"url_trusted"`
-	Code       string     `json:"code,omitempty"`
-	NeedsCode  bool       `json:"needs_code"`
-	Message    string     `json:"message,omitempty"`
-	StartedAt  time.Time  `json:"started_at"`
+	CLI        CLI         `json:"cli"`
+	Slot       Slot        `json:"slot,omitempty"`
+	State      LoginState  `json:"state"`
+	URL        string      `json:"url,omitempty"`
+	URLTrusted bool        `json:"url_trusted"`
+	Code       string      `json:"code,omitempty"`
+	NeedsCode  bool        `json:"needs_code"`
+	Message    string      `json:"message,omitempty"`
+	StartedAt  time.Time   `json:"started_at"`
+	Reason     LoginReason `json:"reason,omitempty"`
 }
 
 type AuthStatus struct {
@@ -92,6 +93,7 @@ type Login struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	ready  chan struct{}
+	unlock func()
 
 	private bool
 }
@@ -121,7 +123,7 @@ var (
 	ErrBadCode      = errors.New("the code must be 1 to 512 printable characters")
 )
 
-const loginTimeout = 15 * time.Minute
+var loginTimeout = 15 * time.Minute
 
 var loginClock = time.Now
 
@@ -188,10 +190,15 @@ func (w *Worker) startLogin(request context.Context, a cliowner.Account, cli CLI
 		w.mu.Unlock()
 		return nil, errAttemptOutOfRange
 	}
+	unlock, err := w.lockLogin(cli, slot)
+	if err != nil {
+		w.mu.Unlock()
+		return nil, err
+	}
 	w.lastLogin = started
 	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
 	l := &Login{
-		acct: acct, cli: cli, slot: slot, cancel: cancel, done: make(chan struct{}), ready: make(chan struct{}), private: w.node != nil,
+		acct: acct, cli: cli, slot: slot, cancel: cancel, done: make(chan struct{}), ready: make(chan struct{}), unlock: unlock, private: w.node != nil,
 		info: LoginInfo{CLI: cli, Slot: slot, State: LoginStarting, StartedAt: started, NeedsCode: cli.takesLoginCode()},
 	}
 	w.logins[key] = l
@@ -327,7 +334,7 @@ var (
 )
 
 func (w *Worker) runLogin(ctx context.Context, l *Login, bin string) {
-	defer close(l.done)
+	defer l.close()
 	defer l.cancel()
 	defer func() {
 		select {
@@ -336,33 +343,32 @@ func (w *Worker) runLogin(ctx context.Context, l *Login, bin string) {
 			close(l.ready)
 		}
 	}()
-	finish := l.finish
 	record := w.loginRecord("login", l.cli, l.slot)
 	cmd, header, err := w.helperCommand(l.acct, helperRequest{Op: "exec", CLI: l.cli, Slot: l.slot, Bin: bin, Args: loginCommand(l.cli), Record: record, KeepTools: true})
 	if err != nil {
-		finish(LoginFailed, "the worker could not start the sign-in")
+		l.fail(LoginNotStarted, "the worker could not start the sign-in")
 		slog.Error("cliworker: login", "cli", l.cli, "err", err)
 		return
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		finish(LoginFailed, w.loginFailure("the CLI could not start", err))
+		l.fail(LoginNotStarted, w.loginFailure("the CLI could not start", err))
 		return
 	}
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	if err := w.launch(cmd); err != nil {
 		if errors.Is(err, ErrRevoked) {
-			finish(LoginCancelled, "")
+			l.finish(LoginCancelled, "")
 			return
 		}
-		finish(LoginFailed, w.loginFailure("the CLI could not start", err))
+		l.fail(LoginNotStarted, w.loginFailure("the CLI could not start", err))
 		return
 	}
 	defer w.trackGroup(cmd.Process.Pid, l.acct.id, l.cli, l.slot)()
 	defer w.holdUntilRecordGone(record, cmd.Process.Pid)
 	if _, err := stdin.Write(header); err != nil {
-		finish(LoginFailed, w.loginFailure("the CLI could not start", err))
+		l.fail(LoginNotStarted, w.loginFailure("the CLI could not start", err))
 		_ = signalGroup(cmd.Process.Pid, sigKill)
 		_ = cmd.Wait()
 		return
@@ -414,24 +420,16 @@ func (w *Worker) runLogin(ctx context.Context, l *Login, bin string) {
 
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		finish(LoginExpired, "the sign-in wasn't finished in time: start again")
+		l.expire()
 		return
 	case ctx.Err() != nil:
-		finish(LoginCancelled, "")
+		l.finish(LoginCancelled, "")
 		return
 	case waitErr != nil:
-		finish(LoginFailed, l.lastWords(w.node != nil))
+		l.fail(LoginCLIRefused, l.lastWords(w.node != nil))
 		return
 	}
 	w.confirmLogin(ctx, l)
-}
-
-func (l *Login) finish(state LoginState, msg string) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if !l.info.State.Final() {
-		l.info.State, l.info.Message = state, msg
-	}
 }
 
 func (w *Worker) confirmLogin(ctx context.Context, l *Login) {
@@ -444,9 +442,9 @@ func (w *Worker) confirmLogin(ctx context.Context, l *Login) {
 	st, err := w.status(context.WithValue(statusCtx, holdsRecord{}, true), l.acct, l.cli, l.slot)
 	switch {
 	case err != nil:
-		l.finish(LoginFailed, w.loginFailure("the CLI finished, but its status could not be read", err))
+		l.fail(LoginStatusUnreadable, w.loginFailure("the CLI finished, but its status could not be read", err))
 	case !st.LoggedIn:
-		l.finish(LoginFailed, "the CLI finished, but it isn't signed in")
+		l.fail(LoginNotSignedIn, "the CLI finished, but it isn't signed in")
 	default:
 		l.finish(LoginConnected, "")
 	}
@@ -481,7 +479,8 @@ func (l *Login) output(b []byte) {
 	complete := l.info.URL != "" && (l.cli.takesLoginCode() || l.info.Code != "")
 	active := l.info.State == LoginStarting || l.info.State == LoginWaiting
 	if l.private && complete && active && !challengeShowable(l.info) {
-		l.info.State, l.info.URL, l.info.Code, l.info.Message = LoginFailed, "", "", ""
+		l.info.State, l.info.Reason = LoginFailed, LoginLinkNotRecognised
+		l.info.URL, l.info.Code, l.info.Message = "", "", ""
 		l.cancel()
 		select {
 		case <-l.ready:

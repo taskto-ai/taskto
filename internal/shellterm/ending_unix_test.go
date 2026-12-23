@@ -130,7 +130,7 @@ func TestAScopeProgramThatHangsDoesNotHoldACancelledOpening(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	began := time.Now()
-	if _, err := e.Open(ctx, folder, testSize); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := e.Open(ctx, folder, Command{}, testSize); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
 	if took := time.Since(began); took > startWait/2 || e.open != 0 {

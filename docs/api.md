@@ -171,6 +171,15 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_doctor_unavailable` | 502 | The computer connected but gave no report the server accepts: an older program, or a reply outside the closed lists. |
 | `node_folder_not_found` | 404 | The folder isn't one the caller's own confirmed computer offers or shares, or doesn't exist: the same answer for each. |
 | `node_folder_changed` | 409 | The computer offers the folder in another mode than the one the person confirmed. |
+| `node_terminal_server_off` | 403 | The server runs without `-computer-terminals`. |
+| `node_terminal_off` | 409 | The person hasn't turned the terminal on for this computer in Settings, or turned it off meanwhile. |
+| `node_terminal_computer_off` | 409 | Terminals aren't turned on at the computer itself (`taskto node terminal on`). |
+| `node_terminal_unsupported` | 409 | The computer's program has no terminals, or not of this kind. |
+| `node_terminal_folder_gone` | 409 | The folder isn't on the computer's list any more, or can't be opened. |
+| `node_terminal_limit` | 409 | Four terminals are open on the computer, or eight of the person's in all. |
+| `node_terminal_busy` | 409 | The computer is about to update or stop, the server is stopping, or it couldn't check the login just now. |
+| `node_terminal_failed` | 502 | The shell didn't start, or the computer's answer wasn't one the server accepts. |
+| `node_terminal_not_found` | 404 | No open terminal with that id on this computer of the caller's: the same answer for an ended and an unknown one. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
 | `two_factor_clear_elsewhere` | 403 | The member also belongs to a workspace the caller doesn't administer. |
 | `two_factor_enrolment_required` | 403 | The workspace [requires two-factor login](#put-apiworkspacesworkspacetwo-factor-requirement) and the caller, or the access token's owner, signed in with a password and has none on. The enrolment routes and sign-out still work. |
@@ -443,6 +452,12 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `browser_node_offline` | 503 | The computer the agent browser runs on isn't connected, or didn't answer in time. Nothing falls back to the server's browser and nothing is retried; for a tool that changes the page the answer says the action may or may not have happened, unless the call never reached the computer (its tunnel was lost while it waited for a free slot), which says nothing of the kind. |
 | `browser_no_display` | 409 | The personal browser can't open on the computer because nobody is signed in to its desktop (the testing browser still works). |
 | `browser_location_changed` | 409 | The choice of where the browser runs changed while a call was in flight: its result is dropped. If the computer's access to the workspace was removed instead, the call ends with `node_workspace_removed`, and if its tunnel was replaced or closed, with `browser_node_offline`. |
+| `local_terminal_elsewhere` | 403 | A local terminal was asked for from somewhere other than a browser on the server's own machine. |
+| `local_terminal_folder` | 409 | The folder a local terminal should start in isn't in the server's list, is gone or was replaced. |
+| `local_terminal_limit` | 409 | Four local terminals are open. |
+| `local_terminal_password` | 403 | The first local terminal after a sign-in needs the password. |
+| `local_terminal_shared` | 409 | The server has more than one account, so it opens no local terminal. |
+| `local_terminal_start` | 500, 503 | The local terminal's shell didn't start; `503` when the server is stopping. |
 | `provider_not_found` | 404 | No such provider account of the workspace's, or of the caller's own. |
 | `provider_name_invalid` | 400 | A provider account's name must be 1 to `max` characters of `a-z`, `0-9`, `.`, `_` or `-`. |
 | `provider_name_taken` | 409 | An account with this name exists. |
@@ -547,6 +562,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_opencode_import_unconfirmed` | 502 | OpenCode's answer to the key's import could not be confirmed. The key was not sent again: check the account, or disconnect it and import again. |
 | `cli_account_forgotten` | 410 | The CLI worker removed this account's files (a purge) and refuses it; after a restore of the server's data it says so until the server has told the worker who is here again, a moment after it starts. |
 | `cli_no_login` | 404 | No sign-in is in progress for this account. |
+| `cli_login_in_progress` | 409 | A sign-in of this account is already running on the computer, started with `taskto node login`, `taskto cli-login` or from the web app; nothing was started. |
 | `cli_login_code_invalid` | 400 | A sign-in's code must be 1 to `max` printable characters. |
 | `cli_login_no_code` | 409 | This sign-in doesn't take a code. |
 | `cli_label_invalid` | 400 | A CLI account's name may have up to `max` characters, on one line. |
@@ -6627,6 +6643,64 @@ Logout, disablement, session expiry, loss of membership or personal CLI access,
 worker disconnect and shutdown also terminate detached shells. The server
 keeps no terminal data in a desk layout.
 
+## Local terminals
+
+A shell of the server's own account, for the one person of a server in `local` mode, from a browser on
+the same machine ([cli-workers.md](cli-workers.md#terminals-in-local-mode)). Needs
+`-local-terminals`. The routes take a browser session only: an access token is `403 token_refused`.
+
+### `GET /api/me/local-terminals`
+
+```json
+{
+  "enabled": true,
+  "password_needed": true,
+  "folders": [{"id": "home", "path": "/home/ana"}, {"id": "5f1c…", "path": "/srv/code"}],
+  "terminals": [{"id": "9b2e…", "folder": "home", "opened": "2026-12-22T21:04:05Z"}]
+}
+```
+
+`enabled` is `false`, with empty lists, when the setting is off, when the request isn't from this
+machine and when the server has more than one account. `terminals` holds only those this sign-in
+opened. `password_needed` is `true` until this sign-in has opened its first terminal.
+
+### `POST /api/me/local-terminals`
+
+`{"folder", "cols", "rows"}`, and `"password"` (and `"code"` with two-factor login) while
+`password_needed` is `true`. `folder` is an `id` of the list, `cols` and `rows` are 1 to 1000. Any other
+field is refused, so a request can name no path, program or variable. `201 {"id"}`.
+
+| Answer | When |
+|---|---|
+| `404 not_found` | the setting is off |
+| `403 local_terminal_elsewhere` | the request didn't come from a browser on this machine |
+| `403 cross_origin` | another origin |
+| `409 local_terminal_shared` | the server has more than one account |
+| `403 local_terminal_password` | the password is needed and wasn't sent |
+| `409 local_terminal_folder` | the folder isn't in the list, is gone or was replaced |
+| `409 local_terminal_limit` | four are open |
+| `500 local_terminal_start` | the shell didn't start |
+| `503 local_terminal_start` | the server is stopping |
+
+`local_terminal_opened` (no details) is recorded before the shell starts, in the transaction that
+checks the password. `local_terminal_ended` has `reason` (`exited`, `closed`, `idle`, `expired`,
+`lost`, `signed_out`, `another_account`, `server_stopped` or `not_started`) and `minutes`. Neither
+names the folder.
+
+### `DELETE /api/me/local-terminals/{id}`
+
+Ends a terminal that this sign-in opened, attached or not. `204` once it has ended, and
+`404 not_found` for one that already ended or that another sign-in opened. The other refusals are
+those of the opening.
+
+### `GET /api/me/local-terminals/{id}/live`
+
+A WebSocket from the same origin, with the same refusals. The first message is
+`{"op": "attach", "after", "cols", "rows"}`, `after` being the bytes already received. Then `input`
+with `data`, `resize` with `cols` and `rows`, or `close`, which ends the shell. The server sends
+`ready`, `output` with `start` and base64 `data`, `ended` with `reason`, or `gone` for a terminal that
+has ended or that another sign-in opened. Attaching replaces the previous connection.
+
 ## Desks
 
 Each member has a main desk in each workspace. The layout stores only the window arrangement and route paths.
@@ -10130,6 +10204,21 @@ back with the next route. `state` goes `starting` → `waiting` → `connected`,
 (with a `message`), `expired` (after 15 minutes) or `cancelled`. A login that connects makes
 the account `connected`.
 
+A `failed` or `expired` login has a `reason` from a closed list, which the web app translates;
+it never shows `message`:
+
+| `reason` | When |
+|---|---|
+| `not_started` | the CLI's login couldn't be started |
+| `link_not_recognised` | the CLI gave no link or code that taskto recognises |
+| `cli_refused` | the CLI's login ended with an error |
+| `expired` | it wasn't finished in time |
+| `not_signed_in` | the CLI's login ended well, but its status says it isn't signed in |
+| `status_unreadable` | the CLI's login ended well, but its status couldn't be read |
+
+`reason` is left out when a computer runs a version that doesn't give one (an `expired` login
+always has it). A computer that is offline is not a reason but the error `cli_node_offline`.
+
 #### Waiting for a computer to connect
 
 `GET /api/me/nodes/waits` lists the caller's open waits (conversation, entry, expiry; never the
@@ -10224,6 +10313,21 @@ Cancels the login in progress. `204`.
 Asks the CLI whether its login works (`claude auth status`, `codex login status`, Grok's
 credentials file) and records the answer: `200` with the account, `connected` or, for an
 account that was connected, `reconnect`.
+
+An account that isn't connected yet can be checked on a computer: `{"node_id": 7}`, one of the
+caller's own paired computers, or without it the computer its last login ran on. This is how a
+first sign-in finished with `taskto node login` ([paired-computers.md](paired-computers.md#signing-in-on-the-computer-itself))
+is picked up: only when the CLI there says it is signed in is the account saved, `connected`, on
+that computer. Otherwise nothing is written and the reply is the account, `disconnected`. The
+body is read only for an account that isn't saved. An account that is saved is always checked
+where it runs. The errors are those of starting a login there: `cli_node_offline`,
+`cli_not_on_computer`, `404` for a computer that isn't the caller's.
+
+With `-cli-workers local` a check of an account that isn't connected yet works on the server too,
+with `{"node_id": null}`. It saves the account, `connected`, only when the CLI there says it is
+signed in. This is how a first sign-in finished with `taskto cli-login` is picked up
+([cli-workers.md](cli-workers.md#signing-in-from-the-command-line-in-local-mode)). In the other modes
+such a check saves nothing.
 
 ### OpenCode accounts
 
@@ -10638,6 +10742,79 @@ returns once a write that was already being published has finished. A folder sha
 a new share, which a transfer begun under the old one never continues under. Audited as `node_folder_unshared` in the same transaction. `204`; a folder that isn't
 shared is `404 node_folder_not_found`. Removing the computer, or its workspace grant, drops its
 shared folders too.
+
+### `GET /api/me/nodes/{node}/terminals`
+
+The state of [terminals on this computer](paired-computers.md#a-terminal-on-the-computer), and the
+open ones. This route and the four below take a browser session only, are `no-store`, and answer
+`404 not_found` for a computer that isn't the caller's own.
+
+```json
+{ "enabled": true, "on": true, "computer": "on", "password_needed": false, "terminals": [
+  { "id": "…", "kind": "shell", "folder": "home", "account": "", "opened_at": "2026-12-22T10:00:00Z", "attachable": true } ] }
+```
+
+`enabled` is the operator's `-computer-terminals`, `on` is the person's switch in Settings, and
+`computer` is what the computer itself says now: `on`, `off`, `offline`, `unsupported` (a program
+with no terminals) or `unknown` (no answer the server accepts, or the operator's switch is off, when
+it isn't asked). `password_needed` says that the next `POST` must carry the password. `folder` is
+`home` or the id of a folder of [the computer's list](#get-apimenodesnodefolders). For a `kind` of
+`sign_in` it is empty and `account` is the coding agent account it signs in to. `attachable` is
+false for a terminal that another login of the same person opened: it can be ended, not attached to.
+
+### `PUT /api/me/nodes/{node}/terminal`
+
+`{"on": true, "password": "…", "code": "…"}` turns the terminal on for this computer, asking again as
+[above](#paired-computers). `{"on": false}` needs no password: the switch is off first, then every
+open terminal of the computer is asked to end before the answer, waiting at most 15 seconds. Each change is audited as
+`node_terminal_changed` (`on`) in its transaction; setting what is already set records nothing.
+Turning it on is `403 node_terminal_server_off` while the operator's switch is off; turning it off
+always works. `204`.
+
+### `POST /api/me/nodes/{node}/terminals`
+
+`{"kind": "shell", "folder": "home", "cols": 120, "rows": 40, "password": "…", "code": "…"}` opens one.
+`folder` is `home` or a folder id, never a path; `cols` and `rows` are 1 to 1000; anything else is
+`400 bad_request`. The password, and the code with two-factor login, are needed for the first
+terminal of this login on this computer, and refused as [above](#paired-computers) when missing or
+wrong. That a login gave it is kept in memory only, so a restarted server asks once more.
+`201 {"id": "…"}`. The refusals are the `node_terminal_*` codes and `409 node_offline`. The event
+`node_terminal_opened` is committed before the request leaves for the computer, so a refusal by the
+computer after that also records a `node_terminal_ended`.
+
+`{"kind": "sign_in", "account": "codex-2", "cols": 120, "rows": 40, "password": "…"}` opens the
+[sign-in](paired-computers.md#signing-in-in-a-terminal) of a coding agent account in place of a shell.
+`account` is a handle of [your CLI accounts](#get-apimecli-accounts), of Claude Code, Codex or Grok
+Build only, and there is no `folder`; anything else is `400 bad_request`. It needs everything a shell
+needs, and counts as one. An account that is saved on another computer or on the server is
+`409 cli_account_elsewhere`, and with coding agents off on the server it is `409 cli_workers_off`.
+When it ends, however it ends, the server asks the CLI's own status on that computer, as
+[Check again](#post-apimecli-accountsaccountcheck) does. Only a yes connects the account, or saves one that
+was never connected.
+
+### `DELETE /api/me/nodes/{node}/terminals/{terminal}`
+
+Ends a terminal of the caller's on this computer, from any of their logins, with everything it
+started. `204`, or `404 node_terminal_not_found`.
+
+### `GET /api/me/nodes/{node}/terminals/{terminal}/live`
+
+A WebSocket that attaches to an open terminal. It opens none. The `Origin` must be the server's own,
+else `403 cross_origin`. Every message is a JSON object. The page's first one, within 15 seconds, is
+`{"op": "attach", "after": 0, "cols": 120, "rows": 40}`, where `after` is the last byte it has; then
+`{"op": "input", "data": "…"}` (at most 32 KiB), `{"op": "resize", "cols": 1, "rows": 1}` and
+`{"op": "close"}`. The server sends:
+
+| `type` | |
+|---|---|
+| `ready` | attached, with the `id` |
+| `output` | `data` in base64, and `start`, its absolute byte offset. A `start` past the last byte the page has means output was dropped |
+| `ended` | with a closed `reason`, the last message |
+| `gone` | no such terminal for this login, another login's included |
+
+Closing the page detaches and the shell goes on. Attaching again detaches the page before. `reason` is one of `exited`, `closed`,
+`idle`, `expired`, `lost`, `off`, `lease`, `no_grant`, `removed`, `signed_out`, `turned_off`,
+`access_lost`, `another_account`, `server_stopped`, `not_started`, `unconfirmed` and `failed`.
 
 ### `PATCH /api/me/nodes/{node}`
 

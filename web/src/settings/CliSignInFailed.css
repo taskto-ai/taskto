@@ -1,0 +1,23 @@
+@layer screens {
+  .settings-cli-others {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding-inline-start: var(--space-5);
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
+
+  .settings-cli-terminal {
+    display: flex;
+    flex-direction: column;
+    block-size: min(28rem, 70dvh);
+    min-inline-size: 0;
+    border: var(--line-thin) solid var(--color-border-strong);
+  }
+
+  .settings-cli-terminal > .desk-terminal {
+    flex: 1 1 0;
+    border: 0;
+  }
+}

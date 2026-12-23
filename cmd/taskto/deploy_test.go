@@ -412,6 +412,15 @@ func TestComposePassesThePairedComputersSwitchOffByDefault(t *testing.T) {
 	}
 }
 
+func TestComposePassesTheComputerTerminalsSwitchOffByDefault(t *testing.T) {
+	if compose := readRepoFile(t, "compose.yaml"); strings.Count(compose, "      TASKTO_COMPUTER_TERMINALS: ${TASKTO_COMPUTER_TERMINALS:-false}\n") != 1 {
+		t.Error("the taskto service does not pass TASKTO_COMPUTER_TERMINALS from the .env file, off by default")
+	}
+	if !strings.Contains(readRepoFile(t, "docs/install.md"), "TASKTO_COMPUTER_TERMINALS=true") {
+		t.Error("docs/install.md doesn't tell the operator how to turn terminals on computers on")
+	}
+}
+
 func TestServerHasTimeToShutDown(t *testing.T) {
 	compose := readRepoFile(t, "compose.yaml")
 	i, j := strings.Index(compose, "\n  taskto:\n"), strings.Index(compose, "\n  cli-worker:\n")

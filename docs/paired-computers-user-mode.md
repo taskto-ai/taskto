@@ -743,7 +743,7 @@ only).
    claims the file under the same lock (it stays pending while another command holds it),
    fetches the release itself, checks the signed manifest, requires the manifest's version to
    be the requested one, requires the consent to name the archive of an unsigned release, and
-   then stages, waits until no turn runs (at most 6 hours) and installs. The daily check runs
+   then stages, waits until no turn runs and no [terminal](terminal.md) is open (at most 6 hours) and installs. The daily check runs
    inside the node, so it uses the same steps. Without a running node (`--no-service` and
    stopped), `update` installs at once;
 7. install, which can be recovered at every step:
@@ -812,6 +812,12 @@ filled in. The script is the project's release asset and is never served by the 
 A person who doesn't pipe scripts into a shell downloads the archive, checks it and runs the
 same two commands.
 
+## Signing in to a CLI on the computer
+
+`taskto node login <claude|codex|grok> [--account <n>]`, run as the person, finishes a sign-in that
+fails from the web app ([paired-computers.md](paired-computers.md#signing-in-on-the-computer-itself)).
+It works beside the running service and stops no turn. On Windows it is refused for now.
+
 ## Doctor
 
 `taskto node doctor [--server <url>] [--json]` keeps its contract: it is read-only, prints one
@@ -831,6 +837,7 @@ from a file, and exits with an error when a check fails. In user mode it checks:
 | CLIs, Chrome, display | found and trusted | the same, no display | the same, no display |
 | keep-awake | `systemd-inhibit` usable | `caffeinate` present | available |
 | update | signed manifest reachable; `behind` or `current` | the same | the same |
+| terminal | whether [terminals](terminal.md) are on; `failed` when `node.json` can't be read | the same | `ok` when on, `not-checked` when off, `failed` when `node.json` can't be read |
 | server | `/healthz` through the egress rules | the same | the same |
 
 ## What is weaker than the protected install
@@ -898,7 +905,9 @@ where it is code:
 - a command of the server's own choosing. A turn carries no command line. The one route that takes a
   command is `POST /jobs`, for a [background job](#background-jobs-on-the-server): the server sends
   one only for a `start_job` call its owner allowed, or in a conversation set to allow everything.
-  The server enforces that. The computer runs what it is sent and does not check it;
+  The server enforces that. The computer runs what it is sent and does not check it. Where the person
+  turned it on at the computer, a [terminal's](paired-computers.md#a-terminal-on-the-computer) input is a second
+  such route: the server still names no program or path, but it carries what the person types;
 - a SOCKS proxy guarded by a password. The home connection stays `CONNECT` over the tunnel, off
   by default, refusing private addresses;
 - CDP on a loopback port. Chrome is driven only over its pipe;

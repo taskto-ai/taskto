@@ -89,12 +89,15 @@ var (
 	settingName  = matching("setting name", settingNameRe, 40)
 	settingValue = matching("setting value", settingValueRe, 32)
 
-	roles                = oneOf("admin", "member")
-	spaceRoles           = oneOf("editor", "viewer")
-	conversationRoles    = oneOf("viewer", "participant")
-	modes                = oneOf("own_else_shared", "own", "shared")
-	scanModes            = oneOf("off", "warn", "block")
-	clis                 = oneOf("claude", "codex", "grok")
+	roles             = oneOf("admin", "member")
+	spaceRoles        = oneOf("editor", "viewer")
+	conversationRoles = oneOf("viewer", "participant")
+	modes             = oneOf("own_else_shared", "own", "shared")
+	scanModes         = oneOf("off", "warn", "block")
+	clis              = oneOf("claude", "codex", "grok")
+	terminalKinds     = oneOf("shell", "sign_in")
+	terminalEndings   = oneOf("exited", "closed", "idle", "expired", "lost", "off", "lease", "no_grant", "removed", "signed_out", "turned_off",
+		"access_lost", "another_account", "server_stopped", "not_started", "unconfirmed", "failed")
 	personalCLIs         = oneOf("opencode", "antigravity")
 	integrationProviders = matching("integration provider", integrationProviderRe, 32)
 	integrationKinds     = oneOf("payments", "files", "messages")
@@ -106,6 +109,7 @@ var (
 	isoDate              = matching("date", isoDateRe, 10)
 	invoiceMonth         = matching("month", invoiceMonthRe, 7)
 	legalHoldKinds       = oneOf("space", "audit_range")
+	localTerminalEndings = oneOf("exited", "closed", "idle", "expired", "lost", "signed_out", "another_account", "server_stopped", "not_started")
 	instant              = matching("time", instantRe, 24)
 )
 
@@ -123,6 +127,12 @@ var schemas = map[string]map[string]kind{
 	NodeJobStopped:        {},
 	NodeFolderShared:      {"writable": boolean},
 	NodeFolderUnshared:    {},
+	NodeTerminalChanged:   {"on": boolean},
+	NodeTerminalOpened:    {"kind": terminalKinds, "cli": clis},
+	NodeTerminalEnded:     {"reason": terminalEndings, "minutes": number},
+
+	LocalTerminalOpened: {},
+	LocalTerminalEnded:  {"reason": localTerminalEndings, "minutes": number},
 
 	BrowserLocationChanged: {"on_computer": boolean},
 	BrowserRouteChanged:    {"routed": boolean},

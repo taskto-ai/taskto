@@ -259,11 +259,13 @@ test('a failed login shows why and can be tried again; Cancel ends one', async (
   await poll()
   expect(await screen.findByRole('link', { name: 'https://accounts.x.ai/device' })).toBeTruthy()
 
-  polled = login('grok', { state: 'failed', message: 'grok login: the device code was denied' })
+  polled = login('grok', { state: 'failed', reason: 'cli_refused', message: 'grok login: the device code was denied' })
   await poll()
   expect((await screen.findByRole('alert')).textContent).toBe(
-    'The sign-in failed. grok login: the device code was denied',
+    'The coding agent ended the sign-in without accepting it.',
   )
+  expect(screen.queryByText(/the device code was denied/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Check again Grok Build' })).toBeTruthy()
   const before = count(calls, 'GET', '/api/me/cli-accounts/grok/login')
   await poll()
   expect(count(calls, 'GET', '/api/me/cli-accounts/grok/login')).toBe(before)

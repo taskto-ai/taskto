@@ -11,9 +11,13 @@ import (
 	"syscall"
 )
 
+type nodeStateDir = *os.Root
+
 var errLegacyBeside = errors.New("an old settings file is beside node.json")
 
 func nodeSettingAvailable(string) bool { return true }
+
+func nodeShellAvailable(string) bool { return false }
 
 func LoadNodeBrowserSettings(state *os.Root) (NodeBrowserSettings, error) {
 	settings, err := LoadNodeSettings(state)
@@ -148,7 +152,11 @@ func SaveNodeSettings(state *os.Root, settings NodeSettings) error {
 	if err != nil {
 		return err
 	}
-	tmp := ".node.json." + rand.Text() + ".tmp"
+	return saveStateFile(state, nodeConfigFile, data)
+}
+
+func saveStateFile(state *os.Root, name string, data []byte) error {
+	tmp := "." + name + "." + rand.Text() + ".tmp"
 	file, err := state.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, homeConnectionMode)
 	if err != nil {
 		return err
@@ -161,7 +169,7 @@ func SaveNodeSettings(state *os.Root, settings NodeSettings) error {
 		err = closeErr
 	}
 	if err == nil {
-		err = state.Rename(tmp, nodeConfigFile)
+		err = state.Rename(tmp, name)
 	}
 	if err != nil {
 		_ = state.Remove(tmp)

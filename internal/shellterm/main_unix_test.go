@@ -44,14 +44,17 @@ func TestMain(m *testing.M) {
 		switch os.Args[1] {
 		case HelperArg:
 			os.Exit(RunHelper())
+		case "node":
+			if len(os.Args) == 3 {
+				os.Exit(actAsNode(os.Args[2]))
+			}
+			probe()
 		case "sleeper":
 			writePID(os.Args[2])
 			time.Sleep(5 * time.Minute)
 			os.Exit(0)
 		case "session", "detach":
 			os.Exit(leaveSession(os.Args[1] == "session", os.Args[2]))
-		case "node":
-			os.Exit(actAsNode(os.Args[2]))
 		}
 	}
 	os.Exit(m.Run())
@@ -104,7 +107,10 @@ func leaveSession(stay bool, path string) int {
 }
 
 func actAsNode(dir string) int {
-	e, err := New(testConfig(dir))
+	cfg := testConfig(dir)
+	cfg.Records = filepath.Join(dir, "records")
+	cfg.Scope = os.Getenv("TASKTO_TEST_SCOPE")
+	e, err := New(cfg)
 	if err != nil {
 		return 1
 	}
@@ -112,11 +118,11 @@ func actAsNode(dir string) int {
 	if err != nil {
 		return 1
 	}
-	t, err := e.Open(context.Background(), folder, testSize)
+	t, err := e.Open(context.Background(), folder, Command{}, testSize)
 	if err != nil {
 		return 1
 	}
-	_, _ = t.Input([]byte(run("sleeper", filepath.Join(dir, "child")) + " &\n" + run("detach", filepath.Join(dir, "detached")) + "\n"))
+	_, _ = t.Input([]byte("trap '' HUP\n" + run("sleeper", filepath.Join(dir, "child")) + " &\n" + run("detach", filepath.Join(dir, "detached")) + "\n"))
 	time.Sleep(5 * time.Minute)
 	return 0
 }
@@ -187,7 +193,7 @@ func openHome(t *testing.T, e *Engine) *Terminal {
 
 func openIn(t *testing.T, e *Engine, folder *Folder) *Terminal {
 	t.Helper()
-	term, err := e.Open(t.Context(), folder, testSize)
+	term, err := e.Open(t.Context(), folder, Command{}, testSize)
 	if err != nil {
 		t.Fatal(err)
 	}

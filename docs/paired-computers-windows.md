@@ -5,7 +5,7 @@
 > `doctor`, and the keeper `taskto-node.exe`; see
 > [paired-computers-user-mode.md](paired-computers-user-mode.md#windows-a-per-user-startup-entry)).
 > In user mode, Claude Code, Codex and Grok Build turns, sign-in, status and sign-out, shared folders and
-> the agent browser are wired; the real Codex and Grok Build programs have not been checked on Windows.
+> the agent browser are wired, and [the person's own terminal](terminal.md#windows-as-built); the real Codex and Grok Build programs have not been checked on Windows.
 > **The protected install runs no agent yet.** Its node connects, answers health and mounts the shared-folder routes, but it offers no
 > CLI, so no turn runs on it, and it does not serve the browser. `install` and `doctor` say so.
 > `taskto node folder` is refused there, so the only folders it can offer are those a user-mode install
