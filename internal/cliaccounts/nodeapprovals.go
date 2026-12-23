@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"taskto.ai/taskto/internal/agenttools"
@@ -19,7 +18,7 @@ import (
 )
 
 const (
-	approvalPrefix       = "na_"
+	approvalPrefix       = toolapproval.ComputerPrefix
 	approvalKeep         = toolapproval.Keep
 	maxQuestionsToReturn = 32
 )
@@ -52,7 +51,7 @@ func newApprovalID() (string, error) {
 	return approvalPrefix + hex.EncodeToString(b[:]), nil
 }
 
-func isApprovalID(id string) bool { return strings.HasPrefix(id, approvalPrefix) }
+func isApprovalID(id string) bool { return toolapproval.IsComputerID(id) }
 
 func (s *Service) refuseKeptOff(ctx context.Context, caller agenttools.Caller, args json.RawMessage) error {
 	if s.nodeSpaceGate == nil {

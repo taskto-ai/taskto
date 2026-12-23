@@ -18,9 +18,20 @@ export const restricted: Grant = {
   questions: false,
   turn_files: false,
   attach: false,
+  waiting: false,
 }
 
-const switches = ['change', 'questions', 'shared', 'files', 'turn_files', 'attach', 'skills', 'routines'] as const
+const switches = [
+  'change',
+  'questions',
+  'shared',
+  'files',
+  'turn_files',
+  'attach',
+  'skills',
+  'waiting',
+  'routines',
+] as const
 
 function withSwitch(value: Grant, key: (typeof switches)[number], on: boolean): Grant {
   const next = { ...value, [key]: on }

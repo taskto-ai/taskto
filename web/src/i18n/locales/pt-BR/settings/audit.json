@@ -385,6 +385,7 @@
         "files": "Ler documentos",
         "change": "Alterar conversas que iniciou",
         "shared": "Ler conversas compartilhadas comigo",
+        "waiting": "Ver pedidos de permissão pendentes",
         "routines": "Gerenciar rotinas",
         "questions": "Responder perguntas em conversas que iniciou",
         "turn_files": "Ler documentos em conversas que iniciou",

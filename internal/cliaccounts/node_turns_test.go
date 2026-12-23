@@ -743,7 +743,13 @@ func TestAnOfflineComputerAddsNoQuestionsAndNoError(t *testing.T) {
 	if qs, err := e.svc.Questions(context.Background(), e.owner.id, conv); err != nil || len(qs) != 0 {
 		t.Fatalf("questions = %+v, %v", qs, err)
 	}
+	if _, whole, err := e.svc.QuestionsRead(context.Background(), e.owner.id, conv); err != nil || whole {
+		t.Fatalf("an offline computer's turn is read as whole: %v, %v", whole, err)
+	}
 	e.link().set(n.id, n.remote())
+	if qs, whole, err := e.svc.QuestionsRead(context.Background(), e.owner.id, conv); err != nil || !whole || len(qs) != 1 {
+		t.Fatalf("back online: %+v, whole %v, %v", qs, whole, err)
+	}
 }
 
 func TestProvidersListsANodeOnlyCLIOnlyWithADirectory(t *testing.T) {

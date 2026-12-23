@@ -384,6 +384,7 @@
         "files": "Read documents",
         "change": "Change conversations it opened",
         "shared": "Read conversations shared with me",
+        "waiting": "See waiting permission prompts",
         "routines": "Manage routines",
         "questions": "Answer questions in conversations it opened",
         "turn_files": "Read documents in conversations it opened",

@@ -5,7 +5,7 @@ A person's own assistant, connected over MCP with a restricted grant
 granted and ask for routine decisions. It can't answer a question or a permission prompt, read the
 machine's load, or give the turns it starts any tools, files or skills. This note designs those abilities and says which will not exist.
 
-> **Status:** decided. Steps 1 (`list_skills` and `read_skill`), 3 (the turn capability and
+> **Status:** decided. Steps 1 (`list_skills` and `read_skill`), 2 (`list_waiting_prompts`), 3 (the turn capability and
 > questions), 4 (reading on turns), 5 (attachments), 7 (CLI conversations) and
 > 8 (CLI accounts) of the [build steps](#build-steps) are built; the others are not. [What was decided](#what-was-decided) lists the choices.
 
@@ -107,10 +107,10 @@ answers nothing.
 |---|---|
 | Class, inputs | `read`. `limit` (1 to 20, default 10). |
 | Grant | `waiting`. |
-| Access | The owner's own active conversations in the token's workspace, through the check behind `GET …/cli-permissions` (role owner). Shared conversations are never included. |
+| Access | The owner's own active conversations in the token's workspace, through the check behind `GET …/cli-permissions` (role owner). Shared conversations are never included, one the owner shares neither. |
 | Policy | Class `read`; nothing else applies. |
 | Audit, limits | No event of its own. 12 calls a minute. Read-only. |
-| Reply | For each: `conversation_id`, `kind` (`cli`, `tool` or `computer`), `class` when the server set one, `asked_at`, `expires_at`. |
+| Reply | For each: `kind` (`cli`, `tool`, `computer`, `request` or `question`), `asked_at`, `conversation_id` (`request_id` for a request), and `class` and `expires_at` when the server set them. A request or a question is listed only to the token that made or was asked it. `incomplete` says there may be more. |
 | Never | The prompt's id, tool, input or summary, or the conversation's title. The command may hold private text, and text written by an injected agent must not reach a second agent as if it were a request. |
 
 Tests: a prompt of another member, of another workspace and of a conversation shared with the owner
@@ -349,7 +349,7 @@ tables of [agent-policy.md](agent-policy.md), and ships its switch in both langu
 
 1. **The grant can grow, and skills** (built). Optional fields, their audit details, `list_skills` and `read_skill`. *Accepted when* a grant stored before the change
    still works with its bytes unchanged, a new switch is off for it, and the skills tests pass.
-2. **`list_waiting_prompts`**. *Accepted when* a waiting prompt of each kind is listed
+2. **`list_waiting_prompts`** (built). *Accepted when* a waiting prompt of each kind is listed
    with the closed fields only, and stays pending.
 3. **The turn capability and questions** (built). A migration adds the question to
    `assistant_starts`. *Accepted when* a real sidecar run asks, is answered once and goes on, and

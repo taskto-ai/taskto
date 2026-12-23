@@ -106,6 +106,7 @@ type Service struct {
 	skillCalls    *ratelimit.Limiter
 	answers       *ratelimit.Limiter
 	accountCalls  *ratelimit.Limiter
+	waitingCalls  *ratelimit.Limiter
 }
 
 func (s *Service) SetConversations(service *conversations.Service) { s.conversations.Store(service) }
@@ -169,7 +170,8 @@ func Definitions() []Definition {
 func New(o Options) *Service {
 	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode),
 		skillCalls: ratelimit.New(assistantSkillCalls, time.Minute, time.Now), answers: ratelimit.New(assistantAnswers, time.Minute, time.Now),
-		accountCalls: ratelimit.New(assistantAccountCalls, time.Minute, time.Now)}
+		accountCalls: ratelimit.New(assistantAccountCalls, time.Minute, time.Now),
+		waitingCalls: ratelimit.New(assistantWaitingCalls, time.Minute, time.Now)}
 	if o.Approvals != nil {
 		s.approvals = o.Approvals
 	}
@@ -604,6 +606,8 @@ func (s *Service) callContent(ctx context.Context, c Caller, name string, args j
 			t = s.listSharedConversations
 		case "read_shared_conversation":
 			t = s.readSharedConversation
+		case "list_waiting_prompts":
+			t = s.listWaitingPrompts
 		}
 	}
 	if t == nil {

@@ -1744,6 +1744,11 @@ test('a member consents to a restricted assistant with no automatic mode', async
   fireEvent.change(cli, { target: { value: 'ask' } })
   expect(accounts().checked).toBe(false)
   fireEvent.click(accounts())
+  const waiting = dialog.getByRole('switch', {
+    name: 'See which of my conversations wait for my permission',
+  }) as HTMLInputElement
+  expect(waiting.checked).toBe(false)
+  fireEvent.click(waiting)
   fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
   await waitFor(() =>
     expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([
@@ -1763,6 +1768,7 @@ test('a member consents to a restricted assistant with no automatic mode', async
           attach: false,
           cli: 'ask',
           cli_accounts: true,
+          waiting: true,
         },
       }),
     ]),
@@ -1858,6 +1864,7 @@ test('OAuth shows the server-checked destination and clears permissions when cha
           questions: false,
           turn_files: false,
           attach: false,
+          waiting: false,
         },
       },
     ]),

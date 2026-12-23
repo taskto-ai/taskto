@@ -65,6 +65,8 @@ func (a *Assistant) Allows(name string) bool {
 		return g.Files
 	case "list_skills", "read_skill":
 		return g.Skills
+	case "list_waiting_prompts":
+		return g.Waiting
 	case "list_routines", "propose_routine", "update_routine", "pause_routine":
 		return g.Routines
 	}
@@ -75,6 +77,7 @@ const (
 	assistantSkillCalls   = 60
 	assistantAnswers      = 30
 	assistantAccountCalls = 12
+	assistantWaitingCalls = 12
 )
 
 func (s *Service) limitAssistant(a *Assistant, name string) error {
@@ -85,6 +88,8 @@ func (s *Service) limitAssistant(a *Assistant, name string) error {
 		return assistantLimit(s.answers, a)
 	case "list_cli_accounts", "switch_cli_account":
 		return assistantLimit(s.accountCalls, a)
+	case "list_waiting_prompts":
+		return assistantLimit(s.waitingCalls, a)
 	}
 	return nil
 }
@@ -96,6 +101,23 @@ func assistantLimit(l *ratelimit.Limiter, a *Assistant) error {
 	}
 	seconds := max(1, int(math.Ceil(wait.Seconds())))
 	return &Refusal{Status: http.StatusTooManyRequests, Message: fmt.Sprintf("this assistant made too many calls just now: try again in %d s", seconds)}
+}
+
+func (s *Service) listWaitingPrompts(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	req := struct {
+		Limit int `json:"limit"`
+	}{Limit: conversations.DefaultWaitingPrompts}
+	if err := decode(args, &req); err != nil {
+		return nil, err
+	}
+	if req.Limit < 1 || req.Limit > conversations.MaxWaitingPrompts {
+		return nil, invalidf("limit must be from 1 to %d", conversations.MaxWaitingPrompts)
+	}
+	svc := s.conversations.Load()
+	if svc == nil {
+		return nil, errInvalid("conversations unavailable")
+	}
+	return svc.AssistantWaitingPrompts(ctx, c.Assistant.AssistantClient, req.Limit)
 }
 
 func (s *Service) assistantAction(name string) tool {

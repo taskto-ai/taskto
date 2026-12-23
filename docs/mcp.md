@@ -243,12 +243,36 @@ An assistant can list spaces. Files enables knowledge base search, listing, hist
 reads within your current space permissions. Skills enables `list_skills` and `read_skill` for
 the [skills](skills.md) your own agents can use now, up to 60 calls a minute per token; it adds
 no skill to the conversations the assistant starts, unless [Turn files](#reading-on-a-turn) is on too. Questions enables answering the
-[questions](#questions) of conversations the assistant opened. Routines enables listing, proposing,
+[questions](#questions) of conversations the assistant opened. Waiting enables
+[`list_waiting_prompts`](#waiting-prompts). Routines enables listing, proposing,
 editing and pausing your routines. Proposals and edits leave routines paused.
 Conversation reads cover only conversations you own. Shared reads separately allow
 `list_shared_conversations` and `read_shared_conversation` for conversations another
 person currently shares with you. These tools return titles or message text. They
 cannot search someone else's history or send messages in shared conversations.
+
+### Waiting prompts
+
+`list_waiting_prompts` tells an assistant with the `waiting` switch what waits, so it can tell you
+where to go. It answers nothing. It takes an optional `limit` (1 to 20, default 10) and returns
+`prompts`, oldest first, each with its `kind`, `asked_at` and these fields:
+
+| `kind` | What waits, and for whom | Also has |
+|---|---|---|
+| `cli` | a coding CLI's own permission prompt, for you | `conversation_id` |
+| `tool` | a taskto tool the workspace makes the agent ask about, for you | `conversation_id`, `class`, `expires_at` |
+| `computer` | a taskto tool called from a turn on your computer, for you | `conversation_id` |
+| `request` | what this assistant asked for in your inbox (a conversation, a coding CLI, another account, a routine), for you | `request_id`, `expires_at` |
+| `question` | a [question](#questions) of a conversation this assistant opened, for the assistant, only while its token has the Questions grant | `conversation_id` |
+
+It never says what a prompt, a request or a question asks: not its text, tool, account or permission
+id, nor the conversation's title. Requests and questions of another assistant are never listed.
+
+For permission prompts, only your own active conversations in the token's workspace are read, and only those nobody else can
+open: one you share with someone is left out, even while its prompt waits for you. `incomplete` is
+true when there may be more: the limit cut the list, a conversation couldn't be read, a computer that
+runs a turn is offline or doesn't answer, or you have more than the 100 most recently updated
+conversations the call reads. Up to 12 calls a minute per token.
 
 ### Starting and following a conversation
 
@@ -283,7 +307,8 @@ assistant doesn't offer it.
   conversations automatically, and nothing runs before you accept in the inbox. The request names
   the CLI. Accepting covers the messages the assistant sends to that conversation later.
 - **You answer its permission questions**, in the conversation. The CLI asks before it acts, though
-  it reads its own working directory unasked. The assistant can neither answer nor see a question,
+  it reads its own working directory unasked. The assistant can neither answer a question nor see what it
+  asks; with the [Waiting](#waiting-prompts) grant it learns only that one waits,
   and "allow everything" is refused (`409 assistant_asks_only`) until you take the conversation over
   by sending a message in it.
 - **It runs only on the server's CLI worker in container mode**, on an account signed in there:
