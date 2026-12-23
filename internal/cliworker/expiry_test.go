@@ -281,6 +281,22 @@ func TestFilesPutNeverMakesAnEmptyFolderInPlaceOfOneThatIsGone(t *testing.T) {
 	checkExpiryFixture(t, f.files, true)
 }
 
+func TestFilesPutWithOneRemovalAndNoFileTakesOnlyThatFolder(t *testing.T) {
+	f := newFiles(t)
+	r := serve(t, f.h)
+	a := acct(1)
+	a.CopyKey = strings.Repeat("a", 32)
+	if _, err := r.FilesPut(t.Context(), a, conv, cliworker.DefaultFileLimits(), nil, tarOf(t, map[string]string{"Team/a.md": "a", "Reports/plan.md": "plan"})); err != nil {
+		t.Fatal(err)
+	}
+	a.CopyAdopt = true
+	if _, err := r.FilesPut(t.Context(), a, conv, cliworker.DefaultFileLimits(), []string{"Reports"}, tarOf(t, nil)); err != nil {
+		t.Fatal(err)
+	}
+	checkExpiryFixture(t, filepath.Join(f.files, "Reports"), true)
+	checkExpiryFixture(t, filepath.Join(f.files, "Team", "a.md"), false)
+}
+
 func TestFilesPutStampsAFolderItCreatedAndKeepsItsOwnMarker(t *testing.T) {
 	f := newFiles(t)
 	r := serve(t, f.h)

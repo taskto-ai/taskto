@@ -32,6 +32,7 @@ describe('what a CLI turn did with the working folder of files', () => {
   it('drops what is not a summary, an outcome, a code or a space', () => {
     expect(keptFiles(null)).toBeUndefined()
     expect(keptFiles([])).toBeUndefined()
+    expect(keptFiles({ unavailable: 'unsaved' })).toEqual({ unavailable: 'unsaved' })
     expect(keptFiles({ unavailable: 'because I said so' })).toBeUndefined()
     expect(
       keptFiles({

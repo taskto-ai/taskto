@@ -203,7 +203,7 @@ export type CliFiles = {
 
 const FILE_OUTCOMES = new Set(['saved', 'deleted', 'moved', 'copied', 'kept', 'restored', 'refused'])
 
-const FILE_UNAVAILABLE = new Set(['shared', 'disabled', 'computer', 'failed', 'collect_failed'])
+const FILE_UNAVAILABLE = new Set(['shared', 'disabled', 'computer', 'failed', 'collect_failed', 'unsaved'])
 
 const CODE_PATTERN = /^[a-z0-9_]{1,64}$/
 

@@ -11440,12 +11440,14 @@ summaries (one for each pass of the turn, so a switch of account can add more). 
 
 - `unavailable`: no folder was made, and why: `shared` (someone else can read the conversation),
   `disabled`, `computer` (the conversation runs on a paired computer that is offline, no longer paired or too old to hold the folder), `failed` (the folder could not be
-  made) or `collect_failed` (the changes of an earlier turn could not be saved yet and are tried again
-  before the next one).
+  made), `collect_failed` (the changes of an earlier turn could not be saved yet and are tried again
+  before the next one) or `unsaved` (the changes of an earlier turn could not be saved and their folder was
+  removed; this turn may have a folder).
 - `changes`: what was done with each file the agent changed, at most 200: `outcome` is `saved`,
   `deleted`, `moved` (with `to`), `copied` (the person changed the file meanwhile, so the agent's is
   saved beside it, `to` being its name), `kept`, `restored` or `refused`, with a `code` for `refused`:
-  `space_read_only`, `outside_space`, `agent_private`, `save_failed` or one of the knowledge base's own.
+  `space_read_only`, `outside_space`, `agent_private`, `save_failed`, `not_saved` (given up, and the folder
+  removed) or one of the knowledge base's own.
 - `skipped`: files the worker did not collect (`reason` as in
   [cli-workers.md](cli-workers.md#the-working-folders-ops)); `left_out`: files not copied into the
   folder over a limit.

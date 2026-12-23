@@ -52,6 +52,9 @@ func (s *Service) Prepare(ctx context.Context, t Turn) Prepared {
 		p.Summary.Unavailable = unavailableBecause(t, err)
 		return Prepared{Summary: p.Summary}
 	}
+	if p.Available {
+		p.Summary = joined(s.tell(t.Conversation), p.Summary)
+	}
 	return p
 }
 
@@ -84,17 +87,21 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{}, err
 	}
 	if reason != "" {
-		if err := s.releaseLocked(ctx, t, rows, true); err != nil && !errors.Is(err, errOwnerDisabled) {
-			return Prepared{}, err
+		saved, err := s.saveAndRelease(ctx, t, rows, release{force: reason == ReasonShared, within: s.releaseTimeout()})
+		if errors.Is(err, errOwnerDisabled) {
+			return Prepared{Summary: cliworker.FilesSummary{Unavailable: reason}}, nil
 		}
-		return Prepared{Summary: cliworker.FilesSummary{Unavailable: reason}}, nil
+		if saved.Unavailable != "" || slices.ContainsFunc(saved.Changes, notSaved) {
+			reason = ReasonUnsaved
+		}
+		return Prepared{Summary: cliworker.FilesSummary{Unavailable: reason}}, err
 	}
 	spaces, err := s.o.Spaces.Readable(ctx, t.User, t.Workspace)
 	if err != nil {
 		return Prepared{}, err
 	}
 	if spaces, err = s.permitted(ctx, t.Workspace, spaces); err != nil {
-		if rerr := s.releaseLocked(ctx, t, rows, false); rerr != nil {
+		if rerr := s.releaseLocked(ctx, t, rows); rerr != nil {
 			slog.WarnContext(ctx, "cli files: the working folder could not be removed while the agent policy is unreadable", "conversation", t.Conversation, "err", rerr)
 		}
 		return Prepared{}, err
@@ -103,9 +110,9 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{}, err
 	}
 	var summary cliworker.FilesSummary
-	var stray []string
+	var done finished
 	if len(rows) > 0 {
-		if summary, err = s.finishLocked(ctx, t, rows, &stray); err != nil {
+		if summary, err = s.finishLocked(ctx, t, rows, &done); err != nil {
 			return Prepared{Summary: summary}, err
 		}
 		if summary.Unavailable != "" {
@@ -115,10 +122,13 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 			return Prepared{Summary: summary}, err
 		}
 		if len(rows) > 0 && rows[0].node != t.Node {
-			if err := s.releaseLocked(ctx, t, rows, false); err != nil {
+			if err := s.releaseLocked(ctx, t, rows); err != nil {
 				return Prepared{Summary: summary}, fmt.Errorf("moving the working folder to another place: %w", err)
 			}
 			rows = nil
+			if len(done.unsaved) > 0 {
+				summary = givenUp(summary)
+			}
 		}
 	}
 	if len(rows) == 0 {
@@ -129,7 +139,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		return Prepared{Summary: summary}, err
 	}
 	uploader := s.uploaderOf(worker, t)
-	pl, err := s.plan(ctx, t, rows, spaces, uploader != nil)
+	pl, err := s.plan(ctx, t, rows, spaces, done.unsaved, uploader != nil)
 	if errors.Is(err, errPurging) {
 		if spaces, err = s.o.Spaces.Readable(ctx, t.User, t.Workspace); err != nil {
 			return Prepared{Summary: summary}, err
@@ -140,12 +150,12 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 		if spaces, err = s.staying(ctx, spaces); err != nil {
 			return Prepared{Summary: summary}, err
 		}
-		pl, err = s.plan(ctx, t, rows, spaces, uploader != nil)
+		pl, err = s.plan(ctx, t, rows, spaces, done.unsaved, uploader != nil)
 	}
 	if err != nil {
 		return Prepared{Summary: summary}, err
 	}
-	remove := s.withStray(pl.remove, stray)
+	remove := s.withStray(pl.remove, done.stray)
 	acct.CopyKey, acct.CopyAdopt = pl.copyKey, len(rows) > 0
 	lim := s.limits()
 	pr, pw := io.Pipe()
@@ -192,9 +202,7 @@ func (s *Service) prepare(ctx context.Context, t Turn) (Prepared, error) {
 
 func (s *Service) prepareAgain(ctx context.Context, t Turn, saved cliworker.FilesSummary) (Prepared, error) {
 	p, err := s.prepare(ctx, t)
-	p.Summary.Changes = append(saved.Changes, p.Summary.Changes...)
-	p.Summary.Skipped = append(saved.Skipped, p.Summary.Skipped...)
-	p.Summary.More += saved.More
+	p.Summary = joined(saved, p.Summary)
 	return p, err
 }
 
@@ -222,22 +230,42 @@ func (s *Service) trim(ctx context.Context, t Turn) {
 		slog.WarnContext(ctx, "cli files: the person's working folders could not be counted", "user", t.User, "err", err)
 		return
 	}
-	for len(others) >= s.o.MaxFolders {
-		id := others[0]
-		others = others[1:]
-		m := s.mutex(id)
-		if !m.TryLock() {
+	over := len(others) - s.o.MaxFolders + 1
+	trying, cancel := context.WithTimeout(ctx, s.releaseTimeout())
+	defer cancel()
+	var unsaved []int64
+	for _, id := range others {
+		if over <= 0 {
+			return
+		}
+		if trying.Err() != nil {
+			break
+		}
+		if errors.Is(s.trimOne(trying, id, false), errUnsaved) {
+			unsaved = append(unsaved, id)
 			continue
 		}
-		err := s.releaseConversation(ctx, id, true)
-		m.Unlock()
-		if err != nil {
-			slog.WarnContext(ctx, "cli files: the oldest working folder could not be removed", "conversation", id, "err", err)
-		}
+		over--
+	}
+	for _, id := range unsaved[:min(max(over, 0), len(unsaved))] {
+		_ = s.trimOne(ctx, id, true)
 	}
 }
 
-func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []access.Space, uploads bool) (folderPlan, error) {
+func (s *Service) trimOne(ctx context.Context, conversation int64, force bool) error {
+	m := s.mutex(conversation)
+	if !m.TryLock() {
+		return nil
+	}
+	defer m.Unlock()
+	err := s.saveAndReleaseConversation(ctx, conversation, release{force: force, within: s.releaseTimeout()})
+	if err != nil {
+		slog.WarnContext(ctx, "cli files: the oldest working folder could not be removed", "conversation", conversation, "err", err)
+	}
+	return err
+}
+
+func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []access.Space, left unsaved, uploads bool) (folderPlan, error) {
 	byID := map[int64]access.Space{}
 	for _, sp := range spaces {
 		byID[sp.ID] = sp
@@ -285,8 +313,9 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 			return folderPlan{}, err
 		}
 		folder := ""
+		var keep map[string]bool
 		if p.row != nil {
-			folder = p.row.folder
+			folder, keep = p.row.folder, left[sp.ID]
 		} else {
 			if folder = replaced[sp.ID]; folder == "" {
 				folder = folderFor(sp, taken)
@@ -321,13 +350,13 @@ func (s *Service) plan(ctx context.Context, t Turn, rows []*copyRow, spaces []ac
 				bytes += e.Size
 			}
 			p.want[e.Path] = e
-			if m, ok := p.manifest[e.Path]; !ok || m.version != e.Version {
+			if m, ok := p.manifest[e.Path]; !keep[e.Path] && (!ok || m.version != e.Version) {
 				p.puts = append(p.puts, e.Path)
 			}
 		}
 		var removed []string
 		for rel := range p.manifest {
-			if _, ok := p.want[rel]; !ok {
+			if _, ok := p.want[rel]; !ok && !keep[rel] {
 				p.removes = append(p.removes, rel)
 				removed = append(removed, joinPath(folder, rel))
 			}
