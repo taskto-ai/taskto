@@ -77,6 +77,7 @@ func startCLIWorkers(ctx context.Context, cfg config.Config, sqlDB *sql.DB, key 
 		Path:             os.Getenv("PATH"),
 		AdoptLegacy:      true,
 		OneServer:        true,
+		LoginState:       filepath.Dir(root),
 		UnsafePrivileged: cfg.UnsafePrivilegedAgents,
 	})
 	if err != nil {

@@ -557,7 +557,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_opencode_import_unconfirmed` | 502 | OpenCode's answer to the key's import could not be confirmed. The key was not sent again: check the account, or disconnect it and import again. |
 | `cli_account_forgotten` | 410 | The CLI worker removed this account's files (a purge) and refuses it; after a restore of the server's data it says so until the server has told the worker who is here again, a moment after it starts. |
 | `cli_no_login` | 404 | No sign-in is in progress for this account. |
-| `cli_login_in_progress` | 409 | A sign-in of this account is already running on the computer, started with `taskto node login` or from the web app; nothing was started. |
+| `cli_login_in_progress` | 409 | A sign-in of this account is already running on the computer, started with `taskto node login`, `taskto cli-login` or from the web app; nothing was started. |
 | `cli_login_code_invalid` | 400 | A sign-in's code must be 1 to `max` printable characters. |
 | `cli_login_no_code` | 409 | This sign-in doesn't take a code. |
 | `cli_label_invalid` | 400 | A CLI account's name may have up to `max` characters, on one line. |
@@ -10301,6 +10301,12 @@ that computer. Otherwise nothing is written and the reply is the account, `disco
 body is read only for an account that isn't saved. An account that is saved is always checked
 where it runs. The errors are those of starting a login there: `cli_node_offline`,
 `cli_not_on_computer`, `404` for a computer that isn't the caller's.
+
+With `-cli-workers local` a check of an account that isn't connected yet works on the server too,
+with `{"node_id": null}`. It saves the account, `connected`, only when the CLI there says it is
+signed in. This is how a first sign-in finished with `taskto cli-login` is picked up
+([cli-workers.md](cli-workers.md#signing-in-from-the-command-line-in-local-mode)). In the other modes
+such a check saves nothing.
 
 ### OpenCode accounts
 

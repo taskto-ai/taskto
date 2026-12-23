@@ -108,7 +108,7 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) > 1 && (os.Args[1] == "password-reset" || os.Args[1] == "grant-admin" || os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "restore-removals-log" || os.Args[1] == "conversations" || os.Args[1] == "records" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup" || os.Args[1] == "oauth-broker") {
+	if len(os.Args) > 1 && (os.Args[1] == "password-reset" || os.Args[1] == "grant-admin" || os.Args[1] == "cli-login" || os.Args[1] == "node" || os.Args[1] == "backup" || os.Args[1] == "backup-schedule" || os.Args[1] == "restore" || os.Args[1] == "restore-removals-log" || os.Args[1] == "conversations" || os.Args[1] == "records" || os.Args[1] == "agent-compact" || os.Args[1] == "internal-gate-bootstrap" || os.Args[1] == "internal-node-installer" || os.Args[1] == "internal-node-setup" || os.Args[1] == "oauth-broker") {
 		os.Exit(subcommand(os.Args[1], os.Args[2:]))
 	}
 
@@ -161,7 +161,7 @@ func windowsCommand(args []string) int {
 
 func subcommand(name string, args []string) int {
 	ctx := context.Background()
-	if name != "node" && name != "internal-gate-bootstrap" && name != "internal-node-installer" && name != "internal-node-setup" {
+	if name != "node" && name != "cli-login" && name != "internal-gate-bootstrap" && name != "internal-node-installer" && name != "internal-node-setup" {
 		var stop context.CancelFunc
 		ctx, stop = signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -172,6 +172,8 @@ func subcommand(name string, args []string) int {
 		err = runPasswordReset(ctx, args, os.Getenv, os.Stdout, os.Stderr)
 	case "grant-admin":
 		err = runGrantAdmin(ctx, args, os.Getenv, os.Stdout, os.Stderr)
+	case "cli-login":
+		err = runCLILogin(ctx, args, os.Getenv, os.Stdout, os.Stderr)
 	case "node":
 		err = runNodeGate(args)
 	case "backup":

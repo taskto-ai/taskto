@@ -18,7 +18,7 @@ import { type Installed, nodeCommand } from '../nodeCommand'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
-import { type Place, placeNodeId } from './CliPlace'
+import { type Place, placeNodeId, SERVER_PLACE } from './CliPlace'
 import { Alert, CopyField, FormActions, type useAction } from './parts'
 import './CliSignInFailed.css'
 
@@ -38,9 +38,13 @@ function whyKey(login: CliLogin): Key {
   return login.state === 'expired' ? 'settings.cliAccounts.expired' : 'settings.cliAccounts.failed'
 }
 
-export function signInCommand(account: string, node: Installed): string | null {
+function signInArgs(account: string) {
   const [cli, number] = account.split('-')
-  return nodeCommand(node, `login ${cli}${number ? ` --account ${number}` : ''}`)
+  return `${cli}${number ? ` --account ${number}` : ''}`
+}
+
+export function signInCommand(account: string, node: Installed): string | null {
+  return nodeCommand(node, `login ${signInArgs(account)}`)
 }
 
 function OnTheComputer({ account, place }: { account: string; place: Place & { kind: 'computer' } }) {
@@ -60,6 +64,21 @@ function OnTheComputer({ account, place }: { account: string; place: Place & { k
       {node.behind && (
         <p className="settings-muted">{t('settings.cliAccounts.onComputer.update', { name: place.name })}</p>
       )}
+    </>
+  )
+}
+
+function OnTheServer({ account }: { account: string }) {
+  const t = useT()
+  return (
+    <>
+      <p className="settings-text">{t('settings.cliAccounts.onServer.help')}</p>
+      <CopyField
+        value={`taskto cli-login ${signInArgs(account)}`}
+        label={t('settings.cliAccounts.onComputer.command')}
+        name={t('settings.cliAccounts.onComputer.theCommand')}
+      />
+      <p className="settings-muted">{t('settings.cliAccounts.onServer.data')}</p>
     </>
   )
 }
@@ -120,6 +139,9 @@ export function CliSignInFailed({
   const [checking, setChecking] = useState(false)
   const [stillOut, setStillOut] = useState(false)
   const computer = place?.kind === 'computer' ? place : null
+  const own = useLoad(() => api<CliAccounts>(CLI_ACCOUNTS), [])
+  const onServer = (!place || place.kind === 'server') && own.data?.mode === 'local'
+  const target = computer ?? (onServer ? SERVER_PLACE : null)
   const check = async (on: Place) => {
     const mine = sameLogin()
     setStillOut(false)
@@ -142,9 +164,12 @@ export function CliSignInFailed({
     <div className="settings-panel-body">
       <Notice tone="danger">{t(whyKey(login))}</Notice>
       {computer && <OnTheComputer account={account} place={computer} />}
-      {computer && stillOut && (
+      {onServer && <OnTheServer account={account} />}
+      {target && stillOut && (
         <Notice tone="warning">
-          {t('settings.cliAccounts.onComputer.stillOut', { name, computer: computer.name })}
+          {computer
+            ? t('settings.cliAccounts.onComputer.stillOut', { name, computer: computer.name })
+            : t('settings.cliAccounts.onServer.stillOut', { name })}
         </Notice>
       )}
       <Alert error={action.error} />
@@ -152,13 +177,13 @@ export function CliSignInFailed({
         <Button loading={action.busy && !checking} disabled={checking} onClick={onRetry}>
           {t('app.tryAgain')}
         </Button>
-        {computer && (
+        {target && (
           <Button
             variant="ghost"
             loading={checking}
             disabled={action.busy && !checking}
             aria-label={t('common.labelFor', { label: t('settings.cliAccounts.place.refresh'), name })}
-            onClick={() => check(computer)}
+            onClick={() => check(target)}
           >
             {t('settings.cliAccounts.place.refresh')}
           </Button>

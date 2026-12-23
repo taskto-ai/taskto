@@ -466,18 +466,22 @@ func (s *Service) handleNodeCheck(w http.ResponseWriter, r *http.Request, user i
 	if !s.admit(w, r, a, t.node) {
 		return
 	}
-	if placed || t.node == 0 {
+	if placed || (t.node == 0 && s.mode != Local) {
 		s.handleCheck(w, r, user, a, t)
 		return
 	}
-	s.checkFirstOnNode(w, r, user, a, t)
+	s.checkFirst(w, r, user, a, t)
 }
 
-func (s *Service) checkFirstOnNode(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget) {
+func (s *Service) checkFirst(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget) {
 	before := s.pinOf(watchKey{user, a})
 	st, err := t.api.Status(r.Context(), user, a.cli, a.slot)
 	if err != nil {
 		workerError(w, r, a, err)
+		return
+	}
+	if !st.LoggedIn && t.node == 0 {
+		s.writeAccount(w, r, user, a)
 		return
 	}
 	if !st.LoggedIn {
@@ -489,7 +493,7 @@ func (s *Service) checkFirstOnNode(w http.ResponseWriter, r *http.Request, user 
 		writeJSON(w, http.StatusOK, acct)
 		return
 	}
-	if err := s.saveFirstOnNode(r.Context(), user, a, before, t.node, st.Method); err != nil {
+	if err := s.saveFirst(r.Context(), user, a, before, t.node, st.Method); err != nil {
 		serverError(w, r, err)
 		return
 	}
@@ -500,12 +504,15 @@ func unsavedAccount(a ref) Account {
 	return Account{ID: a.handle(), CLI: a.cli, Slot: a.number(), Name: a.cli.Name(), State: Disconnected, Limits: []cliworker.Limit{}}
 }
 
-func (s *Service) saveFirstOnNode(ctx context.Context, user int64, a ref, before loginPin, node int64, method string) error {
+func (s *Service) saveFirst(ctx context.Context, user int64, a ref, before loginPin, node int64, method string) error {
 	key := watchKey{user, a}
 	unlock := s.lockAccount(key)
 	defer unlock()
 	if s.pinOf(key) != before {
 		return nil
+	}
+	if node == 0 {
+		return s.setConnected(ctx, user, a, method)
 	}
 	n, err := s.insertOnNode(ctx, user, a, node, method)
 	if err != nil || n == 0 {

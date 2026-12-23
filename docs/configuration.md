@@ -147,6 +147,12 @@ someone who can read the server's log can set it up. The owner invites the rest.
 over HTTPS: the session cookie is `Secure`. See [install.md](install.md) and
 [api.md](api.md).
 
+## Signing in to a coding agent from the command line
+
+`taskto cli-login <claude|codex|grok> [-account n] [-config file] [-data-dir dir]` finishes a coding
+agent's sign-in on a server with `-cli-workers local`, beside the running server
+([cli-workers.md](cli-workers.md#signing-in-from-the-command-line-in-local-mode)).
+
 ## Backups and maintenance commands
 
 `taskto backup [-config file] [-data-dir dir] [-uncompressed] FILE|-` writes a consistent
