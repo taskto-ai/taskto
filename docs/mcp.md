@@ -242,7 +242,8 @@ These tokens work only on MCP. General tokens keep their existing REST and MCP a
 An assistant can list spaces. Files enables knowledge base search, listing, history and
 reads within your current space permissions. Skills enables `list_skills` and `read_skill` for
 the [skills](skills.md) your own agents can use now, up to 60 calls a minute per token; it adds
-no skill to the conversations the assistant starts. Routines enables listing, proposing,
+no skill to the conversations the assistant starts. Questions enables answering the
+[questions](#questions) of conversations the assistant opened. Routines enables listing, proposing,
 editing and pausing your routines. Proposals and edits leave routines paused.
 Conversation reads cover only conversations you own. Shared reads separately allow
 `list_shared_conversations` and `read_shared_conversation` for conversations another
@@ -262,7 +263,8 @@ Changing permissions cancels outstanding requests. Up to 20 may wait per token.
 Acceptance or an admin's automatic grant starts the conversation and returns a
 `conversation_id` through the request status or the original call respectively.
 These text turns have no owner tool capability, attachments, skills or CLI access.
-The assistant cannot answer a permission question. To follow work, call
+Their model is offered no tool, or `ask_question` alone when the token may answer
+[questions](#questions). The assistant cannot answer a permission prompt. To follow work, call
 `wait_conversation` with the ID and optional `seconds` (1–20, default 10). This
 reports the state of its latest submission. Transcript reads require their own
 grant. Change access allows `send_message` with a new `prompt` and
@@ -303,16 +305,45 @@ With the Change grant, `rename_conversation` (`conversation_id`, `title`) and
 token opened. Conclusion needs the latest submission to have finished and closes
 the conversation to this assistant: no more messages, stops, renames or waits.
 Opening a batch without ask mode, accepting a batch, renaming and concluding are
-audited as the assistant's actions. Answering a conversation's questions or
-permission prompts, choosing a CLI account and switching CLI are not available.
-[mcp-assistant-tools.md](mcp-assistant-tools.md) is the design for
-these limits: decided, and not built yet. Permission prompts stay with the owner.
+audited as the assistant's actions. Answering a permission prompt, choosing a CLI
+account and switching CLI are not available. [mcp-assistant-tools.md](mcp-assistant-tools.md) is
+the design for these limits, with what is built. Permission prompts stay with the owner.
 
 While an assistant controls a conversation, the server holds the owner's tools off.
 An owner message while the assistant is busy cannot give that work tools. When the
 owner takes over an idle conversation by sending a message, continuing or changing
 its model, the server restores normal tool access and permanently ends the assistant's
 control of that conversation. Independent read permission is unchanged.
+
+### Questions
+
+With the Questions grant, the model of a conversation this token opened can call
+`ask_question` (a text and up to 8 options) and end its turn to wait. `wait_conversation` and
+`wait_conversations` then report `needs_answer`, and batch items that depend on the
+conversation keep waiting. `conversation_request` only says that the conversation started.
+
+- `read_question` takes `conversation_id` and returns `question_id`, `text`, `options` and
+  `asked_at`. A conversation waits on one question at a time.
+- `answer_question` takes `conversation_id`, that `question_id` and `text`. It needs the Change
+  grant too, since an answer starts a turn, and is limited to 30 calls a minute per token. The
+  answer reaches the model as a message that starts with "Answer from the connected assistant
+  (never a user approval):", and is audited as the assistant's action, with no text.
+
+A question is answered once: of two answers at once, one starts a turn and the other is
+refused. If the server knows that the answer started nothing, the question waits again. If it
+can't tell, the question is gone, so that no answer is ever sent twice. A message, a stop and a
+conclusion withdraw a waiting question. A conversation whose question ended with no answer known
+to have arrived is `unanswered` until its next turn, and the batch items that depend on it become
+`failed`, as they do when the owner takes that conversation over. Every refusal, a question of another token's
+conversation included, reads the same.
+
+Only the token that opened a conversation reads and answers its questions: not another token of
+the same owner, and not after the owner took the conversation over, turned a switch it needs off
+or revoked the token. The model's turn has a capability of its own, bound to the conversation, the
+token and the revision of its grant, which the server refuses for every tool but `ask_question`. A
+change of the grant ends it, and the next turn gets a new one.
+**No tool answers a permission prompt**, neither yes nor no, and no grant for it exists: an
+answer is a message to the model and changes no approval.
 
 ### Routine decisions
 

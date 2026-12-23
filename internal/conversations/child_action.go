@@ -2,7 +2,6 @@ package conversations
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -134,12 +133,12 @@ func (s *Service) handleChildQuestion(op string) http.HandlerFunc {
 }
 
 func (s *Service) AskParent(ctx context.Context, p Principal, q ChildQuestion) error {
-	if s.childAccess == nil || strings.TrimSpace(q.Text) == "" || len(q.Options) > 8 {
+	if s.childAccess == nil {
 		return ErrChildRequest
 	}
-	body, err := json.Marshal(q)
-	if err != nil || len(body) > 4096 {
-		return ErrChildRequest
+	body, err := questionBody(q)
+	if err != nil {
+		return err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -158,7 +157,7 @@ func (s *Service) AskParent(ctx context.Context, p Principal, q ChildQuestion) e
 	if err != nil || r.child != p {
 		return ErrInactive
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE conversation_children SET question=? WHERE id=?", string(body), id); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE conversation_children SET question=? WHERE id=?", body, id); err != nil {
 		return err
 	}
 	return tx.Commit()

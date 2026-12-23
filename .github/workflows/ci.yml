@@ -658,7 +658,8 @@ jobs:
           mkdir /tmp/node-user-service
           go build -o /tmp/node-user-service/taskto ./cmd/taskto
           go test -c -o /tmp/node-user-service/nodes.test ./internal/nodes
-          chmod 755 /tmp/node-user-service /tmp/node-user-service/taskto /tmp/node-user-service/nodes.test
+          go test -c -o /tmp/node-user-service/shellterm.test ./internal/shellterm
+          chmod 755 /tmp/node-user-service /tmp/node-user-service/taskto /tmp/node-user-service/nodes.test /tmp/node-user-service/shellterm.test
       - name: Make an account with no sudo and a user manager
         run: |
           sudo useradd --create-home --shell /bin/bash nodeit
@@ -679,6 +680,21 @@ jobs:
           sudo -H -u nodeit env "XDG_RUNTIME_DIR=/run/user/$uid" TASKTO_USER_SERVICE_IT=nodeit TASKTO_NODE_BINARY=/tmp/node-user-service/taskto \
             /tmp/node-user-service/nodes.test -test.v -test.timeout 10m -test.run '^TestARealUserService' 2>&1 | tee /tmp/node-user-service/out
           grep -q -- "--- PASS: TestARealUserServicePairsConnectsAndComesBackAfterItIsKilled" /tmp/node-user-service/out && ! grep -q -- "--- SKIP" /tmp/node-user-service/out
+      # The shell engine's test of a real scope skips where there is no user manager; here it may not.
+      - name: A terminal's scope ends what left its session
+        run: |
+          uid=$(id -u nodeit)
+          cd /tmp/node-user-service
+          set -o pipefail
+          sudo -H -u nodeit env "XDG_RUNTIME_DIR=/run/user/$uid" TASKTO_SHELLTERM_SCOPE_IT=1 \
+            /tmp/node-user-service/shellterm.test -test.v -test.timeout 2m -test.run '^TestARealScope' 2>&1 | tee /tmp/node-user-service/scope-out
+          grep -q -- "--- PASS: TestARealScopeEndsADetachedProgramEvenWhenTheHelperWasKilled" /tmp/node-user-service/scope-out
+      - name: A terminal's helper refuses to run as root
+        run: |
+          cd /tmp/node-user-service
+          set -o pipefail
+          sudo /tmp/node-user-service/shellterm.test -test.v -test.timeout 1m -test.run '^TestTheHelperRefusesToRunAsRoot$' 2>&1 | tee /tmp/node-user-service/root-out
+          grep -q -- "--- PASS: TestTheHelperRefusesToRunAsRoot" /tmp/node-user-service/root-out
       - name: Remove the account
         if: ${{ always() }}
         run: |

@@ -115,6 +115,36 @@ linters:
         linters: [gosec]
         text: 'G115'
         source: 'windows\.OpenProcess\(windows\.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32\(pid\)\)'
+      # The terminal engine starts its own helper by the program's absolute path with one fixed
+      # argument, or the same through systemd-run in a scope named after an id it made, and asks
+      # getent for the account of its own user id. The files of a scope are below the cgroup mount,
+      # in a directory whose name was checked against the terminal's own scope. The name of a
+      # terminal's device on macOS has no wrapper: the buffer is passed by address
+      # (internal/shellterm, internal/ptyio).
+      - path: '^internal/shellterm/start_unix\.go$'
+        linters: [gosec]
+        text: 'G204|G702'
+        source: 'cmd := exec\.CommandContext\(context\.Background\(\), e\.cfg\.(Exe, HelperArg\)|Scope, "--user", "--scope",)'
+      - path: '^internal/shellterm/account_linux\.go$'
+        linters: [gosec]
+        text: 'G204'
+        source: 'cmd := exec\.CommandContext\(ctx, "/usr/bin/getent", "passwd", strconv\.Itoa\(uid\)\)'
+      - path: '^internal/shellterm/scope_linux\.go$'
+        linters: [gosec]
+        text: 'G304'
+        source: 'os\.OpenFile\(filepath\.Join\(dir, "cgroup\.kill"\), os\.O_WRONLY, 0\)'
+      - path: '^internal/shellterm/main_unix_test\.go$'
+        linters: [gosec]
+        text: 'G702'
+        source: 'cmd := exec\.Command\(testProgram\(\), "sleeper", path\)'
+      - path: '^internal/shellterm/ending_linux_test\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'unix\.Prctl\(unix\.PR_GET_PDEATHSIG, uintptr\(unsafe\.Pointer\(&sig\)\), 0, 0, 0\)'
+      - path: '^internal/ptyio/pair_darwin\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'unix\.TIOCPTYGNAME, uintptr\(unsafe\.Pointer\(&name\[0\]\)\)'
       # The keeper starts the node as taskto.exe beside itself, found by os.Executable and held
       # open by winsec.WithProgram, with fixed arguments, and writes its log in the node's own
       # private state directory. The installer copies the program it runs from.

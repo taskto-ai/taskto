@@ -1,6 +1,7 @@
 # A terminal on a paired computer and in local mode
 
-> **Status: decided. Step 1 of the [plan](#build-steps) is built, the terminal is not.** The owner's choices are at the end
+> **Status: decided. Steps 1 (sign-in help) and 2 (the shell engine, `internal/shellterm`, which no
+> program uses yet) of the [plan](#build-steps) are built. There is no terminal to open yet.** The owner's choices are at the end
 > ([Decided by the owner](#decided-by-the-owner)). What exists today is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
@@ -244,10 +245,21 @@ starts a request on the tunnel.
 | The node stops or restarts | its shells end; the start sweep removes what is left |
 
 **Ending means everything it started**, by the means of [background
-jobs](paired-computers-user-mode.md#background-jobs-on-the-node): the process group, the descendants,
-and the control group where Linux has a user service manager; a kill-on-close job on Windows. On
-macOS, and on Linux without that manager, a program that detached itself on purpose can survive. The
-container's `kill(-1)` can't be used: it would end everything the person is running.
+jobs](paired-computers-user-mode.md#background-jobs-on-the-node), and a little more. A helper process
+stays the shell's parent. It sends a hangup, waits up to a second, then kills the shell's session and
+every descendant. On Linux the helper also adopts programs that left their session and lost their
+parent, and the control group is killed too where there is a user service manager; without one the
+terminal still opens. On Windows it will be a kill-on-close job. If the node dies, the helper sees its
+socket close and does the same. The container's `kill(-1)` can't be used: it would end everything the
+person is running.
+
+What can survive:
+
+| System | Survives |
+|---|---|
+| Linux | a program started through another service: `systemd-run --user`, cron, Docker |
+| Linux without a user service manager | also a program that detached itself, if the helper is killed before the terminal ends |
+| macOS | a program that left its session and whose parent has gone, and a program running as root through `sudo` |
 
 **Never root.** The node refuses root and a passwordless `sudo` or `doas` at start
 (`internal/privcheck`). The helper checks the user again before it starts the shell and sets
@@ -345,7 +357,7 @@ build on step 2.
    overlapping sign-ins; a finished command with a status of "no" stays
    disconnected; the command refuses root and an unknown CLI; an older computer that knows no reasons
    still works (a separate route, since the replies are parsed strictly, as `/grace` was).
-2. **The shell engine, no routes.** A package with the PTY, ring, limits, closed environment, folder
+2. **The shell engine, no routes.** *Built.* A package with the PTY, ring, limits, closed environment, folder
    by descriptor and the ending of the process tree, on Linux and macOS, sharing the ring and resize
    code with `internal/cliworker/terminal.go`.
    *Accepted when* the container terminal's tests pass unchanged and nothing can reach the new code.

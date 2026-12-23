@@ -6,8 +6,8 @@ granted and ask for routine decisions. It can't answer a question or a permissio
 machine's load, give the turns it starts any tools, files or skills, run them on a coding CLI, or
 choose a CLI account. This note designs those abilities and says which will not exist.
 
-> **Status:** decided. Step 1 of the [build steps](#build-steps), `list_skills` and `read_skill`, is
-> built; the others are not. [What was decided](#what-was-decided) lists the choices.
+> **Status:** decided. Steps 1 (`list_skills` and `read_skill`) and 3 (the turn capability and
+> questions) of the [build steps](#build-steps) are built; the others are not. [What was decided](#what-was-decided) lists the choices.
 
 ## Decided or forgotten
 
@@ -320,7 +320,7 @@ tables of [agent-policy.md](agent-policy.md), and ships its switch in both langu
    still works with its bytes unchanged, a new switch is off for it, and the skills tests pass.
 2. **`list_waiting_prompts`**. *Accepted when* a waiting prompt of each kind is listed
    with the closed fields only, and stays pending.
-3. **The turn capability and questions**. A migration adds the question to
+3. **The turn capability and questions** (built). A migration adds the question to
    `assistant_starts`. *Accepted when* a real sidecar run asks, is answered once and goes on, and
    every other tool is refused.
 4. **Reading documents and skills on turns**. *Accepted when* a turn reads a document its

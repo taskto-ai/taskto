@@ -19,7 +19,13 @@ import { openHarnessStorage } from './storage.js'
 import { type ToolSpec, tasktoTools } from './taskto-tools.js'
 import definitions from './taskto-tools.json' with { type: 'json' }
 import { TOOL_CLASSES, type ToolClass } from './tool-class.js'
-import { ToolPolicyExtension, validDeniedClasses, writeToolPolicy } from './tool-policy.js'
+import {
+  ToolPolicyExtension,
+  validDeniedClasses,
+  validOfferedTools,
+  writeOfferedTools,
+  writeToolPolicy,
+} from './tool-policy.js'
 
 const context = BACKGROUND_CONTEXT
 const specs = definitions as ToolSpec[]
@@ -56,6 +62,25 @@ describe('validDeniedClasses', () => {
     [undefined],
   ])('refuses %j', (value) => {
     expect(validDeniedClasses(value)).toBe(false)
+  })
+})
+
+describe('validOfferedTools', () => {
+  it.each([[[]], [['ask_question']], [['ask_question', 'read_doc']]])('accepts %j', (value) => {
+    expect(validOfferedTools(value)).toBe(true)
+  })
+
+  it.each([
+    [['ask_question', 'ask_question']],
+    [['cli_turn']],
+    [['not_a_tool']],
+    ['ask_question'],
+    [[1]],
+    [{}],
+    [null],
+    [undefined],
+  ])('refuses %j', (value) => {
+    expect(validOfferedTools(value)).toBe(false)
   })
 })
 
@@ -139,7 +164,18 @@ describe('the tool classes a policy denies', () => {
         await conv.submit(tx, { type: 'input', content, ...(whenBusy ? { whenBusy } : {}) })
         await writeToolPolicy(tx, conv.id, denied, replyRunning)
       }, context)
-    return { api, harness, offered, release, running, open, conversationOf, storedFilter, send, reply }
+    const offer = async (
+      conv: Awaited<ReturnType<typeof conversationOf>>,
+      names: string[],
+      content: string,
+      whenBusy?: 'followUp',
+    ) =>
+      conv.commit(async (tx) => {
+        const replyRunning = await replyRuns(tx, conv.id)
+        await conv.submit(tx, { type: 'input', content, ...(whenBusy ? { whenBusy } : {}) })
+        await writeOfferedTools(tx, conv.id, names, replyRunning)
+      }, context)
+    return { api, harness, offered, release, running, open, conversationOf, storedFilter, send, offer, reply }
   }
 
   it('are not offered to the model, and the other tools keep their order', async () => {
@@ -226,4 +262,82 @@ describe('the tool classes a policy denies', () => {
       await reopened.close(context)
     }
   })
+
+  it('give way to a list of names, which offers exactly those and nothing for an empty one', async () => {
+    const { api, harness, offered, reply, conversationOf, storedFilter, send, offer } = await setUp()
+    try {
+      api.setResponses([reply('one'), reply('two'), reply('three')] as never)
+      const conv = await conversationOf(harness)
+      await offer(conv, ['ask_question'], 'one tool')
+      await conv.waitForIdle(context)
+      await offer(conv, [], 'no tool')
+      await conv.waitForIdle(context)
+      expect(offered[0]).toEqual(['ask_question'])
+      expect(offered[1]).toEqual([])
+      await send(conv, [], 'the owner took over')
+      await conv.waitForIdle(context)
+      expect(await storedFilter(conv)).toBeUndefined()
+      expect(offered[2]).toEqual(expect.arrayContaining(['hold', ...namesOf(['read', 'write', 'destructive'])]))
+    } finally {
+      await harness.close(context)
+    }
+  })
+
+  it('refuse a call to a tool that is not in the list', async () => {
+    const { api, harness, offered, reply, conversationOf, offer } = await setUp()
+    try {
+      let result = ''
+      api.setResponses([
+        () => fauxAssistantMessage(fauxToolCall('list_spaces', {}), { stopReason: 'toolUse' }),
+        (request: Request) => {
+          result = JSON.stringify(request.messages.at(-1))
+          return reply('done')(request)
+        },
+      ] as never)
+      const conv = await conversationOf(harness)
+      await offer(conv, ['ask_question'], 'call another')
+      await conv.waitForIdle(context)
+      expect(offered).toEqual([['ask_question']])
+      expect(result).toContain('list_spaces is not available')
+    } finally {
+      await harness.close(context)
+    }
+  })
+
+  it.each(['names', 'classes'])(
+    'and a list of names replace each other while a reply runs, the last one (%s) applying after it',
+    async (last) => {
+      const { api, harness, offered, release, running, reply, conversationOf, send, offer } = await setUp()
+      try {
+        api.setResponses([
+          (request: Request) => {
+            offered.push(offeredIn(request))
+            return fauxAssistantMessage(fauxToolCall('hold', { n: 1 }), { stopReason: 'toolUse' })
+          },
+          reply('first reply'),
+          reply('later reply'),
+          reply('later reply'),
+        ] as never)
+        const conv = await conversationOf(harness)
+        await send(conv, [], 'first')
+        await running
+        const steps = [
+          () => send(conv, ['external'], 'denied', 'followUp'),
+          () => offer(conv, ['ask_question'], 'named', 'followUp'),
+        ]
+        for (const step of last === 'names' ? steps : steps.reverse()) await step()
+        release()
+        await conv.waitForIdle(context)
+        expect(offered[1]).toContain('list_spaces')
+        if (last === 'names') {
+          expect(offered.at(-1)).toEqual(['ask_question'])
+        } else {
+          expect(offered.at(-1)).toContain('list_spaces')
+          for (const name of namesOf(['external'])) expect(offered.at(-1)).not.toContain(name)
+        }
+      } finally {
+        await harness.close(context)
+      }
+    },
+  )
 })
