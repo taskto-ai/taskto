@@ -805,7 +805,6 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}
 	srv.RegisterOnShutdown(convs.EndStreams)
 	srv.RegisterOnShutdown(liveHub.EndStreams)
-	srv.RegisterOnShutdown(stopLocalTerminals)
 	ln, err := listen(ctx, cfg.Addr)
 	if err != nil {
 		return err
@@ -830,6 +829,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		slog.Error("the listener failed; shutting down", "err", listenErr)
 	case <-ctx.Done():
 	}
+	stopLocalTerminals()
 	var computersErr error
 	err, computersErr = stopServing(inflight, srv, pairedComputers, shutdownGrace, handlerWait)
 	if listenErr == nil {

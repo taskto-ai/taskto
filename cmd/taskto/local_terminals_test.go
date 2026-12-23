@@ -92,9 +92,9 @@ func TestTheServerChecksAndStopsLocalTerminals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, call := range []string{"refuseSavedPublicURL(ctx, cfg, settings)", "defer stopLocalTerminals()", "srv.RegisterOnShutdown(stopLocalTerminals)"} {
+	for _, call := range []string{"refuseSavedPublicURL(ctx, cfg, settings)", "defer stopLocalTerminals()", "\tstopLocalTerminals()\n\tvar computersErr error\n\terr, computersErr = stopServing("} {
 		if !strings.Contains(string(raw), call) {
-			t.Errorf("main.go has no %s", call)
+			t.Errorf("main.go has no %q", call)
 		}
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"time"
 
@@ -21,6 +22,8 @@ const (
 	homeID     = "home"
 	kindShell  = "shell"
 	thisServer = 0
+
+	recordRetry = 200 * time.Millisecond
 )
 
 var (
@@ -123,7 +126,19 @@ func recordOpened(ctx context.Context, tx *sql.Tx, user int64) error {
 
 func (s *Service) recordEnded(user int64) func(context.Context, deskterm.Reason, int64) {
 	return func(ctx context.Context, reason deskterm.Reason, minutes int64) {
-		audit.Log(ctx, s.db, audit.Event{Actor: user, Action: audit.LocalTerminalEnded, Details: audit.Details{"reason": string(reason), "minutes": minutes}})
+		ended := audit.Event{Actor: user, Action: audit.LocalTerminalEnded, Details: audit.Details{"reason": string(reason), "minutes": minutes}}
+		for {
+			err := audit.Record(ctx, s.db, ended)
+			if err == nil {
+				return
+			}
+			select {
+			case <-time.After(recordRetry):
+			case <-ctx.Done():
+				slog.ErrorContext(ctx, "the end of a local terminal was not recorded", "err", err)
+				return
+			}
+		}
 	}
 }
 

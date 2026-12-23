@@ -24,7 +24,10 @@ const (
 
 var proxyHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip", "Via"}
 
-var errHandled = errors.New("the request is answered")
+var (
+	errHandled = errors.New("the request is answered")
+	errUnread  = errors.New("the sign-in could not be read")
+)
 
 type List struct {
 	Enabled        bool       `json:"enabled"`
@@ -184,11 +187,25 @@ func (s *Service) open(w http.ResponseWriter, r *http.Request, accounts *auth.Se
 		Start:  s.start(folder, size),
 		Ended:  s.recordEnded(o.User),
 	})
+	if errors.Is(err, deskterm.ErrLogin) {
+		err = lostLogin(accounts, r, o)
+	}
 	if err != nil {
 		failed(w, r, err)
 		return
 	}
 	reply(w, http.StatusCreated, Opened{id})
+}
+
+func lostLogin(accounts *auth.Service, r *http.Request, o deskterm.Owner) error {
+	login, err := accounts.SessionPublicID(r)
+	switch {
+	case err != nil:
+		return err
+	case login == o.Login:
+		return errUnread
+	}
+	return deskterm.ErrLogin
 }
 
 func (s *Service) admit(w http.ResponseWriter, r *http.Request, accounts *auth.Service, o deskterm.Owner, body openBody) error {
@@ -237,6 +254,8 @@ func failed(w http.ResponseWriter, r *http.Request, err error) {
 		apierr.Write(w, http.StatusConflict, apierr.CodeLocalTerminalLimit, deskterm.ErrLimit.Error())
 	case errors.Is(err, deskterm.ErrLogin):
 		apierr.Write(w, http.StatusUnauthorized, apierr.CodeNotLoggedIn, "session required")
+	case errors.Is(err, deskterm.ErrStop):
+		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeLocalTerminalStart, deskterm.ErrStop.Error())
 	default:
 		slog.ErrorContext(r.Context(), "a local terminal could not be opened", "err", err)
 		apierr.Write(w, http.StatusInternalServerError, apierr.CodeLocalTerminalStart, "the terminal didn't start")
