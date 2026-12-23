@@ -100,10 +100,11 @@ func newStackDB(t *testing.T, mod func(*Options, *sql.DB), wrap ...func(http.Han
 	}
 	var s *stack
 	clock := func() time.Time { return s.clockNow() }
+	skillStore := skills.New(sqlDB, spaces).WithPolicy(agentpolicy.New(sqlDB))
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: apps.New(sqlDB, spaces).WithClock(clock),
 		Knowledge: kb, Search: index, Policy: agentpolicy.New(sqlDB),
-		Skills: skills.New(sqlDB, spaces).WithPolicy(agentpolicy.New(sqlDB)),
+		Skills: skillStore,
 	})
 	s = &stack{t: t, db: sqlDB, dir: dir, sched: sched, tools: tools, setupToken: auth.NewSetupToken(), hooks: hooks}
 	opts := Options{
@@ -119,6 +120,8 @@ func newStackDB(t *testing.T, mod func(*Options, *sql.DB), wrap ...func(http.Han
 	if mod != nil {
 		mod(&opts, sqlDB)
 	}
+	skillStore.SetConversationSelection(opts.Conversations.SelectedSkills)
+	opts.Conversations.SetSkillIndex(skillStore.Index)
 	s.h = newHandler(t, sqlDB, opts)
 	for _, w := range wrap {
 		s.h = w(s.h)

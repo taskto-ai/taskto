@@ -151,4 +151,12 @@ func TestAnAssistantsTurnsAskAndReadThroughTheServer(t *testing.T) {
 		t.Fatalf("write_doc was offered: %s", text)
 	}
 	a.expect(404, "GET", docs+"new.md", nil)
+
+	a.expect(201, "POST", "/api/me/workspaces/1/skills", map[string]any{"name": "ship-it", "title": "Ship", "description": "How we ship", "body": "Never on a Friday"})
+	skilled := connect(map[string]any{"files": true, "turn_files": true, "skills": true})
+	id = skilled("open_conversation", map[string]any{"prompt": `tool:read_skill {"name":"ship-it"}`})["conversation_id"]
+	settled(skilled, id)
+	if text := transcript(id); !strings.Contains(text, "Never on a Friday") {
+		t.Fatalf("the turn did not read the skill: %s", text)
+	}
 }

@@ -76,6 +76,13 @@ func (v assistantTurnCheck) Recheck(ctx context.Context) error {
 	return err
 }
 
+func (c Caller) skillsConversation() int64 {
+	if _, ok := c.Last.(assistantTurnCheck); ok {
+		return 0
+	}
+	return c.Conversation
+}
+
 func (s *Service) assistantTurnTool(ctx context.Context, token, name string, args json.RawMessage) (Content, error) {
 	svc := s.conversations.Load()
 	raw, _, ok := strings.Cut(strings.TrimPrefix(token, assistantTurnPrefix), ".")

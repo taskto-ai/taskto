@@ -1,20 +1,18 @@
 package server
 
 import (
-	"context"
-	"database/sql"
+	"bytes"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
-	"taskto.ai/taskto/internal/access"
-	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
-	"taskto.ai/taskto/internal/conversations"
-	"taskto.ai/taskto/internal/skills"
 )
 
 var turnFileTools = []string{"list_spaces", "list_docs", "read_doc", "doc_history", "search_docs"}
@@ -194,13 +192,7 @@ func TestATurnsReadsKeepToTheAgentPolicy(t *testing.T) {
 }
 
 func TestATurnReadsSkillsOnlyWithBothSwitches(t *testing.T) {
-	var db *sql.DB
-	s, rt := assistantStackWith(t, nil, func(svc *conversations.Service) {
-		svc.SetSkillIndex(func(ctx context.Context, workspace, user, conversation int64) string {
-			return skills.New(db, access.New(db, nil)).WithPolicy(agentpolicy.New(db)).Index(ctx, workspace, user, conversation)
-		})
-	})
-	db = s.db
+	s, rt := assistantStack(t)
 	add := func(owner int64, name string) {
 		s.exec(`INSERT INTO skills (workspace_id,scope,user_id,name,title,description,body,created_by) VALUES(?,'user',?,?,'Title','when to use it',?,?)`, s.one, owner, name, "the body of "+name, owner)
 	}
@@ -230,5 +222,22 @@ func TestATurnReadsSkillsOnlyWithBothSwitches(t *testing.T) {
 	theirs := s.turnRefused(capability, "read_skill", map[string]any{"name": "carol-skill"}, 404)
 	if absent := s.turnRefused(capability, "read_skill", map[string]any{"name": "no-such-skill"}, 404); theirs != absent {
 		t.Fatalf("another member's skill answers %s, a missing one %s", theirs, absent)
+	}
+}
+
+func TestATurnGetsAnImageAsThePictureItself(t *testing.T) {
+	s, rt := assistantStack(t)
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	s.putFile(s.alice.cookie, s.one, s.alice.private, "diagram.png", picture.Bytes())
+	_, _, capability := s.turnWith(rt, map[string]any{"files": true, "turn_files": true})
+	r := httptest.NewRequest(http.MethodPost, "/tools/read_doc", strings.NewReader(fmt.Sprintf(`{"space_id":%d,"path":"diagram.png"}`, s.alice.private)))
+	r.Header.Set("Authorization", "Bearer "+capability)
+	rec := httptest.NewRecorder()
+	s.tools.ServeHTTP(rec, r)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != agenttools.ImageReplyType {
+		t.Fatalf("%d %s %.200s", rec.Code, rec.Header().Get("Content-Type"), rec.Body)
 	}
 }

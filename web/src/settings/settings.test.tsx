@@ -1746,6 +1746,26 @@ test('a member consents to a restricted assistant with no automatic mode', async
   )
 })
 
+test('an assistant whose conversations may read documents is saved with both switches', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': { body: { tokens: [] } },
+    'POST /api/workspaces/1/tokens': { status: 201, body: { ...token({}), token: 'ttp_fake-test-token' } },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="tokens" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect assistant' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Connect assistant' }))
+  fireEvent.change(dialog.getByLabelText('Token name'), { target: { value: 'Reader' } })
+  fireEvent.change(dialog.getByLabelText('Open new conversations'), { target: { value: 'ask' } })
+  fireEvent.click(dialog.getByRole('switch', { name: 'Search and read documents in my spaces' }))
+  fireEvent.click(dialog.getByRole('switch', { name: 'Let conversations this assistant opened read my documents' }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
+  await waitFor(() =>
+    expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([
+      expect.objectContaining({ assistant: expect.objectContaining({ files: true, turn_files: true }) }),
+    ]),
+  )
+})
+
 test('admins edit one connected assistant using the displayed revision', async () => {
   const assistant = {
     open: 'blocked',

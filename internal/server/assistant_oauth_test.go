@@ -61,6 +61,12 @@ func TestAssistantOAuthConsentAndExchange(t *testing.T) {
 		query.Set(field, saved)
 	}
 	body["query"] = query.Encode()
+	grant := body["assistant"]
+	body["assistant"] = map[string]any{"open": "ask", "turn_files": true}
+	if code, _ := s.browser(s.alice.cookie, "POST", path, body); code != 400 {
+		t.Fatalf("turn_files without files = %d", code)
+	}
+	body["assistant"] = grant
 	decision := func(allow bool) url.Values {
 		body["allow"] = allow
 		code, out := s.browser(s.alice.cookie, "POST", path, body)

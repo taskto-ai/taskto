@@ -349,7 +349,7 @@ answer is a message to the model and changes no approval.
 
 With the Turn files grant, the model of a conversation this token opened can call `list_spaces`,
 `list_docs`, `read_doc`, `doc_history` and `search_docs`. With Skills on too, it also gets your
-skills' index, `list_skills` and `read_skill`.
+skills' index, `list_skills` and `read_skill`: the skills `list_skills` gives the token itself.
 
 - Turn files needs the Files grant: a turn never reads more than the token itself may. A save with
   one and not the other is refused, and a stored grant like that reads nothing.
