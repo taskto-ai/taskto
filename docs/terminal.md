@@ -142,9 +142,9 @@ points a CLI at taskto's own config folder. This keeps the present answer to the
 ## When a sign-in fails
 
 A sign-in (`internal/cliworker/login.go`) can end `failed` or `expired`, and trying again can fail the
-same way. Points 1, 2, 3, 5 and 6 are built, on Linux and macOS
+same way. All of these are built, on Linux and macOS, except that the web app doesn't offer point 4 yet
 ([Signing in on the computer itself](paired-computers.md#signing-in-on-the-computer-itself)); on
-Windows the command in point 3 is not. Point 4 comes with the terminal. The ways forward, in order:
+Windows points 3 and 4 are not. The ways forward, in order:
 
 1. **Say why.** A closed `reason`, translated by the web app: `not_started`, `link_not_recognised`,
    `cli_refused`, `expired`, `not_signed_in` (the CLI finished but its status says no),
@@ -297,17 +297,22 @@ connection switches them off again.
 
 | Status | Codes |
 |---|---|
-| 400 | `invalid`: another person, an unknown field, a path as folder, an unknown kind, a bad size or number |
+| 400 | `invalid`: another person, an unknown field, a path as folder, an unknown kind, a bad size or number, a sign-in of an unknown CLI or account number or with a folder other than `home` |
 | 403 | `terminals_off`, `root` |
 | 404 | `not_found`, `folder_gone` |
 | 409 | `sequence` (with the last number taken), `cursor`, `limit`, `closed`, `busy` (an update is being installed) |
 | 410 | `ended`, with the reason: `closed`, `exited`, `idle`, `expired` (8 hours), `lost` (its helper died), `lease`, `off`, `no_grant`, `removed` |
 | 500 | `not_started`, `failed` |
-| 501 | `kind_unsupported` (`sign_in` until step 6), `unsupported` |
+| 501 | `unsupported`; a program from before the sign-in terminal also says `kind_unsupported` |
 
 A shell that exited by itself still gives its last output before the `410`. One that was ended does
 not. An ended terminal is kept for a minute at most; then its id is `404`. A node from before this
 step, one on Windows, and one whose terminals could not start answer `404` on the list too.
+
+**A sign-in** (`"kind": "sign_in"`, with `cli` and `slot`, a number from 1 to 9) runs the node's own
+program as `taskto node login <cli> --account <slot>` where a shell would run. `shellterm.SignIn` is the
+only way to make that command, from its own closed list, and the engine writes its arguments. The
+environment, limits, record and ending are a shell's.
 
 **The lease** is renewed by every request that names the terminal, never by the list. **Input**
 numbers start at 1. The same number with the same bytes is answered as the first time and types

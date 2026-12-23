@@ -149,7 +149,8 @@ func TestAnAgentThatAsksAnUnexpectedQuestionIsSignedInFromTheDesk(t *testing.T) 
 	if err := <-checks; err != nil || r.savedAs(2) != "connected" {
 		t.Fatalf("after the sign-in: %v, the account is %q", err, r.savedAs(2))
 	}
-	if other := r.savedAs(1); other != "" {
-		t.Fatalf("another account is %s", other)
+	var saved int
+	if err := r.raw.QueryRow(`SELECT count(*) FROM cli_accounts`).Scan(&saved); err != nil || saved != 2 {
+		t.Fatalf("%d accounts, %v: want the one that was there and the new one", saved, err)
 	}
 }

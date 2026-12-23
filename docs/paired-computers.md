@@ -1076,6 +1076,22 @@ Nothing typed or shown crosses the server.
 - The screen also names the person's other connected accounts and, where the workspace's mode allows
   it, the shared ones. It moves nothing.
 
+#### Signing in in a terminal
+
+A person away from the computer can open the same command from the browser, in a
+[terminal](#a-terminal-on-the-computer) that runs it in place of a shell, on Linux and macOS.
+
+- It needs every switch a shell needs, the one at the computer included, and the same password. It
+  has the same limits, lease and endings. With terminals off, the command above is the way.
+- The server sends the CLI's name and the account's number and nothing else. The computer refuses a
+  name that isn't `claude`, `codex` or `grok` and a number outside 1 to 9, and puts them into a fixed
+  command, `taskto node login <cli> --account <n>`, that its own program runs. There is no shell in
+  that terminal: what is typed goes to the CLI, and the terminal ends with the command.
+- The lock, the check of the program and the folder are the command's, as above. A sign-in that is
+  already in progress is said in the terminal, which then ends.
+- When it ends, the server asks the CLI's own status on that computer once. A computer that is away
+  at that moment isn't asked again: the person presses **Check again**.
+
 The command runs on Linux and macOS. On Windows the reasons and **Check again** work, the command
 refuses, and the web app doesn't offer it.
 
@@ -1532,6 +1548,8 @@ the caps, the pages and the ending. **The web app's side** is in
   shell.
 - Before each opening the server lists the computer's shells and closes those it doesn't know, such as
   one left by a server that crashed.
+- When the server stops, the terminals end first and the pages are told why, for at most half of the
+  time that open requests get.
 - It never moves: an offline computer is `node_offline`, never a shell somewhere else.
 
 **Residual.** What is typed and shown passes through the server's memory, passwords included. A server

@@ -10666,14 +10666,15 @@ open ones. This route and the four below take a browser session only, are `no-st
 
 ```json
 { "enabled": true, "on": true, "computer": "on", "password_needed": false, "terminals": [
-  { "id": "…", "kind": "shell", "folder": "home", "opened_at": "2026-12-22T10:00:00Z", "attachable": true } ] }
+  { "id": "…", "kind": "shell", "folder": "home", "account": "", "opened_at": "2026-12-22T10:00:00Z", "attachable": true } ] }
 ```
 
 `enabled` is the operator's `-computer-terminals`, `on` is the person's switch in Settings, and
 `computer` is what the computer itself says now: `on`, `off`, `offline`, `unsupported` (a program
 with no terminals) or `unknown` (no answer the server accepts, or the operator's switch is off, when
 it isn't asked). `password_needed` says that the next `POST` must carry the password. `folder` is
-`home` or the id of a folder of [the computer's list](#get-apimenodesnodefolders). `attachable` is
+`home` or the id of a folder of [the computer's list](#get-apimenodesnodefolders). For a `kind` of
+`sign_in` it is empty and `account` is the coding agent account it signs in to. `attachable` is
 false for a terminal that another login of the same person opened: it can be ended, not attached to.
 
 ### `PUT /api/me/nodes/{node}/terminal`
@@ -10695,6 +10696,16 @@ wrong. That a login gave it is kept in memory only, so a restarted server asks o
 `201 {"id": "…"}`. The refusals are the `node_terminal_*` codes and `409 node_offline`. The event
 `node_terminal_opened` is committed before the request leaves for the computer, so a refusal by the
 computer after that also records a `node_terminal_ended`.
+
+`{"kind": "sign_in", "account": "codex-2", "cols": 120, "rows": 40, "password": "…"}` opens the
+[sign-in](paired-computers.md#signing-in-in-a-terminal) of a coding agent account in place of a shell.
+`account` is a handle of [your CLI accounts](#get-apimecli-accounts), of Claude Code, Codex or Grok
+Build only, and there is no `folder`; anything else is `400 bad_request`. It needs everything a shell
+needs, and counts as one. An account that is saved on another computer or on the server is
+`409 cli_account_elsewhere`, and with coding agents off on the server it is `409 cli_workers_off`.
+When it ends, however it ends, the server asks the CLI's own status on that computer, as
+[Check again](#post-apimecli-accountsaccountcheck) does. Only a yes connects the account, or saves one that
+was never connected.
 
 ### `DELETE /api/me/nodes/{node}/terminals/{terminal}`
 
