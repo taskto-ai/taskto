@@ -66,6 +66,7 @@ import (
 	"taskto.ai/taskto/internal/server"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/serversettings"
+	"taskto.ai/taskto/internal/shellterm"
 	"taskto.ai/taskto/internal/skills"
 	"taskto.ai/taskto/internal/spacedeletion"
 	"taskto.ai/taskto/internal/speech"
@@ -90,6 +91,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == cliworker.HelperArg {
 		os.Exit(cliworker.RunHelper())
+	}
+	if len(os.Args) == 2 && os.Args[1] == shellterm.HelperArg {
+		os.Exit(shellterm.RunHelper())
 	}
 	if len(os.Args) > 1 && os.Args[1] == cliworker.ApproveArg {
 		os.Exit(cliworker.RunApprove(os.Args[2:]))
