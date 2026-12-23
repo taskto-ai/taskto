@@ -242,7 +242,7 @@ These tokens work only on MCP. General tokens keep their existing REST and MCP a
 An assistant can list spaces. Files enables knowledge base search, listing, history and
 reads within your current space permissions. Skills enables `list_skills` and `read_skill` for
 the [skills](skills.md) your own agents can use now, up to 60 calls a minute per token; it adds
-no skill to the conversations the assistant starts. Questions enables answering the
+no skill to the conversations the assistant starts, unless [Turn files](#reading-on-a-turn) is on too. Questions enables answering the
 [questions](#questions) of conversations the assistant opened. Routines enables listing, proposing,
 editing and pausing your routines. Proposals and edits leave routines paused.
 Conversation reads cover only conversations you own. Shared reads separately allow
@@ -262,9 +262,9 @@ Changing permissions cancels outstanding requests. Up to 20 may wait per token.
 
 Acceptance or an admin's automatic grant starts the conversation and returns a
 `conversation_id` through the request status or the original call respectively.
-These text turns have no owner tool capability, attachments, skills or CLI access.
-Their model is offered no tool, or `ask_question` alone when the token may answer
-[questions](#questions). The assistant cannot answer a permission prompt. To follow work, call
+These text turns have no owner tool capability, attachments or CLI access. Their model is
+offered no tool, except `ask_question` when the token may answer [questions](#questions) and
+a few that read when it has [Turn files](#reading-on-a-turn). The assistant cannot answer a permission prompt. To follow work, call
 `wait_conversation` with the ID and optional `seconds` (1–20, default 10). This
 reports the state of its latest submission. Transcript reads require their own
 grant. Change access allows `send_message` with a new `prompt` and
@@ -340,10 +340,29 @@ conversation included, reads the same.
 Only the token that opened a conversation reads and answers its questions: not another token of
 the same owner, and not after the owner took the conversation over, turned a switch it needs off
 or revoked the token. The model's turn has a capability of its own, bound to the conversation, the
-token and the revision of its grant, which the server refuses for every tool but `ask_question`. A
+token and the revision of its grant, which the server refuses for every tool its grant doesn't give. A
 change of the grant ends it, and the next turn gets a new one.
 **No tool answers a permission prompt**, neither yes nor no, and no grant for it exists: an
 answer is a message to the model and changes no approval.
+
+### Reading on a turn
+
+With the Turn files grant, the model of a conversation this token opened can call `list_spaces`,
+`list_docs`, `read_doc`, `doc_history` and `search_docs`. With Skills on too, it also gets your
+skills' index, `list_skills` and `read_skill`.
+
+- Turn files needs the Files grant: a turn never reads more than the token itself may. A save with
+  one and not the other is refused, and a stored grant like that reads nothing.
+- Each call asks your access to the space at that moment. A space you can't read, one of another
+  workspace and one that doesn't exist are all `not found`, and a path marked private reads as one
+  that isn't there. If you lose a space during a turn, the next read is refused.
+- The workspace's agent policy applies as to any agent: its denied classes and spaces, and
+  `search_docs` is `external`.
+- Nothing else is reachable: no write, deletion, card, app, record, browser, cloud file, computer
+  or connector.
+
+What a turn reads goes to the conversation's model provider. The assistant sees the text the model
+writes, through its conversation reads, and not the tools' output.
 
 ### Routine decisions
 

@@ -3,6 +3,7 @@ package conversations
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -220,6 +221,9 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 		}
 		if len(tools.Names) > 0 {
 			in.Capability, in.OfferedTools = tools.Capability, tools.Names
+		}
+		if s.skillIndex != nil && slices.Contains(tools.Names, "read_skill") {
+			in.Skills = s.skillIndex(ctx, p.Workspace, p.User, p.Conversation)
 		}
 	}
 	if _, _, err = s.assistantPrincipal(ctx, a, id, turn.first); err != nil {

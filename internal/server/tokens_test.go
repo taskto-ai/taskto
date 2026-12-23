@@ -32,6 +32,7 @@ import (
 	"taskto.ai/taskto/internal/schedule"
 	"taskto.ai/taskto/internal/search"
 	"taskto.ai/taskto/internal/serverkey"
+	"taskto.ai/taskto/internal/skills"
 )
 
 const fakePassword = "fake-test-password"
@@ -102,6 +103,7 @@ func newStackDB(t *testing.T, mod func(*Options, *sql.DB), wrap ...func(http.Han
 	tools := agenttools.New(agenttools.Options{
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: apps.New(sqlDB, spaces).WithClock(clock),
 		Knowledge: kb, Search: index, Policy: agentpolicy.New(sqlDB),
+		Skills: skills.New(sqlDB, spaces).WithPolicy(agentpolicy.New(sqlDB)),
 	})
 	s = &stack{t: t, db: sqlDB, dir: dir, sched: sched, tools: tools, setupToken: auth.NewSetupToken(), hooks: hooks}
 	opts := Options{

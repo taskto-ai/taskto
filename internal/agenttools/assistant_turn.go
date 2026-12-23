@@ -23,8 +23,17 @@ var questionAsked = Content{JSON: json.RawMessage(`{"waiting":true,"instruction"
 
 func assistantTurnNames(g *auth.AssistantGrant) []string {
 	var names []string
-	if g != nil && g.Questions {
+	if g == nil {
+		return names
+	}
+	if g.Questions {
 		names = append(names, "ask_question")
+	}
+	if g.TurnFiles && g.Files {
+		names = append(names, "list_spaces", "list_docs", "read_doc", "doc_history", "search_docs")
+		if g.Skills {
+			names = append(names, "list_skills", "read_skill")
+		}
 	}
 	return names
 }
@@ -55,6 +64,18 @@ func (s *Service) checkAssistantTurn(ctx context.Context, svc *conversations.Ser
 	return v, nil
 }
 
+type assistantTurnCheck struct {
+	tools       *Service
+	svc         *conversations.Service
+	id          int64
+	token, name string
+}
+
+func (v assistantTurnCheck) Recheck(ctx context.Context) error {
+	_, err := v.tools.checkAssistantTurn(ctx, v.svc, v.id, v.token, v.name)
+	return err
+}
+
 func (s *Service) assistantTurnTool(ctx context.Context, token, name string, args json.RawMessage) (Content, error) {
 	svc := s.conversations.Load()
 	raw, _, ok := strings.Cut(strings.TrimPrefix(token, assistantTurnPrefix), ".")
@@ -71,7 +92,22 @@ func (s *Service) assistantTurnTool(ctx context.Context, token, name string, arg
 	if err != nil {
 		return Content{}, err
 	}
-	caller := Caller{Workspace: v.Principal.Workspace, User: v.Principal.User, Conversation: id}
+	check := assistantTurnCheck{tools: s, svc: svc, id: id, token: token, name: name}
+	caller := Caller{Workspace: v.Principal.Workspace, User: v.Principal.User, Conversation: id, Last: check}
+	var out Content
+	if name == "ask_question" {
+		out, err = s.askAssistant(ctx, svc, v, caller, args)
+	} else {
+		out, err = s.CallContent(ctx, caller, name, args)
+	}
+	if err != nil {
+		return Content{}, err
+	}
+	return out, check.Recheck(ctx)
+}
+
+func (s *Service) askAssistant(ctx context.Context, svc *conversations.Service, v conversations.AssistantTurn, caller Caller, args json.RawMessage) (Content, error) {
+	const name = "ask_question"
 	class, needsApproval, err := s.admitTool(ctx, caller, name)
 	if err != nil {
 		return Content{}, err
@@ -80,20 +116,6 @@ func (s *Service) assistantTurnTool(ctx context.Context, token, name string, arg
 		return Content{}, approvalUnavailable(class)
 	}
 	s.countCall(ctx, caller, name)
-	out, err := s.runAssistantTurnTool(ctx, svc, v, name, args)
-	if err != nil {
-		return Content{}, err
-	}
-	if _, err := s.checkAssistantTurn(ctx, svc, id, token, name); err != nil {
-		return Content{}, err
-	}
-	return out, nil
-}
-
-func (s *Service) runAssistantTurnTool(ctx context.Context, svc *conversations.Service, v conversations.AssistantTurn, name string, args json.RawMessage) (Content, error) {
-	if name != "ask_question" {
-		return Content{}, errNotFound
-	}
 	var q conversations.ChildQuestion
 	if err := decode(args, &q); err != nil {
 		return Content{}, err
