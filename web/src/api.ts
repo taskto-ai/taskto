@@ -1905,6 +1905,7 @@ export function liveSocket(path: string): WebSocket {
 }
 export const computerPath = (node: number) => `/api/me/nodes/${node}`
 export const computerTerminalsPath = (node: number) => `${computerPath(node)}/terminals`
+export const LOCAL_TERMINALS = '/api/me/local-terminals'
 export const cliWorkerPath = (workspace: number) => `${ws(workspace)}/cli-worker`
 export const updateRequestPath = (workspace: number) => `${ws(workspace)}/updates/request`
 

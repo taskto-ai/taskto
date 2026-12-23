@@ -221,6 +221,7 @@ const WORDS: Record<string, string> = {
   smtp_password_file: 'Not set',
   app_gallery_key: 'Not set',
   agent_providers: 'Not set',
+  local_terminal_folders: 'Not set',
   cli_worker_socket: 'Not set',
   update_status_dir: 'Not set',
   update_request_dir: 'Not set',

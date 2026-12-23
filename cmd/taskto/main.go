@@ -402,6 +402,11 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		return err
 	}
 	defer func() { stuck.note("the CLI workers' proxy", stopCLI()) }()
+	localTerminals, stopLocalTerminals, err := startLocalTerminals(ctx, cfg, sqlDB)
+	if err != nil {
+		return err
+	}
+	defer stopLocalTerminals()
 	var pairedComputers *nodes.Service
 	var browserComputers agentbrowser.Computers
 	var browserRoutes agentbrowser.Routes
@@ -752,6 +757,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 		CLIAccounts:       cliAccounts,
 		Browser:           browsers,
 		Nodes:             pairedComputers,
+		LocalTerminals:    localTerminals,
 		Dictation:         dictationSvc,
 		Speech:            speechSvc,
 		Integrations:      integrationSvc,
@@ -796,6 +802,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}
 	srv.RegisterOnShutdown(convs.EndStreams)
 	srv.RegisterOnShutdown(liveHub.EndStreams)
+	srv.RegisterOnShutdown(stopLocalTerminals)
 	ln, err := listen(ctx, cfg.Addr)
 	if err != nil {
 		return err

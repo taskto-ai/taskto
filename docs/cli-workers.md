@@ -633,6 +633,36 @@ the `cli` section of `<state>/node.json`, are its only settings, [paired-compute
   or, for Codex, only if it hadn't yet reported a session. Its `done` text is cut to 64 KiB and
   its events to 20 000, so the server's strict client accepts what the worker made.
 
+### Terminals in local mode
+
+With `-local-terminals` and `-cli-workers local`, the desk's terminal button opens a shell of the
+server's **own** account on the server's **own** machine. It is not a fallback of the
+[isolated terminal](#isolated-terminal-worker), and it confines nothing. The design and the reasons
+are in [terminal.md](terminal.md#local-mode).
+
+- **What it reaches.** Everything the account can, `server.key`, the database and the CLIs' logins
+  included. The folder is only where the shell starts. The desk says so before it opens one and
+  while one is open. The server's secrets are kept out of the shell's environment and command line,
+  not out of its reach as files.
+- **Only at the machine itself.** The server refuses to start with it on unless it listens on a
+  loopback address and has no public URL. Each request must also come from a loopback address, name a
+  loopback `Host`, carry no header of a proxy (`Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `Via`) and,
+  to open or attach, come from the page's own `http` origin. A tunnel that a person makes to the port
+  themselves, such as `ssh -L`, looks like a local browser and can't be told apart.
+- **Only one account.** Every request counts the server's accounts. A second one ends the shells
+  within about a second, and nothing more opens.
+- **The password** is asked at the first terminal after each sign-in, with the two-factor code where
+  that is on. The server remembers it in memory only, so a restart asks again.
+- **The folders** are the home folder and those of `-local-terminal-folders`. The browser sends an id
+  from that list, never a path. A folder that is gone, or that a link replaced, is refused.
+- **Limits.** Four terminals, 30 minutes without typing, 8 hours in all. A shell ends with its
+  sign-in and with the server. Closing the page only detaches, and the same sign-in can attach again.
+- **Records.** `local_terminal_opened` is written before the shell starts, and
+  `local_terminal_ended` after it ([api.md](api.md#local-terminals)). What is typed and shown is
+  neither stored nor logged. A server that is killed writes no ending.
+- **Linux and macOS.** What can outlive a terminal is listed in
+  [terminal.md](terminal.md#transport).
+
 ### Isolated terminal worker
 
 The terminal-only CLI worker is a separate Linux binary and image
