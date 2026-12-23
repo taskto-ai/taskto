@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	sharedTries = 6
-	sharedPause = 10 * time.Millisecond
+	sharedWait  = 2 * time.Second
+	sharedPause = 5 * time.Millisecond
 )
 
 func (p Private) OpenShared(dir, name string) (*os.File, error) {
@@ -23,12 +23,13 @@ func (p Private) OpenShared(dir, name string) (*os.File, error) {
 }
 
 func WaitShared(use func() error) error {
-	for try := 1; ; try++ {
+	start := time.Now()
+	for try := 0; ; try++ {
 		err := use()
-		if try == sharedTries || !mayPass(err) {
+		if !mayPass(err) || time.Since(start) > sharedWait {
 			return err
 		}
-		time.Sleep(sharedPause << (try - 1))
+		time.Sleep(sharedPause * time.Duration(1+try%4))
 	}
 }
 
