@@ -124,7 +124,10 @@
         "command": "Command to sign in on the computer",
         "theCommand": "the command",
         "update": "{name} runs an older version of taskto.ai. If it doesn’t know this command, update it first.",
-        "stillOut": "{name} still isn’t signed in on {computer}."
+        "stillOut": "{name} still isn’t signed in on {computer}.",
+        "away": "Away from {name}? You can run the same command from here, in a terminal on that computer.",
+        "terminal": "Sign in in a terminal",
+        "start": "Start signing in"
       },
       "others": {
         "title": "Or use another account that already works:",

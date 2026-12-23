@@ -128,7 +128,10 @@
         "command": "Comando para entrar no computador",
         "theCommand": "o comando",
         "update": "{name} usa uma versão mais antiga do taskto.ai. Se ele não conhecer este comando, atualize-o primeiro.",
-        "stillOut": "{name} ainda não está conectado em {computer}."
+        "stillOut": "{name} ainda não está conectado em {computer}.",
+        "away": "Longe de {name}? Você pode rodar o mesmo comando daqui, em um terminal nesse computador.",
+        "terminal": "Entrar em um terminal",
+        "start": "Começar a entrar"
       },
       "others": {
         "title": "Ou use outra conta que já funciona:",

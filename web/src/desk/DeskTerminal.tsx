@@ -18,12 +18,14 @@ import { IconButton } from '../ui/IconButton'
 import { Menu, MenuButton, MenuItem, MenuList } from '../ui/Menu'
 import { ComputerTerminalDialog } from './ComputerTerminalDialog'
 import {
+  accountName,
   blockedBy,
   type ComputerShell,
   deskShell,
   HOME,
   readFolders,
   readTerminals,
+  SIGN_IN,
   shellOf,
 } from './computerTerminals'
 import { deskApi } from './deskApi'
@@ -192,7 +194,10 @@ export function useDeskTerminal() {
     for (const open of state.terminals.filter((x) => x.attachable))
       choices.push({
         key: open.id,
-        label: t('desk.computerTerminal.resume', { id: open.id.slice(0, 6), computer: node.name }),
+        label:
+          open.kind === SIGN_IN
+            ? t('desk.computerTerminal.signIn.resume', { account: accountName(t, open.account), computer: node.name })
+            : t('desk.computerTerminal.resume', { id: open.id.slice(0, 6), computer: node.name }),
         go: () => setTarget({ computer: shellOf(node, open) }),
       })
   const control = target ? (

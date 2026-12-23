@@ -36,7 +36,14 @@ const node: ComputerNode = {
   doctor: null,
 }
 const FOLDER = '0123456789abcdef'
-const shell = { id: 'abc123def', kind: 'shell', folder: FOLDER, opened_at: '2026-12-22T21:04:05Z', attachable: true }
+const shell = {
+  id: 'abc123def',
+  kind: 'shell',
+  folder: FOLDER,
+  account: '',
+  opened_at: '2026-12-22T21:04:05Z',
+  attachable: true,
+}
 const s = 'settings.computers.terminal'
 const words = (key: string, params = {}) => t(`${s}.${key}` as Parameters<typeof t>[0], params)
 
@@ -204,6 +211,14 @@ test('open terminals are listed with their folder, and any of them can be ended 
   fireEvent.click(within(question).getByRole('button', { name: words('end') }))
   expect(await screen.findByText(words('none'))).toBeTruthy()
   expect(changes()).toEqual([['DELETE', '/api/me/nodes/7/terminals/abc123def', undefined]])
+})
+
+test('an open sign-in is listed by its account, not by a folder', async () => {
+  state = { ...state, on: true, terminals: [{ ...shell, kind: 'sign_in', folder: '', account: 'grok' }] }
+  const dialog = await open()
+  const list = await within(dialog).findByRole('list', { name: words('list') })
+  expect(list.textContent).toContain(t('desk.computerTerminal.signIn.listed', { account: 'Grok Build' }))
+  expect(list.textContent).not.toContain(words('unlisted'))
 })
 
 test('a terminal that is already over leaves the list with no error', async () => {

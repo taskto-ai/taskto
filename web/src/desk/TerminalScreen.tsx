@@ -122,12 +122,14 @@ export default function TerminalScreen({
   shell,
   onDetach,
   onReady,
+  onOver,
 }: {
   workspace: number
   initial: string
   shell?: DeskShell
   onDetach: () => void
   onReady: () => void
+  onOver?: () => void
 }) {
   const t = useT()
   const helpId = useId()
@@ -144,6 +146,8 @@ export default function TerminalScreen({
   const [problem, setProblem] = useState<string | null>(null)
   const mounted = useMounted()
   const live = shell?.live
+  const over = useRef(onOver)
+  over.current = onOver
   const reconnect = useRef<() => void>(() => {})
   const close = useRef<() => void>(() => {})
   useEffect(() => {
@@ -217,6 +221,7 @@ export default function TerminalScreen({
           setState(event.type)
           ws.close()
           onReady()
+          if (event.type === 'ended' || event.type === 'gone') over.current?.()
         }
       }
       ws.onclose = () => {

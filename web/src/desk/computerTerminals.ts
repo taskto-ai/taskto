@@ -1,11 +1,13 @@
 import {
   ApiError,
+  CLI_PRODUCTS,
   type ComputerNode,
   type ComputerTerminal,
   type ComputerTerminals,
   computerPath,
   computerTerminalsPath,
   forAccount,
+  isCliName,
   type NodeFolder,
   type NodeFolders,
 } from '../api'
@@ -14,6 +16,7 @@ import { deskApi } from './deskApi'
 import type { DeskShell } from './TerminalScreen'
 
 export const HOME = 'home'
+export const SIGN_IN = 'sign_in'
 
 export type Blocked = 'server' | 'offline' | 'unsupported' | 'computer' | 'unknown' | 'settings'
 
@@ -31,9 +34,22 @@ export const readTerminals = (node: number, user: number) =>
 export const readFolders = async (node: number, user: number): Promise<NodeFolder[]> =>
   (await deskApi<NodeFolders>(`${computerPath(node)}/folders`, { headers: forAccount(user) })).folders
 
-export type ComputerShell = { node: ComputerNode; id: string; folder: string; label?: string }
+export type ComputerShell = {
+  node: Pick<ComputerNode, 'id' | 'name'>
+  id: string
+  folder: string
+  label?: string
+  account?: string
+}
 
-export const shellOf = (node: ComputerNode, { id, folder }: ComputerTerminal): ComputerShell => ({ node, id, folder })
+export const shellOf = (node: ComputerNode, { id, kind, folder, account }: ComputerTerminal): ComputerShell =>
+  kind === SIGN_IN ? { node, id, folder: HOME, account } : { node, id, folder }
+
+export function accountName(t: ReturnType<typeof useT>, account: string): string {
+  const [cli, number] = account.split('-')
+  const name = isCliName(cli) ? CLI_PRODUCTS[cli] : cli
+  return number ? t('settings.cliAccounts.accountNumber', { name, number }) : name
+}
 
 export function aboutTerminal(t: ReturnType<typeof useT>, computer: string, folder: string, label?: string): string {
   const name = folder === HOME ? t('desk.computerTerminal.yourHome') : label
@@ -66,11 +82,20 @@ const endTerminal = (node: number, id: string, user: number) =>
     },
   )
 
-export function deskShell(
-  t: ReturnType<typeof useT>,
-  { node, id, folder, label }: ComputerShell,
-  user: number,
-): DeskShell {
+export function deskShell(t: ReturnType<typeof useT>, shell: ComputerShell, user: number): DeskShell {
+  const plain = plainShell(t, shell, user)
+  if (shell.account === undefined) return plain
+  const names = { account: accountName(t, shell.account), computer: shell.node.name }
+  return {
+    ...plain,
+    name: t('desk.computerTerminal.signIn.name', names),
+    about: t('desk.computerTerminal.signIn.about', names),
+    endWarning: t('desk.computerTerminal.signIn.endWarning'),
+    endings: { ...plain.endings, exited: t('desk.computerTerminal.signIn.exited') },
+  }
+}
+
+function plainShell(t: ReturnType<typeof useT>, { node, id, folder, label }: ComputerShell, user: number): DeskShell {
   const computer = node.name
   return {
     id,

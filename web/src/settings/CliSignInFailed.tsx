@@ -20,6 +20,7 @@ import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { type Place, placeNodeId } from './CliPlace'
 import { Alert, CopyField, FormActions, type useAction } from './parts'
+import { SignInTerminal } from './SignInTerminal'
 import './CliSignInFailed.css'
 
 const REASONS: Record<CliLoginReason, Key> = {
@@ -142,6 +143,15 @@ export function CliSignInFailed({
     <div className="settings-panel-body">
       <Notice tone="danger">{t(whyKey(login))}</Notice>
       {computer && <OnTheComputer account={account} place={computer} />}
+      {computer && (
+        <SignInTerminal
+          account={account}
+          computer={computer}
+          workspace={workspace}
+          onOpening={() => setStillOut(false)}
+          onOver={() => check(computer)}
+        />
+      )}
       {computer && stillOut && (
         <Notice tone="warning">
           {t('settings.cliAccounts.onComputer.stillOut', { name, computer: computer.name })}

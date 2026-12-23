@@ -8,7 +8,7 @@ import {
   forAccount,
   type ComputerTerminal as OpenTerminal,
 } from '../api'
-import { blockedBy, HOME, readFolders, readTerminals } from '../desk/computerTerminals'
+import { accountName, blockedBy, HOME, readFolders, readTerminals, SIGN_IN } from '../desk/computerTerminals'
 import { TerminalCommand } from '../desk/TerminalCommand'
 import { useFormat, useT } from '../i18n'
 import { useLoad } from '../load'
@@ -76,10 +76,11 @@ export function ComputerTerminal({ node, user, onClose }: { node: ComputerNode; 
       inflight.current = false
     }
   }
-  const folderName = ({ folder }: OpenTerminal) =>
-    folder === HOME
-      ? t('desk.computerTerminal.home')
-      : (folders.data?.find((x) => x.id === folder)?.label ?? t('settings.computers.terminal.unlisted'))
+  const terminalName = ({ kind, folder, account }: OpenTerminal) => {
+    if (kind === SIGN_IN) return t('desk.computerTerminal.signIn.listed', { account: accountName(t, account) })
+    if (folder === HOME) return t('desk.computerTerminal.home')
+    return folders.data?.find((x) => x.id === folder)?.label ?? t('settings.computers.terminal.unlisted')
+  }
   const end = async (terminal: OpenTerminal) => {
     const mine = sameLogin()
     const yes = await confirm({
@@ -176,7 +177,7 @@ export function ComputerTerminal({ node, user, onClose }: { node: ComputerNode; 
             {now.terminals.map((terminal) => (
               <Row
                 key={terminal.id}
-                title={<span className="computers-name">{folderName(terminal)}</span>}
+                title={<span className="computers-name">{terminalName(terminal)}</span>}
                 detail={
                   <Details
                     items={[
@@ -191,7 +192,7 @@ export function ComputerTerminal({ node, user, onClose }: { node: ComputerNode; 
                     disabled={busy}
                     aria-label={t('common.labelFor', {
                       label: t('settings.computers.terminal.end'),
-                      name: folderName(terminal),
+                      name: terminalName(terminal),
                     })}
                     onClick={() => void end(terminal)}
                   >

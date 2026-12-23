@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { startComputer } from '../computer.mjs'
+import { pairComputer, terminalServer, withComputer } from '../computer.mjs'
 import { api, owner, scenario, setUp } from '../support.mjs'
 
 const NAME = 'Studio laptop'
@@ -7,42 +7,14 @@ const reach = (folder) => `This terminal starts in ${folder}. It can reach every
 
 scenario(
   'computer terminal: turned on at a real computer and in Settings, opened from the desk in a chosen folder, resumed, and ended in both languages',
-  async (s) => {
-    const computer = startComputer()
-    if (computer.why) {
-      assert.notEqual(process.env.GITHUB_ACTIONS, 'true', computer.why)
-      s.skip(computer.why)
-      return
-    }
-    try {
-      await flow(s, computer)
-    } catch (e) {
-      console.error(`the computer's log:\n${computer.logs()}`)
-      throw e
-    } finally {
-      await computer.remove()
-    }
-  },
-  { serverArgs: ['-paired-computers', '-computer-terminals'] },
+  (s) => withComputer(s, flow),
+  { serverArgs: terminalServer },
 )
 
 async function flow(s, computer) {
   const { page, context, browser, base, messages } = s
   await setUp(s)
-  await page.goto('/w/1/settings/computers')
-  await page.getByRole('button', { name: 'Pair a computer' }).first().click()
-  await page.getByLabel('Your password').fill(owner.password)
-  await page.getByRole('button', { name: 'Make a code' }).click()
-  const code = await page.getByRole('dialog').getByRole('status').locator('code').innerText()
-  computer.run('pair', '--server', base, '--code', code, '--name', NAME)
-  computer.run('folder', 'add', computer.folder)
-  computer.serve()
-  await page.getByRole('button', { name: 'Done' }).click()
-  await page.getByRole('button', { name: `Check and accept ${NAME}` }).click()
-  await page.getByRole('checkbox', { name: 'Home' }).check()
-  await page.getByRole('dialog').getByLabel('Your password').fill(owner.password)
-  await page.getByRole('button', { name: 'Accept this computer' }).click()
-  await page.getByText('Online', { exact: true }).waitFor()
+  await pairComputer(s, computer, { name: NAME, password: owner.password })
 
   await page.getByRole('button', { name: `Terminal ${NAME}` }).click()
   const settings = page.getByRole('dialog', { name: `Terminal on ${NAME}` })

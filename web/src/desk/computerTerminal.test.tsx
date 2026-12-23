@@ -325,7 +325,14 @@ test('each way a terminal ends is said in its own words, and an unknown one in g
 
 test('the menu resumes only this sign-in’s terminals, beside the container’s own', async () => {
   container = { enabled: true, ids: [] }
-  const mine = { id: ID, kind: 'shell', folder: NOTES.id, opened_at: '2026-12-22T21:04:05Z', attachable: true }
+  const mine = {
+    id: ID,
+    kind: 'shell',
+    folder: NOTES.id,
+    account: '',
+    opened_at: '2026-12-22T21:04:05Z',
+    attachable: true,
+  }
   states[7] = { ...ready, terminals: [mine, { ...mine, id: 'ffffff999', attachable: false }] }
   desk()
   await waitFor(() => expect(calls.some((c) => c.path === '/api/me/nodes/7/terminals')).toBe(true))
@@ -342,6 +349,19 @@ test('the menu resumes only this sign-in’s terminals, beside the container’s
   sockets[0].emit({ type: 'ready', id: ID })
   expect(await screen.findByText(about('Notes'))).toBeTruthy()
   expect(sockets).toHaveLength(1)
+})
+
+test('the menu names a sign-in by its account, and shows it as one', async () => {
+  const signIn = { id: ID, kind: 'sign_in', folder: '', account: 'codex-2', opened_at: '', attachable: true }
+  const names = { account: 'Codex (account 2)', computer: 'Studio laptop' }
+  states[7] = { ...ready, terminals: [signIn] }
+  desk()
+  fireEvent.click(await screen.findByRole('button', { name: t('desk.terminal') }))
+  fireEvent.click(screen.getByText(t('desk.computerTerminal.signIn.resume', names)))
+  await waitFor(() => expect(sockets).toHaveLength(1))
+  expect(screen.getByRole('region', { name: t('desk.computerTerminal.signIn.name', names) }).textContent).toContain(
+    t('desk.computerTerminal.signIn.about', names),
+  )
 })
 
 const deletes = () => calls.filter((c) => c.method === 'DELETE').map((c) => c.path)

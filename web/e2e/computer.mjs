@@ -54,6 +54,7 @@ export function startComputer() {
   writeFileSync(join(dir, '.zshrc'), '')
   const env = { PATH: process.env.PATH, HOME: home, USER: userInfo().username, LANG: 'C.UTF-8' }
   const command = (...args) => [...prefix, own, 'node', ...args]
+  const agents = []
   const run = (...args) => {
     const [file, ...rest] = command(...args)
     return execFileSync(file, rest, { env, encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -74,6 +75,13 @@ export function startComputer() {
     serving = undefined
   }
   return {
+    agent(name, script) {
+      const bin = join(prefix === unprivileged ? home : dir, '.local', 'bin')
+      const path = join(bin, name)
+      mkdirSync(bin, { recursive: true })
+      writeFileSync(path, script, { flag: 'wx', mode: 0o755 })
+      agents.push(path)
+    },
     folder: prefix === unprivileged ? notes : join(home, 'Notes'),
     run,
     logs: () => logs,
@@ -90,7 +98,44 @@ export function startComputer() {
     async remove() {
       await stop()
       if (prefix === unprivileged) run('unpair')
+      for (const path of agents) rmSync(path, { force: true })
       rmSync(dir, { recursive: true, force: true })
     },
   }
+}
+
+export const terminalServer = ['-paired-computers', '-computer-terminals']
+
+export async function withComputer(s, flow) {
+  const computer = startComputer()
+  if (computer.why) {
+    assert.notEqual(process.env.GITHUB_ACTIONS, 'true', computer.why)
+    s.skip(computer.why)
+    return
+  }
+  try {
+    await flow(s, computer)
+  } catch (e) {
+    console.error(`the computer's log:\n${computer.logs()}`)
+    throw e
+  } finally {
+    await computer.remove()
+  }
+}
+
+export async function pairComputer({ page, base }, computer, { name, password }) {
+  await page.goto('/w/1/settings/computers')
+  await page.getByRole('button', { name: 'Pair a computer' }).first().click()
+  await page.getByLabel('Your password').fill(password)
+  await page.getByRole('button', { name: 'Make a code' }).click()
+  const code = await page.getByRole('dialog').getByRole('status').locator('code').innerText()
+  computer.run('pair', '--server', base, '--code', code, '--name', name)
+  computer.run('folder', 'add', computer.folder)
+  computer.serve()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: `Check and accept ${name}` }).click()
+  await page.getByRole('checkbox', { name: 'Home' }).check()
+  await page.getByRole('dialog').getByLabel('Your password').fill(password)
+  await page.getByRole('button', { name: 'Accept this computer' }).click()
+  await page.getByText('Online', { exact: true }).waitFor()
 }

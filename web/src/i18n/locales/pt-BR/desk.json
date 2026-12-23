@@ -152,6 +152,14 @@
         "access_lost": "Encerrado porque você não pode mais abrir terminais em {computer}: ele foi removido, ficou sem nenhum espaço de trabalho ou os terminais foram desativados.",
         "server_stopped": "Encerrado porque o servidor parou ou reiniciou.",
         "failed": "O terminal parou de funcionar em {computer}. Abra um novo."
+      },
+      "signIn": {
+        "name": "Entrar em {account} em {computer}",
+        "about": "Este terminal roda só o comando para entrar em {account} em {computer} e termina com ele.",
+        "listed": "Entrada em {account}",
+        "resume": "Continuar a entrar em {account} em {computer}",
+        "endWarning": "Isso interrompe a tentativa de entrar. Você pode começar de novo.",
+        "exited": "O comando para entrar terminou."
       }
     }
   }
