@@ -17,6 +17,21 @@
     "reconnectTerminal": "Reconectar",
     "terminalGap": "Parte da saída anterior não está mais disponível.",
     "terminalTemporary": "Pasta temporária, sem rede",
+    "localTerminal": {
+      "new": "Novo terminal…",
+      "name": "Terminal neste computador",
+      "title": "Abrir um terminal",
+      "home": "Pasta pessoal ({path})",
+      "reach": "A pasta é só onde o terminal começa. Ele alcança tudo o que a sua conta alcança neste computador, e isso inclui os arquivos deste servidor: a chave mestra e o banco de dados.",
+      "kept": "O que você digita e vê não é salvo. Ele termina quando você sai, depois de 30 minutos sem digitar e depois de 8 horas.",
+      "password": "O taskto.ai pede a sua senha na primeira vez que você abre um terminal depois de entrar.",
+      "about": "Começou em {path}. Alcança tudo o que a sua conta alcança neste computador, incluindo as chaves e o banco de dados deste servidor.",
+      "detached": "Esta página perdeu a conexão com o terminal, ou você o abriu em outra aba. Ele ainda pode estar rodando.",
+      "ended": {
+        "lost": "O terminal parou de repente.",
+        "another_account": "Encerrado porque este servidor agora tem uma segunda conta."
+      }
+    },
     "organize": "Conteúdo e cor da mesa",
     "color": "Cor da mesa",
     "blue": "Azul",

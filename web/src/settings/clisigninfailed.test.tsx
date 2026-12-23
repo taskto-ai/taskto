@@ -74,9 +74,11 @@ const laptop = (extra: Partial<ComputerNode> = {}): ComputerNode => ({
   ...extra,
 })
 
-const list = (...accounts: CliAccount[]): { body: CliAccounts } => ({
-  body: { enabled: true, mode: 'local', accounts },
+const listIn = (mode: string, ...accounts: CliAccount[]): { body: CliAccounts } => ({
+  body: { enabled: true, mode, accounts },
 })
+
+const list = (...accounts: CliAccount[]) => listIn('container', ...accounts)
 
 const sharing = (extra: Partial<SharedCliAccounts> = {}): { body: SharedCliAccounts } => ({
   body: {
@@ -202,6 +204,28 @@ test('a sign-in on the server offers no command and no check on a computer', asy
   expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy()
   expect(screen.queryByLabelText(COMMAND)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Check again Claude Code' })).toBeNull()
+})
+
+test.each([
+  ['claude', 'taskto cli-login claude'],
+  ['claude-2', 'taskto cli-login claude --account 2'],
+])('in local mode a failed sign-in of %s offers the command and Check again', async (id, command) => {
+  let state: CliAccount['state'] = 'disconnected'
+  const mine = () => account('claude', 'Claude Code', { id, state, login: state === 'connected' ? null : failed() })
+  const calls = fake({
+    'GET /api/me/cli-accounts': () => listIn('local', mine()),
+    [`POST /api/me/cli-accounts/${id}/check`]: () => ({ body: mine() }),
+  })
+  render(<CliAccountsTab user={1} computers />)
+  expect(((await screen.findByLabelText(COMMAND)) as HTMLInputElement).value).toBe(command)
+  expect(screen.queryByRole('button', { name: 'Sign in in a terminal' })).toBeNull()
+  const again = screen.getByRole('button', { name: /^Check again/ })
+  fireEvent.click(again)
+  expect(await screen.findByText('Claude Code still isn’t signed in on the server’s computer.')).toBeTruthy()
+  expect(checks(calls, id)).toEqual([{ node_id: null }])
+  state = 'connected'
+  fireEvent.click(screen.getByRole('button', { name: /^Check again/ }))
+  expect(await screen.findByText('Claude Code is signed in.')).toBeTruthy()
 })
 
 test('an account that is connected shows nothing of a sign-in that failed before', async () => {

@@ -357,6 +357,7 @@ export const AUDIT_DETAILS = [
   'keep_days',
   'server_shortened',
   'min_group_size',
+  'minutes',
   'minutes_per_turn_set',
   'audit_events',
   'deleted_records',

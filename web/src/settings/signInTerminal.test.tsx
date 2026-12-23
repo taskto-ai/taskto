@@ -132,6 +132,14 @@ test('the terminal is opened for the account alone, with no folder and no comman
   expect(document.body.innerHTML).not.toContain('secret')
 })
 
+test('on a server in local mode an account on a computer gets that computer’s command alone', async () => {
+  show()
+  await toggle()
+  const command = screen.getByLabelText<HTMLInputElement>(t('settings.cliAccounts.onComputer.command'))
+  expect(command.value).toBe('~/.local/share/taskto/node/bin/taskto node login codex --account 2')
+  expect(screen.queryByText(t('settings.cliAccounts.onServer.help'))).toBeNull()
+})
+
 test('its end asks the computer once, and only a yes shows the account as signed in', async () => {
   await launch()
   expect(posts(CHECK)).toEqual([])

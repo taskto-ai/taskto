@@ -1,10 +1,10 @@
 # A terminal on a paired computer and in local mode
 
 > **Status: decided, being built** in the order of the [build steps](#build-steps). Built so far:
-> the sign-in help (step 1), the shell engine (step 2), and for a paired computer its own side
+> the sign-in help (step 1), the shell engine (step 2), for a paired computer its own side
 > ([below](#the-computers-side-as-built), step 3), the server's side (step 4), the web app
-> ([below](#the-web-app-as-built), step 5) and the [sign-in terminal](#when-a-sign-in-fails) (step 6).
-> The owner's choices are at the end
+> ([below](#the-web-app-as-built), step 5) and the [sign-in terminal](#when-a-sign-in-fails) (step 6),
+> and [local mode](#local-mode) (step 7). The owner's choices are at the end
 > ([Decided by the owner](#decided-by-the-owner)). What existed before is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
@@ -180,7 +180,9 @@ the CLI's own interactive login is used, never a command that prints a token for
 screen".
 
 For an account that runs **on the server** in container mode, only steps 1, 2 and 6 apply. The
-container's terminal is offline and stays so.
+container's terminal is offline and stays so. In [local mode](#local-mode) the command of step 3 is
+`taskto cli-login`, and there is no step 4: the failed screen offers a terminal only for an account
+on a paired computer.
 
 ## Only the person, not the agent
 
@@ -388,7 +390,11 @@ be reached. So the recommended form is only for the person sitting at that machi
 - the secrets are kept out of the environment and the command line. They are **not** kept out of
   reach as files, and the screen says so.
 
-Plan B in local mode is `taskto cli-login <cli>`, the counterpart of `taskto node login`.
+Built as described in [cli-workers.md](cli-workers.md#terminals-in-local-mode). `-cli-workers local`
+has to be set by name: the default that works out to `local` isn't enough.
+
+Plan B in local mode is `taskto cli-login <cli>`, the counterpart of `taskto node login`, built as
+described in [cli-workers.md](cli-workers.md#signing-in-from-the-command-line-in-local-mode).
 
 ## Which rules and decisions this changes
 
@@ -460,7 +466,7 @@ build on step 2.
    its end.
    *Accepted when* a fake CLI that asks an unexpected question is signed in from the desk.
    *Tests:* only the fixed command runs; it ends with the command; no shell is left.
-7. **Local mode**, as [above](#local-mode).
+7. **Local mode**, as [above](#local-mode). *Built*, with `taskto cli-login`.
    *Tests:* each start-up refusal, a non-loopback `Host`, a second user ending the shells.
 8. **Windows, user mode**: ConPTY through `golang.org/x/sys/windows`, in the job and with the
    restricted token of `internal/winproc`.
@@ -488,7 +494,8 @@ that one thing and where to change it, opens nothing, and never picks another co
 
 **The screen** is `web/src/desk/TerminalScreen.tsx`, the one the container's terminal uses. A caller
 that gives it a `shell` (`DeskShell`: the id, the path to attach to, the name and the texts) gets a
-terminal that is already open, and the screen only attaches. It knows nothing of computers.
+terminal that is already open, and the screen only attaches. It knows nothing of computers, and
+local mode gives it one too.
 
 - The output is untrusted. It is drawn by xterm.js, never as HTML. A link in it opens nothing, and a
   request to write the clipboard or change the page's title does nothing.

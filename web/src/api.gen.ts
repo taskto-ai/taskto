@@ -2268,6 +2268,28 @@ export type LoadstatsTurns = {
   queued: number
 }
 
+export type LocalTerminal = {
+  id: string
+  folder: string
+  opened: string
+}
+
+export type LocalTerminalFolder = {
+  id: string
+  path: string
+}
+
+export type LocalTerminalList = {
+  enabled: boolean
+  password_needed: boolean
+  folders: LocalTerminalFolder[] | null
+  terminals: LocalTerminal[] | null
+}
+
+export type LocalTerminalOpened = {
+  id: string
+}
+
 export type LocalmodelInfo = {
   model: string
   size_bytes: number

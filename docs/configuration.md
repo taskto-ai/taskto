@@ -56,6 +56,8 @@ the default.
 | `-agent-providers` | `TASKTO_AGENT_PROVIDERS` | `agent_providers` | | the operator's model providers file ([agent-providers.md](agent-providers.md)), offered to everyone before the providers users and workspaces add; without it, only the providers people add and the CLI workers | never |
 | `-cli-workers` | `TASKTO_CLI_WORKERS` | `cli_workers` | `local`, or `off` where the server could act as root | run conversations on the users' own Claude Code, Codex and Grok Build logins, on Antigravity (`container` only), and on OpenCode, which uses its free models or a key the person imports ([cli-workers.md](cli-workers.md#opencode-accounts)): `off`, `container` (a worker of its own, see `-cli-worker-socket`), `local` (one-user instances only) or `local-unsafe` (development) ([cli-workers.md](cli-workers.md)) | never |
 | `-terminals` | `TASKTO_TERMINALS` | `terminals` | `false` | Personal desk shells in a [dedicated worker](cli-workers.md#isolated-terminal-worker). Requires container CLI workers and refuses the unsafe override. | never |
+| `-local-terminals` | `TASKTO_LOCAL_TERMINALS` | `local_terminals` | `false` | Let the one person of this server open a shell of the server's own account, from a browser on this same machine ([cli-workers.md](cli-workers.md#terminals-in-local-mode)). The server refuses to start unless `-cli-workers local` is set by name, `-addr` is a loopback address, `-public-url` is empty and the unsafe override is off. | never |
+| `-local-terminal-folders` | `TASKTO_LOCAL_TERMINAL_FOLDERS` | `local_terminal_folders` | | Folders such a shell may start in besides the home folder: up to 32 absolute paths, separated by commas (so a path with a comma can't be named), without links in them. | never |
 | `-cli-worker-socket` | `TASKTO_CLI_WORKER_SOCKET` | `cli_worker_socket` | | the CLI worker's socket; needed with `-cli-workers container` | never |
 | `-cli-proxy-listen` | `TASKTO_CLI_PROXY_LISTEN` | `cli_proxy_listen` | `127.0.0.1` on a free port with `local` and `local-unsafe`; none with `container` | where the per-turn proxy listens (workspaces' shared CLI accounts, and taskto's tools for CLI turns), apart from the public address: `host:port`, or `unix:/path` in container mode, for the worker to relay (a `unix:` listener is accepted and unused with `off`, which is how Compose passes it, and refused with `local` and `local-unsafe`; [account-switching.md](account-switching.md)) | never |
 | `-cli-proxy-url` | `TASKTO_CLI_PROXY_URL` | `cli_proxy_url` | its listen address with `local` and `local-unsafe` | the per-turn proxy as the CLIs reach it, such as `http://127.0.0.1:8081`; needs `-cli-proxy-listen`; in container mode it is required whenever `-cli-proxy-listen` is set, TCP or `unix:`, and with a `unix:` listener it is the worker's relay's URL | never |
@@ -144,6 +146,12 @@ On first start the server has no users, and prints a one-time setup token to its
 someone who can read the server's log can set it up. The owner invites the rest. Serve it
 over HTTPS: the session cookie is `Secure`. See [install.md](install.md) and
 [api.md](api.md).
+
+## Signing in to a coding agent from the command line
+
+`taskto cli-login <claude|codex|grok> [-account n] [-config file] [-data-dir dir]` finishes a coding
+agent's sign-in on a server with `-cli-workers local`, beside the running server
+([cli-workers.md](cli-workers.md#signing-in-from-the-command-line-in-local-mode)).
 
 ## Backups and maintenance commands
 

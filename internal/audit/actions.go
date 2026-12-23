@@ -151,6 +151,9 @@ const (
 	NodeTerminalOpened    = "node_terminal_opened"
 	NodeTerminalEnded     = "node_terminal_ended"
 
+	LocalTerminalOpened = "local_terminal_opened"
+	LocalTerminalEnded  = "local_terminal_ended"
+
 	BrowserLocationChanged = "browser_location_changed"
 	BrowserRouteChanged    = "browser_route_changed"
 

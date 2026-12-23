@@ -129,6 +129,11 @@
         "terminal": "Sign in in a terminal",
         "start": "Start signing in"
       },
+      "onServer": {
+        "help": "You can sign in on the server’s own computer. Open its terminal app, run this command, and then choose Check again here:",
+        "data": "If it can’t find the server’s data, add -data-dir and the folder the server uses.",
+        "stillOut": "{name} still isn’t signed in on the server’s computer."
+      },
       "others": {
         "title": "Or use another account that already works:",
         "shared": "{name}, shared by the workspace",

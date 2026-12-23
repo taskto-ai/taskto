@@ -85,7 +85,7 @@ func TestOnlyASettingWithNoFixedValueIsBlank(t *testing.T) {
 	}
 	noFixedValue := strings.Fields(`update_status_dir update_request_dir capacity_report_dir restore_drill_dir removals_log_dir trusted_proxies sso_providers public_url smtp_host smtp_from
 		smtp_username smtp_password_file managed_oauth_url app_gallery_url app_gallery_key agent_providers cli_worker_socket config
-		storage_quota_workspace storage_quota_user agent_entry browser_chromium cli_proxy_listen cli_proxy_url`)
+		storage_quota_workspace storage_quota_user agent_entry local_terminal_folders browser_chromium cli_proxy_listen cli_proxy_url`)
 	for _, item := range list.Settings {
 		if item.Secret || item.Source != SourceDefault {
 			continue

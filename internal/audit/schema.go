@@ -109,6 +109,7 @@ var (
 	isoDate              = matching("date", isoDateRe, 10)
 	invoiceMonth         = matching("month", invoiceMonthRe, 7)
 	legalHoldKinds       = oneOf("space", "audit_range")
+	localTerminalEndings = oneOf("exited", "closed", "idle", "expired", "lost", "signed_out", "another_account", "server_stopped", "not_started")
 	instant              = matching("time", instantRe, 24)
 )
 
@@ -129,6 +130,9 @@ var schemas = map[string]map[string]kind{
 	NodeTerminalChanged:   {"on": boolean},
 	NodeTerminalOpened:    {"kind": terminalKinds, "cli": clis},
 	NodeTerminalEnded:     {"reason": terminalEndings, "minutes": number},
+
+	LocalTerminalOpened: {},
+	LocalTerminalEnded:  {"reason": localTerminalEndings, "minutes": number},
 
 	BrowserLocationChanged: {"on_computer": boolean},
 	BrowserRouteChanged:    {"routed": boolean},

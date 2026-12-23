@@ -10,7 +10,7 @@ import {
   useState,
 } from 'react'
 import { type ComputerNode, type ComputerTerminals, forAccount, type NodeList, terminalsPath } from '../api'
-import type { TerminalList } from '../api.gen'
+import type { LocalTerminalList, TerminalList } from '../api.gen'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { onSessionChange, sameLogin } from '../session'
@@ -29,6 +29,8 @@ import {
   shellOf,
 } from './computerTerminals'
 import { deskApi } from './deskApi'
+import { LocalTerminalDialog } from './LocalTerminalDialog'
+import { type LocalShell, localDeskShell, pathOf, readLocalTerminals } from './localTerminals'
 import './terminal.css'
 
 const Screen = lazy(() => import('./TerminalScreen'))
@@ -38,6 +40,7 @@ type Service = {
   workspace: number
   user: number
   container: string[] | null
+  local: LocalTerminalList | null
   computers: Computer[]
   login: number
   refresh: () => void
@@ -67,6 +70,7 @@ export function DeskTerminals({
   children: ReactNode
 }) {
   const [list, setList] = useState<TerminalList>()
+  const [local, setLocal] = useState<LocalTerminalList | null>(null)
   const [found, setFound] = useState<Computer[]>([])
   const [login, setLogin] = useState(0)
   const path = terminalsPath(workspace)
@@ -80,7 +84,11 @@ export function DeskTerminals({
         if (current === generation.current) set(value)
       }
     deskApi<TerminalList>(path)
-      .then(keep(setList))
+      .then(async (reply) => {
+        keep(setList)(reply)
+        const own = reply.enabled ? null : await readLocalTerminals(user)
+        keep(setLocal)(own?.enabled ? own : null)
+      })
       .catch(() => {})
     if (computers)
       readComputers(user, latest.current)
@@ -100,6 +108,7 @@ export function DeskTerminals({
       generation.current++
       latest.current = []
       setList(undefined)
+      setLocal(null)
       setFound([])
       setLogin((n) => n + 1)
     }
@@ -118,7 +127,7 @@ export function DeskTerminals({
   }, [refresh])
   const container = list?.enabled ? (list.ids ?? []) : null
   return (
-    <Terminals.Provider value={{ workspace, user, container, computers: found, login, refresh }}>
+    <Terminals.Provider value={{ workspace, user, container, local, computers: found, login, refresh }}>
       {children}
     </Terminals.Provider>
   )
@@ -151,12 +160,13 @@ function ComputerScreen({
   )
 }
 
-type Target = { container: string } | { computer: ComputerShell }
+type Target = { container: string } | { local: LocalShell } | { computer: ComputerShell }
 
 export function useDeskTerminal() {
   const service = useContext(Terminals)
   const [target, setTarget] = useState<Target>()
   const [asking, setAsking] = useState<ComputerNode>()
+  const [askingHere, setAskingHere] = useState(false)
   const launcher = useRef<HTMLSpanElement>(null)
   const hiding = useRef(false)
   const t = useT()
@@ -166,6 +176,7 @@ export function useDeskTerminal() {
     setHeldBy(login)
     setTarget(undefined)
     setAsking(undefined)
+    setAskingHere(false)
   }
   useEffect(() => {
     if (target || !hiding.current) return
@@ -173,7 +184,7 @@ export function useDeskTerminal() {
     launcher.current?.querySelector('button')?.focus()
   }, [target])
   if (!service) return {}
-  const { computers } = service
+  const { computers, local } = service
   const first = computers.find((c) => blockedBy(c.state) === null) ?? computers[0]
   const hide = () => {
     hiding.current = true
@@ -183,6 +194,7 @@ export function useDeskTerminal() {
   const choices: { key: string; label: string; go: () => void }[] = []
   if (service.container)
     choices.push({ key: 'container', label: t('desk.newTerminal'), go: () => setTarget({ container: '' }) })
+  if (local) choices.push({ key: 'local', label: t('desk.localTerminal.new'), go: () => setAskingHere(true) })
   if (first) choices.push({ key: 'computer', label: t('desk.computerTerminal.open'), go: () => setAsking(first.node) })
   for (const id of service.container ?? [])
     choices.push({
@@ -190,6 +202,13 @@ export function useDeskTerminal() {
       label: t('desk.resumeTerminal', { id: id.slice(0, 6) }),
       go: () => setTarget({ container: id }),
     })
+  if (local)
+    for (const { id, folder } of local.terminals ?? [])
+      choices.push({
+        key: id,
+        label: t('desk.resumeTerminal', { id: id.slice(0, 6) }),
+        go: () => setTarget({ local: { id, path: pathOf(local, folder) } }),
+      })
   for (const { node, state } of computers)
     for (const open of state.terminals.filter((x) => x.attachable))
       choices.push({
@@ -221,8 +240,21 @@ export function useDeskTerminal() {
       {control}
     </span>
   )
-  const panel = (target || asking) && (
+  const panel = (target || asking || (askingHere && local)) && (
     <>
+      {askingHere && local && (
+        <LocalTerminalDialog
+          list={local}
+          user={service.user}
+          onClose={() => setAskingHere(false)}
+          onChanged={service.refresh}
+          onOpened={(opened) => {
+            setAskingHere(false)
+            setTarget({ local: opened })
+            service.refresh()
+          }}
+        />
+      )}
       {asking && (
         <ComputerTerminalDialog
           computers={computers.map((c) => c.node)}
@@ -244,6 +276,14 @@ export function useDeskTerminal() {
             <Screen
               workspace={service.workspace}
               initial={target.container}
+              onDetach={hide}
+              onReady={service.refresh}
+            />
+          ) : 'local' in target ? (
+            <Screen
+              workspace={service.workspace}
+              initial={target.local.id}
+              shell={localDeskShell(t, target.local, service.user)}
               onDetach={hide}
               onReady={service.refresh}
             />

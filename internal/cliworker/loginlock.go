@@ -51,10 +51,14 @@ func lockLogin(state string, cli CLI, slot Slot) (func(), error) {
 }
 
 func (w *Worker) lockLogin(cli CLI, slot Slot) (func(), error) {
-	if w.node == nil || w.node.state == "" {
+	state := w.cfg.LoginState
+	if w.node != nil {
+		state = w.node.state
+	}
+	if state == "" {
 		return func() {}, nil
 	}
-	return lockLogin(w.node.state, cli, slot)
+	return lockLogin(state, cli, slot)
 }
 
 func (l *Login) close() {

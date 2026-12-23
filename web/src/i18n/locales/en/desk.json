@@ -17,6 +17,21 @@
     "reconnectTerminal": "Reconnect",
     "terminalGap": "Some earlier output is no longer available.",
     "terminalTemporary": "Temporary home, no network",
+    "localTerminal": {
+      "new": "New terminal…",
+      "name": "Terminal on this computer",
+      "title": "Open a terminal",
+      "home": "Home folder ({path})",
+      "reach": "The folder is only where the terminal starts. It can reach everything your account can on this computer, and that includes this server’s own files: its master key and its database.",
+      "kept": "What you type and see isn’t saved. It ends when you sign out, after 30 minutes without typing, and after 8 hours.",
+      "password": "taskto.ai asks for your password the first time you open a terminal after you sign in.",
+      "about": "Started in {path}. It can reach everything your account can on this computer, this server’s keys and database included.",
+      "detached": "This page lost its connection to the terminal, or you opened it in another tab. It may still be running.",
+      "ended": {
+        "lost": "The terminal stopped unexpectedly.",
+        "another_account": "Ended because this server has a second account now."
+      }
+    },
     "organize": "Desk contents and color",
     "color": "Desk color",
     "blue": "Blue",

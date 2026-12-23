@@ -265,7 +265,7 @@ test('a failed login shows why and can be tried again; Cancel ends one', async (
     'The coding agent ended the sign-in without accepting it.',
   )
   expect(screen.queryByText(/the device code was denied/)).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Check again Grok Build' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Check again Grok Build' })).toBeTruthy()
   const before = count(calls, 'GET', '/api/me/cli-accounts/grok/login')
   await poll()
   expect(count(calls, 'GET', '/api/me/cli-accounts/grok/login')).toBe(before)
