@@ -302,6 +302,7 @@ the conversation to this assistant: no more messages, stops, renames or waits.
 Opening a batch without ask mode, accepting a batch, renaming and concluding are
 audited as the assistant's actions. Answering a conversation's questions or
 permission prompts, choosing a CLI account and switching CLI are not available.
+[mcp-assistant-tools.md](mcp-assistant-tools.md) is the design for these limits. None of it is built.
 
 While an assistant controls a conversation, the server holds the owner's tools off.
 An owner message while the assistant is busy cannot give that work tools. When the
