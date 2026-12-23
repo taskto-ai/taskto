@@ -157,12 +157,21 @@ func copyProgram(policy winsec.Private, dir, name, from string) error {
 }
 
 func InstallNode(out func(string)) error {
-	state, err := OpenNodeState()
+	return installUserEntry(AdmitUser, OpenNodeState, func(state *NodeState) error {
+		return productionInstaller(state, out).install()
+	})
+}
+
+func installUserEntry(admit func() error, open func() (*NodeState, error), install func(*NodeState) error) error {
+	if err := admit(); err != nil {
+		return err
+	}
+	state, err := open()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = state.Close() }()
-	return productionInstaller(state, out).install()
+	return install(state)
 }
 
 func (i userInstaller) install() error {

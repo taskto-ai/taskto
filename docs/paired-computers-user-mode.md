@@ -190,7 +190,7 @@ A computer has a user-mode node or a protected one, never both for the same pers
 node install` as the person refuses when the protected install's metadata exists
 (`/etc/taskto/node` on Linux, and its counterparts on macOS and Windows). `sudo taskto node
 install` refuses when the person it would record has a user-mode service or a user-mode
-credential. Moving from one to the other means uninstalling, installing and pairing again.
+credential, and so does `taskto node install --protected` on Windows. Moving from one to the other means uninstalling, installing and pairing again.
 `taskto node serve` refuses to start when a protected install exists, so a person can't run
 around their own supervisor by accident. Several people on one computer can each have their own
 user-mode node, as they have their own accounts.
@@ -773,7 +773,8 @@ only).
      started has run for a minute and while that node is still running, takes `update.lock`
      (retrying every 30 seconds while another command holds it) and removes every other folder
      in `bin\`, never the launcher. `taskto node update` refuses an elevated token and a
-     protected install before it opens the state (also with `--check`). `taskto node install`
+     protected install before it opens the state (also with `--check`), and so does
+     `taskto node install`, so a refused one makes no folder. `taskto node install`
      publishes the pair, the launcher, the pointer and the Run value under `keeper.lock` and
      `update.lock`, in that order and with the value last, so an uninstall can't run between
      them, a cut leaves a whole pair with the old (or no) value, and running the install again
@@ -1145,8 +1146,10 @@ The owner answered on 2026-12-16. Every default below holds as written, except t
 which are Apple silicon only.
 
 1. **Command names.** `taskto node install` and `pair` as the person mean user mode; with `sudo`
-   they mean the protected install (Linux today). One command name, the mode chosen by whether it
-   runs as root.
+   they mean the protected install (Linux and macOS). One command name, the mode chosen by whether it
+   runs as root. On Windows the mode is chosen by the flag instead (decided 2026-12-22): a plain
+   `install` is always user mode, refused from an elevated console, and `--protected` is the
+   protected install.
 2. **Linger on Linux.** Where polkit refuses `enable-linger` without a password, the install
    doesn't ask for `sudo`: it prints the one optional command, carries on, and the node runs only
    while the person is signed in.

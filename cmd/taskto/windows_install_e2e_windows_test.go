@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 )
@@ -258,6 +259,34 @@ func waitRunning(t *testing.T) {
 	t.Fatal("the service is not running")
 }
 
+func userModeTraces(t *testing.T) []string {
+	t.Helper()
+	local, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	if _, err := os.Lstat(filepath.Join(local, "taskto")); err == nil {
+		found = append(found, "folder")
+	} else if !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	key, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Run`, registry.QUERY_VALUE)
+	if errors.Is(err, registry.ErrNotExist) {
+		return found
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = key.Close() }()
+	if _, _, err := key.GetStringValue("taskto-node"); err == nil {
+		found = append(found, "startup entry")
+	} else if !errors.Is(err, registry.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return found
+}
+
 func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 	binary := os.Getenv(e2eBinary)
 	if binary == "" {
@@ -269,6 +298,21 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 	fail := func(step string, r consoleResult) {
 		t.Helper()
 		t.Fatalf("%s: exit %d, stderr %q\ndoctor:\n%s", step, r.code, r.stderr, doctorOf(t, binary))
+	}
+
+	if found := userModeTraces(t); len(found) != 0 {
+		t.Fatalf("a user-mode install is on this machine already: %v", found)
+	}
+	for _, args := range [][]string{{"node", "install"}, {"node", "install", "--user"}} {
+		r := inConsole(t, binary, args...)
+		if r.code == 0 || !strings.Contains(r.stderr, "normal terminal") || !strings.Contains(r.stderr, "--protected") {
+			t.Fatalf("%q from an elevated console must be refused and say what to do: %+v", args, r)
+		}
+		_, service := serviceState(t)
+		_, err := os.Lstat(protectedNodeDirectory(t))
+		if found := userModeTraces(t); service || gateAccountExists() || !errors.Is(err, os.ErrNotExist) || len(found) != 0 {
+			t.Fatalf("%q must make nothing: service %v, account %v, records %v, user mode %v", args, service, gateAccountExists(), err, found)
+		}
 	}
 
 	if out, err := exec.Command("net", "user", "taskto-node", "Zx9!notTask1", "/add").CombinedOutput(); err != nil {
@@ -298,8 +342,8 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 		t.Fatal("a refused install left records")
 	}
 
-	if r := inConsole(t, binary, "node", "install"); r.code != 0 {
-		fail("an elevated install must be the protected one by default", r)
+	if r := inConsole(t, binary, "node", "install", "--protected"); r.code != 0 {
+		fail("the protected install", r)
 	}
 	installed := gateAccountSID()
 	t.Cleanup(func() {
@@ -352,6 +396,11 @@ func TestWindowsProtectedInstallEndToEnd(t *testing.T) {
 
 	if r := inConsole(t, binary, "node", "install", "--protected"); r.code == 0 {
 		fail("a second install must be refused", r)
+	}
+	for _, args := range [][]string{{"node", "install"}, {"node", "install", "--user"}} {
+		if r := inConsole(t, binary, args...); r.code == 0 || !strings.Contains(r.stderr, "has a protected install") {
+			fail("a per-user install beside the protected one must be refused and say so", r)
+		}
 	}
 	waitRunning(t)
 

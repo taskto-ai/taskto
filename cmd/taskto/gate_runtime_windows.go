@@ -33,7 +33,7 @@ func runNodeGate(args []string) error {
 	case "unpair":
 		return runNodeUnpair(args[1:])
 	case "install":
-		if len(args) > 2 || (len(args) == 2 && args[1] != userInstallFlag) {
+		if !choosesPerUser(args[1:]) {
 			return errors.New("usage: taskto node install [--user | --protected]")
 		}
 		return nodes.InstallNode(printLine)

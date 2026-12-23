@@ -39,10 +39,15 @@
 > control pipe (one request per connection, answered only to an elevated administrator's token
 > after the handshake that pins the supervisor's process) to the gate, which redeems it and keeps
 > the credential; the person's account never sees it, and the console prints the same fixed
-> status lines as on Linux and macOS. An unelevated `pair` refuses with a fixed line before it asks for anything; the code is read with console echo off (restored on every exit, Ctrl+C included), and `--code` is accepted as on Linux and macOS, with the same warning that a command line is seen by others. The control pipe reads whole messages only (message read mode, 4096 bytes at most); a handshake and a request in one message, or a longer one, are refused before the handler. An
-> **elevated** `taskto node install` now makes the protected install by default (it prints the
-> consent text first, and refuses while a user-mode install exists for the account, which `taskto node uninstall --forget` from a console that is not elevated removes); `taskto node install --user` from any console, and `install` from a
-> console that is not elevated, make the user-mode install. **Logs and the doctor.** The
+> status lines as on Linux and macOS. An unelevated `pair` refuses with a fixed line before it asks for anything; the code is read with console echo off (restored on every exit, Ctrl+C included), and `--code` is accepted as on Linux and macOS, with the same warning that a command line is seen by others. The control pipe reads whole messages only (message read mode, 4096 bytes at most); a handshake and a request in one message, or a longer one, are refused before the handler. A
+> plain `taskto node install` (or `install --user`) always means the user-mode install, from any
+> console. An elevated console can't make one safely: the token may be another account's, whose
+> files and startup entry it would write. So there it changes nothing and says to run it in a
+> normal terminal or to add `--protected`. Only `taskto node install --protected` makes the
+> protected install (it prints the consent text first, and refuses while a user-mode install exists
+> for the account, which `taskto node uninstall --forget` from a console that is not elevated
+> removes). Where a protected install exists, whole or half-finished, a plain `install` is refused
+> and says so, and `update`, `uninstall` and `doctor` still act on it. **Logs and the doctor.** The
 > supervisor writes a closed list of events to the Windows event log (source `taskto-node`: ids 10
 > to 15, `gate_started`, `gate_refused`, `gate_ended`, `node_started`, `node_refused`,
 > `node_ended`; no name, path, address or secret), and `doctor` adds three lines for an elevated
@@ -57,7 +62,7 @@
 > `THREAD_SET_CONTEXT`; the doctor says `failed` for `2`, `ok` for `1` and `not-checked` for any other answer or no answer, and `needs-admin` for an ordinary run), `desktop` (the session has the interactive window station and desktop the browser needs),
 > `chrome` (found and passing the trusted-program check) and `git` (Git for Windows' `cmd\git.exe` and `bin\bash.exe` found in one
 > trusted install folder); the last three are `not-checked`, never `failed`, when missing. A Windows
-> end-to-end test (the default install, the service running and starting its programs, a pairing
+> end-to-end test (a plain install refused with nothing made, the protected install, the service running and starting its programs, a pairing
 > attempt through the control pipe, a second install
 > refused, update twice, uninstall that removes only the recorded account) runs on
 > `windows-latest` in `windows-stack.yml`, and the supervisor's launch tests run as
@@ -188,7 +193,7 @@ person with no sign-in is therefore a node that has none of what makes it useful
 built. The consequence is plain and the web app says it: a turn on a computer ends when the person
 signs out ([open question 2](#decided-by-the-owner)).
 
-**The install**, `taskto node install`, run from a terminal that is **elevated** (Run as
+**The install**, `taskto node install --protected`, run from a terminal that is **elevated** (Run as
 administrator), with the person's name taken from the signed-in user rather than from `SUDO_USER`.
 UAC's consent prompt is the counterpart of `sudo`'s password: the command checks that the process is
 elevated and that a console is attached, and nothing more. The person is never `SYSTEM`,
@@ -256,7 +261,7 @@ account policy, cross-account NTFS permissions, service configuration and deleti
 LocalSystem startup, the control handshake and S4U across interactive sign-in and reboot.
 A source build needs the supervisor entry point before the service can start.
 
-**An install that stopped half way** is recovered by running `taskto node install` again or
+**An install that stopped half way** is recovered by running `taskto node install --protected` again or
 `taskto node uninstall`; both read the intent record first. With phase `account` and no SID, the
 account is the one whose comment is the record's install id, if any exists (a crash after the
 account was made and before its SID was written is the only way into this state); with a SID, it is
@@ -1316,7 +1321,7 @@ Linux job, so a build break is caught there.
 7. **The service and the install (wired; the gate and the node launch).** `taskto node install --protected`,
    `supervise`, `update`, `uninstall` and `doctor` are wired and tested end to end on
    `windows-latest`; the supervisor now starts the gate (a batch-type S4U token, the inherited
-   pipes, `taskto node gate`) and the node (`taskto node run`); `taskto node pair` through the control pipe, the event log and the elevated default are built (see the status above); what remains is an end-to-end run of the node in a
+   pipes, `taskto node gate`) and the node (`taskto node run`); `taskto node pair` through the control pipe, the event log and the `--protected` flag are built (see the status above); what remains is an end-to-end run of the node in a
    person's session on the runner (its interactive token is a full administrator's, which the
    node refuses). `svc` for `taskto-node`, `CreateService`, the account made with
    the deny rights, the records with SIDs and the profile's id, the copy of the program, `uninstall`,
@@ -1355,7 +1360,7 @@ here.
 
 - **Entry points.** `InstallLocal` and `UninstallLocal` are the only entry points to the native
   operations. They go through the same terminal check and exclusive lock as the recovery engine.
-  `taskto node install` and `uninstall` dispatch to them. The terminal's user and the installation stay fixed across
+  `taskto node install --protected` and `uninstall` dispatch to them. The terminal's user and the installation stay fixed across
   every platform call. Removal needs only an elevated administrator, even if the original person
   can no longer sign in.
 - **Messages.** The doctor never prints a string from a record or from the operating system, only
