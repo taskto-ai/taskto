@@ -786,7 +786,7 @@
     "node_folder_changed": "Seu computador oferece essa pasta de outro jeito agora. Veja de novo antes de compartilhar.",
     "node_terminal_server_off": "Este servidor não permite terminais em computadores.",
     "node_terminal_off": "O terminal está desativado para este computador. Ative-o em Configurações → Seus computadores.",
-    "node_terminal_computer_off": "Os terminais não estão ativados nesse computador. Execute “taskto node terminal on” nele e tente de novo.",
+    "node_terminal_computer_off": "Os terminais não estão ativados nesse computador. Ative-os lá e tente de novo.",
     "node_terminal_unsupported": "A versão do taskto.ai nesse computador não consegue abrir este terminal. Atualize-a nele.",
     "node_terminal_folder_gone": "Essa pasta não está mais no computador. Escolha outra.",
     "node_terminal_limit": "Há terminais demais abertos. Encerre um e tente de novo.",

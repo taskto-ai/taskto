@@ -1,9 +1,9 @@
 # A terminal on a paired computer and in local mode
 
 > **Status: decided, being built** in the order of the [build steps](#build-steps). Built so far:
-> the sign-in help (step 1), the shell engine (step 2), the computer's side
-> ([below](#the-computers-side-as-built), step 3) and the server's side for a paired computer
-> (step 4). No page of the web app opens a terminal yet. The owner's choices are at the end
+> the sign-in help (step 1), the shell engine (step 2), and for a paired computer its own side
+> ([below](#the-computers-side-as-built), step 3), the server's side (step 4) and the web app
+> ([below](#the-web-app-as-built), step 5). The owner's choices are at the end
 > ([Decided by the owner](#decided-by-the-owner)). What existed before is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
@@ -446,7 +446,8 @@ build on step 2.
 4. **The server's side** (built). `-computer-terminals`, the migration, the switch with the password, open,
    attach and end, the audit events.
    *Accepted when* the cross-user, switch and ending tests above pass against a fake computer.
-5. **The web app.** The switch and its consent in Settings → Computers, the computer and folder
+5. **The web app** (built, [below](#the-web-app-as-built)). The switch and its consent in Settings →
+   Your computers, the computer and folder
    choice in the desk's terminal menu, the line that says what the shell reaches, the open terminals.
    *Accepted when* the flow passes in `make web-e2e` against a real node, in both languages.
 6. **The sign-in terminal.** `kind: sign_in`, offered on the failed screen, with the status check at
@@ -463,6 +464,36 @@ build on step 2.
 Windows; a terminal for another person or shared to watch; recording or searching output; file
 transfer (shared folders do that); shells that outlive the server or the login; network access or
 sign-in in the container terminal; Antigravity and OpenCode, which don't run on computers.
+
+## The web app, as built
+
+**Settings → Your computers → Terminal** (`web/src/settings/ComputerTerminal.tsx`) shows both
+switches. The computer's own is shown with the command that changes it there, and has no control. The command
+names the program by its full path (`web/src/nodeCommand.ts`, shared with the sign-in help), and where
+the system or the install isn't known it says that `taskto` stands for that computer's program. The
+one in taskto.ai needs the password to turn on, under a notice that says what it means, and nothing to
+turn off. The open terminals are listed with **End**, those of other logins too.
+
+**On the desk**, the terminal menu offers a computer when the server allows terminals on computers. It
+offers this login's own open ones to go back to. The dialog (`web/src/desk/ComputerTerminalDialog.tsx`)
+takes a computer and a folder, says that the folder is only where the shell starts, and asks for the
+password when the server says this login owes it. When a switch is off or the computer is away it names
+that one thing and where to change it, opens nothing, and never picks another computer, not even when the chosen one leaves the list.
+
+**The screen** is `web/src/desk/TerminalScreen.tsx`, the one the container's terminal uses. A caller
+that gives it a `shell` (`DeskShell`: the id, the path to attach to, the name and the texts) gets a
+terminal that is already open, and the screen only attaches. It knows nothing of computers.
+
+- The output is untrusted. It is drawn by xterm.js, never as HTML. A link in it opens nothing, and a
+  request to write the clipboard or change the page's title does nothing.
+- Nothing typed or shown is stored in the browser. The one thing remembered is whether the terminal is
+  read aloud, a preference.
+- A lost connection says that the terminal may still be running and offers **Reconnect** and **End terminal**, which resumes
+  after the last byte. A gap is said, and so is each reason a terminal ended, in the person's language.
+- **Ctrl+Shift+Enter** leaves the terminal for its buttons, since Tab belongs to the shell. On a touch
+  screen a row of keys types Esc, Tab, Ctrl+C and the arrows.
+- **End terminal** asks the server to end it, and the screen closes only when that worked.
+- A change of login closes the screen, also when the same person signs in again in another tab.
 
 ## Decided by the owner
 

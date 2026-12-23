@@ -1515,7 +1515,8 @@ password again (`node_terminals`, which goes with the computer and with its last
 **The server's side** is `internal/nodes/terminals.go` (the switch, the routes and the audit events),
 `terminal_client.go` (the strict client of the computer's `/terminals` routes) and `terminal_shell.go`
 (one open shell), over `internal/deskterm`, which holds what any desk terminal shares: who owns it,
-the caps, the pages and the ending.
+the caps, the pages and the ending. **The web app's side** is in
+[terminal.md](terminal.md#the-web-app-as-built).
 
 - A terminal belongs to a person, a login and a computer. Only that login attaches. The person's
   other logins see that it is open and can end it. For anyone else it doesn't exist.

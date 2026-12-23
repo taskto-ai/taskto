@@ -14,6 +14,7 @@ import {
 } from '../api'
 import { type Key, useT } from '../i18n'
 import { useLoad } from '../load'
+import { type Installed, nodeCommand } from '../nodeCommand'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
@@ -37,22 +38,9 @@ function whyKey(login: CliLogin): Key {
   return login.state === 'expired' ? 'settings.cliAccounts.expired' : 'settings.cliAccounts.failed'
 }
 
-const PROGRAMS: Record<string, Record<string, string>> = {
-  linux: {
-    user: '~/.local/share/taskto/node/bin/taskto',
-    protected: '/usr/local/libexec/taskto/taskto',
-  },
-  darwin: {
-    user: '~/"Library/Application Support/taskto/node/bin/taskto"',
-    protected: '"/Library/Application Support/taskto/node/libexec/taskto"',
-  },
-}
-
-export function signInCommand(account: string, node: Pick<ComputerNode, 'os' | 'install'>): string | null {
-  const program = PROGRAMS[node.os]?.[node.install]
-  if (!program) return null
+export function signInCommand(account: string, node: Installed): string | null {
   const [cli, number] = account.split('-')
-  return `${program} node login ${cli}${number ? ` --account ${number}` : ''}`
+  return nodeCommand(node, `login ${cli}${number ? ` --account ${number}` : ''}`)
 }
 
 function OnTheComputer({ account, place }: { account: string; place: Place & { kind: 'computer' } }) {

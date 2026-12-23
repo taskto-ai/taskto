@@ -787,7 +787,7 @@
     "node_folder_changed": "Your computer offers that folder differently now. Look at it again before sharing.",
     "node_terminal_server_off": "This server doesn’t allow terminals on computers.",
     "node_terminal_off": "The terminal is off for this computer. Turn it on in Settings → Your computers.",
-    "node_terminal_computer_off": "Terminals aren’t turned on at that computer. Run “taskto node terminal on” there, then try again.",
+    "node_terminal_computer_off": "Terminals aren’t turned on at that computer. Turn them on there, then try again.",
     "node_terminal_unsupported": "That computer’s version of taskto.ai can’t open this terminal. Update it there.",
     "node_terminal_folder_gone": "That folder isn’t on the computer any more. Choose another one.",
     "node_terminal_limit": "Too many terminals are open. End one and try again.",

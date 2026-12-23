@@ -165,6 +165,35 @@
           "lost": "Lost",
           "failed": "Failed"
         }
+      },
+      "terminal": {
+        "action": "Terminal",
+        "title": "Terminal on {name}",
+        "help": "With this you can open a terminal on this computer from your desk. It is only yours: the agent can’t open it, read it or type in it. It works when it is on in both places.",
+        "atComputer": "At the computer",
+        "inSettings": "In taskto.ai",
+        "atComputerHelp": "This can only be changed on {name} itself, with the command below. This page shows it and can’t change it.",
+        "on": "On",
+        "off": "Off",
+        "offline": "Offline",
+        "unsupported": "Not available",
+        "unknown": "Unknown",
+        "consentTitle": "What turning this on means",
+        "consent": "Whoever is signed in as you and knows your password can type commands on {name}, and reach everything your account can there.",
+        "consentServer": "What you type and see passes through this server. It isn’t saved, but whoever controls the server could read it or type in the terminal. Don’t type passwords for other services there.",
+        "consentMac": "On a Mac, typing your password after “sudo” gives that terminal administrator rights.",
+        "askAgain": "To turn this on, enter your password again, and your two-factor code if you use one. Turning it off needs no password.",
+        "turnOn": "Turn on",
+        "turnOff": "Turn off",
+        "turnOffHelp": "Turning this off ends every open terminal on {name}.",
+        "turningOff": "Ending the open terminals. This can take 15 seconds.",
+        "list": "Open terminals",
+        "none": "No open terminals.",
+        "opened": "Opened {time}",
+        "otherSignIn": "Opened in another sign-in, so you can only end it here",
+        "unlisted": "A folder this computer no longer lists",
+        "end": "End",
+        "endQuestion": "End this terminal?"
       }
     }
   }

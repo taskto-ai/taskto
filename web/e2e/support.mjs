@@ -145,7 +145,7 @@ export function scenario(
     const page = await context.newPage()
     page.on('console', (m) => m.type() === 'error' && messages.push(`console: ${m.text()}`))
     page.on('pageerror', (e) => messages.push(`pageerror: ${e.message}`))
-    await fn({ page, context, browser, server, base: server.base, messages })
+    await fn({ page, context, browser, server, base: server.base, messages, skip: (why) => t.skip(why) })
     await context.tracing.stop()
     passed = true
   })
