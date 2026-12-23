@@ -56,6 +56,20 @@ func (f *housekeepingFixture) write(t *testing.T, text string) {
 	}
 }
 
+func (f *housekeepingFixture) writeDuringARotation(t *testing.T, text string, deadline time.Time) {
+	t.Helper()
+	for _, out := range f.outputs {
+		_, err := unix.Write(int(out.Fd()), []byte(text))
+		for errors.Is(err, unix.EBADF) && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+			_, err = unix.Write(int(out.Fd()), []byte(text))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func readText(t *testing.T, path string) string {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -91,7 +105,7 @@ func TestTheSupervisorWritesToTheNewLogAfterTheOldOneWasRotatedWithNoSignal(t *t
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		f.write(t, "after\n")
+		f.writeDuringARotation(t, "after\n", deadline)
 		if data, err := os.ReadFile(f.h.log); err == nil && strings.Contains(string(data), "after") {
 			if strings.Contains(string(data), "before") {
 				t.Fatalf("the new log holds what was written before the rotation: %q", data)
