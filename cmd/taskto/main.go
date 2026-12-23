@@ -557,7 +557,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	liveHub.UseInstanceLimit(streamLimit)
 	convs.UseInstanceStreamLimit(streamLimit)
 	wireLoadSources(load, loadSourceParts{
-		db: sqlDB, dataDir: cfg.DataDir, jobs: scheduler, convs: convs, cli: cliAccounts, hub: liveHub, browsers: browsers, host: hostSampler,
+		db: sqlDB, dataDir: cfg.DataDir, jobs: scheduler, convs: convs, cli: cliAccounts, hub: liveHub, browsers: browsers, host: hostSampler, turns: turnLimit,
 	})
 	convs.SetCapabilities(tools.Capability)
 	convs.SetChildCapabilities(tools.ChildCapability)

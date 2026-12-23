@@ -29,6 +29,7 @@ type AssistantGrant struct {
 	CLI         string `json:"cli,omitempty"`
 	CLIAccounts bool   `json:"cli_accounts,omitempty"`
 	Waiting     bool   `json:"waiting,omitempty"`
+	Load        bool   `json:"load,omitempty"`
 }
 
 func (g *AssistantGrant) Scan(value any) error {
@@ -49,6 +50,7 @@ func (g *AssistantGrant) Value() (driver.Value, error) {
 
 var hostLabel = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 var errAssistantAdmin = errors.New("automatic dispatch requires a workspace admin")
+var errAssistantOperator = errors.New("reading the server's load is for an assistant of the server's operator, in the workspace the server was set up with")
 
 func (g *AssistantGrant) valid(w http.ResponseWriter) bool {
 	if g == nil {
@@ -108,14 +110,39 @@ func (g *AssistantGrant) authorize(ctx context.Context, tx *sql.Tx, workspace, u
 	if g.Open == "automatic" && role != RoleAdmin {
 		return errAssistantAdmin
 	}
+	if g.Load {
+		ok, err := operatesFrom(ctx, tx, workspace, user)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errAssistantOperator
+		}
+	}
 	return nil
+}
+
+func (g *AssistantGrant) offeredOnConsent() bool { return !g.Load && !g.AsksForCLI() }
+
+func operatesFrom(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, workspace, user int64) (bool, error) {
+	var ok bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM memberships m JOIN workspaces w ON w.id = m.workspace_id
+		WHERE m.workspace_id = ? AND m.user_id = ? AND m.role = ? AND w.is_setup = 1)`, workspace, user, RoleAdmin).Scan(&ok)
+	return ok, err
+}
+
+func (c AssistantClient) Operates(ctx context.Context) (bool, error) {
+	return operatesFrom(ctx, c.Accounts.db, c.Token.WorkspaceID, c.User)
 }
 
 func (g *AssistantGrant) details(read bool) audit.Details {
 	d := audit.Details{"read_conversations": read}
 	if g != nil {
 		d["open"], d["change"], d["files"], d["routines"], d["shared"] = g.Open, g.Change, g.Files, g.Routines, g.Shared
-		d["skills"], d["questions"], d["turn_files"], d["attach"], d["waiting"] = g.Skills, g.Questions, g.TurnFiles, g.Attach, g.Waiting
+		d["skills"], d["questions"], d["turn_files"], d["attach"] = g.Skills, g.Questions, g.TurnFiles, g.Attach
+		d["waiting"], d["load"] = g.Waiting, g.Load
 		d["cli"], d["propose_accounts"] = "off", g.CLIAccounts
 		if g.AsksForCLI() {
 			d["cli"] = "ask"

@@ -244,7 +244,8 @@ reads within your current space permissions. Skills enables `list_skills` and `r
 the [skills](skills.md) your own agents can use now, up to 60 calls a minute per token; it adds
 no skill to the conversations the assistant starts, unless [Turn files](#reading-on-a-turn) is on too. Questions enables answering the
 [questions](#questions) of conversations the assistant opened. Waiting enables
-[`list_waiting_prompts`](#waiting-prompts). Routines enables listing, proposing,
+[`list_waiting_prompts`](#waiting-prompts), and Load, for the server's operator only,
+[`read_server_load`](#the-servers-load). Routines enables listing, proposing,
 editing and pausing your routines. Proposals and edits leave routines paused.
 Conversation reads cover only conversations you own. Shared reads separately allow
 `list_shared_conversations` and `read_shared_conversation` for conversations another
@@ -273,6 +274,27 @@ open: one you share with someone is left out, even while its prompt waits for yo
 true when there may be more: the limit cut the list, a conversation couldn't be read, a computer that
 runs a turn is offline or doesn't answer, or you have more than the 100 most recently updated
 conversations the call reads. Up to 12 calls a minute per token.
+
+### The server's load
+
+`read_server_load` gives an assistant of the server's operator a short summary of how busy the server
+is, so it can tell a busy server from a broken one. Only an operator can turn the `load` switch on,
+only for a token of the workspace the server was set up with, and only in Settings: the consent page
+doesn't offer it and refuses it. Every call checks again that the token's owner is an operator;
+anyone else gets `operator_only` and nothing is measured. Up to 6 calls a minute per token.
+
+The reply holds `at`; `cpu_percent`, `memory_percent` and `load1`, from the last sample if it is at
+most 45 seconds old; `turns`, every agent turn running on the server, the built-in agent's and the
+coding agents' together (`running`, and `max`, the operator's
+[limit](sizing.md#per-instance-limits), `null` when there is none); `cli_turns`, the coding agents'
+turns on the server's own worker (`running`, `waiting`, `max`), which `turns` counts too;
+`browsers` (`running`, `max`); `jobs_overdue`, one total of the scheduler's overdue jobs (a lower
+bound when over 10,000 are due); and `backup`, the health word of the
+[load route](api.md#get-apiworkspacesworkspacecapacityload). A figure that can't be read, or
+whose feature is off, is `null`, never zero. The server measures its CPU only while someone reads the
+load, and needs two samples for it, so the first read after a quiet time has no `cpu_percent`: call
+again after about 15 seconds. The reply never names a route, a job, a person, a workspace, a path or
+a host, and the capacity routes themselves still refuse every access token.
 
 ### Starting and following a conversation
 

@@ -184,7 +184,7 @@ func TestADeniedClassIsNotListedToAnAssistant(t *testing.T) {
 	if _, err := f.db.Exec(`UPDATE memberships SET role = 'admin' WHERE user_id = ?`, f.userA); err != nil {
 		t.Fatal(err)
 	}
-	grant := &auth.AssistantGrant{Open: "ask", Change: true, Files: true, Routines: true, Shared: true, Skills: true, Questions: true, TurnFiles: true, Attach: true, Waiting: true}
+	grant := &auth.AssistantGrant{Open: "ask", Change: true, Files: true, Routines: true, Shared: true, Skills: true, Questions: true, TurnFiles: true, Attach: true, Waiting: true, Load: true}
 	assistant := &agenttools.Assistant{AssistantClient: auth.AssistantClient{Token: auth.Token{WorkspaceID: f.wsA, Assistant: grant, ReadConversations: true}, User: f.userA}}
 	h := transport(func(*http.Request) *mcp.Server { return assistantServer("test", f.tools, assistant) }, func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

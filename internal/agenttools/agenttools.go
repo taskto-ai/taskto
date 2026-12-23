@@ -31,6 +31,7 @@ import (
 	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
+	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/quota"
 	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/recordstore"
@@ -107,6 +108,8 @@ type Service struct {
 	answers       *ratelimit.Limiter
 	accountCalls  *ratelimit.Limiter
 	waitingCalls  *ratelimit.Limiter
+	loadCalls     *ratelimit.Limiter
+	load          atomic.Pointer[loadstats.Stats]
 }
 
 func (s *Service) SetConversations(service *conversations.Service) { s.conversations.Store(service) }
@@ -171,7 +174,8 @@ func New(o Options) *Service {
 	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode),
 		skillCalls: ratelimit.New(assistantSkillCalls, time.Minute, time.Now), answers: ratelimit.New(assistantAnswers, time.Minute, time.Now),
 		accountCalls: ratelimit.New(assistantAccountCalls, time.Minute, time.Now),
-		waitingCalls: ratelimit.New(assistantWaitingCalls, time.Minute, time.Now)}
+		waitingCalls: ratelimit.New(assistantWaitingCalls, time.Minute, time.Now),
+		loadCalls:    ratelimit.New(assistantLoadCalls, time.Minute, time.Now)}
 	if o.Approvals != nil {
 		s.approvals = o.Approvals
 	}
@@ -608,6 +612,8 @@ func (s *Service) callContent(ctx context.Context, c Caller, name string, args j
 			t = s.readSharedConversation
 		case "list_waiting_prompts":
 			t = s.listWaitingPrompts
+		case "read_server_load":
+			t = s.readServerLoad
 		}
 	}
 	if t == nil {

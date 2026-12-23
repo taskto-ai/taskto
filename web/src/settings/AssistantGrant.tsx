@@ -19,6 +19,7 @@ export const restricted: Grant = {
   turn_files: false,
   attach: false,
   waiting: false,
+  load: false,
 }
 
 const switches = [
@@ -43,12 +44,14 @@ function withSwitch(value: Grant, key: (typeof switches)[number], on: boolean): 
 export function AssistantGrant({
   value,
   admin,
+  operator = false,
   onChange,
   disabled,
   fixedHost,
 }: {
   value: Grant
   admin: boolean
+  operator?: boolean
   onChange: (grant: Grant) => void
   disabled?: boolean
   fixedHost?: boolean
@@ -111,6 +114,14 @@ export function AssistantGrant({
             const { cli_accounts: _, ...rest } = value
             onChange(e.target.checked ? { ...rest, cli_accounts: true } : rest)
           }}
+        />
+      )}
+      {!fixedHost && (operator || value.load) && (
+        <Switch
+          label={t('settings.tokens.load')}
+          checked={value.load ?? false}
+          disabled={disabled}
+          onChange={(e) => onChange({ ...value, load: e.target.checked })}
         />
       )}
       <p className="settings-muted">{t('settings.tokens.scopeHint')}</p>

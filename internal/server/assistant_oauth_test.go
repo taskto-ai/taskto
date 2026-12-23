@@ -93,6 +93,12 @@ func TestAssistantOAuthConsentAndExchange(t *testing.T) {
 		}
 		return dest.Query()
 	}
+	offered := body["assistant"]
+	body["assistant"] = map[string]any{"open": "ask", "load": true}
+	if code, refusal := s.browser(s.alice.cookie, "POST", path, body); code != 400 || refusal["code"] != "bad_request" || s.scalar("SELECT count(*) FROM access_tokens") != 0 {
+		t.Fatalf("an operator gave the load on the consent page: %d %v", code, refusal)
+	}
+	body["assistant"] = offered
 	if got := decision(false); got.Get("error") != "access_denied" || got.Has("code") || s.scalar("SELECT count(*) FROM access_tokens") != 0 {
 		t.Fatal("grant on decline")
 	}

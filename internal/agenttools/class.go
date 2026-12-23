@@ -44,6 +44,7 @@ var assistantToolClasses = map[string]Class{
 	"list_shared_conversations": ClassRead,
 	"read_shared_conversation":  ClassRead,
 	"list_waiting_prompts":      ClassRead,
+	"read_server_load":          ClassRead,
 	"wait_conversation":         ClassRead,
 	"read_question":             ClassRead,
 	"list_cli_accounts":         ClassRead,

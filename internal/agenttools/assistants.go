@@ -15,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/ratelimit"
 )
 
@@ -67,6 +68,8 @@ func (a *Assistant) Allows(name string) bool {
 		return g.Skills
 	case "list_waiting_prompts":
 		return g.Waiting
+	case "read_server_load":
+		return g.Load
 	case "list_routines", "propose_routine", "update_routine", "pause_routine":
 		return g.Routines
 	}
@@ -78,6 +81,7 @@ const (
 	assistantAnswers      = 30
 	assistantAccountCalls = 12
 	assistantWaitingCalls = 12
+	assistantLoadCalls    = 6
 )
 
 func (s *Service) limitAssistant(a *Assistant, name string) error {
@@ -90,6 +94,8 @@ func (s *Service) limitAssistant(a *Assistant, name string) error {
 		return assistantLimit(s.accountCalls, a)
 	case "list_waiting_prompts":
 		return assistantLimit(s.waitingCalls, a)
+	case "read_server_load":
+		return assistantLimit(s.loadCalls, a)
 	}
 	return nil
 }
@@ -101,6 +107,34 @@ func assistantLimit(l *ratelimit.Limiter, a *Assistant) error {
 	}
 	seconds := max(1, int(math.Ceil(wait.Seconds())))
 	return &Refusal{Status: http.StatusTooManyRequests, Message: fmt.Sprintf("this assistant made too many calls just now: try again in %d s", seconds)}
+}
+
+func (s *Service) SetLoad(load *loadstats.Stats) { s.load.Store(load) }
+
+func operatorOnly(ctx context.Context, a *Assistant) error {
+	ok, err := a.Operates(ctx)
+	if err == nil && !ok {
+		return &Refusal{Status: http.StatusForbidden, Code: apierr.CodeOperatorOnly, Message: "only the server's operator can read its load"}
+	}
+	return err
+}
+
+func (s *Service) readServerLoad(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	if err := decode(args, &struct{}{}); err != nil {
+		return nil, err
+	}
+	if err := operatorOnly(ctx, c.Assistant); err != nil {
+		return nil, err
+	}
+	load := s.load.Load()
+	if load == nil {
+		return nil, &Refusal{Status: http.StatusServiceUnavailable, Message: "the server's load is unavailable"}
+	}
+	summary := load.Summary(ctx)
+	if err := operatorOnly(ctx, c.Assistant); err != nil {
+		return nil, err
+	}
+	return summary, nil
 }
 
 func (s *Service) listWaitingPrompts(ctx context.Context, c *call, args json.RawMessage) (any, error) {

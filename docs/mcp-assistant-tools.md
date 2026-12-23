@@ -5,9 +5,7 @@ A person's own assistant, connected over MCP with a restricted grant
 granted and ask for routine decisions. It can't answer a question or a permission prompt, read the
 machine's load, or give the turns it starts any tools, files or skills. This note designs those abilities and says which will not exist.
 
-> **Status:** decided. Steps 1 (`list_skills` and `read_skill`), 2 (`list_waiting_prompts`), 3 (the turn capability and
-> questions), 4 (reading on turns), 5 (attachments), 7 (CLI conversations) and
-> 8 (CLI accounts) of the [build steps](#build-steps) are built; the others are not. [What was decided](#what-was-decided) lists the choices.
+> **Status:** decided. All the [build steps](#build-steps) are built. [What was decided](#what-was-decided) lists the choices.
 
 ## Decided or forgotten
 
@@ -207,13 +205,13 @@ renders with its names; the conversation can't be shared afterwards.
 |---|---|
 | Class, inputs | `read`. None. |
 | Grant | `load`, saved only by an operator, for a token of the setup workspace. |
-| Access | `auth.IsOperatorIn` in the transaction that saves it, and `IsOperator` at every call. An operator who is demoted loses it at the next call. Everyone else, whatever the stored grant says, is refused with `operator_only` and nothing is measured. |
+| Access | The owner is an operator and the token's workspace is the setup one, checked in the transaction that saves it and again before and after every read. An operator who is demoted loses it at the next call. Everyone else, whatever the stored grant says, is refused with `operator_only` and nothing is measured. |
 | Policy | Class `read`. |
 | Audit, limits | No event of its own, as the browser's view has none. 6 calls a minute. |
-| Reply | `at`; `cpu_percent`, `memory_percent` and `load1` of the last sample; `turns` and `cli_turns` (running, waiting, the cap); `browsers` (running, the cap); `jobs_overdue`, one total; `backup`, its health word. A figure that can't be read is `null`, never zero. |
+| Reply | `at`; `cpu_percent`, `memory_percent` and `load1` of the last sample; `turns` (every agent turn running, from the counter of the per-instance limit, and that limit, `null` when there is none; the load route's `turns` counts the per-conversation gate, which isn't the turns running); `cli_turns` (running, waiting, the cap); `browsers` (running, the cap); `jobs_overdue`, one total; `backup`, its health word. A figure that can't be read is `null`, never zero. |
 | Never | Routes, request counts, job kinds, the busiest person's figure, history, byte sizes, paths, host names, workspaces or people. |
 
-The reply is a struct of its own, built from `loadstats.Gauges`, so a gauge added later doesn't
+The reply is a struct of its own, built from `loadstats.Gauges` and that counter, so a gauge added later doesn't
 appear in it. The routes stay session only: this is a narrower reply, not a token on that route.
 
 Tests: an admin of another workspace, a member and a demoted operator are refused; the capacity
@@ -358,7 +356,7 @@ tables of [agent-policy.md](agent-policy.md), and ships its switch in both langu
    token may read, and no other, and no write tool runs.
 5. **Attachments** (built). *Accepted when* an accepted request sends the file and its image,
    and a changed file is refused.
-6. **`read_server_load`**, with the consent route's refusal of the switches it doesn't offer, which
+6. **`read_server_load`** (built), with the consent route's refusal of the switches it doesn't offer, which
    step 7 extends. *Accepted when* only a current operator gets the closed reply,
    and the capacity routes still refuse tokens.
 7. **CLI conversations** (built). *Accepted when* a fake CLI turn runs only after acceptance,

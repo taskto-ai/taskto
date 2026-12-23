@@ -154,6 +154,9 @@ func New(version string, sqlDB *sql.DB, opts Options) (http.Handler, error) {
 		load = loadstats.New(nil)
 	}
 	load.Routes(mux, accounts)
+	if opts.Tools != nil {
+		opts.Tools.SetLoad(load)
+	}
 	workspacedirectory.New(sqlDB).Routes(mux, accounts)
 	auditRoutes(mux, accounts, sqlDB)
 	adoptionRoutes(mux, accounts, adoption.New(sqlDB))

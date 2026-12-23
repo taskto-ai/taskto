@@ -202,6 +202,7 @@ class for an assistant: the table above says what the sidecar's tool of that nam
 | `read_question` | read | Reads the question the model of a conversation the assistant opened waits on; only a token with question access has it. |
 | `read_shared_conversation` | read | Reads one of them; only a token with shared access has it. |
 | `list_waiting_prompts` | read | Says which of the owner's own private conversations wait for a permission prompt, and which of the assistant's own requests and questions wait, never what they ask; only a token with the `waiting` switch has it. |
+| `read_server_load` | read | Reads a short summary of the server's load; only a token of the server's operator with the `load` switch has it. |
 | `wait_conversation` | read | Waits for the latest message of one conversation and starts nothing. |
 | `conclude_conversation` | write | Closes a conversation the assistant opened to further changes. |
 | `rename_conversation` | write | Sets the title of a conversation the assistant opened. |

@@ -38,6 +38,11 @@ type Turns struct {
 	Queued  int64 `json:"queued"`
 }
 
+type AgentTurns struct {
+	Running int64
+	Max     int64
+}
+
 type CLITurns struct {
 	Running           int64 `json:"running"`
 	Waiting           int64 `json:"waiting"`
@@ -102,6 +107,7 @@ type Gauges struct {
 type Sources struct {
 	Queues              func(ctx context.Context, now time.Time) (Queues, error)
 	Turns               func(ctx context.Context, now time.Time) (Turns, error)
+	AgentTurns          func(ctx context.Context, now time.Time) (AgentTurns, error)
 	CLITurns            func(ctx context.Context, now time.Time) (CLITurns, error)
 	Streams             func(ctx context.Context, now time.Time) (Streams, error)
 	ConversationStreams func(ctx context.Context, now time.Time) (ConversationStreams, error)

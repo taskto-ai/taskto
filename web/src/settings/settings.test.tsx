@@ -20,6 +20,7 @@ import { beginSession, endSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { answer, chooseFromMenu } from '../test/ui'
 import { resetToasts } from '../ui/Toast'
+import { AssistantGrant, restricted } from './AssistantGrant'
 import { SettingsPage } from './SettingsPage'
 
 const me: Me = {
@@ -1769,6 +1770,7 @@ test('a member consents to a restricted assistant with no automatic mode', async
           cli: 'ask',
           cli_accounts: true,
           waiting: true,
+          load: false,
         },
       }),
     ]),
@@ -1828,6 +1830,55 @@ test('admins edit one connected assistant using the displayed revision', async (
   )
 })
 
+test('the consent page leaves out the load switch, for an operator too', () => {
+  const grant = { ...restricted, load: true }
+  const { rerender } = render(<AssistantGrant value={grant} admin operator onChange={() => {}} />)
+  expect(screen.getByRole('switch', { name: /^Read a summary of this server/ })).toBeDefined()
+  rerender(<AssistantGrant value={grant} admin operator fixedHost onChange={() => {}} />)
+  expect(screen.queryByRole('switch', { name: /^Read a summary of this server/ })).toBeNull()
+  expect(screen.getByRole('switch', { name: 'See which of my conversations wait for my permission' })).toBeDefined()
+})
+
+test('only an operator is offered the load switch, and a token that has it can lose it', async () => {
+  const name = /^Read a summary of this server/
+  const assistant = { open: 'blocked', host: '', files: false, change: false, shared: false, routines: false }
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': { body: { tokens: [token({ assistant: { ...assistant, load: true } })] } },
+    'POST /api/workspaces/1/tokens': { status: 201, body: { ...token({}), token: 'ttp_fake-test-token' } },
+    'PATCH /api/workspaces/1/tokens/3': { status: 204 },
+  })
+  const page = render(<SettingsPage me={me} workspace={admin} tab="tokens" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect assistant' }))
+  const plain = within(await screen.findByRole('dialog', { name: 'Connect assistant' }))
+  expect(plain.queryByRole('switch', { name })).toBeNull()
+  page.unmount()
+
+  const again = render(<SettingsPage me={me} workspace={admin} tab="tokens" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit permissions' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('switch', { name }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save permissions' }))
+  await waitFor(() =>
+    expect(sent(calls, 'PATCH', '/api/workspaces/1/tokens/3')).toEqual([
+      expect.objectContaining({ assistant: { ...assistant, load: false } }),
+    ]),
+  )
+  again.unmount()
+
+  render(<SettingsPage me={{ ...me, is_operator: true }} workspace={admin} tab="tokens" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect assistant' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Connect assistant' }))
+  const load = dialog.getByRole('switch', { name }) as HTMLInputElement
+  expect(load.checked).toBe(false)
+  fireEvent.click(load)
+  fireEvent.change(dialog.getByLabelText('Token name'), { target: { value: 'Monitor' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
+  await waitFor(() =>
+    expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([
+      expect.objectContaining({ assistant: expect.objectContaining({ load: true, waiting: false }) }),
+    ]),
+  )
+})
+
 test('OAuth shows the server-checked destination and clears permissions when changing workspace', async () => {
   window.history.replaceState(null, '', '/oauth/authorize?client_id=test')
   const calls = fakeFetch({
@@ -1838,6 +1889,7 @@ test('OAuth shows the server-checked destination and clears permissions when cha
   await screen.findByText('assistant.example')
   expect(screen.getByText('Studio')).toBeTruthy()
   expect(screen.queryByLabelText('Destination host (optional)')).toBeNull()
+  expect(screen.queryByRole('switch', { name: /^Read a summary of this server/ })).toBeNull()
   expect(calls.filter((c) => c.path.includes('/workspaces/'))).toHaveLength(0)
   fireEvent.change(screen.getByLabelText('Open new conversations'), { target: { value: 'automatic' } })
   fireEvent.click(screen.getByRole('switch', { name: 'Read my conversations via MCP' }))
@@ -1865,6 +1917,7 @@ test('OAuth shows the server-checked destination and clears permissions when cha
           turn_files: false,
           attach: false,
           waiting: false,
+          load: false,
         },
       },
     ]),
