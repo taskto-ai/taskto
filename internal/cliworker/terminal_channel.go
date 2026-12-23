@@ -8,6 +8,8 @@ import (
 	"net"
 	"sync"
 	"time"
+
+	"taskto.ai/taskto/internal/ptyio"
 )
 
 const TerminalSocket = "/run/taskto-terminal/worker.sock"
@@ -50,7 +52,7 @@ func (r *RemoteTerminal) Input(data []byte) error {
 	return r.send(terminalCommand{Data: data})
 }
 func (r *RemoteTerminal) Resize(size TerminalSize) error {
-	if !size.valid() {
+	if !size.Valid() {
 		return ErrTerminalSize
 	}
 	return r.send(terminalCommand{Size: size})
@@ -76,7 +78,7 @@ func DialTerminal(lifetime context.Context, owner TerminalOwner, size TerminalSi
 }
 
 func dialTerminal(lifetime context.Context, path string, owner TerminalOwner, size TerminalSize) (*RemoteTerminal, error) {
-	if !size.valid() {
+	if !size.Valid() {
 		return nil, ErrTerminalSize
 	}
 	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(lifetime, "unix", path)
@@ -111,7 +113,7 @@ func dialTerminal(lifetime context.Context, path string, owner TerminalOwner, si
 		cancel()
 		return nil, err
 	}
-	t := &Terminal{ctx: ctx, cancel: cancel, done: make(chan struct{}), id: reply.ID, owner: owner, history: make([]byte, terminalHistory)}
+	t := &Terminal{ctx: ctx, cancel: cancel, done: make(chan struct{}), id: reply.ID, owner: owner, history: ptyio.NewHistory()}
 	go func() {
 		defer close(t.done)
 		defer cancel()

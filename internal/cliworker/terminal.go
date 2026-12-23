@@ -9,21 +9,22 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/cliowner"
+	"taskto.ai/taskto/internal/ptyio"
 )
 
 const (
 	terminalPrefix       = ".terminal-"
 	terminalLimit        = 8
-	terminalHistory      = 256 << 10
+	terminalHistory      = ptyio.HistorySize
 	terminalProcessLimit = 128
-	terminalChunk        = 32 << 10
-	terminalResizeHold   = 5 * time.Second
+	terminalChunk        = ptyio.Chunk
+	terminalResizeHold   = ptyio.ResizeHold
 )
 
 var (
 	ErrTerminalDisabled = errors.New("worker terminals are disabled")
 	ErrTerminalLimit    = errors.New("too many terminals for this account")
-	ErrTerminalSize     = errors.New("invalid terminal size")
+	ErrTerminalSize     = ptyio.ErrSize
 	ErrTerminalCursor   = errors.New("invalid terminal output position")
 	ErrTerminalEnded    = errors.New("terminal ended before it finished")
 )
@@ -33,13 +34,9 @@ type TerminalOwner struct {
 	Login   string
 }
 
-type TerminalSize struct {
-	Cols, Rows uint16
-}
+type TerminalSize = ptyio.Size
 
-func (s TerminalSize) valid() bool {
-	return s.Cols > 0 && s.Rows > 0 && s.Cols <= 1000 && s.Rows <= 1000
-}
+func resizeTerminal(master *os.File, size TerminalSize) error { return ptyio.Resize(master, size) }
 
 type Terminal struct {
 	id       string
@@ -54,7 +51,7 @@ type Terminal struct {
 	input     sync.Mutex
 	mu        sync.Mutex
 	finished  bool
-	history   []byte
+	history   ptyio.History
 	floor     int64
 	end       int64
 	changed   chan struct{}
@@ -106,7 +103,7 @@ func (w *Worker) OpenTerminal(lifetime context.Context, owner TerminalOwner, siz
 	if cfg.terminalIdle <= 0 || cfg.Isolation == nil || cfg.UnsafePrivileged || cfg.Node != nil || !isolationSupported {
 		return nil, ErrTerminalDisabled
 	}
-	if !size.valid() {
+	if !size.Valid() {
 		return nil, ErrTerminalSize
 	}
 	a := owner.Account
@@ -164,7 +161,7 @@ func (w *Worker) OpenTerminal(lifetime context.Context, owner TerminalOwner, siz
 		finish()
 		return nil, err
 	}
-	t.history = make([]byte, terminalHistory)
+	t.history = ptyio.NewHistory()
 	w.mu.Lock()
 	t.master = process.master
 	t.lastInput = time.Now()
@@ -293,7 +290,7 @@ func (t *Terminal) Input(data []byte) error {
 }
 
 func (t *Terminal) Resize(size TerminalSize) error {
-	if !size.valid() {
+	if !size.Valid() {
 		return ErrTerminalSize
 	}
 	if t.ctx.Err() != nil {
@@ -311,21 +308,13 @@ func (t *Terminal) Resize(size TerminalSize) error {
 func (t *Terminal) holdSize() {
 	t.sizes.Lock()
 	defer t.sizes.Unlock()
-	if !time.Now().Before(t.holdUntil) {
-		return
-	}
-	if size, err := sizeOfTerminal(t.master); err == nil && size != t.resized {
-		_ = resizeTerminal(t.master, t.resized)
-	}
+	ptyio.Settle(t.master, t.resized, t.holdUntil, time.Now())
 }
 
 func (t *Terminal) appendOutput(data []byte) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	i := t.end % terminalHistory
-	n := copy(t.history[i:], data)
-	copy(t.history[:], data[n:])
-	t.end += int64(len(data))
+	t.end = t.history.Append(t.end, data)
 	if t.changed != nil {
 		close(t.changed)
 		t.changed = nil
@@ -350,10 +339,7 @@ func (t *Terminal) Read(ctx context.Context, after int64) (start int64, data []b
 			return 0, nil, ErrTerminalCursor
 		}
 		if after < t.end {
-			start = max(after, t.floor, t.end-terminalHistory)
-			data = make([]byte, min(t.end-start, terminalChunk))
-			n := copy(data, t.history[start%terminalHistory:])
-			copy(data[n:], t.history[:])
+			start, data = t.history.Read(after, t.floor, t.end)
 			t.mu.Unlock()
 			return start, data, nil
 		}
