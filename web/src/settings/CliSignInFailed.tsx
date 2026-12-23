@@ -44,7 +44,17 @@ export function signInCommand(account: string, node: Installed): string | null {
   return nodeCommand(node, `login ${cli}${number ? ` --account ${number}` : ''}`)
 }
 
-function OnTheComputer({ account, place }: { account: string; place: Place & { kind: 'computer' } }) {
+function OnTheComputer({
+  account,
+  place,
+  ...terminal
+}: {
+  account: string
+  place: Place & { kind: 'computer' }
+  workspace?: number
+  onOpening: () => void
+  onOver: () => void
+}) {
   const t = useT()
   const nodes = useLoad(() => api<NodeList>('/api/me/nodes'), [])
   const node: ComputerNode | undefined = nodes.data?.nodes.find((n) => n.id === place.id)
@@ -61,6 +71,7 @@ function OnTheComputer({ account, place }: { account: string; place: Place & { k
       {node.behind && (
         <p className="settings-muted">{t('settings.cliAccounts.onComputer.update', { name: place.name })}</p>
       )}
+      <SignInTerminal account={account} node={node} {...terminal} />
     </>
   )
 }
@@ -142,11 +153,10 @@ export function CliSignInFailed({
   return (
     <div className="settings-panel-body">
       <Notice tone="danger">{t(whyKey(login))}</Notice>
-      {computer && <OnTheComputer account={account} place={computer} />}
       {computer && (
-        <SignInTerminal
+        <OnTheComputer
           account={account}
-          computer={computer}
+          place={computer}
           workspace={workspace}
           onOpening={() => setStillOut(false)}
           onOver={() => check(computer)}

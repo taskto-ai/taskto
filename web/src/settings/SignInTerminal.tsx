@@ -1,5 +1,5 @@
 import { type FormEvent, lazy, Suspense, useId, useRef, useState } from 'react'
-import { ApiError, computerTerminalsPath, errorText, forAccount, type OpenedTerminal } from '../api'
+import { ApiError, type ComputerNode, computerTerminalsPath, errorText, forAccount, type OpenedTerminal } from '../api'
 import { blockedBy, deskShell, HOME, readTerminals, SIGN_IN } from '../desk/computerTerminals'
 import { deskApi, failure } from '../desk/deskApi'
 import { TerminalBlocked } from '../desk/TerminalBlocked'
@@ -9,7 +9,6 @@ import { useMounted } from '../mounted'
 import { sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
-import type { Place } from './CliPlace'
 import { useReauth } from './useReauth'
 import '../desk/terminal.css'
 
@@ -17,7 +16,7 @@ const Screen = lazy(() => import('../desk/TerminalScreen'))
 
 type Props = {
   account: string
-  computer: Place & { kind: 'computer' }
+  node: ComputerNode
   workspace?: number
   onOpening: () => void
   onOver: () => void
@@ -28,7 +27,7 @@ export function SignInTerminal(props: Props) {
   return user === null ? null : <Offer {...props} user={user} />
 }
 
-function Offer({ account, computer, workspace, onOpening, onOver, user }: Props & { user: number }) {
+function Offer({ account, node, workspace, onOpening, onOver, user }: Props & { user: number }) {
   const t = useT()
   const panel = useId()
   const mounted = useMounted()
@@ -40,10 +39,10 @@ function Offer({ account, computer, workspace, onOpening, onOver, user }: Props 
   const [running, setRunning] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const state = useLoad(() => readTerminals(computer.id, user), [computer.id, user])
+  const state = useLoad(() => readTerminals(node.id, user), [node.id, user])
   const why = state.data ? blockedBy(state.data) : null
   const needed = state.data?.password_needed === true
-  const ready = state.data !== undefined && why === null && (!needed || reauth.ready)
+  const ready = state.data !== undefined && (!needed || reauth.ready)
 
   if (!shown && (!state.data || why === 'server' || why === 'unsupported')) return null
 
@@ -75,7 +74,7 @@ function Offer({ account, computer, workspace, onOpening, onOver, user }: Props 
     const { password, code } = reauth.take()
     const proof = needed ? { password, ...(code ? { code } : {}) } : {}
     try {
-      const { id } = await deskApi<OpenedTerminal>(computerTerminalsPath(computer.id), {
+      const { id } = await deskApi<OpenedTerminal>(computerTerminalsPath(node.id), {
         method: 'POST',
         headers: forAccount(user),
         body: { kind: SIGN_IN, account, cols: 80, rows: 24, ...proof },
@@ -93,7 +92,7 @@ function Offer({ account, computer, workspace, onOpening, onOver, user }: Props 
   }
 
   const screen = (id: string) => {
-    const shell = deskShell(t, { node: computer, id, folder: HOME, account }, user)
+    const shell = deskShell(t, { node, id, folder: HOME, account }, user)
     const end = async () => {
       await shell.end()
       over(id)
@@ -117,7 +116,7 @@ function Offer({ account, computer, workspace, onOpening, onOver, user }: Props 
 
   return (
     <>
-      <p className="settings-text">{t('settings.cliAccounts.onComputer.away', { name: computer.name })}</p>
+      <p className="settings-text">{t('settings.cliAccounts.onComputer.away', { name: node.name })}</p>
       <div>
         <Button
           ref={toggle}
@@ -140,7 +139,7 @@ function Offer({ account, computer, workspace, onOpening, onOver, user }: Props 
               {why && (
                 <TerminalBlocked
                   why={why}
-                  computer={computer.name}
+                  node={node}
                   settings={workspace === undefined ? undefined : { workspace, onOpen: () => {} }}
                   busy={state.loading === true}
                   onAgain={state.reload}

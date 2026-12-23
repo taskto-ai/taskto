@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { CliAccount, ComputerTerminals } from '../api'
+import type { CliAccount, ComputerNode, ComputerTerminals } from '../api'
 import { t } from '../i18n'
 import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
@@ -46,7 +46,26 @@ const account = (state: CliAccount['state']): CliAccount => ({
   node_online: true,
 })
 
+const laptop: ComputerNode = {
+  id: 7,
+  name: 'Studio laptop',
+  os: 'linux',
+  version: '1.2.3',
+  address: '192.0.2.9',
+  phrase: '',
+  install: 'user',
+  created_at: '2026-12-03T10:00:00.000Z',
+  confirmed: true,
+  workspaces: [1],
+  behind: false,
+  online: true,
+  last_seen_at: null,
+  last_address: null,
+  doctor: null,
+}
+
 let terminals: ComputerTerminals
+let node: ComputerNode
 let state: CliAccount['state']
 let opened: { status?: number; body: object }
 let calls: Call[]
@@ -54,7 +73,7 @@ let calls: Call[]
 function show() {
   calls = fakeFetch({
     'GET /api/me/cli-switching': { body: { enabled: false, queue: [], available: [] } },
-    'GET /api/me/nodes': { body: { nodes: [] } },
+    'GET /api/me/nodes': () => ({ body: { nodes: [node] } }),
     'GET /api/me/cli-accounts': () => ({ body: { enabled: true, mode: 'local', accounts: [account(state)] } }),
     [`GET ${TERMINALS}`]: () => ({ body: terminals }),
     [`POST ${TERMINALS}`]: () => opened,
@@ -68,6 +87,7 @@ beforeEach(() => {
   beginSession(3)
   fakeTerminalPage()
   terminals = on
+  node = laptop
   state = 'reconnect'
   opened = { status: 201, body: { id: ID } }
 })
@@ -132,13 +152,28 @@ test('its end asks the computer once, and only a yes shows the account as signed
   expect(screenOf()).toBeNull()
 })
 
-test('ending it by hand asks the computer too, once', async () => {
+test('a terminal that is gone when the page comes back asks the computer too', async () => {
+  await launch()
+  sockets[0].emit({ type: 'gone' })
+  await waitFor(() => expect(stillOut()).toBeTruthy())
+  expect(posts(CHECK)).toEqual([{ node_id: 7 }])
+})
+
+test('it is not offered on Windows, where no command signs in', async () => {
+  node = { ...laptop, os: 'windows' }
+  show()
+  await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes').length).toBe(2))
+  await act(async () => {})
+  expect(screen.queryByRole('button', { name: t('settings.cliAccounts.onComputer.terminal') })).toBeNull()
+})
+
+test.each([true, false])('ending it by hand asks the computer once, with its last word seen: %s', async (said) => {
   await launch()
   fireEvent.click(screen.getByRole('button', { name: t('desk.endTerminal') }))
   const question = screen.getByRole('alertdialog')
   expect(question.textContent).toContain(t('desk.computerTerminal.signIn.endWarning'))
   fireEvent.click(within(question).getByRole('button', { name: t('desk.endTerminal') }))
-  sockets[0].emit({ type: 'ended', reason: 'closed' })
+  if (said) sockets[0].emit({ type: 'ended', reason: 'closed' })
   await waitFor(() => expect(stillOut()).toBeTruthy())
   await act(async () => {})
   expect(posts(CHECK)).toHaveLength(1)
@@ -172,7 +207,7 @@ test('a switch that is off is named, and nothing can be started', async () => {
   terminals = { ...on, computer: 'off' }
   show()
   fireEvent.click(await toggle())
-  expect(screen.getByText('taskto node terminal on')).toBeTruthy()
+  expect(screen.getByText(/taskto node terminal on$/)).toBeTruthy()
   expect(screen.queryByRole('button', { name: t('settings.cliAccounts.onComputer.start') })).toBeNull()
   terminals = on
   fireEvent.click(screen.getByRole('button', { name: t('desk.computerTerminal.checkAgain') }))

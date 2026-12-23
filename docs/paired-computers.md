@@ -1081,6 +1081,10 @@ Nothing typed or shown crosses the server.
 A person away from the computer can open the same command from the browser, in a
 [terminal](#a-terminal-on-the-computer) that runs it in place of a shell, on Linux and macOS.
 
+- It is offered where a sign-in on that computer failed, in Settings → CLI accounts and in a
+  conversation that waits for a sign-in, under the command to copy. It isn't offered where the server
+  allows no terminals or the computer can't open them. The page shows it in place. Hiding it leaves
+  it running, and the same button or the desk's terminal menu goes back to it.
 - It needs every switch a shell needs, the one at the computer included, and the same password. It
   has the same limits, lease and endings. With terminals off, the command above is the way.
 - The server sends the CLI's name and the account's number and nothing else. The computer refuses a
@@ -1090,7 +1094,8 @@ A person away from the computer can open the same command from the browser, in a
 - The lock, the check of the program and the folder are the command's, as above. A sign-in that is
   already in progress is said in the terminal, which then ends.
 - When it ends, the server asks the CLI's own status on that computer once. A computer that is away
-  at that moment isn't asked again: the person presses **Check again**.
+  at that moment isn't asked again: the person presses **Check again**. The page asks too, once, to show the answer:
+  signed in, or still signed out.
 
 The command runs on Linux and macOS. On Windows the reasons and **Check again** work, the command
 refuses, and the web app doesn't offer it.

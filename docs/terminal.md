@@ -142,7 +142,7 @@ points a CLI at taskto's own config folder. This keeps the present answer to the
 ## When a sign-in fails
 
 A sign-in (`internal/cliworker/login.go`) can end `failed` or `expired`, and trying again can fail the
-same way. All of these are built, on Linux and macOS, except that the web app doesn't offer point 4 yet
+same way. All of these are built, on Linux and macOS
 ([Signing in on the computer itself](paired-computers.md#signing-in-on-the-computer-itself)); on
 Windows points 3 and 4 are not. The ways forward, in order:
 
@@ -157,7 +157,7 @@ Windows points 3 and 4 are not. The ways forward, in order:
    server, no taskto terminal has to be on, and a new link address or an extra question doesn't
    matter, because the person sees the CLI itself.
 4. **Sign in in a terminal**, for a person away from the keyboard, when terminals are on for that
-   computer. The desk opens a terminal that runs the same fixed command in place of a shell and
+   computer. The failed screen opens a terminal that runs the same fixed command in place of a shell and
    ends with it. The server sends the CLI's name and the account number, both from closed lists. It
    needs the same switches as the shell.
 5. **taskto checks.** After 3 or 4 the server asks the CLI's own status (`GET /status/{user}/{cli}`)
@@ -455,7 +455,7 @@ build on step 2.
    Your computers, the computer and folder
    choice in the desk's terminal menu, the line that says what the shell reaches, the open terminals.
    *Accepted when* the flow passes in `make web-e2e` against a real node, in both languages.
-6. **The sign-in terminal.** `kind: sign_in`, offered on the failed screen, with the status check at
+6. **The sign-in terminal** (built, [above](#when-a-sign-in-fails)). `kind: sign_in`, offered on the failed screen, with the status check at
    its end.
    *Accepted when* a fake CLI that asks an unexpected question is signed in from the desk.
    *Tests:* only the fixed command runs; it ends with the command; no shell is left.
