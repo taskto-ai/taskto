@@ -361,7 +361,9 @@ func TestALossIsSeenAtOnceByEveryReaderOfTheTunnelAndCachedClients(t *testing.T)
 	e := newTunnelEnv(t, envOptions{tweak: func(s *Service) { s.poll = time.Hour; s.health = time.Minute }})
 	var asked atomic.Int64
 	n := e.upHealthy(1, e.node.NodeID, e.node.Credential, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked.Add(1)
+		if r.URL.Path == "/health" {
+			asked.Add(1)
+		}
 		healthy().ServeHTTP(w, r)
 	}))
 	cached := e.s.Client(1, e.node.NodeID)
