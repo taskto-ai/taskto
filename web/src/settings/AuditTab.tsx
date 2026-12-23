@@ -226,6 +226,7 @@ export const AUDIT_DETAILS = [
   'shared',
   'routines',
   'questions',
+  'turn_files',
   'accepted',
   'request_id',
   'routine_id',

@@ -247,16 +247,20 @@ installed).
 - `main` is protected: every change goes through a pull request with green CI.
 - PRs with conventional titles (`feat:`, `fix:`, `docs:`, `chore:`), squash-merged. There is
   no size limit.
-- **Before every push, rebase on the latest `main` and run CI's checks locally**, so a run on
-  GitHub is not spent finding what a local run would have:
-  `git fetch origin && git rebase origin/main`, then `make pre-push`, which refuses a branch
-  behind `origin/main` and runs `make check` with the Lint job's steps that `make check`
-  leaves out (golangci-lint and vet for macOS and Windows, the reference scan, ShellCheck and
-  gitleaks on the branch's commits). Also run the separate jobs the change selects
-  (CONTRIBUTING.md, "Which checks run"): `make agent-it` for the agent runtime,
-  `make web-e2e` for the web app or the server, and the root and Docker jobs of
-  `.github/workflows/ci.yml` for what they cover. Push only when they pass; after a rebase
-  that brought in new commits, run them again.
+- **Before every push, rebase on the latest `main` and check locally what the change touches**,
+  not everything: `git fetch origin && git rebase origin/main`, then gofmt, golangci-lint and
+  `go test -tags dbguard` on the changed packages (with `-run` for the touched tests in a slow
+  one, such as `cmd/taskto`, `internal/apps`, `internal/cliworker` or `internal/db`; `-race`
+  where concurrency changed; `go vet` with `GOOS=darwin` or `GOOS=windows` for files of that
+  system), Biome, the typecheck and the touched test files for `web/` and `agent/`, the one end
+  to end test the change adds or alters, and the reference scan and gitleaks. CONTRIBUTING.md
+  ("Sending a change") has the commands. It should take minutes. CI runs the full suites, in
+  parallel, so don't run them locally first; `make pre-push`, `make agent-it` and
+  `make web-e2e` stay for a change that reaches across the code, or to reproduce a failure.
+- **CI is the gate, and not every job is a required check.** Merge, or arm auto-merge, only when
+  every job the change selected is green, the browser tests (Playwright) and the macOS or Windows
+  jobs of a change to their code included. A job that GitHub had no runner for says so in its
+  annotation, and may be left out when the change doesn't touch what it covers.
 - The description lists the rules the change keeps, each with the test that fails when its
   guard is removed (the PR template's "Rules this PR keeps"); reviews check against them.
 - A PR description says what changed, why, and how it was checked.

@@ -24,7 +24,7 @@ func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-func TestAnAssistantAnswersItsConversationsQuestionThroughTheServer(t *testing.T) {
+func TestAnAssistantsTurnsAskAndReadThroughTheServer(t *testing.T) {
 	if os.Getenv("TASKTO_AGENT_IT") != "1" {
 		t.Skip("set TASKTO_AGENT_IT=1 to run the agent sidecar integration tests")
 	}
@@ -50,11 +50,12 @@ func TestAnAssistantAnswersItsConversationsQuestionThroughTheServer(t *testing.T
 	}
 	a.expect(201, "POST", "/api/setup", map[string]string{"email": "owner@example.com", "name": "Owner", "password": "fake-password-for-tests", "workspace_name": "Home", "setup_token": setup[1]})
 
-	connect := func(questions bool) func(name string, args map[string]any) map[string]any {
+	connect := func(grant map[string]any) func(name string, args map[string]any) map[string]any {
 		var made struct {
 			Token string `json:"token"`
 		}
-		body := map[string]any{"name": "assistant", "read_conversations": true, "assistant": map[string]any{"open": "automatic", "change": true, "questions": questions}}
+		grant["open"], grant["change"] = "automatic", true
+		body := map[string]any{"name": "assistant", "read_conversations": true, "assistant": grant}
 		if err := json.Unmarshal(a.expect(201, "POST", "/api/workspaces/1/tokens", body), &made); err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +83,7 @@ func TestAnAssistantAnswersItsConversationsQuestionThroughTheServer(t *testing.T
 			return out
 		}
 	}
-	call := connect(true)
+	call := connect(map[string]any{"questions": true})
 	settled := func(call func(string, map[string]any) map[string]any, id any) string {
 		t.Helper()
 		var state string
@@ -125,12 +126,37 @@ func TestAnAssistantAnswersItsConversationsQuestionThroughTheServer(t *testing.T
 			t.Fatalf("%s was offered: %s", tool, text)
 		}
 	}
-	quiet := connect(false)
+	quiet := connect(map[string]any{})
 	id := quiet("open_conversation", map[string]any{"prompt": `tool:ask_question {"text":"Which colour?"}`})["conversation_id"]
 	if state := settled(quiet, id); state == "needs_answer" {
 		t.Fatal("a token without the switch was asked")
 	}
 	if text := transcript(id); !strings.Contains(text, "Tool ask_question is not available") {
 		t.Fatalf("ask_question was offered: %s", text)
+	}
+
+	const docs = "/api/workspaces/1/spaces/1/docs/"
+	a.expect(201, "PUT", docs+"plan.md", map[string]string{"content": "Ship on Friday"})
+	reader := connect(map[string]any{"files": true, "turn_files": true})
+	id = reader("open_conversation", map[string]any{"prompt": `tool:read_doc {"space_id":1,"path":"plan.md"}`})["conversation_id"]
+	if state := settled(reader, id); state != "done" {
+		t.Fatal(state)
+	}
+	if text := transcript(id); !strings.Contains(text, "Ship on Friday") {
+		t.Fatalf("the turn did not read the document: %s", text)
+	}
+	id = reader("open_conversation", map[string]any{"prompt": `tool:write_doc {"space_id":1,"path":"new.md","content":"written"}`})["conversation_id"]
+	settled(reader, id)
+	if text := transcript(id); !strings.Contains(text, "Tool write_doc is not available") {
+		t.Fatalf("write_doc was offered: %s", text)
+	}
+	a.expect(404, "GET", docs+"new.md", nil)
+
+	a.expect(201, "POST", "/api/me/workspaces/1/skills", map[string]any{"name": "ship-it", "title": "Ship", "description": "How we ship", "body": "Never on a Friday"})
+	skilled := connect(map[string]any{"files": true, "turn_files": true, "skills": true})
+	id = skilled("open_conversation", map[string]any{"prompt": `tool:read_skill {"name":"ship-it"}`})["conversation_id"]
+	settled(skilled, id)
+	if text := transcript(id); !strings.Contains(text, "Never on a Friday") {
+		t.Fatalf("the turn did not read the skill: %s", text)
 	}
 }

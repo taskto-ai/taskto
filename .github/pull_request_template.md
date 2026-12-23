@@ -19,7 +19,7 @@ behaviour to guard (docs, a rename).
 
 ## How it was checked
 
-<!-- Tests added or run (make check), and anything checked by hand. -->
+<!-- Tests added, the checks run locally for what changed, and anything checked by hand. CI runs the rest. -->
 
 ## Checklist
 

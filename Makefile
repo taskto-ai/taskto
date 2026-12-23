@@ -20,10 +20,11 @@ check: lint
 	$(PNPM) run build
 	$(PNPM) run test
 
-# Run before every push (AGENTS.md, CONTRIBUTING.md): refuses a branch that doesn't contain
-# origin/main's head, then runs `make check` and the Lint job's steps it leaves out. The
-# separate jobs a change selects (`make agent-it`, `make web-e2e`, the root and Docker jobs)
-# are run apart.
+# The Go, web and lint jobs of CI in one go, for a change that reaches across the code; before an
+# ordinary push, the checks of what changed are enough (CONTRIBUTING.md, "Sending a change").
+# Refuses a branch that doesn't contain origin/main's head, then runs `make check` and the Lint
+# job's steps it leaves out. The separate jobs a change selects (`make agent-it`,
+# `make web-e2e`, the root and Docker jobs) are run apart.
 pre-push: rebased check lint-ci
 
 rebased:

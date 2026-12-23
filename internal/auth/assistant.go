@@ -24,6 +24,7 @@ type AssistantGrant struct {
 	Shared    bool   `json:"shared"`
 	Skills    bool   `json:"skills,omitempty"`
 	Questions bool   `json:"questions,omitempty"`
+	TurnFiles bool   `json:"turn_files,omitempty"`
 }
 
 func (g *AssistantGrant) Scan(value any) error {
@@ -64,6 +65,10 @@ func (g *AssistantGrant) valid(w http.ResponseWriter) bool {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "invalid assistant host or open mode")
 		return false
 	}
+	if g.TurnFiles && !g.Files {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "turn_files needs files")
+		return false
+	}
 	return true
 }
 
@@ -87,7 +92,7 @@ func (g *AssistantGrant) details(read bool) audit.Details {
 	d := audit.Details{"read_conversations": read}
 	if g != nil {
 		d["open"], d["change"], d["files"], d["routines"], d["shared"] = g.Open, g.Change, g.Files, g.Routines, g.Shared
-		d["skills"], d["questions"] = g.Skills, g.Questions
+		d["skills"], d["questions"], d["turn_files"] = g.Skills, g.Questions, g.TurnFiles
 	}
 	return d
 }

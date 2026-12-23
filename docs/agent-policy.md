@@ -273,8 +273,9 @@ say why: the notice's params then carry `reason` (`agent_approval_unavailable`) 
 or conversation. The breaker in `guard.go` counts that run as the failed run it is and nothing else changes: a run that
 finishes after a refusal is `done`, and a run that fails another way keeps its own code. Only the run's owner, in its
 workspace, with the conversation of a running run, can record the class (`routines.Service.NoteApprovalRefused`). The
-conversations of app agent turns (`cmd/taskto/appturns.go`) and the ones an assistant opens (`tools_held`) have no tools, so
-nothing there asks; if one is ever given tools, it falls under the same refusal.
+conversations of app agent turns (`cmd/taskto/appturns.go`) have no tools, so nothing there asks. The ones an assistant
+opens (`tools_held`) have only the tools their token's grant gives ([mcp.md](mcp.md#reading-on-a-turn)) and never ask for an approval: a
+call of a class that needs one is refused with `agent_approval_unavailable`.
 
 #### The built-in agent's chat
 
@@ -588,7 +589,7 @@ be read, the call is refused (nothing is allowed on a guess).
   assistants' tokens, which don't go through a message, are not filtered, only refused.
 - **The tools of a conversation a connected assistant opened.** Each message of that assistant
   carries `offeredTools` in place of `deniedClasses`: the closed list of the tools the model is
-  offered for that turn, `ask_question` or nothing. It leaves out a tool of a denied class. The
+  offered for that turn: `ask_question`, the tools that read documents and skills, or nothing. It leaves out a tool of a denied class. The
   sidecar takes one of the two fields, never both, and refuses a name that `tools.json` doesn't
   have. As above, the list only decides what the model sees: the turn's own capability is refused
   for every other tool at the call ([mcp.md](mcp.md#questions)).

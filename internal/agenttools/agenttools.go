@@ -406,8 +406,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, name, err)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(out.JSON)
+		s.writeContent(w, r, name, out)
 		return
 	}
 	if id, _, ok := parseCapability(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")); ok {
@@ -441,6 +440,10 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, name, err)
 		return
 	}
+	s.writeContent(w, r, name, out)
+}
+
+func (s *Service) writeContent(w http.ResponseWriter, r *http.Request, name string, out Content) {
 	if out.Image != nil {
 		reply, err := json.Marshal(out.Reply())
 		if err != nil {
