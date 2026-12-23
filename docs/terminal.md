@@ -2,8 +2,9 @@
 
 > **Status: decided, being built** in the order of the [build steps](#build-steps). Built so far:
 > the sign-in help (step 1), the shell engine (step 2), and for a paired computer its own side
-> ([below](#the-computers-side-as-built), step 3), the server's side (step 4) and the web app
-> ([below](#the-web-app-as-built), step 5). The owner's choices are at the end
+> ([below](#the-computers-side-as-built), step 3), the server's side (step 4), the web app
+> ([below](#the-web-app-as-built), step 5) and the [sign-in terminal](#when-a-sign-in-fails) (step 6).
+> The owner's choices are at the end
 > ([Decided by the owner](#decided-by-the-owner)). What existed before is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
