@@ -61,12 +61,13 @@ func holdInstalled(path string, dir bool) (windows.Handle, error) {
 	if err != nil {
 		return 0, ErrName
 	}
-	flags, share := uint32(windows.FILE_FLAG_OPEN_REPARSE_POINT), uint32(windows.FILE_SHARE_READ)
+	flags, share, access := uint32(windows.FILE_FLAG_OPEN_REPARSE_POINT), uint32(windows.FILE_SHARE_READ), uint32(windows.FILE_READ_DATA)
 	if dir {
+		access = windows.FILE_TRAVERSE
 		flags |= windows.FILE_FLAG_BACKUP_SEMANTICS
 		share |= windows.FILE_SHARE_WRITE
 	}
-	h, err := windows.CreateFile(name, windows.READ_CONTROL|windows.FILE_READ_ATTRIBUTES, share, nil, windows.OPEN_EXISTING, flags, 0)
+	h, err := windows.CreateFile(name, access|windows.READ_CONTROL|windows.FILE_READ_ATTRIBUTES, share, nil, windows.OPEN_EXISTING, flags, 0)
 	if err != nil {
 		return 0, err
 	}

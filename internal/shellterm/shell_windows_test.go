@@ -362,3 +362,38 @@ func TestWindowsTheTestsRunAgainWithoutTheAdministratorsRights(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func descend(depth int, call func()) {
+	if depth == 0 {
+		call()
+		return
+	}
+	descend(depth-1, call)
+}
+
+func TestWindowsEveryJobIsOneThatEndsWithTheNode(t *testing.T) {
+	owner, err := winsec.UserSID(windows.GetCurrentProcessToken())
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := kernel32.NewProc("QueryInformationJobObject")
+	for depth := range 2000 {
+		made := make(chan error)
+		go descend(depth, func() {
+			job, err := newJob(newID(), owner)
+			if err == nil {
+				var limits windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+				if ok, _, asked := query.Call(uintptr(job), windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), unsafe.Sizeof(limits), 0); ok == 0 {
+					err = asked
+				} else if limits.BasicLimitInformation.LimitFlags != windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE {
+					err = errors.New("the job would outlive the node")
+				}
+				_ = windows.CloseHandle(job)
+			}
+			made <- err
+		})
+		if err := <-made; err != nil {
+			t.Fatal(depth, err)
+		}
+	}
+}

@@ -80,6 +80,8 @@ func ownedBySelf(root *os.Root, _ fs.FileInfo) bool {
 	if err != nil {
 		return false
 	}
-	_, err = winsec.Profile(root.Name(), owner)
-	return err == nil
+	return winsec.WaitShared(func() error {
+		_, err := winsec.Profile(root.Name(), owner)
+		return err
+	}) == nil
 }

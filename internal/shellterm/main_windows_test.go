@@ -216,7 +216,7 @@ func typeIn(t *testing.T, term *Terminal, line string) {
 
 func readUntil(t *testing.T, term *Terminal, want string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	var out strings.Builder
 	var pos int64

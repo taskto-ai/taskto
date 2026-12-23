@@ -19,7 +19,6 @@ type console struct {
 
 	mu     sync.Mutex
 	handle windows.Handle
-	gone   chan struct{}
 }
 
 func coord(size ptyio.Size) windows.Coord {
@@ -38,7 +37,7 @@ func openConsole(owner *windows.SID, size ptyio.Size) (*console, error) {
 		return nil, err
 	}
 	defer func() { _ = windows.CloseHandle(theirOut) }()
-	c := &console{in: in, out: out, gone: make(chan struct{})}
+	c := &console{in: in, out: out}
 	if err := windows.CreatePseudoConsole(coord(size), theirIn, theirOut, 0, &c.handle); err != nil {
 		_ = c.Close()
 		return nil, err
@@ -106,10 +105,7 @@ func (c *console) hangUp() {
 	if handle == 0 {
 		return
 	}
-	go func() {
-		windows.ClosePseudoConsole(handle)
-		close(c.gone)
-	}()
+	go windows.ClosePseudoConsole(handle)
 }
 
 func (c *console) Close() error {

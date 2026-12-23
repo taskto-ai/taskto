@@ -76,7 +76,7 @@ linters:
       - path: '^internal/winproc/(job_windows|start_windows_test)\.go$'
         linters: [gosec]
         text: 'G103'
-        source: '(set|query)JobInformation\(job, windows\.JobObject(ExtendedLimitInformation|BasicUIRestrictions), unsafe\.Pointer\(&(info|ui)\), unsafe\.Sizeof\((info|ui)\)\)'
+        source: '(Set|query)JobInformation\(job, windows\.JobObject(ExtendedLimitInformation|BasicUIRestrictions), unsafe\.Pointer\(&(info|ui)\), unsafe\.Sizeof\((info|ui)\)\)'
       - path: '^internal/winproc/start_windows\.go$'
         linters: [gosec]
         text: 'G103'
@@ -129,11 +129,11 @@ linters:
       - path: '^internal/shellterm/(job|start)_windows\.go$'
         linters: [gosec]
         text: 'G103'
-        source: '(create|open)JobObject\.Call\(|SetInformationJobObject\(job, windows\.JobObjectExtendedLimitInformation, uintptr\(unsafe\.Pointer\(&info\)\)|attrs\.Update\((windows\.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE|jobListAttribute), '
+        source: '(create|open)JobObject\.Call\(|SetJobInformation\(job, windows\.JobObjectExtendedLimitInformation, unsafe\.Pointer\(&info\), unsafe\.Sizeof\(info\)\)|attrs\.Update\((windows\.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE|jobListAttribute), '
       - path: '^internal/shellterm/(main|shell)_windows_test\.go$'
         linters: [gosec]
         text: 'G103|G702'
-        source: 'openJobObject\.Call\(right, 0, |cmd := exec\.Command(Context)?\((t\.Context\(\), )?testProgram\(\), '
+        source: 'openJobObject\.Call\(right, 0, |query\.Call\(uintptr\(job\), |cmd := exec\.Command(Context)?\((t\.Context\(\), )?testProgram\(\), '
       - path: '^internal/shellterm/account_linux\.go$'
         linters: [gosec]
         text: 'G204'

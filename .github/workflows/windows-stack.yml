@@ -89,7 +89,7 @@ jobs:
       - name: The node's routes, switch and pairing rule with a real shell
         shell: bash
         run: |
-          go test -count=1 -v ./internal/nodes -run '^TestWindows(Terminal|UserNodeOpensATerminal)'
+          go test -count=1 -v ./internal/nodes -run '^TestWindowsTerminal'
           go test -count=1 -v ./cmd/taskto -run '^TestWindowsNodeTerminal'
   protected-install:
     runs-on: windows-latest

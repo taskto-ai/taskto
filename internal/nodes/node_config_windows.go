@@ -4,12 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"time"
 
 	"golang.org/x/sys/windows"
 
 	"taskto.ai/taskto/internal/shellterm"
+	"taskto.ai/taskto/internal/winsec"
 )
 
 const nodeConfigLockWait = 5 * time.Second
@@ -38,7 +40,11 @@ var (
 )
 
 func readStateFile(state *NodeState, name, what string, maxBytes int) ([]byte, bool, error) {
-	file, err := state.policy().Open(state.Path, name)
+	var file *os.File
+	err := winsec.WaitShared(func() (err error) {
+		file, err = state.policy().OpenShared(state.Path, name)
+		return err
+	})
 	if notThere(err) {
 		return nil, false, nil
 	}
@@ -54,7 +60,7 @@ func readStateFile(state *NodeState, name, what string, maxBytes int) ([]byte, b
 }
 
 func saveStateFile(state *NodeState, name string, data []byte) error {
-	return state.policy().Replace(state.Path, name, data)
+	return winsec.WaitShared(func() error { return state.policy().Replace(state.Path, name, data) })
 }
 
 func loadNodeSettingsLocked(state *NodeState) (NodeSettings, error) { return readNodeConfig(state) }

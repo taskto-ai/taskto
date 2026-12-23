@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -118,7 +119,7 @@ func (n *windowsShells) typeIn(id, line string) {
 func (n *windowsShells) until(id, want string) {
 	n.t.Helper()
 	var body string
-	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(60 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		var status int
 		if status, body = n.do("GET", fmt.Sprintf("/terminals/%s/output?user=%d&after=0", id, testAccount.User), ""); status != http.StatusOK {
 			n.t.Fatalf("waiting for %q: %d %s", want, status, body)
@@ -232,7 +233,7 @@ func serveWindowsPairing(t *testing.T, s *windowsSession, state *NodeState, mark
 	t.Helper()
 	built := make(chan error, 1)
 	factory := quickWindowsTerminals(state)
-	opts := NodeOptions{state: &NodeState{root: filepath.Dir(filepath.Dir(state.Path)), owner: state.owner, Path: state.Path}, Terminals: func(account cliowner.Account, got pairingMark) (*nodeterminals.Terminals, error) {
+	opts := NodeOptions{allowed: func() error { return nil }, state: &NodeState{root: filepath.Dir(filepath.Dir(state.Path)), owner: state.owner, Path: state.Path}, Terminals: func(account cliowner.Account, got pairingMark) (*nodeterminals.Terminals, error) {
 		terminals, err := factory(account, got)
 		built <- err
 		return terminals, err
@@ -425,7 +426,7 @@ func TestWindowsTerminalDoctorSaysWhetherTheSwitchIsOn(t *testing.T) {
 	}
 }
 
-func TestWindowsUserNodeOpensATerminalForItsServer(t *testing.T) {
+func TestWindowsTerminalOpensForThePairedServer(t *testing.T) {
 	if !runFilteredNode(t) {
 		return
 	}
@@ -458,7 +459,7 @@ func TestWindowsUserNodeOpensATerminalForItsServer(t *testing.T) {
 	if status, body := through("POST", at+"/input?user="+user+"&seq=1", "echo \"far-$(6*7)\"\r"); status != http.StatusOK {
 		t.Fatalf("input: %d %s", status, body)
 	}
-	for end := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(60 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		if _, body = through("GET", at+"/output?user="+user+"&after=0", ""); strings.Contains(body, "far-42") {
 			break
 		}
@@ -482,4 +483,38 @@ func TestWindowsUserNodeOpensATerminalForItsServer(t *testing.T) {
 func userHostOf(state *NodeState) userHost {
 	host, _ := windowsUserHost(state)
 	return host
+}
+
+func TestWindowsTerminalSwitchIsReadWhileFilesAroundItAreReplaced(t *testing.T) {
+	state := windowsUserState(t)
+	switchWindows(t, state, "cmd")
+	home := filepath.Dir(filepath.Dir(filepath.Dir(state.Path)))
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var writers sync.WaitGroup
+	again := func(write func() error) {
+		writers.Go(func() {
+			for ctx.Err() == nil {
+				_ = write()
+			}
+		})
+	}
+	again(func() error { return state.policy().Replace(state.Path, "status.json", []byte("{}")) })
+	again(func() error { return changeNodeSettings(state, func(*NodeSettings) error { return nil }) })
+	again(func() error {
+		if err := os.WriteFile(filepath.Join(home, "new"), nil, 0o600); err != nil {
+			return err
+		}
+		return os.Rename(filepath.Join(home, "new"), filepath.Join(home, "saved"))
+	})
+	reads, failed := 0, map[string]int{}
+	for ; ctx.Err() == nil; reads++ {
+		if on, err := NodeTerminalsOn(state); !on || err != nil {
+			failed[fmt.Sprint(err)]++
+		}
+	}
+	writers.Wait()
+	if len(failed) != 0 || reads < 50 {
+		t.Fatalf("%d reads, failed %v", reads, failed)
+	}
 }

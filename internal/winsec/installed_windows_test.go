@@ -33,9 +33,14 @@ func TestInstalledProgramIsOneOnlyWindowsOrAnAdministratorWrites(t *testing.T) {
 	if out, err := exec.CommandContext(t.Context(), "cmd.exe", "/d", "/c", "mklink", "/J", link, system).CombinedOutput(); err != nil {
 		t.Fatalf("mklink: %v: %s", err, out)
 	}
+	above := filepath.Join(dir, "Windows")
+	if out, err := exec.CommandContext(t.Context(), "cmd.exe", "/d", "/c", "mklink", "/J", above, filepath.Dir(system)).CombinedOutput(); err != nil {
+		t.Fatalf("mklink: %v: %s", err, out)
+	}
 	for name, path := range map[string]string{
 		"a program the person can write": own,
 		"a program behind a link":        filepath.Join(link, "cmd.exe"),
+		"a program behind a link above":  filepath.Join(above, filepath.Base(system), "cmd.exe"),
 		"another kind of file":           filepath.Join(system, "kernel32.dll"),
 		"a path that is not clean":       system + `\..\System32\cmd.exe`,
 		"a missing program":              filepath.Join(system, "no-such-shell.exe"),
@@ -44,5 +49,27 @@ func TestInstalledProgramIsOneOnlyWindowsOrAnAdministratorWrites(t *testing.T) {
 		if err := WithInstalledProgram(path, run); err == nil || ran != 1 {
 			t.Errorf("%s: %v, run %d times", name, err, ran)
 		}
+	}
+}
+
+func TestInstalledProgramIsHeldWhileItStarts(t *testing.T) {
+	dir := temp(t)
+	path := filepath.Join(dir, "shell.exe")
+	must(t, os.WriteFile(path, nil, 0o600))
+	h, err := holdInstalled(path, false)
+	must(t, err)
+	if f, err := os.OpenFile(path, os.O_WRONLY, 0); err == nil {
+		_ = f.Close()
+		t.Error("the program was open for writing while it was held")
+	}
+	if err := os.Rename(path, path+".old"); err == nil {
+		t.Error("the program was renamed while it was held")
+	}
+	must(t, windows.CloseHandle(h))
+	h, err = holdInstalled(dir, true)
+	must(t, err)
+	defer func() { _ = windows.CloseHandle(h) }()
+	if err := os.Rename(dir, dir+"-old"); err == nil {
+		t.Error("the program's folder was renamed while it was held")
 	}
 }
