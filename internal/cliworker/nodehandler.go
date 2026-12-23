@@ -63,6 +63,7 @@ func NewNodeHandler(w *Worker, paired cliowner.Account) (http.Handler, error) {
 		newRoute("jobs/{job}/stop", map[string]nodeFunc{http.MethodPost: s.jobStop}),
 		newRoute("logins", map[string]nodeFunc{http.MethodPost: s.startLogin}),
 		newRoute("logins/{user}/{cli}", map[string]nodeFunc{http.MethodGet: s.pollLogin, http.MethodDelete: s.cancelLogin}),
+		newRoute("logins/{user}/{cli}/reason", map[string]nodeFunc{http.MethodGet: s.loginReason}),
 		newRoute("logins/{user}/{cli}/code", map[string]nodeFunc{http.MethodPost: s.loginCode}),
 		newRoute("status/{user}/{cli}", map[string]nodeFunc{http.MethodGet: s.status}),
 		newRoute("logout", map[string]nodeFunc{http.MethodPost: s.logout}),

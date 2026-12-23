@@ -812,6 +812,12 @@ filled in. The script is the project's release asset and is never served by the 
 A person who doesn't pipe scripts into a shell downloads the archive, checks it and runs the
 same two commands.
 
+## Signing in to a CLI on the computer
+
+`taskto node login <claude|codex|grok> [--account <n>]`, run as the person, finishes a sign-in that
+fails from the web app ([paired-computers.md](paired-computers.md#signing-in-on-the-computer-itself)).
+It works beside the running service and stops no turn. On Windows it is refused for now.
+
 ## Doctor
 
 `taskto node doctor [--server <url>] [--json]` keeps its contract: it is read-only, prints one

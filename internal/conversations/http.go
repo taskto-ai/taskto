@@ -27,6 +27,7 @@ import (
 )
 
 func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
+	s.assistantAccounts.Store(a)
 	s.language = a.Language
 	s.userLanguage = func(ctx context.Context, user int64) string {
 		locale, err := a.UserLocale(ctx, user)

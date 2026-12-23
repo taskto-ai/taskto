@@ -565,6 +565,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	})
 	convs.SetCapabilities(tools.Capability)
 	convs.SetChildCapabilities(tools.ChildCapability)
+	convs.SetAssistantTurns(tools.AssistantTurn)
 	tools.SetConversations(convs)
 	skillStore.SetConversationSelection(convs.SelectedSkills)
 	convs.SetSkillIndex(skillStore.Index)

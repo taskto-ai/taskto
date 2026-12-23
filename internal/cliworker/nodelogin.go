@@ -31,6 +31,10 @@ type NodeLoginCode struct {
 	Code string `json:"code"`
 }
 
+type NodeLoginReasonReply struct {
+	Reason LoginReason `json:"reason"`
+}
+
 type NodeStatusReply struct {
 	LoggedIn *bool  `json:"logged_in"`
 	Method   string `json:"method,omitempty"`
@@ -50,6 +54,8 @@ func (i LoginInfo) CheckNode(cli CLI, slot Slot) error {
 		return errors.New("a wrong need for a code")
 	case i.State == LoginWaiting && (i.URL == "" || (cli != Claude && i.Code == "")):
 		return errors.New("a waiting sign-in without its link or code")
+	case i.Reason != "":
+		return errors.New("a reason outside its own route")
 	case len(i.URL) > nodeMaxLoginURL || len(i.Code) > nodeMaxLoginCode || len(i.Message) > nodeMaxLoginMessage:
 		return errors.New("a sign-in field is too long")
 	}
@@ -145,6 +151,23 @@ func (c *Remote) NodeLogin(ctx context.Context, a cliowner.Account, cli CLI, slo
 		return LoginInfo{}, fmt.Errorf("%w: it describes another sign-in", ErrBadReply)
 	}
 	return info, err
+}
+
+func (c *Remote) NodeLoginReason(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, attempt int64) (LoginReason, error) {
+	if err := c.checkLoginTarget(cli, slot); err != nil {
+		return "", err
+	}
+	if attempt <= 0 {
+		return "", ErrNoLogin
+	}
+	var out NodeLoginReasonReply
+	if err := c.doLimit(ctx, a, http.MethodGet, loginPath(a.User, cli, slot, "/reason", attempt), nil, &out, loginLimit(http.StatusOK), 0); err != nil {
+		return "", err
+	}
+	if out.Reason != "" && !out.Reason.Valid() {
+		return "", fmt.Errorf("%w: an unknown reason", ErrBadReply)
+	}
+	return out.Reason, nil
 }
 
 func (c *Remote) NodeSubmitLoginCode(ctx context.Context, a cliowner.Account, cli CLI, slot Slot, attempt int64, code string) error {

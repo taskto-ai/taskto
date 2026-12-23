@@ -117,7 +117,7 @@ func (w *Worker) serveTerminal(ctx context.Context, c net.Conn, serverUID int) {
 		return
 	}
 	a := req.Owner.Account
-	if !a.Valid() || !req.Size.valid() {
+	if !a.Valid() || !req.Size.Valid() {
 		return
 	}
 	if err := w.terminalBoot(a.Boot, a.Installation); err != nil {

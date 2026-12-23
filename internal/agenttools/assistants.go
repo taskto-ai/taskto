@@ -45,6 +45,10 @@ func (a *Assistant) Allows(name string) bool {
 		return g.Routines
 	case "send_message", "stop_conversation", "rename_conversation", "conclude_conversation":
 		return g.Change
+	case "read_question":
+		return g.Questions
+	case "answer_question":
+		return g.Questions && g.Change
 	case "wait_conversation", "wait_conversations":
 		return g.Change || a.Token.ReadConversations
 	case "list_spaces":
@@ -63,12 +67,17 @@ func (a *Assistant) Allows(name string) bool {
 	return false
 }
 
-const assistantSkillCalls = 60
+const (
+	assistantSkillCalls = 60
+	assistantAnswers    = 30
+)
 
 func (s *Service) limitAssistant(a *Assistant, name string) error {
 	switch name {
 	case "list_skills", "read_skill":
 		return assistantLimit(s.skillCalls, a)
+	case "answer_question":
+		return assistantLimit(s.answers, a)
 	}
 	return nil
 }
@@ -89,7 +98,7 @@ func (s *Service) assistantAction(name string) tool {
 			return nil, errInvalid("conversations unavailable")
 		}
 		a := c.Assistant.AssistantClient
-		var out conversations.AssistantResult
+		var out any
 		var err error
 		switch name {
 		case "open_conversation":
@@ -125,6 +134,24 @@ func (s *Service) assistantAction(name string) tool {
 				return nil, err
 			}
 			out, err = svc.AssistantManage(ctx, a, name, req.ID, req.Title)
+		case "read_question":
+			var req struct {
+				ID int64 `json:"conversation_id"`
+			}
+			if err := decode(args, &req); err != nil {
+				return nil, err
+			}
+			out, err = svc.AssistantReadQuestion(ctx, a, req.ID)
+		case "answer_question":
+			var req struct {
+				ID       int64  `json:"conversation_id"`
+				Question int64  `json:"question_id"`
+				Text     string `json:"text"`
+			}
+			if err := decode(args, &req); err != nil {
+				return nil, err
+			}
+			out, err = svc.AssistantAnswer(ctx, a, req.ID, req.Question, req.Text)
 		case "conversation_request":
 			var req struct {
 				ID int64 `json:"request_id"`

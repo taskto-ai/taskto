@@ -108,7 +108,9 @@ that denied, expired, a stop and a server that goes away each end the wait with 
   never issued one for. A conversation from before this, or after the server key changed,
   gets it with its next message. The message that carries the capability also carries
   `deniedClasses`, the workspace's denied tool classes, from which the sidecar stops offering
-  those tools to the model ([agent-policy.md](agent-policy.md#what-is-enforced)).
+  those tools to the model ([agent-policy.md](agent-policy.md#what-is-enforced)). A turn of a
+  conversation a connected assistant opened has another capability and a list of its own
+  ([architecture.md](architecture.md#turns-of-a-connected-assistant)).
 - **Every call is checked again.** A call is `POST /tools/<name>` with the tool's
   arguments as a JSON object and `Authorization: Bearer <capability>`. The server looks
   the conversation up: it must exist, not be archived, and its owner must still be a

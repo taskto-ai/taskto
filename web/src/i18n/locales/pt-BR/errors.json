@@ -527,6 +527,7 @@
     "cli_opencode_import_unconfirmed": "O taskto.ai não conseguiu confirmar que o OpenCode aceitou a chave. Ela não foi enviada de novo. Verifique a conexão, ou desconecte e importe a chave outra vez.",
     "cli_account_forgotten": "Os arquivos do agente de programação desta conta foram removidos do worker. Se você não pediu isso, tente de novo daqui a pouco: o taskto.ai ainda está avisando o worker quem está aqui.",
     "cli_no_login": "Nenhuma tentativa de entrar em andamento.",
+    "cli_login_in_progress": "Já há uma tentativa de entrar nesta conta em andamento. Termine-a ou cancele-a e tente de novo.",
     "cli_login_code_invalid": "O código precisa ter de 1 a {max} caracteres imprimíveis.",
     "cli_login_no_code": "Esta tentativa de entrar não usa código.",
     "cli_label_invalid": "O nome pode ter até {max} caracteres, em uma linha.",

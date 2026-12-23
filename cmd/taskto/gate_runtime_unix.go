@@ -33,6 +33,9 @@ func runNodeGate(args []string) error {
 	if len(args) > 0 && args[0] == "folder" {
 		return runNodeFolders(args[1:], nodeFoldersOut, openNodeState)
 	}
+	if len(args) > 0 && args[0] == "login" {
+		return runNodeSignIn(args[1:], os.Stdout, openNodeState)
+	}
 	if len(args) > 0 && args[0] == "pair" && os.Geteuid() != 0 {
 		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.PairUser)
 	}

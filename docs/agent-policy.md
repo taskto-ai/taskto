@@ -48,7 +48,7 @@ Rules that follow:
   they chose instant email for its kind and confirmed the address, an email. That is delivery
   to someone, so these tools are `external`. A notice is not an exception because the
   recipient can switch it off: the tool still queues it.
-- Starting a conversation, sending it a prompt, answering a child's question and running or
+- Starting a conversation, sending it a prompt, answering a question of its model and running or
   activating a routine are `external`, because the turn goes to a model provider and costs
   money. A tool that only polls (the sidecar's `wait_conversations`) or only reads a person's
   own conversations is `read`; one that stops, renames or concludes a conversation is `write`.
@@ -199,6 +199,7 @@ class for an assistant: the table above says what the sidecar's tool of that nam
 | Tool | Class | Why |
 |---|---|---|
 | `list_shared_conversations` | read | Lists the conversations others shared with the owner; only a token with shared access has it. |
+| `read_question` | read | Reads the question the model of a conversation the assistant opened waits on; only a token with question access has it. |
 | `read_shared_conversation` | read | Reads one of them; only a token with shared access has it. |
 | `wait_conversation` | read | Waits for the latest message of one conversation and starts nothing. |
 | `conclude_conversation` | write | Closes a conversation the assistant opened to further changes. |
@@ -206,6 +207,7 @@ class for an assistant: the table above says what the sidecar's tool of that nam
 | `stop_conversation` | write | Stops work in a conversation the assistant opened. |
 | `delete_routine` | destructive | Asks the owner to delete a routine. |
 | `activate_routine` | external | Asks the owner to turn a routine on, which then runs model turns on a schedule. |
+| `answer_question` | external | Answers that question, which starts a turn; only a token with question and change access has it. |
 | `conversation_request` | external | Checking a request also starts the batch conversations that are ready. |
 | `open_conversation` | external | Starts a conversation and sends its prompt to a model provider, or asks the owner to allow it. |
 | `open_conversations` | external | Starts up to ten, and queues dependents that start later. |
@@ -487,8 +489,8 @@ be read, the call is refused (nothing is allowed on a guess).
   before anything runs (`internal/agenttools/policy.go`), for every surface that reaches it: the
   sidecar's tools socket, `/mcp`, `/cli-mcp`, a paired computer's tools and an assistant's token.
   A refusal is `403 agent_tool_denied` with the class, runs nothing and writes nothing. A
-  delegated child's `ask_question`, which does not go through `CallContent`, is checked the same
-  way, and so is a workspace connector's action (class `external`) and the `cli_turn` call, which
+  delegated child's `ask_question`, and the one in a conversation a connected assistant opened, which
+  don't go through `CallContent`, are checked the same way, and so is a workspace connector's action (class `external`) and the `cli_turn` call, which
   starts a coding agent (class `external`). A paired computer's tools are checked first, in
   the admission itself (`agenttools.AdmitToolClassAsking` in `cliaccounts.NodeTools`), before the owner
   is asked to approve a change, so a denied call writes no approval. A tool with no class is refused, and a test calls every registered tool under a policy that
@@ -584,6 +586,12 @@ be read, the call is refused (nothing is allowed on a guess).
   could still reach is refused by `CallContent` with `agent_tool_denied`. One workspace's classes
   are never sent for another's conversation (the workspace is the conversation's own), and the
   assistants' tokens, which don't go through a message, are not filtered, only refused.
+- **The tools of a conversation a connected assistant opened.** Each message of that assistant
+  carries `offeredTools` in place of `deniedClasses`: the closed list of the tools the model is
+  offered for that turn, `ask_question` or nothing. It leaves out a tool of a denied class. The
+  sidecar takes one of the two fields, never both, and refuses a name that `tools.json` doesn't
+  have. As above, the list only decides what the model sees: the turn's own capability is refused
+  for every other tool at the call ([mcp.md](mcp.md#questions)).
 - **Mandatory approvals.** A class in `approval_classes` is decided in `agenttools.Service.CallContent` after the denial of
   its class and of its spaces and before the tool runs, and `Decision.NeedsApproval` is the only thing `Admit` says of it
   ([approval classes](#approval-classes)). Each surface either asks or refuses, and no surface runs a call of such a class

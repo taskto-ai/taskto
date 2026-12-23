@@ -48,6 +48,8 @@ func runNodeGate(args []string) error {
 		return runNodeSettings(args[1:], nodeSettingsOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
 	case "folder":
 		return runNodeFolders(args[1:], nodeFoldersOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
+	case "login":
+		return errors.New("taskto node login does not run on Windows yet: sign in from taskto, Settings, Coding agents")
 	case "update":
 		return runUserNodeUpdate(args[1:], func(checkOnly bool) error { return nodes.UpdateUserNode(version, checkOnly, os.Stdin, os.Stdout) })
 	}

@@ -369,7 +369,34 @@ func (s *Service) settledState(ctx context.Context, a auth.AssistantClient, rt R
 	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 		return "running", nil
 	}
-	return settled.Status, err
+	if err != nil {
+		return settled.Status, err
+	}
+	return s.questionState(ctx, a, id, settled.Status)
+}
+
+func (s *Service) stateBetweenTurns(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64) (string, error) {
+	unlock, err := s.lockOrigin(ctx, conversationLock(id))
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+	return s.settledState(ctx, a, rt, id)
+}
+
+func (s *Service) prerequisiteState(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64) (string, error) {
+	st, err := s.stateBetweenTurns(ctx, a, rt, id)
+	if !errors.Is(err, ErrGone) {
+		return st, err
+	}
+	var controlled bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM assistant_starts WHERE conversation_id=? AND token_id=?)`, id, a.Token.ID).Scan(&controlled); err != nil {
+		return "", err
+	}
+	if !controlled {
+		return "gone", nil
+	}
+	return "", err
 }
 
 func (s *Service) advanceBatch(ctx context.Context, a auth.AssistantClient, batch int64) error {
@@ -406,11 +433,11 @@ func (s *Service) advanceBatch(ctx context.Context, a auth.AssistantClient, batc
 				case "queued":
 					ready = false
 				default:
-					st, err := s.settledState(ctx, a, rt, d.conversation)
+					st, err := s.prerequisiteState(ctx, a, rt, d.conversation)
 					switch {
 					case err != nil:
 						return err
-					case st == "running":
+					case st == "running" || st == needsAnswer:
 						ready = false
 					case st != "done":
 						dead = true
@@ -508,7 +535,7 @@ func (s *Service) AssistantWaitMany(ctx context.Context, a auth.AssistantClient,
 	deadline := time.Now().Add(time.Duration(seconds) * time.Second)
 	for {
 		out, err := s.waitPass(ctx, a, rt, ids, first)
-		if err != nil || out.State == "done" || !time.Now().Before(deadline) {
+		if err != nil || out.State != "running" || !time.Now().Before(deadline) {
 			return out, err
 		}
 		select {
@@ -549,10 +576,13 @@ func (s *Service) waitPass(ctx context.Context, a auth.AssistantClient, rt Runti
 		rows = append(rows, more...)
 	}
 	out := AssistantResult{State: "running"}
-	settledIDs, settledAll := 0, true
+	settledIDs, askingIDs, settledAll, asking, running := 0, 0, true, false, false
 	for _, id := range watched {
 		asked := slices.Contains(ids, id)
 		st, err := s.settledState(ctx, a, rt, id)
+		if err == nil && st == unanswered {
+			st, err = s.stateBetweenTurns(ctx, a, rt, id)
+		}
 		if errors.Is(err, ErrGone) && !asked {
 			st, err = "gone", nil
 		}
@@ -565,9 +595,15 @@ func (s *Service) waitPass(ctx context.Context, a auth.AssistantClient, rt Runti
 				c.Key, c.DoneWhen = r.key, r.item.DoneWhen
 			}
 		}
-		if st == "running" {
-			settledAll = false
-		} else if asked {
+		switch {
+		case st == "running":
+			settledAll, running = false, true
+		case st == needsAnswer:
+			settledAll, asking = false, true
+			if asked {
+				askingIDs++
+			}
+		case asked:
 			settledIDs++
 		}
 		out.Conversations = append(out.Conversations, c)
@@ -578,8 +614,11 @@ func (s *Service) waitPass(ctx context.Context, a auth.AssistantClient, rt Runti
 			out.Conversations = append(out.Conversations, AssistantChild{Key: r.key, State: r.state, DoneWhen: r.item.DoneWhen})
 		}
 	}
-	if first && settledIDs > 0 || !first && settledAll {
+	switch {
+	case first && settledIDs > 0 || !first && settledAll:
 		out.State = "done"
+	case first && askingIDs > 0 || !first && asking && !running:
+		out.State = needsAnswer
 	}
 	return out, nil
 }
@@ -666,7 +705,7 @@ func (s *Service) AssistantManage(ctx context.Context, a auth.AssistantClient, n
 		}
 	} else {
 		out.State = "concluded"
-		res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET concluded=1 WHERE conversation_id=? AND token_id=? AND state='started' AND concluded=0`, id, t.ID)
+		res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET concluded=1,`+withdrawn+` WHERE conversation_id=? AND token_id=? AND state='started' AND concluded=0`, id, t.ID)
 		if err != nil {
 			return AssistantResult{}, err
 		}

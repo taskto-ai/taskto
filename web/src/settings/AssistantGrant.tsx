@@ -15,9 +15,10 @@ export const restricted: Grant = {
   routines: false,
   change: false,
   skills: false,
+  questions: false,
 }
 
-const switches = ['change', 'shared', 'files', 'skills', 'routines'] as const
+const switches = ['change', 'questions', 'shared', 'files', 'skills', 'routines'] as const
 
 export function AssistantGrant({
   value,

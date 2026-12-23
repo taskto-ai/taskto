@@ -43,6 +43,7 @@ type stack struct {
 	h      http.Handler
 	dir    string
 	sched  *schedule.Service
+	tools  *agenttools.Service
 	one    int64
 	two    int64
 
@@ -102,7 +103,7 @@ func newStackDB(t *testing.T, mod func(*Options, *sql.DB), wrap ...func(http.Han
 		DB: sqlDB, Key: key, Access: spaces, Boards: boardSvc, Apps: apps.New(sqlDB, spaces).WithClock(clock),
 		Knowledge: kb, Search: index, Policy: agentpolicy.New(sqlDB),
 	})
-	s = &stack{t: t, db: sqlDB, dir: dir, sched: sched, setupToken: auth.NewSetupToken(), hooks: hooks}
+	s = &stack{t: t, db: sqlDB, dir: dir, sched: sched, tools: tools, setupToken: auth.NewSetupToken(), hooks: hooks}
 	opts := Options{
 		Scheduler:     sched,
 		Auth:          auth.Options{InsecureCookies: true, SetupToken: s.setupToken, HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}},

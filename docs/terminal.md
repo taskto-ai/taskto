@@ -1,7 +1,8 @@
 # A terminal on a paired computer and in local mode
 
-> **Status: decided, being built** in the order of the [build steps](#build-steps). The server's side
-> for a paired computer (step 4) is built. The owner's choices are at the end
+> **Status: decided, being built** in the order of the [build steps](#build-steps). Built so far:
+> the sign-in help (step 1), the shell engine (step 2) and the server's side for a paired computer
+> (step 4). The owner's choices are at the end
 > ([Decided by the owner](#decided-by-the-owner)). What existed before is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
@@ -139,14 +140,15 @@ points a CLI at taskto's own config folder. This keeps the present answer to the
 
 ## When a sign-in fails
 
-Today a sign-in (`internal/cliworker/login.go`) ends `failed` or `expired`, and Settings offers
-**Try again**. On a computer the message is only "the CLI's sign-in failed", and a link or code the
-server won't show ends the attempt with no reason. If trying again fails the same way, the person is
-stuck. The plan, in order:
+A sign-in (`internal/cliworker/login.go`) can end `failed` or `expired`, and trying again can fail the
+same way. Points 1, 2, 3, 5 and 6 are built, on Linux and macOS
+([Signing in on the computer itself](paired-computers.md#signing-in-on-the-computer-itself)); on
+Windows the command in point 3 is not. Point 4 comes with the terminal. The ways forward, in order:
 
 1. **Say why.** A closed `reason`, translated by the web app: `not_started`, `link_not_recognised`,
    `cli_refused`, `expired`, `not_signed_in` (the CLI finished but its status says no),
-   `status_unreadable`, `computer_offline`. Never the CLI's own output.
+   `status_unreadable`. Never the CLI's own output. A computer that is offline answers with the
+   error `cli_node_offline` instead, which has its own text.
 2. **Try again**, as now: a new attempt, with late answers to the old one refused.
 3. **Sign in on the computer.** Settings shows one command to copy:
    `taskto node login <claude|codex|grok> [--account <n>]`. Run in the computer's own terminal app,
@@ -160,9 +162,7 @@ stuck. The plan, in order:
 5. **taskto checks.** After 3 or 4 the server asks the CLI's own status (`GET /status/{user}/{cli}`)
    when the person presses **Check again** or the terminal ends. Only that answer marks the account
    connected, never the exit of the command. A turn that was waiting (`POST /cli/wait`) goes on.
-   Today's check (`handleCheck`, `internal/cliaccounts/http.go`) updates only an account that is
-   already saved, so a first sign-in finished this way needs it to save the account, on the computer
-   the person chose.
+   A first sign-in finished this way is saved by that check, on the computer the person chose.
 6. **Or use another account.** The screen lists the person's other connected accounts and, where the
    workspace allows it, a shared one. The person chooses. Nothing moves by itself unless they turned
    [automatic switching](account-switching.md#automatic-switching) on.
@@ -248,10 +248,21 @@ starts a request on the tunnel.
 | The node stops or restarts | its shells end; the start sweep removes what is left |
 
 **Ending means everything it started**, by the means of [background
-jobs](paired-computers-user-mode.md#background-jobs-on-the-node): the process group, the descendants,
-and the control group where Linux has a user service manager; a kill-on-close job on Windows. On
-macOS, and on Linux without that manager, a program that detached itself on purpose can survive. The
-container's `kill(-1)` can't be used: it would end everything the person is running.
+jobs](paired-computers-user-mode.md#background-jobs-on-the-node), and a little more. A helper process
+stays the shell's parent. It sends a hangup, waits up to a second, then kills the shell's session and
+every descendant. On Linux the helper also adopts programs that left their session and lost their
+parent, and the control group is killed too where there is a user service manager; without one the
+terminal still opens. On Windows it will be a kill-on-close job. If the node dies, the helper sees its
+socket close and does the same. The container's `kill(-1)` can't be used: it would end everything the
+person is running.
+
+What can survive:
+
+| System | Survives |
+|---|---|
+| Linux | a program started through another service: `systemd-run --user`, cron, Docker |
+| Linux without a user service manager | also a program that detached itself, if the helper is killed before the terminal ends |
+| macOS | a program that left its session and whose parent has gone, and a program running as root through `sudo` |
 
 **Never root.** The node refuses root and a passwordless `sudo` or `doas` at start
 (`internal/privcheck`). The helper checks the user again before it starts the shell and sets
@@ -341,7 +352,7 @@ Each fails when its guard is removed.
 Each is one pull request, in order, with its documentation. Step 1 stands alone. The others
 build on step 2.
 
-1. **Plan B without a terminal.** The closed sign-in reasons, `taskto node login`, the per-account
+1. **Plan B without a terminal (built, the command on Linux and macOS only).** The closed sign-in reasons, `taskto node login`, the per-account
    lock, **Check again** and the other accounts on the failed screen.
    *Accepted when* a sign-in that fails in the web app is finished on the computer and a waiting turn
    goes on.
@@ -349,7 +360,7 @@ build on step 2.
    overlapping sign-ins; a finished command with a status of "no" stays
    disconnected; the command refuses root and an unknown CLI; an older computer that knows no reasons
    still works (a separate route, since the replies are parsed strictly, as `/grace` was).
-2. **The shell engine, no routes.** A package with the PTY, ring, limits, closed environment, folder
+2. **The shell engine, no routes.** *Built.* A package with the PTY, ring, limits, closed environment, folder
    by descriptor and the ending of the process tree, on Linux and macOS, sharing the ring and resize
    code with `internal/cliworker/terminal.go`.
    *Accepted when* the container terminal's tests pass unchanged and nothing can reach the new code.

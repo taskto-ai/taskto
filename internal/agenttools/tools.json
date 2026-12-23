@@ -3963,7 +3963,7 @@
   },
   {
     "name": "ask_question",
-    "description": "In a delegated child only, ask the parent or owner for missing information and end this turn. Use options for short choices. Never request tool approvals.",
+    "description": "In a delegated child, or a conversation a connected assistant opened, ask whoever opened it for missing information and end this turn. In the user's own chat, ask in your reply instead. Use options for short choices. Never request tool approvals.",
     "read_only": false,
     "class": "write",
     "conversation_only": true,

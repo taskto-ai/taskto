@@ -123,6 +123,12 @@ func (c *fakeComputer) setState(s cliworker.LoginState) {
 	c.state = s
 }
 
+func (c *fakeComputer) signedIn(yes bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.loggedIn = yes
+}
+
 func (c *fakeComputer) count(method, prefix string) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -373,6 +379,7 @@ func TestNodeLoginSendsOnlyTheContract(t *testing.T) {
 	expect(t, e.owner.do(http.MethodPost, base+"/claude-2/login/code", map[string]string{"code": "abc"}), http.StatusAccepted)
 	c.setState(cliworker.LoginConnected)
 	expect(t, e.owner.do(http.MethodGet, base+"/claude-2/login", nil), http.StatusOK)
+	c.signedIn(false)
 	expect(t, e.owner.do(http.MethodPost, base+"/claude-2/check", nil), http.StatusOK)
 	expect(t, e.owner.do(http.MethodDelete, base+"/claude-2/login", nil), http.StatusNoContent)
 	user := fmt.Sprint(e.owner.id)

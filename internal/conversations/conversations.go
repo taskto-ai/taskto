@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"taskto.ai/taskto/internal/access"
@@ -14,6 +15,7 @@ import (
 	"taskto.ai/taskto/internal/agentprofiles"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/audit"
+	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/providers"
@@ -118,6 +120,10 @@ type Service struct {
 	childLook       time.Duration
 	childSettle     time.Duration
 	childCapability func(int64, int64, int64) string
+
+	assistantAccounts atomic.Pointer[auth.Service]
+	assistantTurns    func(context.Context, AssistantTurn) (AssistantTurnTools, error)
+
 	policy          agentpolicy.Gate
 	budget          budgets.Gate
 	instanceStreams *instancelimits.Counter
