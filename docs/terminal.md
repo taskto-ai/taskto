@@ -386,8 +386,8 @@ be reached. So the recommended form is only for the person sitting at that machi
 Built as described in [cli-workers.md](cli-workers.md#terminals-in-local-mode). `-cli-workers local`
 has to be set by name: the default that works out to `local` isn't enough.
 
-Plan B in local mode is `taskto cli-login <cli>`, the counterpart of `taskto node login`. It isn't
-built yet.
+Plan B in local mode is `taskto cli-login <cli>`, the counterpart of `taskto node login`, built as
+described in [cli-workers.md](cli-workers.md#signing-in-from-the-command-line-in-local-mode).
 
 ## Which rules and decisions this changes
 
@@ -459,7 +459,7 @@ build on step 2.
    its end.
    *Accepted when* a fake CLI that asks an unexpected question is signed in from the desk.
    *Tests:* only the fixed command runs; it ends with the command; no shell is left.
-7. **Local mode**, as [above](#local-mode). *Built*, except `taskto cli-login`.
+7. **Local mode**, as [above](#local-mode). *Built*, with `taskto cli-login`.
    *Tests:* each start-up refusal, a non-loopback `Host`, a second user ending the shells.
 8. **Windows, user mode**: ConPTY through `golang.org/x/sys/windows`, in the job and with the
    restricted token of `internal/winproc`.
