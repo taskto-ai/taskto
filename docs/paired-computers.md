@@ -1851,7 +1851,8 @@ on the tunnel's server only (never on another listener), under `/browser/`, next
   private file under `winsec.Private`, changed under an exclusive handle on `.node.lock`
   (`internal/nodes/node_config_windows.go`), and only `updates` is a key until the node reads
   more. The `folders` and `terminal` sections have commands of their own (`taskto node folder`,
-  `taskto node terminal`) and take effect at once.
+  `taskto node terminal`) and take effect at once. On Windows the `terminal` section can also name the
+  [shell](terminal.md#windows-as-built).
 - **A killed node leaves no Chrome.** The supervisor stops a node with `SIGKILL`, which runs no hook.
   Chrome ends because the node holds the only write end of its DevTools pipe (nothing else is
   inherited), so Chrome reads end of file and exits with its helpers; on Linux the launched process

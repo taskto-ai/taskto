@@ -45,7 +45,7 @@ function signInArgs(account: string) {
 }
 
 export function signInCommand(account: string, node: Installed): string | null {
-  return nodeCommand(node, `login ${signInArgs(account)}`)
+  return node.os === 'windows' ? null : nodeCommand(node, `login ${signInArgs(account)}`)
 }
 
 function OnTheComputer({

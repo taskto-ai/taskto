@@ -9,6 +9,9 @@ const PROGRAMS: Record<string, Record<string, string>> = {
     user: '~/"Library/Application Support/taskto/node/bin/taskto"',
     protected: '"/Library/Application Support/taskto/node/libexec/taskto"',
   },
+  windows: {
+    user: '& "$env:LOCALAPPDATA\\taskto\\node\\bin\\taskto.exe"',
+  },
 }
 
 export type Installed = Pick<ComputerNode, 'os' | 'install'>

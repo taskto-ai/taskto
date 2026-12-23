@@ -78,7 +78,7 @@ func TestRootIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer folder.Close()
-	e.ids = func() (int, int) { return 1000, 0 }
+	e.guard = func() error { return refuseRoot(1000, 0) }
 	if _, err := e.Open(t.Context(), folder, Command{}, testSize); !errors.Is(err, ErrRoot) {
 		t.Fatalf("an engine running as root: %v", err)
 	}
@@ -580,7 +580,7 @@ func TestInputThatWasOnlyPartlyTakenSaysHowMuch(t *testing.T) {
 	if out, err := rawMode(peer); err != nil {
 		t.Fatalf("stty: %v %s", err, out)
 	}
-	term := &Terminal{engine: newEngine(t, nil), process: &process{master: master}}
+	term := &Terminal{engine: newEngine(t, nil), process: &process{screen: tty{master}}}
 	total := 0
 	for range 8 {
 		n, err := term.Input(make([]byte, ptyio.Chunk))

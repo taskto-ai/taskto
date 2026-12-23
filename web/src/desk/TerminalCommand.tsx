@@ -15,6 +15,7 @@ export function TerminalCommand({ node, turn }: { node: ComputerNode; turn: 'on'
         <code translate="no">{text}</code>
         <CopyButton size="sm" text={text} name={t(`desk.computerTerminal.command.${turn}`)} />
       </div>
+      {full && node.os === 'windows' && <p>{t('desk.computerTerminal.command.powershell')}</p>}
       {!full && <p>{t('desk.computerTerminal.command.program', { computer: node.name })}</p>}
     </>
   )

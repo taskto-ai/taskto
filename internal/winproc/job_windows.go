@@ -17,7 +17,7 @@ var (
 	procQueryInformationJobObject = kernel32.NewProc("QueryInformationJobObject")
 )
 
-func setJobInformation(job windows.Handle, class uint32, info unsafe.Pointer, size uintptr) error {
+func SetJobInformation(job windows.Handle, class uint32, info unsafe.Pointer, size uintptr) error {
 	ok, _, err := procSetInformationJobObject.Call(uintptr(job), uintptr(class), uintptr(info), size)
 	if ok == 0 {
 		return err
@@ -54,10 +54,10 @@ func newJob(limits Limits, browser bool) (windows.Handle, error) {
 	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | windows.JOB_OBJECT_LIMIT_ACTIVE_PROCESS | windows.JOB_OBJECT_LIMIT_JOB_MEMORY
 	info.BasicLimitInformation.ActiveProcessLimit = limits.Processes
 	info.JobMemoryLimit = limits.Memory
-	err = setJobInformation(job, windows.JobObjectExtendedLimitInformation, unsafe.Pointer(&info), unsafe.Sizeof(info))
+	err = SetJobInformation(job, windows.JobObjectExtendedLimitInformation, unsafe.Pointer(&info), unsafe.Sizeof(info))
 	if err == nil && !browser {
 		ui := uint32(cliRestrictions)
-		err = setJobInformation(job, windows.JobObjectBasicUIRestrictions, unsafe.Pointer(&ui), unsafe.Sizeof(ui))
+		err = SetJobInformation(job, windows.JobObjectBasicUIRestrictions, unsafe.Pointer(&ui), unsafe.Sizeof(ui))
 	}
 	if err != nil {
 		_ = windows.CloseHandle(job)
@@ -140,7 +140,7 @@ func (t *Tree) Stop(grace time.Duration) error {
 	}
 	err := windows.TerminateJobObject(t.job, 1)
 	if err == nil {
-		err = waitEmpty(t.job, time.Now().Add(5*time.Second))
+		err = WaitEmpty(t.job, time.Now().Add(5*time.Second))
 	}
 	return errors.Join(err, t.closeJob())
 }
@@ -158,7 +158,7 @@ func activeProcesses(job windows.Handle) (uint32, error) {
 	return accounting.ActiveProcesses, nil
 }
 
-func waitEmpty(job windows.Handle, deadline time.Time) error {
+func WaitEmpty(job windows.Handle, deadline time.Time) error {
 	for {
 		active, err := activeProcesses(job)
 		if err != nil {

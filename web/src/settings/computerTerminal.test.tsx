@@ -145,6 +145,8 @@ test('the command names the program where that computer’s install put it', asy
     ['linux', 'protected', '/usr/local/libexec/taskto/taskto'],
     ['darwin', 'user', `~/"${mac}/bin/taskto"`],
     ['darwin', 'protected', `"/${mac}/libexec/taskto"`],
+    ['windows', 'user', '& "$env:LOCALAPPDATA\\taskto\\node\\bin\\taskto.exe"'],
+    ['windows', 'protected', null],
     ['linux', '', null],
     ['constructor', 'name', null],
   ] as const) {
@@ -157,6 +159,8 @@ test('the command names the program where that computer’s install put it', asy
       expect(dialog.querySelector('code')?.textContent).toBe(`${program ?? 'taskto'} node terminal ${turn}`)
       const said = t('desk.computerTerminal.command.program', { computer: 'Studio laptop' })
       expect(dialog.textContent?.includes(said)).toBe(program === null)
+      const powershell = t('desk.computerTerminal.command.powershell')
+      expect(dialog.textContent?.includes(powershell)).toBe(os === 'windows' && program !== null)
       cleanup()
     }
   }

@@ -333,6 +333,9 @@ func (i userInstaller) uninstall(forget bool) error {
 	if err := i.removeCredential(); err != nil {
 		return err
 	}
+	if err := clearNodeTerminals(i.state); err != nil {
+		i.out("Terminals could not be switched off; the next pairing switches them off: " + err.Error())
+	}
 	if err := i.removePrograms(); err != nil {
 		return err
 	}
@@ -446,6 +449,7 @@ func (i userInstaller) doctor(out io.Writer) error {
 			return true, errDoctorCredential
 		}},
 		{"tunnel", func() (bool, error) { return i.checkTunnel(store) }},
+		{"terminal", func() (bool, error) { return NodeTerminalsOn(i.state) }},
 		{"chrome", found(WindowsChromeFound)},
 		{"desktop", found(WindowsDisplayFound)},
 		{"git", found(GitForWindows)},

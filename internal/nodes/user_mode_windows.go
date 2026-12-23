@@ -208,7 +208,17 @@ func pairUserOn(ctx context.Context, host userHost, server, code, name string, o
 	if err != nil {
 		return err
 	}
-	return pairUserStore(ctx, store, req, out, redeem)
+	var mark pairingMark
+	marked := func(ctx context.Context, req pairRequest) (pairedNode, error) {
+		node, err := redeem(ctx, req)
+		mark = pairingMarkOf(node.credential)
+		return node, err
+	}
+	if err := pairUserStore(ctx, store, req, out, marked); err != nil {
+		return err
+	}
+	host.adopt(mark)
+	return nil
 }
 
 func UnpairUser(state *NodeState, out func(string)) error {
@@ -238,6 +248,7 @@ func unpairUserOn(host userHost, out func(string)) error {
 			return err
 		}
 	}
+	host.forgetTerminals()
 	out(unpairedMessage)
 	return nil
 }

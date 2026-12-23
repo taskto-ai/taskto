@@ -41,8 +41,8 @@ func realTempDir(t *testing.T) string {
 
 func testTerminals(t *testing.T, state *NodeState, home string) NodeTerminalsFactory {
 	t.Helper()
-	none := ""
-	return NewNodeTerminalsFactory(NodeTerminalsConfig{State: state, scope: &none, adjust: func(routes *nodeterminals.Config, shells *shellterm.Config) {
+	return NewNodeTerminalsFactory(NodeTerminalsConfig{State: state, adjust: func(routes *nodeterminals.Config, shells *shellterm.Config) {
+		shells.Scope = ""
 		shells.Account = shellterm.Account{Name: "person", Home: home, Shell: "/bin/sh"}
 		routes.Open = startingFolder(NewFolderSource(state.Root, state.Path), shells.Account)
 		routes.Check = 20 * time.Millisecond
@@ -550,7 +550,7 @@ func TestTheTerminalSwitchIsStrictAndOffUnlessTurnedOn(t *testing.T) {
 	}
 	for _, text := range []string{
 		`{"terminal":true}`, `{"terminal":null}`, `{"terminal":{}}`, `{"terminal":{"on":"true"}}`, `{"terminal":{"on":1}}`, `{"terminal":{"on":null}}`,
-		`{"terminal":{"on":true,"on":false}}`, `{"terminal":{"on":true,"root":true}}`, `{"terminal":{"On":true}}`, `{"terminals":{"on":true}}`,
+		`{"terminal":{"on":true,"on":false}}`, `{"terminal":{"on":true,"root":true}}`, `{"terminal":{"on":true,"shell":"cmd"}}`, `{"terminal":{"On":true}}`, `{"terminals":{"on":true}}`,
 		`{"terminal":{"on":true},"terminal":{"on":true}}`,
 	} {
 		if settings, err := parseNodeConfig([]byte(text)); err == nil || settings.Terminals {

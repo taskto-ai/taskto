@@ -171,7 +171,7 @@ func checkJobExit(t *testing.T, stop bool) {
 		t.Fatal("missing process identity")
 	}
 	if stop {
-		if err := waitEmpty(tree.job, time.Now()); !errors.Is(err, windows.ERROR_TIMEOUT) {
+		if err := WaitEmpty(tree.job, time.Now()); !errors.Is(err, windows.ERROR_TIMEOUT) {
 			t.Fatal("running job reported no processes:", err)
 		}
 		must(t, tree.Stop(0))
@@ -213,7 +213,7 @@ func TestJobAccountingAtEveryStackDepth(t *testing.T) {
 	defer tree.Close()
 	for depth := range 6000 {
 		got := make(chan error)
-		go descend(depth, func() { got <- waitEmpty(tree.job, time.Now()) })
+		go descend(depth, func() { got <- WaitEmpty(tree.job, time.Now()) })
 		if err := <-got; !errors.Is(err, windows.ERROR_TIMEOUT) {
 			t.Fatal("running job reported no processes at depth", depth, err)
 		}

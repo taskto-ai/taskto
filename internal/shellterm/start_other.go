@@ -1,4 +1,4 @@
-//go:build !linux && !darwin
+//go:build !linux && !darwin && !windows
 
 package shellterm
 
@@ -14,7 +14,13 @@ func (*Engine) start(context.Context, string, *os.File, Command, ptyio.Size) (*p
 	return nil, ptyio.ErrUnsupported
 }
 
-func ownedBySelf(fs.FileInfo) bool { return false }
+func ordinaryUser() error { return ptyio.ErrUnsupported }
+
+func (Config) checkSystem() error { return nil }
+
+func Sweep(string) error { return nil }
+
+func ownedBySelf(_ *os.Root, _ fs.FileInfo) bool { return false }
 
 func LookupAccount(context.Context) (Account, error) { return Account{}, ptyio.ErrUnsupported }
 

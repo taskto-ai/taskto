@@ -837,7 +837,7 @@ from a file, and exits with an error when a check fails. In user mode it checks:
 | CLIs, Chrome, display | found and trusted | the same, no display | the same, no display |
 | keep-awake | `systemd-inhibit` usable | `caffeinate` present | available |
 | update | signed manifest reachable; `behind` or `current` | the same | the same |
-| terminal | whether [terminals](terminal.md) are on; `failed` when `node.json` can't be read | the same | off: not available yet |
+| terminal | whether [terminals](terminal.md) are on; `failed` when `node.json` can't be read | the same | `ok` when on, `not-checked` when off, `failed` when `node.json` can't be read |
 | server | `/healthz` through the egress rules | the same | the same |
 
 ## What is weaker than the protected install

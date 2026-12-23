@@ -137,6 +137,7 @@
       "command": {
         "on": "the command to turn terminals on",
         "off": "the command to turn terminals off",
+        "powershell": "Run it in PowerShell.",
         "program": "Here “taskto” stands for the taskto.ai program installed on {computer}. Type its full path if the command isn’t found."
       },
       "noPassword": "This account has no password, so it can’t confirm this. Set a password first, in Settings → Password and two-factor sign-in.",

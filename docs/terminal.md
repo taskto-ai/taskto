@@ -4,7 +4,7 @@
 > the sign-in help (step 1), the shell engine (step 2), for a paired computer its own side
 > ([below](#the-computers-side-as-built), step 3), the server's side (step 4), the web app
 > ([below](#the-web-app-as-built), step 5) and the [sign-in terminal](#when-a-sign-in-fails) (step 6),
-> and [local mode](#local-mode) (step 7). The owner's choices are at the end
+> [local mode](#local-mode) (step 7) and [Windows in user mode](#windows-as-built) (step 8). The owner's choices are at the end
 > ([Decided by the owner](#decided-by-the-owner)). What existed before is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
@@ -60,7 +60,7 @@ who doesn't want computers already has `nodes: off`.
 | Where | Offered |
 |---|---|
 | Paired computer, user mode, Linux and macOS | yes |
-| Paired computer, user mode, Windows | yes, in a later step (ConPTY) |
+| Paired computer, user mode, Windows | yes ([as built](#windows-as-built)) |
 | Paired computer, protected install, Linux and macOS | yes. The shell runs in the node's half, as the person, never in the gate or the supervisor |
 | Paired computer, protected install, Windows | no. That install runs no agent or CLI yet ([paired-computers-windows.md](paired-computers-windows.md#before-the-protected-install-runs-a-cli)) |
 | Server in `local` mode | only as [below](#local-mode) |
@@ -100,7 +100,7 @@ shell opens files itself, so they don't apply to it.
 | Linux, protected | The same, and the gate's separate account keeps the node's credential out of reach | The folder |
 | macOS, user mode | The account's permissions. macOS may ask before Documents, Desktop or Downloads are read, for the node program as a whole | The folder. There is no `no_new_privs`: `sudo` works if the person types their password |
 | macOS, protected | The same, and the gate's account protects the credential | The folder, and `sudo` as above |
-| Windows, user mode | The account's access lists; the restricted token of `internal/winproc`, with Administrators disabled; a job object that ends every process | The folder. The job limits processes, not files |
+| Windows, user mode | The account's access lists; the restricted token of `internal/winproc`, with Administrators disabled and every privilege but one removed; a job object that ends every process | The folder. The job limits processes, not files. A program can ask for Windows' own elevation prompt, as anywhere in the session |
 | Server container (today) | Its own Unix user, Landlock, a temporary home, no network | Nothing is claimed beyond [its note](cli-workers.md#isolated-terminal-worker) |
 
 **Why not confine it to the folder anyway.** Landlock could do much of it on Linux, but the shell
@@ -121,7 +121,8 @@ on {computer}."*
 `LOGNAME`, `SHELL`, `PATH`, `LANG`, `TERM` and `TMPDIR`. The shell is the account's own from the
 system's user database, started as a login shell, so the person's own profile runs. The server sends
 a size, a folder id and nothing else that reaches the process: no program, argument, variable or
-path. Descriptors are closed with the helper's sweep (`closeInheritedOnExec`).
+path. Descriptors are closed with the helper's sweep (`closeInheritedOnExec`). On Windows the environment is
+the one Windows makes for the account, and the shell is [one of three](#windows-as-built).
 
 | Data | Where it is | Can the shell read it? |
 |---|---|---|
@@ -257,8 +258,8 @@ jobs](paired-computers-user-mode.md#background-jobs-on-the-node), and a little m
 stays the shell's parent. It sends a hangup, waits up to a second, then kills the shell's session and
 every descendant. On Linux the helper also adopts programs that left their session and lost their
 parent, and the control group is killed too where there is a user service manager; without one the
-terminal still opens. On Windows it will be a kill-on-close job. If the node dies, the helper sees its
-socket close and does the same. The container's `kill(-1)` can't be used: it would end everything the
+terminal still opens. On Windows it is a [kill-on-close job](#windows-as-built), with no helper. If the node dies, the helper sees its
+socket close and does the same; on Windows, the job closes with the node. The container's `kill(-1)` can't be used: it would end everything the
 person is running.
 
 What can survive:
@@ -268,17 +269,20 @@ What can survive:
 | Linux | a program started through another service: `systemd-run --user`, cron, Docker |
 | Linux without a user service manager | also a program that detached itself, if the helper is killed before the terminal ends |
 | macOS | a program that left its session and whose parent has gone, and a program running as root through `sudo` |
+| Windows | a program another part of Windows started when asked: Task Scheduler, WMI (`Win32_Process.Create`), a service, or one the person let through the elevation prompt |
 
 **Never root.** The node refuses root and a passwordless `sudo` or `doas` at start
 (`internal/privcheck`). The helper checks the user again before it starts the shell and sets
 `no_new_privs` on Linux. There is no override. On macOS, a person who types their password at `sudo`
 gets root in that shell. taskto can't prevent that, and the consent text there says so. A person in a
-group that amounts to root, such as Docker's, has that power in the shell too.
+group that amounts to root, such as Docker's, has that power in the shell too. On Windows a node that
+runs elevated doesn't start, and the engine checks its own token and the elevation policy again before
+every shell: it answers `403 root` and opens nothing.
 
 ### The computer's side, as built
 
-`internal/nodeterminals` has the routes and the lease, and `internal/nodes/node_terminals_unix.go`
-connects them to the node, in both installs on Linux and macOS.
+`internal/nodeterminals` has the routes and the lease, and `internal/nodes/node_terminals.go`
+connects them to the node: in both installs on Linux and macOS, and in user mode on Windows.
 
 **The switch.** `taskto node terminal on`, `off` or `status`, typed on the computer. The node reads
 `node.json` again on every request and every 2 seconds while a shell runs. With the switch off, or
@@ -306,16 +310,17 @@ connection switches them off again.
 | 409 | `sequence` (with the last number taken), `cursor`, `limit`, `closed`, `busy` (an update is being installed) |
 | 410 | `ended`, with the reason: `closed`, `exited`, `idle`, `expired` (8 hours), `lost` (its helper died), `lease`, `off`, `no_grant`, `removed` |
 | 500 | `not_started`, `failed` |
-| 501 | `unsupported`; a program from before the sign-in terminal also says `kind_unsupported` |
+| 501 | `unsupported`; `kind_unsupported`: a sign-in on Windows, or with a program from before the sign-in terminal |
 
 A shell that exited by itself still gives its last output before the `410`. One that was ended does
 not. An ended terminal is kept for a minute at most; then its id is `404`. A node from before this
-step, one on Windows, and one whose terminals could not start answer `404` on the list too.
+step, a protected install on Windows, and one whose terminals could not start answer `404` on the list
+too.
 
 **A sign-in** (`"kind": "sign_in"`, with `cli` and `slot`, a number from 1 to 9) runs the node's own
 program as `taskto node login <cli> --account <slot>` where a shell would run. `shellterm.SignIn` is the
 only way to make that command, from its own closed list, and the engine writes its arguments. The
-environment, limits, record and ending are a shell's.
+environment, limits, record and ending are a shell's. Not [on Windows](#windows-as-built).
 
 **The lease** is renewed by every request that names the terminal, never by the list. **Input**
 numbers start at 1. The same number with the same bytes is answered as the first time and types
@@ -325,7 +330,8 @@ under the next number. A lease that ran out is never revived by a late request.
 
 **The start sweep.** While a shell runs, `<state>/terminals/` holds a small record: process numbers
 with their start times, the control group and the boot. It has no folder, name or content. When the
-node starts it ends what such a record still names, and never a process that only got the same number.
+node starts it ends what such a record still names, and never a process that only got the same number. On
+Windows the record holds nothing: its name is the job's.
 
 **Updates and sleep.** The node counts an open shell like a running turn, so it does not replace
 itself under one. A shell does not keep the computer awake.
@@ -349,6 +355,53 @@ A lone key costs one round trip, because a request for output is already waiting
 With one input request in flight, keys typed meanwhile go together in the next one, so on a slow link
 steady typing waits up to one round trip more: at 1 s, 60 keys took 13 requests. That is usable for a
 command, and tiring for an editor.
+
+### Windows, as built
+
+Only in user mode, for `taskto node install` or `taskto node serve` run as the person. Windows 10 22H2,
+Windows 11 or Windows Server 2022. The routes, switch, pairing rule, lease and limits are the ones
+above. What differs:
+
+**The shell** is one of three, chosen on the computer: `taskto node terminal on` opens Windows
+PowerShell, `on pwsh` PowerShell 7 and `on cmd` the command prompt. `status` says which. The choice is
+`shell` in the `terminal` section of `node.json`, read at every open, and `off` or a new pairing
+forgets it. The server can't name, see or change it. The program's path comes from Windows itself: the
+system folder, or `Program Files\PowerShell\7`. A program that anybody but Windows or an administrator
+can write, or that is behind a link, is refused, so a PowerShell 7 from the Microsoft Store or in the
+person's own folder doesn't count.
+
+**The environment** is what Windows makes for the account from its own settings. Nothing of the
+node's environment is in it.
+
+**The token** is a restricted copy of the person's: Administrators is there only to deny, and no privilege
+is left but the one to pass through folders.
+
+**The job.** The shell is in a job from its creation, so nothing it starts is outside, not even for a
+moment. Leaving the job is refused, and it ends every process when its last handle closes. The node holds
+that handle, so a node that is killed ends its shells with it. The job has a name with the terminal's id,
+and only the person may open it, to look or to end it, never to loosen it. A name that is already taken
+is refused. If the shell can't be put in its job, no terminal opens.
+
+**The start sweep** opens a job by that name and ends it. That matters only when another program kept
+the job open. There are no process numbers in the record, so a reused number can't be hit.
+
+**The folder** is checked as on the other systems, and held for five seconds while the shell starts, so
+it can't be moved or swapped meanwhile. It must be on a drive of the computer: a network path is
+`folder_gone`.
+
+**The console** is a ConPTY over two pipes with random names that only the person may open. Ctrl+C reaches
+the program in the shell.
+
+**A sign-in** can't be opened: `taskto node login` doesn't exist on Windows. The engine itself refuses the
+command before it opens anything, the route answers `kind_unsupported`, and the web app doesn't offer it.
+
+**The command the web app shows** for the computer's own switch is the full path of the installed program, written
+for PowerShell, which it says.
+
+**What the tests ran on.** The engine and node tests ran on Windows 11, as an ordinary user over SSH and
+in a signed-in desktop session. The engine's also ran from an administrator's console: there the shell is
+refused, and the tests go on with a token that has no administrator's rights. PowerShell 7 was a
+stand-in: the command prompt's program under PowerShell's name and folder.
 
 ## What is recorded
 
@@ -468,7 +521,7 @@ build on step 2.
    *Tests:* only the fixed command runs; it ends with the command; no shell is left.
 7. **Local mode**, as [above](#local-mode). *Built*, with `taskto cli-login`.
    *Tests:* each start-up refusal, a non-loopback `Host`, a second user ending the shells.
-8. **Windows, user mode**: ConPTY through `golang.org/x/sys/windows`, in the job and with the
+8. **Windows, user mode** (built, as [described above](#windows-as-built)): ConPTY through `golang.org/x/sys/windows`, in the job and with the
    restricted token of `internal/winproc`.
    *Accepted when* the engine's tests pass on the Windows runner.
 
@@ -530,6 +583,6 @@ The owner answered on 2026-12-22.
 - Whether each pinned CLI's sign-in works typed by a person in its config folder on each system, and
   whether Claude Code gives a separate Keychain item per config folder on macOS (already open in
   [cli-workers.md](cli-workers.md#open-questions)).
-- ConPTY together with the job, its limits and the restricted token of `internal/winproc`.
+- On Windows: a real PowerShell 7, a program the person elevated from the shell, and Windows 10.
 - How macOS words and remembers its folder questions for a shell started by the node.
 - How the way from the browser to the server adds to the [measured delays](#the-computers-side-as-built).

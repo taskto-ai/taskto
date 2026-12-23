@@ -138,6 +138,7 @@
       "command": {
         "on": "o comando que ativa os terminais",
         "off": "o comando que desativa os terminais",
+        "powershell": "Execute no PowerShell.",
         "program": "Aqui, “taskto” é o programa do taskto.ai instalado em {computer}. Digite o caminho completo dele se o comando não for encontrado."
       },
       "noPassword": "Esta conta não tem senha, então não pode confirmar isto. Defina uma senha primeiro, em Configurações → Senha e autenticação em dois fatores.",

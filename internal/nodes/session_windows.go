@@ -26,6 +26,7 @@ type windowsSession struct {
 	browser    bool
 	allowed    func() error
 	idle       *IdleProbe
+	terminals  NodeTerminalsFactory
 	dir        string
 	policy     winsec.Private
 	lock       *os.File
@@ -112,7 +113,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 	defer cancel()
 	closeOnCancel := context.AfterFunc(ctx, func() { _ = peer.Close() })
 	defer closeOnCancel()
-	account, _, err := readPinFrame(peer, pinCompleteWithin)
+	account, mark, err := readPinFrame(peer, pinCompleteWithin)
 	if err != nil {
 		return err
 	}
@@ -179,6 +180,23 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 			return err
 		}
 		mounts = append(mounts, func(mux *http.ServeMux) { mux.Handle("/folders/", folders) })
+	}
+	if terminals := s.terminals.start(account, mark); terminals != nil {
+		defer terminals.Close()
+		mounts = append(mounts, func(mux *http.ServeMux) {
+			mux.Handle("/terminals", terminals.Handler())
+			mux.Handle("/terminals/", terminals.Handler())
+		})
+		others := attach
+		attach = func(link *NodeLink) {
+			if others != nil {
+				others(link)
+			}
+			terminals.Watch(link)
+		}
+		if s.idle != nil {
+			s.idle.Add(terminals.Quiesce)
+		}
 	}
 	api := nodeWorkerAPI(func(context.Context) cliworker.NodeHealth {
 		clis := map[cliworker.CLI]cliworker.NodeCLI{}
@@ -269,7 +287,11 @@ func (s *windowsSession) record(event string) error {
 	defer s.mu.Unlock()
 	const file = "session.log"
 	var data []byte
-	f, err := s.policy.Open(s.dir, file)
+	var f *os.File
+	err := winsec.WaitShared(func() (err error) {
+		f, err = s.policy.Open(s.dir, file)
+		return err
+	})
 	if err == nil {
 		data, err = io.ReadAll(io.LimitReader(f, sessionLogLimit))
 		if closeErr := f.Close(); err != nil || closeErr != nil {
@@ -280,10 +302,14 @@ func (s *windowsSession) record(event string) error {
 	}
 	line := time.Now().UTC().Format(time.RFC3339) + " " + event + "\n"
 	if len(data)+len(line) > sessionLogLimit {
-		if err := s.policy.Replace(s.dir, "session.old", data); err != nil {
+		if err := s.replace("session.old", data); err != nil {
 			return err
 		}
 		data = nil
 	}
-	return s.policy.Replace(s.dir, file, append(data, line...))
+	return s.replace(file, append(data, line...))
+}
+
+func (s *windowsSession) replace(name string, data []byte) error {
+	return winsec.WaitShared(func() error { return s.policy.Replace(s.dir, name, data) })
 }

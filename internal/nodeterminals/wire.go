@@ -108,6 +108,7 @@ var refusals = []struct {
 	{shellterm.ErrClosed, "closed", http.StatusConflict},
 	{errBusy, "busy", http.StatusConflict},
 	{shellterm.ErrEnded, "ended", http.StatusGone},
+	{shellterm.ErrKind, "kind_unsupported", http.StatusNotImplemented},
 	{ptyio.ErrUnsupported, "unsupported", http.StatusNotImplemented},
 	{shellterm.ErrStart, "not_started", http.StatusInternalServerError},
 }

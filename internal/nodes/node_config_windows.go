@@ -2,28 +2,30 @@ package nodes
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"os"
+	"slices"
 	"time"
 
 	"golang.org/x/sys/windows"
+
+	"taskto.ai/taskto/internal/shellterm"
+	"taskto.ai/taskto/internal/winsec"
 )
 
 const nodeConfigLockWait = 5 * time.Second
 
+type nodeStateDir = *NodeState
+
 func nodeSettingAvailable(name string) bool { return name == "updates" }
 
+func nodeShellAvailable(name string) bool { return slices.Contains(shellterm.Shells, name) }
+
 func readNodeConfig(state *NodeState) (NodeSettings, error) {
-	file, err := state.policy().Open(state.Path, nodeConfigFile)
-	if notThere(err) {
-		return NodeSettings{}, nil
-	}
-	if err != nil {
+	data, found, err := readStateFile(state, nodeConfigFile, nodeConfigFile, nodeConfigMaxBytes)
+	if err != nil || !found {
 		return NodeSettings{}, err
-	}
-	defer func() { _ = file.Close() }()
-	data, err := io.ReadAll(io.LimitReader(file, nodeConfigMaxBytes+1))
-	if err != nil || len(data) > nodeConfigMaxBytes {
-		return NodeSettings{}, errNodeConfigRead
 	}
 	settings, err := parseNodeConfig(data)
 	if err != nil {
@@ -33,10 +35,35 @@ func readNodeConfig(state *NodeState) (NodeSettings, error) {
 }
 
 var (
-	errNodeConfigRead    = errors.New("node.json cannot be read or is too large")
 	errNodeConfigInvalid = errors.New("node.json is not valid")
 	errNodeConfigBusy    = errors.New("another taskto node command is changing the settings")
 )
+
+func readStateFile(state *NodeState, name, what string, maxBytes int) ([]byte, bool, error) {
+	var file *os.File
+	err := winsec.WaitShared(func() (err error) {
+		file, err = state.policy().OpenShared(state.Path, name)
+		return err
+	})
+	if notThere(err) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = file.Close() }()
+	data, err := io.ReadAll(io.LimitReader(file, int64(maxBytes)+1))
+	if err != nil || len(data) > maxBytes {
+		return nil, false, fmt.Errorf("%s cannot be read or is too large", what)
+	}
+	return data, true, nil
+}
+
+func saveStateFile(state *NodeState, name string, data []byte) error {
+	return winsec.WaitShared(func() error { return state.policy().Replace(state.Path, name, data) })
+}
+
+func loadNodeSettingsLocked(state *NodeState) (NodeSettings, error) { return readNodeConfig(state) }
 
 func LoadNodeSettings(state *NodeState) (NodeSettings, error) {
 	return readNodeConfig(state)
@@ -47,7 +74,7 @@ func SaveNodeSettings(state *NodeState, settings NodeSettings) error {
 	if err != nil {
 		return err
 	}
-	return state.policy().Replace(state.Path, nodeConfigFile, data)
+	return saveStateFile(state, nodeConfigFile, data)
 }
 
 func lockNodeConfig(state *NodeState) (func(), error) {
