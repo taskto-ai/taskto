@@ -169,10 +169,10 @@ var schemas = map[string]map[string]kind{
 		"held_spaces_rewritten": number,
 	},
 
-	AssistantRequestDecided:      {"accepted": boolean, "request_id": number, "action": oneOf("activate_routine", "run_routine", "delete_routine"), "routine_id": number, "conversations": number, "attachments": number, "cli": oneOf("claude", "codex", "grok")},
+	AssistantRequestDecided:      {"accepted": boolean, "request_id": number, "action": oneOf("activate_routine", "run_routine", "delete_routine", "switch_cli_account"), "routine_id": number, "conversations": number, "attachments": number, "cli": oneOf("claude", "codex", "grok"), "account_chosen": boolean},
 	AssistantConversationManaged: {"action": oneOf("open_conversations", "rename_conversation", "conclude_conversation", "answer_question"), "conversations": number},
-	AccessTokenCreated:           {"expires": boolean, "read_conversations": boolean, "audit_read": boolean, "file_tools": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean, "skills": boolean, "questions": boolean, "turn_files": boolean, "attach": boolean, "cli": oneOf("off", "ask")},
-	AccessTokenScopeChanged:      {"read_conversations": boolean, "file_tools": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean, "skills": boolean, "questions": boolean, "turn_files": boolean, "attach": boolean, "cli": oneOf("off", "ask")},
+	AccessTokenCreated:           {"expires": boolean, "read_conversations": boolean, "audit_read": boolean, "file_tools": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean, "skills": boolean, "questions": boolean, "turn_files": boolean, "attach": boolean, "cli": oneOf("off", "ask"), "propose_accounts": boolean},
+	AccessTokenScopeChanged:      {"read_conversations": boolean, "file_tools": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean, "skills": boolean, "questions": boolean, "turn_files": boolean, "attach": boolean, "cli": oneOf("off", "ask"), "propose_accounts": boolean},
 	AccessTokenRevoked:           {"cascade": cascadeFlag},
 	AccessTokenUsed:              {},
 	AuditExported:                {"events": number, "first_at": instant, "last_at": instant, "more": boolean, "via": oneOf("session", "token")},

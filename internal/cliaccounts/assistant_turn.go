@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
@@ -63,11 +65,12 @@ func assistantUnavailable(why string) error {
 	return apierr.New(http.StatusConflict, apierr.CodeAssistantCLIUnavailable, why)
 }
 
-func (s *Service) AdmitAssistantCLI(ctx context.Context, p conversations.Principal, model string, starting bool) error {
+func (s *Service) AdmitAssistantCLI(ctx context.Context, p conversations.Principal, ref agentrt.ModelRef, starting bool) error {
 	cli := cliworker.CLI(p.Assistant.CLI)
 	if err := s.assistantMay(p, cli); err != nil {
 		return assistantUnavailable(err.Error())
 	}
+	model := ref.ModelID
 	if !knownModel(cli, model) {
 		return assistantUnavailable("the CLI doesn't offer this model")
 	}
@@ -87,7 +90,7 @@ func (s *Service) AdmitAssistantCLI(ctx context.Context, p conversations.Princip
 	} else if !ok {
 		return assistantUnavailable(cli.Name() + " is not installed on this server")
 	}
-	d, err := s.turnDecision(ctx, p, turnRequest{CLI: cli, Model: model})
+	d, err := s.turnDecision(ctx, p, turnRequest{CLI: cli, Model: model, Account: ref.Account})
 	switch {
 	case err != nil:
 		return err
@@ -115,6 +118,37 @@ func (s *Service) AdmitAssistantCLI(ctx context.Context, p conversations.Princip
 	}
 	held.Release(ctx)
 	return nil
+}
+
+func (s *Service) permitsAny(ctx context.Context, p conversations.Principal, c choice) bool {
+	return slices.ContainsFunc(Models[c.row.ref.cli], func(model string) bool {
+		return s.permits(ctx, p.User, p.Workspace, c, c.row.ref.cli, model)
+	})
+}
+
+func (s *Service) AssistantAccounts(ctx context.Context, p conversations.Principal) ([]conversations.AssistantAccount, error) {
+	mode, err := s.modeOf(ctx, p.Workspace, p.User)
+	if err != nil || s.mode != Container || !mode.usesOwn() {
+		return nil, err
+	}
+	own, err := s.own(ctx, p.User, "")
+	if err != nil {
+		return nil, err
+	}
+	var out []conversations.AssistantAccount
+	for _, r := range own {
+		selection := r.selection()
+		if selection == "" || r.node != 0 || !r.ref.cli.AsksFirst() {
+			continue
+		}
+		_, usable, err := s.selectedRow(ctx, p, r.ref.cli, selection)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, conversations.AssistantAccount{Account: selection, CLI: string(r.ref.cli),
+			Available: usable && s.permitsAny(ctx, p, choice{row: r})})
+	}
+	return out, nil
 }
 
 type assistantRun struct {

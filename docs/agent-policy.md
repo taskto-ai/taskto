@@ -208,6 +208,8 @@ class for an assistant: the table above says what the sidecar's tool of that nam
 | `delete_routine` | destructive | Asks the owner to delete a routine. |
 | `activate_routine` | external | Asks the owner to turn a routine on, which then runs model turns on a schedule. |
 | `answer_question` | external | Answers that question, which starts a turn; only a token with question and change access has it. |
+| `list_cli_accounts` | read | The owner's own coding CLI accounts it may propose, as opaque values; only a token that may propose accounts has it. |
+| `switch_cli_account` | external | Asks the owner to move a coding CLI conversation to another account; the owner decides in the inbox. |
 | `conversation_request` | external | Checking a request also starts the batch conversations that are ready. |
 | `open_conversation` | external | Starts a conversation and sends its prompt to a model provider, or asks the owner to allow it. A coding CLI's is always asked. |
 | `open_conversations` | external | Starts up to ten, and queues dependents that start later. |

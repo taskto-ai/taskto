@@ -105,6 +105,7 @@ type Service struct {
 	approvals     approvalStore
 	skillCalls    *ratelimit.Limiter
 	answers       *ratelimit.Limiter
+	accountCalls  *ratelimit.Limiter
 }
 
 func (s *Service) SetConversations(service *conversations.Service) { s.conversations.Store(service) }
@@ -167,7 +168,8 @@ func Definitions() []Definition {
 
 func New(o Options) *Service {
 	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode),
-		skillCalls: ratelimit.New(assistantSkillCalls, time.Minute, time.Now), answers: ratelimit.New(assistantAnswers, time.Minute, time.Now)}
+		skillCalls: ratelimit.New(assistantSkillCalls, time.Minute, time.Now), answers: ratelimit.New(assistantAnswers, time.Minute, time.Now),
+		accountCalls: ratelimit.New(assistantAccountCalls, time.Minute, time.Now)}
 	if o.Approvals != nil {
 		s.approvals = o.Approvals
 	}
@@ -596,7 +598,7 @@ func (s *Service) callContent(ctx context.Context, c Caller, name string, args j
 			}
 		case "activate_routine", "run_routine", "delete_routine":
 			t = s.requestRoutineAction(name)
-		case "open_conversation", "open_conversations", "conversation_request", "send_message", "stop_conversation", "wait_conversation", "wait_conversations", "rename_conversation", "conclude_conversation", "read_question", "answer_question":
+		case "open_conversation", "open_conversations", "conversation_request", "send_message", "stop_conversation", "wait_conversation", "wait_conversations", "rename_conversation", "conclude_conversation", "read_question", "answer_question", "list_cli_accounts", "switch_cli_account":
 			t = s.assistantAction(name)
 		case "list_shared_conversations":
 			t = s.listSharedConversations

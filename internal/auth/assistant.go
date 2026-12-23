@@ -16,17 +16,18 @@ import (
 )
 
 type AssistantGrant struct {
-	Host      string `json:"host"`
-	Open      string `json:"open"`
-	Change    bool   `json:"change"`
-	Files     bool   `json:"files"`
-	Routines  bool   `json:"routines"`
-	Shared    bool   `json:"shared"`
-	Skills    bool   `json:"skills,omitempty"`
-	Questions bool   `json:"questions,omitempty"`
-	TurnFiles bool   `json:"turn_files,omitempty"`
-	Attach    bool   `json:"attach,omitempty"`
-	CLI       string `json:"cli,omitempty"`
+	Host        string `json:"host"`
+	Open        string `json:"open"`
+	Change      bool   `json:"change"`
+	Files       bool   `json:"files"`
+	Routines    bool   `json:"routines"`
+	Shared      bool   `json:"shared"`
+	Skills      bool   `json:"skills,omitempty"`
+	Questions   bool   `json:"questions,omitempty"`
+	TurnFiles   bool   `json:"turn_files,omitempty"`
+	Attach      bool   `json:"attach,omitempty"`
+	CLI         string `json:"cli,omitempty"`
+	CLIAccounts bool   `json:"cli_accounts,omitempty"`
 }
 
 func (g *AssistantGrant) Scan(value any) error {
@@ -82,6 +83,10 @@ func (g *AssistantGrant) valid(w http.ResponseWriter) bool {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "cli must be off or ask")
 		return false
 	}
+	if g.CLIAccounts && g.CLI != "ask" {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "cli_accounts needs cli to be ask")
+		return false
+	}
 	return true
 }
 
@@ -110,7 +115,7 @@ func (g *AssistantGrant) details(read bool) audit.Details {
 	if g != nil {
 		d["open"], d["change"], d["files"], d["routines"], d["shared"] = g.Open, g.Change, g.Files, g.Routines, g.Shared
 		d["skills"], d["questions"], d["turn_files"], d["attach"] = g.Skills, g.Questions, g.TurnFiles, g.Attach
-		d["cli"] = "off"
+		d["cli"], d["propose_accounts"] = "off", g.CLIAccounts
 		if g.AsksForCLI() {
 			d["cli"] = "ask"
 		}
@@ -119,6 +124,10 @@ func (g *AssistantGrant) details(read bool) audit.Details {
 }
 
 func (g *AssistantGrant) AsksForCLI() bool { return g != nil && g.CLI == "ask" }
+
+func (g *AssistantGrant) ProposesAccounts() bool {
+	return g.AsksForCLI() && g.CLIAccounts && g.Open != "blocked"
+}
 
 type AssistantClient struct {
 	Accounts *Service

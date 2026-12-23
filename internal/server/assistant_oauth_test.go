@@ -76,6 +76,11 @@ func TestAssistantOAuthConsentAndExchange(t *testing.T) {
 		}
 	}
 	grant["cli"] = "off"
+	grant["cli_accounts"] = true
+	if code, _ := s.browser(s.alice.cookie, "POST", path, body); code != 400 {
+		t.Fatalf("the consent took proposed accounts: %d", code)
+	}
+	delete(grant, "cli_accounts")
 	decision := func(allow bool) url.Values {
 		body["allow"] = allow
 		code, out := s.browser(s.alice.cookie, "POST", path, body)

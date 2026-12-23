@@ -21,7 +21,8 @@ import (
 var ErrAssistantCLIBusy = apierr.New(http.StatusConflict, apierr.CodeAssistantCLIBusy, "another coding CLI turn this assistant started is still running: wait for it to finish")
 
 type AssistantCLIs interface {
-	AdmitAssistantCLI(ctx context.Context, p Principal, model string, starting bool) error
+	AdmitAssistantCLI(ctx context.Context, p Principal, model agentrt.ModelRef, starting bool) error
+	AssistantAccounts(ctx context.Context, p Principal) ([]AssistantAccount, error)
 }
 
 type assistantCLIs struct {
@@ -106,7 +107,7 @@ func (s *Service) admitAssistantCLI(ctx context.Context, a auth.AssistantClient,
 		return ErrAssistantRequest
 	}
 	who := Principal{Workspace: a.Token.WorkspaceID, User: a.User, Assistant: AssistantCLITurn{CLI: cli, Token: a.Token.ID, Revision: a.Token.ScopeRevision}}
-	return s.assistantCLIs.admit.AdmitAssistantCLI(ctx, who, p.Model, false)
+	return s.assistantCLIs.admit.AdmitAssistantCLI(ctx, who, p.ref(), false)
 }
 
 func (s *Service) assistantCLIInput(ctx context.Context, a auth.AssistantClient, id int64, model agentrt.ModelRef, in *agentrt.Input) error {
@@ -121,7 +122,7 @@ func (s *Service) assistantCLIInput(ctx context.Context, a auth.AssistantClient,
 	if p.User != a.User || p.Assistant != want {
 		return ErrGone
 	}
-	if err := s.assistantCLIs.admit.AdmitAssistantCLI(ctx, p, model.ModelID, true); err != nil {
+	if err := s.assistantCLIs.admit.AdmitAssistantCLI(ctx, p, model, true); err != nil {
 		return err
 	}
 	if in.DeniedClasses, err = s.deniedToolClasses(ctx, p.Workspace); err != nil {

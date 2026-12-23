@@ -18,6 +18,7 @@ func TestAnAssistantGrantEncodesANewSwitchOnlyWhenItIsOn(t *testing.T) {
 }
 
 func TestEverySwitchOfAnAssistantGrantIsAudited(t *testing.T) {
+	auditedAs := map[string]string{"cli_accounts": "propose_accounts"}
 	kind := reflect.TypeFor[AssistantGrant]()
 	for i := range kind.NumField() {
 		field := kind.Field(i)
@@ -25,6 +26,9 @@ func TestEverySwitchOfAnAssistantGrantIsAudited(t *testing.T) {
 			continue
 		}
 		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if other, ok := auditedAs[name]; ok {
+			name = other
+		}
 		g := &AssistantGrant{Open: "blocked"}
 		if off, ok := g.details(false)[name]; !ok || off != false {
 			t.Errorf("%s off is audited as %v", name, off)

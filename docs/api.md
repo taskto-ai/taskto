@@ -535,6 +535,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `assistant_cli_busy` | 409 | Another coding CLI conversation the same connected assistant started is still working ([asking for a coding CLI](mcp.md#asking-for-a-coding-cli)): wait for it to finish, then try again. A request stays pending. |
 | `assistant_cli_unavailable` | 409 | The coding CLI a connected assistant asked for can't run for it: the server isn't in container mode, the CLI isn't installed or isn't signed in on the server, or it can't ask before every action. A request stays pending. |
 | `assistant_asks_only` | 409 | A connected assistant still controls this coding CLI conversation, so it always asks for permission: take it over by sending a message first. |
+| `assistant_switch_ended` | 409 | The switch of account a connected assistant asked for wasn't made, since the conversation's model changed after it was asked or the change couldn't be confirmed ([proposing an account](mcp.md#proposing-an-account)): the request has ended and the assistant can ask again. |
 | `cli_server_only` | 409 | The CLI, `cli`, runs only on this server (Antigravity), so an account of it can't be moved to a paired computer. |
 | `cli_one_account` | 409 | The CLI, `cli`, allows one account per person (Antigravity): a handle with a slot number (`antigravity-2`) is refused on every account route. |
 | `cli_not_installed` | 503 | The CLI, `cli`, isn't installed on this server. |
@@ -1833,7 +1834,7 @@ or an `assistant` one is made with `false`, and `"file_tools": true` with either
 The creation's `access_token_created` event records `file_tools`.
 
 For a restricted MCP client include an `assistant` object on creation or scope change.
-For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false,"questions":false,"turn_files":false,"attach":false,"cli":"off"}`.
+For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false,"questions":false,"turn_files":false,"attach":false,"cli":"off","cli_accounts":false}`.
 The optional host is a DNS name supplied for display, with an optional `:port`; an OAuth approval stores the callback's host and any non-default port exactly as the consent screen shows them. A restricted token's `last_used_at` and `access_token_used` event are written only when a `POST` to `/mcp` is accepted, never for a `GET` or a refused call. Open mode must be `blocked`, `ask` or
 `automatic`. Only workspace admins may select automatic. Demotion blocks it and changes the
 revision. The other switches default to false. `skills` gives `list_skills` and `read_skill`
@@ -1846,7 +1847,9 @@ token opened read the documents the token may read ([reading on a turn](mcp.md#r
 `questions`, `turn_files` and `attach` are left out of the token list's assistant
 object while they are off, as in a token made before the switch existed. `cli` is `off` or `ask`, and
 `ask` lets the assistant [ask for a conversation on a coding CLI](mcp.md#asking-for-a-coding-cli); any other value is
-`400 bad_request`, `off` is stored and listed as if left out, and it does nothing while `open` is `blocked`. The list includes the assistant object.
+`400 bad_request`, `off` is stored and listed as if left out, and it does nothing while `open` is `blocked`. `cli_accounts` lets it
+[propose which account](mcp.md#proposing-an-account) such a conversation uses: `true` without `cli` `ask` is `400 bad_request`,
+and it is left out of the list while off. The list includes the assistant object.
 Omitting it on PATCH preserves the existing restrictions. Converting a general token
 to a restricted one disables REST access permanently for that token.
 
@@ -11988,6 +11991,12 @@ unknown the request counts as accepted and is never offered again. A request who
 returns `409 assistant_request_files`, starts nothing and stays pending, so it can still be
 declined. Each decision consumes the original request and records
 the token, request ID, outcome and number of attachments in the audit log. It cannot alter the prompt.
+A request that proposes an account also has `account`, with `account_label` and `account_number` while it is
+still one of the owner's connected accounts. One with `action` `switch_cli_account` moves the
+conversation named in `conversation` to that account. `from_provider` and `from_model` say what it is on now. It is applied once: `404` when the assistant no longer controls
+the conversation, `409 assistant_switch_ended` when the conversation's model changed since or the change could not
+be confirmed (the request ends as failed), `409 conversation_busy` while it works, and the refusals of a coding CLI above,
+which leave it pending.
 A batch from `open_conversations` is one request: the inbox item carries `batch`
 (the number of conversations), their titles and a short summary of the prompts.
 Accepting starts every conversation that has no unfinished prerequisite and

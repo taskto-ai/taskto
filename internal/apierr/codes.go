@@ -329,6 +329,7 @@ const (
 	CodeAssistantCLIBusy               Code = "assistant_cli_busy"
 	CodeAssistantCLIUnavailable        Code = "assistant_cli_unavailable"
 	CodeAssistantAsksOnly              Code = "assistant_asks_only"
+	CodeAssistantSwitchEnded           Code = "assistant_switch_ended"
 
 	CodeBrowserOff            Code = "browser_off"
 	CodeBrowserCLIWorkersOff  Code = "browser_cli_workers_off"

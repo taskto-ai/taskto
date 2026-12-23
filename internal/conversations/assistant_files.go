@@ -24,13 +24,16 @@ var ErrAssistantCLIFiles = errors.New("a coding CLI can't open attachments: send
 
 const requestFiles = `coalesce(json_array_length(request,'$.attachments'),0)`
 
-func decisionDetails(accepted bool, request int64, files int, cli string) audit.Details {
+func decisionDetails(accepted bool, request int64, files int, cli, account, action string) audit.Details {
 	d := audit.Details{"accepted": accepted, "request_id": request}
 	if files > 0 {
 		d["attachments"] = files
 	}
 	if cli != "" {
-		d["cli"] = cli
+		d["cli"], d["account_chosen"] = cli, account != ""
+	}
+	if action != "" {
+		d["action"] = action
 	}
 	return d
 }

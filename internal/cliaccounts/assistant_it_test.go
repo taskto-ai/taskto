@@ -98,3 +98,46 @@ func TestRealAgentRunsAnAssistantsCLIOnlyAfterAcceptanceAndAsksTheOwner(t *testi
 		t.Errorf("files prepared %d times", n)
 	}
 }
+
+func TestRealAgentCarriesAProposedAccountAndASwitchToTheCLI(t *testing.T) {
+	if os.Getenv("TASKTO_AGENT_IT") != "1" {
+		t.Skip("requires built sidecar")
+	}
+	a := newAssistantEnv(t, Container)
+	who, second := a.twoAccounts()
+	client := waitSidecar(t, a.tools)
+	a.useRuntime(conversations.Client(client))
+	a.svc.SetModelWriter(ModelWriter{Revision: func(ctx context.Context, id int64) (int64, error) {
+		m, err := client.Model(ctx, id)
+		return m.Revision, err
+	}})
+	asked, err := a.askOn(who, cliworker.Claude, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, a.decide(a.owner, asked.Request, true), http.StatusNoContent)
+	state, err := a.convs.AssistantStatus(t.Context(), who, asked.Request)
+	if err != nil || state.State != "started" {
+		t.Fatalf("status = %+v, %v", state, err)
+	}
+	settled := func(first, proposed int) {
+		t.Helper()
+		eventually(t, "the turn didn't end", func() bool {
+			got, err := a.convs.AssistantAction(t.Context(), who, "wait_conversation", state.Conversation, "", nil, 1)
+			return err == nil && got.State == "done"
+		})
+		if a.runsOf("") != first || a.runsOf("2") != proposed {
+			t.Fatalf("the first account ran %d turns and the second %d, want %d and %d", a.runsOf(""), a.runsOf("2"), first, proposed)
+		}
+	}
+	settled(0, 1)
+	change, err := a.switchTo(who, state.Conversation, cliworker.Claude, a.owner.accountByID("claude").Selection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, a.decide(a.owner, change.Request, true), http.StatusNoContent)
+	if _, err := a.convs.AssistantAction(t.Context(), who, "send_message", state.Conversation, "and again", nil, 0); err != nil {
+		t.Fatal(err)
+	}
+	settled(1, 1)
+}

@@ -3,12 +3,11 @@
 A person's own assistant, connected over MCP with a restricted grant
 ([mcp.md](mcp.md#restricted-assistants)), can open conversations, follow them, read what it was
 granted and ask for routine decisions. It can't answer a question or a permission prompt, read the
-machine's load, give the turns it starts any tools, files or skills, run them on a coding CLI, or
-choose a CLI account. This note designs those abilities and says which will not exist.
+machine's load, or give the turns it starts any tools, files or skills. This note designs those abilities and says which will not exist.
 
 > **Status:** decided. Steps 1 (`list_skills` and `read_skill`), 3 (the turn capability and
-> questions), 4 (reading on turns), 5 (attachments) and
-> 7 (CLI conversations) of the [build steps](#build-steps) are built; the others are not. [What was decided](#what-was-decided) lists the choices.
+> questions), 4 (reading on turns), 5 (attachments), 7 (CLI conversations) and
+> 8 (CLI accounts) of the [build steps](#build-steps) are built; the others are not. [What was decided](#what-was-decided) lists the choices.
 
 ## Decided or forgotten
 
@@ -283,6 +282,17 @@ pending; a policy that denies personal logins refuses an accepted request.
 With no `account`, the server picks as it does for the owner, by mode and queue. Neither tool changes
 the queue, the switching setting, a mode, a label or a login.
 
+As built:
+
+- **Only accounts on the server that ask first are listed**, so none on a paired computer. `available`
+  is the sign-in and the workspace's policy, never a usage limit.
+- **A switch may go to another CLI**, and the owner's acceptance then covers that CLI in place of
+  the first. A text conversation can't be moved to a CLI.
+- **An unknown outcome is never tried twice.** The model is read back: if it is the new one the
+  switch counts as applied, and otherwise the request ends as failed.
+- **The audit event of the token says `propose_accounts`**, since `cli_accounts` already names a count
+  there.
+
 Tests: another member's account is neither listed nor accepted; a replaced login refuses the old
 selection; a switch applies nothing before acceptance or after a model change; the fields are a
 closed list; the owner's queue is byte for byte the same afterwards.
@@ -353,7 +363,7 @@ tables of [agent-policy.md](agent-policy.md), and ships its switch in both langu
    and the capacity routes still refuse tokens.
 7. **CLI conversations** (built). *Accepted when* a fake CLI turn runs only after acceptance,
    asks the owner, and finds no space file and no taskto tool.
-8. **CLI accounts** (needs step 7). *Accepted when* a proposed account runs the turn after
+8. **CLI accounts** (built). *Accepted when* a proposed account runs the turn after
    acceptance, and a switch applies once.
 
 Steps 1 and 3 come first in their lines: 2 and 6 need only 1, 4 and 5 need 3, and 7 and 8 need 1.

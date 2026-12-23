@@ -297,8 +297,9 @@ assistant doesn't offer it.
 - **One CLI turn of a token runs at a time.** While one runs, a message to another of its CLI
   conversations is refused with `assistant_cli_busy`, and so is accepting a new request, which then
   stays pending. Asking still works, and a message to the running conversation waits its turn there.
-- **The server picks the account** as it does for you, and stays on it: a usage limit ends the turn,
-  with no move to another account and no waiting for the limit.
+- **The server picks the account** as it does for you, unless the request
+  [proposes one](#proposing-an-account), and stays on it: a usage limit ends the turn, with no move to
+  another account and no waiting for the limit.
 - **It ends** when the token is revoked, expires or has any permission changed, and when the
   conversation is concluded, shared, archived, moved to the trash or taken over. Undoing one of
   these doesn't bring it back: ask again. A message after that is refused, and the CLI can't start. **Stop** still ends a turn that is running.
@@ -307,6 +308,29 @@ If the server can't tell whether the first message arrived, `wait_conversation` 
 conversation works and `unknown` otherwise, and the request is never offered again.
 
 A batch (`open_conversations`) can't ask for a CLI.
+
+### Proposing an account
+
+With **Propose which of my coding agent accounts to use** on, which needs **Run my coding agents**, the
+assistant may say which of your accounts a CLI conversation should use. You decide each time: the
+inbox shows the account by the label you gave it.
+
+- `list_cli_accounts` lists your own connected accounts on this server that ask before they act. An
+  entry has `account`, an opaque value that changes when you sign in again, `cli`, and `available`:
+  whether it is signed in and the workspace allows it with some model. It says nothing about usage limits, and never gives a
+  label, an address, a key or a computer's name. Accounts on your computers aren't listed.
+- `account` on `open_conversation`, with the CLI's `provider`, proposes one for a new conversation. An
+  account that isn't yours, was signed in again or isn't there is refused with the same
+  `assistant_cli_unavailable`.
+- `switch_cli_account` (`conversation_id`, `provider`, `model`, `account`) asks to move an idle CLI
+  conversation this token opened, also to another CLI. The inbox shows what it is on now and what it moves to. It is a request of its own, one at a time for each
+  conversation, and nothing changes before you accept. It applies once, and only to the model
+  the conversation was on when it was asked: after any other change it ends as `failed`. A
+  conversation that works is refused with `conversation_busy`, and a text conversation can't be moved
+  to a CLI.
+
+Neither tool changes your account queue, the switching setting, a label or a sign-in. The two share
+a limit of 12 calls a minute for each token.
 
 ### Batches and lifecycle
 
@@ -342,8 +366,7 @@ With the Change grant, `rename_conversation` (`conversation_id`, `title`) and
 token opened. Conclusion needs the latest submission to have finished and closes
 the conversation to this assistant: no more messages, stops, renames or waits.
 Opening a batch without ask mode, accepting a batch, renaming and concluding are
-audited as the assistant's actions. Answering a permission prompt, choosing a CLI
-account and switching CLI are not available. [mcp-assistant-tools.md](mcp-assistant-tools.md) is
+audited as the assistant's actions. Answering a permission prompt is not available. [mcp-assistant-tools.md](mcp-assistant-tools.md) is
 the design for these limits, with what is built. Permission prompts stay with the owner.
 
 While an assistant controls a conversation, the server holds the owner's tools off.

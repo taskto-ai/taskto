@@ -50,6 +50,10 @@ type scriptedRuntime struct {
 	busy   bool
 	works  bool
 	slow   time.Duration
+	revs   map[int64]int64
+	setErr error
+	lands  bool
+	onSet  func(context.Context) error
 }
 
 func (rt *scriptedRuntime) CreateConversationOn(_ context.Context, m agentrt.ModelRef) (int64, error) {
@@ -63,7 +67,29 @@ func (rt *scriptedRuntime) CreateConversationOn(_ context.Context, m agentrt.Mod
 func (rt *scriptedRuntime) Model(_ context.Context, id int64) (agentrt.ModelState, error) {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	return agentrt.ModelState{ModelRef: rt.models[id], Revision: startRevision}, nil
+	return agentrt.ModelState{ModelRef: rt.models[id], Revision: startRevision + rt.revs[id]}, nil
+}
+
+func (rt *scriptedRuntime) SetModel(ctx context.Context, id, revision int64, m agentrt.ModelRef) (int64, error) {
+	if rt.onSet != nil {
+		if err := rt.onSet(ctx); err != nil {
+			return 0, err
+		}
+	}
+	rt.mu.Lock()
+	defer rt.mu.Unlock()
+	if rt.setErr != nil && !rt.lands {
+		return 0, rt.setErr
+	}
+	if revision != startRevision+rt.revs[id] {
+		return 0, &agentrt.StatusError{Code: http.StatusConflict, Message: "the model changed"}
+	}
+	if rt.revs == nil {
+		rt.revs = map[int64]int64{}
+	}
+	rt.models[id] = m
+	rt.revs[id]++
+	return startRevision + rt.revs[id], rt.setErr
 }
 
 func (rt *scriptedRuntime) Submit(_ context.Context, id int64, in agentrt.Input) (int64, error) {
@@ -156,8 +182,12 @@ func (a *assistantEnv) useRuntime(rt conversations.Runtime) {
 }
 
 func (a *assistantEnv) grant(c *client, open, cli string) auth.AssistantClient {
+	return a.grantWith(c, open, cli, false)
+}
+
+func (a *assistantEnv) grantWith(c *client, open, cli string, accounts bool) auth.AssistantClient {
 	a.t.Helper()
-	body := map[string]any{"name": "writer", "read_conversations": true, "assistant": map[string]any{"open": open, "change": true, "host": "client.example", "cli": cli, "questions": true, "files": true, "turn_files": true, "attach": true, "skills": true}}
+	body := map[string]any{"name": "writer", "read_conversations": true, "assistant": map[string]any{"open": open, "change": true, "host": "client.example", "cli": cli, "questions": true, "files": true, "turn_files": true, "attach": true, "skills": true, "cli_accounts": accounts}}
 	rec := c.do(http.MethodPost, fmt.Sprintf("/api/workspaces/%d/tokens", a.ws), body)
 	expect(a.t, rec, http.StatusCreated)
 	got := auth.AssistantClient{Accounts: a.accounts, User: c.id}
@@ -697,7 +727,7 @@ func TestThePolicyBindsAnAssistantsCLIAtEveryStep(t *testing.T) {
 			a.policy(a.ws, tc.change)
 			made, sent := a.rt.made(), len(a.rt.inputs())
 			p := conversations.Principal{Workspace: a.ws, User: a.owner.id, Assistant: conversations.AssistantCLITurn{CLI: "claude", Token: who.Token.ID, Revision: who.Token.ScopeRevision}}
-			err = a.svc.AdmitAssistantCLI(t.Context(), p, "default", false)
+			err = a.svc.AdmitAssistantCLI(t.Context(), p, agentrt.ModelRef{ModelID: "default"}, false)
 			denied, isDenied := agentpolicy.AsDenied(err)
 			if codeOf(err) != tc.code && (!isDenied || tc.code != apierr.CodeAgentPolicyModelDenied) {
 				t.Errorf("admission = %v (%v)", err, denied)

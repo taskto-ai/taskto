@@ -47,6 +47,8 @@ func (a *Assistant) Allows(name string) bool {
 		return g.Routines
 	case "send_message", "stop_conversation", "rename_conversation", "conclude_conversation":
 		return g.Change
+	case "list_cli_accounts", "switch_cli_account":
+		return g.ProposesAccounts()
 	case "read_question":
 		return g.Questions
 	case "answer_question":
@@ -70,8 +72,9 @@ func (a *Assistant) Allows(name string) bool {
 }
 
 const (
-	assistantSkillCalls = 60
-	assistantAnswers    = 30
+	assistantSkillCalls   = 60
+	assistantAnswers      = 30
+	assistantAccountCalls = 12
 )
 
 func (s *Service) limitAssistant(a *Assistant, name string) error {
@@ -80,6 +83,8 @@ func (s *Service) limitAssistant(a *Assistant, name string) error {
 		return assistantLimit(s.skillCalls, a)
 	case "answer_question":
 		return assistantLimit(s.answers, a)
+	case "list_cli_accounts", "switch_cli_account":
+		return assistantLimit(s.accountCalls, a)
 	}
 	return nil
 }
@@ -154,6 +159,14 @@ func (s *Service) assistantAction(name string) tool {
 				return nil, err
 			}
 			out, err = svc.AssistantAnswer(ctx, a, req.ID, req.Question, req.Text)
+		case "list_cli_accounts":
+			out, err = svc.AssistantAccounts(ctx, a)
+		case "switch_cli_account":
+			var req conversations.AssistantSwitch
+			if err := decode(args, &req); err != nil {
+				return nil, err
+			}
+			out, err = svc.AssistantSwitch(ctx, a, req)
 		case "conversation_request":
 			var req struct {
 				ID int64 `json:"request_id"`
@@ -185,7 +198,7 @@ func (s *Service) assistantAction(name string) tool {
 			return nil, err
 		}
 		var busy *apierr.Error
-		if errors.As(err, &busy) && busy.Code == apierr.CodeAssistantCLIBusy {
+		if errors.As(err, &busy) && (busy.Code == apierr.CodeAssistantCLIBusy || busy.Code == apierr.CodeConversationBusy) {
 			return nil, &Refusal{Status: busy.Status, Code: busy.Code, Message: busy.Msg}
 		}
 		if errors.Is(err, conversations.ErrAssistantCLIFiles) {

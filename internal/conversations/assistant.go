@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"taskto.ai/taskto/internal/agentrt"
-	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 )
 
@@ -19,8 +18,13 @@ type AssistantPrompt struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
 	Effort   string `json:"effort"`
+	Account  string `json:"account,omitempty"`
 
 	Attachments []AssistantFile `json:"attachments,omitempty"`
+}
+
+func (p AssistantPrompt) ref() agentrt.ModelRef {
+	return agentrt.ModelRef{Provider: p.Provider, ModelID: p.Model, Account: p.Account}
 }
 
 type AssistantResult struct {
@@ -39,7 +43,7 @@ func (s *Service) AssistantOpen(ctx context.Context, a auth.AssistantClient, p A
 	}
 	title, ok := cleanTitle(p.Title)
 	if !ok || strings.TrimSpace(p.Prompt) == "" || len(p.Prompt) > 16<<10 || (p.Model == "") != (p.Provider == "") || len(p.Model) > maxRefLen || len(p.Provider) > maxRefLen ||
-		p.Effort != "" && !validEffort(p.Effort) {
+		p.Effort != "" && !validEffort(p.Effort) || p.Account != "" && (len(p.Account) > maxAccountLen || !isCLIProvider(p.Provider) || !g.ProposesAccounts()) {
 		return AssistantResult{}, ErrAssistantRequest
 	}
 	if err := s.assistantModel(ctx, a.User, a.Token.WorkspaceID, p.Provider, p.Model); err != nil {
@@ -78,7 +82,7 @@ func (s *Service) startAssistant(ctx context.Context, a auth.AssistantClient, p 
 	if err != nil {
 		return AssistantResult{}, err
 	}
-	agent, err := rt.CreateConversationOn(ctx, agentrt.ModelRef{Provider: p.Provider, ModelID: p.Model})
+	agent, err := rt.CreateConversationOn(ctx, p.ref())
 	if err != nil {
 		return AssistantResult{}, createError(ctx, err)
 	}
@@ -185,8 +189,8 @@ func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, s
 	var request int64
 	var ask bool
 	var files int
-	var cli string
-	err = tx.QueryRowContext(ctx, `SELECT id,request IS NOT NULL,`+requestFiles+`,coalesce(accepted_cli,'') FROM assistant_starts WHERE conversation_id=? AND token_id=?`, id, a.Token.ID).Scan(&request, &ask, &files, &cli)
+	var cli, account string
+	err = tx.QueryRowContext(ctx, `SELECT id,request IS NOT NULL,`+requestFiles+`,coalesce(accepted_cli,''),coalesce(json_extract(request,'$.account'),'') FROM assistant_starts WHERE conversation_id=? AND token_id=?`, id, a.Token.ID).Scan(&request, &ask, &files, &cli, &account)
 	if err != nil {
 		return err
 	}
@@ -194,7 +198,7 @@ func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, s
 		return err
 	}
 	if ask {
-		err = audit.Record(ctx, tx, audit.Event{Workspace: a.Token.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: a.Token.ID, Details: decisionDetails(true, request, files, cli)})
+		err = recordDecision(ctx, tx, a.Token, decisionDetails(true, request, files, cli, account, ""))
 		if err != nil {
 			return err
 		}

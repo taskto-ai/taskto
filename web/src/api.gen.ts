@@ -955,6 +955,7 @@ export type AuthAssistantGrant = {
   turn_files?: boolean
   attach?: boolean
   cli?: string
+  cli_accounts?: boolean
 }
 
 export type AuthDeletionBlocker = {

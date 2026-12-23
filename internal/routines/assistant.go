@@ -90,7 +90,7 @@ func (s *Service) decideRoutine(ctx context.Context, accounts *auth.Service, use
 	var raw string
 	err := s.db.QueryRowContext(ctx, `SELECT t.id,t.scope_revision,t.read_conversations,t.assistant,r.request FROM assistant_starts r
  JOIN access_tokens t ON t.id=r.token_id AND t.scope_revision=r.revision WHERE r.id=? AND r.state='pending' AND t.user_id=? AND t.workspace_id=?
- AND json_extract(t.assistant,'$.routines')=1 AND json_extract(r.request,'$.action') IS NOT NULL`, id, user, ws).Scan(&t.ID, &t.ScopeRevision, &t.ReadConversations, &t.Assistant, &raw)
+ AND json_extract(t.assistant,'$.routines')=1 AND json_extract(r.request,'$.routine') IS NOT NULL`, id, user, ws).Scan(&t.ID, &t.ScopeRevision, &t.ReadConversations, &t.Assistant, &raw)
 	if err != nil {
 		return err
 	}

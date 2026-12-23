@@ -5,11 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 
 	"taskto.ai/taskto/internal/apierr"
-	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/notifications"
 )
@@ -98,8 +98,9 @@ func (s *Service) declineAssistant(ctx context.Context, a auth.AssistantClient, 
 	}
 	t := a.Token
 	var files int
-	var provider string
-	err = tx.QueryRowContext(ctx, `SELECT `+requestFiles+`,coalesce(json_extract(request,'$.provider'),'') FROM assistant_starts WHERE id=? AND token_id=?`, id, t.ID).Scan(&files, &provider)
+	var provider, account, action string
+	err = tx.QueryRowContext(ctx, `SELECT `+requestFiles+`,coalesce(json_extract(request,'$.provider'),''),coalesce(json_extract(request,'$.account'),''),coalesce(json_extract(request,'$.action'),'')
+ FROM assistant_starts WHERE id=? AND token_id=?`, id, t.ID).Scan(&files, &provider, &account, &action)
 	if err != nil {
 		return err
 	}
@@ -117,7 +118,7 @@ func (s *Service) declineAssistant(ctx context.Context, a auth.AssistantClient, 
 	if _, err = tx.ExecContext(ctx, `DELETE FROM assistant_batches WHERE start_id=? AND token_id=?`, id, t.ID); err != nil {
 		return err
 	}
-	if err = audit.Record(ctx, tx, audit.Event{Workspace: t.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: t.ID, Details: decisionDetails(false, id, files, assistantCLI(provider))}); err != nil {
+	if err = recordDecision(ctx, tx, t, decisionDetails(false, id, files, assistantCLI(provider), account, action)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -141,14 +142,19 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 		a := auth.AssistantClient{Accounts: accounts, User: user}
 		t := &a.Token
 		t.WorkspaceID = ws
-		err := s.db.QueryRowContext(ctx, `SELECT t.id,t.scope_revision,t.read_conversations,t.assistant FROM assistant_starts r
+		var raw string
+		err := s.db.QueryRowContext(ctx, `SELECT t.id,t.scope_revision,t.read_conversations,t.assistant,CASE WHEN json_extract(r.request,'$.action') IS NOT NULL THEN r.request ELSE '' END FROM assistant_starts r
  JOIN access_tokens t ON t.id=r.token_id AND t.scope_revision=r.revision WHERE r.id=? AND r.state='pending' AND t.user_id=? AND t.workspace_id=?
- AND `+notifications.AssistantConversationSQL(`t.assistant`, `r.request`), id, user, ws).Scan(&t.ID, &t.ScopeRevision, &t.ReadConversations, &t.Assistant)
+ AND (`+notifications.AssistantConversationSQL(`t`, `r`)+` OR `+notifications.AssistantSwitchSQL(`t`, `r`)+`)`, id, user, ws).Scan(&t.ID, &t.ScopeRevision, &t.ReadConversations, &t.Assistant, &raw)
 		if err == nil && !*req.Accept {
 			err = s.declineAssistant(ctx, a, id)
 		}
 		var p AssistantPrompt
 		var batch bool
+		if err == nil && *req.Accept && raw != "" {
+			s.decideSwitch(w, r, a, id, raw)
+			return
+		}
 		if err == nil && *req.Accept {
 			p, batch, err = s.pendingAssistant(ctx, a, id)
 		}
@@ -184,5 +190,21 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (s *Service) decideSwitch(w http.ResponseWriter, r *http.Request, a auth.AssistantClient, id int64, raw string) {
+	err := s.acceptSwitch(r.Context(), a, id, raw)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, sql.ErrNoRows), errors.Is(err, auth.ErrTokenInvalid), errors.Is(err, ErrGone), errors.Is(err, ErrInactive):
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNotificationNotFound, "request unavailable")
+	case errors.Is(err, ErrAssistantRequest):
+		apierr.Write(w, http.StatusConflict, apierr.CodeAssistantCLIUnavailable, "the account can't be used")
+	case writeAssistantCLIRefusal(w, err):
+	default:
+		slog.WarnContext(r.Context(), "conversations: switching a conversation's account for an assistant", "err", err)
+		apierr.Write(w, http.StatusServiceUnavailable, apierr.CodeAgentNotReady, "could not switch the account")
 	}
 }

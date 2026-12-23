@@ -77,12 +77,30 @@ export function AssistantGrant({
           <Select
             value={value.cli ?? 'off'}
             disabled={disabled}
-            onChange={(e) => onChange({ ...value, cli: e.target.value })}
+            onChange={(e) => {
+              const { cli_accounts, ...rest } = value
+              onChange({
+                ...rest,
+                cli: e.target.value,
+                ...(cli_accounts && e.target.value === 'ask' && { cli_accounts }),
+              })
+            }}
           >
             <option value="off">{t('settings.tokens.cliOff')}</option>
             <option value="ask">{t('settings.tokens.cliAsk')}</option>
           </Select>
         </Field>
+      )}
+      {!fixedHost && (
+        <Switch
+          label={t('settings.tokens.cli_accounts')}
+          checked={value.cli_accounts ?? false}
+          disabled={disabled || value.cli !== 'ask'}
+          onChange={(e) => {
+            const { cli_accounts: _, ...rest } = value
+            onChange(e.target.checked ? { ...rest, cli_accounts: true } : rest)
+          }}
+        />
       )}
       <p className="settings-muted">{t('settings.tokens.scopeHint')}</p>
     </>

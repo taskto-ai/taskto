@@ -398,6 +398,7 @@
     "assistant_cli_busy": "Outro agente de programação iniciado por este assistente ainda está trabalhando. Espere terminar e tente de novo.",
     "assistant_cli_unavailable": "Este agente de programação não pode ser usado pelo assistente agora. Confira se ele está conectado neste servidor em Configurações → Agentes de programação.",
     "assistant_asks_only": "Um assistente conectado escreve nesta conversa, então o agente de programação sempre pergunta. Envie uma mensagem para assumir a conversa primeiro.",
+    "assistant_switch_ended": "A conta não foi trocada, porque a conversa mudou ou não foi possível confirmar a troca. O assistente pode pedir de novo.",
     "cli_permission_not_found": "Essa pergunta não está mais esperando: já foi respondida, expirou ou a vez dela terminou.",
     "browser_off": "O navegador do agente está desativado neste servidor.",
     "browser_cli_workers_off": "O navegador do agente funciona junto com os workers de CLI, que estão desativados neste servidor.",

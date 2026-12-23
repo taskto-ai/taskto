@@ -1733,7 +1733,17 @@ test('a member consents to a restricted assistant with no automatic mode', async
   const cli = dialog.getByLabelText('Run my coding agents') as HTMLSelectElement
   expect(cli.value).toBe('off')
   expect([...cli.options].map((o) => o.value)).toEqual(['off', 'ask'])
+  const accounts = () =>
+    dialog.getByRole('switch', { name: 'Propose which of my coding agent accounts to use' }) as HTMLInputElement
+  expect(accounts().disabled).toBe(true)
   fireEvent.change(cli, { target: { value: 'ask' } })
+  expect(accounts().checked).toBe(false)
+  fireEvent.click(accounts())
+  fireEvent.change(cli, { target: { value: 'off' } })
+  expect(accounts().checked).toBe(false)
+  fireEvent.change(cli, { target: { value: 'ask' } })
+  expect(accounts().checked).toBe(false)
+  fireEvent.click(accounts())
   fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
   await waitFor(() =>
     expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([
@@ -1752,6 +1762,7 @@ test('a member consents to a restricted assistant with no automatic mode', async
           turn_files: false,
           attach: false,
           cli: 'ask',
+          cli_accounts: true,
         },
       }),
     ]),
@@ -1828,6 +1839,7 @@ test('OAuth shows the server-checked destination and clears permissions when cha
   expect(screen.queryByRole('option', { name: 'Automatic' })).toBeNull()
   expect((screen.getByLabelText('Open new conversations') as HTMLSelectElement).value).toBe('blocked')
   expect(screen.queryByLabelText('Run my coding agents')).toBeNull()
+  expect(screen.queryByRole('switch', { name: /coding agent accounts/ })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Allow access' }))
   await waitFor(() =>
     expect(sent(calls, 'POST', '/api/workspaces/2/assistant-consent')).toEqual([
