@@ -137,6 +137,10 @@ linters:
         linters: [gosec]
         text: 'G702'
         source: 'cmd := exec\.Command\(testProgram\(\), "sleeper", path\)'
+      - path: '^internal/shellterm/ending_linux_test\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: 'unix\.Prctl\(unix\.PR_GET_PDEATHSIG, uintptr\(unsafe\.Pointer\(&sig\)\), 0, 0, 0\)'
       - path: '^internal/ptyio/pair_darwin\.go$'
         linters: [gosec]
         text: 'G103'
