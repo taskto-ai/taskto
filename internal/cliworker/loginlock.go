@@ -4,22 +4,37 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 
 	"taskto.ai/taskto/internal/lockfile"
 )
 
 var ErrLoginInProgress = errors.New("a sign-in of this account is already in progress on this computer")
 
-func loginLockFile(state string, cli CLI, slot Slot) string {
-	name := string(slot)
-	if name == "" {
-		name = "1"
+var errLoginLockName = errors.New("cli worker: a sign-in needs a known CLI and an account number from 1 to 9")
+
+func loginLockName(cli CLI, slot Slot) (string, error) {
+	at := slices.Index(Binaries, cli)
+	if at < 0 || !cli.Valid() || !slot.Valid() || slot.Shared() {
+		return "", errLoginLockName
 	}
-	return filepath.Join(state, "login-locks", string(cli)+"-"+name+".lock")
+	number := 1
+	if slot != "" {
+		var err error
+		if number, err = strconv.Atoi(string(slot)); err != nil {
+			return "", errLoginLockName
+		}
+	}
+	return string(Binaries[at]) + "-" + strconv.Itoa(number) + ".lock", nil
 }
 
 func lockLogin(state string, cli CLI, slot Slot) (func(), error) {
-	path := loginLockFile(state, cli, slot)
+	name, err := loginLockName(cli, slot)
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(state, "login-locks", name)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
