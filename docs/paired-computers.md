@@ -2677,11 +2677,12 @@ The gate builds the request from those fields and nothing else: `POST <server>/n
 `Authorization: Bearer <credential>` from the record, `X-Taskto-Tools-Token`, for a post with an
 approval `X-Taskto-Approval`, and the JSON content and accept types; no other header, no query
 (`TestTheRelayRequestsAreBuiltFromTypedFieldsOnly`). It reads the record again for every call and
-acts only when the record is paired and names the account **and the origin** that the link
+acts only when the record is paired and names the account, **the origin and the pairing** that the link
 pinned at its first successful dial (`TestTheGateActsOnlyForTheRecordThatMatchesItsPin`); the
 tunnel's dial refuses a record of another account or origin too
 (`TestARecordOnAnotherOriginEndsTheLinkAtTheNextDialBeforeAnyCall`). A credential rewritten on the
-same account and origin is the one used next (`TestACredentialRewrittenOnTheSameOriginIsReadFreshForTheNextCall`).
+same account and origin is another pairing: the call is refused, and the link ends at its next dial and
+starts again with the new one (`TestACredentialRewrittenOnTheSameOriginIsAnotherPairingAndIsNotUsed`).
 The clients are the pairing's own (the egress policy of public and loopback addresses, `http` only
 for loopback, no redirect followed, `TestARedirectIsNotFollowedAndNothingIsSentToItsTarget`,
 `TestTheProductionClientsRefuseADestinationThePolicyDeniesAndReachLoopbackOverHTTP`), the whole
