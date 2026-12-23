@@ -119,12 +119,21 @@ linters:
       # argument, or the same through systemd-run in a scope named after an id it made, and asks
       # getent for the account of its own user id. The files of a scope are below the cgroup mount,
       # in a directory whose name was checked against the terminal's own scope. The name of a
-      # terminal's device on macOS has no wrapper: the buffer is passed by address
+      # terminal's device on macOS has no wrapper: the buffer is passed by address. On Windows the
+      # job's name, limits and handle and the console's are passed by address, and tests start themselves again
       # (internal/shellterm, internal/ptyio).
       - path: '^internal/shellterm/start_unix\.go$'
         linters: [gosec]
         text: 'G204|G702'
         source: 'cmd := exec\.CommandContext\(context\.Background\(\), e\.cfg\.(Exe, HelperArg\)|Scope, "--user", "--scope",)'
+      - path: '^internal/shellterm/(job|start)_windows\.go$'
+        linters: [gosec]
+        text: 'G103'
+        source: '(create|open)JobObject\.Call\(|SetInformationJobObject\(job, windows\.JobObjectExtendedLimitInformation, uintptr\(unsafe\.Pointer\(&info\)\)|attrs\.Update\((windows\.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE|jobListAttribute), '
+      - path: '^internal/shellterm/(main|shell)_windows_test\.go$'
+        linters: [gosec]
+        text: 'G103|G702'
+        source: 'openJobObject\.Call\(right, 0, |cmd := exec\.Command(Context)?\((t\.Context\(\), )?testProgram\(\), '
       - path: '^internal/shellterm/account_linux\.go$'
         linters: [gosec]
         text: 'G204'

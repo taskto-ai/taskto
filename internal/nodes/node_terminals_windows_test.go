@@ -249,7 +249,9 @@ func serveWindowsPairing(t *testing.T, s *windowsSession, state *NodeState, mark
 		t.Fatalf("the node ended before its terminals were ready: %v", err)
 	}
 	_ = gate.Close()
-	<-done
+	if err := <-done; !errors.Is(err, errNodeLinkClosed) {
+		t.Fatalf("the node ended: %v", err)
+	}
 }
 
 func TestWindowsTerminalsAreOffForAPairingTheNodeHasNotSeen(t *testing.T) {

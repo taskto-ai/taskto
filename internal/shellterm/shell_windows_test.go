@@ -143,6 +143,11 @@ func TestWindowsEndingEndsEverythingTheShellStarted(t *testing.T) {
 			t.Fatal("a program ended by itself")
 		}
 	}
+	held, err := openJob(term.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = windows.CloseHandle(held) }()
 	term.End(Closed)
 	for i, w := range left {
 		w.ends(t, []string{"a program in the shell's console", "a program in a window of its own", "a detached program"}[i])

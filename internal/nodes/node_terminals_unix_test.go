@@ -36,8 +36,8 @@ func testTerminals(t *testing.T, state *NodeState) NodeTerminalsFactory {
 	if err != nil {
 		t.Fatal(err)
 	}
-	none := ""
-	return NewNodeTerminalsFactory(NodeTerminalsConfig{State: state, scope: &none, adjust: func(routes *nodeterminals.Config, shells *shellterm.Config) {
+	return NewNodeTerminalsFactory(NodeTerminalsConfig{State: state, adjust: func(routes *nodeterminals.Config, shells *shellterm.Config) {
+		shells.Scope = ""
 		shells.Account = shellterm.Account{Name: "person", Home: home, Shell: "/bin/sh"}
 		routes.Open = startingFolder(NewFolderSource(state.Root, state.Path), shells.Account)
 		routes.Check = 20 * time.Millisecond

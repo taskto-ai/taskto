@@ -257,7 +257,7 @@ type watched struct{ handle windows.Handle }
 func watch(t *testing.T, path string) watched {
 	t.Helper()
 	said := written(t, path)
-	pid, err := strconv.Atoi(said)
+	pid, err := strconv.ParseUint(said, 10, 32)
 	if err != nil {
 		t.Fatalf("the program said %q", said)
 	}
@@ -296,7 +296,7 @@ func consoleHosts(t *testing.T) []uint32 {
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
 	for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
-		if entry.ParentProcessID == uint32(os.Getpid()) && strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), "conhost.exe") {
+		if entry.ParentProcessID == windows.GetCurrentProcessId() && strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), "conhost.exe") {
 			hosts = append(hosts, entry.ProcessID)
 		}
 	}

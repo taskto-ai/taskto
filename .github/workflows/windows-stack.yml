@@ -8,6 +8,11 @@ on:
       - "internal/nodes/home_connect*.go"
       - "internal/win*/**"
       - "internal/nodejobs/**"
+      - "internal/shellterm/**"
+      - "internal/nodeterminals/**"
+      - "internal/ptyio/**"
+      - "internal/nodes/node_terminals*.go"
+      - "internal/nodes/pairing_*.go"
       - "internal/privcheck/**"
       - "internal/cliworker/**"
       - "internal/cliaccounts/nodewait*.go"
@@ -65,6 +70,27 @@ jobs:
           go test -count=1 -v ./internal/nodes -run '^TestWindows(Gate|User|Keeper)'
           go test -count=1 -v ./internal/cliworker -run '^Test(ApprovalHook|WindowsPolicy|WindowsWithin|WindowsSocket)'
           go test -count=1 -v ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers|WindowsDispatches|ProtectedInstall|TheProtected|AProtected|APlainInstall|UserInstallFlag|AnUnreadablePresence|SuperviseTakes|PairGoesThrough|AnUnelevatedPair|ControlHandler)'
+  terminal:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Give the runner the UAC policy a terminal requires
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+          Set-ItemProperty $key -Name EnableLUA -Value 1 -Type DWord
+          Set-ItemProperty $key -Name ConsentPromptBehaviorAdmin -Value 5 -Type DWord
+      - name: The shell engine
+        run: go test -count=1 -v ./internal/shellterm -run '^TestWindows'
+      - name: The node's routes, switch and pairing rule with a real shell
+        shell: bash
+        run: |
+          go test -count=1 -v ./internal/nodes -run '^TestWindows(Terminal|UserNodeOpensATerminal)'
+          go test -count=1 -v ./cmd/taskto -run '^TestWindowsNodeTerminal'
   protected-install:
     runs-on: windows-latest
     timeout-minutes: 20

@@ -20,8 +20,6 @@ type NodeTerminalsConfig struct {
 	State  *NodeState
 	Report func(string)
 
-	exe    string
-	scope  *string
 	adjust func(*nodeterminals.Config, *shellterm.Config)
 }
 

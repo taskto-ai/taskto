@@ -34,16 +34,9 @@ func peekNodeSettings(state *os.Root) (NodeSettings, error) {
 }
 
 func (c NodeTerminalsConfig) engineConfig(person shellterm.Account) (shellterm.Config, error) {
-	exe := c.exe
-	if exe == "" {
-		var err error
-		if exe, err = os.Executable(); err != nil {
-			return shellterm.Config{}, err
-		}
-	}
-	scope := scopeProgram()
-	if c.scope != nil {
-		scope = *c.scope
+	exe, err := os.Executable()
+	if err != nil {
+		return shellterm.Config{}, err
 	}
 	return shellterm.Config{
 		Exe:     exe,
@@ -51,7 +44,7 @@ func (c NodeTerminalsConfig) engineConfig(person shellterm.Account) (shellterm.C
 		Path:    strings.Join(nodeCLISearchDirs(person.Home), string(os.PathListSeparator)),
 		Lang:    shellLang(os.Getenv("LANG")),
 		TempDir: filepath.Clean(os.TempDir()),
-		Scope:   scope,
+		Scope:   scopeProgram(),
 		Records: c.records(),
 	}, nil
 }

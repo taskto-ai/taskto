@@ -2,6 +2,7 @@ package shellterm
 
 import (
 	"crypto/rand"
+	"math"
 	"os"
 	"sync"
 	"time"
@@ -22,7 +23,7 @@ type console struct {
 }
 
 func coord(size ptyio.Size) windows.Coord {
-	return windows.Coord{X: int16(size.Cols), Y: int16(size.Rows)}
+	return windows.Coord{X: int16(min(size.Cols, math.MaxInt16)), Y: int16(min(size.Rows, math.MaxInt16))}
 }
 
 func openConsole(owner *windows.SID, size ptyio.Size) (*console, error) {

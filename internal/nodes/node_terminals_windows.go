@@ -41,12 +41,9 @@ func NodeShell(state *NodeState) (string, error) {
 }
 
 func (c NodeTerminalsConfig) engineConfig(person shellterm.Account) (shellterm.Config, error) {
-	exe := c.exe
-	if exe == "" {
-		var err error
-		if exe, err = os.Executable(); err != nil {
-			return shellterm.Config{}, err
-		}
+	exe, err := os.Executable()
+	if err != nil {
+		return shellterm.Config{}, err
 	}
 	return shellterm.Config{
 		Exe:     exe,
