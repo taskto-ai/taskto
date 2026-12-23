@@ -145,6 +145,9 @@ func (n nodeLogins) call(user int64, f func(ctx context.Context, r *cliworker.Re
 func (n nodeLogins) StartLogin(user int64, cli cliworker.CLI, slot cliworker.Slot) (info cliworker.LoginInfo, err error) {
 	err = n.call(user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) (err error) {
 		info, err = r.NodeStartLogin(ctx, a, cli, slot)
+		if err == nil {
+			info.Reason = reasonFrom(ctx, r, a, info)
+		}
 		return err
 	})
 	return info, err
@@ -164,8 +167,12 @@ func (n nodeLogins) LoginInfo(user int64, cli cliworker.CLI, slot cliworker.Slot
 	return info, err == nil, err
 }
 
+func endedWithoutSignIn(info *cliworker.LoginInfo) bool {
+	return info != nil && (info.State == cliworker.LoginFailed || info.State == cliworker.LoginExpired)
+}
+
 func reasonFrom(ctx context.Context, r *cliworker.Remote, a cliowner.Account, info cliworker.LoginInfo) cliworker.LoginReason {
-	if info.State != cliworker.LoginFailed && info.State != cliworker.LoginExpired {
+	if !endedWithoutSignIn(&info) {
 		return ""
 	}
 	reason, err := r.NodeLoginReason(ctx, a, info.CLI, info.Slot, cliworker.AttemptOf(info.StartedAt))
@@ -572,6 +579,9 @@ func (s *Service) computerAccount(ctx context.Context, user int64, a ref, out Ac
 	}
 	if ok {
 		out = r.fill(out)
+	}
+	if out.State == Connected && endedWithoutSignIn(out.Login) {
+		out.Login = nil
 	}
 	out, err = s.nodeView(ctx, user, out, node)
 	if err != nil {

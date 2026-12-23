@@ -141,15 +141,16 @@ test.each([undefined, 'something_new' as CliLoginReason])(
 )
 
 test('the command names the agent, and the account only when it is not the first', () => {
-  expect(signInCommand('claude')).toBe('taskto node login claude')
-  expect(signInCommand('codex-3')).toBe('taskto node login codex --account 3')
+  const node = { os: 'linux', install: 'protected' }
+  expect(signInCommand('claude', node)).toBe('/usr/local/libexec/taskto/taskto node login claude')
+  expect(signInCommand('codex-3', node)).toBe('/usr/local/libexec/taskto/taskto node login codex --account 3')
 })
 
 test.each([
-  ['linux', true],
-  ['darwin', true],
-  ['windows', false],
-])('on %s the command is offered: %s', async (os, offered) => {
+  ['linux', '~/.local/share/taskto/node/bin/taskto node login claude'],
+  ['darwin', '~/"Library/Application Support/taskto/node/bin/taskto" node login claude'],
+  ['windows', null],
+])('on %s the command offered is %s', async (os, offered) => {
   const calls = fake({ 'GET /api/me/cli-accounts': list(onLaptop()) }, laptop({ os }))
   render(<CliAccountsTab user={1} computers />)
   const claude = await card('Claude Code')
@@ -157,7 +158,7 @@ test.each([
   await waitFor(() => expect(calls.filter((c) => c.path === '/api/me/nodes').length).toBe(2))
   if (offered) {
     const field = (await within(claude).findByLabelText(COMMAND)) as HTMLInputElement
-    expect(field.value).toBe('taskto node login claude')
+    expect(field.value).toBe(offered)
   } else {
     await new Promise((r) => setTimeout(r, 20))
     expect(within(claude).queryByLabelText(COMMAND)).toBeNull()
@@ -201,6 +202,13 @@ test('a sign-in on the server offers no command and no check on a computer', asy
   expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy()
   expect(screen.queryByLabelText(COMMAND)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Check again Claude Code' })).toBeNull()
+})
+
+test('an account that is connected shows nothing of a sign-in that failed before', async () => {
+  fake({ 'GET /api/me/cli-accounts': list(onLaptop({ state: 'connected' })) })
+  render(<CliAccountsTab user={1} computers />)
+  expect(await screen.findByText('Connected')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
 })
 
 const others = [

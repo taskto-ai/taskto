@@ -145,7 +145,8 @@ Windows the command in point 3 is not. Point 4 comes with the terminal. The ways
 
 1. **Say why.** A closed `reason`, translated by the web app: `not_started`, `link_not_recognised`,
    `cli_refused`, `expired`, `not_signed_in` (the CLI finished but its status says no),
-   `status_unreadable`, `computer_offline`. Never the CLI's own output.
+   `status_unreadable`. Never the CLI's own output. A computer that is offline answers with the
+   error `cli_node_offline` instead, which has its own text.
 2. **Try again**, as now: a new attempt, with late answers to the old one refused.
 3. **Sign in on the computer.** Settings shows one command to copy:
    `taskto node login <claude|codex|grok> [--account <n>]`. Run in the computer's own terminal app,

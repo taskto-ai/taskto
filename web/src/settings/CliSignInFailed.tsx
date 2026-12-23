@@ -37,23 +37,35 @@ function whyKey(login: CliLogin): Key {
   return login.state === 'expired' ? 'settings.cliAccounts.expired' : 'settings.cliAccounts.failed'
 }
 
-export function signInCommand(account: string): string {
-  const [cli, number] = account.split('-')
-  return `taskto node login ${cli}${number ? ` --account ${number}` : ''}`
+const PROGRAMS: Record<string, Record<string, string>> = {
+  linux: {
+    user: '~/.local/share/taskto/node/bin/taskto',
+    protected: '/usr/local/libexec/taskto/taskto',
+  },
+  darwin: {
+    user: '~/"Library/Application Support/taskto/node/bin/taskto"',
+    protected: '"/Library/Application Support/taskto/node/libexec/taskto"',
+  },
 }
 
-const RUNS_COMMAND = ['linux', 'darwin']
+export function signInCommand(account: string, node: Pick<ComputerNode, 'os' | 'install'>): string | null {
+  const program = PROGRAMS[node.os]?.[node.install]
+  if (!program) return null
+  const [cli, number] = account.split('-')
+  return `${program} node login ${cli}${number ? ` --account ${number}` : ''}`
+}
 
 function OnTheComputer({ account, place }: { account: string; place: Place & { kind: 'computer' } }) {
   const t = useT()
   const nodes = useLoad(() => api<NodeList>('/api/me/nodes'), [])
   const node: ComputerNode | undefined = nodes.data?.nodes.find((n) => n.id === place.id)
-  if (!node || !RUNS_COMMAND.includes(node.os)) return null
+  const command = node && signInCommand(account, node)
+  if (!command) return null
   return (
     <>
       <p className="settings-text">{t('settings.cliAccounts.onComputer.help', { name: place.name })}</p>
       <CopyField
-        value={signInCommand(account)}
+        value={command}
         label={t('settings.cliAccounts.onComputer.command')}
         name={t('settings.cliAccounts.onComputer.theCommand')}
       />

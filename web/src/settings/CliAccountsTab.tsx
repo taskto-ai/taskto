@@ -517,7 +517,7 @@ export function CliLoginFlow({
   onActive?: (active: boolean) => void
   onConnected: () => void
 }) {
-  const [login, setLogin] = useState<CliLogin | null>(() => shown(initial))
+  const [login, setLogin] = useState<CliLogin | null>(() => (offer || live(initial) ? shown(initial) : null))
   const [began, setBegan] = useState(() => (place?.kind === 'computer' ? place.name : ''))
   const [connected, setConnected] = useState(false)
   const action = useAction()

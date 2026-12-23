@@ -1046,7 +1046,9 @@ attempt it is of, since the other replies are parsed strictly: a computer that d
 route answers `404` and the screen says only that the sign-in failed.
 
 The screen then shows one command to copy, `taskto node login <claude|codex|grok> [--account <n>]`,
-for the computer's own terminal app. It runs that CLI's own login, the same fixed command the web
+for the computer's own terminal app. The command shown names the program by its full path, where the
+install put it for that system, since no install adds `taskto` to `PATH`; a node started by hand from
+another folder uses that program instead. It runs that CLI's own login, the same fixed command the web
 app starts, with the person's keyboard and screen, in the folder taskto keeps for the account.
 Nothing typed or shown crosses the server.
 
@@ -1064,7 +1066,9 @@ Nothing typed or shown crosses the server.
 - **The command never says the account is connected.** The person presses **Check again**, the
   server asks the CLI's own status on that computer, and only a yes connects the account. That also
   saves an account that was never connected before, on that computer, and a turn that waited for the
-  sign-in goes on.
+  sign-in goes on. For Grok Build the status only says that its credentials file exists, so a
+  revoked sign-in that left the file behind can answer yes; the next turn then asks for the sign-in
+  again.
 - The screen also names the person's other connected accounts and, where the workspace's mode allows
   it, the shared ones. It moves nothing.
 

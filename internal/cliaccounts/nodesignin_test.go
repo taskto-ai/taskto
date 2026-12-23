@@ -61,6 +61,27 @@ func TestAFailedSignInOnAComputerSaysWhy(t *testing.T) {
 	}
 }
 
+func TestASignInThatFailsAtOnceSaysWhyInTheAnswerToItsStart(t *testing.T) {
+	e := newTurnEnv(t)
+	e.quiet()
+	c, node := e.computer(e.owner.id)
+	c.mu.Lock()
+	c.override = func(call nodeCall) (int, string, bool) {
+		switch {
+		case call.path == "/logins":
+			return http.StatusOK, `{"cli":"claude","state":"failed","url_trusted":false,"needs_code":true,"started_at":"2026-01-01T00:00:00Z"}`, true
+		case strings.HasSuffix(call.path, "/reason"):
+			return http.StatusOK, `{"reason":"not_started"}`, true
+		}
+		return 0, "", false
+	}
+	c.mu.Unlock()
+	rec := e.startOn(e.owner, "claude", node)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"reason":"not_started"`) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestASignInBesideOneOnTheComputerItselfHasItsOwnCode(t *testing.T) {
 	e := newTurnEnv(t)
 	e.quiet()
@@ -214,6 +235,9 @@ func TestAWaitingTurnGoesOnWhenTheCheckFindsTheSignInDoneOnTheComputer(t *testin
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("the turn still waits")
+	}
+	if acct := e.owner.accountByID("claude"); acct.State != Connected || acct.Login != nil {
+		t.Fatalf("a connected account still shows its failed sign-in: %+v", acct)
 	}
 }
 
