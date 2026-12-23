@@ -309,6 +309,12 @@ audited as the assistant's actions. Answering a permission prompt, choosing a CL
 account and switching CLI are not available. [mcp-assistant-tools.md](mcp-assistant-tools.md) is
 the design for these limits, with what is built. Permission prompts stay with the owner.
 
+While an assistant controls a conversation, the server holds the owner's tools off.
+An owner message while the assistant is busy cannot give that work tools. When the
+owner takes over an idle conversation by sending a message, continuing or changing
+its model, the server restores normal tool access and permanently ends the assistant's
+control of that conversation. Independent read permission is unchanged.
+
 ### Questions
 
 With the Questions grant, the model of a conversation this token opened can call
@@ -332,17 +338,12 @@ to have arrived is `unanswered` until its next turn, and the batch items that de
 conversation included, reads the same.
 
 Only the token that opened a conversation reads and answers its questions: not another token of
-the same owner, and not after the owner took the conversation over, the grant changed or the
-token ended. The model's turn has a capability of its own, bound to the conversation, the token
-and the revision of its grant, which the server refuses for every tool but `ask_question`.
+the same owner, and not after the owner took the conversation over, turned a switch it needs off
+or revoked the token. The model's turn has a capability of its own, bound to the conversation, the
+token and the revision of its grant, which the server refuses for every tool but `ask_question`. A
+change of the grant ends it, and the next turn gets a new one.
 **No tool answers a permission prompt**, neither yes nor no, and no grant for it exists: an
 answer is a message to the model and changes no approval.
-
-While an assistant controls a conversation, the server holds the owner's tools off.
-An owner message while the assistant is busy cannot give that work tools. When the
-owner takes over an idle conversation by sending a message, continuing or changing
-its model, the server restores normal tool access and permanently ends the assistant's
-control of that conversation. Independent read permission is unchanged.
 
 ### Routine decisions
 
