@@ -39,6 +39,7 @@
         "computer": "Seus arquivos não estão disponíveis quando o agente roda em um dos seus computadores.",
         "failed": "Não foi possível preparar ou salvar seus arquivos para esta mensagem.",
         "collect_failed": "Ainda não foi possível salvar alterações de uma resposta anterior. O agente tentará novamente antes da próxima resposta.",
+        "unsaved": "Não foi possível salvar alterações de uma resposta anterior, e a cópia do agente foi removida.",
         "unknown": "Seus arquivos não foram usados nesta mensagem."
       },
       "reason": {
@@ -46,6 +47,7 @@
         "outside_space": "Este arquivo não está no seu espaço pessoal nem em um dos seus espaços compartilhados.",
         "agent_private": "Este arquivo é privado, então os agentes não podem alterá-lo.",
         "save_failed": "Não foi possível salvar a alteração. A cópia do agente foi mantida e poderá ser salva em outra tentativa.",
+        "not_saved": "Não foi possível salvar a alteração, e a cópia do agente foi removida.",
         "quota_workspace": "Este espaço de trabalho usou todo o seu armazenamento.",
         "quota_user": "Seu espaço pessoal usou todo o seu armazenamento.",
         "quota_unavailable": "Não foi possível medir o armazenamento em uso agora.",

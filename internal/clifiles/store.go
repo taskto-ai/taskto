@@ -108,8 +108,8 @@ func (s *Service) store(ctx context.Context, base map[int64]string, changes []ch
 					return err
 				}
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE cli_file_copies SET base_commit = coalesce(nullif(?, ''), base_commit), ready = ready OR ?, last_used = ? WHERE id = ?`,
-				base[c.copyID], ready, s.stamp(), c.copyID); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE cli_file_copies SET base_commit = coalesce(nullif(?, ''), base_commit), ready = ready OR ?, last_used = iif(?, ?, last_used) WHERE id = ?`,
+				base[c.copyID], ready, ready, s.stamp(), c.copyID); err != nil {
 				return err
 			}
 		}

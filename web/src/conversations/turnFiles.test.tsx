@@ -197,6 +197,7 @@ test.each([
     'collect_failed',
     'Changes from an earlier reply could not be saved yet. The agent will try again before your next reply.',
   ],
+  ['unsaved', 'Changes from an earlier reply could not be saved, and the agent’s copy was removed.'],
   ['from_the_future', 'Your files were not used for this message.'],
 ])('a turn with no files because of %s says why', (unavailable, text) => {
   line({ unavailable })

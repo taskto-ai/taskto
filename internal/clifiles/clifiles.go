@@ -16,7 +16,11 @@ import (
 	"taskto.ai/taskto/internal/schedule"
 )
 
-const releaseSaveMargin = 5 * time.Minute
+const (
+	releaseSaveMargin = 5 * time.Minute
+	keepUnsaved       = 7 * 24 * time.Hour
+	defaultPurgeSave  = 15 * time.Second
+)
 
 const (
 	ReasonShared   = "shared"
@@ -24,10 +28,12 @@ const (
 	ReasonComputer = "computer"
 	ReasonFailed   = "failed"
 	ReasonCollect  = "collect_failed"
+	ReasonUnsaved  = "unsaved"
 	CodeReadOnly   = "space_read_only"
 	CodeOutside    = "outside_space"
 	CodePrivate    = "agent_private"
 	CodeSaveFailed = "save_failed"
+	CodeNotSaved   = "not_saved"
 	MyFiles        = "My files"
 	maxChanges     = 200
 	maxLeftOut     = 50
@@ -85,6 +91,7 @@ type Options struct {
 	RemovalBudget int
 	Now           func() time.Time
 	Idle          time.Duration
+	PurgeSave     time.Duration
 	Scheduler     *schedule.Service
 	UploadPause   time.Duration
 	UploadAbove   int64
@@ -105,11 +112,15 @@ type Service struct {
 	locks     map[int64]*sync.Mutex
 	noUploads map[int64]time.Time
 	given     map[int64]bool
+	untold    map[int64]cliworker.FilesSummary
 }
 
 func New(o Options) *Service {
 	if o.Idle <= 0 {
 		o.Idle = defaultIdle
+	}
+	if o.PurgeSave <= 0 {
+		o.PurgeSave = defaultPurgeSave
 	}
 	if o.Author == nil {
 		o.Author = authorOf(o.DB)

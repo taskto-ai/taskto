@@ -33,10 +33,20 @@ func (s *Service) beginSend(ctx context.Context, t Turn, drop []int64, fresh []*
 				return err
 			}
 		}
-		return tx.QueryRowContext(ctx, `INSERT INTO cli_copy_keys (conversation_id) VALUES (?)
-			ON CONFLICT (conversation_id) DO UPDATE SET conversation_id = excluded.conversation_id RETURNING copy_key`, t.Conversation).Scan(&copyKey)
+		copyKey, err = copyKeyOf(ctx, tx, t.Conversation)
+		return err
 	})
 	return copyKey, err
+}
+
+type rowQueryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func copyKeyOf(ctx context.Context, db rowQueryer, conversation int64) (key string, err error) {
+	err = db.QueryRowContext(ctx, `INSERT INTO cli_copy_keys (conversation_id) VALUES (?)
+		ON CONFLICT (conversation_id) DO UPDATE SET conversation_id = excluded.conversation_id RETURNING copy_key`, conversation).Scan(&key)
+	return key, err
 }
 
 type execer interface {
@@ -102,11 +112,24 @@ func (s *Service) oldestElsewhere(ctx context.Context, user, except int64) ([]in
 	return out, rs.Err()
 }
 
-func (s *Service) lastUsed(ctx context.Context, conversation int64) (time.Time, bool, error) {
+type folderUse struct {
+	last     time.Time
+	archived bool
+}
+
+func (s *Service) use(ctx context.Context, conversation int64) (folderUse, bool, error) {
 	var last sql.NullString
-	if err := s.o.DB.QueryRowContext(ctx, `SELECT max(last_used) FROM cli_file_copies WHERE conversation_id = ?`, conversation).Scan(&last); err != nil || !last.Valid {
-		return time.Time{}, false, err
+	var u folderUse
+	if err := s.o.DB.QueryRowContext(ctx, `SELECT max(last_used), EXISTS (SELECT 1 FROM conversations WHERE id = ? AND archived_at IS NOT NULL)
+		FROM cli_file_copies WHERE conversation_id = ?`, conversation, conversation).Scan(&last, &u.archived); err != nil || !last.Valid {
+		return folderUse{}, false, err
 	}
-	at, err := time.Parse(timeFormat, last.String)
-	return at, err == nil, err
+	var err error
+	u.last, err = time.Parse(timeFormat, last.String)
+	return u, err == nil, err
+}
+
+func (s *Service) keptLongEnough(ctx context.Context, conversation int64) (bool, error) {
+	u, ok, err := s.use(ctx, conversation)
+	return ok && s.o.Now().Sub(u.last) >= s.o.Idle+keepUnsaved, err
 }

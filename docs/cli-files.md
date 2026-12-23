@@ -133,8 +133,7 @@ folder is removed and sent again in full and never saved. A release marks them t
 worker to remove the folder, and takes the mark back only when the worker answers that it is busy, which it
 says before it touches anything (a purge that asks while a turn runs on a paired computer).
 
-A turn whose folder was released or marked while it ran (a purge of one of its spaces releases the whole
-folder and saves nothing) says `failed` in its last summary: what the agent changed in it was not saved.
+A turn whose folder was released or marked while it ran (room was needed for another conversation) says `failed` in its last summary: what the agent changed in it was not saved.
 
 The send tells the worker that the conversation already has a folder. If it is gone by then, the worker says
 so instead of making an empty one, and the server forgets the rows and sends everything. A computer whose
@@ -150,6 +149,13 @@ transaction that adds them asks again whether a space is being purged or the wor
 If so nothing is written and the spaces are read once more. The purge is recorded before it looks for rows, so
 either it finds the row or the turn sees the purge. A turn that removed the space's folder itself while the
 purge waited for it keeps the rest of its folder.
+
+The purge removes only its own space's folder, with a send that has one removal and no file, so the edits in
+the other spaces stay where they are and are saved as always, also those of a turn that is running. It waits
+for no save. A worker that is offline, unreachable, busy, updating or shutting down is asked again by the
+purge's next run, and the other spaces' edits stay. If the send fails for any other reason (also when the
+worker says there is no folder, or sets it aside), the purge saves the other spaces for at most 15 seconds, and
+never more than three quarters of the time its run has left, and removes the whole folder, saved or not.
 
 1. **Save first.** If the folder exists, its changes are saved (below) before anything else,
    so a turn whose save never happened (a crash, a stop) loses nothing.
@@ -302,7 +308,8 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   the document back.
 - The summary (`cliworker.FilesSummary`) has what was changed, added, moved, deleted, copied beside,
   kept, restored or refused (with its code), what the worker skipped, what was left out over a limit,
-  and, when there is no folder, why (`shared`, `disabled`, `computer`, `failed` or `collect_failed`). It
+  and, when there is no folder, why (`shared`, `disabled`, `computer`, `failed` or `collect_failed`), or that
+  an earlier folder was removed unsaved (`unsaved`). It
   holds ids, paths and codes only, never text for people.
 
 - **In a turn** (`internal/cliaccounts/files.go`): `start` calls `Prepare` for a turn on the server's
@@ -319,8 +326,19 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   when its last use is 7 days old, and a run that finds no rows cancels the job. The scheduler's handler
   limit is a minute, which a collect and a save of a large folder pass, so the run only starts the
   release (idempotent, under the conversation's lock) on a deadline of its own, the collect limit plus
-  five minutes, and returns; a release that fails is tried again by the next daily run. A release that saves
-  first still removes the folder when a space refuses the save or its save fails. An archive releases
+  five minutes, and returns; a release that fails is tried again by the next daily run. A release whose
+  collect or save failed (`save_failed`: an I/O error, a timeout, storage that can't be measured) keeps the
+  folder, and the daily run tries again: from a day after its last use for an archived conversation, from 7 days
+  for any other. The end is 14 days after the last turn that got the folder: the release tries once more, then
+  removes it, saved or not. While it is kept, a turn gets no newer version of a file whose save failed, so a
+  document someone else changed meanwhile ends beside the agent's, and isn't written over it. A worker or computer that can't be reached keeps its folder until it is back, also
+  past the 14 days, and then has that one last try. A save that was refused (`space_read_only`, a quota, a legal hold) doesn't keep the folder.
+  A folder that is kept counts for the person's limit: when room is needed the next oldest is saved and removed
+  instead, and only if none of them can be saved is the oldest removed with its changes. A conversation others
+  can read never keeps its folder for a failed save. What a release did not save is named in the summary of the
+  conversation's next turn that has a folder (`not_saved` for what was given up, the refusal's code otherwise,
+  `unavailable: unsaved` when the folder could not be read); until then it is in the server's memory only, so a
+  restart forgets it and the log is what is left. An archive releases
   at once (`conversations.Service.OnArchive`), unless a turn of the conversation is running: then the
   turn's end releases the folder, saving first, instead of finishing it, and the cleanup job stays armed
   until it does. The release of a disabled account's folder is refused: the folder and its rows stay,

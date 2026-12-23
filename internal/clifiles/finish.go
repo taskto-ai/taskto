@@ -72,7 +72,7 @@ func (s *Service) Finish(ctx context.Context, t Turn) cliworker.FilesSummary {
 	taken := s.wasGiven(t.Conversation) && (len(rows) == 0 || slices.ContainsFunc(rows, func(r *copyRow) bool { return !r.ready }))
 	var summary cliworker.FilesSummary
 	if len(rows) > 0 {
-		if summary, err = s.finishLocked(ctx, t, rows, new([]string)); err != nil {
+		if summary, err = s.finishLocked(ctx, t, rows, new(finished)); err != nil {
 			return failedIf(ctx, t, err)
 		}
 	}
@@ -145,7 +145,7 @@ func (s *Service) states(ctx context.Context, t Turn, rows []*copyRow) ([]*folde
 	return out, nil
 }
 
-func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow, stray *[]string) (cliworker.FilesSummary, error) {
+func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow, out *finished) (cliworker.FilesSummary, error) {
 	var summary cliworker.FilesSummary
 	if off, err := s.o.Spaces.Disabled(ctx, t.User); err != nil || off {
 		return cliworker.FilesSummary{Unavailable: ReasonDisabled}, err
@@ -160,6 +160,7 @@ func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow, str
 		slog.WarnContext(ctx, "cli files: the computer of a working folder is gone; its rows are dropped", "conversation", t.Conversation)
 		return summary, s.deleteCopies(ctx, ids(rows)...)
 	case errors.Is(err, ErrNodeOffline):
+		out.cause = err
 		return retryLater(ctx, t, err)
 	case err != nil:
 		return summary, err
@@ -175,15 +176,42 @@ func (s *Service) finishLocked(ctx context.Context, t Turn, rows []*copyRow, str
 		slog.WarnContext(ctx, "cli files: the working folder is gone from the worker; it is sent again", "conversation", t.Conversation)
 		return summary, s.deleteCopies(ctx, ids(rows)...)
 	case err != nil:
+		out.cause = err
 		return retryLater(ctx, t, err)
 	}
 	summary.Changes = got.refused
 	summary.Skipped = got.skipped
-	if err := s.save(ctx, t, states, got, &summary); err != nil {
+	out.unsaved = unsaved{}
+	if err := s.save(ctx, t, states, got, &summary, out.unsaved); err != nil {
 		return summary, err
 	}
-	*stray = got.stray
+	out.stray = got.stray
 	return summary, nil
+}
+
+type finished struct {
+	stray   []string
+	cause   error
+	unsaved unsaved
+}
+
+type unsaved map[int64]map[string]bool
+
+func (u unsaved) add(space int64, path string) {
+	if u[space] == nil {
+		u[space] = map[string]bool{}
+	}
+	u[space][path] = true
+}
+
+func cutLast(c cliworker.FilesChange) int {
+	switch {
+	case c.Code == CodeSaveFailed:
+		return 0
+	case c.Outcome == string(knowledge.OutcomeRefused):
+		return 1
+	}
+	return 2
 }
 
 func retryLater(ctx context.Context, t Turn, cause error) (cliworker.FilesSummary, error) {
@@ -320,7 +348,7 @@ func (s *Service) recheck(ctx context.Context, t Turn, st *folderState) (access.
 	return sp, sp.Generation == st.row.generation, nil
 }
 
-func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got collected, summary *cliworker.FilesSummary) error {
+func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got collected, summary *cliworker.FilesSummary, left unsaved) error {
 	if off, err := s.o.Spaces.Disabled(ctx, t.User); err != nil || off {
 		if off {
 			*summary = cliworker.FilesSummary{Unavailable: ReasonDisabled}
@@ -375,6 +403,7 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 		if err != nil {
 			slog.WarnContext(ctx, "cli files: a space's changes could not be saved", "conversation", t.Conversation, "space", st.sp.ID, "err", err)
 			for _, op := range st.ops {
+				left.add(st.sp.ID, op.Path)
 				summary.Changes = append(summary.Changes, cliworker.FilesChange{Space: st.sp.ID, Path: op.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeSaveFailed})
 			}
 			changes = append(changes, change{copyID: st.row.id})
@@ -388,6 +417,7 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 	}
 	if len(summary.Changes) > maxChanges {
 		summary.More = len(summary.Changes) - maxChanges
+		slices.SortStableFunc(summary.Changes, func(a, b cliworker.FilesChange) int { return cutLast(a) - cutLast(b) })
 		summary.Changes = summary.Changes[:maxChanges]
 	}
 	settled, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTime)
@@ -444,24 +474,9 @@ func (st *folderState) deletions() []string {
 
 var errOwnerDisabled = errors.New("the owner's account is disabled; the working folder is kept")
 
-func (s *Service) releaseLocked(ctx context.Context, t Turn, rows []*copyRow, save bool) error {
+func (s *Service) releaseLocked(ctx context.Context, t Turn, rows []*copyRow) error {
 	if len(rows) == 0 {
 		return nil
-	}
-	if save {
-		summary, err := s.finishLocked(ctx, t, rows, new([]string))
-		if err != nil {
-			return err
-		}
-		if summary.Unavailable == ReasonDisabled {
-			return errOwnerDisabled
-		}
-		if summary.Unavailable == ReasonCollect {
-			return errors.New("the working folder's changes could not be collected")
-		}
-		if rows, err = s.rows(ctx, t.Conversation); err != nil || len(rows) == 0 {
-			return err
-		}
 	}
 	worker, acct, err := s.placeOfRows(ctx, t, rows)
 	if err == nil {
@@ -481,18 +496,6 @@ func (s *Service) releaseLocked(ctx context.Context, t Turn, rows []*copyRow, sa
 	}
 	s.disarm(ctx, t)
 	return nil
-}
-
-func (s *Service) releaseConversation(ctx context.Context, conversation int64, save bool) error {
-	t, ok, err := s.turnOf(ctx, conversation)
-	if err != nil || !ok {
-		return err
-	}
-	rows, err := s.rows(ctx, conversation)
-	if err != nil {
-		return err
-	}
-	return s.releaseLocked(ctx, t, rows, save)
 }
 
 func (s *Service) ReleaseSpace(ctx context.Context, space, generation int64) error {
@@ -530,10 +533,21 @@ func (s *Service) releaseHolding(ctx context.Context, conversation, space, gener
 	if !slices.ContainsFunc(rows, func(r *copyRow) bool { return r.space == space && r.generation == generation }) {
 		return nil
 	}
-	return s.releaseConversation(ctx, conversation, false)
+	return s.releaseSpaceFolder(ctx, conversation, space, rows)
 }
 
 func (s *Service) Release(ctx context.Context, conversation int64, save bool) error {
 	defer s.lock(conversation)()
-	return s.releaseConversation(ctx, conversation, save)
+	if save {
+		return s.saveAndReleaseConversation(ctx, conversation, release{within: s.releaseTimeout()})
+	}
+	t, ok, err := s.turnOf(ctx, conversation)
+	if err != nil || !ok {
+		return err
+	}
+	rows, err := s.rows(ctx, conversation)
+	if err != nil {
+		return err
+	}
+	return s.releaseLocked(ctx, t, rows)
 }

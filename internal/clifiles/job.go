@@ -56,7 +56,7 @@ func (s *Service) cleanup(ctx context.Context, job schedule.Job) error {
 	if err := json.Unmarshal(job.Payload, &p); err != nil || p.Conversation <= 0 {
 		return schedule.Permanent(errors.New("the cleanup job names no conversation"))
 	}
-	last, ok, err := s.lastUsed(ctx, p.Conversation)
+	u, ok, err := s.use(ctx, p.Conversation)
 	if err != nil {
 		return err
 	}
@@ -64,7 +64,11 @@ func (s *Service) cleanup(ctx context.Context, job schedule.Job) error {
 		s.disarm(ctx, Turn{Conversation: p.Conversation, User: job.UserID})
 		return nil
 	}
-	if s.o.Now().Sub(last) < s.o.Idle {
+	idle := s.o.Idle
+	if u.archived {
+		idle = min(idle, cleanupEvery)
+	}
+	if s.o.Now().Sub(u.last) < idle {
 		return nil
 	}
 	s.ReleaseAsync(p.Conversation)

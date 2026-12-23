@@ -157,14 +157,14 @@ func TestAReleaseThatRemovesPartOfAFolderDeletesNoDocument(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w, b := newBreakingWorld(t, 0)
-			b.removeBreaks, b.removesFirst = true, "Team/a.md"
+			b.sendBreaks, b.removeBreaks, b.removesFirst = true, true, "Team/a.md"
 			if err := release(w); err == nil {
 				t.Fatal("the release of a folder that is still there succeeded")
 			}
 			if sum := w.svc.Finish(bg, w.turn()); len(sum.Changes) != 0 {
 				t.Errorf("changes = %+v", sum.Changes)
 			}
-			b.removeBreaks = false
+			b.sendBreaks, b.removeBreaks = false, false
 			w.nextTurnHas("Team/a.md", "Team/b.md", "Team/old.md")
 			w.keepsDocs("a.md", "b.md", "old.md")
 		})
@@ -333,22 +333,34 @@ func (v *vanishingWorker) FilesPut(ctx context.Context, a cliowner.Account, conv
 }
 
 func TestAReleaseRefusedBecauseATurnRunsKeepsThatTurnsEdits(t *testing.T) {
-	busy := &busyWorker{}
-	w := newWorld(t, func(o *clifiles.Options) { busy.Worker, o.Worker = o.Worker, busy })
-	w.put(w.alice, w.team, "a.md", "a")
-	w.prepare()
-	w.fw.edit(w.conv, "Team/a.md", "edited while the purge asked")
-	ctx, cancel := context.WithCancel(bg)
-	defer cancel()
-	busy.asked = cancel
-	if err := w.svc.ReleaseSpace(ctx, w.reports, w.space(w.bob, w.reports).Generation); !errors.Is(err, cliworker.ErrBusy) {
-		t.Fatalf("release = %v", err)
-	}
-	if sum := w.svc.Finish(bg, w.turn()); sum.Unavailable != "" {
-		t.Fatalf("summary = %+v", sum)
-	}
-	if got, _ := w.content(w.alice, w.team, "a.md"); got != "edited while the purge asked" {
-		t.Fatalf("a.md = %q", got)
+	for name, release := range map[string]func(w *world, ctx context.Context) error{
+		"idle": func(w *world, ctx context.Context) error { return w.svc.Release(ctx, w.conv, false) },
+		"purge of a space": func(w *world, ctx context.Context) error {
+			return w.svc.ReleaseSpace(ctx, w.reports, w.space(w.bob, w.reports).Generation)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			busy := &busyWorker{}
+			w := newWorld(t, func(o *clifiles.Options) { busy.Worker, o.Worker = o.Worker, busy })
+			w.put(w.alice, w.team, "a.md", "a")
+			w.prepare()
+			w.fw.edit(w.conv, "Team/a.md", "edited while the release asked")
+			ctx, cancel := context.WithCancel(bg)
+			defer cancel()
+			busy.asked = cancel
+			if err := release(w, ctx); !errors.Is(err, cliworker.ErrBusy) {
+				t.Fatalf("release = %v", err)
+			}
+			if sum := w.svc.Finish(bg, w.turn()); sum.Unavailable != "" {
+				t.Fatalf("summary = %+v", sum)
+			}
+			if got, _ := w.content(w.alice, w.team, "a.md"); got != "edited while the release asked" {
+				t.Fatalf("a.md = %q", got)
+			}
+			if n := w.scalar(`SELECT count(*) FROM cli_file_copies WHERE ready = 0`); n != 0 {
+				t.Fatalf("%d rows are not trusted, and nothing was removed", n)
+			}
+		})
 	}
 }
 
@@ -357,10 +369,19 @@ type busyWorker struct {
 	asked func()
 }
 
-func (b *busyWorker) FilesRemove(context.Context, cliowner.Account, int64) (bool, error) {
-	if b.asked != nil {
-		b.asked()
+func (b *busyWorker) FilesPut(ctx context.Context, a cliowner.Account, conversation int64, lim cliworker.FileLimits, remove []string, r io.Reader) (cliworker.PutResult, error) {
+	if b.asked == nil {
+		return b.Worker.FilesPut(ctx, a, conversation, lim, remove, r)
 	}
+	b.asked()
+	return cliworker.PutResult{}, cliworker.ErrBusy
+}
+
+func (b *busyWorker) FilesRemove(ctx context.Context, a cliowner.Account, conversation int64) (bool, error) {
+	if b.asked == nil {
+		return b.Worker.FilesRemove(ctx, a, conversation)
+	}
+	b.asked()
 	return false, cliworker.ErrBusy
 }
 
@@ -448,7 +469,7 @@ func TestATurnWhoseFolderWasReleasedWhileItRanSaysItsFilesWereNotSaved(t *testin
 			w, b := newBreakingWorld(t, 0)
 			w.fw.edit(w.conv, "Team/a.md", "edited while the purge ran")
 			b.removeBreaks = breaks
-			if err := w.svc.ReleaseSpace(bg, w.reports, w.space(w.bob, w.reports).Generation); (err != nil) != breaks {
+			if err := w.svc.Release(bg, w.conv, false); (err != nil) != breaks {
 				t.Fatalf("release = %v", err)
 			}
 			if sum := w.svc.Finish(bg, w.turn()); sum.Unavailable != clifiles.ReasonFailed {
