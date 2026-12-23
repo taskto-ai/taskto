@@ -3,7 +3,6 @@ package shellterm
 import (
 	"context"
 	"io"
-	"os"
 	"sync"
 	"time"
 
@@ -23,8 +22,16 @@ const (
 	drainWait = time.Second
 )
 
+type screen interface {
+	io.ReadWriteCloser
+	SetReadDeadline(at time.Time) error
+	SetWriteDeadline(at time.Time) error
+	resize(size ptyio.Size) error
+	settle(want ptyio.Size, until, now time.Time)
+}
+
 type process struct {
-	master *os.File
+	screen screen
 	exited <-chan struct{}
 	end    func() (natural bool)
 }
@@ -114,11 +121,11 @@ func (t *Terminal) run() {
 			running = false
 		}
 	}
-	_ = t.process.master.SetWriteDeadline(time.Now())
+	_ = t.process.screen.SetWriteDeadline(time.Now())
 	natural := t.process.end()
-	_ = t.process.master.SetReadDeadline(time.Now().Add(drainWait))
+	_ = t.process.screen.SetReadDeadline(time.Now().Add(drainWait))
 	<-drained
-	_ = t.process.master.Close()
+	_ = t.process.screen.Close()
 	t.finish(natural)
 }
 
@@ -163,7 +170,7 @@ func (m moment) since(from moment) time.Duration {
 func (t *Terminal) copyOutput() {
 	buf := make([]byte, ptyio.Chunk)
 	for {
-		n, err := t.process.master.Read(buf)
+		n, err := t.process.screen.Read(buf)
 		if n > 0 {
 			t.holdSize()
 			t.appendOutput(buf[:n])
@@ -193,10 +200,10 @@ func (t *Terminal) Input(data []byte) (taken int, err error) {
 	if t.over() {
 		return 0, ErrEnded
 	}
-	if err := t.process.master.SetWriteDeadline(time.Now().Add(inputWait)); err != nil {
+	if err := t.process.screen.SetWriteDeadline(time.Now().Add(inputWait)); err != nil {
 		return 0, err
 	}
-	if taken, err = t.process.master.Write(data); err != nil {
+	if taken, err = t.process.screen.Write(data); err != nil {
 		if t.over() {
 			err = ErrEnded
 		}
@@ -223,7 +230,7 @@ func (t *Terminal) Resize(size ptyio.Size) error {
 	}
 	t.sizes.Lock()
 	defer t.sizes.Unlock()
-	if err := ptyio.Resize(t.process.master, size); err != nil {
+	if err := t.process.screen.resize(size); err != nil {
 		return err
 	}
 	t.resized, t.holdUntil = size, time.Now().Add(ptyio.ResizeHold)
@@ -233,7 +240,7 @@ func (t *Terminal) Resize(size ptyio.Size) error {
 func (t *Terminal) holdSize() {
 	t.sizes.Lock()
 	defer t.sizes.Unlock()
-	ptyio.Settle(t.process.master, t.resized, t.holdUntil, time.Now())
+	t.process.screen.settle(t.resized, t.holdUntil, time.Now())
 }
 
 func (t *Terminal) Read(ctx context.Context, after int64) (start int64, data []byte, err error) {

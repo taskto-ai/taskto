@@ -22,7 +22,7 @@ type Command struct {
 	ChromePipes [2]*os.File
 }
 
-func restricted(token windows.Token) (windows.Token, error) {
+func Restricted(token windows.Token) (windows.Token, error) {
 	admin, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
 	if err != nil {
 		return 0, err
@@ -67,7 +67,7 @@ func (c Command) start(token windows.Token) (*Tree, error) {
 		return nil, err
 	}
 	if !browser {
-		token, err = restricted(token)
+		token, err = Restricted(token)
 		if err != nil {
 			return nil, err
 		}

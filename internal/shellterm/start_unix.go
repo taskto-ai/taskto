@@ -37,8 +37,23 @@ func (c Config) environment() []string {
 	}
 }
 
+type tty struct{ *os.File }
+
+func (t tty) resize(size ptyio.Size) error { return ptyio.Resize(t.File, size) }
+
+func (t tty) settle(want ptyio.Size, until, now time.Time) { ptyio.Settle(t.File, want, until, now) }
+
+func ordinaryUser() error { return refuseRoot(os.Getuid(), os.Geteuid()) }
+
+func (c Config) checkSystem() error {
+	if !cleanValue(c.Path) || !cleanValue(c.Lang) || !cleanPath(c.TempDir) {
+		return errors.New("shellterm: the shell's path, language and temporary folder must be set")
+	}
+	return nil
+}
+
 func (e *Engine) start(ctx context.Context, id string, dir *os.File, size ptyio.Size) (*process, error) {
-	if err := refuseRoot(e.ids()); err != nil {
+	if err := e.guard(); err != nil {
 		return nil, err
 	}
 	if e.cfg.Scope != "" {
@@ -92,7 +107,7 @@ func (e *Engine) launch(ctx context.Context, id string, dir *os.File, size ptyio
 		_ = master.Close()
 		return nil, err
 	}
-	return &process{master: master, exited: l.exited, end: l.end}, nil
+	return &process{screen: tty{master}, exited: l.exited, end: l.end}, nil
 }
 
 func (e *Engine) launchOn(ctx context.Context, master *os.File, id string, dir *os.File, size ptyio.Size, scoped bool) (*launched, error) {

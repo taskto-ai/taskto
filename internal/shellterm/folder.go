@@ -22,7 +22,7 @@ func OpenHome(a Account) (*Folder, error) {
 		if err != nil {
 			return err
 		}
-		if !ownedBySelf(info) {
+		if !ownedBySelf(root, info) {
 			return ErrFolderGone
 		}
 		return nil

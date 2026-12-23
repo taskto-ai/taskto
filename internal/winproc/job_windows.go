@@ -140,7 +140,7 @@ func (t *Tree) Stop(grace time.Duration) error {
 	}
 	err := windows.TerminateJobObject(t.job, 1)
 	if err == nil {
-		err = waitEmpty(t.job, time.Now().Add(5*time.Second))
+		err = WaitEmpty(t.job, time.Now().Add(5*time.Second))
 	}
 	return errors.Join(err, t.closeJob())
 }
@@ -158,7 +158,7 @@ func activeProcesses(job windows.Handle) (uint32, error) {
 	return accounting.ActiveProcesses, nil
 }
 
-func waitEmpty(job windows.Handle, deadline time.Time) error {
+func WaitEmpty(job windows.Handle, deadline time.Time) error {
 	for {
 		active, err := activeProcesses(job)
 		if err != nil {
