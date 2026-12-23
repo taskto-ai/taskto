@@ -12,57 +12,15 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"taskto.ai/taskto/internal/ptyio"
 )
 
-func terminalFD(f *os.File, op func(int) error) error {
-	raw, err := f.SyscallConn()
-	if err != nil {
-		return err
-	}
-	var result error
-	if err := raw.Control(func(fd uintptr) { result = op(int(fd)) }); err != nil {
-		return err
-	}
-	return result
-}
-
-func resizeTerminal(master *os.File, size TerminalSize) error {
-	return terminalFD(master, func(fd int) error {
-		return unix.IoctlSetWinsize(fd, unix.TIOCSWINSZ, &unix.Winsize{Col: size.Cols, Row: size.Rows})
-	})
-}
-
-func sizeOfTerminal(master *os.File) (TerminalSize, error) {
-	var size TerminalSize
-	err := terminalFD(master, func(fd int) error {
-		ws, err := unix.IoctlGetWinsize(fd, unix.TIOCGWINSZ)
-		if err != nil {
-			return err
-		}
-		size = TerminalSize{Cols: ws.Col, Rows: ws.Row}
-		return nil
-	})
-	return size, err
-}
+func sizeOfTerminal(master *os.File) (TerminalSize, error) { return ptyio.SizeOf(master) }
 
 func terminalPeer(master *os.File, uid int) (*os.File, error) {
-	var peer *os.File
-	err := terminalFD(master, func(fd int) error {
-		if err := unix.IoctlSetPointerInt(fd, unix.TIOCSPTLCK, 0); err != nil {
-			return err
-		}
-		slave, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(fd), unix.TIOCGPTPEER, unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC)
-		if errno != 0 {
-			return errno
-		}
-		peer = os.NewFile(slave, "terminal")
-		return nil
-	})
+	peer, err := ptyio.OpenPeer(master)
 	if err != nil {
-		return nil, err
-	}
-	if err := peer.Chmod(0o600); err != nil {
-		peer.Close()
 		return nil, err
 	}
 	if err := peer.Chown(uid, uid); err != nil {
@@ -100,7 +58,7 @@ func (w *Worker) startTerminal(ctx context.Context, acct account, size TerminalS
 	if err := setHomeCredential(cmd, acct.home, uid); err != nil {
 		return p, err
 	}
-	master, err := os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY|unix.O_NONBLOCK, 0)
+	master, err := ptyio.OpenMaster()
 	if err != nil {
 		return p, err
 	}
