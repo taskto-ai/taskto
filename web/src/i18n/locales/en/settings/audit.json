@@ -386,6 +386,7 @@
         "shared": "Read conversations shared with me",
         "routines": "Manage routines",
         "questions": "Answer questions in conversations it opened",
+        "turn_files": "Read documents in conversations it opened",
         "accepted": "Accepted",
         "request_id": "Request ID",
         "routine_id": "Routine ID",

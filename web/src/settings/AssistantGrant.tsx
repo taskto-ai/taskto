@@ -16,9 +16,15 @@ export const restricted: Grant = {
   change: false,
   skills: false,
   questions: false,
+  turn_files: false,
 }
 
-const switches = ['change', 'questions', 'shared', 'files', 'skills', 'routines'] as const
+const switches = ['change', 'questions', 'shared', 'files', 'turn_files', 'skills', 'routines'] as const
+
+function withSwitch(value: Grant, key: (typeof switches)[number], on: boolean): Grant {
+  const next = { ...value, [key]: on }
+  return next.files || !next.turn_files ? next : { ...next, turn_files: false }
+}
 
 export function AssistantGrant({
   value,
@@ -59,8 +65,8 @@ export function AssistantGrant({
           key={key}
           label={t(`settings.tokens.${key}`)}
           checked={value[key] ?? false}
-          disabled={disabled}
-          onChange={(e) => onChange({ ...value, [key]: e.target.checked })}
+          disabled={disabled || (key === 'turn_files' && !value.files)}
+          onChange={(e) => onChange(withSwitch(value, key, e.target.checked))}
         />
       ))}
       <p className="settings-muted">{t('settings.tokens.scopeHint')}</p>

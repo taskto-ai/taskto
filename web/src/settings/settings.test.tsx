@@ -1713,6 +1713,17 @@ test('a member consents to a restricted assistant with no automatic mode', async
   }) as HTMLInputElement
   expect(questions.checked).toBe(false)
   fireEvent.click(questions)
+  const files = dialog.getByRole('switch', { name: 'Search and read documents in my spaces' }) as HTMLInputElement
+  const turnFiles = dialog.getByRole('switch', {
+    name: 'Let conversations this assistant opened read my documents',
+  }) as HTMLInputElement
+  expect(turnFiles.disabled).toBe(true)
+  fireEvent.click(files)
+  expect(turnFiles.disabled).toBe(false)
+  fireEvent.click(turnFiles)
+  expect(turnFiles.checked).toBe(true)
+  fireEvent.click(files)
+  expect(turnFiles.checked).toBe(false)
   fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
   await waitFor(() =>
     expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([
@@ -1728,8 +1739,29 @@ test('a member consents to a restricted assistant with no automatic mode', async
           routines: false,
           skills: true,
           questions: true,
+          turn_files: false,
         },
       }),
+    ]),
+  )
+})
+
+test('an assistant whose conversations may read documents is saved with both switches', async () => {
+  const calls = fakeFetch({
+    'GET /api/workspaces/1/tokens': { body: { tokens: [] } },
+    'POST /api/workspaces/1/tokens': { status: 201, body: { ...token({}), token: 'ttp_fake-test-token' } },
+  })
+  render(<SettingsPage me={me} workspace={member} tab="tokens" />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect assistant' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Connect assistant' }))
+  fireEvent.change(dialog.getByLabelText('Token name'), { target: { value: 'Reader' } })
+  fireEvent.change(dialog.getByLabelText('Open new conversations'), { target: { value: 'ask' } })
+  fireEvent.click(dialog.getByRole('switch', { name: 'Search and read documents in my spaces' }))
+  fireEvent.click(dialog.getByRole('switch', { name: 'Let conversations this assistant opened read my documents' }))
+  fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
+  await waitFor(() =>
+    expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([
+      expect.objectContaining({ assistant: expect.objectContaining({ files: true, turn_files: true }) }),
     ]),
   )
 })
@@ -1798,6 +1830,7 @@ test('OAuth shows the server-checked destination and clears permissions when cha
           change: false,
           skills: false,
           questions: false,
+          turn_files: false,
         },
       },
     ]),
