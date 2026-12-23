@@ -181,6 +181,18 @@ func TestAShellOrASignInThatNeverRanChecksNoAccount(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	r.endedAs("not_started")
+	r.computer.set(func() {
+		r.computer.before = func(q *http.Request) (int, string) {
+			if q.Method == "POST" && q.URL.Path == "/terminals" {
+				return 200, `{}`
+			}
+			return 0, ""
+		}
+	})
+	if w := r.as(laptopLogin, "POST", r.path(""), signInBody("")); w.Code < 400 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	r.endedAs("unconfirmed")
 	if err := r.s.Close(); err != nil {
 		t.Fatal(err)
 	}

@@ -74,6 +74,8 @@ func TestASignInTakesAnAgentAndANumberAndNothingElse(t *testing.T) {
 		"no such number":    with(`:3`, `:0`),
 		"a tenth account":   with(`:3`, `:10`),
 		"a wrapped number":  with(`:3`, `:4294967299`),
+		"a shell's agent":   strings.Replace(with(`"sign_in"`, `"shell"`), `"slot":3,`, ``, 1),
+		"a shell's number":  strings.Replace(with(`"sign_in"`, `"shell"`), `"cli":"codex",`, ``, 1),
 	} {
 		r.wants(name, r.do("POST", "/terminals", body), http.StatusBadRequest, "invalid")
 	}

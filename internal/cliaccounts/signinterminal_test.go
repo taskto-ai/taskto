@@ -33,6 +33,8 @@ func TestOnlyAnAccountThatSignsInOnThisComputerGetsASignInTerminal(t *testing.T)
 			refusedAs(t, err, apierr.CodeBadRequest)
 		}
 	}
+	_, _, err := e.svc.SignInOn(t.Context(), e.owner.id, 0, "claude")
+	refusedAs(t, err, apierr.CodeBadRequest)
 	for handle, want := range map[string]struct {
 		cli    cliworker.CLI
 		number int
@@ -42,7 +44,7 @@ func TestOnlyAnAccountThatSignsInOnThisComputerGetsASignInTerminal(t *testing.T)
 		}
 	}
 	e.addAccount(e.owner.id, cliworker.Claude, 1, "reconnect")
-	_, _, err := e.svc.SignInOn(t.Context(), e.owner.id, node, "claude")
+	_, _, err = e.svc.SignInOn(t.Context(), e.owner.id, node, "claude")
 	refusedAs(t, err, apierr.CodeCLIAccountElsewhere)
 	expect(t, e.owner.patch("claude", map[string]any{"node_id": node}), http.StatusOK)
 	if _, _, err := e.svc.SignInOn(t.Context(), e.owner.id, node, "claude"); err != nil {
