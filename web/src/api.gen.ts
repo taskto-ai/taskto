@@ -1417,6 +1417,14 @@ export type ComputerNode = {
   doctor: ComputerDoctor | null
 }
 
+export type ComputerTerminals = {
+  enabled: boolean
+  on: boolean
+  computer: string
+  password_needed: boolean
+  terminals: NodesComputerTerminal[]
+}
+
 export type ContinueModels = {
   providers: ProvidersChoice[] | null
 }
@@ -1680,6 +1688,14 @@ export type DeskTarget = {
   folder?: string
   app?: number
   conversation?: number
+}
+
+export type DeskTerminalEvent = {
+  type: string
+  id?: string
+  start?: number
+  data?: string
+  reason?: string
 }
 
 export type DictationAPIReply = {
@@ -2359,6 +2375,14 @@ export type NodeWaitOffer = {
   name: string
 }
 
+export type NodesComputerTerminal = {
+  id: string
+  kind: string
+  folder: string
+  opened_at: string
+  attachable: boolean
+}
+
 export type NodesDoctorLine = {
   check: string
   state: string
@@ -2476,6 +2500,10 @@ export type OfflineApp = {
   captured_at: string
   operations: Record<string, number>
   modifiable: number[]
+}
+
+export type OpenedTerminal = {
+  id: string
 }
 
 export type OrganizationAdmin = {

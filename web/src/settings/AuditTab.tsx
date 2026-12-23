@@ -329,6 +329,8 @@ export const AUDIT_DETAILS = [
   'removed',
   'routed',
   'writable',
+  'on',
+  'minutes',
   'role',
   'origin_gallery',
   'scope',

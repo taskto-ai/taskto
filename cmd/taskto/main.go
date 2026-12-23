@@ -404,6 +404,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if cfg.PairedComputers {
 		pairedComputers = nodes.New(sqlDB, key)
 		pairedComputers.SetServerVersion(version)
+		if cfg.ComputerTerminals {
+			pairedComputers.EnableTerminals(cfg.InsecureCookies)
+		}
 		browserComputers = pairedComputers
 		browserRoutes = pairedComputers
 	}

@@ -433,6 +433,9 @@ ever recorded ([audit.md](audit.md)), and a refused request records none:
 | `node_workspaces_changed` | the workspaces a node may serve change (`allowed`: yes or no) | each workspace that changed, so its admins see it |
 | `node_folder_shared` | the person shares a folder of a computer with the agent, asking for the password again (`writable`: yes or no; no label, id or path) | none |
 | `node_folder_unshared` | the person stops sharing a folder | none |
+| `node_terminal_changed` | the person turns the terminal of a computer on, asking for the password again, or off (`on`: yes or no) | none |
+| `node_terminal_opened` | a terminal is opened, recorded before the computer is asked (`kind`: `shell` or `sign_in`, and `cli` for a sign-in) | none |
+| `node_terminal_ended` | it ended, or didn't start (a closed `reason` and whole `minutes`; never what was typed or shown, a folder or the shell's name) | none |
 | `node_options_changed` | an option of the node changes (`home_connection`) | none |
 | `browser_route_changed` | the person sends their server-side browser's traffic through a computer's home connection or back to the server's address (`routed`: yes or no; the target is the computer chosen, or the one left) | none |
 | `browser_location_changed` | the person moves their agent browser to a computer or back to the server (`on_computer`: yes or no; the target is the computer chosen, or the one left) | none |
@@ -607,7 +610,7 @@ turn, as the owner, checked by `access.Checker` on every call.
 
 | May | May not |
 |---|---|
-| Run `claude`, `codex` and `grok`, as found on its own `PATH` or configured on the node, for the person's own conversations in the workspaces they chose | Run any program the server names for a turn: a turn carries no command, no path and no argument from the server. The one exception is a [background job](paired-computers-user-mode.md#background-jobs-on-the-server), whose command the server sends after the owner allowed it; the computer does not check that itself |
+| Run `claude`, `codex` and `grok`, as found on its own `PATH` or configured on the node, for the person's own conversations in the workspaces they chose | Run any program the server names for a turn: a turn carries no command, no path and no argument from the server. The one exception is a [background job](paired-computers-user-mode.md#background-jobs-on-the-server), whose command the server sends after the owner allowed it; the computer does not check that itself. A second one, only where the person turned it on at the computer, is [a terminal](#a-terminal-on-the-computer): the server names no program or path, but it carries keystrokes to a shell |
 | Keep the CLIs' config and sessions in a directory of its own and a working directory per conversation under the folder the person chose | Read the person's everyday CLI config (`~/.claude` and the like). The worker rewrites hooks and settings before every run, which would clobber it |
 | Run a Chrome with a dedicated profile as the agent's browser | Use the person's everyday Chrome profile (an open question) |
 | Relay the CLI's tool calls to the gate, which sends them to `POST /node/mcp` with the credential; the relay holds the turn's token | Call any `/api` route, `/mcp`, or a tool without a live turn's token; read, copy or hold the credential (it is the gate's, under another account); run a tool that changes something without the owner's Allow |
@@ -1459,6 +1462,40 @@ the built-in agent, the access tokens' `/mcp` and the container CLI turns neithe
 on `/node/mcp` a call without an allowed question is `409 node_tool_approval_required` and runs nothing, and an Allow is for that one call
 (`TestAWriteToAComputersFolderWaitsForTheOwnersAllowAtTheNodeRoute`, `TestADeniedWriteToAComputersFolderRunsNothing`).
 
+### A terminal on the computer
+
+The person can open a shell on their own computer from a browser ([terminal.md](terminal.md) is the
+design). It is theirs, never the agent's: no tool, MCP endpoint or socket of the agent's reaches it.
+
+**Three switches, all off by default, and each refuses alone:** the operator's `-computer-terminals`,
+read at start; `taskto node terminal on`, typed at the computer, which the server can read and never
+set, and which the computer checks itself; and **Terminal** for the computer in Settings, with the
+password again (`node_terminals`, which goes with the computer and with its last workspace).
+
+**The server's side** is `internal/nodes/terminals.go` (the switch, the routes and the audit events),
+`terminal_client.go` (the strict client of the computer's `/terminals` routes) and `terminal_shell.go`
+(one open shell), over `internal/deskterm`, which holds what any desk terminal shares: who owns it,
+the caps, the pages and the ending.
+
+- A terminal belongs to a person, a login and a computer. Only that login attaches. The person's
+  other logins see that it is open and can end it. For anyone else it doesn't exist.
+- The password is asked at the first terminal of each login on each computer. What was proved is in memory only.
+- The login and the switch are checked while the shell runs, page open or not, and before what
+  a page types is passed on. A switch turned off and on again is another switch: a shell from before it ends.
+- At most 4 terminals per computer and 8 per person.
+- The computer's answers are untrusted: capped, decoded strictly, with closed words for refusals and
+  reasons. Its output is bytes for the page and nothing else. None of it reaches a log, an error, the
+  audit log or the database.
+- Input is numbered, so a repeat after a lost answer types nothing twice. After 2 minutes with no
+  answer from the computer the terminal is `lost`; by then the computer's own lease has ended the
+  shell.
+- Before each opening the server lists the computer's shells and closes those it doesn't know, such as
+  one left by a server that crashed.
+- It never moves: an offline computer is `node_offline`, never a shell somewhere else.
+
+**Residual.** What is typed and shown passes through the server's memory, passwords included. A server
+that crashes records the opening of a terminal and not its end.
+
 ### Replies from a node are untrusted
 
 The server parses a node's events and replies as it would a stranger's:
@@ -1887,7 +1924,7 @@ computer at most), set in the browser panel with the password again and audited 
 | **A stolen credential** (root on the computer, a backup of the gate's root-only state directory) | Connect as the node when the real one is offline and receive the prompts of turns sent to it | Pair another node; call any `/api` route; call `/node/mcp` without a live node-bound token; connect while the real node is healthy | It is in no file, environment or memory that the person's account or an agent can read; one tunnel per node, with the old one pinged first; last connection shown in Settings; removal ends it; a keyed hash on the server |
 | **A malicious page** (the agent's browser) | Carry a prompt injection to the agent, whose actions then ask; try to reach loopback, the LAN and the intranet; attack Chrome | Reach the person's everyday profile; reach a private address through the filter; (without a sandbox escape) reach their account | Chrome's sandbox **on**; a dedicated profile; the loopback filter with address checks on the real peer; a current Chrome |
 | **A malicious prompt** (in a document, a message, a page, a tool result) | Make the CLI propose actions; do whatever the person's account can, after the person allows a command | Act before the first allowed command; act unprompted if `allow_all` is refused; reach another person's data; reach the credential; write through a taskto tool without the server's question | Prompts; the read-only policy confined to the working folder; `allow_all` refused locally; no root, no `sudo`; token limits; the gate. **No OS boundary to the person's files**: an allowed command is the person |
-| **A compromised server, its operator, or a stolen web session** | Start turns on the node with its own prompt; answer "allow" to questions; read what the person's conversations hold; for a compromised server or its operator, start a background job with a command of its own | With a stolen web session alone, start a job except through an agent's `start_job` call; turn on `allow_all` without the person's flag; reach the node after it is removed or after the tunnel is dropped | A closed list of CLIs and no command line in a turn; the node's local switches; the grace-period stop; the person's choice to pair at all. **Residual:** within those bounds this is remote command execution on the person's computer. The consent text says so; local confirmation of questions is an open question |
+| **A compromised server, its operator, or a stolen web session** | Start turns on the node with its own prompt; answer "allow" to questions; read what the person's conversations hold; for a compromised server or its operator, start a background job with a command of its own; where the terminal is on at the computer and in Settings, type into a shell there (a stolen web session needs the password too, unless that login already gave it) | With a stolen web session alone, start a job except through an agent's `start_job` call, or open a terminal on a computer where it isn't on in both places; turn the computer's own terminal switch on; turn on `allow_all` without the person's flag; reach the node after it is removed or after the tunnel is dropped | A closed list of CLIs and no command line in a turn; the node's local switches; the grace-period stop; the person's choice to pair at all. **Residual:** within those bounds this is remote command execution on the person's computer. The consent text says so; local confirmation of questions is an open question |
 | **Another member** of the same server | Nothing of this person's nodes | See, list, confirm, remove, rename or configure it; run a turn on it; reuse its id | `/api/me/…` scoping; ownership re-checked in `pick` and at every call; ids never given twice; cross-user tests |
 | **Another user or process on the same computer** | Reach the relay's loopback port; see processes | Use the relay without a live turn's token; reach the gate (it has no socket); read the state directory, the approval socket or the gate's state | 0700/0600 modes; the token is the relay's only credential; the gate's one peer is the node the supervisor started |
 | **A process of the person's own uid** (a model's command, an injected prompt's, malware as the person) | Everything the person's account can: read their files, signal and kill the node, start any program, reach the relay with a local token | Take the node's place or attach to the gate; ptrace, inject into or read the memory or descriptors of the running node; read the credential; pair the gate to another server; keep a node it started | **The takeover sequence:** start from an allowed command (the person's uid, like the node); stop the legitimate node; connect to the gate in its place and have the gate open the credential's tunnel. It fails at the first step that needs the gate: it has no socket, its one peer is the socketpair end the supervisor gave the node it started, and the supervisor, which only the root-owned service starts, replaces a killed node with a new one of its own making. Attaching to the *running* node fails too: `PR_SET_DUMPABLE=0` and a hardened runtime without `get-task-allow`. The worst it does is kill the node, which restarts |

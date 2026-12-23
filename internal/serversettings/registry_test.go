@@ -58,7 +58,7 @@ func TestTheBootstrapSettingsAreTheCardsList(t *testing.T) {
 	for _, d := range Registry() {
 		bootstrap[d.Name] = d.Bootstrap
 	}
-	for _, name := range strings.Fields(`addr data_dir insecure_cookies audit_log_stdout agent agent_node agent_entry agent_providers cli_workers terminals cli_worker_socket
+	for _, name := range strings.Fields(`addr data_dir insecure_cookies audit_log_stdout agent agent_node agent_entry agent_providers cli_workers terminals computer_terminals cli_worker_socket
 		cli_proxy_listen cli_proxy_url browser browser_chromium unsafe_privileged_agents update_status_dir update_request_dir capacity_report_dir restore_drill_dir
 		dictation_cache speech_cache addons_dir config`) {
 		if !bootstrap[name] {

@@ -47,6 +47,7 @@ const BEFORE_THE_INDEX_WAS_GENERATED: Readonly<Record<string, string>> = {
   cli_proxy_url: 'agents',
   browser: 'agents',
   paired_computers: 'agents',
+  computer_terminals: 'agents',
   browser_chromium: 'agents',
   kb_max_file_size: 'retention',
   kb_large_file_size: 'retention',

@@ -63,6 +63,9 @@ func (s *Service) admit() bool {
 }
 
 func (s *Service) Close() error {
+	if s.desk != nil {
+		s.desk.hub.Close()
+	}
 	s.mu.Lock()
 	s.closed = true
 	s.mu.Unlock()

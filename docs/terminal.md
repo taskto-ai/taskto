@@ -1,7 +1,8 @@
 # A terminal on a paired computer and in local mode
 
-> **Status: decided, not built.** The owner's choices are at the end
-> ([Decided by the owner](#decided-by-the-owner)). What exists today is the
+> **Status: decided, being built** in the order of the [build steps](#build-steps). The server's side
+> for a paired computer (step 4) is built. The owner's choices are at the end
+> ([Decided by the owner](#decided-by-the-owner)). What existed before is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
 
@@ -201,8 +202,8 @@ the page. The password at the first terminal of a login is what stands in that w
 **Browser to server.** `POST /api/me/nodes/{node}/terminals` opens (CSRF guard, the audit event, and
 the password when this login hasn't given it for this computer), and
 a same-origin WebSocket, `GET …/terminals/{id}/live`, only attaches. The frames are today's:
-`ready`, `output` with an absolute byte offset, `ended`, `gone`, `limit`, `unavailable`; `input`,
-`resize`, `close`. The web side reuses `web/src/desk/TerminalScreen.tsx`.
+`ready`, `output` with an absolute byte offset, `ended` with a closed reason, `gone`; `attach`, `input`,
+`resize`, `close`. A limit or an unavailable computer is a coded refusal of the `POST`, since attaching opens nothing. The web side reuses `web/src/desk/TerminalScreen.tsx`.
 
 **Server to computer.** New routes on the node's closed worker API, behind the paired user and
 identity like the others:
@@ -213,6 +214,8 @@ identity like the others:
 | `GET /terminals/{id}/output?after=` | up to 32 KiB from an absolute offset; waits up to 25 seconds |
 | `POST /terminals/{id}/input` | up to 32 KiB with a sequence number, so a repeat after a lost reply types nothing twice |
 | `POST /terminals/{id}/resize`, `POST /terminals/{id}/close` | |
+| `GET /terminals` | whether terminals are on at the computer, and the ids of the open ones, so the server can close one it doesn't know |
+| `POST /terminals/{id}/renew` | keeps the lease while no page reads |
 
 They are short requests, like a turn's events, not one long stream. So the server can check access
 before each one, as `checkedTransport` does for the browser. The server is still the only side that
@@ -357,7 +360,7 @@ build on step 2.
    *Tests:* the node's refusals, the lease, the stop and no-grant frames, a repeated input, a `yes`
    running beside a turn. A program from before this step refuses a `node.json` with the new
    section; the step says how a rollback is handled.
-4. **The server's side.** `-computer-terminals`, the migration, the switch with the password, open,
+4. **The server's side** (built). `-computer-terminals`, the migration, the switch with the password, open,
    attach and end, the audit events.
    *Accepted when* the cross-user, switch and ending tests above pass against a fake computer.
 5. **The web app.** The switch and its consent in Settings → Computers, the computer and folder

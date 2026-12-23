@@ -171,6 +171,15 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_doctor_unavailable` | 502 | The computer connected but gave no report the server accepts: an older program, or a reply outside the closed lists. |
 | `node_folder_not_found` | 404 | The folder isn't one the caller's own confirmed computer offers or shares, or doesn't exist: the same answer for each. |
 | `node_folder_changed` | 409 | The computer offers the folder in another mode than the one the person confirmed. |
+| `node_terminal_server_off` | 403 | The server runs without `-computer-terminals`. |
+| `node_terminal_off` | 409 | The person hasn't turned the terminal on for this computer in Settings, or turned it off meanwhile. |
+| `node_terminal_computer_off` | 409 | Terminals aren't turned on at the computer itself (`taskto node terminal on`). |
+| `node_terminal_unsupported` | 409 | The computer's program has no terminals, or not of this kind. |
+| `node_terminal_folder_gone` | 409 | The folder isn't on the computer's list any more, or can't be opened. |
+| `node_terminal_limit` | 409 | Four terminals are open on the computer, or eight of the person's in all. |
+| `node_terminal_busy` | 409 | The computer is about to update or stop, or the server is stopping. |
+| `node_terminal_failed` | 502 | The shell didn't start, or the computer's answer wasn't one the server accepts. |
+| `node_terminal_not_found` | 404 | No open terminal with that id on this computer of the caller's: the same answer for an ended and an unknown one. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |
 | `two_factor_clear_elsewhere` | 403 | The member also belongs to a workspace the caller doesn't administer. |
 | `two_factor_enrolment_required` | 403 | The workspace [requires two-factor login](#put-apiworkspacesworkspacetwo-factor-requirement) and the caller, or the access token's owner, signed in with a password and has none on. The enrolment routes and sign-out still work. |
@@ -10621,6 +10630,68 @@ returns once a write that was already being published has finished. A folder sha
 a new share, which a transfer begun under the old one never continues under. Audited as `node_folder_unshared` in the same transaction. `204`; a folder that isn't
 shared is `404 node_folder_not_found`. Removing the computer, or its workspace grant, drops its
 shared folders too.
+
+### `GET /api/me/nodes/{node}/terminals`
+
+The state of [terminals on this computer](paired-computers.md#a-terminal-on-the-computer), and the
+open ones. This route and the four below take a browser session only, are `no-store`, and answer
+`404 not_found` for a computer that isn't the caller's own.
+
+```json
+{ "enabled": true, "on": true, "computer": "on", "password_needed": false, "terminals": [
+  { "id": "…", "kind": "shell", "folder": "home", "opened_at": "2026-12-22T10:00:00Z", "attachable": true } ] }
+```
+
+`enabled` is the operator's `-computer-terminals`, `on` is the person's switch in Settings, and
+`computer` is what the computer itself says now: `on`, `off`, `offline`, `unsupported` (a program
+with no terminals) or `unknown` (no answer the server accepts, or the operator's switch is off, when
+it isn't asked). `password_needed` says that the next `POST` must carry the password. `folder` is
+`home` or the id of a folder of [the computer's list](#get-apimenodesnodefolders). `attachable` is
+false for a terminal that another login of the same person opened: it can be ended, not attached to.
+
+### `PUT /api/me/nodes/{node}/terminal`
+
+`{"on": true, "password": "…", "code": "…"}` turns the terminal on for this computer, asking again as
+[above](#paired-computers). `{"on": false}` needs no password: the switch is off first, then every
+open terminal of the computer is asked to end before the answer, waiting at most 15 seconds. Each change is audited as
+`node_terminal_changed` (`on`) in its transaction; setting what is already set records nothing.
+Turning it on is `403 node_terminal_server_off` while the operator's switch is off; turning it off
+always works. `204`.
+
+### `POST /api/me/nodes/{node}/terminals`
+
+`{"kind": "shell", "folder": "home", "cols": 120, "rows": 40, "password": "…", "code": "…"}` opens one.
+`folder` is `home` or a folder id, never a path; `cols` and `rows` are 1 to 1000; anything else is
+`400 bad_request`. The password, and the code with two-factor login, are needed for the first
+terminal of this login on this computer, and refused as [above](#paired-computers) when missing or
+wrong. That a login gave it is kept in memory only, so a restarted server asks once more.
+`201 {"id": "…"}`. The refusals are the `node_terminal_*` codes and `409 node_offline`. The event
+`node_terminal_opened` is committed before the request leaves for the computer, so a refusal by the
+computer after that also records a `node_terminal_ended`.
+
+### `DELETE /api/me/nodes/{node}/terminals/{terminal}`
+
+Ends a terminal of the caller's on this computer, from any of their logins, with everything it
+started. `204`, or `404 node_terminal_not_found`.
+
+### `GET /api/me/nodes/{node}/terminals/{terminal}/live`
+
+A WebSocket that attaches to an open terminal. It opens none. The `Origin` must be the server's own,
+else `403 cross_origin`. Every message is a JSON object. The page's first one, within 15 seconds, is
+`{"op": "attach", "after": 0, "cols": 120, "rows": 40}`, where `after` is the last byte it has; then
+`{"op": "input", "data": "…"}` (at most 32 KiB), `{"op": "resize", "cols": 1, "rows": 1}` and
+`{"op": "close"}`. The server sends:
+
+| `type` | |
+|---|---|
+| `ready` | attached, with the `id` |
+| `output` | `data` in base64, and `start`, its absolute byte offset. A `start` past the last byte the page has means output was dropped |
+| `ended` | with a closed `reason`, the last message |
+| `gone` | no such terminal for this login, another login's included |
+
+Closing the page detaches and the shell goes on. Attaching again detaches the page before. `reason` is one of `exited`, `closed`,
+`idle`, `expired`, `lost`, `off`, `lease`, `no_grant`, `removed`, `signed_out`, `turned_off`,
+`access_lost`, `another_account`, `server_stopped`, `not_started`, `unconfirmed` and `failed`.
 
 ### `PATCH /api/me/nodes/{node}`
 

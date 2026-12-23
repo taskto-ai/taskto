@@ -860,6 +860,17 @@ What to know as the operator:
   on and says so when it is off.
 - Turning it off again stops serving the routes; the paired computers stay in the database, and
   turning it on again picks them up.
+- **Terminals on computers** are a switch of their own, off by default and changed only at start:
+
+  ```sh
+  # .env
+  TASKTO_COMPUTER_TERMINALS=true   # needs TASKTO_PAIRED_COMPUTERS=true; -computer-terminals
+  ```
+
+  It lets a member open a shell on their own computer from the desk, once they turned that on at the
+  computer (`taskto node terminal on`) and, with their password, in Settings. You can't open one on
+  someone else's computer, but what they type and see passes through this server's memory. It is
+  never logged, stored or audited ([paired-computers.md](paired-computers.md#a-terminal-on-the-computer)).
 - Stopping the server ends every computer's tunnel; a stop that cannot end them within the
   shutdown wait is reported as the other background work is, and keeps the data directory locked.
 

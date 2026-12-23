@@ -59,6 +59,7 @@ const SWITCHES: readonly string[] = [
   'terminals',
   'browser',
   'paired_computers',
+  'computer_terminals',
 ]
 
 const NUMBERS: readonly string[] = ['smtp_port']

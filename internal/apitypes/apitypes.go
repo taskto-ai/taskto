@@ -23,6 +23,7 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/desk"
+	"taskto.ai/taskto/internal/deskterm"
 	"taskto.ai/taskto/internal/dictation"
 	"taskto.ai/taskto/internal/directory"
 	"taskto.ai/taskto/internal/doccomments"
@@ -285,6 +286,9 @@ func Roots() []Root {
 		root[nodes.NodePairing]("NodePairing"),
 		root[nodes.NodeList]("NodeList"),
 		root[nodes.NodeFolders]("NodeFolders"),
+		root[nodes.ComputerTerminals]("ComputerTerminals"),
+		root[nodes.OpenedTerminal]("OpenedTerminal"),
+		root[deskterm.Event]("DeskTerminalEvent"),
 		root[nodes.Node]("ComputerNode"),
 		root[nodes.NodeDoctor]("ComputerDoctor"),
 		root[nodes.NodeWait]("NodeWait"),

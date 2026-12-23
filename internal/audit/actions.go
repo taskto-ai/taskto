@@ -147,6 +147,9 @@ const (
 	NodeJobStopped        = "node_job_stopped"
 	NodeFolderShared      = "node_folder_shared"
 	NodeFolderUnshared    = "node_folder_unshared"
+	NodeTerminalChanged   = "node_terminal_changed"
+	NodeTerminalOpened    = "node_terminal_opened"
+	NodeTerminalEnded     = "node_terminal_ended"
 
 	BrowserLocationChanged = "browser_location_changed"
 	BrowserRouteChanged    = "browser_route_changed"

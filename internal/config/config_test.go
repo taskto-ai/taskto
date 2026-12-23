@@ -975,3 +975,16 @@ func TestTerminalWorkerOptIn(t *testing.T) {
 		t.Fatal("unsafe mode")
 	}
 }
+
+func TestComputerTerminalsAreOffByDefaultAndNeedPairedComputers(t *testing.T) {
+	cfg, err := Load(nil, env(nil), io.Discard)
+	if err != nil || cfg.ComputerTerminals {
+		t.Fatalf("default: %v %v", cfg.ComputerTerminals, err)
+	}
+	if cfg, err = Load([]string{"-paired-computers"}, env(map[string]string{"TASKTO_COMPUTER_TERMINALS": "true"}), io.Discard); err != nil || !cfg.ComputerTerminals {
+		t.Fatalf("both on: %v %v", cfg.ComputerTerminals, err)
+	}
+	if _, err = Load([]string{"-computer-terminals"}, env(nil), io.Discard); err == nil || !strings.Contains(err.Error(), "-paired-computers") {
+		t.Fatalf("without paired computers: %v", err)
+	}
+}

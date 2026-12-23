@@ -61,6 +61,7 @@ type Config struct {
 	CLIProxyURL            string
 	Browser                bool
 	PairedComputers        bool
+	ComputerTerminals      bool
 	BrowserChromium        string
 
 	KBMaxFileSize         int64
@@ -518,6 +519,12 @@ var settings = []setting{
 		usage: "let members pair their own computers to this server (serves /node/pair, /node/connect, /node/tunnel and Settings > Computers; off by default; the reverse proxy must pass WebSocket upgrades on /node/tunnel)",
 		get:   func(c Config) string { return strconv.FormatBool(c.PairedComputers) },
 		set:   setBool(func(c *Config) *bool { return &c.PairedComputers }),
+	},
+	{
+		flag: "computer-terminals", env: "TASKTO_COMPUTER_TERMINALS", key: "computer_terminals", isBool: true,
+		usage: "let people open a terminal on their own paired computer, where its owner turned that on at the computer and in Settings (off by default; requires -paired-computers)",
+		get:   func(c Config) string { return strconv.FormatBool(c.ComputerTerminals) },
+		set:   setBool(func(c *Config) *bool { return &c.ComputerTerminals }),
 	},
 	{
 		flag: "browser-chromium", env: "TASKTO_BROWSER_CHROMIUM", key: "browser_chromium",
@@ -1214,6 +1221,9 @@ func Validate(cfg *Config) error {
 	}
 	if cfg.Terminals && (cfg.CLIWorkers != "container" || cfg.UnsafePrivilegedAgents) {
 		return errors.New("config: -terminals needs -cli-workers container without the unsafe override")
+	}
+	if cfg.ComputerTerminals && !cfg.PairedComputers {
+		return errors.New("config: -computer-terminals needs -paired-computers")
 	}
 	if cfg.CLIWorkers == "container" && cfg.CLIWorkerSocket == "" {
 		return errors.New("config: -cli-workers container needs -cli-worker-socket")

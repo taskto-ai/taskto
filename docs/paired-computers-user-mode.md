@@ -898,7 +898,9 @@ where it is code:
 - a command of the server's own choosing. A turn carries no command line. The one route that takes a
   command is `POST /jobs`, for a [background job](#background-jobs-on-the-server): the server sends
   one only for a `start_job` call its owner allowed, or in a conversation set to allow everything.
-  The server enforces that. The computer runs what it is sent and does not check it;
+  The server enforces that. The computer runs what it is sent and does not check it. Where the person
+  turned it on at the computer, a [terminal's](paired-computers.md#a-terminal-on-the-computer) input is a second
+  such route: the server still names no program or path, but it carries what the person types;
 - a SOCKS proxy guarded by a password. The home connection stays `CONNECT` over the tunnel, off
   by default, refusing private addresses;
 - CDP on a loopback port. Chrome is driven only over its pipe;
