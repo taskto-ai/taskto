@@ -12,6 +12,8 @@ import (
 
 const (
 	needsAnswer        = "needs_answer"
+	unanswered         = "unanswered"
+	withdrawn          = "question=NULL,asked_at=NULL,unanswered=max(unanswered,question IS NOT NULL)"
 	maxAnswer          = 16 << 10
 	assistantAnswer    = "Answer from the connected assistant (never a user approval): "
 	answerQuestionTool = "answer_question"
@@ -32,10 +34,6 @@ type AssistantQuestion struct {
 	Text    string   `json:"text"`
 	Options []string `json:"options"`
 	AskedAt string   `json:"asked_at"`
-}
-
-type execer interface {
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
 type takenQuestion struct {
@@ -92,7 +90,7 @@ func (s *Service) AskAssistant(ctx context.Context, v AssistantTurn, q ChildQues
 	}
 	t := v.Client.Token
 	return s.underAssistant(ctx, v.Client, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET question=?,question_id=question_id+1,asked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+		res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET question=?,question_id=question_id+1,unanswered=0,asked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
  WHERE conversation_id=? AND token_id=? AND question IS NULL AND (state='started' OR state='starting' AND revision=?)`+assistantControls,
 			body, v.Principal.Conversation, t.ID, t.ScopeRevision)
 		return changedOne(res, err)
@@ -175,17 +173,24 @@ func (s *Service) AssistantAnswer(ctx context.Context, a auth.AssistantClient, i
 	return s.assistantTurn(ctx, a, rt, id, assistantInput{prompt: assistantAnswer + text, answers: question})
 }
 
-func (s *Service) takeQuestion(ctx context.Context, a auth.AssistantClient, id, question int64) (takenQuestion, error) {
+func (s *Service) takeQuestion(ctx context.Context, a auth.AssistantClient, id, answers int64) (takenQuestion, error) {
 	var taken takenQuestion
 	err := s.underAssistant(ctx, a, func(tx *sql.Tx) error {
 		var err error
 		if taken, err = waitingQuestion(ctx, tx, a, id); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET question=NULL,asked_at=NULL
+		question := answers
+		if answers == 0 {
+			question = taken.id
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET `+withdrawn+`
  WHERE conversation_id=? AND token_id=? AND question_id=? AND question IS NOT NULL AND state='started'`+assistantControls, id, a.Token.ID, question)
 		if err := changedOne(res, err); err != nil {
 			return err
+		}
+		if answers == 0 {
+			return nil
 		}
 		return recordManaged(ctx, tx, a.Token, answerQuestionTool, 1)
 	})
@@ -193,25 +198,30 @@ func (s *Service) takeQuestion(ctx context.Context, a auth.AssistantClient, id, 
 }
 
 func (s *Service) putQuestionBack(ctx context.Context, a auth.AssistantClient, id int64, q takenQuestion) {
-	_, _ = s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE assistant_starts SET question=?,asked_at=?
+	_, _ = s.db.ExecContext(context.WithoutCancel(ctx), `UPDATE assistant_starts SET question=?,asked_at=?,unanswered=0
  WHERE conversation_id=? AND token_id=? AND question_id=? AND question IS NULL AND concluded=0`, q.body, q.asked, id, a.Token.ID, q.id)
 }
 
-func dropQuestion(ctx context.Context, q execer, a auth.AssistantClient, id, question int64) error {
-	_, err := q.ExecContext(ctx, `UPDATE assistant_starts SET question=NULL,asked_at=NULL WHERE conversation_id=? AND token_id=? AND question_id=?`, id, a.Token.ID, question)
+func (s *Service) withdrawQuestion(ctx context.Context, a auth.AssistantClient, id int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE assistant_starts SET `+withdrawn+` WHERE conversation_id=? AND token_id=? AND question IS NOT NULL`, id, a.Token.ID)
 	return err
 }
 
-func (s *Service) orNeedsAnswer(ctx context.Context, a auth.AssistantClient, id int64, state string) (string, error) {
-	if g := a.Token.Assistant; state != "done" || g == nil || !g.Questions {
-		return state, nil
+func (s *Service) questionState(ctx context.Context, a auth.AssistantClient, id int64, settled string) (string, error) {
+	if settled != "done" {
+		return settled, nil
 	}
-	q, err := waitingQuestion(ctx, s.db, a, id)
-	if err != nil {
+	var waits, ended bool
+	err := s.db.QueryRowContext(ctx, `SELECT question IS NOT NULL,unanswered FROM assistant_starts WHERE conversation_id=? AND token_id=?`, id, a.Token.ID).Scan(&waits, &ended)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", ErrGone
+	case err != nil:
 		return "", err
-	}
-	if q.id != 0 {
+	case waits && a.Token.Assistant != nil && a.Token.Assistant.Questions:
 		return needsAnswer, nil
+	case waits || ended:
+		return unanswered, nil
 	}
-	return state, nil
+	return settled, nil
 }

@@ -148,7 +148,7 @@ func (s *Service) releaseUnsent(ctx context.Context, a auth.AssistantClient, id 
 	_ = tx.Commit()
 }
 
-func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, sub, superseded int64) error {
+func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, sub int64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -160,10 +160,7 @@ func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, s
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE assistant_starts SET state='started',submission=?,request=NULL WHERE conversation_id=? AND token_id=?`, sub, id, a.Token.ID); err != nil {
-		return err
-	}
-	if err := dropQuestion(ctx, tx, a, id, superseded); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE assistant_starts SET state='started',submission=?,request=NULL,unanswered=0 WHERE conversation_id=? AND token_id=?`, sub, id, a.Token.ID); err != nil {
 		return err
 	}
 	if ask {
@@ -236,7 +233,7 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	if err != nil {
 		return AssistantResult{}, err
 	}
-	if turn.answers != 0 {
+	if turn.answers != 0 || waiting.id != 0 {
 		if waiting, err = s.takeQuestion(ctx, a, id, turn.answers); err != nil {
 			held.Release(ctx)
 			return AssistantResult{}, err
@@ -246,7 +243,7 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	if err != nil {
 		if definitelyRefused(err) {
 			held.Release(ctx)
-			if turn.answers != 0 {
+			if waiting.id != 0 {
 				s.putQuestionBack(ctx, a, id, waiting)
 			}
 		} else {
@@ -257,7 +254,7 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	sent = true
 	s.markWhenSettled(rt, p, model.Provider, sub, held)
 	save := context.WithoutCancel(ctx)
-	if err = s.markStarted(save, a, id, sub, waiting.id); err != nil {
+	if err = s.markStarted(save, a, id, sub); err != nil {
 		return AssistantResult{}, err
 	}
 	return AssistantResult{State: "started", Conversation: id}, s.touch(save, id, p.AgentConversation, true)
@@ -298,12 +295,8 @@ func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, n
 	switch name {
 	case "stop_conversation":
 		out.State = "stopped"
-		var waiting takenQuestion
-		if waiting, err = waitingQuestion(ctx, s.db, a, id); err != nil {
-			return AssistantResult{}, err
-		}
 		if err = rt.Abort(ctx, p.AgentConversation); err == nil {
-			err = dropQuestion(ctx, s.db, a, id, waiting.id)
+			err = s.withdrawQuestion(ctx, a, id)
 		}
 	case "wait_conversation":
 		if seconds == 0 {
@@ -320,7 +313,10 @@ func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, n
 			out.State = settled.Status
 		}
 		if err == nil {
-			out.State, err = s.orNeedsAnswer(ctx, a, id, out.State)
+			out.State, err = s.questionState(ctx, a, id, out.State)
+		}
+		if err == nil && out.State == unanswered {
+			out.State, err = s.stateBetweenTurns(ctx, a, rt, id)
 		}
 		if err == nil {
 			_, _, err = s.assistantPrincipal(ctx, a, id, false)

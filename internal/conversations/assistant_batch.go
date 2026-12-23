@@ -372,16 +372,31 @@ func (s *Service) settledState(ctx context.Context, a auth.AssistantClient, rt R
 	if err != nil {
 		return settled.Status, err
 	}
-	return s.orNeedsAnswer(ctx, a, id, settled.Status)
+	return s.questionState(ctx, a, id, settled.Status)
 }
 
-func (s *Service) prerequisiteState(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64) (string, error) {
+func (s *Service) stateBetweenTurns(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64) (string, error) {
 	unlock, err := s.lockOrigin(ctx, conversationLock(id))
 	if err != nil {
 		return "", err
 	}
 	defer unlock()
 	return s.settledState(ctx, a, rt, id)
+}
+
+func (s *Service) prerequisiteState(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64) (string, error) {
+	st, err := s.stateBetweenTurns(ctx, a, rt, id)
+	if !errors.Is(err, ErrGone) {
+		return st, err
+	}
+	var controlled bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM assistant_starts WHERE conversation_id=? AND token_id=?)`, id, a.Token.ID).Scan(&controlled); err != nil {
+		return "", err
+	}
+	if !controlled {
+		return "gone", nil
+	}
+	return "", err
 }
 
 func (s *Service) advanceBatch(ctx context.Context, a auth.AssistantClient, batch int64) error {
@@ -565,6 +580,9 @@ func (s *Service) waitPass(ctx context.Context, a auth.AssistantClient, rt Runti
 	for _, id := range watched {
 		asked := slices.Contains(ids, id)
 		st, err := s.settledState(ctx, a, rt, id)
+		if err == nil && st == unanswered {
+			st, err = s.stateBetweenTurns(ctx, a, rt, id)
+		}
 		if errors.Is(err, ErrGone) && !asked {
 			st, err = "gone", nil
 		}
@@ -687,7 +705,7 @@ func (s *Service) AssistantManage(ctx context.Context, a auth.AssistantClient, n
 		}
 	} else {
 		out.State = "concluded"
-		res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET concluded=1,question=NULL,asked_at=NULL WHERE conversation_id=? AND token_id=? AND state='started' AND concluded=0`, id, t.ID)
+		res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET concluded=1,`+withdrawn+` WHERE conversation_id=? AND token_id=? AND state='started' AND concluded=0`, id, t.ID)
 		if err != nil {
 			return AssistantResult{}, err
 		}

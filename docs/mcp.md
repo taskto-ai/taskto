@@ -312,9 +312,9 @@ the design for these limits, with what is built. Permission prompts stay with th
 ### Questions
 
 With the Questions grant, the model of a conversation this token opened can call
-`ask_question` (a text and up to 8 options) and end its turn to wait. `wait_conversation`,
-`wait_conversations` and `conversation_request` then report `needs_answer`, and batch items
-that depend on the conversation keep waiting.
+`ask_question` (a text and up to 8 options) and end its turn to wait. `wait_conversation` and
+`wait_conversations` then report `needs_answer`, and batch items that depend on the
+conversation keep waiting. `conversation_request` only says that the conversation started.
 
 - `read_question` takes `conversation_id` and returns `question_id`, `text`, `options` and
   `asked_at`. A conversation waits on one question at a time.
@@ -326,7 +326,9 @@ that depend on the conversation keep waiting.
 A question is answered once: of two answers at once, one starts a turn and the other is
 refused. If the server knows that the answer started nothing, the question waits again. If it
 can't tell, the question is gone, so that no answer is ever sent twice. A message, a stop and a
-conclusion withdraw a waiting question. Every refusal, a question of another token's
+conclusion withdraw a waiting question. A conversation whose question ended with no answer known
+to have arrived is `unanswered` until its next turn, and the batch items that depend on it become
+`failed`, as they do when the owner takes that conversation over. Every refusal, a question of another token's
 conversation included, reads the same.
 
 Only the token that opened a conversation reads and answers its questions: not another token of

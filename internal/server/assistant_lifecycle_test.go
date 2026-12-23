@@ -29,6 +29,7 @@ type assistantRuntime struct {
 	inputs        []agentrt.Input
 	onModel       func()
 	onSubmit      func(agentrt.Input)
+	onAbort       func()
 	down          bool
 	model         *agentrt.ModelRef
 	submitErr     error
@@ -73,7 +74,13 @@ func (rt *assistantRuntime) Wait(ctx context.Context, sub int64) (agentrt.Settle
 func (rt *assistantRuntime) Entries(context.Context, int64, int64, int) (json.RawMessage, error) {
 	return json.RawMessage(`{"entries":[]}`), nil
 }
-func (rt *assistantRuntime) Abort(_ context.Context, id int64) error { rt.aborted = id; return nil }
+func (rt *assistantRuntime) Abort(_ context.Context, id int64) error {
+	if rt.onAbort != nil {
+		rt.onAbort()
+	}
+	rt.aborted = id
+	return nil
+}
 
 func assistantStack(t *testing.T) (*stack, *assistantRuntime) {
 	return assistantStackLimited(t, nil)

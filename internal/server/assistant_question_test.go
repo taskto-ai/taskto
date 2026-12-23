@@ -578,14 +578,118 @@ func TestAMessageAStopAndAConclusionEndTheWaitingQuestion(t *testing.T) {
 	}
 }
 
+func TestABatchItemThatEndsUnansweredStartsNoDependent(t *testing.T) {
+	for name, end := range map[string]func(*stack, *assistantRuntime, string, map[string]any){
+		"stopped": func(s *stack, _ *assistantRuntime, raw string, of map[string]any) {
+			s.toolOK(raw, "stop_conversation", of)
+		},
+		"concluded": func(s *stack, _ *assistantRuntime, raw string, of map[string]any) {
+			s.toolOK(raw, "conclude_conversation", of)
+		},
+		"answered with an unknown outcome": func(s *stack, rt *assistantRuntime, raw string, of map[string]any) {
+			rt.submitErr = errors.New("the connection broke")
+			s.refusedAlike(raw, "answer_question", answerArgs(of["conversation_id"], 1, "Q1"))
+			rt.submitErr = nil
+		},
+		"written to with an unknown outcome": func(s *stack, rt *assistantRuntime, raw string, of map[string]any) {
+			rt.submitErr = errors.New("the connection broke")
+			s.refusedAlike(raw, "send_message", map[string]any{"conversation_id": of["conversation_id"], "prompt": "go on"})
+			rt.submitErr = nil
+		},
+		"taken over": func(s *stack, _ *assistantRuntime, _ string, of map[string]any) {
+			if code, body := s.browser(s.alice.cookie, "POST", fmt.Sprintf("/api/workspaces/%d/conversations/%d/messages", s.one, id(of["conversation_id"])), map[string]any{"content": "Q1"}); code != 202 {
+				s.t.Fatal(code, body)
+			}
+		},
+		"deleted": func(s *stack, _ *assistantRuntime, _ string, of map[string]any) {
+			s.exec("DELETE FROM conversations WHERE id=?", of["conversation_id"])
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, rt := assistantStack(t)
+			raw, _ := s.assistantToken(s.alice.cookie, nil)
+			rt.onSubmit = func(in agentrt.Input) {
+				if in.Content == "do a" {
+					s.ask(in.Capability, "Which quarter?")
+				}
+			}
+			items := batchItems("a", "b", "c")
+			items[1].(map[string]any)["depends_on"] = []any{"a"}
+			opened := s.toolOK(raw, "open_conversations", map[string]any{"conversations": items})["conversations"].([]any)
+			end(s, rt, raw, map[string]any{"conversation_id": opened[0].(map[string]any)["conversation_id"]})
+			got := s.toolOK(raw, "wait_conversations", map[string]any{"conversation_ids": []any{opened[2].(map[string]any)["conversation_id"]}})
+			if got["state"] != "done" || s.scalar("SELECT count(*) FROM assistant_batch_items WHERE item_key='b' AND state='failed'") != 1 {
+				t.Fatal(got)
+			}
+			for _, in := range rt.inputs {
+				if strings.HasPrefix(in.Content, "do b") {
+					t.Fatal("a dependent started on work that never finished")
+				}
+			}
+		})
+	}
+}
+
+func TestAWaitSaysHowAQuestionEnded(t *testing.T) {
+	s, rt := assistantStack(t)
+	raw, _ := s.assistantToken(s.alice.cookie, nil)
+	conv, _ := s.openAsking(raw, rt)
+	one, many := map[string]any{"conversation_id": conv}, map[string]any{"conversation_ids": []any{conv}}
+	want := func(state string) {
+		t.Helper()
+		if got := s.toolOK(raw, "wait_conversation", one); got["state"] != state {
+			t.Fatalf("wait_conversation = %v, want %s", got, state)
+		}
+		if got := s.toolOK(raw, "wait_conversations", many); got["conversations"].([]any)[0].(map[string]any)["state"] != state {
+			t.Fatalf("wait_conversations = %v, want %s", got, state)
+		}
+	}
+	want("needs_answer")
+	s.toolOK(raw, "stop_conversation", one)
+	want("unanswered")
+	s.toolOK(raw, "send_message", map[string]any{"conversation_id": conv, "prompt": "go on"})
+	want("done")
+	s.ask(rt.inputs[1].Capability, "And now?")
+	want("needs_answer")
+
+	during := make(chan string, 2)
+	beside := func(name string, args map[string]any) {
+		_, _, text := s.tool(raw, name, args)
+		during <- text
+	}
+	rt.submitErr = &agentrt.StatusError{Code: http.StatusConflict, Status: "409", Reason: "model_changed"}
+	rt.onSubmit = func(agentrt.Input) {
+		go beside("wait_conversation", one)
+		go beside("wait_conversations", many)
+		time.Sleep(300 * time.Millisecond)
+	}
+	s.refusedAlike(raw, "answer_question", answerArgs(conv, 2, "Q1"))
+	for range 2 {
+		if got := <-during; !strings.Contains(got, `"needs_answer"`) {
+			t.Fatalf("a wait beside an answer that was refused = %s", got)
+		}
+	}
+	rt.submitErr, rt.onSubmit = nil, nil
+	s.toolOK(raw, "answer_question", answerArgs(conv, 2, "Q1"))
+	want("done")
+}
+
+func TestAStopEndsAQuestionAskedWhileItStops(t *testing.T) {
+	s, rt := assistantStack(t)
+	raw, _ := s.assistantToken(s.alice.cookie, nil)
+	conv := id(s.toolOK(raw, "open_conversation", map[string]any{"prompt": "start"})["conversation_id"])
+	rt.onAbort = func() { s.ask(rt.inputs[0].Capability, "One more?") }
+	s.toolOK(raw, "stop_conversation", map[string]any{"conversation_id": conv})
+	if s.waitingQuestions() != 0 {
+		t.Fatal("the question outlived the stop")
+	}
+}
+
 func TestAQuestionAskedWhileItsMessageIsBeingRecordedIsKept(t *testing.T) {
 	s, rt := assistantStack(t)
 	raw, _ := s.assistantToken(s.alice.cookie, nil)
 	conv, _ := s.openAsking(raw, rt)
 	rt.onSubmit = func(in agentrt.Input) {
-		if _, err := s.db.Exec("UPDATE assistant_starts SET question=NULL,asked_at=NULL WHERE conversation_id=?", conv); err != nil {
-			t.Error(err)
-		}
 		s.ask(in.Capability, "Quick one?")
 	}
 	s.toolOK(raw, "send_message", map[string]any{"conversation_id": conv, "prompt": "go on"})
