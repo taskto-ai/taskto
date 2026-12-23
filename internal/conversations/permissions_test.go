@@ -17,6 +17,11 @@ type fakeQuestions struct {
 	answered   map[string]bool
 }
 
+func (f *fakeQuestions) QuestionsRead(ctx context.Context, user, conv int64) ([]cliworker.PermissionRequest, bool, error) {
+	asked, err := f.Questions(ctx, user, conv)
+	return asked, err == nil, err
+}
+
 func (f *fakeQuestions) Questions(_ context.Context, user, conv int64) ([]cliworker.PermissionRequest, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

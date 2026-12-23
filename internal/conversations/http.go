@@ -38,6 +38,7 @@ func (s *Service) Routes(mux *http.ServeMux, a *auth.Service) {
 		return locale
 	}
 	s.watchSession = a.WatchSession
+	s.assistantCLIs.ready(a)
 	member := func(h http.HandlerFunc) http.Handler { return a.RequireMember(h) }
 	const base = "/api/workspaces/{workspace}/conversations"
 
@@ -449,6 +450,9 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	user, workspace := caller(r)
 	if p := req.CLIPermissions; p != nil && *p == "allow_all" && !s.allowAllAdmitted(w, r, workspace) {
+		return
+	}
+	if p := req.CLIPermissions; p != nil && *p == "allow_all" && s.refuseAssistantAllowAll(w, r, c.ID) {
 		return
 	}
 	if req.Title != nil {

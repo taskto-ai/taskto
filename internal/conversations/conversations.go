@@ -123,6 +123,7 @@ type Service struct {
 
 	assistantAccounts atomic.Pointer[auth.Service]
 	assistantTurns    func(context.Context, AssistantTurn) (AssistantTurnTools, error)
+	assistantCLIs     assistantCLIs
 
 	policy          agentpolicy.Gate
 	budget          budgets.Gate
@@ -144,6 +145,7 @@ func New(sqlDB *sql.DB, agent Agent) *Service {
 		db: sqlDB, agent: agent, closing: closing, endStreams: end, streams: map[int64]int{}, viewing: map[streamViewer]map[*viewerStream]struct{}{}, modelHolds: map[int64]*modelHold{}, guards: map[int64]*guard{}, originGuards: map[string]*originGuard{},
 		readyWait: 5 * time.Second, modelWait: modelWait, admitLimit: admitLimit, admitMargin: admitMargin, putBackLimit: putBackLimit, exportTimeout: 30 * time.Second, linkWait: 10 * time.Second, heartbeat: 15 * time.Second, writeTimeout: time.Minute,
 		maxStreams: 16, listWait: listLiveWait, sharedWait: sharedSearchWait, excerptWait: excerptWait, postLimiter: ratelimit.New(maxParticipantPosts, participantPostWindow, time.Now), gate: NewGate(),
+		assistantCLIs: assistantCLIs{known: make(chan struct{})},
 	}
 }
 

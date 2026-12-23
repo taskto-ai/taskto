@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"taskto.ai/taskto/internal/audit"
@@ -81,6 +82,10 @@ func newID() (string, error) {
 	}
 	return idPrefix + hex.EncodeToString(b[:]), nil
 }
+
+const ComputerPrefix = "na_"
+
+func IsComputerID(id string) bool { return strings.HasPrefix(id, ComputerPrefix) }
 
 func IsID(id string) bool {
 	return len(id) == len(idPrefix)+32 && id[:len(idPrefix)] == idPrefix

@@ -953,6 +953,11 @@ export type AuthAssistantGrant = {
   skills?: boolean
   questions?: boolean
   turn_files?: boolean
+  attach?: boolean
+  cli?: string
+  cli_accounts?: boolean
+  waiting?: boolean
+  load?: boolean
 }
 
 export type AuthDeletionBlocker = {

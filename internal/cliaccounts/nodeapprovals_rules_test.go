@@ -16,6 +16,7 @@ import (
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/cliworker"
+	"taskto.ai/taskto/internal/toolapproval"
 )
 
 func (c *computerTools) secondTurn(name string) *computerTools {
@@ -434,6 +435,9 @@ func TestTheOwnerSeesAndAnswersOnlyTheirOwnQuestions(t *testing.T) {
 		qs[0].CLI != cliworker.Claude || !strings.Contains(qs[0].Input, `"mine.md"`) || qs[0].AskedAt.IsZero() {
 		t.Fatalf("questions %+v: %v", qs, err)
 	}
+	if !toolapproval.IsComputerID(id) || toolapproval.IsID(id) {
+		t.Fatalf("the id %s of a computer's question is not told from the others", id)
+	}
 	if theirs, err := c.svc.Questions(context.Background(), c.other.id, c.conv); err != nil || len(theirs) != 0 {
 		t.Fatalf("another person sees %+v: %v", theirs, err)
 	}
@@ -553,6 +557,9 @@ func TestAHangingComputerDoesNotHideTheServersQuestions(t *testing.T) {
 	qs, err := e.svc.Questions(context.Background(), e.owner.id, conv)
 	if err != nil || time.Since(started) > 5*time.Second {
 		t.Fatalf("%v after %v", err, time.Since(started))
+	}
+	if _, whole, err := e.svc.QuestionsRead(context.Background(), e.owner.id, conv); err != nil || whole {
+		t.Fatalf("a computer that doesn't answer is read as whole: %v, %v", whole, err)
 	}
 	found := false
 	for _, q := range qs {

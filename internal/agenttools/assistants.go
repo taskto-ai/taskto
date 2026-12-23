@@ -4,15 +4,18 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"strconv"
 
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/ratelimit"
 )
 
@@ -38,13 +41,15 @@ func (a *Assistant) Allows(name string) bool {
 	case "open_conversation", "open_conversations":
 		return g.Open == "automatic" || g.Open == "ask"
 	case "conversation_request":
-		return g.Open == "ask" || g.Routines
+		return g.Open == "ask" || g.Routines || g.Open == "automatic" && g.AsksForCLI()
 	case "activate_routine", "run_routine":
 		return g.Routines && g.Open != "blocked"
 	case "delete_routine":
 		return g.Routines
 	case "send_message", "stop_conversation", "rename_conversation", "conclude_conversation":
 		return g.Change
+	case "list_cli_accounts", "switch_cli_account":
+		return g.ProposesAccounts()
 	case "read_question":
 		return g.Questions
 	case "answer_question":
@@ -61,6 +66,10 @@ func (a *Assistant) Allows(name string) bool {
 		return g.Files
 	case "list_skills", "read_skill":
 		return g.Skills
+	case "list_waiting_prompts":
+		return g.Waiting
+	case "read_server_load":
+		return g.Load
 	case "list_routines", "propose_routine", "update_routine", "pause_routine":
 		return g.Routines
 	}
@@ -68,8 +77,11 @@ func (a *Assistant) Allows(name string) bool {
 }
 
 const (
-	assistantSkillCalls = 60
-	assistantAnswers    = 30
+	assistantSkillCalls   = 60
+	assistantAnswers      = 30
+	assistantAccountCalls = 12
+	assistantWaitingCalls = 12
+	assistantLoadCalls    = 6
 )
 
 func (s *Service) limitAssistant(a *Assistant, name string) error {
@@ -78,6 +90,12 @@ func (s *Service) limitAssistant(a *Assistant, name string) error {
 		return assistantLimit(s.skillCalls, a)
 	case "answer_question":
 		return assistantLimit(s.answers, a)
+	case "list_cli_accounts", "switch_cli_account":
+		return assistantLimit(s.accountCalls, a)
+	case "list_waiting_prompts":
+		return assistantLimit(s.waitingCalls, a)
+	case "read_server_load":
+		return assistantLimit(s.loadCalls, a)
 	}
 	return nil
 }
@@ -89,6 +107,51 @@ func assistantLimit(l *ratelimit.Limiter, a *Assistant) error {
 	}
 	seconds := max(1, int(math.Ceil(wait.Seconds())))
 	return &Refusal{Status: http.StatusTooManyRequests, Message: fmt.Sprintf("this assistant made too many calls just now: try again in %d s", seconds)}
+}
+
+func (s *Service) SetLoad(load *loadstats.Stats) { s.load.Store(load) }
+
+func operatorOnly(ctx context.Context, a *Assistant) error {
+	ok, err := a.Operates(ctx)
+	if err == nil && !ok {
+		return &Refusal{Status: http.StatusForbidden, Code: apierr.CodeOperatorOnly, Message: "only the server's operator can read its load"}
+	}
+	return err
+}
+
+func (s *Service) readServerLoad(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	if err := decode(args, &struct{}{}); err != nil {
+		return nil, err
+	}
+	if err := operatorOnly(ctx, c.Assistant); err != nil {
+		return nil, err
+	}
+	load := s.load.Load()
+	if load == nil {
+		return nil, &Refusal{Status: http.StatusServiceUnavailable, Message: "the server's load is unavailable"}
+	}
+	summary := load.Summary(ctx)
+	if err := operatorOnly(ctx, c.Assistant); err != nil {
+		return nil, err
+	}
+	return summary, nil
+}
+
+func (s *Service) listWaitingPrompts(ctx context.Context, c *call, args json.RawMessage) (any, error) {
+	req := struct {
+		Limit int `json:"limit"`
+	}{Limit: conversations.DefaultWaitingPrompts}
+	if err := decode(args, &req); err != nil {
+		return nil, err
+	}
+	if req.Limit < 1 || req.Limit > conversations.MaxWaitingPrompts {
+		return nil, invalidf("limit must be from 1 to %d", conversations.MaxWaitingPrompts)
+	}
+	svc := s.conversations.Load()
+	if svc == nil {
+		return nil, errInvalid("conversations unavailable")
+	}
+	return svc.AssistantWaitingPrompts(ctx, c.Assistant.AssistantClient, req.Limit)
 }
 
 func (s *Service) assistantAction(name string) tool {
@@ -152,6 +215,14 @@ func (s *Service) assistantAction(name string) tool {
 				return nil, err
 			}
 			out, err = svc.AssistantAnswer(ctx, a, req.ID, req.Question, req.Text)
+		case "list_cli_accounts":
+			out, err = svc.AssistantAccounts(ctx, a)
+		case "switch_cli_account":
+			var req conversations.AssistantSwitch
+			if err := decode(args, &req); err != nil {
+				return nil, err
+			}
+			out, err = svc.AssistantSwitch(ctx, a, req)
 		case "conversation_request":
 			var req struct {
 				ID int64 `json:"request_id"`
@@ -165,11 +236,13 @@ func (s *Service) assistantAction(name string) tool {
 				ID      int64  `json:"conversation_id"`
 				Prompt  string `json:"prompt"`
 				Seconds int    `json:"seconds"`
+
+				Attachments []conversations.AssistantFile `json:"attachments"`
 			}
 			if err := decode(args, &req); err != nil {
 				return nil, err
 			}
-			out, err = svc.AssistantAction(ctx, a, name, req.ID, req.Prompt, req.Seconds)
+			out, err = svc.AssistantAction(ctx, a, name, req.ID, req.Prompt, req.Attachments, req.Seconds)
 		}
 		if denied, ok := agentpolicy.AsDenied(err); ok {
 			return nil, policyRefusal(denied)
@@ -179,6 +252,13 @@ func (s *Service) assistantAction(name string) tool {
 		}
 		if instanceFull(err) != nil {
 			return nil, err
+		}
+		var busy *apierr.Error
+		if errors.As(err, &busy) && (busy.Code == apierr.CodeAssistantCLIBusy || busy.Code == apierr.CodeConversationBusy) {
+			return nil, &Refusal{Status: busy.Status, Code: busy.Code, Message: busy.Msg}
+		}
+		if errors.Is(err, conversations.ErrAssistantCLIFiles) {
+			return nil, errInvalid(err.Error())
 		}
 		if err != nil {
 			return nil, errInvalid("conversation request unavailable or refused")

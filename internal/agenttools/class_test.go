@@ -100,6 +100,8 @@ func TestClassOf(t *testing.T) {
 		{SurfaceAssistant, "delete_routine", ClassDestructive},
 		{SurfaceAssistant, "send_message", ClassExternal},
 		{SurfaceAssistant, "read_doc", ClassRead},
+		{SurfaceAssistant, "switch_cli_account", ClassExternal},
+		{SurfaceAssistant, "list_cli_accounts", ClassRead},
 		{SurfaceAssistant, "list_shared_conversations", ClassRead},
 	} {
 		if got, ok := ClassOf(want.surface, want.name); !ok || got != want.class {
@@ -115,6 +117,8 @@ func TestClassOf(t *testing.T) {
 		{SurfaceAgent, "send_message"},
 		{SurfaceAgent, "delete_routine"},
 		{SurfaceAssistant, "cli_turn"},
+		{SurfaceAgent, "switch_cli_account"},
+		{SurfaceAgent, "list_cli_accounts"},
 	} {
 		if got, ok := ClassOf(none.surface, none.name); ok {
 			t.Errorf("ClassOf(%s, %s) = %q, want no class", none.surface, none.name, got)

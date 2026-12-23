@@ -40,8 +40,10 @@ export function TokensTab({
   workspace,
   workspaceName,
   admin,
+  operator,
 }: {
   admin: boolean
+  operator: boolean
   workspace: number
   workspaceName: string
 }) {
@@ -137,6 +139,7 @@ export function TokensTab({
         <EditAssistant
           token={editing}
           admin={admin}
+          operator={operator}
           base={base}
           onClose={() => {
             setEditing(null)
@@ -258,6 +261,7 @@ export function TokensTab({
         <CreateToken
           open
           admin={admin}
+          operator={operator}
           scoped={creating === 'assistant'}
           maxDays={maxDays}
           base={base}
@@ -283,6 +287,7 @@ function expiry(t: T, at: string | null): string {
 
 function CreateToken({
   admin,
+  operator,
   scoped,
   maxDays,
   open,
@@ -291,6 +296,7 @@ function CreateToken({
   onCreated,
 }: {
   admin: boolean
+  operator: boolean
   scoped: boolean
   maxDays: number | null
   open: boolean
@@ -415,7 +421,9 @@ function CreateToken({
             <p className="settings-muted">{t('settings.tokens.auditReadHint')}</p>
           </>
         )}
-        {scoped && <AssistantGrant admin={admin} value={grant} onChange={setGrant} disabled={action.busy} />}
+        {scoped && (
+          <AssistantGrant admin={admin} operator={operator} value={grant} onChange={setGrant} disabled={action.busy} />
+        )}
         <Alert error={action.error} />
       </form>
     </Dialog>
@@ -512,11 +520,13 @@ function Setup({ token }: { token?: string }) {
 function EditAssistant({
   token,
   admin,
+  operator,
   base,
   onClose,
 }: {
   token: Token
   admin: boolean
+  operator: boolean
   base: string
   onClose: () => void
 }) {
@@ -552,7 +562,7 @@ function EditAssistant({
     >
       <div className="settings-form">
         {!token.assistant && <Notice tone="warning">{t('settings.tokens.restrictHint')}</Notice>}
-        <AssistantGrant admin={admin} value={grant} onChange={setGrant} disabled={action.busy} />
+        <AssistantGrant admin={admin} operator={operator} value={grant} onChange={setGrant} disabled={action.busy} />
         <Alert error={action.error} />
       </div>
     </Dialog>

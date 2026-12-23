@@ -59,6 +59,9 @@ func (s *Service) expectedSkills(turn string) (string, bool) {
 }
 
 func (s *Service) carrySkills(ctx context.Context, p conversations.Principal, tools bool) (guidance.Sections, bool, error) {
+	if fromAssistant(p) {
+		return guidance.Sections{}, false, nil
+	}
 	if s.guidance == nil {
 		return guidance.Sections{}, s.ownerHolds(ctx, p), nil
 	}

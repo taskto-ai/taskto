@@ -3,11 +3,9 @@
 A person's own assistant, connected over MCP with a restricted grant
 ([mcp.md](mcp.md#restricted-assistants)), can open conversations, follow them, read what it was
 granted and ask for routine decisions. It can't answer a question or a permission prompt, read the
-machine's load, give the turns it starts any tools, files or skills, run them on a coding CLI, or
-choose a CLI account. This note designs those abilities and says which will not exist.
+machine's load, or give the turns it starts any tools, files or skills. This note designs those abilities and says which will not exist.
 
-> **Status:** decided. Steps 1 (`list_skills` and `read_skill`), 3 (the turn capability and
-> questions) and 4 (reading on turns) of the [build steps](#build-steps) are built; the others are not. [What was decided](#what-was-decided) lists the choices.
+> **Status:** decided. All the [build steps](#build-steps) are built. [What was decided](#what-was-decided) lists the choices.
 
 ## Decided or forgotten
 
@@ -45,7 +43,8 @@ The traps:
    only when they are on (`omitempty`), so an old grant encodes to the same bytes.
 2. **An inbox request holds text values only.** `internal/notifications/render.go` reads a request
    as a map of strings. A list or a number in it makes the inbox item fail, so a new request
-   encodes each value as a string.
+   encodes each value as a string. `attachments` is the one list, which `requestParams` turns into
+   the text of its paths.
 3. **Tools must not make the conversation look like the owner's chat.** `interactiveChat` accepts any
    conversation with no origin when the caller is marked `Chat`. An assistant's conversation has
    none, so its calls never carry that mark. A class in `approval_classes` is then refused with
@@ -106,10 +105,10 @@ answers nothing.
 |---|---|
 | Class, inputs | `read`. `limit` (1 to 20, default 10). |
 | Grant | `waiting`. |
-| Access | The owner's own active conversations in the token's workspace, through the check behind `GET …/cli-permissions` (role owner). Shared conversations are never included. |
+| Access | The owner's own active conversations in the token's workspace, through the check behind `GET …/cli-permissions` (role owner). Shared conversations are never included, one the owner shares neither. |
 | Policy | Class `read`; nothing else applies. |
 | Audit, limits | No event of its own. 12 calls a minute. Read-only. |
-| Reply | For each: `conversation_id`, `kind` (`cli`, `tool` or `computer`), `class` when the server set one, `asked_at`, `expires_at`. |
+| Reply | For each: `kind` (`cli`, `tool`, `computer`, `request` or `question`), `asked_at`, `conversation_id` (`request_id` for a request), and `class` and `expires_at` when the server set them. A request or a question is listed only to the token that made or was asked it. `incomplete` says there may be more. |
 | Never | The prompt's id, tool, input or summary, or the conversation's title. The command may hold private text, and text written by an injected agent must not reach a second agent as if it were a request. |
 
 Tests: a prompt of another member, of another workspace and of a conversation shared with the owner
@@ -206,13 +205,13 @@ renders with its names; the conversation can't be shared afterwards.
 |---|---|
 | Class, inputs | `read`. None. |
 | Grant | `load`, saved only by an operator, for a token of the setup workspace. |
-| Access | `auth.IsOperatorIn` in the transaction that saves it, and `IsOperator` at every call. An operator who is demoted loses it at the next call. Everyone else, whatever the stored grant says, is refused with `operator_only` and nothing is measured. |
+| Access | The owner is an operator and the token's workspace is the setup one, checked in the transaction that saves it and again before and after every read. An operator who is demoted loses it at the next call. Everyone else, whatever the stored grant says, is refused with `operator_only` and nothing is measured. |
 | Policy | Class `read`. |
 | Audit, limits | No event of its own, as the browser's view has none. 6 calls a minute. |
-| Reply | `at`; `cpu_percent`, `memory_percent` and `load1` of the last sample; `turns` and `cli_turns` (running, waiting, the cap); `browsers` (running, the cap); `jobs_overdue`, one total; `backup`, its health word. A figure that can't be read is `null`, never zero. |
+| Reply | `at`; `cpu_percent`, `memory_percent` and `load1` of the last sample; `turns` (every agent turn running, from the counter of the per-instance limit, and that limit, `null` when there is none; the load route's `turns` counts the per-conversation gate, which isn't the turns running); `cli_turns` (running, waiting, the cap); `browsers` (running, the cap); `jobs_overdue`, one total; `backup`, its health word. A figure that can't be read is `null`, never zero. |
 | Never | Routes, request counts, job kinds, the busiest person's figure, history, byte sizes, paths, host names, workspaces or people. |
 
-The reply is a struct of its own, built from `loadstats.Gauges`, so a gauge added later doesn't
+The reply is a struct of its own, built from `loadstats.Gauges` and that counter, so a gauge added later doesn't
 appear in it. The routes stay session only: this is a narrower reply, not a token on that route.
 
 Tests: an admin of another workspace, a member and a demoted operator are refused; the capacity
@@ -232,13 +231,32 @@ normally receives a working folder with files of every shared space the owner re
 | Policy | `deny_personal_cli_logins`, the model list, the class `external` and the spending cap, at the request, at acceptance and at each turn. |
 | Approval | Every CLI conversation is an inbox request, also when the token opens others automatically. The request names the CLI. |
 | Prompts | `cli_permissions` is `ask` and can't be changed while the assistant controls it. The owner answers in the web app. A prompt nobody answers is denied after 20 minutes. |
-| Boundary | Container mode only. Never on a paired computer, never Antigravity (it can't ask), no space files in the working folder, no taskto tools, no connector. |
+| Boundary | Container mode only. Never on a paired computer, never Antigravity (it can't ask) or OpenCode (an action it didn't ask about is found only after it ran), no space files in the working folder, no taskto tools, no connector. |
 | Audit | `assistant_request_decided` with `cli`, the CLI's closed name. |
 | Limits, idempotency | One running CLI turn per token, inside the server's caps. A request is consumed by its decision, as today. |
 | Reply | As today. Never a login, a usage limit, a prompt's text or the CLI's output. |
 
 Accepting covers the follow-ups too: `send_message` then steers a CLI that asks before each command
 but reads its own working directory unasked. The inbox says so.
+
+As built, [mcp.md](mcp.md#asking-for-a-coding-cli) describes it for people. What the code adds to the table:
+
+- **A capability of its own** (`internal/agenttools/assistant_cli.go`) goes to the sidecar with each
+  message. It is taken on `/cli/` only, never on `/tools/`, and each use asks
+  `conversations.AssistantCLIPrincipal` again. `/cli/stop` alone needs no live token, so the owner's
+  Stop works after a revocation.
+- **Any permission change ends it.** The principal needs the token's revision to be the one the
+  request was accepted under, which is stricter than text turns.
+- **A turn with no space files** skips both the preparation and the saving after it: a folder that
+  was never filled must not be read as "everything was deleted". When the owner takes over, the copy
+  service moves a `files/` the CLI made aside and fills its own.
+- **No switching and no waiting for a limit**, since both would run a turn the owner didn't accept on
+  that account at that time.
+- **An unknown first send counts as started.** Offering the request again could run the CLI twice.
+- **One at a time** is asked of the worker, about the last turn each conversation of the token
+  started (`assistant_starts.cli_turn`), so a restarted server doesn't forget it. Sends to a token's
+  CLI conversations go one after another, and each asks the runtime whether the last one still
+  works, so of two requests accepted at the same moment one stays pending.
 
 Tests: an automatic token still gets `pending`; nothing runs before acceptance; the working folder
 holds no space file; a turn on a paired computer, in local mode or on Antigravity is refused; the
@@ -261,6 +279,17 @@ pending; a policy that denies personal logins refuses an accepted request.
 
 With no `account`, the server picks as it does for the owner, by mode and queue. Neither tool changes
 the queue, the switching setting, a mode, a label or a login.
+
+As built:
+
+- **Only accounts on the server that ask first are listed**, so none on a paired computer. `available`
+  is the sign-in and the workspace's policy, never a usage limit.
+- **A switch may go to another CLI**, and the owner's acceptance then covers that CLI in place of
+  the first. A text conversation can't be moved to a CLI.
+- **An unknown outcome is never tried twice.** The model is read back: if it is the new one the
+  switch counts as applied, and otherwise the request ends as failed.
+- **The audit event of the token says `propose_accounts`**, since `cli_accounts` already names a count
+  there.
 
 Tests: another member's account is neither listed nor accepted; a replaced login refuses the old
 selection; a switch applies nothing before acceptance or after a model change; the fields are a
@@ -318,21 +347,21 @@ tables of [agent-policy.md](agent-policy.md), and ships its switch in both langu
 
 1. **The grant can grow, and skills** (built). Optional fields, their audit details, `list_skills` and `read_skill`. *Accepted when* a grant stored before the change
    still works with its bytes unchanged, a new switch is off for it, and the skills tests pass.
-2. **`list_waiting_prompts`**. *Accepted when* a waiting prompt of each kind is listed
+2. **`list_waiting_prompts`** (built). *Accepted when* a waiting prompt of each kind is listed
    with the closed fields only, and stays pending.
 3. **The turn capability and questions** (built). A migration adds the question to
    `assistant_starts`. *Accepted when* a real sidecar run asks, is answered once and goes on, and
    every other tool is refused.
 4. **Reading documents and skills on turns** (built). *Accepted when* a turn reads a document its
    token may read, and no other, and no write tool runs.
-5. **Attachments** (needs step 4). *Accepted when* an accepted request sends the file and its image,
+5. **Attachments** (built). *Accepted when* an accepted request sends the file and its image,
    and a changed file is refused.
-6. **`read_server_load`**, with the consent route's refusal of the switches it doesn't offer, which
+6. **`read_server_load`** (built), with the consent route's refusal of the switches it doesn't offer, which
    step 7 extends. *Accepted when* only a current operator gets the closed reply,
    and the capacity routes still refuse tokens.
-7. **CLI conversations**. *Accepted when* a fake CLI turn runs only after acceptance,
+7. **CLI conversations** (built). *Accepted when* a fake CLI turn runs only after acceptance,
    asks the owner, and finds no space file and no taskto tool.
-8. **CLI accounts** (needs step 7). *Accepted when* a proposed account runs the turn after
+8. **CLI accounts** (built). *Accepted when* a proposed account runs the turn after
    acceptance, and a switch applies once.
 
 Steps 1 and 3 come first in their lines: 2 and 6 need only 1, 4 and 5 need 3, and 7 and 8 need 1.

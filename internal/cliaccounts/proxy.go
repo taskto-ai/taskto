@@ -33,6 +33,7 @@ type proxyClaims struct {
 	Workspace    int64  `json:"w"`
 	Conversation int64  `json:"c"`
 	Turn         string `json:"t"`
+	Assistant    bool   `json:"x,omitempty"`
 	Expires      int64  `json:"e"`
 }
 
@@ -254,7 +255,7 @@ func (s *Service) proxyAccount(ctx context.Context, c proxyClaims) (sharedRow, s
 	if ok, err := s.sameAccount(ctx, c.User, c.Identity); err != nil || !ok {
 		return sharedRow{}, "this token's account is gone", err
 	}
-	p, err := conversations.PrincipalOf(ctx, s.db, c.Conversation)
+	p, err := s.principalNow(ctx, c.Conversation, c.Assistant)
 	if errors.Is(err, conversations.ErrInactive) || (err == nil && (p.User != c.User || p.Workspace != c.Workspace)) {
 		return sharedRow{}, "this conversation can't use the workspace's accounts: it is archived, others can post in it, or its owner left the workspace or was disabled", nil
 	}

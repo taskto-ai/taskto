@@ -94,6 +94,10 @@ Each conversation on a CLI has a setting, `cli_permissions`:
 - **`allow_all`**: nothing asks. The user turns this on for one conversation, in the web app,
   and is told what it means first. It applies from the next turn.
 
+A conversation that a [connected assistant](mcp.md#asking-for-a-coding-cli) asked for and its owner accepted is always
+`ask` while the assistant controls it, whatever is stored: turning on `allow_all` is refused, the worker is
+told `ask`, and only the owner can answer, in the web app.
+
 Each CLI is driven headless (`-p` / `exec`), so it can't show a prompt. Each one does have
 a documented hook that runs our program, `taskto cli-approve`, before a tool runs. That
 program asks the worker, and the worker asks the user:

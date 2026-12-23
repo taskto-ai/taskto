@@ -355,7 +355,14 @@ function Panel({ tab, scope, me, workspace }: { tab: Tab; scope: Scope; me: Me; 
     case 'export':
       return <WorkspaceExportTab workspace={workspace.id} />
     case 'tokens':
-      return <TokensTab admin={workspace.role === 'admin'} workspace={workspace.id} workspaceName={workspace.name} />
+      return (
+        <TokensTab
+          operator={me.is_operator === true}
+          admin={workspace.role === 'admin'}
+          workspace={workspace.id}
+          workspaceName={workspace.name}
+        />
+      )
     case 'computers':
       return <ComputersTab key={me.user.id} user={me.user.id} workspaces={me.workspaces} />
     case 'install':

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -88,6 +89,50 @@ func (r *reader) item(ctx context.Context, n stored) (Item, error) {
 	return it, nil
 }
 
+const ActionSwitchAccount = "switch_cli_account"
+
+func AssistantSwitchSQL(token, start string) string {
+	grant, request := token+`.assistant`, start+`.request`
+	return `json_extract(` + request + `,'$.action')='` + ActionSwitchAccount + `' AND json_extract(` + grant + `,'$.cli_accounts')=1
+ AND json_extract(` + grant + `,'$.cli')='ask' AND json_extract(` + grant + `,'$.open')<>'blocked'
+ AND EXISTS(SELECT 1 FROM assistant_starts o JOIN conversations c ON c.id=o.conversation_id
+ WHERE c.id=CAST(json_extract(` + request + `,'$.conversation') AS INTEGER) AND o.token_id=` + start + `.token_id AND o.revision=` + start + `.revision
+ AND o.accepted_cli IS NOT NULL AND o.state='started' AND o.concluded=0 AND c.tools_held=1 AND c.archived_at IS NULL AND c.trashed_at IS NULL
+ AND NOT EXISTS(SELECT 1 FROM conversation_members m WHERE m.conversation_id=c.id))`
+}
+
+func AssistantRequestSQL(token, start string) string {
+	return `((` + AssistantConversationSQL(token, start) + `) OR (` + AssistantSwitchSQL(token, start) + `)
+ OR (json_extract(` + token + `.assistant,'$.routines')=1 AND json_extract(` + start + `.request,'$.routine') IS NOT NULL))`
+}
+
+func AssistantConversationSQL(token, start string) string {
+	grant, request := token+`.assistant`, start+`.request`
+	open, cli, provider := `json_extract(`+grant+`,'$.open')`, `coalesce(json_extract(`+grant+`,'$.cli'),'')`, `coalesce(json_extract(`+request+`,'$.provider'),'')`
+	return `json_extract(` + request + `,'$.action') IS NULL AND CASE WHEN ` + provider + ` LIKE 'cli-%' THEN ` + cli + `='ask' AND ` + open + `<>'blocked' ELSE ` + open + `='ask' END`
+}
+
+func (r *reader) describeAccount(ctx context.Context, p map[string]string) error {
+	return r.access.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
+		if p["action"] == ActionSwitchAccount {
+			var title string
+			if err := tx.QueryRowContext(ctx, `SELECT title FROM conversations WHERE id=? AND owner_id=?`, p["conversation"], r.userID).Scan(&title); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			p["title"] = title
+		}
+		var label string
+		var number int64
+		err := tx.QueryRowContext(ctx, `SELECT label,slot FROM cli_accounts WHERE user_id=? AND state='connected' AND slot IS NOT NULL
+ AND cli||CASE WHEN slot>1 THEN '-'||slot ELSE '' END||'.'||generation=?`, r.userID, p["account"]).Scan(&label, &number)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		p["account_label"], p["account_number"] = label, strconv.FormatInt(number, 10)
+		return err
+	})
+}
+
 func (r *reader) actorName(ctx context.Context, workspace, user int64) (string, error) {
 	if user == 0 {
 		return "", nil
@@ -101,6 +146,36 @@ func (r *reader) actorName(ctx context.Context, workspace, user int64) (string, 
 	return name, err
 }
 
+func requestParams(raw string) (map[string]string, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+		return nil, err
+	}
+	p := map[string]string{}
+	for name, value := range fields {
+		if name != "attachments" {
+			var text string
+			if err := json.Unmarshal(value, &text); err != nil {
+				return nil, err
+			}
+			p[name] = text
+			continue
+		}
+		var files []struct {
+			Path string `json:"path"`
+		}
+		if err := json.Unmarshal(value, &files); err != nil {
+			return nil, err
+		}
+		paths := make([]string, len(files))
+		for i, f := range files {
+			paths[i] = f.Path
+		}
+		p["files"] = strings.Join(paths, "\n")
+	}
+	return p, nil
+}
+
 func (r *reader) describe(ctx context.Context, n stored) (params map[string]string, target Target, ok bool, err error) {
 	switch n.kind {
 	case KindAssistantRequest:
@@ -111,8 +186,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
  JOIN users u ON u.id=t.user_id AND u.disabled_at IS NULL
  JOIN memberships m ON m.user_id=t.user_id AND m.workspace_id=t.workspace_id
  WHERE a.id=? AND t.user_id=? AND t.workspace_id=? AND a.state='pending'
- AND a.expires_at>? AND (t.expires_at IS NULL OR t.expires_at>?) AND t.created_at>? AND ((json_extract(t.assistant,'$.open')='ask' AND json_extract(a.request,'$.action') IS NULL)
- OR (json_extract(t.assistant,'$.routines')=1 AND json_extract(a.request,'$.action') IS NOT NULL))`,
+ AND a.expires_at>? AND (t.expires_at IS NULL OR t.expires_at>?) AND t.created_at>? AND `+AssistantRequestSQL(`t`, `a`),
 				n.ref.Approval, r.userID, n.workspaceID, r.s.now(), r.s.now(), r.s.tokenBorn()).Scan(&name, &host, &raw)
 		})
 		if errors.Is(err, sql.ErrNoRows) {
@@ -121,11 +195,16 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		if err != nil {
 			return nil, Target{}, false, err
 		}
-		var p map[string]string
-		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		p, err := requestParams(raw)
+		if err != nil {
 			return nil, Target{}, false, err
 		}
-		if p["action"] != "" {
+		if p["account"] != "" {
+			if err := r.describeAccount(ctx, p); err != nil {
+				return nil, Target{}, false, err
+			}
+		}
+		if p["routine"] != "" {
 			var title, prompt, provider, model, calendar string
 			err = r.access.Snapshot(ctx, func(_ *access.Checker, tx *sql.Tx) error {
 				return tx.QueryRowContext(ctx, `SELECT title,prompt,provider,model_id,calendar FROM routines

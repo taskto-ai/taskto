@@ -110,7 +110,7 @@ func (s *Service) emitFiles(out *eventWriter, id string) {
 
 func (s *Service) finishFiles(ctx context.Context, p conversations.Principal, spec cliworker.TurnSpec) cliworker.FilesSummary {
 	archived := s.leaveFiles(p.Conversation)
-	if s.files == nil {
+	if s.files == nil || fromAssistant(p) {
 		return cliworker.FilesSummary{}
 	}
 	if archived {

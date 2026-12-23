@@ -18,6 +18,7 @@ import (
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/notifications"
+	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/serverkey"
 	"taskto.ai/taskto/internal/usageprices"
 )
@@ -36,8 +37,25 @@ type assistantRuntime struct {
 	hold          atomic.Bool
 	holdOnly      atomic.Int64
 	outcome       string
+	keepEntries   bool
+	cliRefusal    error
+	accounts      []conversations.AssistantAccount
+	switched      []agentrt.ModelRef
 }
 
+func (rt *assistantRuntime) SetModel(_ context.Context, _, _ int64, m agentrt.ModelRef) (int64, error) {
+	rt.switched = append(rt.switched, m)
+	rt.model = &m
+	return 2, nil
+}
+
+func (rt *assistantRuntime) AssistantAccounts(context.Context, conversations.Principal) ([]conversations.AssistantAccount, error) {
+	return rt.accounts, nil
+}
+
+func (rt *assistantRuntime) AdmitAssistantCLI(context.Context, conversations.Principal, agentrt.ModelRef, bool) error {
+	return rt.cliRefusal
+}
 func (rt *assistantRuntime) CreateConversationOn(context.Context, agentrt.ModelRef) (int64, error) {
 	rt.made++
 	return 900 + rt.made, nil
@@ -72,6 +90,15 @@ func (rt *assistantRuntime) Wait(ctx context.Context, sub int64) (agentrt.Settle
 	return agentrt.Settled{Status: "done"}, nil
 }
 func (rt *assistantRuntime) Entries(context.Context, int64, int64, int) (json.RawMessage, error) {
+	if rt.keepEntries {
+		entries := []map[string]any{}
+		for i, in := range rt.inputs {
+			if in.Entry != nil {
+				entries = append(entries, map[string]any{"id": i + 1, "kind": in.Entry.Kind, "data": in.Entry.Data})
+			}
+		}
+		return json.Marshal(map[string]any{"entries": entries})
+	}
 	return json.RawMessage(`{"entries":[]}`), nil
 }
 func (rt *assistantRuntime) Abort(_ context.Context, id int64) error {
@@ -102,9 +129,14 @@ func assistantStackWith(t *testing.T, turns *instancelimits.Counter, change func
 		svc.SetCapabilities(func(int64, int64) string { return "must-not-pass" })
 		svc.SetAssistantTurns(o.Tools.AssistantTurn)
 		svc.SetPolicy(policytest.Recording(db))
+		svc.SetAssistantCLIs(rt, func(p conversations.Principal) string { return "cli-of-" + p.Assistant.CLI })
 		svc.SetBudgets(budgets.LimitTurns(budgets.New(db, usageprices.New(db)), turns))
 		change(svc)
 		o.Conversations = svc
+		o.Routines = routines.New(db)
+		if err := o.Routines.Enable(o.Scheduler); err != nil {
+			t.Fatal(err)
+		}
 		o.Tools.SetConversations(svc)
 		o.Search.SetConversations(svc)
 		key, err := serverkey.Load(t.TempDir())

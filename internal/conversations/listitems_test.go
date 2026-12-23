@@ -40,6 +40,11 @@ func (a *askedQuestions) Questions(ctx context.Context, user, conv int64) ([]cli
 	return out, nil
 }
 
+func (a *askedQuestions) QuestionsRead(ctx context.Context, user, conv int64) ([]cliworker.PermissionRequest, bool, error) {
+	asked, err := a.Questions(ctx, user, conv)
+	return asked, err == nil, err
+}
+
 func (a *askedQuestions) Answer(context.Context, int64, int64, string, bool) error {
 	return cliworker.ErrNoPermission
 }

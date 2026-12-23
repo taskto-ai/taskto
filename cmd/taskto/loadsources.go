@@ -10,6 +10,7 @@ import (
 	"taskto.ai/taskto/internal/cliaccounts"
 	"taskto.ai/taskto/internal/conversations"
 	"taskto.ai/taskto/internal/hostmetrics"
+	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/live"
 	"taskto.ai/taskto/internal/loadgauges"
 	"taskto.ai/taskto/internal/loadstats"
@@ -29,6 +30,7 @@ type loadSourceParts struct {
 	hub      *live.Hub
 	browsers *agentbrowser.Service
 	host     *hostmetrics.Sampler
+	turns    *instancelimits.Counter
 }
 
 func wireLoadSources(load *loadstats.Stats, p loadSourceParts) {
@@ -51,6 +53,9 @@ func loadSources(p loadSourceParts) loadstats.Sources {
 				return loadstats.Turns{}, errNotInThisProcess
 			}
 			return loadstats.Turns{Running: c.Holding, Queued: c.Waiting}, nil
+		},
+		AgentTurns: func(context.Context, time.Time) (loadstats.AgentTurns, error) {
+			return loadstats.AgentTurns{Running: int64(p.turns.Held()), Max: int64(p.turns.Limit())}, nil
 		},
 		CLITurns: func(ctx context.Context, _ time.Time) (loadstats.CLITurns, error) {
 			o, ok, err := p.cli.TurnOccupancy(ctx)

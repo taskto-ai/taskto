@@ -38,7 +38,12 @@ func newToolsEnv(t *testing.T) *turnEnv {
 
 func newToolsEnvWith(t *testing.T) (*turnEnv, *agenttools.Service) {
 	t.Helper()
-	e := newTurnEnv(t)
+	return newToolsEnvIn(t, LocalUnsafe)
+}
+
+func newToolsEnvIn(t *testing.T, mode Mode) (*turnEnv, *agenttools.Service) {
+	t.Helper()
+	e := newTurnEnvIn(t, mode, nil)
 	key, err := serverkey.Load(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

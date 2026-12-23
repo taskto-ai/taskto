@@ -133,6 +133,11 @@ settings name the variable, not its value:
   removes the tools the turn is about to read: Claude Code's file is left alone, and Codex's and
   Grok Build's `config.toml` is kept when it is exactly what the worker writes, with its tools
   section or without. Anything else is replaced, and a turn always writes all of it.
+- **A turn a [connected assistant](mcp.md#asking-for-a-coding-cli) started gets no tools, and leaves the owner's in place**, for the
+  same reason: the owner's turn on the account may be starting. It keeps the section only when it
+  names this server's endpoint, and replaces any other. Claude Code isn't passed the file. Codex and Grok Build
+  may see the section, but the turn has no token, so the endpoint refuses them; how the real CLIs
+  show that refusal is unverified.
 - **Grok Build** reads the settings: with them, the pinned version's (1.0.89) `grok mcp doctor`,
   in a Linux container, expands the header, connects with the token and lists the tools. In a
   turn it names an MCP tool `taskto__<tool>` and may call it through its `use_tool` meta-tool.

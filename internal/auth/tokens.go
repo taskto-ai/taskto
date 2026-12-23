@@ -280,6 +280,10 @@ func tokenCreationError(w http.ResponseWriter, r *http.Request, err error) {
 		apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, err.Error())
 		return
 	}
+	if errors.Is(err, errAssistantOperator) {
+		apierr.Write(w, http.StatusForbidden, apierr.CodeOperatorOnly, err.Error())
+		return
+	}
 	if errors.Is(err, errTooManyTokens) {
 		apierr.Write(w, http.StatusConflict, apierr.CodeTooManyTokens, err.Error(), apierr.Params{"max": maxTokens})
 		return
@@ -475,6 +479,10 @@ func (s *Service) handleTokenScope(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, errAssistantAdmin) {
 		apierr.Write(w, http.StatusForbidden, apierr.CodeAdminOnly, err.Error())
+		return
+	}
+	if errors.Is(err, errAssistantOperator) {
+		apierr.Write(w, http.StatusForbidden, apierr.CodeOperatorOnly, err.Error())
 		return
 	}
 	if errors.Is(err, errFileToolsNotPlain) {

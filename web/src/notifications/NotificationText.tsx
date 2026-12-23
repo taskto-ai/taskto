@@ -46,7 +46,14 @@ export function useNotificationText(item: NotificationItem): NotificationText {
   }
   const place = (PLACES[item.kind] && params[PLACES[item.kind] ?? '']) || ''
   if (item.kind === 'assistant_request' && params.action)
-    return { sentence: t.rich('notifications.routineRequest', shown), after: null, place }
+    return {
+      sentence: t.rich(
+        params.action === 'switch_cli_account' ? 'notifications.switchRequest' : 'notifications.routineRequest',
+        shown,
+      ),
+      after: null,
+      place,
+    }
   if (item.kind === 'gallery_reviewed' && params.decision) {
     return {
       sentence: t(
