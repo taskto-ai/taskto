@@ -231,6 +231,8 @@ export const AUDIT_DETAILS = [
   'attachments',
   'propose_accounts',
   'account_chosen',
+  'waiting',
+  'load',
   'accepted',
   'request_id',
   'routine_id',
