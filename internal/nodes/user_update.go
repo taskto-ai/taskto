@@ -303,7 +303,7 @@ func (u *nodeUpdater) fulfil(ctx context.Context, src update.Source, rel update.
 	}
 	resume, ok := u.waitQuiesce(ctx)
 	if !ok {
-		u.report("the update to " + rel.Version + " waits for the next request: a turn was still running")
+		u.report("the update to " + rel.Version + " waits for the next request: a turn was still running or a terminal was open")
 		return false, nil
 	}
 	if err := target.Install(staged, u.step); err != nil {

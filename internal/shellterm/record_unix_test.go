@@ -112,7 +112,7 @@ func TestTheStartSweepEndsWhatAKilledNodeAndHelperLeft(t *testing.T) {
 	child := pidIn(t, filepath.Join(dir, "child"))
 	killNodeAndHelper(t, node, records)
 	if !alive(child) {
-		t.Skip("nothing was left to sweep on this system")
+		t.Fatal("nothing was left to sweep: this test proves nothing")
 	}
 	if err := Sweep(records); err != nil {
 		t.Fatal(err)
@@ -185,5 +185,55 @@ func TestADamagedRecordStopsNothing(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(records); len(left) != 0 {
 		t.Fatalf("%d damaged records are left", len(left))
+	}
+}
+
+func TestARecordOfAnotherBootEndsNothing(t *testing.T) {
+	t.Parallel()
+	pid, start := bystander(t)
+	records := filepath.Join(realDir(t), "records")
+	if bootID() == "" {
+		t.Fatal("this system does not say which start it is in")
+	}
+	for _, boot := range []string{"another", ""} {
+		writeRecord(t, records, record{Boot: boot, Shell: pid, ShellStart: start})
+		if err := Sweep(records); err != nil {
+			t.Fatal(err)
+		}
+		if !alive(pid) {
+			t.Fatalf("a record of boot %q ended a process", boot)
+		}
+	}
+	if left := recordsIn(t, records); len(left) != 0 {
+		t.Fatalf("%d old records are left", len(left))
+	}
+}
+
+func TestTheRecordsAreNeverFollowedThroughALink(t *testing.T) {
+	t.Parallel()
+	elsewhere := realDir(t)
+	kept := filepath.Join(elsewhere, "mine")
+	if err := os.WriteFile(kept, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(realDir(t), "records")
+	if err := os.Symlink(elsewhere, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := Sweep(link); err == nil {
+		t.Fatal("a link is swept")
+	}
+	if _, err := os.Lstat(kept); err != nil {
+		t.Fatalf("the sweep removed a file behind a link: %v", err)
+	}
+	if (Config{Records: link}).keep(newID(), record{}) == nil {
+		t.Fatal("a record is written behind a link")
+	}
+}
+
+func TestAnUnknownStartOfTheSystemIsNeverTheSameOne(t *testing.T) {
+	t.Parallel()
+	if sameBoot("", "") || sameBoot("a", "") || sameBoot("a", "b") || !sameBoot("a", "a") {
+		t.Fatal("a record is only good within the start of the system it names")
 	}
 }

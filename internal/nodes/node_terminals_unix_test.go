@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -113,7 +114,7 @@ func (s *remoteShell) until(want string) string {
 	return ""
 }
 
-func processGone(t *testing.T, pid string) func() bool {
+func shellGone(t *testing.T, pid string) func() bool {
 	t.Helper()
 	n, err := strconv.Atoi(pid)
 	if err != nil {
@@ -177,7 +178,7 @@ func TestAShellIsDrivenThroughARealTunnelAndOffEndsIt(t *testing.T) {
 	}
 	a.noStateFileHolds("marker-")
 	a.switchTerminals(false)
-	eventuallyWithin(t, 15*time.Second, "the shell to end", processGone(t, pid))
+	eventuallyWithin(t, 15*time.Second, "the shell to end", shellGone(t, pid))
 	if status, body := a.through("GET", fmt.Sprintf("/terminals/%s/output?user=1&after=0", shell.id), ""); status != http.StatusForbidden {
 		t.Fatalf("output with the switch off: %d %s", status, body)
 	}
@@ -254,7 +255,7 @@ func TestRemovingTheComputerEndsItsShells(t *testing.T) {
 	if err := a.s.Revoke(t.Context(), a.node.UserID, a.node.NodeID); err != nil {
 		t.Fatal(err)
 	}
-	eventuallyWithin(t, 15*time.Second, "the shell to end", processGone(t, pid))
+	eventuallyWithin(t, 15*time.Second, "the shell to end", shellGone(t, pid))
 }
 
 func TestAShellGoesOnThroughADroppedTunnel(t *testing.T) {
@@ -300,7 +301,7 @@ func TestAShellStartsInASharedFolderByItsIdAndNeverInTheNodesState(t *testing.T)
 type framedNode struct {
 	harness *gateHarness
 	client  *http.ClientConn
-	state   *NodeState
+	stop    func()
 }
 
 func serveTerminalsBehindFrames(t *testing.T, idle *IdleProbe) framedNode {
@@ -313,12 +314,13 @@ func serveTerminalsBehindFrames(t *testing.T, idle *IdleProbe) framedNode {
 	ended := make(chan error, 1)
 	opts := NodeOptions{Account: testAccount, Terminals: testTerminals(t, state), Idle: idle}
 	go func() { ended <- opts.serve(t.Context(), node) }()
-	t.Cleanup(func() {
+	stop := sync.OnceFunc(func() {
 		_ = gate.Close()
 		<-ended
 	})
+	t.Cleanup(stop)
 	harness := newGateHarness(t, gate)
-	return framedNode{harness, h2Client(t, harness.tunnel(1)), state}
+	return framedNode{harness, h2Client(t, harness.tunnel(1)), stop}
 }
 
 func (n framedNode) do(t *testing.T, method, path, body string) (int, string) {
@@ -359,6 +361,54 @@ func TestANoGrantFrameEndsTheShellsAndTheTunnelGoesOn(t *testing.T) {
 		return status == http.StatusGone && strings.Contains(body, `"reason":"no_grant"`)
 	})
 	n.open(t)
+}
+
+func TestANodeThatStopsLeavesNoShell(t *testing.T) {
+	n := serveTerminalsBehindFrames(t, nil)
+	id := n.open(t)
+	at := fmt.Sprintf("/terminals/%s/", id)
+	if status, body := n.do(t, "POST", fmt.Sprintf("%sinput?user=%d&seq=1", at, testAccount.User), "echo pid-$$-end\n"); status != http.StatusOK {
+		t.Fatalf("input: %d %s", status, body)
+	}
+	var pid string
+	eventuallyWithin(t, 20*time.Second, "the shell to say its number", func() bool {
+		_, body := n.do(t, "GET", fmt.Sprintf("%soutput?user=%d&after=0", at, testAccount.User), "")
+		found := shownPID.FindStringSubmatch(body)
+		if found != nil {
+			pid = found[1]
+		}
+		return found != nil
+	})
+	gone := shellGone(t, pid)
+	if gone() {
+		t.Fatal("the shell is not running: this test proves nothing")
+	}
+	n.stop()
+	if !gone() {
+		t.Fatal("the node stopped and its shell goes on")
+	}
+}
+
+func TestTheSwitchIsReadWithoutWaitingForWhoeverHoldsTheSettings(t *testing.T) {
+	state := openState(t)
+	unlock, err := lockNodeConfig(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	read := make(chan bool, 1)
+	go func() {
+		on, err := NodeTerminalsOn(state)
+		read <- on || err != nil
+	}()
+	select {
+	case wrong := <-read:
+		if wrong {
+			t.Fatal("a computer with no settings has terminals")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the switch waits for the settings' lock")
+	}
 }
 
 func TestTheWorkerAPIRefusesAnotherIdentityBeforeTheTerminals(t *testing.T) {
@@ -439,11 +489,7 @@ func TestTheNodeSweepsTheTerminalsOfAnEarlierRunWhenItStarts(t *testing.T) {
 	if err := os.WriteFile(stale, []byte(`{"boot":"another"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	terminals, err := testTerminals(t, state)(testAccount)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer terminals.Close()
+	NodeTerminalsConfig{State: state}.Sweep()
 	if _, err := os.Lstat(stale); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the record of an earlier run is still there: %v", err)
 	}

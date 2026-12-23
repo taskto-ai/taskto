@@ -39,8 +39,8 @@ func shellLang(given string) string {
 }
 
 func NodeTerminalsOn(state *os.Root) (bool, error) {
-	settings, err := LoadNodeSettings(state)
-	return settings.Terminals, err
+	settings, found, err := readNodeConfig(state)
+	return found && settings.Terminals, err
 }
 
 func SetNodeTerminals(state *os.Root, on bool) error {
@@ -92,7 +92,6 @@ func (c NodeTerminalsConfig) engineConfig(person shellterm.Account) (shellterm.C
 }
 
 func (c NodeTerminalsConfig) build(account cliowner.Account) (*nodeterminals.Terminals, error) {
-	c.Sweep()
 	person, err := shellterm.LookupAccount(context.Background())
 	if err != nil {
 		return nil, err

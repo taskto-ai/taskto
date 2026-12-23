@@ -23,7 +23,7 @@ import (
 func (t *Terminals) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /terminals", t.paired(t.list))
-	mux.HandleFunc("POST /terminals", t.paired(t.open))
+	mux.HandleFunc("POST /terminals", t.paired(t.whileOn(t.open)))
 	mux.HandleFunc("GET /terminals/{id}/output", t.paired(t.whileOn(t.output)))
 	mux.HandleFunc("POST /terminals/{id}/input", t.paired(t.whileOn(t.input)))
 	mux.HandleFunc("POST /terminals/{id}/resize", t.paired(t.whileOn(t.resize)))
@@ -121,7 +121,7 @@ func (t *Terminals) list(w http.ResponseWriter, r *http.Request) {
 	answer(w, http.StatusOK, out)
 }
 
-func (t *Terminals) open(w http.ResponseWriter, r *http.Request) {
+func (t *Terminals) open(w http.ResponseWriter, r *http.Request, _ string) {
 	var req OpenRequest
 	if !decode(r, &req) || req.User != t.cfg.Account.User || req.Folder != Home && !nodefolders.ValidID(req.Folder) {
 		refuse(w, errInvalid)
@@ -171,9 +171,6 @@ func (t *Terminals) start(ctx context.Context, folder string, size ptyio.Size) (
 }
 
 func (t *Terminals) startIn(ctx context.Context, name string, size ptyio.Size) (*shellterm.Terminal, error) {
-	if !t.on() {
-		return nil, errOff
-	}
 	folder, err := t.cfg.Open(name)
 	if err != nil {
 		return nil, shellterm.ErrFolderGone
@@ -186,15 +183,27 @@ func refuseEnded(w http.ResponseWriter, s *session) {
 	refuseWith(w, shellterm.ErrEnded, Refusal{Reason: s.terminal.Reason()})
 }
 
+func (t *Terminals) reach(w http.ResponseWriter, id string) (*session, bool) {
+	s, err := t.asked(id)
+	switch {
+	case err == nil:
+		return s, true
+	case s != nil:
+		refuseEnded(w, s)
+	default:
+		refuse(w, err)
+	}
+	return nil, false
+}
+
 func (t *Terminals) output(w http.ResponseWriter, r *http.Request, id string) {
 	q, ok := t.query(r, "after")
 	if !ok {
 		refuse(w, errInvalid)
 		return
 	}
-	s, err := t.asked(id)
-	if err != nil {
-		refuse(w, err)
+	s, ok := t.reach(w, id)
+	if !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), t.cfg.Wait)
@@ -226,9 +235,8 @@ func (t *Terminals) input(w http.ResponseWriter, r *http.Request, id string) {
 		refuse(w, errInvalid)
 		return
 	}
-	s, err := t.asked(id)
-	if err != nil {
-		refuse(w, err)
+	s, ok := t.reach(w, id)
+	if !ok {
 		return
 	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, ptyio.Chunk+1))
@@ -270,9 +278,8 @@ func (t *Terminals) resize(w http.ResponseWriter, r *http.Request, id string) {
 		refuse(w, errInvalid)
 		return
 	}
-	s, err := t.asked(id)
-	if err != nil {
-		refuse(w, err)
+	s, ok := t.reach(w, id)
+	if !ok {
 		return
 	}
 	switch err := s.terminal.Resize(ptyio.Size{Cols: req.Cols, Rows: req.Rows}); {
@@ -291,9 +298,8 @@ func (t *Terminals) renew(w http.ResponseWriter, r *http.Request, id string) {
 		refuse(w, errInvalid)
 		return
 	}
-	s, err := t.asked(id)
-	if err != nil {
-		refuse(w, err)
+	s, ok := t.reach(w, id)
+	if !ok {
 		return
 	}
 	select {
@@ -310,9 +316,8 @@ func (t *Terminals) end(w http.ResponseWriter, r *http.Request, id string) {
 		refuse(w, errInvalid)
 		return
 	}
-	s, err := t.asked(id)
-	if err != nil {
-		refuse(w, err)
+	s, ok := t.reach(w, id)
+	if !ok {
 		return
 	}
 	s.terminal.End(shellterm.Closed)

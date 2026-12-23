@@ -280,7 +280,8 @@ connects them to the node, in both installs on Linux and macOS.
 **The switch.** `taskto node terminal on`, `off` or `status`, typed on the computer. The node reads
 `node.json` again on every request and every 2 seconds while a shell runs. With the switch off, or
 a file it can't read, it ends every open shell and then answers `403 terminals_off` on every route
-except the list, which says `"on": false`. No route sets the switch.
+except the list, which says `"on": false`. No route sets the switch. Like the other settings in
+`node.json`, it stays when the computer is unpaired, so check it before pairing with another server.
 
 **Answers.** Every refusal has a closed `code`:
 
@@ -300,7 +301,9 @@ step, one on Windows, and one whose terminals could not start answer `404` on th
 
 **The lease** is renewed by every request that names the terminal, never by the list. **Input**
 numbers start at 1. The same number with the same bytes is answered as the first time and types
-nothing; other bytes, or a skipped number, are refused with `sequence`.
+nothing; other bytes, or a skipped number, are refused with `sequence`. `taken` says how many bytes the
+shell took: when a program doesn't read, it is fewer than were sent, and the server sends the rest
+under the next number. A lease that ran out is never revived by a late request.
 
 **The start sweep.** While a shell runs, `<state>/terminals/` holds a small record: process numbers
 with their start times, the control group and the boot. It has no folder, name or content. When the

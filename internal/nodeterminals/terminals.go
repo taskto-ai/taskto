@@ -105,32 +105,46 @@ func (t *Terminals) check() {
 	if len(running) == 0 {
 		return
 	}
-	if !t.on() {
-		slog.Info("nodeterminals: terminals are off on this computer, so the open ones end")
-		t.endAll(EndedOff)
-		return
-	}
 	now := at(t.cfg.Now())
 	for _, s := range running {
 		if s.overdue(now) {
 			t.wg.Go(func() { s.terminal.End(EndedLease) })
 		}
 	}
+	if !t.on() {
+		slog.Info("nodeterminals: terminals are off on this computer, so the open ones end")
+		t.endAll(EndedOff)
+	}
 }
 
 func (s *session) overdue(now moment) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.ending || now.since(s.asked) < Lease {
+	if s.ending {
 		return false
 	}
-	s.ending = true
+	s.ending = now.since(s.asked) >= Lease
+	return s.ending
+}
+
+func (s *session) renew(now moment) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ending = s.ending || now.since(s.asked) >= Lease
+	if s.ending {
+		return false
+	}
+	s.asked = now
 	return true
 }
 
 func (t *Terminals) running() []*session {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.runningLocked()
+}
+
+func (t *Terminals) runningLocked() []*session {
 	var running []*session
 	for id, s := range t.sessions {
 		select {
@@ -152,9 +166,10 @@ func (t *Terminals) asked(id string) (*session, error) {
 	if s == nil {
 		return nil, errMissing
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.asked = at(t.cfg.Now())
+	if !s.renew(at(t.cfg.Now())) {
+		s.terminal.End(EndedLease)
+		return s, shellterm.ErrEnded
+	}
 	return s, nil
 }
 
@@ -216,10 +231,9 @@ func (t *Terminals) shut(reason shellterm.Reason) {
 }
 
 func (t *Terminals) Quiesce() (release func(), ok bool) {
-	running := t.running()
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.paused || t.opening > 0 || len(running) > 0 {
+	if t.paused || t.opening > 0 || len(t.runningLocked()) > 0 {
 		return nil, false
 	}
 	t.paused = true

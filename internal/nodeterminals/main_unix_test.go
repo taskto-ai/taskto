@@ -63,6 +63,7 @@ type rig struct {
 	broken    atomic.Bool
 	opens     atomic.Int32
 	onOpen    func()
+	close     func()
 }
 
 func newRig(t *testing.T, change func(*Config)) *rig {
@@ -111,10 +112,11 @@ func newRig(t *testing.T, change func(*Config)) *rig {
 	if r.terminals, err = New(cfg); err != nil {
 		t.Fatal(err)
 	}
+	r.close = sync.OnceFunc(r.terminals.Close)
 	r.server = httptest.NewServer(r.terminals.Handler())
 	t.Cleanup(func() {
 		r.server.CloseClientConnections()
-		r.terminals.Close()
+		r.close()
 		r.server.Close()
 	})
 	return r

@@ -313,7 +313,7 @@ func (h userDoctorHost) checks(server string) []userDoctorCheck {
 			return nil
 		}},
 		{id: "update", what: "the signed manifest is reachable and this is the newest release", hint: "not checked: this build pins no signing key, the release can't be reached, or a newer release exists: taskto node update --check says which", run: h.checkUpdate},
-		{id: "terminal", what: h.terminalText(), fix: "repair node.json, or run taskto node terminal off", run: func() error {
+		{id: "terminal", what: h.terminalText(), fix: "repair node.json by hand; until then no terminal opens", run: func() error {
 			if _, err := h.terminals(); err != nil {
 				return errDoctorFailed
 			}

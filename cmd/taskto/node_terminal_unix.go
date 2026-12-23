@@ -16,7 +16,7 @@ var nodeTerminalOut io.Writer = os.Stdout
 const (
 	terminalOnText = `terminals are on: from taskto you can now open a shell on this computer.
 It can reach everything your account can, and what is typed and shown passes through the taskto server.
-It also has to be turned on in taskto, in Settings, Computers. To turn it off: taskto node terminal off
+taskto also asks you to turn it on there. To turn it off here: taskto node terminal off
 `
 	terminalOffText = "terminals are off: a running node ends any open one within a few seconds\n"
 )

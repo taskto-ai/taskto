@@ -17,6 +17,8 @@ const (
 	recordLimit  = 8 << 10
 )
 
+var errRecords = errors.New("shellterm: the records are not in a folder of their own")
+
 var idPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 type record struct {
@@ -32,7 +34,16 @@ func (c Config) openRecords() (*os.Root, error) {
 	if err := os.MkdirAll(c.Records, 0o700); err != nil {
 		return nil, err
 	}
-	return os.OpenRoot(c.Records)
+	return openRecordsAt(c.Records)
+}
+
+func openRecordsAt(path string) (*os.Root, error) {
+	if info, err := os.Lstat(path); err != nil {
+		return nil, err
+	} else if !info.IsDir() {
+		return nil, errRecords
+	}
+	return os.OpenRoot(path)
 }
 
 func (c Config) keep(id string, r record) error {
@@ -69,7 +80,7 @@ func (c Config) drop(id string) {
 }
 
 func Sweep(records string) error {
-	dir, err := os.OpenRoot(records)
+	dir, err := openRecordsAt(records)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -95,6 +106,8 @@ func Sweep(records string) error {
 	return failed
 }
 
+func sameBoot(recorded, now string) bool { return recorded != "" && recorded == now }
+
 func sweepRecord(dir *os.Root, id string) error {
 	info, err := dir.Lstat(id + recordSuffix)
 	if err != nil {
@@ -108,7 +121,7 @@ func sweepRecord(dir *os.Root, id string) error {
 		return err
 	}
 	var r record
-	if json.Unmarshal(data, &r) != nil || r.Boot != bootID() {
+	if json.Unmarshal(data, &r) != nil || !sameBoot(r.Boot, bootID()) {
 		return nil
 	}
 	slog.Warn("shellterm: ending a terminal an earlier run left")

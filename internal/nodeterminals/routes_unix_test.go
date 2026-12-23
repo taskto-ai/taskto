@@ -184,7 +184,7 @@ func TestNoRouteSetsTheSwitch(t *testing.T) {
 			t.Errorf("%s /terminals: %d", method, got.status)
 		}
 	}
-	r.wants("a switch in an open", r.do("POST", "/terminals", `{"user":7,"on":true}`), http.StatusBadRequest, "invalid")
+	r.wants("a switch in an open", r.do("POST", "/terminals", `{"user":7,"on":true}`), http.StatusForbidden, "terminals_off")
 	if r.list().On {
 		t.Fatal("the switch is on")
 	}
@@ -397,9 +397,7 @@ func TestClosingEndsEveryShell(t *testing.T) {
 		terminal, _ := r.terminals.cfg.Engine.Get(r.open())
 		terminals = append(terminals, terminal)
 	}
-	other := newRig(t, nil)
-	other.terminals, r.terminals = r.terminals, other.terminals
-	other.terminals.shut(shellterm.Closed)
+	r.close()
 	for _, terminal := range terminals {
 		select {
 		case <-terminal.Done():
@@ -407,13 +405,54 @@ func TestClosingEndsEveryShell(t *testing.T) {
 			t.Fatal("a shell outlived the node")
 		}
 	}
-	other.terminals, r.terminals = r.terminals, other.terminals
+	r.wants("an open afterwards", r.do("POST", "/terminals", openHome), http.StatusConflict, "closed")
+}
+
+func TestALeaseThatRanOutIsNotRevivedByALateRequest(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, func(c *Config) { c.Check = time.Hour })
+	id := r.open()
+	r.clock.add(Lease)
+	got := r.do("POST", "/terminals/"+id+"/renew", `{"user":7}`)
+	if r.wants("a renewal that comes too late", got, http.StatusGone, "ended"); got.Reason != EndedLease {
+		t.Fatalf("the reason is %q", got.Reason)
+	}
+	r.endsFor(id, EndedLease)
+	r.wants("input afterwards", r.typed(id, 1, "x"), http.StatusGone, "ended")
+}
+
+func TestAnyRequestWithTheSwitchOffEndsTheShellsBeforeItIsAnswered(t *testing.T) {
+	t.Parallel()
+	for what, ask := range map[string]func(*rig) reply{
+		"a bad open": func(r *rig) reply { return r.do("POST", "/terminals", `{}`) },
+		"an open":    func(r *rig) reply { return r.do("POST", "/terminals", openHome) },
+		"the list": func(r *rig) reply {
+			r.list()
+			return reply{status: http.StatusForbidden, Refusal: Refusal{Code: "terminals_off"}}
+		},
+	} {
+		r := newRig(t, func(c *Config) { c.Check = time.Hour })
+		terminal, _ := r.terminals.cfg.Engine.Get(r.open())
+		r.on.Store(false)
+		r.wants(what, ask(r), http.StatusForbidden, "terminals_off")
+		select {
+		case <-terminal.Done():
+		default:
+			t.Errorf("%s is answered while a shell runs", what)
+		}
+	}
 }
 
 func TestAnUpdateWaitsForTheShellsAndHoldsNewOnesOff(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, nil)
+	r.onOpen = func() {
+		if _, ok := r.terminals.Quiesce(); ok {
+			t.Error("the program may be replaced under an opening shell")
+		}
+	}
 	id := r.open()
+	r.onOpen = nil
 	if _, ok := r.terminals.Quiesce(); ok {
 		t.Fatal("the program may be replaced under an open shell")
 	}

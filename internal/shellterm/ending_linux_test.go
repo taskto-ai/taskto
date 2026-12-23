@@ -115,7 +115,9 @@ func TestADetachedProgramOutlivesAKilledHelperOnlyWithoutAScope(t *testing.T) {
 	term := openHome(t, e)
 	learnShell(t, term)
 	pid := startIn(t, term, "detach", "")
-	_ = syscall.Kill(helperOf(t, term.shellForTest(t)), syscall.SIGKILL)
+	helper := helperOf(t, term.shellForTest(t))
+	eventually(t, "the program to lose its parent", func() bool { return helperOf(t, pid) == helper })
+	_ = syscall.Kill(helper, syscall.SIGKILL)
 	<-term.Done()
 	if !alive(pid) {
 		t.Fatal("the limit this test documents no longer holds: say so where the terminal's ending is described")

@@ -5,22 +5,6 @@ import (
 	"testing"
 )
 
-func TestARecordOfAnotherBootEndsNothing(t *testing.T) {
-	t.Parallel()
-	pid, start := bystander(t)
-	records := filepath.Join(realDir(t), "records")
-	writeRecord(t, records, record{Boot: "another", Shell: pid, ShellStart: start})
-	if err := Sweep(records); err != nil {
-		t.Fatal(err)
-	}
-	if !alive(pid) {
-		t.Fatal("a record from before a restart ended a process")
-	}
-	if left := recordsIn(t, records); len(left) != 0 {
-		t.Fatalf("%d old records are left", len(left))
-	}
-}
-
 func TestARealScopeLetsTheStartSweepEndADetachedProgram(t *testing.T) {
 	scope := userScope(t)
 	dir := realDir(t)
