@@ -29,6 +29,7 @@ import (
 )
 
 type fakeRemoteShell struct {
+	kind   string
 	out    []byte
 	seq    int64
 	last   []byte
@@ -204,7 +205,7 @@ func (c *fakeComputer) listOrOpen(w http.ResponseWriter, r *http.Request, body [
 		list := []map[string]any{}
 		for id, s := range c.shells {
 			if s.reason == "" && c.on {
-				list = append(list, map[string]any{"id": id, "kind": "shell", "age_seconds": 3})
+				list = append(list, map[string]any{"id": id, "kind": s.kind, "age_seconds": 3})
 			}
 		}
 		fakeJSON(w, map[string]any{"on": c.on, "terminals": list})
@@ -217,7 +218,11 @@ func (c *fakeComputer) listOrOpen(w http.ResponseWriter, r *http.Request, body [
 	}
 	c.next++
 	id := fmt.Sprintf("%032x", c.next)
-	c.shells[id] = &fakeRemoteShell{out: []byte("$ "), grown: make(chan struct{})}
+	var asked struct {
+		Kind string `json:"kind"`
+	}
+	_ = json.Unmarshal(body, &asked)
+	c.shells[id] = &fakeRemoteShell{kind: asked.Kind, out: []byte("$ "), grown: make(chan struct{})}
 	fakeJSON(w, map[string]string{"id": id})
 }
 
@@ -419,7 +424,7 @@ func (r *terminalRig) hear(ws *websocket.Conn, kinds ...string) deskterm.Event {
 	var e deskterm.Event
 	for _, kind := range kinds {
 		e = deskterm.Event{}
-		if err := websocket.JSON.Receive(ws, &e); err != nil || e.Type != kind {
+		if err := websocket.JSON.Receive(ws, &e); err != nil || kind != "" && e.Type != kind {
 			r.t.Fatalf("got %+v %v, want %s", e, err, kind)
 		}
 	}
@@ -1152,4 +1157,29 @@ func TestALoginThatStillHoldsIsNotToldToSignInAgain(t *testing.T) {
 	if err := lostLogin(r.accounts, req, owner); err == nil || errors.Is(err, deskterm.ErrLogin) {
 		t.Fatalf("the login could not be read: %v", err)
 	}
+}
+
+func TestAnOpeningCutShortSaysWhetherTheLoginStillHolds(t *testing.T) {
+	r := newTerminalRig(t)
+	r.turn(true)
+	restore := false
+	expire := func(at string) {
+		dbtest.Apart(func() { mustExec(t, r.raw, `UPDATE sessions SET expires_at=? WHERE public_id='id1'`, at) })
+	}
+	r.computer.set(func() {
+		r.computer.before = func(q *http.Request) (int, string) {
+			if q.Method == "POST" && q.URL.Path == "/terminals" {
+				expire("2000-01-01T00:00:00Z")
+				time.Sleep(500 * time.Millisecond)
+				if restore {
+					expire("2099-01-01T00:00:00Z")
+				}
+			}
+			return 0, ""
+		}
+	})
+	r.refused(laptopLogin, testPassword, 401, "not_logged_in")
+	expire("2099-01-01T00:00:00Z")
+	restore = true
+	r.refused(laptopLogin, testPassword, 409, "node_terminal_busy")
 }

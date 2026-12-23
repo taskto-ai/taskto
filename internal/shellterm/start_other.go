@@ -10,7 +10,7 @@ import (
 	"taskto.ai/taskto/internal/ptyio"
 )
 
-func (*Engine) start(context.Context, string, *os.File, ptyio.Size) (*process, error) {
+func (*Engine) start(context.Context, string, *os.File, Command, ptyio.Size) (*process, error) {
 	return nil, ptyio.ErrUnsupported
 }
 

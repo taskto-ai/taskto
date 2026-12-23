@@ -79,7 +79,7 @@ func TestRootIsRefused(t *testing.T) {
 	}
 	defer folder.Close()
 	e.guard = func() error { return refuseRoot(1000, 0) }
-	if _, err := e.Open(t.Context(), folder, testSize); !errors.Is(err, ErrRoot) {
+	if _, err := e.Open(t.Context(), folder, Command{}, testSize); !errors.Is(err, ErrRoot) {
 		t.Fatalf("an engine running as root: %v", err)
 	}
 }
@@ -109,7 +109,7 @@ func TestAProgramThatIsNotThereIsAFailedStart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.Open(t.Context(), folder, testSize); !errors.Is(err, ErrStart) || e.open != 0 {
+		if _, err := e.Open(t.Context(), folder, Command{}, testSize); !errors.Is(err, ErrStart) || e.open != 0 {
 			t.Errorf("no %s: %v, %d places taken", name, err, e.open)
 		}
 		_ = folder.Close()
@@ -190,7 +190,7 @@ func TestAMissingFolderIsRefusedAndStartsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, f := range map[string]*Folder{"removed after it was opened, with another in its place": folder, "none": nil, "empty": {}} {
-		if _, err := e.Open(t.Context(), f, testSize); !errors.Is(err, ErrFolderGone) {
+		if _, err := e.Open(t.Context(), f, Command{}, testSize); !errors.Is(err, ErrFolderGone) {
 			t.Errorf("a folder %s: %v", name, err)
 		}
 	}
@@ -344,7 +344,7 @@ func TestOnlyFourTerminalsAreOpenAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer folder.Close()
-	if _, err := e.Open(t.Context(), folder, testSize); !errors.Is(err, ErrLimit) {
+	if _, err := e.Open(t.Context(), folder, Command{}, testSize); !errors.Is(err, ErrLimit) {
 		t.Fatalf("a fifth terminal: %v", err)
 	}
 	if len(e.Running()) != MaxOpen {
@@ -464,7 +464,7 @@ func TestNothingTypedOrShownIsLogged(t *testing.T) {
 	typeIn(t, term, "printf 'shown-%s\\n' marker; : typed-marker")
 	readUntil(t, term, "shown-marker")
 	term.End(Closed)
-	if _, err := e.Open(t.Context(), nil, testSize); err == nil || strings.Contains(err.Error(), "marker") {
+	if _, err := e.Open(t.Context(), nil, Command{}, testSize); err == nil || strings.Contains(err.Error(), "marker") {
 		t.Fatalf("err %v", err)
 	}
 	text := log.String()
@@ -506,7 +506,7 @@ func TestAClosedEngineOpensNothingAndLeavesNothing(t *testing.T) {
 	var opening sync.WaitGroup
 	for range MaxOpen {
 		opening.Go(func() {
-			if term, err := e.Open(context.Background(), folder, testSize); err == nil {
+			if term, err := e.Open(context.Background(), folder, Command{}, testSize); err == nil {
 				<-term.Done()
 			} else if !errors.Is(err, ErrClosed) {
 				t.Errorf("open: %v", err)
@@ -519,7 +519,7 @@ func TestAClosedEngineOpensNothingAndLeavesNothing(t *testing.T) {
 	if len(e.Running()) != 0 || e.open != 0 {
 		t.Fatalf("%d run, %d places taken", len(e.Running()), e.open)
 	}
-	if _, err := e.Open(t.Context(), folder, testSize); !errors.Is(err, ErrClosed) {
+	if _, err := e.Open(t.Context(), folder, Command{}, testSize); !errors.Is(err, ErrClosed) {
 		t.Fatal(err)
 	}
 }
@@ -539,7 +539,7 @@ func TestEndingAllReachesATerminalThatIsStillOpeningAndOnesThatEnded(t *testing.
 	for i := range 10 {
 		opened := make(chan *Terminal, 1)
 		go func() {
-			term, err := e.Open(context.Background(), folder, testSize)
+			term, err := e.Open(context.Background(), folder, Command{}, testSize)
 			if err != nil && !errors.Is(err, ErrClosed) {
 				t.Errorf("open: %v", err)
 			}

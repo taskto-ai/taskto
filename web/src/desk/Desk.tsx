@@ -471,7 +471,7 @@ export function Desk({
     [key],
   )
   return (
-    <DeskTerminals workspace={workspace.id} key={key}>
+    <DeskTerminals workspace={workspace.id} user={me.user.id} computers={me.computers === true} key={key}>
       <DeskView
         key={open.id}
         me={me}

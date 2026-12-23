@@ -54,7 +54,10 @@ type contained struct {
 	released func()
 }
 
-func (e *Engine) start(ctx context.Context, id string, dir *os.File, size ptyio.Size) (*process, error) {
+func (e *Engine) start(ctx context.Context, id string, dir *os.File, command Command, size ptyio.Size) (*process, error) {
+	if command.args() != nil {
+		return nil, ErrKind
+	}
 	if err := e.guard(); err != nil {
 		return nil, err
 	}

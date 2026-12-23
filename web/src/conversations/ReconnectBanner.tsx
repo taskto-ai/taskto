@@ -28,8 +28,8 @@ export function ReconnectBanner({
   const t = useT()
   return (
     <section className="ui-chat-reconnect" aria-label={t('conversations.reconnect.label', { name: account.name })}>
-      <Notice tone="warning">
-        <p>{t('conversations.reconnect.text', { account: cliAccountTitle(account) })}</p>
+      <Notice tone="warning" live={false}>
+        <p role="status">{t('conversations.reconnect.text', { account: cliAccountTitle(account) })}</p>
         {account.cli === 'opencode' ? (
           <Link href={routePath({ workspace, section: 'settings', item: 'cli-accounts' })}>
             {t('conversations.reconnect.settings')}

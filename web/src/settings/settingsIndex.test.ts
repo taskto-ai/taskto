@@ -42,6 +42,8 @@ const BEFORE_THE_INDEX_WAS_GENERATED: Readonly<Record<string, string>> = {
   cli_workers: 'agents',
   unsafe_privileged_agents: 'agents',
   terminals: 'agents',
+  local_terminals: 'agents',
+  local_terminal_folders: 'agents',
   cli_worker_socket: 'agents',
   cli_proxy_listen: 'agents',
   cli_proxy_url: 'agents',

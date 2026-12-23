@@ -43,7 +43,7 @@ describe.each(Object.entries(locales))('%s', (_name, locale) => {
   test('the product is written taskto.ai, or taskto where a program is named', () => {
     const programNamed = new Set([
       'errors.node_protocol',
-      'errors.node_terminal_computer_off',
+      'desk.computerTerminal.command.program',
       'settings.computers.installGuide',
       'settings.computers.behindUser',
       'settings.computers.behindProtected',

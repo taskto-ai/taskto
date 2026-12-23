@@ -60,6 +60,7 @@ type Service struct {
 	commits     sync.RWMutex
 	version     atomic.Pointer[string]
 	desk        *deskTerminals
+	signIns     SignIns
 
 	mu     sync.Mutex
 	closed bool

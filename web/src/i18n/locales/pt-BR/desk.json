@@ -17,6 +17,21 @@
     "reconnectTerminal": "Reconectar",
     "terminalGap": "Parte da saída anterior não está mais disponível.",
     "terminalTemporary": "Pasta temporária, sem rede",
+    "localTerminal": {
+      "new": "Novo terminal…",
+      "name": "Terminal neste computador",
+      "title": "Abrir um terminal",
+      "home": "Pasta pessoal ({path})",
+      "reach": "A pasta é só onde o terminal começa. Ele alcança tudo o que a sua conta alcança neste computador, e isso inclui os arquivos deste servidor: a chave mestra e o banco de dados.",
+      "kept": "O que você digita e vê não é salvo. Ele termina quando você sai, depois de 30 minutos sem digitar e depois de 8 horas.",
+      "password": "O taskto.ai pede a sua senha na primeira vez que você abre um terminal depois de entrar.",
+      "about": "Começou em {path}. Alcança tudo o que a sua conta alcança neste computador, incluindo as chaves e o banco de dados deste servidor.",
+      "detached": "Esta página perdeu a conexão com o terminal, ou você o abriu em outra aba. Ele ainda pode estar rodando.",
+      "ended": {
+        "lost": "O terminal parou de repente.",
+        "another_account": "Encerrado porque este servidor agora tem uma segunda conta."
+      }
+    },
     "organize": "Conteúdo e cor da mesa",
     "color": "Cor da mesa",
     "blue": "Azul",
@@ -91,6 +106,77 @@
     "closePane": "Fechar painel",
     "closeOtherPanes": "Fechar outros painéis",
     "balance": "Clique duas vezes ou pressione Enter para igualar os dois painéis.",
-    "quickSwitch": "Alt+Shift+Page Up ou Page Down alterna entre mesas."
+    "quickSwitch": "Alt+Shift+Page Up ou Page Down alterna entre mesas.",
+    "terminalKeys": "Teclas",
+    "keyUp": "Seta para cima",
+    "keyLeft": "Seta para a esquerda",
+    "keyRight": "Seta para a direita",
+    "keyDown": "Seta para baixo",
+    "leaveTerminal": "Pressione Ctrl+Shift+Enter para sair do terminal com o teclado.",
+    "terminalScreenReader": "Ler o terminal em voz alta com um leitor de tela",
+    "terminalTooMuch": "Saída demais para ler em voz alta. Percorra as linhas para ler.",
+    "computerTerminal": {
+      "open": "Terminal em um computador…",
+      "resume": "Retomar {id} em {computer}",
+      "name": "Terminal em {computer}",
+      "title": "Abrir um terminal no seu computador",
+      "computer": "Computador",
+      "folder": "Começar em",
+      "home": "Pasta pessoal",
+      "yourHome": "sua pasta pessoal",
+      "reach": "Este terminal começa em {folder}. Ele alcança tudo o que a sua conta alcança em {computer}.",
+      "reachAll": "Este terminal alcança tudo o que a sua conta alcança em {computer}.",
+      "noWall": "A pasta é só onde ele começa, não um limite.",
+      "kept": "O que você digita e vê passa por este servidor e não é salvo. O terminal termina quando você sai da conta, depois de 30 minutos sem digitar e depois de 8 horas.",
+      "password": "O taskto.ai pede a sua senha na primeira vez que você abre um terminal em cada computador depois de entrar.",
+      "start": "Abrir terminal",
+      "asking": "Consultando {computer}…",
+      "checkAgain": "Verificar de novo",
+      "left": "{computer} não pode mais ser usado daqui. Escolha outro computador ou feche esta janela.",
+      "foldersFailed": "Não foi possível listar as pastas compartilhadas de {computer}. Você ainda pode começar na sua pasta pessoal.",
+      "openSettings": "Abrir Configurações → Seus computadores",
+      "command": {
+        "on": "o comando que ativa os terminais",
+        "off": "o comando que desativa os terminais",
+        "powershell": "Execute no PowerShell.",
+        "program": "Aqui, “taskto” é o programa do taskto.ai instalado em {computer}. Digite o caminho completo dele se o comando não for encontrado."
+      },
+      "noPassword": "Esta conta não tem senha, então não pode confirmar isto. Defina uma senha primeiro, em Configurações → Senha e autenticação em dois fatores.",
+      "blocked": {
+        "server": "Este servidor não permite terminais em computadores. Quem cuida do servidor pode permitir.",
+        "offline": "{computer} não está conectado. Veja se ele está funcionando e com internet. O terminal nunca abre em outro computador no lugar dele.",
+        "unsupported": "{computer} não consegue abrir terminais. Atualize o taskto.ai nele se houver uma versão mais nova. Computadores com Windows ainda não conseguem.",
+        "computer": "Os terminais estão desativados no próprio {computer} e só podem ser ativados lá. Nesse computador, execute este comando e depois verifique de novo.",
+        "settings": "Os terminais em {computer} estão desativados no taskto.ai. Ative em Configurações → Seus computadores, com a sua senha.",
+        "unknown": "{computer} não informou se permite terminais. Verifique de novo daqui a pouco."
+      },
+      "endWarning": "Isso encerra tudo o que está rodando no terminal. Seus arquivos ficam como estão.",
+      "detached": "Esta página perdeu a conexão com o terminal, ou você o abriu em outra aba. Ele ainda pode estar rodando em {computer}.",
+      "gone": "Este terminal terminou, ou você o abriu em outra sessão.",
+      "ended": {
+        "exited": "O terminal terminou sozinho, como acontece depois do comando “exit”.",
+        "closed": "Você encerrou este terminal.",
+        "idle": "Encerrado depois de 30 minutos sem digitar.",
+        "expired": "Encerrado depois de 8 horas, o máximo que um terminal fica aberto.",
+        "lost": "{computer} parou de responder, ou o terminal parou lá de repente.",
+        "off": "Encerrado porque os terminais foram desativados em {computer}.",
+        "lease": "Encerrado porque {computer} ficou 2 minutos sem conexão com este servidor.",
+        "no_grant": "Encerrado porque {computer} não atende mais nenhum espaço de trabalho.",
+        "removed": "Encerrado porque {computer} foi removido dos seus computadores.",
+        "signed_out": "Encerrado porque a sua sessão terminou.",
+        "turned_off": "Encerrado porque os terminais em {computer} foram desativados nas Configurações.",
+        "access_lost": "Encerrado porque você não pode mais abrir terminais em {computer}: ele foi removido, ficou sem nenhum espaço de trabalho ou os terminais foram desativados.",
+        "server_stopped": "Encerrado porque o servidor parou ou reiniciou.",
+        "failed": "O terminal parou de funcionar em {computer}. Abra um novo."
+      },
+      "signIn": {
+        "name": "Entrar em {account} em {computer}",
+        "about": "Este terminal roda só o comando para entrar em {account} em {computer} e termina com ele.",
+        "listed": "Entrada em {account}",
+        "resume": "Continuar a entrar em {account} em {computer}",
+        "endWarning": "Isso interrompe a tentativa de entrar. Você pode começar de novo.",
+        "exited": "O comando para entrar terminou."
+      }
+    }
   }
 }

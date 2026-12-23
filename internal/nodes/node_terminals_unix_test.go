@@ -30,12 +30,17 @@ import (
 	"taskto.ai/taskto/internal/shellterm"
 )
 
-func testTerminals(t *testing.T, state *NodeState) NodeTerminalsFactory {
+func realTempDir(t *testing.T) string {
 	t.Helper()
-	home, err := filepath.EvalSymlinks(t.TempDir())
+	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
+	return dir
+}
+
+func testTerminals(t *testing.T, state *NodeState, home string) NodeTerminalsFactory {
+	t.Helper()
 	return NewNodeTerminalsFactory(NodeTerminalsConfig{State: state, adjust: func(routes *nodeterminals.Config, shells *shellterm.Config) {
 		shells.Scope = ""
 		shells.Account = shellterm.Account{Name: "person", Home: home, Shell: "/bin/sh"}
@@ -318,7 +323,7 @@ func serveTerminalsBehindFrames(t *testing.T, idle *IdleProbe) framedNode {
 	}
 	gate, node := tcpPair(t)
 	ended := make(chan error, 1)
-	opts := NodeOptions{Account: testAccount, pairing: testMark, Terminals: testTerminals(t, state), Idle: idle}
+	opts := NodeOptions{Account: testAccount, pairing: testMark, Terminals: testTerminals(t, state, realTempDir(t)), Idle: idle}
 	go func() { ended <- opts.serve(t.Context(), node) }()
 	stop := sync.OnceFunc(func() {
 		_ = gate.Close()

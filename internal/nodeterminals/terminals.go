@@ -44,6 +44,7 @@ type Terminals struct {
 
 type session struct {
 	terminal *shellterm.Terminal
+	kind     string
 
 	mu     sync.Mutex
 	asked  moment
@@ -186,14 +187,14 @@ func (t *Terminals) begin() (round int, err error) {
 	return t.round, nil
 }
 
-func (t *Terminals) opened(round int, terminal *shellterm.Terminal) bool {
+func (t *Terminals) opened(round int, kind string, terminal *shellterm.Terminal) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.opening--
 	if terminal == nil || round != t.round {
 		return false
 	}
-	t.sessions[terminal.ID()] = &session{terminal: terminal, asked: at(t.cfg.Now())}
+	t.sessions[terminal.ID()] = &session{terminal: terminal, kind: kind, asked: at(t.cfg.Now())}
 	return true
 }
 

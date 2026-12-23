@@ -134,7 +134,10 @@ func offline(err error) error {
 }
 
 func (n nodeLogins) call(user int64, f func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) error) error {
-	ctx := context.Background()
+	return n.callIn(context.Background(), user, f)
+}
+
+func (n nodeLogins) callIn(ctx context.Context, user int64, f func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) error) error {
 	remote, acct, err := n.remote(ctx, user)
 	if err != nil {
 		return err
@@ -194,8 +197,12 @@ func (n nodeLogins) CancelLogin(user int64, cli cliworker.CLI, slot cliworker.Sl
 	})
 }
 
-func (n nodeLogins) Status(_ context.Context, user int64, cli cliworker.CLI, slot cliworker.Slot) (st cliworker.AuthStatus, err error) {
-	err = n.call(user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) (err error) {
+func (n nodeLogins) Status(_ context.Context, user int64, cli cliworker.CLI, slot cliworker.Slot) (cliworker.AuthStatus, error) {
+	return n.statusIn(context.Background(), user, cli, slot)
+}
+
+func (n nodeLogins) statusIn(ctx context.Context, user int64, cli cliworker.CLI, slot cliworker.Slot) (st cliworker.AuthStatus, err error) {
+	err = n.callIn(ctx, user, func(ctx context.Context, r *cliworker.Remote, a cliowner.Account) (err error) {
 		st, err = r.NodeStatus(ctx, a, cli, slot)
 		return err
 	})
@@ -466,21 +473,20 @@ func (s *Service) handleNodeCheck(w http.ResponseWriter, r *http.Request, user i
 	if !s.admit(w, r, a, t.node) {
 		return
 	}
-	if placed || t.node == 0 {
+	if placed || (t.node == 0 && s.mode != Local) {
 		s.handleCheck(w, r, user, a, t)
 		return
 	}
-	s.checkFirstOnNode(w, r, user, a, t)
+	s.handleFirstCheck(w, r, user, a, t)
 }
 
-func (s *Service) checkFirstOnNode(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget) {
-	before := s.pinOf(watchKey{user, a})
-	st, err := t.api.Status(r.Context(), user, a.cli, a.slot)
+func (s *Service) handleFirstCheck(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget) {
+	signedIn, err := s.checkFirst(r.Context(), user, a, t)
 	if err != nil {
 		workerError(w, r, a, err)
 		return
 	}
-	if !st.LoggedIn {
+	if !signedIn && t.node != 0 {
 		acct, err := s.computerAccount(r.Context(), user, a, unsavedAccount(a), t)
 		if err != nil {
 			serverError(w, r, err)
@@ -489,23 +495,31 @@ func (s *Service) checkFirstOnNode(w http.ResponseWriter, r *http.Request, user 
 		writeJSON(w, http.StatusOK, acct)
 		return
 	}
-	if err := s.saveFirstOnNode(r.Context(), user, a, before, t.node, st.Method); err != nil {
-		serverError(w, r, err)
-		return
-	}
 	s.writeAccount(w, r, user, a)
+}
+
+func (s *Service) checkFirst(ctx context.Context, user int64, a ref, t loginTarget) (bool, error) {
+	before := s.pinOf(watchKey{user, a})
+	st, err := t.api.Status(ctx, user, a.cli, a.slot)
+	if err != nil || !st.LoggedIn {
+		return false, err
+	}
+	return true, s.saveFirst(ctx, user, a, before, t.node, st.Method)
 }
 
 func unsavedAccount(a ref) Account {
 	return Account{ID: a.handle(), CLI: a.cli, Slot: a.number(), Name: a.cli.Name(), State: Disconnected, Limits: []cliworker.Limit{}}
 }
 
-func (s *Service) saveFirstOnNode(ctx context.Context, user int64, a ref, before loginPin, node int64, method string) error {
+func (s *Service) saveFirst(ctx context.Context, user int64, a ref, before loginPin, node int64, method string) error {
 	key := watchKey{user, a}
 	unlock := s.lockAccount(key)
 	defer unlock()
 	if s.pinOf(key) != before {
 		return nil
+	}
+	if node == 0 {
+		return s.setConnected(ctx, user, a, method)
 	}
 	n, err := s.insertOnNode(ctx, user, a, node, method)
 	if err != nil || n == 0 {

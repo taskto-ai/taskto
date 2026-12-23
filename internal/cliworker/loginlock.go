@@ -10,6 +10,8 @@ import (
 	"taskto.ai/taskto/internal/lockfile"
 )
 
+const MaxSignInAccount = 9
+
 var ErrLoginInProgress = errors.New("a sign-in of this account is already in progress on this computer")
 
 var errLoginLockName = errors.New("cli worker: a sign-in needs a known CLI and an account number from 1 to 9")
@@ -49,10 +51,14 @@ func lockLogin(state string, cli CLI, slot Slot) (func(), error) {
 }
 
 func (w *Worker) lockLogin(cli CLI, slot Slot) (func(), error) {
-	if w.node == nil || w.node.state == "" {
+	state := w.cfg.LoginState
+	if w.node != nil {
+		state = w.node.state
+	}
+	if state == "" {
 		return func() {}, nil
 	}
-	return lockLogin(w.node.state, cli, slot)
+	return lockLogin(state, cli, slot)
 }
 
 func (l *Login) close() {

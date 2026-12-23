@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   api,
   CLI_ACCOUNTS,
@@ -14,11 +14,13 @@ import {
 } from '../api'
 import { type Key, useT } from '../i18n'
 import { useLoad } from '../load'
+import { type Installed, nodeCommand } from '../nodeCommand'
 import { sameLogin } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
-import { type Place, placeNodeId } from './CliPlace'
+import { type Place, placeNodeId, SERVER_PLACE } from './CliPlace'
 import { Alert, CopyField, FormActions, type useAction } from './parts'
+import { SignInTerminal } from './SignInTerminal'
 import './CliSignInFailed.css'
 
 const REASONS: Record<CliLoginReason, Key> = {
@@ -37,25 +39,26 @@ function whyKey(login: CliLogin): Key {
   return login.state === 'expired' ? 'settings.cliAccounts.expired' : 'settings.cliAccounts.failed'
 }
 
-const PROGRAMS: Record<string, Record<string, string>> = {
-  linux: {
-    user: '~/.local/share/taskto/node/bin/taskto',
-    protected: '/usr/local/libexec/taskto/taskto',
-  },
-  darwin: {
-    user: '~/"Library/Application Support/taskto/node/bin/taskto"',
-    protected: '"/Library/Application Support/taskto/node/libexec/taskto"',
-  },
-}
-
-export function signInCommand(account: string, node: Pick<ComputerNode, 'os' | 'install'>): string | null {
-  const program = PROGRAMS[node.os]?.[node.install]
-  if (!program) return null
+function signInArgs(account: string) {
   const [cli, number] = account.split('-')
-  return `${program} node login ${cli}${number ? ` --account ${number}` : ''}`
+  return `${cli}${number ? ` --account ${number}` : ''}`
 }
 
-function OnTheComputer({ account, place }: { account: string; place: Place & { kind: 'computer' } }) {
+export function signInCommand(account: string, node: Installed): string | null {
+  return node.os === 'windows' ? null : nodeCommand(node, `login ${signInArgs(account)}`)
+}
+
+function OnTheComputer({
+  account,
+  place,
+  ...terminal
+}: {
+  account: string
+  place: Place & { kind: 'computer' }
+  workspace?: number
+  onOpening: () => void
+  onOver: () => void
+}) {
   const t = useT()
   const nodes = useLoad(() => api<NodeList>('/api/me/nodes'), [])
   const node: ComputerNode | undefined = nodes.data?.nodes.find((n) => n.id === place.id)
@@ -72,6 +75,22 @@ function OnTheComputer({ account, place }: { account: string; place: Place & { k
       {node.behind && (
         <p className="settings-muted">{t('settings.cliAccounts.onComputer.update', { name: place.name })}</p>
       )}
+      <SignInTerminal account={account} node={node} {...terminal} />
+    </>
+  )
+}
+
+function OnTheServer({ account }: { account: string }) {
+  const t = useT()
+  return (
+    <>
+      <p className="settings-text">{t('settings.cliAccounts.onServer.help')}</p>
+      <CopyField
+        value={`taskto cli-login ${signInArgs(account)}`}
+        label={t('settings.cliAccounts.onComputer.command')}
+        name={t('settings.cliAccounts.onComputer.theCommand')}
+      />
+      <p className="settings-muted">{t('settings.cliAccounts.onServer.data')}</p>
     </>
   )
 }
@@ -126,14 +145,20 @@ export function CliSignInFailed({
   workspace?: number
   action: ReturnType<typeof useAction>
   onRetry: () => void
-  onSignedIn: () => void
+  onSignedIn: (focused: boolean) => void
 }) {
   const t = useT()
+  const root = useRef<HTMLDivElement>(null)
+  const opened = useRef(0)
   const [checking, setChecking] = useState(false)
   const [stillOut, setStillOut] = useState(false)
   const computer = place?.kind === 'computer' ? place : null
+  const own = useLoad(() => api<CliAccounts>(CLI_ACCOUNTS), [])
+  const onServer = (!place || place.kind === 'server') && own.data?.mode === 'local'
+  const target = computer ?? (onServer ? SERVER_PLACE : null)
   const check = async (on: Place) => {
     const mine = sameLogin()
+    const at = opened.current
     setStillOut(false)
     setChecking(true)
     await action.run(async () => {
@@ -145,18 +170,32 @@ export function CliSignInFailed({
         },
       )
       if (!saved || !mine()) return
-      if (saved.state === 'connected') onSignedIn()
-      else setStillOut(true)
+      if (saved.state === 'connected') onSignedIn(root.current?.contains(document.activeElement) === true)
+      else if (at === opened.current) setStillOut(true)
     })
     setChecking(false)
   }
   return (
-    <div className="settings-panel-body">
+    <div className="settings-panel-body" ref={root}>
       <Notice tone="danger">{t(whyKey(login))}</Notice>
-      {computer && <OnTheComputer account={account} place={computer} />}
-      {computer && stillOut && (
+      {computer && (
+        <OnTheComputer
+          account={account}
+          place={computer}
+          workspace={workspace}
+          onOpening={() => {
+            opened.current++
+            setStillOut(false)
+          }}
+          onOver={() => check(computer)}
+        />
+      )}
+      {onServer && <OnTheServer account={account} />}
+      {target && stillOut && (
         <Notice tone="warning">
-          {t('settings.cliAccounts.onComputer.stillOut', { name, computer: computer.name })}
+          {computer
+            ? t('settings.cliAccounts.onComputer.stillOut', { name, computer: computer.name })
+            : t('settings.cliAccounts.onServer.stillOut', { name })}
         </Notice>
       )}
       <Alert error={action.error} />
@@ -164,13 +203,13 @@ export function CliSignInFailed({
         <Button loading={action.busy && !checking} disabled={checking} onClick={onRetry}>
           {t('app.tryAgain')}
         </Button>
-        {computer && (
+        {target && (
           <Button
             variant="ghost"
             loading={checking}
             disabled={action.busy && !checking}
             aria-label={t('common.labelFor', { label: t('settings.cliAccounts.place.refresh'), name })}
-            onClick={() => check(computer)}
+            onClick={() => check(target)}
           >
             {t('settings.cliAccounts.place.refresh')}
           </Button>

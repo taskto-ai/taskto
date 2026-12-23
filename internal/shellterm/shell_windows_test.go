@@ -119,9 +119,32 @@ func TestWindowsNoElevatedShell(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer folder.Close()
-	if _, err := e.Open(t.Context(), folder, testSize); !errors.Is(err, ErrRoot) {
+	if _, err := e.Open(t.Context(), folder, Command{}, testSize); !errors.Is(err, ErrRoot) {
 		t.Fatalf("opened anyway: %v", err)
 	}
+}
+
+func TestWindowsNoSignInRunsInPlaceOfAShell(t *testing.T) {
+	records := filepath.Join(realDir(t), "records")
+	e := newEngine(t, func(c *Config) { c.Records = records })
+	folder, err := OpenHome(e.cfg.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer folder.Close()
+	for _, agent := range signInAgents {
+		command, err := SignIn(agent, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if term, err := e.Open(t.Context(), folder, command, testSize); !errors.Is(err, ErrKind) || term != nil {
+			t.Fatalf("%s: opened %t, %v", agent, term != nil, err)
+		}
+	}
+	if left, err := os.ReadDir(records); err != nil && !errors.Is(err, os.ErrNotExist) || len(left) != 0 {
+		t.Errorf("records left: %v %v", left, err)
+	}
+	openHome(t, e)
 }
 
 func TestWindowsEndingEndsEverythingTheShellStarted(t *testing.T) {
@@ -350,7 +373,7 @@ func TestWindowsTheTestsRunAgainWithoutTheAdministratorsRights(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer folder.Close()
-	if term, err := e.Open(t.Context(), folder, testSize); !errors.Is(err, ErrRoot) || term != nil {
+	if term, err := e.Open(t.Context(), folder, Command{}, testSize); !errors.Is(err, ErrRoot) || term != nil {
 		t.Fatalf("an elevated node opened a shell: %v", err)
 	}
 	cmd := exec.CommandContext(t.Context(), testProgram(), "-test.v", "-test.timeout=5m", "-test.run=^TestWindows")

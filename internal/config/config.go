@@ -55,6 +55,8 @@ type Config struct {
 
 	CLIWorkers             string
 	Terminals              bool
+	LocalTerminals         bool
+	LocalTerminalFolders   string
 	CLIWorkerSocket        string
 	UnsafePrivilegedAgents bool
 	CLIProxyListen         string
@@ -489,6 +491,24 @@ var settings = []setting{
 		usage: "enable personal desk shells on the isolated terminal worker (requires container CLI workers)",
 		get:   func(c Config) string { return strconv.FormatBool(c.Terminals) },
 		set:   setBool(func(c *Config) *bool { return &c.Terminals }),
+	},
+	{
+		flag: "local-terminals", env: "TASKTO_LOCAL_TERMINALS", key: "local_terminals", isBool: true,
+		usage: "let the one person of this server open a shell of this server's own account from a browser on this same machine (requires -cli-workers local, a loopback -addr and no -public-url)",
+		get:   func(c Config) string { return strconv.FormatBool(c.LocalTerminals) },
+		set:   setBool(func(c *Config) *bool { return &c.LocalTerminals }),
+	},
+	{
+		flag: "local-terminal-folders", env: "TASKTO_LOCAL_TERMINAL_FOLDERS", key: "local_terminal_folders",
+		usage: "folders a local terminal may start in besides the home folder: comma-separated absolute paths",
+		get:   func(c Config) string { return c.LocalTerminalFolders },
+		set: func(c *Config, v string) error {
+			if _, err := ParseLocalTerminalFolders(v); err != nil {
+				return err
+			}
+			c.LocalTerminalFolders = v
+			return nil
+		},
 	},
 	{
 		flag: "cli-worker-socket", env: "TASKTO_CLI_WORKER_SOCKET", key: "cli_worker_socket",
@@ -1224,6 +1244,9 @@ func Validate(cfg *Config) error {
 	}
 	if cfg.ComputerTerminals && !cfg.PairedComputers {
 		return errors.New("config: -computer-terminals needs -paired-computers")
+	}
+	if err := validateLocalTerminals(cfg); err != nil {
+		return err
 	}
 	if cfg.CLIWorkers == "container" && cfg.CLIWorkerSocket == "" {
 		return errors.New("config: -cli-workers container needs -cli-worker-socket")

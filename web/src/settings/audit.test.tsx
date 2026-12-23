@@ -373,6 +373,8 @@ test('the action filter contains the actions written to a workspace log', () => 
     'node_terminal_ended',
     'browser_location_changed',
     'browser_route_changed',
+    'local_terminal_opened',
+    'local_terminal_ended',
     'two_factor_enabled',
     'two_factor_disabled',
     'two_factor_recovery_codes_replaced',

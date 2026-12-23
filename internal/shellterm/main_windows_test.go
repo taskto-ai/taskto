@@ -134,7 +134,7 @@ func actAsNode(dir string) int {
 	if err != nil {
 		return 1
 	}
-	t, err := e.Open(context.Background(), folder, testSize)
+	t, err := e.Open(context.Background(), folder, Command{}, testSize)
 	if err != nil {
 		return 1
 	}
@@ -200,7 +200,7 @@ func openHome(t *testing.T, e *Engine) *Terminal {
 		t.Fatal(err)
 	}
 	defer folder.Close()
-	term, err := e.Open(t.Context(), folder, testSize)
+	term, err := e.Open(t.Context(), folder, Command{}, testSize)
 	if err != nil {
 		t.Fatal(err)
 	}

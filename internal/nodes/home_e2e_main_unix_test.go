@@ -31,6 +31,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == nodejobs.SuperviseArg {
 		os.Exit(nodejobs.Supervise(os.Args[2], recordedAwake(os.Args[2]).Hold))
 	}
+	if len(os.Args) == 6 && os.Args[1] == "node" && os.Args[2] == "login" {
+		os.Exit(runTestSignIn(os.Args[3:]))
+	}
 	clitest.Main()
 	os.Exit(m.Run())
 }

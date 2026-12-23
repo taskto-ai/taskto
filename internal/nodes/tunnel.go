@@ -62,10 +62,14 @@ func (s *Service) admit() bool {
 	return true
 }
 
-func (s *Service) Close() error {
+func (s *Service) CloseTerminals() {
 	if s.desk != nil {
 		s.desk.hub.Close()
 	}
+}
+
+func (s *Service) Close() error {
+	s.CloseTerminals()
 	s.mu.Lock()
 	s.closed = true
 	s.mu.Unlock()

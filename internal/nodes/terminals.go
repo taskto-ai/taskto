@@ -11,6 +11,7 @@ import (
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/audit"
 	"taskto.ai/taskto/internal/auth"
+	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/deskterm"
 	"taskto.ai/taskto/internal/nodefolders"
 )
@@ -39,7 +40,8 @@ var (
 	errTerminalBusy        = apierr.New(http.StatusConflict, apierr.CodeNodeTerminalBusy, "this computer is about to update taskto: try again in a moment")
 	errTerminalFailed      = apierr.New(http.StatusBadGateway, apierr.CodeNodeTerminalFailed, "the terminal didn't start")
 	errTerminalNotFound    = apierr.New(http.StatusNotFound, apierr.CodeNodeTerminalNotFound, "no such terminal")
-	errTerminalRequest     = apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "the kind, the folder or the size of the terminal is not valid")
+	errTerminalRequest     = apierr.New(http.StatusBadRequest, apierr.CodeBadRequest, "the kind, the folder, the account or the size of the terminal is not valid")
+	errTerminalNoSignIns   = apierr.New(http.StatusConflict, apierr.CodeCLIWorkersOff, "coding agents are off on this server")
 	errTerminalSignedOut   = apierr.New(http.StatusUnauthorized, apierr.CodeNotLoggedIn, "session required")
 
 	errTerminalAnswered = errors.New("the request was answered")
@@ -57,6 +59,7 @@ type ComputerTerminal struct {
 	ID         string `json:"id"`
 	Kind       string `json:"kind"`
 	Folder     string `json:"folder"`
+	Account    string `json:"account"`
 	OpenedAt   string `json:"opened_at"`
 	Attachable bool   `json:"attachable"`
 }
@@ -64,6 +67,12 @@ type ComputerTerminal struct {
 type OpenedTerminal struct {
 	ID string `json:"id"`
 }
+
+type SignIns interface {
+	SignInOn(ctx context.Context, user, node int64, account string) (cli cliworker.CLI, number int, check func(context.Context) error, err error)
+}
+
+func (s *Service) SetSignIns(accounts SignIns) { s.signIns = accounts }
 
 type deskTerminals struct {
 	hub    *deskterm.Hub
@@ -162,8 +171,13 @@ func (s *Service) computerTerminals(ctx context.Context, owner deskterm.Owner) (
 	out.PasswordNeeded = !s.desk.hub.Proved(owner)
 	out.Computer = computerTerminalState(s.terminalClient(owner.User, owner.Target).list(ctx))
 	for _, t := range s.desk.hub.List(owner.User, owner.Target) {
-		out.Terminals = append(out.Terminals, ComputerTerminal{ID: t.ID, Kind: t.Kind, Folder: t.Label,
-			OpenedAt: t.Opened.UTC().Format(time.RFC3339), Attachable: t.Login == owner.Login})
+		shown := ComputerTerminal{ID: t.ID, Kind: t.Kind, OpenedAt: t.Opened.UTC().Format(time.RFC3339), Attachable: t.Login == owner.Login}
+		if t.Kind == terminalKindSignIn {
+			shown.Account = t.Label
+		} else {
+			shown.Folder = t.Label
+		}
+		out.Terminals = append(out.Terminals, shown)
 	}
 	return out, nil
 }
@@ -218,14 +232,59 @@ func (s *Service) recordTerminalEnd(ctx context.Context, user, node int64, reaso
 
 type terminalOpenBody struct {
 	reauthBody
-	Kind   string `json:"kind"`
-	Folder string `json:"folder"`
-	Cols   uint16 `json:"cols"`
-	Rows   uint16 `json:"rows"`
+	Kind    string `json:"kind"`
+	Folder  string `json:"folder"`
+	Account string `json:"account"`
+	Cols    uint16 `json:"cols"`
+	Rows    uint16 `json:"rows"`
 }
 
 func (b terminalOpenBody) valid() bool {
-	return b.Kind == terminalKindShell && (b.Folder == terminalHome || nodefolders.ValidID(b.Folder)) && b.size().Valid()
+	if !b.size().Valid() {
+		return false
+	}
+	switch b.Kind {
+	case terminalKindShell:
+		return b.Account == "" && (b.Folder == terminalHome || nodefolders.ValidID(b.Folder))
+	case terminalKindSignIn:
+		return b.Account != "" && b.Folder == ""
+	}
+	return false
+}
+
+func (b terminalOpenBody) label() string {
+	if b.Kind == terminalKindSignIn {
+		return b.Account
+	}
+	return b.Folder
+}
+
+func (s *Service) terminalStart(ctx context.Context, owner deskterm.Owner, body terminalOpenBody) (terminalStart, error) {
+	if body.Kind != terminalKindSignIn {
+		return terminalStart{kind: body.Kind, folder: body.Folder}, nil
+	}
+	if s.signIns == nil {
+		return terminalStart{}, errTerminalNoSignIns
+	}
+	cli, number, check, err := s.signIns.SignInOn(ctx, owner.User, owner.Target, body.Account)
+	return terminalStart{kind: body.Kind, folder: terminalHome, cli: cli, number: number, check: check}, err
+}
+
+func (t terminalStart) details() audit.Details {
+	details := audit.Details{"kind": t.kind}
+	if t.kind == terminalKindSignIn {
+		details["cli"] = string(t.cli)
+	}
+	return details
+}
+
+func (t terminalStart) over(ctx context.Context) {
+	if t.check == nil {
+		return
+	}
+	if err := t.check(ctx); err != nil {
+		slog.WarnContext(ctx, "nodes: a sign-in terminal ended and the account could not be checked")
+	}
 }
 
 func (b terminalOpenBody) size() deskterm.Size { return deskterm.Size{Cols: b.Cols, Rows: b.Rows} }
@@ -239,16 +298,20 @@ func (s *Service) openTerminal(w http.ResponseWriter, r *http.Request, accounts 
 	if on == 0 {
 		return "", errTerminalSettingOff
 	}
+	start, err := s.terminalStart(r.Context(), owner, body)
+	if err != nil {
+		return "", err
+	}
 	record := func(ctx context.Context, tx *sql.Tx) error {
 		if now, err := terminalSwitch(ctx, tx, owner.User, owner.Target); err != nil {
 			return err
 		} else if now != on {
 			return errTerminalSettingOff
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: owner.User, Action: audit.NodeTerminalOpened, TargetType: audit.TargetNode, Target: owner.Target, Details: audit.Details{"kind": body.Kind}})
+		return audit.Record(ctx, tx, audit.Event{Actor: owner.User, Action: audit.NodeTerminalOpened, TargetType: audit.TargetNode, Target: owner.Target, Details: start.details()})
 	}
 	return hub.Open(deskterm.Request{
-		Owner: owner, Kind: body.Kind, Label: body.Folder,
+		Owner: owner, Kind: body.Kind, Label: body.label(),
 		Watch: func(ctx context.Context, every time.Duration) (context.Context, context.CancelFunc) {
 			return accounts.WatchSession(r.WithContext(ctx), every)
 		},
@@ -278,7 +341,7 @@ func (s *Service) openTerminal(w http.ResponseWriter, r *http.Request, accounts 
 		},
 		Start: func(ctx context.Context) (string, deskterm.Shell, error) {
 			sent := client.to() != nil
-			id, err := client.open(ctx, body.Folder, body.size())
+			id, err := client.open(ctx, start, body.size())
 			if err != nil {
 				if sent && !errors.As(err, new(*terminalRefusal)) {
 					return "", nil, errors.Join(deskterm.ErrUnconfirmed, terminalReply(err))
@@ -290,6 +353,7 @@ func (s *Service) openTerminal(w http.ResponseWriter, r *http.Request, accounts 
 		Ended: func(ctx context.Context, reason deskterm.Reason, minutes int64) {
 			s.recordTerminalEnd(ctx, owner.User, owner.Target, reason, minutes)
 		},
+		After: start.over,
 	})
 }
 

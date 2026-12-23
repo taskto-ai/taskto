@@ -1,9 +1,10 @@
 # A terminal on a paired computer and in local mode
 
 > **Status: decided, being built** in the order of the [build steps](#build-steps). Built so far:
-> the sign-in help (step 1), the shell engine (step 2), the computer's side
-> ([below](#the-computers-side-as-built), step 3), the server's side for a paired computer
-> (step 4) and [Windows in user mode](#windows-as-built) (step 8). No page of the web app opens a terminal yet. The owner's choices are at the end
+> the sign-in help (step 1), the shell engine (step 2), for a paired computer its own side
+> ([below](#the-computers-side-as-built), step 3), the server's side (step 4), the web app
+> ([below](#the-web-app-as-built), step 5) and the [sign-in terminal](#when-a-sign-in-fails) (step 6),
+> [local mode](#local-mode) (step 7) and [Windows in user mode](#windows-as-built) (step 8). The owner's choices are at the end
 > ([Decided by the owner](#decided-by-the-owner)). What existed before is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
@@ -143,9 +144,9 @@ points a CLI at taskto's own config folder. This keeps the present answer to the
 ## When a sign-in fails
 
 A sign-in (`internal/cliworker/login.go`) can end `failed` or `expired`, and trying again can fail the
-same way. Points 1, 2, 3, 5 and 6 are built, on Linux and macOS
+same way. All of these are built, on Linux and macOS
 ([Signing in on the computer itself](paired-computers.md#signing-in-on-the-computer-itself)); on
-Windows the command in point 3 is not. Point 4 comes with the terminal. The ways forward, in order:
+Windows points 3 and 4 are not. The ways forward, in order:
 
 1. **Say why.** A closed `reason`, translated by the web app: `not_started`, `link_not_recognised`,
    `cli_refused`, `expired`, `not_signed_in` (the CLI finished but its status says no),
@@ -158,7 +159,7 @@ Windows the command in point 3 is not. Point 4 comes with the terminal. The ways
    server, no taskto terminal has to be on, and a new link address or an extra question doesn't
    matter, because the person sees the CLI itself.
 4. **Sign in in a terminal**, for a person away from the keyboard, when terminals are on for that
-   computer. The desk opens a terminal that runs the same fixed command in place of a shell and
+   computer. The failed screen opens a terminal that runs the same fixed command in place of a shell and
    ends with it. The server sends the CLI's name and the account number, both from closed lists. It
    needs the same switches as the shell.
 5. **taskto checks.** After 3 or 4 the server asks the CLI's own status (`GET /status/{user}/{cli}`)
@@ -180,7 +181,9 @@ the CLI's own interactive login is used, never a command that prints a token for
 screen".
 
 For an account that runs **on the server** in container mode, only steps 1, 2 and 6 apply. The
-container's terminal is offline and stays so.
+container's terminal is offline and stays so. In [local mode](#local-mode) the command of step 3 is
+`taskto cli-login`, and there is no step 4: the failed screen offers a terminal only for an account
+on a paired computer.
 
 ## Only the person, not the agent
 
@@ -301,18 +304,23 @@ connection switches them off again.
 
 | Status | Codes |
 |---|---|
-| 400 | `invalid`: another person, an unknown field, a path as folder, an unknown kind, a bad size or number |
+| 400 | `invalid`: another person, an unknown field, a path as folder, an unknown kind, a bad size or number, a sign-in of an unknown CLI or account number or with a folder other than `home` |
 | 403 | `terminals_off`, `root` |
 | 404 | `not_found`, `folder_gone` |
 | 409 | `sequence` (with the last number taken), `cursor`, `limit`, `closed`, `busy` (an update is being installed) |
 | 410 | `ended`, with the reason: `closed`, `exited`, `idle`, `expired` (8 hours), `lost` (its helper died), `lease`, `off`, `no_grant`, `removed` |
 | 500 | `not_started`, `failed` |
-| 501 | `kind_unsupported` (`sign_in` until step 6), `unsupported` |
+| 501 | `unsupported`; `kind_unsupported`: a sign-in on Windows, or with a program from before the sign-in terminal |
 
 A shell that exited by itself still gives its last output before the `410`. One that was ended does
 not. An ended terminal is kept for a minute at most; then its id is `404`. A node from before this
 step, a protected install on Windows, and one whose terminals could not start answer `404` on the list
 too.
+
+**A sign-in** (`"kind": "sign_in"`, with `cli` and `slot`, a number from 1 to 9) runs the node's own
+program as `taskto node login <cli> --account <slot>` where a shell would run. `shellterm.SignIn` is the
+only way to make that command, from its own closed list, and the engine writes its arguments. The
+environment, limits, record and ending are a shell's. Not [on Windows](#windows-as-built).
 
 **The lease** is renewed by every request that names the terminal, never by the list. **Input**
 numbers start at 1. The same number with the same bytes is answered as the first time and types
@@ -382,7 +390,13 @@ it can't be moved or swapped meanwhile. It must be on a drive of the computer: a
 `folder_gone`.
 
 **The console** is a ConPTY over two pipes with random names that only the person may open. Ctrl+C reaches
-the program in the shell. `kind: sign_in` is `kind_unsupported`.
+the program in the shell.
+
+**A sign-in** can't be opened: `taskto node login` doesn't exist on Windows. The engine itself refuses the
+command before it opens anything, the route answers `kind_unsupported`, and the web app doesn't offer it.
+
+**The command the web app shows** for the computer's own switch is the full path of the installed program, written
+for PowerShell, which it says.
 
 **What the tests ran on.** The engine and node tests ran on Windows 11, as an ordinary user over SSH and
 in a signed-in desktop session. The engine's also ran from an administrator's console: there the shell is
@@ -429,7 +443,11 @@ be reached. So the recommended form is only for the person sitting at that machi
 - the secrets are kept out of the environment and the command line. They are **not** kept out of
   reach as files, and the screen says so.
 
-Plan B in local mode is `taskto cli-login <cli>`, the counterpart of `taskto node login`.
+Built as described in [cli-workers.md](cli-workers.md#terminals-in-local-mode). `-cli-workers local`
+has to be set by name: the default that works out to `local` isn't enough.
+
+Plan B in local mode is `taskto cli-login <cli>`, the counterpart of `taskto node login`, built as
+described in [cli-workers.md](cli-workers.md#signing-in-from-the-command-line-in-local-mode).
 
 ## Which rules and decisions this changes
 
@@ -493,14 +511,15 @@ build on step 2.
 4. **The server's side** (built). `-computer-terminals`, the migration, the switch with the password, open,
    attach and end, the audit events.
    *Accepted when* the cross-user, switch and ending tests above pass against a fake computer.
-5. **The web app.** The switch and its consent in Settings → Computers, the computer and folder
+5. **The web app** (built, [below](#the-web-app-as-built)). The switch and its consent in Settings →
+   Your computers, the computer and folder
    choice in the desk's terminal menu, the line that says what the shell reaches, the open terminals.
    *Accepted when* the flow passes in `make web-e2e` against a real node, in both languages.
-6. **The sign-in terminal.** `kind: sign_in`, offered on the failed screen, with the status check at
+6. **The sign-in terminal** (built, [above](#when-a-sign-in-fails)). `kind: sign_in`, offered on the failed screen, with the status check at
    its end.
    *Accepted when* a fake CLI that asks an unexpected question is signed in from the desk.
    *Tests:* only the fixed command runs; it ends with the command; no shell is left.
-7. **Local mode**, as [above](#local-mode).
+7. **Local mode**, as [above](#local-mode). *Built*, with `taskto cli-login`.
    *Tests:* each start-up refusal, a non-loopback `Host`, a second user ending the shells.
 8. **Windows, user mode** (built, as [described above](#windows-as-built)): ConPTY through `golang.org/x/sys/windows`, in the job and with the
    restricted token of `internal/winproc`.
@@ -510,6 +529,37 @@ build on step 2.
 Windows; a terminal for another person or shared to watch; recording or searching output; file
 transfer (shared folders do that); shells that outlive the server or the login; network access or
 sign-in in the container terminal; Antigravity and OpenCode, which don't run on computers.
+
+## The web app, as built
+
+**Settings → Your computers → Terminal** (`web/src/settings/ComputerTerminal.tsx`) shows both
+switches. The computer's own is shown with the command that changes it there, and has no control. The command
+names the program by its full path (`web/src/nodeCommand.ts`, shared with the sign-in help), and where
+the system or the install isn't known it says that `taskto` stands for that computer's program. The
+one in taskto.ai needs the password to turn on, under a notice that says what it means, and nothing to
+turn off. The open terminals are listed with **End**, those of other logins too.
+
+**On the desk**, the terminal menu offers a computer when the server allows terminals on computers. It
+offers this login's own open ones to go back to. The dialog (`web/src/desk/ComputerTerminalDialog.tsx`)
+takes a computer and a folder, says that the folder is only where the shell starts, and asks for the
+password when the server says this login owes it. When a switch is off or the computer is away it names
+that one thing and where to change it, opens nothing, and never picks another computer, not even when the chosen one leaves the list.
+
+**The screen** is `web/src/desk/TerminalScreen.tsx`, the one the container's terminal uses. A caller
+that gives it a `shell` (`DeskShell`: the id, the path to attach to, the name and the texts) gets a
+terminal that is already open, and the screen only attaches. It knows nothing of computers, and
+local mode gives it one too.
+
+- The output is untrusted. It is drawn by xterm.js, never as HTML. A link in it opens nothing, and a
+  request to write the clipboard or change the page's title does nothing.
+- Nothing typed or shown is stored in the browser. The one thing remembered is whether the terminal is
+  read aloud, a preference.
+- A lost connection says that the terminal may still be running and offers **Reconnect** and **End terminal**, which resumes
+  after the last byte. A gap is said, and so is each reason a terminal ended, in the person's language.
+- **Ctrl+Shift+Enter** leaves the terminal for its buttons, since Tab belongs to the shell. On a touch
+  screen a row of keys types Esc, Tab, Ctrl+C and the arrows.
+- **End terminal** asks the server to end it, and the screen closes only when that worked.
+- A change of login closes the screen, also when the same person signs in again in another tab.
 
 ## Decided by the owner
 

@@ -128,7 +128,15 @@
         "command": "Comando para entrar no computador",
         "theCommand": "o comando",
         "update": "{name} usa uma versão mais antiga do taskto.ai. Se ele não conhecer este comando, atualize-o primeiro.",
-        "stillOut": "{name} ainda não está conectado em {computer}."
+        "stillOut": "{name} ainda não está conectado em {computer}.",
+        "away": "Longe de {name}? Você pode rodar o mesmo comando daqui, em um terminal nesse computador.",
+        "terminal": "Entrar em um terminal",
+        "start": "Começar a entrar"
+      },
+      "onServer": {
+        "help": "Você pode entrar no próprio computador do servidor. Abra o terminal dele, rode este comando e depois escolha Verificar de novo aqui:",
+        "data": "Se ele não encontrar os dados do servidor, acrescente -data-dir e a pasta que o servidor usa.",
+        "stillOut": "{name} ainda não está conectado no computador do servidor."
       },
       "others": {
         "title": "Ou use outra conta que já funciona:",

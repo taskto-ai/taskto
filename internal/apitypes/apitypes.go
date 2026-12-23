@@ -33,6 +33,7 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/legalholds"
 	"taskto.ai/taskto/internal/loadstats"
+	"taskto.ai/taskto/internal/localterm"
 	"taskto.ai/taskto/internal/nodes"
 	"taskto.ai/taskto/internal/notifications"
 	"taskto.ai/taskto/internal/offboarding"
@@ -201,6 +202,10 @@ func Roots() []Root {
 		root[cliaccounts.SwitchingState]("SwitchingState"),
 		root[cliaccounts.Account]("CLIAccount"),
 		root[cliaccounts.TerminalList]("TerminalList"),
+		root[localterm.List]("LocalTerminalList"),
+		root[localterm.Folder]("LocalTerminalFolder"),
+		root[localterm.Terminal]("LocalTerminal"),
+		root[localterm.Opened]("LocalTerminalOpened"),
 		root[cliaccounts.TerminalEvent]("TerminalEvent"),
 		root[notifications.Item]("NotificationItem"),
 		root[notifications.List]("NotificationList"),

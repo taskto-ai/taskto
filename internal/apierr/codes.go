@@ -355,6 +355,13 @@ const (
 	CodeBrowserRouteNodeGone    Code = "browser_route_node_gone"
 	CodeBrowserRouteNodeOffline Code = "browser_route_node_offline"
 
+	CodeLocalTerminalElsewhere Code = "local_terminal_elsewhere"
+	CodeLocalTerminalFolder    Code = "local_terminal_folder"
+	CodeLocalTerminalLimit     Code = "local_terminal_limit"
+	CodeLocalTerminalPassword  Code = "local_terminal_password"
+	CodeLocalTerminalShared    Code = "local_terminal_shared"
+	CodeLocalTerminalStart     Code = "local_terminal_start"
+
 	CodeProviderNotFound           Code = "provider_not_found"
 	CodeProviderNameInvalid        Code = "provider_name_invalid"
 	CodeProviderNameTaken          Code = "provider_name_taken"

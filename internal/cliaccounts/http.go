@@ -276,19 +276,26 @@ func (s *Service) handleCancel(w http.ResponseWriter, r *http.Request, user int6
 }
 
 func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64, a ref, t loginTarget) {
-	key := watchKey{user, a}
-	known, placed, err := s.load(r.Context(), user, a)
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	before := s.settledAt(key)
-	st, err := t.api.Status(r.Context(), user, a.cli, a.slot)
-	if err != nil {
+	if err := s.checkSaved(r.Context(), user, a, t); err != nil {
 		workerError(w, r, a, err)
 		return
 	}
+	s.writeAccount(w, r, user, a)
+}
+
+func (s *Service) checkSaved(ctx context.Context, user int64, a ref, t loginTarget) error {
+	key := watchKey{user, a}
+	known, placed, err := s.load(ctx, user, a)
+	if err != nil {
+		return err
+	}
+	before := s.settledAt(key)
+	st, err := t.api.Status(ctx, user, a.cli, a.slot)
+	if err != nil {
+		return err
+	}
 	unlock := s.lockAccount(key)
+	defer unlock()
 	switch {
 	case !placed || known.node != t.node || (t.node != 0 && (known.pin() != t.seen.row || !s.settledAt(key).Equal(before))):
 	case st.LoggedIn:
@@ -297,19 +304,14 @@ func (s *Service) handleCheck(w http.ResponseWriter, r *http.Request, user int64
 			event := personalEvent(audit.CLIAccountConnected, user, a)
 			connected = &event
 		}
-		err = s.setConnectedIfKnown(r.Context(), known.pin(), t.node, st.Method, connected)
+		err = s.setConnectedIfKnown(ctx, known.pin(), t.node, st.Method, connected)
 		if err == nil && known.state != Connected {
 			s.invalidateLimits(key)
 		}
 	default:
-		err = s.setReconnect(r.Context(), known.pin())
+		err = s.setReconnect(ctx, known.pin())
 	}
-	unlock()
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	s.writeAccount(w, r, user, a)
+	return err
 }
 
 func (s *Service) writeAccount(w http.ResponseWriter, r *http.Request, user int64, a ref) {

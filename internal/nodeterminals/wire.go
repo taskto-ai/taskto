@@ -84,7 +84,6 @@ type Refusal struct {
 var (
 	errBusy     = errors.New("the computer is about to update its program")
 	errInvalid  = errors.New("invalid request")
-	errKind     = errors.New("this computer can't open that kind of terminal")
 	errMissing  = errors.New("no such terminal")
 	errOff      = errors.New("terminals are off on this computer: taskto node terminal on turns them on there")
 	errSequence = errors.New("that input is out of sequence")
@@ -98,6 +97,7 @@ var refusals = []struct {
 	{errInvalid, "invalid", http.StatusBadRequest},
 	{ptyio.ErrSize, "invalid", http.StatusBadRequest},
 	{shellterm.ErrInput, "invalid", http.StatusBadRequest},
+	{shellterm.ErrCommand, "invalid", http.StatusBadRequest},
 	{errOff, "terminals_off", http.StatusForbidden},
 	{shellterm.ErrRoot, "root", http.StatusForbidden},
 	{errMissing, "not_found", http.StatusNotFound},
@@ -108,7 +108,7 @@ var refusals = []struct {
 	{shellterm.ErrClosed, "closed", http.StatusConflict},
 	{errBusy, "busy", http.StatusConflict},
 	{shellterm.ErrEnded, "ended", http.StatusGone},
-	{errKind, "kind_unsupported", http.StatusNotImplemented},
+	{shellterm.ErrKind, "kind_unsupported", http.StatusNotImplemented},
 	{ptyio.ErrUnsupported, "unsupported", http.StatusNotImplemented},
 	{shellterm.ErrStart, "not_started", http.StatusInternalServerError},
 }

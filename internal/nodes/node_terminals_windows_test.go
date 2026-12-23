@@ -168,6 +168,21 @@ func TestWindowsTerminalIsDrivenThroughTheNodesRoutesAndOffEndsIt(t *testing.T) 
 	n.until(id, "next-Desktop-42")
 }
 
+func TestWindowsTerminalRefusesASignIn(t *testing.T) {
+	if !runFilteredNode(t) {
+		return
+	}
+	n := windowsTerminalNode(t, nil)
+	switchWindows(t, n.state, "cmd")
+	status, body := n.do("POST", "/terminals", fmt.Sprintf(`{"user":%d,"kind":"sign_in","folder":"home","cli":"claude","slot":1,"cols":120,"rows":24}`, testAccount.User))
+	if status != http.StatusNotImplemented || !strings.Contains(body, `"kind_unsupported"`) {
+		t.Fatalf("a sign-in: %d %s", status, body)
+	}
+	if status, body := n.do("GET", fmt.Sprintf("/terminals?user=%d", testAccount.User), ""); status != http.StatusOK || !strings.Contains(body, `"terminals":[]`) {
+		t.Fatalf("after the refusal: %d %s", status, body)
+	}
+}
+
 func TestWindowsTerminalStartsInASharedFolderByItsIdOnly(t *testing.T) {
 	if !runFilteredNode(t) {
 		return

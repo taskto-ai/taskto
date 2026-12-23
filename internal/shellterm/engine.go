@@ -32,6 +32,7 @@ var (
 	ErrEnded      = errors.New("the terminal has ended")
 	ErrFolderGone = errors.New("the starting folder is gone")
 	ErrInput      = errors.New("invalid terminal input length")
+	ErrKind       = errors.New("this computer can't open that kind of terminal")
 	ErrLimit      = errors.New("too many terminals are open on this computer")
 	ErrRoot       = errors.New("refusing to open a terminal as root (docs/agent-safety.md)")
 	ErrStart      = errors.New("the terminal did not start")
@@ -107,7 +108,7 @@ func New(cfg Config) (*Engine, error) {
 	return &Engine{cfg: cfg, guard: ordinaryUser, round: newRound(), terminals: map[string]*Terminal{}}, nil
 }
 
-func (e *Engine) Open(ctx context.Context, folder *Folder, size ptyio.Size) (*Terminal, error) {
+func (e *Engine) Open(ctx context.Context, folder *Folder, command Command, size ptyio.Size) (*Terminal, error) {
 	if !size.Valid() {
 		return nil, ptyio.ErrSize
 	}
@@ -123,7 +124,7 @@ func (e *Engine) Open(ctx context.Context, folder *Folder, size ptyio.Size) (*Te
 	defer cancel()
 	defer context.AfterFunc(round.ctx, cancel)()
 	id := newID()
-	p, err := e.start(ctx, id, folder.dir, size)
+	p, err := e.start(ctx, id, folder.dir, command, size)
 	if err != nil {
 		e.release()
 		if round.ctx.Err() != nil {
