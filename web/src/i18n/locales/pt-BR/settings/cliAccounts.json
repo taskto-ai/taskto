@@ -124,7 +124,7 @@
         "status_unreadable": "A tentativa de entrar terminou, mas o taskto.ai não conseguiu ler se a conta está conectada."
       },
       "onComputer": {
-        "help": "Você pode entrar no próprio {name}. Abra o aplicativo de terminal dele, rode este comando e depois escolha Verificar de novo aqui:",
+        "help": "Você pode entrar no próprio {name}. Abra o terminal dele, rode este comando e depois escolha Verificar de novo aqui:",
         "command": "Comando para entrar no computador",
         "theCommand": "o comando",
         "update": "{name} usa uma versão mais antiga do taskto.ai. Se ele não conhecer este comando, atualize-o primeiro.",
