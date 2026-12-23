@@ -32,8 +32,9 @@ node that **runs as the person, under a per-user service**:
 
 - the server enforces the owner's approval of taskto's tools that change something
   (`node_tool_approvals`, [Approval](paired-computers.md#approval-of-tasktos-tools-enforced-by-the-server));
-- a node runs only the three CLIs (Claude Code, Codex, Grok Build). The server never sends a
-  command line, a path or an argument;
+- a turn runs only the three CLIs (Claude Code, Codex, Grok Build), and the server never sends it a
+  command line, a path or an argument. The one command the server sends is a [background
+  job](#background-jobs-on-the-node)'s;
 - the CLIs' permission prompts stay on, and `allow_all` is refused unless the person allowed it
   on that computer;
 - the working folder stays confined (`os.Root`, the names check, the read-only policy of
@@ -894,7 +895,10 @@ where it is code:
 
 - a new connection evicting the old one. The one-tunnel rule stands
   (`node_tunnel_busy`);
-- arbitrary commands. The node's API has no "run this" route, and the server sends no command line;
+- a command of the server's own choosing. A turn carries no command line. The one route that takes a
+  command is `POST /jobs`, for a [background job](#background-jobs-on-the-server): the server sends
+  one only for a `start_job` call its owner allowed, or in a conversation set to allow everything.
+  The server enforces that. The computer runs what it is sent and does not check it;
 - a SOCKS proxy guarded by a password. The home connection stays `CONNECT` over the tunnel, off
   by default, refusing private addresses;
 - CDP on a loopback port. Chrome is driven only over its pipe;
