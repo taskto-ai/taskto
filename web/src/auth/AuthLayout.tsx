@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef } from 'react'
+import { type FormEvent, type ReactNode, useLayoutEffect, useRef } from 'react'
 import { BrandLogo } from '../BrandLogo'
 import { PageHeader } from '../ui/PageHeader'
 import './AuthLayout.css'
@@ -49,7 +49,7 @@ export function AuthForm({
   children: ReactNode
 }) {
   const ref = useRef<HTMLFormElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const form = ref.current
     if (!failure || !form) return
     const target =
