@@ -456,7 +456,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `local_terminal_limit` | 409 | Four local terminals are open. |
 | `local_terminal_password` | 403 | The first local terminal after a sign-in needs the password. |
 | `local_terminal_shared` | 409 | The server has more than one account, so it opens no local terminal. |
-| `local_terminal_start` | 500 | The local terminal's shell didn't start. |
+| `local_terminal_start` | 500, 503 | The local terminal's shell didn't start; `503` when the server is stopping. |
 | `provider_not_found` | 404 | No such provider account of the workspace's, or of the caller's own. |
 | `provider_name_invalid` | 400 | A provider account's name must be 1 to `max` characters of `a-z`, `0-9`, `.`, `_` or `-`. |
 | `provider_name_taken` | 409 | An account with this name exists. |
@@ -6665,6 +6665,7 @@ field is refused, so a request can name no path, program or variable. `201 {"id"
 | `409 local_terminal_folder` | the folder isn't in the list, is gone or was replaced |
 | `409 local_terminal_limit` | four are open |
 | `500 local_terminal_start` | the shell didn't start |
+| `503 local_terminal_start` | the server is stopping |
 
 `local_terminal_opened` (no details) is recorded before the shell starts, in the transaction that
 checks the password. `local_terminal_ended` has `reason` (`exited`, `closed`, `idle`, `expired`,

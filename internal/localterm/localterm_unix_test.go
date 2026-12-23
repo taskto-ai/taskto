@@ -623,6 +623,50 @@ func TestStoppingTheServerEndsTheShellsAndRecordsIt(t *testing.T) {
 	}
 }
 
+func TestAPageHearsThatTheServerStoppedBeforeCloseReturns(t *testing.T) {
+	w := newWorld(t)
+	page := w.person.attach(w.person.open("home"))
+	page.run("echo at-$((6*7))")
+	page.shows("at-42")
+	w.svc.Close()
+	w.srv.CloseClientConnections()
+	if e := page.ends(); e.Reason != deskterm.ServerStopped {
+		t.Errorf("%+v", e)
+	}
+	w.person.refused(http.StatusServiceUnavailable, "local_terminal_start", w.person.request("POST", route, opening("home")))
+}
+
+func TestAnEndingIsRecordedOnceTheDatabaseTakesItAgain(t *testing.T) {
+	w := newWorld(t)
+	w.person.open("home")
+	if _, err := w.db.Exec(`CREATE TRIGGER no_ending BEFORE INSERT ON audit_events WHEN NEW.action = 'local_terminal_ended' BEGIN SELECT RAISE(ABORT, 'no audit'); END`); err != nil {
+		t.Fatal(err)
+	}
+	w.person.must(http.StatusNoContent, "POST", "/api/logout", nil, nil)
+	eventually(t, "the shell ends", func() bool { return len(w.svc.engine.Running()) == 0 })
+	time.Sleep(recordRetry)
+	if _, err := w.db.Exec(`DROP TRIGGER no_ending`); err != nil {
+		t.Fatal(err)
+	}
+	w.recorded(opened, endedBy("signed_out", 0))
+}
+
+func TestOnlyASignInThatIsGoneIsAnsweredAsSignedOut(t *testing.T) {
+	w := newWorld(t)
+	accounts := auth.New(w.db, auth.Options{HashParams: auth.Params{Memory: 64, Time: 1, Threads: 1}, InsecureCookies: true, Key: mustKey(t)})
+	r := w.person.request("GET", route, nil)
+	login, err := accounts.SessionPublicID(r)
+	if err != nil || login == "" {
+		t.Fatalf("%q, %v", login, err)
+	}
+	if err := lostLogin(accounts, r, deskterm.Owner{Login: login}); !errors.Is(err, errUnread) {
+		t.Errorf("a sign-in that is still there: %v", err)
+	}
+	if err := lostLogin(accounts, r, deskterm.Owner{Login: "another"}); !errors.Is(err, deskterm.ErrLogin) {
+		t.Errorf("a sign-in that is gone: %v", err)
+	}
+}
+
 func TestARequestNamesOnlyAFolderOfTheList(t *testing.T) {
 	w := newWorld(t)
 	for _, folder := range []string{"", w.home, w.listed, "/", "../" + filepath.Base(w.listed), idOf("/")} {
