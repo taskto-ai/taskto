@@ -287,7 +287,11 @@ func (s *windowsSession) record(event string) error {
 	defer s.mu.Unlock()
 	const file = "session.log"
 	var data []byte
-	f, err := s.policy.Open(s.dir, file)
+	var f *os.File
+	err := winsec.WaitShared(func() (err error) {
+		f, err = s.policy.Open(s.dir, file)
+		return err
+	})
 	if err == nil {
 		data, err = io.ReadAll(io.LimitReader(f, sessionLogLimit))
 		if closeErr := f.Close(); err != nil || closeErr != nil {
@@ -298,10 +302,14 @@ func (s *windowsSession) record(event string) error {
 	}
 	line := time.Now().UTC().Format(time.RFC3339) + " " + event + "\n"
 	if len(data)+len(line) > sessionLogLimit {
-		if err := s.policy.Replace(s.dir, "session.old", data); err != nil {
+		if err := s.replace("session.old", data); err != nil {
 			return err
 		}
 		data = nil
 	}
-	return s.policy.Replace(s.dir, file, append(data, line...))
+	return s.replace(file, append(data, line...))
+}
+
+func (s *windowsSession) replace(name string, data []byte) error {
+	return winsec.WaitShared(func() error { return s.policy.Replace(s.dir, name, data) })
 }

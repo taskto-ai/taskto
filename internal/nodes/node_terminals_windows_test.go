@@ -533,3 +533,29 @@ func TestWindowsTerminalSwitchIsReadWhileFilesAroundItAreReplaced(t *testing.T) 
 		t.Fatalf("%d reads, failed %v", reads, failed)
 	}
 }
+
+func TestWindowsTerminalSwitchAndTheSessionsLogAreWrittenAtTheSameTime(t *testing.T) {
+	s := testWindowsSession(t)
+	state := &NodeState{Path: filepath.Dir(s.dir), owner: s.policy.Owner}
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	saves, unsaved := 0, map[string]int{}
+	var saving sync.WaitGroup
+	saving.Go(func() {
+		for ; ctx.Err() == nil; saves++ {
+			if err := SetNodeTerminals(state, saves%2 == 0); err != nil {
+				unsaved[err.Error()]++
+			}
+		}
+	})
+	lines, lost := 0, map[string]int{}
+	for ; ctx.Err() == nil; lines++ {
+		if err := s.record("online"); err != nil {
+			lost[err.Error()]++
+		}
+	}
+	saving.Wait()
+	if len(lost)+len(unsaved) != 0 || lines < 20 || saves < 20 {
+		t.Fatalf("%d lines, lost %v; %d saves, failed %v", lines, lost, saves, unsaved)
+	}
+}

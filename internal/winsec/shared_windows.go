@@ -25,9 +25,13 @@ func (p Private) OpenShared(dir, name string) (*os.File, error) {
 func WaitShared(use func() error) error {
 	for try := 1; ; try++ {
 		err := use()
-		if try == sharedTries || !errors.Is(err, windows.ERROR_SHARING_VIOLATION) && !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		if try == sharedTries || !mayPass(err) {
 			return err
 		}
 		time.Sleep(sharedPause << (try - 1))
 	}
+}
+
+func mayPass(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_ACCESS_DENIED) || errors.Is(err, ErrWrite)
 }
