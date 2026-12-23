@@ -194,7 +194,14 @@ func mergeEnv(base, extra []string) []string {
 	return append(out, extra...)
 }
 
-func prepare(cli CLI, slot Slot, dirs Dirs, o Overrides, sandbox string, proxy *Proxy, tools *Tools, keepTools bool, approve []string) error {
+type keptTools struct {
+	any bool
+	url string
+}
+
+func (k keptTools) on() bool { return k.any || k.url != "" }
+
+func prepare(cli CLI, slot Slot, dirs Dirs, o Overrides, sandbox string, proxy *Proxy, tools *Tools, keep keptTools, approve []string) error {
 	if cli == openCode || cli == Antigravity {
 		return nil
 	}
@@ -204,20 +211,20 @@ func prepare(cli CLI, slot Slot, dirs Dirs, o Overrides, sandbox string, proxy *
 		return err
 	}
 	for _, f := range files {
-		if keepTools && sameButForTools(cli, config, f) {
+		if keep.on() && sameButForTools(cli, config, f, keep) {
 			continue
 		}
 		if err := writeFileAtomic(filepath.Join(config, f.name), f.data); err != nil {
 			return err
 		}
 	}
-	if cli == Claude && !keepTools {
+	if cli == Claude && !keep.on() {
 		return writeClaudeTools(config, tools)
 	}
 	return nil
 }
 
-func sameButForTools(cli CLI, config string, want configFile) bool {
+func sameButForTools(cli CLI, config string, want configFile, keep keptTools) bool {
 	root, err := os.OpenRoot(config)
 	if err != nil {
 		return false
@@ -228,10 +235,13 @@ func sameButForTools(cli CLI, config string, want configFile) bool {
 		return false
 	}
 	rest, ok := bytes.CutPrefix(have, want.data)
-	return ok && (len(rest) == 0 || cli != Claude && ourTools(cli, string(rest)))
+	return ok && (len(rest) == 0 || cli != Claude && ourTools(cli, string(rest), keep))
 }
 
-func ourTools(cli CLI, text string) bool {
+func ourTools(cli CLI, text string, keep keptTools) bool {
+	if !keep.any {
+		return text == toolsTOML(cli, &Tools{URL: keep.url})+"\n"
+	}
 	_, after, _ := strings.Cut(text, "\nurl = ")
 	quoted, _, _ := strings.Cut(after, "\n")
 	var url string

@@ -201,6 +201,8 @@ class for an assistant: the table above says what the sidecar's tool of that nam
 | `list_shared_conversations` | read | Lists the conversations others shared with the owner; only a token with shared access has it. |
 | `read_question` | read | Reads the question the model of a conversation the assistant opened waits on; only a token with question access has it. |
 | `read_shared_conversation` | read | Reads one of them; only a token with shared access has it. |
+| `list_waiting_prompts` | read | Says which of the owner's own private conversations wait for a permission prompt, and which of the assistant's own requests and questions wait, never what they ask; only a token with the `waiting` switch has it. |
+| `read_server_load` | read | Reads a short summary of the server's load; only a token of the server's operator with the `load` switch has it. |
 | `wait_conversation` | read | Waits for the latest message of one conversation and starts nothing. |
 | `conclude_conversation` | write | Closes a conversation the assistant opened to further changes. |
 | `rename_conversation` | write | Sets the title of a conversation the assistant opened. |
@@ -208,8 +210,10 @@ class for an assistant: the table above says what the sidecar's tool of that nam
 | `delete_routine` | destructive | Asks the owner to delete a routine. |
 | `activate_routine` | external | Asks the owner to turn a routine on, which then runs model turns on a schedule. |
 | `answer_question` | external | Answers that question, which starts a turn; only a token with question and change access has it. |
+| `list_cli_accounts` | read | The owner's own coding CLI accounts it may propose, as opaque values; only a token that may propose accounts has it. |
+| `switch_cli_account` | external | Asks the owner to move a coding CLI conversation to another account; the owner decides in the inbox. |
 | `conversation_request` | external | Checking a request also starts the batch conversations that are ready. |
-| `open_conversation` | external | Starts a conversation and sends its prompt to a model provider, or asks the owner to allow it. |
+| `open_conversation` | external | Starts a conversation and sends its prompt to a model provider, or asks the owner to allow it. A coding CLI's is always asked. |
 | `open_conversations` | external | Starts up to ten, and queues dependents that start later. |
 | `run_routine` | external | Asks the owner to run a routine now, which starts a model turn. |
 | `send_message` | external | Sends a prompt to a conversation the assistant opened, which starts a turn. |
@@ -275,7 +279,8 @@ finishes after a refusal is `done`, and a run that fails another way keeps its o
 workspace, with the conversation of a running run, can record the class (`routines.Service.NoteApprovalRefused`). The
 conversations of app agent turns (`cmd/taskto/appturns.go`) have no tools, so nothing there asks. The ones an assistant
 opens (`tools_held`) have only the tools their token's grant gives ([mcp.md](mcp.md#reading-on-a-turn)) and never ask for an approval: a
-call of a class that needs one is refused with `agent_approval_unavailable`.
+call of a class that needs one is refused with `agent_approval_unavailable`. A coding CLI in an assistant's conversation
+gets no taskto tools, and its own permission prompts go to the owner.
 
 #### The built-in agent's chat
 
@@ -469,7 +474,7 @@ gives it to the apps service it builds for the HTTP routes.
 | Apps | An app's consent to a denied model; an agent turn whose model is denied after the consent, which fails the entry with the code and sends nothing. A turn of an app in a [denied space](#what-is-enforced) fails the entry with `agent_space_denied` and sends nothing. |
 | Conversation starts of routines, apps and children with no model | The runtime's default is replaced by the first catalogue model the policy allows, and a policy that allows none refuses before the conversation is made. |
 | Child conversations, assistants (`open_conversation`, `open_conversations`, `send_message`) | A denied model, named or inherited; an MCP caller is told `agent_policy_model_denied` and the reason in the refusal. |
-| CLI turns | A turn on an account the policy denies: a person's own login while `deny_personal_cli_logins` is on, or a model outside the allow-list, answered `403` before the CLI starts. A workspace's shared account is not a personal login, so `shared` as the member's account mode ([account-switching.md](account-switching.md)) keeps CLIs usable under that switch. |
+| CLI turns | A turn on an account the policy denies: a person's own login while `deny_personal_cli_logins` is on, or a model outside the allow-list, answered `403` before the CLI starts. A CLI that [a connected assistant asked for](mcp.md#asking-for-a-coding-cli) is checked for this, the class `external` and the spending cap three times: at the request, when the owner accepts it and at each turn. A workspace's shared account is not a personal login, so `shared` as the member's account mode ([account-switching.md](account-switching.md)) keeps CLIs usable under that switch. |
 | Model lists (`GET …/models` and a conversation's `continue-models`) | The models the policy refuses are not listed: the allow-list, the switch for personal provider accounts and the switch for personal CLI logins are asked for each model, for the workspace of the request, as the person's accounts would run it (a CLI model on the account its turn would use, which account switching may change), the `listed` models of an account included, and a choice left with no model is left out. The `default` is worked out from what is left. This is only what is offered: it records no refusal (the check is asked for no person), a policy that can't be read answers `500` and never the full list, and every refusal above stays in force, so a conversation already on a hidden model keeps it, the web app's model menu shows it as not available, and its next message is refused with `agent_policy_model_denied`. The routines' form, the app consent, the first message and the switching panel read the same `GET …/models`; the lists of a model that is not a choice (the routine and app defaults) are not lists a person picks from. |
 | Account switching | A queued account or model the policy denies is not a candidate: not for a hop on a usage limit, not for a wait, not for an explicit account selection, and not saved or listed as a queueable model. |
 
@@ -589,7 +594,8 @@ be read, the call is refused (nothing is allowed on a guess).
   assistants' tokens, which don't go through a message, are not filtered, only refused.
 - **The tools of a conversation a connected assistant opened.** Each message of that assistant
   carries `offeredTools` in place of `deniedClasses`: the closed list of the tools the model is
-  offered for that turn: `ask_question`, the tools that read documents and skills, or nothing. It leaves out a tool of a denied class. The
+  offered for that turn: `ask_question`, the tools that read documents and skills, or nothing. It leaves out a tool of a denied class, and a message that
+  attaches files is refused while `read_doc` is left out. The
   sidecar takes one of the two fields, never both, and refuses a name that `tools.json` doesn't
   have. As above, the list only decides what the model sees: the turn's own capability is refused
   for every other tool at the call ([mcp.md](mcp.md#questions)).

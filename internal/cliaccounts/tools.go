@@ -62,12 +62,14 @@ func (s *Service) toolsFor(ctx context.Context, id string, p conversations.Princ
 	if err != nil {
 		return nil, err
 	}
-	tools := &cliworker.Tools{URL: strings.TrimRight(s.shared.ProxyURL, "/") + ToolsPath, Token: token, ReadOnly: t.ReadOnly}
+	tools := &cliworker.Tools{URL: s.toolsURL(), Token: token, ReadOnly: t.ReadOnly}
 	for _, class := range asked {
 		tools.ServerAsks = append(tools.ServerAsks, t.ByClass[class]...)
 	}
 	return tools, nil
 }
+
+func (s *Service) toolsURL() string { return strings.TrimRight(s.shared.ProxyURL, "/") + ToolsPath }
 
 const toolsTokenLife = proxyTokenLife
 

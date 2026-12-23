@@ -122,6 +122,8 @@ func newStackDB(t *testing.T, mod func(*Options, *sql.DB), wrap ...func(http.Han
 	}
 	skillStore.SetConversationSelection(opts.Conversations.SelectedSkills)
 	opts.Conversations.SetSkillIndex(skillStore.Index)
+	opts.Conversations.SetFileCheck(tools.AttachmentVersion)
+	opts.Conversations.SetImageReader(tools.AttachmentImage)
 	s.h = newHandler(t, sqlDB, opts)
 	for _, w := range wrap {
 		s.h = w(s.h)

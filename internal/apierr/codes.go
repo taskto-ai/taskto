@@ -319,6 +319,7 @@ const (
 	CodeConversationCopyLarge          Code = "conversation_copy_large"
 	CodeConversationPrivateAttachments Code = "conversation_private_attachments"
 	CodeConversationFileInvalid        Code = "conversation_file_invalid"
+	CodeAssistantRequestFiles          Code = "assistant_request_files"
 	CodeConversationNoHeldParts        Code = "conversation_no_held_parts"
 	CodeConversationFilesShared        Code = "conversation_files_shared"
 	CodeConversationSharedCLI          Code = "conversation_shared_cli"
@@ -334,6 +335,10 @@ const (
 	CodeInstanceTurnsBusy              Code = "instance_turns_busy"
 	CodeInstanceStreamsFull            Code = "instance_streams_full"
 	CodeCLIPermissionNotFound          Code = "cli_permission_not_found"
+	CodeAssistantCLIBusy               Code = "assistant_cli_busy"
+	CodeAssistantCLIUnavailable        Code = "assistant_cli_unavailable"
+	CodeAssistantAsksOnly              Code = "assistant_asks_only"
+	CodeAssistantSwitchEnded           Code = "assistant_switch_ended"
 
 	CodeBrowserOff            Code = "browser_off"
 	CodeBrowserCLIWorkersOff  Code = "browser_cli_workers_off"

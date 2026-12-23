@@ -21,6 +21,13 @@ type Principal struct {
 	AgentConversation int64
 	Workspace         int64
 	User              int64
+	Assistant         AssistantCLITurn
+}
+
+type AssistantCLITurn struct {
+	CLI      string
+	Token    int64
+	Revision string
 }
 
 var ErrInactive = errors.New("this conversation can't use tools: it is archived, or its owner left the workspace or was disabled")

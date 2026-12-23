@@ -182,6 +182,10 @@ func (o *assistantOAuth) consent(decide bool) http.Handler {
 			if !req.Grant.valid(w) {
 				return
 			}
+			if !req.Grant.offeredOnConsent() {
+				apierr.Write(w, 400, apierr.CodeBadRequest, "this permission can only be given in Settings")
+				return
+			}
 			m, _ := MembershipFrom(r.Context())
 			user, _ := UserFrom(r.Context())
 			code, hash := newToken()

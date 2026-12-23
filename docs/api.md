@@ -409,6 +409,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_private_attachments` | 409 | The conversation is bound to a skill folder, or contains an attached private transcript, attached files, or a link to a personal file (in a message, a note, the title or the prompt of a routine, app or child start), or a successful result of the agent's `read_file` or `search_files` (text from a cloud file source) or of any of its personal-browser tools that returns a page's title, URL or text (`browser_tabs`, `browser_open`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_help`; a refused call is not one), and cannot be shared, copied or published. The server records the read in the conversation itself (`owner_only_content`), in one conditional write made after the reply is built and size-checked and right before it is released (a reply refused for its size, or one that finds a reader, leaves no mark), over the agent runtime's tools and over MCP alike, so a CLI turn's read is covered too. |
 | `conversation_no_held_parts` | 409 | A [choice about hidden parts](#post-apiworkspacesworkspaceconversationsconversationheld-parts) of a conversation that has none waiting: it was chosen already, nobody reads it, it is trashed, or it is still being classified. Nothing changed. |
 | `conversation_files_shared` | 409 | A message with `attachments`, or a message, note or title that links to a personal file, was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
+| `assistant_request_files` | 409 | The owner accepted a connected assistant's request whose attached file has changed or is no longer available, or whose attachments the agent policy no longer allows. Nothing was started. |
 | `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
 | `conversation_shared_tools` | 403 | The agent's tool call for a conversation that has participants: taskto's tools, the browser's and the CLI turns are off in it (the tool's error says so). |
@@ -546,6 +547,10 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_workers_off` | 409 | CLI workers are off on this server (also a list's `reason_code`). |
 | `cli_workers_no_boundary` | 409 | CLI workers run in local mode, which allows a single user only (also a list's `reason_code`). |
 | `cli_container_only` | 409 | The CLI, `cli`, runs only in the CLI worker container, where each person is a Unix user of their own (Antigravity), and this server runs its workers in local mode. Every account route of that CLI answers it. |
+| `assistant_cli_busy` | 409 | Another coding CLI conversation the same connected assistant started is still working ([asking for a coding CLI](mcp.md#asking-for-a-coding-cli)): wait for it to finish, then try again. A request stays pending. |
+| `assistant_cli_unavailable` | 409 | The coding CLI a connected assistant asked for can't run for it: the server isn't in container mode, the CLI isn't installed or isn't signed in on the server, or it can't ask before every action. A request stays pending. |
+| `assistant_asks_only` | 409 | A connected assistant still controls this coding CLI conversation, so it always asks for permission: take it over by sending a message first. |
+| `assistant_switch_ended` | 409 | The switch of account a connected assistant asked for wasn't made, since the conversation's model changed after it was asked or the change couldn't be confirmed ([proposing an account](mcp.md#proposing-an-account)): the request has ended and the assistant can ask again. |
 | `cli_server_only` | 409 | The CLI, `cli`, runs only on this server (Antigravity), so an account of it can't be moved to a paired computer. |
 | `cli_one_account` | 409 | The CLI, `cli`, allows one account per person (Antigravity): a handle with a slot number (`antigravity-2`) is refused on every account route. |
 | `cli_not_installed` | 503 | The CLI, `cli`, isn't installed on this server. |
@@ -1845,7 +1850,7 @@ or an `assistant` one is made with `false`, and `"file_tools": true` with either
 The creation's `access_token_created` event records `file_tools`.
 
 For a restricted MCP client include an `assistant` object on creation or scope change.
-For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false,"questions":false,"turn_files":false}`.
+For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false,"questions":false,"turn_files":false,"attach":false,"cli":"off","cli_accounts":false,"waiting":false,"load":false}`.
 The optional host is a DNS name supplied for display, with an optional `:port`; an OAuth approval stores the callback's host and any non-default port exactly as the consent screen shows them. A restricted token's `last_used_at` and `access_token_used` event are written only when a `POST` to `/mcp` is accepted, never for a `GET` or a refused call. Open mode must be `blocked`, `ask` or
 `automatic`. Only workspace admins may select automatic. Demotion blocks it and changes the
 revision. The other switches default to false. `skills` gives `list_skills` and `read_skill`
@@ -1853,8 +1858,16 @@ revision. The other switches default to false. `skills` gives `list_skills` and 
 token opened ask it a question, gives `read_question`, and together with `change` gives
 `answer_question` ([questions](mcp.md#questions)). `turn_files` lets the conversations this
 token opened read the documents the token may read ([reading on a turn](mcp.md#reading-on-a-turn)); without `files` it is
-`400 bad_request`. `skills`, `questions` and `turn_files` are left out of the token list's assistant
-object while they are off, as in a token made before the switch existed. The list includes the assistant object.
+`400 bad_request`. `attach` lets it send files the owner already uploaded to My files
+([attaching files](mcp.md#attaching-files)); without `turn_files` it is `400 bad_request`. `waiting` gives
+[`list_waiting_prompts`](mcp.md#waiting-prompts) and `load` gives [`read_server_load`](mcp.md#the-servers-load); only the
+server's operator may turn `load` on, for a token of the setup workspace (`403 operator_only` otherwise), and never
+on the OAuth consent route (`400 bad_request`). `skills`, `questions`, `turn_files`, `attach`, `waiting` and `load` are left out of the token list's assistant
+object while they are off, as in a token made before the switch existed. `cli` is `off` or `ask`, and
+`ask` lets the assistant [ask for a conversation on a coding CLI](mcp.md#asking-for-a-coding-cli); any other value is
+`400 bad_request`, `off` is stored and listed as if left out, and it does nothing while `open` is `blocked`. `cli_accounts` lets it
+[propose which account](mcp.md#proposing-an-account) such a conversation uses: `true` without `cli` `ask` is `400 bad_request`,
+and it is left out of the list while off. The list includes the assistant object.
 Omitting it on PATCH preserves the existing restrictions. Converting a general token
 to a restricted one disables REST access permanently for that token.
 
@@ -11315,7 +11328,8 @@ back on. `{"effort": "high"}` (`"low"`, `"medium"` or `"high"`) sets the convers
 `{"effort": "default"}` clears it back to the engine's own. Only the owner may change any of
 these: a viewer or participant gets `403 conversation_read_only`. Archiving an archived
 conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
-a bad title, a bad `cli_permissions` or a bad `effort`; `403` `agent_allow_all_denied` for
+a bad title, a bad `cli_permissions` or a bad `effort`; `409` `assistant_asks_only` for
+`"cli_permissions": "allow_all"` in a coding CLI's conversation that a connected assistant still controls; `403` `agent_allow_all_denied` for
 `"cli_permissions": "allow_all"` in a workspace whose [agent policy](#agent-policy) has `allow_all` `never` (nothing
 is stored; `"ask"` is always accepted), and `500` when the policy can't be read; `409 conversation_files_shared` for a title
 that cites a document of the owner's private space while other people can read the conversation. A conversation that
@@ -12144,11 +12158,24 @@ A browser session with read access can use
 
 The token owner's browser session accepts or declines a pending conversation
 request with `{"accept":true}` or `{"accept":false}`. The inbox item of kind
-`assistant_request` supplies the client, host label, title, prompt, model choices
-and request ID. Push carries only the notification ID and kind. A decision returns
+`assistant_request` supplies the client, host label, title, prompt, model choices,
+request ID and, when the request has attachments, `files` (their paths, one per line). Push carries only the notification ID and kind. A decision returns
 204, a missing, expired, stale or already answered request returns 404, and a
-failed start returns 503. Each decision consumes the original request and records
-the token, request ID and outcome in the audit log. It cannot alter the prompt.
+failed start returns 503. A request for a coding CLI (`provider` `cli-…`) is checked again when it is
+accepted, and a refusal leaves it pending: `409 assistant_cli_busy` while another CLI turn of the
+token runs, `409 assistant_cli_unavailable` when the CLI can't run for an assistant (not container
+mode, not installed, not signed in on the server), and `403` `agent_policy_model_denied`,
+`agent_tool_denied` or `budget_exceeded` as for the owner's own turns. If the start's outcome is
+unknown the request counts as accepted and is never offered again. A request whose attached file has changed or is no longer available
+returns `409 assistant_request_files`, starts nothing and stays pending, so it can still be
+declined. Each decision consumes the original request and records
+the token, request ID, outcome and number of attachments in the audit log. It cannot alter the prompt.
+A request that proposes an account also has `account`, with `account_label` and `account_number` while it is
+still one of the owner's connected accounts. One with `action` `switch_cli_account` moves the
+conversation named in `conversation` to that account. `from_provider` and `from_model` say what it is on now. It is applied once: `404` when the assistant no longer controls
+the conversation, `409 assistant_switch_ended` when the conversation's model changed since or the change could not
+be confirmed (the request ends as failed), `409 conversation_busy` while it works, and the refusals of a coding CLI above,
+which leave it pending.
 A batch from `open_conversations` is one request: the inbox item carries `batch`
 (the number of conversations), their titles and a short summary of the prompts.
 Accepting starts every conversation that has no unfinished prerequisite and
@@ -12182,6 +12209,7 @@ Open `/oauth/authorize` with the client ID, exact redirect URI, response type
 `POST /api/me/assistant-consent` to see the name and destination. Only a browser
 session can then send the same query with `allow`, `assistant` and
 `read_conversations` to `POST /api/workspaces/{workspace}/assistant-consent`.
+An `assistant` with `cli` `ask` is `400 bad_request` there: only Settings turns it on.
 The callback host comes from the registration. A refusal returns a redirect
 with `access_denied` and issues nothing. Approval creates an audited restricted
 token and returns a redirect containing a one-time code. Both include the issuer

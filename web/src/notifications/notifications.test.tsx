@@ -2003,6 +2003,132 @@ test('opening an assistant notification previews the prompt and only an explicit
   await waitFor(() => expect(decisions().map((c) => c.body)).toEqual([{ accept: true }]))
 })
 
+test('an assistant request lists the files it would send before the owner accepts', async () => {
+  fakeFetch({
+    'GET /api/me/notifications/24': {
+      body: item(24, {
+        kind: 'assistant_request',
+        params: {
+          client: 'Studio',
+          prompt: 'Look at these',
+          request: '8',
+          files: 'attachments/2026-12-06/notes.md\nattachments/2026-12-06/shot.png',
+        },
+        target: { section: 'notifications' },
+      }),
+    },
+    'POST /api/workspaces/1/notifications/24/read': { status: 204 },
+  })
+  render(<OpenNotification id={24} fallbackWorkspace={1} />)
+  const list = within(await screen.findByRole('list', { name: 'Attached files' }))
+  expect(list.getAllByRole('listitem').map((e) => e.textContent)).toEqual([
+    'attachments/2026-12-06/notes.md',
+    'attachments/2026-12-06/shot.png',
+  ])
+})
+
+test('a request for a coding CLI names it and says what accepting covers', async () => {
+  fakeFetch({
+    'GET /api/me/notifications/25': {
+      body: item(25, {
+        kind: 'assistant_request',
+        params: { client: 'Studio', prompt: 'Fix it', request: '8', provider: 'cli-claude', model: 'default' },
+        target: { section: 'notifications' },
+      }),
+    },
+    'POST /api/workspaces/1/notifications/25/read': { status: 204 },
+  })
+  render(<OpenNotification id={25} fallbackWorkspace={1} />)
+  await screen.findByRole('button', { name: 'Start on Claude Code' })
+  expect(screen.getByText('Claude Code, default')).toBeTruthy()
+  expect(screen.getByText(/runs Claude Code with your account.*can send it more messages/)).toBeTruthy()
+})
+
+test('a request that proposes an account shows it by its label, its number or as gone', async () => {
+  const shows = async (id: number, extra: Record<string, string>, text: string) => {
+    fakeFetch({
+      [`GET /api/me/notifications/${id}`]: {
+        body: item(id, {
+          kind: 'assistant_request',
+          params: {
+            client: 'Studio',
+            prompt: 'Fix it',
+            request: '8',
+            provider: 'cli-claude',
+            model: 'default',
+            account: 'claude-2.5',
+            ...extra,
+          },
+          target: { section: 'notifications' },
+        }),
+      },
+      [`POST /api/workspaces/1/notifications/${id}/read`]: { status: 204 },
+    })
+    const shown = render(<OpenNotification id={id} fallbackWorkspace={1} />)
+    await screen.findByText(text)
+    expect(screen.queryByText(/claude-2\.5/)).toBeNull()
+    shown.unmount()
+  }
+  await shows(31, { account_label: 'Work', account_number: '2' }, 'Account: Work')
+  await shows(32, { account_label: '', account_number: '2' }, 'Account 2')
+  await shows(33, {}, 'The account it asked for is no longer available.')
+})
+
+test('the inbox tells a switch of an account from a routine', async () => {
+  fakeFetch({
+    'GET /api/workspaces/1/notifications': {
+      body: {
+        notifications: ['switch_cli_account', 'run_routine'].map((action, i) =>
+          item(i + 1, { kind: 'assistant_request', params: { client: 'Studio', request: '9', action } }),
+        ),
+        more: false,
+        unread: 0,
+      },
+    },
+  })
+  render(<NotificationsPage workspace={1} />)
+  const list = await screen.findByRole('list', { name: 'Notifications' })
+  const [change, routine] = within(list).getAllByRole('listitem')
+  expect(change.textContent).toContain('Studio asks to switch a coding agent’s account')
+  expect(routine.textContent).toContain('Studio requests approval for a routine')
+})
+
+test('a request to switch an account says so and is decided where conversations are', async () => {
+  const calls = fakeFetch({
+    'GET /api/me/notifications/34': {
+      body: item(34, {
+        kind: 'assistant_request',
+        params: {
+          client: 'Studio',
+          request: '9',
+          action: 'switch_cli_account',
+          title: 'A job',
+          provider: 'cli-claude',
+          model: 'default',
+          account: 'claude-2.5',
+          account_label: 'Work',
+          from_provider: 'cli-codex',
+          from_model: 'gpt',
+        },
+        target: { section: 'notifications' },
+      }),
+    },
+    'POST /api/workspaces/1/notifications/34/read': { status: 204 },
+    'POST /api/workspaces/1/assistant-requests/9': { status: 204 },
+  })
+  render(<OpenNotification id={34} fallbackWorkspace={1} />)
+  await screen.findByText('A job, Claude Code, default')
+  expect(screen.getByText(/other conversations and your account settings stay/)).toBeTruthy()
+  expect(screen.getByText('Now on: Codex, gpt')).toBeTruthy()
+  expect(screen.getByText(/runs Claude Code with your account/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Switch account' }))
+  await waitFor(() =>
+    expect(calls.filter((c) => c.path.endsWith('/assistant-requests/9')).map((c) => c.body)).toEqual([
+      { accept: true },
+    ]),
+  )
+})
+
 test('a routine request shows its schedule and requires a distinct decision', async () => {
   const calls = fakeFetch({
     'GET /api/me/notifications/23': {

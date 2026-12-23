@@ -18,6 +18,7 @@ func TestAnAssistantGrantEncodesANewSwitchOnlyWhenItIsOn(t *testing.T) {
 }
 
 func TestEverySwitchOfAnAssistantGrantIsAudited(t *testing.T) {
+	auditedAs := map[string]string{"cli_accounts": "propose_accounts"}
 	kind := reflect.TypeFor[AssistantGrant]()
 	for i := range kind.NumField() {
 		field := kind.Field(i)
@@ -25,6 +26,9 @@ func TestEverySwitchOfAnAssistantGrantIsAudited(t *testing.T) {
 			continue
 		}
 		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if other, ok := auditedAs[name]; ok {
+			name = other
+		}
 		g := &AssistantGrant{Open: "blocked"}
 		if off, ok := g.details(false)[name]; !ok || off != false {
 			t.Errorf("%s off is audited as %v", name, off)
@@ -33,5 +37,18 @@ func TestEverySwitchOfAnAssistantGrantIsAudited(t *testing.T) {
 		if on := g.details(false)[name]; on != true {
 			t.Errorf("%s on is audited as %v", name, on)
 		}
+	}
+}
+
+func TestTheCodingCLISwitchOfAnAssistantGrantIsAudited(t *testing.T) {
+	for cli, want := range map[string]string{"": "off", "ask": "ask", "unknown": "off"} {
+		g := &AssistantGrant{Open: "ask", CLI: cli}
+		if got := g.details(false)["cli"]; got != want {
+			t.Errorf("cli %q is audited as %v, want %s", cli, got, want)
+		}
+	}
+	var none *AssistantGrant
+	if none.AsksForCLI() {
+		t.Error("a token with no grant asks for a coding CLI")
 	}
 }

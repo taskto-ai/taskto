@@ -24,7 +24,6 @@ import (
 	"taskto.ai/taskto/internal/agentactivity"
 	"taskto.ai/taskto/internal/agentbrowser"
 	"taskto.ai/taskto/internal/agentpolicy"
-	"taskto.ai/taskto/internal/agentprivate"
 	"taskto.ai/taskto/internal/agentrt"
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apps"
@@ -576,7 +575,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	liveHub.UseInstanceLimit(streamLimit)
 	convs.UseInstanceStreamLimit(streamLimit)
 	wireLoadSources(load, loadSourceParts{
-		db: sqlDB, dataDir: cfg.DataDir, jobs: scheduler, convs: convs, cli: cliAccounts, hub: liveHub, browsers: browsers, host: hostSampler,
+		db: sqlDB, dataDir: cfg.DataDir, jobs: scheduler, convs: convs, cli: cliAccounts, hub: liveHub, browsers: browsers, host: hostSampler, turns: turnLimit,
 	})
 	convs.SetCapabilities(tools.Capability)
 	convs.SetChildCapabilities(tools.ChildCapability)
@@ -584,22 +583,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	tools.SetConversations(convs)
 	skillStore.SetConversationSelection(convs.SelectedSkills)
 	convs.SetSkillIndex(skillStore.Index)
-	convs.SetFileCheck(func(ctx context.Context, workspace, user int64, file conversations.FileRef) string {
-		sp, err := spaces.Check(ctx, user, file.Space)
-		if err != nil || sp.WorkspaceID != workspace || sp.Role != access.RoleOwner || !knowledge.IsPersonalFile(sp, file.Path) {
-			return ""
-		}
-		marks, err := agentprivate.Load(ctx, sqlDB, sp)
-		if err != nil {
-			return ""
-		}
-		return kb.OwnPrivateFileVersion(marks.Context(ctx), spaces, workspace, user, file.Space, file.Path)
-	})
+	convs.SetFileCheck(tools.AttachmentVersion)
 	convs.SetPrivateSpaceCheck(spaces.IsPrivateTo)
-	convs.SetImageReader(func(ctx context.Context, workspace, user int64, file conversations.FileRef) (conversations.ImageBytes, bool) {
-		img, ok := kb.OwnPrivateImage(ctx, spaces, workspace, user, file.Space, file.Path)
-		return conversations.ImageBytes{MIME: img.MIME, Data: img.Data}, ok && img.Version == file.Version
-	})
+	convs.SetImageReader(tools.AttachmentImage)
 	cliAccounts.SetGuidance(convs)
 	if worker := cliAccounts.FilesWorker(); worker != nil || cliAccounts.Placing() {
 		cliFiles := clifiles.New(clifiles.Options{
@@ -619,6 +605,8 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	}
 	convs.SetCLIQuestions(cliAccounts)
 	convs.SetAccountSelector(cliAccounts)
+	convs.SetAssistantCLIs(cliAccounts, tools.AssistantCLICapability)
+	cliAccounts.SetAssistantPrincipals(convs)
 	cliAccounts.SetLimitWaits(convs)
 	notifier.SetConversations(convs)
 	stopPush := notifier.Start(ctx)

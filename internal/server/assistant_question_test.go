@@ -408,6 +408,11 @@ func (p *recordedPrompts) Questions(context.Context, int64, int64) ([]cliworker.
 	return []cliworker.PermissionRequest{{ID: "1"}}, nil
 }
 
+func (p *recordedPrompts) QuestionsRead(ctx context.Context, user, conversation int64) ([]cliworker.PermissionRequest, bool, error) {
+	asked, err := p.Questions(ctx, user, conversation)
+	return asked, true, err
+}
+
 func (p *recordedPrompts) Answer(context.Context, int64, int64, string, bool) error {
 	p.answered.Add(1)
 	return nil

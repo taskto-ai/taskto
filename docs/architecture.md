@@ -753,7 +753,8 @@ A conversation that a connected assistant opened holds the owner's tools off
 conversation, the agent runtime's conversation, the token and the revision of its grant.
 The callback socket accepts it only for the tools worked out from the token's grant at that
 call: `ask_question`, and with `turn_files` those that read documents and skills, which
-run through `CallContent` like any agent's. It checks before and after the call that the token still
+run through `CallContent` like any agent's. With `attach` a message carries files as the
+owner's own do (`internal/conversations/assistant_files.go`), and `read_doc` opens those. It checks before and after the call that the token still
 controls the conversation. The capability of a child or of an owner's conversation is refused
 in its place, and it in theirs. The same message names the tools the sidecar may offer the
 model (`offeredTools`), which only decides what the model sees. The question is kept in

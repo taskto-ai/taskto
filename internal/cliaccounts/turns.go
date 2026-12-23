@@ -20,6 +20,7 @@ import (
 	"taskto.ai/taskto/internal/agenttools"
 	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/budgets"
+	"taskto.ai/taskto/internal/clifiles"
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/conversations"
@@ -178,6 +179,12 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		serverError(w, r, agentpolicy.ErrNoPolicy)
 		return
 	}
+	if fromAssistant(p) {
+		if err := s.assistantMay(p, req.CLI); err != nil {
+			fail(cliworker.StatusFailed, err.Error())
+			return
+		}
+	}
 	external, err := s.policy.Admit(r.Context(), agentpolicy.Request{Workspace: p.Workspace, Kind: agentpolicy.KindToolCall, Class: string(agenttools.ClassExternal)})
 	if err != nil {
 		serverError(w, r, err)
@@ -248,6 +255,10 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 		serverError(w, r, err)
 		return
 	}
+	if err := assistantChoice(p, d.c); err != nil {
+		fail(cliworker.StatusFailed, err.Error())
+		return
+	}
 	if d.refusal == "" && !d.login {
 		if err := s.admitChoice(r.Context(), p.User, p.Workspace, d.c, req.CLI, req.Model); err != nil {
 			if denied, ok := agentpolicy.AsDenied(err); ok {
@@ -278,7 +289,7 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			return
 		}
 	}
-	if limited, _ := c.waitReset(req.CLI, req.Model, time.Now()); limited && c.cli() == req.CLI && c.waitKey() != "" && s.waitsEnabled(r.Context(), p.User) {
+	if limited, _ := c.waitReset(req.CLI, req.Model, time.Now()); limited && !fromAssistant(p) && c.cli() == req.CLI && c.waitKey() != "" && s.waitsEnabled(r.Context(), p.User) {
 		if !req.Pinned && req.Account == "" && !req.Replay {
 			if hop := s.hopOnce(r.Context(), p, id, c.title()+" reached its usage limit", "The CLI reached its usage limit before starting. Continue the request.", rev); hop != nil {
 				s.finish(out, passed{done: cliworker.Event{Type: cliworker.EventDone, Status: cliworker.StatusFailed}, hop: hop, last: 1}, cliworker.Tokens{}, nil, 0)
@@ -309,7 +320,11 @@ func (s *Service) handleTurn(w http.ResponseWriter, r *http.Request, p conversat
 			"check before you repeat anything. Continue the task:\n\n"
 	}
 	if err = s.waitForComputer(r.Context(), out, p, req, id, c); err == nil {
-		t, err = s.start(r.Context(), p, req, id, c, note)
+		t, err = s.startFirst(r.Context(), p, req, id, c, note)
+	}
+	if errors.Is(err, errAssistantBusy) {
+		fail(cliworker.StatusFailed, err.Error())
+		return
 	}
 	if errors.Is(err, errTurnStopped) {
 		fail(cliworker.StatusStopped, "")
@@ -419,7 +434,12 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		c.row = r
 	}
 	acct, cli := c.row, c.cli()
-	note += s.prepareFiles(ctx, p, id, cli, acct.node)
+	assistant := fromAssistant(p)
+	if assistant {
+		note += filesNote(clifiles.Prepared{})
+	} else {
+		note += s.prepareFiles(ctx, p, id, cli, acct.node)
+	}
 	started := false
 	defer func() {
 		if !started {
@@ -429,6 +449,9 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 	perms, err := s.conversationPermissions(ctx, p.Conversation)
 	if err != nil {
 		return nil, err
+	}
+	if assistant {
+		perms = cliworker.Ask
 	}
 	effort, err := s.conversationEffort(ctx, p.Conversation, cli)
 	if err != nil {
@@ -443,17 +466,20 @@ func (s *Service) start(ctx context.Context, p conversations.Principal, req turn
 		}
 		return nil, errNeedsConsent
 	}
-	if acct.node == 0 && !cli.NeedsContainer() {
+	if acct.node == 0 && !cli.NeedsContainer() && !assistant {
 		if spec.Tools, err = s.toolsFor(ctx, id, p); err != nil {
 			return nil, err
 		}
+	}
+	if assistant && s.tools.Load() != nil && s.ToolsReachable() {
+		spec.KeepToolsURL = s.toolsURL()
 	}
 	if c.shared != nil {
 		a, err := s.Account(ctx, p.User)
 		if err != nil {
 			return nil, err
 		}
-		token, err := s.mintToken(proxyClaims{Account: c.shared.ID, Revision: c.shared.waitLogin, User: p.User, Identity: a.Identity, Workspace: p.Workspace, Conversation: p.Conversation, Turn: id})
+		token, err := s.mintToken(proxyClaims{Account: c.shared.ID, Revision: c.shared.waitLogin, User: p.User, Identity: a.Identity, Workspace: p.Workspace, Conversation: p.Conversation, Turn: id, Assistant: assistant})
 		if err != nil {
 			return nil, err
 		}
@@ -687,7 +713,7 @@ func (s *Service) chain(ctx context.Context, out *eventWriter, p conversations.P
 		}
 		if next == nil {
 			res.done.Limited = res.done.Status == cliworker.StatusFailed && res.hop == nil && res.limited && s.modelUnchanged(ctx, p, rev) == nil
-			if res.done.Limited && s.waits != nil && !s.isStopped(id) {
+			if res.done.Limited && !fromAssistant(p) && s.waits != nil && !s.isStopped(id) {
 				if c, ok := s.choiceOf(ctx, p, t.Spec()); ok && known && c.waitKey() == before.waitKey() && c.row.pin() == s.turnPin(ctx, p.User, t.Spec()) {
 					s.waitAfterLimit(ctx, p, req, c, rev)
 				}
@@ -915,7 +941,7 @@ func (s *Service) stopped(ctx context.Context, p conversations.Principal, t Turn
 
 func (s *Service) switchAfter(ctx context.Context, out *eventWriter, p conversations.Principal, req turnRequest, t Turn, res *passed, id, nextID string, tried map[string]bool, rev *int64, canSwitch, mayHop, ownsModel bool) (Turn, string) {
 	why := s.stopped(ctx, p, t, *res)
-	if why == "" || s.isStopped(id) || !s.stillActive(ctx, p) {
+	if why == "" || fromAssistant(p) || s.isStopped(id) || !s.stillActive(ctx, p) {
 		return nil, ""
 	}
 	if t.Spec().CLI == cliworker.OpenCode {
@@ -1020,7 +1046,7 @@ func (s *Service) reserveFound(ctx context.Context, p conversations.Principal, r
 }
 
 func (s *Service) stillActive(ctx context.Context, p conversations.Principal) bool {
-	now, err := conversations.PrincipalOf(ctx, s.db, p.Conversation)
+	now, err := s.principalNow(ctx, p.Conversation, fromAssistant(p))
 	return err == nil && now == p
 }
 
@@ -1127,7 +1153,7 @@ func (s *Service) pickRefusal(ctx context.Context, p conversations.Principal, cl
 		}
 	}
 	own = slices.DeleteFunc(own, func(r row) bool {
-		return r.node != 0 && (!s.placeable(ctx, p.User, p.Workspace, r.node) || !s.computerHas(ctx, p.User, r.node, r.ref.cli))
+		return r.node != 0 && (fromAssistant(p) || !s.placeable(ctx, p.User, p.Workspace, r.node) || !s.computerHas(ctx, p.User, r.node, r.ref.cli))
 	})
 	if err := s.byQueue(ctx, p.User, own, shared); err != nil {
 		return choice{}, refusal{}, err
@@ -1177,7 +1203,7 @@ func (s *Service) planStart(ctx context.Context, p conversations.Principal, cli 
 		return startPlan{}, err
 	}
 	plan := startPlan{first: decision{c: c, refusal: refused.text, reason: refused.reason, login: c.shared == nil && c.row.state == Reconnect}}
-	if refused.text != "" || plan.first.login || c.free {
+	if refused.text != "" || plan.first.login || c.free || fromAssistant(p) {
 		return plan, nil
 	}
 	on, err := s.switchingOn(ctx, p.User)

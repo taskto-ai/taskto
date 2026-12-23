@@ -17,6 +17,7 @@ import (
 	"taskto.ai/taskto/internal/db"
 	"taskto.ai/taskto/internal/db/dbtest"
 	"taskto.ai/taskto/internal/hostmetrics"
+	"taskto.ai/taskto/internal/instancelimits"
 	"taskto.ai/taskto/internal/live"
 	"taskto.ai/taskto/internal/loadstats"
 	"taskto.ai/taskto/internal/schedule"
@@ -48,6 +49,7 @@ func loadParts(t *testing.T) loadSourceParts {
 		hub:      live.New(live.Config{MaxStreams: 7}),
 		browsers: agentbrowser.New(m, nil, nil),
 		host:     hostmetrics.New(hostmetrics.Options{Dir: t.TempDir()}),
+		turns:    instancelimits.NewCounter(instancelimits.Turns),
 	}
 }
 
@@ -83,6 +85,14 @@ func TestLoadSourcesReadTheLiveObjectsAndLeaveWhatIsNotInThisProcessUnavailable(
 	turns, err := src.Turns(ctx, now)
 	if err != nil || turns.Running != 1 || turns.Queued != 1 {
 		t.Fatalf("turns %+v %v", turns, err)
+	}
+
+	p.turns.SetLimit(4)
+	defer p.turns.Force()()
+	defer p.turns.Force()()
+	agentTurns, err := src.AgentTurns(ctx, now)
+	if err != nil || agentTurns.Running != 2 || agentTurns.Max != 4 {
+		t.Fatalf("agent turns %+v %v", agentTurns, err)
 	}
 
 	if _, _, _, err := p.hub.Subscribe(ctx, live.Topic{Kind: "k"}, 1); err != nil {

@@ -359,20 +359,15 @@ func (s *Service) batchRows(ctx context.Context, a auth.AssistantClient, batch i
 }
 
 func (s *Service) settledState(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64) (string, error) {
-	_, sub, err := s.assistantScope(ctx, a, id, false, true)
+	p, sub, err := s.assistantScope(ctx, a, id, false, true)
 	if err != nil {
 		return "", err
 	}
-	wait, cancel := context.WithTimeout(ctx, settlePoll)
-	defer cancel()
-	settled, err := rt.Wait(wait, sub)
-	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-		return "running", nil
-	}
+	st, err := submissionState(ctx, rt, p.AgentConversation, sub, settlePoll)
 	if err != nil {
-		return settled.Status, err
+		return st, err
 	}
-	return s.questionState(ctx, a, id, settled.Status)
+	return s.questionState(ctx, a, id, st)
 }
 
 func (s *Service) stateBetweenTurns(ctx context.Context, a auth.AssistantClient, rt Runtime, id int64) (string, error) {

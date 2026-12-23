@@ -243,12 +243,58 @@ An assistant can list spaces. Files enables knowledge base search, listing, hist
 reads within your current space permissions. Skills enables `list_skills` and `read_skill` for
 the [skills](skills.md) your own agents can use now, up to 60 calls a minute per token; it adds
 no skill to the conversations the assistant starts, unless [Turn files](#reading-on-a-turn) is on too. Questions enables answering the
-[questions](#questions) of conversations the assistant opened. Routines enables listing, proposing,
+[questions](#questions) of conversations the assistant opened. Waiting enables
+[`list_waiting_prompts`](#waiting-prompts), and Load, for the server's operator only,
+[`read_server_load`](#the-servers-load). Routines enables listing, proposing,
 editing and pausing your routines. Proposals and edits leave routines paused.
 Conversation reads cover only conversations you own. Shared reads separately allow
 `list_shared_conversations` and `read_shared_conversation` for conversations another
 person currently shares with you. These tools return titles or message text. They
 cannot search someone else's history or send messages in shared conversations.
+
+### Waiting prompts
+
+`list_waiting_prompts` tells an assistant with the `waiting` switch what waits, so it can tell you
+where to go. It answers nothing. It takes an optional `limit` (1 to 20, default 10) and returns
+`prompts`, oldest first, each with its `kind`, `asked_at` and these fields:
+
+| `kind` | What waits, and for whom | Also has |
+|---|---|---|
+| `cli` | a coding CLI's own permission prompt, for you | `conversation_id` |
+| `tool` | a taskto tool the workspace makes the agent ask about, for you | `conversation_id`, `class`, `expires_at` |
+| `computer` | a taskto tool called from a turn on your computer, for you | `conversation_id` |
+| `request` | what this assistant asked for in your inbox (a conversation, a coding CLI, another account, a routine), for you | `request_id`, `expires_at` |
+| `question` | a [question](#questions) of a conversation this assistant opened, for the assistant, only while its token has the Questions grant | `conversation_id` |
+
+It never says what a prompt, a request or a question asks: not its text, tool, account or permission
+id, nor the conversation's title. Requests and questions of another assistant are never listed.
+
+For permission prompts, only your own active conversations in the token's workspace are read, and only those nobody else can
+open: one you share with someone is left out, even while its prompt waits for you. `incomplete` is
+true when there may be more: the limit cut the list, a conversation couldn't be read, a computer that
+runs a turn is offline or doesn't answer, or you have more than the 100 most recently updated
+conversations the call reads. Up to 12 calls a minute per token.
+
+### The server's load
+
+`read_server_load` gives an assistant of the server's operator a short summary of how busy the server
+is, so it can tell a busy server from a broken one. Only an operator can turn the `load` switch on,
+only for a token of the workspace the server was set up with, and only in Settings: the consent page
+doesn't offer it and refuses it. Every call checks again that the token's owner is an operator;
+anyone else gets `operator_only` and nothing is measured. Up to 6 calls a minute per token.
+
+The reply holds `at`; `cpu_percent`, `memory_percent` and `load1`, from the last sample if it is at
+most 45 seconds old; `turns`, every agent turn running on the server, the built-in agent's and the
+coding agents' together (`running`, and `max`, the operator's
+[limit](sizing.md#per-instance-limits), `null` when there is none); `cli_turns`, the coding agents'
+turns on the server's own worker (`running`, `waiting`, `max`), which `turns` counts too;
+`browsers` (`running`, `max`); `jobs_overdue`, one total of the scheduler's overdue jobs (a lower
+bound when over 10,000 are due); and `backup`, the health word of the
+[load route](api.md#get-apiworkspacesworkspacecapacityload). A figure that can't be read, or
+whose feature is off, is `null`, never zero. The server measures its CPU only while someone reads the
+load, and needs two samples for it, so the first read after a quiet time has no `cpu_percent`: call
+again after about 15 seconds. The reply never names a route, a job, a person, a workspace, a path or
+a host, and the capacity routes themselves still refuse every access token.
 
 ### Starting and following a conversation
 
@@ -262,7 +308,8 @@ Changing permissions cancels outstanding requests. Up to 20 may wait per token.
 
 Acceptance or an admin's automatic grant starts the conversation and returns a
 `conversation_id` through the request status or the original call respectively.
-These text turns have no owner tool capability, attachments or CLI access. Their model is
+These text turns have no owner tool capability, and take [attachments](#attaching-files)
+only with a grant of their own. A coding CLI is a [request of its own](#asking-for-a-coding-cli). Their model is
 offered no tool, except `ask_question` when the token may answer [questions](#questions) and
 a few that read when it has [Turn files](#reading-on-a-turn). The assistant cannot answer a permission prompt. To follow work, call
 `wait_conversation` with the ID and optional `seconds` (1–20, default 10). This
@@ -270,6 +317,67 @@ reports the state of its latest submission. Transcript reads require their own
 grant. Change access allows `send_message` with a new `prompt` and
 `stop_conversation`. Follow-up tools require a private, active conversation opened
 by this same token. A new token with the same name cannot take over.
+
+### Asking for a coding CLI
+
+A token whose **Run my coding agents** setting is **Ask me each time** may call `open_conversation`
+with `provider` `cli-claude`, `cli-codex` or `cli-grok` and a `model` of that CLI (`default` works for
+each). The setting is off unless the owner turns it on in Settings, and the page that connects an
+assistant doesn't offer it.
+
+- **You accept each one.** The answer is always `pending`, also for a token that starts other
+  conversations automatically, and nothing runs before you accept in the inbox. The request names
+  the CLI. Accepting covers the messages the assistant sends to that conversation later.
+- **You answer its permission questions**, in the conversation. The CLI asks before it acts, though
+  it reads its own working directory unasked. The assistant can neither answer a question nor see what it
+  asks; with the [Waiting](#waiting-prompts) grant it learns only that one waits,
+  and "allow everything" is refused (`409 assistant_asks_only`) until you take the conversation over
+  by sending a message in it.
+- **It runs only on the server's CLI worker in container mode**, on an account signed in there:
+  never on a paired computer, in a local mode, or on Antigravity or OpenCode, which can't ask before
+  every action.
+- **It gets no files of your spaces, no taskto.ai tools, no skills and no connectors**, whatever else the
+  token may do. `attachments` are refused for it, on `open_conversation` before you are asked and on
+  `send_message`, since it couldn't open them. It starts in
+  an empty working directory of the conversation, with the prompt. It can't ask the assistant a
+  [question](#questions) either, also when the token may answer them.
+- **One CLI turn of a token runs at a time.** While one runs, a message to another of its CLI
+  conversations is refused with `assistant_cli_busy`, and so is accepting a new request, which then
+  stays pending. Asking still works, and a message to the running conversation waits its turn there.
+- **The server picks the account** as it does for you, unless the request
+  [proposes one](#proposing-an-account), and stays on it: a usage limit ends the turn, with no move to
+  another account and no waiting for the limit.
+- **It ends** when the token is revoked, expires or has any permission changed, and when the
+  conversation is concluded, shared, archived, moved to the trash or taken over. Undoing one of
+  these doesn't bring it back: ask again. A message after that is refused, and the CLI can't start. **Stop** still ends a turn that is running.
+
+If the server can't tell whether the first message arrived, `wait_conversation` says `running` while the
+conversation works and `unknown` otherwise, and the request is never offered again.
+
+A batch (`open_conversations`) can't ask for a CLI.
+
+### Proposing an account
+
+With **Propose which of my coding agent accounts to use** on, which needs **Run my coding agents**, the
+assistant may say which of your accounts a CLI conversation should use. You decide each time: the
+inbox shows the account by the label you gave it.
+
+- `list_cli_accounts` lists your own connected accounts on this server that ask before they act. An
+  entry has `account`, an opaque value that changes when you sign in again, `cli`, and `available`:
+  whether it is signed in and the workspace allows it with some model. It says nothing about usage limits, and never gives a
+  label, an address, a key or a computer's name. Accounts on your computers aren't listed.
+- `account` on `open_conversation`, with the CLI's `provider`, proposes one for a new conversation. An
+  account that isn't yours, was signed in again or isn't there is refused with the same
+  `assistant_cli_unavailable`.
+- `switch_cli_account` (`conversation_id`, `provider`, `model`, `account`) asks to move an idle CLI
+  conversation this token opened, also to another CLI. The inbox shows what it is on now and what it moves to. It is a request of its own, one at a time for each
+  conversation, and nothing changes before you accept. It applies once, and only to the model
+  the conversation was on when it was asked: after any other change it ends as `failed`. A
+  conversation that works is refused with `conversation_busy`, and a text conversation can't be moved
+  to a CLI.
+
+Neither tool changes your account queue, the switching setting, a label or a sign-in. The two share
+a limit of 12 calls a minute for each token.
 
 ### Batches and lifecycle
 
@@ -305,8 +413,7 @@ With the Change grant, `rename_conversation` (`conversation_id`, `title`) and
 token opened. Conclusion needs the latest submission to have finished and closes
 the conversation to this assistant: no more messages, stops, renames or waits.
 Opening a batch without ask mode, accepting a batch, renaming and concluding are
-audited as the assistant's actions. Answering a permission prompt, choosing a CLI
-account and switching CLI are not available. [mcp-assistant-tools.md](mcp-assistant-tools.md) is
+audited as the assistant's actions. Answering a permission prompt is not available. [mcp-assistant-tools.md](mcp-assistant-tools.md) is
 the design for these limits, with what is built. Permission prompts stay with the owner.
 
 While an assistant controls a conversation, the server holds the owner's tools off.
@@ -351,7 +458,8 @@ With the Turn files grant, the model of a conversation this token opened can cal
 `list_docs`, `read_doc`, `doc_history` and `search_docs`. With Skills on too, it also gets your
 skills' index, `list_skills` and `read_skill`: the skills `list_skills` gives the token itself.
 
-- Turn files needs the Files grant: a turn never reads more than the token itself may. A save with
+- Turn files needs the Files grant: a turn never reads more than the token itself may, except the files
+  [attached](#attaching-files) to its conversation. A save with
   one and not the other is refused, and a stored grant like that reads nothing.
 - Each call asks your access to the space at that moment. A space you can't read, one of another
   workspace and one that doesn't exist are all `not found`, and a path marked private reads as one
@@ -363,6 +471,27 @@ skills' index, `list_skills` and `read_skill`: the skills `list_skills` gives th
 
 What a turn reads goes to the conversation's model provider. The assistant sees the text the model
 writes, through its conversation reads, and not the tools' output.
+
+### Attaching files
+
+With the Attach files grant, `open_conversation` and `send_message` take `attachments`, up to 10 of
+`{space_id, path, version}`, for files you already uploaded to [My files](my-files.md), chat uploads included.
+The model gets the message with the files' paths, opens them with `read_doc`, and sees a picture
+directly when it accepts images.
+
+- Attach files needs the Turn files grant: without `read_doc` the turn could not open a file.
+- Each file must be one of My files, at the version named, not marked private.
+  This is checked when the call arrives and again when the message is sent, so also after you accept
+  a request in the inbox. One bad file refuses the whole message, and the reply doesn't say which
+  file or why.
+- In ask mode the inbox lists the files before you accept. If one has changed since, accepting is
+  refused and nothing starts.
+- A turn opens only the files sent to its own conversation, while the grant is on and the file is
+  unchanged. While the workspace's agent policy denies the class `read`, no file is sent.
+- An assistant can't upload a file, and `list_docs` and `search_docs` don't show My files, so
+  you have to give it the path and version. The version of an ordinary file is its Git blob hash,
+  which `git hash-object <file>` prints.
+- `open_conversations` takes no attachments, and neither does a [coding CLI](#asking-for-a-coding-cli).
 
 ### Routine decisions
 

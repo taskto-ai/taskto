@@ -37,6 +37,9 @@ files and its access checks all apply, and the chip shows the server's own refus
 
 ## Who may attach
 
+A connected assistant can attach the owner's My files uploads to a conversation it opened, by its own
+grant and under the same checks ([mcp.md](mcp.md#attaching-files)). Otherwise:
+
 Only the conversation's **owner**, and only while **nobody else can read** the conversation. The
 agent runs as the owner, so a file in a participant's private space could not be read by it, and a
 file in the owner's private space must not reach people the conversation is shared with. The
