@@ -67,6 +67,9 @@ func (f *fakeWorker) FilesPut(_ context.Context, a cliowner.Account, conversatio
 		return cliworker.PutResult{}, f.putErr
 	}
 	if f.disk[conversation] == nil {
+		if a.CopyAdopt {
+			return cliworker.PutResult{}, cliworker.ErrFilesMissing
+		}
 		f.disk[conversation] = map[string]*diskFile{}
 	}
 	files := f.disk[conversation]

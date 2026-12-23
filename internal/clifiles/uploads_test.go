@@ -105,7 +105,7 @@ func (u *uploadingWorker) UploadAppend(_ context.Context, _ cliowner.Account, co
 	return int64(len(up.data)), nil
 }
 
-func (u *uploadingWorker) UploadFinish(_ context.Context, _ cliowner.Account, conversation int64, id string) (cliworker.FileState, error) {
+func (u *uploadingWorker) UploadFinish(_ context.Context, a cliowner.Account, conversation int64, id string) (cliworker.FileState, error) {
 	u.umu.Lock()
 	defer u.umu.Unlock()
 	_, err := u.note("finish")
@@ -126,6 +126,9 @@ func (u *uploadingWorker) UploadFinish(_ context.Context, _ cliowner.Account, co
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.disk[conversation] == nil {
+		if a.CopyAdopt {
+			return cliworker.FileState{}, cliworker.ErrFilesMissing
+		}
 		u.disk[conversation] = map[string]*diskFile{}
 	}
 	if _, there := u.disk[conversation][up.spec.Path]; there {

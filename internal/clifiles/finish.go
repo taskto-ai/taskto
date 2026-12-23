@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"time"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/agentprivate"
@@ -19,7 +20,10 @@ import (
 	"taskto.ai/taskto/internal/knowledge"
 )
 
-const trailerLimit = 64 << 10
+const (
+	trailerLimit = 64 << 10
+	settleTime   = 15 * time.Second
+)
 
 type folderState struct {
 	row      *copyRow
@@ -62,14 +66,40 @@ func (l *lazyFile) close() {
 func (s *Service) Finish(ctx context.Context, t Turn) cliworker.FilesSummary {
 	defer s.lock(t.Conversation)()
 	rows, err := s.rows(ctx, t.Conversation)
-	if err != nil || len(rows) == 0 {
-		return failedIf(ctx, t, err)
-	}
-	summary, err := s.finishLocked(ctx, t, rows, new([]string))
 	if err != nil {
 		return failedIf(ctx, t, err)
 	}
+	taken := s.wasGiven(t.Conversation) && (len(rows) == 0 || slices.ContainsFunc(rows, func(r *copyRow) bool { return !r.ready }))
+	var summary cliworker.FilesSummary
+	if len(rows) > 0 {
+		if summary, err = s.finishLocked(ctx, t, rows, new([]string)); err != nil {
+			return failedIf(ctx, t, err)
+		}
+	}
+	if taken && summary.Unavailable == "" {
+		slog.WarnContext(ctx, "cli files: the working folder was released while its turn ran", "conversation", t.Conversation)
+		summary.Unavailable = ReasonFailed
+	}
 	return summary
+}
+
+func (s *Service) noteGiven(conversation int64, given bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !given {
+		delete(s.given, conversation)
+		return
+	}
+	if s.given == nil {
+		s.given = map[int64]bool{}
+	}
+	s.given[conversation] = true
+}
+
+func (s *Service) wasGiven(conversation int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.given[conversation]
 }
 
 func failedIf(ctx context.Context, t Turn, err error) cliworker.FilesSummary {
@@ -305,6 +335,7 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 		}
 	}()
 	var changes []change
+	var failed error
 	base := map[int64]string{}
 	for _, st := range states {
 		for _, rel := range slices.Sorted(maps.Keys(st.files)) {
@@ -319,7 +350,8 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 		}
 		sp, live, err := s.recheck(ctx, t, st)
 		if err != nil {
-			return err
+			failed = err
+			break
 		}
 		if !live {
 			continue
@@ -329,13 +361,13 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 			for _, op := range st.ops {
 				summary.Changes = append(summary.Changes, cliworker.FilesChange{Space: st.sp.ID, Path: op.Path, Outcome: string(knowledge.OutcomeRefused), Code: CodeReadOnly})
 			}
-			changes = append(changes, change{copyID: st.row.id})
+			changes = append(changes, change{copyID: st.row.id, deletes: st.deletions()})
 			continue
 		}
 		if author.Email == "" {
-			var err error
 			if author, err = s.o.Author(ctx, t.User); err != nil {
-				return err
+				failed = err
+				break
 			}
 			author.Agent = t.Agent
 		}
@@ -358,7 +390,9 @@ func (s *Service) save(ctx context.Context, t Turn, states []*folderState, got c
 		summary.More = len(summary.Changes) - maxChanges
 		summary.Changes = summary.Changes[:maxChanges]
 	}
-	return s.store(ctx, base, changes, nil, false)
+	settled, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTime)
+	defer cancel()
+	return errors.Join(failed, s.store(settled, base, changes, nil, false))
 }
 
 func settle(st *folderState, res knowledge.ApplyResult, summary *cliworker.FilesSummary) change {
@@ -389,9 +423,23 @@ func settle(st *folderState, res knowledge.ApplyResult, summary *cliworker.Files
 			}
 		case knowledge.OutcomeDeleted, knowledge.OutcomeKept:
 			c.deletes = append(c.deletes, fr.Path)
+		case knowledge.OutcomeRefused:
+			if !put {
+				c.deletes = append(c.deletes, fr.Path)
+			}
 		}
 	}
 	return c
+}
+
+func (st *folderState) deletions() []string {
+	var out []string
+	for _, op := range st.ops {
+		if op.Kind == knowledge.OpDelete {
+			out = append(out, op.Path)
+		}
+	}
+	return out
 }
 
 var errOwnerDisabled = errors.New("the owner's account is disabled; the working folder is kept")
@@ -417,7 +465,13 @@ func (s *Service) releaseLocked(ctx context.Context, t Turn, rows []*copyRow, sa
 	}
 	worker, acct, err := s.placeOfRows(ctx, t, rows)
 	if err == nil {
+		if err := distrustFolder(ctx, s.o.DB, t.Conversation); err != nil {
+			return err
+		}
 		_, err = worker.FilesRemove(ctx, acct, t.Conversation)
+		if errors.Is(err, cliworker.ErrBusy) {
+			return errors.Join(err, s.trustAgain(ctx, rows))
+		}
 	}
 	if err != nil && !errors.Is(err, cliworker.ErrForgotten) && !errors.Is(err, cliworker.ErrUnknownAccount) && !errors.Is(err, ErrNodeGone) {
 		return err

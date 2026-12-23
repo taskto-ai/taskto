@@ -192,7 +192,7 @@ test.each([
   ['shared', 'Your files were not sent: other people can read this conversation.'],
   ['disabled', 'Your files were not used: your account is disabled.'],
   ['computer', 'Your files are not available when the agent runs on one of your computers.'],
-  ['failed', 'Your files could not be prepared for this message.'],
+  ['failed', 'Your files could not be prepared or saved for this message.'],
   [
     'collect_failed',
     'Changes from an earlier reply could not be saved yet. The agent will try again before your next reply.',

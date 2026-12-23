@@ -574,6 +574,9 @@ func restore(ctx context.Context, r io.Reader, dataDir string, after After) (Man
 		if err := forgetWorkerHistory(ctx, filepath.Join(dataDir, db.FileName)); err != nil {
 			return m, fmt.Errorf("mark the CLI workers' history unknown: %w", err)
 		}
+		if err := distrustWorkingFolders(ctx, filepath.Join(dataDir, db.FileName)); err != nil {
+			return m, fmt.Errorf("mark the CLI working folders to be sent again: %w", err)
+		}
 	}
 	return m, nil
 }
@@ -591,6 +594,20 @@ func forgetWorkerHistory(ctx context.Context, p string) error {
 	_, err = sqlDB.ExecContext(ctx, `INSERT INTO cli_worker_history (worker, since)
 		VALUES ('unknown', max(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), coalesce((SELECT max(created_at) FROM users), '')))
 		ON CONFLICT (worker) DO UPDATE SET since = max(since, excluded.since)`)
+	return err
+}
+
+func distrustWorkingFolders(ctx context.Context, p string) error {
+	sqlDB, err := open(p)
+	if err != nil {
+		return err
+	}
+	defer sqlDB.Close()
+	var n int
+	if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'cli_file_copies'`).Scan(&n); err != nil || n == 0 {
+		return err
+	}
+	_, err = sqlDB.ExecContext(ctx, `UPDATE cli_file_copies SET ready = 0`)
 	return err
 }
 

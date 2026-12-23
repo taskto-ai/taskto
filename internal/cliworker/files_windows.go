@@ -125,7 +125,7 @@ func (d *windowsWork) mountFiles(w *Worker) {
 			refuseNode(rw, ErrNodeState)
 			return
 		}
-		err = d.withFiles(run, id, op, lim, func(x *workExchange) error {
+		err = d.withFiles(run, id, op == "files-put" && r.Header.Get(copyAdoptHeader) != "1", lim, func(x *workExchange) error {
 			var err error
 			switch op {
 			case "files-put":
@@ -164,7 +164,7 @@ func (d *windowsWork) mountFiles(w *Worker) {
 	}
 }
 
-func (d *windowsWork) withFiles(ctx context.Context, id int64, op string, lim FileLimits, fn func(*workExchange) error) error {
+func (d *windowsWork) withFiles(ctx context.Context, id int64, create bool, lim FileLimits, fn func(*workExchange) error) error {
 	if ctx.Err() != nil {
 		return ErrFilesTimeout
 	}
@@ -175,7 +175,7 @@ func (d *windowsWork) withFiles(ctx context.Context, id int64, op string, lim Fi
 	defer held.Close()
 	root := filepath.Join(dir, "files")
 	check := d.policy.CheckDir
-	if op == "files-put" {
+	if create {
 		check = d.policy.EnsureDir
 	}
 	if err := check(root); err != nil {

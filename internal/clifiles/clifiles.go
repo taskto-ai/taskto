@@ -104,6 +104,7 @@ type Service struct {
 	wg        sync.WaitGroup
 	locks     map[int64]*sync.Mutex
 	noUploads map[int64]time.Time
+	given     map[int64]bool
 }
 
 func New(o Options) *Service {

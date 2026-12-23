@@ -2297,6 +2297,11 @@ invitations (they expire, and accepting one needs the address's own account), an
 and two-factor codes, which are as the backup had them (a person who changed them since changes
 them again).
 
+**Coding agents get their files again.** The CLI worker's volume and paired computers keep the
+working folders they had, which are newer than the restored database. The restore marks them to be
+removed and sent again at each conversation's next turn, so a document the restore brought back isn't
+taken for one an agent deleted. What an agent wrote there and was not in the backup is not saved.
+
 **Removals made after the backup are made again.** A backup holds the members, accounts and
 shared-space memberships as they were when it was made, so a member removed, an account disabled or
 an account deletion asked for after it would come back with it. The server writes each of those to
