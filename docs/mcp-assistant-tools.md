@@ -316,8 +316,7 @@ what general tokens already have, and attachments are references to files the ow
 Each is one pull request, updates [mcp.md](mcp.md), [api.md](api.md), [audit.md](audit.md) and the
 tables of [agent-policy.md](agent-policy.md), and ships its switch in both languages with its tool.
 
-1. **The grant can grow, and skills.** Optional fields, their audit details, the refusal on the
-   consent route, `list_skills` and `read_skill`. *Accepted when* a grant stored before the change
+1. **The grant can grow, and skills.** Optional fields, their audit details, `list_skills` and `read_skill`. *Accepted when* a grant stored before the change
    still works with its bytes unchanged, a new switch is off for it, and the skills tests pass.
 2. **`list_waiting_prompts`**. *Accepted when* a waiting prompt of each kind is listed
    with the closed fields only, and stays pending.
@@ -328,7 +327,8 @@ tables of [agent-policy.md](agent-policy.md), and ships its switch in both langu
    token may read, and no other, and no write tool runs.
 5. **Attachments** (needs step 4). *Accepted when* an accepted request sends the file and its image,
    and a changed file is refused.
-6. **`read_server_load`**. *Accepted when* only a current operator gets the closed reply,
+6. **`read_server_load`**, with the consent route's refusal of the switches it doesn't offer, which
+   step 7 extends. *Accepted when* only a current operator gets the closed reply,
    and the capacity routes still refuse tokens.
 7. **CLI conversations**. *Accepted when* a fake CLI turn runs only after acceptance,
    asks the owner, and finds no space file and no taskto tool.
