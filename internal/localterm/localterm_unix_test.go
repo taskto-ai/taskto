@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -551,7 +552,7 @@ func TestTheSecondAccountIsAlsoSeenInsideTheOpening(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := recordOpened(t.Context(), tx, 1); err != errShared {
+	if err := recordOpened(t.Context(), tx, 1); !errors.Is(err, errShared) {
 		t.Fatalf("%v", err)
 	}
 }
