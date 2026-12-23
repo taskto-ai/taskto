@@ -78,7 +78,7 @@ func serveGateRecord(t *testing.T, record gateRecord, factory NodeTerminalsFacto
 
 func TestTheProtectedNodeSwitchesTerminalsOffForAPairingItHasNotSeen(t *testing.T) {
 	state, _ := newUserHome(t)
-	factory := testTerminals(t, state)
+	factory := testTerminals(t, state, realTempDir(t))
 	first := gateRecord{credential: testCredential(), server: "https://taskto.example", account: testAccount}
 	again := first
 	again.credential = strings.Repeat("A", pairCredentialLength)
@@ -97,7 +97,7 @@ func TestTheProtectedNodeSwitchesTerminalsOffForAPairingItHasNotSeen(t *testing.
 
 func TestTerminalsDoNotStartWhenThePairingCannotBeChecked(t *testing.T) {
 	state, _ := newUserHome(t)
-	factory := testTerminals(t, state)
+	factory := testTerminals(t, state, realTempDir(t))
 	if terminals, err := factory(testAccount, pairingMark{}); !errors.Is(err, errNoPairingMark) || terminals != nil {
 		t.Fatalf("with no mark: %v %v", terminals, err)
 	}
