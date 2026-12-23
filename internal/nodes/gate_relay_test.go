@@ -330,16 +330,17 @@ func TestTheGateActsOnlyForTheRecordThatMatchesItsPin(t *testing.T) {
 	}
 }
 
-func TestACredentialRewrittenOnTheSameOriginIsReadFreshForTheNextCall(t *testing.T) {
+func TestACredentialRewrittenOnTheSameOriginIsAnotherPairingAndIsNotUsed(t *testing.T) {
 	server := newRelayServer(t, nil)
 	r := startRelayRig(t, server.URL, nil)
 	r.wantReply(relayOpMCP, mustMCP(t, "", goodMessage), 200, `{"ok":true}`)
 	renewed := pairedAt(server.URL)
 	renewed.credential = strings.Repeat("A", pairCredentialLength)
 	r.live.set(renewed, recordPaired)
-	r.wantReply(relayOpMCP, mustMCP(t, "", goodMessage), 200, `{"ok":true}`)
-	if got := server.last().header.Get("Authorization"); got != "Bearer "+renewed.credential {
-		t.Fatalf("got %q", got)
+	r.wantFailed(relayOpMCP, mustMCP(t, "", goodMessage))
+	r.wantFailed(relayOpApproval, mustPoll(t))
+	if n := server.count(); n != 1 {
+		t.Fatalf("%d requests were made, want only the one before the new pairing", n)
 	}
 }
 
@@ -704,7 +705,7 @@ func TestAHeldRecordLoadDoesNotSendARequestAfterTheLinkEnded(t *testing.T) {
 		<-release
 		return live.load()
 	})
-	pin := gatePin{account: testAccount, origin: server.URL}
+	pin := pinOf(pairedAt(server.URL))
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
@@ -728,7 +729,7 @@ func TestTheProductionClientsRefuseADestinationThePolicyDeniesAndReachLoopbackOv
 		t.Run(name, func(t *testing.T) {
 			relay := productionGateRelay(load(target))
 			relay.post = 3 * time.Second
-			pin := gatePin{account: testAccount, origin: target}
+			pin := pinOf(pairedAt(target))
 			started := time.Now()
 			if _, err := relay.operations(func() gatePin { return pin })[relayOpMCP](t.Context(), mustMCP(t, "", goodMessage)); err == nil || time.Since(started) > 2*time.Second {
 				t.Fatalf("got %v after %v", err, time.Since(started))
@@ -736,7 +737,7 @@ func TestTheProductionClientsRefuseADestinationThePolicyDeniesAndReachLoopbackOv
 		})
 	}
 	relay := productionGateRelay(load(server.URL))
-	pin := gatePin{account: testAccount, origin: server.URL}
+	pin := pinOf(pairedAt(server.URL))
 	out, err := relay.operations(func() gatePin { return pin })[relayOpMCP](t.Context(), mustMCP(t, "", goodMessage))
 	if err != nil || !bytes.Equal(out, encodeRelayReply(200, []byte(`{"ok":true}`))) {
 		t.Fatalf("got %q %v", out, err)
