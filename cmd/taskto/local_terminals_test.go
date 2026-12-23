@@ -44,13 +44,15 @@ func TestLocalTerminalsStartOnlyWhenAskedAndWithAnyTemporaryFolder(t *testing.T)
 func TestASavedPublicURLRefusesLocalTerminals(t *testing.T) {
 	ctx := context.Background()
 	for _, c := range []struct {
-		name, saved string
-		args        []string
-		refused     bool
+		name    string
+		saved   []string
+		args    []string
+		refused bool
 	}{
-		{"saved, with local terminals", "https://tasks.example", []string{"-local-terminals"}, true},
-		{"saved, without them", "https://tasks.example", nil, false},
-		{"not saved", "", []string{"-local-terminals"}, false},
+		{"saved, with local terminals", []string{"public_url", "https://tasks.example"}, []string{"-local-terminals"}, true},
+		{"saved, without them", []string{"public_url", "https://tasks.example"}, nil, false},
+		{"saved and ignored for another reason, without them", []string{"public_url", "https://tasks.example", "smtp_host", "mail.example"}, nil, false},
+		{"not saved", nil, []string{"-local-terminals"}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cfg := localTerminalConfig(t, c.args...)
@@ -62,8 +64,8 @@ func TestASavedPublicURLRefusesLocalTerminals(t *testing.T) {
 			if _, err := dbtest.Migrate(ctx, sqlDB); err != nil {
 				t.Fatal(err)
 			}
-			if c.saved != "" {
-				if _, err := sqlDB.Exec(`INSERT INTO server_settings (name, value, updated_at) VALUES ('public_url', ?, '2026-12-05T00:00:00Z')`, c.saved); err != nil {
+			for i := 0; i < len(c.saved); i += 2 {
+				if _, err := sqlDB.Exec(`INSERT INTO server_settings (name, value, updated_at) VALUES (?, ?, '2026-12-05T00:00:00Z')`, c.saved[i], c.saved[i+1]); err != nil {
 					t.Fatal(err)
 				}
 			}
