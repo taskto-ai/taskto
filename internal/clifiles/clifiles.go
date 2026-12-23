@@ -20,6 +20,7 @@ const (
 	releaseSaveMargin = 5 * time.Minute
 	keepUnsaved       = 7 * 24 * time.Hour
 	defaultPurgeSave  = 15 * time.Second
+	startTime         = 10 * time.Minute
 )
 
 const (
@@ -103,6 +104,7 @@ type Turn struct {
 	Workspace    int64
 	Agent        string
 	Node         int64
+	onlyIdle     bool
 }
 
 type Service struct {
@@ -192,5 +194,7 @@ func (s *Service) placeOf(ctx context.Context, user, workspace, node int64) (Wor
 }
 
 func (s *Service) placeOfRows(ctx context.Context, t Turn, rows []*copyRow) (Worker, cliowner.Account, error) {
-	return s.placeOf(ctx, t.User, t.Workspace, rows[0].node)
+	worker, acct, err := s.placeOf(ctx, t.User, t.Workspace, rows[0].node)
+	acct.CopyIdle = t.onlyIdle
+	return worker, acct, err
 }

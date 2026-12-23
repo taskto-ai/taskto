@@ -162,7 +162,7 @@ func TestAFolderKeptBecauseItsSaveFailedCountsForThePersonsLimit(t *testing.T) {
 	open := func() {
 		c := w.conversation(w.alice)
 		convs = append(convs, c)
-		w.now = w.now.Add(time.Minute)
+		w.now = w.now.Add(10 * time.Minute)
 		if p := w.svc.Prepare(bg, clifiles.Turn{Conversation: c, User: w.alice, Workspace: w.ws, Agent: "Claude Code"}); !p.Available {
 			t.Fatalf("prepared = %+v", p)
 		}

@@ -47,6 +47,7 @@ type fakeWorker struct {
 	putRemoves [][]string
 	onCollect  func()
 	collectLag time.Duration
+	running    map[int64]bool
 }
 
 func newFakeWorker() *fakeWorker {
@@ -102,9 +103,12 @@ func (f *fakeWorker) FilesPut(_ context.Context, a cliowner.Account, conversatio
 	}
 }
 
-func (f *fakeWorker) FilesCollect(ctx context.Context, _ cliowner.Account, conversation int64, _ cliworker.FileLimits, manifest []cliworker.FileState, out io.Writer) error {
+func (f *fakeWorker) FilesCollect(ctx context.Context, a cliowner.Account, conversation int64, _ cliworker.FileLimits, manifest []cliworker.FileState, out io.Writer) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if a.CopyIdle && f.running[conversation] {
+		return cliworker.ErrBusy
+	}
 	if f.onCollect != nil {
 		f.onCollect()
 	}
@@ -163,9 +167,12 @@ func (f *fakeWorker) FilesCollect(ctx context.Context, _ cliowner.Account, conve
 	return tw.Close()
 }
 
-func (f *fakeWorker) FilesRemove(_ context.Context, _ cliowner.Account, conversation int64) (bool, error) {
+func (f *fakeWorker) FilesRemove(_ context.Context, a cliowner.Account, conversation int64) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if a.CopyIdle && f.running[conversation] {
+		return false, cliworker.ErrBusy
+	}
 	_, ok := f.disk[conversation]
 	delete(f.disk, conversation)
 	f.removed = append(f.removed, conversation)

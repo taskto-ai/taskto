@@ -26,6 +26,11 @@ func (w *Worker) runFiles(ctx context.Context, a cliowner.Account, conversation 
 	if err := lim.check(); err != nil {
 		return badRequest{err}
 	}
+	if a.CopyIdle {
+		if err := w.filesIdle(conversation); err != nil {
+			return err
+		}
+	}
 	acct, err := w.resolve(a, op != "filesremove")
 	if err != nil {
 		return err

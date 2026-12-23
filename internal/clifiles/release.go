@@ -19,6 +19,7 @@ var errUnsaved = errors.New("the working folder's changes could not be saved; th
 type release struct {
 	force  bool
 	purge  bool
+	idle   bool
 	within time.Duration
 }
 
@@ -36,6 +37,7 @@ func (s *Service) saveAndReleaseConversation(ctx context.Context, conversation i
 	if err != nil || !ok {
 		return err
 	}
+	t.onlyIdle = how.idle
 	rows, err := s.rows(ctx, conversation)
 	if err != nil {
 		return err
