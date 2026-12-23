@@ -709,6 +709,19 @@ test('setup: where the token is found is the fieldâ€™s help, with the log lineâ€
   expect(calls.at(-1)?.body).toMatchObject({ setup_token: 'right-token', workspace_name: 'My workspace' })
 })
 
+test('a field has the focus by the time it shows its error, so what is typed next is kept', async () => {
+  fakeFetch({ 'POST /api/setup': { status: 403, body: { error: 'wrong token', code: 'setup_token' } } })
+  render(<SetupScreen onDone={() => {}} />)
+  const token = screen.getByLabelText('Setup token')
+  const focused: boolean[] = []
+  const watch = new MutationObserver(() => focused.push(document.activeElement === token))
+  watch.observe(token, { attributes: true, attributeFilter: ['aria-invalid'] })
+  fireEvent.submit(token.closest('form') as HTMLFormElement)
+  await fieldError('Setup token')
+  watch.disconnect()
+  expect(focused).toEqual([true])
+})
+
 test('a reset whose two passwords differ says so under the second, and sends nothing', async () => {
   const calls = fakeFetch({ 'GET /api/login/methods': { body: both } })
   render(<ResetPasswordScreen token="fake-reset-token" onDone={() => {}} />)
