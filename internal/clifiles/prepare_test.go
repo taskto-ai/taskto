@@ -423,7 +423,7 @@ func TestOnlyThreeFoldersPerPersonTheOldestIsSavedAndRemoved(t *testing.T) {
 		convs = append(convs, w.conversation(w.alice))
 	}
 	for i, c := range convs {
-		w.now = w.now.Add(time.Minute)
+		w.now = w.now.Add(10 * time.Minute)
 		w.svc.Prepare(bg, clifiles.Turn{Conversation: c, User: w.alice, Workspace: w.ws, Agent: "Claude Code"})
 		if i == 0 {
 			w.fw.edit(c, "Team/a.md", "edited in the oldest")

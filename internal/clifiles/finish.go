@@ -69,6 +69,7 @@ func (s *Service) Finish(ctx context.Context, t Turn) cliworker.FilesSummary {
 	if err != nil {
 		return failedIf(ctx, t, err)
 	}
+	defer s.noteGiven(t.Conversation, false)
 	taken := s.wasGiven(t.Conversation) && (len(rows) == 0 || slices.ContainsFunc(rows, func(r *copyRow) bool { return !r.ready }))
 	var summary cliworker.FilesSummary
 	if len(rows) > 0 {

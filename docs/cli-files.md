@@ -112,7 +112,7 @@ person's.
 
 It stays between turns, so a turn only sends what changed. It is removed after its changes
 are saved: when the conversation is archived or deleted, after 7 days without a turn (a
-scheduled job, `cli.files.cleanup`), and beyond 3 per person (the oldest). The account's
+scheduled job, `cli.files.cleanup`), and beyond 3 per person (the oldest that no turn is using). The account's
 purge removes it with the person's other CLI files. A space's folder whose space is gone (another
 generation), or that the owner no longer reads, is removed without saving.
 
@@ -133,7 +133,10 @@ folder is removed and sent again in full and never saved. A release marks them t
 worker to remove the folder, and takes the mark back only when the worker answers that it is busy, which it
 says before it touches anything (a purge that asks while a turn runs on a paired computer).
 
-A turn whose folder was released or marked while it ran (room was needed for another conversation) says `failed` in its last summary: what the agent changed in it was not saved.
+A turn whose folder was released or marked while it ran says `failed` in its last summary: what the agent
+changed in it may not have been saved. That is a purge of a space that had to remove the whole folder or,
+rarely, room made for another conversation just before a turn given its folder over 10 minutes ago reached the
+worker, or just before its `Finish` (then its edits were saved).
 
 The send tells the worker that the conversation already has a folder. If it is gone by then, the worker says
 so instead of making an empty one, and the server forgets the rows and sends everything. A computer whose
@@ -331,8 +334,8 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   folder, and the daily run tries again: from a day after its last use for an archived conversation, from 7 days
   for any other. The end is 14 days after the last turn that got the folder: the release tries once more, then
   removes it, saved or not. While it is kept, a turn gets no newer version of a file whose save failed, so a
-  document someone else changed meanwhile ends beside the agent's, and isn't written over it. A worker or computer that can't be reached keeps its folder until it is back, also
-  past the 14 days, and then has that one last try. A save that was refused (`space_read_only`, a quota, a legal hold) doesn't keep the folder.
+  document someone else changed meanwhile ends beside the agent's, and isn't written over it. A worker or
+  computer that can't be reached keeps its folder until it is back, also past the 14 days, and then has that one last try. A save that was refused (`space_read_only`, a quota, a legal hold) doesn't keep the folder.
   A folder that is kept counts for the person's limit: when room is needed the next oldest is saved and removed
   instead, and only if none of them can be saved is the oldest removed with its changes. A conversation others
   can read never keeps its folder for a failed save. What a release did not save is named in the summary of the
@@ -345,6 +348,15 @@ cleanup job (`cli.files.cleanup`, `job.go`) calls it for a conversation idle for
   with their unsaved work, until the account is enabled again. [Trash expiry](cli-workers.md#conversation-expiry)
   records the copy key and location before cascading the folder rows. Only a matching marked copy is
   discarded. Account purge separately removes the person's server-side worker homes.
+- **Making room** (`trim`): a turn that is about to get a new folder first brings the person's folders back
+  under the limit, oldest first. A folder in use is left alone, and so is one whose worker or computer can't be
+  reached; only a folder really removed counts as freed. The worker says whether a turn is running: the collect
+  and the removal carry `X-Taskto-Copy-Idle`, and it answers `busy` while a turn of the conversation, or a
+  process it left, runs (a paired computer always does). So a turn that never got to `Finish`, because the
+  server or the worker stopped, holds its folder only while it really runs. A folder given to a turn less than
+  10 minutes ago that hasn't got to `Finish` is in use too, since the turn may not have reached the worker yet.
+  With every folder in use the new turn starts all the same, over the limit, and a later one makes the room.
+  Edits that can't be saved are never given up to make up for folders in use.
 
 ## Limits
 
@@ -356,7 +368,7 @@ Defaults, each a flag of the server (`-cli-files-max-files`, `-cli-files-max-byt
 | Files in a working folder | 5,000 | the rest aren't written, and the CLI is told which |
 | Bytes in a working folder | 512 MiB | the same |
 | One file | 100 MiB, never over the knowledge base's file limit | not written, or not saved back, and named |
-| Working folders per person | 3 | the oldest is saved and removed |
+| Working folders per person | 3 | the oldest that no turn is using is saved and removed |
 | Collect time | 2 minutes | the save is retried before the next turn |
 
 The working folder isn't counted in the person's quota (it is on the worker's volume, like

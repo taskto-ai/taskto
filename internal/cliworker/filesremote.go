@@ -17,6 +17,7 @@ import (
 const (
 	copyKeyHeader   = "X-Taskto-Copy-Key"
 	copyAdoptHeader = "X-Taskto-Copy-Adopt"
+	copyIdleHeader  = "X-Taskto-Copy-Idle"
 )
 
 const tarEntryFraming = 4096
@@ -66,6 +67,7 @@ func (w *Worker) mountFiles(mux *http.ServeMux) {
 				refuse(rw, badRequest{errors.New("invalid account or conversation")})
 				return
 			}
+			a.CopyIdle = r.Header.Get(copyIdleHeader) == "1"
 			h(rw, r, a, conversation)
 		}
 	}
@@ -120,6 +122,9 @@ func (c *Remote) filesRequest(ctx context.Context, a cliowner.Account, method, p
 	}
 	if a.CopyAdopt {
 		req.Header.Set(copyAdoptHeader, "1")
+	}
+	if a.CopyIdle {
+		req.Header.Set(copyIdleHeader, "1")
 	}
 	res, err := c.http.Do(req)
 	if err != nil {

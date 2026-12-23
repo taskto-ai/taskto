@@ -233,21 +233,23 @@ func (s *Service) trim(ctx context.Context, t Turn) {
 	over := len(others) - s.o.MaxFolders + 1
 	trying, cancel := context.WithTimeout(ctx, s.releaseTimeout())
 	defer cancel()
+	inUse := 0
 	var unsaved []int64
 	for _, id := range others {
 		if over <= 0 {
 			return
 		}
-		if trying.Err() != nil {
-			break
-		}
-		if errors.Is(s.trimOne(trying, id, false), errUnsaved) {
+		err := s.trimOne(trying, id, false)
+		switch {
+		case err == nil:
+			over--
+		case errors.Is(err, errUnsaved):
 			unsaved = append(unsaved, id)
-			continue
+		default:
+			inUse++
 		}
-		over--
 	}
-	for _, id := range unsaved[:min(max(over, 0), len(unsaved))] {
+	for _, id := range unsaved[:min(max(over-inUse, 0), len(unsaved))] {
 		_ = s.trimOne(ctx, id, true)
 	}
 }
@@ -255,10 +257,17 @@ func (s *Service) trim(ctx context.Context, t Turn) {
 func (s *Service) trimOne(ctx context.Context, conversation int64, force bool) error {
 	m := s.mutex(conversation)
 	if !m.TryLock() {
-		return nil
+		return cliworker.ErrBusy
 	}
 	defer m.Unlock()
-	err := s.saveAndReleaseConversation(ctx, conversation, release{force: force, within: s.releaseTimeout()})
+	u, ok, err := s.use(ctx, conversation)
+	if err != nil || !ok {
+		return err
+	}
+	if s.wasGiven(conversation) && s.o.Now().Sub(u.last) < startTime {
+		return cliworker.ErrBusy
+	}
+	err = s.saveAndReleaseConversation(ctx, conversation, release{force: force, idle: true, within: s.releaseTimeout()})
 	if err != nil {
 		slog.WarnContext(ctx, "cli files: the oldest working folder could not be removed", "conversation", conversation, "err", err)
 	}
