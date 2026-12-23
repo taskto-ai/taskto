@@ -47,7 +47,7 @@ func TestAssistantOAuthConsentAndExchange(t *testing.T) {
 	query := url.Values{"client_id": {client}, "redirect_uri": {callback}, "resource": {resource}, "response_type": {"code"}, "code_challenge_method": {"S256"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "state": {"round trip"}}
 	base := fmt.Sprintf("/api/workspaces/%d", s.one)
 	path := base + "/assistant-consent"
-	body := map[string]any{"query": query.Encode(), "allow": true, "read_conversations": true, "assistant": map[string]any{"open": "ask", "host": "spoof.example"}}
+	body := map[string]any{"query": query.Encode(), "allow": true, "read_conversations": true, "assistant": map[string]any{"open": "ask", "host": "spoof.example", "skills": true}}
 	if code, preview := s.browser(s.alice.cookie, "POST", "/api/me/assistant-consent", body); code != 200 || preview["host"] != "assistant.example" || preview["name"] != "Studio" || preview["redirect"] != nil {
 		t.Fatal(code, preview)
 	}
@@ -96,7 +96,7 @@ func TestAssistantOAuthConsentAndExchange(t *testing.T) {
 	}
 	raw := exchange(200)["access_token"].(string)
 	exchange(400)
-	checkAssistantTools(t, s.assistantSession(raw), map[string]bool{"open_conversation": true, "read_conversation": true, "write_doc": false, "read_doc": false, "list_routines": false})
+	checkAssistantTools(t, s.assistantSession(raw), map[string]bool{"open_conversation": true, "read_conversation": true, "write_doc": false, "read_doc": false, "list_routines": false, "list_skills": true, "read_skill": true})
 	if code, _ := s.api(raw, "POST", path, body); code != 403 {
 		t.Fatal(code)
 	}

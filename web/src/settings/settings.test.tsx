@@ -1705,13 +1705,24 @@ test('a member consents to a restricted assistant with no automatic mode', async
   fireEvent.change(dialog.getByLabelText('Token name'), { target: { value: 'Agent' } })
   fireEvent.change(dialog.getByLabelText('Open new conversations'), { target: { value: 'ask' } })
   fireEvent.click(dialog.getByRole('switch', { name: 'Read my conversations via MCP' }))
+  const skills = dialog.getByRole('switch', { name: 'List and read the skills I can use' }) as HTMLInputElement
+  expect(skills.checked).toBe(false)
+  fireEvent.click(skills)
   fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
   await waitFor(() =>
     expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([
       expect.objectContaining({
         name: 'Agent',
         read_conversations: true,
-        assistant: { open: 'ask', host: 'client.example', files: false, change: false, shared: false, routines: false },
+        assistant: {
+          open: 'ask',
+          host: 'client.example',
+          files: false,
+          change: false,
+          shared: false,
+          routines: false,
+          skills: true,
+        },
       }),
     ]),
   )
@@ -1733,6 +1744,8 @@ test('admins edit one connected assistant using the displayed revision', async (
   render(<SettingsPage me={me} workspace={admin} tab="tokens" />)
   fireEvent.click(await screen.findByRole('button', { name: 'Edit permissions' }))
   const dialog = within(await screen.findByRole('dialog'))
+  const skills = dialog.getByRole('switch', { name: 'List and read the skills I can use' }) as HTMLInputElement
+  expect(skills.checked).toBe(false)
   fireEvent.change(dialog.getByLabelText('Open new conversations'), { target: { value: 'automatic' } })
   fireEvent.click(dialog.getByRole('switch', { name: 'Manage my routines' }))
   fireEvent.click(dialog.getByRole('button', { name: 'Save permissions' }))
@@ -1770,7 +1783,15 @@ test('OAuth shows the server-checked destination and clears permissions when cha
         query: 'client_id=test',
         allow: true,
         read_conversations: false,
-        assistant: { open: 'blocked', host: '', files: false, routines: false, shared: false, change: false },
+        assistant: {
+          open: 'blocked',
+          host: '',
+          files: false,
+          routines: false,
+          shared: false,
+          change: false,
+          skills: false,
+        },
       },
     ]),
   )

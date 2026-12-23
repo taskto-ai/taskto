@@ -32,6 +32,7 @@ import (
 	"taskto.ai/taskto/internal/integrations"
 	"taskto.ai/taskto/internal/knowledge"
 	"taskto.ai/taskto/internal/quota"
+	"taskto.ai/taskto/internal/ratelimit"
 	"taskto.ai/taskto/internal/recordstore"
 	"taskto.ai/taskto/internal/routines"
 	"taskto.ai/taskto/internal/search"
@@ -102,6 +103,7 @@ type Service struct {
 	conversations atomic.Pointer[conversations.Service]
 	activity      *agentactivity.Service
 	approvals     approvalStore
+	skillCalls    *ratelimit.Limiter
 }
 
 func (s *Service) SetConversations(service *conversations.Service) { s.conversations.Store(service) }
@@ -163,7 +165,8 @@ func Definitions() []Definition {
 }
 
 func New(o Options) *Service {
-	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode)}
+	s := &Service{o: o, Connectors: vault.NewConnectors(o.DB, o.Key, o.IntegrationEgress, o.CLIWorkerMode),
+		skillCalls: ratelimit.New(assistantSkillCalls, time.Minute, time.Now)}
 	if o.Approvals != nil {
 		s.approvals = o.Approvals
 	}
@@ -573,6 +576,9 @@ func (s *Service) callContent(ctx context.Context, c Caller, name string, args j
 	if a := c.Assistant; a != nil {
 		if a.User != c.User || a.Token.WorkspaceID != c.Workspace || !a.Allows(name) {
 			return Content{}, &Refusal{Status: http.StatusForbidden, Message: "assistant scope refused"}
+		}
+		if err := s.limitAssistant(a, name); err != nil {
+			return Content{}, err
 		}
 		grant = a
 		switch name {

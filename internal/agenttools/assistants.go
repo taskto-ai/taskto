@@ -4,12 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"math"
 	"net/http"
+	"strconv"
 
 	"taskto.ai/taskto/internal/agentpolicy"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/conversations"
+	"taskto.ai/taskto/internal/ratelimit"
 )
 
 type Assistant struct{ auth.AssistantClient }
@@ -51,10 +55,31 @@ func (a *Assistant) Allows(name string) bool {
 		return g.Shared
 	case "list_docs", "read_doc", "doc_history", "search_docs":
 		return g.Files
+	case "list_skills", "read_skill":
+		return g.Skills
 	case "list_routines", "propose_routine", "update_routine", "pause_routine":
 		return g.Routines
 	}
 	return false
+}
+
+const assistantSkillCalls = 60
+
+func (s *Service) limitAssistant(a *Assistant, name string) error {
+	switch name {
+	case "list_skills", "read_skill":
+		return assistantLimit(s.skillCalls, a)
+	}
+	return nil
+}
+
+func assistantLimit(l *ratelimit.Limiter, a *Assistant) error {
+	ok, wait := l.Take(strconv.FormatInt(a.Token.ID, 10))
+	if ok {
+		return nil
+	}
+	seconds := max(1, int(math.Ceil(wait.Seconds())))
+	return &Refusal{Status: http.StatusTooManyRequests, Message: fmt.Sprintf("this assistant made too many calls just now: try again in %d s", seconds)}
 }
 
 func (s *Service) assistantAction(name string) tool {

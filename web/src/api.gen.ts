@@ -950,6 +950,7 @@ export type AuthAssistantGrant = {
   files: boolean
   routines: boolean
   shared: boolean
+  skills?: boolean
 }
 
 export type AuthDeletionBlocker = {

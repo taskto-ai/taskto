@@ -115,6 +115,41 @@ func TestAssistantScopeAndAdminDemotion(t *testing.T) {
 	}
 }
 
+func TestTheSkillsSwitchIsStoredOnlyWhenOnAndAudited(t *testing.T) {
+	s := newStack(t)
+	base := fmt.Sprintf("/api/workspaces/%d/tokens", s.one)
+	off := map[string]any{"open": "blocked", "skills": false}
+	code, made := s.browser(s.alice.cookie, "POST", base, map[string]any{"name": "reader", "assistant": off})
+	if code != 201 {
+		t.Fatalf("%d %v", code, made)
+	}
+	stored := func(want int) {
+		t.Helper()
+		if s.scalar(`SELECT count(*) FROM access_tokens WHERE json_type(assistant,'$.skills') IS NOT NULL`) != int64(want) {
+			t.Fatalf("the grant's skills switch is stored %d times, want %d", 1-want, want)
+		}
+	}
+	stored(0)
+	session := s.assistantSession(made["token"].(string))
+	checkAssistantTools(t, session, map[string]bool{"list_skills": false, "read_skill": false})
+	path := fmt.Sprintf("%s/%d", base, id(made["id"]))
+	patch := map[string]any{"read_conversations": false, "scope_revision": made["scope_revision"], "assistant": map[string]any{"open": "blocked", "skills": true}}
+	if code, _ := s.browser(s.bob.cookie, "PATCH", path, patch); code != 404 {
+		t.Fatalf("another member turned the switch on: %d", code)
+	}
+	stored(0)
+	if code, _ := s.browser(s.alice.cookie, "PATCH", path, patch); code != 204 {
+		t.Fatal(code)
+	}
+	stored(1)
+	checkAssistantTools(t, session, map[string]bool{"list_skills": true, "read_skill": true, "read_doc": false})
+	for action, on := range map[string]int{"access_token_created": 0, "access_token_scope_changed": 1} {
+		if got := s.scalar(`SELECT count(*) FROM audit_events WHERE action=? AND json_extract(details,'$.skills')=?`, action, on); got != 1 {
+			t.Fatalf("%s with skills %d recorded %d times", action, on, got)
+		}
+	}
+}
+
 func TestAssistantSharedReadsRecheckViewer(t *testing.T) {
 	rt := &tokenTranscript{}
 	s := newStackDB(t, func(o *Options, db *sql.DB) {
