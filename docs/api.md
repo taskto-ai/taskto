@@ -532,6 +532,9 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `cli_workers_off` | 409 | CLI workers are off on this server (also a list's `reason_code`). |
 | `cli_workers_no_boundary` | 409 | CLI workers run in local mode, which allows a single user only (also a list's `reason_code`). |
 | `cli_container_only` | 409 | The CLI, `cli`, runs only in the CLI worker container, where each person is a Unix user of their own (Antigravity), and this server runs its workers in local mode. Every account route of that CLI answers it. |
+| `assistant_cli_busy` | 409 | Another coding CLI conversation the same connected assistant started is still working ([asking for a coding CLI](mcp.md#asking-for-a-coding-cli)): wait for it to finish, then try again. A request stays pending. |
+| `assistant_cli_unavailable` | 409 | The coding CLI a connected assistant asked for can't run for it: the server isn't in container mode, the CLI isn't installed or isn't signed in on the server, or it can't ask before every action. A request stays pending. |
+| `assistant_asks_only` | 409 | A connected assistant still controls this coding CLI conversation, so it always asks for permission: take it over by sending a message first. |
 | `cli_server_only` | 409 | The CLI, `cli`, runs only on this server (Antigravity), so an account of it can't be moved to a paired computer. |
 | `cli_one_account` | 409 | The CLI, `cli`, allows one account per person (Antigravity): a handle with a slot number (`antigravity-2`) is refused on every account route. |
 | `cli_not_installed` | 503 | The CLI, `cli`, isn't installed on this server. |
