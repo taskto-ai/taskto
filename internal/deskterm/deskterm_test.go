@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -330,6 +331,11 @@ func TestOnlyTheLoginThatOpenedATerminalAttachesToIt(t *testing.T) {
 	for _, other := range []Owner{{1, "login-b", 7}, {2, "login-a", 7}, {1, "login-a", 8}} {
 		r.owner.Store(&other)
 		r.want(r.attach("a", 0), "gone")
+	}
+	for _, c := range [][2]int64{{2, 7}, {1, 8}} {
+		if r.hub.End(t.Context(), c[0], c[1], "a", Closed) {
+			t.Fatalf("person %d ended it on target %d", c[0], c[1])
+		}
 	}
 	r.owner.Store(&person)
 	r.want(r.attach("b", 0), "gone")
@@ -671,5 +677,108 @@ func TestTheMinutesCountTheTimeTheMachineSlept(t *testing.T) {
 	r.hub.End(t.Context(), 1, 7, "a", Closed)
 	if got := r.endings(); !slices.Equal(got, []ended{{Closed, 480}}) {
 		t.Fatal(got)
+	}
+}
+
+func TestAnOpeningThatIsCutShortSaysWhy(t *testing.T) {
+	for want, cut := range map[error]func(*rig){
+		ErrLogin: func(r *rig) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.logout()
+		},
+		ErrStop:  func(r *rig) { r.hub.end(ending{ServerStopped}) },
+		ErrEnded: func(r *rig) { go r.hub.EndTarget(context.Background(), 1, 7, TurnedOff) },
+	} {
+		r := newRig(t, nil)
+		req := r.request(person, "a", newShell(""))
+		req.Record = func() error {
+			cut(r)
+			until(t, "the cut is noticed", func() bool {
+				return len(r.hub.matching(func(o *terminal) bool { return o.ctx.Err() != nil })) == 1
+			})
+			return nil
+		}
+		if _, err := r.hub.Open(req); !errors.Is(err, want) {
+			t.Errorf("got %v, want %v", err, want)
+		}
+		if got := r.endings(); !slices.Equal(got, []ended{{NotStarted, 0}}) {
+			t.Errorf("%v: %v", want, got)
+		}
+	}
+}
+
+func TestStoppingDoesNotWaitForASlowStart(t *testing.T) {
+	r := newRig(t, func(o *Options) { o.StartWait = time.Minute })
+	started := make(chan struct{})
+	req := r.request(person, "a", nil)
+	req.Start = func(ctx context.Context) (string, Shell, error) {
+		close(started)
+		<-ctx.Done()
+		return "", nil, ErrUnconfirmed
+	}
+	go func() { _, _ = r.hub.Open(req) }()
+	<-started
+	begun := time.Now()
+	r.hub.Close()
+	if took := time.Since(begun); took > 2*lastStartWait {
+		t.Fatalf("stopping took %v", took)
+	}
+	if got := r.endings(); !slices.Equal(got, []ended{{Unconfirmed, 0}}) {
+		t.Fatal(got)
+	}
+}
+
+func TestAnOpenTerminalKeepsNothingOfTheRequestThatOpenedIt(t *testing.T) {
+	r := newRig(t, nil)
+	r.open(person, "a", newShell(""))
+	for _, o := range r.hub.matching(func(*terminal) bool { return true }) {
+		if o.req.Record != nil || o.req.Start != nil || o.req.Watch != nil {
+			t.Fatal("the request, with its password, is kept as long as the shell runs")
+		}
+	}
+}
+
+func TestOpeningsAtOnceReadEachOthersNamesSafely(t *testing.T) {
+	r := newRig(t, func(o *Options) { o.PerTarget, o.PerPerson = 64, 64 })
+	var all sync.WaitGroup
+	for i := range 32 {
+		all.Go(func() {
+			req := r.request(person, "shell-"+strconv.Itoa(i), newShell(""))
+			req.Record = func() error {
+				r.hub.Unknown(7, []string{"x"})
+				return nil
+			}
+			if _, err := r.hub.Open(req); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	all.Wait()
+}
+
+type endedShell struct{ *fakeShell }
+
+func (s endedShell) Resize(ctx context.Context, size Size) error {
+	if size.Cols == 80 {
+		return s.fakeShell.Resize(ctx, size)
+	}
+	s.finish("logout\n", Exited)
+	return ErrEnded
+}
+
+func TestAResizeThatMeetsTheEndStillShowsTheLastOutputAndTheReason(t *testing.T) {
+	r := newRig(t, nil)
+	shell := newShell("$ ")
+	shell.slow = 50 * time.Millisecond
+	r.open(person, "a", endedShell{shell})
+	ws := r.attach("a", 0)
+	r.want(ws, "ready", "output")
+	r.send(ws, map[string]any{"op": "resize", "cols": 90, "rows": 30})
+	if e := r.want(ws, "output"); string(e.Data) != "logout\n" {
+		t.Fatal(e)
+	}
+	if e := r.want(ws, "ended"); e.Reason != Exited {
+		t.Fatal(e)
 	}
 }

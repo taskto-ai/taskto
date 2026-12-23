@@ -261,7 +261,15 @@ func (t *terminal) take(page context.Context, ws *websocket.Conn) {
 			}
 		case "resize":
 			size := Size{Cols: f.Cols, Rows: f.Rows}
-			if !size.Valid() || t.allowed(page) != nil || t.shell.Resize(page, size) != nil {
+			if !size.Valid() {
+				return
+			}
+			err := t.allowed(page)
+			if err == nil {
+				err = t.shell.Resize(page, size)
+			}
+			if err != nil {
+				stop(err)
 				return
 			}
 		case "close":

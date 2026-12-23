@@ -177,7 +177,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `node_terminal_unsupported` | 409 | The computer's program has no terminals, or not of this kind. |
 | `node_terminal_folder_gone` | 409 | The folder isn't on the computer's list any more, or can't be opened. |
 | `node_terminal_limit` | 409 | Four terminals are open on the computer, or eight of the person's in all. |
-| `node_terminal_busy` | 409 | The computer is about to update or stop, or the server is stopping. |
+| `node_terminal_busy` | 409 | The computer is about to update or stop, the server is stopping, or it couldn't check the login just now. |
 | `node_terminal_failed` | 502 | The shell didn't start, or the computer's answer wasn't one the server accepts. |
 | `node_terminal_not_found` | 404 | No open terminal with that id on this computer of the caller's: the same answer for an ended and an unknown one. |
 | `two_factor_clear_own` | 400 | An admin turns off their own two-factor login in Settings, not by clearing it. |

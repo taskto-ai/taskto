@@ -1494,7 +1494,8 @@ the caps, the pages and the ending.
 - It never moves: an offline computer is `node_offline`, never a shell somewhere else.
 
 **Residual.** What is typed and shown passes through the server's memory, passwords included. A server
-that crashes records the opening of a terminal and not its end.
+that crashes, or whose database refuses writes for 30 seconds on end, records the opening of a terminal
+and not its end.
 
 ### Replies from a node are untrusted
 

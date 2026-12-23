@@ -44,7 +44,9 @@ const (
 	defaultStartWait = 10 * time.Second
 	defaultCloseWait = 5 * time.Second
 	defaultDrainWait = 5 * time.Second
-	recordWait       = 5 * time.Second
+	recordWait       = 30 * time.Second
+	lastRecordWait   = 5 * time.Second
+	lastStartWait    = 3 * time.Second
 	proofsPerPerson  = 32
 )
 
@@ -197,6 +199,7 @@ func (h *Hub) reserve(req Request) (*terminal, error) {
 	if target >= h.opts.PerTarget || person >= h.opts.PerPerson {
 		return nil, ErrLimit
 	}
+	req.Watch, req.Record, req.Start = nil, nil, nil
 	t := &terminal{req: req, opened: h.opts.Now().Round(0), over: make(chan struct{}), done: make(chan struct{})}
 	t.ctx, t.end = context.WithCancelCause(h.ctx)
 	h.open[t] = struct{}{}
@@ -216,8 +219,25 @@ func (h *Hub) release(t *terminal) {
 	h.wg.Done()
 }
 
+func (h *Hub) within(usual, stopping time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), usual)
+	unhook := context.AfterFunc(h.ctx, func() {
+		last := time.NewTimer(stopping)
+		defer last.Stop()
+		select {
+		case <-ctx.Done():
+		case <-last.C:
+			cancel()
+		}
+	})
+	return ctx, func() {
+		unhook()
+		cancel()
+	}
+}
+
 func (h *Hub) recordEnd(t *terminal, reason Reason, minutes int64) {
-	ctx, cancel := context.WithTimeout(context.Background(), recordWait)
+	ctx, cancel := h.within(recordWait, lastRecordWait)
 	defer cancel()
 	t.req.Ended(ctx, reason, minutes)
 }
@@ -228,6 +248,19 @@ func (t *terminal) cause() Reason {
 		return e.reason
 	}
 	return SignedOut
+}
+
+func (t *terminal) refusal(err error) error {
+	if t.ctx.Err() == nil || !errors.Is(err, ErrEnded) {
+		return err
+	}
+	switch t.cause() {
+	case SignedOut:
+		return ErrLogin
+	case ServerStopped:
+		return ErrStop
+	}
+	return err
 }
 
 func (t *terminal) finished() bool {
@@ -275,7 +308,7 @@ func (h *Hub) Open(req Request) (string, error) {
 	}
 	if err := t.allowed(h.ctx); err != nil {
 		h.release(t)
-		return "", err
+		return "", t.refusal(err)
 	}
 	if err := req.Record(); err != nil {
 		h.release(t)
@@ -284,9 +317,9 @@ func (h *Hub) Open(req Request) (string, error) {
 	if err := t.allowed(h.ctx); err != nil {
 		h.recordEnd(t, NotStarted, 0)
 		h.release(t)
-		return "", err
+		return "", t.refusal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(h.ctx), h.opts.StartWait)
+	ctx, cancel := h.within(h.opts.StartWait, min(h.opts.StartWait, lastStartWait))
 	id, shell, err := req.Start(ctx)
 	cancel()
 	if err == nil {
@@ -310,7 +343,7 @@ func (h *Hub) Open(req Request) (string, error) {
 	go h.run(t)
 	if late != nil {
 		<-t.done
-		return "", late
+		return "", t.refusal(late)
 	}
 	return id, nil
 }
@@ -385,12 +418,16 @@ func (h *Hub) List(user, target int64) []Info {
 func (h *Hub) Unknown(target int64, ids []string) []string {
 	known := map[string]bool{}
 	opening := 0
-	for _, t := range h.matching(func(t *terminal) bool { return t.req.Owner.Target == target }) {
+	h.matching(func(t *terminal) bool {
+		if t.req.Owner.Target != target {
+			return false
+		}
 		if t.id == "" {
 			opening++
 		}
 		known[t.id] = true
-	}
+		return true
+	})
 	if opening > 1 {
 		return nil
 	}

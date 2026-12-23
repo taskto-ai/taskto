@@ -136,10 +136,11 @@ func computerTerminalState(report terminalReport, err error) string {
 	case err == nil:
 		return ComputerTerminalOff
 	}
-	switch terminalReply(err) {
-	case errTerminalNodeOffline:
+	err = terminalReply(err)
+	switch {
+	case errors.Is(err, errTerminalNodeOffline):
 		return ComputerTerminalOffline
-	case errTerminalNotThere:
+	case errors.Is(err, errTerminalNotThere):
 		return ComputerTerminalUnsupported
 	}
 	return ComputerTerminalUnknown
@@ -200,12 +201,18 @@ func (s *Service) turnTerminalOff(ctx context.Context, user, node int64) error {
 }
 
 func (s *Service) recordTerminalEnd(ctx context.Context, user, node int64, reason deskterm.Reason, minutes int64) {
-	err := s.write(ctx, func(tx *sql.Tx) error {
-		return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodeTerminalEnded, TargetType: audit.TargetNode, Target: node,
-			Details: audit.Details{"reason": string(reason), "minutes": minutes}})
-	})
-	if err != nil {
-		slog.WarnContext(ctx, "nodes: the end of a terminal was not recorded", "err", err)
+	for {
+		err := s.write(ctx, func(tx *sql.Tx) error {
+			return audit.Record(ctx, tx, audit.Event{Actor: user, Action: audit.NodeTerminalEnded, TargetType: audit.TargetNode, Target: node,
+				Details: audit.Details{"reason": string(reason), "minutes": minutes}})
+		})
+		if err == nil {
+			return
+		}
+		if !sleep(ctx, s.desk.waits.retry) {
+			slog.WarnContext(ctx, "nodes: the end of a terminal was not recorded", "err", err)
+			return
+		}
 	}
 }
 
@@ -302,6 +309,17 @@ func (s *Service) computerReady(ctx context.Context, hub *deskterm.Hub, client *
 	return nil
 }
 
+func lostLogin(accounts *auth.Service, r *http.Request, owner deskterm.Owner) error {
+	login, err := accounts.SessionPublicID(r)
+	switch {
+	case err != nil:
+		return err
+	case login == owner.Login:
+		return deskterm.ErrStop
+	}
+	return deskterm.ErrLogin
+}
+
 func terminalOpenFailure(err error) error {
 	switch {
 	case errors.Is(err, deskterm.ErrLimit):
@@ -371,6 +389,9 @@ func (s *Service) terminalRoutes(mux *http.ServeMux, accounts *auth.Service, man
 		id, err := s.openTerminal(w, r, accounts, owner, body)
 		if errors.Is(err, errTerminalAnswered) {
 			return
+		}
+		if errors.Is(err, deskterm.ErrLogin) {
+			err = lostLogin(accounts, r, owner)
 		}
 		if err != nil {
 			nodeFail(w, terminalOpenFailure(err))

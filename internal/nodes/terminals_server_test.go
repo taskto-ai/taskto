@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -960,7 +961,7 @@ func TestARepliedLieEndsTheTerminalAndIsNeverShown(t *testing.T) {
 		start  string
 	}{
 		"output with no place":      {"/output", 200, secret, ""},
-		"output too large":          {"/output", 200, strings.Repeat("x", deskterm.Chunk+1), "0"},
+		"output too large":          {"/output", 200, strings.Repeat("x", deskterm.Chunk+1), "64"},
 		"output from before":        {"/output", 200, secret, "-1"},
 		"a refusal of another kind": {"/output", 409, `{"error":"` + secret + `","code":"ended","reason":"idle"}`, ""},
 		"an unknown code":           {"/output", 409, `{"error":"` + secret + `","code":"` + secret + `"}`, ""},
@@ -1015,47 +1016,19 @@ func TestARepliedLieEndsTheTerminalAndIsNeverShown(t *testing.T) {
 	}
 }
 
-func dumpDatabase(t *testing.T, d *sql.DB) string {
+func databaseBytes(t *testing.T, d *sql.DB) string {
 	t.Helper()
-	names, err := d.Query(`SELECT name FROM sqlite_master WHERE type='table' AND sql NOT LIKE '%VIRTUAL%'`)
-	if err != nil {
+	var path string
+	if err := d.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&path); err != nil {
 		t.Fatal(err)
 	}
-	var tables []string
-	for names.Next() {
-		var name string
-		if err := names.Scan(&name); err != nil {
-			t.Fatal(err)
-		}
-		tables = append(tables, name)
-	}
-	_ = names.Close()
 	var out strings.Builder
-	for _, table := range tables {
-		rows, err := d.Query(`SELECT * FROM "` + table + `"`)
-		if err != nil {
+	for _, name := range []string{path, path + "-wal"} {
+		data, err := os.ReadFile(name)
+		if err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
-		cols, err := rows.Columns()
-		if err != nil {
-			t.Fatal(err)
-		}
-		cells, into := make([]any, len(cols)), make([]any, len(cols))
-		for i := range cells {
-			into[i] = &cells[i]
-		}
-		for rows.Next() {
-			if err := rows.Scan(into...); err != nil {
-				t.Fatal(err)
-			}
-			for _, cell := range cells {
-				if raw, ok := cell.([]byte); ok {
-					cell = string(raw)
-				}
-				fmt.Fprintln(&out, cell)
-			}
-		}
-		_ = rows.Close()
+		out.Write(data)
 	}
 	return out.String()
 }
@@ -1082,9 +1055,9 @@ func TestNothingTypedOrShownIsKept(t *testing.T) {
 	})
 	r.hear(ws, "ended")
 	r.endedAs("failed")
-	kept := dumpDatabase(t, r.raw)
-	if !strings.Contains(kept, "node_terminal_opened") {
-		t.Fatal("the dump doesn't show the audit log")
+	kept := databaseBytes(t, r.raw)
+	if !strings.Contains(kept, `{"kind":"shell"}`) {
+		t.Fatal("the files don't show the audit log")
 	}
 	for _, marker := range []string{typed, shown} {
 		if strings.Contains(kept, marker) || strings.Contains(logs.String(), marker) {
@@ -1112,5 +1085,71 @@ func TestNoToolOpensReadsOrTypesIntoATerminal(t *testing.T) {
 				t.Errorf("%s %s is served to a computer or its tools by %s", method, path, pattern)
 			}
 		}
+	}
+}
+
+func (r *terminalRig) switchAgain() {
+	mustExec(r.t, r.raw, `DELETE FROM node_terminals WHERE node_id=?`, r.node)
+	mustExec(r.t, r.raw, `INSERT INTO node_terminals(node_id,user_id,turned_on_at) VALUES(?,1,1)`, r.node)
+}
+
+func TestASwitchTurnedOffAndOnAgainIsAnotherSwitch(t *testing.T) {
+	r := newTerminalRig(t)
+	r.turn(true)
+	ws := r.attach(laptopLogin, r.open(laptopLogin, testPassword), 0)
+	r.hear(ws, "ready", "output")
+	r.switchAgain()
+	if e := r.hear(ws, "ended"); e.Reason != deskterm.AccessLost {
+		t.Fatal(e)
+	}
+	r.endedAs("access_lost")
+
+	var once sync.Once
+	r.computer.set(func() {
+		r.computer.before = func(q *http.Request) (int, string) {
+			if q.Method == "GET" && q.URL.Path == "/terminals" {
+				once.Do(r.switchAgain)
+			}
+			return 0, ""
+		}
+	})
+	r.refused(laptopLogin, testPassword, 409, "node_terminal_off")
+	if len(r.events("node_terminal_opened")) != 1 || len(r.computer.opens) != 1 {
+		t.Fatal("it opened under a switch it had not seen")
+	}
+}
+
+func TestTheEndIsRecordedOnceTheDatabaseTakesItAgain(t *testing.T) {
+	r := newTerminalRig(t)
+	r.turn(true)
+	id := r.open(laptopLogin, testPassword)
+	mustExec(t, r.raw, `CREATE TRIGGER refuse_ends BEFORE INSERT ON audit_events WHEN NEW.action='node_terminal_ended' BEGIN SELECT RAISE(ABORT, 'not now'); END`)
+	r.computer.end(id, "exited")
+	soon(t, "the terminal is no longer listed", func() bool { return len(r.listed(laptopLogin).Terminals) == 0 })
+	time.Sleep(50 * time.Millisecond)
+	if len(r.events("node_terminal_ended")) != 0 {
+		t.Fatal("the trigger refused nothing")
+	}
+	mustExec(t, r.raw, `DROP TRIGGER refuse_ends`)
+	r.endedAs("exited")
+	if n := len(r.events("node_terminal_ended")); n != 1 {
+		t.Fatalf("%d endings recorded", n)
+	}
+}
+
+func TestALoginThatStillHoldsIsNotToldToSignInAgain(t *testing.T) {
+	r := newTerminalRig(t)
+	owner := deskterm.Owner{User: 1, Login: "id1", Target: r.node}
+	req := httptest.NewRequest("POST", r.path(""), nil)
+	if err := lostLogin(r.accounts, req, owner); !errors.Is(err, deskterm.ErrLogin) {
+		t.Fatalf("no login: %v", err)
+	}
+	req.Header.Set("Cookie", "__Host-taskto_session=session1")
+	if err := lostLogin(r.accounts, req, owner); !errors.Is(err, deskterm.ErrStop) {
+		t.Fatalf("the login holds: %v", err)
+	}
+	req = req.WithContext(func() context.Context { c, stop := context.WithCancel(t.Context()); stop(); return c }())
+	if err := lostLogin(r.accounts, req, owner); err == nil || errors.Is(err, deskterm.ErrLogin) {
+		t.Fatalf("the login could not be read: %v", err)
 	}
 }
