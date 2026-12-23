@@ -316,7 +316,9 @@ func serveTerminalsBehindFrames(t *testing.T, idle *IdleProbe) framedNode {
 	go func() { ended <- opts.serve(t.Context(), node) }()
 	stop := sync.OnceFunc(func() {
 		_ = gate.Close()
-		<-ended
+		if err := <-ended; err != nil {
+			t.Log("the node ended:", err)
+		}
 	})
 	t.Cleanup(stop)
 	harness := newGateHarness(t, gate)

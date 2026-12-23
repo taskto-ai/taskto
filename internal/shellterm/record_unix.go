@@ -106,6 +106,14 @@ func Sweep(records string) error {
 	return failed
 }
 
+func parseRecord(data []byte) record {
+	var r record
+	if json.Unmarshal(data, &r) != nil {
+		return record{}
+	}
+	return r
+}
+
 func sameBoot(recorded, now string) bool { return recorded != "" && recorded == now }
 
 func sweepRecord(dir *os.Root, id string) error {
@@ -120,8 +128,8 @@ func sweepRecord(dir *os.Root, id string) error {
 	if err != nil {
 		return err
 	}
-	var r record
-	if json.Unmarshal(data, &r) != nil || !sameBoot(r.Boot, bootID()) {
+	r := parseRecord(data)
+	if !sameBoot(r.Boot, bootID()) {
 		return nil
 	}
 	slog.Warn("shellterm: ending a terminal an earlier run left")
