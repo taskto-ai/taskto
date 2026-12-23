@@ -29,7 +29,7 @@ first account with it.
 | Target | What it does |
 |---|---|
 | `make check` | what CI runs: lint, `go test -tags dbguard ./...` (the tag ends a test run in which a goroutine takes a second database connection while it holds one, [docs/architecture.md](docs/architecture.md#one-database-connection-at-a-time)), the translation and stylesheet checks, the web and agent builds and their tests |
-| `make pre-push` | before every push: refuses a branch behind `origin/main`, then `make check` and CI's other lint steps (macOS and Windows lint and vet, the reference scan, ShellCheck, gitleaks on the branch's commits) |
+| `make pre-push` | everything CI's Go, web and lint jobs run, for a change that reaches across the code: refuses a branch behind `origin/main`, then `make check` and CI's other lint steps (macOS and Windows lint and vet, the reference scan, ShellCheck, gitleaks on the branch's commits) |
 | `make lint` | golangci-lint (Go) and Biome (TypeScript) |
 | `make fmt` | format Go and TypeScript, and apply the linters' safe fixes |
 | `make build` | the web app and the agent, then `bin/taskto` with the web app embedded |
@@ -38,10 +38,10 @@ first account with it.
 | `make dictation-e2e` | dictation in a real Chromium with the real local model (~700 MB, ~11 min); not run by CI |
 | `make browser-handover-e2e` | the agent browser's hand-over with a real model on an OpenAI-compatible gateway, in Docker; not run by CI |
 
-Before every push, rebase on the latest `main` and run `make pre-push` (see "Sending a
-change"). CI also runs tests that need root or Docker (the CLI workers' isolation, the
-worker's network, backups, the agent browser); `.github/workflows/` has how each one runs,
-so you can run the ones your change selects locally.
+Before every push, rebase on the latest `main` and run the checks of what you touched (see
+"Sending a change"). CI runs the full suites, and tests that need root or Docker (the CLI
+workers' isolation, the worker's network, backups, the agent browser); `.github/workflows/`
+has how each one runs, so you can reproduce a failure locally.
 
 ## Sending a change
 
@@ -57,19 +57,28 @@ so you can run the ones your change selects locally.
    - schema changes are new migrations, never edits to a merged one;
    - no secrets in the repository, an agent's environment or a log.
 5. Add or update tests, and the docs the change touches (`docs/api.md` for the API).
-6. Before every push, rebase on the latest `main` and run CI's checks locally, so CI isn't
-   run again and again for what a local run finds:
+6. Before every push, rebase on the latest `main` and check what your change touches, which
+   should take minutes. CI runs the full suites in parallel, so don't run them locally first:
    ```sh
    git fetch origin && git rebase origin/main
-   make pre-push
+   # Go: the changed packages; in a slow one, add -run with the touched tests
+   gofmt -l cmd internal
+   go tool -modfile=tools/go.mod golangci-lint run ./internal/<package>/...
+   go test -tags dbguard ./internal/<package>/...
+   GOOS=windows go vet ./internal/<package>/...     # files of another system; or GOOS=darwin
+   # web/ and agent/
+   pnpm run lint
+   pnpm --filter @taskto/web run i18n
+   pnpm --filter @taskto/web run typecheck
+   pnpm --filter @taskto/web exec vitest run src/<folder>
+   # always
+   go run .github/scripts/refguard.go
+   gitleaks git --no-banner --redact --config .gitleaks.toml --log-opts="origin/main..HEAD" .
    ```
-   `make pre-push` refuses a branch that doesn't contain `origin/main`'s head, then runs
-   `make check` and the Lint job's steps `make check` leaves out: golangci-lint and vet for
-   macOS and Windows, the reference scan, ShellCheck with CI's own command, and gitleaks on
-   the branch's commits. Also run the separate jobs your change selects (see "Which checks
-   run" below): `make agent-it` for the agent runtime, `make web-e2e` for the web app or the
-   server, and the root and Docker jobs in `.github/workflows/ci.yml` for what they cover.
-   Push only when they pass, and run them again after a rebase that brought in new commits.
+   Add `-race` where concurrency changed, and the one end to end test your change adds or
+   alters. Say in the description what you ran. For a change that reaches across the code, or
+   to reproduce a failure, there are `make pre-push`, `make agent-it` and `make web-e2e`. If a
+   job fails in CI, fix it with the same checks and push again.
 7. Open a pull request against `main`:
    - a conventional title: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`;
    - a description that says what changed, why, and how you checked it;
@@ -80,7 +89,9 @@ so you can run the ones your change selects locally.
    uncertain. Another full review is needed only for substantial changes after review or
    unresolved serious concerns. Routine fixes, rebases and CI-only changes do not require
    another review or a fresh approval; a round with no findings is not a requirement.
-   Required CI must be green and review threads resolved before entering the merge queue.
+   Every job your change selected must be green, also those that aren't required checks
+   (Playwright, and the macOS or Windows jobs for their code), and review threads resolved,
+   before entering the merge queue.
    The queue checks the combined changes against current `main` and squash-merges them.
 
 ## Which checks run
