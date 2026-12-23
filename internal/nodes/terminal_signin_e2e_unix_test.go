@@ -60,10 +60,13 @@ type watchedSignIns struct {
 	checks chan error
 }
 
-func (w watchedSignIns) CheckSignIn(ctx context.Context, user, node int64, account string) error {
-	err := w.SignIns.CheckSignIn(ctx, user, node, account)
-	w.checks <- err
-	return err
+func (w watchedSignIns) SignInOn(ctx context.Context, user, node int64, account string) (cliworker.CLI, int, func(context.Context) error, error) {
+	cli, number, check, err := w.SignIns.SignInOn(ctx, user, node, account)
+	return cli, number, func(ctx context.Context) error {
+		err := check(ctx)
+		w.checks <- err
+		return err
+	}, err
 }
 
 func newSignInDesk(t *testing.T) (*terminalRig, <-chan error) {

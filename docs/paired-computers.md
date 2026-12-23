@@ -1084,7 +1084,8 @@ A person away from the computer can open the same command from the browser, in a
 - It is offered where a sign-in on that computer failed, in Settings → CLI accounts and in a
   conversation that waits for a sign-in, under the command to copy. It isn't offered where the server
   allows no terminals or the computer can't open them. The page shows it in place. Hiding it leaves
-  it running, and the same button or the desk's terminal menu goes back to it.
+  it running, and the desk's terminal menu goes back to it, as the same button does while the failed
+  sign-in is still shown. An account disconnected while the terminal ran isn't connected again by it.
 - It needs every switch a shell needs, the one at the computer included, and the same password. It
   has the same limits, lease and endings. With terminals off, the command above is the way.
 - The server sends the CLI's name and the account's number and nothing else. The computer refuses a

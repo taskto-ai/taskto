@@ -19,32 +19,37 @@ func (b boundedLogins) Status(ctx context.Context, user int64, cli cliworker.CLI
 	return b.statusIn(ctx, user, cli, slot)
 }
 
-func (s *Service) SignInOn(ctx context.Context, user, node int64, account string) (cliworker.CLI, int, error) {
-	a, _, err := s.signInOn(ctx, user, node, account)
-	return a.cli, a.number(), err
+func (s *Service) SignInOn(ctx context.Context, user, node int64, account string) (cliworker.CLI, int, func(context.Context) error, error) {
+	a, opened, _, err := s.signInOn(ctx, user, node, account)
+	if err != nil {
+		return "", 0, nil, err
+	}
+	return a.cli, a.number(), func(ctx context.Context) error {
+		return s.checkSignIn(ctx, user, node, account, opened)
+	}, nil
 }
 
-func (s *Service) signInOn(ctx context.Context, user, node int64, account string) (ref, bool, error) {
+func (s *Service) signInOn(ctx context.Context, user, node int64, account string) (ref, pin, bool, error) {
 	a, ok := parseHandle(account)
 	if !ok || !a.cli.OnComputer() || node == 0 {
-		return ref{}, false, errSignInAccount
+		return ref{}, pin{}, false, errSignInAccount
 	}
 	if s.mode == Off {
-		return ref{}, false, apierr.New(http.StatusConflict, unusableCode(ErrOff), ErrOff.Error())
+		return ref{}, pin{}, false, apierr.New(http.StatusConflict, unusableCode(ErrOff), ErrOff.Error())
 	}
 	known, placed, err := s.load(ctx, user, a)
 	if err != nil {
-		return ref{}, false, err
+		return ref{}, pin{}, false, err
 	}
 	if placed && known.node != node {
-		return ref{}, false, errSignInElsewhere
+		return ref{}, pin{}, false, errSignInElsewhere
 	}
-	return a, placed, nil
+	return a, known.pin(), placed, nil
 }
 
-func (s *Service) CheckSignIn(ctx context.Context, user, node int64, account string) error {
-	a, placed, err := s.signInOn(ctx, user, node, account)
-	if err != nil {
+func (s *Service) checkSignIn(ctx context.Context, user, node int64, account string, opened pin) error {
+	a, now, placed, err := s.signInOn(ctx, user, node, account)
+	if err != nil || opened != (pin{}) && opened != now {
 		return err
 	}
 	t := s.targetFor(node)

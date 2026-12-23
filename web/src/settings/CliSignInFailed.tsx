@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   api,
   CLI_ACCOUNTS,
@@ -126,14 +126,17 @@ export function CliSignInFailed({
   workspace?: number
   action: ReturnType<typeof useAction>
   onRetry: () => void
-  onSignedIn: () => void
+  onSignedIn: (focused: boolean) => void
 }) {
   const t = useT()
+  const root = useRef<HTMLDivElement>(null)
+  const opened = useRef(0)
   const [checking, setChecking] = useState(false)
   const [stillOut, setStillOut] = useState(false)
   const computer = place?.kind === 'computer' ? place : null
   const check = async (on: Place) => {
     const mine = sameLogin()
+    const at = opened.current
     setStillOut(false)
     setChecking(true)
     await action.run(async () => {
@@ -145,20 +148,23 @@ export function CliSignInFailed({
         },
       )
       if (!saved || !mine()) return
-      if (saved.state === 'connected') onSignedIn()
-      else setStillOut(true)
+      if (saved.state === 'connected') onSignedIn(root.current?.contains(document.activeElement) === true)
+      else if (at === opened.current) setStillOut(true)
     })
     setChecking(false)
   }
   return (
-    <div className="settings-panel-body">
+    <div className="settings-panel-body" ref={root}>
       <Notice tone="danger">{t(whyKey(login))}</Notice>
       {computer && (
         <OnTheComputer
           account={account}
           place={computer}
           workspace={workspace}
-          onOpening={() => setStillOut(false)}
+          onOpening={() => {
+            opened.current++
+            setStillOut(false)
+          }}
           onOver={() => check(computer)}
         />
       )}

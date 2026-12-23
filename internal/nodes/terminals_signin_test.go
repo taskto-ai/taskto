@@ -22,14 +22,14 @@ type fakeSignIns struct {
 	during func()
 }
 
-func (f *fakeSignIns) SignInOn(_ context.Context, user, node int64, account string) (cliworker.CLI, int, error) {
+func (f *fakeSignIns) SignInOn(_ context.Context, user, node int64, account string) (cliworker.CLI, int, func(context.Context) error, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, fmt.Sprint(user, node, account))
-	return cliworker.Codex, 3, f.refuse
+	return cliworker.Codex, 3, func(context.Context) error { return f.check(user, node, account) }, f.refuse
 }
 
-func (f *fakeSignIns) CheckSignIn(_ context.Context, user, node int64, account string) error {
+func (f *fakeSignIns) check(user, node int64, account string) error {
 	f.mu.Lock()
 	during := f.during
 	f.mu.Unlock()

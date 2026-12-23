@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { CliAccount, ComputerNode, ComputerTerminals } from '../api'
 import { t } from '../i18n'
+import { rememberLogin } from '../offline/pendingSignOut'
 import { beginSession, resetSession } from '../session'
 import { type Call, fakeFetch } from '../test/fakes'
 import { fakeTerminalPage, sockets } from '../test/terminal'
@@ -68,6 +69,8 @@ let terminals: ComputerTerminals
 let node: ComputerNode
 let state: CliAccount['state']
 let opened: { status?: number; body: object }
+let checked: () => object | Promise<object>
+let ending: Promise<void>
 let calls: Call[]
 
 function show() {
@@ -77,8 +80,8 @@ function show() {
     'GET /api/me/cli-accounts': () => ({ body: { enabled: true, mode: 'local', accounts: [account(state)] } }),
     [`GET ${TERMINALS}`]: () => ({ body: terminals }),
     [`POST ${TERMINALS}`]: () => opened,
-    [`DELETE ${TERMINALS}/${ID}`]: { status: 204 },
-    [`POST ${CHECK}`]: () => ({ body: account(state) }),
+    [`DELETE ${TERMINALS}/${ID}`]: () => ending.then(() => ({ status: 204 })),
+    [`POST ${CHECK}`]: () => checked(),
   })
   render(<CliAccountsTab user={3} computers />)
 }
@@ -89,6 +92,8 @@ beforeEach(() => {
   terminals = on
   node = laptop
   state = 'reconnect'
+  checked = () => ({ body: account(state) })
+  ending = Promise.resolve()
   opened = { status: 201, body: { id: ID } }
 })
 afterEach(() => {
@@ -168,12 +173,18 @@ test('it is not offered on Windows, where no command signs in', async () => {
 })
 
 test.each([true, false])('ending it by hand asks the computer once, with its last word seen: %s', async (said) => {
+  let end = () => {}
+  ending = new Promise((resolve) => (end = resolve))
   await launch()
   fireEvent.click(screen.getByRole('button', { name: t('desk.endTerminal') }))
   const question = screen.getByRole('alertdialog')
   expect(question.textContent).toContain(t('desk.computerTerminal.signIn.endWarning'))
   fireEvent.click(within(question).getByRole('button', { name: t('desk.endTerminal') }))
+  await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true))
   if (said) sockets[0].emit({ type: 'ended', reason: 'closed' })
+  await act(async () => {})
+  expect(posts(CHECK)).toEqual([])
+  end()
   await waitFor(() => expect(stillOut()).toBeTruthy())
   await act(async () => {})
   expect(posts(CHECK)).toHaveLength(1)
@@ -234,4 +245,49 @@ test('a refusal is said and leaves the way to try again', async () => {
   expect(await screen.findByText(t('errors.cli_account_elsewhere'))).toBeTruthy()
   await waitFor(() => expect(start().disabled).toBe(false))
   expect(sockets).toHaveLength(0)
+})
+
+test('another login of the same person closes the terminal and forgets what was typed', async () => {
+  rememberLogin(3, 's1')
+  await launch()
+  sockets[0].emit({ type: 'output', start: 0, data: btoa('one-time code') })
+  terminals = { ...on, password_needed: true }
+  rememberLogin(3, 's2')
+  fireEvent(window, new StorageEvent('storage'))
+  await waitFor(() => expect(screenOf()).toBeNull())
+  expect(sockets[0].readyState).toBe(3)
+  fireEvent.click(await toggle())
+  const password = await screen.findByLabelText<HTMLInputElement>(new RegExp(t('settings.computers.password')))
+  fireEvent.change(password, { target: { value: 'half' } })
+  rememberLogin(3, 's3')
+  fireEvent(window, new StorageEvent('storage'))
+  await waitFor(() => expect(screen.queryByLabelText(new RegExp(t('settings.computers.password')))).toBeNull())
+  fireEvent.click(await toggle())
+  expect((await screen.findByLabelText<HTMLInputElement>(new RegExp(t('settings.computers.password')))).value).toBe('')
+})
+
+test('an answer about the terminal before says nothing about the one that runs now', async () => {
+  let answer = (_: object) => {}
+  await launch()
+  checked = () => new Promise((resolve) => (answer = resolve))
+  sockets[0].emit({ type: 'ended', reason: 'exited' })
+  await waitFor(() => expect(posts(CHECK)).toHaveLength(1))
+  fireEvent.click(await toggle())
+  fireEvent.click(await toggle())
+  opened = { status: 201, body: { id: 'second99' } }
+  await waitFor(() => expect(start().disabled).toBe(false))
+  fireEvent.click(start())
+  await waitFor(() => expect(sockets).toHaveLength(2))
+  await act(async () => answer({ body: account('reconnect') }))
+  expect(stillOut()).toBeNull()
+})
+
+test('a sign-in that worked keeps the keyboard in the account', async () => {
+  await launch()
+  screen.getByRole('button', { name: t('desk.hideTerminal') }).focus()
+  state = 'connected'
+  sockets[0].emit({ type: 'ended', reason: 'exited' })
+  const said = await screen.findByText(/is signed in\.$/)
+  await waitFor(() => expect(document.activeElement?.contains(said)).toBe(true))
+  expect(document.activeElement).not.toBe(document.body)
 })

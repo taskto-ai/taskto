@@ -122,7 +122,14 @@ func TestAnOpenTerminalSaysItsLastWordBeforeTheRequestsAreCut(t *testing.T) {
 			t.Cleanup(func() { close(release) })
 			inflight := drain.New()
 			var cut context.Context
+			waiting, cutAt := make(chan struct{}), make(chan time.Time, 1)
 			srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: inflight.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/slow" {
+					close(waiting)
+					<-r.Context().Done()
+					cutAt <- time.Now()
+					return
+				}
 				conn, _, err := http.NewResponseController(w).Hijack()
 				if err != nil {
 					t.Error(err)
@@ -156,13 +163,20 @@ func TestAnOpenTerminalSaysItsLastWordBeforeTheRequestsAreCut(t *testing.T) {
 				t.Fatal(err)
 			}
 			<-live
+			go func() {
+				if resp, err := http.Get("http://" + ln.Addr().String() + "/slow"); err == nil {
+					_ = resp.Body.Close()
+				}
+			}()
+			<-waiting
+			const grace = 800 * time.Millisecond
 			started := time.Now()
-			serverErr, computersErr := stopServing(inflight, srv, new(nodes.Service), 400*time.Millisecond, time.Second)
+			serverErr, computersErr := stopServing(inflight, srv, new(nodes.Service), grace, time.Second)
 			if serverErr != nil || computersErr != nil {
 				t.Fatal(serverErr, computersErr)
 			}
-			if took := time.Since(started); took > 1400*time.Millisecond {
-				t.Fatalf("stopping took %s", took)
+			if took := (<-cutAt).Sub(started); took < grace-50*time.Millisecond || took > grace+200*time.Millisecond {
+				t.Fatalf("a request that never ends was cut after %s, want the grace of %s", took, grace)
 			}
 			if !stuck && !<-said {
 				t.Fatal("the page was cut off before its terminal had ended")

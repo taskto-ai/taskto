@@ -526,7 +526,15 @@ export function CliLoginFlow({
   const done = useRef(onConnected)
   done.current = onConnected
 
-  const signedIn = () => {
+  const body = useRef<HTMLDivElement>(null)
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (login || !refocus.current) return
+    refocus.current = false
+    body.current?.focus()
+  }, [login])
+  const signedIn = (focused = false) => {
+    refocus.current = focused
     setConnected(true)
     setLogin(null)
     done.current()
@@ -623,7 +631,7 @@ export function CliLoginFlow({
 
   if (!login) {
     return (
-      <div className="settings-panel-body">
+      <div className="settings-panel-body" ref={body} tabIndex={-1}>
         {connected && !offer && <Notice tone="success">{t('settings.cliAccounts.signedIn', { name })}</Notice>}
         <Alert error={action.error ?? pollError} />
         {offer && (

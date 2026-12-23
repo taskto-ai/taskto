@@ -62,6 +62,7 @@
   }
 
   .desk-terminal-about {
+    max-inline-size: none;
     margin: 0;
     padding: 0 var(--space-2) var(--space-1);
     background: var(--color-bg-sunken);

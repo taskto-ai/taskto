@@ -92,6 +92,7 @@ type Request struct {
 	Record func() error
 	Start  func(ctx context.Context) (string, Shell, error)
 	Ended  func(ctx context.Context, reason Reason, minutes int64)
+	After  func(ctx context.Context)
 }
 
 type Info struct {
@@ -369,6 +370,18 @@ func (h *Hub) shut(shell Shell, reason Reason) {
 }
 
 func (h *Hub) run(t *terminal) {
+	h.wg.Add(1)
+	defer h.wg.Done()
+	h.serve(t)
+	if t.req.After == nil {
+		return
+	}
+	ctx, cancel := h.within(recordWait, lastRecordWait)
+	defer cancel()
+	t.req.After(ctx)
+}
+
+func (h *Hub) serve(t *terminal) {
 	defer h.release(t)
 	tick := time.NewTicker(h.opts.Every)
 	defer tick.Stop()

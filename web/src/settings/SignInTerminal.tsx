@@ -1,4 +1,4 @@
-import { type FormEvent, lazy, Suspense, useId, useRef, useState } from 'react'
+import { type FormEvent, lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { ApiError, type ComputerNode, computerTerminalsPath, errorText, forAccount, type OpenedTerminal } from '../api'
 import { blockedBy, deskShell, HOME, readTerminals, SIGN_IN } from '../desk/computerTerminals'
 import { deskApi, failure } from '../desk/deskApi'
@@ -6,7 +6,7 @@ import { TerminalBlocked } from '../desk/TerminalBlocked'
 import { useT } from '../i18n'
 import { useLoad } from '../load'
 import { useMounted } from '../mounted'
-import { sessionUser } from '../session'
+import { onSessionChange, sameLogin, sessionUser } from '../session'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { useReauth } from './useReauth'
@@ -35,6 +35,7 @@ function Offer({ account, node, workspace, onOpening, onOver, user }: Props & { 
   const toggle = useRef<HTMLButtonElement>(null)
   const inflight = useRef(false)
   const told = useRef('')
+  const ending = useRef(false)
   const [shown, setShown] = useState(false)
   const [running, setRunning] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -43,6 +44,28 @@ function Offer({ account, node, workspace, onOpening, onOver, user }: Props & { 
   const why = state.data ? blockedBy(state.data) : null
   const needed = state.data?.password_needed === true
   const ready = state.data !== undefined && (!needed || reauth.ready)
+
+  const forget = useRef(() => {})
+  forget.current = () => {
+    reauth.clear()
+    setRunning(undefined)
+    setError(null)
+    setShown(false)
+    state.reload()
+  }
+  useEffect(() => {
+    if (!shown) return
+    const mine = sameLogin()
+    const check = () => {
+      if (!mine()) forget.current()
+    }
+    window.addEventListener('storage', check)
+    const stop = onSessionChange(check)
+    return () => {
+      window.removeEventListener('storage', check)
+      stop()
+    }
+  }, [shown])
 
   if (!shown && (!state.data || why === 'server' || why === 'unsupported')) return null
 
@@ -53,10 +76,7 @@ function Offer({ account, node, workspace, onOpening, onOver, user }: Props & { 
     setShown(true)
   }
   const hide = () => {
-    reauth.clear()
-    setRunning(undefined)
-    setShown(false)
-    state.reload()
+    forget.current()
     toggle.current?.focus()
   }
   const over = (id: string) => {
@@ -94,7 +114,12 @@ function Offer({ account, node, workspace, onOpening, onOver, user }: Props & { 
   const screen = (id: string) => {
     const shell = deskShell(t, { node, id, folder: HOME, account }, user)
     const end = async () => {
-      await shell.end()
+      ending.current = true
+      try {
+        await shell.end()
+      } finally {
+        ending.current = false
+      }
       over(id)
     }
     return (
@@ -107,7 +132,9 @@ function Offer({ account, node, workspace, onOpening, onOver, user }: Props & { 
             shell={{ ...shell, end }}
             onDetach={hide}
             onReady={state.reload}
-            onOver={() => over(id)}
+            onOver={() => {
+              if (!ending.current) over(id)
+            }}
           />
         </Suspense>
       </div>

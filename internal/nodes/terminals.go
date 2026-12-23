@@ -69,8 +69,7 @@ type OpenedTerminal struct {
 }
 
 type SignIns interface {
-	SignInOn(ctx context.Context, user, node int64, account string) (cliworker.CLI, int, error)
-	CheckSignIn(ctx context.Context, user, node int64, account string) error
+	SignInOn(ctx context.Context, user, node int64, account string) (cli cliworker.CLI, number int, check func(context.Context) error, err error)
 }
 
 func (s *Service) SetSignIns(accounts SignIns) { s.signIns = accounts }
@@ -267,8 +266,8 @@ func (s *Service) terminalStart(ctx context.Context, owner deskterm.Owner, body 
 	if s.signIns == nil {
 		return terminalStart{}, errTerminalNoSignIns
 	}
-	cli, number, err := s.signIns.SignInOn(ctx, owner.User, owner.Target, body.Account)
-	return terminalStart{kind: body.Kind, folder: terminalHome, cli: cli, number: number}, err
+	cli, number, check, err := s.signIns.SignInOn(ctx, owner.User, owner.Target, body.Account)
+	return terminalStart{kind: body.Kind, folder: terminalHome, cli: cli, number: number, check: check}, err
 }
 
 func (t terminalStart) details() audit.Details {
@@ -279,11 +278,11 @@ func (t terminalStart) details() audit.Details {
 	return details
 }
 
-func (s *Service) checkSignIn(ctx context.Context, owner deskterm.Owner, body terminalOpenBody, reason deskterm.Reason) {
-	if body.Kind != terminalKindSignIn || reason == deskterm.NotStarted || reason == deskterm.Unconfirmed {
+func (t terminalStart) over(ctx context.Context) {
+	if t.check == nil {
 		return
 	}
-	if err := s.signIns.CheckSignIn(ctx, owner.User, owner.Target, body.Account); err != nil {
+	if err := t.check(ctx); err != nil {
 		slog.WarnContext(ctx, "nodes: a sign-in terminal ended and the account could not be checked")
 	}
 }
@@ -353,8 +352,8 @@ func (s *Service) openTerminal(w http.ResponseWriter, r *http.Request, accounts 
 		},
 		Ended: func(ctx context.Context, reason deskterm.Reason, minutes int64) {
 			s.recordTerminalEnd(ctx, owner.User, owner.Target, reason, minutes)
-			s.checkSignIn(ctx, owner, body, reason)
 		},
+		After: start.over,
 	})
 }
 

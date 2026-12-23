@@ -782,3 +782,39 @@ func TestAResizeThatMeetsTheEndStillShowsTheLastOutputAndTheReason(t *testing.T)
 		t.Fatal(e)
 	}
 }
+
+func TestWhatFollowsATerminalKeepsNoSlotAndNoEndingWaiting(t *testing.T) {
+	r := newRig(t, func(o *Options) { o.PerTarget = 1 })
+	shell, started, held := newShell(""), make(chan struct{}), make(chan struct{})
+	req := r.request(person, "a", shell)
+	req.After = func(context.Context) {
+		if len(r.endings()) != 1 {
+			t.Error("it ran before the ending was recorded")
+		}
+		close(started)
+		<-held
+	}
+	if _, err := r.hub.Open(req); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if !r.hub.End(ctx, person.User, person.Target, "a", Closed) || ctx.Err() != nil {
+		t.Fatal("the ending waited for what follows it")
+	}
+	<-started
+	r.open(person, "b", newShell(""))
+	closed := make(chan struct{})
+	go func() {
+		r.hub.Close()
+		close(closed)
+	}()
+	until(t, "the open terminal ends", func() bool { return len(r.endings()) == 2 })
+	select {
+	case <-closed:
+		t.Fatal("the hub closed while something still ran")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(held)
+	<-closed
+}

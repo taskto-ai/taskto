@@ -197,6 +197,7 @@ type terminalStart struct {
 	folder string
 	cli    cliworker.CLI
 	number int
+	check  func(context.Context) error
 }
 
 func (c *terminalClient) open(ctx context.Context, start terminalStart, size deskterm.Size) (string, error) {
