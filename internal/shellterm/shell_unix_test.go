@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"slices"
@@ -62,6 +63,7 @@ func TestTheShellInheritsNoDescriptor(t *testing.T) {
 }
 
 func TestRootIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, ids := range [][2]int{{0, 0}, {0, 1000}, {1000, 0}} {
 		if err := refuseRoot(ids[0], ids[1]); !errors.Is(err, ErrRoot) {
 			t.Errorf("user %d acting as %d: %v", ids[0], ids[1], err)
@@ -70,9 +72,61 @@ func TestRootIsRefused(t *testing.T) {
 	if err := refuseRoot(1000, 1000); err != nil {
 		t.Fatal(err)
 	}
+	e := newEngine(t, nil)
+	folder, err := OpenHome(e.cfg.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer folder.Close()
+	e.ids = func() (int, int) { return 1000, 0 }
+	if _, err := e.Open(t.Context(), folder, testSize); !errors.Is(err, ErrRoot) {
+		t.Fatalf("an engine running as root: %v", err)
+	}
+}
+
+func TestAShellThatExitsAtOnceStillStartedAndEnded(t *testing.T) {
+	t.Parallel()
+	for _, shell := range []string{"/usr/bin/true", "/usr/bin/false"} {
+		e := newEngine(t, func(c *Config) { c.Account.Shell = shell })
+		for range 10 {
+			term := openHome(t, e)
+			<-term.Done()
+			if term.Reason() != Exited {
+				t.Fatalf("%s: %q", shell, term.Reason())
+			}
+		}
+	}
+}
+
+func TestAProgramThatIsNotThereIsAFailedStart(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(*Config){
+		"shell":  func(c *Config) { c.Account.Shell = "/none/sh" },
+		"helper": func(c *Config) { c.Exe = "/none/taskto" },
+	} {
+		e := newEngine(t, change)
+		folder, err := OpenHome(e.cfg.Account)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.Open(t.Context(), folder, testSize); !errors.Is(err, ErrStart) || e.open != 0 {
+			t.Errorf("no %s: %v, %d places taken", name, err, e.open)
+		}
+		_ = folder.Close()
+	}
+}
+
+func TestTheShellMakesFilesAsALoginDoes(t *testing.T) {
+	before := unix.Umask(0o077)
+	defer unix.Umask(before)
+	e := newEngine(t, func(c *Config) { c.Account.Shell = probeShell(t) })
+	if report := probed(t, openHome(t, e)); report.Umask != 0o022 {
+		t.Fatalf("the shell's umask is %#o", report.Umask)
+	}
 }
 
 func TestTheShellStartsInTheFolderAndCanLeaveIt(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	path := filepath.Join(realDir(t), "work")
 	if err := os.Mkdir(path, 0o700); err != nil {
@@ -92,6 +146,7 @@ func TestTheShellStartsInTheFolderAndCanLeaveIt(t *testing.T) {
 }
 
 func TestAFolderSwappedAfterItWasAdmittedIsNeverReplacedByAnother(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, func(c *Config) { c.Account.Shell = probeShell(t) })
 	base := realDir(t)
 	path, moved := filepath.Join(base, "work"), filepath.Join(base, "moved")
@@ -112,6 +167,7 @@ func TestAFolderSwappedAfterItWasAdmittedIsNeverReplacedByAnother(t *testing.T) 
 }
 
 func TestAMissingFolderIsRefusedAndStartsNothing(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	base := realDir(t)
 	allow := func(*os.Root) error { return nil }
@@ -130,7 +186,10 @@ func TestAMissingFolderIsRefusedAndStartsNothing(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	for name, f := range map[string]*Folder{"removed after it was opened": folder, "none": nil, "empty": {}} {
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, f := range map[string]*Folder{"removed after it was opened, with another in its place": folder, "none": nil, "empty": {}} {
 		if _, err := e.Open(t.Context(), f, testSize); !errors.Is(err, ErrFolderGone) {
 			t.Errorf("a folder %s: %v", name, err)
 		}
@@ -141,6 +200,7 @@ func TestAMissingFolderIsRefusedAndStartsNothing(t *testing.T) {
 }
 
 func TestAFolderNobodyAdmittedIsRefused(t *testing.T) {
+	t.Parallel()
 	dir := realDir(t)
 	if _, err := OpenFolder(dir, nil); !errors.Is(err, ErrFolderGone) {
 		t.Fatalf("with no check: %v", err)
@@ -151,6 +211,7 @@ func TestAFolderNobodyAdmittedIsRefused(t *testing.T) {
 }
 
 func TestAHomeOfAnotherAccountIsRefused(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("everything here belongs to root")
 	}
@@ -228,6 +289,7 @@ func learnShell(t *testing.T, term *Terminal) {
 }
 
 func TestATerminalWithNoInputEndsAfterThirtyMinutes(t *testing.T) {
+	t.Parallel()
 	e, clock := clocked(t)
 	term := openHome(t, e)
 	learnShell(t, term)
@@ -241,6 +303,7 @@ func TestATerminalWithNoInputEndsAfterThirtyMinutes(t *testing.T) {
 }
 
 func TestATerminalInUseEndsAfterEightHours(t *testing.T) {
+	t.Parallel()
 	e, clock := clocked(t)
 	term := openHome(t, e)
 	learnShell(t, term)
@@ -255,6 +318,7 @@ func TestATerminalInUseEndsAfterEightHours(t *testing.T) {
 }
 
 func TestTimeASleepingComputerDidNotCountStillEndsATerminal(t *testing.T) {
+	t.Parallel()
 	opened := at(time.Now())
 	if strings.Contains(opened.wall.String(), "m=") {
 		t.Fatal("the wall time also carries the clock that stops while the computer sleeps")
@@ -269,6 +333,7 @@ func TestTimeASleepingComputerDidNotCountStillEndsATerminal(t *testing.T) {
 }
 
 func TestOnlyFourTerminalsAreOpenAtOnce(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	var open []*Terminal
 	for range MaxOpen {
@@ -290,6 +355,7 @@ func TestOnlyFourTerminalsAreOpenAtOnce(t *testing.T) {
 }
 
 func TestATerminalThatEndsByItselfKeepsItsLastOutputForAWhile(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	term := openHome(t, e)
 	typeIn(t, term, "printf 'last-%s\\n' words; exit 3")
@@ -303,7 +369,7 @@ func TestATerminalThatEndsByItselfKeepsItsLastOutputForAWhile(t *testing.T) {
 	if kept, ok := e.Get(term.ID()); !ok || kept != term || len(e.Running()) != 0 {
 		t.Fatal("the ended terminal can't be asked about")
 	}
-	if err := term.Input([]byte("x")); !errors.Is(err, ErrEnded) {
+	if _, err := term.Input([]byte("x")); !errors.Is(err, ErrEnded) {
 		t.Fatalf("typing into it: %v", err)
 	}
 	if err := term.Resize(testSize); !errors.Is(err, ErrEnded) {
@@ -320,6 +386,7 @@ func TestATerminalThatEndsByItselfKeepsItsLastOutputForAWhile(t *testing.T) {
 }
 
 func TestOnlyAFewEndedTerminalsAreKept(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, func(c *Config) { c.Account.Shell = probeShell(t) })
 	for range MaxOpen + 2 {
 		<-openHome(t, e).Done()
@@ -330,6 +397,7 @@ func TestOnlyAFewEndedTerminalsAreKept(t *testing.T) {
 }
 
 func TestAnEndedTerminalShowsNothingMoreAndWakesItsReader(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	term := openHome(t, e)
 	typeIn(t, term, "printf 'shown-%s\\n' once")
@@ -362,6 +430,7 @@ func TestAnEndedTerminalShowsNothingMoreAndWakesItsReader(t *testing.T) {
 }
 
 func TestAResizeReachesTheShellAndBadSizesAreRefused(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	term := openHome(t, e)
 	if err := term.Resize(ptyio.Size{Cols: 1001, Rows: 1}); !errors.Is(err, ptyio.ErrSize) {
@@ -375,10 +444,11 @@ func TestAResizeReachesTheShellAndBadSizesAreRefused(t *testing.T) {
 }
 
 func TestInputHasALimit(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	term := openHome(t, e)
 	for _, size := range []int{0, ptyio.Chunk + 1} {
-		if err := term.Input(make([]byte, size)); !errors.Is(err, ErrInput) {
+		if _, err := term.Input(make([]byte, size)); !errors.Is(err, ErrInput) {
 			t.Errorf("%d bytes: %v", size, err)
 		}
 	}
@@ -426,6 +496,7 @@ func (b *lockedBuffer) String() string {
 }
 
 func TestAClosedEngineOpensNothingAndLeavesNothing(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	folder, err := OpenHome(e.cfg.Account)
 	if err != nil {
@@ -453,7 +524,85 @@ func TestAClosedEngineOpensNothingAndLeavesNothing(t *testing.T) {
 	}
 }
 
+func TestEndingAllReachesATerminalThatIsStillOpeningAndOnesThatEnded(t *testing.T) {
+	t.Parallel()
+	e := newEngine(t, nil)
+	past := openHome(t, e)
+	typeIn(t, past, "printf 'shown-%s\\n' once; exit")
+	readUntil(t, past, "shown-once")
+	<-past.Done()
+	folder, err := OpenHome(e.cfg.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer folder.Close()
+	for i := range 10 {
+		opened := make(chan *Terminal, 1)
+		go func() {
+			term, err := e.Open(context.Background(), folder, testSize)
+			if err != nil && !errors.Is(err, ErrClosed) {
+				t.Errorf("open: %v", err)
+			}
+			opened <- term
+		}()
+		eventually(t, "the opening to begin", func() bool {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			return e.open == 1
+		})
+		time.Sleep(time.Duration(i) * time.Millisecond)
+		e.EndAll("off")
+		if running := e.Running(); len(running) != 0 {
+			t.Fatal("a terminal that was opening outlived the end of all")
+		}
+		if term := <-opened; term != nil {
+			<-term.Done()
+		}
+	}
+	if _, _, err := past.Read(t.Context(), 0); !errors.Is(err, ErrEnded) {
+		t.Fatalf("an ended terminal's output is still readable: %v", err)
+	}
+	openIn(t, e, folder)
+}
+
+func TestInputThatWasOnlyPartlyTakenSaysHowMuch(t *testing.T) {
+	t.Parallel()
+	master, err := ptyio.OpenMaster()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer master.Close()
+	peer, err := ptyio.OpenPeer(master)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	if out, err := rawMode(peer); err != nil {
+		t.Fatalf("stty: %v %s", err, out)
+	}
+	term := &Terminal{engine: newEngine(t, nil), process: &process{master: master}}
+	total := 0
+	for range 8 {
+		n, err := term.Input(make([]byte, ptyio.Chunk))
+		total += n
+		if err != nil {
+			if n == ptyio.Chunk || total == 0 {
+				t.Fatalf("%d bytes were taken of %d, with %v", n, ptyio.Chunk, err)
+			}
+			return
+		}
+	}
+	t.Fatal("a terminal nobody reads took everything")
+}
+
+func rawMode(peer *os.File) ([]byte, error) {
+	cmd := exec.Command("stty", "raw", "-echo")
+	cmd.Stdin = peer
+	return cmd.CombinedOutput()
+}
+
 func TestTheAccountComesFromTheSystem(t *testing.T) {
+	t.Parallel()
 	a, err := LookupAccount(t.Context())
 	if err != nil {
 		t.Skipf("this account is not in the user database: %v", err)
@@ -468,6 +617,7 @@ func TestTheAccountComesFromTheSystem(t *testing.T) {
 }
 
 func TestAnAccountsEntryIsReadStrictly(t *testing.T) {
+	t.Parallel()
 	uid := 501
 	for entry, want := range map[string]Account{
 		"ana:x:501:20:Ana:/home/ana:/bin/zsh\n":                              {"ana", "/home/ana", "/bin/zsh"},

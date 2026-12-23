@@ -5,16 +5,62 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
 )
 
 const endsDetached = true
 
+func parentDeathSignal() int {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	var sig int32
+	if unix.Prctl(unix.PR_GET_PDEATHSIG, uintptr(unsafe.Pointer(&sig)), 0, 0, 0) != nil {
+		return -1
+	}
+	return int(sig)
+}
+
+func TestTheShellDiesWithItsHelper(t *testing.T) {
+	t.Parallel()
+	e := newEngine(t, func(c *Config) { c.Account.Shell = probeShell(t) })
+	if report := probed(t, openHome(t, e)); report.DeathSignal != int(syscall.SIGKILL) {
+		t.Fatalf("the shell gets signal %d when its helper dies", report.DeathSignal)
+	}
+}
+
+func TestAScopeThatCannotBeReadIsNotTakenForAnEmptyOne(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	before := cgroupRoot
+	cgroupRoot = t.TempDir()
+	defer func() { cgroupRoot = before }()
+	id := newID()
+	dir := filepath.Join(cgroupRoot, scopeName(id))
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cgroup.procs"), nil, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if err := killScope(id, "/"+scopeName(id)); err == nil {
+		t.Fatal("a scope nobody could read counts as ended")
+	}
+	if err := killScope(id, "/gone/"+scopeName(id)); err != nil {
+		t.Fatalf("a scope that is gone: %v", err)
+	}
+}
+
 func TestTheShellCanGainNoPrivilege(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, func(c *Config) { c.Account.Shell = probeShell(t) })
 	if report := probed(t, openHome(t, e)); report.NoNewPrivs != "1" {
 		t.Fatalf("NoNewPrivs is %q in the shell", report.NoNewPrivs)
@@ -22,6 +68,7 @@ func TestTheShellCanGainNoPrivilege(t *testing.T) {
 }
 
 func TestTheHelperRefusesToRunAsRoot(t *testing.T) {
+	t.Parallel()
 	control, child, err := controlPair()
 	if err != nil {
 		t.Fatal(err)
@@ -52,6 +99,7 @@ func TestTheHelperRefusesToRunAsRoot(t *testing.T) {
 }
 
 func TestADetachedProgramEndsWithTheTerminal(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	term := openHome(t, e)
 	pid := startIn(t, term, "detach", "")
@@ -62,6 +110,7 @@ func TestADetachedProgramEndsWithTheTerminal(t *testing.T) {
 }
 
 func TestADetachedProgramOutlivesAKilledHelperOnlyWithoutAScope(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	term := openHome(t, e)
 	learnShell(t, term)
@@ -86,6 +135,7 @@ func userScope(t *testing.T) string {
 }
 
 func TestARealScopeEndsADetachedProgramEvenWhenTheHelperWasKilled(t *testing.T) {
+	t.Parallel()
 	scope := userScope(t)
 	e := newEngine(t, func(c *Config) { c.Scope = scope })
 	term := openHome(t, e)
@@ -103,6 +153,7 @@ func TestARealScopeEndsADetachedProgramEvenWhenTheHelperWasKilled(t *testing.T) 
 }
 
 func TestAScopeThatCannotBeMadeLeavesADirectStart(t *testing.T) {
+	t.Parallel()
 	dir := realDir(t)
 	record := filepath.Join(dir, "asked")
 	good, bad := filepath.Join(dir, "good"), filepath.Join(dir, "bad")

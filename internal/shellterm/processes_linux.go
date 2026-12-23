@@ -1,9 +1,12 @@
 package shellterm
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 func processes() ([]entry, error) {
@@ -18,8 +21,11 @@ func processes() ([]entry, error) {
 			continue
 		}
 		raw, err := os.ReadFile("/proc/" + dir.Name() + "/stat")
-		if err != nil {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ESRCH) || errors.Is(err, fs.ErrPermission) {
 			continue
+		}
+		if err != nil {
+			return nil, err
 		}
 		if e, ok := parseStat(pid, string(raw)); ok {
 			entries = append(entries, e)

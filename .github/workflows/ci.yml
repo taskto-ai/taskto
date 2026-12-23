@@ -689,6 +689,12 @@ jobs:
           sudo -H -u nodeit env "XDG_RUNTIME_DIR=/run/user/$uid" TASKTO_SHELLTERM_SCOPE_IT=1 \
             /tmp/node-user-service/shellterm.test -test.v -test.timeout 2m -test.run '^TestARealScope' 2>&1 | tee /tmp/node-user-service/scope-out
           grep -q -- "--- PASS: TestARealScopeEndsADetachedProgramEvenWhenTheHelperWasKilled" /tmp/node-user-service/scope-out
+      - name: A terminal's helper refuses to run as root
+        run: |
+          cd /tmp/node-user-service
+          set -o pipefail
+          sudo /tmp/node-user-service/shellterm.test -test.v -test.timeout 1m -test.run '^TestTheHelperRefusesToRunAsRoot$' 2>&1 | tee /tmp/node-user-service/root-out
+          grep -q -- "--- PASS: TestTheHelperRefusesToRunAsRoot" /tmp/node-user-service/root-out
       - name: Remove the account
         if: ${{ always() }}
         run: |

@@ -5,7 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"maps"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -60,14 +63,25 @@ type Config struct {
 	Check   time.Duration
 }
 
+type round struct {
+	ctx     context.Context
+	cancel  context.CancelFunc
+	opening sync.WaitGroup
+}
+
+func newRound() *round {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &round{ctx: ctx, cancel: cancel}
+}
+
 type Engine struct {
-	cfg    Config
-	ctx    context.Context
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
+	cfg Config
+	ids func() (uid, euid int)
+	wg  sync.WaitGroup
 
 	mu        sync.Mutex
 	closed    bool
+	round     *round
 	open      int
 	terminals map[string]*Terminal
 	ended     []*Terminal
@@ -89,8 +103,8 @@ func New(cfg Config) (*Engine, error) {
 	if cfg.Check <= 0 {
 		cfg.Check = checkEvery
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	return &Engine{cfg: cfg, ctx: ctx, cancel: cancel, terminals: map[string]*Terminal{}}, nil
+	ids := func() (int, int) { return os.Getuid(), os.Geteuid() }
+	return &Engine{cfg: cfg, ids: ids, round: newRound(), terminals: map[string]*Terminal{}}, nil
 }
 
 func (e *Engine) Open(ctx context.Context, folder *Folder, size ptyio.Size) (*Terminal, error) {
@@ -100,18 +114,19 @@ func (e *Engine) Open(ctx context.Context, folder *Folder, size ptyio.Size) (*Te
 	if folder == nil || folder.dir == nil {
 		return nil, ErrFolderGone
 	}
-	if err := e.reserve(); err != nil {
+	round, err := e.reserve()
+	if err != nil {
 		return nil, err
 	}
-	defer e.wg.Done()
+	defer round.opening.Done()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	defer context.AfterFunc(e.ctx, cancel)()
+	defer context.AfterFunc(round.ctx, cancel)()
 	id := newID()
 	p, err := e.start(ctx, id, folder.dir, size)
 	if err != nil {
 		e.release()
-		if e.ctx.Err() != nil {
+		if round.ctx.Err() != nil {
 			return nil, ErrClosed
 		}
 		return nil, err
@@ -122,7 +137,7 @@ func (e *Engine) Open(ctx context.Context, folder *Folder, size ptyio.Size) (*Te
 		history: ptyio.NewHistory(), stop: make(chan struct{}), done: make(chan struct{}),
 	}
 	e.mu.Lock()
-	closed := e.closed
+	closed := round.ctx.Err() != nil
 	if !closed {
 		e.terminals[id] = t
 	}
@@ -135,18 +150,18 @@ func (e *Engine) Open(ctx context.Context, folder *Folder, size ptyio.Size) (*Te
 	return t, nil
 }
 
-func (e *Engine) reserve() error {
+func (e *Engine) reserve() (*round, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed {
-		return ErrClosed
+		return nil, ErrClosed
 	}
 	if e.open >= MaxOpen {
-		return ErrLimit
+		return nil, ErrLimit
 	}
 	e.open++
-	e.wg.Add(1)
-	return nil
+	e.round.opening.Add(1)
+	return e.round, nil
 }
 
 func (e *Engine) release() {
@@ -204,18 +219,24 @@ func (e *Engine) Running() []*Terminal {
 }
 
 func (e *Engine) EndAll(reason Reason) {
+	e.mu.Lock()
+	ended := e.round
+	ended.cancel()
+	e.round = newRound()
+	terminals := slices.Collect(maps.Values(e.terminals))
+	e.mu.Unlock()
 	var ending sync.WaitGroup
-	for _, t := range e.Running() {
+	for _, t := range terminals {
 		ending.Go(func() { t.End(reason) })
 	}
 	ending.Wait()
+	ended.opening.Wait()
 }
 
 func (e *Engine) Close() {
 	e.mu.Lock()
 	e.closed = true
 	e.mu.Unlock()
-	e.cancel()
 	e.EndAll(Closed)
 	e.wg.Wait()
 }

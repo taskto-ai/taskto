@@ -38,7 +38,7 @@ func (c Config) environment() []string {
 }
 
 func (e *Engine) start(ctx context.Context, id string, dir *os.File, size ptyio.Size) (*process, error) {
-	if err := refuseRoot(os.Getuid(), os.Geteuid()); err != nil {
+	if err := refuseRoot(e.ids()); err != nil {
 		return nil, err
 	}
 	if e.cfg.Scope != "" {
@@ -48,7 +48,11 @@ func (e *Engine) start(ctx context.Context, id string, dir *os.File, size ptyio.
 		}
 		slog.Warn("shellterm: the terminal starts without a control group of its own")
 	}
-	return e.launch(ctx, id, dir, size, false)
+	p, err := e.launch(ctx, id, dir, size, false)
+	if errors.Is(err, errNoHelper) {
+		return nil, ErrStart
+	}
+	return p, err
 }
 
 func (e *Engine) helper(id string, scoped bool) *exec.Cmd {
@@ -72,6 +76,7 @@ type launched struct {
 	control *os.File
 	cmd     *exec.Cmd
 	exited  chan struct{}
+	ready   bool
 	cgroup  string
 	shell   answer
 }
@@ -118,7 +123,7 @@ func (e *Engine) launchOn(ctx context.Context, master *os.File, id string, dir *
 		close(l.exited)
 	}()
 	if err := l.handshake(ctx, e.shell()); err != nil {
-		if errors.Is(err, errNoHelper) {
+		if !l.ready {
 			_ = cmd.Process.Kill()
 		}
 		l.end()
@@ -144,6 +149,7 @@ func (l *launched) handshake(ctx context.Context, req request) error {
 		}
 		return errNoHelper
 	}
+	l.ready = true
 	if err := ready.refusal(); err != nil {
 		return err
 	}
@@ -160,7 +166,7 @@ func (l *launched) handshake(ctx context.Context, req request) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if l.shell.Shell <= 1 || l.shell.Start == "" {
+	if l.shell.Shell <= 1 {
 		return ErrStart
 	}
 	return nil
@@ -186,15 +192,19 @@ func (l *launched) end() bool {
 		_ = l.cmd.Process.Kill()
 		<-l.exited
 	}
-	natural := l.cmd.ProcessState.ExitCode() == exitEnded
+	code := l.cmd.ProcessState.ExitCode()
 	var left error
-	if !natural && l.shell.Start != "" {
+	switch code {
+	case exitEnded, exitRefused, exitStopped:
+	case exitSurvivors:
+		left = errSurvivors
+	default:
 		left = newTree(l.shell.Shell, l.shell.Start, 0).kill()
 	}
 	if err := errors.Join(left, killScope(l.id, l.cgroup)); err != nil {
 		slog.Error("shellterm: a terminal's programs could not all be ended")
 	}
-	return natural
+	return code == exitEnded || code == exitSurvivors
 }
 
 func controlPair() (parent, child *os.File, err error) {

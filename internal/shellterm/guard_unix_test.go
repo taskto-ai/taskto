@@ -13,6 +13,7 @@ import (
 )
 
 func TestTheNodesGuardDecidesWhichFolderAShellStartsIn(t *testing.T) {
+	t.Parallel()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

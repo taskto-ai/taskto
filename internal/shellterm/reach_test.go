@@ -8,6 +8,7 @@ import (
 )
 
 func TestNoProgramLinksTheShellEngine(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("the go tool isn't installed")
 	}

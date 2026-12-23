@@ -35,6 +35,9 @@ const (
 	exitEnded     = 0
 	exitRefused   = 2
 	exitSurvivors = 3
+	exitStopped   = 4
+
+	shellUmask = 0o022
 )
 
 type request struct {
@@ -97,8 +100,8 @@ func RunHelper() int {
 	}
 	_ = os.Chdir("/")
 	exited := make(chan struct{})
-	go reapUntil(shell, exited)
 	tree := newTree(shell, startOf(shell), os.Getpid())
+	go reapUntil(shell, exited)
 	closed := make(chan struct{})
 	if say(answer{Shell: shell, Start: tree.start}) != nil {
 		close(closed)
@@ -108,16 +111,18 @@ func RunHelper() int {
 			close(closed)
 		}()
 	}
+	code := exitEnded
 	select {
 	case <-exited:
 	case <-closed:
 	case <-stops:
+		code = exitStopped
 	}
 	tree.hangUp()
 	if tree.kill() != nil {
 		return exitSurvivors
 	}
-	return exitEnded
+	return code
 }
 
 func prepare() error {
@@ -127,6 +132,7 @@ func prepare() error {
 	if err := ptyio.CloseInheritedOnExec(); err != nil {
 		return err
 	}
+	syscall.Umask(shellUmask)
 	return confine()
 }
 

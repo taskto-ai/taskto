@@ -39,7 +39,10 @@ func killScope(id, cgroup string) error {
 	}
 	dir := filepath.Join(cgroupRoot, filepath.FromSlash(cgroup))
 	for end := time.Now().Add(killWait); time.Now().Before(end); time.Sleep(sweepPause) {
-		pids := scopeMembers(dir)
+		pids, err := scopeMembers(dir)
+		if err != nil {
+			return err
+		}
 		if len(pids) == 0 {
 			return nil
 		}
@@ -57,20 +60,19 @@ func killScope(id, cgroup string) error {
 	return errSurvivors
 }
 
-func scopeMembers(dir string) []int {
-	var pids []int
+func scopeMembers(dir string) (pids []int, err error) {
 	scope := os.DirFS(dir)
-	_ = fs.WalkDir(scope, ".", func(name string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(scope, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
-			return err
+			return unlessGone(err)
 		}
 		if d.Name() != "cgroup.procs" {
 			return nil
 		}
-		raw, _ := fs.ReadFile(scope, name)
+		raw, err := fs.ReadFile(scope, name)
+		if err != nil {
+			return unlessGone(err)
+		}
 		for _, field := range strings.Fields(string(raw)) {
 			if pid, err := strconv.Atoi(field); err == nil && pid > 1 && pid != os.Getpid() {
 				pids = append(pids, pid)
@@ -78,5 +80,12 @@ func scopeMembers(dir string) []int {
 		}
 		return nil
 	})
-	return pids
+	return pids, err
+}
+
+func unlessGone(err error) error {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENODEV) {
+		return nil
+	}
+	return err
 }

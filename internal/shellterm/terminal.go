@@ -184,28 +184,28 @@ func (t *Terminal) appendOutput(data []byte) {
 	t.wake()
 }
 
-func (t *Terminal) Input(data []byte) error {
+func (t *Terminal) Input(data []byte) (taken int, err error) {
 	if len(data) == 0 || len(data) > ptyio.Chunk {
-		return ErrInput
+		return 0, ErrInput
 	}
 	t.input.Lock()
 	defer t.input.Unlock()
 	if t.over() {
-		return ErrEnded
+		return 0, ErrEnded
 	}
 	if err := t.process.master.SetWriteDeadline(time.Now().Add(inputWait)); err != nil {
-		return err
+		return 0, err
 	}
-	if _, err := t.process.master.Write(data); err != nil {
+	if taken, err = t.process.master.Write(data); err != nil {
 		if t.over() {
-			return ErrEnded
+			err = ErrEnded
 		}
-		return err
+		return taken, err
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.lastInput = at(t.engine.cfg.Now())
-	return nil
+	return taken, nil
 }
 
 func (t *Terminal) over() bool {

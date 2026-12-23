@@ -3,6 +3,8 @@
 package shellterm
 
 import (
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,6 +36,7 @@ func startIn(t *testing.T, term *Terminal, mode, after string) int {
 }
 
 func TestEndingATerminalEndsEverythingItStarted(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	term := openHome(t, e)
 	learnShell(t, term)
@@ -51,6 +54,7 @@ func TestEndingATerminalEndsEverythingItStarted(t *testing.T) {
 }
 
 func TestAShellThatExitsLeavesNoBackgroundJob(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	term := openHome(t, e)
 	path := filepath.Join(realDir(t), "job")
@@ -64,6 +68,7 @@ func TestAShellThatExitsLeavesNoBackgroundJob(t *testing.T) {
 }
 
 func TestAKilledHelperStillLeavesNothingOfTheShellsSession(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t, nil)
 	term := openHome(t, e)
 	learnShell(t, term)
@@ -82,7 +87,59 @@ func TestAKilledHelperStillLeavesNothingOfTheShellsSession(t *testing.T) {
 	}
 }
 
+func TestAHelperStoppedFromOutsideIsALostTerminal(t *testing.T) {
+	t.Parallel()
+	e := newEngine(t, nil)
+	term := openHome(t, e)
+	learnShell(t, term)
+	if err := syscall.Kill(helperOf(t, term.shellForTest(t)), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	<-term.Done()
+	if term.Reason() != Lost || alive(term.shellForTest(t)) {
+		t.Fatalf("reason %q, the shell runs: %v", term.Reason(), alive(term.shellForTest(t)))
+	}
+}
+
+func TestAProgramIsToldBeforeItIsKilled(t *testing.T) {
+	t.Parallel()
+	e := newEngine(t, nil)
+	term := openHome(t, e)
+	dir := realDir(t)
+	told := filepath.Join(dir, "told")
+	typeIn(t, term, "(trap 'echo told > "+told+"; exit' HUP; "+run("sleeper", filepath.Join(dir, "pid"))+" & wait) &")
+	pidIn(t, filepath.Join(dir, "pid"))
+	term.End(Closed)
+	if _, err := os.Stat(told); err != nil {
+		t.Fatalf("a program that saves its work at a hangup had no chance to: %v", err)
+	}
+}
+
+func TestAScopeProgramThatHangsDoesNotHoldACancelledOpening(t *testing.T) {
+	t.Parallel()
+	slow := filepath.Join(realDir(t), "slow")
+	if err := os.WriteFile(slow, []byte("#!/bin/sh\nexec sleep 60\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e := newEngine(t, func(c *Config) { c.Scope = slow })
+	folder, err := OpenHome(e.cfg.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer folder.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	began := time.Now()
+	if _, err := e.Open(ctx, folder, testSize); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if took := time.Since(began); took > startWait/2 || e.open != 0 {
+		t.Fatalf("it took %v, %d places taken", took, e.open)
+	}
+}
+
 func TestTheShellEndsWhenTheNodeIsKilled(t *testing.T) {
+	t.Parallel()
 	dir := realDir(t)
 	node := exec.Command(testProgram(), "node", dir)
 	if err := node.Start(); err != nil {
@@ -102,6 +159,7 @@ func TestTheShellEndsWhenTheNodeIsKilled(t *testing.T) {
 }
 
 func TestANumberGivenToAnotherSessionIsNeverSignalled(t *testing.T) {
+	t.Parallel()
 	stranger := exec.Command(testProgram(), "sleeper", filepath.Join(t.TempDir(), "pid"))
 	stranger.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := stranger.Start(); err != nil {
@@ -122,6 +180,7 @@ func TestANumberGivenToAnotherSessionIsNeverSignalled(t *testing.T) {
 }
 
 func TestTheTreeNeverHoldsItsOwnProcessOrTheFirstOne(t *testing.T) {
+	t.Parallel()
 	self := os.Getpid()
 	now := []entry{{pid: 1, sid: 1, start: "1"}, {pid: self, ppid: 1, sid: 50, start: "2"}, {pid: 50, ppid: self, sid: 50, start: "3"}, {pid: 51, ppid: 50, sid: 51, start: "4"}, {pid: 52, ppid: 1, sid: 50, start: "5", zombie: true}, {pid: 60, ppid: 1, sid: 60, start: "6"}}
 	got := newTree(50, "3", 0).members(now)

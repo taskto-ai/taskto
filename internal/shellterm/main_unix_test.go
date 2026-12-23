@@ -30,7 +30,11 @@ type probeReport struct {
 	Dir         string
 	Descriptors []int
 	NoNewPrivs  string
+	Umask       int
+	DeathSignal int
 }
+
+var deathSignal = parentDeathSignal()
 
 func TestMain(m *testing.M) {
 	if filepath.Base(os.Args[0]) == "-probe" {
@@ -69,6 +73,7 @@ func probe() {
 			}
 		}
 	}
+	report.Umask, report.DeathSignal = unix.Umask(0), deathSignal
 	report.Dir, _ = os.Getwd()
 	status, _ := os.ReadFile("/proc/self/status")
 	for line := range strings.Lines(string(status)) {
@@ -111,7 +116,7 @@ func actAsNode(dir string) int {
 	if err != nil {
 		return 1
 	}
-	_ = t.Input([]byte(run("sleeper", filepath.Join(dir, "child")) + " &\n" + run("detach", filepath.Join(dir, "detached")) + "\n"))
+	_, _ = t.Input([]byte(run("sleeper", filepath.Join(dir, "child")) + " &\n" + run("detach", filepath.Join(dir, "detached")) + "\n"))
 	time.Sleep(5 * time.Minute)
 	return 0
 }
@@ -191,8 +196,8 @@ func openIn(t *testing.T, e *Engine, folder *Folder) *Terminal {
 
 func typeIn(t *testing.T, term *Terminal, line string) {
 	t.Helper()
-	if err := term.Input([]byte(line + "\n")); err != nil {
-		t.Fatal(err)
+	if n, err := term.Input([]byte(line + "\n")); err != nil || n != len(line)+1 {
+		t.Fatalf("%d bytes taken: %v", n, err)
 	}
 }
 
