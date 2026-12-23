@@ -74,12 +74,12 @@ func (s *Stats) Handler(next http.Handler) http.Handler {
 		inner := r.WithContext(rec)
 		defer func() {
 			failure := recover()
-			s.inFlight.Add(-1)
 			status := rec.code()
 			if failure != nil {
 				status = http.StatusInternalServerError
 			}
 			s.observe(rec.label(inner), status, s.now().Sub(start))
+			s.inFlight.Add(-1)
 			if failure != nil {
 				panic(failure)
 			}
