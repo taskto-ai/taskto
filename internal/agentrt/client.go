@@ -38,6 +38,7 @@ type Input struct {
 	AdmissionProof string       `json:"admissionProof,omitempty"`
 	Capability     string       `json:"capability,omitempty"`
 	DeniedClasses  []string     `json:"deniedClasses"`
+	OfferedTools   []string     `json:"offeredTools"`
 	Language       string       `json:"language"`
 	Effort         string       `json:"effort"`
 	Agent          string       `json:"agent"`

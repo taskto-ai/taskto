@@ -47,7 +47,7 @@ import { compactOnce, openHarnessStorage, recordFresh } from './storage.js'
 import { ToolAccess, validCapability } from './taskto-tools.js'
 import { testHooks } from './test-hooks.js'
 import type { ToolClass } from './tool-class.js'
-import { validDeniedClasses, writeToolPolicy } from './tool-policy.js'
+import { validDeniedClasses, validOfferedTools, writeOfferedTools, writeToolPolicy } from './tool-policy.js'
 
 for (const level of ['error', 'warn', 'log', 'info', 'debug'] as const) {
   const write = console[level].bind(console)
@@ -476,6 +476,9 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       if (body.deniedClasses != null && !validDeniedClasses(body.deniedClasses)) {
         throw new HttpError(400, 'deniedClasses must be a list of distinct tool class names')
       }
+      if (body.offeredTools != null && (!validOfferedTools(body.offeredTools) || body.deniedClasses != null)) {
+        throw new HttpError(400, 'offeredTools must be a list of distinct tool names, sent without deniedClasses')
+      }
       if (body.entry !== undefined) {
         if (!validInputEntry(body.entry)) throw new HttpError(400, 'entry must be a bounded taskto.input entry')
         entry = body.entry
@@ -492,13 +495,14 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
       const expected = body.expectRevision === undefined ? undefined : expectedRevision(body.expectRevision)
       const by = admitBy(body.admitBy)
       const conv = await conversation(id)
-      const { capability, language, agent, skills, effort, deniedClasses } = body as {
+      const { capability, language, agent, skills, effort, deniedClasses, offeredTools } = body as {
         capability?: string
         language?: string
         agent?: string
         skills?: string
         effort?: Effort | ''
         deniedClasses?: ToolClass[] | null
+        offeredTools?: string[] | null
       }
       let submissionId: SubmissionId | undefined
       let admissionProof: string | undefined
@@ -543,6 +547,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
           }
           if (effort !== undefined) await writeEffort(tx, conv.id, effort, replyRunning)
           if (deniedClasses != null) await writeToolPolicy(tx, conv.id, deniedClasses, replyRunning)
+          if (offeredTools != null) await writeOfferedTools(tx, conv.id, offeredTools, replyRunning)
           requireInTime(by)
         }, context)
       } catch (error) {
