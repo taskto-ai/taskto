@@ -64,7 +64,7 @@ jobs:
           go test -count=1 -v ./internal/cliworker -run '^TestWindowsStream'
           go test -count=1 -v ./internal/nodes -run '^TestWindows(Gate|User|Keeper)'
           go test -count=1 -v ./internal/cliworker -run '^Test(ApprovalHook|WindowsPolicy|WindowsWithin|WindowsSocket)'
-          go test -count=1 -v ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers|WindowsDispatches|ProtectedInstall|TheProtected)'
+          go test -count=1 -v ./cmd/taskto -run '^Test(NodeCommandsUnsupported|WindowsBuildRefusesServerAndHelpers|WindowsDispatches|ProtectedInstall|TheProtected|AProtected|APlainInstall|UserInstallFlag|AnUnreadablePresence|SuperviseTakes|PairGoesThrough|AnUnelevatedPair|ControlHandler)'
   protected-install:
     runs-on: windows-latest
     timeout-minutes: 20

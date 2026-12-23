@@ -31,7 +31,7 @@ var protectedConsent = []string{
 	"taskto node: the node runs only while you are signed in, as you, with no administrator rights.",
 	"taskto node: on Windows a program running as an administrator's ordinary token can gain administrator rights without a prompt, so an injected command may do the same when your account is an administrator.",
 	protectedLimit,
-	"taskto node: to run as yourself with no administrator rights instead, run taskto node install --user from a console that is not elevated.",
+	"taskto node: to run as yourself with no administrator rights instead, run taskto node install from a console that is not elevated.",
 }
 
 type protectedNode struct {
@@ -75,8 +75,9 @@ func (p protectedNode) route(args []string) (bool, error) {
 		}
 		return true, p.supervise()
 	case "install":
-		if !p.chooses(args[1:]) {
-			return false, nil
+		if !choosesProtected(args[1:]) {
+			err := p.refusePerUserInstall(args[1:])
+			return err != nil, err
 		}
 		if err := p.refuseUserMode(); err != nil {
 			return true, err
@@ -122,7 +123,7 @@ func (p protectedNode) route(args []string) (bool, error) {
 	return false, nil
 }
 
-var errUserModeExists = errors.New("a user-mode install exists for this account: run taskto node uninstall --forget from a console that is not elevated, then install again")
+var errUserModeExists = errors.New("a user-mode install exists for this account: run taskto node uninstall --forget from a console that is not elevated, then run taskto node install --protected again")
 
 func (p protectedNode) refuseUserMode() error {
 	if p.userMode == nil {
@@ -138,14 +139,34 @@ func (p protectedNode) refuseUserMode() error {
 	return nil
 }
 
-func (p protectedNode) chooses(flags []string) bool {
-	switch {
-	case len(flags) == 1 && flags[0] == protectedInstallFlag:
-		return true
-	case len(flags) == 0:
-		return p.elevated != nil && p.elevated()
+var (
+	errProtectedExists = errors.New("this computer has a protected install of the node, and a second one is not made beside it: run taskto node update or taskto node uninstall from an elevated console, or taskto node install --protected to finish one that stopped half way")
+	errElevatedInstall = errors.New("nothing was installed: taskto node install sets up the node for your own account, which an elevated console cannot do safely. Run it in a normal terminal, or add --protected for the protected install")
+)
+
+func choosesProtected(flags []string) bool {
+	return len(flags) == 1 && flags[0] == protectedInstallFlag
+}
+
+func choosesPerUser(flags []string) bool {
+	return len(flags) == 0 || (len(flags) == 1 && flags[0] == userInstallFlag)
+}
+
+func (p protectedNode) refusePerUserInstall(flags []string) error {
+	if !choosesPerUser(flags) {
+		return nil
 	}
-	return false
+	present, err := p.present()
+	if err != nil {
+		return err
+	}
+	if present {
+		return errProtectedExists
+	}
+	if p.elevated != nil && p.elevated() {
+		return errElevatedInstall
+	}
+	return nil
 }
 
 func (p protectedNode) run(step func(context.Context) error) error {

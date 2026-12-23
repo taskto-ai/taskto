@@ -61,13 +61,19 @@ func TestTheProtectedInstallAndDoctorSayTheyRunNoAgentYet(t *testing.T) {
 	failure := errors.New("a check failed")
 	for _, c := range []struct {
 		name    string
+		args    []string
 		present bool
 		failure error
-	}{{"install", false, nil}, {"install", false, failure}, {"doctor", true, nil}, {"doctor", true, failure}} {
+	}{
+		{"install", []string{"install", "--protected"}, false, nil},
+		{"install", []string{"install", "--protected"}, false, failure},
+		{"doctor", []string{"doctor"}, true, nil},
+		{"doctor", []string{"doctor"}, true, failure},
+	} {
 		var calls protectedCalls
 		node := calls.node(c.present, c.failure)
 		node.elevated = func() bool { return true }
-		handled, err := node.route([]string{c.name})
+		handled, err := node.route(c.args)
 		if !handled || !errors.Is(err, c.failure) || len(calls.steps) != 1 {
 			t.Fatalf("%s: handled %v, err %v, steps %v", c.name, handled, err, calls.steps)
 		}
@@ -129,27 +135,49 @@ func TestSuperviseTakesNoArguments(t *testing.T) {
 	}
 }
 
-func TestAnElevatedInstallIsProtectedByDefaultAndUserModeStaysAvailable(t *testing.T) {
+func TestAPlainInstallIsPerUserAndAnElevatedOneMakesNothing(t *testing.T) {
 	for _, c := range []struct {
-		elevated bool
+		name     string
 		args     []string
-		protect  bool
+		elevated bool
+		present  bool
+		steps    int
+		want     error
 	}{
-		{true, []string{"install"}, true},
-		{true, []string{"install", "--protected"}, true},
-		{true, []string{"install", "--user"}, false},
-		{false, []string{"install"}, false},
-		{false, []string{"install", "--user"}, false},
-		{true, []string{"install", "--other"}, false},
-		{true, []string{"install", "--protected", "--user"}, false},
+		{"plain", []string{"install"}, false, false, 0, nil},
+		{"user", []string{"install", "--user"}, false, false, 0, nil},
+		{"plain elevated", []string{"install"}, true, false, 0, errElevatedInstall},
+		{"user elevated", []string{"install", "--user"}, true, false, 0, errElevatedInstall},
+		{"protected elevated", []string{"install", "--protected"}, true, false, 1, nil},
+		{"plain beside a protected install", []string{"install"}, false, true, 0, errProtectedExists},
+		{"user beside a protected install", []string{"install", "--user"}, false, true, 0, errProtectedExists},
+		{"plain elevated beside a protected install", []string{"install"}, true, true, 0, errProtectedExists},
+		{"user elevated beside a protected install", []string{"install", "--user"}, true, true, 0, errProtectedExists},
+		{"unknown flag", []string{"install", "--other"}, true, true, 0, nil},
+		{"both flags", []string{"install", "--protected", "--user"}, true, true, 0, nil},
 	} {
-		var calls protectedCalls
-		node := calls.node(false, nil)
-		node.elevated = func() bool { return c.elevated }
-		handled, err := node.route(c.args)
-		if handled != c.protect || err != nil || (len(calls.steps) == 1) != c.protect {
-			t.Errorf("%v elevated %v: handled %v, err %v, steps %v", c.args, c.elevated, handled, err, calls.steps)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			var calls protectedCalls
+			node := calls.node(c.present, nil)
+			node.elevated = func() bool { return c.elevated }
+			handled, err := node.route(c.args)
+			if handled != (c.want != nil || c.steps == 1) || !errors.Is(err, c.want) || len(calls.steps) != c.steps {
+				t.Errorf("handled %v, err %v, steps %v", handled, err, calls.steps)
+			}
+			if c.steps == 0 && node.out.(*bytes.Buffer).Len() != 0 {
+				t.Errorf("printed %q", node.out)
+			}
+		})
+	}
+}
+
+func TestAPlainInstallStopsWhenTheProtectedInstallCannotBeRead(t *testing.T) {
+	failure := errors.New("unreadable")
+	var calls protectedCalls
+	node := calls.node(false, nil)
+	node.present = func() (bool, error) { return false, failure }
+	if handled, err := node.route([]string{"install"}); !handled || !errors.Is(err, failure) || len(calls.steps) != 0 {
+		t.Fatalf("handled %v, err %v, steps %v", handled, err, calls.steps)
 	}
 }
 
@@ -161,12 +189,17 @@ func TestUserInstallFlagIsAcceptedByTheUserModeCommand(t *testing.T) {
 
 func TestPairGoesThroughTheProtectedInstall(t *testing.T) {
 	var calls protectedCalls
-	handled, err := calls.node(true, nil).route([]string{"pair", "--server", "https://example.test", "--code", "ABCDE", "--name", "desk"})
+	elevated := func() protectedNode {
+		node := calls.node(true, nil)
+		node.elevated = func() bool { return true }
+		return node
+	}
+	handled, err := elevated().route([]string{"pair", "--server", "https://example.test", "--code", "ABCDE", "--name", "desk"})
 	if !handled || err != nil || len(calls.steps) != 1 || calls.steps[0] != "pair https://example.test ABCDE desk" {
 		t.Fatalf("handled %v, err %v, steps %v", handled, err, calls.steps)
 	}
 	calls = protectedCalls{}
-	if handled, err := calls.node(true, nil).route([]string{"pair"}); !handled || err == nil || len(calls.steps) != 0 {
+	if handled, err := elevated().route([]string{"pair"}); !handled || err == nil || len(calls.steps) != 0 {
 		t.Fatalf("handled %v, err %v, steps %v", handled, err, calls.steps)
 	}
 }
@@ -196,8 +229,8 @@ func TestAnUnelevatedPairRefusesBeforeAskingForTheCode(t *testing.T) {
 	}
 }
 
-func TestAnInstallRefusesWhileAUserModeInstallExistsAndChangesNothing(t *testing.T) {
-	for _, args := range [][]string{{"install"}, {"install", "--protected"}} {
+func TestAProtectedInstallRefusesWhileAUserModeInstallExistsAndChangesNothing(t *testing.T) {
+	for _, args := range [][]string{{"install", "--protected"}} {
 		var calls protectedCalls
 		node := calls.node(false, nil)
 		node.userMode = func() (bool, error) { return true, nil }

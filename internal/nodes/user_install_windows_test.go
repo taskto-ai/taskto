@@ -143,6 +143,19 @@ func TestWindowsUserInstallRefusesWhenElevatedOrBesideAProtectedInstall(t *testi
 	}
 }
 
+func TestWindowsUserInstallEntryRefusesBeforeItOpensTheState(t *testing.T) {
+	refused := errors.New("refused")
+	var opened, installed bool
+	open := func() (*NodeState, error) { opened = true; return &NodeState{}, nil }
+	install := func(*NodeState) error { installed = true; return nil }
+	if err := installUserEntry(func() error { return refused }, open, install); !errors.Is(err, refused) || opened || installed {
+		t.Fatalf("err %v, opened %v, installed %v", err, opened, installed)
+	}
+	if err := installUserEntry(func() error { return nil }, open, install); err != nil || !opened || !installed {
+		t.Fatalf("err %v, opened %v, installed %v", err, opened, installed)
+	}
+}
+
 func TestWindowsUserUninstallRemovesTheRunValueTheProgramsAndTheCredentialAndKeepsTheFilesUnlessForgotten(t *testing.T) {
 	i, probe := testInstaller(t)
 	if err := i.install(); err != nil {
