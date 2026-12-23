@@ -645,7 +645,7 @@ are in [terminal.md](terminal.md#local-mode).
   while one is open. The server's secrets are kept out of the shell's environment and command line,
   not out of its reach as files.
 - **Only at the machine itself.** The server refuses to start with it on unless it listens on a
-  loopback address and has no public URL. Each request must also come from a loopback address, name a
+  loopback address and has no public URL, a saved one included. Each request must also come from a loopback address, name a
   loopback `Host`, carry no header of a proxy (`Forwarded`, `X-Forwarded-*`, `X-Real-IP`, `Via`) and,
   to open or attach, come from the page's own `http` origin. A tunnel that a person makes to the port
   themselves, such as `ssh -L`, looks like a local browser and can't be told apart.

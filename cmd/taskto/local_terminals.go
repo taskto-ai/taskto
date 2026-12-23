@@ -3,13 +3,16 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
 
 	"taskto.ai/taskto/internal/config"
 	"taskto.ai/taskto/internal/localterm"
+	"taskto.ai/taskto/internal/serversettings"
 	"taskto.ai/taskto/internal/shellterm"
 )
 
@@ -33,7 +36,7 @@ func startLocalTerminals(ctx context.Context, cfg config.Config, sqlDB *sql.DB) 
 	}
 	svc, err := localterm.New(sqlDB, localterm.Options{
 		Shell: shellterm.Config{
-			Exe: exe, Account: account, TempDir: os.TempDir(), Scope: scopeProgram(),
+			Exe: exe, Account: account, TempDir: filepath.Clean(os.TempDir()), Scope: scopeProgram(),
 			Path: envOr("PATH", "/usr/local/bin:/usr/bin:/bin"), Lang: envOr("LANG", "C.UTF-8"),
 		},
 		Folders: folders,
@@ -43,6 +46,22 @@ func startLocalTerminals(ctx context.Context, cfg config.Config, sqlDB *sql.DB) 
 	}
 	slog.Warn("local terminals on: the person of this server can open a shell of this server's own account from a browser on this machine, and that shell can read server.key and the database")
 	return svc, svc.Close, nil
+}
+
+func refuseSavedPublicURL(ctx context.Context, cfg config.Config, settings *serversettings.Service) error {
+	if !cfg.LocalTerminals {
+		return nil
+	}
+	list, err := settings.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	for _, s := range list.Settings {
+		if s.Name == "public_url" && s.SavedIgnored {
+			return errors.New("-local-terminals can't be used with the public URL saved in Server admin: start without -local-terminals and clear it there first")
+		}
+	}
+	return nil
 }
 
 func envOr(name, fallback string) string {

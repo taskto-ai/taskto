@@ -294,6 +294,9 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	if cfg, err = settings.Overlay(ctx); err != nil {
 		return err
 	}
+	if err := refuseSavedPublicURL(ctx, cfg, settings); err != nil {
+		return err
+	}
 	if err := startRemovals(ctx, cfg, sqlDB, recorder, settings.GraceReader()); err != nil {
 		return err
 	}
