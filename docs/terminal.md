@@ -1,8 +1,7 @@
 # A terminal on a paired computer and in local mode
 
-> **Status: design, nothing here is built.** Four choices are the owner's
-> ([Questions for the owner](#questions-for-the-owner)). The note is written with the recommended
-> answer to each, and says what changes with another one. What exists today is the
+> **Status: decided, not built.** The owner's choices are at the end
+> ([Decided by the owner](#decided-by-the-owner)). What exists today is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
 
@@ -60,17 +59,18 @@ who doesn't want computers already has `nodes: off`.
 | Paired computer, user mode, Windows | yes, in a later step (ConPTY) |
 | Paired computer, protected install, Linux and macOS | yes. The shell runs in the node's half, as the person, never in the gate or the supervisor |
 | Paired computer, protected install, Windows | no. That install runs no agent or CLI yet ([paired-computers-windows.md](paired-computers-windows.md#before-the-protected-install-runs-a-cli)) |
-| Server in `local` mode | only as [below](#local-mode) (question 2) |
+| Server in `local` mode | only as [below](#local-mode) |
 | Server in `local-unsafe` mode | never |
 | Server in `container` mode | the existing offline terminal, unchanged |
 
 ### Why the switch on the computer matters
 
-Pairing already means "trusting the server's operator with a shell on it, up to those bounds"
-([Trust model](paired-computers.md#trust-model)). The bounds are a closed list of CLIs and their
-permission questions. A terminal removes those bounds: a hostile server or a stolen web session
-would type straight into a shell. A setting that only the server holds is no defence against the
-server, so the one that counts is on the computer. Like `--allow-unprompted`, it protects against a
+Pairing already means "trusting the server's operator with a shell on it"
+([Trust model](paired-computers.md#trust-model)): a hostile server can send a background job, and the
+computer runs its command without asking there. A stolen web session can do less today: it can only
+work through an agent, a turn and its questions. A terminal would let that session type straight into
+a shell. A setting that only the server holds is no defence against the server, so the one that
+counts for terminals is on the computer. It does not limit background jobs. Like `--allow-unprompted`, it protects against a
 **remote** adversary. A program already running as the person can change it.
 
 ## What a chosen folder limits, honestly
@@ -194,12 +194,12 @@ A command the person allowed could look for the shell's process or terminal devi
 it. That is the reason the container uses separate users, and it can't be closed here. It gives such
 a command nothing it lacked, since it already runs as the person, except what is typed while it runs.
 The agent's browser is a second path: if the person signed in to taskto in it, the agent could open
-the page. The password asked for in question 3 is what stands in that way.
+the page. The password at the first terminal of a login is what stands in that way.
 
 ## Transport
 
 **Browser to server.** `POST /api/me/nodes/{node}/terminals` opens (CSRF guard, the audit event, and
-the password when this login hasn't given it for this computer: question 3), and
+the password when this login hasn't given it for this computer), and
 a same-origin WebSocket, `GET …/terminals/{id}/live`, only attaches. The frames are today's:
 `ready`, `output` with an absolute byte offset, `ended`, `gone`, `limit`, `unavailable`; `input`,
 `resize`, `close`. The web side reuses `web/src/desk/TerminalScreen.tsx`.
@@ -303,9 +303,9 @@ Plan B in local mode is `taskto cli-login <cli>`, the counterpart of `taskto nod
 | Today, quoted | With this design |
 |---|---|
 | "No local, unsafe or paired worker fallback is available." ([cli-workers.md](cli-workers.md#isolated-terminal-worker)) | Still true as a **fallback**: nothing falls back. Paired and local terminals become separate choices. "Unsafe" stays refused |
-| "Run any program the server names. There is no "run this command" request, no path and no argument from the server" (what a computer may not do, [paired-computers.md](paired-computers.md#what-a-paired-computer-may-and-may-not-do)) | **Changed in effect.** The server still names no program or path, but it carries keystrokes to a shell |
-| "arbitrary commands. The node's API has no "run this" route, and the server sends no command line" ([user mode, kept out](paired-computers-user-mode.md#what-is-kept-out)) | **Changed.** It is already out of date: `POST /jobs` carries a command the owner allowed |
-| A compromised server cannot "Run a command the CLIs would not run, a path, a binary of its choosing" ([Threat model](paired-computers.md#threat-model)) | **No longer true for a computer with the switch on.** It stays true for every other |
+| A computer may not "Run any program the server names for a turn", with background jobs as "The one exception" ([paired-computers.md](paired-computers.md#what-a-paired-computer-may-and-may-not-do)) | **A second exception.** The server still names no program or path, but it carries keystrokes to a shell |
+| Kept out: "a command of the server's own choosing", with `POST /jobs` as "The one route that takes a command" ([user mode, kept out](paired-computers-user-mode.md#what-is-kept-out)) | **Changed where the switch is on:** the terminal's input is a second such route |
+| A stolen web session alone cannot "start a job except through an agent's `start_job` call" ([Threat model](paired-computers.md#threat-model)) | **No longer true for a computer with the switch on.** There the session, with the password, can type commands itself. It stays true for every other |
 | `config.Validate`, `TestTerminalNeverStartsOnLocalWorker`, `TestTerminalDisabledWithoutContainerOptIn` | Kept for `-terminals`. The new switches have their own checks and tests |
 
 The rules of AGENTS.md are kept: agents get no new power, their permission questions are untouched,
@@ -335,10 +335,8 @@ Each fails when its guard is removed.
 
 ## Build steps
 
-Each is one pull request, in order, with its documentation. Step 1 needs no answer. Steps 2 to 6 and
-8 wait for question 1: with its answer B the computer's own switch goes from step 3, with C the
-`shell` kind goes from every step, and with D only step 1 is built. Step 7 waits for question 2, and
-uses step 2.
+Each is one pull request, in order, with its documentation. Step 1 stands alone. The others
+build on step 2.
 
 1. **Plan B without a terminal.** The closed sign-in reasons, `taskto node login`, the per-account
    lock, **Check again** and the other accounts on the failed screen.
@@ -369,7 +367,7 @@ uses step 2.
    its end.
    *Accepted when* a fake CLI that asks an unexpected question is signed in from the desk.
    *Tests:* only the fixed command runs; it ends with the command; no shell is left.
-7. **Local mode**, as decided in question 2.
+7. **Local mode**, as [above](#local-mode).
    *Tests:* each start-up refusal, a non-loopback `Host`, a second user ending the shells.
 8. **Windows, user mode**: ConPTY through `golang.org/x/sys/windows`, in the job and with the
    restricted token of `internal/winproc`.
@@ -380,44 +378,22 @@ Windows; a terminal for another person or shared to watch; recording or searchin
 transfer (shared folders do that); shells that outlive the server or the login; network access or
 sign-in in the container terminal; Antigravity and OpenCode, which don't run on computers.
 
-## Questions for the owner
+## Decided by the owner
 
-**1. May the web app open a full shell on a paired computer?** Someone who steals your web session,
-or controls the server, could then type commands on that computer. Today they could only start an
-agent there and answer its questions.
+The owner answered on 2026-12-22.
 
-- **A. Yes, if it was turned on at the computer itself (recommended).** Off until you run one command
-  on that computer. A stolen session alone can't turn it on. You need to be at the computer once.
-- **B. Yes, turned on in Settings with your password.** Easier from afar. A hostile server could turn
-  it on by itself.
-- **C. Only a sign-in terminal, no shell.** It runs a CLI's sign-in and nothing else. The risk is
-  much smaller, and you don't get a general terminal.
-- **D. No.** Only the command typed on the computer. No written rule changes.
-
-**2. What about a terminal when taskto runs directly on your own machine (local mode)?** That shell
-can read taskto's own database and master key, because both belong to the same account.
-
-- **A. Yes, but only from a browser on that same machine (recommended).** You get nothing you don't
-  already have at that keyboard. It doesn't work from your phone or another computer.
-- **B. Yes, from anywhere you can sign in.** Handy, but a stolen session would reach the master key.
-- **C. No.** Use the machine's own terminal app; sign-in help is a command. Nothing changes.
-
-**3. How often should it ask for your password?**
-
-- **A. At the first terminal after each sign-in to taskto, for each computer (recommended).** One
-  extra step a day or so. A session stolen before you opened a terminal can't open one.
-- **B. At every new terminal.** The safest. Tiring if you open many.
-- **C. Only when you turn the feature on.** The smoothest. Any open session can then start a shell.
-
-**4. What should "a folder you choose" mean?** On your own computer a shell can leave the folder it
-starts in.
-
-- **A. The shell starts there, and the screen says it can go anywhere (recommended).** Works the same
-  on Linux, macOS and Windows. It is no protection.
-- **B. Also try to lock it to the folder, on Linux only.** Stops accidents, not a determined program,
-  and breaks many tools. macOS and Windows stay open.
-- **C. Offer a shell only where it is truly locked in.** That is the offline container terminal of
-  today, so nothing new on your computer.
+1. **A full shell on a paired computer: yes, only where it was turned on at the computer itself.**
+   Not from Settings alone: a hostile server could turn that on by itself. Not only a sign-in
+   terminal, or none: a general terminal is what was asked for.
+2. **Local mode: only from a browser on that same machine.** Not from anywhere the person can sign
+   in: a stolen session would reach the master key. Leaving it out was not needed, since at that
+   keyboard the shell gives nothing the person doesn't have.
+3. **The password: at the first terminal after each sign-in to taskto, for each computer.** At every
+   terminal is tiring for little more. Only when the feature is turned on would let any open session
+   start a shell.
+4. **The folder: where the shell starts, and the screen says it can go anywhere.** Trying to lock it
+   on Linux only breaks many tools and stops no determined program. A shell only where it is truly
+   locked in is today's container terminal.
 
 ## Not verified
 

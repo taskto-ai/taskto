@@ -405,8 +405,7 @@ log. The Compose install always sets the mode itself.
   names `container` mode.
   `-cli-workers=local-unsafe` lifts that check, for development and tests only, and the server
   logs a warning at start.
-- A person's own computer could also run their CLIs for the server, as a **paired computer**
-  (proposed, not built yet): it
+- A person's own computer can also run their CLIs for the server, as a **paired computer**: it
   dials out to the server, runs the CLIs as its own OS user (so with `local` mode's lack of an OS
   boundary, and the permission prompts carrying more weight), and is trusted less than the
   container worker ([paired-computers.md](paired-computers.md)).
@@ -723,7 +722,7 @@ No local, unsafe or paired worker fallback is available. A personal CLI
 account policy is required. This is a temporary offline shell. It cannot log
 in to providers, reach CLI credentials or use an agent's working directory.
 Closing the shell removes its files.
-A terminal on a person's own computer is a separate design, not built ([terminal.md](terminal.md)).
+A terminal on a person's own computer is a separate design, decided and not built ([terminal.md](terminal.md)).
 
 In the desk, use the terminal icon above a pane. Choose **New terminal** or
 resume one of this login's shells. The short name in the panel identifies the
