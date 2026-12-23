@@ -20,9 +20,12 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/net/websocket"
+
 	"taskto.ai/taskto/internal/cliowner"
 	"taskto.ai/taskto/internal/cliworker"
 	"taskto.ai/taskto/internal/cliworker/clitest"
+	"taskto.ai/taskto/internal/deskterm"
 	"taskto.ai/taskto/internal/nodeterminals"
 	"taskto.ai/taskto/internal/shellterm"
 )
@@ -604,5 +607,66 @@ func TestTheDoctorSaysWhetherTerminalsAreOn(t *testing.T) {
 				t.Errorf("want %q, got %v:\n%s", want, err, out.String())
 			}
 		})
+	}
+}
+
+func hearOutput(t *testing.T, r *terminalRig, ws *websocket.Conn, want string) int64 {
+	t.Helper()
+	var seen []byte
+	for {
+		var e deskterm.Event
+		if err := websocket.JSON.Receive(ws, &e); err != nil {
+			t.Fatalf("waiting for %q after %q: %v", want, seen, err)
+		}
+		if e.Type != "output" {
+			t.Fatalf("waiting for %q after %q: %+v", want, seen, e)
+		}
+		seen = append(seen, e.Data...)
+		if bytes.Contains(seen, []byte(want)) {
+			return e.Start + int64(len(e.Data))
+		}
+	}
+}
+
+func TestThePersonsPageDrivesARealShellOnTheComputer(t *testing.T) {
+	a := newTerminalComputer(t, clitest.Scenario{})
+	waits := usualTerminalWaits
+	waits.renew, waits.retry = 50*time.Millisecond, 20*time.Millisecond
+	a.s.enableTerminals(true, waits, deskterm.Options{Every: 20 * time.Millisecond, CloseWait: 10 * time.Second})
+	r := &terminalRig{fixture: a.fixture, node: a.node.NodeID, server: a.srv}
+	r.turn(true)
+	r.refused(laptopLogin, testPassword, http.StatusConflict, "node_terminal_computer_off")
+	a.switchTerminals(true)
+	if got := r.listed(laptopLogin).Computer; got != ComputerTerminalOn {
+		t.Fatalf("the server reads the computer's switch as %q", got)
+	}
+
+	id := r.open(laptopLogin, testPassword)
+	ws := r.attach(laptopLogin, id, 0)
+	r.hear(ws, "ready")
+	r.say(ws, map[string]any{"op": "input", "data": "echo marker-$((40+2))\r"})
+	hearOutput(t, r, ws, "marker-42")
+	r.say(ws, map[string]any{"op": "resize", "cols": 101, "rows": 33})
+	r.say(ws, map[string]any{"op": "input", "data": "until [ \"$(stty size)\" = '33 101' ]; do sleep 0.1; done; echo sized-$((1+1))\r"})
+	after := hearOutput(t, r, ws, "sized-2")
+	_ = ws.Close()
+
+	ws = r.attach(laptopLogin, id, after)
+	r.hear(ws, "ready")
+	r.say(ws, map[string]any{"op": "input", "data": "echo back-$((1+2)); exit\r"})
+	hearOutput(t, r, ws, "back-3")
+	r.endedAs("exited")
+
+	r.open(laptopLogin, "")
+	a.switchTerminals(false)
+	r.endedAs("off")
+	a.switchTerminals(true)
+	last := r.open(laptopLogin, "")
+	if w := r.as(laptopLogin, "DELETE", r.path("/"+last), ""); w.Code != http.StatusNoContent {
+		t.Fatalf("ending it: %d %s", w.Code, w.Body)
+	}
+	r.endedAs("closed")
+	if status, body := a.through("GET", fmt.Sprintf("/terminals?user=%d", a.node.UserID), ""); status != http.StatusOK || body != `{"on":true,"terminals":[]}`+"\n" {
+		t.Fatalf("the computer still lists a shell: %d %s", status, body)
 	}
 }
