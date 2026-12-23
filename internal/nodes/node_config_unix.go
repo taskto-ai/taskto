@@ -11,9 +11,13 @@ import (
 	"syscall"
 )
 
+type nodeStateDir = *os.Root
+
 var errLegacyBeside = errors.New("an old settings file is beside node.json")
 
 func nodeSettingAvailable(string) bool { return true }
+
+func nodeShellAvailable(string) bool { return false }
 
 func LoadNodeBrowserSettings(state *os.Root) (NodeBrowserSettings, error) {
 	settings, err := LoadNodeSettings(state)

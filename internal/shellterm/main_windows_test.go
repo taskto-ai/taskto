@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"flag"
 	"io"
 	"os"
 	"os/exec"
@@ -50,8 +51,16 @@ func TestMain(m *testing.M) {
 			os.Exit(actAsNode(os.Args[2]))
 		}
 	}
+	flag.Parse()
+	if errors.Is(ordinaryUser(), ErrRoot) && os.Getenv(againEnv) == "" {
+		if err := flag.Set("test.run", "^TestWindowsTheTestsRunAgainWithoutTheAdministratorsRights$"); err != nil {
+			panic(err)
+		}
+	}
 	os.Exit(m.Run())
 }
+
+const againEnv = "TASKTO_TEST_AGAIN"
 
 func writeWhole(path string, data []byte) {
 	_ = os.WriteFile(path+".tmp", data, 0o600)
@@ -121,7 +130,6 @@ func actAsNode(dir string) int {
 		return 1
 	}
 	e.cfg.Records = filepath.Join(dir, "records")
-	e.guard = testGuard
 	folder, err := OpenHome(e.cfg.Account)
 	if err != nil {
 		return 1
@@ -154,13 +162,6 @@ func run(mode, path string) string {
 	return `"` + testProgram() + `" ` + mode + ` "` + path + `"`
 }
 
-func testGuard() error {
-	if err := ordinaryUser(); err != nil && os.Getenv("GITHUB_ACTIONS") == "" {
-		return err
-	}
-	return nil
-}
-
 func testConfig(home string) Config {
 	shell, err := ShellProgram("cmd")
 	if err != nil {
@@ -188,7 +189,6 @@ func newEngine(t *testing.T, change func(*Config)) *Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.guard = testGuard
 	t.Cleanup(e.Close)
 	return e
 }

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
@@ -16,6 +17,7 @@ import (
 
 	"taskto.ai/taskto/internal/ptyio"
 	"taskto.ai/taskto/internal/winsec"
+	"taskto.ai/taskto/internal/wintest"
 )
 
 func TestWindowsAShellIsTypedIntoResizedAndExits(t *testing.T) {
@@ -331,4 +333,27 @@ func TestWindowsTheAccountIsThePersonsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = folder.Close()
+}
+
+func TestWindowsTheTestsRunAgainWithoutTheAdministratorsRights(t *testing.T) {
+	if os.Getenv(againEnv) != "" || ordinaryUser() == nil {
+		t.Skip("this process has no administrator's rights")
+	}
+	e := newEngine(t, nil)
+	folder, err := OpenHome(e.cfg.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer folder.Close()
+	if term, err := e.Open(t.Context(), folder, testSize); !errors.Is(err, ErrRoot) || term != nil {
+		t.Fatalf("an elevated node opened a shell: %v", err)
+	}
+	cmd := exec.CommandContext(t.Context(), testProgram(), "-test.v", "-test.timeout=5m", "-test.run=^TestWindows")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(wintest.Filtered(t))}
+	cmd.Env = append(os.Environ(), againEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	t.Logf("%s", out)
+	if err != nil {
+		t.Fatal(err)
+	}
 }

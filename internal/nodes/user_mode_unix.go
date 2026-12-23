@@ -211,9 +211,7 @@ func pairUserOn(ctx context.Context, host userHost, server, code, name string, o
 	if err := pairUserStore(ctx, gateCredentials{dir}, req, out, marked); err != nil {
 		return err
 	}
-	if err := adoptPairing(host.state.Root, mark); err != nil {
-		host.report("the switch for terminals could not be checked, so none opens until the node has checked it: " + err.Error())
-	}
+	host.adopt(mark)
 	return nil
 }
 
@@ -243,9 +241,7 @@ func unpairUserOn(host userHost, out func(string)) error {
 			return err
 		}
 	}
-	if err := clearNodeTerminals(host.state.Root); err != nil {
-		host.report("terminals could not be switched off; the next pairing switches them off: " + err.Error())
-	}
+	host.forgetTerminals()
 	out(unpairedMessage)
 	return nil
 }

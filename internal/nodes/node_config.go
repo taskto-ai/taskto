@@ -51,6 +51,7 @@ type NodeSettings struct {
 	Folders []nodefolders.Folder
 
 	Terminals bool
+	Shell     string
 }
 
 var (
@@ -58,7 +59,7 @@ var (
 	errNodeCLISettings = errors.New("cli holds one object with only \"workdir\" (an absolute path), \"allow_unprompted\" (true or false), \"tunnel_grace\" (1 to 30 minutes) and \"keep_awake\" (\"on\" or \"off\")")
 	errNodeFilesShape  = errors.New("files holds one object with only \"max_upload\" and \"max_staging\" (a number of bytes, at least 1 MiB)")
 	errNodeConfigShape = errors.New("node.json holds one object with only \"browser\", \"cli\", \"files\", \"folders\", \"home\", \"terminal\" and \"updates\"")
-	errNodeTerminal    = errors.New("terminal holds one object with only \"on\" (true or false)")
+	errNodeTerminal    = errors.New("terminal holds one object with only \"on\" (true or false) and, on Windows, \"shell\"")
 	errNodeHomeShape   = errors.New("home holds one object with only \"allow_lan\" (true or false) and \"allow_ports\" (a list of ports)")
 )
 
@@ -101,7 +102,7 @@ func parseNodeConfig(data []byte) (NodeSettings, error) {
 		case "home":
 			settings.Home, err = parseHomeSection(raw)
 		case "terminal":
-			settings.Terminals, err = parseTerminalSection(raw)
+			settings.Terminals, settings.Shell, err = parseTerminalSection(raw)
 		case "updates":
 			settings.Updates, err = parseUpdatesSetting(raw)
 		default:
@@ -232,16 +233,27 @@ func parseHomeSection(data []byte) (homeConnectionSettings, error) {
 	return settings, nil
 }
 
-func parseTerminalSection(data []byte) (bool, error) {
+func parseTerminalSection(data []byte) (bool, string, error) {
 	fields, err := strictObject(data, errNodeTerminal)
 	if err != nil {
-		return false, err
+		return false, "", err
 	}
-	on, given := fields["on"]
-	if !given || len(fields) != 1 {
-		return false, errNodeTerminal
+	on, err := strictBool(fields["on"], errNodeTerminal)
+	if err != nil {
+		return false, "", err
 	}
-	return strictBool(on, errNodeTerminal)
+	delete(fields, "on")
+	var shell string
+	if raw, given := fields["shell"]; given {
+		if json.Unmarshal(raw, &shell) != nil || !nodeShellAvailable(shell) {
+			return false, "", errNodeTerminal
+		}
+		delete(fields, "shell")
+	}
+	if len(fields) != 0 {
+		return false, "", errNodeTerminal
+	}
+	return on, shell, nil
 }
 
 func strictMinutes(raw []byte) (int, error) {
@@ -305,7 +317,11 @@ func (s NodeSettings) document() map[string]any {
 		doc["folders"] = foldersDocument(s.Folders)
 	}
 	if s.Terminals {
-		doc["terminal"] = map[string]any{"on": true}
+		terminal := map[string]any{"on": true}
+		if s.Shell != "" {
+			terminal["shell"] = s.Shell
+		}
+		doc["terminal"] = terminal
 	}
 	for name, section := range map[string]map[string]any{"browser": browser, "cli": cli, "files": files, "home": home} {
 		if len(section) > 0 {

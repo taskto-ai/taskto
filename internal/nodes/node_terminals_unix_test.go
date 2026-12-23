@@ -545,7 +545,7 @@ func TestTheTerminalSwitchIsStrictAndOffUnlessTurnedOn(t *testing.T) {
 	}
 	for _, text := range []string{
 		`{"terminal":true}`, `{"terminal":null}`, `{"terminal":{}}`, `{"terminal":{"on":"true"}}`, `{"terminal":{"on":1}}`, `{"terminal":{"on":null}}`,
-		`{"terminal":{"on":true,"on":false}}`, `{"terminal":{"on":true,"root":true}}`, `{"terminal":{"On":true}}`, `{"terminals":{"on":true}}`,
+		`{"terminal":{"on":true,"on":false}}`, `{"terminal":{"on":true,"root":true}}`, `{"terminal":{"on":true,"shell":"cmd"}}`, `{"terminal":{"On":true}}`, `{"terminals":{"on":true}}`,
 		`{"terminal":{"on":true},"terminal":{"on":true}}`,
 	} {
 		if settings, err := parseNodeConfig([]byte(text)); err == nil || settings.Terminals {
