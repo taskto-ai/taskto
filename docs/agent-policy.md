@@ -525,7 +525,7 @@ be read, the call is refused (nothing is allowed on a guess).
   `space_id` (the workspace's roster) and the cloud-file tools take no space and are not
   affected.
 - **Skills.** `skills.Store.ForAgent`, the agent's own read of the skills (the index of a
-  built-in agent turn, of a CLI turn and of an assistant, `list_skills` and `read_skill`), asks
+  built-in agent turn and of a CLI turn, `list_skills` and `read_skill`; a turn an assistant starts carries no index), asks
   `Admit` for each space whose skills it holds, a space's skills and a folder's chosen from that
   space, and leaves out those of a denied space. This is done before a name is chosen, so a denied
   space's skill never shadows another of the same name. It is a list, so it counts no refusal and

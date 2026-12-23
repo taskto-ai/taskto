@@ -4,10 +4,10 @@ A person's own assistant, connected over MCP with a restricted grant
 ([mcp.md](mcp.md#restricted-assistants)), can open conversations, follow them, read what it was
 granted and ask for routine decisions. It can't answer a question or a permission prompt, read the
 machine's load, give the turns it starts any tools, files or skills, run them on a coding CLI, or
-choose a CLI account. This note designs those abilities and says which should not exist.
+choose a CLI account. This note designs those abilities and says which will not exist.
 
-> **Status:** a proposal. Nothing here is built. The [owner's choices](#choices-for-the-owner) come
-> first, and what depends on one says so. The designs below follow the recommended answers.
+> **Status:** decided, not built. [What was decided](#what-was-decided) lists the choices, and the
+> [build steps](#build-steps) say what comes in which order.
 
 ## Decided or forgotten
 
@@ -280,20 +280,8 @@ or a message. Letting an assistant answer replaces that person with another mode
 - **The trail is thin.** An answer to a class the policy makes mandatory is audited. An answer to a
   CLI's own prompt or a computer's is not.
 
-So the recommendation is that no tool answers a prompt, and that `list_waiting_prompts` says one is
-waiting. If the owner chooses otherwise:
-
-- **Deny only.** `deny_prompt` (`write`): `conversation_id` and a prompt id. Grant `deny`. It can
-  stop work but never allow any. An injected assistant could block the owner's agents, nothing more.
-- **Allow, with a separate grant.** `answer_prompt` (`external`), only with all of these: the owner
-  enters their password again to grant it, for one token, for at most 24 hours and 20 answers; the
-  token holds no `open`, `change` or `cli`, and the conversation is one no assistant opened; only
-  the CLI's file edits inside the working folder, never a shell command, a fetch, a cut input, a
-  computer's prompt or a class the policy makes mandatory; an admin switch in the agent policy, off
-  by default; each answer claimed once, audited with the token, the kind and the decision, and told
-  to the owner. This changes the safety rule in AGENTS.md, which the owner would have to approve in
-  words first. It narrows the first risk and doesn't remove it: the same program can hold two
-  tokens.
+So no tool answers a prompt, neither yes nor no, and no grant for it exists. The owner answers in the
+web app, as [AGENTS.md](../AGENTS.md) says. `list_waiting_prompts` says one is waiting and nothing more.
 
 ## What not to build
 
@@ -309,83 +297,42 @@ waiting. If the owner chooses otherwise:
 | Delegated children from an assistant's conversation | `open_conversations` already does this, with limits. |
 | Answering questions in conversations the token didn't open | The assistant would speak in the owner's own chats. |
 
-## Choices for the owner
+## What was decided
 
-1. **May your assistant answer permission prompts, the "Allow or Deny" an agent shows before it
-   acts?**
-   - *Never; it can only tell you one is waiting.* You stay the one who decides. Work waits for you.
-   - *It may say no, never yes.* It can stop something odd. A tricked assistant could block your work.
-   - *It may say yes, with a separate short permission you give per connection.* Less waiting. An
-     agent could end up approving itself, and a malicious page could talk your assistant into it.
+| Question | Decision | Rejected, and why |
+|---|---|---|
+| May an assistant answer permission prompts? | Never. It can only list that one waits. | Saying no only: a tricked assistant could block the owner's work. Saying yes under a short separate grant: an agent could approve itself, and injected text could persuade the assistant. |
+| May conversations ask the assistant questions? | Yes, only in conversations it opened. | Also in the owner's own chats' helper conversations: agents would act on answers the owner didn't give. Not at all: the conversation guesses or stops. |
+| What may those conversations use? | Read the documents the assistant itself may read. | Nothing: no useful research. Writing documents and cards: outside text would make changes in the owner's name with nobody asked. |
+| May it start work on the coding CLIs? | Yes. The owner accepts each new conversation and answers its prompts. | Not at all: less than the owner wants. Without asking: whoever holds the token could spend the plan and run a CLI on the owner's login. |
+| May it choose the CLI account? | It proposes one, and the owner sees it in the request they accept. | The server always picks: no way to ask for the right account. Free choice and switching: hopping between subscriptions around limits may break the providers' terms. |
+| May an operator's assistant read the machine's load? | A short summary, with its own switch. | Browser only: the assistant can't tell a busy server from a broken one. The whole report: it also shows which parts of the product are used, and how much. |
 
-   Recommended: never.
-2. **May conversations your assistant opened ask it questions, such as "which quarter?"**
-   - *Yes, only in conversations it opened.* It can unblock its own work.
-   - *Yes, and in your own chats' helper conversations too.* Your agents would act on answers you
-     didn't give.
-   - *No.* Such a conversation guesses, or stops and says what is missing.
-
-   Recommended: only in conversations it opened.
-3. **What may those conversations use of yours?**
-   - *Nothing, as today.* Text only.
-   - *Read the documents the assistant itself may read.* Useful research, no changes.
-   - *Also write documents and cards.* Work gets finished, but an outside program's text would make
-     changes in your name with nobody asked.
-
-   Recommended: read only.
-4. **May your assistant start work on your coding CLIs (Claude Code, Codex and the others)?**
-   - *No.*
-   - *Yes, if you accept each new conversation, and you answer its prompts.* It runs on your login
-     and your plan. Follow-up messages in an accepted conversation don't ask again.
-   - *Yes, without asking each time.* Anyone holding the connection could spend your plan and run a
-     CLI on your login.
-
-   Recommended: accept each one.
-5. **May it choose which of your CLI accounts to use?**
-   - *No; the server picks, by your settings.*
-   - *It proposes one, and you see it in the request you accept.*
-   - *It chooses and switches freely.* It could hop between subscriptions to get around limits, which
-     may break the providers' terms in your name.
-
-   Recommended: it proposes, you accept.
-6. **May an assistant of the server's operator read how busy the machine is?**
-   - *No, as today: only in the browser.*
-   - *A short summary: processor, memory, running work, backup health.* A leaked token shows when the
-     server is weak, and nothing about people.
-   - *The whole capacity report.* It also shows which parts of the product are used, and how much.
-
-   Recommended: the short summary, with its own switch.
-
-Resolved here, from the code and the conventions: every switch is off by default and separate, only
-assistant tokens get these tools, `skills` follows what general tokens already have, and attachments
-are references to files the owner already uploaded.
+Every switch is off by default and separate, only assistant tokens get these tools, `skills` follows
+what general tokens already have, and attachments are references to files the owner already uploaded.
 
 ## Build steps
 
 Each is one pull request, updates [mcp.md](mcp.md), [api.md](api.md), [audit.md](audit.md) and the
-tables of [agent-policy.md](agent-policy.md), and ships its switch in both languages with its tool. A
-step whose choice is "no" is dropped.
+tables of [agent-policy.md](agent-policy.md), and ships its switch in both languages with its tool.
 
 1. **The grant can grow, and skills.** Optional fields, their audit details, the refusal on the
    consent route, `list_skills` and `read_skill`. *Accepted when* a grant stored before the change
    still works with its bytes unchanged, a new switch is off for it, and the skills tests pass.
-2. **`list_waiting_prompts`** (choice 1). *Accepted when* a waiting prompt of each kind is listed
+2. **`list_waiting_prompts`**. *Accepted when* a waiting prompt of each kind is listed
    with the closed fields only, and stays pending.
-3. **The turn capability and questions** (choice 2). A migration adds the question to
+3. **The turn capability and questions**. A migration adds the question to
    `assistant_starts`. *Accepted when* a real sidecar run asks, is answered once and goes on, and
    every other tool is refused.
-4. **Reading documents and skills on turns** (choice 3). *Accepted when* a turn reads a document its
+4. **Reading documents and skills on turns**. *Accepted when* a turn reads a document its
    token may read, and no other, and no write tool runs.
 5. **Attachments** (needs step 4). *Accepted when* an accepted request sends the file and its image,
    and a changed file is refused.
-6. **`read_server_load`** (choice 6). *Accepted when* only a current operator gets the closed reply,
+6. **`read_server_load`**. *Accepted when* only a current operator gets the closed reply,
    and the capacity routes still refuse tokens.
-7. **CLI conversations** (choice 4). *Accepted when* a fake CLI turn runs only after acceptance,
+7. **CLI conversations**. *Accepted when* a fake CLI turn runs only after acceptance,
    asks the owner, and finds no space file and no taskto tool.
-8. **CLI accounts** (choice 5, needs step 7). *Accepted when* a proposed account runs the turn after
+8. **CLI accounts** (needs step 7). *Accepted when* a proposed account runs the turn after
    acceptance, and a switch applies once.
-9. **Answering prompts**, only if choice 1 is not "never". A change to AGENTS.md and
-   [agent-safety.md](agent-safety.md) that the owner approved comes first. *Accepted when* every
-   limit in [permission prompts](#permission-prompts) has a test that fails without it.
 
 Steps 1 and 3 come first in their lines: 2 and 6 need only 1, 4 and 5 need 3, and 7 and 8 need 1.
