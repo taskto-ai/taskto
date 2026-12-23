@@ -499,6 +499,7 @@ func run(ctx context.Context, cfg config.Config, listening func(net.Addr)) (resu
 	var jobTools agenttools.JobTools
 	if pairedComputers != nil {
 		jobTools = pairedComputers.JobTools()
+		pairedComputers.SetSignIns(cliAccounts)
 	}
 	toolApprovals := toolapproval.NewStore(sqlDB, nil)
 	cliAccounts.SetToolApprovals(toolApprovals)

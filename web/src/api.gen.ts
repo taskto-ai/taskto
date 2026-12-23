@@ -2381,6 +2381,7 @@ export type NodesComputerTerminal = {
   id: string
   kind: string
   folder: string
+  account: string
   opened_at: string
   attachable: boolean
 }

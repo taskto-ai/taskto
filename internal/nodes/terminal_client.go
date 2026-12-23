@@ -192,10 +192,19 @@ func (c *terminalClient) list(ctx context.Context) (terminalReport, error) {
 	return report, nil
 }
 
-func (c *terminalClient) open(ctx context.Context, folder string, size deskterm.Size) (string, error) {
-	_, reply, err := c.do(ctx, c.waits.call, terminalCall{method: http.MethodPost, want: http.StatusOK, limit: terminalReplyLimit, body: map[string]any{
-		"user": c.user, "kind": terminalKindShell, "folder": folder, "cols": size.Cols, "rows": size.Rows,
-	}})
+type terminalStart struct {
+	kind   string
+	folder string
+	cli    cliworker.CLI
+	number int
+}
+
+func (c *terminalClient) open(ctx context.Context, start terminalStart, size deskterm.Size) (string, error) {
+	body := map[string]any{"user": c.user, "kind": start.kind, "folder": start.folder, "cols": size.Cols, "rows": size.Rows}
+	if start.kind == terminalKindSignIn {
+		body["cli"], body["slot"] = start.cli, start.number
+	}
+	_, reply, err := c.do(ctx, c.waits.call, terminalCall{method: http.MethodPost, want: http.StatusOK, limit: terminalReplyLimit, body: body})
 	if err != nil {
 		return "", err
 	}
