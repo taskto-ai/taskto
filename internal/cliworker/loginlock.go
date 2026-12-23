@@ -10,6 +10,8 @@ import (
 	"taskto.ai/taskto/internal/lockfile"
 )
 
+const MaxSignInAccount = 9
+
 var ErrLoginInProgress = errors.New("a sign-in of this account is already in progress on this computer")
 
 var errLoginLockName = errors.New("cli worker: a sign-in needs a known CLI and an account number from 1 to 9")

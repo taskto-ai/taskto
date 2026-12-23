@@ -3,6 +3,7 @@
 package nodeterminals
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -25,6 +26,12 @@ import (
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == shellterm.HelperArg {
 		os.Exit(shellterm.RunHelper())
+	}
+	if len(os.Args) > 2 && os.Args[1] == "node" && os.Args[2] == "login" {
+		fmt.Printf("%q one more question? ", os.Args[3:])
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+		fmt.Println("answered")
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
 }

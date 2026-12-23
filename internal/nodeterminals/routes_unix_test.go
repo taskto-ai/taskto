@@ -118,7 +118,6 @@ func TestTheServerCannotSendAProgramAPathOrAVariable(t *testing.T) {
 		r.wants(name, r.do("POST", "/terminals", body), http.StatusBadRequest, "invalid")
 	}
 	r.wants("a query", r.do("POST", "/terminals?user=7", openHome), http.StatusBadRequest, "invalid")
-	r.wants("a sign-in", r.do("POST", "/terminals", with(`"shell"`, `"sign_in","cli":"claude","slot":1`)), http.StatusNotImplemented, "kind_unsupported")
 	if n := r.opens.Load(); n != 0 || len(r.list().Terminals) != 0 {
 		t.Fatalf("%d refused requests reached a folder", n)
 	}
@@ -532,7 +531,7 @@ func TestAnOpeningWhoseCallerLeftIsEnded(t *testing.T) {
 	r := newRig(t, func(c *Config) { c.Check = time.Hour })
 	ctx, cancel := context.WithCancel(t.Context())
 	r.onOpen = cancel
-	if _, err := r.terminals.start(ctx, Home, ptyio.Size{Cols: 80, Rows: 24}); err == nil {
+	if _, err := r.terminals.start(ctx, OpenRequest{Kind: KindShell, Folder: Home}, shellterm.Command{}, ptyio.Size{Cols: 80, Rows: 24}); err == nil {
 		t.Fatal("a shell opened for nobody")
 	}
 	if left := r.terminals.cfg.Engine.Running(); len(left) != 0 {

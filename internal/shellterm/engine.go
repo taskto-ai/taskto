@@ -108,7 +108,7 @@ func New(cfg Config) (*Engine, error) {
 	return &Engine{cfg: cfg, ids: ids, round: newRound(), terminals: map[string]*Terminal{}}, nil
 }
 
-func (e *Engine) Open(ctx context.Context, folder *Folder, size ptyio.Size) (*Terminal, error) {
+func (e *Engine) Open(ctx context.Context, folder *Folder, command Command, size ptyio.Size) (*Terminal, error) {
 	if !size.Valid() {
 		return nil, ptyio.ErrSize
 	}
@@ -124,7 +124,7 @@ func (e *Engine) Open(ctx context.Context, folder *Folder, size ptyio.Size) (*Te
 	defer cancel()
 	defer context.AfterFunc(round.ctx, cancel)()
 	id := newID()
-	p, err := e.start(ctx, id, folder.dir, size)
+	p, err := e.start(ctx, id, folder.dir, command, size)
 	if err != nil {
 		e.release()
 		if round.ctx.Err() != nil {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"testing"
@@ -108,5 +109,64 @@ func TestTheCloseHookIsTakenBeforeTheClosingGoroutineStarts(t *testing.T) {
 	case <-ran:
 	default:
 		t.Fatal("the goroutine ran the hook that was in place when it started, not the one it was started with")
+	}
+}
+
+func TestAnOpenTerminalSaysItsLastWordBeforeTheRequestsAreCut(t *testing.T) {
+	for name, stuck := range map[string]bool{"terminals that end": false, "terminals that hang": true} {
+		t.Run(name, func(t *testing.T) {
+			oldTerminals, oldComputers := closeTerminals, closeComputers
+			t.Cleanup(func() { closeTerminals, closeComputers = oldTerminals, oldComputers })
+			live, said := make(chan struct{}), make(chan bool, 1)
+			release := make(chan struct{})
+			t.Cleanup(func() { close(release) })
+			inflight := drain.New()
+			var cut context.Context
+			srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: inflight.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				conn, _, err := http.NewResponseController(w).Hijack()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer func() { _ = conn.Close() }()
+				cut = r.Context()
+				close(live)
+				<-r.Context().Done()
+			}))}
+			closeComputers = func(*nodes.Service) error { return nil }
+			closeTerminals = func(*nodes.Service) {
+				if stuck {
+					<-release
+					return
+				}
+				time.Sleep(50 * time.Millisecond)
+				said <- cut.Err() == nil
+			}
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			go func() { _ = srv.Serve(ln) }()
+			conn, err := net.Dial("tcp", ln.Addr().String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.Close() }()
+			if _, err := io.WriteString(conn, "GET / HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
+				t.Fatal(err)
+			}
+			<-live
+			started := time.Now()
+			serverErr, computersErr := stopServing(inflight, srv, new(nodes.Service), 400*time.Millisecond, time.Second)
+			if serverErr != nil || computersErr != nil {
+				t.Fatal(serverErr, computersErr)
+			}
+			if took := time.Since(started); took > 1400*time.Millisecond {
+				t.Fatalf("stopping took %s", took)
+			}
+			if !stuck && !<-said {
+				t.Fatal("the page was cut off before its terminal had ended")
+			}
+		})
 	}
 }

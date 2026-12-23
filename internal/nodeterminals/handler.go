@@ -115,7 +115,7 @@ func (t *Terminals) list(w http.ResponseWriter, r *http.Request) {
 	now := t.cfg.Now()
 	for _, s := range t.running() {
 		age := now.Sub(s.terminal.Opened())
-		out.Terminals = append(out.Terminals, Info{ID: s.terminal.ID(), Kind: KindShell, AgeSeconds: max(0, int64(age.Seconds()))})
+		out.Terminals = append(out.Terminals, Info{ID: s.terminal.ID(), Kind: s.kind, AgeSeconds: max(0, int64(age.Seconds()))})
 	}
 	slices.SortFunc(out.Terminals, func(a, b Info) int { return strings.Compare(a.ID, b.ID) })
 	answer(w, http.StatusOK, out)
@@ -127,21 +127,16 @@ func (t *Terminals) open(w http.ResponseWriter, r *http.Request, _ string) {
 		refuse(w, errInvalid)
 		return
 	}
-	switch req.Kind {
-	case KindShell:
-	case KindSignIn:
-		refuse(w, errKind)
-		return
-	default:
-		refuse(w, errInvalid)
-		return
-	}
 	size := ptyio.Size{Cols: req.Cols, Rows: req.Rows}
-	if req.CLI != nil || req.Slot != nil || !size.Valid() {
-		refuse(w, errInvalid)
+	command, err := req.command()
+	if err == nil && !size.Valid() {
+		err = errInvalid
+	}
+	if err != nil {
+		refuse(w, err)
 		return
 	}
-	terminal, err := t.start(r.Context(), req.Folder, size)
+	terminal, err := t.start(r.Context(), req, command, size)
 	if err != nil {
 		refuse(w, err)
 		return
@@ -149,13 +144,23 @@ func (t *Terminals) open(w http.ResponseWriter, r *http.Request, _ string) {
 	answer(w, http.StatusOK, OpenReply{ID: terminal.ID()})
 }
 
-func (t *Terminals) start(ctx context.Context, folder string, size ptyio.Size) (*shellterm.Terminal, error) {
+func (req OpenRequest) command() (shellterm.Command, error) {
+	switch {
+	case req.Kind == KindShell && req.CLI == nil && req.Slot == nil:
+		return shellterm.Command{}, nil
+	case req.Kind == KindSignIn && req.Folder == Home && req.CLI != nil && req.Slot != nil:
+		return shellterm.SignIn(*req.CLI, *req.Slot)
+	}
+	return shellterm.Command{}, errInvalid
+}
+
+func (t *Terminals) start(ctx context.Context, req OpenRequest, command shellterm.Command, size ptyio.Size) (*shellterm.Terminal, error) {
 	round, err := t.begin()
 	if err != nil {
 		return nil, err
 	}
-	terminal, err := t.startIn(ctx, folder, size)
-	kept := t.opened(round, terminal)
+	terminal, err := t.startIn(ctx, req.Folder, command, size)
+	kept := t.opened(round, req.Kind, terminal)
 	if err != nil {
 		return nil, err
 	}
@@ -170,13 +175,13 @@ func (t *Terminals) start(ctx context.Context, folder string, size ptyio.Size) (
 	return terminal, nil
 }
 
-func (t *Terminals) startIn(ctx context.Context, name string, size ptyio.Size) (*shellterm.Terminal, error) {
+func (t *Terminals) startIn(ctx context.Context, name string, command shellterm.Command, size ptyio.Size) (*shellterm.Terminal, error) {
 	folder, err := t.cfg.Open(name)
 	if err != nil {
 		return nil, shellterm.ErrFolderGone
 	}
 	defer func() { _ = folder.Close() }()
-	return t.cfg.Engine.Open(ctx, folder, size)
+	return t.cfg.Engine.Open(ctx, folder, command, size)
 }
 
 func refuseEnded(w http.ResponseWriter, s *session) {

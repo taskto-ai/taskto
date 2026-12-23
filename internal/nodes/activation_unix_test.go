@@ -47,8 +47,9 @@ type activation struct {
 	ended   chan error
 	gate    *gateRun
 
-	workdir   string
-	toolCalls atomic.Int32
+	workdir      string
+	terminalHome string
+	toolCalls    atomic.Int32
 
 	mu     sync.Mutex
 	built  NodeCLIWorker
@@ -125,7 +126,8 @@ func newActivationWith(t *testing.T, scenario clitest.Scenario, o activationOpti
 	if o.user {
 		opts := NodeOptions{CLI: factory, Sweep: config.Sweep, Browsers: o.browsers, Display: func() ([]string, error) { return nil, nil }}
 		if o.terminals {
-			opts.Terminals = testTerminals(t, a.host.state)
+			a.terminalHome = realTempDir(t)
+			opts.Terminals = testTerminals(t, a.host.state, a.terminalHome)
 		}
 		a.startUser(opts)
 	} else {

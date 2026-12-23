@@ -69,7 +69,7 @@ func TestATerminalThatCannotBeRecordedIsNotOpened(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer folder.Close()
-	if _, err := e.Open(t.Context(), folder, testSize); err == nil || e.open != 0 {
+	if _, err := e.Open(t.Context(), folder, Command{}, testSize); err == nil || e.open != 0 {
 		t.Fatalf("opened with no record: %v", err)
 	}
 }

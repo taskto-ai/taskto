@@ -37,18 +37,18 @@ func (c Config) environment() []string {
 	}
 }
 
-func (e *Engine) start(ctx context.Context, id string, dir *os.File, size ptyio.Size) (*process, error) {
+func (e *Engine) start(ctx context.Context, id string, dir *os.File, command Command, size ptyio.Size) (*process, error) {
 	if err := refuseRoot(e.ids()); err != nil {
 		return nil, err
 	}
 	if e.cfg.Scope != "" {
-		p, err := e.launch(ctx, id, dir, size, true)
+		p, err := e.launch(ctx, id, dir, command, size, true)
 		if !errors.Is(err, errNoHelper) || ctx.Err() != nil {
 			return p, err
 		}
 		slog.Warn("shellterm: the terminal starts without a control group of its own")
 	}
-	p, err := e.launch(ctx, id, dir, size, false)
+	p, err := e.launch(ctx, id, dir, command, size, false)
 	if errors.Is(err, errNoHelper) {
 		return nil, ErrStart
 	}
@@ -82,12 +82,12 @@ type launched struct {
 	shell   answer
 }
 
-func (e *Engine) launch(ctx context.Context, id string, dir *os.File, size ptyio.Size, scoped bool) (*process, error) {
+func (e *Engine) launch(ctx context.Context, id string, dir *os.File, command Command, size ptyio.Size, scoped bool) (*process, error) {
 	master, err := ptyio.OpenMaster()
 	if err != nil {
 		return nil, ErrStart
 	}
-	l, err := e.launchOn(ctx, master, id, dir, size, scoped)
+	l, err := e.launchOn(ctx, master, id, dir, command, size, scoped)
 	if err != nil {
 		_ = master.Close()
 		return nil, err
@@ -95,7 +95,7 @@ func (e *Engine) launch(ctx context.Context, id string, dir *os.File, size ptyio
 	return &process{master: master, exited: l.exited, end: l.end}, nil
 }
 
-func (e *Engine) launchOn(ctx context.Context, master *os.File, id string, dir *os.File, size ptyio.Size, scoped bool) (*launched, error) {
+func (e *Engine) launchOn(ctx context.Context, master *os.File, id string, dir *os.File, command Command, size ptyio.Size, scoped bool) (*launched, error) {
 	peer, err := ptyio.OpenPeer(master)
 	if err != nil {
 		return nil, ErrStart
@@ -123,7 +123,7 @@ func (e *Engine) launchOn(ctx context.Context, master *os.File, id string, dir *
 		_ = cmd.Wait()
 		close(l.exited)
 	}()
-	if err := l.handshake(ctx, e.shell()); err != nil {
+	if err := l.handshake(ctx, e.request(command)); err != nil {
 		if !l.ready {
 			_ = cmd.Process.Kill()
 		}
@@ -133,7 +133,10 @@ func (e *Engine) launchOn(ctx context.Context, master *os.File, id string, dir *
 	return l, nil
 }
 
-func (e *Engine) shell() request {
+func (e *Engine) request(command Command) request {
+	if args := command.args(); args != nil {
+		return request{Program: e.cfg.Exe, Argv: append([]string{filepath.Base(e.cfg.Exe)}, args...), Env: e.cfg.environment()}
+	}
 	shell := e.cfg.Account.Shell
 	return request{Program: shell, Argv: []string{"-" + filepath.Base(shell)}, Env: e.cfg.environment()}
 }

@@ -424,7 +424,7 @@ func (r *terminalRig) hear(ws *websocket.Conn, kinds ...string) deskterm.Event {
 	var e deskterm.Event
 	for _, kind := range kinds {
 		e = deskterm.Event{}
-		if err := websocket.JSON.Receive(ws, &e); err != nil || e.Type != kind {
+		if err := websocket.JSON.Receive(ws, &e); err != nil || kind != "" && e.Type != kind {
 			r.t.Fatalf("got %+v %v, want %s", e, err, kind)
 		}
 	}

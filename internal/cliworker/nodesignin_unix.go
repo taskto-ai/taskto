@@ -29,8 +29,6 @@ var (
 	ErrSignInUnfinished = errors.New("the coding agent's sign-in did not finish")
 )
 
-const MaxSignInAccount = 9
-
 var signInUID = os.Geteuid
 
 var termPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$`)
