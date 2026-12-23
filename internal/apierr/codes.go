@@ -326,6 +326,9 @@ const (
 	CodeInstanceTurnsBusy              Code = "instance_turns_busy"
 	CodeInstanceStreamsFull            Code = "instance_streams_full"
 	CodeCLIPermissionNotFound          Code = "cli_permission_not_found"
+	CodeAssistantCLIBusy               Code = "assistant_cli_busy"
+	CodeAssistantCLIUnavailable        Code = "assistant_cli_unavailable"
+	CodeAssistantAsksOnly              Code = "assistant_asks_only"
 
 	CodeBrowserOff            Code = "browser_off"
 	CodeBrowserCLIWorkersOff  Code = "browser_cli_workers_off"

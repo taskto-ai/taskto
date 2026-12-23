@@ -7,7 +7,8 @@ machine's load, give the turns it starts any tools, files or skills, run them on
 choose a CLI account. This note designs those abilities and says which will not exist.
 
 > **Status:** decided. Steps 1 (`list_skills` and `read_skill`), 3 (the turn capability and
-> questions), 4 (reading on turns) and 5 (attachments) of the [build steps](#build-steps) are built; the others are not. [What was decided](#what-was-decided) lists the choices.
+> questions), 4 (reading on turns), 5 (attachments) and
+> 7 (CLI conversations) of the [build steps](#build-steps) are built; the others are not. [What was decided](#what-was-decided) lists the choices.
 
 ## Decided or forgotten
 
@@ -233,13 +234,32 @@ normally receives a working folder with files of every shared space the owner re
 | Policy | `deny_personal_cli_logins`, the model list, the class `external` and the spending cap, at the request, at acceptance and at each turn. |
 | Approval | Every CLI conversation is an inbox request, also when the token opens others automatically. The request names the CLI. |
 | Prompts | `cli_permissions` is `ask` and can't be changed while the assistant controls it. The owner answers in the web app. A prompt nobody answers is denied after 20 minutes. |
-| Boundary | Container mode only. Never on a paired computer, never Antigravity (it can't ask), no space files in the working folder, no taskto tools, no connector. |
+| Boundary | Container mode only. Never on a paired computer, never Antigravity (it can't ask) or OpenCode (an action it didn't ask about is found only after it ran), no space files in the working folder, no taskto tools, no connector. |
 | Audit | `assistant_request_decided` with `cli`, the CLI's closed name. |
 | Limits, idempotency | One running CLI turn per token, inside the server's caps. A request is consumed by its decision, as today. |
 | Reply | As today. Never a login, a usage limit, a prompt's text or the CLI's output. |
 
 Accepting covers the follow-ups too: `send_message` then steers a CLI that asks before each command
 but reads its own working directory unasked. The inbox says so.
+
+As built, [mcp.md](mcp.md#asking-for-a-coding-cli) describes it for people. What the code adds to the table:
+
+- **A capability of its own** (`internal/agenttools/assistant_cli.go`) goes to the sidecar with each
+  message. It is taken on `/cli/` only, never on `/tools/`, and each use asks
+  `conversations.AssistantCLIPrincipal` again. `/cli/stop` alone needs no live token, so the owner's
+  Stop works after a revocation.
+- **Any permission change ends it.** The principal needs the token's revision to be the one the
+  request was accepted under, which is stricter than text turns.
+- **A turn with no space files** skips both the preparation and the saving after it: a folder that
+  was never filled must not be read as "everything was deleted". When the owner takes over, the copy
+  service moves a `files/` the CLI made aside and fills its own.
+- **No switching and no waiting for a limit**, since both would run a turn the owner didn't accept on
+  that account at that time.
+- **An unknown first send counts as started.** Offering the request again could run the CLI twice.
+- **One at a time** is asked of the worker, about the last turn each conversation of the token
+  started (`assistant_starts.cli_turn`), so a restarted server doesn't forget it. Sends to a token's
+  CLI conversations go one after another, and each asks the runtime whether the last one still
+  works, so of two requests accepted at the same moment one stays pending.
 
 Tests: an automatic token still gets `pending`; nothing runs before acceptance; the working folder
 holds no space file; a turn on a paired computer, in local mode or on Antigravity is refused; the
@@ -331,7 +351,7 @@ tables of [agent-policy.md](agent-policy.md), and ships its switch in both langu
 6. **`read_server_load`**, with the consent route's refusal of the switches it doesn't offer, which
    step 7 extends. *Accepted when* only a current operator gets the closed reply,
    and the capacity routes still refuse tokens.
-7. **CLI conversations**. *Accepted when* a fake CLI turn runs only after acceptance,
+7. **CLI conversations** (built). *Accepted when* a fake CLI turn runs only after acceptance,
    asks the owner, and finds no space file and no taskto tool.
 8. **CLI accounts** (needs step 7). *Accepted when* a proposed account runs the turn after
    acceptance, and a switch applies once.

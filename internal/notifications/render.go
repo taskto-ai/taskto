@@ -89,6 +89,11 @@ func (r *reader) item(ctx context.Context, n stored) (Item, error) {
 	return it, nil
 }
 
+func AssistantConversationSQL(grant, request string) string {
+	open, cli, provider := `json_extract(`+grant+`,'$.open')`, `coalesce(json_extract(`+grant+`,'$.cli'),'')`, `coalesce(json_extract(`+request+`,'$.provider'),'')`
+	return `json_extract(` + request + `,'$.action') IS NULL AND CASE WHEN ` + provider + ` LIKE 'cli-%' THEN ` + cli + `='ask' AND ` + open + `<>'blocked' ELSE ` + open + `='ask' END`
+}
+
 func (r *reader) actorName(ctx context.Context, workspace, user int64) (string, error) {
 	if user == 0 {
 		return "", nil
@@ -142,7 +147,7 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
  JOIN users u ON u.id=t.user_id AND u.disabled_at IS NULL
  JOIN memberships m ON m.user_id=t.user_id AND m.workspace_id=t.workspace_id
  WHERE a.id=? AND t.user_id=? AND t.workspace_id=? AND a.state='pending'
- AND a.expires_at>? AND (t.expires_at IS NULL OR t.expires_at>?) AND t.created_at>? AND ((json_extract(t.assistant,'$.open')='ask' AND json_extract(a.request,'$.action') IS NULL)
+ AND a.expires_at>? AND (t.expires_at IS NULL OR t.expires_at>?) AND t.created_at>? AND ((`+AssistantConversationSQL(`t.assistant`, `a.request`)+`)
  OR (json_extract(t.assistant,'$.routines')=1 AND json_extract(a.request,'$.action') IS NOT NULL))`,
 				n.ref.Approval, r.userID, n.workspaceID, r.s.now(), r.s.now(), r.s.tokenBorn()).Scan(&name, &host, &raw)
 		})

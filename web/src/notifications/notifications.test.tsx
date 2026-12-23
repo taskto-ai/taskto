@@ -2027,6 +2027,23 @@ test('an assistant request lists the files it would send before the owner accept
   ])
 })
 
+test('a request for a coding CLI names it and says what accepting covers', async () => {
+  fakeFetch({
+    'GET /api/me/notifications/25': {
+      body: item(25, {
+        kind: 'assistant_request',
+        params: { client: 'Studio', prompt: 'Fix it', request: '8', provider: 'cli-claude', model: 'default' },
+        target: { section: 'notifications' },
+      }),
+    },
+    'POST /api/workspaces/1/notifications/25/read': { status: 204 },
+  })
+  render(<OpenNotification id={25} fallbackWorkspace={1} />)
+  await screen.findByRole('button', { name: 'Start on Claude Code' })
+  expect(screen.getByText('Claude Code, default')).toBeTruthy()
+  expect(screen.getByText(/runs Claude Code with your account.*can send it more messages/)).toBeTruthy()
+})
+
 test('a routine request shows its schedule and requires a distinct decision', async () => {
   const calls = fakeFetch({
     'GET /api/me/notifications/23': {

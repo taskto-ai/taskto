@@ -174,6 +174,8 @@
     "batchHint": "Confira estes prompts antes de iniciar. Cada conversa mantém as permissões atuais do assistente, e algumas podem esperar outras terminarem. O pedido expira em 24 horas.",
     "requestHint": "Confira esta mensagem antes de iniciar. O assistente manterá as permissões atuais. O pedido expira em 24 horas.",
     "start": "Iniciar conversa",
+    "startCli": "Iniciar no {cli}",
+    "cliHint": "Isto executa o {cli} com a sua conta. O assistente poderá enviar mais mensagens a ele. O {cli} pode ler arquivos da própria pasta de trabalho sem perguntar, e você responde às outras perguntas de permissão na conversa. O pedido expira em 24 horas.",
     "decline": "Recusar",
     "routineRequest": "<object>{client}</object> pede aprovação para uma rotina",
     "runRoutine": "Executar uma vez",

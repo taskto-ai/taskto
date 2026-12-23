@@ -262,8 +262,8 @@ Changing permissions cancels outstanding requests. Up to 20 may wait per token.
 
 Acceptance or an admin's automatic grant starts the conversation and returns a
 `conversation_id` through the request status or the original call respectively.
-These turns have no owner tool capability or CLI access, and take [attachments](#attaching-files)
-only with a grant of their own. Their model is
+These text turns have no owner tool capability, and take [attachments](#attaching-files)
+only with a grant of their own. A coding CLI is a [request of its own](#asking-for-a-coding-cli). Their model is
 offered no tool, except `ask_question` when the token may answer [questions](#questions) and
 a few that read when it has [Turn files](#reading-on-a-turn). The assistant cannot answer a permission prompt. To follow work, call
 `wait_conversation` with the ID and optional `seconds` (1–20, default 10). This
@@ -271,6 +271,42 @@ reports the state of its latest submission. Transcript reads require their own
 grant. Change access allows `send_message` with a new `prompt` and
 `stop_conversation`. Follow-up tools require a private, active conversation opened
 by this same token. A new token with the same name cannot take over.
+
+### Asking for a coding CLI
+
+A token whose **Run my coding agents** setting is **Ask me each time** may call `open_conversation`
+with `provider` `cli-claude`, `cli-codex` or `cli-grok` and a `model` of that CLI (`default` works for
+each). The setting is off unless the owner turns it on in Settings, and the page that connects an
+assistant doesn't offer it.
+
+- **You accept each one.** The answer is always `pending`, also for a token that starts other
+  conversations automatically, and nothing runs before you accept in the inbox. The request names
+  the CLI. Accepting covers the messages the assistant sends to that conversation later.
+- **You answer its permission questions**, in the conversation. The CLI asks before it acts, though
+  it reads its own working directory unasked. The assistant can neither answer nor see a question,
+  and "allow everything" is refused (`409 assistant_asks_only`) until you take the conversation over
+  by sending a message in it.
+- **It runs only on the server's CLI worker in container mode**, on an account signed in there:
+  never on a paired computer, in a local mode, or on Antigravity or OpenCode, which can't ask before
+  every action.
+- **It gets no files of your spaces, no taskto.ai tools, no skills and no connectors**, whatever else the
+  token may do. `attachments` are refused for it, on `open_conversation` before you are asked and on
+  `send_message`, since it couldn't open them. It starts in
+  an empty working directory of the conversation, with the prompt. It can't ask the assistant a
+  [question](#questions) either, also when the token may answer them.
+- **One CLI turn of a token runs at a time.** While one runs, a message to another of its CLI
+  conversations is refused with `assistant_cli_busy`, and so is accepting a new request, which then
+  stays pending. Asking still works, and a message to the running conversation waits its turn there.
+- **The server picks the account** as it does for you, and stays on it: a usage limit ends the turn,
+  with no move to another account and no waiting for the limit.
+- **It ends** when the token is revoked, expires or has any permission changed, and when the
+  conversation is concluded, shared, archived, moved to the trash or taken over. Undoing one of
+  these doesn't bring it back: ask again. A message after that is refused, and the CLI can't start. **Stop** still ends a turn that is running.
+
+If the server can't tell whether the first message arrived, `wait_conversation` says `running` while the
+conversation works and `unknown` otherwise, and the request is never offered again.
+
+A batch (`open_conversations`) can't ask for a CLI.
 
 ### Batches and lifecycle
 
@@ -385,7 +421,7 @@ directly when it accepts images.
 - An assistant can't upload a file, and `list_docs` and `search_docs` don't show My files, so
   you have to give it the path and version. The version of an ordinary file is its Git blob hash,
   which `git hash-object <file>` prints.
-- `open_conversations` takes no attachments.
+- `open_conversations` takes no attachments, and neither does a [coding CLI](#asking-for-a-coding-cli).
 
 ### Routine decisions
 

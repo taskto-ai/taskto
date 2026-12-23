@@ -20,12 +20,17 @@ type AssistantFile struct {
 
 var ErrAssistantFiles = errors.New("an attached file is unavailable or has changed")
 
+var ErrAssistantCLIFiles = errors.New("a coding CLI can't open attachments: send the message without them")
+
 const requestFiles = `coalesce(json_array_length(request,'$.attachments'),0)`
 
-func decisionDetails(accepted bool, request int64, files int) audit.Details {
+func decisionDetails(accepted bool, request int64, files int, cli string) audit.Details {
 	d := audit.Details{"accepted": accepted, "request_id": request}
 	if files > 0 {
 		d["attachments"] = files
+	}
+	if cli != "" {
+		d["cli"] = cli
 	}
 	return d
 }

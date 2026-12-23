@@ -1830,7 +1830,7 @@ or an `assistant` one is made with `false`, and `"file_tools": true` with either
 The creation's `access_token_created` event records `file_tools`.
 
 For a restricted MCP client include an `assistant` object on creation or scope change.
-For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false,"questions":false,"turn_files":false,"attach":false}`.
+For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false,"questions":false,"turn_files":false,"attach":false,"cli":"off"}`.
 The optional host is a DNS name supplied for display, with an optional `:port`; an OAuth approval stores the callback's host and any non-default port exactly as the consent screen shows them. A restricted token's `last_used_at` and `access_token_used` event are written only when a `POST` to `/mcp` is accepted, never for a `GET` or a refused call. Open mode must be `blocked`, `ask` or
 `automatic`. Only workspace admins may select automatic. Demotion blocks it and changes the
 revision. The other switches default to false. `skills` gives `list_skills` and `read_skill`
@@ -1841,7 +1841,9 @@ token opened read the documents the token may read ([reading on a turn](mcp.md#r
 `400 bad_request`. `attach` lets it send files the owner already uploaded to My files
 ([attaching files](mcp.md#attaching-files)); without `turn_files` it is `400 bad_request`. `skills`,
 `questions`, `turn_files` and `attach` are left out of the token list's assistant
-object while they are off, as in a token made before the switch existed. The list includes the assistant object.
+object while they are off, as in a token made before the switch existed. `cli` is `off` or `ask`, and
+`ask` lets the assistant [ask for a conversation on a coding CLI](mcp.md#asking-for-a-coding-cli); any other value is
+`400 bad_request`, `off` is stored and listed as if left out, and it does nothing while `open` is `blocked`. The list includes the assistant object.
 Omitting it on PATCH preserves the existing restrictions. Converting a general token
 to a restricted one disables REST access permanently for that token.
 
@@ -11141,7 +11143,8 @@ back on. `{"effort": "high"}` (`"low"`, `"medium"` or `"high"`) sets the convers
 `{"effort": "default"}` clears it back to the engine's own. Only the owner may change any of
 these: a viewer or participant gets `403 conversation_read_only`. Archiving an archived
 conversation keeps its first `archived_at`. `200` with the conversation; `400` for an empty body,
-a bad title, a bad `cli_permissions` or a bad `effort`; `403` `agent_allow_all_denied` for
+a bad title, a bad `cli_permissions` or a bad `effort`; `409` `assistant_asks_only` for
+`"cli_permissions": "allow_all"` in a coding CLI's conversation that a connected assistant still controls; `403` `agent_allow_all_denied` for
 `"cli_permissions": "allow_all"` in a workspace whose [agent policy](#agent-policy) has `allow_all` `never` (nothing
 is stored; `"ask"` is always accepted), and `500` when the policy can't be read; `409 conversation_files_shared` for a title
 that cites a document of the owner's private space while other people can read the conversation. A conversation that
@@ -11973,7 +11976,12 @@ request with `{"accept":true}` or `{"accept":false}`. The inbox item of kind
 `assistant_request` supplies the client, host label, title, prompt, model choices,
 request ID and, when the request has attachments, `files` (their paths, one per line). Push carries only the notification ID and kind. A decision returns
 204, a missing, expired, stale or already answered request returns 404, and a
-failed start returns 503. A request whose attached file has changed or is no longer available
+failed start returns 503. A request for a coding CLI (`provider` `cli-…`) is checked again when it is
+accepted, and a refusal leaves it pending: `409 assistant_cli_busy` while another CLI turn of the
+token runs, `409 assistant_cli_unavailable` when the CLI can't run for an assistant (not container
+mode, not installed, not signed in on the server), and `403` `agent_policy_model_denied`,
+`agent_tool_denied` or `budget_exceeded` as for the owner's own turns. If the start's outcome is
+unknown the request counts as accepted and is never offered again. A request whose attached file has changed or is no longer available
 returns `409 assistant_request_files`, starts nothing and stays pending, so it can still be
 declined. Each decision consumes the original request and records
 the token, request ID, outcome and number of attachments in the audit log. It cannot alter the prompt.
@@ -12010,6 +12018,7 @@ Open `/oauth/authorize` with the client ID, exact redirect URI, response type
 `POST /api/me/assistant-consent` to see the name and destination. Only a browser
 session can then send the same query with `allow`, `assistant` and
 `read_conversations` to `POST /api/workspaces/{workspace}/assistant-consent`.
+An `assistant` with `cli` `ask` is `400 bad_request` there: only Settings turns it on.
 The callback host comes from the registration. A refusal returns a redirect
 with `access_denied` and issues nothing. Approval creates an audited restricted
 token and returns a redirect containing a one-time code. Both include the issuer

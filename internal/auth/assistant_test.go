@@ -35,3 +35,16 @@ func TestEverySwitchOfAnAssistantGrantIsAudited(t *testing.T) {
 		}
 	}
 }
+
+func TestTheCodingCLISwitchOfAnAssistantGrantIsAudited(t *testing.T) {
+	for cli, want := range map[string]string{"": "off", "ask": "ask", "unknown": "off"} {
+		g := &AssistantGrant{Open: "ask", CLI: cli}
+		if got := g.details(false)["cli"]; got != want {
+			t.Errorf("cli %q is audited as %v, want %s", cli, got, want)
+		}
+	}
+	var none *AssistantGrant
+	if none.AsksForCLI() {
+		t.Error("a token with no grant asks for a coding CLI")
+	}
+}

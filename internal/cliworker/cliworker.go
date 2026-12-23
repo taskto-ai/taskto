@@ -42,6 +42,8 @@ func (c CLI) takesLoginCode() bool { return c == Claude || c == Antigravity }
 
 func (c CLI) NeedsContainer() bool { return c == Antigravity }
 
+func (c CLI) AsksFirst() bool { return c == Claude || c == Codex || c == Grok }
+
 func (c CLI) Runs() bool { return c.Valid() || c == openCode }
 
 func (c CLI) namesItsSession() bool { return c == Codex || c == openCode || c == Antigravity }
@@ -230,6 +232,7 @@ type TurnSpec struct {
 	Permissions  Permissions `json:"permissions,omitempty"`
 	Effort       Effort      `json:"effort,omitempty"`
 	FreshPrompt  string      `json:"fresh_prompt,omitempty"`
+	KeepToolsURL string      `json:"keep_tools_url,omitempty"`
 }
 
 type Proxy struct {

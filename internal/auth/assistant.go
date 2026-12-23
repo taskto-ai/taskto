@@ -26,6 +26,7 @@ type AssistantGrant struct {
 	Questions bool   `json:"questions,omitempty"`
 	TurnFiles bool   `json:"turn_files,omitempty"`
 	Attach    bool   `json:"attach,omitempty"`
+	CLI       string `json:"cli,omitempty"`
 }
 
 func (g *AssistantGrant) Scan(value any) error {
@@ -74,6 +75,13 @@ func (g *AssistantGrant) valid(w http.ResponseWriter) bool {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "attach needs turn_files")
 		return false
 	}
+	if g.CLI == "off" {
+		g.CLI = ""
+	}
+	if g.CLI != "" && g.CLI != "ask" {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "cli must be off or ask")
+		return false
+	}
 	return true
 }
 
@@ -102,9 +110,15 @@ func (g *AssistantGrant) details(read bool) audit.Details {
 	if g != nil {
 		d["open"], d["change"], d["files"], d["routines"], d["shared"] = g.Open, g.Change, g.Files, g.Routines, g.Shared
 		d["skills"], d["questions"], d["turn_files"], d["attach"] = g.Skills, g.Questions, g.TurnFiles, g.Attach
+		d["cli"] = "off"
+		if g.AsksForCLI() {
+			d["cli"] = "ask"
+		}
 	}
 	return d
 }
+
+func (g *AssistantGrant) AsksForCLI() bool { return g != nil && g.CLI == "ask" }
 
 type AssistantClient struct {
 	Accounts *Service

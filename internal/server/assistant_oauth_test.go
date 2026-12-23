@@ -61,12 +61,21 @@ func TestAssistantOAuthConsentAndExchange(t *testing.T) {
 		query.Set(field, saved)
 	}
 	body["query"] = query.Encode()
-	grant := body["assistant"]
+	grant := body["assistant"].(map[string]any)
 	body["assistant"] = map[string]any{"open": "ask", "turn_files": true}
 	if code, _ := s.browser(s.alice.cookie, "POST", path, body); code != 400 {
 		t.Fatalf("turn_files without files = %d", code)
 	}
 	body["assistant"] = grant
+	for _, cli := range []string{"ask", "automatic"} {
+		grant["cli"] = cli
+		for _, at := range []string{path, "/api/me/assistant-consent"} {
+			if code, out := s.browser(s.alice.cookie, "POST", at, body); at == path && code != 400 || out["redirect"] != nil {
+				t.Fatalf("%s offered coding CLIs %s: %d %v", at, cli, code, out)
+			}
+		}
+	}
+	grant["cli"] = "off"
 	decision := func(allow bool) url.Values {
 		body["allow"] = allow
 		code, out := s.browser(s.alice.cookie, "POST", path, body)
@@ -105,6 +114,9 @@ func TestAssistantOAuthConsentAndExchange(t *testing.T) {
 	checkAssistantTools(t, s.assistantSession(raw), map[string]bool{"open_conversation": true, "read_conversation": true, "write_doc": false, "read_doc": false, "list_routines": false, "list_skills": true, "read_skill": true})
 	if code, _ := s.api(raw, "POST", path, body); code != 403 {
 		t.Fatal(code)
+	}
+	if s.scalar("SELECT count(*) FROM access_tokens WHERE json_type(assistant,'$.cli') IS NOT NULL") != 0 {
+		t.Fatal("consent stored a coding CLI switch")
 	}
 	if s.scalar("SELECT count(*) FROM access_tokens WHERE json_extract(assistant,'$.host')='assistant.example'") != 1 {
 		t.Fatal("destination not bound")

@@ -37,8 +37,12 @@ type assistantRuntime struct {
 	holdOnly      atomic.Int64
 	outcome       string
 	keepEntries   bool
+	cliRefusal    error
 }
 
+func (rt *assistantRuntime) AdmitAssistantCLI(context.Context, conversations.Principal, string, bool) error {
+	return rt.cliRefusal
+}
 func (rt *assistantRuntime) CreateConversationOn(context.Context, agentrt.ModelRef) (int64, error) {
 	rt.made++
 	return 900 + rt.made, nil
@@ -112,6 +116,7 @@ func assistantStackWith(t *testing.T, turns *instancelimits.Counter, change func
 		svc.SetCapabilities(func(int64, int64) string { return "must-not-pass" })
 		svc.SetAssistantTurns(o.Tools.AssistantTurn)
 		svc.SetPolicy(policytest.Recording(db))
+		svc.SetAssistantCLIs(rt, func(p conversations.Principal) string { return "cli-of-" + p.Assistant.CLI })
 		svc.SetBudgets(budgets.LimitTurns(budgets.New(db, usageprices.New(db)), turns))
 		change(svc)
 		o.Conversations = svc

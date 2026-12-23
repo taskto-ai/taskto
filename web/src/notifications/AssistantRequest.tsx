@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, errorText, ws } from '../api'
+import { api, CLI_PRODUCTS, cliOfProvider, errorText, ws } from '../api'
 import { scheduleWhen } from '../apps/scheduleLines'
 import { useFormat, useT } from '../i18n'
 import { Button } from '../ui/Button'
@@ -12,6 +12,8 @@ export function AssistantRequest({ item, done }: { item: NotificationItem; done:
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const p = item.params ?? {}
+  const name = p.action ? null : cliOfProvider(p.provider)
+  const cli = name ? CLI_PRODUCTS[name] : undefined
   const decision =
     p.action === 'run_routine'
       ? 'notifications.runRoutine'
@@ -21,7 +23,9 @@ export function AssistantRequest({ item, done }: { item: NotificationItem; done:
           ? 'notifications.deleteRoutine'
           : p.batch
             ? 'notifications.startBatch'
-            : 'notifications.start'
+            : cli
+              ? 'notifications.startCli'
+              : 'notifications.start'
   const decide = async (accept: boolean) => {
     if (busy) return
     setBusy(true)
@@ -40,7 +44,7 @@ export function AssistantRequest({ item, done }: { item: NotificationItem; done:
   return (
     <div className="ui-assistant-request">
       <p>{t('notifications.requestFrom', { client: p.client, host: p.host || t('settings.tokens.local') })}</p>
-      <p>{[p.title, p.provider, p.model, p.effort].filter(Boolean).join(', ')}</p>
+      <p>{[p.title, cli ?? p.provider, p.model, p.effort].filter(Boolean).join(', ')}</p>
       {p.calendar && <p>{scheduleWhen(JSON.parse(p.calendar), f)}</p>}
       <blockquote dir="auto">{p.prompt}</blockquote>
       {p.files && (
@@ -63,12 +67,15 @@ export function AssistantRequest({ item, done }: { item: NotificationItem; done:
               ? 'notifications.routineHint'
               : p.batch
                 ? 'notifications.batchHint'
-                : 'notifications.requestHint',
+                : cli
+                  ? 'notifications.cliHint'
+                  : 'notifications.requestHint',
+          { cli: cli ?? '' },
         )}
       </p>
       {error && <Notice tone="danger">{error}</Notice>}
       <Button variant="primary" disabled={busy} onClick={() => void decide(true)}>
-        {t(decision)}
+        {t(decision, { cli: cli ?? '' })}
       </Button>
       <Button disabled={busy} onClick={() => void decide(false)}>
         {t('notifications.decline')}

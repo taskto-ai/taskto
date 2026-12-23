@@ -2,6 +2,7 @@ package conversations
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -38,17 +39,26 @@ func (s *Service) AssistantOpen(ctx context.Context, a auth.AssistantClient, p A
 	}
 	title, ok := cleanTitle(p.Title)
 	if !ok || strings.TrimSpace(p.Prompt) == "" || len(p.Prompt) > 16<<10 || (p.Model == "") != (p.Provider == "") || len(p.Model) > maxRefLen || len(p.Provider) > maxRefLen ||
-		isCLIProvider(p.Provider) || p.Effort != "" && !validEffort(p.Effort) {
+		p.Effort != "" && !validEffort(p.Effort) {
 		return AssistantResult{}, ErrAssistantRequest
 	}
 	if err := s.assistantModel(ctx, a.User, a.Token.WorkspaceID, p.Provider, p.Model); err != nil {
 		return AssistantResult{}, err
 	}
+	cli := isCLIProvider(p.Provider)
+	if cli {
+		if len(p.Attachments) > 0 {
+			return AssistantResult{}, ErrAssistantCLIFiles
+		}
+		if err := s.admitAssistantCLI(ctx, a, p); err != nil {
+			return AssistantResult{}, err
+		}
+	}
 	p.Title = title
 	if p.Effort == "default" {
 		p.Effort = ""
 	}
-	if g.Open == "ask" {
+	if cli || g.Open == "ask" {
 		if _, err := s.assistantFiles(ctx, a, p.Attachments); err != nil {
 			return AssistantResult{}, err
 		}
@@ -94,19 +104,23 @@ func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p
 	}
 	t := a.Token
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO conversations(workspace_id,owner_id,agent_id,title,usage_mark,tools_held,effort)
- VALUES(?,?,?,?,0,1,nullif(?,'')) RETURNING id`, t.WorkspaceID, a.User, agent, p.Title, p.Effort).Scan(&id)
+	err = tx.QueryRowContext(ctx, `INSERT INTO conversations(id,workspace_id,owner_id,agent_id,title,usage_mark,tools_held,effort)
+ VALUES((SELECT id FROM next_conversation),?,?,?,?,0,1,nullif(?,'')) RETURNING id`, t.WorkspaceID, a.User, agent, p.Title, p.Effort).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
-	switch {
+	switch cli := assistantCLI(p.Provider); {
+	case isCLIProvider(p.Provider):
+		if cli == "" || request == 0 || !asksForCLIs(t.Assistant) {
+			return 0, auth.ErrTokenInvalid
+		}
+		err = bindAssistantRequest(ctx, tx, t, request, id, cli)
 	case item > 0:
 		err = s.bindBatchItem(ctx, tx, t, item, id)
 	case request == 0 && t.Assistant.Open == "automatic":
 		_, err = tx.ExecContext(ctx, `INSERT INTO assistant_starts(token_id,revision,conversation_id,state) VALUES(?,?,?,'starting')`, t.ID, t.ScopeRevision, id)
 	case request > 0 && t.Assistant.Open == "ask":
-		err = tx.QueryRowContext(ctx, `UPDATE assistant_starts SET conversation_id=?,state='starting' WHERE id=? AND token_id=? AND revision=?
- AND state='pending' AND conversation_id IS NULL AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') RETURNING id`, id, request, t.ID, t.ScopeRevision).Scan(&request)
+		err = bindAssistantRequest(ctx, tx, t, request, id, "")
 	default:
 		return 0, auth.ErrTokenInvalid
 	}
@@ -114,6 +128,11 @@ func (s *Service) insertAssistant(ctx context.Context, a auth.AssistantClient, p
 		return 0, err
 	}
 	return id, tx.Commit()
+}
+
+func bindAssistantRequest(ctx context.Context, tx *sql.Tx, t auth.Token, request, conversation int64, cli string) error {
+	return tx.QueryRowContext(ctx, `UPDATE assistant_starts SET conversation_id=?,state='starting',accepted_cli=nullif(?,'') WHERE id=? AND token_id=? AND revision=?
+ AND state='pending' AND conversation_id IS NULL AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') RETURNING id`, conversation, cli, request, t.ID, t.ScopeRevision).Scan(&request)
 }
 
 func (s *Service) assistantPrincipal(ctx context.Context, a auth.AssistantClient, id int64, first bool) (Principal, int64, error) {
@@ -143,7 +162,7 @@ func (s *Service) releaseUnsent(ctx context.Context, a auth.AssistantClient, id 
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	res, err := tx.ExecContext(save, `UPDATE assistant_starts SET state='pending',conversation_id=NULL,question=NULL,asked_at=NULL WHERE conversation_id=? AND token_id=?
+	res, err := tx.ExecContext(save, `UPDATE assistant_starts SET state='pending',conversation_id=NULL,question=NULL,asked_at=NULL,accepted_cli=NULL,cli_turn=NULL,concluded=0 WHERE conversation_id=? AND token_id=?
  AND state='starting' AND request IS NOT NULL AND submission IS NULL`, id, a.Token.ID)
 	if err != nil {
 		return
@@ -166,15 +185,16 @@ func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, s
 	var request int64
 	var ask bool
 	var files int
-	err = tx.QueryRowContext(ctx, `SELECT id,request IS NOT NULL,`+requestFiles+` FROM assistant_starts WHERE conversation_id=? AND token_id=?`, id, a.Token.ID).Scan(&request, &ask, &files)
+	var cli string
+	err = tx.QueryRowContext(ctx, `SELECT id,request IS NOT NULL,`+requestFiles+`,coalesce(accepted_cli,'') FROM assistant_starts WHERE conversation_id=? AND token_id=?`, id, a.Token.ID).Scan(&request, &ask, &files, &cli)
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE assistant_starts SET state='started',submission=?,request=NULL,unanswered=0 WHERE conversation_id=? AND token_id=?`, sub, id, a.Token.ID); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE assistant_starts SET state='started',submission=nullif(?,0),request=NULL,unanswered=0 WHERE conversation_id=? AND token_id=?`, sub, id, a.Token.ID); err != nil {
 		return err
 	}
 	if ask {
-		err = audit.Record(ctx, tx, audit.Event{Workspace: a.Token.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: a.Token.ID, Details: decisionDetails(true, request, files)})
+		err = audit.Record(ctx, tx, audit.Event{Workspace: a.Token.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: a.Token.ID, Details: decisionDetails(true, request, files, cli)})
 		if err != nil {
 			return err
 		}
@@ -214,7 +234,7 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 		return AssistantResult{}, err
 	}
 	model, err := rt.Model(ctx, p.AgentConversation)
-	if err != nil || isCLIProvider(model.Provider) {
+	if err != nil {
 		return AssistantResult{}, ErrModelUnknown
 	}
 	if err := s.usableModel(ctx, p.User, p.Workspace, model.Provider, model.ModelID); err != nil {
@@ -227,7 +247,23 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	if in.Effort, err = s.effortNow(ctx, id); err != nil {
 		return AssistantResult{}, err
 	}
-	if s.assistantTurns != nil {
+	cli := isCLIProvider(model.Provider)
+	if cli {
+		if len(turn.files) > 0 {
+			return AssistantResult{}, ErrAssistantCLIFiles
+		}
+		free, err := s.lockAssistantCLIs(ctx, a.Token.ID)
+		if err != nil {
+			return AssistantResult{}, err
+		}
+		defer free()
+		if err := s.assistantCLIsIdle(ctx, rt, a.Token.ID, id); err != nil {
+			return AssistantResult{}, err
+		}
+		if err := s.assistantCLIInput(ctx, a, id, model.ModelRef, &in); err != nil {
+			return AssistantResult{}, err
+		}
+	} else if s.assistantTurns != nil {
 		tools, err := s.assistantTurns(ctx, AssistantTurn{Principal: p, Client: a})
 		if err != nil {
 			return AssistantResult{}, err
@@ -268,6 +304,10 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 			}
 		} else {
 			held.Unknown(ctx)
+			if cli && turn.first {
+				sent = true
+				err = errors.Join(err, s.markStarted(context.WithoutCancel(ctx), a, id, 0))
+			}
 		}
 		return AssistantResult{}, runtimeError(ctx, err)
 	}
@@ -323,16 +363,7 @@ func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, n
 		if seconds == 0 {
 			seconds = 10
 		}
-		wait, cancel := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
-		defer cancel()
-		var settled agentrt.Settled
-		settled, err = rt.Wait(wait, sub)
-		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-			out.State = "running"
-			err = nil
-		} else {
-			out.State = settled.Status
-		}
+		out.State, err = submissionState(ctx, rt, p.AgentConversation, sub, time.Duration(seconds)*time.Second)
 		if err == nil {
 			out.State, err = s.questionState(ctx, a, id, out.State)
 		}
@@ -346,4 +377,21 @@ func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, n
 		return AssistantResult{}, ErrAssistantRequest
 	}
 	return out, err
+}
+
+func submissionState(ctx context.Context, rt Runtime, agent, submission int64, wait time.Duration) (string, error) {
+	if submission == 0 {
+		busy, err := rt.Busy(ctx, agent)
+		if busy {
+			return "running", err
+		}
+		return "unknown", err
+	}
+	limited, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	settled, err := rt.Wait(limited, submission)
+	if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+		return "running", nil
+	}
+	return settled.Status, err
 }

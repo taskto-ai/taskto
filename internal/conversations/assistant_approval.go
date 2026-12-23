@@ -98,7 +98,9 @@ func (s *Service) declineAssistant(ctx context.Context, a auth.AssistantClient, 
 	}
 	t := a.Token
 	var files int
-	if err := tx.QueryRowContext(ctx, `SELECT `+requestFiles+` FROM assistant_starts WHERE id=? AND token_id=?`, id, t.ID).Scan(&files); err != nil {
+	var provider string
+	err = tx.QueryRowContext(ctx, `SELECT `+requestFiles+`,coalesce(json_extract(request,'$.provider'),'') FROM assistant_starts WHERE id=? AND token_id=?`, id, t.ID).Scan(&files, &provider)
+	if err != nil {
 		return err
 	}
 	res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET state='declined',request=NULL WHERE id=? AND token_id=? AND revision=? AND state='pending'
@@ -115,7 +117,7 @@ func (s *Service) declineAssistant(ctx context.Context, a auth.AssistantClient, 
 	if _, err = tx.ExecContext(ctx, `DELETE FROM assistant_batches WHERE start_id=? AND token_id=?`, id, t.ID); err != nil {
 		return err
 	}
-	if err = audit.Record(ctx, tx, audit.Event{Workspace: t.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: t.ID, Details: decisionDetails(false, id, files)}); err != nil {
+	if err = audit.Record(ctx, tx, audit.Event{Workspace: t.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: t.ID, Details: decisionDetails(false, id, files, assistantCLI(provider))}); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -141,7 +143,7 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 		t.WorkspaceID = ws
 		err := s.db.QueryRowContext(ctx, `SELECT t.id,t.scope_revision,t.read_conversations,t.assistant FROM assistant_starts r
  JOIN access_tokens t ON t.id=r.token_id AND t.scope_revision=r.revision WHERE r.id=? AND r.state='pending' AND t.user_id=? AND t.workspace_id=?
- AND json_extract(t.assistant,'$.open')='ask' AND json_extract(r.request,'$.action') IS NULL`, id, user, ws).Scan(&t.ID, &t.ScopeRevision, &t.ReadConversations, &t.Assistant)
+ AND `+notifications.AssistantConversationSQL(`t.assistant`, `r.request`), id, user, ws).Scan(&t.ID, &t.ScopeRevision, &t.ReadConversations, &t.Assistant)
 		if err == nil && !*req.Accept {
 			err = s.declineAssistant(ctx, a, id)
 		}
@@ -175,6 +177,9 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 			return
 		}
 		if err != nil {
+			if isCLIProvider(p.Provider) && writeAssistantCLIRefusal(w, err) {
+				return
+			}
 			apierr.Write(w, 503, apierr.CodeAgentNotReady, "could not start conversation")
 			return
 		}

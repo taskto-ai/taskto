@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"strconv"
 
 	"taskto.ai/taskto/internal/agentpolicy"
+	"taskto.ai/taskto/internal/apierr"
 	"taskto.ai/taskto/internal/auth"
 	"taskto.ai/taskto/internal/budgets"
 	"taskto.ai/taskto/internal/conversations"
@@ -38,7 +40,7 @@ func (a *Assistant) Allows(name string) bool {
 	case "open_conversation", "open_conversations":
 		return g.Open == "automatic" || g.Open == "ask"
 	case "conversation_request":
-		return g.Open == "ask" || g.Routines
+		return g.Open == "ask" || g.Routines || g.Open == "automatic" && g.AsksForCLI()
 	case "activate_routine", "run_routine":
 		return g.Routines && g.Open != "blocked"
 	case "delete_routine":
@@ -181,6 +183,13 @@ func (s *Service) assistantAction(name string) tool {
 		}
 		if instanceFull(err) != nil {
 			return nil, err
+		}
+		var busy *apierr.Error
+		if errors.As(err, &busy) && busy.Code == apierr.CodeAssistantCLIBusy {
+			return nil, &Refusal{Status: busy.Status, Code: busy.Code, Message: busy.Msg}
+		}
+		if errors.Is(err, conversations.ErrAssistantCLIFiles) {
+			return nil, errInvalid(err.Error())
 		}
 		if err != nil {
 			return nil, errInvalid("conversation request unavailable or refused")
