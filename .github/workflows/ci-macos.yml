@@ -56,7 +56,7 @@ jobs:
         env:
           TASKTO_USER_SERVICE_IT: "1"
           TASKTO_MACOS_BROWSER_IT: "1"
-        run: go test -timeout 10m -json ./internal/nodes/... ./internal/nodejobs/... ./internal/cliworker/... ./internal/browser/... ./cmd/taskto > go-test.json
+        run: go test -timeout 10m -json ./internal/nodes/... ./internal/nodejobs/... ./internal/cliworker/... ./internal/browser/... ./internal/ptyio ./internal/shellterm ./cmd/taskto > go-test.json
       - name: Test results
         if: ${{ !cancelled() }}
         run: |
