@@ -176,7 +176,7 @@ func startSession(t *testing.T, s *windowsSession) (*gateHarness, func() error) 
 	done := make(chan error, 1)
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() { done <- s.serve(ctx, node, "unknown") }()
-	if _, err := gate.Write(encodePinFrame(testAccount)); err != nil {
+	if _, err := gate.Write(encodePinFrame(testAccount, testMark)); err != nil {
 		t.Fatal(err)
 	}
 	end := func() error {

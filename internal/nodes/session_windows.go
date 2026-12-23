@@ -112,7 +112,7 @@ func (s *windowsSession) serve(ctx context.Context, peer net.Conn, previous stri
 	defer cancel()
 	closeOnCancel := context.AfterFunc(ctx, func() { _ = peer.Close() })
 	defer closeOnCancel()
-	account, err := readPinFrame(peer, pinCompleteWithin)
+	account, _, err := readPinFrame(peer, pinCompleteWithin)
 	if err != nil {
 		return err
 	}

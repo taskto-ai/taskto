@@ -12,7 +12,7 @@ import (
 
 var (
 	errLinkTunnelNumbers  = errors.New("the link has no tunnel numbers left")
-	errGateAccountChanged = errors.New("the pairing record names another account or server than the one pinned")
+	errGateAccountChanged = errors.New("the pairing record is of another account, server or pairing than the one pinned")
 )
 
 type gateTunnelState struct {
@@ -94,7 +94,7 @@ func (g *gateLink) sendPin(pin gatePin) error {
 	g.mu.Lock()
 	g.pin = pin
 	g.mu.Unlock()
-	return g.writer.writePin(encodePinFrame(pin.account))
+	return g.writer.writePin(encodePinFrame(pin.account, pin.mark))
 }
 
 func (g *gateLink) pinned() gatePin {

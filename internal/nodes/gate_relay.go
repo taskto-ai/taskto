@@ -22,10 +22,11 @@ var errRelayRefused = errors.New("the relay call was refused")
 type gatePin struct {
 	account cliowner.Account
 	origin  string
+	mark    pairingMark
 }
 
 func pinOf(record gateRecord) gatePin {
-	return gatePin{account: record.account, origin: strings.TrimSuffix(record.server, "/")}
+	return gatePin{account: record.account, origin: strings.TrimSuffix(record.server, "/"), mark: pairingMarkOf(record.credential)}
 }
 
 type gateRelay struct {

@@ -244,7 +244,7 @@ func TestWindowsNodeBrowserIsRefusedWhenThePrivilegeCheckFails(t *testing.T) {
 	defer gate.Close()
 	done := make(chan error, 1)
 	go func() { done <- s.serve(t.Context(), node, "unknown") }()
-	if _, err := gate.Write(encodePinFrame(testAccount)); err != nil {
+	if _, err := gate.Write(encodePinFrame(testAccount, testMark)); err != nil {
 		t.Fatal(err)
 	}
 	select {

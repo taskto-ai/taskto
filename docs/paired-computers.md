@@ -577,11 +577,12 @@ routing bug on the server can never point a node at another person's account.
 **Where the identity comes from.** From the pairing reply only (`user_id` and `identity`,
 [api.md](api.md#post-nodepair)): the gate keeps them as the third and fourth line of its record, the
 credential and the server's address being the first two, and after it has dialed the tunnel and before
-any tunnel byte it writes one fixed 51-byte frame on the link to the node (`taskto-pin`, a version
-byte, the user number as eight bytes, the identity as 32). The node reads it after its
+any tunnel byte it writes one fixed 83-byte frame on the link to the node (`taskto-pin`, a version
+byte, the user number as eight bytes, the identity as 32, and 32 bytes that mark the pairing: a
+SHA-256 of the credential, by which the node knows a new pairing, [terminal.md](terminal.md#the-computers-side-as-built)). The node reads it after its
 acknowledgement, through the same credential-checked reader as the rest of the link, and then
 serves HTTP/2 on the same stream: it checks the first byte with no timer (an idle node waits for the
-gate's tunnel) and the other 50 within 20 seconds, and a frame with another marker or version, a user
+gate's tunnel) and the other 82 within 20 seconds, and a frame with another marker or version, a user
 of zero or a malformed identity ends the node. The node answers `404` to every request that does not
 carry exactly one `X-Taskto-Identity` value equal to the pin (compared in constant time), before
 anything is routed or read. The server sets the header on every request it makes through
@@ -2635,8 +2636,8 @@ node, cut into frames, without parsing them. It drops a tunnel that carries no f
 seconds; a tunnel that ends for any cause, the node's own close included, is closed at both ends
 and the gate dials again, on the same link, after the wait below. The gate ends, and the
 supervisor starts the gate and the node again, only when the link fails or breaks a rule, its
-context ends, or its record's account is no longer the one it pinned (the pin is sent once per
-link, and a record read for a later dial that names another user or identity ends the gate
+context ends, or its record's account, server or credential is no longer the one it pinned (the pin is sent once per
+link, and a record read for a later dial that names another user, identity, server or credential ends the gate
 before any call to the server). The wait is a refusal's: it doubles from one second to a minute
 with jitter, and is measured from the end of the copy, not of the cleanup; it goes back to one
 second only after a tunnel that lived a minute, so a server that accepts and drops at once never

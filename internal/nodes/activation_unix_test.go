@@ -132,13 +132,13 @@ func newActivationWith(t *testing.T, scenario clitest.Scenario, o activationOpti
 		a.gate = startGate(t, always(e.gateRecord()), tunnelIdleLimit, productionTunnelEndpoint())
 		a.gate.tunnel.relay = productionGateRelay(always(e.gateRecord()))
 		go func() {
-			pinned, err := readPinFrame(a.gate.node, pinCompleteWithin)
+			pinned, mark, err := readPinFrame(a.gate.node, pinCompleteWithin)
 			if err != nil {
 				_ = a.gate.node.Close()
 				a.ended <- err
 				return
 			}
-			a.ended <- NodeOptions{Account: pinned, CLI: factory}.serve(t.Context(), a.gate.node)
+			a.ended <- NodeOptions{Account: pinned, pairing: mark, CLI: factory}.serve(t.Context(), a.gate.node)
 		}()
 		a.gate.start()
 	}

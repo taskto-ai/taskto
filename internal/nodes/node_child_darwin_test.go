@@ -136,7 +136,7 @@ func gateHalf(t *testing.T, conn *net.UnixConn, pin bool) {
 		t.Fatalf("acknowledgement %v %v", n, err)
 	}
 	if pin {
-		if _, err := conn.Write(encodePinFrame(cliowner.Account{User: 7, Identity: pinnedIdentity})); err != nil {
+		if _, err := conn.Write(encodePinFrame(cliowner.Account{User: 7, Identity: pinnedIdentity}, testMark)); err != nil {
 			t.Fatal(err)
 		}
 	}

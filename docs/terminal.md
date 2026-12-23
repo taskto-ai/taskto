@@ -280,8 +280,18 @@ connects them to the node, in both installs on Linux and macOS.
 **The switch.** `taskto node terminal on`, `off` or `status`, typed on the computer. The node reads
 `node.json` again on every request and every 2 seconds while a shell runs. With the switch off, or
 a file it can't read, it ends every open shell and then answers `403 terminals_off` on every route
-except the list, which says `"on": false`. No route sets the switch. Like the other settings in
-`node.json`, it stays when the computer is unpaired, so check it before pairing with another server.
+except the list, which says `"on": false`. No route sets the switch.
+
+**One pairing.** The person allows a shell to one server, so a new pairing always starts with
+terminals off, even with the same server and account. `taskto node unpair` and
+`taskto node uninstall` in user mode switch them off, and so does `taskto node pair`. A computer
+removed in Settings has to be unpaired before it can pair again. The protected install's root
+commands don't write the person's files, so there the node does it: the gate sends it a mark of the
+pairing (a SHA-256 of the credential, never the credential) with the paired account. When the mark is
+not the one in the state directory's `pairing` file, the node switches terminals off, then saves the
+mark, and only then serves the routes. If it can't, it runs without terminals. In the protected
+install, turn terminals on after the paired computer has connected once: before that, the first
+connection switches them off again.
 
 **Answers.** Every refusal has a closed `code`:
 

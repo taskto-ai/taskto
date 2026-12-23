@@ -577,7 +577,10 @@ func TestTheSwitchLeavesTheOtherSettingsAloneAndOffLeavesNoTrace(t *testing.T) {
 
 func TestAComputerWithNoFactoryOrAccountServesNoTerminals(t *testing.T) {
 	built := 0
-	factory := func(cliowner.Account) (*nodeterminals.Terminals, error) { built++; return nil, errors.New("no") }
+	factory := func(cliowner.Account, pairingMark) (*nodeterminals.Terminals, error) {
+		built++
+		return nil, errors.New("no")
+	}
 	if (NodeOptions{Account: testAccount}).startTerminals() != nil || (NodeOptions{Terminals: factory}).startTerminals() != nil || built != 0 {
 		t.Fatalf("terminals were built %d times", built)
 	}

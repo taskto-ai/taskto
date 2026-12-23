@@ -15,11 +15,11 @@ func serveHandshaken(ctx context.Context, opts NodeOptions, link net.Conn) error
 			return fmt.Errorf("stop what an earlier run left: %w", err)
 		}
 	}
-	account, err := readPinFrame(link, pinCompleteWithin)
+	account, mark, err := readPinFrame(link, pinCompleteWithin)
 	if err != nil {
 		_ = link.Close()
 		return fmt.Errorf("read the paired account: %w", err)
 	}
-	opts.Account = account
+	opts.Account, opts.pairing = account, mark
 	return opts.serve(ctx, link)
 }

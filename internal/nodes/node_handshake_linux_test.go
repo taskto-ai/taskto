@@ -53,7 +53,7 @@ func runHandshakeFixture() {
 		case !accepted && n > 0:
 			os.Exit(8)
 		}
-		pin := encodePinFrame(testAccount)
+		pin := encodePinFrame(testAccount, testMark)
 		switch behaviour {
 		case "gate":
 			if _, err := unix.Write(3, pin); err != nil {

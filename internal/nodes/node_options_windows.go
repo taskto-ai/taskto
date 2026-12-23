@@ -67,7 +67,7 @@ func (l *pinnedLink) Read(p []byte) (int, error) {
 	return l.Conn.Read(p)
 }
 
-func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.Account) error {
+func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.Account, mark pairingMark) error {
 	if o.state == nil {
 		_ = link.Close()
 		return errors.New("the node has no state directory")
@@ -82,7 +82,7 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn, account cliowner.
 	s.browser = true
 	s.allowed = o.allowed
 	s.idle = o.Idle
-	return s.serve(ctx, &pinnedLink{Conn: link, head: bytes.NewReader(encodePinFrame(account))}, "unknown")
+	return s.serve(ctx, &pinnedLink{Conn: link, head: bytes.NewReader(encodePinFrame(account, mark))}, "unknown")
 }
 
 func sweepTurnTemps(state *NodeState) error {

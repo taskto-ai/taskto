@@ -16,7 +16,7 @@ import (
 	"taskto.ai/taskto/internal/shellterm"
 )
 
-type NodeTerminalsFactory func(cliowner.Account) (*nodeterminals.Terminals, error)
+type NodeTerminalsFactory func(cliowner.Account, pairingMark) (*nodeterminals.Terminals, error)
 
 type NodeTerminalsConfig struct {
 	State  *NodeState
@@ -65,7 +65,7 @@ func (c NodeTerminalsConfig) Sweep() {
 }
 
 func NewNodeTerminalsFactory(c NodeTerminalsConfig) NodeTerminalsFactory {
-	return func(account cliowner.Account) (*nodeterminals.Terminals, error) { return c.build(account) }
+	return c.build
 }
 
 func (c NodeTerminalsConfig) engineConfig(person shellterm.Account) (shellterm.Config, error) {
@@ -91,7 +91,10 @@ func (c NodeTerminalsConfig) engineConfig(person shellterm.Account) (shellterm.C
 	}, nil
 }
 
-func (c NodeTerminalsConfig) build(account cliowner.Account) (*nodeterminals.Terminals, error) {
+func (c NodeTerminalsConfig) build(account cliowner.Account, mark pairingMark) (*nodeterminals.Terminals, error) {
+	if err := adoptPairing(c.State.Root, mark); err != nil {
+		return nil, fmt.Errorf("check the switch against the pairing: %w", err)
+	}
 	person, err := shellterm.LookupAccount(context.Background())
 	if err != nil {
 		return nil, err
@@ -136,7 +139,7 @@ func (o NodeOptions) startTerminals() *nodeterminals.Terminals {
 	if o.Terminals == nil || !o.Account.Valid() {
 		return nil
 	}
-	terminals, err := o.Terminals(o.Account)
+	terminals, err := o.Terminals(o.Account, o.pairing)
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "taskto node: terminals are not available:", err)
 		return nil

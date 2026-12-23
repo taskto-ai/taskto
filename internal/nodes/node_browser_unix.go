@@ -60,6 +60,7 @@ type NodeOptions struct {
 	stopLimit    time.Duration
 	linkLimits   linkLimits
 	terminals    http.Handler
+	pairing      pairingMark
 }
 
 func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {

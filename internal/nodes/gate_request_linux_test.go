@@ -27,7 +27,7 @@ func TestTheProductionGateTunnelRunsOnlyTheTwoRelayOperationsAndNothingLeavesItF
 	t.Cleanup(func() { _ = near.Close(); _ = far.Close(); _ = node.Close(); _ = requestWrite.Close() })
 	go func() { _ = serveGate(peer, requests, discardCloser{}, nil, tunnel) }()
 	_ = node.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if account, err := readPinFrame(node, pinCompleteWithin); err != nil || account != testAccount {
+	if account, _, err := readPinFrame(node, pinCompleteWithin); err != nil || account != testAccount {
 		t.Fatalf("the pin: %+v %v", account, err)
 	}
 	_ = node.SetReadDeadline(time.Time{})
