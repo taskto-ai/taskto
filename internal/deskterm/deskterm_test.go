@@ -26,6 +26,7 @@ type fakeShell struct {
 	reads  atomic.Int32
 	closes []Reason
 	hold   chan struct{}
+	slow   time.Duration
 }
 
 func newShell(out string) *fakeShell {
@@ -45,7 +46,11 @@ func (s *fakeShell) finish(last string, reason Reason) {
 	defer s.mu.Unlock()
 	s.out = append(s.out, last...)
 	s.reason = reason
-	close(s.done)
+	if s.slow == 0 {
+		close(s.done)
+	} else {
+		time.AfterFunc(s.slow, func() { close(s.done) })
+	}
 	close(s.grown)
 	s.grown = make(chan struct{})
 }
@@ -614,5 +619,57 @@ func TestUnknownNamesWhatNoOpeningCanExplain(t *testing.T) {
 	}
 	if _, err := r.hub.Open(req); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAnIDThatIsAlreadyInUseIsNotHandedOutTwice(t *testing.T) {
+	r := newRig(t, nil)
+	r.open(person, "a", newShell("mine"))
+	again := newShell("theirs")
+	if _, err := r.hub.Open(r.request(person, "a", again)); !errors.Is(err, ErrUnconfirmed) {
+		t.Fatal(err)
+	}
+	if got := again.closed(); !slices.Equal(got, []Reason{Failed}) {
+		t.Fatalf("the second shell was left alone: %v", got)
+	}
+	if e := r.want(r.attach("a", 0), "ready", "output"); string(e.Data) != "mine" {
+		t.Fatal(e)
+	}
+}
+
+func TestAShellThatTakesLongToEndStillSaysWhy(t *testing.T) {
+	r := newRig(t, nil)
+	shell := newShell("$ ")
+	shell.slow = 100 * time.Millisecond
+	r.open(person, "a", shell)
+	ws := r.attach("a", 0)
+	r.want(ws, "ready", "output")
+	shell.finish("", Idle)
+	if e := r.want(ws, "ended"); e.Reason != Idle {
+		t.Fatal(e)
+	}
+}
+
+func TestTheMinutesCountTheTimeTheMachineSlept(t *testing.T) {
+	base := time.Now()
+	var asleep atomic.Bool
+	r := newRig(t, func(o *Options) {
+		o.Now = func() time.Time {
+			if asleep.Load() {
+				return base.Round(0).Add(8 * time.Hour)
+			}
+			return base
+		}
+	})
+	r.open(person, "a", newShell(""))
+	for t := range r.hub.open {
+		if t.opened != t.opened.Round(0) {
+			r.t.Fatal("the opening keeps the clock that stops while the machine sleeps")
+		}
+	}
+	asleep.Store(true)
+	r.hub.End(t.Context(), 1, 7, "a", Closed)
+	if got := r.endings(); !slices.Equal(got, []ended{{Closed, 480}}) {
+		t.Fatal(got)
 	}
 }

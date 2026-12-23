@@ -42,7 +42,7 @@ const (
 
 	defaultEvery     = time.Second
 	defaultStartWait = 10 * time.Second
-	defaultCloseWait = 10 * time.Second
+	defaultCloseWait = 5 * time.Second
 	defaultDrainWait = 5 * time.Second
 	recordWait       = 5 * time.Second
 	proofsPerPerson  = 32
@@ -197,7 +197,7 @@ func (h *Hub) reserve(req Request) (*terminal, error) {
 	if target >= h.opts.PerTarget || person >= h.opts.PerPerson {
 		return nil, ErrLimit
 	}
-	t := &terminal{req: req, opened: h.opts.Now(), over: make(chan struct{}), done: make(chan struct{})}
+	t := &terminal{req: req, opened: h.opts.Now().Round(0), over: make(chan struct{}), done: make(chan struct{})}
 	t.ctx, t.end = context.WithCancelCause(h.ctx)
 	h.open[t] = struct{}{}
 	h.wg.Add(1)
@@ -228,6 +228,15 @@ func (t *terminal) cause() Reason {
 		return e.reason
 	}
 	return SignedOut
+}
+
+func (t *terminal) finished() bool {
+	select {
+	case <-t.over:
+		return true
+	default:
+		return t.ctx.Err() != nil
+	}
 }
 
 func (t *terminal) allowed(ctx context.Context) error {
@@ -281,7 +290,9 @@ func (h *Hub) Open(req Request) (string, error) {
 	id, shell, err := req.Start(ctx)
 	cancel()
 	if err == nil {
-		err = h.name(t, id, shell)
+		if err = h.name(t, id, shell); err != nil {
+			h.shut(shell, Failed)
+		}
 	}
 	if err != nil {
 		reason := NotStarted
@@ -318,6 +329,12 @@ func (h *Hub) name(t *terminal, id string, shell Shell) error {
 	return nil
 }
 
+func (h *Hub) shut(shell Shell, reason Reason) {
+	ctx, cancel := context.WithTimeout(context.Background(), h.opts.CloseWait)
+	defer cancel()
+	_ = shell.Close(ctx, reason)
+}
+
 func (h *Hub) run(t *terminal) {
 	defer h.release(t)
 	tick := time.NewTicker(h.opts.Every)
@@ -333,10 +350,8 @@ func (h *Hub) run(t *terminal) {
 		}
 	}
 	close(t.over)
-	ctx, cancel := context.WithTimeout(context.Background(), h.opts.CloseWait)
-	_ = t.shell.Close(ctx, t.reason)
-	cancel()
-	h.recordEnd(t, t.reason, int64(h.opts.Now().Sub(t.opened)/time.Minute))
+	h.shut(t.shell, t.reason)
+	h.recordEnd(t, t.reason, int64(max(0, h.opts.Now().Round(0).Sub(t.opened))/time.Minute))
 }
 
 func (h *Hub) matching(match func(*terminal) bool) []*terminal {
@@ -354,7 +369,7 @@ func (h *Hub) matching(match func(*terminal) bool) []*terminal {
 func (h *Hub) List(user, target int64) []Info {
 	out := []Info{}
 	for _, t := range h.matching(func(t *terminal) bool {
-		return t.id != "" && t.ctx.Err() == nil && t.req.Owner.User == user && t.req.Owner.Target == target
+		return t.id != "" && !t.finished() && t.req.Owner.User == user && t.req.Owner.Target == target
 	}) {
 		out = append(out, Info{ID: t.id, Kind: t.req.Kind, Label: t.req.Label, Login: t.req.Owner.Login, Opened: t.opened})
 	}

@@ -91,13 +91,8 @@ func (h *Hub) attach(owner Owner, id string, detach context.CancelFunc) *termina
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for t := range h.open {
-		if id == "" || t.id != id || t.req.Owner != owner || t.ctx.Err() != nil {
+		if id == "" || t.id != id || t.req.Owner != owner || t.finished() {
 			continue
-		}
-		select {
-		case <-t.over:
-			return nil
-		default:
 		}
 		if t.detach != nil {
 			t.detach()
@@ -133,8 +128,12 @@ func (h *Hub) live(ctx context.Context, ws *websocket.Conn, owner Owner, id stri
 	if ws.SetReadDeadline(time.Time{}) != nil || page.Err() != nil || h.ctx.Err() != nil {
 		return
 	}
-	if t.allowed(page) != nil || t.shell.Resize(page, size) != nil {
-		h.sayEnd(ws, t)
+	err = t.allowed(page)
+	if err == nil {
+		err = t.shell.Resize(page, size)
+	}
+	if err != nil {
+		h.sayEnd(page, ws, t, err)
 		return
 	}
 	if !send(ws, Event{Type: "ready", ID: id}) {
@@ -154,11 +153,17 @@ func (h *Hub) live(ctx context.Context, ws *websocket.Conn, owner Owner, id stri
 	h.show(page, ws, t, first.After)
 }
 
-func (h *Hub) sayEnd(ws *websocket.Conn, t *terminal) {
+func (h *Hub) sayEnd(page context.Context, ws *websocket.Conn, t *terminal, err error) {
+	if !t.ending(err) {
+		return
+	}
+	late := time.NewTimer(h.opts.CloseWait + h.opts.Every)
+	defer late.Stop()
 	select {
 	case <-t.over:
 		send(ws, Event{Type: "ended", Reason: t.reason})
-	case <-time.After(h.opts.Every):
+	case <-page.Done():
+	case <-late.C:
 	}
 }
 
@@ -196,8 +201,11 @@ func (h *Hub) show(page context.Context, ws *websocket.Conn, t *terminal, pos in
 		if page.Err() != nil {
 			return
 		}
-		if err != nil || reading.Err() != nil {
-			h.sayEnd(ws, t)
+		if reading.Err() != nil {
+			err = ErrEnded
+		}
+		if err != nil {
+			h.sayEnd(page, ws, t, err)
 			return
 		}
 		if len(data) == 0 {
