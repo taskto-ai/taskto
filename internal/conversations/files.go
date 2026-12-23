@@ -83,7 +83,7 @@ func (s *Service) AttachedFile(ctx context.Context, workspace, user, conversatio
 	if conversation < 1 || file.Version == "" {
 		return false, nil
 	}
-	p, err := PrincipalOf(ctx, s.db, conversation)
+	p, err := s.attachingPrincipal(ctx, conversation)
 	if errors.Is(err, ErrInactive) {
 		return false, nil
 	}

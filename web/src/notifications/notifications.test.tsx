@@ -2003,6 +2003,30 @@ test('opening an assistant notification previews the prompt and only an explicit
   await waitFor(() => expect(decisions().map((c) => c.body)).toEqual([{ accept: true }]))
 })
 
+test('an assistant request lists the files it would send before the owner accepts', async () => {
+  fakeFetch({
+    'GET /api/me/notifications/24': {
+      body: item(24, {
+        kind: 'assistant_request',
+        params: {
+          client: 'Studio',
+          prompt: 'Look at these',
+          request: '8',
+          files: 'attachments/2026-12-06/notes.md\nattachments/2026-12-06/shot.png',
+        },
+        target: { section: 'notifications' },
+      }),
+    },
+    'POST /api/workspaces/1/notifications/24/read': { status: 204 },
+  })
+  render(<OpenNotification id={24} fallbackWorkspace={1} />)
+  const list = within(await screen.findByRole('list', { name: 'Attached files' }))
+  expect(list.getAllByRole('listitem').map((e) => e.textContent)).toEqual([
+    'attachments/2026-12-06/notes.md',
+    'attachments/2026-12-06/shot.png',
+  ])
+})
+
 test('a routine request shows its schedule and requires a distinct decision', async () => {
   const calls = fakeFetch({
     'GET /api/me/notifications/23': {

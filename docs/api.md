@@ -1829,7 +1829,7 @@ or an `assistant` one is made with `false`, and `"file_tools": true` with either
 The creation's `access_token_created` event records `file_tools`.
 
 For a restricted MCP client include an `assistant` object on creation or scope change.
-For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false,"questions":false,"turn_files":false}`.
+For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false,"questions":false,"turn_files":false,"attach":false}`.
 The optional host is a DNS name supplied for display, with an optional `:port`; an OAuth approval stores the callback's host and any non-default port exactly as the consent screen shows them. A restricted token's `last_used_at` and `access_token_used` event are written only when a `POST` to `/mcp` is accepted, never for a `GET` or a refused call. Open mode must be `blocked`, `ask` or
 `automatic`. Only workspace admins may select automatic. Demotion blocks it and changes the
 revision. The other switches default to false. `skills` gives `list_skills` and `read_skill`
@@ -1837,7 +1837,9 @@ revision. The other switches default to false. `skills` gives `list_skills` and 
 token opened ask it a question, gives `read_question`, and together with `change` gives
 `answer_question` ([questions](mcp.md#questions)). `turn_files` lets the conversations this
 token opened read the documents the token may read ([reading on a turn](mcp.md#reading-on-a-turn)); without `files` it is
-`400 bad_request`. `skills`, `questions` and `turn_files` are left out of the token list's assistant
+`400 bad_request`. `attach` lets it send files the owner already uploaded to a chat
+([attaching files](mcp.md#attaching-files)); without `turn_files` it is `400 bad_request`. `skills`,
+`questions`, `turn_files` and `attach` are left out of the token list's assistant
 object while they are off, as in a token made before the switch existed. The list includes the assistant object.
 Omitting it on PATCH preserves the existing restrictions. Converting a general token
 to a restricted one disables REST access permanently for that token.
@@ -11967,11 +11969,13 @@ A browser session with read access can use
 
 The token owner's browser session accepts or declines a pending conversation
 request with `{"accept":true}` or `{"accept":false}`. The inbox item of kind
-`assistant_request` supplies the client, host label, title, prompt, model choices
-and request ID. Push carries only the notification ID and kind. A decision returns
+`assistant_request` supplies the client, host label, title, prompt, model choices,
+request ID and, when the request has attachments, `files` (their paths, one per line). Push carries only the notification ID and kind. A decision returns
 204, a missing, expired, stale or already answered request returns 404, and a
-failed start returns 503. Each decision consumes the original request and records
-the token, request ID and outcome in the audit log. It cannot alter the prompt.
+failed start returns 503. A request whose attached file has changed or is no longer available
+returns `400 conversation_file_invalid`, starts nothing and stays pending, so it can still be
+declined. Each decision consumes the original request and records
+the token, request ID, outcome and number of attachments in the audit log. It cannot alter the prompt.
 A batch from `open_conversations` is one request: the inbox item carries `batch`
 (the number of conversations), their titles and a short summary of the prompts.
 Accepting starts every conversation that has no unfinished prerequisite and

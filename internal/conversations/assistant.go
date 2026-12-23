@@ -18,6 +18,8 @@ type AssistantPrompt struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
 	Effort   string `json:"effort"`
+
+	Attachments []AssistantFile `json:"attachments,omitempty"`
 }
 
 type AssistantResult struct {
@@ -47,6 +49,9 @@ func (s *Service) AssistantOpen(ctx context.Context, a auth.AssistantClient, p A
 		p.Effort = ""
 	}
 	if g.Open == "ask" {
+		if _, err := s.assistantFiles(ctx, a, p.Attachments); err != nil {
+			return AssistantResult{}, err
+		}
 		return s.askAssistant(ctx, a, p)
 	}
 	return s.startAssistant(ctx, a, p, 0, 0)
@@ -54,6 +59,9 @@ func (s *Service) AssistantOpen(ctx context.Context, a auth.AssistantClient, p A
 
 func (s *Service) startAssistant(ctx context.Context, a auth.AssistantClient, p AssistantPrompt, request, item int64) (AssistantResult, error) {
 	if err := a.Check(ctx, nil); err != nil {
+		return AssistantResult{}, err
+	}
+	if _, err := s.assistantFiles(ctx, a, p.Attachments); err != nil {
 		return AssistantResult{}, err
 	}
 	rt, err := s.startRuntime(ctx)
@@ -68,7 +76,7 @@ func (s *Service) startAssistant(ctx context.Context, a auth.AssistantClient, p 
 	if err != nil {
 		return AssistantResult{}, err
 	}
-	out, err := s.assistantTurn(ctx, a, rt, id, assistantInput{prompt: p.Prompt, first: true})
+	out, err := s.assistantTurn(ctx, a, rt, id, assistantInput{prompt: p.Prompt, files: p.Attachments, first: true})
 	if err != nil && item > 0 {
 		s.failBatchItem(ctx, item)
 	}
@@ -157,7 +165,8 @@ func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, s
 	defer func() { _ = tx.Rollback() }()
 	var request int64
 	var ask bool
-	err = tx.QueryRowContext(ctx, `SELECT id,request IS NOT NULL FROM assistant_starts WHERE conversation_id=? AND token_id=?`, id, a.Token.ID).Scan(&request, &ask)
+	var files int
+	err = tx.QueryRowContext(ctx, `SELECT id,request IS NOT NULL,`+requestFiles+` FROM assistant_starts WHERE conversation_id=? AND token_id=?`, id, a.Token.ID).Scan(&request, &ask, &files)
 	if err != nil {
 		return err
 	}
@@ -165,7 +174,7 @@ func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, s
 		return err
 	}
 	if ask {
-		err = audit.Record(ctx, tx, audit.Event{Workspace: a.Token.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: a.Token.ID, Details: audit.Details{"accepted": true, "request_id": request}})
+		err = audit.Record(ctx, tx, audit.Event{Workspace: a.Token.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: a.Token.ID, Details: decisionDetails(true, request, files)})
 		if err != nil {
 			return err
 		}
@@ -175,6 +184,7 @@ func (s *Service) markStarted(ctx context.Context, a auth.AssistantClient, id, s
 
 type assistantInput struct {
 	prompt  string
+	files   []AssistantFile
 	first   bool
 	answers int64
 }
@@ -226,6 +236,9 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 			in.Skills = s.skillIndex(ctx, p.Workspace, p.User, 0)
 		}
 	}
+	if err := s.attachToAssistant(ctx, AssistantTurn{Principal: p, Client: a}, model.ModelRef, turn.files, &in); err != nil {
+		return AssistantResult{}, err
+	}
 	if _, _, err = s.assistantPrincipal(ctx, a, id, turn.first); err != nil {
 		return AssistantResult{}, err
 	}
@@ -264,12 +277,13 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	return AssistantResult{State: "started", Conversation: id}, s.touch(save, id, p.AgentConversation, true)
 }
 
-func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, name string, id int64, prompt string, seconds int) (AssistantResult, error) {
+func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, name string, id int64, prompt string, files []AssistantFile, seconds int) (AssistantResult, error) {
 	g := a.Token.Assistant
 	if g == nil || !g.Change && (name != "wait_conversation" || !a.Token.ReadConversations) {
 		return AssistantResult{}, auth.ErrTokenInvalid
 	}
-	if id <= 0 || seconds < 0 || seconds > 20 || name == "send_message" && (strings.TrimSpace(prompt) == "" || len(prompt) > 16<<10) {
+	if id <= 0 || seconds < 0 || seconds > 20 || name == "send_message" && (strings.TrimSpace(prompt) == "" || len(prompt) > 16<<10) ||
+		name != "send_message" && len(files) > 0 {
 		return AssistantResult{}, ErrAssistantRequest
 	}
 	rt, err := s.startRuntime(ctx)
@@ -277,7 +291,7 @@ func (s *Service) AssistantAction(ctx context.Context, a auth.AssistantClient, n
 		return AssistantResult{}, err
 	}
 	if name == "send_message" {
-		return s.assistantTurn(ctx, a, rt, id, assistantInput{prompt: prompt})
+		return s.assistantTurn(ctx, a, rt, id, assistantInput{prompt: prompt, files: files})
 	}
 	if name == "stop_conversation" {
 		release, err := s.gate.Use(ctx, id)

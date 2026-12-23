@@ -43,6 +43,18 @@ export function AssistantRequest({ item, done }: { item: NotificationItem; done:
       <p>{[p.title, p.provider, p.model, p.effort].filter(Boolean).join(', ')}</p>
       {p.calendar && <p>{scheduleWhen(JSON.parse(p.calendar), f)}</p>}
       <blockquote dir="auto">{p.prompt}</blockquote>
+      {p.files && (
+        <>
+          <p id="request-files">{t('notifications.requestFiles')}</p>
+          <ul aria-labelledby="request-files">
+            {p.files.split('\n').map((file) => (
+              <li key={file}>
+                <bdi>{file}</bdi>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <p>
         {t(
           p.action === 'delete_routine'

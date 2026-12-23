@@ -159,4 +159,27 @@ func TestAnAssistantsTurnsAskAndReadThroughTheServer(t *testing.T) {
 	if text := transcript(id); !strings.Contains(text, "Never on a Friday") {
 		t.Fatalf("the turn did not read the skill: %s", text)
 	}
+
+	const upload = "attachments/2026-12-06/notes.md"
+	var stored struct {
+		Doc struct {
+			Version string `json:"version"`
+		} `json:"doc"`
+	}
+	if err := json.Unmarshal(a.expect(201, "PUT", docs+upload, map[string]string{"content": "Bring the blue folder"}), &stored); err != nil {
+		t.Fatal(err)
+	}
+	attacher := connect(map[string]any{"files": true, "turn_files": true, "attach": true})
+	files := []any{map[string]any{"space_id": 1, "path": upload, "version": stored.Doc.Version}}
+	opened := attacher("open_conversation", map[string]any{"prompt": "look", "attachments": files})
+	if opened["refused"] != nil {
+		t.Fatal(opened)
+	}
+	id = opened["conversation_id"]
+	settled(attacher, id)
+	attacher("send_message", map[string]any{"conversation_id": id, "prompt": fmt.Sprintf(`tool:read_doc {"space_id":1,"path":%q}`, upload)})
+	settled(attacher, id)
+	if text := transcript(id); !strings.Contains(text, "Bring the blue folder") {
+		t.Fatalf("the turn did not open the attached file: %s", text)
+	}
 }

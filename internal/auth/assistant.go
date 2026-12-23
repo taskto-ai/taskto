@@ -25,6 +25,7 @@ type AssistantGrant struct {
 	Skills    bool   `json:"skills,omitempty"`
 	Questions bool   `json:"questions,omitempty"`
 	TurnFiles bool   `json:"turn_files,omitempty"`
+	Attach    bool   `json:"attach,omitempty"`
 }
 
 func (g *AssistantGrant) Scan(value any) error {
@@ -69,7 +70,15 @@ func (g *AssistantGrant) valid(w http.ResponseWriter) bool {
 		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "turn_files needs files")
 		return false
 	}
+	if g.Attach && !g.TurnFiles {
+		apierr.Write(w, http.StatusBadRequest, apierr.CodeBadRequest, "attach needs turn_files")
+		return false
+	}
 	return true
+}
+
+func (g *AssistantGrant) Attaches() bool {
+	return g != nil && g.Attach && g.TurnFiles && g.Files
 }
 
 func (g *AssistantGrant) authorize(ctx context.Context, tx *sql.Tx, workspace, user int64) error {
@@ -92,7 +101,7 @@ func (g *AssistantGrant) details(read bool) audit.Details {
 	d := audit.Details{"read_conversations": read}
 	if g != nil {
 		d["open"], d["change"], d["files"], d["routines"], d["shared"] = g.Open, g.Change, g.Files, g.Routines, g.Shared
-		d["skills"], d["questions"], d["turn_files"] = g.Skills, g.Questions, g.TurnFiles
+		d["skills"], d["questions"], d["turn_files"], d["attach"] = g.Skills, g.Questions, g.TurnFiles, g.Attach
 	}
 	return d
 }

@@ -97,6 +97,10 @@ func (s *Service) declineAssistant(ctx context.Context, a auth.AssistantClient, 
 		return err
 	}
 	t := a.Token
+	var files int
+	if err := tx.QueryRowContext(ctx, `SELECT `+requestFiles+` FROM assistant_starts WHERE id=? AND token_id=?`, id, t.ID).Scan(&files); err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE assistant_starts SET state='declined',request=NULL WHERE id=? AND token_id=? AND revision=? AND state='pending'
  AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')`, id, t.ID, t.ScopeRevision)
 	if err != nil {
@@ -111,7 +115,7 @@ func (s *Service) declineAssistant(ctx context.Context, a auth.AssistantClient, 
 	if _, err = tx.ExecContext(ctx, `DELETE FROM assistant_batches WHERE start_id=? AND token_id=?`, id, t.ID); err != nil {
 		return err
 	}
-	if err = audit.Record(ctx, tx, audit.Event{Workspace: t.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: t.ID, Details: audit.Details{"accepted": false, "request_id": id}}); err != nil {
+	if err = audit.Record(ctx, tx, audit.Event{Workspace: t.WorkspaceID, Action: audit.AssistantRequestDecided, TargetType: audit.TargetAccessToken, Target: t.ID, Details: decisionDetails(false, id, files)}); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -165,7 +169,12 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 			w.WriteHeader(204)
 			return
 		}
-		if _, err = s.startAssistant(ctx, a, p, id, 0); err != nil {
+		_, err = s.startAssistant(ctx, a, p, id, 0)
+		if errors.Is(err, ErrAssistantFiles) {
+			apierr.Write(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, "an attached file is unavailable or has changed", apierr.Params{"max": MaxFiles})
+			return
+		}
+		if err != nil {
 			apierr.Write(w, 503, apierr.CodeAgentNotReady, "could not start conversation")
 			return
 		}

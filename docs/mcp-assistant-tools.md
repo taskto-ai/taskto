@@ -7,7 +7,7 @@ machine's load, give the turns it starts any tools, files or skills, run them on
 choose a CLI account. This note designs those abilities and says which will not exist.
 
 > **Status:** decided. Steps 1 (`list_skills` and `read_skill`), 3 (the turn capability and
-> questions) and 4 (reading on turns) of the [build steps](#build-steps) are built; the others are not. [What was decided](#what-was-decided) lists the choices.
+> questions), 4 (reading on turns) and 5 (attachments) of the [build steps](#build-steps) are built; the others are not. [What was decided](#what-was-decided) lists the choices.
 
 ## Decided or forgotten
 
@@ -325,7 +325,7 @@ tables of [agent-policy.md](agent-policy.md), and ships its switch in both langu
    every other tool is refused.
 4. **Reading documents and skills on turns** (built). *Accepted when* a turn reads a document its
    token may read, and no other, and no write tool runs.
-5. **Attachments** (needs step 4). *Accepted when* an accepted request sends the file and its image,
+5. **Attachments** (built). *Accepted when* an accepted request sends the file and its image,
    and a changed file is refused.
 6. **`read_server_load`**, with the consent route's refusal of the switches it doesn't offer, which
    step 7 extends. *Accepted when* only a current operator gets the closed reply,

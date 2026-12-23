@@ -169,6 +169,7 @@
       "integration_event": "Abra para ver o que aconteceu."
     },
     "requestFrom": "Pedido de {client} ({host})",
+    "requestFiles": "Arquivos anexados",
     "startBatch": "Iniciar todas",
     "batchHint": "Confira estes prompts antes de iniciar. Cada conversa mantém as permissões atuais do assistente, e algumas podem esperar outras terminarem. O pedido expira em 24 horas.",
     "requestHint": "Confira esta mensagem antes de iniciar. O assistente manterá as permissões atuais. O pedido expira em 24 horas.",

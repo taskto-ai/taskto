@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"taskto.ai/taskto/internal/access"
 	"taskto.ai/taskto/internal/apierr"
@@ -101,6 +102,36 @@ func (r *reader) actorName(ctx context.Context, workspace, user int64) (string, 
 	return name, err
 }
 
+func requestParams(raw string) (map[string]string, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+		return nil, err
+	}
+	p := map[string]string{}
+	for name, value := range fields {
+		if name != "attachments" {
+			var text string
+			if err := json.Unmarshal(value, &text); err != nil {
+				return nil, err
+			}
+			p[name] = text
+			continue
+		}
+		var files []struct {
+			Path string `json:"path"`
+		}
+		if err := json.Unmarshal(value, &files); err != nil {
+			return nil, err
+		}
+		paths := make([]string, len(files))
+		for i, f := range files {
+			paths[i] = f.Path
+		}
+		p["files"] = strings.Join(paths, "\n")
+	}
+	return p, nil
+}
+
 func (r *reader) describe(ctx context.Context, n stored) (params map[string]string, target Target, ok bool, err error) {
 	switch n.kind {
 	case KindAssistantRequest:
@@ -121,8 +152,8 @@ func (r *reader) describe(ctx context.Context, n stored) (params map[string]stri
 		if err != nil {
 			return nil, Target{}, false, err
 		}
-		var p map[string]string
-		if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		p, err := requestParams(raw)
+		if err != nil {
 			return nil, Target{}, false, err
 		}
 		if p["action"] != "" {

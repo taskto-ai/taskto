@@ -36,6 +36,7 @@ type assistantRuntime struct {
 	hold          atomic.Bool
 	holdOnly      atomic.Int64
 	outcome       string
+	keepEntries   bool
 }
 
 func (rt *assistantRuntime) CreateConversationOn(context.Context, agentrt.ModelRef) (int64, error) {
@@ -72,6 +73,15 @@ func (rt *assistantRuntime) Wait(ctx context.Context, sub int64) (agentrt.Settle
 	return agentrt.Settled{Status: "done"}, nil
 }
 func (rt *assistantRuntime) Entries(context.Context, int64, int64, int) (json.RawMessage, error) {
+	if rt.keepEntries {
+		entries := []map[string]any{}
+		for i, in := range rt.inputs {
+			if in.Entry != nil {
+				entries = append(entries, map[string]any{"id": i + 1, "kind": in.Entry.Kind, "data": in.Entry.Data})
+			}
+		}
+		return json.Marshal(map[string]any{"entries": entries})
+	}
 	return json.RawMessage(`{"entries":[]}`), nil
 }
 func (rt *assistantRuntime) Abort(_ context.Context, id int64) error {

@@ -165,11 +165,13 @@ func (s *Service) assistantAction(name string) tool {
 				ID      int64  `json:"conversation_id"`
 				Prompt  string `json:"prompt"`
 				Seconds int    `json:"seconds"`
+
+				Attachments []conversations.AssistantFile `json:"attachments"`
 			}
 			if err := decode(args, &req); err != nil {
 				return nil, err
 			}
-			out, err = svc.AssistantAction(ctx, a, name, req.ID, req.Prompt, req.Seconds)
+			out, err = svc.AssistantAction(ctx, a, name, req.ID, req.Prompt, req.Attachments, req.Seconds)
 		}
 		if denied, ok := agentpolicy.AsDenied(err); ok {
 			return nil, policyRefusal(denied)

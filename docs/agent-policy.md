@@ -589,7 +589,8 @@ be read, the call is refused (nothing is allowed on a guess).
   assistants' tokens, which don't go through a message, are not filtered, only refused.
 - **The tools of a conversation a connected assistant opened.** Each message of that assistant
   carries `offeredTools` in place of `deniedClasses`: the closed list of the tools the model is
-  offered for that turn: `ask_question`, the tools that read documents and skills, or nothing. It leaves out a tool of a denied class. The
+  offered for that turn: `ask_question`, the tools that read documents and skills, or nothing. It leaves out a tool of a denied class, and a message that
+  attaches files is refused while `read_doc` is left out. The
   sidecar takes one of the two fields, never both, and refuses a name that `tools.json` doesn't
   have. As above, the list only decides what the model sees: the turn's own capability is refused
   for every other tool at the call ([mcp.md](mcp.md#questions)).
