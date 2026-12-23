@@ -41,15 +41,16 @@ type NodeOptions struct {
 	UnpromptedGiven bool
 	TunnelGrace     time.Duration
 
-	Folders  nodefolders.Source
-	Browsers NodeBrowserFactory
-	Display  func() ([]string, error)
-	Turns    http.Handler
-	Link     func(*NodeLink)
-	Health   func(context.Context) cliworker.NodeHealth
-	CLI      NodeCLIFactory
-	Sweep    func() error
-	Idle     *IdleProbe
+	Folders   nodefolders.Source
+	Terminals NodeTerminalsFactory
+	Browsers  NodeBrowserFactory
+	Display   func() ([]string, error)
+	Turns     http.Handler
+	Link      func(*NodeLink)
+	Health    func(context.Context) cliworker.NodeHealth
+	CLI       NodeCLIFactory
+	Sweep     func() error
+	Idle      *IdleProbe
 
 	HomeState *os.Root
 	StateRoot *os.Root
@@ -58,6 +59,7 @@ type NodeOptions struct {
 	watchSignals bool
 	stopLimit    time.Duration
 	linkLimits   linkLimits
+	terminals    http.Handler
 }
 
 func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
@@ -82,6 +84,10 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 		if o.Idle != nil && cli.Quiesce != nil {
 			o.Idle.Set(cli.Quiesce)
 		}
+	}
+	if terminals := o.startTerminals(); terminals != nil {
+		defer terminals.Close()
+		o.useTerminals(terminals)
 	}
 	mounts, err := o.workerMounts()
 	if err != nil {
@@ -131,6 +137,12 @@ func (o NodeOptions) serve(ctx context.Context, link net.Conn) error {
 
 func (o NodeOptions) workerMounts() ([]nodeMount, error) {
 	mounts := o.turnMounts()
+	if o.terminals != nil {
+		mounts = append(mounts, func(mux *http.ServeMux) {
+			mux.Handle("/terminals", o.terminals)
+			mux.Handle("/terminals/", o.terminals)
+		})
+	}
 	if o.Folders == nil || !o.Account.Valid() {
 		return mounts, nil
 	}

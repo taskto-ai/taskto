@@ -83,6 +83,33 @@ func (p *IdleProbe) Set(quiesce func() (func(), bool)) {
 	p.quiesce = quiesce
 }
 
+func (p *IdleProbe) Add(quiesce func() (func(), bool)) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.quiesce = bothQuiet(p.quiesce, quiesce)
+}
+
+func bothQuiet(first, second func() (func(), bool)) func() (func(), bool) {
+	if first == nil {
+		return second
+	}
+	return func() (func(), bool) {
+		release, ok := first()
+		if !ok {
+			return nil, false
+		}
+		releaseSecond, ok := second()
+		if !ok {
+			release()
+			return nil, false
+		}
+		return func() {
+			releaseSecond()
+			release()
+		}, true
+	}
+}
+
 func (p *IdleProbe) Quiesce() (func(), bool) {
 	p.mu.Lock()
 	fn := p.quiesce

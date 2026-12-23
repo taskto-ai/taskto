@@ -743,7 +743,7 @@ only).
    claims the file under the same lock (it stays pending while another command holds it),
    fetches the release itself, checks the signed manifest, requires the manifest's version to
    be the requested one, requires the consent to name the archive of an unsigned release, and
-   then stages, waits until no turn runs (at most 6 hours) and installs. The daily check runs
+   then stages, waits until no turn runs and no [terminal](terminal.md) is open (at most 6 hours) and installs. The daily check runs
    inside the node, so it uses the same steps. Without a running node (`--no-service` and
    stopped), `update` installs at once;
 7. install, which can be recovered at every step:
@@ -837,6 +837,7 @@ from a file, and exits with an error when a check fails. In user mode it checks:
 | CLIs, Chrome, display | found and trusted | the same, no display | the same, no display |
 | keep-awake | `systemd-inhibit` usable | `caffeinate` present | available |
 | update | signed manifest reachable; `behind` or `current` | the same | the same |
+| terminal | whether [terminals](terminal.md) are on; `failed` when `node.json` can't be read | the same | off: not available yet |
 | server | `/healthz` through the egress rules | the same | the same |
 
 ## What is weaker than the protected install

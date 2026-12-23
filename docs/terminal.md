@@ -1,8 +1,9 @@
 # A terminal on a paired computer and in local mode
 
 > **Status: decided, being built** in the order of the [build steps](#build-steps). Built so far:
-> the sign-in help (step 1), the shell engine (step 2) and the server's side for a paired computer
-> (step 4). The owner's choices are at the end
+> the sign-in help (step 1), the shell engine (step 2), the computer's side
+> ([below](#the-computers-side-as-built), step 3) and the server's side for a paired computer
+> (step 4). No page of the web app opens a terminal yet. The owner's choices are at the end
 > ([Decided by the owner](#decided-by-the-owner)). What existed before is the
 > [isolated terminal worker](cli-workers.md#isolated-terminal-worker): an offline shell in a
 > container, which this note leaves as it is.
@@ -210,12 +211,13 @@ identity like the others:
 
 | Route | |
 |---|---|
+| `GET /terminals` | whether the computer's switch is on, and the open terminals (id, kind, age) |
 | `POST /terminals` | `{user, kind, folder, cli, slot, cols, rows}`; `kind` is `shell` or `sign_in` |
 | `GET /terminals/{id}/output?after=` | up to 32 KiB from an absolute offset; waits up to 25 seconds |
 | `POST /terminals/{id}/input` | up to 32 KiB with a sequence number, so a repeat after a lost reply types nothing twice |
 | `POST /terminals/{id}/resize`, `POST /terminals/{id}/close` | |
-| `GET /terminals` | whether terminals are on at the computer, and the ids of the open ones, so the server can close one it doesn't know |
-| `POST /terminals/{id}/renew` | keeps the lease while no page reads |
+| `GET /terminals` | whether terminals are on at the computer, and the open ones (id, kind, age), so the server can close one it doesn't know |
+| `POST /terminals/{id}/renew` | keeps the lease while no page reads the output |
 
 They are short requests, like a turn's events, not one long stream. So the server can check access
 before each one, as `checkedTransport` does for the browser. The server is still the only side that
@@ -269,6 +271,63 @@ What can survive:
 `no_new_privs` on Linux. There is no override. On macOS, a person who types their password at `sudo`
 gets root in that shell. taskto can't prevent that, and the consent text there says so. A person in a
 group that amounts to root, such as Docker's, has that power in the shell too.
+
+### The computer's side, as built
+
+`internal/nodeterminals` has the routes and the lease, and `internal/nodes/node_terminals_unix.go`
+connects them to the node, in both installs on Linux and macOS.
+
+**The switch.** `taskto node terminal on`, `off` or `status`, typed on the computer. The node reads
+`node.json` again on every request and every 2 seconds while a shell runs. With the switch off, or
+a file it can't read, it ends every open shell and then answers `403 terminals_off` on every route
+except the list, which says `"on": false`. No route sets the switch.
+
+**Answers.** Every refusal has a closed `code`:
+
+| Status | Codes |
+|---|---|
+| 400 | `invalid`: another person, an unknown field, a path as folder, an unknown kind, a bad size or number |
+| 403 | `terminals_off`, `root` |
+| 404 | `not_found`, `folder_gone` |
+| 409 | `sequence` (with the last number taken), `cursor`, `limit`, `closed`, `busy` (an update is being installed) |
+| 410 | `ended`, with the reason: `closed`, `exited`, `idle`, `expired` (8 hours), `lost` (its helper died), `lease`, `off`, `no_grant`, `removed` |
+| 500 | `not_started`, `failed` |
+| 501 | `kind_unsupported` (`sign_in` until step 6), `unsupported` |
+
+A shell that exited by itself still gives its last output before the `410`. One that was ended does
+not. An ended terminal is kept for a minute at most; then its id is `404`. A node from before this
+step, one on Windows, and one whose terminals could not start answer `404` on the list too.
+
+**The lease** is renewed by every request that names the terminal, never by the list. **Input**
+numbers start at 1. The same number with the same bytes is answered as the first time and types
+nothing; other bytes, or a skipped number, are refused with `sequence`.
+
+**The start sweep.** While a shell runs, `<state>/terminals/` holds a small record: process numbers
+with their start times, the control group and the boot. It has no folder, name or content. When the
+node starts it ends what such a record still names, and never a process that only got the same number.
+
+**Updates and sleep.** The node counts an open shell like a running turn, so it does not replace
+itself under one. A shell does not keep the computer awake.
+
+**Going back to an older program.** A program from before this step refuses a `node.json` with a
+`terminal` section, and the node then stays offline. The section is there only while the switch is on:
+`off` removes it and leaves the file as an older program reads it. So run `taskto node terminal off`
+before going back. After the fact, run it with the newer program (`taskto.previous` or a download), or
+delete the `terminal` section by hand. The updater never goes back to an older version by itself.
+
+**How typing feels.** Measured on the link between the server and the computer, with a delay added in
+each direction and 60 keys, one every 200 ms. The way from the browser to the server comes on top.
+
+| Round trip | One key, echoed | Steady typing: median, 95% | Output of a flood |
+|---|---|---|---|
+| 2 ms | 3 ms | 3 ms, 3 ms | 6 MiB/s |
+| 100 ms | 102 ms | 102 ms, 103 ms | 290 KiB/s |
+| 1 s | 1.0 s | 1.6 s, 2.0 s | 31 KiB/s |
+
+A lone key costs one round trip, because a request for output is already waiting on the computer.
+With one input request in flight, keys typed meanwhile go together in the next one, so on a slow link
+steady typing waits up to one round trip more: at 1 s, 60 keys took 13 requests. That is usable for a
+command, and tiring for an editor.
 
 ## What is recorded
 
@@ -365,7 +424,7 @@ build on step 2.
    code with `internal/cliworker/terminal.go`.
    *Accepted when* the container terminal's tests pass unchanged and nothing can reach the new code.
    *Tests:* environment, root, descendants, idle, total, folder swapped.
-3. **The computer's side.** `taskto node terminal on|off|status`, the `terminal` section, the
+3. **The computer's side.** *Built*, as [described above](#the-computers-side-as-built). `taskto node terminal on|off|status`, the `terminal` section, the
    `/terminals` routes, the lease, a doctor line.
    *Accepted when* a test server drives a shell through a real tunnel, and `off` ends it.
    *Tests:* the node's refusals, the lease, the stop and no-grant frames, a repeated input, a `yes`
@@ -416,5 +475,4 @@ The owner answered on 2026-12-22.
   [cli-workers.md](cli-workers.md#open-questions)).
 - ConPTY together with the job, its limits and the restricted token of `internal/winproc`.
 - How macOS words and remembers its folder questions for a shell started by the node.
-- That a second-long round trip still feels usable with separate input and output requests. Step 3
-  measures it before step 5 is built.
+- How the way from the browser to the server adds to the [measured delays](#the-computers-side-as-built).

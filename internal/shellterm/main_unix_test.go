@@ -104,7 +104,10 @@ func leaveSession(stay bool, path string) int {
 }
 
 func actAsNode(dir string) int {
-	e, err := New(testConfig(dir))
+	cfg := testConfig(dir)
+	cfg.Records = filepath.Join(dir, "records")
+	cfg.Scope = os.Getenv("TASKTO_TEST_SCOPE")
+	e, err := New(cfg)
 	if err != nil {
 		return 1
 	}
@@ -116,7 +119,7 @@ func actAsNode(dir string) int {
 	if err != nil {
 		return 1
 	}
-	_, _ = t.Input([]byte(run("sleeper", filepath.Join(dir, "child")) + " &\n" + run("detach", filepath.Join(dir, "detached")) + "\n"))
+	_, _ = t.Input([]byte("trap '' HUP\n" + run("sleeper", filepath.Join(dir, "child")) + " &\n" + run("detach", filepath.Join(dir, "detached")) + "\n"))
 	time.Sleep(5 * time.Minute)
 	return 0
 }

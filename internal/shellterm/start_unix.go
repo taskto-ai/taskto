@@ -72,6 +72,7 @@ func (e *Engine) helper(id string, scoped bool) *exec.Cmd {
 }
 
 type launched struct {
+	cfg     Config
 	id      string
 	control *os.File
 	cmd     *exec.Cmd
@@ -117,7 +118,7 @@ func (e *Engine) launchOn(ctx context.Context, master *os.File, id string, dir *
 		_ = control.Close()
 		return nil, errNoHelper
 	}
-	l := &launched{id: id, control: control, cmd: cmd, exited: make(chan struct{})}
+	l := &launched{cfg: e.cfg, id: id, control: control, cmd: cmd, exited: make(chan struct{})}
 	go func() {
 		_ = cmd.Wait()
 		close(l.exited)
@@ -154,6 +155,9 @@ func (l *launched) handshake(ctx context.Context, req request) error {
 		return err
 	}
 	l.cgroup = ready.Cgroup
+	if l.keep() != nil {
+		return ErrStart
+	}
 	if json.NewEncoder(l.control).Encode(req) != nil || readLine(l.control, &l.shell) != nil {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -166,10 +170,19 @@ func (l *launched) handshake(ctx context.Context, req request) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if l.shell.Shell <= 1 {
+	if l.shell.Shell <= 1 || l.keep() != nil {
 		return ErrStart
 	}
 	return nil
+}
+
+func (l *launched) keep() error {
+	helper := l.cmd.Process.Pid
+	return l.cfg.keep(l.id, record{
+		Boot: bootID(), Cgroup: l.cgroup,
+		Helper: helper, HelperStart: startOf(helper),
+		Shell: l.shell.Shell, ShellStart: l.shell.Start,
+	})
 }
 
 func (a answer) refusal() error {
@@ -203,6 +216,8 @@ func (l *launched) end() bool {
 	}
 	if err := errors.Join(left, killScope(l.id, l.cgroup)); err != nil {
 		slog.Error("shellterm: a terminal's programs could not all be ended")
+	} else {
+		l.cfg.drop(l.id)
 	}
 	return code == exitEnded || code == exitSurvivors
 }

@@ -50,6 +50,8 @@ func runNodeGate(args []string) error {
 		return runNodeFolders(args[1:], nodeFoldersOut, admittedNodeState(nodes.AdmitUser, nodes.OpenNodeState))
 	case "login":
 		return errors.New("taskto node login does not run on Windows yet: sign in from taskto, Settings, Coding agents")
+	case "terminal":
+		return errors.New("terminals are not available on Windows yet")
 	case "update":
 		return runUserNodeUpdate(args[1:], func(checkOnly bool) error { return nodes.UpdateUserNode(version, checkOnly, os.Stdin, os.Stdout) })
 	}

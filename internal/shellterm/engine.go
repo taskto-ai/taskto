@@ -59,6 +59,7 @@ type Config struct {
 	Lang    string
 	TempDir string
 	Scope   string
+	Records string
 	Now     func() time.Time
 	Check   time.Duration
 }
@@ -88,8 +89,8 @@ type Engine struct {
 }
 
 func New(cfg Config) (*Engine, error) {
-	if !cleanPath(cfg.Exe) || cfg.Scope != "" && !cleanPath(cfg.Scope) {
-		return nil, errors.New("shellterm: the programs must be absolute paths")
+	if !cleanPath(cfg.Exe) || cfg.Scope != "" && !cleanPath(cfg.Scope) || cfg.Records != "" && !cleanPath(cfg.Records) {
+		return nil, errors.New("shellterm: the programs and the records' folder must be absolute paths")
 	}
 	if !cfg.Account.valid() {
 		return nil, ErrAccount

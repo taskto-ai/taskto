@@ -36,6 +36,9 @@ func runNodeGate(args []string) error {
 	if len(args) > 0 && args[0] == "login" {
 		return runNodeSignIn(args[1:], os.Stdout, openNodeState)
 	}
+	if len(args) > 0 && args[0] == "terminal" {
+		return runNodeTerminal(args[1:], nodeTerminalOut, openNodeState)
+	}
 	if len(args) > 0 && args[0] == "pair" && os.Geteuid() != 0 {
 		return runNodePair(args[1:], os.Stdin, os.Stdout, os.Hostname, nodes.PairUser)
 	}
@@ -60,7 +63,7 @@ func runNodeServe(args []string) error {
 	if opts, err = withNodeCLI(opts, state); err != nil {
 		return err
 	}
-	opts = withNodeFolders(opts, state)
+	opts = withNodeTerminals(withNodeFolders(opts, state), state)
 	nodes.NodeVersion = version
 	nodes.GateVersion = version
 	return nodes.ServeUser(opts, state)
