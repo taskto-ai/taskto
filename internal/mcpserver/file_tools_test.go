@@ -76,7 +76,7 @@ func TestMCPTokenFileToolsFollowOwnerAndScope(t *testing.T) {
 	)
 	token(tokenCarol, carol, 1, 0, nil)
 	token(tokenOff, f.userA, 0, 0, nil)
-	grant, err := (&auth.AssistantGrant{Open: "ask", Change: true, Files: true, Routines: true, Shared: true}).Value()
+	grant, err := (&auth.AssistantGrant{Open: "ask", Change: true, Files: true, Routines: true, Shared: true, Skills: true}).Value()
 	if err != nil {
 		t.Fatal(err)
 	}

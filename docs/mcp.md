@@ -240,7 +240,9 @@ a reminder of where you intend to paste the bearer token. Anyone holding it can 
 These tokens work only on MCP. General tokens keep their existing REST and MCP access.
 
 An assistant can list spaces. Files enables knowledge base search, listing, history and
-reads within your current space permissions. Routines enables listing, proposing,
+reads within your current space permissions. Skills enables `list_skills` and `read_skill` for
+the [skills](skills.md) your own agents can use now, up to 60 calls a minute per token; it adds
+no skill to the conversations the assistant starts. Routines enables listing, proposing,
 editing and pausing your routines. Proposals and edits leave routines paused.
 Conversation reads cover only conversations you own. Shared reads separately allow
 `list_shared_conversations` and `read_shared_conversation` for conversations another
@@ -304,7 +306,7 @@ Opening a batch without ask mode, accepting a batch, renaming and concluding are
 audited as the assistant's actions. Answering a conversation's questions or
 permission prompts, choosing a CLI account and switching CLI are not available.
 [mcp-assistant-tools.md](mcp-assistant-tools.md) is the design for
-these limits: decided, not built. Permission prompts stay with the owner.
+these limits: decided, and not built yet. Permission prompts stay with the owner.
 
 While an assistant controls a conversation, the server holds the owner's tools off.
 An owner message while the assistant is busy cannot give that work tools. When the

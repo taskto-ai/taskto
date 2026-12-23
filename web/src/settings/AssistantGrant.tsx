@@ -14,7 +14,10 @@ export const restricted: Grant = {
   files: false,
   routines: false,
   change: false,
+  skills: false,
 }
+
+const switches = ['change', 'shared', 'files', 'skills', 'routines'] as const
 
 export function AssistantGrant({
   value,
@@ -50,11 +53,11 @@ export function AssistantGrant({
           {admin && <option value="automatic">{t('settings.tokens.automatic')}</option>}
         </Select>
       </Field>
-      {(['change', 'shared', 'files', 'routines'] as const).map((key) => (
+      {switches.map((key) => (
         <Switch
           key={key}
           label={t(`settings.tokens.${key}`)}
-          checked={value[key]}
+          checked={value[key] ?? false}
           disabled={disabled}
           onChange={(e) => onChange({ ...value, [key]: e.target.checked })}
         />

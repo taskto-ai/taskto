@@ -45,7 +45,7 @@ func listedTools(t *testing.T, s *mcp.Server) []*mcp.Tool {
 }
 
 func TestEveryToolAnyServerOffersHasAClass(t *testing.T) {
-	grant := &auth.AssistantGrant{Open: "ask", Change: true, Files: true, Routines: true, Shared: true}
+	grant := &auth.AssistantGrant{Open: "ask", Change: true, Files: true, Routines: true, Shared: true, Skills: true}
 	assistant := &agenttools.Assistant{AssistantClient: auth.AssistantClient{Token: auth.Token{Assistant: grant, ReadConversations: true}}}
 	reads := toolServer("test", instructions, nil, false, true, false, 0, contextCaller)
 	addConversationReads(reads, nil, agenttools.SurfaceAgent)
@@ -86,7 +86,7 @@ func TestTheComputersServerListsMoreThanOnePage(t *testing.T) {
 }
 
 func TestAnAssistantsRegistrationsAreClassedApartFromTheAgents(t *testing.T) {
-	grant := &auth.AssistantGrant{Open: "ask", Change: true, Files: true, Routines: true, Shared: true}
+	grant := &auth.AssistantGrant{Open: "ask", Change: true, Files: true, Routines: true, Shared: true, Skills: true}
 	assistant := &agenttools.Assistant{AssistantClient: auth.AssistantClient{Token: auth.Token{Assistant: grant, ReadConversations: true}}}
 	got := map[string]agenttools.Class{}
 	for _, tool := range listedTools(t, assistantServer("test", nil, assistant)) {

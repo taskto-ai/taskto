@@ -6,8 +6,8 @@ granted and ask for routine decisions. It can't answer a question or a permissio
 machine's load, give the turns it starts any tools, files or skills, run them on a coding CLI, or
 choose a CLI account. This note designs those abilities and says which will not exist.
 
-> **Status:** decided, not built. [What was decided](#what-was-decided) lists the choices, and the
-> [build steps](#build-steps) say what comes in which order.
+> **Status:** decided. Step 1 of the [build steps](#build-steps), `list_skills` and `read_skill`, is
+> built; the others are not. [What was decided](#what-was-decided) lists the choices.
 
 ## Decided or forgotten
 
@@ -19,7 +19,7 @@ Each gap, whether it is missing on purpose, and where that is recorded.
 | Answering a conversation's questions | A recorded limit with no reason given, and nothing to answer today | [mcp.md](mcp.md#batches-and-lifecycle): "Answering a conversation's questions or permission prompts, choosing a CLI account and switching CLI are not available." `ask_question` exists only in a delegated child, and an assistant's conversation has no tools, so it can neither ask nor delegate. |
 | Machine load | Decision | [api.md](api.md#get-apiworkspacesworkspacecapacityload): "an access token, an operator's too, is `403` `token_refused`". `host_metrics` is session only too ([data-sources.md](data-sources.md)). |
 | Owner tools, attachments, skills and CLIs on assistant turns | Decision | [mcp.md](mcp.md#starting-and-following-a-conversation): "These text turns have no owner tool capability, attachments, skills or CLI access." That page gives no reason; the nearest is in [agent-safety.md](agent-safety.md#4-a-conversation-others-can-post-in-has-no-tools): about people who can post: a message from someone else "would be an action of the owner's, decided by that person". |
-| `list_skills` and `read_skill` for the assistant itself | Omission | A general token has both. `Assistant.Allows` has no case for them, and no page says why. |
+| `list_skills` and `read_skill` for the assistant itself | Omission, closed by step 1 | A general token had both, `Assistant.Allows` had no case for them, and no page said why. |
 | Choosing and switching the CLI account | A recorded limit; switching is a decision | The sentence quoted above, and [account-switching.md](account-switching.md#the-terms-and-what-they-decide): "Switching between subscription logins is the user's choice, with a warning." |
 
 Routine activation, manual runs and deletion need the owner on purpose. They are out of scope and
@@ -316,7 +316,7 @@ what general tokens already have, and attachments are references to files the ow
 Each is one pull request, updates [mcp.md](mcp.md), [api.md](api.md), [audit.md](audit.md) and the
 tables of [agent-policy.md](agent-policy.md), and ships its switch in both languages with its tool.
 
-1. **The grant can grow, and skills.** Optional fields, their audit details, `list_skills` and `read_skill`. *Accepted when* a grant stored before the change
+1. **The grant can grow, and skills** (built). Optional fields, their audit details, `list_skills` and `read_skill`. *Accepted when* a grant stored before the change
    still works with its bytes unchanged, a new switch is off for it, and the skills tests pass.
 2. **`list_waiting_prompts`**. *Accepted when* a waiting prompt of each kind is listed
    with the closed fields only, and stays pending.

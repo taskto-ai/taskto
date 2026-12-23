@@ -22,6 +22,7 @@ type AssistantGrant struct {
 	Files    bool   `json:"files"`
 	Routines bool   `json:"routines"`
 	Shared   bool   `json:"shared"`
+	Skills   bool   `json:"skills,omitempty"`
 }
 
 func (g *AssistantGrant) Scan(value any) error {
@@ -85,6 +86,7 @@ func (g *AssistantGrant) details(read bool) audit.Details {
 	d := audit.Details{"read_conversations": read}
 	if g != nil {
 		d["open"], d["change"], d["files"], d["routines"], d["shared"] = g.Open, g.Change, g.Files, g.Routines, g.Shared
+		d["skills"] = g.Skills
 	}
 	return d
 }

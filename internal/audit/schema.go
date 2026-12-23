@@ -171,8 +171,8 @@ var schemas = map[string]map[string]kind{
 
 	AssistantRequestDecided:      {"accepted": boolean, "request_id": number, "action": oneOf("activate_routine", "run_routine", "delete_routine"), "routine_id": number, "conversations": number},
 	AssistantConversationManaged: {"action": oneOf("open_conversations", "rename_conversation", "conclude_conversation"), "conversations": number},
-	AccessTokenCreated:           {"expires": boolean, "read_conversations": boolean, "audit_read": boolean, "file_tools": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean},
-	AccessTokenScopeChanged:      {"read_conversations": boolean, "file_tools": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean},
+	AccessTokenCreated:           {"expires": boolean, "read_conversations": boolean, "audit_read": boolean, "file_tools": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean, "skills": boolean},
+	AccessTokenScopeChanged:      {"read_conversations": boolean, "file_tools": boolean, "open": oneOf("blocked", "ask", "automatic"), "files": boolean, "routines": boolean, "change": boolean, "shared": boolean, "skills": boolean},
 	AccessTokenRevoked:           {"cascade": cascadeFlag},
 	AccessTokenUsed:              {},
 	AuditExported:                {"events": number, "first_at": instant, "last_at": instant, "more": boolean, "via": oneOf("session", "token")},

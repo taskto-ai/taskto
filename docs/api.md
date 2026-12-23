@@ -1829,10 +1829,12 @@ or an `assistant` one is made with `false`, and `"file_tools": true` with either
 The creation's `access_token_created` event records `file_tools`.
 
 For a restricted MCP client include an `assistant` object on creation or scope change.
-For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false}`.
+For example, `{"host":"client.example","open":"blocked","files":false,"change":false,"routines":false,"shared":false,"skills":false}`.
 The optional host is a DNS name supplied for display, with an optional `:port`; an OAuth approval stores the callback's host and any non-default port exactly as the consent screen shows them. A restricted token's `last_used_at` and `access_token_used` event are written only when a `POST` to `/mcp` is accepted, never for a `GET` or a refused call. Open mode must be `blocked`, `ask` or
 `automatic`. Only workspace admins may select automatic. Demotion blocks it and changes the
-revision. The other switches default to false. The list includes the assistant object.
+revision. The other switches default to false. `skills` gives `list_skills` and `read_skill`
+([restricted assistants](mcp.md#restricted-assistants)); it is left out of the token list's assistant
+object while it is off, as in a token made before the switch existed. The list includes the assistant object.
 Omitting it on PATCH preserves the existing restrictions. Converting a general token
 to a restricted one disables REST access permanently for that token.
 

@@ -39,7 +39,7 @@ func (f *fixture) deniedSpace(t *testing.T) (denied, open int64) {
 
 func (f *fixture) assistant(t *testing.T) *agenttools.Assistant {
 	t.Helper()
-	grant := &auth.AssistantGrant{Open: "ask", Change: true, Files: true, Routines: true, Shared: true}
+	grant := &auth.AssistantGrant{Open: "ask", Change: true, Files: true, Routines: true, Shared: true, Skills: true}
 	value, err := grant.Value()
 	if err != nil {
 		t.Fatal(err)
