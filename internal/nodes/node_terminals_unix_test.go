@@ -310,12 +310,15 @@ type framedNode struct {
 func serveTerminalsBehindFrames(t *testing.T, idle *IdleProbe) framedNode {
 	t.Helper()
 	state, _ := newUserHome(t)
+	if err := adoptPairing(state.Root, testMark); err != nil {
+		t.Fatal(err)
+	}
 	if err := SetNodeTerminals(state.Root, true); err != nil {
 		t.Fatal(err)
 	}
 	gate, node := tcpPair(t)
 	ended := make(chan error, 1)
-	opts := NodeOptions{Account: testAccount, Terminals: testTerminals(t, state), Idle: idle}
+	opts := NodeOptions{Account: testAccount, pairing: testMark, Terminals: testTerminals(t, state), Idle: idle}
 	go func() { ended <- opts.serve(t.Context(), node) }()
 	stop := sync.OnceFunc(func() {
 		_ = gate.Close()
