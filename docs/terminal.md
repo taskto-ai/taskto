@@ -487,7 +487,8 @@ that one thing and where to change it, opens nothing, and never picks another co
 
 **The screen** is `web/src/desk/TerminalScreen.tsx`, the one the container's terminal uses. A caller
 that gives it a `shell` (`DeskShell`: the id, the path to attach to, the name and the texts) gets a
-terminal that is already open, and the screen only attaches. It knows nothing of computers.
+terminal that is already open, and the screen only attaches. It knows nothing of computers, and
+local mode gives it one too.
 
 - The output is untrusted. It is drawn by xterm.js, never as HTML. A link in it opens nothing, and a
   request to write the clipboard or change the page's title does nothing.

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 
 	"taskto.ai/taskto/internal/apierr"
@@ -20,6 +21,7 @@ import (
 const (
 	maxBody = 16 << 10
 	scheme  = "http"
+	endWait = 15 * time.Second
 )
 
 var proxyHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip", "Via"}
@@ -77,6 +79,7 @@ func (s *Service) Routes(mux *http.ServeMux, accounts *auth.Service) {
 	mux.Handle("POST "+path, person(s.gated(func(w http.ResponseWriter, r *http.Request, o deskterm.Owner) {
 		s.open(w, r, accounts, o)
 	})))
+	mux.Handle("DELETE "+path+"/{id}", person(s.gated(s.end)))
 	mux.Handle("GET "+path+"/{id}/live", person(s.gated(s.live)))
 }
 
@@ -260,6 +263,18 @@ func failed(w http.ResponseWriter, r *http.Request, err error) {
 		slog.ErrorContext(r.Context(), "a local terminal could not be opened", "err", err)
 		apierr.Write(w, http.StatusInternalServerError, apierr.CodeLocalTerminalStart, "the terminal didn't start")
 	}
+}
+
+func (s *Service) end(w http.ResponseWriter, r *http.Request, o deskterm.Owner) {
+	id := r.PathValue("id")
+	mine := slices.ContainsFunc(s.hub.List(o.User, o.Target), func(t deskterm.Info) bool { return t.ID == id && t.Login == o.Login })
+	ctx, cancel := context.WithTimeout(r.Context(), endWait)
+	defer cancel()
+	if !mine || !s.hub.End(ctx, o.User, o.Target, id, deskterm.Closed) {
+		apierr.Write(w, http.StatusNotFound, apierr.CodeNotFound, "there is no such terminal")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Service) live(w http.ResponseWriter, r *http.Request, o deskterm.Owner) {

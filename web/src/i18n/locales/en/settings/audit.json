@@ -245,7 +245,6 @@
         "legal_hold": "Legal hold"
       },
       "details": {
-        "minutes": "Minutes open",
         "automatic": "Updates itself",
         "domain_connected": "Domain connected",
         "indexable": "Search engines may index it",

@@ -19,21 +19,17 @@
     "terminalTemporary": "Pasta temporária, sem rede",
     "localTerminal": {
       "new": "Novo terminal…",
+      "name": "Terminal neste computador",
       "title": "Abrir um terminal",
-      "folder": "Começar em",
       "home": "Pasta pessoal ({path})",
-      "start": "Abrir terminal",
       "reach": "A pasta é só onde o terminal começa. Ele alcança tudo o que a sua conta alcança neste computador, e isso inclui os arquivos deste servidor: a chave mestra e o banco de dados.",
       "kept": "O que você digita e vê não é salvo. Ele termina quando você sai, depois de 30 minutos sem digitar e depois de 8 horas.",
       "password": "O taskto.ai pede a sua senha na primeira vez que você abre um terminal depois de entrar.",
       "about": "Começou em {path}. Alcança tudo o que a sua conta alcança neste computador, incluindo as chaves e o banco de dados deste servidor.",
-      "endWarning": "Isso encerra tudo o que está rodando no terminal. Seus arquivos ficam como estão.",
+      "detached": "Esta página perdeu a conexão com o terminal, ou você o abriu em outra aba. Ele ainda pode estar rodando.",
       "ended": {
-        "idle": "Fechado depois de 30 minutos sem digitar.",
-        "expired": "Fechado depois de 8 horas.",
         "lost": "O terminal parou de repente.",
-        "another_account": "Fechado porque este servidor agora tem uma segunda conta.",
-        "server_stopped": "Fechado porque o servidor parou."
+        "another_account": "Encerrado porque este servidor agora tem uma segunda conta."
       }
     },
     "organize": "Conteúdo e cor da mesa",

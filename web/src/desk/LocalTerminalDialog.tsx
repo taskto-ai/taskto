@@ -1,5 +1,5 @@
 import { type FormEvent, useId, useRef, useState } from 'react'
-import { errorText, LOCAL_TERMINALS } from '../api'
+import { ApiError, errorText, forAccount, LOCAL_TERMINALS } from '../api'
 import type { LocalTerminalList, LocalTerminalOpened } from '../api.gen'
 import { useT } from '../i18n'
 import { useMounted } from '../mounted'
@@ -9,19 +9,21 @@ import { Dialog } from '../ui/Dialog'
 import { Field } from '../ui/Field'
 import { Notice } from '../ui/Notice'
 import { Select } from '../ui/Select'
+import { HOME } from './computerTerminals'
 import { deskApi, failure } from './deskApi'
-
-const HOME = 'home'
+import { type LocalShell, pathOf } from './localTerminals'
 
 export function LocalTerminalDialog({
   list,
+  user,
   onClose,
   onOpened,
   onChanged,
 }: {
   list: LocalTerminalList
+  user: number
   onClose: () => void
-  onOpened: (id: string, path: string) => void
+  onOpened: (shell: LocalShell) => void
   onChanged: () => void
 }) {
   const t = useT()
@@ -44,13 +46,15 @@ export function LocalTerminalDialog({
     try {
       const { id } = await deskApi<LocalTerminalOpened>(LOCAL_TERMINALS, {
         method: 'POST',
+        headers: forAccount(user),
         body: { folder, cols: 80, rows: 24, ...proof },
       })
-      if (mounted.current) onOpened(id, list.folders?.find((f) => f.id === folder)?.path ?? '')
+      if (mounted.current) onOpened({ id, path: pathOf(list, folder) })
       else onChanged()
     } catch (e) {
       if (!mounted.current) return
-      setError(failure(e, true, errorText))
+      const unable = e instanceof ApiError && e.code === 'reauth_unavailable'
+      setError(unable ? t('desk.computerTerminal.noPassword') : failure(e, true, errorText))
       onChanged()
     } finally {
       inflight.current = false
@@ -61,11 +65,11 @@ export function LocalTerminalDialog({
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={busy ? () => {} : onClose}
       title={t('desk.localTerminal.title')}
       actions={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button onClick={onClose} disabled={busy}>
             {t('common.cancel')}
           </Button>
           <Button
@@ -75,13 +79,13 @@ export function LocalTerminalDialog({
             loading={busy}
             disabled={list.password_needed && !reauth.ready}
           >
-            {t('desk.localTerminal.start')}
+            {t('desk.computerTerminal.start')}
           </Button>
         </>
       }
     >
       <form id={form} className="desk-terminal-form" onSubmit={(e) => void open(e)}>
-        <Field label={t('desk.localTerminal.folder')}>
+        <Field label={t('desk.computerTerminal.folder')}>
           <Select value={folder} disabled={busy} onChange={(e) => setFolder(e.target.value)}>
             {list.folders?.map((f) => (
               <option key={f.id} value={f.id}>

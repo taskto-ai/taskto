@@ -482,7 +482,7 @@ func TestOnlyABrowserOnThisMachineIsAnswered(t *testing.T) {
 	}
 	for name, c := range changes {
 		t.Run(name, func(t *testing.T) {
-			for _, r := range []*http.Request{w.person.request("POST", route, opening("home", password)), w.person.request("GET", route+"/x/live", nil)} {
+			for _, r := range []*http.Request{w.person.request("POST", route, opening("home", password)), w.person.request("GET", route+"/x/live", nil), w.person.request("DELETE", route+"/x", nil)} {
 				c.change(r)
 				w.person.refused(http.StatusForbidden, c.code, r)
 			}
@@ -586,9 +586,21 @@ func TestAnotherSignInSeesAndReachesNoTerminal(t *testing.T) {
 	if e := other.attach(id).ends(); e.Type != "gone" {
 		t.Errorf("%+v", e)
 	}
+	other.refused(http.StatusNotFound, "not_found", other.request("DELETE", route+"/"+id, nil))
 	s := w.person.attach(id)
 	s.run("echo still-''here")
 	s.shows("still-here")
+}
+
+func TestAPersonEndsATerminalWithoutBeingAttached(t *testing.T) {
+	w := newWorld(t)
+	id := w.person.open("home")
+	w.person.must(http.StatusNoContent, "DELETE", route+"/"+id, nil, nil)
+	w.recorded(opened, endedBy("closed", 0))
+	if n := len(w.svc.engine.Running()); n != 0 {
+		t.Errorf("%d shells still run", n)
+	}
+	w.person.refused(http.StatusNotFound, "not_found", w.person.request("DELETE", route+"/"+id, nil))
 }
 
 func TestSigningOutEndsTheShell(t *testing.T) {

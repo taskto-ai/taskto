@@ -6672,6 +6672,12 @@ checks the password. `local_terminal_ended` has `reason` (`exited`, `closed`, `i
 `lost`, `signed_out`, `another_account`, `server_stopped` or `not_started`) and `minutes`. Neither
 names the folder.
 
+### `DELETE /api/me/local-terminals/{id}`
+
+Ends a terminal that this sign-in opened, attached or not. `204` once it has ended, and
+`404 not_found` for one that already ended or that another sign-in opened. The other refusals are
+those of the opening.
+
 ### `GET /api/me/local-terminals/{id}/live`
 
 A WebSocket from the same origin, with the same refusals. The first message is

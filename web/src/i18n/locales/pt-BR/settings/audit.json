@@ -246,7 +246,6 @@
         "legal_hold": "Retenção legal"
       },
       "details": {
-        "minutes": "Minutos aberto",
         "automatic": "Atualiza sozinha",
         "domain_connected": "Domínio conectado",
         "indexable": "Mecanismos de busca podem indexar",

@@ -1,66 +1,23 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { LocalTerminalList } from '../api.gen'
 import { t } from '../i18n'
 import { beginSession } from '../session'
 import { fakeFetch } from '../test/fakes'
+import { fakeTerminalPage, sockets } from '../test/terminal'
 import { DeskTerminals, useDeskTerminal } from './DeskTerminal'
 
-vi.mock('@xterm/xterm', () => ({
-  Terminal: class {
-    options = {}
-    cols = 90
-    rows = 28
-    open() {}
-    focus() {}
-    loadAddon() {}
-    attachCustomKeyEventHandler() {}
-    onData() {}
-    onResize() {}
-    write() {}
-    reset() {}
-    dispose() {}
-  },
-}))
-vi.mock('@xterm/addon-fit', () => ({
-  FitAddon: class {
-    fit() {}
-  },
-}))
-vi.mock('@xterm/addon-webgl', () => ({
-  WebglAddon: class {
-    onContextLoss() {}
-  },
-}))
-
-const sockets: Socket[] = []
-class Socket {
-  static OPEN = 1
-  readyState = 1
-  sent: unknown[] = []
-  onopen = () => {}
-  onmessage = (_e: { data: string }) => {}
-  onclose = () => {}
-  constructor(readonly url: URL) {
-    sockets.push(this)
-  }
-  send(data: string) {
-    this.sent.push(JSON.parse(data))
-  }
-  emit(event: object) {
-    act(() => this.onmessage({ data: JSON.stringify(event) }))
-  }
-  close() {
-    this.readyState = 3
-  }
-}
+vi.mock('@xterm/xterm', async () => ({ Terminal: (await import('../test/terminal')).FakeTerminal }))
+vi.mock('@xterm/addon-fit', async () => ({ FitAddon: (await import('../test/terminal')).FakeFit }))
+vi.mock('@xterm/addon-webgl', async () => ({ WebglAddon: (await import('../test/terminal')).FakeWebgl }))
 
 const HOME = { id: 'home', path: '/home/ana' }
 const CODE = { id: '5f1c', path: '/srv/code' }
 let list: LocalTerminalList
 let answer: { status?: number; body: object }
+let ended: { status?: number; body?: object }
 let posted: unknown[]
 
 function Controls() {
@@ -81,9 +38,10 @@ function desk(container = false) {
       posted.push(body)
       return answer
     },
+    'DELETE /api/me/local-terminals/abc123def': () => ended,
   })
   render(
-    <DeskTerminals workspace={4}>
+    <DeskTerminals workspace={4} user={3} computers={false}>
       <Controls />
     </DeskTerminals>,
   )
@@ -95,44 +53,56 @@ beforeEach(() => {
   posted = []
   list = { enabled: true, password_needed: true, folders: [HOME, CODE], terminals: [] }
   answer = { status: 201, body: { id: 'abc123def' } }
-  vi.stubGlobal('WebSocket', Socket)
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      disconnect() {}
-    },
-  )
-  vi.stubGlobal('matchMedia', () => ({ addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  ended = { status: 204 }
+  fakeTerminalPage()
 })
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  sockets.length = 0
 })
 
 const ask = async () => fireEvent.click(await screen.findByRole('button', { name: t('desk.localTerminal.new') }))
-const start = () => screen.getByRole<HTMLButtonElement>('button', { name: t('desk.localTerminal.start') })
+const start = () => screen.getByRole<HTMLButtonElement>('button', { name: t('desk.computerTerminal.start') })
 
 test('the dialog says what the shell reaches, asks the password and sends only a folder of the list', async () => {
   desk()
   await ask()
   expect(screen.getByText(t('desk.localTerminal.reach'))).toBeTruthy()
   expect(start().disabled).toBe(true)
-  fireEvent.change(screen.getByLabelText(t('desk.localTerminal.folder')), { target: { value: CODE.id } })
+  fireEvent.change(screen.getByLabelText(t('desk.computerTerminal.folder')), { target: { value: CODE.id } })
   fireEvent.change(screen.getByLabelText(new RegExp(t('settings.computers.password'))), { target: { value: 'secret' } })
   fireEvent.click(start())
   await waitFor(() => expect(sockets).toHaveLength(1))
   expect(posted).toEqual([{ folder: CODE.id, cols: 80, rows: 24, password: 'secret' }])
   const ws = sockets[0]
   expect(ws.url.pathname).toBe('/api/me/local-terminals/abc123def/live')
-  ws.onopen()
+  ws.open()
   expect(ws.sent[0]).toEqual({ op: 'attach', after: 0, cols: 90, rows: 28 })
   ws.emit({ type: 'ready', id: 'abc123def' })
   expect(screen.getByText(t('desk.localTerminal.about', { path: CODE.path }))).toBeTruthy()
   expect(screen.queryByText(t('desk.terminalTemporary'))).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: t('desk.endTerminal') }))
-  expect(screen.getByText(t('desk.localTerminal.endWarning'))).toBeTruthy()
+  expect(screen.getByText(t('desk.computerTerminal.endWarning'))).toBeTruthy()
+})
+
+test('the end button closes the screen only when the server ended the terminal', async () => {
+  list.terminals = [{ id: 'abc123def', folder: 'home', opened: '2026-12-22T21:04:05Z' }]
+  ended = { status: 503, body: { error: 'busy', code: 'busy_retry' } }
+  desk()
+  fireEvent.click(await screen.findByRole('button', { name: t('desk.terminal') }))
+  fireEvent.click(await screen.findByText(t('desk.resumeTerminal', { id: 'abc123' })))
+  await waitFor(() => expect(sockets).toHaveLength(1))
+  sockets[0].open()
+  sockets[0].emit({ type: 'ready', id: 'abc123def' })
+  const end = () => {
+    fireEvent.click(screen.getByRole('button', { name: t('desk.endTerminal') }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('desk.endTerminal') }))
+  }
+  end()
+  expect(await screen.findByText(t('errors.busy_retry'))).toBeTruthy()
+  ended = { status: 404, body: { error: 'none', code: 'not_found' } }
+  end()
+  await waitFor(() => expect(screen.queryByRole('region', { name: t('desk.localTerminal.name') })).toBeNull())
 })
 
 test('later terminals of the sign-in ask for no password', async () => {
@@ -160,13 +130,12 @@ test('a running terminal is resumed with the folder it started in, and its endin
   fireEvent.click(await screen.findByRole('button', { name: t('desk.terminal') }))
   fireEvent.click(await screen.findByText(t('desk.resumeTerminal', { id: 'abc123' })))
   await waitFor(() => expect(sockets).toHaveLength(1))
-  sockets[0].onopen()
+  sockets[0].open()
   sockets[0].emit({ type: 'ready', id: 'abc123def' })
   expect(screen.getByText(t('desk.localTerminal.about', { path: CODE.path }))).toBeTruthy()
   list = { enabled: false, password_needed: false, folders: [], terminals: [] }
   sockets[0].emit({ type: 'ended', reason: 'another_account' })
-  await waitFor(() => expect(screen.queryByRole('button', { name: t('desk.detachTerminal') })).toBeNull())
-  expect(screen.getByText(t('desk.localTerminal.ended.another_account'))).toBeTruthy()
+  expect(await screen.findByText(t('desk.localTerminal.ended.another_account'))).toBeTruthy()
 })
 
 test('with local terminals off, or the container terminal on, nothing of it is offered', async () => {
