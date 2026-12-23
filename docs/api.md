@@ -400,6 +400,7 @@ meaning once released. The web app has a message for each (`errors.<code>` in
 | `conversation_private_attachments` | 409 | The conversation is bound to a skill folder, or contains an attached private transcript, attached files, or a link to a personal file (in a message, a note, the title or the prompt of a routine, app or child start), or a successful result of the agent's `read_file` or `search_files` (text from a cloud file source) or of any of its personal-browser tools that returns a page's title, URL or text (`browser_tabs`, `browser_open`, `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press`, `browser_help`; a refused call is not one), and cannot be shared, copied or published. The server records the read in the conversation itself (`owner_only_content`), in one conditional write made after the reply is built and size-checked and right before it is released (a reply refused for its size, or one that finds a reader, leaves no mark), over the agent runtime's tools and over MCP alike, so a CLI turn's read is covered too. |
 | `conversation_no_held_parts` | 409 | A [choice about hidden parts](#post-apiworkspacesworkspaceconversationsconversationheld-parts) of a conversation that has none waiting: it was chosen already, nobody reads it, it is trashed, or it is still being classified. Nothing changed. |
 | `conversation_files_shared` | 409 | A message with `attachments`, or a message, note or title that links to a personal file, was sent to a conversation that other people can read (shared with anyone). Nothing was sent. |
+| `assistant_request_files` | 409 | The owner accepted a connected assistant's request whose attached file has changed or is no longer available, or whose attachments the agent policy no longer allows. Nothing was started. |
 | `conversation_file_invalid` | 400 | An entry of `attachments` is unavailable in My Files, has changed since it was selected, is repeated, is longer than 1024 bytes or contains a control character; or there are more than `max` (10) entries, or their names are too long for one message. Nothing was sent. |
 | `conversation_shared_cli` | 409 | The conversation is on a CLI model (`cli-…`) and the request would let others post in it: sharing with the role `participant`, or, while it has participants, `PUT …/model`, `POST …/continue` or a message that names a CLI model. Nothing changed. |
 | `conversation_shared_tools` | 403 | The agent's tool call for a conversation that has participants: taskto's tools, the browser's and the CLI turns are off in it (the tool's error says so). |
@@ -1837,7 +1838,7 @@ revision. The other switches default to false. `skills` gives `list_skills` and 
 token opened ask it a question, gives `read_question`, and together with `change` gives
 `answer_question` ([questions](mcp.md#questions)). `turn_files` lets the conversations this
 token opened read the documents the token may read ([reading on a turn](mcp.md#reading-on-a-turn)); without `files` it is
-`400 bad_request`. `attach` lets it send files the owner already uploaded to a chat
+`400 bad_request`. `attach` lets it send files the owner already uploaded to My files
 ([attaching files](mcp.md#attaching-files)); without `turn_files` it is `400 bad_request`. `skills`,
 `questions`, `turn_files` and `attach` are left out of the token list's assistant
 object while they are off, as in a token made before the switch existed. The list includes the assistant object.
@@ -11973,7 +11974,7 @@ request with `{"accept":true}` or `{"accept":false}`. The inbox item of kind
 request ID and, when the request has attachments, `files` (their paths, one per line). Push carries only the notification ID and kind. A decision returns
 204, a missing, expired, stale or already answered request returns 404, and a
 failed start returns 503. A request whose attached file has changed or is no longer available
-returns `400 conversation_file_invalid`, starts nothing and stays pending, so it can still be
+returns `409 assistant_request_files`, starts nothing and stays pending, so it can still be
 declined. Each decision consumes the original request and records
 the token, request ID, outcome and number of attachments in the audit log. It cannot alter the prompt.
 A batch from `open_conversations` is one request: the inbox item carries `batch`

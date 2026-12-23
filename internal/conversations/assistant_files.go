@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
 
 	"taskto.ai/taskto/internal/agentrt"
@@ -54,7 +55,18 @@ func (s *Service) assistantFiles(ctx context.Context, a auth.AssistantClient, fi
 	if !s.usable(ctx, Conversation{WorkspaceID: ws}, a.User, refs) {
 		return nil, ErrAssistantFiles
 	}
+	if _, _, err := withFiles("", json.RawMessage("{}"), refs); err != nil {
+		return nil, ErrAssistantFiles
+	}
 	return refs, nil
+}
+
+func (s *Service) dropUnsent(ctx context.Context, a auth.AssistantClient, id int64) {
+	_, err := s.db.ExecContext(context.WithoutCancel(ctx), `DELETE FROM conversations WHERE owner_id=? AND id IN
+ (SELECT conversation_id FROM assistant_starts WHERE conversation_id=? AND token_id=? AND state='starting' AND request IS NULL AND submission IS NULL)`, a.User, id, a.Token.ID)
+	if err != nil {
+		slog.WarnContext(ctx, "conversations: removing a conversation whose files were refused", "conversation", id, "err", err)
+	}
 }
 
 func (s *Service) attachToAssistant(ctx context.Context, v AssistantTurn, model agentrt.ModelRef, files []AssistantFile, in *agentrt.Input) error {

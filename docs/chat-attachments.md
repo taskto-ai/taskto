@@ -37,7 +37,7 @@ files and its access checks all apply, and the chip shows the server's own refus
 
 ## Who may attach
 
-A connected assistant can attach the owner's chat uploads to a conversation it opened, by its own
+A connected assistant can attach the owner's My files uploads to a conversation it opened, by its own
 grant and under the same checks ([mcp.md](mcp.md#attaching-files)). Otherwise:
 
 Only the conversation's **owner**, and only while **nobody else can read** the conversation. The

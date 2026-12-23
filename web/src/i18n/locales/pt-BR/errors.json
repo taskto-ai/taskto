@@ -374,6 +374,7 @@
     "conversation_copy_empty": "Ainda não há mensagens nem respostas para copiar.",
     "conversation_copy_large": "Esta conversa é longa demais para copiar.",
     "conversation_private_attachments": "Esta conversa usa habilidades de pasta, contém anexos privados ou texto lido de uma fonte de arquivos na nuvem e não pode ser compartilhada.",
+    "assistant_request_files": "Este pedido não pode ser iniciado: um arquivo anexado mudou ou não está mais disponível. Recuse o pedido e peça ao assistente que o envie de novo.",
     "conversation_file_invalid": "Um anexo mudou ou está indisponível, ou a mensagem tem mais de {max} arquivos. Remova os indisponíveis e selecione os atualizados de novo.",
     "conversation_files_shared": "Arquivos e documentos pessoais não podem ser anexados nem citados em uma conversa que outras pessoas podem ler.",
     "conversation_no_held_parts": "Nada nesta conversa aguarda mais a sua escolha.",

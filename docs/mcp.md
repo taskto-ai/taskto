@@ -352,7 +352,8 @@ With the Turn files grant, the model of a conversation this token opened can cal
 `list_docs`, `read_doc`, `doc_history` and `search_docs`. With Skills on too, it also gets your
 skills' index, `list_skills` and `read_skill`: the skills `list_skills` gives the token itself.
 
-- Turn files needs the Files grant: a turn never reads more than the token itself may. A save with
+- Turn files needs the Files grant: a turn never reads more than the token itself may, except the files
+  [attached](#attaching-files) to its conversation. A save with
   one and not the other is refused, and a stored grant like that reads nothing.
 - Each call asks your access to the space at that moment. A space you can't read, one of another
   workspace and one that doesn't exist are all `not found`, and a path marked private reads as one
@@ -368,12 +369,12 @@ writes, through its conversation reads, and not the tools' output.
 ### Attaching files
 
 With the Attach files grant, `open_conversation` and `send_message` take `attachments`, up to 10 of
-`{space_id, path, version}`, for files you already uploaded to a chat ([chat uploads](chat-attachments.md)).
+`{space_id, path, version}`, for files you already uploaded to [My files](my-files.md), chat uploads included.
 The model gets the message with the files' paths, opens them with `read_doc`, and sees a picture
 directly when it accepts images.
 
 - Attach files needs the Turn files grant: without `read_doc` the turn could not open a file.
-- Each file must be a chat upload in your private space, at the version named, not marked private.
+- Each file must be one of My files, at the version named, not marked private.
   This is checked when the call arrives and again when the message is sent, so also after you accept
   a request in the inbox. One bad file refuses the whole message, and the reply doesn't say which
   file or why.
@@ -381,7 +382,7 @@ directly when it accepts images.
   refused and nothing starts.
 - A turn opens only the files sent to its own conversation, while the grant is on and the file is
   unchanged. While the workspace's agent policy denies the class `read`, no file is sent.
-- An assistant can't upload a file, and `list_docs` and `search_docs` don't show chat uploads, so
+- An assistant can't upload a file, and `list_docs` and `search_docs` don't show My files, so
   you have to give it the path and version. The version of an ordinary file is its Git blob hash,
   which `git hash-object <file>` prints.
 - `open_conversations` takes no attachments.

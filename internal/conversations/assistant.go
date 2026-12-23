@@ -204,6 +204,9 @@ func (s *Service) assistantTurn(ctx context.Context, a auth.AssistantClient, rt 
 	defer func() {
 		if err != nil && turn.first && !sent {
 			s.releaseUnsent(ctx, a, id)
+			if errors.Is(err, ErrAssistantFiles) {
+				s.dropUnsent(ctx, a, id)
+			}
 		}
 	}()
 	p, _, err := s.assistantPrincipal(ctx, a, id, turn.first)

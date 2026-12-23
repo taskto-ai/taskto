@@ -138,7 +138,7 @@ func TestAFileChangedBeforeItsRequestIsAcceptedIsRefused(t *testing.T) {
 	s.replace(uploadedNote, file["version"].(string), "changed")
 	path := fmt.Sprintf("/api/workspaces/%d/assistant-requests/%d", s.one, id(asked["request_id"]))
 	code, out := s.browser(s.alice.cookie, "POST", path, map[string]any{"accept": true})
-	if code != 400 || out["code"] != "conversation_file_invalid" {
+	if code != 409 || out["code"] != "assistant_request_files" {
 		t.Fatalf("%d %v", code, out)
 	}
 	if rt.made != 0 || len(rt.inputs) != 0 || s.scalar("SELECT count(*) FROM conversations") != 0 || s.scalar("SELECT count(*) FROM audit_events WHERE action='assistant_request_decided'") != 0 {
@@ -161,8 +161,11 @@ func TestAFileChangedAfterTheFirstCheckIsNotSent(t *testing.T) {
 		s.replace(uploadedNote, file["version"].(string), "changed")
 	}
 	s.refusedAlike(raw, "open_conversation", map[string]any{"prompt": "look", "attachments": []any{file}})
-	if rt.onModel != nil || len(rt.inputs) != 0 {
-		t.Fatalf("sent %+v", rt.inputs)
+	if rt.onModel != nil || rt.made != 1 || len(rt.inputs) != 0 {
+		t.Fatalf("made %d, sent %+v", rt.made, rt.inputs)
+	}
+	if s.scalar("SELECT count(*) FROM conversations") != 0 || s.scalar("SELECT count(*) FROM assistant_starts") != 0 {
+		t.Fatal("an empty conversation was left behind")
 	}
 }
 
@@ -258,5 +261,20 @@ func TestTheAttachSwitchIsStoredOnlyWhenOnAndAudited(t *testing.T) {
 	}
 	if !slices.Equal(got, []int64{1, 1}) {
 		t.Fatal(got)
+	}
+}
+
+func TestMyFilesAttachAndTheConversationIsNotSharedAfterwards(t *testing.T) {
+	s, rt := attachStack(t)
+	file := s.upload(s.alice.cookie, s.alice.private, "attachments/.personal/notes.md", []byte("needle"))
+	raw, _ := s.assistantToken(s.alice.cookie, attachGrant(nil))
+	conv := id(s.toolOK(raw, "open_conversation", map[string]any{"prompt": "look", "attachments": []any{file}})["conversation_id"])
+	s.turnReads(rt.inputs[0].Capability, "read_doc", map[string]any{"space_id": s.alice.private, "path": "attachments/.personal/notes.md"}, "needle")
+	path := fmt.Sprintf("/api/workspaces/%d/conversations/%d/members/%d", s.one, conv, s.bob.id)
+	if code, out := s.browser(s.alice.cookie, "PUT", path, map[string]any{"role": "viewer"}); code != 409 || out["code"] != "conversation_private_attachments" {
+		t.Fatalf("sharing = %d %v", code, out)
+	}
+	if s.scalar("SELECT count(*) FROM conversation_members") != 0 {
+		t.Fatal("shared")
 	}
 }

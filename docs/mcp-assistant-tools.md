@@ -45,7 +45,8 @@ The traps:
    only when they are on (`omitempty`), so an old grant encodes to the same bytes.
 2. **An inbox request holds text values only.** `internal/notifications/render.go` reads a request
    as a map of strings. A list or a number in it makes the inbox item fail, so a new request
-   encodes each value as a string.
+   encodes each value as a string. `attachments` is the one list, which `requestParams` turns into
+   the text of its paths.
 3. **Tools must not make the conversation look like the owner's chat.** `interactiveChat` accepts any
    conversation with no origin when the caller is marked `Chat`. An assistant's conversation has
    none, so its calls never carry that mark. A class in `approval_classes` is then refused with

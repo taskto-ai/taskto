@@ -310,6 +310,7 @@ const (
 	CodeConversationCopyLarge          Code = "conversation_copy_large"
 	CodeConversationPrivateAttachments Code = "conversation_private_attachments"
 	CodeConversationFileInvalid        Code = "conversation_file_invalid"
+	CodeAssistantRequestFiles          Code = "assistant_request_files"
 	CodeConversationNoHeldParts        Code = "conversation_no_held_parts"
 	CodeConversationFilesShared        Code = "conversation_files_shared"
 	CodeConversationSharedCLI          Code = "conversation_shared_cli"

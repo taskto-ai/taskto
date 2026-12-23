@@ -374,6 +374,7 @@
     "conversation_copy_empty": "There are no messages or replies to copy yet.",
     "conversation_copy_large": "This conversation is too long to copy.",
     "conversation_private_attachments": "This conversation uses folder skills, contains private attachments or holds text read from a cloud file source, and cannot be shared.",
+    "assistant_request_files": "This request can’t start: a file attached to it changed or is no longer available. Decline it, and ask the assistant to send it again.",
     "conversation_file_invalid": "An attachment has changed or is unavailable, or the message has more than {max} files. Remove unavailable files and select any updated files again.",
     "conversation_files_shared": "Files and personal documents can’t be attached or cited in a conversation that other people can read.",
     "conversation_no_held_parts": "Nothing in this conversation is waiting for your choice any more.",

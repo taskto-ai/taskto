@@ -171,7 +171,7 @@ func (s *Service) assistantDecision(accounts *auth.Service) http.HandlerFunc {
 		}
 		_, err = s.startAssistant(ctx, a, p, id, 0)
 		if errors.Is(err, ErrAssistantFiles) {
-			apierr.Write(w, http.StatusBadRequest, apierr.CodeConversationFileInvalid, "an attached file is unavailable or has changed", apierr.Params{"max": MaxFiles})
+			apierr.Write(w, http.StatusConflict, apierr.CodeAssistantRequestFiles, "an attached file is unavailable or has changed")
 			return
 		}
 		if err != nil {

@@ -1720,7 +1720,7 @@ test('a member consents to a restricted assistant with no automatic mode', async
   expect(turnFiles.disabled).toBe(true)
   fireEvent.click(files)
   expect(turnFiles.disabled).toBe(false)
-  const attach = dialog.getByRole('switch', { name: 'Attach files I uploaded to its messages' }) as HTMLInputElement
+  const attach = dialog.getByRole('switch', { name: 'Attach files from My files to its messages' }) as HTMLInputElement
   expect(attach.disabled).toBe(true)
   fireEvent.click(turnFiles)
   expect(turnFiles.checked).toBe(true)
@@ -1765,7 +1765,7 @@ test('an assistant whose conversations may read documents is saved with its swit
   fireEvent.change(dialog.getByLabelText('Open new conversations'), { target: { value: 'ask' } })
   fireEvent.click(dialog.getByRole('switch', { name: 'Search and read documents in my spaces' }))
   fireEvent.click(dialog.getByRole('switch', { name: 'Let conversations this assistant opened read my documents' }))
-  fireEvent.click(dialog.getByRole('switch', { name: 'Attach files I uploaded to its messages' }))
+  fireEvent.click(dialog.getByRole('switch', { name: 'Attach files from My files to its messages' }))
   fireEvent.click(dialog.getByRole('button', { name: 'Create token' }))
   await waitFor(() =>
     expect(sent(calls, 'POST', '/api/workspaces/1/tokens')).toEqual([
