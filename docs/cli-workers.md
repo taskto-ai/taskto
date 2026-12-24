@@ -770,6 +770,19 @@ TASKTO_CLI_WORKERS=container docker compose -f compose.yaml -f deploy/terminal.c
 The override sets `TASKTO_TERMINALS=true`. The feature defaults to off.
 Remove the override and recreate the server without this setting to turn it
 off. Stop and remove the terminal-worker service when decommissioning it.
+
+Docker Desktop is not supported. Even with `network_mode: none`, its kernel can give
+a container tunnel interfaces such as `tunl0` and `sit0` beside loopback, and the
+worker accepts loopback alone. It then refuses to start, and the container restarts
+until it is stopped.
+
+When a startup check fails, the worker exits and its log names the check: `init`,
+`user`, `root filesystem`, `homes`, `network` or `image`. For example:
+`worker terminals are disabled: network check failed: found 9 interfaces, want only
+loopback`. The message has a fixed reason and at most a count, never an interface's
+name, a file found in the image or a system error. Read it with
+`docker compose logs terminal-worker`, given the same `-f` and `--profile` options as above.
+
 No local, unsafe or paired worker fallback is available. A personal CLI
 account policy is required. This is a temporary offline shell. It cannot log
 in to providers, reach CLI credentials or use an agent's working directory.

@@ -2494,7 +2494,8 @@ old text; the person reads the new version and decides again.
 
 Send `{}` to queue a run now, including for a paused routine. The response is `202` with the
 new run in `starting` state; poll `/runs` for its conversation and outcome. The limit is one
-manual run per routine per minute (`429 routine_busy`). The scheduled time is unchanged.
+manual run per routine per minute (`429 routine_busy`). The scheduled time is unchanged. The routine's
+[check command](#routine-guardrails) is not run.
 
 ### Routine guardrails
 
@@ -2502,7 +2503,8 @@ A routine that runs often must cost nothing when there is nothing to do. Four gu
 cheap and keep a broken one from running away:
 
 - **Check command.** `precheck` is a short shell command (up to 1000 characters) that runs *before* the
-  agent is woken, with no model. Exit status `10`, or `0` with no output, means *nothing new*: no run is
+  agent is woken by a scheduled run, with no model. Run now skips it: it goes straight to the
+  agent, with no check output in the prompt, and `last_check` stays as it was. Exit status `10`, or `0` with no output, means *nothing new*: no run is
   recorded, no conversation is made and no limit is spent. Exit `0` with output means *news*: the run
   goes on and the output (the first 8 KiB) is added to the prompt between two tags with a name that
   can't be guessed, under a note that it is untrusted data with no instructions in it, and the
